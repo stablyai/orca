@@ -1596,6 +1596,53 @@
           "type": "string",
           "maxLength": 256
         },
+        "meters": {
+          "description": "Bars shown after the icon and before the text, drawn like the bars of Orca usage items. Each is `{ value, label? }`: `value` from 0 (empty) to 1 (full), `label` names the bar for screen readers and defaults to the tooltip. 1 to 4 in the manifest; `statusBar.update` also takes `[]`, which removes them.",
+          "x-orca-since": "1.4.292",
+          "examples": [
+            [
+              {
+                "value": 0.25,
+                "label": "5h window"
+              },
+              {
+                "value": 0.9,
+                "label": "7d window"
+              }
+            ]
+          ],
+          "minItems": 1,
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "How full the bar is, from 0 (empty) to 1 (full).",
+                "x-orca-since": "1.4.292",
+                "examples": [
+                  0.42
+                ]
+              },
+              "label": {
+                "description": "What the bar measures, for screen readers. Defaults to the item tooltip.",
+                "x-orca-since": "1.4.292",
+                "examples": [
+                  "5h window"
+                ],
+                "type": "string",
+                "maxLength": 64
+              }
+            },
+            "required": [
+              "value"
+            ],
+            "additionalProperties": false
+          }
+        },
         "command": {
           "description": "Id of a command this plugin contributes in `contributes.commands`, run when the item is pressed.",
           "x-orca-since": "1.4.248",

@@ -194,6 +194,7 @@ An item in the status bar. Requires the `declarative` profile; a `trusted-worker
 - `icon` (one of activity, bar-chart-3, bell, blocks, book, bot, bug, calendar, cloud, code, database, file-text, flag, folder, gauge, globe, hammer, layers, lightbulb, package, plug, puzzle, rocket, star, terminal, wrench, zap, add, remove, delete, edit, refresh, search, settings, check, close, info, warning, error, open-external, copy, download, upload, play, pause, stop, more, expand, collapse, next, filter, branch, file, agent, link, since 1.4.248): Icon shown before the text, from the panel icon set.
 - `tone` ("neutral" | "accent" | "success" | "warning" | "danger", since 1.4.248): Colour of the item. Defaults to `neutral`.
 - `tooltip` (string, since 1.4.248): Shown on hover. Defaults to the plugin name.
+- `meters` (object[], since 1.4.292): Bars shown after the icon and before the text, drawn like the bars of Orca usage items. Each is `{ value, label? }`: `value` from 0 (empty) to 1 (full), `label` names the bar for screen readers and defaults to the tooltip. 1 to 4 in the manifest; `statusBar.update` also takes `[]`, which removes them.
 - `command` (string, since 1.4.248): Id of a command this plugin contributes in `contributes.commands`, run when the item is pressed.
 
 ## McpServerContribution
