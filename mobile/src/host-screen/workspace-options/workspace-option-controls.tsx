@@ -184,16 +184,14 @@ function groupsValue({ controller }: WorkspaceOptionProps, t: Translate): string
   if (includeUngrouped && chosen.has(UNGROUPED_PROJECT_GROUP_FILTER_ID)) {
     names.push(t('hostScreen.workspaceOptionControls.ungrouped', 'Ungrouped'))
   }
-  const labels =
-    names.length > 0
-      ? names
-      : [
-          t('hostScreen.workspaceOptionControls.selectedGroups', '{{count}} groups', {
-            count: selected.length
-          })
-        ]
+  if (names.length === 0) {
+    // Stale ids must not look like "All groups" when only one real choice remains.
+    return t('hostScreen.workspaceOptionControls.selectedGroups', '{{count}} groups', {
+      count: selected.length
+    })
+  }
   return checklistValue(
-    labels,
+    names,
     rows.length + (includeUngrouped ? 1 : 0),
     t('hostScreen.workspaceOptionControls.allGroups', 'All groups'),
     t
