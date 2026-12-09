@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
+import { isOrphanedActivityWorktree } from '../events/activity-standalone-worktree'
 import { activityThreadStatusId } from '../threads/activity-thread-presentation'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { readWebChatMark } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
@@ -15,6 +16,10 @@ export type ClearCompletedActivityPlan = {
 
 /** Finished outcomes are clearable only without fresh live work/monitoring/attention. */
 export function isClearableActivityThread(thread: AgentPaneThread): boolean {
+  // A chat whose workspace was deleted has nowhere to resume, so it must always be dismissible.
+  if (isOrphanedActivityWorktree(thread.worktree)) {
+    return true
+  }
   const id = activityThreadStatusId(thread)
   // A failed main agent can still own running subagents; retain that live thread.
   if (thread.currentAgentState) {
