@@ -3,6 +3,7 @@ import { noteTerminalRuntimeReleaseUser } from '../../../node-runtime/managed-ru
 import { ptyIncarnationById } from '../provider/ownership-state'
 import { ensureWslHookRelayForReattach } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-reattach'
 import {
+  noteWslDefaultDistroWoken,
   noteWslDistroWoken,
   noteWslDistrosRunning
 } from '../../../wsl/discovery/wsl-background-distro-gate'
@@ -273,6 +274,7 @@ export async function executePtySpawn(
     ) {
       // A WSL shell whose distro the spawn didn't report runs in the default distro.
       wslBridgePtyPresence.noteLive(ctx.result.id, null)
+      void noteWslDefaultDistroWoken().catch(() => {})
     }
     ctx.deps.runtime?.preparePtyExecutionContext?.(ctx.result.id, spawnedWslDistro)
     ctx.spawnTiming?.mark('provider_spawn')

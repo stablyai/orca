@@ -1,6 +1,7 @@
 import { listRunningWslDistrosAsync } from './distro-catalog'
 import { resolveWslDefaultDistro } from './wsl-default-distro'
 import { outsideWslUserAct } from './wsl-user-act-scope'
+import { onWslDistroLaunchSignal } from './wsl-distro-launch-signal'
 import {
   onConfirmedRunningWslDistros,
   onRunningWslDistrosStopped,
@@ -94,6 +95,15 @@ export function noteWslDistroLaunched(distro: string): void {
   const running = peekConfirmedRunningWslDistros()
   if (running && !running.some((candidate) => distroKey(candidate) === distroKey(distro))) {
     noteWslDistroWoken(distro)
+  }
+}
+onWslDistroLaunchSignal(noteWslDistroLaunched)
+
+/** A run in the unnamed default distro started it: note it woken once Orca can name it. */
+export async function noteWslDefaultDistroWoken(): Promise<void> {
+  const target = await resolveWslDefaultDistro()
+  if (typeof target === 'string' && target) {
+    noteWslDistroWoken(target)
   }
 }
 

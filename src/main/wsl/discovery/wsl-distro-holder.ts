@@ -34,6 +34,7 @@ import {
   classifyWslDistroHolderForAccount,
   classifyWslDistroHolderProcess
 } from './wsl-distro-holder-process-classification'
+import { signalWslDistroLaunched } from './wsl-distro-launch-signal'
 
 export function createWslDistroHolder(dependencies: WslDistroHolderDependencies): WslDistroHolder {
   const { userDataPath } = dependencies
@@ -138,6 +139,7 @@ export function createWslDistroHolder(dependencies: WslDistroHolderDependencies)
       })
       // Unref so the surviving holder cannot keep Orca alive.
       child.unref()
+      signalWslDistroLaunched(distro)
       const pid = child.pid
       if (pid === undefined) {
         throw new Error(`WSL holder for ${distro} started without a pid`)

@@ -1,0 +1,113 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as GateModule from '../discovery/wsl-background-distro-gate'
+
+const reads = vi.hoisted((): { count: number; state: 'running' | 'stopped' | 'unverifiable' } => ({
+  count: 0,
+  state: 'stopped'
+}))
+
+// Only the running read is faked: notes, the confirmed-list cache and its listeners are real.
+vi.mock('../discovery/wsl-background-distro-gate', async (importOriginal) => ({
+  ...(await importOriginal<typeof GateModule>()),
+  readWslDistroRunningState: async () => {
+    reads.count += 1
+    return reads.state
+  }
+}))
+
+import { blockedWslDistroForPath } from './wsl-path-blocked-distro'
+import {
+  hasWslStoppedDistroHoldListeners,
+  resetWslStoppedDistroHoldsForTests,
+  WSL_STOPPED_DISTRO_HOLD_MS
+} from './wsl-stopped-distro-hold'
+import {
+  noteWslDistroMayHaveStopped,
+  noteWslDistroWoken
+} from '../discovery/wsl-background-distro-gate'
+import { resolveRunningWslDistros } from '../discovery/wsl-running-distro-cache'
+import { runAsWslUserAct } from '../discovery/wsl-user-act-scope'
+import { signalWslDistroLaunched } from '../discovery/wsl-distro-launch-signal'
+
+const platform = process.platform
+const ask = (distro = 'Ubuntu', options: { fresh?: boolean } = {}) =>
+  blockedWslDistroForPath('', distro, options)
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  reads.count = 0
+  reads.state = 'stopped'
+  resetWslStoppedDistroHoldsForTests()
+})
+
+afterEach(() => {
+  Object.defineProperty(process, 'platform', { value: platform })
+  vi.useRealTimers()
+})
+
+describe('the held "stopped" answer for background WSL readers', () => {
+  it('answers a minute of focus-driven asks from one read', async () => {
+    for (let i = 0; i < 20; i += 1) {
+      expect(await ask()).toEqual({ distro: 'Ubuntu', state: 'stopped' })
+      vi.advanceTimersByTime(2_900)
+    }
+    expect(reads.count).toBe(1)
+
+    vi.advanceTimersByTime(WSL_STOPPED_DISTRO_HOLD_MS)
+    await ask()
+    expect(reads.count).toBe(2)
+  })
+
+  it('keys holds case-insensitively', async () => {
+    await ask('Ubuntu')
+    await ask('UBUNTU')
+    expect(reads.count).toBe(1)
+  })
+
+  it('ends on the woken note, and unsubscribes once no hold remains', async () => {
+    await ask()
+    expect(hasWslStoppedDistroHoldListeners()).toBe(true)
+    noteWslDistroWoken('ubuntu')
+    expect(hasWslStoppedDistroHoldListeners()).toBe(false)
+    reads.state = 'running'
+    expect(await ask()).toBeNull()
+    expect(reads.count).toBe(2)
+  })
+
+  it('ends when Orca runs wsl.exe in the distro', async () => {
+    await resolveRunningWslDistros(async () => [])
+    await ask()
+    signalWslDistroLaunched('Ubuntu')
+    await ask()
+    expect(reads.count).toBe(2)
+  })
+
+  it('ends on a settled confirmed list naming the distro, not one probed while it stopped', async () => {
+    await ask()
+    noteWslDistroMayHaveStopped('Ubuntu')
+    await resolveRunningWslDistros(async () => ['Ubuntu'])
+    await ask()
+    expect(reads.count).toBe(1)
+
+    vi.advanceTimersByTime(1_000)
+    await resolveRunningWslDistros(async () => ['Ubuntu'])
+    await ask()
+    expect(reads.count).toBe(2)
+  })
+
+  it('never holds an unverifiable answer', async () => {
+    reads.state = 'unverifiable'
+    await ask()
+    await ask()
+    expect(reads.count).toBe(2)
+  })
+
+  it('lets fresh callers and user acts past the hold', async () => {
+    await ask()
+    await ask('Ubuntu', { fresh: true })
+    expect(reads.count).toBe(2)
+    expect(await runAsWslUserAct('Ubuntu', () => ask())).toBeNull()
+    expect(reads.count).toBe(2)
+  })
+})

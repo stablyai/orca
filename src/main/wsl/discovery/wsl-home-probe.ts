@@ -3,6 +3,7 @@ import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-comm
 import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
 import { runWslExe } from '../execution/wsl-exe-process'
 import { getCachedWslHome, rememberWslHome } from './wsl-home-cache'
+import { signalWslDistroLaunched } from './wsl-distro-launch-signal'
 
 // Measured on a slow PC: a cold systemd distro takes 4-11 s to answer its first exec, and killing
 // wsl.exe mid-boot leaves the distro failing every call with Wsl/Service/E_UNEXPECTED for 14+ s.
@@ -34,6 +35,7 @@ export async function getWslHomeAsync(distro: string): Promise<string | null> {
         return null
       }
       const uncPath = toWindowsWslPath(home, distro)
+      signalWslDistroLaunched(distro)
       return rememberWslHome(distro, uncPath)
     })
     .catch(() => null)
