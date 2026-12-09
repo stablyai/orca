@@ -74,6 +74,7 @@ async function homeSources(
     }))
   ]
   const homePath = (folder: string) => relative(home.real, folder).split(sep).join('/')
+  const ownSkillsDir = join(home.real, BOT_OWN_SKILLS_FOLDER)
   const sources: Source[] = []
   for (const { folder, skills } of folders) {
     if (skills.length === 0) {
@@ -81,6 +82,13 @@ async function homeSources(
     }
     const root = await ownPath(home, ...folder.split('/'))
     if (root === null || root === 'linked') {
+      // Orca links agent folders directly to skills/, which was already gathered above.
+      if (
+        folder !== BOT_OWN_SKILLS_FOLDER &&
+        (await realpath(join(home.path, ...folder.split('/'))).catch(() => null)) === ownSkillsDir
+      ) {
+        continue
+      }
       leftOut.push({ kind: 'skill', name: folder, why: 'linked' })
       continue
     }
