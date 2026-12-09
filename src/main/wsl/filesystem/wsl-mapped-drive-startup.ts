@@ -10,10 +10,21 @@ export type WslMappedDriveLaunchStore = {
   }
 }
 
+/** Reads a source that only adds unwaited letters; a bad one must not drop the projects' wait. */
+function readOtherPaths(source: string, read: () => string[]): string[] {
+  try {
+    return read()
+  } catch (error) {
+    console.warn(`[wsl] Could not read saved ${source} paths to classify at startup:`, error)
+    return []
+  }
+}
+
 /**
  * Every saved path a launch may read, each one's drive letter classified first: projects and
- * folders (waited for) and worktree records and terminal tabs (classified without waiting, since a
- * stale one can name a drive long gone).
+ * folders (waited for, and a throw fails startup closed since an unread project stays ungated)
+ * and worktree records and terminal tabs (classified without waiting, since a stale one can name a
+ * drive long gone, and skipped with a warning if their source can't be read).
  */
 export function wslMappedDriveLaunchPaths(store: WslMappedDriveLaunchStore): {
   projects: string[]
@@ -23,26 +34,27 @@ export function wslMappedDriveLaunchPaths(store: WslMappedDriveLaunchStore): {
     const path = splitWorktreeId(id)?.worktreePath
     return path ? [path] : []
   }
-  const tabs = Object.entries(store.getWorkspaceSession().tabsByWorktree ?? {})
-  return {
-    projects: [
-      ...store.getRepos().map((repo) => repo.path),
-      ...store.getFolderWorkspaces().map((folder) => folder.folderPath)
-    ],
-    others: [
-      ...Object.keys(store.getAllWorktreeMeta()).flatMap(worktreePath),
-      ...tabs.flatMap(([id, worktreeTabs]) => [
+  const projects = [
+    ...store.getRepos().map((repo) => repo.path),
+    ...store.getFolderWorkspaces().map((folder) => folder.folderPath)
+  ]
+  const worktrees = readOtherPaths('worktree', () =>
+    Object.keys(store.getAllWorktreeMeta()).flatMap(worktreePath)
+  )
+  const tabs = readOtherPaths('terminal tab', () =>
+    Object.entries(store.getWorkspaceSession().tabsByWorktree ?? {}).flatMap(
+      ([id, worktreeTabs]) => [
         ...worktreePath(id),
         ...worktreeTabs.flatMap((tab) => (tab.startupCwd ? [tab.startupCwd] : []))
-      ])
-    ]
-  }
+      ]
+    )
+  )
+  return { projects, others: [...worktrees, ...tabs] }
 }
 
 /**
  * Windows launch: seeds the saved drive answers before the store loads, and returns the classifier
  * to run on the store's drive letters once it has, before any scan can read a project's drive.
- * The classifier never throws, so neither main's nor a backend core's startup can fail on it.
  */
 export async function loadWslMappedDriveStartup(
   userDataPath: string
@@ -57,12 +69,7 @@ export async function loadWslMappedDriveStartup(
   await loadWslMappedDriveAnswers(userDataPath)
   const { classifyProjectDriveLetters } = await import('./wsl-mapped-drive-verification')
   return async (store) => {
-    try {
-      const { projects, others } = wslMappedDriveLaunchPaths(store)
-      await classifyProjectDriveLetters(projects, others)
-    } catch (error) {
-      // A bad saved path would fail every launch the same way; seeded answers and rechecks still gate.
-      console.warn('[wsl] Could not classify project drive letters at startup:', error)
-    }
+    const { projects, others } = wslMappedDriveLaunchPaths(store)
+    await classifyProjectDriveLetters(projects, others)
   }
 }

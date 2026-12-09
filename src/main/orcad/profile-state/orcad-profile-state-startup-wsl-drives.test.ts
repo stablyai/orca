@@ -97,33 +97,40 @@ describe("a backend or orcad core's store startup, on Windows", () => {
     await vi.waitFor(() => expect(gate.wslDistroForPath('D:\\src\\app')).toBe('orca-qa-own'))
   })
 
-  it('still starts when classifying fails, and the saved answer still gates', async () => {
+  it('still waits on project drives when the terminal tabs cannot be read', async () => {
     const gate = await import('../../wsl/filesystem/wsl-unc-access-gate')
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    // A saved store that can't list its paths fails the same way on every launch.
     const store = {
-      getRepos: () => [],
+      getRepos: () => [{ path: 'M:\\src\\app' }],
       getFolderWorkspaces: () => [],
       getAllWorktreeMeta: () => ({}),
       getWorkspaceSession: () => {
         throw new Error('unreadable session')
       }
     }
-    storeLoad.mockResolvedValue({
-      store,
-      backend: 'sqlite',
-      classification: 'established',
-      migrated: false
-    })
+    storeLoad.mockResolvedValue({ store, backend: 'sqlite', classification: 'established' })
+    runProcess.mockResolvedValue({ code: 0, timedOut: false, stdout: `M||${SHARE}` })
     const { createOrcadProfileStateStartup } = await import('./orcad-profile-state-startup')
-    await expect(createOrcadProfileStateStartup(userData)).resolves.toMatchObject({ store })
-    expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining('Could not classify project drive letters'),
-      expect.any(Error)
-    )
-    await expect(gate.assertWslUncPathRunning('L:\\src\\app')).rejects.toBeInstanceOf(
+    await createOrcadProfileStateStartup(userData)
+    // M: had no saved answer, so only the waited classification can gate it.
+    await expect(gate.assertWslUncPathRunning('M:\\src\\app')).rejects.toBeInstanceOf(
       gate.WslDistroStoppedError
     )
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('terminal tab'), expect.any(Error))
     warn.mockRestore()
+  })
+
+  it('fails startup when the projects cannot be read, rather than leave them ungated', async () => {
+    const store = {
+      getRepos: () => {
+        throw new Error('unreadable repos')
+      },
+      getFolderWorkspaces: () => [],
+      getAllWorktreeMeta: () => ({}),
+      getWorkspaceSession: () => ({})
+    }
+    storeLoad.mockResolvedValue({ store, backend: 'sqlite', classification: 'established' })
+    const { createOrcadProfileStateStartup } = await import('./orcad-profile-state-startup')
+    await expect(createOrcadProfileStateStartup(userData)).rejects.toThrow('unreadable repos')
   })
 })
