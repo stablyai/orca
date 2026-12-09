@@ -26,6 +26,7 @@ import type {
   CompactionUpdate,
   InitializeResponse,
   ModelInfo,
+  SessionConfigOption,
   SessionConfigSelectOption,
   SessionNotification,
   SessionUpdate,
@@ -291,8 +292,12 @@ export type AcpDialect = {
   modelEfforts?(model: ModelInfo): AcpAdvertisedEfforts
   /** Efforts a model select's own choice advertises, for models the session isn't running. */
   modelChoiceEfforts?(choice: SessionConfigSelectOption): AcpAdvertisedEfforts | undefined
-  /** Efforts of listed model families that `models` advertises only as per-effort variants. */
-  familyEfforts?(models: readonly ModelInfo[]): ReadonlyMap<string, AcpAdvertisedEfforts>
+  /** Efforts of listed model families that `models` advertises only as per-effort variants, and of
+   *  `modelOption` choices that group those variants. */
+  familyEfforts?(
+    models: readonly ModelInfo[],
+    modelOption: Extract<SessionConfigOption, { type: 'select' }> | null
+  ): ReadonlyMap<string, AcpAdvertisedEfforts>
   /** Flat per-effort model ids on the ACP model select that collapse into a model family + effort. */
   modelVariantFamilies?: AcpModelVariantFamilies
   /** A saved model id the chat lists as another row and effort, e.g. a family's level id. */

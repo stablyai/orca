@@ -58,7 +58,7 @@ export function acpModelMenuModels(input: {
   }
   const variantEffortsByFamily = dialect.modelVariantFamilies?.effortsByFamily?.(rawModels)
   const familyEffortsById =
-    availableModels.length > 0 ? dialect.familyEfforts?.(availableModels) : undefined
+    availableModels.length > 0 ? dialect.familyEfforts?.(availableModels, modelOption) : undefined
   const choices = modelOption ? acpSelectChoices(modelOption) : []
   const choiceById = new Map(choices.map((choice) => [choice.value, choice]))
   return listed.map((model) => {

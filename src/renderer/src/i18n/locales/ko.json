@@ -18560,6 +18560,7 @@
             "appearanceMatchOrca": "Orca와 일치",
             "appearanceLight": "밝게",
             "appearanceDark": "어둡게",
+            "fitWidth": "너비에 맞춤",
             "zoomPercent": "확대/축소 {{value0}}%"
           },
           "GrabConfirmationSheet": {
@@ -24410,6 +24411,7 @@
       "clearNotes": "메모 지우기",
       "resetZoom": "확대/축소 재설정",
       "resetViewport": "뷰포트 크기 초기화",
+      "stopFitWidth": "너비 맞춤 해제",
       "findOnPage": "페이지에서 찾기",
       "profile": "프로필",
       "annotateModeWithShortcut": "주석, 가져오기 또는 그리기 ({{value0}})",

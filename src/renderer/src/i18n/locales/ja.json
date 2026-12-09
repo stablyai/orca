@@ -18391,6 +18391,7 @@
             "appearanceMatchOrca": "Orca に合わせる",
             "appearanceLight": "ライト",
             "appearanceDark": "ダーク",
+            "fitWidth": "幅に合わせる",
             "zoomPercent": "ズーム {{value0}}%"
           },
           "GrabConfirmationSheet": {
@@ -24115,6 +24116,7 @@
       "clearNotes": "メモをクリア",
       "resetZoom": "ズームをリセット",
       "resetViewport": "ビューポートのサイズをリセット",
+      "stopFitWidth": "幅に合わせるのをやめる",
       "findOnPage": "ページ内を検索",
       "profile": "プロファイル",
       "annotateModeWithShortcut": "注釈、取得、描き込み ({{value0}})",
