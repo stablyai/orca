@@ -168,7 +168,6 @@ export function claudeStructuredLaunchPart(
     }
     if (external) {
       await requireExternalClaudeLaunch(deps.cliFlags, probeLaunch)
-      await requireExternalClaudePolicy(cwd, accountHome.path, probeLaunch.env)
     }
     const launchFlags = resolveClaudeLaunchFlags(
       {
@@ -252,6 +251,9 @@ export function claudeStructuredLaunchPart(
     const launchHome = accountRecipe.home
     // Read the config of the account directory the spawn pins, as session acquisition does.
     const launchEnv = { ...baseEnv, ...claudeConfigDirEnvPatch(launchHome, { env: baseEnv }) }
+    if (external) {
+      await requireExternalClaudePolicy(cwd, launchHome, launchEnv)
+    }
     const chromeArgs = external
       ? {}
       : await claudeInChromeDefaultArgs(launchEnv, [...prefixArgs, ...launchArgs])
