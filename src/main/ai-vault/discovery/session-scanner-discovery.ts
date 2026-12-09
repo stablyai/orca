@@ -25,6 +25,7 @@ import {
   openAiVaultScanSource
 } from '../scan-lifecycle/ai-vault-scan-progress'
 import { isMissingTranscriptPathError } from './session-path-absence'
+import { SessionRootChildLinks } from './session-root-child-links'
 import type { SessionDiscoveryStatCache } from './session-discovery-stat-cache'
 import {
   directoryMtime,
@@ -267,7 +268,8 @@ export async function forEachSessionFile(
   issues: AiVaultScanIssue[],
   options: SessionFileWalkOptions,
   onFile: (path: string) => void | Promise<void>,
-  depth = 0
+  depth = 0,
+  rootChildLinks = new SessionRootChildLinks(dirPath)
 ): Promise<void> {
   options.signal?.throwIfAborted()
   let entries
@@ -290,9 +292,20 @@ export async function forEachSessionFile(
   for (const entry of entries) {
     options.signal?.throwIfAborted()
     const fullPath = join(dirPath, entry.name)
-    if (entry.isDirectory()) {
+    if (
+      entry.isDirectory() ||
+      (depth === 0 && (await rootChildLinks.shouldFollow(entry, fullPath)))
+    ) {
       if (options.directoryPredicate?.(entry.name, depth) ?? true) {
-        await forEachSessionFile(fullPath, agent, issues, options, onFile, depth + 1)
+        await forEachSessionFile(
+          fullPath,
+          agent,
+          issues,
+          options,
+          onFile,
+          depth + 1,
+          rootChildLinks
+        )
       }
       continue
     }
