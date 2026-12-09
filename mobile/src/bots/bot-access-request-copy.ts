@@ -189,15 +189,11 @@ export function accessDecisionCopy(
 export const accessRequestExpiredLine = (t: Translate): string =>
   t('bots.accessDecide.expired', 'This request was already answered or has expired.')
 
-/**
- * Why the host didn't save an answer, as the desktop says it. `named` is the machine name of the
- * computer the bot runs on, when the phone knows it; the phone itself is never that computer.
- */
+/** Why the host didn't save an answer. */
 export function accessDecideFailureLine(
   request: ConnectorAccessRequest,
   error: string,
-  t: Translate,
-  named: string | null = null
+  t: Translate
 ): string {
   switch (error) {
     case 'expired':
@@ -208,22 +204,16 @@ export function accessDecideFailureLine(
     // The grant is recorded but the person isn't listed, which a full list can keep so: no promise.
     case 'granted_not_added':
       return t(
-        'bots.accessRequest.grantedNotAdded',
+        'bots.accessDecide.grantedNotAdded',
         'Access given, but {{person}} wasn’t added to Who can ask.',
         { person: phoneRequesterName(t, request) }
       )
-    // Nothing was saved: the bot's computer isn't signed in to Orca Cloud.
+    // Nothing was saved: the bot's computer isn't signed in to Orca Cloud. The phone is never it.
     case 'signed_out':
-      return named
-        ? t(
-            'bots.accessRequest.signInToAnswer',
-            'Sign in to Orca Cloud on {{computer}} to answer requests.',
-            { computer: named }
-          )
-        : t(
-            'bots.accessRequest.signInToAnswerOnHost',
-            'Sign in to Orca Cloud on the bot’s computer to answer requests.'
-          )
+      return t(
+        'bots.accessDecide.signedOut',
+        'Sign in to Orca Cloud on the bot’s computer to answer requests.'
+      )
     default:
       return mobileBotAccessCopy(t, 'decideFailed')
   }
