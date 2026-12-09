@@ -1,4 +1,5 @@
 import { setActiveSink } from '../../observability/tracer'
+import { stripInternalCompileCacheEnv } from '../../worker-threads/worker-compile-cache-env'
 import { requestSessionSearchRoots } from './session-scanner-service-root-request'
 import { isAiVaultTitleAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
 import { runScanReportingProgress } from './session-scanner-service-partial-stream'
@@ -37,6 +38,7 @@ import {
 if (!process.send) {
   throw new Error('AI Vault service requires a parent IPC channel.')
 }
+stripInternalCompileCacheEnv()
 
 setActiveSink({
   push: (record) => {
