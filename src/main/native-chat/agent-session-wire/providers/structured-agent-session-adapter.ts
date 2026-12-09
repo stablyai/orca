@@ -126,6 +126,8 @@ export type StructuredAgentSessionEndedEvent = {
   /** An unexpected exit Orca caused by stopping the agent after its own failure; log only. */
   closedByOrca?: true
   deathEvidenceKind?: 'kill-delivered'
+  /** Relay connection dropped before exit was observed; exit was not proven from the agent itself. */
+  outcomeLost?: true
   /** Execution-host observations from a requested provider close, when available. */
   processExit?: {
     root: 'live' | 'unverifiable' | 'exited'
@@ -366,7 +368,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     options?: ProviderProcessCloseOptions
   ): Promise<boolean>
   /** Sink-failure shutdown leaves exit recovery unexpected. */
-  forceCloseSession?(sessionId: string): Promise<boolean>
+  forceCloseSession?(sessionId: string, observeClose?: AgentSessionCloseObserver): Promise<boolean>
   /** Teardown without requiring a future-resume cursor. */
   disposeSession?(
     sessionId: string,
