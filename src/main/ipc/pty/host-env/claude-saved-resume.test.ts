@@ -8,8 +8,14 @@ import { getLocalPtyProvider } from '../provider/registry'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { admitResumeSpawn, type ResumeSpawnAdmission } from './saved-resume-admission'
+import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
 
 vi.mock('./saved-resume-admission', () => ({ admitResumeSpawn: vi.fn() }))
+vi.mock('../../../codex-cli/command', () => ({ resolveClaudeCommandAsync: async () => 'claude' }))
+vi.mock('../../../claude/cli-capabilities/claude-hook-event-versions', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  probeRecentClaudeCliVersion: vi.fn()
+}))
 
 const OLD = '10000000-0000-4000-8000-000000000001'
 const MOVED = '10000000-0000-4000-8000-000000000002'
@@ -22,6 +28,7 @@ beforeEach(async () => {
     verdict: 'admitted',
     refused: { agent: 'claude', providerSession: args.resumeProviderSession! }
   }))
+  vi.mocked(probeRecentClaudeCliVersion).mockResolvedValue('2.1.285')
 })
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
@@ -109,6 +116,15 @@ it('keeps the recorded session when a native chat holds the moved one', async ()
 
   expect(hostEnv.launchCommand).toBe(`claude --resume '${OLD}'`)
   expect(hostEnv.followedClaudeSession).toBeUndefined()
+})
+
+it('keeps the recorded session when the launched CLI may refuse a running background session', async () => {
+  await moveConversation(OLD, MOVED)
+
+  vi.mocked(probeRecentClaudeCliVersion).mockResolvedValue('2.1.284')
+  expect((await restore()).launchCommand).toBe(`claude --resume '${OLD}'`)
+  vi.mocked(probeRecentClaudeCliVersion).mockResolvedValue(null)
+  expect((await restore()).followedClaudeSession).toBeUndefined()
 })
 
 it('keeps the recorded session when another pane holds the moved one or the launch is not a restore', async () => {

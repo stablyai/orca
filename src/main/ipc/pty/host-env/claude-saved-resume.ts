@@ -7,6 +7,13 @@ import {
   type AgentProviderSessionMetadata
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import {
+  claudeResumesBackgroundSession,
+  probeRecentClaudeCliVersion
+} from '../../../claude/cli-capabilities/claude-hook-event-versions'
+import { CLAUDE_CLI_FLAG_PROBE_BUDGET_MS } from '../../../claude/cli-capabilities/claude-cli-flag-support'
+import { resolveClaudeCommandAsync } from '../../../codex-cli/command'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { admitResumeSpawn } from './saved-resume-admission'
 
@@ -61,7 +68,15 @@ export function followSavedClaudeResume(
           { launchAgent: 'claude', resumeOrigin: 'saved', resumeProviderSession: next },
           null
         )
-      )?.verdict !== 'admitted'
+      )?.verdict !== 'admitted' ||
+      // The moved conversation may still run in the background, which an older CLI refuses to resume.
+      !claudeResumesBackgroundSession(
+        await withTimeout(
+          resolveClaudeCommandAsync().then(probeRecentClaudeCliVersion),
+          CLAUDE_CLI_FLAG_PROBE_BUDGET_MS,
+          null
+        )
+      )
     ) {
       return { command, env: args.env }
     }
