@@ -1,3 +1,4 @@
+import { assertTemporaryGitCensusComplete } from './native-chat-temporary-git-census'
 import { isPathInsideOrEqual } from '../../../shared/file-access/cross-platform-path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { lstat, readFile, realpath, readdir } from 'node:fs/promises'
@@ -14,7 +15,12 @@ export async function temporaryGitDependents(
 ): Promise<Set<string>> {
   const existing: string[] = []
   for (const root of roots) {
-    const info = await lstat(root).catch(() => null)
+    const info = await lstat(root).catch((error: unknown) => {
+      if (isDefinitiveAbsence(error)) {
+        return null
+      }
+      throw error
+    })
     if (info?.isDirectory() && !info.isSymbolicLink()) {
       existing.push(root)
     } else if (info) {
@@ -54,34 +60,45 @@ export async function temporaryGitDependents(
     killOnOutputLimit: true,
     terminationBarrier: true
   })
-  if (
-    (scan.code !== 0 && scan.code !== 1) ||
-    scan.timedOut ||
-    scan.outputTruncated ||
-    scan.stderr.trim()
-  ) {
-    throw new Error(
-      `Complete Git dependency census unavailable (exit=${scan.code}; timeout=${scan.timedOut}; truncated=${scan.outputTruncated}): ${scan.stderr.slice(-500)}`
-    )
-  }
+  await assertTemporaryGitCensusComplete(scan, existing)
   const paths = new Set(scan.stdout.split('\0').filter(Boolean))
   for (const path of paths) {
     if (path.endsWith('/HEAD') || path.endsWith('\\HEAD')) {
       const gitDir = dirname(path)
       const objects = join(gitDir, 'objects')
-      const info = await lstat(objects).catch(() => null)
+      const info = await lstat(objects).catch((error: unknown) => {
+        if (isDefinitiveAbsence(error)) {
+          return null
+        }
+        throw error
+      })
       if (info) {
         if (gitDir.endsWith('/.git') || gitDir.endsWith('\\.git')) {
           await verifyExcludedObjectLayout(objects)
         }
         const alternates = join(objects, 'info', 'alternates')
-        if (await lstat(alternates).catch(() => null)) {
+        if (
+          await lstat(alternates).catch((error: unknown) => {
+            if (isDefinitiveAbsence(error)) {
+              return null
+            }
+            throw error
+          })
+        ) {
           paths.add(alternates)
         }
       }
       paths.delete(path)
     } else if (path.endsWith('/.git') || path.endsWith('\\.git')) {
-      const info = await lstat(path)
+      const info = await lstat(path).catch((error: unknown) => {
+        if (isDefinitiveAbsence(error)) {
+          return null
+        }
+        throw error
+      })
+      if (!info) {
+        continue
+      }
       if (!info.isFile() || info.size > 64 * 1024) {
         paths.delete(path)
         continue
@@ -104,7 +121,14 @@ export async function temporaryGitDependents(
         continue
       }
       const commonPath = join(gitDir, 'commondir')
-      if (await lstat(commonPath).catch(() => null)) {
+      if (
+        await lstat(commonPath).catch((error: unknown) => {
+          if (isDefinitiveAbsence(error)) {
+            return null
+          }
+          throw error
+        })
+      ) {
         gitDir = await realpath(resolve(gitDir, (await readFile(commonPath, 'utf8')).trim())).catch(
           (error: unknown) => {
             if (isDefinitiveAbsence(error)) {
@@ -119,7 +143,14 @@ export async function temporaryGitDependents(
         }
       }
       const alternates = join(gitDir, 'objects', 'info', 'alternates')
-      if (await lstat(alternates).catch(() => null)) {
+      if (
+        await lstat(alternates).catch((error: unknown) => {
+          if (isDefinitiveAbsence(error)) {
+            return null
+          }
+          throw error
+        })
+      ) {
         paths.add(alternates)
       }
       paths.delete(path)
@@ -132,15 +163,33 @@ export async function temporaryGitDependents(
     canonical.set(provider, await realpath(current).catch(() => resolve(current)))
   }
   for (const path of paths) {
-    const info = await lstat(path)
+    const info = await lstat(path).catch((error: unknown) => {
+      if (isDefinitiveAbsence(error)) {
+        return null
+      }
+      throw error
+    })
+    if (!info) {
+      continue
+    }
     if (!info.isFile() || info.isSymbolicLink() || info.size > 1024 * 1024) {
       throw new Error('Git dependency metadata cannot be verified')
     }
     if (path.endsWith('gitdir')) {
       const common = resolve(dirname(path), '..', '..')
       if (
-        !(await lstat(join(common, 'HEAD')).catch(() => null)) ||
-        !(await lstat(join(common, 'objects')).catch(() => null))
+        !(await lstat(join(common, 'HEAD')).catch((error: unknown) => {
+          if (isDefinitiveAbsence(error)) {
+            return null
+          }
+          throw error
+        })) ||
+        !(await lstat(join(common, 'objects')).catch((error: unknown) => {
+          if (isDefinitiveAbsence(error)) {
+            return null
+          }
+          throw error
+        }))
       ) {
         continue
       }
@@ -160,7 +209,12 @@ export async function temporaryGitDependents(
             }
           )
         : true
-      const locked = await lstat(join(dirname(path), 'locked')).catch(() => null)
+      const locked = await lstat(join(dirname(path), 'locked')).catch((error: unknown) => {
+        if (isDefinitiveAbsence(error)) {
+          return null
+        }
+        throw error
+      })
       if (live || locked) {
         for (const [provider, current] of canonical) {
           if (isPathInsideOrEqual(current, common)) {
@@ -177,7 +231,12 @@ export async function temporaryGitDependents(
         throw new Error('Git dependency path cannot be verified')
       }
       const destination = resolve(objects, decoded)
-      const target = await realpath(destination).catch(() => destination)
+      const target = await realpath(destination).catch((error: unknown) => {
+        if (isDefinitiveAbsence(error)) {
+          return destination
+        }
+        throw error
+      })
       for (const [provider, expected] of canonical) {
         if (
           (isPathInsideOrEqual(expected, target) || isPathInsideOrEqual(provider, destination)) &&
