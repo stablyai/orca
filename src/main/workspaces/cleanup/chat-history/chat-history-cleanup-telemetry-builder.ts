@@ -6,10 +6,10 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import type { CodexRolloutDeleteKeptCounts } from '../../../codex/history/cleanup/codex-rollout-workspace-references'
 import { resolveConsent } from '../../../telemetry/consent'
+import { isWslBackedPath } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
+import { classifySession, type SweptSession } from './swept-transcript-eligibility'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type {
   ChatHistoryCleanupAgentTotals,
@@ -145,13 +145,8 @@ export function recordTranscriptRemovalTotals(
 
 const SWEPT_AGENTS: ReadonlySet<AiVaultAgent> = new Set(['claude', 'codex'])
 
-type SweptSessionInput = Pick<
-  AiVaultSession,
-  'agent' | 'filePath' | 'cwd' | 'modifiedAt' | 'executionHostId'
->
-
 export function partitionSessionsForSweep(
-  sessions: readonly SweptSessionInput[],
+  sessions: readonly SweptSession[],
   now: number,
   agents: { claude: ChatHistoryCleanupAgentTotals; codex: ChatHistoryCleanupAgentTotals }
 ): {
@@ -168,20 +163,24 @@ export function partitionSessionsForSweep(
     if (!session.cwd) {
       continue
     }
-    if (
-      normalizeExecutionHostId(session.executionHostId) !== LOCAL_EXECUTION_HOST_ID ||
-      parseWslUncPath(session.filePath) ||
-      parseWslUncPath(session.cwd)
-    ) {
+    const status = classifySession(session, now)
+    if (status === 'ignored') {
+      if (
+        normalizeExecutionHostId(session.executionHostId) !== LOCAL_EXECUTION_HOST_ID ||
+        isWslBackedPath(session.filePath) ||
+        isWslBackedPath(session.cwd)
+      ) {
+        outOfScope += 1
+      } else if (!SWEPT_AGENTS.has(session.agent)) {
+        otherAgentCwds.push(session.cwd)
+      }
+      continue
+    }
+    if (isWslBackedPath(session.cwd)) {
       outOfScope += 1
       continue
     }
-    if (!SWEPT_AGENTS.has(session.agent)) {
-      otherAgentCwds.push(session.cwd)
-      continue
-    }
-    const modifiedAt = Date.parse(session.modifiedAt)
-    if (!Number.isFinite(modifiedAt) || now - modifiedAt < WORKSPACE_CLEANUP_RULE_GRACE_MS) {
+    if (status === 'idleGrace') {
       idleGrace += 1
       const totals = agentTotalsFor(agents, session.agent)
       if (totals) {

@@ -45,6 +45,7 @@ export type GoneFolderSweepScope<T = unknown> = {
   /** Complete: an incomplete read can't prove any folder unclaimed. */
   listed: ListedFolders
   parentIds: Set<string>
+  botsRoot?: string | null
   kept?: GoneFolderGroupKeptCounts
   onKept?: (chat: T, reason: keyof GoneFolderGroupKeptCounts) => void
   resumeAfter?: string
@@ -123,7 +124,7 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
     const fingerprint =
       current && revision !== null && current.revision === revision
         ? current.fingerprint
-        : listedCatalogFingerprint(scope.store)
+        : listedCatalogFingerprint(scope.store, scope.botsRoot)
     // Claims also follow symlinks, which can be retargeted without any catalog change.
     if (
       current?.fingerprint === fingerprint &&
@@ -132,8 +133,13 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
       current.revision = revision
       return current
     }
-    const listedNow = await readListedFolders(scope.store, scope.signal)
-    const parentsNow = await readWorkspaceParents(scope.store, listedNow, scope.signal)
+    const listedNow = await readListedFolders(scope.store, scope.signal, scope.botsRoot)
+    const parentsNow = await readWorkspaceParents(
+      scope.store,
+      listedNow,
+      scope.signal,
+      scope.botsRoot
+    )
     current = { fingerprint, revision, listed: listedNow, parentIds: parentsNow.ids }
     return current
   }

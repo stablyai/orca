@@ -3,6 +3,7 @@ import {
   AI_VAULT_SCOPE_PATHS_MAX_COUNT,
   type AiVaultSession
 } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { SweptSession } from './swept-transcript-eligibility'
 import { deleteHostAiVaultSessionsPermanently } from '../../../ai-vault/deletion/host-session-delete'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { readListedFolders, readWorkspaceParents } from './deleted-workspace-folders'
@@ -59,11 +60,6 @@ export type ChatHistorySweepParts = {
 export type ChatHistorySweepOptions = Pick<ChatHistorySweepDeps, 'resumeAfter' | 'budgetEndsAt'>
 export type ChatHistoryTarget = Pick<AiVaultSession, 'agent' | 'filePath'>
 
-type SweptSession = Pick<
-  AiVaultSession,
-  'agent' | 'filePath' | 'cwd' | 'modifiedAt' | 'executionHostId'
->
-
 export type ChatHistorySweepDeps = {
   store: RuntimeStore
   now: number
@@ -86,6 +82,7 @@ export type ChatHistorySweepDeps = {
   onSummary?: (summary: ChatHistorySweepSummary) => void
   resumeAfter?: string
   budgetEndsAt?: number
+  botsRoot?: string | null
 }
 
 async function listInScope(
@@ -112,7 +109,7 @@ export async function sweepDeletedWorkspaceChatHistory(
 ): Promise<ChatHistorySweepParts> {
   const result: ChatHistorySweepResult = { deleted: 0, failed: 0, freedBytes: 0 }
   const foldersStarted = performance.now()
-  const listed = await readListedFolders(deps.store, deps.signal)
+  const listed = await readListedFolders(deps.store, deps.signal, deps.botsRoot)
   if (!listed.complete) {
     console.info('[workspace-cleanup] Chat history sweep skipped: listed folders incomplete')
     const telemetry = emptyCleanupTelemetry('skipped_catalog_incomplete')
@@ -120,7 +117,7 @@ export async function sweepDeletedWorkspaceChatHistory(
       ? { transcripts: result, orcaChats: result, resumeAfter: deps.resumeAfter, telemetry }
       : { transcripts: result, orcaChats: result, telemetry }
   }
-  const parents = await readWorkspaceParents(deps.store, listed, deps.signal)
+  const parents = await readWorkspaceParents(deps.store, listed, deps.signal, deps.botsRoot)
   if (parents.ids.size === 0) {
     if (deps.isEnabled()) {
       console.info('[workspace-cleanup] Chat history sweep skipped: no workspace parent folders')
@@ -136,7 +133,8 @@ export async function sweepDeletedWorkspaceChatHistory(
   const nativePass = await sweepNativeChatsWithTelemetry({
     ...deps,
     listed,
-    parentIds: parents.ids
+    parentIds: parents.ids,
+    botsRootPaths: parents.botsRootPaths
   })
   let outOfScope = nativePass.outOfScope
   const agents = {

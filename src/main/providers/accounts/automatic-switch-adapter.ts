@@ -9,12 +9,24 @@ import type { AutomaticAccountSwitchSkipReason } from './automatic-switch-reason
 
 export type AutomaticSwitchProvider = AgentSessionRecord['provider']
 
+export type AutomaticAccountSwitchTerminalSubject = {
+  kind: 'terminal'
+  paneKey: string
+  ptyId: string
+  transcriptPath?: string
+  model?: string
+  resumes: boolean
+}
+
 export type AutomaticAccountSwitchCut = {
   id: string
-  record: AgentSessionRecord
+  record?: AgentSessionRecord
+  subject?: AutomaticAccountSwitchTerminalSubject
   cut: HostUsageLimitCut & { turnEndedAt: number }
   home: AgentSessionAccountHome
   launchedAccountId?: string
+  /** Set when hopping onward from a switched-to account that failed sign-in on continue. */
+  onward?: { accountId: string; signedOutAt: number }
 }
 
 export type HostAutomaticAccountSwitchRequest = {
@@ -28,11 +40,16 @@ export type HostAutomaticAccountSwitchRequest = {
 export type AutomaticAccountSwitchSkip = {
   cut: AutomaticAccountSwitchCut
   reason: AutomaticAccountSwitchSkipReason
+  /** Present when an onward hop stopped on this signed-out account. */
+  onwardFrom?: string
+  hop?: number
 }
 
 export type AutomaticAccountSwitchResult =
   | (AutomaticAccountSwitchCut & {
+      movedFrom?: string
       movedTo?: string
+      hop?: number
       handled?: readonly AutomaticAccountSwitchCut[]
       skippedReasons?: readonly AutomaticAccountSwitchSkip[]
     })
@@ -55,9 +72,17 @@ export type AutomaticSwitchTerminalLimit = {
 export type AutomaticSwitchTerminalAdapter = {
   agents: readonly TuiAgent[]
   panes(): Promise<readonly AutomaticSwitchTerminalPane[]>
+  ptyIds?(): Iterable<string>
+  sessionRowPaneKeys?(sessionId: string): Iterable<string>
+  paneForKey?(paneKey: string): AutomaticSwitchTerminalPane | null
   limit?(row: AgentStatusIpcPayload, now: number): AutomaticSwitchTerminalLimit | null
   paneAccount(pane: AutomaticSwitchTerminalPane): string | null | undefined
   hostAccount(): string | null
+  isAccountSpent?(
+    accountId: string | null,
+    cooldowns: Readonly<Record<string, number>> | undefined,
+    now: number
+  ): boolean
   resumes: boolean
   paneStillMoves?(pane: AutomaticSwitchTerminalPane): boolean | Promise<boolean>
   noteRestarted?(
@@ -74,6 +99,19 @@ export type AutomaticSwitchAdapter = {
   idle(): boolean
   stateKey(now: number): string
   holdsAcquire?: boolean
+  /** Returns the currently selected host account id when `cutId` is eligible for an onward hop. */
+  onwardAccount?: (
+    cutId: string,
+    record: AgentSessionRecord,
+    failedAccountId: string | undefined
+  ) => string | undefined
+  /** True while a signed-out continue's failing account is still selected and not re-authenticated. */
+  isSignedOutContinueBlocked?: (
+    record: AgentSessionRecord,
+    signedOutAt: number,
+    failedAccountId: string | undefined,
+    cutId: string
+  ) => boolean
   terminal?: AutomaticSwitchTerminalAdapter
   switch(
     request: HostAutomaticAccountSwitchRequest

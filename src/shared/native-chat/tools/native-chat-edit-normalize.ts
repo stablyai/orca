@@ -44,6 +44,10 @@ function linesFromEditPatch(patch: NativeChatEditPatch): NativeChatEditLine[] {
     let oldNo = hunk.oldStart
     let newNo = hunk.newStart
     for (const raw of hunk.lines) {
+      // `\ No newline at end of file` annotates the previous row; it is not a file line.
+      if (raw.startsWith('\\')) {
+        continue
+      }
       if (raw.startsWith('+')) {
         lines.push({ kind: 'add', text: raw.slice(1), oldLineNumber: null, newLineNumber: newNo })
         newNo += 1

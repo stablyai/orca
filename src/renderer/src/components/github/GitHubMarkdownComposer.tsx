@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import 'katex/dist/katex.min.css'
+import '@/assets/rich-markdown-editor.css'
 import { useEditor, type Editor } from '@tiptap/react'
 
 import Placeholder from '@tiptap/extension-placeholder'
@@ -19,7 +21,7 @@ import {
   createEditableMarkdownLinkBubble,
   getRichMarkdownSelectionLinkBubble
 } from '@/components/editor/rich-markdown/links/rich-markdown-selected-link-actions'
-import { isLinkEditorShortcut } from '@/components/editor/rich-markdown/links/rich-markdown-link-shortcut'
+import { isLinkEditorShortcut } from '@/components/editor/rich-markdown/links/rich-markdown-link-editor-shortcut'
 import { useLinkBubble } from '@/components/editor/rich-markdown/links/useLinkBubble'
 import { normalizeSoftBreaks } from '@/components/editor/rich-markdown/schema/rich-markdown-normalize'
 import { GitHubMarkdownComposerPreviewPane } from '@/components/github/github-markdown-composer-preview-pane'

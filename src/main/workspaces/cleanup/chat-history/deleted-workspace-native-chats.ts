@@ -5,12 +5,14 @@ import {
   normalizeExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/floating-workspace-worktree'
 import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { splitWorktreeId } from '../../../../shared/worktree/id'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { agentSessionRecordLastUsedAt } from '../../../runtime/agent-session/records/agent-session-record-forget'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import type { ChatHistoryCleanupAgentTotals } from '../../../telemetry/deleted-chats-telemetry'
+import { isLocalBotHomeDirectory } from './deleted-bot-home-paths'
 import type { ListedFolders } from './deleted-workspace-folders'
 import {
   sweepGoneWorkspaceFolderGroups,
@@ -27,18 +29,29 @@ export type NativeChatSweepClassification =
 /** Classifies a native chat for workspace-deletion cleanup without touching the filesystem. */
 export function classifyNativeChatForSweep(
   record: AgentSessionRecord,
-  now: number
+  now: number,
+  botsRoots?: string | readonly string[] | null
 ): NativeChatSweepClassification {
   const { location } = record
   if (
     normalizeExecutionHostId(location.executionHostId) !== LOCAL_EXECUTION_HOST_ID ||
-    location.wslDistro !== null ||
-    location.workspaceKind !== 'git-worktree'
+    location.wslDistro !== null
   ) {
     return { kind: 'outOfScope' }
   }
-  const path = splitWorktreeId(location.workspaceId)?.worktreePath
-  if (!path || parseWslUncPath(path)) {
+  let path: string | undefined
+  if (location.workspaceKind === 'git-worktree') {
+    const worktreePath = splitWorktreeId(location.workspaceId)?.worktreePath
+    if (worktreePath && !parseWslUncPath(worktreePath)) {
+      path = worktreePath
+    }
+  } else if (location.workspaceKind === 'folder' && !isFloatingWorkspaceId(location.workspaceId)) {
+    const launchDirectory = record.launchDirectory
+    if (launchDirectory && isLocalBotHomeDirectory(launchDirectory, botsRoots)) {
+      path = launchDirectory
+    }
+  }
+  if (!path) {
     return { kind: 'outOfScope' }
   }
   if (!agentSessionLeaseIsReleased(record.lease)) {
@@ -51,11 +64,15 @@ export function classifyNativeChatForSweep(
 }
 
 /**
- * The workspace folder of a chat this host ran natively in a git worktree and nothing holds now.
- * A chat's location never moves, so its workspace is where all its history belongs.
+ * The workspace folder of a chat this host ran natively in a git worktree or bot home and nothing
+ * holds now. A chat's location never moves, so its workspace is where all its history belongs.
  */
-export function nativeChatWorkspaceFolder(record: AgentSessionRecord, now: number): string | null {
-  const classified = classifyNativeChatForSweep(record, now)
+export function nativeChatWorkspaceFolder(
+  record: AgentSessionRecord,
+  now: number,
+  botsRoots?: string | readonly string[] | null
+): string | null {
+  const classified = classifyNativeChatForSweep(record, now, botsRoots)
   return classified.kind === 'candidate' ? classified.path : null
 }
 
@@ -139,6 +156,8 @@ export async function sweepNativeChatsWithTelemetry(input: {
   signal?: AbortSignal
   listed: ListedFolders
   parentIds: Set<string>
+  botsRoot?: string | null
+  botsRootPaths: readonly string[]
   listNativeChats?: () => readonly AgentSessionRecord[]
   forgetNativeChats?: (
     chats: AgentSessionRecord[],
@@ -173,7 +192,7 @@ export async function sweepNativeChatsWithTelemetry(input: {
   }
   const candidates: { path: string; chat: AgentSessionRecord }[] = []
   for (const record of listNativeChats()) {
-    const classified = classifyNativeChatForSweep(record, input.now)
+    const classified = classifyNativeChatForSweep(record, input.now, input.botsRootPaths)
     if (classified.kind === 'candidate') {
       candidates.push({ path: classified.path, chat: record })
     } else if (classified.kind === 'outOfScope') {
@@ -189,6 +208,7 @@ export async function sweepNativeChatsWithTelemetry(input: {
       signal: input.signal,
       listed: input.listed,
       parentIds: input.parentIds,
+      botsRoot: input.botsRoot,
       isEnabled: isOrcaChatsEnabled,
       kept: groupKept,
       onKept: () => {
