@@ -63,15 +63,17 @@ export function runtimeBotChats(
         return closeReplacedBotChat(runtime, sessionId)
       }
       const live = automatic.liveSessionId()
-      await awaitedHost.close(
-        live,
-        'evict',
-        (work) =>
-          work.sessionId === live &&
-          work.state === 'idle' &&
-          automatic.admit() &&
-          (awaitedHost?.reads.subscriberCount(live) ?? 1) === 0
-      )
+      let reason = 'unknown'
+      try {
+        await awaitedHost.close(live, 'evict', (work) => {
+          const current = automatic.admit()
+          const reading = (awaitedHost?.reads.subscriberCount(live) ?? 1) > 0
+          reason = `${work.state}; same=${work.sessionId === live}; current=${current}; reading=${reading}`
+          return work.sessionId === live && work.state === 'idle' && current && !reading
+        })
+      } catch {
+        throw new Error(`home_rotation_deferred: ${reason}`)
+      }
       return { stopped: structuredSessionCloseSettled(live) }
     },
     handOverRuns: (bot, of, replaced, next) =>

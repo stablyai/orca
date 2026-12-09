@@ -146,7 +146,7 @@ export async function tickBotHomeRotation(runtime: OrcaRuntimeService): Promise<
         console.warn(
           '[bots] Home rotation deferred:',
           candidate.id,
-          error instanceof Error ? error.name : 'unknown'
+          error instanceof Error ? redactSecretLike(error.message).slice(0, 240) : 'unknown'
         )
       }
     }
