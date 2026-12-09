@@ -16,6 +16,7 @@ import type { BotGroupRuntime } from './bot-group-runtime'
 import * as remote from './bot-group-remote'
 import { closeMemberChat } from './bot-mail-chat'
 import { publishMembershipRevocation } from './bot-group-membership-revocation'
+import { removeBotGroupHome } from './bot-home-workspace'
 
 /** The bots behind these ids, refusing duplicates and bots this host cannot run in a room. */
 export function requireGroupBots(groups: BotGroupRuntime, ids: readonly string[]): Bot[] {
@@ -64,7 +65,7 @@ export async function createBotGroup(
   } catch (error) {
     await closeSessions(groups, members)
     if (home) {
-      await groups.runtime.deleteFolderWorkspace(home.folderWorkspaceId)
+      await removeBotGroupHome(groups.runtime, home).catch(() => undefined)
     }
     throw error
   }
@@ -194,7 +195,7 @@ export function deleteBotGroup(groups: BotGroupRuntime, groupId: string): Promis
     publishMembershipRevocation(botGroupRoomMembers(group).flat())
     groups.changed()
     await closeSessions(groups, botGroupRoomMembers(group).flat())
-    await groups.runtime.deleteFolderWorkspace(group.folderWorkspaceId, { allowBotHome: true })
+    await removeBotGroupHome(groups.runtime, group)
   })
 }
 
@@ -314,10 +315,7 @@ async function startMembers(
   return members
 }
 
-async function closeSessions(
-  groups: BotGroupRuntime,
-  sessions: readonly BotGroupMember[]
-): Promise<void> {
+const closeSessions = async (groups: BotGroupRuntime, sessions: readonly BotGroupMember[]) => {
   // Settled, so one session that will not close never leaves the others open.
   await Promise.allSettled(sessions.map((member) => closeMemberChat(groups.runtime, member)))
 }

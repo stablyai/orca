@@ -2,17 +2,6 @@ import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-dela
 import { AcpAgentError } from '../transport/acp-errors'
 import type { PromptResponse } from '../generated/acp-protocol.generated'
 
-function sessionBusy(error: unknown): boolean {
-  return (
-    error instanceof AcpAgentError &&
-    error.code === -32003 &&
-    typeof error.data === 'object' &&
-    error.data !== null &&
-    'reason' in error.data &&
-    error.data.reason === 'session_busy'
-  )
-}
-
 /** Retain logical prompts; only an explicit busy refusal permits another wire attempt. */
 export class AcpPromptRequest {
   private readonly active = new Set<AbortController>()
@@ -20,7 +9,7 @@ export class AcpPromptRequest {
   private waitingCount = 0
 
   constructor(
-    private readonly retryBusy: boolean,
+    private readonly busy: ((error: AcpAgentError) => boolean) | undefined,
     private readonly concurrent = false
   ) {}
 
@@ -29,7 +18,7 @@ export class AcpPromptRequest {
   }
 
   willRetry(error: unknown): boolean {
-    return this.retryBusy && sessionBusy(error)
+    return error instanceof AcpAgentError && this.busy?.(error) === true
   }
 
   async run(request: (release: () => void) => Promise<PromptResponse>): Promise<PromptResponse> {
@@ -64,7 +53,7 @@ export class AcpPromptRequest {
           setWaiting(false)
           return await request(release)
         } catch (error) {
-          if (!this.retryBusy || !sessionBusy(error)) {
+          if (!this.willRetry(error)) {
             throw error
           }
         }
