@@ -116,6 +116,13 @@ export function createProjectGroupMutationActions(
         if (!target) {
           return false
         }
+        // Capture before the server call so a concurrent refresh cannot drop child ids from the clear.
+        const deletedGroupIds = getProjectGroupSubtreeIds(
+          get().projectGroups.filter((group) =>
+            ownerHostId ? catalogOwnsHost(ownerHostId, getRepoExecutionHostId(group)) : true
+          ),
+          groupId
+        )
         const deleted =
           target.kind === 'local'
             ? await window.api.projectGroups.delete({ groupId })
@@ -132,15 +139,12 @@ export function createProjectGroupMutationActions(
         }
         set((s) => {
           const cascaded = applyProjectGroupDeleteCascade(s, groupId, ownerHostId)
-          // Only drop the deleted subtree. Keep selections for groups whose host has not loaded.
-          const deletedGroupIds = getProjectGroupSubtreeIds(
-            s.projectGroups.filter((group) =>
-              ownerHostId ? catalogOwnsHost(ownerHostId, getRepoExecutionHostId(group)) : true
-            ),
-            groupId
-          )
+          // Keep a deleted-subtree id when the same id still exists on another loaded host.
+          const survivingGroupIds = new Set(cascaded.projectGroups.map((group) => group.id))
           const selected = s.filterProjectGroupIds
-          const nextSelected = selected.filter((id) => !deletedGroupIds.has(id))
+          const nextSelected = selected.filter(
+            (id) => !deletedGroupIds.has(id) || survivingGroupIds.has(id)
+          )
           return nextSelected.length === selected.length
             ? cascaded
             : { ...cascaded, filterProjectGroupIds: nextSelected }
