@@ -674,7 +674,12 @@ describe('Windows relay forced close when taskkill cannot report the tree termin
   const flush = () => new Promise<void>((r) => setImmediate(r))
   const makeExitedReaper = (wasTerminated = () => false) =>
     createClaudeChildTreeReaper(
-      { pid: ROOT_PID, kill: () => true },
+      Object.assign(new EventEmitter(), {
+        pid: ROOT_PID,
+        exitCode: 0,
+        signalCode: null,
+        kill: () => true
+      }),
       {
         site: 'test-late',
         platform: 'win32',
