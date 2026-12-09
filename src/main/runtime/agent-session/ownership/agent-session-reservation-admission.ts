@@ -51,6 +51,7 @@ import { assertReservedTabUnheld } from '../records/agent-session-tab-table'
 
 export type AgentSessionReserveRequest = {
   forkedFrom?: AgentSessionRecord['forkedFrom']
+  sidePanelOf?: AgentSessionRecord['sidePanelOf']
   /** Host-resolved floating directory committed with the first owner reservation. */
   launchDirectory?: string
   sessionId: string

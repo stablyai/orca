@@ -2,7 +2,11 @@ import type { FileLinkActions } from '@/components/terminal-pane/links/files/ter
 import type { NativeChatComposerHandle } from '../../composer/native-chat-composer-types'
 import type { NativeChatFileLinkContext } from '../../links/actions/native-chat-file-link-context'
 import { nativeChatLinkActions } from '../../links/actions/native-chat-link-target-actions'
-import { readNativeChatQuotableSelection } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
+import {
+  nativeChatSelectionText,
+  readNativeChatQuotableSelection,
+  shadowTreeSelection
+} from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import type { NativeChatMessageListHandle } from '../../messages/actions/use-native-chat-reveal-latest'
 import type { NativeChatReplySource } from '../../composer/reply/native-chat-reply-context'
 
@@ -89,4 +93,21 @@ export function readNativeChatContextMenuTarget(
         ? { source: { messageId, author, text: messageText }, from: element }
         : null
   }
+}
+
+export function getNativeChatSelectedText(root: HTMLElement | null): string {
+  const selection = window.getSelection()
+  const shadow = selection ? shadowTreeSelection(selection) : null
+  if (root && shadow) {
+    return root.contains(shadow.host) ? selection!.toString() : ''
+  }
+  if (!root || !selection || selection.isCollapsed) {
+    return ''
+  }
+  const anchor = selection.anchorNode
+  const focus = selection.focusNode
+  if (!anchor || !focus || !root.contains(anchor) || !root.contains(focus)) {
+    return ''
+  }
+  return nativeChatSelectionText(selection, root)
 }

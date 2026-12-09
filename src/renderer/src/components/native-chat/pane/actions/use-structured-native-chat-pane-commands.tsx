@@ -19,7 +19,8 @@ export function useStructuredNativeChatPaneCommands({
   ownerWorktreeId,
   composerRef,
   sessionContext,
-  rewind
+  rewind,
+  onQuoteToSidePanel
 }: {
   pane: Omit<NativeChatStructuredViewProps, 'mode'>
   handOff: NativeChatHandOff
@@ -27,6 +28,7 @@ export function useStructuredNativeChatPaneCommands({
   ownerWorktreeId: string | null
   composerRef: React.RefObject<NativeChatComposerHandle | null>
   rewind?: NativeChatSurfaceMenu['rewind']
+  onQuoteToSidePanel?: (text: string) => void
 }): { menu: NativeChatSurfaceMenu; onSplit: (shortcut: NativeChatPaneShortcut) => boolean } {
   const { tabId, groupId, isVisible, sessionId, target } = pane
   const terminalPaneActions = pane.contextMenuActions
@@ -55,6 +57,7 @@ export function useStructuredNativeChatPaneCommands({
   )
   const menu: NativeChatSurfaceMenu = {
     rewind,
+    onQuoteToSidePanel,
     // A chat in a terminal pane already hands off through that pane's own menu row.
     handOffDisabled: handOff.preparing || handOff.dialog !== null,
     onHandOff: terminalPaneActions === undefined && handOff.available ? handOff.open : undefined,

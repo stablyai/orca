@@ -9,7 +9,6 @@ import {
 import { flushSync } from 'react-dom'
 import {
   formatNativeChatQuote,
-  nativeChatSelectionText,
   shadowTreeSelection
 } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import { readNativeChatTranscriptSelection } from '../../selection-quotes/native-chat-transcript-selection'
@@ -41,6 +40,7 @@ import type { NativeChatComposerHandle } from '../../composer/native-chat-compos
 import { AgentSessionContinuationMenuItem } from '@/components/agent-session-continuation/AgentSessionContinuationMenuItem'
 import { AgentSessionContextCopyMenuItem } from '@/components/terminal-pane/clipboard/AgentSessionContextCopyMenuItem'
 import {
+  getNativeChatSelectedText,
   noNativeChatContextMenuTarget,
   readNativeChatContextMenuTarget,
   type NativeChatContextMenuTarget,
@@ -75,6 +75,8 @@ export type UseNativeChatContextMenuArgs = {
   /** Hand off a standalone structured chat; terminal panes supply their own action. */
   onHandOff?: () => void
   handOffDisabled?: boolean
+  /** Quote selected text directly into the docked side chat panel. */
+  onQuoteToSidePanel?: (text: string) => void
   actions: NativeChatContextMenuActions
   showTerminalPaneActions?: boolean
   splitShortcutLabels?: { right: string; down: string }
@@ -144,6 +146,7 @@ export function useNativeChatContextMenu({
   onSwitchToTerminal,
   onHandOff,
   handOffDisabled,
+  onQuoteToSidePanel,
   actions,
   showTerminalPaneActions = true,
   splitShortcutLabels,
@@ -251,6 +254,7 @@ export function useNativeChatContextMenu({
           rootRef={rootRef}
           composerRef={composerRef}
           enabled={enabled && !(state.open && hasItems)}
+          onQuoteToSidePanel={onQuoteToSidePanel}
         />
         <DropdownMenuTrigger asChild>
           <button
@@ -301,6 +305,13 @@ export function useNativeChatContextMenu({
               flushSync(() => setState((prev) => ({ ...prev, open: false })))
               composerRef.current?.appendText(formatNativeChatQuote(text))
             }}
+            onQuoteToSidePanel={
+              onQuoteToSidePanel &&
+              ((text) => {
+                flushSync(() => setState((prev) => ({ ...prev, open: false })))
+                onQuoteToSidePanel(text)
+              })
+            }
             rewind={rewind}
           />
           {state.canPaste ? (
@@ -397,28 +408,4 @@ function menuPointMissesSelection(x: number, y: number): boolean {
 // Why: only Chromium's own menu for a typing target carries the OS spellchecker's suggestions.
 function opensNativeEditableMenu(target: EventTarget | null): boolean {
   return findEditablePrimarySelectionPasteTarget(target) !== null
-}
-
-function getNativeChatSelectedText(root: HTMLElement | null): string {
-  const selection = window.getSelection()
-  const shadow = selection ? shadowTreeSelection(selection) : null
-  if (root && shadow) {
-    return root.contains(shadow.host) ? selection!.toString() : ''
-  }
-  if (!root || !selection || selection.isCollapsed) {
-    return ''
-  }
-  const anchor = selection.anchorNode
-  const focus = selection.focusNode
-  if (!nodeBelongsToRoot(anchor, root) || !nodeBelongsToRoot(focus, root)) {
-    return ''
-  }
-  return nativeChatSelectionText(selection, root)
-}
-
-function nodeBelongsToRoot(node: Node | null, root: HTMLElement): boolean {
-  if (!node) {
-    return false
-  }
-  return root.contains(node)
 }

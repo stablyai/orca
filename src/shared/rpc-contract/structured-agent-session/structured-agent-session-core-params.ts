@@ -137,6 +137,8 @@ export const CreateIntentParams = lazyZodSchema(() =>
       agent: StructuredAgent,
       ...SOURCE_FIELDS,
       ...CREATE_TAB_FIELDS,
+      /** Tabless side panel linked to a parent chat; requires `agentSession.create.side-panel.v1`. */
+      sidePanelOf: z.object({ parentSessionId: SessionId }).strict().optional(),
       /** Both fields require `agentSession.create.message.v1` on the executing host. */
       firstMessage: z
         .object({

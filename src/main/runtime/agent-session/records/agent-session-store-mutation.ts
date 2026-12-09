@@ -57,6 +57,7 @@ export type AgentSessionStoreMutation =
       wakeSessionId?: string
     }
   | { kind: 'fork-boundary'; sessionId: string; forkedFrom: AgentSessionForkedFrom }
+  | { kind: 'side-panel-sync'; sessionId: string; syncedCursor: AgentJournalCursor }
   | {
       kind: 'clear'
       clear: AgentSessionConversationClear
@@ -183,6 +184,18 @@ export function applyAgentSessionStoreMutation(
         throw new Error('agent_session_fork:record-missing')
       }
       state.records.set(record.sessionId, { ...record, forkedFrom: mutation.forkedFrom })
+      return
+    }
+    case 'side-panel-sync': {
+      const record = state.records.get(mutation.sessionId)
+      if (!record?.sidePanelOf) {
+        return
+      }
+      state.records.set(record.sessionId, {
+        ...record,
+        sidePanelOf: { ...record.sidePanelOf, syncedCursor: mutation.syncedCursor },
+        updatedAt: at ?? record.updatedAt
+      })
       return
     }
     case 'clear':

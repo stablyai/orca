@@ -1,4 +1,12 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject
+} from 'react'
 import { Quote } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
@@ -16,13 +24,20 @@ type QuoteRequest = {
 
 export type QuotableSelection = { text: string; range: Range }
 
+export type SelectionPopoverSecondaryAction = {
+  label: string
+  icon?: ReactNode
+  onSelect: (text: string) => void
+}
+
 /** Offers "Add to chat" beside a settled selection inside `rootRef` that `readQuotable` accepts. */
 export function SelectionAddToChatPopover({
   rootRef,
   enabled,
   readQuotable,
   onSelectionSettled,
-  onAdd
+  onAdd,
+  secondaryAction
 }: {
   rootRef: RefObject<HTMLElement | null>
   enabled: boolean
@@ -31,6 +46,7 @@ export function SelectionAddToChatPopover({
   onSelectionSettled?: (root: HTMLElement) => void
   /** `button` is where the offer was clicked, for a surface that opens a menu from it. */
   onAdd: (text: string, button: DOMRect) => void
+  secondaryAction?: SelectionPopoverSecondaryAction
 }): React.JSX.Element {
   const t = useTranslate()
   const [request, setRequest] = useState<QuoteRequest | null>(null)
@@ -151,7 +167,7 @@ export function SelectionAddToChatPopover({
           // Never takes focus itself, so it must not keep the composer from taking it.
           data-focus-behavior="page"
         >
-          <div className="p-0.5">
+          <div className="flex items-center gap-0.5 p-0.5">
             <Button
               variant="ghost"
               size="xs"
@@ -164,6 +180,19 @@ export function SelectionAddToChatPopover({
               <Quote />
               {t('components.native-chat.addSelectionToChat', 'Add to chat')}
             </Button>
+            {secondaryAction ? (
+              <Button
+                variant="ghost"
+                size="xs"
+                onClick={() => {
+                  setRequest(null)
+                  secondaryAction.onSelect(request.text)
+                }}
+              >
+                {secondaryAction.icon}
+                {secondaryAction.label}
+              </Button>
+            ) : null}
           </div>
         </PopoverContent>
       ) : null}

@@ -20,7 +20,8 @@ import type {
   AgentSessionExecutionLocation,
   AgentSessionLaunchArgs,
   AgentSessionLaunchEnv,
-  AgentSessionRecord
+  AgentSessionRecord,
+  AgentSessionSidePanelOf
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   AgentSessionRefusalError,
@@ -67,6 +68,8 @@ export type AgentSessionAttachParams = {
   surfaceTabId?: string
   /** False: the new chat's tab is a teammate's own, so it founds no host tab row. */
   hostTab?: false
+  /** Tabless side panel linked to a parent chat for live incremental context sync. */
+  sidePanelOf?: AgentSessionSidePanelOf
   launchArgs?: string[]
   /** Omit only for create intent; fingerprint the client wire form before adapter proof. */
   providerHandle?: AgentSessionWireProviderHandle
@@ -221,6 +224,7 @@ export function reserveRequestFor(input: {
       ? { surfaceTabId: params.surfaceTabId }
       : {}),
     ...(params.hostTab === false ? { hostTab: false as const } : {}),
+    ...(params.sidePanelOf ? { sidePanelOf: params.sidePanelOf } : {}),
     ...(authority.launchArgs ? { launchArgs: authority.launchArgs } : {}),
     ...(authority.launchEnv ? { launchEnv: authority.launchEnv } : {}),
     ...(authority.launchDirectory ? { launchDirectory: authority.launchDirectory } : {}),

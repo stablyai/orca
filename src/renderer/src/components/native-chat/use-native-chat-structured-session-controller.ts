@@ -9,6 +9,19 @@ import { chatPaneKey } from '../../../../shared/agent-session/view/structured-ag
 import { useAppStore } from '@/store/index'
 import { useNativeChatRewindHost } from './messages/actions/use-native-chat-rewind-host'
 import { useStructuredAgentSessionHostExecution } from '@/components/native-chat/session/status/structured-agent-session-status-hooks'
+import { dispatchWasWithdrawn } from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+import { useStructuredAgentSessionStartFailureFacts } from '@/components/native-chat/messages/notices/use-structured-agent-session-start-failure-facts'
+import { useStructuredAgentSessionDeliveryNotices } from '@/components/native-chat/session/structured/delivery/use-structured-agent-session-delivery-notices'
+import { structuredAgentSessionReadFailureNotice } from '@/components/native-chat/messages/notices/structured-agent-session-read-failure-notice'
+import {
+  useNativeChatHostOutage,
+  type NativeChatHostOutage
+} from './host-access/use-native-chat-host-outage'
+import { useNativeChatHostOutageNotice } from './host-access/use-native-chat-host-outage-notice'
+import { useNativeChatHostSendGate } from './host-access/use-native-chat-host-send-gate'
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import { structuredChatHistoryPhase } from './session/status/native-chat-view-state'
+import { useStructuredChatLiveSession } from './session/structured/use-structured-chat-live-session'
 
 export function useNativeChatStructuredSessionController(
   props: Omit<NativeChatStructuredViewProps, 'mode'>,
@@ -40,4 +53,64 @@ export function useNativeChatStructuredSessionController(
     ...(provisionalLaunch.launch ? { launch: provisionalLaunch.launch } : {})
   })
   return { hostExecution, paneKey, composerRef, questionAnswerInputRef, focusComposer, controller }
+}
+
+export function useNativeChatStructuredSessionDiagnostics(args: {
+  controller: ReturnType<typeof useStructuredAgentSession>
+  queuedCards: readonly { state: string }[]
+  activeAgent: NativeChatStructuredViewProps['agent']
+  agentLabel: string
+  hostOutage: NativeChatHostOutage | null
+}) {
+  const { controller, queuedCards, activeAgent, agentLabel, hostOutage } = args
+  const needsFailureFacts =
+    queuedCards.some((card) => card.state === 'returned') ||
+    controller.submissions.some(
+      (submission) => submission.dispatchState === 'rejected' && !dispatchWasWithdrawn(submission)
+    )
+  const startFailures = useStructuredAgentSessionStartFailureFacts(
+    controller.journalItems,
+    needsFailureFacts || activeAgent === 'claude' || activeAgent === 'antigravity',
+    controller.submissions
+  )
+  const deliveryNotices = useStructuredAgentSessionDeliveryNotices({
+    ...controller,
+    startFailures,
+    agentName: agentLabel
+  })
+  const readFailure =
+    controller.status === 'error' && !(hostOutage && !controller.readRefusal)
+      ? structuredAgentSessionReadFailureNotice(controller.readRefusal)
+      : null
+  return { startFailures, deliveryNotices, readFailure }
+}
+
+export function useNativeChatStructuredHostState(args: {
+  props: Omit<NativeChatStructuredViewProps, 'mode'>
+  activeAgent: NativeChatStructuredViewProps['agent']
+  provisionalLaunch: ReturnType<typeof useNativeChatProvisionalLaunch>
+  controller: ReturnType<typeof useStructuredAgentSession>
+}) {
+  const { props, activeAgent, provisionalLaunch, controller } = args
+  const historyPhase = structuredChatHistoryPhase(provisionalLaunch, controller)
+  const hostOutage = useNativeChatHostOutage(props.target)
+  const hostNotice = useNativeChatHostOutageNotice(hostOutage)
+  const session = useStructuredChatLiveSession(
+    controller,
+    historyPhase,
+    props.sessionId,
+    activeAgent,
+    hostOutage === null
+  )
+  const agentLabel = structuredAgentLabel(activeAgent)
+  const hostSendGate = useNativeChatHostSendGate(props.target, activeAgent, hostOutage)
+  return {
+    historyPhase,
+    hostOutage,
+    hostNotice,
+    session,
+    agentLabel,
+    hostSendGate,
+    hostHeld: hostSendGate.sendBlockedReason !== null
+  }
 }

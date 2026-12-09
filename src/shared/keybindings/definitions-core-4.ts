@@ -57,6 +57,14 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Mod+F'])
   },
   {
+    id: 'chat.toggleSidePanel',
+    title: 'Toggle side chat panel',
+    group: 'Chat',
+    scope: 'chat',
+    searchKeywords: ['shortcut', 'chat', 'side', 'panel', 'sidebar', 'drawer', 'toggle'],
+    defaultBindings: platformBindings(['Mod+Shift+L'])
+  },
+  {
     id: 'terminal.toggleNativeChat',
     title: 'Switch between Chat UI and terminal',
     group: 'Chat',

@@ -16,6 +16,7 @@ export type AgentSessionRecordIdentity = Pick<
   | 'launchArgs'
   | 'launchDirectory'
   | 'forkedFrom'
+  | 'sidePanelOf'
   | 'conversationName'
   | 'conversationNameSource'
 >
@@ -35,6 +36,7 @@ export function agentSessionRecordIdentityFields(
     provider: identity.provider,
     accountHome: identity.accountHome,
     ...(identity.forkedFrom ? { forkedFrom: identity.forkedFrom } : {}),
+    ...(identity.sidePanelOf ? { sidePanelOf: identity.sidePanelOf } : {}),
     ...(Object.keys(options).length > 0 ? { options } : {}),
     ...(permissionMode ? { permissionMode } : {}),
     ...(identity.launchArgs ? { launchArgs: [...identity.launchArgs] } : {}),
