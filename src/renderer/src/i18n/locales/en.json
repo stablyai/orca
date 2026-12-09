@@ -7135,9 +7135,13 @@
             "projected": "Projected",
             "notRecorded": "Not recorded",
             "notRecordedSince": "Not recorded · recording since {{time}}",
+            "recordingSince": "Recording since {{time}}",
             "pooledLabel": "Pooled",
             "usageLabel": "Usage",
-            "evenPaceLabel": "Even pace"
+            "evenPaceLabel": "Even pace",
+            "upcomingBucket": "Upcoming",
+            "pooledBurnLabel": "Pooled burn",
+            "burnLabel": "Burn"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Updating {{value0}}/{{value1}}",
