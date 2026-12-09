@@ -10,20 +10,8 @@ import type {
   AutomationBotRunsIn,
   AutomationBotTarget
 } from '../../shared/automations/automation-definition'
-import {
-  BOT_AGENTS,
-  BOT_HELD_BACK_AGENTS,
-  isBotAgent,
-  type Bot,
-  type BotAgent
-} from '../../shared/bot-types'
-import {
-  botAutomationSetup,
-  chatRunAgentSetupRefusal,
-  type BotAgentSetup
-} from '../../shared/bots/bot-agent-setup'
-import { BotLaunchSchema, botLaunchFromChoices } from '../../shared/bots/bot-launch'
-import { piModelOptionIdRefusal } from '../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-pi'
+import { BOT_AGENTS, BOT_HELD_BACK_AGENTS, isBotAgent, type Bot } from '../../shared/bot-types'
+import { botAutomationSetup, chatRunAgentSetupRefusal } from '../../shared/bots/bot-agent-setup'
 import { botEventTriggerRefusal } from '../../shared/bot-event-sources'
 import type { HandlerContext } from '../dispatch/dispatch'
 import {
@@ -33,6 +21,7 @@ import {
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { findBot } from '../bots/bot'
+import { applyBotAgentSetupEdit, type BotAgentSetupEdit } from '../bots/bot-agent-setup-edit'
 import { getEnabledFlag, getPromptFlag } from './automation-handler-flags'
 import { getPrecheckFlag } from './automation-precheck-flag'
 import { getTimezoneFlags } from './automation-timezone-flag'
@@ -41,6 +30,8 @@ import { callerChat } from './automation-caller-chat'
 import { automationItemFlag, linkAutomationToItem } from './automation-item-link'
 import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/bot-chat-row'
 import type { AutomationOnce } from '../../shared/automation-once'
+
+export { applyBotAgentSetupEdit, type BotAgentSetupEdit } from '../bots/bot-agent-setup-edit'
 
 // A bot brings its own folder and session, so these flags have nothing to set.
 const NOT_WITH_BOT_FLAGS = [
@@ -62,11 +53,6 @@ const NOT_WITH_BOT_REFUSALS: Record<string, string> = {
   'extra-agent-args':
     "A bot's runs are chats and take no agent arguments; use --model and --effort."
 }
-
-/** --agent, --model and --effort on a bot's automation; `--agent bot` goes back to the bot's own. */
-export type BotAgentSetupEdit =
-  | { kind: 'clear' }
-  | { kind: 'set'; agent?: BotAgent; model?: string; effort?: string }
 
 /** Read like worker-start's --agent, --model and --effort; undefined when none is given. */
 export function getBotAgentSetupEdit(
@@ -95,35 +81,6 @@ export function getBotAgentSetupEdit(
     )
   }
   return { kind: 'set', ...(agent ? { agent } : {}), model, effort }
-}
-
-/**
- * The setup an edit leaves, from what runs now (`base`): the same agent keeps its launch and takes
- * the new choices; another agent starts from its own defaults, since a launch belongs to its agent.
- */
-export function applyBotAgentSetupEdit(
-  base: BotAgentSetup,
-  edit: BotAgentSetupEdit
-): BotAgentSetup | undefined {
-  if (edit.kind === 'clear') {
-    return undefined
-  }
-  const agent = edit.agent ?? base.agent
-  const kept = agent === base.agent ? base.launch : undefined
-  const launch = botLaunchFromChoices({
-    model: edit.model ?? kept?.model,
-    options: { ...kept?.options, ...(edit.effort ? { effort: edit.effort } : {}) }
-  })
-  if (launch && !BotLaunchSchema.safeParse(launch).success) {
-    throw new RuntimeClientError('invalid_argument', 'Invalid launch choice')
-  }
-  // Pi chats select a model over RPC by exact provider and id, so a bare id fails every run.
-  const piRefusal =
-    agent === 'pi' && launch?.model ? piModelOptionIdRefusal(launch.model) : undefined
-  if (piRefusal) {
-    throw new RuntimeClientError('invalid_argument', piRefusal)
-  }
-  return { agent, ...(launch ? { launch } : {}) }
 }
 
 /** The target with an agent edit applied; one that continues a chat keeps that chat's agent. */
