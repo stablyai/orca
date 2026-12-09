@@ -13,8 +13,9 @@ import type { DaemonPtySpawnContext } from './daemon-pty-spawn-request'
 import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
 import { mintPtySessionId } from '../../sessions/pty-session-id'
 import {
-  shellPathSupportsPtyStartupBarrier,
-  resolvePtyShellPath
+  ptyLaunchSupportsStartupBarrier,
+  resolvePtyShellPath,
+  resolveWindowsBarrierShellPath
 } from '../../shell-readiness/shell-ready'
 import { shellReadyMarkerComesFromLineEditor } from '../../../../shared/terminal/output/shell-ready-marker-timing'
 import { getRecoveredHistorySeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
@@ -238,11 +239,12 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     let effectiveCols = restoreInfo?.cols ?? opts.cols
     let effectiveRows = restoreInfo?.rows ?? opts.rows
 
-    const effectiveShellPath =
-      process.platform !== 'win32' && opts.command
+    const effectiveShellPath = !opts.command
+      ? ''
+      : process.platform !== 'win32'
         ? resolveUnixShellPath(opts.shellOverride || resolvePtyShellPath(opts.env ?? {}))
-        : ''
-    const shellReadySupported = shellPathSupportsPtyStartupBarrier(effectiveShellPath)
+        : resolveWindowsBarrierShellPath({ wslDistro, shellOverride: opts.shellOverride })
+    const shellReadySupported = ptyLaunchSupportsStartupBarrier(effectiveShellPath)
     const immediateMarker = shellReadyMarkerComesFromLineEditor(effectiveShellPath)
     const context: DaemonPtySpawnContext = {
       // Older daemons also need the existing hint to enable their ready marker.
