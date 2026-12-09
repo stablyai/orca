@@ -34,7 +34,9 @@ describe('workspace.list lifecycle', () => {
       }
     }
     const call = async (name: string) => {
-      if (!(name in answers)) throw Error(name)
+      if (!(name in answers)) {
+        throw new Error(name)
+      }
       return answers[name]
     }
     const list = await listPluginWorkspaces(call, false, call, roster)
