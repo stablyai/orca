@@ -214,7 +214,11 @@ export function getWorktreeMetaForHost(
   return !legacy?.hostId || legacy.hostId === executionHostId ? legacy : undefined
 }
 
-export { getAllWorktreeMetaForHost } from './worktree-host-meta-projection'
+export {
+  getAllWorktreeMetaForHost,
+  listAllWorktreeMetaEntries,
+  type WorktreeMetaHostEntry
+} from './worktree-host-meta-projection'
 
 export function setWorktreeMetaForHost(
   runtime: MetadataRuntime,

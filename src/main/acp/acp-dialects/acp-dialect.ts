@@ -26,6 +26,7 @@ import type {
   CompactionUpdate,
   InitializeResponse,
   ModelInfo,
+  SessionConfigOption,
   SessionNotification,
   SessionUpdate,
   ToolCallUpdate
@@ -124,6 +125,8 @@ export type AcpChildSessionReport = {
   started?: true
   /** Why a failed child failed. */
   error?: string
+  /** Tool-only child update from the root stream; attribute rows without opening live child-work state. */
+  updateOnly?: true
   update?: SessionNotification
 }
 
@@ -276,6 +279,8 @@ export type AcpDialect = {
   ): AcpIdleWorkChange | undefined
   /** A child-session notice supplies only its outcome; the translator owns membership and replay. */
   subagentSessionEnd?(method: string, params: unknown): 'completed' | 'stopped' | undefined
+  /** Child conversation id encoded in a root-stream toolCallId, when the tool belongs to a subagent. */
+  toolCallAgentId?(sessionId: string, toolCallId: string): string | undefined
   notification?(method: string, params: unknown, at: number): AcpDialectNotification | undefined
   /** Completion of an independent text task, apart from interactive turn projection. */
   textTaskCompletion?(
@@ -284,8 +289,12 @@ export type AcpDialect = {
   ): { sessionId: string; promptId: string; stopReason: string } | undefined
   contextWindow?(models: unknown): number | undefined
   modelEfforts?(model: ModelInfo): AcpAdvertisedEfforts
-  /** Efforts of listed model families that `models` advertises only as per-effort variants. */
-  familyEfforts?(models: readonly ModelInfo[]): ReadonlyMap<string, AcpAdvertisedEfforts>
+  /** Efforts of listed model families that `models` advertises only as per-effort variants, and of
+   *  `modelOption` choices that group those variants. */
+  familyEfforts?(
+    models: readonly ModelInfo[],
+    modelOption: Extract<SessionConfigOption, { type: 'select' }> | null
+  ): ReadonlyMap<string, AcpAdvertisedEfforts>
   /** Flat per-effort model ids on the ACP model select that collapse into a model family + effort. */
   modelVariantFamilies?: AcpModelVariantFamilies
   /** A saved model id the chat lists as another row and effort, e.g. a family's level id. */
@@ -334,6 +343,8 @@ export type AcpDialect = {
   reopenRefusedKeepSession?(error: AcpAgentError): boolean
   /** Reopening moves a session into the folder it is reopened from, so reopen it where it is listed. */
   reopenMovesSession?: true
+  /** A prompt refused unrun because another turn is active; it is resent until accepted or cancelled. */
+  promptBusy?(error: AcpAgentError): boolean
   /** A permission-mode write refused only because the session is mid-turn; it applies once idle. */
   modeChangeBusy?(error: AcpAgentError): boolean
   hookBlock?(meta: unknown): AcpHookBlock | undefined

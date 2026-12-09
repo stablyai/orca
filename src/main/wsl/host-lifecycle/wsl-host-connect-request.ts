@@ -8,6 +8,13 @@ export type WslHostConnectRequest = {
   /** Update past live terminals, pinned to the build the user saw deferred. */
   pastLiveTerminals?: WslHostPastLiveTerminals
   withdrawPendingRemoval?: boolean
+  /** R38's Move to host: connects a running distro only; never boots one (main-process callers). */
+  noBoot?: boolean
+  /**
+   * The user's own click (the host row's Connect, Move to host): only it may pair with the server
+   * of a distro the registry shows replaced. Every other connect keeps the pinned check.
+   */
+  acceptReplacedDistro?: boolean
 }
 
 /** What a renderer's `wslHosts:connect` asks of the service. */
@@ -15,9 +22,11 @@ export function wslHostConnectOptions(request: {
   intent?: unknown
   pastLiveTerminals?: unknown
   withdrawPendingRemoval?: unknown
+  acceptReplacedDistro?: unknown
 }): WslHostConnectRequest & { withdrawPendingRemoval: boolean } {
   const pastLive = readPastLiveTerminals(request.pastLiveTerminals)
   return {
+    ...(request.acceptReplacedDistro === true ? { acceptReplacedDistro: true } : {}),
     // The Settings Connect is the user's own: it keeps a host whose Remove didn't finish. A caller
     // passing false gets the "removal pending" refusal instead.
     withdrawPendingRemoval: request.withdrawPendingRemoval !== false,
