@@ -77,10 +77,27 @@ export function ensureJournalBotBudgetSchema(db: Database.Database, now = Date.n
     db.exec('ALTER TABLE bot_budget_events ADD COLUMN baseline_advanced INTEGER NOT NULL DEFAULT 0')
   }
   const gapColumns = db.prepare('PRAGMA table_info(bot_budget_unavailable)').all()
-  if (!gapColumns.some((column) => column.name === 'incarnation')) {
-    db.exec("ALTER TABLE bot_budget_unavailable ADD COLUMN incarnation TEXT NOT NULL DEFAULT ''")
-    db.exec('ALTER TABLE bot_budget_unavailable ADD COLUMN observed_at INTEGER NOT NULL DEFAULT 0')
-    db.exec('UPDATE bot_budget_unavailable SET observed_at=COALESCE(completed_at,started_at)')
+  const addIncarnation = !gapColumns.some((column) => column.name === 'incarnation')
+  const addObservedAt = !gapColumns.some((column) => column.name === 'observed_at')
+  if (addIncarnation || addObservedAt) {
+    db.exec('SAVEPOINT bot_budget_gap_columns')
+    try {
+      if (addIncarnation) {
+        db.exec(
+          "ALTER TABLE bot_budget_unavailable ADD COLUMN incarnation TEXT NOT NULL DEFAULT ''"
+        )
+      }
+      if (addObservedAt) {
+        db.exec(
+          'ALTER TABLE bot_budget_unavailable ADD COLUMN observed_at INTEGER NOT NULL DEFAULT 0'
+        )
+        db.exec('UPDATE bot_budget_unavailable SET observed_at=COALESCE(completed_at,started_at)')
+      }
+      db.exec('RELEASE bot_budget_gap_columns')
+    } catch (error) {
+      db.exec('ROLLBACK TO bot_budget_gap_columns; RELEASE bot_budget_gap_columns')
+      throw error
+    }
   }
   const sourceColumns = db.prepare('PRAGMA table_info(bot_budget_sources)').all()
   if (!sourceColumns.some((column) => column.name === 'bot_id')) {

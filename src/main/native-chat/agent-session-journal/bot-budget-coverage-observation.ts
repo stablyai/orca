@@ -108,8 +108,10 @@ export function recordBotBudgetCoverageObservation(
     return true
   }
   if (!input.active && previous.incarnation !== incarnation) {
-    db.prepare(`UPDATE bot_budget_unavailable_history SET completed_at=MIN(COALESCE(completed_at,MAX(started_at,?)),MAX(started_at,?))
+    db.prepare(`UPDATE bot_budget_unavailable_history SET completed_at=CASE WHEN ? THEN started_at
+      ELSE MIN(COALESCE(completed_at,MAX(started_at,?)),MAX(started_at,?)) END
       WHERE bot_id=? AND source_id=? AND incarnation=?`).run(
+      Number(input.neverStarted === true),
       input.now,
       input.now,
       input.botId,
@@ -120,11 +122,15 @@ export function recordBotBudgetCoverageObservation(
   }
   if (!input.active && previous.completed_at !== null) {
     db.prepare(
-      'UPDATE bot_budget_unavailable SET completed_at=MIN(completed_at,MAX(started_at,?)) WHERE bot_id=? AND source_id=?'
-    ).run(input.now, input.botId, input.sourceId)
+      'UPDATE bot_budget_unavailable SET completed_at=CASE WHEN ? THEN started_at ELSE MIN(completed_at,MAX(started_at,?)) END WHERE bot_id=? AND source_id=?'
+    ).run(Number(input.neverStarted === true), input.now, input.botId, input.sourceId)
     return false
   }
-  if (previous.incarnation === incarnation && input.now < Number(previous.observed_at)) {
+  if (
+    input.active &&
+    previous.incarnation === incarnation &&
+    input.now < Number(previous.observed_at)
+  ) {
     return false
   }
   if (previous.incarnation !== incarnation) {
