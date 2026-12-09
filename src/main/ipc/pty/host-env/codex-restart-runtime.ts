@@ -1,6 +1,67 @@
+import { dropAgentResumeArgvFromCommand } from '../../../../shared/agent-launch/startup/agent-resume-argv-drop'
+import {
+  normalizeAgentProviderSession,
+  type AgentProviderSessionMetadata
+} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { readCodexPaneAccount } from '../../../codex/configuration/homes/codex-pane-account-registry'
+import { THREAD_LOCK_NAME } from '../../../codex/history/shared-store/codex-thread-lock-probe-scripts'
 import { ptyIncarnationById } from '../provider/ownership-state'
 import { tryGetProviderForPty } from '../provider/registry'
+import {
+  CODEX_WINDOWS_RESTART_KEPT_RUNNING,
+  CODEX_WINDOWS_RESTART_UNAVAILABLE,
+  type PrepareCodexResumeHomeArgs,
+  type PreparedCodexResumeHome
+} from './codex-resume'
+
+const windowsFallbackLockProvenPtyIds = new Set<string>()
+const pendingRuntimeCodexAccountRestarts = new Map<
+  string,
+  { resumeOnSelectedAccount: true; prepared?: PreparedCodexResumeHome | null }
+>()
+const runtimeWindowsFallbackSpawns = new WeakSet<object>()
+
+export function armRuntimeCodexAccountRestart(
+  paneKey: string,
+  entry: { resumeOnSelectedAccount: true; prepared?: PreparedCodexResumeHome | null }
+): () => void {
+  pendingRuntimeCodexAccountRestarts.set(paneKey, entry)
+  return () => {
+    if (pendingRuntimeCodexAccountRestarts.get(paneKey) === entry) {
+      pendingRuntimeCodexAccountRestarts.delete(paneKey)
+    }
+  }
+}
+
+export function takeRuntimeCodexAccountRestart(paneKey: string | undefined) {
+  if (!paneKey) {
+    return undefined
+  }
+  const entry = pendingRuntimeCodexAccountRestarts.get(paneKey)
+  if (entry) {
+    pendingRuntimeCodexAccountRestarts.delete(paneKey)
+  }
+  return entry
+}
+
+export function markRuntimeWindowsFallbackSpawn(ctx: object): void {
+  runtimeWindowsFallbackSpawns.add(ctx)
+}
+
+export function takeRuntimeWindowsFallbackSpawn(ctx: object): boolean {
+  return runtimeWindowsFallbackSpawns.delete(ctx)
+}
+
+export function rememberWindowsFallbackLockProvenPty(ptyId: string): void {
+  windowsFallbackLockProvenPtyIds.delete(ptyId)
+  windowsFallbackLockProvenPtyIds.add(ptyId)
+  if (windowsFallbackLockProvenPtyIds.size > 256) {
+    const oldest = windowsFallbackLockProvenPtyIds.values().next().value
+    if (oldest !== undefined) {
+      windowsFallbackLockProvenPtyIds.delete(oldest)
+    }
+  }
+}
 
 export async function readCodexRestartOwner(ptyId: string) {
   const provider = tryGetProviderForPty(ptyId)
@@ -17,4 +78,209 @@ export async function readCodexRestartOwner(ptyId: string) {
       : // Older panes can lack a record. Read launch facts their owner already has.
         provider?.hasProvenWslPty?.(ptyId, incarnation) === true)
   return { record, isCurrent, wsl }
+}
+
+/** Shared Windows Codex account-restart sequence: probe writer lock before stopping, then wait for
+ *  release and prepare the target home (falling back to the old home if the stop already ran). */
+export async function prepareWindowsCodexAccountRestart(args: {
+  replacesPtyId: string
+  resumeProviderSession: AgentProviderSessionMetadata | undefined
+  command: string | undefined
+  launchEnv?: NodeJS.ProcessEnv
+  shareHistoryAcrossAccounts: boolean
+  prepareCodexResumeHome: (args: PrepareCodexResumeHomeArgs) => PreparedCodexResumeHome | null
+  beforeStop?: () => void
+  stop: () => Promise<void>
+  hasStopResult: () => boolean
+}): Promise<{ prepared: PreparedCodexResumeHome | null } | null> {
+  let stopStarted = false
+  const runStop = async () => {
+    stopStarted = true
+    await args.stop()
+  }
+  if (process.platform !== 'win32' || !args.shareHistoryAcrossAccounts) {
+    await runStop()
+    return null
+  }
+  const providerSession = normalizeAgentProviderSession(args.resumeProviderSession)
+  if (!providerSession) {
+    await runStop()
+    return null
+  }
+  const owner = await readCodexRestartOwner(args.replacesPtyId)
+  if (owner.wsl) {
+    await runStop()
+    return null
+  }
+  if (
+    !providerSession.transcriptPath ||
+    !THREAD_LOCK_NAME.test(`${providerSession.id}.lock`) ||
+    !args.command ||
+    dropAgentResumeArgvFromCommand({ command: args.command, agent: 'codex', providerSession })
+      .status !== 'dropped'
+  ) {
+    throw new Error(CODEX_WINDOWS_RESTART_KEPT_RUNNING)
+  }
+  const prepared = args.prepareCodexResumeHome({
+    launchAgent: 'codex',
+    providerSession,
+    target: { runtime: 'host' },
+    launchEnv: args.launchEnv,
+    useSelectedAccount: true,
+    accountRestart: {
+      ptyId: args.replacesPtyId,
+      homeRoute: owner.record?.homeRoute,
+      allowIdlePreStopCheck: windowsFallbackLockProvenPtyIds.has(args.replacesPtyId),
+      stop: async () => {
+        if (!owner.isCurrent()) {
+          throw new Error('terminal_pane_owner_changed')
+        }
+        args.beforeStop?.()
+        windowsFallbackLockProvenPtyIds.delete(args.replacesPtyId)
+        await runStop()
+      }
+    }
+  })
+  const fallbackOldSession = (): { prepared: PreparedCodexResumeHome | null } => ({
+    prepared: args.prepareCodexResumeHome({
+      launchAgent: 'codex',
+      providerSession,
+      target: { runtime: 'host' },
+      launchEnv: args.launchEnv,
+      useSelectedAccount: false
+    })
+  })
+  try {
+    if (!prepared || (await prepared.preparation)?.outcome !== 'resume' || !args.hasStopResult()) {
+      if (stopStarted) {
+        return fallbackOldSession()
+      }
+      throw new Error(CODEX_WINDOWS_RESTART_KEPT_RUNNING)
+    }
+  } catch (error) {
+    if (stopStarted) {
+      // The old PTY is already stopped: restart the old session instead of stranding a dead pane.
+      return fallbackOldSession()
+    }
+    if (error instanceof Error && error.message === CODEX_WINDOWS_RESTART_UNAVAILABLE) {
+      throw new Error(CODEX_WINDOWS_RESTART_KEPT_RUNNING)
+    }
+    throw error
+  }
+  return { prepared }
+}
+
+/** Runs `prepareCodexAccountRestart` when restarting a Codex pane onto the selected account,
+ *  otherwise calls `stopOldPty` directly. Returns either a refusal or a cleanup callback. */
+export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends string>(args: {
+  ptyController: {
+    claimStablePaneCreate?: (claim: {
+      worktreeId: string
+      connectionId: null
+      tabId: string
+      leafId: string
+    }) => () => void
+    stopAndWait?: (ptyId: string) => Promise<boolean>
+    prepareCodexAccountRestart?: (args: {
+      paneKey: string
+      replacesPtyId: string
+      resumeProviderSession: AgentProviderSessionMetadata | undefined
+      command: string | undefined
+      launchEnv?: NodeJS.ProcessEnv
+      beforeStop?: () => void
+      stop: () => Promise<void>
+      hasStopResult: () => boolean
+    }) => Promise<() => void>
+  }
+  useCodexAccountPrep: boolean
+  intentionalPtyStops: {
+    mark: (
+      ptyId: string,
+      reason: 'replaced-resume' | 'replaced',
+      incarnationId: string | null
+    ) => (stopped: boolean) => void
+  }
+  pty: { ptyId: string; worktreeId: string; incarnationId?: string | null }
+  tabId: string
+  leafId: string
+  paneKey: string
+  providerSession: AgentProviderSessionMetadata | null
+  command: string | undefined
+  launchEnv?: NodeJS.ProcessEnv
+  checkBeforeStop: () => Refusal | null
+}): Promise<
+  | { ok: true; release: () => void }
+  | { ok: false; refusal: Refusal | 'busy' | 'stop_failed'; release: () => void }
+> {
+  let preStopRefusal: Refusal | null = null
+  let stopped = false
+  let releasePaneCreate: (() => void) | undefined
+  let releaseCodexRestart: (() => void) | undefined
+  const release = () => {
+    releaseCodexRestart?.()
+    releasePaneCreate?.()
+  }
+  const runStop = async () => {
+    const refusal = args.checkBeforeStop()
+    if (refusal) {
+      preStopRefusal = refusal
+      return false
+    }
+    releasePaneCreate = args.ptyController.claimStablePaneCreate?.({
+      worktreeId: args.pty.worktreeId,
+      connectionId: null,
+      tabId: args.tabId,
+      leafId: args.leafId
+    })
+    const settleStop = args.intentionalPtyStops.mark(
+      args.pty.ptyId,
+      args.providerSession ? 'replaced-resume' : 'replaced',
+      args.pty.incarnationId ?? null
+    )
+    try {
+      stopped = (await args.ptyController.stopAndWait?.(args.pty.ptyId)) === true
+    } finally {
+      settleStop(stopped)
+    }
+    return stopped
+  }
+  const prepare = args.useCodexAccountPrep
+    ? args.ptyController.prepareCodexAccountRestart
+    : undefined
+  if (!prepare || !args.providerSession) {
+    return (await runStop())
+      ? { ok: true, release }
+      : { ok: false, refusal: preStopRefusal ?? 'stop_failed', release }
+  }
+  try {
+    releaseCodexRestart = await prepare({
+      paneKey: args.paneKey,
+      replacesPtyId: args.pty.ptyId,
+      resumeProviderSession: args.providerSession,
+      command: args.command,
+      launchEnv: args.launchEnv,
+      beforeStop: () => {
+        const refusal = args.checkBeforeStop()
+        if (refusal) {
+          preStopRefusal = refusal
+          throw new Error(refusal)
+        }
+      },
+      stop: async () => {
+        if (!(await runStop())) {
+          throw new Error(preStopRefusal ?? 'stop_failed')
+        }
+      },
+      hasStopResult: () => stopped
+    })
+    return stopped
+      ? { ok: true, release }
+      : { ok: false, refusal: preStopRefusal ?? 'stop_failed', release }
+  } catch (error) {
+    if (!stopped) {
+      return { ok: false, refusal: preStopRefusal ?? 'busy', release }
+    }
+    release()
+    throw error
+  }
 }

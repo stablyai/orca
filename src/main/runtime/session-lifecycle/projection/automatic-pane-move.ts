@@ -23,6 +23,7 @@ export type AutomaticPaneMoveDeps = {
       providerSession: AgentProviderSessionMetadata | null
       followupPrompt?: string
       alreadyAtRest?: boolean
+      useSelectedAccount?: true
     },
     stillCurrent: () => boolean | Promise<boolean>,
     beforeStop: (current: RuntimePtyWorktreeRecord) => boolean
@@ -232,6 +233,7 @@ export class AutomaticPaneMover {
           agent: pane.agent,
           providerSession: pane.session,
           alreadyAtRest: true,
+          useSelectedAccount: true,
           ...(followupPrompt && { followupPrompt })
         },
         async () => canMoveNow() && ((await terminal.paneStillMoves?.(pane)) ?? true),

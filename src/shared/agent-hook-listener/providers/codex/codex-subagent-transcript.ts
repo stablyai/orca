@@ -8,11 +8,14 @@ import {
 
 import {
   childTurnState,
+  mergeCodexRolloutRateLimits,
   readChildModel,
   readCodexSubagentActivity,
   readTurnEnd,
   reconcileCodexTranscriptTurn,
-  type CodexTranscriptTurn
+  type CodexRolloutRateLimitsSnapshot,
+  type CodexTranscriptTurn,
+  type CodexTurnEnd
 } from './codex-turn-transcript'
 import { normalizedTranscriptPath, resolveChildTranscript } from './codex-rollout-paths'
 
@@ -51,10 +54,13 @@ export type TrackedTranscriptSubagent = JsonlCursor & {
   hiddenSince?: number
 }
 
+export type CodexTrackedTurnEnd = Omit<CodexTurnEnd, 'turnId'>
+
 export type CodexSubagentTranscriptState = {
   parent: JsonlCursor
   rootTurn: CodexTranscriptTurn
-  turnEnds: Map<string, 'completed' | 'failed'>
+  turnEnds: Map<string, CodexTrackedTurnEnd>
+  rateLimits?: CodexRolloutRateLimitsSnapshot
   subagents: Map<string, TrackedTranscriptSubagent>
   /** Children retired by an interrupt, kept so a later message can show them working again. */
   interruptedSubagents: Map<string, InterruptedCodexSubagent>
@@ -81,7 +87,7 @@ export function createCodexSubagentTranscriptState(): CodexSubagentTranscriptSta
 export function codexTranscriptTurnEnd(
   state: CodexSubagentTranscriptState | undefined,
   turnId: string
-): 'completed' | 'failed' | undefined {
+): CodexTrackedTurnEnd | undefined {
   return state?.turnEnds.get(turnId)
 }
 
@@ -116,6 +122,7 @@ function beginCodexTranscriptReconcile(
   state.parent = { filePath: normalizedPath, offset: 0, carry: '' }
   state.rootTurn = { interrupted: false }
   state.turnEnds.clear()
+  state.rateLimits = undefined
   state.subagents.clear()
   state.interruptedSubagents.clear()
   state.reviewerCursorsByPath.clear()
@@ -146,10 +153,18 @@ export function applyCodexParentTranscript(
     }
   }
   for (const recordValue of parentRecords ?? []) {
-    const turnEnd = readTurnEnd(recordValue)
+    const nextRateLimits = mergeCodexRolloutRateLimits(state.rateLimits, recordValue)
+    if (nextRateLimits !== state.rateLimits) {
+      state.rateLimits = nextRateLimits
+      continue
+    }
+    const turnEnd = readTurnEnd(recordValue, state.rateLimits)
     if (turnEnd) {
       state.turnEnds.delete(turnEnd.turnId)
-      state.turnEnds.set(turnEnd.turnId, turnEnd.end)
+      state.turnEnds.set(turnEnd.turnId, {
+        end: turnEnd.end,
+        ...(turnEnd.failure ? { failure: turnEnd.failure } : {})
+      })
       const oldest = state.turnEnds.keys().next()
       if (state.turnEnds.size > MAX_TRACKED_TURN_ENDS && !oldest.done) {
         state.turnEnds.delete(oldest.value)

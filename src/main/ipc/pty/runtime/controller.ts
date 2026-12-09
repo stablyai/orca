@@ -7,6 +7,10 @@ import {
   resumeLocalAutomaticWork
 } from '../../../daemon/providers/lifecycle/daemon-automatic-work-resume'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import {
+  armRuntimeCodexAccountRestart,
+  prepareWindowsCodexAccountRestart
+} from '../host-env/codex-restart-runtime'
 import { claimRuntimePaneCreate, makePaneSpawnReservationKey } from '../pane/spawn-reservation'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 import { requestRepaintFromRuntimeController } from './pty-repaint-request'
@@ -66,6 +70,17 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
       const paneKey = makePaneKey(args.tabId, args.leafId)
       const ownerKey = makePaneSpawnReservationKey(args.worktreeId, args.connectionId, paneKey)
       return ownerKey ? claimRuntimePaneCreate(ownerKey) : () => {}
+    },
+    prepareCodexAccountRestart: async (args) => {
+      const prepared = await prepareWindowsCodexAccountRestart({
+        ...args,
+        shareHistoryAcrossAccounts: deps.getSettings?.()?.codexShareHistoryAcrossAccounts !== false,
+        prepareCodexResumeHome: deps.prepareCodexResumeHome
+      })
+      return armRuntimeCodexAccountRestart(args.paneKey, {
+        resumeOnSelectedAccount: true,
+        ...(prepared ? { prepared: prepared.prepared } : {})
+      })
     },
     adoptStablePane: async (args) => {
       if (ORCA_LAYOUT_OWNER_IS_MAIN) {

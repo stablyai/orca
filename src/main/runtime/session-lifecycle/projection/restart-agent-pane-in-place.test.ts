@@ -152,3 +152,40 @@ it.skipIf(ORCA_LAYOUT_OWNER_IS_MAIN).each(savedLayoutsThatRefuse)(
     expect(summary).toEqual({ restarting: 0, notMoved: 1 })
   }
 )
+
+it('refuses before stopping when Windows Codex account-restart preparation refuses', async () => {
+  const { runtime, stopped } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+  const prepareCodexAccountRestart = vi.fn(async () => {
+    throw new Error('codex_windows_shared_history_restart_unavailable:kept')
+  })
+  runtime.setPtyController({
+    write: () => true,
+    kill: () => true,
+    stopAndWait: async (ptyId: string) => {
+      stopped.push(ptyId)
+      return true
+    },
+    prepareCodexAccountRestart,
+    getForegroundProcess: async () => 'codex'
+  })
+  const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+  try {
+    const result = await runtime.restartAgentPaneInPlace(RUNNING, {
+      agent: 'codex',
+      providerSession: {
+        key: 'session_id',
+        id: '019b-codex-thread',
+        transcriptPath: '/home/user/.codex/sessions/2026/12/08/rollout-019b-codex-thread.jsonl'
+      },
+      useSelectedAccount: true
+    })
+
+    expect(prepareCodexAccountRestart).toHaveBeenCalledTimes(1)
+    expect({ result, stopped }).toEqual({
+      result: { ok: false, reason: 'busy' },
+      stopped: []
+    })
+  } finally {
+    platformSpy.mockRestore()
+  }
+})
