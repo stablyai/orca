@@ -113,8 +113,9 @@ pub fn read_queue_eligible_input_card(
             && prior["authority"] == authority;
         let work = if reusable {
             let state = prior["result"]["state"].clone();
-            let elig = resolved_input_eligibility(&mut ctx, &state)?;
-            let res = read_work_input(&mut ctx, op, &state, &elig)?;
+            let res = read_work_input(&mut ctx, op, &state, |c| {
+                resolved_input_eligibility(c, &state)
+            })?;
             json!({
                 "cursor": cursor,
                 "physicalCursor": physical,
@@ -2218,8 +2219,7 @@ fn read_work(ctx: &mut StatusContext<'_>, input: &Value) -> Result<Value, ReadEr
     let res = match kind {
         "input" => {
             let state = read_work_state(ctx, &work, authority)?;
-            let elig = input_eligibility(ctx, &work)?;
-            read_work_input(ctx, op, &state, &elig)?
+            read_work_input(ctx, op, &state, |c| input_eligibility(c, &work))?
         }
         "opening-send" => {
             let fence = req_i64(op, "fence")?;
@@ -2681,31 +2681,38 @@ fn read_work_input(
     ctx: &mut StatusContext<'_>,
     op: &Value,
     state: &Value,
-    elig: &InputEligibility,
+    eligibility: impl FnOnce(&mut StatusContext<'_>) -> Result<InputEligibility, ReadError>,
 ) -> Result<Value, ReadError> {
     let now = req_i64(op, "now")?;
     let allow_steer = op["allowSteer"].as_bool().unwrap_or(false);
-    match pick_eligible_queue_card(
-        ctx.conn,
-        ctx.session,
-        ctx.epoch,
-        &op["facts"],
-        now,
-        allow_steer,
-        elig,
-    ) {
-        Ok(card) => Ok(json!({
-            "kind": "input",
-            "state": state,
-            "queue": { "card": card },
-        })),
-        Err(ReadError::Message(msg)) => Ok(json!({
-            "kind": "input",
-            "state": state,
-            "queue": { "failure": { "message": msg, "name": "Error" } },
-        })),
-        Err(e) => Err(e),
-    }
+    let picked = eligibility(ctx).and_then(|elig| {
+        pick_eligible_queue_card(
+            ctx.conn,
+            ctx.session,
+            ctx.epoch,
+            &op["facts"],
+            now,
+            allow_steer,
+            &elig,
+        )
+    });
+    let failure = match picked {
+        Ok(card) => {
+            return Ok(json!({
+                "kind": "input",
+                "state": state,
+                "queue": { "card": card },
+            }))
+        }
+        Err(ReadError::Message(msg)) => msg,
+        Err(ReadError::Sqlite(e)) => e.to_string(),
+        Err(e) => return Err(e),
+    };
+    Ok(json!({
+        "kind": "input",
+        "state": state,
+        "queue": { "failure": { "message": failure, "name": "Error" } },
+    }))
 }
 
 // ---------- status-indicators ----------
