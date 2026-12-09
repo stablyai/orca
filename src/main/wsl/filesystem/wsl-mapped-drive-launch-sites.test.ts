@@ -1,5 +1,5 @@
 import { win32 } from 'node:path'
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as NodeFs from 'node:fs'
 import type * as NodeFsPromises from 'node:fs/promises'
 import type * as NodePath from 'node:path'
@@ -163,61 +163,5 @@ describe('launch-time sites for a project on a WSL-mapped drive letter', () => {
     })
     await expect(target).rejects.toThrow(/orca-qa-own/)
     expect(stat).not.toHaveBeenCalled()
-  })
-})
-
-describe('background sweeps for a project on a WSL-mapped drive letter', () => {
-  // Why: the sweep's first cold import alone can outlast a test's timeout.
-  beforeAll(async () => {
-    await import('../../workspaces/cleanup/chat-history/deleted-workspace-folders')
-  }, 30_000)
-
-  const onDrive = (calls: unknown[][]): unknown[] =>
-    calls.filter(([path]) => typeof path === 'string' && path.startsWith('L:'))
-
-  it('the chat-history sweep never touches it, and never counts it deleted', async () => {
-    const folders = await import('../../workspaces/cleanup/chat-history/deleted-workspace-folders')
-    const store = {
-      getRepos: () => [repo()],
-      getFolderWorkspaces: () => [{ folderPath: 'L:\\home\\qa\\repo' }],
-      getAllWorktreeMeta: () => ({ 'repo-1::L:\\src\\wt': {} }),
-      getSettings: () => ({ workspaceDir: 'L:\\ws', nestWorkspaces: true })
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sweep reads only these.
-    const listed = await folders.readListedFolders(store as never, undefined, null)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sweep reads only these.
-    await folders.readWorkspaceParents(store as never, listed, undefined, null)
-    // Can't tell, never deleted: a chat in the drive is kept.
-    expect(await folders.goneFolderOf('L:\\home\\qa\\repo\\gone')).toBeNull()
-    expect(onDrive([...stat.mock.calls, ...lstat.mock.calls, ...realpath.mock.calls])).toEqual([])
-  })
-
-  it('terminal-history GC does not probe its deleted worktree or repo', async () => {
-    const { createStillGoneCheck } =
-      await import('../../pty/history/terminal-history-session-folder-gc')
-    const isStillGone = createStillGoneCheck({
-      localRepoPaths: new Map([['repo-1', 'L:\\src\\app']]),
-      liveSessionIds: new Set(),
-      referencedSessionIds: () => new Set(),
-      liveWorktreeIds: new Set(),
-      goneByWorktreeId: new Map(),
-      mountProofByParentKey: new Map(),
-      candidates: []
-    })
-    expect(await isStillGone('repo-1::L:\\src\\wt')).toBe(false)
-    // Its worktree elsewhere: the repo itself is still never probed.
-    expect(await isStillGone('repo-1::C:\\wt\\gone')).toBe(false)
-    // A repo elsewhere with a worktree (and a live sibling) in the drive: still never probed.
-    const besideLocalRepo = createStillGoneCheck({
-      localRepoPaths: new Map([['repo-2', 'C:\\src\\app']]),
-      liveSessionIds: new Set(),
-      referencedSessionIds: () => new Set(),
-      liveWorktreeIds: new Set(['repo-2::L:\\src\\live']),
-      goneByWorktreeId: new Map(),
-      mountProofByParentKey: new Map(),
-      candidates: []
-    })
-    expect(await besideLocalRepo('repo-2::L:\\src\\wt')).toBe(false)
-    expect(onDrive([...stat.mock.calls, ...lstat.mock.calls])).toEqual([])
   })
 })

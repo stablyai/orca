@@ -154,6 +154,10 @@ async function linkTargets(path: string): Promise<{ targets: string[]; complete:
     // in the target is the OS's to resolve, not a string operation's.
     const linkFolder = await realpath(dirname(existing)).catch(() => dirname(existing))
     current = [isAbsolute(link) ? link : `${linkFolder}${sep}${link}`, ...rest].join(sep)
+    // A link into WSL is never followed: reading its target can boot a stopped distro, so it's unknown.
+    if (isWslBackedPath(current)) {
+      return { targets, complete: false }
+    }
     targets.push(current)
   }
 }
@@ -286,7 +290,8 @@ export async function readWorkspaceParents(
       continue
     }
     for (const layout of buildKnownOrcaWorkspaceLayouts(settings, repo)) {
-      if (layout.nestWorkspaces && !isWslBackedPath(layout.path)) {
+      // A layout in WSL nests a WSL parent, which addParent never reads.
+      if (layout.nestWorkspaces) {
         await addParent(join(layout.path, repoName))
       }
     }
