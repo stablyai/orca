@@ -66,7 +66,10 @@ export const SESSION_TAB_MUTATION_METHODS = [
         notifyClients: params.notifyClients !== false,
         clientNavigationId: tabTarget.clientNavigationId,
         ...(params.intent ? { intent: params.intent } : {}),
-        ...(params.resumeHint ? { resumeHint: params.resumeHint } : {}),
+        // Why: only the caller's own open of its own pane may name a conversation to resume.
+        ...(params.resumeHint && !botLinkTarget && !tabTarget.watched
+          ? { resumeHint: params.resumeHint }
+          : {}),
         navigation: resolveRuntimeNavigationTarget({
           navigation: params.navigation,
           notifyClients: params.notifyClients,

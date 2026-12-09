@@ -1,10 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PaneResumeHint } from '../../../../../../../shared/agent-session/lifecycle/resume/pane-resume-hint'
-import { SESSION_TABS_ACTIVATE_RESUME_HINT_RUNTIME_CAPABILITY } from '../../../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import { SESSION_TABS_ACTIVATE_RESUME_HINT_RUNTIME_CAPABILITY as CAP } from '../../../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 
-const supports = vi.hoisted(() => vi.fn<(env: string, cap: string) => Promise<boolean>>())
+const cached = vi.hoisted(() => vi.fn<(env: string, cap: string) => boolean | null>())
+const probe = vi.hoisted(() =>
+  vi.fn<
+    (env: string, caps: string[], timeoutMs?: number, optional?: string[]) => Promise<boolean[]>
+  >()
+)
+vi.mock('@/runtime/rpc/compatibility/runtime-compatibility-cache', () => ({
+  readCachedRuntimeEnvironmentCapability: cached
+}))
 vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', () => ({
-  runtimeEnvironmentSupportsCapability: supports
+  runtimeEnvironmentSupportsCapabilities: probe
 }))
 const { hostActivationResumeHintParams } = await import('./host-activation-resume-hint')
 
@@ -15,30 +23,40 @@ const HINT: PaneResumeHint = {
 
 describe('the resume hint a mirrored pane offers its host', () => {
   beforeEach(() => {
-    supports.mockReset()
+    cached.mockReset()
+    probe.mockReset()
   })
 
-  it('goes with a user open to a host that advertises it', async () => {
-    supports.mockResolvedValue(true)
-    expect(await hostActivationResumeHintParams('wsl:ubuntu', 'user', () => HINT)).toEqual({
+  it('goes with a user open to a host whose cached status advertises it, with no probe', async () => {
+    cached.mockReturnValue(true)
+    expect(await hostActivationResumeHintParams('wsl:ubuntu', 'user', () => HINT, 500)).toEqual({
       resumeHint: HINT
     })
-    expect(supports).toHaveBeenCalledWith(
-      'wsl:ubuntu',
-      SESSION_TABS_ACTIVATE_RESUME_HINT_RUNTIME_CAPABILITY
-    )
+    expect(cached).toHaveBeenCalledWith('wsl:ubuntu', CAP)
+    expect(probe).not.toHaveBeenCalled()
   })
 
-  it('is withheld from a host that does not advertise it, or cannot say', async () => {
-    supports.mockResolvedValueOnce(false)
-    expect(await hostActivationResumeHintParams('wsl:ubuntu', 'user', () => HINT)).toEqual({})
-    supports.mockRejectedValueOnce(new Error('offline'))
-    expect(await hostActivationResumeHintParams('wsl:ubuntu', 'user', () => HINT)).toEqual({})
+  it('is withheld from a host whose cached status lacks it, with no probe', async () => {
+    cached.mockReturnValue(false)
+    expect(await hostActivationResumeHintParams('wsl:ubuntu', 'user', () => HINT, 500)).toEqual({})
+    expect(probe).not.toHaveBeenCalled()
   })
 
-  it('never goes with an automatic open, and asks the host nothing then', async () => {
-    supports.mockResolvedValue(true)
+  it('probes an unknown host once, bounded and optional, and drops the hint if it cannot say', async () => {
+    cached.mockReturnValue(null)
+    probe.mockResolvedValueOnce([true])
+    expect(await hostActivationResumeHintParams('wsl:ubuntu', 'user', () => HINT, 500)).toEqual({
+      resumeHint: HINT
+    })
+    expect(probe).toHaveBeenCalledWith('wsl:ubuntu', [CAP], 500, [CAP])
+    probe.mockRejectedValueOnce(new Error('offline'))
+    expect(await hostActivationResumeHintParams('wsl:ubuntu', 'user', () => HINT, 500)).toEqual({})
+  })
+
+  it('never goes with an automatic open, and asks nothing then', async () => {
+    cached.mockReturnValue(true)
     expect(await hostActivationResumeHintParams('wsl:ubuntu', 'automatic', () => HINT)).toEqual({})
-    expect(supports).not.toHaveBeenCalled()
+    expect(cached).not.toHaveBeenCalled()
+    expect(probe).not.toHaveBeenCalled()
   })
 })

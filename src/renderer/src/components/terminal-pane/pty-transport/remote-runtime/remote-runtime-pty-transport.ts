@@ -918,7 +918,8 @@ export function createRemoteRuntimePtyTransport(
     const hintParams = await hostActivationResumeHintParams(
       currentRuntimeEnvironmentId,
       intent,
-      opts.resumeHintForUserOpen
+      opts.resumeHintForUserOpen,
+      timeoutMs
     )
     return callRuntime<RuntimeMobileSessionTabsResult>(
       'session.tabs.activate',

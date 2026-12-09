@@ -14,8 +14,6 @@ export type PaneResumeHint = {
   providerSession: {
     key: 'session_id' | 'conversation_id'
     id: string
-    transcriptPath?: string
-    cwd?: string
   }
 }
 
@@ -25,7 +23,11 @@ export function paneResumeHintRecord(
   pane: { paneKey: string; tabId: string; worktreeId: string },
   now: number
 ): SleepingAgentSessionRecord | null {
-  const providerSession = normalizeAgentProviderSession(hint.providerSession)
+  // Why key and id only: a hint never names a path; agents that resume from a transcript are skipped.
+  const providerSession = normalizeAgentProviderSession({
+    key: hint.providerSession.key,
+    id: hint.providerSession.id
+  })
   if (
     !providerSession ||
     !isResumableTuiAgent(hint.agent) ||
@@ -55,14 +57,8 @@ export function paneResumeHintFromRecord(
   if (!providerSession || !isResumableTuiAgent(record.agent)) {
     return undefined
   }
-  const { key, id, transcriptPath, cwd } = providerSession
   return {
     agent: record.agent,
-    providerSession: {
-      key,
-      id,
-      ...(transcriptPath ? { transcriptPath } : {}),
-      ...(cwd ? { cwd } : {})
-    }
+    providerSession: { key: providerSession.key, id: providerSession.id }
   }
 }
