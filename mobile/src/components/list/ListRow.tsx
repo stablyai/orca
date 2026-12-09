@@ -163,7 +163,14 @@ export function ListRow({
     <View style={listRowStyles.main}>
       {titleSuffix || titleTail ? (
         <View style={listRowStyles.titleWithSuffix}>
-          <Text style={[titleStyle, listRowStyles.titleShrinks]} numberOfLines={1}>
+          <Text
+            style={[
+              titleStyle,
+              listRowStyles.titleShrinks,
+              titleTail ? listRowStyles.titleKept : undefined
+            ]}
+            numberOfLines={1}
+          >
             {title}
           </Text>
           {titleSuffix ? (
@@ -362,6 +369,8 @@ const listRowStylesSheet = themedStyleSheet((colors) => ({
   titleSuffix: { flexShrink: 0 },
   // A sentence's words after the suffix give way first, so the name stays readable.
   titleTail: { flexShrink: 1000, minWidth: 0 },
+  // Before a sentence's words, at least 25pt of the name stays, so who is asking stays recognisable.
+  titleKept: { minWidth: 25 },
   titleStrong: { fontWeight: '600' },
   titleDestructive: { color: colors.statusRed },
   titleAccent: { color: colors.accentBlue },
