@@ -652,6 +652,7 @@
       "clearNotes": "Clear notes",
       "resetZoom": "Reset zoom",
       "resetViewport": "Reset viewport size",
+      "stopFitWidth": "Stop fitting to width",
       "findOnPage": "Find on page",
       "profile": "Profile",
       "annotateModeWithShortcut": "Annotate, grab or draw ({{value0}})",
@@ -1755,7 +1756,18 @@
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
       "inlineBlameKeywordAuthor": "author",
-      "inlineBlameKeywordAnnotation": "annotation"
+      "inlineBlameKeywordAnnotation": "annotation",
+      "defaultWorktreeHost": {
+        "title": "Default host for new worktrees",
+        "description": "Pre-selected in Run on when creating a worktree, if the project is set up there.",
+        "automatic": "Automatic",
+        "automaticDetail": "Follow active workspace",
+        "keywordHost": "default host",
+        "keywordRemote": "remote host",
+        "keywordRunOn": "run on",
+        "keywordSsh": "ssh",
+        "keywordServer": "server"
+      }
     },
     "openInApp": {
       "preset": {
@@ -1798,7 +1810,7 @@
       "fileChangedOnDisk": "{{file}} changed on disk.",
       "pictureCurrent": "Current picture",
       "agent": "Agent",
-      "agentModelDescription": "Used for bot conversations and automations. A new model applies to new conversations; the Home Chat keeps its current one.",
+      "agentModelDescription": "Used for bot conversations and automations. Model and option changes apply to existing Home Chats on their next message.",
       "permissions": "Permissions",
       "permissionsDescription": "The starting permission for new sessions. Anything beyond it asks in the session.",
       "active": "Active",
@@ -3677,6 +3689,7 @@
         "ports": {
           "serverPortForward": {
             "updateServer": "Couldn't forward port {{port}} from {{host}}. Update Orca on {{host}} and try again.",
+            "unavailableInWeb": "Couldn't forward port {{port}} from {{host}}. Port forwarding is unavailable in the web client.",
             "failed": "Couldn't forward port {{port}} from {{host}}. Check the connection and try again.",
             "forwarded": "Forwarded port {{port}} from {{host}}",
             "opened": "Opened {{address}} in your default browser.",
@@ -20205,6 +20218,7 @@
             "appearanceMatchOrca": "Match Orca",
             "appearanceLight": "Light",
             "appearanceDark": "Dark",
+            "fitWidth": "Fit to Width",
             "zoomPercent": "Zoom {{value0}}%"
           },
           "GrabConfirmationSheet": {
@@ -25245,8 +25259,23 @@
         "localOnlyNotice": "Low-level compatibility settings for troubleshooting. These settings are saved on this computer, not on {{host}}."
       },
       "mobile": {
-        "localOnlyNotice": "Control terminals and agents from your phone. These settings apply to this computer, not {{host}}.",
-        "pairingLocalOnlyNotice": "This QR code is for this computer, not {{host}}."
+        "remoteHostDescription": "Control terminals and agents on {{host}} from your phone.",
+        "remote": {
+          "title": "Pair a phone to {{host}}",
+          "overview": "Your phone connects directly to {{host}}.",
+          "offline": "{{host}} is offline. Reconnect to {{host}} to pair a phone.",
+          "updateRequired": "Update Orca on {{host}} to pair a phone from here.",
+          "terminalFallback": "Until then, run this in a terminal on {{host}}:",
+          "pathGroup": "How the phone reaches {{host}}",
+          "relayDescription": "Phone can be on cellular or any Wi‑Fi. Uses {{host}}’s Orca account.",
+          "localDescription": "Phone must be on the same network or Tailscale as {{host}}.",
+          "relaySignedOutTitle": "{{host}} needs to sign in to Orca for Relay.",
+          "signInWaiting": "Approve the sign-in in your browser. Confirmation code: {{code}}",
+          "signInHost": "Sign {{host}} in to Orca",
+          "relayNotEntitled": "Orca Relay isn’t included with the Orca account {{host}} is signed in to.",
+          "useRelay": "Use Relay",
+          "relayOnlyNote": "Relay only: {{host}} only listens on itself, so your phone connects through Orca Relay."
+        }
       },
       "repositoryHooks": {
         "availableEnvVars": "Available environment variables"
@@ -28055,7 +28084,10 @@
   "wslMove": {
     "entry": {
       "hostRow": "Move projects from this distro…",
-      "projectMenu": "Move to {{distro}} host…"
+      "projectMenu": "Move to {{distro}} host…",
+      "hostRowOffer_one": "{{count}} project opens this distro's files from Windows.",
+      "hostRowOffer_other": "{{count}} projects open this distro's files from Windows.",
+      "hostRowOfferMove": "Move projects…"
     },
     "blockers": {
       "title": "Before these projects can move",
@@ -33653,6 +33685,9 @@
       "needAttention_other": "{{count}} need attention",
       "busy": "Busy",
       "busyOn": "Busy: {{names}}"
+    },
+    "plugins": {
+      "unavailableOnPage": "Not available on this page"
     }
   },
   "files": {

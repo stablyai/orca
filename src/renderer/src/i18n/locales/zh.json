@@ -1120,7 +1120,7 @@
       "fileChangedOnDisk": "{{file}} 已在磁盘上更改",
       "pictureCurrent": "当前头像",
       "agent": "智能体",
-      "agentModelDescription": "用于 bot 的对话和自动化。新模型适用于新对话；主聊天会保留当前使用的模型",
+      "agentModelDescription": "用于 bot 的对话和自动化。模型和选项更改会在现有主聊天的下一条消息时生效。",
       "permissions": "权限",
       "permissionsDescription": "新会话的初始权限。超出此权限的操作会在会话中请求批准",
       "active": "已启用",
@@ -18417,6 +18417,7 @@
             "appearanceMatchOrca": "与 Orca 一致",
             "appearanceLight": "浅色",
             "appearanceDark": "深色",
+            "fitWidth": "适应宽度",
             "zoomPercent": "缩放 {{value0}}%"
           },
           "GrabConfirmationSheet": {
@@ -24139,6 +24140,7 @@
       "clearNotes": "清除注释",
       "resetZoom": "重置缩放",
       "resetViewport": "重置视口尺寸",
+      "stopFitWidth": "停止适应宽度",
       "findOnPage": "在页面中查找",
       "profile": "配置文件",
       "annotateModeWithShortcut": "注释、抓取或绘制（{{value0}}）",
@@ -31562,6 +31564,11 @@
     "removal": {
       "gitUnconfirmed": "无法通过 Git 确认，因此未能完成清理",
       "replacementCheckoutKept": "新的仓库副本正在使用此文件夹，因此保留了该文件夹"
+    }
+  },
+  "statusBar": {
+    "plugins": {
+      "unavailableOnPage": "在此页面不可用"
     }
   }
 }

@@ -1066,7 +1066,7 @@
       "fileChangedOnDisk": "{{file}} がディスク上で変更されました。",
       "pictureCurrent": "現在の画像",
       "agent": "Agent",
-      "agentModelDescription": "ボットの会話とオートメーションで使用します。変更後のモデルは新規の会話に適用されます。ホームチャットでは現在のモデルを使い続けます。",
+      "agentModelDescription": "ボットの会話とオートメーションで使用します。モデルやオプションの変更は次のメッセージから既存のホームチャットに適用されます。",
       "permissions": "権限",
       "permissionsDescription": "新規セッションの初期権限です。それを超える操作はセッション内で確認されます。",
       "active": "アクティブ",
@@ -18391,6 +18391,7 @@
             "appearanceMatchOrca": "Orca に合わせる",
             "appearanceLight": "ライト",
             "appearanceDark": "ダーク",
+            "fitWidth": "幅に合わせる",
             "zoomPercent": "ズーム {{value0}}%"
           },
           "GrabConfirmationSheet": {
@@ -24115,6 +24116,7 @@
       "clearNotes": "メモをクリア",
       "resetZoom": "ズームをリセット",
       "resetViewport": "ビューポートのサイズをリセット",
+      "stopFitWidth": "幅に合わせるのをやめる",
       "findOnPage": "ページ内を検索",
       "profile": "プロファイル",
       "annotateModeWithShortcut": "注釈、取得、描き込み ({{value0}})",
@@ -31083,6 +31085,11 @@
     "removal": {
       "gitUnconfirmed": "Git で確認できなかったため、クリーンアップは完了しませんでした",
       "replacementCheckoutKept": "新しいチェックアウトがこのフォルダーを使用しているため、フォルダーを残しました"
+    }
+  },
+  "statusBar": {
+    "plugins": {
+      "unavailableOnPage": "このページでは使用できません"
     }
   }
 }

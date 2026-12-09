@@ -935,7 +935,7 @@
       "fileChangedOnDisk": "{{file}} cambió en el disco.",
       "pictureCurrent": "Imagen actual",
       "agent": "Agente",
-      "agentModelDescription": "Se usa para las conversaciones de los bots y las automatizaciones. Un modelo nuevo se aplica a las conversaciones nuevas; el Home Chat conserva el actual.",
+      "agentModelDescription": "Se usa para las conversaciones de los bots y las automatizaciones. Los cambios de modelo y opciones se aplican a los Home Chats existentes a partir del siguiente mensaje.",
       "permissions": "Permisos",
       "permissionsDescription": "Permiso inicial de las sesiones nuevas. Si una acción requiere permisos adicionales, el bot pedirá aprobación en esa sesión.",
       "active": "Activo",
@@ -18805,6 +18805,7 @@
             "appearanceMatchOrca": "Coincidir con Orca",
             "appearanceLight": "Claro",
             "appearanceDark": "Oscuro",
+            "fitWidth": "Ajustar al ancho",
             "zoomPercent": "Zoom {{value0}}%",
             "58f2c81542": "Cambiar",
             "a38f217b46": "Cambiar de perfil recargará esta página. Todos los datos del formulario no guardados se perderán.",
@@ -24831,6 +24832,7 @@
       "clearNotes": "Borrar notas",
       "resetZoom": "Restablecer zoom",
       "resetViewport": "Restablecer el tamaño de la ventana gráfica",
+      "stopFitWidth": "Dejar de ajustar al ancho",
       "findOnPage": "Buscar en la página",
       "profile": "Perfil",
       "annotateModeWithShortcut": "Anotar, capturar o dibujar ({{value0}})",
@@ -32021,6 +32023,11 @@
     "removal": {
       "gitUnconfirmed": "No se pudo verificar con Git, así que la limpieza quedó sin terminar",
       "replacementCheckoutKept": "Se conservó esta carpeta porque ahora la usa un nuevo checkout"
+    }
+  },
+  "statusBar": {
+    "plugins": {
+      "unavailableOnPage": "No disponible en esta página"
     }
   }
 }

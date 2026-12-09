@@ -573,6 +573,7 @@
       "clearNotes": "清除註解",
       "resetZoom": "重設縮放比例",
       "resetViewport": "重設檢視區大小",
+      "stopFitWidth": "停止符合寬度",
       "findOnPage": "在頁面中尋找",
       "profile": "設定檔",
       "annotateModeWithShortcut": "標註、擷取或繪圖（{{value0}}）",
@@ -1506,7 +1507,7 @@
       "fileChangedOnDisk": "{{file}} 已在磁碟上變更。",
       "pictureCurrent": "目前的圖片",
       "agent": "代理程式",
-      "agentModelDescription": "用於機器人對話與自動化。新模型適用於新的對話；Home Chat 會維持目前的模型。",
+      "agentModelDescription": "用於機器人對話與自動化。模型與選項變更會在現有 Home Chat 的下一則訊息時生效。",
       "permissions": "權限",
       "permissionsDescription": "新工作階段的初始權限。超出此權限的操作會在工作階段中詢問。",
       "active": "使用中",
@@ -19079,6 +19080,7 @@
             "appearanceMatchOrca": "與 Orca 一致",
             "appearanceLight": "淺色",
             "appearanceDark": "深色",
+            "fitWidth": "符合寬度",
             "zoomPercent": "縮放 {{value0}}%"
           },
           "GrabConfirmationSheet": {
@@ -31054,6 +31056,11 @@
     "removal": {
       "gitUnconfirmed": "無法透過 Git 確認，因此未能完成清理",
       "replacementCheckoutKept": "新的檢出副本正在使用此資料夾，因此保留了該資料夾"
+    }
+  },
+  "statusBar": {
+    "plugins": {
+      "unavailableOnPage": "在此頁面無法使用"
     }
   }
 }

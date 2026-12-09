@@ -119,7 +119,11 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   userLaunchArgs: (tokens, env, cwd) =>
     resolveAntigravityUserLaunchArgs(tokens, antigravityUserHome(env), process.platform, cwd),
   ownPermissionGrantsFullAccess: (env) => antigravityOwnPermissionGrantsFullAccess(env),
-  configuredModel: (env) => readAntigravityConfiguredModel(env),
+  // Google sign-in (personal or Enterprise) shares agy's login and CLI model setting across homes.
+  configuredModel: (env, auth) =>
+    !auth || savedChatAuthUsesAgyLogin(auth)
+      ? readAntigravityConfiguredModel(env)
+      : Promise.resolve(undefined),
   // Match terminal and quota launches: a background updater steals focus on Windows (#27390)
   // and can replace agy mid-probe.
   env: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
@@ -239,8 +243,6 @@ const ANTIGRAVITY_AGY_ORCA_HOME_LAUNCH_SPEC: AcpLaunchSpec = {
   dialectForAuth: undefined,
   authMethod: undefined,
   authMethodBeforeSession: undefined,
-  // Only agy's own home applies the host settings.json model; this home holds the saved method's.
-  configuredModel: undefined,
   onAuthObserved: (signedIn, launch) => {
     if (!launch.antigravityChatAuth || savedChatAuthUsesAgyLogin(launch.antigravityChatAuth)) {
       if (signedIn) {
