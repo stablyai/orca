@@ -47,6 +47,13 @@ describe('the model a new DSH chat starts on', () => {
         acp: row('agent-default-model', 'deepseek-account', 'deepseek-v4-pro')
       })
     ).toBe('["deepseek-account","deepseek-v4-pro"]')
+    // DSH applies the home patch after the profile patch, so the home default wins.
+    expect(
+      await readFromHome({
+        acp: row('agent-default-model', 'deepseek-official', 'deepseek-v4-flash'),
+        global: row('agent-default-model', 'deepseek-account', 'deepseek-flash')
+      })
+    ).toBe(ACCOUNT_FLASH)
     expect(
       await readFromHome({ desktop, global: row('acp', 'deepseek-official', 'deepseek-v4-flash') })
     ).toBeUndefined()

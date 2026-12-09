@@ -31,7 +31,8 @@ export async function readDshConfiguredModel(
     readPatchRows(join(home, 'profiles', 'acp', 'cordis.patch.yml')),
     readPatchRows(join(home, 'profiles', 'desktop', 'cordis.patch.yml'))
   ])
-  const acpRows = [...global, ...acp]
+  // DSH applies the profile patch before the home patch.
+  const acpRows = [...acp, ...global]
   // DSH already starts on an explicit `acp` route.
   if (routeOf(acpRows, 'acp')) {
     return undefined
