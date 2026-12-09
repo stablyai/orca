@@ -204,9 +204,12 @@ function ticksAfter(text: string, at: number, stop = text.length): number {
 
 /** Removes equal backtick fences around the selection, padded or not, as codeEdit writes them. */
 function unwrapCode(text: string, from: number, to: number): MarkdownTextEdit | null {
-  if (text.slice(from, to).includes('\n')) {
-    return unwrapCodeLines(text, from, to)
-  }
+  // One span first, since a code span may cross a line break; then the per-line spans codeEdit writes.
+  const multiline = text.slice(from, to).includes('\n')
+  return unwrapCodeSpan(text, from, to) ?? (multiline ? unwrapCodeLines(text, from, to) : null)
+}
+
+function unwrapCodeSpan(text: string, from: number, to: number): MarkdownTextEdit | null {
   for (const pad of [0, 1]) {
     if (pad === 1 && (text[from - 1] !== ' ' || text[to] !== ' ')) {
       continue
@@ -230,7 +233,7 @@ function unwrapCode(text: string, from: number, to: number): MarkdownTextEdit | 
 /** Removes the span codeEdit wrote on each selected line, or nothing unless every line has one. */
 function unwrapCodeLines(text: string, from: number, to: number): MarkdownTextEdit | null {
   const changes: MarkdownTextChange[] = []
-  for (let line = lineAt(text, from); line.start <= to; line = lineAt(text, line.end + 1)) {
+  for (const line of selectedLines(text, from, to)) {
     const start = Math.max(line.start, from)
     const stop = Math.min(line.end, to)
     // The first and last lines' fences sit outside the selection, just past its ends.
@@ -249,9 +252,6 @@ function unwrapCodeLines(text: string, from: number, to: number): MarkdownTextEd
       const at = a + lead
       changes.push({ from: at, to: at + span.open, text: '' })
       changes.push({ from: at + body.length - span.close, to: at + body.length, text: '' })
-    }
-    if (line.end >= to) {
-      break
     }
   }
   return changes.length > 0 ? edit(changes, mapOffset(changes, from), mapOffset(changes, to)) : null

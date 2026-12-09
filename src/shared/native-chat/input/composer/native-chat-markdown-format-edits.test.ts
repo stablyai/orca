@@ -84,6 +84,8 @@ describe('composer Markdown format edits', () => {
     expect(format(format('«a`b»', 'code'), 'code')).toBe('«a`b»')
     expect(format(format('«one\ntwo»', 'code'), 'code')).toBe('«one\ntwo»')
     expect(format(format('«`a`\nb»', 'code'), 'code')).toBe('«`a`\nb»')
+    expect(format('`«one\ntwo»`', 'code')).toBe('«one\ntwo»')
+    expect(format('`«one`\n»`two`', 'code')).toBe('«one\n»`two`')
     expect(format(format('«x»', 'codeBlock'), 'codeBlock')).toBe('«x»')
     for (const kind of ['heading', 'quote', 'bulletList', 'orderedList'] as const) {
       expect(format(format('«one\ntwo»', kind), kind)).toBe('«one\ntwo»')
