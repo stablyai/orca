@@ -12,6 +12,7 @@ import {
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
+import { RuntimeRpcCallError } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import {
   getClientForEnvironment,
   requireActiveEnvironmentOrNull
@@ -155,7 +156,21 @@ async function readRateLimits(
   displayedAccounts?: readonly RuntimeTargetUsageProvider[]
 ): Promise<RateLimitState> {
   try {
-    const snapshot = await fetchAccountsSnapshot(refreshUsage, refreshProvider, displayedAccounts)
+    let snapshot: ProviderAccountsSnapshot
+    try {
+      snapshot = await fetchAccountsSnapshot(refreshUsage, refreshProvider, displayedAccounts)
+    } catch (error) {
+      // Older servers without the new refreshProvider enum value reject with invalid_argument; fall back once.
+      if (
+        refreshProvider &&
+        error instanceof RuntimeRpcCallError &&
+        error.code === 'invalid_argument'
+      ) {
+        snapshot = await fetchAccountsSnapshot(refreshUsage, undefined, displayedAccounts)
+      } else {
+        throw error
+      }
+    }
     if (snapshot.rateLimits) {
       publishRateLimits(snapshot.rateLimits)
       return snapshot.rateLimits
@@ -206,6 +221,7 @@ export function createRateLimitsApi(): NonNullable<Partial<PreloadApi>['rateLimi
     fetchInactiveClaudeAccounts: refreshInactive,
     fetchInactiveCodexAccounts: refreshInactive,
     refreshGrok: () => readRateLimits(true, 'grok'),
+    refreshKimi: () => readRateLimits(true, 'kimi'),
     refreshCursor: () => readRateLimits(true, 'cursor'),
     refreshCopilot: () => readRateLimits(true, 'copilot'),
     refreshOpenCodeGo: () => readRateLimits(true, 'opencode-go'),

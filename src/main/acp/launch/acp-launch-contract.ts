@@ -6,6 +6,7 @@ import type { AcpAccountBinding } from './acp-account-binding'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentChatPermissionMode } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { ManagedRuntime } from '../../node-runtime/managed-runtime-release'
+import type { AgentCliMinimumVersionPolicy } from '../../agent-launch/preflight/agent-cli-minimum-version'
 import type { AcpSkillRootsLoader } from './acp-skill-roots'
 import type { AcpInstructionsDelivery } from './acp-instructions'
 import type {
@@ -21,11 +22,7 @@ import type { AgentSessionAccountHome } from '../../../shared/agent-session/life
 import type * as discoveryPolicy from '../discovery/acp-model-discovery-policy'
 import type { AcpSessionStarted } from '../protocol/acp-session-setup'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
-import type {
-  Implementation,
-  InitializeResponse,
-  McpServer
-} from '../generated/acp-protocol.generated'
+import type * as acpProtocol from '../generated/acp-protocol.generated'
 
 /** Per-chat session store fields carried on an ACP launch across preparation and spawn refresh. */
 export type AcpSessionStoreLaunchFields = {
@@ -153,7 +150,10 @@ export type AcpLaunchSpec = {
   ownPermissionGrantsFullAccess?(env: Readonly<Record<string, string>>): Promise<boolean>
   /** The model (name or id) the agent's own settings start it on, which its ACP server does not
    *  apply to a new session. */
-  configuredModel?(env: Readonly<Record<string, string>>): Promise<string | undefined>
+  configuredModel?(
+    env: Readonly<Record<string, string>>,
+    antigravityChatAuth?: AntigravityChatAuthConfig
+  ): Promise<string | undefined>
   /** The ACP model option cannot name every selection the CLI resolves, so the launch line carries it. */
   launchesWithModel?: true
   /** Applied after the account and user environment. */
@@ -174,7 +174,7 @@ export type AcpLaunchSpec = {
   /** Dialect override when a host-home launch runs under a saved auth method. */
   dialectForAuth?(auth?: AntigravityChatAuthConfig): AcpDialect
   /** Initialize's fixed identity for an agent that needs one; absent sends Orca's. */
-  clientInfo?: Implementation
+  clientInfo?: acpProtocol.Implementation
   loginCommand: readonly string[]
   /** Selects authentication from the execution host's resolved launch inputs. */
   authMethod?(input: {
@@ -206,8 +206,8 @@ export type AcpLaunchSpec = {
    *  like the managed server's; set for a host program run on Orca's own home for it. */
   readsAntigravityChatAuth?: boolean
   account: AcpAccountBinding
-  /** Ascending release-line minimums, checked before creation and at every launch. */
-  minimumVersions?: readonly string[]
+  /** Release floors or a family selector, checked before creation and at every launch. */
+  minimumVersions?: AgentCliMinimumVersionPolicy
   /** Arguments before `--version` when the bare flag is slow or not the chat server's version. */
   versionArgs?: readonly string[]
   /** Searched after PATH. */
@@ -289,7 +289,7 @@ export type AcpLaunchSpec = {
   sessionMeta?: Readonly<Record<string, unknown>>
   /** Conversation-only configuration, resolved again when a process reopens its session. */
   resolveSessionMeta?(input: {
-    initialized: InitializeResponse
+    initialized: acpProtocol.InitializeResponse
     cwd: string
     env: Readonly<Record<string, string>>
     signal?: AbortSignal
@@ -372,7 +372,7 @@ export type AcpOwnMcpServersLoader = (input: {
   cwd: string
   env: Readonly<Record<string, string>>
   version: string | null
-}) => Promise<McpServer[]>
+}) => Promise<acpProtocol.McpServer[]>
 
 export type ManagedCopySettings = Partial<
   Pick<GlobalSettings, 'antigravityServerAutoUpdateEnabled'>
