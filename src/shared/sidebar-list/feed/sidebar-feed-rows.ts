@@ -30,6 +30,7 @@ import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-t
 import { getEmptyProjectPlaceholderRepoIds } from '../catalog/empty-project-placeholder-repos'
 import { mayDrawHostSections } from '../hosts/host-filtering'
 import { sidebarFeedVisibleCatalog } from './sidebar-feed-visible-scope'
+import { filterPendingCreationRefsForGroupFilter } from '../../workspace-view/project-group-filter'
 import { deferHostSectionCollapse, scopeHostSectionCollapse } from '../hosts/host-section-collapse'
 import { orderHostSectionOptions } from '../hosts/host-section-order'
 import {
@@ -190,10 +191,14 @@ export function planSidebarFeedRows(
     filterProjectGroupIds: view.filters.filterProjectGroupIds
   })
   const listed = new Set(workspaces.map((entry) => entry.worktree.id))
-  const pendingCreations = [...domains.creations].flatMap(([creationId, creation]) =>
-    creation.worktreeId !== undefined && listed.has(creation.worktreeId)
-      ? []
-      : [{ creationId, repoId: creation.repoId }]
+  const pendingCreations = filterPendingCreationRefsForGroupFilter(
+    [...domains.creations].flatMap(([creationId, creation]) =>
+      creation.worktreeId !== undefined && listed.has(creation.worktreeId)
+        ? []
+        : [{ creationId, repoId: creation.repoId }]
+    ),
+    view.filters.filterProjectGroupIds,
+    (repoId) => repoMap.get(repoId)?.projectGroupId ?? null
   )
   const hostOptions = buildFeedHostOptions(domains, repos, view)
   const placeholderRepoIds = getEmptyProjectPlaceholderRepoIds({

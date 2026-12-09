@@ -44,6 +44,7 @@ import {
 } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
 import {
   filterFolderWorkspacesForGroupFilter,
+  filterPendingCreationRefsForGroupFilter,
   filterProjectGroupsForGroupFilter,
   filterReposForGroupFilter
 } from '../../../../../../shared/workspace-view/project-group-filter'
@@ -128,8 +129,10 @@ export function computeRenderedSidebarRows(
     }),
     importedWorktreesByRepo: buildImportedWorktreesCardCandidates(noticeInputs),
     newExternalWorktreesInboxByRepo: buildNewExternalWorktreesInboxCandidates(noticeInputs),
-    pendingCreations: toPendingCreationRefs(
-      selectPendingWorktreeCreationKeys(state.pendingWorktreeCreations)
+    pendingCreations: filterPendingCreationRefsForGroupFilter(
+      toPendingCreationRefs(selectPendingWorktreeCreationKeys(state.pendingWorktreeCreations)),
+      state.filterProjectGroupIds,
+      (repoId) => repoMap.get(repoId)?.projectGroupId ?? null
     ),
     projectGrouping: {
       projects: projection.projects,

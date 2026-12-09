@@ -40,6 +40,8 @@ import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-rec
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { createHostMatchingRepoOf } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
 import { UNGROUPED_PROJECT_GROUP_FILTER_ID } from '../../../../../../shared/workspace-view/project-group-filter'
+import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 
 export type SidebarWorktreeFilters = ReturnType<typeof useSidebarWorktreeFilters>
 
@@ -123,8 +125,19 @@ function projectGroupIdForReveal(
 ): string | null | undefined {
   const workspaceScope = parseWorkspaceKey(worktree.id)
   if (workspaceScope?.type === 'folder') {
-    return selectFolderWorkspaces(state).find(
-      (candidate) => candidate.id === workspaceScope.folderWorkspaceId
+    const folders = selectFolderWorkspaces(state)
+    const hostId = worktree.hostId
+    const hostMatched = hostId
+      ? folders.find(
+          (candidate) =>
+            candidate.id === workspaceScope.folderWorkspaceId &&
+            getFolderWorkspaceHostIdentity(candidate) ===
+              composeWorktreeHostIdentity(hostId, worktree.id)
+        )
+      : undefined
+    // Unstamped rows still fall back to the first id match, as before.
+    return (
+      hostMatched ?? folders.find((candidate) => candidate.id === workspaceScope.folderWorkspaceId)
     )?.projectGroupId
   }
   if (!repo) {
