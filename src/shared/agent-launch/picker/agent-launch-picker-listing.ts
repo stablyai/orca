@@ -45,7 +45,7 @@ export function listedAgentIds(args: {
   detected: Iterable<unknown> | null | undefined
   disabled?: unknown
   order?: readonly TuiAgent[]
-  kept?: TuiAgent | null
+  kept?: TuiAgent | Iterable<TuiAgent> | null
 }): TuiAgent[] {
   const order = args.order ?? TUI_AGENT_AUTO_PICK_ORDER
   const detectedSet = new Set<TuiAgent>()
@@ -56,6 +56,14 @@ export function listedAgentIds(args: {
       }
     }
   }
+  const keptSet = new Set<TuiAgent>()
+  if (typeof args.kept === 'string') {
+    keptSet.add(args.kept)
+  } else if (args.kept) {
+    for (const item of args.kept) {
+      keptSet.add(item)
+    }
+  }
   const disabled = Array.isArray(args.disabled)
     ? args.disabled
     : args.disabled instanceof Set
@@ -64,7 +72,7 @@ export function listedAgentIds(args: {
   const enabledDetected = new Set(
     filterEnabledTuiAgents(order, disabled).filter((agent) => detectedSet.has(agent))
   )
-  return order.filter((agent) => enabledDetected.has(agent) || agent === args.kept)
+  return order.filter((agent) => enabledDetected.has(agent) || keptSet.has(agent))
 }
 
 function agentListed(

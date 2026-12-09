@@ -149,6 +149,10 @@ it('listedAgentIds returns enabled detected agents, is null-safe, keeps kept, an
     'claude'
   ])
   expect(listedAgentIds({ detected: null, disabled, kept: 'cline' })).toEqual(['cline'])
+  expect(listedAgentIds({ detected: ['claude'], disabled, kept: ['claude', 'goose'] })).toEqual([
+    'claude',
+    'goose'
+  ])
 
   // Agrees with listAgentMenuRows and listAgentPickerEntries when CLI-installed agents are listed.
   const rows = buildNewTabAgentMenuRows({

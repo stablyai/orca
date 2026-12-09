@@ -7,8 +7,10 @@ import { listedAgentIds } from '../../../../../../../../shared/agent-launch/pick
 import type { AgentLaunchSurface } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-surface'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import {
+  assertAgentDetectionHostRunning,
   detectAgentsOnHost,
-  HOST_DEFAULT_AGENT_DETECTION
+  HOST_DEFAULT_AGENT_DETECTION,
+  resolveConfiguredWindowsAgentDetectionHost
 } from '../../../../../../../preflight/workspace-agent-detection'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
@@ -22,6 +24,33 @@ import {
 import type { WorkerStartInput } from '../worker-start-input'
 
 type WorkerStartLaunch = ReturnType<typeof resolveWorkerLaunchPreferences>
+
+const inFlightMissingAgentDetection = new Map<string, Promise<string[] | null>>()
+
+function detectHostAgentsForHint(runtime: OrcaRuntimeService): Promise<string[] | null> {
+  let host = HOST_DEFAULT_AGENT_DETECTION
+  try {
+    host = resolveConfiguredWindowsAgentDetectionHost(runtime.requireStore())
+  } catch {
+    host = HOST_DEFAULT_AGENT_DETECTION
+  }
+  const options = hostDetectionOptions(runtime)
+  const key = JSON.stringify([host, options ?? null])
+  const existing = inFlightMissingAgentDetection.get(key)
+  if (existing) {
+    return existing
+  }
+  const probe = (async () => {
+    await assertAgentDetectionHostRunning(host)
+    return await detectAgentsOnHost(host, options)
+  })()
+    .catch(() => null)
+    .finally(() => {
+      inFlightMissingAgentDetection.delete(key)
+    })
+  inFlightMissingAgentDetection.set(key, probe)
+  return probe
+}
 
 const TERMINAL_WITH_AGENT_REFUSAL =
   '--terminal continues the agent already running there, in its current conversation. To start fresh, use --worktree or --agent without --terminal.'
@@ -160,10 +189,13 @@ async function resolveWorkerStartAgent(args: {
     : undefined
   if (!args.terminal && !agent) {
     const { disabledTuiAgents } = args.runtime.getClientSettings()
-    const detected = await detectAgentsOnHost(
-      HOST_DEFAULT_AGENT_DETECTION,
-      hostDetectionOptions(args.runtime)
-    ).catch(() => null)
+    const enabled = TUI_AGENT_AUTO_PICK_ORDER.filter((id) =>
+      isTuiAgentEnabled(id, disabledTuiAgents)
+    )
+    if (!enabled.length) {
+      throw new OrchestrationError('agent_unconfigured', args.missingAgentMessage)
+    }
+    const detected = await detectHostAgentsForHint(args.runtime)
     if (detected !== null) {
       const agents = listedAgentIds({ detected, disabled: disabledTuiAgents })
       throw new OrchestrationError(
@@ -173,14 +205,9 @@ async function resolveWorkerStartAgent(args: {
           : args.missingAgentMessage
       )
     }
-    const enabled = TUI_AGENT_AUTO_PICK_ORDER.filter((id) =>
-      isTuiAgentEnabled(id, disabledTuiAgents)
-    )
     throw new OrchestrationError(
       'agent_unconfigured',
-      enabled.length
-        ? `${args.missingAgentMessage} Pass --agent with one of the enabled agents: ${enabled.join(', ')}.`
-        : args.missingAgentMessage
+      `${args.missingAgentMessage} Pass --agent with one of the enabled agents: ${enabled.join(', ')}.`
     )
   }
   if (agent) {
