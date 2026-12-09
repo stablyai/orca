@@ -1,7 +1,10 @@
 import { terminalPendingReason } from './new-tab-agent-menu-model'
 import { SubscribedAgentLaunchPickerMenu } from '@/components/agent/AgentLaunchPickerMenu'
 import { AgentInstallOffers } from '@/components/agent/AgentInstallOffers'
-import { isAgentMenuZeroReady } from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
+import {
+  isAgentMenuZeroReady,
+  listAgentMenuRows
+} from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import React from 'react'
 import { TabAgentSurfaceChoiceRow } from './TabAgentSurfaceChoiceRow'
 import { OpenAgentSettingsMenuItem } from './OpenAgentSettingsMenuItem'
@@ -149,11 +152,12 @@ export function ProjectedAgentMenuItems({
           hideAgentSettings
         />
       ) : (
-        rows.map((row, index) => {
+        listAgentMenuRows(rows).map((row, index, listedRows) => {
           const { agent } = row
           const label = getCatalogEntry(agent)?.label ?? agent
           // Chat rows come first; the rows that open a terminal start their own group.
-          const startsCliGroup = row.kind === 'cli' && index > 0 && rows[index - 1]?.kind !== 'cli'
+          const startsCliGroup =
+            row.kind === 'cli' && index > 0 && listedRows[index - 1]?.kind !== 'cli'
           if (row.kind === 'chat-unavailable') {
             return (
               <DropdownMenuItem key={rowId(row)} variant="launch" disabled>
