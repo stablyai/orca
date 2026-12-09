@@ -3366,8 +3366,7 @@
       "refreshOrCreate": "Actualisez pour vérifier à nouveau, ou créez une nouvelle PR pour cette branche."
     },
     "prViewPanel": {
-      "branchUnavailable": "Branche actuelle indisponible.",
-      "githubRemoteRequired": "Cet onglet nécessite un dépôt distant GitHub pour afficher les détails des pull requests. Pour les autres plateformes prises en charge, créez une revue depuis Modifications et ouvrez-la dans votre navigateur."
+      "branchUnavailable": "Branche actuelle indisponible."
     },
     "reviewerPickerDrawer": {
       "loadFailed": "Échec du chargement des personnes",
