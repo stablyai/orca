@@ -18,7 +18,7 @@ import {
 } from '../../session-lifecycle/projection/automatic-pane-move'
 
 export type TerminalLimitSwitchOutcome =
-  | { outcome: 'moved' }
+  | { outcome: 'moved'; continued: boolean }
   | { outcome: 'unmoved'; reasonText?: string }
 
 export type TerminalUsageLimitDeps = {
@@ -29,34 +29,28 @@ export type TerminalUsageLimitDeps = {
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
   phaseOf: (paneKey: string) => AgentPhase
   readCooldowns: (provider: AutomaticSwitchProvider) => Readonly<Record<string, number>> | undefined
-  beforeNormalTurnEndMove?: (paneKey: string) => Promise<void>
   now: () => number
 }
 
 const UNMOVED: TerminalLimitSwitchOutcome = { outcome: 'unmoved' }
-type PaneOutcomeEntry = {
-  stateStartedAt: number
-  promise: Promise<TerminalLimitSwitchOutcome>
-}
 
 const isAccountSpent = (
   adapter: AutomaticSwitchAdapter,
   accountId: string | null,
   cooldowns: Readonly<Record<string, number>> | undefined,
   now: number
-): boolean => {
-  if (adapter.terminal?.isAccountSpent) {
-    return adapter.terminal.isAccountSpent(accountId, cooldowns, now)
-  }
-  return (
-    (adapter.provider === 'claude' || adapter.provider === 'codex') &&
-    (cooldowns?.[hostCooldownAccountKey(adapter.provider, accountId)] ?? 0) > now
-  )
-}
+): boolean =>
+  adapter.terminal?.isAccountSpent
+    ? adapter.terminal.isAccountSpent(accountId, cooldowns, now)
+    : (adapter.provider === 'claude' || adapter.provider === 'codex') &&
+      (cooldowns?.[hostCooldownAccountKey(adapter.provider, accountId)] ?? 0) > now
 
 /** Event-driven terminal usage-limit trigger and spent-account turn-end mover. Zero timers. */
 export class TerminalUsageLimit {
-  private readonly outcomeByPane = new Map<string, PaneOutcomeEntry>()
+  private readonly outcomeByPane = new Map<
+    string,
+    { stateStartedAt: number; promise: Promise<TerminalLimitSwitchOutcome> }
+  >()
   private readonly settledOutcomeKeys = new Set<string>()
   private readonly inFlightSwitchByProvider = new Map<
     AutomaticSwitchProvider,
@@ -175,12 +169,9 @@ export class TerminalUsageLimit {
       paneMoved() ||
       (onSpentAccount() &&
         (await mover.movePane(adapter.provider, terminal, pane, { continueAfterLimit })))
-        ? { outcome: 'moved' }
+        ? { outcome: 'moved', continued: continueAfterLimit && mover.continuesAfterLimit() }
         : UNMOVED
     if (limit === null) {
-      if (!paneMoved() && onSpentAccount()) {
-        await this.deps.beforeNormalTurnEndMove?.(paneKey)
-      }
       return moveIfSpent(false)
     }
     mover.noteLimitedPane(adapter.provider, paneKey)

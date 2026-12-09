@@ -286,7 +286,10 @@ describe('TerminalUsageLimit', () => {
   it('switches, resumes with continue prompt (or none when off), and resolves moved silently', async () => {
     const h = makeClaudeHarness({ continuesAfterLimit: true })
     h.trigger.observe(movedToDone())
-    expect(await h.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)).toEqual({ outcome: 'moved' })
+    expect(await h.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)).toEqual({
+      outcome: 'moved',
+      continued: true
+    })
     expect(h.switchSpy).toHaveBeenCalledTimes(1)
     expect(h.restarted).toEqual([
       { ptyId: PTY_ID, followupPrompt: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }
@@ -294,7 +297,10 @@ describe('TerminalUsageLimit', () => {
 
     const off = makeClaudeHarness({ continuesAfterLimit: false })
     off.trigger.observe(movedToDone())
-    expect(await off.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)).toEqual({ outcome: 'moved' })
+    expect(await off.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)).toEqual({
+      outcome: 'moved',
+      continued: false
+    })
     expect(off.restarted).toEqual([{ ptyId: PTY_ID, followupPrompt: undefined }])
   })
 
@@ -343,7 +349,8 @@ describe('TerminalUsageLimit', () => {
     setHost = concurrent.setHostAccount
     concurrent.trigger.observe(movedToDone())
     expect(await concurrent.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)).toEqual({
-      outcome: 'moved'
+      outcome: 'moved',
+      continued: true
     })
     expect(concurrent.restarted).toEqual([
       { ptyId: PTY_ID, followupPrompt: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }
@@ -509,7 +516,10 @@ describe('TerminalUsageLimit', () => {
         trigger.awaitLimitSwitch('t:1', NOW - 1000),
         trigger.awaitLimitSwitch('t:2', NOW - 1000)
       ])
-    ).toEqual([{ outcome: 'moved' }, { outcome: 'moved' }])
+    ).toEqual([
+      { outcome: 'moved', continued: true },
+      { outcome: 'moved', continued: true }
+    ])
     expect(switchSpy).toHaveBeenCalledTimes(1)
     expect(restarted).toEqual([
       { ptyId: 'pty-1', followupPrompt: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE },

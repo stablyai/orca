@@ -136,15 +136,16 @@ export class TerminalWorkerTurnStops {
         dispatchId,
         ...readCoordinatorMailSnapshot(resolved.db, dispatchId)
       },
-      row
+      row,
+      true
     )
   }
 
   /** `latest` is the stop's row at delivery, holding a reply read from the transcript since. */
-  private async report(stop: PreparedStop, latest: AgentStatusIpcPayload): Promise<void> {
+  private async report(stop: PreparedStop, latest: AgentStatusIpcPayload, fromRest = false) {
     const pendingSwitch = this.deps.awaitLimitSwitch?.(stop.paneKey, stop.row.stateStartedAt)
     const switchOutcome = pendingSwitch ? await pendingSwitch : null
-    if (switchOutcome?.outcome === 'moved') {
+    if (!fromRest && switchOutcome?.outcome === 'moved' && switchOutcome.continued) {
       return
     }
     const stopped = this.stillStopped(stop)
@@ -165,7 +166,7 @@ export class TerminalWorkerTurnStops {
       reason === 'errored'
         ? terminalRequestError(stop.row, {
             adapterLimit: this.deps.classifyLimit?.(stop.row, at),
-            reasonText: switchOutcome?.reasonText
+            reasonText: switchOutcome?.outcome === 'unmoved' ? switchOutcome.reasonText : undefined
           })
         : null
     // A clean finish has the agent's own last words; an error or prompt is on the screen.

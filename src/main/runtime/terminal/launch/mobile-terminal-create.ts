@@ -115,7 +115,6 @@ export abstract class OrcaRuntimeWithCreateMobileSessionTerminal extends OrcaRun
       env?: Record<string, string>
       envToDelete?: string[]
       startupCommandDelivery?: WorktreeStartupLaunch['startupCommandDelivery']
-      startupFollowup?: { agent: TuiAgent; prompt: string; onFailed?: () => void }
       agent?: TuiAgent
       agentPrompt?: string
       launchConfig?: SleepingAgentLaunchConfig

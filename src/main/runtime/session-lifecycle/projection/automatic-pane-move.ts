@@ -13,6 +13,7 @@ import type { AgentPaneRestartResult } from './restart-agent-pane-in-place'
 export type AutomaticPaneMoveDeps = {
   isSwitchingEnabled: () => boolean
   continuesAfterUsageLimit?: () => boolean
+  beforeIdleMove?: (paneKey: string) => Promise<void>
   phaseOf: (paneKey: string) => AgentPhase
   restartRefusalBeforeStop: (pty: RuntimePtyWorktreeRecord) => string | null
   restartAgentPaneInPlace: (
@@ -42,6 +43,8 @@ export class AutomaticPaneMover {
   >()
 
   constructor(private readonly deps: AutomaticPaneMoveDeps) {}
+
+  continuesAfterLimit = (): boolean => this.deps.continuesAfterUsageLimit?.() === true
 
   whenIdle(provider: AutomaticSwitchProvider): Promise<void> {
     return (this.chains.get(provider) ?? Promise.resolve()).then(() => undefined)
@@ -220,6 +223,9 @@ export class AutomaticPaneMover {
         continueAfterLimit && this.deps.continuesAfterUsageLimit?.() === true
           ? NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
           : undefined
+      if (!continueAfterLimit) {
+        await this.deps.beforeIdleMove?.(pane.paneKey)
+      }
       const result = await this.deps.restartAgentPaneInPlace(
         pane.pty.ptyId,
         {
