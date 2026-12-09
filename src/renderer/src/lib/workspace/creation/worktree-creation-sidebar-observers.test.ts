@@ -41,7 +41,10 @@ function sidebarObservers(): { watched: string[]; gitInteractive: boolean; gitWa
   }
 }
 
-it('starts no sidebar watch or git refresh for the retained workspace while creation shows', () => {
+const IDLE = { watched: [], gitInteractive: false, gitWatch: false }
+const WATCHED = { watched: [WORKTREE.path], gitInteractive: true, gitWatch: true }
+
+function showSidebar(published: 'bot-activity' | 'explorer'): void {
   useAppStore.setState({
     repos: [{ id: 'R1', path: '/src', displayName: 'R1', badgeColor: '#000', addedAt: 0 }],
     worktreesByRepo: { R1: [WORKTREE] },
@@ -50,25 +53,42 @@ it('starts no sidebar watch or git refresh for the retained workspace while crea
     rightSidebarOpen: true,
     rightSidebarTab: 'explorer',
     rightSidebarExplorerView: 'files',
-    // A bot page leads with its own tab over the stored Explorer.
-    rightSidebarEffectiveTab: 'bot-activity'
+    rightSidebarEffectiveTab: published
   })
-  const idle = { watched: [], gitInteractive: false, gitWatch: false }
-  expect(sidebarObservers()).toEqual(idle)
+}
 
-  // Creation's plain tab strip falls back to the stored Explorer above a placeholder.
+function setCreationShown(shown: boolean): void {
   useAppStore.setState({
     pendingWorktreeCreations: { c1: makeVisiblePendingWorktreeCreation('c1') },
-    activePendingCreationId: 'c1',
-    rightSidebarEffectiveTab: 'explorer'
+    activePendingCreationId: shown ? 'c1' : null
   })
-  expect(sidebarObservers()).toEqual(idle)
+}
 
-  // Cancelled onto a shown Explorer: only the surface changed, and the watch must not stay cached off.
-  useAppStore.setState({ activePendingCreationId: null })
-  expect(sidebarObservers()).toEqual({
-    watched: [WORKTREE.path],
-    gitInteractive: true,
-    gitWatch: true
-  })
+it('starts nothing when creation opens and closes over a tab other than the stored Explorer', () => {
+  // A bot page leads with its own tab over the stored Explorer.
+  showSidebar('bot-activity')
+  expect(sidebarObservers()).toEqual(IDLE)
+  setCreationShown(true)
+  expect(sidebarObservers()).toEqual(IDLE)
+  setCreationShown(false)
+  expect(sidebarObservers()).toEqual(IDLE)
+})
+
+it('keeps a watched Explorer through creation and its cancel', () => {
+  showSidebar('explorer')
+  const before = selectEditorExternalWatchTargets(useAppStore.getState())
+  expect(sidebarObservers()).toEqual(WATCHED)
+  setCreationShown(true)
+  expect(sidebarObservers()).toEqual(WATCHED)
+  setCreationShown(false)
+  expect(selectEditorExternalWatchTargets(useAppStore.getState())).toBe(before)
+})
+
+it('does not fall back to the stored tab for a sidebar mounted during creation', () => {
+  showSidebar('explorer')
+  setCreationShown(true)
+  useAppStore.setState({ rightSidebarEffectiveTab: null })
+  expect(sidebarObservers()).toEqual(IDLE)
+  setCreationShown(false)
+  expect(sidebarObservers()).toEqual(WATCHED)
 })

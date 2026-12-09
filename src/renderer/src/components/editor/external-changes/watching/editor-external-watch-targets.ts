@@ -154,7 +154,7 @@ export function selectEditorExternalWatchTargets(
   const explorerWatchView = getExplorerWatchView(state)
   const runtimeEnvironmentId = state.settings?.activeRuntimeEnvironmentId?.trim() || undefined
   const activeWorkspaceExecutionHostId = state.activeWorkspaceExecutionHostId ?? null
-  // Creation draws a placeholder over the retained workspace's panels, so the sidebar consumes no watch there.
+  // Creation publishes no tab of its own: only one published before it still consumes a watch, never the stored fallback.
   const creationShown = selectWorktreeCreationSurfaceShown(state)
   if (
     cachedSectionTargets === sectionTargets &&
@@ -225,7 +225,7 @@ export function selectEditorExternalWatchTargets(
   const activeWorktreeNeedsSidebarWatch =
     activeWorktreeId !== null &&
     state.rightSidebarOpen &&
-    !creationShown &&
+    !(creationShown && !state.rightSidebarEffectiveTab) &&
     ((shownRightSidebarTab === 'explorer' && explorerWatchView === 'files') ||
       (shownRightSidebarTab === 'source-control' && sourceControlCanConsumeWatch))
   if (activeWorktreeNeedsSidebarWatch) {
