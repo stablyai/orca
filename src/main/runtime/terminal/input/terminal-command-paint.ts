@@ -1,4 +1,3 @@
-import { stripAnsiEscapeSequences } from '../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
 import { createOsc133CommandFinishedScanner } from '../../../../shared/terminal/output/terminal-osc133-command-finished'
 import type { DraftPasteMarkerSignal } from '../../../../shared/agent-launch/catalog/tui-agent-config-types'
 import {
@@ -10,12 +9,10 @@ import { normalizeTerminalChunk } from '../output/terminal-ansi-normalization'
 import { commandMarkAgent } from '../output/command-finish-arbiter'
 import type { TerminalReportHolder } from './terminal-command-paint-record'
 
-// eslint-disable-next-line no-control-regex -- control bytes are exactly what is not visible.
-const VISIBLE_CHARACTER_RE = /[^\s\u0000-\u001f\u007f-\u009f]/
-
-function hasVisibleTerminalText(normalizedText: string): boolean {
-  return VISIBLE_CHARACTER_RE.test(stripAnsiEscapeSequences(normalizedText))
-}
+import {
+  ExplicitTerminalStartupPaint,
+  hasVisibleTerminalText
+} from './terminal-explicit-startup-paint'
 
 /** The finished program's reports, retired by identity at its finish. */
 type FinishedReports = {
@@ -39,11 +36,7 @@ export type CommandPaintMarks = { finishHeld: boolean; heldFinishStarted: boolea
 
 /** OSC 133;C follows the prompt/echo; only visible bytes after it prove the running command painted. */
 export class TerminalCommandPaint {
-  private explicitStartupArmed = false
-  // Markerless paint is provisional: the first command marker can attribute it to the shell.
-  private startupPaint: 'unseen' | 'provisional' | 'boundary-pending' | 'seen' = 'unseen'
-  private startupMarkerEndInChunk = -1
-  private startupFinishStartInChunk: number | null = null
+  private readonly explicitStartupPaint = new ExplicitTerminalStartupPaint()
 
   private awaitingPaint = false
   private repaintRequestable = false
@@ -78,47 +71,16 @@ export class TerminalCommandPaint {
     () => {},
     (endInChunk) => {
       this.markerEndInChunk = endInChunk
-      if (this.startupMarkerEndInChunk === -1) {
-        this.startupMarkerEndInChunk = endInChunk
-        this.startupFinishStartInChunk = null
-      }
     },
-    (startInChunk) => {
-      this.startupFinishStartInChunk ??= Math.max(startInChunk, 0)
-    }
+    (kind, start, end) => this.explicitStartupPaint.noteBoundary(kind, start, end)
   )
 
   waitForExplicitStartupPaint(): void {
-    this.explicitStartupArmed = true
+    this.explicitStartupPaint.arm()
   }
 
   get awaitingExplicitStartupPaint(): boolean {
-    return (
-      this.explicitStartupArmed &&
-      this.startupPaint !== 'provisional' &&
-      this.startupPaint !== 'seen'
-    )
-  }
-
-  private observeStartupPaint(data: string, normalizedText: string): void {
-    if (this.startupPaint === 'seen') {
-      return
-    }
-    const afterStart = this.startupMarkerEndInChunk
-    const beforeFinish = this.startupFinishStartInChunk
-    if (afterStart !== -1) {
-      this.startupPaint = 'boundary-pending'
-    } else if (this.betweenCommands || this.startupPaint === 'provisional') {
-      return
-    }
-    const output =
-      afterStart === -1 && beforeFinish === null
-        ? normalizedText
-        : normalizeTerminalChunk(data.slice(Math.max(0, afterStart), beforeFinish ?? data.length))
-            .text
-    if (hasVisibleTerminalText(output)) {
-      this.startupPaint = this.startupPaint === 'boundary-pending' ? 'seen' : 'provisional'
-    }
+    return this.explicitStartupPaint.awaiting
   }
 
   /** What the arbiter must hear: a finish held for its read (`settleHeldFinish`), and a command
@@ -127,7 +89,8 @@ export class TerminalCommandPaint {
     data: string,
     normalizedText: string,
     at: number,
-    reports: TerminalReportHolder
+    reports: TerminalReportHolder,
+    pendingAnsi = ''
   ): CommandPaintMarks {
     if (this.startFollowsFinishInRead) {
       this.startFollowsFinishInRead = false
@@ -136,10 +99,8 @@ export class TerminalCommandPaint {
       this.retiredStatus = reports.lastExplicitAgentStatus ?? null
     }
     this.markerEndInChunk = -1
-    this.startupMarkerEndInChunk = -1
-    this.startupFinishStartInChunk = null
     let finishEnd = this.scanner.scan(data)
-    this.observeStartupPaint(data, normalizedText)
+    this.explicitStartupPaint.observe(data, normalizedText, pendingAnsi)
     const marks: CommandPaintMarks = { finishHeld: false, heldFinishStarted: false }
     // A command start before the read answers: the held finish counts, as before.
     if (this.heldFinish && this.markerEndInChunk !== -1) {

@@ -101,6 +101,10 @@ __orca_osc133_preexec() {
   case "\${FUNCNAME[1]:-}" in __orca_osc133_*|__orca_prompt_mark|__orca_restore_prompt_status) return 0 ;; esac
   case "$BASH_COMMAND" in __orca_osc133_precmd|__orca_osc133_prompt_done|__orca_prompt_mark) return 0 ;; esac
   __orca_run_user_debug_trap
+  # The startup hook publishes its command start after echoing the submitted line.
+  case "$BASH_COMMAND:\${FUNCNAME[1]:-}" in
+    __orca_run_startup_command:*|*:__orca_run_startup_command|*:__orca_remove_startup_command_prompt_hook) return 0 ;;
+  esac
   [[ -z "\${__orca_in_prompt_command:-}" ]] || return 0
   [[ -z "\${__orca_in_command:-}" ]] || return 0
   # functrace subshells (e.g. PS0 $(...)) inherit this trap but cannot set __orca_in_command here.

@@ -139,3 +139,36 @@ it('uses command paint in the chunk that completes a split start marker', () => 
   waitForExplicitTerminalStartupPaint(record)
   expect(record.commandPaint?.awaitingExplicitStartupPaint).toBe(false)
 })
+
+it.each([
+  {
+    label: 'only a split ANSI sequence before command finish',
+    chunks: [`${START}\x1b[31`, `m${FINISH}`],
+    awaiting: true
+  },
+  {
+    label: 'visible output from a second command in the same read',
+    chunks: [`${START}${FINISH}${START}Ready`],
+    awaiting: false
+  },
+  {
+    label: 'only a shell prompt after finish before a second command',
+    chunks: [`${START}${FINISH}shell prompt${START}`],
+    awaiting: true
+  },
+  {
+    label: 'control-only spans split at different boundaries',
+    chunks: [`${START}\x1b[31`, `m${FINISH}${START}\x1b[0`, 'm'],
+    awaiting: true
+  }
+])('attributes startup paint correctly with $label', ({ chunks, awaiting }) => {
+  const record: TerminalCommandPaintRecord = {}
+  let pendingAnsi = ''
+  for (const bytes of chunks) {
+    const normalized = normalizeTerminalChunk(bytes, pendingAnsi)
+    observeTerminalCommandPaint(record, bytes, normalized.text, 100, pendingAnsi)
+    pendingAnsi = normalized.pendingAnsi
+  }
+  waitForExplicitTerminalStartupPaint(record)
+  expect(record.commandPaint?.awaitingExplicitStartupPaint).toBe(awaiting)
+})

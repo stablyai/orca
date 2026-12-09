@@ -25,7 +25,8 @@ function runInteractiveBash(
   tempHome: string,
   input = 'true\nfalse\nexit 0\n',
   rcfileContent = getDaemonBashShellReadyRcfileContent(),
-  bash = 'bash'
+  bash = 'bash',
+  extraEnv: NodeJS.ProcessEnv = {}
 ): string {
   const rcfile = join(tempHome, 'rcfile')
   writeFileSync(join(tempHome, '.bash_profile'), profile)
@@ -36,7 +37,13 @@ function runInteractiveBash(
     {
       input,
       encoding: 'utf8',
-      env: { ...process.env, HOME: tempHome, ORCA_SHELL_FEATURES: 'ready', TERM: 'xterm' },
+      env: {
+        ...process.env,
+        HOME: tempHome,
+        ORCA_SHELL_FEATURES: 'ready',
+        TERM: 'xterm',
+        ...extraEnv
+      },
       timeout: 5000
     }
   )
@@ -73,6 +80,28 @@ describe.skipIf(process.platform === 'win32')('daemon bash PROMPT_COMMAND compos
   afterEach(() => {
     rmSync(tempHome, { recursive: true, force: true })
   })
+
+  itWithBash.each(['', 'set -T\n'])(
+    'marks the local startup command after its echo (profile: %j)',
+    (profile) => {
+      const startup = String.raw`printf '%s\n' "$ORCA_TEST_STARTUP_VALUE"; false`
+      const output = runInteractiveBash(
+        profile,
+        tempHome,
+        'exit 0\n',
+        getBashShellReadyRcfileContent(),
+        'bash',
+        { ORCA_POSIX_SHELL_STARTUP_COMMAND: startup, ORCA_TEST_STARTUP_VALUE: 'PROGRAM_OUTPUT' }
+      )
+      const echo = output.indexOf(startup)
+      const start = output.indexOf('\x1b]133;C\x07')
+      const paint = output.indexOf('PROGRAM_OUTPUT')
+      expect(echo).toBeGreaterThanOrEqual(0)
+      expect(start).toBeGreaterThan(echo)
+      expect(paint).toBeGreaterThan(start)
+      expect(output.slice(0, paint).split('\x1b]133;C\x07')).toHaveLength(2)
+    }
+  )
 
   itWithBash('normalizes trailing separators with errexit enabled', () => {
     const output = runInteractiveBash(

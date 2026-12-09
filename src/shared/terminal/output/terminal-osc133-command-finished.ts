@@ -74,8 +74,8 @@ export function createOsc133CommandFinishedScanner(
   onCommandFinished: (bestEffortExitCode: number | null) => void,
   /** OSC 133;C marks command start; endInChunk points just past the sequence, where command output begins. */
   onCommandStarted?: (endInChunk: number) => void,
-  /** Where a completed D begins in the input chunk; negative if its prefix arrived earlier. */
-  onCommandFinishedAt?: (startInChunk: number) => void
+  /** Ordered C/D spans in this input; start is negative when the prefix arrived earlier. */
+  onBoundary?: (kind: 'start' | 'finish', startInChunk: number, endInChunk: number) => void
 ): Osc133CommandFinishedScanner {
   let carry = ''
   // OSC 133 markers seen back to back since the last other output, e.g. 'BC'.
@@ -96,12 +96,13 @@ export function createOsc133CommandFinishedScanner(
     }
     if (sequence === 'C') {
       onCommandStarted?.(endInChunk)
+      onBoundary?.('start', startInChunk, endInChunk)
       return
     }
     if (sequence === 'D') {
       lastFinishEnd = endInChunk
       onCommandFinished(parseBestEffortExitCode(exitCode))
-      onCommandFinishedAt?.(startInChunk)
+      onBoundary?.('finish', startInChunk, endInChunk)
     }
   }
 
