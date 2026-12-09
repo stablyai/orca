@@ -123,10 +123,12 @@ export function nativeChatBotChatRowKind(message: NativeChatMessage): NativeChat
   }
   const noticeCard = nativeChatBotCardOf(notice)
   if (noticeCard) {
-    // A refused/unsent request is a failure, so it stays on its own row.
+    // Failures stay visible. Bot handoffs must mount to read replies, even when adjacent updates are folded.
     if (
       noticeCard.kind === 'botRequest' &&
-      (!noticeCard.value.messageId || noticeCard.value.refusal)
+      (!noticeCard.value.messageId ||
+        noticeCard.value.refusal ||
+        (noticeCard.value.purpose === 'handoff' && !noticeCard.value.client))
     ) {
       return 'kept'
     }
