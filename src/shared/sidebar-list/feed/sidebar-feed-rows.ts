@@ -10,10 +10,7 @@ import { getLogicalRepoOrderRankById } from '../sections/project-section-order'
 import type { ProjectSectionModel } from '../sections/project-section-grouping'
 import type { Repo } from '../../repository/repo-types'
 import type { ProjectOrderBy } from '../../ui-chrome/ui-chrome-types'
-import {
-  filterFolderWorkspacesFromOtherDevices,
-  isWorkspaceOwnedBySomeoneElse
-} from '../../workspace-view/workspace-creator-visibility'
+import { isWorkspaceOwnedBySomeoneElse } from '../../workspace-view/workspace-creator-visibility'
 import type { WorkspaceRowFilters } from '../../workspace-view/workspace-row-filters'
 import { getWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
 import { hiddenProjectRowFacts, indexHiddenProjects } from '../../project/catalog/hidden-projects'
@@ -30,13 +27,8 @@ import type { WorkspaceStatusDefinition, Worktree } from '../../worktree/types'
 import type { WorktreeLineage } from '../../worktree/lineage-types'
 import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-types'
 import { getEmptyProjectPlaceholderRepoIds } from '../catalog/empty-project-placeholder-repos'
-import {
-  filterFolderWorkspacesForVisibleHosts,
-  filterProjectGroupsForVisibleHosts,
-  filterReposForVisibleHosts,
-  getVisibleSidebarHostIdSet,
-  mayDrawHostSections
-} from '../hosts/host-filtering'
+import { mayDrawHostSections } from '../hosts/host-filtering'
+import { sidebarFeedVisibleCatalog } from './sidebar-feed-visible-scope'
 import { deferHostSectionCollapse, scopeHostSectionCollapse } from '../hosts/host-section-collapse'
 import { orderHostSectionOptions } from '../hosts/host-section-order'
 import {
@@ -52,7 +44,6 @@ import type { FeedLineagePolicy } from './sidebar-feed-lineage-parents'
 import type { WorkspaceSortBy as SortBy } from '../../workspace-view/workspace-row-sort'
 import {
   selectVisibleSidebarWorktrees,
-  withoutBotListedFolderWorkspaces,
   withoutBotListedWorktrees
 } from '../selection/visible-worktrees'
 import { isIdleWorkspaceActivity } from '../feed-facts/workspace-activity-facts'
@@ -163,6 +154,7 @@ export function planSidebarFeedRows(
       isCliCreated: (worktree) => factsOf(worktree)?.cliCreated === true,
       isDetachedHead: (worktree) => factsOf(worktree)?.detachedHead === true,
       isMainWorktree: (worktree) => worktree.isMainWorktree,
+      projectGroupId: (worktree) => repoMap.get(worktree.repoId)?.projectGroupId,
       isSleeping: (worktree) => {
         const identity = getWorktreeHostIdentity(worktree)
         const activity = domains.activity.get(identity)
@@ -176,28 +168,22 @@ export function planSidebarFeedRows(
     forcedVisibleWorktreeIds: extras.forcedVisibleWorktreeIds
   })
 
-  const visibleHostIdSet = getVisibleSidebarHostIdSet(
-    view.visibleWorkspaceHostIds,
-    view.workspaceHostScope
-  )
-  const visibleRepos = filterReposForVisibleHosts(repos, visibleHostIdSet, defaultHostId)
-  const hostVisibleFolderWorkspaces = filterFolderWorkspacesForVisibleHosts(
-    withoutBotListedFolderWorkspaces(folderWorkspaces, extras.botListedWorktreeIdentities),
+  const {
+    repos: visibleRepos,
+    projectGroups: visibleProjectGroups,
+    folderWorkspaces: visibleFolderWorkspaces
+  } = sidebarFeedVisibleCatalog({
+    repos,
     projectGroups,
-    visibleHostIdSet,
-    defaultHostId
-  )
-  const visibleFolderWorkspaces = view.filters.hideWorkspacesFromOtherDevices
-    ? filterFolderWorkspacesFromOtherDevices(
-        hostVisibleFolderWorkspaces,
-        pairedDeviceIdsByEnvironment
-      )
-    : hostVisibleFolderWorkspaces
-  const visibleProjectGroups = filterProjectGroupsForVisibleHosts(
-    projectGroups,
-    visibleHostIdSet,
-    defaultHostId
-  )
+    folderWorkspaces,
+    visibleWorkspaceHostIds: view.visibleWorkspaceHostIds,
+    workspaceHostScope: view.workspaceHostScope,
+    defaultHostId,
+    hideWorkspacesFromOtherDevices: view.filters.hideWorkspacesFromOtherDevices,
+    pairedDeviceIdsByEnvironment,
+    botListedWorktreeIdentities: extras.botListedWorktreeIdentities,
+    filterProjectGroupIds: view.filters.filterProjectGroupIds
+  })
   const listed = new Set(workspaces.map((entry) => entry.worktree.id))
   const pendingCreations = [...domains.creations].flatMap(([creationId, creation]) =>
     creation.worktreeId !== undefined && listed.has(creation.worktreeId)
