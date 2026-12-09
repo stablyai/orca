@@ -32,6 +32,10 @@ import { homeListStylesSheet } from '../home-list-styles'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import { MobileHomeStats } from '../MobileHomeStats'
 import { selectHomeUsageSections, type HomeUsageCard } from './home-usage-cards'
+import {
+  hasPercentageUsageMeter,
+  MobileHomeUsageDisplayToggle
+} from './MobileHomeUsageDisplayToggle'
 import { MobileHomeUsageMeter } from './MobileHomeUsageMeter'
 import { useHomeTabComputer, useHomeTabHost } from './MobileHomeTabComputer'
 import {
@@ -227,11 +231,13 @@ function HostUsage(props: {
       />
     )
   }
+  const showDisplayToggle = hasPercentageUsageMeter(sections)
   return (
     <Animated.View
       key={props.host.id}
       entering={reducedMotion || props.host.id === initialHostId ? undefined : FadeIn.duration(180)}
     >
+      {showDisplayToggle ? <MobileHomeUsageDisplayToggle first={props.first} /> : null}
       {sections.map((section, index) => (
         <View key={section.id}>
           <MobileHomeSectionHeading
@@ -242,7 +248,7 @@ function HostUsage(props: {
                   : t('accounts.screen.otherAgents', 'Other agents')
                 : getProviderDisplayName(section.id)
             }
-            first={props.first && index === 0}
+            first={index === 0 && (props.first || showDisplayToggle)}
             aside={formatUpdatedLabel(section.updatedAt, now, t)}
           />
           <View style={homeListStyles.group}>

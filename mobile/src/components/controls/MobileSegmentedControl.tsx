@@ -45,6 +45,8 @@ type Props<Value extends string> = {
   tabs?: boolean
   /** Give each segment a 44 pt target within the track, including in a clipped scroll view. */
   largeTargets?: boolean
+  /** Spoken name for the radio group or tab list when no visible heading names it. */
+  accessibilityLabel?: string
 }
 
 /** A pick-one pill control; each segment reads as a radio button, or as a tab with `tabs`. */
@@ -102,7 +104,7 @@ export function MobileSegmentedControl<Value extends string>(props: Props<Value>
         aria-checked={props.tabs ? undefined : active}
         accessibilityState={{
           disabled: props.disabled === true,
-          ...(props.tabs ? { selected: active } : {})
+          ...(props.tabs ? { selected: active } : { checked: active })
         }}
         // The page drops accessibilityState.selected without emitting aria-selected; set both.
         aria-selected={props.tabs ? active : undefined}
@@ -165,6 +167,7 @@ export function MobileSegmentedControl<Value extends string>(props: Props<Value>
       <View
         style={[styles.segmented, sheetStyle, props.style]}
         accessibilityRole={accessibilityRole}
+        accessibilityLabel={props.accessibilityLabel}
       >
         {thumb}
         {segments}
@@ -182,6 +185,7 @@ export function MobileSegmentedControl<Value extends string>(props: Props<Value>
       style={[styles.scrollTrack, sheetStyle, props.style]}
       contentContainerStyle={styles.scrollContent}
       accessibilityRole={accessibilityRole}
+      accessibilityLabel={props.accessibilityLabel}
       onLayout={(event) => setTrackWidth(event.nativeEvent.layout.width)}
       onScroll={(event) => {
         scrollX.current = event.nativeEvent.contentOffset.x
