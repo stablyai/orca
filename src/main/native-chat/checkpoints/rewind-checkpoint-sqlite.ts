@@ -1,11 +1,11 @@
-import { decodeRewindCheckpointStatus } from './rewind-checkpoint-schema'
 import type Database from '../../sqlite/sync-database'
 import type {
   RewindCheckpointEffect,
   RewindCheckpointEffectValues,
   RewindCheckpointRead,
   RewindCheckpointReadValues,
-  RewindCheckpointRow
+  RewindCheckpointRow,
+  RewindCheckpointStatus
 } from './rewind-checkpoint-schema'
 
 export type { RewindCheckpointRead }
@@ -22,7 +22,6 @@ CREATE TABLE IF NOT EXISTS journal_rewind_checkpoints (
   cwd TEXT NOT NULL,
   wsl_distro TEXT,
   git_common_dir TEXT,
-  folder_baseline TEXT,
   status TEXT NOT NULL,
   captured_at INTEGER NOT NULL,
   PRIMARY KEY(session_id, item_id)
@@ -40,9 +39,6 @@ CREATE INDEX IF NOT EXISTS journal_rewind_checkpoints_deleting
 export function ensureRewindCheckpointsTable(db: Database.Database): void {
   db.exec(REWIND_CHECKPOINTS_SCHEMA)
   const columns = db.prepare('PRAGMA table_info(journal_rewind_checkpoints)').all()
-  if (!columns.some((column) => column.name === 'folder_baseline')) {
-    db.exec('ALTER TABLE journal_rewind_checkpoints ADD COLUMN folder_baseline TEXT')
-  }
   if (!columns.some((column) => column.name === 'git_common_dir')) {
     db.exec('ALTER TABLE journal_rewind_checkpoints ADD COLUMN git_common_dir TEXT')
   }
@@ -52,16 +48,28 @@ const SELECT_COLUMNS =
   'session_id, item_id, checkpoint_ref, cwd, wsl_distro, git_common_dir, status, captured_at'
 
 function decodeRow(raw: Record<string, unknown>): RewindCheckpointRow {
-  const nullableText = (value: unknown) =>
-    value === undefined || value === null ? null : String(value)
+  const status = String(raw.status)
+  const validStatus: RewindCheckpointStatus =
+    status === 'capturing' ||
+    status === 'ready' ||
+    status === 'missing' ||
+    status === 'error' ||
+    status === 'stale' ||
+    status === 'deleting'
+      ? status
+      : 'error'
   return {
     sessionId: String(raw.session_id),
     itemId: String(raw.item_id),
     checkpointRef: String(raw.checkpoint_ref),
     cwd: String(raw.cwd),
-    wslDistro: nullableText(raw.wsl_distro),
-    gitCommonDir: nullableText(raw.git_common_dir),
-    status: decodeRewindCheckpointStatus(raw.status),
+    wslDistro:
+      raw.wsl_distro === null || raw.wsl_distro === undefined ? null : String(raw.wsl_distro),
+    gitCommonDir:
+      raw.git_common_dir === null || raw.git_common_dir === undefined
+        ? null
+        : String(raw.git_common_dir),
+    status: validStatus,
     capturedAt: Number(raw.captured_at)
   }
 }
@@ -151,7 +159,7 @@ function listExcessRows(
   const excess = new Map<string, RewindCheckpointRow>()
   let readySeen = 0
   rows.forEach((row, index) => {
-    if (row.status === 'ready' || row.status === 'folder-ready') {
+    if (row.status === 'ready') {
       readySeen += 1
       if (readySeen > maxReady) {
         excess.set(row.itemId, row)
@@ -169,14 +177,6 @@ export function readRewindCheckpointStorage(
   operation: RewindCheckpointRead
 ): RewindCheckpointReadValues[RewindCheckpointRead['kind']] {
   switch (operation.kind) {
-    case 'folder-baseline': {
-      const row = db
-        .prepare(
-          "SELECT folder_baseline FROM journal_rewind_checkpoints WHERE session_id=? AND item_id=? AND status='folder-ready'"
-        )
-        .get(operation.sessionId, operation.itemId)
-      return typeof row?.folder_baseline === 'string' ? row.folder_baseline : null
-    }
     case 'lookup':
       return lookupCheckpoint(db, operation.sessionId, operation.itemId)
     case 'latest-ready': {
@@ -238,14 +238,13 @@ export function applyRewindCheckpointStorage(
       const { row } = operation
       db.prepare(
         `INSERT INTO journal_rewind_checkpoints
-           (session_id, item_id, checkpoint_ref, cwd, wsl_distro, git_common_dir, status, captured_at, folder_baseline)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           (session_id, item_id, checkpoint_ref, cwd, wsl_distro, git_common_dir, status, captured_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(session_id, item_id) DO UPDATE SET
            checkpoint_ref=excluded.checkpoint_ref,
            cwd=excluded.cwd,
            wsl_distro=excluded.wsl_distro,
            git_common_dir=excluded.git_common_dir,
-           folder_baseline=excluded.folder_baseline,
            status=excluded.status,
            captured_at=excluded.captured_at`
       ).run(
@@ -256,8 +255,7 @@ export function applyRewindCheckpointStorage(
         row.wslDistro,
         row.gitCommonDir,
         row.status,
-        row.capturedAt,
-        operation.folderBaseline ?? null
+        row.capturedAt
       )
       return undefined
     }

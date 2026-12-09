@@ -1,4 +1,3 @@
-import { readFolderCheckpoint, type FolderCheckpointWorkspace } from './folder-rewind-checkpoint'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
 import type { CheckpointGitTarget } from './git-checkpoint-env'
@@ -18,14 +17,13 @@ export async function saveRewindCheckpointRow(
   storage: RewindCheckpointStorage,
   logger: StructuredAgentSessionLogger,
   row: RewindCheckpointRow,
-  signal?: AbortSignal,
-  folderBaseline?: string
+  signal?: AbortSignal
 ): Promise<boolean> {
   if (storage.readOnly || storage.isClosed || signal?.aborted) {
     return false
   }
   try {
-    const write = storage.write({ kind: 'upsert', row, folderBaseline })
+    const write = storage.write({ kind: 'upsert', row })
     await (signal ? waitForPromiseWithSignal(write, signal) : write)
     return true
   } catch (error) {
@@ -51,7 +49,6 @@ export async function executeRewindCheckpointCapture(input: {
   cwd: string
   wslDistro: string | null
   checkpointRef: string
-  folderWorkspace?: FolderCheckpointWorkspace
   lockKey: string
   baseRow: Omit<RewindCheckpointRow, 'status'>
   signal: AbortSignal
@@ -70,28 +67,6 @@ export async function executeRewindCheckpointCapture(input: {
     timeoutMs: BASELINE_CAPTURE_BUDGET_MS
   }
   if (!(await isGitCheckpointRepository(target))) {
-    if (
-      input.folderWorkspace &&
-      !wslDistro &&
-      (process.platform === 'darwin' || process.platform === 'linux')
-    ) {
-      const folderBaseline = await readFolderCheckpoint(
-        input.folderWorkspace,
-        cwd,
-        null,
-        input.signal
-      )
-      input.signal.throwIfAborted()
-      await saveRewindCheckpointRow(
-        storage,
-        logger,
-        { ...baseRow, checkpointRef: '', status: 'folder-ready' },
-        input.signal,
-        folderBaseline
-      )
-      timeouts.clear(lockKey)
-      return
-    }
     await saveRow({ ...baseRow, status: 'missing' }, input.signal)
     return
   }

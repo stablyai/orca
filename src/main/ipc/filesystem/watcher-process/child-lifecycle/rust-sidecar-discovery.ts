@@ -133,17 +133,14 @@ export function waitForRustSidecarBeforeLaunch<T>(
   }).then(next)
 }
 
-export function installedRustSidecarPath(): Promise<string | null> {
+export function awaitRustSidecarProbe(): Promise<string | null> {
+  if (!isRustSidecarEnabled() || rustSidecarDisabledAfterFailure) {
+    return Promise.resolve(null)
+  }
   if (process.env.ORCA_SIDECAR_BIN) {
     return Promise.resolve(process.env.ORCA_SIDECAR_BIN)
   }
   return startRustSidecarProbe()
-}
-
-export function awaitRustSidecarProbe(): Promise<string | null> {
-  return isRustSidecarEnabled() && !rustSidecarDisabledAfterFailure
-    ? installedRustSidecarPath()
-    : Promise.resolve(null)
 }
 
 if (isRustSidecarEnabled()) {

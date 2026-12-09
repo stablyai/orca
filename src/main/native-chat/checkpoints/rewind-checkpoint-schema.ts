@@ -1,23 +1,10 @@
 export type RewindCheckpointStatus =
   | 'capturing'
   | 'ready'
-  | 'folder-ready'
   | 'missing'
   | 'error'
   | 'stale'
   | 'deleting'
-
-export function decodeRewindCheckpointStatus(status: unknown): RewindCheckpointStatus {
-  return status === 'capturing' ||
-    status === 'ready' ||
-    status === 'folder-ready' ||
-    status === 'missing' ||
-    status === 'error' ||
-    status === 'stale' ||
-    status === 'deleting'
-    ? status
-    : 'error'
-}
 
 export type RewindCheckpointRow = {
   sessionId: string
@@ -31,7 +18,6 @@ export type RewindCheckpointRow = {
 }
 
 export type RewindCheckpointRead =
-  | { kind: 'folder-baseline'; sessionId: string; itemId: string }
   | { kind: 'lookup'; sessionId: string; itemId: string }
   | { kind: 'latest-ready'; sessionId: string; cwd: string; wslDistro: string | null }
   | { kind: 'list-session'; sessionId: string }
@@ -42,7 +28,6 @@ export type RewindCheckpointRead =
   | { kind: 'list-excess'; sessionId: string; maxReady: number; maxTotal: number }
 
 export type RewindCheckpointReadValues = {
-  'folder-baseline': string | null
   lookup: RewindCheckpointRow | null
   'latest-ready': RewindCheckpointRow | null
   'list-session': RewindCheckpointRow[]
@@ -54,7 +39,7 @@ export type RewindCheckpointReadValues = {
 }
 
 export type RewindCheckpointEffect =
-  | { kind: 'upsert'; row: RewindCheckpointRow; folderBaseline?: string }
+  | { kind: 'upsert'; row: RewindCheckpointRow }
   | {
       kind: 'mark-deleting'
       sessionId: string

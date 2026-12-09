@@ -1,7 +1,5 @@
 mod canary;
 mod filter;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
-mod folder_checkpoint;
 #[cfg(target_os = "linux")]
 mod linux_inotify;
 #[cfg(any(target_os = "macos", test))]
@@ -23,14 +21,6 @@ fn main() -> ExitCode {
             Ok(()) => ExitCode::SUCCESS,
             Err(err) => {
                 eprintln!("[orca-sidecar] fatal: {err}");
-                ExitCode::FAILURE
-            }
-        },
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
-        Some("folder-checkpoint") => match folder_checkpoint::run() {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(error) => {
-                eprintln!("{error}");
                 ExitCode::FAILURE
             }
         },

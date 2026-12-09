@@ -185,15 +185,11 @@ export class RewindCheckpointCleaner {
               refsToDelete = stillDeleting
                 .map((itemId) => rowsByItemId.get(itemId))
                 .filter((row): row is RewindCheckpointRow =>
-                  Boolean(row && row.status !== 'missing' && row.checkpointRef)
+                  Boolean(row && row.status !== 'missing')
                 )
                 .map((row) => row.checkpointRef)
             }
-            if (
-              refsToDelete.length > 0 ||
-              (options.sweepScopePrefix &&
-                group.itemIds.some((id) => rowsByItemId.get(id)?.checkpointRef))
-            ) {
+            if (refsToDelete.length > 0 || options.sweepScopePrefix) {
               await deleteGitCheckpointRefs(
                 {
                   cwd: group.cwd,

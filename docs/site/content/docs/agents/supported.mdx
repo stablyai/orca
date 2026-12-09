@@ -97,8 +97,6 @@ Enable Mistral Vibe usage analytics in Stats & usage to scan the host’s Vibe h
 
 Messages sent while Vibe is working steer its active turn. Native branching verifies the copied transcript through the selected turn. Vibe 3.2.1 can omit tool calls or change subagent and goal history when forking. If Orca cannot verify the copied history, it discards the copy. You can try a response before the affected turn. Rewind removes the selected turn and later history, without asking Vibe to modify workspace files. Child-agent activity and individual interruption use the native session events. Goals persist in Vibe and connect to Orca’s goal controls. History discovers Vibe’s unified conversation stores, including absolute `session_logging.save_dir` settings, and imports messages through Vibe’s read-only history API.
 
-When Orca captured a file checkpoint before a turn, you can also restore workspace files. This restores the captured state, including undoing manual edits made since that turn. Git workspaces use Orca’s Git checkpoints. On a macOS or Linux host, a plain folder can use Orca’s sidecar if it has at most 256 entries and 1 MiB of regular-file contents, with a backup directory on the same filesystem outside the workspace. Links, nested repositories, and unsupported file metadata make the folder ineligible. Windows and WSL plain folders support conversation rewind only.
-
 Vibe’s native app-server process currently closes with Orca; saved chats and goals resume when reopened. The native conversation integration runs on the owning host, so remote hosts need Vibe installed there too.
 
 Install Vibe on the host where the chat runs, then sign in with `vibe-acp --setup`.

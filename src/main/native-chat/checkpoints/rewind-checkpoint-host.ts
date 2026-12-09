@@ -1,4 +1,4 @@
-import { checkpointSessionDirectories } from './rewind-checkpoint-session-directory'
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { createNativeRewindFiles } from './native-rewind-files'
 import type { StructuredAgentSessionAdapter } from '../agent-session-wire/providers/structured-agent-session-adapter'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -12,8 +12,11 @@ import { hostStructuredAgentSessionCurrentWork } from '../agent-session-wire/obs
 import { rewindCheckpointStorage } from './rewind-checkpoint-storage'
 import { RewindCheckpointService, type RewindFileRestoreOutcome } from './rewind-checkpoint-service'
 import {
+  ACTIVE_RESTORE_SCOPE_TIMEOUT_MS,
+  createRestoreFenceDeadline,
   normalizeWorkspaceWslDistro,
   resolveWorkspaceScope,
+  WorkspaceRestoreWaitTimeoutError,
   workspaceScopesOverlap,
   type WorkspaceScope
 } from './rewind-checkpoint-workspace-scope'
@@ -76,10 +79,43 @@ export function createStructuredAgentSessionRewindCheckpoints(
     return service
   }
 
-  const { resolveSessionDirectory, resolveVibeCheckpointWorkspace } = checkpointSessionDirectories(
-    readHost,
-    (sessionId) => service?.hasActiveRestore(sessionId) ?? false
-  )
+  const resolveSessionDirectory = async (
+    sessionId: string,
+    signal?: AbortSignal,
+    failClosedOnRestoreTimeout = false
+  ): Promise<{ cwd: string; wslDistro: string | null } | null> => {
+    if (signal?.aborted) {
+      return null
+    }
+    const { deps } = readHost()
+    const record = deps.store.getRecord(sessionId)
+    if (!record) {
+      return null
+    }
+    const wslDistro = record.location.wslDistro ?? null
+    if (record.launchDirectory) {
+      return { cwd: record.launchDirectory, wslDistro }
+    }
+    if (!deps.resolveWorkspacePath) {
+      return null
+    }
+    const deadline = failClosedOnRestoreTimeout
+      ? createRestoreFenceDeadline(signal, ACTIVE_RESTORE_SCOPE_TIMEOUT_MS)
+      : null
+    try {
+      const resolved = deps.resolveWorkspacePath(record.location.workspaceId)
+      const waitSignal = deadline?.signal ?? signal
+      const cwd = await (waitSignal ? waitForPromiseWithSignal(resolved, waitSignal) : resolved)
+      return cwd ? { cwd, wslDistro } : null
+    } catch {
+      if (deadline?.timedOut() && !signal?.aborted && service?.hasActiveRestore(sessionId)) {
+        throw new WorkspaceRestoreWaitTimeoutError()
+      }
+      return null
+    } finally {
+      deadline?.cleanup()
+    }
+  }
 
   const isWorkspaceBusy = async (
     cwd: string,
@@ -204,12 +240,10 @@ export function createStructuredAgentSessionRewindCheckpoints(
         }
         return
       }
-      const folderWorkspace = await resolveVibeCheckpointWorkspace(sessionId, signal, dir.cwd)
       await getService().captureTurnBaseline({
         sessionId,
         itemId: agentJournalSubmissionKey(clientMessageId),
-        folderWorkspace,
-        cwd: folderWorkspace?.cwd ?? dir.cwd,
+        cwd: dir.cwd,
         wslDistro: dir.wslDistro,
         ...(workspaceId !== undefined ? { workspaceId } : {}),
         signal
@@ -217,13 +251,7 @@ export function createStructuredAgentSessionRewindCheckpoints(
     },
     checkRewindCheckpoint: async (sessionId, itemId, signal) =>
       (await nativeFiles.availability(sessionId, itemId, signal)) ??
-      getService().checkRewindCheckpoint({
-        sessionId,
-        itemId,
-        isWorkspaceBusy,
-        signal,
-        folderWorkspace: await resolveVibeCheckpointWorkspace(sessionId, signal)
-      }),
+      getService().checkRewindCheckpoint({ sessionId, itemId, isWorkspaceBusy, signal }),
     preflightRestoreForRewind: async (sessionId, itemId) => {
       const native = await nativeFiles.availability(sessionId, itemId)
       return native
@@ -232,20 +260,14 @@ export function createStructuredAgentSessionRewindCheckpoints(
           : native.reason === 'workspace-busy'
             ? 'workspace-busy'
             : 'checkpoint-unavailable'
-        : getService().preflightRestoreForRewind({
-            sessionId,
-            itemId,
-            isWorkspaceBusy,
-            folderWorkspace: await resolveVibeCheckpointWorkspace(sessionId)
-          })
+        : getService().preflightRestoreForRewind({ sessionId, itemId, isWorkspaceBusy })
     },
-    restoreForRewind: async (sessionId, itemId, operationId) => {
+    restoreForRewind: (sessionId, itemId, operationId) => {
       const workspaceId = readHost().deps.store.getRecord(sessionId)?.location.workspaceId
       return getService().restoreForRewind({
         sessionId,
         itemId,
         operationId,
-        folderWorkspace: await resolveVibeCheckpointWorkspace(sessionId),
         ...(workspaceId !== undefined ? { workspaceId } : {}),
         isWorkspaceBusy
       })
