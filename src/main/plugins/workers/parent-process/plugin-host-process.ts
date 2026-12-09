@@ -28,6 +28,7 @@ import { pluginWorkerEnv } from './plugin-worker-env'
 import { pipePluginWorkerOutput } from './plugin-worker-output-buffer'
 import { PluginWorkerHostCalls } from './plugin-worker-host-calls'
 import { createPluginWorkerEventWindow } from './plugin-worker-event-window'
+import { createPluginWorkerTerminalStreams } from './plugin-worker-terminal-streams'
 
 const PLUGIN_WORKER_EVENT_TIMEOUT_MS = 5 * 60_000
 
@@ -89,6 +90,11 @@ export async function startPluginWorker(
     }
   })
 
+  const terminalStreams = createPluginWorkerTerminalStreams({
+    nextId: () => nextId++,
+    send: sendToChild
+  })
+
   function rejectAllPending(reason: string): void {
     for (const [callId, entry] of pendingCommands) {
       clearTimeout(entry.timer)
@@ -96,6 +102,7 @@ export async function startPluginWorker(
       entry.reject(requestError('unavailable', reason))
     }
     events.clear()
+    terminalStreams.closeAll()
   }
 
   child.on('exit', (code) => {
@@ -153,7 +160,7 @@ export async function startPluginWorker(
         case 'res': {
           lastActivityAt = Date.now()
           const entry = pendingCommands.get(message.id)
-          if (events.settle(message.id) || !entry) {
+          if (events.settle(message.id) || terminalStreams.settle(message.id) || !entry) {
             return
           }
           clearTimeout(entry.timer)
@@ -170,7 +177,8 @@ export async function startPluginWorker(
           lastActivityAt = Date.now()
           const { id } = message
           const signal = inFlightHostCalls.start(id)
-          void options.executeHostCall(message.method, message.params, signal).then((outcome) => {
+          const caller = { signal, terminalStreams: terminalStreams.channel }
+          void options.executeHostCall(message.method, message.params, caller).then((outcome) => {
             lastActivityAt = Date.now()
             if (inFlightHostCalls.finish(id)) {
               sendToChild(pluginOutcomeResponse(id, outcome))
@@ -271,13 +279,16 @@ export async function startPluginWorker(
       events.deliver(event, payload)
     },
     lastActivityAt: () => lastActivityAt,
-    inFlightCount: () => pendingCommands.size + events.inFlightCount(),
+    // An open terminal stream keeps the worker from idle reaping.
+    inFlightCount: () =>
+      pendingCommands.size + events.inFlightCount() + terminalStreams.openCount(),
     async dispose() {
       if (disposed) {
         return
       }
       disposed = true
       events.clear()
+      terminalStreams.closeAll()
       if (exited) {
         return
       }

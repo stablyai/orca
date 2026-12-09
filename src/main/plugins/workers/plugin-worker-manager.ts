@@ -9,7 +9,8 @@ import {
 } from './worker-supervision/plugin-supervisor'
 import type {
   PluginWorkerHandle,
-  PluginWorkerHostCallExecutor
+  PluginWorkerHostCallExecutor,
+  PluginWorkerHostCaller
 } from './parent-process/plugin-host-process-types'
 import type { PluginWorkerPanelPost } from '../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 import { PluginWorkerSlots } from './worker-supervision/plugin-worker-slot-pool'
@@ -41,7 +42,7 @@ export type PluginWorkerManagerOptions = {
     pluginKey: string,
     method: string,
     params: unknown,
-    signal?: AbortSignal
+    caller?: PluginWorkerHostCaller
   ) => ReturnType<PluginWorkerHostCallExecutor>
   onPanelPost?: (pluginKey: string, post: PluginWorkerPanelPost) => void
   log: (pluginKey: string) => (level: 'info' | 'warn' | 'error', line: string) => void
@@ -162,8 +163,8 @@ export class PluginWorkerManager {
           slots: this.slots.for(spec, log),
           entryPath: this.options.entryPath,
           factory: this.options.workerFactory,
-          executeHostCall: (method, params, callSignal) =>
-            this.options.executeHostCall(spec.pluginKey, method, params, callSignal),
+          executeHostCall: (method, params, caller) =>
+            this.options.executeHostCall(spec.pluginKey, method, params, caller),
           onPanelPost: (post) => this.options.onPanelPost?.(spec.pluginKey, post),
           log,
           assertActive: () => this.throwIfCancelled(spec.pluginKey, generation, signal),

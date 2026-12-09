@@ -15,6 +15,7 @@ import { sharedMcpProcesses } from '../../mcp-servers/shared-process/shared-mcp-
 import { installPluginResidentWorkerWarmer } from '../workers/worker-admission/plugin-resident-worker'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { pluginRuntimeRpc } from './plugin-runtime-rpc'
+import { pluginTerminalOutputSource } from './plugin-terminal-output-source'
 import type { DispatcherOptions } from '../../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import type { PluginRuntimeRpc } from '../workers/host-api/plugin-host-runtime-call'
@@ -119,11 +120,14 @@ export function bindPluginRuntime(
   const statuses = pluginAgentStatuses(hookServer)
   const resolved =
     'methods' in methodsOrConfig ? methodsOrConfig : { methods: methodsOrConfig, lazyGroups }
-  const delegate = pluginRuntimeDelegate(
-    runtime,
-    statuses,
-    pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups)
-  )
+  const delegate = {
+    ...pluginRuntimeDelegate(
+      runtime,
+      statuses,
+      pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups)
+    ),
+    terminalOutput: pluginTerminalOutputSource(runtime)
+  }
   service.setRuntimeDelegate(delegate)
   installPluginHookRunner(service, runtime)
   installPluginOpenedTerminalPruning(service)

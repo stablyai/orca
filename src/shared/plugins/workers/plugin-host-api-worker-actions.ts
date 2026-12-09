@@ -2,6 +2,7 @@ import { PLUGIN_STATUS_BAR_API } from './plugin-host-api-status-bar'
 import { PLUGIN_WORKSPACE_ACTIONS_API } from './plugin-host-api-workspace-methods'
 import { PLUGIN_APPEARANCE_API } from './plugin-host-api-appearance'
 import { PLUGIN_TERMINAL_ACTIONS_API } from './plugin-host-api-terminal-methods'
+import { PLUGIN_TERMINAL_STREAM_API } from './plugin-host-api-terminal-stream'
 import { PLUGIN_WORKSPACE_CREATE_API } from './plugin-host-api-workspace-create'
 import { PLUGIN_AUTOMATION_API } from './plugin-host-api-automation-methods'
 import { PLUGIN_AGENT_HISTORY_API } from './plugin-host-api-agent-history'
@@ -15,6 +16,7 @@ export const PLUGIN_WORKER_ACTIONS_API = {
   ...PLUGIN_WORKSPACE_ACTIONS_API,
   ...PLUGIN_PROJECT_VISIBILITY_API,
   ...PLUGIN_TERMINAL_ACTIONS_API,
+  ...PLUGIN_TERMINAL_STREAM_API,
   ...PLUGIN_WORKSPACE_CREATE_API,
   ...PLUGIN_AUTOMATION_API,
   ...PLUGIN_AGENT_HISTORY_API

@@ -20,6 +20,7 @@ import type {
   TerminalViewRgb
 } from '../../../../shared/terminal/protocol/queries/terminal-view-attributes'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
+import { pluginTerminalOutputSource } from '../../../plugins/runtime/plugin-terminal-output-source'
 
 const QUERY_BATCH = '\x1b[c\x1b]11;?\x07\x1b[?996n'
 
@@ -192,6 +193,23 @@ describe('reply ownership matrix', () => {
     runtime.onPtyData('pty-passive', '\x1b[6n', 1_000)
     await settle(runtime, 'pty-passive')
     expect(replies.map((reply) => reply.data)).toEqual(['\x1b[1;1R'])
+  })
+
+  // A plugin's terminal stream only watches, so a hidden pane's TUI must not wait on it for replies.
+  it('answers for a hidden pane a plugin streams, while the stream still hears the query', async () => {
+    const { runtime, replies } = createResponderRuntime()
+    markHiddenRendererPty('pty-plugin')
+    const heard: string[] = []
+    const stop = pluginTerminalOutputSource(runtime).watch('pty-plugin', {
+      data: (data) => heard.push(data),
+      resize: () => {},
+      exit: () => {}
+    })
+    runtime.onPtyData('pty-plugin', '\x1b[c', 1_000)
+    await settle(runtime, 'pty-plugin')
+    expect(replies.map((reply) => reply.data)).toEqual(['\x1b[?1;2c'])
+    expect(heard).toEqual(['\x1b[c'])
+    stop()
   })
 })
 

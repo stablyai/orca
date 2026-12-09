@@ -10,6 +10,7 @@ import type {
   PluginPanelCaller,
   PluginWorkerPanelPost
 } from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
+import type { PluginTerminalStreamChannel } from '../host-api/plugin-host-call-scope'
 
 /** A worker answer that failed, with the code the worker (or the host) gave. */
 export type PluginWorkerRequestError = Error & { code: PluginErrorCode }
@@ -24,11 +25,16 @@ export type PluginWorkerPanelRequest = {
 
 export type PluginWorkerLogSink = (level: 'info' | 'warn' | 'error', line: string) => void
 
-/** `signal` aborts once the worker cancels the call or goes away. */
+/** The worker behind a host call: `signal` aborts once it cancels the call or goes away. */
+export type PluginWorkerHostCaller = {
+  signal: AbortSignal
+  terminalStreams: PluginTerminalStreamChannel
+}
+
 export type PluginWorkerHostCallExecutor = (
   method: string,
   params: unknown,
-  signal?: AbortSignal
+  caller?: PluginWorkerHostCaller
 ) => Promise<PluginHostCallOutcome>
 
 export type PluginWorkerHandle = {

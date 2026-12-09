@@ -42,6 +42,7 @@ import {
   createPluginWorkerOrcaApi,
   type PluginWorkerOrcaApi
 } from '../../../../shared/plugins/workers/plugin-worker-orca-api'
+import { pluginTerminalStreamMessageSchema } from '../../../../shared/plugins/workers/plugin-host-api-terminal-stream'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { createPluginWorkerPendingHostCalls } from './plugin-worker-pending-host-calls'
 
@@ -177,6 +178,9 @@ export function createPluginWorkerRuntime(
       }
       return
     }
+    if (request.method === WORKER_METHODS.streamTerminal) {
+      return answerTerminalStream(request)
+    }
     if (request.method === WORKER_METHODS.deliverEvent) {
       const parsed = pluginWorkerDeliverParamsSchema.safeParse(request.params)
       for (const handler of parsed.success ? (eventHandlers.get(parsed.data.event) ?? []) : []) {
@@ -226,6 +230,23 @@ export function createPluginWorkerRuntime(
         send(pluginWorkerLog('error', toWorkerErrorMessage(error)))
       }
     }
+  }
+
+  // Every listener starts in stream order; the ack waits for async ones, so a slow listener slows its stream.
+  async function answerTerminalStream(request: PluginRequest): Promise<void> {
+    const message = pluginTerminalStreamMessageSchema.safeParse(request.params)
+    if (message.success) {
+      await Promise.all(
+        [...tables.terminalStreams].map(async (listener) => {
+          try {
+            await listener(message.data)
+          } catch (error) {
+            send(pluginWorkerLog('error', toWorkerErrorMessage(error)))
+          }
+        })
+      )
+    }
+    send(pluginResult(request.id, null))
   }
 
   async function shutdown(): Promise<void> {

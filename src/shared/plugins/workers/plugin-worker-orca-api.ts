@@ -5,6 +5,7 @@ import { isPluginHookName, type PluginHookName } from '../contributions/plugin-h
 import type { PluginHookHandler } from './plugin-worker-hooks'
 import { PLUGIN_HOST_API_MINOR, pluginHostMethodsFor } from './plugin-host-api'
 import { PLUGIN_HOST_API_MAJOR } from './plugin-host-api-major'
+import type { PluginTerminalStreamMessage } from './plugin-host-api-terminal-stream'
 import {
   pluginBridgeNameSchema,
   type PluginDataChanged,
@@ -25,6 +26,9 @@ type HostCall = (
   options?: { signal?: AbortSignal }
 ) => Promise<unknown>
 type DataListener = (change: { key: string }) => void
+export type PluginTerminalStreamListener = (
+  message: PluginTerminalStreamMessage
+) => void | Promise<void>
 
 /** API surface handed to a plugin's `activate(orca)` export (host API 1). */
 export type PluginWorkerOrcaApi = {
@@ -48,6 +52,10 @@ export type PluginWorkerOrcaApi = {
     call: HostCall
     /** Whether this host implements `method` for workers. */
     has(method: string): boolean
+  }
+  /** Hears every `terminal.subscribe` stream, each message tagged with its `terminalId`. */
+  terminals: {
+    onStream(listener: PluginTerminalStreamListener): PluginDisposable
   }
   /** The plugin's own panels and custom editors. */
   panels: {
@@ -106,6 +114,7 @@ export type PluginWorkerApiTables = {
   hooks: Map<PluginHookName, Set<PluginHookHandler>>
   panelRequests: Map<string, PluginPanelRequestHandler>
   dataListeners: Record<PluginDataChanged['area'], Set<DataListener>>
+  terminalStreams: Set<PluginTerminalStreamListener>
 }
 
 export function createPluginWorkerApiTables(): PluginWorkerApiTables {
@@ -114,7 +123,8 @@ export function createPluginWorkerApiTables(): PluginWorkerApiTables {
     events: new Map(),
     hooks: new Map(),
     panelRequests: new Map(),
-    dataListeners: { storage: new Set(), settings: new Set() }
+    dataListeners: { storage: new Set(), settings: new Set() },
+    terminalStreams: new Set()
   }
 }
 
@@ -194,6 +204,15 @@ export function createPluginWorkerOrcaApi(input: {
       call: (method: string, params?: unknown, options?: { signal?: AbortSignal }) =>
         hostCall(method, params, options),
       has: (method: string) => methodNames.has(method)
+    }),
+    terminals: Object.freeze({
+      onStream(listener: PluginTerminalStreamListener) {
+        if (typeof listener !== 'function') {
+          throw new TypeError('orca.terminals.onStream needs a listener function')
+        }
+        // Why wrap: the same function registered twice is two listeners, each disposed alone.
+        return addTo(tables.terminalStreams, (message) => listener(message))
+      }
     }),
     panels: Object.freeze({
       handle(name: string, handler: PluginPanelRequestHandler) {
