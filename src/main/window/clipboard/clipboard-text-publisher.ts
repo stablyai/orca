@@ -120,12 +120,7 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
   return { publish, publishText }
 }
 
-// Why: WSLg has no data-control protocol, so the helper publishes through
-// Xwayland. A Chromium selection change while the compositor's X bridge is
-// converting the helper's selection can abort the compositor (#61998), taking
-// every WSLg app down. Clearing first leaves the helper as the last owner change.
-// The kernel release covers launches whose environment was scrubbed
-// (service activation, sudo -i).
+// Why: under WSLg, clear Chromium's source before the helper (#61998); the kernel release covers scrubbed envs.
 export function isWslgSession(
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform,
@@ -138,21 +133,26 @@ export function isWslgSession(
   )
 }
 
-let wslgSession: Promise<boolean> | undefined
-
-function detectWslgSession(): boolean | Promise<boolean> {
-  if (isWslgSession(process.env, process.platform)) {
-    return true
+export function createWslgSessionDetector(host: {
+  env: NodeJS.ProcessEnv
+  platform: NodeJS.Platform
+  readKernelRelease: () => Promise<string>
+}): () => boolean | Promise<boolean> {
+  let cached: Promise<boolean> | undefined
+  return () => {
+    if (isWslgSession(host.env, host.platform)) {
+      return true
+    }
+    if (host.platform !== 'linux') {
+      return false
+    }
+    // Read once per process; the kernel release cannot change while Orca runs.
+    cached ??= host.readKernelRelease().then(
+      (release) => isWslgSession({}, 'linux', release),
+      () => false
+    )
+    return cached
   }
-  if (process.platform !== 'linux') {
-    return false
-  }
-  // Read once per process; the kernel release cannot change while Orca runs.
-  wslgSession ??= readFile('/proc/sys/kernel/osrelease', 'utf8').then(
-    (release) => isWslgSession({}, 'linux', release),
-    () => false
-  )
-  return wslgSession
 }
 
 let stagedPublisher: Promise<string> | undefined
@@ -201,7 +201,11 @@ export const { publish: publishClipboardOperation, publishText: publishClipboard
     helperPath: publisherPath,
     run: (spec) => runProcess({ ...spec, env: envWithoutAppImageRuntime(process.env) }),
     clearCache: () => clipboard.clear(),
-    clearCacheFirst: detectWslgSession,
+    clearCacheFirst: createWslgSessionDetector({
+      env: process.env,
+      platform: process.platform,
+      readKernelRelease: () => readFile('/proc/sys/kernel/osrelease', 'utf8')
+    }),
     write: (text, kind) =>
       kind === 'terminal' ? writeClipboardTextAndVerify(text) : clipboard.writeText(text),
     validate: assertClipboardTextWriteWithinLimitWithYield
