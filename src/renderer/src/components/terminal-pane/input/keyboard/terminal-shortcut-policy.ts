@@ -172,7 +172,9 @@ export function resolveTerminalShortcutAction(
     !event.ctrlKey &&
     !event.altKey &&
     event.shiftKey &&
-    event.key === 'Enter'
+    event.key === 'Enter' &&
+    // Why: on macOS/Linux (e.g. Pinyin IMEs), Shift+Enter during composition commits the preedit text rather than inserting a newline; Windows keeps its deferred modified-Enter path.
+    !(!isWindows && (event.isComposing === true || event.keyCode === 229))
   ) {
     // Why: negotiated KKP is authoritative everywhere; trusted pane evidence also preserves Droid's Windows encoding without KKP.
     const windowsHost = isWindowsTerminalHost()
