@@ -179,10 +179,31 @@ it('sends the chat agent explicitly, before any pick and after a pick back', asy
   await act(async () => {
     await hook.result.current?.switchTo('claude', { model: 'opus' })
   })
-  // A card queued after the pick back must return to Claude once the Codex card switched the chat.
+  // Picking back to the running agent clears the stored pick; sends still carry the active agent by default.
   expect(hook.result.current?.targetSelection).toEqual({ agent: 'claude' })
   expect(hook.result.current?.pickedTargetSelection).toBeUndefined()
-  expect(readNativeChatComposerDraft(scope).targetSelection?.agent).toBe('claude')
+  expect(readNativeChatComposerDraft(scope).targetSelection).toBeUndefined()
+})
+
+it('invalidates a stamped pick once the chat moves to another agent, even if it later returns', async () => {
+  let activeAgent = 'claude'
+  const hook = renderHook(() => useNativeChatHarnessSwitch({ ...args, activeAgent }))
+  await act(async () => {
+    await hook.result.current?.switchTo('codex', CODEX.options, 'GPT-6.2 Sol')
+  })
+  expect(hook.result.current?.pendingSwitch?.agent).toBe('codex')
+
+  activeAgent = 'antigravity'
+  hook.rerender()
+  expect(hook.result.current?.pendingSwitch).toBeNull()
+  expect(hook.result.current?.targetSelection).toEqual({ agent: 'antigravity' })
+  expect(readNativeChatComposerDraft(scope).targetSelection).toBeUndefined()
+
+  activeAgent = 'claude'
+  hook.rerender()
+  expect(hook.result.current?.pendingSwitch).toBeNull()
+  expect(hook.result.current?.targetSelection).toEqual({ agent: 'claude' })
+  expect(readNativeChatComposerDraft(scope).targetSelection).toBeUndefined()
 })
 
 it('keeps switching unavailable when the gate is off', async () => {

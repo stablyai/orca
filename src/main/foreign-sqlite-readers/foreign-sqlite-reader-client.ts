@@ -6,9 +6,12 @@ import {
 } from './foreign-sqlite-reader-lane'
 import {
   codexStateDbBackfillReadFailure,
+  codexStateDbIndexedThreadsReadFailure,
   parseCodexStateDbBackfillRead,
+  parseCodexStateDbIndexedThreadsRead,
   type CodexStateDbBackfillRead
 } from './codex-state-db-backfill-result'
+import type { CodexStateDbIndexedThreadsResult } from '../codex/history/index/codex-state-db'
 import {
   browserHistoryReadFailure,
   parseBrowserHistoryReadResult,
@@ -55,6 +58,7 @@ const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
   codexStateThreadInfo: 10_000,
   // Lists the home and sessions/ besides the SQLite open; a WSL home crosses a busy 9P.
   codexStateDbBackfill: 20_000,
+  codexStateDbIndexedThreads: 20_000,
   // Browser History DBs can be large; allow extra time for WAL snapshot + query.
   browserHistory: 20_000
 }
@@ -67,6 +71,7 @@ const DEFAULT_IDLE_TEARDOWN_MS: Record<ForeignSqliteReaderKind, number> = {
   openCodeGoCredential: 30_000,
   codexStateThreadInfo: 30_000,
   codexStateDbBackfill: 30_000,
+  codexStateDbIndexedThreads: 30_000,
   browserHistory: 30_000
 }
 export class ForeignSqliteReaderClient {
@@ -78,7 +83,10 @@ export class ForeignSqliteReaderClient {
   // Separate lanes (and workers): one hung 9P read must not queue host-home reads behind it.
   private readonly codexStateDbBackfillWsl: ForeignSqliteReaderLane<CodexStateDbBackfillRead>
   private readonly codexStateDbBackfillHost: ForeignSqliteReaderLane<CodexStateDbBackfillRead>
+  private readonly codexStateDbIndexedThreadsWsl: ForeignSqliteReaderLane<CodexStateDbIndexedThreadsResult>
+  private readonly codexStateDbIndexedThreadsHost: ForeignSqliteReaderLane<CodexStateDbIndexedThreadsResult>
   private readonly browserHistory: ForeignSqliteReaderLane<BrowserHistorySqliteReadResult>
+  private indexedThreadsSeq = 0
 
   constructor(options: {
     workerFactory: WorkerThreadFactory
@@ -132,6 +140,15 @@ export class ForeignSqliteReaderClient {
       )
     this.codexStateDbBackfillWsl = backfillLane()
     this.codexStateDbBackfillHost = backfillLane()
+    const indexedThreadsLane = () =>
+      new ForeignSqliteReaderLane(
+        'codexStateDbIndexedThreads',
+        parseCodexStateDbIndexedThreadsRead,
+        codexStateDbIndexedThreadsReadFailure,
+        settings('codexStateDbIndexedThreads')
+      )
+    this.codexStateDbIndexedThreadsWsl = indexedThreadsLane()
+    this.codexStateDbIndexedThreadsHost = indexedThreadsLane()
     this.browserHistory = new ForeignSqliteReaderLane(
       'browserHistory',
       parseBrowserHistoryReadResult,
@@ -178,6 +195,8 @@ export class ForeignSqliteReaderClient {
     this.codexStateThreadInfo.dispose()
     this.codexStateDbBackfillWsl.dispose()
     this.codexStateDbBackfillHost.dispose()
+    this.codexStateDbIndexedThreadsWsl.dispose()
+    this.codexStateDbIndexedThreadsHost.dispose()
     this.browserHistory.dispose()
   }
 
@@ -202,6 +221,22 @@ export class ForeignSqliteReaderClient {
       : this.codexStateDbBackfillHost
     return lane
       .readWithStatus(key, (id) => ({ id, kind: 'codexStateDbBackfill', ...request }))
+      .then((result) => (result.ok ? result.value : null))
+  }
+
+  /** Null when the worker did not answer (timeout, crash). */
+  readCodexStateDbIndexedThreads(request: {
+    codexHomePath: string
+    sqliteHomeEnv: string | null
+    threadIds: readonly string[]
+  }): Promise<CodexStateDbIndexedThreadsResult | null> {
+    // Unique key avoids stringifying large threadId arrays or coalescing distinct heal passes.
+    const key = `${request.codexHomePath}\0${++this.indexedThreadsSeq}`
+    const lane = parseWslUncPath(request.codexHomePath)
+      ? this.codexStateDbIndexedThreadsWsl
+      : this.codexStateDbIndexedThreadsHost
+    return lane
+      .readWithStatus(key, (id) => ({ id, kind: 'codexStateDbIndexedThreads', ...request }))
       .then((result) => (result.ok ? result.value : null))
   }
 

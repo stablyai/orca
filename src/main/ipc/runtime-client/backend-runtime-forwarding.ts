@@ -1,9 +1,11 @@
-import { ipcMain, type WebContents } from 'electron'
+import { BrowserWindow, ipcMain, shell, webContents, type WebContents } from 'electron'
 import {
   BACKEND_RUNTIME_CALL_METHOD,
   BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD,
+  BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
   BACKEND_RUNTIME_STREAM_EVENT_METHOD,
   BACKEND_RUNTIME_SUBSCRIBE_METHOD,
+  BackendRuntimeCoreIpcHostParamsSchema,
   BackendRuntimeStreamEventParamsSchema,
   backendRuntimeUnavailableResponse
 } from '../../../shared/backend/backend-runtime-contract'
@@ -23,6 +25,9 @@ export type BackendRuntimeControlClient = {
 export type BackendRuntimeForwarder = {
   register(): void
   handleRuntimeControl(method: string, params: unknown): Promise<unknown>
+  noteAiVaultScanProgress(scanKey: string, active: boolean): void
+  clearActiveAiVaultScanProgress(): void
+  trackSender(sender: WebContents): void
   activeStreamCount(): number
   dispose(): void
 }
@@ -42,13 +47,31 @@ export function createBackendRuntimeForwarder(
 ): BackendRuntimeForwarder {
   const disconnectedMessage = backendRoleMessages('runtime').disconnected
   const activeStreams = new Map<string, ActiveStream>()
-  const senders = new DesktopRuntimeSenderLifecycle({
-    cleanupSubscriptionsForConnection: (connectionId) => {
+  const activeAiVaultScanKeys = new Set<string>()
+  const noteAiVaultScanProgress = (scanKey: string, active: boolean): void => {
+    if (active) {
+      activeAiVaultScanKeys.add(scanKey)
+    } else {
+      activeAiVaultScanKeys.delete(scanKey)
+    }
+  }
+  const broadcastToWindows = (channel: string, args: unknown[]): void => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed()) {
+        try {
+          window.webContents.send(channel, ...args)
+        } catch {}
+      }
+    }
+  }
+  const senders = new DesktopRuntimeSenderLifecycle(
+    { cleanupSubscriptionsForConnection: () => {} },
+    (connectionId, senderId) => {
       void backend
-        .callRuntimeControl(BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD, { connectionId })
+        .callRuntimeControl(BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD, { connectionId, senderId })
         .catch(() => {})
     }
-  })
+  )
 
   const releaseStream = (
     streamKey: string,
@@ -165,6 +188,38 @@ export function createBackendRuntimeForwarder(
     },
 
     async handleRuntimeControl(method: string, params: unknown): Promise<unknown> {
+      if (method === BACKEND_RUNTIME_CORE_IPC_HOST_METHOD) {
+        const parsed = BackendRuntimeCoreIpcHostParamsSchema.parse(params)
+        if (parsed.op === 'trash') {
+          await shell.trashItem(parsed.path)
+          return null
+        }
+        if (parsed.channel === 'aiVault:scanProgress') {
+          const update = parsed.args[0]
+          if (
+            typeof update === 'object' &&
+            update !== null &&
+            'scanKey' in update &&
+            typeof update.scanKey === 'string' &&
+            'progress' in update
+          ) {
+            noteAiVaultScanProgress(update.scanKey, update.progress !== null)
+          }
+        }
+        if (parsed.senderId !== null) {
+          const target = webContents.fromId(parsed.senderId)
+          if (target && !target.isDestroyed()) {
+            try {
+              target.send(parsed.channel, ...parsed.args)
+            } catch {
+              // Renderer may disappear between isDestroyed() and send().
+            }
+          }
+          return null
+        }
+        broadcastToWindows(parsed.channel, parsed.args)
+        return null
+      }
       if (method !== BACKEND_RUNTIME_STREAM_EVENT_METHOD) {
         throw new Error('This runtime control callback is not supported.')
       }
@@ -176,6 +231,23 @@ export function createBackendRuntimeForwarder(
       return null
     },
 
+    noteAiVaultScanProgress,
+
+    clearActiveAiVaultScanProgress(): void {
+      if (activeAiVaultScanKeys.size === 0) {
+        return
+      }
+      const keys = Array.from(activeAiVaultScanKeys)
+      activeAiVaultScanKeys.clear()
+      for (const scanKey of keys) {
+        broadcastToWindows('aiVault:scanProgress', [{ scanKey, progress: null }])
+      }
+    },
+
+    trackSender(sender: WebContents): void {
+      senders.connectionIdFor(sender)
+    },
+
     activeStreamCount(): number {
       return activeStreams.size
     },
@@ -185,6 +257,7 @@ export function createBackendRuntimeForwarder(
         entry.controller.abort()
       }
       activeStreams.clear()
+      activeAiVaultScanKeys.clear()
       ipcMain.removeHandler('runtime:call')
       ipcMain.removeHandler('runtime:subscribe')
       ipcMain.removeAllListeners('runtime:unsubscribe')

@@ -500,7 +500,11 @@ describe('send-bound in-chat switching at handover', () => {
       targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
     }).result
     expect(sent).toMatchObject({ ok: true, value: { submission: {} } })
-    await eventually(() => expect(current.store.getRecord(SESSION)?.provider).toBe('codex'))
+    const failedId = sent.ok && 'submission' in sent.value ? sent.value.clientMessageId : ''
+    await eventually(async () => {
+      expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+      expect((await current.submission(failedId))?.dispatchState).toBe('rejected')
+    })
     expect(await listDividers(current)).toHaveLength(1)
 
     await current.crashRestartHostFromDisk()
