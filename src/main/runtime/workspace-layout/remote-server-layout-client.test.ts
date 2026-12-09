@@ -848,6 +848,21 @@ describe('RemoteServerLayoutManager multi-window fanout and ownership port', () 
       }
     ])
 
+    // Pure-client host never returns null from applyDirect (never falls through to local runtime:* disk), even on unsupported commands or non-live transport; non-pure-client hosts return null.
+    const unsupportedReply = await manager.applyDirect(workspaceIdentityOf(HOST_ID, WS_A), {
+      type: 'setDefaultTabsApplied',
+      workspace: WS_A
+    })
+    expect(unsupportedReply).toEqual({ ok: false, code: 'workspace_not_found' })
+    expect(
+      manager.applyDirect(workspaceIdentityOf('local', WS_A), {
+        type: 'createEmptyGroup',
+        workspace: WS_A,
+        groupId: 'g-local',
+        split: { besideGroupId: 'g-1', direction: 'right' }
+      })
+    ).toBeNull()
+
     sub1.unsubscribe()
     sub2.unsubscribe()
     offCommit()

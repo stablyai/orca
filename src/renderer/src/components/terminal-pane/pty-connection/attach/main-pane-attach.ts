@@ -22,6 +22,7 @@ import {
   waitsForMainPaneStart
 } from '../spawn/main-pane-start-wait'
 import { startDeferredSessionReattach } from '../reattach/deferred-session-reattach-connect'
+import { resolveTerminalTabId } from '../terminal-tab-id'
 import { writeStartupCwdFallbackNotice } from '../startup/startup-cwd-fallback-notice'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
@@ -169,16 +170,18 @@ function reattachRoutedPaneAfterStart(
       return
     }
     const unsubscribe = useAppStore.subscribe((state) => {
+      const tabId = resolveTerminalTabId(state, session.deps.tabId)
       const nextPtyId =
-        state.terminalLayoutsByTabId[session.deps.tabId]?.ptyIdsByLeafId?.[session.pane.leafId] ??
-        null
-      const status = state.terminalPaneStartsByPaneKey[session.cacheKey]?.status
+        state.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId?.[session.pane.leafId] ?? null
+      const start = state.terminalPaneStartsByPaneKey[session.cacheKey]
+      const status = start?.status
       if (status === 'failed') {
         unsubscribe()
         const idx = session.waitTeardowns.indexOf(unsubscribe)
         if (idx !== -1) {
           session.waitTeardowns.splice(idx, 1)
         }
+        showPaneStartFailure(session, start.reason)
         return
       }
       if (

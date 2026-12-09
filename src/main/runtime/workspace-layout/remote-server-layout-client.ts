@@ -187,14 +187,18 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
     ws: WorkspaceIdentity,
     command: GroupLayoutCommand
   ): Promise<LayoutApplyReply> | null {
-    const session = this.activeSessionOf(ws)
-    if (!session || !this.transport) {
+    const envId = environmentIdOfWorkspace(ws)
+    if (!envId || !this.pureClientEnvs.has(envId)) {
       return null
+    }
+    const session = this.sessions.get(envId)
+    if (!session || !this.transport) {
+      return Promise.resolve({ ok: false, code: 'workspace_not_found' })
     }
     const serverCommand = translateOwnershipCommandForServer(session.cache, command)
     return serverCommand
       ? applyRemoteDirectCommand(session, this.transport, ws, serverCommand)
-      : null
+      : Promise.resolve({ ok: false, code: 'workspace_not_found' })
   }
 
   forgetEnvironment(environmentId: string): void {
