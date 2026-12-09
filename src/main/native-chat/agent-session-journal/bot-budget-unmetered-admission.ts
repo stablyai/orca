@@ -72,12 +72,18 @@ export function recordUnmeteredBotBudgetSubmission(
   fence?: number
 ): void {
   for (const botId of unmeteredBotBudgetOwners(db, sessionId, owner)) {
+    if (fence === undefined) {
+      db.prepare(
+        'INSERT OR IGNORE INTO bot_budget_session_owners(bot_id,session_id) VALUES(?,?)'
+      ).run(botId, sessionId)
+      continue
+    }
     recordBotBudgetUnavailable(db, {
       botId,
       sourceId: `structured-session:${sessionId}`,
       now,
       active: true,
-      incarnation: fence === undefined ? undefined : String(fence)
+      incarnation: String(fence)
     })
   }
 }

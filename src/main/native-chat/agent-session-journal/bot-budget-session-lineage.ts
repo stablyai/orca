@@ -4,6 +4,8 @@ import { clearSuccessor } from '../../runtime/agent-session/records/agent-sessio
 import { isReadableAgentSessionStoreRecord } from '../../runtime/agent-session/records/agent-session-store-row-rules'
 import { decodePersistedAgentSessionRecord } from '../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import { unmeteredBotBudgetOwners } from './bot-budget-unmetered-admission'
+import { settleBotBudgetGoneAdmissions } from './bot-budget-turn-ownership'
+import { settleBotBudgetSourceGeneration } from './bot-budget-coverage-observation'
 
 function decode(sessionId: string, json: string) {
   try {
@@ -49,15 +51,23 @@ export function recordBotBudgetSessionLineage(
     const fork = record.forkedFrom
     const owner = fork?.botUsageOwner
     const successor = clearSuccessor(record)
+    const death = record.lease.deathEvidence
+    const proof = death?.kind === 'exit-observed' && death.ownerFence !== undefined ? death : null
     const signature = JSON.stringify([
       fork?.sessionId,
       successor,
-      owner?.kind === 'bot' ? owner.botId : null
+      owner?.kind === 'bot' ? owner.botId : null,
+      proof?.ownerFence,
+      proof?.observedAt
     ])
     if (cached.get(sessionId)?.signature === signature) {
       continue
     }
     save.run(sessionId, signature)
+    if (proof && proof.ownerFence !== undefined) {
+      settleBotBudgetGoneAdmissions(db, { sessionId }, proof.ownerFence, proof.observedAt)
+      settleBotBudgetSourceGeneration(db, sessionId, proof.ownerFence, proof.observedAt)
+    }
     if (fork) {
       edge.run(fork.sessionId, sessionId)
       pending.push([fork.sessionId, undefined])

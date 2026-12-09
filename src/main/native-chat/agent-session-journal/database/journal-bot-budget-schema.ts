@@ -33,6 +33,7 @@ export function ensureJournalBotBudgetSchema(db: Database.Database, now = Date.n
     );
     CREATE INDEX IF NOT EXISTS bot_budget_admissions_bot ON bot_budget_admissions(bot_id,admitted_at);
     CREATE INDEX IF NOT EXISTS bot_budget_admissions_input ON bot_budget_admissions(session_id,epoch,input_item_id,sequence);
+    CREATE INDEX IF NOT EXISTS bot_budget_admissions_owner_fence ON bot_budget_admissions(session_id,fence);
     CREATE TABLE IF NOT EXISTS bot_budget_events (
       provider TEXT NOT NULL, source_id TEXT NOT NULL, event_id TEXT NOT NULL,
       admission_id TEXT NOT NULL, bot_id TEXT NOT NULL, occurred_at INTEGER NOT NULL,

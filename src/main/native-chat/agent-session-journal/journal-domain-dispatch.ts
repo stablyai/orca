@@ -112,7 +112,7 @@ export function applyJournalDomainDispatch(
     let normalizedHandOff = attempt.normalizedHandOff
     let place = placeJournalSteerInLaterTurn(db, target, previous, next, sequence, savedAt)
     if (input.state === 'pending') {
-      beginBotBudgetHandover(db, target, input.clientMessageId, sequence, input.fence, budgetNow)
+      beginBotBudgetHandover(db, target, input, sequence, budgetNow, attempt)
       let scope = input.turnScope
       const body =
         attempt.admission.body ??

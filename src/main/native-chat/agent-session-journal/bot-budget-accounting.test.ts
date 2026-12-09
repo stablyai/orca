@@ -295,7 +295,7 @@ it('retains a closed execution while charging a later handover to a new immutabl
       now
     )
     expect(readBotBudgetStatus(db, 'bot-a', now).reason).toBe('available')
-    beginBotBudgetHandover(db, target, 'first', 4, 2, now)
+    beginBotBudgetHandover(db, target, { clientMessageId: 'first', fence: 2 }, 4, now)
     expect(
       db
         .prepare(

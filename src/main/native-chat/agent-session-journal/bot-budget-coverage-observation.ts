@@ -33,7 +33,7 @@ export function settleBotBudgetSourceGeneration(
     UNION SELECT bot_id,incarnation FROM bot_budget_unavailable_history WHERE source_id=?`)
     .all(sourceId, sourceId)) {
     const incarnation = String(row.incarnation)
-    if (incarnation === '' || (/^\d+$/.test(incarnation) && Number(incarnation) <= fence)) {
+    if (incarnation === String(fence)) {
       recordBotBudgetCoverageObservation(db, {
         botId: String(row.bot_id),
         sourceId,

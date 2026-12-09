@@ -91,8 +91,7 @@ export function recordBotBudgetSubmission(
     db,
     target.sessionId,
     facts.botUsageOwner,
-    facts.budgetDecisionAt ?? now,
-    input.fence
+    facts.budgetDecisionAt ?? now
   )
   recordBotBudgetAdmission(db, {
     ...target,

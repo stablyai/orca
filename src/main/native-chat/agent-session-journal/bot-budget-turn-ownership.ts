@@ -7,6 +7,7 @@ import type { AgentJournalBotUsageOwner } from '../../../shared/agent-session/jo
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { journalCanonicalItemId } from './journal-sql-item-reads'
+import { recordUnmeteredBotBudgetSubmission } from './bot-budget-unmetered-admission'
 
 export type BotBudgetAdmission = {
   id: string
@@ -45,7 +46,7 @@ export function recordBotBudgetAdmission(
     input.epoch,
     agentJournalSubmissionKey(input.messageId),
     input.sequence,
-    input.fence,
+    -1,
     input.now,
     input.provider,
     input.model,
@@ -175,15 +176,16 @@ export function settleBotBudgetUnstartedAdmission(
 
 export function settleBotBudgetGoneAdmissions(
   db: Database.Database,
-  target: { sessionId: string; epoch: string },
+  target: { sessionId: string; epoch?: string },
   fence: number,
   now: number
 ): void {
   db.prepare(`UPDATE bot_budget_admissions SET completed_at=?,unavailable=1
-    WHERE session_id=? AND epoch=? AND fence<=? AND completed_at IS NULL`).run(
+    WHERE session_id=? AND (? IS NULL OR epoch=?) AND fence=? AND completed_at IS NULL`).run(
     now,
     target.sessionId,
-    target.epoch,
+    target.epoch ?? null,
+    target.epoch ?? null,
     fence
   )
 }
@@ -208,17 +210,38 @@ export function settleBotBudgetRejectedAdmission(
 export function beginBotBudgetHandover(
   db: Database.Database,
   target: { sessionId: string; epoch: string },
-  messageId: string,
+  input: { clientMessageId: string; fence: number },
   sequence: number,
-  fence: number,
-  now: number
+  now: number,
+  prior?: {
+    handover: { fence: number } | null
+    submission: Pick<AgentJournalSubmission, 'botUsageOwner'>
+  }
 ): void {
+  const { clientMessageId: messageId, fence } = input
+  recordUnmeteredBotBudgetSubmission(
+    db,
+    target.sessionId,
+    prior?.submission.botUsageOwner,
+    now,
+    fence
+  )
   const previous = db
     .prepare(`SELECT * FROM bot_budget_admissions
     WHERE session_id=? AND epoch=? AND input_item_id=? ORDER BY sequence DESC LIMIT 1`)
     .get(target.sessionId, target.epoch, agentJournalSubmissionKey(messageId))
-  if (!previous || previous.completed_at === null) {
+  if (!previous) {
     return
+  }
+  if (previous.completed_at === null) {
+    const executionFence = prior?.handover?.fence
+    db.prepare('UPDATE bot_budget_admissions SET fence=? WHERE id=?').run(
+      executionFence ?? fence,
+      String(previous.id)
+    )
+    if (executionFence === undefined || executionFence === fence) {
+      return
+    }
   }
   db.prepare(`INSERT INTO bot_budget_admissions(id,bot_id,session_id,epoch,input_item_id,sequence,fence,admitted_at,provider,model)
     VALUES(?,?,?,?,?,?,?,?,?,?)`).run(

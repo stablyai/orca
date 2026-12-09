@@ -43,6 +43,7 @@ export type JournalDeadGenerationSettlementInput = Omit<
   'acquisitionGeneration'
 > & {
   exit?: StructuredAgentSessionExitSettlement
+  budgetExit?: { ownerFence: number; observedAt: number }
   continuingInputs: readonly string[]
   finalizingInputs: readonly { clientMessageId: string; settlementOwner?: true }[]
 }

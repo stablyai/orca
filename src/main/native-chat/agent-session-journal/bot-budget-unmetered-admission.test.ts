@@ -66,7 +66,7 @@ it('refuses direct native work by durable origin and carries resumed unmetered c
       )
     ).toBeNull()
     writeBotBudgetPolicy(db, { ...policy, enabled: false, expectedRevision: 1 }, now)
-    recordUnmeteredBotBudgetSubmission(db, 'worker-chat', owner, now + 1000)
+    recordUnmeteredBotBudgetSubmission(db, 'worker-chat', owner, now + 1000, 1)
     expect(db.prepare('SELECT bot_id,session_id FROM bot_budget_session_owners').all()).toEqual([
       { bot_id: 'bot-a', session_id: 'worker-chat' }
     ])
@@ -80,6 +80,7 @@ it('refuses direct native work by durable origin and carries resumed unmetered c
     recordBotBudgetUnavailable(db, {
       botId: 'bot-a',
       sourceId: 'structured-session:worker-chat',
+      incarnation: '1',
       now: tomorrow + 1000,
       active: false
     })

@@ -37,6 +37,11 @@ export function applyJournalDomainGenerationSettlement(
   savedAt: number,
   stopSettle?: JournalStopSettleFact
 ): JournalDomainLifecycleCommit & { value: number | undefined } {
+  if (operation.kind === 'dead-generation-settle' && operation.input.budgetExit) {
+    const { ownerFence, observedAt } = operation.input.budgetExit
+    settleBotBudgetGoneAdmissions(db, target, ownerFence, observedAt)
+    settleBotBudgetSourceGeneration(db, target.sessionId, ownerFence, observedAt)
+  }
   const empty = journalDomainLifecycleCommit(db, target)
   let batch: JournalLifecycleBatchInput
   let value: number | undefined
@@ -179,9 +184,5 @@ export function applyJournalDomainGenerationSettlement(
     }
   }
   const result = applyJournalDomainLifecycle(db, target, batch, savedAt, stopSettle)
-  if (operation.kind === 'dead-generation-settle' && operation.input.exit) {
-    settleBotBudgetGoneAdmissions(db, target, operation.input.fence, savedAt)
-    settleBotBudgetSourceGeneration(db, target.sessionId, operation.input.fence, savedAt)
-  }
   return { ...result, value }
 }
