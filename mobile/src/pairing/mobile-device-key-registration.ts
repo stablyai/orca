@@ -1,12 +1,14 @@
 import { Platform } from 'react-native'
 import {
   DEVICE_KEY_RUNTIME_CAPABILITY,
+  DEVICE_LABEL_REFRESH_RUNTIME_CAPABILITY,
   REGISTER_DEVICE_KEY_METHOD
 } from '../../../src/shared/remote-runtime/pairing/device-key-capability'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 import {
   activateHostDeviceKey,
-  getOrCreatePendingHostDeviceKey
+  getOrCreatePendingHostDeviceKey,
+  readActiveHostDeviceKey
 } from '../host-credentials/host-device-key-store'
 import {
   generateMobileDeviceKeyPair,
@@ -22,6 +24,7 @@ export type RegisteredMobileDeviceKey = MobileDeviceKeyPair & {
 type RegistrationClient = {
   sendRequest(method: string, params?: unknown): Promise<RpcResponse>
   getTranscriptHashB64?: () => string | null
+  isDeviceKeyAuthenticated?: () => boolean
 }
 
 type RegistrationLogger = (
@@ -118,6 +121,8 @@ export async function migratePairedHostDeviceKey(args: {
   hostId: string
   client: RegistrationClient
   capabilities: readonly string[] | undefined
+  isDeviceKeyAuthenticated?: boolean
+  shouldAbort?: () => boolean
   deviceLabel?: string
   log?: RegistrationLogger
 }): Promise<RegisteredMobileDeviceKey | null> {
@@ -130,8 +135,26 @@ export async function migratePairedHostDeviceKey(args: {
   if (!args.client.getTranscriptHashB64?.()) {
     return null
   }
+  if (args.isDeviceKeyAuthenticated) {
+    // Key-authenticated sessions only refresh their own active key; never mint a new pending key.
+    const active = await readActiveHostDeviceKey(args.hostId)
+    if (!active || args.shouldAbort?.() || args.client.isDeviceKeyAuthenticated?.() === false) {
+      return null
+    }
+    if (args.capabilities.includes(DEVICE_LABEL_REFRESH_RUNTIME_CAPABILITY)) {
+      return submitDeviceKeyRegistration({
+        ...args,
+        keyPair: active
+      })
+    }
+    return {
+      publicKeyB64: active.publicKeyB64,
+      secretKeyB64: active.secretKeyB64,
+      deviceId: active.deviceId
+    }
+  }
   const existing = await getOrCreatePendingHostDeviceKey(args.hostId)
-  if (!existing) {
+  if (!existing || args.shouldAbort?.()) {
     return null
   }
   if (existing.state === 'active') {
