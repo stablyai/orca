@@ -31,7 +31,7 @@ import { basename } from '@/lib/path'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import { filesystemPathToFileUri } from '../../../../../shared/file-links/file-uri-path'
 import { formatBytes } from '../../../../../shared/text/format-bytes'
-import { openDetectedFilePath } from '../links/files/terminal-file-open-routing'
+import { openTerminalFilePath } from '../links/files/terminal-file-open-request'
 import {
   getRecentTerminalImages,
   subscribeToRecentTerminalImages,
@@ -89,7 +89,7 @@ function TerminalImageChip({
   const name = image.pasted
     ? t('terminal.recentImages.pasted', 'Pasted image')
     : basename(image.path)
-  const open = (): void => openDetectedFilePath(image.path, null, null, location)
+  const open = (): void => openTerminalFilePath(image.path, null, null, location)
   const [previewOpen, setPreviewOpen] = useState(false)
   useEffect(() => {
     if (!previewOpen) {

@@ -1,4 +1,5 @@
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
 import { useFocusedChatWorkers } from '@/lib/focused-chat-workers'
 import { openOrchestrationWorker } from '@/lib/open-orchestration-worker'
 import { canStopOrchestrationWorker } from '@/lib/stop-orchestration-worker'
@@ -14,7 +15,10 @@ import { WorkerActivityRow } from './WorkerActivityRow'
 /** The focused chat's workers: open ones (counted only while working), then those that ended; all under "Workers" once none is open. */
 export function ChatWorkersActivity(): React.JSX.Element | null {
   const t = useTranslate()
-  const { tab, target, workers } = useFocusedChatWorkers(true)
+  const { tab, target, workers } = useFocusedChatWorkers(
+    useAppStore((s) => s.activeWorktreeId),
+    true
+  )
   if (!tab || workers.length === 0) {
     return null
   }

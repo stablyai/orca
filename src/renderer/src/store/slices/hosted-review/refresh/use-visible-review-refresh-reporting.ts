@@ -16,6 +16,7 @@ import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
+import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface-state'
 
 function visibleReviewWorkspacesForState(state: AppState) {
   const ids = new Set(state.visibleReviewCardWorktreeIds ?? [])
@@ -98,18 +99,28 @@ const REPORT_INPUT_KEYS = [
   'hostedReviewCache'
 ] as const
 
-type ReviewReportInputs = Pick<AppState, (typeof REPORT_INPUT_KEYS)[number]>
+type ReviewReportInputs = Pick<AppState, (typeof REPORT_INPUT_KEYS)[number]> & {
+  /** Derived, not the pending entries: creation progress ticks must keep this identity. */
+  creationSurfaceShown: boolean
+}
 
 export function createVisibleReviewReportIdentitySelector(): (state: AppState) => string {
   let previous: ReviewReportInputs | null = null
   let identity = ''
   return (state) => {
     const cachedInputs = previous
-    if (cachedInputs && REPORT_INPUT_KEYS.every((key) => cachedInputs[key] === state[key])) {
+    // The creation placeholder hides the sidebar's checks, so entering or leaving it changes what is shown.
+    const creationSurfaceShown = selectWorktreeCreationSurfaceShown(state)
+    if (
+      cachedInputs &&
+      cachedInputs.creationSurfaceShown === creationSurfaceShown &&
+      REPORT_INPUT_KEYS.every((key) => cachedInputs[key] === state[key])
+    ) {
       return identity
     }
     // Keep only review inputs so terminal output and agent snapshots can be released.
     previous = {
+      creationSurfaceShown,
       activeView: state.activeView,
       activeWorktreeId: state.activeWorktreeId,
       activeWorkspaceExecutionHostId: state.activeWorkspaceExecutionHostId,

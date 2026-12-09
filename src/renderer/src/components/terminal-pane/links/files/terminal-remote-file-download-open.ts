@@ -115,20 +115,26 @@ export async function downloadAndOpenRemoteTerminalFile(
 export async function downloadRemoteTerminalFile(
   fileContext: RuntimeFileOperationArgs,
   filePath: string,
-  grant: TerminalFileGrant
+  grant: TerminalFileGrant,
+  isCurrent: () => boolean
 ): Promise<void> {
   const name = linkName(filePath)
   try {
     const download = await downloadRuntimeFileToClient(
       linkFileReadSource(fileContext, filePath, grant)
     )
+    if (!isCurrent()) {
+      return
+    }
     if (!download) {
       showAlreadyLocalToast(name)
     } else if (!download.canceled) {
       showDownloadedFileToast(download.destinationPath)
     }
   } catch (error) {
-    showDownloadFailedToast(error, name)
+    if (isCurrent()) {
+      showDownloadFailedToast(error, name)
+    }
   }
 }
 

@@ -21,6 +21,7 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
+import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface-state'
 import {
   getExplorerWatchView,
   getSidebarWatchConsumer,
@@ -56,6 +57,9 @@ export type EditorExternalWatchTargetState = Pick<
       | 'activeWorkspaceExecutionHostId'
       | 'rightSidebarEffectiveTab'
       | 'lastVisitedAtByWorktreeId'
+      | 'activeView'
+      | 'activePendingCreationId'
+      | 'pendingWorktreeCreations'
       | 'fileSearchStateByWorktree'
     >
   >
@@ -85,6 +89,7 @@ let cachedSshConnectionStates: AppState['sshConnectionStates'] | null = null
 let cachedFolderWorkspaces: AppState['folderWorkspaces'] | null = null
 let cachedProjectGroups: AppState['projectGroups'] | null = null
 let cachedLastVisitedAtByWorktreeId: AppState['lastVisitedAtByWorktreeId'] | undefined
+let cachedCreationSurfaceShown = false
 let cachedWatchedTargetsSnapshot: WatchedTargetsSnapshot = {
   targets: [],
   targetsKey: '',
@@ -148,6 +153,8 @@ export function selectEditorExternalWatchTargets(
 ): WatchedTargetsSnapshot {
   const explorerWatchView = getExplorerWatchView(state)
   const runtimeEnvironmentId = state.settings?.activeRuntimeEnvironmentId?.trim() || undefined
+  // A boolean, not the pending entries: creation progress ticks must not invalidate the cache.
+  const creationSurfaceShown = selectWorktreeCreationSurfaceShown(state)
   const activeWorkspaceExecutionHostId = state.activeWorkspaceExecutionHostId ?? null
   if (
     cachedSectionTargets === sectionTargets &&
@@ -165,7 +172,8 @@ export function selectEditorExternalWatchTargets(
     cachedSshConnectionStates === state.sshConnectionStates &&
     cachedFolderWorkspaces === selectFolderWorkspaces(state) &&
     cachedProjectGroups === state.projectGroups &&
-    cachedLastVisitedAtByWorktreeId === state.lastVisitedAtByWorktreeId
+    cachedLastVisitedAtByWorktreeId === state.lastVisitedAtByWorktreeId &&
+    cachedCreationSurfaceShown === creationSurfaceShown
   ) {
     return cachedWatchedTargetsSnapshot
   }
@@ -219,7 +227,7 @@ export function selectEditorExternalWatchTargets(
     state.rightSidebarOpen &&
     ((shownRightSidebarTab === 'explorer' && explorerWatchView === 'files') ||
       (shownRightSidebarTab === 'source-control' && sourceControlCanConsumeWatch))
-  if (activeWorktreeNeedsSidebarWatch) {
+  if (activeWorktreeNeedsSidebarWatch && !creationSurfaceShown) {
     // Why: this app-level watcher owns Explorer/Source-Control subscriptions so downstream consumers don't fight over watch/unwatch IPC.
     addWatchConsumer(
       consumersByWorktreeId,
@@ -261,6 +269,7 @@ export function selectEditorExternalWatchTargets(
   cachedFolderWorkspaces = selectFolderWorkspaces(state)
   cachedProjectGroups = state.projectGroups
   cachedLastVisitedAtByWorktreeId = state.lastVisitedAtByWorktreeId
+  cachedCreationSurfaceShown = creationSurfaceShown
 
   if (
     targetsKey === cachedWatchedTargetsSnapshot.targetsKey &&

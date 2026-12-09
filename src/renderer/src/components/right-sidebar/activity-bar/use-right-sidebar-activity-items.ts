@@ -23,7 +23,10 @@ import {
   type PluginPanelsFetchStatus
 } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
-import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import {
+  selectRightSidebarOwnerId,
+  selectWorktreeCreationSurfaceShown
+} from '@/lib/workspace/creation/worktree-creation-surface-state'
 import { getActiveChecksStatus } from '../checks-panel/status/active-checks-status'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -56,7 +59,9 @@ export function useRightSidebarActivityItems({
   const sourceControlShortcut = useShortcutLabel('sidebar.sourceControl.toggle')
   const checksShortcut = useShortcutLabel('sidebar.checks.toggle')
   const portsShortcut = useShortcutLabel('sidebar.ports.toggle')
-  const activeWorktreeId = useAppStore((s) => (rightSidebarOpen ? s.activeWorktreeId : null))
+  // Creation has no workspace yet: the prior one's Bot, folder and remote tabs, and its remembered tab, stay out.
+  const ownerWorktreeId = useAppStore(selectRightSidebarOwnerId)
+  const activeWorktreeId = rightSidebarOpen ? ownerWorktreeId : null
   // Hide Git-only tabs for folder workspaces.
   const activeWorktree = useAppStore((s) =>
     activeWorktreeId ? (s.getKnownWorktreeById(activeWorktreeId) ?? null) : null
@@ -86,7 +91,9 @@ export function useRightSidebarActivityItems({
   const showsPeopleTab = useCanViewTeammates(bot)
   // The same read as Activity's count, so connector reads aren't repeated for the tab.
   const connectorsNeedingOwner = needs.filter((need) => need.kind === 'connector').length
-  const hasChatWorkers = useFocusedChatWorkers(rightSidebarOpen && !isBot).workers.length > 0
+  // Owner-scoped so creation drops the prior chat's feed entirely, not only its polling.
+  const hasChatWorkers =
+    useFocusedChatWorkers(ownerWorktreeId, rightSidebarOpen && !isBot).workers.length > 0
   // Why the owner: a managed server's workspace names its server, not an SSH connection.
   const hasRemoteHost = useAppStore((s) =>
     portsPanelReachesRemoteHost(

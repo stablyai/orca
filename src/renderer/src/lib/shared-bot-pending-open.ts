@@ -9,6 +9,8 @@ import { useAppStore } from '@/store'
 import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { isSharedBotPlaceholder } from './shared-bot-placeholder'
 import { onWorkspaceActivation } from './workspace/activation/workspace-activation-signal'
+import { worktreeCreationOwnershipGeneration } from './workspace/creation/worktree-creation-ownership-generation'
+import { selectWorktreeCreationSurfaceShown } from './workspace/creation/worktree-creation-surface-state'
 import {
   readBotHostListed,
   readBotHostListFailed,
@@ -74,16 +76,19 @@ export function rememberSharedBotOpen(
   if (
     !sharedBotHostOf(bot.hostId) ||
     readBotHostState(bot.hostId) !== 'connecting' ||
-    !isSharedBotPlaceholder(bot)
+    !isSharedBotPlaceholder(bot) ||
+    selectWorktreeCreationSurfaceShown(useAppStore.getState())
   ) {
     return false
   }
   endSharedBotPendingOpen()
   const target = { hostId: bot.hostId, botId: bot.id }
-  set(target)
+  const creationGeneration = worktreeCreationOwnershipGeneration()
+  const current = (): boolean =>
+    pending === target && worktreeCreationOwnershipGeneration() === creationGeneration
   let handing = false
   const check = (): void => {
-    if (handing) {
+    if (handing || !current()) {
       return
     }
     const listed = listedBot(target)
@@ -94,7 +99,7 @@ export function rememberSharedBotOpen(
       return
     }
     handing = true
-    void open(listed, () => pending === target).finally(() => {
+    void open(listed, current).finally(() => {
       if (pending === target) {
         endSharedBotPendingOpen()
       }
@@ -104,7 +109,7 @@ export function rememberSharedBotOpen(
   // Going anywhere ends the wait, a reselect of the page under it included; so does the hand-off.
   const stopActivation = onWorkspaceActivation(endSharedBotPendingOpen)
   const stopStore = useAppStore.subscribe((state, previous) => {
-    if (state.activeView !== previous.activeView) {
+    if (state.activeView !== previous.activeView || !current()) {
       endSharedBotPendingOpen()
     }
   })
@@ -113,6 +118,7 @@ export function rememberSharedBotOpen(
     stopActivation()
     stopStore()
   }
+  set(target)
   check()
   return true
 }

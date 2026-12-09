@@ -16,6 +16,8 @@ import {
 } from '../../../../shared/workspace/identity/person-workspace-key'
 import { useAppStore } from '@/store'
 import { toast } from 'sonner'
+import { worktreeCreationOwnershipGeneration } from '@/lib/workspace/creation/worktree-creation-ownership-generation'
+import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface-state'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
 import { cn } from '@/lib/class-names'
@@ -40,7 +42,10 @@ import { revealBotUpNext } from './bot-up-next-reveal'
 import { setBotPurpose } from './bot-purpose-cache'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { BotShareMark, useBotShareLine } from './sharing/BotShareMark'
-import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import {
+  sharedBotHostOf,
+  useSharedBotHostOf
+} from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { BotTeamShareDialogHost } from './team-share/BotTeamShareDialogHost'
 import { useBotPanelSharing } from './team-share/use-bot-panel-sharing'
 
@@ -226,7 +231,24 @@ export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
     return true
   }
   const click = rowOpenClick
-  startSidebarHomeOpen(bot, onOpened, () => click === rowOpenClick)
+  if (!sharedBotHostOf(bot.hostId)) {
+    startSidebarHomeOpen(bot, onOpened, () => click === rowOpenClick)
+    return true
+  }
+  const state = useAppStore.getState()
+  if (selectWorktreeCreationSurfaceShown(state) && !state.getKnownWorktreeById(home, bot.hostId)) {
+    return false
+  }
+  const generation = worktreeCreationOwnershipGeneration()
+  startSidebarHomeOpen(bot, onOpened, () => {
+    const now = useAppStore.getState()
+    return (
+      click === rowOpenClick &&
+      worktreeCreationOwnershipGeneration() === generation &&
+      now.activeView === state.activeView &&
+      (now.activeWorktreeId === state.activeWorktreeId || now.activeWorktreeId === home)
+    )
+  })
   return true
 }
 

@@ -232,7 +232,9 @@ registerWorkspaceHttpLinkBrowserOpener(async (request) => {
     ) {
       const { showLinkOpenInGroupRefusedToast } =
         await import('@/components/terminal-pane/links/files/terminal-file-open-in-group-toast')
-      showLinkOpenInGroupRefusedToast()
+      if (request.linkContext.canContinue?.() !== false) {
+        showLinkOpenInGroupRefusedToast()
+      }
     }
     return outcome.status === 'opened' ? outcome.result.browserPageId : null
   }

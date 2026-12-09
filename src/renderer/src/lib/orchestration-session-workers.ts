@@ -135,15 +135,15 @@ async function readFeed(feed: Feed): Promise<void> {
     }
   } finally {
     feed.reading = false
-    // Disposed while reading: a removed chat polls no more.
-    const disposed = feeds.get(feedKey(feed.target, feed.sessionId)) !== feed
-    if (disposed) {
-      feed.rereadQueued = false
-    } else if (feed.rereadQueued) {
-      feed.rereadQueued = false
-      void readFeed(feed)
-    } else {
-      schedule(feed)
+    const queued = feed.rereadQueued
+    feed.rereadQueued = false
+    // Disposed feeds and feeds without viewers must not reread after their current request.
+    if (feeds.get(feedKey(feed.target, feed.sessionId)) === feed) {
+      if (queued && feed.listeners.size > 0) {
+        void readFeed(feed)
+      } else {
+        schedule(feed)
+      }
     }
   }
 }

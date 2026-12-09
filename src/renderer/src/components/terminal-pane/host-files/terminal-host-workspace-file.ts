@@ -1,5 +1,7 @@
 import { callHostRoute } from '@/runtime/rpc/calls/host-route-call'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { useAppStore } from '@/store/index'
+import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface-state'
 import {
   hostRouteForAuthority,
   runtimeTargetEnvironmentId
@@ -155,7 +157,7 @@ export function isHostWorkspaceRoot(
 
 /** A host-resolved workspace root, such as `~/proj` from a paired pane, switches to it like an absolute root link. */
 export function revealHostWorkspaceRoot(file: HostWorkspaceFile): void {
-  if (isHostWorkspaceRoot(file)) {
+  if (isHostWorkspaceRoot(file) && !selectWorktreeCreationSurfaceShown(useAppStore.getState())) {
     activateAndRevealWorkspace(file.worktreeId, { executionHostId: file.executionHostId })
   }
 }

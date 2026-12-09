@@ -266,6 +266,7 @@ export async function openWorkspaceBrowserTab(
       ),
       ...(destination ? { profileId: destination.sessionProfileId } : {}),
       ...(request.linkContext ? { isCurrentRequest: request.linkContext.isCurrentRequest } : {}),
+      ...(request.linkContext?.canContinue ? { canContinue: request.linkContext.canContinue } : {}),
       initialNavigationSignal: request.linkContext?.initialNavigationSignal,
       ...(destination
         ? {

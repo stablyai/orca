@@ -1,7 +1,11 @@
 import { useAppStore } from '@/store/index'
-import { activateAndRevealWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
+import {
+  activateAndRevealWorkspaceWithOutcome,
+  activateAndRevealWorktree
+} from '@/lib/workspace/activation/worktree-activation'
 import { getRelativePathInsideRoot } from '@/lib/path'
 import { isWorkspaceSelected } from '@/lib/workspace/ownership/active-workspace-host'
+import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface-state'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -12,6 +16,25 @@ import {
   type HostWorkspaceFile
 } from '../../host-files/terminal-host-workspace-file'
 import type { FileOpenFailure } from './terminal-file-open-failure'
+import type { WorktreeRootPathLink } from './terminal-worktree-path-link'
+
+export async function openKnownWorktreeRoot(
+  root: WorktreeRootPathLink,
+  isCurrentRequest: () => boolean,
+  refuseEditorGroup: () => boolean
+): Promise<void> {
+  // Coalesce provider and fallback clicks before switching without remote stat or auth.
+  await Promise.resolve()
+  if (
+    !isCurrentRequest() ||
+    (root.executionHostId !== LOCAL_EXECUTION_HOST_ID &&
+      selectWorktreeCreationSurfaceShown(useAppStore.getState())) ||
+    refuseEditorGroup()
+  ) {
+    return
+  }
+  activateAndRevealWorktree(root.id, { executionHostId: root.executionHostId })
+}
 
 /** The explorer only reveals inside the worktree it shows, so switch to the folder's owner first. */
 function revealFolderInWorktree(
@@ -20,8 +43,13 @@ function revealFolderInWorktree(
   folderPath: string,
   onFailure: (failure: FileOpenFailure) => void
 ): void {
+  const state = useAppStore.getState()
+  // Activation would dismiss creation before the Explorer store guard could see it.
+  if (selectWorktreeCreationSurfaceShown(state)) {
+    return
+  }
   // Why the host too: workspace IDs repeat across hosts, so a same-ID local twin is not the owner.
-  if (!isWorkspaceSelected(useAppStore.getState(), { worktreeId, executionHostId })) {
+  if (!isWorkspaceSelected(state, { worktreeId, executionHostId })) {
     const outcome = activateAndRevealWorkspaceWithOutcome(worktreeId, { executionHostId })
     if ('refused' in outcome) {
       // Why: a blocked folder workspace already said why; a second toast would repeat it.
@@ -41,12 +69,20 @@ type FolderOpenArgs = {
   hostWorkspaceFile: HostWorkspaceFile | null
   sourceHostId: ExecutionHostId
   openWithSystemDefault: boolean
+  refuseEditorGroup?: () => boolean
   onFailure: (failure: FileOpenFailure) => void
 }
 
 /** A folder opens with the OS where it is local; otherwise it is revealed in the worktree that owns it. */
 export async function openDetectedFolder(args: FolderOpenArgs): Promise<void> {
   const { folderPath, hostWorkspaceFile, onFailure } = args
+  if (
+    args.refuseEditorGroup &&
+    ((!args.openWithSystemDefault && selectWorktreeCreationSurfaceShown(useAppStore.getState())) ||
+      args.refuseEditorGroup())
+  ) {
+    return
+  }
   if (args.openWithSystemDefault) {
     let opened = false
     try {
@@ -77,5 +113,7 @@ export async function openDetectedFolder(args: FolderOpenArgs): Promise<void> {
     revealFolderInWorktree(args.worktreeId, args.sourceHostId, folderPath, onFailure)
     return
   }
-  onFailure({ verdict: 'unavailable' })
+  if (!selectWorktreeCreationSurfaceShown(useAppStore.getState())) {
+    onFailure({ verdict: 'unavailable' })
+  }
 }
