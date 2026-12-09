@@ -29,7 +29,6 @@ jobs:
               ['computer-task-benchmark', 'computer-task-benchmark.yml'],
               ['computer-macos-native', 'computer-macos-native.yml'],
               ['performance-contracts', 'performance-contracts.yml'],
-              ['pr-test-loc', 'pr-test-loc.yml'],
               ['windows-typecheck-parity', 'windows-typecheck-parity.yml'],
               ['docs-pr', 'docs.yml'],
               ['cloud-verify-refs/pull', 'cloud-verify.yml', '/merge'],
