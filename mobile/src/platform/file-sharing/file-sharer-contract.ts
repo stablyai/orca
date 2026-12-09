@@ -7,6 +7,8 @@ export type ShareableFile =
 // cancel stops a download the user walked away from, so no share sheet opens over the next screen.
 export type FileSharer = {
   share: (file: ShareableFile) => Promise<void>
+  /** Keeps the file on the phone; false where the phone could only offer its share sheet. */
+  save: (file: ShareableFile) => Promise<boolean>
   cancel: () => void
 }
 

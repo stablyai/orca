@@ -1414,7 +1414,8 @@
       "download": "Herunterladen",
       "downloadFailed": "{{name}} konnte nicht heruntergeladen werden",
       "missing": "Diese Datei ist nicht mehr vorhanden",
-      "folder": "Ordner können nicht heruntergeladen werden"
+      "folder": "Ordner können nicht heruntergeladen werden",
+      "saved": "{{name}} gespeichert"
     }
   },
   "common": {

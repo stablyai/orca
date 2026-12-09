@@ -73,6 +73,8 @@ export type NativeVerbs = {
   cancelDocument: () => Promise<void>
   canShareFiles: boolean
   shareFile: (params: BridgeFileShareParams) => Promise<void>
+  /** False where the phone could only offer its share sheet. */
+  saveFile: (params: BridgeFileShareParams) => Promise<boolean>
   cancelFileShare: () => Promise<void>
   canActOnImages: boolean
   stageImage: (offset: number, base64: string) => Promise<void>
@@ -221,6 +223,9 @@ export function useNativeVerbs(): NativeVerbs {
       shareFile: async (params) => {
         await call('native.file.share', { action: 'open', ...params }, fileShareResultSchema)
       },
+      saveFile: async (params) =>
+        (await call('native.file.share', { action: 'save', ...params }, fileShareResultSchema))
+          .saved === true,
       cancelFileShare: async () => {
         await call('native.file.share', { action: 'cancel' }, fileShareResultSchema)
       },

@@ -1457,7 +1457,8 @@
       "download": "Baixar",
       "downloadFailed": "Não foi possível baixar {{name}}",
       "missing": "Este arquivo não existe mais",
-      "folder": "Não é possível baixar pastas"
+      "folder": "Não é possível baixar pastas",
+      "saved": "{{name}} salvo"
     }
   },
   "common": {

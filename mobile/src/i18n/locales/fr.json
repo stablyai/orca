@@ -1457,7 +1457,8 @@
       "download": "Télécharger",
       "downloadFailed": "Impossible de télécharger {{name}}",
       "missing": "Ce fichier n’existe plus",
-      "folder": "Les dossiers ne peuvent pas être téléchargés"
+      "folder": "Les dossiers ne peuvent pas être téléchargés",
+      "saved": "{{name}} enregistré"
     }
   },
   "common": {

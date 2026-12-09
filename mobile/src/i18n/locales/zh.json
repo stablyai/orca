@@ -1396,7 +1396,8 @@
       "download": "下载",
       "downloadFailed": "无法下载 {{name}}",
       "missing": "此文件已不存在",
-      "folder": "文件夹无法下载"
+      "folder": "文件夹无法下载",
+      "saved": "已保存 {{name}}"
     }
   },
   "common": {

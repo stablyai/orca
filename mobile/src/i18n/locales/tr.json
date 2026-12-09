@@ -1414,7 +1414,8 @@
       "download": "İndir",
       "downloadFailed": "{{name}} indirilemedi",
       "missing": "Bu dosya artık mevcut değil",
-      "folder": "Klasörler indirilemez"
+      "folder": "Klasörler indirilemez",
+      "saved": "{{name}} kaydedildi"
     }
   },
   "common": {

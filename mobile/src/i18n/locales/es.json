@@ -1457,7 +1457,8 @@
       "download": "Descargar",
       "downloadFailed": "No se pudo descargar {{name}}",
       "missing": "Este archivo ya no existe",
-      "folder": "Las carpetas no se pueden descargar"
+      "folder": "Las carpetas no se pueden descargar",
+      "saved": "{{name}} guardado"
     }
   },
   "common": {

@@ -1408,7 +1408,8 @@
       "download": "下載",
       "downloadFailed": "無法下載 {{name}}",
       "missing": "此檔案已不存在",
-      "folder": "資料夾無法下載"
+      "folder": "資料夾無法下載",
+      "saved": "已儲存 {{name}}"
     }
   },
   "common": {

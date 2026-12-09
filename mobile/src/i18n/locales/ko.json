@@ -1410,7 +1410,8 @@
       "download": "다운로드",
       "downloadFailed": "{{name}}을(를) 다운로드할 수 없습니다",
       "missing": "이 파일은 더 이상 존재하지 않습니다",
-      "folder": "폴더는 다운로드할 수 없습니다"
+      "folder": "폴더는 다운로드할 수 없습니다",
+      "saved": "{{name}} 저장됨"
     }
   },
   "common": {

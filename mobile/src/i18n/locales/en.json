@@ -4740,7 +4740,8 @@
       "folder": "Folders can’t be downloaded",
       "missing": "This file is no longer there",
       "downloadFailed": "Couldn’t download {{name}}",
-      "download": "Download"
+      "download": "Download",
+      "saved": "Saved {{name}}"
     }
   },
   "sourceControl": {

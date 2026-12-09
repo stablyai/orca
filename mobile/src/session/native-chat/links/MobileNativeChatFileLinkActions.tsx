@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Download, FileText, Link } from 'lucide-react-native'
+import { Download, FileText, Link, Share } from 'lucide-react-native'
 import { getRuntimePathBasename } from '../../../../../src/shared/file-access/cross-platform-path'
 import { MobileMarkdownLinksContext } from '../../../components/markdown/links/mobile-markdown-links-context'
 import { splitFilePathLineSuffix } from '../../../components/markdown/links/markdown-file-path-detection'
@@ -7,6 +7,8 @@ import {
   ActionSheetModal,
   type ActionSheetAction
 } from '../../../components/sheets/ActionSheetModal'
+import { TransientToast, useTransientToast } from '../../../components/feedback/TransientToast'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../../platform/clipboard/clipboard'
 import { useFileSharer } from '../../../platform/file-sharing/file-sharer'
@@ -23,10 +25,10 @@ type Props = {
   children: ReactNode
 }
 
-type Shown = { pathText: string; downloading: boolean; error: string | null }
+type Shown = { pathText: string; busy: 'save' | 'share' | null; error: string | null }
 
-/** Gives the chat its file opener, and a held file link its sheet: open it, download it to the phone,
- *  or copy its path. */
+/** Gives the chat its file opener, and a held file link its sheet: open it, save it to the phone,
+ *  share it, or copy its path. */
 export function MobileNativeChatFileLinkActions({
   onOpenFile,
   children
@@ -36,6 +38,8 @@ export function MobileNativeChatFileLinkActions({
   const resolveShareableFile = useContext(MobileMarkdownLinksContext)?.resolveShareableFile
   const clipboard = useClipboardWriter()
   const [shown, setShown] = useState<Shown | null>(null)
+  const { message, showToast } = useTransientToast()
+  const insets = useSafeAreaInsets()
   // The download in flight; closing the sheet drops it so no share sheet opens later.
   const attemptRef = useRef<object | null>(null)
   const sharerRef = useRef(sharer)
@@ -52,7 +56,7 @@ export function MobileNativeChatFileLinkActions({
 
   const openMenu = useCallback((pathText: string) => {
     triggerMediumImpact()
-    setShown({ pathText, downloading: false, error: null })
+    setShown({ pathText, busy: null, error: null })
   }, [])
   const close = () => {
     abandon()
@@ -62,20 +66,29 @@ export function MobileNativeChatFileLinkActions({
   const path = shown ? splitFilePathLineSuffix(shown.pathText).path : ''
   const name = getRuntimePathBasename(path) || path
 
-  const download = (pathText: string) => {
+  // Save keeps the file on the phone; share hands it to the system share sheet.
+  const deliver = (pathText: string, how: 'save' | 'share') => {
     if (!sharer || !resolveShareableFile || attemptRef.current) {
       return
     }
     const attempt = {}
     attemptRef.current = attempt
-    setShown({ pathText, downloading: true, error: null })
+    setShown({ pathText, busy: how, error: null })
     void resolveShareableFile(pathText)
-      .then((file) => (attemptRef.current === attempt ? sharer.share(file) : undefined))
+      .then((file) => {
+        if (attemptRef.current !== attempt) {
+          return false
+        }
+        return how === 'save' ? sharer.save(file) : sharer.share(file).then(() => false)
+      })
       .then(
-        () => {
+        (saved) => {
           if (attemptRef.current === attempt) {
             attemptRef.current = null
             setShown(null)
+            if (saved) {
+              showToast(t('chat.fileLinkActions.saved', 'Saved {{name}}', { name }))
+            }
           }
         },
         (error: unknown) => {
@@ -85,7 +98,7 @@ export function MobileNativeChatFileLinkActions({
           }
           attemptRef.current = null
           triggerError()
-          setShown({ pathText, downloading: false, error: downloadErrorMessage(error) })
+          setShown({ pathText, busy: null, error: downloadErrorMessage(error) })
         }
       )
   }
@@ -120,12 +133,20 @@ export function MobileNativeChatFileLinkActions({
                 id: 'download',
                 label: t('chat.fileLinkActions.download', 'Download'),
                 icon: Download,
-                loading: shown.downloading,
+                loading: shown.busy === 'save',
                 hint: shown.error ?? undefined,
                 hintLines: 3,
-                // Stays up until the phone's share sheet is, or to say why it isn't.
+                // Stays up until the file is saved, or to say why it isn't.
                 skipAutoClose: true,
-                onPress: () => download(shown.pathText)
+                onPress: () => deliver(shown.pathText, 'save')
+              },
+              {
+                id: 'share',
+                label: t('files.fileExplorerRowActions.share', 'Share'),
+                icon: Share,
+                loading: shown.busy === 'share',
+                skipAutoClose: true,
+                onPress: () => deliver(shown.pathText, 'share')
               }
             ]
           : []),
@@ -144,6 +165,8 @@ export function MobileNativeChatFileLinkActions({
         {children}
       </MobileNativeChatFileLinkMenuContext>
       <ActionSheetModal visible={shown !== null} title={name} actions={actions} onClose={close} />
+      {/* Clears the composer's first row. */}
+      <TransientToast message={message} bottomInset={insets.bottom} lift={72} />
     </MobileNativeChatOpenFileContext>
   )
 }
