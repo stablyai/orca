@@ -107,6 +107,8 @@ declare module 'orca' {
     "shell.openExternal": { params: { url: string }; result: { opened: boolean; reason?: "cancelled" | "consent-unavailable" } }
     /** Offers data (a string or ArrayBuffer, up to 64 MiB) in Orca's save dialog; the plugin never learns the path. Needs a click or key press in the frame; desktop app only. */
     "files.saveAs": { params: { suggestedName?: string; mimeType?: string; data: string | ArrayBuffer }; result: { status: "saved" | "cancelled" } }
+    /** Reads the creation time of a local Native Chat by its Orca session id, in Unix milliseconds. If the session is unknown, unavailable, remote or in WSL, returns { createdAt: null }. This does not report message activity or unread state. */
+    "agent.readSessionActivity": { params: { orcaSessionId: string }; result: { createdAt: number | null } }
     /** Asks the plugin's own worker to run the handler it registered with `orca.panels.handle(name)`, starting the worker if needed; resolves with what the handler returned. `unknown_method` when no handler has that name. */
     "plugin.request": { params: { name: string; input?: JsonValue; timeoutMs?: number }; result: { output: JsonValue } }
     /** The agents in the focused workspace, or in the one `workspaceId` names (rejected when no workspace has it): their terminal, title, agent kind, status, session and dispatched task. `agent.status.changed` reports each change after. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent. */

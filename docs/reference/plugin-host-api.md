@@ -27,7 +27,7 @@ Methods whose capability is `none` need no capability but still need the plugin 
 | [`settings.set`](#settingsset) | `settings:own` | worker, panel, editor | yes | 1.0 | Writes one setting the plugin owns. |
 | [`shell.openExternal`](#shellopenexternal) | none | panel, editor | no | 1.1 | Opens an http:, https: or mailto: URL in the default browser. Needs a click or key press in the frame; desktop app only. Orca asks the person before an http(s) host the plugin was not allowed; `opened` is false if they cancel. |
 | [`files.saveAs`](#filessaveas) | none | panel, editor | yes | 1.1 | Offers data (a string or ArrayBuffer, up to 64 MiB) in Orca's save dialog; the plugin never learns the path. Needs a click or key press in the frame; desktop app only. |
-| [`agent.readSessionActivity`](#agentreadsessionactivity) | `agent:read` | worker, panel, editor | no | 1.11 | Reads the creation time of a local Native Chat by its Orca session id. Unknown, unavailable and remote sessions return null. This does not report message activity or unread state. |
+| [`agent.readSessionActivity`](#agentreadsessionactivity) | `agent:read` | worker, panel, editor | no | 1.11 | Reads the creation time of a local Native Chat by its Orca session id, in Unix milliseconds. If the session is unknown, unavailable, remote or in WSL, returns { createdAt: null }. This does not report message activity or unread state. |
 | [`plugin.request`](#pluginrequest) | none | panel, editor | no | 1.2 | Asks the plugin's own worker to run the handler it registered with `orca.panels.handle(name)`, starting the worker if needed; resolves with what the handler returned. `unknown_method` when no handler has that name. |
 | [`agents.list`](#agentslist) | `agent:read` | worker, panel, editor | no | 1.2 (`workspaceId`: 1.10) | The agents in the focused workspace, or in the one `workspaceId` names (rejected when no workspace has it): their terminal, title, agent kind, status, session and dispatched task. `agent.status.changed` reports each change after. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent. |
 | [`events.subscribe`](#eventssubscribe) | none | panel, editor | no | 1.2 | Delivers a workspace, agent or editor event to this panel as `orca.on(event)`; needs the event's read capability, when it has one. The frame APIs call it for you. |
@@ -178,7 +178,7 @@ Offers data (a string or ArrayBuffer, up to 64 MiB) in Orca's save dialog; the p
 
 ### `agent.readSessionActivity`
 
-Reads the creation time of a local Native Chat by its Orca session id. Unknown, unavailable and remote sessions return null. This does not report message activity or unread state.
+Reads the creation time of a local Native Chat by its Orca session id, in Unix milliseconds. If the session is unknown, unavailable, remote or in WSL, returns { createdAt: null }. This does not report message activity or unread state.
 
 ```ts
 (params: { orcaSessionId: string }) => { createdAt: number | null }

@@ -124,7 +124,7 @@ declare module 'orca/host' {
       result: { status: "saved" | "cancelled" }
       surfaces: "panel" | "editor"
     }
-    /** Reads the creation time of a local Native Chat by its Orca session id. Unknown, unavailable and remote sessions return null. This does not report message activity or unread state. Since host API 1.11. */
+    /** Reads the creation time of a local Native Chat by its Orca session id, in Unix milliseconds. If the session is unknown, unavailable, remote or in WSL, returns { createdAt: null }. This does not report message activity or unread state. Since host API 1.11. */
     "agent.readSessionActivity": {
       params: { orcaSessionId: string }
       result: { createdAt: number | null }

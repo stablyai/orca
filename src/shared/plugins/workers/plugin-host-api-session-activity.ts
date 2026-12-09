@@ -8,7 +8,7 @@ export const PLUGIN_HOST_API_1_11_SINCE = '1.4.301'
 export const PLUGIN_SESSION_ACTIVITY_API = {
   'agent.readSessionActivity': spec({
     summary:
-      'Reads the creation time of a local Native Chat by its Orca session id. Unknown, unavailable and remote sessions return null. This does not report message activity or unread state.',
+      'Reads the creation time of a local Native Chat by its Orca session id, in Unix milliseconds. If the session is unknown, unavailable, remote or in WSL, returns { createdAt: null }. This does not report message activity or unread state.',
     since: 11,
     scope: 'any-workspace',
     capability: 'agent:read',

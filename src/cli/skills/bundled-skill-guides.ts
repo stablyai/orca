@@ -3816,7 +3816,7 @@ const ORCA_PLUGIN_AUTHORING_HOST_API_REFERENCE_MARKDOWN = [
   "  `(params: { url: string }) => { opened: boolean; reason?: \"cancelled\" | \"consent-unavailable\" }`",
   "- `files.saveAs` (no capability; panel, editor; since 1.1; needs a user gesture): Offers data (a string or ArrayBuffer, up to 64 MiB) in Orca's save dialog; the plugin never learns the path. Needs a click or key press in the frame; desktop app only.",
   "  `(params: { suggestedName?: string; mimeType?: string; data: string | ArrayBuffer }) => { status: \"saved\" | \"cancelled\" }`",
-  "- `agent.readSessionActivity` (capability `agent:read`; worker, panel, editor; since 1.11): Reads the creation time of a local Native Chat by its Orca session id. Unknown, unavailable and remote sessions return null. This does not report message activity or unread state.",
+  "- `agent.readSessionActivity` (capability `agent:read`; worker, panel, editor; since 1.11): Reads the creation time of a local Native Chat by its Orca session id, in Unix milliseconds. If the session is unknown, unavailable, remote or in WSL, returns { createdAt: null }. This does not report message activity or unread state.",
   "  `(params: { orcaSessionId: string }) => { createdAt: number | null }`",
   "- `plugin.request` (no capability; panel, editor; since 1.2): Asks the plugin's own worker to run the handler it registered with `orca.panels.handle(name)`, starting the worker if needed; resolves with what the handler returned. `unknown_method` when no handler has that name.",
   "  `(params: { name: string; input?: JSON; timeoutMs?: number }) => { output: JSON }`",
