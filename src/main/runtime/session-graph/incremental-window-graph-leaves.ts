@@ -1,6 +1,7 @@
 // Per-leaf helpers for the incremental window-graph install path.
 
 import type { RuntimeSyncedLeaf } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { WorkspacePartitionedMap } from '../terminal/identity/workspace-partitioned-map'
 import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
 import type { ComposedGraphDelta } from '../terminal/surface/incremental-main-surface-composer'
 import type { LeafRecordReuse } from './unchanged-leaf-record'
@@ -36,6 +37,39 @@ export function collectIncrementalCandidateLeaves(
     }
   }
   return candidateLeaves
+}
+
+/** Order only the bound candidate keys in canonical leaf order without scanning all leaves. */
+export function orderUpsertedPtyKeys(
+  upsertedRecords: ReadonlyMap<string, RuntimeLeafRecord>,
+  leavesAfter: ReadonlyMap<string, RuntimeLeafRecord>,
+  graphDelta: ComposedGraphDelta,
+  getLeafKey: (tabId: string, leafId: string) => string
+): Iterable<string> {
+  if (!(leavesAfter instanceof WorkspacePartitionedMap)) {
+    return graphDelta.canonicalLeaves
+      .map((entry) => getLeafKey(entry.tabId, entry.leafId))
+      .filter((key) => upsertedRecords.has(key))
+  }
+  const positioned: { key: string; slot: number; index: number }[] = []
+  for (const key of upsertedRecords.keys()) {
+    const leaf = leavesAfter.get(key)
+    if (!leaf?.ptyId) {
+      continue
+    }
+    const order = leavesAfter.orderKeyOf(key)
+    if (!order) {
+      return graphDelta.canonicalLeaves
+        .map((entry) => getLeafKey(entry.tabId, entry.leafId))
+        .filter((candidate) => upsertedRecords.has(candidate))
+    }
+    positioned.push({ key, slot: order.slot, index: order.index })
+  }
+  if (positioned.length <= 1) {
+    return positioned.map((entry) => entry.key)
+  }
+  positioned.sort((a, b) => (a.slot !== b.slot ? a.slot - b.slot : a.index - b.index))
+  return positioned.map((entry) => entry.key)
 }
 
 /** Builds a leavesByPtyId map from only the installed copies of candidate leaf keys. */

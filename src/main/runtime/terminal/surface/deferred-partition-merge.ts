@@ -249,3 +249,16 @@ export function buildPendingMerge(
     ...(viewDeltaKeys ? { viewDeltaKeys } : {})
   }
 }
+
+/** Read one workspace's saved editor drafts without materializing pending full-partition map copies. */
+export function editorDraftsFromPartitionLoad(
+  load: PartitionLoad,
+  key: string
+): DesktopLayoutView['editorDrafts'][string] | undefined {
+  if (load.pending) {
+    return load.pending.byKey.has(key)
+      ? load.pending.byKey.get(key)?.editorDrafts
+      : load.pending.baseLoaded.desktopView.editorDrafts[key]
+  }
+  return load.loaded.desktopView.editorDrafts[key]
+}

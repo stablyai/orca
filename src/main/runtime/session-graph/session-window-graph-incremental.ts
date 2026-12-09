@@ -175,10 +175,16 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
       ptysById: this.ptysById,
       leafRecordReuse: this.leafRecordReuse,
       getLeafKey: (tabId, leafId) => this.getLeafKey(tabId, leafId),
-      patchTabs: (upsertTabs, removedTabIds, canonicalTabs) =>
-        this.terminalIdentity.patchTabs(upsertTabs, removedTabIds, canonicalTabs),
-      patchLeaves: (upserts, removedKeys, processless, canonicalLeaves) =>
-        this.terminalIdentity.patchLeaves(upserts, removedKeys, processless, canonicalLeaves),
+      patchTabs: (upsertTabs, removedTabIds, canonicalTabs, workspaceScope) =>
+        this.terminalIdentity.patchTabs(upsertTabs, removedTabIds, canonicalTabs, workspaceScope),
+      patchLeaves: (upserts, removedKeys, processless, canonicalLeaves, workspaceScope) =>
+        this.terminalIdentity.patchLeaves(
+          upserts,
+          removedKeys,
+          processless,
+          canonicalLeaves,
+          workspaceScope
+        ),
       setLeavesByPtyId: (next) => {
         this.leavesByPtyId = next
       },

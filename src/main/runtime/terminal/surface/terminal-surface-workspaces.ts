@@ -21,6 +21,7 @@ import {
   toRuntimeSyncedLeaves,
   type CachedSurfaceEntry
 } from './terminal-surface-spill'
+import { buildAssembledWorkspaceSurfaces } from './terminal-surface-assembled'
 
 export { collectWorkspacePaneFacts, projectWorkspaceSurfaces, toRuntimeSyncedLeaves }
 
@@ -228,12 +229,7 @@ export function assembleWorkspaceSurfaces(shares: readonly WorkspaceSurfaces[]):
   worktreeIds: ReadonlySet<string>
   paneFacts: ReadonlyMap<string, MainPaneFacts>
 } {
-  return {
-    tabs: shares.flatMap((share) => share.tabs),
-    leaves: shares.flatMap((share) => share.leaves),
-    worktreeIds: new Set(shares.map((share) => share.worktreeId)),
-    paneFacts: new Map(shares.flatMap((share) => share.paneFacts))
-  }
+  return buildAssembledWorkspaceSurfaces(shares)
 }
 
 export function sameRoutes(

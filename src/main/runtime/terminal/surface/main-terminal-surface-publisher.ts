@@ -16,6 +16,7 @@ import type {
 import type { MainSessionTabRows } from '../../session-tabs/layout/main-session-tab-rows'
 import { withMainTabOrder } from '../../session-tabs/layout/main-session-tab-order'
 import { TerminalSurfaceIndex, type MainTerminalSurfaces } from './terminal-surface-index'
+import { findAssembledLeaf } from './terminal-surface-assembled'
 import { IncrementalMainSurfaceComposer } from './incremental-main-surface-composer'
 import { MainOwnedSessionRows } from './main-owned-session-rows'
 import { verifyScheduledMainSurfaces } from './terminal-surface-oracle'
@@ -170,9 +171,16 @@ export class MainSurfacePublisher {
   /** Return the main-owned binding; start/failure/sleep status prevents treating its stored terminal as live. */
   paneOf(tabId: string, leafId: string): MainPaneBinding | null {
     const surfaces = this.index.surfaces()
-    const pane = surfaces.leaves.find((leaf) => leaf.tabId === tabId && leaf.leafId === leafId)
     const facts = surfaces.paneFacts.get(`${tabId}::${leafId}`)
-    if (!pane || !facts) {
+    if (!facts) {
+      return null
+    }
+    const fastLeaf = findAssembledLeaf(surfaces, tabId, leafId)
+    const pane =
+      fastLeaf !== undefined
+        ? fastLeaf
+        : surfaces.leaves.find((leaf) => leaf.tabId === tabId && leaf.leafId === leafId)
+    if (!pane) {
       return null
     }
     const started = this.host.paneStartFact(`${tabId}:${leafId}`, facts.binding)

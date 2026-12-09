@@ -1,14 +1,18 @@
 // Maintains composed main-owned leaves incrementally across layout edits and mount/PTY changes.
 
 import type {
-  RuntimeSyncedLeaf,
   RuntimeSyncedTab,
   RuntimeSyncWindowGraph
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { BoundTerminal, MainTerminalSurfaces } from './terminal-surface-index'
+import { surfaceLeafCount } from './terminal-surface-assembled'
 import { isMainLayoutCacheOracleEnabled } from './layout-cache-oracle-gate'
 import { surfaceDeltaBetween, type MainSurfacesDelta } from './terminal-surface-splice'
+import {
+  buildIncrementalComposedGraph,
+  type ComposedGraphDelta
+} from './incremental-main-surface-delta'
 import {
   collectSurfaceDeltaKeys,
   composeMainTerminalSurfaces,
@@ -18,26 +22,11 @@ import {
   resolveMountedLeavesMap
 } from './main-terminal-surface-compose'
 
+export type { ComposedGraphDelta }
+
 type MountedLeaf = NonNullable<RuntimeSyncWindowGraph['mountedLeaves']>[number]
 type ComposedLeaf = RuntimeSyncWindowGraph['leaves'][number]
 type BoundLeaf = MainTerminalSurfaces['leaves'][number]
-
-export type ComposedGraphDelta = {
-  fromToken: symbol | null
-  toToken: symbol
-  incremental: boolean
-  mainWorktreeIds: ReadonlySet<string>
-  removedTabIds: readonly string[]
-  upsertTabs: readonly RuntimeSyncedTab[]
-  removedLeafKeys: readonly string[]
-  upsertLeaves: readonly RuntimeSyncedLeaf[]
-  tabsOrderChanged: boolean
-  leavesOrderChanged: boolean
-  canonicalTabs: readonly RuntimeSyncedTab[]
-  canonicalLeaves: readonly BoundLeaf[]
-  boundComposedLeaves: ReadonlyMap<string, RuntimeSyncedLeaf>
-  getComposedLeaf: (leafKey: string) => RuntimeSyncedLeaf | undefined
-}
 
 const composedGraphDeltas = new WeakMap<RuntimeSyncWindowGraph, ComposedGraphDelta>()
 
@@ -69,8 +58,6 @@ function collectMountedChanges(
     }
   }
 }
-
-const EMPTY_COMPOSED_LEAVES: ComposedLeaf[] = []
 
 export class IncrementalMainSurfaceComposer {
   private lastMain: MainTerminalSurfaces | null = null
@@ -180,6 +167,8 @@ export class IncrementalMainSurfaceComposer {
       leavesOrderChanged: false,
       canonicalTabs: main.tabs,
       canonicalLeaves: main.leaves,
+      getCanonicalTabs: () => main.tabs,
+      getCanonicalLeaves: () => main.leaves,
       boundComposedLeaves: this.boundComposedLeaves,
       getComposedLeaf: (leafKey) => this.composedByKey.get(leafKey)
     })
@@ -226,7 +215,7 @@ export class IncrementalMainSurfaceComposer {
 
     const verifyOracle =
       (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
-      main.leaves.length <= 256 &&
+      surfaceLeafCount(main) <= 256 &&
       isMainLayoutCacheOracleEnabled()
     const upsertLeaves: ComposedLeaf[] = []
     for (const key of candidateLeafKeys) {
@@ -257,43 +246,26 @@ export class IncrementalMainSurfaceComposer {
     this.lastToken = toToken
     this.lastMountedSnapshot = mountedSnapshot
 
-    const result: RuntimeSyncWindowGraph = {
-      ...graph,
-      tabs: [...main.tabs],
-      leaves: EMPTY_COMPOSED_LEAVES
-    }
-    let materializedLeaves: ComposedLeaf[] | null = null
-    Object.defineProperty(result, 'leaves', {
-      enumerable: true,
-      configurable: true,
-      get: () => {
-        if (materializedLeaves === null) {
-          materializedLeaves =
-            this.composeEpoch === myEpoch
-              ? main.leaves.map((bound) =>
-                  this.composedByKey.get(`${bound.tabId}::${bound.leafId}`)!
-                )
-              : composeMainTerminalSurfaces(graph, main, registered, exited, mountedSnapshot).leaves
-        }
-        return materializedLeaves
-      }
-    })
-    composedGraphDeltas.set(result, {
+    const { result, delta } = buildIncrementalComposedGraph({
+      graph,
+      main,
+      surfaceDelta,
       fromToken,
       toToken,
-      incremental: true,
-      mainWorktreeIds: main.worktreeIds,
+      isCurrentEpoch: () => this.composeEpoch === myEpoch,
+      composedByKey: this.composedByKey,
+      boundComposedLeaves: this.boundComposedLeaves,
+      registered,
+      exited,
+      mountedSnapshot,
       removedTabIds,
       upsertTabs,
       removedLeafKeys,
       upsertLeaves,
       tabsOrderChanged,
-      leavesOrderChanged,
-      canonicalTabs: main.tabs,
-      canonicalLeaves: main.leaves,
-      boundComposedLeaves: this.boundComposedLeaves,
-      getComposedLeaf: (leafKey) => this.composedByKey.get(leafKey)
+      leavesOrderChanged
     })
+    composedGraphDeltas.set(result, delta)
     return result
   }
 }
