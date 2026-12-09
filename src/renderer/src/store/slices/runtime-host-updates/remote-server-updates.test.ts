@@ -201,6 +201,23 @@ it('restarts a re-paired server from its own check, dropping the old pairing’s
   expect(state().remoteServerUpdates.has(HOST)).toBe(false)
 })
 
+it('checks a re-paired server on the release track the other rows were checked on', async () => {
+  const { state, publish, call } = setup()
+  publish(paired(1))
+  await state().refreshRemoteServerUpdates({ includePrerelease: true })
+  call.mockClear()
+
+  publish(paired(2))
+  await vi.waitFor(() =>
+    expect(call).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: 'updater.check',
+        params: expect.objectContaining({ includePrerelease: true })
+      })
+    )
+  )
+})
+
 it('records nothing more from an update whose server is re-paired while it runs', async () => {
   const { state, publish, call } = setup()
   publish(paired(1))

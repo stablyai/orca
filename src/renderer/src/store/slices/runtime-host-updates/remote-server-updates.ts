@@ -299,6 +299,8 @@ export const createRemoteServerUpdatesSlice: StateCreator<
     }
     set({ remoteServerUpdates: entries })
     if (restarted.length > 0) {
+      // The track the other rows were checked on, so Update installs what this row shows.
+      const checkOptions = get().remoteServerUpdateCheckOptions ?? undefined
       void window.api.updater
         .getVersion()
         .then((clientVersion) =>
@@ -307,7 +309,7 @@ export const createRemoteServerUpdatesSlice: StateCreator<
               replaceOwnEntry(
                 set,
                 placeholder,
-                await inspectRemoteServerUpdate(environment, clientVersion, transport)
+                await inspectRemoteServerUpdate(environment, clientVersion, transport, checkOptions)
               )
             )
           )
