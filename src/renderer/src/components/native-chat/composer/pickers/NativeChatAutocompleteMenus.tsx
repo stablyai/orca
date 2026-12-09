@@ -306,6 +306,7 @@ export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
   )
   const recent = Math.min(room?.recentCount ?? 0, bots)
   const fileCount = files.length - listed
+  const openFileEnd = listed + (mention.openFileCount ?? 0)
   const grouped = room?.withFiles === true && bots + room.unavailable.length > 0
   const botsHeaded = grouped || agentCount > 0 || recent > 0
   // Paused bots are listed in the Bots group too, so they keep its heading when no other bot matches.
@@ -378,9 +379,15 @@ export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
       <div className="flex flex-col gap-0.5">
         {files.slice(bots, listed).map((path, index) => option(path, index + bots))}
       </div>
-      {headed && files.length > listed ? <PickerGroupHeading kind="files" /> : null}
+      {openFileEnd > listed ? <PickerGroupHeading kind="openEditors" /> : null}
       <div className="flex flex-col gap-0.5">
-        {files.slice(listed).map((path, index) => option(path, index + listed))}
+        {files.slice(listed, openFileEnd).map((path, index) => option(path, index + listed))}
+      </div>
+      {(headed || openFileEnd > listed) && files.length > openFileEnd ? (
+        <PickerGroupHeading kind="files" />
+      ) : null}
+      <div className="flex flex-col gap-0.5">
+        {files.slice(openFileEnd).map((path, index) => option(path, index + openFileEnd))}
       </div>
       {statusText ? (
         <PickerStatus>

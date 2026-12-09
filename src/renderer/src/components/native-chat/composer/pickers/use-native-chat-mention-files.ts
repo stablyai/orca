@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store/index'
 import { useRuntimeFileListForWorktree } from '@/components/file-actions/quick-open/quick-open-file-list'
 import { rankQuickOpenFilesWithHistory } from '@/components/file-actions/quick-open/quick-open-history-ranking'
@@ -6,13 +7,15 @@ import { useQuickOpenHistory } from '@/lib/files/search/quick-open-file-history'
 import { chatWorkspaceByTabId as findTerminalTabWorktreeId } from '../../../../lib/agent-session/tab-identity/structured-chat-tab-index'
 import { useFileListWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { withFolderPaths } from '../../../../../../shared/quick-open/quick-open-folder-paths'
+import { nativeChatOpenFileMentionPaths } from './native-chat-open-file-mentions'
 
 const MENTION_FILE_LIMIT = 20
 const NO_FILES: readonly string[] = []
 
 export type NativeChatMentionFiles = {
-  /** Workspace-relative paths, best match first; a folder's ends in `/`. */
+  /** Open files first, then workspace results; external files are absolute, folders end in `/`. */
   files: readonly string[]
+  openFileCount?: number
   loading: boolean
   failed: boolean
 }
@@ -40,18 +43,33 @@ export function useNativeChatMentionFiles(args: {
     recentPaths: history
   })
   const failed = list.loadError !== null
+  const openFiles = useAppStore(
+    useShallow((state) =>
+      enabled ? nativeChatOpenFileMentionPaths(state, terminalTabId, worktreeId) : NO_FILES
+    )
+  )
 
-  return useMemo(
-    () => ({
-      files:
-        query === null
-          ? NO_FILES
-          : rankQuickOpenFilesWithHistory(query, withFolderPaths(list.files), history)
-              .slice(0, MENTION_FILE_LIMIT)
-              .map((item) => item.path),
+  return useMemo(() => {
+    if (query === null) {
+      return { files: NO_FILES, openFileCount: 0, loading: list.loading, failed }
+    }
+    const openMatches = rankQuickOpenFilesWithHistory(query, openFiles, history)
+      .slice(0, MENTION_FILE_LIMIT)
+      .map((item) => item.path)
+    const openPaths = new Set(openMatches)
+    const workspaceMatches = rankQuickOpenFilesWithHistory(
+      query,
+      withFolderPaths(list.files),
+      history
+    )
+      .filter((item) => !openPaths.has(item.path))
+      .slice(0, MENTION_FILE_LIMIT - openMatches.length)
+      .map((item) => item.path)
+    return {
+      files: [...openMatches, ...workspaceMatches],
+      openFileCount: openMatches.length,
       loading: list.loading,
       failed
-    }),
-    [failed, history, list.files, list.loading, query]
-  )
+    }
+  }, [failed, history, list.files, list.loading, openFiles, query])
 }

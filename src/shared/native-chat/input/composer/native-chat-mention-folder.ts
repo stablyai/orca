@@ -1,9 +1,15 @@
-import { relativePathInsideRoot } from '../../../file-access/cross-platform-path'
+import {
+  isRuntimePathAbsolute,
+  relativePathInsideRoot
+} from '../../../file-access/cross-platform-path'
 import { formatNativeChatFileReference } from './agent-image-paste'
 
-/** A picked workspace-relative path as the agent reads it from its own folder, when the chat runs
- *  in a workspace sub-folder (`folder`, workspace-relative, `/`-separated). */
+/** Read a workspace-relative pick from the chat's subfolder; external absolute picks stay intact. */
 export function mentionPathFromChatFolder(path: string, folder: string): string {
+  // Open editor tabs can live outside the workspace; an absolute reference already names its file.
+  if (isRuntimePathAbsolute(path)) {
+    return path
+  }
   const from = folder.split('/')
   const to = path.split('/')
   let shared = 0
@@ -14,7 +20,7 @@ export function mentionPathFromChatFolder(path: string, folder: string): string 
   return `${'../'.repeat(from.length - shared)}${to.slice(shared).join('/')}` || './'
 }
 
-/** The `@` reference for a picked workspace file in a chat its host runs in `launchDirectory`;
+/** The `@` reference for a picked file in a chat its host runs in `launchDirectory`;
  *  undefined when that folder is the workspace itself or outside it, keeping the default. */
 export function chatFolderFileReference(
   path: string,
