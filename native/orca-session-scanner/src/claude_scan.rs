@@ -21,6 +21,16 @@ const ISSUE_LIMIT: usize = 500;
 const PARSE_BATCH_SIZE: usize = 16;
 type ParsedTranscript = (Value, usize, bool);
 
+/// Node recounts late subagent transcripts for zero-message Claude parents on every cache hit.
+fn refreshed_subagent_count(file: &Transcript, mut row: Value) -> Value {
+    let is_journal =
+        crate::orca_journal::is_orca_journal_path(&file.path.to_string_lossy()).is_some();
+    if file.agent == "claude" && !is_journal && row["messageCount"].as_u64() == Some(0) {
+        row["subagentTranscriptCount"] = children(file).count().into();
+    }
+    row
+}
+
 #[derive(Default)]
 pub struct ClaudeScanner {
     titles: VecDeque<(String, Value)>,
@@ -798,7 +808,7 @@ impl ClaudeScanner {
             })
         {
             let entry = self.parsed.remove(index).expect("cached transcript");
-            let reply = (entry.3.clone(), 0, entry.4);
+            let reply = (refreshed_subagent_count(file, entry.3.clone()), 0, entry.4);
             self.parsed.push_back(entry);
             return Some(reply);
         }
@@ -806,7 +816,7 @@ impl ClaudeScanner {
             .persistent
             .as_ref()
             .and_then(|cache| cache.get(file, size));
-        cached.map(|row| (row, 0, false))
+        cached.map(|row| (refreshed_subagent_count(file, row), 0, false))
     }
 
     fn store_parse(&mut self, file: &Transcript, parsed: &ParsedTranscript) {
@@ -1652,5 +1662,37 @@ mod devin_cli_dir_tests {
             devin_cli_dir(None, os("/xdg"), os("/home/u")),
             Some(PathBuf::from("/xdg/devin/cli"))
         );
+    }
+}
+
+#[cfg(test)]
+mod subagent_recount_tests {
+    use super::*;
+
+    #[test]
+    fn zero_message_parent_hits_recount_late_subagents() {
+        let dir = std::env::temp_dir().join(format!("claude-recount-{}", uuid::Uuid::new_v4()));
+        let parent_path = dir.join("parent.jsonl");
+        let subagents = dir.join("parent").join("subagents");
+        std::fs::create_dir_all(&subagents).unwrap();
+        std::fs::write(subagents.join("agent-late.jsonl"), "{}\n").unwrap();
+        let file = Transcript {
+            path: parent_path,
+            modified: std::time::SystemTime::UNIX_EPOCH,
+            agent: "claude",
+            root: None,
+            revision: None,
+        };
+        let zero = refreshed_subagent_count(
+            &file,
+            json!({"messageCount": 0, "subagentTranscriptCount": 0}),
+        );
+        let busy = refreshed_subagent_count(
+            &file,
+            json!({"messageCount": 3, "subagentTranscriptCount": 0}),
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+        assert_eq!(zero["subagentTranscriptCount"], 1);
+        assert_eq!(busy["subagentTranscriptCount"], 0);
     }
 }
