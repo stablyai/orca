@@ -183,7 +183,10 @@ export async function migratePairedHostDeviceKey(args: {
     return null
   }
   await activateHostDeviceKey(args.hostId, existing, registered.deviceId)
-  await recordReportedDeviceLabel(args.hostId, registered.deviceId, deviceLabel)
+  // Older hosts ignore deviceLabel on idempotent pending-key retries; only cache completion if refresh is supported.
+  if (args.capabilities.includes(DEVICE_LABEL_REFRESH_RUNTIME_CAPABILITY)) {
+    await recordReportedDeviceLabel(args.hostId, registered.deviceId, deviceLabel)
+  }
   return registered
 }
 
