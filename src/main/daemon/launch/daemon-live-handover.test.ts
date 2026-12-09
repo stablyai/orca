@@ -396,5 +396,38 @@ describe.skipIf(process.platform === 'win32')(
         await incumbent.detach().catch(() => {})
       }
     })
+
+    it('clears the host-bound slice before returning fallback when the host closes during controller prep', async () => {
+      const bin = await resolveRustPtyHostBinary()
+      if (!bin) {
+        return
+      }
+      const dir = await mkdtemp(join(tmpdir(), 'orca-rpty-close-prep-'))
+      tempDirs.push(dir)
+      let selectedSlice: string | null = null
+      let killedDuringPrep = false
+      configureDetachedRustPtyHost(dir, {
+        onControllerChange: async ({ hostPid }) => {
+          if (hostPid !== null) {
+            selectedSlice = 'host-bound-slice'
+            if (!killedDuringPrep) {
+              killedDuringPrep = true
+              process.kill(hostPid, 'SIGKILL')
+              await new Promise((r) => setTimeout(r, 150))
+            }
+            return
+          }
+          selectedSlice = null
+        }
+      })
+      try {
+        const client = await getSharedRustPtyHostClient()
+        expect(client).toBeNull()
+        expect(killedDuringPrep).toBe(true)
+        expect(selectedSlice).toBeNull()
+      } finally {
+        await shutdownSharedRustPtyHostClient({ forceKill: true })
+      }
+    })
   }
 )

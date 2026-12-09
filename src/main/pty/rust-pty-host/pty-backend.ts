@@ -16,10 +16,8 @@ import { RustPtyHostClient, type RustPtySpawnOptions } from './rust-pty-host-cli
 
 export type UnifiedPtySpawnOptions = RustPtySpawnOptions & {
   name?: string
-  /** Reuse a host client resolved during spawn preparation to avoid duplicate launch probes. */
   preparedRustHost?: RustPtyHostClient | null
 }
-
 export type DetachedRustPtyHostOptions = {
   wrapLaunch?: RustPtyHostLaunchWrapper
   onControllerChange?: (c: {
@@ -53,6 +51,9 @@ function notifyHostControllerChange(
   return detachedHostOptions.onControllerChange?.({ hostPid, ...options })
 }
 
+const closeUnusedClient = (c: RustPtyHostClient | null) =>
+  (c?.isDetachedHost ? c.detach() : c?.shutdown({ skipRpc: true }))?.catch(() => {})
+
 function clearSharedClient(target: RustPtyHostClient | null): void {
   if (sharedClient === target) {
     sharedClient = null
@@ -70,13 +71,10 @@ export function configureDetachedRustPtyHost(
 
 export const commitDetachedRustPtyHostOwnership = async (): Promise<void> =>
   detachedHostOptions.commitHostOwnership?.()
-
 export const isDetachedRustPtyHostOwnedByAnotherDaemon = async (): Promise<boolean> =>
   (await detachedHostOptions.isOwnedByAnotherDaemon?.()) ?? false
-
 export const getActiveRustPtyHostClient = (): RustPtyHostClient | null =>
   sharedClient && !sharedClient.isClosed ? sharedClient : null
-
 export const hasActiveRustPtyHostClient = (): boolean =>
   sharedClient !== null && !sharedClient.isClosed
 
@@ -163,7 +161,8 @@ export async function getSharedRustPtyHostClient(): Promise<RustPtyHostClient | 
           commitOwner: client.isDetachedHost
         })
         if (client.isClosed || epoch !== shutdownEpoch) {
-          await (client.isDetachedHost ? client.detach() : client.shutdown({ skipRpc: true }))
+          await closeUnusedClient(client)
+          await notifyHostControllerChange(null)
           return null
         }
         failedBinaryUntil = 0
@@ -171,14 +170,10 @@ export async function getSharedRustPtyHostClient(): Promise<RustPtyHostClient | 
         return client
       } catch {
         reportedHostPid = null
-        if (client) {
-          if (client.isDetachedHost) {
-            await client.shutdownIfIdle().catch(() => {})
-          }
-          await (
-            client.isDetachedHost ? client.detach() : client.shutdown({ skipRpc: true })
-          ).catch(() => {})
+        if (client?.isDetachedHost) {
+          await client.shutdownIfIdle().catch(() => {})
         }
+        await closeUnusedClient(client)
       }
     }
     if (candidates.length > 0 && epoch === shutdownEpoch && !isBunStandaloneRuntime()) {
