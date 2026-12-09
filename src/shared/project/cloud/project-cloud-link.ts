@@ -223,55 +223,6 @@ export function adoptCloudProjectConfig(
   return changed ? { ...config, envVars, secretDeclarations: declarations } : null
 }
 
-export type CloudSyncedNames = NonNullable<ProjectCloudTarget['syncedNames']>
-
-/** What a successful sync leaves in Orca Cloud, by name: the base for the next sync's removals. */
-export function syncedNamesOf(desired: DesiredCloudProject): CloudSyncedNames {
-  return {
-    envVars: Object.keys(desired.envVars).sort(),
-    secrets: desired.secrets.map((secret) => secret.name).sort()
-  }
-}
-
-/**
- * A three-way sync over names. Remote names this desktop never synced (another admin added them)
- * join the desktop config first; names it synced and has since removed are dropped by the PATCH.
- * The desktop wins on every name it holds.
- */
-export function planCloudProjectSync(
-  project: Pick<Project, 'members' | 'sourceRepoIds' | 'config' | 'cloudTarget'>,
-  repos: RepoLookup,
-  remote: Pick<CloudProjectView, 'repos' | 'envVars' | 'secrets' | 'revision'>
-):
-  | {
-      ok: true
-      adopted: ProjectConfig | null
-      desired: DesiredCloudProject
-      patch: CloudProjectUpdateInput | null
-    }
-  | { ok: false; refusal: OrcaCloudProjectRefusal } {
-  const synced = new Set([
-    ...(project.cloudTarget?.syncedNames?.envVars ?? []),
-    ...(project.cloudTarget?.syncedNames?.secrets ?? [])
-  ])
-  const adopted = adoptCloudProjectConfig(project.config, {
-    envVars: Object.fromEntries(
-      Object.entries(remote.envVars).filter(([name]) => !synced.has(name))
-    ),
-    secrets: remote.secrets.filter((secret) => !synced.has(secret.name))
-  })
-  const resolved = desiredCloudProject({ ...project, config: adopted ?? project.config }, repos)
-  if (!resolved.ok) {
-    return resolved
-  }
-  return {
-    ok: true,
-    adopted,
-    desired: resolved.desired,
-    patch: cloudProjectPatch(resolved.desired, remote)
-  }
-}
-
 export function withOrcaCloudLink(
   target: ProjectCloudTarget | undefined,
   remote: Pick<CloudProjectView, 'id' | 'machineSize'>
@@ -291,7 +242,7 @@ export function withoutOrcaCloudLink(target: ProjectCloudTarget): ProjectCloudTa
   const {
     kind: _kind,
     projectId: _projectId,
-    syncedNames: _syncedNames,
+    synced: _synced,
     syncedRevision: _syncedRevision,
     ...rest
   } = target

@@ -11,9 +11,6 @@ import {
   desiredCloudProject,
   findLinkableCloudProject,
   orcaCloudProjectIdOf,
-  planCloudProjectSync,
-  syncedNamesOf,
-  type CloudSyncedNames,
   withOrcaCloudLink,
   withoutOrcaCloudLink
 } from '../../../shared/project/cloud/project-cloud-link'
@@ -28,6 +25,11 @@ import {
   HostedEnvironmentUserError
 } from '../environments/hosted-environment-http'
 import type { CloudProjectClient } from './cloud-project-client'
+import {
+  planCloudProjectSync,
+  syncedStateOf,
+  type CloudSyncedState
+} from '../../../shared/project/cloud/project-cloud-sync-plan'
 import { createCloudProjectVariables } from './cloud-project-variables'
 
 export type CloudProjectStore = {
@@ -187,7 +189,7 @@ export function createCloudProjectService(deps: {
           continue
         }
       }
-      recordSynced(project, plan.adopted, syncedNamesOf(plan.desired), revision)
+      recordSynced(project, plan.adopted, syncedStateOf(plan.desired), revision)
       return
     }
   }
@@ -195,7 +197,7 @@ export function createCloudProjectService(deps: {
   function recordSynced(
     project: Project,
     adopted: ProjectConfig | null,
-    syncedNames: CloudSyncedNames,
+    synced: CloudSyncedState,
     syncedRevision: number
   ): void {
     const current = deps.store.getProjects().find((entry) => entry.id === project.id)
@@ -205,11 +207,11 @@ export function createCloudProjectService(deps: {
       return
     }
     const unchanged =
-      JSON.stringify(target.syncedNames) === JSON.stringify(syncedNames) &&
+      JSON.stringify(target.synced) === JSON.stringify(synced) &&
       target.syncedRevision === syncedRevision
     if (adopted || !unchanged) {
       deps.store.updateProject(project.id, {
-        cloudTarget: { ...target, syncedNames, syncedRevision },
+        cloudTarget: { ...target, synced, syncedRevision },
         ...(adopted ? { config: adopted } : {})
       })
       deps.onProjectChanged()
