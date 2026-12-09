@@ -25,6 +25,7 @@ import type { WorkspaceOwnerRef } from '@/lib/workspace/ownership/resolve-owner'
 import { NO_OPEN_IN_APPLICATIONS } from '@/lib/files/os-open/open-in-application-selection'
 import { showOpenFailureToast } from './worktree-open-failure-toast'
 import type { OpenInApplication } from '../../../../../../shared/ui-chrome/ui-chrome-types'
+import type { RuntimeFileOpenPosition } from '../../../../../../shared/file-access/runtime-editor-file-open'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 
@@ -143,6 +144,7 @@ export async function openWorktreePath(args: {
   openInApplicationId?: string
   command?: string
   subject?: 'workspace' | 'path'
+  position?: RuntimeFileOpenPosition
 }): Promise<void> {
   const owner = getLocalPathOpenOwnerForRoute({
     connectionId: args.connectionId,
@@ -183,6 +185,7 @@ export async function openWorktreePath(args: {
       ? await window.api.shell.openInFileManager(args.worktreePath, owner)
       : await window.api.shell.openInExternalEditor({
           path: args.worktreePath,
+          position: args.position,
           openInApplicationId: args.openInApplicationId,
           connectionId: editorConnectionId,
           ownerHostId: owner

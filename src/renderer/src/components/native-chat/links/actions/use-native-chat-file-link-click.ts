@@ -190,6 +190,14 @@ export function useNativeChatFileLinkClick(
         anchorY: keyboardAnchor?.bottom ?? event.clientY,
         restoreFocus: () =>
           (anchor.isConnected ? anchor : rootRef?.current)?.focus({ preventScroll: true }),
+        openIn: {
+          path: target.absolutePath,
+          workspaceId: context.worktreeId,
+          position:
+            !target.isDirectoryHint && target.line !== null
+              ? { line: target.line, column: target.column ?? undefined }
+              : undefined
+        },
         ...withVideoPrimary(nativeChatFileLinkActions(target, context), videoRoute, openVideo)
       })
     },

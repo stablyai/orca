@@ -1,4 +1,5 @@
 import type { HttpLinkAction } from '@/lib/browser/navigation/http-link-destinations'
+import type { RuntimeFileOpenPosition } from '../../../../shared/file-access/runtime-editor-file-open'
 
 export type LinkActionKind = 'url' | 'file' | 'workspace' | 'terminal' | 'task'
 
@@ -16,6 +17,7 @@ export type LinkActionRequest = {
   alternate?: LinkAction
   /** Rows after primary/alternate that have no click shortcut. */
   secondaryActions?: readonly LinkAction[]
+  openIn?: { path: string; workspaceId: string; position?: RuntimeFileOpenPosition }
   /** Hands focus back to the surface that owned the click (terminal, chat transcript). */
   restoreFocus: () => void
 }

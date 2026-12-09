@@ -6,6 +6,9 @@ import { existsSync } from 'node:fs'
 import { posix, win32 } from 'node:path'
 import { parseWslUncPath } from '../../shared/file-access/wsl-paths'
 import { isVsCodeLauncherExecutable } from '../../shared/editor/launch/remote-ssh-editor-launcher'
+import type { RuntimeFileOpenPosition } from '../../shared/file-access/runtime-editor-file-open'
+import { formatFileLinkLocation } from '../../shared/file-links/file-link-location'
+import { isPositiveSafeInteger } from '../../shared/validation/positive-safe-integer'
 import { resolveCliCommand } from '../../shared/shell/command-resolution/node-cli-command-resolution'
 import { envWithoutAppImageRuntime } from '../pty/shell-startup/appimage-terminal-env'
 import {
@@ -93,26 +96,31 @@ function shouldShowWindowsConsole(
 function buildExecutableArgs(
   editorCommand: string,
   pathValue: string,
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  position?: RuntimeFileOpenPosition
 ): string[] {
   const isCursor = getLauncherBaseName(editorCommand) === 'cursor'
-  const targetArgs = buildWslRemoteTargetArgs(editorCommand, pathValue, platform, isCursor)
+  if (!(isCursor || isVsCodeLauncherExecutable(editorCommand))) {
+    return [pathValue]
+  }
+  const wslPath = platform === 'win32' ? parseWslUncPath(pathValue) : null
+  // Both editors interpret WSL UNC paths as local Windows folders without --remote.
+  const targetArgs = wslPath
+    ? ['--remote', `wsl+${wslPath.distro}`, ...buildVsCodePathArgs(wslPath.linuxPath, position)]
+    : buildVsCodePathArgs(pathValue, position)
   // Cursor may reuse the last workbench; a new window preserves this workspace target.
   return isCursor ? ['--new-window', ...targetArgs] : targetArgs
 }
 
-function buildWslRemoteTargetArgs(
-  editorCommand: string,
+export function buildVsCodePathArgs(
   pathValue: string,
-  platform: NodeJS.Platform,
-  isCursor: boolean
+  position?: RuntimeFileOpenPosition
 ): string[] {
-  if (platform !== 'win32' || !(isCursor || isVsCodeLauncherExecutable(editorCommand))) {
+  if (!isPositiveSafeInteger(position?.line)) {
     return [pathValue]
   }
-  const wslPath = parseWslUncPath(pathValue)
-  // Both editors interpret WSL UNC paths as local Windows folders without --remote.
-  return wslPath ? ['--remote', `wsl+${wslPath.distro}`, wslPath.linuxPath] : [pathValue]
+  const column = isPositiveSafeInteger(position.column) ? position.column : undefined
+  return ['--goto', formatFileLinkLocation({ pathText: pathValue, line: position.line, column })]
 }
 
 function isCompoundShellCommand(command: string): boolean {
@@ -156,13 +164,14 @@ function resolveSimpleEditorCommand(
 function buildExecutableLaunchSpec(
   editorCommand: string,
   pathValue: string,
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  position?: RuntimeFileOpenPosition
 ): ExternalEditorExecutableLaunchSpec {
   const spec: ExternalEditorExecutableLaunchSpec = {
     kind: 'executable',
     hideWindowsConsole: !shouldShowWindowsConsole(editorCommand, platform),
     spawnCmd: editorCommand,
-    spawnArgs: buildExecutableArgs(editorCommand, pathValue, platform)
+    spawnArgs: buildExecutableArgs(editorCommand, pathValue, platform, position)
   }
   if (spec.hideWindowsConsole && isJetBrainsConsoleShim(editorCommand, platform)) {
     spec.detachedGui = true
@@ -198,7 +207,11 @@ function buildShellLaunchSpec(
 export function resolveExternalEditorLaunchSpec(
   command: string | undefined,
   pathValue: string,
-  options: { platform?: NodeJS.Platform; fileExists?: (path: string) => boolean } = {}
+  options: {
+    platform?: NodeJS.Platform
+    fileExists?: (path: string) => boolean
+    position?: RuntimeFileOpenPosition
+  } = {}
 ): ExternalEditorLaunchSpec {
   const platform = options.platform ?? process.platform
   const fileExists = options.fileExists ?? existsSync
@@ -209,7 +222,8 @@ export function resolveExternalEditorLaunchSpec(
     return buildExecutableLaunchSpec(
       preferJetBrainsGuiExecutable(stripMatchingQuotes(trimmed), platform, fileExists),
       pathValue,
-      platform
+      platform,
+      options.position
     )
   }
 
@@ -220,7 +234,8 @@ export function resolveExternalEditorLaunchSpec(
   return buildExecutableLaunchSpec(
     resolveSimpleEditorCommand(trimmed, platform, fileExists),
     pathValue,
-    platform
+    platform,
+    options.position
   )
 }
 

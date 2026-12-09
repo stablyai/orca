@@ -1,8 +1,10 @@
 import { getRemoteSshEditorKind } from '../../shared/editor/launch/remote-ssh-editor-launcher'
 import type { ShellOpenExternalEditorResult } from '../../shared/shell/opening/shell-open-types'
 import type { SshTarget } from '../../shared/remote-runtime/ssh/ssh-types'
+import type { RuntimeFileOpenPosition } from '../../shared/file-access/runtime-editor-file-open'
 import { getLauncherBaseName } from './editor-launcher-name'
 import {
+  buildVsCodePathArgs,
   resolveExternalEditorExecutable,
   type ExternalEditorLaunchSpec
 } from './external-editor-launch'
@@ -13,7 +15,11 @@ export function resolveRemoteSshEditorLaunchSpec(
   command: string | undefined,
   pathValue: string,
   target: SshTarget,
-  options: { platform?: NodeJS.Platform; fileExists?: (path: string) => boolean } = {}
+  options: {
+    platform?: NodeJS.Platform
+    fileExists?: (path: string) => boolean
+    position?: RuntimeFileOpenPosition
+  } = {}
 ):
   | { ok: true; launchSpec: ExternalEditorLaunchSpec }
   | Exclude<ShellOpenExternalEditorResult, { ok: true }> {
@@ -34,7 +40,11 @@ export function resolveRemoteSshEditorLaunchSpec(
     if (!authority.ok) {
       return authority
     }
-    spawnArgs = ['--remote', `ssh-remote+${authority.authority}`, pathValue]
+    spawnArgs = [
+      '--remote',
+      `ssh-remote+${authority.authority}`,
+      ...buildVsCodePathArgs(pathValue, options.position)
+    ]
     // Cursor may reuse the last workbench; a new window preserves this workspace target.
     if (getLauncherBaseName(editorCommand) === 'cursor') {
       spawnArgs.unshift('--new-window')

@@ -92,7 +92,9 @@ async function openInExternalEditor(
     if (!posix.isAbsolute(request.path) && !win32.isAbsolute(request.path)) {
       return { ok: false, reason: 'not-absolute' }
     }
-    const remoteLaunch = resolveRemoteSshEditorLaunchSpec(command, request.path, sshTarget)
+    const remoteLaunch = resolveRemoteSshEditorLaunchSpec(command, request.path, sshTarget, {
+      position: request.position
+    })
     if (!remoteLaunch.ok) {
       return remoteLaunch
     }
@@ -110,7 +112,9 @@ async function openInExternalEditor(
   }
   try {
     // VS Code and Cursor derive --remote wsl+<distro> from UNC paths.
-    await launchExternalEditor(resolveExternalEditorLaunchSpec(command, target.path))
+    await launchExternalEditor(
+      resolveExternalEditorLaunchSpec(command, target.path, { position: request.position })
+    )
     return { ok: true }
   } catch {
     return { ok: false, reason: 'launch-failed' }
