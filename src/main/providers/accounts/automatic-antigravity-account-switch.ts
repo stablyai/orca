@@ -218,7 +218,7 @@ export async function switchAntigravityAfterLimit(
         const selected = await applyAntigravityAccountSelection(
           deps.runtime,
           service,
-          { target: hostTarget, accountId: candidate.accountId },
+          { target: hostTarget, accountId: candidate.accountId, movesRunningSessions: true },
           {
             source,
             prepare: async () => {
