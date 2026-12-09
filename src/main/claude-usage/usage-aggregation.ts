@@ -6,6 +6,7 @@ import type {
 } from './types'
 import { addLongContext } from './claude-billable-tokens'
 import { longContextTurnTokens } from './claude-model-pricing'
+import { usageDailyAggregateKey } from '../usage/rollups/usage-rollup-records'
 
 function cloneClaudeLocationBreakdown(
   location: ClaudeUsageLocationBreakdown
@@ -70,17 +71,22 @@ export function mergeClaudeSessions(
 
 export function mergeClaudeDailyAggregates(
   target: Map<string, ClaudeUsageDailyAggregate>,
-  dailyAggregates: ClaudeUsageDailyAggregate[]
+  dailyAggregates: ClaudeUsageDailyAggregate[],
+  includeSessionId = true
 ): void {
   for (const aggregate of dailyAggregates) {
-    const key = `${aggregate.day}::${aggregate.model ?? 'unknown'}::${aggregate.projectKey}`
+    const key = usageDailyAggregateKey(aggregate, includeSessionId)
     const existing = target.get(key)
     if (!existing) {
       target.set(
         key,
         aggregate.longContext
-          ? { ...aggregate, longContext: { ...aggregate.longContext } }
-          : { ...aggregate }
+          ? {
+              ...aggregate,
+              sessionId: includeSessionId ? aggregate.sessionId : undefined,
+              longContext: { ...aggregate.longContext }
+            }
+          : { ...aggregate, sessionId: includeSessionId ? aggregate.sessionId : undefined }
       )
       continue
     }
@@ -189,7 +195,7 @@ export function aggregateClaudeUsage(turns: ClaudeUsageAttributedTurn[]): {
       })
     }
 
-    const dailyKey = `${turn.day}::${turn.model ?? 'unknown'}::${turn.projectKey}`
+    const dailyKey = usageDailyAggregateKey(turn)
     const existingDaily = dailyByKey.get(dailyKey)
     if (existingDaily) {
       existingDaily.turnCount++
@@ -204,6 +210,7 @@ export function aggregateClaudeUsage(turns: ClaudeUsageAttributedTurn[]): {
       addLongContext(existingDaily, longContext)
     } else {
       dailyByKey.set(dailyKey, {
+        sessionId: turn.sessionId,
         day: turn.day,
         model: turn.model,
         projectKey: turn.projectKey,

@@ -4,6 +4,8 @@ import type {
   ClaudeUsagePersistedFile,
   ClaudeUsageSession
 } from './types'
+import { SessionDailyBuilder } from '../usage/reporting/session-daily-builder'
+import type { SessionDailyProjection } from '../usage/reporting/session-daily-projection'
 import { listClaudeTranscriptFiles } from './transcript-file-discovery'
 import {
   getClaudeUsageProcessedFileStat,
@@ -90,6 +92,7 @@ export async function scanClaudeUsageFiles(
   onCheckpoint?: UsageScanCheckpoint<ClaudeUsagePersistedFile>
 ): Promise<{
   processedFiles: ClaudeUsagePersistedFile[]
+  sessionDaily: SessionDailyProjection
   sessions: ClaudeUsageSession[]
   dailyAggregates: ClaudeUsageDailyAggregate[]
 }> {
@@ -204,19 +207,26 @@ export async function scanClaudeUsageFiles(
   const processedFiles: ClaudeUsagePersistedFile[] = []
   const sessionsById = new Map<string, ClaudeUsageSession>()
   const dailyByKey = new Map<string, ClaudeUsageDailyAggregate>()
+  const details = new SessionDailyBuilder('claude')
   for (const path of files) {
     const processed = projections.get(path)
     if (processed) {
       processedFiles.push(processed)
       mergeClaudeSessions(sessionsById, processed.sessions)
-      mergeClaudeDailyAggregates(dailyByKey, processed.dailyAggregates)
+      mergeClaudeDailyAggregates(dailyByKey, processed.dailyAggregates, false)
+      for (const row of processed.dailyAggregates) {
+        details.add(row)
+      }
     }
   }
+  const sessions = finalizeClaudeSessions(sessionsById)
+  const dailyAggregates = [...dailyByKey.values()].sort((a, b) =>
+    a.day === b.day ? a.projectLabel.localeCompare(b.projectLabel) : a.day.localeCompare(b.day)
+  )
   return {
     processedFiles,
-    sessions: finalizeClaudeSessions(sessionsById),
-    dailyAggregates: [...dailyByKey.values()].sort((a, b) =>
-      a.day === b.day ? a.projectLabel.localeCompare(b.projectLabel) : a.day.localeCompare(b.day)
-    )
+    sessions,
+    dailyAggregates,
+    sessionDaily: details.finish(sessions, dailyAggregates)
   }
 }

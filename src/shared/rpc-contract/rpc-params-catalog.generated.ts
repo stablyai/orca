@@ -3,6 +3,7 @@
 import type { z } from 'zod'
 import { AntigravityChatAuthConfigSchema } from '../agent-accounts/antigravity/antigravity-chat-auth-config'
 import { HostAccountLaunchEnvParams } from '../agent-launch/startup/host-account-launch-env'
+import { BotUsageParams } from '../agent-usage/analytics/bot-usage'
 import {
   AiVaultSearchRequestSchema,
   AiVaultSearchStatusRequestSchema,
@@ -1567,6 +1568,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.upNext.seen': BotUpNextSeen,
   'bots.upNext.unseen': null,
   'bots.update': BotUpdate,
+  'bots.usage': BotUsageParams,
   'bots.work.forget': BotWorkForget,
   'bots.work.list': BotWorkList,
   'browser.addWordToDictionary': PageMenuWord,

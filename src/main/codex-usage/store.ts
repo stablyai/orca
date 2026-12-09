@@ -20,6 +20,9 @@ import { buildRecentSessions } from './codex-usage-session-rows'
 import { buildBreakdown, buildDaily, buildSummary } from './codex-usage-rollup-projections'
 import { UsageProviderStoreLifecycle } from '../usage/provider-lifecycle/usage-provider-store-lifecycle'
 import { splitUsageCacheFileViaWorker } from '../usage/scan-worker/usage-scan-worker-spawn'
+import { queryBotUsage } from '../usage/reporting/bot-usage-query'
+import { validSessionDailyProjection } from '../usage/reporting/session-daily-projection'
+import type { BotUsageQueryInput } from '../../shared/agent-usage/analytics/bot-usage'
 
 const SCHEMA_VERSION = CODEX_USAGE_SCHEMA_VERSION
 
@@ -53,6 +56,13 @@ export function normalizePersistedState(state: CodexUsagePersistedState): CodexU
   }
   return {
     ...state,
+    sessionDaily: validSessionDailyProjection(
+      state.sessionDaily,
+      'codex',
+      state.sessions,
+      state.dailyAggregates,
+      state.scanState
+    ),
     sessions: state.sessions.map((session) => ({
       ...session,
       locationModelBreakdown: session.locationModelBreakdown ?? []
@@ -95,6 +105,17 @@ export class CodexUsageStore extends UsageProviderStoreLifecycle<
       projectBreakdown: buildBreakdown(this.state, scope, range, 'project'),
       recentSessions: buildRecentSessions(this.state, scope, range, recentSessionLimit)
     }
+  }
+
+  async getBotUsage(query: BotUsageQueryInput) {
+    await this.whenLoaded()
+    return queryBotUsage(
+      'codex',
+      this.state.dailyAggregates,
+      this.getScanState(),
+      query,
+      this.state.sessionDaily
+    )
   }
 
   async getSummary(scope: CodexUsageScope, range: CodexUsageRange): Promise<CodexUsageSummary> {

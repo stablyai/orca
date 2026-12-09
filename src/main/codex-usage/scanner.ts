@@ -1,4 +1,6 @@
 import { createUsageWorktreeResolver } from '../usage/worktree-attribution/usage-worktree-resolver'
+import { SessionDailyBuilder } from '../usage/reporting/session-daily-builder'
+import type { SessionDailyProjection } from '../usage/reporting/session-daily-projection'
 import {
   getLegacySourceSkipBytesByPath,
   listCodexSessionFiles,
@@ -38,6 +40,7 @@ export async function scanCodexUsageFiles(
   onCheckpoint?: UsageScanCheckpoint<CodexUsagePersistedFile>
 ): Promise<{
   processedFiles: CodexUsagePersistedFile[]
+  sessionDaily: SessionDailyProjection
   sessions: CodexUsageSession[]
   dailyAggregates: CodexUsageDailyAggregate[]
 }> {
@@ -71,7 +74,8 @@ export async function scanCodexUsageFiles(
       typeof previous.ctimeMs === 'number' &&
       (typeof previous.physicalFileId === 'string' || previous.physicalFileId === null) &&
       Array.isArray(previous.sessions) &&
-      Array.isArray(previous.dailyAggregates)
+      Array.isArray(previous.dailyAggregates) &&
+      previous.dailyAggregates.every((row) => typeof row.sessionId === 'string')
     const canReuse =
       !mustReclaimDeferred &&
       legacySourceSkipBytes === 0 &&
@@ -196,6 +200,7 @@ export async function scanCodexUsageFiles(
   const processedFiles: CodexUsagePersistedFile[] = []
   const sessionsById = new Map<string, CodexUsageSession>()
   const dailyByKey = new Map<string, CodexUsageDailyAggregate>()
+  const details = new SessionDailyBuilder('codex')
   for (const filePath of files) {
     const processed = reusedByPath.get(filePath) ?? parsedByPath.get(filePath)
     if (!processed) {
@@ -203,12 +208,18 @@ export async function scanCodexUsageFiles(
     }
     processedFiles.push(processed)
     mergeSessions(sessionsById, processed.sessions)
-    mergeDailyAggregates(dailyByKey, processed.dailyAggregates)
+    mergeDailyAggregates(dailyByKey, processed.dailyAggregates, false)
+    for (const row of processed.dailyAggregates) {
+      details.add(row)
+    }
   }
 
+  const sessions = finalizeSessions(sessionsById)
+  const dailyAggregates = sortDailyAggregates(dailyByKey)
   return {
     processedFiles,
-    sessions: finalizeSessions(sessionsById),
-    dailyAggregates: sortDailyAggregates(dailyByKey)
+    sessions,
+    dailyAggregates,
+    sessionDaily: details.finish(sessions, dailyAggregates)
   }
 }
