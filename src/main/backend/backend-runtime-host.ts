@@ -6,17 +6,22 @@ import {
   type BackendDocumentBinding
 } from '../../shared/backend/backend-service-contract'
 import {
+  BACKEND_CORE_IPC_HOST_SEND_CHANNELS,
   BACKEND_RUNTIME_CALL_METHOD,
   BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD,
+  BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
+  BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
   BACKEND_RUNTIME_STREAM_EVENT_METHOD,
   BACKEND_RUNTIME_SUBSCRIBE_METHOD,
   BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD,
   BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD,
   BackendRuntimeCallParamsSchema,
   BackendRuntimeCleanupConnectionParamsSchema,
+  BackendRuntimeCoreIpcInvokeParamsSchema,
   BackendRuntimeSubscribeParamsSchema,
   BackendRuntimeTerminalInvokeParamsSchema,
-  BackendRuntimeTerminalNotifyParamsSchema
+  BackendRuntimeTerminalNotifyParamsSchema,
+  type BackendCoreIpcHostSendChannel
 } from '../../shared/backend/backend-runtime-contract'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/orchestration/orchestration-runtime-capabilities'
 import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -27,11 +32,17 @@ import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../runtime/rpc/methods/eager-rpc-method-registry'
 import { invokeHostUsageAnalytics } from '../usage/host-usage-analytics'
 import { acquireProfileStateRuntimeAdmission } from '../persistence/profile-state/access/profile-state-access'
+import type { Store } from '../persistence/loading-store/store'
 import { BackendCoreProfileShutdown } from './core-profile-shutdown'
+import type { BackendExposedCoreServices } from './core-runtime'
 import { activateBackendRuntime } from './core-runtime-activation'
+import { createBackendCoreIpcHost } from './backend-core-ipc-host'
+import { registerBackendCoreIpcHandlers } from './backend-core-ipc-registration'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
 import { prepareDesktopBackendSecrets } from './desktop-backend-secret-store'
 import type { BackendServiceCleanup } from './service-composition'
+import { configureBackendWslHostsGate, createBackendWslStartup } from './backend-wsl-startup'
+import { setDesktopCoreWslStartup } from '../orcad/profile-state/orcad-profile-state-startup'
 
 export type DesktopBackendRuntimeHost = {
   invokeControl(method: string, params: unknown, signal: AbortSignal): Promise<unknown>
@@ -53,11 +64,40 @@ export async function startDesktopBackendRuntimeHost(args: {
 }): Promise<DesktopBackendRuntimeHost> {
   const { config, control, abortSignal, progress, registerCleanup, runQuitHandlers } = args
   let activatedRuntime: OrcaRuntimeService | undefined
+  let activatedStore: Store | undefined
+  let activatedServices: BackendExposedCoreServices | undefined
   let closeObservability: () => Promise<void> = () => Promise.resolve()
   const profileShutdown = new BackendCoreProfileShutdown()
+  // Before any gate read: backend-entry ignores inherited env, so take main's resolved gate.
+  await configureBackendWslHostsGate(config)
+  // Main skips its foundation when the backend owns the core: its WSL steps run at the store load.
+  setDesktopCoreWslStartup(createBackendWslStartup(config.paths.userData, progress))
   // Retain profile-state runtime admission until after Store writers stop (cleanups run in reverse).
   const profileAdmission = acquireProfileStateRuntimeAdmission(config.paths.userData)
   registerCleanup(() => profileAdmission.release())
+  const hostSend = (
+    senderId: number | null,
+    channel: BackendCoreIpcHostSendChannel,
+    sendArgs: unknown[]
+  ): void => {
+    void control
+      .call(
+        BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
+        { op: 'send', senderId, channel, args: sendArgs },
+        abortSignal
+      )
+      .catch(() => {})
+  }
+  const isHostSendChannel = (channel: string): channel is BackendCoreIpcHostSendChannel =>
+    BACKEND_CORE_IPC_HOST_SEND_CHANNELS.some((allowed) => allowed === channel)
+  const coreIpcHost = createBackendCoreIpcHost({
+    sendToRenderer: (senderId, channel, sendArgs) => {
+      if (isHostSendChannel(channel)) {
+        hostSend(senderId, channel, sendArgs)
+      }
+    }
+  })
+  registerCleanup(() => coreIpcHost.dispose())
   const terminalIpcHost = createBackendTerminalIpcHost()
   registerCleanup(() => terminalIpcHost.dispose())
   registerCleanup(async () => {
@@ -79,8 +119,10 @@ export async function startDesktopBackendRuntimeHost(args: {
       },
       runQuitHandlers,
       onProgress: progress,
-      exposeRuntime(runtime) {
+      exposeRuntime(runtime, store, services) {
         activatedRuntime = runtime
+        activatedStore = store
+        activatedServices = services
       }
     },
     registerCleanup,
@@ -89,11 +131,23 @@ export async function startDesktopBackendRuntimeHost(args: {
       closeObservability = close
     }
   )
-  if (!activatedRuntime) {
+  if (!activatedRuntime || !activatedStore || !activatedServices) {
     throw new Error('Backend runtime activation did not expose runtime.')
   }
   const runtime = activatedRuntime
   terminalIpcHost.attachRuntime(runtime)
+  registerBackendCoreIpcHandlers({
+    registrar: coreIpcHost.registrar,
+    userDataPath: config.paths.userData,
+    runtime,
+    store: activatedStore,
+    services: activatedServices,
+    hasLiveDesktopRenderer: () => coreIpcHost.syntheticSenderCount() > 0,
+    hostSend,
+    hostTrash: async (path) => {
+      await control.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, { op: 'trash', path }, abortSignal)
+    }
+  })
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
   const dispatchOptions = (connectionId: string, signal: AbortSignal) => ({
     signal,
@@ -111,8 +165,13 @@ export async function startDesktopBackendRuntimeHost(args: {
         runtime.cleanupSubscriptionsForConnection(connectionId)
         if (senderId !== undefined) {
           terminalIpcHost.cleanupSender(senderId)
+          coreIpcHost.cleanupSender(senderId)
         }
         return null
+      }
+      if (method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD) {
+        const invoke = BackendRuntimeCoreIpcInvokeParamsSchema.parse(params)
+        return coreIpcHost.invoke(invoke, signal)
       }
       if (method === BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD) {
         const invoke = BackendRuntimeTerminalInvokeParamsSchema.parse(params)

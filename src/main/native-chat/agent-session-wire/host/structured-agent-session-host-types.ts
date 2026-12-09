@@ -1,6 +1,6 @@
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalBotUsageOwnerCapture } from '../../../../shared/agent-session/journal/agent-journal-bot-usage-owner'
-import type { UsageLimitAccountSwitching } from '../recovery/structured-agent-session-usage-limit-account-types'
+import type * as usageLimitAccounts from '../recovery/structured-agent-session-usage-limit-account-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkerDockPresence } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
 import type {
@@ -219,7 +219,7 @@ export type StructuredAgentSessionHostDeps = AgentJournalBotUsageOwnerCapture & 
   idleSweep?: Pick<StructuredAgentSessionIdleSweepDeps, 'intervalMs' | 'idleMs' | 'onTick'>
   /** Read when a turn ends and again before compacting, so a settings change applies at once. */
   idleCompaction?: { enabled: () => boolean }
-  usageLimitAutoContinue?: UsageLimitAccountSwitching & {
+  usageLimitAutoContinue?: usageLimitAccounts.UsageLimitAccountSwitching & {
     isEnabled: () => boolean
     isAccountSwitchingEnabled?: () => boolean
     subscribe: (changed: () => void) => () => void
@@ -245,7 +245,7 @@ export type StructuredAgentSessionHostDeps = AgentJournalBotUsageOwnerCapture & 
     accountLabel?: (
       provider: AgentSessionRecord['provider'],
       accountId: string
-    ) => string | undefined
+    ) => usageLimitAccounts.UsageLimitAccountLabel | undefined
     /** Called when the provider's selected saved account changed; returns the unsubscribe. */
     subscribeAccounts?: (changed: () => void) => () => void
     /** Called when the set of providers with an open usage-limited chat changes. */

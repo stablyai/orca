@@ -42,7 +42,6 @@ const STANDALONE_COMMON_FILES: readonly string[] = [
   'computer-use-linux/runtime.py',
   'computer-use-windows/runtime.ps1',
   'node_modules/emojibase-data/en/shortcodes/emojibase.json',
-  'node_modules/@linear/sdk/index.js',
   'ripgrep/licenses/JEMALLOC-COPYING',
   'ripgrep/licenses/LICENSE-MIT',
   'ripgrep/licenses/LLVM-LIBUNWIND-LICENSE.TXT',

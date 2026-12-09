@@ -16,6 +16,8 @@ export const BACKEND_RUNTIME_STREAM_EVENT_METHOD = 'runtime-stream.event'
 export const BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD = 'runtime-cleanup.connection'
 export const BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD = 'runtime-terminal.invoke'
 export const BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD = 'runtime-terminal.notify'
+export const BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD = 'runtime-ipc.invoke'
+export const BACKEND_RUNTIME_CORE_IPC_HOST_METHOD = 'runtime-ipc.host'
 
 /** Row 5 invoke channels: terminal process identity, attach/spawn, inspection and restoration. */
 export const BACKEND_TERMINAL_INVOKE_CHANNELS = [
@@ -57,6 +59,42 @@ export const BACKEND_TERMINAL_NOTIFY_CHANNELS = [
 
 export type BackendTerminalNotifyChannel = (typeof BACKEND_TERMINAL_NOTIFY_CHANNELS)[number]
 
+/** Row 7a invoke channels: stats, automations, worktree hooks, and AI session history/search. */
+export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
+  'stats:summary',
+  'automations:listExternalManagerForOwner',
+  'automations:runExternalActionForOwner',
+  'automations:retainExternalScopes',
+  'automations:snapshotWorkspaceName',
+  'hooks:check',
+  'hooks:readIssueCommand',
+  'hooks:writeIssueCommand',
+  'hooks:inspectSetupScriptImports',
+  'aiVault:listSessions',
+  'aiVault:resolveSessionTitles',
+  'aiVault:cancelListSessions',
+  'aiVault:prepareSessionResume',
+  'aiVault:prepareSessionHandoff',
+  'aiVault:listSubagentSessions',
+  'aiVault:getFirstUserPrompt',
+  'aiVault:deleteSession',
+  'aiVault:searchSessions',
+  'aiVault:searchStatus',
+  'aiVault:setSearchEnabled',
+  'aiVault:clearSearchIndex',
+  'aiVault:getScanProgress'
+] as const
+
+export type BackendCoreIpcInvokeChannel = (typeof BACKEND_CORE_IPC_INVOKE_CHANNELS)[number]
+
+/** Allow-listed renderer push channels the backend may ask main to deliver via `runtime-ipc.host`. */
+export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
+  'aiVault:scanProgress',
+  'aiVault:scanPartialSessions'
+] as const
+
+export type BackendCoreIpcHostSendChannel = (typeof BACKEND_CORE_IPC_HOST_SEND_CHANNELS)[number]
+
 /** Isolated per-channel concurrency budgets for the runtime control port so streams never starve unary calls or secrets. */
 export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
   channels: {
@@ -65,6 +103,7 @@ export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
     'runtime-stream': 256,
     'runtime-cleanup': 64,
     'runtime-terminal': 256,
+    'runtime-ipc': 256,
     secrets: 64
   }
 }
@@ -150,6 +189,39 @@ export const BackendRuntimeTerminalNotifyParamsSchema = lazyZodSchema(() =>
 export type BackendRuntimeTerminalNotifyParams = z.infer<
   typeof BackendRuntimeTerminalNotifyParamsSchema
 >
+
+export const BackendRuntimeCoreIpcInvokeParamsSchema = lazyZodSchema(() =>
+  z
+    .object({
+      channel: z.enum(BACKEND_CORE_IPC_INVOKE_CHANNELS),
+      args: z.array(z.unknown()).max(4),
+      senderId: z.number().int().nonnegative()
+    })
+    .strip()
+)
+export type BackendRuntimeCoreIpcInvokeParams = z.infer<
+  typeof BackendRuntimeCoreIpcInvokeParamsSchema
+>
+
+export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
+  z.discriminatedUnion('op', [
+    z
+      .object({
+        op: z.literal('send'),
+        senderId: z.number().int().nonnegative().nullable(),
+        channel: z.enum(BACKEND_CORE_IPC_HOST_SEND_CHANNELS),
+        args: z.array(z.unknown()).max(4)
+      })
+      .strip(),
+    z
+      .object({
+        op: z.literal('trash'),
+        path: z.string().min(1)
+      })
+      .strip()
+  ])
+)
+export type BackendRuntimeCoreIpcHostParams = z.infer<typeof BackendRuntimeCoreIpcHostParamsSchema>
 
 export function backendRuntimeUnavailableResponse(id: string, message: string): RuntimeRpcFailure {
   return {
