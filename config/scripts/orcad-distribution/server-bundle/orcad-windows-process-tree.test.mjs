@@ -87,7 +87,7 @@ it.each(branches)('refuses to stage a $name built before snapshot creation times
   expect(existsSync(staged)).toBe(false)
 })
 
-// #61561: orcad's lock-owner identity falls back to it for PIDs another account owns.
+// #61561: orcad's profile-state admission reads it for owner PIDs another account holds.
 it.each(branches)('refuses to stage a $name built before the snapshot getter', (branch) => {
   const { stage, staged } = stageFrom(branch, SNAPSHOT_GETTER)
   expect(stage).toThrow(/snapshot getter patch/)

@@ -93,8 +93,8 @@ function assertPatchApplied() {
         'config/patches/@vscode__windows-process-tree@0.8.0.patch; run pnpm install.'
     )
   }
-  // Every string the repair below can write, plus the snapshot patch it cannot repair,
-  // so a repaired tree cannot be declared patched while a piece is missing.
+  // Every string the repair below can write, plus the src/process.cc and snapshot-getter
+  // patches it cannot repair, so a repaired tree cannot be declared patched while a piece is missing.
   const requiredCreationTimeSources = [
     ['src/process.h', 'CREATIONTIME = 4'],
     ['src/process.h', 'ULONGLONG creationTimeMs'],

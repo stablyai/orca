@@ -107,9 +107,10 @@ describe.runIf(process.platform === 'win32')('windows-process-tree command line 
       expect(created).toBe(addon.getProcessCreationTime(pid))
       expect(addon.getSnapshotProcessCreationTime(pid)).toBe(created)
     }
-    // #61561: lsass runs as SYSTEM, which denies a non-elevated reader the per-pid handle.
+    // #61561: the snapshot getter also reads another account's process (lsass runs as SYSTEM).
     const lsass = rows.find((row) => row.name.toLowerCase() === 'lsass.exe')
-    expect(addon.getSnapshotProcessCreationTime(lsass!.pid)).toBe(lsass!.creationTimeMs)
+    expect(lsass).toBeDefined()
+    expect(addon.getSnapshotProcessCreationTime(lsass?.pid ?? 0)).toBe(lsass?.creationTimeMs)
     // Other accounts' processes (lsass, services) included; System's time is not guaranteed.
     expect(rows.filter((row) => row.pid !== 4 && !((row.creationTimeMs ?? 0) > 0))).toEqual([])
   })
