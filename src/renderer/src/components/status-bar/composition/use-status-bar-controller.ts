@@ -48,6 +48,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     useAppStore((s) => s.usagePercentageDisplay)
   )
   const statusBarUsageMode = normalizeStatusBarUsageMode(useAppStore((s) => s.statusBarUsageMode))
+  const statusBarWeeklyOnly = useAppStore((s) => s.statusBarWeeklyOnly)
   const setStatusBarUsageMode = useAppStore((s) => s.setStatusBarUsageMode)
   const [usageMenuOpen, setUsageMenuOpen] = useState(false)
   const usageMenuFocusHandoff = useStatusBarMenuFocusHandoff()
@@ -186,7 +187,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
       showZcode ? visibleZcode : null,
       showMuse ? visibleMuse : null,
       showDeepSeek ? visibleDeepSeek : null
-    ].filter((p): p is ProviderRateLimits => p !== null)
+    ].filter((p): p is ProviderRateLimits => p !== null),
+    statusBarWeeklyOnly && statusBarUsageMode === 'compact'
   )
   const hasVisibleUsageMeters = rosterProviders.length > 0
   const anyVisible = hasVisibleUsageMeters || showResourceUsage

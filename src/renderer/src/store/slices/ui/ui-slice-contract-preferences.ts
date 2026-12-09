@@ -155,6 +155,8 @@ export type UISlicePreferences = {
   setStatusBarVisible: (v: boolean) => void
   usagePercentageDisplay: UsagePercentageDisplay
   setUsagePercentageDisplay: (display: UsagePercentageDisplay) => void
+  statusBarWeeklyOnly: boolean
+  setStatusBarWeeklyOnly: (weeklyOnly: boolean) => void
   statusBarUsageMode: StatusBarUsageMode
   setStatusBarUsageMode: (mode: StatusBarUsageMode) => void
   statusBarUsageFormat: StatusBarUsageFormat

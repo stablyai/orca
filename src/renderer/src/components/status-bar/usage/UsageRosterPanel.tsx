@@ -1,6 +1,7 @@
+import { useAppStore } from '@/store'
 import React from 'react'
 import { ChevronRight, RefreshCw } from 'lucide-react'
-import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { DropdownMenuCheckboxItem, DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/class-names'
 import { SettingsSegmentedControl } from '@/components/settings/form-controls/SettingsFormControls'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
@@ -13,7 +14,7 @@ import { UsageProviderRefreshContext } from './ProviderDetailsMenu'
 import { needsUsageRefresh } from './usage-row-actions'
 import {
   getProviderDisplayName,
-  getUsageWindowSections,
+  getUsageDetailWindowSections,
   hasUsageData
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { createPoolGroupLabelIndex } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
@@ -56,7 +57,7 @@ export function UsageRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const sections = usedSections(p, t)
+  const sections = usedSections(p, t, true)
   const hasUsage = sections.length > 0 || Boolean(p.prepaidBalance)
   const name = getProviderDisplayName(p.provider)
   const plan = formatPlanLabel(p.planType, p.provider)
@@ -225,17 +226,22 @@ export function UsageRosterPanel({
   ) => React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
+  const preferWeekly = useAppStore((state) => state.statusBarWeeklyOnly)
+  const setPreferWeekly = useAppStore((state) => state.setStatusBarWeeklyOnly)
   const panelId = React.useId()
   // Why: one boundary-scheduled clock keeps every open row current without per-provider timers.
   const now = useResetCountdownClock(
     providers.flatMap((provider) =>
-      getUsageWindowSections(provider).flatMap((section) =>
+      getUsageDetailWindowSections(provider).flatMap((section) =>
         section.window ? [section.window.resetsAt] : []
       )
     )
   )
   // Why primary-only: a spent Fable/MCP window must not push a healthy provider to the top.
-  const sorted = sortUsageRosterProviders(providers)
+  const sorted = sortUsageRosterProviders(
+    providers,
+    preferWeekly && statusBarUsageMode === 'compact'
+  )
 
   const refreshContext = React.useMemo(
     () =>
@@ -303,6 +309,13 @@ export function UsageRosterPanel({
           ]}
         />
       </div>
+      <DropdownMenuCheckboxItem
+        checked={preferWeekly}
+        onCheckedChange={setPreferWeekly}
+        onSelect={(event) => event.preventDefault()}
+      >
+        {t('auto.components.status.bar.UsageRosterPanel.preferWeekly', 'Prefer weekly quota')}
+      </DropdownMenuCheckboxItem>
       <div className="border-t border-border/70" />
       {sorted.map((p) => {
         const hasAnyWindow = hasUsageData(p)

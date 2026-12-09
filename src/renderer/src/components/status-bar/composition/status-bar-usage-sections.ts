@@ -10,12 +10,17 @@ import type { Translate } from '@/i18n/use-translate'
 import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import { formatWindowLabel } from '../../../../../shared/agent-usage/rate-limits/rate-limit-window-label'
 import { formatCompactResetDuration } from '../usage/rate-limit-window-localized-label'
-import { getUsageHeadlineSection, isScopedUsageWindow } from '../usage/usage-headline-sections'
+import {
+  type WeeklyUsageSection,
+  getUsageHeadlineSection,
+  isScopedUsageWindow
+} from '../usage/usage-headline-sections'
 
 export type StatusBarUsageSection = {
   key: string
   window: RateLimitWindow
   label: string
+  scoped?: boolean
   labelFirst?: boolean
 }
 
@@ -54,10 +59,14 @@ function formatSectionWindowLabel(window: RateLimitWindow, t: Translate): string
 export function getStatusBarUsageSections(
   p: ProviderRateLimits | null,
   mode: StatusBarUsageMode,
-  t: Translate = translate
+  t: Translate = translate,
+  weekly: WeeklyUsageSection | null = null
 ): StatusBarUsageSection[] {
   if (!p || p.status === 'idle' || p.status === 'unavailable') {
     return []
+  }
+  if (weekly) {
+    return [{ key: 'weekly', ...weekly, labelFirst: weekly.scoped }]
   }
   if (mode === 'compact') {
     return getHeadlineSections(p, t)

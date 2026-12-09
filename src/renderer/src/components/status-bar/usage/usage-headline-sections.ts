@@ -1,3 +1,4 @@
+import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import {
   formatRateLimitWindowChipLabel,
@@ -17,17 +18,22 @@ import {
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import {
   getUsageWindowSections,
-  hasUsageData
+  hasUsageData,
+  WEEKLY_WINDOW_MINUTES
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
-import { getWindowSections } from './provider-usage-panel'
+import { getWindowSections } from './usage-window-sections'
 import { USAGE_URGENT_PERCENT } from './usage-health-tone'
 import { formatPoolRosterLabel } from './usage-pool-label'
 
 export type UsageSection = { label: string; window: RateLimitWindow }
 
 // Drop null and missing windows from partial/rehydrated snapshots before reading percentages.
-export function usedSections(p: ProviderRateLimits, t?: Translate): UsageSection[] {
-  return getWindowSections(p, t).filter(
+export function usedSections(
+  p: ProviderRateLimits,
+  t?: Translate,
+  details = false
+): UsageSection[] {
+  return getWindowSections(p, t, details).filter(
     (s): s is UsageSection => s.window !== null && s.window !== undefined
   )
 }
@@ -56,8 +62,67 @@ export function providerPrimaryMaxUsed(p: ProviderRateLimits, _t?: Translate): n
   return max
 }
 
-function providerRosterSortRank(p: ProviderRateLimits): number {
-  const maxUsed = providerPrimaryMaxUsed(p)
+export type WeeklyUsageSection = UsageSection & { scoped?: true }
+
+export function getPreferredWeeklySection(
+  p: ProviderRateLimits | null,
+  preferWeekly: boolean,
+  t: Translate = translate
+): WeeklyUsageSection | null {
+  if (!preferWeekly || !p || p.status === 'idle' || p.status === 'unavailable') {
+    return null
+  }
+  const weeklyLabel = t('auto.components.status.bar.tooltip.252c096536', 'Weekly')
+  const isWeekly = (w: RateLimitWindow | null | undefined): w is RateLimitWindow =>
+    !!w &&
+    !w.durationEstimated &&
+    Math.abs(w.windowMinutes - WEEKLY_WINDOW_MINUTES) <= (p.provider === 'codex' ? 1 : 0)
+
+  // Cursor's plan total follows its billing cycle. Antigravity and MiniMax project a model into weekly.
+  const account = p.provider === 'cursor' ? p.monthly : p.weekly
+  if (p.provider !== 'antigravity' && p.provider !== 'minimax' && isWeekly(account)) {
+    return { label: weeklyLabel, window: account }
+  }
+
+  const pools = [...(p.buckets ?? []), ...(p.weeklyBuckets ?? [])].filter(isWeekly)
+  if (isWeekly(p.fableWeekly)) {
+    pools.push({
+      ...p.fableWeekly,
+      name: t('auto.components.status.bar.tooltip.a79c64f87e', 'Fable')
+    })
+  }
+  if (p.provider === 'zcode' && isWeekly(p.monthly)) {
+    pools.push({ ...p.monthly, name: t('auto.components.status.bar.tooltip.zcode.mcp', 'MCP') })
+  }
+  let tightest: (typeof pools)[number] | undefined
+  for (const pool of pools) {
+    if (
+      !tightest ||
+      pool.usedPercent > tightest.usedPercent ||
+      (pool.usedPercent === tightest.usedPercent && pool.name < tightest.name)
+    ) {
+      tightest = pool
+    }
+  }
+  if (tightest) {
+    const label = isGroupedUsagePool(tightest)
+      ? formatPoolRosterLabel(tightest, p.buckets ?? [], t)
+      : tightest.name
+    return { label, window: tightest, scoped: true }
+  }
+  if ((p.provider === 'antigravity' || p.provider === 'minimax') && isWeekly(p.weekly)) {
+    return {
+      label: t('auto.components.status.bar.UsageRosterPanel.modelQuota', 'Model quota'),
+      window: p.weekly,
+      scoped: true
+    }
+  }
+  return null
+}
+
+function providerRosterSortRank(p: ProviderRateLimits, preferWeekly: boolean): number {
+  const weekly = getPreferredWeeklySection(p, preferWeekly)
+  const maxUsed = weekly ? clampUsedPercent(weekly.window.usedPercent) : providerPrimaryMaxUsed(p)
   if (maxUsed >= 0) {
     return maxUsed
   }
@@ -69,9 +134,12 @@ function providerRosterSortRank(p: ProviderRateLimits): number {
 
 /** Shared worst-first order for both the bottom bar and the Usage popover; non-readings trail at the end. */
 export function sortUsageRosterProviders(
-  providers: readonly ProviderRateLimits[]
+  providers: readonly ProviderRateLimits[],
+  preferWeekly = false
 ): ProviderRateLimits[] {
-  const ranks = new Map(providers.map((provider) => [provider, providerRosterSortRank(provider)]))
+  const ranks = new Map(
+    providers.map((provider) => [provider, providerRosterSortRank(provider, preferWeekly)])
+  )
   return [...providers].sort((a, b) => (ranks.get(b) ?? -3) - (ranks.get(a) ?? -3))
 }
 
@@ -88,6 +156,9 @@ export function shortUsageLabel(
   t?: Translate,
   poolContext?: ShortUsageLabelContext
 ): string {
+  if (p.weeklyBuckets?.some((bucket) => bucket === section.window)) {
+    return section.label
+  }
   if (isGroupedUsagePool(section.window)) {
     return formatPoolRosterLabel(section.window, poolContext?.poolLabels ?? p.buckets ?? [], t)
   }

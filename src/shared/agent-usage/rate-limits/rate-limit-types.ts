@@ -6,6 +6,8 @@ export type RateLimitWindow = {
   usedPercent: number
   /** Window duration in minutes: 300 (5h) or 10080 (7d). */
   windowMinutes: number
+  /** Legacy Codex display inferred the period from the position in the response. */
+  durationEstimated?: true
   /** Unix ms timestamp when the window resets, if known. */
   resetsAt: number | null
   /** Human-readable reset description, e.g. "2:30 PM" or "Thu". */
@@ -151,6 +153,8 @@ export type ProviderRateLimits = {
   prepaidBalance?: PrepaidAccountBalance | null
   /** Named per-model buckets (Gemini models, Cursor plan pools). */
   buckets?: RateLimitBucket[]
+  /** Additional reported weekly model limits, separate from the automatic headline. */
+  weeklyBuckets?: RateLimitBucket[]
   /** Available earned rate-limit reset credits (Codex) or summary of usable Claude grants. */
   rateLimitResetCredits?: {
     availableCount: number

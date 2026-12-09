@@ -138,6 +138,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'statusBarItems',
   'statusBarVisible',
   'usagePercentageDisplay',
+  'statusBarWeeklyOnly',
   'statusBarUsageMode',
   'statusBarUsageFormat',
   'dismissedUpdateVersion',

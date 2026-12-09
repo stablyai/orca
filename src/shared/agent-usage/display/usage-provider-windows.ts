@@ -14,11 +14,12 @@ type ProviderUsageWindows = {
   fableWeekly?: RateLimitWindow | null
   monthly?: RateLimitWindow | null
   buckets?: readonly (RateLimitWindow & { name: string })[]
+  weeklyBuckets?: readonly (RateLimitWindow & { name: string })[]
   prepaidBalance?: PrepaidAccountBalance | null
 }
 
 export type UsageWindowSection =
-  | { kind: 'bucket'; name: string; window: RateLimitWindow }
+  | { kind: 'bucket'; name: string; window: RateLimitWindow; weekly?: true }
   | {
       kind: 'session' | 'weekly' | 'fableWeekly' | 'monthly' | 'plan' | 'mcp'
       window: RateLimitWindow | null
@@ -55,6 +56,7 @@ export function hasUsageData(provider: ProviderUsageWindows): boolean {
     provider.fableWeekly ||
     provider.monthly ||
     (provider.buckets && provider.buckets.length > 0) ||
+    provider.weeklyBuckets?.length ||
     provider.prepaidBalance
   )
 }
@@ -103,4 +105,21 @@ export function getUsageWindowSections(p: ProviderUsageWindows): UsageWindowSect
     sections.push({ kind: p.provider === 'zcode' ? 'mcp' : 'monthly', window: p.monthly })
   }
   return sections
+}
+
+/** Detail views include additional model readings without changing the automatic headline. */
+export function getUsageDetailWindowSections(p: ProviderUsageWindows): UsageWindowSection[] {
+  const sections = getUsageWindowSections(p)
+  if (!p.weeklyBuckets?.length) {
+    return sections
+  }
+  return [
+    ...sections.filter((s) => !(p.provider === 'minimax' && s.kind === 'weekly')),
+    ...p.weeklyBuckets.map((window) => ({
+      kind: 'bucket' as const,
+      name: window.name,
+      window,
+      weekly: true as const
+    }))
+  ]
 }

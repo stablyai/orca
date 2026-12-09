@@ -79,6 +79,7 @@ export function mergeHostWebUIState(
     activityBarOrder: local.activityBarOrder,
     activityBarBotOrder: local.activityBarBotOrder,
     activityBarHidden: local.activityBarHidden,
+    statusBarWeeklyOnly: local.statusBarWeeklyOnly === true,
     showAgentModels: local.showAgentModels === true,
     agentsVisibleHostIds: local.agentsVisibleHostIds,
     agentsFilterRepoIds: local.agentsFilterRepoIds,

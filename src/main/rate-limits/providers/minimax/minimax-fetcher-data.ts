@@ -17,8 +17,7 @@ export type MiniMaxUsageItem = {
 
 export type MiniMaxUsageSnapshot = {
   modelName: string
-  // Older/migrating schemas may omit weekly quota; session remains required.
-  session: RateLimitWindow
+  session: RateLimitWindow | null
   weekly: RateLimitWindow | null
 }
 
@@ -97,17 +96,20 @@ export function parseMiniMaxUsageItem(value: unknown): MiniMaxUsageSnapshot | nu
   const remainingPercent = asNumber(item.current_interval_remaining_percent)
   const startTime = asNumber(item.start_time)
   const endTime = asNumber(item.end_time)
-  if (!modelName || remainingPercent === null || startTime === null || endTime === null) {
+  if (!modelName) {
     return null
   }
-  const session: RateLimitWindow = {
-    usedPercent: clampPercent(100 - remainingPercent),
-    windowMinutes: MINIMAX_SESSION_WINDOW_MINUTES,
-    resetsAt: endTime,
-    resetDescription: null
-  }
+  const session =
+    remainingPercent !== null && startTime !== null && endTime !== null
+      ? {
+          usedPercent: clampPercent(100 - remainingPercent),
+          windowMinutes: MINIMAX_SESSION_WINDOW_MINUTES,
+          resetsAt: endTime,
+          resetDescription: null
+        }
+      : null
   const weekly = parseMiniMaxWeeklyWindow(item)
-  return { modelName, session, weekly }
+  return session || weekly ? { modelName, session, weekly } : null
 }
 
 export function parseMiniMaxWeeklyWindow(item: MiniMaxUsageItem): RateLimitWindow | null {
@@ -135,5 +137,9 @@ export function selectMiniMaxSnapshot(
       return match
     }
   }
-  return snapshots.length === 1 ? snapshots[0] : null
+  if (snapshots.length === 1) {
+    return snapshots[0]
+  }
+  const withSession = snapshots.filter((snapshot) => snapshot.session)
+  return withSession.length === 1 ? withSession[0] : null
 }

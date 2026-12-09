@@ -1,9 +1,11 @@
+import { useAppStore } from '@/store'
 import React from 'react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { formatPrepaidBalanceSummary } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
 import {
+  getPreferredWeeklySection,
   getTopScopedSection,
   getUrgentScopedSection,
   getUsageHeadlineSection,
@@ -58,7 +60,9 @@ export function UsageRosterRowSummary({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const headline = getUsageHeadlineSection(p, t)
+  const preferWeekly = useAppStore((state) => state.statusBarWeeklyOnly)
+  const weekly = getPreferredWeeklySection(p, preferWeekly, t)
+  const headline = weekly ?? getUsageHeadlineSection(p, t)
   if (!headline && p.prepaidBalance) {
     return (
       <span
@@ -91,14 +95,17 @@ export function UsageRosterRowSummary({
       </span>
     )
   }
-  const poolLabel = formatSummaryPoolGroupLabel(p, headline.window)
+  // Why: a selected weekly pool already names itself; only the automatic headline needs main's group label.
+  const poolLabel = weekly ? null : formatSummaryPoolGroupLabel(p, headline.window)
   const headlineUrgent = getUsageHealthTone(headline.window.usedPercent) === 'urgent'
   // Show Antigravity's secondary pool whenever either pool is urgent; other providers keep reset when primary is urgent.
-  const scoped = headlineUrgent
-    ? p.provider === 'antigravity'
-      ? getTopScopedSection(p, t)
-      : null
-    : getUrgentScopedSection(p, t)
+  const scoped = weekly
+    ? null
+    : headlineUrgent
+      ? p.provider === 'antigravity'
+        ? getTopScopedSection(p, t)
+        : null
+      : getUrgentScopedSection(p, t)
   const resetsAt = validResetAt(headline.window.resetsAt)
   const resetLabel =
     resetsAt === null
@@ -107,7 +114,9 @@ export function UsageRosterRowSummary({
         t('auto.components.status.bar.InlineUsageBars.now', 'now'))
   return (
     <span className="ml-auto flex shrink-0 items-center gap-2">
-      {scoped ? (
+      {weekly?.scoped ? (
+        <span className="text-2xs text-muted-foreground">{weekly.label}</span>
+      ) : scoped ? (
         <>
           <ScopedUsageFlag
             p={p}
