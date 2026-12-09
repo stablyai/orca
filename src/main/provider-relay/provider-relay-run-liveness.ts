@@ -56,6 +56,11 @@ export type ProviderRelayRunRecord = {
 const DEFAULT_WAIT_MS = 3_000
 const CONNECT_WAIT_MS = 1_000
 
+export type ProviderRelayRunGateOptions = {
+  /** Require daemon/app subtree-close proof before treating an exited relay as gone (e.g. chat delete). */
+  requireTreeCloseProof?: boolean
+}
+
 /**
  * Whether the chat's last run may still be running, decided only by where it ran: a run in this
  * app ended with its app; a relayed run is decided by its own daemon start, or, when that start
@@ -65,17 +70,23 @@ const CONNECT_WAIT_MS = 1_000
  */
 export async function providerRelayRunLiveness(
   record: ProviderRelayRunRecord,
-  options: { waitMs?: number; fresh?: boolean; observe?: boolean } = {}
+  options: {
+    waitMs?: number
+    fresh?: boolean
+    observe?: boolean
+    requireTreeCloseProof?: boolean
+  } = {}
 ): Promise<ProviderRelayRunLiveness> {
   const waitMs = options.waitMs ?? DEFAULT_WAIT_MS
   const fresh = options.fresh === true
+  const requireTreeCloseProof = options.requireTreeCloseProof === true
   if (options.observe === true) {
-    return decide(record, waitMs, fresh, null)
+    return decide(record, waitMs, fresh, null, requireTreeCloseProof)
   }
   const ask = beginProviderRelayRunAsk(record.sessionId)
   let verdict: ProviderRelayRunLiveness | null = null
   try {
-    verdict = await decide(record, waitMs, fresh, ask)
+    verdict = await decide(record, waitMs, fresh, ask, requireTreeCloseProof)
     return verdict
   } finally {
     noteProviderRelayRunVerdict(record.sessionId, ask, verdict)
@@ -87,7 +98,8 @@ async function decide(
   waitMs: number,
   fresh: boolean,
   /** The ask's number; null observes only. */
-  ask: number | null
+  ask: number | null,
+  requireTreeCloseProof: boolean
 ): Promise<ProviderRelayRunLiveness> {
   const forget = (): void => {
     if (ask !== null && providerRelayRunAskCurrent(record.sessionId, ask)) {
@@ -121,15 +133,19 @@ async function decide(
     const { reportsOutputEnded } = listed
     const info =
       listed.info &&
-      (await settleEndedProviderRelayTree(
-        listed.info,
-        placement.agent,
-        waitMs,
-        record.location.wslDistro ? undefined : { client, instance: placement.daemon.instance }
-      ))
+      (requireTreeCloseProof
+        ? await settleEndedProviderRelayTree(
+            listed.info,
+            placement.agent,
+            waitMs,
+            record.location.wslDistro ? undefined : { client, instance: placement.daemon.instance }
+          )
+        : listed.info)
     if (
       info &&
-      keptProviderRelayOutstanding(info) &&
+      (keptProviderRelayOutstanding(info) ||
+        keptProviderRelayAttachable(info, reportsOutputEnded, placement.daemon.instance) ||
+        (requireTreeCloseProof && info.treeCloseUnproven === true)) &&
       !sharedProviderRelayPartEnded(record.sessionId, info)
     ) {
       // A relay needing what this build can't serve (or an integration it lacks) stays kept for a
@@ -165,7 +181,10 @@ async function decide(
       }
       return 'kept'
     }
-    if (ask !== null && info !== listed.info) {
+    if (
+      ask !== null &&
+      (info !== listed.info || (info && info.exit !== null && info.treeCloseUnproven === true))
+    ) {
       // Settled from here: its daemon drops the relay if a retried close can prove it by now.
       void providerRelayChannel(client)
         .close(placement.relayId)
@@ -272,7 +291,9 @@ async function processesProvenGone(
  * The host's answer for a chat about to start: its last run's liveness, asked fresh; a gone run the
  * host was holding settles before the gate returns. Without a host, `fallback` answers.
  */
-let runGate: ((chatKey: string) => Promise<ProviderRelayRunLiveness>) | null = null
+let runGate:
+  | ((chatKey: string, options?: ProviderRelayRunGateOptions) => Promise<ProviderRelayRunLiveness>)
+  | null = null
 
 export function installProviderRelayRunGate(gate: typeof runGate): void {
   runGate = gate
@@ -284,7 +305,8 @@ export function providerRelayRunGateInstalled(): boolean {
 
 export async function providerRelayRunGate(
   chatKey: string,
-  fallback: ProviderRelayRunLiveness
+  fallback: ProviderRelayRunLiveness,
+  options?: ProviderRelayRunGateOptions
 ): Promise<ProviderRelayRunLiveness> {
-  return runGate ? runGate(chatKey).catch(() => 'unknown' as const) : fallback
+  return runGate ? runGate(chatKey, options).catch(() => 'unknown' as const) : fallback
 }

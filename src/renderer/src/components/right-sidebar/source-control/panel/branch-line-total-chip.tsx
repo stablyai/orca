@@ -1,39 +1,16 @@
 import React, { useMemo } from 'react'
 import type { GitBranchLineTotal } from '../../../../../../shared/git/status/git-status-types'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
-import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-
-// Use raw digits for accessibility; some screen-reader locales split grouped numbers into separate values.
-function buildAccessibleLabel(added: number, removed: number, t: Translate = translate): string {
-  if (added > 0 && removed > 0) {
-    return t(
-      'auto.components.right.sidebar.source.control.branch.line.total.chip.daa8e8e59b',
-      '{{value0}} lines added, {{value1}} lines deleted',
-      { value0: added, value1: removed }
-    )
-  }
-  if (added > 0) {
-    return t(
-      'auto.components.right.sidebar.source.control.branch.line.total.chip.8a9b97b666',
-      '{{value0}} lines added',
-      { value0: added }
-    )
-  }
-  return t(
-    'auto.components.right.sidebar.source.control.branch.line.total.chip.52c366d88d',
-    '{{value0}} lines deleted',
-    { value0: removed }
-  )
-}
+import { formatDiffLineCountsLabel } from '../listing/diff-line-counts'
 
 // Expose the split in the label because the unfocusable chip's hover panel is inaccessible to keyboard users.
 function appendTestSplitToLabel(
   label: string,
   testAdded: number,
   testRemoved: number,
-  t: Translate = translate
+  t: Translate
 ): string {
   return t(
     'auto.components.right.sidebar.source.control.branch.line.total.chip.4c1f70ba92',
@@ -46,7 +23,7 @@ function appendGeneratedSplitToLabel(
   label: string,
   added: number,
   removed: number,
-  t: Translate = translate
+  t: Translate
 ): string {
   return t(
     'auto.components.right.sidebar.source.control.branch.line.total.chip.7f3e1a9c24',
@@ -140,20 +117,20 @@ export const SourceControlBranchLineTotalChip = React.memo(
     const addedText = useMemo(() => added.toLocaleString(locale), [added, locale])
     const removedText = useMemo(() => removed.toLocaleString(locale), [removed, locale])
     const accessibleLabel = useMemo(() => {
-      let label = buildAccessibleLabel(added, removed)
+      let label = formatDiffLineCountsLabel(added, removed, t)
       // Zero test share still shows in the hover panel; don't announce noise.
       if (testAdded != null && testRemoved != null && (testAdded > 0 || testRemoved > 0)) {
-        label = appendTestSplitToLabel(label, testAdded, testRemoved)
+        label = appendTestSplitToLabel(label, testAdded, testRemoved, t)
       }
       if (
         generatedAdded != null &&
         generatedRemoved != null &&
         (generatedAdded > 0 || generatedRemoved > 0)
       ) {
-        label = appendGeneratedSplitToLabel(label, generatedAdded, generatedRemoved)
+        label = appendGeneratedSplitToLabel(label, generatedAdded, generatedRemoved, t)
       }
       return label
-    }, [added, removed, testAdded, testRemoved, generatedAdded, generatedRemoved])
+    }, [added, removed, testAdded, testRemoved, generatedAdded, generatedRemoved, t])
     const splitRows = useMemo<LineTotalSplitRow[]>(() => {
       // Splits can arrive independently across host versions; render either one alone.
       const hasTest = testAdded != null && testRemoved != null

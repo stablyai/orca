@@ -41,6 +41,7 @@ import type {
   WorktreeHeadIdentity
 } from '../../../shared/worktree/types'
 import { getPRForBranch } from '../../github/client/lookup/get-pr-for-branch'
+import { isGitHubHostAuthenticated } from '../../github/repositories/github-enterprise-repository'
 import { addWorktree } from '../../git/worktrees/creation/worktree-add'
 import { addSparseWorktree } from '../../git/worktrees/creation/worktree-sparse-add'
 import { removeWorktree } from '../../git/worktrees/removal/worktree-removal'
@@ -728,7 +729,8 @@ export async function prepareWorktreePushTarget(
             repoId,
             hostId
           )
-        : false
+        : false,
+    (host) => isGitHubHostAuthenticated(host, repoPath, null, gitOptions)
   )
   // Narrow legacy fork remotes opportunistically without adding migration latency to creation.
   if (store && repoId) {
@@ -1626,10 +1628,13 @@ async function performLocalWorktreeCreate(
       ? { ...remoteTrackingBaseOption, suggestLocalBaseRefUpdate }
       : remoteTrackingBaseOption
   )
-  const newBranchOptions =
-    args.branchIntent === 'open-existing-v2'
+  const newBranchOptions: AddWorktreeOptions = {
+    ...(args.branchIntent === 'open-existing-v2'
       ? addProjectGitOptions(existingBranchOption)
-      : preparedWorktreeOptions
+      : preparedWorktreeOptions),
+    // pathIsAvailable only picks a path that does not exist and claims it.
+    pathProvenAbsent: true
+  }
   let addResult: AddWorktreeResult
   try {
     // The mutation's trailing invalidation keeps older detected scans from publishing pre-create catalogs.
