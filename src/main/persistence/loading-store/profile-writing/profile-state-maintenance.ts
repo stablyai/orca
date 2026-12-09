@@ -41,11 +41,13 @@ export async function freezeProfileStateWritesAsync(runtime: StoreRuntimeState):
     await drainProfileStateOperations([
       runtime.pendingProfileMaintenance,
       runtime.activeViewPreference.flushAsync(),
-      drainProfileFileWork(runtime),
-      drainGithubCacheWrites(runtime)
+      drainProfileFileWork(runtime)
     ])
   } finally {
     runtime.writesFrozen = true
+    // After freezing, so an explicit flush (even an aborted one) cannot start another cache save
+    // past this drain; the profile may move once its connection closes.
+    await drainGithubCacheWrites(runtime)
     await runtime.profileStateAuthority?.close?.()
   }
 }

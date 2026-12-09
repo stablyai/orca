@@ -42,7 +42,7 @@ function entry(fetchedAt: number): PrCacheEntry {
 // Each test imports a fresh persistence module; this restores the one it stubbed.
 let restoreWriter: (() => void) | null = null
 
-async function openStoreWithSaveInFlight() {
+async function openStoreWithSaveInFlight(heldSaves = 1) {
   vi.resetModules()
   const { Store } = await import('./loading-store/store')
   const { initDataPath } = await import('./loading-store/user-data-path')
@@ -51,21 +51,20 @@ async function openStoreWithSaveInFlight() {
   const { writeGitHubCacheRowsOffMain: commit } =
     await import('./loading-store/github-cache/github-cache-writer-client')
   initDataPath()
-  let finishSave!: () => void
-  // The first save is held in flight; later ones (a flush's own save) commit for real.
+  const held: (() => void)[] = []
+  // The first `heldSaves` saves stay in flight until finished in order; later ones commit for real.
   const writer = vi.fn((...args: Parameters<typeof commit>) => {
-    if (writer.mock.calls.length > 1) {
+    if (writer.mock.calls.length > heldSaves) {
       probe.openedDuringSave ||= probe.saveInFlight
       return commit(...args)
     }
     probe.saveInFlight = true
-    return new Promise<void>((resolve) => {
-      finishSave = () => {
-        probe.saveInFlight = false
-        resolve()
-      }
-    })
+    return new Promise<void>((resolve) => held.push(resolve))
   })
+  const finishSave = () => {
+    held.shift()?.()
+    probe.saveInFlight = held.length > 0
+  }
   _internals.setOffMainWriterForTests(writer)
   restoreWriter = () => _internals.setOffMainWriterForTests(null)
   const store = createSqliteTestStore(Store)
@@ -74,7 +73,7 @@ async function openStoreWithSaveInFlight() {
   store.setGitHubCache({ pr: { 'o/r#1': entry(1) }, issue: {} })
   expect(writer).toHaveBeenCalledTimes(1)
   store.setGitHubCache({ pr: { 'o/r#1': entry(2) }, issue: {} })
-  return { Store, store, writer, finishSave: () => finishSave() }
+  return { Store, store, writer, finishSave }
 }
 
 type SaveInFlight = Awaited<ReturnType<typeof openStoreWithSaveInFlight>>
@@ -207,6 +206,23 @@ describe('GitHub cache barriers with an off-main save in flight', () => {
     const saving = await openStoreWithSaveInFlight()
 
     expect(await ranBesideSave(saving, saving.store.freezeWritesAsync())).toBe(false)
+  })
+
+  it('an async freeze waits for a save an aborted flush started after the freeze began', async () => {
+    const saving = await openStoreWithSaveInFlight(2)
+    const controller = new AbortController()
+    const flush = saving.store.flushPendingOrThrowAsync({ signal: controller.signal })
+    flush.catch(() => {})
+    const freeze = saving.store.freezeWritesAsync()
+
+    // The first save ends; the waiting flush starts its own, then is aborted.
+    saving.finishSave()
+    await vi.waitFor(() => expect(saving.writer).toHaveBeenCalledTimes(2), {
+      timeout: SETTLE_TIMEOUT_MS
+    })
+    controller.abort()
+
+    expect(await ranBesideSave(saving, freeze)).toBe(false)
   })
 
   it('a thrown durable mutation stops persistence only after the save', async () => {
