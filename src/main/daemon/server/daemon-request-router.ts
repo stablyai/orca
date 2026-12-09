@@ -189,7 +189,8 @@ export class DaemonRequestRouter {
         const targeted = Array.isArray(ids) && ids.every((id) => typeof id === 'string')
         return {
           sessions: this.options.host.listSessions(targeted ? ids : undefined),
-          ...this.options.relays.sessionCounts()
+          // Targeted reads ask about named PTYs only; skipping relay counts avoids walking every relay per lookup.
+          ...(targeted ? {} : this.options.relays.sessionCounts())
         }
       }
       case 'shutdownIfIdle':

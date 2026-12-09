@@ -169,6 +169,10 @@ function buildAgentTaskCompleteRichBody(
   if (failure) {
     return failure
   }
+  const pending = buildAgentPendingBody(args, translate)
+  if (pending) {
+    return pending
+  }
   // A reply written for Slack names people as Slack does; the notification shows names.
   const assistantMessage = normalizeNotificationText(
     args.agentLastAssistantMessage &&
@@ -180,12 +184,29 @@ function buildAgentTaskCompleteRichBody(
   if (assistantMessage) {
     return assistantMessage
   }
+  return buildAgentToolBody(args.agentToolName, args.agentToolInput, translate)
+}
 
-  const toolName = normalizeNotificationText(args.agentToolName, 60)
-  const toolInput = normalizeNotificationText(
-    args.agentToolInput,
-    NOTIFICATION_BODY_PREVIEW_MAX_LENGTH
-  )
+function buildAgentPendingBody(
+  args: NotificationDispatchRequest,
+  translate: NotificationTranslator
+): string | null {
+  const pending = args.agentPendingPrompt
+  if (!pending) {
+    return null
+  }
+  return 'question' in pending
+    ? normalizeNotificationText(pending.question, NOTIFICATION_BODY_PREVIEW_MAX_LENGTH)
+    : buildAgentToolBody(args.agentToolName, args.agentToolInput, translate)
+}
+
+function buildAgentToolBody(
+  rawToolName: string | undefined,
+  rawToolInput: string | undefined,
+  translate: NotificationTranslator
+): string | null {
+  const toolName = normalizeNotificationText(rawToolName, 60)
+  const toolInput = normalizeNotificationText(rawToolInput, NOTIFICATION_BODY_PREVIEW_MAX_LENGTH)
   if (toolName && toolInput) {
     return fillNotificationPlaceholders(
       translate('notifications.agentTool.usingWithInput', 'Using {{tool}}: {{input}}'),

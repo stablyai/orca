@@ -14,7 +14,6 @@ import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
-import { getOpenedEditFileIdAfterOpen } from '../file-ids/editor-file-ids'
 import { scheduleEditorLineReveal } from '../focus/editor-focus-reveal'
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
@@ -102,7 +101,7 @@ export function createMarkdownLinkAction(
         column: number | undefined
       ): void => {
         const language = detectLanguage(file.filePath)
-        get().openFile(
+        const fileId = get().openFile(
           {
             filePath: file.filePath,
             relativePath: file.relativePath,
@@ -123,8 +122,11 @@ export function createMarkdownLinkAction(
             recordReplacedPreview: true
           }
         )
+        // openFile already cleared any earlier anchor; the markdown surface drops it in source mode.
+        if (target.anchor && line === undefined && language === 'markdown') {
+          get().setPendingMarkdownAnchor({ fileId, anchor: target.anchor })
+        }
         if (line !== undefined) {
-          const fileId = getOpenedEditFileIdAfterOpen(get(), file.filePath, file.worktreeId)
           // Why: MonacoEditor drops the reveal if the file stays in rich mode; switch to source using the resolved owner-qualified id.
           if (language === 'markdown') {
             get().setMarkdownViewMode(fileId, 'source')

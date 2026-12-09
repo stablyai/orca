@@ -73,7 +73,7 @@ export function createStructuredAgentSessionTabSurface(
   sessions: TabSessions,
   delivery: Pick<
     StructuredAgentSessionClientDelivery,
-    'forgetStatus' | 'publishStatus' | 'publishSavedStatusGroup'
+    'forgetStatus' | 'publishStatus' | 'publishSavedStatusGroup' | 'removeStatus'
   >,
   recover: (ids: readonly string[]) => Promise<void>
 ) {
@@ -130,7 +130,8 @@ export function createStructuredAgentSessionTabSurface(
           actualId = id
           options?.capture?.(id)
         },
-        background: options?.background
+        background: options?.background,
+        ...(visible ? { now: host.deps.now?.() ?? Date.now() } : {})
       })
       if (!visible) {
         if (!options?.deferHiddenNotice) {
@@ -140,7 +141,15 @@ export function createStructuredAgentSessionTabSurface(
       delivery.publishStatus(sessionId)
       // Tab visibility and handle closure jointly determine status-row lifetime.
       if (!visible && !sessions.get(sessionId)?.child) {
-        delivery.forgetStatus(sessionId)
+        const record =
+          !options?.background && !sessions.has(sessionId)
+            ? host.deps.store.getConversation(sessionId)
+            : null
+        if (record) {
+          delivery.removeStatus([{ sessionId, agent: record.provider }])
+        } else {
+          delivery.forgetStatus(sessionId)
+        }
       }
     }
   }

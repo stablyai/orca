@@ -1,9 +1,12 @@
 import { MobileNativeChatGoalCheckNotice } from './MobileNativeChatGoalCheckNotice'
+import { ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED } from '../../../../../../src/shared/agent-accounts/antigravity/antigravity-launch-messages'
 import * as Fallback from '../../../../../../src/shared/native-chat/transcript/notices/claude-model-fallback'
+import * as CodexReroute from '../../../../../../src/shared/native-chat/transcript/notices/codex-model-reroute'
 import {
   AGENT_ACCOUNT_NOT_MOVED_COPY,
   AGENT_ACCOUNT_SWITCH_COPY
 } from '../../../../../../src/shared/native-chat/transcript/notices/agent-account-switch-notice'
+import { MobileNativeChatPermissionNextMessageRow } from './MobileNativeChatPermissionNextMessageRow'
 import { useContext, useId, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { AlertCircle, AlertTriangle, CircleCheck, Info } from 'lucide-react-native'
@@ -39,6 +42,7 @@ import { mobileNativeChatNoticeStylesSheet } from './mobile-native-chat-notice-s
 import { nativeChatNoticeCopy } from './native-chat-notice-copy'
 import { MobileNativeChatHostStatusRow } from './MobileNativeChatHostStatusRow'
 import { noticeLineText } from './native-chat-notice-line-text'
+import { nativeChatHostDetailText } from './native-chat-host-detail-text'
 import { nativeChatNoticeSignIn } from './native-chat-notice-sign-in'
 import { nativeChatReviewNoticeSummary } from './native-chat-review-notice-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -144,7 +148,7 @@ export function MobileNativeChatNoticeRow({
   })
   const muted = resolved || signedIn
   const reviewed = look.kind === 'settled-permission' || look.kind === 'auto-review-denied'
-  const diagnosticText = reviewed ? notice.text : detail
+  const diagnosticText = reviewed ? notice.text : detail && nativeChatHostDetailText(detail, t)
   const payload = notice.providerFrame?.payload
   const diagnosticBody = (
     <MobileNativeChatOwnedScrollView
@@ -247,7 +251,13 @@ export function MobileNativeChatNoticeRow({
           {'reason' in look
             ? t('chat.notice.accountNotMoved', AGENT_ACCOUNT_NOT_MOVED_COPY, {
                 to: look.to,
-                reason: look.reason
+                reason:
+                  look.reason === ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED
+                    ? t(
+                        'chat.notice.antigravityNativeAccountChanged',
+                        ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED
+                      )
+                    : look.reason
               })
             : t('chat.notice.accountSwitch', AGENT_ACCOUNT_SWITCH_COPY, {
                 from: look.from,
@@ -255,14 +265,22 @@ export function MobileNativeChatNoticeRow({
               })}
         </Text>
       )
+    case 'permission-next-message':
+      return <MobileNativeChatPermissionNextMessageRow notice={look} fontScale={fontScale} />
     case 'model-fallback':
       return (
         <Text selectable={INLINE_TEXT_SELECTION} style={aside}>
-          {t(
-            'chat.notice.modelFallback',
-            Fallback.CLAUDE_MODEL_FALLBACK_COPY,
-            Fallback.claudeModelFallbackLabels(look)
-          )}
+          {look.provider === 'codex'
+            ? t(
+                'chat.notice.codexModelRerouted',
+                CodexReroute.CODEX_MODEL_REROUTE_COPY,
+                CodexReroute.codexModelRerouteLabels(look)
+              )
+            : t(
+                'chat.notice.modelFallback',
+                Fallback.CLAUDE_MODEL_FALLBACK_COPY,
+                Fallback.claudeModelFallbackLabels(look)
+              )}
         </Text>
       )
     case 'plan':

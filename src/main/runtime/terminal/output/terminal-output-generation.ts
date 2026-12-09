@@ -12,6 +12,11 @@ import {
   reattachedPaintLedger,
   retainedFrameIsProven
 } from '../wait/reattached-paint-ledger'
+import {
+  rebaseEndpointLosses,
+  reconcileContinuedProviderOffset,
+  takeEndpointLossesForAttach
+} from './provider-sequence-reconciliation'
 
 export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector {
   private readonly ptyLifecycleCancellation = new Map<string, AbortController>()
@@ -164,46 +169,44 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
     })
   }
 
-  /** Exact renderer-domain snapshot sequence for a continued attach once this PTY's provider offset is established. */
-  resolveProviderSnapshotSequence(
-    ptyId: string,
-    providerSequence: { value: number; generation: 'continued' | 'reset' }
-  ): number | undefined {
-    if (
-      providerSequence.generation !== 'continued' ||
-      !this.providerSequenceInitializedPtys.has(ptyId) ||
-      !Number.isFinite(providerSequence.value) ||
-      providerSequence.value < 0
-    ) {
-      return undefined
-    }
-    return (this.providerSequenceOffsetByPtyId.get(ptyId) ?? 0) + Math.floor(providerSequence.value)
-  }
-
   synchronizePtyOutputSequenceFromProvider(
     ptyId: string,
-    providerSequence: { value: number; generation: 'continued' | 'reset' },
-    runtimeSequenceAtSpawnStart = 0
+    providerSequence: { value: number; generation: 'continued' | 'reset'; connection?: number },
+    runtimeSequenceAtSpawnStart?: number
   ): number {
+    const spawnStart = runtimeSequenceAtSpawnStart ?? 0
     if (
       !Number.isFinite(providerSequence.value) ||
       providerSequence.value < 0 ||
-      !Number.isFinite(runtimeSequenceAtSpawnStart) ||
-      runtimeSequenceAtSpawnStart < 0
+      !Number.isFinite(spawnStart) ||
+      spawnStart < 0
     ) {
       return this.getPtyOutputSequence(ptyId)
     }
     const baseline = Math.floor(providerSequence.value)
     const currentSequence = this.getPtyOutputSequence(ptyId)
-    const sequenceAtSpawnStart = Math.min(currentSequence, Math.floor(runtimeSequenceAtSpawnStart))
+    const sequenceAtSpawnStart = Math.min(currentSequence, Math.floor(spawnStart))
     const postSpawnSequence = currentSequence - sequenceAtSpawnStart
     const wasInitialized = this.providerSequenceInitializedPtys.has(ptyId)
+    const lossBeforeSnapshot = takeEndpointLossesForAttach(
+      this.providerSequenceEndpointLossesByPtyId,
+      ptyId,
+      providerSequence.connection
+    )
     const replacesExistingRuntimeGeneration = wasInitialized || sequenceAtSpawnStart > 0
-    const providerOffset =
-      providerSequence.generation === 'reset'
-        ? sequenceAtSpawnStart
-        : (this.providerSequenceOffsetByPtyId.get(ptyId) ?? 0)
-    const providerBaseline = providerOffset + baseline
+    const continued =
+      providerSequence.generation === 'continued'
+        ? reconcileContinuedProviderOffset({
+            previousProviderOffset: this.providerSequenceOffsetByPtyId.get(ptyId) ?? 0,
+            baseline,
+            currentSequence,
+            wasInitialized,
+            lossSequence: lossBeforeSnapshot?.sequence,
+            runtimeSequenceAtSpawnStart
+          })
+        : null
+    const providerOffset = continued ? continued.providerOffset : sequenceAtSpawnStart
+    const providerBaseline = continued ? continued.providerBaseline : providerOffset + baseline
 
     if (providerSequence.generation === 'reset') {
       this.advancePtyLifecycleGeneration(ptyId)
@@ -234,6 +237,12 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
           ? currentSequence
           : providerBaseline + postSpawnSequence
     this.ptyOutputSequenceById.set(ptyId, synchronizedSequence)
+    // A first continued attach renumbers main's stream; pending losses move with it.
+    rebaseEndpointLosses(
+      this.providerSequenceEndpointLossesByPtyId,
+      ptyId,
+      synchronizedSequence - currentSequence
+    )
     if (providerSequence.generation === 'continued' && !wasInitialized) {
       this.reattachedProviderSequenceByPtyId.set(ptyId, baseline)
     } else if (providerSequence.generation === 'reset') {
@@ -247,9 +256,7 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
       (postSpawnSequence > 0 &&
         providerSequence.generation === 'reset' &&
         replacesExistingRuntimeGeneration) ||
-      (providerSequence.generation === 'continued' &&
-        wasInitialized &&
-        providerBaseline > currentSequence)
+      Boolean(continued?.missingDetachedOutput)
     if (snapshotMayCoverMissingState) {
       // Why: bytes can cross the control/stream sockets around attach. Until a
       // full renderer/provider snapshot is available, a partial model is unsafe.

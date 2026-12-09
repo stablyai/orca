@@ -6,6 +6,8 @@ import {
 import type { NativeChatBlock, NativeChatMessage } from '../../native-chat/native-chat-types'
 import { agentJournalToolCallLifecycle } from '../journal/agent-journal-tool-call-lifecycle'
 import { connectorMessageShown } from '../../connector-asker-prompt'
+import { antigravityMailEchoDisplayText } from './messages/antigravity-mail-echo-display-text'
+import { antigravityUserDisplayText } from './messages/antigravity-orca-context-prefix'
 import { codexHeartbeatDisplayText } from './messages/codex-heartbeat-display-text'
 import { structuredAgentSessionStatusBlock } from './structured-agent-session-status-block'
 import {
@@ -44,12 +46,18 @@ export function itemBlocks(item: AgentJournalRenderItem): {
       }
     }
     const [first] = body.blocks
-    if (body.role === 'assistant' && body.blocks.length === 1 && first?.type === 'text') {
-      const text = codexHeartbeatDisplayText(first.text, body.state === 'running')
+    if (body.blocks.length === 1 && first?.type === 'text') {
+      let text: string | null | undefined
+      if (body.role === 'assistant') {
+        const heartbeat = codexHeartbeatDisplayText(item)
+        text = heartbeat === undefined ? antigravityMailEchoDisplayText(item) : heartbeat
+      } else if (body.role === 'user') {
+        text = antigravityUserDisplayText(item)
+      }
       if (text === null) {
         return null
       }
-      if (text !== first.text) {
+      if (text !== undefined) {
         return { role: body.role, blocks: [{ ...first, text }] }
       }
     }

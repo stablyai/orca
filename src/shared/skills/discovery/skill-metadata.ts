@@ -3,7 +3,8 @@ import type { SkillFrontmatterSummary } from './skills'
 
 type FrontmatterValue = string | string[]
 
-const BLOCK_SCALAR_HEADER = /^[|>][+-]?(?:\s+#.*)?$/
+// Captures the optional indentation indicator, which YAML allows before or after the chomping one.
+const BLOCK_SCALAR_HEADER = /^[|>](?:([1-9])[+-]?|[+-]([1-9])?)?(?:\s+#.*)?$/
 const NESTED_MAPPING_KEY = /^[A-Za-z0-9_-]+:(?:\s|$)/
 const DOUBLE_QUOTED_SCALAR = /^"((?:[^"\\]|\\[\s\S])*)"(?:\s+#[\s\S]*)?$/
 const SINGLE_QUOTED_SCALAR = /^'((?:[^']|'')*)'(?:\s+#[\s\S]*)?$/
@@ -45,20 +46,6 @@ function parseYamlFrontmatter(raw: string): Record<string, FrontmatterValue> {
 
     const key = match[1]
     let value = match[2].trim()
-    if (BLOCK_SCALAR_HEADER.test(value)) {
-      const block: string[] = []
-      index += 1
-      while (index < lines.length && /^(?:\s{2,}|\s*$)/.test(lines[index])) {
-        block.push(lines[index].replace(/^\s{2}/, ''))
-        index += 1
-      }
-      data[key] = block
-        .join(value.startsWith('>') ? ' ' : '\n')
-        .replace(/\s+/g, ' ')
-        .trim()
-      continue
-    }
-
     if (value === '' || value.startsWith('#')) {
       const items: string[] = []
       index += 1
@@ -67,11 +54,12 @@ function parseYamlFrontmatter(raw: string): Record<string, FrontmatterValue> {
         index += 1
       }
       while (index < lines.length) {
-        const itemMatch = /^\s*-\s*(.+)$/.exec(lines[index])
+        // A sequence dash needs whitespace or end of line after it, so `--flag` stays a scalar.
+        const itemMatch = /^\s*-(?:\s(.*))?$/.exec(lines[index])
         if (!itemMatch) {
           break
         }
-        items.push(stripQuotePair(itemMatch[1]))
+        items.push(stripQuotePair(itemMatch[1] ?? ''))
         index += 1
       }
       if (items.length > 0) {
@@ -87,6 +75,29 @@ function parseYamlFrontmatter(raw: string): Record<string, FrontmatterValue> {
         continue
       }
       value = lines[index].trim()
+    }
+
+    const blockHeader = BLOCK_SCALAR_HEADER.exec(value)
+    if (blockHeader) {
+      const block: string[] = []
+      // YAML takes the body indent from the indicator, else from the first non-blank line. The body
+      // ends at a column-0 line or a less-indented comment; other less-indented lines are
+      // invalid YAML and stay in the body so a mistyped indent never empties the description.
+      let bodyIndent = Number(blockHeader[1] ?? blockHeader[2] ?? 0)
+      index += 1
+      while (index < lines.length) {
+        const indent = lines[index].search(/\S/)
+        if (indent !== -1) {
+          bodyIndent ||= indent
+          if (indent === 0 || (indent < bodyIndent && lines[index][indent] === '#')) {
+            break
+          }
+        }
+        block.push(lines[index])
+        index += 1
+      }
+      data[key] = block.join(' ').replace(/\s+/g, ' ').trim()
+      continue
     }
 
     const isPlainScalar = !/^["']/.test(value)

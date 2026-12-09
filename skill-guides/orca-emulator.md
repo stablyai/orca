@@ -81,6 +81,11 @@ and retry.
 
 - All coordinates are normalized 0..1 with a top-left origin, never pixels. Tap an `ax`
   element at its frame center: `x + width / 2`, `y + height / 2`.
+- `gesture` takes a JSON array of 2 to 64 touch points, or `{"points":[...]}`; one point
+  object alone is rejected. Each point is `{"type":"begin","x":0.5,"y":0.8}` with `type`
+  `begin`, `move`, or `end`: send `begin`, then any `move` points, then `end`. Orca paces the
+  points itself; there is no delay or duration field. An optional integer `edge` marks a system
+  edge gesture: 0 none, 1 left, 2 top, 3 bottom, 4 right.
 - Prefer `tap` over `gesture` for a single tap. A separate gesture begin/end pair can be
   interpreted as a long press because of WebSocket overhead; `tap` sends the quick sequence.
 - `type` accepts any text. Text that is not US keyboard text, or any text once the simulator's
@@ -105,6 +110,7 @@ and retry.
 ORCA emulator list --json
 ORCA emulator attach "iPhone 16 Pro" --json
 ORCA emulator tap 0.5 0.8 --json
+ORCA emulator gesture '[{"type":"begin","x":0.5,"y":0.8},{"type":"move","x":0.5,"y":0.4},{"type":"end","x":0.5,"y":0.2}]' --json
 ORCA emulator type "user@example.com" --json
 ORCA emulator button home --json
 ORCA emulator ax --json

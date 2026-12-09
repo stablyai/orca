@@ -17,7 +17,7 @@ import {
 } from '../../cookies/session-restore/browser-session-cookie-route-restore'
 import {
   browserRoutePartitionPendingDeletesPath,
-  queueBrowserRoutePartitionDirectoryDelete
+  queueBrowserRoutePartitionDirectoryDeleteAsync
 } from './browser-route-partition-pending-deletes'
 
 /**
@@ -54,7 +54,7 @@ export function browserRoutePartitionStorageDependencies(
     releaseRetiredPartitions: releaseRetiredRoutePartitions,
     removePartitionDirectory: async (directory) => {
       if (mode === 'live') {
-        queueBrowserRoutePartitionDirectoryDelete(
+        await queueBrowserRoutePartitionDirectoryDeleteAsync(
           browserRoutePartitionPendingDeletesPath(currentBrowserRoutePartitionBindingFilePath()),
           directory
         )

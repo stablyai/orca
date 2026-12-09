@@ -520,4 +520,65 @@ describe('stale MCP terminal counting and restart safety', () => {
       cleanup()
     }
   })
+
+  it('bounds concurrent WSL transcript probes so large stale-pane fan-out cannot saturate the WSL FS gate', async () => {
+    let inFlight = 0
+    let maxInFlight = 0
+    const pendingProbes: (() => void)[] = []
+    const probeSpy = vi
+      .spyOn(hostReadableTranscriptPath, 'toHostReadableTranscriptPath')
+      .mockImplementation(async (transcriptPath) => {
+        inFlight += 1
+        maxInFlight = Math.max(maxInFlight, inFlight)
+        await new Promise<void>((resolve) => {
+          pendingProbes.push(resolve)
+        })
+        inFlight -= 1
+        return `\\\\wsl.localhost\\Ubuntu${transcriptPath.replaceAll('/', '\\')}`
+      })
+
+    const panes = Array.from({ length: 12 }, (_, index) => {
+      const suffix = String(index + 1).padStart(2, '0')
+      const leafId = `55555555-5555-4555-8555-5555555555${suffix}`
+      return {
+        ptyId: `pty-wsl-fanout-${suffix}`,
+        leafId,
+        isWsl: true,
+        wslDistro: 'Ubuntu',
+        rows: [
+          makeRow(`${TAB}:${leafId}`, {
+            state: 'done',
+            providerSession: {
+              key: 'session_id',
+              id: `wsl-fanout-${suffix}`,
+              transcriptPath: `/home/alice/.claude/projects/ws/session-${suffix}.jsonl`
+            }
+          })
+        ]
+      }
+    })
+
+    const { runtime, cleanup } = setupRuntime({ panes })
+    try {
+      const countPromise = runtime.countMcpStaleTerminals()
+      let settled = false
+      void countPromise.finally(() => {
+        settled = true
+      })
+      // A full turn per step: the count reaches its next probe however many microtasks that takes.
+      while (!settled) {
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        pendingProbes.shift()?.()
+      }
+      expect(await countPromise).toEqual({
+        count: 12,
+        restartable: 12,
+        busy: 0
+      })
+      expect(probeSpy).toHaveBeenCalledTimes(12)
+      expect(maxInFlight).toBe(2)
+    } finally {
+      cleanup()
+    }
+  })
 })

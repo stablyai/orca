@@ -2,7 +2,7 @@ import { useContext } from 'react'
 import { NativeChatSetupButton } from '../../host-access/NativeChatSetupButton'
 import { NativeChatTranscriptSignInNotice } from '../../host-access/NativeChatSignInRow'
 import { NativeChatUserBubble } from './NativeChatUserBubble'
-import { Clock, Goal } from 'lucide-react'
+import { Clock, Goal, RotateCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { AUTOMATION_RESULT_NOTE_COPY } from '../../../../../../shared/bots/bot-automation-result-note'
@@ -31,7 +31,9 @@ import {
   NativeChatSlackMirrorTag,
   useNativeChatSlackMirrorPost
 } from '../../slack-mirror/NativeChatSlackMirrorPost'
+import { slackMirrorPostLine } from '../../../../../../shared/connectors/slack-mirror-post-line'
 import { NativeChatConnectorNoAccessNote } from '../../NativeChatConnectorNoAccessNote'
+import { nativeChatHostDetailText } from '../notices/native-chat-host-detail-text'
 import { NativeChatDetailsDisclosure } from '../diagnostics/NativeChatProviderDetails'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
 import type { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
@@ -46,7 +48,8 @@ function UserMessageMeta({
   timestamp,
   sending,
   replyable,
-  rewind
+  rewind,
+  endsRow
 }: {
   markdown: string
   messageId: string
@@ -55,6 +58,8 @@ function UserMessageMeta({
   /** Delivered, so its id is the message's own: a sending or not-sent row's id goes away. */
   replyable: boolean
   rewind?: { itemId: string; surface: NativeChatRewindSurface }
+  /** Nothing draws under it, so where hover reveals it, it lies in the gap below and takes no height. */
+  endsRow: boolean
 }): React.JSX.Element | null {
   if (!markdown && timestamp === null && !rewind) {
     return null
@@ -63,7 +68,15 @@ function UserMessageMeta({
     <div
       // Hover-only, so find skips it.
       data-native-chat-find-skip
-      className={cn('flex select-none items-center gap-1', USER_META_REVEAL)}
+      className={cn(
+        'flex select-none items-center gap-1',
+        USER_META_REVEAL,
+        // A 16px strip in the block gap, spanning the row so a pointer moving down keeps it shown;
+        // `pt-2` drops its 24px buttons to start at the bubble's edge, not overlap it, so while shown
+        // it sits above the next row, whose top its hover fill and focus ring reach into.
+        endsRow &&
+          'can-hover:absolute can-hover:inset-x-0 can-hover:top-full can-hover:h-4 can-hover:justify-end can-hover:pt-2 group-hover:z-10 [.group:has(:focus-visible)_&]:z-10'
+      )}
     >
       {markdown ? <NativeChatCopyButton text={markdown} /> : null}
       {markdown && replyable ? (
@@ -210,7 +223,16 @@ export function NativeChatUserMessageRow({
               )}
         </p>
       ) : null}
-      {!from ? (
+      {!from && message.unreadSteer ? (
+        <NativeChatDeliveryLine
+          notice={{
+            waiting: true,
+            text: t('components.native-chat.steer.unread', 'Steer · waiting to be read')
+          }}
+          rowId={message.id}
+        />
+      ) : null}
+      {!from && !(sending && deliveryNotice?.text !== undefined) ? (
         <UserMessageMeta
           markdown={markdown}
           messageId={message.id}
@@ -218,6 +240,11 @@ export function NativeChatUserMessageRow({
           sending={sending}
           replyable={replyable}
           {...(rewind ? { rewind: { itemId: message.id, surface: rewind } } : {})}
+          endsRow={
+            slackMirrorPostLine(slackPost) === null &&
+            deliveryNotice?.text === undefined &&
+            !deliveryNotice?.detail
+          }
         />
       ) : null}
       {from ? null : <NativeChatSlackMirrorPostLine itemId={message.id} post={slackPost} />}
@@ -238,7 +265,7 @@ export function NativeChatUserMessageRow({
           <NativeChatDetailsDisclosure
             summary={t('components.native-chat.notices.details', 'Details')}
           >
-            {deliveryNotice.detail}
+            {nativeChatHostDetailText(deliveryNotice.detail, t)}
           </NativeChatDetailsDisclosure>
         </div>
       ) : null}
@@ -265,6 +292,12 @@ function NativeChatDeliveryLine({
       {notice.waiting ? <Clock className="size-3 shrink-0" aria-hidden /> : null}
       <span className="min-w-0 [overflow-wrap:anywhere]">{notice.text}</span>
       <NativeChatSetupButton failureKind={notice.failureKind} rowId={rowId} />
+      {notice.onRetry ? (
+        <Button type="button" variant="ghost" size="xs" onClick={notice.onRetry}>
+          <RotateCw className="size-3" aria-hidden />
+          {t('common.retry', 'Retry')}
+        </Button>
+      ) : null}
       {notice.onSend ? (
         <Button type="button" variant="ghost" size="xs" onClick={notice.onSend}>
           {t('components.native-chat.queuedMessages.send', 'Send')}

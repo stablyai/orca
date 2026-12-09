@@ -8,6 +8,38 @@ import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
+
+/** Best-effort outgoing cache seed followed by a quiet snapshot read during an account switch. */
+export async function seedAndReadAntigravitySwitchSnapshot(options: {
+  recorder: AntigravityAccountUsageRecorder
+  target: RateLimitRuntimeTarget
+  outgoingId: string | null
+  previous: ProviderRateLimits | null
+  stillOwnsTarget: () => boolean
+}): Promise<AntigravityAccountUsage[] | null> {
+  const { recorder, target, outgoingId, previous, stillOwnsTarget } = options
+  if (
+    outgoingId &&
+    previous?.status === 'ok' &&
+    previous.usageMetadata?.account?.id === outgoingId
+  ) {
+    try {
+      await recorder.seedCachedUsage(target, outgoingId, previous)
+    } catch {
+      // Caching is best-effort; still refresh for the new account.
+    }
+  }
+  if (!stillOwnsTarget()) {
+    return null
+  }
+  try {
+    const snapshot = await recorder.readSnapshot(target)
+    return stillOwnsTarget() ? snapshot.accounts : null
+  } catch {
+    return null
+  }
+}
 
 export function sameAntigravityAccountList(
   left: readonly AntigravityAccountUsage[],
@@ -21,6 +53,7 @@ export function sameAntigravityAccountList(
     return (
       entry.accountId === other.accountId &&
       entry.email === other.email &&
+      entry.displayName === other.displayName &&
       entry.active === other.active &&
       entry.selected === other.selected &&
       entry.rateLimits?.updatedAt === other.rateLimits?.updatedAt &&
@@ -86,4 +119,14 @@ export function fetchAntigravityReadingForTarget(options: {
       status: 'error',
       usageMetadata: { authProvenance: options.targetKey }
     }))
+}
+
+/** Preserve signed-out provenance across switch refreshes so remote hosts do not flicker hidden. */
+export function withSwitchProvenance(
+  pending: ProviderRateLimits,
+  previous: ProviderRateLimits | null | undefined
+): ProviderRateLimits {
+  return previous?.usageMetadata?.failureKind === 'missing-credentials'
+    ? { ...pending, usageMetadata: { failureKind: 'missing-credentials' } }
+    : pending
 }
