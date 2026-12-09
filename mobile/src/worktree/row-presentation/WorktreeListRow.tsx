@@ -62,6 +62,7 @@ type Props = {
   status: WorktreeStatus | null
   onPress: (item: Worktree) => void
   onAgentPress?: (item: Worktree, paneKey: string) => void
+  onBotPress?: (item: Worktree, botId: string, chatSessionId: string | null) => void
   statusLive?: boolean
   onLongPress?: (item: Worktree) => void
   onToggleLineage?: (item: WorkspaceListItem) => void
@@ -89,6 +90,7 @@ function WorktreeListRowComponent({
   status: rowStatus,
   onPress,
   onAgentPress,
+  onBotPress,
   statusLive,
   onLongPress,
   onToggleLineage,
@@ -177,8 +179,11 @@ function WorktreeListRowComponent({
         pairedHostId={pairedHostId}
         // The bot opens on its Home Chat, which no row under it lists.
         onPress={() => {
-          const chat = view.botFacts?.line.chatSessionId
-          if (chat && onAgentPress) {
+          const facts = view.botFacts!
+          const chat = facts.line.chatSessionId
+          if (onBotPress) {
+            onBotPress(item, facts.botId, chat)
+          } else if (chat && onAgentPress) {
             onAgentPress(item, chatPaneKey(chat))
           } else {
             onPress(item)

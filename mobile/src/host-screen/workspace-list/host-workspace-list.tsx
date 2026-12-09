@@ -151,7 +151,7 @@ export function HostWorkspaceList({
   })
   const toggleCollapsed = folds.toggle
   const { setActionTarget } = state
-  const { openWorktreeSession, setWorktreeUnread, togglePin } = actions
+  const { openBotHomeSession, openWorktreeSession, setWorktreeUnread, togglePin } = actions
   const canCreate = connState === 'connected' && !isReadOnly
   const { pinnedIds } = state
   // The writes change identity with every catalog read; rows keep one callback so a poll that
@@ -231,6 +231,7 @@ export function HostWorkspaceList({
               agentActivityDisplayMode={agentActivityDisplayMode}
               onPress={openWorktreeSession}
               onAgentPress={openWorktreeSession}
+              onBotPress={openBotHomeSession}
               statusLive={statusLive && !view.hostContextHealthLabel}
               // A bot's home goes through the bot's own delete, not the workspace menu.
               onLongPress={item.botHome === true || view.botFacts ? undefined : setActionTarget}
@@ -266,6 +267,7 @@ export function HostWorkspaceList({
       repoLookById,
       groupBy,
       agentActivityDisplayMode,
+      openBotHomeSession,
       openWorktreeSession,
       statusLive,
       setActionTarget,

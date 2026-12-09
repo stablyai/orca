@@ -29,6 +29,7 @@ import type { HostScreenState } from '../use-host-screen-state'
 import { useHostWorktreeDelete } from './use-host-worktree-delete'
 import { useHostWorktreeRowWrites } from './use-host-worktree-row-writes'
 import { useHostMutation, type HostMutationPhase } from '../../query/host-mutation'
+import { useSidebarBotHomeOpen } from './sidebar-bot-home-open'
 import { workspaceRename } from './workspace-rename-mutation'
 
 export function useHostWorktreeActions(args: {
@@ -306,6 +307,8 @@ export function useHostWorktreeActions(args: {
     ]
   )
 
+  const sessionOpens = useSidebarBotHomeOpen({ ...args, clientForRow, openWorktreeSession })
+
   const openFloatingWorkspace = useCallback(() => {
     // The floating sentinel has no worktree record to activate; tabs.list hydrates its host-owned tabs.
     navigateFromHostList(floatingWorkspaceSessionPath(hostId))
@@ -320,7 +323,7 @@ export function useHostWorktreeActions(args: {
     openFloatingWorkspace,
     openNewWorktreeModal,
     closeNewWorktreeModal,
-    openWorktreeSession,
+    ...sessionOpens,
     putWorktreeToSleep,
     renameWorktree,
     workspaceRenameWrite,
