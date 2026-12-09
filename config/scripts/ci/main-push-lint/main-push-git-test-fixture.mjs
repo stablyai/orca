@@ -58,7 +58,7 @@ export function createGitFixture() {
   // The Actions checkout: one commit deep at the pushed SHA, so the push base must be fetched.
   function shallowCheckout(origin, sha) {
     const checkout = join(scratch, `checkout-${counter++}`)
-    git(scratch, 'clone', '-q', '--depth=1', '--no-local', `file://${origin}`, checkout)
+    git(scratch, 'clone', '-q', '--depth=1', '--no-local', origin, checkout)
     if (sha) {
       git(checkout, 'fetch', '-q', '--depth=1', 'origin', sha)
       git(checkout, 'checkout', '-q', '--detach', sha)
