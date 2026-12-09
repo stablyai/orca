@@ -8,10 +8,14 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 
 export function CopyTextButton({
   text,
-  label
+  label,
+  variant = 'ghost',
+  size = 'icon-xs'
 }: {
   text: string
   label: string
+  variant?: React.ComponentProps<typeof Button>['variant']
+  size?: React.ComponentProps<typeof Button>['size']
 }): React.JSX.Element {
   const t = useTranslate()
   const { canCopy, copyText, status } = useClipboardTextCopyFeedback(text)
@@ -29,8 +33,8 @@ export function CopyTextButton({
       <TooltipTrigger asChild>
         <Button
           type="button"
-          variant="ghost"
-          size="icon-xs"
+          variant={variant}
+          size={size}
           aria-label={accessibleLabel}
           disabled={!canCopy}
           onClick={() => void copyText()}

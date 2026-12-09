@@ -8,16 +8,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { cn } from '@/lib/class-names'
 import type { LarkRegion } from '../../../../../shared/connector-bot-lark-contract'
-import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
-import { ConnectWaiting, StepCard } from '../connector-connect-parts'
 import { ConnectorTryIt } from '../ConnectorTryIt'
 import { BotLarkQrFrame } from './BotLarkQrFrame'
-import {
-  formatLarkCountdown,
-  LARK_SETUP_ERR,
-  larkOpenAppUrl,
-  type LarkSetupStep
-} from './lark-setup-step'
+import { LARK_SETUP_ERR, larkOpenAppUrl, type LarkSetupStep } from './lark-setup-step'
+
+const EXPIRY_WARNING_MS = 2 * 60_000
 
 export type LarkStepCommon = {
   botName: string
@@ -107,7 +102,7 @@ export function RegionPicker(p: {
             aria-checked={on}
             onClick={() => p.onPick(id)}
             className={cn(
-              'flex items-center gap-2.5 rounded-lg border px-3 py-2 text-left text-[13px] transition-colors',
+              'flex min-h-10 items-center gap-2.5 rounded-lg border px-3 py-[9px] text-left text-[13px] transition-colors',
               on ? 'border-primary bg-accent/40' : 'border-border bg-background hover:bg-muted/40'
             )}
           >
@@ -137,99 +132,79 @@ export function LarkRegionAndQrSteps(
 ): React.JSX.Element {
   const t = useTranslate()
   const service = larkService(t, p.step.region)
-  const otherService = larkService(t, p.step.region === 'feishu' ? 'lark' : 'feishu')
-  const step2Title = t('bots.lark.setup.step2Title', 'Scan QR code in {{service}}', { service })
-  const qr = p.step.kind === 'qr'
   const qrUrl = p.step.kind === 'qr' ? p.step.session.verificationUriComplete : null
-  const vars = { service, name: p.botName, host: p.hostLabel }
-  const step1Note = t(
-    'bots.lark.setup.step1Note',
-    'Creates a dedicated {{service}} app for {{name}} with permission to read group messages so it can follow replies in its threads. Your org admin may need to approve this permission.',
-    vars
-  )
-  const step2Preview = t(
-    'bots.lark.setup.step2Preview',
-    'Scan with the {{service}} app to create {{name}}’s bot and connect it to {{host}}.',
-    vars
-  )
-  const groupNote = t(
-    'bots.lark.setup.qrGroupNote',
-    'Requests group-message access so {{name}} can follow thread replies without <code>@{{name}}</code>. Your org admin may need to approve it.',
-    { name: p.botName, ...HOW_TO_ASK_ESCAPED }
-  )
+  const showExpiredLink =
+    p.step.kind === 'qr' &&
+    (p.step.expired || p.step.error !== null || p.remainingMs < EXPIRY_WARNING_MS)
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col gap-2.5">
-        <StepCard
-          n={1}
-          title={t('bots.lark.setup.step1Title', 'Choose Feishu or Lark')}
-          state={qr ? 'done' : 'active'}
-          meta={qr ? regionLabel(t, p.step.region) : undefined}
-        >
-          {!qr ? (
-            <div className="space-y-2.5 pl-7">
-              <RegionPicker region={p.step.region} onPick={p.onPickRegion} />
-              <p className="text-xs leading-relaxed text-muted-foreground">{step1Note}</p>
-            </div>
-          ) : null}
-        </StepCard>
-        <StepCard n={2} title={step2Title} state={qr ? 'active' : 'upcoming'}>
-          {p.step.kind !== 'qr' ? (
-            <p className="pl-7 text-xs leading-relaxed text-muted-foreground">{step2Preview}</p>
-          ) : (
-            <div className="space-y-3 pl-7">
-              <div className="flex items-start gap-3.5">
-                <BotLarkQrFrame value={p.step.session.verificationUriComplete} label={step2Title} />
-                <div className="min-w-0 flex-1 space-y-2">
-                  {p.step.expired || p.step.error ? (
-                    <Button size="sm" variant="outline" disabled={p.busy} onClick={p.onShowQr}>
-                      {t('bots.lark.setup.refreshQr', 'Refresh QR code')}
-                    </Button>
-                  ) : (
-                    <ConnectWaiting
-                      label={t('bots.lark.setup.waitingScan', 'Waiting for scan in {{service}}…', {
-                        service
-                      })}
-                      action={null}
-                    />
-                  )}
-                  <p className="text-xs leading-relaxed text-muted-foreground">
-                    {p.step.expired
-                      ? t('bots.lark.setup.qrExpired', 'QR code expired.')
-                      : t(
-                          'bots.lark.setup.qrExpiry',
-                          'Expires in {{time}}. Switches automatically if you scan with {{otherService}}.',
-                          { time: formatLarkCountdown(p.remainingMs), otherService }
-                        )}
-                  </p>
-                  <p className="text-xs leading-relaxed text-muted-foreground">
-                    <BotHowToAsk text={groupNote} />
-                  </p>
-                </div>
-              </div>
-              <CopyFieldRow
-                text={p.step.session.verificationUriComplete}
-                label={t('bots.lark.setup.copyQrLink', 'Copy registration link')}
-              />
-            </div>
-          )}
-        </StepCard>
-      </div>
+    <div className="space-y-[18px]">
+      {p.step.kind === 'region' ? (
+        <div>
+          <p className="mb-2 text-xs font-medium text-muted-foreground">
+            {t('bots.lark.setup.step1Title', 'Choose Feishu or Lark')}
+          </p>
+          <RegionPicker region={p.step.region} onPick={p.onPickRegion} />
+        </div>
+      ) : (
+        <div className="flex flex-col items-center gap-3.5 px-3 pt-1.5 pb-1 text-center">
+          <BotLarkQrFrame
+            value={p.step.session.verificationUriComplete}
+            label={t('bots.lark.setup.step2Title', 'Scan QR code in {{service}}', { service })}
+          />
+          <div className="flex max-w-[360px] flex-col items-center gap-1.5">
+            <p className="text-[13px] leading-normal text-foreground/90">
+              {t(
+                'bots.lark.setup.scanLead',
+                'Scan with the {{service}} app, or open it in your browser.',
+                { service }
+              )}
+            </p>
+            {showExpiredLink ? (
+              <p className="inline-flex items-center gap-1.5 text-xs leading-snug text-muted-foreground">
+                <span>{t('bots.lark.setup.linkExpiredLead', 'Link expired,')}</span>
+                <Button
+                  type="button"
+                  variant="link-underlined"
+                  size="inlineText"
+                  disabled={p.busy}
+                  onClick={p.onShowQr}
+                >
+                  {t('bots.lark.setup.getNewLink', 'get a new one')}
+                </Button>
+              </p>
+            ) : (
+              <p
+                role="status"
+                className="inline-flex items-center gap-1.5 text-xs leading-snug text-muted-foreground"
+              >
+                <Loader2 className="size-3 shrink-0 animate-spin opacity-75" />
+                <span>{t('bots.lark.setup.waitingShort', 'Waiting for scan…')}</span>
+              </p>
+            )}
+          </div>
+        </div>
+      )}
       <LarkErrorAlert error={p.step.error} service={service} />
       <DialogFooter className="items-center">
         <Button variant="link-muted" size="inlineText" className="mr-auto" onClick={p.onManual}>
-          {qr
-            ? t('bots.lark.setup.manualShort', 'Set up manually')
-            : t('bots.lark.setup.manualLink', 'Set up manually with App ID & Secret')}
+          {t('bots.lark.setup.manualShort', 'Set up manually')}
         </Button>
         <Button variant="ghost" onClick={p.onClose}>
           {t('bots.discord.setup.close', 'Close')}
         </Button>
         {qrUrl ? (
-          <Button variant="outline" onClick={() => openAppHttpLink(qrUrl)}>
-            {t('bots.lark.setup.openInBrowser', 'Open in browser')}
-            <ExternalLink className="size-3.5" />
-          </Button>
+          <div className="inline-flex items-center gap-1.5">
+            <CopyTextButton
+              text={qrUrl}
+              label={t('bots.lark.setup.copyLink', 'Copy link')}
+              variant="outline"
+              size="icon"
+            />
+            <Button variant="outline" onClick={() => openAppHttpLink(qrUrl)}>
+              {t('bots.lark.setup.openInBrowser', 'Open in browser')}
+              <ExternalLink className="size-3.5" />
+            </Button>
+          </div>
         ) : (
           <Button disabled={p.busy} onClick={p.onShowQr}>
             {p.busy ? <Loader2 className="size-3.5 animate-spin" /> : null}

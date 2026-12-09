@@ -33065,7 +33065,6 @@
     "lark": {
       "setup": {
         "thisComputer": "this computer",
-        "addTitle": "Add {{name}} to {{service}}",
         "isIn": "{{name}} is in {{service}}",
         "pendingTitle": "Waiting for admin approval",
         "connectTitle": "Connect Feishu / Lark",
@@ -33076,16 +33075,8 @@
         "checkAgain": "Check again",
         "useQrInstead": "Use QR code instead",
         "step1Title": "Choose Feishu or Lark",
-        "step1Note": "Creates a dedicated {{service}} app for {{name}} with permission to read group messages so it can follow replies in its threads. Your org admin may need to approve this permission.",
         "step2Title": "Scan QR code in {{service}}",
-        "step2Preview": "Scan with the {{service}} app to create {{name}}’s bot and connect it to {{host}}.",
-        "refreshQr": "Refresh QR code",
-        "waitingScan": "Waiting for scan in {{service}}…",
-        "qrExpiry": "Expires in {{time}}. Switches automatically if you scan with {{otherService}}.",
-        "qrGroupNote": "Requests group-message access so {{name}} can follow thread replies without <code>@{{name}}</code>. Your org admin may need to approve it.",
-        "copyQrLink": "Copy registration link",
         "manualShort": "Set up manually",
-        "manualLink": "Set up manually with App ID & Secret",
         "openInBrowser": "Open in browser",
         "showQr": "Show QR code",
         "tryIt": "Try it in {{service}}",
@@ -33100,9 +33091,14 @@
         "disconnectDescription": "This removes {{name}}’s {{service}} app from this host so you can connect another account.",
         "disconnectConfirm": "Disconnect",
         "yourOrg": "Your organization",
-        "qrExpired": "QR code expired.",
         "tryItDmExample": "Summarize today's deploy",
-        "tryItGroupExample": "@{{name}} check staging logs"
+        "tryItGroupExample": "@{{name}} check staging logs",
+        "connectBotTitle": "Connect {{name}} to {{service}}",
+        "scanLead": "Scan with the {{service}} app, or open it in your browser.",
+        "linkExpiredLead": "Link expired,",
+        "getNewLink": "get a new one",
+        "waitingShort": "Waiting for scan…",
+        "copyLink": "Copy link"
       },
       "service": {
         "feishu": "Feishu",

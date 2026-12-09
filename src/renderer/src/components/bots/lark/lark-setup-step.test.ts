@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   INITIAL_LARK_SETUP_STEP,
-  formatLarkCountdown,
   formatLarkPairingCommand,
   larkAdminApprovalUrl,
   larkDeveloperConsoleUrl,
@@ -77,9 +76,7 @@ describe('lark-setup-step', () => {
     expect(qr.kind === 'qr' && qr.expired).toBe(true)
   })
 
-  it('formats countdowns, pairing commands, URLs, and permissions JSON cleanly', () => {
-    expect(formatLarkCountdown(582_000)).toBe('9:42')
-    expect(formatLarkCountdown(0)).toBe('0:00')
+  it('formats pairing commands, URLs, and permissions JSON cleanly', () => {
     expect(formatLarkPairingCommand('482913')).toBe('pair 482913')
     expect(larkDeveloperConsoleUrl('feishu')).toBe('https://open.feishu.cn/app')
     expect(larkAdminApprovalUrl('lark', 'cli_a1b2c3d4e5f60001')).toBe(

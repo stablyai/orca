@@ -116,8 +116,3 @@ export const larkManualPermissionsJson = (): string =>
   JSON.stringify({ scopes: { tenant: [...LARK_SETUP_TENANT_SCOPES] } })
 
 export const formatLarkPairingCommand = (code: string): string => `pair ${code}`
-
-export function formatLarkCountdown(remainingMs: number): string {
-  const totalSec = Math.max(0, Math.ceil(remainingMs / 1_000))
-  return `${Math.floor(totalSec / 60)}:${String(totalSec % 60).padStart(2, '0')}`
-}

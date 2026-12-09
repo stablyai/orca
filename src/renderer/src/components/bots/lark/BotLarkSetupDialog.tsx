@@ -195,14 +195,14 @@ export function BotLarkSetupDialog({
 
   const service = larkService(t, step.region)
   const sv = { name: bot.name, service }
-  const title =
-    step.kind === 'qr'
-      ? t('bots.lark.setup.addTitle', 'Add {{name}} to {{service}}', sv)
-      : step.kind === 'connected'
-        ? t('bots.lark.setup.isIn', '{{name}} is in {{service}}', sv)
-        : step.kind === 'pending-admin'
-          ? t('bots.lark.setup.pendingTitle', 'Waiting for admin approval')
-          : t('bots.lark.setup.connectTitle', 'Connect Feishu / Lark')
+  const isCompactStep = step.kind === 'region' || step.kind === 'qr'
+  const title = isCompactStep
+    ? t('bots.lark.setup.connectBotTitle', 'Connect {{name}} to {{service}}', sv)
+    : step.kind === 'connected'
+      ? t('bots.lark.setup.isIn', '{{name}} is in {{service}}', sv)
+      : step.kind === 'pending-admin'
+        ? t('bots.lark.setup.pendingTitle', 'Waiting for admin approval')
+        : t('bots.lark.setup.connectTitle', 'Connect Feishu / Lark')
   const signedApp = step.kind === 'connected' || step.kind === 'pending-admin' ? step.app : null
   const who =
     signedApp?.ownerName && signedApp.tenantName
@@ -309,11 +309,12 @@ export function BotLarkSetupDialog({
       botName={bot.name}
       waiting={qrActive}
       pillAboveWorkspace
+      contentClassName={isCompactStep ? 'sm:max-w-[456px]' : undefined}
     >
       <ConnectorSetupHeader
         connector={LARK}
         title={title}
-        intro={who ? '' : connectorSetupFor(bot, hostName)}
+        intro={who || isCompactStep ? '' : connectorSetupFor(bot, hostName)}
         done={step.kind === 'connected'}
         line={
           who ? (
