@@ -7,7 +7,7 @@ import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../shared/workspace-clean
 import {
   goneFolderKey,
   goneFolderOf
-} from '../../workspaces/cleanup/chat-history/deleted-workspace-folders'
+} from '../../workspaces/cleanup/chat-history/gone-folder-identity'
 import { parseAgentSessionFile } from '../parsing/session-scanner-agent-parser'
 import {
   createAntigravityWorkspaceResolver,
@@ -25,14 +25,19 @@ import {
 import { invalidateSessionParseCacheEntry } from '../parse-cache/session-parse-cache-store'
 import type { AiVaultScanOptions } from '../session-scanner-types'
 import { removeAiVaultSessionPathPermanently } from './ai-vault-remote-delete-registry'
-import { deletedAiVaultCachePaths, measureAiVaultRemovalBytes } from './host-session-delete'
-import { deleteHostOpenCodeSession, resolveOpenCodeSessionRow } from './opencode-session-delete'
 import { deleteAiVaultSessionFile } from './session-delete'
 import {
   validateAiVaultSessionDeleteTarget,
   type ValidateAiVaultSessionDeleteTargetArgs
 } from './session-delete-target'
-import { snapshotRemovals, snapsEqual, statFileBigInt } from './session-delete-unchanged-snapshot'
+import {
+  deletedAiVaultCachePaths,
+  measureAiVaultRemovalBytes,
+  resolveOpenCodeSessionRow,
+  snapshotRemovals,
+  snapsEqual,
+  statFileBigInt
+} from './session-delete-unchanged-snapshot'
 
 export type DeleteSessionIfUnchangedAgent = Exclude<AiVaultDeletableAgent, 'claude' | 'codex'>
 export type DeleteSessionIfUnchangedTarget = {
@@ -49,12 +54,19 @@ export type DeleteSessionsIfUnchangedRequest = {
   rootOptions?: Omit<AiVaultScanOptions, 'signal'>
 }
 type KeptReason = 'idleGrace' | 'resumedElsewhere' | 'changedMidCheck' | 'unreadable'
+export type VerifiedOpenCodeDeleteTarget = {
+  agent: 'opencode2'
+  filePath: string
+  sessionId: string
+}
 export type DeleteSessionsIfUnchangedResult = {
   deleted: number
   failed: number
   freedBytes: number
   kept: Record<KeptReason, number>
   deletedPaths: string[]
+  /** OpenCode rows rechecked off-main; deleted asynchronously via CLI in the main host. */
+  verifiedOpenCodeTargets?: VerifiedOpenCodeDeleteTarget[]
 }
 
 const mtimeMs = (ns: bigint): number => Number(ns / 1_000_000n)
@@ -82,6 +94,7 @@ const timeGuardFailure = (
 
 type TargetOutcome =
   | { outcome: 'deleted'; bytes: number }
+  | { outcome: 'verifiedOpenCode'; target: VerifiedOpenCodeDeleteTarget }
   | { outcome: 'failed' }
   | { outcome: 'kept'; reason: KeptReason }
 
@@ -120,16 +133,10 @@ async function deleteOpenCodeIfUnchanged(
     return { outcome: 'kept', reason: 'resumedElsewhere' }
   }
   signal?.throwIfAborted()
-  const res = await deleteHostOpenCodeSession({
-    agent: 'opencode2',
-    filePath: target.filePath,
-    sessionId: target.sessionId,
-    executionHostId: LOCAL_EXECUTION_HOST_ID,
-    wslHomeDirs: [],
-    extraDataDirs: request.rootOptions?.opencodeAccountDataDirs,
-    signal
-  })
-  return res.outcome === 'deleted' ? { outcome: 'deleted', bytes: 0 } : { outcome: 'failed' }
+  return {
+    outcome: 'verifiedOpenCode',
+    target: { agent: 'opencode2', filePath: target.filePath, sessionId: row.sessionId }
+  }
 }
 
 async function deleteFileTargetIfUnchanged(
@@ -251,6 +258,7 @@ export async function deleteAiVaultSessionsIfUnchanged(
     unreadable: 0
   }
   const deletedPaths: string[] = []
+  const verifiedOpenCodeTargets: VerifiedOpenCodeDeleteTarget[] = []
   let [deleted, failed, freedBytes] = [0, 0, 0]
   let agyResolver: AntigravityWorkspaceResolver | null = null
   const getAgyResolver = (): AntigravityWorkspaceResolver =>
@@ -273,13 +281,22 @@ export async function deleteAiVaultSessionsIfUnchanged(
           invalidateSessionParseCacheEntry(p)
           deletedPaths.push(p)
         }
+      } else if (result.outcome === 'verifiedOpenCode') {
+        verifiedOpenCodeTargets.push(result.target)
       } else if (result.outcome === 'failed') {
         failed += 1
       } else {
         kept[result.reason] += 1
       }
     }
-    return { deleted, failed, freedBytes, kept, deletedPaths }
+    return {
+      deleted,
+      failed,
+      freedBytes,
+      kept,
+      deletedPaths,
+      ...(verifiedOpenCodeTargets.length > 0 ? { verifiedOpenCodeTargets } : {})
+    }
   }
   return request.targets.some((t) => t.agent === 'cursor')
     ? withCursorChatMetaScan(request.rootOptions ?? {}, run)

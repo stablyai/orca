@@ -10,7 +10,11 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { splitWorktreeId } from '../../../../shared/worktree/id'
-import { invalidateDeletedAiVaultSessionPaths } from '../../../ai-vault/deletion/host-session-delete'
+import {
+  deletedAiVaultCachePaths,
+  invalidateDeletedAiVaultSessionPaths
+} from '../../../ai-vault/deletion/host-session-delete'
+import { deleteHostOpenCodeSession } from '../../../ai-vault/deletion/opencode-session-delete'
 import type {
   DeleteSessionIfUnchangedAgent,
   DeleteSessionIfUnchangedTarget,
@@ -193,10 +197,32 @@ export async function deleteHostOtherAgentSessions(
   signal?: AbortSignal
 ): Promise<DeleteSessionsIfUnchangedResult> {
   const r = await deleteAiVaultSessionsIfUnchangedInBackground(request, signal)
-  if (r.deletedPaths.length > 0) {
-    await invalidateDeletedAiVaultSessionPaths(r.deletedPaths)
+  const deletedPaths = [...r.deletedPaths]
+  let { deleted, failed } = r
+  for (const oc of r.verifiedOpenCodeTargets ?? []) {
+    if (signal?.aborted) {
+      break
+    }
+    const res = await deleteHostOpenCodeSession({
+      agent: oc.agent,
+      filePath: oc.filePath,
+      sessionId: oc.sessionId,
+      executionHostId: LOCAL_EXECUTION_HOST_ID,
+      wslHomeDirs: [],
+      extraDataDirs: request.rootOptions?.opencodeAccountDataDirs,
+      signal
+    })
+    if (res.outcome === 'deleted') {
+      deleted += 1
+      deletedPaths.push(...deletedAiVaultCachePaths(oc.agent, oc.filePath, oc.sessionId))
+    } else {
+      failed += 1
+    }
   }
-  return r
+  if (deletedPaths.length > 0) {
+    await invalidateDeletedAiVaultSessionPaths(deletedPaths)
+  }
+  return { ...r, deleted, failed, deletedPaths }
 }
 
 export async function isLegacyTargetEligible(

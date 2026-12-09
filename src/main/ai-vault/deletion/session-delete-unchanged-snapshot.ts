@@ -1,7 +1,15 @@
 import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { AiVaultSessionDeleteRemoval } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
+import { buildOpenCodeSqliteCandidatePath } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import {
+  isAiVaultDatabaseRowAgent,
+  type AiVaultSessionDeleteRemoval
+} from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
+import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
+import { antigravitySiblingTranscriptPath } from '../scanners/antigravity/session-scanner-antigravity-paths'
+
+const OPENCODE_SESSION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/
 
 const COMPANION_FILE_LIMIT = 2_000
 export type FileSnap = { size: bigint; mtimeNs: bigint }
@@ -67,3 +75,75 @@ export const snapsEqual = (
 ): boolean =>
   a.size === b.size &&
   [...a].every(([k, v]) => b.get(k)?.size === v.size && b.get(k)?.mtimeNs === v.mtimeNs)
+
+/** Bytes a removal frees; symlinks count as themselves, never their targets. */
+export async function measureAiVaultRemovalBytes(
+  path: string,
+  signal?: AbortSignal
+): Promise<number> {
+  signal?.throwIfAborted()
+  const stats = await lstat(path).catch(() => null)
+  if (!stats) {
+    return 0
+  }
+  if (!stats.isDirectory()) {
+    return stats.size
+  }
+  const entries = await readdir(path, { withFileTypes: true }).catch(() => [])
+  let total = 0
+  for (const entry of entries) {
+    signal?.throwIfAborted()
+    total += await measureAiVaultRemovalBytes(join(path, entry.name), signal)
+  }
+  return total
+}
+
+function splitDbSessionPath(candidatePath: string): { dbPath: string; sessionId: string } | null {
+  const separatorIndex = candidatePath.lastIndexOf('#')
+  if (separatorIndex <= 0 || separatorIndex === candidatePath.length - 1) {
+    return null
+  }
+  return {
+    dbPath: candidatePath.slice(0, separatorIndex),
+    sessionId: candidatePath.slice(separatorIndex + 1)
+  }
+}
+
+// A scanned row stores the database path and the session id separately; older clients used db#id.
+export function resolveOpenCodeSessionRow(
+  filePath: string,
+  sessionId: string | undefined
+): { dbPath: string; sessionId: string } | null {
+  const trimmed = filePath.trim()
+  if (!trimmed) {
+    return null
+  }
+  const requestedSessionId = sessionId?.trim()
+  if (!requestedSessionId) {
+    const parsed = splitDbSessionPath(trimmed)
+    return parsed && OPENCODE_SESSION_ID_PATTERN.test(parsed.sessionId) ? parsed : null
+  }
+  if (!OPENCODE_SESSION_ID_PATTERN.test(requestedSessionId)) {
+    return null
+  }
+  const parsed = splitDbSessionPath(trimmed)
+  if (parsed && /^ses/i.test(parsed.sessionId)) {
+    return parsed.sessionId === requestedSessionId ? parsed : null
+  }
+  // The scanned row stores the database path alone; a '#' may be part of a directory name.
+  return { dbPath: trimmed, sessionId: requestedSessionId }
+}
+
+export function deletedAiVaultCachePaths(
+  agent: AiVaultAgent | undefined,
+  filePath: string,
+  sessionId?: string
+): string[] {
+  if (agent && isAiVaultDatabaseRowAgent(agent)) {
+    const row = resolveOpenCodeSessionRow(filePath, sessionId)
+    const candidatePath = row ? buildOpenCodeSqliteCandidatePath(row.dbPath, row.sessionId) : null
+    return candidatePath && candidatePath !== filePath ? [filePath, candidatePath] : [filePath]
+  }
+  const sibling = agent === 'antigravity' ? antigravitySiblingTranscriptPath(filePath) : null
+  return sibling ? [filePath, sibling] : [filePath]
+}
