@@ -97,6 +97,7 @@ export const workspaceChangedPayloadSchema = lazyZodSchema(() =>
 )
 
 export const PLUGIN_EVENT_PAYLOAD_SCHEMAS = {
+  'agent.liveChats.changed': z.strictObject({}),
   'workspace.created': workspaceCreatedPayloadSchema,
   'workspace.removed': workspaceRemovedPayloadSchema,
   'agent.status.changed': agentStatusChangedPayloadSchema,
@@ -106,6 +107,8 @@ export const PLUGIN_EVENT_PAYLOAD_SCHEMAS = {
 
 /** One line per event for the generated reference and author typings. */
 export const PLUGIN_EVENT_SUMMARIES: Record<PluginEventName, string> = {
+  'agent.liveChats.changed':
+    'Open Native Chat tabs, their published names or status may have changed. Re-read agent.listLiveChats for the workspace you show.',
   'workspace.created':
     'A worktree workspace was created; `workspaceListId` (host API 1.7) is the id `workspace.list` gives it.',
   'workspace.removed':

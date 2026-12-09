@@ -124,6 +124,7 @@ export function bindPluginRuntime(
     statuses,
     pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups)
   )
+  delegate.readChatTabFrame = (worktreeId) => runtime.readChatTabFrame(worktreeId)
   service.setRuntimeDelegate(delegate)
   installPluginHookRunner(service, runtime)
   installPluginOpenedTerminalPruning(service)

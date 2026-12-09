@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { listPluginLiveChats, type ReadChatFrame } from './plugin-live-chats'
 import {
   isPluginHostMethodName,
   PLUGIN_HOST_API,
@@ -74,6 +75,7 @@ export type PluginDesktopFrameServices = {
 }
 
 export type PluginHostServices = {
+  readChatTabFrame?: ReadChatFrame
   appearance?: PluginAppearanceService | null
   /** This Orca's own editor settings; absent where no profile is loaded (relay conformance). */
   editorTypography?: PluginEditorTypographySource | null
@@ -171,6 +173,9 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
       const projected = projectPluginWorkspaceContext(context, terminals)
       return surface === 'worker' ? projected : pluginFrameWorkspaceContext(projected)
     }
+  ),
+  'agent.listLiveChats': bind(api['agent.listLiveChats'], ({ workspaceId }, ctx) =>
+    listPluginLiveChats(workspaceId, ctx)
   ),
   'agents.list': bind(api['agents.list'], async (params, { services, scope }) => {
     const worktreeId = params?.workspaceId

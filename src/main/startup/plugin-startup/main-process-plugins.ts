@@ -1,3 +1,4 @@
+import { bindPluginLiveChatEvents } from '../../plugins/events/plugin-live-chat-events'
 import { join } from 'node:path'
 import { PluginImageCache } from '../../plugins/media/plugin-image-cache'
 import { PLUGIN_IMAGE_SCHEME } from '../../../shared/plugins/images/plugin-image-url'
@@ -252,6 +253,7 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     }
   }, PLUGIN_MARKETPLACE_SEED_STARTUP_DELAY_MS).unref?.()
   // Filter hook/worktree events server-side by each plugin subscription.
+  bindPluginLiveChatEvents(runtime, pluginService)
   const forwardAgentStatus = createPluginAgentStatusForwarder(pluginDelegate, pluginService)
   agentHookServer.subscribeEnrichedStatus((enriched) => {
     forwardAgentStatus(
