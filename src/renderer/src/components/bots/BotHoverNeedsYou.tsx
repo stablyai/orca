@@ -15,12 +15,21 @@ import { pairedAskTitle } from './BotPairedAskNeedRow'
 import { useBotNow, type BotNeedView } from './use-bot-now'
 import { visibleWithOverflow } from '../../../../shared/list-overflow'
 import { botPersonName } from './bot-person-suffixes'
+import { BotPersonNameText } from './bot-person-name-text'
+import type { StructuredPersonName } from '../../../../shared/bots/connector-person-name'
 
 /** Asks listed by name; the rest are counted. */
 const SHOWN = 3
 const GLYPH = 'size-3 shrink-0 stroke-[2.25]'
 
-type Ask = { key: string; icon: React.ReactNode; title: string; detail: string }
+type Ask = {
+  key: string
+  icon: React.ReactNode
+  title: string
+  detail: string
+  /** A person asking: drawn so a long name shortens and their label stays. */
+  person?: StructuredPersonName
+}
 
 function askOf(need: BotNeedView, bot: Bot, t: Translate): Ask {
   const question = <CircleHelp className={cn(GLYPH, 'text-agent-question')} />
@@ -61,6 +70,7 @@ function askOf(need: BotNeedView, bot: Bot, t: Translate): Ask {
         key: need.key,
         icon: <UserPlus className={cn(GLYPH, 'text-agent-question')} />,
         title: botPersonName(t, need.request.requester),
+        person: need.request.requester,
         detail: t('bots.hover.access', 'Asked for access')
       }
     case 'paired-ask':
@@ -118,7 +128,11 @@ export function BotHoverNeedsYou({
           <TooltipTrigger asChild>
             <div className="flex min-w-0 items-center gap-1.5 text-xs leading-4">
               {ask.icon}
-              <span className="min-w-0 truncate text-foreground">{ask.title}</span>
+              {ask.person ? (
+                <BotPersonNameText person={ask.person} className="text-foreground" />
+              ) : (
+                <span className="min-w-0 truncate text-foreground">{ask.title}</span>
+              )}
               <span className="shrink-0 text-muted-foreground">· {ask.detail}</span>
             </div>
           </TooltipTrigger>

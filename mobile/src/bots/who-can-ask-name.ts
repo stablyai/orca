@@ -2,7 +2,7 @@
 // external person's label in the phone's language when the cloud sent it apart from the name.
 import type { BotMember } from '../../../src/shared/bot-types'
 import type { Translate } from '../i18n/mobile-i18n'
-import { phonePersonName } from './phone-person-suffixes'
+import { phonePersonName, phonePersonParts } from './phone-person-suffixes'
 
 type WhoCanAskNamed = Pick<BotMember, 'id' | 'name' | 'kind' | 'standing' | 'plainName'>
 
@@ -16,6 +16,14 @@ function appName(member: WhoCanAskNamed): string {
  *  label in the phone's language, when the cloud sent it apart from the name. */
 export function whoCanAskName(member: WhoCanAskNamed, t: Translate): string {
   return member.kind === 'app' ? appName(member) : phonePersonName(t, member)
+}
+
+/** The same name in two parts for a one-line row: only `name` shortens, `label` stays whole. */
+export function whoCanAskNameParts(
+  member: WhoCanAskNamed,
+  t: Translate
+): { name: string; label: string } {
+  return member.kind === 'app' ? { name: appName(member), label: '' } : phonePersonParts(t, member)
 }
 
 /** The name a face's initials come from: never a label. */

@@ -19,6 +19,7 @@ import { BotWhoCanAskPicker } from './BotWhoCanAskPicker'
 import { OrcaCloudSignInLine } from './orca-cloud-sign-in'
 import { requestLine, useBotWhoCanAsk } from './use-bot-who-can-ask'
 import { botPersonName } from './bot-person-suffixes'
+import { BotPersonNameText } from './bot-person-name-text'
 
 /** complete is false when the service's people are too many to read whole. */
 export type BotWhoCanAskFound = {
@@ -99,9 +100,12 @@ function AccessRequestRows({
         {requests.map((request) => (
           <li key={request.requestId} className="flex h-9 items-center gap-2 text-sm">
             <AttentionDot />
-            <span className="min-w-0 flex-1 truncate">
-              {botPersonName(t, request.requester)}
-              <span className="ml-1.5 text-xs text-muted-foreground">{requestLine(request)}</span>
+            {/* The identity line gives way first, then the name; the label never does. */}
+            <span className="flex min-w-0 flex-1 items-baseline">
+              <BotPersonNameText person={request.requester} />
+              <span className="ml-1.5 min-w-0 shrink-[999] truncate text-xs text-muted-foreground">
+                {requestLine(request)}
+              </span>
             </span>
             <Button size="xs" variant="ghost" onClick={() => onDecline(request)}>
               {t('bots.accessRequest.decline', BOT_ACCESS_COPY.decline)}

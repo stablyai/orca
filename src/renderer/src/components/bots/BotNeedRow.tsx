@@ -50,6 +50,7 @@ export type NeedAction = {
 export function NeedRow({
   kind,
   title,
+  titleNode,
   detail,
   worker = null,
   number = null,
@@ -60,6 +61,9 @@ export function NeedRow({
 }: {
   kind: NeedKind
   title: string
+  /** Draws the one-line title instead of `title`, e.g. so a person's label stays while their name
+   *  shortens; `title` still names the row for screen readers and the hover card. */
+  titleNode?: React.ReactNode
   /** What it asks, after the worker's name; truncates first. */
   detail: string
   /** The worker that asks, named first when the row takes its item's title. */
@@ -111,7 +115,11 @@ export function NeedRow({
   )
   const text = (
     <>
-      <span className="block truncate text-[13px] leading-5 text-foreground">{title}</span>
+      {titleNode ? (
+        <span className="flex min-w-0 text-[13px] leading-5 text-foreground">{titleNode}</span>
+      ) : (
+        <span className="block truncate text-[13px] leading-5 text-foreground">{title}</span>
+      )}
       {place ? (
         <span className="block truncate text-xs leading-4 text-muted-foreground">{place}</span>
       ) : null}

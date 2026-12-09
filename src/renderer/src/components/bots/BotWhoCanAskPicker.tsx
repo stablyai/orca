@@ -12,9 +12,9 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { BOT_MAX_MEMBERS, type Bot, type BotMember } from '../../../../shared/bot-types'
 import { personStandingFields } from '../../../../shared/bots/connector-person-name'
-import { botPersonName } from './bot-person-suffixes'
 import { BotMemberAvatar, BotOwnerAvatar } from './bot-connector-people'
 import type { BotWhoCanAskFound, BotWhoCanAskService } from './BotWhoCanAskList'
+import { BotPersonNameText } from './bot-person-name-text'
 
 const SEARCH_DEBOUNCE_MS = 250
 
@@ -75,12 +75,34 @@ export const asMember = (found: Found, service: Pick<BotWhoCanAskService, 'stamp
   ...service.stamp
 })
 
-function PersonLabel({ name, handle }: { name: string; handle?: string }): React.JSX.Element {
+// A name that is not a person's (the owner row), as before: one line, the handle after it.
+function NameLabel({ name, handle }: { name: string; handle?: string }): React.JSX.Element {
   return (
     <span className="min-w-0 flex-1 truncate">
       {name}
       {handle && handle !== name ? (
         <span className="ml-1.5 text-xs text-muted-foreground">{handle}</span>
+      ) : null}
+    </span>
+  )
+}
+
+// The handle gives way first, then the name; a guest's or external person's label never does.
+function PersonLabel({
+  person,
+  handle
+}: {
+  person: BotMember
+  handle?: string
+}): React.JSX.Element {
+  const shown = person.standing && person.plainName ? person.plainName : person.name || person.id
+  return (
+    <span className="flex min-w-0 flex-1 items-baseline">
+      <BotPersonNameText person={person} />
+      {handle && handle !== shown ? (
+        <span className="ml-1.5 min-w-0 shrink-[999] truncate text-xs text-muted-foreground">
+          {handle}
+        </span>
       ) : null}
     </span>
   )
@@ -157,7 +179,7 @@ export function BotWhoCanAskPicker({
             roleColor={color ?? service.roleMeta?.(member.id)?.color}
           />
         </span>
-        <PersonLabel name={botPersonName(t, member)} handle={handle} />
+        <PersonLabel person={member} handle={handle} />
         {member.kind === 'role' ? (
           <span className="shrink-0 text-xs text-muted-foreground">{roleTag}</span>
         ) : null}
@@ -215,7 +237,7 @@ export function BotWhoCanAskPicker({
             <span className="size-6 shrink-0">
               <BotOwnerAvatar />
             </span>
-            <PersonLabel name={owner} handle={t('bots.whoCanAsk.owner', 'Owner')} />
+            <NameLabel name={owner} handle={t('bots.whoCanAsk.owner', 'Owner')} />
             <span className="text-xs text-muted-foreground">{hasAccessLabel}</span>
           </CommandItem>
         ) : null}
@@ -229,7 +251,7 @@ export function BotWhoCanAskPicker({
                 muted={member.kind === 'role' && service.roleMeta?.(member.id)?.deleted === true}
               />
             </span>
-            <PersonLabel name={botPersonName(t, member)} handle={handles.get(member.id)} />
+            <PersonLabel person={member} handle={handles.get(member.id)} />
             <span className="text-xs text-muted-foreground">{hasAccessLabel}</span>
           </CommandItem>
         ))}

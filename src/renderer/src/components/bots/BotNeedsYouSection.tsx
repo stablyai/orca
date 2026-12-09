@@ -34,6 +34,7 @@ import { connectorNeed } from './bot-connector-need'
 import { BotGroupFacePicturesContext, BotItemFaceFolded } from './items/bot-group-face-pictures'
 import { botItemGroupName } from '../../../../shared/bots/bot-item-status-name'
 import { botPersonName } from './bot-person-suffixes'
+import { BotPersonSentenceText } from './bot-person-name-text'
 
 type ReportApproval = (key: string, approval: boolean) => void
 
@@ -271,6 +272,14 @@ const NeedItem = memo(function NeedItem({
           title={t('bots.needs.access', '{{person}} asked for access', {
             person: botPersonName(t, request.requester)
           })}
+          titleNode={
+            <BotPersonSentenceText
+              sentence={(person) =>
+                t('bots.needs.access', '{{person}} asked for access', { person })
+              }
+              person={request.requester}
+            />
+          }
           detail={`${CONNECTOR_SOURCE_NAMES[request.source]} · ${request.workspaceName}`}
           action={{
             label: t('bots.accessRequest.review', 'Review'),

@@ -44,6 +44,9 @@ type ListRowProps = {
   marker?: string
   /** A muted mark inline before the title, e.g. an item's `#35`, so titles keep one start. */
   titlePrefix?: string
+  /** Words after the title that never cut, e.g. a guest's or external person's label: only the title
+   *  shortens. One line; read as part of the title. */
+  titleSuffix?: string
   /** Lines the subtitle may take before it cuts; two by default. */
   subtitleLines?: number
   /** A small mark before the subtitle, e.g. the agent a row runs. */
@@ -107,6 +110,7 @@ export function ListRow({
   subtitleLead,
   marker,
   titlePrefix,
+  titleSuffix,
   subtitleLines = 2,
   subtitleIcon,
   detail,
@@ -153,7 +157,16 @@ export function ListRow({
   ]
   const main = (
     <View style={listRowStyles.main}>
-      {titleEllipsis && !wrapTitle && titlePrefix === undefined ? (
+      {titleSuffix ? (
+        <View style={listRowStyles.titleWithSuffix}>
+          <Text style={[titleStyle, listRowStyles.titleShrinks]} numberOfLines={1}>
+            {title}
+          </Text>
+          <Text style={[titleStyle, listRowStyles.titleSuffix]} numberOfLines={1}>
+            {titleSuffix}
+          </Text>
+        </View>
+      ) : titleEllipsis && !wrapTitle && titlePrefix === undefined ? (
         <MiddleEllipsisText style={titleStyle} text={title} email={titleEllipsis === 'email'} />
       ) : (
         <Text style={titleStyle} numberOfLines={wrapTitle ? titleLines : 1}>
@@ -262,7 +275,10 @@ export function ListRow({
       accessibilityRole={accessibilityRole ?? (selected === undefined ? 'button' : 'radio')}
       accessibilityActions={accessibilityActions}
       onAccessibilityAction={onAccessibilityAction}
-      accessibilityLabel={accessibilityLabel ?? (value ? `${title}, ${value}` : title)}
+      accessibilityLabel={
+        accessibilityLabel ??
+        (value ? `${title}${titleSuffix ?? ''}, ${value}` : `${title}${titleSuffix ?? ''}`)
+      }
       accessibilityState={
         selected === undefined
           ? {
@@ -327,6 +343,10 @@ const listRowStylesSheet = themedStyleSheet((colors) => ({
   title: { ...type.rowTitle, fontWeight: '400', color: colors.textPrimary },
   titleContent: { fontWeight: '500' },
   titlePrefix: { color: colors.textMuted, fontVariant: ['tabular-nums'] },
+  // The title shortens; the suffix after it (a person's standing) never does.
+  titleWithSuffix: { flexDirection: 'row', minWidth: 0 },
+  titleShrinks: { flexShrink: 1 },
+  titleSuffix: { flexShrink: 0 },
   titleStrong: { fontWeight: '600' },
   titleDestructive: { color: colors.statusRed },
   titleAccent: { color: colors.accentBlue },
