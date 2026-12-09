@@ -29,12 +29,7 @@ export async function waitForCodexRolloutDeletionHoldsToClear(
     return true
   }
   return new Promise<boolean>((resolve) => {
-    let settled = false
     const finish = (cleared: boolean): void => {
-      if (settled) {
-        return
-      }
-      settled = true
       holdClearWaiters.delete(onClear)
       clearTimeout(timer)
       resolve(cleared)
@@ -47,9 +42,6 @@ export async function waitForCodexRolloutDeletionHoldsToClear(
     const timer = setTimeout(() => finish(heldRollouts.size === 0), timeoutMs)
     timer.unref()
     holdClearWaiters.add(onClear)
-    if (heldRollouts.size === 0) {
-      finish(true)
-    }
   })
 }
 

@@ -22,22 +22,8 @@ import type {
 
 const WORKER_FILENAME = 'codex-history-backfill-worker-entry.js'
 const MAX_KNOWN_INTERNAL_THREADS = 50_000
-
 const knownInternalThreadIds = new Set<string>()
 let cachedWorkerEntry: string | URL | null = null
-
-export type CodexHistoryBackfillWorkerHealInvocation = {
-  command: string
-  args: string[]
-  cliPath: string | null
-  env?: Record<string, string>
-}
-
-export type CodexHistoryBackfillWorkerAppEnv = {
-  isPackaged: boolean
-  appPath: string
-  userDataPath: string
-}
 
 export type CodexHistoryBackfillWorkerInput = {
   paths: CodexSessionBackfillPaths
@@ -45,10 +31,15 @@ export type CodexHistoryBackfillWorkerInput = {
   fullScanRequired?: boolean
   ignoreCompletionMarker?: boolean
   retainPendingScanDates?: boolean
-  healInvocation: CodexHistoryBackfillWorkerHealInvocation
+  healInvocation: {
+    command: string
+    args: string[]
+    cliPath: string | null
+    env?: Record<string, string>
+  }
   sqliteHomeEnv: string | null
   wslDistroBlocked: boolean
-  appEnv: CodexHistoryBackfillWorkerAppEnv | null
+  appEnv: { isPackaged: boolean; appPath: string; userDataPath: string } | null
   knownInternalThreadIds: string[]
 }
 
@@ -63,30 +54,14 @@ export type CodexHistoryBackfillWorkerReply =
     }
   | { type: 'done'; ok: false; error: string; discoveredInternalThreadIds: string[] }
 
-export type CodexHistoryBackfillMainMessage = { type: 'stop' }
+export const isWorkerReply = (v: unknown): v is CodexHistoryBackfillWorkerReply =>
+  Boolean(v && typeof v === 'object' && 'type' in v && (v.type === 'progress' || v.type === 'done'))
 
-export function isWorkerReply(value: unknown): value is CodexHistoryBackfillWorkerReply {
-  return Boolean(
-    value &&
-    typeof value === 'object' &&
-    'type' in value &&
-    (value.type === 'progress' || value.type === 'done')
-  )
-}
-
-export function getKnownInternalThreadIdsSnapshot(): string[] {
-  return [...knownInternalThreadIds]
-}
-
-export function clearKnownInternalThreadIds(): void {
-  knownInternalThreadIds.clear()
-}
+export const getKnownInternalThreadIdsSnapshot = (): string[] => [...knownInternalThreadIds]
+export const clearKnownInternalThreadIds = (): void => knownInternalThreadIds.clear()
 
 export function mergeKnownInternalThreadIds(discovered: readonly string[] | undefined): void {
-  if (!discovered) {
-    return
-  }
-  for (const threadId of discovered) {
+  for (const threadId of discovered ?? []) {
     if (knownInternalThreadIds.has(threadId)) {
       continue
     }
@@ -100,15 +75,11 @@ export function mergeKnownInternalThreadIds(discovered: readonly string[] | unde
   }
 }
 
-export function resolveBackfillPathsPure(
-  systemCodexHomePathOverride?: string
-): CodexSessionBackfillPaths {
-  return {
-    managedSessionsRoot: join(resolveOrcaManagedCodexHomePath(), 'sessions'),
-    systemSessionsRoot: join(systemCodexHomePathOverride || getSystemCodexHomePath(), 'sessions'),
-    markerPath: join(getCodexSessionBackfillStateDirPath(), 'backfill-complete.json')
-  }
-}
+export const resolveBackfillPathsPure = (override?: string): CodexSessionBackfillPaths => ({
+  managedSessionsRoot: join(resolveOrcaManagedCodexHomePath(), 'sessions'),
+  systemSessionsRoot: join(override || getSystemCodexHomePath(), 'sessions'),
+  markerPath: join(getCodexSessionBackfillStateDirPath(), 'backfill-complete.json')
+})
 
 export async function resolveBackfillWorkerEntry(): Promise<string | URL> {
   if (cachedWorkerEntry !== null) {
@@ -119,16 +90,16 @@ export async function resolveBackfillWorkerEntry(): Promise<string | URL> {
     WORKER_FILENAME
   )
   for (const candidate of [compiled, join(dirname(compiled), '..', WORKER_FILENAME)]) {
-    try {
-      await access(candidate)
-      cachedWorkerEntry = candidate
-      return candidate
-    } catch {
-      // Try next compiled layout, then fall back to TS entry in tests.
+    if (
+      await access(candidate).then(
+        () => true,
+        () => false
+      )
+    ) {
+      return (cachedWorkerEntry = candidate)
     }
   }
-  cachedWorkerEntry = new URL('./codex-history-backfill-worker-entry.ts', import.meta.url)
-  return cachedWorkerEntry
+  return (cachedWorkerEntry = new URL('./codex-history-backfill-worker-entry.ts', import.meta.url))
 }
 
 /** Async main-process marker commit: never clears launch debt if an invalidation races with read or rename. */
@@ -161,7 +132,6 @@ export async function commitCodexSessionBackfillMarkerAsync(
     }
     await rename(tmpPath, markerPath)
     if (captureCodexSessionBackfillMarkerGeneration() !== generationBeforeRead) {
-      // A sync launch invalidation raced with rename; remove the marker so the next pass walks all.
       await rm(markerPath, { force: true }).catch(() => undefined)
       return false
     }

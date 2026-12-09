@@ -6,14 +6,8 @@ import {
 import { installWorkerSendLedger } from '../../../worker-threads/worker-send-ledger'
 import { readCodexStateDbIndexedThreads } from '../index/codex-state-db'
 import { runCodexSessionBackfillAndHealPass } from './codex-session-backfill'
+import type { CodexSessionBackfillMarkerCommit } from './codex-session-backfill-types'
 import type {
-  CodexSessionBackfillMarkerCommit,
-  CodexSessionBackfillPaths
-} from './codex-session-backfill-types'
-import type {
-  CodexHistoryBackfillMainMessage,
-  CodexHistoryBackfillWorkerAppEnv,
-  CodexHistoryBackfillWorkerHealInvocation,
   CodexHistoryBackfillWorkerInput,
   CodexHistoryBackfillWorkerReply
 } from './codex-history-backfill-worker-protocol'
@@ -21,106 +15,51 @@ import type {
 installWorkerSendLedger('orca-codex-history-backfill')
 
 const PROGRESS_INTERVAL_MS = 500
-
 const rawPort = parentPort
 if (!rawPort) {
   throw new Error('Codex history backfill worker requires a parent port.')
 }
 const port = rawPort
 
-function isStringRecord(value: unknown): value is Record<string, string> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return false
-  }
-  return Object.values(value).every((entry) => typeof entry === 'string')
-}
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  Boolean(v && typeof v === 'object' && !Array.isArray(v))
 
-function isHealInvocation(value: unknown): value is CodexHistoryBackfillWorkerHealInvocation {
-  if (!value || typeof value !== 'object') {
+function isWorkerInput(v: unknown): v is CodexHistoryBackfillWorkerInput {
+  if (!isRecord(v) || !isRecord(v.paths) || !isRecord(v.healInvocation)) {
     return false
   }
-  if (!('command' in value) || typeof value.command !== 'string') {
-    return false
-  }
-  if (
-    !('args' in value) ||
-    !Array.isArray(value.args) ||
-    !value.args.every((item) => typeof item === 'string')
-  ) {
-    return false
-  }
-  if (!('cliPath' in value) || (value.cliPath !== null && typeof value.cliPath !== 'string')) {
-    return false
-  }
-  if ('env' in value && value.env !== undefined && !isStringRecord(value.env)) {
-    return false
-  }
-  return true
-}
-
-function isBackfillPaths(value: unknown): value is CodexSessionBackfillPaths {
-  if (!value || typeof value !== 'object') {
-    return false
-  }
+  const { paths, healInvocation, appEnv } = v
   return (
-    'managedSessionsRoot' in value &&
-    typeof value.managedSessionsRoot === 'string' &&
-    'systemSessionsRoot' in value &&
-    typeof value.systemSessionsRoot === 'string' &&
-    'markerPath' in value &&
-    typeof value.markerPath === 'string'
+    typeof paths.managedSessionsRoot === 'string' &&
+    typeof paths.systemSessionsRoot === 'string' &&
+    typeof paths.markerPath === 'string' &&
+    typeof healInvocation.command === 'string' &&
+    Array.isArray(healInvocation.args) &&
+    healInvocation.args.every((item) => typeof item === 'string') &&
+    (healInvocation.cliPath === null || typeof healInvocation.cliPath === 'string') &&
+    (healInvocation.env === undefined ||
+      (isRecord(healInvocation.env) &&
+        Object.values(healInvocation.env).every((entry) => typeof entry === 'string'))) &&
+    (v.sqliteHomeEnv === null || typeof v.sqliteHomeEnv === 'string') &&
+    typeof v.wslDistroBlocked === 'boolean' &&
+    (appEnv === null ||
+      (isRecord(appEnv) &&
+        typeof appEnv.isPackaged === 'boolean' &&
+        typeof appEnv.appPath === 'string' &&
+        typeof appEnv.userDataPath === 'string')) &&
+    Array.isArray(v.knownInternalThreadIds) &&
+    v.knownInternalThreadIds.every((id) => typeof id === 'string')
   )
-}
-
-function isAppEnv(value: unknown): value is CodexHistoryBackfillWorkerAppEnv {
-  if (!value || typeof value !== 'object') {
-    return false
-  }
-  return (
-    'isPackaged' in value &&
-    typeof value.isPackaged === 'boolean' &&
-    'appPath' in value &&
-    typeof value.appPath === 'string' &&
-    'userDataPath' in value &&
-    typeof value.userDataPath === 'string'
-  )
-}
-
-function isWorkerInput(value: unknown): value is CodexHistoryBackfillWorkerInput {
-  if (!value || typeof value !== 'object') {
-    return false
-  }
-  return (
-    'paths' in value &&
-    isBackfillPaths(value.paths) &&
-    'healInvocation' in value &&
-    isHealInvocation(value.healInvocation) &&
-    'sqliteHomeEnv' in value &&
-    (value.sqliteHomeEnv === null || typeof value.sqliteHomeEnv === 'string') &&
-    'wslDistroBlocked' in value &&
-    typeof value.wslDistroBlocked === 'boolean' &&
-    'appEnv' in value &&
-    (value.appEnv === null || isAppEnv(value.appEnv)) &&
-    'knownInternalThreadIds' in value &&
-    Array.isArray(value.knownInternalThreadIds) &&
-    value.knownInternalThreadIds.every((id) => typeof id === 'string')
-  )
-}
-
-function isMainMessage(value: unknown): value is CodexHistoryBackfillMainMessage {
-  return Boolean(value && typeof value === 'object' && 'type' in value && value.type === 'stop')
 }
 
 let stopped = false
 const stopController = new AbortController()
-
 const onMessage = (message: unknown): void => {
-  if (isMainMessage(message)) {
+  if (isRecord(message) && message.type === 'stop') {
     stopped = true
     stopController.abort()
   }
 }
-
 port.on('message', onMessage)
 
 // Defer past module evaluation so UtilityWorkerHost observes LOADED before the pass starts.
@@ -148,8 +87,7 @@ setImmediate(() => {
         const now = performance.now()
         if (force || now - lastProgressAt >= PROGRESS_INTERVAL_MS) {
           lastProgressAt = now
-          const msg: CodexHistoryBackfillWorkerReply = { type: 'progress' }
-          port.postMessage(msg)
+          port.postMessage({ type: 'progress' } satisfies CodexHistoryBackfillWorkerReply)
         }
       }
       const internalCache = new Set<string>(workerData.knownInternalThreadIds)
@@ -172,44 +110,31 @@ setImmediate(() => {
           },
           buildInvocation: (_codexHomePath, timeoutMs) => {
             emitProgress(true)
-            return {
-              ...workerData.healInvocation,
-              timeoutMs,
-              signal: stopController.signal
-            }
+            return { ...workerData.healInvocation, timeoutMs, signal: stopController.signal }
           },
           readIndexedThreads: async (codexHomePath, threadIds) => {
             emitProgress(true)
-            if (workerData.wslDistroBlocked) {
-              return { kind: 'unreadable', error: 'WSL distro is not running' }
-            }
-            return readCodexStateDbIndexedThreads(
-              codexHomePath,
-              workerData.sqliteHomeEnv,
-              threadIds
-            )
+            return workerData.wslDistroBlocked
+              ? { kind: 'unreadable', error: 'WSL distro is not running' }
+              : readCodexStateDbIndexedThreads(codexHomePath, workerData.sqliteHomeEnv, threadIds)
           },
-          afterBatch: async () => {
-            emitProgress(true)
-          }
+          afterBatch: async () => emitProgress(true)
         }
       })
-      const reply: CodexHistoryBackfillWorkerReply = {
+      port.postMessage({
         type: 'done',
         ok: true,
         summary,
         markerCommit,
         discoveredInternalThreadIds
-      }
-      port.postMessage(reply)
+      } satisfies CodexHistoryBackfillWorkerReply)
     } catch (error) {
-      const reply: CodexHistoryBackfillWorkerReply = {
+      port.postMessage({
         type: 'done',
         ok: false,
         error: error instanceof Error ? error.message : String(error),
         discoveredInternalThreadIds
-      }
-      port.postMessage(reply)
+      } satisfies CodexHistoryBackfillWorkerReply)
     } finally {
       port.off('message', onMessage)
     }

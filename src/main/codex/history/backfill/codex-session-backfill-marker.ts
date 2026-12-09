@@ -70,15 +70,32 @@ export function hasCompletedCodexSessionBackfillMarker(
   return readCodexSessionBackfillBaseline(markerPath, systemSessionsRoot)?.hasBaseline === true
 }
 
-type WriteCodexSessionBackfillMarkerOptions = {
-  /** Full coverage requires reaching the end of an unrestricted history traversal. */
-  coverage: 'full' | 'bounded'
-  coveredScanDates: readonly CodexSessionBackfillDate[]
-  progress: CodexSessionBackfillScanProgress
-  resumed: boolean
-  scanFrom?: CodexSessionBackfillDate
-  /** Live panes can still write into these dates, so keep them pending. */
-  retainPendingScanDates?: boolean
+export function writeCodexSessionBackfillMarker(
+  markerPath: string,
+  systemSessionsRoot: string,
+  summary: CodexSessionBackfillSummary,
+  expectedGeneration: number,
+  options: {
+    /** Full coverage requires reaching the end of an unrestricted history traversal. */
+    coverage: 'full' | 'bounded'
+    coveredScanDates: readonly CodexSessionBackfillDate[]
+    progress: CodexSessionBackfillScanProgress
+    resumed: boolean
+    scanFrom?: CodexSessionBackfillDate
+    /** Live panes can still write into these dates, so keep them pending. */
+    retainPendingScanDates?: boolean
+  }
+): void {
+  writeMarkerRecord(
+    markerPath,
+    buildCodexSessionBackfillMarkerPayload(
+      readMarkerRecord(markerPath),
+      systemSessionsRoot,
+      summary,
+      expectedGeneration === markerInvalidationGeneration,
+      options
+    )
+  )
 }
 
 export function buildCodexSessionBackfillMarkerPayload(
@@ -86,7 +103,7 @@ export function buildCodexSessionBackfillMarkerPayload(
   systemSessionsRoot: string,
   summary: CodexSessionBackfillSummary,
   generationCurrent: boolean,
-  options: WriteCodexSessionBackfillMarkerOptions
+  options: Parameters<typeof writeCodexSessionBackfillMarker>[4]
 ): Record<string, unknown> {
   const record = typeof source === 'string' ? parseMarkerRecordText(source) : source
   const current = record && matchesTargetRoot(record, systemSessionsRoot) ? record : null
@@ -139,25 +156,6 @@ export function buildCodexSessionBackfillMarkerPayload(
         !(generationCurrent && options.coverage === 'full' && !replayFullScan)
     )
   }
-}
-
-export function writeCodexSessionBackfillMarker(
-  markerPath: string,
-  systemSessionsRoot: string,
-  summary: CodexSessionBackfillSummary,
-  expectedGeneration: number,
-  options: WriteCodexSessionBackfillMarkerOptions
-): void {
-  writeMarkerRecord(
-    markerPath,
-    buildCodexSessionBackfillMarkerPayload(
-      readMarkerRecord(markerPath),
-      systemSessionsRoot,
-      summary,
-      expectedGeneration === markerInvalidationGeneration,
-      options
-    )
-  )
 }
 
 /** Retain the full-history baseline while adding dates; returns whether a full scan is owed. */
@@ -310,10 +308,13 @@ function parseMarkerRecordText(rawText: string): CodexSessionBackfillMarkerRecor
 }
 
 // Target changes require recertification; normalize Windows aliases of the same directory.
-function matchesTargetRoot(record: CodexSessionBackfillMarkerRecord, root: string): boolean {
+function matchesTargetRoot(
+  record: CodexSessionBackfillMarkerRecord,
+  systemSessionsRoot: string
+): boolean {
   return (
     normalizeRuntimePathForComparison(record.systemSessionsRoot) ===
-    normalizeRuntimePathForComparison(root)
+    normalizeRuntimePathForComparison(systemSessionsRoot)
   )
 }
 
