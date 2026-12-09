@@ -20,21 +20,35 @@ function fakeWindow(visible: boolean) {
   }
 }
 
+function track(window: ReturnType<typeof fakeWindow>): void {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tracking reads only isDestroyed, isVisible and on
+  const asWindow = window as unknown as Parameters<Visibility['trackMainWindowShown']>[0]
+  visibility.trackMainWindowShown(asWindow)
+}
+
 it('counts a window a slow startup showed before its listeners attached', () => {
   expect(visibility.hasMainWindowBeenShown()).toBe(false)
-  visibility.trackMainWindowShown(fakeWindow(true))
+  track(fakeWindow(true))
   expect(visibility.hasMainWindowBeenShown()).toBe(true)
 })
 
 it('counts a focused window as shown, but not a created one', () => {
   const window = fakeWindow(false)
-  visibility.trackMainWindowShown(window)
+  track(window)
   expect(visibility.hasMainWindowBeenShown()).toBe(false)
   window.emit('focus')
   expect(visibility.hasMainWindowBeenShown()).toBe(true)
 })
 
-it('counts a show or restore', () => {
+it.each(['show', 'restore'])('counts a never-visible window shown by a %s event', (event) => {
+  const window = fakeWindow(false)
+  track(window)
+  expect(visibility.hasMainWindowBeenShown()).toBe(false)
+  window.emit(event)
+  expect(visibility.hasMainWindowBeenShown()).toBe(true)
+})
+
+it('counts a show notified to subscribers', () => {
   visibility.notifyMainWindowBecameVisible()
   expect(visibility.hasMainWindowBeenShown()).toBe(true)
 })

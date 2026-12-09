@@ -1,3 +1,5 @@
+import type { BrowserWindow } from 'electron'
+
 // macOS recreates windows after Dock activation; process-global subscribers survive and each new window relays show/restore here.
 type MainWindowBecameVisibleListener = () => void
 
@@ -38,20 +40,21 @@ export function notifyMainWindowBecameVisible(): void {
   becameVisible.notify()
 }
 /**
- * Shown before these listeners attach (a slow startup's fallback reveal) or focused: shown too.
- * Call once per main window, alongside the 'show' and 'restore' notifications.
+ * Tracks whether `window` was ever shown: a show, restore or focus, or already visible when this
+ * attaches (a slow startup's fallback reveal can show it before the controller's listeners).
  */
-export function trackMainWindowShown(window: {
-  isDestroyed: () => boolean
-  isVisible: () => boolean
-  on: (event: 'focus', listener: () => void) => unknown
-}): void {
-  if (!window.isDestroyed() && window.isVisible()) {
+export function trackMainWindowShown(
+  window: Pick<BrowserWindow, 'isDestroyed' | 'isVisible' | 'on'>
+): void {
+  const markShown = (): void => {
     mainWindowShown = true
   }
-  window.on('focus', () => {
-    mainWindowShown = true
-  })
+  if (!window.isDestroyed() && window.isVisible()) {
+    markShown()
+  }
+  window.on('show', markShown)
+  window.on('restore', markShown)
+  window.on('focus', markShown)
 }
 /** Whether a main window was ever actually shown (shown, restored or focused), not only created. */
 export function hasMainWindowBeenShown(): boolean {
