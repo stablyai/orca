@@ -33122,6 +33122,25 @@
         "one": "{{bots}} answers on Discord now. It stops until you sign in as @{{username}} again.",
         "many": "{{bots}} answer on Discord now. They stop until you sign in as @{{username}} again."
       }
+    },
+    "homeRotation": {
+      "daily": "Daily at",
+      "dailyHelp": "Uses the bot computer’s local time. Leave empty to skip.",
+      "turns": "After ended turns",
+      "turnsHelp": "1–100,000 turns. Leave empty to skip.",
+      "context": "Context tokens",
+      "contextHelp": "1,024–10,000,000 tokens. Unknown context cannot trigger rotation. Leave empty to skip.",
+      "ownerOnly": "Only the bot owner can manage Home rotation.",
+      "description": "Starts a fresh Home Chat when any configured limit is reached, once the chat is idle and not being viewed. Previous chats and tabs stay available.",
+      "enabled": "Rotate Home automatically",
+      "checkpoint": "Save open items before rotating",
+      "checkpointHelp": "Saves up to 20 item titles in memory. This is not a summary of the conversation. A save failure postpones rotation.",
+      "invalid": "Use the ranges above and choose at least one trigger before enabling rotation.",
+      "saving": "Saving…",
+      "save": "Save changes",
+      "title": "Home rotation",
+      "on": "On",
+      "off": "Off"
     }
   },
   "plugins": {
