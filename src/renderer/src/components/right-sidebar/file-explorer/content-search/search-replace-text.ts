@@ -215,6 +215,18 @@ function* lineMatches(regex: RegExp, line: string): Generator<RegExpExecArray> {
   }
 }
 
+const stickyRegexes = new WeakMap<RegExp, RegExp>()
+
+/** Match exactly at an offset; restarting a global scan from a cropped snippet can shift overlaps. */
+function stickyRegex(regex: RegExp): RegExp {
+  let sticky = stickyRegexes.get(regex)
+  if (!sticky) {
+    sticky = new RegExp(regex.source, `${regex.flags.replace('g', '')}y`)
+    stickyRegexes.set(regex, sticky)
+  }
+  return sticky
+}
+
 /**
  * Replaces only the JS matches that sit exactly where the search reported one, so a regex
  * dialect gap or an edit since the search can never change text the user did not preview.
@@ -293,13 +305,12 @@ export function previewLineReplacement(
   column: number,
   matchLength: number
 ): string | null {
-  for (const match of lineMatches(compiled.regex, lineContent.replace(/\r$/, ''))) {
-    if (match.index === column - 1) {
-      return match[0].length === matchLength ? buildMatchReplacement(compiled, match) : null
-    }
-    if (match.index > column - 1) {
-      break
-    }
+  const line = lineContent.replace(/\r$/, '')
+  const regex = stickyRegex(compiled.regex)
+  regex.lastIndex = column - 1
+  const match = regex.exec(line)
+  if (!match || match.index !== column - 1 || match[0].length !== matchLength) {
+    return null
   }
-  return null
+  return buildMatchReplacement(compiled, match)
 }

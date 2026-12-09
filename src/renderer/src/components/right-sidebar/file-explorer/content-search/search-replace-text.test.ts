@@ -201,4 +201,10 @@ describe('previewLineReplacement', () => {
     expect(previewLineReplacement(compiled, 'a 12 b 34', 2, 1)).toBeNull()
     expect(previewLineReplacement(compiled, 'a 12 b 34', 3, 1)).toBeNull()
   })
+
+  it('matches at the display offset without restarting enumeration from a cropped snippet', () => {
+    const compiled = compileSearchReplace(query({ query: 'aa' }), 'X', false)
+    const snippet = `…${'a'.repeat(500)}`
+    expect(previewLineReplacement(compiled, snippet, 251, 2)).toBe('X')
+  })
 })
