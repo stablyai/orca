@@ -25,6 +25,8 @@ import {
 import { ListGroup, SectionHeader } from '../../components/list/ListGroup'
 import { CheckRow, ChoiceRows, SwitchRow } from './workspace-option-rows'
 import { choiceLabel, summarizeChecklist } from './workspace-option-values'
+import { UNGROUPED_PROJECT_GROUP_FILTER_ID } from '../../../../src/shared/workspace-view/project-group-filter'
+import { phoneGroupChoices } from './phone-group-filter'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
@@ -171,6 +173,76 @@ function ProjectsPage({ controller }: WorkspaceOptionProps) {
   )
 }
 
+function groupsValue({ controller }: WorkspaceOptionProps, t: Translate): string {
+  const { rows, includeUngrouped } = phoneGroupChoices(controller.state)
+  const selected = controller.state.view.filters.filterProjectGroupIds
+  if (selected.length === 0) {
+    return t('hostScreen.workspaceOptionControls.allGroups', 'All groups')
+  }
+  const chosen = new Set(selected)
+  const names = rows.filter((row) => chosen.has(row.id)).map((row) => row.name)
+  if (includeUngrouped && chosen.has(UNGROUPED_PROJECT_GROUP_FILTER_ID)) {
+    names.push(t('hostScreen.workspaceOptionControls.ungrouped', 'Ungrouped'))
+  }
+  if (names.length === 0) {
+    // Stale ids must not look like "All groups" when only one real choice remains.
+    return t('hostScreen.workspaceOptionControls.selectedGroups', '{{count}} groups', {
+      count: selected.length
+    })
+  }
+  return checklistValue(
+    names,
+    rows.length + (includeUngrouped ? 1 : 0),
+    t('hostScreen.workspaceOptionControls.allGroups', 'All groups'),
+    t
+  )
+}
+
+function GroupsPage({ controller }: WorkspaceOptionProps) {
+  const styles = useThemedStyles(hostScreenStylesSheet)
+  const t = useMobileTranslation()
+  const { settings, state } = controller
+  const { rows, includeUngrouped } = phoneGroupChoices(controller.state)
+  const selected = state.view.filters.filterProjectGroupIds
+  const allGroups = selected.length === 0
+  const toggle = (id: string) => {
+    if (allGroups) {
+      settings.setFilter('filterProjectGroupIds', [id])
+      return
+    }
+    settings.setFilter(
+      'filterProjectGroupIds',
+      selected.includes(id) ? selected.filter((candidate) => candidate !== id) : [...selected, id]
+    )
+  }
+  return (
+    <ListGroup style={styles.optionGroup}>
+      <CheckRow
+        key="all"
+        label={t('hostScreen.workspaceOptionControls.allGroups', 'All groups')}
+        checked={allGroups}
+        onPress={() => settings.setFilter('filterProjectGroupIds', [])}
+      />
+      {rows.map((row) => (
+        <CheckRow
+          key={row.id}
+          label={`${'\u2003'.repeat(row.depth)}${row.name}`}
+          checked={!allGroups && selected.includes(row.id)}
+          onPress={() => toggle(row.id)}
+        />
+      ))}
+      {includeUngrouped && (
+        <CheckRow
+          key={UNGROUPED_PROJECT_GROUP_FILTER_ID}
+          label={t('hostScreen.workspaceOptionControls.ungrouped', 'Ungrouped')}
+          checked={!allGroups && selected.includes(UNGROUPED_PROJECT_GROUP_FILTER_ID)}
+          onPress={() => toggle(UNGROUPED_PROJECT_GROUP_FILTER_ID)}
+        />
+      )}
+    </ListGroup>
+  )
+}
+
 function choicePage<Id extends string>(
   choices: (t: Translate) => readonly WorkspaceViewChoice<Id>[],
   selected: (controller: HostScreenController) => Id,
@@ -297,6 +369,7 @@ function filterSwitch(
 
 export const WORKSPACE_OPTION_CONTROLS: Record<WorkspaceViewOptionKey, WorkspaceOptionControl> = {
   hosts: { kind: 'page', value: hostsValue, Page: HostsPage },
+  groups: { kind: 'page', value: groupsValue, Page: GroupsPage },
   projects: { kind: 'page', value: projectsValue, Page: ProjectsPage },
   groupBy: choicePage(
     groupByChoices,
