@@ -12,14 +12,22 @@ import {
 } from '../../structured/items/codex-thread-item-identity'
 import type { CodexHistoryObservedTurn, HistoryAnchor } from './codex-history-source-facts'
 
-export function codexHistoryAddresses(input: { threadId: string; journal: JournalHistoryItems }) {
+export function codexHistoryAddresses(input: {
+  threadId: string
+  journal: JournalHistoryItems
+  /** A helper's rows sit in its parent's turn, so only their keys name their own. */
+  helper?: boolean
+}) {
   const row = (key: string) => input.journal.item(input.journal.canonicalItemId(key))
   const sameTurn = (
     saved: AgentJournalRenderItem,
     key: string,
     turn: CodexHistoryObservedTurn
   ): boolean => {
-    if (saved.turnScope?.kind === 'turn') {
+    if (input.helper && saved.agentId !== input.threadId) {
+      return false
+    }
+    if (!input.helper && saved.turnScope?.kind === 'turn') {
       return input.journal.canonicalItemId(saved.turnScope.turnItemId) === turn.key
     }
     const identity = parseAgentJournalItemKey(key)
@@ -34,7 +42,8 @@ export function codexHistoryAddresses(input: { threadId: string; journal: Journa
       const parts: unknown = JSON.parse(encoded)
       return Array.isArray(parts) && parts[1] === input.threadId && parts[2] === turn.id
     }
-    return false
+    // A live key names no turn; a helper's item ids are its own across turns.
+    return input.helper === true && identity?.provider === 'orca'
   }
   const address = (
     identity: AgentJournalItemIdentity,

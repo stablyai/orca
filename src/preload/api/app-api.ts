@@ -32,12 +32,18 @@ export type AppApi = {
   restartAsAdministrator: () => Promise<void>
   /** Append filenames to this base: Vite /@fs in dev, file:// resources when packaged. */
   getFeatureWallAssetBaseUrl: () => Promise<string>
+  /** Read per call: the OS may rename this machine while Orca runs. Empty in the web client. */
+  getLocalHostname: () => Promise<string>
   /** Drops macOS vibrancy while an opaque theme image covers it; no-op otherwise. */
   setWindowMaterialSuppressed: (suppressed: boolean) => Promise<void>
   /** Uses app.exit(0), bypassing normal quit handling. */
   relaunch: () => Promise<void>
   /** Uses normal quit handling so daemon terminals survive for reattachment. */
   restart: () => Promise<void>
+  /** Whether the installed app bundle differs from the one this process launched from. */
+  isInstalledBundleReplaced: () => Promise<boolean>
+  /** Main window only: a space or pop-out window asked to restart. */
+  onRestartRequested: (callback: () => void) => () => void
   /** Ordinary user quit, like the app menu Quit; close guards may cancel it. */
   quit: () => Promise<void>
   /** Main classifies teardown before Electron emits process-gone events. */
@@ -72,6 +78,8 @@ export type AppApi = {
   getKeyboardLayoutSnapshot: () => Promise<KeyboardLayoutSnapshot | null>
   /** Subscribes to active macOS input-source changes. No-op in the browser fallback. */
   onKeyboardLayoutChanged: (callback: (event: KeyboardLayoutChangeEvent) => void) => () => void
+  /** No-op on Windows/Linux. */
+  setUnreadDockBadgeCount: (count: number) => Promise<void>
   getFloatingTerminalCwd: (args?: FloatingTerminalCwdRequest) => Promise<string>
   /** App-owned directory for auto-created Floating Workspace notes. */
   getFloatingMarkdownDirectory: () => Promise<string>
@@ -100,4 +108,8 @@ export type PlatformApi = {
 
 export type E2EApi = {
   getConfig: () => E2EConfig
+  menuBar: (command: {
+    operation: 'inspect' | 'invoke' | 'tracking'
+    action?: string
+  }) => Promise<unknown>
 }

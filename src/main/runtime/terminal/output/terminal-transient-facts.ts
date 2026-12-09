@@ -1,5 +1,6 @@
 import { TerminalCommandPaint, type CommandPaintMarks } from '../input/terminal-command-paint'
 import { CommandFinishArbiter, commandMarkAgent } from './command-finish-arbiter'
+import { notifyWorktreeActivity } from '../../../ipc/worktrees/git/worktree-activity-signal'
 import type { LaunchedAgentForeground } from '../wait/launched-agent-foreground'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { OrcaRuntimeWithScheduleWaitBlockedCheck } from '../wait/terminal-wait-blocked-checks'
@@ -50,6 +51,8 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
       }
       if (lanes.authority) {
         this.applyShellCommandFinished(ptyId, lanes.authority.exitCode)
+        // The command may have run git worktree add/remove; the repo's metadata backstop re-checks (throttled).
+        notifyWorktreeActivity(this.ptysById.get(ptyId)?.worktreeId)
       }
     },
     dismiss: (ptyId, lanes) => {
@@ -135,6 +138,7 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
       leaf.tailPendingAnsi = ''
     }
     this.oscTitleScanTailByPtyId.delete(ptyId)
+    this.clearPtyEscapeTail(ptyId)
     this.osc7ScanTailByPtyId.delete(ptyId)
     this.agentStatusOscProcessorsByPtyId.delete(ptyId)
     this.disposeHeadlessTerminal(ptyId)
@@ -169,7 +173,8 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
       ...(options.replay ? { replay: true } : {}),
       ...this.resolveTerminalSideEffectAttribution(ptyId)
     }
-    if (this.terminalSideEffectLocalConsumerAvailable) {
+    // The window's own feed carries no teammate's own terminal.
+    if (this.terminalSideEffectLocalConsumerAvailable && this.isOwnerPtyId(ptyId)) {
       try {
         this.onTerminalSideEffects?.(batch)
       } catch (err) {

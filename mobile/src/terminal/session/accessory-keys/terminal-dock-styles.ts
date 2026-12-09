@@ -1,13 +1,23 @@
 import { StyleSheet } from 'react-native'
-import { colors, feedback, radii, spacing, typography } from '../../../theme/mobile-theme'
+import { feedback, radii, spacing, typography } from '../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../theme/themed-styles'
+import { composerInputStylesSheet } from '../../../components/composer-input/composer-input-styles'
 
 const KEY_HEIGHT = 32
 const KEY_ROW_HEIGHT = 46
 const KEY_GAP = spacing.sm
+const TERMINAL_KEY_FONT_SIZE = 13
+// One key holds all four arrows, so they fit on screen next to Esc, Tab, Ctrl and Alt.
+const ARROW_SEGMENT_WIDTH = 28
 const KEY_RADIUS = radii.control
 // The smart group wraps its keys with this much room on each side, inside the same row.
 const SMART_GROUP_INSET = spacing.xs
+
+/** An arrow segment's touch box: the row's height, and halfway into the gap on the cluster's ends. */
+export const TERMINAL_ARROW_HIT_SLOP = {
+  top: (KEY_ROW_HEIGHT - KEY_HEIGHT) / 2,
+  bottom: (KEY_ROW_HEIGHT - KEY_HEIGHT) / 2
+} as const
 
 /** Grows each 32 pt key to the row's height and halfway into its neighbours' gaps. */
 export const TERMINAL_KEY_HIT_SLOP = {
@@ -28,35 +38,50 @@ const key = {
   gap: 5
 } as const
 
-export const terminalDockStyles = themedStyleSheet(() => ({
+// The chat composer's bottom on the session ground: the keys sit above the same pill, with no bar.
+export const terminalDockStylesSheet = themedStyleSheet((colors, scheme) => ({
   dock: {
     zIndex: 20,
-    backgroundColor: colors.bgPanel
+    paddingTop: spacing.xsm,
+    backgroundColor: colors.chatCanvas
   },
   inputBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm
+    ...composerInputStylesSheet.resolve(scheme).pillBox,
+    marginHorizontal: spacing.md,
+    marginBottom: spacing.sm
   },
-  liveField: {
-    flex: 1,
-    minWidth: 0
+  // The phone toolbar's mic and keyboard, pinned at the pill's end.
+  toolbarTrailing: {
+    flexDirection: 'row',
+    alignItems: 'center'
+  },
+  // The phone's live field takes keystrokes unseen: still focusable, so never display none.
+  // Full width: Chromium puts the caret of a zero-width input at 0, so Android typed text backwards.
+  hiddenLiveField: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 1,
+    opacity: 0,
+    overflow: 'hidden'
   },
   keyRow: {
     height: KEY_ROW_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
     gap: KEY_GAP,
-    paddingHorizontal: spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.borderSubtle,
-    backgroundColor: colors.bgPanel
+    paddingHorizontal: spacing.md,
+    marginBottom: spacing.xs
   },
   keyScroll: {
     flex: 1,
     minWidth: 0
+  },
+  // The scrolling row inside ⋯ on the phone keeps the sheet's inset, without the dock's gap above the pill.
+  sheetKeyRow: {
+    paddingHorizontal: spacing.sm,
+    marginBottom: 0
   },
   keyScrollContent: {
     alignItems: 'center',
@@ -67,6 +92,26 @@ export const terminalDockStyles = themedStyleSheet(() => ({
     ...key,
     backgroundColor: colors.bgRaised
   },
+  arrowCluster: {
+    height: KEY_HEIGHT,
+    flexDirection: 'row',
+    borderRadius: KEY_RADIUS,
+    backgroundColor: colors.bgRaised,
+    overflow: 'hidden'
+  },
+  arrowKey: {
+    width: ARROW_SEGMENT_WIDTH,
+    height: KEY_HEIGHT,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  arrowKeyDivided: {
+    borderLeftWidth: StyleSheet.hairlineWidth,
+    borderLeftColor: colors.translucentFill
+  },
+  arrowKeyPressed: {
+    backgroundColor: colors.translucentFill
+  },
   // The user's own keys from Settings, told apart from the built-in ones.
   customKey: {
     borderWidth: StyleSheet.hairlineWidth,
@@ -74,7 +119,7 @@ export const terminalDockStyles = themedStyleSheet(() => ({
   },
   keyText: {
     color: colors.textPrimary,
-    fontSize: 13,
+    fontSize: TERMINAL_KEY_FONT_SIZE,
     fontWeight: '500',
     fontFamily: typography.monoFamily
   },
@@ -143,27 +188,14 @@ export const terminalDockStyles = themedStyleSheet(() => ({
   disabled: {
     opacity: feedback.disabledOpacity
   },
+  phoneDockKeyFocused: {
+    outlineColor: colors.accentBlue,
+    outlineStyle: 'solid',
+    outlineWidth: 2,
+    outlineOffset: -2
+  },
   sheetContent: {
-    gap: spacing.md,
     paddingBottom: spacing.lg
-  },
-  sheetActions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm
-  },
-  sheetAction: {
-    ...key,
-    height: 38,
-    paddingHorizontal: spacing.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.composerBorder,
-    backgroundColor: colors.composerSurface
-  },
-  sheetActionText: {
-    color: colors.textPrimary,
-    fontSize: 14,
-    fontWeight: '500'
   },
   sheetKey: {
     backgroundColor: colors.sheetGroup
@@ -172,9 +204,5 @@ export const terminalDockStyles = themedStyleSheet(() => ({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: KEY_GAP
-  },
-  sheetEmpty: {
-    color: colors.textMuted,
-    fontSize: typography.metaSize
   }
 }))

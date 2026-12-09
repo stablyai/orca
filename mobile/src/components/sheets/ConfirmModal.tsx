@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react'
 import { View, Text, Pressable } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { colors, spacing, radii, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { spacing, radii, type } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
 
 type ContentProps = {
@@ -24,11 +23,15 @@ type ContentProps = {
   onCancel: () => void
 }
 
-type Props = ContentProps & { visible: boolean }
+type Props = ContentProps & {
+  visible: boolean
+  /** False when only an answer may close it, e.g. a page blocked until it gets one. */
+  dismissible?: boolean
+}
 
-export function ConfirmModal({ visible, ...content }: Props) {
+export function ConfirmModal({ visible, dismissible, ...content }: Props) {
   return (
-    <BottomDrawer visible={visible} onClose={content.onCancel}>
+    <BottomDrawer visible={visible} onClose={content.onCancel} dismissible={dismissible}>
       <ConfirmContent {...content} />
     </BottomDrawer>
   )
@@ -47,14 +50,16 @@ export function ConfirmContent({
   onCancel
 }: ContentProps) {
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   return (
     <>
       <View style={styles.content}>
         {media ? <View style={styles.media}>{media}</View> : null}
-        <Text style={[styles.title, media ? styles.centred : null]}>{title}</Text>
+        <Text style={[styles.title, styles.text, media ? styles.centred : null]}>{title}</Text>
         {message ? (
-          <Text style={[styles.message, media ? styles.centred : null]}>{message}</Text>
+          <Text style={[styles.message, styles.text, media ? styles.centred : null]}>
+            {message}
+          </Text>
         ) : null}
         {details}
       </View>
@@ -90,22 +95,22 @@ export function ConfirmContent({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   content: {
     paddingBottom: spacing.lg
   },
+  // The title and message sit on the sheet's header edge (its groups' row text); details and buttons on the groups' edge.
+  text: { paddingHorizontal: spacing.lg },
   media: { alignItems: 'center', marginBottom: spacing.md },
   centred: { textAlign: 'center' },
   title: {
-    fontSize: 16,
-    fontWeight: '700',
+    ...type.navTitle,
     color: colors.textPrimary
   },
   message: {
-    fontSize: typography.bodySize,
+    ...type.footnote,
     color: colors.textSecondary,
-    marginTop: spacing.xs,
-    lineHeight: 20
+    marginTop: spacing.xs
   },
   buttons: {
     flexDirection: 'row',
@@ -130,18 +135,16 @@ const styles = themedStyleSheet(() => ({
     opacity: 0.7
   },
   cancelText: {
-    fontSize: typography.bodySize,
-    fontWeight: '600',
+    ...type.button,
     color: colors.textSecondary
   },
   confirmText: {
-    fontSize: typography.bodySize,
-    fontWeight: '600',
+    ...type.button,
     color: colors.bgBase
   },
+  // The desktop's destructive-foreground: dark ink on dark's light red, white on light's.
   destructiveText: {
-    fontSize: typography.bodySize,
-    fontWeight: '600',
-    color: '#fff'
+    ...type.button,
+    color: colors.onStatusRed
   }
 }))

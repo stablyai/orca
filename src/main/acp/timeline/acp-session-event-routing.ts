@@ -1,9 +1,60 @@
 import type { AcpSessionEvent } from '../protocol/acp-session-events'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
-import { acpWithCurrentMode } from '../options/acp-select-choices'
 import { absorbsAcpModelCommandOutput } from '../turns/acp-model-command'
+import { noteAcpDeferredPermissionActivity } from '../options/acp-deferred-permission-mode'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
+import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import { asReattachHistory } from '../history/acp-reattach-history'
+
+const STREAMING_UPDATES = new Set<SessionUpdate['sessionUpdate']>([
+  'agent_message_chunk',
+  'agent_thought_chunk',
+  'tool_call',
+  'tool_call_update'
+])
+
+function emitOptionsReported(
+  session: Pick<
+    AcpStructuredSession,
+    'sessionId' | 'fence' | 'acquisitionGeneration' | 'options' | 'permissionModes'
+  >,
+  onEvent: AcpStructuredSessionAdapterDeps['onEvent']
+): void {
+  onEvent?.({
+    type: 'options-reported',
+    sessionId: session.sessionId,
+    fence: session.fence,
+    acquisitionGeneration: session.acquisitionGeneration,
+    reportedOptions: session.options.observedCurrent(session.permissionModes),
+    catalogListing: { models: session.options.read().models }
+  })
+}
+
+/** Hints deferred permission retries and reports observed option updates for a ready session. */
+export function reportAcpReadySessionUpdate(
+  session: AcpStructuredSession,
+  update: SessionUpdate,
+  onEvent: AcpStructuredSessionAdapterDeps['onEvent']
+): void {
+  if (update.sessionUpdate === 'usage_update' || reportsAcpOptions(update)) {
+    noteAcpDeferredPermissionActivity(session, 'settled')
+  } else if (STREAMING_UPDATES.has(update.sessionUpdate)) {
+    noteAcpDeferredPermissionActivity(session, 'streaming')
+  }
+  if (reportsAcpOptions(update)) {
+    emitOptionsReported(session, onEvent)
+  }
+}
+
+/** Publishes updated per-model effort menus after a live model switch on model-specific ACP agents. */
+export function reportAcpModelOptionSwitch(
+  session: Parameters<typeof emitOptionsReported>[0],
+  onEvent: AcpStructuredSessionAdapterDeps['onEvent']
+): void {
+  if (session.options.dialect.effortChangesModel || session.options.dialect.probesModelEfforts) {
+    emitOptionsReported(session, onEvent)
+  }
+}
 
 /** Updates that change the session's options, each of which reports them to the chat. */
 export function reportsAcpOptions(update: SessionUpdate): boolean {
@@ -31,9 +82,7 @@ export function routeAcpSessionEvent(
       session.options.adoptConfigOptions(update.configOptions)
     } else if (update.sessionUpdate === 'current_mode_update') {
       // A mode the agent switched to itself, e.g. after an approval that allows every edit.
-      session.options.adoptConfigOptions(
-        acpWithCurrentMode(session.options.configOptions, update.currentModeId)
-      )
+      session.options.adoptCurrentMode(update.currentModeId)
     }
   }
   if (absorbsAcpModelCommandOutput(session.options, event)) {

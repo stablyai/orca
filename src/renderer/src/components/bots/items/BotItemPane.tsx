@@ -11,14 +11,13 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { BotItemView } from './BotItemView'
-import type { BotItemCommentBoxHandle } from './BotItemCommentBox'
-import { typeIntoBotItemComment } from './bot-item-comment-typing'
+import type { BotItemCommentBoxHandle } from './use-bot-item-comment-box-handle'
+import { canBotItemPaneTakeFocus, handleBotItemPaneKeyDown } from './bot-item-comment-typing'
 import { registerDictationInputOwner } from '../../dictation/dictation-insertion-target'
-import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { BotItemsReadFailed } from './BotItemsReadFailed'
 import { BotAvatar } from '../BotAvatar'
 import type { BotItemWalkState } from './use-bot-item-walk'
-import { BotItemStepper, BotItemSteppingContext, botItemStepArrow } from './BotItemStepper'
+import { BotItemStepper, botItemStepArrow } from './BotItemStepper'
 import { useBotItemChords, type BotItemStepOrigin } from './use-bot-item-chords'
 
 const PENDING_NOTICE_DELAY_MS = 400
@@ -59,7 +58,7 @@ export function BotItemPane({
           bot={bot}
           uid={uid}
           listed={listed}
-          takeFocus={takeFocus}
+          takeFocus={canBotItemPaneTakeFocus}
           commentRef={slots.comment}
           nav={slots.nav}
           onShown={slots.onShown}
@@ -119,11 +118,6 @@ export function BotItemPaneFrame({
       return
     }
     const before = shown.current.uid
-    // An arrow pressed while focus stays in the text: it takes focus now, so the next item's box opens
-    // with the arrows in view for focus to come back to.
-    if (from === 'previous' || from === 'next') {
-      botItemStepArrow(root.current, from)?.focus({ preventScroll: true })
-    }
     flushSync(() => walk.step(direction))
     if (shown.current.uid !== before) {
       focusAfterStep(root.current, comment.current, from)
@@ -175,24 +169,9 @@ export function BotItemPaneFrame({
       data-bot-item-pane=""
       tabIndex={-1}
       className="@container/item-pane flex min-h-0 flex-1 flex-col pt-2 outline-none"
-      onKeyDown={(event) => {
-        // Menus and dialogs are portaled out of this DOM and take their own Escape first.
-        if (event.key !== 'Escape') {
-          typeIntoBotItemComment(event, root.current, comment.current)
-          return
-        }
-        if (
-          event.defaultPrevented ||
-          isImeOwnedKeyboardEvent(event) ||
-          !(event.target instanceof Node && event.currentTarget.contains(event.target))
-        ) {
-          return
-        }
-        event.preventDefault()
-        onBack()
-      }}
+      onKeyDown={(event) => handleBotItemPaneKeyDown(event, root.current, comment.current, onBack)}
     >
-      <div className="flex items-center gap-1 px-1.5 pb-1 text-xs text-muted-foreground">
+      <div className="flex items-center gap-1 px-3.5 pb-1 text-xs text-muted-foreground">
         <Button variant="ghost" size="xs" onClick={onBack}>
           <ArrowLeft />
           {t('bots.items.tab', 'Home')}
@@ -207,19 +186,11 @@ export function BotItemPaneFrame({
       {walk.failed ? <BotItemsReadFailed onRetry={walk.retry} closedPage /> : null}
       {/* min-w-0: a fieldset is never narrower than its content, so one long unwrapped line widened the item. */}
       <fieldset disabled={offline} className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <BotItemSteppingContext value={walk.pending}>
-          {children({ comment, nav, onShown, onLoading })}
-        </BotItemSteppingContext>
+        {children({ comment, nav, onShown, onLoading })}
       </fieldset>
       <BotItemAnnouncer ref={announcer} />
     </div>
   )
-}
-
-/** Nothing in the pane holds focus but the pane itself: the item takes it as it shows. */
-function takeFocus(): boolean {
-  const active = document.activeElement
-  return active === null || active === document.body || active.hasAttribute('data-bot-item-pane')
 }
 
 /** After a step that changed the item: focus the arrow or comment box it came from, else the pane. */

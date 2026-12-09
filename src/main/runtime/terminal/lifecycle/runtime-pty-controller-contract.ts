@@ -51,6 +51,16 @@ export type RuntimePtyController = {
     tabId: string
     leafId: string
   }): RuntimePaneCreateClaim
+  prepareCodexAccountRestart?(args: {
+    paneKey: string
+    replacesPtyId: string
+    resumeProviderSession: AgentProviderSessionMetadata | undefined
+    command: string | undefined
+    launchEnv?: NodeJS.ProcessEnv
+    beforeStop?: () => void
+    stop: () => Promise<void>
+    hasStopResult: () => boolean
+  }): Promise<{ release: () => void; keptOldAccount?: boolean }>
   adoptStablePane?(opts: {
     onOutcome?: (outcome: PtySpawnOutcome, operation: PaneSpawnOperation) => void
     signal?: AbortSignal
@@ -104,8 +114,12 @@ export type RuntimePtyController = {
     /** The agent launch's runtime fact; when present the PTY shell comes only from it. */
     launchRuntime?: AgentLaunchRuntime
     isNewSession?: boolean
+    /** Seed a new terminal's scrollback from this stopped session's kept history, then discard it. */
+    historySeedFromSessionId?: string
     /** No renderer view exists at spawn; main owns delivery and query replies until one mounts. */
     initiallyHidden?: boolean
+    /** The grid is a default nothing measured; the pane must not save it. */
+    startGridUnmeasured?: true
     persistHostSessionBinding?: boolean
     expectedSourceBinding?: PtyBindingSourceExpectation
     placement?: TerminalPanePlacement
@@ -165,6 +179,8 @@ export type RuntimePtyController = {
     ptyId: string,
     opts?: { keepHistory?: boolean; deadlineMs?: number }
   ): Promise<boolean>
+  /** Discard history kept by a keepHistory stop when a replacement never dispatched. */
+  discardKeptHistory?(ptyId: string): Promise<void>
   getCwd?(ptyId: string): Promise<string | null>
   getForegroundProcess(ptyId: string): Promise<string | null>
   inspectProcess?(
@@ -199,6 +215,11 @@ export type RuntimePtyController = {
       targetOwnerOnly?: boolean
     }
   ): Promise<PtyProcessInfo[]>
+  /** Local inventory from the provider that owns local PTYs, after startup; `inProcessOwner` marks this process's own provider. */
+  listLocalProcessesForExitProof?(): Promise<{
+    processes: PtyProcessInfo[]
+    inProcessOwner: boolean
+  }>
   listProcessesWithHostScope?(opts?: {
     deadlineMs?: number
     includeForegroundProcessEvidence?: boolean
@@ -224,6 +245,7 @@ export type RuntimePtyController = {
     opts?: PtyProviderBufferSnapshotOptions
   ): Promise<PtyProviderBufferSnapshot | null>
   supportsVisibleProjectionSnapshot?(ptyId: string): boolean
+  canProvideAuthoritativeBufferSnapshot?(ptyId: string): boolean
   // Probe renderer authority before hydration (docs/mobile-prefer-renderer-scrollback.md).
   hasRendererSerializer?(ptyId: string): boolean
   getRendererSerializerGeneration?(ptyId: string): number

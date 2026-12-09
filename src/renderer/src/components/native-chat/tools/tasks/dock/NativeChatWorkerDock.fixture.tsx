@@ -30,6 +30,7 @@ function worker(
     name,
     title,
     model: 'gpt-6.1-sol',
+    agent: 'codex',
     state,
     changedAt: minutes(startedMinutesAgo),
     startedAt: minutes(startedMinutesAgo),
@@ -54,7 +55,10 @@ const failed = worker(4, 'ORCA-21', 'Split the dock read model', 'failed', 8, {
 })
 const rows = [
   worker(1, 'ORCA-18', 'Fix streaming journal amplification', 'running', 12),
-  worker(2, 'ORCA-19', 'Fix repeated worktree catalog scans', 'running', 9),
+  worker(2, 'ORCA-19', 'Fix repeated worktree catalog scans', 'running', 9, {
+    progressNote: 'Running renderer typecheck',
+    progressUpdatedAt: minutes(1)
+  }),
   ask,
   failed
 ]
@@ -225,13 +229,14 @@ export const retryAfterSettle360 = defineFixture({
 // The real hand-off: Retry is focused and pressed, the line clears, then returns as final.
 function RetryThenSettled() {
   const handoff = useWorkerDockFailureFocusHandoff()
-  const [failure, setFailure] = useState<WorkerDockFailure | null>(() => ({
-    message: 'Connection dropped',
-    retry: () => {
+  // Both lines belong to one attempt, so the final one takes the focus the first left with.
+  const [failure, setFailure] = useState<WorkerDockFailure | null>(() => {
+    const attempt = () => {
       setFailure(null)
-      queueMicrotask(() => setFailure({ message: 'Already stopped' }))
+      queueMicrotask(() => setFailure({ message: 'Already stopped', attempt }))
     }
-  }))
+    return { message: 'Connection dropped', retry: attempt, attempt }
+  })
   return failure ? (
     <WorkerDockFailureStrip
       key={`${failure.message}\0${failure.retry ? 'retry' : 'final'}`}
@@ -258,4 +263,33 @@ export const retryFocusAfterSettle360 = defineFixture({
   width: 360,
   render: () => composerChat(true, <RetryThenSettled />),
   interact: pressFocusedRetry
+})
+
+// The folded island with one worker in each state, then two, at the narrowest chat width.
+const lone = worker(
+  5,
+  'ORCA-22',
+  'Fix the sidebar keeping a reviewed notification after navigating away',
+  'running',
+  4
+)
+export const foldedOneRunning300 = defineFixture({ width: 300, render: () => dock(false, [lone]) })
+export const foldedOneNeedsYou300 = defineFixture({ width: 300, render: () => dock(false, [ask]) })
+export const foldedOneFailed300 = defineFixture({ width: 300, render: () => dock(false, [failed]) })
+export const foldedOneDone300 = defineFixture({
+  width: 300,
+  render: () => dock(false, [{ ...lone, state: 'idle', stoppable: false }])
+})
+export const foldedTwoOneNeedsYou300 = defineFixture({
+  width: 300,
+  render: () => dock(false, [rows[0], ask])
+})
+export const foldedTwoRunning300 = defineFixture({
+  width: 300,
+  render: () => dock(false, rows.slice(0, 2))
+})
+// Room above the chip for the open card, which floats over the chat.
+export const openRows360 = defineFixture({
+  width: 360,
+  render: () => <div className="pt-[260px]">{dock(true, rows)}</div>
 })

@@ -194,6 +194,19 @@ export function scrollSubsectionIntoView(targetId: string, container?: HTMLEleme
   container.scrollTo({ top: Math.min(Math.max(0, targetTop - 16), maxScrollTop) })
 }
 
+export function scrollActiveSettingsNavItemIntoView(container: HTMLElement | null): void {
+  const active = container?.querySelector<HTMLElement>('[data-current="true"]')
+  if (!container || !active) {
+    return
+  }
+  const containerRect = container.getBoundingClientRect()
+  const activeRect = active.getBoundingClientRect()
+  if (activeRect.top >= containerRect.top && activeRect.bottom <= containerRect.bottom) {
+    return
+  }
+  active.scrollIntoView({ block: 'center' })
+}
+
 export function readSourceControlAiSettings(settings: GlobalSettings): SourceControlAiSettings {
   return normalizeSourceControlAiSettings(settings.sourceControlAi, settings.commitMessageAi)
 }

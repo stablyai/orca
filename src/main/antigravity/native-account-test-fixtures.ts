@@ -42,8 +42,25 @@ export function refreshedWithoutIdToken(generation: number, refreshToken = 'refr
   })
 }
 
-export function harness(initial: string | null = credential('a')) {
+/** `keychain`: agy's login sits where reading it may raise a dialog, as in the macOS keychain;
+ *  its fingerprint changes with every write. `cdat`: every write updates that item in place,
+ *  keeping its creation time, as `security add-generic-password -U` does. */
+export function harness(
+  initial: string | null = credential('a'),
+  {
+    keychain = false,
+    cdat,
+    accountSwitchingEnabled = () => false
+  }: {
+    keychain?: boolean
+    cdat?: string
+    accountSwitchingEnabled?: () => boolean
+  } = {}
+) {
   let native = initial
+  let createdAt = cdat
+  let revision = 0
+  let signInHeld = false
   let vault: AntigravityAccountVault = { accounts: [], selectedAccountId: null }
   const store: AntigravityAccountStore = {
     read: vi.fn(async () => structuredClone(vault)),
@@ -58,7 +75,22 @@ export function harness(initial: string | null = credential('a')) {
         throw new Error('native conflict')
       }
       native = contents
-    })
+      revision++
+    }),
+    ...(keychain
+      ? {
+          readWithoutPrompt: vi.fn(async () =>
+            native
+              ? {
+                  fingerprint: `revision-${revision}`,
+                  ...(createdAt ? { createdAt } : {}),
+                  stableFrom: 0,
+                  settled: true
+                }
+              : { credential: null }
+          )
+        }
+      : {})
   }
   const lookupIdentity = vi.fn<(accessToken: string) => Promise<AntigravityCredentialIdentity>>(
     async () => {
@@ -69,9 +101,23 @@ export function harness(initial: string | null = credential('a')) {
     store,
     backend,
     lookupIdentity,
-    service: new AntigravityAccountService(store, backend, Date.now, lookupIdentity),
-    setNative: (contents: string | null) => {
+    service: new AntigravityAccountService(
+      store,
+      backend,
+      Date.now,
+      lookupIdentity,
+      { signInHoldsLogin: () => signInHeld },
+      accountSwitchingEnabled
+    ),
+    setSignInHeld: (held: boolean) => {
+      signInHeld = held
+    },
+    setNative: (contents: string | null, nextCdat?: string) => {
       native = contents
+      if (nextCdat !== undefined) {
+        createdAt = nextCdat
+      }
+      revision++
     },
     getNative: () => native,
     getVault: () => structuredClone(vault)

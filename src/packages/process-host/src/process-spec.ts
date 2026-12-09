@@ -34,16 +34,24 @@ export type ProcessSpec = {
   terminationBarrier?: boolean | 'wait-for-posix-group' | ProcessTerminationBarrier
   /** Normal close or verified termination; native POSIX close after stop alone is insufficient. */
   onChildTerminated?: () => void
+  /** Fires only when the whole process tree is proven exited; never fires on root-only fallback after a barrier stop. */
+  onTreeTerminationVerified?: () => void
   /** Every raw stderr chunk as it arrives, including any past the capture cap. */
   onStderr?: (chunk: Buffer | string) => void
   /** Starts the child off this thread; null spawns it here. */
-  launch?: (spec: ProcessSpec) => LaunchedProcess | null
+  launch?: (spec: ProcessSpec, outputCapture?: 'head' | 'tail') => LaunchedProcess | null
 }
 
 /** A child started elsewhere: its pid arrives with 'spawn', and a launch not yet started can be withdrawn. */
 export type LaunchedProcess = {
   child: ChildProcess
   withdrawPendingLaunch: () => void
+  /** When the launcher owns a POSIX process group on another thread, runProcess delegates stop/close here. */
+  ownedGroup?: {
+    stop: () => Promise<boolean>
+    close: () => void
+    onTerminated: (listener: () => void) => void
+  }
 }
 
 export type PipedProcessSpec = Omit<ProcessSpec, 'stdio'> & {

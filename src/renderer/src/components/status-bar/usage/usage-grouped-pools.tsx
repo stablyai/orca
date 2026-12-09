@@ -2,6 +2,7 @@ import React from 'react'
 import type { RateLimitBucket } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import {
+  createPoolGroupLabelIndex,
   formatPoolGroupLabel,
   type GroupedUsagePool
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
@@ -48,6 +49,7 @@ export function GroupedPoolUsage({
   now: number
 }): React.JSX.Element {
   const t = useTranslate()
+  const poolLabels = createPoolGroupLabelIndex(allBuckets)
   const groups = new Map<string, RateLimitBucket[]>()
   for (const bucket of visibleBuckets) {
     const buckets = groups.get(bucket.group) ?? []
@@ -64,11 +66,11 @@ export function GroupedPoolUsage({
               <span aria-hidden="true" className="h-3 w-px shrink-0 bg-border" />
             ) : null}
             <span className="max-w-[120px] truncate" title={group}>
-              {formatPoolGroupLabel(group, allBuckets)}
+              {formatPoolGroupLabel(group, poolLabels)}
             </span>
             {windows.map(({ bucket, key }, index) => {
               const percentage = formatBareUsagePercentage(bucket.usedPercent, display, t)
-              const window = formatPoolWindowLabel(bucket, now, t)
+              const window = formatPoolWindowLabel(bucket, t, now)
               return (
                 <React.Fragment key={key}>
                   {index > 0 ? <span className="text-muted-foreground">·</span> : null}

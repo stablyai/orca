@@ -1,5 +1,6 @@
 import { dirname } from 'node:path'
 import { runProcess } from '@orca/process-host'
+import { nodeModeEnv } from '../../../../shared/runtime/install-sibling-require'
 import {
   pickAllowedEnv,
   RUNTIME_ENV_ALLOWLIST
@@ -86,8 +87,7 @@ export class AdoptedDirectoryProbes {
   ): Promise<string | null> {
     const job = {}
     this.owned.add(job)
-    const env = pickAllowedEnv(RUNTIME_ENV_ALLOWLIST, process.env, process.platform)
-    env.ELECTRON_RUN_AS_NODE = '1'
+    const env = nodeModeEnv(pickAllowedEnv(RUNTIME_ENV_ALLOWLIST, process.env, process.platform))
     try {
       const result = await runProcess({
         program: process.execPath,

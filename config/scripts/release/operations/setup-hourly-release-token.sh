@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Provision the org-owned, non-expiring App key for hourly/adhoc/daily releases; GITHUB_TOKEN cannot publish cross-repo.
-# setup-{adhoc,daily}-release-repo.sh widen the installation. Read the key file directly into gh secret set’s stdin,
+# Provision the org-owned, non-expiring App key for hourly/adhoc releases; GITHUB_TOKEN cannot publish cross-repo.
+# setup-adhoc-release-repo.sh widens the installation. Read the key file directly into gh secret set’s stdin,
 # never echoing it, exposing it in argv, or copying it to disk.
 # Usage: bash config/scripts/release/operations/setup-hourly-release-token.sh [path/to/key.pem]
 #

@@ -4,30 +4,47 @@
  */
 import { ipcMain } from 'electron'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { LEGACY_RELAY_BRIDGE_CHANNELS as CHANNELS } from '../../../../shared/remote-runtime/relay/legacy-relay-bridge-contract'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import {
   attachLegacyRelayPane,
   closeLegacyRelayPane,
   detachLegacyRelayPane,
+  isLegacyRelayBridgedPty,
   legacyRelayBridgedPanes,
   resizeLegacyRelayPane,
   setLegacyRelayOutputPaused,
   writeLegacyRelayPane
 } from './legacy-relay-bridge-registry'
+import { LegacyRelayReattachRepaint } from './legacy-relay-reattach-repaint'
 
-const PtyIdSchema = z.string().min(1).max(4096)
-const SizeSchema = z.number().int().positive().max(10_000)
-const PaneArgsSchema = z.object({ ptyId: PtyIdSchema })
-const DetachArgsSchema = z.object({ ptyId: PtyIdSchema, acquisitionId: z.number().int() })
-const AttachArgsSchema = z.object({ ptyId: PtyIdSchema, replayInStream: z.boolean().optional() })
-const WriteArgsSchema = z.object({ ptyId: PtyIdSchema, data: z.string() })
-const PausedArgsSchema = z.object({
-  ptyId: PtyIdSchema,
-  paused: z.boolean(),
-  replayNeeded: z.boolean().optional()
-})
-const ResizeArgsSchema = z.object({ ptyId: PtyIdSchema, cols: SizeSchema, rows: SizeSchema })
+const PtyIdSchema = lazyZodSchema(() => z.string().min(1).max(4096))
+const SizeSchema = lazyZodSchema(() => z.number().int().positive().max(10_000))
+const PaneArgsSchema = lazyZodSchema(() => z.object({ ptyId: PtyIdSchema }))
+const DetachArgsSchema = lazyZodSchema(() =>
+  z.object({ ptyId: PtyIdSchema, acquisitionId: z.number().int() })
+)
+const AttachArgsSchema = lazyZodSchema(() =>
+  z.object({ ptyId: PtyIdSchema, replayInStream: z.boolean().optional() })
+)
+const WriteArgsSchema = lazyZodSchema(() => z.object({ ptyId: PtyIdSchema, data: z.string() }))
+const PausedArgsSchema = lazyZodSchema(() =>
+  z.object({
+    ptyId: PtyIdSchema,
+    paused: z.boolean(),
+    replayNeeded: z.boolean().optional()
+  })
+)
+const ResizeArgsSchema = lazyZodSchema(() =>
+  z.object({ ptyId: PtyIdSchema, cols: SizeSchema, rows: SizeSchema })
+)
+
+// Viewers attach here, so each reattach asks the program to redraw over the raw replay tail.
+const reattachRepaint = new LegacyRelayReattachRepaint(
+  resizeLegacyRelayPane,
+  isLegacyRelayBridgedPty
+)
 
 export function registerLegacyRelayBridgeIpc(args: {
   runtime?: () => OrcaRuntimeService | null
@@ -47,9 +64,16 @@ export function registerLegacyRelayBridgeIpc(args: {
   ipcMain.handle(CHANNELS.listPanes, () => legacyRelayBridgedPanes())
   ipcMain.handle(CHANNELS.attach, async (_event, payload: unknown) => {
     const args = AttachArgsSchema.safeParse(payload)
-    return args.success
-      ? attachLegacyRelayPane(args.data.ptyId, args.data.replayInStream === true)
-      : { status: 'not-bridged' }
+    if (!args.success) {
+      return { status: 'not-bridged' }
+    }
+    const result = await attachLegacyRelayPane(args.data.ptyId, args.data.replayInStream === true)
+    if (result.status === 'attached') {
+      reattachRepaint.afterReattach(args.data.ptyId)
+    } else if (result.status === 'exited') {
+      reattachRepaint.forget(args.data.ptyId)
+    }
+    return result
   })
   ipcMain.handle(CHANNELS.close, async (_event, payload: unknown) => {
     const args = PaneArgsSchema.safeParse(payload)
@@ -58,6 +82,7 @@ export function registerLegacyRelayBridgeIpc(args: {
     }
     // A deliberate close, as the kill routes record, so its exit reads as an operator close.
     runtime?.()?.markPtyStopRequested(args.data.ptyId)
+    reattachRepaint.forget(args.data.ptyId)
     return closeLegacyRelayPane(args.data.ptyId)
   })
   ipcMain.on(CHANNELS.write, (_event, payload: unknown) => {
@@ -70,6 +95,7 @@ export function registerLegacyRelayBridgeIpc(args: {
     const args = ResizeArgsSchema.safeParse(payload)
     if (args.success) {
       resizeLegacyRelayPane(args.data.ptyId, args.data.cols, args.data.rows)
+      reattachRepaint.noteResize(args.data.ptyId, args.data.cols, args.data.rows)
     }
   })
   ipcMain.on(CHANNELS.setOutputPaused, (_event, payload: unknown) => {

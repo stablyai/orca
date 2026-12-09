@@ -1,28 +1,33 @@
-import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useNativeChatPinnedWorkerApprovals } from '../../worker-approvals/native-chat-worker-approval-feed'
 import { useWorkerDockFeed } from './dock/worker-dock-feed'
 import type { WorkerDockRowView } from './dock/WorkerDockRow'
-import type { WorkerDockSnapshot } from '../../../../../../shared/orchestration/dock/worker-dock'
-import { openOrchestrationCrewAgent } from '@/lib/agent-session/open/open-agent-message-sender'
+import type {
+  WorkerDockElsewhereEntry,
+  WorkerDockSnapshot
+} from '../../../../../../shared/orchestration/dock/worker-dock'
+import { openWorkerDockElsewhere, openWorkerDockRow } from './dock/worker-dock-open'
 import { useWorkerDockOwnerActions } from './dock/use-worker-dock-owner-actions'
 import { WorkerDockFeedLossesContext, workerDockStopBlock } from './dock/worker-dock-stop-check'
 import {
   useWorkerDockFailureFocusHandoff,
   WorkerDockFailureStrip
 } from './dock/WorkerDockFailureStrip'
-import { WorkerDockResultDialogSlot } from './dock/WorkerDockResultDialogSlot'
 import { useLatestHandler } from '@/lib/use-latest-handler'
+import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
+import {
+  ORCHESTRATION_PAIRED_WORKER_DOCK_OWNER_RUNTIME_CAPABILITY,
+  ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY
+} from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { pairedHostClientCapabilities } from '@/runtime/rpc/targets/paired-host-client-capabilities'
 import { NativeChatBackgroundTasksStatus } from './NativeChatBackgroundTasksStatus'
-import { NativeChatCrewBackgroundTasksStatus } from './NativeChatCrewBackgroundTasksStatus'
+import { workerDockOpenerPane } from './dock/worker-dock-focus-return'
+import { structuredReadOwnerKey } from '../../session/structured/read/structured-agent-session-read-owner-registry'
 import type { StructuredSessionBackgroundTasksView } from '../../../../../../shared/agent-session/view/structured-session-background-tasks-view'
 import { useStructuredSessionChildRowContext } from './use-structured-session-child-row-context'
 import type { StructuredSessionTaskStop } from './use-structured-session-task-stop'
 import { openNativeChatSubagent } from '../../subagents/native-chat-open-subagent'
-import {
-  NativeChatCrewContext,
-  useNativeChatCrew
-} from '../../../orchestration-crew/use-native-chat-crew'
 
 const WorkerDockProviderDetailsDialog = lazy(() =>
   import('./dock/WorkerDockProviderDetailsDialog').then((module) => ({
@@ -51,8 +56,6 @@ export function NativeChatStructuredSessionStatus(props: {
   /** The agent whose view the pane shows, marked current in the strip. */
   currentAgentId?: string | null
 }): React.JSX.Element {
-  // The chat's crew, when it has one: the strip then shows even with no background work.
-  const crew = useNativeChatCrew(useContext(NativeChatCrewContext))
   const [expanded, setExpanded] = useState<{ sessionId: string; expanded: boolean } | null>(null)
   const childRowContext = useStructuredSessionChildRowContext(
     props.paneKey,
@@ -61,7 +64,15 @@ export function NativeChatStructuredSessionStatus(props: {
   const { backgroundTasks, stop } = props
 
   const target = props.target ?? LOCAL
-  const ownerActionsAvailable = target.kind === 'local'
+  // A paired host takes Clear and Stop from a client it counts as a person once it says it does; an
+  // older host or another client is refused, so its rows keep pointing to the computer they run on.
+  const pairedOwnerActions = useRuntimeEnvironmentCapability(
+    target.kind === 'environment' && pairedHostCountsThisClientAsPerson()
+      ? target.environmentId
+      : null,
+    ORCHESTRATION_PAIRED_WORKER_DOCK_OWNER_RUNTIME_CAPABILITY
+  )
+  const ownerActionsAvailable = target.kind === 'local' || pairedOwnerActions
   const expandedHere = expanded?.sessionId === props.sessionId && expanded.expanded
   const feed = useWorkerDockFeed(
     target,
@@ -148,20 +159,24 @@ export function NativeChatStructuredSessionStatus(props: {
   const [providerDetails, setProviderDetails] = useState<{
     row: WorkerDockRowView
     opener: HTMLElement
+    /** The session and host it was opened for; another one closes it. */
+    owner: string
+    pane: Element | null
   } | null>(null)
+  const detailsOwner = structuredReadOwnerKey(props.sessionId, target)
+  // Another session or host closes the dialog during render, so it never shows the old one's text.
+  if (providerDetails && providerDetails.owner !== detailsOwner) {
+    setProviderDetails(null)
+  }
+  const shownDetails = providerDetails?.owner === detailsOwner ? providerDetails : null
   const workerOpen = useCallback(
-    (row: WorkerDockRowView) =>
-      void openOrchestrationCrewAgent(
-        {
-          partyKey: row.id,
-          role: 'worker',
-          label: row.name,
-          agentKind: 'unknown',
-          status: row.state,
-          openTarget: { kind: 'dispatch', address: `dispatch:${row.dispatchId}` }
-        },
-        target
-      ),
+    (row: WorkerDockRowView) => openWorkerDockRow(row, target),
+    [target]
+  )
+  // Other chats rows are read-only counts; with the feed lost they could be stale, so none show.
+  const elsewhere = feed.available ? feed.snapshot?.elsewhere : undefined
+  const elsewhereOpen = useCallback(
+    (entry: WorkerDockElsewhereEntry) => openWorkerDockElsewhere(entry, target),
     [target]
   )
   // Read live when a Stop or its Retry is sent, never from rows a held press kept on screen.
@@ -176,14 +191,8 @@ export function NativeChatStructuredSessionStatus(props: {
   // A focused Retry or Dismiss leaves with the failure line; focus then moves to the next line or
   // the dock's toggle instead of the page.
   const failureFocus = useWorkerDockFailureFocusHandoff()
-  const owner = useWorkerDockOwnerActions(
-    target,
-    feed.party,
-    controlledWorkerIdentities,
-    workerOpen,
-    stopBlock
-  )
-  const { dialog, failure } = owner
+  const owner = useWorkerDockOwnerActions(target, feed.party, controlledWorkerIdentities, stopBlock)
+  const { failure } = owner
   // An attempt that ends with no failure line (it succeeded, or was dismissed) hands focus to no
   // line: a later, unrelated failure must not take it.
   const attemptOpen = Boolean(failure) || owner.pending.size > 0
@@ -192,31 +201,6 @@ export function NativeChatStructuredSessionStatus(props: {
       failureFocus.release()
     }
   }, [attemptOpen, failureFocus])
-  if (crew) {
-    // The suspended crew panel's strip keeps main's own view while it is enabled.
-    return (
-      <NativeChatCrewBackgroundTasksStatus
-        isVisible={props.isVisible}
-        tasks={backgroundTasks.tasks}
-        settledTasks={backgroundTasks.settledTasks}
-        {...(backgroundTasks.children
-          ? { childViews: backgroundTasks.children, childRowContext }
-          : {})}
-        indicatorActive={backgroundTasks.isMonitoring}
-        supportsTaskStop={backgroundTasks.supportsStop}
-        offersStopAll={backgroundTasks.offersStopAll}
-        incomplete={backgroundTasks.incomplete}
-        stoppingTaskIds={stop.stoppingTaskIds}
-        stoppingAll={stop.stoppingAll}
-        expanded={expandedHere}
-        onExpandedChange={(value) => setExpanded({ sessionId: props.sessionId, expanded: value })}
-        onStop={stop.onStop}
-        currentAgentId={props.currentAgentId ?? null}
-        onShowAgent={(providerId) => openNativeChatSubagent(props.paneKey, providerId)}
-        crew={crew}
-      />
-    )
-  }
   return (
     <WorkerDockFeedLossesContext.Provider value={feed.readLosses}>
       <NativeChatBackgroundTasksStatus
@@ -224,10 +208,12 @@ export function NativeChatStructuredSessionStatus(props: {
         sessionId={props.sessionId}
         workerRows={controlledWorkerRows}
         workerIdentities={controlledWorkerIdentities}
-        onOpenWorker={owner.open}
+        onOpenWorker={workerOpen}
         onWorkerAction={owner.action}
         onClearAll={owner.clearAll}
         loadWindow={feed.loadWindow}
+        elsewhere={elsewhere}
+        onOpenElsewhere={elsewhereOpen}
         incomplete={backgroundTasks.incomplete}
         unavailable={!feed.available}
         tasks={backgroundTasks.tasks}
@@ -247,20 +233,28 @@ export function NativeChatStructuredSessionStatus(props: {
         onStop={stop.onStop}
         currentAgentId={props.currentAgentId ?? null}
         onShowAgent={(providerId) => openNativeChatSubagent(props.paneKey, providerId)}
-        onShowProviderDetails={(row, opener) => setProviderDetails({ row, opener })}
+        onShowProviderDetails={(row, opener) =>
+          setProviderDetails({
+            row,
+            opener,
+            owner: detailsOwner,
+            pane: workerDockOpenerPane(opener)
+          })
+        }
       />
-      {providerDetails ? (
+      {shownDetails ? (
         <Suspense fallback={null}>
           <WorkerDockProviderDetailsDialog
-            row={providerDetails.row}
-            opener={providerDetails.opener}
+            row={shownDetails.row}
+            opener={shownDetails.opener}
+            openerPane={shownDetails.pane}
             sessionId={props.sessionId}
             target={target}
             onClose={() => setProviderDetails(null)}
           />
         </Suspense>
       ) : null}
-      {failure && !dialog ? (
+      {failure ? (
         <WorkerDockFailureStrip
           key={`${failure.message}\0${failure.retry ? 'retry' : 'final'}`}
           failure={failure}
@@ -268,18 +262,16 @@ export function NativeChatStructuredSessionStatus(props: {
           focusHandoff={failureFocus}
         />
       ) : null}
-      <WorkerDockResultDialogSlot
-        dialog={dialog}
-        ownerActionsAvailable={ownerActionsAvailable}
-        onClose={owner.close}
-        onOpen={workerOpen}
-        onRestore={owner.restore}
-      />
     </WorkerDockFeedLossesContext.Provider>
   )
 }
 
 const LOCAL: RuntimeClientTarget = { kind: 'local' }
+
+/** The host's owner check passes a paired client only when its handshake says it is a person's. */
+function pairedHostCountsThisClientAsPerson(): boolean {
+  return pairedHostClientCapabilities().includes(ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY)
+}
 
 /** The identity is the current lifecycle; a cached detail can lag it (a metadata-only update
  *  moves the identity alone). The row shows, and Stop is checked against, the identity's state. */

@@ -4,6 +4,7 @@ import {
   workspaceChangedPayloadSchema
 } from '../../../../shared/plugins/events/plugin-events'
 import type { PluginEventName } from '../../../../shared/plugins/manifest/plugin-manifest'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import {
   PLUGIN_TERMINAL_ID_MAX_LENGTH,
   PLUGIN_WORKSPACE_LABEL_MAX_LENGTH,
@@ -21,6 +22,7 @@ import {
 } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
+import type { RuntimeTerminalSummary } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 
 /** One terminal of a workspace, as main's runtime lists it. */
 export type PluginWorkspaceTerminal = {
@@ -29,6 +31,26 @@ export type PluginWorkspaceTerminal = {
   title?: string
   /** `tabId:leafId`, which agent statuses carry. */
   paneKey?: string
+  /** The pane an orphaned live terminal (one no window shows) last recorded; absent if unknown. */
+  recordedPaneKey?: string
+}
+
+/** One terminal as the runtime's `listTerminals` returns it. */
+export type PluginListedTerminal = Pick<
+  RuntimeTerminalSummary,
+  'handle' | 'title' | 'paneTitle' | 'recordedPaneKey'
+> &
+  Partial<Pick<RuntimeTerminalSummary, 'tabId' | 'leafId'>>
+
+export function pluginWorkspaceTerminal(terminal: PluginListedTerminal): PluginWorkspaceTerminal {
+  return {
+    id: terminal.handle,
+    title: pluginTerminalTitle(terminal),
+    ...(terminal.tabId && terminal.leafId
+      ? { paneKey: `${terminal.tabId}:${terminal.leafId}` }
+      : {}),
+    ...(terminal.recordedPaneKey ? { recordedPaneKey: terminal.recordedPaneKey } : {})
+  }
 }
 
 /** One agent row from the hook server's status store (the fields plugins may see). */
@@ -64,7 +86,7 @@ export function pluginTerminalTitle(terminal: {
   paneTitle?: string
 }): string | undefined {
   const title = (terminal.paneTitle ?? terminal.title ?? '').trim()
-  return title ? title.slice(0, PLUGIN_WORKSPACE_LABEL_MAX_LENGTH) : undefined
+  return title ? sliceAtCodeUnitLimit(title, PLUGIN_WORKSPACE_LABEL_MAX_LENGTH) : undefined
 }
 
 /** The id `workspace.list` gives, or undefined when it exceeds the public bound. */
@@ -113,8 +135,11 @@ export function projectPluginWorkspaceContext(
   })
   return {
     ...(workspaceId ? { workspaceId } : {}),
-    branch: shortPluginBranchName(context.branch).slice(0, PLUGIN_WORKSPACE_LABEL_MAX_LENGTH),
-    displayName: context.displayName.slice(0, PLUGIN_WORKSPACE_LABEL_MAX_LENGTH),
+    branch: sliceAtCodeUnitLimit(
+      shortPluginBranchName(context.branch),
+      PLUGIN_WORKSPACE_LABEL_MAX_LENGTH
+    ),
+    displayName: sliceAtCodeUnitLimit(context.displayName, PLUGIN_WORKSPACE_LABEL_MAX_LENGTH),
     terminals: terminals
       .filter(({ id }) => id.length > 0 && id.length <= PLUGIN_TERMINAL_ID_MAX_LENGTH)
       .slice(0, PLUGIN_WORKSPACE_TERMINAL_LIMIT)
@@ -122,15 +147,25 @@ export function projectPluginWorkspaceContext(
   }
 }
 
-/** The terminal an agent's pane is: by the handle its status names, else by pane key. */
+/** The terminal an agent's pane is: by the handle its status names, else by the pane it shows,
+ *  else by the pane it was restored for when exactly one terminal recorded that pane. */
 export function terminalForPane(
   terminals: readonly PluginWorkspaceTerminal[],
   row: Pick<PluginAgentStatusRow, 'paneKey' | 'terminalHandle'>
 ): PluginWorkspaceTerminal | undefined {
   return (
     terminals.find((terminal) => terminal.id === row.terminalHandle) ??
-    terminals.find((terminal) => terminal.paneKey === row.paneKey)
+    terminals.find((terminal) => terminal.paneKey === row.paneKey) ??
+    soleRecordedClaimant(terminals, row.paneKey)
   )
+}
+
+function soleRecordedClaimant(
+  terminals: readonly PluginWorkspaceTerminal[],
+  paneKey: string
+): PluginWorkspaceTerminal | undefined {
+  const claimants = terminals.filter((terminal) => terminal.recordedPaneKey === paneKey)
+  return claimants.length === 1 ? claimants[0] : undefined
 }
 
 /** `agents.list`: the focused workspace's agents, newest state first. */
@@ -157,7 +192,9 @@ export function projectPluginWorkspaceAgents(
       sessionId: pluginAgentSessionId(row.providerSession) ?? null,
       // Only that it is a dispatched task, and its title: never the dispatch's own records.
       task:
-        taskTitle === undefined ? null : { title: taskTitle.slice(0, PLUGIN_AGENT_TASK_TITLE_MAX) }
+        taskTitle === undefined
+          ? null
+          : { title: sliceAtCodeUnitLimit(taskTitle, PLUGIN_AGENT_TASK_TITLE_MAX) }
     }
   })
 }

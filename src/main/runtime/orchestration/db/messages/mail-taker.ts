@@ -3,6 +3,7 @@
 import type { OrchestrationDb } from '../orchestration-db'
 import { createChatOrcaSessionIdResolver } from '../../addressing/session-lineage/canonical-orca-session-id'
 import { noteQuestionEdge } from './question-edges'
+import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
 
 export type MailTaker =
   /** A chat, by its /clear lineage root. */
@@ -24,15 +25,21 @@ export function sessionMailTaker(sessionId: string): MailTaker {
 }
 
 /** The party a consuming read hands its questions to: a terminal agent by its handle, a chat by its
- *  session, anything else as a shell. */
+ *  session, anything else as a shell. A structured worker's handle names no terminal, so it takes
+ *  as its chat, as its chat cards and its Dispatch do. */
 export function callerMailTaker(caller: {
   terminalHandle: string | null
   orcaSessionId: string | null
 }): MailTaker {
-  if (caller.terminalHandle) {
-    return { kind: 'terminal', handle: caller.terminalHandle }
+  if (
+    caller.orcaSessionId &&
+    (!caller.terminalHandle || isStructuredWorkerHandle(caller.terminalHandle))
+  ) {
+    return sessionMailTaker(caller.orcaSessionId)
   }
-  return caller.orcaSessionId ? sessionMailTaker(caller.orcaSessionId) : { kind: 'shell' }
+  return caller.terminalHandle
+    ? { kind: 'terminal', handle: caller.terminalHandle }
+    : { kind: 'shell' }
 }
 
 export function mailTakerKey(taker: MailTaker): string {

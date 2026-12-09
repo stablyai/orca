@@ -1,14 +1,17 @@
 import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
 import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
-import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
-import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
+import { resolveOwnerOrLocal } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import {
   getOrcadSshDeployment,
+  isWslHostRuntimeEnvironment,
   type OrcadDeploymentLink
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 
-type ServerPortForwardState = Omit<WorktreeOperationRouteState, 'runtimeEnvironments'> & {
+type ServerPortForwardState = Omit<WorktreeRuntimeOwnerState, 'runtimeEnvironments'> & {
   runtimeEnvironments?: readonly { id: string; orcadDeployment?: OrcadDeploymentLink }[]
+  /** This desktop's own SSH targets; a paired server's targets live on that server. */
+  sshTargetLabels?: ReadonlyMap<string, string>
 }
 
 // The store registers itself so link routing need not import it.
@@ -26,11 +29,32 @@ export function serverSshForwardTargetId(environmentId: string): string | null {
   return (environment && getOrcadSshDeployment(environment)?.sshTargetId) || null
 }
 
-/** Whether this desktop can forward the paired server's localhost ports over its own connection, from its last probed status. */
-export function serverForwardsPorts(environmentId: string): boolean {
+/** A WSL distro of this computer added as a host; its loopback can be Windows' own. */
+export function serverIsWslHost(environmentId: string): boolean {
+  const environment = readOwnerState?.()?.runtimeEnvironments?.find(
+    (candidate) => candidate.id === environmentId
+  )
+  return environment ? isWslHostRuntimeEnvironment(environment) : false
+}
+
+/** Whether this desktop can forward an SSH host's localhost ports over its own connection to it. */
+export function sshForwardsPorts(targetId: string): boolean {
   return (
     typeof window !== 'undefined' &&
-    serverSshForwardTargetId(environmentId) === null &&
+    window.api?.ssh?.ensurePortForward !== undefined &&
+    readOwnerState?.()?.sshTargetLabels?.has(targetId) === true
+  )
+}
+
+/** Whether this desktop can forward the paired server's localhost ports: over SSH for a server
+ *  deployed that way, else over its own connection, from its last probed status. */
+export function serverForwardsPorts(environmentId: string): boolean {
+  const sshTargetId = serverSshForwardTargetId(environmentId)
+  if (sshTargetId !== null) {
+    return sshForwardsPorts(sshTargetId)
+  }
+  return (
+    typeof window !== 'undefined' &&
     window.api?.runtimeEnvironments?.portForwards !== undefined &&
     readCachedRuntimeEnvironmentCapability(
       environmentId,
@@ -49,7 +73,8 @@ export function workspaceRunsOnServer(
     return false
   }
   // The owner keeps a nested SSH target as its place; `local` is the server's own machine.
-  const owner = resolveOwner(state, { workspaceId: worktreeId })
+  // Match resolveNativeChatHttpLinkSourceOwner so restored folder sessions on a paired server resolve here too.
+  const owner = resolveOwnerOrLocal(state, { workspaceId: worktreeId })
   return (
     owner.kind === 'resolved' &&
     owner.owner.endpoint.kind === 'environment' &&

@@ -41,7 +41,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { withUnregisteredRemovalCheckouts } from '../../../workspaces/removal/worktree-removal-listing'
 import { withoutInFlightWorktreeCreates } from '../../../workspaces/creation/worktree-create-in-flight'
-import { preserveFolderUpgradeWorktreePath } from '../../../workspaces/catalog/folder-upgrade-worktree-path'
+import { preserveFolderUpgradeWorktreePathAsync } from '../../../workspaces/catalog/folder-upgrade-worktree-path'
 import { collapsePathEqualWorktreeRows } from '../../../workspaces/catalog/path-equal-worktree-rows'
 import { readRuntimeWorktreeMetadata } from './runtime-listing-metadata'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
@@ -56,6 +56,12 @@ import {
   runtimeWorktreeListingFor
 } from './runtime-worktree-catalog-read'
 import * as ScanCache from './runtime-worktree-scan-cache'
+import {
+  collectAgentWorkerWorkspaces,
+  collectAgentWorkspaceSet,
+  type AgentWorkerWorkspace,
+  type AgentWorkspaceSet
+} from '../process-listing/agent-workspace-set'
 const RESOLVED_WORKTREE_CACHE_TTL_MS = 1000
 
 export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFile {
@@ -80,17 +86,22 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
       // is already authoritative for this explicit target.
       return [targetWorktree]
     }
-    const worktreeIds = new Set(
-      Object.keys(this.store.getAllWorktreeMeta()).filter((worktreeId) => {
-        const parsed = splitWorktreeIdForFilesystem(worktreeId)
-        return (
-          parsed?.repoId === target.repoId &&
-          Boolean(parsed.worktreePath) &&
-          (isPathInsideOrEqual(target.worktreePath, parsed.worktreePath) ||
-            isPathInsideOrEqual(parsed.worktreePath, target.worktreePath))
-        )
-      })
-    )
+    const allMeta = this.store.getAllWorktreeMeta()
+    const worktreeIds = new Set<string>()
+    for (const worktreeId in allMeta) {
+      if (!Object.hasOwn(allMeta, worktreeId)) {
+        continue
+      }
+      const parsed = splitWorktreeIdForFilesystem(worktreeId)
+      if (
+        parsed?.repoId === target.repoId &&
+        Boolean(parsed.worktreePath) &&
+        (isPathInsideOrEqual(target.worktreePath, parsed.worktreePath) ||
+          isPathInsideOrEqual(parsed.worktreePath, target.worktreePath))
+      ) {
+        worktreeIds.add(worktreeId)
+      }
+    }
     worktreeIds.add(targetWorktreeId)
 
     const resolved: ResolvedWorktree[] = []
@@ -110,6 +121,20 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
   /** A warm fleet snapshot already answers any selector for free, so scoped scanning must yield to it. */
   protected hasFreshResolvedWorktreeCache(): boolean {
     return this.resolvedWorktrees.isFresh(getWorktreeScanMutationRevision())
+  }
+
+  /** Each named agent's worker workspaces on this host, from one walk of the cached worktree snapshot. */
+  async readAgentWorkerWorkspaces(
+    botIds: readonly string[]
+  ): Promise<Map<string, AgentWorkerWorkspace[]>> {
+    const { worktrees } = await this.listResolvedWorktreeSnapshot()
+    return collectAgentWorkerWorkspaces(this.store, worktrees, botIds)
+  }
+
+  /** A shared agent's workspaces on this host, from the cached worktree snapshot; null for no such bot. */
+  async readAgentWorkspaceSet(botId: string): Promise<AgentWorkspaceSet | null> {
+    const { worktrees } = await this.listResolvedWorktreeSnapshot()
+    return collectAgentWorkspaceSet(this.store, worktrees, botId)
   }
 
   protected async listResolvedWorktrees(): Promise<ResolvedWorktree[]> {
@@ -207,10 +232,12 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
         this.listRepoWorktreesForListing(repo, projectRuntimeByRepoId),
       getCachedSuccessfulScan: (repo) => {
         const known = this.peekRepoWorktreeObservation(repo)
-        const listing = known?.current
-          ? runtimeWorktreeListingFor(runtimeResultForObservation(known.observation))
-          : undefined
-        return listing?.ok ? listing : undefined
+        if (!known?.current) {
+          return undefined
+        }
+        const result = runtimeResultForObservation(known.observation)
+        const listing = runtimeWorktreeListingFor(result) ?? result
+        return listing.ok ? listing : undefined
       },
       claimLineagePrune: claimRuntimeLineagePrune,
       listFolderWorkspaces: (repo, repoOwnerCount) =>
@@ -249,12 +276,15 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
       ...cached,
       worktrees: collapsePathEqualWorktreeRows(
         repo,
-        preserveFolderUpgradeWorktreePath(repo, cached.worktrees),
+        await preserveFolderUpgradeWorktreePathAsync(repo, cached.worktrees),
         (worktreeId) => readRuntimeWorktreeMetadata(store, repo, worktreeId) !== undefined
       )
     }
-    const listing =
-      scan.ok && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+    const local = getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+    // Last-good or stored rows from a failed scan can name a checkout still being created, too.
+    const listing: RuntimeWorktreeScanResult = !local
+      ? scan
+      : scan.ok
         ? {
             ok: true,
             worktrees: await withUnregisteredRemovalCheckouts(
@@ -262,7 +292,7 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
               withoutInFlightWorktreeCreates(repo.id, scan.worktrees)
             )
           }
-        : scan
+        : { ...scan, worktrees: withoutInFlightWorktreeCreates(repo.id, scan.worktrees) }
     rememberRuntimeWorktreeListing(cached, listing)
     return listing
   }
@@ -279,7 +309,7 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
     )
     // Why: this process serves no SSH git, so an SSH repo answers from its stored rows.
     if (sshConnectionId) {
-      return { ok: false, worktrees: this.listStoredWorktreesForResolution(repo) }
+      return { ok: false, worktrees: this.listStoredWorktreesForResolution(repo), storedRows: true }
     }
     return await this.readRepoWorktreeCatalog(
       repo,

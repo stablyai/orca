@@ -4,11 +4,13 @@
 import type * as React from 'react'
 import { createNonSecureContextUuid } from '../identifiers/non-secure-context-uuid'
 import {
+  BOT_ITEM_LIMITS,
   botItemCommentImages,
   parseBotItemEventId,
   type BotItemCommentSkill,
   type BotItemEvent
 } from './bot-items'
+import type { BotChatPerson } from './bot-chat-tree'
 import type { BotItemQuestionShape } from './bot-item-ask'
 
 export type BotItemPendingComment = {
@@ -24,6 +26,8 @@ export type BotItemPendingComment = {
   requestId: string | null
   /** The question a quick reply answers: the host refuses it once the agent has asked another. */
   questionId: string | null
+  /** The question it was sent for, kept on this device even where the host takes no question id. */
+  origin?: string
   /** Answers no question the agent waits on: the comment box named none. */
   plain: boolean
   /** Skills picked in it, each by its file on the bot's host; empty where the host takes none. */
@@ -119,8 +123,12 @@ export type BotItemPendingCommentDelivery = {
   /** Says why a comment wasn't sent; it stays with Retry, unless it answered a question the agent
    *  has since replaced (`replaced`): that one goes, as a Retry would fail the same way. */
   failed: (error: unknown, replaced: boolean) => void
-  /** A replaced question's reply, dropped: its words go back to the comment box if it is empty. */
+  /** A replaced question's reply, dropped: what `botItemRefusedReplyText` gives back of it goes to
+   *  the comment box. */
   returnText: (text: string, entry: BotItemPendingComment) => void
+  /** Re-reads the item after a replaced question's refusal, so the box names the ask the host waits
+   *  on (its read's `waitingAsk`) even when the loaded events missed the change. */
+  refresh: () => void
   /** The host dedupes comments by request id, so a Retry never posts twice. */
   requestIds: boolean
   /** The host binds a quick reply to its question. */
@@ -131,6 +139,8 @@ export type BotItemPendingCommentDelivery = {
   skills?: boolean
   /** The host takes an answer's skipped lines. */
   skipped?: boolean
+  /** The teammate sending this comment on a shared agent, so the optimistic card names them. */
+  person?: BotChatPerson
   /** The comment is, or may be, on the host: it took it, or one that may have arrived was discarded. */
   delivered?: (entry: BotItemPendingComment) => void
 }
@@ -221,6 +231,7 @@ function deliver(
         if (replaced) {
           update(key, id, null)
           delivery.returnText(botItemPendingCommentText(entry), entry)
+          delivery.refresh()
           return
         }
         update(key, id, {
@@ -289,7 +300,7 @@ export function createBotItemPendingCommentsHook({
           event: {
             id: nextPendingId(),
             kind: 'commented',
-            actor: { kind: 'owner' },
+            actor: { kind: 'owner', ...(delivery.person ? { person: delivery.person } : {}) },
             data: {
               text,
               images: paths.map((path) => ({
@@ -305,6 +316,7 @@ export function createBotItemPendingCommentsHook({
           eventId: null,
           requestId: delivery.requestIds ? createNonSecureContextUuid() : null,
           questionId: questionId && delivery.questionIds ? questionId : null,
+          ...(questionId ? { origin: questionId } : {}),
           plain: plain && delivery.plain,
           ...(delivery.skills && skills.length > 0 ? { skills } : {}),
           // Only with the ask it answers named: skipped lines are that ask's.
@@ -320,6 +332,13 @@ export function createBotItemPendingCommentsHook({
       retry: (id) => {
         const entry = read(key).find((candidate) => candidate.event.id === id)
         if (entry?.failed && !entry.mayHaveArrived) {
+          if (botItemPendingCommentText(entry).length > BOT_ITEM_LIMITS.text) {
+            delivery.failed(
+              new Error(`Comment must be at most ${BOT_ITEM_LIMITS.text} characters.`),
+              false
+            )
+            return
+          }
           update(key, id, { failed: false })
           deliver(key, entry, delivery)
         }

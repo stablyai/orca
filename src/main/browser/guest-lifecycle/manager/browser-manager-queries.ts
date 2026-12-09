@@ -16,6 +16,15 @@ import { browserPopupPageId, browserPopupPageWebContentsId } from '../popups/bro
 import { readGuestNavigationState } from '../navigation/browser-guest-navigation-state'
 
 export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
+  /** A window page's row fields changed: main-written rows take them (layout-owner path). */
+  setWindowPageRowChangedListener(listener: ((worktreeId: string) => void) | null): void {
+    this.windowPageRows.setListener(listener)
+  }
+
+  isBrowserTabAudioMuted(browserTabId: string): boolean {
+    return this.windowPageRows.isTabMuted(browserTabId)
+  }
+
   isGuestMemoryProtected(browserPageId: string): boolean {
     const guestId = this.webContentsIdByTabId.get(browserPageId)
     if (
@@ -94,15 +103,20 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
     return this.worktreeIdByTabId.get(this.getOwningTabIdForPage(browserTabId))
   }
 
-  /** The workspace of a page an agent is driving whose guest lives in `sess` (null when unknown). */
-  findAgentPageInSession(sess: Electron.Session): { worktreeId: string | null } | null {
+  /** The workspace and owning page of a page an agent is driving whose guest lives in `sess`. */
+  findAgentPageInSession(
+    sess: Electron.Session
+  ): { worktreeId: string | null; browserPageId: string } | null {
     for (const browserPageId of this.agentActivity.activePageIds()) {
       const guestId =
         this.resolvePopupPageWebContentsId(browserPageId) ??
         this.webContentsIdByTabId.get(browserPageId)
       const guest = guestId === undefined ? undefined : webContents.fromId(guestId)
       if (guest && !guest.isDestroyed() && guest.session === sess) {
-        return { worktreeId: this.getWorktreeIdForTab(browserPageId) ?? null }
+        return {
+          worktreeId: this.getWorktreeIdForTab(browserPageId) ?? null,
+          browserPageId: this.getOwningTabIdForPage(browserPageId)
+        }
       }
     }
     return null
@@ -193,6 +207,13 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
     }
   }
 
+  /** The registered pages of a browser tab (its workspace). */
+  getPageIdsOfTab(browserTabId: string): string[] {
+    return [...this.workspaceIdByPageId].flatMap(([pageId, tab]) =>
+      tab === browserTabId ? [pageId] : []
+    )
+  }
+
   getBrowserPageCertificateFailure(browserPageId: string): BrowserCertificateFailure | null {
     return this.certificateTrustController?.getFailure(browserPageId) ?? null
   }
@@ -245,8 +266,8 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
     if (!browserPageId) {
       return
     }
+    this.notifyBrowserGuestStateChanged(webContentsId)
     if (this.offscreenGuestIds.has(webContentsId)) {
-      this.notifyBrowserGuestStateChanged(webContentsId)
       return
     }
     const renderer = this.resolveRendererForBrowserTab(browserPageId)
@@ -255,14 +276,16 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
 
   protected notifyBrowserGuestStateChanged(webContentsId: number): void {
     this.offscreenGuestStateNotices.cancel(String(webContentsId))
-    if (!this.isListedAsServerPage(webContentsId)) {
-      return
-    }
     const browserPageId = this.resolveBrowserTabIdForGuestWebContentsId(webContentsId)
     const worktreeId = browserPageId ? this.worktreeIdByTabId.get(browserPageId) : null
-    if (worktreeId) {
-      this.notifyWorktreeBrowserGuestStateChanged(worktreeId)
+    if (!worktreeId) {
+      return
     }
+    if (this.isListedAsServerPage(webContentsId)) {
+      this.notifyWorktreeBrowserGuestStateChanged(worktreeId)
+      return
+    }
+    this.windowPageRows.changed(worktreeId)
   }
 
   notifyPermissionDenied(args: {

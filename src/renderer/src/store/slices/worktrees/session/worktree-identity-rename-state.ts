@@ -29,6 +29,8 @@ const WORKTREE_ID_KEYED_MAP_KEYS = [
   'rightSidebarExplorerViewByWorktree',
   'gitStatusByWorktree',
   'gitStatusHeadByWorktree',
+  'gitRebaseIndexObservationByWorktree',
+  'gitOperationRunIdentityByWorktree',
   'gitStatusReadErrorByWorktree',
   'gitBranchLineTotalByWorktree',
   'gitIgnoredPathsByWorktree',
@@ -101,6 +103,8 @@ export function buildWorktreeRenameState(
       })),
     fileSearchStateByWorktree: (searchState: AppState['fileSearchStateByWorktree'][string]) => ({
       ...searchState,
+      // The search draft stays keyed by the old id, so the renamed record must not claim it.
+      active: false,
       resultOwner: searchState.resultOwner ? withNewWorktreeId(searchState.resultOwner) : null
     })
   }

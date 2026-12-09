@@ -23,16 +23,20 @@ async function whileBusy(setBusy: (busy: boolean) => void, work: () => Promise<u
 }
 
 /** Signs in through the browser, then runs `onSignedIn`; busy from the click until both are done. */
-function useSignInThen(onSignedIn?: () => unknown): { start: () => void; busy: boolean } {
+function useSignInThen(
+  onSignedIn?: () => unknown,
+  onSignInStart?: (attempt: Promise<void>) => void
+): { start: () => void; busy: boolean } {
   const connect = useAppStore((state) => state.connectCurrentOrcaProfile)
   const signingIn = useAppStore((state) => Boolean(state.orcaProfileSignInProgress))
   const [pending, setPending] = useState(false)
   const start = (): void => {
-    void whileBusy(setPending, async () => {
+    const attempt = whileBusy(setPending, async () => {
       if ((await connect())?.status === 'connected') {
         await onSignedIn?.()
       }
     })
+    onSignInStart?.(attempt)
   }
   return { start, busy: pending || signingIn }
 }
@@ -74,7 +78,7 @@ export function OrcaCloudSignInButton({
 }
 
 /** "<what> connects through Orca Cloud. Sign in to Orca to continue." */
-export function orcaCloudSignInReason(what: 'slack' | 'github' | 'linear'): string {
+export function orcaCloudSignInReason(what: 'slack' | 'github' | 'linear' | 'discord'): string {
   switch (what) {
     case 'slack':
       return translate(
@@ -91,6 +95,11 @@ export function orcaCloudSignInReason(what: 'slack' | 'github' | 'linear'): stri
         'bots.cloudSignIn.linear',
         'Linear connects through Orca Cloud. Sign in to Orca to continue.'
       )
+    case 'discord':
+      return translate(
+        'bots.cloudSignIn.discord',
+        'Discord connects through Orca Cloud. Sign in to Orca to continue.'
+      )
   }
 }
 
@@ -99,20 +108,32 @@ export function OrcaCloudSignInDialogBody({
   title,
   reason,
   onCancel,
-  onSignedIn
+  onSignedIn,
+  onSignInStart,
+  corner
 }: {
   title: string
   reason: string
   onCancel: () => void
   /** Carries on with what the dialog was opened for; the dialog stays as it is until it settles. */
   onSignedIn?: () => unknown
+  onSignInStart?: (attempt: Promise<void>) => void
+  /** A button on the title's line, e.g. a setup's Minimize while it still follows something. */
+  corner?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const { start, busy } = useSignInThen(onSignedIn)
+  const { start, busy } = useSignInThen(onSignedIn, onSignInStart)
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{title}</DialogTitle>
+        {corner ? (
+          <div className="flex min-w-0 items-center gap-2">
+            <DialogTitle className="min-w-0 flex-1">{title}</DialogTitle>
+            {corner}
+          </div>
+        ) : (
+          <DialogTitle>{title}</DialogTitle>
+        )}
         <DialogDescription>{reason}</DialogDescription>
       </DialogHeader>
       <OrcaSignInWaitNotice />
@@ -137,15 +158,20 @@ export function OrcaCloudSignInGate({
   title,
   reason,
   onCancel,
+  onSignInStart,
   resume,
   frame = unframed,
+  corner,
   children
 }: {
   hostId?: ExecutionHostId
   title: string
   reason: string
   onCancel: () => void
+  onSignInStart?: (attempt: Promise<void>) => void
   resume?: () => Promise<unknown>
+  /** The ask's button on the title's line (see OrcaCloudSignInDialogBody). */
+  corner?: React.ReactNode
   /** Wraps the ask, for a dialog whose `children` bring their own content frame. */
   frame?: (body: React.JSX.Element) => React.ReactNode
   children: React.ReactNode
@@ -163,6 +189,8 @@ export function OrcaCloudSignInGate({
           reason={reason}
           onCancel={onCancel}
           onSignedIn={() => whileBusy(setResuming, async () => resume?.())}
+          onSignInStart={onSignInStart}
+          corner={corner}
         />
       )}
     </>

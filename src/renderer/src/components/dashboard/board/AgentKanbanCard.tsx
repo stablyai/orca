@@ -181,6 +181,9 @@ function sameRepoIcon(a: RepoIcon | null | undefined, b: RepoIcon | null | undef
   if (a.type === 'emoji') {
     return a.emoji === (b as typeof a).emoji
   }
+  if (a.type === 'letters') {
+    return a.text === (b as typeof a).text
+  }
   const image = b as typeof a
   return a.src === image.src && a.source === image.source && a.label === image.label
 }
@@ -274,10 +277,10 @@ export const AgentKanbanCard = memo(
               onClick={() => onToggleSubagents(card.paneKey)}
               className="flex items-center gap-1 text-[10.5px] text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
+              {formatSubagentCount(card.subagents.length, t)}
               <ChevronRight
                 className={cn('size-3 transition-transform', subagentsOpen && 'rotate-90')}
               />
-              {formatSubagentCount(card.subagents.length, t)}
             </button>
             {subagentsOpen ? (
               <div className="ml-1 flex flex-col gap-1 border-l border-border pl-2">
