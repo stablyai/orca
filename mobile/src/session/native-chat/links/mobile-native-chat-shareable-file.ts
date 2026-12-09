@@ -26,14 +26,15 @@ export async function resolveMobileNativeChatShareableFile(options: {
   nativeChatContext: RuntimeNativeChatFileContext | null
   structuredAttachments: boolean
 }): Promise<ShareableFile> {
-  if (options.structuredAttachments && isChatAttachmentStorePath(options.pathText)) {
-    return { attachmentPath: options.pathText }
+  const path = splitFilePathLineSuffix(options.pathText).path
+  if (options.structuredAttachments && isChatAttachmentStorePath(path)) {
+    return { attachmentPath: path }
   }
   const response = await terminalArtifactPathResolve.request(
     options.client,
     {
       worktree: `id:${options.worktreeId}`,
-      pathText: splitFilePathLineSuffix(options.pathText).path,
+      pathText: path,
       crossWorkspace: true,
       ...(options.cwd?.trim() ? { cwd: options.cwd } : {}),
       ...(options.nativeChatContext ? { nativeChatContext: options.nativeChatContext } : {})

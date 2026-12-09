@@ -2550,7 +2550,7 @@
       "uploadHere": "Upload here",
       "uploadFiles": "Upload files",
       "noFreeCopyName": "No free name for a copy of {{name}}",
-      "shareNeedsAppUpdate": "Update Orca Mobile to download this file"
+      "shareNeedsAppUpdate": "This needs a newer version of Orca Mobile"
     },
     "fileExplorerUpload": {
       "waiting": "Waiting",

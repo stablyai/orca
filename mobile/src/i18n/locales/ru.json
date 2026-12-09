@@ -2508,7 +2508,7 @@
       "uploadHere": "Загрузить сюда",
       "uploadFiles": "Загрузить файлы",
       "noFreeCopyName": "Нет свободного имени для копии {{name}}",
-      "shareNeedsAppUpdate": "Обновите Orca Mobile, чтобы скачать этот файл"
+      "shareNeedsAppUpdate": "Требуется более новая версия Orca Mobile"
     },
     "fileExplorerUpload": {
       "waiting": "Ожидание",

@@ -2370,7 +2370,7 @@
       "uploadHere": "上传到这里",
       "uploadFiles": "上传文件",
       "noFreeCopyName": "没有可用于 {{name}} 副本的名称",
-      "shareNeedsAppUpdate": "请更新 Orca Mobile 以下载此文件"
+      "shareNeedsAppUpdate": "需要更新版本的 Orca Mobile"
     },
     "fileExplorerUpload": {
       "waiting": "等待中",

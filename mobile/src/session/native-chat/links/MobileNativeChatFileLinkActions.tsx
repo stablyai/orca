@@ -25,7 +25,8 @@ type Props = {
   children: ReactNode
 }
 
-type Shown = { pathText: string; busy: 'save' | 'share' | null; error: string | null }
+type How = 'save' | 'share'
+type Shown = { pathText: string; busy: How | null; failed?: { how: How; message: string } }
 
 /** Gives the chat its file opener, and a held file link its sheet: open it, save it to the phone,
  *  share it, or copy its path. */
@@ -56,7 +57,7 @@ export function MobileNativeChatFileLinkActions({
 
   const openMenu = useCallback((pathText: string) => {
     triggerMediumImpact()
-    setShown({ pathText, busy: null, error: null })
+    setShown({ pathText, busy: null })
   }, [])
   const close = () => {
     abandon()
@@ -67,13 +68,13 @@ export function MobileNativeChatFileLinkActions({
   const name = getRuntimePathBasename(path) || path
 
   // Save keeps the file on the phone; share hands it to the system share sheet.
-  const deliver = (pathText: string, how: 'save' | 'share') => {
+  const deliver = (pathText: string, how: How) => {
     if (!sharer || !resolveShareableFile || attemptRef.current) {
       return
     }
     const attempt = {}
     attemptRef.current = attempt
-    setShown({ pathText, busy: how, error: null })
+    setShown({ pathText, busy: how })
     void resolveShareableFile(pathText)
       .then((file) => {
         if (attemptRef.current !== attempt) {
@@ -98,7 +99,7 @@ export function MobileNativeChatFileLinkActions({
           }
           attemptRef.current = null
           triggerError()
-          setShown({ pathText, busy: null, error: downloadErrorMessage(error) })
+          setShown({ pathText, busy: null, failed: { how, message: downloadErrorMessage(error) } })
         }
       )
   }
@@ -134,7 +135,7 @@ export function MobileNativeChatFileLinkActions({
                 label: t('chat.fileLinkActions.download', 'Download'),
                 icon: Download,
                 loading: shown.busy === 'save',
-                hint: shown.error ?? undefined,
+                hint: shown.failed?.how === 'save' ? shown.failed.message : undefined,
                 hintLines: 3,
                 // Stays up until the file is saved, or to say why it isn't.
                 skipAutoClose: true,
@@ -145,6 +146,8 @@ export function MobileNativeChatFileLinkActions({
                 label: t('files.fileExplorerRowActions.share', 'Share'),
                 icon: Share,
                 loading: shown.busy === 'share',
+                hint: shown.failed?.how === 'share' ? shown.failed.message : undefined,
+                hintLines: 3,
                 skipAutoClose: true,
                 onPress: () => deliver(shown.pathText, 'share')
               }

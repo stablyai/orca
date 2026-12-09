@@ -2388,7 +2388,7 @@
       "uploadHere": "Hierher hochladen",
       "uploadFiles": "Dateien hochladen",
       "noFreeCopyName": "Kein freier Name für eine Kopie von {{name}}",
-      "shareNeedsAppUpdate": "Aktualisiere Orca Mobile, um diese Datei herunterzuladen"
+      "shareNeedsAppUpdate": "Dafür ist eine neuere Version von Orca Mobile erforderlich"
     },
     "fileExplorerUpload": {
       "waiting": "Wartet",

@@ -2448,7 +2448,7 @@
       "uploadHere": "Enviar para cá",
       "uploadFiles": "Enviar arquivos",
       "noFreeCopyName": "Nenhum nome livre para uma cópia de {{name}}",
-      "shareNeedsAppUpdate": "Atualize o Orca Mobile para baixar este arquivo"
+      "shareNeedsAppUpdate": "Isto requer uma versão mais recente do Orca Mobile"
     },
     "fileExplorerUpload": {
       "waiting": "Aguardando",

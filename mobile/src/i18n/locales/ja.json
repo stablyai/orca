@@ -2383,7 +2383,7 @@
       "uploadHere": "ここにアップロード",
       "uploadFiles": "ファイルをアップロード",
       "noFreeCopyName": "{{name}} のコピーに使える名前がありません",
-      "shareNeedsAppUpdate": "このファイルをダウンロードするには Orca Mobile をアップデートしてください"
+      "shareNeedsAppUpdate": "新しいバージョンの Orca Mobile が必要です"
     },
     "fileExplorerUpload": {
       "waiting": "待機中",

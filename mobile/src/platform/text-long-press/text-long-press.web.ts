@@ -14,16 +14,18 @@ type Held = {
   userSelect: string
 }
 
-type SpanTouchEvent = {
+type SpanEvent = { currentTarget: unknown; preventDefault: () => void }
+
+type SpanTouchEvent = SpanEvent & {
   touches: ArrayLike<{ clientX: number; clientY: number }>
-  currentTarget: unknown
   cancelable?: boolean
-  preventDefault: () => void
 }
 
 // One finger holds one span at a time, so the press in flight lives outside any render.
 let held: Held | null = null
 let firedAt = 0
+// Only the held span swallows its click; a tap on another link right after still opens.
+let firedOn: unknown = null
 
 function release(): void {
   if (!held) {
@@ -37,8 +39,8 @@ function release(): void {
   held = null
 }
 
-function recentlyFired(): boolean {
-  return Date.now() - firedAt < CLICK_AFTER_HOLD_MS
+function recentlyFiredOn(span: unknown): boolean {
+  return span === firedOn && Date.now() - firedAt < CLICK_AFTER_HOLD_MS
 }
 
 /** react-native-web's Text has no onLongPress, so a held touch is timed on the span's own DOM events. */
@@ -51,6 +53,7 @@ export function textLongPressProps(
   }
   const fire = () => {
     firedAt = Date.now()
+    firedOn = held?.target ?? null
     // The WebView would otherwise start selecting the held word under the menu.
     if (held?.target) {
       held.target.style.userSelect = 'none'
@@ -60,8 +63,8 @@ export function textLongPressProps(
     onLongPress()
   }
   const handlers = {
-    onPress: () => {
-      if (!recentlyFired()) {
+    onPress: (event?: { currentTarget?: unknown }) => {
+      if (!recentlyFiredOn(event?.currentTarget)) {
         onPress()
       }
     },
@@ -93,17 +96,18 @@ export function textLongPressProps(
     },
     onTouchEnd: (event: SpanTouchEvent) => {
       release()
-      if (recentlyFired() && event.cancelable !== false) {
+      if (recentlyFiredOn(event.currentTarget) && event.cancelable !== false) {
         event.preventDefault()
       }
     },
     onTouchCancel: release,
     // Android's WebView reports a held touch here too, and a mouse its secondary button.
-    onContextMenu: (event: { preventDefault: () => void }) => {
+    onContextMenu: (event: SpanEvent) => {
       event.preventDefault()
-      if (!recentlyFired()) {
+      if (!recentlyFiredOn(event.currentTarget)) {
         release()
         firedAt = Date.now()
+        firedOn = event.currentTarget
         onLongPress()
       }
     }

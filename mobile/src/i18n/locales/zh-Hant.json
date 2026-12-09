@@ -2381,7 +2381,7 @@
       "uploadHere": "上傳到這裡",
       "uploadFiles": "上傳檔案",
       "noFreeCopyName": "沒有可用於 {{name}} 副本的名稱",
-      "shareNeedsAppUpdate": "請更新 Orca Mobile 以下載此檔案"
+      "shareNeedsAppUpdate": "需要較新版本的 Orca Mobile"
     },
     "fileExplorerUpload": {
       "waiting": "等待中",

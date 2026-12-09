@@ -2388,7 +2388,7 @@
       "uploadHere": "Buraya yükle",
       "uploadFiles": "Dosya yükle",
       "noFreeCopyName": "{{name}} kopyası için boş ad yok",
-      "shareNeedsAppUpdate": "Bu dosyayı indirmek için Orca Mobile’ı güncelleyin"
+      "shareNeedsAppUpdate": "Bunun için Orca Mobile’ın daha yeni bir sürümü gerekiyor"
     },
     "fileExplorerUpload": {
       "waiting": "Bekliyor",

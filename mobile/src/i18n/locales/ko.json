@@ -2384,7 +2384,7 @@
       "uploadHere": "여기에 업로드",
       "uploadFiles": "파일 업로드",
       "noFreeCopyName": "{{name}} 사본에 쓸 수 있는 이름이 없습니다",
-      "shareNeedsAppUpdate": "이 파일을 다운로드하려면 Orca Mobile을 업데이트하세요"
+      "shareNeedsAppUpdate": "최신 버전의 Orca Mobile이 필요합니다"
     },
     "fileExplorerUpload": {
       "waiting": "대기 중",

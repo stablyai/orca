@@ -26,7 +26,7 @@ export function useFileSharer(): FileSharer | null {
         return new FileShareRefusedError(
           translate(
             'files.fileExplorerRowActions.shareNeedsAppUpdate',
-            'Update Orca Mobile to download this file'
+            'This needs a newer version of Orca Mobile'
           )
         )
       }

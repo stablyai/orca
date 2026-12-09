@@ -2448,7 +2448,7 @@
       "uploadHere": "Importer ici",
       "uploadFiles": "Importer des fichiers",
       "noFreeCopyName": "Aucun nom libre pour une copie de {{name}}",
-      "shareNeedsAppUpdate": "Mettez à jour Orca Mobile pour télécharger ce fichier"
+      "shareNeedsAppUpdate": "Cette action nécessite une version plus récente d’Orca Mobile"
     },
     "fileExplorerUpload": {
       "waiting": "En attente",
