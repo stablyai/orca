@@ -78,10 +78,12 @@ afterEach(() => {
 })
 
 function Harness({
+  agent = 'claude',
   snapshot = FULL_ACCESS_CLAUDE_SNAPSHOT,
   queuedCards,
   onControl
 }: {
+  agent?: string
   snapshot?: readonly SessionOptionDescriptor[]
   queuedCards?: readonly QueuedMessageCard[]
   onControl: (control: NativeChatHarnessSwitchControl | null) => void
@@ -89,7 +91,7 @@ function Harness({
   const harnessSwitch = useNativeChatHarnessSwitch({
     sessionId: 'session-perm-sync',
     target: { kind: 'local' },
-    activeAgent: 'claude',
+    activeAgent: agent,
     transportEnabled: true,
     queuedCards
   })
@@ -99,7 +101,7 @@ function Harness({
       <NativeChatComposerPermissionPicker
         surface={noopSurface}
         snapshot={snapshot}
-        agent="claude"
+        agent={agent}
         harnessSwitch={harnessSwitch}
       />
     </TooltipProvider>
@@ -170,4 +172,94 @@ it('shows Ask for a pending Codex switch from Full access Claude, supports per-d
     <Harness queuedCards={[queuedCard]} onControl={(control) => (latest.current = control)} />
   )
   expect(screen.getByRole('button').hasAttribute('disabled')).toBe(true)
+})
+
+it('shows the queued card explicit Full access mode even after switching draft to another agent and back', async () => {
+  const latest: { current: NativeChatHarnessSwitchControl | null } = { current: null }
+  const view = render(<Harness onControl={(control) => (latest.current = control)} />)
+
+  await act(async () => {
+    await latest.current?.switchTo('codex')
+  })
+  await act(async () => {
+    latest.current?.setPendingPermissionMode?.('full-access')
+  })
+  expect(latest.current?.targetSelection?.permissionMode).toBe('full-access')
+
+  const queuedCard: QueuedMessageCard = {
+    messageId: 'q-full',
+    position: 0,
+    text: 'run with explicit full access',
+    state: 'waiting',
+    hold: 'turn',
+    resumeEligible: true,
+    switchesTo: 'codex',
+    switchesToPermissionMode: 'full-access',
+    targetsOtherAgent: true
+  }
+  view.rerender(
+    <Harness queuedCards={[queuedCard]} onControl={(control) => (latest.current = control)} />
+  )
+
+  // Picking a different agent (OpenCode) remains editable for the next message and clears draft opt-in.
+  await act(async () => {
+    await latest.current?.switchTo('opencode')
+  })
+  expect(screen.getByRole('button').hasAttribute('disabled')).toBe(false)
+  expect(screen.getByRole('button').getAttribute('aria-label')).toContain('Ask')
+
+  // Re-picking Codex locks onto the queued card's explicit Full access, not the cleared draft.
+  await act(async () => {
+    await latest.current?.switchTo('codex')
+  })
+  expect(latest.current?.pickedTargetSelection?.permissionMode).toBeUndefined()
+  const button = screen.getByRole('button')
+  expect(button.hasAttribute('disabled')).toBe(true)
+  expect(button.getAttribute('aria-label')).toContain('Full access')
+})
+
+it('shows a disabled Ask button for a queued default-Ask switch when no local pending draft exists', () => {
+  const queuedCard: QueuedMessageCard = {
+    messageId: 'q-ask',
+    position: 0,
+    text: 'run on codex with default Ask',
+    state: 'waiting',
+    hold: 'turn',
+    resumeEligible: true,
+    switchesTo: 'codex',
+    targetsOtherAgent: true
+  }
+  render(<Harness queuedCards={[queuedCard]} onControl={() => {}} />)
+
+  const button = screen.getByRole('button')
+  expect(button.hasAttribute('disabled')).toBe(true)
+  expect(button.getAttribute('aria-label')).toContain('Ask for approval')
+  expect(button.getAttribute('aria-label')).not.toContain('Full access')
+})
+
+it('hides the picker while a permissioned chat descriptor is still loading, but still renders Ask when switching from Pi', async () => {
+  const latest: { current: NativeChatHarnessSwitchControl | null } = { current: null }
+  const view = render(<Harness onControl={(control) => (latest.current = control)} />)
+
+  await act(async () => {
+    await latest.current?.switchTo('codex')
+  })
+  await act(async () => {
+    latest.current?.setPendingPermissionMode?.('full-access')
+  })
+  expect(latest.current?.targetSelection?.permissionMode).toBe('full-access')
+
+  // Claude supports permission modes, so an empty snapshot means options are still loading: do not flash Ask.
+  view.rerender(<Harness snapshot={[]} onControl={(control) => (latest.current = control)} />)
+  expect(screen.queryByRole('button')).toBeNull()
+
+  // Pi has no permission modes of its own, so descriptor will never arrive; switching to Codex still shows Ask.
+  cleanup()
+  const piLatest: { current: NativeChatHarnessSwitchControl | null } = { current: null }
+  render(<Harness agent="pi" snapshot={[]} onControl={(control) => (piLatest.current = control)} />)
+  await act(async () => {
+    await piLatest.current?.switchTo('codex')
+  })
+  const piButton = screen.getByRole('button')
+  expect(piButton.getAttribute('aria-label')).toContain('Ask for approval')
 })

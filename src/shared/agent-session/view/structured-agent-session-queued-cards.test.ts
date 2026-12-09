@@ -103,3 +103,26 @@ it('omits busy send-now action on cross-agent cards while keeping idle Send and 
   expect(queuedMessageCardSendNowAction(sameAgentAfterSwitch, true, false)).toBe('steer')
   expect(queuedMessageCardSendNowAction(sameAgentAfterSwitch, true, true)).toBe('interrupt')
 })
+
+it('projects targetPermissionMode onto switching cards and returns it from queuedAgentSwitch', () => {
+  const cards = projectQueuedMessageCards(
+    [
+      message('m1', 0, 'claude', { targetPermissionMode: 'full-access' }),
+      message('m2', 1, 'codex', { targetPermissionMode: 'full-access' }),
+      message('m3', 2, 'codex', { targetPermissionMode: 'ask' })
+    ],
+    [],
+    { chatAgent: 'claude', agentWorking: true }
+  )
+
+  expect(cards.map((card) => card.switchesToPermissionMode)).toEqual([
+    undefined,
+    'full-access',
+    undefined
+  ])
+  expect(queuedAgentSwitch(cards)).toEqual({
+    agent: 'codex',
+    messageId: 'm2',
+    permissionMode: 'full-access'
+  })
+})

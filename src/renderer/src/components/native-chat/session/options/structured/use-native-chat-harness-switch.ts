@@ -31,7 +31,7 @@ export type NativeChatHarnessSwitchControl = {
   /** The pick of another agent the next send carries, or null. */
   pendingSwitch: NativeChatComposerPickedSwitch | null
   /** First waiting queued card that will move the chat to another agent, or null. */
-  queuedSwitch?: { agent: string } | null
+  queuedSwitch?: { agent: string; permissionMode?: string } | null
   /** Effective harness displayed in the composer switcher pill. */
   selectedAgent: string
   /** True while a composer selection is being applied. */
@@ -164,7 +164,9 @@ export function useNativeChatHarnessSwitch(args: {
     [activeAgent, scopeKey, unavailable, transportEnabled]
   )
 
-  const queuedSwitchAgent = queuedCards ? (queuedAgentSwitch(queuedCards)?.agent ?? null) : null
+  const firstQueuedSwitch = queuedCards ? queuedAgentSwitch(queuedCards) : null
+  const queuedSwitchAgent = firstQueuedSwitch?.agent ?? null
+  const queuedSwitchPermissionMode = firstQueuedSwitch?.permissionMode
 
   return useMemo(() => {
     if (unavailable) {
@@ -191,7 +193,12 @@ export function useNativeChatHarnessSwitch(args: {
     return {
       activeAgent,
       pendingSwitch: current ? pickedSwitchSummary(current) : null,
-      queuedSwitch: queuedSwitchAgent ? { agent: queuedSwitchAgent } : null,
+      queuedSwitch: queuedSwitchAgent
+        ? {
+            agent: queuedSwitchAgent,
+            ...(queuedSwitchPermissionMode ? { permissionMode: queuedSwitchPermissionMode } : {})
+          }
+        : null,
       selectedAgent: current?.agent ?? activeAgent,
       switching: false,
       target,
@@ -217,6 +224,7 @@ export function useNativeChatHarnessSwitch(args: {
     activeAgent,
     picked,
     queuedSwitchAgent,
+    queuedSwitchPermissionMode,
     target,
     worktreeId,
     switchTo,

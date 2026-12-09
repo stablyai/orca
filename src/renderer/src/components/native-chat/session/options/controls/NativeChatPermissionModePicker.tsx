@@ -18,7 +18,10 @@ import {
   isAgentChatPermissionMode,
   type AgentChatPermissionMode
 } from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { pendingSwitchPermission } from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+import {
+  agentChatPermissionModes,
+  pendingSwitchPermission
+} from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { agentPermissionSettingsSourceName } from '../../../../../../../shared/agent-launch/permissions/agent-permission-settings-source'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
 import { nativeChatPermissionSettingsHint } from './native-chat-permission-settings-hint'
@@ -304,12 +307,18 @@ export function NativeChatComposerPermissionPicker({
   const descriptor = snapshot.find((entry) => entry.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID)
   const current = descriptor?.kind.type === 'select' ? descriptor.kind.currentValue : undefined
   const pending = harnessSwitch?.pendingSwitch
-  if (pending) {
-    const resolved = pendingSwitchPermission(
-      pending.agent,
-      harnessSwitch.pickedTargetSelection?.permissionMode,
-      current
-    )
+  const queued = harnessSwitch?.queuedSwitch
+  const lockedQueued = queued && (!pending || queued.agent === pending.agent) ? queued : null
+  const targetAgent = lockedQueued?.agent ?? pending?.agent
+  if (targetAgent) {
+    const currentAgent = agent ?? harnessSwitch?.activeAgent
+    if (!descriptor && currentAgent && agentChatPermissionModes(currentAgent) !== null) {
+      return null
+    }
+    const targetPermissionMode = lockedQueued
+      ? lockedQueued.permissionMode
+      : harnessSwitch?.pickedTargetSelection?.permissionMode
+    const resolved = pendingSwitchPermission(targetAgent, targetPermissionMode, current)
     if (!resolved || resolved.modes.length === 0) {
       return null
     }
@@ -318,13 +327,10 @@ export function NativeChatComposerPermissionPicker({
         current={resolved.mode}
         appearance="icon"
         modes={resolved.modes}
-        agent={pending.agent}
-        disabled={
-          harnessSwitch.queuedSwitch?.agent === pending.agent ||
-          !harnessSwitch.setPendingPermissionMode
-        }
+        agent={targetAgent}
+        disabled={lockedQueued !== null || !harnessSwitch?.setPendingPermissionMode}
         onSelect={(mode) => {
-          harnessSwitch.setPendingPermissionMode?.(mode)
+          harnessSwitch?.setPendingPermissionMode?.(mode)
         }}
       />
     )
