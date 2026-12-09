@@ -482,6 +482,15 @@ describe('closeFinishedBotChat', () => {
     expect(sessionTabPlaceCheck(reader)(HOME)).toBe('tab')
   })
 
+  it('leaves finished chats open in the host-start pass while auto-close is off', async () => {
+    const { store, bot, runtime } = await setup(TASK_CHAT)
+    addDoneItem(store, bot.id, TASK_CHAT)
+    bot.chatAutoClose = 'off'
+
+    expect(await closeFinishedBotChatsOnStart(runtime)).toBe(0)
+    expect(sessionTabPlaceCheck(readAgentSessionRecordStore()!)(TASK_CHAT)).toBe('tab')
+  })
+
   it('closes quiet background chats after 7 quiet days, never quiet-closes tabbed chats, guards owed work, and restarts the clock on reopen', async () => {
     let clock = HOST_TEST_NOW
     const { rig: r, db: d, store, bot, runtime, tabPeople } = await setup(NO_TASK_CHAT, () => clock)

@@ -42,7 +42,7 @@ import {
 } from './bot-chat-replacement'
 export { botOnAgent, botWorkspaceSelector, closeBotSession } from './bot-chat-replacement'
 import type { QueuedCarryHost } from './bot-chat-queued-carry'
-import { botStartOptions, resolveBotSessionLaunchOverride } from './bot-start-options'
+import { botForSessionStart, botStartOptions } from './bot-start-options'
 import { BotSessionRefusedError } from './bot-session-refused-error'
 import {
   showBotSessionTab,
@@ -264,24 +264,16 @@ export async function startBotSession(
   if (input.actsFor) {
     runtime.getOrchestrationDb().recordBotConversationActsFor(sessionId, input.actsFor)
   }
-  const targetAgent = input.agent ?? bot.agent
-  const targetLaunch = resolveBotSessionLaunchOverride(bot, input)
-  const effectiveBot =
-    targetAgent === bot.agent && targetLaunch === bot.launch
-      ? bot
-      : botOnSetup(bot, { agent: targetAgent, ...(targetLaunch ? { launch: targetLaunch } : {}) })
-  const permissionMode =
-    effectiveBot.permissionMode &&
-    newChatPermissionMode(effectiveBot.agent, effectiveBot.permissionMode)
+  const effectiveBot = botForSessionStart(bot, input)
+  const { agent, permissionMode: botMode } = effectiveBot
+  const permissionMode = botMode && newChatPermissionMode(agent, botMode)
   // A model the agent no longer lists still goes through: the agent's own failure names it, as for any chat.
   const settings = () => runtime.requireStore().getSettings()
   const saved = botStartOptions(settings, effectiveBot, input.background === true)
-  const launch = supportedStructuredSeedOptions(effectiveBot.agent, saved)
+  const launch = supportedStructuredSeedOptions(agent, saved)
   const dropped = Object.keys(saved).filter((key) => !(key in launch))
   if (dropped.length) {
-    console.warn(
-      `[bots] ${effectiveBot.agent} no longer offers ${dropped.join(', ')}; starting without them`
-    )
+    console.warn(`[bots] ${agent} no longer offers ${dropped.join(', ')}; starting without them`)
   }
   const options = {
     ...launch,
@@ -306,7 +298,7 @@ export async function startBotSession(
       payloadFingerprint: ''
     },
     worktree: botWorkspaceSelector(bot),
-    agent: effectiveBot.agent,
+    agent,
     // Whom it acts for names its tab's person; background work has none.
     person: input.background ? 'no-one' : actsForTabPerson(bot, input.actsFor.actsFor),
     // A picked model or effort replaces the default selection, so a default effort for another model never rides along.
@@ -332,7 +324,7 @@ export async function startBotSession(
   // An at-rest chat whose tab was unconfirmed still exists, and showing it publishes the tab again;
   // a first message would stay undelivered, so that start fails.
   if (!created.ok && (input.message || !(await host()).deps.store.getConversation(sessionId))) {
-    throw new BotSessionRefusedError(effectiveBot.agent, created.refusal)
+    throw new BotSessionRefusedError(agent, created.refusal)
   }
   return sessionId
 }

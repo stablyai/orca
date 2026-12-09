@@ -69,7 +69,9 @@ export function resolveChatAccountLabel(
       (account) =>
         (launchedId !== undefined && account.id === launchedId) ||
         (legacyPath !== null &&
-          normalizeRuntimePathForComparison(account.managedAuthPath) === legacyPath)
+          (normalizeRuntimePathForComparison(account.managedAuthPath) === legacyPath ||
+            (account.wslLinuxAuthPath != null &&
+              normalizeRuntimePathForComparison(account.wslLinuxAuthPath) === legacyPath)))
     )
     if (match) {
       return (

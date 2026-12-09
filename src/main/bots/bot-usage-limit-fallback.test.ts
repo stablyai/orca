@@ -245,6 +245,43 @@ describe('BotUsageLimitFallbackCoordinator and handleBotUsageLimitFallback', () 
     expect(appendItem).not.toHaveBeenCalled()
   })
 
+  it('ignores a cut observed before a manual switch moved the chat to another provider', async () => {
+    const now = 1_000_000
+    const record = makeRecord({ provider: 'grok', providerSwitchedAtFence: 5 })
+    const switchChatProvider = vi.fn()
+    const handled = await handleBotUsageLimitFallback(
+      {
+        coordinator: new BotUsageLimitFallbackCoordinator(),
+        botByHome: () => ({ id: 'bot-1', name: 'Reviewer', fallbackAgents: ['claude', 'codex'] }),
+        store: {
+          hostId: 'local',
+          getRecord: () => record,
+          listVisibleSessionIds: () => [record.sessionId],
+          isSessionTabVisible: () => true,
+          listBackgroundSessionIds: () => [],
+          isSessionInBackground: () => false,
+          cancelUsageLimitContinue: vi.fn(),
+          clearUsageLimitContinueCancel: vi.fn()
+        },
+        supportsAgent: () => true,
+        switchChatProvider,
+        send: vi.fn(),
+        hostForNote: {} as never,
+        publish: vi.fn(),
+        logger: { warn: vi.fn(), error: vi.fn() },
+        now: () => now
+      },
+      {
+        sessionId: record.sessionId,
+        cut: { turnItemId: 'turn-1', resetsAt: now + 60_000, chain: 0, fence: 3 },
+        blockedProviders: new Set(['claude'])
+      }
+    )
+
+    expect(handled).toBe(false)
+    expect(switchChatProvider).not.toHaveBeenCalled()
+  })
+
   it('opens unloaded conversations outside serialize so bots.chat.setAgent does not deadlock', async () => {
     const inLane = new Set<string>()
     const serialize = async <T>(id: string, fn: () => Promise<T>): Promise<T> => {

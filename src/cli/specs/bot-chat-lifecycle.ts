@@ -29,7 +29,7 @@ export const BOT_CHAT_LIFECYCLE_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'bot', 'auto-close', 'idle-shutdown'],
     notes: [
       ...BOT_NOTES,
-      '--auto-close on-item-done (the default) closes a chat when its items are all done or cancelled, or when it reports its work finished; off leaves every chat open until `orca bot chat close`.',
+      '--auto-close on-item-done (the default) closes a chat when its items are all done or cancelled, or when it reports its work finished; off turns those item and report closes off, but a background chat quiet for seven days is still closed; otherwise a chat stays open until `orca bot chat close`.',
       "--idle-shutdown stops a chat's agent after that many idle minutes (the chat stays, and mail to it starts the agent again); off never stops it, default follows the host's Settings (30 minutes). A chat with an open item, a pending question, queued messages or a running turn is never stopped.",
       "Run it from the bot's chat when its owner asks; --bot names another bot."
     ],

@@ -1,5 +1,6 @@
 // The model and options a bot's new conversation starts on.
 import type { Bot, BotAgent } from '../../shared/bot-types'
+import { botOnSetup } from '../../shared/bots/bot-agent-setup'
 import {
   botLaunchFromChoices,
   botLaunchSeedOptions,
@@ -33,6 +34,18 @@ export function resolveBotSessionLaunchOverride(
     ...(effectiveModel ? { model: effectiveModel } : {}),
     options
   })
+}
+
+/** The bot as one new chat sees it: its agent and launch, with a picked agent/model/effort applied. */
+export function botForSessionStart(
+  bot: Bot,
+  input: { agent?: BotAgent; model?: string; effort?: string }
+): Bot {
+  const agent = input.agent ?? bot.agent
+  const launch = resolveBotSessionLaunchOverride(bot, input)
+  return agent === bot.agent && launch === bot.launch
+    ? bot
+    : botOnSetup(bot, { agent, ...(launch ? { launch } : {}) })
 }
 
 /**

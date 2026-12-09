@@ -6,6 +6,7 @@ import { botHomeRoots } from '../../shared/bots/bot-home-of'
 import { createCanonicalOrcaSessionResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { botChatMailReach } from '../runtime/rpc/methods/bots-chat-reach'
+import type { StructuredAgentSessionCloseWork } from '../native-chat/agent-session-wire/termination/structured-agent-session-close-work'
 import { closeStructuredAgentSessionChild } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 
@@ -56,14 +57,25 @@ export async function closeBotChat(
   ) {
     return refused('home', 'A Home Chat or a group chat cannot be closed this way.')
   }
+  let refusedState: StructuredAgentSessionCloseWork['state'] | undefined
   const outcome = await closeStructuredAgentSessionChild(reach.sessionId, {
     runtime,
-    ...(options.force ? {} : { admitClose: (work) => work.state === 'idle' })
+    ...(options.force
+      ? {}
+      : {
+          admitClose: (work) => {
+            if (work.state !== 'idle') {
+              refusedState = work.state
+            }
+            return work.state === 'idle'
+          }
+        })
   })
   if (outcome.stopped) {
     return { ok: true, title: reach.title }
   }
-  return options.force || outcome.closeAttempted === false
-    ? refused('failed', outcome.reason ?? 'Orca could not stop that chat.')
-    : refused('working', 'That chat is working a turn; pass --force to stop it anyway.')
+  // Only observed busy work is "working"; unknown work or a failed stop keeps its own reason.
+  return refusedState === 'busy' && !options.force
+    ? refused('working', 'That chat is working a turn; pass --force to stop it anyway.')
+    : refused('failed', outcome.reason ?? 'Orca could not stop that chat.')
 }

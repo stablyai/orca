@@ -175,6 +175,18 @@ describe('closeBotChat', () => {
     expect(r.host.hasSession(SIDE_CHAT)).toBe(false)
   })
 
+  it('reports unknown work as a failed close, not as a running turn', async () => {
+    const { rig: r, bot, runtime } = await setup()
+    vi.spyOn(r.host, 'close').mockImplementation(async (_id, _mode, admit) => {
+      admit?.({ sessionId: null, state: 'unknown' })
+    })
+
+    const outcome = await closeBotChat(runtime, bot, SIDE_CHAT, {})
+
+    expect(outcome).toMatchObject({ ok: false, why: 'failed' })
+    expect(JSON.stringify(outcome)).not.toContain('--force')
+  })
+
   it('lists only the chats idle for the window, never one with a turn running', async () => {
     const { rig: r, bot, runtime } = await setup()
     // The rig stamps every record at this instant, so the clock is read two hours after it.

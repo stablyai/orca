@@ -176,6 +176,14 @@ export async function closeIdleFinishedChat(
   why: FinishedBotChatCloseReason
 ): Promise<boolean> {
   const chatIds = [...matchIds]
+  // The bot's setting is read live: a policy change must also stop closes already admitted.
+  const policyAllows = (): boolean => {
+    const live = runtime.bots.list().find((entry) => entry.id === bot.id) ?? bot
+    return why === 'quiet' || botChatAutoClose(live) !== 'off'
+  }
+  if (!policyAllows()) {
+    return false
+  }
   const itemsRev = runtime.botItems?.itemWrites?.value
   if (why === 'task') {
     const itemsStore = await runtime.botItems?.existingStore?.().catch(() => null)
@@ -209,6 +217,7 @@ export async function closeIdleFinishedChat(
   const recheck = (): boolean => {
     const live = resolveLineageRunningSession(store, sessionId)
     return (
+      policyAllows() &&
       live.kind === 'here' &&
       live.sessionId === sessionId &&
       closeablePlace(sessionTabPlaceCheck(store)(sessionId), why) &&

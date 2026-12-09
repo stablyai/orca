@@ -124,10 +124,15 @@ export class StructuredAgentSessionUsageLimitContinue {
     clearInterval(this.timer)
     this.stopSettings?.()
     this.stopAccounts?.()
-    ;[this.limitedProviders, this.cold, this.attempts, this.holds, this.deps.accountSwitch].forEach(
-      (c) => c?.clear()
-    )
-    this.deps.botFallback?.clear()
+    const { accountSwitch, botFallback } = this.deps
+    ;[
+      this.limitedProviders,
+      this.cold,
+      this.attempts,
+      this.holds,
+      accountSwitch,
+      botFallback
+    ].forEach((c) => c?.clear())
   }
 
   private noteLimitedCut(id: string, read: HostUsageLimitCut | null): void {
@@ -150,10 +155,10 @@ export class StructuredAgentSessionUsageLimitContinue {
     for (const id of [...this.attempts.keys()].filter((id) => !shown.has(id))) {
       this.attempts.delete(id)
     }
-    ;[this.limitedProviders, this.cold, this.holds, this.deps.accountSwitch].forEach((c) =>
+    const { accountSwitch, botFallback } = this.deps
+    ;[this.limitedProviders, this.cold, this.holds, accountSwitch, botFallback].forEach((c) =>
       c?.retain(shown)
     )
-    this.deps.botFallback?.retain(shown)
   }
 
   readState = (
@@ -308,14 +313,14 @@ export class StructuredAgentSessionUsageLimitContinue {
           due.push({ id, cut, at: attempt?.at ?? 0 })
         }
       }
-      if (await automatic?.apply()) {
-        this.rerun = true
-      }
+      const accountsMoved = (await automatic?.apply()) === true
+      this.rerun ||= accountsMoved
       const switched = await runUsageLimitBotFallbackPass({
         deps: this.deps,
         providers: this.limitedProviders,
         cold: this.cold,
         holds: this.holds,
+        deferred: accountsMoved,
         isContinuable: (id, cut) =>
           this.continuable(id, cut) && !this.cancelling.has(JSON.stringify([id, identity(cut)]))
       })

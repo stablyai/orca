@@ -12,6 +12,7 @@ import type { UsageLimitContinueDeps } from '../native-chat/agent-session-wire/r
 import { writeStructuredAgentSessionOrcaNote } from '../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import {
   isUsageLimitChatOpen,
+  cutPredatesProviderSwitch,
   isUsageLimitCutBlocked
 } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-disposition'
 import type { UsageLimitAccountHolds } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-account-hold'
@@ -158,7 +159,9 @@ export async function handleBotUsageLimitFallback(
     !record ||
     record.location.executionHostId !== deps.store.hostId ||
     record.location.wslDistro !== null ||
-    !isUsageLimitChatOpen(deps.store, sessionId)
+    !isUsageLimitChatOpen(deps.store, sessionId) ||
+    // A manual switch committed after the cut was read: the new provider never hit this limit.
+    cutPredatesProviderSwitch(record, cut)
   ) {
     return false
   }

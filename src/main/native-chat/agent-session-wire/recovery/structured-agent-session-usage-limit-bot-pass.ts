@@ -15,8 +15,13 @@ export function runUsageLimitBotFallbackPass(input: {
   /** Cancelled cuts, a setting turned off, a sleeping workspace and the chain limit all hold an
    *  automatic fallback back as they hold a continue; a reset time is not required. */
   isContinuable: (id: string, cut: HostUsageLimitCut) => boolean
+  /** An account moved this pass, so the provider tracking is stale: the rerun picks the fallbacks. */
+  deferred?: boolean
 }): Promise<ReadonlySet<string>> {
   const { deps, holds } = input
+  if (input.deferred) {
+    return Promise.resolve(new Set())
+  }
   return runBotFallbackSweepPass(
     deps.botFallback,
     input.providers.sessionIds(),

@@ -27,19 +27,16 @@ export function botTurnEnded(
   turnId: string,
   ended?: TurnEndedVerdict
 ): void {
+  // Taken now: a settlement that outlives this turn must not consume the next turn's report mark.
+  const reported = takeBotChatReported(sessionId)
   void import('../runtime/rpc/methods/orchestration/messaging/bot-request-outcome')
     .then(({ settleBotRequestTurn }) => settleBotRequestTurn(runtime, sessionId, turnId, ended))
     .catch((error: unknown) => console.warn('[bots] could not settle a bot request turn', error))
     .finally(() => {
       const bot = botOfSession(runtime.bots, sessionId, getStructuredAgentSessionHost())
       if (bot) {
-        void closeFinishedBotChat(
-          runtime,
-          bot.id,
-          sessionId,
-          takeBotChatReported(sessionId) ? 'report' : 'task'
-        ).catch((error: unknown) =>
-          console.warn('[bots] could not close finished task chat', error)
+        void closeFinishedBotChat(runtime, bot.id, sessionId, reported ? 'report' : 'task').catch(
+          (error: unknown) => console.warn('[bots] could not close finished task chat', error)
         )
       }
     })

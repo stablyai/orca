@@ -37,4 +37,16 @@ describe('botTurnEnded', () => {
     await settled()
     expect(close).toHaveBeenLastCalledWith(runtime, 'bot-1', 'chat-1', 'task')
   })
+
+  it('leaves a report mark made while the settlement waits for the next turn end', async () => {
+    botTurnEnded(runtime, 'chat-1', 'turn-1')
+    markBotChatReported('chat-1')
+    await settled()
+    expect(close).toHaveBeenLastCalledWith(runtime, 'bot-1', 'chat-1', 'task')
+
+    close.mockClear()
+    botTurnEnded(runtime, 'chat-1', 'turn-2')
+    await settled()
+    expect(close).toHaveBeenLastCalledWith(runtime, 'bot-1', 'chat-1', 'report')
+  })
 })
