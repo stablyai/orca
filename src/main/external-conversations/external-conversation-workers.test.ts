@@ -108,7 +108,8 @@ describe('desktop conversation workers status counts', () => {
     })
 
     const tracker = new ConversationWorkers({
-      workerActivities: (links) => conversationWorkerActivities({ workers: { read } }, links),
+      workerActivities: (links, options) =>
+        conversationWorkerActivities({ workers: { read } }, links, options),
       linkedFor: () => makeLinked(homeLink),
       emit: (event) => emitted.push(event),
       setTimer: (run) => {
@@ -146,10 +147,11 @@ describe('desktop conversation workers status counts', () => {
     let scheduledRun: (() => void) | null = null
 
     const tracker = new ConversationWorkers({
-      workerActivities: (links) =>
+      workerActivities: (links, options) =>
         conversationWorkerActivities(
           { workers: { read: async () => new Map([[link.sessionId, currentWorkers]]) } },
-          links
+          links,
+          options
         ),
       linkedFor: (paneKey) => (paneKey === link.paneKey ? makeLinked(link) : null),
       emit: (event) => emitted.push(event),
@@ -216,10 +218,11 @@ describe('desktop conversation workers status counts', () => {
     let scheduledRun: (() => void) | null = null
 
     const tracker = new ConversationWorkers({
-      workerActivities: (links) =>
+      workerActivities: (links, options) =>
         conversationWorkerActivities(
           { workers: { read: async () => new Map([[link.sessionId, currentWorkers]]) } },
-          links
+          links,
+          options
         ),
       linkedFor: (paneKey) => (paneKey === link.paneKey ? makeLinked(link) : null),
       emit: (event) => emitted.push(event),
@@ -269,10 +272,11 @@ describe('desktop conversation workers status counts', () => {
     const emitted: ConversationEvent[] = []
 
     const tracker = new ConversationWorkers({
-      workerActivities: (links) =>
+      workerActivities: (links, options) =>
         conversationWorkerActivities(
           { workers: { read: async () => new Map([[link.sessionId, currentWorkers]]) } },
-          links
+          links,
+          options
         ),
       linkedFor: (paneKey) => (paneKey === link.paneKey ? makeLinked(link) : null),
       emit: (event) => emitted.push(event),
@@ -615,7 +619,7 @@ describe('desktop conversation workers status counts', () => {
     const emitted: ConversationEvent[] = []
     let scheduledRun: (() => void) | null = null
     const tracker = new ConversationWorkers({
-      workerActivities: (links) =>
+      workerActivities: (links, options) =>
         conversationWorkerActivities(
           {
             workers: {
@@ -631,7 +635,8 @@ describe('desktop conversation workers status counts', () => {
               }
             }
           },
-          links
+          links,
+          options
         ),
       linkedFor: (paneKey) => (paneKey === link.paneKey ? makeLinked(link) : null),
       emit: (event) => emitted.push(event),
@@ -654,7 +659,7 @@ describe('desktop conversation workers status counts', () => {
       await new Promise<void>((resolve) => setTimeout(resolve, 0))
     }
 
-    // Both background command and subagent count (grandchild excluded); no 10s poll timer for tasks-only chats
+    // Both background command and subagent count (grandchild excluded); worker counts stay 0
     await tracker.check(link.paneKey, 'turn-ended')
     expect(readTasksCalls).toBe(1)
     expect(emitted.at(-1)).toMatchObject({
@@ -668,9 +673,9 @@ describe('desktop conversation workers status counts', () => {
       workersRunning: false,
       workers: { open: 0, active: 0, tasks: 2 }
     })
-    expect(scheduledRun).toBeNull()
+    expect(scheduledRun).not.toBeNull()
 
-    // Starting an orchestration worker on a follow-up turn preserves both counts independently and arms the worker poll
+    // Starting an orchestration worker on a follow-up turn preserves both counts independently
     currentWorkers = [{ state: 'working', activity: 'working' }]
     now += CONVERSATION_WORKERS_POLL_MS
     await tracker.check(link.paneKey, 'turn-ended')
@@ -684,7 +689,7 @@ describe('desktop conversation workers status counts', () => {
     })
     expect(scheduledRun).not.toBeNull()
 
-    // Background command finishes and worker ends -> poll drops open to 0, tasks 2 -> 1, and stops polling
+    // Background command finishes -> scheduled poll reads count, drops 2 -> 1, and re-schedules
     currentWorkers = []
     feed({
       type: 'system',
@@ -703,9 +708,9 @@ describe('desktop conversation workers status counts', () => {
       active: 0,
       tasks: 1
     })
-    expect(scheduledRun).toBeNull()
+    expect(scheduledRun).not.toBeNull()
 
-    // Background subagent finishes -> signal push drops 1 -> 0 instantly with zero timers or extra reads
+    // Background subagent finishes -> scheduled poll reads count, drops 1 -> 0, and stops polling
     feed({
       type: 'system',
       subtype: 'task_notification',
@@ -713,11 +718,9 @@ describe('desktop conversation workers status counts', () => {
       tool_use_id: 'toolu_bg_agent',
       status: 'completed'
     })
-    tracker.observeTasks(
-      link.paneKey,
-      countClaudeBackgroundTasks(server.getStructuredChildWorkForPane(link.paneKey))
-    )
-    expect(readTasksCalls).toBe(3)
+    now += CONVERSATION_WORKERS_POLL_MS
+    await runScheduledPoll()
+    expect(readTasksCalls).toBe(4)
     expect(emitted.at(-1)).toMatchObject({
       kind: 'workers',
       running: false,
@@ -741,7 +744,7 @@ describe('desktop conversation workers status counts', () => {
     let scheduledRun: (() => void) | null = null
 
     const tracker = new ConversationWorkers({
-      workerActivities: (links) =>
+      workerActivities: (links, options) =>
         conversationWorkerActivities(
           {
             workers: {
@@ -754,7 +757,8 @@ describe('desktop conversation workers status counts', () => {
               readTasks: () => new Map([[link.sessionId, currentTasks]])
             }
           },
-          links
+          links,
+          options
         ),
       linkedFor: (paneKey) => (paneKey === link.paneKey ? makeLinked(link) : null),
       emit: (event) => emitted.push(event),
@@ -777,7 +781,7 @@ describe('desktop conversation workers status counts', () => {
       await new Promise<void>((resolve) => setTimeout(resolve, 0))
     }
 
-    // First read: workers.read rejects, yet fresh task count=1 is emitted without arming a 10s poll
+    // First read: workers.read rejects, yet fresh task count=1 is emitted and schedules polling
     await tracker.check(link.paneKey, 'turn-ended')
     expect(emitted.at(-1)).toMatchObject({
       kind: 'workers',
@@ -786,13 +790,13 @@ describe('desktop conversation workers status counts', () => {
       active: 0,
       tasks: 1
     })
-    expect(scheduledRun).toBeNull()
+    expect(scheduledRun).not.toBeNull()
 
     // Task starts at t=0; worker read recovers and first worker starts at t=5h59m
     failWorkerRead = false
     currentWorkers = [{ state: 'working', activity: 'working' }]
     now = START + CONVERSATION_WORKERS_MAX_RUNNING_MS - 60_000
-    await tracker.check(link.paneKey, 'turn-ended')
+    await runScheduledPoll()
     expect(emitted.at(-1)).toMatchObject({
       kind: 'workers',
       running: true,

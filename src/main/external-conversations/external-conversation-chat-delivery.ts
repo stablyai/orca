@@ -78,7 +78,7 @@ export class ChatDeliveries {
     this.releaseUnwatched = watchChatNews(
       chats,
       (news) => {
-        if (news.kind !== 'prompt' && news.kind !== 'background-work') {
+        if (news.kind !== 'prompt') {
           this.origin(news.sessionId, null)
         }
       },
