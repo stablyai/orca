@@ -9,6 +9,7 @@ import { codexUsageAggregation } from '../../codex-usage/codex-usage-aggregation
 import { ClaudeUsageStore } from '../../claude-usage/store'
 import { CodexUsageStore } from '../../codex-usage/store'
 import { createTestUsageStoreHost } from '../usage-store-host-test-fixture'
+import { queryBotUsage } from './bot-usage-query'
 import { BotUsageQuery } from '../../../shared/agent-usage/analytics/bot-usage'
 import { SessionDailyBuilder } from './session-daily-builder'
 import { sealSessionDailyProjection } from './session-daily-projection'
@@ -106,7 +107,20 @@ it('keeps session/day ownership through amended Claude records, persistence and 
       unpricedRows: 0
     })
     expect(usage.entities.map((entity) => entity.usage?.outputTokens)).toEqual([15, 5])
-    expect(usage.unmatchedHostUsage).toBeNull()
+    expect(usage.unmatchedHostUsage).toEqual({
+      inputTokens: 0,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+      outputTokens: 0,
+      reasoningOutputTokens: null,
+      totalTokens: 0,
+      estimatedCostUsd: 0,
+      pricedSubtotalUsd: 0,
+      unpricedRows: 0,
+      inferredPricing: false,
+      inferredPricingRows: 0,
+      rows: 0
+    })
     const conflict = await store.getBotUsage({ ...query, excludedSessionIds: ['worker'] })
     expect(conflict.total?.totalTokens).toBe(185)
     expect(conflict.unmatchedHostUsage?.totalTokens).toBe(175)
@@ -207,6 +221,22 @@ it('counts Codex cache and reasoning once, retaining unpriced and legacy usage o
     expect(outside.entities).toEqual([])
     expect(outside.outsideRangeEntities).toBe(1)
     expect(outside.total).toBeNull()
+    expect(outside.unmatchedHostUsage).toBeNull()
+    const fullyAttributed = queryBotUsage('codex', rollup.dailyAggregates, result.scanState, {
+      ...query,
+      claims: [
+        ...query.claims,
+        { sessionId: 'unlinked', entityId: 'other', chatId: 'other', kind: 'chat' }
+      ]
+    })
+    expect(fullyAttributed.unmatchedHostUsage).toMatchObject({
+      totalTokens: 0,
+      reasoningOutputTokens: 0,
+      estimatedCostUsd: 0,
+      pricedSubtotalUsd: 0,
+      unpricedRows: 0,
+      rows: 0
+    })
   } finally {
     await store?.flush()
     await rm(directory, { recursive: true, force: true })

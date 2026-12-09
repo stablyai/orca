@@ -1,6 +1,7 @@
 /** Resolve /clear successors from committed durable pointers on each read; clearing rewrites no callers. */
 
 import type { AgentSessionConversationView } from '../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { peekOpenedAgentSessionRecordStore } from '../../../agent-session/records/agent-session-record-store-slot'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredWorkerHostScope } from '../../terminal-authority/structured-sessions/structured-worker-identity'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
@@ -44,6 +45,11 @@ export type AgentSessionRecordReader = {
 export function readAgentSessionRecordStore(): AgentSessionRecordReader | null {
   const store = getStructuredAgentSessionHost()?.deps.store
   return store ? conversationRecordReader(store) : null
+}
+
+export function readOpenedAgentSessionRecords(): AgentSessionRecordReader | null {
+  const store = peekOpenedAgentSessionRecordStore()
+  return store ? conversationRecordReader(store) : readAgentSessionRecordStore()
 }
 
 export function conversationRecordReader(store: {

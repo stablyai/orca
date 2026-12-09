@@ -157,11 +157,27 @@ function subtract(
   host: BotUsageCounts | null,
   attributed: BotUsageCounts | null
 ): BotUsageCounts | null {
-  if (!host || host.rows === attributed?.rows) {
+  if (!host) {
     return null
   }
   if (!attributed) {
     return host
+  }
+  if (host.rows === attributed.rows) {
+    return {
+      inputTokens: 0,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+      outputTokens: 0,
+      reasoningOutputTokens: host.reasoningOutputTokens === null ? null : 0,
+      totalTokens: 0,
+      estimatedCostUsd: 0,
+      pricedSubtotalUsd: 0,
+      unpricedRows: 0,
+      inferredPricing: false,
+      inferredPricingRows: 0,
+      rows: 0
+    }
   }
   for (const field of [
     'inputTokens',

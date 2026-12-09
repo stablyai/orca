@@ -68,6 +68,7 @@ export function readBotUsageOwnership(
       startedAt.set(root, Math.min(startedAt.get(root) ?? Infinity, at))
     }
   }
+  const creatorByWorker = new Map<string, string>()
   for (const link of db.listDispatchLinksByIds(dispatchIds)) {
     if (!link.assigneeOrcaSessionId) {
       continue
@@ -81,6 +82,11 @@ export function readBotUsageOwnership(
     }
     const creator = rootOf(creatorSession)
     const child = rootOf(link.assigneeOrcaSessionId)
+    const previousCreator = creatorByWorker.get(child)
+    if (previousCreator !== undefined && previousCreator !== creator) {
+      excluded.add(child)
+    }
+    creatorByWorker.set(child, creator)
     const entries = children.get(creator)
     if (entries) {
       entries.push(child)

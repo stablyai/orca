@@ -23,8 +23,10 @@ The projection has a version and checksum and is bound to the canonical session/
 
 ```sh
 pnpm build:orcad
-ORCA_BACKGROUND_LAUNCH=1 timeout 900 node config/scripts/performance/bot-usage/bot-usage-report-benchmark.mjs
+ORCA_BACKGROUND_LAUNCH=1 node config/scripts/performance/bot-usage/bot-usage-report-benchmark.mjs
 ```
+
+Each benchmark child has a built-in 900-second timeout; GNU coreutils is not required.
 
 The script uses the package's pinned Node 24.22.3 and real aggregation/store/writer code on macOS arm64. Each measurement runs in a new foreground process, with explicit GC and three repetitions. Files are process-cold but OS page caches are warm; this is not a cold-disk or full Electron application benchmark. It does not start an app window, discover real provider homes or refresh credentials. Output files and raw measurements live in `out/bot-usage/evaluation`.
 
@@ -42,7 +44,7 @@ The extra compact data above main is necessary to distinguish sessions that shar
 
 ### Isolated process measurements
 
-Indicative medians of three runs, updated with the final benchmark artifacts. Peak RSS includes the diagnostic process and its scan worker threads; backend heap is V8 heap in the caller isolate after GC. Values do not describe the entire Orca application.
+Indicative medians of the original three-run assessment; the post-review repeat is recorded below. Peak RSS includes the diagnostic process and its scan worker threads; backend heap is V8 heap in the caller isolate after GC. Values do not describe the entire Orca application.
 
 | Extreme constant                                           | Main-equivalent | Initial expanded |  Compact |
 | ---------------------------------------------------------- | --------------: | ---------------: | -------: |
@@ -107,3 +109,13 @@ The controlled CLI fixture has a Home session with 180 tokens, a worker with 290
 ## Publication recommendation
 
 Suitable for publication as **partial read-only reporting** after the required gate and focused review. The material snapshot amplification has been reduced losslessly, with representative and varied extreme evidence. Remaining history-scale costs, unknown temporal/timezone provenance, non-monotonic snapshots and incomplete provider/host attribution are documented limitations, not an enforcement authority. A hard daily budget still needs separate ingestion/provenance and admission/reservation work.
+
+## Review regression checks
+
+The post-review CLI checks use the real rebuilt headless runtime, SQLite records/dispatches and a disposable provider report. A worker in the bot's own folder is classified only as a worker: Home 180 + worker 290 = 470, with the unrelated 400-token host remainder preserved. When another root holds that worker's native identity, the worker and its dispatched child remain unattributed: Home stays 180 and the host remainder is 690. Both queries leave the provider report bytes unchanged.
+
+The SQLite ownership invariant also excludes a worker reused by two different chats inside the selected graph, including its descendants, and resolves an outside bot's dispatch to a cleared successor. Persisted-report tests distinguish a measured zero remainder from absent host measurements, retaining Claude's unavailable reasoning field and returning zero cost for an empty remainder even when the attributed models are unpriced.
+
+Usage reads open the existing record store without installing the chat host or running its backfill, restored-mail redrive or finished-chat reconciliation. The cached chat-tree index reads that same open store, including on a cold host. Opening the journal still uses its normal initialization and maintenance; this is not a strictly read-only SQLite connection. These corrections change claim admission and empty-result semantics; they add no collection, retention, polling or enforcement work.
+
+The full benchmark was repeated after review (three fresh processes per scenario/variant/mode). Persisted JSON sizes and provider response bytes are unchanged. Constant-extreme cold load medians were 237 / 1,185 / 304 ms (main / initial / compact), with peak RSS 220 / 971 / 298 MiB and retained backend heap 17.7 / 88.6 / 27.2 MiB. First bot queries were 60.0 / 8.1 ms (initial / compact). Varied-extreme cold loads were 218 / 1,204 / 423 ms, with peak RSS 219 / 975 / 364 MiB. Representative cold loads were 0.95 / 1.59 / 2.38 ms, with peak RSS 68.0 / 70.6 / 73.9 MiB. Provider response sizes remain 2,968 B representative and 1,177 B constant-extreme (1,171 / 1,183 B varied initial / compact). The residual full-snapshot refresh transfers and original measurement caveats still apply. This benchmark measures provider aggregate queries, not end-to-end SQLite graph attribution.

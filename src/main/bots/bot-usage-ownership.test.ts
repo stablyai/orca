@@ -47,7 +47,7 @@ it('excludes shared worker lineages and their children using indexed historical 
         'UPDATE dispatch_contexts SET creator_orca_session_id = NULL, creator_pane_key = ? WHERE id = ?'
       )
       .run(chatPaneKey(worker), nested)
-    dispatch(botB, worker)
+    dispatch(botB, successor)
     const exclusive = dispatch(botA, safe)
     const rootOf = (id: string) => (id === successor ? worker : id)
     const ownership = readBotUsageOwnership(
@@ -65,6 +65,21 @@ it('excludes shared worker lineages and their children using indexed historical 
       'SEARCH dispatch_contexts USING INDEX idx_dispatch_assignee_orca_session_id'
     )
     expect([...readBotUsageOwnership(db, [safe], [exclusive], rootOf).excluded]).toEqual([])
+    const reused = testOrcaSessionId('reused-within-bot')
+    const reusedChild = testOrcaSessionId('reused-child')
+    const firstChat = dispatch(botA, reused)
+    const secondChat = dispatch(botB, reused)
+    const beneathReused = dispatch(reused, reusedChild)
+    expect(
+      [
+        ...readBotUsageOwnership(
+          db,
+          [reused, reusedChild],
+          [firstChat, secondChat, beneathReused],
+          rootOf
+        ).excluded
+      ].sort()
+    ).toEqual([reused, reusedChild].sort())
   } finally {
     db.close()
     rmSync(directory, { recursive: true, force: true })

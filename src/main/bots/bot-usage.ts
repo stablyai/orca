@@ -7,7 +7,7 @@ import type {
 import { BotUsageQuery } from '../../shared/agent-usage/analytics/bot-usage'
 import { isNativeLocalLocation } from '../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { conversationRecordReader } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { invokeHostUsageAnalytics } from '../usage/host-usage-analytics'
 import { getPublishedHostDescriptor } from '../runtime/hosts/platform-probe/host-descriptor'
@@ -28,9 +28,12 @@ export async function readBotUsage(
   from: string,
   to: string
 ): Promise<BotUsageReport> {
-  const host = runtimeBotChatTreeHost(runtime)
+  const store = await runtime.openAgentSessionRecordStore()
+  const host = {
+    ...runtimeBotChatTreeHost(runtime),
+    sessionRecords: async () => conversationRecordReader(store)
+  }
   const { build } = await readBotChatBase(host, bot)
-  const store = getStructuredAgentSessionHost()?.deps.store
   const claims: Record<'claude' | 'codex', BotUsageQueryInput['claims']> = {
     claude: [],
     codex: []
@@ -43,13 +46,14 @@ export async function readBotUsage(
   const unprovenOrigins = new Set<string>()
   const seenClaims = new Set<string>()
   const walkedWorkers = new Set<string>()
+  const workerRoots = new Set<string>()
   const scope = {
     executionHostId: 'local' as const,
     wslDistro: null,
     workspaceId: folderWorkspaceKey(bot.folderWorkspaceId),
     workspaceKind: 'folder' as const
   }
-  const home = store?.listWorkspaceSessions(scope)
+  const home = store.listWorkspaceSessions(scope)
   const dispatches = build.placement.dispatches()
   let workersWithoutSession = 0
   let remoteDispatches = 0
@@ -58,14 +62,6 @@ export async function readBotUsage(
     chatId: string | null
     kind: 'chat' | 'worker' | 'background'
   }[] = []
-  for (const sessionId of home?.sessionIds ?? []) {
-    const record = store?.getConversation(sessionId)
-    subjects.push({
-      sessionId,
-      chatId: build.rootOf(sessionId),
-      kind: record && isBotBackgroundRun(runtime.lookAround, record) ? 'background' : 'chat'
-    })
-  }
   for (const dispatch of dispatches) {
     if (dispatch.serverEnvironmentId) {
       remoteDispatches++
@@ -76,6 +72,7 @@ export async function readBotUsage(
       continue
     }
     const root = build.rootOf(dispatch.workerSessionId)
+    workerRoots.add(root)
     const walkKey = JSON.stringify([root, dispatch.chatId])
     if (walkedWorkers.has(walkKey)) {
       continue
@@ -89,7 +86,7 @@ export async function readBotUsage(
         continue
       }
       visited.add(sessionId)
-      const record = store?.getConversation(sessionId)
+      const record = store.getConversation(sessionId)
       if (
         record?.conversationCommand?.command === 'clear' &&
         record.conversationCommand.phase === 'committed' &&
@@ -97,12 +94,23 @@ export async function readBotUsage(
       ) {
         lineage.push(record.conversationCommand.replacementSessionId)
       }
-      lineage.push(...(store?.listClearedFrom(sessionId) ?? []))
+      lineage.push(...(store.listClearedFrom(sessionId) ?? []))
       subjects.push({ sessionId, chatId: dispatch.chatId, kind: 'worker' })
     }
-    if (!store?.getConversation(root)) {
+    if (!store.getConversation(root)) {
       workersWithoutSession++
     }
+  }
+  for (const sessionId of home?.sessionIds ?? []) {
+    if (workerRoots.has(build.rootOf(sessionId))) {
+      continue
+    }
+    const record = store.getConversation(sessionId)
+    subjects.push({
+      sessionId,
+      chatId: build.rootOf(sessionId),
+      kind: record && isBotBackgroundRun(runtime.lookAround, record) ? 'background' : 'chat'
+    })
   }
   const ownership = readBotUsageOwnership(
     host.db(),
@@ -110,9 +118,9 @@ export async function readBotUsage(
     dispatches.map((dispatch) => dispatch.id),
     build.rootOf
   )
-  let recordsUnavailable = !store || home?.hasUnreadable === true
+  let recordsUnavailable = home.hasUnreadable === true
   for (const subject of subjects) {
-    const record = store?.getConversation(subject.sessionId)
+    const record = store.getConversation(subject.sessionId)
     if (!record || !isNativeLocalLocation(record.location)) {
       recordsUnavailable = true
       continue
@@ -144,7 +152,7 @@ export async function readBotUsage(
         continue
       }
       seenClaims.add(claimKey)
-      const owners = store!.conversationIdsKeyedBy(
+      const owners = store.conversationIdsKeyedBy(
         nativeUsageAliases,
         usageAliasKey(handle.agent, handle.nativeId)
       )
@@ -166,6 +174,9 @@ export async function readBotUsage(
       }
       if (ownership.excluded.has(entityId) || owners.some((id) => build.rootOf(id) !== entityId)) {
         excluded[handle.agent].add(handle.nativeId)
+        if (subject.kind === 'worker') {
+          ownership.excluded.add(entityId)
+        }
       }
       claims[handle.agent].push({
         sessionId: handle.nativeId,
