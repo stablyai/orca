@@ -42,27 +42,30 @@ export function isLocalNativeChatVisualImagePath(path: string): boolean {
   return ABSOLUTE_LOCAL_IMAGE.test(path) || RELATIVE_PATH.test(path)
 }
 
-/** Strip trailing `?query` and/or `#fragment`, preserving literal `#` directory segments like `C#/plot.png?v=1`. */
+/** Strip trailing `?query` and/or `#fragment`, preserving literal `#` path segments like `C#/plot.png?v=1`. */
 export function stripNativeChatVisualImageQuery(src: string): string {
   const q = src.indexOf('?')
   const base = q === -1 ? src : src.slice(0, q)
   if (base !== src && isLocalNativeChatVisualImagePath(base)) {
     return base
   }
-  const slash = Math.max(base.lastIndexOf('/'), base.lastIndexOf('\\'))
-  const cut = base.lastIndexOf('#') > slash ? base.lastIndexOf('#') : base.indexOf('#')
-  return cut === -1 ? base : base.slice(0, cut)
+  for (let cut = base.lastIndexOf('#'); cut > 0; cut = base.lastIndexOf('#', cut - 1)) {
+    const candidate = base.slice(0, cut)
+    if (isLocalNativeChatVisualImagePath(candidate)) {
+      return candidate
+    }
+  }
+  return base
 }
 
 export function isNativeChatVisualImageSrc(src: string): boolean {
   if (!src || src.length > SRC_MAX_LENGTH) {
     return false
   }
-  if (isLocalNativeChatVisualImagePath(src)) {
-    return true
-  }
-  const bare = stripNativeChatVisualImageQuery(src)
-  return bare !== src && isLocalNativeChatVisualImagePath(bare)
+  return (
+    isLocalNativeChatVisualImagePath(src) ||
+    isLocalNativeChatVisualImagePath(stripNativeChatVisualImageQuery(src))
+  )
 }
 
 /** `start`/`end` bound the path itself, inside any quotes or `url()`. */
