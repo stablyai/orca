@@ -26548,7 +26548,19 @@
     "unmeasuredTerminals": "Terminaux non mesurés",
     "sharedWithTeammates": "Partagé avec des coéquipiers",
     "teammateTerminal": "Terminal",
-    "killTeammateTerminal": "Force la fermeture du terminal de {{name}}. Tout travail non enregistré dans le volet est perdu. Action irréversible."
+    "killTeammateTerminal": "Force la fermeture du terminal de {{name}}. Tout travail non enregistré dans le volet est perdu. Action irréversible.",
+    "homeFolder": "Dossier personnel",
+    "moreActions": "Plus d’actions",
+    "stale": "Obsolète",
+    "restartLocalMenu": "Redémarrer le démon local…",
+    "noWorkspacesRunning": "Aucun espace de travail ni agent en cours d’exécution",
+    "terminalsWithNoTab_one": "{{count}} terminal sans onglet",
+    "terminalsWithNoTab_other": "{{count}} terminaux sans onglet",
+    "terminalsWithNoTab_many": "{{count}} terminaux sans onglet",
+    "endTerminalsWithNoTab_one": "Arrêter {{count}} terminal sans onglet",
+    "endTerminalsWithNoTab_other": "Arrêter {{count}} terminaux sans onglet",
+    "endTerminalsWithNoTab_many": "Arrêter {{count}} terminaux sans onglet",
+    "killAllSessionsMenu": "Forcer l’arrêt de toutes les sessions…"
   },
   "csv": {
     "detectingDelimiter": "Détection du délimiteur…",
@@ -27177,7 +27189,10 @@
       "linkedAndUnavailable": "{{value0}} dans les arbres de travail liés · {{value1}} indisponible",
       "linkedAndScannedCount_one": "{{size}} dans les worktrees liés · {{count}} espace de travail",
       "linkedAndScannedCount_other": "{{size}} dans les worktrees liés · {{count}} espaces de travail",
-      "linkedAndScannedCount_many": "{{size}} dans les worktrees liés · {{count}} espaces de travail"
+      "linkedAndScannedCount_many": "{{size}} dans les worktrees liés · {{count}} espaces de travail",
+      "rescan": "Relancer l'analyse",
+      "notScanned": "Non analysé",
+      "scanFailed": "Échec de l'analyse"
     },
     "changes": {
       "empty": "Aucun fichier correspondant.",
@@ -30718,7 +30733,7 @@
       "toolClaudePrepareFailed": "Impossible de préparer {{name}} dans Claude Code. Vérifiez la configuration de l’outil.",
       "toolNameTaken": "Ce bot a déjà un outil nommé {{name}}.",
       "toolNameTakenByAgent": "Votre {{agent}} a déjà un outil nommé {{name}}, que ce bot reçoit aussi. Choisissez un autre nom avec --name.",
-      "toolNameTakenByCodexStdio": "Votre Codex a déjà un outil local nommé {{name}}, donc {{name}} de ce bot ne peut pas s’exécuter. Renommez l’outil de ce bot.",
+      "toolNameTakenByCodexStdio": "Codex a déjà un outil nommé {{name}}. Renommez l’outil {{name}} de ce bot.",
       "toolNotUpdated": "L’outil n’a pas été mis à jour.",
       "toolSignInAddressIncomplete": "Collez l’adresse complète sur laquelle la page de connexion s’est terminée.",
       "toolSignInAddressWrong": "Ce n’est pas l’adresse sur laquelle cette connexion se termine. Recommencez avec Connecter, connectez-vous, puis collez l’adresse affichée par votre navigateur.",

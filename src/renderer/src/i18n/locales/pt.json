@@ -27110,7 +27110,10 @@
       "linked": "Vinculado",
       "linkedAndScannedCount_one": "{{size}} em worktrees vinculadas · {{count}} espaço de trabalho",
       "linkedAndScannedCount_other": "{{size}} em worktrees vinculadas · {{count}} espaços de trabalho",
-      "linkedAndScannedCount_many": "{{size}} em worktrees vinculadas · {{count}} espaços de trabalho"
+      "linkedAndScannedCount_many": "{{size}} em worktrees vinculadas · {{count}} espaços de trabalho",
+      "rescan": "Escanear novamente",
+      "notScanned": "Não escaneado",
+      "scanFailed": "Falha ao escanear"
     },
     "savedScan": {
       "folderDetailsUnavailable": "Os detalhes das pastas não são salvos nas verificações anteriores. Atualize para inspecionar este espaço de trabalho."
@@ -27236,7 +27239,19 @@
     "unmeasuredTerminals": "Terminais não medidos",
     "sharedWithTeammates": "Compartilhado com colegas",
     "teammateTerminal": "Terminal",
-    "killTeammateTerminal": "Força o encerramento do terminal de {{name}}. Qualquer trabalho não salvo no painel é perdido. Isso não pode ser desfeito."
+    "killTeammateTerminal": "Força o encerramento do terminal de {{name}}. Qualquer trabalho não salvo no painel é perdido. Isso não pode ser desfeito.",
+    "homeFolder": "Pasta pessoal",
+    "moreActions": "Mais ações",
+    "stale": "Desatualizado",
+    "restartLocalMenu": "Reiniciar daemon local…",
+    "noWorkspacesRunning": "Nenhum espaço de trabalho ou agente em execução",
+    "terminalsWithNoTab_one": "{{count}} terminal sem aba",
+    "terminalsWithNoTab_other": "{{count}} terminais sem aba",
+    "terminalsWithNoTab_many": "{{count}} terminais sem aba",
+    "endTerminalsWithNoTab_one": "Encerrar {{count}} terminal sem aba",
+    "endTerminalsWithNoTab_other": "Encerrar {{count}} terminais sem aba",
+    "endTerminalsWithNoTab_many": "Encerrar {{count}} terminais sem aba",
+    "killAllSessionsMenu": "Encerrar todas as sessões…"
   },
   "browserTab": {
     "agentDriving": "Um agente está usando esta página",
@@ -31250,7 +31265,7 @@
       "toolClaudePrepareFailed": "Não foi possível preparar {{name}} no Claude Code. Verifique a configuração da ferramenta.",
       "toolNameTaken": "Este bot já tem uma ferramenta chamada {{name}}.",
       "toolNameTakenByAgent": "Seu {{agent}} já tem uma ferramenta chamada {{name}}, que este bot também recebe. Escolha outro nome com --name.",
-      "toolNameTakenByCodexStdio": "Seu Codex já tem uma ferramenta local chamada {{name}}, então {{name}} deste bot não pode ser executada. Renomeie a ferramenta deste bot.",
+      "toolNameTakenByCodexStdio": "O Codex já tem uma ferramenta chamada {{name}}. Renomeie a ferramenta {{name}} deste bot.",
       "toolNotUpdated": "A ferramenta não foi atualizada.",
       "toolSignInAddressIncomplete": "Cole o endereço completo em que a página de login terminou.",
       "toolSignInAddressWrong": "Esse não é o endereço em que este login termina. Comece de novo com Conectar, faça login e cole o endereço que o navegador mostra.",
