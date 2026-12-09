@@ -50,8 +50,8 @@ export function registerSocketDeviceKey(
         { ephemeral: params.ephemeral === true }
       )
   if (legacy.scope === 'mobile') {
-    const refreshed = registry.refreshMobileDeviceLabel(entry.deviceId, params.deviceLabel)
-    if (!refresh || refreshed) {
+    registry.refreshMobileDeviceLabel(entry.deviceId, params.deviceLabel)
+    if (!refresh) {
       onMobileRegistered?.()
     }
   }

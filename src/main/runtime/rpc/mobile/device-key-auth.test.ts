@@ -125,7 +125,14 @@ function freshRegistry(): DeviceRegistry {
 }
 
 describe('device-key authentication (host)', () => {
-  it.each(['Mobile 10/28/2026', 'Mobile 8.12.2026 г.', 'uNkNoWn', 'ANDROID'])(
+  it.each([
+    'Mobile 10/28/2026',
+    'Mobile 8.12.2026 г.',
+    'Mobile R8/10/28',
+    'Mobile AP ۱۴۰۵-۰۸-۰۶',
+    'uNkNoWn',
+    'ANDROID'
+  ])(
     'refreshes only its own generic mobile label (%s) monotonically without altering credentials',
     (label) => {
       const dir = mkdtempSync(join(tmpdir(), 'orca-device-label-'))
@@ -139,8 +146,10 @@ describe('device-key authentication (host)', () => {
         deviceId: fork.deviceId,
         deviceProofB64: sign(key, 'auth', hash)
       }))
+      const onPairedDevicesChanged = vi.fn()
+      registry.setOnPairedDevicesChanged(onPairedDevicesChanged)
       const onMobileRegistered = vi.fn()
-      const submit = (signer: nacl.SignKeyPair, deviceLabel: string, notify = onMobileRegistered) =>
+      const submit = (signer: nacl.SignKeyPair, deviceLabel: string) =>
         registerSocketDeviceKey(
           registry,
           keyed.socket!,
@@ -149,7 +158,7 @@ describe('device-key authentication (host)', () => {
             deviceProofB64: sign(signer, 'register', keyed.transcriptHashB64),
             deviceLabel
           },
-          notify
+          onMobileRegistered
         )
 
       // Security boundary: another valid Ed25519 keypair cannot register or rename this socket's row.
@@ -159,30 +168,31 @@ describe('device-key authentication (host)', () => {
       const before = new DeviceRegistry(dir).getDevice(fork.deviceId)
       submit(key, 'Orca Mobile')
       expect(registry.getDevice(fork.deviceId)?.name).toBe(label)
-      expect(onMobileRegistered).not.toHaveBeenCalled()
+      expect(onPairedDevicesChanged).not.toHaveBeenCalled()
 
       if (label !== 'ANDROID') {
         submit(key, 'iPad')
-        expect(onMobileRegistered).toHaveBeenCalledTimes(1)
+        expect(onPairedDevicesChanged).toHaveBeenCalledTimes(1)
         expect(new DeviceRegistry(dir).getDevice(fork.deviceId)?.name).toBe('iPad')
-        onMobileRegistered.mockClear()
+        onPairedDevicesChanged.mockClear()
         submit(key, 'Unknown')
         expect(registry.getDevice(fork.deviceId)?.name).toBe('iPad')
-        expect(onMobileRegistered).not.toHaveBeenCalled()
+        expect(onPairedDevicesChanged).not.toHaveBeenCalled()
       }
 
       submit(key, 'CC’s iPad\u202e\u0007')
-      expect(onMobileRegistered).toHaveBeenCalledTimes(1)
+      expect(onPairedDevicesChanged).toHaveBeenCalledTimes(1)
+      expect(onMobileRegistered).not.toHaveBeenCalled()
       expect(new DeviceRegistry(dir).getDevice(fork.deviceId)).toEqual({
         ...before,
         name: 'CC’s iPad',
         lastSeenAt: expect.any(Number)
       })
 
-      onMobileRegistered.mockClear()
+      onPairedDevicesChanged.mockClear()
       submit(key, 'iPhone')
       expect(registry.getDevice(fork.deviceId)?.name).toBe('CC’s iPad')
-      expect(onMobileRegistered).not.toHaveBeenCalled()
+      expect(onPairedDevicesChanged).not.toHaveBeenCalled()
     }
   )
 

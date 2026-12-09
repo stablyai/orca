@@ -10,6 +10,7 @@ import {
   getOrCreatePendingHostDeviceKey,
   readActiveHostDeviceKey
 } from '../host-credentials/host-device-key-store'
+import { recordReportedDeviceLabel } from '../host-credentials/reported-device-label-store'
 import {
   generateMobileDeviceKeyPair,
   signMobileDeviceProof,
@@ -142,10 +143,16 @@ export async function migratePairedHostDeviceKey(args: {
       return null
     }
     if (args.capabilities.includes(DEVICE_LABEL_REFRESH_RUNTIME_CAPABILITY)) {
-      return submitDeviceKeyRegistration({
+      const deviceLabel = args.deviceLabel ?? resolveMobileDeviceLabel()
+      const refreshed = await submitDeviceKeyRegistration({
         ...args,
+        deviceLabel,
         keyPair: active
       })
+      if (refreshed) {
+        await recordReportedDeviceLabel(args.hostId, refreshed.deviceId, deviceLabel)
+      }
+      return refreshed
     }
     return {
       publicKeyB64: active.publicKeyB64,
@@ -164,17 +171,19 @@ export async function migratePairedHostDeviceKey(args: {
       deviceId: existing.deviceId
     }
   }
+  const deviceLabel = args.deviceLabel ?? resolveMobileDeviceLabel()
   const registered = await submitDeviceKeyRegistration({
     client: args.client,
     keyPair: { publicKeyB64: existing.publicKeyB64, secretKeyB64: existing.secretKeyB64 },
     capabilities: args.capabilities,
-    deviceLabel: args.deviceLabel,
+    deviceLabel,
     log: args.log
   })
   if (!registered) {
     return null
   }
   await activateHostDeviceKey(args.hostId, existing, registered.deviceId)
+  await recordReportedDeviceLabel(args.hostId, registered.deviceId, deviceLabel)
   return registered
 }
 
@@ -213,6 +222,11 @@ export async function commitPairedHostWithDeviceKey<THost extends { id: string }
     try {
       await args.activateDeviceKey(args.host.id, args.registeredKey, args.registeredKey.deviceId)
       keyActivated = true
+      await recordReportedDeviceLabel(
+        args.host.id,
+        args.registeredKey.deviceId,
+        resolveMobileDeviceLabel()
+      )
     } catch {
       // Keychain write failed: keep the valid bearer token without aborting pairing.
     }

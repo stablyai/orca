@@ -1,7 +1,11 @@
 import { Platform } from 'react-native'
 import { DEVICE_KEY_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/pairing/device-key-capability'
+import { mobileDeviceLabelSpecificity } from '../../../src/shared/remote-runtime/pairing/mobile-device-label'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { readActiveHostDeviceKey } from '../host-credentials/host-device-key-store'
+import { resolveMobileDeviceLabel } from '../host-credentials/mobile-device-label'
+import { hasReportedDeviceLabel } from '../host-credentials/reported-device-label-store'
+import { readHostStatusReply } from '../query/host-status-query'
 import { migratePairedHostDeviceKey } from './mobile-device-key-registration'
 
 function readCapabilitiesFromStatus(result: unknown): string[] | undefined {
@@ -23,7 +27,8 @@ export function watchHostDeviceKeyMigration(
     | 'sendRequest'
     | 'getTranscriptHashB64'
     | 'isDeviceKeyAuthenticated'
-  >
+  > &
+    Partial<Pick<RpcClient, 'getGeneration' | 'getLastConnectedAt' | 'requestRoute'>>
 ): () => void {
   if (Platform.OS === 'web') {
     return () => {}
@@ -51,14 +56,33 @@ export function watchHostDeviceKeyMigration(
     reconnectPending = false
     try {
       const isDeviceKeyAuthenticated = client.isDeviceKeyAuthenticated?.() === true
-      if (!isDeviceKeyAuthenticated) {
+      const deviceLabel = resolveMobileDeviceLabel()
+      if (isDeviceKeyAuthenticated) {
+        if (mobileDeviceLabelSpecificity(deviceLabel) === 0) {
+          settled = true
+          return
+        }
+        const active = await readActiveHostDeviceKey(hostId)
+        if (stopped || reconnectPending || !active) {
+          return
+        }
+        if (await hasReportedDeviceLabel(hostId, active.deviceId, deviceLabel)) {
+          if (!stopped && !reconnectPending) {
+            settled = true
+          }
+          return
+        }
+        if (stopped || reconnectPending) {
+          return
+        }
+      } else {
         const existing = await readActiveHostDeviceKey(hostId)
         if (stopped || reconnectPending || existing) {
           // Never re-register an active key over a bearer fallback session; wait for key auth.
           return
         }
       }
-      const status = await client.sendRequest('status.get', undefined, {
+      const status = await readHostStatusReply(client, {
         timeoutMs: 8_000,
         failWhenDisconnected: true
       })
@@ -71,13 +95,15 @@ export function watchHostDeviceKeyMigration(
         client,
         capabilities,
         isDeviceKeyAuthenticated,
+        deviceLabel,
         shouldAbort: () => stopped || reconnectPending
       })
       if (
         !stopped &&
-        !reconnectPending &&
         (registered ||
-          (capabilities !== undefined && !capabilities.includes(DEVICE_KEY_RUNTIME_CAPABILITY)))
+          (!reconnectPending &&
+            capabilities !== undefined &&
+            !capabilities.includes(DEVICE_KEY_RUNTIME_CAPABILITY)))
       ) {
         // Settle once registered or host explicitly lacks capability; keep transient registration failures retryable.
         settled = true

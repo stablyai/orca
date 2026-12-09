@@ -221,6 +221,22 @@ describe('mobile Ed25519 device key proofs and peer identity', () => {
         expect(refreshedLabels).toEqual(["Test User's iPhone"])
       })
       expect(newerMethods).toEqual(['status.get', REGISTER_DEVICE_KEY_METHOD])
+
+      // A new logical client with the already-reported (deviceId, label) sends zero RPCs.
+      const repeatMethods: string[] = []
+      const stopRepeat = watchHostDeviceKeyMigration(newerHostId, {
+        getState: () => 'connected',
+        getTranscriptHashB64: () => TRANSCRIPT_HASH_B64,
+        isDeviceKeyAuthenticated: () => true,
+        onStateChange: () => () => {},
+        sendRequest: async (method) => {
+          repeatMethods.push(method)
+          return { id: 'unexpected', ok: false, error: { code: 'unexpected', message: method } }
+        }
+      })
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      stopRepeat()
+      expect(repeatMethods).toEqual([])
     } finally {
       stopNewer()
       evictHostDeviceKeyCache(olderHostId)

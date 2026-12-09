@@ -51,24 +51,17 @@ export class DeviceRegistryStore {
 
   /** Upgrade a generic/date-based mobile label in place without overwriting descriptive names or credentials. */
   refreshMobileDeviceLabel(deviceId: string, label: unknown): boolean {
+    const initial = this.getDevice(deviceId)
+    if (!initial || !upgradedMobileDeviceLabel(initial, label)) {
+      return false
+    }
     this.adoptExternalEdits({ fresh: true })
     const current = this.getDevice(deviceId)
-    if (
-      current?.scope !== 'mobile' ||
-      current.credentialKind !== 'device-key' ||
-      current.parentDeviceId !== undefined ||
-      current.ephemeral === true
-    ) {
+    const nextName = current ? upgradedMobileDeviceLabel(current, label) : null
+    if (!nextName) {
       return false
     }
-    const name = sanitizeDeviceLabel(label, current.name)
-    if (
-      name === current.name ||
-      mobileDeviceLabelSpecificity(name) <= mobileDeviceLabelSpecificity(current.name)
-    ) {
-      return false
-    }
-    return this.replaceRow(deviceId, (device) => ({ ...device, name }))
+    return this.replaceRow(deviceId, (device) => ({ ...device, name: nextName }))
   }
 
   /** Plaintext token for an unscanned offer or delegated child created in this process. */
@@ -229,6 +222,22 @@ export class DeviceRegistryStore {
       console.error('[runtime] Paired device change listener failed:', error)
     }
   }
+}
+
+function upgradedMobileDeviceLabel(device: DeviceEntry, label: unknown): string | null {
+  if (
+    device.scope !== 'mobile' ||
+    device.credentialKind !== 'device-key' ||
+    device.parentDeviceId !== undefined ||
+    device.ephemeral === true
+  ) {
+    return null
+  }
+  const name = sanitizeDeviceLabel(label, device.name)
+  return name !== device.name &&
+    mobileDeviceLabelSpecificity(name) > mobileDeviceLabelSpecificity(device.name)
+    ? name
+    : null
 }
 
 // Leaves out lastSeenAt: reconnect bookkeeping saves must not push a renderer refetch.

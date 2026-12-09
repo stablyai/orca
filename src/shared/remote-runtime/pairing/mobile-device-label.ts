@@ -1,6 +1,6 @@
 const PLACEHOLDER_MOBILE_LABEL = /^(?:Mobile(?: Device)?|Orca Mobile|Unknown)$/i
 const DATE_MOBILE_LABEL =
-  /^Mobile \p{N}+[\p{P}\p{Zs}\p{Cf}年月日년월일]+\p{N}+[\p{P}\p{Zs}\p{Cf}年月日년월일]+\p{N}+[\p{P}\p{Zs}\p{Cf}年月日년월일]*(?:\p{L}{1,3}\.?)?$/u
+  /^Mobile (?:\p{L}{1,4}\.?\p{Zs}?)?\p{N}+[\p{P}\p{Zs}\p{Cf}年月日년월일]+\p{N}+[\p{P}\p{Zs}\p{Cf}年月日년월일]+\p{N}+[\p{P}\p{Zs}\p{Cf}年月日년월일]*(?:\p{L}{1,3}\.?)?$/u
 const GENERIC_DEVICE_TYPE_LABEL = /^(?:iPhone|iPad|Android)$/i
 
 export function isPlaceholderMobileDeviceLabel(label: string): boolean {
