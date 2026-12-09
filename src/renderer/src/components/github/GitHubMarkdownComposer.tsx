@@ -19,7 +19,7 @@ import {
   createEditableMarkdownLinkBubble,
   getRichMarkdownSelectionLinkBubble
 } from '@/components/editor/rich-markdown/links/rich-markdown-selected-link-actions'
-import { isLinkEditorShortcut } from '@/components/editor/rich-markdown/links/rich-markdown-link-shortcut'
+import { isLinkEditorShortcut } from '@/components/editor/rich-markdown/links/rich-markdown-link-editor-shortcut'
 import { useLinkBubble } from '@/components/editor/rich-markdown/links/useLinkBubble'
 import { normalizeSoftBreaks } from '@/components/editor/rich-markdown/schema/rich-markdown-normalize'
 import { GitHubMarkdownComposerPreviewPane } from '@/components/github/github-markdown-composer-preview-pane'
