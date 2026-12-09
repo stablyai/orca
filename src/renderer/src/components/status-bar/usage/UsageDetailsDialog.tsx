@@ -274,7 +274,7 @@ export function UsageDetailsDialog({
         ? buildUsageDetailsSubmenuData({
             providers,
             ownerUsage,
-            antigravityRoster,
+            antigravityRoster: antigravityRoster ?? undefined,
             codexInfo,
             claudeInfo,
             display,
@@ -320,6 +320,7 @@ export function UsageDetailsDialog({
         ) : (
           <UsageDetailsSubContentView
             sections={sections}
+            reserveAntigravityAccounts={antigravityRoster === null}
             display={display}
             view={chartState.view}
             readings={chartState.readings}

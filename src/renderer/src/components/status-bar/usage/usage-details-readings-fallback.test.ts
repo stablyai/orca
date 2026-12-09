@@ -107,10 +107,7 @@ it('keeps the saved account count and a balance-only section before the first re
     now: NOW_MS,
     t: (_key, fallback) => fallback
   })
-  expect(
-    sections.find((section) => section.provider === 'antigravity')?.accounts.map((row) => row.id)
-  ).toEqual(['one', 'two'])
-  expect(sections.filter(hasUsageDetailsChart).map((section) => section.provider)).toEqual([
-    'antigravity'
-  ])
+  const charts = sections.filter(hasUsageDetailsChart)
+  expect(charts.map(({ provider }) => provider)).toEqual(['antigravity'])
+  expect(charts[0]?.accounts.map(({ id }) => id)).toEqual(['one', 'two'])
 })

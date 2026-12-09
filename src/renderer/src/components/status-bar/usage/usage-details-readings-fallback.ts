@@ -148,7 +148,7 @@ function hasReadableWindows(limits: ProviderRateLimits | null): boolean {
 export function buildUsageDetailsSubmenuData(params: {
   providers: readonly ProviderRateLimits[]
   ownerUsage: OwnerUsageRateLimits
-  antigravityRoster?: readonly AntigravityAccountUsage[] | null
+  antigravityRoster?: readonly AntigravityAccountUsage[]
   codexInfo: {
     rosterKnown: boolean
     group?: { targets: readonly CodexGroupTarget[] }
@@ -261,7 +261,7 @@ export function buildUsageDetailsSubmenuData(params: {
     if (provider.provider === 'antigravity' && !provider.usageMetadata?.unverifiableOwner) {
       const stream = ownerUsage.rateLimits.antigravityAccounts
       const accounts = stream?.length ? stream : params.antigravityRoster
-      if (params.antigravityRoster !== null && accounts?.length) {
+      if (accounts?.length) {
         const liveId = provider.usageMetadata?.account?.id ?? null
         const rows = accounts.map((account) => {
           const active = stream?.length ? account.active : liveId === account.accountId

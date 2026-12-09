@@ -122,6 +122,7 @@ function AccountWindowBar({
 
 export function UsageDetailsAccountTable({
   section,
+  reserveSpace,
   selectedWindowKey,
   display,
   now,
@@ -136,6 +137,7 @@ export function UsageDetailsAccountTable({
   onSuppressedResetKeyChange
 }: {
   section: UsageDetailsAgentSection
+  reserveSpace: boolean
   selectedWindowKey?: string
   display: UsagePercentageDisplay
   now: number
@@ -158,11 +160,15 @@ export function UsageDetailsAccountTable({
   const accountColorOrder = buildAccountColorOrder(section.accounts)
   const stackedWindows = visiblePools.length > 2
   const colCount = Math.max(1, visiblePools.length)
+  const accounts = section.accounts.length > 1 ? section.accounts : []
 
   return (
     <div
       data-usage-account-table={section.provider}
-      className="min-w-0 border-t border-border/80 @min-[760px]:-ml-4 @min-[760px]:border-t-0 @min-[760px]:border-l"
+      className={cn(
+        'min-w-0 border-t border-border/80 @min-[760px]:-ml-4 @min-[760px]:border-t-0 @min-[760px]:border-l',
+        reserveSpace && 'h-32 overflow-y-auto scrollbar-sleek @min-[760px]:h-64'
+      )}
     >
       {visiblePools.length === 2 ? (
         <div
@@ -177,7 +183,7 @@ export function UsageDetailsAccountTable({
           ))}
         </div>
       ) : null}
-      {section.accounts.map((account, accountIdx) => {
+      {accounts.map((account, accountIdx) => {
         const rowKey = `${section.provider}:${account.id}`
         const dotClass =
           USAGE_ACCOUNT_CHART_DOT[usageAccountColorIndex(account.id, accountColorOrder, accountIdx)]

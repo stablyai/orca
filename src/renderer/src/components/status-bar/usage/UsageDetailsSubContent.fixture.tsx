@@ -389,27 +389,27 @@ function chartFixture(view: 'ring' | 'trend' | 'pace', readings: UsageReadingsSn
 }
 
 export const usageDetailsTrend = defineFixture({
-  width: 1440,
+  width: 560,
   render: () => chartFixture('trend', buildSeededReadings())
 })
 
 export const usageDetailsPace = defineFixture({
-  width: 1440,
+  width: 560,
   render: () => chartFixture('pace', buildSeededReadings())
 })
 
 export const usageDetailsDayOne = defineFixture({
-  width: 1440,
+  width: 560,
   render: () => chartFixture('trend', { version: 1, series: {} })
 })
 
 export const usageDetailsNarrow = defineFixture({
-  width: 720,
+  width: 440,
   render: () => chartFixture('trend', buildSeededReadings())
 })
 
 export const usageDetailsRailJump = defineFixture({
-  width: 1440,
+  width: 560,
   render: () => chartFixture('ring', null),
   interact: async () => {
     const button = document.querySelector<HTMLButtonElement>('[data-usage-rail-item="opencode-go"]')

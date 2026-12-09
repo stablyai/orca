@@ -114,18 +114,19 @@ function AgentRingsRow({
   )
 }
 
-function initialSectionOrder(sections: readonly UsageDetailsAgentSection[]): ProviderId[] {
+function initialSectionOrder(
+  sections: readonly UsageDetailsAgentSection[],
+  isFullWidth: (section: UsageDetailsAgentSection) => boolean
+): ProviderId[] {
   const order: ProviderId[] = []
   let halfRow = false
   for (const section of sections) {
     if (order.includes(section.provider)) {
       continue
     }
-    const fullWidth = section.accounts.length > 1
+    const fullWidth = isFullWidth(section)
     if (fullWidth && halfRow) {
-      const nextHalf = sections.find(
-        (next) => next.accounts.length <= 1 && !order.includes(next.provider)
-      )
+      const nextHalf = sections.find((next) => !isFullWidth(next) && !order.includes(next.provider))
       if (nextHalf) {
         order.push(nextHalf.provider)
       }
@@ -139,6 +140,7 @@ function initialSectionOrder(sections: readonly UsageDetailsAgentSection[]): Pro
 /** Presentational body of the Usage details dialog; pure props for easy fixture/test rendering. */
 export function UsageDetailsSubContentView({
   sections: liveSections,
+  reserveAntigravityAccounts = false,
   display,
   view = 'ring',
   readings = null,
@@ -150,6 +152,7 @@ export function UsageDetailsSubContentView({
   resetActionByProvider
 }: {
   sections: readonly UsageDetailsAgentSection[]
+  reserveAntigravityAccounts?: boolean
   display: UsagePercentageDisplay
   view?: UsageDetailsView
   readings?: UsageReadingsSnapshot | null
@@ -161,8 +164,15 @@ export function UsageDetailsSubContentView({
   resetActionByProvider?: Partial<Record<ProviderId, React.ReactNode>>
 }): React.JSX.Element {
   const t = useTranslate()
+  const reservesAccounts = (section: UsageDetailsAgentSection): boolean =>
+    reserveAntigravityAccounts && section.provider === 'antigravity'
   // Why: readings can change which agent is tightest while the dialog is open.
-  const [openingOrder] = useState(() => initialSectionOrder(liveSections))
+  const [openingOrder] = useState(() =>
+    initialSectionOrder(
+      liveSections,
+      (section) => section.accounts.length > 1 || reservesAccounts(section)
+    )
+  )
   const sectionsByProvider = new Map(liveSections.map((section) => [section.provider, section]))
   const sections = openingOrder.flatMap((provider) => {
     const section = sectionsByProvider.get(provider)
@@ -220,6 +230,8 @@ export function UsageDetailsSubContentView({
             <div className="grid items-start gap-x-4 gap-y-4.5 @min-[760px]:grid-cols-2">
               {sections.map((section) => {
                 const multi = section.accounts.length > 1
+                const reserveAccounts = reservesAccounts(section)
+                const split = multi || reserveAccounts
                 const single = !multi ? section.accounts[0] : undefined
                 const singleWho = single
                   ? [single.label, single.sub].filter(Boolean).join(' · ')
@@ -229,10 +241,8 @@ export function UsageDetailsSubContentView({
                   hovered?.provider === section.provider ? hovered.accountId : null
                 const selectedKey = selectedWindowByProvider[section.provider]
                 const activePool =
-                  section.pools.length > 0
-                    ? (section.pools.find((p) => p.key === selectedKey) ??
-                      pickTightestWindowPool(section.pools))
-                    : null
+                  section.pools.find((p) => p.key === selectedKey) ??
+                  pickTightestWindowPool(section.pools)
 
                 return (
                   <section
@@ -241,7 +251,7 @@ export function UsageDetailsSubContentView({
                     data-usage-details-agent={section.provider}
                     className={cn(
                       'min-w-0 scroll-mt-3 space-y-1.5',
-                      multi && '@min-[760px]:col-span-2'
+                      split && '@min-[760px]:col-span-2'
                     )}
                   >
                     <div className="flex h-[24px] items-center gap-2 px-1 font-medium">
@@ -292,7 +302,7 @@ export function UsageDetailsSubContentView({
                         className={cn(
                           SETTINGS_GROUP_CARD_CLASS,
                           'overflow-hidden',
-                          multi && '@min-[760px]:grid @min-[760px]:grid-cols-2 @min-[760px]:gap-x-4'
+                          split && '@min-[760px]:grid @min-[760px]:grid-cols-2 @min-[760px]:gap-x-4'
                         )}
                       >
                         <div className="flex min-w-0 flex-col items-center px-3 pt-2.5 pb-3">
@@ -330,9 +340,10 @@ export function UsageDetailsSubContentView({
                             }
                           />
                         </div>
-                        {multi ? (
+                        {split ? (
                           <UsageDetailsAccountTable
                             section={section}
+                            reserveSpace={reserveAccounts}
                             selectedWindowKey={activePool?.key}
                             display={display}
                             now={now}
