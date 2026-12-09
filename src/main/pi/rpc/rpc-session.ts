@@ -21,6 +21,7 @@ import type { AgentSessionProviderHandleLink } from '../../../shared/agent-sessi
 import { PiRpcSessionStartup } from './rpc-session-startup'
 import { PiHistoryCapture } from './history/rpc-history-capture'
 import { closeFailedPiSession } from './rpc-failure-cleanup'
+import { seedPiSessionMetrics } from './rpc-session-metrics'
 import { trackPiProbeFolder } from './background-work/rpc-background-work-bridge'
 import type { PiRelayedProcess } from './relay/pi-relay-launch'
 import { piSessionKeptForQuit } from './relay/pi-relay-reattach'
@@ -163,6 +164,7 @@ export class PiRpcSession {
       (state) => {
         this.lane.apply(this.turns.context.setModel(state.model ?? undefined, Date.now()))
         this.optionObservations.seed(state)
+        seedPiSessionMetrics(this, state.sessionFile)
       },
       () => this.failure,
       this.startupFailure.promise,
@@ -230,10 +232,9 @@ export class PiRpcSession {
       sessionId: this.input.identity.sessionId,
       error
     })
-    if (!this.openedLink) {
-      return
+    if (this.openedLink) {
+      closeFailedPiSession(this, this.deps.logger)
     }
-    closeFailedPiSession(this, this.deps.logger)
   }
 
   drainObservedExit(): Promise<void> {

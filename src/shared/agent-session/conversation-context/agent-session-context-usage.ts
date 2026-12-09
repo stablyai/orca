@@ -58,10 +58,18 @@ export type AgentSessionContextUsed =
   /** Compaction, a conversation reset or a model change: unknown until a response or report restates it. */
   | { kind: 'unknown'; capturedAt: number }
 
+/** Cumulative session cost in USD, when reported by the provider. */
+export type AgentSessionCost = {
+  totalUsd: number
+  capturedAt: number
+}
+
 /** Context facts on a turn row. An absent part says nothing. */
 export type AgentSessionContextUsage = {
   window?: AgentSessionContextWindow
   used?: AgentSessionContextUsed
+  sessionCost?: AgentSessionCost
+  sessionStartedAt?: number
 }
 
 function sameContextUsed(
