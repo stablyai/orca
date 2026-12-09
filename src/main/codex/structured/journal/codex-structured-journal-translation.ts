@@ -1,3 +1,4 @@
+import { createCodexBotBudgetMeter } from './codex-bot-budget-meter'
 import { CODEX_RELAY_CONTINUATION_RETIRED } from '../../app-server/codex-relay-item-continuation'
 import { retireCodexRelayContinuation } from './codex-relay-continuation-retire'
 import { CODEX_TOKEN_USAGE_METHOD } from '../background-work/codex-subagent-activity'
@@ -41,6 +42,7 @@ export function createCodexHistoryTranslator(
 function createCodexTranslation(
   deps: CodexJournalTranslatorDeps
 ): CodexJournalTranslator & CodexHistoryTranslator {
+  const writers = createCodexJournalTranslatorWriters(deps)
   const {
     activeTurns,
     commands,
@@ -56,7 +58,8 @@ function createCodexTranslation(
     compactions,
     goals,
     prompts
-  } = createCodexJournalTranslatorWriters(deps)
+  } = writers
+  const budget = createCodexBotBudgetMeter(deps, writers)
   const flushStreams = (threadId?: string): CodexJournalTranslationAdmission =>
     items.streams.flush(threadId)
       ? CODEX_JOURNAL_ADMITTED
@@ -84,6 +87,8 @@ function createCodexTranslation(
   })
 
   return {
+    budgetSource: () => budget.sourceEvidence(deps.primaryThreadId?.() ?? null),
+    budgetSourceStartsAtZero: (threadId) => budget.startsAtZero(threadId),
     seedTurnOrdinals: (threadId, turnId, ids) =>
       ids.forEach((id) => items.ordinals.ordinalFor(threadId, turnId, id)),
     seedSavedRows: (rows) => rows?.forEach((identity, key) => items.identities.set(key, identity)),
@@ -177,6 +182,10 @@ function createCodexTranslation(
         return CODEX_JOURNAL_ADMITTED
       }
       if (event.type === 'notification') {
+        const metered = budget.before(event)
+        if (!metered.accepted) {
+          return metered
+        }
         const streamResult = items.streams.handle(event.threadId, event.method, event.params)
         if (streamResult.handled) {
           return publishActivity(event, streamResult.admission)

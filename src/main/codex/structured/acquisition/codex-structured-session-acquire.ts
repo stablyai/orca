@@ -86,6 +86,7 @@ export async function acquireCodexStructuredSession(input: {
   const translator = createCodexSessionJournalTranslator({
     sink: acquireInput.events,
     account: () => account,
+    budgetModel: () => sessions.get(sessionId)?.budgetModel,
     localClock:
       acquireInput.launch?.location.executionHostId === 'local' &&
       acquireInput.launch.location.wslDistro === null,

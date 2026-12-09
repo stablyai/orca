@@ -191,6 +191,7 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
   /** The configured personality and tier a reset returns to, read before the first override. */
   nativeDefaults?: { personality?: string; serviceTier?: string }
   /** Acquisition facts overlaid by controls actually sent, independently of reports or saved picks. */
+  budgetModel?: string
   appliedTurnOptions?: Readonly<Record<string, string>>
   /** Saved/start input choices before protocol shaping; later catalogs cannot change eligibility. */
   appliedTurnInputOptions?: Readonly<Record<string, string>>

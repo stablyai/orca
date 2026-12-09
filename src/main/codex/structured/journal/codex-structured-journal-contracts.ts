@@ -1,3 +1,4 @@
+import type { BotBudgetSourceEvidence } from '../../../../shared/bots/bot-daily-budget'
 import type { CodexJournalRequestOrigin } from './codex-structured-journal-translation-turn-state'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
@@ -30,6 +31,8 @@ export type CodexActiveJournalItem = {
 }
 
 export type CodexJournalTranslatorDeps = {
+  budgetMeter?: true
+  budgetModel?: () => string | undefined
   account?: () => AgentSessionAccountKind | undefined
   /** Codex runs on this machine (not WSL or another host), so a local time its text names is ours. */
   localClock?: boolean
@@ -63,6 +66,8 @@ export type CodexJournalTranslatorDeps = {
 }
 
 export type CodexJournalTranslator = {
+  budgetSource?: () => BotBudgetSourceEvidence | null
+  budgetSourceStartsAtZero?: (threadId: string) => void
   handle: (event: CodexStructuredSessionEvent) => CodexJournalTranslationAdmission
   /** The next primary turn carries this command and determines its end. */
   beginCommand: (command: StructuredAgentSessionCommandRun) => void

@@ -16,6 +16,7 @@ import {
 export function createCodexSessionJournalTranslator(input: {
   sink: StructuredAgentSessionEventSink | undefined
   account: () => AgentSessionAccountKind | undefined
+  budgetModel: () => string | undefined
   localClock: boolean
   sessionId: string
   acquisitionId: string
@@ -29,6 +30,8 @@ export function createCodexSessionJournalTranslator(input: {
   return sink
     ? createCodexJournalTranslator({
         sink,
+        budgetMeter: true,
+        budgetModel: input.budgetModel,
         account,
         localClock: input.localClock,
         sessionId,

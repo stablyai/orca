@@ -84,6 +84,13 @@ export function claudeSessionInitialization(input: {
     ...(facts ? { facts } : {}),
     account: launch.account,
     launchSendsCustomAuthHeader,
+    budgetSourceSupported:
+      !launch.configuredProgram &&
+      !launchSendsCustomAuthHeader &&
+      !launch.env?.ANTHROPIC_BASE_URL &&
+      !['CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY'].some(
+        (key) => Boolean(launch.env?.[key])
+      ),
     ...(launch.accountRecipe ? { accountRecipe: launch.accountRecipe } : {}),
     resumesTranscript: launch.resumesTranscript,
     claudeConfigDir: launch.claudeConfigDir,

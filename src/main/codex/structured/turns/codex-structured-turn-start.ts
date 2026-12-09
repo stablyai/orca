@@ -122,6 +122,7 @@ export async function startCodexTurn(
     host.appliedTurnOptions = known
     host.appliedTurnInputOptions = knownInput
     discardSettingsAttempt = host.appliedSettings?.attempt(requested)
+    host.budgetModel = requestControls.model
     enqueued = true
     // turn/start can steer into a running turn, or one Codex answered but Orca has not yet seen
     // start: an echo in one of these joined it.
