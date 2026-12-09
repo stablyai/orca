@@ -23,6 +23,8 @@ const DASHBOARD_POPOUT_PARTITION = 'orca-dashboard-popout'
 
 // Reuse the companion window across Pop Out requests.
 let dashboardPopoutWindow: BrowserWindow | null = null
+// A starting quit can still be cancelled by the main window; the popout then closes with it.
+let quitCloseDeferred = false
 
 /** Live popout for snapshot relaying, or null. */
 export function getDashboardPopoutWindow(): BrowserWindow | null {
@@ -213,8 +215,20 @@ export function createOrFocusDashboardPopout(
       boundsTimer = null
     }
   }
-  window.on('close', freezeBounds)
-  app.on('before-quit', freezeBounds)
+  window.on('close', (event) => {
+    if (quitCloseDeferred) {
+      quitCloseDeferred = false
+      event.preventDefault()
+      windowClosing = false
+      return
+    }
+    freezeBounds(event)
+  })
+  const onBeforeQuit = (event: Event): void => {
+    freezeBounds(event)
+    quitCloseDeferred = !event.defaultPrevented
+  }
+  app.on('before-quit', onBeforeQuit)
 
   window.on('page-title-updated', (event) => {
     event.preventDefault()
@@ -228,7 +242,8 @@ export function createOrFocusDashboardPopout(
 
   window.on('closed', () => {
     mainI18n.off('languageChanged', updateTitle)
-    app.removeListener('before-quit', freezeBounds)
+    app.removeListener('before-quit', onBeforeQuit)
+    quitCloseDeferred = false
     unsubscribeUIChanged?.()
     if (dashboardPopoutWindow === window) {
       dashboardPopoutWindow = null
@@ -242,6 +257,7 @@ export function createOrFocusDashboardPopout(
 
 /** Close with the owning main window so the dashboard cannot become orphaned. */
 export function closeDashboardPopout(): void {
+  quitCloseDeferred = false
   if (dashboardPopoutWindow && !dashboardPopoutWindow.isDestroyed()) {
     dashboardPopoutWindow.close()
   }
