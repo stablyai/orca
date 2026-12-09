@@ -1,5 +1,6 @@
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
+import { isProjectGroupHookTrustKey } from '../../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import type { SettingsSearchEntry } from '../../search/settings-search'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -33,12 +34,53 @@ export function getRepositoryHookScriptDescription(
 }
 
 export function getRepositoryGitHooksSearchEntries(
-  repo: Pick<Repo, 'kind' | 'displayName'>,
+  repo: Pick<Repo, 'kind' | 'displayName'> & Partial<Pick<Repo, 'id'>>,
   t: Translate = translate,
   options: { showArchive?: boolean } = {}
 ): SettingsSearchEntry[] {
   const translateSearchKeyword = searchKeywordTranslator(t)
   return [
+    ...(repo.id && isProjectGroupHookTrustKey(repo.id)
+      ? []
+      : [
+          {
+            title: t(
+              'components.settings.RepositoryHooksSection.orcaYamlApprovalTitle',
+              'orca.yaml scripts'
+            ),
+            description: t(
+              'components.settings.RepositoryHooksSection.orcaYamlApprovalDescription',
+              'Approve shared repository scripts to run without prompting.'
+            ),
+            keywords: [
+              repo.displayName,
+              ...translateSearchKeyword(
+                'auto.components.settings.repository.search.603c68b68c',
+                'orca.yaml'
+              ),
+              ...translateSearchKeyword(
+                'components.settings.RepositoryHooksSection.keywordApprove',
+                'approve'
+              ),
+              ...translateSearchKeyword(
+                'components.settings.RepositoryHooksSection.keywordApproval',
+                'approval'
+              ),
+              ...translateSearchKeyword(
+                'components.settings.RepositoryHooksSection.keywordTrust',
+                'trust'
+              ),
+              ...translateSearchKeyword(
+                'components.settings.RepositoryHooksSection.keywordRevoke',
+                'revoke'
+              ),
+              ...translateSearchKeyword(
+                'auto.components.settings.repository.search.8655e3387b',
+                'hooks'
+              )
+            ]
+          }
+        ]),
     {
       title: t('auto.components.settings.repository.search.810b9f4106', 'Setup script'),
       description: getRepositoryHookScriptDescription(repo, 'setup', t),

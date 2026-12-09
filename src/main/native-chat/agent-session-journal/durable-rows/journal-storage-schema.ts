@@ -145,6 +145,7 @@ const block = lazyZodSchema(() =>
         .optional(),
       failure: storedFailureFact.optional(),
       liveRetryShown: z.literal(true).optional(),
+      ciResultAt: z.number().optional(),
       orcaStop: z.object({ cause: z.string(), turnItemId: text }).optional(),
       usageLimitTurnItemId: text,
       ...storedBotStatusNotes,
@@ -231,7 +232,8 @@ export const storedMessageBody = lazyZodSchema(() =>
       .object({
         cutTurnId: z.string(),
         cutKind: z.enum(['restart', 'usage_limit']),
-        origin: z.array(storedConnectorDelivery)
+        origin: z.array(storedConnectorDelivery),
+        reportConversation: z.object({ source: z.string(), externalId: z.string() }).optional()
       })
       .optional(),
     tookOver: z

@@ -1,6 +1,8 @@
 import type { KeyboardEvent } from 'react'
 import type { CsvCellSelection } from '../grid/csv-cell-selection'
 import { editorShortcutMatches } from '../../commands/editor-shortcuts'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { keyTokenFromInput } from '../../../../../../shared/keybindings/input-key-identities'
 
 export function csvGridKeyDown(
   event: KeyboardEvent<HTMLDivElement>,
@@ -44,16 +46,18 @@ export function csvGridKeyDown(
     }
     return
   }
-  const modifier = navigator.userAgent.includes('Mac') ? event.metaKey : event.ctrlKey
-  if (modifier && ['c', 'v', 'a'].includes(event.key.toLowerCase())) {
+  const platform = getShortcutPlatform()
+  const modifier = platform === 'darwin' ? event.metaKey : event.ctrlKey
+  const key = modifier && !event.altKey ? keyTokenFromInput(event, platform) : null
+  if (key === 'C' || key === 'V' || key === 'A') {
     event.preventDefault()
-    if (event.key.toLowerCase() === 'c') {
+    if (key === 'C') {
       void copy()
     }
-    if (event.key.toLowerCase() === 'v') {
+    if (key === 'V') {
       void paste()
     }
-    if (event.key.toLowerCase() === 'a' && columns) {
+    if (key === 'A' && columns) {
       selectAll({
         anchor: { row: 0, column: 0 },
         focus: { row: count, column: columns - 1 }

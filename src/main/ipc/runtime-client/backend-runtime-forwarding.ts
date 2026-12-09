@@ -1,0 +1,199 @@
+import { ipcMain, type WebContents } from 'electron'
+import {
+  BACKEND_RUNTIME_CALL_METHOD,
+  BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD,
+  BACKEND_RUNTIME_STREAM_EVENT_METHOD,
+  BACKEND_RUNTIME_SUBSCRIBE_METHOD,
+  BackendRuntimeStreamEventParamsSchema,
+  backendRuntimeUnavailableResponse
+} from '../../../shared/backend/backend-runtime-contract'
+import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
+import { DesktopRuntimeSenderLifecycle } from './desktop-runtime-sender-lifecycle'
+
+export type BackendRuntimeControlClient = {
+  callRuntimeControl(
+    method: string,
+    params: unknown,
+    signal?: AbortSignal,
+    options?: { idleExempt?: boolean }
+  ): Promise<unknown>
+}
+
+export type BackendRuntimeForwarder = {
+  register(): void
+  handleRuntimeControl(method: string, params: unknown): Promise<unknown>
+  trackSender(sender: WebContents): void
+  activeStreamCount(): number
+  dispose(): void
+}
+
+type ActiveStream = {
+  sender: WebContents
+  controller: AbortController
+  deliver: (response: RuntimeRpcResponse<unknown>) => void
+}
+
+/**
+ * Forwards renderer `runtime:call`, `runtime:subscribe`, and `runtime:unsubscribe` IPC channels
+ * to the backend utility process with zero replay and a single `backend_unavailable` error contract.
+ */
+export function createBackendRuntimeForwarder(
+  backend: BackendRuntimeControlClient
+): BackendRuntimeForwarder {
+  const disconnectedMessage = backendRoleMessages('runtime').disconnected
+  const activeStreams = new Map<string, ActiveStream>()
+  const senders = new DesktopRuntimeSenderLifecycle(
+    { cleanupSubscriptionsForConnection: () => {} },
+    (connectionId, senderId) => {
+      void backend
+        .callRuntimeControl(BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD, { connectionId, senderId })
+        .catch(() => {})
+    }
+  )
+
+  const releaseStream = (
+    streamKey: string,
+    subscriptionId: string,
+    entry: ActiveStream,
+    senderSubscriptions: Map<string, AbortController>
+  ): void => {
+    if (activeStreams.get(streamKey) === entry) {
+      activeStreams.delete(streamKey)
+    }
+    if (senderSubscriptions.get(subscriptionId) === entry.controller) {
+      senderSubscriptions.delete(subscriptionId)
+    }
+  }
+
+  return {
+    register(): void {
+      ipcMain.removeHandler('runtime:call')
+      ipcMain.removeHandler('runtime:subscribe')
+      ipcMain.removeAllListeners('runtime:unsubscribe')
+
+      ipcMain.handle(
+        'runtime:call',
+        async (
+          event,
+          args: {
+            method: string
+            params?: unknown
+            orchestration?: { contractVersion: number; requestId: string }
+          }
+        ): Promise<RuntimeRpcResponse<unknown>> => {
+          if (event.senderFrame !== event.sender.mainFrame) {
+            throw new Error('Runtime RPC call must originate from the current main frame')
+          }
+          try {
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The private backend control peer returns the RpcDispatcher's RuntimeRpcResponse directly.
+            return (await backend.callRuntimeControl(BACKEND_RUNTIME_CALL_METHOD, {
+              method: args.method,
+              params: args.params,
+              connectionId: senders.connectionIdFor(event.sender),
+              ...(args.orchestration ? { orchestration: args.orchestration } : {})
+            })) as RuntimeRpcResponse<unknown>
+          } catch {
+            return backendRuntimeUnavailableResponse('desktop-ipc', disconnectedMessage)
+          }
+        }
+      )
+
+      ipcMain.handle(
+        'runtime:subscribe',
+        (
+          event,
+          args: { subscriptionId: string; method: string; params?: unknown }
+        ): { subscribed: boolean } => {
+          if (event.senderFrame !== event.sender.mainFrame) {
+            throw new Error('Runtime subscription must originate from the current main frame')
+          }
+          const sender = event.sender
+          const { subscriptionId } = args
+          const senderSubscriptions = senders.subscriptionsFor(sender)
+          const connectionId = senders.connectionIdFor(sender)
+          const streamKey = `${connectionId}:${subscriptionId}`
+          senderSubscriptions.get(subscriptionId)?.abort()
+          const controller = new AbortController()
+          senderSubscriptions.set(subscriptionId, controller)
+          const channel = `runtime:subscription:${subscriptionId}`
+          let terminalSent = false
+          const deliver = (response: RuntimeRpcResponse<unknown>): void => {
+            if (!controller.signal.aborted && !sender.isDestroyed()) {
+              if (!response.ok) {
+                terminalSent = true
+              }
+              sender.send(channel, response)
+            }
+          }
+          const entry: ActiveStream = { sender, controller, deliver }
+          activeStreams.set(streamKey, entry)
+          // Release immediately on abort so a lost or delayed backend cancel reply never leaks.
+          controller.signal.addEventListener(
+            'abort',
+            () => releaseStream(streamKey, subscriptionId, entry, senderSubscriptions),
+            { once: true }
+          )
+          void backend
+            .callRuntimeControl(
+              BACKEND_RUNTIME_SUBSCRIBE_METHOD,
+              {
+                subscriptionId,
+                method: args.method,
+                params: args.params,
+                connectionId
+              },
+              controller.signal,
+              { idleExempt: true }
+            )
+            .catch(() => {
+              if (!terminalSent) {
+                terminalSent = true
+                deliver(backendRuntimeUnavailableResponse(subscriptionId, disconnectedMessage))
+              }
+            })
+            .finally(() => {
+              releaseStream(streamKey, subscriptionId, entry, senderSubscriptions)
+            })
+          return { subscribed: true }
+        }
+      )
+
+      ipcMain.on('runtime:unsubscribe', (event, args: { subscriptionId: string }) => {
+        const senderSubscriptions = senders.existingSubscriptionsFor(event.sender)
+        senderSubscriptions?.get(args.subscriptionId)?.abort()
+        senderSubscriptions?.delete(args.subscriptionId)
+      })
+    },
+
+    async handleRuntimeControl(method: string, params: unknown): Promise<unknown> {
+      if (method !== BACKEND_RUNTIME_STREAM_EVENT_METHOD) {
+        throw new Error('This runtime control callback is not supported.')
+      }
+      const parsed = BackendRuntimeStreamEventParamsSchema.parse(params)
+      if ('_keepalive' in parsed.response) {
+        return null
+      }
+      activeStreams.get(`${parsed.connectionId}:${parsed.subscriptionId}`)?.deliver(parsed.response)
+      return null
+    },
+
+    trackSender(sender: WebContents): void {
+      senders.connectionIdFor(sender)
+    },
+
+    activeStreamCount(): number {
+      return activeStreams.size
+    },
+
+    dispose(): void {
+      for (const entry of Array.from(activeStreams.values())) {
+        entry.controller.abort()
+      }
+      activeStreams.clear()
+      ipcMain.removeHandler('runtime:call')
+      ipcMain.removeHandler('runtime:subscribe')
+      ipcMain.removeAllListeners('runtime:unsubscribe')
+    }
+  }
+}
