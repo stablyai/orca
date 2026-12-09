@@ -7,10 +7,7 @@ import { DaemonPtySpawnRequest, type DaemonPtySpawnContext } from './daemon-pty-
 import { providerSequenceFromCreateOrAttach } from './daemon-pty-provider-sequence'
 import { takeHistoryRecoveryFreeze } from '../checkpointing/daemon-history-recovery-freeze'
 import { getRecoveredHistorySeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
-import {
-  formatHistorySeedAnsi,
-  openOrAdoptNewSessionHistory
-} from './daemon-pty-history-seed-source'
+import { openOrAdoptNewSessionHistory } from './daemon-pty-history-seed-source'
 import { SessionNotFoundError } from '../../protocol/daemon-errors'
 import type { DaemonCreateOrAttachResult as CreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
@@ -269,17 +266,15 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
     }
 
     if (result.isNew || !result.snapshot) {
-      const historySeedAnsi =
-        opts.historySeedFromSessionId && result.historySeeded === true
-          ? formatHistorySeedAnsi(context.historySeedSegments, result.historySeedShellPosition)
-          : undefined
       return finalizeSpawnResult({
         id: sessionId,
         ...daemonSpawnResultIdentity(result),
         pid,
         ...(providerWslDistro !== undefined ? { wslDistro: providerWslDistro } : {}),
         ...(providerSequence ? { providerSequence } : {}),
-        ...(historySeedAnsi ? { historySeedAnsi } : {})
+        ...(opts.historySeedFromSessionId && result.historySeeded === true
+          ? { historySeeded: true as const }
+          : {})
       })
     }
 

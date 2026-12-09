@@ -53,10 +53,8 @@ export function seedHeadlessTerminalFromSpawnResult(
       oscLinks: result.coldRestore.oscLinks,
       preferProviderIfExisting: true
     })
-  } else if (typeof result.historySeedAnsi === 'string' && result.historySeedAnsi.length > 0) {
-    runtime.seedHeadlessTerminal(result.id, result.historySeedAnsi, undefined, {
-      preferProviderIfExisting: true
-    })
+  } else if (result.historySeeded === true) {
+    runtime.preferProviderSnapshot(result.id)
   } else if (
     !rendererOwnsHistory &&
     typeof result.replay === 'string' &&

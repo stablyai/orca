@@ -51,18 +51,6 @@ export async function readHistorySeedSegmentsFromSource(
   return getRecoveredHistorySeedSegments(detection.restoreInfo, shellPosition)
 }
 
-export function formatHistorySeedAnsi(
-  segments: readonly string[] | null,
-  shellPosition: string | undefined
-): string | undefined {
-  if (!segments || segments.length === 0) {
-    return undefined
-  }
-  return shellPosition && segments.length >= 2
-    ? [...segments.slice(0, -1), shellPosition].join('')
-    : segments.join('')
-}
-
 export async function adoptSeededSourceHistory(
   historyPath: string | undefined,
   historyManager: HistoryManager,
