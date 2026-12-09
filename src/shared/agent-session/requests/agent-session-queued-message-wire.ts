@@ -97,6 +97,8 @@ export type AgentSessionQueuedMessage = {
   itemOwner?: BotItemOwner
   /** The agent this card was sent to, when its sender picked one. The pick's options stay host-only. */
   targetAgent?: StructuredAgentId
+  /** Permission mode carried by the card's targetSelection: string when set, null when default, omitted on older hosts. */
+  targetPermissionMode?: string | null
 }
 
 /** Removal from the published list is the outcome; no reply body/text or re-ask after a lost answer. */

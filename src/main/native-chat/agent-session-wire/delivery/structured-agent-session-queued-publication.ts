@@ -105,13 +105,9 @@ function computePublishedQueuedMessages(
       row.deliveryMode === 'steer' &&
       row.unattended === false &&
       row.body.command === undefined
-    let body = row.body
-    let itemOwner = row.body.itemOwner
-    if (itemOwner !== undefined) {
-      const { itemOwner: extracted, ...wireBody } = row.body
-      itemOwner = extracted
-      body = wireBody
-    }
+    const { itemOwner, ...wireBody } = row.body
+    const body = itemOwner !== undefined ? wireBody : row.body
+    const target = publishTargetAgent ? row.targetSelection : undefined
     published.push({
       messageId: row.messageId,
       position: row.position,
@@ -126,8 +122,8 @@ function computePublishedQueuedMessages(
         ? { returnedRejection: row.returnedRejection }
         : {}),
       ...(steers ? { steers: true as const } : {}),
-      ...(publishTargetAgent && row.targetSelection
-        ? { targetAgent: row.targetSelection.agent }
+      ...(target
+        ? { targetAgent: target.agent, targetPermissionMode: target.permissionMode ?? null }
         : {})
     })
   }

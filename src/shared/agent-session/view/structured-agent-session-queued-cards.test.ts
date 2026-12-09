@@ -103,3 +103,48 @@ it('omits busy send-now action on cross-agent cards while keeping idle Send and 
   expect(queuedMessageCardSendNowAction(sameAgentAfterSwitch, true, false)).toBe('steer')
   expect(queuedMessageCardSendNowAction(sameAgentAfterSwitch, true, true)).toBe('interrupt')
 })
+
+it('projects targetPermissionMode onto switching cards and distinguishes null from omitted undefined', () => {
+  const explicitCards = projectQueuedMessageCards(
+    [
+      message('m1', 0, 'claude', { targetPermissionMode: 'full-access' }),
+      message('m2', 1, 'codex', { targetPermissionMode: 'full-access' }),
+      message('m3', 2, 'codex', { targetPermissionMode: 'ask' })
+    ],
+    [],
+    { chatAgent: 'claude', agentWorking: true }
+  )
+
+  expect(explicitCards.map((card) => card.switchesToPermissionMode)).toEqual([
+    undefined,
+    'full-access',
+    undefined
+  ])
+  expect(queuedAgentSwitch(explicitCards)).toEqual({
+    agent: 'codex',
+    messageId: 'm2',
+    permissionMode: 'full-access'
+  })
+
+  const newHostDefault = projectQueuedMessageCards(
+    [message('m4', 0, 'codex', { targetPermissionMode: null })],
+    [],
+    { chatAgent: 'claude', agentWorking: true }
+  )
+  expect(newHostDefault[0]?.switchesToPermissionMode).toBeNull()
+  expect(queuedAgentSwitch(newHostDefault)).toEqual({
+    agent: 'codex',
+    messageId: 'm4',
+    permissionMode: null
+  })
+
+  const olderHostOmitted = projectQueuedMessageCards([message('m5', 0, 'codex')], [], {
+    chatAgent: 'claude',
+    agentWorking: true
+  })
+  expect(olderHostOmitted[0]?.switchesToPermissionMode).toBeUndefined()
+  expect(queuedAgentSwitch(olderHostOmitted)).toEqual({
+    agent: 'codex',
+    messageId: 'm5'
+  })
+})

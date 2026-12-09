@@ -18,7 +18,12 @@ import {
   isAgentChatPermissionMode,
   type AgentChatPermissionMode
 } from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import {
+  agentChatPermissionModes,
+  pendingSwitchPermission
+} from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { agentPermissionSettingsSourceName } from '../../../../../../../shared/agent-launch/permissions/agent-permission-settings-source'
+import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
 import { nativeChatPermissionSettingsHint } from './native-chat-permission-settings-hint'
 import type {
   SessionOptionDescriptor,
@@ -291,14 +296,54 @@ const NO_PENDING_MARK = (): void => {}
 export function NativeChatComposerPermissionPicker({
   surface,
   snapshot,
-  agent
+  agent,
+  harnessSwitch
 }: {
   surface: SessionOptionsSurface | null
   snapshot: readonly SessionOptionDescriptor[]
   agent?: string
+  harnessSwitch?: NativeChatHarnessSwitchControl | null
 }): React.JSX.Element | null {
   const descriptor = snapshot.find((entry) => entry.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID)
   const current = descriptor?.kind.type === 'select' ? descriptor.kind.currentValue : undefined
+  const pending = harnessSwitch?.pendingSwitch
+  const queued = harnessSwitch?.queuedSwitch
+  const lockedQueued = queued && (!pending || queued.agent === pending.agent) ? queued : null
+  const targetAgent = lockedQueued?.agent ?? pending?.agent
+  if (targetAgent) {
+    const currentAgent = agent ?? harnessSwitch?.activeAgent
+    if (!descriptor && currentAgent && agentChatPermissionModes(currentAgent) !== null) {
+      return null
+    }
+    const targetPermissionMode = lockedQueued
+      ? lockedQueued.permissionMode !== undefined
+        ? (lockedQueued.permissionMode ?? undefined)
+        : pending?.agent === lockedQueued.agent
+          ? harnessSwitch?.pickedTargetSelection?.permissionMode
+          : undefined
+      : harnessSwitch?.pickedTargetSelection?.permissionMode
+    const effectiveCurrent =
+      !lockedQueued && queued
+        ? (pendingSwitchPermission(queued.agent, queued.permissionMode ?? undefined, current)
+            ?.mode ?? current)
+        : current
+    const resolved = pendingSwitchPermission(targetAgent, targetPermissionMode, effectiveCurrent)
+    if (!resolved || resolved.modes.length === 0) {
+      return null
+    }
+    return (
+      <NativeChatPermissionModePicker
+        current={resolved.mode}
+        appearance="icon"
+        modes={resolved.modes}
+        agent={targetAgent}
+        disabled={lockedQueued !== null || !harnessSwitch?.setPendingPermissionMode}
+        onSelect={(mode) => {
+          harnessSwitch?.setPendingPermissionMode?.(mode)
+        }}
+      />
+    )
+  }
   if (!surface || !descriptor || descriptor.kind.type !== 'select') {
     return null
   }
