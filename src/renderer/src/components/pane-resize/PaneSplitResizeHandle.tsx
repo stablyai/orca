@@ -3,6 +3,7 @@ import { acquireWebviewsDragPassthrough } from '../browser-pane/host-guest/drag/
 import { useTranslate } from '@/i18n/use-translate'
 import {
   getDraggedSplitRatio,
+  getSecondPaneMinRatioCap,
   MAX_SPLIT_RATIO,
   measureSplitRatio,
   MIN_SPLIT_RATIO,
@@ -97,6 +98,46 @@ function useTabRowGrabSegments(
     return () => observer.disconnect()
   }, [enabled, handleRef, layoutKey])
   return segments
+}
+
+/** Space the split's two panes share: the container minus the handle. */
+function getAvailableSplitPx(handle: HTMLElement, isHorizontal: boolean): number {
+  const container = handle.parentElement?.getBoundingClientRect()
+  const own = handle.getBoundingClientRect()
+  return container
+    ? isHorizontal
+      ? container.width - own.width
+      : container.height - own.height
+    : 0
+}
+
+/**
+ * The painted cap, in whole percent, that a second-pane min-width puts on the first pane's share; null
+ * when unconstrained. Re-read as the container resizes, since a narrower split lowers the cap.
+ */
+function useSecondPaneMinPercentCap(
+  handleRef: React.RefObject<HTMLDivElement | null>,
+  secondPaneMinWidth: number | undefined,
+  isHorizontal: boolean
+): number | null {
+  const [cap, setCap] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    const handle = handleRef.current
+    const container = handle?.parentElement
+    if (secondPaneMinWidth === undefined || !handle || !container) {
+      setCap(null)
+      return
+    }
+    const measure = (): void => {
+      const availablePx = getAvailableSplitPx(handle, isHorizontal)
+      setCap(Math.round(getSecondPaneMinRatioCap(secondPaneMinWidth, availablePx) * 100))
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(container)
+    measure()
+    return () => observer.disconnect()
+  }, [handleRef, isHorizontal, secondPaneMinWidth])
+  return cap
 }
 
 /** Shared hover/drag indicator (10px tinted band and 2px accent line) for split gutters and panel dividers. */
@@ -198,7 +239,7 @@ export function ResizeHandle({
         const clamped =
           secondPaneMinWidth === undefined
             ? dragged
-            : Math.min(dragged, Math.max(MIN_SPLIT_RATIO, 1 - secondPaneMinWidth / availablePx))
+            : Math.min(dragged, getSecondPaneMinRatioCap(secondPaneMinWidth, availablePx))
         draggedRatio = clamped
         // The read-out follows the drag; the store commits once on release.
         handle.setAttribute('aria-valuenow', String(Math.round(clamped * 100)))
@@ -319,16 +360,22 @@ export function ResizeHandle({
       ) {
         return
       }
-      const current =
+      const stored =
         readSplitRatio(firstPane, secondPane) ??
         measureSplitRatio(firstPane, secondPane, isHorizontal)
+      // A min-width can hold the painted seam below the stored ratio; step from and up to what is painted.
+      const cap =
+        secondPaneMinWidth === undefined
+          ? 1
+          : getSecondPaneMinRatioCap(secondPaneMinWidth, getAvailableSplitPx(handle, isHorizontal))
+      const current = Math.min(stored, cap)
       const step = event.shiftKey ? KEY_BIG_STEP : KEY_STEP
       const [decrease, increase] = isHorizontal
         ? ['ArrowLeft', 'ArrowRight']
         : ['ArrowUp', 'ArrowDown']
       // Like a drag, a restored ratio outside the clamp can only move back inward.
       const min = Math.min(MIN_SPLIT_RATIO, current)
-      const max = Math.max(MAX_SPLIT_RATIO, current)
+      const max = Math.min(cap, Math.max(MAX_SPLIT_RATIO, current))
       const target =
         event.key === decrease
           ? current - step
@@ -349,7 +396,7 @@ export function ResizeHandle({
         onRatioChange(next)
       }
     },
-    [isHorizontal, onRatioChange]
+    [isHorizontal, onRatioChange, secondPaneMinWidth]
   )
 
   const tabRowSegments = useTabRowGrabSegments(
@@ -357,6 +404,8 @@ export function ResizeHandle({
     gutter && isHorizontal && avoidTabRows,
     layoutKey
   )
+  const percentCap = useSecondPaneMinPercentCap(handleRef, secondPaneMinWidth, isHorizontal)
+  const valueNow = Math.min(Math.round(ratio * 100), percentCap ?? 100)
   // Horizontal seams reach up, away from the tab strip below, so they need no gaps.
   const grabSegments = gutter ? (tabRowSegments ?? WHOLE_SEAM) : null
 
@@ -373,9 +422,12 @@ export function ResizeHandle({
       aria-label={t('components.paneResize.resizeSplit', 'Resize split')}
       // The same bounds the keys and a drag clamp to: a restored ratio outside them stays in range.
       aria-valuemin={Math.round(Math.min(MIN_SPLIT_RATIO, ratio) * 100)}
-      aria-valuemax={Math.round(Math.max(MAX_SPLIT_RATIO, ratio) * 100)}
-      aria-valuenow={Math.round(ratio * 100)}
-      aria-valuetext={`${Math.round(ratio * 100)}%`}
+      aria-valuemax={Math.min(
+        Math.round(Math.max(MAX_SPLIT_RATIO, ratio) * 100),
+        percentCap ?? 100
+      )}
+      aria-valuenow={valueNow}
+      aria-valuetext={`${valueNow}%`}
       onPointerDown={onPointerDown}
       onKeyDown={onKeyDown}
     >
