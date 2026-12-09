@@ -396,8 +396,12 @@ describe('desktop conversation workers status counts', () => {
     const snapOld = connectorSnapshot(rawSnapshot, START, new Set(['workers']))
     expect(snapOld.snapshot.conversations[0]?.workers).toBeUndefined()
 
-    // Active conversation tracker stays non-idle while background tasks run and clears when they finish
+    // Active conversation tracker stays non-idle while waiting workers or background tasks are open
     const active = new ConnectorActiveConversations()
+    active.observe({ ...event, running: false, open: 1, active: 0, tasks: 0 })
+    expect(active.idle).toBe(false)
+    active.observe({ ...event, running: false, open: 0, active: 0, tasks: 0 })
+    expect(active.idle).toBe(true)
     active.observe(rawSnapshot)
     expect(active.idle).toBe(false)
     active.observe({ ...event, running: false, open: 0, active: 0, tasks: 0 })
