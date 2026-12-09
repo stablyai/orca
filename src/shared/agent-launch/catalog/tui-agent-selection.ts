@@ -20,17 +20,19 @@ export function installedAgentRefusal(
   }
 }
 
-// Match desktop catalog order: this determines fallback priority without a selected default.
+// Single source for launcher order everywhere; also the fallback priority without a selected default.
 export const TUI_AGENT_AUTO_PICK_ORDER = [
   'claude',
   'claude-agent-teams',
   'openclaude',
   'codex',
+  'antigravity',
   'grok',
   'copilot',
   'opencode2',
   'opencode',
   'mimo-code',
+  'minimax-code',
   'ante',
   'trae',
   'muse',
@@ -42,7 +44,6 @@ export const TUI_AGENT_AUTO_PICK_ORDER = [
   'pi',
   'omp',
   'prime-agent',
-  'antigravity',
   'gemini',
   'aider',
   'goose',

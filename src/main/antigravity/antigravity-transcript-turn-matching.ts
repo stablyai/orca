@@ -7,8 +7,7 @@ import { compareAgentJournalItems } from '../../shared/agent-session/journal/age
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type {
   AgentJournalItemBody,
-  AgentJournalRenderItem,
-  AgentJournalTurnLifecycle
+  AgentJournalRenderItem
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionHistoryJournal } from '../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import {
@@ -61,13 +60,14 @@ export type AntigravityJournalTurn = {
   userTextLength: number
   userTextEmpty: boolean
   hasNonText: boolean
-  turnOutcomeUnsettled: boolean
   importedOnly: boolean
   hasAssistText: boolean
   assistTextDigest: string | null
   startPosition: PositionedJournalItem
   endPosition: PositionedJournalItem
   turnItemIds: Set<string>
+  /** Sent during another message's turn and never replied to: agy may not have recorded it yet. */
+  unansweredSteer: boolean
 }
 
 function antigravityUserPromptsMatch(
@@ -127,8 +127,8 @@ function antigravityAssistantsMatch(
 
 /**
  * Computes the kept turn prefix. Rewinds start at the first prompt mismatch or transcript
- * shortfall; assistant-text drift alone only backs up across a trailing unsettled or
- * imported-only suffix and never sacrifices any later native turn.
+ * shortfall; assistant-text drift alone only backs up across a trailing imported-only
+ * suffix and never sacrifices any native turn (settled or unsettled).
  */
 export function findAntigravityReconcileMatchedPrefix(
   journalTurns: readonly AntigravityJournalTurn[],
@@ -146,22 +146,39 @@ export function findAntigravityReconcileMatchedPrefix(
   let rewindTo = matchedPrefix
   while (candidate > 0) {
     const turn = journalTurns[candidate - 1]!
-    if (!turn.turnOutcomeUnsettled && !turn.importedOnly) {
+    if (!turn.importedOnly) {
       break
     }
     if (!antigravityAssistantsMatch(turn, transcriptTurns[candidate - 1]!)) {
       rewindTo = candidate - 1
-    }
-    if (!turn.importedOnly) {
-      break
     }
     candidate--
   }
   return rewindTo
 }
 
-export function isAntigravityTurnUnsettled(turn: AgentJournalTurnLifecycle | null): boolean {
-  return turn !== null && (turn.state !== 'completed' || turn.outcome !== 'success')
+/** Leaves out steers agy has not recorded, since their absence from the transcript is not a rewind. */
+export function withoutUnrecordedAntigravitySteers(
+  journalTurns: readonly AntigravityJournalTurn[],
+  transcriptTurns: readonly AntigravityTranscriptTurn[]
+): readonly AntigravityJournalTurn[] {
+  const rewound = (turns: readonly AntigravityJournalTurn[]): number =>
+    turns.length - findAntigravityReconcileMatchedPrefix(turns, transcriptTurns)
+  const steers = journalTurns.filter((turn) => turn.unansweredSteer)
+  let kept = journalTurns
+  let keptRewound = steers.length > 0 ? rewound(kept) : 0
+  for (const steer of steers) {
+    if (keptRewound === 0) {
+      return kept
+    }
+    const without = kept.filter((turn) => turn !== steer)
+    const withoutRewound = rewound(without)
+    if (withoutRewound < keptRewound) {
+      kept = without
+      keptRewound = withoutRewound
+    }
+  }
+  return kept
 }
 
 export function isContinuedOutsideDivider(body: AgentJournalItemBody): boolean {

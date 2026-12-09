@@ -74,8 +74,15 @@ export function returnBotItemHeldAnswer(
 /** Why an answer was kept back: the held answers with it would pass one comment's limit. */
 export function botItemHeldAnswersLimitNotice(
   t: Translate,
-  { kind, max }: BotItemHeldAnswersLimit
+  { kind, max, alone }: BotItemHeldAnswersLimit
 ): string {
+  if (kind === 'text' && alone) {
+    return t(
+      'bots.items.commentTextLimit',
+      'A comment takes up to {{max}} characters. Shorten it and try again.',
+      { max }
+    )
+  }
   if (kind === 'text') {
     return t(
       'bots.items.ask.heldTextLimit',

@@ -1,5 +1,7 @@
 // Keyed subscriber registry for the turn-completion feed: session-scoped listeners never hear unrelated chats.
 
+import type { ChatStateReader } from './chat-turn-running'
+import type { AgentSessionTurnCompletionEvent } from '../../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import type {
   AgentSessionAttentionEdge,
   StructuredAttentionState
@@ -8,7 +10,25 @@ import {
   hearsTurnCompletionEdge,
   type TurnCompletionAudience
 } from './structured-agent-session-turn-completion-audience'
-import type { StructuredAgentSessionTurnCompletionSubscriber } from './structured-agent-session-turn-completion-feed'
+
+export type StructuredAgentSessionTurnCompletionSubscriber = {
+  id: string
+  /** When set, only this session's completions, prompts and callbacks reach this subscriber. */
+  sessionId?: string
+  emit: (event: AgentSessionTurnCompletionEvent) => void
+  /** Older clients misread prompt arms, so delivery requires opt-in. */
+  includePrompts?: boolean
+  /** Also hears an end live work holds, when it ends, and not again when it is announced. */
+  includeHeld?: boolean
+  /** In-process reconciliation on restore and prompt removal. */
+  onState?: (state: StructuredAttentionState) => void
+  /** The session closed; a turn it was running ends with no completion. */
+  onClosed?: (sessionId: string) => void
+  /** Every status observation, before any filtering: whether its lead turn runs now. */
+  onObserved?: (sessionId: string, running: boolean) => void
+  /** Given a reader of a chat's status as its journal stands now (null when not loaded here). */
+  readsState?: (read: ChatStateReader) => void
+}
 
 export class TurnCompletionSubscriberRegistry {
   /** Host-wide subscribers (no `sessionId` filter). */

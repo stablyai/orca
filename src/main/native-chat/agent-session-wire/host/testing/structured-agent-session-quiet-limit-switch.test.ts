@@ -1,0 +1,348 @@
+import { expect, it } from 'vitest'
+import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
+import { agentJournalItemKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { selectStructuredAgentSettledTurns } from '../../../../../shared/agent-session/view/structured-agent-session-turn-timing'
+import type { AgentSessionTurnCompletionEvent } from '../../../../../shared/agent-session/view/agent-session-turn-completion-wire'
+import type {
+  AutomaticSwitchAdapter,
+  AutomaticSwitchProvider
+} from '../../../../providers/accounts/automatic-switch-adapter'
+import { readTestJournalSnapshot } from '../../../agent-session-journal/journal-observation.test-support'
+import {
+  HOST_TEST_NOW as NOW,
+  HOST_TEST_SESSION as SESSION
+} from './structured-agent-session-host-test-data.test-fixture'
+import { createQueuedMessageTestRig } from './structured-agent-session-queued-message-rig.test-fixture'
+import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+
+const RESET = NOW + 60 * 60_000
+
+async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
+  const home =
+    agent === 'claude'
+      ? { variable: 'CLAUDE_CONFIG_DIR', path: '/tmp/orca-quiet-claude' }
+      : { variable: 'CODEX_HOME', path: '/tmp/orca-quiet-codex' }
+  let after = 0
+  let asleep = false
+  let idle = true
+  let stateVersion = 'v0'
+  let switchHandler: AutomaticSwitchAdapter['switch'] = async () => undefined
+  const adapter: AutomaticSwitchAdapter = {
+    provider: agent,
+    label: agent === 'claude' ? 'Claude' : 'Codex',
+    after: () => after,
+    idle: () => idle,
+    stateKey: () => stateVersion,
+    switch: (request) => switchHandler(request)
+  }
+  const rig = await createQueuedMessageTestRig({
+    ...(agent === 'claude' ? { agent: 'claude' as const } : {}),
+    attach: { accountHome: home },
+    acquiredAccountHome: () => home,
+    now: () => NOW + 1000,
+    usageLimitAutoContinue: {
+      isAccountSwitchingEnabled: () => true,
+      isEnabled: () => true,
+      isWorkspaceAsleep: () => asleep,
+      subscribe: () => () => {},
+      automaticSwitchAdapters: new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
+        [agent, adapter]
+      ])
+    }
+  })
+
+  await eventually(() =>
+    expect(rig.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+  )
+  await rig.host.setSessionTabVisibility(SESSION, true)
+  const { journal } = await rig.host.conversation(SESSION)
+
+  // Baseline the completion feed on an active turn before testing usage-limit edges.
+  const completions: { turnId: string; outcome: string }[] = []
+  rig.host.subscribeTurnCompletions({
+    id: 'test-subscriber',
+    includePrompts: true,
+    emit: (event: AgentSessionTurnCompletionEvent) => {
+      if (event.type === 'completion') {
+        completions.push({
+          turnId: event.completion.turnId,
+          outcome: event.completion.outcome
+        })
+      }
+    }
+  })
+
+  const fence = () => rig.store.getRecord(SESSION)!.lease.runtimeFence
+  const startTurn = async (name: string) => {
+    await journal.appendItem(
+      { provider: 'orca', clientMessageId: name },
+      { kind: 'turn', turnId: name, providerTurnId: name, state: 'running', startedAt: NOW },
+      { fence: fence(), turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    rig.host.collaboratorsForTests().clientDelivery.publishJournal(SESSION, journal)
+    await rig.host.collaboratorsForTests().clientDelivery.drainStatusWrites()
+  }
+
+  const failWithUsageLimit = async (name: string, at: number) => {
+    const turn = { provider: 'orca' as const, clientMessageId: name }
+    const turnItemId = agentJournalItemKey(turn)
+    // Status row lands before turn completion, matching real provider failure commits.
+    await journal.appendItem(
+      { provider: 'orca', clientMessageId: `${name}-limit` },
+      {
+        kind: 'status',
+        tone: 'warning',
+        ...agentSessionFailureWords(
+          agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt: RESET } }),
+          { surface: 'row' }
+        )
+      },
+      { fence: fence(), turnScope: { kind: 'turn', turnItemId } }
+    )
+    await journal.appendItem(
+      turn,
+      {
+        kind: 'turn',
+        turnId: name,
+        providerTurnId: name,
+        state: 'completed',
+        outcome: 'failure',
+        startedAt: at,
+        completedAt: at
+      },
+      { fence: fence(), turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    rig.host.collaboratorsForTests().clientDelivery.publishJournal(SESSION, journal)
+    await rig.host.collaboratorsForTests().clientDelivery.drainStatusWrites()
+    return turnItemId
+  }
+
+  return {
+    rig,
+    journal,
+    completions,
+    fence,
+    startTurn,
+    failWithUsageLimit,
+    setAfter: (v: number) => void (after = v),
+    setAsleep: (v: boolean) => void (asleep = v),
+    setIdle: (v: boolean) => void (idle = v),
+    bumpState: () => void (stateVersion += '+'),
+    setSwitch: (fn: typeof switchHandler) => void (switchHandler = fn)
+  }
+}
+
+for (const agent of ['claude', 'codex'] as const) {
+  it(`stays silent on moved switch and announces on stays, switching off, or left candidates (${agent})`, async () => {
+    const ctx = await setupQuietSwitchRig(agent)
+    try {
+      // 1. Successful switch ('moved'): silent on feed, 'moved' for awaitLimitSwitch, "Moved to" note written.
+      let releaseMove!: () => void
+      const moveGate = new Promise<void>((r) => (releaseMove = r))
+      ctx.setSwitch(async ({ cuts }) => {
+        await moveGate
+        return { ...cuts[0], movedTo: 'next@example.test', handled: cuts }
+      })
+      await ctx.startTurn('turn-moved')
+      const movedTurnId = await ctx.failWithUsageLimit('turn-moved', NOW + 10)
+      const movedPromise = ctx.rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, movedTurnId)
+      expect(ctx.completions).toEqual([])
+      releaseMove()
+      expect(await movedPromise).toBe('moved')
+      await ctx.rig.host.usageLimitContinue.tick()
+      // Continuation runs: still zero failure completions.
+      await ctx.startTurn('turn-after-move')
+      expect(ctx.completions).toEqual([])
+      const movedNotes = (await readTestJournalSnapshot(ctx.journal)).items
+        .map((item) => (item.body.kind === 'status' ? item.body.text : ''))
+        .filter((text) => text.includes('Moved to next@example.test.'))
+      expect(movedNotes).toHaveLength(1)
+
+      // 2. Failed switch ('stays'): held until sweep settles, then announces the exact failure once.
+      ctx.bumpState()
+      let releaseStays!: () => void
+      const staysGate = new Promise<void>((resolve) => {
+        releaseStays = resolve
+      })
+      ctx.setSwitch(async ({ cuts }) => {
+        await staysGate
+        return { reasons: [{ cut: cuts[0], reason: 'no-other-account' }] }
+      })
+      await ctx.startTurn('turn-stays')
+      const staysTurnId = await ctx.failWithUsageLimit('turn-stays', NOW + 20)
+      const staysPromise = ctx.rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, staysTurnId)
+      expect(ctx.completions).toEqual([])
+      releaseStays()
+      expect(await staysPromise).toBe('stays')
+      await eventually(() =>
+        expect(ctx.completions).toEqual([{ turnId: 'turn-stays', outcome: 'failure' }])
+      )
+
+      // 3. Held cut deferred while adapter is busy, then leaves candidates (workspace sleeps): reconciled to 'stays'.
+      ctx.completions.length = 0
+      ctx.bumpState()
+      ctx.setIdle(false)
+      ctx.setSwitch(async () => {
+        throw new Error('switch should not run while workspace is asleep')
+      })
+      await ctx.startTurn('turn-slept')
+      const sleptTurnId = await ctx.failWithUsageLimit('turn-slept', NOW + 30)
+      const sleptPromise = ctx.rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, sleptTurnId)
+      await ctx.rig.host.usageLimitContinue.tick()
+      expect(ctx.completions).toEqual([])
+      // Workspace sleeps before the adapter becomes idle; next pass reconciles the hold to 'stays'.
+      ctx.setAsleep(true)
+      ctx.setIdle(true)
+      await ctx.rig.host.usageLimitContinue.tick()
+      expect(await sleptPromise).toBe('stays')
+      await eventually(() =>
+        expect(ctx.completions).toEqual([{ turnId: 'turn-slept', outcome: 'failure' }])
+      )
+
+      // 4. Switching off: announces immediately in the same observe, awaitLimitSwitch returns null.
+      ctx.completions.length = 0
+      ctx.setAsleep(false)
+      ctx.setAfter(Number.POSITIVE_INFINITY)
+      await ctx.startTurn('turn-off')
+      const offTurnId = await ctx.failWithUsageLimit('turn-off', NOW + 40)
+      expect(await ctx.rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, offTurnId)).toBeNull()
+      expect(ctx.completions).toEqual([{ turnId: 'turn-off', outcome: 'failure' }])
+    } finally {
+      await ctx.rig.dispose()
+    }
+  })
+}
+
+it('does not prematurely release a cut held mid-tick before rerun can switch it', async () => {
+  const ctx = await setupQuietSwitchRig('claude')
+  try {
+    let firstStarted!: () => void
+    const firstEntered = new Promise<void>((resolve) => {
+      firstStarted = resolve
+    })
+    let releaseFirst!: () => void
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve
+    })
+    let calls = 0
+    ctx.setSwitch(async ({ cuts }) => {
+      calls += 1
+      if (calls === 1) {
+        firstStarted()
+        await firstGate
+        return { ...cuts[0], movedTo: 'acct-2@example.test', handled: cuts }
+      }
+      return { ...cuts[0], movedTo: 'acct-3@example.test', handled: cuts }
+    })
+
+    await ctx.startTurn('turn-first')
+    await ctx.failWithUsageLimit('turn-first', NOW + 10)
+    await firstEntered
+
+    // While tick 1 is suspended in adapter.switch, a new chain-0 cut arrives and registers a hold.
+    ctx.bumpState()
+    await ctx.startTurn('turn-between')
+    await ctx.startTurn('turn-mid-tick')
+    const midTurnId = await ctx.failWithUsageLimit('turn-mid-tick', NOW + 20)
+    const midCut = await ctx.rig.host
+      .collaboratorsForTests()
+      .clientDelivery.readUsageLimitCut(SESSION, true)
+    expect(midCut).toMatchObject({ turnItemId: midTurnId, chain: 0 })
+    const midPromise = ctx.rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, midTurnId)
+    releaseFirst()
+
+    expect(await midPromise).toBe('moved')
+    expect(ctx.completions).toEqual([])
+  } finally {
+    await ctx.rig.dispose()
+  }
+})
+
+it('resolves an in-flight committed switch to moved even if switching turns off mid-pass', async () => {
+  const ctx = await setupQuietSwitchRig('claude')
+  try {
+    let switchEntered!: () => void
+    const entered = new Promise<void>((r) => (switchEntered = r))
+    let releaseSwitch!: () => void
+    const gate = new Promise<void>((r) => (releaseSwitch = r))
+    ctx.setSwitch(async ({ cuts }) => {
+      switchEntered()
+      await gate
+      return { ...cuts[0], movedTo: 'next@example.test', handled: cuts }
+    })
+
+    await ctx.startTurn('turn-commit-race')
+    const turnId = await ctx.failWithUsageLimit('turn-commit-race', NOW + 10)
+    await entered
+    const verdictPromise = ctx.rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, turnId)
+
+    // Turn switching off while adapter.switch is in flight; the committed move still wins.
+    ctx.setAfter(Number.POSITIVE_INFINITY)
+    void ctx.rig.host.usageLimitContinue.tick()
+    releaseSwitch()
+
+    expect(await verdictPromise).toBe('moved')
+    expect(ctx.completions).toEqual([])
+  } finally {
+    await ctx.rig.dispose()
+  }
+})
+
+it('keeps published status working while switching, folds Failed after into Moved to, and restores failure on stays', async () => {
+  const userKey = (id: string) => agentJournalItemKey({ provider: 'orca', clientMessageId: id })
+  const ctx = await setupQuietSwitchRig('claude')
+  const addUser = (id: string) =>
+    ctx.rig.journal().appendItem(
+      { provider: 'orca', clientMessageId: id },
+      { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'check files' }] },
+      {
+        fence: ctx.rig.store.getRecord(SESSION)!.lease.runtimeFence,
+        turnScope: AGENT_JOURNAL_THREAD_SCOPE
+      }
+    )
+  try {
+    let releaseSwitch!: () => void
+    const gate = new Promise<void>((r) => (releaseSwitch = r))
+    ctx.setSwitch(async ({ cuts }) => {
+      await gate
+      return { ...cuts[0], movedTo: 'next@example.test', handled: cuts }
+    })
+    await addUser('user-silent')
+    await ctx.startTurn('turn-silent')
+    const turnId = await ctx.failWithUsageLimit('turn-silent', NOW + 10)
+    await eventually(() => {
+      const s = ctx.rig.host.readStatusSummary(SESSION)
+      expect(s?.status).toBe('working')
+      expect(s?.turnOutcome ?? s?.usageLimitContinue).toBeUndefined()
+    })
+    const verdict = ctx.rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, turnId)
+    releaseSwitch()
+    expect(await verdict).toBe('moved')
+    await eventually(async () => {
+      const { items } = await readTestJournalSnapshot(ctx.rig.journal())
+      expect(selectStructuredAgentSettledTurns(items).get(userKey('user-silent'))).toBeNull()
+    })
+    ctx.bumpState()
+    ctx.setSwitch(async ({ cuts }) => ({ reasons: [{ cut: cuts[0], reason: 'no-other-account' }] }))
+    await addUser('user-stays')
+    await ctx.startTurn('turn-stays')
+    const staysTurnId = await ctx.failWithUsageLimit('turn-stays', NOW + 20)
+    expect(await ctx.rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, staysTurnId)).toBe(
+      'stays'
+    )
+    await eventually(() =>
+      expect(ctx.rig.host.readStatusSummary(SESSION)).toMatchObject({
+        status: 'idle',
+        turnOutcome: 'failure'
+      })
+    )
+    const { items } = await readTestJournalSnapshot(ctx.rig.journal())
+    expect(selectStructuredAgentSettledTurns(items).get(userKey('user-stays'))?.verdict).toBe(
+      'failure'
+    )
+  } finally {
+    await ctx.rig.dispose()
+  }
+})

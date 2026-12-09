@@ -1,6 +1,5 @@
 import React from 'react'
 import { CircleX } from 'lucide-react'
-import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { cn } from '@/lib/class-names'
@@ -90,13 +89,10 @@ export function WorktreeCardStatusPill({ signal }: { signal: PillSignal }): Reac
           : 'bg-destructive/15 text-destructive'
       )}
     >
-      {signal.kind === 'needs' ? (
-        // Same question glyph tabs, the dashboard and kanban use for an agent waiting on you.
-        <AgentQuestionIcon className="size-2.5 shrink-0" />
-      ) : (
+      {signal.kind === 'failed' ? (
         // A crossed circle, not a red dot, so failed never reads like the blue unread dot.
         <CircleX className="size-2.5 shrink-0" aria-hidden="true" />
-      )}
+      ) : null}
       {signal.kind === 'failed'
         ? t('sidebar.cardSlot.failed', 'Failed')
         : signal.count > 1

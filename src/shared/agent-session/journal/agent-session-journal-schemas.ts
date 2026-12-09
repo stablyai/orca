@@ -253,14 +253,17 @@ const KnownItemBody = z.discriminatedUnion('kind', [
       })
       .optional(),
     harnessSwitch: StatusRowSchemas.AgentJournalHarnessSwitchSchema.optional(),
-    compaction: StatusRowSchemas.AgentJournalCompactionTokensSchema.optional()
+    compaction: StatusRowSchemas.AgentJournalCompactionTokensSchema.optional(),
+    liveRetryShown: z.literal(true).optional(),
+    ciResultAt: z.number().int().nonnegative().optional()
   }),
   z.object({
     kind: z.literal('turn'),
     ...TurnLifecycleFields,
     steered: z.literal(true).optional(),
     contextUsage: AgentSessionContextUsageSchema.optional(),
-    providerTurnId: z.string().min(1).optional()
+    providerTurnId: z.string().min(1).optional(),
+    originTurnItemId: z.string().min(1).optional()
   }),
   ...BOT_JOURNAL_ITEM_BODIES
 ])

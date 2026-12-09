@@ -13,6 +13,7 @@ import {
   runPtySpawnHealthProbe
 } from './spawn-preflight'
 import { createDaemonPtySubprocessHandle } from './subprocess-handle'
+import { windowsAttemptStartupCommand } from '../../providers/shell-launch/windows/shell-fallback-chain'
 import { noteTerminalRuntimeReleaseUser } from '../../node-runtime/managed-runtime-release-users'
 import type { StartupCommandDelivery } from '../../../shared/agent-launch/startup/codex-startup-delivery'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
@@ -34,7 +35,6 @@ export type PtySubprocessOptions = {
   terminalShellArgs?: string[]
   terminalWindowsWslDistro?: string | null
   terminalWindowsPowerShellImplementation?: 'auto' | 'powershell.exe' | 'pwsh.exe'
-  useRustPtyHost?: boolean
   onCreationDisposition?: (disposition: PtyCreationDisposition) => void
   assertCreateAllowed?: () => void
   isCanceled?: () => boolean
@@ -80,7 +80,6 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
       validationCwd: launch.validationCwd,
       cwdWasExplicit: opts.cwd !== undefined,
       sessionId: opts.sessionId,
-      ...(opts.useRustPtyHost === true ? { useRustPtyHost: true } : {}),
       ...(opts.cancelSignal ? { signal: opts.cancelSignal } : {})
     })
     if (opts.isCanceled?.()) {
@@ -104,7 +103,6 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
         primaryArgsRespawnSafe:
           !launch.startupCommandDeliveredInShellArgs && !opts.terminalShellArgs?.length,
         onMacosTccSpawnStrategy: opts.onMacosTccSpawnStrategy,
-        ...(opts.useRustPtyHost === true ? { useRustPtyHost: true } : {}),
         ...(opts.cancelSignal ? { signal: opts.cancelSignal } : {})
       })
     } catch (error) {
@@ -141,7 +139,11 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
       ...(spawned.claimStartupEvents ? { startupEvents: spawned.claimStartupEvents() } : {})
     })
     handedOffStaging = true
-    return handle
+    const startupCommand = windowsAttemptStartupCommand(
+      launch.windowsFallbackAttempts,
+      spawned.shellPath
+    )
+    return startupCommand === undefined ? handle : { ...handle, startupCommand }
   } finally {
     if (!handedOffStaging) {
       cleanupStaging?.()

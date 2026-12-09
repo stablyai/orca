@@ -52,6 +52,7 @@ async function createHost(store: Store): Promise<OrcaUninstallHost> {
       // Settle the agent-view disable so it can't rewrite the marker after cleanup deletes it.
       await getClaudeAgentViewService().reconcile(store.getSettings())
     },
+    launchSettings: store.getSettings(),
     getCliStatus: readLocalCliInstallStatus,
     removeCli: removeLocalCliRegistration,
     listHosts: () => listOrcaUninstallSshHosts(userDataPath),

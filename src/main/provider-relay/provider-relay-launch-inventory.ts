@@ -114,7 +114,8 @@ export async function placeKeptProviderRelay(
 /** Linux only (where identity probes read it back); elsewhere the start time proves identity. */
 export function keptProviderRelaySpawnToken(chatKey: string): string | null {
   const relay = listed.get(chatKey)
-  return relay && keptProviderRelayAttachable(relay.info, relay.reportsOutputEnded)
+  return relay &&
+    keptProviderRelayAttachable(relay.info, relay.reportsOutputEnded, relay.daemonInstance)
     ? (spawnTokens.get(chatKey) ?? null)
     : null
 }
@@ -192,7 +193,8 @@ export function forgetKeptProviderRelay(chatKey: string, relay: KeptProviderRela
 /** The pid of the chat's attachable kept agent, until this app reattaches it. */
 export function keptRunningProviderRelayPid(chatKey: string): number | null {
   const relay = keptProviderRelay(chatKey)
-  return relay && keptProviderRelayAttachable(relay.info, relay.reportsOutputEnded)
+  return relay &&
+    keptProviderRelayAttachable(relay.info, relay.reportsOutputEnded, relay.daemonInstance)
     ? relay.info.pid
     : null
 }
@@ -214,6 +216,8 @@ export function providerRelayKeptFromLastRun(chatKey: string): boolean {
   return (
     reattachedFromLastRun.has(chatKey) ||
     providerRelayRunUnknown(chatKey) ||
-    (relay !== undefined && keptProviderRelayOutstanding(relay.info))
+    (relay !== undefined &&
+      (keptProviderRelayOutstanding(relay.info) ||
+        keptProviderRelayAttachable(relay.info, relay.reportsOutputEnded, relay.daemonInstance)))
   )
 }

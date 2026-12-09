@@ -24,7 +24,6 @@ export type CompactRootJournalItem =
       sequenceIndex: number
       turnId: string
       userItemId?: string
-      unsettled: boolean
       commandTurn: boolean
       ownership: 'own' | 'foreign' | 'minted'
     }
@@ -49,14 +48,13 @@ type JournalTurnBuilder = {
   userItemId: string | null
   userText: string
   hasNonText: boolean
-  hasTurnRow: boolean
-  turnOutcomeUnsettled: boolean
   importedOnly: boolean
   ignoredCompact: boolean
   assistantTexts: string[]
   startPosition: PositionedJournalItem
   endPosition: PositionedJournalItem
   turnItemIds: Set<string>
+  sentMidTurn?: boolean
 }
 
 function isFoldableSelfOpenedTurn(
@@ -206,8 +204,6 @@ export async function buildAntigravityJournalTurns(input: {
         userItemId: item.itemId,
         userText: item.text,
         hasNonText: item.hasNonText,
-        hasTurnRow: associated !== undefined,
-        turnOutcomeUnsettled: associated?.unsettled ?? false,
         importedOnly: item.ownLegacyStep && associated === undefined,
         ignoredCompact,
         assistantTexts: [],
@@ -217,7 +213,11 @@ export async function buildAntigravityJournalTurns(input: {
         endPosition: associated
           ? maxJournalPosition(item, associated)
           : positionOfJournalItem(item),
-        turnItemIds: new Set<string>(associated ? [associated.itemId] : [])
+        turnItemIds: new Set<string>(associated ? [associated.itemId] : []),
+        sentMidTurn:
+          scopedCandidate?.userItemId !== undefined &&
+          scopedCandidate.userItemId !== scopedCandidate.itemId &&
+          scopedCandidate.userItemId !== item.itemId
       }
       builders.push(entry)
       if (associated) {
@@ -240,8 +240,6 @@ export async function buildAntigravityJournalTurns(input: {
           userItemId: null,
           userText: '',
           hasNonText: false,
-          hasTurnRow: scopedTurn !== undefined,
-          turnOutcomeUnsettled: scopedTurn?.unsettled ?? false,
           importedOnly: item.ownLegacyStep && !item.scopedTurnId,
           ignoredCompact: false,
           assistantTexts: [],
@@ -284,21 +282,19 @@ export async function buildAntigravityJournalTurns(input: {
         const normalizedUser = normalizeAntigravityText(entry.userText)
         const hasAssistText = joinedAssist.length > 0
         const importedOnly = entry.importedOnly && entry.turnItemIds.size === 0
-        const turnOutcomeUnsettled =
-          entry.turnOutcomeUnsettled || (!importedOnly && !entry.hasTurnRow && !hasAssistText)
         return {
           userItemId: entry.userItemId,
           userTextDigest: entry.userItemId !== null ? digestAntigravityText(normalizedUser) : null,
           userTextLength: normalizedUser.length,
           userTextEmpty: normalizedUser.length === 0,
           hasNonText: entry.hasNonText,
-          turnOutcomeUnsettled,
           importedOnly,
           hasAssistText,
           assistTextDigest: hasAssistText ? digestAntigravityText(joinedAssist) : null,
           startPosition: entry.startPosition,
           endPosition: entry.endPosition,
-          turnItemIds: entry.turnItemIds
+          turnItemIds: entry.turnItemIds,
+          unansweredSteer: entry.sentMidTurn === true && !hasAssistText
         }
       })
   }
