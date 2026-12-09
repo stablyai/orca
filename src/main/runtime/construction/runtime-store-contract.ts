@@ -114,6 +114,7 @@ export type RuntimeStore = {
   automationOwnerPrecondition?: Store['automationOwnerPrecondition']
   automationChangeSelector?: Store['automationChangeSelector']
   listAutomationRuns?: Store['listAutomationRuns']
+  isAutomationRunsStorageUnverified?: Store['isAutomationRunsStorageUnverified']
   listAutomationRunsByAutomation?: Store['listAutomationRunsByAutomation']
   listAutomationRunsPage?: Store['listAutomationRunsPage']
   createAutomation?: Store['createAutomation']

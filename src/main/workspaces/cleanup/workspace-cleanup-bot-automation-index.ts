@@ -73,6 +73,9 @@ export function buildBotAutomationIndex(store: RuntimeStore): BotAutomationIndex
     automationsById,
     getRun: (runId) => loadRunsOrThrow()?.get(runId),
     readRun: (runId) => {
+      if (store.isAutomationRunsStorageUnverified?.()) {
+        return { status: 'unverified' }
+      }
       try {
         const loaded = loadRunsOrThrow()
         return loaded ? { status: 'ok', run: loaded.get(runId) } : { status: 'unverified' }

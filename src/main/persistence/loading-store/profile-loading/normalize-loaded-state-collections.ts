@@ -14,7 +14,10 @@ import {
   backfillAutomationRunNumbers,
   pruneAutomationRuns
 } from '../../../../shared/automations/history/automation-run-retention'
-import { markLoadedAutomationRunsUnchanged } from '../automation-state/automation-runs-change-tracker'
+import {
+  markLoadedAutomationRunsMalformed,
+  markLoadedAutomationRunsUnchanged
+} from '../automation-state/automation-runs-change-tracker'
 import { repairAnsweredTogetherRun } from '../../../../shared/automations/history/automation-run-answered-together'
 import { withoutTeammateWorkspaces } from '../../window-session-write'
 import {
@@ -74,7 +77,11 @@ export function normalizeLoadedAutomationRuns(
   markNeedsSave: () => void
 ): PersistedState['automationRuns'] {
   if (!Array.isArray(parsed.automationRuns)) {
-    return []
+    const empty: PersistedState['automationRuns'] = []
+    if (parsed.automationRuns !== undefined) {
+      markLoadedAutomationRunsMalformed(empty)
+    }
+    return empty
   }
   const runs = pruneAutomationRuns(backfillAutomationRunNumbers(parsed.automationRuns))
   let changed = runs.length !== parsed.automationRuns.length

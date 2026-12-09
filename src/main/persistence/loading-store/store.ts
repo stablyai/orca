@@ -271,6 +271,10 @@ export class Store {
     return authority.quarantineDatabase(quarantineRoot, reason)
   }
 
+  isAutomationRunsStorageUnverified(): boolean {
+    return this.runtime.automationRunsChanges.isLoadUnverified()
+  }
+
   freezeWrites(): void {
     freezeProfileStateWrites(this.runtime)
   }
