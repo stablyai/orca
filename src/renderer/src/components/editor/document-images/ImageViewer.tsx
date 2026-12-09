@@ -2,8 +2,6 @@ import { Image as ImageIcon, Maximize2, RotateCcw, ZoomIn, ZoomOut } from 'lucid
 import { type JSX, Suspense, type SyntheticEvent, useMemo, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { cn } from '@/lib/class-names'
-
-const LazyPdfViewer = lazyWithRetry(() => import('../pdf/PdfViewer'))
 import type { ViewerFocusPane } from '../commands/use-viewer-pending-focus'
 import { IMAGE_VIEWER_ZOOM_STEP } from '../viewer-viewport/image-viewer-zoom'
 import type { PanZoomSize } from '../../../../../shared/document-preview/pan-zoom-view'
@@ -20,6 +18,7 @@ import {
   readSvgIntrinsicSize
 } from '../../../../../shared/file-preview/svg-document'
 
+const LazyPdfViewer = lazyWithRetry(() => import('../pdf/PdfViewer'))
 const FALLBACK_IMAGE_MIME_TYPE = 'image/png'
 const SVG_MIME_TYPE = 'image/svg+xml'
 
