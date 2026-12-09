@@ -137,7 +137,11 @@ function clipLine(line: BotRowLine): BotRowLine {
       return { ...line, place: clipPlace(line.place) }
     case 'wait':
       return { ...line, wait: { ...line.wait, label: clipBotBoardText(line.wait.label) } }
-    default:
+    case 'paused':
+    case 'permissionNeeded':
+    case 'reading':
+    case 'needYouElsewhere':
+    case 'workingElsewhere':
       return line
   }
 }
