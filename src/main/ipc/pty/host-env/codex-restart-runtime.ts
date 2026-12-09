@@ -15,7 +15,6 @@ import {
   type PrepareCodexResumeHomeArgs,
   type PreparedCodexResumeHome
 } from './codex-resume'
-
 type RuntimeCodexRestartEntry = {
   resumeOnSelectedAccount: boolean
   prepared?: PreparedCodexResumeHome | null
@@ -23,7 +22,6 @@ type RuntimeCodexRestartEntry = {
 const windowsFallbackLockProvenPtyIds = new Set<string>()
 const pendingRuntimeCodexAccountRestarts = new Map<string, RuntimeCodexRestartEntry>()
 const runtimeWindowsFallbackSpawns = new WeakSet<RuntimePtySpawnState>()
-
 export function armRuntimeCodexAccountRestart(
   paneKey: string,
   entry: RuntimeCodexRestartEntry
@@ -35,7 +33,6 @@ export function armRuntimeCodexAccountRestart(
     }
   }
 }
-
 export const takeRuntimeCodexAccountRestart = (paneKey: string | undefined) => {
   const entry = paneKey ? pendingRuntimeCodexAccountRestarts.get(paneKey) : undefined
   if (entry && paneKey) {
@@ -47,7 +44,6 @@ export const markRuntimeWindowsFallbackSpawn = (ctx: RuntimePtySpawnState): void
   void runtimeWindowsFallbackSpawns.add(ctx)
 export const takeRuntimeWindowsFallbackSpawn = (ctx: RuntimePtySpawnState): boolean =>
   runtimeWindowsFallbackSpawns.delete(ctx)
-
 export function rememberWindowsFallbackLockProvenPty(ptyId: string): void {
   windowsFallbackLockProvenPtyIds.delete(ptyId)
   windowsFallbackLockProvenPtyIds.add(ptyId)
@@ -55,7 +51,6 @@ export function rememberWindowsFallbackLockProvenPty(ptyId: string): void {
     windowsFallbackLockProvenPtyIds.delete(windowsFallbackLockProvenPtyIds.values().next().value!)
   }
 }
-
 export async function readCodexRestartOwner(ptyId: string) {
   const provider = tryGetProviderForPty(ptyId)
   const incarnation = ptyIncarnationById.get(ptyId)
@@ -71,7 +66,6 @@ export async function readCodexRestartOwner(ptyId: string) {
       : provider?.hasProvenWslPty?.(ptyId, incarnation) === true)
   return { record, isCurrent, wsl }
 }
-
 export async function prepareWindowsCodexAccountRestart(args: {
   replacesPtyId: string
   resumeProviderSession: AgentProviderSessionMetadata | undefined
@@ -150,7 +144,6 @@ export async function prepareWindowsCodexAccountRestart(args: {
       : error
   }
 }
-
 export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends string>(args: {
   ptyController: RuntimePtyController
   useCodexAccountPrep: boolean

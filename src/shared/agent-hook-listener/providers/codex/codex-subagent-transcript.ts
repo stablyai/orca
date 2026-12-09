@@ -165,11 +165,9 @@ export function applyCodexParentTranscript(
     changed = true
     const turnEnd = readTurnEnd(recordValue, state.rateLimits)
     if (turnEnd) {
-      state.turnEnds.delete(turnEnd.turnId)
-      state.turnEnds.set(turnEnd.turnId, {
-        end: turnEnd.end,
-        ...(turnEnd.failure ? { failure: turnEnd.failure } : {})
-      })
+      const { turnId, ...tracked } = turnEnd
+      state.turnEnds.delete(turnId)
+      state.turnEnds.set(turnId, tracked)
       const oldest = state.turnEnds.keys().next()
       if (state.turnEnds.size > MAX_TRACKED_TURN_ENDS && !oldest.done) {
         state.turnEnds.delete(oldest.value)

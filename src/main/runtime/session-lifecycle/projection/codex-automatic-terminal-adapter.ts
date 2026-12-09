@@ -53,10 +53,6 @@ export function createCodexAutomaticTerminalAdapter(
     }
     return { agent: 'codex', pty, paneKey, session, ...(!session && { cannotFollow: true }) }
   }
-  const lookupPaneForKey = (paneKey: string) => {
-    const pty = rt.getPtyRecordForPaneKey?.(paneKey)
-    return pty ? codexPaneOf(pty) : null
-  }
   const settings = () => rt.store()?.getSettings() ?? {}
   return {
     agents: ['codex'],
@@ -77,14 +73,14 @@ export function createCodexAutomaticTerminalAdapter(
     get paneForKey() {
       return rt.isCodexPaneAccountsWarm && !rt.isCodexPaneAccountsWarm()
         ? undefined
-        : lookupPaneForKey
+        : (paneKey: string) => {
+            const pty = rt.getPtyRecordForPaneKey?.(paneKey)
+            return pty ? codexPaneOf(pty) : null
+          }
     },
     panes: async () => {
       await rt.warmCodexPaneAccounts?.()
-      return rt
-        .snapshotAgyHostPtys()
-        .map(codexPaneOf)
-        .filter((pane): pane is AutomaticSwitchTerminalPane => pane !== null)
+      return rt.snapshotAgyHostPtys().flatMap((pty) => codexPaneOf(pty) ?? [])
     },
     paneAccount: (pane) => {
       const record = rt.codexPaneAccount(pane.pty.ptyId)

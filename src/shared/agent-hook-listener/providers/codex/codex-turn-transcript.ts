@@ -108,14 +108,9 @@ export function codexRolloutRateLimitResetsAt(
     (w): w is CodexRolloutRateLimitWindow =>
       w != null && (typeof w.resetsAt !== 'number' || w.resetsAt * 1000 > referenceNow)
   )
-  const liveAtLimit = live.filter((w) => w.usedPercent >= 100)
-  const fullest = live.length > 0 ? Math.max(...live.map((w) => w.usedPercent)) : -1
-  const spent =
-    liveAtLimit.length > 0
-      ? liveAtLimit
-      : fullest >= NEARLY_SPENT_PERCENT
-        ? live.filter((w) => w.usedPercent >= fullest)
-        : []
+  const fullest = Math.max(-1, ...live.map((w) => w.usedPercent))
+  const threshold = fullest >= 100 ? 100 : fullest >= NEARLY_SPENT_PERCENT ? fullest : Infinity
+  const spent = live.filter((w) => w.usedPercent >= threshold)
   const resets = spent.flatMap((w) => (typeof w.resetsAt === 'number' ? [w.resetsAt * 1000] : []))
   return resets.length > 0 && resets.length === spent.length ? Math.max(...resets) : undefined
 }
@@ -142,10 +137,7 @@ export function readTurnEnd(
   if (!error) {
     return { turnId, end: 'failed' }
   }
-  const message =
-    typeof errorObj?.message === 'string' && errorObj.message.trim()
-      ? errorObj.message.trim()
-      : undefined
+  const message = typeof errorObj?.message === 'string' ? errorObj.message.trim() : ''
   const recordTime =
     typeof recordValue.timestamp === 'string' ? Date.parse(recordValue.timestamp) : Number.NaN
   const resetsAt =
