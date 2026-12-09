@@ -211,6 +211,8 @@ export function createRateLimitsApi(): NonNullable<Partial<PreloadApi>['rateLimi
     refreshOpenCodeGo: () => readRateLimits(true, 'opencode-go'),
     refreshZcode: () => readRateLimits(true, 'zcode'),
     refreshDeepSeek: () => readRateLimits(true, 'deepseek'),
+    // Web client keeps server-owned usage; a manual refresh reuses the shared server slot.
+    refreshOllama: refresh,
     refreshAntigravity: () => readRateLimits(true),
     // Why: the server's snapshot is its own fetch target, never a WSL distro's, so fail closed (#42644).
     readUsageForRuntimeTarget: async () => null,

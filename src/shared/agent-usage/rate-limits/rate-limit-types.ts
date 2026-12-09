@@ -14,6 +14,15 @@ export type RateLimitWindow = {
 
 export type ProviderRateLimitStatus = 'idle' | 'fetching' | 'ok' | 'error' | 'unavailable'
 
+export type OllamaUsageTotals = {
+  spentUsd: number | null
+  requestCount: number | null
+  inputTokens: number | null
+  cachedInputTokens: number | null
+  outputTokens: number | null
+  purchasedBalanceUsd: number | null
+}
+
 type ExtraUsageBalanceBase = {
   enabled: boolean
   disabledReason: string | null
@@ -137,6 +146,7 @@ export type ProviderRateLimits = {
     | 'zcode'
     | 'muse'
     | 'deepseek'
+    | 'ollama'
   /** 5-hour session window, null if not available. */
   session: RateLimitWindow | null
   /** 7-day weekly window, null if not available. */
@@ -174,6 +184,7 @@ export type ProviderRateLimits = {
   error: string | null
   status: ProviderRateLimitStatus
   usageMetadata?: UsageRateLimitMetadata
+  ollamaUsageTotals?: OllamaUsageTotals
 }
 
 export type CodexRateLimitResetOutcome = 'reset' | 'nothingToReset' | 'noCredit' | 'alreadyRedeemed'
@@ -259,6 +270,7 @@ export type RateLimitState = {
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
   deepseek: ProviderRateLimits | null
+  ollama: ProviderRateLimits | null
   /** Cookie is stored outside GlobalSettings; this durable flag keeps MiniMax visible across reloads/snapshot refreshes. */
   minimaxCookieConfigured: boolean
   /** Expose API-key presence only; main retains the secret. Combined with cookie presence, keeps MiniMax visible across reloads. */
@@ -275,6 +287,8 @@ export type RateLimitState = {
   zcodePlanApiKeyConfigured?: boolean
   /** Expose DeepSeek API key presence (saved or env) only; retain secret in main and keep DeepSeek visible across reloads. */
   deepseekApiKeyConfigured?: boolean
+  /** Expose Ollama cloud key presence only; retain the secret in main. */
+  ollamaApiKeyConfigured?: boolean
   claudeTarget: RateLimitRuntimeTarget
   codexTarget: RateLimitRuntimeTarget
   antigravityTarget?: RateLimitRuntimeTarget

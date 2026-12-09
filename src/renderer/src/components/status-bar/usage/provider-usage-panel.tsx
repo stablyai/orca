@@ -9,6 +9,7 @@ import {
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
+import { OllamaIcon } from '../accounts/provider-icons'
 import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
 import {
   formatResetCreditsAvailableLabel,
@@ -109,6 +110,9 @@ export function ProviderIcon({
   }
   if (provider === 'deepseek') {
     return <AgentIcon agent="dsh" size={size} />
+  }
+  if (provider === 'ollama') {
+    return <OllamaIcon size={size} />
   }
   const agent = AGENT_ICON_PROVIDERS.find((entry) => entry === provider)
   if (agent) {

@@ -3,6 +3,7 @@ import { hasMiniMaxSessionCookie } from '../../minimax/minimax-cookie-store'
 import { hasMiniMaxApiKey } from '../../minimax/minimax-api-key-store'
 import { hasZcodePlanApiKey } from '../../zcode/zcode-plan-api-key-store'
 import { hasDeepSeekApiKey } from '../../deepseek/deepseek-api-key-store'
+import { hasOllamaCloudApiKey, hasOllamaCloudApiKeyAsync } from '../../ollama/ollama-cloud-api-key-store'
 import { RateLimitServiceTargetUsageRead } from './service-target-usage-read'
 import {
   type CodexAccountSelectionTarget,
@@ -255,6 +256,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
 
   start(options: { fetchImmediately?: boolean } = {}): void {
     this.publicationStopped = false
+    void hasOllamaCloudApiKeyAsync().then(() => this.pushToRenderer())
     if (options.fetchImmediately !== false) {
       this.clearDeferredStartupRefresh()
       void this.fetchAll()
@@ -289,12 +291,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   }
 
   async getStateForAccountStream(): Promise<AccountStreamUsage> {
-    const [
-      minimaxCookieConfigured,
-      minimaxApiKeyConfigured,
-      zcodePlanApiKeyConfigured,
-      deepseekApiKeyConfigured
-    ] = await Promise.all([
+    const [minimaxCookieConfigured, minimaxApiKeyConfigured, zcodePlanApiKeyConfigured, deepseekApiKeyConfigured] = await Promise.all([
       hasMiniMaxSessionCookie(),
       hasMiniMaxApiKey(),
       hasZcodePlanApiKey(),
@@ -311,6 +308,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
         minimaxApiKeyConfigured,
         zcodePlanApiKeyConfigured,
         deepseekApiKeyConfigured,
+        ollamaApiKeyConfigured: hasOllamaCloudApiKey(),
         opencodeGoApiKeyConfigured: this.openCodeGoApiKeyConfigured,
         grokAuthConfigured: this.grokAuthConfigured,
         cursorAuthConfigured: this.cursorAuthConfigured,

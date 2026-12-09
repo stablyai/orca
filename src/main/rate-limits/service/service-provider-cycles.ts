@@ -1,5 +1,7 @@
 import { RateLimitServiceFullCycleApplication } from './service-full-cycle-application'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
+import { prepareOllamaResultPromise } from '../../ollama/ollama-usage-cycle-preparation'
+import { settleSiblingProviderResult } from './service-sibling-provider-result'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFullCycleApplication {
@@ -266,5 +268,46 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     options?: { force?: boolean; allowDisabled?: boolean }
   ): Promise<void> {
     return this.runAntigravityUsageFetchCycle(signal, options)
+  }
+
+  /** Dedicated refresh for the Ollama Accounts section. */
+  protected async runFetchOllamaOnlyCycle(signal: AbortSignal): Promise<void> {
+    if (signal.aborted) {
+      return
+    }
+    const generation = this.ollamaFetchGeneration
+    const previousState = this.state
+    this.updateState({
+      ...previousState,
+      ollama: this.withFetchingStatus(previousState.ollama, 'ollama')
+    })
+
+    let ollama: ProviderRateLimits
+    try {
+      ollama = settleSiblingProviderResult('ollama', await prepareOllamaResultPromise(signal))
+    } catch (error) {
+      ollama = {
+        provider: 'ollama',
+        session: null,
+        weekly: null,
+        updatedAt: Date.now(),
+        error: error instanceof Error ? error.message : 'Unknown error',
+        status: 'error'
+      }
+    }
+
+    if (signal.aborted || generation !== this.ollamaFetchGeneration) {
+      return
+    }
+    this.trackActiveFailureStreak('ollama', ollama)
+    this.updateState({
+      ...this.state,
+      ollama: this.applyStalePolicy(ollama, previousState.ollama)
+    })
+  }
+  invalidateOllamaCredentialState(): void {
+    this.ollamaFetchGeneration += 1
+    // Clear before an old-key fetch can return.
+    this.updateState({ ...this.state, ollama: this.withFetchingStatus(null, 'ollama') })
   }
 }

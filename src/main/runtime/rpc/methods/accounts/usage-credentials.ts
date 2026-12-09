@@ -23,6 +23,11 @@ import {
   getDeepSeekCredentialsStatus,
   saveDeepSeekApiKeyCredential
 } from '../../../../deepseek/deepseek-credential-commands'
+import {
+  clearOllamaCloudApiKeyCredential,
+  getOllamaCloudCredentialsStatus,
+  saveOllamaCloudApiKeyCredential
+} from '../../../../ollama/ollama-cloud-credential-commands'
 
 // Host pollers own these keys; replies expose presence/protection only. Hosts without pollers refuse calls (including WSL).
 // Never overwrite keys sealed by another Orca app; forgetting them is allowed.
@@ -139,6 +144,36 @@ export const USAGE_CREDENTIAL_METHODS = [
     handler: async (_, { runtime }) => {
       const rateLimits = runtime.requireUsageRateLimits()
       return clearDeepSeekApiKeyCredential(rateLimits)
+    }
+  }),
+  defineMethod({
+    name: 'accounts.ollamaCloudCredentialsStatus',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: null,
+    handler: async (_, { runtime }) => {
+      runtime.requireUsageRateLimits()
+      return getOllamaCloudCredentialsStatus()
+    }
+  }),
+  defineMethod({
+    name: 'accounts.ollamaCloudSaveApiKey',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    params: UsageCredentialApiKeyParams,
+    handler: async ({ apiKey }, { runtime }) => {
+      const rateLimits = runtime.requireUsageRateLimits()
+      return saveOllamaCloudApiKeyCredential(rateLimits, apiKey)
+    }
+  }),
+  defineMethod({
+    name: 'accounts.ollamaCloudClearApiKey',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    params: null,
+    handler: async (_, { runtime }) => {
+      const rateLimits = runtime.requireUsageRateLimits()
+      return clearOllamaCloudApiKeyCredential(rateLimits)
     }
   })
 ] as const

@@ -26,6 +26,7 @@ export type UsageProviderSettings = Pick<
   cursorAuthConfigured: boolean
   copilotAuthConfigured: boolean
   deepseekApiKeyConfigured?: boolean
+  ollamaApiKeyConfigured?: boolean
   // Derived in the status bar from PATH detection, saved accounts, or remote sign-out status.
   antigravityConfigured?: boolean
 }
@@ -43,6 +44,7 @@ type UsageProviderSnapshots = {
   copilot?: ProviderRateLimits | null
   zcode?: ProviderRateLimits | null
   muse?: ProviderRateLimits | null
+  ollama?: ProviderRateLimits | null
   deepseek?: ProviderRateLimits | null
 }
 
@@ -126,6 +128,9 @@ export function hasUsageProviderSettingsForProvider(
   if (providerId === 'deepseek') {
     return settings.deepseekApiKeyConfigured === true
   }
+  if (providerId === 'ollama') {
+    return settings.ollamaApiKeyConfigured === true
+  }
   if (providerId === 'antigravity') {
     return settings.antigravityConfigured === true
   }
@@ -200,6 +205,7 @@ export function buildStatusBarUsageSettings(options: {
     cursorAuthConfigured: rateLimits.cursorAuthConfigured,
     copilotAuthConfigured: rateLimits.copilotAuthConfigured,
     zcodePlanApiKeyConfigured: rateLimits.zcodePlanApiKeyConfigured,
+    ollamaApiKeyConfigured: rateLimits.ollamaApiKeyConfigured,
     deepseekApiKeyConfigured: rateLimits.deepseekApiKeyConfigured,
     antigravityConfigured: isAntigravityUsageConfigured({
       remoteOwned,

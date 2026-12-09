@@ -22,6 +22,7 @@ export type RateLimitSlice = {
   refreshOpenCodeGoRateLimits: () => Promise<void>
   refreshZcodeRateLimits: () => Promise<void>
   refreshDeepSeekRateLimits: () => Promise<void>
+  refreshOllamaRateLimits: () => Promise<void>
   refreshClaudeRateLimitsForTarget: (target: RateLimitRuntimeTarget) => Promise<void>
   refreshCodexRateLimitsForTarget: (target: RateLimitRuntimeTarget) => Promise<void>
   consumeCodexRateLimitResetCredit: () => Promise<CodexRateLimitResetOutcome>
@@ -137,6 +138,15 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
       set({ rateLimits: state })
     } catch (error) {
       console.error('Failed to refresh DeepSeek balance:', error)
+    }
+  },
+
+  refreshOllamaRateLimits: async () => {
+    try {
+      const state = await window.api.rateLimits.refreshOllama()
+      set({ rateLimits: state })
+    } catch (error) {
+      console.error('Failed to refresh Ollama usage:', error)
     }
   },
 

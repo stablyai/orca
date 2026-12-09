@@ -361,6 +361,8 @@ export function AccountsPane({
       deepSeekRateLimits: isRemoteAccountScope
         ? (remoteRateLimits?.deepseek ?? null)
         : deepSeekRateLimits,
+      // Ollama key must be readable on the local host; remote scope shows no section.
+      ollamaCredentialHost: isRemoteAccountScope ? null : usageCredentialHost,
       recordFeatureInteraction
     })
   ]

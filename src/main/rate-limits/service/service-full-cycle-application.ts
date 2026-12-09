@@ -2,8 +2,9 @@ import { RateLimitServiceFullCyclePreparation } from './service-full-cycle-prepa
 import { isZcodeUsageCredentialCurrent } from '../providers/zcode/zcode-usage-credentials'
 import { settleSiblingProviderResult } from './service-sibling-provider-result'
 import { hasKnownProvenanceChange } from './service-result-policy'
-import { resolveMuseCycleState, startMuseUsageFetch } from './service-muse-usage-fetch'
-import { resolveDeepSeekCycleState, startDeepSeekUsageFetch } from './service-deepseek-usage-fetch'
+import { startMuseUsageFetch } from './service-muse-usage-fetch'
+import { startDeepSeekUsageFetch } from './service-deepseek-usage-fetch'
+import { resolveMuseAndDeepseekLegs } from './service-muse-deepseek-legs'
 import { startCopilotUsageFetch } from './service-copilot-usage-fetch'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { GatedUsageProvider } from './service-types'
@@ -282,29 +283,23 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       deepseekTask.restoreIfAborted()
       return
     }
-    const muse = resolveMuseCycleState({
-      museEnabledAtStart: museEnabled,
-      museEnabledNow: this.isProviderUsageEnabled('muse'),
-      aborted: museProviderSignal.aborted,
-      settled: museSettled,
-      beforeFetch: museBeforeFetch,
-      current: this.state.muse,
+    const { muse, deepseek } = resolveMuseAndDeepseekLegs({
+      museSettled,
+      museEnabled,
+      museProviderSignalAborted: museProviderSignal.aborted,
+      museBeforeFetch,
+      museCurrent: this.state.muse,
+      deepseekProviderSignalAborted: deepseekProviderSignal.aborted,
+      deepseekCurrentGeneration: this.deepseekFetchGeneration,
+      deepseekFetch,
+      deepseekBeforeFetch,
+      deepseekCurrent: this.state.deepseek,
+      isMuseEnabledNow: this.isProviderUsageEnabled('muse'),
+      isDeepseekEnabledNow: this.isProviderUsageEnabled('deepseek'),
       hasDisabledMuseOverride: this.providerUsageGate.hasDisabledMuseOverride(),
       applyStalePolicy: (fresh, prev) => this.applyStalePolicy(fresh, prev),
-      onSettled: (reading) => this.trackActiveFailureStreak('muse', reading)
-    })
-    const deepseek = resolveDeepSeekCycleState({
-      enabledNow: this.isProviderUsageEnabled('deepseek'),
-      aborted: deepseekProviderSignal.aborted,
-      currentGeneration: this.deepseekFetchGeneration,
-      fetchGeneration: deepseekFetch.generation,
-      configChanged: deepseekFetch.configChanged,
-      skipped: deepseekFetch.skipped,
-      settled: deepseekFetch.settled,
-      beforeFetch: deepseekBeforeFetch,
-      current: this.state.deepseek,
-      applyStalePolicy: (fresh, prev) => this.applyStalePolicy(fresh, prev),
-      onSettled: (reading) => this.trackActiveFailureStreak('deepseek', reading)
+      trackActiveFailureStreak: (provider, reading) =>
+        this.trackActiveFailureStreak(provider, reading)
     })
     const copilot = copilotTask.resolve(copilotSettled)
     this.updateState({ ...this.state, muse, deepseek, copilot })

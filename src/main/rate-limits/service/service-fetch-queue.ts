@@ -204,6 +204,17 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     }
   }
 
+  protected async ollamaOnlyFetch(options?: { force?: boolean }): Promise<void> {
+    if (this.isFetching) {
+      if (options?.force) {
+        this.ollamaOnlyFetchQueued = true
+        return this.waitForFetchIdle()
+      }
+      return
+    }
+    return this.runFetchQueue((signal) => this.runFetchOllamaOnlyCycle(signal))
+  }
+
   private async runFetchQueue(first: FetchCycle): Promise<void> {
     this.isFetching = true
     try {
@@ -272,6 +283,10 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     if (this.deepseekOnlyFetchQueued) {
       this.deepseekOnlyFetchQueued = false
       return (signal) => this.runFetchDeepSeekOnlyCycle(signal, { force: true })
+    }
+    if (this.ollamaOnlyFetchQueued) {
+      this.ollamaOnlyFetchQueued = false
+      return (signal) => this.runFetchOllamaOnlyCycle(signal)
     }
     return null
   }

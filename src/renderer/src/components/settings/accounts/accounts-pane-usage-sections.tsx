@@ -12,6 +12,8 @@ import {
 import { CopilotAccountsSection } from './providers/CopilotAccountsSection'
 import { CursorAccountsSection } from './providers/CursorAccountsSection'
 import { DeepSeekAccountsSection } from './usage/DeepSeekAccountsSection'
+import { OllamaCloudAccountsSection } from '../OllamaCloudAccountsSection'
+import { getAccountsOllamaSearchEntries } from '../ollama-cloud-accounts-search'
 import { MiniMaxAccountsSection } from './usage/MiniMaxAccountsSection'
 import { ZcodePlanAccountsSection } from './usage/ZcodePlanAccountsSection'
 import type { UsageCredentialHost } from './usage/usage-credential-host'
@@ -28,6 +30,8 @@ export function renderAccountsUsageSections(options: {
   usageHostSettings: UsageHostSettingsModel
   miniMaxRateLimits: RateLimitState['minimax']
   deepSeekRateLimits: RateLimitState['deepseek']
+  /** Null when the local host has no saved Ollama key; the section shows setup instead. */
+  ollamaCredentialHost: UsageCredentialHost | null
   recordFeatureInteraction: (feature: FeatureInteractionId) => void
 }): (React.JSX.Element | null)[] {
   const {
@@ -40,6 +44,7 @@ export function renderAccountsUsageSections(options: {
     usageHostSettings,
     miniMaxRateLimits,
     deepSeekRateLimits,
+    ollamaCredentialHost,
     recordFeatureInteraction
   } = options
 
@@ -77,6 +82,10 @@ export function renderAccountsUsageSections(options: {
         hostNamed={usageCredentialHostNamed}
         deepseekRateLimits={deepSeekRateLimits}
       />
+    ) : null,
+    ollamaCredentialHost !== null &&
+    matchesSettingsSearch(searchQuery, getAccountsOllamaSearchEntries()) ? (
+      <OllamaCloudAccountsSection key={`ollama:${accountOwnerKey}`} host={ollamaCredentialHost} />
     ) : null
   ]
 }

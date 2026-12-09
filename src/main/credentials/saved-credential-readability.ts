@@ -12,6 +12,10 @@ export type SavedCredentialFile = {
   legacyRaw?: boolean
 }
 
+function isFileNotFound(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
+}
+
 // Orcad can report encryption available before its host key is loaded; probe actual use.
 function secretStoreWorks(): boolean {
   try {
@@ -38,6 +42,25 @@ export async function savedCredentialUnreadable(
     }
     return 'unreadable'
   }
+  return classifyCredentialText(file, text)
+}
+
+export async function savedCredentialUnreadableAsync(
+  file: SavedCredentialFile
+): Promise<SavedCredentialUnreadable | undefined> {
+  let text: string
+  try {
+    text = await readFile(file.path, 'utf8')
+  } catch (error) {
+    return isFileNotFound(error) ? undefined : 'unreadable'
+  }
+  return classifyCredentialText(file, text)
+}
+
+function classifyCredentialText(
+  file: SavedCredentialFile,
+  text: string
+): SavedCredentialUnreadable | undefined {
   if (!text.startsWith(file.envelopePrefix)) {
     return file.legacyRaw ? undefined : 'unreadable'
   }

@@ -26,6 +26,7 @@ import { formatScopedUsageTitle } from './usage-percentage-label'
 import { UsageDisplayToggle } from './usage-meter'
 import { DetailMetric } from './usage-roster-metrics'
 import { PrepaidBalanceRosterSummary } from './PrepaidBalanceDetails'
+import { getOllamaUsageSummary } from './usage-roster-summary'
 import { UsageRosterRowSummary } from './UsageRosterRowSummary'
 import { UsageNoteInfo } from './UsageNoteInfo'
 
@@ -57,7 +58,8 @@ export function UsageRow({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const sections = usedSections(p, t)
-  const hasUsage = sections.length > 0 || Boolean(p.prepaidBalance)
+  const ollamaUsageSummary = getOllamaUsageSummary(p, t, intlLocale)
+  const hasUsage = sections.length > 0 || ollamaUsageSummary !== null || Boolean(p.prepaidBalance)
   const name = getProviderDisplayName(p.provider)
   const plan = formatPlanLabel(p.planType, p.provider)
   // Why: Detailed lists every window below, so a top-right summary would repeat one of them.
@@ -179,6 +181,10 @@ export function UsageRow({
       ) : showDetails && p.prepaidBalance ? (
         <div className={pulseClass}>
           <PrepaidBalanceRosterSummary balance={p.prepaidBalance} />
+        </div>
+      ) : showDetails && ollamaUsageSummary !== null ? (
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pl-[30px]">
+          {ollamaUsageSummary}
         </div>
       ) : null}
     </div>

@@ -29,6 +29,7 @@ export type FetchAllCyclePrepared = {
   cursorDisabled: boolean
   zcodeConfigChanged: boolean
   zcodeGeneration: number
+  ollamaGeneration: number
   zcodeSkipped: boolean
   claudeFetchGated: boolean
   providerSignals: Record<GatedUsageProvider, AbortSignal>
@@ -43,4 +44,5 @@ export type FetchAllCyclePrepared = {
   geminiResultPromise: Promise<SettledProviderResult>
   cursorResultPromise: Promise<SettledProviderResult>
   zcodeResultPromise: Promise<SettledProviderResult>
+  ollamaResultPromise: Promise<SettledProviderResult>
 }
