@@ -8,7 +8,10 @@ import type { Bot } from '../../../../shared/bot-types'
 import { botErrorMessage } from './bot-presentation'
 
 /** Across the top of a paused bot's page until it is resumed. */
-export function BotPausedBanner({ bot }: { bot: Bot }): React.JSX.Element {
+export function BotPausedBanner({
+  bot,
+  ...rest
+}: { bot: Bot } & React.HTMLAttributes<HTMLDivElement>): React.JSX.Element {
   const t = useTranslate()
   const [resuming, setResuming] = useState(false)
   const resume = (): void => {
@@ -20,6 +23,8 @@ export function BotPausedBanner({ bot }: { bot: Bot }): React.JSX.Element {
   return (
     <div
       role="status"
+      data-bot-paused-banner=""
+      {...rest}
       className="flex shrink-0 items-center gap-2.5 border-b border-status-warning-border bg-status-warning-background py-1.5 pr-2 pl-3 text-xs"
     >
       <Pause className="size-4 shrink-0 text-status-warning" aria-hidden="true" />

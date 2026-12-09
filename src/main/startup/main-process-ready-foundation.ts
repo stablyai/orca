@@ -48,6 +48,7 @@ import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { isAgentStatusHooksEnabled } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { reportProfileStateWriteFailure } from './profile-startup/profile-state-write-failure'
 import { reportProfileStateSaveDelay } from './profile-startup/profile-state-save-delay'
+import { loadWslMappedDriveStartup } from '../wsl/filesystem/wsl-mapped-drive-startup'
 
 export async function initializeReadyFoundation(): Promise<void> {
   logStartupMilestone('app-ready')
@@ -158,11 +159,9 @@ export async function initializeReadyFoundation(): Promise<void> {
   // Why before the store loads: its pane normalization tells a moved project's retained rows from
   // a rival host's, and no handler or runtime may give a moving project a new terminal.
   // Saved drive answers first: the fence and the move prune read them and never a drive.
-  if (process.platform === 'win32') {
-    const { loadWslMappedDriveAnswers } =
-      await import('../wsl/filesystem/wsl-mapped-drive-answers-file')
-    await loadWslMappedDriveAnswers(getAppEnvironment().getPath('userData'))
-  }
+  const classifyProjectDrives = await loadWslMappedDriveStartup(
+    getAppEnvironment().getPath('userData')
+  )
   await loadWslMoveFenceAndMovedChats(getAppEnvironment().getPath('userData'))
   const profileState = await createProfileStateStoreForStartup({
     userDataPath: getProfileUserDataPath(),
@@ -186,6 +185,8 @@ export async function initializeReadyFoundation(): Promise<void> {
   state.store = store
   const nativeSettings = createStoreNativeSettingsProjection(store)
   state.nativeSettings = nativeSettings
+  // Before any scan reads a project's drive: only a known WSL-mapped letter can be gated.
+  await classifyProjectDrives(store)
   hangWatchdog?.setMenuBarIconSetting(nativeSettings.getSettings().showMenuBarIcon !== false)
   // SSH users keep ssh2 loaded before interactive use, as before #35731; others load it on first connect.
   if (store.getSshTargets().length > 0) {

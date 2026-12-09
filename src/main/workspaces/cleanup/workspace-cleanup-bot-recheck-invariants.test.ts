@@ -11,6 +11,7 @@ import type { PersistedState } from '../../../shared/orca-profiles/persisted-sta
 import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
+import { composeWorktreeId } from '../../../shared/worktree/id'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import {
   getDefaultWorkspaceCleanupRules,
@@ -40,6 +41,7 @@ import {
 import { evaluateCleanupUsageLimitWait } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-disposition'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { withSidecarSnapshotQueue } from '../../filesystem/sidecar-snapshot-file'
+import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { WorkspaceCleanupRunner } from './workspace-cleanup-runner'
 import {
   readWorkspaceCleanupRunHistory,
@@ -49,6 +51,8 @@ import {
 const NOW = 1_800_000_000_000
 const OLD_ACTIVITY = NOW - WORKSPACE_CLEANUP_RULE_GRACE_MS - 60_000
 const openDbs: { close?: () => void }[] = []
+
+installRealWorkerThreadChildProcesses()
 
 function makePR(overrides: Partial<PRInfo> = {}): PRInfo {
   return {
@@ -599,6 +603,11 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-cleanup-override-')))
     const g = (cwd: string, ...a: string[]) =>
       execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@e', ...a], { cwd })
+    // Why: the scan ids worktrees by Git's checkout spelling (C:/… under Git for Windows), not node:path's.
+    const addWorktree = (repoPath: string, branch: string, checkoutPath: string) => {
+      g(repoPath, 'worktree', 'add', '-b', branch, checkoutPath, 'main')
+      return g(checkoutPath, 'rev-parse', '--show-toplevel').toString().trimEnd()
+    }
     const snap = (cwd: string, ref: string) => {
       g(cwd, 'add', '.')
       g(cwd, 'commit', '-m', 'c')
@@ -607,25 +616,25 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
     const defaults = getDefaultWorkspaceCleanupRules()
     const merged = { ...withEveryRuleOff(defaults), merged: { enabled: true } }
     const mk = (id: string, branch: string, p: Repo['workspaceCleanupPolicy']) => {
-      const [path, wt] = [join(root, id, 'r'), join(root, id, 'w')]
+      const path = join(root, id, 'r')
       execFileSync('git', ['init', '-b', 'main', path])
       writeFileSync(join(path, '.gitignore'), '.env\n')
       snap(path, 'main')
-      g(path, 'worktree', 'add', '-b', branch, wt, 'main')
+      const wt = addWorktree(path, branch, join(root, id, 'w'))
       const repo: Repo = { id, path, displayName: id, badgeColor: '', addedAt: 0 }
       repo.workspaceCleanupPolicy = p
-      return { repo, wt, summary: makeSummary(`${id}::${wt}`, id, wt, branch) }
+      return { repo, wt, summary: makeSummary(composeWorktreeId(id, wt), id, wt, branch) }
     }
     const dateSpy = vi.spyOn(Date, 'now').mockReturnValue(NOW)
     try {
       const a = mk('a', 'feat-a', { mode: 'off' })
       const b = mk('b', 'feat-b', { mode: 'custom', rules: merged })
       writeFileSync(join(a.wt, '.env'), 'S=1\n')
-      const [botWt, botBr] = [join(root, 'a', 'bot'), 'bot/closed-pr']
-      g(a.repo.path, 'worktree', 'add', '-b', botBr, botWt, 'main')
+      const botBr = 'bot/closed-pr'
+      const botWt = addWorktree(a.repo.path, botBr, join(root, 'a', 'bot'))
       writeFileSync(join(botWt, 'f'), 'bot\n')
       snap(botWt, botBr)
-      const botWtId = `a::${botWt}`
+      const botWtId = composeWorktreeId(a.repo.id, botWt)
       const db = new OrchestrationDb(':memory:')
       openDbs.push(db)
       db.db.exec(
@@ -643,7 +652,7 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
       let worktrees = [a.summary, b.summary]
       let globalPolicy: typeof defaults = { ...merged, keepWhen: 'uncommitted' }
       const pr = (number: number, state: PRInfo['state'], fetchedAt = NOW) => ({
-        data: makePR({ number, state }),
+        data: makePR({ number, state, url: `https://github.com/org/repo-1/pull/${number}` }),
         fetchedAt
       })
       const prCache = {
