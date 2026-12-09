@@ -56,6 +56,7 @@ export type CodexSessionIndexHealSummary = {
   healedThreads: number
   missingThreads: number
   failedThreads: number
+  failedEntriesEvicted?: boolean
 }
 
 export type CodexSessionIndexHealOptions = FilterPendingCodexHealOptions & {
@@ -172,9 +173,10 @@ export async function runCodexSessionIndexHeal(
     },
     { ...options, shouldStop }
   )
+  summary.failedEntriesEvicted = Object.keys(nextFailed).length > HEAL_FAILED_STATE_MAX_ENTRIES
   let overflowRetryAt = state.overflowRetryAt
   if (!retainOverflow || overflowRetryAt === undefined) {
-    if (Object.keys(nextFailed).length > HEAL_FAILED_STATE_MAX_ENTRIES) {
+    if (summary.failedEntriesEvicted) {
       overflowRetryAt = options.hasMoreRecoveryChunks
         ? now
         : clock() + HEAL_FAILED_THREAD_RETRY_INTERVAL_MS
