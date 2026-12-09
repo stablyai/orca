@@ -3,6 +3,8 @@ import { isBackgroundTaskBlock } from '../../../shared/native-chat/native-chat-t
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { ProviderRelayCarriedWork } from '../../provider-relay/provider-relay-carried-work'
+import { policyFor } from '../../provider-relay/provider-relay-detach-policy-for'
+import { policyForDaemon } from '../../provider-relay/provider-relay-daemon-policy'
 import {
   ProviderRelayDetachedCap,
   RELAY_DETACHED_CAP_MS,
@@ -352,5 +354,42 @@ describe('OpenCode background shell tasks', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('gates start-only wake-task markers and open work by daemon providerRelayUnendableCap', () => {
+    const markers = acpRelayWorkMarkers('opencode2')
+    const droidMarkers = acpRelayWorkMarkers('droid')
+    const wakeOnlyOpen = acpRelayOpenWork({ tasks: [], wakeTasks: ['sh_1'], subagents: [] })
+    const mixedOpen = acpRelayOpenWork({
+      tasks: ['call_1'],
+      wakeTasks: ['sh_1'],
+      subagents: ['child_1']
+    })
+
+    // Pre-update daemon (v73): strips start-only wake-task markers and open work, keeps endable/markerless work.
+    const preUpdateAttach = policyForDaemon(policyFor(markers), {})
+    const preUpdateWakeOnly = policyForDaemon(policyFor(markers, wakeOnlyOpen), {})
+    const preUpdateMixed = policyForDaemon(policyFor(markers, mixedOpen), {})
+    const preUpdateDroid = policyForDaemon(
+      policyFor(droidMarkers, { task: [], subagent: [], unknown: [['subagent']] }),
+      {}
+    )
+
+    expect(preUpdateAttach.markers.some((m) => m.group === 'wake-task')).toBe(false)
+    expect(preUpdateWakeOnly.markers.some((m) => m.group === 'wake-task')).toBe(false)
+    expect(preUpdateWakeOnly.open).toEqual({ task: [], subagent: [] })
+    expect(preUpdateMixed.open).toEqual({ task: [['call_1']], subagent: [['child_1']] })
+    expect(preUpdateDroid.open).toEqual({ task: [], subagent: [], unknown: [['subagent']] })
+
+    // Current daemon (v74): advertises providerRelayUnendableCap and receives the policy unchanged.
+    const fullPolicy = policyFor(markers, wakeOnlyOpen)
+    const currentPolicy = policyForDaemon(fullPolicy, { providerRelayUnendableCap: true })
+    expect(currentPolicy).toBe(fullPolicy)
+    expect(currentPolicy.markers.some((m) => m.group === 'wake-task')).toBe(true)
+    expect(currentPolicy.open).toEqual({
+      task: [],
+      'wake-task': [['sh_1']],
+      subagent: []
+    })
   })
 })
