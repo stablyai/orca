@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import type { TuiAgent } from '../catalog/tui-agent'
 import {
   agentInstallOfferCandidates,
   isAgentMenuZeroReady,
@@ -77,21 +78,29 @@ it('detects 0-ready settled menus and filters disabled install offer candidates'
 })
 
 it('omits setup-only chats unsearched and agrees agent-for-agent with listAgentPickerEntries', () => {
-  const installed = ['claude', 'codex'] as const
-  const roster = ['claude', 'codex', 'copilot', 'goose', 'kiro', 'cline', 'qoder', 'kilo'] as const
+  const installed: TuiAgent[] = ['claude', 'codex']
+  const roster: TuiAgent[] = [
+    'claude',
+    'codex',
+    'copilot',
+    'goose',
+    'kiro',
+    'cline',
+    'qoder',
+    'kilo'
+  ]
   const rows = buildNewTabAgentMenuRows({
     settings: { agentDefaultSurface: 'chat', disabledTuiAgents: [] },
-    detectedOnHost: [...installed],
-    chatAgents: [...roster],
-    chatProgram: (agent) =>
-      installed.includes(agent as 'claude' | 'codex') ? 'available' : 'installable',
+    detectedOnHost: installed,
+    chatAgents: roster,
+    chatProgram: (agent) => (installed.includes(agent) ? 'available' : 'installable'),
     hostChatAnswer: () => 'yes',
     offerAgentSetup: true,
     hostPlatform: 'linux'
   })
   const entries = agentPickerEntriesFromRows(
     rows,
-    [...installed],
+    installed,
     () => ({ terminal: {}, structured: {} }),
     (agent) => agent,
     undefined
