@@ -18,7 +18,7 @@ import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/sh
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { publishBots, readHostBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
 import { installBotHostListing } from '@/lib/bot-host-listing'
-import { endSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
+import { endSharedBotPendingOpen, readSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
 
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn<(host: unknown, method: string, params?: unknown) => Promise<unknown>>(),
@@ -727,7 +727,18 @@ describe('connecting shared bot placeholder hand-off', () => {
     expect(useAppStore.getState().getActiveTab(SHARED_HOME_KEY)?.entityId).toBe(SHARED_SESSION_ID)
   })
 
-  it('still aborts the handed-off shared bot open when the user clicks elsewhere mid-open', async () => {
+  it('aborts the handed-off open when a new pending open for another shared bot starts mid-flight', async () => {
+    const secondEnvId = 'shared-env-2'
+    const secondHost = toRuntimeExecutionHostId(secondEnvId)
+    const secondAcceptedShare: SharedBotHostView = {
+      ...acceptedShare,
+      environmentId: secondEnvId,
+      shareId: 'share-2',
+      botId: 'shared-bot-2',
+      botName: 'Vega',
+      ownerName: 'Sam Patel',
+      placedAt: 10_001
+    }
     const openChat = Promise.withResolvers<{ sessionId: string }>()
     mocks.rpc.mockImplementation(async (_host, method) => {
       if (method === 'bots.chat.open') {
@@ -736,20 +747,40 @@ describe('connecting shared bot placeholder hand-off', () => {
       if (method === 'bots.list') {
         return { bots: [hostSharedBot] }
       }
+      if (method === 'orchestration.partyLocation') {
+        return {
+          location: {
+            kind: 'chat',
+            sessionId: SHARED_SESSION_ID,
+            worktreeId: SHARED_HOME_KEY
+          }
+        }
+      }
+      if (method === 'agentSession.reveal') {
+        useAppStore.getState().createUnifiedTab(SHARED_HOME_KEY, 'agent-session', {
+          entityId: SHARED_SESSION_ID,
+          label: 'Home',
+          activate: false
+        })
+        return {
+          ok: true,
+          sessionId: SHARED_SESSION_ID,
+          workspaceId: SHARED_HOME_KEY,
+          agent: 'claude'
+        }
+      }
+      if (method === 'session.tabs.list') {
+        return { worktree: SHARED_HOME_KEY, tabs: [] }
+      }
       return {}
     })
-    useAppStore.getState().createUnifiedTab(OTHER_HOME_KEY, 'agent-session', {
-      entityId: 'beta-home-chat',
-      label: 'Beta Home',
-      activate: true
-    })
 
-    publishHosts({ hosts: [acceptedShare], sharing: true, requests: [] })
+    publishHosts({ hosts: [acceptedShare, secondAcceptedShare], sharing: true, requests: [] })
     const placeholder = readHostBots(SHARED_HOST)[0]
     openBotFromSidebar(placeholder, vi.fn())
 
     publishHosts({
-      hosts: [{ ...acceptedShare, link: 'live', accepting: false }],
+      hosts: [{ ...acceptedShare, link: 'live', accepting: false }, secondAcceptedShare],
       sharing: true,
       requests: []
     })
@@ -763,16 +794,20 @@ describe('connecting shared bot placeholder hand-off', () => {
       )
     )
     expect(useAppStore.getState().activeWorktreeId).toBe(SHARED_HOME_KEY)
+    expect(readSharedBotPendingOpen()).toBeNull()
 
-    // User clicks another bot while bots.chat.open is still in flight.
-    openBotFromSidebar(OTHER_BOT, vi.fn())
-    expect(useAppStore.getState().activeWorktreeId).toBe(OTHER_HOME_KEY)
+    // Clicking another connecting shared bot creates a new pending open without changing activeWorktreeId.
+    const secondPlaceholder = readHostBots(secondHost)[0]
+    expect(secondPlaceholder).toBeDefined()
+    openBotFromSidebar(secondPlaceholder, vi.fn())
+    expect(readSharedBotPendingOpen()).toEqual({ hostId: secondHost, botId: 'shared-bot-2' })
+    expect(useAppStore.getState().activeWorktreeId).toBe(SHARED_HOME_KEY)
 
     openChat.resolve({ sessionId: SHARED_SESSION_ID })
     await flushMicrotasks()
 
     expect(mocks.openSharedBotChat).not.toHaveBeenCalled()
-    expect(useAppStore.getState().activeWorktreeId).toBe(OTHER_HOME_KEY)
     expect(useAppStore.getState().unifiedTabsByWorktree[SHARED_HOME_KEY] ?? []).toHaveLength(0)
+    expect(readSharedBotPendingOpen()).toEqual({ hostId: secondHost, botId: 'shared-bot-2' })
   })
 })
