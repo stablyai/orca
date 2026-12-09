@@ -220,6 +220,8 @@ export type AcpDialect = {
   permissionConfig?: { readonly category: string; readonly defaultId: string }
   /** Effort replaces part of the native composite model selection. */
   effortChangesModel?: true
+  /** The reported model can differ from execution until a native setter confirms it. */
+  requiresModelWrite?: true
   /** Model listing switches models on demand to learn model-specific effort menus. */
   probesModelEfforts?: true
   /** Reversible mapping between DSH-like empty wire effort values and Orca's nonempty option ids. */
