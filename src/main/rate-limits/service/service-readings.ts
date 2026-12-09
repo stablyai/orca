@@ -51,7 +51,14 @@ export abstract class RateLimitServiceReadings extends RateLimitServiceState {
     this.readingsStore?.deleteAccount(hostId, provider, accountId)
   }
 
-  protected recordAntigravityReadings(accounts: readonly AntigravityAccountUsage[]): void {
+  protected recordAntigravityReadings(
+    accounts: readonly AntigravityAccountUsage[],
+    readGeneration?: number
+  ): void {
+    // A removal that raced this read must not bring the removed account's readings back.
+    if (readGeneration !== undefined && readGeneration !== this.antigravitySnapshotGeneration) {
+      return
+    }
     this.readingsStore?.recordAntigravityAccounts(LOCAL_USAGE_READINGS_HOST_ID, accounts)
   }
 

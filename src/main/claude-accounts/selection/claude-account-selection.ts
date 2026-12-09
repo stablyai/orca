@@ -199,9 +199,9 @@ export class ClaudeAccountSelection {
       ),
       ...(names ? { managedAccountDisplayNames: names } : {})
     })
+    this.rateLimits.deleteAccountReadings?.('claude', accountId)
     await this.runtimeAuth.syncForCurrentSelection(target)
     this.rateLimits.evictInactiveClaudeCache(accountId)
-    this.rateLimits.deleteAccountReadings?.('claude', accountId)
     this.refreshUsage(wasSelected ? accountId : undefined, target)
     return this.list()
   }
