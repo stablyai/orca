@@ -16,6 +16,7 @@ export type AgentSessionCloseEvidence = {
   root?: 'live' | 'unverifiable' | 'exited'
   workload?: 'live' | 'unverifiable' | 'exited'
   deathEvidenceKind?: 'kill-delivered'
+  outcomeLost?: true
 }
 export type AgentSessionCloseObserver = (evidence: AgentSessionCloseEvidence | undefined) => void
 

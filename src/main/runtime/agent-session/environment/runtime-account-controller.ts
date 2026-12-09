@@ -1,6 +1,7 @@
 import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
 import type { ClaudeAccountService } from '../../../claude-accounts/service'
 import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
 import type {
   ClaudeAccountSelectedHandler,
@@ -182,7 +183,8 @@ export class RuntimeAccountController {
     const { rateLimits } = this.requireServices()
     await Promise.allSettled([
       rateLimits.refresh(displayedAccounts),
-      rateLimits.fetchInactiveClaudeAccountsOnOpen(),
+      // Keep the RPC within the mobile 30s timeout while the forced pass finishes and streams results.
+      withTimeout(rateLimits.fetchInactiveClaudeAccountsOnOpen(false, true), 10_000, undefined),
       rateLimits.fetchInactiveCodexAccountsOnOpen()
     ])
   }

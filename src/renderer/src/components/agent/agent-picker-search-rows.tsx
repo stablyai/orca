@@ -1,13 +1,16 @@
-import type { ReactNode, Ref } from 'react'
+import { useEffect, type ReactNode, type Ref } from 'react'
 import { Check } from 'lucide-react'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { CommandItem } from '@/components/ui/command'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { useTranslate } from '@/i18n/use-translate'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
 import { entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
 import { HighlightedText } from '@/components/worktree-jump/rows/worktree-jump-palette-row-content'
 import {
   agentPickerSearchPattern,
+  filterAgentPickerEntries,
+  searchAgentPickerModels,
   type AgentPickerSetup
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-search'
 import type { MatchRange } from '../../../../shared/palette-match/normalized-text'
@@ -36,9 +39,9 @@ export type AgentLaunchSetupSearch = {
   entries: readonly AgentPickerEntry[]
   /** The agent and model the form holds now, checked among the results. */
   current?: { agent: AgentPickerEntry['agent']; model?: string }
-  /** `close` when Enter picked it rather than a click. */
+  /** `close` when Enter picked it. */
   onPick: (setup: AgentPickerSetup, close: boolean) => void
-  /** An agent named by the search, picked as it is. */
+  /** An agent named by the search; `close` when Enter picked it. */
   onPickAgent: (entry: AgentPickerEntry, close: boolean) => void
   /** Lists only models; a typed agent name finds that agent's models. */
   modelsOnly?: boolean
@@ -46,6 +49,44 @@ export type AgentLaunchSetupSearch = {
   choices?: readonly AgentPickerChoice[]
   /** Choices a search lists ahead of those rows, shown elsewhere when not searching. */
   searchChoices?: readonly AgentPickerChoice[]
+  /** The agents the results list, for the rail to mark. */
+  onMatches?: (agents: readonly string[]) => void
+}
+
+/** Runs cross-agent search over entries and choices, reporting matching agents to the rail. */
+export function useAgentPickerSearch(search: AgentLaunchSetupSearch | undefined, query: string) {
+  const searching = Boolean(search && query.trim())
+  const results = searching && search ? searchAgentPickerModels(search.entries, query) : []
+  const agentResults =
+    searching && search && !search.modelsOnly
+      ? filterAgentPickerEntries(search.entries, query).filter(
+          (candidate) => candidate.surfaces.length > 0
+        )
+      : []
+  useReportAgentSearchMatches(results, agentResults, search?.onMatches)
+  const choices = search?.choices ?? []
+  const choiceResults = searching
+    ? [...(search?.searchChoices ?? []), ...choices].filter((choice) =>
+        choiceMatches(choice, query)
+      )
+    : []
+  const resultStart = results.find(
+    (setup) =>
+      setup.entry.agent === search?.current?.agent && setup.model.id === search.current.model
+  )
+  const startKey = !agentResults.length && resultStart ? setupRowKey(resultStart) : undefined
+  return { searching, results, agentResults, choices, choiceResults, startKey }
+}
+
+/** Tells the rail which agents the search lists, once per change of that set. */
+export function useReportAgentSearchMatches(
+  results: readonly AgentPickerSetup[],
+  agentResults: readonly AgentPickerEntry[],
+  onMatches: ((agents: readonly string[]) => void) | undefined
+) {
+  const agents = [...results.map((setup) => setup.entry), ...agentResults].map((e) => e.agent)
+  const key = [...new Set(agents)].join(' ')
+  useEffect(() => onMatches?.(key ? key.split(' ') : []), [key, onMatches])
 }
 
 export const choiceMatches = (choice: AgentPickerChoice, query: string) => {
@@ -71,6 +112,7 @@ export function AgentPickerSearchResults({
   current,
   disabled,
   query,
+  showLegacyTag = false,
   onPick,
   onPickAgent
 }: {
@@ -80,9 +122,11 @@ export function AgentPickerSearchResults({
   current?: AgentLaunchSetupSearch['current']
   disabled?: boolean
   query: string
+  showLegacyTag?: boolean
   onPick: (setup: AgentPickerSetup) => void
   onPickAgent: (entry: AgentPickerEntry) => void
 }) {
+  const t = useTranslate()
   const pattern = agentPickerSearchPattern(query)
   const highlight = (text: string) => (
     <HighlightedText text={text} matchRanges={matchRanges(text, pattern)} />
@@ -96,6 +140,8 @@ export function AgentPickerSearchResults({
           value={`agent\u0000${candidate.agent}`}
           selection="palette"
           disabled={disabled}
+          // Why: a click keeps focus in the search field when the pick leaves the picker open.
+          onMouseDown={(event) => event.preventDefault()}
           onSelect={() => onPickAgent(candidate)}
         >
           <AgentVariantIcon agent={candidate.agent} size={14} className="size-3.5 shrink-0" />
@@ -120,6 +166,8 @@ export function AgentPickerSearchResults({
             selection="palette"
             disabled={disabled}
             data-current={checked}
+            // Why: a click keeps focus in the search field when the pick leaves the picker open.
+            onMouseDown={(event) => event.preventDefault()}
             onSelect={() => onPick(setup)}
           >
             <AgentVariantIcon agent={setup.entry.agent} size={14} className="size-3.5 shrink-0" />
@@ -129,9 +177,14 @@ export function AgentPickerSearchResults({
                 <span className="ml-2 text-xs text-muted-foreground">{details.get(setup)}</span>
               ) : null}
             </span>
-            <span className="max-w-[110px] shrink-0 truncate text-[11.5px] leading-4 text-muted-foreground">
-              {highlight(setup.entry.label)}
-            </span>
+            {showLegacyTag && setup.model.isLegacy ? (
+              <span
+                data-legacy-tag=""
+                className="shrink-0 rounded-[4px] bg-foreground/7 px-[5px] py-px text-[10.5px] leading-[14px] text-muted-foreground"
+              >
+                {t('agentPicker.legacyTag', 'Legacy')}
+              </span>
+            ) : null}
             <span className="flex size-3.5 shrink-0 items-center justify-center">
               {checked ? <Check className="size-3.5 text-muted-foreground" /> : null}
             </span>
@@ -238,4 +291,12 @@ export function AgentPickerChoiceRows({
       ))}
     </div>
   )
+}
+
+/** Back to the setup's search: its own, else the picker's shared one above the rail. */
+export function focusSetupSearch(list: HTMLElement | null): void {
+  ;(
+    list?.querySelector<HTMLElement>('[cmdk-input]') ??
+    list?.closest('[data-agent-launch-picker]')?.querySelector<HTMLElement>('[cmdk-input]')
+  )?.focus({ preventScroll: true })
 }

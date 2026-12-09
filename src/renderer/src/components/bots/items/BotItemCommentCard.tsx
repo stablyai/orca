@@ -9,9 +9,11 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight, CornerDownRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botItemCommentImages, type BotItem } from '../../../../../shared/bots/bot-items'
 import { botItemCommentFiles } from '../../../../../shared/bots/bot-item-comment-files'
+import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { useNativeChatMessageTimeLabel } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 import { BotItemCommentImages } from './BotItemCommentImages'
 import { BotItemCommentFiles } from './BotItemCommentFiles'
@@ -122,7 +124,8 @@ export function BotItemCommentCard({
     stripSentImagePromptMarkers(entry.beside ?? shape.body, images.length)
   )
   const { files } = botItemCommentFiles(typeof event.data.text === 'string' ? event.data.text : '')
-  const name = botItemActorName(event, item, t, bot)
+  const viewerAccountId = useAppStore((state) => state.orcaProfileAuthStatus?.cloud?.userId)
+  const name = botItemActorName(event, item, t, bot, viewerAccountId)
   const fullTime = useNativeChatMessageTimeLabel(event.at)
   const jump =
     'rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50'
@@ -155,7 +158,7 @@ export function BotItemCommentCard({
             'bots.items.activity.replyingTo',
             'Replying to: {{question}}. Go to the question',
             {
-              question: replyTo.text.slice(0, 80)
+              question: sliceAtCodeUnitLimit(replyTo.text, 80)
             }
           )}
           disabled={!onJump}

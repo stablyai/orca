@@ -133,10 +133,11 @@ export function orcadClientPageCommand(
   }
   if (name === 'browserTabProfileShow') {
     return async (...args: Parameters<RuntimeBrowserCommands['browserTabProfileShow']>) => {
-      if (!host.getRuntimeBrowserPageRegistry().getPage(args[0].page)) {
+      const page = await resolveTargetClientPage(host, args[0])
+      if (!page) {
         return forward(args)
       }
-      const { tab } = await logicalTabs().browserTabShow(args[0])
+      const { tab } = await logicalTabs().browserTabShow({ ...args[0], page: page.browserPageId })
       return {
         browserPageId: tab.browserPageId,
         worktreeId: tab.worktreeId ?? null,

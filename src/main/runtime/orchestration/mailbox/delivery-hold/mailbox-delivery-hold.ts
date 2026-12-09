@@ -165,6 +165,111 @@ export function describeMailboxDeliveryHold(
   }
 }
 
+export type PermanentlyUnreadableMailboxHold = Extract<
+  MailboxDeliveryHold,
+  { kind: 'unreachable' | 'not-read' }
+>
+export type ImmediateDeliveryHold =
+  | MailboxDeliveryHold
+  | { kind: 'busy' }
+  | { kind: 'unreadable-chat' }
+
+export function isPermanentlyUnreadableHold(
+  hold: ImmediateDeliveryHold | null | undefined
+): hold is PermanentlyUnreadableMailboxHold {
+  return hold?.kind === 'unreachable' || hold?.kind === 'not-read'
+}
+
+export function describeUnreadableMailboxRefusal(
+  recipient: string,
+  hold: PermanentlyUnreadableMailboxHold
+): string {
+  if (hold.kind === 'unreachable') {
+    return `${hold.terminal} can't read mail sent to this mailbox: it only reads its Task's mail. Message its coordinator instead. No message was sent.`
+  }
+  return hold.reads
+    ? `${recipient} can't be read by ${hold.terminal}: it reads ${mailboxOwnerRole(hold.reads)}, so Orca won't notify it and its own check won't read it. Message ${hold.terminal} directly instead. No message was sent.`
+    : `${recipient} can't be read in ${hold.terminal}, so Orca won't notify it. Tell the user instead. No message was sent.`
+}
+
+const STATIC_IMMEDIATE_HOLD_REASONS = {
+  busy: 'it is busy with an active turn',
+  stopping: 'it is stopping its current turn',
+  'unreadable-chat': 'its chat session state could not be verified as idle',
+  prompt: 'it is waiting at a prompt that needs a person',
+  'feedback-survey': 'its terminal is showing a feedback survey',
+  draft: 'its terminal has unsent typed text',
+  restoring: 'its terminal is still restoring',
+  'busy-program': 'its terminal is running another program',
+  overlay: 'its screen shows a dialog or menu refusing input',
+  unsettled: 'it has not settled at its prompt',
+  unverified: 'Orca cannot verify that its agent is idle and taking input',
+  'behind-prompt': 'it is waiting behind an open prompt',
+  detached: 'it is not attached to a live session or terminal',
+  'failed-turn': 'its last turn failed or hit a usage limit'
+} as const
+
+export function describeImmediateDeliveryRefusal(
+  recipient: string,
+  hold: ImmediateDeliveryHold
+): string {
+  if (isPermanentlyUnreadableHold(hold)) {
+    return describeUnreadableMailboxRefusal(recipient, hold)
+  }
+  const why =
+    hold.kind === 'asleep'
+      ? `${hold.agentName} is asleep`
+      : hold.kind === 'blocked'
+        ? `it is blocked (${hold.reason})`
+        : hold.kind === 'refused'
+          ? `its chat refuses new messages (${hold.reason})`
+          : STATIC_IMMEDIATE_HOLD_REASONS[hold.kind]
+  return `Immediate delivery to ${recipient} was refused because ${why}. Use default queued delivery, --interrupt for a supported chat worker, or wait until it is idle. No message was sent.`
+}
+
+const CORROBORATED_TERMINAL_HOLDS = new Set<MailboxDeliveryHold['kind']>([
+  'prompt',
+  'feedback-survey',
+  'draft',
+  'blocked',
+  'overlay'
+])
+
+/** Shared terminal delivery-hold classifier for both queued receipts and immediate-mode admission. */
+export function classifyTerminalMailboxHold(
+  terminal: {
+    handle: string
+    lastAgentStatus: string | null
+    lastAgentStatusObservedLive: boolean
+  } | null,
+  notRead: PermanentlyUnreadableMailboxHold | null,
+  refusal: MailboxDeliveryHold | 'no-terminal' | null,
+  immediate: boolean,
+  takingInput: boolean
+): ImmediateDeliveryHold | null {
+  if (!terminal) {
+    return immediate ? { kind: 'detached' } : null
+  }
+  if (notRead) {
+    return notRead
+  }
+  if (refusal === 'no-terminal') {
+    return immediate ? { kind: 'detached' } : null
+  }
+  if (immediate && refusal) {
+    return refusal
+  }
+  if (immediate && terminal.lastAgentStatusObservedLive && terminal.lastAgentStatus === 'working') {
+    return { kind: 'busy' }
+  }
+  if (takingInput) {
+    return refusal
+  }
+  return refusal && CORROBORATED_TERMINAL_HOLDS.has(refusal.kind)
+    ? refusal
+    : { kind: 'unverified', terminal: terminal.handle }
+}
+
 function mailboxOwnerRole(mailbox: string): string {
   return mailbox.startsWith('run:')
     ? `its Run's mail (${mailbox})`

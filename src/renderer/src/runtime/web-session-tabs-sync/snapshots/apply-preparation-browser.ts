@@ -7,6 +7,7 @@ import {
   browserWorkspaceHasRemoteEnvironmentPage,
   browserWorkspaceHasClientHostedEnvironmentPage
 } from '../tab-projection/mirrored-browser-tabs'
+import { browserWorkspaceOwnedByRemovedEnvironment } from '../tab-projection/removed-environment-browser-retirement'
 import { findMergedMirroredBrowserEntry } from '../tab-projection/mirrored-browser-tab-dedupe'
 import type { MirroredBrowserTab } from '../state'
 import { buildMirroredEditorTabs } from '../tab-projection/tab-builders'
@@ -119,11 +120,17 @@ export function prepareWebSessionTabsSnapshotBrowser(
       .filter((tab) => {
         if (
           mirroredBrowserWorkspaceIds.has(tab.id) ||
-          mergedBrowserWorkspaceToMirrored.has(tab.id)
+          mergedBrowserWorkspaceToMirrored.has(tab.id) ||
+          browserWorkspaceOwnedByRemovedEnvironment(state, tab, environmentId)
         ) {
           return true
         }
-        if (!browserWorkspaceHasRemoteEnvironmentPage(state, tab, environmentId)) {
+        if (
+          !browserWorkspaceHasRemoteEnvironmentPage(state, tab, environmentId) ||
+          // Desktop guests survive runtime restart. Hold client-hosted rows until worktree publication or the bounded unreconciled flag clears; unpublished empty frames prove no close.
+          (!hostSnapshotAffirmsClientHostedPages(snapshot) &&
+            browserWorkspaceHasClientHostedEnvironmentPage(state, tab, environmentId))
+        ) {
           return false
         }
         // Staged/restored handles predate host proof; absence cannot cull optimistic creates or recovering pages before publication.
@@ -132,13 +139,6 @@ export function prepareWebSessionTabsSnapshotBrowser(
             const handle = state.remoteBrowserPageHandlesByPageId[page.id]
             return handle?.staged === true || handle?.restoredFromSession === true
           })
-        ) {
-          return false
-        }
-        // Desktop guests survive runtime restart. Hold client-hosted rows until worktree publication or the bounded unreconciled flag clears; unpublished empty frames prove no close.
-        if (
-          !hostSnapshotAffirmsClientHostedPages(snapshot) &&
-          browserWorkspaceHasClientHostedEnvironmentPage(state, tab, environmentId)
         ) {
           return false
         }

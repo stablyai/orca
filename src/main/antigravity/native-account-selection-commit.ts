@@ -77,20 +77,31 @@ export async function writeAndVerifyAntigravitySelection(
   current: AntigravityNativeCredential | null,
   matches: (account: StoredAntigravityAccount, login: AntigravityNativeCredential) => boolean,
   logins: {
-    read: () => Promise<{ current: AntigravityNativeCredential | null; fingerprint: string | null }>
-    note: (fingerprint: string | null, login: AntigravityNativeCredential | null) => void
+    read: () => Promise<{
+      current: AntigravityNativeCredential | null
+      fingerprint: string | null
+      createdAt?: string
+    }>
+    note: (
+      fingerprint: string | null,
+      login: AntigravityNativeCredential | null,
+      createdAt?: string
+    ) => void
+    forget: () => Promise<void>
   },
   wrote?: () => void,
   beforeWrite?: () => void
 ): Promise<AntigravityNativeCredential> {
   let didWrite = false
   if (!current || !matches(selected, current)) {
+    // Written in place, the keychain item keeps its `cdat`: unname its login before it changes.
+    await logins.forget()
     await writeAntigravitySelectionCredential(backend, selected, current, wrote, beforeWrite)
     didWrite = true
   }
   try {
-    const { current: readback, fingerprint } = await logins.read()
-    logins.note(fingerprint, readback)
+    const { current: readback, fingerprint, createdAt } = await logins.read()
+    logins.note(fingerprint, readback, createdAt)
     if (!readback || !matches(selected, readback)) {
       throw new Error(
         'Antigravity account switching could not be verified; refresh before retrying.'
@@ -102,7 +113,7 @@ export async function writeAndVerifyAntigravitySelection(
   }
 }
 
-export function requireVerifiedLogin(result: AntigravityAccountLogin): AntigravityAccountLogin {
+export function requireVerifiedLogin<T extends AntigravityAccountLogin>(result: T): T {
   if (result.vault.pendingAutomaticSelection) {
     throw new Error('Antigravity account switching could not be verified; refresh before retrying.')
   }
@@ -180,7 +191,8 @@ export async function commitAntigravityAccountSelection(
     .switchNative(selected, current, wrote, beforeWrite)
     .catch(async (error: unknown) => {
       if (guard && (!publishing || (!reported && isDefinitePrePublishFailure(error)))) {
-        await deps.store.write(vault)
+        const { verifiedLogin: _verifiedLogin, ...restored } = vault
+        await deps.store.write(restored)
       } else if (guard && publishing && !reported) {
         wrote()
       }
@@ -194,7 +206,12 @@ export async function commitAntigravityAccountSelection(
   latest.selectedAccountId = id
   delete latest.pendingAutomaticSelection
   deps.updateSnapshot(latest, readback)
+  const applied = deps.logins.applyVerified(latest, readback)
+  if (!applied.matched) {
+    delete latest.verifiedLogin
+  }
   await deps.store.write(latest)
+  applied.finish()
   if (!reported && latestPrevious !== id) {
     switched?.(latestPrevious)
   }

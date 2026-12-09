@@ -11,6 +11,7 @@ import { liveBrowserGuest } from '../../../browser/guest-lifecycle/live-browser-
 import {
   browserPageNotFound,
   browserPageUnlisted,
+  hasListedHostBrowserPage,
   hasLiveRegisteredBrowserPage,
   hasLiveRegisteredBrowserTab
 } from './browser-live-registered-pages'
@@ -76,9 +77,7 @@ export class RuntimeBrowserCommandTargets {
       if (
         requestedPage &&
         (bridge?.getRegisteredPageWebContentsId(requestedPage, worktreeId) !== undefined ||
-          this.host
-            .readBrowserTabBar?.(worktreeId)
-            .some((entry) => entry.browserPageId === requestedPage))
+          hasListedHostBrowserPage(this.host, worktreeId, requestedPage))
       ) {
         retainBrowserMemoryPageForAgent(requestedPage)
       }
@@ -146,7 +145,7 @@ export class RuntimeBrowserCommandTargets {
     const cold =
       routedPageId !== null &&
       bridge.getRegisteredPageWebContentsId(routedPageId) === undefined &&
-      this.host.readBrowserTabBar?.(worktreeId).some((page) => page.browserPageId === routedPageId)
+      hasListedHostBrowserPage(this.host, worktreeId, routedPageId)
     return cold ? routedPageId : undefined
   }
 

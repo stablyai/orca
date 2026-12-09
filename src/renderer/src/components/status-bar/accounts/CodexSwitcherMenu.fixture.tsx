@@ -296,7 +296,7 @@ export const resetConfirmation = defineFixture({
     await sixAccounts.interact?.(frame)
     for (let attempt = 0; attempt < 50; attempt++) {
       const reset = Array.from(frame.ownerDocument.querySelectorAll('button')).find(
-        (button) => button.textContent === 'Reset now'
+        (button) => button.textContent === 'Use reset'
       )
       if (reset) {
         reset.click()

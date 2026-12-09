@@ -38,7 +38,9 @@ import {
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { ANTIGRAVITY_TRANSCRIPT_IMPORT } from './antigravity-transcript-import'
 import { reconcileAntigravityTranscriptHistory } from './antigravity-transcript-reconcile'
+import { ANTIGRAVITY_ACCOUNT_TYPE_UNSUPPORTED } from '../../shared/agent-accounts/antigravity/antigravity-launch-messages'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { ACP_CHAT_COMMAND_IGNORING_TERMINAL } from '../../shared/agent-launch/catalog/acp-chat-command-display'
 import { deliverAntigravityInstructions } from '../acp/launch/acp-instructions'
 import { scrubAgyOrcaHomeEnvironment } from './antigravity-agy-orca-home-environment'
 import { ANTIGRAVITY_LAUNCH_GATE } from './antigravity-chat-account'
@@ -65,11 +67,12 @@ import {
 import { antigravityUserHome } from './antigravity-chat-user-skills'
 import {
   antigravityOwnPermissionGrantsFullAccess,
+  readAntigravityConfiguredModel,
   resolveAntigravityUserLaunchArgs
 } from './antigravity-cli-settings'
 import { resolveAntigravityProcessCwd } from './antigravity-process-cwd'
-import { resolveAntigravitySharedServerArgs } from './antigravity-process-per-session'
-import { publishAntigravitySessionToolEnv } from './antigravity-session-tool-env'
+import { readAntigravityOwnHttpMcpServers } from './antigravity-own-mcp-servers'
+import { ANTIGRAVITY_SESSION_STORE_HOOKS } from './antigravity-session-store-hooks'
 
 // Chats and terminals share agy's conversation store when a chat runs the host's `agy acp`. A bare
 // `-c` is not refused: managed chats live elsewhere, so it would block agy for every Chat user.
@@ -107,12 +110,20 @@ function scrubAgyHostEnvironment(
 // method via ACP `authenticate`, which agy persists, so a Google chat clears it before launch.
 const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   agent: 'antigravity',
-  command: 'agy',
+  command: ACP_CHAT_COMMAND_IGNORING_TERMINAL.antigravity.command,
   ignoreAgentCommandSetting: true,
-  args: ({ fullAccess }) => ['acp', ...(fullAccess ? [AGY_SKIP_PERMISSIONS_FLAG] : [])],
+  args: ({ fullAccess }) => [
+    ...ACP_CHAT_COMMAND_IGNORING_TERMINAL.antigravity.args,
+    ...(fullAccess ? [AGY_SKIP_PERMISSIONS_FLAG] : [])
+  ],
   userLaunchArgs: (tokens, env, cwd) =>
     resolveAntigravityUserLaunchArgs(tokens, antigravityUserHome(env), process.platform, cwd),
   ownPermissionGrantsFullAccess: (env) => antigravityOwnPermissionGrantsFullAccess(env),
+  // Google sign-in (personal or Enterprise) shares agy's login and CLI model setting across homes.
+  configuredModel: (env, auth) =>
+    !auth || savedChatAuthUsesAgyLogin(auth)
+      ? readAntigravityConfiguredModel(env)
+      : Promise.resolve(undefined),
   // Match terminal and quota launches: a background updater steals focus on Windows (#27390)
   // and can replace agy mid-probe.
   env: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
@@ -130,8 +141,7 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   authMethod: ({ antigravityChatAuth }) =>
     savedChatAuthOverridesAgyHost(antigravityChatAuth) ? antigravityChatAuth.method : undefined,
   authMethodBeforeSession: true,
-  authMethodUnavailableMessage:
-    'Antigravity does not support the selected account type. Update Antigravity or change the account type in Settings.',
+  authMethodUnavailableMessage: ANTIGRAVITY_ACCOUNT_TYPE_UNSUPPORTED,
   captureAuthSnapshot: (launch) => captureAntigravityAgyAuthSnapshot(launch),
   onAuthObserved: (signedIn, launch) => {
     if (!launch.antigravityChatAuth || savedChatAuthIsPersonal(launch.antigravityChatAuth)) {
@@ -187,23 +197,16 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
     checkAutoOffered: true
   },
   instructions: deliverAntigravityInstructions,
+  ownMcpServers: readAntigravityOwnHttpMcpServers,
+  directBridgedMcp: true,
   // `agy` runs text after `/compact` as another turn, so leave compactionInstructions off.
   compaction: true,
   reconcileAtRestHistory: reconcileAntigravityTranscriptHistory,
   transcriptImport: ANTIGRAVITY_TRANSCRIPT_IMPORT,
   observeChildSessions: observeAntigravityChildSessions,
   sessionHistory: ANTIGRAVITY_SESSION_HISTORY,
-  // Concurrent `agy acp` processes run crash-recovery against each other on the shared store;
-  // strip the process-wide skip-permissions flag so mixed-mode chats share one server while Orca
-  // enforces full-access per lease, isolate each session's workspace via `--process-per-session`
-  // + an empty server cwd so unrelated workspaces/$HOME AGENTS.md never leak, and publish
-  // per-session tool caller identity on disk.
-  sharedServer: {
-    stripArgs: [AGY_SKIP_PERMISSIONS_FLAG],
-    resolveArgs: resolveAntigravitySharedServerArgs,
-    isolatedCwd: true
-  },
-  sharedToolProcess: { publishSessionEnv: publishAntigravitySessionToolEnv },
+  // Each Antigravity chat runs its own `agy acp` process with an isolated `--app-data-dir` slot.
+  ...ANTIGRAVITY_SESSION_STORE_HOOKS,
   privateTempDirectory: true,
   // `session/load` replays the whole conversation, which the chat already holds.
   resumePreference: 'resume',

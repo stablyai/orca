@@ -7,6 +7,15 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: process.cwd()
   },
+  async redirects() {
+    return [
+      {
+        source: '/docs/index',
+        destination: '/docs',
+        permanent: true
+      }
+    ]
+  },
   async headers() {
     const media = 'public, max-age=2592000, stale-while-revalidate=86400'
     return [

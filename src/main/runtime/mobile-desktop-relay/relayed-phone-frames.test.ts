@@ -125,8 +125,8 @@ describe('RelayedPhoneReplies', () => {
     relay.noteForwarded('s1')
     relay.noteForwarded('s2')
     // Independent hosts allocate overlapping ids; the phone must see distinct ones.
-    expect(JSON.parse(relay.text(subscribed('s1', 1))!).result.streamId).toBe(100)
-    expect(JSON.parse(relay.text(subscribed('s2', 2))!).result.streamId).toBe(101)
+    expect(JSON.parse(relay.text(subscribed('s1', 1))!.frame).result.streamId).toBe(100)
+    expect(JSON.parse(relay.text(subscribed('s2', 2))!.frame).result.streamId).toBe(101)
     const frame = decodeTerminalStreamFrame(relay.binary(output(2))!)
     expect(frame).toMatchObject({ streamId: 101, seq: 7, opcode: TerminalStreamOpcode.Output })
     expect(new TextDecoder().decode(frame!.payload)).toBe('hi')
@@ -147,15 +147,18 @@ describe('RelayedPhoneReplies', () => {
 
   it('passes non-stream replies through byte for byte and forgets a stream once it ends', () => {
     const relay = replies()
-    relay.noteForwarded('s1')
-    relay.noteForwarded('q')
+    relay.noteForwarded('s1', { method: 'terminal.subscribe' })
+    relay.noteForwarded('q', { method: 'status.get' })
     const plain = '{"id":"q","ok":true,"result":{"x":1},"_meta":{"runtimeId":"h"}}'
-    expect(relay.text(plain)).toBe(plain)
-    expect(relay.text('{"_keepalive":true}')).toBe('{"_keepalive":true}')
-    relay.text(subscribed('s1', 1))
-    relay.text(
+    expect(relay.text(plain)).toEqual({ frame: plain, method: 'status.get' })
+    expect(relay.text('{"_keepalive":true}')).toEqual({ frame: '{"_keepalive":true}' })
+    const subscribedReply = relay.text(subscribed('s1', 1))
+    // Streaming events omit method so they stay on the normal outbound lane.
+    expect(subscribedReply?.method).toBeUndefined()
+    const endReply = relay.text(
       JSON.stringify({ id: 's1', ok: true, streaming: true, result: { type: 'end' }, _meta: {} })
     )
+    expect(endReply?.method).toBeUndefined()
     expect(relay.binary(output(1))).toBeNull()
     expect(relay.takeOpenRequestIds()).toEqual([])
   })
@@ -181,7 +184,7 @@ describe('RelayedPhoneReplies', () => {
     const oldestReply = '{"id":"probe-0","ok":true,"result":{}}'
     const newestReply = `{"id":"probe-${total - 1}","ok":true,"result":{}}`
     // Oldest tombstones beyond the 256 FIFO cap must be evicted; newest tombstones stay swallowed.
-    expect(relay.text(oldestReply)).toBe(oldestReply)
+    expect(relay.text(oldestReply)).toEqual({ frame: oldestReply })
     expect(relay.text(newestReply)).toBeNull()
   })
 
@@ -211,7 +214,7 @@ describe('RelayedPhoneReplies', () => {
       // Past the 60s TTL, tombstones expire cleanly without timers.
       await vi.advanceTimersByTimeAsync(2_000)
       const lateExpired = '{"id":"probe-ttl-2","ok":true,"result":{}}'
-      expect(relay.text(lateExpired)).toBe(lateExpired)
+      expect(relay.text(lateExpired)).toEqual({ frame: lateExpired })
     } finally {
       vi.useRealTimers()
     }
