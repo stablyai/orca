@@ -32,8 +32,8 @@ export {
 }
 
 export const MAX_UNPACKED_MAIN_CHUNKS = 23
-export const MAX_PRE_WHEN_READY_CHUNKS = 21
-export const MAX_TOTAL_MAIN_CHUNKS = 40
+export const MAX_PRE_WHEN_READY_CHUNKS = 22
+export const MAX_TOTAL_MAIN_CHUNKS = 42
 
 const UNPACKED_ENTRY_SET = new Set<string>(UNPACKED_MAIN_ENTRY_NAMES)
 const CLI_ENTRY_SET = new Set<string>(CLI_MAIN_ENTRY_NAMES)
@@ -174,6 +174,17 @@ export function createMainChunkGrouping(): MainChunkGrouping {
       )
       const packedWorkerIds = reachableFor(PACKED_WORKER_ENTRY_NAMES)
       const backendIds = reachableFor(['backend-entry'])
+      const backendStaticIds = collectReachableModules(
+        idsFor(['backend-entry']),
+        getModuleInfo,
+        false
+      )
+      const usageServiceModuleId = [...backendIds].find((id) =>
+        normalizeModulePath(id).endsWith('/src/main/backend/usage-service.ts')
+      )
+      const backendUsageIds = usageServiceModuleId
+        ? collectReachableModules([usageServiceModuleId], getModuleInfo, true)
+        : new Set<string>()
 
       for (const id of this.getModuleIds()) {
         const info = getModuleInfo(id)
@@ -277,7 +288,16 @@ export function createMainChunkGrouping(): MainChunkGrouping {
             chunkNameByModuleId.set(id, isMainStatic ? 'packed-workers-startup' : 'packed-workers')
           }
         } else if (backendIds.has(id)) {
-          chunkNameByModuleId.set(id, isMainStatic ? 'packed-backend-startup' : 'packed-backend')
+          chunkNameByModuleId.set(
+            id,
+            backendStaticIds.has(id)
+              ? 'packed-backend-bootstrap'
+              : backendUsageIds.has(id)
+                ? 'packed-backend-usage'
+                : isMainStatic
+                  ? 'packed-backend-startup'
+                  : 'packed-backend'
+          )
         } else if (isMainStatic) {
           chunkNameByModuleId.set(id, 'main-startup')
         } else {
