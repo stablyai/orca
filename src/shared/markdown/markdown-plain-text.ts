@@ -74,13 +74,13 @@ function collectBlockLines(markdown: string): BlockLine[] {
     let line = rawLine
     let depth = 0
     const maxDepth = fence.insideFence ? fenceQuoteDepth : Infinity
-    let trimmed = rawLine.trimStart()
-    while (depth < maxDepth && trimmed[0] === '>' && (!trimmed[1] || /[\s>]/.test(trimmed[1]))) {
+    while (depth < maxDepth) {
+      const m = /^[ ]{0,3}>(?:[ \t]|(?=>|$))/.exec(line)
+      if (!m) {
+        break
+      }
       depth += 1
-      trimmed = trimmed.slice(1).trimStart()
-    }
-    if (depth > 0) {
-      line = trimmed
+      line = line.slice(m[0].length)
     }
     if (fence.insideFence && depth < fenceQuoteDepth) {
       fence = createMarkdownFenceTracker()

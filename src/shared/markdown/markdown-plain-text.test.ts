@@ -14,8 +14,8 @@ describe('markdownPlainText', () => {
     ['Updated (**`a.ts`**, **`b.ts`**); ```bash pnpm test', 'Updated (a.ts, b.ts); pnpm test'],
     ['## Summary ##\r\n*unit* _notes_ ~~old~~.\r\n1. Ship', 'Summary unit notes old. Ship'],
     [
-      '> ## Q\n> - [x] **1st**\n> - [ ] `a_b`\n> ~~~sh\n> echo **lit**\n> ~~~',
-      'Q 1st a_b echo **lit**'
+      '> ## Q\n> - [x] **1st**\n> - [ ] `a_b`\n> ~~~sh\n>     ~~~\n> echo **lit**\n> ~~~',
+      'Q 1st a_b ~~~ echo **lit**'
     ],
     [
       'Latency (<1ms): [the **r**](https://en.wikipedia.org/wiki/Foo_(bar)), ![C](c.png), [d](<https://a.co/x y>), <https://a.co/a_b>, <https://x.com|Slack> (Promise<void>).',
