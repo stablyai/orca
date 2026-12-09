@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Keyboard } from 'react-native'
+import { useDesktopDefaultWorktreeHost } from '../runtime/use-desktop-default-worktree-host'
 import { getComposerRepoWorktreeBranches } from '../../../../../src/shared/new-workspace/composer-branch-selection'
 import { getProjectIdentityKey } from '../../../../../src/shared/project/host-setup/project-host-setup-projection'
 import { shouldPreserveWorkspaceSourceOnRepoChange } from '../../../../../src/shared/new-workspace/workspace-source'
@@ -76,6 +77,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     onClose,
     folderLaunch
   } = props
+  const desktopDefaultHost = useDesktopDefaultWorktreeHost(hostId)
   const {
     repos,
     allRepos,
@@ -91,11 +93,11 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     serverClients,
     hostId,
     visible,
-    ...(folderLaunch
-      ? {
-          initialRepo: { id: folderLaunch.repoId, executionHostId: folderLaunch.executionHostId }
-        }
-      : {})
+    defaultWorktreeHostId: desktopDefaultHost.defaultWorktreeHostId,
+    defaultWorktreeHostReady: !desktopClient || desktopDefaultHost.settingsLoaded,
+    initialRepo: folderLaunch
+      ? { id: folderLaunch.repoId, executionHostId: folderLaunch.executionHostId }
+      : undefined
   })
   const navigation = useNewWorktreeDrawerNavigation(visible)
   // A folder's form adds to that folder's repos only, so it offers no new project.
@@ -126,13 +128,8 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   )
   const [error, setError] = useState('')
   const runtime = useNewWorkspaceRuntimeContext(client, visible, hostId, repoServer)
+  desktopDefaultHost.observeDesktopRuntime(!repoServer, runtime)
   const repoRuntime = useNewWorktreeRuntimeCapabilities(client, visible)
-  const {
-    tasksSupported,
-    getWorktreeCreateCutoverSupport,
-    getAgentLaunchSupport,
-    getBranchIntentSupport
-  } = repoRuntime
   // The desktop's own run target is named for the desktop, whichever host the picked repo is on.
   const desktopPlatform = useHostDescriptor(hostId)?.platform ?? null
   const hostPlatform = repoServer ? desktopPlatform : repoRuntime.hostPlatform
@@ -215,9 +212,9 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     setupWait: setupScript.waitForSetupChoice,
     trustedOrcaHooks: runtime.trustedOrcaHooks,
     setTrustedOrcaHooks: runtime.setTrustedOrcaHooks,
-    getWorktreeCreateCutoverSupport,
-    getBranchIntentSupport,
-    getAgentLaunchSupport,
+    getWorktreeCreateCutoverSupport: repoRuntime.getWorktreeCreateCutoverSupport,
+    getBranchIntentSupport: repoRuntime.getBranchIntentSupport,
+    getAgentLaunchSupport: repoRuntime.getAgentLaunchSupport,
     transitionDrawer: navigation.transitionDrawer,
     setError,
     onCreated: (worktreeId, name, warning) => {
@@ -250,7 +247,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   })
   const sourceAvailability: SmartModeAvailabilityInput = {
     textOnly: group != null || (selectedRepo != null && !selectedRepoIsGit),
-    tasksSupported,
+    tasksSupported: repoRuntime.tasksSupported,
     hasRepo: selectedRepo != null,
     githubAvailable: runtime.availableProviders.includes('github'),
     gitlabAvailable: runtime.availableProviders.includes('gitlab'),
