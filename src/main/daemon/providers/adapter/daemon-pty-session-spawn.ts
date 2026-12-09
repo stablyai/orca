@@ -19,19 +19,24 @@ import {
 import { shellReadyMarkerComesFromLineEditor } from '../../../../shared/terminal/output/shell-ready-marker-timing'
 import { getRecoveredHistorySeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
 import {
+  normalizeColdRestoreInfoCwd,
   readHistorySeedSegmentsFromSource,
   resolveHistorySeedSourceSessionId
 } from './daemon-pty-history-seed-source'
-import { applyDaemonPtyHistoryIsolation } from './daemon-pty-history-isolation'
+import { buildExitedBeforeSpawnReplyResult } from './daemon-pty-spawn-exit'
 
 import type { DaemonCreateOrAttachResult as CreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
-import { normalizeWslColdRestoreCwd } from '../wsl/wsl-cold-restore-cwd'
 import { resolveWslSessionContext } from '../../pty-subprocess/wsl-session-context'
 import { resolveSafePtyDefaultCwd } from '../../../providers/working-directory/default-cwd'
-import { probeRecoveredStartupCwdDirectory } from '../../../ipc/pty/host-env/startup-cwd-directory-exists'
 import { resolveUnixShellPath } from '../../../providers/local-pty/local-pty-executable-spawn'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
+import {
+  injectHistoryEnv,
+  injectWslFishHistoryEnv,
+  logHistoryInjection
+} from '../../../pty/history/terminal-history'
+import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 import { holdPassiveRestoreOfStoppedWslDistro } from '../wsl/daemon-wsl-passive-restore-hold'
 
 export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
@@ -83,13 +88,51 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
         this.pendingSpawnOperationsBySessionId.delete(sessionId)
       }
       if (historySeedFromSessionId) {
-        await this.cleanupSeededSourceSession(historySeedFromSessionId)
+        await this.withHistorySpawnLock(historySeedFromSessionId, () =>
+          this.completeShutdownWithHistoryLock(historySeedFromSessionId, {})
+        ).catch((err) =>
+          console.warn('[history] cleanup seeded source failed:', historySeedFromSessionId, err)
+        )
       }
     }
   }
 
   protected withHistoryIsolation(opts: PtySpawnOptions): PtySpawnOptions {
-    return applyDaemonPtyHistoryIsolation(opts)
+    const wslContext = resolveWslSessionContext({
+      cwd: opts.cwd,
+      sessionId: opts.sessionId,
+      shellOverride: opts.shellOverride,
+      terminalWindowsWslDistro: opts.terminalWindowsWslDistro
+    })
+    if (
+      opts.attachOnly === true ||
+      (opts.sessionId !== undefined && opts.isNewSession !== true) ||
+      !opts.worktreeId ||
+      opts.historyIsolationEnabled !== true ||
+      (process.platform === 'win32' && !wslContext)
+    ) {
+      return opts
+    }
+    const env = { ...opts.env }
+    const preferredShell = wslContext
+      ? 'bash'
+      : opts.shellOverride || env.SHELL || process.env.SHELL || '/bin/zsh'
+    const shellPath = resolveUnixShellPath(preferredShell)
+    const historyArgs = [
+      env,
+      opts.worktreeId,
+      shellPath,
+      opts.cwd ?? resolveSafePtyDefaultCwd()
+    ] as const
+    const result = wslContext
+      ? injectHistoryEnv(...historyArgs, { wslDistro: wslContext.distro })
+      : injectHistoryEnv(...historyArgs)
+    if (wslContext) {
+      injectWslFishHistoryEnv(env, opts.worktreeId, wslContext.distro)
+      addWslEnvKeys(env, ['HISTFILE', 'fish_history'])
+    }
+    logHistoryInjection(opts.worktreeId, result)
+    return { ...opts, env }
   }
 
   protected async doSpawn(
@@ -155,22 +198,7 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
       if (!restoreInfo) {
         return null
       }
-      const requestedCwd = opts.cwd ?? resolveSafePtyDefaultCwd()
-      const recoveredCwd = normalizeWslColdRestoreCwd({
-        recoveredCwd: restoreInfo.cwd,
-        requestedCwd,
-        wslDistro: recoveryWslDistro
-      })
-      // Keep an unverified recovered cwd; fall back when the folder probe proves it missing.
-      return {
-        ...restoreInfo,
-        // Why one probe for WSL too: a stat over \\wsl.localhost waits for a stopped distro and
-        // fails for reasons other than absence, which woke panes blank and at the root.
-        cwd:
-          recoveredCwd && (await probeRecoveredStartupCwdDirectory(recoveredCwd)) !== false
-            ? recoveredCwd
-            : requestedCwd
-      }
+      return await normalizeColdRestoreInfoCwd(restoreInfo, opts.cwd, recoveryWslDistro)
     }
 
     if (this.killedSessionTombstones.has(sessionId)) {
@@ -272,43 +300,20 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     result: CreateOrAttachResult,
     operation: PendingDaemonSpawnOperation
   ): PtySpawnResult | null {
-    const knownIncarnationId = this.sessionIncarnations.get(sessionId)
-    const matchingExit = (operation.exitsBySessionId.get(sessionId) ?? []).find(
-      (exit) =>
-        !(exit.incarnationId && operation.ignoredExitIncarnationIds.has(exit.incarnationId)) &&
-        ((exit.incarnationId === undefined &&
-          result.incarnationId === undefined &&
-          knownIncarnationId === undefined) ||
-          (exit.incarnationId !== undefined &&
-            result.incarnationId !== undefined &&
-            exit.incarnationId === result.incarnationId))
-    )
-    if (!matchingExit) {
-      return null
-    }
-    if (result.incarnationId) {
-      this.sessionIncarnations.set(sessionId, result.incarnationId)
-    }
-    this.clearExitedSessionState(sessionId, matchingExit.code, result.incarnationId)
-    // Exit can beat control or recovery work; return its proof without republishing dead session state.
-    const exitedResult: PtySpawnResult = {
-      id: sessionId,
-      exitedBeforeSpawnReply: true,
-      ...(matchingExit.cause ? { exitCause: matchingExit.cause } : {}),
-      ...(result.incarnationId ? { incarnationId: result.incarnationId } : {}),
-      ...(result.agentSessionEnsure ? { agentSessionEnsure: result.agentSessionEnsure } : {}),
-      ...(!result.isNew ? { isReattach: true } : {})
-    }
-    return exitedResult
+    return buildExitedBeforeSpawnReplyResult({
+      sessionId,
+      result,
+      operation,
+      knownIncarnationId: this.sessionIncarnations.get(sessionId),
+      onMatched: (code, incarnationId) => {
+        if (incarnationId) {
+          this.sessionIncarnations.set(sessionId, incarnationId)
+        }
+        this.clearExitedSessionState(sessionId, code, incarnationId)
+      }
+    })
   }
 
-  private async cleanupSeededSourceSession(sourceId: string): Promise<void> {
-    await this.withHistorySpawnLock(sourceId, () =>
-      this.completeShutdownWithHistoryLock(sourceId, {})
-    ).catch((err) => console.warn('[history] cleanup seeded source failed:', sourceId, err))
-  }
-
-  didExitBeforeSpawnReply(result: PtySpawnResult): boolean {
-    return result.exitedBeforeSpawnReply === true
-  }
+  didExitBeforeSpawnReply = (result: PtySpawnResult): boolean =>
+    result.exitedBeforeSpawnReply === true
 }

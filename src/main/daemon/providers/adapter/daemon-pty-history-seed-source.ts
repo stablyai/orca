@@ -1,18 +1,51 @@
-import { existsSync, promises as fsPromises } from 'node:fs'
+import { promises as fsPromises } from 'node:fs'
 import { join } from 'node:path'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
-import type { ColdRestorePayload } from '../../history/restoration/cold-restore-payload-cache'
+import { normalizeWslColdRestoreCwd } from '../wsl/wsl-cold-restore-cwd'
+import { resolveSafePtyDefaultCwd } from '../../../providers/working-directory/default-cwd'
+import { probeRecoveredStartupCwdDirectory } from '../../../ipc/pty/host-env/startup-cwd-directory-exists'
+import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
 import type { HistoryReader } from '../../history/restoration/history-reader'
 import type { HistoryManager } from '../../history/storage/history-manager'
 import { getHistorySessionDirName } from '../../history/storage/history-paths'
 import type { DaemonPtySpawnContext } from './daemon-pty-spawn-request'
 import type { DaemonCreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
 import { takeHistoryRecoveryFreeze } from '../checkpointing/daemon-history-recovery-freeze'
-import { hasTerminalHistoryRecoveryProtection } from '../../history/storage/terminal-history-recovery-quarantine'
+import { hasTerminalHistoryRecoveryProtectionAsync } from '../../history/storage/terminal-history-recovery-quarantine'
 import { getRecoveredHistorySeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
+import { copyPath } from '../../../../shared/copy-path'
 import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
 import { RESET_GRAPHIC_RENDITION } from '../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { buildFreshShellViewportSequence } from '../../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
+
+import type { ColdRestorePayload } from '../../history/restoration/cold-restore-payload-cache'
+
+export async function normalizeColdRestoreInfoCwd(
+  restoreInfo: ColdRestoreInfo,
+  requestedCwd: string | undefined,
+  wslDistro: string | undefined
+): Promise<ColdRestoreInfo> {
+  const fallbackCwd = requestedCwd ?? resolveSafePtyDefaultCwd()
+  const recoveredCwd = normalizeWslColdRestoreCwd({
+    recoveredCwd: restoreInfo.cwd,
+    requestedCwd: fallbackCwd,
+    wslDistro
+  })
+  return {
+    ...restoreInfo,
+    cwd:
+      recoveredCwd && (await probeRecoveredStartupCwdDirectory(recoveredCwd)) !== false
+        ? recoveredCwd
+        : fallbackCwd
+  }
+}
+
+async function pathExistsAsync(path: string): Promise<boolean> {
+  return fsPromises.access(path).then(
+    () => true,
+    () => false
+  )
+}
 
 export function resolveHistorySeedSourceSessionId(
   opts: PtySpawnOptions,
@@ -64,22 +97,19 @@ export async function adoptSeededSourceHistory(
   historyManager.suspendSession(sourceSessionId)
   const sourceDir = join(historyPath, getHistorySessionDirName(sourceSessionId))
   const targetDir = join(historyPath, getHistorySessionDirName(targetSessionId))
-  if (
-    !existsSync(sourceDir) ||
-    existsSync(targetDir) ||
-    hasTerminalHistoryRecoveryProtection(historyPath, targetSessionId)
-  ) {
+  const [sourceExists, targetExists, targetProtected] = await Promise.all([
+    pathExistsAsync(sourceDir),
+    pathExistsAsync(targetDir),
+    hasTerminalHistoryRecoveryProtectionAsync(historyPath, targetSessionId)
+  ])
+  if (!sourceExists || targetExists || targetProtected) {
     return false
   }
   try {
     await renameDir(sourceDir, targetDir)
   } catch {
     try {
-      await fsPromises.cp(sourceDir, targetDir, {
-        recursive: true,
-        force: false,
-        errorOnExist: true
-      })
+      await copyPath(sourceDir, targetDir, { recursive: true, force: false, errorOnExist: true })
     } catch {
       await fsPromises.rm(targetDir, { recursive: true, force: true }).catch(() => {})
       return false
