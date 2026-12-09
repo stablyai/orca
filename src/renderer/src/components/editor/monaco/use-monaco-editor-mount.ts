@@ -4,10 +4,7 @@ import { useAppStore } from '@/store/index'
 import { registerFileSearchSelectedTextProvider } from '@/lib/files/search/file-search-selection'
 import { syncContentOnMount } from '../model-lifetime/buffer-text/monaco-content-sync'
 import { toEditorModelUri } from '../model-lifetime/identity/editor-model-uri'
-import {
-  beginProgrammaticContentSync,
-  endProgrammaticContentSync
-} from '../model-lifetime/buffer-text/monaco-programmatic-sync'
+import { withProgrammaticContentSync } from '../model-lifetime/buffer-text/monaco-programmatic-sync'
 import { createMarkdownDocLinkDecorationController } from '../markdown-source-tools/monaco/monaco-markdown-doc-link-decorations'
 import { ensureMarkdownDocCompletionProvider } from '../markdown-source-tools/monaco/monaco-markdown-doc-completions'
 import { clampMonacoAutoHeight } from './monaco-auto-height'
@@ -22,27 +19,13 @@ import {
 } from './monaco-view-state-persistence'
 import {
   isStaleCachedEditorText,
+  isTabShowingDiskText,
   mayPushTabTextIntoModel,
   requestStaleCacheReload,
   settleStaleCacheReload
 } from '../model-lifetime/buffer-text/editor-stale-mount-guard'
 
 function ignoreCursorLine(): void {}
-
-function withMountProgrammaticContentSync(
-  modelKey: string,
-  isApplyingRef: { current: boolean },
-  run: () => void
-): void {
-  beginProgrammaticContentSync(modelKey)
-  isApplyingRef.current = true
-  try {
-    run()
-  } finally {
-    isApplyingRef.current = false
-    endProgrammaticContentSync(modelKey)
-  }
-}
 
 // Read changing inputs through refs so retained Monaco listeners do not require remounts.
 export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
@@ -146,13 +129,18 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
         // Why: no live model holds the truth, so drop the stale cache once to reload from disk.
         requestStaleCacheReload(fileIdRef.current, contentRef.current)
       } else {
-        withMountProgrammaticContentSync(modelKey, isApplyingProgrammaticContentRef, () => {
+        withProgrammaticContentSync(modelKey, isApplyingProgrammaticContentRef, () => {
           if (
             syncContentOnMount(
               editorInstance,
               contentRef.current,
               contentSyncModeRef.current,
-              currentContentSnapshot
+              currentContentSnapshot,
+              {
+                diskText:
+                  contentSyncModeRef.current === 'undoable' &&
+                  isTabShowingDiskText(fileIdRef.current)
+              }
             )
           ) {
             lastSyncedContentRef.current = contentRef.current

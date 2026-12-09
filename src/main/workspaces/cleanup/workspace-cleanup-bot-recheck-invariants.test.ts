@@ -643,7 +643,7 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
       let worktrees = [a.summary, b.summary]
       let globalPolicy: typeof defaults = { ...merged, keepWhen: 'uncommitted' }
       const pr = (number: number, state: PRInfo['state'], fetchedAt = NOW) => ({
-        data: makePR({ number, state }),
+        data: makePR({ number, state, url: `https://github.com/org/repo-1/pull/${number}` }),
         fetchedAt
       })
       const prCache = {

@@ -11,12 +11,10 @@ import { UpdateDelaySetting } from './UpdateDelaySetting'
 import { AutomaticUpdatesSetting } from './AutomaticUpdatesSetting'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useNow } from '@/lib/window-activity/use-now'
-import {
-  getOrcaCloudTeamCapabilities,
-  teamDisablesUpdatesFor
-} from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { getOrcaCloudTeamCapabilities } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { resolveAutomaticUpdateMode } from '../../../../../shared/updater/automatic-update-mode'
 import { getBuiltInAppIconUrl } from '../appearance/app-icon-urls'
+import { resolveEffectiveUpdatePolicyLocks } from './automatic-updates-setting-state'
 import { UpdateStatusRow } from './UpdateStatusRow'
 import { getUpdateStatusRowModel } from './update-status-row-model'
 
@@ -48,15 +46,14 @@ export function GeneralUpdateSettingsSection({
   const teamPolicy = useAppStore(
     (s) => getOrcaCloudTeamCapabilities(s.orcaProfileAuthStatus)?.teamPolicy
   )
-  const teamDelayDays = teamPolicy?.updateDelayDays
-  const updatesDisabledByTeam = teamDisablesUpdatesFor(teamPolicy, appVersion)
-  // The delay only matters when something will check: hidden when the team turns updates off, or
-  // when the user turned checks off and the team neither sets a delay nor forces updates.
+  const machinePolicy = useAppStore((s) => s.orcaProfileAuthStatus?.managedUpdatePolicy)
+  const policyLocks = resolveEffectiveUpdatePolicyLocks(teamPolicy, machinePolicy, appVersion)
+  const updatesDisabledByPolicy = policyLocks.disabledBy !== null
+  // The delay only matters when something will check: hidden when policy turns updates off, or
+  // when the user turned checks off and policy neither sets a delay nor forces updates.
   const showUpdateDelay =
-    !updatesDisabledByTeam &&
-    (automaticUpdateMode !== 'off' ||
-      teamDelayDays !== undefined ||
-      teamPolicy?.forceUpdates === true)
+    !updatesDisabledByPolicy &&
+    (automaticUpdateMode !== 'off' || policyLocks.delayLock !== null || policyLocks.teamForced)
   const [failedRestartTarget, setFailedRestartTarget] = useState<typeof installTarget>(null)
   const showManualRestart =
     updateStatus.installOnQuit === true &&
@@ -115,8 +112,8 @@ export function GeneralUpdateSettingsSection({
   const model = getUpdateStatusRowModel(updateStatus, {
     showManualRestart,
     retainedVersion: nextRetainedVersion,
-    canSkipDelay: teamDelayDays === undefined,
-    updatesDisabledByTeam,
+    canSkipDelay: policyLocks.delayLock === null,
+    updatesDisabledByTeam: updatesDisabledByPolicy,
     now
   })
 
