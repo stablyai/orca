@@ -31,7 +31,7 @@ export type RowDisclosure = Pick<
   | 'userMessageOpen'
   | 'turnDiff'
   | 'workRun'
->
+> & { hasReceipt?: boolean }
 
 export type ResolveRowDisclosure = (
   index: number,
@@ -50,13 +50,14 @@ export function rowDisclosureState(
     return 0
   }
   return (
-    (r.foldedAway ? 1 : 0) |
+    (r.foldedAway && !r.hasReceipt ? 1 : 0) |
     (r.joinsWorkRun ? 2 : 0) |
     (r.turnStatus !== null ? 4 : 0) |
     (r.reasoningExpanded ? 8 : 0) |
     (r.userMessageOpen ? 16 : 0) |
     (r.turnDiff !== undefined ? 32 : 0) |
-    ((r.workRun?.length ?? 0) << 6)
+    (r.hasReceipt ? 64 : 0) |
+    ((r.workRun?.length ?? 0) << 7)
   )
 }
 

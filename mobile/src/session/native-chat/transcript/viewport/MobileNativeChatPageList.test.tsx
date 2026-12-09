@@ -487,17 +487,18 @@ it('enforces bidirectional windowing, deferred history fetch, trusted-height gat
     ['m24', { height: 0, item: rows[24]!, state: 1 }],
     ['m25', { height: 240, item: rows[25]!, state: 0 }]
   ])
-  // m24 expanded (was folded 0px -> fallback avg(120, 240)=180px) and m25 collapsed (was expanded 240px -> 0px).
+  // m24 expanded (was folded 0px -> fallback avg(120, 240)=180px), m25 collapsed (was 240px -> 0px), m26 folded with receipt (stays nonzero 180px).
   const resolveRow = (index: number) => ({
-    foldedAway: index === 25,
+    foldedAway: index === 25 || index === 26,
+    hasReceipt: index === 26,
     joinsWorkRun: false,
     turnStatus: null,
     reasoningExpanded: false,
     userMessageOpen: false
   })
   expect(
-    sumBottomSpacerHeight(keys.slice(0, 26), rows.slice(0, 26), 24, foldHeights, resolveRow)
-  ).toBe(180)
+    sumBottomSpacerHeight(keys.slice(0, 27), rows.slice(0, 27), 24, foldHeights, resolveRow)
+  ).toBe(360)
   expect(
     stepMobileNativeChatWindow(
       nearSpacer,
