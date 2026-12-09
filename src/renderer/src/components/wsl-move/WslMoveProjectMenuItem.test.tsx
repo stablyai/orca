@@ -33,6 +33,7 @@ function rightClick(path: string, environments: unknown[]): ReturnType<typeof vi
     wslDriveProject: { mappedDrives }
   })
   useAppStore.setState({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate reads only experimentalWslHosts.
     settings: { ...useAppStore.getState().settings, experimentalWslHosts: true } as never,
     wslHostsAcceptNewWork: true,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook reads only orcadDeployment.
@@ -55,8 +56,9 @@ describe('the Move item on a workspace row menu', () => {
     expect(mappedDrives).not.toHaveBeenCalled()
   })
 
-  it("asks for the D: drive's mapping once a WSL host is registered", async () => {
-    const mappedDrives = rightClick('D:\\code\\app', [ubuntuHost])
-    await vi.waitFor(() => expect(mappedDrives).toHaveBeenCalledWith(['D']))
+  // E:, as the store keeps a letter's answer for a minute across these renders.
+  it("asks for an E: drive's mapping once a WSL host is registered", async () => {
+    const mappedDrives = rightClick('E:\\code\\app', [ubuntuHost])
+    await vi.waitFor(() => expect(mappedDrives).toHaveBeenCalledWith(['E']))
   })
 })
