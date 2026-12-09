@@ -55,9 +55,13 @@ export function ownerActor(context: RpcContext): BotItemOwnerActor {
   }
 }
 
-/** The caller as an unseen mark's viewer: the owner, or the teammate by account. */
+/** The caller as an unseen mark's viewer: the owner, or the teammate / paired account. */
 export function itemsViewerOf(context: RpcContext): string {
-  return actingTeammateOf(context)?.accountId ?? BOT_ITEM_OWNER_VIEWER
+  return (
+    actingTeammateOf(context)?.accountId ??
+    pairedPersonOf(context)?.accountId ??
+    BOT_ITEM_OWNER_VIEWER
+  )
 }
 
 /** Items a call names must be its named bot's (the shared bot, on a teammate's call). */

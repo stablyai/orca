@@ -10,7 +10,7 @@ import { botItemListScope, botItemsOfPeople } from '../../../bots/bot-item-acces
 import { makeTestBot } from '../../../bots/bot.test-fixture'
 import type { RpcContext } from '../core'
 import { BOT_ITEMS_OWNER_METHODS } from './bots-items-owner-methods'
-import { ownerActor } from './bots-items-owner-person'
+import { itemsViewerOf, ownerActor } from './bots-items-owner-person'
 
 const AGENT: BotItemBotActor = { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' }
 const share = (accountId: string, name: string, email: string) =>
@@ -299,4 +299,64 @@ it('attributes paired-host teammate writes in ownerActor, Activity, and mail whi
   expect(botItemActorName(danaEvent, item, t, undefined, 'acct-sam')).toBe('Dana Park')
   expect(botItemActorName(danaEvent, item, t, undefined, 'acct-dana')).toBe('You')
   expect(botItemActorName(samEvent, item, t, undefined, 'acct-sam')).toBe('You')
+})
+
+it('excludes paired-computer own comments from unread while keeping them unread for the host owner', () => {
+  const claims = new Map<string, { id: string; name?: string }>([
+    ['dev-dana', { id: 'acct-dana', name: 'Dana Park' }],
+    ['dev-sam', { id: 'acct-sam', name: 'Sam Rivera' }]
+  ])
+  const pairedCtx = (deviceId: string, hostAccountId: string | null): RpcContext =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ownerActor/itemsViewerOf read only caller, pairedDeviceId, and these runtime hooks
+    ({
+      caller: { kind: 'paired-device', deviceId },
+      pairedDeviceId: deviceId,
+      runtime: {
+        bots: { assertEnabled: () => {}, list: () => [BOT] },
+        pairedDeviceAccount: (id: string) => claims.get(id) ?? null,
+        getConnectorCloud: () => ({ signedInAccount: () => hostAccountId })
+      }
+    }) as unknown as RpcContext
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: itemsViewerOf reads only caller/callerScope
+  const hostOwnerCtx = { caller: { kind: 'desktop' }, runtime: {} } as unknown as RpcContext
+
+  const store = BotItemsStore.open(':memory:')
+  stores.push(store)
+  const addItem = (title: string) =>
+    store.add(
+      {
+        ownerBotId: 'bot-1',
+        chatId: 'chat-1',
+        source: { kind: 'home', title: null },
+        title,
+        status: 'working',
+        links: []
+      },
+      AGENT
+    )
+
+  // Signed-in host: teammate Dana comments from her paired laptop.
+  const sharedItem = addItem('Release checklist')
+  const danaCtx = pairedCtx('dev-dana', 'acct-sam')
+  const samPairedCtx = pairedCtx('dev-sam', 'acct-sam')
+  const danaComment = store.ownerComment(sharedItem.uid, 'Hold deploy.', ownerActor(danaCtx))
+  expect(itemsViewerOf(danaCtx)).toBe('acct-dana')
+  expect(
+    store.viewRows([sharedItem.uid], false, itemsViewerOf(danaCtx)).othersLast[sharedItem.uid]
+  ).toBe(sharedItem.eventId)
+  expect(
+    store.viewRows([sharedItem.uid], false, itemsViewerOf(hostOwnerCtx)).othersLast[sharedItem.uid]
+  ).toBe(danaComment.eventId)
+  expect(
+    store.viewRows([sharedItem.uid], false, itemsViewerOf(samPairedCtx)).othersLast[sharedItem.uid]
+  ).toBe(danaComment.eventId)
+
+  // Signed-out host: solo user Sam comments from his paired laptop.
+  const soloItem = addItem('Nightly build')
+  const soloSignedOutCtx = pairedCtx('dev-sam', null)
+  store.ownerComment(soloItem.uid, 'Looks good.', ownerActor(soloSignedOutCtx))
+  expect(itemsViewerOf(soloSignedOutCtx)).toBe('acct-sam')
+  expect(
+    store.viewRows([soloItem.uid], false, itemsViewerOf(soloSignedOutCtx)).othersLast[soloItem.uid]
+  ).toBe(soloItem.eventId)
 })
