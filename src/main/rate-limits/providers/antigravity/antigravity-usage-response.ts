@@ -221,6 +221,10 @@ export function didRunModelTurn(value: unknown): boolean {
   if (typeof turns === 'number' && turns > 0) {
     return true
   }
+  // Older agy builds (e.g. 1.3.3 on Windows) misroute /usage as a prompt that auto-denies tool calls (#13023).
+  if (Array.isArray(value.denied_actions) && value.denied_actions.length > 0) {
+    return true
+  }
   return readString(value.conversation_id) !== null
 }
 

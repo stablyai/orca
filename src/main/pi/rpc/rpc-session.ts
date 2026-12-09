@@ -109,7 +109,8 @@ export class PiRpcSession {
       settled: (id, outcome) => this.settle(id, outcome),
       accepting: (id, opener) => this.joinedTurns.accepting(id, opener),
       idle: () => this.dialogs.cancelAll(),
-      turnEnded: () => this.history.turnEnded(),
+      claimHistory: () => this.history.claim(),
+      showsIdleRow: this.history.showsIdleRow,
       failed: (error) => this.fail(error),
       diagnostic: (error) =>
         deps.logger.warn('Pi context usage could not be read', {

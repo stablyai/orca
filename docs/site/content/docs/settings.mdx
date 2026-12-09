@@ -97,7 +97,7 @@ Choose whether agents open as chats under **Settings → Chat** or **Settings �
 - Optional saved accounts per provider (Claude, Codex, OpenCode, Devin, Antigravity, and the GLM Coding Plan). Without any, Orca uses your existing logins. Search provider account lists and look for the active badge to find the current account. On Linux, a saved credential that could not be encrypted is flagged here with a warning.
 - **Claude** and **Codex** — **Add Account** signs in a separate, isolated account; switching applies to new sessions. Each Claude account keeps its own config folder, and adding one offers **Copy sign-in link instead** when your default browser is already signed in to another Claude email. See [Hot-swap Codex accounts](/docs/agents/codex-hot-swap).
 - **Antigravity** — **Save current account** remembers the current `agy` login and **Select** switches the machine's shared `agy` login back to it. This is switching, not parallel accounts. Antigravity chats use their own sign-in; the Antigravity row also shows its chat runtime's install status and lets you install or remove it for that host. See [Antigravity accounts](/docs/agents/antigravity-accounts).
-- **Automatic account switching** — to opt in, first enable **Account order and auto-switching** under **Experimental**, then turn on **Switch accounts automatically** under **Accounts** and accept the confirmation. When an agent hits a confirmed usage limit, Orca selects the next eligible saved account on that host. Turning off the experiment stops pending automatic switches. See [Usage tracking](/docs/agents/usage-tracking).
+- **Automatic account switching** — turn on **Switch accounts automatically** under **Accounts** and accept the confirmation. When an agent hits a confirmed usage limit, Orca selects the next eligible saved account on that host. See [Usage tracking](/docs/agents/usage-tracking).
 - **OpenCode Go session cookie** — paste the full `opencode.ai` Cookie header, including `__Host-console_session`, to show Go rate limits. An `auth` cookie alone is insufficient.
 
 ## Browser
@@ -201,7 +201,7 @@ Choose whether agents open as chats under **Settings → Chat** or **Settings �
 
 ## Floating Workspace
 
-- **Enable Floating Workspace** — global surface for terminal, browser, and markdown tabs that are **not** tied to a repo worktree.
+- **Enable Floating Workspace** — global surface for terminal, browser, and markdown tabs that are **not** tied to a repo worktree. Use tab rows and split panes as you would in a workspace.
 - **Terminal Directory** — start directory for new floating terminal tabs (`~` = home).
 - **Toggle Button Location** — where the floating-workspace toggle appears; the keyboard shortcut works regardless of button placement.
 

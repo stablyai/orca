@@ -41,9 +41,12 @@ import {
 } from '../native-chat/composer/drafts/mobile-native-chat-draft-tab-ownership'
 import { useMobileSessionSenderSync } from './use-mobile-session-sender-sync'
 import { useAuthoritativeBrowserSnapshot } from './authoritative-browser-snapshot-store'
+import { hostSnapshotAffirmsWorktreeContents } from '../../../../src/shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import {
   applyActiveTabTerminalSelection,
   clearPendingTerminalSelection,
+  dropExitedTerminalPick,
+  releaseUnlistedActiveTerminal,
   setPendingOpenTarget
 } from '../../terminal/session/streaming/mobile-terminal-stream-subscribe'
 
@@ -162,6 +165,9 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
       }
       sessionTabsRef.current = nextTabs
       initialSessionAutoCreateRef.current.sawSessionTabs ||= nextTabs.length > 0
+      if (nextTabs.length === 0 && hostSnapshotAffirmsWorktreeContents(result)) {
+        dropExitedTerminalPick(scope, terminalRowHandlesRef.current)
+      }
       const terminalRows = followTerminalRows(terminalRowHandlesRef.current, nextTabs)
       terminalRowHandlesRef.current = terminalRows.handles
       rememberClosingTerminalHandles(closingTerminalTabsRef.current, terminalRows.handles)
@@ -187,6 +193,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
       setTerminalsLoaded(true)
       const outcome = { accepted: true as const, effectiveTabs: nextTabs, applicationRevision }
 
+      const arrivedSelection = pendingSelectionRef.current
       const followsHost = result.navigationIntent === 'follow'
       if (followsHost) {
         clearPendingTerminalSelection(scope, true)
@@ -279,6 +286,8 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
       if (active) {
         const pendingId = pendingActiveSessionTabId
         applyActiveTabTerminalSelection(scope, active, followsHost, pendingId, unsubscribeTerminal)
+      } else if (hostSnapshotAffirmsWorktreeContents(result)) {
+        releaseUnlistedActiveTerminal(scope, arrivedSelection, unsubscribeTerminal)
       }
       return outcome
     },
