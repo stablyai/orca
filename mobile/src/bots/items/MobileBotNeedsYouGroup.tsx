@@ -61,7 +61,8 @@ function AccessAskRow({
   const row = (
     <ListRow
       title={shown ? shown.name : title}
-      titleSuffix={shown?.rest}
+      titleSuffix={shown?.label || undefined}
+      titleTail={shown?.tail || undefined}
       emphasis="content"
       subtitle={[CONNECTOR_SOURCE_NAMES[request.source], request.workspaceName]
         .filter(Boolean)
