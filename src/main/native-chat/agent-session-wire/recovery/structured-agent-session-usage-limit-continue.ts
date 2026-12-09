@@ -55,7 +55,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   }
 
   constructor(private readonly deps: UsageLimitSweepDeps) {
-    this.holds = new UsageLimitAccountHolds(deps.agentHasOpenWork)
+    this.holds = new UsageLimitAccountHolds(deps.agentHasOpenWork, deps.accountSwitch?.isMoved)
     const switchReset = (id: string, cut: HostUsageLimitCut) => this.holds.withSwitchReset(id, cut)
     this.cold = new UsageLimitColdCuts({ ...deps, logger: deps.host.logger, switchReset })
     this.limitedProviders = new UsageLimitProviderTracker(
@@ -308,8 +308,7 @@ export class StructuredAgentSessionUsageLimitContinue {
           continue
         }
         const retryAt = attempt ? attempt.at + 60_000 * 2 ** Math.max(0, attempt.count - 1) : 0
-        const skipGrace = this.deps.accountSwitch?.isMoved(id, cut) === true
-        if (this.holds.ready(id, cut, this.deps.now(), retryAt, skipGrace)) {
+        if (this.holds.ready(id, cut, this.deps.now(), retryAt)) {
           due.push({ id, cut, at: attempt?.at ?? 0 })
         }
       }

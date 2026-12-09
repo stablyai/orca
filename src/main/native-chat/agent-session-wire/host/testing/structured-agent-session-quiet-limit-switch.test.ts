@@ -131,21 +131,11 @@ async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
     fence,
     startTurn,
     failWithUsageLimit,
-    setAfter: (v: number) => {
-      after = v
-    },
-    setAsleep: (v: boolean) => {
-      asleep = v
-    },
-    setIdle: (v: boolean) => {
-      idle = v
-    },
-    bumpState: () => {
-      stateVersion += '+'
-    },
-    setSwitch: (fn: typeof switchHandler) => {
-      switchHandler = fn
-    }
+    setAfter: (v: number) => void (after = v),
+    setAsleep: (v: boolean) => void (asleep = v),
+    setIdle: (v: boolean) => void (idle = v),
+    bumpState: () => void (stateVersion += '+'),
+    setSwitch: (fn: typeof switchHandler) => void (switchHandler = fn)
   }
 }
 
@@ -155,9 +145,7 @@ for (const agent of ['claude', 'codex'] as const) {
     try {
       // 1. Successful switch ('moved'): silent on feed, 'moved' for awaitLimitSwitch, "Moved to" note written.
       let releaseMove!: () => void
-      const moveGate = new Promise<void>((resolve) => {
-        releaseMove = resolve
-      })
+      const moveGate = new Promise<void>((r) => (releaseMove = r))
       ctx.setSwitch(async ({ cuts }) => {
         await moveGate
         return { ...cuts[0], movedTo: 'next@example.test', handled: cuts }

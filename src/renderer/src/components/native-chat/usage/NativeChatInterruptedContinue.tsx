@@ -22,6 +22,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionLatestTurn } from '../../../../../shared/agent-session/agent-session-wire'
 import type { AgentJournalCardSubmission } from '../../../../../shared/agent-session/requests/agent-session-queued-submission'
+import { automaticSwitchMovedTurnItemIds } from '../../../../../shared/agent-session/journal/automatic-switch-note'
 import { latestNativeChatOrcaStopCut } from '../../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
 import { rowsBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import {
@@ -107,7 +108,12 @@ export function useNativeChatInterruptedContinuation(input: {
       latestUnresolvedNativeChatUsageLimitCut(structureRows, submissions, undefined, latestTurn),
     [structureRows, submissions, latestTurn]
   )
-  // The transcript keeps this turn's usage-limit notice when the dock's card is not saying it.
+  const movedUsageLimitTurn = useMemo(
+    () =>
+      unresolvedUsageLimitCut !== null &&
+      automaticSwitchMovedTurnItemIds(structureRows).has(unresolvedUsageLimitCut.turnItemId),
+    [structureRows, unresolvedUsageLimitCut]
+  )
   const currentTurnItemId = useMemo(
     () => latestNativeChatTurnItemIdSinceSend(structureRows, submissions, latestTurn),
     [structureRows, submissions, latestTurn]
@@ -215,7 +221,7 @@ export function useNativeChatInterruptedContinuation(input: {
       continueAvailable,
       offeredTurnItemId: offered,
       continueNow,
-      usageLimitCut: input.isWorking ? null : unresolvedUsageLimitCut,
+      usageLimitCut: input.isWorking || movedUsageLimitTurn ? null : unresolvedUsageLimitCut,
       usageLimitTurnItemId,
       currentTurnItemId,
       usageLimitAutoContinue,
@@ -235,6 +241,7 @@ export function useNativeChatInterruptedContinuation(input: {
       offered,
       continueNow,
       input.isWorking,
+      movedUsageLimitTurn,
       unresolvedUsageLimitCut,
       usageLimitTurnItemId,
       currentTurnItemId,

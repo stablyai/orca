@@ -61,7 +61,10 @@ export class UsageLimitAccountHolds {
   private launchHomes = new Map<string, Promise<AgentSessionAccountHome | null>>()
   private readings = new Map<string, Promise<UsageLimitAccountScope | undefined>>()
 
-  constructor(private readonly agentHasOpenWork?: UsageLimitContinueDeps['agentHasOpenWork']) {}
+  constructor(
+    private readonly agentHasOpenWork?: UsageLimitContinueDeps['agentHasOpenWork'],
+    private readonly isAutomaticSwitchMoved?: (id: string, cut: HostUsageLimitCut) => boolean
+  ) {}
 
   beginPass(now = Date.now()): void {
     this.launchHomes = new Map()
@@ -294,12 +297,13 @@ export class UsageLimitAccountHolds {
     id: string,
     cut: { turnItemId: string; resetsAt: number; turnEndedAt?: number } & SwitchReset,
     now: number,
-    notBefore = 0,
-    skipGrace = false
+    notBefore = 0
   ): boolean {
     const moved = this.movedSince.get(id)
     const movedFree =
-      skipGrace && moved?.cut === switchFreeIdentity(cut) && moved.limitedUntil === undefined
+      this.isAutomaticSwitchMoved?.(id, cut as HostUsageLimitCut) === true &&
+      moved?.cut === switchFreeIdentity(cut) &&
+      moved.limitedUntil === undefined
     return isAccountHoldReady({
       hold: this.verdict(id, cut, now),
       record: this.holds.get(id),
