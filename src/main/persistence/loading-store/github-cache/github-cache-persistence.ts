@@ -84,7 +84,8 @@ export async function saveGithubCacheNow(runtime: GitHubCachePersistenceRuntime)
   while (inFlightWrites.has(runtime)) {
     await drainGithubCacheWrites(runtime)
   }
-  if (!runtime.githubCacheDirty || runtime.githubCachePersistenceDisabled) {
+  // Frozen: a fatal stop or freeze has drained and handed the profile off; nothing may follow it.
+  if (runtime.writesFrozen || !runtime.githubCacheDirty || runtime.githubCachePersistenceDisabled) {
     return
   }
   writeGithubCacheOffMain(runtime, GITHUB_CACHE_BARRIER_BUSY_TIMEOUT_MS)

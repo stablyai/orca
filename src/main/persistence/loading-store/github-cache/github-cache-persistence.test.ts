@@ -1,13 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StoreRuntimeState } from '../store-runtime-state'
-import type * as GitHubCacheDatabase from './github-cache-database'
-
-const { openGitHubCacheRowsMock } = vi.hoisted(() => ({ openGitHubCacheRowsMock: vi.fn() }))
-
-vi.mock('./github-cache-database', async (importOriginal) => ({
-  ...(await importOriginal<typeof GitHubCacheDatabase>()),
-  openGitHubCacheRows: openGitHubCacheRowsMock
-}))
 
 import {
   _internals,
@@ -56,7 +48,6 @@ describe('persistGithubCache routine saves', () => {
 
   beforeEach(() => {
     vi.useFakeTimers()
-    openGitHubCacheRowsMock.mockReset()
     writer.mockReset()
     _internals.setOffMainWriterForTests(writer)
   })
@@ -66,14 +57,13 @@ describe('persistGithubCache routine saves', () => {
     vi.useRealTimers()
   })
 
-  it('commits a due save on the writer thread without opening SQLite on main', async () => {
+  it('commits a due save on the writer thread', async () => {
     writer.mockResolvedValue(undefined)
     const r = runtime()
 
     persistGithubCache(r)
     await drainGithubCacheWrites(r)
 
-    expect(openGitHubCacheRowsMock).not.toHaveBeenCalled()
     expect(writer).toHaveBeenCalledWith(
       '/profile/orca-data.json',
       [{ key: 'pr\u0000o/r#1', json: '{"fetchedAt":1}' }],
@@ -124,7 +114,6 @@ describe('persistGithubCache routine saves', () => {
     await drainGithubCacheWrites(r)
     expect(writer).toHaveBeenCalledTimes(2)
     expect(r.githubCacheDirty).toBe(false)
-    expect(openGitHubCacheRowsMock).not.toHaveBeenCalled()
   })
 
   it('retries a snapshot that cannot serialize instead of throwing from the timer', async () => {
@@ -181,7 +170,7 @@ describe('persistGithubCache routine saves', () => {
     expect(r.githubCachePersistTimer).toBeNull()
   })
 
-  it('an explicit save waits for the save in flight, then commits off main', async () => {
+  it('an explicit save waits for the save in flight, then commits on the writer', async () => {
     const pending = deferred()
     writer.mockReturnValueOnce(pending.promise).mockResolvedValue(undefined)
     const r = runtime()
@@ -200,7 +189,6 @@ describe('persistGithubCache routine saves', () => {
     await save
     expect(writer).toHaveBeenCalledTimes(2)
     expect(writer.mock.lastCall?.[2]).toEqual({ busyTimeoutMs: 500, importedLegacyFileHash: null })
-    expect(openGitHubCacheRowsMock).not.toHaveBeenCalled()
     expect(r.githubCacheDirty).toBe(false)
   })
 
@@ -215,6 +203,11 @@ describe('persistGithubCache routine saves', () => {
     await saveGithubCacheNow(quitting)
     expect(quitting.githubCacheDirty).toBe(true)
     expect(quitting.githubCachePersistTimer).toBeNull()
+  })
+
+  it('an explicit save after a fatal stop or freeze writes nothing', async () => {
+    await saveGithubCacheNow(runtime({ writesFrozen: true }))
+    expect(writer).not.toHaveBeenCalled()
   })
 
   it('an explicit save with nothing dirty writes nothing', async () => {

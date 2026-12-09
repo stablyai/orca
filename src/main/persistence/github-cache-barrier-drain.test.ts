@@ -169,6 +169,40 @@ describe('GitHub cache barriers with an off-main save in flight', () => {
     await maintenance
   })
 
+  it("maintenance's own flush saves the newer cache off main after the save", async () => {
+    const saving = await openStoreWithSaveInFlight()
+
+    const maintenance = saving.store.beginProfileMaintenance()
+    expect(await ranBesideSave(saving, maintenance)).toBe(false)
+    await maintenance
+    expect(saving.writer).toHaveBeenCalledTimes(2)
+    expect(saving.writer.mock.lastCall?.[1]).toEqual([
+      { key: 'pr\u0000o/r#1', json: '{"fetchedAt":2}' }
+    ])
+  })
+
+  it('an aborted explicit flush stops waiting on a stalled cache save', async () => {
+    const saving = await openStoreWithSaveInFlight()
+    const controller = new AbortController()
+    let settled = false
+    const flush = saving.store.flushPendingOrThrowAsync({ signal: controller.signal })
+    void flush.then(
+      () => (settled = true),
+      () => (settled = true)
+    )
+    // Bounded: the flush reaches the held cache save and stays there until aborted.
+    await vi.waitFor(() => expect(settled).toBe(true), { timeout: 1_000 }).catch(() => {})
+    expect(settled).toBe(false)
+
+    controller.abort()
+    try {
+      await vi.waitFor(() => expect(settled).toBe(true), { timeout: SETTLE_TIMEOUT_MS })
+      await expect(flush).rejects.toThrow('Persistence flush aborted')
+    } finally {
+      saving.finishSave()
+    }
+  })
+
   it('an async freeze waits for the save', async () => {
     const saving = await openStoreWithSaveInFlight()
 

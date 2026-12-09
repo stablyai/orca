@@ -200,7 +200,8 @@ export async function flushCurrentStateAsync(
           : runtime.activeViewPreference.flushPendingAsync(signal))
         // Quit and explicit barriers save the cache now (off main, after any save in flight).
         if (final || requireInitialGenerationDurable) {
-          await saveGithubCacheNow(runtime)
+          // A stalled cache commit must not trip the caller's deadline; it finishes in the background.
+          await untilAborted(saveGithubCacheNow(runtime), signal)
         } else {
           persistGithubCache(runtime)
         }
@@ -224,5 +225,24 @@ export async function flushCurrentStateAsync(
         break
       }
     }
+  })
+}
+
+/** Resolves when `work` settles or `signal` aborts, whichever is first; never rejects. */
+function untilAborted(work: Promise<void>, signal: AbortSignal | undefined): Promise<void> {
+  if (!signal) {
+    return work
+  }
+  return new Promise((resolve) => {
+    const done = () => {
+      signal.removeEventListener('abort', done)
+      resolve()
+    }
+    if (signal.aborted) {
+      done()
+      return
+    }
+    signal.addEventListener('abort', done, { once: true })
+    void work.then(done, done)
   })
 }
