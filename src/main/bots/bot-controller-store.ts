@@ -84,11 +84,19 @@ export function requireBotStore(store: RuntimeStore | null): BotStore {
   return store
 }
 
-export function requireStoredBot(store: BotStore, botId: string, includePending = false): Bot {
+export function requireStoredBot(
+  store: BotStore,
+  botId: string,
+  includePending = false,
+  expected?: Bot
+): Bot {
   const bots = (includePending && store.getBotsIncludingPending?.()) || store.getBots()
   const bot = bots.find((entry) => entry.id === botId)
   if (!bot) {
     throw new Error('bot_not_found')
+  }
+  if (expected && bot !== expected) {
+    throw new Error('bot_home_changed')
   }
   return bot
 }

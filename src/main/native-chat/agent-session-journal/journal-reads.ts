@@ -194,6 +194,6 @@ export type AgentSessionJournalReads = {
   threadGoalSource(): Promise<JournalThreadGoalSource>
   /** Saved Claude aliases, attempts, roster and goal, read per acquisition and epoch replacement. */
   claudeSnapshot(): Promise<ClaudeJournalSnapshot>
-  contextUsage(): Promise<AgentSessionContextUsage>
+  contextUsage(maxRows?: number): Promise<AgentSessionContextUsage>
   visitItems(filter: JournalItemFilter, visit: JournalItemLinkageVisitor): Promise<void>
 }

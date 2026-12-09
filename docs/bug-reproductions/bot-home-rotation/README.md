@@ -13,3 +13,13 @@ The host persists `homeRotation: { setting, since }` on the bot through the exis
 Triggers are alternatives. A daily occurrence must be newer than both the Home's durable creation time and the saved policy's activation time. Sleeping through several days owes one replacement, not a replay of every missed day. A manual replacement satisfies old daily slots too. No independent rotation ledger or timer is needed for those decisions.
 
 The optional `saveOpenItems` setting requests a bounded checkpoint of outstanding items before replacement. It is off by default. Existing memory, items, chat history and the existing Home handover remain the source of truth; a checkpoint is not a model-generated summary of the full transcript.
+
+## Runtime safety and cost
+
+The existing automation minute tick checks only enabled bots. A single pass per runtime prevents overlaps. Full wake and shutdown checks gate admission. Home and session locks serialize replacement against bot sends/manual resets; the existing native host close lane requires provable idle state, no queued input and no active chat reader. Busy/unknown work is retried on a later tick, never stopped to meet a schedule. Configuration changes invalidate the attempt, including a compare-and-set inside the bot store queue.
+
+A clear successor is read and closed as the live session while the original Home pointer remains the compare target. Completed-turn thresholds apply to the current journal epoch (a clear starts the count again). Context reads decode at most 128 newest turn markers and return unknown when older facts are outside that window. Daily/turn triggers avoid the context read when already due. No transcript parser, provider query, inference or additional timer is introduced.
+
+Only the owner’s Home rotates. Teammate Homes, side chats and group rooms are unchanged. A selected remote/headless host runs its own scheduler and native Home; no paired client performs a second rotation. Folder workspaces need no Git. The existing replacement preserves history and memory, hands over active runs/waits and handles queued messages using its established rules. The new Home retains the old live session’s tab visibility without focus; a failed tab publication does not stop handover.
+
+A failed checkpoint defers replacement. Its single memory file is replaced atomically, limited to 20 item titles (200 characters each) and total count, with secret-like strings redacted. It is not an AI summary and does not claim to preserve unrecorded conversation details. Normal journal/store opening and the established Home replacement machinery still have their existing persistence cost.

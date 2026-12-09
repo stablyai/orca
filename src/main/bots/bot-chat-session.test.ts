@@ -199,6 +199,29 @@ describe('a Home Chat for each person', () => {
     }
   }
 
+  it('serializes automatic replacement against a manual reset and rechecks the Home pointer', async () => {
+    const { chats, bot } = await setup()
+    let entered = (): void => {}
+    let release = (): void => {}
+    const ready = new Promise<void>((resolve) => (entered = resolve))
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const expected = bot().chatSessionId!
+    const automatic = chats.resetWhen(bot().id, expected, async () => {
+      entered()
+      await held
+      return false
+    })
+    await ready
+    const manual = chats.reset(bot().id, 'owner')
+    release()
+    expect(await automatic).toBeNull()
+    const next = await manual
+    expect(next).not.toBe(expected)
+    expect(bot().chatSessionId).toBe(next)
+    expect(await chats.resetWhen(bot().id, expected, async () => true)).toBeNull()
+    expect(bot().chatSessionId).toBe(next)
+  })
+
   it('resets only that person’s Home, leaving the owner’s and other teammates’ pointers as they were', async () => {
     const { chats, created, showTab, bot } = await setup()
     const before = JSON.stringify({ owner: bot().chatSessionId, bo: botHome(bot(), BO) })

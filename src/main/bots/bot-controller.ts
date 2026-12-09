@@ -285,10 +285,10 @@ export class BotController {
 
   /** Not a user edit: the Chat module names which session is that person's Home Chat. Throws
    *  bot_not_shared, writing nothing, once a teammate's share is gone. */
-  setHome(botId: string, of: BotHomeOf, sessionId: string): Promise<Bot> {
+  setHome(botId: string, of: BotHomeOf, sessionId: string, expected?: Bot): Promise<Bot> {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
-      const bot = requireStoredBot(store, botId)
+      const bot = requireStoredBot(store, botId, false, expected)
       const previous = botHome(bot, of)
       const next: Bot = { ...bot, ...withBotHome(bot, of, sessionId), updatedAt: Date.now() }
       store.saveBot(next)

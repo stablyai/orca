@@ -1,0 +1,77 @@
+import { requireStructuredHost } from './bot-structured-host'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { botChatSessions, startBotSession } from './bot-chat-session'
+import { botHomeActsFor } from '../../shared/bots/bot-home-of'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { showBotSessionTab, syncBotSessionTabSnapshot } from './bot-session-tab-show'
+import { closeStructuredAgentSessionChild } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
+import {
+  closeReplacedBotChat,
+  dropReplacedChatMail,
+  handOverReplacedBotChatRuns
+} from './bot-chat-replacement'
+
+export function runtimeBotChats(
+  runtime: OrcaRuntimeService,
+  automatic?: { admit: () => boolean; liveSessionId: () => string }
+) {
+  let awaitedHost: Awaited<ReturnType<typeof requireStructuredHost>> | null = null
+  return botChatSessions({
+    bots: automatic
+      ? {
+          list: () => runtime.bots.list(),
+          setHome: (id, of, sessionId) => {
+            const bot = runtime.bots.list().find((entry) => entry.id === id)
+            if (!bot || !automatic.admit()) {
+              throw new Error('home_rotation_changed')
+            }
+            return runtime.bots.setHome(id, of, sessionId, bot)
+          }
+        }
+      : runtime.bots,
+    ...(automatic
+      ? { replacementVisibility: 'preserve' as const, replacementSource: automatic.liveSessionId }
+      : {}),
+    host: async () => (awaitedHost = await requireStructuredHost(runtime)),
+    createChat: async (bot, sessionId, of) => {
+      if (automatic && !automatic.admit()) {
+        throw new Error('home_rotation_changed')
+      }
+      await startBotSession(runtime, bot, {
+        sessionId,
+        actsFor: { actsFor: botHomeActsFor(bot, of) },
+        ...(automatic ? { background: true, refuseDuringShutdown: true } : {})
+      })
+    },
+    showTab: (bot, sessionId) => showBotSessionTab(runtime, bot, sessionId),
+    isTabActive: (bot, sessionId) =>
+      !automatic &&
+      runtime.isActiveStructuredAgentSessionTab(
+        folderWorkspaceKey(bot.folderWorkspaceId),
+        sessionId
+      ),
+    activateTab: async (bot, sessionId) => {
+      await showBotSessionTab(runtime, bot, sessionId, { activate: true })
+      runtime.focusLaunchedChatInHostWindow(folderWorkspaceKey(bot.folderWorkspaceId), sessionId, {
+        inPlace: true
+      })
+    },
+    syncVisibleTab: (host, bot, sessionId) =>
+      syncBotSessionTabSnapshot(runtime, host, bot, sessionId),
+    closeChat: async (sessionId) =>
+      automatic
+        ? closeStructuredAgentSessionChild(automatic.liveSessionId(), {
+            runtime,
+            skipBotHandover: true,
+            admitClose: (work) =>
+              work.sessionId === automatic.liveSessionId() &&
+              work.state === 'idle' &&
+              automatic.admit() &&
+              (awaitedHost?.reads.subscriberCount(automatic.liveSessionId()) ?? 1) === 0
+          })
+        : closeReplacedBotChat(runtime, sessionId),
+    handOverRuns: (bot, of, replaced, next) =>
+      handOverReplacedBotChatRuns(runtime, bot, automatic?.liveSessionId() ?? replaced, next, of),
+    dropUnreadMail: (bot, replaced) => dropReplacedChatMail(runtime, bot.id, replaced)
+  })
+}

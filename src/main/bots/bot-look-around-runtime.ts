@@ -131,6 +131,9 @@ export function bindLookAroundToAutomations(
   const hasEnabledBots = (): boolean => runtime.bots.enabled() && runtime.bots.list().length > 0
   // Deferred so a failure here, even building a runner, never stops the scheduler's own tick.
   service.onTick = () => {
+    void import('./bot-home-rotation-runtime')
+      .then(({ tickBotHomeRotation }) => tickBotHomeRotation(runtime))
+      .catch((error: unknown) => console.warn('[bots] Home rotation tick failed', error))
     if (runners.has(runtime) || hasEnabledBots()) {
       void Promise.resolve()
         .then(() => runtimeLookAroundRunner(runtime).tick())
