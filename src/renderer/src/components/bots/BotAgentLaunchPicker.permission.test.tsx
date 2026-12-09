@@ -377,5 +377,25 @@ describe('BotAgentLaunchPicker default permission wording', () => {
     await expect(readB).resolves.toEqual({
       agentPermission: { default: 'auto', overrides: {} }
     })
+
+    // A rejected shared read must clean up without emitting an unhandled rejection.
+    const unhandled: unknown[] = []
+    const onUnhandled = (reason: unknown): void => {
+      unhandled.push(reason)
+    }
+    process.on('unhandledRejection', onUnhandled)
+    try {
+      callRuntimeRpcMock.mockRejectedValueOnce(new Error('rpc_failed'))
+      await expect(
+        actualTransport.readHostAgentLaunchSettings({
+          environmentId: 'env-fail',
+          pairingRevision: 1
+        })
+      ).rejects.toThrow('rpc_failed')
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(unhandled).toEqual([])
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+    }
   })
 })

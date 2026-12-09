@@ -97,11 +97,12 @@ export function readHostAgentLaunchSettings(
       abort,
       callers: 0
     }
-    created.promise.finally(() => {
+    const clear = (): void => {
       if (inFlightLaunchSettingsReads.get(key) === created) {
         inFlightLaunchSettingsReads.delete(key)
       }
-    })
+    }
+    created.promise.then(clear, clear)
     inFlightLaunchSettingsReads.set(key, created)
     shared = created
   }
