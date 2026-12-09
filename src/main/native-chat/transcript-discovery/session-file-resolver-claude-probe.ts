@@ -108,14 +108,24 @@ export async function findClaudeSessionFile(
     }
     return null
   }
+  // A dead linked folder must not hide a transcript in another bucket; report it only on a miss.
+  let linkError: { error: unknown } | null = null
   for (const bucket of buckets) {
     options.assertCurrent?.()
     // Hinted buckets are probed again so their real I/O errors still surface under strictErrors.
-    if (
-      !bucket.isDirectory() &&
-      !(bucket.isSymbolicLink() && (await isLinkedBucket(join(projectsDir, bucket.name), options)))
-    ) {
-      continue
+    if (!bucket.isDirectory()) {
+      if (!bucket.isSymbolicLink()) {
+        continue
+      }
+      try {
+        if (!(await isLinkedBucket(join(projectsDir, bucket.name), options))) {
+          continue
+        }
+      } catch (error) {
+        options.signal?.throwIfAborted()
+        linkError ??= { error }
+        continue
+      }
     }
     const candidate = join(projectsDir, bucket.name, fileName)
     if (await isEntry(candidate, 'file', options)) {
@@ -124,5 +134,8 @@ export async function findClaudeSessionFile(
   }
   // A listing with no project folders probes nothing, so check cancellation before reporting a miss.
   options.signal?.throwIfAborted()
+  if (linkError) {
+    throw linkError.error
+  }
   return null
 }
