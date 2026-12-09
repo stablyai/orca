@@ -1,4 +1,5 @@
 import { escapeRegex } from '../../../../../../shared/text/regex-escaping'
+import type { SearchMatch } from '../../../../../../shared/file-search/code-search-types'
 import { assertBoundedReplacePattern, translateRipgrepPattern } from './ripgrep-regex-compat'
 
 export type SearchReplaceQuery = {
@@ -20,7 +21,28 @@ export type CompiledSearchReplace = {
   preserveCase: boolean
 }
 
-export type SearchReplaceTarget = { line: number; column: number; matchLength: number }
+export type SearchReplaceTarget = {
+  line: number
+  column: number
+  matchLength: number
+  /** Search-time text for this match; null when the result line clipped it beyond validation. */
+  text?: string | null
+}
+
+/** The target along with the text the search actually saw, when the result line kept all of it. */
+export function searchMatchTarget(match: SearchMatch): SearchReplaceTarget {
+  const displayLength = match.displayMatchLength
+  const clipped = displayLength !== undefined && displayLength < match.matchLength
+  const column = match.displayColumn ?? match.column
+  return {
+    line: match.line,
+    column: match.column,
+    matchLength: match.matchLength,
+    text: clipped
+      ? null
+      : match.lineContent.slice(column - 1, column - 1 + (displayLength ?? match.matchLength))
+  }
+}
 
 // Why: ripgrep's word chars are Unicode \w; plain \w is the fallback when the pattern rejects the u flag.
 const UNICODE_WORD_CHAR = '[\\p{L}\\p{N}\\p{M}_]'
@@ -195,16 +217,23 @@ export function replaceInText(
   compiled: CompiledSearchReplace,
   targets: readonly SearchReplaceTarget[]
 ): { content: string; count: number } {
-  const targetsByLine = new Map<number, Set<string>>()
+  const targetsByLine = new Map<number, Map<string, string | null | undefined>>()
+  let expected = 0
   for (const target of targets) {
     const key = `${target.column}:${target.matchLength}`
-    targetsByLine.set(target.line, (targetsByLine.get(target.line) ?? new Set()).add(key))
+    const lineTargets =
+      targetsByLine.get(target.line) ?? new Map<string, string | null | undefined>()
+    targetsByLine.set(target.line, lineTargets)
+    if (!lineTargets.has(key)) {
+      lineTargets.set(key, target.text)
+      expected++
+    }
   }
   const lines = content.split('\n')
   // Why: inserted newlines follow the file, not the line's own terminator (the last line has none).
   const fileEol = content.includes('\r\n') ? '\r\n' : '\n'
   let count = 0
-  for (const [lineNumber, keys] of targetsByLine) {
+  for (const [lineNumber, targetsOnLine] of targetsByLine) {
     const raw = lines[lineNumber - 1]
     if (raw === undefined) {
       continue
@@ -216,9 +245,16 @@ export function replaceInText(
     let cursor = 0
     let replaced = false
     for (const match of lineMatches(compiled.regex, line)) {
-      if (!keys.has(`${match.index + 1}:${match[0].length}`)) {
+      const key = `${match.index + 1}:${match[0].length}`
+      if (!targetsOnLine.has(key)) {
         continue
       }
+      const expectedText = targetsOnLine.get(key)
+      // Why: a null target was clipped at search time; the search text cannot be verified.
+      if (expectedText === null || (expectedText !== undefined && match[0] !== expectedText)) {
+        continue
+      }
+      targetsOnLine.delete(key)
       const replacement = buildMatchReplacement(compiled, match)
       next += line.slice(cursor, match.index)
       next += replacement.replace(/\r?\n/g, fileEol)
@@ -229,6 +265,10 @@ export function replaceInText(
     if (replaced) {
       lines[lineNumber - 1] = next + line.slice(cursor) + eol
     }
+  }
+  // Why: replacing only some reported matches would report the file as wholly replaced.
+  if (count !== expected) {
+    return { content, count: 0 }
   }
   return { content: count > 0 ? lines.join('\n') : content, count }
 }

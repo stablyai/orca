@@ -94,6 +94,19 @@ describe('replaceInText', () => {
     expect(replaceInText('x x', compiled, [{ line: 1, column: 2, matchLength: 1 }]).count).toBe(0)
   })
 
+  it('does not replace any target when one target no longer matches', () => {
+    const compiled = compileSearchReplace(query({ query: 'x' }), 'y', false)
+    expect(
+      replaceInText('x x', compiled, [
+        { line: 1, column: 1, matchLength: 1, text: 'x' },
+        { line: 1, column: 5, matchLength: 1, text: 'x' }
+      ])
+    ).toEqual({ content: 'x x', count: 0 })
+    expect(
+      replaceInText('z x', compiled, [{ line: 1, column: 1, matchLength: 1, text: 'x' }])
+    ).toEqual({ content: 'z x', count: 0 })
+  })
+
   it('skips a match whose extent differs from what the search reported', () => {
     // ripgrep's Unicode \w matched all of `café`; the JS regex only sees `caf`.
     const compiled = compileSearchReplace(query({ query: '[a-z]+', useRegex: true }), 'X', false)

@@ -7,11 +7,13 @@ import {
 import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import { writeRuntimeFile } from '@/runtime/files/mutations/runtime-file-mutation-client'
 import { useAppStore } from '@/store'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import type { SearchFileResult } from '../../../../../../shared/file-search/code-search-types'
 import type { FileExplorerOperationGuard } from '../navigation/file-explorer-operation-owner'
 import {
   replaceInText,
+  searchMatchTarget,
   type CompiledSearchReplace,
   type SearchReplaceTarget
 } from './search-replace-text'
@@ -39,6 +41,24 @@ export type SearchReplaceContext = {
 
 const REPLACE_FILE_CONCURRENCY = 4
 
+/** A retained draft that differs from the text the tab last read from disk is unsaved too. */
+function hasUnsavedDraft(file: OpenFile, draft: string | undefined): boolean {
+  if (draft === undefined) {
+    return false
+  }
+  return (
+    file.lastKnownDiskSignature === undefined ||
+    getDiskBaselineSignature(draft) !== file.lastKnownDiskSignature
+  )
+}
+
+function tabsBlockReplacement(target: EditorPathMutationTarget): boolean {
+  const state = useAppStore.getState()
+  return getOpenFilesForExternalFileChange(state.openFiles, target).some(
+    (file) => file.isDirty || hasUnsavedDraft(file, state.editorDrafts[file.id])
+  )
+}
+
 async function replaceInSearchFile(
   context: SearchReplaceContext,
   job: SearchReplaceFileJob
@@ -51,11 +71,7 @@ async function replaceInSearchFile(
     runtimeEnvironmentId: context.runtimeEnvironmentId
   }
   // Why: writing under an unsaved tab would strand its draft against newer disk content.
-  const openTabs = getOpenFilesForExternalFileChange(
-    useAppStore.getState().openFiles,
-    mutationTarget
-  )
-  if (openTabs.some((file) => file.isDirty)) {
+  if (tabsBlockReplacement(mutationTarget)) {
     return { kind: 'dirty' }
   }
   let release: (() => void) | undefined
@@ -76,16 +92,16 @@ async function replaceInSearchFile(
     if (file.content.includes('\uFFFD')) {
       return { kind: 'notUtf8' }
     }
-    const next = replaceInText(file.content, context.compiled, job.targets ?? fileResult.matches)
+    const next = replaceInText(
+      file.content,
+      context.compiled,
+      job.targets ?? fileResult.matches.map(searchMatchTarget)
+    )
     if (next.count === 0) {
       return { kind: 'stale' }
     }
     // Why: quiesce holds autosave only; the user can type while the read is in flight.
-    if (
-      getOpenFilesForExternalFileChange(useAppStore.getState().openFiles, mutationTarget).some(
-        (tab) => tab.isDirty
-      )
-    ) {
+    if (tabsBlockReplacement(mutationTarget)) {
       return { kind: 'dirty' }
     }
     const writeRoute = context.guard.assertCurrent()

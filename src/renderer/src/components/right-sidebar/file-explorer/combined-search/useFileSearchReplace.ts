@@ -24,6 +24,7 @@ import {
 } from '../content-search/search-replace-messages'
 import {
   compileSearchReplace,
+  searchMatchTarget,
   type CompiledSearchReplace
 } from '../content-search/search-replace-text'
 import type { SearchReplaceRowProps } from '../content-search/SearchReplaceRow'
@@ -166,7 +167,7 @@ export function useFileSearchReplace({
         [
           {
             fileResult,
-            targets: [{ line: match.line, column: match.column, matchLength: match.matchLength }]
+            targets: [searchMatchTarget(match)]
           }
         ],
         false
