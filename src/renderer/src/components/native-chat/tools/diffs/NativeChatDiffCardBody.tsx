@@ -3,6 +3,7 @@ import type { PostRenderPhase } from '@pierre/diffs'
 import { FileDiff, WorkerPoolContext, type FileDiffOptions } from '@pierre/diffs/react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { NativeChatEditFile } from '../../../../../../shared/native-chat/tools/native-chat-edit-model'
+import { NATIVE_CHAT_EMOJI_FALLBACK_FAMILY } from '../../appearance/native-chat-emoji-fallback-font'
 import { NativeChatDiffView } from './NativeChatDiffView'
 import { nativeChatEditFileDiff } from './native-chat-edit-file-diff'
 import {
@@ -28,7 +29,7 @@ const DIFF_OPTIONS = {
 /** Chat tokens for the diff's shadow root; custom properties and color-scheme inherit across it. */
 const DIFF_STYLE: React.CSSProperties & Record<`--${string}`, string> = {
   colorScheme: 'inherit',
-  '--diffs-font-family': 'var(--chat-code-font-family, var(--font-mono))',
+  '--diffs-font-family': `var(--chat-code-font-family, var(--font-mono)), '${NATIVE_CHAT_EMOJI_FALLBACK_FAMILY}'`,
   '--diffs-header-font-family': 'inherit',
   '--diffs-font-size': 'var(--text-chat-code)',
   '--diffs-line-height': 'calc(var(--text-chat-code) * 1.625)',

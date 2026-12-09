@@ -1,7 +1,7 @@
 import notoColorEmojiUrl from '../../../assets/fonts/NotoColorEmoji-COLRv1.woff2?url'
 
 /** The family every chat font stack ends with; it exists only once the system emoji font draws blank. */
-const NATIVE_CHAT_EMOJI_FALLBACK_FAMILY = 'Orca Emoji Fallback'
+export const NATIVE_CHAT_EMOJI_FALLBACK_FAMILY = 'Orca Emoji Fallback'
 
 /** A font setting may name the system emoji font; a face registered under that name replaces it. */
 const SYSTEM_EMOJI_FAMILY = 'Apple Color Emoji'
