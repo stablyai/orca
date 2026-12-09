@@ -143,6 +143,20 @@ describe('saving an unstaged diff tab', () => {
     expect(modified.getModel()?.getValue().includes(BOM)).toBe(false)
   })
 
+  it.each([
+    { name: 'bom.ps1', eol: '\n' },
+    { name: 'bom-crlf.ps1', eol: '\r\n' }
+  ])('saves $name with a typed new line in the file ending after its BOM', async (row) => {
+    const { modified, saved } = await openUnstagedTab(row.name)
+    act(() => {
+      modified.getModel()?.applyEdits([{ range: new monaco.Range(1, 1, 1, 1), text: 'new\n' }])
+    })
+
+    pressSave(modified)
+
+    expect(saved.map(hexOf)).toEqual([hexOf(`${BOM}new${row.eol}alpha${row.eol}BETA${row.eol}`)])
+  })
+
   it('does not call a BOM file edited back to its saved text dirty', async () => {
     const { file, modified } = await openUnstagedTab('bom.ps1')
     const model = modified.getModel()

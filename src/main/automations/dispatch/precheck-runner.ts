@@ -280,7 +280,8 @@ async function runSshPrecheck(
     return failedPrecheckResult(precheck, startedAt, 'SSH target is not connected.')
   }
   try {
-    const remoteCommand = `cd ${quotePosixShell(target.cwd)} && ${precheck.command}`
+    // Why: `cd && cmd` would still run `||`, `;` and later lines in $HOME when cd fails.
+    const remoteCommand = `cd ${quotePosixShell(target.cwd)} || exit\n${precheck.command}`
     const channel = await connection.execWithClosedStdin(remoteCommand)
     return await runSshChannelPrecheck({ precheck, channel, startedAt })
   } catch (error) {

@@ -98,6 +98,8 @@
   --color-card-foreground: var(--card-foreground);
   --color-brand-mark: var(--brand-mark);
   --color-brand-mark-foreground: var(--brand-mark-foreground);
+  --color-discord-mention: var(--discord-mention);
+  --color-discord-mention-foreground: var(--discord-mention-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
@@ -352,6 +354,9 @@
   /* Why: another product's logo is drawn for a white backdrop in both themes. */
   --brand-mark: #fff;
   --brand-mark-foreground: #0a0a0a;
+  /* Why: Discord's mention chip tint and label, paired for contrast in both themes. */
+  --discord-mention: rgb(88 101 242 / 0.12);
+  --discord-mention-foreground: #4752c4;
   --popover: #fff;
   --popover-foreground: #0a0a0a;
   /* Glass tints for menus and dialogs; a plugin theme replaces both with its --popover. */
@@ -541,6 +546,8 @@
   --card-foreground: #f0f0f0;
   --brand-mark: #fff;
   --brand-mark-foreground: #0a0a0a;
+  --discord-mention: rgb(88 101 242 / 0.2);
+  --discord-mention-foreground: #a5b0ff;
   --popover: #171717;
   --popover-foreground: #f0f0f0;
   --floating-surface: rgba(0, 0, 0, 0.72);
@@ -2635,15 +2642,6 @@ html.native-shell .app-layout {
   visibility: hidden;
 }
 
-/* Temporarily disable Electron drag regions while xterm owns focus so chrome clicks can release terminal zoom. */
-:root[data-regular-terminal-input-focused] .titlebar,
-:root[data-regular-terminal-input-focused] .titlebar-left,
-:root[data-regular-terminal-input-focused] .window-controls-titlebar-spacer,
-:root[data-regular-terminal-input-focused] .right-sidebar-header-drag,
-:root[data-regular-terminal-input-focused] [data-terminal-focus-release-surface='true'] {
-  -webkit-app-region: no-drag;
-}
-
 .right-sidebar-header-no-drag {
   -webkit-app-region: no-drag;
 }
@@ -3995,48 +3993,6 @@ html.native-shell .app-layout {
 
 .settings-view-shell > :not(aside) [data-settings-group-description] {
   font-size: var(--text-settings-detail);
-}
-
-.repo-icon-emoji-picker .EmojiPickerReact {
-  --epr-bg-color: var(--card);
-  --epr-category-label-bg-color: var(--card);
-  --epr-text-color: var(--card-foreground);
-  --epr-search-input-bg-color: var(--input);
-  --epr-search-input-bg-color-active: var(--input);
-  --epr-search-border-color: var(--border);
-  --epr-search-border-color-active: var(--ring);
-  --epr-hover-bg-color: var(--accent);
-  --epr-highlight-color: var(--ring);
-  --epr-picker-border-color: var(--border);
-  border: none;
-}
-
-/* The library sets `font-family: sans-serif` on every descendant, so inheriting from the root never lands. */
-.repo-icon-emoji-picker .EmojiPickerReact * {
-  font-family: var(--font-sans);
-}
-
-/* Inside the sidebar project card: no inner card, tighter header, smaller emoji. */
-.repo-icon-emoji-picker[data-compact] .EmojiPickerReact {
-  --epr-bg-color: transparent;
-  --epr-category-label-bg-color: var(--popover);
-  --epr-horizontal-padding: 0px;
-  --epr-header-padding: 0 0 6px;
-  --epr-category-navigation-button-size: 20px;
-  --epr-category-label-height: 22px;
-  --epr-emoji-size: 20px;
-  --epr-emoji-padding: 4px;
-}
-
-.repo-icon-emoji-picker[data-compact] .epr-emoji-category-label {
-  font-size: var(--text-2xs);
-  font-weight: 500;
-  color: var(--muted-foreground);
-}
-
-.repo-icon-emoji-picker .epr-body {
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--muted-foreground, #737373) 34%, transparent) transparent;
 }
 
 .collapsible-height-content {

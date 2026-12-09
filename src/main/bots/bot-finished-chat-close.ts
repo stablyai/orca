@@ -22,7 +22,10 @@ import {
   resolveLineageRunningSession,
   type AgentSessionRecordReader
 } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { sessionTabPlaceCheck } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
+import {
+  sessionTabPlaceCheck,
+  type SessionTabPlace
+} from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import { isBotBackgroundRun } from './bot-background-run-records'
 import {
   hasQueuedRecoverableSubmission,
@@ -77,6 +80,10 @@ export function isThreadLinkedChat(
   return false
 }
 
+/** Quiet close skips any chat in a tab: retiring a tab drops an unsent phone draft scoped to it. */
+const closeablePlace = (place: SessionTabPlace, why: FinishedBotChatCloseReason): boolean =>
+  why === 'task' ? place !== 'closed' : place === 'background'
+
 export type CloseableBotChat = {
   sessionId: OrcaSessionId
   lastActivityAt: number
@@ -116,7 +123,7 @@ export function closeableBotChat(
     !botOfHomeWorkspace([bot], record.location.workspaceId) ||
     (backgroundRun &&
       (why !== 'quiet' || isProtectedBackgroundRun(runtime.lookAround, bot.id, record, chatIds))) ||
-    sessionTabPlaceCheck(store)(sessionId) === 'closed'
+    !closeablePlace(sessionTabPlaceCheck(store)(sessionId), why)
   ) {
     return null
   }
@@ -201,7 +208,8 @@ export async function closeIdleFinishedChat(
     return (
       live.kind === 'here' &&
       live.sessionId === sessionId &&
-      sessionTabPlaceCheck(store)(sessionId) !== 'closed' &&
+      closeablePlace(sessionTabPlaceCheck(store)(sessionId), why) &&
+      (why !== 'quiet' || runtime.chatTabPeople(sessionId).every((person) => person === 'owner')) &&
       host.reads.subscriberCount(sessionId) === 0 &&
       (why !== 'quiet' ||
         hostNow(host) - botChatLastActivityAt(live.record) >= QUIET_BOT_CHAT_CLOSE_MS) &&

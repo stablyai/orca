@@ -10,6 +10,7 @@ export const BOM = '\uFEFF'
 /** Each file is committed as `committed`, then changed in the working tree to `changed`. */
 export const DIFF_BOM_FILES = [
   { name: 'bom.ps1', committed: `${BOM}alpha\nbeta\n`, changed: `${BOM}alpha\nBETA\n` },
+  { name: 'bom-crlf.ps1', committed: `${BOM}alpha\r\nbeta\r\n`, changed: `${BOM}alpha\r\nBETA\r\n` },
   { name: 'plain.ps1', committed: 'alpha\nbeta\n', changed: 'alpha\nBETA\n' },
   { name: 'crlf.ps1', committed: 'alpha\r\nbeta\r\n', changed: 'alpha\r\nBETA\r\n' }
 ]
