@@ -23,6 +23,8 @@ type AddProjectMenuProps = {
   onOpenChange?: (open: boolean) => void
   defaultHostId?: ExecutionHostId | null
   onOpenEntryRequest: (request: AddRepoDialogEntryRequest) => void
+  /** Adds a "New project group" item that creates an empty group on the picked host. */
+  onCreateProjectGroup?: (hostId: ExecutionHostId) => void
   onBeforeLaunchAction?: () => void
   onOpenRemoteHostDialog?: (mode: AddRemoteHostMode) => void
   onRemoteHostDialogOpenChange?: (open: boolean) => void
@@ -44,6 +46,7 @@ export function AddProjectMenu({
   onOpenChange,
   defaultHostId = null,
   onOpenEntryRequest,
+  onCreateProjectGroup,
   onBeforeLaunchAction,
   onOpenRemoteHostDialog,
   onRemoteHostDialogOpenChange,
@@ -100,6 +103,7 @@ export function AddProjectMenu({
             <LazyAddProjectMenuOpenContent
               defaultHostId={defaultHostId}
               onOpenEntryRequest={onOpenEntryRequest}
+              onCreateProjectGroup={onCreateProjectGroup}
               onBeforeLaunchAction={onBeforeLaunchAction}
               onOpenRemoteHostDialog={onOpenRemoteHostDialog ?? handleRemoteHostModeChange}
               onNavigateBack={onNavigateBack}
