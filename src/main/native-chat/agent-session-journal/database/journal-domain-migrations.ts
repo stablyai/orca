@@ -32,7 +32,32 @@ export function migrateJournalDomainSchema(db: Database.Database): void {
   ensureJournalPromptEligibility(db)
   ensureJournalConnectorRepliesSchema(db)
   ensureRewindCheckpointsTable(db)
+  retireDraftFolderCheckpoints(db)
   ensureJournalRetirePending(db, (run) => runJournalTransaction(db, run))
+}
+
+function retireDraftFolderCheckpoints(db: Database.Database): void {
+  const draft = db
+    .prepare(
+      "SELECT 1 FROM pragma_table_info('journal_rewind_checkpoints') WHERE name='folder_baseline'"
+    )
+    .get()
+  if (!draft) {
+    return
+  }
+  const secureDelete = db.pragma('secure_delete', { simple: true })
+  db.pragma('secure_delete = ON')
+  try {
+    runJournalTransaction(db, () => {
+      // Git capture and cleanup debt always carry a ref, even when their directory no longer exists.
+      db.exec(`DELETE FROM journal_rewind_checkpoints
+        WHERE checkpoint_ref='' AND git_common_dir IS NULL AND wsl_distro IS NULL
+          AND (status IN ('folder-ready', 'deleting') OR folder_baseline IS NOT NULL);
+        ALTER TABLE journal_rewind_checkpoints DROP COLUMN folder_baseline`)
+    })
+  } finally {
+    db.pragma(`secure_delete = ${secureDelete === 2 ? 'FAST' : secureDelete === 1 ? 'ON' : 'OFF'}`)
+  }
 }
 
 const ADDITIVE_COLUMNS = [

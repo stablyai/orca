@@ -17,6 +17,18 @@ Update Orca to v1.4.212 or later. Codex 0.157 and later can hit this error when 
 
 If both the JSON and SQLite copies of your profile are readable but disagree, Orca shows when each was last saved. Choose **Use SQLite (Recommended)** or **Use JSON** to keep that copy; Orca applies your choice and restarts. Choose **Quit** if you need to inspect the copies first. Other profile recovery errors can still show separate command guidance.
 
+## Recover files after an interrupted Mistral Vibe folder rewind
+
+Vibe rewinds chat history in plain folders. A development build (`c3f639e515`) also captured folder contents and could move workspace files during a rewind. When an updated Orca opens a writable chat journal, it removes those snapshots from the checkpoint table and preserves Git checkpoint records. Earlier data can remain in unused database pages and in a write-ahead log until SQLite recycles or truncates it. Profile copies and filesystem backups can also contain snapshots. Reopening the development build can collect them again.
+
+If you ran a folder rewind with that build and any files are missing or changed unexpectedly, use the surviving recovery directories to identify possible copies.
+
+1. Stop editing the workspace. On the host where the chat ran, look beside `agent-session-domain.db` in the Orca profile for directories named `folder-rewind-backup-*`. The journal writer also prints their paths at startup under `preserved folder rewind backup`.
+2. Make a private copy of each recovery directory and the current workspace before changing either. Open `paths.json` in the copy. Its first entry is the original workspace path. Its second entry lists relative paths in order, starting at index zero.
+3. For each index `N`, compare the live file with any `old-N` and `new-N` files in the recovery directory. `old-N` holds a displaced file. `new-N` can hold a staged version or a concurrent edit. Copy candidate files to separate names for inspection before replacing anything.
+
+The draft saved no durable completion record. After a crash, the manifest or file contents may be incomplete. Keep all copies until you have verified the files you need.
+
 ## Diff view looks wrong / stuck
 
 - Click the refresh icon on the diff toolbar — Orca re-reads the worktree.
