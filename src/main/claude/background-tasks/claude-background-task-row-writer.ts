@@ -188,7 +188,7 @@ export function isOrcaWorkerStartTool(name: unknown, input: unknown): boolean {
         .split(/[\\/]/)
         .pop() ?? ''
     if (
-      /^(?:orca(?:-[a-z0-9-]+)?(?:\.exe)?|\$\{?ORCA_CLI_COMMAND\}?)$/i.test(base) &&
+      /^(?:orca(?:-[a-z0-9-]+)?(?:\.(?:cmd|exe))?|\$\{?ORCA_CLI_COMMAND\}?)$/i.test(base) &&
       parts[i + 1] === 'orchestration' &&
       parts[i + 2] === 'worker-start'
     ) {

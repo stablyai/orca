@@ -1,6 +1,7 @@
 import { listRunningWslDistrosAsync } from './distro-catalog'
 import { resolveWslDefaultDistro } from './wsl-default-distro'
 import { outsideWslUserAct } from './wsl-user-act-scope'
+import { onWslDistroLaunchSignal } from './wsl-distro-launch-signal'
 import {
   onConfirmedRunningWslDistros,
   onRunningWslDistrosStopped,
@@ -95,6 +96,12 @@ export function noteWslDistroLaunched(distro: string): void {
   if (running && !running.some((candidate) => distroKey(candidate) === distroKey(distro))) {
     noteWslDistroWoken(distro)
   }
+}
+onWslDistroLaunchSignal(noteWslDistroLaunched)
+
+/** Whether a user act or Orca launch woke `distro` at or after `since` (performance.now()). */
+export function wasWslDistroWokenSince(distro: string, since: number): boolean {
+  return (wokenAt.get(distroKey(distro)) ?? -Infinity) >= since
 }
 
 // The earliest start a read may have to count as running: after any stop's settle, or a wake.

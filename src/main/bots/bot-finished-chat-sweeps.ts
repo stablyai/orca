@@ -22,8 +22,10 @@ import {
   closeIdleFinishedChat,
   hostNow,
   isThreadLinkedChat,
+  newestItemCloseAt,
   QUIET_BOT_CHAT_CLOSE_MS,
   sideChatOwesNothingSync,
+  taskChatInUse,
   type FinishedBotChatCloseReason
 } from './bot-finished-chat-close'
 import { sessionTabPlaceCheck } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
@@ -79,6 +81,8 @@ type FinishedBotChat = {
   sessionId: OrcaSessionId
   lastActivityAt: number
   why: FinishedBotChatCloseReason
+  /** When a task chat's newest item closed. */
+  closedAt?: number
 }
 
 /** The tabbed + background chats in bot homes that hold none of the bot's open items and either
@@ -140,18 +144,18 @@ async function finishedBotChatsByLastUse(
             })
             return null
           })
-      : { withItems: [], withOpenItems: [] }
+      : { withOpenItems: [], lastClosedAt: {} }
     if (!held) {
       continue
     }
-    const withItems = new Set(held.withItems)
     const withOpenItems = new Set(held.withOpenItems)
     for (const { sessionId, ids, lastActivityAt } of chats) {
       if (ids.some((id) => withOpenItems.has(id))) {
         continue
       }
-      if (ids.some((id) => withItems.has(id))) {
-        finished.push({ bot, sessionId, lastActivityAt, why: 'task' })
+      const closedAt = newestItemCloseAt(ids, held.lastClosedAt)
+      if (closedAt !== null) {
+        finished.push({ bot, sessionId, lastActivityAt, why: 'task', closedAt })
       } else if (lastActivityAt <= quietBefore) {
         finished.push({ bot, sessionId, lastActivityAt, why: 'quiet' })
       }
@@ -178,7 +182,7 @@ export async function closeFinishedBotChatsOnStart(
   const reader = conversationRecordReader(host.deps.store)
   let closed = 0
   let taken = 0
-  for (const [index, { bot, sessionId, why }] of finished.entries()) {
+  for (const [index, { bot, sessionId, why, closedAt }] of finished.entries()) {
     if (taken >= START_PASS_LIMIT) {
       break
     }
@@ -188,7 +192,10 @@ export async function closeFinishedBotChatsOnStart(
     const chat = bot ? closeableBotChat(runtime, host, bot, reader, sessionId, why) : null
     if (
       bot
-        ? !chat || !sideChatOwesNothingSync(runtime, bot.id, chat.fromIds, chat.matchIds)
+        ? !chat ||
+          !sideChatOwesNothingSync(runtime, bot.id, chat.fromIds, chat.matchIds) ||
+          // A task chat still in use stays open, so it takes no slot.
+          (closedAt !== undefined && (await taskChatInUse(host, reader, chat.sessionId, closedAt)))
         : host.reads.subscriberCount(sessionId) > 0
     ) {
       continue

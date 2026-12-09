@@ -5,6 +5,7 @@ import type { NativeScrollEvent, NativeSyntheticEvent, ScrollViewProps } from 'r
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { MobileNativeChatGrowthHoldContext } from './mobile-native-chat-growth-hold'
 import { MobileNativeChatPageList } from './MobileNativeChatPageList'
+import { stepMobileNativeChatWindow, sumBottomSpacerHeight } from './mobile-native-chat-windowing'
 import {
   mobileNativeChatRowBoxProps,
   mobileNativeChatRowId,
@@ -187,7 +188,15 @@ function GrowthProbe() {
   return null
 }
 
-function Harness({ scope, rows }: { scope: string; rows: readonly NativeChatMessage[] }) {
+function Harness({
+  scope,
+  rows,
+  resolveRow
+}: {
+  scope: string
+  rows: readonly NativeChatMessage[]
+  resolveRow?: Parameters<typeof MobileNativeChatPageList>[0]['resolveRow']
+}) {
   const tail = useMobileNativeChatTailFollow({ scopeKey: scope, hasItems: rows.length > 0 })
   latestFollowing = tail.pageListProps.isFollowing
   const rowKeys = useRef({
@@ -206,6 +215,7 @@ function Harness({ scope, rows }: { scope: string; rows: readonly NativeChatMess
       }}
       rows={rows}
       rowKeys={rowKeys}
+      resolveRow={resolveRow}
       layoutKey="1:default:normal"
       contentContainerStyle={undefined}
       header={<GrowthProbe />}
@@ -397,4 +407,172 @@ it('releases the growth hold on touch pointercancel when no touch contacts remai
   })
   expect(latestHeld?.()).toBe(false)
   expect(drawnTexts(renderer!)).toEqual(['r0', 'r1', 'v2'])
+})
+
+it('enforces bidirectional windowing, deferred history fetch, trusted-height gating, and one-step spacer jumps', () => {
+  const rows = Array.from({ length: 100 }, (_, i) => message(`m${i}`))
+  const keys = rows.map((r) => r.id)
+  const indexOf = new Map(keys.map((k, i) => [k, i]))
+  const heights = new Map<string, { height: number; item: NativeChatMessage; state: number }>()
+  // Opening a full tail does not eagerly fetch older history; a short tail still does.
+  const fullTail = createFakeScroller(keys.slice(76), Array(24).fill(100))
+  expect(
+    stepMobileNativeChatWindow(
+      fullTail,
+      { first: 76, last: 100, opening: 76, rows, keys, indexOf, heights },
+      true,
+      'idle',
+      true
+    ).shouldFetchOlder
+  ).toBe(false)
+  const shortRows = [message('s0'), message('s1')]
+  const shortKeys = shortRows.map((r) => r.id)
+  expect(
+    stepMobileNativeChatWindow(
+      createFakeScroller(shortKeys, [60, 60]),
+      {
+        first: 0,
+        last: 2,
+        opening: 0,
+        rows: shortRows,
+        keys: shortKeys,
+        indexOf: new Map([
+          ['s0', 0],
+          ['s1', 1]
+        ]),
+        heights
+      },
+      true,
+      'idle',
+      true
+    ).shouldFetchOlder
+  ).toBe(true)
+
+  // Scrolling far up trims below-viewport rows, measures them, and asks for older history near top.
+  const atTop = createFakeScroller(keys, Array(100).fill(100))
+  atTop.scrollTop = -(100 * 100 - VIEW)
+  const trimmed = stepMobileNativeChatWindow(
+    atTop,
+    { first: 0, last: 100, opening: 76, rows, keys, indexOf, heights },
+    false,
+    'up',
+    true
+  )
+  expect(trimmed.nextLast).toBeLessThan(20)
+  expect(trimmed.shouldFetchOlder).toBe(true)
+  expect(sumBottomSpacerHeight(keys, rows, trimmed.nextLast, heights)).toBeGreaterThan(5000)
+
+  // Mutated/unmeasured rows defer mid-scroll on WebKit (!canCorrectMidScroll), mount within 1 screen on Chromium, and land 700-row spacer jumps in one step.
+  const subHeights = new Map([
+    ['m0', { height: 120, item: rows[0]!, state: 0 }],
+    ['m24', { height: 120, item: message('m24-old'), state: 0 }]
+  ])
+  expect(sumBottomSpacerHeight(keys, rows, 24, subHeights)).toBe(76 * 120)
+  const nearSpacer = createFakeScroller(keys.slice(0, 24), Array(24).fill(100))
+  nearSpacer.scrollTop = -(VIEW * 0.25)
+  const subCur = { first: 0, last: 24, opening: 76, rows, keys, indexOf, heights: subHeights }
+  expect(stepMobileNativeChatWindow(nearSpacer, subCur, false, 'down', false, false).nextLast).toBe(
+    24
+  )
+  expect(stepMobileNativeChatWindow(nearSpacer, subCur, false, 'down', false, true).nextLast).toBe(
+    36
+  )
+  expect(stepMobileNativeChatWindow(nearSpacer, subCur, false, 'down', true, false).nextLast).toBe(
+    36
+  )
+
+  // Fold transitions in both directions invalidate cached heights for spacer calculation and mid-scroll trust.
+  const foldHeights = new Map([
+    ['m0', { height: 120, item: rows[0]!, state: 0 }],
+    ['m24', { height: 0, item: rows[24]!, state: 1 }],
+    ['m25', { height: 240, item: rows[25]!, state: 0 }]
+  ])
+  // m24 expanded (was folded 0px -> fallback avg(120, 240)=180px), m25 collapsed (was 240px -> 0px), m26 folded with receipt (stays nonzero 180px).
+  const resolveRow = (index: number) => ({
+    foldedAway: index === 25 || index === 26,
+    hasReceipt: index === 26,
+    joinsWorkRun: false,
+    turnStatus: null,
+    reasoningExpanded: false,
+    userMessageOpen: false
+  })
+  expect(
+    sumBottomSpacerHeight(keys.slice(0, 27), rows.slice(0, 27), 24, foldHeights, resolveRow)
+  ).toBe(360)
+  expect(
+    stepMobileNativeChatWindow(
+      nearSpacer,
+      { ...subCur, heights: foldHeights, resolveRow },
+      false,
+      'down',
+      false,
+      false
+    ).nextLast
+  ).toBe(24)
+  // Reverse: m25 collapsed right at `end` (measured expanded at 240px) is also untrusted mid-scroll.
+  expect(
+    stepMobileNativeChatWindow(
+      nearSpacer,
+      { ...subCur, last: 25, heights: foldHeights, resolveRow },
+      false,
+      'down',
+      false,
+      false
+    ).nextLast
+  ).toBe(25)
+  const hugeRows = Array.from({ length: 724 }, (_, i) => message(`h${i}`))
+  const hugeKeys = hugeRows.map((r) => r.id)
+  const hugeIndex = new Map(hugeKeys.map((k, i) => [k, i]))
+  const hugeScroller = createFakeScroller(hugeKeys.slice(0, 24), Array(24).fill(100))
+  const origQuery = hugeScroller.querySelector
+  hugeScroller.querySelector = (sel: string) => {
+    const box = origQuery(sel)
+    return box ? { ...box, getBoundingClientRect: () => ({ top: -70_000, bottom: -67_600 }) } : null
+  }
+  hugeScroller.scrollTop = 0
+  expect(
+    stepMobileNativeChatWindow(
+      hugeScroller,
+      {
+        first: 0,
+        last: 24,
+        opening: 700,
+        rows: hugeRows,
+        keys: hugeKeys,
+        indexOf: hugeIndex,
+        heights: new Map()
+      },
+      false,
+      'down',
+      true
+    )
+  ).toMatchObject({ nextFirst: 700, nextLast: 724 })
+})
+
+it('yields across frames instead of hitting React nested-update depth over 700 contiguous folded rows', () => {
+  const scope = 'long-folded-run'
+  scopes.add(scope)
+  const rows = Array.from({ length: 700 }, (_, i) => message(`f${i}`))
+  const scroller = createFakeScroller(
+    rows.map((r) => r.id),
+    rows.map((_, i) => (i < 680 ? 0 : 20))
+  )
+  activeScroller = scroller
+  const resolveRow = (index: number) => ({
+    foldedAway: index < 680,
+    turnStatus: null,
+    reasoningExpanded: false,
+    userMessageOpen: false
+  })
+  // Stepping 676->0 across zero-height folded rows takes >50 12-row batches; yielding to rAF avoids Maximum update depth exceeded.
+  act(() => {
+    renderer = create(<Harness scope={scope} rows={rows} resolveRow={resolveRow} />)
+  })
+  expect(drawnTexts(renderer!).length).toBeLessThan(200)
+  for (let frame = 0; frame < 8; frame += 1) {
+    act(() => {
+      vi.advanceTimersByTime(20)
+    })
+  }
+  expect(drawnTexts(renderer!)[0]).toBe('f0')
 })

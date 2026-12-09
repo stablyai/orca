@@ -3,7 +3,11 @@
  * registry and the connection list, never the share, so a stopped distro stays stopped.
  */
 import { getCachedWslDistros } from '../discovery/distro-catalog'
-import { peekWslInstallation, readWslInstallation } from '../discovery/wsl-installation'
+import {
+  peekWslInstallation,
+  readWslInstallation,
+  wslServiceRegistryReadable
+} from '../discovery/wsl-installation'
 import { classifyDriveLetters, driveLetterClassifiedAt } from './drive-letter-kinds'
 import { wslMappedDriveLastKnownShare } from './wsl-mapped-drive-last-known'
 
@@ -67,7 +71,14 @@ export function recheckWslMappedDriveInBackground(
   queueMicrotask(() => {
     const letters = dueLetters
     dueLetters = []
-    void reverify(letters).finally(() => letters.forEach((due) => rechecking.delete(due)))
+    // With no install verdict yet, the service queries come first: a host without WSL never classifies.
+    const run =
+      peekWslInstallation() === null
+        ? readWslInstallation().then((found) =>
+            noWslDistros(found) ? undefined : reverify(letters)
+          )
+        : reverify(letters)
+    void run.catch(() => undefined).finally(() => letters.forEach((due) => rechecking.delete(due)))
   })
 }
 
@@ -76,6 +87,8 @@ export function recheckWslMappedDriveInBackground(
  * classified before any scan can read it, since the gates only know a drive maps into WSL from
  * that answer. Every other letter (answered ones, and those only worktree records or terminal tabs
  * name) is classified in the same run without waiting (a drive remapped while Orca was closed).
+ * Only a host whose registry shows WSL, or can't be read, waits: elsewhere no drive can map into
+ * a distro, so readiness never waits on the service queries that would prove it.
  */
 export async function classifyProjectDriveLetters(
   projectPaths: readonly string[],
@@ -87,15 +100,26 @@ export async function classifyProjectDriveLetters(
   const lettersOf = (paths: readonly string[]): string[] =>
     paths.map(letterOf).filter((letter) => letter !== null)
   const letters = [...new Set([...lettersOf(projectPaths), ...lettersOf(otherPaths)])]
-  if (letters.length === 0 || noWslDistros(await readWslInstallation())) {
+  if (letters.length === 0) {
     return
   }
-  const run = classifyLetters(letters)
   const unsettled = (letter: string): boolean => {
     const known = wslMappedDriveLastKnownShare(letter)
     return !known || known.lookup === 'failed'
   }
-  if (lettersOf(projectPaths).some(unsettled)) {
-    await run
+  const installation = peekWslInstallation()
+  // An unreadable registry can't rule WSL out: ask the services, as an unanswered drive may map there.
+  const mayHaveWsl =
+    installation === 'present' || (installation !== 'absent' && !wslServiceRegistryReadable())
+  if (mayHaveWsl && lettersOf(projectPaths).some(unsettled)) {
+    if (!noWslDistros(await readWslInstallation())) {
+      await classifyLetters(letters)
+    }
+    return
   }
+  // Every project letter is answered, or WSL isn't known here: nothing a read needs waits on this.
+  void readWslInstallation().then(
+    (found) => (noWslDistros(found) ? undefined : classifyLetters(letters)),
+    () => undefined
+  )
 }

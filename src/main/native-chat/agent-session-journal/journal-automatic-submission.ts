@@ -20,6 +20,8 @@ export type JournalAutomaticSelection = {
   /** Whether other agents' mail may join a running turn. False where the provider can only take a
    *  new message by cancelling its prompt (`steering: 'queue'`); that mail waits for the turn's end. */
   mailJoinsTurn: boolean
+  /** The agent reads a send now with those it has yet to read, so unread sends hold no card. */
+  takesSendNow?: true
   /** The chat's current provider; cards whose saved `optionsAgent` differs drop stale options. */
   provider?: string
   /** Runtime fence of the most recent switch; legacy untagged cards drop stale options once set. */
