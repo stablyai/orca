@@ -38,6 +38,7 @@ import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-sur
 import type { Bot } from '../../../../shared/bot-types'
 import { isBotAttentionSilenced } from '../../../../shared/bot-notifications'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { agentSessionPendingFields } from '../../../../shared/notifications/agent-session-notification-fields'
 
 export type StructuredAttentionWorkspaceLabels = { repoLabel?: string; worktreeLabel?: string }
 
@@ -195,7 +196,8 @@ export function createStructuredAttentionMobileDelivery(
         ...(summary?.latestPrompt ? { agentPrompt: summary.latestPrompt } : {}),
         ...(summary?.lastAssistantMessage
           ? { agentLastAssistantMessage: summary.lastAssistantMessage }
-          : {})
+          : {}),
+        ...agentSessionPendingFields(summary)
       }
       const { title, body } = buildNotificationOptions(
         notificationNeedsSlackReplyCheck(request) && deps.repliesInSlack?.(sessionId)

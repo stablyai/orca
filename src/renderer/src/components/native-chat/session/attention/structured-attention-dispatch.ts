@@ -56,6 +56,12 @@ import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { getNotificationWorkspaceLabels } from '@/attention/notification-workspace-labels'
 import { createStructuredAttentionSurface } from './structured-attention-surface'
+import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
+import {
+  structuredAgentSessionOwnerForTab,
+  structuredAgentSessionTargetForHost
+} from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { agentSessionPendingFields } from '../../../../../../shared/notifications/agent-session-notification-fields'
 import { readBotBackgroundSessionTabs } from '../../../bots/bot-background-sessions'
 import { isBotBackgroundChatNews } from '../../../bots/bot-background-chat-news'
 import { readBotOwnChats } from '@/lib/bot-own-work'
@@ -165,6 +171,11 @@ function dispatchStructuredAttention(
     ? 'Home'
     : readStructuredChatTabName(tab, state)
   const sound = readAgentAttentionNotificationSound(state.settings ?? {})
+  // The blocked row's own prompt facts, from the same host feed the tab label reads below.
+  const target = structuredAgentSessionTargetForHost(structuredAgentSessionOwnerForTab(state, tab))
+  const pending = agentSessionPendingFields(
+    target ? getStructuredAgentSessionStatusFeed(target).getSnapshot().get(sessionId) : undefined
+  )
   applyAgentAttention(decision, {
     unread: state.markAgentAttentionUnread,
     requestDelivery: (request) => {
@@ -214,6 +225,7 @@ function dispatchStructuredAttention(
           ...(row?.lastAssistantMessage
             ? { agentLastAssistantMessage: row.lastAssistantMessage }
             : {}),
+          ...pending,
           ...(isSlackThreadSession(state, tab.worktreeId, sessionId)
             ? { agentRepliesInSlack: true as const }
             : {})
