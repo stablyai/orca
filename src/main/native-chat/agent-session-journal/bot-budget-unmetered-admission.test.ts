@@ -107,7 +107,7 @@ it('refuses direct native work by durable origin and carries resumed unmetered c
 
 it('checks physical source owners atomically before opening only disabled-owner coverage at the reserved fence', () => {
   const db = new Database(':memory:')
-  const now = Date.now()
+  const now = Date.parse('2026-03-08T12:00:00Z')
   ensureJournalBotBudgetSchema(db, 0)
   db.exec('BEGIN IMMEDIATE')
   try {
@@ -184,7 +184,7 @@ it('checks physical source owners atomically before opening only disabled-owner 
       neverStarted: true,
       now: now + 1
     })
-    expect(readBotBudgetStatus(db, 'bot', Date.now()).reason).toBe('available')
+    expect(readBotBudgetStatus(db, 'bot', now + 2).reason).toBe('available')
   } finally {
     db.exec('ROLLBACK')
     db.close()
