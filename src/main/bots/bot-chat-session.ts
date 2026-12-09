@@ -2,8 +2,7 @@
 // Home Chat: the owner's, shared with its direct messages, and one per teammate it is shared with.
 import { opensHostTab } from '../../shared/bots/bot-acts-for'
 import { actsForTabPerson } from './team-share/teammate-rules'
-import type { BotSessionStart } from './bot-session-start'
-import { randomUUID } from 'node:crypto'
+import { allocateBotSessionId, type BotSessionStart } from './bot-session-start'
 import {
   AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
   newChatPermissionMode
@@ -260,10 +259,7 @@ export async function startBotSession(
   bot: Bot,
   input: BotSessionStart
 ): Promise<string> {
-  const sessionId = input.sessionId ?? randomUUID()
-  if (input.actsFor) {
-    runtime.getOrchestrationDb().recordBotConversationActsFor(sessionId, input.actsFor)
-  }
+  const sessionId = allocateBotSessionId(runtime, input)
   const permissionMode = bot.permissionMode && newChatPermissionMode(bot.agent, bot.permissionMode)
   // A model the agent no longer lists still goes through: the agent's own failure names it, as for any chat.
   const settings = () => runtime.requireStore().getSettings()

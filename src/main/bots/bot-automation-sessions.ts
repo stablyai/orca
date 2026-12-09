@@ -154,6 +154,7 @@ export function runtimeBotAutomationSessions(
       startBotSession(runtime, bot, {
         message,
         background: true,
+        creationOrigin: 'task',
         userConversationName: title,
         actsFor,
         ...gates,

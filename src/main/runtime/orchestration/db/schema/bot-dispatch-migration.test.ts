@@ -53,6 +53,29 @@ describe('v47-v48 bot dispatch migrations', () => {
     return join(root, 'orchestration.db')
   }
 
+  it('preserves pre-origin chats through migration and only retires confirmed task creations after reopening', () => {
+    const path = dbPath()
+    const first = new OrchestrationDb(path)
+    const owner = { actsFor: [{ kind: 'owner' as const }] }
+    first.recordBotConversationActsFor('old-chat', owner)
+    first.db.exec('ALTER TABLE bot_conversation_acts_for DROP COLUMN creation_origin')
+    first.close()
+
+    const upgraded = new OrchestrationDb(path)
+    upgraded.recordBotConversationActsFor('old-chat', owner, 'task')
+    upgraded.recordBotConversationActsFor('manual-chat', owner, 'manual')
+    upgraded.recordBotConversationActsFor('task-chat', owner, 'task')
+    upgraded.close()
+    const restored = new OrchestrationDb(path)
+    try {
+      expect(restored.wasBotChatCreatedForTask('old-chat')).toBe(false)
+      expect(restored.wasBotChatCreatedForTask('manual-chat')).toBe(false)
+      expect(restored.wasBotChatCreatedForTask('task-chat')).toBe(true)
+    } finally {
+      restored.close()
+    }
+  })
+
   function seedWithDispatch(path: string): string {
     const db = new OrchestrationDb(path)
     const task = db.createTask({ runId, spec: 'seeded' })

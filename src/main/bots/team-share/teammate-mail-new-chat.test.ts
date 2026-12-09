@@ -80,6 +80,10 @@ it("lists a teammate's `--chat new` chat as theirs, whoever else their agent was
   const home = await mail(r, TEAMMATE, undefined, [{ kind: 'owner' }, GUEST])
   const owners = await mail(r, null, 'new', [{ kind: 'owner' }])
 
+  const db = r.runtime.getOrchestrationDb()
+  expect(db.wasBotChatCreatedForTask(owners)).toBe(true)
+  expect(db.wasBotChatCreatedForTask(home)).toBe(false)
+
   const person = (chat: string) => r.runtime.chatTabPersonOf(chat)
   expect({ plain: person(plain), mixed: person(mixed), owners: person(owners) }).toEqual({
     plain: MATE_LIST,

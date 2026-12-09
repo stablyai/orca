@@ -79,6 +79,8 @@ it('lands the workers of every chat the owner creates in his shared agent’s Ho
   for (const chat of [created, forked, launched]) {
     expect(readBotConversationActsFor(r.runtime, chat)?.actsFor, chat).toEqual([...OWNER_ACTS_FOR])
     const worker = (await startWorker(r, sessionCreator(chat))).sessionId
+    expect(r.runtime.getOrchestrationDb().wasBotChatCreatedForTask(chat)).toBe(false)
+    expect(r.runtime.getOrchestrationDb().wasBotChatCreatedForTask(worker)).toBe(true)
     expect(await r.hostChats(), chat).toContain(worker)
     expect(r.host.isSessionTabVisible(worker), chat).toBe(true)
   }

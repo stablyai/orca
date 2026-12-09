@@ -84,7 +84,25 @@ export function isThreadLinkedChat(
 const closeablePlace = (place: SessionTabPlace, why: FinishedBotChatCloseReason): boolean =>
   why === 'task' ? place !== 'closed' : place === 'background'
 
+function taskCreatedChat(
+  runtime: OrcaRuntimeService,
+  rootId: OrcaSessionId,
+  sessionId: OrcaSessionId
+): boolean {
+  const db = runtime.getExistingOrchestrationDb
+    ? runtime.getExistingOrchestrationDb()
+    : runtime.getOrchestrationDb()
+  return (
+    db?.wasBotChatCreatedForTask(
+      rootId,
+      runtime.lookAround.botOfLook(sessionId) !== null ||
+        runtime.lookAround.botOfTidyUp(sessionId) !== null
+    ) === true
+  )
+}
+
 export type CloseableBotChat = {
+  rootId: OrcaSessionId
   sessionId: OrcaSessionId
   lastActivityAt: number
   fromIds: OrcaSessionId[]
@@ -127,9 +145,16 @@ export function closeableBotChat(
   ) {
     return null
   }
-  return isThreadLinkedChat(runtime, chatIds)
+  return isThreadLinkedChat(runtime, chatIds) || !taskCreatedChat(runtime, rootId, sessionId)
     ? null
-    : { sessionId, lastActivityAt: botChatLastActivityAt(record), fromIds, matchIds, backgroundRun }
+    : {
+        rootId,
+        sessionId,
+        lastActivityAt: botChatLastActivityAt(record),
+        fromIds,
+        matchIds,
+        backgroundRun
+      }
 }
 
 /** Closes a finished bot side chat through the normal idle-gated close path when it owes nothing
@@ -169,7 +194,7 @@ export async function closeIdleFinishedChat(
   host: StructuredAgentSessionHost,
   bot: Bot,
   store: AgentSessionRecordReader,
-  { sessionId, fromIds, matchIds, backgroundRun }: CloseableBotChat,
+  { rootId, sessionId, fromIds, matchIds, backgroundRun }: CloseableBotChat,
   why: FinishedBotChatCloseReason
 ): Promise<boolean> {
   const chatIds = [...matchIds]
@@ -217,6 +242,7 @@ export async function closeIdleFinishedChat(
         !isProtectedBackgroundRun(runtime.lookAround, bot.id, live.record, chatIds)) &&
       runtime.botItems?.itemWrites?.value === itemsRev &&
       !isThreadLinkedChat(runtime, chatIds) &&
+      taskCreatedChat(runtime, rootId, sessionId) &&
       sideChatOwesNothingSync(runtime, bot.id, fromIds, matchIds)
     )
   }

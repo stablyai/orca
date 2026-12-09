@@ -6,6 +6,10 @@ import {
   physicalReload,
   savedIds
 } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
+import { closeFinishedBotChatsOnStart } from '../bot-finished-chat-sweeps'
+import { startBotSession } from '../bot-chat-session'
+import { bot } from './home-worker-start.test-support'
+import { openEmptyBotChat, runtimeBotChatTreeHost } from '../bot-chat-tree-host'
 import { showBotSessionTab } from '../bot-session-tab-show'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
 import { botShareAsker } from './bot-share-chats'
@@ -90,6 +94,56 @@ it('reopens a reused empty side chat for the owner whose mobile tab was closed',
 
   expect(await startSideChat()).toBe(first)
   expect(await ownerTabs()).toContain(first)
+})
+
+it('keeps the owner’s new chat separate from an empty task chat and restores its tab after work finishes', async () => {
+  const r = await rig()
+  const agent = bot(r)
+  const task = await startBotSession(r.runtime, agent, {
+    actsFor: { actsFor: [{ kind: 'owner' }] },
+    creationOrigin: 'task'
+  })
+  expect(await openEmptyBotChat(runtimeBotChatTreeHost(r.runtime), agent)).toBe(task)
+  const create = () => r.call('owner-desk', 'bots.session.start', { botId: TEAMMATE.botId })
+  const started = z.object({ sessionId: z.string() }).parse(await create())
+  expect(started.sessionId).not.toBe(task)
+  expect(r.runtime.getOrchestrationDb().wasBotChatCreatedForTask(started.sessionId)).toBe(false)
+  expect(await create()).toMatchObject(started)
+
+  const chatId = started.sessionId
+  const actor = { kind: 'bot' as const, botId: agent.id, chatId }
+  const items = r.runtime.botItems.store()
+  try {
+    const { uid } = await items.add(
+      {
+        ownerBotId: agent.id,
+        chatId,
+        source: { kind: 'chat', title: 'Review' },
+        title: 'Review',
+        status: 'working',
+        links: []
+      },
+      actor
+    )
+    await items.close(uid, 'done', 'Reviewed', actor, undefined)
+  } finally {
+    r.runtime.botItems.dispose()
+  }
+  const restored = await rig({ opened: await physicalReload(r) })
+  try {
+    const db = restored.runtime.getOrchestrationDb()
+    expect(db.wasBotChatCreatedForTask(task)).toBe(true)
+    expect(db.wasBotChatCreatedForTask(chatId)).toBe(false)
+    const saved = await restored.runtime.botItems.existingStore()
+    expect(await saved?.chatsHoldingItems(agent.id, [chatId])).toEqual({
+      withItems: [chatId],
+      withOpenItems: []
+    })
+    await closeFinishedBotChatsOnStart(restored.runtime)
+    expect(await restored.hostChats()).toContain(chatId)
+  } finally {
+    restored.runtime.botItems.dispose()
+  }
 })
 
 it('never touches a teammate’s list when the owner’s window drops an empty Home', async () => {

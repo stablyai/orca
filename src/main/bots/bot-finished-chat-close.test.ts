@@ -31,6 +31,7 @@ import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing
 import { sessionTabPlaceCheck } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import { BOT_CHATS_METHODS } from '../runtime/rpc/methods/bots-chats'
 import type { RpcContext } from '../runtime/rpc/core'
+import { closeBotSession } from './bot-chat-session'
 import { closeFinishedBotChat, QUIET_BOT_CHAT_CLOSE_MS } from './bot-finished-chat-close'
 import {
   closeFinishedBotChatsOnStart,
@@ -178,6 +179,9 @@ describe('closeFinishedBotChat', () => {
   async function setup(sessionId: OrcaSessionId = TASK_CHAT, now?: () => number) {
     tmpDir = mkdtempSync(join(tmpdir(), 'orca-finished-chat-'))
     const d = (db = new OrchestrationDb(join(tmpDir, 'orchestration.db')))
+    for (const id of [TASK_CHAT, BG_TASK_CHAT]) {
+      d.recordBotConversationActsFor(id, { actsFor: [{ kind: 'owner' }] }, 'task')
+    }
     const store = (itemsStore = BotItemsStore.open(join(tmpDir, 'bot-items.sqlite')))
     const r = (rig = await createQueuedMessageTestRig({ sessionId, location: botLoc(), now }))
     setStructuredAgentSessionHost(r.host)
@@ -291,6 +295,32 @@ describe('closeFinishedBotChat', () => {
     })
     expect(sessionTabPlaceCheck(reader)(TASK_CHAT)).toBe('tab')
   })
+
+  it.each(['person', 'unknown'] as const)(
+    'keeps a %s chat after the last item, settle and recovery until explicit close',
+    async (origin) => {
+      const { rig: r, db: d, store, bot, runtime } = await setup(NO_TASK_CHAT)
+      if (origin === 'person') {
+        d.recordBotConversationActsFor(NO_TASK_CHAT, { actsFor: [{ kind: 'owner' }] }, 'manual')
+      }
+      const subscription = await r.host.subscribe({
+        id: 'view',
+        sessionId: NO_TASK_CHAT,
+        emit: () => {}
+      })
+      const turn = await r.workingSend()
+      addDoneItem(store, bot.id, NO_TASK_CHAT)
+      subscription()
+      expect(r.host.reads.subscriberCount(NO_TASK_CHAT)).toBe(0)
+      await r.settleAccepted(turn, 'done')
+      expect(await closeFinishedBotChat(runtime, bot.id, NO_TASK_CHAT, 'task')).toBe(false)
+      expect(await closeFinishedBotChatsOnStart(runtime)).toBe(0)
+      const place = sessionTabPlaceCheck(readAgentSessionRecordStore()!)
+      expect(place(NO_TASK_CHAT)).toBe('tab')
+      expect((await closeBotSession(runtime, NO_TASK_CHAT)).stopped).toBe(true)
+      expect(place(NO_TASK_CHAT)).toBe('closed')
+    }
+  )
 
   it('commits retirement cleanly for a tabless background task chat', async () => {
     const { rig: r, store, bot, runtime } = await setup(TASK_CHAT)
@@ -533,6 +563,7 @@ describe('closeFinishedBotChat', () => {
     })
     await r.host.setSessionTabVisibility(TASK_CHAT, false, undefined, { background: true })
     await r.host.setSessionTabVisibility(NO_TASK_CHAT, false, undefined, { background: true })
+    db!.recordBotConversationActsFor(NO_TASK_CHAT, { actsFor: [{ kind: 'owner' }] }, 'task')
     // Tabbed HOME never spends the budget; linked TASK_CHAT is protected and sits ahead of NO_TASK_CHAT.
     setLinked([TASK_CHAT])
     const reader = readAgentSessionRecordStore()!
@@ -681,6 +712,7 @@ describe('closeFinishedBotChat', () => {
     chats: readonly OrcaSessionId[]
   ) => {
     for (const chat of chats) {
+      db!.recordBotConversationActsFor(chat, { actsFor: [{ kind: 'owner' }] }, 'task')
       expect(await attachChat(r.host, chat, `thread-${chat}`)).toMatchObject({ ok: true })
       await r.host.setSessionTabVisibility(chat, false, undefined, { background: true })
       addDoneItem(store, botId, chat)
