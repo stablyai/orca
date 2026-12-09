@@ -33498,9 +33498,7 @@
     },
     "disk": {
       "title": "Your disk is almost full",
-      "description": "Find workspaces you no longer need in Settings > Workspace Cleanup.",
       "descriptionWithFreeSpace": "{{size}} left. Delete workspaces you no longer need to free up space.",
-      "reviewOld": "Review old workspaces",
       "reviewWorkspaces": "Review workspaces"
     },
     "dontShowAgain": "Don't show again",
