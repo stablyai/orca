@@ -22,6 +22,7 @@ import type { NewTabAgentMenuModel } from './launch-menu/new-tab-agent-menu-mode
 import { useAgentPickerDraftScope } from './AgentLaunchSetupButton'
 import { AgentLaunchPickerMenu } from './AgentLaunchPickerMenu'
 import { AgentLaunchPickerDropdown } from './AgentLaunchPickerDropdown'
+import type { AgentPickerRailVariant } from './AgentPickerAgentRail'
 import { AgentInstallOffers } from './AgentInstallOffers'
 import { isAgentMenuZeroReady } from '../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import { AgentLaunchPickerTrigger, agentSurfaceName } from './AgentLaunchPickerTriggerLabel'
@@ -71,6 +72,7 @@ export const AgentLaunchPicker = memo(
     disabled,
     setupDisabled,
     selectAgentOnTab,
+    variant,
     portalContainer,
     emptyLabel,
     cli,
@@ -106,6 +108,7 @@ export const AgentLaunchPicker = memo(
     setupDisabled?: boolean
     /** Apply agent tabs directly and omit the launch surface footer. */
     selectAgentOnTab?: boolean
+    variant?: AgentPickerRailVariant
     portalContainer?: HTMLElement | null
     emptyLabel?: string
     /** True when this launch is the terminal, so the closed field says "(CLI)". */
@@ -135,6 +138,7 @@ export const AgentLaunchPicker = memo(
     ) => void
   }) {
     const t = useTranslate()
+    const isSwitcher = variant === 'switcher'
     const languageRevision = useUiLanguageRevision()
     const ownDraftScope = useAgentPickerDraftScope()
     const trigger = useRef<HTMLButtonElement>(null)
@@ -317,7 +321,7 @@ export const AgentLaunchPicker = memo(
           />
           <DropdownMenuContent
             portalContainer={portalContainer}
-            align={inline ? 'end' : 'start'}
+            align={inline && !isSwitcher ? 'end' : 'start'}
             collisionBoundary={placement?.boundary}
             sideOffset={AGENT_LAUNCH_PICKER_SIDE_OFFSET}
             collisionPadding={tabbed ? AGENT_LAUNCH_PICKER_COLLISION_PADDING : undefined}
@@ -339,10 +343,12 @@ export const AgentLaunchPicker = memo(
               }
             }}
             className={
-              tabbed
-                ? // Why 34rem: rail, models and the docked effort column side by side; narrow windows cap it.
-                  `w-(--radix-dropdown-menu-trigger-width) max-w-(--radix-dropdown-menu-content-available-width) min-w-[min(34rem,var(--radix-dropdown-menu-content-available-width))] flex flex-col ${inline ? '' : 'overflow-hidden'}`
-                : 'min-w-64'
+              isSwitcher && tabbed
+                ? 'flex w-[min(26rem,var(--radix-dropdown-menu-content-available-width))] flex-col overflow-hidden'
+                : tabbed
+                  ? // Why 34rem: rail, models and the docked effort column side by side; narrow windows cap it.
+                    `w-(--radix-dropdown-menu-trigger-width) max-w-(--radix-dropdown-menu-content-available-width) min-w-[min(34rem,var(--radix-dropdown-menu-content-available-width))] flex flex-col ${inline ? '' : 'overflow-hidden'}`
+                  : 'min-w-64'
             }
           >
             {zeroReady ? (
@@ -365,6 +371,7 @@ export const AgentLaunchPicker = memo(
                 draftScope={draftScope ?? ownDraftScope}
                 disabled={disabled}
                 selectAgentOnTab={selectAgentOnTab}
+                variant={variant}
                 initialQuery={initialQuery}
                 searchInputRef={setSearchInput}
                 defaultAgent={defaultAgent}
