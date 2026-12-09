@@ -1,5 +1,6 @@
 // What a bot request's sender reads while the request is still open: its receipt's note that delivery
-// is not reading, and the one notice Orca sends if the chat's agent never started for it.
+// is not reading, and the one notice Orca sends if the chat's agent never started for it or its chat
+// waits on its owner.
 import type { BotRequestRecord } from './bot-request-view'
 
 /** Said on a sent question or handoff (never status or a room's): delivery is not reading. */
@@ -21,19 +22,37 @@ export function sentRequestAwaitsWord(type: string): boolean {
  *  reached it, and whether the send then waits as a Retry card there. */
 export type BotRequestNotStarted = { card: boolean; reason?: string }
 
-/** The notice a sender gets: it names the request, since no thread ties it to one, and never says
- *  the request ended, so the sender neither resends it nor takes it over unasked. */
+/** No thread ties a notice to its request, so it names it. */
+function namedRequest(
+  record: Pick<BotRequestRecord, 'purpose'>,
+  request: { id: string; subject: string }
+): string {
+  return `your ${record.purpose} ${request.id} (${JSON.stringify(request.subject)})`
+}
+
+/** The notice a sender gets: it never says the request ended, so the sender neither resends it nor
+ *  takes it over unasked. */
 export function botRequestNotStartedText(
   record: Pick<BotRequestRecord, 'toBotName' | 'purpose'>,
   request: { id: string; subject: string },
   why: BotRequestNotStarted
 ): string {
   const bot = record.toBotName
-  const yours = `your ${record.purpose} ${request.id} (${JSON.stringify(request.subject)})`
+  const yours = namedRequest(record, request)
   const { reason } = why
   const couldnt = `${bot}'s chat didn't hand ${yours} to its agent${reason ? ` (${reason})` : ''}, so ${bot} hasn't read it yet.`
   const retryWarning = reason ? "If that reason tells you to send it or try again, don't: " : ''
   return why.card
     ? `${couldnt} ${retryWarning}${reason ? 'it' : 'It'} waits as a Retry card in that chat, and a later turn won't send it on its own. Ask ${bot}'s owner to press Retry there, or decide without it and tell ${bot} so it doesn't also do it.`
     : `${couldnt} ${retryWarning}Orca hands it over on that chat's next turn that starts. To prompt one, reply to this message: the reply goes to that chat.`
+}
+
+/** The notice for a request whose chat waits on its owner: it may still answer, so the sender
+ *  neither redoes it nor hears it ended. */
+export function botRequestHeldText(
+  record: Pick<BotRequestRecord, 'toBotName' | 'purpose'>,
+  request: { id: string; subject: string }
+): string {
+  const bot = record.toBotName
+  return `${bot}'s chat is waiting for its owner to approve or answer something, so ${bot} hasn't finished ${namedRequest(record, request)} yet. ${bot} continues once they respond there, and Orca tells you if it ends without answering, so don't redo it. If it can't wait, decide without it and tell ${bot} so it doesn't also do it.`
 }

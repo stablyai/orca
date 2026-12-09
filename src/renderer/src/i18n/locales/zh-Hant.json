@@ -678,6 +678,9 @@
         "blockedFromOrigin": "{{origin}} 嘗試開啟 Orca 在此不支援的彈出視窗。",
         "blockedFromSite": "某個網站嘗試開啟 Orca 在此不支援的彈出視窗。"
       }
+    },
+    "import": {
+      "cookiesHost": "匯入至 {{host}}"
     }
   },
   "editor": {
@@ -25343,6 +25346,7 @@
       "full": "存放庫根目錄",
       "back": "返回 {{path}}",
       "retry": "重試",
+      "startingDistro": "正在啟動 {{distro}}…",
       "sparseStatus": "稀疏檢出",
       "scopeDetails": "關於稀疏檢出範圍",
       "scopeExplanation": "資料夾選擇器只改變顯示範圍，不會改變檢出的檔案。存放庫根目錄檢視也會顯示根目錄和上層資料夾中已檢出的檔案。",

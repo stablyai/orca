@@ -134,6 +134,9 @@ export async function buildRuntimePtySpawnOptions(
   if (!ctx.preAdoptedStablePane && args.agentSessionCreateOperationId) {
     ctx.spawnOptions.agentSessionCreateOperationId = args.agentSessionCreateOperationId
   }
+  if (!ctx.preAdoptedStablePane && args.historySeedFromSessionId) {
+    ctx.spawnOptions.historySeedFromSessionId = args.historySeedFromSessionId
+  }
   if (args.signal) {
     ctx.spawnOptions.signal = args.signal
   }

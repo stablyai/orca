@@ -120,3 +120,14 @@ export async function sendUsageLimitContinue(args: {
   }
   deps.publish(id)
 }
+
+/** The due cuts to continue this pass, oldest first; a chat the bot fallback just switched is
+ *  skipped and each switch spends one of the pass's sends. */
+export function takeReadyUsageLimitCuts<
+  T extends { id: string; at: number; cut: { resetsAt: number } }
+>(due: readonly T[], switched: ReadonlySet<string>): T[] {
+  return due
+    .filter((entry) => !switched.has(entry.id))
+    .sort((a, b) => a.at - b.at || a.cut.resetsAt - b.cut.resetsAt)
+    .slice(0, USAGE_LIMIT_CONTINUE_SENDS_PER_PASS - switched.size)
+}

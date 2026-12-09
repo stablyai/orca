@@ -30,7 +30,6 @@ import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWrit
 import { NativeChatSessionOptionPickerTrigger } from './NativeChatSessionOptionPickerTrigger'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { NativeChatHarnessSwitcherPopover } from './NativeChatHarnessSwitcherPopover'
-import { HarnessSwitcherWarmUp, useHarnessWarmUp } from './HarnessSwitcherWarmUp'
 import {
   harnessSwitchOptionsLabel,
   sessionOptionTriggerCopy
@@ -132,7 +131,6 @@ function SessionOptionPopover(props: {
     wasOpen.current = open
   }, [open, demandModelCatalog])
   const focusReturn = useNativeChatPickerFocusReturn(props.focusComposer)
-  const warmUp = useHarnessWarmUp(harnessSwitch)
   const modelTitle = t('components.native-chat.composer.model', 'Model')
   const liveModelLabel = nativeChatModelPillLabel(model, say)
   const effort = options.find((option) => option.id === 'effort')
@@ -218,9 +216,6 @@ function SessionOptionPopover(props: {
 
   return (
     <Popover open={open} onOpenChange={(next) => setOpen(next && canOpen)}>
-      {warmUp.warm && harnessSwitch && !harnessSwitch.entries && !harnessSwitch.unavailable ? (
-        <HarnessSwitcherWarmUp harnessSwitch={harnessSwitch} />
-      ) : null}
       <NativeChatSessionOptionPickerTrigger
         agentIcon={shownAgent}
         modelLabel={modelLabel}
@@ -237,7 +232,6 @@ function SessionOptionPopover(props: {
             options.some(sessionOptionDispatchUnconfirmed))
         }
         triggerRef={focusReturn.triggerRef}
-        onWarm={harnessSwitch && !harnessSwitch.unavailable ? warmUp.request : undefined}
         // Why: a popover trigger opens on Enter and Space only; a menu also takes ArrowDown.
         onKeyDown={(event) => {
           if (event.key === 'ArrowDown' && canOpen) {

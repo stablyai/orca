@@ -92,6 +92,7 @@ export abstract class DaemonPtyRuntimeState {
   protected readonly trackAuditEligibility = createDaemonAuditEligibilityTracker()
   protected auditObservationListeners: ((observation: DaemonAuditObservation) => void)[] = []
   protected identityChangeListeners: ((event: DaemonIdentityChangeEvent) => void)[] = []
+  protected readonly historyPath: string | undefined
   protected historyManager: HistoryManager | null
   protected historyReader: HistoryReader | null
   protected respawnFn: DaemonPtyAdapterOptions['respawn'] | null
@@ -236,6 +237,7 @@ export abstract class DaemonPtyRuntimeState {
       protocolVersion: opts.protocolVersion
     })
     const client = this.client
+    this.historyPath = opts.historyPath
     this.historyManager = opts.historyPath
       ? new HistoryManager(opts.historyPath, { resizeModel: () => client.getDaemonResizeModel() })
       : null

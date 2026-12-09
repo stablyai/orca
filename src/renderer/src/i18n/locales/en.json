@@ -815,8 +815,6 @@
       "title": "Import from your browser",
       "subtitle": "Choose data to bring over to the built-in browser",
       "fromLabel": "From",
-      "closeBrowserHint": "Close {{browser}} completely before importing",
-      "sshDestinationHint": "Cookies import into {{host}}; passwords, history, and extensions save on this device.",
       "noBrowsers": "No supported browsers found on this device.",
       "detectingBrowsers": "Looking for installed browsers…",
       "chromiumOnly": "Chromium browsers only",
@@ -839,8 +837,8 @@
       "actionShort": "Import",
       "completeSubtitle": "Summary for {{browser}}",
       "completeSubtitleGeneric": "Review the import results below",
-      "remoteCookiesOnlyHint": "Cookies import into {{host}}. Passwords, history, and extensions apply to local profiles only.",
       "localProfilesOnly": "Local profiles only",
+      "cookiesHost": "Imports into {{host}}",
       "status": {
         "success": "Imported",
         "warning": "Imported with warnings",
@@ -25859,6 +25857,7 @@
       "fileDuplicateFailed": "Failed to duplicate '{{name}}'.",
       "fileCreateFailed": "Failed to create '{{name}}'.",
       "undoCreateKeptContent": "'{{name}}' has content added after it was created, so Undo kept it.",
+      "redoDeleteKeptChanges": "'{{name}}' changed after Undo restored it, so Redo kept it.",
       "fileMoveFailed": "Failed to move '{{name}}'.",
       "fileRenameFailed": "Failed to rename '{{name}}'.",
       "worktreeCreateFailed": "Failed to create worktree.",
@@ -27001,6 +27000,7 @@
       "full": "Repository root",
       "back": "Back to {{path}}",
       "retry": "Retry",
+      "startingDistro": "Starting {{distro}}…",
       "sparseStatus": "Sparse checkout",
       "scopeDetails": "About sparse checkout scope",
       "scopeExplanation": "The folder picker changes what you see, not which files are checked out. Repository root includes the checked-out root and ancestor files.",
@@ -29194,6 +29194,7 @@
       "agent": "Agent",
       "agentInChat": "This chat's agent",
       "agentInChatHelp": "A run in a chat continues on that chat's agent.",
+      "sessionInChat": "Continues the chat",
       "agentSameAsBot": "Same as {{name}}"
     },
     "botEvents": {

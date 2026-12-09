@@ -60,9 +60,8 @@ export type BotUsageLimitFallbackRunner = {
 /** Builds the sweep runner for automatic fallback across a bot's `fallbackAgents`. */
 export function createBotUsageLimitFallbackRunner(
   context: StructuredAgentSessionMutationContext,
-  host: Pick<StructuredAgentSessionHost, 'deps' | 'conversation' | 'switchChatProvider'>,
-  delivery: Pick<StructuredAgentSessionClientDelivery, 'publishStatus'>,
-  send: UsageLimitContinueDeps['send']
+  host: Pick<StructuredAgentSessionHost, 'send' | 'deps' | 'conversation' | 'switchChatProvider'>,
+  delivery: Pick<StructuredAgentSessionClientDelivery, 'publishStatus'>
 ): BotUsageLimitFallbackRunner {
   const coordinator = new BotUsageLimitFallbackCoordinator()
   return {
@@ -76,7 +75,8 @@ export function createBotUsageLimitFallbackRunner(
               supportsAgent: (record, agent) =>
                 hostSupportsTargetAgent(context.deps, record, agent),
               switchChatProvider: host.switchChatProvider,
-              send,
+              send: (params) =>
+                host.send({ callerKey: 'trusted-local:usage-limit-continue' }, params),
               hostForNote: host,
               publish: delivery.publishStatus,
               logger: context.deps.logger,
