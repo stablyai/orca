@@ -60,6 +60,7 @@ export function acpExtensionSideEvents(
     subagents: AcpSubagents
     usage: AcpContextTimeline
     threadGoal: AcpThreadGoalTimeline
+    failures: AcpTurnFailures
     dialect: AcpDialect
   },
   compacting: boolean
@@ -76,6 +77,7 @@ export function acpExtensionSideEvents(
     events.push(...context.usage.notification(extension, context.dialect, join, compacting))
   }
   events.push(...context.threadGoal.update(extension?.threadGoal, join, at))
+  events.push(...context.failures.activityUpdate(extension, compacting))
   return events
 }
 
@@ -129,7 +131,11 @@ export function translatePreparedAcpSessionUpdate(
     standard.update,
     emitted.some((event) => event.type === 'text.delta')
   )
-  return [...prepared.events, ...emitted]
+  return [
+    ...context.failures.clearRetryActivityOnUpdate(standard.update),
+    ...prepared.events,
+    ...emitted
+  ]
 }
 
 export function acpSessionUpdate(

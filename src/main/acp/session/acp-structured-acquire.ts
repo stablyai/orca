@@ -197,6 +197,7 @@ export async function acquireAcpStructuredSession(input: {
       launch: spawnedLaunch,
       lane,
       providerSessionId,
+      pid: () => connection.pid,
       attaching,
       now,
       onReplayOverflow: () =>

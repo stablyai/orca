@@ -26,6 +26,7 @@ import type * as discoveryPolicy from '../discovery/acp-model-discovery-policy'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
 import type * as acpProtocol from '../generated/acp-protocol.generated'
 import type { AcpConversationBackend } from './acp-conversation-backend-contract'
+import type { AcpSessionActivityObserverFactory } from './acp-session-activity-observer'
 
 /** Per-chat session store fields carried on an ACP launch across preparation and spawn refresh. */
 export type AcpSessionStoreLaunchFields = {
@@ -297,6 +298,8 @@ export type AcpLaunchSpec = {
   /** Observes out-of-band child-session state (such as local transcripts or swarm metadata) and
    *  emits extension notifications into the session lane; absent for protocol-only agents. */
   observeChildSessions?: AcpChildSessionObserverFactory
+  /** Observes out-of-band session activity (such as provider retry logs) while a turn is open. */
+  observeSessionActivity?: AcpSessionActivityObserverFactory
   /** Prepares a per-chat session store (such as a derived `--app-data-dir` slot and lazy migration).
    *  Runs during launch preparation and again right before spawn if the account or direct login changed. */
   prepareSessionStore?(input: {

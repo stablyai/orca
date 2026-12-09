@@ -15,6 +15,7 @@ import {
 } from './antigravity-question-requests'
 import { acpReplyNoticeFailure } from './acp-reply-notice-failure'
 import { antigravityChildToolAgentId, antigravityChildUpdate } from './antigravity-child-sessions'
+import { antigravityRetryActivityNotification } from './antigravity-retry-activity'
 import {
   ANTIGRAVITY_POISONED_MODEL_MESSAGE,
   antigravityExecutorErrorWords,
@@ -251,6 +252,7 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   toolCallAgentId: antigravityChildToolAgentId,
   notification: (method, params, at) =>
     antigravityChildUpdate(method, params) ??
+    antigravityRetryActivityNotification(method, params, at) ??
     acpReplyNoticeFailure(method, params, FAILURE_NOTICE, {}, (n) => noticeFailure(n, at), {
       provisional: true,
       unkeyedOnly: true

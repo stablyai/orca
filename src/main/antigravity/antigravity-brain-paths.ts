@@ -20,7 +20,10 @@ export type FileTail = {
   remainder: Buffer
 }
 
-function readGoFlag(args: readonly string[], names: readonly string[]): string | undefined {
+export function readAntigravityGoFlag(
+  args: readonly string[],
+  names: readonly string[]
+): string | undefined {
   let value: string | undefined
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]
@@ -38,23 +41,35 @@ function readGoFlag(args: readonly string[], names: readonly string[]): string |
   return value
 }
 
-/** Resolve the `brain/` folder that a launched `agy acp` process writes conversations to. */
-export function resolveAntigravityBrainDir(
+/** Resolve the app-data folder that a launched `agy acp` process uses for conversations and logs. */
+export function resolveAntigravityAppDataDir(
   launch: { args: readonly string[]; env: Readonly<Record<string, string>> },
   fallbackHome: string = homedir()
 ): string {
   const geminiDir =
-    readGoFlag(launch.args, ['--gemini-dir', '--gemini_dir', '-gemini-dir', '-gemini_dir']) ??
-    join(launch.env.HOME ?? launch.env.USERPROFILE ?? fallbackHome, '.gemini')
+    readAntigravityGoFlag(launch.args, [
+      '--gemini-dir',
+      '--gemini_dir',
+      '-gemini-dir',
+      '-gemini_dir'
+    ]) ?? join(launch.env.HOME ?? launch.env.USERPROFILE ?? fallbackHome, '.gemini')
   const appDataDir =
-    readGoFlag(launch.args, [
+    readAntigravityGoFlag(launch.args, [
       '--app-data-dir',
       '--app_data_dir',
       '-app-data-dir',
       '-app_data_dir'
     ]) ?? AGY_DEFAULT_APP_DATA_DIR
   // agy joins `--app-data-dir` beneath `--gemini-dir` with Go `filepath.Join` even when absolute.
-  return join(geminiDir, appDataDir, 'brain')
+  return join(geminiDir, appDataDir)
+}
+
+/** Resolve the `brain/` folder that a launched `agy acp` process writes conversations to. */
+export function resolveAntigravityBrainDir(
+  launch: { args: readonly string[]; env: Readonly<Record<string, string>> },
+  fallbackHome: string = homedir()
+): string {
+  return join(resolveAntigravityAppDataDir(launch, fallbackHome), 'brain')
 }
 
 export function emptyFileTail(): FileTail {

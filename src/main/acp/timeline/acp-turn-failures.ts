@@ -16,7 +16,7 @@ import type {
 
 import type { AcpDialect, AcpDialectNotification, AcpTurnEnding } from '../acp-dialects/acp-dialect'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
-import { ACP_SUBSTANTIVE_UPDATES } from './acp-session-update'
+import { ACP_SUBSTANTIVE_UPDATES, isAcpSubstantiveUpdate } from './acp-session-update'
 import {
   AcpProvisionalFailureNotices,
   type PendingAcpFailureNotice
@@ -37,6 +37,7 @@ export class AcpTurnFailures {
   readonly provisional: AcpProvisionalFailureNotices
   private retryRun?: { item: string; turn: string | undefined; attempt: number }
   private retryRuns = 0
+  private retryActivityActive = false
   private lost?: Error
 
   constructor(
@@ -115,6 +116,51 @@ export class AcpTurnFailures {
           failureDetail: extension.failureDetail ?? extension.failure?.failureDetail
         })
       : []
+  }
+
+  /** Apply an extension-reported live activity update and track whether a retry banner is active. */
+  activityUpdate(
+    extension: AcpDialectNotification | undefined,
+    compacting: boolean
+  ): ProviderTimelineEvent[] {
+    if (compacting || extension?.disposition !== 'map' || extension.activity === undefined) {
+      return []
+    }
+    if (extension.activity === null) {
+      if (!this.retryActivityActive) {
+        return []
+      }
+      this.retryActivityActive = false
+      return [{ type: 'activity', text: null }]
+    }
+    this.retryActivityActive = Boolean(extension.activity.retry)
+    return [
+      {
+        type: 'activity',
+        text: extension.activity.text,
+        ...(extension.activity.retry ? { retry: extension.activity.retry } : {})
+      }
+    ]
+  }
+
+  /** Clear active live retry activity once substantive non-retry turn output resumes. */
+  clearRetryActivityOnUpdate(update: SessionUpdate | undefined): ProviderTimelineEvent[] {
+    if (
+      !this.retryActivityActive ||
+      update === undefined ||
+      update.sessionUpdate === 'user_message_chunk' ||
+      !isAcpSubstantiveUpdate(update, this.dialect) ||
+      this.dialect.providerRetry?.(update) !== undefined
+    ) {
+      return []
+    }
+    this.retryActivityActive = false
+    return [{ type: 'activity', text: null }]
+  }
+
+  clearTurn(turn: string): void {
+    this.retryActivityActive = false
+    this.provisional.clearTurn(turn)
   }
 
   /** Revise one retrying row per run of retry notices; any other turn content ends the run. */

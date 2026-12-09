@@ -194,7 +194,13 @@ export function createProviderTimelineAssembler(
           return { admission: ADMITTED, dropped: 'turn-settled' }
         }
         deps.sink.setActivity?.(
-          event.text === null ? null : { turnId: open.turnId, text: event.text }
+          event.text === null
+            ? null
+            : {
+                turnId: open.turnId,
+                text: event.text,
+                ...(event.retry ? { retry: event.retry } : {})
+              }
         )
         return { admission: ADMITTED }
       }
