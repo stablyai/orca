@@ -29,7 +29,11 @@ import {
   type AiVaultServiceScanListener
 } from './session-scanner-service-request-deadline'
 import { answerAiVaultServiceSessionSearchRoots } from './session-scanner-service-root-answer'
-import { disableNativeScanner, isNativeScannerNeedsNode } from './session-scanner-service-native'
+import {
+  disableNativeScanner,
+  disableNativeScannerForChild,
+  isNativeScannerNeedsNode
+} from './session-scanner-service-native'
 
 export function disposedError(): Error {
   return new Error('AI Vault service client was disposed.')
@@ -129,9 +133,10 @@ export function launchAiVaultServiceChild(args: {
   onFault: (error: Error) => void
 }): Promise<ChildProcess> {
   const child = args.options.processFactory({ afterOutOfMemory: args.afterOutOfMemory })
-  const waiter = createAiVaultServiceReadyWaiter(AI_VAULT_SERVICE_READY_TIMEOUT_MS, () =>
+  const waiter = createAiVaultServiceReadyWaiter(AI_VAULT_SERVICE_READY_TIMEOUT_MS, () => {
+    disableNativeScannerForChild(child)
     args.onFault(new Error('AI Vault service did not become ready.'))
-  )
+  })
   args.onCreated(child, waiter)
   const pendingInvalidations = args.deferredInvalidations.takeForInit()
   const rawInit = args.options.init()

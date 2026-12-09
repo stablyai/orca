@@ -63,6 +63,13 @@ export function isNativeScannerNeedsNode(message: unknown): boolean {
   )
 }
 
+/** Stays on Node until restart when a native child misses its ready deadline. */
+export function disableNativeScannerForChild(child: ChildProcess): void {
+  if (nativeScannerChildren.has(child)) {
+    disableNativeScanner()
+  }
+}
+
 export function watchNativeScannerStart(child: ChildProcess): void {
   let started = false
   const failed = (): void => {
@@ -84,10 +91,8 @@ export async function resolveNativeScanner(
   if (
     host.env.ORCA_USE_RUST_SCANNER !== '1' ||
     !host.desktop ||
-    (host.platform !== 'darwin' && host.platform !== 'linux') ||
-    host.argv.includes('--serve') ||
-    (host.platform === 'linux' &&
-      (host.env.WSL_DISTRO_NAME || host.env.WSL_INTEROP || /microsoft/i.test(host.release)))
+    host.platform !== 'darwin' ||
+    host.argv.includes('--serve')
   ) {
     return null
   }

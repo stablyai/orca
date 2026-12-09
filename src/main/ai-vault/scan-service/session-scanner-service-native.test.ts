@@ -1,13 +1,12 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { EventEmitter, once } from 'node:events'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   getNativeScanner,
   prepareNativeScanner,
   resolveNativeScanner,
-  supportsNativeScannerRoots,
-  watchNativeScannerStart
+  supportsNativeScannerRoots
 } from './session-scanner-service-native'
 import { AiVaultScannerServiceClient } from './session-scanner-service-client'
 
@@ -35,27 +34,9 @@ describe('native scanner selection', () => {
     expect(await resolveNativeScanner({ ...local, platform: 'win32' }, () => true)).toBeNull()
   })
 
-  it('selects the linked worktree binary on Linux and leaves WSL on Node', async () => {
+  it('keeps Linux on Node even when a linked worktree binary exists', async () => {
     const linux = { ...local, packaged: false, platform: 'linux' as const, arch: 'x64' }
-    expect(await resolveNativeScanner(linux, () => true)).toBe(
-      join(
-        local.appPath,
-        'native',
-        'orca-session-scanner',
-        '.build',
-        'linux-x64',
-        'orca-session-scanner'
-      )
-    )
-    expect(
-      await resolveNativeScanner({ ...linux, release: '6.6-microsoft-standard' }, () => true)
-    ).toBeNull()
-    expect(
-      await resolveNativeScanner(
-        { ...linux, env: { ...linux.env, WSL_INTEROP: '/run/wsld' } },
-        () => true
-      )
-    ).toBeNull()
+    expect(await resolveNativeScanner(linux, () => true)).toBeNull()
   })
 
   it('falls back to Node when roots include unsupported sources', () => {
@@ -144,9 +125,26 @@ describe('native scanner fallback', () => {
   })
 
   it('stops selecting a binary that exits before it is ready', async () => {
+    vi.resetModules()
+    const native = await import('./session-scanner-service-native')
+    await native.prepareNativeScanner(local, () => true)
+    expect(native.getNativeScanner()).not.toBeNull()
     const child = spawn(process.execPath, ['-e', 'process.exit(1)'])
-    watchNativeScannerStart(child)
+    native.watchNativeScannerStart(child)
     await once(child, 'exit')
-    expect(getNativeScanner()).toBeNull()
+    expect(native.getNativeScanner()).toBeNull()
+  })
+
+  it('stops selecting a native child that misses its ready deadline only', async () => {
+    vi.resetModules()
+    const native = await import('./session-scanner-service-native')
+    await native.prepareNativeScanner(local, () => true)
+    const other = new EventEmitter() as unknown as ChildProcess
+    native.disableNativeScannerForChild(other)
+    expect(native.getNativeScanner()).not.toBeNull()
+    const child = new EventEmitter() as unknown as ChildProcess
+    native.nativeScannerChildren.add(child)
+    native.disableNativeScannerForChild(child)
+    expect(native.getNativeScanner()).toBeNull()
   })
 })
