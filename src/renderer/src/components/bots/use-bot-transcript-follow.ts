@@ -17,21 +17,35 @@ function noCopyText(): null {
   return null
 }
 
+type RoomViewportUpdate = { kind: 'navigation'; target?: HTMLElement } | { kind: 'follow' }
+
 /** Native chat's follow policy on an unwindowed bot list (a room's transcript, an item's activity):
  * every scroll write is marked as Orca's own. */
 export function useBotTranscriptFollow({
   messageCopyText,
   preserveReaderOnViewportResize = false,
+  measuredRoom = false,
   ...input
 }: {
   itemCount: number
   isWorking: boolean
   isVisible: boolean
   preserveReaderOnViewportResize?: boolean
+  measuredRoom?: boolean
   messageCopyText?: (messageId: string) => string | null
 }) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
+  const inactiveAnchorRef = useRef<HTMLDivElement>(null)
+  const viewportListeners = useRef<Set<(update: RoomViewportUpdate) => void> | null>(null)
+  const publishRoomUpdate = useCallback(
+    (update: RoomViewportUpdate) => {
+      if (measuredRoom && viewportListeners.current) {
+        viewportListeners.current.forEach((listener) => listener(update))
+      }
+    },
+    [measuredRoom]
+  )
   const [marks] = useState(createProgrammaticScrollMarks)
   const scrollTo = useCallback(
     (offset: number) => {
@@ -104,42 +118,116 @@ export function useBotTranscriptFollow({
   )
   const recordAnchor = useBotTranscriptReaderAnchor({
     scrollRef,
-    contentRef,
+    contentRef: measuredRoom ? inactiveAnchorRef : contentRef,
     readerAtEnd: scroll.readerAtEnd,
     scrollTo
   })
   const followScroll = scroll.onScroll
+  const { isFollowingEnd, scrollToBottom, scrollMessageToTop } = scroll
   const onScroll = useCallback(
     (event: React.UIEvent<HTMLDivElement>) => {
+      const followed = measuredRoom && isFollowingEnd()
       followScroll(event)
       recordAnchor()
+      if (measuredRoom && followed !== isFollowingEnd()) {
+        publishRoomUpdate({ kind: 'follow' })
+      }
     },
-    [followScroll, recordAnchor]
+    [followScroll, isFollowingEnd, measuredRoom, publishRoomUpdate, recordAnchor]
   )
   const reader = useNativeChatReaderScrollInput(scrollRef, {
     onReaderScroll: noop,
     onLeaveEnd: scroll.readerLeavesEnd,
     onScrollGesture: scroll.forwardedGesture
   })
+  const { revealFindMatch } = reader
+  const measuredRevealFindMatch = useCallback(
+    (match: Range, bar: DOMRectReadOnly | null) => {
+      revealFindMatch(match, bar)
+      publishRoomUpdate({
+        kind: 'navigation',
+        target: match.startContainer.parentElement ?? undefined
+      })
+    },
+    [publishRoomUpdate, revealFindMatch]
+  )
   const transcriptRef = useMemo(
     () => ({
       current: {
-        revealFindMatch: reader.revealFindMatch,
+        revealFindMatch: measuredRoom ? measuredRevealFindMatch : revealFindMatch,
         messageCopyText: messageCopyText ?? noCopyText
       }
     }),
-    [reader.revealFindMatch, messageCopyText]
+    [measuredRevealFindMatch, measuredRoom, messageCopyText, revealFindMatch]
+  )
+  const jumpRoomToLatest = useCallback(
+    (reason?: 'send') => {
+      scrollToBottom(reason)
+      publishRoomUpdate({ kind: 'navigation' })
+    },
+    [publishRoomUpdate, scrollToBottom]
+  )
+  const scrollRoomMessageToTop = useCallback(
+    (row: HTMLElement) => {
+      scrollMessageToTop(row)
+      publishRoomUpdate({ kind: 'navigation', target: row })
+    },
+    [publishRoomUpdate, scrollMessageToTop]
+  )
+  const roomViewport = useMemo(
+    () => ({
+      scroller: () => scrollRef.current,
+      column: () => contentRef.current,
+      isFollowingEnd,
+      observe(listener: (update: RoomViewportUpdate) => void) {
+        const listeners =
+          viewportListeners.current ?? new Set<(update: RoomViewportUpdate) => void>()
+        viewportListeners.current = listeners
+        listeners.add(listener)
+        return () => {
+          listeners.delete(listener)
+          if (listeners.size === 0) {
+            viewportListeners.current = null
+          }
+        }
+      },
+      wroteScroll(event: Event) {
+        const element = scrollRef.current
+        return (
+          element !== null &&
+          marks.consume(
+            event,
+            element.scrollTop,
+            Math.max(0, element.scrollHeight - element.clientHeight)
+          )
+        )
+      },
+      correctReader(offset: number) {
+        if (!isFollowingEnd()) {
+          scrollTo(offset)
+        }
+      },
+      pinFollowingEnd() {
+        if (isFollowingEnd()) {
+          scrollTo(scrollRef.current?.scrollHeight ?? 0)
+        }
+      }
+    }),
+    [isFollowingEnd, marks, scrollTo]
   )
   return {
+    roomViewport,
     scrollRef,
     contentRef,
     scrollerProps: { ...reader.scrollerProps, onScroll },
     toolRunScroll,
     showJump: scroll.showJump,
-    jumpToLatest: scroll.scrollToBottom,
+    jumpToLatest: measuredRoom ? jumpRoomToLatest : scrollToBottom,
     leaveEnd: scroll.readerLeavesEnd,
     forwardedGesture: reader.forwardedGesture,
     transcriptRef,
-    scrollMessageToTop: scroll.scrollMessageToTop
+    scrollMessageToTop: measuredRoom ? scrollRoomMessageToTop : scrollMessageToTop
   }
 }
+
+export type BotGroupRoomViewport = ReturnType<typeof useBotTranscriptFollow>['roomViewport']

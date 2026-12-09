@@ -9,7 +9,7 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 export function useBotGroupRoomRead(
   folderWorkspaceId: string | undefined,
   isVisible: boolean
-): void {
+): boolean {
   const workspaceId = folderWorkspaceId === undefined ? null : folderWorkspaceKey(folderWorkspaceId)
   const unread = useAppStore((s) => workspaceId !== null && isWorkspaceFlagSet(s, workspaceId))
   useEffect(() => {
@@ -22,4 +22,5 @@ export function useBotGroupRoomRead(
         )
     }
   }, [unread, isVisible, workspaceId])
+  return unread
 }
