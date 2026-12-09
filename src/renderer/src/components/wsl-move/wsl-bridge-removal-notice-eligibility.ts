@@ -132,15 +132,10 @@ export function wslBridgeCardToShow(
   return notices[0] ? { kind: 'notice', notice: notices[0] } : null
 }
 
-/** A shown card re-reads on focus: a WSL 1 conversion or an unregistered distro must update it. */
-export function wslBridgeCardRereadsOnFocus(card: WslBridgeCard | null): boolean {
-  return card !== null
-}
-
 /**
- * The registry after a `listDistros` read (null: the read failed). Main answers [] when the
- * registry can't be read, so a failed or empty read keeps the last good answer, and stays unknown
- * (null, filtering nothing as gone) only until a first good read.
+ * The registry after a read of main's registered distros (null: unreadable or failed). An empty
+ * list is treated as unknown too, never "every distro gone"; a failed or empty read keeps the last
+ * good answer, and stays unknown (null, filtering nothing as gone) only until a first good read.
  */
 export function nextWslBridgeDistroRegistry(
   previous: WslBridgeDistroRegistry,

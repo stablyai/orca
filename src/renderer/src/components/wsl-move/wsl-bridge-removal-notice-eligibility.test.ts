@@ -3,7 +3,6 @@ import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-
 import {
   nextWslBridgeDistroRegistry,
   withWslBridgeRemovalDismissal,
-  wslBridgeCardRereadsOnFocus,
   wslBridgeCardsMount,
   wslBridgeCardToShow,
   wslBridgeRemovalNotices,
@@ -195,19 +194,6 @@ describe('withWslBridgeRemovalDismissal', () => {
     expect(withWslBridgeRemovalDismissal(['distro:ubuntu:wsl1'], 'distro:ubuntu:wsl1')).toEqual([
       'distro:ubuntu:wsl1'
     ])
-  })
-})
-
-describe('wslBridgeCardRereadsOnFocus', () => {
-  it('re-reads on focus while any bridge card shows, and not once none does', () => {
-    expect(wslBridgeCardRereadsOnFocus({ kind: 'notice', notice: notice('wsl1') })).toBe(true)
-    expect(wslBridgeCardRereadsOnFocus({ kind: 'notice', notice: notice('declined') })).toBe(true)
-    // An unregistered distro's move prompt must go away without a restart.
-    expect(
-      wslBridgeCardRereadsOnFocus({ kind: 'prompt', prompt: { distro: 'Ubuntu', projects: 1 } })
-    ).toBe(true)
-    // Dismissed or hidden: no reg.exe or wsl.exe per focus.
-    expect(wslBridgeCardRereadsOnFocus(null)).toBe(false)
   })
 })
 
