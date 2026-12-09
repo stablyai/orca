@@ -2,7 +2,7 @@
 // New bot's picture button and its popover picker share one intake state, each listening on its own surface.
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
-import { clipboardEventHasRealText } from '../../../../shared/native-chat/input/composer/native-chat-clipboard-event'
+import { clipboardEventHasRealText } from '@/lib/clipboard/clipboard-real-text'
 import {
   avatarPngFromBlob,
   BotAvatarIntakeFailure,

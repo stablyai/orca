@@ -1,7 +1,7 @@
 // Structural DataTransfer shapes so desktop and the phone's page read paste events with one rule.
-type ClipboardFileLike = { readonly name: string }
+export type ClipboardFileLike = { readonly name: string }
 
-type ClipboardDataLike<F extends ClipboardFileLike> = {
+export type ClipboardDataLike<F extends ClipboardFileLike> = {
   readonly items: ArrayLike<{ readonly type: string; getAsFile: () => F | null }>
   readonly files: ArrayLike<F>
   getData: (format: string) => string
@@ -63,36 +63,4 @@ export function clipboardEventPromptText<F extends ClipboardFileLike>(
   }
   const names = Array.from(event.clipboardData?.files ?? [], (file) => file.name)
   return textOnlyLabelsCopiedFiles(text, names) ? '' : text
-}
-
-/** A browser's Copy Image labels its one image with the image's URL, which its HTML <img> also points at. */
-function textOnlyLabelsCopiedImage<F extends ClipboardFileLike>(
-  text: string,
-  data: ClipboardDataLike<F>
-): boolean {
-  const url = text.trim()
-  if (
-    data.files.length !== 1 ||
-    Array.from(data.items).filter((item) => item.type.startsWith('image/')).length !== 1
-  ) {
-    return false
-  }
-  // Spreadsheet cells holding a URL also carry a picture, but their HTML is a table. Only the
-  // <img> tag is parsed (to decode its src), so a large HTML payload costs one linear scan.
-  const imageTags = data.getData('text/html').match(/<img\b[^<>]*>/gi)
-  if (imageTags?.length !== 1) {
-    return false
-  }
-  const image = new DOMParser().parseFromString(imageTags[0], 'text/html').querySelector('img')
-  return image?.getAttribute('src') === url
-}
-
-/** Real text, not just copied-file labels: Office copies carry a picture of their text, Finder copies only name files. */
-export function clipboardEventHasRealText<F extends ClipboardFileLike>(
-  event: ClipboardEventDataLike<F>
-): boolean {
-  const text = clipboardEventPromptText(event, true)
-  return (
-    text !== '' && !(event.clipboardData && textOnlyLabelsCopiedImage(text, event.clipboardData))
-  )
 }
