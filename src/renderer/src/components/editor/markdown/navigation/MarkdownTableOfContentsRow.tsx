@@ -1,4 +1,5 @@
 import { ChevronRight } from 'lucide-react'
+import { Collapse } from '@/components/ui/collapse'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { MarkdownTocItem } from './markdown-table-of-contents'
@@ -9,6 +10,7 @@ const TOC_INDENT_STEP_PX = 12
 
 export function MarkdownTocRow({
   renderChildren = true,
+  reserveDisclosureSlot,
   collapsedIds,
   depth,
   item,
@@ -16,6 +18,7 @@ export function MarkdownTocRow({
   onToggleCollapsed
 }: {
   renderChildren?: boolean
+  reserveDisclosureSlot: boolean
   collapsedIds: ReadonlySet<string>
   depth: number
   item: MarkdownTocItem
@@ -25,12 +28,7 @@ export function MarkdownTocRow({
   const t = useTranslate()
   const hasChildren = item.children.length > 0
   const expanded = isMarkdownTocItemExpanded(collapsedIds, item)
-  // Parent chevrons supply the base inset; keep it only on root rows to avoid flush titles at the panel edge.
-  const rowPaddingLeft = hasChildren
-    ? depth === 0
-      ? TOC_INDENT_BASE_PX
-      : depth * TOC_INDENT_STEP_PX
-    : TOC_INDENT_BASE_PX + depth * TOC_INDENT_STEP_PX
+  const rowPaddingLeft = TOC_INDENT_BASE_PX + depth * TOC_INDENT_STEP_PX
 
   return (
     <>
@@ -62,6 +60,9 @@ export function MarkdownTocRow({
               )}
             />
           </button>
+        ) : reserveDisclosureSlot ? (
+          // Line childless titles up with folding ones; flat TOCs have none, so they skip the gutter.
+          <span aria-hidden className="markdown-toc-disclosure pointer-events-none" />
         ) : null}
         <button
           type="button"
@@ -71,18 +72,21 @@ export function MarkdownTocRow({
           <span className="markdown-toc-title">{item.title}</span>
         </button>
       </div>
-      {renderChildren && hasChildren && expanded
-        ? item.children.map((child) => (
+      {renderChildren && hasChildren ? (
+        <Collapse open={expanded}>
+          {item.children.map((child) => (
             <MarkdownTocRow
               key={child.id}
+              reserveDisclosureSlot={reserveDisclosureSlot}
               collapsedIds={collapsedIds}
               depth={depth + 1}
               item={child}
               onNavigate={onNavigate}
               onToggleCollapsed={onToggleCollapsed}
             />
-          ))
-        : null}
+          ))}
+        </Collapse>
+      ) : null}
     </>
   )
 }

@@ -14,7 +14,7 @@ import { journalDomainContextHead } from './journal-sql-continuation-context'
 
 export type JournalTurnContextRead =
   | { kind: 'context-floor' }
-  | { kind: 'running-turn' }
+  | { kind: 'running-turn'; root?: true }
   | { kind: 'context-usage' }
 export type JournalTurnContextReadResult =
   | { kind: 'context-floor'; floor: AgentJournalCursor | null }
@@ -24,9 +24,9 @@ export type JournalTurnContextReadResult =
 type Prefix = readonly [string, string]
 
 /** Turns and clears, newest first; ties keep the later-admitted row, as an insertion-order fold does. */
-const TURNS_NEWEST_FIRST = `SELECT payload_json FROM journal_items INDEXED BY journal_items_turn_marker
-  WHERE session_id=? AND epoch=? AND hidden=0 AND turn_marker=1
-  ORDER BY sequence DESC, ordinal DESC`
+const TURN_MARKERS = `SELECT payload_json FROM journal_items INDEXED BY journal_items_turn_marker
+  WHERE session_id=? AND epoch=? AND hidden=0 AND turn_marker=1`
+const NEWEST_FIRST = 'ORDER BY sequence DESC, ordinal DESC'
 
 export function readJournalSqlTurnContext(
   db: Database.Database,
@@ -53,7 +53,8 @@ export function readJournalSqlTurnContext(
       }
     }
     case 'running-turn': {
-      const row = db.prepare(`${TURNS_NEWEST_FIRST} LIMIT 1`).get(...prefix)
+      const root = operation.root ? 'AND (root=1 OR context_clear=1)' : ''
+      const row = db.prepare(`${TURN_MARKERS} ${root} ${NEWEST_FIRST} LIMIT 1`).get(...prefix)
       return {
         kind: 'running-turn',
         // A turn row never stores tool output.
@@ -79,7 +80,7 @@ function readContextUsage(db: Database.Database, prefix: Prefix): AgentSessionCo
   let used: number | null = null
   let usedPercentageOnly = false
   let window: number | null = null
-  for (const row of db.prepare(TURNS_NEWEST_FIRST).iterate(...prefix)) {
+  for (const row of db.prepare(`${TURN_MARKERS} ${NEWEST_FIRST}`).iterate(...prefix)) {
     const item = readJournalStoredItem(db, prefix, row.payload_json)
     if (
       used !== null &&

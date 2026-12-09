@@ -17,8 +17,9 @@ import {
   antigravityHostCatalogFingerprints,
   forgetAntigravityHostAcpChecks
 } from '../../../../antigravity/antigravity-host-acp'
-import { sharedAgyLaunchHome } from './antigravity-chat-backend'
+import { sharedAgyLaunchHome, type AgyLaunchSettingsRuntime } from './antigravity-chat-backend'
 import type { AntigravityAccountTarget } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+import { getAntigravityAccountService } from '../../../../antigravity/native-account-host'
 
 function antigravityOrcaHomeCatalogFingerprints(): string[] {
   const data = getProfileUserDataPath()
@@ -33,7 +34,7 @@ function antigravityOrcaHomeCatalogFingerprints(): string[] {
 /** What agy's own login served: the model lists taken with it, the chats running on it, and the
  *  checks that vouched for it. The catalog of the HOME chats launch with goes once that is known. */
 export function forgetAgyLogin(
-  runtime: OrcaRuntimeService,
+  runtime: AgyLaunchSettingsRuntime,
   options?: { signedIn?: boolean }
 ): void {
   noteAgyLoginChanged()
@@ -79,7 +80,20 @@ export async function refreshAntigravityUsageAfterSignIn(
     .getUsageRateLimits?.()
     ?.refreshForAntigravityAccountChange(
       { runtime: 'host', wslDistro: null },
-      { outgoingAccountId }
+      outgoingAccountId ? { outgoingAccountId } : undefined
     )
     .catch(() => {})
+}
+
+/** Orca's sign-in had agy rewrite its keychain item in place, so the login read before it no
+ *  longer names it. Pre-spawn clears pass `strict: true` so sign-in never runs with stale cache. */
+export async function forgetAgyLoginRead(strict = false): Promise<void> {
+  try {
+    await (await getAntigravityAccountService({ runtime: 'host' })).forgetLogin()
+  } catch (error) {
+    if (strict) {
+      throw error
+    }
+    console.warn("[antigravity] agy's previous login wasn't forgotten:", error)
+  }
 }

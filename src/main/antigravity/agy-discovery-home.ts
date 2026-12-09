@@ -1,6 +1,11 @@
-import { copyFile, mkdir, mkdtemp, stat, symlink } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, stat, symlink, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { copyPath } from '../../shared/copy-path'
+import {
+  fileTooLargeError,
+  openLocalRegularFile,
+  readLocalFileBounded
+} from '../filesystem/local-file-io/local-regular-file-read'
 import {
   ensureOwnedTempStagingRoot,
   removeOwnedDirectory,
@@ -8,6 +13,7 @@ import {
 } from '../filesystem/owned-temp-staging-root'
 import { inspectProcessSignal } from '../daemon/endpoint/identity/daemon-process-inspection'
 import { ANTIGRAVITY_ACP_HOME } from '../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { ANTIGRAVITY_SETTINGS_MAX_BYTES } from './antigravity-cli-settings'
 import {
   hasCrossProcessAntigravityCredentialSwitch,
   waitForAntigravityCredentialSwitchSettlement
@@ -55,9 +61,38 @@ function ignoreMissing(error: unknown): void {
   }
 }
 
+async function copyBoundedRegularFile(source: string, destination: string): Promise<void> {
+  const opened = await openLocalRegularFile(source).catch((error: unknown) => {
+    if (isMissing(error)) {
+      return null
+    }
+    throw error
+  })
+  if (!opened) {
+    return
+  }
+  try {
+    if (opened.stats.size > ANTIGRAVITY_SETTINGS_MAX_BYTES) {
+      throw fileTooLargeError(opened.stats.size, ANTIGRAVITY_SETTINGS_MAX_BYTES)
+    }
+    const content = await readLocalFileBounded(
+      opened.handle,
+      ANTIGRAVITY_SETTINGS_MAX_BYTES,
+      opened.stats.size
+    )
+    await writeFile(destination, content, { mode: 0o600 })
+  } finally {
+    await opened.handle.close().catch(() => undefined)
+  }
+}
+
 /** agy recovers interrupted turns on startup. Give probes the account's inputs but never its
  *  conversation store; a refresh of a copied file credential must not rewrite the live login. */
-export async function agyDiscoveryHomeArgs(folder: string, sourceHome?: string): Promise<string[]> {
+export async function agyDiscoveryHomeArgs(
+  folder: string,
+  sourceHome?: string,
+  options?: { includeUserGatewayConfig?: boolean }
+): Promise<string[]> {
   const home = join(folder, 'agy-home')
   const appData =
     !sourceHome || basename(sourceHome) === '.gemini' ? 'antigravity-cli' : ANTIGRAVITY_ACP_HOME
@@ -112,6 +147,14 @@ export async function agyDiscoveryHomeArgs(folder: string, sourceHome?: string):
       }
       ignoreMissing(error)
     })
+    // Copy gateway config for personal homes (defaulting to ~/.gemini unless callers explicitly opt in/out).
+    const includeGateway = options?.includeUserGatewayConfig ?? basename(sourceHome) === '.gemini'
+    if (includeGateway) {
+      await copyBoundedRegularFile(
+        join(sourceHome, 'config', 'config.json'),
+        join(home, 'config', 'config.json')
+      )
+    }
     // agy uses the age of its keyring-timeout marker to decide which credential store to read.
     const marker = join('cache', 'antigravity-keyring-unavailable')
     await copyPath(join(from, marker), join(target, marker), {

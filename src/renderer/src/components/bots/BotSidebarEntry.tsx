@@ -26,6 +26,7 @@ import { botListsUnderRow } from '../../../../shared/bots/bot-sidebar-tree'
 import { useBotOwnChatTree } from './use-bot-chat-tree'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { useBotHostOffline } from '@/lib/bot-host-views'
+import { useBotStatusWorkers } from '@/lib/bot-own-work'
 import { useBotWorkspaceOrder } from './use-bot-workspace-order'
 import { selectIsSleepingWorktree } from '@/components/sidebar/workspace-actions/sleep/use-worktree-sleep-state'
 import { useBotWorkerWorkspaces, useLiveWorkspaceStatuses } from './use-bot-worker-statuses'
@@ -84,7 +85,7 @@ export function BotSidebarEntry({
       : getActiveSidebarWorkspaceId(s.activeWorkspaceKey, s.activeWorktreeId)
   )
   const activeHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
-  const { childWorktrees, lineageChildrenByParentIdentity } = useBotWorkerWorkspaces(home)
+  const { childWorktrees, lineageChildrenByParentIdentity } = useBotWorkerWorkspaces(bot, home)
   const ordered = useBotWorkspaceOrder(childWorktrees)
   // The open workspace's line, or the line it is nested under, so that line stays listed too.
   const activeLine = useMemo(() => {
@@ -114,7 +115,12 @@ export function BotSidebarEntry({
     const sleeping = new Set(sleepingIds.split('\n'))
     return ordered.filter((worktree) => !sleeping.has(worktree.id))
   }, [ordered, sleepingIds])
-  const workspaceIds = useMemo(() => workspaces.map((worktree) => worktree.id), [workspaces])
+  // The fold lists every worker; its counts are the viewer's own work alone.
+  const statusWorkspaces = useBotStatusWorkers(bot, workspaces)
+  const workspaceIds = useMemo(
+    () => statusWorkspaces.map((worktree) => worktree.id),
+    [statusWorkspaces]
+  )
   const entryKey = botSidebarEntryKey(bot)
   useEffect(() => {
     setBotSidebarChildren(entryKey, { workspaces: workspaces.length > 0, available: !offline })

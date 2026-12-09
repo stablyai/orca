@@ -106,7 +106,7 @@ export class AcpChildSessions {
     const reply = child.state === 'completed' && latest?.final ? latest.text : undefined
     // Plain frames for a known child carry no lifecycle, so they publish no evidence.
     const events =
-      known && child.state === undefined && child.tokens === undefined
+      child.updateOnly || (known && child.state === undefined && child.tokens === undefined)
         ? []
         : subagents.translate(
             [
@@ -136,6 +136,9 @@ export class AcpChildSessions {
           ...(child.parentAgentId ? { parentAgentId: child.parentAgentId } : {})
         })
       )
+    }
+    if (child.updateOnly) {
+      return events
     }
     if (child.state === undefined || acpSubagentOutcome(child.state) === undefined) {
       if (child.state !== undefined || !known) {
@@ -207,11 +210,10 @@ export class AcpChildSessions {
       event.type === 'item.open' ||
       event.type === 'item.update' ||
       event.type === 'item.close' ||
-      event.type === 'text.delta'
+      event.type === 'text.delta' ||
+      event.type === 'provider.frame'
         ? { ...event, join: placed, producer }
-        : event.type === 'provider.frame'
-          ? { ...event, join: placed }
-          : event
+        : event
     )
   }
 

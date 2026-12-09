@@ -13,6 +13,8 @@ import {
 } from '../../../persistence/persistence-test-harness'
 import type { Store } from '../../../persistence/loading-store/store'
 import { terminalTab } from '../../../persistence/__fixtures__/wsl-mover/wsl-mover-profile-rows'
+import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import { adoptUnicodeVariantWorktreeMeta } from '../../../workspaces/catalog/unicode-variant-worktree-meta'
 import { buildDetectedGitWorktrees } from './ssh-worktree-fallback'
 
 // #51798: metadata keyed by the NFD spelling must be found when git lists the NFC spelling.
@@ -87,6 +89,61 @@ describe('worktree metadata saved under another Unicode spelling of a listed pat
     })
     expect(reloaded.getWorktreeMetaForHost(nfdId, 'local')).toBeUndefined()
     expect(Object.keys(reloaded.getWorkspaceSession().tabsByWorktree)).toEqual([nfcId])
+  })
+
+  it('keeps saved branch-retention policy when removal names a Unicode alias before listing', async () => {
+    const { store, repo } = setup()
+    const saved = store.setWorktreeMeta(local(nfdId), { preserveBranchOnDelete: true })
+    class RemovalRuntime extends OrcaRuntimeService {
+      protected override async listRepoWorktreesForListing() {
+        return { ok: true, worktrees: gitRows }
+      }
+    }
+    const target = await new RemovalRuntime(store).resolveWorktreeRemovalTarget(`id:${nfdId}`)
+    expect(target).toMatchObject({ id: nfcId, instanceId: saved.instanceId })
+    expect(store.getWorktreeMetaForHost(nfcId, 'local')?.preserveBranchOnDelete).toBe(true)
+    expect(store.getWorktreeMetaForHost(nfdId, 'local')).toBeUndefined()
+
+    // Repeated explicit resolution of an already-checked Unicode target or newly churned targets must not re-scan fleet metadata.
+    const metaScans = vi.spyOn(store, 'getAllWorktreeMeta')
+    try {
+      await new RemovalRuntime(store).resolveWorktreeRemovalTarget(`id:${nfcId}`)
+      const churnRows = Array.from({ length: 750 }, (_, index) => ({
+        path: `/repo/café-${index}`,
+        head: 'a'.repeat(40),
+        branch: `refs/heads/café-${index}`,
+        isBare: false,
+        isMainWorktree: false
+      }))
+      class ChurnRuntime extends OrcaRuntimeService {
+        protected override async listRepoWorktreesForListing() {
+          return { ok: true, worktrees: churnRows }
+        }
+      }
+      const churnRuntime = new ChurnRuntime(store)
+      for (const row of churnRows) {
+        await churnRuntime.resolveWorktreeRemovalTarget(`id:${repo.id}::${row.path}`)
+      }
+      expect(metaScans).not.toHaveBeenCalled()
+    } finally {
+      metaScans.mockRestore()
+    }
+  })
+
+  it('still adopts a later-restored Unicode checkout after an earlier full listing marked the repo checked', async () => {
+    const { store, repo } = setup()
+    const saved = store.setWorktreeMeta(local(nfdId), { preserveBranchOnDelete: true })
+    // Full listing runs while the non-ASCII checkout is absent (only ASCII main worktree listed).
+    expect(adoptUnicodeVariantWorktreeMeta(store, repo, [{ path: repo.path }])).toBe(false)
+    class RestoredRuntime extends OrcaRuntimeService {
+      protected override async listRepoWorktreesForListing() {
+        return { ok: true, worktrees: gitRows }
+      }
+    }
+    const target = await new RestoredRuntime(store).resolveWorktreeRemovalTarget(`id:${nfcId}`)
+    expect(target).toMatchObject({ id: nfcId, instanceId: saved.instanceId })
+    expect(store.getWorktreeMetaForHost(nfcId, 'local')?.preserveBranchOnDelete).toBe(true)
+    expect(store.getWorktreeMetaForHost(nfdId, 'local')).toBeUndefined()
   })
 
   it.each<[string, (store: Store) => void]>([
