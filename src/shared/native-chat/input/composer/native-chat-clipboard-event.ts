@@ -65,10 +65,6 @@ export function clipboardEventPromptText<F extends ClipboardFileLike>(
   return textOnlyLabelsCopiedFiles(text, names) ? '' : text
 }
 
-function isSingleHttpUrl(text: string): boolean {
-  return /^https?:\/\//i.test(text) && !/\s/.test(text)
-}
-
 /** A browser's Copy Image labels its one image with the image's URL, which its HTML <img> also points at. */
 function textOnlyLabelsCopiedImage<F extends ClipboardFileLike>(
   text: string,
@@ -77,8 +73,7 @@ function textOnlyLabelsCopiedImage<F extends ClipboardFileLike>(
   const url = text.trim()
   if (
     data.files.length !== 1 ||
-    Array.from(data.items).filter((item) => item.type.startsWith('image/')).length !== 1 ||
-    !isSingleHttpUrl(url)
+    Array.from(data.items).filter((item) => item.type.startsWith('image/')).length !== 1
   ) {
     return false
   }
