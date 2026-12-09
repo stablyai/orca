@@ -106,7 +106,7 @@ function botNamed(runtime: OrcaRuntimeService, selector: string): Bot {
   return bot
 }
 
-/** Gives a chat that lost its tab (a restart can drop one) or was closed its tab back. */
+/** Gives a chat its tab back, whether it lost the tab (a restart can drop one) or was closed. */
 const BOT_CHATS_OPEN_METHOD = defineMethod({
   name: 'bots.chats.open',
   ...notShared('workspace'),
@@ -152,7 +152,7 @@ export const BOT_CHATS_METHODS = [
   BOT_CHATS_OPEN_METHOD
 ]
 
-/** A bot's chats on this host; with `all`, its closed ones (earlier Home Chats) too. */
+/** A bot's chats on this host; with `all`, its closed ones too. */
 export async function readBotChats(
   runtime: Pick<
     OrcaRuntimeService,
