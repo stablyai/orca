@@ -132,15 +132,12 @@ export function claudeChatConnectionOpener(
   return async (launch, handlers) => {
     // A kept agent is reattached whatever this launch's grants: it carries the ones it started with.
     const kept = await openKeptClaudeAgentConnection(chatKey, launch, handlers, appBound)
-    if (kept) {
-      return kept
-    }
-    if (freshSpawnRefusal) {
+    if (!kept && freshSpawnRefusal) {
       throw freshSpawnRefusal
     }
     const openFresh =
       open ?? (await import('../claude-stream-json-connection')).openClaudeStreamJsonConnection
-    return openFresh(appBound ? launch : { ...launch, relayChatKey: chatKey }, handlers)
+    return kept ?? openFresh(appBound ? launch : { ...launch, relayChatKey: chatKey }, handlers)
   }
 }
 

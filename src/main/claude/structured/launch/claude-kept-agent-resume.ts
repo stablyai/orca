@@ -8,11 +8,18 @@ import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifec
 export async function claudeResumesBesideKeptAgent(
   resumes: (claudeConfigDir: string) => Promise<boolean>,
   launchHome: string,
-  keptHome: string | undefined
+  keptHome: string | undefined,
+  /** Set when the pin already failed, so a fresh spawn is refused anyway: what the launch resumes
+   *  when the lookup throws. That spawn's history check then never blocks the reattach or
+   *  replaces the pin's refusal. */
+  resumesAfterFailedPin?: boolean
 ): Promise<{ resumesTranscript: boolean; freshSpawnRefusal?: Error }> {
   try {
     return { resumesTranscript: await resumes(launchHome) }
   } catch (error) {
+    if (resumesAfterFailedPin !== undefined) {
+      return { resumesTranscript: resumesAfterFailedPin }
+    }
     const historyElsewhere =
       isAgentSessionPreSpawnError(error) && error.reason === 'historyInOtherAccount'
     if (
