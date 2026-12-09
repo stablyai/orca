@@ -61,7 +61,8 @@ export function BotPersonSentenceText({
   return (
     <span className={cn('flex min-w-0', className)}>
       {before ? <span className={SENTENCE_WORDS}>{before}</span> : null}
-      <span className="min-w-0 truncate">{name}</span>
+      {/* At least 25px of the name stays, so who is asking stays recognisable. */}
+      <span className="min-w-[25px] truncate">{name}</span>
       {label ? <span className="shrink-0 whitespace-pre">{label}</span> : null}
       {tail ? <span className={SENTENCE_WORDS}>{tail}</span> : null}
     </span>
