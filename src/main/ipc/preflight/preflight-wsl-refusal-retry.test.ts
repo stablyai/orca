@@ -58,8 +58,17 @@ const { RENDERER_REASK_POLL_LIFETIME_MS, resetRendererReasksForTests } =
 const { WslDistroStoppedError } = await import('../../wsl/filesystem/wsl-unc-access-gate')
 const { readConfirmedRunningWslDistros } =
   await import('../../wsl/discovery/wsl-background-distro-gate')
-const { awaitsWslDistroStart, createWslStoppedDistroRecheck } =
+const { createWslFocusRecheckDue, createWslStoppedDistroRecheck } =
   await import('../../wsl/host-lifecycle/wsl-stopped-distro-recheck')
+
+// The focus hook, on a clock this test moves; it starts two minutes past any earlier test's list.
+function focusHook(): { focus: () => Promise<boolean>; clock: { offset: number } } {
+  const clock = { offset: 120_000 }
+  const now = () => performance.now() + clock.offset
+  const recheck = createWslStoppedDistroRecheck(now)
+  const due = createWslFocusRecheckDue(now)
+  return { focus: () => recheck(due()), clock }
+}
 const {
   disposeWslDeferredRunningRecheck,
   WSL_DEFERRED_RECHECK_FIRST_MS,
@@ -122,27 +131,47 @@ it('drops the wait once the distro is unregistered or its last project removed',
   expect(sent).toEqual([])
 })
 
-it('never lists on window focus for a read wait, during or after its lifetime', async () => {
-  // The focus hook's own recheck, unthrottled by earlier tests.
-  const focus = createWslStoppedDistroRecheck()
+it('lists at most once for 20 window focuses in a minute while a read waits', async () => {
+  const { focus, clock } = focusHook()
+  // Nothing waiting: focus lists nothing.
+  await focus()
+  expect(running.probes).toBe(0)
   await refuse('orca-qa-f7')
-  expect(awaitsWslDistroStart()).toBe(false)
-  expect(await focus(awaitsWslDistroStart())).toBe(false)
-  await vi.advanceTimersByTimeAsync(RENDERER_REASK_POLL_LIFETIME_MS)
-  const probesAtLifetime = running.probes
-  expect(probesAtLifetime).toBeGreaterThan(0)
-
   for (let i = 0; i < 20; i++) {
-    expect(await focus(awaitsWslDistroStart())).toBe(false)
-    await vi.advanceTimersByTimeAsync(RENDERER_REASK_POLL_LIFETIME_MS / 10)
+    await focus()
+    clock.offset += 2_900
   }
+  expect(running.probes).toBe(1)
+  // A minute on, the next focus may list again.
+  clock.offset += 2_000
+  await focus()
+  expect(running.probes).toBe(2)
+})
 
-  expect(running.probes).toBe(probesAtLifetime)
-  // Expired, it costs no list, yet still drains when another read sees the distro run.
-  running.distros = ['orca-qa-f7']
+it("takes no focus list within a minute of any reader's list", async () => {
+  const { focus, clock } = focusHook()
+  await refuse('orca-qa-f7c')
   await readConfirmedRunningWslDistros({ startedAfter: performance.now() })
+  clock.offset = 59_000
+  await focus()
+  expect(running.probes).toBe(1)
+})
+
+it('drains an expired wait on the first focus after an outside start', async () => {
+  const { focus, clock } = focusHook()
+  await refuse('orca-qa-f7b')
+  await vi.advanceTimersByTimeAsync(RENDERER_REASK_POLL_LIFETIME_MS)
+  // Past its lifetime, hidden or not, the poll has stopped: only focus lists for it now.
+  const probesAtLifetime = running.probes
+  await vi.advanceTimersByTimeAsync(RENDERER_REASK_POLL_LIFETIME_MS)
+  expect(running.probes).toBe(probesAtLifetime)
+
+  running.distros = ['orca-qa-f7b']
+  clock.offset += RENDERER_REASK_POLL_LIFETIME_MS * 2
+  await focus()
   await vi.advanceTimersByTimeAsync(0)
-  expect(sent).toEqual([[PREFLIGHT_WSL_DISTRO_RUNNING_CHANNEL, 'orca-qa-f7']])
+
+  expect(sent).toEqual([[PREFLIGHT_WSL_DISTRO_RUNNING_CHANNEL, 'orca-qa-f7b']])
 })
 
 it('does not list while no window is visible', async () => {

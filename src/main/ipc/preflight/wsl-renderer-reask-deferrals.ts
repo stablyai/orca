@@ -16,8 +16,8 @@ export const PREFLIGHT_WSL_DISTRO_RUNNING_CHANNEL = 'preflight:wslDistroRunning'
 export const RENDERER_REASK_DEFERRAL_PREFIX = 'renderer-reask:'
 /**
  * After this long the poll stops serving a re-ask. A repeat refusal from the same distro and
- * reader is a no-op and does not revive it; the wait still drains if any other Orca read sees the
- * distro run, and a different reader or distro, or the user's Retry, brings a check back.
+ * reader is a no-op and does not revive it; the wait still drains on any list that sees the distro
+ * run: window focus (at most once a minute), another Orca read, or the user's Retry.
  */
 export const RENDERER_REASK_POLL_LIFETIME_MS = 30 * 60_000
 

@@ -7,8 +7,8 @@ import { readWslHostRecordsQuietly } from '../../wsl/host-lifecycle/wsl-host-con
 import type { WslHostService } from '../../wsl/host-lifecycle/wsl-host-service'
 import { readFakeWslHostsConfig } from '../../wsl/host-lifecycle/wsl-host-e2e-fake-connector'
 import {
-  awaitsWslDistroStart,
   recheckStoppedWslDistros,
+  wslFocusRecheckDue,
   type WslStoppedDistroRecheck
 } from '../../wsl/host-lifecycle/wsl-stopped-distro-recheck'
 
@@ -50,7 +50,8 @@ export function runAfterFirstAppWindowPaint(task: () => void, fallbackMs: number
 /** Adopts the holders, then connects at launch off the startup path, once the first window painted. */
 export function startWslHostServiceThenLaunchConnect(
   service: WslHostService,
-  recheck: WslStoppedDistroRecheck = recheckStoppedWslDistros
+  recheck: WslStoppedDistroRecheck = recheckStoppedWslDistros,
+  focusDue: () => boolean = wslFocusRecheckDue
 ): void {
   const started = service.start()
   void started.catch((error: unknown) => {
@@ -61,7 +62,7 @@ export function startWslHostServiceThenLaunchConnect(
     return
   }
   // A distro started from a Windows shell tells Orca nothing; returning to Orca re-reads it.
-  app.on('browser-window-focus', () => void recheck(awaitsWslDistroStart()).catch(() => {}))
+  app.on('browser-window-focus', () => void recheck(focusDue()).catch(() => {}))
   void started
     .catch(() => {})
     .then(() =>

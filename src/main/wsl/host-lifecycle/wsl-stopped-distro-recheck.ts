@@ -8,14 +8,42 @@ import { peekConfirmedRunningWslDistrosObservation } from '../discovery/wsl-runn
 // App focus and a user's calls share one read per window; a running list never boots a distro.
 export const WSL_STOPPED_DISTRO_RECHECK_MS = 5_000
 
-// Work a running answer resumes: liveness's stop of a connected host and a launch connect. A
-// renderer's refused read waits on the visible backoff poll instead, never on focus (STA-25141).
+// Work a running answer resumes: liveness's stop of a connected host and a launch connect.
 const RESUMABLE_DEFERRALS = ['wsl-orcad-liveness:', 'wsl-host-launch:']
+// A renderer's refused read (explorer, Git status, preflight), live or past its poll lifetime.
+const READ_WAIT_DEFERRALS = ['renderer-reask:']
+/** Focus lists for read waits at most this often (STA-25141), yet a return still recovers promptly. */
+export const WSL_READ_WAIT_FOCUS_RECHECK_MS = 60_000
 
 /** Whether a running answer would act; a parked label alone (e.g. switched off) is no reason. */
 export function awaitsWslDistroStart(): boolean {
   return hasWslDistroWorkDeferred(RESUMABLE_DEFERRALS)
 }
+
+/** Whether window focus should list: a resumable wait, or a read wait with no list for a minute. */
+export function createWslFocusRecheckDue(
+  now: () => number = () => performance.now()
+): () => boolean {
+  let lastReadWaitDueAt = -Infinity
+  return () => {
+    if (awaitsWslDistroStart()) {
+      return true
+    }
+    if (!hasWslDistroWorkDeferred(READ_WAIT_DEFERRALS)) {
+      return false
+    }
+    const at = now()
+    const listedAt = peekConfirmedRunningWslDistrosObservation()?.probeStartedAt ?? -Infinity
+    // Its own floor too: a failing list leaves no observation and must not list on every focus.
+    if (at - Math.max(listedAt, lastReadWaitDueAt) < WSL_READ_WAIT_FOCUS_RECHECK_MS) {
+      return false
+    }
+    lastReadWaitDueAt = at
+    return true
+  }
+}
+
+export const wslFocusRecheckDue = createWslFocusRecheckDue()
 
 /** Whether a running read begun at `startedAt` was served from the cache, which may predate a start. */
 export function wasRunningReadCached(startedAt: number): boolean {
