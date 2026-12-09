@@ -4,7 +4,6 @@ import {
   PluginCliError
 } from '../../../shared/plugins/approval/plugin-cli-approval'
 import { PANEL_MESSAGE_MAX_BYTES } from '../../../shared/plugins/frames/plugin-frame-bridge'
-import { structuredCloneMessageBytes } from '../../../shared/plugins/frames/plugin-panel-message-budget'
 import type { PluginErrorCode } from '../../../shared/plugins/frames/plugin-protocol'
 import type { PluginJsonValue } from '../../../shared/plugins/workers/plugin-host-api-storage-schemas'
 import { PLUGIN_PANEL_REQUEST_DEFAULT_TIMEOUT_MS } from '../../../shared/plugins/workers/plugin-panel-bridge-protocol'
@@ -37,7 +36,7 @@ function requestNextStep(code: PluginErrorCode, name: string, dev: boolean): str
     return `Register it in the worker with orca.panels.handle('${name}', …)${reload}.`
   }
   if (code === 'timeout') {
-    return 'The handler did not answer in time; pass a larger --timeout-ms (at most 120000) or make it answer sooner.'
+    return 'The handler did not answer in time but may still finish, so check what it does before retrying; pass a larger --timeout-ms (at most 120000) or make it answer sooner.'
   }
   if (code === 'unavailable') {
     return `The worker did not start or stopped. ${logs}`
@@ -86,10 +85,8 @@ function assertCliRequestGrant(
       { nextSteps: [] }
     )
   }
-  // Why the panel lane: a handler gets no larger input from the CLI than from its own panel.
-  if (
-    structuredCloneMessageBytes(input ?? null, PANEL_MESSAGE_MAX_BYTES) > PANEL_MESSAGE_MAX_BYTES
-  ) {
+  // Why JSON bytes: --data is JSON, so the limit is the size the caller wrote, not a clone estimate.
+  if (Buffer.byteLength(JSON.stringify(input ?? null), 'utf8') > PANEL_MESSAGE_MAX_BYTES) {
     throw new PluginCliError('invalid_argument', 'Pass at most 64 KiB of JSON in --data.', {
       nextSteps: []
     })

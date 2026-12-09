@@ -49,6 +49,7 @@ const PLUGIN_REQUEST_COMMAND_SPEC: CommandSpec = {
     'Runs the handler the worker registered with `orca.panels.handle(name, …)`, on the host --environment selects. The plugin must be installed, enabled and approved there, and its manifest must grant this exact handler with `{"kind":"cli:request","handler":"<name>"}`.',
     '--data is the input as JSON (at most 64 KiB); without it the handler gets null. The handler sees the caller panel id `orca-cli`. --timeout-ms is how long it may take (default 30000, at most 120000).',
     "Prints the handler's result; with --json, `{ pluginKey, name, result }`. A handler error fails with `plugin_request_failed` and the worker's code in `requestCode`.",
+    'A `timeout`, or a CLI that is killed, stops the wait but not the handler: it may still finish, so treat the outcome as unknown.',
     'For a development folder, use `orca plugin dev request`.'
   ],
   examples: [

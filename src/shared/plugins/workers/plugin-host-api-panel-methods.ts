@@ -82,7 +82,7 @@ const eventsSubscribeResult = lazyZodSchema(() => z.object({ ok: z.literal(true)
 export const PLUGIN_PANEL_BRIDGE_API = {
   'plugin.request': spec({
     summary:
-      "Asks the plugin's own worker to run the handler it registered with `orca.panels.handle(name)`, starting the worker if needed; resolves with what the handler returned. `unknown_method` when no handler has that name.",
+      "Asks the plugin's own worker to run the handler it registered with `orca.panels.handle(name)`, starting the worker if needed; resolves with what the handler returned. `unknown_method` when no handler has that name. A `timeout` stops the wait, not the handler: it may still finish, so its outcome is unknown.",
     since: 2,
     scope: 'plugin-private',
     capability: null,

@@ -72,7 +72,8 @@ Exit codes: `0` ok, `1` error, `2` `plugin_invalid`, `3` `approval_required` or 
    code in `error.data.requestCode`.
    For an installed plugin, `plugin request <plugin-key> <name>` does the same, but only for a
    handler its manifest grants with `{"kind":"cli:request","handler":"<name>"}` and the user
-   approved. `--environment <id>` runs it on a paired Orca server.
+   approved. `--environment <id>` runs it on a paired Orca server. A `timeout`, or a killed CLI,
+   stops the wait but not the handler: it may still finish, so check its effect before retrying.
 5. See what you built: `plugin shot <plugin-key> --json` writes a PNG of a panel exactly as Orca
    draws it (default `.orca/shots/<plugin-key>-<panel>.png`, in the plugin folder when run inside
    one; `--width` applies to that capture only, and `--theme` too but only while Orca's window is

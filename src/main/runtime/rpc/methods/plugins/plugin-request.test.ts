@@ -109,9 +109,13 @@ it('runs only the exact handler an approved installed plugin grants the CLI', as
     method('plugins.devRequest').handler({ pluginKey, name: 'notes.list' }, context)
   ).rejects.toThrow()
   await expect(
-    request.handler({ pluginKey, name: 'notes.list', input: 'x'.repeat(65_537) }, context)
+    request.handler({ pluginKey, name: 'notes.list', input: `é${'x'.repeat(65_533)}` }, context)
   ).rejects.toThrow(/at most 64 KiB/)
   expect(factory).not.toHaveBeenCalled()
+  // Why: 65,534 chars plus quotes is exactly 64 KiB of JSON, the largest --data accepted.
+  await expect(
+    request.handler({ pluginKey, name: 'notes.list', input: 'x'.repeat(65_534) }, context)
+  ).resolves.toMatchObject({ pluginKey, name: 'notes.list' })
   await expect(
     request.handler({ pluginKey, name: 'notes.list', input: false }, context)
   ).resolves.toEqual({
