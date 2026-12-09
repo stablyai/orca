@@ -7,7 +7,8 @@ export type WorkingMotion<Style> = { ref: (node: unknown) => void; style: Style 
 function noRef(): void {}
 
 export function useWorkingRingRotation(
-  active: boolean
+  active: boolean,
+  turnMs = 1000
 ): WorkingMotion<{ transform: { rotate: Animated.AnimatedInterpolation<string> }[] }> {
   const spin = useRef(new Animated.Value(0)).current
   useEffect(() => {
@@ -18,7 +19,7 @@ export function useWorkingRingRotation(
     const animation = Animated.loop(
       Animated.timing(spin, {
         toValue: 1,
-        duration: 1000,
+        duration: turnMs,
         easing: Easing.linear,
         // Decorative loops must not hold up interaction-scheduled list rendering.
         isInteraction: false,
@@ -27,7 +28,7 @@ export function useWorkingRingRotation(
     )
     animation.start()
     return () => animation.stop()
-  }, [active, spin])
+  }, [active, spin, turnMs])
   const rotate = useMemo(
     () => spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }),
     [spin]
