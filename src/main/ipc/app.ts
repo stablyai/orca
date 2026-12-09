@@ -221,7 +221,8 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
     'wsl:resolveMappedDrivePath',
     async (_event, mappedPath: unknown): Promise<string | null> => {
       const { resolveWslMappedDrivePath } = await import('../wsl/filesystem/wsl-mapped-drive-share')
-      return resolveWslMappedDrivePath(mappedPath)
+      // Only a user's add, drop or move asks here; the background menu reads saved answers instead.
+      return resolveWslMappedDrivePath(mappedPath, undefined, { userAct: true })
     }
   )
   ipcMain.handle('pwsh:isAvailable', async (): Promise<boolean> => {

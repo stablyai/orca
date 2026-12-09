@@ -24512,6 +24512,9 @@
         "blockedFromOrigin": "{{origin}}에서 Orca가 여기서 지원하지 않는 팝업을 열려고 했습니다.",
         "blockedFromSite": "한 사이트가 Orca가 여기서 지원하지 않는 팝업을 열려고 했습니다."
       }
+    },
+    "import": {
+      "cookiesHost": "{{host}}(으)로 가져옴"
     }
   },
   "runtimeRpc": {

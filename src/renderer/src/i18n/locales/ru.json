@@ -839,6 +839,9 @@
         "title": "Страница ждёт ключ доступа",
         "titleWithHost": "{{host}} ждёт ключ доступа"
       }
+    },
+    "import": {
+      "cookiesHost": "Импорт в {{host}}"
     }
   },
   "editor": {

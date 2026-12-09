@@ -22,8 +22,14 @@ vi.mock('./wsl-drive-unc-conversion-handlers', () => ({
 vi.mock('../../wsl/filesystem/wsl-drive-project-worktree-repair', () => ({
   repairWslDriveProjectWorktrees: state.repair
 }))
+// This session's classifier named N: another machine's share, which the saved answers keep as null.
+vi.mock('../../wsl/filesystem/drive-letter-kinds', () => ({
+  classifyDriveLetters: async () => [],
+  settledDriveLetterKinds: () => [{ letter: 'N', share: '\\\\nas\\projects' }]
+}))
 
 import { registerWslDriveProjectHandlers } from './wsl-drive-project-handlers'
+import { seedWslMappedDriveAnswers } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
 
 const store = { getSettings: () => ({}), getProjects: () => [], getRepos: () => [] }
 const repair = (target?: string) =>
@@ -55,5 +61,19 @@ describe('the Windows-drive Repair IPC gate', () => {
     await expect(repair('windows')).resolves.toEqual({ outcome: 'repaired', repaired: 1 })
     Object.defineProperty(process, 'platform', { value: 'darwin' })
     await expect(repair('windows')).rejects.toThrow('wsl_drive_project_unavailable')
+  })
+})
+
+describe('the mapped-drives IPC', () => {
+  const platform = process.platform
+  afterAll(() => Object.defineProperty(process, 'platform', { value: platform }))
+
+  it("prefers the classifier's answer, so a NAS drive keeps its share for the runtime ask", async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    seedWslMappedDriveAnswers([{ letter: 'N', share: null, at: 1, lookup: 'read' }])
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: registration reads only these store methods
+    registerWslDriveProjectHandlers(store as never, {} as never)
+    const answers = await state.handlers.get('wslDriveProject:mappedDrives')!({}, ['N'])
+    expect(answers).toEqual([{ letter: 'N', share: '\\\\nas\\projects' }])
   })
 })
