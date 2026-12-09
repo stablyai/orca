@@ -1,10 +1,10 @@
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { HostScopedRepoKey } from '../../../../../shared/repository/repo-host-identity'
 import type { SetupScriptPromptState } from './setup-script-prompt-render-state'
-import { SETUP_PROMPT_REVISIT_REVALIDATION_INTERVAL_MS } from './useSetupScriptPromptRevalidation'
 
-export const SETUP_PROMPT_INSPECTION_CACHE_TTL_MS = SETUP_PROMPT_REVISIT_REVALIDATION_INTERVAL_MS
-const MAX_SETUP_PROMPT_INSPECTION_CACHE_ENTRIES = 128
+export const SETUP_PROMPT_INSPECTION_CACHE_TTL_MS = 30_000
+export const MAX_SETUP_PROMPT_INSPECTION_CACHE_ENTRIES = 128
 
 type CacheEntry = {
   fingerprint: string
@@ -13,11 +13,28 @@ type CacheEntry = {
 }
 
 const inspectionCache = new Map<HostScopedRepoKey, CacheEntry>()
+let lastSeenSettings: GlobalSettings | null | undefined
 
-export function getSetupScriptPromptRepoFingerprint(repo: Repo): string {
+export function syncSetupScriptPromptCacheSettings(settings: GlobalSettings | null): boolean {
+  const changed = lastSeenSettings !== undefined && lastSeenSettings !== settings
+  lastSeenSettings = settings
+  if (changed) {
+    inspectionCache.clear()
+  }
+  return changed
+}
+
+export function getSetupScriptPromptRepoFingerprint(
+  repo: Repo,
+  connectionGeneration: number = 0
+): string {
   const localSetup = repo.hookSettings?.scripts?.setup?.trim() ?? ''
   const sourcePolicy = repo.hookSettings?.commandSourcePolicy ?? ''
-  return `${repo.path}\0${repo.kind ?? ''}\0${sourcePolicy}\0${localSetup}`
+  return `${repo.path}\0${repo.kind ?? ''}\0${repo.connectionId ?? ''}\0${connectionGeneration}\0${sourcePolicy}\0${localSetup}`
+}
+
+export function isCacheableSetupScriptPromptState(state: SetupScriptPromptState): boolean {
+  return state.status === 'ok' || state.status === 'forbidden'
 }
 
 export function readCachedSetupScriptPromptState(
@@ -33,11 +50,7 @@ export function readCachedSetupScriptPromptState(
     inspectionCache.delete(repoHostIdentity)
     return null
   }
-  const ttlMs =
-    entry.state.status === 'forbidden'
-      ? Number.POSITIVE_INFINITY
-      : SETUP_PROMPT_INSPECTION_CACHE_TTL_MS
-  if (now - entry.cachedAt >= ttlMs) {
+  if (now - entry.cachedAt >= SETUP_PROMPT_INSPECTION_CACHE_TTL_MS) {
     inspectionCache.delete(repoHostIdentity)
     return null
   }
@@ -52,6 +65,10 @@ export function writeCachedSetupScriptPromptState(
   state: SetupScriptPromptState,
   now: number = Date.now()
 ): void {
+  if (!isCacheableSetupScriptPromptState(state)) {
+    inspectionCache.delete(repoHostIdentity)
+    return
+  }
   inspectionCache.delete(repoHostIdentity)
   inspectionCache.set(repoHostIdentity, { fingerprint, state, cachedAt: now })
   if (inspectionCache.size > MAX_SETUP_PROMPT_INSPECTION_CACHE_ENTRIES) {
@@ -68,4 +85,5 @@ export function invalidateCachedSetupScriptPromptState(repoHostIdentity: HostSco
 
 export function clearSetupScriptPromptInspectionCache(): void {
   inspectionCache.clear()
+  lastSeenSettings = undefined
 }

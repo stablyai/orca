@@ -185,3 +185,39 @@ it('aborts in-flight inspection on repo switch before starting import inspection
   expect(inspectImports).toHaveBeenCalledTimes(1)
   expect(inspectImports).toHaveBeenCalledWith(expect.any(String), repoB.id, expect.any(Object))
 })
+
+it('does not cache transient errors across repo switches', async () => {
+  const repoA: Repo = { ...repo, id: 'repo-a', path: '/repo-a', displayName: 'Repo A' }
+  const repoB: Repo = { ...repo, id: 'repo-b', path: '/repo-b', displayName: 'Repo B' }
+  let repoACalls = 0
+  checkHooks.mockImplementation(async (_hostId, repoId) => {
+    if (repoId === repoA.id) {
+      repoACalls += 1
+      if (repoACalls === 1) {
+        return { status: 'error', hasHooks: false, hooks: null, mayNeedUpdate: false }
+      }
+    }
+    return defaultHookCheckResult
+  })
+
+  useAppStore.setState({
+    sidebarOpen: true,
+    repos: [repoA, repoB],
+    activeRepoId: repoA.id,
+    settings: getDefaultSettings('/home')
+  })
+  render(
+    <TooltipProvider>
+      <SetupScriptPromptCard />
+    </TooltipProvider>
+  )
+
+  await vi.waitFor(() => expect(checkHooks).toHaveBeenCalledTimes(1))
+  act(() => useAppStore.setState({ activeRepoId: repoB.id }))
+  await vi.waitFor(() => expect(checkHooks).toHaveBeenCalledTimes(2))
+
+  // Returning to repo A re-inspects instead of serving the transient error.
+  act(() => useAppStore.setState({ activeRepoId: repoA.id }))
+  await vi.waitFor(() => expect(checkHooks).toHaveBeenCalledTimes(3))
+  await screen.findByRole<HTMLTextAreaElement>('textbox')
+})

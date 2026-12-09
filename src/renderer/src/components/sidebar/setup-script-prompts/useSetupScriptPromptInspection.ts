@@ -4,19 +4,24 @@ import {
   checkRuntimeHooks,
   inspectRuntimeSetupScriptImports
 } from '@/runtime/repo-hooks/runtime-hooks-client'
+import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  parseExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import type {
   SetupScriptDraftEdit,
   SetupScriptPromptState
 } from './setup-script-prompt-render-state'
 import {
-  clearSetupScriptPromptInspectionCache,
   getSetupScriptPromptRepoFingerprint,
+  invalidateCachedSetupScriptPromptState,
   readCachedSetupScriptPromptState,
+  syncSetupScriptPromptCacheSettings,
   writeCachedSetupScriptPromptState
 } from './setup-script-prompt-inspection-cache'
 
@@ -39,18 +44,18 @@ export function useSetupScriptPromptInspection(input: {
     setPromptState,
     setSetupDraftEdit
   } = input
+  const repoHost = parseExecutionHostId(activeRepo ? getRepoExecutionHostId(activeRepo) : null)
+  const repoRuntimeEnvironmentId = repoHost?.kind === 'runtime' ? repoHost.environmentId : null
+  const repoConnectionGeneration = useRuntimeHostStatusSelector(
+    repoRuntimeEnvironmentId,
+    (entry) => entry?.connectionGeneration ?? 0
+  )
   const previousRetryKeyRef = useRef(inspectionRetryKey)
-  const previousSettingsRef = useRef(settings)
 
   useEffect(() => {
     const retryChanged = previousRetryKeyRef.current !== inspectionRetryKey
-    const settingsChanged = previousSettingsRef.current !== settings
     previousRetryKeyRef.current = inspectionRetryKey
-    previousSettingsRef.current = settings
-
-    if (settingsChanged) {
-      clearSetupScriptPromptInspectionCache()
-    }
+    const settingsChanged = syncSetupScriptPromptCacheSettings(settings)
 
     if (!sidebarOpen || !activeRepo || !isGitRepoKind(activeRepo) || isDismissed) {
       setPromptState(null)
@@ -60,10 +65,13 @@ export function useSetupScriptPromptInspection(input: {
 
     const repo = activeRepo
     const repoHostIdentity = getRepoHostIdentity(repo)
-    const fingerprint = getSetupScriptPromptRepoFingerprint(repo)
+    const fingerprint = getSetupScriptPromptRepoFingerprint(repo, repoConnectionGeneration)
     const forceReinspect = retryChanged || settingsChanged
 
-    if (!forceReinspect) {
+    if (forceReinspect) {
+      // Clear before awaiting so an interrupted revalidation cannot fall back to stale cache.
+      invalidateCachedSetupScriptPromptState(repoHostIdentity)
+    } else {
       const cached = readCachedSetupScriptPromptState(repoHostIdentity, fingerprint)
       if (cached) {
         setPromptState(cached)
@@ -103,6 +111,7 @@ export function useSetupScriptPromptInspection(input: {
     activeRepo,
     inspectionRetryKey,
     isDismissed,
+    repoConnectionGeneration,
     settings,
     sidebarOpen,
     setPromptState,
