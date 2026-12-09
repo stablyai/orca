@@ -40,9 +40,12 @@ export class AcpAgentTurns {
     if (stopReason === 'cancelled') {
       this.stoppedAt = at
     }
+    if (this.open === undefined || this.open !== active) {
+      return undefined
+    }
     const open = this.open
     this.open = undefined
-    return open !== undefined && open === active ? open : undefined
+    return open
   }
 
   /** A new send supersedes the Stop grace. */
@@ -59,18 +62,32 @@ export class AcpAgentTurns {
   }
 
   /** A normal end with calls still running means the agent backgrounded them; after Orca's own
-   *  cancel they were stopped, not backgrounded. In-turn tasks settle on abnormal/cancelled ends,
-   *  transfer ownership when yielding straight to a concurrent steer, and leave live child work on
-   *  idle ends so idle sessions are never pinned busy. */
+   *  cancel they were stopped, not backgrounded. Non-cancel failures settle in-turn tasks to
+   *  unverifiable and preserve remaining open calls as unverifiable so idle eviction does not kill
+   *  work still running in the agent; concurrent steers transfer live-dock ownership. */
   background(turn: string, ending: AcpTurnEnding, thread: string): ProviderTimelineEvent[] {
     const join = { thread, turn }
-    if (ending.stopReason !== 'end_turn' || ending.cancel !== undefined) {
-      const state =
-        ending.cancel !== undefined || ending.stopReason === 'cancelled' ? 'idle' : 'unverifiable'
+    if (ending.cancel !== undefined || ending.stopReason === 'cancelled') {
       return this.backgroundTasks.translate(
-        this.tools.settleInTurnBackgrounded(turn, state, ending.at),
+        this.tools.settleInTurnBackgrounded(turn, 'idle', ending.at),
         join
       )
+    }
+    if (ending.stopReason !== 'end_turn') {
+      const settled = this.backgroundTasks.translate(
+        this.tools.settleInTurnBackgrounded(turn, 'unverifiable', ending.at),
+        join
+      )
+      const filter = this.dialect.canOutliveFailedTurn
+      if (!this.dialect.reactiveWakeups || !filter) {
+        return settled
+      }
+      const { events, tasks } = this.tools.background(turn, join, {
+        at: ending.at,
+        unverifiable: true,
+        include: filter
+      })
+      return [...settled, ...events, ...this.backgroundTasks.translate(tasks, join)]
     }
     const { nextTurn } = ending
     if (nextTurn !== undefined) {
@@ -90,6 +107,12 @@ export class AcpAgentTurns {
         : undefined
     )
     return [...events, ...this.backgroundTasks.translate(tasks, join)]
+  }
+
+  /** Hand off still-running calls when a new turn preempts an active turn. */
+  preempt(turn: string, at: number, thread: string): ProviderTimelineEvent[] {
+    this.take(turn, at, 'end_turn')
+    return this.background(turn, { stopReason: 'end_turn', at }, thread)
   }
 
   /** Remove live-dock visibility for in-turn tasks still running when their turn closes. */
