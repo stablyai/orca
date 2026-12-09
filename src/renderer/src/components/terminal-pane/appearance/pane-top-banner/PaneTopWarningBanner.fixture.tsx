@@ -99,16 +99,7 @@ export const workerNarrow = defineFixture({
   )
 })
 
-export const workerMedium = defineFixture({
-  width: 512,
-  render: () => (
-    <>
-      <WorkerPane state={RUNNING} />
-      <WorkerPane state={FINISHED} />
-      <WorkerPane state={BOUND_FINISHED} />
-    </>
-  )
-})
+export const workerMedium = defineFixture({ width: 512, render: workerNarrow.render })
 
 export const workerUnderPaneControls = defineFixture({
   width: 960,
@@ -159,21 +150,19 @@ function ChatWorkerBanner({ state }: { state: WorkerAutoCloseState }): React.JSX
   ) : null
 }
 
-const chatWorkerAt = (width: number) =>
-  defineFixture({
-    width,
-    render: () => (
-      <div className="flex flex-col bg-background">
-        <ChatWorkerBanner state={RUNNING} />
-        <ChatWorkerBanner state={FINISHED} />
-        <ChatWorkerBanner state={BOUND_FINISHED} />
-      </div>
-    )
-  })
+export const chatWorker = defineFixture({
+  width: 360,
+  render: () => (
+    <div className="flex flex-col bg-background">
+      <ChatWorkerBanner state={RUNNING} />
+      <ChatWorkerBanner state={FINISHED} />
+      <ChatWorkerBanner state={BOUND_FINISHED} />
+    </div>
+  )
+})
 
-export const chatWorker = chatWorkerAt(360)
-export const chatWorkerNarrow = chatWorkerAt(352)
-export const chatWorkerMedium = chatWorkerAt(512)
+export const chatWorkerNarrow = defineFixture({ width: 352, render: chatWorker.render })
+export const chatWorkerMedium = defineFixture({ width: 512, render: chatWorker.render })
 
 export const workerLightTerminal = defineFixture({
   width: 960,

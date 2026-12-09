@@ -208,11 +208,17 @@ function useFitTitleTier(
   }, [tier, tierCount, resetKey, titleRef])
 
   useEffect(() => {
-    const banner = tierCount > 1 ? titleRef.current?.parentElement : null
-    if (!banner) {
+    const titleEl = tierCount > 1 ? titleRef.current : null
+    const banner = titleEl?.parentElement
+    if (!titleEl || !banner) {
       return
     }
-    const observer = new ResizeObserver(([entry]) => {
+    const stepIfOverflow = (): void => {
+      if (stateRef.current.tier < tierCount - 1 && titleOverflows(titleEl)) {
+        setTier((c) => Math.min(c + 1, tierCount - 1))
+      }
+    }
+    const resizes = new ResizeObserver(([entry]) => {
       const width = Math.round(entry?.contentRect.width ?? 0)
       if (width <= 0 || width === stateRef.current.width) {
         return
@@ -221,12 +227,17 @@ function useFitTitleTier(
       stateRef.current.width = width
       if (grew && stateRef.current.tier > 0) {
         setTier(0)
-      } else if (stateRef.current.tier < tierCount - 1 && titleOverflows(titleRef.current)) {
-        setTier((c) => Math.min(c + 1, tierCount - 1))
+      } else {
+        stepIfOverflow()
       }
     })
-    observer.observe(banner)
-    return () => observer.disconnect()
+    const mutations = new MutationObserver(stepIfOverflow)
+    resizes.observe(banner)
+    mutations.observe(titleEl, { characterData: true, childList: true, subtree: true })
+    return () => {
+      mutations.disconnect()
+      resizes.disconnect()
+    }
   }, [titleRef, tierCount])
 
   return Math.min(tier, Math.max(0, tierCount - 1))
