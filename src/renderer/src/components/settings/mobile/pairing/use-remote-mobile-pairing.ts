@@ -258,7 +258,11 @@ export function useRemoteMobilePairing(args: {
       return
     }
     if (prev === 'signed-in' && account?.state !== 'signed-in') {
-      clearOffer()
+      // Drop any displayed offer without erasing a relay_signed_out recovery notice.
+      requestIdRef.current += 1
+      setOffer(null)
+      setLoading(false)
+      setDeviceCountAtQr(null)
       return
     }
     if (
