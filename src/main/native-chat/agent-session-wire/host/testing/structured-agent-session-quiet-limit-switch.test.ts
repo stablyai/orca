@@ -6,7 +6,6 @@ import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/
 import { selectStructuredAgentSettledTurns } from '../../../../../shared/agent-session/view/structured-agent-session-turn-timing'
 import type { AgentSessionTurnCompletionEvent } from '../../../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import type {
-  AutomaticAccountSwitchResult,
   AutomaticSwitchAdapter,
   AutomaticSwitchProvider
 } from '../../../../providers/accounts/automatic-switch-adapter'
@@ -29,10 +28,7 @@ async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
   let asleep = false
   let idle = true
   let stateVersion = 'v0'
-  let switchHandler: (
-    request: Parameters<AutomaticSwitchAdapter['switch']>[0]
-  ) => Promise<AutomaticAccountSwitchResult | undefined> = async () => undefined
-
+  let switchHandler: AutomaticSwitchAdapter['switch'] = async () => undefined
   const adapter: AutomaticSwitchAdapter = {
     provider: agent,
     label: agent === 'claude' ? 'Claude' : 'Codex',
@@ -41,7 +37,6 @@ async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
     stateKey: () => stateVersion,
     switch: (request) => switchHandler(request)
   }
-
   const rig = await createQueuedMessageTestRig({
     ...(agent === 'claude' ? { agent: 'claude' as const } : {}),
     attach: { accountHome: home },
@@ -297,16 +292,16 @@ it('resolves an in-flight committed switch to moved even if switching turns off 
 
 it('keeps published status working while switching, folds Failed after into Moved to, and restores failure on stays', async () => {
   const userKey = (id: string) => agentJournalItemKey({ provider: 'orca', clientMessageId: id })
-  const appendUser = (rig: Awaited<ReturnType<typeof setupQuietSwitchRig>>, id: string) =>
-    rig.rig.journal().appendItem(
+  const ctx = await setupQuietSwitchRig('claude')
+  const addUser = (id: string) =>
+    ctx.rig.journal().appendItem(
       { provider: 'orca', clientMessageId: id },
       { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'check files' }] },
       {
-        fence: rig.rig.store.getRecord(SESSION)!.lease.runtimeFence,
+        fence: ctx.rig.store.getRecord(SESSION)!.lease.runtimeFence,
         turnScope: AGENT_JOURNAL_THREAD_SCOPE
       }
     )
-  const ctx = await setupQuietSwitchRig('claude')
   try {
     let releaseSwitch!: () => void
     const gate = new Promise<void>((r) => (releaseSwitch = r))
@@ -314,16 +309,13 @@ it('keeps published status working while switching, folds Failed after into Move
       await gate
       return { ...cuts[0], movedTo: 'next@example.test', handled: cuts }
     })
-    await appendUser(ctx, 'user-silent')
+    await addUser('user-silent')
     await ctx.startTurn('turn-silent')
     const turnId = await ctx.failWithUsageLimit('turn-silent', NOW + 10)
     await eventually(() => {
       const s = ctx.rig.host.readStatusSummary(SESSION)
-      expect([s?.status, s?.turnOutcome, s?.usageLimitContinue]).toEqual([
-        'working',
-        undefined,
-        undefined
-      ])
+      expect(s?.status).toBe('working')
+      expect(s?.turnOutcome ?? s?.usageLimitContinue).toBeUndefined()
     })
     const verdict = ctx.rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, turnId)
     releaseSwitch()
@@ -332,10 +324,9 @@ it('keeps published status working while switching, folds Failed after into Move
       const { items } = await readTestJournalSnapshot(ctx.rig.journal())
       expect(selectStructuredAgentSettledTurns(items).get(userKey('user-silent'))).toBeNull()
     })
-    // Now verify the failure case (stays) restores idle/failure and keeps Failed after visible.
     ctx.bumpState()
     ctx.setSwitch(async ({ cuts }) => ({ reasons: [{ cut: cuts[0], reason: 'no-other-account' }] }))
-    await appendUser(ctx, 'user-stays')
+    await addUser('user-stays')
     await ctx.startTurn('turn-stays')
     const staysTurnId = await ctx.failWithUsageLimit('turn-stays', NOW + 20)
     expect(await ctx.rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, staysTurnId)).toBe(

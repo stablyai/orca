@@ -188,7 +188,13 @@ export class StructuredAgentSessionStatusFeed {
   ): void {
     const record = this.deps.getConversation(sessionId)
     this.retireSettledChildrenOnNewTurn(sessionId, session, projection.acceptedSendKey)
-    const switchHeld = this.deps.switchHoldsEnd?.(sessionId, projection.usageLimitCut) === true
+    const usageLimitContinue = this.deps.readUsageLimitContinue?.(
+      sessionId,
+      projection.usageLimitCut
+    )
+    const switchHeld =
+      this.deps.switchHoldsEnd?.(sessionId, projection.usageLimitCut) === true &&
+      (usageLimitContinue === undefined || usageLimitContinue.state === 'scheduled')
     const rawSummary = structuredAgentSessionStatusSummary({
       sessionId,
       session,
@@ -197,9 +203,7 @@ export class StructuredAgentSessionStatusFeed {
       record,
       state: projection.state,
       stopping: projection.stopping,
-      usageLimitContinue: switchHeld
-        ? undefined
-        : this.deps.readUsageLimitContinue?.(sessionId, projection.usageLimitCut),
+      usageLimitContinue: switchHeld ? undefined : usageLimitContinue,
       runningPermissionMode: this.deps.runningPermissionMode?.(sessionId),
       childWork: this.childWorkFields(sessionId, session.params.provider),
       namingFailure: this.deps.namingFailure?.(sessionId),

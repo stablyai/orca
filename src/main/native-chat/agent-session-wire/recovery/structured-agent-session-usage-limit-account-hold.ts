@@ -301,7 +301,7 @@ export class UsageLimitAccountHolds {
   ): boolean {
     const moved = this.movedSince.get(id)
     const movedFree =
-      this.isMoved?.(id, cut) === true &&
+      this.isMoved?.(id, cut.resetFromSwitch ? { turnItemId: cut.turnItemId } : cut) === true &&
       moved?.cut === switchFreeIdentity(cut) &&
       moved.limitedUntil === undefined
     return isAccountHoldReady({
