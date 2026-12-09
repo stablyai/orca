@@ -29,6 +29,15 @@ import { BotLaunchSchema } from '../bots/bot-launch'
 import { BOT_OFFER_ALREADY_ANSWERED, BotOfferAnswerUpdateSchema } from '../bots/bot-offer-answers'
 import { OptionalBoolean, requiredString } from './rpc-param-primitives'
 import { ACCESS_REQUEST_TOKEN_PATTERN } from '../connector-bot-access-contract'
+import { isBotHomeFolderName } from '../bots/bot-home-folder-name'
+
+export const BotMoveHome = lazyZodSchema(() =>
+  z.object({
+    botId: requiredString('Missing bot id'),
+    folder: z.string().refine(isBotHomeFolderName, 'Invalid bot home folder name').optional(),
+    rollback: z.boolean().optional()
+  })
+)
 
 /** Why a bots.* call refused. */
 export const BOT_ERROR_CODES = [

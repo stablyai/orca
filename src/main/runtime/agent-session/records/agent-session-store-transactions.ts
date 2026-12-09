@@ -1,5 +1,6 @@
 import { AgentSessionConversationKeyIndexes } from './agent-session-conversation-key-index'
 import { drainSerializedPromiseQueue } from '../../../../shared/concurrency/keyed-serialized-operations'
+import { assertBotHomeMutationNotMoving } from '../../../bots/bot-home-move-journal'
 import { AgentSessionRecordsChanged } from './agent-session-records-changed'
 import { AgentSessionLeaseHolderIndex } from './agent-session-lease-holder-index'
 import type { AgentSessionClearIndex } from './agent-session-record-lineage'
@@ -96,9 +97,7 @@ export class AgentSessionStoreTransactions {
     return this.published
   }
 
-  lineageRevision(): object {
-    return this.lineage
-  }
+  lineageRevision = (): object => this.lineage
 
   get readOnly(): boolean {
     return this.journalDatabase.readOnly
@@ -138,6 +137,7 @@ export class AgentSessionStoreTransactions {
   private executeMutation<T>(input: AgentSessionStoreMutation, check?: () => void): Promise<T> {
     const run = this.queue.then(async () => {
       check?.()
+      await assertBotHomeMutationNotMoving(input)
       if (this.readOnly && input.kind === 'command' && input.command.kind === 'restart') {
         const next = copyAgentSessionStoreCache(this.published)
         const result = applyAgentSessionStoreCommand(next, input.command)

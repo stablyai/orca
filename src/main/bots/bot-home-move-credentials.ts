@@ -1,0 +1,162 @@
+import { readFile, rm } from 'node:fs/promises'
+import { resolve } from 'node:path'
+import { stageCredentialFile } from '../credentials/credential-file-io'
+import { botToolCredentialsPath } from './bot-tool-credentials'
+import { announceBotToolCredentialsEnded } from './bot-tool-credential-ended'
+import {
+  type Entry,
+  openEntry,
+  parseEnvelopes,
+  refuseUnsealedSecrets,
+  retiredBotToolHome,
+  sealEntry
+} from './bot-tool-credential-envelope'
+
+async function readHomeCredentials(folder: string): Promise<string | null> {
+  try {
+    return await readFile(botToolCredentialsPath(folder), 'utf8')
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return null
+    }
+    throw error
+  }
+}
+const retired = (to: string) =>
+  `${JSON.stringify({ version: 2, credentials: {}, movedTo: resolve(to) })}\n`
+export async function botToolCredentialsHomeMoved(from: string, to: string): Promise<boolean> {
+  const destination = retiredBotToolHome(await readHomeCredentials(from))
+  return destination !== null && resolve(destination) === resolve(to)
+}
+const write = (folder: string, text: string, expected: string | null) =>
+  stageCredentialFile(botToolCredentialsPath(folder), text, {
+    durable: true,
+    createDirectory: true,
+    requirePrivateWindowsFile: true,
+    shouldPublish: async () => (await readHomeCredentials(folder)) === expected
+  })
+function opened(folder: string, text: string | null): Map<string, Entry> {
+  return new Map(
+    Object.entries(parseEnvelopes(text)).map(([id, envelope]) => {
+      const entry = openEntry(folder, id, envelope)
+      if (!entry) {
+        throw new Error('A saved tool cannot be unlocked; recovery needs review.')
+      }
+      return [id, entry]
+    })
+  )
+}
+function movedEntry(entry: Entry): Entry {
+  const homeRevision = (entry.homeRevision ?? 0) + 1
+  if (
+    !Number.isSafeInteger(homeRevision) ||
+    (entry.kind === 'oauth' &&
+      (!Number.isSafeInteger(entry.grant + 1) || !Number.isSafeInteger(entry.revision + 1)))
+  ) {
+    throw new Error('A saved tool move revision is exhausted; recovery needs review.')
+  }
+  return entry.kind === 'oauth'
+    ? { ...entry, grant: entry.grant + 1, revision: entry.revision + 1, homeRevision }
+    : { ...entry, homeRevision }
+}
+function matchesCopy(
+  source: Map<string, Entry>,
+  target: Map<string, Entry>,
+  legacy = false
+): boolean {
+  return (
+    source.size === target.size &&
+    [...source].every(([id, entry]) => {
+      const actual = target.get(id)
+      return (
+        JSON.stringify(actual) === JSON.stringify(movedEntry(entry)) ||
+        (legacy &&
+          entry.homeRevision === undefined &&
+          actual?.homeRevision === undefined &&
+          JSON.stringify(actual) === JSON.stringify(entry))
+      )
+    })
+  )
+}
+
+/** Reuse retired paths, but never overwrite unrelated active entries. Copies get a new incarnation. */
+export async function prepareBotToolCredentialsMove(from: string, to: string, recover = false) {
+  const original = await readHomeCredentials(from)
+  const destination = await readHomeCredentials(to)
+  const entries = opened(from, original)
+  let publish = true
+  if (destination && retiredBotToolHome(destination) === null) {
+    const existing = opened(to, destination)
+    if (!recover || !matchesCopy(entries, existing, true)) {
+      throw new Error('The saved tools changed during the move; recovery needs review.')
+    }
+    publish = !matchesCopy(entries, existing)
+  }
+  if (publish) {
+    const credentials = Object.fromEntries(
+      [...entries].map(([id, entry]) => {
+        refuseUnsealedSecrets(
+          entry.kind === 'oauth'
+            ? Boolean(
+                entry.record &&
+                typeof entry.record === 'object' &&
+                ('tokens' in entry.record || 'client' in entry.record)
+              )
+            : Object.keys(entry.headers).length > 0
+        )
+        return [id, sealEntry(to, id, movedEntry(entry)).envelope]
+      })
+    )
+    if (!(await write(to, `${JSON.stringify({ version: 2, credentials })}\n`, destination))) {
+      throw new Error('The saved tools changed during the move; recovery needs review.')
+    }
+  }
+  const prepared = await readHomeCredentials(to)
+  return {
+    async commit() {
+      if (!(await write(from, retired(to), original))) {
+        throw new Error('The saved tools changed during the move; recovery needs review.')
+      }
+      announceBotToolCredentialsEnded(from, entries.keys())
+    },
+    async rollback() {
+      if ((await readHomeCredentials(to)) !== prepared) {
+        throw new Error('The saved tools changed during the move; recovery needs review.')
+      }
+      await (destination
+        ? write(to, destination, prepared)
+        : rm(botToolCredentialsPath(to), { force: true }))
+    }
+  }
+}
+
+/** Before cutover, keep the original active entries; after cutover, stage a reverse migration. */
+export async function prepareBotToolCredentialsRollback(from: string, to: string) {
+  const original = await readHomeCredentials(from)
+  const destination = await readHomeCredentials(to)
+  if (retiredBotToolHome(original) !== null) {
+    return prepareBotToolCredentialsMove(to, from, true)
+  }
+  if (destination === null || retiredBotToolHome(destination) !== null) {
+    return undefined
+  }
+  const source = opened(from, original)
+  const target = opened(to, destination)
+  if (matchesCopy(target, source)) {
+    return prepareBotToolCredentialsMove(to, from, true)
+  }
+  if (!matchesCopy(source, target, true)) {
+    throw new Error('The saved tools changed during the move; recovery needs review.')
+  }
+  return {
+    async commit() {
+      if (
+        (await readHomeCredentials(from)) !== original ||
+        !(await write(to, retired(from), destination))
+      ) {
+        throw new Error('The saved tools changed during the move; recovery needs review.')
+      }
+      announceBotToolCredentialsEnded(to, target.keys())
+    }
+  }
+}

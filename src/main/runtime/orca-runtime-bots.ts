@@ -43,6 +43,7 @@ import {
   snapshotProjectBoundBotMcpScopes,
   type ProjectBoundBotMcpScopesSnapshot
 } from '../bots/bot-project-session-context'
+import { botHomeMoveQuiescence } from '../bots/bot-home-move-quiescence'
 
 export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   /** Set at construction (orcad: as its account installs); a profile switch publishes another
@@ -102,6 +103,12 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
     botsRoot: () => botsRootFolder(),
     slackIconsRoot: () => join(getProfileUserDataPath(), 'bot-slack-icons'),
     filesystem: localBotHomeFilesystem,
+    quiesceHomeMove: botHomeMoveQuiescence({
+      acquire: (key) => this.terminalMutationLock.acquire(key, 'exclusive', Date.now() + 10_000),
+      ensureHost: () => this.ensureStructuredAgentSessionHost(),
+      ptys: () => this.ptysById,
+      store: () => this.requireStore()
+    }),
     accountUserId: () =>
       this.servedOrcaProfileId
         ? profileAccountUserId(this.servedOrcaProfileId, getProfileUserDataPath())

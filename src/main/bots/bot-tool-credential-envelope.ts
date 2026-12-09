@@ -1,6 +1,6 @@
 // One sealed entry of a bot's tool credentials: the whole entry, bound to the bot folder and id it
 // belongs to, so editing the credentials file can't re-point a value or move it to another tool or bot.
-import { resolve } from 'node:path'
+import { isAbsolute, resolve } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
@@ -8,17 +8,30 @@ import { getSecretStore, hasSecretStore } from '../../shared/secure-storage/secr
 
 const ENVELOPE_PATTERN = /^(?:sealed|plain):[A-Za-z0-9+/=]*$/
 const Headers = lazyZodSchema(() => z.record(z.string(), z.string()))
+const HomeRevision = lazyZodSchema(() => z.number().int().nonnegative().optional())
 export const Entry = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('headers'), url: z.string(), headers: Headers }),
-    z.object({ kind: z.literal('source'), url: z.string(), source: z.string(), headers: Headers }),
+    z.object({
+      kind: z.literal('headers'),
+      url: z.string(),
+      headers: Headers,
+      homeRevision: HomeRevision
+    }),
+    z.object({
+      kind: z.literal('source'),
+      url: z.string(),
+      source: z.string(),
+      headers: Headers,
+      homeRevision: HomeRevision
+    }),
     z.object({
       kind: z.literal('oauth'),
       url: z.string(),
       grant: z.number().int().nonnegative(),
       revision: z.number().int().nonnegative(),
       // Parsed on its own: an unreadable sign-in is one to make again, never a missing tool.
-      record: z.unknown()
+      record: z.unknown(),
+      homeRevision: HomeRevision
     })
   ])
 )
@@ -47,6 +60,12 @@ export type StoredFile = {
   unparsedEnvelopes: Record<string, unknown>
   /** Older-layout payload, never opened and kept untouched on disk. */
   olderLayout: OlderCredentialsLayout | null
+}
+
+export class BotToolHomeMovedError extends Error {
+  constructor() {
+    super('This bot home moved. Reopen its tools from Bot settings.')
+  }
 }
 
 const canSeal = (): boolean => hasSecretStore() && getSecretStore().isEncryptionAvailable()
@@ -81,8 +100,17 @@ export function refuseUnsealedSecrets(hasSecret: boolean): void {
   }
 }
 
-export function sealEntry(folder: string, id: string, entry: Entry): Slot {
-  return { envelope: seal(JSON.stringify({ folder: resolve(folder), id, entry })), entry }
+export function sealEntry(
+  folder: string,
+  id: string,
+  entry: Entry,
+  homeRevision = entry.homeRevision
+): Slot {
+  const bound = homeRevision === undefined ? entry : { ...entry, homeRevision }
+  return {
+    envelope: seal(JSON.stringify({ folder: resolve(folder), id, entry: bound })),
+    entry: bound
+  }
 }
 
 const parseJson = (text: string): unknown => {
@@ -91,6 +119,28 @@ const parseJson = (text: string): unknown => {
   } catch {
     return null
   }
+}
+
+export function retiredBotToolHome(text: string | null): string | null {
+  const value = text === null ? null : parseJson(text)
+  if (!value || typeof value !== 'object' || !('movedTo' in value)) {
+    return null
+  }
+  if (
+    'version' in value &&
+    value.version === 2 &&
+    'credentials' in value &&
+    value.credentials &&
+    typeof value.credentials === 'object' &&
+    !Array.isArray(value.credentials) &&
+    Object.keys(value.credentials).length === 0 &&
+    Object.keys(value).length === 3 &&
+    typeof value.movedTo === 'string' &&
+    isAbsolute(value.movedTo)
+  ) {
+    return value.movedTo
+  }
+  throw new Error('The retired tool home record is invalid; recovery needs review.')
 }
 
 /**
@@ -107,6 +157,9 @@ function parseCredentialsFile(text: string | null): {
     return { envelopes: {}, unparsedEnvelopes: {}, olderLayout: null }
   }
   const json = parseJson(text)
+  if (json && typeof json === 'object' && 'movedTo' in json) {
+    throw new BotToolHomeMovedError()
+  }
   const parsed = CredentialsFile.safeParse(json)
   if (parsed.success) {
     const envelopes: Record<string, string> = {}
@@ -134,6 +187,14 @@ function parseCredentialsFile(text: string | null): {
     return { envelopes: {}, unparsedEnvelopes: {}, olderLayout }
   }
   throw new BotFailureError('toolCredentialsUnreadable')
+}
+
+export function parseEnvelopes(text: string | null): Record<string, string> {
+  const { envelopes, unparsedEnvelopes, olderLayout } = parseCredentialsFile(text)
+  if (olderLayout || Object.keys(unparsedEnvelopes).length > 0) {
+    throw new Error('Unrecognized saved tools prevent a safe home move; recovery needs review.')
+  }
+  return envelopes
 }
 
 /** The file's entries, each opened the first time it is read: most reads and writes touch one. */

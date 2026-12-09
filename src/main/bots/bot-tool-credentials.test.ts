@@ -10,6 +10,7 @@ import {
   changeBotToolCredentials,
   commitBotToolOAuth,
   readBotToolCredential,
+  prepareBotToolCredentialsMove,
   useBotToolCredentialsRoot
 } from './bot-tool-credentials'
 import {
@@ -65,6 +66,40 @@ function saveLinear(folder: string): void {
 }
 
 describe("a bot's sealed tool credentials", () => {
+  it('refuses a home move without dropping unrecognized credential payloads', async () => {
+    const before = tempDir('before-')
+    const after = tempDir('after-')
+    saveLinear(before)
+    const path = botToolCredentialsPath(before)
+    const file = JSON.parse(readFileSync(path, 'utf8'))
+    file.credentials.future = { format: 'unknown' }
+    const original = JSON.stringify(file)
+    writeFileSync(path, original)
+    await expect(prepareBotToolCredentialsMove(before, after)).rejects.toThrow(
+      'Unrecognized saved tools'
+    )
+    expect(readFileSync(path, 'utf8')).toBe(original)
+    expect(existsSync(botToolCredentialsPath(after))).toBe(false)
+  })
+  it('reseals every saved entry for a moved home and refuses stale writes to the retired home', async () => {
+    const before = tempDir('before-')
+    const after = tempDir('after-')
+    saveLinear(before)
+    const migration = await prepareBotToolCredentialsMove(before, after)
+    expect(readBotToolCredential(after, 'cred-1')).toEqual({
+      url: LINEAR,
+      headers: { authorization: SECRET }
+    })
+    expect(readFileSync(botToolCredentialsPath(after), 'utf8')).not.toContain(SECRET)
+    await migration.rollback()
+    expect(readBotToolCredential(before, 'cred-1')?.headers.authorization).toBe(SECRET)
+    expect(readBotToolCredential(after, 'cred-1')).toBeNull()
+    await (await prepareBotToolCredentialsMove(before, after)).commit()
+    expect(() =>
+      changeBotToolCredentials(before, new Map([['new', { url: LINEAR, headers: {} }]]))
+    ).toThrow()
+    expect(readBotToolCredential(after, 'cred-1')?.headers.authorization).toBe(SECRET)
+  })
   it('keep the address inside the seal, so editing the file cannot re-point the value', async () => {
     const folder = tempDir('bot-')
     saveLinear(folder)

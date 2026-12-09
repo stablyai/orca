@@ -139,12 +139,11 @@ export async function deleteBotHandler(
 ): Promise<{ deleted: boolean }> {
   const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
   const sessionIds = bot ? collectBotSessionIds(bot) : []
-  if (bot) {
-    refuseUnsavedFolderDrafts(runtime.requireStore(), bot.folderWorkspaceId)
-    await composioBotsOf(runtime).willDelete(bot.id)
-    await forgetDeletedBotTools(runtime, bot)
-  }
-  const deleted = await runtime.bots.delete(params)
+  const deleted = await runtime.bots.delete(params, false, async (current) => {
+    refuseUnsavedFolderDrafts(runtime.requireStore(), current.folderWorkspaceId)
+    await composioBotsOf(runtime).willDelete(current.id)
+    await forgetDeletedBotTools(runtime, current)
+  })
   if (bot) {
     releaseDeletedBotLinks(runtime, bot)
     await composioBotsOf(runtime).forget(bot.id)
