@@ -1,3 +1,10 @@
+import {
+  historyCheckpointBase,
+  exportHistoryCheckpoint,
+  type HistoryCheckpoint,
+  type HistoryTarget
+} from './journal-history-checkpoint'
+import { canonicalAgentSessionDigest } from '../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import type { ConnectorFailure } from '../../../shared/connectors/connector-cloud-contract'
 import { prepareJournalLegacyClaimsInsert } from './database/journal-legacy-claims'
 import { createHash } from 'node:crypto'
@@ -73,6 +80,13 @@ export type JournalPagedMaintenanceKind =
   | 'derived-json-cleanup'
 
 export type JournalSqlMaintenance =
+  | { kind: 'history-checkpoint-base'; target: HistoryTarget }
+  | {
+      kind: 'history-checkpoint-export'
+      target: HistoryTarget
+      base: HistoryCheckpoint['base']
+      admittedDigests: readonly string[]
+    }
   | { kind: 'legacy-retirement-state' }
   | { kind: 'prompt-eligibility-page'; sessionId: string }
   | { kind: 'legacy-retirement-reported'; value: string }
@@ -120,6 +134,8 @@ export type JournalSqlMaintenance =
 export type JournalSqlProjectionState = JournalDomainImportState
 
 export type JournalSqlMaintenanceResult =
+  | { kind: 'history-checkpoint-base'; base: HistoryCheckpoint['base'] }
+  | { kind: 'history-checkpoint-export'; packet: HistoryCheckpoint }
   | ({ kind: 'legacy-retirement-state' } & JournalLegacyRetirementState)
   | ReturnType<typeof backfillJournalPromptEligibility>
   | { kind: 'records'; records: JournalSqlStoredRecords }
@@ -138,6 +154,21 @@ export function applyJournalSqlMaintenance(
   operation: JournalSqlMaintenance
 ): JournalSqlMaintenanceResult {
   switch (operation.kind) {
+    case 'history-checkpoint-base':
+      return { kind: operation.kind, base: historyCheckpointBase(db, operation.target) }
+    case 'history-checkpoint-export': {
+      if (operation.admittedDigests.length > 2048) {
+        throw new Error('chat checkpoint: admission size')
+      }
+      const approved = new Set(operation.admittedDigests)
+      return {
+        kind: operation.kind,
+        packet: exportHistoryCheckpoint(db, operation.target, operation.base, (item) =>
+          approved.has(canonicalAgentSessionDigest(item))
+        )
+      }
+    }
+
     case 'prompt-eligibility-page':
       return backfillJournalPromptEligibility(db, operation.sessionId)
     case 'legacy-retirement-state': {
