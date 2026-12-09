@@ -100,6 +100,7 @@ export function useMobileStructuredOptionState(args: {
     [readers, chatKey, agent, optionCatalog]
   )
   useEffect(() => () => reader.markAway(), [reader])
+  useEffect(() => () => clearInFlightSessionOptions(client, sessionId), [client, sessionId])
   // An older fence's report is stale from the render its fence changes in, before re-attach clears it.
   const projectRuntimeReports = <
     T extends {

@@ -57,24 +57,36 @@ export function useAgentHistoryWorkspaceContext(
 ) {
   const queryClient = useQueryClient()
   const executionHost = useWorkspaceExecutionHost()
-  // Latch a fresh cached catalog for this panel mount so re-renders after 60s do not flash empty or refetch worktree.ps.
+  // Latch a fresh cached catalog for this panel mount so re-renders after 60s do not flash empty, while revalidating on reconnect.
   const scopeKey = `${hostId ?? ''}\0${executionHost ?? ''}\0${worktreeId ?? ''}`
+  const connectedAt = connState === 'connected' ? (client?.getLastConnectedAt() ?? null) : null
   const [seeded, setSeeded] = useState(() => ({
     scopeKey,
+    connectedAt,
     rows: freshWorktrees(queryClient, hostId, executionHost, worktreeId)
   }))
+  const [fetched, setFetched] = useState<{
+    scopeKey: string
+    rows: Worktree[] | null
+    loaded: boolean
+  }>({ scopeKey, rows: null, loaded: false })
   if (seeded.scopeKey !== scopeKey) {
-    setSeeded({ scopeKey, rows: freshWorktrees(queryClient, hostId, executionHost, worktreeId) })
+    setSeeded({
+      scopeKey,
+      connectedAt,
+      rows: freshWorktrees(queryClient, hostId, executionHost, worktreeId)
+    })
+    setFetched({ scopeKey, rows: null, loaded: false })
   }
   const cachedWorktrees = seeded.scopeKey === scopeKey ? seeded.rows : undefined
-  const [fetchedWorktrees, setFetchedWorktrees] = useState<Worktree[]>([])
-  const [fetchedLoaded, setFetchedLoaded] = useState(false)
   const [projectSetups, setProjectSetups] =
     useState<readonly MobileAiVaultProjectSetup[]>(EMPTY_PROJECT_SETUPS)
   const hasCachedWorktrees = cachedWorktrees !== undefined
+  const seededConnectedAt = seeded.scopeKey === scopeKey ? seeded.connectedAt : null
+  const fetchedRows = fetched.scopeKey === scopeKey ? fetched.rows : null
   const worktrees = useMemo(
-    () => (cachedWorktrees ? [...cachedWorktrees] : fetchedWorktrees),
-    [cachedWorktrees, fetchedWorktrees]
+    () => fetchedRows ?? (cachedWorktrees ? [...cachedWorktrees] : []),
+    [cachedWorktrees, fetchedRows]
   )
 
   useEffect(() => {
@@ -82,10 +94,12 @@ export function useAgentHistoryWorkspaceContext(
       return
     }
     let cancelled = false
+    const reconnected = seededConnectedAt !== client.getLastConnectedAt()
+    const skipWorktreeRead = hasCachedWorktrees && !reconnected
     void (async () => {
       try {
         const [worktreeReply, setupsReply] = await Promise.all([
-          hasCachedWorktrees ? null : worktreeCatalogRead.request(client, { limit: 10000 }),
+          skipWorktreeRead ? null : worktreeCatalogRead.request(client, { limit: 10000 }),
           agentHistoryProjectSetupsRead.request(client).catch(() => null)
         ])
         if (cancelled) {
@@ -98,25 +112,31 @@ export function useAgentHistoryWorkspaceContext(
             // Why `?? []`: the member is salvaged, so an envelope the host answers without rows leaves it
             // absent, and `use-mobile-agent-history-state.ts:61` calls `.find` on it unguarded.
             // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rows stay opaque in the reader because three screens project them differently; this panel reads only `path` off a row to seed `scopePaths`, and `matrix-aivault.history-screen-worktree.ps-1` records every partition of its own family rendering a list rather than a crash.
-            setFetchedWorktrees((catalog.value.worktrees ?? []) as Worktree[])
+            setFetched({
+              scopeKey,
+              rows: (catalog.value.worktrees ?? []) as Worktree[],
+              loaded: true
+            })
+            return
           }
         }
       } catch {
         // Best-effort context: failed worktree list leaves scoped tabs scanning full history.
       } finally {
-        if (!cancelled && !hasCachedWorktrees) {
-          setFetchedLoaded(true)
+        // Wait for project setups on the cached path too so Project scope never scans before setups arrive.
+        if (!cancelled) {
+          setFetched((cur) => (cur.scopeKey === scopeKey ? { ...cur, loaded: true } : cur))
         }
       }
     })()
     return () => {
       cancelled = true
     }
-  }, [client, connState, hasCachedWorktrees])
+  }, [client, connState, scopeKey, hasCachedWorktrees, seededConnectedAt])
 
   return {
     worktrees,
-    worktreesLoaded: hasCachedWorktrees || fetchedLoaded,
+    worktreesLoaded: fetched.scopeKey === scopeKey && fetched.loaded,
     projectSetups
   }
 }
