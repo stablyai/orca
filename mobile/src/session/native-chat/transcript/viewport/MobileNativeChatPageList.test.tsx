@@ -5,6 +5,7 @@ import type { NativeScrollEvent, NativeSyntheticEvent, ScrollViewProps } from 'r
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { MobileNativeChatGrowthHoldContext } from './mobile-native-chat-growth-hold'
 import { MobileNativeChatPageList } from './MobileNativeChatPageList'
+import { stepMobileNativeChatWindow, sumBottomSpacerHeight } from './mobile-native-chat-windowing'
 import {
   mobileNativeChatRowBoxProps,
   mobileNativeChatRowId,
@@ -397,4 +398,104 @@ it('releases the growth hold on touch pointercancel when no touch contacts remai
   })
   expect(latestHeld?.()).toBe(false)
   expect(drawnTexts(renderer!)).toEqual(['r0', 'r1', 'v2'])
+})
+
+it('enforces bidirectional windowing, deferred history fetch, trusted-height gating, and one-step spacer jumps', () => {
+  const rows = Array.from({ length: 100 }, (_, i) => message(`m${i}`))
+  const keys = rows.map((r) => r.id)
+  const indexOf = new Map(keys.map((k, i) => [k, i]))
+  const heights = new Map<string, { height: number; item: NativeChatMessage }>()
+  // Opening a full tail does not eagerly fetch older history; a short tail still does.
+  const fullTail = createFakeScroller(keys.slice(76), Array(24).fill(100))
+  expect(
+    stepMobileNativeChatWindow(
+      fullTail,
+      { first: 76, last: 100, opening: 76, rows, keys, indexOf, heights },
+      true,
+      'idle',
+      true
+    ).shouldFetchOlder
+  ).toBe(false)
+  const shortRows = [message('s0'), message('s1')]
+  const shortKeys = shortRows.map((r) => r.id)
+  expect(
+    stepMobileNativeChatWindow(
+      createFakeScroller(shortKeys, [60, 60]),
+      {
+        first: 0,
+        last: 2,
+        opening: 0,
+        rows: shortRows,
+        keys: shortKeys,
+        indexOf: new Map([
+          ['s0', 0],
+          ['s1', 1]
+        ]),
+        heights
+      },
+      true,
+      'idle',
+      true
+    ).shouldFetchOlder
+  ).toBe(true)
+
+  // Scrolling far up trims below-viewport rows, measures them, and asks for older history near top.
+  const atTop = createFakeScroller(keys, Array(100).fill(100))
+  atTop.scrollTop = -(100 * 100 - VIEW)
+  const trimmed = stepMobileNativeChatWindow(
+    atTop,
+    { first: 0, last: 100, opening: 76, rows, keys, indexOf, heights },
+    false,
+    'up',
+    true
+  )
+  expect(trimmed.nextLast).toBeLessThan(20)
+  expect(trimmed.shouldFetchOlder).toBe(true)
+  expect(sumBottomSpacerHeight(keys, trimmed.nextLast, heights)).toBeGreaterThan(5000)
+
+  // Mutated/unmeasured rows defer mid-scroll on WebKit (!canCorrectMidScroll), mount within 1 screen on Chromium, and land 700-row spacer jumps in one step.
+  const subHeights = new Map([
+    ['m0', { height: 120, item: rows[0]! }],
+    ['m24', { height: 120, item: message('m24-old') }]
+  ])
+  expect(sumBottomSpacerHeight(keys, 24, subHeights)).toBe(76 * 120)
+  const nearSpacer = createFakeScroller(keys.slice(0, 24), Array(24).fill(100))
+  nearSpacer.scrollTop = -(VIEW * 0.25)
+  const subCur = { first: 0, last: 24, opening: 76, rows, keys, indexOf, heights: subHeights }
+  expect(stepMobileNativeChatWindow(nearSpacer, subCur, false, 'down', false, false).nextLast).toBe(
+    24
+  )
+  expect(stepMobileNativeChatWindow(nearSpacer, subCur, false, 'down', false, true).nextLast).toBe(
+    36
+  )
+  expect(stepMobileNativeChatWindow(nearSpacer, subCur, false, 'down', true, false).nextLast).toBe(
+    36
+  )
+  const hugeRows = Array.from({ length: 724 }, (_, i) => message(`h${i}`))
+  const hugeKeys = hugeRows.map((r) => r.id)
+  const hugeIndex = new Map(hugeKeys.map((k, i) => [k, i]))
+  const hugeScroller = createFakeScroller(hugeKeys.slice(0, 24), Array(24).fill(100))
+  const origQuery = hugeScroller.querySelector
+  hugeScroller.querySelector = (sel: string) => {
+    const box = origQuery(sel)
+    return box ? { ...box, getBoundingClientRect: () => ({ top: -70_000, bottom: -67_600 }) } : null
+  }
+  hugeScroller.scrollTop = 0
+  expect(
+    stepMobileNativeChatWindow(
+      hugeScroller,
+      {
+        first: 0,
+        last: 24,
+        opening: 700,
+        rows: hugeRows,
+        keys: hugeKeys,
+        indexOf: hugeIndex,
+        heights: new Map()
+      },
+      false,
+      'down',
+      true
+    )
+  ).toMatchObject({ nextFirst: 700, nextLast: 724 })
 })
