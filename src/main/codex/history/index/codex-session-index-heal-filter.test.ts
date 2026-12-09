@@ -20,9 +20,11 @@ import {
 import {
   HEAL_FAILED_STATE_MAX_ENTRIES,
   HEAL_FAILED_THREAD_RETRY_INTERVAL_MS,
-  capFailedHealEntries,
-  type CodexSessionIndexHealPaths,
-  type PendingHealThread
+  capFailedHealEntries
+} from './codex-session-index-heal-retry-state'
+import type {
+  CodexSessionIndexHealPaths,
+  PendingHealThread
 } from './codex-session-index-heal-state'
 import {
   filterPendingCodexHealThreads,
@@ -152,7 +154,7 @@ describe('Codex session index heal filtering and batching', () => {
     const recovered = await runCodexSessionBackfillAndHealPass(paths, options)
     expect(recovered).toMatchObject({ skippedExistingFiles: 1, healOutcome: 'completed' })
     expect(readFileSync(markerPath, 'utf-8')).not.toBe(pendingMarker)
-    expect(existsSync(auditPath)).toBe(false)
+    expect(readFileSync(auditPath, 'utf-8')).toBe('{}\n')
   })
 
   it('queries >500 thread ids across SQLite chunks and skips already-indexed and internal rollouts while keeping exec/subagent parity', async () => {
@@ -414,7 +416,7 @@ describe('Codex session index heal filtering and batching', () => {
     expect(new Set(cleared)).toEqual(new Set([nameIndexed, nameInternal, nameNeedsHeal]))
   })
 
-  it('certifies backfill marker after heal, skips old dates on new sessions, retries failures daily and cleans up legacy upgrade files', async () => {
+  it('certifies backfill marker after heal, skips old dates on new sessions, retries failures daily and leaves legacy files intact', async () => {
     const root = makeTempDir('orca-heal-inline-')
     const managedRoot = join(root, 'managed', 'sessions')
     const codexHome = join(root, 'codex')
@@ -491,13 +493,13 @@ describe('Codex session index heal filtering and batching', () => {
       }
     }
 
-    // Upgrade pass runs full scan, records failure in index-heal-state.json, certifies marker, removes legacy files.
+    // Upgrade pass runs full scan, records failure in index-heal-state.json, certifies the backfill marker, and leaves the legacy files intact.
     await runCodexSessionBackfillAndHealPass(paths, { healOptions })
     expect(queriedBatches[0]).toHaveLength(4)
     expect(spawns).toBe(1)
     expect(existsSync(paths.markerPath)).toBe(true)
     for (const file of legacyFiles) {
-      expect(existsSync(file)).toBe(false)
+      expect(readFileSync(file, 'utf-8')).toBe('{"v":3}\n')
     }
     expect(JSON.parse(readFileSync(healStatePath, 'utf-8'))).toHaveProperty('failed', {
       [failId]: {
@@ -679,7 +681,6 @@ describe('Codex session index heal filtering and batching', () => {
     const overflowRetryAt = now + 60_000
     const healStatePath = join(stateDir, 'index-heal-state.json')
     mkdirSync(stateDir)
-    writeFileSync(join(stateDir, 'audit.jsonl'), '{}\n')
     writeFileSync(
       healStatePath,
       JSON.stringify({ v: 1, systemSessionsRoot, overflowRetryAt, failed: { [dueId]: now } })

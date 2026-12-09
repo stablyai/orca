@@ -1,4 +1,5 @@
 import { dirname } from 'node:path'
+
 import { resolveCodexCommand } from '../../../codex-cli/command'
 import { isMissingProviderExecutable } from '../../../provider-process/provider-executable-missing'
 import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
@@ -17,13 +18,17 @@ import {
   capFailedHealEntries,
   hasCodexSessionIndexHealStateChanged,
   readCodexSessionIndexHealState,
-  readCodexThreadForIndexHeal,
   recordFailedHealEntry,
   writeCodexSessionIndexHealState,
-  type CodexSessionIndexHealPaths,
   type CodexSessionIndexHealState,
+  type LoadedCodexSessionIndexHealState
+} from './codex-session-index-heal-retry-state'
+import {
+  readPendingLegacyHealThreads,
+  readCodexThreadForIndexHeal,
+  type CodexSessionIndexHealPaths,
+  type CodexSessionIndexHealSummary,
   type HealLedgerOutcome,
-  type LoadedCodexSessionIndexHealState,
   type PendingHealThread
 } from './codex-session-index-heal-state'
 import {
@@ -32,6 +37,8 @@ import {
   type CodexAppServerInvocation,
   type CodexAppServerRpc
 } from '../../app-server/codex-app-server-session'
+
+export type { CodexSessionIndexHealSummary } from './codex-session-index-heal-state'
 
 // Codex's SQLite backfill is one-shot; thread/read indexes rollouts hardlinked in later.
 
@@ -43,21 +50,6 @@ const HEAL_BATCH_TIMEOUT_PER_READ_MS = 2_000
 // Cap batch deadline at the prior 50-read ceiling so a stalled child cannot hang 515s.
 const HEAL_BATCH_TIMEOUT_MAX_MS = 115_000
 const HEAL_SINGLE_READ_TIMEOUT_MS = 15_000
-
-export type CodexSessionIndexHealSummary = {
-  outcome:
-    | 'completed'
-    | 'stopped'
-    | 'backfill-incomplete'
-    | 'unsupported'
-    | 'aborted'
-    | 'up-to-date'
-  pendingThreads: number
-  healedThreads: number
-  missingThreads: number
-  failedThreads: number
-  failedEntriesEvicted?: boolean
-}
 
 export type CodexSessionIndexHealOptions = FilterPendingCodexHealOptions & {
   buildInvocation?: (codexHomePath: string, timeoutMs: number) => CodexAppServerInvocation
@@ -120,7 +112,13 @@ export async function runCodexSessionIndexHeal(
 
   const shouldStop = options.shouldStop ?? ((): boolean => false)
   const codexHomePath = dirname(paths.systemSessionsRoot)
-  const filterInput = await prepareDueHealCandidates(candidates, state, now, shouldStop)
+  // Rereading the whole audit in a continuation or during backoff would resend evicted failures.
+  const legacy =
+    options.hasMoreRecoveryChunks || (state.overflowRetryAt ?? 0) > now
+      ? null
+      : await readPendingLegacyHealThreads(paths, state.legacyAuditBytes, now)
+  const pending = legacy ? [...legacy.pending, ...candidates] : candidates
+  const filterInput = await prepareDueHealCandidates(pending, state, now, shouldStop)
   if (!filterInput) {
     return createHealSummary('stopped')
   }
@@ -129,6 +127,7 @@ export async function runCodexSessionIndexHeal(
       v: CODEX_SESSION_INDEX_HEAL_STATE_VERSION,
       systemSessionsRoot: paths.systemSessionsRoot,
       overflowRetryAt: retainOverflow ? state.overflowRetryAt : undefined,
+      legacyAuditBytes: legacy?.settledAuditBytes(state.failed) ?? state.legacyAuditBytes,
       failed: capFailedHealEntries(state.failed)
     }
     if (
@@ -173,10 +172,9 @@ export async function runCodexSessionIndexHeal(
     },
     { ...options, shouldStop }
   )
-  summary.failedEntriesEvicted = Object.keys(nextFailed).length > HEAL_FAILED_STATE_MAX_ENTRIES
   let overflowRetryAt = state.overflowRetryAt
   if (!retainOverflow || overflowRetryAt === undefined) {
-    if (summary.failedEntriesEvicted) {
+    if (Object.keys(nextFailed).length > HEAL_FAILED_STATE_MAX_ENTRIES) {
       overflowRetryAt = options.hasMoreRecoveryChunks
         ? now
         : clock() + HEAL_FAILED_THREAD_RETRY_INTERVAL_MS
@@ -191,6 +189,10 @@ export async function runCodexSessionIndexHeal(
     systemSessionsRoot: paths.systemSessionsRoot,
     unsupportedAt: nextUnsupportedAt,
     overflowRetryAt,
+    legacyAuditBytes:
+      outcome === 'completed' && !shouldStop()
+        ? (legacy?.settledAuditBytes(nextFailed) ?? state.legacyAuditBytes)
+        : state.legacyAuditBytes,
     failed: capFailedHealEntries(nextFailed)
   }
   if (

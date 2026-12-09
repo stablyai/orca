@@ -7,10 +7,10 @@ import {
   runCodexSessionIndexHeal,
   type CodexSessionIndexHealOptions
 } from './codex-session-index-heal'
-import {
-  HEAL_FAILED_THREAD_RETRY_INTERVAL_MS,
-  type CodexSessionIndexHealPaths,
-  type PendingHealThread
+import { HEAL_FAILED_THREAD_RETRY_INTERVAL_MS } from './codex-session-index-heal-retry-state'
+import type {
+  CodexSessionIndexHealPaths,
+  PendingHealThread
 } from './codex-session-index-heal-state'
 
 const fsWrites = vi.hoisted(() => ({ appends: 0, stateWrites: 0, stateReplacements: 0 }))

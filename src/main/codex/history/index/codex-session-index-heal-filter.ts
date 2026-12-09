@@ -7,9 +7,9 @@ import {
 import {
   getHealRetryTime,
   parseRetryRollout,
-  type CodexSessionIndexHealState,
-  type PendingHealThread
-} from './codex-session-index-heal-state'
+  type CodexSessionIndexHealState
+} from './codex-session-index-heal-retry-state'
+import type { PendingHealThread } from './codex-session-index-heal-state'
 import type { CodexStateDbIndexedThreadsResult } from './codex-state-db'
 import { readCodexStateDbIndexedThreadsOffMain } from './codex-state-db-off-main'
 

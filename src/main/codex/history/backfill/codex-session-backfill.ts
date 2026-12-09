@@ -1,5 +1,4 @@
-import { lstat, rm } from 'node:fs/promises'
-import { dirname, isAbsolute, join, normalize } from 'node:path'
+import { dirname, join } from 'node:path'
 import {
   getCodexSessionBackfillStateDirPath,
   getOrcaManagedCodexHomePath,
@@ -7,16 +6,15 @@ import {
 } from '../../configuration/homes/codex-home-paths'
 import { runCodexSessionIndexHeal } from '../index/codex-session-index-heal'
 import {
-  hasDueFailedHealThreads,
   isOverflowHealRetryDue,
   isUnsupportedHealRetryDue,
-  readCodexSessionIndexHealState,
-  type CodexSessionIndexHealPaths,
-  type PendingHealThread
+  readCodexSessionIndexHealState
+} from '../index/codex-session-index-heal-retry-state'
+import type {
+  CodexSessionIndexHealPaths,
+  PendingHealThread
 } from '../index/codex-session-index-heal-state'
 import { parseCodexRolloutThreadId } from '../rollouts/codex-rollout-thread-id'
-import { forEachCodexSessionLedgerRecord } from '../rollouts/codex-session-ledger-stream'
-import { isCodexSessionRolloutPath } from './codex-session-backfill-date'
 import {
   captureCodexSessionBackfillMarkerGeneration,
   markCodexSessionBackfillMarkerNeedsFullScan,
@@ -37,8 +35,6 @@ import {
 
 export { backfillManagedCodexSessionsIntoSystemHome, probeCodexBackfillTargetOrSkip }
 
-const SECONDARY_LEGACY_FILES = ['index-heal-ledger.jsonl', 'index-heal-complete.json'] as const
-
 /** Custom CODEX_HOME users need history where their own codex resume looks. */
 export function resolveCodexSessionBackfillPaths(
   systemCodexHomePathOverride?: string
@@ -56,11 +52,6 @@ export async function runCodexSessionBackfillAndHealPass(
   options: CodexSessionBackfillOptions = {}
 ): Promise<CodexSessionBackfillSummary | null> {
   const stateDir = dirname(paths.markerPath)
-  const legacyAuditPath = join(stateDir, 'audit.jsonl')
-  const hasLegacyAudit = await lstat(legacyAuditPath).then(
-    () => true,
-    () => false
-  )
   const healPaths: CodexSessionIndexHealPaths = {
     systemSessionsRoot: paths.systemSessionsRoot,
     healStatePath: join(stateDir, 'index-heal-state.json')
@@ -68,7 +59,6 @@ export async function runCodexSessionBackfillAndHealPass(
   const now = options.healOptions?.now?.() ?? Date.now()
   const loadedHealState = await readCodexSessionIndexHealState(healPaths)
   const recoveryScanNeeded =
-    hasLegacyAudit ||
     loadedHealState.corrupt ||
     isUnsupportedHealRetryDue(loadedHealState.state, now) ||
     isOverflowHealRetryDue(loadedHealState.state, now)
@@ -95,9 +85,7 @@ export async function runCodexSessionBackfillAndHealPass(
       hasMoreRecoveryChunks
     })
   if (!scanPlan) {
-    if (hasDueFailedHealThreads(loadedHealState.state, now)) {
-      await runHeal([])
-    }
+    await runHeal([])
     return null
   }
 
@@ -130,16 +118,6 @@ export async function runCodexSessionBackfillAndHealPass(
     !scanPlan.scanFrom && (!scanPlan.boundedScan || (!baseline?.hasBaseline && !progress.truncated))
       ? 'full'
       : 'bounded'
-  const legacyTargets =
-    hasLegacyAudit && coverage === 'full' && !progress.truncated && !loadedHealState.readError
-      ? await readLegacyHealTargets(legacyAuditPath, paths.systemSessionsRoot)
-      : null
-  for (const [id, target] of legacyTargets ?? []) {
-    if (!candidates.has(id)) {
-      candidates.set(id, target)
-    }
-  }
-
   const heal = await runHeal([...candidates.values()], progress.truncated)
   Object.assign(summary, {
     healOutcome: heal.outcome,
@@ -150,11 +128,6 @@ export async function runCodexSessionBackfillAndHealPass(
   summary.stopped ||= heal.outcome === 'stopped'
   const healSettled =
     heal.outcome === 'completed' || heal.outcome === 'up-to-date' || heal.outcome === 'unsupported'
-  const legacyTargetsSettled =
-    legacyTargets !== null &&
-    (heal.outcome === 'up-to-date' ||
-      (heal.outcome === 'completed' && !heal.failedEntriesEvicted) ||
-      (heal.outcome === 'unsupported' && legacyTargets.size === 0))
   // Certify only after heal settles this pass's candidates so a crash reruns the same scan.
   if (
     !summary.stopped &&
@@ -172,62 +145,9 @@ export async function runCodexSessionBackfillAndHealPass(
       scanFrom: scanPlan.scanFrom,
       retainPendingScanDates: options.retainPendingScanDates === true
     })
-    if (legacyTargetsSettled) {
-      await removeLegacyFilesKeepTriggerLast(stateDir)
-    }
   }
   logPassSummary(summary)
   return summary
-}
-
-async function readLegacyHealTargets(
-  auditPath: string,
-  sessionsRoot: string
-): Promise<Map<string, PendingHealThread> | null> {
-  const targets = new Map<string, PendingHealThread>()
-  try {
-    await forEachCodexSessionLedgerRecord(
-      auditPath,
-      ({ action, target }) => {
-        if (
-          (action === 'hardlink' || action === 'copy' || action === 'existing') &&
-          typeof target === 'string' &&
-          isAbsolute(target) &&
-          isCodexSessionRolloutPath(sessionsRoot, target.replace(/\.zst$/i, ''))
-        ) {
-          const parsed = parseCodexRolloutThreadId(target)
-          if (parsed) {
-            targets.set(parsed.threadId, { ...parsed, rolloutPath: normalize(target) })
-          }
-        }
-      },
-      { throwOnReadFailure: true }
-    )
-    return targets
-  } catch (error) {
-    console.warn('[codex-session-backfill] Failed to read legacy audit:', error)
-    return null
-  }
-}
-
-/** Delete audit.jsonl last so any partial cleanup failure retries on the next pass. */
-async function removeLegacyFilesKeepTriggerLast(stateDir: string): Promise<void> {
-  const results = await Promise.all(
-    SECONDARY_LEGACY_FILES.map((name) =>
-      rm(join(stateDir, name), { force: true }).then(
-        () => true,
-        (error: unknown) => {
-          console.warn(`[codex-session-backfill] Failed to remove legacy ${name}:`, error)
-          return false
-        }
-      )
-    )
-  )
-  if (results.every(Boolean)) {
-    await rm(join(stateDir, 'audit.jsonl'), { force: true }).catch((error: unknown) => {
-      console.warn('[codex-session-backfill] Failed to remove legacy audit.jsonl:', error)
-    })
-  }
 }
 
 function logPassSummary(s: CodexSessionBackfillSummary): void {

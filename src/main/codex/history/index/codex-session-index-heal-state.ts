@@ -1,234 +1,239 @@
-import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { basename, dirname, relative } from 'node:path'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { readFile, stat } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import {
+  createNormalizedPathInsideOrEqualMatcher,
+  normalizeRuntimePathForComparison
+} from '../../../../shared/file-access/cross-platform-path'
 import { isTransientSqliteContention } from '../../../sqlite/sqlite-read-failure'
 import {
   isCodexAppServerUnsupportedError,
   type CodexAppServerRpc
 } from '../../app-server/codex-app-server-session'
 import { parseCodexRolloutThreadId } from '../rollouts/codex-rollout-thread-id'
+import {
+  bufferSliceContains,
+  forEachCodexSessionLedgerRecord
+} from '../rollouts/codex-session-ledger-stream'
+import {
+  bufferSliceEquals,
+  createFlatJsonFieldSlot,
+  scanFlatJsonObjectBuffer
+} from '../rollouts/flat-json-object-buffer-scan'
+import { readProcessedHealThreads } from './codex-session-index-heal-ledger-read'
+import {
+  HEAL_FAILED_THREAD_RETRY_INTERVAL_MS,
+  HEAL_UNSUPPORTED_RETRY_INTERVAL_MS
+} from './codex-session-index-heal-retry-state'
 
-export const CODEX_SESSION_INDEX_HEAL_STATE_VERSION = 1
-export const HEAL_UNSUPPORTED_RETRY_INTERVAL_MS = 24 * 60 * 60 * 1000
-export const HEAL_FAILED_THREAD_RETRY_INTERVAL_MS = 24 * 60 * 60 * 1000
-export const HEAL_FAILED_STATE_MAX_ENTRIES = 2_000
+const UNICODE_ESCAPE_BYTES = Buffer.from('\\u')
+const TARGET_BYTES = Buffer.from('target')
+const HARDLINK_BYTES = Buffer.from('hardlink')
+const COPY_BYTES = Buffer.from('copy')
+const EXISTING_BYTES = Buffer.from('existing')
+
+const CODEX_SESSION_INDEX_HEAL_VERSION = 3
+
+type LegacyHealPaths = {
+  auditLogPath: string
+  systemSessionsRoot: string
+  healLedgerPath: string
+  healMarkerPath: string
+}
 
 export type CodexSessionIndexHealPaths = { systemSessionsRoot: string; healStatePath: string }
 export type HealLedgerOutcome = 'healed' | 'missing' | 'failed'
+export type CodexSessionIndexHealSummary = {
+  outcome:
+    | 'completed'
+    | 'stopped'
+    | 'backfill-incomplete'
+    | 'unsupported'
+    | 'aborted'
+    | 'up-to-date'
+  pendingThreads: number
+  healedThreads: number
+  missingThreads: number
+  failedThreads: number
+}
+
 export type PendingHealThread = { threadId: string; rolloutStamp: string; rolloutPath?: string }
-type FailedHealEntry = number | { retryAt: number; rolloutName: string; rolloutDate?: string }
-export type CodexSessionIndexHealState = {
-  v: number
-  systemSessionsRoot: string
-  unsupportedAt?: number
-  overflowRetryAt?: number
-  failed: Record<string, FailedHealEntry>
-}
-export type LoadedCodexSessionIndexHealState = {
-  state: CodexSessionIndexHealState
-  existedOnDisk: boolean
-  normalized: boolean
-  /** True when on-disk JSON was corrupt or incompatible and requires a full rediscovery scan. */
-  corrupt: boolean
-  /** True on non-ENOENT fs read errors; healing must leave existing state untouched. */
-  readError: boolean
-}
-
-const emptyState = (systemSessionsRoot: string): CodexSessionIndexHealState => ({
-  v: CODEX_SESSION_INDEX_HEAL_STATE_VERSION,
-  systemSessionsRoot,
-  failed: {}
-})
-
-const positiveFinite = (v: unknown): number | undefined =>
-  typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v)
-
-export const getHealRetryTime = (entry: FailedHealEntry): number =>
-  typeof entry === 'number' ? entry : entry.retryAt
-
-export function parseRetryRollout(name: string, threadId: string) {
-  if (name.length > 255 || /[\\/:]/.test(name)) {
+export async function readPendingLegacyHealThreads(
+  paths: CodexSessionIndexHealPaths,
+  settledAuditBytes: number | undefined,
+  now: number
+): Promise<{
+  pending: PendingHealThread[]
+  settledAuditBytes(failed: Readonly<Record<string, unknown>>): number | undefined
+} | null> {
+  const stateDir = dirname(paths.healStatePath)
+  const legacyPaths: LegacyHealPaths = {
+    auditLogPath: join(stateDir, 'audit.jsonl'),
+    systemSessionsRoot: paths.systemSessionsRoot,
+    healLedgerPath: join(stateDir, 'index-heal-ledger.jsonl'),
+    healMarkerPath: join(stateDir, 'index-heal-complete.json')
+  }
+  try {
+    const auditBytes = await readAuditLogSize(legacyPaths.auditLogPath)
+    if (
+      auditBytes === 0 ||
+      auditBytes === settledAuditBytes ||
+      (await isHealMarkerCurrent(legacyPaths, auditBytes, now))
+    ) {
+      return null
+    }
+    const pending = await collectPendingHealThreads(legacyPaths)
+    return {
+      pending,
+      settledAuditBytes: (failed) =>
+        pending.every(({ threadId }) => failed[threadId] === undefined)
+          ? auditBytes
+          : settledAuditBytes
+    }
+  } catch (error) {
+    console.warn('[codex-session-index-heal] Failed to read legacy audit:', error)
     return null
   }
-  const parsed = parseCodexRolloutThreadId(name)
-  return parsed?.threadId === threadId ? parsed : null
 }
 
-export function recordFailedHealEntry(
-  thread: PendingHealThread,
-  sessionsRoot: string,
-  previous: FailedHealEntry | undefined,
-  retryAt: number
-): FailedHealEntry {
-  if (thread.rolloutPath) {
-    const rolloutName = basename(thread.rolloutPath)
-    if (parseRetryRollout(rolloutName, thread.threadId)) {
-      const date = /^(\d{4})[/\\](\d{2})[/\\](\d{2})[/\\][^/\\]+$/.exec(
-        relative(sessionsRoot, thread.rolloutPath)
-      )
-      const rolloutDate = date?.slice(1).join('-')
-      if (rolloutDate && !thread.rolloutStamp.startsWith(rolloutDate)) {
-        return { retryAt, rolloutName, rolloutDate }
-      }
-      return { retryAt, rolloutName }
+async function collectPendingHealThreads(paths: LegacyHealPaths): Promise<PendingHealThread[]> {
+  const processed = await readProcessedHealThreads(
+    paths.healLedgerPath,
+    paths.systemSessionsRoot,
+    CODEX_SESSION_INDEX_HEAL_VERSION
+  )
+  const pendingByThreadId = new Map<string, PendingHealThread>()
+  const isInsideSessionsRoot = createNormalizedPathInsideOrEqualMatcher(paths.systemSessionsRoot)
+  const handleAuditEntry = (target: string, auditRecordId: string | null): void => {
+    // The audit spans custom homes; only index rollouts in this invocation's target.
+    if (!isInsideSessionsRoot(normalizeRuntimePathForComparison(target))) {
+      return
     }
-  }
-  return typeof previous === 'object' ? { ...previous, retryAt } : retryAt
-}
-
-export function capFailedHealEntries(
-  failed: Readonly<Record<string, FailedHealEntry>>,
-  maxEntries = HEAL_FAILED_STATE_MAX_ENTRIES
-): Record<string, FailedHealEntry> {
-  const entries = Object.entries(failed)
-  if (entries.length <= maxEntries) {
-    return { ...failed }
-  }
-  entries.sort((a, b) => getHealRetryTime(b[1]) - getHealRetryTime(a[1]) || (a[0] < b[0] ? -1 : 1))
-  return Object.fromEntries(entries.slice(0, maxEntries))
-}
-
-export async function readCodexSessionIndexHealState(
-  paths: CodexSessionIndexHealPaths
-): Promise<LoadedCodexSessionIndexHealState> {
-  const emptyLoaded = (
-    existedOnDisk: boolean,
-    normalized: boolean,
-    corrupt: boolean,
-    readError: boolean
-  ): LoadedCodexSessionIndexHealState => ({
-    state: emptyState(paths.systemSessionsRoot),
-    existedOnDisk,
-    normalized,
-    corrupt,
-    readError
-  })
-  let raw: string
-  try {
-    raw = await readFile(paths.healStatePath, 'utf-8')
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException | null)?.code === 'ENOENT') {
-      return emptyLoaded(false, false, false, false)
+    const rollout = parseCodexRolloutThreadId(target)
+    if (!rollout) {
+      return
     }
-    console.warn('[codex-session-index-heal] Failed to read heal state:', error)
-    return emptyLoaded(true, false, false, true)
-  }
-  try {
-    const parsed: unknown = JSON.parse(raw)
+    const { threadId } = rollout
     if (
-      !isRecord(parsed) ||
-      parsed.v !== CODEX_SESSION_INDEX_HEAL_STATE_VERSION ||
-      !isRecord(parsed.failed) ||
+      auditRecordId
+        ? processed.healedAuditRecords.has(`${threadId}\0${auditRecordId}`) ||
+          processed.missingAuditRecords.has(`${threadId}\0${auditRecordId}`)
+        : processed.legacyHealedThreadIds.has(threadId) ||
+          processed.legacyMissingThreadIds.has(threadId)
+    ) {
+      // A newer processed publication displaces any older pending event for this thread.
+      pendingByThreadId.delete(threadId)
+      return
+    }
+    pendingByThreadId.set(threadId, {
+      threadId,
+      rolloutStamp: rollout.rolloutStamp,
+      rolloutPath: target
+    })
+  }
+  const slots = [
+    createFlatJsonFieldSlot('action'),
+    createFlatJsonFieldSlot('target'),
+    createFlatJsonFieldSlot('recordId')
+  ] as const
+  const [actionSlot, targetSlot, recordIdSlot] = slots
+  const isHealActionBytes = (buf: Buffer, s: number, e: number): boolean =>
+    bufferSliceEquals(buf, s, e, EXISTING_BYTES) ||
+    bufferSliceEquals(buf, s, e, HARDLINK_BYTES) ||
+    bufferSliceEquals(buf, s, e, COPY_BYTES)
+  await forEachCodexSessionLedgerRecord(
+    paths.auditLogPath,
+    (line) => {
+      if (
+        (line.action === 'hardlink' || line.action === 'copy' || line.action === 'existing') &&
+        typeof line.target === 'string'
+      ) {
+        handleAuditEntry(line.target, typeof line.recordId === 'string' ? line.recordId : null)
+      }
+    },
+    {
+      throwOnReadFailure: true,
+      shouldParseBuffer: (buf, start, end) =>
+        (bufferSliceContains(buf, start, end, TARGET_BYTES) &&
+          (bufferSliceContains(buf, start, end, EXISTING_BYTES) ||
+            bufferSliceContains(buf, start, end, HARDLINK_BYTES) ||
+            bufferSliceContains(buf, start, end, COPY_BYTES))) ||
+        bufferSliceContains(buf, start, end, UNICODE_ESCAPE_BYTES),
+      onLineBuffer: (buf, start, end) => {
+        if (!scanFlatJsonObjectBuffer(buf, start, end, slots)) {
+          return false
+        }
+        if (
+          actionSlot.isString &&
+          targetSlot.isString &&
+          isHealActionBytes(buf, actionSlot.valueStart, actionSlot.valueEnd)
+        ) {
+          handleAuditEntry(
+            buf.toString('utf-8', targetSlot.valueStart, targetSlot.valueEnd),
+            recordIdSlot.isString
+              ? buf.toString('utf-8', recordIdSlot.valueStart, recordIdSlot.valueEnd)
+              : null
+          )
+        }
+        return true
+      }
+    }
+  )
+  return [...pendingByThreadId.values()]
+}
+
+async function readAuditLogSize(auditLogPath: string): Promise<number> {
+  try {
+    return (await stat(auditLogPath)).size
+  } catch (error) {
+    if (!isNotFoundError(error)) {
+      throw error
+    }
+    return 0
+  }
+}
+
+function isNotFoundError(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException | null)?.code === 'ENOENT'
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+async function isHealMarkerCurrent(
+  paths: LegacyHealPaths,
+  auditBytes: number,
+  now: number
+): Promise<boolean> {
+  try {
+    const parsed: unknown = JSON.parse(await readFile(paths.healMarkerPath, 'utf-8'))
+    if (!isRecord(parsed)) {
+      return false
+    }
+    // Normalize Windows path spellings to avoid repeating a heal for the same target.
+    if (
+      parsed.version !== CODEX_SESSION_INDEX_HEAL_VERSION ||
       typeof parsed.systemSessionsRoot !== 'string' ||
       normalizeRuntimePathForComparison(parsed.systemSessionsRoot) !==
         normalizeRuntimePathForComparison(paths.systemSessionsRoot)
     ) {
-      return emptyLoaded(true, true, true, false)
+      return false
     }
-    const unsupportedAt = positiveFinite(parsed.unsupportedAt)
-    const overflowRetryAt = positiveFinite(parsed.overflowRetryAt)
-    const failed: Record<string, FailedHealEntry> = {}
-    const entries = Object.entries(parsed.failed)
-    let normalized = entries.length > HEAL_FAILED_STATE_MAX_ENTRIES
-    let corrupt = false
-    for (const [key, value] of entries) {
-      const id = key.toLowerCase()
-      const record = isRecord(value) ? value : undefined
-      const retryAt = positiveFinite(record ? record.retryAt : value)
-      if (retryAt === undefined) {
-        corrupt = true
-        continue
-      }
-      normalized ||= id !== key
-      const rolloutName = record?.rolloutName
-      if (typeof rolloutName === 'string' && parseRetryRollout(rolloutName, id)) {
-        const date = record?.rolloutDate
-        const rolloutDate =
-          typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined
-        failed[id] = { retryAt, rolloutName, rolloutDate }
-      } else {
-        normalized ||= record !== undefined
-        failed[id] = retryAt
-      }
+    if (typeof parsed.unsupportedAt === 'number') {
+      return now - parsed.unsupportedAt < HEAL_UNSUPPORTED_RETRY_INTERVAL_MS
     }
-    return {
-      state: {
-        v: CODEX_SESSION_INDEX_HEAL_STATE_VERSION,
-        systemSessionsRoot: paths.systemSessionsRoot,
-        ...(unsupportedAt !== undefined ? { unsupportedAt } : {}),
-        ...(overflowRetryAt !== undefined ? { overflowRetryAt } : {}),
-        failed: capFailedHealEntries(failed)
-      },
-      existedOnDisk: true,
-      normalized: normalized || corrupt,
-      corrupt,
-      readError: false
+    if (typeof parsed.retryableFailureAt === 'number') {
+      // Throttle bad-rollout retries to avoid an app-server spawn on every launch.
+      return (
+        parsed.auditBytes === auditBytes &&
+        now - parsed.retryableFailureAt < HEAL_FAILED_THREAD_RETRY_INTERVAL_MS
+      )
     }
+    // The append-only audit changes size when new sessions are published.
+    return parsed.auditBytes === auditBytes
   } catch {
-    return emptyLoaded(true, true, true, false)
-  }
-}
-
-export function hasCodexSessionIndexHealStateChanged(
-  loaded: LoadedCodexSessionIndexHealState,
-  next: CodexSessionIndexHealState
-): boolean {
-  const nextKeys = Object.keys(next.failed)
-  if (!loaded.existedOnDisk) {
-    return (
-      next.unsupportedAt !== undefined || next.overflowRetryAt !== undefined || nextKeys.length > 0
-    )
-  }
-  const prev = loaded.state.failed
-  return (
-    loaded.normalized ||
-    loaded.state.unsupportedAt !== next.unsupportedAt ||
-    loaded.state.overflowRetryAt !== next.overflowRetryAt ||
-    Object.keys(prev).length !== nextKeys.length ||
-    nextKeys.some((k) => prev[k] !== next.failed[k])
-  )
-}
-
-export async function writeCodexSessionIndexHealState(
-  paths: CodexSessionIndexHealPaths,
-  state: CodexSessionIndexHealState
-): Promise<boolean> {
-  const payload: CodexSessionIndexHealState = {
-    v: CODEX_SESSION_INDEX_HEAL_STATE_VERSION,
-    systemSessionsRoot: paths.systemSessionsRoot,
-    ...(state.unsupportedAt !== undefined ? { unsupportedAt: state.unsupportedAt } : {}),
-    ...(state.overflowRetryAt !== undefined ? { overflowRetryAt: state.overflowRetryAt } : {}),
-    failed: capFailedHealEntries(state.failed)
-  }
-  const tmpPath = `${paths.healStatePath}.${process.pid}.${randomUUID()}.tmp`
-  try {
-    await mkdir(dirname(paths.healStatePath), { recursive: true })
-    await writeFile(tmpPath, `${JSON.stringify(payload, null, 2)}\n`, 'utf-8')
-    await rename(tmpPath, paths.healStatePath)
-    return true
-  } catch (error) {
-    await rm(tmpPath, { force: true }).catch(() => {})
-    console.warn('[codex-session-index-heal] Failed to write heal state:', error)
     return false
   }
 }
-
-export const hasDueFailedHealThreads = (state: CodexSessionIndexHealState, now: number): boolean =>
-  Object.values(state.failed).some((entry) => getHealRetryTime(entry) <= now)
-
-export const isUnsupportedHealRetryDue = (
-  state: CodexSessionIndexHealState,
-  now: number
-): boolean =>
-  state.unsupportedAt !== undefined &&
-  now - state.unsupportedAt >= HEAL_UNSUPPORTED_RETRY_INTERVAL_MS
-
-export const isOverflowHealRetryDue = (state: CodexSessionIndexHealState, now: number): boolean =>
-  state.overflowRetryAt !== undefined && now >= state.overflowRetryAt
 
 export async function readCodexThreadForIndexHeal(
   rpc: CodexAppServerRpc,
