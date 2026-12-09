@@ -46,14 +46,16 @@ export class SessionSearchPostings {
       return
     }
     const statement = this.db.prepare(
-      `SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?
-       ${window.after === null ? '' : 'AND rowid < CAST(? AS INTEGER)'} ORDER BY rowid DESC`
+      // LEFT joins keep every FTS posting in the shared budget, including rows skipped below.
+      `SELECT messages_fts.rowid, m.session_row_id, m.role, m.ts, s.id AS existing_session_id
+       FROM messages_fts
+       LEFT JOIN messages m ON m.id = messages_fts.rowid AND m.role != 'tool'
+       LEFT JOIN sessions s ON s.id = m.session_row_id
+       WHERE messages_fts MATCH ?
+       ${window.after === null ? '' : 'AND messages_fts.rowid < CAST(? AS INTEGER)'}
+       ORDER BY messages_fts.rowid DESC`
     )
     const values = window.after === null ? [expression] : [expression, window.after]
-    const message = this.db.prepare(
-      `SELECT m.id AS rowid, m.session_row_id, m.role, m.ts FROM messages m
-       JOIN sessions s ON s.id = m.session_row_id WHERE m.id = ? AND m.role != 'tool'`
-    )
     const scoped = this.db.prepare(
       'SELECT rowid FROM messages_fts WHERE messages_fts MATCH ? AND rowid IN (SELECT ?)'
     )
@@ -62,8 +64,8 @@ export class SessionSearchPostings {
         return
       }
       window.after = Number(posting.rowid)
-      const row = message.get(window.after)
-      if (!row || !this.acceptsSession(Number(row.session_row_id))) {
+      const row = posting
+      if (row.existing_session_id === null || !this.acceptsSession(Number(row.session_row_id))) {
         continue
       }
       if (
