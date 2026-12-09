@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -99,3 +99,30 @@ it('keeps a staged parent gitlink diff at its recorded commit', async () => {
     modifiedContent: 'range B\n'
   })
 })
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'reports an unreadable working file without presenting its contents as deleted',
+  async () => {
+    const file = join(child, 'range.txt')
+    await writeFile(file, 'range local edit\n')
+    await chmod(file, 0o000)
+    try {
+      await expect(getDiff(parent, 'vendor/range.txt', false)).rejects.toThrow(
+        'Unable to read submodule file for diff: range.txt'
+      )
+    } finally {
+      await chmod(file, 0o644)
+    }
+    expect(await getDiff(parent, 'vendor/range.txt', false)).toMatchObject({
+      kind: 'text',
+      originalContent: 'range A\n',
+      modifiedContent: 'range local edit\n'
+    })
+    await rm(file)
+    expect(await getDiff(parent, 'vendor/range.txt', false)).toMatchObject({
+      kind: 'text',
+      originalContent: 'range A\n',
+      modifiedContent: ''
+    })
+  }
+)
