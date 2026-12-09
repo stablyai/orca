@@ -15,6 +15,9 @@ import {
   type PrepareCodexResumeHomeArgs,
   type PreparedCodexResumeHome
 } from './codex-resume'
+
+const AGENT_RESTART_HISTORY_SAVE_DEADLINE_MS = 5_000
+
 type RuntimeCodexRestartEntry = {
   resumeOnSelectedAccount: boolean
   prepared?: PreparedCodexResumeHome | null
@@ -208,8 +211,12 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
     stopAttempted = true
     try {
       historyKept =
-        (await ptyController.stopAndWait?.(pty.ptyId, { keepHistory: true }).catch(() => false)) ===
-        true
+        (await ptyController
+          .stopAndWait?.(pty.ptyId, {
+            keepHistory: true,
+            deadlineMs: Date.now() + AGENT_RESTART_HISTORY_SAVE_DEADLINE_MS
+          })
+          .catch(() => false)) === true
       stopped = historyKept || (await ptyController.stopAndWait?.(pty.ptyId)) === true
     } finally {
       settleStop(stopped)

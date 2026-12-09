@@ -7,7 +7,10 @@ import { GET_SIZE_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-versio
 import { readDaemonAppliedPtySize, type DaemonAppliedPtySize } from './daemon-pty-applied-size'
 import { FinalCheckpointWaitExpiredError } from './daemon-pty-lifecycle-errors'
 import { DaemonPtySessionInput } from './daemon-pty-session-input'
-import { remainingDaemonRequestTimeoutMs } from '../../launch/daemon-request-deadline'
+import {
+  awaitDaemonWorkWithinCallerDeadline,
+  remainingDaemonRequestTimeoutMs
+} from '../../launch/daemon-request-deadline'
 import { readDaemonLiveSleepCwd } from './daemon-live-sleep-cwd'
 import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
 import { normalizeWslColdRestoreCwd } from '../wsl/wsl-cold-restore-cwd'
@@ -159,22 +162,22 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
         elapsedMs: Date.now() - startedAt
       }
       logSleepFolderRead(id, read, sleepFolder)
-      const committed = await this.runExclusiveCheckpoint(
-        async () => {
-          // Set inside: a caller past its deadline leaves this checkpoint running without it.
-          if (sleepCwd) {
-            this.probedShellCwds.set(id, sleepCwd)
-          }
-          try {
-            await this.checkpointSessions([id], { final: true, teardown: true })
-          } finally {
-            this.probedShellCwds.delete(id)
-          }
-        },
-        { callerDeadlineMs: opts.deadlineMs }
-      )
+      if (sleepCwd) {
+        this.probedShellCwds.set(id, sleepCwd)
+      }
+      const checkpoint = this.historyManager
+        ? this.checkpointSession(id, { final: true, teardown: true })
+        : Promise.resolve()
+      const work = checkpoint
+        .then(
+          () => {},
+          (err: unknown) => console.warn('[history] checkpoint failed:', id, err)
+        )
+        .finally(() => this.probedShellCwds.delete(id))
       // Caller timeout leaves the checkpoint running; preserve the live PTY until recovery data is verified.
-      if (!committed) {
+      if (opts.deadlineMs === undefined) {
+        await work
+      } else if (!(await awaitDaemonWorkWithinCallerDeadline(work, opts.deadlineMs))) {
         throw new FinalCheckpointWaitExpiredError(id)
       }
       const wslDistro = this.wslDistrosBySessionId.get(id)
