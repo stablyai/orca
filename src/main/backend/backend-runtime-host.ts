@@ -38,6 +38,7 @@ import type { BackendExposedCoreServices } from './core-runtime'
 import { activateBackendRuntime } from './core-runtime-activation'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
 import { registerBackendCoreIpcHandlers } from './backend-core-ipc-registration'
+import { registerBackendIntegrationIpcHandlers } from './backend-integration-ipc-registration'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
 import { prepareDesktopBackendSecrets } from './desktop-backend-secret-store'
 import type { BackendServiceCleanup } from './service-composition'
@@ -147,6 +148,14 @@ export async function startDesktopBackendRuntimeHost(args: {
     hostTrash: async (path) => {
       await control.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, { op: 'trash', path }, abortSignal)
     }
+  })
+  registerBackendIntegrationIpcHandlers({
+    registrar: coreIpcHost.registrar,
+    runtime,
+    store: activatedStore,
+    services: activatedServices,
+    hasLiveSender: (senderId) => coreIpcHost.hasLiveSender(senderId),
+    hostSend
   })
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
   const dispatchOptions = (connectionId: string, signal: AbortSignal) => ({

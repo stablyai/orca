@@ -11,7 +11,35 @@ import {
 } from '../../../shared/backend/backend-runtime-contract'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
+import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
+import {
+  broadcastGitHubWorkItemMutation,
+  type GitHubWorkItemMutation
+} from '../source-control/github-work-item-mutation-events'
 import { DesktopRuntimeSenderLifecycle } from './desktop-runtime-sender-lifecycle'
+
+function parseGitHubWorkItemMutation(value: unknown): GitHubWorkItemMutation | null {
+  if (typeof value !== 'object' || value === null) {
+    return null
+  }
+  if (
+    !('repoPath' in value) ||
+    typeof value.repoPath !== 'string' ||
+    !('type' in value) ||
+    (value.type !== 'issue' && value.type !== 'pr') ||
+    !('number' in value) ||
+    typeof value.number !== 'number'
+  ) {
+    return null
+  }
+  const repoId = 'repoId' in value && typeof value.repoId === 'string' ? value.repoId : undefined
+  return {
+    repoPath: value.repoPath,
+    ...(repoId !== undefined ? { repoId } : {}),
+    type: value.type,
+    number: value.number
+  }
+}
 
 export type BackendRuntimeControlClient = {
   callRuntimeControl(
@@ -192,6 +220,17 @@ export function createBackendRuntimeForwarder(
         const parsed = BackendRuntimeCoreIpcHostParamsSchema.parse(params)
         if (parsed.op === 'trash') {
           await shell.trashItem(parsed.path)
+          return null
+        }
+        if (parsed.channel === 'gh:prRefreshEvent') {
+          electronPRRefreshRenderer.sendToTrustedUI(parsed.channel, parsed.args[0])
+          return null
+        }
+        if (parsed.channel === 'gh:workItemMutated') {
+          const mutation = parseGitHubWorkItemMutation(parsed.args[0])
+          if (mutation) {
+            broadcastGitHubWorkItemMutation(mutation, parsed.senderId ?? undefined)
+          }
           return null
         }
         if (parsed.channel === 'aiVault:scanProgress') {
