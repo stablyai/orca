@@ -43,6 +43,8 @@ function journal() {
   ensureAgentSessionAttachmentClaimTables(db)
   db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
     VALUES('chat','workspace','epoch',0,1)`).run()
+  // Every write below needs the writer's transaction; the throwaway file never commits.
+  db.exec('BEGIN IMMEDIATE')
   let now = 1_800_000_000_000
   const send = (id: string) => {
     const body: AgentJournalMessageItem = {

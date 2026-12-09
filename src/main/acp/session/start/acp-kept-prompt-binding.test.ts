@@ -2,13 +2,17 @@ import { describe, expect, it } from 'vitest'
 import type { KeptAcpAdoptedPrompt } from '../../process/acp-structured-connection'
 import { bindKeptAcpPrompts } from './acp-kept-prompt-binding'
 
-const prompt = (name: string, whole: boolean): KeptAcpAdoptedPrompt & { name: string } => ({
-  name,
-  whole,
-  answered: () => Promise.resolve({ stopReason: 'end_turn' })
-})
+const named = new Map<KeptAcpAdoptedPrompt, string>()
+const prompt = (name: string, whole: boolean): KeptAcpAdoptedPrompt => {
+  const entry: KeptAcpAdoptedPrompt = {
+    whole,
+    answered: () => Promise.resolve({ stopReason: 'end_turn' })
+  }
+  named.set(entry, name)
+  return entry
+}
 const names = (bound: (KeptAcpAdoptedPrompt | undefined)[]) =>
-  bound.map((entry) => (entry as { name?: string } | undefined)?.name)
+  bound.map((entry) => (entry ? named.get(entry) : undefined))
 
 describe('bindKeptAcpPrompts', () => {
   it('binds every send to its own prompt, newest to newest', () => {
