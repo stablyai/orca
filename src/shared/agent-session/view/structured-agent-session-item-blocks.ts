@@ -6,6 +6,7 @@ import {
 import type { NativeChatBlock, NativeChatMessage } from '../../native-chat/native-chat-types'
 import { agentJournalToolCallLifecycle } from '../journal/agent-journal-tool-call-lifecycle'
 import { connectorMessageShown } from '../../connector-asker-prompt'
+import { antigravityMailEchoDisplayText } from './messages/antigravity-mail-echo-display-text'
 import { codexHeartbeatDisplayText } from './messages/codex-heartbeat-display-text'
 import { structuredAgentSessionStatusBlock } from './structured-agent-session-status-block'
 import {
@@ -45,7 +46,8 @@ export function itemBlocks(item: AgentJournalRenderItem): {
     }
     const [first] = body.blocks
     if (body.role === 'assistant' && body.blocks.length === 1 && first?.type === 'text') {
-      const text = codexHeartbeatDisplayText(item)
+      const heartbeat = codexHeartbeatDisplayText(item)
+      const text = heartbeat === undefined ? antigravityMailEchoDisplayText(item) : heartbeat
       if (text === null) {
         return null
       }
