@@ -425,8 +425,9 @@ public static class OrcaDesktopWin32 {
         if (width <= 0 || height <= 0) { return null; }
         var screenDc = GetDC(IntPtr.Zero);
         if (screenDc == IntPtr.Zero) { return null; }
-        var bitmap = new System.Drawing.Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+        System.Drawing.Bitmap bitmap = null;
         try {
+            bitmap = new System.Drawing.Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
             using (var graphics = System.Drawing.Graphics.FromImage(bitmap)) {
                 var destDc = graphics.GetHdc();
                 try {
