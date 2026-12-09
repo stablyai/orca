@@ -122,16 +122,14 @@ async function openAntigravityChat() {
       expect((await rig.host.currentWork(HOST_TEST_SESSION))?.working()).toBe(false)
     })
 
-  const waitForToolCall = (callId: string) =>
+  const waitForItem = (body: Record<string, unknown>) =>
     eventually(async () => {
       const history = await rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
       expect(history).toMatchObject({
         ok: true,
         page: {
           items: expect.arrayContaining([
-            expect.objectContaining({
-              body: expect.objectContaining({ kind: 'tool-call', callId })
-            })
+            expect.objectContaining({ body: expect.objectContaining(body) })
           ])
         }
       })
@@ -139,27 +137,32 @@ async function openAntigravityChat() {
 
   const finish = async (stopReason: 'end_turn' | 'cancelled' = 'end_turn') => {
     agent.reply(first, { stopReason })
-    await eventually(async () => {
-      const history = await rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
-      expect(history).toMatchObject({
-        ok: true,
-        page: {
-          items: expect.arrayContaining([
-            expect.objectContaining({
-              body: expect.objectContaining({
-                kind: 'turn',
-                userItemId: agentJournalSubmissionKey(send.id),
-                state: stopReason === 'end_turn' ? 'completed' : 'interrupted'
-              })
-            })
-          ])
-        }
-      })
+    await waitForItem({
+      kind: 'turn',
+      userItemId: agentJournalSubmissionKey(send.id),
+      state: stopReason === 'end_turn' ? 'completed' : 'interrupted'
     })
   }
 
   const notify = (update: Record<string, unknown>) =>
     agent.notify('session/update', { sessionId: SESSION, update })
+  const toolCall = (
+    toolCallId: string,
+    name: string,
+    kind: string,
+    status: string,
+    rawInput?: Record<string, unknown>
+  ) => notify({ sessionUpdate: 'tool_call', toolCallId, name, title: name, kind, status, rawInput })
+  const toolUpdate = (toolCallId: string, fields: Record<string, unknown>) =>
+    notify({ sessionUpdate: 'tool_call_update', toolCallId, ...fields })
+  const childStatus = (childSessionId: string, state: string) =>
+    agent.notify('antigravity/session/child_update', {
+      type: 'status',
+      rootSessionId: SESSION,
+      childSessionId,
+      label: 'Monitor',
+      state
+    })
 
   return {
     agent,
@@ -169,54 +172,31 @@ async function openAntigravityChat() {
     request,
     finish,
     notify,
+    toolCall,
+    toolUpdate,
+    childStatus,
     waitForIdleJournal,
-    waitForToolCall
+    waitForItem
   }
 }
 
 describe('Antigravity ACP idle confirmation', () => {
   it('holds background commands and schedules across non-cancel turn errors and releases on completion without pinning foreground calls', async () => {
     const chat = await openAntigravityChat()
-    chat.notify({
-      sessionUpdate: 'tool_call',
-      toolCallId: 'bg-cmd',
-      name: 'run_command',
-      title: 'sleep 600',
-      kind: 'execute',
-      status: 'in_progress',
-      rawInput: { CommandLine: 'sleep 600', WaitMsBeforeAsync: 500 }
+    chat.toolCall('bg-cmd', 'run_command', 'execute', 'in_progress', {
+      CommandLine: 'sleep 600',
+      WaitMsBeforeAsync: 500
     })
     chat.notify({
       sessionUpdate: 'agent_message_chunk',
       content: { type: 'text', text: 'Started in background.' }
     })
-    chat.notify({
-      sessionUpdate: 'tool_call',
-      toolCallId: 'bg-sched',
-      name: 'schedule',
-      title: 'Run schedule',
-      kind: 'other',
-      status: 'in_progress',
-      rawInput: { DurationSeconds: 600, Prompt: 'Check build' }
+    chat.toolCall('bg-sched', 'schedule', 'other', 'in_progress', {
+      DurationSeconds: 600,
+      Prompt: 'Check build'
     })
-    chat.notify({
-      sessionUpdate: 'tool_call',
-      toolCallId: 'sync-read',
-      name: 'read_file',
-      title: 'Read README.md',
-      kind: 'read',
-      status: 'in_progress',
-      rawInput: { Path: '/tmp/README.md' }
-    })
-    chat.notify({
-      sessionUpdate: 'tool_call',
-      toolCallId: 'fg-cmd',
-      name: 'run_command',
-      title: 'git status',
-      kind: 'execute',
-      status: 'in_progress',
-      rawInput: { CommandLine: 'git status' }
-    })
+    chat.toolCall('sync-read', 'read_file', 'read', 'in_progress', { Path: '/tmp/README.md' })
+    chat.toolCall('fg-cmd', 'run_command', 'execute', 'in_progress', { CommandLine: 'git status' })
     chat.agent.fail(chat.first, -32603, 'transient provider error')
     await chat.waitForIdleJournal()
 
@@ -224,39 +204,15 @@ describe('Antigravity ACP idle confirmation', () => {
     await chat.rig.host.releaseIdleSession(HOST_TEST_SESSION, true)
     expect(chat.adapter.hasOwnedAcquisition(HOST_TEST_SESSION)).toBe(true)
 
-    chat.notify({
-      sessionUpdate: 'tool_call_update',
-      toolCallId: 'bg-cmd',
-      status: 'completed',
-      rawOutput: { exit_code: 0 }
-    })
-    await eventually(async () => {
-      const history = await chat.rig.host.history({
-        sessionId: HOST_TEST_SESSION,
-        direction: 'tail'
-      })
-      expect(history).toMatchObject({
-        ok: true,
-        page: {
-          items: expect.arrayContaining([
-            expect.objectContaining({
-              body: expect.objectContaining({
-                blocks: expect.arrayContaining([
-                  expect.objectContaining({
-                    type: 'background-task',
-                    taskId: 'bg-cmd',
-                    state: 'done'
-                  })
-                ])
-              })
-            })
-          ])
-        }
-      })
+    chat.toolUpdate('bg-cmd', { status: 'completed', rawOutput: { exit_code: 0 } })
+    await chat.waitForItem({
+      blocks: expect.arrayContaining([
+        expect.objectContaining({ type: 'background-task', taskId: 'bg-cmd', state: 'done' })
+      ])
     })
     expect(await chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBe('unknown')
 
-    chat.notify({ sessionUpdate: 'tool_call_update', toolCallId: 'bg-sched', status: 'completed' })
+    chat.toolUpdate('bg-sched', { status: 'completed' })
     await vi.waitFor(() => expect(chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBeUndefined())
     await chat.rig.host.releaseIdleSession(HOST_TEST_SESSION, true)
     expect(chat.adapter.hasOwnedAcquisition(HOST_TEST_SESSION)).toBe(false)
@@ -268,105 +224,42 @@ describe('Antigravity ACP idle confirmation', () => {
 
     // Unregistered prefixed child call must never pin while unregistered.
     const unknownChild = '99999999-2222-3333-4444-555555555555'
-    chat.notify({
-      sessionUpdate: 'tool_call',
-      toolCallId: `${unknownChild}:sched-orphan`,
-      name: 'schedule',
-      title: 'Run schedule',
-      kind: 'other',
-      status: 'in_progress',
-      rawInput: { CronExpression: '*/5 * * * *', Prompt: 'Orphan' }
-    })
-    await chat.waitForToolCall(`${unknownChild}:sched-orphan`)
+    chat.toolCall(`${unknownChild}:sched-orphan`, 'schedule', 'other', 'in_progress')
+    await chat.waitForItem({ kind: 'tool-call', callId: `${unknownChild}:sched-orphan` })
     expect(await chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBeUndefined()
 
     // A child schedule arriving before observer registration activates as soon as the child registers.
     const childId = '11111111-2222-3333-4444-555555555555'
-    chat.notify({
-      sessionUpdate: 'tool_call',
-      toolCallId: `${childId}:sched-early`,
-      name: 'schedule',
-      title: 'Run schedule',
-      kind: 'other',
-      status: 'in_progress',
-      rawInput: { CronExpression: '*/5 * * * *', Prompt: 'Watch' }
-    })
-    await chat.waitForToolCall(`${childId}:sched-early`)
+    chat.toolCall(`${childId}:sched-early`, 'schedule', 'other', 'in_progress')
+    await chat.waitForItem({ kind: 'tool-call', callId: `${childId}:sched-early` })
     expect(await chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBeUndefined()
 
-    chat.agent.notify('antigravity/session/child_update', {
-      type: 'status',
-      rootSessionId: SESSION,
-      childSessionId: childId,
-      label: 'Monitor',
-      state: 'idle'
-    })
+    chat.childStatus(childId, 'idle')
     await vi.waitFor(async () =>
       expect(await chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBe('busy')
     )
-    chat.notify({
-      sessionUpdate: 'tool_call_update',
-      toolCallId: `${childId}:sched-early`,
-      status: 'completed'
-    })
+    chat.toolUpdate(`${childId}:sched-early`, { status: 'completed' })
     await vi.waitFor(() => expect(chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBeUndefined())
 
     // Sync read_file and status-less updates on a pending approval command must not pin the parent.
-    chat.notify({
-      sessionUpdate: 'tool_call',
-      toolCallId: `${childId}:read-1`,
-      name: 'read_file',
-      title: 'Read file',
-      kind: 'read',
-      status: 'in_progress',
-      rawInput: { Path: '/tmp/a.txt' }
-    })
-    await chat.waitForToolCall(`${childId}:read-1`)
+    chat.toolCall(`${childId}:read-1`, 'read_file', 'read', 'in_progress', { Path: '/tmp/a.txt' })
+    await chat.waitForItem({ kind: 'tool-call', callId: `${childId}:read-1` })
     expect(await chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBeUndefined()
 
-    chat.notify({
-      sessionUpdate: 'tool_call',
-      toolCallId: `${childId}:cmd-1`,
-      name: 'run_command',
-      title: 'sleep 600',
-      kind: 'execute',
-      status: 'pending',
-      rawInput: { CommandLine: 'sleep 600' }
+    chat.toolCall(`${childId}:cmd-1`, 'run_command', 'execute', 'pending', {
+      CommandLine: 'sleep 600'
     })
-    await chat.waitForToolCall(`${childId}:cmd-1`)
-    chat.notify({
-      sessionUpdate: 'tool_call_update',
-      toolCallId: `${childId}:cmd-1`,
-      rawInput: { CommandLine: 'sleep 601' }
-    })
-    await eventually(async () => {
-      const history = await chat.rig.host.history({
-        sessionId: HOST_TEST_SESSION,
-        direction: 'tail'
-      })
-      expect(history).toMatchObject({
-        ok: true,
-        page: {
-          items: expect.arrayContaining([
-            expect.objectContaining({
-              body: expect.objectContaining({
-                kind: 'tool-call',
-                callId: `${childId}:cmd-1`,
-                input: { command: 'sleep 601' }
-              })
-            })
-          ])
-        }
-      })
+    await chat.waitForItem({ kind: 'tool-call', callId: `${childId}:cmd-1` })
+    chat.toolUpdate(`${childId}:cmd-1`, { rawInput: { CommandLine: 'sleep 601' } })
+    await chat.waitForItem({
+      kind: 'tool-call',
+      callId: `${childId}:cmd-1`,
+      input: { command: 'sleep 601' }
     })
     expect(await chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBeUndefined()
 
     // Once approved (in_progress without repeating kind), the child command protects the parent.
-    chat.notify({
-      sessionUpdate: 'tool_call_update',
-      toolCallId: `${childId}:cmd-1`,
-      status: 'in_progress'
-    })
+    chat.toolUpdate(`${childId}:cmd-1`, { status: 'in_progress' })
     await vi.waitFor(async () =>
       expect(await chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBe('busy')
     )
@@ -374,16 +267,12 @@ describe('Antigravity ACP idle confirmation', () => {
     // Heavy churn from distinct unregistered child IDs must never evict a registered child's call.
     for (let i = 0; i < 130; i += 1) {
       const orphanId = `00000000-0000-0000-0000-${String(i).padStart(12, '0')}`
-      chat.notify({
-        sessionUpdate: 'tool_call',
-        toolCallId: `${orphanId}:sched`,
-        name: 'schedule',
-        title: 'Run schedule',
-        kind: 'other',
-        status: 'in_progress'
-      })
+      chat.toolCall(`${orphanId}:sched`, 'schedule', 'other', 'in_progress')
     }
-    await chat.waitForToolCall('00000000-0000-0000-0000-000000000129:sched')
+    await chat.waitForItem({
+      kind: 'tool-call',
+      callId: '00000000-0000-0000-0000-000000000129:sched'
+    })
     expect(await chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBe('busy')
 
     // Cancelling an unrelated root prompt (e.g. permission-card Cancel) must not drop protection
@@ -405,12 +294,7 @@ describe('Antigravity ACP idle confirmation', () => {
     expect(chat.adapter.hasOwnedAcquisition(HOST_TEST_SESSION)).toBe(true)
 
     // Ending the child clears any orphaned active child call so it never pins the parent.
-    chat.agent.notify('antigravity/session/child_update', {
-      type: 'status',
-      rootSessionId: SESSION,
-      childSessionId: childId,
-      state: 'completed'
-    })
+    chat.childStatus(childId, 'completed')
     await vi.waitFor(() => expect(chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBeUndefined())
     await chat.rig.host.releaseIdleSession(HOST_TEST_SESSION, true)
     expect(chat.adapter.hasOwnedAcquisition(HOST_TEST_SESSION)).toBe(false)
