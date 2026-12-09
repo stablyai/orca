@@ -5,6 +5,7 @@ import {
   rankWorktreeStatus
 } from './worktree-status-rollup'
 import { liveAgentStatusOf } from '../../sidebar-list/feed-facts/workspace-activity-facts'
+import { AGENT_STATUS_STALE_AFTER_MS } from '../../agent-status/contracts/agent-status-freshness'
 import { botOthersWorkScope, readersWorktreeStatus } from '../../bots/bot-others-work'
 
 describe('worktree status rollup with OSC 7501 program-status attention', () => {
@@ -63,7 +64,7 @@ describe('worktree status rollup with OSC 7501 program-status attention', () => 
     ).toBe('working')
   })
 
-  it('preserves programStatus attention for the reader in readersWorktreeStatus', () => {
+  it('preserves programStatus attention for fresh reader rows while ignoring stale or unconfirmed rows', () => {
     const scope = botOthersWorkScope({
       chatIds: [],
       paneKeys: ['hers'],
@@ -71,19 +72,56 @@ describe('worktree status rollup with OSC 7501 program-status attention', () => 
       workspaces: [],
       automationIds: []
     })
+    const now = AGENT_STATUS_STALE_AFTER_MS + 10_000
+    const staleAt = now - AGENT_STATUS_STALE_AFTER_MS - 1
     expect(
       readersWorktreeStatus(
         [
           {
             paneKey: 'mine',
             state: 'working',
-            programStatus: { state: 'blocked', kind: 'permission', observedAt: 1_000 }
+            updatedAt: now,
+            programStatus: { state: 'blocked', kind: 'permission', observedAt: now }
           },
-          { paneKey: 'hers', state: 'working' }
+          { paneKey: 'hers', state: 'working', updatedAt: now }
         ],
         scope,
-        'active'
+        'active',
+        now
       )
     ).toBe('permission')
+    expect(
+      readersWorktreeStatus(
+        [
+          {
+            paneKey: 'mine',
+            state: 'working',
+            updatedAt: staleAt,
+            programStatus: { state: 'blocked', kind: 'permission', observedAt: staleAt }
+          },
+          { paneKey: 'hers', state: 'working', updatedAt: now }
+        ],
+        scope,
+        'active',
+        now
+      )
+    ).toBe('active')
+    expect(
+      readersWorktreeStatus(
+        [
+          {
+            paneKey: 'mine',
+            state: 'working',
+            updatedAt: now,
+            restoredUnconfirmed: true,
+            programStatus: { state: 'blocked', kind: 'permission', observedAt: now }
+          },
+          { paneKey: 'hers', state: 'working', updatedAt: now }
+        ],
+        scope,
+        'active',
+        now
+      )
+    ).toBe('active')
   })
 })
