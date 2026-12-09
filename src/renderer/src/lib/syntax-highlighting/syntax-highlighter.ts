@@ -1,6 +1,7 @@
 import type { Grammar } from 'shiki/core'
 import type { StateStack } from 'shiki/textmate'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
+import type { SyntaxColorScheme } from './syntax-color-scheme'
 import {
   COLD_GRAMMAR_LINE_ATTEMPTS,
   createTextMateCore,
@@ -13,11 +14,9 @@ export type SyntaxToken = {
   content: string
   offset: number
   /** Undefined where the theme uses its default text color, so the surface's own color shows. */
-  light: string | undefined
-  dark: string | undefined
-  /** `SYNTAX_FONT_STYLE` bits; each theme formats on its own. */
-  lightFontStyle: number
-  darkFontStyle: number
+  color: string | undefined
+  /** `SYNTAX_FONT_STYLE` bits. */
+  fontStyle: number
 }
 
 export const SYNTAX_FONT_STYLE = { italic: 1, bold: 2, underline: 4, strikethrough: 8 } as const
@@ -38,9 +37,10 @@ export type SyntaxHighlightResult = {
   outcome: SyntaxHighlightOutcome
 }
 
-/** Continue code after state’s previous text, producing both VS Code Light+/Dark+ token styles. */
+/** Continue code after state’s previous text, producing token styles for the active scheme. */
 export type SyntaxHighlighter = (
   code: string,
+  theme: SyntaxColorScheme,
   state?: SyntaxHighlightState
 ) => SyntaxHighlightResult
 
@@ -53,17 +53,16 @@ const LOAD_RETRY_DELAY_MS = 2000
 // Arbitrary fence labels must not grow the table without limit.
 const MAX_PENDING_LANGUAGES = 256
 
-type ThemeStacks = { light: StateStack; dark: StateStack }
-
 class ResumeState {
-  /** `stacks` is null once the document degraded; it never resumes coloring after that. */
+  /** `stack` is null once the document degraded; it never resumes coloring after that. */
   constructor(
     readonly grammar: Grammar | null,
-    readonly stacks: ThemeStacks | null
+    readonly theme: SyntaxColorScheme | null,
+    readonly stack: StateStack | null
   ) {}
 }
 
-const DEGRADED = new ResumeState(null, null)
+const DEGRADED = new ResumeState(null, null, null)
 
 type PendingLanguage =
   | { status: 'loading'; promise: Promise<SyntaxLanguageStatus>; attempts: number }
@@ -95,10 +94,8 @@ function plainLine(line: string, offset: number): SyntaxToken[] {
         {
           content: line,
           offset,
-          light: undefined,
-          dark: undefined,
-          lightFontStyle: 0,
-          darkFontStyle: 0
+          color: undefined,
+          fontStyle: 0
         }
       ]
     : []
@@ -162,38 +159,34 @@ function tokenizeWithTheme(
   return { tokens, stack }
 }
 
-/** Splits the line wherever either theme starts a token, so each piece carries both themes. */
-function mergeThemeTokens(
-  line: string,
-  offset: number,
-  light: ThemeTokens,
-  dark: ThemeTokens
-): SyntaxToken[] {
+function toSyntaxTokens(line: string, offset: number, themed: ThemeTokens): SyntaxToken[] {
+  if (!line) {
+    return []
+  }
+  if (themed.starts.length === 0) {
+    return plainLine(line, offset)
+  }
   const tokens: SyntaxToken[] = []
-  let lightIndex = 0
-  let darkIndex = 0
-  let start = 0
-  while (start < line.length) {
-    while (lightIndex + 1 < light.starts.length && light.starts[lightIndex + 1] <= start) {
-      lightIndex += 1
+  if (themed.starts[0] > 0) {
+    tokens.push({
+      content: line.slice(0, themed.starts[0]),
+      offset,
+      color: undefined,
+      fontStyle: 0
+    })
+  }
+  for (let index = 0; index < themed.starts.length; index += 1) {
+    const start = themed.starts[index]
+    const end = themed.starts[index + 1] ?? line.length
+    if (end <= start) {
+      continue
     }
-    while (darkIndex + 1 < dark.starts.length && dark.starts[darkIndex + 1] <= start) {
-      darkIndex += 1
-    }
-    const end = Math.min(
-      light.starts[lightIndex + 1] ?? line.length,
-      dark.starts[darkIndex + 1] ?? line.length,
-      line.length
-    )
     tokens.push({
       content: line.slice(start, end),
       offset: offset + start,
-      light: light.colors[lightIndex],
-      dark: dark.colors[darkIndex],
-      lightFontStyle: light.styles[lightIndex] ?? 0,
-      darkFontStyle: dark.styles[darkIndex] ?? 0
+      color: themed.colors[index],
+      fontStyle: themed.styles[index] ?? 0
     })
-    start = end
   }
   return tokens
 }
@@ -202,45 +195,37 @@ function createSyntaxHighlighter(
   highlighter: TextMateCore,
   grammarName: string
 ): SyntaxHighlighter {
-  return (code, state) => {
-    if (state && !state.stacks) {
+  return (code, theme, state) => {
+    if (state && !state.stack) {
       return plainResult(code, 'degraded')
     }
     try {
       const grammar = highlighter.core.getLanguage(grammarName)
       // Loading embedded languages rebuilds parent grammars, invalidating their old states.
-      if (state && state.grammar !== grammar) {
+      if (state && (state.grammar !== grammar || state.theme !== theme)) {
         return plainResult(code, 'degraded')
       }
       const lines = splitLines(code)
       const text = lines.map(({ line }) => line)
       const { INITIAL } = highlighter.textmate
-      const light = tokenizeWithTheme(
+      const themed = tokenizeWithTheme(
         highlighter,
         grammar,
-        THEMES.light,
+        THEMES[theme],
         text,
-        state?.stacks?.light ?? INITIAL
+        state?.stack ?? INITIAL
       )
-      // A line Light+ gave up on stays plain, so Dark+ need not try it.
-      const dark = tokenizeWithTheme(
-        highlighter,
-        grammar,
-        THEMES.dark,
-        text.slice(0, light.tokens.length),
-        state?.stacks?.dark ?? INITIAL
-      )
-      const complete = Math.min(light.tokens.length, dark.tokens.length)
+      const complete = themed.tokens.length
       const tokens = lines.map(({ line, offset }, index) =>
         index < complete
-          ? mergeThemeTokens(line, offset, light.tokens[index], dark.tokens[index])
+          ? toSyntaxTokens(line, offset, themed.tokens[index])
           : plainLine(line, offset)
       )
       return complete < lines.length
         ? { lines: tokens, state: DEGRADED, outcome: 'degraded' }
         : {
             lines: tokens,
-            state: new ResumeState(grammar, { light: light.stack, dark: dark.stack }),
+            state: new ResumeState(grammar, theme, themed.stack),
             outcome: 'ok'
           }
     } catch {

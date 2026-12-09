@@ -25,6 +25,7 @@ const STANDALONE_COMMON_FILES: readonly string[] = [
   'codex-project-trust-worker-entry.js',
   'codex-history-disk-usage-worker-entry.js',
   'codex-account-copies-worker-entry.js',
+  'github-cache-writer-worker-entry.js',
   'codex-rollout-history-references-worker-entry.js',
   'orchestration-reader-entry.js',
   'port-scan-command-worker-entry.js',

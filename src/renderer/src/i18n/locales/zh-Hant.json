@@ -113,25 +113,7 @@
       "sectionTitle": "已移至 WSL 主機 ({{count}})",
       "hide": "從此清單隱藏",
       "hiddenToast": "已從此清單隱藏 {{name}}",
-      "hiddenToastDescription": "「重新在這台電腦上使用」仍在 {{distro}} 主機下的選單中。",
-      "useHere": "重新在這台電腦上使用",
-      "useHereTitle": "要重新在這台電腦上使用 {{name}} 嗎？",
-      "useHereDescription": "Orca 會依照移動前的狀態在這裡開啟此專案。你的程式碼不受影響：它從未移動。移動後在 {{distro}} 主機上所做的變更（例如新分頁和聊天）會留在主機上，不會帶回來。與它一起移動的專案也會一起回來。在你於 {{distro}} 主機上將其移除之前，專案也會一直保留在那裡。此視窗將重新載入。",
-      "useHereConfirm": "在這台電腦上使用",
-      "useHereSuperseded": "之後一次移至 {{distro}} 主機的操作包含此專案。請先將那次移動帶回。",
-      "useHereRefusedTitle": "目前還無法在這裡使用 {{name}}",
-      "useHereRefusedOk": "確定",
-      "useHereSupersededBy": "{{names}} 在此專案之後移至 {{distro}} 主機。請先重新在這台電腦上使用它們，再處理此專案。",
-      "useHereMoveRunning": "移至 {{distro}} 主機的操作仍在進行。請在其結束後再試一次。",
-      "useHereHostKeptForPeers": "{{project}} 已移至 {{distro}} 主機，該主機仍在為另一個 Orca 執行。重新新增該主機，即可在這裡再次使用它。",
-      "useHereHostUnreachable": "{{distro}} 主機沒有回應，Orca 無法停止其上的此專案副本，其代理程式可能仍在執行。請在設定中連線或移除該主機，然後再試一次。",
-      "useHereHostStillRunning": "{{distro}} 主機上的此專案副本仍有終端機在執行，其代理程式可能會執行兩次。請稍候再試一次。",
-      "useHereHostTerminalsAsleep": "它在 {{distro}} 主機上的終端機已進入休眠。開啟該專案即可恢復。",
-      "useHereFailed": "無法將此專案帶回這台電腦。",
-      "useHereHostRemovalPending": "{{distro}} 主機仍在移除中，因此 Orca 不會變動它。請在設定中完成移除，然後再試一次。",
-      "useHereHostAutomations": "Orca 無法關閉此專案在 {{distro}} 主機上的自動化，它們可能會執行兩次。請在設定中連線該主機，然後再試一次。",
-      "useHereUnsavedTitle": "請先儲存檔案",
-      "useHereUnsavedDescription": "將 {{name}} 帶回會重新載入此視窗。請先儲存或關閉以下檔案：{{files}}",
+      "hiddenToastStillOnHost": "它仍列在 {{distro}} 主機下。",
       "automationRunsOnHost": "在 {{distro}} 主機上執行",
       "quitDuringMoveTitle": "要在專案移動期間結束嗎？",
       "quitDuringMoveDescription": "有專案正在移至其 WSL 主機。仍要結束嗎？下次啟動時會復原此次移動。",
@@ -295,7 +277,6 @@
     "googleCookieClear": {
       "signInKeyword": "登入",
       "unavailable": "所選主機上的此設定檔無法使用。",
-      "explanation": "Google 會將登入狀態綁定在登入時所用的瀏覽器上，因此 Orca 不會從其他瀏覽器匯入 Google Cookie。如果 Google 卡在錯誤的帳戶，或反覆讓你登出，請清除目前設定檔中的 Google Cookie，然後在 Orca 中重新登入 Google。其他網站仍保持登入狀態。",
       "action": "清除 Google Cookie…",
       "confirmTitle": "要清除「{{profile}}」中的 Google Cookie 嗎？",
       "confirmDescription": "此設定檔在 Orca 瀏覽器中將登出 Google，其他網站仍保持登入狀態。",
@@ -1584,7 +1565,6 @@
       "description": "你的 AI 隊友，有名字、有記憶，也有自動化。",
       "slackConnected": "已連線",
       "permissionSameAsChats": "與聊天相同",
-      "permissionSameAsChatsDescription": "如同任何新聊天，依你的聊天權限設定開始。",
       "enable": "啟用機器人",
       "enableDescription": "在這台電腦上顯示機器人（包含你伺服器上的機器人），並讓這台電腦的機器人接收訊息及執行自動化。關閉後會隱藏它們；它們的資料夾、記憶和聊天仍會保留在原處。",
       "slackStatus": {
@@ -5542,7 +5522,8 @@
             "ptyAllocationLimit": "系統無法再分配 pty 裝置。請在 Orca 或其他程式中關閉一些不用的終端機，然後重試。",
             "terminalProcessLimit": "系統無法再啟動終端機行程。請關閉不用的終端機或結束不用的行程，然後重試。",
             "hostTerminalCap": "主機上執行的終端機數量已達到 Orca 允許的上限。請關閉一個不再需要的終端機，然後重試。",
-            "copyErrorDetails": "複製錯誤詳細資訊"
+            "copyErrorDetails": "複製錯誤詳細資訊",
+            "wslBridgeDistroMissing": "此專案的檔案位於該發行版中。若已移除該發行版，請重新安裝或匯入，或從 Orca 移除此專案。"
           },
           "TerminalProcessExitOverlay": {
             "capacityTitle": "已達到 Git Bash 主控台上限",
@@ -9256,12 +9237,6 @@
           "8e636cae25": "已刪除設定檔「{{value0}}」。",
           "796d846483": "沒有匯入 Cookie",
           "c29648fe5b": "目前",
-          "b4c167764d": "已從檔案將 {{value0}} 個 Cookie 匯入到 {{value1}}。",
-          "a3f8c2d1e0b4": "已從 {{value1}} ({{value2}}) 匯入 {{value0}} 個 Cookie 到 {{value3}}。",
-          "b4e9d3f2a1c5": "已從 {{value1}} 匯入 {{value0}} 個 Cookie 到 {{value2}}。",
-          "c5a273a809": "從 {{value0}}",
-          "80bffd32bf": "匯入 Cookie",
-          "bd7d68f138": "從檔案…",
           "removeProfile": "刪除設定檔",
           "removeFailed": "無法刪除設定檔「{{value0}}」。"
         },
@@ -9290,15 +9265,11 @@
           "af8c83ed61": "從 Chrome、Edge 或其他瀏覽器匯入 Cookie，以便代理程式可以重複使用你的登入資訊。",
           "68ea76eb71": "安裝瀏覽器使用技能，以便代理程式可以操作 Orca 的瀏覽器。",
           "96b91c6349": "讓程式設計代理程式透過你的登入資訊來操控此瀏覽器。",
-          "2ea4617e3a": "從 {{value1}}{{value2}} 匯入 {{value0}} Cookie。",
           "2ccfc9cff8": "匯入",
           "0462565413": "重新匯入",
-          "8f2675c2f3": "已從檔案匯入 {{value0}} 個 Cookie。",
-          "5301857d88": "從 {{value0}}",
           "finishSteps": "讓程式設計代理程式使用你的登入狀態操作此瀏覽器。請完成以下步驟。",
           "b3e79d1c51": "匯入瀏覽器 Cookie",
           "507fdae102": "代理程式使用瀏覽器",
-          "4ab048c0b8": "從檔案…",
           "4451b3c0a6": "安裝瀏覽器使用技能"
         },
         "BrowserUseSkillStep": {
@@ -9990,7 +9961,7 @@
           "workerAutoReleaseKeywordRelease": "釋放",
           "coordinatorApprovalsTitle": "允許協調者核准工作代理程式的權限請求",
           "coordinatorApprovalsDescription": "協調者代理程式可以允許工作代理程式的權限請求，並提供理由。你仍會看到「允許」和「拒絕」，以最先給出的答覆為準。",
-          "coordinatorApprovalsDescriptionOnHost": "協調者代理程式可以允許工作代理程式的權限請求，並提供理由。你仍會看到「允許」和「拒絕」，以最先給出的答覆為準。適用於在 {{host}} 上執行的工作代理程式。",
+          "coordinatorApprovalsDescriptionOnHost": "協調者代理程式可以允許工作代理程式的權限請求，並提供理由。你仍會看到「允許」和「拒絕」，以最先給出的答覆為準。適用於 {{host}} 啟動的工作代理程式。",
           "coordinatorApprovalsKeywordApprove": "核准",
           "coordinatorApprovalsKeywordPermission": "權限",
           "8a94078d05": "代理程式編排"
@@ -13084,7 +13055,9 @@
           "runtimeSessionWarning": "{{value0}} 會繼續在目前執行環境中執行。繼續前請等待任務完成或重新啟動終端機。",
           "pendingRuntimeChange": "執行環境變更待處理。套用後，此專案的新工作將使用所選執行環境。",
           "cancel": "取消",
-          "applyRuntimeChange": "套用執行環境變更"
+          "applyRuntimeChange": "套用執行環境變更",
+          "distroMissingUnnamed": "此專案的 WSL 發行版未安裝。請選擇已安裝的發行版，或將此專案切換到 Windows。",
+          "followsGlobalDefault": "此專案遵循「設定 > 專案執行環境」中的預設值。"
         },
         "PrivacyDiagnosticsRows": {
           "5a7cbe069a": "已設定 DO_NOT_TRACK=1，建立和傳送診斷檔案已停用。",
@@ -17871,13 +17844,11 @@
           "b2735221f5": "載入中...",
           "8608ce4cb1": "Markdown 預覽不適用於二進位檔案。",
           "37a0e81fa6": "正在載入預覽...",
-          "8b1a605bae": "該檔案處於衝突狀態，但沒有可編輯的工作樹檔案。",
           "2a512bb46a": "重試",
           "39f018b052": "無法載入檔案",
           "8a0898ae4c": "此檔案的文字差異不可用。",
           "3c6e71df22": "分支比較中此檔案的文字差異不可用。",
-          "6c4f1a8d2e": "檢查詳情不可用。",
-          "resolveConflictGuidance": "重新開啟前，請先在 Git 中解決衝突，或還原其中一方的內容。"
+          "6c4f1a8d2e": "檢查詳情不可用。"
         },
         "EditorPanelHeader": {
           "4157f3cbf3": "開啟 Markdown 預覽",
@@ -18989,14 +18960,7 @@
           },
           "BrowserImportHintButton": {
             "05e675fe96": "隱藏提示",
-            "77351d22f5": "瀏覽器設定",
-            "e0e125e074": "從檔案…",
-            "0c6d254eca": "從 {{value0}}",
-            "244266c122": "匯入…",
-            "e52a955e6f": "你始終可以在「設定」>「瀏覽器」中找到它。",
-            "4f5ffaa6a1": "匯入瀏覽器資料",
-            "02e89014c5": "從 {{value1}}{{value2}} 匯入 {{value0}} 個 Cookie。",
-            "d40d584769": "已從檔案匯入 {{value0}} 個 Cookie。"
+            "4f5ffaa6a1": "匯入瀏覽器資料"
           },
           "BrowserMobileDriverOverlay": {
             "a6914ee43f": "收回",
@@ -20757,7 +20721,10 @@
         "resumedOne": "已恢復 {{name}}",
         "resumedMany_other": "已恢復 {{count}} 個代理程式",
         "needYou_other": "{{count}} 個需要你",
-        "resumedCount_other": "已恢復 {{count}} 個"
+        "resumedCount_other": "已恢復 {{count}} 個",
+        "groupNeedsYou_other": "需要你 · {{count}}",
+        "groupResuming_other": "正在恢復 · {{count}}",
+        "groupStopped_other": "已停止 · {{count}}"
       },
       "RunTargetCombobox": {
         "noWslDistros": "找不到 WSL 發行版",
@@ -22656,6 +22623,8 @@
         "signedIn": "已登入。請重新傳送。",
         "notSent": "未傳送：{{agent}} 尚未登入。",
         "notSignedIn": "{{agent}} 尚未登入。",
+        "notSignedInOnAccount": "{{agent}} 尚未使用「{{account}}」帳戶登入。",
+        "switchedAccountNotSignedIn": "Orca 已將此聊天切換至「{{account}}」帳戶，但該帳戶尚未登入。",
         "opensAntigravitySettings": "開啟「設定 → 帳戶 → Antigravity」",
         "signIn": "登入",
         "signsInClaudeAccount": "登入此 Claude 帳戶",
@@ -23276,11 +23245,11 @@
           "pairedScanStreamClosed": "工作區清理掃描串流已關閉"
         },
         "relativeTime": {
-          "never": "從未",
           "justNow": "剛剛",
           "minutesAgo": "{{value0}} 分鐘前",
           "hoursAgo": "{{value0}} 小時前",
-          "daysAgo": "{{value0}} 天前"
+          "daysAgo": "{{value0}} 天前",
+          "unknown": "活動未知"
         },
         "host": {
           "label": "主機：{{value0}}",
@@ -23317,7 +23286,6 @@
           "updatesAvailable": "有更新。重新整理"
         },
         "row": {
-          "sizeLabel": "大小",
           "reviewLabel": "審查",
           "statusLabel": "狀態",
           "signalsLabel": "訊號",
@@ -23804,9 +23772,6 @@
           "deleteDescription": "刪除會移除工作區及其資料夾。",
           "archive": "封存",
           "delete": "刪除",
-          "matchesCount": "目前有 {{count}} 個工作區符合",
-          "hideMatches": "隱藏",
-          "showMatches": "顯示",
           "merged": "刪除已合併的工作區",
           "mergedDescription": "PR 已合併，且工作區中的所有內容都已包含在其中。",
           "unchanged": "刪除未變更的工作區",
@@ -23818,7 +23783,6 @@
           "orchestrationWorkers": "刪除已釋放的編排工作者工作區",
           "orchestrationWorkersDescription": "編排工作者使用過的工作區，於協調者釋放該工作者後刪除。",
           "inactiveDescription_other": "{{count}} 天沒有活動。",
-          "matchesCount_other": "目前有 {{count}} 個工作區符合",
           "checking": "正在確認哪些工作區符合…",
           "checkFailed": "無法確認哪些工作區符合。"
         },
@@ -23956,8 +23920,7 @@
         },
         "pinAndKeep": {
           "description": "確認後會固定所選的工作區。已固定的工作區在取消固定前不會被自動清理。",
-          "named": "固定並保留 {{name}}",
-          "label": "固定並保留"
+          "named": "固定並保留 {{name}}"
         },
         "chatHistory": {
           "title": "聊天記錄"
@@ -23982,8 +23945,6 @@
         "workspaceCleanup": {
           "title": "工作區清理",
           "description": "僅適用於 {{name}} 的規則。「使用全域」會依循「設定 / 工作區清理」。",
-          "usingGlobal": "使用全域：{{rules}}",
-          "globalDefault": "全域預設：{{rules}}",
           "useGlobal": "使用全域",
           "off": "關閉",
           "custom": "自訂",
@@ -26128,6 +26089,7 @@
       "releaseNotReady": "此裝置尚無可用的較新版本。請稍後再檢查。",
       "updateServerUnreachable": "無法連線至更新伺服器。請稍候幾分鐘再試。",
       "daemonProtocolDowngrade": "此版本使用的終端機服務可能比目前的 Orca 更舊，在此安裝可能會中斷已開啟的終端機和聊天。若仍要使用，請關閉終端機和聊天，結束 Orca，然後從其版本發行頁面手動安裝。",
+      "profileStateRollbackRequired": "此版本早於 SQLite 設定檔儲存。手動安裝前，請結束 Orca，並使用目前的 CLI 為每個設定檔執行「{{command}}」。",
       "channelUnsupportedPlatform": "「{{channel}}」管道僅適用於 macOS 和 Windows。",
       "unsignedDevChannel": "「{{channel}}」管道的版本未簽署。目前版本已簽署，只能安裝由 Orca 發行者簽署的更新。請從版本發行頁面下載並執行一次安裝程式，之後即可正常更新，包括切回穩定版。",
       "linuxPackageMissing": "下載的套件已不在更新快取中。請重新下載更新，或從官方發行版本頁面取得。",
@@ -26286,7 +26248,10 @@
     "compact": {
       "linkedAndUnavailable": "連結的工作樹佔用 {{value0}} · {{value1}} 無法取得",
       "linked": "已連結",
-      "linkedAndScannedCount_other": "連結的工作樹佔用 {{size}} · {{count}} 個工作區"
+      "linkedAndScannedCount_other": "連結的工作樹佔用 {{size}} · {{count}} 個工作區",
+      "rescan": "重新掃描",
+      "notScanned": "未掃描",
+      "scanFailed": "掃描失敗"
     },
     "savedScan": {
       "folderDetailsUnavailable": "過去的掃描記錄不含資料夾詳細資訊。請重新整理以查看此工作區。"
@@ -26410,7 +26375,15 @@
     "unmeasuredTerminals": "未測量的終端機",
     "sharedWithTeammates": "與隊友共享",
     "teammateTerminal": "終端機",
-    "killTeammateTerminal": "強制結束 {{name}} 的終端機。窗格中所有未儲存的工作都會遺失。這無法復原。"
+    "killTeammateTerminal": "強制結束 {{name}} 的終端機。窗格中所有未儲存的工作都會遺失。這無法復原。",
+    "homeFolder": "家目錄",
+    "moreActions": "更多動作",
+    "stale": "已過時",
+    "restartLocalMenu": "重新啟動本機常駐程式…",
+    "noWorkspacesRunning": "沒有執行中的工作區或代理程式",
+    "terminalsWithNoTab_other": "{{count}} 個沒有分頁的終端機",
+    "endTerminalsWithNoTab_other": "結束 {{count}} 個沒有分頁的終端機",
+    "killAllSessionsMenu": "強制結束所有工作階段…"
   },
   "browserExtensions": {
     "permission": {
@@ -26770,6 +26743,32 @@
       "worktreeFolder": "此專案的新工作區設定為建立在 WSL 內。請先在此專案的設定中選擇 Windows 磁碟機上的資料夾。"
     }
   },
+  "wslDriveRuntimeAsk": {
+    "saveFailed": "無法儲存你的選擇，請再試一次。",
+    "notNow": "稍後再說",
+    "global": {
+      "title": "將 Windows 設為預設執行環境",
+      "why": "新專案預設在 WSL 中執行。Orca 將停止支援在 WSL 中為 Windows 磁碟機上的專案執行代理程式，因此新專案應在 Windows 上執行，代理程式可能需要你重新登入。目前使用 WSL 的專案會保留 WSL 及其代理程式登入，直到你逐一做出選擇。",
+      "useWindows": "使用 Windows",
+      "movedWorkspace": "{{name}} 在 {{from}} 中的工作區裡的代理程式將使用 {{to}} 的設定啟動；其終端機仍在 {{from}} 中啟動。",
+      "movedWorkspaceFix": "如果不希望這樣，請先在設定中將該專案設為 Windows 或它自己的發行版。"
+    },
+    "project": {
+      "title": "在 Windows 上執行 {{name}}",
+      "why": "{{name}} 位於 Windows 磁碟機上，卻在 {{distro}} 中執行。Orca 將停止支援這種方式，請改為在 Windows 上執行（建議）。代理程式可能需要你在 Windows 上重新登入。",
+      "cloneOffer": "若要繼續在 {{distro}} 中工作，請改為將存放庫複製到其中。尚未提交的變更不會被複製。",
+      "cloneLater": "若要繼續在 {{distro}} 中工作，請在設定中將其新增為 WSL 主機，然後把存放庫複製到那裡。尚未提交的變更不會被複製。",
+      "review": "{{name}} 中新的終端機和代理程式將在 Windows 上啟動。分頁和工作區保持不變，但在 WSL 中開始的聊天無法在 Windows 上繼續。",
+      "runOnWindows": "在 Windows 上執行",
+      "clone": "複製到 {{distro}}",
+      "confirm": "在 Windows 上執行",
+      "lineEndings": "同時在此存放庫中儲存 core.autocrlf=true，讓 WSL shell 中的 Git 與 Git for Windows 的換行處理一致。",
+      "lineEndingsFailed": "Orca 無法在此存放庫中設定 core.autocrlf。",
+      "otherDistro": "{{name}} 的一個工作區位於 {{otherDistro}} 中。無論你選擇哪一項，它的終端機仍會在 {{otherDistro}} 中啟動。",
+      "wslFolder": "{{name}} 的一部分位於 {{distro}} 中，因此無法整體切換到 Windows。請將其 Windows 磁碟機上的存放庫複製到 {{distro}}，或先從專案中移除該 WSL 資料夾。",
+      "repairOneWay": "修復無法復原：之後這些工作區只能搭配 Git for Windows 使用。"
+    }
+  },
   "wslDriveUnc": {
     "label": "位置",
     "description": "Orca 目前透過 WSL 開啟此專案。請改在 {{drivePath}} 開啟：Git 會在 Windows 上執行，在這裡快得多，終端機與代理程式仍會留在 {{distro}} 中。",
@@ -27016,6 +27015,7 @@
     "preview": {
       "counts": "專案：{{projects}} · 工作區：{{workspaces}} · 終端機：{{terminals}} · 聊天：{{chats}}",
       "whatHappens": "你的檔案會留在原處。終端機會在同一個資料夾中重新啟動；其輸出、殼層歷程記錄和代理程式對話都會保留。",
+      "whyHost": "工作將在 Linux 中、緊鄰你的檔案執行，因此終端機、Git 和檔案變更會更快、更可靠。你的專案不會改變。",
       "projects": "{{distro}} 中的專案",
       "folderBadge": "資料夾",
       "notMoving": "不移動",
@@ -27027,8 +27027,7 @@
       "changed": "先前已移動，之後又被舊版 Orca 在這裡變更。不會再次移動。",
       "chatsStay": "現有聊天會留在這台電腦上。此專案中的新聊天會在 WSL 主機上開始。",
       "browserLoginsConflict": "瀏覽器登入狀態不會轉移，因為主機的瀏覽器設定檔已在使用中。移動後，請在主機的瀏覽器分頁中重新登入。",
-      "browserLoginsNotCarried": "瀏覽器登入狀態不會轉移到此主機。移動後，請在其瀏覽器分頁中重新登入。",
-      "why": "之後工作會在 Linux 中、緊鄰你的檔案執行，因此終端機、Git 和檔案變更會更快、更可靠。你的專案不會改變，也可以隨時用「重新在這台電腦上使用」把任何專案移回來。"
+      "browserLoginsNotCarried": "瀏覽器登入狀態不會轉移到此主機。移動後，請在其瀏覽器分頁中重新登入。"
     },
     "cancel": "取消",
     "progress": {
@@ -27053,7 +27052,6 @@
       "moved": "重新載入此視窗，即可在 {{distro}} 主機下看到這些專案。Orca 會在重新載入前備份未儲存的檔案。",
       "automationsPendingOne": "主機上有一個自動化暫時處於關閉狀態。Orca 會持續要求主機將其重新開啟。",
       "automationsPendingMany": "主機上有 {{n}} 個自動化暫時處於關閉狀態。Orca 會持續要求主機將其重新開啟。",
-      "undoHint": "改變主意了？重新載入後，側邊欄會將這些專案顯示為「已移至 {{distro}} 主機」。在那裡選擇「重新在這台電腦上使用」，即可將它們還原為移動前的狀態。",
       "reset": "移動已停止，所有內容都已還原。這些專案會像之前一樣在這台電腦上運作；已暫停的終端機會在你開啟時重新啟動。",
       "resetReason": "停止原因：{{detail}}",
       "waiting": "此次移動可能已到達 {{distro}} 主機，但主機沒有回應。在主機回應之前，這些專案在這裡會保持唯讀。請在設定中連線該主機，然後再次開啟此對話方塊並開始移動：Orca 會先完成或復原這次移動。",
@@ -27150,6 +27148,24 @@
       "moveAgain": "再次移動",
       "move": "移動",
       "checkAgain": "重新檢查",
+      "moveToHost": "移到主機",
+      "removeHost": "移除主機…",
+      "distroGone": "{{distro}} 已不再安裝，因此移到其主機的專案無法開啟。移除該主機即可將它們從 Orca 中移除，或重新安裝 {{distro}} 以將它們移到新主機。",
+      "distroReplaced": "你的專案移入後，{{distro}} 已被取代或還原。請將專案移到其主機，或從 Orca 中移除該主機。發行版中的內容不會被刪除。",
+      "distroReplacedConnectFailed": "無法連線到 {{distro}} 主機：{{error}}",
+      "distroReplacedUnreachable": "無法連線到 {{distro}}。請啟動它，然後再次選擇「移到主機」。",
+      "notFoundOne": "在新的 {{distro}} 中找不到 1 個專案：{{names}}",
+      "notFoundMany": "在新的 {{distro}} 中找不到 {{n}} 個專案：{{names}}",
+      "removeNotFound": "從 Orca 移除",
+      "notAddedOne": "1 個專案在 {{distro}} 中，但尚未新增到其主機：{{names}}",
+      "notAddedMany": "{{n}} 個專案在 {{distro}} 中，但尚未新增到其主機：{{names}}",
+      "addOnHost": "在主機上新增",
+      "removeNotFoundTitle": "要從 Orca 移除這些專案嗎？",
+      "removeNotFoundBody": "{{names}} 將不再列出，其在此電腦上的唯讀聊天也會一併隱藏。{{distro}} 中與磁碟上的內容都不會刪除。",
+      "cancel": "取消",
+      "distroReplacedFoldersUnreadable": "無法檢查 {{distro}} 中有哪些專案資料夾，因此未移動任何內容。請再次選擇「移至主機」。",
+      "distroReplacedRegistryUnreadable": "無法讀取 Windows 的 WSL 發行版清單，因此未移動任何內容。請再次選擇「移至主機」。",
+      "distroReplacedMoveRunning": "移至 {{distro}} 主機的作業已在進行中。完成後請再次選擇「移至主機」。",
       "deferred": "正在完成移至 {{distro}} 主機的操作：部分終端機仍在忙碌。",
       "stuck": "先前一次移至 {{distro}} 主機的操作尚未完全結束。",
       "declined": "移動已暫停，因為你已將這些專案帶回這台電腦。",
@@ -27176,7 +27192,22 @@
       "notNow": "稍後再說",
       "dontAskAgain": "不要再詢問",
       "choiceFailed": "無法儲存你的選擇。請再試一次。",
-      "choiceBusy": "{{distro}} 忙碌中，無法儲存這個選擇。請稍後再試一次。"
+      "choiceBusy": "{{distro}} 忙碌中，無法儲存這個選擇。請稍後再試一次。",
+      "moveFailed": "無法設定 {{distro}} 主機。"
+    },
+    "removalNotice": {
+      "label": "{{distro}} 中從 Windows 開啟的 WSL 專案",
+      "titleOne": "{{distro}} 中有 1 個專案是從 Windows 開啟的",
+      "titleMany": "{{distro}} 中有 {{n}} 個專案是從 Windows 開啟的",
+      "why": "未來的更新將不再支援從 Windows 開啟 WSL 專案。你的檔案會保留在原處。",
+      "switchOff": "請開啟 WSL 主機，然後把它們移到 {{distro}} 主機。",
+      "declined": "將它們移到 {{distro}} 主機，即可繼續在 Orca 中使用。",
+      "copyCommand": "複製命令",
+      "copied": "已複製命令",
+      "turnOn": "開啟 WSL 主機",
+      "dismiss": "關閉",
+      "wsl1": "{{distro}} 使用 WSL 1，無法執行 Orca 主機。請用 {{command}} 轉換，然後把專案移到它的主機，或從 Orca 中移除。",
+      "checkAgain": "再次檢查"
     }
   },
   "automations": {
@@ -27861,7 +27892,6 @@
         "failedFor": "無法為 {{name}} 產生圖片。",
         "cancel": "取消",
         "cancelRunning": "取消產生",
-        "edit": "編輯描述",
         "signedOut": "{{agent}} 尚未登入。請先登入，然後再試一次。",
         "signIn": "登入",
         "signInAgent": "登入 {{agent}}",
@@ -28243,10 +28273,8 @@
       "hostUpdate": "更新 {{host}} 上的 Orca",
       "hostNoBots": "{{host}} 上的 Orca 尚不支援執行機器人",
       "fromTemplate": "範本",
-      "uploadOrPaste": "<upload>上傳</upload>或貼上",
       "purposeLabel": "身分",
       "purposePlaceholder": "它是誰，負責做什麼",
-      "uploadPasteOrDrop": "或上傳、貼上、拖放你自己的圖片",
       "pasteHint": "使用 {{shortcut}} 貼上圖片",
       "changePicture": "更換圖片",
       "hostNeedsServer": "需要 Orca 伺服器",
@@ -30227,7 +30255,7 @@
       "toolClaudePrepareFailed": "無法在 Claude Code 中準備 {{name}}。請檢查工具設定。",
       "toolNameTaken": "這個機器人已經有名為 {{name}} 的工具。",
       "toolNameTakenByAgent": "你的 {{agent}} 已經有名為 {{name}} 的工具，這個機器人也會取得它。請用 --name 換一個名稱。",
-      "toolNameTakenByCodexStdio": "你的 Codex 已經有名為 {{name}} 的本機工具，所以這個機器人的 {{name}} 無法執行。請重新命名這個機器人的工具。",
+      "toolNameTakenByCodexStdio": "Codex 已經有名為 {{name}} 的工具。請重新命名這個機器人的 {{name}} 工具。",
       "toolNotUpdated": "工具沒有更新。",
       "toolSignInAddressIncomplete": "請貼上登入頁面最後停留的完整位址。",
       "toolSignInAddressWrong": "這不是本次登入結束時的位址。請用「連線」重新開始，登入後貼上瀏覽器顯示的位址。",
