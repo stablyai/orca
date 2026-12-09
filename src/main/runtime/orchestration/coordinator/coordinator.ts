@@ -292,7 +292,8 @@ export class Coordinator {
           nestedWorkerMaxDepth:
             this.runtime.getNestedWorkerMaxDepth?.() ?? NESTED_WORKER_MAX_DEPTH_DEFAULT,
           onLog: this.opts.onLog,
-          onCircuitBroken: (taskId) => this.state.failedTasks.push(taskId)
+          onCircuitBroken: (taskId) => this.state.failedTasks.push(taskId),
+          starter: this.db.getCoordinatorRun(this.state.runId)?.starter_person ?? null
         })
         if (result === 'stale-base-refused') {
           terminals.unshift(targetHandle)

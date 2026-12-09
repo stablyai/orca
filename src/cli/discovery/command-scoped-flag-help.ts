@@ -44,6 +44,9 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     'request-id': '--request-id <id>      The request ID `orca agent send` printed',
     timeout: '--timeout <seconds>    How long to wait (default 60, at most 600)'
   },
+  'emulator gesture': {
+    points: '--points <json>        Touch points JSON (see Notes); also accepted positionally'
+  },
   'extension reload': {
     'extension-id':
       '--extension-id <id>   Installed unpacked extension ID; also accepted positionally',
@@ -136,8 +139,45 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'skills update': {
     force: SKILLS_FORCE_FLAG_HELP
   },
+  'terminal wait': {
+    for: '--for exit|tui-idle    Wait condition to satisfy'
+  },
+  'automations watch-pr': {
+    for: '--for <length>         Deadline this long from now, like 45m, 2h or 1h30m, up to a year (default 2h; not with --by)'
+  },
   'orchestration check': {
     format: '--format               Also render the returned rows as local text'
+  },
+  'orchestration send': {
+    to: '--to <address>         Recipient: run:<id>, dispatch:<id>, bot:<name>, @group, term_..., or orca_session_id:... (workers default to coordinator)',
+    chat: '--chat <id|new>        With --to bot:<name>, land in that chat, or new to start one, which needs --type handoff or --type question (default: Home Chat)',
+    item: '--item <n>             With --to bot:<name>, target the chat owning item <n>; with a finished dispatch, start a follow-up for it',
+    for: '--for <message_id>     With --to dispatch:<id>, link the worker to a question you are directing it to answer',
+    file: '--file <path>          With --to bot:<name> --item <n>, send this file too (repeatable; not with --type status)',
+    on: '--on <server>          Mail a terminal, chat agent or bot:<name> on a paired Orca server (do not use --environment)',
+    'on-client': '--on-client <computer> Mail a bot on a paired computer',
+    run: '--run <run_id>         Run ID when not inferred from caller or recipient',
+    subject: '--subject <text>       Message subject (required)',
+    body: '--body <text>          Message body text',
+    'body-file':
+      '--body-file <path|->   Read message body from a file or stdin (avoids shell quoting)',
+    type: '--type <type>          status (default, except --to bot:<name> without --on or --on-client, which needs an explicit --type handoff, question or status), dispatch, worker_done, merge_ready, escalation, handoff, decision_gate, or question',
+    priority: '--priority <level>     Message priority: normal, high, or urgent',
+    delivery:
+      '--delivery <queue|immediate> Default: queue; immediate refuses busy, held, or settled local workers',
+    'thread-id': '--thread-id <id>       Thread or parent message ID',
+    payload:
+      '--payload <json>       Raw structured payload JSON (prefer --task-id/--dispatch-id/--outcome)',
+    'dispatch-capability': '--dispatch-capability <token> Dispatch capability token (legacy hosts)',
+    outcome: '--outcome <result>     Required with --type worker_done: succeeded or failed'
+  },
+  'orchestration dispatch-show': {
+    from: '--from <handle>        Coordinator handle the --preamble preview names (defaults to this chat or terminal)'
+  },
+  'orchestration worker-start': {
+    for: '--for <message_id>     Link the worker to a question you are starting it to answer',
+    'retry-of':
+      '--retry-of <dispatch_id> Retry a failed Dispatch in its workspace unless --worktree or --terminal is set'
   },
   'orchestration run-show': {
     removed: '--removed              List the Tasks, Dispatches and workers removed from this Run',
@@ -197,6 +237,28 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   download: {
     selector: '--selector <ref>       Element ref or CSS selector of the download link',
     path: '--path <path>          File path to save the download to'
+  },
+  highlight: {
+    selector: '--selector <ref|css>   Element ref or CSS selector to highlight'
+  },
+  'mouse click': {
+    x: '--x <n>                Viewport CSS pixel x coordinate (matches getBoundingClientRect())',
+    y: '--y <n>                Viewport CSS pixel y coordinate (matches getBoundingClientRect())',
+    button: '--button <btn>         Mouse button: left (default), right, or middle'
+  },
+  'mouse move': {
+    x: '--x <n>                Viewport CSS pixel x coordinate (matches getBoundingClientRect())',
+    y: '--y <n>                Viewport CSS pixel y coordinate (matches getBoundingClientRect())'
+  },
+  'mouse down': {
+    x: '--x <n>                Optional viewport CSS pixel x coordinate (requires --y)',
+    y: '--y <n>                Optional viewport CSS pixel y coordinate (requires --x)',
+    button: '--button <btn>         Mouse button: left (default), right, middle, back, or forward'
+  },
+  'mouse up': {
+    x: '--x <n>                Optional viewport CSS pixel x coordinate (requires --y)',
+    y: '--y <n>                Optional viewport CSS pixel y coordinate (requires --x)',
+    button: '--button <btn>         Mouse button: left (default), right, middle, back, or forward'
   }
 }
 

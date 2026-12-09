@@ -139,6 +139,15 @@ export type LayoutFrameFlushBuilds = {
   rebound: readonly string[]
 }
 
+export function hasPatchKeys(patch: Partial<AppState>): boolean {
+  for (const key in patch) {
+    if (Object.hasOwn(patch, key)) {
+      return true
+    }
+  }
+  return false
+}
+
 /** One flush's builds as one store patch: each build reads the store as the one before left it. */
 export function layoutFrameFlushPatch(
   state: AppState,
@@ -148,8 +157,10 @@ export function layoutFrameFlushPatch(
 ): LayoutFrameBuildPatch {
   let patch: LayoutFrameBuildPatch =
     fullBuilt.length > 0 ? fullLayoutFrameBuildPatch(state, cache, fullBuilt, holds) : {}
+  let patchHasKeys = hasPatchKeys(patch)
   if (rebound.length > 0) {
-    let layouts = { ...state, ...patch }.terminalLayoutsByTabId
+    const current = patchHasKeys ? { ...state, ...patch } : state
+    let layouts = current.terminalLayoutsByTabId
     for (const key of rebound) {
       const layout = cache[key]
       const next = layout && terminalLayoutsWithFrameBindings(layouts, key, layout)
@@ -159,19 +170,31 @@ export function layoutFrameFlushPatch(
         workspaceBuilt.push(key)
       }
     }
-    patch = { ...patch, ...terminalLayoutsPatch({ ...state, ...patch }, layouts) }
+    const reboundPatch = terminalLayoutsPatch(current, layouts)
+    if (hasPatchKeys(reboundPatch)) {
+      patch = patchHasKeys ? { ...patch, ...reboundPatch } : reboundPatch
+      patchHasKeys = true
+    }
   }
   if (workspaceBuilt.length > 0) {
-    patch = {
-      ...patch,
-      ...workspaceLayoutFrameBuildPatch({ ...state, ...patch }, cache, workspaceBuilt, holds)
+    const current = patchHasKeys ? { ...state, ...patch } : state
+    const builtPatch = workspaceLayoutFrameBuildPatch(current, cache, workspaceBuilt, holds)
+    if (hasPatchKeys(builtPatch)) {
+      patch = patchHasKeys ? { ...patch, ...builtPatch } : builtPatch
+      patchHasKeys = true
     }
   }
   if (holds.bindsRows) {
     const keys = [...fullBuilt, ...workspaceBuilt, ...rebound]
-    const isHeld = (key: string, tabId: string): boolean =>
-      holds.keepsTerminalLayout(tabId) || holds.held.isTabHeld(key, tabId)
-    patch = { ...patch, ...frameRowLiveBindingsPatch({ ...state, ...patch }, cache, keys, isHeld) }
+    if (keys.length > 0) {
+      const current = patchHasKeys ? { ...state, ...patch } : state
+      const isHeld = (key: string, tabId: string): boolean =>
+        holds.keepsTerminalLayout(tabId) || holds.held.isTabHeld(key, tabId)
+      const boundPatch = frameRowLiveBindingsPatch(current, cache, keys, isHeld)
+      if (hasPatchKeys(boundPatch)) {
+        patch = patchHasKeys ? { ...patch, ...boundPatch } : boundPatch
+      }
+    }
   }
   return patch
 }

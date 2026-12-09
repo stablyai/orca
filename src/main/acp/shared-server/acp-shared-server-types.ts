@@ -1,6 +1,7 @@
 import type { EventEmitter } from 'node:events'
 import type { Readable, Writable } from 'node:stream'
 import type { z } from 'zod'
+import type { AgentSessionRunPlacementLaunch } from '../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type {
   ManagedProviderProcess,
@@ -15,15 +16,18 @@ import type {
   InitializeResponse
 } from '../generated/acp-protocol.generated'
 import type { AcpLaunchGate } from '../launch/acp-launch-gate'
+import type { AcpSharedServerArgsResolver } from '../launch/acp-launch-contract'
 import type { AcpAgentConnectionOptions } from '../process/acp-agent-connection'
 import type { AcpSessionCallOptions } from '../protocol/acp-session-call'
 import type { AcpSharedServer } from './acp-shared-server'
 import type { AcpSharedServerLease } from './acp-shared-server-lease'
+import type { AcpUnroutedFrame } from './acp-shared-server-session-router'
 
 export type AcpSharedServerHost = {
   readonly pid: number | undefined
   readonly spawned: Promise<void>
   readonly closed: boolean
+  readonly loginInvalidated: boolean
   readonly exited: boolean
   readonly hasActiveLeases: boolean
   readonly spawnAbsence: ProviderSpawnAbsence | null
@@ -56,18 +60,14 @@ export type AcpSharedServerHost = {
   ): void
   beginSessionCreate(): void
   endSessionCreate(): void
-  registerSession(
-    sessionId: string,
-    lease: AcpSharedServerLease
-  ): { method: string; params: unknown }[]
+  registerSession(sessionId: string, lease: AcpSharedServerLease): AcpUnroutedFrame[]
   unregisterSession(sessionId: string, lease: AcpSharedServerLease): void
   reserveClosingSession(sessionId: string, lease: AcpSharedServerLease): boolean
   releaseClosingSession(sessionId: string, lease: AcpSharedServerLease): void
   retireIfSolo(lease: AcpSharedServerLease): void
   retireForOrphan(): void
-  drain(): void
+  drain(loginInvalidated?: boolean): void
   retireForUnprovenClose(): Promise<boolean>
-  drainForUnprovenClose(): Promise<boolean>
   waitForStop(): Promise<boolean>
   onLeaseDetached(lease: AcpSharedServerLease): void
   releaseLease(lease: AcpSharedServerLease): void
@@ -94,6 +94,11 @@ export type AcpSharedServerProcess = Pick<
 
 export type SpawnAcpSharedServerProcess = (launch: ProviderProcessLaunch) => AcpSharedServerProcess
 
+export type AcpUnprovenRelayOwner = {
+  onExit: (listener: () => void) => void
+  close: () => Promise<boolean>
+}
+
 export type AcpSharedServerRetireMode = 'guard' | 'drain'
 
 export type AcpSharedServerConfig = {
@@ -104,6 +109,8 @@ export type AcpSharedServerConfig = {
   onStopping?: (server: AcpSharedServer, done: Promise<boolean>) => void
   onDiagnostic?: (message: string) => void
   spawnProcess?: SpawnAcpSharedServerProcess
+  managed?: AcpSharedServerProcess
+  relayPlacement?: Extract<AgentSessionRunPlacementLaunch, { kind: 'relayed' }>
   cleanupTemp?: () => Promise<void>
   handshakeTimeoutMs?: number
   sessionCloseTimeoutMs?: number
@@ -111,11 +118,16 @@ export type AcpSharedServerConfig = {
 
 export type AcpSharedServerOpenInput = {
   launch: ProviderProcessLaunch
+  sessionId?: string
+  credentialStoreKey?: string
   prefixArgs?: readonly string[]
   stripArgs?: readonly string[]
+  resolveArgs?: AcpSharedServerArgsResolver
+  isolatedCwd?: boolean
   options: AcpAgentConnectionOptions
   version?: string
   accountKey?: string
+  refreshAccountKey?: () => Promise<string | undefined>
   authSignature?: string
   loginRevision?: number | (() => number | undefined)
   sharedToolProvider?: string

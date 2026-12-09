@@ -1,5 +1,5 @@
 import type { PaneStartFactOf } from './pane-start-statuses'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type {
   RuntimeSyncWindowGraph,
   RuntimeMobileSessionTabsSnapshot
@@ -10,19 +10,24 @@ import type { BoundTerminal } from './terminal-surface-index'
 import type { WorkspaceViewReport } from '../../view-facts/workspace-view-reports'
 import type { BrowserTabLiveRowFields } from '../../../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
 import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { MainSessionTabRows } from '../../session-tabs/layout/main-session-tab-rows'
 
 export type MainTerminalSurfacesHost = {
-  store: () => Pick<
-    RuntimeStore,
-    'getWorkspaceSessionHostIds' | 'getSettings' | 'getWorkspaceSession'
-  > | null
+  store: () =>
+    | (Pick<RuntimeStore, 'getWorkspaceSessionHostIds' | 'getSettings' | 'getWorkspaceSession'> &
+        Partial<Pick<RuntimeStore, 'onStateWritten'>>)
+    | null
   /** Main's one layout projection. */
   reads: () => WorkspaceLayoutReads
-  homeHostId: (key: string) => ExecutionHostId | null
+  homeHostId: (key: string) => WorkspaceSessionPartitionId | null
+  /** Identity token of the cached worktree listing; a change may alter twin-repo routing. */
+  routeListingToken?: () => unknown
   /** The PTY registry's terminal of that id, or null. */
   registered: (ptyId: string) => BoundTerminal | null
   /** Whether the host certified the terminal exited (not merely disconnected or unverifiable). */
   exited: (ptyId: string) => boolean
+  /** Whether the currently installed graph leaf already exposes `ptyId` as connected and writable. */
+  isLeafBoundToPty?: (tabId: string, leafId: string, ptyId: string) => boolean
   /** Main's start status of a pane, as the layout stream publishes it. */
   paneStartFact: PaneStartFactOf
   /** The graph authority now, when its graph is ready; null otherwise. */
@@ -31,8 +36,12 @@ export type MainTerminalSurfacesHost = {
   publish: (windowId: number, graph: RuntimeSyncWindowGraph) => void
   /** The session.tabs rows the runtime holds, by workspace. */
   heldRows: () => ReadonlyMap<string, RuntimeMobileSessionTabsSnapshot>
-  /** Stores a workspace's rows and pushes them to its subscribers. */
-  replaceHeldRows: (worktreeId: string, next: RuntimeMobileSessionTabsSnapshot) => void
+  /** Stores a workspace's rows and pushes them to its subscribers; returns true when held rows changed. */
+  replaceHeldRows: (
+    worktreeId: string,
+    next: RuntimeMobileSessionTabsSnapshot,
+    projectedOrder?: MainSessionTabRows
+  ) => boolean | void
   /** The rows less every terminal the exit filters retire and every launch draft already sent. */
   fenceRows: (rows: RuntimeMobileSessionTabsSnapshot) => RuntimeMobileSessionTabsSnapshot
   /** Side-effect-free fence read for test-only cache verification. */
@@ -52,4 +61,8 @@ export type MainTerminalSurfacesHost = {
     held: RuntimeMobileSessionTabsSnapshot,
     row: RuntimeMobileSessionBrowserTab
   ) => boolean
+  /** External non-layout row changes since `since`; `dirty === null` means refresh all workspaces. */
+  externalRowChanges?: (
+    since: unknown
+  ) => { cursor: unknown; dirty: ReadonlySet<string> | null } | undefined
 }

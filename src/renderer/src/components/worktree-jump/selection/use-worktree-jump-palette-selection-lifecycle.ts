@@ -56,6 +56,7 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
   previousFocusElementRef,
   skipRestoreFocusRef,
   latestQueryRef,
+  liveQueryRef,
   setQuery,
   setSelectedItemId,
   setExpandedSectionCaps,
@@ -106,15 +107,8 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
           ? document.activeElement
           : null
       skipRestoreFocusRef.current = false
-      // Why: an opener may seed the search, e.g. a plugin's Try it shows its commands.
-      const seededQuery = appState.modalData.query
-      const initialQuery = typeof seededQuery === 'string' ? seededQuery : ''
-      latestQueryRef.current = initialQuery
-      setQuery(initialQuery)
-      setSelectedItemId('')
-      setExpandedSectionCaps({})
+      latestQueryRef.current = liveQueryRef.current
       selectionMovedByUserRef.current = false
-      listRef.current?.scrollTo(0, 0)
     }
     if (!visible && wasVisibleRef.current) {
       setExpandedSectionCaps({})
@@ -134,7 +128,7 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
     browserTabsByWorktree,
     createLookupGuard,
     latestQueryRef,
-    listRef,
+    liveQueryRef,
     preserveCreateLookupOnCloseRef,
     previousActiveTabTypeRef,
     previousBrowserFocusTargetRef,
@@ -144,12 +138,16 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
     recordFeatureInteraction,
     selectionMovedByUserRef,
     setExpandedSectionCaps,
-    setQuery,
-    setSelectedItemId,
     skipRestoreFocusRef,
     visible,
     wasVisibleRef
   ])
+  // Before paint, so a reopen never flashes the list where it was left.
+  useLayoutEffect(() => {
+    if (visible) {
+      listRef.current?.scrollTo(0, 0)
+    }
+  }, [listRef, visible])
   const commandSelectedItemId =
     selectedItemId === CREATE_WORKTREE_ITEM_ID &&
     !selectionMovedByUserRef.current &&

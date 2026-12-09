@@ -1,6 +1,7 @@
 import { readTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import type { PtySpawnSizeSeed } from './spawn-options-assembly'
 import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { AgentSessionClaimedSpawnResult } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -146,7 +147,7 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
   if (input.paneBinding) {
     // A command can exit while its binding saves: its run must already read as this fresh start.
     // Publication records it again; the same incarnation makes that a no-op.
-    if (result.incarnationId) {
+    if (ORCA_LAYOUT_OWNER_IS_MAIN && result.incarnationId) {
       runtime?.noteTerminalSpawnCommit?.(
         { ...result, spawnRequestedAt: state.spawnRequestedAt },
         input.expectedSourceBinding

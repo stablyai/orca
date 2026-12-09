@@ -1,4 +1,5 @@
 import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { omitRecordKeys } from '../../worktrees/teardown/record-key-omission'
 import { setRemoteBrowserPageAudioMuted } from '../hosts/browser-remote-audio-mute'
 
@@ -58,12 +59,16 @@ export function createBrowserAudioActions(
             .catch(rollBack)
           continue
         }
-        void window.api.browser.setPageAudioMuted({
-          browserPageId: page.id,
-          muted,
-          browserTabId: tabId,
-          worktreeId: page.worktreeId
-        })
+        void window.api.browser.setPageAudioMuted(
+          ORCA_LAYOUT_OWNER_IS_MAIN
+            ? {
+                browserPageId: page.id,
+                muted,
+                browserTabId: tabId,
+                worktreeId: page.worktreeId
+              }
+            : { browserPageId: page.id, muted }
+        )
       }
     }
   }

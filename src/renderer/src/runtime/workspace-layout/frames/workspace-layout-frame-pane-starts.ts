@@ -119,11 +119,28 @@ export function showFramePaneStarts(
   cache: Readonly<Record<string, PublishedWorkspaceLayout | undefined>>,
   shown: FramePaneFactsShown
 ): void {
+  if (
+    changed.length === 0 &&
+    shown.starts.size === 0 &&
+    shown.resumeOutcomes.size === 0 &&
+    shown.launchStatuses.size === 0
+  ) {
+    return
+  }
   const state = store.getState()
-  const keysOf = (shownByKey: ShownByKey): string[] => [
-    ...changed,
-    ...[...shownByKey.keys()].filter((key) => !(key in cache))
-  ]
+  const keysOf = (shownByKey: ShownByKey): readonly string[] => {
+    if (shownByKey.size === 0) {
+      return changed
+    }
+    let extra: string[] | null = null
+    for (const key of shownByKey.keys()) {
+      if (!(key in cache)) {
+        extra ??= [...changed]
+        extra.push(key)
+      }
+    }
+    return extra ?? changed
+  }
   const starts = state.terminalPaneStartsByPaneKey
   const nextStarts = paneStartsWithFrames(starts, keysOf(shown.starts), cache, shown.starts)
   const outcomes = state.terminalPaneResumeOutcomesByPaneKey

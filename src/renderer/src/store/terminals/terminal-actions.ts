@@ -205,6 +205,10 @@ export type TerminalActions = {
   isPtyShutdownPending: (ptyId: string) => boolean
   /** Codex also marks its restart notices answered. */
   queuePaneAccountRestarts: (ptyIds: string[], agent: AccountRestartAgent) => void
+  discardPendingPaneAccountRestarts: (
+    agent: AccountRestartAgent,
+    keepPtyIds?: ReadonlySet<string>
+  ) => void
   consumePendingPaneAccountRestart: (ptyId: string) => AccountRestartAgent | null
   markCodexRestartNotices: (
     notices: (Pick<CodexRestartNotice, 'previousAccountLabel' | 'nextAccountLabel'> &

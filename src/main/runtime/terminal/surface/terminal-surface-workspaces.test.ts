@@ -117,4 +117,57 @@ describe('main surfaces when only the whole projection is exact', () => {
     expect(cache.shares(hostIds, [load, load], routes, false)).toBeNull()
     expect(cache.shares(hostIds, [load, null], routes, false)![0]).not.toBe(first[0])
   })
+
+  it('falls back to whole projection when two replaced workspaces gain the same new tab id in one batch', () => {
+    const base = fleet()
+    let load = loadWholePartition(LOCAL_EXECUTION_HOST_ID, base, nameBasedLoadContext())
+    const kept = indexOver(() => load)
+    kept.surfaces()
+
+    // Inject the same new terminal tab id into two workspaces in one partial reload batch.
+    const sharedTabId = 'dup-batch-tab'
+    const makeRow = (ws: string) => ({
+      id: sharedTabId,
+      ptyId: null,
+      worktreeId: ws,
+      title: sharedTabId,
+      defaultTitle: sharedTabId,
+      customTitle: null,
+      color: null,
+      sortOrder: 9,
+      createdAt: 100
+    })
+    const mutated = {
+      ...base,
+      tabsByWorktree: {
+        ...base.tabsByWorktree,
+        [key(3)]: [...base.tabsByWorktree[key(3)]!, makeRow(key(3))],
+        [key(4)]: [...base.tabsByWorktree[key(4)]!, makeRow(key(4))]
+      },
+      terminalLayoutsByTabId: {
+        ...base.terminalLayoutsByTabId,
+        [sharedTabId]: {
+          root: { type: 'leaf' as const, leafId: leaf(990) },
+          activeLeafId: leaf(990),
+          expandedLeafId: null,
+          ptyIdsByLeafId: {}
+        }
+      }
+    }
+    const reloaded = reloadWorkspaces(
+      LOCAL_EXECUTION_HOST_ID,
+      load,
+      mutated,
+      new Set([key(3), key(4)]),
+      nameBasedLoadContext()
+    )
+    expect(reloaded).not.toBeNull()
+    load = reloaded!.load
+
+    const surfaces = kept.surfaces()
+    const fresh = indexOver(() => load).surfaces()
+    expect(surfaces.tabs).toEqual(fresh.tabs)
+    expect(surfaces.leaves).toEqual(fresh.leaves)
+    expect(surfaces.tabs.filter((tab) => tab.tabId === sharedTabId)).toHaveLength(1)
+  })
 })

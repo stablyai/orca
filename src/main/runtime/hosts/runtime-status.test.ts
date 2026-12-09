@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as gitBash from '../../pty/shell-startup/git-bash'
 import {
   BROWSER_CLIENT_PROFILE_SWITCH_RUNTIME_CAPABILITY,
+  BROWSER_FLOATING_WORKSPACE_RUNTIME_CAPABILITY,
   BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY
 } from '../../../shared/browser/runtime/browser-runtime-capabilities'
 import { DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
@@ -12,6 +13,7 @@ import { REMOTE_RUNTIME_SHARED_CONTROL_CAPABILITY } from '../../../shared/remote
 import { installGoogleConnect } from '../../google/google-connect-slot'
 import { installOrcaServerSignIn } from '../../orca-profiles/orca-server-sign-in-slot'
 import { setRuntimeBrowserCommandsFactory } from '../browser/installation/runtime-browser-commands-factory'
+import { setRuntimeDesktopSurface } from '../construction/runtime-desktop-surface'
 import { setDesktopBrowserBridgeHostEnabled } from '../desktop-browser-bridge/desktop-browser-bridge-registry'
 import { OrcaRuntimeService } from '../orca-runtime'
 
@@ -26,6 +28,7 @@ afterEach(() => {
   gitBash.setGitBashAvailabilityCacheForTests(null)
   vi.restoreAllMocks()
   setRuntimeBrowserCommandsFactory(null)
+  setRuntimeDesktopSurface(null)
   installOrcaServerSignIn(null)
   installGoogleConnect(null)
   setDesktopBrowserBridgeHostEnabled(false)
@@ -112,6 +115,7 @@ describe('OrcaRuntimeWithGetStatus capability cache', () => {
     })
     const status = runtime.getStatus()
     expect(status.capabilities).toContain('browser.clientHost.v1')
+    expect(status.capabilities).toContain(BROWSER_FLOATING_WORKSPACE_RUNTIME_CAPABILITY)
     expect(status.capabilities).not.toContain(BROWSER_CLIENT_PROFILE_SWITCH_RUNTIME_CAPABILITY)
     expect(new OrcaRuntimeService(null).getStatus().capabilities).toEqual(status.capabilities)
 
@@ -124,6 +128,7 @@ describe('OrcaRuntimeWithGetStatus capability cache', () => {
     })
     const starting = runtime.getStatus()
     expect(starting.capabilities).toContain('browser.clientHost.v1')
+    expect(starting.capabilities).toContain(BROWSER_FLOATING_WORKSPACE_RUNTIME_CAPABILITY)
     expect(starting.capabilities).not.toContain(BROWSER_CLIENT_PROFILE_SWITCH_RUNTIME_CAPABILITY)
   })
 
@@ -140,5 +145,31 @@ describe('OrcaRuntimeWithGetStatus capability cache', () => {
     const status = runtime.getStatus()
     expect(status.terminalWindowsShell).toBe('powershell.exe')
     expect(status.gitBashAvailable).toBe(false)
+  })
+
+  it('gates browser.floating-workspace.v1 on floatingTerminalEnabled for renderer-backed hosts', () => {
+    setRuntimeDesktopSurface({
+      showNotification: () => false,
+      hasWindow: (id) => id === 1,
+      hasLiveRenderer: (id) => id === 1,
+      sendToWindow: () => true,
+      requestRenderer: () => Promise.reject(new Error('unexpected renderer request'))
+    })
+    let floatingTerminalEnabled = false
+    const store = {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: getStatus() only reads terminalWindowsShell and floatingTerminalEnabled from getSettings().
+      getSettings: () => ({ floatingTerminalEnabled }) as never
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: getStatus() only calls store.getSettings() on the injected RuntimeStore.
+    const runtime = new OrcaRuntimeService(store as never)
+    runtime.attachWindow(1)
+
+    expect(runtime.getStatus().capabilities).not.toContain(
+      BROWSER_FLOATING_WORKSPACE_RUNTIME_CAPABILITY
+    )
+    floatingTerminalEnabled = true
+    expect(runtime.getStatus().capabilities).toContain(
+      BROWSER_FLOATING_WORKSPACE_RUNTIME_CAPABILITY
+    )
   })
 })

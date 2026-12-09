@@ -1,6 +1,6 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { LayoutApplyParams } from '../../rpc-contract/workspace-layout/workspace-layout-params'
 import { applyWorkspaceLayoutRecordChange } from '../published-layout/workspace-layout-records'
 import { readWorkspaceLayoutStreamFrame } from '../published-layout/workspace-layout-stream-frames'
@@ -12,6 +12,10 @@ import {
   type WireSampleRecording
 } from './wire-sample-checks'
 import { recordWireScenario, WIRE_SAMPLE_WORKSPACE } from './wire-sample-scenario.test-fixture'
+
+vi.mock('../layout-owner-switch', () => ({
+  ORCA_LAYOUT_OWNER_IS_MAIN: true
+}))
 
 // Append-only: when today's samples change, record a new directory; never edit a recorded one (README.md).
 const RECORDING = 'after-v1.4.281'

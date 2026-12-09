@@ -100,6 +100,9 @@ export abstract class RuntimeUnmountedSleptAgents extends RuntimeSleptMailboxWak
   }
 
   protected override savedSleptPane(paneKey: string): { handle: string; ptyId: string } | null {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return null
+    }
     this.watchSleepingMail()
     const record = this.sleepingRecords.get(paneKey)
     const pane = parsePaneKey(paneKey)
@@ -111,7 +114,7 @@ export abstract class RuntimeUnmountedSleptAgents extends RuntimeSleptMailboxWak
   }
 
   protected override renamedSleptLeaf(handle: string): RuntimeLeafRecord | undefined {
-    if (this.graphStatus !== 'ready') {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN || this.graphStatus !== 'ready') {
       return undefined
     }
     this.watchSleepingMail()

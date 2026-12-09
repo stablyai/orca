@@ -2,6 +2,7 @@ import { useAppStore } from '@/store'
 import { resolveWindowsShellOverride } from '@/lib/pane-manager/terminal-protocol/windows-pty-compatibility'
 import { notifyTerminalTypingDiscardedBeforeBind } from '../input/terminal-input-not-sent-notice'
 import { terminalShowsReplayedHistory } from '../snapshots/replayed-history-terminals'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import { shouldRetainDisposedPaneSpawn } from './spawn/disposed-spawn-retention'
 import { findColdRestoreResumeSource } from './startup/cold-restore-resume-startup'
@@ -114,10 +115,14 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
       ? {
           keepTypeAheadForNewTerminal: (phase: 'connect' | 'bind') =>
             !paneMayShowOldTerminal(session, phase === 'bind'),
-          // The server marked this pane slept: the terminal its wake binds is its own, not a replacement.
-          keepTypeAheadThroughWake: () =>
-            useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status ===
-            'sleeping'
+          ...(ORCA_LAYOUT_OWNER_IS_MAIN
+            ? {
+                // The server marked this pane slept: the terminal its wake binds is its own, not a replacement.
+                keepTypeAheadThroughWake: () =>
+                  useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status ===
+                  'sleeping'
+              }
+            : {})
         }
       : {}),
     // Why gated: a seed alone arms the transport hold, which would flush ahead of startup work.

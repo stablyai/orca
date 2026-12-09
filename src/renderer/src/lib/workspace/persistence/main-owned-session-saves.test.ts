@@ -7,9 +7,12 @@ import {
   toSshExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import {
+  viewRecordWorkspacesOf,
   windowViewRecordOf,
   type WindowViewRecord
 } from '../../../../../shared/workspace-layout/persistence/window-view-record'
+import { PartitionSaveIndex } from './partition-save-index'
+import { buildWindowViewRecordFromCopy } from './window-view-record-from-copy'
 import {
   GIT_KEY,
   leaf as sessionLeaf
@@ -278,5 +281,180 @@ describe('sparse window saves on a main-owned layout', () => {
     })
     expect(next.view?.workspaces).toEqual([key(3)])
     expect(labels(next.view)).not.toContain('Docs')
+  })
+
+  it('matches full windowViewRecordOf recompute across window-copy saves and edge cases', () => {
+    const prevOracle = process.env.ORCA_LAYOUT_CACHE_ORACLE
+    process.env.ORCA_LAYOUT_CACHE_ORACLE = '1'
+    try {
+      const rig = new SaveRig(localDesktopSession())
+      // Verify the direct copy builder handles clean saves without falling back to null.
+      const cleanIndex = new PartitionSaveIndex()
+      cleanIndex.ensureBuilt(rig.window)
+      const direct = buildWindowViewRecordFromCopy(
+        rig.window,
+        new Set([GIT_KEY]),
+        new Set(['tabGroups', 'terminalLayoutsByTabId', 'tabsByWorktree', 'unifiedTabs']),
+        cleanIndex
+      )
+      expect(direct).not.toBeNull()
+      expect(direct).toEqual(
+        windowViewRecordOf(
+          host,
+          rig.window,
+          [GIT_KEY],
+          new Set(['tabGroups', 'terminalLayoutsByTabId', 'tabsByWorktree', 'unifiedTabs'])
+        )
+      )
+
+      // Every save below is automatically cross-checked against full windowViewRecordOf via ORCA_LAYOUT_CACHE_ORACLE=1.
+      rig.save((w) => (w.tabGroups![GIT_KEY]![0]!.activeTabId = 'tab-shell'), ['tabGroups'])
+      rig.save(
+        (w) => {
+          w.terminalLayoutsByTabId['tab-shell']!.activeLeafId = sessionLeaf(2)
+          w.terminalLayoutsByTabId['tab-shell']!.buffersByLeafId = {
+            [sessionLeaf(2)]: 'copy-scrollback\r\n'
+          }
+        },
+        ['terminalLayoutsByTabId']
+      )
+      rig.save(
+        (w) => {
+          w.tabsByWorktree[GIT_KEY]![0]!.title = 'live-renamed'
+          w.unifiedTabs![GIT_KEY]![0]!.label = 'live-renamed'
+          w.unifiedTabs![GIT_KEY]![0]!.lastFocusedAt = 9_999
+        },
+        ['tabsByWorktree', 'unifiedTabs']
+      )
+      rig.save(
+        (w) => {
+          w.openFilesByWorktree![GIT_KEY]![0]!.dirtyDraftContent = 'unsaved edit'
+        },
+        ['openFilesByWorktree']
+      )
+      rig.save(
+        (w) => {
+          w.browserTabsByWorktree![GIT_KEY]![0]!.title = 'Updated Page'
+          w.browserTabsByWorktree![GIT_KEY]![0]!.url = 'https://example.com/updated'
+        },
+        ['browserTabsByWorktree']
+      )
+      // Locally held tab must still match full recompute.
+      rig.save(
+        (w) => {
+          w.tabsByWorktree[GIT_KEY]!.push({ ...w.tabsByWorktree[GIT_KEY]![0]!, id: 'local-only' })
+          w.unifiedTabs![GIT_KEY]!.push({
+            ...w.unifiedTabs![GIT_KEY]![0]!,
+            id: 'local-only',
+            entityId: 'local-only',
+            groupId: 'group-a'
+          })
+          w.terminalLayoutsByTabId['local-only'] = {
+            root: { type: 'leaf', leafId: sessionLeaf(19) },
+            activeLeafId: sessionLeaf(19),
+            expandedLeafId: null,
+            ptyIdsByLeafId: {}
+          }
+        },
+        ['tabsByWorktree', 'unifiedTabs', 'terminalLayoutsByTabId']
+      )
+      // Reverted slice carrying tabsByWorktree with an empty diff still keeps the index exact.
+      const prevCopy = structuredClone(rig.window)
+      const revertPatch = { fields: {}, entries: {} }
+      const revertResult = entriesWithMainOwnedView(
+        host,
+        { tabsByWorktree: prevCopy.tabsByWorktree },
+        revertPatch
+      )
+      expect(revertResult.view).toBeUndefined()
+      expect(viewRecordWorkspacesOf([prevCopy, rig.window], revertPatch)?.size).toBe(0)
+
+      // Orphaned browser tab and duplicate PTY within one tab both match full recompute.
+      rig.save(
+        (w) => {
+          w.browserTabsByWorktree![GIT_KEY]!.push({
+            ...w.browserTabsByWorktree![GIT_KEY]![0]!,
+            id: 'orphan-browser',
+            title: 'Orphan Page'
+          })
+          w.terminalLayoutsByTabId['tab-shell'] = {
+            root: {
+              type: 'split',
+              direction: 'vertical',
+              ratio: 0.5,
+              first: { type: 'leaf', leafId: sessionLeaf(21) },
+              second: { type: 'leaf', leafId: sessionLeaf(22) }
+            },
+            activeLeafId: sessionLeaf(22),
+            expandedLeafId: null,
+            ptyIdsByLeafId: { [sessionLeaf(21)]: 'dup-pty', [sessionLeaf(22)]: 'dup-pty' },
+            buffersByLeafId: { [sessionLeaf(21)]: 'old-buf', [sessionLeaf(22)]: 'kept-buf' }
+          }
+        },
+        ['browserTabsByWorktree', 'terminalLayoutsByTabId']
+      )
+      expect(rig.lastView?.tabLabels?.[GIT_KEY]).toBeDefined()
+      expect(rig.lastView?.scrollback?.[sessionLeaf(22)]).toEqual({ buffer: 'kept-buf' })
+    } finally {
+      if (prevOracle === undefined) {
+        delete process.env.ORCA_LAYOUT_CACHE_ORACLE
+      } else {
+        process.env.ORCA_LAYOUT_CACHE_ORACLE = prevOracle
+      }
+    }
+  })
+
+  it('bails out on shared rows without duplicating another workspace row facts and ignores workspace order in oracle', () => {
+    const prevOracle = process.env.ORCA_LAYOUT_CACHE_ORACLE
+    process.env.ORCA_LAYOUT_CACHE_ORACLE = '1'
+    try {
+      // Remove fleet's duplicate-leaf pair (w20/w21) so duplicateLeafCount is 0 and only the shared-row guard protects w23.
+      const session = fleet()
+      delete session.tabsByWorktree[key(20)]
+      delete session.tabsByWorktree[key(21)]
+      delete session.unifiedTabs![key(20)]
+      delete session.unifiedTabs![key(21)]
+      delete session.tabGroups![key(20)]
+      delete session.tabGroups![key(21)]
+      delete session.tabGroupLayouts![key(20)]
+      delete session.tabGroupLayouts![key(21)]
+      delete session.terminalLayoutsByTabId.t20
+      delete session.terminalLayoutsByTabId.t21
+
+      const rig = new SaveRig(session)
+      // Saving unifiedTabs on w23 (which also lists w22's row t22) must NOT emit terminalRows for t22.
+      rig.save(
+        (w) => {
+          w.unifiedTabs![key(23)]![0]!.label = 'w23-renamed'
+        },
+        ['unifiedTabs']
+      )
+      expect(rig.lastView?.terminalRows?.t23?.title).toBe('w23-renamed')
+      expect(rig.lastView?.terminalRows?.t22).toBeUndefined()
+
+      // Moving a row across workspaces causes PartitionSaveIndex's rowHomes Set order to differ from
+      // viewRecordWorkspacesOf's key order; the oracle must compare workspaces as an unordered set.
+      rig.save(
+        (w) => {
+          const moved = w.tabsByWorktree[key(1)]![0]!
+          w.tabsByWorktree[key(0)]!.push(moved)
+        },
+        ['tabsByWorktree']
+      )
+      rig.save(
+        (w) => {
+          w.terminalLayoutsByTabId.t1!.activeLeafId = leaf(1)
+          w.terminalLayoutsByTabId.t1!.buffersByLeafId = { [leaf(1)]: 'reordered-homes\r\n' }
+        },
+        ['terminalLayoutsByTabId']
+      )
+      expect(new Set(rig.lastView?.workspaces)).toEqual(new Set([key(0), key(1)]))
+    } finally {
+      if (prevOracle === undefined) {
+        delete process.env.ORCA_LAYOUT_CACHE_ORACLE
+      } else {
+        process.env.ORCA_LAYOUT_CACHE_ORACLE = prevOracle
+      }
+    }
   })
 })

@@ -19,7 +19,6 @@ import type {
   DaemonPtyRouterExitEvent
 } from '../../protocol/daemon-pty-router-events'
 import { DaemonSessionOwnerResolver } from './daemon-session-owner-resolution'
-import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-runtime-state'
 import { DaemonRouterRetirement } from './daemon-router-retirement'
 import { attachOrHold, routeSpawnOrHold } from './daemon-router-newer-daemon-hold'
 import { findLegacySessionOwner } from './daemon-router-legacy-owner'
@@ -114,9 +113,8 @@ export class DaemonPtyRouter implements IPtyProvider {
     }
   }
 
-  requestIdleRetirement(): Promise<DaemonIdleRetirementResult> {
-    return this.retirement.requestIdleRetirement()
-  }
+  requestIdleRetirement: DaemonRouterRetirement['requestIdleRetirement'] = (...args) =>
+    this.retirement.requestIdleRetirement(...args)
 
   releaseIdleRetirementFence(): void {
     this.retirement.releaseFence()
@@ -257,6 +255,10 @@ export class DaemonPtyRouter implements IPtyProvider {
     const processes = await this.ownerResolver.listProcesses(opts)
     this.legacyExitProof.record(this.legacy)
     return processes
+  }
+
+  hasProvenWslPty(id: string, expectedIncarnationId?: string): boolean {
+    return this.ownerResolver.hasProvenWslPty(id, expectedIncarnationId)
   }
 
   private retireExitedLegacy(adapter: DaemonPtyAdapter, error: unknown): ExitedLegacyVerdict {

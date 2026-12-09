@@ -24,9 +24,9 @@ import {
 import { resolveLocalStructuredSessionSnapshotKey } from '../../session-tabs/restoration/mobile-session-structured-alias-merge'
 
 export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh {
-  protected abstract createMobileSessionTabsDelivery(): ReturnType<
-    MobileSessionPublication['createMobileSessionTabsDelivery']
-  >
+  protected abstract createMobileSessionTabsDelivery(
+    ...args: Parameters<MobileSessionPublication['createMobileSessionTabsDelivery']>
+  ): ReturnType<MobileSessionPublication['createMobileSessionTabsDelivery']>
 
   protected abstract emitMobileSessionTabsSnapshotToClient(
     ...args: Parameters<MobileSessionPublication['emitMobileSessionTabsSnapshotToClient']>
@@ -59,7 +59,9 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
     /** Only listeners now showing this top-level tab follow; the caller always does. */
     showingTabId?: string
   ): RuntimeMobileSessionTabsResult {
-    const deliver = this.createMobileSessionTabsDelivery()
+    // The caller's own list (the host's without a caller): only its clients follow this activation.
+    const list = this.sessionTabListOf(clientNavigationId, snapshot.worktree)
+    const deliver = this.createMobileSessionTabsDelivery(list)
     let callerSnapshot: RuntimeMobileSessionTabsResult | null = null
     if (navigationTargetsClients(navigation)) {
       // Follow is live intent; reconnecting devices must not inherit stale navigation.
@@ -71,7 +73,10 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
       const ids = new Set(
         listeners
           .map((subscription) => subscription.clientNavigationId)
-          .filter((id): id is string => Boolean(id))
+          .filter(
+            (id): id is string =>
+              Boolean(id) && this.sessionTabListOf(id, snapshot.worktree) === list
+          )
           .filter(
             (id) =>
               showingTabId === undefined ||
@@ -134,9 +139,7 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
             worktreeId
           )
         : worktreeId
-    const snapshot = await this.getMobileSessionTabsForWorktree(resolvedWorktreeId, undefined, {
-      includeAgentSenders: false
-    })
+    const snapshot = await this.sessionTabListOfClient(resolvedWorktreeId, clientNavigationId)
     const tab = snapshot.tabs.find((candidate) =>
       'sessionId' in surface
         ? candidate.type === 'agent-session' && candidate.sessionId === surface.sessionId
@@ -151,6 +154,7 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
     return true
   }
 
+  /** Of the host's list: a teammate's own list reopens its tabs where they open. */
   reopenClosedMobileSessionTab(worktreeId: string, tabId: string): void {
     this.clientSessionTabSelections.reopenForAllClients(worktreeId, tabId)
   }
@@ -165,9 +169,7 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
       (id) => this.workspaceSessions.tryGetHostId(id),
       worktreeId
     )
-    const snapshot = await this.getMobileSessionTabsForWorktree(resolvedWorktreeId, undefined, {
-      includeAgentSenders: false
-    })
+    const snapshot = await this.sessionTabListOfClient(resolvedWorktreeId, clientNavigationId)
     const tab = snapshot.tabs.find(
       (candidate) => candidate.type === 'agent-session' && candidate.sessionId === sessionId
     )

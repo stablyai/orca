@@ -33,6 +33,9 @@ export function* iterateAgentDraftPasteContentChunks(
     const characterBytes = getUtf8ByteLengthForCodePoint(
       sanitizedEscape ? AGENT_DRAFT_PASTE_INERT_ESCAPE_CODE_POINT : codePoint
     )
+    if (codeUnitLength === 2) {
+      index += 1
+    }
     if (chunk && chunkBytes + characterBytes > safeMaxChunkBytes) {
       yield chunk
       chunk = sanitized
@@ -41,9 +44,6 @@ export function* iterateAgentDraftPasteContentChunks(
     }
     chunk += sanitized
     chunkBytes += characterBytes
-    if (codeUnitLength === 2) {
-      index += 1
-    }
   }
 
   if (chunk) {

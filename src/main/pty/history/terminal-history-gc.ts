@@ -1,3 +1,4 @@
+import { physicalWorkspaceOf } from '../../../shared/workspace/identity/person-workspace-key'
 import { join } from 'node:path'
 import type { Dirent } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
@@ -88,7 +89,7 @@ async function gcScanEntry(
       return
     }
 
-    if (!liveWorktreeIds.has(meta.worktreeId)) {
+    if (!liveWorktreeIds.has(physicalWorkspaceOf(meta.worktreeId))) {
       if (meta.createdAt) {
         const ageMs = now - new Date(meta.createdAt).getTime()
         if (ageMs < GC_MIN_AGE_MS) {

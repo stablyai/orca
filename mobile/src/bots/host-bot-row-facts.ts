@@ -10,6 +10,7 @@ import type {
   BotChatTreeChat
 } from '../../../src/shared/bots/bot-chat-tree'
 import type { BotRowLineInput } from '../../../src/shared/bots/bot-row-line'
+import type { BotOthersWork } from '../../../src/shared/bots/bot-others-work'
 import type { BotSearchRange } from '../../../src/shared/bots/bot-sidebar-search'
 import type { BotSidebarLineNote } from '../../../src/shared/bots/bot-sidebar-chat-groups'
 import type {
@@ -31,8 +32,6 @@ export type MobileBotAvatarSource =
 /** What a bot's row draws over its home folder's row. */
 export type MobileBotRowFacts = {
   botId: string
-  /** Its chats were read: only its live and unread ones list under it, so it has no fold of its own. */
-  listsChats?: true
   avatar: MobileBotAvatarSource
   /** Rolled up with its workspaces, for the bot's own screen. */
   status: BotRowStatus
@@ -44,6 +43,8 @@ export type MobileBotRowFacts = {
   workspaceIds: readonly string[]
   /** New Up next suggestions, counted apart from unread. */
   upNext?: number
+  /** Its work that is someone else's: its line and Needs you count leave those agent rows out. */
+  othersWork?: BotOthersWork
   /** What its line reads beside the home's agent rows: its Chat, its threads' links, its waits. */
   line: Omit<BotRowLineInput<never>, 'paused' | 'rows' | 'now' | 'startingSessionIds'>
   /** The first person asking for access, whom the Needs you line names. */

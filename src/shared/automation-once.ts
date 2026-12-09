@@ -4,13 +4,15 @@ import {
   type AutomationRun
 } from './automations/history/automation-run'
 import type { Automation } from './automations/automation-definition'
+import { groupedBy } from './collections/grouped-by'
 
 /** Absent `by`: it runs only if an event comes, and ends unrun WAIT_EXPIRY_MS after it was made. */
 export type AutomationOnce = { by?: number }
 
-export const WAIT_EXPIRY_MS = 30 * 24 * 60 * 60 * 1000
+const DAY_MS = 24 * 60 * 60 * 1000
+export const WAIT_EXPIRY_MS = 7 * DAY_MS
 /** The furthest a wait's deadline may be from when it was made. */
-export const WAIT_MAX_DEADLINE_MS = WAIT_EXPIRY_MS * 12
+export const WAIT_MAX_DEADLINE_MS = 360 * DAY_MS
 
 /** When the tick takes it: its deadline, or its expiry without one. */
 export function onceDueAt(automation: Pick<Automation, 'once' | 'createdAt'>): number | null {
@@ -20,22 +22,151 @@ export function onceDueAt(automation: Pick<Automation, 'once' | 'createdAt'>): n
   return automation.once.by ?? automation.createdAt + WAIT_EXPIRY_MS
 }
 
-/** A refused or missed occurrence never starts the agent, so it doesn't spend the one run. */
-function claimsTheRun(run: Pick<AutomationRun, 'status'>): boolean {
-  return !run.status.startsWith('skipped_')
-}
+/** Bounded exponential backoff for retrying one-time waits whose agent transiently failed to start. */
+export const ONCE_START_RETRY_DELAYS_MS: readonly number[] = [
+  2 * 60_000,
+  5 * 60_000,
+  15 * 60_000,
+  30 * 60_000
+]
 
-/** Its one run has started; nothing else may start another. */
-export function onceClaimed(runs: readonly Pick<AutomationRun, 'status' | 'trigger'>[]): boolean {
-  return runs.some((run) => run.trigger !== 'manual' && claimsTheRun(run))
-}
+/** Maximum total start attempts (initial attempt + retries) for a one-time wait before stopping. */
+export const ONCE_MAX_START_ATTEMPTS = ONCE_START_RETRY_DELAYS_MS.length + 1
 
-/** Its one run started and has since finished, however it ended. */
-export function onceRunFinished(
-  runs: readonly Pick<AutomationRun, 'status' | 'trigger'>[]
+function isRetryableStartFailure(
+  run: Pick<AutomationRun, 'status' | 'retryableStartFailure'>
 ): boolean {
-  const claimed = runs.filter((run) => run.trigger !== 'manual' && claimsTheRun(run))
-  return claimed.length > 0 && claimed.every((run) => isFinalAutomationRunStatus(run.status))
+  return run.status === 'dispatch_failed' && run.retryableStartFailure === true
+}
+
+/** Whether an existing run on a run-once wait never claimed its run and must not dedupe a retry. */
+export function onceRunAllowsRetryRow(
+  run: Pick<AutomationRun, 'status' | 'retryableStartFailure'>
+): boolean {
+  return run.status === 'skipped_unavailable' || isRetryableStartFailure(run)
+}
+
+/** A refused, missed, or transiently failed-before-start occurrence never starts the agent, so it doesn't spend the one run. */
+function claimsTheRun(run: Pick<AutomationRun, 'status' | 'retryableStartFailure'>): boolean {
+  return !run.status.startsWith('skipped_') && !isRetryableStartFailure(run)
+}
+
+/** Whether a one-time wait already recorded at least one retryable pre-start failure. */
+export function onceHasRetryableStartFailure(
+  runs: readonly Pick<AutomationRun, 'status' | 'trigger' | 'retryableStartFailure'>[]
+): boolean {
+  return runs.some((run) => run.trigger !== 'manual' && isRetryableStartFailure(run))
+}
+
+/** Its one run has started (or exhausted all bounded start retries); nothing else may start another. */
+export function onceClaimed(
+  runs: readonly Pick<AutomationRun, 'status' | 'trigger' | 'retryableStartFailure'>[]
+): boolean {
+  let retryableFailures = 0
+  for (const run of runs) {
+    if (run.trigger === 'manual') {
+      continue
+    }
+    if (claimsTheRun(run)) {
+      return true
+    }
+    if (isRetryableStartFailure(run)) {
+      retryableFailures += 1
+    }
+  }
+  return retryableFailures >= ONCE_MAX_START_ATTEMPTS
+}
+
+export type OnceStartRetryState =
+  | { kind: 'none' }
+  | { kind: 'claimed' }
+  | { kind: 'exhausted' }
+  | { kind: 'waiting'; nextAt: number }
+  | {
+      kind: 'retry'
+      trigger: 'scheduled' | 'event'
+      scheduledFor: number
+      event?: AutomationRun['event']
+    }
+
+/** Pure backoff decision for a one-time wait from persisted runs (zero timers or extra state). */
+export function onceStartRetryState(
+  runs: readonly Pick<
+    AutomationRun,
+    | 'status'
+    | 'trigger'
+    | 'retryableStartFailure'
+    | 'createdAt'
+    | 'startedAt'
+    | 'dispatchedAt'
+    | 'launchedAt'
+    | 'scheduledFor'
+    | 'event'
+  >[],
+  now: number
+): OnceStartRetryState {
+  const failed: (typeof runs)[number][] = []
+  for (const run of runs) {
+    if (run.trigger === 'manual') {
+      continue
+    }
+    if (claimsTheRun(run)) {
+      return { kind: 'claimed' }
+    }
+    if (isRetryableStartFailure(run)) {
+      failed.push(run)
+    }
+  }
+  if (failed.length === 0) {
+    return { kind: 'none' }
+  }
+  if (failed.length >= ONCE_MAX_START_ATTEMPTS) {
+    return { kind: 'exhausted' }
+  }
+  const failAt = (r: (typeof runs)[number]) =>
+    Math.max(r.createdAt, r.startedAt ?? 0, r.dispatchedAt ?? 0, r.launchedAt ?? 0)
+  let latest = failed[0]!
+  let latestAt = failAt(latest)
+  for (let i = 1; i < failed.length; i++) {
+    const candidate = failed[i]!
+    const candidateAt = failAt(candidate)
+    if (candidateAt >= latestAt) {
+      latest = candidate
+      latestAt = candidateAt
+    }
+  }
+  const nextAt = latestAt + ONCE_START_RETRY_DELAYS_MS[failed.length - 1]!
+  if (now < nextAt) {
+    return { kind: 'waiting', nextAt }
+  }
+  return {
+    kind: 'retry',
+    trigger: latest.trigger === 'event' ? 'event' : 'scheduled',
+    scheduledFor: latest.scheduledFor,
+    ...(latest.event ? { event: latest.event } : {})
+  }
+}
+
+/** Its one run started and has since finished, or exhausted all bounded start retries. */
+export function onceRunFinished(
+  runs: readonly Pick<AutomationRun, 'status' | 'trigger' | 'retryableStartFailure'>[]
+): boolean {
+  let retryableFailures = 0
+  const claimed: Pick<AutomationRun, 'status'>[] = []
+  for (const run of runs) {
+    if (run.trigger === 'manual') {
+      continue
+    }
+    if (claimsTheRun(run)) {
+      claimed.push(run)
+    } else if (isRetryableStartFailure(run)) {
+      retryableFailures += 1
+    }
+  }
+  if (claimed.length > 0) {
+    return claimed.every((run) => isFinalAutomationRunStatus(run.status))
+  }
+  return retryableFailures >= ONCE_MAX_START_ATTEMPTS
 }
 
 /** How a wait's run ends it: on its event, or at its deadline. Run now ends nothing. Its Wait over
@@ -62,13 +193,17 @@ export function onceRunEnding(
 /** Its waits still waiting (their one run not started), deadlines first, soonest first. */
 export function pendingWaits<T extends Pick<Automation, 'id' | 'once'>>(
   automations: readonly T[],
-  runs: readonly Pick<AutomationRun, 'automationId' | 'status' | 'trigger'>[]
+  runs:
+    | readonly Pick<AutomationRun, 'automationId' | 'status' | 'trigger'>[]
+    | ReadonlyMap<string, readonly Pick<AutomationRun, 'status' | 'trigger'>[]>
 ): T[] {
-  return automations
-    .filter(
-      (automation) =>
-        automation.once && !onceClaimed(runs.filter((run) => run.automationId === automation.id))
-    )
+  const waiting = automations.filter((automation) => automation.once)
+  if (waiting.length === 0) {
+    return waiting
+  }
+  const runsByAutomation = 'get' in runs ? runs : groupedBy(runs, (run) => run.automationId)
+  return waiting
+    .filter((automation) => !onceClaimed(runsByAutomation.get(automation.id) ?? []))
     .sort((a, b) => waitDueAt(a) - waitDueAt(b))
 }
 

@@ -122,13 +122,13 @@ export class RuntimeAutomationController {
     destination?: AutomationDestination,
     /** Runs after the target resolves, right before the write; a throw refuses it (a plugin
      *  creator that lost its approval meanwhile). */
-    beforeWrite?: () => void
+    beforeWrite?: () => void,
+    pendingOfferBotId?: string
   ): Promise<Automation> {
     const store = this.store
     if (!store?.createAutomation) {
       throw new Error('runtime_unavailable')
     }
-    const createAutomation = store.createAutomation.bind(store)
     const [
       {
         assertAutomationBotAtWrite,
@@ -145,7 +145,7 @@ export class RuntimeAutomationController {
       import('./runtime-automation-run-context'),
       import('./runtime-automation-bot-update')
     ])
-    const bot = requireCreatableAutomationBot(store, input, this.webhooks)
+    const bot = requireCreatableAutomationBot(store, input, this.webhooks, pendingOfferBotId)
     assertThreadReplies(this.takesThreadReplies, input.bot)
     const target = bot
       ? botAutomationTarget(bot)
@@ -158,8 +158,8 @@ export class RuntimeAutomationController {
     const { on: rules, bot: botTarget } = await botAutomationCreateRules(this, bot, input)
     const chosen = destination ?? input.destination
     return await this.webhooks.save(bot && { botId: bot.id }, rules, async (on, id) => {
-      assertAutomationBotAtWrite(store, botTarget)
-      const automation = createAutomation(
+      assertAutomationBotAtWrite(store, botTarget, pendingOfferBotId)
+      const automation = store.createAutomation!(
         {
           creationKey: input.creationKey,
           name: input.name,

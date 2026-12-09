@@ -1,8 +1,12 @@
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import type { NestedWorktreeRemovalApproval } from '../../../shared/worktree/removal/nested-removal'
 import { composeWorktreeId } from '../../../shared/worktree/id'
-import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
+import {
+  keptForCheckoutAtPath,
+  type RemoveWorktreeResult
+} from '../../../shared/worktree/create-types'
 import { assertWorktreeUnlockedForRemoval } from '../../../shared/worktree/removal/removal'
+import { StructuredSessionTeardownRefusedError } from '../../../shared/worktree/removal/structured-session-teardown-refusal'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import {
   containsPath,
@@ -70,6 +74,7 @@ export type NestedPreservedBranches = NonNullable<RemoveWorktreeResult['nestedPr
 export type NestedWorktreeChildrenRemovalResult = {
   preserved: NestedPreservedBranches
   replacementCheckoutAtPath?: true
+  replacementCheckoutUnconfirmed?: true
 }
 
 /** Deletes a plan's nested children deepest-first, stopping at the first failure or replacement checkout. */
@@ -84,7 +89,7 @@ export async function removeNestedWorktreePlanChildren(
     try {
       const result = await removeChild(worktreeId, child)
       if (result.replacementCheckoutAtPath) {
-        return { preserved, replacementCheckoutAtPath: true }
+        return { preserved, ...keptForCheckoutAtPath(result) }
       }
       if (result.preservedBranch) {
         preserved.push({ worktreeId, ...result.preservedBranch })
@@ -111,8 +116,12 @@ export function withNestedPreservedBranches(
   if (preserved.length === 0) {
     return error
   }
-  return new Error(
-    `${error instanceof Error ? error.message : String(error)} Branches kept after nested deletions: ${preserved.map((item) => item.branchName).join(', ')}.`,
-    { cause: error }
-  )
+  const message = `${error instanceof Error ? error.message : String(error)} Branches kept after nested deletions: ${preserved.map((item) => item.branchName).join(', ')}.`
+  // The parent's own gate refused; keep its proof. A child's refusal above stays a plain Error.
+  if (error instanceof StructuredSessionTeardownRefusedError) {
+    return new StructuredSessionTeardownRefusedError(message, error.data.observation, {
+      cause: error
+    })
+  }
+  return new Error(message, { cause: error })
 }

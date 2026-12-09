@@ -120,3 +120,37 @@ it("finds the own open PR behind a stranger's and a newer own closed one", async
   )
   await expect(lookup()).resolves.toMatchObject({ number: 5, state: 'open' })
 })
+
+it("keeps the newer DECLINED PR instead of promoting an older stranger's open fork PR when push source is unknown", async () => {
+  getReviewBranchSource.mockRejectedValue(new Error('no push source'))
+  servePulls(
+    review(9, 'team/repo', 'team/repo', 'DECLINED'),
+    review(5, 'stranger/repo', 'team/repo')
+  )
+  await expect(lookup()).resolves.toMatchObject({ number: 9 })
+})
+
+it("does not fall through to an older stranger's open fork PR behind a newer MERGED PR when push source is unknown", async () => {
+  getReviewBranchSource.mockRejectedValue(new Error('no push source'))
+  servePulls(review(9, 'team/repo', 'team/repo', 'MERGED'), review(5, 'stranger/repo', 'team/repo'))
+  await expect(lookup()).resolves.toBeNull()
+})
+
+it("does not promote an older stranger's open fork PR past a full page when push source is unknown", async () => {
+  getReviewBranchSource.mockRejectedValue(new Error('no push source'))
+  const closed = Array.from({ length: 12 }, (_, index) =>
+    review(20 - index, 'team/repo', 'team/repo', 'DECLINED')
+  )
+  servePulls(...closed, review(5, 'stranger/repo', 'team/repo'))
+  await expect(lookup()).resolves.toMatchObject({ number: 20 })
+})
+
+it("promotes a proven base-repo open PR over an older stranger's open fork PR when push source is unknown", async () => {
+  getReviewBranchSource.mockRejectedValue(new Error('no push source'))
+  servePulls(
+    review(9, 'team/repo', 'team/repo', 'MERGED'),
+    review(7, 'stranger/repo', 'team/repo'),
+    review(5, 'team/repo', 'team/repo')
+  )
+  await expect(lookup()).resolves.toMatchObject({ number: 5, state: 'open' })
+})

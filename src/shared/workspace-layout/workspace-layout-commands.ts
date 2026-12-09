@@ -1,6 +1,7 @@
 // Apply pure layout commands synchronously so runtime arrival order remains authoritative.
 
 import { clientLayoutCommand } from './client-views/workspace-layout-client-command'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from './layout-owner-switch'
 import {
   closeBrowserPage,
   openBrowserPage,
@@ -87,7 +88,7 @@ export function applyLayoutCommand(
     context
   )
   // An unchanged model stays the same object, so callers can tell a no-op from a write.
-  if (!result.ok || result.model === model) {
+  if (!result.ok || (ORCA_LAYOUT_OWNER_IS_MAIN && result.model === model)) {
     return result
   }
   const next = updateLegacyPersistence(model, result.model)

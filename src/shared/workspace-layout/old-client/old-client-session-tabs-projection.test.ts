@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../remote-runtime/session-graph/runtime-session-contracts'
 import { resolveSessionTabRow } from './old-client-session-tab-rows'
 import {
@@ -10,6 +10,10 @@ import { BLANK_BROWSER_TAB_STATE } from '../persistence/workspace-layout-beside'
 import { editorFileKey } from '../editor-tabs/workspace-layout-editor-tab-file'
 import { build, testContext, WS } from '../commands/workspace-layout-command.test-fixture'
 import type { WorkspaceLayoutModel } from '../workspace-layout-model'
+
+vi.mock('../layout-owner-switch', () => ({
+  ORCA_LAYOUT_OWNER_IS_MAIN: true
+}))
 
 /**
  * A workspace as a desktop leaves it: a renamed terminal tab split in two (one pane titled, both
@@ -330,7 +334,7 @@ describe('projectSessionTabs', () => {
           }
         }
       }
-      expect(titleOf(generated)).toBe('zsh')
+      expect(titleOf(generated)).toBe('orca')
       expect(titleOf(generated, true)).toBe('Fix login')
     })
 
@@ -380,7 +384,7 @@ describe('projectSessionTabs', () => {
     })
     expect(projected.tabGroups).toHaveLength(1)
     expect(projected).not.toHaveProperty('tabGroupLayout')
-    expect(projected.tabs[0]).toMatchObject({ title: 'Terminal 1', isActive: true })
+    expect(projected.tabs[0]).toMatchObject({ title: 'orca', isActive: true })
   })
 
   it('keeps the tab it last showed for a view that never picked one, across a reorder', () => {

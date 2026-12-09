@@ -4,6 +4,7 @@ import {
   measureSanitizedUtf8ByteLength
 } from '../../../../shared/terminal/input/agent-draft-paste-chunks'
 import { normalizeTerminalPasteLineEndings } from '../../../../shared/terminal/input/terminal-bracketed-paste-text'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { LaunchedAgentForeground } from '../../terminal/wait/launched-agent-foreground'
@@ -72,6 +73,7 @@ export function pasteStartupDraftInCustody(
   onNotPasted?: () => void
 ): void {
   if (
+    ORCA_LAYOUT_OWNER_IS_MAIN &&
     measureSanitizedUtf8ByteLength(normalizeTerminalPasteLineEndings(draft.content), {
       stopAfterBytes: AGENT_DRAFT_PASTE_MAX_BYTES
     }).exceededLimit
@@ -83,7 +85,9 @@ export function pasteStartupDraftInCustody(
   const target = ptyId ? host.readPty(ptyId) : undefined
   if (!target) {
     console.warn('[worktree-create] agent did not become ready for draft paste')
-    onNotPasted?.()
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      onNotPasted?.()
+    }
     return
   }
   void holdTerminalInputCustody(
@@ -105,7 +109,9 @@ export function pasteStartupDraftInCustody(
       if (!readyPtyId) {
         assertLive()
         console.warn('[worktree-create] agent did not become ready for draft paste')
-        onNotPasted?.()
+        if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+          onNotPasted?.()
+        }
         return
       }
       let finalText = draft.content
@@ -156,18 +162,26 @@ export function pasteStartupDraftInCustody(
           shouldSubmit = false
         }
       }
-      // As the window's own draft paste: neutralised ESC, CR line endings, written in chunks.
-      if (finalText.length > 0) {
-        for (const chunk of iterateAgentDraftPasteContentChunks(finalText)) {
-          host.readiness.write(target.ptyId, chunk, 'launch')
+      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+        // As the window's own draft paste: neutralised ESC, CR line endings, written in chunks.
+        if (finalText.length > 0) {
+          for (const chunk of iterateAgentDraftPasteContentChunks(finalText)) {
+            host.readiness.write(target.ptyId, chunk, 'launch')
+          }
         }
-      }
-      if (shouldSubmit) {
-        host.readiness.write(target.ptyId, '\r', 'launch')
+        if (shouldSubmit) {
+          host.readiness.write(target.ptyId, '\r', 'launch')
+        }
+      } else if (finalText.length > 0 || shouldSubmit) {
+        const payload =
+          finalText.length > 0 ? `\x1b[200~${finalText}\x1b[201~${shouldSubmit ? '\r' : ''}` : '\r'
+        host.readiness.write(target.ptyId, payload, 'launch')
       }
     }
   ).catch((error) => {
     console.warn('[worktree-create] failed to paste startup draft:', error)
-    onNotPasted?.()
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      onNotPasted?.()
+    }
   })
 }

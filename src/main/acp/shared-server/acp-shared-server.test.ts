@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { access, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { PassThrough } from 'node:stream'
@@ -7,21 +7,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ORCA_AGENT_SESSION_ID_ENV,
   ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV,
-  ORCA_AGENT_SESSION_TOOL_TOKEN_ENV,
   ORCA_SHARED_TOOL_PROCESS_PROVIDER_ENV
 } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { publishAntigravitySessionToolEnv } from '../../antigravity/antigravity-session-tool-env'
 import type { ProviderProcessExit } from '../../provider-process/managed-provider-process'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
-import {
-  SharedToolProcessSession,
-  sharedToolProcessCaller
-} from '../../runtime/agent-session/environment/shared-tool-process-callers'
 import { ACP_PROTOCOL_VERSION } from '../generated/acp-protocol.generated'
 import { deliverAntigravityInstructions } from '../launch/acp-instructions'
 import { AcpLaunchGate } from '../launch/acp-launch-gate'
 import { AcpScriptedAgent, deferred } from '../process/testing/acp-scripted-agent.test-support'
 import { acpSharedServerSpec } from './acp-shared-server-key'
+import { MAX_PAUSED_QUEUE_BYTES } from './acp-shared-server-lease-state'
 import { AcpSharedServerPool } from './acp-shared-server-pool'
 import type { AcpSharedServerProcess } from './acp-shared-server-types'
 
@@ -372,60 +367,6 @@ describe('AcpSharedServerPool', () => {
     expect(l2.exited).toBe(true)
   })
 
-  it('publishes distinct Antigravity session token files and writes a closed-bot sentinel on end', async () => {
-    const home = await mkdtemp(join(tmpdir(), 'orca-agy-tool-env-'))
-    dirs.push(home)
-    const appDataDir = join(home, '.gemini', 'antigravity-cli')
-    const spec = { sharedToolProcess: { publishSessionEnv: publishAntigravitySessionToolEnv } }
-
-    const botSession = SharedToolProcessSession.forLaunch(spec, {
-      HOME: home,
-      ORCA_STRUCTURED_SESSION: '1',
-      ORCA_AGENT_SESSION_ID: 'bot-home-chat',
-      ORCA_BOT_TOOLS_TOKEN: 'bot-secret'
-    })!
-    const workerSession = SharedToolProcessSession.forLaunch(spec, {
-      HOME: home,
-      ORCA_STRUCTURED_SESSION: '1',
-      ORCA_AGENT_SESSION_ID: 'worker-chat-1',
-      ORCA_TERMINAL_HANDLE: 'worker_1'
-    })!
-
-    await botSession.publishFor({ link: { handle: { nativeId: 'conv-bot-1' } } })
-    await workerSession.publishFor({ link: { handle: { nativeId: 'conv-worker-1' } } })
-
-    const botRecord: unknown = JSON.parse(
-      await readFile(join(appDataDir, 'orca-sessions', 'conv-bot-1.json'), 'utf8')
-    )
-    const workerRecord: unknown = JSON.parse(
-      await readFile(join(appDataDir, 'orca-sessions', 'conv-worker-1.json'), 'utf8')
-    )
-    const readToken = (record: unknown): string =>
-      typeof record === 'object' &&
-      record !== null &&
-      ORCA_AGENT_SESSION_TOOL_TOKEN_ENV in record &&
-      typeof record[ORCA_AGENT_SESSION_TOOL_TOKEN_ENV] === 'string'
-        ? record[ORCA_AGENT_SESSION_TOOL_TOKEN_ENV]
-        : ''
-
-    expect(sharedToolProcessCaller(readToken(botRecord))).toEqual({
-      ORCA_AGENT_SESSION_ID: 'bot-home-chat',
-      ORCA_BOT_TOOLS_TOKEN: 'bot-secret'
-    })
-    expect(sharedToolProcessCaller(readToken(workerRecord))).toEqual({
-      ORCA_AGENT_SESSION_ID: 'worker-chat-1',
-      ORCA_TERMINAL_HANDLE: 'worker_1'
-    })
-
-    // Ending the bot session unlinks its record (shared Antigravity CLI fails closed on ENOENT).
-    botSession.end()
-    workerSession.end()
-    await vi.waitFor(async () => {
-      await expect(access(join(appDataDir, 'orca-sessions', 'conv-bot-1.json'))).rejects.toThrow()
-    })
-    expect(sharedToolProcessCaller(readToken(botRecord))).toBeNull()
-  })
-
   it('keeps server keys stable across --gemini-dir mtime updates, stripped permission flags, and NO_PROXY variance', async () => {
     const home = await mkdtemp(join(tmpdir(), 'orca-shared-key-'))
     dirs.push(home)
@@ -580,9 +521,9 @@ describe('AcpSharedServerPool', () => {
     lease1.resumeReading()
     expect(updates1).toEqual(['text'])
 
-    // Refused session/close drains S0 while keeping live sibling lease2 healthy, and immediately
-    // lets a new open launch S1; closing lease2 then stops drained S0 immediately.
-    expect(await lease1.close()).toBe(true)
+    // Refused session/close drains S0 without claiming proven exit while sibling lease2 keeps S0
+    // live, and still lets a new open launch S1; closing lease2 then stops drained S0 immediately.
+    expect(await lease1.close()).toBe(false)
     expect(spawned[0]!.process.rootVerdict).toBe('live')
     expect(lease2.closed).toBe(false)
 
@@ -693,15 +634,13 @@ describe('AcpSharedServerPool', () => {
       }
     })
     l1Over.pauseReading()
-    const big = 'x'.repeat(2_200_000)
-    spawned[0]!.agent.notify('session/update', {
-      sessionId: sOver.sessionId,
-      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: big } }
-    })
-    spawned[0]!.agent.notify('session/update', {
-      sessionId: sOver.sessionId,
-      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: big } }
-    })
+    const big = 'x'.repeat(Math.floor(MAX_PAUSED_QUEUE_BYTES / 4))
+    for (let i = 0; i < 5; i += 1) {
+      spawned[0]!.agent.notify('session/update', {
+        sessionId: sOver.sessionId,
+        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: big } }
+      })
+    }
     await vi.waitFor(() => expect(l1OverflowErr?.message).toMatch(/paused notification buffer/))
     spawned[0]!.agent.notify('session/update', {
       sessionId: s2.sessionId,

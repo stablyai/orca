@@ -20,6 +20,7 @@ import { isSshSessionGoneError } from '../host-ownership/ssh-session-gone-verdic
 import { PaneAttachMissError, spawnIpcPty } from './ipc-pty-spawn-request'
 import { rememberLocalPtyEffectiveShell } from './local-pty-effective-shell'
 import { settleAgentLaunchPaneStart } from '@/lib/agent-session/launch/pane/agent-launch-pane-start'
+import { isWindowsCodexRestartKeptRunning } from '@/lib/agent-session/accounts/agent-account-restart-startup'
 import type { IpcPtyTransportOptions, PtyConnectResult, PtyTransport } from '../pty-transport-types'
 
 const SSH_PTY_CONNECTION_MISMATCH_MARKER = 'belongs to SSH connection'
@@ -54,7 +55,11 @@ export async function connectIpcPty(
   if (context.isDestroyed()) {
     return
   }
-  if (options.sessionId && hasPreHandlerPtyExit(options.sessionId)) {
+  if (
+    options.sessionId &&
+    !options.verifyPreHandlerExitIncarnation &&
+    hasPreHandlerPtyExit(options.sessionId)
+  ) {
     context.bind(options.sessionId)
     handlers.registerData(options.sessionId)
     if (context.isDestroyed()) {
@@ -191,7 +196,17 @@ export async function connectIpcPty(
   } catch (error) {
     settleAgentLaunchPaneStart(transportOptions.tabId, transportOptions.leafId, null)
     // The caller already has main's answer for an attach that found nothing.
-    if (context.isDestroyed() || error instanceof PaneAttachMissError) {
+    if (error instanceof PaneAttachMissError) {
+      return
+    }
+    const message =
+      readIpcErrorDetail(error) ?? (error instanceof Error ? error.message : String(error))
+    // The previous PTY was never stopped, so the restart caller must reconnect it instead of
+    // treating this as a terminal error.
+    if (isWindowsCodexRestartKeptRunning(message)) {
+      throw error
+    }
+    if (context.isDestroyed()) {
       return
     }
     return handleConnectError(error, options, context)

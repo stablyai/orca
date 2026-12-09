@@ -7,8 +7,13 @@ import type {
   RuntimeMobileSessionTabMoveResult,
   RuntimeMobileSessionTabsSnapshot
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { LoadedWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import { translateSessionTabMove } from '../../../../shared/workspace-layout/old-client/old-client-method-translation'
 import { resolveSessionTabRow } from '../../../../shared/workspace-layout/old-client/old-client-session-tab-rows'
+import {
+  projectSessionTabs,
+  type ProjectedSessionTabs
+} from '../../../../shared/workspace-layout/old-client/old-client-session-tabs-projection'
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import { OrcaRuntimeWithMainLayoutRenames } from './main-layout-renames'
 import { liveTerminalsOfTab } from '../../session-lifecycle/close/closed-tab-terminal'
@@ -108,6 +113,16 @@ export abstract class OrcaRuntimeWithMainLayoutTabMoves extends OrcaRuntimeWithM
     )
     this.emitMobileSessionTabsSnapshot(stored)
   }
+}
+
+export function projectLoadedSessionTabs(
+  loaded: LoadedWorkspaceLayout,
+  worktreeId: string
+): ProjectedSessionTabs | null {
+  const workspace = loaded.layout.workspaces[worktreeId]
+  return workspace
+    ? projectSessionTabs(worktreeId, workspace, loaded.desktopView, loaded.facts, false)
+    : null
 }
 
 /** The window's no-op split (a group's last tab dropped on itself or its neighbour's facing edge). */

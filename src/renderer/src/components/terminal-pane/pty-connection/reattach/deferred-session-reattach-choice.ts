@@ -14,6 +14,39 @@ import { mainStartsLocalPane } from '../spawn/main-starts-pane'
 import { attachMainStartedPane } from '../attach/main-pane-attach'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
+export function attachExistingLivePanePty(
+  session: ConnectPanePtySession,
+  attachPtyId: string,
+  registerSerializer: boolean
+): void {
+  recordPtyConnectDiagnostic(`pane=${session.pane.id} -> ATTACH detached=${attachPtyId}`)
+  session.allowInitialIdleCacheSeed = false
+  // Report synchronous attach failure and clear its stale binding before fresh spawn, or every remount retries the dead ID.
+  try {
+    session.clearPaneMode2031State()
+    session.clearHiddenOutputRestoreState()
+    const outputCallbacks = session.captureTransportOutputCallbacks(session.reportError, null)
+    session.transport.attach({
+      existingPtyId: attachPtyId,
+      cols: session.cols,
+      rows: session.rows,
+      callbacks: outputCallbacks.callbacks
+    })
+    const attachedPtyId = session.transport.getPtyId() ?? attachPtyId
+    session.bindActivePanePty(attachedPtyId, {
+      updateTabPtyId: 'if-missing',
+      sampleVisibleForegroundAgent: true
+    })
+    if (registerSerializer || isRemoteRuntimePtyId(attachedPtyId)) {
+      session.registerPaneSerializerFor(attachedPtyId)
+    }
+  } catch (err) {
+    session.reportError(err instanceof Error ? err.message : String(err))
+    session.deps.clearTabPtyId(session.deps.tabId, attachPtyId)
+    session.startFreshSpawn()
+  }
+}
+
 export function runDeferredSessionReattachChoice(session: ConnectPanePtySession): void {
   // An explicit replacement owns its startup; saved recovery state must not substitute another agent.
   if (session.pendingReplacedPtyId) {
@@ -117,32 +150,7 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
   } else if (detachedRemoteLeafPtyId || detachedLivePtyId || eagerLivePtyId) {
     // Attach exact mirrored-leaf PTYs or adopt live eager agents; neither should spawn a replacement host tab.
     const attachPtyId = detachedRemoteLeafPtyId ?? detachedLivePtyId ?? eagerLivePtyId!
-    recordPtyConnectDiagnostic(`pane=${session.pane.id} -> ATTACH detached=${attachPtyId}`)
-    session.allowInitialIdleCacheSeed = false
-    // Report synchronous attach failure and clear its stale binding before fresh spawn, or every remount retries the dead ID.
-    try {
-      session.clearPaneMode2031State()
-      session.clearHiddenOutputRestoreState()
-      const outputCallbacks = session.captureTransportOutputCallbacks(session.reportError, null)
-      session.transport.attach({
-        existingPtyId: attachPtyId,
-        cols: session.cols,
-        rows: session.rows,
-        callbacks: outputCallbacks.callbacks
-      })
-      const attachedPtyId = session.transport.getPtyId() ?? attachPtyId
-      session.bindActivePanePty(attachedPtyId, {
-        updateTabPtyId: 'if-missing',
-        sampleVisibleForegroundAgent: true
-      })
-      if (attachPtyId === eagerLivePtyId || isRemoteRuntimePtyId(attachedPtyId)) {
-        session.registerPaneSerializerFor(attachedPtyId)
-      }
-    } catch (err) {
-      session.reportError(err instanceof Error ? err.message : String(err))
-      session.deps.clearTabPtyId(session.deps.tabId, attachPtyId)
-      session.startFreshSpawn()
-    }
+    attachExistingLivePanePty(session, attachPtyId, attachPtyId === eagerLivePtyId)
   } else {
     session.allowInitialIdleCacheSeed = false
     const pendingSpawn = pendingSpawnByPaneKey.get(session.pendingSpawnKey)

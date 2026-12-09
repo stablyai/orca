@@ -56,13 +56,7 @@ function createHost(overrides: Partial<StartupDraftCustodyHost> = {}): {
         return () => listeners.delete(listener)
       },
       readRecentOutput: () => undefined,
-      // Records the byte stream: a paste written in chunks reads as one write.
       write: (ptyId, data, inputKind) => {
-        const last = writes.at(-1)
-        if (last && last.ptyId === ptyId && last.inputKind === inputKind) {
-          last.data += data
-          return
-        }
         writes.push({ ptyId, data, inputKind })
       }
     },

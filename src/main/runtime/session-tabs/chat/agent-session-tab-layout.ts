@@ -1,9 +1,10 @@
 // Persist windowless chat tabs too, so the host layout remains complete.
 
 import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { applyLayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-commands'
-import { loadWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
+import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type { CommandOf } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
@@ -13,7 +14,13 @@ import { randomUUID } from 'node:crypto'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { isReopenedChatTabId } from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
+import {
+  readSavedPartitionLayout,
+  type SavedPartitionCacheOwner
+} from '../../terminal/surface/saved-partition-layout-cache'
 import { resolveChatTabActivation } from './agent-session-tab-identity'
+
+export type { SavedPartitionCacheOwner }
 
 /** Placement in the creating client's host-owned group/tab ids. */
 export type ChatTabPlacement = { groupId?: string; afterTabId?: string }
@@ -112,21 +119,41 @@ export function chatTabLayoutCommand(
 }
 
 export function loadChatTabLayout(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
-  worktreeId: string
+  worktreeId: string,
+  cacheOwner?: SavedPartitionCacheOwner | null
 ) {
-  const loaded = loadWorkspaceLayout(hostId, session, nameBasedLoadContext())
+  const loaded = ORCA_LAYOUT_OWNER_IS_MAIN
+    ? readSavedPartitionLayout(hostId, session, cacheOwner)
+    : loadWorkspaceLayoutWithoutReport(hostId, session, nameBasedLoadContext())
   return { loaded, activeGroupId: loaded.desktopView.activeGroupIdByWorktree?.[worktreeId] }
 }
 
 export function withChatTabChanges(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
   worktreeId: string,
   changes: readonly ChatTabChange[]
 ): WorkspaceSessionState | null {
-  const { loaded, activeGroupId } = loadChatTabLayout(hostId, session, worktreeId)
+  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+    const cached = loadChatTabLayout(hostId, session, worktreeId)
+    if (
+      !changes.some(
+        (change) =>
+          chatTabLayoutCommand(
+            cached.loaded.layout.workspaces[worktreeId],
+            cached.activeGroupId,
+            worktreeId,
+            change
+          ) !== null
+      )
+    ) {
+      return null
+    }
+  }
+  const loaded = loadWorkspaceLayoutWithoutReport(hostId, session, nameBasedLoadContext())
+  const activeGroupId = loaded.desktopView.activeGroupIdByWorktree?.[worktreeId]
   let layout = loaded.layout
   for (const change of changes) {
     for (let step = 0; step < 2; step++) {

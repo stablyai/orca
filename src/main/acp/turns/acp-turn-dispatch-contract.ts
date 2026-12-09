@@ -23,6 +23,8 @@ export type AcpTurnSend = {
   prompt: ContentBlock[]
   requestedAt: number
   adopted?: true
+  /** Synchronous pre-release guard for queued steers whose preconditions can drift while waiting. */
+  rejectBeforeStart?: () => SubmissionRejectionFact | null
 }
 export type AcpSteerMode = 'mail' | 'steer' | 'cancel'
 
@@ -30,6 +32,8 @@ export type AcpStructuredTurnsDeps = {
   connection: Pick<AcpStructuredConnection, 'prompt' | 'cancel' | 'requestExtension'>
   steeringSessionId?: string
   withdrawRequests: () => void
+  /** Withdraw requests the agent abandoned when this prompt answered. */
+  withdrawPromptRequests: (clientMessageId: string) => void
   lane: AcpStructuredLane
   agentName: string
   dialect?: AcpDialect

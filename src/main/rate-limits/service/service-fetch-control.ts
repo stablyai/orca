@@ -1,6 +1,6 @@
-import { RateLimitServiceState } from './service-state'
+import { RateLimitServicePublication } from './service-publication'
 
-export abstract class RateLimitServiceFetchControl extends RateLimitServiceState {
+export abstract class RateLimitServiceFetchControl extends RateLimitServicePublication {
   protected antigravityInFlightAborted = false
 
   protected isAntigravityLaneBusy(): boolean {
@@ -17,6 +17,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServiceState
       !this.codexOnlyFetchQueued &&
       !this.claudeOnlyFetchQueued &&
       !this.grokOnlyFetchQueued &&
+      !this.kimiOnlyFetchQueued &&
       !this.cursorOnlyFetchQueued &&
       !this.copilotOnlyFetchQueued &&
       !this.openCodeGoOnlyFetchQueued &&
@@ -38,6 +39,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServiceState
       this.codexOnlyFetchQueued ||
       this.claudeOnlyFetchQueued ||
       this.grokOnlyFetchQueued ||
+      this.kimiOnlyFetchQueued ||
       this.cursorOnlyFetchQueued ||
       this.copilotOnlyFetchQueued ||
       this.openCodeGoOnlyFetchQueued ||
@@ -111,11 +113,14 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServiceState
     }
     this.activeFetchAbortControllers.clear()
     this.abortAntigravityUsageFetch()
+    this.antigravityTargetUsageReads.abortAll()
   }
 
   protected clearQueuedFetches(): void {
     this.clearSharedQueuedFetches()
     this.antigravityFetchQueued = null
+    this.inactiveClaudeQueuedForce?.deferred.resolve()
+    this.inactiveClaudeQueuedForce = null
   }
 
   protected clearSharedQueuedFetches(): void {
@@ -123,6 +128,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServiceState
     this.codexOnlyFetchQueued = false
     this.claudeOnlyFetchQueued = false
     this.grokOnlyFetchQueued = false
+    this.kimiOnlyFetchQueued = false
     this.cursorOnlyFetchQueued = false
     this.copilotOnlyFetchQueued = false
     this.openCodeGoOnlyFetchQueued = false

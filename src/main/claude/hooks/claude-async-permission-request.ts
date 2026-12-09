@@ -2,13 +2,7 @@ import {
   MANAGED_HOOK_TIMEOUT_SECONDS,
   type HookCommandConfig
 } from '../../agent-hooks/installation/configuration/hook-config-schema'
-
-// Read by the hook script: this entry runs async, so Claude ignores its output and nothing waits on it.
-const ASYNC_FLAG = 'export ORCA_HOOK_ASYNC=1; '
-
-export function unwrapClaudeAsyncPermissionRequest(command: string): string {
-  return command.startsWith(ASYNC_FLAG) ? command.slice(ASYNC_FLAG.length) : command
-}
+import { POSIX_HOOK_ASYNC_FLAG } from '../../agent-hooks/installation/commands/posix-hook-command'
 
 /** A managed PermissionRequest entry the user made async prints `{}` first, never waits for an
  *  answer, and keeps the shared timeout. Only POSIX commands can carry the flag. */
@@ -33,7 +27,7 @@ export function claudeManagedHookForms(
 function asyncForm(hook: HookCommandConfig): HookCommandConfig {
   return {
     ...hook,
-    command: `${ASYNC_FLAG}${hook.command}`,
+    command: `${POSIX_HOOK_ASYNC_FLAG}${hook.command}`,
     timeout: MANAGED_HOOK_TIMEOUT_SECONDS
   }
 }

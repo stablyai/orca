@@ -148,7 +148,8 @@ describe("a group member's request names a chat", () => {
       bot: ranger,
       actor: { kind: 'bot' as const, botId: 'ranger', chatId: RANGER_A1 },
       sessionId: RANGER_A1,
-      source: { kind: 'thread' as const, title: null }
+      source: { kind: 'thread' as const, title: null },
+      actsForAccounts: null
     }
     await commentAsMaker(
       { runtime: mail.runtime, orchestrationCaller: caller(RANGER_A1) },
