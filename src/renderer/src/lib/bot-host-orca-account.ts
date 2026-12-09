@@ -17,7 +17,10 @@ import {
 import { useAppStore } from '@/store'
 import { botHostTarget, type BotRef } from './bot-hosts'
 import { recomputeOn } from './recompute-on'
-import { openBotHostPageOrSay } from './bot-host-page'
+import {
+  botHostUpdateRequiredError,
+  ensureBotHostApprovalPrompt
+} from './bot-host-orca-account-browser'
 import { refreshBotHost } from './bot-host-refresh'
 import { onBotsChanged } from './bots-changed-window-event'
 import { botHostGeneration, onBotHostCameBack } from './bot-host-link-read'
@@ -37,6 +40,8 @@ type HostEntry = {
   signIn: BotHostSignInView
   // The flow this window started; a newer start or a cancel replaces it.
   flowId: string | null
+  // Bumped on start/cancel so a start reply arriving after cancel is cancelled instead of followed.
+  startAttempt: number
 }
 
 // The wait answers when the flow changes; past this a paired call ends and the wait asks again.
@@ -52,7 +57,14 @@ let version = 0
 function entryOf(hostId: ExecutionHostId): HostEntry {
   let entry = hosts.get(hostId)
   if (!entry) {
-    entry = { status: null, settled: false, reading: null, signIn: IDLE, flowId: null }
+    entry = {
+      status: null,
+      settled: false,
+      reading: null,
+      signIn: IDLE,
+      flowId: null,
+      startAttempt: 0
+    }
     hosts.set(hostId, entry)
   }
   return entry
@@ -233,6 +245,7 @@ function setSignIn(hostId: ExecutionHostId, view: BotHostSignInView): void {
  */
 export async function startBotHostSignIn(hostId: ExecutionHostId, bot?: BotRef): Promise<void> {
   const entry = entryOf(hostId)
+  const attempt = ++entry.startAttempt
   const switchAccount = entry.status?.state === 'signed-in'
   setSignIn(hostId, { phase: 'starting' })
   let flow: OrcaAccountSignInStatus
@@ -243,7 +256,17 @@ export async function startBotHostSignIn(hostId: ExecutionHostId, bot?: BotRef):
       { approveInBrowser: true, switchAccount }
     )
   } catch (error) {
-    setSignIn(hostId, { phase: 'failed', error: messageOf(error) })
+    if (entry.startAttempt === attempt) {
+      setSignIn(hostId, { phase: 'failed', error: messageOf(error) })
+    }
+    return
+  }
+  if (entry.startAttempt !== attempt) {
+    if (entry.signIn.phase !== 'starting' && flow.flowId !== entry.flowId) {
+      void callRuntimeRpc(botHostTarget(hostId), 'orcaAccount.signIn.cancel', {
+        flowId: flow.flowId
+      }).catch(() => undefined)
+    }
     return
   }
   entry.flowId = flow.flowId
@@ -275,17 +298,20 @@ async function follow(
       void refreshBotHostOrcaAccount(hostId)
       return
     }
+    if (flow.phase === 'waiting' && flow.prompt && !isOrcaAccountApprovalPrompt(flow.prompt)) {
+      cancelBotHostSignIn(hostId)
+      setSignIn(hostId, { phase: 'failed', error: botHostUpdateRequiredError(hostId) })
+      return
+    }
     if (flow.phase === 'waiting' && isOrcaAccountApprovalPrompt(flow.prompt)) {
-      if (!opened) {
-        opened = true
-        // Only the server's own session: this computer's browser has this computer's logins.
-        if (
-          openBotHostPageOrSay(hostId, flow.prompt.verificationUrl, { bot, local: 'system' }) ===
-          'unrouted'
-        ) {
-          cancelBotHostSignIn(hostId)
-          return
+      const result = ensureBotHostApprovalPrompt(hostId, flow.prompt.verificationUrl, bot, opened)
+      opened = true
+      if (!result.ok) {
+        cancelBotHostSignIn(hostId)
+        if (result.error) {
+          setSignIn(hostId, { phase: 'failed', error: result.error })
         }
+        return
       }
       setSignIn(hostId, { phase: 'waiting', prompt: flow.prompt })
     }
@@ -306,6 +332,7 @@ async function follow(
 /** Stops waiting here and ends the host's flow; the browser page is left as is. */
 export function cancelBotHostSignIn(hostId: ExecutionHostId): void {
   const entry = entryOf(hostId)
+  entry.startAttempt += 1
   const { flowId } = entry
   entry.flowId = null
   setSignIn(hostId, IDLE)
