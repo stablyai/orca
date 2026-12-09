@@ -6,6 +6,7 @@ import {
 } from '../../../shared/keybindings/modifier-double-tap-detector'
 import { normalizeTerminalShortcutPolicy } from '../../../shared/keybindings/effective'
 import { keybindingMatchesAction } from '../../../shared/keybindings/matching'
+import { keyTokenFromInput } from '../../../shared/keybindings/input-key-identities'
 import type { KeybindingMatchOptions, KeybindingOverrides } from '../../../shared/keybindings/types'
 import {
   getWindowShortcutActionId,
@@ -221,11 +222,11 @@ export function installMainWindowShortcutRouting(args: {
     const modForMarkdown = process.platform === 'darwin' ? input.meta : input.control
     if (
       focus.isMarkdownEditorFocused() &&
-      (input.code === 'KeyB' || input.key.toLowerCase() === 'k') &&
+      modForMarkdown &&
       !input.alt &&
       !input.shift &&
       (process.platform === 'darwin' ? !input.control : !input.meta) &&
-      modForMarkdown
+      (input.code === 'KeyB' || keyTokenFromInput(input, process.platform) === 'K')
     ) {
       return
     }

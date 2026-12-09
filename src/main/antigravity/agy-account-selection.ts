@@ -7,7 +7,12 @@ import { getOptionalEmailAccountInlineLabel } from '../../shared/agent-accounts/
 type SelectionChangedListener = (committed: () => boolean) => void
 type Vault = {
   selectedAccountId: string | null
-  accounts: readonly { id: string; email: string | null; displayName?: string }[]
+  accounts: readonly {
+    id: string
+    email: string | null
+    displayName?: string
+    updatedAt?: number
+  }[]
 }
 type Process = { onExit(listener: () => void): void }
 /** Where a launch's preparation left agy's login: on `key`, prepared for `target`; `failure` says
@@ -24,9 +29,11 @@ export class AgyAccountSelection {
   private revision = 0
   private emails = new Map<string, string>()
   private labels = new Map<string, string>()
+  private updatedAts = new Map<string, number>()
   private savedIds = new Set<string>()
   private readonly removedIds = new Set<string>()
   private readVault: (() => Promise<unknown>) | null = null
+  private readingVault: Promise<void> | null = null
   private readonly listeners = new Set<SelectionChangedListener>()
   private readonly processes = new Map<Process, string>()
   private readonly processCounts = new Map<string, number>()
@@ -68,6 +75,13 @@ export class AgyAccountSelection {
         return label ? [[account.id, label]] : []
       })
     )
+    this.updatedAts = new Map(
+      vault.accounts.flatMap((account) =>
+        typeof account.updatedAt === 'number' && Number.isFinite(account.updatedAt)
+          ? [[account.id, account.updatedAt]]
+          : []
+      )
+    )
     const before = this.selected
     this.selected = vault.selectedAccountId
     if (before !== undefined && before !== vault.selectedAccountId) {
@@ -76,6 +90,11 @@ export class AgyAccountSelection {
       this.revision += 1
       this.notify()
     }
+  }
+
+  /** Saved credential timestamp for `accountId`, when noted from the vault. */
+  updatedAt(accountId: string): number | undefined {
+    return this.updatedAts.get(accountId)
   }
 
   /** Marks an account ID as removed while any live tracked invocation still references it. */
@@ -126,8 +145,13 @@ export class AgyAccountSelection {
 
   /** What a start records: the account it launches on. */
   readonly atLaunch = async (): Promise<string> => {
-    if (this.selected === undefined) {
-      await this.readVault?.().catch(() => undefined)
+    if (this.selected === undefined && this.readVault) {
+      this.readingVault ??= this.readVault()
+        .catch(() => undefined)
+        .then(() => {
+          this.readingVault = null
+        })
+      await this.readingVault
     }
     return this.selected ?? NONE
   }
