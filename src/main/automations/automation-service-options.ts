@@ -21,5 +21,6 @@ export type AutomationServiceOptions = {
   terminalObserver?: AutomationRunTerminalObserver
   isHostQuitting?: () => boolean
   onAutomationsChanged?: PublishAutomationsChanged
+  onNextRunChanged?: (automationId: string) => void
   runTerminalRetention?: (service: AutomationService) => RunTerminalRetention
 }
