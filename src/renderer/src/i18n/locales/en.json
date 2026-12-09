@@ -10464,7 +10464,10 @@
             "title": "App rail",
             "description": "Icon bar on the left edge for switching between workspaces and other pages.",
             "copy": "Adds an icon bar to the left of the workspace list. Workspaces, Settings, and Help move onto it, and it stays visible when the list is collapsed.",
-            "toggleLabel": "Toggle app rail"
+            "toggleLabel": "Toggle app rail",
+            "compactTitle": "Compact floating rail",
+            "compactCopy": "When the rail auto-hides, it hugs its icons as a small floating pill centered on the left edge instead of a full-height column, and opens from a wider passive edge zone.",
+            "compactToggleLabel": "Toggle compact floating rail"
           },
           "sharedCodexServers": {
             "title": "Shared Codex servers",
@@ -33952,6 +33955,7 @@
     "activity": "Activity",
     "activityNew": "New activity",
     "autoHide": "Auto-hide rail",
+    "compactFloating": "Compact floating rail",
     "keepOpen": "Keep rail open",
     "hide": "Hide rail"
   },
