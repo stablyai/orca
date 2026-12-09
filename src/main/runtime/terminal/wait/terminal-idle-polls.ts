@@ -114,6 +114,10 @@ export class RuntimeTerminalIdlePolls {
       void this.tick(entry)
     } else if (verdict) {
       this.armRecheck(entry, verdict)
+      // Why before the sweep: a short tui-idle wait expires first, and only this request lets the next one settle.
+      if (verdict.kind === 'pending' && pty.ptyId) {
+        this.deps.requestReattachedRepaint?.(pty.ptyId)
+      }
     }
   }
 
