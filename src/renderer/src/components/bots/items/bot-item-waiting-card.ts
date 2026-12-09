@@ -77,7 +77,9 @@ export function waitingTriggerSubject(trigger: AutomationLabelTrigger, t: Transl
     case 'github':
       return githubTriggerSubject(trigger.event, t)
     case 'slack':
-      return t('bots.items.row.waitingOn.slackReply', 'Slack reply')
+      return trigger.event === 'reaction'
+        ? t('bots.items.row.waitingOn.slackReaction', 'Slack reaction')
+        : t('bots.items.row.waitingOn.slackReply', 'Slack reply')
     case 'linear':
       return t('bots.items.row.waitingOn.linearIssue', 'Linear issue')
     case 'gmail':

@@ -72,4 +72,12 @@ describe('botItemWaitingCard', () => {
     })
     expect(botItemWaitingCard(waitingItem([], 'Asked by email.'), now, t, formatTime)).toBeNull()
   })
+
+  it('labels a Slack reaction wait as a reaction', () => {
+    const item = waitingItem([{ ...link, on: [{ source: 'slack', event: 'reaction' }] }])
+    expect(botItemWaitingCard(item, now, t, formatTime)).toEqual({
+      heading: 'Waiting on Slack reaction',
+      note: null
+    })
+  })
 })

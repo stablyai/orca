@@ -32660,6 +32660,7 @@
           "securityAlert": "security alert",
           "githubEvent": "GitHub event",
           "slackReply": "Slack reply",
+          "slackReaction": "Slack reaction",
           "linearIssue": "Linear issue",
           "email": "email",
           "calendarEvent": "calendar event",
