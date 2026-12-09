@@ -40,16 +40,16 @@ vi.mock('node:fs', async (importOriginal) => {
   }
 })
 
-const fileCalls = vi.hoisted(() => ({
-  count: 0,
-  onReadFile: undefined as ((path: string) => void) | undefined
-}))
+const fileCalls = vi.hoisted(
+  (): { count: number; onReadFile?: (path: string, options?: unknown) => void } => ({ count: 0 })
+)
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFsPromises>()
   const counted =
-    <A extends unknown[], R>(call: (...args: A) => R) =>
+    <A extends unknown[], R>(call: (...args: A) => R, onCall?: (...args: A) => void) =>
     (...args: A): R => {
       fileCalls.count += 1
+      onCall?.(...args)
       return call(...args)
     }
   // Every file call the updater and its launch gate can make.
@@ -58,11 +58,9 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     access: counted(actual.access),
     mkdir: counted(actual.mkdir),
     open: counted(actual.open),
-    readFile: ((...args: Parameters<typeof actual.readFile>) => {
-      fileCalls.count += 1
-      fileCalls.onReadFile?.(String(args[0]))
-      return actual.readFile(...args)
-    }) as typeof actual.readFile,
+    readFile: counted(actual.readFile, (path, options) =>
+      fileCalls.onReadFile?.(String(path), options)
+    ),
     readdir: counted(actual.readdir),
     realpath: counted(actual.realpath),
     rename: counted(actual.rename),
@@ -290,9 +288,14 @@ describe('orcad remote updater performance contracts', () => {
       )
       const controller = new AbortController()
       let markerReads = 0
-      fileCalls.onReadFile = (path) => {
+      let propagatedSignal: unknown
+      fileCalls.onReadFile = (path, options) => {
         if (path.endsWith('.runtime-node')) {
           markerReads += 1
+          propagatedSignal =
+            typeof options === 'object' && options !== null && 'signal' in options
+              ? options.signal
+              : undefined
           if (markerReads === 1) {
             controller.abort(new Error('This server is stopping.'))
           }
@@ -314,6 +317,7 @@ describe('orcad remote updater performance contracts', () => {
         })
       ).rejects.toThrow(/stopping/)
       expect(markerReads).toBe(1)
+      expect(propagatedSignal).toBe(controller.signal)
     } finally {
       fileCalls.onReadFile = undefined
       await rm(root, { recursive: true, force: true })
