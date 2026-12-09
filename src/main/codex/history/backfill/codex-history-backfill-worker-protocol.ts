@@ -36,6 +36,7 @@ export type CodexHistoryBackfillWorkerHealInvocation = {
 export type CodexHistoryBackfillWorkerAppEnv = {
   isPackaged: boolean
   appPath: string
+  userDataPath: string
 }
 
 export type CodexHistoryBackfillWorkerInput = {
@@ -130,7 +131,7 @@ export async function resolveBackfillWorkerEntry(): Promise<string | URL> {
   return cachedWorkerEntry
 }
 
-/** Async main-process marker commit: never clears launch debt if an invalidation races with rename. */
+/** Async main-process marker commit: never clears launch debt if an invalidation races with read or rename. */
 export async function commitCodexSessionBackfillMarkerAsync(
   markerPath: string,
   systemSessionsRoot: string,
@@ -138,25 +139,28 @@ export async function commitCodexSessionBackfillMarkerAsync(
   expectedGeneration: number,
   commit: CodexSessionBackfillMarkerCommit
 ): Promise<boolean> {
+  const generationBeforeRead = captureCodexSessionBackfillMarkerGeneration()
   const rawText = await readFile(markerPath, 'utf-8').catch(() => null)
-  const generationBeforeWrite = captureCodexSessionBackfillMarkerGeneration()
+  if (captureCodexSessionBackfillMarkerGeneration() !== generationBeforeRead) {
+    return false
+  }
   const payload = buildCodexSessionBackfillMarkerPayload(
     rawText,
     systemSessionsRoot,
     summary,
-    expectedGeneration === generationBeforeWrite,
+    expectedGeneration === generationBeforeRead,
     commit
   )
   const tmpPath = `${markerPath}.${process.pid}.${randomUUID()}.tmp`
   try {
     await mkdir(dirname(markerPath), { recursive: true })
     await writeFile(tmpPath, `${JSON.stringify(payload, null, 2)}\n`, 'utf-8')
-    if (captureCodexSessionBackfillMarkerGeneration() !== generationBeforeWrite) {
+    if (captureCodexSessionBackfillMarkerGeneration() !== generationBeforeRead) {
       await rm(tmpPath, { force: true }).catch(() => undefined)
       return false
     }
     await rename(tmpPath, markerPath)
-    if (captureCodexSessionBackfillMarkerGeneration() !== generationBeforeWrite) {
+    if (captureCodexSessionBackfillMarkerGeneration() !== generationBeforeRead) {
       // A sync launch invalidation raced with rename; remove the marker so the next pass walks all.
       await rm(markerPath, { force: true }).catch(() => undefined)
       return false

@@ -80,7 +80,9 @@ function isAppEnv(value: unknown): value is CodexHistoryBackfillWorkerAppEnv {
     'isPackaged' in value &&
     typeof value.isPackaged === 'boolean' &&
     'appPath' in value &&
-    typeof value.appPath === 'string'
+    typeof value.appPath === 'string' &&
+    'userDataPath' in value &&
+    typeof value.userDataPath === 'string'
   )
 }
 
@@ -130,12 +132,12 @@ setImmediate(() => {
         throw new Error('Invalid Codex history backfill worker input.')
       }
       if (!hasAppEnvironment() && workerData.appEnv) {
-        const { isPackaged, appPath } = workerData.appEnv
+        const { isPackaged, appPath, userDataPath } = workerData.appEnv
         setAppEnvironment({
           isPackaged: () => isPackaged,
           getAppPath: () => appPath,
           getVersion: () => '',
-          getPath: () => '',
+          getPath: (name) => (name === 'userData' ? userDataPath : ''),
           onWillQuit: () => () => undefined,
           exit: () => undefined,
           getAppMetrics: () => []

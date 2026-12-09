@@ -1,11 +1,12 @@
 import { EventEmitter } from 'node:events'
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { buildSync } from 'esbuild'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import {
+  getAppEnvironment,
   hasAppEnvironment,
   setAppEnvironment
 } from '../../../../shared/app-lifecycle/app-environment'
@@ -26,22 +27,39 @@ import {
 import { createCodexSessionMigrationScheduler } from './codex-session-migration-scheduler'
 
 const tempDirs: string[] = []
-
-function makeTempDir(prefix: string): string {
+const makeTempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix))
   tempDirs.push(dir)
   return dir
 }
+const makePaths = (root: string) => ({
+  managedSessionsRoot: join(root, 'managed', 'sessions'),
+  systemSessionsRoot: join(root, 'system', 'sessions'),
+  markerPath: join(root, 'state', 'backfill-complete.json')
+})
+const makeSummary = (overrides: Record<string, unknown> = {}) => ({
+  stopped: false,
+  scannedFiles: 1,
+  linkedFiles: 1,
+  copiedFiles: 0,
+  skippedExistingFiles: 0,
+  skippedUnexpectedFiles: 0,
+  skippedSymlinkFiles: 0,
+  skippedUnsupportedFilesystemFiles: 0,
+  failedDirectories: 0,
+  failedFiles: 0,
+  failedHealAuditRecords: 0,
+  healOutcome: 'completed',
+  ...overrides
+})
 
 function createIndexedCodexHome(codexHome: string, indexedThreadIds: readonly string[]): void {
   mkdirSync(join(codexHome, 'sessions'), { recursive: true })
   const db = new SyncDatabase(join(codexHome, 'state_5.sqlite'))
   try {
-    db.exec(`
-      CREATE TABLE backfill_state (id INTEGER PRIMARY KEY, status TEXT NOT NULL);
-      INSERT INTO backfill_state (id, status) VALUES (1, 'complete');
-      CREATE TABLE threads (id TEXT PRIMARY KEY);
-    `)
+    db.exec(
+      "CREATE TABLE backfill_state (id INTEGER PRIMARY KEY, status TEXT NOT NULL); INSERT INTO backfill_state VALUES (1, 'complete'); CREATE TABLE threads (id TEXT PRIMARY KEY);"
+    )
     const insert = db.prepare('INSERT INTO threads (id) VALUES (?)')
     for (const id of indexedThreadIds) {
       insert.run(id)
@@ -63,20 +81,14 @@ class FakeWorker extends EventEmitter implements HostedWorkerThread {
   readonly threadId = 1
   readonly posted: unknown[] = []
   terminated = false
-  private readonly onTerminate?: () => Promise<number>
-
-  constructor(onTerminate?: () => Promise<number>) {
+  constructor(private readonly onTerminate?: () => Promise<number>) {
     super()
-    this.onTerminate = onTerminate
   }
-
   postMessage(message: unknown): void {
     this.posted.push(message)
   }
-
   ref(): void {}
   unref(): void {}
-
   async terminate(): Promise<number> {
     this.terminated = true
     if (this.onTerminate) {
@@ -125,25 +137,25 @@ afterAll(() => {
 afterEach(() => {
   _internals.clearKnownInternalThreadIdsForTests()
   while (tempDirs.length > 0) {
-    const dir = tempDirs.pop()!
-    rmSync(dir, { recursive: true, force: true })
+    rmSync(tempDirs.pop()!, { recursive: true, force: true })
   }
 })
 
 describe('codex history backfill heavy worker', () => {
   it('runs backfill and heal in a real worker thread, initializes appEnv, preserves internal cache, and certifies marker on main', async () => {
     const root = makeTempDir('orca-backfill-worker-real-')
-    const managedSessionsRoot = join(root, 'managed', 'sessions')
-    const systemHome = join(root, 'system')
-    const systemSessionsRoot = join(systemHome, 'sessions')
-    const markerPath = join(root, 'state', 'backfill-complete.json')
+    const paths = makePaths(root)
     const indexedId = '01950000-0000-7000-8000-000000000001'
     const internalId = '01950000-0000-7000-8000-000000000099'
     const indexedFile = `rollout-2026-12-08T10-00-00-${indexedId}.jsonl`
-    const internalFile = `rollout-2026-12-08T10-01-00-${internalId}.jsonl`
-    writeRollout(managedSessionsRoot, join('2026', '12', '08'), indexedFile, 'cli')
-    writeRollout(managedSessionsRoot, join('2026', '12', '08'), internalFile, 'internal')
-    createIndexedCodexHome(systemHome, [indexedId])
+    writeRollout(paths.managedSessionsRoot, join('2026', '12', '08'), indexedFile, 'cli')
+    writeRollout(
+      paths.managedSessionsRoot,
+      join('2026', '12', '08'),
+      `rollout-2026-12-08T10-01-00-${internalId}.jsonl`,
+      'internal'
+    )
+    createIndexedCodexHome(join(root, 'system'), [indexedId])
 
     const seenInputs: CodexHistoryBackfillWorkerInput[] = []
     const spawnReal = (workerData: CodexHistoryBackfillWorkerInput) => {
@@ -153,57 +165,46 @@ describe('codex history backfill heavy worker', () => {
         workerData
       })
     }
+    const deps: CodexHistoryBackfillWorkerClientDeps = {
+      resolvePaths: () => paths,
+      resolveCodexCommand: async () => '/nonexistent-codex-not-needed',
+      spawnWorker: spawnReal
+    }
 
     const result = await runCodexSessionBackfillAndHealInWorker(
       { canWriteCompletionMarker: () => true },
       undefined,
-      {
-        resolvePaths: () => ({ managedSessionsRoot, systemSessionsRoot, markerPath }),
-        resolveCodexCommand: async () => '/nonexistent-codex-not-needed',
-        spawnWorker: spawnReal
-      }
+      deps
     )
-
     expect(result).toMatchObject({
       stopped: false,
       scannedFiles: 2,
       linkedFiles: 2,
       healOutcome: 'completed'
     })
-    expect(seenInputs[0].appEnv).not.toBeNull()
-    expect(existsSync(join(systemSessionsRoot, '2026', '12', '08', indexedFile))).toBe(true)
-    const marker: unknown = JSON.parse(readFileSync(markerPath, 'utf-8'))
-    expect(marker).toMatchObject({
-      coverage: 'full',
-      summary: { linkedFiles: 2 }
+    expect(seenInputs[0].appEnv).toMatchObject({
+      isPackaged: false,
+      userDataPath: getAppEnvironment().getPath('userData')
     })
+    expect(existsSync(join(paths.systemSessionsRoot, '2026', '12', '08', indexedFile))).toBe(true)
+    const marker: unknown = JSON.parse(readFileSync(paths.markerPath, 'utf-8'))
+    expect(marker).toMatchObject({ coverage: 'full', summary: { linkedFiles: 2 } })
 
-    // Second pass receives the home-scoped internal thread key discovered in pass 1.
     await runCodexSessionBackfillAndHealInWorker(
       { ignoreCompletionMarker: true, canWriteCompletionMarker: () => true },
       undefined,
-      {
-        resolvePaths: () => ({ managedSessionsRoot, systemSessionsRoot, markerPath }),
-        resolveCodexCommand: async () => '/nonexistent-codex-not-needed',
-        spawnWorker: spawnReal
-      }
+      deps
     )
-    expect(seenInputs[1].knownInternalThreadIds).toContain(`${systemHome}\0${internalId}`)
+    expect(seenInputs[1].knownInternalThreadIds).toContain(`${join(root, 'system')}\0${internalId}`)
   })
 
   it('holdCodexRolloutForDeletion stops a running worker and awaits its exit before deleting', async () => {
-    const root = makeTempDir('orca-backfill-worker-hold-')
-    const paths = {
-      managedSessionsRoot: join(root, 'managed', 'sessions'),
-      systemSessionsRoot: join(root, 'system', 'sessions'),
-      markerPath: join(root, 'state', 'backfill-complete.json')
-    }
+    const paths = makePaths(makeTempDir('orca-backfill-worker-hold-'))
     const rolloutPath = writeRollout(
       paths.managedSessionsRoot,
       join('2026', '12', '08'),
       'rollout-2026-12-08T10-00-00-01950000-0000-7000-8000-000000000002.jsonl'
     )
-
     const workerStarted = Promise.withResolvers<FakeWorker>()
     let workerExited = false
     const deps: CodexHistoryBackfillWorkerClientDeps = {
@@ -220,9 +221,7 @@ describe('codex history backfill heavy worker', () => {
         fake.postMessage = (msg: unknown) => {
           origPost(msg)
           if (msg && typeof msg === 'object' && 'type' in msg && msg.type === 'stop') {
-            setTimeout(() => {
-              fake.emit('exit', 0)
-            }, 25)
+            setTimeout(() => fake.emit('exit', 0), 25)
           }
         }
         workerStarted.resolve(fake)
@@ -232,12 +231,10 @@ describe('codex history backfill heavy worker', () => {
 
     const passPromise = runCodexSessionBackfillAndHealInWorker({}, undefined, deps)
     const fake = await workerStarted.promise
-
     const release = await holdCodexRolloutForDeletion(rolloutPath)
     try {
       expect(workerExited).toBe(true)
       expect(fake.posted).toContainEqual({ type: 'stop' })
-      // While the hold is active, a second pass must not spawn a worker.
       let secondSpawned = false
       const blockedPass = runCodexSessionBackfillAndHealInWorker({}, undefined, {
         ...deps,
@@ -266,19 +263,11 @@ describe('codex history backfill heavy worker', () => {
     } finally {
       release()
     }
-
     expect(await passPromise).toEqual({ stopped: true })
   })
 
   it('terminates a worker that ignores stop, and refuses deletion if terminate itself hangs', async () => {
-    const root = makeTempDir('orca-backfill-worker-stuck-')
-    const paths = {
-      managedSessionsRoot: join(root, 'managed', 'sessions'),
-      systemSessionsRoot: join(root, 'system', 'sessions'),
-      markerPath: join(root, 'state', 'backfill-complete.json')
-    }
-
-    // Case 1: worker ignores stop, terminate() succeeds -> hold unblocks cleanly.
+    const paths = makePaths(makeTempDir('orca-backfill-worker-stuck-'))
     const started1 = Promise.withResolvers<FakeWorker>()
     const pass1 = runCodexSessionBackfillAndHealInWorker({}, undefined, {
       resolvePaths: () => paths,
@@ -297,16 +286,15 @@ describe('codex history backfill heavy worker', () => {
     expect(fake1.terminated).toBe(true)
     expect(await pass1).toEqual({ stopped: true })
 
-    // Case 2: terminate() itself hangs -> hold rejects instead of deleting while worker is live.
     const started2 = Promise.withResolvers<FakeWorker>()
-    const finishHungTerminate = Promise.withResolvers<number>()
+    const finishHung = Promise.withResolvers<number>()
     const pass2 = runCodexSessionBackfillAndHealInWorker({}, undefined, {
       resolvePaths: () => paths,
       resolveCodexCommand: async () => '/bin/codex',
       stopGraceMs: 25,
       terminateGraceMs: 25,
       spawnWorker: () => {
-        const fake = new FakeWorker(() => finishHungTerminate.promise)
+        const fake = new FakeWorker(() => finishHung.promise)
         started2.resolve(fake)
         return fake
       }
@@ -315,21 +303,15 @@ describe('codex history backfill heavy worker', () => {
     await expect(
       holdCodexRolloutForDeletion(join(paths.managedSessionsRoot, 'b.jsonl'))
     ).rejects.toThrow('did not exit before deletion hold')
-    finishHungTerminate.resolve(0)
+    finishHung.resolve(0)
     await pass2
   })
 
   it('skips paused host with zero idle retries and recovers from worker crash with bounded backoff', async () => {
-    const root = makeTempDir('orca-backfill-worker-recover-')
-    const paths = {
-      managedSessionsRoot: join(root, 'managed', 'sessions'),
-      systemSessionsRoot: join(root, 'system', 'sessions'),
-      markerPath: join(root, 'state', 'backfill-complete.json')
-    }
+    const paths = makePaths(makeTempDir('orca-backfill-worker-recover-'))
     let paused = true
     let spawnCount = 0
     const completed = Promise.withResolvers<void>()
-
     const scheduler = createCodexSessionMigrationScheduler({
       isEligible: () => true,
       isQuitting: () => false,
@@ -345,32 +327,17 @@ describe('codex history backfill heavy worker', () => {
           spawnWorker: () => {
             spawnCount += 1
             const fake = new FakeWorker()
-            if (spawnCount === 1) {
-              queueMicrotask(() => fake.emit('exit', 137))
-            } else {
-              queueMicrotask(() =>
-                fake.emit('message', {
-                  type: 'done',
-                  ok: true,
-                  summary: {
-                    stopped: false,
-                    scannedFiles: 1,
-                    linkedFiles: 1,
-                    copiedFiles: 0,
-                    skippedExistingFiles: 0,
-                    skippedUnexpectedFiles: 0,
-                    skippedSymlinkFiles: 0,
-                    skippedUnsupportedFilesystemFiles: 0,
-                    failedDirectories: 0,
-                    failedFiles: 0,
-                    failedHealAuditRecords: 0,
-                    healOutcome: 'completed'
-                  },
-                  markerCommit: null,
-                  discoveredInternalThreadIds: []
-                })
-              )
-            }
+            queueMicrotask(() =>
+              spawnCount === 1
+                ? fake.emit('exit', 137)
+                : fake.emit('message', {
+                    type: 'done',
+                    ok: true,
+                    summary: makeSummary(),
+                    markerCommit: null,
+                    discoveredInternalThreadIds: []
+                  })
+            )
             return fake
           }
         })
@@ -381,13 +348,10 @@ describe('codex history backfill heavy worker', () => {
       }
     })
 
-    // While paused, requestRun skips without spawning or arming a retry loop.
     scheduler.requestRun()
     await Promise.resolve()
     await Promise.resolve()
     expect(spawnCount).toBe(0)
-
-    // After unpausing and a new trigger, first spawn crashes (137), backoff retries, second succeeds.
     paused = false
     scheduler.requestRun()
     await completed.promise
@@ -396,11 +360,7 @@ describe('codex history backfill heavy worker', () => {
 
   it('preserves racing launch full-scan debt when a launch invalidates the marker mid-pass', async () => {
     const root = makeTempDir('orca-backfill-worker-stale-')
-    const paths = {
-      managedSessionsRoot: join(root, 'managed', 'sessions'),
-      systemSessionsRoot: join(root, 'system', 'sessions'),
-      markerPath: join(root, 'state', 'backfill-complete.json')
-    }
+    const paths = makePaths(root)
     mkdirSync(join(root, 'state'), { recursive: true })
     writeFileSync(
       paths.markerPath,
@@ -421,25 +381,11 @@ describe('codex history backfill heavy worker', () => {
         spawnWorker: () => {
           const fake = new FakeWorker()
           queueMicrotask(() => {
-            // Simulate a launch marking full-scan debt while the worker was running.
             markCodexSessionBackfillMarkerNeedsFullScan(paths.markerPath, true)
             fake.emit('message', {
               type: 'done',
               ok: true,
-              summary: {
-                stopped: false,
-                scannedFiles: 5,
-                linkedFiles: 0,
-                copiedFiles: 0,
-                skippedExistingFiles: 5,
-                skippedUnexpectedFiles: 0,
-                skippedSymlinkFiles: 0,
-                skippedUnsupportedFilesystemFiles: 0,
-                failedDirectories: 0,
-                failedFiles: 0,
-                failedHealAuditRecords: 0,
-                healOutcome: 'completed'
-              },
+              summary: makeSummary({ scannedFiles: 5, linkedFiles: 0, skippedExistingFiles: 5 }),
               markerCommit: {
                 coverage: 'full',
                 coveredScanDates: [],
@@ -455,9 +401,64 @@ describe('codex history backfill heavy worker', () => {
       }
     )
 
-    // The racing launch's needsFullScan debt MUST still be intact!
     const baseline = readCodexSessionBackfillBaseline(paths.markerPath, paths.systemSessionsRoot)
     expect(baseline?.hasBaseline).toBe(false)
     expect(baseline?.needsScan).toBe(true)
+  })
+
+  it('recovers from legacy audit.jsonl with an existing baseline in bounded worker mode and cleans up legacy files', async () => {
+    const root = makeTempDir('orca-backfill-worker-legacy-')
+    const paths = makePaths(root)
+    const threadId = '01950000-0000-7000-8000-000000000042'
+    writeRollout(
+      paths.managedSessionsRoot,
+      join('2025', '06', '01'),
+      `rollout-2025-06-01T10-00-00-${threadId}.jsonl`
+    )
+    createIndexedCodexHome(join(root, 'system'), [threadId])
+    mkdirSync(join(root, 'state'), { recursive: true })
+    writeFileSync(join(root, 'state', 'audit.jsonl'), '{"legacy":true}\n')
+    writeFileSync(
+      paths.markerPath,
+      JSON.stringify({
+        version: 4,
+        systemSessionsRoot: paths.systemSessionsRoot,
+        coverage: 'full',
+        scanFrom: ['2026', '12', '01'],
+        baselineScannedFiles: 1
+      })
+    )
+
+    const result = await runCodexSessionBackfillAndHealInWorker(
+      { boundedScan: true, canWriteCompletionMarker: () => true },
+      undefined,
+      {
+        resolvePaths: () => paths,
+        resolveCodexCommand: async () => '/nonexistent-codex-not-needed',
+        spawnWorker: (workerData) =>
+          spawnWorkerThread(bundledWorkerPath, { name: 'orca-codex-history-backfill', workerData })
+      }
+    )
+    expect(result).toMatchObject({ stopped: false, scannedFiles: 1, linkedFiles: 1 })
+    expect(existsSync(join(root, 'state', 'audit.jsonl'))).toBe(false)
+  })
+
+  it('posts stop before terminating when the worker inactivity timeout fires', async () => {
+    const paths = makePaths(makeTempDir('orca-backfill-worker-inactivity-'))
+    let fake!: FakeWorker
+    const result = await runCodexSessionBackfillAndHealInWorker({}, undefined, {
+      resolvePaths: () => paths,
+      resolveCodexCommand: async () => '/bin/codex',
+      inactivityTimeoutMs: 20,
+      stopGraceMs: 20,
+      terminateGraceMs: 20,
+      spawnWorker: () => {
+        fake = new FakeWorker(async () => 0)
+        return fake
+      }
+    })
+    expect(fake.posted).toContainEqual({ type: 'stop' })
+    expect(fake.terminated).toBe(true)
+    expect(result).toEqual({ deferred: true, reason: 'worker-failed' })
   })
 })

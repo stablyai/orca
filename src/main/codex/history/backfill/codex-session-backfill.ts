@@ -68,7 +68,21 @@ export async function runCodexSessionBackfillAndHealPass(
     markCodexSessionBackfillMarkerNeedsFullScan(paths.markerPath, recoveryScanNeeded)
   }
   const markerGeneration = captureCodexSessionBackfillMarkerGeneration()
-  const baseline = readCodexSessionBackfillBaseline(paths.markerPath, paths.systemSessionsRoot)
+  const storedBaseline = readCodexSessionBackfillBaseline(
+    paths.markerPath,
+    paths.systemSessionsRoot
+  )
+  // In worker mode, reflect full-scan recovery in memory without writing the marker from the worker.
+  const baseline =
+    forceFullScan && options.onMarkerCommitReady && storedBaseline
+      ? {
+          ...storedBaseline,
+          hasBaseline: false,
+          scanFrom: undefined,
+          pendingScanDates: [],
+          needsScan: true
+        }
+      : storedBaseline
   const scanPlan =
     recoveryScanNeeded && options.boundedScan !== true
       ? { boundedScan: false, scanFrom: undefined }
