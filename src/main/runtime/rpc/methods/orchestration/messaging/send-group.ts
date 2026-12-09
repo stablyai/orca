@@ -24,10 +24,8 @@ import {
   legacyAttachmentError
 } from './legacy-attachment-recipient-refusal'
 import { armStrandedGroupMessages } from './send-delivery-hold'
-import {
-  assertGroupRecipientsReachable,
-  filterReadableGroupRecipients
-} from './send-delivery-admission'
+import { assertGroupRecipientsReachable } from './send-delivery-admission'
+import { filterAdmittedGroupRecipients } from './send-group-budget-admission'
 
 import type { SendParams } from './send-params'
 import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
@@ -260,7 +258,7 @@ export async function sendGroupMessage(args: {
   const senderMailboxKey = senderRecipient.ok
     ? `${senderRecipient.runId ?? ''}\u0000${senderRecipient.to}`
     : undefined
-  const uniqueRecipients = filterReadableGroupRecipients(
+  const uniqueRecipients = await filterAdmittedGroupRecipients(
     { runtime, db, senderMailboxKey, warnings: groupWarnings, messageType: params.type },
     deliverableRecipients
   )

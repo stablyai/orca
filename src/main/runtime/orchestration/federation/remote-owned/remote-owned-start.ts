@@ -1,5 +1,11 @@
-import { serverStartOptions, adoptedTaskId, StartedOnServer } from './remote-owned-start-protocol'
-import { recordBotBudgetUnsupportedWork } from '../../../bot-budget-launch-admission'
+import { settlePriorBotBudgetRemoteAttempt } from '../../../bot-budget-active-work'
+import {
+  assertRemoteOwnedFreshStart,
+  serverStartOptions,
+  adoptedTaskId,
+  StartedOnServer
+} from './remote-owned-start-protocol'
+import { recordBotBudgetUnstartedWork } from '../../../bot-budget-unstarted-work'
 import { admitRemoteBudget } from '../../../bot-budget-worker-launch'
 import { remoteOwnedKeepOpen } from './remote-owned-keep-open'
 import { randomUUID } from 'node:crypto'
@@ -116,13 +122,7 @@ export async function startRemoteOwnedWorker(
   ctx: StartContext,
   callerRequestId: string | undefined
 ): Promise<unknown> {
-  if (startParams.terminal) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      '--on starts a fresh worker and cannot reuse a session; omit --terminal to start one with the Task and its brief. No effects were applied.',
-      { effectsApplied: false }
-    )
-  }
+  assertRemoteOwnedFreshStart(startParams)
   const db = runtime.getOrchestrationDb()
   const attemptHere = attemptHereRetriedOnServer(db, startParams.retryOf)
   const { params, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =
@@ -139,6 +139,7 @@ export async function startRemoteOwnedWorker(
     ctx.orchestrationCaller
   )
   const lineage = await forwardedChatLineage(runtime, db, params, ctx.orchestrationCaller, server)
+  const budgetBotIds = await admitRemoteBudget(runtime, coordinator, params, helperCreator)
   const { run } = bindRun()
   // An older CLI sends no request ID; the start still runs, but a retry cannot find it.
   const forward = remoteForwardKey(runtime, ctx, params.from, callerRequestId ?? randomUUID())!
@@ -146,6 +147,7 @@ export async function startRemoteOwnedWorker(
   const budgets = resolveFederatedWorkerStartBudgets(params.timeoutMs)
   // Before any link is written: a Task an earlier pairing with this server placed is not reused there.
   refuseTaskOfClosedPairing(db, taskId, server)
+  await settlePriorBotBudgetRemoteAttempt(runtime, taskId, forward.key)
   const link = openRemoteRunLink(db, run.id, server, (handle, type) =>
     runtime.notifyMessageArrived(handle, type)
   )
@@ -179,7 +181,6 @@ export async function startRemoteOwnedWorker(
     coordinator,
     helperCreator?.id
   )
-  const budgetBotIds = await admitRemoteBudget(runtime, coordinator, params, helperCreator)
   const startCard = prepareWorkerStartCard(runtime, ctx.orchestrationCaller)
   const baseParams = {
     ...options,
@@ -191,42 +192,55 @@ export async function startRemoteOwnedWorker(
     ...remoteLinkage,
     ...lineage
   }
-  await recordBotBudgetUnsupportedWork(
-    runtime,
-    budgetBotIds,
-    `remote-task:${taskId}:${forward.key}`,
-    true
-  )
   let retryWarning = launch.warning
   let receipt: unknown
+  let sent = false
+  let cleanup: (() => Promise<void>) | undefined
   try {
+    cleanup = await recordBotBudgetUnstartedWork(
+      runtime,
+      budgetBotIds,
+      `remote-task:${taskId}:${forward.key}`,
+      { now: Date.now(), incarnation: String(sendAttempt) },
+      nothingSent
+    )
+    await admitRemoteBudget(runtime, coordinator, params, helperCreator)
     const called = await callRemoteStartWithRetryLaunchFallback({
       inherited: params.inheritedLaunchPreferences,
       retryWorktree: params,
       model: options.model,
       effort: options.effort,
-      send: ({ model, effort }) =>
-        callRemoteOwnedServer(runtime, link, {
+      send: ({ model, effort }) => {
+        sent = true
+        return callRemoteOwnedServer(runtime, link, {
           method: 'orchestration.workerStart',
           params: { ...baseParams, model, effort },
           timeoutMs: budgets.attachDeadlineMs,
           requestId: forward.key,
           whileLink: ['open']
         })
+      }
     })
     receipt = called.result
     retryWarning = called.droppedWarning ?? retryWarning
   } catch (error) {
-    await settleUnansweredStart(
-      runtime,
-      link.conversation_id,
-      taskId,
-      forward.key,
-      error,
-      !existingTask,
-      nothingSent,
-      sendAttempt
-    )
+    if (!sent && nothingSent) {
+      await cleanup?.()
+    }
+    if (sent || nothingSent) {
+      await settleUnansweredStart(
+        runtime,
+        link.conversation_id,
+        taskId,
+        forward.key,
+        !sent && nothingSent
+          ? new OrchestrationError('invalid_argument', String(error), { effectsApplied: false })
+          : error,
+        !existingTask,
+        nothingSent,
+        sendAttempt
+      )
+    }
     throw nameRefusingComputer(inServerTerms(error, { server: server.name, forward }), server.name)
   }
   const started = StartedOnServer.safeParse(receipt)
@@ -307,7 +321,8 @@ async function settleUnansweredStart(
     const store = await runtime.openAgentSessionRecordStore()
     await store.botBudgets.endUnavailable({
       sourceId: `remote-task:${taskId}:${key}`,
-      now: Date.now()
+      now: Date.now(),
+      incarnation: String(sendAttempt)
     })
   }
 }

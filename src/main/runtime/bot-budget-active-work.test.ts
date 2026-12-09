@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import { OrchestrationDb } from './orchestration/db/orchestration-db'
 import { createRootDispatch } from './orchestration/db/root-dispatch-test-fixture'
 import {
+  botBudgetDispatchWorkEnded,
   activeBotBudgetDispatchIds,
   activeBotBudgetRemoteWork,
   botBudgetRemoteWorkEnded
@@ -41,6 +42,7 @@ it('keeps active children after their creator closes and retains unproven remote
       {
         taskId: 'task-remote',
         requestKey: 'request-1',
+        sendAttempt: 1,
         creatorSessionId: 'orca-parent',
         creatorHandle: null,
         creatorPaneKey: null
@@ -66,6 +68,39 @@ it('keeps active children after their creator closes and retains unproven remote
     expect(activeBotBudgetRemoteWork(db)).toEqual([])
     expect(botBudgetRemoteWorkEnded(db, 'remote-task:task-remote:request-1')).toBe(true)
     expect(botBudgetRemoteWorkEnded(db, 'remote-task:task-remote:request-older')).toBe(false)
+  } finally {
+    db.close()
+  }
+})
+
+it('retains uncertified dispatch death until durable process-end evidence arrives', () => {
+  const db = new OrchestrationDb(':memory:')
+  try {
+    const run = db.createRun({
+      objective: 'exit proof',
+      coordinatorHandle: 'coordinator',
+      coordinatorPaneKey: null
+    })
+    const dispatch = createRootDispatch(
+      db,
+      db.createTask({ spec: 'work', runId: run.id }).id,
+      'terminal'
+    )
+    db.db
+      .prepare("INSERT INTO worker_dispatches(dispatch_id,state) VALUES(?,'failed')")
+      .run(dispatch.id)
+    expect(botBudgetDispatchWorkEnded(db, dispatch.id)).toBe(false)
+    db.db
+      .prepare("UPDATE worker_dispatches SET state='stopped' WHERE dispatch_id=?")
+      .run(dispatch.id)
+    expect(botBudgetDispatchWorkEnded(db, dispatch.id)).toBe(true)
+    db.db
+      .prepare("UPDATE worker_dispatches SET state='failed' WHERE dispatch_id=?")
+      .run(dispatch.id)
+    db.db
+      .prepare("UPDATE dispatch_contexts SET termination_reason='exited' WHERE id=?")
+      .run(dispatch.id)
+    expect(botBudgetDispatchWorkEnded(db, dispatch.id)).toBe(true)
   } finally {
     db.close()
   }

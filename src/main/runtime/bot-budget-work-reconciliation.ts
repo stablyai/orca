@@ -1,7 +1,11 @@
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { botBudgetTerminalProcessSource } from './bot-budget-terminal-source'
 import type { OrcaRuntimeService } from './orca-runtime'
 import { botOwnerOf } from '../bots/bot-workspace-place'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import {
+  botBudgetRemoteWorkIncarnation,
+  botBudgetRemoteAttemptCurrent,
   activeBotBudgetDispatchIds,
   activeBotBudgetRemoteWork,
   botBudgetRemoteWorkEnded
@@ -26,7 +30,11 @@ export async function reconcileBotBudgetUnsupportedWork(
       if (source.startsWith('dispatch:')) {
         dispatchIds.add(source.slice('dispatch:'.length))
       } else if (botBudgetRemoteWorkEnded(db, source)) {
-        await store.botBudgets.endUnavailable({ sourceId: source, now: Date.now() })
+        await store.botBudgets.endUnavailable({
+          sourceId: source,
+          now: Date.now(),
+          incarnation: botBudgetRemoteWorkIncarnation(db, source)
+        })
       }
     }
     for (const dispatchId of dispatchIds) {
@@ -38,6 +46,7 @@ export async function reconcileBotBudgetUnsupportedWork(
         await refreshBotBudgetDispatchCoverage(runtime, dispatchId, [botId])
       }
     }
+    const remoteObservedAt = Date.now()
     for (const work of activeBotBudgetRemoteWork(db)) {
       const sourceId = `remote-task:${work.taskId}:${work.requestKey}`
       if (sources.has(sourceId)) {
@@ -55,27 +64,47 @@ export async function reconcileBotBudgetUnsupportedWork(
         },
         ownerReads
       )
-      if (owners.includes(botId)) {
-        await recordBotBudgetUnsupportedWork(runtime, [botId], sourceId, true)
+      if (
+        owners.includes(botId) &&
+        !botBudgetRemoteWorkEnded(db, sourceId) &&
+        botBudgetRemoteAttemptCurrent(db, work.taskId, work.requestKey)
+      ) {
+        await store.botBudgets.markUnavailable({
+          botId,
+          sourceId,
+          active: true,
+          now: remoteObservedAt,
+          incarnation: String(work.sendAttempt)
+        })
       }
     }
   }
-  const { terminals } = await runtime.listTerminals(undefined, Number.MAX_SAFE_INTEGER, {
-    takes: () => true
-  })
-  for (const terminal of terminals) {
-    const owner = botOwnerOf(
-      runtime.requireStore(),
-      { workspaceId: terminal.worktreeId, executionHostId: terminal.executionHostId },
-      { includeDisabledBots: true }
-    )
-    const home = botOfHomeWorkspace(runtime.bots.list(), terminal.worktreeId)
+  const metadata = runtime.requireStore()
+  const workspaces = new Set([
+    ...Object.keys(metadata.getAllWorktreeMeta()),
+    ...Object.keys(metadata.getAllWorkspaceLineage?.() ?? {}),
+    ...(metadata.getFolderWorkspaces?.() ?? []).map((folder) => folderWorkspaceKey(folder.id))
+  ])
+  for (const workspaceId of workspaces) {
+    const owner = botOwnerOf(metadata, { workspaceId }, { includeDisabledBots: true })
+    const home = botOfHomeWorkspace(runtime.bots.list(), workspaceId)
     if (home?.id !== botId && !(owner?.kind === 'bot' && owner.botId === botId)) {
       continue
     }
-    const sourceId = `terminal-pane:${terminal.tabId}:${terminal.leafId}`
-    await (terminal.verdict === 'exited'
-      ? store.botBudgets.endUnavailable({ sourceId, now: Date.now() })
-      : recordBotBudgetUnsupportedWork(runtime, [botId], sourceId, true))
+    const observedAt = Date.now()
+    const { terminals } = await runtime.listTerminals(
+      `id:${workspaceId}`,
+      Number.MAX_SAFE_INTEGER,
+      {
+        takes: () => true
+      }
+    )
+    for (const terminal of terminals) {
+      if (!terminal.ptyId || terminal.verdict === 'exited') {
+        continue
+      }
+      const sourceId = botBudgetTerminalProcessSource(terminal.ptyId, terminal.incarnationId)
+      await recordBotBudgetUnsupportedWork(runtime, [botId], sourceId, true, observedAt)
+    }
   }
 }

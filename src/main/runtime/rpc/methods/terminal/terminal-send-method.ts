@@ -68,12 +68,6 @@ export const TERMINAL_SEND_METHODS = [
         },
         assertSequenceBinding
       ) => {
-        if (params.agentPrompt || params.enter || (params.text && /[\r\n]/.test(params.text))) {
-          await requireBotBudgetLaunchAdmission(runtime, {
-            caller: orchestrationCaller,
-            handles: [params.terminal]
-          })
-        }
         const inputSource = terminalInputSourceForClient(params.client, caller)
         await assertTerminalSendTextsWithinLimit(params)
         if (params.text) {
@@ -101,6 +95,12 @@ export const TERMINAL_SEND_METHODS = [
         )
         if (replayObservation) {
           return replayObservation
+        }
+        if (params.agentPrompt || params.enter || (params.text && /[\r\n]/.test(params.text))) {
+          await requireBotBudgetLaunchAdmission(runtime, {
+            caller: orchestrationCaller,
+            handles: [params.terminal]
+          })
         }
         if (isGuardedCombinedTerminalSend(params)) {
           return refusedSend(params.terminal)

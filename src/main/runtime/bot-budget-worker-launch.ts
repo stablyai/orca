@@ -44,7 +44,11 @@ export function requireBotBudgetWorkerMail(runtime: OrcaRuntimeService, to: stri
   return botBudgetMailStartsWork(type)
     ? requireBotBudgetLaunchAdmission(
         runtime,
-        to.startsWith('dispatch:') ? { dispatchIds: [to.slice(9)] } : { handles: [to] }
+        to.startsWith('dispatch:')
+          ? { dispatchIds: [to.slice(9)] }
+          : to.startsWith('run:')
+            ? { runIds: [to.slice(4)] }
+            : { handles: [to] }
       )
     : Promise.resolve([])
 }

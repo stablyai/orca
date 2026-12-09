@@ -1,7 +1,4 @@
-import {
-  requireBotBudgetLaunchAdmission,
-  recordBotBudgetUnsupportedWork
-} from '../../../bot-budget-launch-admission'
+import { requireBotBudgetLaunchAdmission } from '../../../bot-budget-launch-admission'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 /** Use ordinary user-facing terminal/chat creation; worker factories add redrive, mailbox and background-tab behavior.
  * The executor selects surface and prompt delivery; this factory supplies the wire-shaped runtime calls. */
@@ -70,10 +67,14 @@ export function agentLaunchSurfaceFactory(
       firstMessage,
       signal
     }) => {
-      const budgetBotIds = await requireBotBudgetLaunchAdmission(context.runtime, {
-        caller: context.orchestrationCaller,
-        workspaceIds: [worktreeId]
-      })
+      const budgetBotIds = await requireBotBudgetLaunchAdmission(
+        context.runtime,
+        {
+          caller: context.orchestrationCaller,
+          workspaceIds: [worktreeId]
+        },
+        'structured'
+      )
       const sessionId = requested ?? createOrcaSessionId(randomUUID)
       const supported = supportedStructuredSeedOptions(
         agent,
@@ -187,14 +188,9 @@ export function agentLaunchSurfaceFactory(
         workspaceIds: [worktreeId]
       })
       const launchToken = randomUUID()
-      await recordBotBudgetUnsupportedWork(
-        context.runtime,
-        budgetBotIds,
-        `terminal-token:${launchToken}`,
-        true
-      )
       const created = context.runtime.createTerminal(`id:${worktreeId}`, {
         launchToken,
+        botBudgetOwnerIds: budgetBotIds,
         ...(holder ? { holder } : {}),
         // An agent launch the caller asked for (CLI, window or paired client) is the user's act.
         wslUserAct: true,

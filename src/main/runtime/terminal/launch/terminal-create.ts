@@ -99,7 +99,9 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
         leafId
       })
       const releaseStablePaneCreate = createIdempotentCallback(claimedStablePaneCreate)
-      const launchToken = agentLaunchTokenFor(launchOpts, randomUUID)
+      const launchToken =
+        agentLaunchTokenFor(launchOpts, randomUUID) ??
+        (launchOpts.command ? randomUUID() : undefined)
       const teamAllocation = terminalCreateTeamAllocation(this.claudeAgentTeams)
       let effectiveLaunchConfig = launchOpts.launchConfig
       let result!: Awaited<ReturnType<NonNullable<RuntimePtyController['spawn']>>>
@@ -125,56 +127,54 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
         if (launchOpts.signal?.aborted) {
           throw new Error('client_disconnected')
         }
-        if (launchOpts.startupAgent || launchOpts.launchAgent || effectiveLaunchConfig) {
-          await this.beginBotTerminalBudgetWork(
-            workspace.id,
-            launchToken ? `terminal-token:${launchToken}` : `terminal-pane:${paneKey}`
-          )
-        }
         try {
-          launchOpts.onPtySpawnDispatched?.({
-            launchConfig: effectiveLaunchConfig,
-            launchAgent: launchOpts.launchAgent
-          })
-          result = await spawnInAdmittedPane(this.store, ptyController, {
-            ...initialSize,
-            cwd,
-            command: sequencedStartupCommand
-              ? launchOpts.command
-              : (agentTeamsPlan?.command ?? launchOpts.command),
-            launchAgent: launchOpts.launchAgent,
-            ...(launchOpts.trustWorktreeId ? { trustWorktreeId: launchOpts.trustWorktreeId } : {}),
-            launchConfig: effectiveLaunchConfig,
-            ...(launchToken ? { launchToken } : {}),
-            commandDelivery: 'provider',
-            startupCommandDelivery: launchOpts.startupCommandDelivery,
-            env,
-            envToDelete: mergeTerminalEnvDeletionKeys(
-              launchOpts.envToDelete,
-              agentTeamsPlan?.envToDelete
-            ),
-            resumeProviderSession: launchOpts.resumeProviderSession,
-            ...(launchOpts.resumeOrigin ? { resumeOrigin: launchOpts.resumeOrigin } : {}),
-            telemetry: launchOpts.telemetry,
-            connectionId: workspace.connectionId,
-            worktreeId: list,
-            resolvedWorkspace: workspace,
-            preAllocatedHandle,
-            tabId,
-            leafId,
-            ...terminalSpawnOptions({
-              launchOpts,
-              workspace,
-              preAllocatedHandle,
-              tabId,
-              leafId,
-              terminalColorQueryReplies: getTerminalViewerColors(),
-              launcherSpawnArgs,
-              commit,
-              operation
-            }),
-            ...this.paneStartStatusArgs(launchOpts)
-          })
+          result = await this.withBotTerminalBudget(
+            workspace.id,
+            { ...launchOpts, launchConfig: effectiveLaunchConfig },
+            launchToken ? `terminal-token:${launchToken}` : `terminal-pane:${paneKey}`,
+            (guardedOpts) =>
+              spawnInAdmittedPane(this.store, ptyController, {
+                ...initialSize,
+                cwd,
+                command: sequencedStartupCommand
+                  ? launchOpts.command
+                  : (agentTeamsPlan?.command ?? launchOpts.command),
+                launchAgent: launchOpts.launchAgent,
+                ...(launchOpts.trustWorktreeId
+                  ? { trustWorktreeId: launchOpts.trustWorktreeId }
+                  : {}),
+                launchConfig: effectiveLaunchConfig,
+                ...(launchToken ? { launchToken } : {}),
+                commandDelivery: 'provider',
+                startupCommandDelivery: launchOpts.startupCommandDelivery,
+                env,
+                envToDelete: mergeTerminalEnvDeletionKeys(
+                  launchOpts.envToDelete,
+                  agentTeamsPlan?.envToDelete
+                ),
+                resumeProviderSession: launchOpts.resumeProviderSession,
+                ...(launchOpts.resumeOrigin ? { resumeOrigin: launchOpts.resumeOrigin } : {}),
+                telemetry: launchOpts.telemetry,
+                connectionId: workspace.connectionId,
+                worktreeId: list,
+                resolvedWorkspace: workspace,
+                preAllocatedHandle,
+                tabId,
+                leafId,
+                ...terminalSpawnOptions({
+                  launchOpts: guardedOpts,
+                  workspace,
+                  preAllocatedHandle,
+                  tabId,
+                  leafId,
+                  terminalColorQueryReplies: getTerminalViewerColors(),
+                  launcherSpawnArgs,
+                  commit,
+                  operation
+                }),
+                ...this.paneStartStatusArgs(launchOpts)
+              })
+          )
         } finally {
           releaseStablePaneCreate?.()
         }

@@ -1,3 +1,4 @@
+import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
 import {
   createStructuredAgentSessionForWorktree,
   prepareStructuredAgentSessionCreateForWorktree,
@@ -29,10 +30,25 @@ export async function createBudgetedStructuredSession(
   if (initialBotIds.length === 0) {
     return createStructuredAgentSessionForWorktree(args)
   }
+  const home = botOfHomeWorkspace(context.runtime.bots.list(), worktreeId)
+  if (home && initialBotIds.every((botId) => botId === home.id)) {
+    return createStructuredAgentSessionForWorktree({
+      ...args,
+      beforeFirstMessage: async () => {
+        await args.beforeFirstMessage?.()
+        await requireBotBudgetLaunchAdmission(
+          context.runtime,
+          { caller: context.orchestrationCaller, workspaceIds: [worktreeId] },
+          'structured'
+        )
+      }
+    })
+  }
   const sessionId = args.envelope.sessionId
   const sourceId = `structured-session:${sessionId}`
   const newRows = new Set<string>()
   const mark = async (): Promise<void> => {
+    const observedAt = Date.now()
     const current = await requireBotBudgetLaunchAdmission(context.runtime, {
       caller: context.orchestrationCaller,
       workspaceIds: [worktreeId]
@@ -43,7 +59,7 @@ export async function createBudgetedStructuredSession(
       const inserted = await store.botBudgets.markUnavailable({
         botId,
         sourceId,
-        now: Date.now(),
+        now: observedAt,
         active: true
       })
       if (inserted) {
@@ -51,18 +67,19 @@ export async function createBudgetedStructuredSession(
       }
     }
   }
-  const settleRefused = async (refusal: AgentSessionWireRefusal): Promise<void> => {
+  const settleRefused = async (refusal?: AgentSessionWireRefusal): Promise<void> => {
     const host = getStructuredAgentSessionHost()
     const openingBudgetRefusal =
       args.firstMessage !== undefined &&
-      refusal.code === 'agent_session_operation_invalid' &&
+      refusal?.code === 'agent_session_operation_invalid' &&
       (refusal.details?.reason === 'botBudgetExhausted' ||
         refusal.details?.reason === 'botBudgetAccountingUnavailable')
     if (
       !host ||
       !newRows.size ||
-      refusal.code === 'agent_session_operation_unknown' ||
-      (!refusal.createAttemptRefusedBeforeCommit &&
+      refusal?.code === 'agent_session_operation_unknown' ||
+      (refusal !== undefined &&
+        !refusal.createAttemptRefusedBeforeCommit &&
         !isDefinitiveAgentSessionCreateRefusal(refusal.code) &&
         !openingBudgetRefusal) ||
       host.deps.store.getConversation(sessionId)
@@ -118,9 +135,7 @@ export async function createBudgetedStructuredSession(
       result = await commitStructuredAgentSessionCreate({ ...args, prepared, person: args.person })
     }
   } catch (error) {
-    if (isAgentSessionRefusalError(error)) {
-      await settleRefused(error.refusal)
-    }
+    await settleRefused(isAgentSessionRefusalError(error) ? error.refusal : undefined)
     throw error
   }
   if (!result.ok) {

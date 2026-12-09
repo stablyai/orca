@@ -1,3 +1,5 @@
+import { botBudgetDispatchWorkEnded } from './bot-budget-active-work'
+import { currentRunCoordinatorOrcaSessionId } from './orchestration/db/runs/run-coordinator-orca-session'
 import { botOwnerOf } from '../bots/bot-workspace-place'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import { botBudgetAdmissionRefusal } from '../../shared/bots/bot-budget-refusal'
@@ -15,6 +17,7 @@ export type BotBudgetLaunchScope = {
     | null
   sessionIds?: readonly string[]
   dispatchIds?: readonly (string | undefined)[]
+  runIds?: readonly string[]
   handles?: readonly (string | undefined)[]
   workspaceIds?: readonly string[]
 }
@@ -39,6 +42,20 @@ export async function botBudgetLaunchOwners(
   }
   const pending = scope.dispatchIds?.filter((id): id is string => Boolean(id)) ?? []
   const handles = [...(scope.handles ?? []), scope.caller?.terminalHandle]
+  for (const runId of scope.runIds ?? []) {
+    const run = db?.getRun(runId)
+    if (!run) {
+      continue
+    }
+    const session = currentRunCoordinatorOrcaSessionId(run)
+    if (session) {
+      sessions.add(session)
+    }
+    if (run.coordinator_handle) {
+      handles.push(run.coordinator_handle)
+    }
+  }
+
   for (const session of sessions) {
     const worker = resolveStructuredWorkerIdentityForSession(session, db)
     if (worker) {
@@ -67,6 +84,15 @@ export async function botBudgetLaunchOwners(
     const dispatch = db?.getDispatchContextById(id)
     if (!dispatch) {
       continue
+    }
+    const resource = db?.getWorkerTerminalResourceByOwner(id)
+    const assignedWorkspace =
+      resource?.worktree_id ??
+      (dispatch.assignee_handle
+        ? runtime.getTerminalWorktreeIdForHandle(dispatch.assignee_handle)
+        : null)
+    if (assignedWorkspace) {
+      workspaces.add(assignedWorkspace)
     }
     if (dispatch.creator_orca_session_id) {
       sessions.add(dispatch.creator_orca_session_id)
@@ -135,7 +161,8 @@ export async function botBudgetLaunchOwners(
 
 export async function requireBotBudgetLaunchAdmission(
   runtime: OrcaRuntimeService,
-  scope: BotBudgetLaunchScope
+  scope: BotBudgetLaunchScope,
+  mode: 'unsupported' | 'structured' = 'unsupported'
 ): Promise<string[]> {
   const bots = await botBudgetLaunchOwners(runtime, scope)
   if (bots.length === 0) {
@@ -147,7 +174,10 @@ export async function requireBotBudgetLaunchAdmission(
     if (status.reason !== 'disabled') {
       const refusal = botBudgetAdmissionRefusal({
         ...status,
-        reason: status.reason === 'available' ? 'accounting_unavailable' : status.reason
+        reason:
+          status.reason === 'available' && mode === 'unsupported'
+            ? 'accounting_unavailable'
+            : status.reason
       })
       if (refusal) {
         throw refusal
@@ -161,14 +191,15 @@ export async function recordBotBudgetUnsupportedWork(
   runtime: OrcaRuntimeService,
   botIds: readonly string[],
   sourceId: string,
-  active: boolean
+  active: boolean,
+  now = Date.now()
 ): Promise<void> {
   if (botIds.length === 0) {
     return
   }
   const store = await runtime.openAgentSessionRecordStore()
   for (const botId of botIds) {
-    await store.botBudgets.markUnavailable({ botId, sourceId, now: Date.now(), active })
+    await store.botBudgets.markUnavailable({ botId, sourceId, now, active })
   }
 }
 
@@ -180,20 +211,16 @@ export async function refreshBotBudgetDispatchCoverage(
   if (runtime.bots.list().length === 0) {
     return
   }
+  const observedAt = Date.now()
   const db = runtime.getExistingOrchestrationDbForReceipts()
   const dispatch = db?.getDispatchContextById(dispatchId)
   if (!db || !dispatch) {
     return
   }
-  const worker = db.getWorkerDispatch(dispatchId)
-  const ended =
-    (dispatch.termination_reason !== null && dispatch.termination_reason !== 'unknown') ||
-    worker?.state === 'stopped' ||
-    worker?.state === 'failed'
   const sourceId = `dispatch:${dispatchId}`
-  if (ended) {
+  if (botBudgetDispatchWorkEnded(db, dispatchId)) {
     const store = await runtime.openAgentSessionRecordStore()
-    await store.botBudgets.endUnavailable({ sourceId, now: Date.now() })
+    await store.botBudgets.endUnavailable({ sourceId, now: observedAt })
     return
   }
   const resource = db.getWorkerTerminalResourceByOwner(dispatchId)
@@ -204,6 +231,6 @@ export async function refreshBotBudgetDispatchCoverage(
   if (active) {
     const owners =
       knownOwners ?? (await botBudgetLaunchOwners(runtime, { dispatchIds: [dispatchId] }))
-    await recordBotBudgetUnsupportedWork(runtime, owners, sourceId, true)
+    await recordBotBudgetUnsupportedWork(runtime, owners, sourceId, true, observedAt)
   }
 }

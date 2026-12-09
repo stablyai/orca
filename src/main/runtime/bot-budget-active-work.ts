@@ -1,3 +1,4 @@
+import type { OrcaRuntimeService } from './orca-runtime'
 import type { OrchestrationDb } from './orchestration/db/orchestration-db'
 
 export function installBotBudgetActiveWorkIndexes(db: OrchestrationDb['db']): void {
@@ -26,6 +27,7 @@ export function activeBotBudgetDispatchIds(db: OrchestrationDb): string[] {
 export type BotBudgetRemoteWork = {
   taskId: string
   requestKey: string
+  sendAttempt: number
   creatorSessionId: string | null
   creatorHandle: string | null
   creatorPaneKey: string | null
@@ -33,7 +35,7 @@ export type BotBudgetRemoteWork = {
 
 export function activeBotBudgetRemoteWork(db: OrchestrationDb): BotBudgetRemoteWork[] {
   const columns =
-    'p.task_id,p.request_key,p.creator_orca_session_id,p.creator_handle,p.creator_pane_key'
+    'p.task_id,p.request_key,p.send_attempt,p.creator_orca_session_id,p.creator_handle,p.creator_pane_key'
   return db.db
     .prepare(`
     SELECT ${columns} FROM remote_placements p INDEXED BY idx_remote_placement_budget_reserved
@@ -52,6 +54,7 @@ export function activeBotBudgetRemoteWork(db: OrchestrationDb): BotBudgetRemoteW
             {
               taskId: row.task_id,
               requestKey: row.request_key,
+              sendAttempt: Number(row.send_attempt),
               creatorSessionId:
                 typeof row.creator_orca_session_id === 'string'
                   ? row.creator_orca_session_id
@@ -82,5 +85,65 @@ export function botBudgetRemoteWorkEnded(db: OrchestrationDb, sourceId: string):
     `remote-task:${String(row.task_id)}:${String(row.request_key)}` === sourceId &&
     (row.never_sent_at !== null ||
       (row.state === 'accepted' && ['failed', 'stopped'].includes(String(row.worker_state))))
+  )
+}
+
+export function botBudgetRemoteAttemptCurrent(
+  db: OrchestrationDb,
+  taskId: string,
+  requestKey: string
+): boolean {
+  return Boolean(
+    db.db
+      .prepare('SELECT 1 FROM remote_placements WHERE task_id=? AND request_key=?')
+      .get(taskId, requestKey)
+  )
+}
+
+export async function settlePriorBotBudgetRemoteAttempt(
+  runtime: OrcaRuntimeService,
+  taskId: string,
+  nextKey: string
+): Promise<void> {
+  const observedAt = Date.now()
+  const db = runtime.getExistingOrchestrationDbForReceipts()
+  const row = db?.db
+    .prepare('SELECT request_key FROM remote_placements WHERE task_id=?')
+    .get(taskId)
+  if (!db || typeof row?.request_key !== 'string' || row.request_key === nextKey) {
+    return
+  }
+  const sourceId = `remote-task:${taskId}:${row.request_key}`
+  if (botBudgetRemoteWorkEnded(db, sourceId)) {
+    const store = await runtime.openAgentSessionRecordStore()
+    await store.botBudgets.endUnavailable({
+      sourceId,
+      now: observedAt,
+      incarnation: botBudgetRemoteWorkIncarnation(db, sourceId)
+    })
+  }
+}
+
+export function botBudgetRemoteWorkIncarnation(
+  db: OrchestrationDb,
+  sourceId: string
+): string | undefined {
+  const suffix = sourceId.slice('remote-task:'.length)
+  const colon = suffix.indexOf(':')
+  const row = db.db
+    .prepare('SELECT request_key,send_attempt FROM remote_placements WHERE task_id=?')
+    .get(suffix.slice(0, colon))
+  return row && `remote-task:${suffix.slice(0, colon)}:${String(row.request_key)}` === sourceId
+    ? String(row.send_attempt)
+    : undefined
+}
+
+export function botBudgetDispatchWorkEnded(db: OrchestrationDb, dispatchId: string): boolean {
+  const dispatch = db.getDispatchContextById(dispatchId)
+  const worker = db.getWorkerDispatch(dispatchId)
+  return Boolean(
+    dispatch &&
+    ((dispatch.termination_reason !== null && dispatch.termination_reason !== 'unknown') ||
+      worker?.state === 'stopped')
   )
 }

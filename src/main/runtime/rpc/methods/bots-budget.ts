@@ -30,7 +30,9 @@ export const BOT_BUDGET_METHODS = [
     handler: async (params, context) => {
       requireBotBudgetOwner(context)
       requireBudgetBot(context, params.botId)
-      await reconcileBotBudgetUnsupportedWork(context.runtime, params.botId)
+      if (params.enabled) {
+        await reconcileBotBudgetUnsupportedWork(context.runtime, params.botId)
+      }
       const store = await context.runtime.openAgentSessionRecordStore()
       const status = await store.botBudgets.apply({
         action: 'policy',

@@ -1,5 +1,5 @@
 import { mainPaneRecordFacts, noteMainPaneRecordChange } from '../surface/main-pane-record-change'
-import { RuntimePtyBudgetCoverage } from './pty-budget-coverage'
+import * as ptyBudget from './pty-budget-coverage'
 
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 
@@ -22,7 +22,7 @@ import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state
 import { isOwnerPty } from '../records/pty-audience'
 import { forgetAgyTerminalAuthority } from '../../../antigravity/agy-terminal-authority'
 
-export abstract class OrcaRuntimeWithOnPtyExit extends RuntimePtyBudgetCoverage {
+export abstract class OrcaRuntimeWithOnPtyExit extends ptyBudget.RuntimePtyBudgetCoverage {
   protected abstract pruneDisconnectedPtyRecords(): void
 
   protected abstract pruneDisconnectedPtyTranscript(pty: RuntimePtyWorktreeRecord): void
@@ -56,6 +56,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimePtyBudgetCoverage 
     } = {}
   ): Promise<void> {
     const pty = this.ptysById.get(ptyId)
+    const budgetPty = ptyBudget.captureExit(pty)
     const pending = this.pendingPtyRegistrationIncarnations.get(ptyId)
     const candidateIncarnation = pending ? pending.incarnationId : pty?.incarnationId
     if (exitIncarnationId && candidateIncarnation && exitIncarnationId !== candidateIncarnation) {
@@ -104,7 +105,6 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimePtyBudgetCoverage 
       priorExit.incarnationId === (pty?.incarnationId ?? undefined)
     const endedOnItsOwn =
       processDeathCertified && !stopRequested && options.hostLost !== true && !alreadyExited
-    await this.noteBotBudgetTerminalExit(pty, exitPaneKeys, processDeathCertified)
     if (processDeathCertified) {
       // An unverifiable exit keeps the facet tracked until a certified exit or prune.
       this.clearLiveProgramStatusFacet(ptyId)
@@ -115,6 +115,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimePtyBudgetCoverage 
         exitPaneKeys.delete(paneKey)
       }
     }
+    await this.noteBotBudgetTerminalExit(budgetPty, exitPaneKeys, processDeathCertified)
     const exitIncarnation = exitIncarnationId ?? pty?.incarnationId
     const intentionalStops = this.intentionalPtyStops.claimExit(ptyId, exitIncarnation)
     if (processDeathCertified && exitPaneKeys.size > 0) {

@@ -62,10 +62,14 @@ async function runAgentLaunch(
   view: AgentLaunchView,
   replaySafe?: ReplaySafeLaunch
 ): Promise<AgentLaunchResult> {
-  await requireBotBudgetLaunchAdmission(context.runtime, {
-    caller: context.orchestrationCaller,
-    workspaceIds: intent.target.kind === 'existing' ? [intent.target.worktree] : []
-  })
+  await requireBotBudgetLaunchAdmission(
+    context.runtime,
+    {
+      caller: context.orchestrationCaller,
+      workspaceIds: intent.target.kind === 'existing' ? [intent.target.worktree] : []
+    },
+    decidedMode.mode === 'structured' ? 'structured' : 'unsupported'
+  )
   const callerNavigationId = agentLaunchCallerNavigationId(context)
   const result = await executeAgentLaunch({
     runtime: context.runtime,
@@ -281,7 +285,6 @@ export async function launchAgentOnHost(
     throw new Error('agent_launch_unsupported')
   }
   assertAgentLaunchTargetAuthorized(params.target, host)
-  await requireBotBudgetLaunchAdmission(context.runtime, { caller: context.orchestrationCaller })
   if (!operationId) {
     return runLegacyAgentLaunch(params, host)
   }

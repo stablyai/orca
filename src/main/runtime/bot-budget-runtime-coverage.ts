@@ -1,8 +1,8 @@
+import { beginBotBudgetTerminalLaunch } from './bot-budget-terminal-launch'
 import { OrcaRuntimeWithClosedTabReopen } from './session-tabs/reopen/closed-tab-reopen-runtime'
 import type { OrcaRuntimeService } from './orca-runtime'
 import {
   requireBotBudgetLaunchAdmission,
-  recordBotBudgetUnsupportedWork,
   refreshBotBudgetDispatchCoverage
 } from './bot-budget-launch-admission'
 
@@ -10,23 +10,21 @@ export abstract class OrcaRuntimeWithBotBudgetCoverage extends OrcaRuntimeWithCl
   protected override async beginBotTerminalBudgetWork(
     this: OrcaRuntimeService,
     workspaceId: string,
-    sourceId: string
-  ): Promise<void> {
-    const owners = await requireBotBudgetLaunchAdmission(this, { workspaceIds: [workspaceId] })
-    await recordBotBudgetUnsupportedWork(this, owners, sourceId, true)
+    sourceId: string,
+    inherited?: readonly string[]
+  ): Promise<() => Promise<void>> {
+    return beginBotBudgetTerminalLaunch(this, workspaceId, sourceId, inherited)
   }
 
   protected override async endBotTerminalBudgetWork(
     this: OrcaRuntimeService,
     sourceIds: readonly string[]
   ): Promise<void> {
-    if (this.bots.list().length === 0) {
-      return
-    }
+    const now = Date.now()
     try {
       const store = await this.openAgentSessionRecordStore()
       for (const sourceId of sourceIds) {
-        await store.botBudgets.endUnavailable({ sourceId, now: Date.now() })
+        await store.botBudgets.endUnavailable({ sourceId, now })
       }
     } catch (error) {
       console.warn('[bots] terminal budget coverage could not be settled', error)

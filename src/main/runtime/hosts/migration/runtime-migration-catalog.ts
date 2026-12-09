@@ -147,11 +147,11 @@ export abstract class OrcaRuntimeWithMigrationCatalog extends OrcaRuntimeWithTer
     })
   }
 
-  override onPtyExit(
+  override async onPtyExit(
     ...args: Parameters<OrcaRuntimeWithTerminalTurnStops['onPtyExit']>
-  ): ReturnType<OrcaRuntimeWithTerminalTurnStops['onPtyExit']> {
+  ): Promise<void> {
     const worktreeId = this.ptysById.get(args[0])?.worktreeId
-    const result = super.onPtyExit(...args)
+    await super.onPtyExit(...args)
     if (worktreeId) {
       try {
         this.store?.installDeferredOrcadMigrationShellHistory?.(worktreeId, {
@@ -161,7 +161,6 @@ export abstract class OrcaRuntimeWithMigrationCatalog extends OrcaRuntimeWithTer
         console.error('[orcad-migration] installing deferred shell history failed:', error)
       }
     }
-    return result
   }
 
   // Migrated history belongs here; same-id SSH twins never write it.

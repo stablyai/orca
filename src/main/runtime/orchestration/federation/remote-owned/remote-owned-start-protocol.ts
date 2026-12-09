@@ -1,3 +1,4 @@
+import { OrchestrationError } from '../../orchestration-error'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
@@ -35,3 +36,13 @@ export const StartedOnServer = lazyZodSchema(() =>
     state: z.string().optional()
   })
 )
+
+export function assertRemoteOwnedFreshStart(params: WorkerStartInput): void {
+  if (params.terminal) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      '--on starts a fresh worker and cannot reuse a session; omit --terminal to start one with the Task and its brief. No effects were applied.',
+      { effectsApplied: false }
+    )
+  }
+}
