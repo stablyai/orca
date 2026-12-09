@@ -15,6 +15,8 @@ import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtim
 import {
   currentWindowKey,
   getWindowOwnershipSnapshot,
+  isCurrentTabWindowWorkspace,
+  isWorkspaceOwnedByThisWindow,
   subscribeWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import {
@@ -126,10 +128,7 @@ export function createPairedServerViewReport(
 export function syncPureClientMirrorGate(
   environmentId: string,
   pureClient: boolean,
-  active: boolean,
-  keys: ReadonlySet<string>,
-  translatorKeys: readonly string[],
-  owns: (key: string) => boolean
+  active: boolean
 ): void {
   if (!pureClient) {
     return
@@ -138,8 +137,13 @@ export function syncPureClientMirrorGate(
     setPureClientServerEnvironment(environmentId, null)
     return
   }
-  const unadmitted = new Set(translatorKeys.filter((k) => owns(k) && !keys.has(k)))
-  setPureClientServerEnvironment(environmentId, unadmitted)
+  const hostId = toRuntimeExecutionHostId(environmentId)
+  setPureClientServerEnvironment(
+    environmentId,
+    (worktreeId) =>
+      !isWorkspaceOwnedByThisWindow(worktreeId, hostId) &&
+      !isCurrentTabWindowWorkspace(worktreeId, hostId)
+  )
 }
 
 export function resyncReturnedServerWorkspaces(

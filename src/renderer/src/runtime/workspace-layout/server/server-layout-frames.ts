@@ -81,8 +81,8 @@ function openServerFrames(
   let gated = inherited
   /** From the stream's snapshot until it stops: only then do its frames draw. */
   let live = false
-  const syncMirrorGate = (keys: ReadonlySet<string>, active: boolean): void =>
-    syncPureClientMirrorGate(environmentId, pureClient, active, keys, translator.keys(), owns)
+  const syncMirrorGate = (active: boolean): void =>
+    syncPureClientMirrorGate(environmentId, pureClient, active)
   /** Gates `keys`; a workspace leaving the gate that is still this server's returns to the mirror.
    *  `serverRemoved`: a live stream's frame took unlisted ones away, so they have nothing to return. */
   const gate = (keys: ReadonlySet<string>, serverRemoved = false, releasePure = false): void => {
@@ -90,7 +90,7 @@ function openServerFrames(
     const returned = [...gated].filter((k) => !keys.has(k) && owns(k) && (!listed || listed.has(k)))
     gated = keys
     setFrameDrawnServerWorkspaces(environmentId, keys)
-    syncMirrorGate(keys, !releasePure && (live || serverRemoved))
+    syncMirrorGate(!releasePure && (live || serverRemoved))
     resyncReturnedServerWorkspaces(environmentId, returned)
   }
   const startHandover = () =>
@@ -111,7 +111,7 @@ function openServerFrames(
     if (added.length > 0 || keys.size !== gated.size) {
       gate(keys, serverRemoved)
     } else if (pureClient && (live || serverRemoved)) {
-      syncMirrorGate(keys, true)
+      syncMirrorGate(true)
     }
     return added
   }

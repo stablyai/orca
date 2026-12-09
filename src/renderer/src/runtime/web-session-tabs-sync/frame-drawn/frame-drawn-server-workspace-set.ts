@@ -3,8 +3,8 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layou
 
 // Why one source per workspace: frames and the mirror writing the same tree would fight.
 const frameDrawnWorktreeIdsByEnvironment = new Map<string, ReadonlySet<string>>()
-/** Pure-client servers block legacy mirroring for every workspace (including those owned by other windows) except ones still awaiting handover. */
-const pureClientUnadmittedByEnvironment = new Map<string, ReadonlySet<string>>()
+/** Pure-client servers also block legacy mirroring for workspaces owned by other windows (filtered out of this window's frames). */
+const pureClientBlockedWorkspaceByEnvironment = new Map<string, (worktreeId: string) => boolean>()
 
 /** Replace this environment’s frame-drawn set; leaving workspaces retain frames until resyncMirroredServerWorkspace replaces them. */
 export function setFrameDrawnServerWorkspaces(
@@ -18,16 +18,16 @@ export function setFrameDrawnServerWorkspaces(
   frameDrawnWorktreeIdsByEnvironment.set(environmentId, new Set(worktreeIds))
 }
 
-/** Mark a server as pure-client (blocking legacy mirror writes for all workspaces except `unadmitted`), or clear on downgrade/removal. */
+/** Mark a pure-client server's non-owned workspace mirror blocker, or clear on downgrade/removal. */
 export function setPureClientServerEnvironment(
   environmentId: string,
-  unadmitted: ReadonlySet<string> | null
+  blocksMirroring: ((worktreeId: string) => boolean) | null
 ): void {
-  if (unadmitted === null) {
-    pureClientUnadmittedByEnvironment.delete(environmentId)
+  if (blocksMirroring === null) {
+    pureClientBlockedWorkspaceByEnvironment.delete(environmentId)
     return
   }
-  pureClientUnadmittedByEnvironment.set(environmentId, new Set(unadmitted))
+  pureClientBlockedWorkspaceByEnvironment.set(environmentId, blocksMirroring)
 }
 
 export function frameDrawnServerWorkspaceIds(
@@ -37,11 +37,10 @@ export function frameDrawnServerWorkspaceIds(
 }
 
 export function isFrameDrawnServerWorkspace(environmentId: string, worktreeId: string): boolean {
-  const unadmitted = pureClientUnadmittedByEnvironment.get(environmentId)
-  if (unadmitted !== undefined) {
-    return !unadmitted.has(worktreeId)
+  if (frameDrawnWorktreeIdsByEnvironment.get(environmentId)?.has(worktreeId)) {
+    return true
   }
-  return frameDrawnWorktreeIdsByEnvironment.get(environmentId)?.has(worktreeId) ?? false
+  return pureClientBlockedWorkspaceByEnvironment.get(environmentId)?.(worktreeId) ?? false
 }
 
 /** Switch point: a desktop write to a frame-drawn workspace keeps none of the mirror's ledgers. */

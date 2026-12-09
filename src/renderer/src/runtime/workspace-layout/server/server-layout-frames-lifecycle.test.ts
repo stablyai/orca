@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
 
 vi.mock('../../../../../shared/workspace-layout/layout-owner-switch', () => ({
   ORCA_LAYOUT_OWNER_IS_MAIN: true
@@ -19,6 +21,8 @@ import {
   indexMirroredTerminalSurfaces,
   resetMirroredTerminalHandlesForTests
 } from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-handle-index'
+import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
+import { layoutFrameSourceHolds } from '../frames/layout-frame-source-holds'
 import { createTestStore } from '../../../store/testing/app-store-test-fixture'
 import { mainLayoutFrameSender } from '../testing/main-loaded-layout-frames.test-fixture'
 import {
@@ -495,6 +499,33 @@ describe('paired server layout frames lifecycle (C3/C4 edge cases)', () => {
     expect(store.getState().terminalLayoutsByTabId[webTabId]?.ptyIdsByLeafId).toEqual({
       [LEAF_ID]: toRemoteRuntimePtyId('frame-handle-1', ENV)
     })
+    // Desktop-main fanned-out paired streams still treat frames as remote: bindsRows=true & hidesHosted='desktopOnly'.
+    expect(store.getState().ptyIdsByTabId[webTabId]).toEqual([
+      toRemoteRuntimePtyId('frame-handle-1', ENV)
+    ])
+    const holds = layoutFrameSourceHolds(
+      {
+        target: { kind: 'local' },
+        subscribeParams: { environmentId: ENV },
+        owns: () => () => true,
+        draws: () => () => true
+      },
+      new Map()
+    )
+    expect(holds.bindsRows).toBe(true)
+    expect(holds.hidesHosted).toBe('desktopOnly')
+
+    // Brand-new empty workspaces owned by this window are NOT blocked (initial terminal seeder must still run),
+    // while workspaces owned by another window ARE blocked from mirror resurrection.
+    expect(isFrameDrawnServerWorkspace(ENV, 'wt-empty')).toBe(false)
+    const popoutWsKey = workspaceIdentityOf(toRuntimeExecutionHostId(ENV), 'wt-popped-out')
+    setWindowOwnershipSnapshot({
+      claims: [],
+      ownerByWorkspace: { [popoutWsKey]: 'win-popout' }
+    })
+    expect(isFrameDrawnServerWorkspace(ENV, 'wt-popped-out')).toBe(true)
+    expect(isFrameDrawnServerWorkspace(ENV, 'wt-empty')).toBe(false)
+    setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
 
     // layout.reportView includes viewId (default 'main') and liveViewIds on refresh.
     const viewCalls = mocks.rpcCalls.filter((call) => call.method === 'layout.reportView')
