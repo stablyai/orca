@@ -17,7 +17,14 @@ export type SecretDraft = {
   /** The name the server keeps this row's saved value under, so renaming back keeps it. */
   savedKey?: string
 }
-export const hasSavedValue = (row: SecretDraft): boolean => row.key === row.savedKey
+export const hasSavedValue = (
+  row: Pick<SecretDraft, 'key' | 'savedKey'>,
+  kind: 'header' | 'env'
+): boolean =>
+  // A header's name ignores case, as `botToolInputError` reads it: only its case changed, so keep the value.
+  kind === 'header'
+    ? row.key.toLowerCase() === row.savedKey?.toLowerCase()
+    : row.key === row.savedKey
 export type BotToolDraft = {
   name: string
   mode: 'url' | 'command'
@@ -60,19 +67,24 @@ export function draftFromServer(server: BotToolServer | BotToolDetails['server']
       }
 }
 export function botToolDraftInput(draft: BotToolDraft): BotToolInput {
-  const rows = (values: SecretDraft[]) =>
+  const rows = (values: SecretDraft[], kind: 'header' | 'env') =>
     values.map((row) =>
-      hasSavedValue(row) && row.value === ''
+      hasSavedValue(row, kind) && row.value === ''
         ? { key: row.key, keep: true as const }
         : { key: row.key, value: row.value }
     )
   return draft.mode === 'url'
-    ? { name: draft.name, url: draft.url, transport: 'http', headers: rows(draft.headers) }
+    ? {
+        name: draft.name,
+        url: draft.url,
+        transport: 'http',
+        headers: rows(draft.headers, 'header')
+      }
     : {
         name: draft.name,
         command: draft.command,
         args: draft.args.map((arg) => arg.value),
-        env: rows(draft.env)
+        env: rows(draft.env, 'env')
       }
 }
 /** Why the draft can't be saved, in the reader's words; null when it can. */
@@ -88,7 +100,7 @@ export function botToolDraftError(
   }
   const remote = draft.mode === 'url'
   const rows = remote ? draft.headers : draft.env
-  if (saved && rows.some((row) => hasSavedValue(row) && !row.value)) {
+  if (saved && rows.some((row) => hasSavedValue(row, remote ? 'header' : 'env') && !row.value)) {
     const previous = saved.server
     const unchanged = remote
       ? 'url' in previous && botToolUrlOrigin(previous.url) === botToolUrlOrigin(draft.url)
