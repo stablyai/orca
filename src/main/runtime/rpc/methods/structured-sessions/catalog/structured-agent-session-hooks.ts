@@ -1,6 +1,7 @@
 import { isNativeLocalLocation } from '../../../../../../shared/execution-host/execution-host'
 import { HooksParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-hooks-params'
 import { defineMethod } from '../../../core'
+import { isAgentRpcCaller } from '../../../callers/rpc-caller-identity'
 import {
   requireInstalledStructuredHost,
   structuredCallerFor
@@ -13,7 +14,7 @@ export const STRUCTURED_AGENT_SESSION_HOOKS_METHODS = [
     share: 'not-shared',
     params: HooksParams,
     handler: async ({ sessionId, trust }, ctx) => {
-      if (trust && !structuredCallerFor(ctx).userClient) {
+      if (trust && (!structuredCallerFor(ctx).userClient || isAgentRpcCaller(ctx.caller))) {
         throw new Error('Hook trust requires an interactive user client')
       }
       const host = await requireInstalledStructuredHost(ctx, sessionId)
