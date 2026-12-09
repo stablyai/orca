@@ -13,6 +13,8 @@ import {
   hasSlackMentionMarkup,
   slackMentionsPlainText
 } from '../../../shared/connectors/slack-message-markup'
+import { markdownPlainText } from '../../../shared/markdown/markdown-plain-text'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 
 type NotificationTranslator = (key: string, fallback: string) => string
 
@@ -21,6 +23,8 @@ const englishNotificationCopy: NotificationTranslator = (_key, fallback) => fall
 const NOTIFICATION_AGENT_LABEL_MAX_LENGTH = 40
 const NOTIFICATION_TITLE_CONTEXT_MAX_LENGTH = 80
 const NOTIFICATION_BODY_PREVIEW_MAX_LENGTH = 180
+// Bound Markdown stripping on huge replies while leaving ample headroom before the 180-char cut.
+const NOTIFICATION_MARKDOWN_SCAN_LIMIT = 4_096
 
 export function buildNotificationOptions(
   args: NotificationDispatchRequest,
@@ -173,16 +177,15 @@ function buildAgentTaskCompleteRichBody(
   if (pending) {
     return pending
   }
-  // A reply written for Slack names people as Slack does; the notification shows names.
-  const assistantMessage = normalizeNotificationText(
-    args.agentLastAssistantMessage &&
-      (args.agentRepliesInSlack
-        ? slackMentionsPlainText(args.agentLastAssistantMessage)
-        : args.agentLastAssistantMessage),
-    NOTIFICATION_BODY_PREVIEW_MAX_LENGTH
-  )
-  if (assistantMessage) {
-    return assistantMessage
+  // Resolve Slack mentions before stripping Markdown so notification banners read as plain text.
+  const reply = args.agentLastAssistantMessage?.trim()
+  if (reply) {
+    const bounded = sliceAtCodeUnitLimit(reply, NOTIFICATION_MARKDOWN_SCAN_LIMIT)
+    const plain = markdownPlainText(
+      args.agentRepliesInSlack ? slackMentionsPlainText(bounded) : bounded
+    )
+    // A markup-only reply (e.g. a horizontal rule) falls back to the status line, not an older tool call.
+    return normalizeNotificationText(plain, NOTIFICATION_BODY_PREVIEW_MAX_LENGTH) || null
   }
   return buildAgentToolBody(args.agentToolName, args.agentToolInput, translate)
 }
@@ -196,7 +199,12 @@ function buildAgentPendingBody(
     return null
   }
   return 'question' in pending
-    ? normalizeNotificationText(pending.question, NOTIFICATION_BODY_PREVIEW_MAX_LENGTH)
+    ? normalizeNotificationText(
+        markdownPlainText(
+          sliceAtCodeUnitLimit(pending.question ?? '', NOTIFICATION_MARKDOWN_SCAN_LIMIT)
+        ),
+        NOTIFICATION_BODY_PREVIEW_MAX_LENGTH
+      ) || null
     : buildAgentToolBody(args.agentToolName, args.agentToolInput, translate)
 }
 
@@ -323,12 +331,7 @@ function formatNotificationAgentLabel(agentType: string | null | undefined): str
 
 function normalizeNotificationText(value: string | null | undefined, maxLength: number): string {
   const normalized = value?.replace(/\s+/g, ' ').trim() ?? ''
-  if (normalized.length <= maxLength) {
-    return normalized
-  }
-  const truncated = normalized.slice(0, maxLength - 1)
-  const lastCode = truncated.charCodeAt(truncated.length - 1)
-  const safeTruncated =
-    lastCode >= 0xd800 && lastCode <= 0xdbff ? truncated.slice(0, -1) : truncated
-  return `${safeTruncated}…`
+  return normalized.length <= maxLength
+    ? normalized
+    : `${sliceAtCodeUnitLimit(normalized, maxLength - 1)}…`
 }
