@@ -216,6 +216,8 @@ export function providerRelayKeptFromLastRun(chatKey: string): boolean {
   return (
     reattachedFromLastRun.has(chatKey) ||
     providerRelayRunUnknown(chatKey) ||
-    (relay !== undefined && keptProviderRelayOutstanding(relay.info))
+    (relay !== undefined &&
+      (keptProviderRelayOutstanding(relay.info) ||
+        keptProviderRelayAttachable(relay.info, relay.reportsOutputEnded, relay.daemonInstance)))
   )
 }

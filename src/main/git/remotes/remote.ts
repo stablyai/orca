@@ -17,8 +17,12 @@ import {
 import { validateGitPushTarget } from './push-target-validation'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { fetchForkRemoteWithStaleRefspecRepair } from '../refs/fork-remotes/fork-remote-stale-branch-refspec'
-import { runWithGitReadCacheInvalidation } from '../source-control/git-read-cache-invalidation'
+import {
+  runWithGitReadCacheInvalidation,
+  statusReadLeaseOwner
+} from '../source-control/git-read-cache-invalidation'
 import { readOperationInProgress } from '../source-control/mutations/git-conflict-operation'
+import { clearEffectiveUpstreamStatusCaches } from '../source-control/upstream/effective-upstream-status-cache'
 import { invalidateGitUpstreamStatusReads } from '../source-control/upstream/upstream'
 import { runWithGitWorktreeOperationLock } from '../../../shared/git/worktrees/git-worktree-operation-lock'
 import { trackGitOperationWriters } from '../command-runner/git-writer-lifetime'
@@ -197,5 +201,9 @@ export async function gitFetch(
   } finally {
     // Sync reads upstream status right after fetch; always force a fresh patch-equivalence walk.
     invalidateGitUpstreamStatusReads()
+    // Fetch can create origin/<branch> for a branch with no upstream; drop cached upstream answers.
+    clearEffectiveUpstreamStatusCaches()
+    // A status read still pending across Fetch may hold the old answer; later polls must start fresh.
+    statusReadLeaseOwner.invalidate()
   }
 }
