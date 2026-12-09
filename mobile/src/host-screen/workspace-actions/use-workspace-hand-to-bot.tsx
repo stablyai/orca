@@ -30,6 +30,20 @@ export function useWorkspaceHandToBot(args: {
   const [seed, setSeed] = useState<HandToBotSeed | null>(null)
   const [newBotFor, setNewBotFor] = useState<{ row: Worktree; goal: string } | null>(null)
   const [busy, setBusy] = useState(false)
+  if (controller.hidden) {
+    if (target !== null) {
+      setTarget(null)
+    }
+    if (seed !== null) {
+      setSeed(null)
+    }
+    if (newBotFor !== null) {
+      setNewBotFor(null)
+    }
+    if (busy) {
+      setBusy(false)
+    }
+  }
   const afterNewBot = useRef<(() => void) | null>(null)
   // A late failure reads the menu as it is then, not as it was when Create was tapped.
   const menuOpen = useRef(false)

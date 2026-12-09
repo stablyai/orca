@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { memo, useCallback, useState, type ComponentProps } from 'react'
 import { View } from 'react-native'
 import { CircleAlert } from 'lucide-react-native'
 import { MobileStateView } from '../components/feedback/MobileStateView'
@@ -11,7 +11,19 @@ import { HostConnectionStatus, HostScreenHeader } from './host-screen-header'
 import { HostScreenOverlays } from './host-screen-overlays'
 import { HostWorkspaceList } from './workspace-list/host-workspace-list'
 import type { HostScreenController } from './use-host-screen-controller'
+import { useMobileBotGroupEditor } from '../bots/use-mobile-bot-group-editor'
 import { useThemedStyles } from '../theme/themed-styles'
+
+// Skip workspace-list reconciliation while an embedded sidebar stays mounted off-screen.
+const HostWorkspaceListWhenVisible = memo(
+  ({
+    hidden: _hidden,
+    ...props
+  }: ComponentProps<typeof HostWorkspaceList> & { hidden: boolean }) => (
+    <HostWorkspaceList {...props} />
+  ),
+  (_prev, next) => next.hidden
+)
 
 export function HostScreenView({ controller }: { controller: HostScreenController }) {
   const styles = useThemedStyles(stylesSheet)
@@ -24,6 +36,7 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
     [listRef]
   )
   const collapsingTitle = useCollapsingTitle(scrollTo)
+  const botGroupEditor = useMobileBotGroupEditor(controller)
   if (controller.state.error) {
     return (
       <View style={styles.container}>
@@ -41,8 +54,10 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
       <SafeAreaView style={styles.topChromeSafeArea} edges={['top']}>
         <HostScreenHeader controller={controller} collapsingTitle={collapsingTitle} />
       </SafeAreaView>
-      <HostWorkspaceList
+      <HostWorkspaceListWhenVisible
+        hidden={controller.hidden}
         controller={controller}
+        botGroupEditor={botGroupEditor}
         bottomBarHeight={bottomBarHeight}
         pageTitle={{
           element: (
@@ -57,6 +72,7 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
       />
       <HostBottomBar controller={controller} onCoveredHeightChange={setBottomBarHeight} />
       <HostScreenOverlays controller={controller} />
+      {botGroupEditor.sheets}
     </View>
   )
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, type ReactElement } from 'react'
 import { AccessibilityInfo, Animated, Platform, RefreshControl, View } from 'react-native'
 import { isBotsListRow, useMobileBotsListParts } from '../../bots/use-mobile-bots-list-parts'
+import type { MobileBotGroupEditor } from '../../bots/use-mobile-bot-group-editor'
 import { TransientToast } from '../../components/feedback/TransientToast'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { isConnectionOutage } from '../../transport/connection/connection-health'
@@ -41,10 +42,12 @@ import { useThemedStyles } from '../../theme/themed-styles'
 
 export function HostWorkspaceList({
   controller,
+  botGroupEditor,
   bottomBarHeight,
   pageTitle
 }: {
   controller: HostScreenController
+  botGroupEditor: MobileBotGroupEditor
   /** The bottom bar floats over the list's end; rows pad by it so the last one stays reachable. */
   bottomBarHeight: number
   /** The host name at the top of the list, folding into the bar as it scrolls. */
@@ -77,7 +80,7 @@ export function HostWorkspaceList({
   } = controller
   const { rawSections, sections, repoById } = sectionsResult
   const chatsHidden = useOptionalHostProtocolGates()?.agentSessionsHidden === true
-  const bots = useMobileBotsListParts(controller)
+  const bots = useMobileBotsListParts(controller, botGroupEditor)
   const { pending } = settings.pendingViewChanges
   // A collapse the desktop has not answered within SLOW_PENDING_MS spins on its header.
   const pendingCollapseKeys = useSlowPendingKeys(
@@ -345,7 +348,8 @@ export function HostWorkspaceList({
           initialNumToRender={16}
           maxToRenderPerBatch={12}
           windowSize={7}
-          removeClippedSubviews={Platform.OS === 'android'}
+          // Avoid Android blanking clipped subviews inside a display:none embedded sidebar on re-show.
+          removeClippedSubviews={Platform.OS === 'android' && !embedded}
           keyExtractor={({ row, view }) => view.sectionListKey ?? getWorktreeRowIdentity(row)}
           stickySectionHeadersEnabled={false}
           // Why: keep the search IME up while tapping clear.
@@ -375,7 +379,6 @@ export function HostWorkspaceList({
           renderItem={renderItem}
         />
       )}
-      {bots.sheets}
       <TransientToast message={notice} bottomInset={bottomBarHeight} />
     </>
   )
