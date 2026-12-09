@@ -43,7 +43,7 @@ afterEach(() => {
   }
 })
 
-function mockCursorDashboard(planInfoStatus = 200): void {
+function mockCursorDashboard(planInfoReply?: { status: number; body: unknown }): void {
   const weekReset = NOW + 3 * 86_400_000
   const responses: Record<string, unknown> = {
     GetCurrentPeriodUsage: {
@@ -61,8 +61,11 @@ function mockCursorDashboard(planInfoStatus = 200): void {
   }
   fetchMock.mockImplementation(async (url: string) => {
     const method = url.slice(url.lastIndexOf('/') + 1)
-    const status = method === 'GetPlanInfo' ? planInfoStatus : 200
-    return new Response(JSON.stringify(responses[method]), { status })
+    const reply =
+      method === 'GetPlanInfo' && planInfoReply
+        ? planInfoReply
+        : { status: 200, body: responses[method] }
+    return new Response(JSON.stringify(reply.body), { status: reply.status })
   })
 }
 
@@ -89,9 +92,12 @@ it('reads Grok Build 2.0 usage from the Cursor plan week, not the monthly billin
   expect(result.usageMetadata?.authProvenance).toBe('Grok account (Premium)')
 })
 
-it('reports a failed GetPlanInfo instead of relabelling a weekly plan as monthly', async () => {
+it.each([
+  ['an HTTP error', { status: 500, body: {} }],
+  ['an unreadable body', { status: 200, body: null }]
+])('reports GetPlanInfo %s instead of relabelling a weekly plan as monthly', async (_, reply) => {
   writeAuth({ 'cursor::session': cursorSession })
-  mockCursorDashboard(500)
+  mockCursorDashboard(reply)
 
   const result = await fetchGrokRateLimits()
 
@@ -100,8 +106,9 @@ it('reports a failed GetPlanInfo instead of relabelling a weekly plan as monthly
   expect(result.monthly).toBeUndefined()
 })
 
-it('reads a fresh alternate issuer listed after the Cursor session', async () => {
+it('reads a fresh alternate issuer listed after an expired one and the Cursor session', async () => {
   writeAuth({
+    'https://old.example.test::client': { key: 'old-token', expires_at: expiry(-60_000) },
     'cursor::session': cursorSession,
     'https://sso.example.test::client': { key: 'sso-token', expires_at: expiry(86_400_000) }
   })

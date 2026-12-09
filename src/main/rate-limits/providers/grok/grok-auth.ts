@@ -103,6 +103,7 @@ export function readGrokAuthSession(): GrokAuthReadResult {
     let preferredKeySeen = false
     let expiredPreferred: GrokAuthSession | null = null
     let fallback: GrokAuthSession | null = null
+    let freshFallback: GrokAuthSession | null = null
     let cursorSession: GrokAuthSession | null = null
     for (const [key, entry] of Object.entries(parsed as Record<string, unknown>)) {
       const isPreferred = isPreferredGrokAuthKey(key)
@@ -123,16 +124,16 @@ export function readGrokAuthSession(): GrokAuthReadResult {
         expiredPreferred ??= session
         continue
       }
-      if (!fallback) {
-        fallback = session
+      fallback ??= session
+      if (isGrokAccessTokenFresh(session)) {
+        freshFallback ??= session
       }
     }
     // Grok 2.0 never refreshes other rows while its Cursor session is active (#54210).
     const cursorActive = cursorSession !== null && isGrokAccessTokenFresh(cursorSession)
-    const usable = (session: GrokAuthSession | null): GrokAuthSession | null =>
-      session && cursorActive && !isGrokAccessTokenFresh(session) ? null : session
     // Alternate issuers are fallback only when no default entry exists.
-    const selectedSession = usable(expiredPreferred) ?? (preferredKeySeen ? null : usable(fallback))
+    const alternate = preferredKeySeen ? null : cursorActive ? freshFallback : fallback
+    const selectedSession = (cursorActive ? null : expiredPreferred) ?? alternate
     if (selectedSession) {
       return { status: 'ok', session: selectedSession }
     }

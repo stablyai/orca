@@ -78,6 +78,7 @@ type RpcOutcome =
   | { kind: 'data'; data: unknown }
   | { kind: 'status'; status: number }
   | { kind: 'thrown'; error: unknown }
+  | { kind: 'invalid' }
 
 type GrokCursorUsage = { period: IncludedPeriod; window: RateLimitWindow; planName?: string }
 
@@ -99,8 +100,8 @@ function mapGrokCursorUsage(
   if (percent === null) {
     return null
   }
-  const parsedPlan = planInfoSchema.safeParse(planInfo.kind === 'data' ? planInfo.data : undefined)
-  const plan = parsedPlan.success ? parsedPlan.data.planInfo : null
+  const parsedPlan = planInfo.kind === 'data' ? planInfoSchema.safeParse(planInfo.data) : null
+  const plan = parsedPlan?.success ? parsedPlan.data.planInfo : null
   const startMs = positiveMs(usage.data.billingCycleStart)
   const endMs = positiveMs(usage.data.billingCycleEnd)
   const cycleMinutes =
@@ -110,9 +111,9 @@ function mapGrokCursorUsage(
   if (period === null) {
     if (cycleMinutes !== null && cycleMinutes < SUB_MONTHLY_PERIOD_MINUTES) {
       period = 'weekly'
-    } else if (planInfo.kind !== 'data') {
+    } else if (!parsedPlan?.success) {
       // Keeps the last good window through the stale policy instead of relabelling a weekly plan as monthly.
-      return { failure: planInfo }
+      return { failure: planInfo.kind === 'data' ? { kind: 'invalid' } : planInfo }
     } else {
       period = 'monthly'
     }
@@ -166,6 +167,9 @@ function failedRpcResult(outcome: FailedRpc): ProviderRateLimits {
     return grokRateLimitResult('error', 'Grok usage request failed', {
       failureKind: classifyThrownUsageRequestError(outcome.error)
     })
+  }
+  if (outcome.kind === 'invalid') {
+    return grokRateLimitResult('error', 'Grok usage request failed', { failureKind: 'parse' })
   }
   return grokRateLimitResult(
     'error',
