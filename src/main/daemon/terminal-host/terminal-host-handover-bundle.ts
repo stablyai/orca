@@ -55,8 +55,8 @@ export async function forEachHandoverBundleLine(
 ): Promise<void> {
   const buf = Buffer.allocUnsafe(READ_CHUNK_BYTES)
   const decoder = new StringDecoder('utf8')
+  const parts: string[] = []
   let offset = 0
-  let carry = ''
   let index = 0
   const emit = (raw: string): void => {
     const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw
@@ -71,17 +71,26 @@ export async function forEachHandoverBundleLine(
       break
     }
     offset += bytesRead
-    carry += decoder.write(buf.subarray(0, bytesRead))
-    let nl = carry.indexOf('\n')
+    const chunk = decoder.write(buf.subarray(0, bytesRead))
+    let start = 0
+    let nl = chunk.indexOf('\n', start)
     while (nl !== -1) {
-      emit(carry.slice(0, nl))
-      carry = carry.slice(nl + 1)
-      nl = carry.indexOf('\n')
+      const piece = chunk.slice(start, nl)
+      emit(parts.length > 0 ? `${parts.join('')}${piece}` : piece)
+      parts.length = 0
+      start = nl + 1
+      nl = chunk.indexOf('\n', start)
+    }
+    if (start < chunk.length) {
+      parts.push(start === 0 ? chunk : chunk.slice(start))
     }
   }
-  carry += decoder.end()
-  if (carry) {
-    emit(carry)
+  const tail = decoder.end()
+  if (tail) {
+    parts.push(tail)
+  }
+  if (parts.length > 0) {
+    emit(parts.join(''))
   }
 }
 
