@@ -1,4 +1,7 @@
-import type { AgentJournalMessageItem } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalMessageItem,
+  AgentJournalSkillRef
+} from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import type { NativeChatBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { queuedEditTextForKeptImages } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
 import { appendReturnedDraftText } from '../../../../../../src/shared/native-chat/input/drafts/returned-draft-text'
@@ -7,18 +10,22 @@ import {
   readMobileNativeChatDraftInputs,
   updateMobileNativeChatDraftInputs
 } from '../drafts/mobile-native-chat-draft-inputs'
-import { setMobileNativeChatDraftText } from '../drafts/mobile-native-chat-draft-store'
+import {
+  restoreMobileNativeChatPickedSkills,
+  setMobileNativeChatDraftText
+} from '../drafts/mobile-native-chat-draft-store'
 
 export type MobileReturnedMessageBlocks =
   | AgentJournalMessageItem['blocks']
   | readonly NativeChatBlock[]
 
-/** Append a sent message's text and images after what is typed; stable chip ids keep a repeat from doubling them. */
+/** Append a sent message's text, images and picked skills after what is typed; stable chip ids keep a repeat from doubling them. */
 export function returnMobileNativeChatMessageToComposer(
   scopeKey: string,
   /** Unique to this message, so its images never collide with ones already attached. */
   attachmentIdPrefix: string,
-  blocks: MobileReturnedMessageBlocks
+  blocks: MobileReturnedMessageBlocks,
+  skills: readonly AgentJournalSkillRef[] = []
 ): void {
   const imageIds: string[] = []
   const images = blocks.flatMap((block, index) => {
@@ -38,6 +45,7 @@ export function returnMobileNativeChatMessageToComposer(
     [...held, ...added].map(({ id }) => id)
   )
   setMobileNativeChatDraftText(scopeKey, (draft) => appendReturnedDraftText(draft, text))
+  restoreMobileNativeChatPickedSkills(scopeKey, skills)
   if (added.length > 0) {
     updateMobileNativeChatDraftInputs(scopeKey, (current) => ({
       ...current,
