@@ -145,7 +145,7 @@
       "resume": "恢复"
     },
     "handoff": {
-      "title": "交接给智能体",
+      "title": "将任务转交给其他智能体",
       "context": "上下文",
       "latestStatus": "最新状态",
       "fullTranscript": "完整记录",
