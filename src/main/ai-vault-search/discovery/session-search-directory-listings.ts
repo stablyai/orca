@@ -1,3 +1,4 @@
+import { sharedPromiseSettlementWaiters } from '../../../shared/concurrency/promise-settlement-waiters'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { errorMessage } from '../../../shared/errors/error-message'
 import {
@@ -64,12 +65,23 @@ export class SessionSearchDirectoryListings implements SessionSearchDirectoryRea
   }
 }
 
+// A folder on a mount that stopped answering (a linked NAS share) would otherwise hold the pass;
+// an unanswered listing keeps its rows like any other failed one.
+const DIRECTORY_LISTING_TIMEOUT_MS = 5_000
+
 async function readDirectory(
   directory: string,
   signal?: AbortSignal
 ): Promise<SessionSearchDirectoryListing> {
   try {
-    const entries = await wslGatedReaddir(directory, 'scan', signal)
+    const entries = await sharedPromiseSettlementWaiters(
+      wslGatedReaddir(directory, 'scan', signal)
+    ).wait({
+      signal,
+      timeoutMs: DIRECTORY_LISTING_TIMEOUT_MS,
+      createTimeoutError: () =>
+        new Error(`${directory} did not respond within ${DIRECTORY_LISTING_TIMEOUT_MS / 1000}s`)
+    })
     return { listed: true, names: new Set(entries.map((entry) => entry.name)) }
   } catch (error) {
     return {
