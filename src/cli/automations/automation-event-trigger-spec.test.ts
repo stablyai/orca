@@ -77,6 +77,20 @@ describe('--on trigger specs', () => {
     expect(parseAutomationEventTrigger('slack.message in=C1').id).not.toBe(a.id)
   })
 
+  it('quotes in= places so the formatted --on parses back to the same trigger', () => {
+    const scoped = parseAutomationEventTrigger(
+      'linear.issue_created in="Core Platform,Mobile Apps"'
+    )
+    expect(formatAutomationEventTrigger(scoped)).toBe(
+      'linear.issue_created in="Core Platform,Mobile Apps"'
+    )
+    expect(parseAutomationEventTrigger(formatAutomationEventTrigger(scoped))).toEqual(scoped)
+    // Single-token values stay byte-identical.
+    expect(
+      formatAutomationEventTrigger(parseAutomationEventTrigger('slack.message in=C1,C2'))
+    ).toBe('slack.message in=C1,C2')
+  })
+
   it.each([
     ['', '--on needs an event'],
     ['slack', 'Unknown event "slack"'],
