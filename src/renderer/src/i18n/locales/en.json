@@ -28255,7 +28255,7 @@
       "titleOne": "Move 1 project to the {{distro}} host",
       "titleMany": "Move {{n}} projects to the {{distro}} host",
       "why": "Git and terminals get faster and more reliable.",
-      "waits": "If something is still running in these projects, the move waits for it. Orca doesn't stop it for you.",
+      "waits": "Projects with running work can't move until it ends. Orca won't stop it for you.",
       "move": "Move…",
       "notNow": "Not now",
       "dontAskAgain": "Don't ask again",
