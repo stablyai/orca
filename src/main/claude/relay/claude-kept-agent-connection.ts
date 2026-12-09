@@ -17,11 +17,12 @@ import {
   createClaudeUserMessageQueue
 } from '../sdk-transport/claude-agent-sdk-user-message-queue'
 import { claudeStreamJsonExitError } from '../sdk-transport/claude-stream-json-exit-error'
+import { claudeLaunchProviderSecrets } from '../structured/launch/claude-bot-provider-launch'
 import { withLostProviderOutcome } from '../../provider-process/provider-process-exit-status'
 import { withObservedProviderExit } from '../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import { createClaudeControlSurface } from '../sdk-transport/claude-agent-sdk-control-requests'
 import { relayedClaudeChildTree } from './claude-relayed-child-tree'
-import { claudeKeptLaunchOutgrown, feedClaudeKeptModeLines } from './claude-relay-kept-mode'
+import * as keptMode from './claude-relay-kept-mode'
 import { createClaudeKeptLinePump } from './claude-kept-line-pump'
 import { DaemonProtocolError } from '../../daemon/protocol/daemon-errors'
 
@@ -39,7 +40,7 @@ export type ClaudeKeptAgentRelay = {
   /** It runs the user's own Claude settings, as launched: only then does that choice keep it. */
   ownSettings: boolean
   /** Reattached for a launch whose tools it lacks: a fresh agent is due once its replay is acked. */
-  launchOutgrown: Awaited<ReturnType<typeof claudeKeptLaunchOutgrown>>
+  launchOutgrown: Awaited<ReturnType<typeof keptMode.claudeKeptLaunchOutgrown>>
 }
 
 export type ClaudeKeptAgentConnection = ClaudeStreamJsonConnection & {
@@ -150,12 +151,13 @@ export async function openKeptClaudeAgentConnection(
   chatKey: string,
   launch: ClaudeStreamJsonLaunch,
   handlers: ClaudeStreamJsonConnectionHandlers = {},
-  appBound?: true
+  appBound?: true,
+  reattachImpl: typeof launchRelayedProviderProcess = launchRelayedProviderProcess
 ): Promise<ClaudeKeptAgentConnection | null> {
   let query: ClaudeKeptAgentQuery | null = null
   // Reattach only: nothing is spawned, so the command is never run.
   const kept = { command: launch.pathToClaudeCodeExecutable, args: [], cwd: launch.cwd }
-  const relayed = await launchRelayedProviderProcess(kept, {
+  const relayed = await reattachImpl(kept, {
     only: 'reattach',
     chatKey,
     markers: CLAUDE_RELAY_WORK_MARKERS,
@@ -166,10 +168,18 @@ export async function openKeptClaudeAgentConnection(
     return null
   }
   const { managed, child } = relayed
-  const launchOutgrown = await claudeKeptLaunchOutgrown(child, launch.options, appBound)
+  if (await keptMode.retireMismatchedBotProviderRelay(managed, child, launch.botProviderBinding)) {
+    return null
+  }
+  const launchOutgrown = await keptMode.claudeKeptLaunchOutgrown(
+    child,
+    launch.options,
+    appBound,
+    launch.botProviderBinding
+  )
   const reattachedStdout = handlers.onReattach?.()
   // Ahead of every replayed or pending line, so a waiting request reads the mode Claude confirmed.
-  const mode = feedClaudeKeptModeLines(child, handlers.onStdout)
+  const mode = keptMode.feedClaudeKeptModeLines(child, handlers.onStdout)
   const records = child.stdout.relayRecords
   records.claim()
   const exited = Promise.withResolvers<Error>()
@@ -239,8 +249,9 @@ export async function openKeptClaudeAgentConnection(
     readingBarrier?.resolve()
     readingBarrier = null
     responder.dispose()
+    const secrets = claudeLaunchProviderSecrets(launch)
     terminalError = withLostProviderOutcome(
-      claudeStreamJsonExitError(managed.stderrTail(), managed.exitStatus),
+      claudeStreamJsonExitError(managed.stderrTail(), managed.exitStatus, undefined, secrets),
       child
     )
     keptQuery.close()

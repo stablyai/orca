@@ -97,7 +97,7 @@ export function withItemMarks(
   context: RpcContext,
   bot: Bot,
   marks: Record<string, BotItemActivityMark>
-): Partial<Bot> {
+): Pick<Bot, 'itemActivityMarks' | 'itemActivityMarksBy'> {
   const share = actingTeammateOf(context)
   return share
     ? { itemActivityMarksBy: { ...bot.itemActivityMarksBy, [share.accountId]: marks } }

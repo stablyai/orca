@@ -15,7 +15,19 @@ import {
   claudeConfigDirEnvPatch,
   withoutInheritedClaudeConfigDir
 } from '../structured/launch/claude-config-dir-pin'
-import { buildClaudeChildProcessEnv } from '../child-process/claude-child-process-environment'
+import {
+  buildClaudeChildProcessEnv,
+  stripEnvKeys
+} from '../child-process/claude-child-process-environment'
+import { withoutClaudeChatEntrypoint } from '../../../shared/agent-launch/startup/claude-chat-entrypoint'
+import {
+  CLAUDE_PROVIDER_CONFLICTING_ENV_PREFIXES,
+  applyBotProviderLaunchEnv
+} from '../../bots/bot-provider-launch-env'
+import {
+  CLAUDE_PROVIDER_ISOLATED_BLOCKED_FLAGS,
+  CLAUDE_PROVIDER_ISOLATED_SETTING_SOURCES
+} from '../structured/launch/claude-discovery-options'
 import type { ClaudeStructuredLaunch } from '../structured/launch/claude-structured-launch-resolution'
 import { resolve } from 'node:path'
 
@@ -48,7 +60,12 @@ export function claudeNamingInvocation(
     const systemHome = router?.systemDefaultHome()
     const savedHome = requireLegacyAgentSessionAccountHome(record.accountHome).path
     return (async () => {
-      const [cwd, baseEnv, configuredArgs] = await Promise.all([directory, inherited, args])
+      const [cwd, baseEnv, configuredArgs, providerPlan] = await Promise.all([
+        directory,
+        inherited,
+        args,
+        sources.resolveBotProviderLaunch?.(record) ?? Promise.resolve(null)
+      ])
       const resolved = await resolveClaudeChildEnvSources({
         resolveEnv: () => overlay,
         resolveInheritedEnv: () => Promise.resolve(baseEnv),
@@ -62,7 +79,27 @@ export function claudeNamingInvocation(
             ? { resolveCommand }
             : {})
       })
-      const env = claudeChildEnv(resolved, undefined, { runtimeOnPath: false })
+      const baseChildEnv = claudeChildEnv(resolved, undefined, { runtimeOnPath: false })
+      if (providerPlan) {
+        const providerEnv = applyBotProviderLaunchEnv(baseChildEnv, providerPlan)
+        const home = providerPlan.isolatedConfigDir
+        Object.assign(providerEnv, claudeConfigDirEnvPatch(home, { env: providerEnv }))
+        const extraArgs = Object.fromEntries(
+          Object.entries(configuredArgs.extraArgs).filter(
+            ([flag]) => !CLAUDE_PROVIDER_ISOLATED_BLOCKED_FLAGS.has(flag)
+          )
+        )
+        extraArgs['setting-sources'] = CLAUDE_PROVIDER_ISOLATED_SETTING_SOURCES.join(',')
+        extraArgs['strict-mcp-config'] = null
+        return {
+          command: resolved.command,
+          cwd,
+          home: resolve(cwd, home),
+          env: providerEnv,
+          extraArgs
+        }
+      }
+      const env = baseChildEnv
       const home = policy
         ? policy.provenance === 'system'
           ? env.CLAUDE_CONFIG_DIR?.trim() || systemHome || policy.configDir
@@ -84,24 +121,42 @@ export function claudeNamingInvocation(
 }
 
 /** Owned contexts always use their actual launch, including its account and configured args. */
-export function claudeNamingLaunchInputs(launch: ClaudeStructuredLaunch): ClaudeNamingInputs {
-  const env = buildClaudeChildProcessEnv(
+export function claudeNamingLaunchInputs(
+  launch: ClaudeStructuredLaunch,
+  options: { inheritedEnv?: NodeJS.ProcessEnv; platform?: NodeJS.Platform } = {}
+): ClaudeNamingInputs {
+  const platform = options.platform ?? process.platform
+  const isProviderMode = launch.botProviderBinding?.authMode === 'provider'
+  const builtEnv = buildClaudeChildProcessEnv(
     {
       ...launch.env,
       ...claudeConfigDirEnvPatch(launch.claudeConfigDir, { env: launch.env })
     },
     {
-      inheritedEnv: withoutInheritedClaudeConfigDir(process.env)
+      inheritedEnv: withoutInheritedClaudeConfigDir(options.inheritedEnv ?? process.env),
+      ...(isProviderMode ? { envPrefixesToDelete: CLAUDE_PROVIDER_CONFLICTING_ENV_PREFIXES } : {}),
+      platform
     }
   )
-  for (const key of launch.envToDelete ?? []) {
-    delete env[key]
+  if (launch.envToDelete && launch.envToDelete.length > 0) {
+    stripEnvKeys(builtEnv, launch.envToDelete, platform)
+  }
+  const env = launch.omitClaudeEntrypoint
+    ? withoutClaudeChatEntrypoint(builtEnv, platform)
+    : builtEnv
+  const extraArgs: Record<string, string | null> = { ...launch.options.extraArgs }
+  if (isProviderMode) {
+    for (const flag of CLAUDE_PROVIDER_ISOLATED_BLOCKED_FLAGS) {
+      delete extraArgs[flag]
+    }
+    extraArgs['setting-sources'] = CLAUDE_PROVIDER_ISOLATED_SETTING_SOURCES.join(',')
+    extraArgs['strict-mcp-config'] = null
   }
   return {
     command: launch.pathToClaudeCodeExecutable,
     cwd: launch.cwd,
     home: resolve(launch.cwd, launch.claudeConfigDir),
     env,
-    extraArgs: { ...launch.options.extraArgs }
+    extraArgs
   }
 }

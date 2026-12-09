@@ -1,6 +1,7 @@
 import { isFolderRepo } from '../../../../../../../../shared/repository/repo-kind'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
+import { assertWorkerStartTargetWorkspaceAllowed } from '../admission/worker-start-bot-provider-gate'
 
 export async function assertOrchestrationWorktreeCreationSupported(args: {
   runtime: OrcaRuntimeService
@@ -23,7 +24,9 @@ export async function resolveExistingWorkerWorkspace(
   existingWorktree: string
 ): Promise<Awaited<ReturnType<OrcaRuntimeService['showManagedTerminalWorkspace']>> | undefined> {
   if (!creationTarget) {
-    return runtime.showManagedTerminalWorkspace(existingWorktree)
+    const resolved = await runtime.showManagedTerminalWorkspace(existingWorktree)
+    assertWorkerStartTargetWorkspaceAllowed(runtime, resolved?.id)
+    return resolved
   }
   await assertOrchestrationWorktreeCreationSupported({
     runtime,

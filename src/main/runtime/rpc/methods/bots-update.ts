@@ -20,15 +20,28 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (params.updates.slackMirror !== undefined) {
     ownerOnly(context, 'Only the owner can change what posts to Slack')
   }
-  const u = params.updates
+  const {
+    members,
+    addMembers: added,
+    permissionMode,
+    projectId,
+    projectSecretGrants,
+    execution,
+    agent
+  } = params.updates
   if (
-    u.members !== undefined ||
-    u.addMembers !== undefined ||
-    u.permissionMode !== undefined ||
-    u.projectId !== undefined ||
-    u.projectSecretGrants !== undefined
+    members !== undefined ||
+    added !== undefined ||
+    permissionMode !== undefined ||
+    projectId !== undefined ||
+    projectSecretGrants !== undefined ||
+    execution !== undefined ||
+    agent !== undefined
   ) {
-    ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
+    ownerOnly(
+      context,
+      'Only your owner changes your Who can ask, agent, permissions, project, or provider, in Orca.'
+    )
   }
   let projectChanged = false
   const bot = await context.runtime.bots.update(params.botId, (current) => {

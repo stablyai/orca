@@ -106,7 +106,9 @@ export const BotPackageV1Schema = lazyZodSchema(() =>
     eventSuggestions: z.array(EventSuggestionSchema).max(32),
     memory: z.array(z.object({ topic: PartName })).max(64),
     /** Shown to the recipient verbatim, as untrusted text. */
-    setupNote: z.string().max(BOT_PACKAGE_SETUP_NOTE_MAX).optional()
+    setupNote: z.string().max(BOT_PACKAGE_SETUP_NOTE_MAX).optional(),
+    /** True when the source bot used an independent API provider; secrets are never exported. */
+    providerBindingRequired: z.boolean().optional()
   })
 )
 
@@ -226,6 +228,8 @@ export type BotPackagePlan = {
   eventSuggestions: BotPackageV1['eventSuggestions']
   connectors: BotPackageConnector[]
   setupNote: string | null
+  /** Source bot used an independent API provider; imported bot must bind credentials before running. */
+  providerBindingRequired: boolean
 }
 
 /** What a shared mascot carries of the sharer's look: its tile color and outfit. */
@@ -274,7 +278,8 @@ export function planBotFromPackage(
     schedules: bot.schedules.map((schedule) => ({ ...schedule, enabled: false as const })),
     eventSuggestions: bot.eventSuggestions,
     connectors: bot.connectors.map((connector) => connector.kind),
-    setupNote: bot.setupNote ?? null
+    setupNote: bot.setupNote ?? null,
+    providerBindingRequired: bot.providerBindingRequired === true
   }
 }
 

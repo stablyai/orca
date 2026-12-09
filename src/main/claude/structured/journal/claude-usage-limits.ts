@@ -17,6 +17,7 @@ import type { AgentTurnFailure } from '../../../../shared/agent-status/lifecycle
 import type { ClaudeOpenTurn } from '../turns/claude-open-turn'
 import { claudeRecord, claudeText } from './claude-structured-item-translation'
 import { claudeLimitLine } from './claude-limit-line'
+import { redactProviderSecrets } from '../../../../shared/bots/bot-provider-errors'
 
 const CLAUDE_LIMIT_WINDOWS: Record<string, AgentSessionUsageLimitWindow> = {
   five_hour: 'session',
@@ -90,7 +91,10 @@ export type ClaudeUsageLimitEvidence = {
 export class ClaudeUsageLimits {
   private readonly rejected = new Map<string, number | null>()
 
-  constructor(private readonly now: () => number = Date.now) {}
+  constructor(
+    private readonly now: () => number = Date.now,
+    private readonly botProviderSecrets?: () => readonly string[]
+  ) {}
 
   /** An open command's own set records which limits rejected it while it ran. */
   observe(message: Record<string, unknown>, attempt?: Set<string>): void {
@@ -237,13 +241,16 @@ export class ClaudeUsageLimits {
     if (!limit && !typed) {
       return null
     }
+    const activeSecrets = this.botProviderSecrets?.() ?? []
+    const safeProviderText =
+      activeSecrets.length > 0 ? redactProviderSecrets(providerText, activeSecrets) : providerText
     return {
       kind: 'status',
       tone: 'warning',
       ...agentSessionFailureWords(
         agentSessionFailureFact('usageLimitReached', {
           ...(limit && (limit.window || limit.resetsAt) ? { usageLimit: limit } : {}),
-          detail: providerDiagnostic(providerText, 'person')
+          detail: providerDiagnostic(safeProviderText, 'person')
         }),
         { agentName: 'Claude', provider: 'claude', surface: 'row' }
       )

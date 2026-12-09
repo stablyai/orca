@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { readdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { Bot } from '../../../shared/bot-types'
+import { botRequiresProviderBinding } from '../../../shared/bots/bot-provider-types'
 import {
   BOT_PACKAGE_PURPOSE_MAX,
   BOT_PACKAGE_SCHEMA_VERSION,
@@ -55,12 +56,9 @@ export function botPackageFor(
   selection: BotShareSelection
 ): BotPackageV1 {
   const strip = <T extends { automationId: string }>({ automationId: _id, ...part }: T) => part
-  const schedules = picked(shareable.schedules, selection.schedules, (entry) => entry.automationId)
-  const eventSuggestions = picked(
-    shareable.eventSuggestions,
-    selection.eventSuggestions,
-    (entry) => entry.automationId
-  )
+  const byId = (entry: { automationId: string }) => entry.automationId
+  const schedules = picked(shareable.schedules, selection.schedules, byId)
+  const eventSuggestions = picked(shareable.eventSuggestions, selection.eventSuggestions, byId)
   return BotPackageV1Schema.parse({
     schemaVersion: BOT_PACKAGE_SCHEMA_VERSION,
     name: bot.name,
@@ -78,7 +76,8 @@ export function botPackageFor(
     eventSuggestions: eventSuggestions.map(strip),
     memory: picked(shareable.memory, selection.memory ?? [], (entry) => entry.topic).map(
       ({ topic }) => ({ topic })
-    )
+    ),
+    ...(botRequiresProviderBinding(bot.execution) ? { providerBindingRequired: true } : {})
   })
 }
 

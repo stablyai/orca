@@ -7,7 +7,6 @@ import { startFederatedWorker } from '../../../../orchestration/legacy-remote-ho
 import { startLocalWorker } from './start/local-worker-start'
 import type { WorkerFollowUp } from './follow-up/worker-follow-up-placement'
 import { withWorkerStartNext } from '../receipt-next'
-import { resolveOrchestrationCaller } from '../runs/run-scope'
 import {
   assertHelperStartScope,
   assertPeerWorkerPlacement,
@@ -15,6 +14,7 @@ import {
   qualifyLiveWorkerFollowUp
 } from './start/admission/worker-start-authority'
 import { parseTaskDeps } from './start/admission/task-deps-argument'
+import * as providerGate from './start/admission/worker-start-bot-provider-gate'
 import { WorkerStartParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import {
   isWorkerStartTimeoutWithinTimerLimit,
@@ -200,9 +200,12 @@ export async function prepareWorkerStart(
   if (params.worktree !== undefined || !params.retryOf) {
     assertPeerWorkerPlacement(orchestrationCaller, followUp, params, placement)
   }
-  const db = runtime.getOrchestrationDb()
-  const coordinator = resolveOrchestrationCaller(runtime, {
-    callerTerminalHandle: params.from,
+  const { db, coordinator } = await providerGate.resolveWorkerStartWithBotProviderGate({
+    runtime,
+    from: params.from,
+    terminal: params.terminal,
+    worktree: params.worktree,
+    on: params.on,
     callerEvidence: orchestrationCompatibilityEvidence,
     callerSession: orchestrationCaller
   })
@@ -285,6 +288,9 @@ export async function prepareWorkerStart(
       .join('\n\n')
     params = { ...params, worktree: `id:${worktreeId}`, ...launchPlacement, spec }
     followUp = { ...followUp, reopen, retainedChat, earlierWork }
+    if (!params.on) {
+      providerGate.assertWorkerStartTargetWorkspaceAllowed(runtime, worktreeId)
+    }
     await assertWorkerStartTaskSpecWithinPromptBudget(spec)
   } else {
     params = await withRetryWorkerLaunchDefaults(runtime, db, existingTask?.id, params)

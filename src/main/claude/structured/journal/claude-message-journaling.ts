@@ -44,6 +44,7 @@ import type { ClaudeAssistantFailures } from './claude-assistant-failures'
 import type { ClaudeUsageLimits } from './claude-usage-limits'
 import type { ClaudeThreadGoal } from './claude-thread-goal'
 import { journalClaudeCompaction } from './claude-journal-compactions'
+import { redactProviderSecretsDeep } from '../../../../shared/bots/bot-provider-errors'
 
 export type ClaudeMessageJournalContext = {
   sink: StructuredAgentSessionEventSink
@@ -63,6 +64,7 @@ export type ClaudeMessageJournalContext = {
   assistantFailures: ClaudeAssistantFailures
   usageLimits: ClaudeUsageLimits
   threadGoal: ClaudeThreadGoal
+  botProviderSecrets?: () => readonly string[]
 }
 
 export function journalClaudeStream(
@@ -117,7 +119,17 @@ export function journalClaudeMessage(
     assistant: envelope.role === 'assistant'
   }
   const openOutputTurn = (): void => ctx.turn.ensureOpen(message, source, observedAt)
-  const messageBody = claudeMessageBody(outputEnvelope)
+  const isErrorAssistantFrame =
+    envelope.role === 'assistant' &&
+    (typeof message.api_error === 'string' ||
+      typeof message.error === 'string' ||
+      typeof message.api_error_status === 'number')
+  const rawMessageBody = claudeMessageBody(outputEnvelope)
+  const activeSecrets = ctx.botProviderSecrets?.() ?? []
+  const messageBody =
+    rawMessageBody && isErrorAssistantFrame && activeSecrets.length > 0
+      ? redactProviderSecretsDeep(rawMessageBody, activeSecrets)
+      : rawMessageBody
   const ordinaryFailure =
     typeof message.api_error === 'string' && message.api_error !== 'usage_limit_reached'
       ? {
@@ -139,7 +151,9 @@ export function journalClaudeMessage(
   ) {
     openOutputTurn()
   }
-  const usageLimit = ctx.usageLimits.assistant(message, ctx.turn)
+  const usageLimitMessage =
+    activeSecrets.length > 0 ? redactProviderSecretsDeep(message, activeSecrets) : message
+  const usageLimit = ctx.usageLimits.assistant(usageLimitMessage, ctx.turn)
   const body =
     ctx.assistantFailures.assistant(message, ctx.turn.id) ??
     usageLimit ??

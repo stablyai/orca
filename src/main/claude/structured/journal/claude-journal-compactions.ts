@@ -12,6 +12,7 @@ import { agentSessionFailureWords } from '../../../../shared/agent-session/failu
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { agentSessionCompactionRow } from '../../../../shared/agent-session/conversation-context/agent-session-compaction'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import { redactProviderSecrets } from '../../../../shared/bots/bot-provider-errors'
 
 export function claudeCompactionIdentity(
   message: Record<string, unknown>
@@ -39,12 +40,16 @@ export function claudeCompactionRow(message: Record<string, unknown>) {
 }
 
 export function journalClaudeCompaction(
-  { sink, turn }: Pick<ClaudeMessageJournalContext, 'sink' | 'turn'>,
+  {
+    sink,
+    turn,
+    botProviderSecrets
+  }: Pick<ClaudeMessageJournalContext, 'sink' | 'turn' | 'botProviderSecrets'>,
   message: Record<string, unknown>,
   observedAt: number
 ): boolean {
   if (message.type === 'system' && message.compact_result === 'failed') {
-    holdClaudeAutoCompactionFailure(turn, message)
+    holdClaudeAutoCompactionFailure(turn, message, botProviderSecrets?.() ?? [])
     return false
   }
   if (message.type !== 'system' || message.subtype !== 'compact_boundary') {
@@ -80,7 +85,8 @@ const heldFailures = new WeakMap<ClaudeOpenTurn, HeldCompactionFailure>()
  *  whether it is shown. */
 function holdClaudeAutoCompactionFailure(
   turn: ClaudeOpenTurn,
-  message: Record<string, unknown>
+  message: Record<string, unknown>,
+  secrets: readonly string[] = []
 ): void {
   const sessionId = claudeText(message.session_id)
   const uuid = claudeText(message.uuid)
@@ -88,7 +94,9 @@ function holdClaudeAutoCompactionFailure(
     return
   }
   const words = claudeText(message.compact_error)
-  const detail = words === null ? undefined : providerDiagnostic(words, 'person')
+  const safeWords =
+    words !== null && secrets.length > 0 ? redactProviderSecrets(words, secrets) : words
+  const detail = safeWords === null ? undefined : providerDiagnostic(safeWords, 'person')
   heldFailures.set(turn, {
     turnId: turn.id,
     identity: { provider: 'claude', sessionId, uuid },
