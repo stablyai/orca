@@ -31,9 +31,7 @@ export class StructuredMailStartRetry {
     const state = this.stateFor(row.mailbox_handle, row.session_id)
     if (state.deadline !== null) {
       if (now >= state.deadline) {
-        state.deadline = null
-        state.mode = null
-        this.clearTimer(row.mailbox_handle)
+        this.clearDeadline(row.mailbox_handle)
         return true
       }
       this.armTimer(row.mailbox_handle, state.deadline, now)
@@ -60,12 +58,11 @@ export class StructuredMailStartRetry {
       return
     }
     if (rows.length === 0) {
-      if (state.mode === 'rejected') {
-        this.forget(mailboxHandle)
-      } else if (state.mode === 'refused' && state.deadline !== null && now >= state.deadline) {
-        state.deadline = null
-        state.mode = null
-        this.clearTimer(mailboxHandle)
+      if (
+        state.mode === 'rejected' ||
+        (state.mode === 'refused' && state.deadline !== null && now >= state.deadline)
+      ) {
+        this.clearDeadline(mailboxHandle)
       }
       return
     }
@@ -96,15 +93,32 @@ export class StructuredMailStartRetry {
     return true
   }
 
-  /** Clear pending retry deadline once a fresh send is admitted, preserving the attempt budget until acceptance. */
+  /** Clear pending retry deadline once a fresh send is admitted, preserving non-zero attempt budget until acceptance. */
   clearDeadline(mailboxHandle: string): void {
     const state = this.states.get(mailboxHandle)
     if (!state) {
       return
     }
+    if (state.attempts === 0) {
+      this.forget(mailboxHandle)
+      return
+    }
     state.deadline = null
     state.mode = null
     this.clearTimer(mailboxHandle)
+  }
+
+  /** Reset the retry attempt budget once a send is accepted; preserves any active deadline for other rejected cards. */
+  noteAccepted(mailboxHandle: string): void {
+    const state = this.states.get(mailboxHandle)
+    if (!state) {
+      return
+    }
+    if (state.deadline === null) {
+      this.forget(mailboxHandle)
+      return
+    }
+    state.attempts = 0
   }
 
   /** Settlement hooks bound to one mailbox pass; returns undefined for restored mailboxes that must not auto-start. */
@@ -132,6 +146,7 @@ export class StructuredMailStartRetry {
         }
         return ready
       },
+      accepted: () => this.noteAccepted(mailboxHandle),
       rejected: (rows: readonly StructuredMailSendRow[]) =>
         this.keepOnlyRejected(mailboxHandle, rows, passNow)
     }

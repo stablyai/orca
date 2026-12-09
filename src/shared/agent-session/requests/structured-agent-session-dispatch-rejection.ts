@@ -208,7 +208,6 @@ export function dispatchWasWithdrawn(
 const RETRYABLE_START_REJECTION_KINDS: ReadonlySet<SubmissionRejectionKind> = new Set([
   'hostRestarted',
   'notDelivered',
-  'unconfirmed',
   'providerExited',
   'hostStopped',
   'providerStartFailed',

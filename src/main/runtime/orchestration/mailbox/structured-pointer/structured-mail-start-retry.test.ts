@@ -213,6 +213,13 @@ describe('structured mail bounded start-failure retries', () => {
         rejection: { kind: 'notSignedIn' }
       })
     ).toBe(false)
+    expect(
+      dispatchRejectedByTransientStartFailure({
+        dispatchState: 'rejected',
+        reason: null,
+        rejection: { kind: 'unconfirmed' }
+      })
+    ).toBe(false)
     expect(wireRefusalIsTransientStartFailure({ code: 'agent_session_ownership_unknown' })).toBe(
       true
     )

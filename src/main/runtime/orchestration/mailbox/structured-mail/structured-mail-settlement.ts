@@ -30,6 +30,7 @@ export async function settleStructuredMailSends(input: {
   /** Bounded backoff retries for transiently rejected sends that never reached the agent. */
   retryRejected?: {
     due: (row: StructuredMailSendRow) => boolean
+    accepted?: () => void
     rejected: (rows: readonly StructuredMailSendRow[]) => void
   }
 }): Promise<StructuredMailSettlement> {
@@ -40,6 +41,7 @@ export async function settleStructuredMailSends(input: {
   const wake = new Set<string>()
   const retryableRejected: StructuredMailSendRow[] = []
   let released = false
+  let observedAccepted = false
   // A card's rows settle together, against one observation taken after any withdrawal.
   const cards = new Map<string, StructuredMailSendRow[]>()
   for (const row of db.getStructuredMailSends(mailboxHandle)) {
@@ -78,6 +80,19 @@ export async function settleStructuredMailSends(input: {
     ) {
       await host.withdraw(first.session_id, first.operation_id)
       observation = await observeStructuredMailAttempt(host, first)
+    }
+    observed.set(key, observation)
+    if (observation.state.kind === 'accepted') {
+      observedAccepted = true
+    }
+  }
+  if (observedAccepted) {
+    input.retryRejected?.accepted?.()
+  }
+  for (const [key, rows] of cards) {
+    const observation = observed.get(key)
+    if (!rows[0] || !observation) {
+      continue
     }
     for (const row of rows) {
       const retryable =
