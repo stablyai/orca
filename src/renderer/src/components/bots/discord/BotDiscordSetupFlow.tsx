@@ -35,15 +35,15 @@ import {
   SignedInAs,
   connectorSetupFor
 } from '../connector-connect-parts'
-import { ConnectorTryIt } from '../ConnectorTryIt'
 import { useConfirmConnectorSignOut } from '../connector-sign-out-confirm'
 import { signedOutHere } from '../bot-host-copy'
 import { botErrorMessage } from '../bot-presentation'
 import type { useSetupStepAside } from '../connector-setup-surface'
 import { OrcaCloudSignInDialogBody, orcaCloudSignInReason } from '../orca-cloud-sign-in'
 import { useBotHostLabel } from '../use-bot-host-label'
-import { botDiscordErrorMessage, discordMention } from './bot-discord-copy'
+import { botDiscordErrorMessage } from './bot-discord-copy'
 import { DiscordTwoStepView, type DiscordInstallUiState } from './BotDiscordSetupSteps'
+import { DiscordSetupDoneView } from './DiscordTryItPreview'
 import {
   botDiscordSetupStep,
   discordWorkspaceCapInfo,
@@ -285,7 +285,6 @@ export function BotDiscordSetupFlow({
       : step.kind === 'failed'
         ? botDiscordErrorMessage(step.code, hostName)
         : null
-  const way = (key: string, text: string) => ({ key, shown: text, copy: text })
 
   const signedInLine =
     step.kind === 'install' ? (
@@ -390,25 +389,14 @@ export function BotDiscordSetupFlow({
         />
       )}
       {step.kind === 'done' && (
-        <div className="space-y-4">
-          <ConnectorTryIt
-            heading={t('bots.discord.setup.tryIt', 'Try it in any channel Orca can see')}
-            ways={[
-              way('general', '@Orca summarize today’s deploy'),
-              way('named', `${discordMention(bot)} check staging logs`)
-            ]}
-            note={t(
-              'bots.discord.setup.doneNote',
-              'Only you can ask {{name}} right now. Add people or Discord roles anytime in Connectors.',
-              { name: bot.name }
-            )}
-          />
-          <DialogFooter>
-            <Button autoFocus onClick={onClose}>
-              {t('bots.discord.setup.finish', 'Done')}
-            </Button>
-          </DialogFooter>
-        </div>
+        <DiscordSetupDoneView
+          bot={bot}
+          server={step.server}
+          account={step.account}
+          view={view}
+          asker={by ?? undefined}
+          onClose={onClose}
+        />
       )}
     </>
   )
