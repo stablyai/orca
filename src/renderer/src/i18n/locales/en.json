@@ -18745,6 +18745,14 @@
           "tailnetBadge": "Tailnet",
           "pairedTailnetBody": "{{deviceName}} connected over Tailnet.",
           "okay": "Okay"
+        },
+        "PairedMobileDeviceMenu": {
+          "saveFailed": "Could not save the device name. Try again.",
+          "actions": "Actions for {{name}}",
+          "rename": "Rename",
+          "reset": "Reset name",
+          "title": "Rename device",
+          "description": "This name is shown only on this computer. Leave it blank to use the default device name."
         }
       },
       "gitlab": {

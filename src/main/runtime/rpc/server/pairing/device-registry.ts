@@ -304,6 +304,7 @@ export class DeviceRegistry extends DeviceRegistrySightings {
     label: string,
     options: { ephemeral?: boolean } = {}
   ): DeviceEntry {
+    this.adoptExternalEdits({ fresh: true })
     const fork = planDeviceKeyFork(
       this.devices,
       legacyDeviceId,
@@ -323,7 +324,7 @@ export class DeviceRegistry extends DeviceRegistrySightings {
         : fork.nextDevices
       this.devices = this.save(next, { durable: true })
     }
-    return fork.entry
+    return this.getDevice(fork.entry.deviceId) ?? fork.entry
   }
 
   /** Removal revokes credentials, so pruning must persist durably. */

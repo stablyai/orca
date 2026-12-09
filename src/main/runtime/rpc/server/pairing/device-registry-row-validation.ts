@@ -2,7 +2,10 @@ import type { DeviceScope } from '../../../../../shared/remote-runtime/session-g
 import type { RelayDeviceBinding } from '../../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import type { DeviceEntry, DeviceOrcaAccount } from './device-entry'
 import { parseMobilePushRegistration } from '../../../../../shared/notifications/mobile-push-contract'
-import { isDevicePublicKeyB64 } from '../../../../../shared/remote-runtime/pairing/device-key-proof'
+import {
+  isDevicePublicKeyB64,
+  sanitizeDeviceLabel
+} from '../../../../../shared/remote-runtime/pairing/device-key-proof'
 import { isExchangeDeviceToken } from '../../../../../shared/remote-runtime/pairing/ticket-exchange-contract'
 import { RUNTIME_DEVICE_GRANTS, type RuntimeDeviceGrant } from '../../callers/rpc-method-permission'
 import { isRecord } from '../../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
@@ -81,6 +84,7 @@ export function normalizeLoadedDeviceRow(device: unknown): DeviceEntry | null {
     ...device,
     deviceId: device.deviceId,
     name: typeof device.name === 'string' ? device.name : '',
+    nickname: sanitizeDeviceLabel(device.nickname, '') || undefined,
     // Why: a non-string bearer can never match, so the row stays listed but inert.
     token: typeof device.token === 'string' ? device.token : undefined,
     tokenHash: isPairingTokenHash(device.tokenHash) ? device.tokenHash : undefined,
