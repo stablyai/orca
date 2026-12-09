@@ -30,6 +30,57 @@ const shiftJisBytes = Buffer.from(
 )
 const latin1Text = '// À côté du café, Élise prépare déjà un gâteau à la crème.\n'
 const latin1Bytes = Buffer.from(latin1Text, 'latin1')
+const windows1251CodeText = [
+  '// Проверяем входные данные перед вызовом функции',
+  'static int count(const int *values, size_t length) {',
+  '    int total = 0;',
+  '    for (size_t index = 0; index < length; index++) {',
+  '        total += values[index] > 0;',
+  '    }',
+  '    return total;',
+  '}',
+  '// Возвращает сумму элементов массива',
+  'static int sum(const int *values, size_t length) {',
+  '    int total = 0;',
+  '    for (size_t index = 0; index < length; index++) {',
+  '        total += values[index];',
+  '    }',
+  '    return total;',
+  '}',
+  ''
+].join('\n')
+const windows1251CodeBytes = Buffer.from(
+  '2f2f20cff0eee2e5f0ffe5ec20e2f5eee4edfbe520e4e0ededfbe520efe5f0e5e420e2fbe7eee2eeec20f4f3edeaf6e8e80a73746174696320696e7420636f756e7428636f6e737420696e74202a76616c7565732c2073697a655f74206c656e67746829207b0a20202020696e7420746f74616c203d20303b0a20202020666f72202873697a655f7420696e646578203d20303b20696e646578203c206c656e6774683b20696e6465782b2b29207b0a2020202020202020746f74616c202b3d2076616c7565735b696e6465785d203e20303b0a202020207d0a2020202072657475726e20746f74616c3b0a7d0a2f2f20c2eee7e2f0e0f9e0e5f220f1f3ececf320fdebe5ece5edf2eee220ece0f1f1e8e2e00a73746174696320696e742073756d28636f6e737420696e74202a76616c7565732c2073697a655f74206c656e67746829207b0a20202020696e7420746f74616c203d20303b0a20202020666f72202873697a655f7420696e646578203d20303b20696e646578203c206c656e6774683b20696e6465782b2b29207b0a2020202020202020746f74616c202b3d2076616c7565735b696e6465785d3b0a202020207d0a2020202072657475726e20746f74616c3b0a7d0a',
+  'hex'
+)
+const cp866BatchText = [
+  '@echo off',
+  'rem Скрипт резервного копирования базы данных',
+  'echo Начинаем резервное копирование...',
+  'xcopy /s /y C:\\data D:\\backup',
+  'echo Готово. Нажмите любую клавишу.',
+  'pause',
+  ''
+].join('\r\n')
+const cp866BatchBytes = Buffer.from(
+  '406563686f206f66660d0a72656d2091aae0a8afe220e0a5a7a5e0a2adaea3ae20aaaeafa8e0aea2a0ada8ef20a1a0a7eb20a4a0adadebe50d0a6563686f208da0e7a8ada0a5ac20e0a5a7a5e0a2adaea520aaaeafa8e0aea2a0ada8a52e2e2e0d0a78636f7079202f73202f7920433a5c6461746120443a5c6261636b75700d0a6563686f2083aee2aea2ae2e208da0a6aca8e2a520abeea1e3ee20aaaba0a2a8e8e32e0d0a70617573650d0a',
+  'hex'
+)
+const cp866ShortText = '// Ошибка: файл не найден. Проверьте путь к файлу.\n'
+const cp866ShortBytes = Buffer.from(
+  '2f2f208ee8a8a1aaa03a20e4a0a9ab20ada520ada0a9a4a5ad2e208fe0aea2a5e0ece2a520afe3e2ec20aa20e4a0a9abe32e0a',
+  'hex'
+)
+const cp866UpperText = '// ОШИБКА: ФАЙЛ НЕ НАЙДЕН. ПРОВЕРЬТЕ ПУТЬ К ФАЙЛУ.\n'
+const cp866UpperBytes = Buffer.from(
+  '2f2f208e9888818a803a209480898b208d85208d808984858d2e208f908e8285909c9285208f93929c208a209480898b932e0a',
+  'hex'
+)
+// chardet has no Thai single-byte model; its Hebrew model wins these lines but cannot decode Thai bytes.
+const windows874CodeBytes = Buffer.from(
+  '2f2f20c3d2a4d20a696e7420746f74616c203d20303b0a666f722028696e742069203d20303b2069203c206e3b20692b2b29207b0a20202020746f74616c202b3d2076616c7565735b695d3b0a7d0a2f2f20a4d7b9a4e8d2bcc5c3c7c1a2cda7cda7a4ecbbc3d0a1cdbae3b9cdd2c3ece0c3c2ec0a72657475726e20746f74616c3b0a2f2f20c2a1e0c5d4a10a',
+  'hex'
+)
 
 const git = (args: string[]) => gitExecFileAsync(args, { cwd: repo })
 const commit = (message: string) =>
@@ -195,6 +246,42 @@ it('guesses Shift-JIS and Latin-1 and honors an explicit encoding over a confide
   ).toMatchObject({
     originalContent: shiftJisBytes.toString('latin1'),
     modifiedContent: shiftJisBytes.toString('latin1')
+  })
+})
+
+it('guesses Cyrillic code pages in source code where chardet prefers Latin or has no model', async () => {
+  await writeFile(join(repo, 'count.c'), windows1251CodeBytes)
+  await writeFile(join(repo, 'backup.bat'), cp866BatchBytes)
+  await writeFile(join(repo, 'short.bat'), cp866ShortBytes)
+  await writeFile(join(repo, 'upper.bat'), cp866UpperBytes)
+  await git(['add', '--', 'count.c', 'backup.bat', 'short.bat', 'upper.bat'])
+  await commit('cyrillic')
+  expect(await getDiff(repo, 'count.c', false)).toMatchObject({
+    originalContent: windows1251CodeText,
+    modifiedContent: windows1251CodeText
+  })
+  expect(await getDiff(repo, 'backup.bat', false)).toMatchObject({
+    originalContent: cp866BatchText,
+    modifiedContent: cp866BatchText
+  })
+  // chardet reads this CP866 line as Windows-1255 (Hebrew) and the upper-case one as ASCII.
+  expect(await getDiff(repo, 'short.bat', false)).toMatchObject({
+    originalContent: cp866ShortText,
+    modifiedContent: cp866ShortText
+  })
+  expect(await getDiff(repo, 'upper.bat', false)).toMatchObject({
+    originalContent: cp866UpperText,
+    modifiedContent: cp866UpperText
+  })
+})
+
+it('falls back to the Latin guess when the non-Latin script guess cannot decode the file', async () => {
+  await writeFile(join(repo, 'thai.c'), windows874CodeBytes)
+  await git(['add', '--', 'thai.c'])
+  await commit('thai')
+  expect(await getDiff(repo, 'thai.c', false)).toMatchObject({
+    originalContent: windows874CodeBytes.toString('latin1'),
+    modifiedContent: windows874CodeBytes.toString('latin1')
   })
 })
 
