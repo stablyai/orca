@@ -125,7 +125,17 @@ export function writeGpuPreferenceMarker(
 
 /** Recovery discards this profile's cached choice; without an entry it launches with the OS default. */
 export function invalidateGpuPreferenceMarker(userDataPath: string, profileId: string): void {
-  const entries = readGpuPreferenceMarkerEntries(userDataPath)
+  let text: string
+  try {
+    text = readFileSync(markerPath(userDataPath), 'utf-8')
+  } catch (error) {
+    // Only a missing marker means nothing to drop; an unreadable one must fail recovery, not keep a stale entry.
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return
+    }
+    throw error
+  }
+  const entries = parseGpuPreferenceMarkerEntries(text)
   if (!entries.delete(profileId)) {
     return
   }

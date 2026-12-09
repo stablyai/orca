@@ -13,13 +13,14 @@ import {
 } from '../../../startup/gpu-preference/gpu-preference-marker'
 import { normalizeGpuPreference } from '../../../../shared/settings/gpu-preference'
 
+function isActiveProfile(userDataPath: string, profileId: string): boolean {
+  return getActiveProfileStateLocation(userDataPath)?.profileId === profileId
+}
+
 export function syncHttp1CompatibilityMarkerFromDatabase(
   userDataPath: string,
   result: ProfileStateExportsResult
 ): void {
-  if (getActiveProfileStateLocation(userDataPath)?.profileId !== result.profileId) {
-    return
-  }
   const settings = readProfileStateDomain(result.databaseFile, result.profileId, 'settings')
   if (settings.kind !== 'unreadable') {
     const values = settings.kind === 'value' && isRecord(settings.value) ? settings.value : {}
@@ -27,17 +28,23 @@ export function syncHttp1CompatibilityMarkerFromDatabase(
   }
 }
 
-/** Pre-ready markers cache these settings for the next launch; restored settings must replace them. */
+/**
+ * Pre-ready markers cache these settings for the next launch; restored settings must replace them.
+ * The HTTP/1 marker holds only the active profile. The GPU marker keeps an entry per profile, so a
+ * recovered inactive profile refreshes its own entry too.
+ */
 function writeStartupMarkers(
   userDataPath: string,
   settings: Record<string, unknown>,
   profileId: string
 ): void {
-  writeHttp1CompatibilityMarker(
-    userDataPath,
-    settings.electronHttp1CompatibilityMode === true,
-    profileId
-  )
+  if (isActiveProfile(userDataPath, profileId)) {
+    writeHttp1CompatibilityMarker(
+      userDataPath,
+      settings.electronHttp1CompatibilityMode === true,
+      profileId
+    )
+  }
   writeGpuPreferenceMarker(userDataPath, normalizeGpuPreference(settings.gpuPreference), profileId)
 }
 
@@ -46,9 +53,6 @@ export function syncHttp1CompatibilityMarkerAfterRollback(
   dataFile: string,
   profileId: string
 ): void {
-  if (getActiveProfileStateLocation(userDataPath)?.profileId !== profileId) {
-    return
-  }
   let settings: Record<string, unknown> = {}
   try {
     const parsed: unknown = JSON.parse(readFileSync(dataFile, 'utf8'))
@@ -63,8 +67,8 @@ export function syncHttp1CompatibilityMarkerAfterRollback(
 }
 
 export function invalidateActiveProfileMarker(userDataPath: string, profileId: string): void {
-  if (getActiveProfileStateLocation(userDataPath)?.profileId === profileId) {
+  if (isActiveProfile(userDataPath, profileId)) {
     invalidateHttp1CompatibilityMarker(userDataPath)
-    invalidateGpuPreferenceMarker(userDataPath, profileId)
   }
+  invalidateGpuPreferenceMarker(userDataPath, profileId)
 }
