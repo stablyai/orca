@@ -88,6 +88,11 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       ...translateSearchKeyword(
         'components.settings.nativeChat.idleCompactionSearchTokens',
         'tokens'
+      ),
+      // The minimum-size picker sits in this row, so searching its label must keep the row.
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.idleCompactionMinTokensTitle',
+        'Minimum chat size'
       )
     ]
   },
