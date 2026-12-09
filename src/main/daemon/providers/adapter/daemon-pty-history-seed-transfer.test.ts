@@ -16,7 +16,10 @@ import { getLocalPtyProvider, setLocalPtyProvider } from '../../../ipc/pty/provi
 import { shutdownProviderAndDetectExit } from '../../../ipc/pty/provider/shutdown-detect'
 import { stopAndWaitPtyFromRuntimeController } from '../../../ipc/pty/runtime/kill'
 import { makeRuntimePtySpawnTestDeps } from '../../../ipc/pty/runtime/spawn-preflight-test-deps-fixture'
-import { claimRuntimePaneCreate } from '../../../ipc/pty/pane/spawn-reservation'
+import {
+  claimRuntimePaneCreate,
+  pendingRuntimePaneCreatesByOwnerKey
+} from '../../../ipc/pty/pane/spawn-reservation'
 import { TerminalIntentionalStops } from '../../../runtime/terminal/stop/terminal-intentional-stops'
 import { adoptSeededSourceHistory } from './daemon-pty-history-seed-source'
 import { DaemonPtyAdapter } from './daemon-pty-adapter'
@@ -262,7 +265,7 @@ describe.skipIf(process.platform === 'win32')('historySeedFromSessionId transfer
             ...(result.historyKept ? { historySeedFromSessionId: 'old-pty' } : {})
           })
         }
-        return result.ok
+        return result.ok ? { ok: true } : { ok: false, reason: result.refusal }
       } finally {
         result.release()
       }
@@ -270,6 +273,39 @@ describe.skipIf(process.platform === 'win32')('historySeedFromSessionId transfer
       setLocalPtyProvider(originalProvider)
     }
   }
+
+  it('cancels a restart with a stalled history write and releases the live pane', async () => {
+    await adapter.spawn({ sessionId: 'old-pty', isNewSession: true, cols: 80, rows: 24 })
+    const writeStarted = Promise.withResolvers<void>()
+    const unblockWrite = Promise.withResolvers<void>()
+    const checkpoint = TerminalHistorySessionWriter.prototype.checkpoint
+    vi.spyOn(TerminalHistorySessionWriter.prototype, 'checkpoint').mockImplementation(
+      async function (this: TerminalHistorySessionWriter, snapshot, opts) {
+        writeStarted.resolve()
+        await unblockWrite.promise
+        return checkpoint.call(this, snapshot, opts)
+      }
+    )
+    const restart = replaceAgentPane()
+    try {
+      await writeStarted.promise
+      expect(pendingRuntimePaneCreatesByOwnerKey.has(paneOwner)).toBe(true)
+      await expect
+        .poll(() => pendingRuntimePaneCreatesByOwnerKey.has(paneOwner), { timeout: 6_500 })
+        .toBe(false)
+      await expect(restart).resolves.toEqual({ ok: false, reason: 'stop_failed' })
+      expect(adapter.hasPty('new-pty')).toBe(false)
+      expect(adapter.getHistoryManager()?.hasWriter('old-pty')).toBe(true)
+      spawned[0].emit('old terminal still running\r\n')
+      await expect
+        .poll(async () => (await adapter.getBufferSnapshot('old-pty'))?.data)
+        .toContain('old terminal still running')
+    } finally {
+      unblockWrite.resolve()
+      await restart
+      await adapter.getHistoryManager()?.removeSession('old-pty')
+    }
+  })
 
   it('keeps a committed restart save when the kill replies after the save budget expires', async () => {
     await adapter.spawn({ sessionId: 'old-pty', isNewSession: true, cols: 80, rows: 24 })
@@ -298,7 +334,7 @@ describe.skipIf(process.platform === 'win32')('historySeedFromSessionId transfer
       await delay(50)
       return kill.call(this, id, opts)
     })
-    await expect(replaceAgentPane()).resolves.toBe(true)
+    await expect(replaceAgentPane()).resolves.toEqual({ ok: true })
     expect((await adapter.getBufferSnapshot('new-pty'))?.data).toContain('committed scrollback')
   })
 

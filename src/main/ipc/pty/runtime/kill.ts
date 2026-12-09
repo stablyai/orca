@@ -1,4 +1,5 @@
 import type { IPtyProvider, PtyStopOptions } from '../../../providers/pty/provider-contract'
+import { FinalCheckpointWaitExpiredError } from '../../../daemon/providers/adapter/daemon-pty-lifecycle-errors'
 import { SSH_PROVIDER_UNREGISTERED_REASON } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import { isCurrentPtyExit, ptyOwnership, ptyIncarnationById } from '../provider/ownership-state'
 import {
@@ -283,6 +284,12 @@ async function stopAndWaitPty(
   } catch (err) {
     if (!isPtyAlreadyGoneError(err)) {
       console.warn(`[pty] Failed to stop PTY ${ptyId}: ${errorMessage(err)}`)
+      if (
+        opts?.historySaveTimeoutMs !== undefined &&
+        err instanceof FinalCheckpointWaitExpiredError
+      ) {
+        throw err
+      }
       return false
     }
   }

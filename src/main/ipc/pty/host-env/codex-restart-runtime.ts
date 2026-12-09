@@ -5,6 +5,7 @@ import {
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { readCodexPaneAccount } from '../../../codex/configuration/homes/codex-pane-account-registry'
 import { THREAD_LOCK_NAME } from '../../../codex/history/shared-store/codex-thread-lock-probe-scripts'
+import { FinalCheckpointWaitExpiredError } from '../../../daemon/providers/adapter/daemon-pty-lifecycle-errors'
 import type { RuntimePtyController } from '../../../runtime/terminal/lifecycle/runtime-pty-controller-contract'
 import type { RuntimePtySpawnState } from '../runtime/spawn-state'
 import { ptyIncarnationById } from '../provider/ownership-state'
@@ -210,13 +211,19 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
     )
     stopAttempted = true
     try {
-      historyKept =
-        (await ptyController
-          .stopAndWait?.(pty.ptyId, {
+      try {
+        historyKept =
+          (await ptyController.stopAndWait?.(pty.ptyId, {
             keepHistory: true,
             historySaveTimeoutMs: AGENT_RESTART_HISTORY_SAVE_TIMEOUT_MS
-          })
-          .catch(() => false)) === true
+          })) === true
+      } catch (error) {
+        if (error instanceof FinalCheckpointWaitExpiredError) {
+          releasePaneCreate?.()
+          releasePaneCreate = undefined
+          return false
+        }
+      }
       stopped = historyKept || (await ptyController.stopAndWait?.(pty.ptyId)) === true
     } finally {
       settleStop(stopped)
