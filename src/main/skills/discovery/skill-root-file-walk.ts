@@ -38,8 +38,29 @@ function entersDirectory(name: string, options: SkillFileWalkOptions): boolean {
   )
 }
 
+// Read-ahead counts a SKILL.md link as a leaf; the walk resolves it and still descends past a dangling one.
 function holdsSkillFile(entries: readonly Dirent[]): boolean {
   return entries.some((entry) => entry.name === SKILL_FILE_NAME && !entry.isDirectory())
+}
+
+async function holdsResolvedSkillFile(
+  dirPath: string,
+  entries: readonly Dirent[]
+): Promise<boolean> {
+  const skillEntry = entries.find((entry) => entry.name === SKILL_FILE_NAME)
+  if (!skillEntry) {
+    return false
+  }
+  if (skillEntry.isFile()) {
+    return true
+  }
+  if (!skillEntry.isSymbolicLink()) {
+    return false
+  }
+  return stat(join(dirPath, SKILL_FILE_NAME)).then(
+    (info) => info.isFile(),
+    () => false
+  )
 }
 
 /** Entry indexes of the plain child directories a walk enters. */
@@ -94,8 +115,16 @@ export async function findSkillFiles(
     if (!entries) {
       return
     }
-    const childIndexes = new Set(enteredChildIndexes(rootPath, maxDepth, dirPath, entries, options))
-    const leaf = options.stopAtSkillDirectories === true && holdsSkillFile(entries)
+    const leaf =
+      options.stopAtSkillDirectories === true && (await holdsResolvedSkillFile(dirPath, entries))
+    const childIndexes = new Set(
+      leaf
+        ? []
+        : enteredChildIndexes(rootPath, maxDepth, dirPath, entries, {
+            ...options,
+            stopAtSkillDirectories: false
+          })
+    )
     for (const [index, entry] of entries.entries()) {
       signal?.throwIfAborted()
       // Hide transaction siblings so in-flight skills cannot appear twice or be deleted again.
