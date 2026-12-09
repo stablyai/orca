@@ -15,7 +15,7 @@ import { BotAvatar, BotAvatarTile } from '../bots/BotAvatar'
 import { BOT_MASCOT_URLS } from '../bots/bot-mascots'
 import { botErrorMessage } from '../bots/bot-presentation'
 import { useBotOfferCard } from '../bots/use-bot-offer-card'
-import { useBotHostLabel } from '../bots/use-bot-host-label'
+import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
 import { NativeChatBotOfferHost } from './NativeChatBotOfferHost'
 import { isBotMascotId } from '../../../../shared/bot-avatar'
 import { botInitial } from '../../../../shared/bots/bot-avatar-fallback'
@@ -34,7 +34,10 @@ import {
   type BotCreateOfferRecord,
   type BotProposal
 } from '../../../../shared/bots/bot-proposal'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { useAppStore } from '@/store'
 import {
   botCreateOfferAgent,
@@ -91,9 +94,15 @@ type OfferCardProps = {
   messageId: string
   legacyState: ReturnType<typeof botCreateOfferState>
   teammate: boolean
+  sharedOwner?: string
 }
 
-function OfferCard({ messageId, teammate, ...props }: OfferCardProps): React.JSX.Element {
+function OfferCard({
+  messageId,
+  teammate,
+  sharedOwner,
+  ...props
+}: OfferCardProps): React.JSX.Element {
   const t = useTranslate()
   const say = botCreateOfferSay(t)
   useTranslation()
@@ -105,8 +114,15 @@ function OfferCard({ messageId, teammate, ...props }: OfferCardProps): React.JSX
   const creating = guard[0]
   const [editing, setEditing, isEditing] = useNativeChatViewGuard(undefined, false)
   const card = useBotOfferCard({ ...props, teammate, editing, setEditing, creating: guard })
-  const proposerHost = useBotHostLabel(proposer.hostId)
-  const host = card.hostLabel ?? proposerHost
+  const proposerHost = parseExecutionHostId(proposer.hostId)
+  const pairedHost = useAppStore((app) =>
+    !card.hostLabel && !teammate && proposerHost?.kind === 'runtime'
+      ? runtimeEnvironmentById(app.runtimeEnvironments, proposerHost.environmentId)?.name.trim()
+      : undefined
+  )
+  const sharedLabel =
+    sharedOwner && t('bots.share.ownersComputer', '{{name}}’s computer', { name: sharedOwner })
+  const host = card.hostLabel ?? sharedLabel ?? pairedHost
   const { state, created } = card
   const { open, setOpen } = useNativeChatDisclosure(
     messageId ? `${BOT_CREATE_CARD_DISCLOSURE}${messageId}` : undefined,
@@ -394,6 +410,7 @@ export function NativeChatBotCreateOfferCard({
       messageId={messageId}
       legacyState={botCreateOfferState(offer, proposer, teammate ? [] : hostBots)}
       teammate={teammate}
+      sharedOwner={sharedHost?.ownerName}
     />
   )
 }
