@@ -2,10 +2,7 @@ import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
-import {
-  getOrcaCloudTeamCapabilities,
-  teamDisablesUpdatesFor
-} from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { getOrcaCloudTeamCapabilities } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import {
   AUTOMATIC_UPDATE_MODES,
   automaticUpdateSettingsForMode,
@@ -20,6 +17,7 @@ import {
   getAutomaticUpdateModeLabel,
   getAutomaticUpdatesSettingCopy
 } from './automatic-updates-copy'
+import { resolveAutomaticUpdatesSettingState } from './automatic-updates-setting-state'
 
 export function AutomaticUpdatesSetting({
   appVersion = null
@@ -29,6 +27,7 @@ export function AutomaticUpdatesSetting({
   const teamPolicy = useAppStore(
     (state) => getOrcaCloudTeamCapabilities(state.orcaProfileAuthStatus)?.teamPolicy
   )
+  const machinePolicy = useAppStore((state) => state.orcaProfileAuthStatus?.managedUpdatePolicy)
   const settingsLoaded = useAppStore((state) => state.settings !== null)
   const updateSettings = useAppStore((state) => state.updateSettingsOrThrow)
   const labelId = useId()
@@ -36,11 +35,11 @@ export function AutomaticUpdatesSetting({
   const [saving, setSaving] = useState(false)
   const { title, description } = getAutomaticUpdatesSettingCopy(t)
 
-  const teamDisabled = teamDisablesUpdatesFor(teamPolicy, appVersion)
-  const teamForced = !teamDisabled && teamPolicy?.forceUpdates === true
+  const { teamDisabled, disabledBy, teamForced, teamMinimumRequired, effectiveMode } =
+    resolveAutomaticUpdatesSettingState(mode, teamPolicy, appVersion, machinePolicy)
 
   function selectMode(next: AutomaticUpdateMode): void {
-    if (next === mode) {
+    if (next === effectiveMode || (next === 'off' && teamMinimumRequired)) {
       return
     }
     setSaving(true)
@@ -51,7 +50,7 @@ export function AutomaticUpdatesSetting({
       .finally(() => setSaving(false))
   }
 
-  const modeDescription = getAutomaticUpdateModeDescription(mode, t)
+  const modeDescription = getAutomaticUpdateModeDescription(effectiveMode, t)
   const locked = teamDisabled || teamForced
 
   return (
@@ -81,7 +80,12 @@ export function AutomaticUpdatesSetting({
         control={
           teamDisabled ? (
             <span className="text-settings-detail font-medium text-muted-foreground">
-              {t('settings.automaticUpdates.teamDisabled', 'Disabled by your team')}
+              {disabledBy === 'organization'
+                ? t(
+                    'settings.automaticUpdates.organizationDisabled',
+                    'Disabled by your organization'
+                  )
+                : t('settings.automaticUpdates.teamDisabled', 'Disabled by your team')}
             </span>
           ) : teamForced ? (
             <span className="text-settings-detail font-medium text-muted-foreground">
@@ -94,7 +98,7 @@ export function AutomaticUpdatesSetting({
               <TooltipTrigger asChild>
                 <span className="inline-flex">
                   <SettingsSegmentedControl
-                    value={mode}
+                    value={effectiveMode}
                     onChange={selectMode}
                     ariaLabelledBy={labelId}
                     ariaDescribedBy={descriptionId}
@@ -102,7 +106,8 @@ export function AutomaticUpdatesSetting({
                     options={AUTOMATIC_UPDATE_MODES.map((option) => ({
                       value: option,
                       label: getAutomaticUpdateModeLabel(option, t),
-                      disabled: !settingsLoaded || saving
+                      disabled:
+                        !settingsLoaded || saving || (option === 'off' && teamMinimumRequired)
                     }))}
                   />
                 </span>

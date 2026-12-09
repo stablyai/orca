@@ -9,6 +9,7 @@ import {
 } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { keptCheckoutCertainty } from '../../../shared/worktree/create-types'
 import type { WorkspaceCleanupEvaluation } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import type { WorkspaceCleanupRunRow } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import {
@@ -22,6 +23,9 @@ import {
 } from './workspace-cleanup-bot-orchestration'
 import type { WorkspaceCleanupWorkspace } from './workspace-cleanup-run-evidence'
 import type { BotAutomationIndex } from './workspace-cleanup-bot-holds'
+import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
+import type { VerifiedMergedBranchHead } from '../../git/worktrees/worktree-operation-options'
+import { worktreeBaseRefFamily } from '../../../shared/worktree/base-refs/base-ref'
 
 export function describeRemovalError(error: unknown): string {
   return errorMessage(error).split(/\r?\n/)[0] || 'Removal failed.'
@@ -36,6 +40,43 @@ class WorkspaceCleanupHold extends Error {
   constructor(readonly keepCause: NonNullable<RemovalOutcome['keepCause']>) {
     super(keepCause)
   }
+}
+
+function matchesConfiguredBaseBranch(baseRef: string | undefined, branchName: string): boolean {
+  const trimmed = baseRef?.trim()
+  if (!trimmed) {
+    return false
+  }
+  const lowerBranch = branchName.toLowerCase()
+  const family = worktreeBaseRefFamily(trimmed)
+  if (family !== null) {
+    return family.toLowerCase() === lowerBranch
+  }
+  if (trimmed.startsWith('refs/')) {
+    return false
+  }
+  const lowerRef = trimmed.toLowerCase()
+  return lowerRef === lowerBranch || lowerRef.endsWith(`/${lowerBranch}`)
+}
+
+function readVerifiedMergedBranchHead(
+  workspace: WorkspaceCleanupWorkspace
+): VerifiedMergedBranchHead | undefined {
+  const mergedReview = workspace.input.git.merge?.mergedReview
+  if (!mergedReview?.containsHead || !mergedReview.headOid) {
+    return undefined
+  }
+  const branchName = workspace.ref.branch.replace(/^refs\/heads\//, '').trim()
+  const headOid = mergedReview.headOid.trim()
+  if (
+    !branchName ||
+    branchName === 'HEAD' ||
+    !isFullGitObjectId(headOid) ||
+    matchesConfiguredBaseBranch(workspace.repo.worktreeBaseRef, branchName)
+  ) {
+    return undefined
+  }
+  return { branchName, headOid }
 }
 
 function assertCleanupRunning(signal: AbortSignal | undefined): void {
@@ -120,7 +161,11 @@ export async function deleteCheckedWorkspace(args: {
     ) {
       throw new WorkspaceCleanupHold('bot-storage-unverified')
     }
-    if (readAutomationIndex().recurringTargetWorktreeIds.has(worktreeId)) {
+    const automationIndex = readAutomationIndex()
+    if (automationIndex.status === 'unverified') {
+      throw new WorkspaceCleanupHold('bot-storage-unverified')
+    }
+    if (automationIndex.recurringTargetWorktreeIds.has(worktreeId)) {
       throw new WorkspaceCleanupHold('bot-workspace-shared')
     }
     if (recheck.action === 'archive') {
@@ -128,12 +173,21 @@ export async function deleteCheckedWorkspace(args: {
       return { outcome: 'archived', reason: recheck.reason, branchKept: archived.branch }
     }
     // Never forced: Git's own dirty-checkout refusal stays the last guard.
+    // Missing checkouts take stale-registration removal, which intentionally preserves local branches.
+    const verifiedMergedBranch = workspace.input.git.missingCheckout
+      ? undefined
+      : readVerifiedMergedBranchHead(workspace)
     const result = await runtime.removeManagedWorktree(selector, {
       hostId,
-      waitForBackgroundRemoval: true
+      waitForBackgroundRemoval: true,
+      ...(workspace.input.git.missingCheckout ? { requireMissingCheckout: true } : {}),
+      ...(verifiedMergedBranch ? { verifiedMergedBranch } : {})
     })
     if (result.replacementCheckoutAtPath) {
-      const error = 'A replacement checkout appeared at this path, so the workspace was kept.'
+      const error =
+        keptCheckoutCertainty(result) === 'unconfirmed'
+          ? "Couldn't check with Git, so cleanup didn't finish."
+          : 'A replacement checkout appeared at this path, so the workspace was kept.'
       return { outcome: 'failed', reason: recheck.reason, error }
     }
     return {
@@ -153,7 +207,11 @@ export async function deleteCheckedWorkspace(args: {
         lostContact: deleteLostContact,
         observe: observeTerminals(runtime, selector),
         // A manual removal must not join a cleanup that can be vetoed.
-        delete: { key: `cleanup:${recheck.action}`, force: false, label: worktreeId }
+        delete: {
+          key: `cleanup:${recheck.action}${workspace.input.git.missingCheckout ? ':missing' : ''}`,
+          force: false,
+          label: worktreeId
+        }
       }
     )
   } catch (error) {

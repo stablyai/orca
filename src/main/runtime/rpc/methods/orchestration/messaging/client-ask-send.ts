@@ -28,7 +28,10 @@ import {
   requireListeningClient
 } from '../../../../orchestration/federation/client-asks/client-ask-listeners'
 import { queueClientItem } from '../../../../orchestration/federation/client-asks/client-ask-queue'
-import { clientAskRootSession } from '../../../../orchestration/federation/client-asks/client-ask-root-session'
+import {
+  clientAskCallerBotId,
+  clientAskRootSession
+} from '../../../../orchestration/federation/client-asks/client-ask-root-session'
 import {
   type ClientAskPayload,
   PeerMailMessageType
@@ -89,17 +92,26 @@ export async function sendClientAsk(args: {
     sessionCallerOf(args.orchestrationCaller)?.sessionId
   )
   const askers = await peerMailSendingAskers(runtime, args.orchestrationCaller, caller, { to })
-  const cardFor = (computer: { installationId: string; computer: string }) =>
+  const cardFor = (
+    computer: { installationId: string; computer: string },
+    bots?: readonly { id: string; name: string }[]
+  ) =>
     clientAskCard({
       asker: caller.address,
       to,
       type: params.type,
       subject: params.subject,
-      client: computer
+      client: computer,
+      bots
     })
   let client: ReturnType<typeof requireListeningClient>
   try {
-    client = requireListeningClient(runtime, params.onClient, 'Nothing was sent.')
+    client = requireListeningClient(
+      runtime,
+      params.onClient,
+      'Nothing was sent.',
+      clientAskCallerBotId(runtime, caller.address)
+    )
   } catch (error) {
     // Offline: the asking chat's card says it wasn't sent, naming the computer if it pulled here before.
     cardFor({
@@ -108,7 +120,10 @@ export async function sendClientAsk(args: {
     }).refused(error)
     throw error
   }
-  const card = cardFor({ installationId: client.installationId, computer: client.name })
+  const card = cardFor(
+    { installationId: client.installationId, computer: client.name },
+    client.bots
+  )
   const db = runtime.getOrchestrationDb()
   const environmentId = clientEnvironmentId(client.deviceId, client.installationId)
   const conversation = db.openHomePeerMailConversation({

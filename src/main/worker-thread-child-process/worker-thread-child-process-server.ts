@@ -9,6 +9,7 @@ import {
   isWindowsProcessStartTimeAvailable,
   readWindowsProcessCreationTime
 } from '../windows/windows-process-table'
+import { applyWorkerGitEnvRecipe } from './worker-thread-git-env'
 import type {
   WorkerThreadChildErrorPayload,
   WorkerThreadChildEvent,
@@ -61,7 +62,13 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
     let child: ChildProcessWithoutNullStreams
     const processSpec = withoutLaunchGates(spec)
     try {
-      child = spawnProcess({ ...processSpec, stdio: ['pipe', 'pipe', 'pipe'] }, selection)
+      const env =
+        spec.env !== undefined
+          ? spec.env
+          : spec.gitEnvRecipe
+            ? applyWorkerGitEnvRecipe(spec.gitEnvRecipe)
+            : undefined
+      child = spawnProcess({ ...processSpec, env, stdio: ['pipe', 'pipe', 'pipe'] }, selection)
     } catch (error) {
       port.postMessage({ type: 'spawn-error', id, error: toErrorPayload(error) })
       return

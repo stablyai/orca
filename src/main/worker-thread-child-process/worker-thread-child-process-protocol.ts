@@ -1,9 +1,17 @@
+export type WorkerThreadGitEnvRecipe = {
+  optionalLocksDisabled?: true
+  nonInteractive?: true
+  untranslatedOutput?: true
+}
+
 /** Structured-clone-safe subset of ProcessSpec; stdio is always three pipes. */
 export type WorkerThreadChildSpec = {
   program: string
   args: string[]
   cwd?: string
   env?: Record<string, string | undefined>
+  /** Applied on the worker's live SHARE_ENV process.env when `env` is omitted. */
+  gitEnvRecipe?: WorkerThreadGitEnvRecipe
   terminationBarrier?: true
   /** Over a SharedArrayBuffer: once [0] is set, the launch is withdrawn when dequeued, whatever messages are in flight.
    * The worker claims it at dequeue by moving [0] from 0 to LAUNCH_CLAIMED, so main can tell a withdrawal came too late. */

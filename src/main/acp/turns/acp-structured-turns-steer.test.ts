@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import { isBackgroundTaskBlock } from '../../../shared/native-chat/native-chat-types'
-import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
+import type { AcpDialect } from '../acp-dialects/acp-dialect'
+import {
+  ANTIGRAVITY_ACP_DIALECT,
+  ANTIGRAVITY_AGY_ORCA_HOME_DIALECT
+} from '../acp-dialects/antigravity-dialect'
 import { AcpStructuredLane } from '../journal/acp-structured-lane'
 import {
   AcpScriptedAgent,
@@ -28,7 +33,7 @@ afterEach(() => {
   }
 })
 
-async function createHarness(options: { promptSteers: boolean }) {
+async function createHarness(options: { promptSteers: boolean; dialect?: AcpDialect }) {
   const agent = new AcpScriptedAgent()
   const prompts: FakeFrame[] = []
   const cancels: FakeFrame[] = []
@@ -66,8 +71,12 @@ async function createHarness(options: { promptSteers: boolean }) {
   let clock = 1_000
   const settlements: AcpDispatchSettlement[] = []
   const sessionLosses: Error[] = []
+  const childWorkEvidence: AgentChildWorkEvidence[] = []
   const withdrawRequests = vi.fn()
   let turns!: AcpStructuredTurns
+
+  const dialect =
+    options.dialect ?? (options.promptSteers ? ANTIGRAVITY_ACP_DIALECT : CANCEL_STEER_DIALECT)
 
   const lane = new AcpStructuredLane({
     sink,
@@ -76,10 +85,11 @@ async function createHarness(options: { promptSteers: boolean }) {
     agentName: 'Antigravity',
     generation: 'gen-1',
     providerSessionId: PROVIDER_SESSION_ID,
-    dialect: options.promptSteers ? ANTIGRAVITY_ACP_DIALECT : CANCEL_STEER_DIALECT,
+    dialect,
     logger: createStructuredAgentSessionLogger(),
     now: () => ++clock,
     onInputAccepted: (clientMessageId) => turns.accept(clientMessageId),
+    onChildWorkEvidence: (items) => childWorkEvidence.push(...items),
     onFailed: (reason) => {
       throw new Error(`lane failed unexpectedly: ${reason}`)
     }
@@ -95,7 +105,7 @@ async function createHarness(options: { promptSteers: boolean }) {
     withdrawPromptRequests: () => {},
     lane,
     agentName: 'Antigravity',
-    dialect: options.promptSteers ? ANTIGRAVITY_ACP_DIALECT : CANCEL_STEER_DIALECT,
+    dialect,
     now: () => ++clock,
     settle: (settlement) => {
       settlements.push(settlement)
@@ -117,6 +127,7 @@ async function createHarness(options: { promptSteers: boolean }) {
     trace,
     settlements,
     sessionLosses,
+    childWorkEvidence,
     withdrawRequests,
     withdrawPromptRequests: () => {},
     send: (clientMessageId: string, text: string, mode: AcpSteerMode = 'mail') => {
@@ -196,6 +207,15 @@ function promptText(frame: FakeFrame): string {
         : ''
     )
     .join('')
+}
+
+/** The agent finishes the reply in flight and starts the next, which answers the steer. */
+async function startNextReply(agent: AcpScriptedAgent): Promise<void> {
+  const reply = { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Reply' } }
+  for (const update of [reply, { sessionUpdate: 'usage_update', used: 1, size: 2 }, reply]) {
+    agent.notify('session/update', { sessionId: PROVIDER_SESSION_ID, update })
+  }
+  await tick()
 }
 
 describe('AcpStructuredTurns concurrent prompt steering', () => {
@@ -308,12 +328,12 @@ describe('AcpStructuredTurns concurrent prompt steering', () => {
     expect(h.cancels).toHaveLength(0)
 
     h.agent.reply(h.prompts[0], { stopReason: 'end_turn' })
-    await tick()
+    await startNextReply(h.agent)
     expect(h.prompts.map(promptText)).toEqual(['first', 'second', 'third'])
     expect(h.cancels).toHaveLength(0)
 
     h.agent.reply(h.prompts[1], { stopReason: 'end_turn' })
-    await tick()
+    await startNextReply(h.agent)
     h.agent.reply(h.prompts[2], { stopReason: 'end_turn' })
     await tick()
 
@@ -400,10 +420,12 @@ describe('AcpStructuredTurns concurrent prompt steering', () => {
     await tick()
 
     expect(h.turns.running).toBe(false)
-    expect(h.settlements).toContainEqual({
-      clientMessageId: 'm3',
-      providerIdentity: { provider: 'orca', clientMessageId: 'm3' }
-    })
+    expect(h.settlements).toContainEqual(
+      expect.objectContaining({
+        clientMessageId: 'm3',
+        providerIdentity: { provider: 'orca', clientMessageId: 'm3' }
+      })
+    )
   })
 
   it('settles a refused steer before active end_turn when both frames arrive in one stdout chunk', async () => {
@@ -435,7 +457,7 @@ describe('AcpStructuredTurns concurrent prompt steering', () => {
     expect(h.turns.running).toBe(false)
   })
 
-  it('buffers an out-of-order steer reply until the active prompt yields', async () => {
+  it('settles a steer answered ahead of the active prompt into the active turn', async () => {
     const h = await createHarness({ promptSteers: true })
     h.send('m1', 'first')
     h.send('m2', 'second')
@@ -445,14 +467,17 @@ describe('AcpStructuredTurns concurrent prompt steering', () => {
     await tick()
     expect(h.turns.running).toBe(true)
     expect(h.lane.openTurnId).toContain('prompt%3Am1')
+    expect(h.settlements).toContainEqual(
+      expect.objectContaining({
+        clientMessageId: 'm2',
+        answeredInTurn: expect.objectContaining({ via: 'steer' })
+      })
+    )
 
     h.agent.reply(h.prompts[0], { stopReason: 'end_turn' })
     await tick()
 
-    const completedTurns = endedTurnRows(h.steps)
-      .filter((row) => row.write.state === 'completed')
-      .map((row) => row.turnId)
-    expect(completedTurns).toEqual(['prompt:m1', 'prompt:m2'])
+    expect(endedTurnRows(h.steps).map((row) => row.turnId)).toEqual(['prompt:m1'])
     expect(h.turns.running).toBe(false)
   })
 
@@ -495,7 +520,7 @@ describe('AcpStructuredTurns concurrent prompt steering', () => {
     expect(h.turns.running).toBe(false)
   })
 
-  it('marks a buffered steer cancelled on permission interrupt without sending a second cancel', async () => {
+  it('keeps a permission interrupt a stop when the steer was taken into the interrupted turn', async () => {
     const h = await createHarness({ promptSteers: true })
     const promptResult = vi.spyOn(h.lane.translator, 'promptResult')
     h.send('m1', 'first')
@@ -514,9 +539,9 @@ describe('AcpStructuredTurns concurrent prompt steering', () => {
 
     expect(h.cancels).toHaveLength(1)
     expect(h.turns.running).toBe(false)
-    expect(promptResult).toHaveBeenCalledWith(
-      'm2',
-      { stopReason: 'end_turn' },
+    expect(promptResult).toHaveBeenCalledExactlyOnceWith(
+      'm1',
+      { stopReason: 'cancelled' },
       expect.any(Number),
       'stop'
     )
@@ -548,7 +573,7 @@ describe('AcpStructuredTurns concurrent prompt steering', () => {
     expect(h.cancels).toHaveLength(0)
 
     h.agent.reply(h.prompts[0], { stopReason: 'end_turn' })
-    await tick()
+    await startNextReply(h.agent)
     h.agent.reply(h.prompts[1], { stopReason: 'end_turn' })
     await tick()
 
@@ -569,10 +594,12 @@ describe('AcpStructuredTurns concurrent prompt steering', () => {
       await tick()
       h.turns.end('connection lost', cause)
 
-      expect(h.settlements).toContainEqual({
-        clientMessageId: 'm2',
-        providerIdentity: { provider: 'orca', clientMessageId: 'm2' }
-      })
+      expect(h.settlements).toContainEqual(
+        expect.objectContaining({
+          clientMessageId: 'm2',
+          providerIdentity: { provider: 'orca', clientMessageId: 'm2' }
+        })
+      )
       expect(h.turns.running).toBe(false)
     }
   })
@@ -600,7 +627,7 @@ describe('AcpStructuredTurns concurrent prompt steering', () => {
     expect(h.cancels).toHaveLength(0)
 
     h.agent.reply(h.prompts[0], { stopReason: 'end_turn' })
-    await tick()
+    await startNextReply(h.agent)
     h.agent.reply(h.prompts[1], { stopReason: 'end_turn' })
     await tick()
 
@@ -609,6 +636,105 @@ describe('AcpStructuredTurns concurrent prompt steering', () => {
       'prompt:m-steer',
       'prompt:m-steer-2'
     ])
+    expect(h.turns.running).toBe(false)
+  })
+
+  it('keeps running execute tasks in live child work across a concurrent steer until completion or idle', async () => {
+    const h = await createHarness({ promptSteers: true })
+    h.send('m1', 'start background commands')
+    await tick()
+
+    // First command hands off in-turn once the planner speaks; second stays in_progress at yield.
+    h.agent.notify('session/update', {
+      sessionId: PROVIDER_SESSION_ID,
+      update: {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'call-in-turn',
+        kind: 'execute',
+        title: 'sleep 10',
+        status: 'in_progress',
+        rawInput: { CommandLine: 'sleep 10' }
+      }
+    })
+    h.agent.notify('session/update', {
+      sessionId: PROVIDER_SESSION_ID,
+      update: {
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text: 'First command is running.' }
+      }
+    })
+    h.agent.notify('session/update', {
+      sessionId: PROVIDER_SESSION_ID,
+      update: {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'call-at-yield',
+        kind: 'execute',
+        title: 'sleep 20',
+        status: 'in_progress',
+        rawInput: { CommandLine: 'sleep 20' }
+      }
+    })
+    await tick()
+
+    h.send('m2', 'status check')
+    await tick()
+    h.agent.reply(h.prompts[0], { stopReason: 'end_turn' })
+    await startNextReply(h.agent)
+
+    const liveIds = h.childWorkEvidence
+      .filter((item) => item.type === 'live')
+      .map((item) => item.child.handle.id)
+    const removedBeforeM2End = h.childWorkEvidence.filter((item) => item.type === 'removed')
+    expect(liveIds).toEqual(['acp-task:call-in-turn', 'acp-task:call-at-yield'])
+    expect(removedBeforeM2End).toEqual([])
+    expect(h.lane.translator.backgroundTasks.hidesFromChildWork('call-in-turn')).toBe(false)
+    expect(h.lane.translator.backgroundTasks.hidesFromChildWork('call-at-yield')).toBe(false)
+
+    // First command finishes during m2 and clears its live dock entry; second outlives m2 and demotes at idle.
+    h.agent.notify('session/update', {
+      sessionId: PROVIDER_SESSION_ID,
+      update: {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'call-in-turn',
+        status: 'completed',
+        rawOutput: { combinedOutput: 'DONE_1', exitCode: 0 }
+      }
+    })
+    await tick()
+    expect(
+      h.childWorkEvidence.filter((item) => item.type === 'removed').map((item) => item.handle.id)
+    ).toEqual(['acp-task:call-in-turn'])
+
+    h.agent.reply(h.prompts[1], { stopReason: 'end_turn' })
+    await tick()
+    expect(
+      h.childWorkEvidence.filter((item) => item.type === 'removed').map((item) => item.handle.id)
+    ).toEqual(['acp-task:call-in-turn', 'acp-task:call-at-yield'])
+    expect(h.lane.translator.backgroundTasks.hidesFromChildWork('call-at-yield')).toBe(true)
+    expect(h.turns.running).toBe(false)
+  })
+
+  it('routes a pre-open concurrent steer sign-in error to the managed account', async () => {
+    const h = await createHarness({
+      promptSteers: true,
+      dialect: ANTIGRAVITY_AGY_ORCA_HOME_DIALECT
+    })
+    h.send('m1', 'first')
+    h.send('m2', 'auth steer')
+    await tick()
+
+    h.agent.fail(h.prompts[1], -32000, 'Authentication required')
+    await tick()
+
+    expect(h.settlements).toContainEqual(
+      expect.objectContaining({
+        clientMessageId: 'm2',
+        state: 'rejected',
+        rejection: expect.objectContaining({ kind: 'notSignedIn', account: 'managed' })
+      })
+    )
+    h.agent.reply(h.prompts[0], { stopReason: 'end_turn' })
+    await tick()
     expect(h.turns.running).toBe(false)
   })
 })

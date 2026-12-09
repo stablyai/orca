@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { agentSessionRefusalNotice } from '../../../../../shared/agent-session/failures/agent-session-refusal-notice'
 import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
@@ -145,7 +146,7 @@ it.each([
   expect(current.dispatch.mock.calls[before]![0].executionOptions?.model).toBe(model)
 })
 
-it("sends a card picked for another agent now with its composed options, since Send now doesn't switch", async () => {
+it("sends a card picked for another agent now on that agent, with the pick's options", async () => {
   const current = await switchingRig()
   const running = await current.workingSend()
   const queued = await current.send('For Codex', 'queue-if-active', {
@@ -159,6 +160,30 @@ it("sends a card picked for another agent now with its composed options, since S
   const before = current.dispatch.mock.calls.length
   expect(await current.sendNow(queued.value.queued.messageId)).toMatchObject({ ok: true })
   await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
-  expect(current.dispatch.mock.calls[before]![0].executionOptions?.model).not.toBe('gpt-6.1-sol')
+  expect(current.dispatch.mock.calls[before]![0].executionOptions?.model).toBe('gpt-6.1-sol')
+  expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
   expect(running).toBeDefined()
+})
+
+it('refuses a pick that would drop the approvals the chat asks for, in words the composer shows', async () => {
+  const current = await rigOn('ask')
+  const sent = current.send('On Pi', undefined, { targetSelection: { agent: 'pi' } })
+  const result = await sent.result
+  expect(result).toMatchObject({
+    ok: false,
+    refusal: { details: { reason: 'pickDropsApprovals' } }
+  })
+  expect(!result.ok && agentSessionRefusalNotice(result.refusal, 'send')).toBe(
+    "That agent can't ask before it acts, and this chat asks for approval, so the chat stays on its agent. Your message was not sent."
+  )
+  expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+  expect(current.dispatch.mock.calls).toHaveLength(0)
+})
+
+it('refuses a pick to an agent that never asks from a chat with no saved mode, which asks', async () => {
+  const current = await switchingRig()
+  expect(current.store.getRecord(SESSION)?.permissionMode).toBeUndefined()
+  const sent = current.send('On Pi', undefined, { targetSelection: { agent: 'pi' } })
+  expect(await sent.result).toMatchObject({ ok: false })
+  expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
 })

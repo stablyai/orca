@@ -50,6 +50,8 @@ export type PtySpawnResult = TerminalLaunchResult & {
   providerSequence?: {
     value: number
     generation: 'continued' | 'reset'
+    /** Order of the daemon connection that answered, so endpoint losses order against this snapshot. */
+    connection?: number
   }
   /** Snapshot kitty flags seed hidden runtime query replies; renderers reassert after replay screen switches. */
   snapshotKittyKeyboardFlags?: number
@@ -71,4 +73,6 @@ export type PtySpawnResult = TerminalLaunchResult & {
   sessionExpired?: boolean
   /** Crash-history restore: spawn in saved cwd and replay scrollback as read-only history. */
   coldRestore?: TerminalColdRestore
+  /** Main-only flag: daemon holds seeded scrollback from a replaced session; prefer daemon snapshots without re-parsing on main. */
+  historySeeded?: true
 }
