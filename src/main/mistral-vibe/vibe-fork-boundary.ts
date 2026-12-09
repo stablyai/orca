@@ -1,8 +1,67 @@
 import { isDeepStrictEqual } from 'node:util'
 import { AcpAgentError } from '../acp/transport/acp-errors'
+import { AgentConversationCopyError } from '../native-chat/conversation-adoption/agent-conversation-copy-error'
 import { vibeSessionHistory } from './vibe-history-pages'
-import { vibeUserBounds, type VibeForkMapping } from './vibe-fork-mapping'
+import { createVibeForkMapping, vibeTurnKey, vibeUserBounds } from './vibe-fork-mapping'
 import { vibeObject, vibeString, type VibeObject, type VibeRequest } from './vibe-wire-values'
+
+function forkEntryPayload(entry: VibeObject, imported: boolean) {
+  const {
+    id: _id,
+    sessionId: _session,
+    turnId: _turn,
+    inputEntryId: _input,
+    createdAt: _created,
+    updatedAt: _updated,
+    ...payload
+  } = entry
+  // Vibe reclassifies the source of each imported message as "harness".
+  if (
+    imported &&
+    payload.type === 'message' &&
+    (payload.source === 'turn_start' ||
+      payload.source === 'turn_steer' ||
+      payload.source === 'harness')
+  ) {
+    delete payload.source
+  }
+  return payload
+}
+
+function sameHistory(expected: VibeObject[], actual: VibeObject[]): boolean {
+  return (
+    expected.length === actual.length &&
+    expected.every((entry, i) => {
+      const child = actual[i]!
+      const imported =
+        child.turnId == null &&
+        child.source === 'harness' &&
+        typeof child.id === 'string' &&
+        /^imported-\d+$/.test(child.id)
+      // Imported entry numbers index model messages. A gap hides a tool exchange or other context.
+      if (imported && child.id !== `imported-${i + 1}`) {
+        return false
+      }
+      return isDeepStrictEqual(forkEntryPayload(entry, imported), forkEntryPayload(child, imported))
+    })
+  )
+}
+
+function missingEntry(error: unknown): boolean {
+  return (
+    error instanceof AcpAgentError &&
+    !!error.data &&
+    typeof error.data === 'object' &&
+    'data' in error.data &&
+    vibeObject(error.data.data ?? {}).harnessCode === 'fork_entry_not_found'
+  )
+}
+
+function inexactFork(): AgentConversationCopyError {
+  return new AgentConversationCopyError(
+    'Vibe changed the conversation while copying it. Try a response before the affected tool call, subagent, or goal.'
+  )
+}
 
 export async function forkVibeConversation(
   request: VibeRequest,
@@ -13,35 +72,39 @@ export async function forkVibeConversation(
 ) {
   const source = await vibeSessionHistory(request, sessionId)
   const bounds = checkpoint ? vibeUserBounds(source, sessionId, checkpoint) : undefined
-  if (checkpoint && !bounds) {
-    throw new AcpAgentError(-32602, 'The Vibe fork checkpoint is unavailable')
+  const turnKey = checkpoint && vibeTurnKey(sessionId, checkpoint)
+  const autonomous =
+    !bounds && turnKey
+      ? source.find((e) => e.turnId === turnKey && e.type === 'message' && e.role === 'assistant')
+      : undefined
+  if (checkpoint && !bounds && !autonomous) {
+    throw new AgentConversationCopyError('The selected response has no saved Vibe fork checkpoint.')
   }
+  const last = bounds?.last ?? autonomous
   const read = vibeObject(await request('session/read', { sessionId, history: null, turns: null }))
   const status = vibeObject(vibeObject(vibeObject(read.state).session).status)
-  if (status.activeTurnId && (!bounds || status.activeTurnId === bounds.last.turnId)) {
+  if (status.activeTurnId && (!last || status.activeTurnId === last.turnId)) {
     throw new AcpAgentError(-32602, 'Wait for the Vibe turn to finish before copying it')
   }
-  const last = bounds ? source.indexOf(bounds.last) : -1
-  const next = bounds
+  const position = last ? source.indexOf(last) : -1
+  const next = last
     ? source.findIndex(
         (e, i) =>
-          i > last &&
+          i > position &&
           ((e.type === 'message' && e.role === 'user') ||
-            (typeof bounds.last.turnId === 'string' &&
+            (typeof last.turnId === 'string' &&
               typeof e.turnId === 'string' &&
-              e.turnId !== bounds.last.turnId))
+              e.turnId !== last.turnId))
       )
     : -1
-  const expected = (next < 0 ? source : source.slice(0, next)).filter(
-    (e) => e.type === 'message' && (e.role === 'user' || e.role === 'assistant')
-  )
-  const makeFork = async (parent: string, entryId?: unknown) => {
+  const expected = next < 0 ? source : source.slice(0, next)
+  const makeFork = async (parent: string, anchor: { entryId?: string; afterTurnId?: string }) => {
     const fork = vibeObject(
       await request('session/fork', {
         sourceSessionId: parent,
         attach: false,
         agentConfig: { cwd },
-        ...(entryId ? { entryId } : {})
+        ...anchor
       })
     )
     const target = vibeString(vibeObject(vibeObject(fork.state).session).id)
@@ -50,80 +113,58 @@ export async function forkVibeConversation(
     }
     return target
   }
-  const messages = (entries: VibeObject[]) =>
-    entries.filter((e) => e.type === 'message' && (e.role === 'user' || e.role === 'assistant'))
-  let target: string
+
+  let target: string | undefined
   try {
-    target = await makeFork(sessionId, bounds?.last.id)
-  } catch (error) {
-    // Older steers lack the client entry ID the native fork operation requires.
-    if (
-      !bounds ||
-      !(error instanceof AcpAgentError) ||
-      !error.data ||
-      typeof error.data !== 'object' ||
-      !('data' in error.data) ||
-      vibeObject(error.data.data ?? {}).harnessCode !== 'fork_entry_not_found'
-    ) {
-      throw error
-    }
-    const temporary = await makeFork(sessionId)
     try {
-      const copied = messages(await vibeSessionHistory(request, temporary))
-      const position = expected.indexOf(bounds.last)
-      if (
-        !copied[position] ||
-        !sameMessages(expected.slice(0, position + 1), copied.slice(0, position + 1))
-      ) {
-        throw new Error('Could not locate the fork checkpoint in copied history')
+      target = await makeFork(
+        sessionId,
+        bounds
+          ? { entryId: vibeString(bounds.last.id) }
+          : autonomous
+            ? { afterTurnId: vibeString(autonomous.turnId) }
+            : {}
+      )
+    } catch (error) {
+      if (!bounds || !missingEntry(error)) {
+        throw error
       }
-      target = await makeFork(temporary, copied[position]!.id)
-    } finally {
-      await request('session/delete', { sessionId: temporary })
+      // A steer saved without a client ID can be addressed in an independent native copy.
+      const temporary = await makeFork(sessionId, {})
+      try {
+        const copied = await vibeSessionHistory(request, temporary)
+        if (!sameHistory(expected, copied.slice(0, expected.length))) {
+          throw inexactFork()
+        }
+        target = await makeFork(temporary, { entryId: vibeString(copied[position]!.id) })
+      } finally {
+        await request('session/delete', { sessionId: temporary })
+      }
     }
-  }
-  let history: VibeObject[]
-  try {
-    history = messages(await vibeSessionHistory(request, target))
+    let history = await vibeSessionHistory(request, target)
+    if (!sameHistory(expected, history)) {
+      if (typeof bounds?.last.turnId !== 'string') {
+        throw inexactFork()
+      }
+      // A subagent notification can end an entry-based copy before the turn's last reply.
+      await request('session/delete', { sessionId: target })
+      target = undefined
+      target = await makeFork(sessionId, { afterTurnId: bounds.last.turnId })
+      history = await vibeSessionHistory(request, target)
+      if (!sameHistory(expected, history)) {
+        throw inexactFork()
+      }
+    }
+    const mapping = createVibeForkMapping(sessionId, target, expected, history)
+    if (!mapping) {
+      throw inexactFork()
+    }
     signal?.throwIfAborted()
-    if (!sameMessages(expected, history)) {
-      throw new Error('Vibe did not preserve the requested fork transcript')
-    }
+    return { sessionId: target, mapping }
   } catch (error) {
-    await request('session/delete', { sessionId: target })
+    if (target) {
+      await request('session/delete', { sessionId: target })
+    }
     throw error
   }
-  const groups = new Map<string, [string, string]>()
-  const entries = new Map<string, string>()
-  const aliases = new Map<string, string>()
-  for (const [i, e] of expected.entries()) {
-    if (e.role !== 'user') {
-      continue
-    }
-    const id = vibeString(e.id),
-      childId = vibeString(history[i]!.id)
-    const turn = typeof e.turnId === 'string' ? e.turnId : id
-    entries.set(id, childId)
-    aliases.set(id, turn)
-    groups.set(turn, [groups.get(turn)?.[0] ?? childId, childId])
-  }
-  for (const [id, turn] of aliases) {
-    groups.set(id, groups.get(turn)!)
-  }
-  const mapping: VibeForkMapping = {
-    source: sessionId,
-    target,
-    entries: Object.fromEntries(entries),
-    turns: Object.fromEntries(groups)
-  }
-  return { sessionId: target, mapping }
-}
-
-function sameMessages(expected: VibeObject[], actual: VibeObject[]) {
-  return (
-    expected.length === actual.length &&
-    expected.every(
-      (e, i) => e.role === actual[i]!.role && isDeepStrictEqual(e.content, actual[i]!.content)
-    )
-  )
 }

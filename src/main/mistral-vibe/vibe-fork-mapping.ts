@@ -8,12 +8,13 @@ import {
   providerTimelineTurnKeyPart,
   spellProviderTimelineKey
 } from '../native-chat/agent-session-timeline/provider-timeline-identity'
-import type { VibeObject } from './vibe-wire-values'
+import { vibeString, type VibeObject } from './vibe-wire-values'
 
 export type VibeForkMapping = {
   source: string
   target: string
   entries: Record<string, string>
+  nativeTurns?: Record<string, string>
   turns: Record<string, [string, string]>
 }
 
@@ -49,6 +50,12 @@ export function mappedVibeTurn(mapping: VibeForkMapping, id: string): string | u
   const key = vibeTurnKey(mapping.source, id)
   if (!key) {
     return undefined
+  }
+  if (mapping.nativeTurns && Object.hasOwn(mapping.nativeTurns, key)) {
+    return spellProviderTimelineKey(mapping.target, {
+      source: 'provider',
+      value: mapping.nativeTurns[key]!
+    })
   }
   const inherited = parsedRange(key)
   const bounds = Object.hasOwn(mapping.turns, key) ? mapping.turns[key] : undefined
@@ -96,4 +103,58 @@ export function remapVibeTurnBody(mapping: VibeForkMapping, body: AgentJournalIt
   return providerTurnId
     ? agentJournalTurnBody({ ...turn, providerTurnId, turnId: providerTurnId })
     : null
+}
+
+export function createVibeForkMapping(
+  source: string,
+  target: string,
+  expected: VibeObject[],
+  history: VibeObject[]
+): VibeForkMapping | null {
+  const groups = new Map<string, [string, string]>()
+  const entries = new Map<string, string>()
+  const aliases = new Map<string, string>()
+  const nativeTurns = new Map<string, string>()
+  const importedTurns = new Set<string>()
+  const turnOwners = new Map<string, string>()
+  for (const [i, e] of expected.entries()) {
+    const copied = history[i]!
+    if (typeof e.turnId === 'string') {
+      if (typeof copied.turnId === 'string') {
+        const previous = nativeTurns.get(e.turnId)
+        const owner = turnOwners.get(copied.turnId)
+        if ((previous && previous !== copied.turnId) || (owner && owner !== e.turnId)) {
+          return null
+        }
+        nativeTurns.set(e.turnId, copied.turnId)
+        turnOwners.set(copied.turnId, e.turnId)
+      } else {
+        importedTurns.add(e.turnId)
+      }
+    }
+    if (e.type !== 'message' || e.role !== 'user') {
+      continue
+    }
+    const id = vibeString(e.id)
+    const childId = vibeString(copied.id)
+    const turn = typeof e.turnId === 'string' ? e.turnId : id
+    entries.set(id, childId)
+    aliases.set(id, turn)
+    groups.set(turn, [groups.get(turn)?.[0] ?? childId, childId])
+  }
+  for (const [id, turn] of aliases) {
+    groups.set(id, groups.get(turn)!)
+  }
+  for (const turn of importedTurns) {
+    if (!groups.has(turn) || nativeTurns.has(turn)) {
+      return null
+    }
+  }
+  return {
+    source,
+    target,
+    entries: Object.fromEntries(entries),
+    turns: Object.fromEntries(groups),
+    ...(nativeTurns.size ? { nativeTurns: Object.fromEntries(nativeTurns) } : {})
+  }
 }

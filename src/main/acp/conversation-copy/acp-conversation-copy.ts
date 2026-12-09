@@ -1,4 +1,7 @@
-import { agentConversationCopyRefusal } from '../../native-chat/conversation-adoption/agent-conversation-copy-error'
+import {
+  AgentConversationCopyError,
+  agentConversationCopyRefusal
+} from '../../native-chat/conversation-adoption/agent-conversation-copy-error'
 import type {
   StructuredAgentSessionConversationCopyInput,
   StructuredConversationCopyResult
@@ -184,6 +187,7 @@ export async function copyAcpConversation(
       }
     } catch (error) {
       if (
+        error instanceof AgentConversationCopyError ||
         error instanceof AcpCopyAccountMismatchError ||
         error instanceof OpenCodeCopyServerRouteError ||
         error instanceof AgentCliInstallationError

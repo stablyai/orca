@@ -1,3 +1,4 @@
+import { AgentConversationCopyError } from '../../native-chat/conversation-adoption/agent-conversation-copy-error'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { AcpRpcError } from '../transport/acp-errors'
@@ -21,7 +22,9 @@ export async function forkAdvertised(
   }
   if (connection.forkWithMapping) {
     if (input.checkpoint && !input.checkpoint.turnId) {
-      throw new Error('The selected Vibe message has no provider checkpoint')
+      throw new AgentConversationCopyError(
+        'The selected response has no saved Vibe fork checkpoint.'
+      )
     }
     const fork = await connection.forkWithMapping(
       input.providerSessionId,
