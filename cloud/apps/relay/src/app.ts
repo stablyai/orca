@@ -697,8 +697,8 @@ export function createRelayApp(
           if (judged.by === 'drain' && error.reason !== 'not_on_edge' && error.reason !== 'not_general') {
             edge.drainCohortCounters.record(`deferred_${error.reason}`)
           }
-          // 'general' over this director's locked push cap (edge_busy) lands here too: placed by
-          // today's path below, never a 503.
+          // 'general' over this director's locked push cap (edge_busy, checked before the move takes
+          // a connection) lands here too: placed by today's path below, never a 503.
           if (judged.by === 'general' && error.reason !== 'not_on_edge' && error.reason !== 'not_draining') {
             edge.generalCohortCounters.record(`deferred_${error.reason}`)
           }

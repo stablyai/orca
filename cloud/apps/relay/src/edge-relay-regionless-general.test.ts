@@ -4,7 +4,7 @@ import { RelayAssignmentStore } from './assignment/assignment-store.js'
 import type { RelayCellConfig, RelayConfig } from './config.js'
 import { openInMemoryRelayDatabase, type RelayDatabase } from './database.js'
 import type { EdgeAdmin, EdgeAssignBody } from './edge-admin-client.js'
-import { edgeCountryRegion, type EdgeControlFlags } from './edge-relay-control.js'
+import { parseEdgeControlOver, type EdgeControlFlags } from './edge-relay-control.js'
 import {
   EDGE_CELL_ID,
   EdgeAssignments,
@@ -52,11 +52,15 @@ const otherLowHost = hosts.filter((host) => edgeCohortBucketPermille(host) < 500
 
 // Production today: both regions at 1000‰.
 const FULL = { 'us-central1': 1000, 'asia-east2': 1000 } as const
+// The operator's map; DE deliberately unmapped.
+const COUNTRY_REGIONS = { US: 'us-central1', JP: 'asia-east2', HK: 'asia-east2', CN: 'asia-east2' } as const
 const generalFlags = (extra: Partial<EdgeControlFlags> = {}): EdgeControlFlags => ({
   mode: 'on',
   regionRolloutPermille: { ...FULL },
   cohortRegion: 'host',
   moveOwnControl: 'drain',
+  regionlessGeneralCountryRegions: { ...COUNTRY_REGIONS },
+  regionlessGeneralPermille: 1000,
   ...extra
 })
 const rebind = { reconnect: true }
@@ -113,7 +117,7 @@ function overlapping(database: RelayDatabase): RelayDatabase {
   })
 }
 
-type CellState = 'general' | 'roll-isolated' | 'parked-migration-only' | 'existing-only'
+type CellState = 'general' | 'roll-isolated' | 'parked-migration-only' | 'existing-only' | 'reserve-mode'
 
 // A director with a phase 2 edge and a real assignment store. The lanes after the edge are faked:
 // anything not moved is answered OTHER_URL.
@@ -219,7 +223,8 @@ async function director(
   }
   const identityOf = (relayHostId: string) => ({ userId: 'user-1', relayHostId })
   // The host placed on the general cell with its control up there, having last asked for `preferred`.
-  const connected = async (relayHostId: string, preferred: RelayRegion | undefined = 'asia-east2') => {
+  // null: no recorded preference.
+  const connected = async (relayHostId: string, preferred: RelayRegion | null = 'asia-east2') => {
     const placed = await store.assign(identityOf(relayHostId))
     expect(placed.cellId).toBe(GCE_CELL.id)
     await store.activateControl(identityOf(relayHostId), {
@@ -239,6 +244,15 @@ async function director(
     return placed
   }
   const setCell = async (state: CellState) => {
+    if (state === 'reserve-mode') {
+      // Still general by admission; its admit mode is reserve (controls admitted from memory).
+      await database.query(
+        `INSERT INTO relay_cell_admit_modes (cell_id, admit_mode, updated_at) VALUES (?, 'reserve', ?)
+         ON CONFLICT (cell_id) DO UPDATE SET admit_mode = 'reserve'`,
+        [GCE_CELL.id, Date.now()]
+      )
+      return
+    }
     const admission = state === 'general' ? 'general' : state === 'existing-only' ? 'existing-only' : 'migration-only'
     const stamp = state === 'roll-isolated' ? Date.now() : null
     await database.query(`UPDATE relay_cell_admission SET admission_state = ?, roll_isolated_at = ? WHERE cell_id = ?`, [
@@ -272,6 +286,7 @@ async function director(
     database,
     store,
     edge,
+    flags,
     assignments,
     pushes,
     pushed: () => pushes.map((body) => body.relayHostId),
@@ -296,8 +311,9 @@ async function director(
 }
 
 describe('regionless asks of hosts with no row or on a general cell (regionlessGeneralCohort)', () => {
-  it('flag off: judged none from the one unchanged read, placed as before, nothing counted', async () => {
+  it('flag off: judged none from the one unchanged read, placed as before, nothing counted (map and permille set)', async () => {
     const d = await director({ flag: false })
+    expect(d.flags.regionlessGeneralPermille).toBe(1000)
     await d.connected(lowHost)
     const query = vi.spyOn(d.database, 'query')
     for (const host of [lowHost, otherLowHost]) {
@@ -335,12 +351,38 @@ describe('regionless asks of hosts with no row or on a general cell (regionlessG
     expect(d.pushed()).toEqual([lowHost])
   })
 
-  it("flag on: with no recorded preference, the cell's region (dormantRegionOf), whatever the ask's country", async () => {
+  it("flag on: with no recorded preference, the map of the ask's country, never the cell's region", async () => {
     const d = await director()
-    await d.connected(lowHost, undefined)
+    await d.connected(lowHost, null)
     d.setCountry('US')
     expect(await d.assign(lowHost, rebind)).toBe(EDGE_URL)
-    expect(await d.recorded(lowHost)).toBe('asia-east2')
+    expect(await d.lastJudgement()).toEqual({ by: 'general', region: 'us-central1', cellId: GCE_CELL.id })
+    expect(d.pushes.map((body) => body.locationHint)).toEqual(['enam'])
+    expect(await d.recorded(lowHost)).toBe('us-central1')
+  })
+
+  it('flag on: no recorded preference and an unmapped or unknown country is not judged, placed as before', async () => {
+    for (const [country, outcome] of [
+      ['DE', 'unmapped_country'],
+      [undefined, 'unknown_country']
+    ] as const) {
+      const d = await director()
+      await d.connected(lowHost, null)
+      d.setCountry(country)
+      for (const body of [rebind, retry]) { expect(await d.assign(lowHost, body)).toBe(OTHER_URL) }
+      expect(await d.lastJudgement()).toEqual({ by: 'none' })
+      expect(d.pushes).toEqual([])
+      expect(d.outcomes()).toEqual([outcome, outcome])
+      expect(await d.row(lowHost)).toMatchObject({ cell_id: GCE_CELL.id })
+    }
+  })
+
+  it('flag on: a recorded preference judges the host whatever the country (even unmapped)', async () => {
+    const d = await director()
+    await d.connected(lowHost, 'us-central1')
+    d.setCountry('DE')
+    expect(await d.assign(lowHost, rebind)).toBe(EDGE_URL)
+    expect(await d.recorded(lowHost)).toBe('us-central1')
   })
 
   it('flag on: a live host is not moved on an ask that may not take its control (deferred_units_held), answered as before', async () => {
@@ -377,7 +419,7 @@ describe('regionless asks of hosts with no row or on a general cell (regionlessG
     expect(d.assignments.assign).not.toHaveBeenCalled()
   })
 
-  it('flag on: a host with no row whose country is unknown is not judged, placed as before', async () => {
+  it('flag on: a host with no row whose country is unknown or unmapped is not judged, placed as before', async () => {
     const d = await director()
     d.setCountry(undefined)
     expect(await d.assign(lowHost, retry)).toBe(OTHER_URL)
@@ -388,6 +430,47 @@ describe('regionless asks of hosts with no row or on a general cell (regionlessG
     const n = await director({ config: { ipCountry: undefined } })
     expect(await n.assign(lowHost, retry)).toBe(OTHER_URL)
     expect(n.outcomes()).toEqual(['unknown_country'])
+    // Known but not in the map: no default region.
+    const u = await director()
+    u.setCountry('DE')
+    expect(await u.assign(lowHost, retry)).toBe(OTHER_URL)
+    expect(await u.lastJudgement()).toEqual({ by: 'none' })
+    expect(u.outcomes()).toEqual(['unmapped_country'])
+    expect(u.assignments.assign).toHaveBeenCalled()
+  })
+
+  it('flag on: without the map nothing is judged, recorded preference or not, and the read is the pre-flag one', async () => {
+    const d = await director({ flags: generalFlags({ regionlessGeneralCountryRegions: undefined }) })
+    await d.connected(lowHost)
+    const query = vi.spyOn(d.database, 'query')
+    for (const host of [lowHost, otherLowHost]) {
+      expect(await d.assign(host, rebind)).toBe(OTHER_URL)
+      expect(await d.lastJudgement()).toEqual({ by: 'none' })
+    }
+    for (const [sql] of query.mock.calls.filter(([sql]) => sql.includes('LEFT JOIN relay_edge_host_regions r'))) {
+      expect(sql).not.toContain('relay_cell_admission')
+    }
+    expect(d.pushes).toEqual([])
+    expect(d.outcomes()).toEqual([])
+  })
+
+  it('flag on: regionlessGeneralPermille stages hosts by cohort bucket (absent: nobody)', async () => {
+    const bucket = edgeCohortBucketPermille(lowHost)
+    for (const [permille, judged] of [
+      [undefined, false],
+      [0, false],
+      [bucket, false],
+      [bucket + 1, true]
+    ] as const) {
+      const d = await director({ flags: generalFlags({ regionlessGeneralPermille: permille }) })
+      await d.connected(lowHost)
+      expect(await d.assign(lowHost, rebind)).toBe(judged ? EDGE_URL : OTHER_URL)
+      expect(d.outcomes()).toEqual(judged ? ['judged', 'moved'] : [])
+      // A host with no row likewise.
+      expect(await d.assign(otherLowHost, retry)).toBe(
+        judged && edgeCohortBucketPermille(otherLowHost) < bucket + 1 ? EDGE_URL : OTHER_URL
+      )
+    }
   })
 
   it("flag on: a no-row host from a country asia-east2 excludes is judged there and kept off (the exclusion applies)", async () => {
@@ -466,8 +549,8 @@ describe('regionless asks of hosts with no row or on a general cell (regionlessG
     expect(d.outcomes()).toEqual([])
   })
 
-  it('flag on: draining, parked migration-only and existing-only cells are not general', async () => {
-    for (const state of ['roll-isolated', 'parked-migration-only', 'existing-only'] as const) {
+  it('flag on: draining, parked migration-only, existing-only and reserve-mode cells are not general', async () => {
+    for (const state of ['roll-isolated', 'parked-migration-only', 'existing-only', 'reserve-mode'] as const) {
       const d = await director()
       await d.connected(lowHost)
       await d.setCell(state)
@@ -519,23 +602,51 @@ describe('regionless asks of hosts with no row or on a general cell (regionlessG
   })
 
   it('flag on: a cell that stops being general between the judgement and the row lock is not moved off (deferred_not_general)', async () => {
+    for (const state of ['roll-isolated', 'reserve-mode'] as const) {
+      const d = await director()
+      await d.connected(lowHost)
+      d.judge.mockImplementation(async (...args) => {
+        const judged = await EdgeAssignments.prototype.judgeCohort.apply(d.edge, args)
+        await d.setCell(state)
+        return judged
+      })
+      expect(await d.assign(lowHost, rebind)).toBe(OTHER_URL)
+      expect(d.pushes).toEqual([])
+      expect(d.outcomes()).toEqual(['judged', 'deferred_not_general'])
+      expect(await d.row(lowHost)).toMatchObject({ cell_id: GCE_CELL.id })
+    }
+  })
+
+  it('flag on: a connected host on a reserve-mode cell (no lease, no counters) is never moved by its hourly refresh', async () => {
     const d = await director()
     await d.connected(lowHost)
-    d.judge.mockImplementation(async (...args) => {
-      const judged = await EdgeAssignments.prototype.judgeCohort.apply(d.edge, args)
-      await d.setCell('roll-isolated')
-      return judged
-    })
-    expect(await d.assign(lowHost, rebind)).toBe(OTHER_URL)
+    // As a reserve cell admits it: from memory, nothing in Postgres.
+    await d.database.query(
+      `UPDATE relay_assignments SET reserved_controls = 0 WHERE user_id = 'user-1' AND relay_host_id = ?`,
+      [lowHost]
+    )
+    await d.database.query(`DELETE FROM relay_assignment_activity_leases WHERE relay_host_id = ?`, [lowHost])
+    await d.setCell('reserve-mode')
+    for (const body of [retry, rebind]) { expect(await d.assign(lowHost, body)).toBe(OTHER_URL) }
+    expect(await d.lastJudgement()).toEqual({ by: 'none' })
     expect(d.pushes).toEqual([])
-    expect(d.outcomes()).toEqual(['judged', 'deferred_not_general'])
     expect(await d.row(lowHost)).toMatchObject({ cell_id: GCE_CELL.id })
   })
 
-  it('flag on: a host a concurrent ask moved onto the edge after the judgement is answered there, never re-placed', async () => {
-    for (const withRow of [true, false]) {
-      const d = await director()
-      if (withRow) { await d.connected(lowHost) }
+  it('flag on: a host a concurrent ask moved onto the edge after the judgement is answered there, its record kept', async () => {
+    for (const [withRow, frontDoor] of [
+      [true, false],
+      [false, false],
+      [true, true],
+      [false, true]
+    ] as const) {
+      const d = await director(
+        frontDoor
+          ? { flags: generalFlags({ frontDoor: { url: DOOR_URL, countries: ['JP'] } }), config: { frontDoorUrls: new Set([DOOR_URL]) } }
+          : {}
+      )
+      // Judged us-central1 (preference, or the US country with no row); the concurrent move records asia-east2.
+      if (withRow) { await d.connected(lowHost, 'us-central1') }
       d.judge.mockImplementation(async (...args) => {
         const judged = await EdgeAssignments.prototype.judgeCohort.apply(d.edge, args)
         await EdgeAssignments.prototype.moveToEdge.call(d.edge, d.identityOf(lowHost), 0, 'asia-east2', undefined, {
@@ -548,6 +659,8 @@ describe('regionless asks of hosts with no row or on a general cell (regionlessG
       // One push (the concurrent move's); this ask kept the row as it found it.
       expect(d.pushed()).toEqual([lowHost])
       expect(d.assignments.assign).not.toHaveBeenCalled()
+      expect((await d.lastJudgement()).region).toBe('us-central1')
+      expect(await d.recorded(lowHost)).toBe('asia-east2')
       expect(d.outcomes()).toEqual(withRow ? ['judged', 'moved'] : ['judged', 'judged_no_row', 'moved'])
     }
   })
@@ -608,8 +721,13 @@ describe('regionless asks of hosts with no row or on a general cell (regionlessG
     d.hangPushes()
     const first = d.ask(lowHost, retry)
     await vi.waitFor(() => expect(d.pushed()).toEqual([lowHost]))
-    // The one push slot is held: the second host is placed as today.
+    // The one push slot is held: the second host is placed as today, deferred before the move
+    // opens a transaction (no row lock, no pooled connection held for it).
+    const locked = vi.spyOn(d.database, 'queryLocked')
+    const opened = vi.spyOn(d.database, 'transaction')
     expect(await d.assign(otherLowHost, retry)).toBe(OTHER_URL)
+    expect(locked).not.toHaveBeenCalled()
+    expect(opened).not.toHaveBeenCalled()
     expect(d.pushed()).toEqual([lowHost])
     d.release()
     expect((await first).status).toBe(200)
@@ -653,18 +771,37 @@ describe('regionless asks of hosts with no row or on a general cell (regionlessG
   })
 })
 
-describe('edgeCountryRegion', () => {
-  it("maps a country by the operator's own lists, else the default region", () => {
-    const flags: EdgeControlFlags = {
-      mode: 'on',
-      regionExcludeCountries: { 'asia-east2': ['CN'] },
-      frontDoor: { url: DOOR_URL, countries: ['JP', 'SG'] }
+describe('director/edge.json regionlessGeneralCountryRegions and regionlessGeneralPermille', () => {
+  const body = (flags: Record<string, unknown>) => ({ v: 1, flags: { mode: 'on', ...flags } })
+  it('parse an upper-cased country map and a permille; a bad value drops only that key and keeps the last applied', () => {
+    const good = parseEdgeControlOver(
+      body({ regionlessGeneralCountryRegions: { us: 'us-central1', JP: 'asia-east2' }, regionlessGeneralPermille: 10 }),
+      undefined
+    )!
+    expect(good.flags).toMatchObject({
+      regionlessGeneralCountryRegions: { US: 'us-central1', JP: 'asia-east2' },
+      regionlessGeneralPermille: 10
+    })
+    expect(good.ignoredKeys).toEqual([])
+    for (const bad of [
+      { regionlessGeneralCountryRegions: { US: 'europe-west1' } },
+      { regionlessGeneralCountryRegions: { USA: 'us-central1' } },
+      { regionlessGeneralCountryRegions: { us: 'us-central1', US: 'us-central1' } },
+      { regionlessGeneralCountryRegions: ['US'] },
+      { regionlessGeneralPermille: 1001 },
+      { regionlessGeneralPermille: '10' }
+    ]) {
+      const parsed = parseEdgeControlOver(body({ ...bad, cohortRegion: 'host' }), good.flags)!
+      expect(parsed.ignoredKeys).toEqual(Object.keys(bad))
+      // The rest of the object applies; the bad key keeps its last applied value.
+      expect(parsed.flags.cohortRegion).toBe('host')
+      const key = Object.keys(bad)[0] as keyof EdgeControlFlags
+      expect(parsed.flags[key]).toEqual(good.flags[key])
     }
-    expect(edgeCountryRegion(flags, 'CN')).toBe('asia-east2')
-    expect(edgeCountryRegion(flags, 'JP')).toBe('asia-east2')
-    expect(edgeCountryRegion(flags, 'US')).toBe('us-central1')
-    expect(edgeCountryRegion(flags, 'DE')).toBe('us-central1')
-    expect(edgeCountryRegion({ mode: 'on' }, 'JP')).toBe('us-central1')
+    // Absent: neither key.
+    const none = parseEdgeControlOver(body({}), good.flags)!
+    expect(none.flags).not.toHaveProperty('regionlessGeneralCountryRegions')
+    expect(none.flags).not.toHaveProperty('regionlessGeneralPermille')
   })
 })
 
@@ -686,6 +823,7 @@ describe('regionless general cohort counters', () => {
         judged: 2,
         judged_no_row: 1,
         unknown_country: 0,
+        unmapped_country: 0,
         moved: 1,
         not_in_cohort: 0,
         deferred_units_held: 0,

@@ -32,11 +32,14 @@ export type RegionlessDrainCohortOutcome = (typeof REGIONLESS_DRAIN_COHORT_OUTCO
 // row), then one of moved (onto the edge), not_in_cohort (answered as before), deferred_* (the
 // move did not happen on this ask, by EdgeMoveDeferredError reason: edge_busy is this director's
 // locked push cap; the host is answered by today's GCE path) or busy (another director holds the
-// row: 503, retried). unknown_country: a host with no row whose ask's country is unknown, not judged.
+// row, or a transient database error: 503, retried). unknown_country / unmapped_country: a host
+// with no recorded preference whose ask's country is unknown, or not in
+// regionlessGeneralCountryRegions: not judged, placed as before.
 export const REGIONLESS_GENERAL_COHORT_OUTCOMES = [
   'judged',
   'judged_no_row',
   'unknown_country',
+  'unmapped_country',
   'moved',
   'not_in_cohort',
   'deferred_units_held',
