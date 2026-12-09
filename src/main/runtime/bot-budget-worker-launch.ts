@@ -1,3 +1,4 @@
+import { isDispatchMutationMessageType } from '../../shared/rpc-contract/orchestration/orchestration-params'
 import type { OrchestrationPartyIdentity } from '../../shared/orchestration/mailbox/orchestration-party-identity'
 import {
   requireBotBudgetLaunchAdmission,
@@ -40,7 +41,7 @@ export function recordBotBudgetWorkerLaunch(
 }
 
 export function requireBotBudgetWorkerMail(runtime: OrcaRuntimeService, to: string, type: string) {
-  return ['status', 'dispatch', 'handoff'].includes(type)
+  return botBudgetMailStartsWork(type)
     ? requireBotBudgetLaunchAdmission(
         runtime,
         to.startsWith('dispatch:') ? { dispatchIds: [to.slice(9)] } : { handles: [to] }
@@ -58,4 +59,8 @@ export function admitRemoteBudget(
     caller,
     dispatchIds: [params.retryOf, creator?.id]
   })
+}
+
+export function botBudgetMailStartsWork(type: string): boolean {
+  return !isDispatchMutationMessageType(type)
 }

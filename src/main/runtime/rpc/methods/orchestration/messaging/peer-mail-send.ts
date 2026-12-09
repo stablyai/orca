@@ -1,3 +1,6 @@
+import { requireBotBudgetLaunchAdmission } from '../../../../bot-budget-launch-admission'
+import { botBudgetMailStartsWork } from '../../../../bot-budget-worker-launch'
+import { errorData } from '../../../../orchestration/federation/remote-owned/remote-owned-answers'
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { prepareGroupPeerMailBinding } from '../../../../../bots/bot-group-peer-mail-binding'
@@ -70,13 +73,20 @@ export async function sendPeerMail(args: {
       NOTHING_SENT
     )
   }
+  const addressedBot = parseBotAddress(to) !== null
+  const toBot = addressedBot || params.chat !== undefined || params.item !== undefined
+  const budgetScope =
+    !addressedBot && botBudgetMailStartsWork(type)
+      ? { caller: args.orchestrationCaller, handles: args.orchestrationCaller ? [] : [params.from] }
+      : null
+  const initialBudgetOwners = budgetScope
+    ? await requireBotBudgetLaunchAdmission(runtime, budgetScope)
+    : []
   const caller = peerMailLocalCaller({ ...args, from: params.from })
   const bindGroupPeerMail = prepareGroupPeerMailBinding(
     runtime,
     sessionCallerOf(args.orchestrationCaller)?.sessionId
   )
-  const toBot =
-    parseBotAddress(to) !== null || params.chat !== undefined || params.item !== undefined
   const server = await requirePeerMailServer(runtime, params.on, toBot, type)
   const askers = await peerMailSendingAskers(runtime, args.orchestrationCaller, caller, {
     ...params,
@@ -104,19 +114,52 @@ export async function sendPeerMail(args: {
       : []
   const db = runtime.getOrchestrationDb()
   await bindGroupPeerMail(id)
-  if (type === 'question') {
-    // Kept until its answer or notice comes back, so an unpair can tell the asker none will;
-    // recorded first, so an answer pulled before delivery returns still settles it.
-    recordPeerQuestionOut(db, {
-      messageId: id,
-      conversationId: conversation.conversation_id,
-      environmentId: server.environmentId,
-      peerFingerprint: conversation.peer_fingerprint,
-      asker: caller.address,
-      threadId: params.threadId
-    })
+  const deliveryBudgetScope = budgetScope
+    ? {
+        caller: args.orchestrationCaller ?? {
+          orcaSessionId: null,
+          terminalHandle: caller.address,
+          paneKey: caller.paneKey
+        }
+      }
+    : null
+  const observedBudgetOwners = deliveryBudgetScope
+    ? await requireBotBudgetLaunchAdmission(runtime, deliveryBudgetScope)
+    : []
+  const budgetOwners = [...new Set([...initialBudgetOwners, ...observedBudgetOwners])]
+  const budgetStore = budgetOwners.length > 0 ? await runtime.openAgentSessionRecordStore() : null
+  const budgetSourceId = `peer-mail:${id}`
+  const insertedBudgetOwners: string[] = []
+  for (const botId of budgetOwners) {
+    if (
+      await budgetStore!.botBudgets.markUnavailable({
+        botId,
+        sourceId: budgetSourceId,
+        now: Date.now(),
+        active: true
+      })
+    ) {
+      insertedBudgetOwners.push(botId)
+    }
   }
+  let deliveryStarted = false
   try {
+    if (deliveryBudgetScope) {
+      await requireBotBudgetLaunchAdmission(runtime, deliveryBudgetScope)
+    }
+    if (type === 'question') {
+      // Kept until its answer or notice comes back, so an unpair can tell the asker none will;
+      // recorded first, so an answer pulled before delivery returns still settles it.
+      recordPeerQuestionOut(db, {
+        messageId: id,
+        conversationId: conversation.conversation_id,
+        environmentId: server.environmentId,
+        peerFingerprint: conversation.peer_fingerprint,
+        asker: caller.address,
+        threadId: params.threadId
+      })
+    }
+    deliveryStarted = true
     const held = await deliverPeerMail(runtime, server, conversation, {
       id,
       to,
@@ -134,6 +177,21 @@ export async function sendPeerMail(args: {
     })
     warnings.push(...held)
   } catch (error) {
+    const unknown =
+      error instanceof Error &&
+      'code' in error &&
+      (error.code === 'operation_unknown' || error.code === 'agent_session_operation_unknown')
+    if (!unknown && (!deliveryStarted || errorData(error)?.effectsApplied === false)) {
+      for (const botId of insertedBudgetOwners) {
+        await budgetStore!.botBudgets.markUnavailable({
+          botId,
+          sourceId: budgetSourceId,
+          now: Date.now(),
+          active: false,
+          neverStarted: true
+        })
+      }
+    }
     if (type === 'question') {
       forgetPeerQuestionOut(db, id)
     }
