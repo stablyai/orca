@@ -14,20 +14,23 @@ const homeRotationFields = () =>
         .nullable(),
       afterTurns: z.number().int().min(1).max(100_000).nullable(),
       contextTokens: z.number().int().min(1024).max(10_000_000).nullable(),
-      saveOpenItems: z.boolean()
+      saveOpenItems: z.boolean(),
+      summarizeContext: z.boolean()
     })
     .strict()
 
 export const BotHomeRotationPatch = lazyZodSchema(() => homeRotationFields().partial())
 export const BotHomeRotationSetting = lazyZodSchema(() =>
-  homeRotationFields().refine(
-    (setting) =>
-      !setting.on ||
-      setting.dailyAt !== null ||
-      setting.afterTurns !== null ||
-      setting.contextTokens !== null,
-    'Enable at least one Home rotation trigger.'
-  )
+  homeRotationFields()
+    .extend({ summarizeContext: z.boolean().default(false) })
+    .refine(
+      (setting) =>
+        !setting.on ||
+        setting.dailyAt !== null ||
+        setting.afterTurns !== null ||
+        setting.contextTokens !== null,
+      'Enable at least one Home rotation trigger.'
+    )
 )
 
 export type BotHomeRotation = z.infer<typeof BotHomeRotationSetting>
@@ -36,7 +39,8 @@ export const HOME_ROTATION_OFF: BotHomeRotation = {
   dailyAt: null,
   afterTurns: null,
   contextTokens: null,
-  saveOpenItems: false
+  saveOpenItems: false,
+  summarizeContext: false
 }
 
 export function patchedHomeRotationSetting(

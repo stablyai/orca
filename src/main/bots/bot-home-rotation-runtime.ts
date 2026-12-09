@@ -1,3 +1,12 @@
+import { sameJournalCursor } from '../native-chat/agent-session-journal/replay/journal-cursor'
+import type { AgentJournalCursor } from '../../shared/agent-session/journal/agent-session-journal-identity'
+import { readHomeSummarySource, saveHomeSummary, type HomeSummarySource } from './bot-home-summary'
+import {
+  homeSummaryQueue,
+  expireHomeSummary,
+  homeSummaryMayPrepare,
+  prepareHomeSummary
+} from './bot-home-summary-runtime'
 import { join } from 'node:path'
 import { homeRotationReason } from '../../shared/bots/bot-home-rotation'
 import { isNativeLocalLocation } from '../../shared/execution-host/execution-host'
@@ -56,6 +65,7 @@ export async function tickBotHomeRotation(runtime: OrcaRuntimeService): Promise<
   const candidates = runtime.bots
     .list()
     .filter((bot) => !bot.paused && bot.chatSessionId && bot.homeRotation?.setting.on)
+  expireHomeSummary(runtime, candidates)
   if (!candidates.length) {
     return
   }
@@ -88,9 +98,12 @@ export async function tickBotHomeRotation(runtime: OrcaRuntimeService): Promise<
           )
         }
         let liveSessionId = expected
+        let summaryCursor: AgentJournalCursor | null = null
+        let requested: HomeSummarySource | null = null
         const chats = runtimeBotChats(runtime, {
           admit: allowed,
-          liveSessionId: () => liveSessionId
+          liveSessionId: () => liveSessionId,
+          summaryCursor: () => summaryCursor
         })
         await chats.resetWhen(candidate.id, expected, async () => {
           const resolved = resolveLineageRunningSession(
@@ -134,11 +147,45 @@ export async function tickBotHomeRotation(runtime: OrcaRuntimeService): Promise<
           ) {
             return false
           }
+          if (policy.setting.summarizeContext) {
+            const queue = homeSummaryQueue(runtime)
+            const prepared = queue.ready
+            const cursor = await reads.cursor()
+            if (
+              prepared?.bot === candidate &&
+              prepared.source.sessionId === liveSessionId &&
+              sameJournalCursor(prepared.source.cursor, cursor)
+            ) {
+              const current = async () =>
+                allowed() && sameJournalCursor(prepared.source.cursor, await reads.cursor())
+              await saveHomeSummary(
+                runtime.bots.memory,
+                localBotHomeFilesystem,
+                candidate.id,
+                botHomeFolder(candidate),
+                prepared.runSessionId,
+                prepared.text,
+                current
+              )
+              summaryCursor = prepared.source.cursor
+            } else {
+              if (prepared?.bot === candidate) {
+                queue.ready = null
+              }
+              if (homeSummaryMayPrepare(runtime, candidate)) {
+                requested = await readHomeSummarySource(liveSessionId, reads)
+              }
+              return false
+            }
+          }
           if (policy.setting.saveOpenItems) {
             await checkpoint(runtime, candidate, resolved.lineage)
           }
           return allowed()
         })
+        if (requested) {
+          prepareHomeSummary(runtime, candidate, requested, allowed)
+        }
       } catch (error) {
         console.warn(
           '[bots] Home rotation deferred:',

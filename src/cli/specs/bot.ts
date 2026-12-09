@@ -20,7 +20,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     path: ['bot', 'home-rotation', 'set'],
     summary: 'Configure automatic Home rotation; busy chats wait until idle',
     usage:
-      'orca bot home-rotation set --bot <name> [--on|--off] [--daily-at HH:mm|none] [--after-turns N|none] [--context-tokens N|none] [--save-open-items yes|no] [--json]',
+      'orca bot home-rotation set --bot <name> [--on|--off] [--daily-at HH:mm|none] [--after-turns N|none] [--context-tokens N|none] [--save-open-items yes|no] [--summarize-context yes|no] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'bot',
@@ -29,12 +29,13 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'daily-at',
       'after-turns',
       'context-tokens',
-      'save-open-items'
+      'save-open-items',
+      'summarize-context'
     ],
     booleanFlags: ['on', 'off'],
     notes: [
       'Owner-authorized host/paired connection only; shared teammates are refused. Off by default. Daily time uses the bot host’s local timezone. Triggers are alternatives; unknown context never satisfies a token threshold.',
-      'Uses the existing scheduler while Orca runs. Busy, queued or uncertain chats defer. save-open-items saves a bounded item index, without inference or transcript summarization.'
+      'Uses the existing scheduler while Orca runs. Busy, queued or uncertain chats defer. save-open-items saves a bounded item index. summarize-context optionally generates a tool-free summary of bounded recent Home prose using the bot’s agent; it consumes tokens, postpones rotation on failure or changed context, and retries no sooner than 15 minutes.'
     ]
   },
   {

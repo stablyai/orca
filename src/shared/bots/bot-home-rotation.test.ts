@@ -4,6 +4,7 @@ import { BotUpdate, applyBotUpdates } from '../rpc-contract/bots-params'
 import { makeTestBot } from './bot.test-fixture'
 import {
   BotHomeRotationSchema,
+  BotHomeRotationPatch,
   HOME_ROTATION_OFF,
   homeRotationReason,
   patchedHomeRotationSetting
@@ -101,4 +102,16 @@ it('preserves deferred daily slots across unrelated edits and rearms only a chan
   expect(applyBotUpdates(disabled, { homeRotation: setting }).homeRotation?.since).toBeGreaterThan(
     since
   )
+})
+
+it('loads old policies with summary disabled without adding defaults to partial edits', () => {
+  const legacy = { ...HOME_ROTATION_OFF, on: true, afterTurns: 100 }
+  const { summarizeContext: _absent, ...old } = legacy
+  const stored = BotHomeRotationSchema.parse({ setting: old, since: 1 })
+  expect(stored.setting.summarizeContext).toBe(false)
+  expect(BotHomeRotationPatch.parse({ saveOpenItems: true })).toEqual({ saveOpenItems: true })
+  expect(
+    patchedHomeRotationSetting({ ...legacy, summarizeContext: true }, { saveOpenItems: true })
+      .summarizeContext
+  ).toBe(true)
 })

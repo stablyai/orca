@@ -54,12 +54,17 @@ export const BOT_HOME_ROTATION_HANDLERS: Record<string, CommandHandler> = {
     if (daily !== undefined) {
       setting.dailyAt = daily === 'none' ? null : daily
     }
-    const save = getOptionalStringFlag(flags, 'save-open-items')
-    if (save !== undefined) {
-      if (save !== 'yes' && save !== 'no') {
-        throw new RuntimeClientError('invalid_argument', '--save-open-items must be yes or no.')
+    for (const [flag, field] of [
+      ['save-open-items', 'saveOpenItems'],
+      ['summarize-context', 'summarizeContext']
+    ] as const) {
+      const value = getOptionalStringFlag(flags, flag)
+      if (value !== undefined) {
+        if (value !== 'yes' && value !== 'no') {
+          throw new RuntimeClientError('invalid_argument', `--${flag} must be yes or no.`)
+        }
+        setting[field] = value === 'yes'
       }
-      setting.saveOpenItems = save === 'yes'
     }
     const parsed = BotHomeRotationPatch.safeParse(setting)
     if (!parsed.success) {

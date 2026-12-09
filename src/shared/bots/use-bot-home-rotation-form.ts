@@ -11,6 +11,7 @@ type Draft = {
   afterTurns: string
   contextTokens: string
   saveOpenItems: boolean
+  summarizeContext: boolean
 }
 
 export function createBotHomeRotationFormHook({
@@ -40,7 +41,16 @@ export function createBotHomeRotationFormHook({
       contextTokens: draft.contextTokens.trim() ? Number(draft.contextTokens) : null
     }
     const patch: Partial<BotHomeRotation> = Object.fromEntries(
-      (['on', 'dailyAt', 'afterTurns', 'contextTokens', 'saveOpenItems'] as const)
+      (
+        [
+          'on',
+          'dailyAt',
+          'afterTurns',
+          'contextTokens',
+          'saveOpenItems',
+          'summarizeContext'
+        ] as const
+      )
         .filter((key) => key in edits && draft[key] !== saved[key])
         .map((key) => [key, values[key]])
     )
