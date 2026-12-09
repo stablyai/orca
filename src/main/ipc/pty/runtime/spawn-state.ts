@@ -66,6 +66,8 @@ export type RuntimePtySpawnState = {
   codexSelectionTarget: CodexAccountSelectionTarget
   antigravityAccountNotice: AntigravityTerminalAccountNotice | undefined
   launchCommand: string | undefined
+  /** A saved Claude restore's moved-to session, which the launch resumes instead of the saved one. */
+  followedClaudeSession?: AgentProviderSessionMetadata
   /** What the host's MCP server list gave the pane, recorded at commit. */
   terminalMcp?: TerminalMcpPaneLaunch | null
   claudeAuth: ClaudeRuntimeAuthPreparation | null

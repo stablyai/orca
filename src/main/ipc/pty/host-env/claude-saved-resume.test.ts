@@ -1,12 +1,15 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { resolvePtySpawnHostEnv } from './spawn-host-env'
 import { makeRuntimePtySpawnTestDeps } from '../runtime/spawn-preflight-test-deps-fixture'
 import { getLocalPtyProvider } from '../provider/registry'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import { admitResumeSpawn, type ResumeSpawnAdmission } from './saved-resume-admission'
+
+vi.mock('./saved-resume-admission', () => ({ admitResumeSpawn: vi.fn() }))
 
 const OLD = '10000000-0000-4000-8000-000000000001'
 const MOVED = '10000000-0000-4000-8000-000000000002'
@@ -15,6 +18,10 @@ const LATEST = '10000000-0000-4000-8000-000000000003'
 let dir: string
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'orca-claude-saved-resume-'))
+  vi.mocked(admitResumeSpawn).mockImplementation(async (_runtime, args) => ({
+    verdict: 'admitted',
+    refused: { agent: 'claude', providerSession: args.resumeProviderSession! }
+  }))
 })
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
@@ -84,6 +91,24 @@ it('restores a Claude pane into the session its conversation moved to', async ()
 
   expect(hostEnv.launchCommand).toBe(`claude --resume '${LATEST}'`)
   expect(hostEnv.baseEnv?.ORCA_SEQUENCED_STARTUP_COMMAND).toBe(`claude --resume ${LATEST}`)
+  // Identity seeding names the launched session, and admission judged that session too.
+  expect(hostEnv.followedClaudeSession?.id).toBe(LATEST)
+  expect(vi.mocked(admitResumeSpawn).mock.calls.at(-1)?.[1].resumeProviderSession?.id).toBe(LATEST)
+})
+
+it('keeps the recorded session when a native chat holds the moved one', async () => {
+  await moveConversation(OLD, MOVED)
+  vi.mocked(admitResumeSpawn).mockImplementation(
+    async (_runtime, args): Promise<ResumeSpawnAdmission> => ({
+      verdict: 'chat-writing',
+      refused: { agent: 'claude', providerSession: args.resumeProviderSession! }
+    })
+  )
+
+  const hostEnv = await restore()
+
+  expect(hostEnv.launchCommand).toBe(`claude --resume '${OLD}'`)
+  expect(hostEnv.followedClaudeSession).toBeUndefined()
 })
 
 it('keeps the recorded session when another pane holds the moved one or the launch is not a restore', async () => {

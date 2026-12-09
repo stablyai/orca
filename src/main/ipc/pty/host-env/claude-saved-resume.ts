@@ -7,10 +7,14 @@ import {
   type AgentProviderSessionMetadata
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
+import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import { admitResumeSpawn } from './saved-resume-admission'
 
 type SavedClaudeResumeLaunch = {
   command: string | undefined
   env: Record<string, string> | undefined
+  /** The session the launch now resumes, when it differs from the saved one. */
+  followedSession?: AgentProviderSessionMetadata
 }
 
 /**
@@ -23,14 +27,16 @@ export function followSavedClaudeResume(
     launchAgent: unknown
     resumeOrigin: unknown
     connectionId: string | null | undefined
+    paneKey: string | null | undefined
     resumeProviderSession: AgentProviderSessionMetadata | undefined
     command: string | undefined
     env: Record<string, string> | undefined
   },
-  heldElsewhere: (session: AgentProviderSessionMetadata) => boolean
+  runtime: OrcaRuntimeService | undefined
 ): Promise<SavedClaudeResumeLaunch> | null {
   const session = normalizeAgentProviderSession(args.resumeProviderSession)
-  const command = args.command
+  const { command } = args
+  const sequenced = args.env?.[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
   if (
     args.launchAgent !== 'claude' ||
     args.resumeOrigin !== 'saved' ||
@@ -38,22 +44,34 @@ export function followSavedClaudeResume(
     !session ||
     // Both ids are UUIDs, so swapping one for the other keeps any shell's quoting intact.
     !isClaudeSessionId(session.id) ||
-    !command?.includes(session.id)
+    ![command, sequenced].some((text) => text?.includes(session.id))
   ) {
     return null
   }
-  return new ClaudeSessionContinuationTracker().resolve(session).then((next) => {
-    // A pane already showing the moved conversation owns it; resuming it here too would fork it.
-    if (!next || heldElsewhere(next)) {
+  return new ClaudeSessionContinuationTracker().resolve(session).then(async (next) => {
+    // Another pane or a native chat holding the moved conversation owns it; keep the saved id.
+    if (
+      !next ||
+      runtime
+        ?.getAgentRowsForProviderSession('claude', next)
+        .some((row) => row.paneKey !== args.paneKey) ||
+      (
+        await admitResumeSpawn(
+          runtime,
+          { launchAgent: 'claude', resumeOrigin: 'saved', resumeProviderSession: next },
+          null
+        )
+      )?.verdict !== 'admitted'
+    ) {
       return { command, env: args.env }
     }
     const follow = (text: string): string => text.replaceAll(session.id, next.id)
-    const sequenced = args.env?.[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
     return {
-      command: follow(command),
+      command: command && follow(command),
       env: sequenced
         ? { ...args.env, [SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]: follow(sequenced) }
-        : args.env
+        : args.env,
+      followedSession: next
     }
   })
 }

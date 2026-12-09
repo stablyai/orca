@@ -179,6 +179,7 @@ export async function prepareRuntimePtySpawn(
     }
   }
   ctx.launchCommand = hostEnv.launchCommand
+  ctx.followedClaudeSession = hostEnv.followedClaudeSession
   ctx.codexResumeArgvDropped = hostEnv.codexResumeLaunch.droppedResumeArgv
   ctx.codexResumeUnavailable = hostEnv.codexResumeLaunch.notifyResumeUnavailable
   ctx.env = hostEnv.env

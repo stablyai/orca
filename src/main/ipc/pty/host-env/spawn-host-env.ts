@@ -68,6 +68,8 @@ export type PtySpawnHostEnv = {
   codexResumeHomeSelected: boolean
   skipCodexHomeEnv: boolean
   stripInheritedOrcaCodexHome: boolean
+  /** A saved Claude restore's moved-to session, which the launch resumes instead of the saved one. */
+  followedClaudeSession: AgentProviderSessionMetadata | undefined
 }
 
 type PtySpawnHostEnvArgs = {
@@ -149,14 +151,15 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       ? null
       : followSavedClaudeResume(
           { ...args, command: codexResumeLaunch.command, env: codexBaseEnv },
-          (next) =>
-            deps.runtime
-              ?.getAgentRowsForProviderSession('claude', next)
-              .some((row) => row.paneKey !== args.paneKey) ?? false
+          deps.runtime
         )
-  const { command: launchCommand, env: baseEnv } = claudeResume
+  const {
+    command: launchCommand,
+    env: baseEnv,
+    followedSession
+  } = claudeResume
     ? await claudeResume
-    : { command: codexResumeLaunch.command, env: codexBaseEnv }
+    : { command: codexResumeLaunch.command, env: codexBaseEnv, followedSession: undefined }
   const launchesCodex = args.launchAgent === 'codex'
   const selectLaunchCodexHome = async (): Promise<string | null> =>
     (await deps.getSelectedCodexHomePath?.(target, baseEnv, { launchesCodex })) ?? null
@@ -211,6 +214,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     launchCommand,
     baseEnv,
     env: baseEnv,
+    followedClaudeSession: followedSession,
     selectedCodexHomePath,
     codexResumeHomeSelected: Boolean(
       codexResumeHome && codexHomePathsEqual(selectedCodexHomePath, codexResumeHome.codexHomePath)

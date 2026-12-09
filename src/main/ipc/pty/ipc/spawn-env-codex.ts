@@ -43,6 +43,7 @@ export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promis
     }
   }
   ctx.launchCommand = hostEnv.launchCommand
+  ctx.followedClaudeSession = hostEnv.followedClaudeSession
   ctx.baseEnv = hostEnv.baseEnv
   ctx.env = hostEnv.env
   ctx.selectedCodexHomePath = hostEnv.selectedCodexHomePath
