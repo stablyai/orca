@@ -22,6 +22,7 @@ import {
   readGitBlobAtOidPath,
   readWorkingTreeFile
 } from './git-blob-read'
+import { decodeGitBlobPair } from './git-blob-pair-decode'
 import {
   findContainingSubmodule,
   listSubmodulePaths,
@@ -237,16 +238,19 @@ async function loadDiff(
   try {
     if (staged) {
       // HEAD and index blobs are independent; read them concurrently.
-      const [leftBlob, rightBlob] = await Promise.all([
-        readGitBlobAtOidPath(
-          worktreePath,
-          'HEAD',
-          options.oldPath ?? filePath,
-          options,
-          leftConversion
-        ),
-        readGitBlobAtIndexPath(worktreePath, filePath, options, conversion)
-      ])
+      const [leftBlob, rightBlob] = await decodeGitBlobPair(
+        await Promise.all([
+          readGitBlobAtOidPath(
+            worktreePath,
+            'HEAD',
+            options.oldPath ?? filePath,
+            options,
+            leftConversion
+          ),
+          readGitBlobAtIndexPath(worktreePath, filePath, options, conversion)
+        ]),
+        options
+      )
       originalContent = leftBlob.content
       originalIsBinary = leftBlob.isBinary
       modifiedContent = rightBlob.content
@@ -258,14 +262,17 @@ async function loadDiff(
       // A path missing from the index (untracked, even if HEAD has it) has an empty left side.
       // WSL Git can use a Linux cwd while Node needs its Win32 spelling.
       const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options)
-      const [leftBlob, workingTreeBlob] = await Promise.all([
-        compareAgainstHead
-          ? readGitBlobAtOidPath(worktreePath, 'HEAD', filePath, options, conversion)
-          : readGitBlobAtIndexPath(worktreePath, filePath, options, conversion),
-        hostWorktreePath
-          ? readWorkingTreeFile(path.join(hostWorktreePath, filePath), options)
-          : Promise.resolve(UNSPELLABLE_WORKING_TREE_READ)
-      ])
+      const [leftBlob, workingTreeBlob] = await decodeGitBlobPair(
+        await Promise.all([
+          compareAgainstHead
+            ? readGitBlobAtOidPath(worktreePath, 'HEAD', filePath, options, conversion)
+            : readGitBlobAtIndexPath(worktreePath, filePath, options, conversion),
+          hostWorktreePath
+            ? readWorkingTreeFile(path.join(hostWorktreePath, filePath), options)
+            : Promise.resolve(UNSPELLABLE_WORKING_TREE_READ)
+        ]),
+        options
+      )
       originalContent = leftBlob.content
       originalIsBinary = leftBlob.isBinary
       modifiedContent = workingTreeBlob.content

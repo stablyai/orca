@@ -8,6 +8,7 @@ import {
   readGitBlobAtOidPath,
   type GitDiffReadOptions
 } from '../diffs/git-blob-read'
+import { decodeGitBlobPair } from '../diffs/git-blob-pair-decode'
 import { resolveSubmoduleWorktreePath } from './submodule-paths'
 import {
   readGitlinkOidFromIndex,
@@ -66,22 +67,15 @@ export async function buildSubmoduleInnerCommitRangeDiff(
   let tooLarge = false
   let modifiedUtf8DiskSignature: GitBlobReadResult['utf8DiskSignature']
   try {
-    const left = await readGitBlobAtOidPath(
-      submoduleWorktreePath,
-      fromOid,
-      innerPath,
-      options,
-      conversion
+    const [left, right] = await decodeGitBlobPair(
+      [
+        await readGitBlobAtOidPath(submoduleWorktreePath, fromOid, innerPath, options, conversion),
+        await readGitBlobAtOidPath(submoduleWorktreePath, toOid, innerPath, options, conversion)
+      ],
+      options
     )
     originalContent = left.content
     originalIsBinary = left.isBinary
-    const right = await readGitBlobAtOidPath(
-      submoduleWorktreePath,
-      toOid,
-      innerPath,
-      options,
-      conversion
-    )
     modifiedContent = right.content
     modifiedIsBinary = right.isBinary
     tooLarge = left.tooLarge === true || right.tooLarge === true

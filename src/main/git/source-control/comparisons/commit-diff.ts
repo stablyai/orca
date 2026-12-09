@@ -10,6 +10,7 @@ import {
   type GitBlobReadResult,
   type GitDiffReadOptions
 } from '../diffs/git-blob-read'
+import { decodeGitBlobPair } from '../diffs/git-blob-pair-decode'
 
 export async function getCommitDiff(
   worktreePath: string,
@@ -51,12 +52,15 @@ async function loadCommitDiff(
   const leftConversion =
     leftPath === args.filePath ? conversion : blobConversion(worktreePath, leftPath, options)
   // Read independent blobs concurrently; root commits have no parent blob.
-  const [leftBlob, rightBlob] = await Promise.all([
-    args.parentOid
-      ? readComparedBlobAtOidPath(worktreePath, args.parentOid, leftPath, options, leftConversion)
-      : Promise.resolve<GitBlobReadResult>({ content: '', isBinary: false, exists: false }),
-    readComparedBlobAtOidPath(worktreePath, args.commitOid, args.filePath, options, conversion)
-  ])
+  const [leftBlob, rightBlob] = await decodeGitBlobPair(
+    await Promise.all([
+      args.parentOid
+        ? readComparedBlobAtOidPath(worktreePath, args.parentOid, leftPath, options, leftConversion)
+        : Promise.resolve<GitBlobReadResult>({ content: '', isBinary: false, exists: false }),
+      readComparedBlobAtOidPath(worktreePath, args.commitOid, args.filePath, options, conversion)
+    ]),
+    options
+  )
 
   return buildDiffResult(
     leftBlob.content,

@@ -122,37 +122,71 @@ export async function decodeGitDiffUtf16Text(
   return text !== undefined && (bom || !/[\x01-\x08\x0b\x0e-\x1f]/u.test(text)) ? text : undefined
 }
 
-export async function decodeLegacyGitDiffText(
-  bytes: Buffer,
-  { fileEncoding, guessFileEncoding = true }: GitDiffEncodingOptions
-): Promise<string | undefined> {
-  if (beginsWith(bytes, UTF8_BOM) || utf16BomEncoding(bytes) || isUtf8(bytes)) {
-    return undefined
-  }
-  if (fileEncoding && fileEncoding !== 'utf8') {
-    const explicit =
-      fileEncoding === 'utf16le' || fileEncoding === 'utf16be'
-        ? await decodeGitDiffUtf16Text(bytes, fileEncoding, true)
-        : await decodeWithEncoding(bytes, fileEncoding)
-    if (explicit !== undefined) {
-      return explicit
-    }
-  }
-  if (!guessFileEncoding) {
-    return undefined
-  }
+export function isLegacyGitDiffText(bytes: Buffer): boolean {
+  return !beginsWith(bytes, UTF8_BOM) && !utf16BomEncoding(bytes) && !isUtf8(bytes)
+}
 
+/** Decodes one diff's non-UTF-8 sides; the guessed ones share an encoding so unchanged lines match. */
+export async function decodeLegacyGitDiffTexts(
+  sides: readonly (Buffer | undefined)[],
+  { fileEncoding, guessFileEncoding = true }: GitDiffEncodingOptions
+): Promise<(string | undefined)[]> {
+  const texts = await Promise.all(
+    sides.map(async (bytes) => bytes && decodeWithExplicitEncoding(bytes, fileEncoding))
+  )
+  if (!guessFileEncoding) {
+    return texts
+  }
+  const unread = sides.map((bytes, index) => (texts[index] === undefined ? bytes : undefined))
+  const guessed = await decodeWithSharedGuess(unread)
+  return texts.map((text, index) => text ?? guessed[index])
+}
+
+async function decodeWithExplicitEncoding(
+  bytes: Buffer,
+  fileEncoding: GitDiffEncodingOptions['fileEncoding']
+): Promise<string | undefined> {
+  if (!fileEncoding || fileEncoding === 'utf8') {
+    return undefined
+  }
+  return fileEncoding === 'utf16le' || fileEncoding === 'utf16be'
+    ? decodeGitDiffUtf16Text(bytes, fileEncoding, true)
+    : decodeWithEncoding(bytes, fileEncoding)
+}
+
+async function decodeWithSharedGuess(
+  sides: readonly (Buffer | undefined)[]
+): Promise<(string | undefined)[]> {
+  let texts: (string | undefined)[] = sides.map(() => undefined)
+  for (const encoding of await guessEncodings(sides)) {
+    const decoded = await Promise.all(
+      sides.map(async (bytes) => bytes && decodeWithEncoding(bytes, encoding))
+    )
+    if (decoded.every((text, index) => text !== undefined || sides[index] === undefined)) {
+      return decoded
+    }
+    // No guess reads every side: each side keeps the first guess that reads it.
+    texts = texts.map((text, index) => text ?? decoded[index])
+  }
+  return texts
+}
+
+/** Candidates in order: a confident non-Latin guess alone, else the script guess, then the Latin one. */
+async function guessEncodings(sides: readonly (Buffer | undefined)[]): Promise<string[]> {
+  const samples = sides.flatMap((bytes) =>
+    bytes ? [bytes.subarray(0, ENCODING_SAMPLE_BYTES)] : []
+  )
+  if (samples.length === 0) {
+    return []
+  }
   const { analyse } = await import('chardet')
-  const sample = bytes.subarray(0, ENCODING_SAMPLE_BYTES)
+  const sample = samples.length === 1 ? samples[0] : Buffer.concat(samples)
   const guess = confidentEncoding(analyse(sample)[0])
   if (guess !== undefined && !LATIN_SINGLE_BYTE_ENCODINGS.has(guess)) {
-    return decodeWithEncoding(bytes, guess)
+    return [guess]
   }
-  const scriptGuess = guessNonLatinScript(analyse, sample)
-  const scriptText =
-    scriptGuess === undefined ? undefined : await decodeWithEncoding(bytes, scriptGuess)
   // A script guess that leaves bytes undecoded is wrong; the Latin guess still shows readable text.
-  return scriptText ?? (guess === undefined ? undefined : decodeWithEncoding(bytes, guess))
+  return [guessNonLatinScript(analyse, sample), guess].filter((encoding) => encoding !== undefined)
 }
 
 function guessNonLatinScript(analyse: typeof chardetAnalyse, sample: Buffer): string | undefined {
@@ -163,12 +197,7 @@ function guessNonLatinScript(analyse: typeof chardetAnalyse, sample: Buffer): st
   const [match] = analyse(lines)
   const name = match ? normalizeEncodingName(match.name) : ''
   // CJK text tops chardet's multi-byte models; CP866 text reports no model, ASCII or a single-byte one.
-  if (
-    name !== '' &&
-    name !== 'ascii' &&
-    !NON_LATIN_SINGLE_BYTE_ENCODINGS.has(name) &&
-    !LATIN_SINGLE_BYTE_ENCODINGS.has(name)
-  ) {
+  if (!isSingleByteOrAsciiModel(name)) {
     return undefined
   }
   // chardet has no CP866 model: CP866 letters moved to their Windows-1251 bytes outscore the shifted read it
@@ -189,6 +218,15 @@ function guessNonLatinScript(analyse: typeof chardetAnalyse, sample: Buffer): st
     match.confidence >= MINIMUM_SCRIPT_GUESS_CONFIDENCE
     ? name
     : undefined
+}
+
+function isSingleByteOrAsciiModel(name: string): boolean {
+  return (
+    name === '' ||
+    name === 'ascii' ||
+    NON_LATIN_SINGLE_BYTE_ENCODINGS.has(name) ||
+    LATIN_SINGLE_BYTE_ENCODINGS.has(name)
+  )
 }
 
 function confidentEncoding(match: Match | undefined): string | undefined {

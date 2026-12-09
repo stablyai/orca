@@ -9,6 +9,7 @@ import {
   readComparedBlobAtOidPath,
   type GitDiffReadOptions
 } from '../diffs/git-blob-read'
+import { decodeGitBlobPair } from '../diffs/git-blob-pair-decode'
 
 export async function getBranchDiff(
   worktreePath: string,
@@ -50,10 +51,13 @@ async function loadBranchDiff(
   const leftConversion =
     leftPath === args.filePath ? conversion : blobConversion(worktreePath, leftPath, options)
   // Read independent blobs concurrently to avoid doubling diff latency.
-  const [leftBlob, rightBlob] = await Promise.all([
-    readComparedBlobAtOidPath(worktreePath, args.mergeBase, leftPath, options, leftConversion),
-    readComparedBlobAtOidPath(worktreePath, args.headOid, args.filePath, options, conversion)
-  ])
+  const [leftBlob, rightBlob] = await decodeGitBlobPair(
+    await Promise.all([
+      readComparedBlobAtOidPath(worktreePath, args.mergeBase, leftPath, options, leftConversion),
+      readComparedBlobAtOidPath(worktreePath, args.headOid, args.filePath, options, conversion)
+    ]),
+    options
+  )
 
   return buildDiffResult(
     leftBlob.content,

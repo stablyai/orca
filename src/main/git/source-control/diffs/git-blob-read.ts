@@ -15,7 +15,7 @@ import { gitReportedPath, literalPathspec } from '../git-pathspec'
 import { hasTextconvDriver, isImageOrPdfPreviewPath } from './textconv-driver'
 import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
 import { diskSignatureOfUtf8 } from '../../../filesystem/local-file-io/utf8-disk-signature'
-import { decodeGitDiffUtf16Text, decodeLegacyGitDiffText } from './git-diff-text-encoding'
+import { decodeGitDiffUtf16Text, isLegacyGitDiffText } from './git-diff-text-encoding'
 import { tryReadGitBlobFromBatchPool } from './git-cat-file-batch-pool'
 import { subprojectCommitText } from '../submodules/submodule-gitlink-oid'
 
@@ -30,6 +30,8 @@ export type GitBlobReadResult = {
   failed?: boolean
   /** Past MAX_GIT_SHOW_BYTES: left unread and reported binary, so older diff readers stay safe. */
   tooLarge?: boolean
+  /** Non-UTF-8 text that decodeGitBlobPair decodes with the same guess as the other side. */
+  legacyText?: { bytes: Buffer; utf8DiskSignature?: () => Promise<string> }
 }
 
 const TOO_LARGE_BLOB: GitBlobReadResult = {
@@ -281,12 +283,7 @@ async function bufferToBlob(
     (options.guessFileEncoding !== false ||
       (options.fileEncoding && options.fileEncoding !== 'utf8'))
   const decoded = options
-    ? ((await decodeGitDiffUtf16Text(
-        buffer,
-        options.fileEncoding,
-        isBinary && !isPreviewableBinary
-      )) ??
-      (!isBinary && inspectLegacy ? await decodeLegacyGitDiffText(buffer, options) : undefined))
+    ? await decodeGitDiffUtf16Text(buffer, options.fileEncoding, isBinary && !isPreviewableBinary)
     : undefined
   if (decoded !== undefined) {
     return {
@@ -304,6 +301,16 @@ async function bufferToBlob(
         : ''
       : buffer.toString('utf-8'),
     isBinary,
-    exists: true
+    exists: true,
+    ...(!isBinary && inspectLegacy && isLegacyGitDiffText(buffer)
+      ? {
+          legacyText: {
+            bytes: buffer,
+            ...(retainUtf8DiskSignature
+              ? { utf8DiskSignature: () => diskSignatureOfUtf8(buffer) }
+              : {})
+          }
+        }
+      : {})
   }
 }

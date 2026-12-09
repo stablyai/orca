@@ -275,13 +275,26 @@ it('guesses Cyrillic code pages in source code where chardet prefers Latin or ha
   })
 })
 
-it('falls back to the Latin guess when the non-Latin script guess cannot decode the file', async () => {
+it('falls back from a non-Latin script guess that cannot decode the file', async () => {
   await writeFile(join(repo, 'thai.c'), windows874CodeBytes)
   await git(['add', '--', 'thai.c'])
   await commit('thai')
-  expect(await getDiff(repo, 'thai.c', false)).toMatchObject({
-    originalContent: windows874CodeBytes.toString('latin1'),
-    modifiedContent: windows874CodeBytes.toString('latin1')
+  const result = await getDiff(repo, 'thai.c', false)
+  expect(result.kind).toBe('text')
+  expect(result.originalContent).not.toContain('\uFFFD')
+  expect(result.modifiedContent).toBe(result.originalContent)
+})
+
+it('decodes both sides of a diff with one encoding guess', async () => {
+  await writeFile(join(repo, 'count.c'), windows1251CodeBytes)
+  await git(['add', '--', 'count.c'])
+  await commit('cyrillic')
+  // The remaining comment alone is too short to guess, so a per-side guess shows it as Latin-1.
+  const firstLineEnd = windows1251CodeBytes.indexOf(0x0a) + 1
+  await writeFile(join(repo, 'count.c'), windows1251CodeBytes.subarray(firstLineEnd))
+  expect(await getDiff(repo, 'count.c', false)).toMatchObject({
+    originalContent: windows1251CodeText,
+    modifiedContent: windows1251CodeText.slice(windows1251CodeText.indexOf('\n') + 1)
   })
 })
 
