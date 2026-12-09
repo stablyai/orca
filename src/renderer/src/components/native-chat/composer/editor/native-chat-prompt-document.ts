@@ -17,6 +17,7 @@ import { ReactNodeViewRenderer, Node, type Editor, type JSONContent } from '@tip
 import { closeHistory } from '@tiptap/pm/history'
 import { Slice } from '@tiptap/pm/model'
 import { TextSelection } from '@tiptap/pm/state'
+import { MARKDOWN_TEXT_EDIT } from './markdown/native-chat-composer-undo-groups'
 import type { EditorView } from '@tiptap/pm/view'
 import type { MarkdownTextEdit } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
@@ -303,7 +304,7 @@ export function applyPromptTextChanges(
   if (before.some((position, index) => position !== after[index])) {
     return false
   }
-  const tr = closeHistory(editor.state.tr)
+  const tr = closeHistory(editor.state.tr).setMeta(MARKDOWN_TEXT_EDIT, true)
   // Last first, so the earlier positions still hold; small steps keep tracked positions mapped.
   for (let index = changes.length - 1; index >= 0; index--) {
     const { text } = changes[index]

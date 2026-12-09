@@ -341,7 +341,9 @@ function NativePromptEditor({
                 to: promptTextPosition(doc, to ?? 0)
               })
             },
-            applyTextEdit: (edit) => applyPromptTextChanges(editor, edit),
+            // Provisional IME text is not the draft yet; edits wait for the composition to end.
+            applyTextEdit: (edit) =>
+              !mountedEditorView(editor)?.composing && applyPromptTextChanges(editor, edit),
             insertSkill: (from, to, token, path) => {
               const { doc } = editor.state
               const range = { from: promptTextPosition(doc, from), to: promptTextPosition(doc, to) }

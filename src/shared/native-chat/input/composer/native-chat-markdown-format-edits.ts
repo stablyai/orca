@@ -1,16 +1,18 @@
-import { lineAt, mapOffset, type Line, type MarkdownTextChange } from './native-chat-markdown-lines'
+import { lineAt, mapOffset, type MarkdownTextChange } from './native-chat-markdown-lines'
+import { codeBlockEdit, selectedLines } from './native-chat-markdown-code-block-edit'
 import type { MarkdownTextEdit } from './native-chat-markdown-line-edits'
 
 export type MarkdownInlineFormat = 'bold' | 'italic' | 'strike' | 'code'
 export type MarkdownLineFormat = 'heading' | 'quote' | 'bulletList' | 'orderedList'
 export type MarkdownFormat = MarkdownInlineFormat | MarkdownLineFormat | 'link' | 'codeBlock'
 
-// Underscores keep italic apart from bold, so toggling one never eats the other's asterisks.
-const DELIMITER: Record<Exclude<MarkdownInlineFormat, 'code'>, string> = {
-  bold: '**',
-  italic: '_',
-  strike: '~~'
+// Underscores keep italic apart from bold's asterisks; inside a word only an asterisk emphasizes.
+const DELIMITERS: Record<Exclude<MarkdownInlineFormat, 'code'>, readonly string[]> = {
+  bold: ['**'],
+  italic: ['_', '*'],
+  strike: ['~~']
 }
+const WORD_CHAR = /[\p{L}\p{N}]/u
 
 const LINE_PREFIX: Record<MarkdownLineFormat, RegExp> = {
   heading: /^#{1,6}[ \t]+/,
@@ -40,7 +42,7 @@ export function markdownFormatEdit(
     case 'bold':
     case 'italic':
     case 'strike':
-      return inlineEdit(text, from, to, DELIMITER[format])
+      return inlineEdit(text, from, to, DELIMITERS[format])
     case 'heading':
     case 'quote':
     case 'bulletList':
@@ -53,27 +55,94 @@ function edit(changes: MarkdownTextChange[], start: number, end: number): Markdo
   return { changes, selection: { start, end } }
 }
 
-function inlineEdit(text: string, from: number, to: number, mark: string): MarkdownTextEdit {
+function inlineEdit(
+  text: string,
+  from: number,
+  to: number,
+  marks: readonly string[]
+): MarkdownTextEdit {
+  for (const mark of marks) {
+    const unwrapped = unwrapLines(text, from, to, mark)
+    if (unwrapped) {
+      return unwrapped
+    }
+  }
+  const inWord = WORD_CHAR.test(text[from - 1] ?? '') || WORD_CHAR.test(text[to] ?? '')
+  const mark = inWord ? marks.at(-1)! : marks[0]
+  if (from === to) {
+    return edit([{ from, to, text: mark + mark }], from + mark.length, from + mark.length)
+  }
+  return wrapLines(text, from, to, () => [mark, mark])
+}
+
+/** A lone `*` is italic; one next to another is part of bold. */
+function markAt(text: string, at: number, mark: string): boolean {
+  return (
+    at >= 0 &&
+    text.startsWith(mark, at) &&
+    (mark !== '*' || (text[at - 1] !== '*' && text[at + 1] !== '*'))
+  )
+}
+
+/** Removes the mark around each written line's text, just inside or outside the selection, as
+ *  wrapLines leaves it; null unless every such line has both. */
+function unwrapLines(
+  text: string,
+  from: number,
+  to: number,
+  mark: string
+): MarkdownTextEdit | null {
   const size = mark.length
-  if (text.slice(from - size, from) === mark && text.slice(to, to + size) === mark) {
+  if (from === to) {
+    if (!markAt(text, from - size, mark) || !markAt(text, to, mark)) {
+      return null
+    }
     const changes = [
       { from: from - size, to: from, text: '' },
       { from: to, to: to + size, text: '' }
     ]
-    return edit(changes, from - size, to - size)
+    return edit(changes, from - size, from - size)
   }
-  const selected = text.slice(from, to)
-  if (selected.length >= size * 2 && selected.startsWith(mark) && selected.endsWith(mark)) {
-    const changes = [
-      { from, to: from + size, text: '' },
-      { from: to - size, to, text: '' }
-    ]
-    return edit(changes, from, to - size * 2)
+  const changes: MarkdownTextChange[] = []
+  for (const [start, stop] of lineRuns(text, from, to)) {
+    const open = markAt(text, start - size, mark)
+      ? start - size
+      : markAt(text, start, mark)
+        ? start
+        : -1
+    const close = markAt(text, stop, mark)
+      ? stop
+      : markAt(text, stop - size, mark)
+        ? stop - size
+        : -1
+    if (open === -1 || close < open + size) {
+      return null
+    }
+    changes.push(
+      { from: open, to: open + size, text: '' },
+      { from: close, to: close + size, text: '' }
+    )
   }
-  if (from === to) {
-    return edit([{ from, to, text: mark + mark }], from + size, from + size)
+  return changes.length > 0 ? edit(changes, mapOffset(changes, from), mapOffset(changes, to)) : null
+}
+
+/** Each selected line's text past its surrounding spaces, as offsets; blank lines are skipped. */
+function lineRuns(text: string, from: number, to: number): [number, number][] {
+  const runs: [number, number][] = []
+  for (let line = lineAt(text, from); ; line = lineAt(text, line.end + 1)) {
+    const start = Math.max(from, line.start)
+    const stop = Math.min(to, line.end)
+    const run = text.slice(start, stop)
+    if (run.trim() !== '') {
+      runs.push([
+        start + run.length - run.trimStart().length,
+        stop - run.length + run.trimEnd().length
+      ])
+    }
+    if (line.end >= to) {
+      return runs
+    }
   }
-  return wrapLines(text, from, to, () => [mark, mark])
 }
 
 /** Wraps each selected line's text, past its surrounding spaces, since a run cannot start with
@@ -84,35 +153,26 @@ function wrapLines(
   to: number,
   wrap: (run: string) => [string, string]
 ): MarkdownTextEdit {
-  const changes: MarkdownTextChange[] = []
-  for (let line = lineAt(text, from); ; line = lineAt(text, line.end + 1)) {
-    const start = Math.max(from, line.start)
-    const stop = Math.min(to, line.end)
-    const run = text.slice(start, stop)
-    const lead = run.length - run.trimStart().length
-    const trail = run.length - run.trimEnd().length
-    if (run.trim() !== '') {
-      const [open, close] = wrap(run.trim())
-      changes.push({ from: start + lead, to: start + lead, text: open })
-      changes.push({ from: stop - trail, to: stop - trail, text: close })
-    }
-    if (line.end >= to) {
-      break
-    }
+  const runs = lineRuns(text, from, to)
+  if (runs.length === 0) {
+    return edit([], from, to)
   }
+  const changes = runs.flatMap(([start, stop]) => {
+    const [open, close] = wrap(text.slice(start, stop))
+    return [
+      { from: start, to: start, text: open },
+      { from: stop, to: stop, text: close }
+    ]
+  })
   // The selection keeps to the text inside the markers, so the same command unwraps it.
-  const before = changes.filter((change) => change.from < to)
-  return edit(changes, mapOffset(changes, from), mapOffset(before, to))
+  const end = mapOffset(changes.slice(0, -1), runs.at(-1)![1])
+  return edit(changes, mapOffset(changes, runs[0][0]), end)
 }
 
 function codeEdit(text: string, from: number, to: number): MarkdownTextEdit {
-  const selected = text.slice(from, to)
-  if (text[from - 1] === '`' && text[to] === '`' && !selected.includes('`')) {
-    const changes = [
-      { from: from - 1, to: from, text: '' },
-      { from: to, to: to + 1, text: '' }
-    ]
-    return edit(changes, from - 1, to - 1)
+  const unwrapped = unwrapCode(text, from, to)
+  if (unwrapped) {
+    return unwrapped
   }
   if (from === to) {
     return edit([{ from, to, text: '``' }], from + 1, from + 1)
@@ -124,6 +184,28 @@ function codeEdit(text: string, from: number, to: number): MarkdownTextEdit {
     const pad = run.startsWith('`') || run.endsWith('`') ? ' ' : ''
     return [fence + pad, pad + fence]
   })
+}
+
+/** Removes equal backtick fences around the selection, padded or not, as codeEdit writes them. */
+function unwrapCode(text: string, from: number, to: number): MarkdownTextEdit | null {
+  for (const pad of [0, 1]) {
+    if (pad === 1 && (text[from - 1] !== ' ' || text[to] !== ' ')) {
+      continue
+    }
+    const open = /`*$/.exec(text.slice(0, from - pad))![0].length
+    const close = /^`*/.exec(text.slice(to + pad))![0].length
+    const inner = text.slice(from, to).match(/`+/g) ?? []
+    // A run as long as the fence inside would have closed it, so these ticks are not one span.
+    if (open > 0 && open === close && !inner.some((ticks) => ticks.length === open)) {
+      const size = open + pad
+      const changes = [
+        { from: from - size, to: from, text: '' },
+        { from: to, to: to + size, text: '' }
+      ]
+      return edit(changes, from - size, to - size)
+    }
+  }
+  return null
 }
 
 const URL_LIKE = /^(?:[a-z][a-z0-9+.-]*:\/\/|mailto:|www\.)\S+$/i
@@ -148,20 +230,12 @@ function linkEdit(text: string, from: number, to: number): MarkdownTextEdit {
   if (from === to) {
     return edit([{ from, to, text: '[]()' }], from + 1, from + 1)
   }
-  const target = from + selected.length + 3
-  return edit([{ from, to, text: `[${selected}]()` }], target, target)
-}
-
-/** The lines the selection touches; a selection ending at a line's start leaves that line out. */
-function selectedLines(text: string, from: number, to: number): Line[] {
-  const stop = to > from && lineAt(text, to).start === to ? to - 1 : to
-  const lines: Line[] = []
-  for (let line = lineAt(text, from); ; line = lineAt(text, line.end + 1)) {
-    lines.push(line)
-    if (line.end >= stop) {
-      return lines
-    }
-  }
+  // Brackets go around the label rather than replacing it, so a selected pill stays a pill.
+  const changes = [
+    { from, to: from, text: '[' },
+    { from: to, to, text: ']()' }
+  ]
+  return edit(changes, to + 3, to + 3)
 }
 
 function lineEdit(
@@ -197,19 +271,4 @@ function lineEdit(
     }
   })
   return edit(changes, mapOffset(changes, from), mapOffset(changes, to))
-}
-
-function codeBlockEdit(text: string, from: number, to: number): MarkdownTextEdit {
-  const lines = selectedLines(text, from, to)
-  const first = lines[0]
-  const last = lines.at(-1)!
-  if (from === to && first.text.trim() === '') {
-    const changes = [{ from: first.start, to: first.end, text: '```\n\n```' }]
-    return edit(changes, first.start + 4, first.start + 4)
-  }
-  const changes = [
-    { from: first.start, to: first.start, text: '```\n' },
-    { from: last.end, to: last.end, text: '\n```' }
-  ]
-  return edit(changes, mapOffset(changes, from), mapOffset(changes.slice(0, 1), to))
 }

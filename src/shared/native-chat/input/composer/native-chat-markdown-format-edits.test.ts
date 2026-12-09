@@ -26,10 +26,14 @@ describe('composer Markdown format edits', () => {
     expect(format('fix «this» now', 'italic')).toBe('fix _«this»_ now')
     expect(format('fix «this» now', 'strike')).toBe('fix ~~«this»~~ now')
     expect(format('fix |', 'bold')).toBe('fix **|**')
+    expect(format('a«b»c', 'italic')).toBe('a*«b»*c')
+    expect(format('a*«b»*c', 'italic')).toBe('a«b»c')
+    expect(format('**«b»**', 'italic')).toBe('**_«b»_**')
   })
 
   it('wraps each line past its spaces, since a run cannot start with one or cross lines', () => {
-    expect(format('« one \ntwo»', 'bold')).toBe('« **one** \n**two»**')
+    expect(format('« one \ntwo»', 'bold')).toBe(' **«one** \n**two»**')
+    expect(format('**«one**\n**two»**', 'bold')).toBe('«one\ntwo»')
   })
 
   it('fences inline code longer than any backtick run inside it', () => {
@@ -37,6 +41,8 @@ describe('composer Markdown format edits', () => {
     expect(format('run `«npm i»`', 'code')).toBe('run «npm i»')
     expect(format('«a`b»', 'code')).toBe('``«a`b»``')
     expect(format('«`x`»', 'code')).toBe('`` «`x`» ``')
+    expect(format('``«a`b»``', 'code')).toBe('«a`b»')
+    expect(format('`` «`x`» ``', 'code')).toBe('«`x`»')
   })
 
   it('links text, takes a selected address as the target, and unlinks', () => {
@@ -58,13 +64,24 @@ describe('composer Markdown format edits', () => {
 
   it('fences the selected lines as a code block, or opens an empty one', () => {
     expect(format('x\n«let a»\ny', 'codeBlock')).toBe('x\n```\n«let a»\n```\ny')
+    expect(format('x\n```\n«let a»\n```\ny', 'codeBlock')).toBe('x\n«let a»\ny')
     expect(format('|', 'codeBlock')).toBe('```\n|\n```')
+    expect(format('«a\n```\nb»', 'codeBlock')).toBe('````\n«a\n```\nb»\n````')
+    expect(format('```\na\n```\n«b»\n```\nc\n```', 'codeBlock')).toBe(
+      '```\na\n```\n```\n«b»\n```\n```\nc\n```'
+    )
   })
 
   it('restores the text when any format is applied twice to what it selected', () => {
     for (const kind of ['bold', 'italic', 'strike', 'code'] as const) {
       expect(format(format('say «hello world» now', kind), kind)).toBe('say «hello world» now')
+      expect(format(format('«bold  »', kind), kind)).toBe('«bold»  ')
     }
+    for (const kind of ['bold', 'italic', 'strike'] as const) {
+      expect(format(format('«one\ntwo»', kind), kind)).toBe('«one\ntwo»')
+    }
+    expect(format(format('«a`b»', 'code'), 'code')).toBe('«a`b»')
+    expect(format(format('«x»', 'codeBlock'), 'codeBlock')).toBe('«x»')
     for (const kind of ['heading', 'quote', 'bulletList', 'orderedList'] as const) {
       expect(format(format('«one\ntwo»', kind), kind)).toBe('«one\ntwo»')
     }

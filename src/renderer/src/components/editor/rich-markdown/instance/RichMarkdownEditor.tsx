@@ -220,6 +220,7 @@ export default function RichMarkdownEditor({
   const { clearTransientReviewState } = review
   const setRootElement = useCallback(
     (node: HTMLDivElement | null) => {
+      const previous = rootRef.current
       bindRoot(node)
       setRootElementState(node)
       if (node === null) {
@@ -227,7 +228,11 @@ export default function RichMarkdownEditor({
         clearTransientReviewState()
         cancelAutoFocusRef.current?.()
         cancelAutoFocusRef.current = null
-        window.api.ui.setMarkdownEditorFocused(false)
+        // Focus kept by another live editor means that editor owns main's Mod+B/K flag.
+        const active = document.activeElement
+        if (!active || active === document.body || previous?.contains(active)) {
+          window.api.ui.setMarkdownEditorFocused(false)
+        }
       }
     },
     [clearTransientReviewState, bindRoot]
