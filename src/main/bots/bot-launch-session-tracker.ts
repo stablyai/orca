@@ -47,6 +47,13 @@ function selectLaunchKeys(
   return selected
 }
 
+function projectStartupOptions(provider: string, options?: Readonly<Record<string, string>>) {
+  return projectBotSeedForProvider(
+    provider,
+    selectLaunchKeys(botLaunchSeedOptions({ options }), STRUCTURED_LAUNCH_SEED_OPTION_IDS)
+  )
+}
+
 /** Tracks the bot-owned launch seed each session actually started with so a later launch change retires it on the next turn. */
 export function createBotLaunchSessionTracker(
   botById: (botId: string) => Bot | undefined,
@@ -55,14 +62,16 @@ export function createBotLaunchSessionTracker(
 ) {
   const active = new Map<
     string,
-    { generation: string | null; snapshot: BotSessionLaunchSnapshot }
+    { generation: string | null; snapshot: BotSessionLaunchSnapshot; startedFor?: string }
   >()
 
-  const changed = (sessionId: string): boolean => {
-    const snapshot = active.get(sessionId)?.snapshot
-    if (!snapshot) {
+  const changed = (sessionId: string, inputId?: string): boolean => {
+    const launch = active.get(sessionId)
+    // Finish the input this child started for with its captured options before applying bot drift.
+    if (!launch || (inputId !== undefined && inputId === launch.startedFor)) {
       return false
     }
+    const { snapshot } = launch
     const bot = botById(snapshot.botId)
     if (!bot || bot.agent !== snapshot.provider) {
       return false
@@ -107,22 +116,23 @@ export function createBotLaunchSessionTracker(
         const ownedKeys = Object.keys(
           supportedStructuredSeedOptions(record.provider, botLaunchSeedOptions(bot.launch))
         )
-        const actual = selectLaunchKeys(
-          botLaunchSeedOptions({ options: launchedOptions }),
-          STRUCTURED_LAUNCH_SEED_OPTION_IDS
-        )
+        const actualLaunched = projectStartupOptions(record.provider, launchedOptions)
+        const recordLaunched = projectStartupOptions(record.provider, record.options)
         return {
           botId: bot.id,
           provider: record.provider,
-          appliedRevision: record.botLaunchRevision ?? 0,
+          // A queued turn can start with options from before the record applied this revision.
+          appliedRevision: sameBotLaunchSeed(actualLaunched, recordLaunched)
+            ? (record.botLaunchRevision ?? 0)
+            : 0,
           hadExplicitBotLaunch: ownedKeys.length > 0,
           ownedKeys,
-          actualLaunched: projectBotSeedForProvider(record.provider, actual) ?? {}
+          actualLaunched: actualLaunched ?? {}
         }
       },
-      noteLaunched: (sessionId, generation, snapshot) => {
+      noteLaunched: (sessionId, generation, snapshot, startedFor) => {
         if (snapshot) {
-          active.set(sessionId, { generation, snapshot })
+          active.set(sessionId, { generation, snapshot, startedFor })
         } else {
           active.delete(sessionId)
         }
@@ -132,15 +142,15 @@ export function createBotLaunchSessionTracker(
           active.delete(sessionId)
         }
       },
-      changed: async (id) => {
-        if (changed(id)) {
+      changed: async (id, inputId) => {
+        if (changed(id, inputId)) {
           return true
         }
         const l = launchedTools.get(id)
         return l ? sessionLaunchToolsChanged(l, sessionHostMcpDelivered(id), botKey(id)) : false
       },
-      outdated: (id) => {
-        if (changed(id)) {
+      outdated: (id, inputId) => {
+        if (changed(id, inputId)) {
           return true
         }
         const l = launchedTools.get(id)

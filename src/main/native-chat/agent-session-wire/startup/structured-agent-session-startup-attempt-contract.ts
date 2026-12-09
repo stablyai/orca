@@ -23,9 +23,9 @@ export type BotSessionLaunchSnapshot = {
 /** The MCP servers and fixed bot launch seed a chat's agent launched with from Orca. */
 export type StructuredAgentSessionLaunchTools = {
   /** Rereads the tools, so it also sees edits made outside Orca. */
-  changed: (sessionId: string) => Promise<boolean>
+  changed: (sessionId: string, inputId?: string) => Promise<boolean>
   /** No I/O: whether Orca itself changed or signed in to the tools since launch. */
-  outdated: (sessionId: string) => boolean
+  outdated: (sessionId: string, inputId?: string) => boolean
   /** The host-list servers the running chat got that Orca has since removed or changed. */
   hostChanges?: (sessionId: string) => Promise<ReadonlyMap<string, 'removed' | 'changed'>>
   /** Captures the bot-owned launch seed adopted by a real acquisition before spawn/publish. */
@@ -36,7 +36,8 @@ export type StructuredAgentSessionLaunchTools = {
   noteLaunched?: (
     sessionId: string,
     generation: string | null,
-    snapshot: BotSessionLaunchSnapshot | undefined
+    snapshot: BotSessionLaunchSnapshot | undefined,
+    startedFor?: string
   ) => void
   releaseLaunchGeneration?: (sessionId: string, generation: string | null) => void
 }

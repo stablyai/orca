@@ -125,15 +125,16 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
       },
       ...childAccountReads(deps, sessionId),
       launchToolsChanged: async () => {
+        const inputId = next?.clientMessageId ?? continuingId
         const kept = await deps.adapter.keptLaunchOutgrown?.(
           sessionId,
-          launchTools?.outdated(sessionId) === true,
+          launchTools?.outdated(sessionId, inputId) === true,
           () => structuredAgentSessionChildOwesWork(input.retainedWork(sessionId, continuingId))
         )
         // Pending: not durable yet, so not retired here; the send's handover holds it.
         return kept === 'pending'
           ? false
-          : (kept ?? (await launchTools?.changed(sessionId)) === true)
+          : (kept ?? (await launchTools?.changed(sessionId, inputId)) === true)
       },
       logger: deps.logger,
       ...(committed && session

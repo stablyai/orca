@@ -180,7 +180,11 @@ export async function admitStructuredAgentSessionSend(
   const captured =
     staleOptionsAgent || staleSwitchFence
       ? { options: undefined }
-      : captureStructuredExecutionOptions(ctx, params.options, params.selection)
+      : captureStructuredExecutionOptions(
+          { ...ctx, persistedOptions: record ? record.options : ctx.persistedOptions },
+          params.options,
+          params.selection
+        )
   if ('refusal' in captured) {
     return { ok: false as const, refusal: captured.refusal }
   }

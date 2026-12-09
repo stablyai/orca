@@ -137,7 +137,8 @@ export async function publishAttachedChild(
     context.deps.launchTools?.noteLaunched?.(
       sessionId,
       acquisitionGeneration,
-      attempt.startup?.botLaunchSnapshot
+      attempt.startup?.botLaunchSnapshot,
+      candidate.child.startedFor
     )
   }
   context.runtimeState.startFlights.published(sessionId, candidate.child)

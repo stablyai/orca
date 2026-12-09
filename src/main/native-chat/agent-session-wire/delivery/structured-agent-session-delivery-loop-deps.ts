@@ -108,8 +108,8 @@ export type LaunchToolsRefresh = 'due' | 'not-due' | 'pending'
 export function launchToolsRefreshDue(
   launchTools:
     | {
-        outdated: (sessionId: string) => boolean
-        changed: (sessionId: string) => Promise<boolean>
+        outdated: (sessionId: string, inputId?: string) => boolean
+        changed: (sessionId: string, inputId?: string) => Promise<boolean>
       }
     | undefined,
   owesWork: (sessionId: string, continuingId: string) => Promise<boolean>,
@@ -126,7 +126,7 @@ export function launchToolsRefreshDue(
   return async (sessionId, continuingId) => {
     let owed: Promise<boolean> | undefined
     const owes = () => (owed ??= owesWork(sessionId, continuingId))
-    const outdated = launchTools?.outdated(sessionId) === true
+    const outdated = launchTools?.outdated(sessionId, continuingId) === true
     const kept = await keptLaunchOutgrown?.(sessionId, outdated, owes)
     if (kept === 'pending') {
       return 'pending'
@@ -136,7 +136,7 @@ export function launchToolsRefreshDue(
       kept !== false &&
       (outgrown || outdated) &&
       !(await owes()) &&
-      (outgrown || (await launchTools?.changed(sessionId)) === true)
+      (outgrown || (await launchTools?.changed(sessionId, continuingId)) === true)
     return due ? 'due' : 'not-due'
   }
 }

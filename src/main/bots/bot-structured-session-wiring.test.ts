@@ -24,6 +24,7 @@ import {
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { retireOutgrownStructuredAgentSessionChild } from '../native-chat/agent-session-wire/recovery/structured-agent-session-outgrown-child'
 import { composeStructuredLaunchRead } from '../runtime/agent-session/launch/structured-agent-launch-composition'
+import { openTestAgentSessionRecordStore } from '../runtime/agent-session/records/agent-session-record-store-test-harness'
 import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import { mintStructuredAgentSessionStartupAttempt } from '../native-chat/agent-session-wire/startup/structured-agent-session-startup-attempt-mint'
 import { applySavedBotUpdate } from './bot-controller-store'
@@ -83,8 +84,13 @@ async function runRetirement(
   return stopped
 }
 
-function makeWiring(getBot: () => Bot, defaultModel?: string) {
+function makeWiring(
+  getBot: () => Bot,
+  defaultModel?: string,
+  recordStore?: () => QueuedMessageTestRig['store'] | null
+) {
   return botStructuredSessionWiring({
+    recordStore,
     store: () => ({
       getBots: () => [getBot()],
       getSettings: () => ({ agentLaunchChoices: { claude: { model: defaultModel } } }),
@@ -175,7 +181,11 @@ describe('botStructuredSessionWiring launch change retirement', () => {
           workspaceId: folderWorkspaceKey(bot.folderWorkspaceId)
         }
       }
-      const first = tools.captureBotLaunchSnapshot?.(record, { model: 'claude-opus' })
+      const firstOptions = { model: 'claude-opus' }
+      const first = tools.captureBotLaunchSnapshot?.(
+        { ...record, options: firstOptions },
+        firstOptions
+      )
       tools.noteLaunched?.(sessionId, 'old', first)
       // Churn exited historical sessions while the original child stays alive.
       for (let n = 0; n <= 2_000; n++) {
@@ -184,9 +194,10 @@ describe('botStructuredSessionWiring launch change retirement', () => {
       }
       bot = { ...bot, launch: undefined, launchRevision: 2 }
       expect(await runRetirement(sessionId, () => tools.changed(sessionId))).toBe(true)
+      const nextOptions = defaultModel ? { model: defaultModel } : undefined
       const next = tools.captureBotLaunchSnapshot?.(
-        { ...record, botLaunchRevision: 2 },
-        defaultModel ? { model: defaultModel } : {}
+        { ...record, options: nextOptions, botLaunchRevision: 2 },
+        nextOptions
       )
       tools.noteLaunched?.(sessionId, 'replacement', next)
       tools.releaseLaunchGeneration?.(sessionId, 'old')
@@ -229,7 +240,10 @@ describe('botStructuredSessionWiring launch change retirement', () => {
       }
       const startupOptions = { model: 'claude-opus', effort: 'high' }
       bot = { ...bot, launch, launchRevision: 2 }
-      const inFlight = tools.captureBotLaunchSnapshot?.(record, startupOptions)
+      const inFlight = tools.captureBotLaunchSnapshot?.(
+        { ...record, options: startupOptions },
+        startupOptions
+      )
       tools.noteLaunched?.(sessionId, 'in-flight', inFlight)
       expect(await runRetirement(sessionId, () => tools.changed(sessionId))).toBe(true)
 
@@ -238,7 +252,7 @@ describe('botStructuredSessionWiring launch change retirement', () => {
 
       bot = { ...bot, launch, launchRevision: 4 }
       const next = tools.captureBotLaunchSnapshot?.(
-        { ...record, botLaunchRevision: 4 },
+        { ...record, options: replacement, botLaunchRevision: 4 },
         replacement
       )
       expect(next?.appliedRevision).toBe(4)
@@ -480,74 +494,196 @@ describe('botStructuredSessionWiring launch change retirement', () => {
     await current.settleAccepted(turn3.id, 'turn3-done')
   })
 
-  it('delivers a preexisting queued turn exactly once when the MCP epoch and bot launch both change', async () => {
-    let bot = makeTestBot({
-      id: 'bot-mcp-edit',
-      agent: 'claude',
-      folderWorkspaceId: 'home-mcp-edit',
-      launch: { model: 'claude-sonnet-4-5' }
-    })
-    const home = folderWorkspaceKey(bot.folderWorkspaceId)
-    const launchedTools = createSessionLaunchedToolsStore()
-    const launchTools = createBotLaunchSessionTracker(
-      () => bot,
-      () => bot
-    ).launchTools(launchedTools, () => null)
-    const current = await createQueuedMessageTestRig({
-      agent: 'claude',
-      restartable: true,
-      location: { ...HOST_TEST_LOCATION, workspaceId: home, workspaceKind: 'folder' },
-      attach: { options: { model: 'claude-sonnet-4-5', permissionMode: 'auto' } },
-      hostDeps: { launchTools },
-      wrapAdapter: (scripted) => ({
-        ...scripted,
-        open: async (input) => {
-          const opened = await scripted.open(input)
-          launchedTools.set(input.sessionId, {
-            bot: {
-              folder: home,
-              revision: await currentBotToolsRevision(home),
-              epoch: botToolsEpoch(home)
-            },
-            host: null
-          })
-          return opened
-        }
+  it.each([{ model: 'claude-sonnet-4-6' }, null])(
+    'uses a deferred bot launch change on the first send (%j)',
+    async (launch) => {
+      const oldOptions = { model: 'claude-opus-4-6' }
+      let bot = makeTestBot({ agent: 'claude', launch: oldOptions, launchRevision: 1 })
+      const wiring = makeWiring(
+        () => bot,
+        undefined,
+        () => rig?.store ?? null
+      )
+      const acquisitions: (Readonly<Record<string, string>> | undefined)[] = []
+      const current = await createQueuedMessageTestRig({
+        agent: 'claude',
+        restartable: true,
+        location: {
+          ...HOST_TEST_LOCATION,
+          workspaceId: folderWorkspaceKey(bot.folderWorkspaceId),
+          workspaceKind: 'folder'
+        },
+        attach: { options: { ...oldOptions, permissionMode: 'auto' }, botLaunchRevision: 1 },
+        hostDeps: {
+          launchTools: wiring.launchTools,
+          reconcileBotSessionLaunch: wiring.reconcileBotSessionLaunch
+        },
+        wrapAdapter: (scripted) => ({
+          ...scripted,
+          acquire: async (input) => {
+            acquisitions.push(input.options)
+            return scripted.acquire(input)
+          }
+        })
       })
-    })
-    rig = current
-    const active = await current.workingSend()
-    const queued = current.send('Already queued before the edit', 'queue-if-active', {
-      carried: { model: 'claude-sonnet-4-5' }
-    })
-    expect(await queued.result).toMatchObject({ ok: true })
-    advanceBotToolsEpoch(home)
-    await updateBot(
-      { botId: bot.id, updates: { launch: { model: 'claude-opus-4-6' } } },
-      makeUpdateBotContext(
+      rig = current
+      const first = await current.workingSend()
+      expect(acquisitions[0]?.model).toBe(oldOptions.model)
+      await current.settleAccepted(first, 'before-deferred-edit')
+      const context = makeUpdateBotContext(
         () => bot,
         (next) => {
           bot = next
         },
         current.store
       )
-    )
-    expect(await launchTools.hostChanges?.(HOST_TEST_SESSION)).toEqual(new Map())
-    await current.settleAccepted(active, 'first-done')
-    await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(2))
-    const handoff = await current.handoffId(queued.id)
-    expect(current.dispatch.mock.calls[1]?.[0]).toMatchObject({
-      clientMessageId: handoff,
-      executionOptions: { model: 'claude-sonnet-4-5' }
-    })
-    expect(current.starts).toHaveBeenCalledTimes(2)
-    await current.settleAccepted(handoff, 'queued-done')
-    const next = current.send('Composed after the edit')
-    expect(await next.result).toMatchObject({ ok: true })
-    await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(3))
-    expect(current.starts).toHaveBeenCalledTimes(2)
-    await current.settleAccepted(next.id, 'next-done')
-  })
+      vi.spyOn(context.runtime, 'listWorkspaceStructuredSessions').mockRejectedValueOnce(
+        new Error('enumeration unavailable')
+      )
+      await updateBot({ botId: bot.id, updates: { launch } }, context)
+      const readRecord = () => current.store.getRecord(HOST_TEST_SESSION)
+      expect(readRecord()).toMatchObject({ options: oldOptions, botLaunchRevision: 1 })
+
+      const second = current.send('First send after the deferred edit')
+      expect(await second.result).toMatchObject({ ok: true })
+      await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(2))
+      expect(current.dispatch.mock.calls[1]?.[0].clientMessageId).toBe(second.id)
+      expect(current.dispatch.mock.calls[1]?.[0].executionOptions?.model).toBe(launch?.model)
+      expect(acquisitions[1]?.model).toBe(launch?.model)
+      await current.settleAccepted(second.id, 'after-deferred-edit')
+
+      const third = current.send('Next send reuses the replacement child', undefined, {
+        fence: readRecord()!.lease.runtimeFence
+      })
+      expect(await third.result).toMatchObject({ ok: true })
+      await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(3))
+      expect(current.dispatch.mock.calls[2]?.[0].clientMessageId).toBe(third.id)
+      expect(current.dispatch.mock.calls[2]?.[0].executionOptions?.model).toBe(launch?.model)
+      await current.settleAccepted(third.id, 'warm-after-deferred-edit')
+      expect(current.starts).toHaveBeenCalledTimes(2)
+      const observed = await openTestAgentSessionRecordStore(current.root, { mode: 'observe' })
+      const persisted = observed.getRecord(HOST_TEST_SESSION)
+      expect(persisted?.botLaunchRevision).toBe(2)
+      expect(launch ? persisted?.options?.model : persisted?.options).toBe(launch?.model)
+    }
+  )
+
+  it.each(['model', 'Fast mode'] as const)(
+    'delivers an already queued turn once across an MCP edit and a %s change',
+    async (changeKind) => {
+      const model = 'claude-sonnet-4-5'
+      const nextModel = changeKind === 'model' ? 'claude-opus-4-6' : model
+      const fastMode = changeKind === 'Fast mode' ? 'true' : 'false'
+      const options = { model, fastMode }
+      const acquisitions: (Readonly<Record<string, string>> | undefined)[] = []
+      let bot = makeTestBot({
+        id: 'bot-mcp-edit',
+        agent: 'claude',
+        folderWorkspaceId: 'home-mcp-edit',
+        launch: { model, options: { fastMode } },
+        launchRevision: 1
+      })
+      const home = folderWorkspaceKey(bot.folderWorkspaceId)
+      const wiring = makeWiring(
+        () => bot,
+        undefined,
+        () => rig?.store ?? null
+      )
+      const launchedTools = createSessionLaunchedToolsStore()
+      const launchTools = createBotLaunchSessionTracker(
+        () => bot,
+        () => bot
+      ).launchTools(launchedTools, () => null)
+      const current = await createQueuedMessageTestRig({
+        agent: 'claude',
+        restartable: true,
+        location: { ...HOST_TEST_LOCATION, workspaceId: home, workspaceKind: 'folder' },
+        attach: { options: { ...options, permissionMode: 'auto' }, botLaunchRevision: 1 },
+        hostDeps: { launchTools, reconcileBotSessionLaunch: wiring.reconcileBotSessionLaunch },
+        wrapAdapter: (scripted) => ({
+          ...scripted,
+          acquire: async (input) => {
+            acquisitions.push(input.options)
+            return scripted.acquire(input)
+          },
+          open: async (input) => {
+            const opened = await scripted.open(input)
+            launchedTools.set(input.sessionId, {
+              bot: {
+                folder: home,
+                revision: await currentBotToolsRevision(home),
+                epoch: botToolsEpoch(home)
+              },
+              host: null
+            })
+            return opened
+          }
+        })
+      })
+      rig = current
+      const active = await current.workingSend()
+      const queued = current.send('Already queued before the edit', 'queue-if-active', {
+        carried: options
+      })
+      expect(await queued.result).toMatchObject({ ok: true })
+      advanceBotToolsEpoch(home)
+      await updateBot(
+        {
+          botId: bot.id,
+          updates: { launch: { model: nextModel, options: { fastMode: 'false' } } }
+        },
+        makeUpdateBotContext(
+          () => bot,
+          (next) => {
+            bot = next
+          },
+          current.store
+        )
+      )
+      expect(await launchTools.hostChanges?.(HOST_TEST_SESSION)).toEqual(new Map())
+      await current.settleAccepted(active, 'first-done')
+      await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(2))
+      const handoff = await current.handoffId(queued.id)
+      expect(current.dispatch.mock.calls[1]?.[0]).toMatchObject({
+        clientMessageId: handoff,
+        executionOptions: options
+      })
+      expect(current.starts).toHaveBeenCalledTimes(2)
+      expect(acquisitions[1]).toMatchObject(options)
+      await current.settleAccepted(handoff, 'queued-done')
+      const readRecord = () => current.store.getRecord(HOST_TEST_SESSION)!
+      const next = current.send('Composed after the edit', undefined, {
+        fence: readRecord().lease.runtimeFence
+      })
+      expect(await next.result).toMatchObject({ ok: true })
+      await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(3))
+      const newOptions = { model: nextModel, fastMode: 'false' }
+      expect(current.dispatch.mock.calls[2]?.[0]).toMatchObject({
+        clientMessageId: next.id,
+        executionOptions: newOptions
+      })
+      expect(current.starts).toHaveBeenCalledTimes(3)
+      expect(acquisitions[2]).toMatchObject(newOptions)
+      await current.settleAccepted(next.id, 'next-done')
+
+      const warm = current.send('Warm after the edit', undefined, {
+        fence: readRecord().lease.runtimeFence
+      })
+      expect(await warm.result).toMatchObject({ ok: true })
+      await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(4))
+      expect(current.dispatch.mock.calls[3]?.[0]).toMatchObject({
+        clientMessageId: warm.id,
+        executionOptions: newOptions
+      })
+      await current.settleAccepted(warm.id, 'warm-done')
+      expect(current.starts).toHaveBeenCalledTimes(3)
+      const observed = await openTestAgentSessionRecordStore(current.root, { mode: 'observe' })
+      expect(observed.getRecord(HOST_TEST_SESSION)).toMatchObject({
+        botLaunchRevision: 2,
+        options: newOptions
+      })
+    }
+  )
 
   it('does not refresh the launch snapshot when child acquisition fails before publish', async () => {
     let bot = makeTestBot({
