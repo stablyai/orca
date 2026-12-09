@@ -8,6 +8,7 @@ import { splitWorktreeId } from '../../../../shared/worktree/id'
 import type { GitPushTarget, GitWorktreeInfo } from '../../../../shared/worktree/types'
 import type { AcceptedCheckoutGuard } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import type { WorktreeRemovalRepoOwner } from '../../../workspaces/removal/worktree-removal-repo-owner'
+import type { VerifiedMergedBranchHead } from '../../../git/worktrees/worktree-operation-options'
 import type { ResolvedWorktree } from './runtime-worktree-path-identity'
 
 export function worktreeRemovalTargetHost(
@@ -51,6 +52,8 @@ export type RemoveManagedWorktreeOptions = {
   archive?: { markArchived: (worktree: GitWorktreeInfo) => Promise<void> }
   /** Only unregister a freshly verified absent prunable checkout; keep if a directory reappeared. */
   requireMissingCheckout?: boolean
+  /** Verified merged review head from automatic cleanup; branch deleted only if live ref matches. */
+  verifiedMergedBranch?: VerifiedMergedBranchHead
 }
 
 export function getRuntimeWorktreeRemovalOptionsKey(
@@ -63,6 +66,7 @@ export function getRuntimeWorktreeRemovalOptionsKey(
     | 'deleteBranch'
     | 'archive'
     | 'requireMissingCheckout'
+    | 'verifiedMergedBranch'
   >
 ): string {
   // Forced retries must not coalesce onto an attempt refusing unverified PTY stop.
@@ -77,7 +81,10 @@ export function getRuntimeWorktreeRemovalOptionsKey(
         ? 'delete-branch'
         : 'keep-branch'
   const missingKey = options.requireMissingCheckout ? ':require-missing' : ''
-  const removalKey = `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${branchKey}${missingKey}`
+  const mergedKey = options.verifiedMergedBranch
+    ? `:merged=${options.verifiedMergedBranch.branchName}@${options.verifiedMergedBranch.headOid}`
+    : ''
+  const removalKey = `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${branchKey}${missingKey}${mergedKey}`
   // An archive keeps the metadata a plain delete purges; they must never share one reply.
   return options.archive ? `archive:${removalKey}` : removalKey
 }

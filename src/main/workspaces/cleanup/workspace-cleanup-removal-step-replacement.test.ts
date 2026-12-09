@@ -82,8 +82,10 @@ it('reports replacementCheckoutAtPath as failed instead of removed in automatic 
     removals: [{ workspace, ref, reason: 'merged' }],
     now: () => 1_800_000_000_000,
     readAutomationIndex: () => ({
+      status: 'ok',
       automationsById: new Map(),
       getRun: () => undefined,
+      readRun: () => ({ status: 'ok', run: undefined }),
       recurringTargetWorktreeIds: new Set()
     })
   })

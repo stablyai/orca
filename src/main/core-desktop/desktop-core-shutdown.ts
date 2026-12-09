@@ -140,6 +140,7 @@ export function beginDesktopCoreShutdown(
     }
   )
   core.desktopPushService?.stop()
+  core.rateLimits?.stop()
   native.afterPushStopped()
   const { pluginHostShutdown, codexBackfillRecoveryShutdown, structuredAgentSessionShutdown } =
     stopPluginsAndSessions(core, trigger)
@@ -165,7 +166,7 @@ export function beginDesktopCoreShutdown(
         )
       : Promise.resolve()
   const statsFlush = core.stats?.flushAsync() ?? Promise.resolve()
-  // The connector was fenced at before-quit; its last turn ends and memory history rows land now.
+  // The connector is fenced; previously queued turn ends and memory history rows land now.
   const connectorTurnEndsFlush = ConnectorTurnEvents.settled()
   const botMemoryHistoryFlush = runtime?.bots.memory.historySettled() ?? Promise.resolve()
   // Which Slack drawing each bot shows, unsaved after a failed write: one bounded last try.

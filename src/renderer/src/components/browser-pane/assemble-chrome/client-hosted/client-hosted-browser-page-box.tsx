@@ -120,17 +120,24 @@ export function useClientHostedBrowserPageViewport(
 export function ClientHostedBrowserPageBox({
   scrollerRef,
   contentRef,
+  elevated = false,
   children
 }: {
   scrollerRef: RefObject<HTMLDivElement | null>
   contentRef: RefObject<HTMLDivElement | null>
+  /** Lift above the body-mounted webview host while an in-box drawing overlay owns pointer input. */
+  elevated?: boolean
   children?: ReactNode
 }): React.JSX.Element {
   return (
     <div
       ref={scrollerRef}
       data-browser-page-scroller=""
-      className="scrollbar-sleek absolute inset-0 overflow-hidden"
+      className={
+        elevated
+          ? 'scrollbar-sleek absolute inset-0 z-[5] isolate overflow-hidden'
+          : 'scrollbar-sleek absolute inset-0 isolate overflow-hidden'
+      }
     >
       <div ref={contentRef} className="relative mx-auto">
         {children}

@@ -105,6 +105,8 @@ export type WorkspaceCleanupPreviewRow = WorkspaceCleanupWorkspaceRef &
   WorkspaceCleanupRowDetails & {
     evaluation: WorkspaceCleanupEvaluation
     sizeBytes?: number
+    /** Shared folder group key when pinning this workspace also holds sibling preview rows. */
+    folderKey?: string
   }
 
 export type WorkspaceCleanupPreview = {

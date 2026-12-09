@@ -81,6 +81,10 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
     sessionId: string,
     operation: () => Promise<T>
   ): Promise<T>
+  protected abstract completeShutdownWithHistoryLock(
+    id: string,
+    opts: { keepHistory?: boolean }
+  ): Promise<void>
   protected abstract reconnectAfterWriteFailure(): void
   protected abstract checkpointSessions(
     sessionIds: Iterable<string>,

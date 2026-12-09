@@ -1,8 +1,9 @@
 // The user's own agent CLI on this host, as a new chat finds it; never Orca's copy.
 
-import { realpath } from 'node:fs/promises'
+import { readFile, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { delimiter, isAbsolute, join } from 'node:path'
+import { delimiter, isAbsolute, join, win32 } from 'node:path'
+import { parseWindowsCmdShim } from '@orca/process-host/windows-cmd-shim-resolution'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
 import { hasExplicitTuiLaunchCommand } from '../../shared/agent-launch/startup/tui-agent-launch-command-override'
@@ -32,6 +33,19 @@ export type OwnAgentCli = {
 // A WSL host can't run a Windows-drive copy, so it isn't the user's own install there.
 const WINDOWS_DRIVE_MOUNT = /^\/mnt\/[a-z]\//i
 
+// A package manager's .cmd shim names the file it runs; a hand-written wrapper is the installed file itself.
+async function installedFile(program: string): Promise<string | null> {
+  const realPath = await realpath(program).catch(() => null)
+  if (!realPath || !/\.cmd$/i.test(realPath)) {
+    return realPath
+  }
+  const shim = parseWindowsCmdShim(await readFile(realPath, 'utf8').catch(() => ''))
+  if (!shim) {
+    return realPath
+  }
+  return win32.resolve(win32.dirname(realPath), shim.kind === 'node' ? shim.script : shim.target)
+}
+
 export async function findOwnAgentCli(
   agent: AgentCliUpdateAgent,
   settings: AgentCliUpdateSettings
@@ -59,7 +73,7 @@ export async function findOwnAgentCli(
   if (!isAbsolute(program) || WINDOWS_DRIVE_MOUNT.test(program)) {
     return null
   }
-  const realPath = await realpath(program).catch(() => null)
+  const realPath = await installedFile(program)
   // Orca's own copies live in its data folder and update without asking.
   if (
     !realPath ||

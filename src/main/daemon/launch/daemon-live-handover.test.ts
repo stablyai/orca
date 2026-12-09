@@ -4,7 +4,9 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resolveRustPtyHostBinary } from '../../pty/rust-pty-host/rust-pty-binary-path'
 import {
+  adoptSharedRustPtyHostClient,
   configureDetachedRustPtyHost,
+  getSharedRustPtyHostClient,
   shutdownSharedRustPtyHostClient
 } from '../../pty/rust-pty-host/pty-backend'
 import {
@@ -189,6 +191,7 @@ describe.skipIf(process.platform === 'win32')(
       const sock69 = join(dir, 'daemon-v69.sock')
       const tok69 = join(dir, 'daemon-v69.token')
       const pid69 = join(dir, 'daemon-v69.pid')
+      await writeFile(pid69, JSON.stringify({ pid: process.pid }))
 
       const startTestDaemon = async (
         socketPath: string,
@@ -254,10 +257,38 @@ describe.skipIf(process.platform === 'win32')(
       await vi.waitFor(() => expect(outputA).toContain('BEFORE_HANDOVER_MARKER'), {
         timeout: 5_000
       })
+      // 0) Abandoned export: if the updater disconnects after export without importing,
+      // the incumbent automatically aborts, resumes output, and accepts new work.
+      const abandonedUpdater = new DaemonClient({
+        socketPath: sock69,
+        tokenPath: tok69,
+        protocolVersion: 69
+      })
+      await abandonedUpdater.ensureConnectedWithin(3_000)
+      const abandonedExport = await abandonedUpdater.request<{
+        ok: boolean
+        bundlePath?: string
+      }>('exportHandoverState', undefined, 5_000)
+      expect(abandonedExport.ok).toBe(true)
+      abandonedUpdater.disconnect()
+      await vi.waitFor(
+        async () => {
+          await clientA.request('write', {
+            sessionId: 'sess-handover-1',
+            data: 'echo "AFTER_ABANDONED_EXPORT"\n'
+          })
+          expect(outputA).toContain('AFTER_ABANDONED_EXPORT')
+        },
+        { timeout: 5_000 }
+      )
+      if (abandonedExport.bundlePath) {
+        await rm(abandonedExport.bundlePath, { force: true })
+      }
       clientA.disconnect()
 
-      // 1) Same-protocol handover: daemonA (v69) -> daemonB (v69) + atomic rebind onto canonical sock69.
-      let daemonB: DaemonServer | undefined
+      // 1) Same-protocol handover: declined on both Linux and macOS.
+      const staged: { server: DaemonServer | null } = { server: null }
+      let launchStagedCalls = 0
       const handleB = await trySameProtocolDaemonHandover({
         runtimeDir: dir,
         socketPath: sock69,
@@ -265,39 +296,23 @@ describe.skipIf(process.platform === 'win32')(
         pidPath: pid69,
         protocolVersion: 69,
         launchStaged: async (stagingSocket, stagingToken) => {
-          const started = await startTestDaemon(stagingSocket, stagingToken, 69)
-          daemonB = started
-          return { shutdown: () => started.shutdown() }
+          launchStagedCalls += 1
+          staged.server = await startTestDaemon(stagingSocket, stagingToken, 69)
+          return {
+            socketPath: stagingSocket,
+            tokenPath: stagingToken,
+            shutdown: async () => {
+              await staged.server?.shutdown()
+            },
+            isAlive: () => true
+          }
         }
       })
-      expect(handleB).toBeTruthy()
-      expect(daemonA.host.listSessions()).toHaveLength(0)
+      expect(handleB).toBeNull()
+      expect(launchStagedCalls).toBe(0)
+      expect(daemonA.host.listSessions()).toHaveLength(1)
 
-      // Verify canonical v69 socket now serves the exact same shell + scrollback + incarnationId.
-      const clientB = new DaemonClient({
-        socketPath: sock69,
-        tokenPath: tok69,
-        protocolVersion: 69
-      })
-      await clientB.ensureConnectedWithin(3_000)
-      const listedB = await clientB.request<{
-        sessions: { sessionId: string; pid: number; incarnationId: string; isAlive: boolean }[]
-      }>('listSessions', undefined)
-      expect(listedB.sessions).toHaveLength(1)
-      expect(listedB.sessions[0].pid).toBe(originalPid)
-      expect(listedB.sessions[0].incarnationId).toBe(originalIncarnation)
-      expect(listedB.sessions[0].isAlive).toBe(true)
-
-      const snapB = await clientB.request<{ snapshot: { snapshotAnsi?: string } | null }>(
-        'getSnapshot',
-        {
-          sessionId: 'sess-handover-1'
-        }
-      )
-      expect(snapB.snapshot?.snapshotAnsi).toContain('BEFORE_HANDOVER_MARKER')
-      clientB.disconnect()
-
-      // 2) Cross-protocol handover: daemonB (v69) -> daemonC (v70).
+      // 2) Cross-protocol handover: succeeds on both Linux and macOS.
       const sock70 = join(dir, 'daemon-v70.sock')
       const tok70 = join(dir, 'daemon-v70.token')
       const daemonC = await startTestDaemon(sock70, tok70, 70)
@@ -306,8 +321,8 @@ describe.skipIf(process.platform === 'win32')(
         legacy: { protocolVersion: 69, socketPath: sock69, tokenPath: tok69, pidPath: pid69 },
         current: { protocolVersion: 70, socketPath: sock70, tokenPath: tok70 }
       })
-      expect(migrated).toBe(true)
 
+      expect(migrated).toBe(true)
       const clientC = new DaemonClient({
         socketPath: sock70,
         tokenPath: tok70,
@@ -334,7 +349,6 @@ describe.skipIf(process.platform === 'win32')(
       expect(reattached.incarnationId).toBe(originalIncarnation)
       expect(reattached.snapshot?.snapshotAnsi).toContain('BEFORE_HANDOVER_MARKER')
 
-      // Confirm the exact shell process is still interactive and kept its env across BOTH handovers!
       await clientC.request('write', {
         sessionId: 'sess-handover-1',
         data: 'echo "AFTER_BOTH=$SURVIVED_UPGRADE"\n'
@@ -342,14 +356,80 @@ describe.skipIf(process.platform === 'win32')(
       await vi.waitFor(() => expect(outputC).toContain('AFTER_BOTH=yes_v69_to_v70'), {
         timeout: 5_000
       })
-
-      // Cleanly kill shell and tear down daemonC + detached Rust host.
       await clientC.request('kill', { sessionId: 'sess-handover-1' })
       clientC.disconnect()
+
       await daemonC.shutdown()
-      await daemonB?.shutdown().catch(() => {})
+      await staged.server?.shutdown().catch(() => {})
       await daemonA.shutdown().catch(() => {})
-      handleB?.releaseAdoptionLease?.()
+    })
+
+    it('falls back to a private Rust PTY host when the detached controller is already owned', async () => {
+      const bin = await resolveRustPtyHostBinary()
+      if (!bin) {
+        return
+      }
+      const dir = await mkdtemp(join(tmpdir(), 'orca-rpty-busy-'))
+      tempDirs.push(dir)
+      const endpoint = resolveDetachedRustPtyHostEndpoint(dir)
+      await ensureDetachedRustPtyHostServer(endpoint, bin, { idleTimeoutMs: 5_000 })
+
+      const incumbent = await RustPtyHostClient.connectDetached({
+        endpoint,
+        binaryPath: bin,
+        claimController: false,
+        onClosed: () => {}
+      })
+      try {
+        configureDetachedRustPtyHost(dir)
+        const fallback = await getSharedRustPtyHostClient()
+        expect(fallback).toBeTruthy()
+        expect(fallback?.isDetachedHost).toBe(false)
+        expect(await fallback?.ping(3_000)).toBe(true)
+        await expect(adoptSharedRustPtyHostClient(endpoint)).rejects.toThrow(
+          /private host is active/
+        )
+        expect(await fallback?.ping(3_000)).toBe(true)
+      } finally {
+        await shutdownSharedRustPtyHostClient({ forceKill: true })
+        await incumbent.shutdownIfIdle().catch(() => {})
+        await incumbent.detach().catch(() => {})
+      }
+    })
+
+    it('clears the host-bound slice before returning fallback when the host closes during controller prep', async () => {
+      const bin = await resolveRustPtyHostBinary()
+      if (!bin) {
+        return
+      }
+      const dir = await mkdtemp(join(tmpdir(), 'orca-rpty-close-prep-'))
+      tempDirs.push(dir)
+      let selectedSlice: string | null = null
+      let killedDuringPrep = false
+      configureDetachedRustPtyHost(dir, {
+        onControllerChange: async ({ hostPid }) => {
+          if (hostPid !== null) {
+            selectedSlice = 'host-bound-slice'
+            if (!killedDuringPrep) {
+              killedDuringPrep = true
+              process.kill(hostPid, 'SIGKILL')
+              await vi.waitFor(() => expect(() => process.kill(hostPid, 0)).toThrow(), {
+                timeout: 5_000
+              })
+            }
+            return
+          }
+          selectedSlice = null
+        }
+      })
+      try {
+        const client = await getSharedRustPtyHostClient()
+        expect(client).toBeNull()
+        expect(killedDuringPrep).toBe(true)
+        expect(selectedSlice).toBeNull()
+      } finally {
+        await shutdownSharedRustPtyHostClient({ forceKill: true })
+      }
     })
   }
 )

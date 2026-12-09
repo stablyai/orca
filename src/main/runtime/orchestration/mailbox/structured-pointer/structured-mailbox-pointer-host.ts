@@ -21,6 +21,7 @@ import type { StructuredSendAnswer as StructuredMailSendState } from '../../../.
 import { structuredAgentSessionPayloadFingerprint } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { mintAgentSessionOperationId } from './structured-pointer-operation-id'
 import { failureHoldsMail } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-pause'
+import { isUnsettledQueuedMessage } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-table'
 import type { StructuredSessionGateFacts } from './structured-session-pointer-delivery'
 import {
   sendAgentTurn,
@@ -180,6 +181,17 @@ export function createStructuredMailboxPointerHost(
       }
       const fence = host.deps.store.getConversation(sessionId)?.currentFence
       if (fence === undefined) {
+        return { kind: 'unreadable' }
+      }
+      // A dispatched or withdrawn card's delete only writes a no-op receipt. A missing card may
+      // still be admitting in the session lane, so its delete stays queued behind it.
+      try {
+        const { journal } = await host.conversation(sessionId)
+        const card = await journal.queuedMessages.get(operationId)
+        if (card && !isUnsettledQueuedMessage(card)) {
+          return await observeMailSend(sessionId, operationId)
+        }
+      } catch {
         return { kind: 'unreadable' }
       }
       const fields = { messageId: operationId }

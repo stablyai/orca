@@ -31,10 +31,7 @@ import { withKeepOpenDefault } from './start/worker-keep-open-default'
 import { withRetryWorkerLaunchDefaults } from './start/worker-retry-launch-defaults'
 import type { WorkerStartInput } from './start/worker-start-input'
 import { withTerminalUsage } from './start/worker-start-terminal-usage'
-import {
-  receivingSidePermission,
-  snapshotCoordinatorChatPermission
-} from './start/worker-chat-permission'
+import { snapshotCoordinatorChatPermission } from './start/worker-chat-permission'
 import { prepareWorkerQuestionLink } from './start/worker-question-link'
 
 type WorkerStartContext = Pick<RpcContext, 'runtime' | 'orchestrationMutation' | 'callerScope'> &
@@ -82,7 +79,7 @@ export async function startWorker(
   const parentPermission =
     startParams.on || startParams.terminal
       ? undefined
-      : await snapshotCoordinatorChatPermission(orchestrationCaller, runtime, startParams)
+      : snapshotCoordinatorChatPermission(orchestrationCaller)
   const checked =
     startParams.origin !== undefined
       ? await checkedWorkerOrigin(startParams.origin, ctx, startFollowUp?.of)
@@ -134,7 +131,7 @@ export async function startWorker(
     existingTask,
     orchestrationMutation,
     mode,
-    parentPermission: receivingSidePermission(orchestrationCaller, chatLineage, parentPermission),
+    parentPermission,
     chatLineage,
     helperCreator,
     followUp

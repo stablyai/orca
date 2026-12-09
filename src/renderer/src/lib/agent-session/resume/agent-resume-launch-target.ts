@@ -5,6 +5,7 @@ import {
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
 import { REMOTE_RUNTIME_PTY_HONOURS_TAB_SHELL_OVERRIDE } from '@/components/terminal-pane/pty-transport/remote-runtime/remote-runtime-pty-shell'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { relayedWslHostPlatform } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 import { isWindowsAbsolutePathLike } from '../../../../../shared/file-access/cross-platform-path'
@@ -76,12 +77,16 @@ function lastRuntimeHostStatus(statuses: RuntimeStatuses, executionHostId: strin
     : null
 }
 
-/** OS a paired Orca server last reported, for `runtime:` hosts only. */
+/** OS a paired Orca server last reported, for `runtime:` hosts only (a relayed WSL host's is Linux). */
 export function resolveRuntimeHostReportedPlatform(
   statuses: RuntimeStatuses,
   executionHostId: string | null
 ): NodeJS.Platform | null {
-  return lastRuntimeHostStatus(statuses, executionHostId)?.hostPlatform ?? null
+  const host = parseExecutionHostId(executionHostId)
+  return (
+    lastRuntimeHostStatus(statuses, executionHostId)?.hostPlatform ??
+    (host?.kind === 'runtime' ? relayedWslHostPlatform(host.environmentId) : null)
+  )
 }
 
 /** The Windows shell a paired Orca server last reported for its terminals, for `runtime:` hosts only. */

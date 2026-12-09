@@ -271,8 +271,10 @@ export function setNativeChatComposerTargetSelection(
   const now = Date.now()
   const replacesRecentPick =
     Boolean(records.get(currentDraftScope(scopeKey))?.targetSelection) &&
-    now - (lastPickAt.get(scopeKey) ?? -Infinity) < PICK_COALESCE_MS
-  lastPickAt.set(scopeKey, now)
+    lastPick?.scopeKey === scopeKey &&
+    now - lastPick.at < PICK_COALESCE_MS
+  // One slot: only the latest pick can be coalesced, and after a clear there is none to replace.
+  lastPick = targetSelection ? { scopeKey, at: now } : null
   updateNativeChatComposerDraft(
     scopeKey,
     { targetSelection },
@@ -282,4 +284,4 @@ export function setNativeChatComposerTargetSelection(
 }
 
 const PICK_COALESCE_MS = 1000
-const lastPickAt = new Map<string, number>()
+let lastPick: { scopeKey: string; at: number } | null = null

@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import { recordSocketDeadlineAppState } from '../connection/socket-deadline-clock'
 import {
   RPC_RECONNECT_ATTEMPT_LIMIT,
   RpcClientReconnectSchedule
@@ -77,6 +78,36 @@ it('uses a fixed network-hint window and advances cold Tailscale hosts to dorman
     expect(reconnect.getAttempt()).toBe(RPC_RECONNECT_ATTEMPT_LIMIT)
     expect(reconnect.canRetryFromHint('network-change', 0)).toBe(false)
   } finally {
+    reconnect.cancel()
+    vi.useRealTimers()
+  }
+})
+
+it('pauses reconnect dials while backgrounded without spinning timers and redials on app-resume', () => {
+  vi.useFakeTimers()
+  const openConnection = vi.fn()
+  const reconnect = new RpcClientReconnectSchedule({
+    tailnetEndpoint: false,
+    previouslyConnected: true,
+    openConnection,
+    rejectConnectWaiters: () => {},
+    emitLog: () => {}
+  })
+  try {
+    recordSocketDeadlineAppState('background')
+    reconnect.schedule()
+    expect(vi.getTimerCount()).toBe(0)
+    vi.advanceTimersByTime(60_000)
+    expect(openConnection).not.toHaveBeenCalled()
+    expect(reconnect.getAttempt()).toBe(0)
+
+    recordSocketDeadlineAppState('active')
+    reconnect.noteAppResume(true)
+    reconnect.redialNow('app-resume', false)
+    expect(openConnection).toHaveBeenCalledTimes(1)
+    expect(reconnect.getAttempt()).toBe(0)
+  } finally {
+    recordSocketDeadlineAppState('active')
     reconnect.cancel()
     vi.useRealTimers()
   }

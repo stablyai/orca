@@ -54,8 +54,8 @@ export async function startPluginWorker(
     cwd: dirname(process.execPath),
     // Scrub shell-exported secrets; ELECTRON_RUN_AS_NODE runs the Electron binary as Node.
     env: pluginWorkerEnv(),
-    // Parent inspector/loader flags must not execute inside third-party workers.
-    execArgv: [],
+    // Parent inspector/loader flags must not execute inside third-party workers; cap V8 nursery per plugin.
+    execArgv: ['--max-semi-space-size=4'],
     // Default JSON serialization rejects supported structured-clone payloads (BigInt, cycles, maps).
     serialization: 'advanced',
     stdio: ['ignore', 'pipe', 'pipe', 'ipc']

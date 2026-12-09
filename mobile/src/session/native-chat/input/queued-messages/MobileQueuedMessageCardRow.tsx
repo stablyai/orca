@@ -10,6 +10,7 @@ import {
   Send,
   SquareTerminal
 } from 'lucide-react-native'
+import { isTuiAgent } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-config'
 import { queuedMessageCardSendNowAction } from '../../../../../../src/shared/agent-session/view/queued-message-send-now-action'
 import { resolveBotItemOwnerName } from '../../../../../../src/shared/bots/bot-item-owner'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -183,13 +184,22 @@ function QueuedMessageCardContents({
             onToggle={onToggleExpanded}
           />
           {card.caption && !returned ? (
-            <Text style={styles.caption} numberOfLines={2}>
-              {card.caption}
-            </Text>
+            card.switchesTo && card.hold !== 'paused' && isTuiAgent(card.switchesTo) ? (
+              <View style={styles.metaLine}>
+                <MobileAgentIcon agentId={card.switchesTo} size={12} />
+                <Text style={styles.caption} numberOfLines={2}>
+                  {card.caption}
+                </Text>
+              </View>
+            ) : (
+              <Text style={styles.caption} numberOfLines={2}>
+                {card.caption}
+              </Text>
+            )
           ) : null}
         </View>
         <View style={styles.iconColumns}>
-          {card.waitsForAgent ? null : (
+          {card.waitsForAgent || sendNow === null ? null : (
             <MobilePendingButton
               label={
                 interrupts

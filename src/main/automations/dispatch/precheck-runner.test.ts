@@ -1,17 +1,20 @@
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
 import type * as ChildProcessModule from 'node:child_process'
-import { once } from 'node:events'
+import { EventEmitter, once } from 'node:events'
 import { afterEach, expect, it, vi } from 'vitest'
 import {
   childProcessHasExited,
   processGroupExists
 } from '@orca/process-host/process-tree-termination'
+import { getSshConnectionManager } from '../../ssh/targets/ssh-target-registry'
 import { runAutomationPrecheck } from './precheck-runner'
 
 vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof ChildProcessModule>()
   return { ...actual, spawn: vi.fn(actual.spawn) }
 })
+
+vi.mock('../../ssh/targets/ssh-target-registry', () => ({ getSshConnectionManager: vi.fn() }))
 
 const { spawn: realSpawn } = await vi.importActual<typeof ChildProcessModule>('node:child_process')
 const originalPlatform = process.platform
@@ -170,3 +173,33 @@ it.skipIf(process.platform === 'win32')(
     })
   }
 )
+
+it('keeps UTF-8 characters that SSH packets split', async () => {
+  const channel = Object.assign(new EventEmitter(), { stderr: new EventEmitter(), close: vi.fn() })
+  const connection = {
+    getState: () => ({ status: 'connected' }),
+    execWithClosedStdin: vi.fn(async () => channel)
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the precheck only reads getConnection from the manager.
+  vi.mocked(getSshConnectionManager).mockReturnValue({
+    getConnection: () => connection
+  } as unknown as ReturnType<typeof getSshConnectionManager>)
+  const result = runAutomationPrecheck({
+    precheck: { command: 'check', timeoutSeconds: 5 },
+    target: { type: 'ssh', cwd: '/repo', connectionId: 'host' }
+  })
+  await vi.waitFor(() => expect(connection.execWithClosedStdin).toHaveBeenCalled())
+  for (const byte of Buffer.from('校验成功 🌊\n')) {
+    channel.emit('data', Buffer.from([byte]))
+  }
+  for (const byte of Buffer.from('Résumé')) {
+    channel.stderr.emit('data', Buffer.from([byte]))
+  }
+  channel.emit('close', 0)
+
+  await expect(result).resolves.toMatchObject({
+    exitCode: 0,
+    stdout: '校验成功 🌊\n',
+    stderr: 'Résumé'
+  })
+})

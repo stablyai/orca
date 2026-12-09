@@ -332,6 +332,66 @@ it('does not render install offers or empty search copy beneath a detection erro
   expect(screen.queryByText('Claude')).toBeNull()
 })
 
+it('says why a relayed WSL host cannot list its agents instead of the generic failure', () => {
+  render(
+    <DropdownMenu open modal={false}>
+      <DropdownMenuTrigger>Open</DropdownMenuTrigger>
+      <DropdownMenuContent>
+        <ProjectedAgentMenuItems
+          model={{
+            state: 'settled',
+            rows: [],
+            detection: {
+              detectedIds: null,
+              isLoading: false,
+              detectionFailed: true,
+              isRefreshing: false,
+              needsServerUpdate: false,
+              hostUnavailableReason: 'This WSL host is stopped. Start it in Orca on hostbox.',
+              refresh: async () => []
+            }
+          }}
+          pickerInventory={createAgentPickerInventorySource([])}
+          runLaunch={vi.fn()}
+        />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+
+  expect(screen.getByText('This WSL host is stopped. Start it in Orca on hostbox.')).toBeTruthy()
+  expect(screen.queryByText('Couldn’t list terminal agents for this workspace')).toBeNull()
+})
+
+it('reads as checking, not failed, while a relayed WSL host’s machine is still being reached', () => {
+  render(
+    <DropdownMenu open modal={false}>
+      <DropdownMenuTrigger>Open</DropdownMenuTrigger>
+      <DropdownMenuContent>
+        <ProjectedAgentMenuItems
+          model={{
+            state: 'settled',
+            rows: [],
+            detection: {
+              detectedIds: null,
+              isLoading: false,
+              detectionFailed: true,
+              isRefreshing: false,
+              needsServerUpdate: false,
+              hostChecking: true,
+              refresh: async () => []
+            }
+          }}
+          pickerInventory={createAgentPickerInventorySource([])}
+          runLaunch={vi.fn()}
+        />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+
+  expect(screen.getByText('Checking this host…')).toBeTruthy()
+  expect(screen.queryByText('Couldn’t list terminal agents for this workspace')).toBeNull()
+})
+
 it('omits misleading chat setup Install rows in AgentLaunchPicker when managed runtime is inactive', async () => {
   const onPick = vi.fn()
   render(

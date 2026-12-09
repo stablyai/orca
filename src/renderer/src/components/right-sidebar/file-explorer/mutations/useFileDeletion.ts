@@ -10,6 +10,7 @@ import type { TreeNode } from '../tree/file-explorer-types'
 import { captureFileExplorerOperationGuard } from '../navigation/file-explorer-operation-owner'
 import {
   getFileExplorerDeletionEditors,
+  settleDeletionEditors,
   type FileExplorerDeletionEditor
 } from './file-explorer-deletion-editors'
 import {
@@ -20,10 +21,6 @@ import {
   mixedBatchDeleteDescription,
   needsRemoteDeleteConfirmation
 } from './file-explorer-delete-classification'
-import {
-  requestEditorFileSave,
-  requestEditorSaveQuiesce
-} from '@/components/editor/autosave/editor-autosave'
 import { commitFileExplorerOp } from './fileExplorerUndoRedo'
 import {
   deleteRuntimePath,
@@ -34,9 +31,13 @@ import {
   missingOrIdenticalPrecondition
 } from '../../../../../../shared/file-write/file-write-disk-precondition'
 import { deleteWithPermanentFallback } from './file-explorer-trash-fallback'
-import { readDeleteUndoSnapshot } from './file-explorer-delete-undo-snapshot'
+import {
+  assertRestoredFileUnchanged,
+  readDeleteUndoSnapshot
+} from './file-explorer-delete-undo-snapshot'
 import { translate } from '@/i18n/i18n'
 import { runWithFinally } from '@/lib/run-with-finally'
+import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 
 type UseFileDeletionParams = {
   activeWorktreeId: string | null
@@ -99,13 +100,8 @@ export function useFileDeletion({
               node.path,
               operationRoute
             )
-            // Save dirty buffers before snapshot/trash; quiescing alone would discard edits, and failed saves must abort deletion.
-            const dirtyFiles = filesToClose.filter((file) => file.isDirty)
-            await Promise.all(dirtyFiles.map((file) => requestEditorFileSave({ fileId: file.id })))
-            // Quiesce trailing autosaves so they cannot recreate trashed files.
-            await Promise.all(
-              filesToClose.map((file) => requestEditorSaveQuiesce({ fileId: file.id }))
-            )
+            // Before the snapshot, so it and the Trash hold the saved text.
+            await settleDeletionEditors(filesToClose)
 
             // Confirmation/autosave may outlive reconnects; require the row’s original owner generation.
             operationGuard.assertCurrent()
@@ -145,17 +141,20 @@ export function useFileDeletion({
             const { permanent } = deletion
 
             if (undoSnapshot) {
+              const currentContext = (): RuntimeFileOperationArgs => {
+                const currentRoute = operationGuard.assertCurrent()
+                return {
+                  ...fileContext,
+                  target: currentRoute.target,
+                  connectionId: currentRoute.connectionId
+                }
+              }
               commitFileExplorerOp({
                 undo: async () => {
-                  const currentRoute = operationGuard.assertCurrent()
                   // Undo must not overwrite a path recreated since deletion.
                   assertFileWriteApplied(
                     await writeRuntimeFile(
-                      {
-                        ...fileContext,
-                        target: currentRoute.target,
-                        connectionId: currentRoute.connectionId
-                      },
+                      currentContext(),
                       node.path,
                       undoSnapshot.content,
                       undefined,
@@ -165,17 +164,21 @@ export function useFileDeletion({
                   await refreshDir(parentDir)
                 },
                 redo: async () => {
-                  const currentRoute = operationGuard.assertCurrent()
-                  await deleteRuntimePath(
-                    {
-                      ...fileContext,
-                      target: currentRoute.target,
-                      connectionId: currentRoute.connectionId
-                    },
+                  const storeAtRedo = useAppStore.getState()
+                  const editors = getFileExplorerDeletionEditors(
+                    storeAtRedo,
+                    storeAtRedo.openFiles,
                     node.path,
-                    node.isDirectory,
-                    { permanent }
+                    operationGuard.assertCurrent()
                   )
+                  await settleDeletionEditors(editors)
+                  await assertRestoredFileUnchanged(currentContext(), node, undoSnapshot)
+                  await deleteRuntimePath(currentContext(), node.path, node.isDirectory, {
+                    permanent
+                  })
+                  for (const file of editors) {
+                    closeFile(file.id)
+                  }
                   await refreshDir(parentDir)
                 }
               })

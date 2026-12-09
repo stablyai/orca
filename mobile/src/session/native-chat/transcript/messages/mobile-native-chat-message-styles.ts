@@ -19,6 +19,8 @@ export const turnLineHit = {
   marginVertical: -spacing.xsm,
   paddingVertical: spacing.xsm
 } as const
+/** Half the 20 pt gap a chat's turn line keeps its hairline centred in. */
+export const HALF_RULE_GAP = spacing.lgx / 2
 /** Every glyph line's glyph centres in this slot at the prose edge (a room's 24 pt face fills it)... */
 export const TRANSCRIPT_GLYPH_SLOT = spacing.xl
 /** ...and its words start this far past the edge, so every line shares one text column. */

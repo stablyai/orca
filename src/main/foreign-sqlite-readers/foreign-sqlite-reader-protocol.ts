@@ -34,7 +34,11 @@ export type CodexStateThreadDescendant = {
 }
 
 export type CodexStateThreadInfo =
-  | { ok: true; rolloutPath: string | null; children: CodexStateThreadDescendant[] }
+  | {
+      ok: true
+      rolloutPath: string | null
+      children: CodexStateThreadDescendant[]
+    }
   | { ok: false; error: string }
 
 function parseDescendant(v: unknown): CodexStateThreadDescendant | null {
@@ -85,6 +89,22 @@ type CodexStateThreadInfoRequest = {
   threadId: string
 }
 
+type CodexStateDbBackfillRequest = {
+  id: number
+  kind: 'codexStateDbBackfill'
+  codexHomePath: string
+  sqliteHomeEnv: string | null
+  countSessions: boolean
+}
+
+type CodexStateDbIndexedThreadsRequest = {
+  id: number
+  kind: 'codexStateDbIndexedThreads'
+  codexHomePath: string
+  sqliteHomeEnv: string | null
+  threadIds: readonly string[]
+}
+
 type BrowserHistoryRequest = {
   id: number
   kind: 'browserHistory'
@@ -98,6 +118,8 @@ export type ForeignSqliteReaderRequest =
   | OpenCodePromptFailureRequest
   | OpenCodeGoCredentialRequest
   | CodexStateThreadInfoRequest
+  | CodexStateDbBackfillRequest
+  | CodexStateDbIndexedThreadsRequest
   | BrowserHistoryRequest
 
 export type ForeignSqliteReaderKind = ForeignSqliteReaderRequest['kind']

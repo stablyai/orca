@@ -37,7 +37,7 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
-import { terminalQuickCommandMatchesWorkspaceProject } from '@/lib/terminal/quick-commands/terminal-quick-command-project-scope'
+import { terminalQuickCommandMatchesWorkspaceProject } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-project-scope'
 import { useCloudSuggestedRunCommands } from '@/hooks/use-cloud-suggested-run-commands'
 import { isOrcaCloudRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/orca-cloud-environment-name'
 

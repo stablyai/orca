@@ -68,6 +68,30 @@ export const START_FAILURE_PIECES = {
       'components.native-chat.failureWords.sessionNotRestored',
       COPY.sessionNotRestored,
       values
+    ),
+  agentSwitchUnavailable: (values) =>
+    translate(
+      'components.native-chat.failureWords.agentSwitchUnavailable',
+      COPY.agentSwitchUnavailable,
+      values
+    ),
+  agentSwitchNoAccount: (values) =>
+    translate(
+      'components.native-chat.failureWords.agentSwitchNoAccount',
+      COPY.agentSwitchNoAccount,
+      values
+    ),
+  agentSwitchDropsApprovals: (values) =>
+    translate(
+      'components.native-chat.failureWords.agentSwitchDropsApprovals',
+      COPY.agentSwitchDropsApprovals,
+      values
+    ),
+  agentSwitchFailed: (values) =>
+    translate(
+      'components.native-chat.failureWords.agentSwitchFailed',
+      COPY.agentSwitchFailed,
+      values
     )
 } satisfies Partial<
   Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopyValues) => string>

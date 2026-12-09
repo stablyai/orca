@@ -92,7 +92,7 @@ export function formatDriveRead(view: DriveReadView): string {
     ...partLine(view.part),
     ...(view.nextOffset !== undefined
       ? [
-          `More: orca drive read ${view.file.id} --offset ${view.nextOffset}${accountFlag(view.account)}`
+          `More: orca drive read ${view.ref ? `"${view.ref}"` : view.file.id} --offset ${view.nextOffset}${accountFlag(view.account)}`
         ]
       : [])
   ].join('\n')

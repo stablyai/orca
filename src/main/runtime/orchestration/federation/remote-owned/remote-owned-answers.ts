@@ -1,3 +1,4 @@
+import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { z } from 'zod'
 import type { OrchestrationMethodAccessDeclaration } from '../../../rpc/methods/orchestration/access/orchestration-method-access'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
@@ -127,4 +128,18 @@ export function inServerTerms<T>(value: T, { server, forward, link }: ServerTerm
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only string contents change; every shape is kept.
   return swap(value) as T
+}
+
+export function isSessionAddress(value: unknown): boolean {
+  return typeof value === 'string' && value.startsWith(ORCA_SESSION_ADDRESS_PREFIX)
+}
+
+export function stringField(values: Record<string, unknown>, field: string): string | undefined {
+  const value = values[field]
+  return typeof value === 'string' && value !== '' ? value : undefined
+}
+
+export function numberField(values: Record<string, unknown>, field: string): number | undefined {
+  const value = values[field]
+  return typeof value === 'number' ? value : undefined
 }

@@ -6,7 +6,12 @@ import {
   acpSelectChoices
 } from './acp-select-choices'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
-import type { SessionConfigOption, SessionModelState } from '../generated/acp-protocol.generated'
+import type {
+  ModelInfo,
+  SessionConfigOption,
+  SessionConfigSelectOption,
+  SessionModelState
+} from '../generated/acp-protocol.generated'
 
 type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
 
@@ -86,6 +91,75 @@ export function resolveAcpOptionWrite(
   return null
 }
 
+function stripVariantEffortLabel(name: string): string | null {
+  if (!name.endsWith(')')) {
+    return null
+  }
+  const open = name.lastIndexOf('(')
+  if (
+    open <= 0 ||
+    open === name.length - 2 ||
+    name[open - 1] !== ' ' ||
+    name.indexOf(')', open) !== name.length - 1
+  ) {
+    return null
+  }
+  return name.slice(0, open).trimEnd()
+}
+
+function isSameVariantFamily(modelId: string, family: string, separator: ':' | '-'): boolean {
+  if (modelId === family) {
+    return true
+  }
+  if (!modelId.startsWith(family) || modelId[family.length] !== separator) {
+    return false
+  }
+  const level = modelId.slice(family.length + 1)
+  return level.length > 0 && !level.includes('/') && !level.includes(separator)
+}
+
+// agy groups `:<level>` / `-<level>` variants named `<selector name> (<Level>)` under one selector.
+function resolveGroupedVariantModel(
+  model: string,
+  effort: string,
+  available: readonly ModelInfo[],
+  choices: readonly SessionConfigSelectOption[]
+): string | undefined {
+  const group = choices.find((choice) => choice.value === model)?.name
+  if (!group || choices.some((choice) => choice.value !== model && choice.name === group)) {
+    return undefined
+  }
+  const groupEntries: ModelInfo[] = []
+  let match: ModelInfo | undefined
+  const colonSuffix = `:${effort}`
+  const hyphenSuffix = `-${effort}`
+  for (const entry of available) {
+    const stripped = stripVariantEffortLabel(entry.name)
+    if (stripped !== group && entry.name !== group) {
+      continue
+    }
+    groupEntries.push(entry)
+    if (
+      stripped === group &&
+      entry.modelId.length > effort.length + 1 &&
+      (entry.modelId.endsWith(colonSuffix) || entry.modelId.endsWith(hyphenSuffix))
+    ) {
+      if (match && match.modelId !== entry.modelId) {
+        return undefined
+      }
+      match = entry
+    }
+  }
+  if (!match) {
+    return undefined
+  }
+  const family = match.modelId.slice(0, -(effort.length + 1))
+  const separator = match.modelId[family.length] === ':' ? ':' : '-'
+  return groupEntries.every((entry) => isSameVariantFamily(entry.modelId, family, separator))
+    ? match.modelId
+    : undefined
+}
+
 /** Concrete model id this session runs, resolving a family+effort pair against offered models. */
 export function acpConcreteModelId(
   model: string | undefined,
@@ -100,17 +174,34 @@ export function acpConcreteModelId(
   const available = state?.availableModels
   const hasAvailable = Boolean(available && available.length > 0)
   const modelOption = configOptions ? acpSelectByCategory(configOptions, 'model') : null
-  const configIds = modelOption ? acpSelectChoices(modelOption).map((choice) => choice.value) : []
+  const choices = modelOption ? acpSelectChoices(modelOption) : []
+  const configIds = choices.map((choice) => choice.value)
   if (!hasAvailable && configIds.length === 0) {
     return model
   }
-  const colonVariant = `${model}:${effort}`
-  if (
-    dialect?.modelVariantFamilies &&
-    ((hasAvailable && available!.some((entry) => entry.modelId === colonVariant)) ||
-      configIds.includes(colonVariant))
-  ) {
-    return colonVariant
+  if (dialect?.modelVariantFamilies) {
+    const colonVariant = `${model}:${effort}`
+    if (
+      (hasAvailable && available!.some((entry) => entry.modelId === colonVariant)) ||
+      configIds.includes(colonVariant)
+    ) {
+      return colonVariant
+    }
+    if (model.includes(':')) {
+      const pool = hasAvailable
+        ? available!.map((entry) => ({ id: entry.modelId, label: entry.name }))
+        : choices.map((choice) => ({ id: choice.value, label: choice.name }))
+      const split = dialect.modelVariantFamilies.splitCurrent(model, pool)
+      if (split && split.effort !== effort) {
+        return undefined
+      }
+    }
+    if (hasAvailable && !available!.some((entry) => entry.modelId === model)) {
+      const resolved = resolveGroupedVariantModel(model, effort, available!, choices)
+      if (resolved) {
+        return resolved
+      }
+    }
   }
   // Keep legacy `availableModels` authoritative for hyphen variants when both are present.
   const hyphenPool = hasAvailable ? available!.map((entry) => entry.modelId) : configIds

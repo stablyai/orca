@@ -23,6 +23,11 @@ export type BotItemQuestionSteps = {
   reopened: number | null
   /** Reopen a picked line; its pick again, or the box's Enter, folds it back. */
   reopen: (index: number) => void
+  /** Open lines skipped here: no answer, and Send closes them unanswered. */
+  skipped: readonly number[]
+  /** Skip a line, or take the skip back; a pick or the box's answer takes it back too. Absent when
+   *  the host can't take skipped lines. */
+  skip?: (index: number, on: boolean) => void
   /** Send: the picks post as one comment, optionally applying the shown line's uncommitted answer
    *  (or clearing it when `words` is null) in the same write. `empty`: none picked; `none`: no line is open;
    *  a limit: the comment would pass it, and nothing changed. */

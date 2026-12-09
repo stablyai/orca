@@ -1,4 +1,5 @@
 import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
+import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
 import { RateLimitServiceLiveUsage } from './service-live-usage'
 import {
   hasKnownProvenanceChange,
@@ -179,12 +180,14 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     return this.applyFetchAlongsideLive(fresh, previous, current)
   }
 
+  /** Kept for the switcher, and a sign-out so automatic switching doesn't return to it. */
   protected hasOutgoingAccountUsage(provider: LiveUsageProvider, accountId: string): boolean {
     const reading = this.state[provider]
-    const source = reading?.usageMetadata?.readingAccount
+    const source =
+      reading?.usageMetadata?.readingAccount ?? reading?.usageMetadata?.attemptedAccount
     return (
       !!reading &&
-      hasUsageWindows(reading) &&
+      (hasUsageWindows(reading) || usageSignedOutAt(reading) !== undefined) &&
       (!source || (source.accountId ?? HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]) === accountId)
     )
   }

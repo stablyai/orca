@@ -14,6 +14,8 @@ export type GitExecOptions = {
   timeoutMsForTest?: number
   stdin?: string
   env?: NodeJS.ProcessEnv
+  /** Set GIT_OPTIONAL_LOCKS=0 without copying process.env on main when `env` is omitted. */
+  optionalLocksDisabled?: true
   signal?: AbortSignal
   /** Cancels admission only; a running child still finishes. */
   admissionSignal?: AbortSignal
@@ -63,6 +65,8 @@ export type GitStreamResult = { stoppedEarly: boolean }
 export type GitStreamOptions = {
   cwd: string
   env?: NodeJS.ProcessEnv
+  /** Set GIT_OPTIONAL_LOCKS=0 without copying process.env on main when `env` is omitted. */
+  optionalLocksDisabled?: true
   wslDistro?: string
   /** Runs the host's Git even in a WSL-runtime project (local-git-runtime-route.ts); say why. */
   hostGit?: true

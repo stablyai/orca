@@ -32,7 +32,9 @@ export function useSettingsTerminalModel(
   )
   const needsLocalWindowsRuntimeCapabilities =
     (model.isWindows || model.isWebClient) &&
-    (navigation.neededSectionIds.has('agents') || navigation.neededSectionIds.has('general'))
+    (navigation.neededSectionIds.has('agents') ||
+      navigation.neededSectionIds.has('general') ||
+      needsRepoWindowsRuntimeCapabilities)
   // Removed servers have no capabilities to load; never probe a substitute host.
   const shouldLoadWindowsTerminalCapabilities =
     model.settingsHostScope.available &&

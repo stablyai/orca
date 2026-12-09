@@ -215,6 +215,7 @@ export class DaemonPtyRouter implements IPtyProvider {
   acknowledgeDataEvent = (id: string, charCount: number): void =>
     this.adapterFor(id).acknowledgeDataEvent(id, charCount)
   hasChildProcesses = (id: string): Promise<boolean> => this.adapterFor(id).hasChildProcesses(id)
+  discardKeptHistory = (id: string): Promise<void> => this.adapterFor(id).discardKeptHistory(id)
 
   async getForegroundProcess(id: string): Promise<string | null> {
     return this.adapterFor(id).getForegroundProcess(id)

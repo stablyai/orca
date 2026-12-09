@@ -7,6 +7,7 @@ export type CodexSessionBackfillSummary = {
   linkedFiles: number
   copiedFiles: number
   skippedExistingFiles: number
+  skippedArchivedFiles?: number
   skippedUnexpectedFiles: number
   skippedSymlinkFiles: number
   skippedUnsupportedFilesystemFiles: number

@@ -5,7 +5,6 @@ import {
   assertWorktreeUnlockedForRemoval,
   differentCheckoutAtPathError
 } from '../../../../shared/worktree/removal/removal'
-import { windowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
 import { enrichGitRemovalBusyError } from '../../../filesystem/host-tree-removal-failure'
 import { removeUnregisteredHostCheckout } from '../../../filesystem/host-tree-removal'
 import { withSpan } from '../../../observability/tracer'
@@ -115,8 +114,7 @@ async function performRemoveWorktree(
   // Enforce locks even for callers that bypass IPC/runtime preflight.
   assertWorktreeUnlockedForRemoval(removedWorktree ?? undefined)
 
-  // Avoid default deadlines during large deletes; preserve Windows long-path support used at creation.
-  const longPathArgs = windowsLongPathGitArgs(repoPath)
+  // Avoid default deadlines during large deletes.
   const finalizationOptions = {
     ...gitExecOptions(repoPath, options),
     ...gitEnvWithoutYesNoPrompt(),
@@ -126,7 +124,7 @@ async function performRemoveWorktree(
     ...finalizationOptions,
     ...(options.checkoutDeleteSignal ? { signal: options.checkoutDeleteSignal } : {})
   }
-  const args = [...longPathArgs, 'worktree', 'remove']
+  const args = ['worktree', 'remove']
   if (force) {
     args.push('--force')
   }

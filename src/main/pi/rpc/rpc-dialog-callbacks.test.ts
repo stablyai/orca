@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import type { JsonlRpcRecord } from '../../jsonl-rpc/peer'
 import { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
+import { createLegacyProviderTimelineIdentityScheme } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
+import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   PI_RPC_MAX_DIALOG_BYTES,
   PI_RPC_MAX_PENDING_DIALOGS,
   PiRpcDialogCallbacks
 } from './rpc-dialog-callbacks'
 
-function harness() {
+function harness(send?: (frame: JsonlRpcRecord) => Promise<void>) {
   const transitions: unknown[] = []
   const sent: JsonlRpcRecord[] = []
   const lane = new JsonlRpcTimelineLane({
@@ -32,6 +34,7 @@ function harness() {
     lane,
     async (frame) => {
       sent.push(frame)
+      await send?.(frame)
     },
     () => {},
     null,
@@ -151,5 +154,52 @@ describe('PiRpcDialogCallbacks size and count budget', () => {
       message: chunk
     })
     expect(byBytes.sent).toEqual([{ type: 'extension_ui_response', id: 'b-3', cancelled: true }])
+  })
+
+  it('keeps a same-id dialog and the byte budget when the turn ends while an answer is sending', async () => {
+    let releaseAnswer = (): void => {}
+    const h = harness((frame) =>
+      frame.cancelled
+        ? Promise.resolve()
+        : new Promise((resolve) => {
+            releaseAnswer = resolve
+          })
+    )
+    const chunk = 'z'.repeat(300 * 1024)
+    h.dialogs.receive({
+      type: 'extension_ui_request',
+      id: 'd-1',
+      method: 'confirm',
+      title: 'First',
+      message: chunk
+    })
+    const itemId = agentJournalItemKey(
+      createLegacyProviderTimelineIdentityScheme({
+        agent: 'pi',
+        sessionId: 'pi-dialog-test'
+      }).request({ generation: 'gen-1', key: 'd-1', incarnation: 1 })
+    )
+    const answering = h.dialogs.respond(itemId, { kind: 'option', optionId: 'yes' }, async () => {})
+    await Promise.resolve()
+    h.dialogs.cancelAll()
+    h.dialogs.receive({
+      type: 'extension_ui_request',
+      id: 'd-1',
+      method: 'confirm',
+      title: 'Second',
+      message: chunk
+    })
+    releaseAnswer()
+    await answering
+
+    expect(h.dialogs.hasPending).toBe(true)
+    h.dialogs.receive({
+      type: 'extension_ui_request',
+      id: 'd-2',
+      method: 'confirm',
+      title: 'Third',
+      message: chunk
+    })
+    expect(h.sent.at(-1)).toEqual({ type: 'extension_ui_response', id: 'd-2', cancelled: true })
   })
 })

@@ -27,8 +27,17 @@ export function parseWslUncPath(path: string): WslUncPathInfo | null {
 
   return {
     distro: match[2],
-    linuxPath: match[3] || '/'
+    linuxPath: match[3] ? fromWindowsWslNameChars(match[3]) : '/'
   }
+}
+
+const WINDOWS_WSL_NAME_CHAR_STAND_INS = /[\uF05C\uF03A\uF02A\uF03F\uF022\uF03C\uF03E\uF07C]/g
+
+/** Inverse of toWindowsWslNameChars, so a Linux path survives the trip through its Windows form. */
+export function fromWindowsWslNameChars(windowsTail: string): string {
+  return windowsTail.replace(WINDOWS_WSL_NAME_CHAR_STAND_INS, (char) =>
+    String.fromCharCode(char.charCodeAt(0) - 0xf000)
+  )
 }
 
 /** Linux form of `value` when it is a UNC path of `distro` (either spelling, either slash). */
@@ -50,13 +59,17 @@ export function toLinuxPath(windowsPath: string): string {
     return info.linuxPath
   }
 
+  return windowsDrivePathToLinux(windowsPath) ?? windowsPath
+}
+
+/** `C:\x` → `/mnt/c/x`; null for any other path. Reads no `process`, so sandboxed renderers can call it. */
+export function windowsDrivePathToLinux(windowsPath: string): string | null {
   const driveMatch = windowsPath.match(/^([A-Za-z]):[/\\](.*)$/)
   if (!driveMatch) {
-    return windowsPath
+    return null
   }
-
   const driveLetter = driveMatch[1].toLowerCase()
-  const rest = driveMatch[2].replace(/\\/g, '/')
+  const rest = fromWindowsWslNameChars(driveMatch[2].replace(/\\/g, '/'))
   return `/mnt/${driveLetter}/${rest}`
 }
 
@@ -67,7 +80,17 @@ export function toWindowsWslPath(linuxPath: string, distro: string): string {
 
 /** Keep a Linux path addressable through its distro, including drvfs mounts. */
 export function toWindowsWslUncPath(linuxPath: string, distro: string): string {
-  return `\\\\wsl.localhost\\${distro}${linuxPath === '/' ? '\\' : linuxPath.replace(/\//g, '\\')}`
+  return `\\\\wsl.localhost\\${distro}${linuxPath === '/' ? '\\' : toWindowsWslNameChars(linuxPath).replace(/\//g, '\\')}`
+}
+
+/**
+ * WSL shows Linux name characters a Windows path cannot hold as U+F000 plus the character, on 9p
+ * and drvfs alike. Without this, the file `a\b` would become the nested path `a` then `b`.
+ */
+function toWindowsWslNameChars(linuxPath: string): string {
+  return linuxPath.replace(/[\\:*?"<>|]/g, (char) =>
+    String.fromCharCode(0xf000 + char.charCodeAt(0))
+  )
 }
 
 /** Both UNC spellings of a WSL path: `\\\\wsl.localhost\\` and the older `\\\\wsl$\\`. */
@@ -147,7 +170,7 @@ export function toWindowsWslDrivePath(linuxPath: string): string | null {
   if (!match) {
     return null
   }
-  const tail = (match[2] ?? '').replace(/\//g, '\\')
+  const tail = toWindowsWslNameChars(match[2] ?? '').replace(/\//g, '\\')
   return `${match[1].toUpperCase()}:${tail || '\\'}`
 }
 
@@ -193,13 +216,14 @@ export function wslDistroForCommand(cwd: string | undefined, override?: string):
 
 /** `\\wsl.localhost\<distro>\mnt\c\x` → `C:\x`; null for any other path. */
 export function wslUncDrivePathToWindows(path: string, distro: string): string | null {
-  const linux = wslUncPathToLinux(path, distro)?.replace(/\\/g, '/')
+  // Separators are already `/`; a `\` left in the Linux path is part of a name.
+  const linux = wslUncPathToLinux(path, distro)
   // Same rule as foldWslUncPathCaseInsensitiveParts: only lowercase `/mnt` is drvfs, any letter case.
   const match = linux?.match(/^\/mnt\/([a-zA-Z])(\/.*)?$/)
   if (!match) {
     return null
   }
-  const tail = (match[2] ?? '').replace(/\/+$/, '').replace(/\//g, '\\')
+  const tail = toWindowsWslNameChars((match[2] ?? '').replace(/\/+$/, '')).replace(/\//g, '\\')
   return `${match[1].toUpperCase()}:${tail || '\\'}`
 }
 

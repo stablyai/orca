@@ -16,6 +16,7 @@ import {
   growSpacedPathRanges
 } from './terminal-spaced-path-candidates'
 import { detectTerminalFileUriLinks } from './terminal-file-uri-link'
+import { TERMINAL_LINE_HASH_FRAGMENT } from './terminal-file-url-target'
 import { detectTerminalMarkdownFileLinks } from './terminal-markdown-file-links'
 
 export type ParsedTerminalFileLink = {
@@ -36,10 +37,10 @@ export type ResolvedTerminalFileLink = Pick<ParsedTerminalFileLink, 'line' | 'co
 // Two passes match VSCode's split: separator paths, plus conservative bare
 // filename tokens that only become links if they resolve against the cwd.
 
-// Match separator paths with optional :line:col; preserve route punctuation (app/(shop)/[id]), Japanese middle dots and tildes without swallowing prose.
+// Match separator paths with optional :line:col or #L10 fragment; preserve route punctuation (app/(shop)/[id]), Japanese middle dots and tildes without swallowing prose.
 const LOCAL_PATH_ROOTS = String.raw`~[\\/]|[\\/]|\.{1,2}[\\/]|[A-Za-z]:[\\/]|[\p{L}\p{N}\p{M}._-]+[\\/]`
 const LOCAL_PATH_CHAR = String.raw`[\p{L}\p{N}\p{M}._~\-/%+@\\()[\]\u30FB\uFF65\u301C\uFF5E]`
-const LOCAL_PATH_BODY = String.raw`${LOCAL_PATH_CHAR}*(?::\d+)?(?::\d+)?`
+const LOCAL_PATH_BODY = String.raw`${LOCAL_PATH_CHAR}*(?::\d+)?(?::\d+)?(?:${TERMINAL_LINE_HASH_FRAGMENT})?`
 // Why: only a Windows host reads URL-style `/E:/…` (rendered Markdown) as one drive path; POSIX keeps `/a:/b` as a `:` list.
 const WINDOWS_ROOTED_DRIVE_ROOT = String.raw`\/[A-Za-z]:\/`
 // Why: a UNC host or share may end in `$` (`\\wsl$`, `\\server\C$`); elsewhere `$` stays shell text (`$HOME`, `$Recycle.Bin`).
@@ -176,9 +177,11 @@ export function extractTerminalFileLinks(
   return extractTerminalFileLinkReadings(lineText, windowsHost).links
 }
 
-// Python tracebacks print `File "path", line 42` (as VS Code reads, microsoft/vscode#40468); other tools print `"path":12:4`.
+// Python tracebacks print `File "path", line 42` (as VS Code reads, microsoft/vscode#40468); Gradle prints
+// `Build file 'path' line: 6`; other tools print `"path":12:4`.
 // Why the lookahead: in compact JSON (`{"src/a.ts":95,"b"`, `:87.5`, `:12e3}`) the number is a value, not a line.
-const QUOTED_LINE_SUFFIX_REGEX = /["'](?:, line (\d+)|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$)))/y
+const QUOTED_LINE_SUFFIX_REGEX =
+  /["'](?:(?:, line | line: )(\d+)|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$)))/y
 const JSON_KEY_OPEN_PREFIX_REGEX = /[{,]\s*$/
 const JSON_VALUE_AFTER_NUMBER_REGEX = /^\s*[,}]/
 

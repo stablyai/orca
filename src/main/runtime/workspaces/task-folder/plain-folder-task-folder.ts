@@ -186,6 +186,7 @@ export async function materializePlainFolderTaskFolder(args: {
         ? undefined
         : await resolveTaskFolderMemberBaseRef({
             repoPath: companion.sourcePath,
+            memberDisplayName: companion.displayName,
             memberOverrideBase: memberBaseBranches?.[companion.memberId],
             requestedBaseBranch: baseBranch,
             memberDefaultBase: companion.defaultBaseBranch,

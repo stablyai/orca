@@ -57,9 +57,11 @@ export function AgentChoiceMenu({
   const toggleBody = (
     <>
       <span className="min-w-0 truncate py-0.5">
-        {t('agentPicker.moreModelsWithCount', 'More models ({{total}})', {
-          total: legacyChoices.length
-        })}
+        {legacyExpanded
+          ? t('agentPicker.fewerModels', 'Fewer models')
+          : t('agentPicker.moreModelsWithCount', 'More models ({{total}})', {
+              total: legacyChoices.length
+            })}
       </span>
       <ChevronRight
         className={cn(

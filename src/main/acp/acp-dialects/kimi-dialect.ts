@@ -1,3 +1,5 @@
+import { z } from 'zod'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
 import { acpPermissionPresentation } from '../requests/acp-timeline-requests'
@@ -5,6 +7,7 @@ import type { AcpDialect, AcpRequestPresentation } from './acp-dialect'
 
 const SHELL_FAILURE = /^(?:([\s\S]*)\n)?Command failed with exit code: (-?\d+)\.$/u
 const SHELL_SILENT_SUCCESS = 'Command executed successfully.'
+const busyDataSchema = lazyZodSchema(() => z.looseObject({ code: z.literal('turn.agent_busy') }))
 
 // Kimi's Bash result is one string: output, then a failure line on a non-zero exit.
 function shellResult(
@@ -76,6 +79,8 @@ export const KIMI_ACP_DIALECT: AcpDialect = {
   clientCapabilities: { elicitation: { form: {} } },
   normalizeToolUpdate,
   request: approvalRequest,
+  // A background task's completion starts an internal turn that refuses prompts until it ends.
+  promptBusy: (error) => error.code === -32600 && busyDataSchema.safeParse(error.data).success,
   // User and project skills arrive as `skill:<name>`; built-in skills keep bare command names.
   skillDescription: ({ name, description }) => (name.startsWith('skill:') ? description : null)
 }

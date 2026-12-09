@@ -32,6 +32,9 @@ export const AGENT_SESSION_THEME_PARAMS_RUNTIME_CAPABILITY =
 // Strict older launch schemas cannot accept a section's transient trust owner.
 export const AGENT_SESSION_TRUST_WORKTREE_RUNTIME_CAPABILITY =
   'agent-session.trust-worktree.v1' as const
+// Older find schemas reject the field, and their counts must match the client's highlights.
+export const AGENT_SESSION_FIND_SEARCH_VARIANTS_RUNTIME_CAPABILITY =
+  'agent-session.find-search-variants.v1' as const
 export const AGENT_SESSION_OMP_RESUME_PATH_RUNTIME_CAPABILITY =
   'agent-session.omp-resume-path.v1' as const
 // Gate journal/lifecycle/destructive tab mutations by client capability. Mobile may receive metadata-only placeholders for these non-PTY sessions.
@@ -170,8 +173,8 @@ export const AGENT_SESSION_LIVE_TEXT_VIEWER_RUNTIME_CAPABILITY =
 // The host appends CI result lines to chats that opened or pushed to a PR; older hosts write none.
 export const AGENT_SESSION_PR_EVENTS_RUNTIME_CAPABILITY = 'agent-session.pr-events.v1' as const
 
-// The host supports switching harnesses in place within an existing chat via targetSelection on agentSession.send.
-export const AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY = 'agent-session.switch-provider.v1' as const
+// The host takes targetSelection on agentSession.send. v1 named the removed agentSession.switchProvider RPC; never advertise it.
+export const AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY = 'agent-session.switch-provider.v2' as const
 
 // Individual client flags must not retain the unused host capability aggregate.
 export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
@@ -184,6 +187,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_HOST_AUTHORITY_RUNTIME_CAPABILITY,
     AGENT_SESSION_CREATE_OPTIONS_RUNTIME_CAPABILITY,
     AGENT_SESSION_OMP_RESUME_PATH_RUNTIME_CAPABILITY,
+    AGENT_SESSION_FIND_SEARCH_VARIANTS_RUNTIME_CAPABILITY,
     AGENT_SESSION_KEYBOARD_RUNTIME_CAPABILITY,
     AGENT_SESSION_THEME_PARAMS_RUNTIME_CAPABILITY,
     AGENT_SESSION_TRUST_WORKTREE_RUNTIME_CAPABILITY,

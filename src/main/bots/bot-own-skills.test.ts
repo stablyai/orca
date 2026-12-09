@@ -342,6 +342,46 @@ describe('bot own skills on Windows Antigravity', () => {
   })
 })
 
+describe('linkBotOwnSkills', () => {
+  let root: string
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), 'orca-bot-own-skill-links-test-'))
+  })
+
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true })
+  })
+
+  it("removes its links to a deleted skills/ skill, never a user's link or folder", async () => {
+    const home = join(root, 'bot-home')
+    const linkType = process.platform === 'win32' ? 'junction' : 'dir'
+    await writeText(home, 'skills/kept/SKILL.md', skillDoc('kept'))
+    await writeText(home, 'skills/gone/SKILL.md', skillDoc('gone'))
+    await writeText(home, 'skills/last/SKILL.md', skillDoc('last'))
+    await linkBotOwnSkills(home, { agent: 'claude' })
+    // The user's: a dangling link elsewhere, and their own folder.
+    await symlink(join(root, 'nowhere'), join(home, '.claude/skills/theirs'), linkType)
+    await writeText(home, '.agents/skills/own/SKILL.md', skillDoc('own'))
+
+    await rm(join(home, 'skills/gone'), { recursive: true })
+    await linkBotOwnSkills(home, { agent: 'claude' })
+
+    for (const folder of ['.claude/skills', '.agents/skills']) {
+      expect(await lstat(join(home, folder, 'gone')).catch(() => null)).toBeNull()
+      expect((await lstat(join(home, folder, 'kept'))).isSymbolicLink()).toBe(true)
+    }
+    expect((await lstat(join(home, '.claude/skills/theirs'))).isSymbolicLink()).toBe(true)
+    expect(await readFile(join(home, '.agents/skills/own/SKILL.md'), 'utf8')).toContain('own')
+
+    await rm(join(home, 'skills'), { recursive: true })
+    await linkBotOwnSkills(home, { agent: 'claude' })
+
+    expect((await readdir(join(home, '.claude/skills'))).sort()).toEqual(['theirs'])
+    expect(await readdir(join(home, '.agents/skills'))).toEqual(['own'])
+  })
+})
+
 describe('botOwnSkillFolders', () => {
   let root: string
 

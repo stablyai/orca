@@ -172,18 +172,18 @@ function ProjectsPage({ controller }: WorkspaceOptionProps) {
 }
 
 function choicePage<Id extends string>(
-  choices: (t: Translate, controller: HostScreenController) => readonly WorkspaceViewChoice<Id>[],
+  choices: (t: Translate) => readonly WorkspaceViewChoice<Id>[],
   selected: (controller: HostScreenController) => Id,
   onSelect: (controller: HostScreenController) => (id: Id) => void
 ): Extract<WorkspaceOptionControl, { kind: 'page' }> {
   return {
     kind: 'page',
-    value: ({ controller }, t) => choiceLabel(choices(t, controller), selected(controller)),
+    value: ({ controller }, t) => choiceLabel(choices(t), selected(controller)),
     Page: function ChoicePage({ controller }) {
       const t = useMobileTranslation()
       return (
         <ChoiceRows
-          choices={choices(t, controller)}
+          choices={choices(t)}
           selected={selected(controller)}
           onSelect={onSelect(controller)}
         />
@@ -299,14 +299,7 @@ export const WORKSPACE_OPTION_CONTROLS: Record<WorkspaceViewOptionKey, Workspace
   hosts: { kind: 'page', value: hostsValue, Page: HostsPage },
   projects: { kind: 'page', value: projectsValue, Page: ProjectsPage },
   groupBy: choicePage(
-    (t, controller) =>
-      groupByChoices(t).filter(
-        ({ id }) =>
-          // An older desktop's strict ui.set refuses the Host flag.
-          id !== 'host' ||
-          controller.state.view.groupByHostSupported === true ||
-          controller.state.view.groupBy === 'host'
-      ),
+    groupByChoices,
     (controller) => controller.state.view.groupBy,
     (controller) => controller.settings.handleGroupChange
   ),

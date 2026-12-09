@@ -179,7 +179,7 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
   }
 
   protected async runActiveWindowRefreshPlan(plan: ActiveWindowRefreshPlan): Promise<void> {
-    if (plan.kind === 'none') {
+    if (plan.kind === 'none' || this.isWithinRefetchLimit(this.fetchThrewAt)) {
       return
     }
     if (plan.kind === 'full') {

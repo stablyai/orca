@@ -206,6 +206,11 @@ export const uiClipboardAndWindowControlsApi = {
     ipcRenderer.on('window:fullscreen-changed', listener)
     return () => ipcRenderer.removeListener('window:fullscreen-changed', listener)
   },
+  onWindowWillMove: (callback: () => void): (() => void) => {
+    const listener = () => callback()
+    ipcRenderer.on('window:will-move', listener)
+    return () => ipcRenderer.removeListener('window:will-move', listener)
+  },
   onSystemResumed: (callback: () => void): (() => void) => {
     const listener = () => callback()
     ipcRenderer.on('system:resumed', listener)

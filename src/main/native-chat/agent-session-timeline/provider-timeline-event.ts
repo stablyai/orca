@@ -112,7 +112,7 @@ export type ProviderTimelineEvent =
   | ({ type: 'context.usage'; usage: AgentSessionContextUsage } & Joined)
   | { type: 'activity'; text: string | null }
   /** Unmodeled traffic uses the bounded fallback row. */
-  | ({ type: 'provider.frame'; frameKind: string; payload: unknown } & Joined)
+  | ({ type: 'provider.frame'; frameKind: string; payload: unknown } & Produced & Joined)
   /** Record only host-provable session-end outcomes. */
   | {
       type: 'session.ended'

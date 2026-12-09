@@ -1,3 +1,4 @@
+import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { cancelledJournalPromptBody } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
 import {
@@ -144,6 +145,17 @@ export class CodexJournalPrompts {
       }
     }
     return admission
+  }
+
+  tombstone(
+    settlementId: string,
+    identities: readonly AgentJournalItemIdentity[]
+  ): CodexJournalTranslationAdmission {
+    return appendCodexLifecycleMutations(
+      this.deps.sink,
+      settlementId,
+      identities.map((identity) => ({ kind: 'tombstone' as const, identity }))
+    )
   }
 
   dispose(): void {

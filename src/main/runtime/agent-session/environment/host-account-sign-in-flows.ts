@@ -11,6 +11,7 @@ import {
 } from '../../../../shared/agent-accounts/host-account-sign-in-types'
 import { CallerOwnedSignInFlows } from '../../caller-owned-sign-in-flows'
 import type { CallerOwnedSignInStatus } from '../../caller-owned-sign-in-contract'
+import { ellipsizeCodeUnits } from '../../../../shared/text/surrogate-safe-text-slice'
 
 const MAX_ERROR_CHARS = 600
 // Claude and Codex print their link within seconds; silence past this means the link went unrecognized or the login hung.
@@ -140,7 +141,5 @@ function describeFailure(raw: string): { error: string; errorCode?: string } {
   if (LOGIN_CANCELLED_MESSAGES.has(message)) {
     return { error: HOST_ACCOUNT_SIGN_IN_FAILURE_COPY.superseded, errorCode: 'superseded' }
   }
-  return {
-    error: message.length > MAX_ERROR_CHARS ? `${message.slice(0, MAX_ERROR_CHARS)}…` : message
-  }
+  return { error: ellipsizeCodeUnits(message, MAX_ERROR_CHARS) }
 }

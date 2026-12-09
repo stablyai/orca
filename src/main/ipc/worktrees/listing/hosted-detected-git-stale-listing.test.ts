@@ -70,8 +70,14 @@ function providerReqId(value: string): ProviderRequestId {
   return value as ProviderRequestId
 }
 
-async function git(args: string[], cwd: string): Promise<void> {
-  await execFileAsync('git', args, { cwd })
+async function git(args: string[], cwd: string): Promise<string> {
+  const { stdout } = await execFileAsync('git', args, { cwd })
+  return stdout.trimEnd()
+}
+
+// Why: listed ids use Git's spelling of a checkout (C:/… under Git for Windows), not node:path's.
+async function gitListedWorktreeId(repoId: string, checkoutPath: string): Promise<string> {
+  return composeWorktreeId(repoId, await git(['rev-parse', '--show-toplevel'], checkoutPath))
 }
 
 describe('hosted detected git listing stale-refresh and worker-death recovery', () => {
@@ -133,7 +139,6 @@ describe('hosted detected git listing stale-refresh and worker-death recovery', 
 
   it('reruns and includes a worktree added during the utility-host classification await', async () => {
     const addedPath = join(scratchDir, 'ws', 'added-wt')
-    const addedId = composeWorktreeId(repo.id, addedPath)
     let firstRequestArrived!: () => void
     const firstRequestReady = new Promise<void>((resolve) => {
       firstRequestArrived = resolve
@@ -170,6 +175,7 @@ describe('hosted detected git listing stale-refresh and worker-death recovery', 
 
     // A worktree is added and the watcher invalidates while the first classification is in flight.
     await git(['worktree', 'add', '-q', '-b', 'added-wt', addedPath], repoPath)
+    const addedId = await gitListedWorktreeId(repo.id, addedPath)
     invalidateDetectedWorktreeScanCache(repo.id)
     const watcherRefresh = listHostQualifiedDetectedWorktrees(store, {
       providerRequestId: providerReqId('req-watcher-add'),
@@ -191,9 +197,9 @@ describe('hosted detected git listing stale-refresh and worker-death recovery', 
 
   it('reruns and excludes a worktree removed during the utility-host classification await', async () => {
     const doomedPath = join(scratchDir, 'ws', 'doomed-wt')
-    const doomedId = composeWorktreeId(repo.id, doomedPath)
-    const mainId = composeWorktreeId(repo.id, repoPath)
     await git(['worktree', 'add', '-q', '-b', 'doomed-wt', doomedPath], repoPath)
+    const doomedId = await gitListedWorktreeId(repo.id, doomedPath)
+    const mainId = await gitListedWorktreeId(repo.id, repoPath)
 
     let firstRequestArrived!: () => void
     const firstRequestReady = new Promise<void>((resolve) => {
@@ -252,7 +258,7 @@ describe('hosted detected git listing stale-refresh and worker-death recovery', 
   })
 
   it('recovers when the utility-host helper exits mid-listing and spawns a fresh helper next', async () => {
-    const mainId = composeWorktreeId(repo.id, repoPath)
+    const mainId = await gitListedWorktreeId(repo.id, repoPath)
     let spawns = 0
 
     setWorktreeCatalogWorkerSpawner(() => {
@@ -300,8 +306,8 @@ describe('hosted detected git listing stale-refresh and worker-death recovery', 
 
   it('reacquires updated repo visibility and import policy on rerun instead of publishing stale visibility under the new generation', async () => {
     const externalPath = join(scratchDir, 'external-wt')
-    const externalId = composeWorktreeId(repo.id, externalPath)
     await git(['worktree', 'add', '-q', '-b', 'external-wt', externalPath], repoPath)
+    const externalId = await gitListedWorktreeId(repo.id, externalPath)
 
     let currentRepo: Repo = {
       ...repo,

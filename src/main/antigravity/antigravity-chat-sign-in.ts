@@ -37,6 +37,8 @@ export type AntigravityChatSignInHost = {
   /** agy's login changed: whatever vouched for or ran on the previous one reads it again, and an
    *  added account is saved before the flow ends. */
   signedIn(intent: accountTypes.AntigravityChatSignInIntent): Promise<void> | void
+  /** Runs before the sign-in hold releases when `agy` was spawned and exited without completing. */
+  afterFailedSignIn?: () => Promise<void> | void
 }
 
 let active: Flow | null = null
@@ -120,9 +122,11 @@ export function startAntigravityChatSignIn(
 
 async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<void> {
   const deadline = setTimeout(() => publish(current, { phase: 'expired' }), FLOW_DEADLINE_MS)
+  let signedIn = false
   try {
     const failure = await logIn(current, host)
     if (failure === null) {
+      signedIn = true
       host.beforeSignedIn?.()
       publish(current, { phase: 'signedIn' }, 'signedIn')
       await host.signedIn(current.intent)
@@ -140,6 +144,9 @@ async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<
   } finally {
     clearTimeout(deadline)
     current.ended.abort()
+    if (!signedIn && current.agy) {
+      await host.afterFailedSignIn?.()
+    }
     if (active === current) {
       active = null
     }

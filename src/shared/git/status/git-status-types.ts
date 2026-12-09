@@ -111,7 +111,7 @@ export type GitStatusResult = {
   // Reuse porcelain v2 upstream/ahead/behind metadata to avoid two extra refresh subprocesses.
   upstreamStatus?: GitUpstreamStatus
   ignoredPaths?: string[]
-  // Stop oversized Git output before buffering can crash. entries keeps the first limit rows; statusLength counts rows seen before stopping.
+  // Stop oversized Git output before buffering can crash. entries keeps the first limit rows plus staged and conflicted index rows past them; statusLength counts rows seen before stopping.
   // Optional for older consumers; didHitLimit drives the SCM too-many-changes state.
   didHitLimit?: boolean
   statusLength?: number

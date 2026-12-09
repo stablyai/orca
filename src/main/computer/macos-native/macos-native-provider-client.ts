@@ -120,6 +120,9 @@ export class MacOSNativeProviderClient {
 
       this.pending.set(id, { resolve, reject, timer })
     })
+    // Socket errors, closes and shutdown can reject `result` while the write is still pending;
+    // without a handler attached now, that rejection crashes the sidecar. `await result` still sees it.
+    result.catch(() => {})
     try {
       await writeNativeProviderLine(transport, line)
     } catch (error) {

@@ -51,6 +51,20 @@ export function codexPromptRegistryEntryBytes(prompt: CodexPromptRegistryEntryBo
   return bytes + (prompt.formBytes ?? 0)
 }
 
+/** Stable per-app-server elicitation fence when running over a kept daemon relay. */
+export const codexMcpElicitationRelayFence = (relayId: string): string => `relay:${relayId}`
+
+/** Fence elicitation request ids per app-server instance: relay id while kept, random otherwise. */
+export function codexMcpElicitationItemId(
+  requestId: number | string,
+  fence: string,
+  turnId: string | null,
+  supported: boolean
+): string | null {
+  // Turn-less elicitations escape turn stop and cleanup, so they keep the safe decline.
+  return supported && turnId ? `mcp-elicitation:${fence}:${requestId}` : null
+}
+
 export function codexPromptTurnIdentity(turnId: string): {
   turnId: string | null
   turnIdDigest?: string

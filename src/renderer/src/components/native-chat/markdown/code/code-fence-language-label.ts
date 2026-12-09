@@ -1,20 +1,157 @@
-import { bundledLanguagesInfo } from 'shiki/langs'
 import {
   getCodeBlockLanguageLabel,
   isKnownCodeBlockLanguage
 } from '@/components/editor/rich-markdown/code-blocks/rich-markdown-code-block-languages'
 
-/** Prefer picker labels, then highlighting names/aliases, then the original fence tag. */
+// Common aliases mapped to known picker IDs so they pick up localized labels without importing shiki/langs.
+const KNOWN_LANGUAGE_ALIASES = new Map<string, string>(
+  Object.entries({
+    'c++': 'cpp',
+    cc: 'cpp',
+    cjs: 'javascript',
+    cxx: 'cpp',
+    gql: 'graphql',
+    h: 'c',
+    hpp: 'cpp',
+    htm: 'html',
+    js: 'javascript',
+    kt: 'kotlin',
+    kts: 'kotlin',
+    md: 'markdown',
+    mjs: 'javascript',
+    mts: 'typescript',
+    patch: 'diff',
+    plain: '',
+    plaintext: '',
+    ps: 'powershell',
+    ps1: 'powershell',
+    pwsh: 'powershell',
+    py: 'python',
+    rb: 'ruby',
+    rs: 'rust',
+    sh: 'shell',
+    shellscript: 'shell',
+    svg: 'xml',
+    text: '',
+    ts: 'typescript',
+    txt: '',
+    yml: 'yaml',
+    zsh: 'shell'
+  })
+)
+
+// Common fence languages outside the quick-pick list, avoiding bundling shiki/langs' 220+ dynamic grammar descriptors.
+const EXTRA_LANGUAGE_LABELS = new Map<string, string>(
+  Object.entries({
+    asm: 'Assembly',
+    assembly: 'Assembly',
+    astro: 'Astro',
+    bat: 'Batch',
+    batch: 'Batch',
+    clj: 'Clojure',
+    clojure: 'Clojure',
+    cmake: 'CMake',
+    cmd: 'Batch',
+    coffee: 'CoffeeScript',
+    coffeescript: 'CoffeeScript',
+    cs: 'C#',
+    csharp: 'C#',
+    csv: 'CSV',
+    cue: 'CUE',
+    dart: 'Dart',
+    docker: 'Dockerfile',
+    dockerfile: 'Dockerfile',
+    dotenv: 'dotenv',
+    elisp: 'Emacs Lisp',
+    elixir: 'Elixir',
+    elm: 'Elm',
+    env: 'dotenv',
+    erl: 'Erlang',
+    erlang: 'Erlang',
+    ex: 'Elixir',
+    exs: 'Elixir',
+    fish: 'Fish',
+    fortran: 'Fortran',
+    fs: 'F#',
+    fsharp: 'F#',
+    glsl: 'GLSL',
+    groovy: 'Groovy',
+    handlebars: 'Handlebars',
+    haskell: 'Haskell',
+    hbs: 'Handlebars',
+    hcl: 'HCL',
+    hlsl: 'HLSL',
+    hs: 'Haskell',
+    http: 'HTTP',
+    ini: 'INI',
+    jl: 'Julia',
+    json5: 'JSON5',
+    jsonc: 'JSONC',
+    jsonl: 'JSONL',
+    jsx: 'JSX',
+    julia: 'Julia',
+    latex: 'LaTeX',
+    less: 'Less',
+    lisp: 'Lisp',
+    lua: 'Lua',
+    make: 'Makefile',
+    makefile: 'Makefile',
+    matlab: 'MATLAB',
+    mdx: 'MDX',
+    ml: 'OCaml',
+    nginx: 'Nginx',
+    nim: 'Nim',
+    nix: 'Nix',
+    objc: 'Objective-C',
+    'objective-c': 'Objective-C',
+    'objective-cpp': 'Objective-C++',
+    ocaml: 'OCaml',
+    perl: 'Perl',
+    php: 'PHP',
+    pl: 'Perl',
+    prisma: 'Prisma',
+    properties: 'Properties',
+    proto: 'Protobuf',
+    protobuf: 'Protobuf',
+    pug: 'Pug',
+    r: 'R',
+    regex: 'RegExp',
+    regexp: 'RegExp',
+    sass: 'Sass',
+    scala: 'Scala',
+    scheme: 'Scheme',
+    sol: 'Solidity',
+    solidity: 'Solidity',
+    svelte: 'Svelte',
+    tex: 'TeX',
+    tf: 'Terraform',
+    terraform: 'Terraform',
+    toml: 'TOML',
+    tsv: 'TSV',
+    tsx: 'TSX',
+    typst: 'Typst',
+    vb: 'Visual Basic',
+    verilog: 'Verilog',
+    vhdl: 'VHDL',
+    vim: 'Vim Script',
+    viml: 'Vim Script',
+    vue: 'Vue',
+    wasm: 'WebAssembly',
+    wat: 'WebAssembly',
+    wgsl: 'WGSL',
+    zig: 'Zig'
+  })
+)
+
+/** Prefer picker labels, then common language names/aliases, then the original fence tag. */
 export function getCodeFenceLanguageLabel(tag: string): string {
   const key = tag.trim().toLowerCase()
   if (isKnownCodeBlockLanguage(key)) {
     return getCodeBlockLanguageLabel(key)
   }
-  const info = bundledLanguagesInfo.find(
-    (language) => language.id === key || language.aliases?.includes(key)
-  )
-  if (!info) {
-    return tag
+  const alias = KNOWN_LANGUAGE_ALIASES.get(key)
+  if (alias !== undefined) {
+    return getCodeBlockLanguageLabel(alias)
   }
-  return isKnownCodeBlockLanguage(info.id) ? getCodeBlockLanguageLabel(info.id) : info.name
+  return EXTRA_LANGUAGE_LABELS.get(key) ?? tag
 }

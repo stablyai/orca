@@ -39,9 +39,9 @@ export type AgentLaunchSetupSearch = {
   entries: readonly AgentPickerEntry[]
   /** The agent and model the form holds now, checked among the results. */
   current?: { agent: AgentPickerEntry['agent']; model?: string }
-  /** `close` when Enter picked it in a surface that closes from search (`switcher`). */
+  /** `close` when Enter picked it. */
   onPick: (setup: AgentPickerSetup, close: boolean) => void
-  /** An agent named by the search; `close` when Enter picked it in a closing surface. */
+  /** An agent named by the search; `close` when Enter picked it. */
   onPickAgent: (entry: AgentPickerEntry, close: boolean) => void
   /** Lists only models; a typed agent name finds that agent's models. */
   modelsOnly?: boolean

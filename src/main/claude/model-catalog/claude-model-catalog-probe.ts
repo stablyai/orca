@@ -17,6 +17,8 @@ import { readClaudeCatalogObservation } from './claude-model-catalog-observation
 import { readClaudeControlResponses } from '../sdk-transport/claude-control-responses'
 import { claudeStructuredLaunchArgs } from '../structured/launch/claude-structured-launch-args'
 import { AgentModelCatalogUnavailableError } from '../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
+import { AgentModelCatalogListingStoppedError } from '../../native-chat/agent-model-catalog/agent-model-catalog-failures'
+import { claudeLoginRenewalDue } from '../../claude-accounts/runtime-auth/claude-login-renewal-due'
 import { claudeConfigDirEnvPatch } from '../structured/launch/claude-config-dir-pin'
 import {
   envWithPathRelativeTo,
@@ -52,6 +54,13 @@ export type ClaudeModelCatalogProbeDeps = ClaudeEnvDeps &
     runListing?: typeof runAgentModelCatalogListing
   }
 
+// Keep the saved list instead: a listing renewing the login can exit before saving it.
+async function skipWhileLoginRenewalDue(env: NodeJS.ProcessEnv): Promise<void> {
+  if (await claudeLoginRenewalDue(env)) {
+    throw new AgentModelCatalogListingStoppedError('Claude login renewal is due')
+  }
+}
+
 // Use the session's binary, environment and account for one-shot control requests.
 export async function runClaudeListing(
   deps: ClaudeModelCatalogProbeDeps,
@@ -80,6 +89,7 @@ export async function runClaudeListing(
         request.signal
       )
     : []
+  await skipWhileLoginRenewalDue(env)
   const run = (args: readonly string[]) => {
     request.signal?.throwIfAborted()
     if (request.isCurrent && !request.isCurrent()) {
@@ -200,6 +210,7 @@ export function createClaudeModelCatalogProbe(
       ): Promise<AgentModelCatalogSuccess> => {
         assertStructuredAgentResolutionCurrent(runOperation)
         signal?.throwIfAborted()
+        await skipWhileLoginRenewalDue(env)
         const outcome = await runClaudeBackgroundAttempts({
           agentId: 'claude',
           run: (strictMcp) => {

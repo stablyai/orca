@@ -67,7 +67,8 @@ export function mapScreenToBrowserPoint(
   y: number,
   layout: BrowserTouchLayout | null,
   metadata: BrowserScreencastFrameMetadata | null,
-  zoom: BrowserZoomState
+  zoom: BrowserZoomState,
+  options?: { clampToFrame?: boolean }
 ): BrowserPoint | null {
   const geometry = computeBrowserFrameGeometry(layout, metadata)
   if (!geometry || zoom.scale <= 0) {
@@ -75,28 +76,26 @@ export function mapScreenToBrowserPoint(
   }
   const frameCenterX = geometry.offsetX + geometry.renderedWidth / 2 + zoom.offsetX
   const frameCenterY = geometry.offsetY + geometry.renderedHeight / 2 + zoom.offsetY
-  const localX = (x - frameCenterX) / zoom.scale + geometry.renderedWidth / 2
-  const localY = (y - frameCenterY) / zoom.scale + geometry.renderedHeight / 2
-  if (
-    localX < 0 ||
-    localY < 0 ||
-    localX > geometry.renderedWidth ||
-    localY > geometry.renderedHeight
-  ) {
+  const rawLocalX = (x - frameCenterX) / zoom.scale + geometry.renderedWidth / 2
+  const rawLocalY = (y - frameCenterY) / zoom.scale + geometry.renderedHeight / 2
+  const outsideFrame =
+    rawLocalX < 0 ||
+    rawLocalY < 0 ||
+    rawLocalX > geometry.renderedWidth ||
+    rawLocalY > geometry.renderedHeight
+  if (outsideFrame && !options?.clampToFrame) {
     return null
   }
-  // CDP input uses viewport CSS coordinates; adding scrollOffset aims past target by a page scroll.
+  const localX = clamp(rawLocalX, 0, geometry.renderedWidth)
+  const localY = clamp(rawLocalY, 0, geometry.renderedHeight)
+  // CDP input uses viewport CSS coordinates; clamped wheel anchors stay strictly inside exclusive upper bounds.
+  const maxX = geometry.sourceWidth / geometry.pageScale
+  const maxY = geometry.sourceHeight / geometry.pageScale
+  const clampMaxX = options?.clampToFrame ? Math.max(0, Math.floor(maxX) - 1) : maxX
+  const clampMaxY = options?.clampToFrame ? Math.max(0, Math.floor(maxY) - 1) : maxY
   return {
-    x: clamp(
-      Math.round(((localX / geometry.renderedWidth) * geometry.sourceWidth) / geometry.pageScale),
-      0,
-      geometry.sourceWidth / geometry.pageScale
-    ),
-    y: clamp(
-      Math.round(((localY / geometry.renderedHeight) * geometry.sourceHeight) / geometry.pageScale),
-      0,
-      geometry.sourceHeight / geometry.pageScale
-    )
+    x: clamp(Math.round((localX / geometry.renderedWidth) * maxX), 0, clampMaxX),
+    y: clamp(Math.round((localY / geometry.renderedHeight) * maxY), 0, clampMaxY)
   }
 }
 
@@ -112,21 +111,23 @@ export function browserScreenToPageCssScale(
   return Number.isFinite(scale) && scale > 0 ? scale : null
 }
 
-/** A screen-space gesture delta as the page's own CSS pixels, inverted the way a wheel reports it. */
-export function browserWheelDeltaFromScreen(
+/** Accumulate screen-space gesture deltas in page CSS pixels, returning whole scroll pixels and fractional remainder. */
+export function accumulateBrowserWheelDelta(
   screenDx: number,
   screenDy: number,
+  remainder: BrowserWheelDelta,
   geometry: BrowserFrameGeometry | null,
   zoomScale: number
-): BrowserWheelDelta {
+): { delta: BrowserWheelDelta; remainder: BrowserWheelDelta } {
   const scale = browserScreenToPageCssScale(geometry, zoomScale) ?? 1
-  return { dx: roundedWheelDelta(-screenDx / scale), dy: roundedWheelDelta(-screenDy / scale) }
-}
-
-/** `Math.round` answers -0 for an axis that moved nothing; the wheel carries a plain zero. */
-function roundedWheelDelta(value: number): number {
-  const rounded = Math.round(value)
-  return rounded === 0 ? 0 : rounded
+  const totalDx = remainder.dx + -screenDx / scale
+  const totalDy = remainder.dy + -screenDy / scale
+  const dx = Math.trunc(totalDx) || 0
+  const dy = Math.trunc(totalDy) || 0
+  return {
+    delta: { dx, dy },
+    remainder: { dx: totalDx - dx, dy: totalDy - dy }
+  }
 }
 
 export function computeBrowserTouchClickRadiusCss(
@@ -163,23 +164,35 @@ export function clampBrowserZoomState(
   }
 }
 
-export function readLocalTouchPoint(touch: unknown): BrowserPoint | null {
-  if (!touch || typeof touch !== 'object') {
-    return null
+/** Pan a zoomed frame and return any edge-clamped remainder so drags continue scrolling the page. */
+export function panBrowserZoomWithOverflow(
+  zoom: BrowserZoomState,
+  deltaX: number,
+  deltaY: number,
+  geometry: BrowserFrameGeometry,
+  minZoom: number,
+  maxZoom: number
+): { nextZoom: BrowserZoomState; changed: boolean; overflowX: number; overflowY: number } {
+  // Clamp stale pre-resize offsets first so resize corrections never leak into wheel overflow.
+  const clampedZoom = clampBrowserZoomState(zoom, geometry, minZoom, maxZoom)
+  const nextZoom = clampBrowserZoomState(
+    {
+      scale: clampedZoom.scale,
+      offsetX: clampedZoom.offsetX + deltaX,
+      offsetY: clampedZoom.offsetY + deltaY
+    },
+    geometry,
+    minZoom,
+    maxZoom
+  )
+  const consumedX = nextZoom.offsetX - clampedZoom.offsetX
+  const consumedY = nextZoom.offsetY - clampedZoom.offsetY
+  return {
+    nextZoom,
+    changed: nextZoom.offsetX !== zoom.offsetX || nextZoom.offsetY !== zoom.offsetY,
+    overflowX: deltaX - consumedX,
+    overflowY: deltaY - consumedY
   }
-  const eventTouch = touch as {
-    locationX?: unknown
-    locationY?: unknown
-  }
-  if (
-    typeof eventTouch.locationX !== 'number' ||
-    !Number.isFinite(eventTouch.locationX) ||
-    typeof eventTouch.locationY !== 'number' ||
-    !Number.isFinite(eventTouch.locationY)
-  ) {
-    return null
-  }
-  return { x: eventTouch.locationX, y: eventTouch.locationY }
 }
 
 function getPositiveFiniteNumber(value: unknown): number | null {

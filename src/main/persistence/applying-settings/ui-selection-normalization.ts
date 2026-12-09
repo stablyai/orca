@@ -7,8 +7,7 @@ export function normalizeGroupBy(groupBy: unknown): PersistedState['ui']['groupB
     groupBy === 'none' ||
     groupBy === 'workspace-status' ||
     groupBy === 'repo' ||
-    groupBy === 'pr-status' ||
-    groupBy === 'host'
+    groupBy === 'pr-status'
   ) {
     return groupBy
   }

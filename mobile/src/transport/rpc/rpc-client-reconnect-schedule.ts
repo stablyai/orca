@@ -1,4 +1,4 @@
-import { isAppOutsideForeground } from '../connection/socket-deadline-clock'
+import { isAppInBackground, isAppOutsideForeground } from '../connection/socket-deadline-clock'
 import type { ForegroundNudgeReason } from '../connection/connection-state'
 import { NETWORK_FOLLOW_UP_STALE_DIAL_AGE_MS } from './rpc-stale-dial'
 
@@ -9,6 +9,8 @@ const DORMANT_TAILNET_RETRY_MS = 5 * 60_000
 const DORMANT_TAILNET_MIN_RETRY_MS = 120_000
 const NETWORK_HINT_QUIET_MS = 30_000
 const NETWORK_FIRST_RETRY_DELAY_MS = 2_000
+// First drop right after foreground return is usually an OS-killed background socket; redial without backoff.
+const DIRECT_RESUME_IMMEDIATE_REDIAL_WINDOW_MS = 5_000
 
 type ReconnectScheduleOptions = {
   tailnetEndpoint: boolean
@@ -28,6 +30,7 @@ export class RpcClientReconnectSchedule {
   private networkTrailingTimer: ReturnType<typeof setTimeout> | null = null
   private expeditedDial: 'first-network-hint' | 'other' | null = null
   private lastDormantResumeAt: number | null = null
+  private lastAppResumeAt: number | null = null
 
   constructor(private readonly options: ReconnectScheduleOptions) {
     this.connectedOnce = options.previouslyConnected === true
@@ -40,13 +43,40 @@ export class RpcClientReconnectSchedule {
   authenticated(): void {
     this.attempt = 0
     this.connectedOnce = true
+    this.lastAppResumeAt = null
     this.networkBurstStartedAt = null
     this.networkFollowUpUsed = false
     this.expeditedDial = null
     this.clearNetworkTimers()
   }
 
+  noteConnectedAppResume(): void {
+    this.lastAppResumeAt = Date.now()
+  }
+
+  clearConnectedAppResume(): void {
+    this.lastAppResumeAt = null
+  }
+
+  consumeImmediateResumeRedial(): boolean {
+    if (
+      isAppOutsideForeground() ||
+      this.lastAppResumeAt === null ||
+      this.attempt > 0 ||
+      Date.now() - this.lastAppResumeAt > DIRECT_RESUME_IMMEDIATE_REDIAL_WINDOW_MS
+    ) {
+      return false
+    }
+    this.lastAppResumeAt = null
+    return true
+  }
+
   schedule(): void {
+    // Pause background reconnects without burning retry attempts or spinning timers; app-resume redials immediately.
+    if (isAppInBackground()) {
+      this.clearBackoff()
+      return
+    }
     const retryDelay = RECONNECT_DELAYS[Math.min(this.attempt, RECONNECT_DELAYS.length - 1)]!
     const exhausted = this.attempt >= RPC_RECONNECT_ATTEMPT_LIMIT
     const expeditedDial = this.expeditedDial
@@ -175,6 +205,10 @@ export class RpcClientReconnectSchedule {
   private armBackoff(delayMs: number): void {
     this.timer = setTimeout(() => {
       this.timer = null
+      if (isAppInBackground()) {
+        // Stay parked without spinning a background timer until app-resume calls redialNow().
+        return
+      }
       // Leave a quiet period for WireGuard to release packets staged for an offline peer.
       if (this.isDormant() && isAppOutsideForeground()) {
         this.armBackoff(delayMs)

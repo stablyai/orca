@@ -113,10 +113,15 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
   )
   const deleteStateByWorktreeId = useAppStore((s) => s.deleteStateByWorktreeId)
   const lineageDelete = useMemo(
-    () =>
+    (): ReturnType<typeof getWorkspaceDeleteLineage> =>
       !isBatchDelete && worktree
         ? getWorkspaceDeleteLineage(worktree, allWorktrees, worktreeLineageById)
-        : { descendants: [], directChildren: [], deleteAllTargets: [] },
+        : {
+            descendants: [],
+            directChildren: [],
+            deleteAllTargets: [],
+            lineageParentIdentityByIdentity: new Map()
+          },
     [allWorktrees, isBatchDelete, worktree, worktreeLineageById]
   )
   // One Orca Cloud workspace: its own copy, Archive instead, and no Force step when it's asleep.
@@ -291,6 +296,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
     runLineageDeleteAll({
       deleteAllTargetCount: lineageDelete.deleteAllTargets.length,
       lineageDeleteIdentities,
+      lineageParentIdentityByIdentity: lineageDelete.lineageParentIdentityByIdentity,
       resolveConfirmedTargets,
       forceOnConfirm,
       onForceDeleted: handleForceDeletedFromToast,

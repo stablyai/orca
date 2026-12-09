@@ -1,21 +1,23 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
-import { useBotForWorkspace } from '@/components/bots/bot-workspace'
+import { useBotForWorkspace, useBotGroupForWorkspace } from '@/components/bots/bot-workspace'
 import { openBotItem } from '@/components/bots/items/bot-item-open'
 import { botItemQuestionLine } from '../../../../../shared/bots/bot-item-ask'
 import type { NativeChatBotAskedItem } from '../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
 
 export function NativeChatBotNeedsYouCards({
-  items
+  items,
+  ownerBotId
 }: {
   items: readonly NativeChatBotAskedItem[]
-}): React.JSX.Element | null {
+  ownerBotId?: string
+}): React.JSX.Element {
   const t = useTranslate()
-  const bot = useBotForWorkspace(useNativeChatVisualOwner()?.worktreeId ?? null)
-  if (!bot) {
-    return null
-  }
+  const worktreeId = useNativeChatVisualOwner()?.worktreeId ?? null
+  const bot = useBotForWorkspace(worktreeId)
+  const group = useBotGroupForWorkspace(bot ? null : worktreeId)
+  const home = bot ?? group
   return (
     <div className="flex flex-col gap-1.5">
       {items.map((item) => (
@@ -33,15 +35,17 @@ export function NativeChatBotNeedsYouCards({
           >
             {botItemQuestionLine(item.question) || item.question}
           </p>
-          <Button
-            type="button"
-            size="xs"
-            variant="outline"
-            className="shrink-0"
-            onClick={() => openBotItem(bot, item.uid)}
-          >
-            {t('components.native-chat.needsYou.open', 'Open')}
-          </Button>
+          {home ? (
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              className="shrink-0"
+              onClick={() => openBotItem(home, item.uid, ownerBotId)}
+            >
+              {t('components.native-chat.needsYou.open', 'Open')}
+            </Button>
+          ) : null}
         </div>
       ))}
     </div>

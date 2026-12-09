@@ -21,10 +21,7 @@ import {
 import { resolveLocalPtyOptions } from '../../../workspaces/execution-host/local-project-runtime-pty-options'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
-import {
-  holdPassiveRestoreOfStoppedWslDistro,
-  wslHoldReadAnchor as wslHoldReadAnchorNow
-} from '../../../daemon/providers/wsl/daemon-wsl-passive-restore-hold'
+import { holdSpawnStartOfStoppedWslDistro } from '../../../daemon/providers/wsl/daemon-wsl-passive-restore-hold'
 import { msysDrivePathToWindows } from '../../../../shared/file-access/cross-platform-path'
 import { wslUncDirectoryExistsAsync } from '../../../wsl/filesystem/unc-path-access'
 import {
@@ -145,15 +142,11 @@ export async function resolvePtySpawnStartupTarget(
           terminalWindowsWslDistro: rawTerminalRuntimeOptions.terminalWindowsWslDistro
         })?.distro
       : undefined
-  // The provider hold reuses this read (and only this spawn's) through the anchor.
-  const wslHoldReadAnchor = heldWslDistro ? wslHoldReadAnchorNow() : undefined
-  if (args.wslStartHold && wslHoldReadAnchor !== undefined) {
-    // E9: whichever provider runs (daemon, degraded or off), and before the cwd probe's `wsl.exe`.
-    await holdPassiveRestoreOfStoppedWslDistro(
-      { ...args.wslStartHold, wslHoldReadAnchor },
-      heldWslDistro
-    )
-  }
+  // E9: whichever provider runs (daemon, degraded or off), and before the cwd probe's `wsl.exe`.
+  const wslHoldReadAnchor = await holdSpawnStartOfStoppedWslDistro(
+    args.wslStartHold && !args.preAdopted ? { ...args.wslStartHold, cwd: args.cwd } : undefined,
+    heldWslDistro
+  )
   const startup = args.preAdopted
     ? { cwd: args.cwd }
     : await resolveStartupCwdWithFallback(startupArgs, rawTerminalRuntimeOptions)

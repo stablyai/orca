@@ -11,8 +11,7 @@ import { claudeConfigDirEnvPatch } from '../launch/claude-config-dir-pin'
 import { claudeProcessIdentity } from './claude-structured-owner-identity'
 import { ClaudePromptRegistry } from '../permissions/claude-prompt-registry'
 import { adoptClaudeStructuredSpawnOptions } from '../launch/claude-structured-spawn-options'
-import { observeClaudeFrameModels } from '../turns/claude-structured-execution-observations'
-import { observeClaudeFastModeFacts } from '../launch/claude-structured-session-options'
+import * as observations from '../turns/claude-structured-execution-observations'
 import { reportClaudeOptions } from '../startup/claude-structured-session-publication'
 import * as publication from '../startup/claude-structured-session-publication'
 import type * as sessionState from '../claude-structured-session-state'
@@ -99,7 +98,7 @@ export async function acquireClaudeSession({
       observeClaudeRootInit(liveSession, firstRootInit)
     }
     const permissionChanged = proof.observeClaudeReportedPermissionMode(observedOptions, message)
-    const modelReport = observeClaudeFrameModels(liveSession, message, init?.model)
+    const modelReport = observations.observeClaudeFrameModels(liveSession, message, init?.model)
     if (init) {
       initProof.resolve(init)
       if (liveSession) {
@@ -113,7 +112,7 @@ export async function acquireClaudeSession({
     const leafAtFrame = observedLeafUuid
     if (liveSession) {
       liveSession.leafUuid = observedLeafUuid
-      observeClaudeFastModeFacts(liveSession, message)
+      observations.observeClaudeSessionFrameFacts(liveSession, message)
       if (message.type === 'result' && sessions.get(sessionId) === liveSession) {
         reportClaudeOptions(liveSession, sessions, input, deps.requestTimeoutMs, attempt, callbacks)
       }

@@ -1,4 +1,6 @@
 import { memo } from 'react'
+import 'katex/dist/katex.min.css'
+import '@/assets/markdown-preview.css'
 import Markdown, { type Components } from 'react-markdown'
 import { MARKDOWN_REMARK_PLUGINS, MARKDOWN_REHYPE_PLUGINS } from './markdown-preview-plugins'
 import { markdownPreviewUrlTransform } from '../links/markdown-preview-url-transform'

@@ -130,7 +130,8 @@ export function createStructuredAgentSessionTabSurface(
           actualId = id
           options?.capture?.(id)
         },
-        background: options?.background
+        background: options?.background,
+        ...(visible ? { now: host.deps.now?.() ?? Date.now() } : {})
       })
       if (!visible) {
         if (!options?.deferHiddenNotice) {

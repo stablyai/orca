@@ -21,12 +21,16 @@ function homeWithAuth(contents: string): string {
   return home
 }
 
-function chatgptAuth(expSeconds: number): string {
+function chatgptAuth(expSeconds: number, lastRefresh?: string): string {
   const payload = Buffer.from(JSON.stringify({ exp: expSeconds })).toString('base64url')
-  return JSON.stringify({ tokens: { access_token: `e30.${payload}.sig`, account_id: 'acct' } })
+  return JSON.stringify({
+    ...(lastRefresh ? { last_refresh: lastRefresh } : {}),
+    tokens: { access_token: `e30.${payload}.sig`, account_id: 'acct' }
+  })
 }
 
 const NOW_SECONDS = 1_800_000_000
+const NOW_MS = NOW_SECONDS * 1000
 
 afterEach(() => {
   vi.useRealTimers()
@@ -34,16 +38,22 @@ afterEach(() => {
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
-  vi.setSystemTime(NOW_SECONDS * 1000)
+  vi.setSystemTime(NOW_MS)
   spawn.mockReset()
   spawn.mockImplementation(() => {
-    throw new Error('backend-only reads must not start codex app-server')
+    throw new Error('must not start codex app-server when refresh is due')
   })
   httpFetch.mockReset()
 })
 
-describe('backend-only Codex usage (unselected System default)', () => {
-  it('reads usage over HTTP without starting app-server', async () => {
+describe('System default Codex usage fallback when refresh is due (#48856)', () => {
+  it.each([
+    ['inside Codex proactive refresh window', chatgptAuth(NOW_SECONDS + 4 * 60)],
+    [
+      'past Codex 8-day scheduled refresh interval',
+      chatgptAuth(NOW_SECONDS + 3600, new Date(NOW_MS - 8 * 24 * 3600 * 1000).toISOString())
+    ]
+  ])('falls back to honest-client HTTP without starting app-server when %s', async (_, auth) => {
     httpFetch.mockResolvedValue(
       new Response(
         JSON.stringify({
@@ -54,17 +64,21 @@ describe('backend-only Codex usage (unselected System default)', () => {
       )
     )
     const result = await fetchCodexRateLimits({
-      codexHomePath: homeWithAuth(chatgptAuth(NOW_SECONDS + 3600)),
+      codexHomePath: homeWithAuth(auth),
       backendUsageOnly: true
     })
     expect(result.status).toBe('ok')
     expect(result.session?.usedPercent).toBe(37)
     expect(spawn).not.toHaveBeenCalled()
+    expect(httpFetch).toHaveBeenCalledTimes(1)
+    const headers = new Headers(httpFetch.mock.calls[0]?.[1]?.headers)
+    expect(headers.get('user-agent')).toBe('Orca')
+    expect(headers.get('originator')).toBe('orca')
   })
 
   it.each([
     ['an expired access token', chatgptAuth(NOW_SECONDS - 60), 0],
-    ['a rejected access token', chatgptAuth(NOW_SECONDS + 3600), 1]
+    ['a rejected access token inside refresh window', chatgptAuth(NOW_SECONDS + 4 * 60), 1]
   ])('waits for Codex to renew %s instead of reporting a sign-out', async (_, auth, requests) => {
     httpFetch.mockResolvedValue(new Response('', { status: 401 }))
     const result = await fetchCodexRateLimits({

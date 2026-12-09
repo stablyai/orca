@@ -123,7 +123,6 @@ export class AcpTurnMessages {
       chunk ||
       update.sessionUpdate === 'user_message_chunk' ||
       update.sessionUpdate === 'tool_call' ||
-      update.sessionUpdate === 'tool_call_update' ||
       update.sessionUpdate === 'plan' ||
       (this.structuredPlanTasks &&
         (update.sessionUpdate === 'plan_update' || update.sessionUpdate === 'plan_removed'))

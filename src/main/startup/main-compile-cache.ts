@@ -1,14 +1,20 @@
 import { app } from 'electron'
-import { readdir, writeFile } from 'node:fs/promises'
+import type { Dirent } from 'node:fs'
+import { lstat, lutimes, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import module, { createRequire } from 'node:module'
-import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { homedir } from 'node:os'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { ORCA_APP_ID } from '../../shared/remote-runtime/orcad-distribution/local-build-compatibility'
 import { enableLinearRegexpFallback } from './chromium-policy/linear-regexp-fallback'
+import { runAfterFirstWindowShown } from './main-window/first-window-deferral'
 
 export const MAIN_COMPILE_CACHE_DIRNAME = 'node-compile-cache'
 export const MAIN_COMPILE_CACHE_GENERATE_ENV = 'ORCA_GENERATE_COMPILE_CACHE'
 export const MAIN_COMPILE_CACHE_READY_MARKER = '.ready'
 export const MAIN_COMPILE_CACHE_LAZY_PREFIX = 'main-lazy-'
 const MAIN_COMPILE_CACHE_GENERATE_TIMEOUT_MS = 60_000
+const MACOS_COMPILE_CACHE_PRUNE_FALLBACK_MS = 30_000
+const MACOS_COMPILE_CACHE_STALE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 
 type CompileCacheGenerateApi = {
   getCompileCacheDir?: () => string | undefined
@@ -17,6 +23,107 @@ type CompileCacheGenerateApi = {
 
 export function resolvePackagedMainCompileCacheDir(mainDir: string): string {
   return resolve(mainDir, '..', '..', '..', MAIN_COMPILE_CACHE_DIRNAME)
+}
+
+export function resolveMacMainCompileCacheRoot(homeDir: string = homedir()): string {
+  return join(homeDir, 'Library', 'Caches', ORCA_APP_ID, MAIN_COMPILE_CACHE_DIRNAME)
+}
+
+function isSafeVersionSegment(version: string): boolean {
+  return Boolean(version) && !/[\\/]/.test(version) && version !== '.' && version !== '..'
+}
+
+export async function pruneStaleMacMainCompileCaches(
+  options: {
+    homeDir?: string
+    currentVersion?: string
+    maxAgeMs?: number
+    nowMs?: number
+  } = {}
+): Promise<void> {
+  const homeDir = options.homeDir ?? homedir()
+  const currentVersion = (options.currentVersion ?? app.getVersion()).trim()
+  if (!homeDir || !isSafeVersionSegment(currentVersion)) {
+    return
+  }
+  const cacheRoot = resolve(resolveMacMainCompileCacheRoot(homeDir))
+  let realCacheRoot: string
+  try {
+    const stat = await lstat(cacheRoot)
+    if (!stat.isDirectory()) {
+      return
+    }
+    realCacheRoot = await realpath(cacheRoot)
+  } catch {
+    return
+  }
+  const nowMs = options.nowMs ?? Date.now()
+  const maxAgeMs = options.maxAgeMs ?? MACOS_COMPILE_CACHE_STALE_MAX_AGE_MS
+  const currentTarget = resolve(realCacheRoot, currentVersion)
+  if (dirname(currentTarget) === realCacheRoot && isPathInside(realCacheRoot, currentTarget)) {
+    try {
+      const currentStat = await lstat(currentTarget)
+      if (currentStat.isDirectory()) {
+        const now = new Date(nowMs)
+        await lutimes(currentTarget, now, now)
+      }
+    } catch {
+      // Current version cache directory may not exist until quit flush.
+    }
+  }
+  let entries: Dirent[]
+  try {
+    entries = await readdir(realCacheRoot, { withFileTypes: true })
+  } catch {
+    return
+  }
+  for (const entry of entries) {
+    if (entry.name === currentVersion) {
+      continue
+    }
+    const target = resolve(realCacheRoot, entry.name)
+    if (dirname(target) !== realCacheRoot || !isPathInside(realCacheRoot, target)) {
+      continue
+    }
+    try {
+      const entryStat = await lstat(target)
+      if (nowMs - entryStat.mtimeMs < maxAgeMs) {
+        continue
+      }
+      await rm(target, { recursive: true, force: true })
+    } catch {
+      // Another Orca instance may hold or have already removed the stale entry.
+    }
+  }
+}
+
+export function scheduleMacMainCompileCachePrune(
+  options: {
+    platform?: NodeJS.Platform
+    isPackaged?: boolean
+    env?: NodeJS.ProcessEnv
+    schedule?: (task: () => void, fallbackMs: number) => void
+    prune?: () => Promise<void>
+    fallbackMs?: number
+  } = {}
+): boolean {
+  const platform = options.platform ?? process.platform
+  const isPackaged = options.isPackaged ?? app.isPackaged
+  const env = options.env ?? process.env
+  if (
+    platform !== 'darwin' ||
+    !isPackaged ||
+    env[MAIN_COMPILE_CACHE_GENERATE_ENV] ||
+    env.NODE_COMPILE_CACHE
+  ) {
+    return false
+  }
+  const schedule = options.schedule ?? runAfterFirstWindowShown
+  const prune = options.prune ?? (() => pruneStaleMacMainCompileCaches())
+  schedule(() => {
+    void prune().catch(() => {})
+  }, options.fallbackMs ?? MACOS_COMPILE_CACHE_PRUNE_FALLBACK_MS)
+  return true
 }
 
 function isPathInside(

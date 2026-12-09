@@ -2,6 +2,7 @@
 import { useContext, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { CircleAlert, Clock } from 'lucide-react-native'
+import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -12,9 +13,16 @@ import {
 } from './mobile-native-chat-delivery'
 
 /** The word under a sent message the chat's view holds one for (`MobileNativeChatDeliveryContext`). */
-export function MobileNativeChatMessageDelivery({ messageId }: { messageId: string }) {
+export function MobileNativeChatMessageDelivery({ message }: { message: NativeChatMessage }) {
+  const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
-  const notice = useContext(MobileNativeChatDeliveryContext)?.notices.get(messageId)
+  const held = useContext(MobileNativeChatDeliveryContext)?.notices.get(message.id)
+  const notice = message.unreadSteer
+    ? {
+        text: t('components.native-chat.steer.unread', 'Steer · waiting to be read'),
+        waiting: true
+      }
+    : held
   return notice ? (
     <View style={styles.under}>
       <MobileNativeChatDeliveryNotice notice={notice} />

@@ -101,6 +101,7 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
             : getRepoIdFromWorktreeId(worktreeId) || null
         }
         repoName={worktreeName || null}
+        executionHostId={controller.worktreeHostId}
         agentPromptMaxLength={controller.quickCommandAgentPromptMaxLength}
         onLaunch={launchQuickCommand}
       />

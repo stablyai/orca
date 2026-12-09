@@ -1,7 +1,7 @@
+import { formatMarkdownTable } from './adf-markdown-table'
 import { escapeMarkdownLinkDestination } from './adf-media-destination'
 import { renderTaskList } from './adf-task-list'
 import { renderAdfInline } from './adf-text-marks'
-import { markdownTable } from 'markdown-table'
 
 type JiraAdfRecord = Record<string, unknown>
 
@@ -226,7 +226,7 @@ function renderTable(record: JiraAdfRecord, options?: AdfToMarkdownOptions): str
       rows.push(cells)
     }
   }
-  return rows.length ? markdownTable(rows, { alignDelimiters: false }) : ''
+  return rows.length ? formatMarkdownTable(rows) : ''
 }
 
 function renderBlockquote(record: JiraAdfRecord, options?: AdfToMarkdownOptions): MarkdownBlock {

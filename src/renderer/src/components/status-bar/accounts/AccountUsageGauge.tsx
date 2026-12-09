@@ -2,13 +2,16 @@ import React from 'react'
 import { useAppStore } from '../../../store'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import {
+  getTightestUsageResetAt,
   getTightestUsageSection,
   getTopScopedSection,
   getUrgentScopedSection,
   usedSections
 } from '../usage/usage-headline-sections'
+import { formatResetsInCaption } from '../usage/usage-reset-caption'
+import { useResetCountdownClock } from '../usage/useResetCountdownClock'
 import { getUsageRosterRowState } from '../usage/usage-roster-row-state'
 import { isClaudeUsageWaitingForClaude } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
 import {
@@ -60,10 +63,13 @@ export function AccountUsageGauge({
   isFetching: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const display = normalizeUsagePercentageDisplay(
     useAppStore((state) => state.usagePercentageDisplay)
   )
   const headline = getTightestUsageSection(limits, t)
+  const resetAt = headline ? getTightestUsageResetAt(limits, headline, t) : null
+  const now = useResetCountdownClock([resetAt])
   if (!headline) {
     if (usedSections(limits, t).length > 0 || isClaudeAccountNotChecked(limits)) {
       // Why: Fable alone says nothing about ordinary requests, so the account reads as unchecked.
@@ -83,6 +89,7 @@ export function AccountUsageGauge({
   }
   const poolLabel = formatSummaryPoolGroupLabel(limits, headline.window)
   const usageLabel = formatUsagePercentageLabel(headline.window.usedPercent, display, t)
+  const resetCaption = formatResetsInCaption(resetAt, now, intlLocale, t)
   // Show Antigravity's other pool whenever either pool is near/at exhaustion so multi-account rows stay scannable.
   const secondary =
     limits.provider === 'antigravity'
@@ -94,10 +101,15 @@ export function AccountUsageGauge({
     ? formatSummaryPoolGroupLabel(limits, secondary.window)
     : null
   const primaryAria = poolLabel ? `${poolLabel} ${usageLabel}` : usageLabel
-  const ariaLabel =
+  const ariaLabel = [
+    primaryAria,
     secondary && secondaryPoolLabel
-      ? `${primaryAria} · ${secondaryPoolLabel} ${formatUsagePercentageLabel(secondary.window.usedPercent, display, t)}`
-      : primaryAria
+      ? `${secondaryPoolLabel} ${formatUsagePercentageLabel(secondary.window.usedPercent, display, t)}`
+      : null,
+    resetCaption
+  ]
+    .filter((part): part is string => Boolean(part))
+    .join(' · ')
   return (
     <div
       role="img"
@@ -130,6 +142,14 @@ export function AccountUsageGauge({
           className="max-w-full truncate text-3xs tabular-nums text-muted-foreground"
         >
           {`${secondaryPoolLabel} ${formatBareUsagePercentage(secondary.window.usedPercent, display, t)}`}
+        </span>
+      ) : null}
+      {resetCaption ? (
+        <span
+          data-usage-reset-caption
+          className="max-w-full truncate text-3xs tabular-nums text-muted-foreground"
+        >
+          {resetCaption}
         </span>
       ) : null}
     </div>

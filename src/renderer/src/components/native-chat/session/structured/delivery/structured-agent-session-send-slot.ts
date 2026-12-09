@@ -1,22 +1,39 @@
-import type { AgentJournalSkillRef } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalCursor } from '../../../../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type {
+  AgentJournalSkillRef,
+  AgentJournalSubmission
+} from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionWriteFailure } from '../../../../../../../shared/agent-session/failures/agent-session-write-failure'
+import type { StructuredAgentSessionFirstMessage } from '../../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { createStructuredAgentSessionOperationId } from '../../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import {
   structuredAgentSessionSendBody,
   type StructuredAgentSessionAttachment,
   type StructuredAgentSessionTargetSelection
 } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { StructuredAgentSessionSendOutcome } from './structured-agent-session-send-runtime'
+import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type {
+  StructuredAgentSessionSendOutcome,
+  StructuredAgentSessionSendSettlement,
+  StructuredAgentSessionSent
+} from './structured-agent-session-send-runtime'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../../shared/identifiers/non-secure-context-uuid'
 import {
   getStructuredAgentSessionPendingSends,
   publishStructuredAgentSessionSends,
-  structuredAgentSessionSendOut,
+  structuredAgentSessionSendsHeld,
   type StructuredAgentSessionPendingSend
 } from './structured-agent-session-pending-sends'
 
+export type StructuredAgentSessionAttachmentPreparationControls = {
+  onProgress?: () => void
+  signal?: AbortSignal
+}
+
 export type StructuredAgentSessionAttachmentPreparation = (
   input: { text: string; attachments?: readonly StructuredAgentSessionAttachment[] },
-  isCurrent: () => boolean
+  isCurrent: () => boolean,
+  controls?: StructuredAgentSessionAttachmentPreparationControls
 ) => Promise<{ text: string; attachments?: readonly StructuredAgentSessionAttachment[] }>
 
 export type StructuredAgentSessionSendInput = {
@@ -63,11 +80,40 @@ export type StructuredAgentSessionSendRequest = Pick<
   alternate?: true
 }
 
-/** Reserve a send slot; allow sends queued behind staged uploads while keeping ordinary sends serialized. */
+export type StructuredAgentSessionReservedSend = {
+  clientMessageId: string
+  fail: (notice: string) => void
+  outcome: Promise<StructuredAgentSessionSendOutcome>
+  settlement: Promise<StructuredAgentSessionSendSettlement>
+  /** Older creates wait for acquisition; their send budget still begins at send. */
+  legacy: () => void
+  active: () => boolean
+  prepare: (
+    input: Pick<StructuredAgentSessionSendInput, 'text' | 'attachments' | 'skills'>
+  ) => boolean
+  /** Sends it once the chat exists; null when the reservation was released or dropped meanwhile. */
+  send: (target: RuntimeClientTarget) => StructuredAgentSessionSent | null
+  /** The same message, owned by create instead of a later send request. */
+  create: (target: RuntimeClientTarget) => StructuredAgentSessionCreateSend | null
+  release: () => void
+}
+
+export type StructuredAgentSessionCreateSend = StructuredAgentSessionSent & {
+  message: StructuredAgentSessionFirstMessage
+  issue: () => boolean
+  settle: (
+    result:
+      | { kind: 'recorded'; submission: AgentJournalSubmission; cursor?: AgentJournalCursor }
+      | { kind: 'refused'; failure?: AgentSessionWriteFailure }
+      | { kind: 'unconfirmed' }
+  ) => void
+}
+
+/** Reserve a send slot unless a session hold (such as /clear) blocks sends. */
 export function takeStructuredAgentSessionSendSlot(
   input: StructuredAgentSessionSendInput
 ): StructuredAgentSessionPendingSend | null {
-  if (structuredAgentSessionSendOut(input.sessionId)) {
+  if (structuredAgentSessionSendsHeld(input.sessionId)) {
     return null
   }
   const attachments = input.attachments ?? []

@@ -56,6 +56,7 @@ type PairedDeviceContext = Pick<
   | 'peerDesktops'
   | 'delegatedMobileDevices'
   | 'delegatedPhoneServerOffers'
+  | 'pairedDesktopMobileOffers'
   | 'pairingDirectEndpoints'
 >
 
@@ -68,6 +69,13 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
   protected delegatedPhoneServerOffers(
     _device: DeviceEntry
   ): RpcDispatchStreamingOptions['delegatedPhoneServerOffers'] {
+    return undefined
+  }
+
+  protected pairedDesktopMobileOffers(
+    _device: DeviceEntry,
+    _authenticatedSocket: AuthenticatedMobileSocket | undefined
+  ): RpcDispatchStreamingOptions['pairedDesktopMobileOffers'] {
     return undefined
   }
 
@@ -125,7 +133,8 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
           clientInstanceId: id
         })
       ),
-      delegatedPhoneServerOffers: this.delegatedPhoneServerOffers(device)
+      delegatedPhoneServerOffers: this.delegatedPhoneServerOffers(device),
+      pairedDesktopMobileOffers: this.pairedDesktopMobileOffers(device, authenticatedSocket)
     }
   }
 
@@ -152,14 +161,7 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
       /** Stamped on this connection's status.get, beside the runtime's own capabilities. */
       connectionCapabilities?: readonly string[]
     },
-    paired: Pick<
-      RpcDispatchStreamingOptions,
-      | 'updateClientCapabilities'
-      | 'deviceSelf'
-      | 'mobileRelayHosts'
-      | 'peerDesktops'
-      | 'delegatedMobileDevices'
-    > = {}
+    paired: Partial<PairedDeviceContext> = {}
   ): Promise<void> {
     const { principal, callerScope } = device
 

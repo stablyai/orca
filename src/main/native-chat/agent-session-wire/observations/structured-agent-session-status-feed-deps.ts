@@ -51,6 +51,8 @@ export type StructuredAgentSessionStatusFeedDeps = {
     id: string,
     cut: HostUsageLimitCut | null
   ) => AgentSessionStatusSummary['usageLimitContinue']
+  /** True while automatic account switching holds a usage-limit end (pending or moved). */
+  switchHoldsEnd?: (id: string, cut: HostUsageLimitCut | null) => boolean | 'pending' | 'moved'
   /** Absent: the running child applies the mode it launched with. */
   runningPermissionMode?: (sessionId: string) => string | undefined
   now: () => number

@@ -1,0 +1,95 @@
+import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { NATIVE_CHAT_APPEARANCE_ROOT_CLASS } from '../appearance/native-chat-appearance-style'
+import { NativeChatComposerNotices } from '../composer/controls/NativeChatComposerNotices'
+import { structuredSessionNotices } from '../messages/notices/native-chat-structured-session-notices'
+import type { NativeChatHostSetup } from './native-chat-host-setup'
+import type { AgentSessionAccountKind } from '../../../../../shared/agent-session/failures/agent-session-availability'
+
+function Composer({
+  agentLabel,
+  account,
+  setup
+}: {
+  agentLabel: string
+  account?: AgentSessionAccountKind
+  setup: NativeChatHostSetup
+}) {
+  return (
+    <NativeChatComposerNotices
+      notices={structuredSessionNotices({
+        launch: {
+          lifecycle: 'failed',
+          failure: {
+            kind: 'refused',
+            code: 'agent_session_operation_invalid',
+            details: { reason: 'notSignedIn', ...(account ? { account } : {}) }
+          },
+          retry: () => {}
+        },
+        agentLabel,
+        sessionError: null,
+        composerError: null,
+        setup
+      })}
+    />
+  )
+}
+
+function NamedAccountNotices() {
+  const managedBase: NativeChatHostSetup = {
+    signIn: { signingIn: false, signedIn: false, signIn: () => {} },
+    install: null,
+    host: { kind: 'local' }
+  }
+  return (
+    <div className={`${NATIVE_CHAT_APPEARANCE_ROOT_CLASS} space-y-5 p-3`}>
+      <section className="space-y-2">
+        <h3 className="text-2xs font-semibold tracking-wide text-muted-foreground uppercase">
+          Named account · Claude not signed in
+        </h3>
+        <Composer
+          agentLabel="Claude"
+          account="managed"
+          setup={{ ...managedBase, signInAccountLabel: 'Work' }}
+        />
+      </section>
+      <section className="space-y-2">
+        <h3 className="text-2xs font-semibold tracking-wide text-muted-foreground uppercase">
+          Auto-switched · Codex managed account
+        </h3>
+        <Composer
+          agentLabel="Codex"
+          account="managed"
+          setup={{
+            ...managedBase,
+            signInAccountLabel: 'Backup',
+            switchedToSignInAccount: true
+          }}
+        />
+      </section>
+      <section className="space-y-2">
+        <h3 className="text-2xs font-semibold tracking-wide text-muted-foreground uppercase">
+          Auto-switched · Antigravity vault account
+        </h3>
+        <Composer
+          agentLabel="Antigravity"
+          setup={{
+            ...managedBase,
+            signInAccountLabel: 'Team',
+            switchedToSignInAccount: true
+          }}
+        />
+      </section>
+    </div>
+  )
+}
+
+export const namedAccount520 = defineFixture({
+  width: 520,
+  render: () => <NamedAccountNotices />
+})
+
+export const namedAccount360 = defineFixture({
+  width: 360,
+  render: () => <NamedAccountNotices />
+})

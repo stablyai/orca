@@ -7,8 +7,102 @@ import {
   toRemoteRuntimeClientErrorLike
 } from '../../../../shared/remote-runtime/remote-runtime-client-error-classification'
 
-/** `relist`: a Refresh the next read must carry, kept until a read with it answers. */
-export type AgentPickerCatalogJob = { index: number; relist?: true }
+const MAX_PENDING_DEMAND_MODELS = 32
+const hasUnknownEfforts = (view: AgentPickerEntry | undefined, model: string) =>
+  view !== undefined &&
+  view.catalog.origin !== 'unknown' &&
+  view.catalog.models.some((row) => row.id === model && row.effortsKnown === false)
+
+/** `relist`: a Refresh the next read must carry; `selectedModel`/`pendingModels`: models demanding effort discovery. */
+export type AgentPickerCatalogJob = {
+  index: number
+  relist?: true
+  selectedModel?: string
+  pendingModels?: string[]
+  demandedModels?: Set<string>
+}
+export function resetAgentPickerJob(job: AgentPickerCatalogJob): AgentPickerCatalogJob {
+  return { index: job.index, ...(job.relist ? { relist: job.relist } : {}) }
+}
+export function clearAgentPickerJobDemand(job: AgentPickerCatalogJob): void {
+  delete job.selectedModel
+  delete job.pendingModels
+}
+export function requeueAgentPickerCatalogs(
+  entries: AgentPickerEntry[],
+  jobs: AgentPickerCatalogJob[],
+  queued: { catalog: Set<number>; refresh: Set<number> },
+  matches: (view: AgentPickerEntry) => boolean,
+  mode?: 'relist' | 'invalidate'
+): AgentPickerEntry[] {
+  return jobs.reduce((next, job, index) => {
+    const view = next[job.index]
+    if ((!mode && view.catalogRead === 'pending') || !matches(view)) {
+      return next
+    }
+    jobs[index] =
+      mode === 'invalidate'
+        ? resetAgentPickerJob(job)
+        : mode === 'relist'
+          ? { index: job.index, relist: true }
+          : job
+    queued.refresh.delete(index)
+    queued.catalog.add(index)
+    return updateAgentPickerCatalog(next, job, {
+      ...(mode === 'invalidate' ? { catalog: { origin: 'unknown' as const } } : {}),
+      catalogRead: 'pending'
+    })
+  }, entries)
+}
+export function demandAgentPickerJobModel(
+  entries: readonly AgentPickerEntry[],
+  jobs: AgentPickerCatalogJob[],
+  agent: string,
+  model: string
+): number {
+  const index = jobs.findIndex((job) => entries[job.index]?.agent === agent)
+  const job = index === -1 ? undefined : jobs[index]
+  if (
+    !job ||
+    job.selectedModel === model ||
+    job.demandedModels?.has(model) ||
+    job.pendingModels?.includes(model) ||
+    !hasUnknownEfforts(entries[job.index], model)
+  ) {
+    return -1
+  }
+  if (job.selectedModel) {
+    if ((job.pendingModels?.length ?? 0) < MAX_PENDING_DEMAND_MODELS) {
+      job.pendingModels = [...(job.pendingModels ?? []), model]
+    }
+    return -1
+  }
+  jobs[index] = { ...job, selectedModel: model }
+  return index
+}
+export function advanceAgentPickerJobModel(
+  entries: readonly AgentPickerEntry[],
+  jobs: AgentPickerCatalogJob[],
+  index: number
+): boolean {
+  const job = jobs[index]
+  if (!job) {
+    return false
+  }
+  if (job.selectedModel) {
+    ;(job.demandedModels ??= new Set()).add(job.selectedModel)
+    delete job.selectedModel
+  }
+  const queue = job.pendingModels ?? []
+  while (queue.length > 0) {
+    const next = queue.shift()!
+    if (!job.demandedModels?.has(next) && hasUnknownEfforts(entries[job.index], next)) {
+      jobs[index] = { ...job, selectedModel: next, pendingModels: queue }
+      return true
+    }
+  }
+  return false
+}
 export function agentPickerCatalogJobs(entries: AgentPickerEntry[]): AgentPickerCatalogJob[] {
   return entries.flatMap((entry, index) =>
     entry.surfaces.length && entry.catalogRead !== 'unsupported' ? [{ index }] : []
@@ -47,6 +141,36 @@ export function agentPickerCatalogFailure(error: unknown): 'unsupported' | 'fail
     return 'unsupported'
   }
   return agentPickerCatalogReconnecting(error) ? 'retry' : 'failed'
+}
+export type AgentPickerSupportRead = {
+  state: 'queued' | 'pending' | 'settled'
+  value?: AgentPickerEntry['structured']
+}
+export function projectAgentPickerEntries(
+  defaults: readonly AgentPickerEntry[],
+  entries: readonly AgentPickerEntry[],
+  supports: ReadonlyMap<number, AgentPickerSupportRead>,
+  reopen: boolean
+): AgentPickerEntry[] {
+  return defaults.map((entry, i) => {
+    const read = supports.get(i)
+    const current = read && !(reopen && read.state === 'settled')
+    const next = {
+      ...entry,
+      catalog: entries[i].catalog,
+      catalogRead: entries[i].catalogRead,
+      ...(read
+        ? {
+            structured: (current && read.value) || entry.structured,
+            structuredDefaultsPending:
+              !current ||
+              read.state !== 'settled' ||
+              (!read.value && entry.structuredDefaultsPending !== false)
+          }
+        : {})
+    }
+    return shallow(entries[i], next) ? entries[i] : next
+  })
 }
 export function updateAgentPickerCatalog(
   entries: AgentPickerEntry[],

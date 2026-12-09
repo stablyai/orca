@@ -2,6 +2,8 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
+import type { Bot } from '../../../../../shared/bot-types'
+import { botSharePersonName } from '../../../../../shared/bots/bot-home-of'
 import {
   BOTS_ITEM_COMMENT_PLAIN_RUNTIME_CAPABILITY,
   BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY,
@@ -28,11 +30,18 @@ import { rereadBotItemView } from './use-bot-item-view'
 const usePendingComments = createBotItemPendingCommentsHook({ useEffect, useSyncExternalStore })
 
 export function useBotItemPendingComments(
-  bot: BotRef,
+  bot: BotRef & Partial<Pick<Bot, 'shareViewer'>>,
   uid: string,
   events: readonly BotItemEvent[]
 ): BotItemPendingComments {
   const t = useTranslate()
+  const { shareViewer } = bot
+  const person = shareViewer
+    ? {
+        accountId: shareViewer.accountId,
+        name: botSharePersonName({ shareViewer }, shareViewer.accountId)
+      }
+    : undefined
   return usePendingComments(`${botRefKey(bot)}\0${uid}`, events, {
     post: (entry) =>
       commentOnBotItem(
@@ -73,6 +82,7 @@ export function useBotItemPendingComments(
     questionIds: botHostTakes(bot, BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY),
     plain: botHostTakes(bot, BOTS_ITEM_COMMENT_PLAIN_RUNTIME_CAPABILITY),
     skills: botHostTakes(bot, BOTS_ITEM_COMMENT_SKILLS_RUNTIME_CAPABILITY),
-    skipped: botHostTakes(bot, BOTS_ITEM_COMMENT_SKIPPED_RUNTIME_CAPABILITY)
+    skipped: botHostTakes(bot, BOTS_ITEM_COMMENT_SKIPPED_RUNTIME_CAPABILITY),
+    ...(person ? { person } : {})
   })
 }

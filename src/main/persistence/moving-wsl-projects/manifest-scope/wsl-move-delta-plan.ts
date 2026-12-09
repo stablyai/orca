@@ -19,7 +19,8 @@ import {
   isWslMoveCutoverFinished,
   wslMoveCutoverVersionFor,
   wslMoveJournalKey,
-  type WslMoveCutover
+  type WslMoveCutover,
+  type WslMoveInitiator
 } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import {
@@ -237,6 +238,7 @@ export function journalWslMove(args: {
   destinationName: string
   /** Carried disabled; the host turns them back on after commit. */
   automationsToReenable?: readonly string[]
+  initiator?: WslMoveInitiator
   now?: () => Date
 }): WslMoveCutover {
   const { plan, manifest } = args
@@ -271,6 +273,7 @@ export function journalWslMove(args: {
     ...(args.automationsToReenable?.length
       ? { automationsToReenable: [...args.automationsToReenable] }
       : {}),
+    ...(args.initiator ? { initiator: args.initiator } : {}),
     manifest: { ...manifest, source }
   }
   // The journal re-checks under its own read: one in-flight move, extending the current head.

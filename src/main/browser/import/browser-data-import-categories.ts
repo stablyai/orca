@@ -127,6 +127,8 @@ export async function importCookiesCategory(
       importedCookies: 0,
       skippedCookies: 0,
       ...(result.reasonCode ? { reasonCode: result.reasonCode } : {}),
+      ...(result.reasonParams ? { reasonParams: result.reasonParams } : {}),
+      ...(result.reasonDetail !== undefined ? { reasonDetail: result.reasonDetail } : {}),
       error
     }
   }

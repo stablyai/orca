@@ -19,12 +19,12 @@ export function wslMoveScopeRefusalReason(reason: string, t: Translate = transla
     case 'windows-git-worktrees':
       return t(
         'wslMove.scopeRefused.windowsGitWorktrees',
-        'Git for Windows recorded some of its worktrees, including any since deleted, and Git on the WSL host can’t use those records. Remove those worktrees, or run git worktree repair from WSL, then move it.'
+        'Git for Windows recorded some of its worktrees, and Git on the WSL host can’t use those records. Choose Repair to point them at Linux paths; it names any worktree it can’t repair.'
       )
     case 'windows-git-dir':
       return t(
         'wslMove.scopeRefused.windowsGitDir',
-        'Its Git folder is linked by a Windows path (a worktree or a separate Git folder Git for Windows set up), which Git on the WSL host can’t follow.'
+        'Its Git folder is linked by a Windows path (a worktree or a separate Git folder Git for Windows set up), which Git on the WSL host can’t follow. If it is a worktree, run git worktree repair followed by its folder from its main project in WSL. For a separate Git folder, change the path in its .git file to a Linux path. Then check again.'
       )
     case 'git-unreadable':
       return t(
@@ -34,9 +34,14 @@ export function wslMoveScopeRefusalReason(reason: string, t: Translate = transla
     case 'mapped-drive-unverifiable':
       return t(
         'wslMove.scopeRefused.mappedDriveUnverifiable',
-        'Orca couldn’t check where its drive letter points just now. Make sure the drive is connected, then check again.'
+        'Orca couldn’t check where its drive letter points just now. Open the drive in File Explorer so Windows reconnects it, then choose Check again.'
       )
     default:
       return t('wslMove.scopeRefused.other', 'It cannot move.')
   }
+}
+
+/** Refusals the move dialog offers "Repair" for: the WSL host's Git can rewrite those links. */
+export function wslMoveRefusalRepairable(reason: string): boolean {
+  return reason === 'windows-git-worktrees'
 }
