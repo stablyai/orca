@@ -51,11 +51,13 @@ type Unfilled = JournalConnectorReplyRow
 export class ConnectorReplyRecovery {
   private readonly watches = new Map<string, () => void>()
   private readonly settling = new Map<string, Promise<void>>()
-  private readonly again = new Set<string>()
+  private readonly again = new Map<string, boolean>()
   // Chats owing a usage-limit pause: its end (a cancel, the setting, a closed chat) moves no journal,
   // only the chat's status.
   private readonly paused = new Set<string>()
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>()
+  // Bumped by dispose() so stale recovery passes from an earlier host cannot leak watches.
+  private generation = 0
   // Until this start's own continuations of restart cuts settled, a cut may still be claimed.
   private continuationsSettled: boolean
   private readonly startedAt = Date.now()
@@ -98,17 +100,24 @@ export class ConnectorReplyRecovery {
 
   /** One pass over every row: filled ones go, unfilled chats are opened two at a time and settled. */
   async boot(): Promise<void> {
+    const generation = this.generation
     const rows =
       (await this.deps
         .journal()
         ?.read()
         .catch((): JournalConnectorReplyRow[] => [])) ?? []
+    if (generation !== this.generation) {
+      return
+    }
     if (rows.some((row) => row.fill)) {
       this.deps.filled()
     }
     const sessions = [...new Set(rows.filter((row) => !row.fill).map((row) => row.sessionId))]
     const next = async (): Promise<void> => {
       for (let sessionId = sessions.shift(); sessionId; sessionId = sessions.shift()) {
+        if (generation !== this.generation) {
+          return
+        }
         await this.settle(sessionId, true)
       }
     }
@@ -117,11 +126,14 @@ export class ConnectorReplyRecovery {
 
   /** Stops every watch: another host, or connectors off. */
   dispose(): void {
+    this.generation += 1
     this.watches.forEach((release) => release())
     this.watches.clear()
     this.timers.forEach((timer) => clearTimeout(timer))
     this.timers.clear()
     this.paused.clear()
+    this.settling.clear()
+    this.again.clear()
   }
 
   /** A request was admitted to this chat: its journal is watched from now on, subscribed before the
@@ -142,22 +154,37 @@ export class ConnectorReplyRecovery {
   private settle(sessionId: string, open = false): Promise<void> {
     const running = this.settling.get(sessionId)
     if (running) {
-      this.again.add(sessionId)
+      this.again.set(sessionId, (this.again.get(sessionId) ?? false) || open)
       return running
     }
+    const generation = this.generation
     const pass = (async () => {
-      do {
-        this.again.delete(sessionId)
-        await this.settleOnce(sessionId, open).catch((error: unknown) =>
+      let nextOpen = open
+      for (;;) {
+        await this.settleOnce(sessionId, nextOpen, generation).catch((error: unknown) =>
           console.warn('[connector] could not settle reply outbox rows', error)
         )
-      } while (this.again.has(sessionId))
-    })().finally(() => this.settling.delete(sessionId))
+        if (generation !== this.generation) {
+          break
+        }
+        const retryOpen = this.again.get(sessionId)
+        if (retryOpen === undefined) {
+          break
+        }
+        this.again.delete(sessionId)
+        nextOpen = retryOpen
+      }
+    })().finally(() => {
+      if (this.settling.get(sessionId) === pass) {
+        this.settling.delete(sessionId)
+      }
+    })
     this.settling.set(sessionId, pass)
     return pass
   }
 
-  private async settleOnce(sessionId: string, open: boolean): Promise<void> {
+  private async settleOnce(sessionId: string, open: boolean, generation: number): Promise<void> {
+    const stale = (): boolean => generation !== this.generation
     const journal = this.deps.journal()
     const chat = this.deps.chat()
     if (!journal || !chat) {
@@ -165,6 +192,9 @@ export class ConnectorReplyRecovery {
     }
     const sending = this.deps.retrySending ?? (() => false)
     const unfilled = (await journal.read(sessionId)).filter((row) => !row.fill && !sending(row))
+    if (stale()) {
+      return
+    }
     if (unfilled.length === 0) {
       this.unwatch(sessionId)
       this.deps.filled()
@@ -172,6 +202,9 @@ export class ConnectorReplyRecovery {
     }
     if (!this.deps.hasSession(sessionId)) {
       await this.fillEach(journal, unfilled, 'not_found')
+      if (stale()) {
+        return
+      }
       this.unwatch(sessionId)
       this.deps.filled()
       return
@@ -179,10 +212,16 @@ export class ConnectorReplyRecovery {
     if (open) {
       // Opening runs death settlement, so a turn the quit cut short reads interrupted.
       await chat.conversation(sessionId)
+      if (stale()) {
+        return
+      }
     }
     const view = await readReplyEvidence(chat, sessionId, unfilled, (submission) =>
       this.rejectionOf(sessionId, submission)
     )
+    if (stale()) {
+      return
+    }
     const { snapshot } = view
     const turns = view.turns()
     // Requests a turn with no verdict yet claims: owed and watched until it has one (O3). Requests
@@ -191,6 +230,9 @@ export class ConnectorReplyRecovery {
     const cut: AgentJournalConnectorDelivery[] = []
     for (const turn of turns) {
       const verdict = await fillRecoveredTurn(chat, sessionId, snapshot, turn, this.deps)
+      if (stale()) {
+        return
+      }
       ;(verdict.kind === 'cut' ? cut : unresolved).push(...verdict.stamps)
     }
     const idle = !turns.some((turn) => readAgentJournalTurn(turn.body)?.state === 'running')
@@ -200,12 +242,18 @@ export class ConnectorReplyRecovery {
     )
     const settled = this.continuationsSettled
     const left = (await journal.read(sessionId)).filter((row) => !row.fill && !sending(row))
+    if (stale()) {
+      return
+    }
     const endedCuts = new Set<string>()
     const paused = left.flatMap((row) =>
       row.cut?.kind === 'usage_limit' && row.claimMessageId === undefined ? [row.cut.turnId] : []
     )
     for (const turnItemId of new Set(paused)) {
       const disposition = await this.deps.usageLimitDisposition?.(sessionId, turnItemId)
+      if (stale()) {
+        return
+      }
       // Ambiguous with the row unclaimed: the continue was never admitted (a claim commits with it).
       if (disposition === 'ended' || disposition === 'ambiguous') {
         endedCuts.add(turnItemId)
@@ -245,6 +293,9 @@ export class ConnectorReplyRecovery {
       }))
     )
     const owed = (await journal.read(sessionId)).filter((row) => !row.fill)
+    if (stale()) {
+      return
+    }
     if (owed.length > 0) {
       this.watch(chat, sessionId)
       if (owed.some((row) => row.cut?.kind === 'usage_limit' && !row.claimMessageId)) {
