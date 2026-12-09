@@ -61,11 +61,17 @@ const enc = (p: string) => p.replace(/[/.]/g, '-')
 
 function makeFixture(
   home: string,
-  agent: 'claude' | 'codex' | 'pi',
+  agent: 'claude' | 'codex' | 'pi' | 'cursor',
   cwd: string,
   tag: string,
   date = OLD_DATE
-) {
+): {
+  agent: 'claude' | 'codex' | 'pi' | 'cursor'
+  sessionId: string
+  cwd: string
+  filePath: string
+  sidecarPath?: string
+} {
   const iso = date.toISOString()
   const uuid = `22222222-2222-4222-8222-${tag.padStart(12, '0').slice(0, 12)}`
   const id = `${agent}-${tag}`
@@ -90,6 +96,19 @@ function makeFixture(
       filePath: writeOld(
         join(home, `.codex/sessions/2026/11/01/rollout-2026-11-01T10-00-00-${uuid}.jsonl`),
         `{"type":"session_meta","timestamp":"${iso}","payload":{"id":"${uuid}","timestamp":"${iso}","cwd":${j(cwd)}}}\n{"type":"turn_context","timestamp":"${iso}","payload":{"cwd":${j(cwd)}}}\n`,
+        date
+      )
+    }
+  }
+  if (agent === 'cursor') {
+    return {
+      agent,
+      sessionId: id,
+      cwd,
+      sidecarPath: writeOld(join(home, `.cursor/chats/ws-hash/${id}/meta.json`), j({ cwd }), date),
+      filePath: writeOld(
+        join(home, `.cursor/projects/${enc(cwd)}/agent-transcripts/${id}/${id}.jsonl`),
+        `{"role":"user","timestamp":"${iso}","content":"hi"}\n`,
         date
       )
     }
@@ -133,7 +152,9 @@ describe('deleted folder-workspace captured terminal-agent session cleanup', () 
     const fCapClaude = makeFixture(home, 'claude', sharedFolder, '301')
     const fCapCodex = makeFixture(home, 'codex', sharedFolder, '302')
     const fCapPi = makeFixture(home, 'pi', sharedFolder, '303')
+    const fCapCursor = makeFixture(home, 'cursor', sharedFolder, '312')
     const fSiblingPi = makeFixture(home, 'pi', sharedFolder, '304')
+    const fSiblingCursor = makeFixture(home, 'cursor', sharedFolder, '313')
     const fOutsidePi = makeFixture(home, 'pi', outsideDir, '305')
     const afterRemoved = new Date(REMOVED_AT + 60_000)
     const fAfterRemovedPi = makeFixture(home, 'pi', sharedFolder, '306', afterRemoved)
@@ -218,6 +239,7 @@ describe('deleted folder-workspace captured terminal-agent session cleanup', () 
           { agent: 'claude', providerSessionId: fCapClaude.sessionId },
           { agent: 'codex', providerSessionId: fCapCodex.sessionId },
           { agent: 'pi', providerSessionId: fCapPi.sessionId },
+          { agent: 'cursor', providerSessionId: fCapCursor.sessionId },
           { agent: 'pi', providerSessionId: fOutsidePi.sessionId },
           { agent: 'pi', providerSessionId: fAfterRemovedPi.sessionId },
           { agent: 'pi', providerSessionId: fLiveClaimedPi.sessionId },
@@ -252,7 +274,9 @@ describe('deleted folder-workspace captured terminal-agent session cleanup', () 
         // Archived-only Codex row has no sessionId; matched via codexRolloutThreadId(filePath).
         { ...toRow(fCapCodex), sessionId: undefined },
         toRow(fCapPi),
+        toRow(fCapCursor),
         toRow(fSiblingPi),
+        toRow(fSiblingCursor),
         toRow(fOutsidePi),
         toRow(fAfterRemovedPi, afterRemoved),
         toRow(fLiveClaimedPi),
@@ -283,7 +307,13 @@ describe('deleted folder-workspace captured terminal-agent session cleanup', () 
       },
       deleteOtherAgentSessions: (req, sig) =>
         deleteAiVaultSessionsIfUnchanged(
-          { ...req, rootOptions: { piSessionsDir: join(home, '.pi', 'agent', 'sessions') } },
+          {
+            ...req,
+            rootOptions: {
+              piSessionsDir: join(home, '.pi', 'agent', 'sessions'),
+              cursorProjectsDir: join(home, '.cursor', 'projects')
+            }
+          },
           sig
         ),
       isEnabled: () => true,
@@ -294,7 +324,11 @@ describe('deleted folder-workspace captured terminal-agent session cleanup', () 
     expect(existsSync(fCapClaude.filePath)).toBe(false)
     expect(existsSync(fCapCodex.filePath)).toBe(false)
     expect(existsSync(fCapPi.filePath)).toBe(false)
+    expect(existsSync(fCapCursor.filePath)).toBe(false)
+    expect(existsSync(fCapCursor.sidecarPath!)).toBe(false)
     expect(existsSync(fSiblingPi.filePath)).toBe(true)
+    expect(existsSync(fSiblingCursor.filePath)).toBe(true)
+    expect(existsSync(fSiblingCursor.sidecarPath!)).toBe(true)
     expect(existsSync(fOutsidePi.filePath)).toBe(true)
     expect(existsSync(fAfterRemovedPi.filePath)).toBe(true)
     expect(existsSync(fLiveClaimedPi.filePath)).toBe(true)
@@ -302,7 +336,7 @@ describe('deleted folder-workspace captured terminal-agent session cleanup', () 
     expect(existsSync(fClaudeRecentSub.filePath)).toBe(true)
     expect(existsSync(fTraversalPi.filePath)).toBe(true)
     expect(existsSync(fOutwardLinkPi.filePath)).toBe(true)
-    expect(parts.transcripts.deleted).toBe(3)
+    expect(parts.transcripts.deleted).toBe(4)
     expect(parts.transcripts.failed).toBe(0)
 
     const capped = normalizeCapturedDeletedWorkspaceSessions(
