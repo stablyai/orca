@@ -23,10 +23,15 @@ function geometry(scroller: HTMLElement) {
   }
 }
 
-function drawnRows(elements: BotGroupTimelineElements, column: HTMLElement): MeasuredBotGroupRow[] {
+function drawnRows(elements: BotGroupTimelineElements, column: HTMLElement) {
   return elements.in(column).map(({ key, element }) => {
     const rect = element.getBoundingClientRect()
-    return { key, top: rect.top, bottom: rect.bottom }
+    return {
+      key,
+      top: rect.top,
+      bottom: rect.bottom,
+      hidden: rect.width === 0 && rect.height === 0 && element.getClientRects().length === 0
+    }
   })
 }
 
@@ -35,7 +40,7 @@ type DrawSnapshot = {
   height: number
   following: boolean
   gap: number
-  sizes: ReadonlyMap<string, number>
+  sizes: ReadonlyMap<string, number | null>
   readingKey: string | undefined
   anchorKey: string | undefined
   navigationKey: string | undefined
@@ -157,26 +162,34 @@ export function useBotGroupTimelineWindow({
     const sync = (layoutMayHaveChanged: boolean) => {
       const g = geometry(s)
       const rows = drawnRows(elements, content)
-      const firstSlot = startSpacer.current ?? elements.in(content)[0]?.element
-      const origin = firstSlot
-        ? g.scrollTop + (firstSlot.getBoundingClientRect().top - g.top) / g.scale
-        : 0
+      const first = rows.find((row) => !row.hidden)
+      const firstTop =
+        startSpacer.current?.getBoundingClientRect().top ??
+        first?.top ??
+        endSpacer.current?.getBoundingClientRect().top
+      const origin = firstTop === undefined ? 0 : g.scrollTop + (firstTop - g.top) / g.scale
       const prior = published.current
-      let measured: Map<string, number> | null = null
+      let measured: Map<string, number | null> | null = null
       let rowGap = prior.gap
       const following = viewport.isFollowingEnd()
       if (layoutMayHaveChanged) {
         for (const row of rows) {
-          const height = (row.bottom - row.top) / g.scale
-          if (Math.abs((prior.sizes.get(row.key) ?? -1) - height) > 0.01) {
+          const height = row.hidden ? null : (row.bottom - row.top) / g.scale
+          const previousHeight = prior.sizes.get(row.key)
+          if (
+            height === null
+              ? previousHeight !== null
+              : previousHeight == null || Math.abs(previousHeight - height) > 0.01
+          ) {
             if (measured === null) {
               measured = new Map(prior.sizes)
             }
             measured.set(row.key, height)
           }
         }
-        if (rows[0] && rows[1]) {
-          rowGap = Math.max(0, (rows[1].top - rows[0].bottom) / g.scale)
+        const second = rows.find((row) => !row.hidden && row !== first)
+        if (first && second) {
+          rowGap = Math.max(0, (second.top - first.bottom) / g.scale)
         }
       }
       const layoutChanged = measured !== null || Math.abs(rowGap - prior.gap) > 0.01
@@ -254,12 +267,16 @@ export function useBotGroupTimelineWindow({
     }
   })
 
+  const before = prefix[start]!
+  const after = prefix[keys.length]! - prefix[end]!
+  const lastKey = keys.at(-1)
   return {
     range: {
       start,
       end,
-      before: Math.max(0, prefix[start]! - gap),
-      after: Math.max(0, prefix[keys.length]! - prefix[end]! - gap)
+      before: before > 0 ? Math.max(0, before - gap) : undefined,
+      after: after > 0 ? Math.max(0, after - gap) : undefined,
+      omittedHiddenTail: end < keys.length && lastKey !== undefined && sizes.get(lastKey) === null
     },
     startSpacer,
     endSpacer,

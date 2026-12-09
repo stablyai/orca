@@ -44,12 +44,14 @@ export function MeasuredBotGroupTimeline<Post extends { id: string }>({
   posts,
   renderPost,
   viewport,
+  active,
   complete,
   turnRowsOwner
 }: {
   posts: readonly Post[]
   renderPost: (post: Post) => ReactNode
   viewport: BotGroupRoomViewport
+  active: boolean
   complete: boolean
   turnRowsOwner?: BotGroupTurnRowsOwner
 }) {
@@ -71,12 +73,13 @@ export function MeasuredBotGroupTimeline<Post extends { id: string }>({
     startSpacer,
     endSpacer,
     complete: full,
+    active,
     holdReadingRow,
     cancelCorrection
   })
   return (
     <>
-      {range.start > 0 ? (
+      {range.before !== undefined ? (
         <div ref={startSpacer} aria-hidden style={{ height: range.before, userSelect: 'none' }} />
       ) : null}
       {posts.slice(range.start, range.end).map((post) => (
@@ -84,9 +87,11 @@ export function MeasuredBotGroupTimeline<Post extends { id: string }>({
           {renderPost(post)}
         </BotGroupTimelinePost>
       ))}
-      {range.end < posts.length ? (
+      {range.after !== undefined ? (
         <div ref={endSpacer} aria-hidden style={{ height: range.after, userSelect: 'none' }} />
       ) : null}
+      {/* Keep the preceding child's space-y margin when a hidden DOM tail was omitted. */}
+      {range.omittedHiddenTail ? <div hidden aria-hidden /> : null}
     </>
   )
 }

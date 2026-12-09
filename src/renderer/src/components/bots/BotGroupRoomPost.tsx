@@ -163,6 +163,7 @@ function MeasuredRoomTimeline({
       posts={posts}
       renderPost={(post) => renderRoomPost(post, room, scrollMessageToTop, turnRowsOwner)}
       viewport={windowing.viewport}
+      active={room.isVisible && windowing.view.focusedGroup}
       complete={complete}
       turnRowsOwner={turnRowsOwner}
     />

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
+import { APP_MENU_SELECTION_ACTION_EVENT } from '@/lib/app-commands/app-menu-selection-actions'
 import type { BotGroupTimelineElements } from './bot-group-timeline-elements'
 import type { BotGroupRoomViewport } from './use-bot-transcript-follow'
 
@@ -27,6 +28,7 @@ export function useBotGroupTimelineInput({
   endSpacer,
   lease,
   complete,
+  active,
   holdReadingRow,
   cancelCorrection
 }: {
@@ -36,6 +38,7 @@ export function useBotGroupTimelineInput({
   endSpacer: RefObject<HTMLDivElement | null>
   lease: Lease
   complete: boolean
+  active: boolean
   holdReadingRow: () => void
   cancelCorrection: () => void
 }) {
@@ -61,6 +64,27 @@ export function useBotGroupTimelineInput({
         })
       }
     }
+    const ownsSelectAll = (target: EventTarget | null) =>
+      target instanceof Element &&
+      !target.closest(EDITABLE) &&
+      !(target instanceof HTMLElement && target.isContentEditable) &&
+      (target === scope || scroller.contains(target))
+    win?.addEventListener(
+      APP_MENU_SELECTION_ACTION_EVENT,
+      (event) => {
+        if (
+          active &&
+          !event.defaultPrevented &&
+          event instanceof CustomEvent &&
+          event.detail === 'select-all' &&
+          ownsSelectAll(doc.activeElement)
+        ) {
+          // Commit the full list before the unclaimed command reaches native Select All.
+          takeLease()
+        }
+      },
+      options
+    )
     const releaseLease = () => {
       holdReadingRow()
       lease.hadSelection.current = false
@@ -180,6 +204,15 @@ export function useBotGroupTimelineInput({
           takeLease('focus')
           return
         }
+        if (
+          active &&
+          (event.metaKey || event.ctrlKey) &&
+          event.key.toLowerCase() === 'a' &&
+          ownsSelectAll(event.target)
+        ) {
+          takeLease()
+          return
+        }
         if (!scroller.contains(event.target) || event.target.closest(EDITABLE)) {
           return
         }
@@ -197,10 +230,9 @@ export function useBotGroupTimelineInput({
         const rows = elements.in(content)
         const atEdge = focus !== undefined && (focus === rows[0]?.key || focus === rows.at(-1)?.key)
         if (
-          ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a') ||
-          (event.shiftKey &&
-            (['PageUp', 'PageDown', 'Home', 'End'].includes(event.key) ||
-              (event.key.startsWith('Arrow') && atEdge)))
+          event.shiftKey &&
+          (['PageUp', 'PageDown', 'Home', 'End'].includes(event.key) ||
+            (event.key.startsWith('Arrow') && atEdge))
         ) {
           takeLease()
         }

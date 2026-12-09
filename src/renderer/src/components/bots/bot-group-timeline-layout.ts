@@ -53,13 +53,15 @@ export function createBotGroupLayoutAnchor() {
 
 export function botGroupTimelinePrefix(
   keys: readonly string[],
-  measured: ReadonlyMap<string, number>,
+  measured: ReadonlyMap<string, number | null>,
   gap: number,
   estimate: number
 ): number[] {
   const prefix = [0]
   for (const [index, key] of keys.entries()) {
-    prefix.push(prefix[index]! + (measured.get(key) ?? estimate) + gap)
+    const height = measured.get(key)
+    // A hidden wrapper contributes neither a box nor a gap; an unseen row is estimated.
+    prefix.push(prefix[index]! + (height === null ? 0 : (height ?? estimate) + gap))
   }
   return prefix
 }
