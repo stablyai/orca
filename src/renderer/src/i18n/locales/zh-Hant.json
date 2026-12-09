@@ -678,6 +678,9 @@
         "blockedFromOrigin": "{{origin}} 嘗試開啟 Orca 在此不支援的彈出視窗。",
         "blockedFromSite": "某個網站嘗試開啟 Orca 在此不支援的彈出視窗。"
       }
+    },
+    "import": {
+      "cookiesHost": "匯入至 {{host}}"
     }
   },
   "editor": {

@@ -815,8 +815,6 @@
       "title": "Import from your browser",
       "subtitle": "Choose data to bring over to the built-in browser",
       "fromLabel": "From",
-      "closeBrowserHint": "Close {{browser}} completely before importing",
-      "sshDestinationHint": "Cookies import into {{host}}; passwords, history, and extensions save on this device.",
       "noBrowsers": "No supported browsers found on this device.",
       "detectingBrowsers": "Looking for installed browsers…",
       "chromiumOnly": "Chromium browsers only",
@@ -839,8 +837,8 @@
       "actionShort": "Import",
       "completeSubtitle": "Summary for {{browser}}",
       "completeSubtitleGeneric": "Review the import results below",
-      "remoteCookiesOnlyHint": "Cookies import into {{host}}. Passwords, history, and extensions apply to local profiles only.",
       "localProfilesOnly": "Local profiles only",
+      "cookiesHost": "Imports into {{host}}",
       "status": {
         "success": "Imported",
         "warning": "Imported with warnings",

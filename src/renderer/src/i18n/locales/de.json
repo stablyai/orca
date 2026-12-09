@@ -706,6 +706,9 @@
         "blockedFromOrigin": "{{origin}} hat versucht, ein Pop-up zu öffnen, das Orca hier nicht unterstützt.",
         "blockedFromSite": "Eine Website hat versucht, ein Pop-up zu öffnen, das Orca hier nicht unterstützt."
       }
+    },
+    "import": {
+      "cookiesHost": "Wird in {{host}} importiert"
     }
   },
   "editor": {
