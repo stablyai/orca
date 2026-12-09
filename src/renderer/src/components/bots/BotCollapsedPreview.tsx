@@ -110,7 +110,7 @@ function label(fact: Facts, t: Translate): string {
 
 // Each face is its own target, spread apart and still under the pointer; the header around them still folds.
 const FACE_CLASS_NAME =
-  'pointer-events-auto absolute top-1 size-5 shrink-0 cursor-pointer rounded-full ring-2 outline-none focus-visible:z-20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid'
+  'pointer-events-auto absolute top-1 size-5 shrink-0 cursor-pointer rounded-full ring-1 outline-none focus-visible:z-20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid'
 
 // The gap sits inside the face so the ring adds only 1.5px per side: neighbors 4px apart stay 1px clear.
 const ATTENTION_RING_CLASS_NAME =
@@ -296,8 +296,8 @@ export function BotCollapsedPreview({
                                     : 'after:[--gap:var(--color-worktree-sidebar)]'
                                 )
                               : isCurrent
-                                ? 'ring-sidebar-foreground'
-                                : 'ring-sidebar hover:ring-sidebar-ring'
+                                ? 'ring-sidebar-foreground/65'
+                                : 'ring-sidebar hover:ring-sidebar-foreground/25'
                           )}
                           style={{ left: botPreviewFaceStart(index) }}
                           onFocus={(event) => {
