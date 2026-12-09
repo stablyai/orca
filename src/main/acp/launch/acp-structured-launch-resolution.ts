@@ -1,3 +1,4 @@
+import { assertAcpLaunchPermission } from './acp-launch-permission-modes'
 import {
   antigravityChatAuthEnvironment,
   launchAntigravityChatAuth
@@ -111,11 +112,8 @@ export type AcpStructuredLaunchPartDeps = {
   dataDirectory: string
 } & Pick<skillRoots.AcpLaunchVisualsDeps, 'logger'>
 
-export type {
-  AcpLaunchInvocation,
-  AcpLaunchInvocationDeps,
-  AcpLaunchSettings
-} from './acp-launch-invocation'
+export type { AcpLaunchInvocation, AcpLaunchInvocationDeps }
+export type { AcpLaunchSettings } from './acp-launch-invocation'
 import {
   resolveAcpLaunchUserOverrides,
   type AcpLaunchInvocation,
@@ -205,6 +203,7 @@ export function acpStructuredLaunchPart(
       dataDirectory: deps.dataDirectory
     })
     const { env, envToDelete, command, prefixArgs, spec, antigravityChatAuth, version } = invocation
+    assertAcpLaunchPermission(spec, basis.permissionMode)
     noteManagedServerUse(spec.agent, spec.managedRuntime, version)
     const cwd = await basis.launchDirectory()
     const visuals = spec.skillRoots || visualsByInstructions(spec) ? await basis.visuals() : null
