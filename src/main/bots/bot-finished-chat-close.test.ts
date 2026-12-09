@@ -477,7 +477,7 @@ describe('closeFinishedBotChat', () => {
     unsubscribe()
 
     // A background chat a teammate lists in their own tabs stays open.
-    const deps = r.host.deps as { teammateListsChat?: (id: string) => boolean }
+    const deps: { teammateListsChat?: (id: string, workspaceId: string) => boolean } = r.host.deps
     deps.teammateListsChat = (id) => id === BG_TASK_CHAT
     expect(await closeFinishedBotChat(runtime, bot.id, BG_TASK_CHAT, 'quiet')).toBe(false)
     deps.teammateListsChat = undefined
