@@ -22,7 +22,8 @@ export type UpstreamTransport = Pick<
 
 export const createHttpTransport = (connection: HttpConnection): UpstreamTransport =>
   new StreamableHTTPClientTransport(new URL(connection.url), {
-    requestInit: { headers: connection.headers }
+    requestInit: { headers: connection.headers, credentials: 'omit' },
+    fetch: (input, init) => fetch(input, { ...init, credentials: 'omit' })
   })
 
 /** A replayed handshake that gets no answer fails the message instead of holding every later one. */

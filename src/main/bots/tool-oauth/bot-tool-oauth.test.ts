@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import { setMainHttpClient } from '../../network/http-client'
 import {
   _resetSecretStoreForTests,
   setSecretStore
@@ -201,6 +202,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await settleBotToolRevocations()
+  setMainHttpClient(null)
   app.server.closeAllConnections()
   app.server.close()
   setBotToolOAuthDeps({})
@@ -629,6 +631,41 @@ describe('what an app’s address needs', () => {
     app.metadata.issuer = `${app.base}/`
     expect(await discoverBotToolAuth(app.url)).toEqual({ kind: 'unsupported' })
   })
+
+  it('omits session cookies on initialize probes, RFC 9728 404 + Set-Cookie probes, and OAuth requests', async () => {
+    const observed: { url: string; credentials: RequestCredentials | undefined }[] = []
+    setMainHttpClient({
+      fetch: async (url, init) => {
+        observed.push({ url, credentials: init?.credentials })
+        if (url.includes('/.well-known/oauth-protected-resource')) {
+          return new Response('', {
+            status: 404,
+            headers: { 'set-cookie': 'TCSESSIONID=secret-cookie; Path=/; HttpOnly' }
+          })
+        }
+        return globalThis.fetch(url, init)
+      },
+      proxySession: () => null
+    })
+
+    expect(await discoverBotToolAuth(app.url)).toMatchObject({
+      kind: 'oauth',
+      issuer: app.base
+    })
+    await signIn()
+    await refreshBotToolAccessToken(key, 'access-1')
+    await signOutBotTool(key)
+    await settleBotToolRevocations()
+
+    const urls = observed.map((entry) => entry.url)
+    expect(urls.some((url) => url.endsWith('/mcp'))).toBe(true)
+    expect(urls.some((url) => url.includes('/.well-known/oauth-protected-resource'))).toBe(true)
+    expect(urls.some((url) => url.includes('/.well-known/oauth-authorization-server'))).toBe(true)
+    expect(urls.some((url) => url.endsWith('/register'))).toBe(true)
+    expect(urls.some((url) => url.endsWith('/token'))).toBe(true)
+    expect(urls.some((url) => url.endsWith('/revoke'))).toBe(true)
+    expect(observed.every((entry) => entry.credentials === 'omit')).toBe(true)
+  })
 })
 
 describe('the fetch every sign-in request goes through', () => {
@@ -704,6 +741,32 @@ describe('the fetch every sign-in request goes through', () => {
         deadlineMs: 20
       })('https://auth.example/m')
     ).rejects.toMatchObject({ code: 'timeout' })
+  })
+
+  it('enforces credentials: omit on initial and redirected hops even when credentials: include is passed', async () => {
+    const seen: { url: string; credentials: RequestCredentials | undefined }[] = []
+    const fetch = async (url: string | URL, init?: RequestInit) => {
+      const target = String(url)
+      seen.push({ url: target, credentials: init?.credentials })
+      if (target.endsWith('/start')) {
+        return new Response(null, {
+          status: 302,
+          headers: {
+            location: '/final',
+            'set-cookie': 'SESSION=should-not-stick'
+          }
+        })
+      }
+      return new Response('{}', { status: 200 })
+    }
+    const secure = secureOAuthFetch({ resource: 'https://app.example/mcp', lookup, fetch })
+    expect(
+      await (await secure('https://auth.example/start', { credentials: 'include' })).text()
+    ).toBe('{}')
+    expect(seen).toEqual([
+      { url: 'https://auth.example/start', credentials: 'omit' },
+      { url: 'https://auth.example/final', credentials: 'omit' }
+    ])
   })
 })
 

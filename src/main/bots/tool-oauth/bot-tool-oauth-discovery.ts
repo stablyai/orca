@@ -49,7 +49,8 @@ class Unavailable extends Error {}
 async function probe(url: string, options: BotToolDiscoveryOptions) {
   const send =
     options.fetch ??
-    ((target: string | URL, init?: RequestInit) => getMainHttpClient().fetch(String(target), init))
+    ((target: string | URL, init?: RequestInit) =>
+      getMainHttpClient().fetch(String(target), { ...init, credentials: 'omit' }))
   const signal = AbortSignal.any(
     [AbortSignal.timeout(PROBE_DEADLINE_MS), options.signal].filter((s): s is AbortSignal => !!s)
   )
@@ -57,6 +58,7 @@ async function probe(url: string, options: BotToolDiscoveryOptions) {
   try {
     response = await send(url, {
       method: 'POST',
+      credentials: 'omit',
       redirect: 'manual',
       signal,
       headers: {

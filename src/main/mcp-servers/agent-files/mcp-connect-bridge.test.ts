@@ -5,7 +5,7 @@ import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HttpBridge } from './mcp-connect-bridge'
 import type { UpstreamTransport } from './mcp-http-bridge'
-import { HANDSHAKE_TIMEOUT_MS } from './mcp-http-bridge-protocol'
+import { createHttpTransport, HANDSHAKE_TIMEOUT_MS } from './mcp-http-bridge-protocol'
 
 const INIT_REQUEST: JSONRPCMessage = {
   jsonrpc: '2.0',
@@ -622,5 +622,68 @@ describe('HttpBridge reply routing', () => {
     shutdown.resolve()
     await runPromise
     await clientSide.close()
+  })
+
+  it('omits ambient cookies on POST, GET SSE, and DELETE requests from createHttpTransport', async () => {
+    const seen: {
+      method: string | undefined
+      credentials: RequestCredentials | undefined
+      authorization: string | null
+    }[] = []
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
+      const headers = new Headers(init?.headers)
+      seen.push({
+        method: init?.method,
+        credentials: init?.credentials,
+        authorization: headers.get('authorization')
+      })
+      if (init?.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as { method?: string; id?: number }
+        if (body.method === 'notifications/initialized') {
+          return new Response(null, { status: 202 })
+        }
+        return new Response(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            id: body.id,
+            result: { protocolVersion: '2025-11-25' }
+          }),
+          {
+            status: 200,
+            headers: {
+              'content-type': 'application/json',
+              'mcp-session-id': 'sess-1'
+            }
+          }
+        )
+      }
+      if (init?.method === 'GET') {
+        return new Response(null, { status: 405 })
+      }
+      return new Response(null, { status: 204 })
+    })
+
+    try {
+      const transport = createHttpTransport({
+        on: true,
+        url: 'https://mcp.example.com/app/mcp',
+        headers: { Authorization: 'Bearer bridge-token' }
+      })
+      await transport.start()
+      await transport.send(INIT_REQUEST)
+      await transport.send({ jsonrpc: '2.0', method: 'notifications/initialized' })
+      await vi.waitFor(() => expect(seen.some((entry) => entry.method === 'GET')).toBe(true))
+      await transport.terminateSession()
+      await transport.close()
+
+      expect(seen).toEqual([
+        { method: 'POST', credentials: 'omit', authorization: 'Bearer bridge-token' },
+        { method: 'POST', credentials: 'omit', authorization: 'Bearer bridge-token' },
+        { method: 'GET', credentials: 'omit', authorization: 'Bearer bridge-token' },
+        { method: 'DELETE', credentials: 'omit', authorization: 'Bearer bridge-token' }
+      ])
+    } finally {
+      fetchSpy.mockRestore()
+    }
   })
 })

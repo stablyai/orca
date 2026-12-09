@@ -228,6 +228,7 @@ export function httpSkillsConnection(
       const id = nextId++
       const response = await fetchImpl(server.url, {
         method: 'POST',
+        credentials: 'omit',
         redirect: 'error',
         signal,
         headers: {

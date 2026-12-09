@@ -53,7 +53,9 @@ export type SecureOAuthFetchOptions = {
 
 export function secureOAuthFetch(options: SecureOAuthFetchOptions): OAuthFetch {
   const resolve = options.lookup ?? systemAddressLookup
-  const send = options.fetch ?? ((url, init) => getMainHttpClient().fetch(String(url), init))
+  const send =
+    options.fetch ??
+    ((url, init) => getMainHttpClient().fetch(String(url), { ...init, credentials: 'omit' }))
   let resourcePublic: Promise<boolean> | null = null
   const checkAddress = async (url: URL): Promise<void> => {
     resourcePublic ??= hostAddresses(new URL(options.resource), resolve).then(
@@ -95,7 +97,7 @@ export function secureOAuthFetch(options: SecureOAuthFetchOptions): OAuthFetch {
       )
       let response: Response
       try {
-        response = await send(url, { ...request, redirect: 'manual', signal })
+        response = await send(url, { ...request, credentials: 'omit', redirect: 'manual', signal })
       } catch (error) {
         if (deadline.aborted) {
           throw new OAuthFetchRefused('timeout', url.origin)

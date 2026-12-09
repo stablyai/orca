@@ -58,7 +58,7 @@ const DROPPED_RESPONSE_HEADERS = new Set([
 export async function fetchRelayUpstream(url: string, init: RequestInit): Promise<Response> {
   return isPlainHttpLoopback(url) && (await chromiumSendsDirect(url, init.signal ?? undefined))
     ? fetchOverNodeHttp(url, init)
-    : getMainHttpClient().fetch(url, init)
+    : getMainHttpClient().fetch(url, { ...init, credentials: 'omit' })
 }
 
 /** Without a Chromium session the main client is Node's fetch, which has no per-host cap. */
@@ -139,6 +139,8 @@ export async function sendUpstream(
                 : new Uint8Array(body)
           }
         : {}),
+      // Never persist or send Chromium session cookies on upstream MCP calls.
+      credentials: 'omit',
       // fetch keeps custom headers across a redirect to another host, so none is followed.
       redirect: 'manual',
       signal: AbortSignal.any([signal, deadline.signal])
