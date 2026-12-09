@@ -8,6 +8,7 @@ import {
   filterWorkspaceRows,
   type WorkspaceRowFactReader
 } from '../../../../src/shared/workspace-view/workspace-row-filters'
+import { projectGroupIdFromRepoId } from '../../../../src/shared/folder-workspaces/folder-workspace-worktree'
 import type { FilterState, Worktree } from './workspace-list-types'
 import { resolveWorktreeHostId } from '../row-presentation/worktree-host-context-labels'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'
@@ -47,7 +48,8 @@ export function isPhoneRowInHiddenProject(
 function phoneRowFacts(
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId>,
   hiddenProjects: HiddenProjects,
-  childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]> | undefined
+  childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]> | undefined,
+  projectGroupIdByRepoId: ReadonlyMap<string, string | null>
 ): WorkspaceRowFactReader<Worktree> {
   const parentByChild = new Map(
     [...(childrenByParentIdentity ?? [])].flatMap(([parent, children]) =>
@@ -70,6 +72,12 @@ function phoneRowFacts(
     isDetachedHead: (w) => w.detachedHead === true,
     // Why the guess: #8873's exemption must fail open on hosts that predate isMainWorktree.
     isMainWorktree: (w) => w.isMainWorktree ?? guessDefaultBranchWorkspace(w),
+    projectGroupId: (w) => {
+      if (w.workspaceKind === 'folder-workspace') {
+        return projectGroupIdFromRepoId(w.repoId) ?? undefined
+      }
+      return projectGroupIdByRepoId.has(w.repoId) ? projectGroupIdByRepoId.get(w.repoId) : undefined
+    },
     isSleeping: (w) => !isWorktreeActive(w)
   }
 }
@@ -81,12 +89,19 @@ export function filterWorktrees(
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId> = new Map(),
   hiddenProjects: HiddenProjects = NO_HIDDEN_PROJECTS,
   /** The list's nesting; a hidden project's row under a folder workspace stays listed. */
-  childrenByParentIdentity?: ReadonlyMap<string, readonly Worktree[]>
+  childrenByParentIdentity?: ReadonlyMap<string, readonly Worktree[]>,
+  /** Repos that reported a group. An omitted id stays unknown, so the row stays visible. */
+  projectGroupRepos?: readonly { id: string; projectGroupId?: string | null }[]
 ): Worktree[] {
   const result = filterWorkspaceRows(
     worktrees,
     filters,
-    phoneRowFacts(repoHostIdByRepoId, hiddenProjects, childrenByParentIdentity)
+    phoneRowFacts(
+      repoHostIdByRepoId,
+      hiddenProjects,
+      childrenByParentIdentity,
+      projectGroupIdByRepoIdFromCatalog(projectGroupRepos ?? [])
+    )
   )
   const q = search.trim().toLowerCase()
   if (!q) {
@@ -98,4 +113,17 @@ export function filterWorktrees(
       w.branch.toLowerCase().includes(q) ||
       w.repo.toLowerCase().includes(q)
   )
+}
+
+/** Only repos that reported a group. An omitted id stays unknown, so the row stays visible. */
+export function projectGroupIdByRepoIdFromCatalog(
+  repos: readonly { id: string; projectGroupId?: string | null }[]
+): Map<string, string | null> {
+  const groups = new Map<string, string | null>()
+  for (const repo of repos) {
+    if (repo.projectGroupId !== undefined) {
+      groups.set(repo.id, repo.projectGroupId)
+    }
+  }
+  return groups
 }
