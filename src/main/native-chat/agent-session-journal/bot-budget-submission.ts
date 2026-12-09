@@ -9,6 +9,8 @@ import { readAgentSessionExecutionOptions } from '../../../shared/agent-session/
 import { isStructuredAgentSessionCommandEntry } from '../../../shared/agent-session/requests/structured-agent-session-command-entry'
 import { requireBotBudgetAdmission } from './bot-budget-admission'
 import { recordBotBudgetAdmission } from './bot-budget-turn-ownership'
+import { isBotBudgetAdmissionRefusal } from '../../../shared/bots/bot-budget-refusal'
+import { journalSendSubmissionInput, type JournalSendAdmission } from './journal-send-admission'
 
 function selection(input: JournalSubmissionInput, facts: JournalDomainSubmissionFacts) {
   return {
@@ -43,6 +45,37 @@ export function checkBotBudgetAutomatedSend(
 ): void {
   if (input.body.kind === 'message' && input.body.origin === 'automation-run') {
     checkBotBudgetSubmission(db, input, facts, now)
+  }
+}
+
+export function budgetBlockedPersonalSend(
+  db: Database.Database,
+  operation: JournalSendAdmission,
+  facts: JournalDomainSubmissionFacts,
+  now: number,
+  record: { provider: string } | null
+): boolean {
+  if (
+    !operation.fromPerson ||
+    operation.input.body.command ||
+    operation.input.body.origin === 'automation-run' ||
+    operation.continuationOfTurnItemId !== undefined
+  ) {
+    return false
+  }
+  try {
+    checkBotBudgetSubmission(
+      db,
+      journalSendSubmissionInput(operation.input, record?.provider ?? null),
+      facts,
+      now
+    )
+    return false
+  } catch (error) {
+    if (isBotBudgetAdmissionRefusal(error)) {
+      return true
+    }
+    throw error
   }
 }
 

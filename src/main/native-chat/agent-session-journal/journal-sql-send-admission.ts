@@ -1,4 +1,4 @@
-import { checkBotBudgetAutomatedSend } from './bot-budget-submission'
+import { checkBotBudgetAutomatedSend, budgetBlockedPersonalSend } from './bot-budget-submission'
 import type Database from '../../sqlite/sync-database'
 import { pendingPromptsAllUnanswerableHere } from '../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
 import { refuse } from '../../../shared/agent-session/failures/agent-session-wire-refusals'
@@ -199,6 +199,7 @@ export function applyJournalSqlSendAdmission(
   if (operation.owesWork) {
     queue = true
   }
+  queue ||= budgetBlockedPersonalSend(db, operation, facts, savedAt, eligibility.record)
   if (failedTurn && queue) {
     return staleMail
       ? empty({
