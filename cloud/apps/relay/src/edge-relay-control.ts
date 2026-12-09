@@ -3,7 +3,7 @@
 // rollout step or a rollback needs no director deploy. Boot uses the defaults (mode on, the env
 // rollout percent); a failed read keeps the last applied flags.
 import { z } from 'zod'
-import { RELAY_REGIONS, type RelayRegion } from '@orca-cloud/relay-contract/relay-regions'
+import { RELAY_DEFAULT_REGION, RELAY_REGIONS, type RelayRegion } from '@orca-cloud/relay-contract/relay-regions'
 import {
   startControlFlagChannel,
   type ControlFlagParse
@@ -379,6 +379,22 @@ export function edgeAnyRegionRolloutPermille(
     return edgeRolloutPermille(scope.rolloutPercent, flags)
   }
   return Math.max(...[...inScope].map((region) => edgeRegionRolloutPermille(scope, flags, region)!))
+}
+
+// The region a regionless ask of a host with no assignment row is judged by from its (known)
+// country (EdgeCohortJudgement 'general'). No catalog maps countries to regions, so only the
+// operator's own country lists in this file do, first match wins:
+// 1. a region whose exclusion lists the country (regionExcludeCountries): judged there, so that
+//    exclusion (and the front door country ramp past it) decides, exactly as for an ask naming it;
+// 2. a country on frontDoor.countries: asia-east2, since the front door is the apac path
+//    (edgeLocationHint places every front door host in apac);
+// 3. otherwise RELAY_DEFAULT_REGION, the region today's placement targets for a regionless ask.
+export function edgeCountryRegion(flags: EdgeControlFlags, country: string): RelayRegion {
+  for (const region of RELAY_REGIONS) {
+    if (flags.regionExcludeCountries?.[region]?.includes(country) === true) { return region }
+  }
+  if (flags.frontDoor?.countries?.includes(country) === true) { return 'asia-east2' }
+  return RELAY_DEFAULT_REGION
 }
 
 // Whether the country of an ask keeps the host out of `region`'s cohort. `null`: the ask's country

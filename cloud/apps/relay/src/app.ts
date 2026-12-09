@@ -536,8 +536,13 @@ export function createRelayApp(
           identity,
           requestedRegion,
           // ORCA_RELAY_EDGE_REGIONLESS_DRAIN_COHORT: a host on a draining cell is judged by its
-          // recorded region ('drain'), from the same read. Unset: exactly as before.
-          edge.config.regionlessDrainCohort === true ? operations.assignments.edgeDrainCellRule() : undefined
+          // recorded region ('drain'), from the same read. ORCA_RELAY_EDGE_REGIONLESS_GENERAL_COHORT:
+          // likewise a host on a general cell, or with no row by its ask's country ('general').
+          // Neither set: exactly as before.
+          edge.config.regionlessDrainCohort === true || edge.config.regionlessGeneralCohort === true
+            ? operations.assignments.edgeDrainCellRule()
+            : undefined,
+          country
         )
       } catch (error) {
         if (!isRelayDatabaseTransientError(error)) { throw error }
@@ -552,15 +557,19 @@ export function createRelayApp(
         return context.json({ error: 'assignment_temporarily_unavailable' }, 503)
       }
     }
-    // 'drain' only ever moves a host onto the edge: one its region's cohort (country exclusion and
-    // front-door rules included) does not take is judged 'none', as without the flag, so nothing
-    // below (leave, alternates, routes) differs for it.
+    // 'drain' and 'general' only ever move a host onto the edge: one its region's cohort (country
+    // exclusion and front-door rules included) does not take is judged 'none', as without the flags,
+    // so nothing below (leave, alternates, routes) differs for it.
     if (
       edge &&
-      judged.by === 'drain' &&
+      (judged.by === 'drain' || judged.by === 'general') &&
       !(edge.ready && inEdgeCohort(edge.config, claims.relayHostId, judged.region, claims.sub, country))
     ) {
-      edge.drainCohortCounters.record('not_in_cohort')
+      if (judged.by === 'drain') {
+        edge.drainCohortCounters.record('not_in_cohort')
+      } else {
+        edge.generalCohortCounters.record('not_in_cohort')
+      }
       judged = { by: 'none' }
     }
     const judgedRegion = judged.by === 'none' ? undefined : judged.region
@@ -658,6 +667,11 @@ export function createRelayApp(
             ...(judged.by === 'drain'
               ? { drain: { cellId: judged.cellId, rule: operations.assignments.edgeDrainCellRule() } }
               : {}),
+            // 'general': re-checked under the row lock (row still there or still absent, cell
+            // still general, no open migration).
+            ...(judged.by === 'general'
+              ? { general: { cellId: judged.cellId, rule: operations.assignments.edgeDrainCellRule() } }
+              : {}),
             ownControl: edgeMoveOwnControlAsk(moveFlags, body.data),
             ...(staleOnReserveCells === undefined ? {} : { staleOnReserveCells })
           }
@@ -680,12 +694,18 @@ export function createRelayApp(
             })
           )
           moved = null
-          if (judged.by === 'drain' && error.reason !== 'not_on_edge') {
+          if (judged.by === 'drain' && error.reason !== 'not_on_edge' && error.reason !== 'not_general') {
             edge.drainCohortCounters.record(`deferred_${error.reason}`)
+          }
+          // 'general' over this director's locked push cap (edge_busy) lands here too: placed by
+          // today's path below, never a 503.
+          if (judged.by === 'general' && error.reason !== 'not_on_edge' && error.reason !== 'not_draining') {
+            edge.generalCohortCounters.record(`deferred_${error.reason}`)
           }
         } else {
           if (!(error instanceof EdgeMoveBusyError) && !isRelayDatabaseTransientError(error)) throw error
           if (judged.by === 'drain') { edge.drainCohortCounters.record('busy') }
+          if (judged.by === 'general') { edge.generalCohortCounters.record('busy') }
           logAssignmentRejection({
             route: 'assign',
             lane: 'none',
@@ -699,6 +719,7 @@ export function createRelayApp(
       }
       if (moved) {
         if (judged.by === 'drain') { edge.drainCohortCounters.record('moved') }
+        if (judged.by === 'general') { edge.generalCohortCounters.record('moved') }
         // Any later re-placement off the edge (rollback) mints above the edge epoch.
         operations.reservePlacement?.raiseEpochFloor(identity, moved.assignmentEpoch)
         return context.json({

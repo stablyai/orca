@@ -188,6 +188,12 @@ const EnvSchema = z.object({
   // 'host' it may move onto the edge instead of being re-placed on a GCE cell. '0' (default): such
   // an ask is judged 'none' exactly as before.
   ORCA_RELAY_EDGE_REGIONLESS_DRAIN_COHORT: z.enum(['0', '1']).default('0'),
+  // '1': a regionless ask of a host with no assignment row, or whose row is on a general (admitting,
+  // not draining) GCE cell, is judged by a region too (EdgeCohortJudgement 'general': the host's
+  // recorded region, else its cell's; with no row, the region the ask's country maps to), so with
+  // cohortRegion 'host' it may move onto the edge instead of being placed on a GCE cell. '0'
+  // (default): such an ask is judged 'none' exactly as before.
+  ORCA_RELAY_EDGE_REGIONLESS_GENERAL_COHORT: z.enum(['0', '1']).default('0'),
   ORCA_RELAY_EDGE_EXPORT_SKIP_AFTER_MS: z.preprocess(
     (value) => (value === '' ? undefined : value),
     z.coerce.number().int().min(0).optional()
@@ -563,6 +569,7 @@ function parseEdgeConfig(
       ? {}
       : { exportSkipAfterMs: parsed.ORCA_RELAY_EDGE_EXPORT_SKIP_AFTER_MS }),
     ...(parsed.ORCA_RELAY_EDGE_STICKY_VERIFY === '1' ? { stickyVerify: true } : {}),
-    ...(parsed.ORCA_RELAY_EDGE_REGIONLESS_DRAIN_COHORT === '1' ? { regionlessDrainCohort: true } : {})
+    ...(parsed.ORCA_RELAY_EDGE_REGIONLESS_DRAIN_COHORT === '1' ? { regionlessDrainCohort: true } : {}),
+    ...(parsed.ORCA_RELAY_EDGE_REGIONLESS_GENERAL_COHORT === '1' ? { regionlessGeneralCohort: true } : {})
   }
 }

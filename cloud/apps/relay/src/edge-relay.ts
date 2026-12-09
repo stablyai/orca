@@ -21,6 +21,7 @@ import {
   edgeAnyRegionRolloutPermille,
   edgeCohortByHost,
   edgeCountryExcluded,
+  edgeCountryRegion,
   edgeFrontDoorListsHost,
   edgeFrontDoorRampAdmits,
   edgeRegionRolloutPermille,
@@ -29,7 +30,11 @@ import {
   type EdgeFrontDoorRampPosition
 } from './edge-relay-control.js'
 import { EdgeRegionCountryTally } from './edge-region-country-log.js'
-import { RegionlessDrainCohortCounters, StickyVerifyCounters } from './edge-sticky-verify-counters.js'
+import {
+  RegionlessDrainCohortCounters,
+  RegionlessGeneralCohortCounters,
+  StickyVerifyCounters
+} from './edge-sticky-verify-counters.js'
 import { hashCredential } from './credential-store.js'
 import type { IpCountryLookup } from './ip-country.js'
 
@@ -123,6 +128,9 @@ export type EdgeRelayConfig = {
   // ORCA_RELAY_EDGE_REGIONLESS_DRAIN_COHORT=1 (EdgeCohortJudgement 'drain'). Absent: a regionless
   // ask of a host off the edge is judged 'none' exactly as before.
   regionlessDrainCohort?: boolean
+  // ORCA_RELAY_EDGE_REGIONLESS_GENERAL_COHORT=1 (EdgeCohortJudgement 'general'). Absent: a regionless
+  // ask of a host with no row, or on a general cell, is judged 'none' exactly as before.
+  regionlessGeneralCohort?: boolean
 }
 
 // An edge outage must not strand every leaving host on 503s: after this long of nothing but
@@ -252,7 +260,7 @@ export function edgeLockedCallsMax(poolMax: number): number {
 // stays where it is and moves on a later ask.
 export class EdgeMoveDeferredError extends Error {
   constructor(
-    readonly reason: 'units_held' | 'push_failed' | 'edge_busy' | 'not_on_edge' | 'not_draining',
+    readonly reason: 'units_held' | 'push_failed' | 'edge_busy' | 'not_on_edge' | 'not_draining' | 'not_general',
     // units_held only: the row's counters hold nothing but one control unit (what moveOwnControl
     // could take on a qualifying ask), so the deferral log can count them. Counters only.
     readonly ownControlOnly = false,
@@ -378,9 +386,14 @@ export type EdgeRoute = { frontDoor?: string; byCountry?: boolean; switchable: b
 // drain: a 'drain' judgement's move. Under the row lock the row must still be on that cell, the cell
 // still draining, and no migration or region rehome open (even with no units held); otherwise
 // EdgeMoveDeferredError ('not_draining' or 'units_held') with nothing written.
+// general: a 'general' judgement's move. Under the row lock the row must still be on that cell and
+// the cell still general (cellId null: the row still absent), and no migration or region rehome
+// open; otherwise EdgeMoveDeferredError ('not_general' or 'units_held') with nothing written. A row
+// a concurrent ask put on the edge meanwhile is answered there, as for drain.
 export type EdgeMoveOptions = {
   keepOnly?: boolean
   drain?: { cellId: string; rule: EdgeDrainCellRule }
+  general?: { cellId: string | null; rule: EdgeDrainCellRule }
   ownControl?: boolean
   staleOnReserveCells?: ReadonlySet<string>
   dormant?: EdgeDormantMoveGuard
@@ -400,17 +413,24 @@ type OwnControl = { cellId: string; assignmentEpoch: number; activityId: string 
 //   the region a dormant edge move would judge it by (dormantRegionOf). Unlike 'record' it may move
 //   the host onto the edge (and records that region), since re-placing it on another GCE cell is the
 //   only other answer. The move re-checks the cell under the row lock (EdgeMoveOptions.drain).
+// - general: (regionlessGeneralCohort) a regionless ask of a host whose row is on a general cell
+//   (EdgeDrainCellRule.general: admitting and not draining), by the same region as drain; or of a
+//   host with no row (cellId null), by the region its ask's country maps to (edgeCountryRegion;
+//   never judged when the country is unknown). Like drain it may move the host onto the edge and
+//   records that region; the move re-checks under the row lock (EdgeMoveOptions.general).
 // - none: a regionless ask of a host with no edge row: never moved on, and nothing to leave.
 export type EdgeCohortJudgement =
   | { by: 'ask'; region: RelayRegion | undefined }
   | { by: 'record'; region: RelayRegion | 'any' }
   | { by: 'drain'; region: RelayRegion; cellId: string }
+  | { by: 'general'; region: RelayRegion; cellId: string | null }
   | { by: 'none' }
 
 // AssignmentStore.edgeDrainCellRule, on values the edge's reads already hold (no read of its own):
-// whether a GCE cell is draining, and the region its host is judged by.
+// whether a GCE cell is draining or general, and the region its host is judged by.
 export type EdgeDrainCellRule = {
   draining(cell: { cellId: string; admissionState: unknown; rollIsolatedAt: number | undefined }): boolean
+  general(cell: { cellId: string; admissionState: unknown; rollIsolatedAt: number | undefined }): boolean
   region(preferredRegion: RelayRegion | undefined, cellRegion: RelayRegion | undefined): RelayRegion
 }
 
@@ -506,6 +526,8 @@ export class EdgeAssignments {
   readonly regionCountries = new EdgeRegionCountryTally()
   // ORCA_RELAY_EDGE_REGIONLESS_DRAIN_COHORT: per-minute aggregates of 'drain' judgements.
   readonly drainCohortCounters = new RegionlessDrainCohortCounters(() => this.now())
+  // ORCA_RELAY_EDGE_REGIONLESS_GENERAL_COHORT: per-minute aggregates of 'general' judgements.
+  readonly generalCohortCounters = new RegionlessGeneralCohortCounters(() => this.now())
   // verifyOnEdge's refused credentials: key → time the refusal lapses.
   private readonly verifyRefused = new Map<string, number>()
 
@@ -591,10 +613,13 @@ export class EdgeAssignments {
   // drainRule (only with regionlessDrainCohort): a host whose row is on a draining cell is judged
   // 'drain' rather than 'none'. The same single read then also carries the cell's admission and
   // region and the host's asked-for region, so the flag adds no read and no pool acquire.
+  // With regionlessGeneralCohort the same rule judges a host whose row is on a general cell, or a
+  // host with no row whose ask's `country` is known, 'general' rather than 'none', from that read.
   async judgeCohort(
     identity: Identity,
     requestedRegion: RelayRegion | undefined,
-    drainRule?: EdgeDrainCellRule
+    drainRule?: EdgeDrainCellRule,
+    country?: string | null
   ): Promise<EdgeCohortJudgement> {
     const ask = { by: 'ask', region: requestedRegion } as const
     const flags = this.config.control?.() ?? EDGE_CONTROL_DEFAULTS
@@ -609,9 +634,10 @@ export class EdgeAssignments {
     }
     if (!mayBeOnEdge(this.config, relayHostId, userId)) { return { by: 'none' } }
     const drain = this.config.regionlessDrainCohort === true ? drainRule : undefined
+    const general = this.config.regionlessGeneralCohort === true ? drainRule : undefined
     const row = (
       await this.database.query(
-        drain
+        drain || general
           ? `SELECT a.cell_id, r.region, ad.admission_state, ad.roll_isolated_at,
                cr.region AS cell_region, p.preferred_region
              FROM relay_assignments a
@@ -628,16 +654,35 @@ export class EdgeAssignments {
         [userId, relayHostId]
       )
     )[0]
-    if (!row) { return { by: 'none' } }
+    if (!row) {
+      if (!general) { return { by: 'none' } }
+      // No row, so nothing recorded: only the ask's country says where the host is. Unknown, the
+      // host is placed as before rather than judged by the default region.
+      if (country === undefined || country === null) {
+        this.generalCohortCounters.record('unknown_country')
+        return { by: 'none' }
+      }
+      this.generalCohortCounters.record('judged')
+      this.generalCohortCounters.record('judged_no_row')
+      return { by: 'general', region: edgeCountryRegion(flags, country), cellId: null }
+    }
     const cellId = text(row, 'cell_id')
     if (cellId !== EDGE_CELL_ID) {
-      if (!drain || !drain.draining({ cellId, ...admissionOf(row) })) { return { by: 'none' } }
-      const region = drain.region(
-        optionalRegion(row.preferred_region),
-        optionalRegion(row.cell_region)
-      )
-      this.drainCohortCounters.record('judged')
-      return { by: 'drain', region, cellId }
+      const admission = { cellId, ...admissionOf(row) }
+      if (drain && drain.draining(admission)) {
+        const region = drain.region(
+          optionalRegion(row.preferred_region),
+          optionalRegion(row.cell_region)
+        )
+        this.drainCohortCounters.record('judged')
+        return { by: 'drain', region, cellId }
+      }
+      if (general && general.general(admission)) {
+        const region = general.region(optionalRegion(row.preferred_region), optionalRegion(row.cell_region))
+        this.generalCohortCounters.record('judged')
+        return { by: 'general', region, cellId }
+      }
+      return { by: 'none' }
     }
     const recorded = RelayRegionSchema.safeParse(row.region)
     return { by: 'record', region: recorded.success ? recorded.data : 'any' }
@@ -789,6 +834,7 @@ export class EdgeAssignments {
         throw new EdgeMoveDeferredError('not_on_edge')
       }
       if (options.drain) { await this.recheckDrain(transaction, identity, row, options.drain) }
+      if (options.general) { await this.recheckGeneral(transaction, identity, row, options.general) }
       // Before any branch below writes: a dormant move never inserts a row or refreshes an edge one.
       if (options.dormant) { await this.refuseUnlessDormant(transaction, identity, row, options.dormant) }
       if (!row) {
@@ -817,7 +863,12 @@ export class EdgeAssignments {
             [identity.userId, identity.relayHostId]
           )
         )[0]
-        if (!winner || text(winner, 'cell_id') !== EDGE_CELL_ID) throw new EdgeMoveBusyError()
+        if (!winner || text(winner, 'cell_id') !== EDGE_CELL_ID) {
+          // 'general' judged the row absent; a concurrent ask placed it on a GCE cell meanwhile:
+          // nothing moved, and today's path answers that row.
+          if (options.general) { throw new EdgeMoveDeferredError('not_general') }
+          throw new EdgeMoveBusyError()
+        }
         return this.answer(identity, integer(winner, 'assignment_epoch'), integer(winner, 'lease_expires_at'))
       }
       if (text(row, 'cell_id') === EDGE_CELL_ID) {
@@ -1117,6 +1168,7 @@ export class EdgeAssignments {
         throw new EdgeMoveDeferredError('not_on_edge')
       }
       if (options.drain) { await this.recheckDrain(transaction, identity, row, options.drain) }
+      if (options.general) { await this.recheckGeneral(transaction, identity, row, options.general) }
       if (!row) {
         const epoch = mapFloor + 1
         const inserted = await transaction.query(
@@ -1143,7 +1195,11 @@ export class EdgeAssignments {
             [identity.userId, identity.relayHostId]
           )
         )[0]
-        if (!winner || text(winner, 'cell_id') !== EDGE_CELL_ID) { throw new EdgeMoveBusyError() }
+        if (!winner || text(winner, 'cell_id') !== EDGE_CELL_ID) {
+          // As in moveToEdge: a 'general' move whose absent row a concurrent ask placed on GCE.
+          if (options.general) { throw new EdgeMoveDeferredError('not_general') }
+          throw new EdgeMoveBusyError()
+        }
         return this.answer(
           identity,
           integer(winner, 'assignment_epoch'),
@@ -1346,6 +1402,36 @@ export class EdgeAssignments {
     )[0]
     if (!drain.rule.draining({ cellId: drain.cellId, ...admissionOf(admission) })) {
       throw new EdgeMoveDeferredError('not_draining')
+    }
+    await this.deferIfMigrating(transaction, identity)
+  }
+
+  // A 'general' judgement's move, re-checked under the assignment row lock (EdgeMoveOptions.general),
+  // as recheckDrain: the row may have moved (or, judged absent, been placed), the cell may have
+  // stopped admitting or started draining, and an open migration or rehome must still hold the host.
+  private async recheckGeneral(
+    transaction: RelayDatabase,
+    identity: Identity,
+    row: SqlRow | undefined,
+    general: NonNullable<EdgeMoveOptions['general']>
+  ): Promise<void> {
+    // Already on the edge (a concurrent ask moved or placed it there after the judgement): the
+    // move's on-edge branch answers it, never the later lanes (they would re-place it on a GCE
+    // cell with no export or fence).
+    if (row && text(row, 'cell_id') === EDGE_CELL_ID) { return }
+    if (general.cellId === null) {
+      if (row) { throw new EdgeMoveDeferredError('not_general') }
+    } else {
+      if (!row || text(row, 'cell_id') !== general.cellId) { throw new EdgeMoveDeferredError('not_general') }
+      const admission = (
+        await transaction.query(
+          `SELECT admission_state, roll_isolated_at FROM relay_cell_admission WHERE cell_id = ?`,
+          [general.cellId]
+        )
+      )[0]
+      if (!general.rule.general({ cellId: general.cellId, ...admissionOf(admission) })) {
+        throw new EdgeMoveDeferredError('not_general')
+      }
     }
     await this.deferIfMigrating(transaction, identity)
   }
