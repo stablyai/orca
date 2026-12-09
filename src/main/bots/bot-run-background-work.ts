@@ -13,6 +13,11 @@ import { isLiveChildWork } from '../../shared/agent-status/child-work/agent-stat
 import type { AgentChildWorkView } from '../../shared/agent-status/child-work/agent-status-child-work-view'
 import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 
+/** Whether any non-monitor child work is still live and blocking run settlement. */
+export const hasLiveBackgroundWork = (
+  children: readonly AgentChildWorkView[] | undefined
+): boolean => children?.some((c) => c.kind !== 'monitor' && isLiveChildWork(c)) ?? false
+
 /** Resolve a settled Turn 1 against live non-monitor children and unsteered wake turns rooted at Turn 1. */
 export function resolveRunBackgroundWork(
   journal: Pick<AgentJournalSnapshot, 'items' | 'submissions'>,
@@ -41,14 +46,21 @@ export function resolveRunBackgroundWork(
     const r = structuredAgentSessionTurnReply(items, id)
     return (o === 'success' ? r.botProse : undefined) || r.prose || ''
   }
-  const prose = () =>
-    chain
-      .toReversed()
-      .map((e) => (e.turn.state === 'running' ? '' : replyOf(e.itemId, 'success')))
-      .find((t) => t.trim()) ?? ''
+  const prose = () => {
+    for (let i = chain.length - 1; i >= 0; i -= 1) {
+      const entry = chain[i]
+      if (!entry || entry.turn.state === 'running') {
+        continue
+      }
+      const text = replyOf(entry.itemId, 'success')
+      if (text.trim()) {
+        return text
+      }
+    }
+    return ''
+  }
   const active =
-    chain.some((e) => e.turn.state === 'running') ||
-    (liveChildren?.some((c) => c.kind !== 'monitor' && isLiveChildWork(c)) ?? false)
+    chain.some((e) => e.turn.state === 'running') || hasLiveBackgroundWork(liveChildren)
   if (active && !capExpired) {
     return 'waiting-background' as const
   }

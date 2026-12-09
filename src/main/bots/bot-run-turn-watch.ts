@@ -19,7 +19,7 @@ import { observeStructuredSend } from '../native-chat/agent-session-wire/deliver
 import { refusalIsTransientStartFailure } from '../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { awakeNow } from '../power/awake-clock'
 import { awakeClock, type BackgroundRunPower } from './bot-background-run'
-import { resolveRunBackgroundWork } from './bot-run-background-work'
+import { hasLiveBackgroundWork, resolveRunBackgroundWork } from './bot-run-background-work'
 
 /** Why a run has no result of its own (result_unavailable). */
 export type BotRunUnavailable =
@@ -87,9 +87,17 @@ type BotTurnHost = Pick<
 /** Streaming changes the journal many times a second; the run re-reads it once it settles. */
 const JOURNAL_WAKE = { flushMs: 300, maxWaitMs: 2_000 }
 
-const unavailable = (reason: BotRunUnavailable): BotTurnEnd => ({
-  unavailable: reason
-})
+const unavailable = (reason: BotRunUnavailable): BotTurnEnd => ({ unavailable: reason })
+
+function backgroundBlocking(
+  event: Exclude<AgentSessionSubscribeEvent, { type: 'end' }>
+): boolean | undefined {
+  const bg =
+    event.backgroundTasks === undefined && event.type !== 'batch'
+      ? event.page?.backgroundTasks
+      : event.backgroundTasks
+  return bg === undefined ? undefined : hasLiveBackgroundWork(bg?.children)
+}
 
 /** How the turn this send started ended. Null while it hasn't. */
 async function readRunTurn(
@@ -261,6 +269,8 @@ export function watchBotTurnEnds(
       }
       let changes = 0
       let lastWorkSignature: string | undefined
+      let waitingBackground = false
+      let lastBgBlocking: boolean | undefined
       const journalChanged = createKeyedTrailingEdgeCoalescer(() => {
         changes += 1
         wake()
@@ -277,17 +287,22 @@ export function watchBotTurnEnds(
             }
             if (event.type === 'snapshot' || event.type === 'reset') {
               lastWorkSignature = event.page ? batchWorkSignature(event.page) : undefined
+              lastBgBlocking = backgroundBlocking(event)
               journalChanged.schedule(send.sessionId)
               return
             }
             if (event.type === 'batch') {
               const signature = batchWorkSignature(event)
               const workChanged = signature !== undefined && signature !== lastWorkSignature
-              if (signature !== undefined) {
-                lastWorkSignature = signature
-              }
-              const bgChanged = waitForBackground && event.backgroundTasks !== undefined
-              if (batchChangesTurnEvidence(event, workChanged || bgChanged)) {
+              lastWorkSignature = signature ?? lastWorkSignature
+              const bgBlocking = backgroundBlocking(event)
+              const bgCleared =
+                waitForBackground &&
+                waitingBackground &&
+                bgBlocking === false &&
+                lastBgBlocking !== false
+              lastBgBlocking = bgBlocking ?? lastBgBlocking
+              if (batchChangesTurnEvidence(event, workChanged || bgCleared)) {
                 journalChanged.schedule(send.sessionId)
               }
             }
@@ -311,6 +326,7 @@ export function watchBotTurnEnds(
             waitForBackground,
             bgCap?.expired() ?? false
           ).catch(() => unavailable('unread'))
+          waitingBackground = end === 'waiting-background'
           if (end === 'waiting-background') {
             if (!bgCap) {
               const clock = awakeClock(options?.power ?? { awakeNow })
