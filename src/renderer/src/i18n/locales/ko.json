@@ -29473,7 +29473,9 @@
       "waitingForUntil": "{{label}} 대기 중 · {{time}}까지",
       "connecting": "연결 중…",
       "share": "공유…",
-      "permissionNeeded": "권한 필요"
+      "permissionNeeded": "권한 필요",
+      "pin": "Pin to top",
+      "unpin": "Unpin"
     },
     "items": {
       "view": {

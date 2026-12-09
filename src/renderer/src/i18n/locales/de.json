@@ -28896,7 +28896,9 @@
       "waitingForUntil": "Wartet auf {{label}} · bis {{time}}",
       "connecting": "Verbindung wird hergestellt…",
       "share": "Teilen…",
-      "permissionNeeded": "Berechtigung erforderlich"
+      "permissionNeeded": "Berechtigung erforderlich",
+      "pin": "Pin to top",
+      "unpin": "Unpin"
     },
     "items": {
       "view": {

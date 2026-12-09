@@ -72,6 +72,7 @@ describe('Bot options saved and relayed values', () => {
     const old = { sortBy: 'recent', hidePausedBots: true, hideSleepingWorkers: false }
     expect(normalizeBotSidebarView(old)).toEqual({
       ...old,
+      pinnedBotIds: [],
       hideSleepingBots: false,
       hideSharedBots: false
     })

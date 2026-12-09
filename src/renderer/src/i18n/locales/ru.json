@@ -30164,7 +30164,9 @@
       "settings": "Настройки бота…",
       "connecting": "Подключение…",
       "share": "Поделиться…",
-      "permissionNeeded": "Нужно разрешение"
+      "permissionNeeded": "Нужно разрешение",
+      "pin": "Pin to top",
+      "unpin": "Unpin"
     },
     "items": {
       "view": {

@@ -28526,7 +28526,9 @@
       "waitingForUntil": "正在等待 {{label}} · 直到 {{time}}",
       "connecting": "正在連線…",
       "share": "共享…",
-      "permissionNeeded": "需要權限"
+      "permissionNeeded": "需要權限",
+      "pin": "置頂",
+      "unpin": "取消置頂"
     },
     "items": {
       "view": {

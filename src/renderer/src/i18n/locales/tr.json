@@ -28869,7 +28869,9 @@
       "delete": "Botu sil",
       "settings": "Bot ayarları…",
       "share": "Paylaş…",
-      "permissionNeeded": "İzin gerekiyor"
+      "permissionNeeded": "İzin gerekiyor",
+      "pin": "Pin to top",
+      "unpin": "Unpin"
     },
     "items": {
       "view": {

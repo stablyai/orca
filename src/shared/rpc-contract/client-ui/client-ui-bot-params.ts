@@ -4,6 +4,7 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 /** `botSidebarView` in ui.set: the Bots section's sort and filters. */
 export const BotSidebarViewParam = lazyZodSchema(() =>
   z.object({
+    pinnedBotIds: z.array(z.string()).optional(),
     sortBy: z.enum(['manual', 'smart', 'recent', 'name']),
     hidePausedBots: z.boolean(),
     // Optional: a client from before it sends none.
