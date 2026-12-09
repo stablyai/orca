@@ -31,6 +31,7 @@ import type { StructuredAgentSessionHost } from '../host/structured-agent-sessio
 import type { AgentSessionAttachParams } from './structured-agent-session-attach'
 import { importedAgentSessionForkTipSettled } from './imported-agent-session-fork-tip'
 import { structuredAgentSessionForkBoundary } from './structured-agent-session-fork-boundary'
+import { isProviderTimelineTurnInNamespace } from '../../agent-session-timeline/provider-timeline-identity'
 
 export type StructuredAgentSessionForkInput = {
   host: StructuredAgentSessionHost
@@ -172,9 +173,15 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
         'conversationCleared'
       )
     }
-    // A portable fork copies this chat's own rows, inherited ones included, so it never needs the original.
+    // A verified Vibe copy stores inherited checkpoints in its own provider namespace.
+    const childCheckpoint =
+      input.agent === 'mistral-vibe' &&
+      head &&
+      selected.checkpoint.turnId &&
+      isProviderTimelineTurnInNamespace(selected.checkpoint.turnId, head.handle.nativeId)
     if (
       !portable &&
+      !childCheckpoint &&
       record.forkedFrom &&
       isInheritedAgentSessionItem(
         snapshot.items,
@@ -205,14 +212,8 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
     const cwd =
       record.launchDirectory ??
       (await host.deps.resolveWorkspacePath?.(record.location.workspaceId))
-    if (!cwd) {
-      fail(
-        `${name} could not open the source workspace. Open it again and try again.`,
-        'launchFolderMissing'
-      )
-    }
     const workspaceCwd =
-      cwd ??
+      cwd ||
       fail(
         `${name} could not open the source workspace. Open it again and try again.`,
         'launchFolderMissing'
