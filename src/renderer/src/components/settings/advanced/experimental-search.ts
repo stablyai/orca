@@ -7,6 +7,8 @@ import { getAppRailSearchEntry } from '../../app-rail/app-rail-search-entry'
 import { getActivityCenterSearchEntry } from '../../activity/settings/activity-center-search-entry'
 import { getEphemeralVmsSearchEntry } from '../virtual-machines/recipes/ephemeral-vms-search'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { getCopyOnWriteCheckoutsSearchEntry } from './copy-on-write-checkouts-search'
+import { isMacUserAgent } from '@/app-shell/platform/user-agent-platform'
 
 /** Only a desktop's own chats read the switch: a web client's chats run on a host the switch
  *  never reaches. */
@@ -206,7 +208,10 @@ const getAvailableExperimentalSearchEntries = createLocalizedCatalog(
 export function getExperimentalPaneSearchEntries(
   optInOnlyVisibility: OptInOnlyExperimentVisibility
 ): SettingsSearchEntry[] {
-  return getAvailableExperimentalSearchEntries().flatMap(([key, entry]) =>
-    isOptInOnlyExperimentKey(key) && !optInOnlyVisibility[key] ? [] : [entry]
-  )
+  return [
+    ...getAvailableExperimentalSearchEntries().flatMap(([key, entry]) =>
+      isOptInOnlyExperimentKey(key) && !optInOnlyVisibility[key] ? [] : [entry]
+    ),
+    ...(isMacUserAgent() ? [getCopyOnWriteCheckoutsSearchEntry()] : [])
+  ]
 }
