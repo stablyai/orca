@@ -163,7 +163,7 @@ export function angleAddresses(entry: string): string[] {
 /**
  * Whether one recipient argument names more than one mailbox, so it was really a list:
  * `a@x.com, Lee <lee@x.com>`, or `Sam <s@x.com> Lee <l@x.com>` missing its comma. A part with a
- * `<...>` counts those; otherwise a bare address counts, so `Lee, Sam <s@x.com>` names one.
+ * `<...>` counts that address and any following bare mailbox, so `Lee, Sam <s@x.com>` names one.
  */
 export function namesSeveralMailboxes(entry: string): boolean {
   // Every mailbox holds an @, so an entry with at most one names at most one mailbox.
@@ -188,7 +188,7 @@ export function namesSeveralMailboxes(entry: string): boolean {
     const angle = part.lastIndexOf('<>')
     // Text before an angle address is its display name. A bare mailbox after it is another recipient.
     const bare =
-      angle < 0
+      angle === -1
         ? part.slice(part.lastIndexOf(':') + 1).trim()
         : part
             .slice(angle + 2)
