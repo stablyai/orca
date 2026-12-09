@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { keybindingFromInput, keybindingFromInputForAction, keyTokenFromInput } from './input'
 import { keybindingMatchesAction } from './matching'
 
@@ -38,4 +38,60 @@ it('records and matches macOS Shift+digit chords whose key is the shifted symbol
   expect(keybindingFromInputForAction('terminal.switchInputSource', typedAt, 'darwin').ok).toBe(
     false
   )
+})
+
+// Chromium reports AltGr as Ctrl+Alt plus the AltGraph modifier state.
+const altGrKeys = [
+  { layout: 'es-ES AltGr+` types [', key: '[', code: 'BracketLeft' },
+  { layout: 'es-ES AltGr++ types ]', key: ']', code: 'BracketRight' },
+  { layout: 'es-ES AltGr+´ types {', key: '{', code: 'Quote' },
+  { layout: 'es-ES AltGr+ç types }', key: '}', code: 'Backslash' },
+  { layout: 'it-IT AltGr+è types [', key: '[', code: 'BracketLeft' },
+  { layout: 'it-IT AltGr+Shift++ types }', key: '}', code: 'BracketRight' },
+  { layout: 'de-CH AltGr+ü types [', key: '[', code: 'BracketLeft' },
+  { layout: 'de-CH AltGr+¨ types ]', key: ']', code: 'BracketRight' },
+  { layout: 'fr-FR AltGr+) types ]', key: ']', code: 'Minus' },
+  { layout: 'fr-FR AltGr+= types }', key: '}', code: 'Equal' }
+]
+
+describe.each(['win32', 'linux'] as const)('Ctrl+Alt bracket tab chords on %s', (platform) => {
+  it.each(altGrKeys)('does not treat $layout as a tab shortcut', ({ key, code }) => {
+    const chord = { key, code, ctrlKey: true, altKey: true }
+    for (const actionId of ['tab.nextSameType', 'tab.previousSameType'] as const) {
+      expect(
+        keybindingMatchesAction(actionId, { ...chord, getModifierState: () => true }, platform)
+      ).toBe(false)
+      expect(keybindingMatchesAction(actionId, { ...chord, altGraph: true }, platform)).toBe(false)
+    }
+  })
+
+  it.each([
+    { layout: 'US', actionId: 'tab.nextSameType', key: ']', code: 'BracketRight' },
+    { layout: 'US', actionId: 'tab.previousSameType', key: '[', code: 'BracketLeft' },
+    { layout: 'JIS', actionId: 'tab.previousSameType', key: '[', code: 'BracketRight' }
+  ] as const)(
+    'keeps $layout Ctrl+Alt+$key without AltGraph as $actionId',
+    ({ actionId, key, code }) => {
+      const chord = { key, code, ctrlKey: true, altKey: true }
+      expect(keybindingMatchesAction(actionId, chord, platform)).toBe(true)
+      expect(
+        keybindingMatchesAction(actionId, { ...chord, getModifierState: () => false }, platform)
+      ).toBe(true)
+      expect(keybindingMatchesAction(actionId, { ...chord, altGraph: false }, platform)).toBe(true)
+    }
+  )
+
+  it('still treats a German AltGr+7 brace as text', () => {
+    const chord = { key: '{', code: 'Digit7', ctrlKey: true, altKey: true }
+    expect(keybindingMatchesAction('tab.previousSameType', chord, platform)).toBe(false)
+    const withAltGraph = { ...chord, getModifierState: () => true }
+    expect(keybindingMatchesAction('tab.previousSameType', withAltGraph, platform)).toBe(false)
+  })
+})
+
+it('keeps the macOS Cmd+Option bracket chord', () => {
+  const chord = { key: ']', code: 'BracketRight', metaKey: true, altKey: true }
+  expect(keybindingMatchesAction('tab.nextSameType', chord, 'darwin')).toBe(true)
+  const noAltGraph = { ...chord, getModifierState: () => false }
+  expect(keybindingMatchesAction('tab.nextSameType', noAltGraph, 'darwin')).toBe(true)
 })
