@@ -5,6 +5,7 @@ import type { ProjectGroup } from '../../../../shared/project/groups/project-gro
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { selectProjectGroupRemovalTargets } from './project-group-removal-targets'
 import {
+  catalogOwnsHost,
   isProjectGroupJoinableFromCatalog,
   projectGroupMatchesOwnerHost,
   resolveProjectGroupOwnerHostId,
@@ -21,7 +22,7 @@ import { getRepoExecutionHostId } from '../../../../shared/execution-host/execut
 import type { ProjectRemovalFailure, RepoSlice } from '../repos/repo-state'
 import { mergeProjectCompatibilityForHostRepoChange } from '../repos/repo-catalog-identity'
 import { applyProjectGroupDeleteCascade } from './project-group-removal-state'
-import { UNGROUPED_PROJECT_GROUP_FILTER_ID } from '../../../../shared/workspace-view/project-group-filter'
+import { getProjectGroupSubtreeIds } from '../../../../shared/project/groups/project-groups'
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { toast } from 'sonner'
@@ -131,11 +132,15 @@ export function createProjectGroupMutationActions(
         }
         set((s) => {
           const cascaded = applyProjectGroupDeleteCascade(s, groupId, ownerHostId)
-          const keptGroupIds = new Set(cascaded.projectGroups.map((group) => group.id))
-          const selected = s.filterProjectGroupIds
-          const nextSelected = selected.filter(
-            (id) => id === UNGROUPED_PROJECT_GROUP_FILTER_ID || keptGroupIds.has(id)
+          // Only drop the deleted subtree. Keep selections for groups whose host has not loaded.
+          const deletedGroupIds = getProjectGroupSubtreeIds(
+            s.projectGroups.filter((group) =>
+              ownerHostId ? catalogOwnsHost(ownerHostId, getRepoExecutionHostId(group)) : true
+            ),
+            groupId
           )
+          const selected = s.filterProjectGroupIds
+          const nextSelected = selected.filter((id) => !deletedGroupIds.has(id))
           return nextSelected.length === selected.length
             ? cascaded
             : { ...cascaded, filterProjectGroupIds: nextSelected }

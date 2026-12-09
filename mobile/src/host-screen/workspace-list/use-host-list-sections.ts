@@ -211,13 +211,15 @@ function useFeedHostListSections({
               search: state.search,
               repoHostIdByRepoId: state.repoHostIdByRepoId,
               lastVisited,
-              hiddenProjects
+              hiddenProjects,
+              projectGroupRepos: catalog.repos
             })
           : NO_SECTIONS,
     [
       built,
       preFeed,
       hiddenProjects,
+      catalog.repos,
       displayWorktrees,
       hostContextOf,
       state.view,
