@@ -37,7 +37,20 @@ describe('composer Markdown syntax', () => {
       styled(
         'edit src/__init__.py, [__init__.py](x), __icon__.webmanifest, src/*.ts or lib/*.js, but (_src/app.ts_) is'
       ).marks
-    ).toEqual(['emphasis:_src/app.ts_'])
+    ).toEqual(['link:[__init__.py](x)', 'emphasis:_src/app.ts_'])
+  })
+
+  it('hides the brackets and target of a link, but not a bare address or one inside code', () => {
+    const text = 'see [the **docs**](https://x.dev/a_b) or https://x.dev and `[a](b)`'
+    const { syntax } = readMarkdownSyntax(text)
+    const link = syntax.marks.find((mark) => mark.mark === 'link')!
+    expect(text.slice(link.from, link.from + link.open)).toBe('[')
+    expect(text.slice(link.to - link.close, link.to)).toBe('](https://x.dev/a_b)')
+    expect(styled(text).marks).toEqual([
+      'link:[the **docs**](https://x.dev/a_b)',
+      'strong:**docs**',
+      'code:`[a](b)`'
+    ])
   })
 
   it('finds headings inside quotes and lists, and survives a bare carriage return', () => {

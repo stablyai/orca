@@ -9,7 +9,7 @@ import {
   type FencedBlock
 } from '../../../../../../../shared/native-chat/input/composer/native-chat-markdown-lines'
 
-export type MarkdownMark = 'strong' | 'emphasis' | 'strike' | 'code'
+export type MarkdownMark = 'strong' | 'emphasis' | 'strike' | 'code' | 'link'
 
 /** Offsets are in the prompt text, which has one editor paragraph per line. */
 export type MarkdownSyntax = {
@@ -186,7 +186,13 @@ function parseBlock(source: string): Omit<MarkdownSyntax, 'code'> {
       block.lines.push({ line: firstLine, style: 'rule', marker: { from, to } })
       return
     }
-    if (node.type === 'strong' || node.type === 'emphasis' || node.type === 'delete') {
+    if (node.type === 'link' && source[from] === '[') {
+      // An inline link: `[` opens, and `](url)` closes after its text; autolinks have no brackets.
+      const textEnd = node.children.at(-1)?.position?.end.offset ?? from + 1
+      if (source[textEnd] === ']' && source[to - 1] === ')') {
+        block.marks.push({ mark: 'link', from, to, open: 1, close: to - textEnd })
+      }
+    } else if (node.type === 'strong' || node.type === 'emphasis' || node.type === 'delete') {
       const run =
         node.type === 'strong' ? 2 : node.type === 'emphasis' ? 1 : runLength(source, from)
       if (!literalDelimiter(source, from, from + run) && !literalDelimiter(source, to - run, to)) {
