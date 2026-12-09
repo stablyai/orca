@@ -24,12 +24,22 @@ import {
   agentSessionAdmissionWriteRefusal
 } from '../operations/structured-agent-session-turns'
 import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
+import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureSentence } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import {
   filterSupportedSwitchOptions,
+  providerDisplayName,
   queuedPickApprovalRefusal
 } from '../operations/structured-agent-session-provider-handoff'
+import { hostSupportsTargetAgent } from '../operations/structured-agent-session-provider-switch-commit'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import {
+  compactionAdmissionBlocked,
+  type ConversationCommandAdmissionContext
+} from '../operations/structured-conversation-command-admission'
 
 export type StructuredSendAdmissionParams = {
   envelope: { clientOperationId: string; expectedRuntimeFence?: number | null }
@@ -119,6 +129,34 @@ export async function admitStructuredAgentSessionSend(
         'agent_session_operation_invalid',
         { reason: 'pickDropsApprovals' },
         approvalRefusal
+      )
+    }
+  }
+  if (
+    switchesAgent &&
+    record &&
+    targetSelection &&
+    !hostSupportsTargetAgent(context.deps, record, targetSelection.agent)
+  ) {
+    const agent = isTuiAgent(record.provider) ? record.provider : undefined
+    const targetAgent = isTuiAgent(targetSelection.agent) ? targetSelection.agent : undefined
+    const agentName = tuiAgentDisplayName(record.provider) ?? providerDisplayName(record.provider)
+    return {
+      ok: false as const,
+      refusal: refuse(
+        'agent_session_operation_invalid',
+        {
+          reason: 'pickUnavailable',
+          ...(agent ? { agent } : {}),
+          ...(targetAgent ? { targetAgent } : {})
+        },
+        agentSessionFailureSentence(
+          agentSessionFailureFact('agentSwitchFailed', {
+            agentSwitch: { toAgent: targetSelection.agent, cause: 'unavailable' }
+          }),
+          'rejection',
+          { agentName }
+        )
       )
     }
   }
@@ -252,4 +290,19 @@ export function maybeQueueStructuredAgentSessionSend(
   params: StructuredSendAdmissionParams
 ) {
   return admitStructuredAgentSessionSend(context, ctx, params, true)
+}
+
+/** A command runs now only past the composer's command gate; behind work it queues as a card. */
+export async function admitStructuredAgentSessionCommandSend(
+  context: StructuredAgentSessionMutationContext,
+  ctx: SendContext & ConversationCommandAdmissionContext,
+  params: StructuredSendAdmissionParams
+): Promise<TurnOutcome<AgentSessionSendResult>> {
+  const queued = await maybeQueueStructuredAgentSessionSend(context, ctx, params)
+  if (queued) {
+    return queued
+  }
+  const record = context.deps.store.getRecord(ctx.sessionId)
+  const refusal = record && (await compactionAdmissionBlocked(context, ctx, record))
+  return refusal ? { ok: false, refusal } : admitStructuredAgentSessionSend(context, ctx, params)
 }

@@ -62,10 +62,7 @@ export class AcpSessionRuntime {
     output: Writable,
     protected readonly options: AcpSessionRuntimeOptions = {}
   ) {
-    this.prompts = new AcpPromptRequest(
-      options.retryBusyPrompts === true,
-      options.concurrentPrompts === true
-    )
+    this.prompts = new AcpPromptRequest(options.promptBusy, options.concurrentPrompts === true)
     this.peer = new AcpJsonRpcPeer(
       input,
       output,
@@ -241,7 +238,8 @@ export class AcpSessionRuntime {
   async setModel(
     modelId: string,
     meta?: Meta,
-    timeoutMs: number | null = null
+    timeoutMs: number | null = null,
+    received?: (response: SetSessionModelResponse) => void
   ): Promise<SetSessionModelResponse> {
     const params: SetSessionModelRequest = {
       sessionId: this.sessionId(),
@@ -252,7 +250,7 @@ export class AcpSessionRuntime {
       'session/set_model',
       params,
       SetSessionModelResponseSchema,
-      undefined,
+      received,
       timeoutMs
     )
   }

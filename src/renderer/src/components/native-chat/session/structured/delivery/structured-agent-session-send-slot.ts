@@ -25,9 +25,15 @@ import {
   type StructuredAgentSessionPendingSend
 } from './structured-agent-session-pending-sends'
 
+export type StructuredAgentSessionAttachmentPreparationControls = {
+  onProgress?: () => void
+  signal?: AbortSignal
+}
+
 export type StructuredAgentSessionAttachmentPreparation = (
   input: { text: string; attachments?: readonly StructuredAgentSessionAttachment[] },
-  isCurrent: () => boolean
+  isCurrent: () => boolean,
+  controls?: StructuredAgentSessionAttachmentPreparationControls
 ) => Promise<{ text: string; attachments?: readonly StructuredAgentSessionAttachment[] }>
 
 export type StructuredAgentSessionSendInput = {

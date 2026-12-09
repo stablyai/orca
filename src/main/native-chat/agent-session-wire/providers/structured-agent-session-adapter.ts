@@ -3,7 +3,7 @@ import type {
   AgentSessionMcpOperation,
   AgentSessionMcpResult
 } from '../../../../shared/agent-session/options/protocol/agent-session-mcp'
-import type { PrepareStructuredRewind } from './structured-agent-session-rewind-contract'
+import type * as rewind from './structured-agent-session-rewind-contract'
 import type { ProviderProcessCloseOptions } from '../../../provider-process/provider-process-close'
 import type {
   StructuredAgentSessionConversationCopyInput,
@@ -127,6 +127,8 @@ export type StructuredAgentSessionEndedEvent = {
   /** An unexpected exit Orca caused by stopping the agent after its own failure; log only. */
   closedByOrca?: true
   deathEvidenceKind?: 'kill-delivered'
+  /** Relay connection dropped before exit was observed; exit was not proven from the agent itself. */
+  outcomeLost?: true
   /** Execution-host observations from a requested provider close, when available. */
   processExit?: {
     root: 'live' | 'unverifiable' | 'exited'
@@ -216,13 +218,9 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   dispatch(input: StructuredAgentSessionDispatchInput): Promise<AgentSessionDispatchOutcome>
   /** Narrow declared rewind per session; agent supplies the resting-session answer. */
   rewindSupport?(sessionId: string, agent?: string): AgentSessionRewindSupport
-  prepareRewind?: PrepareStructuredRewind
+  prepareRewind?: rewind.PrepareStructuredRewind
   /** Read the provider's own file checkpoint; the host supplies workspace exclusion. */
-  checkNativeRewindFiles?(input: {
-    sessionId: string
-    beforeTurnId: string
-    signal?: AbortSignal
-  }): Promise<boolean>
+  checkNativeRewindFiles?: rewind.CheckNativeRewindFiles
   /** Observe lost-reply rewind effects without repeating; keptTurnId null means no turns retained. */
   recoverRewind?(input: {
     sessionId: string
@@ -256,6 +254,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   compact?(input: {
     sessionId: string
     fence: number
+    executionOptions?: AgentSessionExecutionOptions
     command: StructuredAgentSessionCommandRun
   }): Promise<AgentSessionCommandAdmission>
   /** Rejection proves refusal (goalsDisabled: the agent's config turns goals off); thrown changes have unknown effects. */
@@ -276,6 +275,9 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   liveTurnId?(sessionId: string): string | null | undefined
   /** Narrow declared steering to the live acquisition's negotiated support. */
   steeringMode?(sessionId: string): 'inject' | 'queue' | undefined
+  /** The live agent takes another send now though earlier ones are still unread: it reads every
+   *  waiting send together. Otherwise later sends wait for the earlier one's turn. */
+  takesSendNow?(sessionId: string): boolean
   /** The live child opened in another approval mode than requested and this input picks another model. */
   requiresModelTransitionRestart?(input: {
     sessionId: string
@@ -377,7 +379,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     options?: ProviderProcessCloseOptions
   ): Promise<boolean>
   /** Sink-failure shutdown leaves exit recovery unexpected. */
-  forceCloseSession?(sessionId: string): Promise<boolean>
+  forceCloseSession?(sessionId: string, observeClose?: AgentSessionCloseObserver): Promise<boolean>
   /** Teardown without requiring a future-resume cursor. */
   disposeSession?(
     sessionId: string,

@@ -18,7 +18,7 @@ function getOptionalCookieExpiry(flags: Map<string, string | boolean>): number |
     return undefined
   }
   const rawExpires = flags.get('expires')
-  if (typeof rawExpires !== 'string' || rawExpires.length === 0) {
+  if (typeof rawExpires !== 'string' || rawExpires.trim().length === 0) {
     throw new RuntimeClientError('invalid_argument', 'Missing value for --expires.')
   }
   const expires = Number(rawExpires)

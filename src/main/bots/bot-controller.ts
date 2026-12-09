@@ -5,13 +5,14 @@ import {
   type BotStore,
   persistBotStore,
   requireBotStore,
-  requireStoredBot
+  requireStoredBot,
+  saveBotHomeChange
 } from './bot-controller-store'
 // The bots on this computer, each homed in a folder workspace of the hidden Bots project group.
 import { BOT_IMPORT_REPLY_FILE } from '../../shared/bots/bot-import'
 import { join } from 'node:path'
 import { BOT_AVATAR_FILE, type BotPictureRevision, isUploadAvatar } from '../../shared/bot-avatar'
-import type { Bot } from '../../shared/bot-types'
+import type { Bot, BotAgent } from '../../shared/bot-types'
 import { botFolderName } from '../../shared/bots/bot-folder-name'
 import { assertBotNameFree, freeBotName } from './bot-free-name'
 import { areHostBotsEnabled, assertHostBotsEnabled } from './bot-team-policy'
@@ -37,7 +38,7 @@ import { allocateBotHome, makeBotsHome, type BotsHomeCreateInput } from './bot-h
 import { withoutBotHandover } from './bot-side-chat-handover'
 import { newBotRecord } from './bot-new-record'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
-import { botHome, withBotHome, type BotHomeOf } from '../../shared/bots/bot-home-of'
+import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 
 /** Where a new bot came from, kept on its record. */
 export type BotOrigin = Partial<Pick<Bot, 'sharedFrom' | 'templateId'>>
@@ -285,23 +286,22 @@ export class BotController {
 
   /** Not a user edit: the Chat module names which session is that person's Home Chat. Throws
    *  bot_not_shared, writing nothing, once a teammate's share is gone. */
-  setHome(botId: string, of: BotHomeOf, sessionId: string): Promise<Bot> {
+  setHome(botId: string, of: BotHomeOf, sessionId: string, agent?: BotAgent): Promise<Bot> {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
-      const bot = requireStoredBot(store, botId)
-      const previous = botHome(bot, of)
-      const next: Bot = { ...bot, ...withBotHome(bot, of, sessionId), updatedAt: Date.now() }
-      store.saveBot(next)
-      // Recovery and Run handover require any new or replacement Home pointer to be durable on disk first.
-      if ((bot.remoteOfferKickoff && bot.firstRun) || previous !== sessionId) {
-        await persistBotStore(store).catch(async (error: unknown) => {
-          store.saveBot(bot)
-          await persistBotStore(store).catch(() => undefined)
-          throw error
-        })
-      }
-      this.shareNames.saved(bot, next)
+      const { previous, next } = await saveBotHomeChange(
+        this.deps,
+        store,
+        botId,
+        of,
+        sessionId,
+        agent
+      )
+      this.shareNames.saved(previous, next)
       this.deps.notifyBotsWritten(false)
+      if (next.agent !== previous.agent) {
+        this.deps.botAgentChanged?.(next)
+      }
       return next
     })
   }

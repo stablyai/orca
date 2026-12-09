@@ -5,6 +5,7 @@ import {
   dispatchFloatingWorkspaceGuestClose,
   dispatchFloatingWorkspaceGuestSelectIndex
 } from '@/components/floating-terminal/workspace/floating-workspace-guest-bridge'
+import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 
 import { useAppStore } from '../../../store/index'
 
@@ -32,6 +33,10 @@ export function registerTabLifecycleIpcBridge(unsubs: (() => void)[]): void {
   )
   unsubs.push(
     window.api.ui.onCloseActiveTab((payload) => {
+      // Why: main already consumed the guest's key, so drop it while a modal covers the tabs.
+      if (isModalBackdropShown()) {
+        return
+      }
       dispatchWorkspaceTabCommand({
         type: 'close',
         ...(payload?.sourceId
@@ -43,6 +48,9 @@ export function registerTabLifecycleIpcBridge(unsubs: (() => void)[]): void {
 
   unsubs.push(
     window.api.ui.onCloseFloatingItem(({ sourceId }) => {
+      if (isModalBackdropShown()) {
+        return
+      }
       // Resolve main’s page ID to its floating browser workspace, then use the mounted panel’s pin/reclaim-aware close; stale IDs no-op.
       const workspaceId = resolveFloatingWorkspaceBrowserWorkspaceId(
         useAppStore.getState(),
@@ -62,6 +70,9 @@ export function registerTabLifecycleIpcBridge(unsubs: (() => void)[]): void {
 
   unsubs.push(
     window.api.ui.onSwitchRecentTab(() => {
+      if (isModalBackdropShown()) {
+        return
+      }
       dispatchWorkspaceTabCommand({ type: 'previous-recent' })
     })
   )

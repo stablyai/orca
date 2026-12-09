@@ -62,6 +62,11 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   ): Promise<JournalOperationWindow>
   /** Whom a turn acts for, by index over the turn's own rows (never the chat's send history). */
   turnAttribution(turnId: string, through: number): Promise<JournalTurnAttribution>
+  /** Whether a turn's opener or a steered send answered `conversation`, stopping on the first match. */
+  turnAnswersConversation(
+    turnId: string,
+    conversation: { source: string; externalId: string }
+  ): Promise<boolean>
   promptItem(end: 'first' | 'last'): Promise<AgentJournalRenderItem | null>
   /** The plan last written in the turn of the chat's newest tool call, or null. */
   latestTaskList(): Promise<NativeChatTaskList | null>
@@ -69,6 +74,9 @@ export type JournalSqlReads = AgentSessionJournalReads & {
     runId: string
   ): Promise<{ items: AgentJournalRenderItem[]; sent: AgentJournalRenderItem[] }>
   turnRanSince(openedAt: number | null): Promise<boolean>
+  /** When the agent was handed (else submitted) its newest accepted send admitted as a person's;
+   *  null when none. */
+  latestPersonAcceptedAt(): Promise<number | null>
   /** How many of the chat's turns have ended, each once. */
   endedTurnCount(): Promise<number>
   sendFingerprints(): Promise<{ clientMessageId: string; fingerprint: string }[]>
