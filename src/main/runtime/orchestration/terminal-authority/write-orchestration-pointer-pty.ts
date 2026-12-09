@@ -1,78 +1,93 @@
-import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime-pty-id'
+import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-identity-read-context'
+import { unmountedSleptLeafHandle } from '../mailbox/routing/unmounted-slept-leaf'
+import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness } from '../../terminal/lifecycle/floating-session-liveness'
-import { writeOrchestrationPointerWithSettlement } from '../mailbox-pointer-pty-write'
-import type { WriteSettlement } from '../../../../shared/pty-write-settlement'
-import type {
-  RuntimeLeafRecord,
-  RuntimePtyWorktreeRecord
-} from '../../runtime-terminal-state-records'
-import type { ExecutionHostId } from '../../../../shared/execution-host'
-import { getPtyExecutionHost } from '../../../../shared/terminal-execution-host'
-import type { TuiAgent } from '../../../../shared/tui-agent'
-import type { TerminalAgent } from '../../../../shared/terminal-agent'
-import { selectRuntimeHookAgentRowForPane } from '../../runtime-mobile-agent-status-projection'
-import { isTuiAgent } from '../../../../shared/tui-agent-config'
-import { resolvePublishedPaneAgentIdentity } from '../../../../shared/published-pane-agent-identity'
-import type { RuntimeTerminalSummary } from '../../../../shared/runtime-types'
-import type { ResolvedWorktree } from '../../runtime-worktree-path-identity'
-import { getLatestLeafTitle } from '../../runtime-worktree-status-projection'
-import { parseAppSshPtyId } from '../../../../shared/ssh-pty-id'
-import { isTerminalLeafId, makePaneKey } from '../../../../shared/stable-pane-id'
-import type { OrchestrationMailboxLeaf } from '../mailbox-owner'
-import type { OrchestrationMailboxPointerSubmitTarget } from '../mailbox-pointer-submit'
-import { ptyMailboxLeaf } from '../pty-mailbox-leaf'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
+import { reportHeldMailNotice } from '../workers/turn-stops/held-mail-notice-report'
+import { writeOrchestrationPointerWithSettlement } from '../mailbox/terminal-pointer/mailbox-pointer-pty-write'
+import {
+  getWindowsInputRecordPasteBurstMs,
+  resolveAgentPromptSubmitDelayForAgent
+} from '../../../../shared/agent-launch/startup/agent-prompt-injection'
+import type { OrchestrationPointerPty } from '../mailbox/terminal-pointer/mailbox-pointer-delivery-contract'
+import type { RuntimeLeafRecord } from '../../terminal/records/runtime-terminal-state-records'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import { selectRuntimeHookAgentRowForPane } from '../../session-lifecycle/projection/runtime-mobile-agent-status-projection'
+import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import { resolvePublishedPaneAgentIdentity } from '../../../../shared/agent-status/identity/published-pane-agent-identity'
+import type { RuntimeTerminalSummary } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
+import { getLatestLeafTitle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
+import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
+import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import type { OrchestrationMailboxPointerSubmitTarget } from '../mailbox/terminal-pointer/mailbox-pointer-submit'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import { mainPaneVerdict } from '../../terminal/surface/main-pane-verdict'
+import { readTerminalTailPreview } from '../../terminal/output/tail/terminal-tail-state'
 
 export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness {
-  protected abstract issueHandle(leaf: RuntimeLeafRecord): string
-  protected abstract headlessMailboxLaneAdmitsPty(pty: RuntimePtyWorktreeRecord): boolean
+  protected abstract issueHandle(
+    leaf: RuntimeLeafRecord,
+    context?: TerminalIdentityReadContext
+  ): string
 
-  protected writeOrchestrationPointerPty(
-    ptyId: string,
-    data: string
-  ): WriteSettlement | Promise<WriteSettlement> {
-    return writeOrchestrationPointerWithSettlement({
-      ptyId,
-      data,
-      controller: this.ptyController
-    })
+  protected armDeliveryRecheck(_ptyId: string): void {}
+
+  protected orchestrationPointerPty(): OrchestrationPointerPty {
+    return {
+      writePty: (ptyId, data) =>
+        writeOrchestrationPointerWithSettlement({ ptyId, data, controller: this.ptyController }),
+      getWindowsPointerEnterDelayMs: (ptyId, pointer) =>
+        this.getWindowsPointerEnterDelayMs(ptyId, pointer),
+      preparePtyScreenBeforeEnter: (ptyId, options) =>
+        this.preparePtyScreenBeforeEnter(ptyId, options),
+      isPtyBlockedBeforeEnter: (ptyId) => this.isPtyBlockedForMailDelivery(ptyId),
+      verifyDeferredPointerInComposer: (ptyId, pointer) =>
+        this.verifyDeferredMailPointerInComposer(ptyId, pointer),
+      canResumeDeferredEnter: (ptyId) => this.canResumeDeferredMailEnter(ptyId),
+      armDeliveryRecheck: (ptyId) => this.armDeliveryRecheck(ptyId),
+      armSubmitCheck: (handle, ptyId, pointer, isCurrent) =>
+        this.armMailNoticeSubmitCheck(handle, ptyId, pointer, isCurrent),
+      reportHeldNotice: (terminal, messageIds) => {
+        this.terminalRunFacts.noteHeldMailNotice(terminal.ptyId)
+        void reportHeldMailNotice(
+          {
+            getDb: () => this.getExistingOrchestrationDb(),
+            getProcessIncarnation: (handle) => this.getTerminalProcessIncarnation(handle),
+            readScreen: (handle) => this.readUnsubmittedWorkerScreen(handle),
+            reportDeps: this.workerTurnStopReportDeps
+          },
+          terminal,
+          messageIds
+        ).catch(() => undefined)
+      }
+    }
   }
 
-  // A parked leaf may retain a live PTY outside the graph; rebuild its submit target from the PTY record.
+  /** On a Windows host, a pointer's Enter waits as a sent prompt's does: an input-record TUI such as
+   *  Codex reads the text a key at a time and keeps an early Enter as a newline. */
+  private getWindowsPointerEnterDelayMs(ptyId: string, pointer: string): number | null {
+    const platform = this.getPtyWriteHostPlatform(ptyId)
+    if (platform !== 'win32') {
+      return null
+    }
+    const agent = this.getPtyAgent(ptyId)
+    return (
+      resolveAgentPromptSubmitDelayForAgent(platform, pointer, agent) +
+      getWindowsInputRecordPasteBurstMs(platform, agent, pointer)
+    )
+  }
+
+  /** The terminal a staged pointer's Enter goes to, re-read so a replaced process gets none. */
   protected resolveOrchestrationPointerSubmitTarget(
-    stagedLeaf: OrchestrationMailboxLeaf,
     ptyId: string
   ): OrchestrationMailboxPointerSubmitTarget | null {
-    const leafKey = this.getLeafKey(stagedLeaf.tabId, stagedLeaf.leafId)
-    const currentLeaf = this.leaves.get(leafKey)
-    const parked = currentLeaf === undefined
-    const terminalHandle = parked
-      ? this.handleByPtyId.get(ptyId)
-      : this.handleByLeafKey.get(leafKey)
-    if (!terminalHandle) {
-      return null
-    }
-    const pty = this.ptysById.get(ptyId)
-    const pane = pty?.connected ? this.paneOfPty(pty) : null
-    const leaf = parked
-      ? pty?.connected &&
-        pane?.tabId === stagedLeaf.tabId &&
-        isTerminalLeafId(stagedLeaf.leafId) &&
-        pane.paneKey === makePaneKey(stagedLeaf.tabId, stagedLeaf.leafId) &&
-        // Re-checked at Enter: a second claimant may have appeared since the pointer was staged.
-        this.headlessMailboxLaneAdmitsPty(pty)
-        ? { ...stagedLeaf, ...ptyMailboxLeaf(stagedLeaf, pty) }
-        : null
-      : currentLeaf.ptyId === ptyId
-        ? currentLeaf
-        : null
-    if (!leaf) {
-      return null
-    }
-    const processIncarnation = this.getTerminalProcessIncarnation(terminalHandle)
-    return processIncarnation ? { leaf, terminalHandle, processIncarnation } : null
+    const terminal = this.getOrchestrationMailboxTerminal(ptyId)
+    const processIncarnation = terminal && this.getTerminalProcessIncarnation(terminal.handle)
+    return processIncarnation ? { terminal, processIncarnation } : null
   }
 
   protected getPrimaryLeafForPty(ptyId: string): RuntimeLeafRecord | null {
@@ -87,7 +102,7 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
     if (fromPtyId === 'foreign') {
       return {}
     }
-    const hostId = fromPtyId ?? this.tryGetWorkspaceSessionHostIdForWorktree(worktreeId)
+    const hostId = fromPtyId ?? this.tryGetExecutionHostIdForWorktree(worktreeId)
     return hostId ? { executionHostId: hostId } : {}
   }
 
@@ -124,8 +139,14 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
   ): RuntimeTerminalSummary {
     const worktree = worktreesById.get(leaf.worktreeId)
     const tab = this.tabs.get(leaf.tabId) ?? null
+    // An unmounted slept agent's pane carries its saved name; minting one would bind a placeholder.
+    const handle = unmountedSleptLeafHandle(leaf) ?? this.issueHandle(leaf)
+    // Agent Sleep's stopped process stands in for the idle agent it will resume.
+    const sleptAgent = this.sleptAgentHandle(handle)
+    const slept = sleptAgent ? (sleptAgent.pty ?? null) : undefined
 
-    const pty = leaf.ptyId ? this.ptysById.get(leaf.ptyId) : undefined
+    const pty =
+      (leaf.ptyId ? this.ptysById.get(leaf.ptyId) : undefined) ?? sleptAgent?.pty ?? undefined
     const title = getLatestLeafTitle(this.getLeafDisplayRecord(leaf), tab?.title ?? null)
     const paneTitle = this.getSavedPaneTitle(leaf.worktreeId, leaf.tabId, leaf.leafId)
     // Demote only controller-proven local absence; remote inventory gaps are unknown, and hasPty rescues spawn/list races.
@@ -140,9 +161,9 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
       ? (startedMainTerminalSurfaces(this)?.paneOf(leaf.tabId, leaf.leafId) ?? null)
       : null
     return {
-      handle: this.issueHandle(leaf),
+      handle,
       ptyId: leaf.ptyId,
-      incarnationId: pty?.incarnationId ?? null,
+      incarnationId: slept !== undefined ? null : (pty?.incarnationId ?? null),
       orphaned: false,
       worktreeId: leaf.worktreeId,
       worktreePath: worktree?.path ?? '',
@@ -151,14 +172,20 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
       leafId: leaf.leafId,
       title,
       ...(paneTitle ? { paneTitle } : {}),
-      connected: provenAbsent ? false : leaf.connected,
-      writable: provenAbsent ? false : leaf.writable,
-      // A pane with a status is never connected; its verdict says what the host knows.
-      ...(ORCA_LAYOUT_OWNER_IS_MAIN && mainPane?.hasStatus
+      connected: slept !== undefined ? true : provenAbsent ? false : leaf.connected,
+      writable: slept !== undefined ? true : provenAbsent ? false : leaf.writable,
+      // A pane with a status is never connected; its verdict says what the host knows. A slept agent's
+      // pane carries a sleeping status yet answers as the idle agent.
+      ...(ORCA_LAYOUT_OWNER_IS_MAIN && mainPane?.hasStatus && slept === undefined
         ? { connected: false, writable: false }
         : {}),
-      lastOutputAt: leaf.lastOutputAt,
-      preview: leaf.preview,
+      lastOutputAt: slept !== undefined ? (slept?.lastOutputAt ?? null) : leaf.lastOutputAt,
+      preview:
+        slept !== undefined
+          ? slept
+            ? readTerminalTailPreview(slept)
+            : ''
+          : readTerminalTailPreview(leaf),
       ...(leaf.lastExitCause ? { exitCause: leaf.lastExitCause } : {}),
       ...this.terminalExecutionHostField(leaf.ptyId, leaf.worktreeId),
       ...this.resolvePaneAgentIdentityField(

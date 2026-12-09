@@ -1,21 +1,16 @@
-import type { TaskPageGitHubListStateModel } from './use-task-page-github-list-state'
+import type { TaskPageGitHubListStateModel } from './listing/use-task-page-github-list-state'
 import { useAppStore } from '@/store/index'
-import { getWorkItemRepo } from '@/lib/work-item-repo-row'
+import { getWorkItemRepo } from '@/lib/work-items/work-item-repo-row'
+import { githubTaskBinding } from '@/lib/work-items/github/github-task-observation'
 import { useState, useMemo, useLayoutEffect, useCallback, useEffect } from 'react'
 import type { ItemDialogTab } from '@/components/github/github-work-item-identity'
-import { stripRepoQualifiers } from '../../../../../shared/task-query'
-import { useShallow } from 'zustand/react/shallow'
-import {
-  selectTaskPageWorkItemsCacheEntries,
-  findTaskPageDialogWorkItem
-} from '@/components/task-page-cache-selectors'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-item-types'
-import type { GitLabWorkItem } from '../../../../../shared/gitlab-types'
-import {
-  getTaskPageRepoCacheInput,
-  getTaskPageRepoSourceContext
-} from '../../task-page-source-context'
-import { startGitHubListScrollRestore } from './task-page-github-list-scroll-restore'
+import { stripRepoQualifiers } from '../../../../../shared/work-items/task-query'
+import { createTaskPageDialogWorkItemReader } from '@/components/task-page/task-page-dialog-work-item'
+import { useTaskPageWorkItemsCacheSelection } from './cache/use-task-page-work-items-cache-selection'
+import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
+import { getTaskPageRepoSourceContext } from '../../../lib/work-items/task-repo-source-context'
+import { startGitHubListScrollRestore } from './listing/task-page-github-list-scroll-restore'
 
 function getTaskPageScrollTop(
   scrollRef: React.RefObject<HTMLElement | null>,
@@ -24,7 +19,29 @@ function getTaskPageScrollTop(
   return scrollRef.current?.scrollTop ?? fallback
 }
 
-export function useTaskPageGitHubDetail(model: TaskPageGitHubListStateModel) {
+type TaskPageGitHubDetailInput = Pick<
+  TaskPageGitHubListStateModel,
+  | 'pageData'
+  | 'openTaskPage'
+  | 'repos'
+  | 'selectedRepos'
+  | 'primaryRepo'
+  | 'setGithubMode'
+  | 'gitlabDialogItem'
+  | 'appliedTaskSearch'
+  | 'githubPerRepoPageLimit'
+  | 'githubResumeContextKey'
+  | 'pages'
+  | 'currentPage'
+  | 'currentPageRef'
+  | 'githubListScrollRef'
+  | 'githubListScrollTopRef'
+  | 'pendingGithubScrollRestoreRef'
+  | 'githubListRestoreWriteRef'
+  | 'taskListPositionRef'
+>
+
+export function useTaskPageGitHubDetail<Model extends TaskPageGitHubDetailInput>(model: Model) {
   const {
     pageData,
     openTaskPage,
@@ -33,7 +50,6 @@ export function useTaskPageGitHubDetail(model: TaskPageGitHubListStateModel) {
     primaryRepo,
     setGithubMode,
     gitlabDialogItem,
-    setGitlabDialogItem,
     appliedTaskSearch,
     githubPerRepoPageLimit,
     githubResumeContextKey,
@@ -49,33 +65,37 @@ export function useTaskPageGitHubDetail(model: TaskPageGitHubListStateModel) {
   const githubTaskDrawerWorkItem = useAppStore((s) => s.githubTaskDrawerWorkItem)
   const setGithubTaskDrawerWorkItem = useAppStore((s) => s.setGithubTaskDrawerWorkItem)
   const [dialogInitialTab, setDialogInitialTab] = useState<ItemDialogTab>('conversation')
-  const dialogWorkItemKey = githubTaskDrawerWorkItem
-    ? {
-        id: githubTaskDrawerWorkItem.id,
-        repoId: githubTaskDrawerWorkItem.repoId,
-        url: githubTaskDrawerWorkItem.url,
-        repoHostId: githubTaskDrawerWorkItem.repoHostId
-      }
-    : null
+  const dialogWorkItemKey = useMemo(
+    () =>
+      githubTaskDrawerWorkItem
+        ? {
+            id: githubTaskDrawerWorkItem.id,
+            repoId: githubTaskDrawerWorkItem.repoId,
+            url: githubTaskDrawerWorkItem.url,
+            repoHostId: githubTaskDrawerWorkItem.repoHostId
+          }
+        : null,
+    [githubTaskDrawerWorkItem]
+  )
   const appliedWorkItemsCacheQuery = useMemo(
     () => stripRepoQualifiers(appliedTaskSearch.trim()),
     [appliedTaskSearch]
   )
-  const selectedWorkItemsCacheEntries = useAppStore(
-    useShallow((s) =>
-      selectTaskPageWorkItemsCacheEntries(
-        s.workItemsCache,
-        selectedRepos.map(getTaskPageRepoCacheInput),
-        githubPerRepoPageLimit,
-        appliedWorkItemsCacheQuery
-      )
+  const { selectedWorkItemsCacheEntries, sourceDisplayWorkItemsCacheEntries } =
+    useTaskPageWorkItemsCacheSelection(
+      selectedRepos,
+      githubPerRepoPageLimit,
+      appliedWorkItemsCacheQuery
     )
-  )
 
+  const drawerRepo = dialogWorkItemKey ? getWorkItemRepo(repos, dialogWorkItemKey) : undefined
+  const dialogBinding = drawerRepo && githubTaskBinding(drawerRepo)
   // Keep cache patches in the clicked conversation when origin and upstream share an issue number.
-  const cachedDialogWorkItem = useAppStore((s) =>
-    findTaskPageDialogWorkItem(s.workItemsCache, dialogWorkItemKey)
+  const readDialogWorkItem = useMemo(
+    () => createTaskPageDialogWorkItemReader(dialogWorkItemKey, dialogBinding),
+    [dialogWorkItemKey, dialogBinding]
   )
+  const cachedDialogWorkItem = useAppStore((s) => readDialogWorkItem(s.workItemsCache))
   const dialogWorkItem = dialogWorkItemKey
     ? (cachedDialogWorkItem ?? githubTaskDrawerWorkItem)
     : null
@@ -134,21 +154,11 @@ export function useTaskPageGitHubDetail(model: TaskPageGitHubListStateModel) {
     if (!gitlabDialogItem) {
       return null
     }
-    if (
-      pageData.openGitLabSourceContext?.provider === 'gitlab' &&
-      pageData.openGitLabWorkItem?.id === gitlabDialogItem.id &&
-      pageData.openGitLabWorkItem.repoId === gitlabDialogItem.repoId &&
-      pageData.openGitLabWorkItem.repoHostId === gitlabDialogItem.repoHostId
-    ) {
+    if (pageData.openGitLabSourceContext?.provider === 'gitlab') {
       return pageData.openGitLabSourceContext
     }
     return getTaskPageRepoSourceContext(gitlabDialogRepo, 'gitlab', gitlabDialogItem.projectRef)
-  }, [
-    gitlabDialogItem,
-    gitlabDialogRepo,
-    pageData.openGitLabSourceContext,
-    pageData.openGitLabWorkItem
-  ])
+  }, [gitlabDialogItem, gitlabDialogRepo, pageData.openGitLabSourceContext])
   const setDialogWorkItem = useCallback(
     (item: GitHubWorkItem | null, initialTab: ItemDialogTab = 'conversation') => {
       setDialogInitialTab(item ? initialTab : 'conversation')
@@ -164,9 +174,6 @@ export function useTaskPageGitHubDetail(model: TaskPageGitHubListStateModel) {
     setGithubMode('items')
     setDialogWorkItem(pageData.openGitHubWorkItem, pageData.openGitHubInitialTab)
   }, [pageData.openGitHubInitialTab, pageData.openGitHubWorkItem, setDialogWorkItem, setGithubMode])
-  useEffect(() => {
-    setGitlabDialogItem(pageData.openGitLabWorkItem ?? null)
-  }, [pageData.openGitLabWorkItem, setGitlabDialogItem])
   const openGitHubDetailPage = useCallback(
     (item: GitHubWorkItem, initialTab: ItemDialogTab = 'conversation') => {
       const scrollTop = getTaskPageScrollTop(githubListScrollRef, githubListScrollTopRef.current)
@@ -225,40 +232,36 @@ export function useTaskPageGitHubDetail(model: TaskPageGitHubListStateModel) {
     },
     [openTaskPage, repos]
   )
-  const nextModel = model as typeof model & {
-    githubTaskDrawerWorkItem: typeof githubTaskDrawerWorkItem
-    setGithubTaskDrawerWorkItem: typeof setGithubTaskDrawerWorkItem
-    dialogInitialTab: typeof dialogInitialTab
-    setDialogInitialTab: typeof setDialogInitialTab
-    dialogWorkItemKey: typeof dialogWorkItemKey
-    appliedWorkItemsCacheQuery: typeof appliedWorkItemsCacheQuery
-    selectedWorkItemsCacheEntries: typeof selectedWorkItemsCacheEntries
-    cachedDialogWorkItem: typeof cachedDialogWorkItem
-    dialogWorkItem: typeof dialogWorkItem
-    dialogRepoPath: typeof dialogRepoPath
-    dialogSourceContext: typeof dialogSourceContext
-    gitlabDialogRepo: typeof gitlabDialogRepo
-    gitlabDialogSourceContext: typeof gitlabDialogSourceContext
-    setDialogWorkItem: typeof setDialogWorkItem
-    openGitHubDetailPage: typeof openGitHubDetailPage
-    openGitLabDetailPage: typeof openGitLabDetailPage
-  }
-  nextModel.githubTaskDrawerWorkItem = githubTaskDrawerWorkItem
-  nextModel.setGithubTaskDrawerWorkItem = setGithubTaskDrawerWorkItem
-  nextModel.dialogInitialTab = dialogInitialTab
-  nextModel.setDialogInitialTab = setDialogInitialTab
-  nextModel.dialogWorkItemKey = dialogWorkItemKey
-  nextModel.appliedWorkItemsCacheQuery = appliedWorkItemsCacheQuery
-  nextModel.selectedWorkItemsCacheEntries = selectedWorkItemsCacheEntries
-  nextModel.cachedDialogWorkItem = cachedDialogWorkItem
-  nextModel.dialogWorkItem = dialogWorkItem
-  nextModel.dialogRepoPath = dialogRepoPath
-  nextModel.dialogSourceContext = dialogSourceContext
-  nextModel.gitlabDialogRepo = gitlabDialogRepo
-  nextModel.gitlabDialogSourceContext = gitlabDialogSourceContext
-  nextModel.setDialogWorkItem = setDialogWorkItem
-  nextModel.openGitHubDetailPage = openGitHubDetailPage
-  nextModel.openGitLabDetailPage = openGitLabDetailPage
-  return nextModel
+  const closeGitLabDialog = useCallback(() => {
+    useAppStore.setState((s) => ({
+      taskPageData: {
+        ...s.taskPageData,
+        openGitLabWorkItem: undefined,
+        openGitLabSourceContext: undefined
+      }
+    }))
+  }, [])
+  return Object.assign(model, {
+    githubTaskDrawerWorkItem,
+    setGithubTaskDrawerWorkItem,
+    dialogInitialTab,
+    setDialogInitialTab,
+    dialogWorkItemKey,
+    appliedWorkItemsCacheQuery,
+    selectedWorkItemsCacheEntries,
+    sourceDisplayWorkItemsCacheEntries,
+    cachedDialogWorkItem,
+    dialogWorkItem,
+    dialogRepoPath,
+    dialogSourceContext,
+    gitlabDialogRepo,
+    gitlabDialogSourceContext,
+    setDialogWorkItem,
+    openGitHubDetailPage,
+    openGitLabDetailPage,
+    closeGitLabDialog
+  })
 }
-export type TaskPageGitHubDetailModel = ReturnType<typeof useTaskPageGitHubDetail>
+export type TaskPageGitHubDetailModel = ReturnType<
+  typeof useTaskPageGitHubDetail<TaskPageGitHubListStateModel>
+>

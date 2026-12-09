@@ -1,0 +1,90 @@
+import { createWebRuntimeSessionTerminalResult } from './web-runtime-terminal-create-operation'
+import { resolveWebRuntimeSessionEnvironmentId } from '../../web-session-tabs-sync/workspace-selection/web-runtime-session-workspace-routing'
+import { useAppStore } from '../../../store/index'
+import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
+import type {
+  CreateWebRuntimeSessionTerminalArgs,
+  WebRuntimeTerminalCreateOutcome,
+  CreateWebRuntimeSessionTerminalOnHostArgs,
+  CreatedWebRuntimeSessionTerminal
+} from './terminal-create-contracts'
+import { notifyWebRuntimeTerminalCreateFailure } from './web-runtime-terminal-create-failure-notice'
+import { webTerminalMirroredTabId } from '../placement/web-session-terminal-placement'
+import { relayedWslHostUnavailable } from '../../hosts/platform/relayed-wsl-host-platform-fact'
+import { relistRelayedWslHostAfterRefusal } from '../../hosts/relayed-wsl-hosts/relayed-wsl-host-catalog'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import {
+  startStoppedWslHostForUserAct,
+  stoppedWslHostMessage
+} from '../../hosts/wsl/wsl-host-user-start'
+
+type TerminalCreateOptions = { notifyFailure?: boolean; userAct?: boolean }
+
+/**
+ * Toast host failure here because no mirrored pane can show it; callers reporting themselves use
+ * notifyFailure:false. `userAct` marks a New Terminal the user asked for: it may start a stopped WSL
+ * host, which nothing automatic does (E9).
+ */
+export async function createWebRuntimeSessionTerminal(
+  args: CreateWebRuntimeSessionTerminalArgs,
+  options: TerminalCreateOptions = {}
+): Promise<WebRuntimeTerminalCreateOutcome> {
+  const environmentId = resolveWebRuntimeSessionEnvironmentId(
+    args.environmentId,
+    useAppStore.getState().settings?.activeRuntimeEnvironmentId
+  )
+  return await createWebRuntimeTerminal(args, environmentId, options, () =>
+    createWebRuntimeSessionTerminalResult({ ...args, environmentId })
+  )
+}
+
+export async function createWebRuntimeSessionTerminalOnHost(
+  args: CreateWebRuntimeSessionTerminalOnHostArgs,
+  options: TerminalCreateOptions = {}
+): Promise<WebRuntimeTerminalCreateOutcome> {
+  return await createWebRuntimeTerminal(args, args.environmentId, options, () =>
+    createWebRuntimeSessionTerminalResult(args)
+  )
+}
+
+async function createWebRuntimeTerminal(
+  args: CreateWebRuntimeSessionTerminalArgs,
+  environmentId: string | null,
+  options: TerminalCreateOptions,
+  create: () => Promise<CreatedWebRuntimeSessionTerminal>
+): Promise<WebRuntimeTerminalCreateOutcome> {
+  if (options.userAct && args.activate !== false) {
+    cancelPendingBotThreadOpen()
+  }
+  if (options.userAct && !(await startStoppedWslHostForUserAct(args.environmentId))) {
+    // The start already told the user why; the host is still stopped.
+    return { status: 'failed', message: stoppedWslHostMessage(args.environmentId) }
+  }
+  const notify = (message: string): void => {
+    if (options.notifyFailure !== false) {
+      notifyWebRuntimeTerminalCreateFailure(message, {
+        environmentId: args.environmentId ?? null,
+        worktreeId: args.worktreeId
+      })
+    }
+  }
+  // Why: a relayed WSL host's machine already says why nothing reaches it; the relay would not.
+  const relayed = environmentId
+    ? relayedWslHostUnavailable(environmentId, readRuntimeStatuses())
+    : null
+  if (relayed && !relayed.pending) {
+    notify(relayed.reason)
+    return { status: 'failed', message: relayed.reason }
+  }
+  const created = await create()
+  if (created.hostFailed && environmentId) {
+    void relistRelayedWslHostAfterRefusal(environmentId)
+  }
+  // A New Terminal the user asked for always says why it failed, even before reaching the host.
+  if (created.outcome.status === 'failed' && (created.hostFailed || options.userAct)) {
+    notify(created.outcome.message)
+  }
+  return created.outcome.status === 'created' && created.hostTabId
+    ? { ...created.outcome, mirroredTabId: webTerminalMirroredTabId(created.hostTabId) }
+    : created.outcome
+}

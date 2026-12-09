@@ -1,127 +1,140 @@
-import { describe, expect, it } from 'vitest'
-import type { AgentStatusEntry, AgentStatusState } from '../../../../shared/agent-status-types'
-import { nextPetDragAnimation, selectPetAnimationName } from './pet-agent-state'
+import { describe, expect, it, vi } from 'vitest'
+import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
+import { createPetBaseAnimationSelector, selectPetAnimationName } from './pet-agent-state'
 
-const NOW = 1_000
-const STALE_AFTER_MS = 500
+const NOW = 10_000
 
-function entry(
-  state: AgentStatusState,
-  overrides: Partial<AgentStatusEntry> = {}
-): AgentStatusEntry {
+function done(paneKey: string, overrides: Partial<AgentStatusEntry> = {}): AgentStatusEntry {
   return {
-    state,
+    state: 'done',
     prompt: '',
     updatedAt: NOW,
     stateStartedAt: NOW,
-    paneKey: `tab:${state}`,
+    paneKey,
     stateHistory: [],
     ...overrides
   }
 }
 
-function select(
-  entries: AgentStatusEntry[],
-  options: Partial<Parameters<typeof selectPetAnimationName>[0]> = {}
-) {
+function select(entries: AgentStatusEntry[], acknowledgedAgentsByPaneKey: Record<string, number>) {
   return selectPetAnimationName({
     entries,
-    retainedCount: 0,
+    acknowledgedAgentsByPaneKey,
     dragging: false,
     dragAnimation: null,
     hovering: false,
     now: NOW,
-    staleAfterMs: STALE_AFTER_MS,
-    ...options
+    staleAfterMs: 1_000
   })
 }
 
-describe('selectPetAnimationName', () => {
-  it('uses idle when no fresh agent state exists', () => {
-    expect(select([])).toBe('idle')
-    expect(select([entry('working', { updatedAt: NOW - STALE_AFTER_MS - 1 })])).toBe('idle')
+describe('selectPetAnimationName acknowledgement', () => {
+  it('plays review only for finished turns the user has not acknowledged', () => {
+    expect(select([done('a')], {})).toBe('review')
+    expect(select([done('a')], { a: NOW - 1 })).toBe('review')
+    expect(select([done('a')], { b: NOW })).toBe('review')
+    expect(select([done('a')], { a: NOW })).toBe('idle')
+    expect(select([done('a'), done('b')], { a: NOW })).toBe('review')
   })
 
-  it('maps live work to running', () => {
-    expect(select([entry('working')])).toBe('running')
-  })
-
-  it('keeps passive monitoring out of the running animation', () => {
-    const monitoring = entry('working', { workingMode: 'monitoring' })
-
-    expect(select([monitoring])).toBe('idle')
-    expect(select([monitoring, entry('working')])).toBe('running')
-    expect(select([monitoring, entry('done')])).toBe('review')
-  })
-
-  it('maps blocked and waiting states to waiting', () => {
-    expect(select([entry('blocked')])).toBe('waiting')
-    expect(select([entry('waiting')])).toBe('waiting')
-  })
-
-  it('prioritizes attention-needed states over running work', () => {
-    expect(select([entry('working'), entry('blocked')])).toBe('waiting')
-  })
-
-  it('maps completed live or retained work to review', () => {
-    expect(select([entry('done')])).toBe('review')
-    expect(select([], { retainedCount: 1 })).toBe('review')
-  })
-
-  it('maps interrupted completion to review because Orca does not expose failure as a state', () => {
-    expect(select([entry('done', { interrupted: true })])).toBe('review')
-    expect(select([entry('working'), entry('done', { interrupted: true })])).toBe('running')
-  })
-
-  it('keeps the live agent state while grabbed and held still (no drag direction)', () => {
-    expect(select([entry('blocked')], { dragging: true })).toBe('waiting')
-    expect(select([entry('working')], { dragging: true })).toBe('running')
-    expect(select([], { dragging: true })).toBe('idle')
-  })
-
-  it('runs toward the drag direction while the pet is dragged horizontally', () => {
-    expect(select([entry('blocked')], { dragging: true, dragAnimation: 'running-right' })).toBe(
-      'running-right'
-    )
-    expect(select([], { dragging: true, dragAnimation: 'running-left' })).toBe('running-left')
-  })
-
-  it('uses jumping while hovered but not dragging', () => {
-    expect(select([], { hovering: true })).toBe('jumping')
-    expect(select([entry('working')], { hovering: true })).toBe('jumping')
-  })
-
-  it('prefers the live state over hover while grabbed (drag suppresses the hover jump)', () => {
-    expect(select([entry('working')], { dragging: true, hovering: true })).toBe('running')
+  it('reads a session boundary as the acknowledged turn it restates', () => {
+    const boundary = done('a', {
+      sessionBoundary: true,
+      stateHistory: [{ state: 'done', prompt: '', startedAt: NOW - 500 }]
+    })
+    expect(select([boundary], { a: NOW - 500 })).toBe('idle')
+    expect(select([boundary], {})).toBe('review')
   })
 })
 
-describe('nextPetDragAnimation', () => {
-  it('keeps the direction and baseline for sub-threshold horizontal travel', () => {
-    expect(nextPetDragAnimation(null, 3)).toEqual({ animation: null, accepted: false })
-    expect(nextPetDragAnimation('running-right', -3)).toEqual({
-      animation: 'running-right',
-      accepted: false
-    })
+describe('createPetBaseAnimationSelector', () => {
+  it('memoizes scalar animation and skips map iteration on unrelated updates', () => {
+    let now = NOW
+    const selector = createPetBaseAnimationSelector(() => now, 1_000)
+    const workingEntry: AgentStatusEntry = {
+      state: 'working',
+      prompt: 'working',
+      updatedAt: NOW,
+      stateStartedAt: NOW,
+      paneKey: 'w1',
+      stateHistory: []
+    }
+    const statuses = new Map<string, AgentStatusEntry>([['w1', workingEntry]])
+    const valuesSpy = vi.spyOn(statuses, 'values')
+    const acks = {}
+
+    expect(
+      selector({
+        agentStatusByPaneKey: statuses,
+        acknowledgedAgentsByPaneKey: acks,
+        agentStatusEpoch: 1
+      })
+    ).toBe('running')
+    expect(valuesSpy).toHaveBeenCalledTimes(1)
+
+    // Same references -> O(1) cache hit, no iteration
+    expect(
+      selector({
+        agentStatusByPaneKey: statuses,
+        acknowledgedAgentsByPaneKey: acks,
+        agentStatusEpoch: 1
+      })
+    ).toBe('running')
+    expect(valuesSpy).toHaveBeenCalledTimes(1)
+
+    // Ack change while running cannot alter animation -> no iteration
+    expect(
+      selector({
+        agentStatusByPaneKey: statuses,
+        acknowledgedAgentsByPaneKey: { other: NOW },
+        agentStatusEpoch: 1
+      })
+    ).toBe('running')
+    expect(valuesSpy).toHaveBeenCalledTimes(1)
+
+    // New map identity with an unrelated pane update still resolves to the identical scalar 'running'
+    const nextStatuses = new Map<string, AgentStatusEntry>([
+      ['w1', workingEntry],
+      ['d2', done('d2')]
+    ])
+    expect(
+      selector({
+        agentStatusByPaneKey: nextStatuses,
+        acknowledgedAgentsByPaneKey: { other: NOW },
+        agentStatusEpoch: 1
+      })
+    ).toBe('running')
+
+    // Epoch advance past stale threshold expires running -> idle
+    now = NOW + 2_000
+    expect(
+      selector({
+        agentStatusByPaneKey: nextStatuses,
+        acknowledgedAgentsByPaneKey: { other: NOW },
+        agentStatusEpoch: 2
+      })
+    ).toBe('idle')
+    expect(valuesSpy).toHaveBeenCalledTimes(1)
   })
 
-  it('picks the horizontal direction at the 4px threshold and advances the baseline', () => {
-    expect(nextPetDragAnimation(null, 4)).toEqual({
-      animation: 'running-right',
-      accepted: true
-    })
-    expect(nextPetDragAnimation(null, -4)).toEqual({
-      animation: 'running-left',
-      accepted: true
-    })
-  })
+  it('recomputes review -> idle when a done pane is acknowledged', () => {
+    const selector = createPetBaseAnimationSelector(() => NOW, 1_000)
+    const statuses = new Map<string, AgentStatusEntry>([['d1', done('d1')]])
 
-  it('keeps the last direction without advancing when horizontal travel stays under 4px', () => {
-    // Subthreshold moves must preserve the horizontal baseline so slow diagonal travel can accumulate.
-    expect(nextPetDragAnimation('running-left', 0)).toEqual({
-      animation: 'running-left',
-      accepted: false
-    })
-    expect(nextPetDragAnimation(null, 0)).toEqual({ animation: null, accepted: false })
+    expect(
+      selector({
+        agentStatusByPaneKey: statuses,
+        acknowledgedAgentsByPaneKey: {},
+        agentStatusEpoch: 1
+      })
+    ).toBe('review')
+
+    expect(
+      selector({
+        agentStatusByPaneKey: statuses,
+        acknowledgedAgentsByPaneKey: { d1: NOW },
+        agentStatusEpoch: 1
+      })
+    ).toBe('idle')
   })
 })

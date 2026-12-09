@@ -1,9 +1,15 @@
 import {
   filterAiVaultSessions,
   groupAiVaultSessions
-} from '../../../src/shared/ai-vault-session-filters'
-import { AI_VAULT_AGENTS } from '../../../src/shared/ai-vault-types'
-import type { AiVaultScope, AiVaultSession } from '../../../src/shared/ai-vault-types'
+} from '../../../src/shared/ai-vault/session-display/ai-vault-session-filters'
+import type {
+  AiVaultAgent,
+  AiVaultScope,
+  AiVaultSession,
+  AiVaultSort
+} from '../../../src/shared/ai-vault/contracts/ai-vault-types'
+
+import type { Translate } from '../i18n/mobile-i18n'
 import {
   buildMobileAgentHistoryCard,
   type MobileAgentHistoryCard
@@ -16,25 +22,27 @@ export type MobileAgentHistorySection = {
   data: MobileAgentHistoryCard[]
 }
 
-// Host scopePaths only widen discovery, so narrow Workspace/Project by cwd prefix client-side (active path / same-repo siblings); All stays unfiltered.
-// Mobile lacks project-key metadata; hideEmptySessions matches desktop default.
+// Host scopePaths only widen discovery, so narrow Workspace/Project by cwd prefix client-side (desktop's scope paths); All stays unfiltered.
 export function buildMobileAgentHistorySections(
   sessions: readonly AiVaultSession[],
   options: {
     query: string
+    agents: readonly AiVaultAgent[]
+    sort: AiVaultSort
     scope: AiVaultScope
     scopeFilterPaths: readonly string[]
     activeWorktreePath: string | null
     now: number
-  }
+  },
+  t: Translate
 ): MobileAgentHistorySection[] {
   // Until worktree.ps supplies prefixes, leave scoped tabs unfiltered rather than flash empty; memo reruns when paths arrive.
   const narrowByPath = options.scope !== 'all' && options.scopeFilterPaths.length > 0
   const filtered = filterAiVaultSessions(sessions, {
     query: options.query,
-    agents: AI_VAULT_AGENTS,
+    agents: options.agents,
     scope: narrowByPath ? 'workspace' : 'all',
-    sort: 'updated',
+    sort: options.sort,
     activeWorktreePaths: narrowByPath ? options.scopeFilterPaths : [],
     hideEmptySessions: true
   })
@@ -44,7 +52,7 @@ export function buildMobileAgentHistorySections(
     key: group.key,
     label: group.label,
     data: group.sessions.map((session) =>
-      buildMobileAgentHistoryCard(session, options.activeWorktreePath, options.now)
+      buildMobileAgentHistoryCard(session, options.activeWorktreePath, options.now, t)
     )
   }))
 }

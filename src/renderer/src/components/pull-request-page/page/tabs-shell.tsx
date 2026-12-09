@@ -1,32 +1,35 @@
 import React from 'react'
-import { FileText, ListChecks, LoaderCircle, MessageSquare, RefreshCw } from 'lucide-react'
+import { FileText, ListChecks, MessageSquare, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   resolvePullRequestRepo,
   type ItemDialogTab
 } from '@/components/github/github-work-item-identity'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import type {
   GitHubAssignableUser,
   GitHubPRFile
-} from '../../../../../shared/github/pull-request-types'
+} from '../../../../../shared/github/pull-requests/pull-request-types'
 import type {
   GitHubWorkItem,
   GitHubWorkItemDetails
-} from '../../../../../shared/github/work-item-types'
-import type { PRCheckDetail } from '../../../../../shared/github/check-types'
-import type { PRComment } from '../../../../../shared/github/comment-types'
-import type { TaskSourceContext } from '../../../../../shared/task-source-context'
+} from '../../../../../shared/github/work-items/work-item-types'
+import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
+import type { PRComment } from '../../../../../shared/github/comments/comment-types'
+import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { PullRequestPageProjectOrigin } from '../page-types'
 import {
   patchCachedPRChecks,
   patchCachedPRReviewRequests,
   patchCachedWorkItemBody
-} from '../cache/work-item-details'
+} from '@/components/github-item-dialog/load-item-details/work-item-details-cache'
+import { ChecksPanelLoadingAnnouncement } from '@/components/right-sidebar/checks-panel/presentation/checks-panel-loading-announcement'
 import { ConversationTab } from '../conversation/tab'
 import { ChecksTab } from '../checks/tab'
 import { PRFilesCombinedDiffViewer } from '../files/combined-diff-viewer'
+import { PRFilesLoading } from '../files/files-loading'
+import { getBrokenChecks } from '../../../../../shared/source-control/checks/pr-checks-fix-prompt'
 
 export function PullRequestPageTabs({
   tab,
@@ -38,6 +41,7 @@ export function PullRequestPageTabs({
   sourceContext,
   projectOrigin,
   body,
+  bodyImageUrls,
   comments,
   files,
   filesUnavailable,
@@ -45,14 +49,16 @@ export function PullRequestPageTabs({
   loading,
   detailsLoaded,
   details,
-  localState,
-  setLocalState,
   detailsCacheKey,
   pendingViewedPaths,
   invalidateCurrentDetailsCache,
   appendOptimisticComment,
   handlePRFileViewedChange,
-  onReviewRequestsChange
+  onReviewRequestsChange,
+  statusStrip,
+  fixChecksRequested,
+  onFixChecksRequestHandled,
+  onFixingChecksChange
 }: {
   tab: ItemDialogTab
   onTabChange: (value: ItemDialogTab) => void
@@ -63,6 +69,7 @@ export function PullRequestPageTabs({
   sourceContext?: TaskSourceContext | null
   projectOrigin: PullRequestPageProjectOrigin | undefined
   body: string
+  bodyImageUrls?: Record<string, string>
   comments: PRComment[]
   files: GitHubPRFile[]
   filesUnavailable: boolean
@@ -70,10 +77,8 @@ export function PullRequestPageTabs({
   loading: boolean
   detailsLoaded: boolean
   details: GitHubWorkItemDetails | null
-  localState: GitHubWorkItem['state']
-  setLocalState: (state: GitHubWorkItem['state']) => void
   detailsCacheKey: string | null
-  pendingViewedPaths: Set<string>
+  pendingViewedPaths: ReadonlySet<string>
   invalidateCurrentDetailsCache: () => void
   appendOptimisticComment: (comment: PRComment) => void
   handlePRFileViewedChange: (path: string, viewed: boolean) => Promise<boolean>
@@ -81,50 +86,77 @@ export function PullRequestPageTabs({
     itemKey: { id: string; repoId: string },
     reviewRequests: GitHubAssignableUser[]
   ) => void
+  /** Sits between the tab list and the scrolling content, so it stays put on every tab. */
+  statusStrip: React.ReactNode
+  fixChecksRequested: boolean
+  onFixChecksRequestHandled: () => void
+  onFixingChecksChange: (fixing: boolean) => void
 }): React.JSX.Element {
+  const t = useTranslate()
+  const brokenChecksCount = getBrokenChecks(checks).length
   return (
     <Tabs
       value={tab}
       onValueChange={(value) => onTabChange(value as ItemDialogTab)}
       className="flex h-full min-h-0 flex-col gap-0"
     >
+      {/* Why: stays mounted across tabs so one polite status covers a sustained cold read. */}
+      <ChecksPanelLoadingAnnouncement
+        loading={loading && !detailsLoaded}
+        reviewKey={detailsCacheKey ?? ''}
+      />
       {/* Why: the line variant already underlines the active tab via ::after; a second border would box the trigger. */}
-      <TabsList
-        variant="line"
-        className="mx-0 justify-start gap-2 border-b border-border/60 bg-transparent px-6"
-      >
-        <TabsTrigger value="conversation" className="px-3 py-2.5">
-          <MessageSquare className="size-3.5" />
-          {translate('auto.components.PullRequestPage.9e8d45700e', 'Conversation')}
-        </TabsTrigger>
-        <TabsTrigger value="checks" className="px-3 py-2.5">
-          <ListChecks className="size-3.5" />
-          {translate('auto.components.PullRequestPage.94d95cf1f7', 'Checks')}
-          {checks.length > 0 && (
-            <span className="ml-1 rounded-full bg-muted px-1.5 text-[10px] text-muted-foreground">
-              {checks.length}
-            </span>
-          )}
-        </TabsTrigger>
-        <TabsTrigger value="files" className="px-3 py-2.5">
-          <FileText className="size-3.5" />
-          {translate('auto.components.PullRequestPage.4d18310d55', 'Files changed')}
-          {files.length > 0 && (
-            <span className="ml-1 rounded-full bg-muted px-1.5 text-[10px] text-muted-foreground">
-              {files.length}
-            </span>
-          )}
-        </TabsTrigger>
-      </TabsList>
+      <div className="flex h-[38px] shrink-0 items-end border-b border-border/60 px-6">
+        {/* Why: pull the list left by its own padding so the first tab's box, and its underline, start on the page edge. */}
+        <TabsList variant="line" className="-ml-[3px]">
+          <TabsTrigger value="conversation">
+            <MessageSquare className="size-3.5" />
+            {t('auto.components.PullRequestPage.9e8d45700e', 'Conversation')}
+          </TabsTrigger>
+          <TabsTrigger value="checks">
+            <ListChecks className="size-3.5" />
+            {t('auto.components.PullRequestPage.94d95cf1f7', 'Checks')}
+            {brokenChecksCount > 0 ? (
+              <span className="ml-1 rounded-full bg-destructive/15 px-1.5 text-2xs text-destructive">
+                {/* Why: the tint alone says these are failures; spell it out for assistive tech. */}
+                <span aria-hidden="true">{brokenChecksCount}</span>
+                <span className="sr-only">
+                  {t(
+                    'auto.components.PullRequestPage.statusChecksFailing',
+                    '{{count}} checks failing',
+                    { count: brokenChecksCount, defaultValue_one: '{{count}} check failing' }
+                  )}
+                </span>
+              </span>
+            ) : checks.length > 0 ? (
+              <span className="ml-1 rounded-full bg-muted px-1.5 text-2xs text-muted-foreground">
+                {checks.length}
+              </span>
+            ) : null}
+          </TabsTrigger>
+          <TabsTrigger value="files">
+            <FileText className="size-3.5" />
+            {t('auto.components.PullRequestPage.filesTab', 'Files')}
+            {files.length > 0 && (
+              <span className="ml-1 rounded-full bg-muted px-1.5 text-2xs text-muted-foreground">
+                {files.length > 999 ? '999+' : files.length}
+              </span>
+            )}
+          </TabsTrigger>
+        </TabsList>
+      </div>
+      {statusStrip}
 
       <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
         <TabsContent value="conversation" className="mt-0">
           <ConversationTab
+            key={detailsCacheKey}
             item={displayWorkItem ?? workItem}
             repoPath={repoPath}
             repoId={effectiveRepoId}
             sourceContext={sourceContext}
             body={body}
+            bodyImageUrls={bodyImageUrls}
             comments={comments}
             files={files}
             headSha={details?.headSha}
@@ -133,8 +165,6 @@ export function PullRequestPageTabs({
             detailsLoaded={detailsLoaded}
             checks={checks}
             participants={details?.participants ?? []}
-            localState={localState}
-            onStateChange={setLocalState}
             projectOrigin={projectOrigin}
             onMutated={invalidateCurrentDetailsCache}
             onChecksUpdated={(nextChecks) => {
@@ -142,9 +172,9 @@ export function PullRequestPageTabs({
                 patchCachedPRChecks(detailsCacheKey, nextChecks)
               }
             }}
-            onBodyUpdated={(nextBody) => {
+            onBodyUpdated={(nextBody, representation) => {
               if (detailsCacheKey) {
-                patchCachedWorkItemBody(detailsCacheKey, nextBody)
+                patchCachedWorkItemBody(detailsCacheKey, nextBody, representation)
               }
             }}
             onCommentAdded={appendOptimisticComment}
@@ -160,7 +190,8 @@ export function PullRequestPageTabs({
           />
         </TabsContent>
 
-        <TabsContent value="checks" className="mt-0">
+        {/* Why: stay mounted so a Fix checks launch keeps its setup/fallback dialog when the user switches tabs. */}
+        <TabsContent value="checks" forceMount className="mt-0 data-[state=inactive]:hidden">
           <ChecksTab
             item={workItem}
             repoPath={repoPath}
@@ -170,6 +201,9 @@ export function PullRequestPageTabs({
             checks={checks}
             loading={loading || !detailsLoaded}
             variant="page"
+            fixRequested={fixChecksRequested && tab === 'checks'}
+            onFixRequestHandled={onFixChecksRequestHandled}
+            onFixingChange={onFixingChecksChange}
             onChecksUpdated={(nextChecks) => {
               if (detailsCacheKey) {
                 patchCachedPRChecks(detailsCacheKey, nextChecks)
@@ -180,26 +214,32 @@ export function PullRequestPageTabs({
 
         <TabsContent value="files" className="mt-0 h-full min-h-0 overflow-hidden">
           {loading && files.length === 0 ? (
-            <div className="flex items-center justify-center py-10">
-              <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
-            </div>
+            <PRFilesLoading />
           ) : filesUnavailable && files.length === 0 ? (
             // Why: fetch failed (rate limit/auth/unresolved remote); offer retry instead of implying the PR is empty.
-            <div className="flex flex-col items-center gap-3 px-4 py-10 text-center">
+            <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
               <div className="text-[12px] text-muted-foreground">
-                {translate(
+                {t(
                   'auto.components.PullRequestPage.filesUnavailable',
                   "Couldn't load changed files."
                 )}
               </div>
-              <Button variant="outline" size="sm" onClick={invalidateCurrentDetailsCache}>
+              <Button variant="outline" size="toolbar" onClick={invalidateCurrentDetailsCache}>
                 <RefreshCw className="size-3.5" />
-                {translate('auto.components.PullRequestPage.filesRetry', 'Retry')}
+                {t('auto.components.PullRequestPage.filesRetry', 'Retry')}
               </Button>
             </div>
+          ) : files.length === 0 && !detailsLoaded ? (
+            // Why: no read is running or owed (e.g. no repo route), so nothing confirms the PR changed no files.
+            <div className="px-6 py-10 text-center text-[12px] text-muted-foreground">
+              {t(
+                'auto.components.sidebar.worktreeCardPrDisplay.prDetailsUnavailable',
+                'PR details unavailable'
+              )}
+            </div>
           ) : files.length === 0 ? (
-            <div className="px-4 py-10 text-center text-[12px] text-muted-foreground">
-              {translate('auto.components.PullRequestPage.6ad2c1ab9c', 'No files changed.')}
+            <div className="px-6 py-10 text-center text-[12px] text-muted-foreground">
+              {t('auto.components.PullRequestPage.6ad2c1ab9c', 'No files changed.')}
             </div>
           ) : (
             <PRFilesCombinedDiffViewer

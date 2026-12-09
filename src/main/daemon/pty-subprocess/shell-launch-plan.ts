@@ -1,48 +1,45 @@
-import { shouldUseShellReadyStartupDelivery } from '../../../shared/codex-startup-delivery'
 import { win32 as pathWin32 } from 'node:path'
-import { isWindowsGitBashShellPath, resolveWindowsGitBashShellPath } from '../../git-bash'
-import { isPwshAvailable } from '../../pwsh'
-import { isHostCodexHomeForWsl, isWslCodexHomeForHost } from '../../pty/codex-home-wsl-env'
-import { addOrcaWslInteropEnv } from '../../pty/wsl-orca-env'
 import {
-  POWERLEVEL10K_WIZARD_DISABLE_ENV,
-  seedPowerlevel10kWizardEnv
-} from '../../pty/powerlevel10k-wizard-env'
+  isWindowsGitBashShellPath,
+  resolveWindowsGitBashShellPath
+} from '../../pty/shell-startup/git-bash'
+import {
+  isHostCodexHomeForWsl,
+  isWslCodexHomeForHost
+} from '../../pty/shell-startup/codex-home-wsl-env'
+import { addOrcaWslInteropEnv } from '../../pty/shell-startup/wsl-orca-env'
+import { seedStartupPromptSuppressionEnv } from '../../pty/shell-startup/shell-startup-prompt-suppression-env'
 import {
   resolveSafePtyDefaultCwd,
   assertSafeAgentStartupCwd
-} from '../../providers/pty-default-cwd'
-import {
-  resolveEffectiveWindowsPowerShell,
-  shouldProbeWindowsPowerShellAvailability,
-  type WindowsPowerShellShellFamily
-} from '../../providers/windows-powershell'
+} from '../../providers/working-directory/default-cwd'
+import { resolveWindowsPowerShellLaunch } from '../../providers/shell-launch/windows/powershell-executable'
 import {
   buildWindowsPowerShellSpawnAttempts,
   type WindowsShellSpawnAttempt
-} from '../../providers/windows-shell-fallback-chain'
+} from '../../providers/shell-launch/windows/shell-fallback-chain'
 import {
   ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE_ENV,
   resolveWindowsShellLaunchArgs
-} from '../../providers/windows-shell-args'
-import { resolveUnixShellPath } from '../../providers/local-pty-utils'
-import { selectShellStartupFeatures } from '../../shell-startup-features'
-import { parseWslPath } from '../../wsl'
-import { addWslEnvKeys } from '../../wsl-env'
+} from '../../providers/shell-launch/windows/shell-args'
+import { resolveUnixShellPath } from '../../providers/local-pty/local-pty-executable-spawn'
+import { selectShellStartupFeatures } from '../../pty/shell-startup/shell-startup-features'
+import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
+import { addTerminalHandleToWslEnv, addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
 import {
   recognizeAgentProcessFromCommandLine,
   type RecognizedAgentProcess
-} from '../../../shared/agent-process-recognition'
-import { ORCA_HERMES_STARTUP_QUERY_ENV } from '../../../shared/hermes-startup-query'
+} from '../../../shared/agent-status/process/agent-process-recognition'
+import { ORCA_HERMES_STARTUP_QUERY_ENV } from '../../../shared/agent-launch/startup/hermes-startup-query'
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_PROFILE_POINTER_ENV
-} from '../../../shared/claude-profile-routing'
-import { WINDOWS_GIT_BASH_SHELL } from '../../../shared/windows-terminal-shell'
-import { getShellLaunchConfig, resolvePtyShellPath } from '../shell-ready'
-import { resolveWslSessionContext } from '../wsl-session-context'
+} from '../../../shared/agent-accounts/claude/claude-profile-routing'
+import { isWindowsGitBashShell } from '../../../shared/shell/launch/windows-terminal-shell'
+import { getShellLaunchConfig, resolvePtyShellPath } from '../shell-readiness/shell-ready'
+import { resolveWslSessionContext } from './wsl-session-context'
 import { finalizeDaemonPtyEnvironment, rescrubDaemonPtyEnvironment } from './spawn-environment'
-import type { PtySubprocessOptions } from '../pty-subprocess'
+import type { PtySubprocessOptions } from './pty-subprocess'
 
 export type PtyShellLaunchPlan = {
   shellPath: string
@@ -72,31 +69,18 @@ export function createPtyShellLaunchPlan(
   let validationCwd = spawnCwd
 
   if (process.platform === 'win32') {
-    const normalizedShellFamily = pathWin32.basename(shellPath).toLowerCase()
     const resolvedGitBashPath = resolveWindowsGitBashShellPath(shellPath)
-    const resolvedShellFamily: WindowsPowerShellShellFamily =
-      normalizedShellFamily === 'powershell.exe' || normalizedShellFamily === 'pwsh.exe'
-        ? normalizedShellFamily
-        : normalizedShellFamily === 'cmd.exe' || normalizedShellFamily === 'wsl.exe'
-          ? normalizedShellFamily
-          : undefined
-    const shouldProbePwsh = shouldProbeWindowsPowerShellAvailability({
-      shellFamily: resolvedShellFamily,
-      implementation: opts.terminalWindowsPowerShellImplementation
-    })
     const shouldResolvePowerShellFamily =
       opts.terminalWindowsPowerShellImplementation !== undefined ||
       pathWin32.basename(shellPath) === shellPath
     if (resolvedGitBashPath) {
       shellPath = resolvedGitBashPath
-    } else if (shellPath === WINDOWS_GIT_BASH_SHELL) {
+    } else if (isWindowsGitBashShell(shellPath)) {
       shellPath = 'powershell.exe'
     } else {
       shellPath = shouldResolvePowerShellFamily
-        ? (resolveEffectiveWindowsPowerShell({
-            shellFamily: resolvedShellFamily,
-            implementation: opts.terminalWindowsPowerShellImplementation,
-            pwshAvailable: shouldProbePwsh ? isPwshAvailable() : false
+        ? (resolveWindowsPowerShellLaunch(shellPath, opts.terminalWindowsPowerShellImplementation, {
+            env
           }) ?? shellPath)
         : shellPath
     }
@@ -111,7 +95,8 @@ export function createPtyShellLaunchPlan(
       cwd: spawnCwd,
       defaultCwd: resolveSafePtyDefaultCwd(),
       wslContext: resolvedWslContext,
-      startupCommand: opts.command
+      startupCommand: opts.command,
+      resolveOptions: { env }
     })
     const primaryAttempt = windowsFallbackAttempts[0]
     if (primaryAttempt) {
@@ -179,6 +164,9 @@ export function createPtyShellLaunchPlan(
       if (env[ORCA_HERMES_STARTUP_QUERY_ENV] !== undefined) {
         addWslEnvKeys(env, [ORCA_HERMES_STARTUP_QUERY_ENV])
       }
+      if (opts.env?.KITTY_WINDOW_ID !== undefined && env.KITTY_WINDOW_ID !== undefined) {
+        addWslEnvKeys(env, ['KITTY_WINDOW_ID/u'])
+      }
     } else if (codexHomeWslInfo || isWslCodexHomeForHost(env.CODEX_HOME)) {
       delete env.CODEX_HOME
       delete env.ORCA_CODEX_HOME
@@ -186,6 +174,7 @@ export function createPtyShellLaunchPlan(
     if (pathWin32.basename(shellPath).toLowerCase() === 'wsl.exe') {
       addOrcaWslInteropEnv(env)
     }
+    addTerminalHandleToWslEnv(env)
   } else {
     rescrubDaemonPtyEnvironment(env, opts)
     const preferredShellPath = shellPath
@@ -196,14 +185,7 @@ export function createPtyShellLaunchPlan(
         `[daemon/pty] Preferred shell "${preferredShellPath}" is unavailable, fell back to "${shellPath}"`
       )
     }
-    const waitsForShellReady =
-      Boolean(opts.command) &&
-      (startupAgentRecognition?.agent !== 'codex' ||
-        shouldUseShellReadyStartupDelivery({
-          command: opts.command,
-          startupCommandDelivery: opts.startupCommandDelivery,
-          shellPath
-        }))
+    const waitsForShellReady = Boolean(opts.command)
     delete env.ORCA_SHELL_FEATURES
     const userShellArgs = !opts.command && !opts.launchAgent ? opts.terminalShellArgs : undefined
     const shellLaunch = getShellLaunchConfig(
@@ -218,6 +200,7 @@ export function createPtyShellLaunchPlan(
       {
         hasStartupCommand: Boolean(opts.command),
         inheritedXdgDataDirs: env.XDG_DATA_DIRS,
+        inheritedZdotdir: env.ZDOTDIR,
         shellArgs: userShellArgs
       }
     )
@@ -225,15 +208,12 @@ export function createPtyShellLaunchPlan(
     shellArgs = userShellArgs ?? shellLaunch.args ?? ['-l']
   }
 
-  seedPowerlevel10kWizardEnv(env, { envToDelete: opts.envToDelete })
-  if (
-    env[POWERLEVEL10K_WIZARD_DISABLE_ENV] !== undefined &&
-    process.platform === 'win32' &&
-    pathWin32.basename(shellPath).toLowerCase() === 'wsl.exe'
-  ) {
-    addWslEnvKeys(env, [POWERLEVEL10K_WIZARD_DISABLE_ENV])
-  }
-  finalizeDaemonPtyEnvironment(env, opts.env)
+  seedStartupPromptSuppressionEnv(env, {
+    hasStartupCommand: Boolean(opts.command),
+    shellPath,
+    envToDelete: opts.envToDelete
+  })
+  finalizeDaemonPtyEnvironment(env, opts.env, opts.envToDelete)
 
   return {
     shellPath,

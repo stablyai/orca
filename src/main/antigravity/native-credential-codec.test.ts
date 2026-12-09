@@ -1,96 +1,106 @@
 import { describe, expect, it } from 'vitest'
-import {
-  decodeAntigravityKeychainValue,
-  encodeAntigravityKeychainValue,
-  parseAntigravityNativeCredential
-} from './native-credential-codec'
+import { antigravityAccountState } from './native-account-state'
+import { readAgyCredentialEmail } from './native-credential-codec'
 
-function credential(claims: Record<string, unknown> = {}): string {
-  return JSON.stringify({
-    token: { access_token: 'synthetic-access', refresh_token: 'synthetic-refresh' },
-    auth_method: 'consumer',
-    id_token: `e30.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.synthetic`,
-    future_field: { preserved: true }
-  })
-}
-
-describe('native Antigravity credential format', () => {
-  it('reads the installed macOS go-keyring wrapper and preserves the entire native blob', () => {
-    const contents = credential({
-      iss: 'https://accounts.google.com',
-      sub: 'synthetic-subject',
-      email: 'test@example.invalid',
-      email_verified: true
-    })
-    const decoded = decodeAntigravityKeychainValue(
-      `  ${encodeAntigravityKeychainValue(contents)}\n`
-    )
-    expect(parseAntigravityNativeCredential(decoded)).toEqual({
-      contents,
-      authMethod: 'consumer',
-      identity: {
-        issuer: 'https://accounts.google.com',
-        subject: 'synthetic-subject',
-        email: 'test@example.invalid'
-      },
-      refreshToken: 'synthetic-refresh'
-    })
-  })
-
-  it('accepts older hex wrappers, plain JSON, and UTF-8 account labels', () => {
-    const contents = credential({ name: 'テスト' })
-    const hex = `go-keyring-encoded:${Buffer.from(contents).toString('hex').toUpperCase()}`
-    expect(decodeAntigravityKeychainValue(hex)).toBe(contents)
-    expect(decodeAntigravityKeychainValue(contents)).toBe(contents)
-    expect(decodeAntigravityKeychainValue(encodeAntigravityKeychainValue(contents))).toBe(contents)
-  })
-
-  it.each([
-    'go-keyring-base64:',
-    'go-keyring-base64:e30=secret',
-    'go-keyring-base64:!!!!',
-    'go-keyring-base64:/w==',
-    'go-keyring-encoded:0',
-    'go-keyring-encoded:zz',
-    'go-keyring-encoded:ff',
-    'x'.repeat(65537)
-  ])('rejects corrupt keyring encodings without echoing their contents (%#)', (value) => {
-    expect(() => decodeAntigravityKeychainValue(value)).toThrow(
-      'Antigravity credentials could not be decoded.'
-    )
-  })
-
-  it.each(['synthetic-secret', 'null', '[]', '{}', '{"token":{"access_token":""}}'])(
-    'rejects malformed credential records with a fixed, secret-free error (%#)',
-    (contents) => {
-      expect(() => parseAntigravityNativeCredential(contents)).toThrow(
-        'Antigravity credentials could not be decoded.'
+describe('readAgyCredentialEmail', () => {
+  it('reads trimmed top-level id_token_email and rejects invalid or missing values', () => {
+    expect(
+      readAgyCredentialEmail(
+        JSON.stringify({
+          auth_method: 'consumer',
+          id_token_email: '  pat.rivera@example.com  ',
+          token: { access_token: 'synthetic' }
+        })
       )
-    }
-  )
+    ).toBe('pat.rivera@example.com')
 
-  it('does not borrow identity when native claims are missing or from another issuer', () => {
-    expect(parseAntigravityNativeCredential(credential()).identity).toBeNull()
     expect(
-      parseAntigravityNativeCredential(credential({ iss: 'other', sub: 'same' })).identity
+      readAgyCredentialEmail(
+        JSON.stringify({ auth_method: 'consumer', token: { access_token: 'synthetic' } })
+      )
     ).toBeNull()
-  })
 
-  it('does not present an unverified email as the signed-in account', () => {
     expect(
-      parseAntigravityNativeCredential(
-        credential({ iss: 'accounts.google.com', sub: 'synthetic', email: 'test@example.invalid' })
-      ).identity
-    ).toEqual({ issuer: 'https://accounts.google.com', subject: 'synthetic', email: null })
+      readAgyCredentialEmail(
+        JSON.stringify({ id_token_email: 123, token: { access_token: 'synthetic' } })
+      )
+    ).toBeNull()
+
+    expect(
+      readAgyCredentialEmail(
+        JSON.stringify({ id_token_email: 'not-an-email', token: { access_token: 'synthetic' } })
+      )
+    ).toBeNull()
+
+    // Degenerate @ shapes, internal whitespace, and C0/C1 control characters are rejected
+    for (const invalid of [
+      '@',
+      '@example.com',
+      'user@',
+      'a@b@c.com',
+      'pat@example.com\n\u001b[31mINJECTED',
+      'a\rb@c.com',
+      'a b@example.com',
+      'pat@example.com\u0085'
+    ]) {
+      expect(
+        readAgyCredentialEmail(
+          JSON.stringify({ id_token_email: invalid, token: { access_token: 'synthetic' } })
+        )
+      ).toBeNull()
+    }
+
+    expect(
+      readAgyCredentialEmail(
+        JSON.stringify({
+          id_token_email: `${'a'.repeat(310)}@example.com`,
+          token: { access_token: 'synthetic' }
+        })
+      )
+    ).toBeNull()
+
+    // Legacy shape (top-level access_token, no id_token_email)
+    expect(readAgyCredentialEmail(JSON.stringify({ access_token: 'synthetic' }))).toBeNull()
+
+    // Malformed JSON and oversized input never throw
+    expect(readAgyCredentialEmail('{not json')).toBeNull()
+    expect(readAgyCredentialEmail('[]')).toBeNull()
+    expect(readAgyCredentialEmail('a'.repeat(65 * 1024))).toBeNull()
   })
 
-  it('retains credentials without an ID token, expiry or refresh token', () => {
-    const contents = '{ "auth_method": "future", "token": { "access_token": "synthetic" } }'
-    expect(parseAntigravityNativeCredential(contents)).toEqual({
-      contents,
-      authMethod: 'future',
-      identity: null,
-      refreshToken: null
-    })
+  it('derives currentAccount.email from the active saved account when a cached login has email: null', () => {
+    const state = antigravityAccountState(
+      {
+        selectedAccountId: 'acct-1',
+        accounts: [
+          {
+            id: 'acct-1',
+            email: null,
+            subject: null,
+            authMethod: 'consumer',
+            createdAt: 1,
+            updatedAt: 1,
+            credentials: JSON.stringify({
+              auth_method: 'consumer',
+              id_token_email: 'pat.rivera@example.com',
+              token: { access_token: 'synthetic' }
+            })
+          }
+        ]
+      },
+      {
+        email: null,
+        subject: null,
+        authMethod: 'consumer',
+        accountId: 'acct-1',
+        expiryRead: true
+      },
+      false,
+      100
+    )
+
+    expect(state.accounts[0]?.email).toBe('pat.rivera@example.com')
+    expect(state.currentAccount?.email).toBe('pat.rivera@example.com')
+    expect(state.currentAccount?.identityKnown).toBe(false)
   })
 })

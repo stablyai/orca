@@ -1,26 +1,27 @@
-import type { PtySpawnSizeSeed } from '../spawn-options-assembly'
-import type { StartupCwdFallback } from '../../../../shared/startup-cwd-fallback'
-import type { PtyRegistrationClaim } from '../../../runtime/runtime-terminal-state-records'
+import type { PtySpawnSizeSeed } from '../spawn/spawn-options-assembly'
+import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
+import type { StartupCwdFallback } from '../../../../shared/shell/launch/startup-cwd-fallback'
+import type { PtyRegistrationClaim } from '../../../runtime/terminal/records/runtime-terminal-state-records'
 import type { PaneSpawnOperation } from '../pane/pane-spawn-operation'
+import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
+import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
+import type { CodexPaneHomeRoute } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
+import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type {
-  IPtyProvider,
-  PtySpawnOptions,
-  PtySpawnResult
-} from '../../../providers/pty-provider-contract'
-import type { CodexPaneHomeRoute } from '../../../codex/codex-pane-account-registry'
-import type { CodexAccountSelectionTarget } from '../../../codex-accounts/runtime-selection'
-import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session-resume'
+  AntigravityTerminalAccountNotice,
+  SleepingAgentLaunchConfig
+} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { ResumeSpawnAdmission } from '../host-env/saved-resume-admission'
-import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runtime-auth-service'
-import type { PtySpawnTiming } from '../pty-spawn-timing'
-import { createPtySpawnTiming } from '../pty-spawn-timing'
+import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runtime-auth/runtime-auth-types'
+import { type PtySpawnTiming, createPtySpawnTiming } from '../spawn/pty-spawn-timing'
 import { noCodexResumeLaunch, type CodexResumeLaunch } from '../host-env/codex-resume'
 import type { StablePaneOwner } from '../pane/stable-owner'
 import type { PaneSpawnReservation } from '../pane/spawn-reservation'
 import type { ReplacedPaneOwner } from '../pane/replaced-pane-owner'
 import { localProvider } from '../provider/registry'
 import type { AdoptStablePaneResult, PtySpawnIpcArgs, PtySpawnIpcDeps } from './spawn-types'
-import type { PaneAgentLaunch } from './spawn-agent-launch-end'
+import type { PaneAgentLaunch } from '../../../agent-launch/pane-agent-launch-lifecycle'
+import type { TerminalCreateOptions } from '../../../runtime/terminal/launch/terminal-create-options'
 
 export type PtyIpcSpawnState = {
   deps: PtySpawnIpcDeps
@@ -54,6 +55,7 @@ export type PtyIpcSpawnState = {
   provider: IPtyProvider
   preAdoptedStablePane: AdoptStablePaneResult | null
   paneAgentLaunch: PaneAgentLaunch | null
+  startupFollowup?: TerminalCreateOptions['startupFollowup']
   isClaudeLaunch: boolean
   claudeAuth: ClaudeRuntimeAuthPreparation | null
   terminalRuntimeOptions: {
@@ -65,6 +67,8 @@ export type PtyIpcSpawnState = {
   effectiveSessionId: string | undefined
   effectiveSessionAppId: string | undefined
   expectedWslDistro: string | null
+  gitBashAvailable?: boolean
+  wslHoldReadAnchor: number | undefined
   baseEnv: Record<string, string> | undefined
   effectiveLaunchConfig: SleepingAgentLaunchConfig | undefined
   preAllocatedHandle: string | null
@@ -86,9 +90,12 @@ export type PtyIpcSpawnState = {
   nativeWindowsConptySpawn: boolean
   codexSelectionTarget: CodexAccountSelectionTarget
   codexResumeLaunch: CodexResumeLaunch
+  antigravityAccountNotice: AntigravityTerminalAccountNotice | undefined
   /** The host's verdict on the spawn's resume; a refused one starts the pane's plain shell. */
   resumeAdmission: ResumeSpawnAdmission | null
   launchCommand: string | undefined
+  /** What the host's MCP server list gave the pane, recorded at commit. */
+  terminalMcp?: TerminalMcpPaneLaunch | null
   env: Record<string, string> | undefined
   selectedCodexHomePath: string | null
   spawnEnv: Record<string, string> | undefined
@@ -143,6 +150,7 @@ export function createPtyIpcSpawnState(
     effectiveSessionId: undefined,
     effectiveSessionAppId: undefined,
     expectedWslDistro: null,
+    wslHoldReadAnchor: undefined,
     baseEnv: undefined,
     effectiveLaunchConfig: undefined,
     preAllocatedHandle: null,
@@ -163,6 +171,7 @@ export function createPtyIpcSpawnState(
     nativeWindowsConptySpawn: false,
     codexSelectionTarget: { runtime: 'host' },
     codexResumeLaunch: noCodexResumeLaunch(undefined),
+    antigravityAccountNotice: undefined,
     resumeAdmission: null,
     launchCommand: undefined,
     env: undefined,

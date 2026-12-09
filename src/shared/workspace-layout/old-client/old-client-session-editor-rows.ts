@@ -3,11 +3,12 @@
 import type {
   RuntimeMobileSessionFileTab,
   RuntimeMobileSessionMarkdownTab
-} from '../../runtime-mobile-session-tab-contracts'
-import type { LayoutEditorView } from '../layout-editor-view'
-import { editorRowHost } from '../../session-tab-file-host'
-import type { DesktopLayoutView } from '../workspace-layout-beside'
-import { editorFileKey, editorTabFile } from '../workspace-layout-editor-tab-file'
+} from '../../remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { ReportedEditorFile } from '../workspace-layout-reported-view'
+import type { LayoutEditorView } from '../editor-tabs/layout-editor-view'
+import { editorRowHost } from '../../workspace-session/session-tab-file-host'
+import type { DesktopLayoutView } from '../persistence/workspace-layout-beside'
+import { editorFileKey, editorTabFile } from '../editor-tabs/workspace-layout-editor-tab-file'
 import type { LayoutContentTab, LayoutEditorFile, WorkspaceLayout } from '../workspace-layout-model'
 
 export type EditorRowScope = {
@@ -15,6 +16,8 @@ export type EditorRowScope = {
   workspace: WorkspaceLayout
   view: Pick<DesktopLayoutView, 'editorDrafts'>
   activeTabId: string | null
+  /** A client's report of its open files (by entity id); when given, its dirty set is the one shown. */
+  reportedEditorFiles?: Readonly<Record<string, ReportedEditorFile>>
 }
 
 type EditorRow = RuntimeMobileSessionMarkdownTab | RuntimeMobileSessionFileTab
@@ -30,9 +33,23 @@ const tabRowProps = (tab: LayoutContentTab, scope: EditorRowScope) => ({
 
 function hasDraft(
   scope: EditorRowScope,
-  file: Pick<LayoutEditorFile, 'filePath' | 'runtimeEnvironmentId'>
+  file: Pick<LayoutEditorFile, 'filePath' | 'runtimeEnvironmentId'>,
+  entityId: string
 ): boolean {
+  if (scope.reportedEditorFiles) {
+    return scope.reportedEditorFiles[entityId]?.isDirty === true
+  }
   return scope.view.editorDrafts[scope.key]?.[editorFileKey(file)]?.dirtyDraftContent !== undefined
+}
+
+/** The reported draft's version, so a phone sees an unsaved edit change; else the file's own. */
+function documentVersionOf(scope: EditorRowScope, entityId: string): string {
+  return scope.reportedEditorFiles?.[entityId]?.draftVersion ?? `file:${entityId}`
+}
+
+function untitledOf(scope: EditorRowScope, entityId: string): { isUntitled?: true } {
+  // Main's layout record never keeps untitled; only the window's live report says it.
+  return scope.reportedEditorFiles?.[entityId]?.isUntitled ? { isUntitled: true } : {}
 }
 
 /** An editor tab's row: a markdown preview from its view, else the file record it shows. */
@@ -54,7 +71,7 @@ export function editorTabRow(tab: LayoutContentTab, scope: EditorRowScope): Edit
     id: tab.id,
     filePath: file.filePath,
     relativePath: file.relativePath,
-    isDirty: hasDraft(scope, file),
+    isDirty: hasDraft(scope, file, tab.entityId),
     ...tabRowProps(tab, scope),
     ...editorRowHost(file)
   }
@@ -69,7 +86,8 @@ export function editorTabRow(tab: LayoutContentTab, scope: EditorRowScope): Edit
       sourceFileId: tab.entityId,
       sourceFilePath: file.filePath,
       sourceRelativePath: file.relativePath,
-      documentVersion: `file:${tab.entityId}`
+      ...untitledOf(scope, tab.entityId),
+      documentVersion: documentVersionOf(scope, tab.entityId)
     }
   }
   return {
@@ -103,11 +121,12 @@ function markdownPreviewRow(
     language: 'markdown',
     mode: 'markdown-preview',
     // A preview holds no draft of its own; its source's draft makes it dirty.
-    isDirty: source ? hasDraft(scope, source) : false,
+    isDirty: source && sourceFileId ? hasDraft(scope, source, sourceFileId) : false,
     sourceFileId: sourceId,
     sourceFilePath: sourceFile.filePath,
     sourceRelativePath: sourceFile.relativePath,
-    documentVersion: `file:${sourceId}`,
+    ...untitledOf(scope, sourceId),
+    documentVersion: documentVersionOf(scope, sourceId),
     ...tabRowProps(tab, scope),
     ...editorRowHost(preview)
   }
@@ -136,33 +155,11 @@ export function diffTabRow(
     language: file.language,
     mode: 'diff',
     ...(diffSource === 'staged' || diffSource === 'unstaged' ? { diffSource } : {}),
-    // The model holds no unsaved edit of a diff's modified side; the window's row it lists wins.
-    isDirty: false,
-    ...tabRowProps(tab, scope),
-    ...editorRowHost(file)
-  }
-}
-
-/** Publish conflict/check-detail views as plain file rows like buildMobileFileTab so older clients keep seeing them without window-published rows. */
-export function reviewTabRow(
-  tab: LayoutContentTab & { kind: 'conflict-review' | 'check-details' },
-  scope: EditorRowScope
-): RuntimeMobileSessionFileTab | null {
-  const editorView = scope.workspace.editorViews?.[tab.id]
-  if (editorView?.view.mode !== tab.kind) {
-    return null
-  }
-  const { file } = editorView
-  return {
-    type: 'file',
-    id: tab.id,
-    title: fileName(file.relativePath, 'File'),
-    filePath: file.filePath,
-    relativePath: file.relativePath,
-    language: file.language,
-    mode: 'edit',
-    // The model holds no unsaved edit of a review; the window's row it lists wins.
-    isDirty: false,
+    ...(diffSource === 'staged' && editorView.view.branchOldPath
+      ? { oldPath: editorView.view.branchOldPath }
+      : {}),
+    // The model holds no unsaved edit of a diff's modified side; only a client's report has one.
+    isDirty: scope.reportedEditorFiles?.[tab.entityId]?.isDirty === true,
     ...tabRowProps(tab, scope),
     ...editorRowHost(file)
   }

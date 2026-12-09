@@ -89,7 +89,7 @@ function testsEnter(text) {
 }
 
 function createImeEnterGuardRule(context) {
-  // Reports need an Enter test somewhere in the file; returning no visitors skips AST transfer.
+  // Reports need an Enter test; empty visitors avoid JS AST deserialization.
   if (!testsEnter(context.sourceCode.text)) {
     return {}
   }
@@ -194,7 +194,7 @@ function createImeEnterGuardRule(context) {
           context.report({
             node: candidate.node,
             message:
-              'Enter handling on a raw text field must ignore IME composition: use ImeInput/ImeTextarea (or <Input>/<Textarea>), or guard with isImeOwnedKeyboardEvent from @/lib/ime-composition-keyboard-event.'
+              'Enter handling on a raw text field must ignore IME composition: use ImeInput/ImeTextarea (or <Input>/<Textarea>), or guard with isImeOwnedKeyboardEvent from @/lib/text-input/ime/ime-composition-keyboard-event.'
           })
         }
       }

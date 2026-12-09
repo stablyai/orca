@@ -1,7 +1,7 @@
-import { StyleSheet } from 'react-native'
-import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { radii, spacing, type, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
 
-export const mobileOnboardingStyles = StyleSheet.create({
+export const mobileOnboardingStylesSheet = themedStyleSheet((colors) => ({
   container: {
     flex: 1,
     backgroundColor: colors.bgBase
@@ -11,7 +11,7 @@ export const mobileOnboardingStyles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    paddingHorizontal: spacing.xl
+    paddingHorizontal: spacing.lg
   },
   brandName: {
     color: colors.textPrimary,
@@ -29,7 +29,7 @@ export const mobileOnboardingStyles = StyleSheet.create({
   progressDot: {
     width: 7,
     height: 7,
-    borderRadius: 999,
+    borderRadius: radii.pill,
     backgroundColor: colors.borderSubtle
   },
   progressDotActive: {
@@ -50,7 +50,7 @@ export const mobileOnboardingStyles = StyleSheet.create({
   // Allow landscape/accessibility scrolling because Back and swipe-to-skip are disabled.
   pageContent: {
     flexGrow: 1,
-    paddingHorizontal: spacing.xl
+    paddingHorizontal: spacing.lg
   },
   content: {
     flexGrow: 1,
@@ -66,18 +66,16 @@ export const mobileOnboardingStyles = StyleSheet.create({
   iconSurface: {
     width: 64,
     height: 64,
-    borderRadius: radii.card,
+    borderRadius: radii.tile,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.bgRaised,
     marginBottom: spacing.xl
   },
   title: {
+    ...type.pageTitle,
     maxWidth: 420,
     color: colors.textPrimary,
-    fontSize: 26,
-    fontWeight: '700',
-    letterSpacing: -0.3,
     textAlign: 'center'
   },
   body: {
@@ -92,52 +90,13 @@ export const mobileOnboardingStyles = StyleSheet.create({
     width: '100%',
     maxWidth: 420,
     alignSelf: 'center',
+    gap: spacing.sm,
     paddingBottom: spacing.lg
-  },
-  disclosure: {
-    color: colors.textSecondary,
-    fontSize: typography.metaSize,
-    lineHeight: 18,
-    textAlign: 'center',
-    marginBottom: spacing.lg
-  },
-  primaryButton: {
-    minHeight: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radii.button,
-    backgroundColor: colors.surfaceBright,
-    paddingVertical: spacing.sm
-  },
-  primaryButtonText: {
-    color: colors.bgBase,
-    fontSize: typography.bodySize,
-    fontWeight: '600'
-  },
-  secondaryButton: {
-    minHeight: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radii.button,
-    marginTop: spacing.xs,
-    paddingVertical: spacing.sm
-  },
-  secondaryButtonText: {
-    color: colors.textSecondary,
-    fontSize: typography.bodySize,
-    fontWeight: '500'
-  },
-  buttonPressed: {
-    opacity: 0.72
-  },
-  buttonDisabled: {
-    opacity: 0.58
   },
   error: {
     color: colors.statusRed,
     fontSize: typography.metaSize,
     lineHeight: 18,
-    textAlign: 'center',
-    marginBottom: spacing.sm
+    textAlign: 'center'
   }
-})
+}))

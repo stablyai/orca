@@ -2,9 +2,10 @@ import {
   ORCAD_NODE_RUNTIME_DIR_PREFIX,
   ORCAD_NODE_RUNTIME_POSIX_EXECUTABLE,
   ORCAD_RUNTIMES_DIRNAME
-} from '../../../shared/orcad-artifacts'
-import { quotePosixShell } from '../../../shared/shell-argument-quoting'
-import { RELAY_REMOTE_DIR } from '../../ssh/remote-exec/remote-frame-protocol'
+} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
+import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { RELAY_REMOTE_DIR } from './remote-install-root'
 import { ORCAD_MACHINE_HOMES_DIRNAME } from '../host-state/orcad-machine-home'
 
 /** POSIX shell glob words for orcad's pinned Node runtimes; machine homes may hold other architectures, so callers must self-test each match. */
@@ -15,5 +16,16 @@ export function orcadPosixNodeRuntimeGlobs(): [string, string] {
   return [
     `"$HOME"/${quotePosixShell(store)}*${quotePosixShell(executable)}`,
     `"$HOME"/${quotePosixShell(machineStores)}*/${quotePosixShell(store)}*${quotePosixShell(executable)}`
+  ]
+}
+
+/** POSIX shell glob words for installed standalone Bun `orcad` slots (used by stdio bridge when no Node store is present). */
+export function orcadPosixStandaloneBinaryGlobs(): [string, string] {
+  const base = `${RELAY_REMOTE_DIR}/`
+  const executable = `/${ORCAD_STANDALONE_POSIX_EXECUTABLE}`
+  const machineStores = `${RELAY_REMOTE_DIR}/${ORCAD_MACHINE_HOMES_DIRNAME}/`
+  return [
+    `"$HOME"/${quotePosixShell(base)}*${quotePosixShell(executable)}`,
+    `"$HOME"/${quotePosixShell(machineStores)}*/${quotePosixShell(base)}*${quotePosixShell(executable)}`
   ]
 }

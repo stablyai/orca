@@ -16,8 +16,8 @@ license: Apache-2.0
 
 ## Command surface
 
-The Android backend shells out to the Android SDK (`adb`, `emulator`, `avdmanager`) that
-Android Studio installs, so it runs on Windows, Linux, and macOS. Input uses
+The Android backend shells out to `adb`, plus the SDK `emulator` for AVDs, so it runs on
+Windows, Linux, and macOS. Input uses
 `adb shell input`, with no extra streaming server.
 
 `ORCA emulator --help` lists the wrapped verbs. Anything else goes through
@@ -35,11 +35,13 @@ drive the SDK and devices on the host that runs the Orca runtime, including a he
 
 ## Prerequisites
 
-- Android Studio or the Android SDK installed, with `ANDROID_HOME` or `ANDROID_SDK_ROOT`
-  set. Orca also checks the per-OS default location (`%LOCALAPPDATA%\Android\Sdk`,
-  `~/Library/Android/sdk`, `~/Android/Sdk`).
-- `adb` and `emulator` on the SDK path, plus at least one AVD (Android Studio ▸ Device
-  Manager) or a connected device with USB debugging.
+- Mobile Emulator enabled in Settings. While it is disabled, `ORCA emulator devices` and
+  `attach` fail with `emulator_disabled`.
+- `adb` from the Android SDK (`ANDROID_HOME`, `ANDROID_SDK_ROOT`, or the per-OS default
+  `%LOCALAPPDATA%\Android\Sdk`, `~/Library/Android/sdk`, `~/Android/Sdk`), or a standalone
+  `adb` on `PATH` such as a distro `android-tools` package.
+- A connected device with USB debugging, or at least one AVD (Android Studio ▸ Device
+  Manager). AVDs need the SDK `emulator` package; without it only running devices are listed.
 - A booted, adb-visible device before any input or capability command. A shutdown AVD is
   listed with `state: shutdown` and must be started first, by `ORCA emulator attach`,
   Android Studio, or `emulator @<avd>`.
@@ -57,8 +59,8 @@ device.
 | List devices + AVDs  | `ORCA emulator devices --json`                                                  | Every backend's devices with a platform column, booted and shutdown.                                                      |
 | Attach / make active | `ORCA emulator attach <avd-name-or-serial> --json`                              | Given an AVD name, boots it first. Makes the device active for the worktree.                                              |
 | Single tap           | `ORCA emulator tap <x> <y> --json`                                              | Normalized 0..1 coordinates.                                                                                              |
-| Swipe / gesture      | `ORCA emulator gesture '<json>' --json`                                         | adb approximates the path by its endpoints, first point to last.                                                          |
-| Type text            | `ORCA emulator type "user@example.com" --json`                                  | US-ASCII, spaces handled, no newlines.                                                                                    |
+| Swipe / gesture      | `ORCA emulator gesture '<json>' --json`                                         | Follows every point over the stream; the adb fallback swipes first point to last.                                         |
+| Type text            | `ORCA emulator type "user@example.com" --json`                                  | Any text while attached; without a stream, US-ASCII on one line.                                                          |
 | Hardware button      | `ORCA emulator button back --json`                                              | `home`, `back`, `recents`, `power`, `volume_up`, `volume_down`.                                                           |
 | Rotate               | `ORCA emulator rotate landscape_left --json`                                    | Sets `user_rotation` and disables auto-rotate.                                                                            |
 | Install an APK       | `ORCA emulator install ./app-debug.apk --reinstall --json`                      | `--reinstall` passes `-r`.                                                                                                |
@@ -92,10 +94,16 @@ commands target it. Pass a selector only to override that or reach a second devi
 - All coordinates are normalized 0..1 with a top-left origin, never pixels. Orca scales them
   to the device's live resolution.
 - Prefer `tap` over `gesture` for a single tap.
-- `type` uses `adb shell input text`: US-ASCII only, spaces handled, newlines not. Use the
-  app UI directly for unicode-heavy input.
-- `gesture` is a straight swipe between the first and last point, so it fits scrolling and
-  swiping but not a true multi-touch path.
+- `type` goes over the attached emulator's stream: US keyboard text is typed as keys, and any
+  other text is pasted through the device clipboard (replacing it). Trailing newlines press Enter.
+  Chrome and WebView pages accept such a paste only within about 5 seconds of a tap, so `tap`
+  the field right before typing non-ASCII text there. Without a stream, `type` falls back to
+  `adb shell input text`, which takes US-ASCII on one line only.
+- `gesture` takes a JSON array of 2 to 64 touch points, or `{"points":[...]}`; one point
+  object alone is rejected. Each point is `{"type":"begin","x":0.5,"y":0.8}` with `type`
+  `begin`, `move`, or `end`: send `begin`, then any `move` points, then `end`. There is no
+  delay or duration field. With a stream Orca follows every point; without one, adb swipes
+  straight from the first point to the last. Either way it is one finger, not multi-touch.
 - Run `kill` when you are done. A helper left running holds the device until Orca quits.
 
 ## Examples
@@ -104,6 +112,7 @@ commands target it. Pass a selector only to override that or reach a second devi
 ORCA emulator devices --json
 ORCA emulator attach emulator-5554 --json
 ORCA emulator tap 0.5 0.85 --json
+ORCA emulator gesture '[{"type":"begin","x":0.5,"y":0.8},{"type":"move","x":0.5,"y":0.4},{"type":"end","x":0.5,"y":0.2}]' --json
 ORCA emulator type "hello world" --json
 ORCA emulator button recents --json
 ORCA emulator install ./app-debug.apk --reinstall --json
@@ -115,4 +124,4 @@ ORCA emulator kill --json
 ```
 
 See also: `orca-emulator` for iOS simulators, `orca-cli` for terminals, worktrees, and the
-built-in browser, and `computer-use` for desktop UI outside the emulator.
+built-in browser, and `orca-computer-use` for desktop UI outside the emulator.

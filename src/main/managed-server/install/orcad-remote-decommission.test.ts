@@ -1,170 +1,294 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type * as ExecCommandModule from '../../ssh/remote-exec/remote-exec-command'
-import type * as RecordFile from './orcad-remote-record-file'
-import type * as InstallLock from './remote-install-lock'
-
-vi.mock('../../ssh/remote-exec/remote-exec-command', async (importOriginal) => ({
-  ...(await importOriginal<typeof ExecCommandModule>()),
-  execCommand: vi.fn()
-}))
-vi.mock('../../../shared/shell-argument-quoting', () => ({
-  quotePosixShell: (s: string) => `'${s}'`
-}))
-vi.mock('./remote-install-lock', async (importOriginal) => ({
-  ...(await importOriginal<typeof InstallLock>()),
-  acquireInstallLock: vi.fn()
-}))
-vi.mock('./orcad-remote-record-file', async (importOriginal) => ({
-  ...(await importOriginal<typeof RecordFile>()),
-  writeAtomicOrcadRemoteRecord: vi.fn()
-}))
-
-import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
-import { acquireInstallLock } from './remote-install-lock'
-import { writeAtomicOrcadRemoteRecord } from './orcad-remote-record-file'
-import { decommissionRemoteOrcad } from './orcad-remote-decommission'
-import { recoverInterruptedOrcadActivation } from '../activation/orcad-activation-recovery'
-import { parseOrcadActivationRecord } from '../activation/orcad-activation-record'
-import { getRemoteHostPlatform } from '../../ssh/ssh-remote-platform'
-import type { OrcadTerminalCensus } from '../../../shared/orcad-terminal-census'
+import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import {
+  BUILD_HASH,
   FakeOrcadHost,
-  OLD,
-  type CrashMode
+  isReadinessRead,
+  NEW,
+  OLD
 } from '../activation/orcad-activation-host-test-harness'
+import { CURRENT_ORCAD_DAEMON_PROTOCOL } from '../activation/orcad-daemon-protocol-crossing'
+import { parseOrcadActivationTransaction } from '../activation/orcad-activation-transaction'
+import { recoverInterruptedOrcadActivation } from '../activation/orcad-activation-recovery'
+import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
+import { decommissionRemoteOrcad } from './orcad-remote-decommission'
+import { rollbackOrcad } from './orcad-remote-rollback'
+import { RemoteInstallLockBusyError } from './remote-install-lock'
+import type * as InstallLockModule from './remote-install-lock'
+import type { OrcadHostTransport } from './orcad-host-transport'
+import { TerminalUpdateAdmission } from '../../runtime/terminal/stop/terminal-update-admission'
 
-let host = new FakeOrcadHost()
+const transport = vi.hoisted(
+  (): { host: FakeOrcadHost | null; exec: ((command: string) => string) | null } => ({
+    host: null,
+    exec: null
+  })
+)
+vi.mock('../../ssh/remote-exec/remote-exec-command', async (original) => ({
+  ...(await original<typeof ExecCommandModule>()),
+  execCommand: async (_conn: unknown, command: string) => transport.exec?.(command)
+}))
+vi.mock('./remote-install-lock', async (original) => ({
+  ...(await original<typeof InstallLockModule>()),
+  acquireInstallLock: async (...args: Parameters<typeof InstallLockModule.acquireInstallLock>) => {
+    if (!transport.host?.acquireFence(args[3])) {
+      throw new RemoteInstallLockBusyError(args[1], 0)
+    }
+  }
+}))
 
+const idle = {
+  liveSessions: 0,
+  startedSinceActivation: 0,
+  daemonProtocolVersion: 3,
+  chatSessions: 0
+}
 const slot = {
-  conn: Object.create(null),
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the simulated SSH boundary handles all commands.
+  conn: {} as OrcadHostTransport,
   host: getRemoteHostPlatform('linux-x64'),
   remoteHome: '/home/u',
   nodePath: '/usr/bin/node',
   userDataDir: '/home/u/.orca',
   bindHost: '127.0.0.1',
-  port: 7777,
-  readinessTimeoutMs: 50,
-  sleep: async () => {},
-  now: () => new Date('2026-02-02T00:00:00.000Z')
-}
-const idle: OrcadTerminalCensus = {
-  liveSessions: 0,
-  startedSinceActivation: 0,
-  daemonProtocolVersion: 3
+  port: 7777
 }
 
-function currentRecord() {
-  const parsed = parseOrcadActivationRecord(host.record)
-  if (parsed.state !== 'ok') {
-    throw new Error('fixture record is unreadable')
+function fakeDeployment(onIntent: () => void, host = FakeOrcadHost.deployedOld(), modern = true) {
+  const phases: string[] = []
+  transport.host = host
+  transport.exec = (command) => {
+    const recordWrite = /printf %s '([\s\S]+)' > '[^']+' && mv -f '[^']+' '([^']+)'$/u.exec(command)
+    if (recordWrite?.[1] && recordWrite[2]) {
+      const [, json, path] = recordWrite
+      host.write(path, json)
+      if (path.endsWith('transaction.json')) {
+        const result = parseOrcadActivationTransaction(json)
+        if (result.state === 'ok') {
+          phases.push(result.transaction.phase)
+          if (
+            result.transaction.phase === 'stop-dispatched' ||
+            (result.transaction.operation === 'rollback' && result.transaction.stopRequest)
+          ) {
+            onIntent()
+          }
+        }
+      }
+      return ''
+    }
+    const result = host.exec(command)
+    // Match both the initial and the recovery readiness read under the activation fence.
+    return modern && isReadinessRead(command.replace(/^.*?\}; /u, '')) && result
+      ? result.replace('"stopRequests":1', '"stopRequests":1,"fencedManagedStop":true')
+      : result
   }
-  return parsed.record
+  return { host, phases }
 }
 
-const decommission = (census: OrcadTerminalCensus = idle) =>
-  decommissionRemoteOrcad({ ...slot, record: currentRecord(), census })
-
-beforeEach(() => {
-  vi.clearAllMocks()
-  host = FakeOrcadHost.deployedOld()
-  vi.mocked(execCommand).mockImplementation(async (_conn, command) => host.exec(command))
-  vi.mocked(acquireInstallLock).mockImplementation(async (_conn, _root, _host, options) => {
-    host.acquireFence(options)
-  })
-  vi.mocked(writeAtomicOrcadRemoteRecord).mockImplementation(async (_target, path, contents) =>
-    host.write(path, contents)
-  )
+afterEach(() => {
+  transport.host = null
+  transport.exec = null
 })
 
-function expectExactlyTheRecordedSlot(): void {
-  const active = host.activeVersion()
-  expect([...host.alive]).toEqual(active ? [active] : [])
-  expect(host.journal).toBeNull()
-  expect(host.fence).toBe(false)
-}
-
-describe('decommissioning a managed orcad', () => {
-  it('stops the active instance by request, then records that nothing serves', async () => {
-    expect(await decommission()).toEqual({
-      outcome: 'decommissioned',
-      version: OLD,
-      retirement: 'retired'
-    })
-    expect(currentRecord()).toMatchObject({ active: null, previous: OLD, snapshot: null })
-    expectExactlyTheRecordedSlot()
-    // Only instance-bound requests may stop the server; never signal a possibly reused PID.
-    expect(host.commands.some((command) => command.includes('kill -TERM'))).toBe(false)
+it('restores prepared intent after a stale journal write and releases only its admission fence', async () => {
+  let now = 0
+  const { host, phases } = fakeDeployment(() => {
+    now = 60_001
   })
+  const admission = new TerminalUpdateAdmission(
+    async () => [],
+    () => now
+  )
+  const record = await readOrcadActivationRecord(slot)
+  let transactionId: string | undefined
 
-  it.each([
-    [{ ...idle, liveSessions: null }, 'unverifiable', 'orcad_decommission_census_unavailable'],
-    [{ ...idle, liveSessions: 2 }, 'live', 'orcad_decommission_terminals_running']
-  ] as const)('refuses while the census says %j', async (census, verdict, code) => {
-    expect(await decommission(census)).toMatchObject({ outcome: 'refused', verdict, code })
-    expect(host.alive.has(OLD)).toBe(true)
-    expect(writeAtomicOrcadRemoteRecord).not.toHaveBeenCalled()
-  })
-
-  it('refuses an orcad that cannot be addressed by request', async () => {
-    host.alive.clear()
-    expect(await decommission()).toMatchObject({
-      outcome: 'refused',
-      verdict: 'unverifiable',
-      code: 'orcad_managed_stop_readiness_unverifiable'
-    })
-    expect(writeAtomicOrcadRemoteRecord).not.toHaveBeenCalled()
-  })
-
-  it('withdraws a request orcad never acted on and keeps serving', async () => {
-    host.managedStop = 'stays'
-    expect(await decommission()).toMatchObject({
-      outcome: 'refused',
-      verdict: 'live',
-      code: 'orcad_decommission_stop_withdrawn'
-    })
-    expect(currentRecord().active).toBe(OLD)
-    expectExactlyTheRecordedSlot()
-  })
-
-  it('keeps the fence while orcad is still stopping, and recovery finishes once it exits', async () => {
-    host.managedStop = 'stays-dispatched'
-    expect(await decommission()).toMatchObject({
-      outcome: 'refused',
-      verdict: 'live',
-      code: 'orcad_decommission_stop_unsettled'
-    })
-    expect(host.fence).toBe(true)
-    expect(host.journal).not.toBeNull()
-    expect(await recoverInterruptedOrcadActivation(slot)).toMatchObject({
-      outcome: 'refused',
-      code: 'orcad_recovery_decommission_unsettled'
-    })
-    host.managedStop = 'exits'
-    expect(await recoverInterruptedOrcadActivation(slot)).toMatchObject({
-      outcome: 'recovered',
-      resolution: 'committed',
-      activeVersion: null
-    })
-    expectExactlyTheRecordedSlot()
-  })
-
-  it.each<CrashMode>(['before', 'after'])(
-    'recovers to exactly the recorded slot when interrupted at every mutation (%s)',
-    async (mode) => {
-      host = FakeOrcadHost.deployedOld()
-      await decommission()
-      const total = host.mutations
-      expect(total).toBeGreaterThan(3)
-      for (let crashAt = 1; crashAt <= total; crashAt += 1) {
-        host = FakeOrcadHost.deployedOld()
-        host.crashAt = crashAt
-        host.crashMode = mode
-        await decommission().catch(() => undefined)
-        host.crashAt = null
-        const result = await recoverInterruptedOrcadActivation(slot)
-        expect(['recovered', 'none'], `mutation ${crashAt}`).toContain(result.outcome)
-        expectExactlyTheRecordedSlot()
+  const stop = await decommissionRemoteOrcad({
+    ...slot,
+    record,
+    census: idle,
+    now: () => new Date(now),
+    fencedCensus: async ({ closeAdmissionForMs, admissionFenceId }) => {
+      if (closeAdmissionForMs === 0) {
+        // Another client closed admission after ours expired during the write.
+        expect(admission.close(5_000, 'successor')).toBe(65_001)
+        expect(admissionFenceId).toBe(transactionId)
+      } else {
+        transactionId = admissionFenceId
+      }
+      return {
+        ...idle,
+        admissionClosedUntil: admission.close(closeAdmissionForMs ?? 0, admissionFenceId)
       }
     }
+  })
+
+  expect(stop).toMatchObject({ outcome: 'refused', code: 'orcad_decommission_census_stale' })
+  expect(phases).toEqual(['prepared', 'stop-dispatched', 'prepared'])
+  expect(host.activeVersion()).toBe(OLD)
+  expect(host.alive.has(OLD)).toBe(true)
+  expect(admission.ownsFence('successor', 65_001)).toBe(true)
+})
+
+it.each([false, true])(
+  'recovers an interrupted fenced journal with host claim %s',
+  async (claimed) => {
+    let crash = true
+    const { host } = fakeDeployment(() => {
+      if (crash) {
+        throw Object.assign(new Error('SSH disconnected after writing stop intent'), {
+          sshChannelCloseConfirmed: false
+        })
+      }
+    })
+    const record = await readOrcadActivationRecord(slot)
+    await expect(
+      decommissionRemoteOrcad({
+        ...slot,
+        record,
+        census: idle,
+        fencedCensus: async () => ({ ...idle, admissionClosedUntil: 60_000 }),
+        now: () => new Date(0)
+      })
+    ).rejects.toThrow('SSH disconnected after writing stop intent')
+
+    const journal = parseOrcadActivationTransaction(host.journal)
+    if (
+      journal.state !== 'ok' ||
+      journal.transaction.operation !== 'decommission' ||
+      !journal.transaction.request
+    ) {
+      throw new Error('A stop intent must survive the SSH disconnect')
+    }
+    expect(journal.transaction.request).toMatchObject({
+      schemaVersion: 2,
+      admissionDeadline: 60_000
+    })
+    if (claimed) {
+      host.dispatched.add(journal.transaction.transactionId)
+    }
+    crash = false
+    const recovered = await recoverInterruptedOrcadActivation(slot)
+    expect(recovered).toMatchObject({ outcome: 'recovered', activeVersion: claimed ? null : OLD })
+    expect(host.alive.has(OLD)).toBe(!claimed)
+    expect(host.activeVersion()).toBe(claimed ? null : OLD)
+    expect(host.journal).toBeNull()
+  }
+)
+
+const rollbackOptions = {
+  ...slot,
+  record: FakeOrcadHost.newRecord(),
+  targetBuildHash: BUILD_HASH,
+  targetDaemonProtocol: CURRENT_ORCAD_DAEMON_PROTOCOL,
+  now: () => new Date(2_000)
+}
+
+it.each([
+  [1, 0, 62_000, 'orcad_rollback_chats_running'],
+  [0, 1, 62_000, 'orcad_rollback_chats_running'],
+  [0, null, 62_000, 'orcad_rollback_census_unavailable'],
+  [0, 0, undefined, 'orcad_rollback_census_unavailable']
+])(
+  'leaves a modern incumbent and its state serving when chat proof fails (%s, %s, %s)',
+  async (initial, final, deadline, code) => {
+    const { host, phases } = fakeDeployment(() => {}, FakeOrcadHost.activatedNew())
+    const before = host.data
+    let recounted: string | undefined
+    let released: string | undefined
+    await expect(
+      rollbackOrcad({
+        ...rollbackOptions,
+        census: { ...idle, chatSessions: initial },
+        recountCensus: async (id) => {
+          recounted = id
+          return { ...idle, chatSessions: final, admissionClosedUntil: deadline }
+        },
+        releaseIncumbentAdmission: async (id) => {
+          released = id
+        }
+      })
+    ).resolves.toMatchObject({ outcome: 'refused', code })
+    expect(recounted).toEqual(initial === 0 ? expect.any(String) : undefined)
+    expect(released).toBe(recounted)
+    expect(phases).toEqual([])
+    expect(host.commands.some((command) => command.includes('--complete-managed-stop'))).toBe(false)
+    expect(host.data).toBe(before)
+    expect(host.activeVersion()).toBe(NEW)
+    expect([...host.alive]).toEqual([NEW])
+  }
+)
+
+it.each([false, true])(
+  'recovers a fenced rollback intent after an interrupted write, with host claim %s',
+  async (claimed) => {
+    let interrupted = true
+    const { host } = fakeDeployment(() => {
+      if (interrupted) {
+        throw Object.assign(new Error('SSH disconnected after writing rollback intent'), {
+          sshChannelCloseConfirmed: false
+        })
+      }
+    }, FakeOrcadHost.activatedNew())
+    const before = host.data
+    let fenceId: string | undefined
+    await expect(
+      rollbackOrcad({
+        ...rollbackOptions,
+        census: idle,
+        recountCensus: async (id) => {
+          fenceId = id
+          return { ...idle, admissionClosedUntil: 62_000 }
+        },
+        releaseIncumbentAdmission: async () => {}
+      })
+    ).rejects.toThrow('SSH disconnected after writing rollback intent')
+    const journal = parseOrcadActivationTransaction(host.journal)
+    if (journal.state !== 'ok' || journal.transaction.operation !== 'rollback') {
+      throw new Error('The prepared rollback intent must survive the interrupted write')
+    }
+    expect(journal.transaction.stopRequest).toMatchObject({
+      schemaVersion: 2,
+      transactionId: fenceId,
+      admissionDeadline: 62_000
+    })
+    if (claimed) {
+      host.dispatched.add(journal.transaction.transactionId)
+    }
+    interrupted = false
+    await expect(recoverInterruptedOrcadActivation(slot)).resolves.toMatchObject({
+      outcome: 'recovered',
+      activeVersion: NEW
+    })
+    const stopCommands = host.commands.filter((command) => command.includes('-managed-stop '))
+    expect(
+      stopCommands.map((command) => /--(cancel|complete)-managed-stop/u.exec(command)?.[1])
+    ).toEqual(claimed ? ['cancel', 'complete'] : ['cancel'])
+    expect(host.data).toBe(before)
+    expect(host.activeVersion()).toBe(NEW)
+    expect([...host.alive]).toEqual([NEW])
+    expect(host.journal).toBeNull()
+    expect(host.fence).toBe(false)
+  }
+)
+
+it('still rolls back an older managed-stop host with a schema v1 request and an absent chat count', async () => {
+  const { host } = fakeDeployment(() => {}, FakeOrcadHost.activatedNew(), false)
+  const legacyCensus = { liveSessions: 0, startedSinceActivation: 0, daemonProtocolVersion: 3 }
+  await expect(
+    rollbackOrcad({
+      ...rollbackOptions,
+      census: legacyCensus,
+      recountCensus: async (id) => {
+        expect(id).toBeUndefined()
+        return legacyCensus
+      },
+      releaseIncumbentAdmission: async () => {}
+    })
+  ).resolves.toMatchObject({ outcome: 'rolled-back', target: OLD })
+  expect(host.commands.find((command) => command.includes('--complete-managed-stop'))).toContain(
+    '"schemaVersion":1'
   )
+  expect(host.activeVersion()).toBe(OLD)
+  expect(host.isReadableBy(OLD)).toBe(true)
 })

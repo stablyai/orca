@@ -11,6 +11,12 @@ export type AgentAttentionRequest = {
   settlesTurn: boolean
   /** Out-of-band proof the subject just produced work, used when no live session is visible. */
   hasFreshActivityEvidence: boolean
+  /** A dispatched worker finished: its coordinator gets the result, so the person gets nothing. */
+  coordinatorOnlyNews?: boolean | (() => boolean)
+  /** An agent started by a bot finished, asked a question or rang a bell: its bot handles it. */
+  botSpawnedNews?: boolean | (() => boolean)
+  /** Delivered, but no tab can read it, so it leaves no unread (a bot's tabless thread or run). */
+  chatListOnlyNews?: boolean | (() => boolean)
 }
 
 export type AgentAttentionUnreadWrite = {
@@ -30,7 +36,13 @@ export type AgentAttentionDeliveryRequest = {
 export type AgentAttentionDecision =
   | {
       admitted: false
-      cause: 'muted-workspace' | 'no-live-session' | 'unknown-surface' | 'superseded-surface'
+      cause:
+        | 'muted-workspace'
+        | 'coordinator-only-news'
+        | 'bot-spawned-news'
+        | 'no-live-session'
+        | 'unknown-surface'
+        | 'superseded-surface'
     }
   | {
       admitted: true
@@ -44,6 +56,11 @@ export type AgentAttentionSink = {
   requestDelivery: (request: AgentAttentionDeliveryRequest) => void
 }
 
+/** A request fact, read only when the decision reaches it. */
+function holds(fact: boolean | (() => boolean) | undefined): boolean {
+  return typeof fact === 'function' ? fact() : fact === true
+}
+
 /** Reject superseded surfaces entirely. Viewed surfaces may deliver attention but receive no unread marker; adapter facts keep admission separate from visibility. */
 export function resolveAgentAttention(
   request: AgentAttentionRequest,
@@ -53,6 +70,12 @@ export function resolveAgentAttention(
   // Muted workspaces get no unread, banner, sound or push.
   if (surface.isWorkspaceMuted(workspaceId)) {
     return { admitted: false, cause: 'muted-workspace' }
+  }
+  if (holds(request.coordinatorOnlyNews)) {
+    return { admitted: false, cause: 'coordinator-only-news' }
+  }
+  if (holds(request.botSpawnedNews)) {
+    return { admitted: false, cause: 'bot-spawned-news' }
   }
   const subjectKey = request.subject.surfaceKey ?? null
   const hasLiveSession = surface.hasLiveSession(request.subject)
@@ -87,7 +110,10 @@ export function resolveAgentAttention(
       : surface.isSurfaceViewed({ workspaceId, surfaceKey: subjectKey })
   return {
     admitted: true,
-    unread: viewed ? null : { workspaceId, subjectKey, groupId, reason: request.reason },
+    unread:
+      viewed || holds(request.chatListOnlyNews)
+        ? null
+        : { workspaceId, subjectKey, groupId, reason: request.reason },
     delivery
   }
 }

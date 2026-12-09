@@ -1,24 +1,27 @@
 import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
   GenerateIssueSummary,
   CancelGenerateIssueSummary
-} from '../../../shared/rpc-contract/jira-params'
+} from '../../../shared/rpc-contract/jira/jira-params'
 import type { Store } from '../../persistence/loading-store/store'
-import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/commit-message-agent-environment'
+import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
 import {
   cancelJiraIssueSummaryRequest,
   generateJiraIssueSummaryRequest
-} from '../../text-generation/jira-issue-summary-requests'
+} from '../../text-generation/requests/jira-issue-summary-requests'
+import { addFanoutListener } from '../../runtime/events/event-listener-fanout'
 
 export function registerJiraIssueSummaryGenerationHandlers(
   store: Pick<Store, 'getSettings'>,
-  commitMessageAgentEnv?: CommitMessageAgentEnvironmentResolvers
+  commitMessageAgentEnv?: CommitMessageAgentEnvironmentResolvers,
+  ipc: IpcHandleRegistrar = ipcMain
 ): void {
-  ipcMain.handle('jira:generateIssueSummary', async (event, args: unknown) => {
+  ipc.handle('jira:generateIssueSummary', async (event, args: unknown) => {
     const request = GenerateIssueSummary.parse(args)
     const owner = `window:${event.sender.id}`
     const cancel = (): void => cancelJiraIssueSummaryRequest(owner, request)
-    event.sender.once('destroyed', cancel)
+    const releaseDestroyed = addFanoutListener(event.sender, 'destroyed', cancel)
     try {
       return await generateJiraIssueSummaryRequest(
         {
@@ -29,10 +32,10 @@ export function registerJiraIssueSummaryGenerationHandlers(
         request
       )
     } finally {
-      event.sender.removeListener('destroyed', cancel)
+      releaseDestroyed()
     }
   })
-  ipcMain.handle('jira:cancelGenerateIssueSummary', (event, args: unknown) => {
+  ipc.handle('jira:cancelGenerateIssueSummary', (event, args: unknown) => {
     cancelJiraIssueSummaryRequest(
       `window:${event.sender.id}`,
       CancelGenerateIssueSummary.parse(args)

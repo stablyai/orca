@@ -1,41 +1,53 @@
 # CI runners
 
-Use Blacksmith for ordinary PR checks, Linux E2E, cache preparation, mobile checks,
-and unsigned desktop builds. Small routing and reporting jobs use 2 vCPUs; most
-test jobs use 4; compilation and shared JavaScript builds use 8. Mac checks use
-the 6-vCPU Apple Silicon runners. Adhoc Mac packaging uses 12 vCPUs.
+Default to free GitHub-hosted standard runners: the repository is public and the
+Enterprise plan allows 1,000 concurrent jobs (50 macOS). Use Blacksmith only for:
+
+- macOS packaging: adhoc, hourly and `release-mac-build.yml`. Hosted
+  `macos-15` cannot boot the packaged x64 terminal host that `afterPack` verifies.
+
+PR checks, Linux and Windows builds (including adhoc and hourly Windows),
+template qualification, node-server lanes, and benchmarks run entirely on
+GitHub-hosted `ubuntu-*`, `macos-15`, and `windows-2022` runners. Unit tests
+run as 12 shards on `ubuntu-24.04-arm`, which match the old five 8-vCPU
+Blacksmith shards; `ORCA_UNIT_FULL_SHARD_COUNT` tunes the count. Preflight (lint
+and typecheck) also runs on hosted ARM: shards, packaging and the layout oracle
+do not wait for it, so its slower runner stays off the gate's critical path.
+The layout oracle and advisory e2e lanes run on `ubuntu-24.04`. Git
+compatibility runs one Git version per hosted job: three lanes sharing one
+4-vCPU runner pushed real-Git tests past their timeouts.
 
 Keep matrix platform keys separate from runner labels: platform keys select
 native slots, architectures, cache identities, and upload conditions.
 
+## Cache stores
+
+All Linux and Windows jobs share GitHub's Actions cache store (macOS packaging
+jobs on Blacksmith use Blacksmith's transparent cache). Native module keys
+include the OS image, so a hosted `ubuntu-22.04` consumer needs a hosted
+`ubuntu-22.04` warm leg.
+
+GitHub's Actions cache is capped at 10 GB per repository and evicts the least
+recently used entries first. Seed shared caches from `main`; avoid per-PR saves
+of large or single-use artifacts, and prefer the lookup-only and restore-only
+patterns in `.github/actions`.
+
 ## Production signing
 
 SignPath requires every job in the signing workflow to use GitHub-hosted runners,
-including jobs inside reusable workflows. `release-cut.yml` therefore explicitly
-passes `fast_runners: false` to template qualification and `runner: ubuntu-latest`
-to dependency security and shared JavaScript compilation. Preserve these overrides
-when changing shared defaults.
+including jobs inside reusable workflows. `release-cut.yml` runs template
+qualification, dependency security, and shared JavaScript compilation on
+GitHub-hosted runners.
 
-The production Mac build already runs on Blacksmith in the separately dispatched
+The production Mac build runs on Blacksmith in the separately dispatched
 `release-mac-build.yml`. Keep its exact-run identity checks and publication gates.
 Moving more production work to Blacksmith requires another isolated workflow;
 changing a runner label inside `release-cut.yml` breaks signing provenance.
 
 ## Platform exceptions
 
-- Windows WSL and WSL2 tests retain GitHub runners: Blacksmith Windows runners do
-  not support the required nested virtualization.
-- Windows signing and its rehearsal retain GitHub runners for SignPath provenance.
-- Intel Mac and Windows ARM qualification retain their native GitHub runners;
-  Blacksmith does not offer these architectures.
-- Windows desktop lifecycle tests retain their existing GitHub desktop images.
-- Mac SSH hostile-host tests retain GitHub images because Blacksmith's shell
-  initialization restores the toolchain PATH that these fixtures must hide.
-- Linux libc qualification keeps its pinned manylinux and Alpine containers,
-  regardless of the host runner pool.
-
-The shared dependency installer preserves temporary login-shell homes on
-Blacksmith Linux hosts. Container jobs skip this host-image adjustment.
+- Windows signing and its rehearsal stay on GitHub-hosted runners for SignPath provenance.
+- Linux libc qualification keeps its pinned manylinux and Alpine containers.
 
 Runner availability: <https://docs.blacksmith.sh/blacksmith-runners/overview>.
 Signing requirements: <https://docs.signpath.io/trusted-build-systems/github>.

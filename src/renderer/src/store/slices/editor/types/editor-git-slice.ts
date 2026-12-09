@@ -1,20 +1,25 @@
-import type { RemoteOpKind } from '@/components/right-sidebar/source-control-primary-action'
-import type { WorkspaceSessionHydrationOptions } from '@/lib/workspace-session-hydration-keys'
+import type { RemoteOpKind } from '@/components/right-sidebar/source-control/review/source-control-primary-action-types'
+import type { WorkspaceSessionHydrationOptions } from '@/lib/workspace/persistence/workspace-session-hydration-keys'
 import type {
   GitBranchChangeEntry,
   GitBranchCompareSummary
-} from '../../../../../../shared/git-diff-compare-types'
+} from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type {
   GitBranchLineTotal,
   GitConflictKind,
   GitConflictOperation,
   GitStatusEntry,
   GitStatusResult,
-  GitUpstreamStatus
-} from '../../../../../../shared/git-status-types'
-import type { WorkspaceSessionState } from '../../../../../../shared/workspace-session-state-types'
+  GitUpstreamStatus,
+  RebaseFromBaseResult
+} from '../../../../../../shared/git/status/git-status-types'
+import type { WorkspaceSessionState } from '../../../../../../shared/workspace-session/workspace-session-state-types'
 import type { GitPushTarget } from '../../../../../../shared/worktree/types'
-import type { PendingEditorFocusRequest, PendingEditorReveal } from './pending-editor-reveal'
+import type {
+  PendingEditorFocusRequest,
+  PendingEditorReveal,
+  PendingMarkdownAnchor
+} from './pending-editor-reveal'
 import type { FileSearchWorktreeState } from './file-search-worktree-state'
 import type { GitRuntimeOperationOptions } from './git-runtime-operation'
 
@@ -24,8 +29,13 @@ export type EditorGitSlice = {
 
   gitStatusByWorktree: Record<string, GitStatusEntry[]>
   gitStatusHeadByWorktree: Record<string, string>
+  gitRebaseIndexObservationByWorktree: Record<string, string | undefined>
+  /** The paused operation's run identity from the last status read; Abort is bound to it. */
+  gitOperationRunIdentityByWorktree: Record<string, string | null | undefined>
   // Why: set when status hit the entry limit; SCM shows "too many changes" and pauses polling. `{ limit }` when huge, else absent.
   gitStatusHugeByWorktree: Record<string, { limit: number }>
+  // Git's error from the latest failed status read; entries keep the last successful read.
+  gitStatusReadErrorByWorktree: Record<string, string>
   // Why: absent means "not known exact" (stale fork point, old server, capped listing); never fall back to a previous total.
   gitBranchLineTotalByWorktree: Record<string, GitBranchLineTotal | null>
   gitIgnoredPathsByWorktree: Record<string, string[]>
@@ -37,13 +47,9 @@ export type EditorGitSlice = {
   setConflictOperation: (worktreeId: string, operation: GitConflictOperation) => void
   remoteStatusesByWorktree: Record<string, GitUpstreamStatus>
   setUpstreamStatus: (worktreeId: string, status: GitUpstreamStatus) => void
-  // Why: refcount-backed busy flag; a bare boolean races across worktrees (A finishing re-enables B mid-flight). begin/end must be paired.
   isRemoteOperationActive: boolean
-  remoteOperationDepth: number
-  // Why: which remote op the user triggered, so the primary button mirrors its label+spinner; cleared at depth 0.
-  inFlightRemoteOpKind: RemoteOpKind | null
-  beginRemoteOperation: (kind?: RemoteOpKind) => void
-  endRemoteOperation: () => void
+  remoteOperations: { worktreeId: string; kind: RemoteOpKind }[]
+  beginRemoteOperation: (kind: RemoteOpKind, worktreeId: string) => () => void
   fetchUpstreamStatus: (
     worktreeId: string,
     worktreePath: string,
@@ -87,7 +93,7 @@ export type EditorGitSlice = {
     connectionId?: string,
     pushTarget?: GitPushTarget,
     options?: GitRuntimeOperationOptions
-  ) => Promise<void>
+  ) => Promise<RebaseFromBaseResult>
   fetchBranch: (
     worktreeId: string,
     worktreePath: string,
@@ -114,14 +120,18 @@ export type EditorGitSlice = {
 
   fileSearchStateByWorktree: Record<string, FileSearchWorktreeState>
   updateFileSearchState: (worktreeId: string, updates: Partial<FileSearchWorktreeState>) => void
-  seedFileSearchQuery: (worktreeId: string, query: string) => void
-  seedFileSearchIncludePattern: (worktreeId: string, includePattern: string) => void
   consumeFileSearchSeedRequest: (worktreeId: string, seedRequestId: number) => void
+  consumeFileSearchFocusRequest: (worktreeId: string, focusRequestId: number) => void
   toggleFileSearchCollapsedFile: (worktreeId: string, filePath: string) => void
   clearFileSearch: (worktreeId: string) => void
 
   pendingEditorReveal: PendingEditorReveal | null
   setPendingEditorReveal: (reveal: PendingEditorReveal | null) => void
+  /** A heading for the next rich or preview render of `fileId`; the line reveal reaches only Monaco. */
+  pendingMarkdownAnchor: PendingMarkdownAnchor | null
+  setPendingMarkdownAnchor: (pending: PendingMarkdownAnchor) => void
+  /** Clear `pending` once a surface used it, unless a newer link already replaced it. */
+  consumePendingMarkdownAnchor: (pending: PendingMarkdownAnchor) => void
   pendingEditorFocusRequest: PendingEditorFocusRequest | null
   consumeEditorFocusRequest: (token: number) => void
 

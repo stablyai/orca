@@ -1,0 +1,320 @@
+import type { AgentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
+import type {
+  AgentSessionDispatchOutcome,
+  StructuredAgentSessionCommandRun
+} from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import type { JsonlRpcRecord } from '../../jsonl-rpc/peer'
+import { PiRpcCompaction } from './rpc-compaction'
+import { PiRpcContextUsage } from './rpc-context-usage'
+import { PiRpcMessages, piRpcSkippedEventNotice } from './rpc-messages'
+import { PiRpcPromptDelivery, piRpcFailureFact } from './prompts/rpc-prompt-delivery'
+import { PiRpcIdleCheck } from './rpc-idle-check'
+import { piRpcRetryActivity, piRpcRetryFailure } from './rpc-retry-activity'
+import { piRpcSkippedEvent, type PiRpcMessage } from './rpc-protocol'
+import { placePiRpcIdleRows, showPiRpcIdleRows } from './rpc-idle-rows'
+import type { PiRpcTurnDeps } from './rpc-session-contracts'
+import { interpretReplayedPiPromptReply, piTurnEndEvents } from './relay/pi-relay-reattach'
+
+/** Prompt replies can be idless and arrive after dialogs; they have no elapsed-time deadline. */
+export class PiRpcTurns {
+  readonly context = new PiRpcContextUsage()
+  private readonly messages: PiRpcMessages
+  private readonly delivery: PiRpcPromptDelivery
+  private readonly idleCheck: PiRpcIdleCheck
+  private revision = 0
+  private turn = 0
+  private active?: string
+  private settling = false
+  private turnSettling = false
+  readonly compaction = new PiRpcCompaction(this.context)
+  private stopped = false
+  private ended = false
+  private adopted?: 'idle' | 'ended'
+  private failure?: AgentSessionFailureFact
+  private opening = false
+
+  constructor(private readonly deps: PiRpcTurnDeps) {
+    this.messages = new PiRpcMessages(deps.generation, this.context)
+    this.idleCheck = new PiRpcIdleCheck({
+      request: () => deps.request('get_state'),
+      prepareObservation: deps.prepareStateObservation,
+      current: (revision) =>
+        !this.ended && this.settling && !this.compaction.running && revision === this.revision,
+      settled: (state) => {
+        this.deps.lane.apply(this.context.setModel(state.model ?? undefined, Date.now()))
+        this.finish()
+      },
+      failed: deps.failed
+    })
+    this.delivery = new PiRpcPromptDelivery({
+      send: (frame) =>
+        deps.send({ ...frame, streamingBehavior: this.working ? 'steer' : 'followUp' }),
+      settled: deps.settled,
+      failed: deps.failed,
+      accepted: (id, at, held) => {
+        deps.accepting?.(id, this.opening)
+        this.open(at)
+        this.deps.lane.apply([{ type: 'input.accepted', clientMessageId: id, requestedAt: at }])
+        this.deps.lane.apply(held)
+      },
+      commandOnly: () => {
+        this.awaitingRunTrigger = false
+        this.commandCompleted()
+      },
+      rejectedAfterAcceptance: (fact) => {
+        this.failure = fact
+      },
+      beforeWrite: () => this.touch(),
+      refused: (held) => {
+        showPiRpcIdleRows(held, deps)
+        if (this.active) {
+          this.settling = true
+          this.turnSettling = false
+          this.idleCheck.schedule(this.revision)
+        }
+      }
+    })
+  }
+
+  get settlingTurn(): boolean {
+    return this.settling && this.turnSettling
+  }
+
+  get holdsDispatch(): boolean {
+    return this.delivery.holdsDispatch
+  }
+  get working(): boolean {
+    return this.active !== undefined
+  }
+  get activity(): number {
+    return this.revision
+  }
+
+  async submit(
+    id: string,
+    at: number,
+    frame: JsonlRpcRecord,
+    before?: () => Promise<void>
+  ): Promise<AgentSessionDispatchOutcome> {
+    if (this.ended) {
+      throw new Error('Pi session ended before dispatch')
+    }
+    return this.delivery.submit(id, at, frame, before)
+  }
+
+  receive(frame: JsonlRpcRecord): void {
+    if (this.ended) {
+      return
+    }
+    const at = Date.now()
+    switch (frame.type) {
+      case 'response':
+        if (frame.command === 'prompt') {
+          if (this.delivery.hasPendingAcknowledgement || !this.deps.reattached) {
+            this.delivery.reply(frame)
+          } else {
+            const replayed = this.active ? interpretReplayedPiPromptReply(frame) : null
+            if (replayed) {
+              this.failure = replayed.failure ?? this.failure
+              this.commandCompleted()
+            }
+          }
+        }
+        return
+      case 'agent_start': {
+        // A run Pi starts while idle (an extension wake) opens with its own prompt.
+        const idle = !this.active
+        this.adopted = undefined
+        this.touch()
+        this.open(at)
+        // From idle, the send this run takes opened the turn; it joined none.
+        this.opening = idle
+        this.awaitingRunTrigger = this.delivery.consumeNext() || idle
+        this.opening = false
+        return
+      }
+      case 'message_start':
+      case 'message_update':
+      case 'message_end': {
+        const { message, events } = this.messages.message(frame, at)
+        if (!this.active && message?.role === 'custom') {
+          placePiRpcIdleRows(events, this.delivery, this.deps)
+          return
+        }
+        this.touch()
+        if (message && frame.type === 'message_end') {
+          this.messageEnded(message)
+        }
+        this.deps.lane.apply(events)
+        return
+      }
+      case 'tool_execution_start':
+      case 'tool_execution_update':
+      case 'tool_execution_end':
+        this.touch()
+        this.deps.lane.apply(this.messages.tool(frame))
+        return
+      case 'turn_end':
+        this.refreshUsage()
+        break
+      case 'agent_end':
+        if (this.active && this.adopted === 'idle' && !this.deps.endedReplay) {
+          this.commandCompleted()
+        }
+        break
+      case 'agent_settled':
+        this.commandCompleted()
+        return
+      case 'compaction_start':
+      case 'auto_compaction_start':
+        this.revision++
+        this.deps.lane.apply(this.compaction.start())
+        return
+      case 'compaction_end':
+      case 'auto_compaction_end':
+        this.deps.lane.apply(this.compaction.end(frame))
+        if (frame.willRetry === true) {
+          this.failure = undefined
+        }
+        this.refreshUsage()
+        if (this.settling) {
+          this.idleCheck.schedule(this.revision)
+        }
+        return
+      case 'auto_retry_start':
+        this.touch()
+        this.deps.lane.apply([piRpcRetryActivity(frame)])
+        return
+      case 'auto_retry_end':
+        this.deps.lane.apply([piRpcRetryActivity(frame)])
+        this.failure = piRpcRetryFailure(frame)
+        break
+    }
+  }
+
+  /** Settlement rides on the small agent_settled; a skipped event still applies its head. */
+  skipped(type: string, prefix: string): void {
+    const { head, contentLost } = piRpcSkippedEvent(type, prefix)
+    if (head) {
+      this.receive(head)
+    }
+    if (contentLost && this.active && !this.ended) {
+      this.deps.lane.apply([piRpcSkippedEventNotice(this.active)])
+    }
+  }
+
+  stop(): void {
+    this.stopped = true
+  }
+
+  beginCommand(command: StructuredAgentSessionCommandRun): void {
+    if (this.active) {
+      throw new Error('Pi is still working')
+    }
+    this.deps.lane.beginCommand(command)
+    this.markAdopted(command.turnId)
+  }
+
+  markAdopted(turnId: string, mode?: 'idle' | 'ended'): string {
+    this.active = turnId
+    this.failure = undefined
+    this.stopped = false
+    this.adopted = mode
+    this.revision++
+    return turnId
+  }
+
+  interruptAdopted(turn: string): void {
+    if (!this.ended && this.active === turn && this.adopted === 'idle' && !this.settling) {
+      this.finish(true)
+    }
+  }
+
+  commandCompleted(): void {
+    if (this.deps.endedReplay) {
+      this.finish()
+      return
+    }
+    this.settling = this.turnSettling = true
+    this.idleCheck.schedule(this.revision)
+  }
+
+  commandRejected(): void {
+    if (this.active) {
+      this.deps.lane.forgetCommand(this.active)
+    }
+    this.active = undefined
+    this.settling = false
+    this.revision++
+  }
+
+  end(): void {
+    this.ended = true
+    this.revision++
+    this.idleCheck.dispose()
+    this.delivery.end()
+    this.compaction.release()
+  }
+
+  private awaitingRunTrigger = false
+  private open(at: number): void {
+    if (this.active) {
+      return
+    }
+    this.active = `run:${this.deps.generation}:${++this.turn}`
+    this.failure = undefined
+    this.stopped = false
+    this.deps.lane.apply([{ type: 'turn.open', turn: this.active, at }])
+  }
+
+  private finish(interruptedUnknown = false): void {
+    if (!this.active) {
+      this.settling = false
+      return
+    }
+    this.deps.lane.apply(
+      interruptedUnknown
+        ? [{ type: 'turn.end', at: Date.now(), state: 'interrupted' }]
+        : piTurnEndEvents(this.active, this.stopped, this.failure)
+    )
+    this.active = this.adopted = undefined
+    this.settling = false
+    this.messages.reset()
+    this.deps.idle()
+    this.deps.claimHistory?.()
+  }
+
+  private messageEnded({ role, stopReason, errorMessage }: PiRpcMessage): void {
+    if (role !== 'system') {
+      // A run's first message is the prompt that started it; later user echoes consume queued inputs.
+      if (role === 'user' && !this.awaitingRunTrigger) {
+        this.delivery.consumeNext()
+      }
+      this.awaitingRunTrigger = false
+    }
+    if (role === 'assistant') {
+      this.failure =
+        stopReason === 'error'
+          ? piRpcFailureFact(errorMessage || 'Pi request failed', 'providerResponseFailed')
+          : undefined
+    }
+  }
+
+  private refreshUsage(): void {
+    if (this.deps.endedReplay) {
+      return
+    }
+    void this.deps
+      .request('get_session_stats')
+      .then((value) => {
+        if (!this.ended) {
+          this.deps.lane.apply(this.context.stats(value, Date.now()))
+        }
+      })
+      .catch((error: unknown) => this.deps.diagnostic?.(error))
+  }
+  private touch(): void {
+    this.revision++
+    this.settling = false
+  }
+}

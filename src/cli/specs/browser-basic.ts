@@ -1,7 +1,9 @@
-import type { CommandSpec } from '../args'
-import { GLOBAL_FLAGS } from '../args'
+import type { CommandSpec } from '../discovery/command-spec'
+import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { withBrowserPageTarget } from './browser-page-target'
+import { BROWSER_WAIT_DEFAULT_TIMEOUT_MS } from '../../shared/browser/automation/browser-wait-timeout'
 
-export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = [
+export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarget([
   {
     path: ['browser', 'identity', 'get'],
     summary: 'Show the browser identity configured on this Orca host',
@@ -11,39 +13,67 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['browser', 'identity', 'set'],
-    summary: 'Choose the browser identity for every page on this Orca host',
+    summary: 'Choose the browser identity for pages this Orca host renders',
     usage: 'orca browser identity set --mode <clean|native> [--reset] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'mode', 'reset']
+    allowedFlags: [...GLOBAL_FLAGS, 'mode', 'reset'],
+    booleanFlags: ['reset'],
+    notes: ["Pages a paired desktop renders for this host use that desktop's identity."]
   },
   {
     path: ['open-url'],
     summary: 'Open a URL on the paired client that hosts this terminal',
     usage: 'orca open-url --url <url> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'url', 'worktree']
+    allowedFlags: [...GLOBAL_FLAGS, 'url', 'worktree'],
+    notes: ['`orca <http(s) url>` is shorthand, so headless terminals can use orca as BROWSER.']
   },
   {
     path: ['snapshot'],
     summary: 'Capture an accessibility snapshot of the active browser tab',
-    usage: 'orca snapshot [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'worktree']
+    usage:
+      'orca snapshot [--interactive] [--compact] [--depth <n>] [--selector <css>] [--urls] [--delta | --full] [--worktree <selector>] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'interactive',
+      'compact',
+      'depth',
+      'selector',
+      'urls',
+      'delta',
+      'full',
+      'worktree'
+    ],
+    notes: [
+      'Without flags the snapshot is the whole accessibility tree, including page text.',
+      'Each page keeps one --delta baseline: a navigation, a large change or different flags return the whole tree again and replace it.'
+    ]
   },
   {
     path: ['screenshot'],
-    summary: 'Capture a viewport screenshot of the active browser tab',
-    usage: 'orca screenshot [--format <png|jpeg>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'format', 'worktree']
+    summary: 'Save a viewport screenshot of the active browser tab and print its path',
+    usage:
+      'orca screenshot [--format <png|jpeg>] [--if-changed] [--annotate] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'format', 'if-changed', 'annotate', 'worktree'],
+    notes: [
+      "In Orca's desktop browser the image is in CSS pixels, so its x/y match page coordinates for `orca mouse`."
+    ]
   },
   {
     path: ['click'],
-    summary: 'Click a browser element by ref',
-    usage: 'orca click --element <ref> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'element', 'worktree']
+    summary: 'Click a browser element by ref or CSS/XPath selector',
+    usage:
+      'orca click (--element <ref|selector> | --selector <css|xpath>) [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'element', 'selector', 'worktree'],
+    notes: [
+      'Dispatches a trusted browser click, including when targeting an element with --selector.'
+    ]
   },
   {
     path: ['fill'],
-    summary: 'Clear and fill a browser input by ref',
-    usage: 'orca fill --element <ref> --value <text> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'element', 'value', 'worktree']
+    summary: 'Clear and fill a browser input by ref or CSS/XPath selector',
+    usage:
+      'orca fill (--element <ref|selector> | --selector <css|xpath>) (--value <text> | --value-stdin) [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'element', 'selector', 'value', 'value-stdin', 'worktree'],
+    notes: ['--value-stdin drops one trailing newline and rejects empty input.']
   },
   {
     path: ['type'],
@@ -53,9 +83,10 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['select'],
-    summary: 'Select a dropdown option by ref',
-    usage: 'orca select --element <ref> --value <value> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'element', 'value', 'worktree']
+    summary: 'Select a dropdown option by ref or CSS/XPath selector',
+    usage:
+      'orca select (--element <ref|selector> | --selector <css|xpath>) --value <value> [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'element', 'selector', 'value', 'worktree']
   },
   {
     path: ['scroll'],
@@ -102,37 +133,45 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = [
       'fn',
       'state',
       'worktree'
+    ],
+    notes: [
+      `With a condition, --timeout is how long to wait for it (default ${BROWSER_WAIT_DEFAULT_TIMEOUT_MS} ms). Without one, --timeout is a plain pause.`
     ]
   },
   {
     path: ['check'],
-    summary: 'Check a checkbox/radio by ref',
-    usage: 'orca check --element <ref> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'element', 'worktree']
+    summary: 'Check a checkbox/radio by ref or CSS/XPath selector',
+    usage:
+      'orca check (--element <ref|selector> | --selector <css|xpath>) [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'element', 'selector', 'worktree']
   },
   {
     path: ['uncheck'],
-    summary: 'Uncheck a checkbox/radio by ref',
-    usage: 'orca uncheck --element <ref> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'element', 'worktree']
+    summary: 'Uncheck a checkbox/radio by ref or CSS/XPath selector',
+    usage:
+      'orca uncheck (--element <ref|selector> | --selector <css|xpath>) [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'element', 'selector', 'worktree']
   },
   {
     path: ['focus'],
-    summary: 'Focus a browser element by ref',
-    usage: 'orca focus --element <ref> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'element', 'worktree']
+    summary: 'Focus a browser element by ref or CSS/XPath selector',
+    usage:
+      'orca focus (--element <ref|selector> | --selector <css|xpath>) [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'element', 'selector', 'worktree']
   },
   {
     path: ['clear'],
-    summary: 'Clear an input element by ref',
-    usage: 'orca clear --element <ref> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'element', 'worktree']
+    summary: 'Clear an input element by ref or CSS/XPath selector',
+    usage:
+      'orca clear (--element <ref|selector> | --selector <css|xpath>) [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'element', 'selector', 'worktree']
   },
   {
     path: ['select-all'],
-    summary: 'Select all text in an input by ref',
-    usage: 'orca select-all --element <ref> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'element', 'worktree']
+    summary: 'Select all text in an input by ref or CSS/XPath selector',
+    usage:
+      'orca select-all (--element <ref|selector> | --selector <css|xpath>) [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'element', 'selector', 'worktree']
   },
   {
     path: ['keypress'],
@@ -148,38 +187,49 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['full-screenshot'],
-    summary: 'Capture a full-page screenshot (beyond viewport)',
+    summary: 'Save a full-page screenshot (beyond viewport) and print its path',
     usage: 'orca full-screenshot [--format <png|jpeg>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'format', 'worktree']
   },
   {
     path: ['hover'],
-    summary: 'Hover over a browser element by ref',
-    usage: 'orca hover --element <ref> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'element', 'worktree']
+    summary: 'Hover over a browser element by ref or CSS/XPath selector',
+    usage:
+      'orca hover (--element <ref|selector> | --selector <css|xpath>) [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'element', 'selector', 'worktree']
   },
   {
     path: ['drag'],
     summary: 'Drag from one element to another',
-    usage: 'orca drag --from <ref> --to <ref> [--worktree <selector>] [--json]',
+    usage: 'orca drag --from <ref|selector> --to <ref|selector> [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'from', 'to', 'worktree']
   },
   {
     path: ['upload'],
-    summary: 'Upload files to a file input element',
-    usage: 'orca upload --element <ref> --files <path,...> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'element', 'files', 'worktree']
+    summary: 'Upload files to a file input, or to the one a picker button opens',
+    usage:
+      'orca upload (--element <ref|selector> | --selector <css|xpath>) --files <path,...> [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'element', 'selector', 'files', 'worktree']
   },
   {
     path: ['tab', 'list'],
     summary: 'List open browser tabs',
     usage: 'orca tab list [--worktree <selector|all>] [--show-profile] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'show-profile']
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'show-profile'],
+    notes: [
+      'Without --worktree, lists the current worktree, or every worktree when none resolves. Pass --worktree all to list every worktree.'
+    ]
   },
   {
     path: ['tab', 'show'],
     summary: 'Show one browser tab by page id',
     usage: 'orca tab show --page <id> [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'page', 'worktree']
+  },
+  {
+    path: ['tab', 'annotations'],
+    summary: "Show the notes the user left on a browser tab and hasn't sent yet",
+    usage: 'orca tab annotations [--page <id>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'page', 'worktree']
   },
   {
@@ -197,51 +247,13 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['tab', 'create'],
     summary: 'Create a new browser tab in the current worktree',
-    usage: 'orca tab create [--url <url>] [--worktree <selector>] [--profile <id>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'url', 'worktree', 'profile']
-  },
-  {
-    path: ['tab', 'profile', 'list'],
-    summary: 'List browser session profiles available to browser tabs',
-    usage: 'orca tab profile list [--json]',
-    allowedFlags: [...GLOBAL_FLAGS]
-  },
-  {
-    path: ['tab', 'profile', 'create'],
-    summary: 'Create a browser session profile for browser tabs',
-    usage: 'orca tab profile create --label <name> [--scope <isolated|imported>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'label', 'scope']
-  },
-  {
-    path: ['tab', 'profile', 'delete'],
-    destructive: true,
-    summary: 'Delete a browser session profile used by browser tabs',
-    usage: 'orca tab profile delete --profile <id> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'profile']
-  },
-  {
-    path: ['tab', 'profile', 'set'],
-    summary: 'Switch a browser tab to a different browser profile',
-    usage: 'orca tab profile set (--page <id> | --worktree <selector>) --profile <id> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'profile', 'page', 'worktree']
-  },
-  {
-    path: ['tab', 'profile', 'show'],
-    summary: 'Show the browser profile bound to a tab',
-    usage: 'orca tab profile show --page <id> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'page', 'worktree']
-  },
-  {
-    path: ['tab', 'profile', 'use-default'],
-    summary: 'Switch a browser tab back to the default browser profile',
-    usage: 'orca tab profile use-default --page <id> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'page', 'worktree']
-  },
-  {
-    path: ['tab', 'profile', 'clone'],
-    summary: 'Clone a browser tab into a different browser profile',
-    usage: 'orca tab profile clone --profile <id> [--page <id>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'profile', 'page', 'worktree']
+    usage:
+      'orca tab create [--url <url>] [--worktree <selector>] [--profile <id>] [--split <right|left|down|up>] [--headless] [--focus] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'url', 'worktree', 'profile', 'split', 'headless', 'focus'],
+    booleanFlags: ['headless'],
+    notes: [
+      "The tab opens behind the visible one; --focus shows it in its worktree without switching worktrees. On a Linux server, WSL or SSH host, the tab opens on the Orca desktop that shows that host's tabs, and the command fails when none can. --headless opens it in the host's own headless browser instead, which no desktop or phone shows."
+    ]
   },
   {
     path: ['tab', 'close'],
@@ -256,4 +268,4 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca exec --command "<agent-browser command>" [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'command', 'worktree']
   }
-]
+])

@@ -1,36 +1,35 @@
-import { OrcaRuntimeWithApplyTrackedPtyTitle } from './terminal-title-observation'
-import type {
-  RuntimePtyTitleTrackerEntry,
-  RuntimePtyWorktreeRecord
-} from '../../runtime-terminal-state-records'
-import { createCommandCodeOutputStatusDetector } from '../../../../shared/command-code-output-status'
-import { extractLastOsc7Uri, extractOscScanTail } from '../../../daemon/osc7-uri-extraction'
-import { parseFileUriPathParts } from '../../../daemon/osc7-file-uri'
+import { RuntimeCommandCodeCompletion } from './terminal-command-code-completion'
+
+import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+
+import {
+  OSC7_PREFIX,
+  extractLastOsc7Uri,
+  extractOscScanTail,
+  osc7ScanTailMayContinue
+} from '../../../daemon/emulation/osc7-uri-extraction'
+import { createTrailingMarkerPrefixFinder } from '../../../../shared/terminal/output/trailing-marker-prefix'
+import { parseFileUriPathParts } from '../../../daemon/emulation/osc7-file-uri'
+import { extractUncShareHost } from '../../../../shared/file-access/unc-host'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
-import { isWindowsAbsolutePathLike } from '../../../../shared/cross-platform-path'
-import type { ProcessedAgentStatusChunk } from '../../../../shared/agent-status-osc'
-import { mapExplicitAgentStateToRuntimeTerminalStatus } from '../../runtime-worktree-status-projection'
-import type { RuntimeTerminalAgentStatusEvent } from '../../runtime-terminal-contracts'
+import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
+import type { ProcessedAgentStatusChunk } from '../../../../shared/agent-status/transport/agent-status-osc'
+import { mapExplicitAgentStateToRuntimeTerminalStatus } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import { programStatusStateOutlivesProgram } from '../../../../shared/program-status/protocol'
-import type { ParsedAgentStatusPayload } from '../../../../shared/agent-status-types'
-import { isAgentStatusHeldOpenByChildWork } from '../../../../shared/agent-lead-status-fold'
-import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status-freshness'
+import type { ParsedAgentStatusPayload } from '../../../../shared/agent-status/contracts/agent-status-types'
+import { isAgentStatusHeldOpenByChildWork } from '../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
+import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
 import { lapsedProgramStatusChildHold } from '../../../../shared/program-status/agent-status-projector'
 
 // Why: programs report only changes, so a long `working` renews its row inside AGENT_STATUS_STALE_AFTER_MS.
 const PROGRAM_STATUS_LEASE_RENEWAL_MS = 10 * 60 * 1000
 // Why: the last renewal tick before the row would decay settles an unrefreshed child hold.
+// A Pi hook row still listing live children outranks this settle (see programStatusHookYieldEndsAt).
 const PROGRAM_STATUS_CHILD_HOLD_LAPSE_MS =
   AGENT_STATUS_STALE_AFTER_MS - PROGRAM_STATUS_LEASE_RENEWAL_MS
+const findOsc7PrefixCarry = createTrailingMarkerPrefixFinder(OSC7_PREFIX)
 
-type TerminalAgentStatusTarget = Pick<
-  RuntimeTerminalAgentStatusEvent,
-  'source' | 'paneKey' | 'tabId' | 'worktreeId' | 'connectionId' | 'terminalHandle'
->
-
-export abstract class OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector extends OrcaRuntimeWithApplyTrackedPtyTitle {
-  abstract getAgentStatusTerminalHandleForPaneKey(paneKey: string): string | undefined
-
+export abstract class OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector extends RuntimeCommandCodeCompletion {
   /** Each live OSC 7501 program's latest row payload; renewed while its PTY keeps a live facet. */
   private readonly liveProgramStatusPayloadByPtyId = new Map<
     string,
@@ -38,26 +37,22 @@ export abstract class OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector
   >()
   private programStatusLeaseTimer: ReturnType<typeof setInterval> | null = null
 
-  protected createTerminalSideEffectCommandCodeDetector(
-    ptyId: string
-  ): NonNullable<RuntimePtyTitleTrackerEntry['commandCodeDetector']> {
-    return createCommandCodeOutputStatusDetector({
-      startupCommand: this.terminalSpawnCommandsByPtyId.get(ptyId) ?? null,
-      onWorking: (prompt) => {
-        this.recordTerminalSideEffectFact(ptyId, { kind: 'command-code-working', prompt })
-      },
-      onDone: (prompt) => {
-        this.recordTerminalSideEffectFact(ptyId, { kind: 'command-code-done', prompt })
-      }
-    })
-  }
-
   protected extractLastOsc7CwdForPty(
     ptyId: string,
     data: string
   ): { path: string; hostname: string } | null {
-    const previousTail = this.osc7ScanTailByPtyId.get(ptyId)
-    if (!previousTail && !data.includes('\x1b]7;')) {
+    let previousTail = this.osc7ScanTailByPtyId.get(ptyId)
+    if (previousTail && !osc7ScanTailMayContinue(previousTail, data)) {
+      // A dead introducer fragment holds no report; drop it so this chunk keeps the fast path.
+      this.osc7ScanTailByPtyId.delete(ptyId)
+      previousTail = undefined
+    }
+    if (!previousTail && !data.includes(OSC7_PREFIX)) {
+      // Carry a split introducer so the next chunk can complete the report.
+      const prefixFragment = findOsc7PrefixCarry(data)
+      if (prefixFragment) {
+        this.osc7ScanTailByPtyId.set(ptyId, prefixFragment)
+      }
       return null
     }
     const input = `${previousTail ?? ''}${data}`
@@ -70,13 +65,17 @@ export abstract class OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector
     const uri = extractLastOsc7Uri(input)
     const pty = this.ptysById.get(ptyId)
     const pathFlavor = this.pathFlavorForPty(pty)
+    const worktreePath = pty?.worktreeId
+      ? splitWorktreeIdForFilesystem(pty.worktreeId)?.worktreePath
+      : undefined
     return uri
       ? parseFileUriPathParts(uri, {
           pathFlavor,
           remotePosixAuthority: !!pty?.connectionId && pathFlavor !== 'win32',
           wslDistro: pty?.connectionId
             ? undefined
-            : (this.wslDistroByPtyId.get(ptyId) ?? pty?.wslDistro ?? undefined)
+            : (this.wslDistroByPtyId.get(ptyId) ?? pty?.wslDistro ?? undefined),
+          uncHost: worktreePath ? extractUncShareHost(worktreePath) : undefined
         })
       : null
   }
@@ -116,6 +115,9 @@ export abstract class OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector
     provenance?:
       | { origin: 'process'; yieldsToHookSince: number }
       | { renewsProgramStatusLease: true }
+      | { lapsesProgramStatusChildHold: true },
+    /** False for rows projected from the screen: they are not the agent's own prompt state. */
+    recordsPromptLifecycle = true
   ): void {
     const facet = chunk.programStatusFacet
     if (chunk.payloads.length === 0 && facet === undefined) {
@@ -150,10 +152,12 @@ export abstract class OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector
       }
       // Why not gated on a listener: the prompt lifecycle is main's own state, read by
       // terminal waits that run with no status consumer attached.
-      this.recordAgentPromptLifecycleState(
-        ptyId,
-        mapExplicitAgentStateToRuntimeTerminalStatus(payload.state)
-      )
+      if (recordsPromptLifecycle) {
+        this.recordAgentPromptLifecycleState(
+          ptyId,
+          mapExplicitAgentStateToRuntimeTerminalStatus(payload.state)
+        )
+      }
       for (const target of targets) {
         if (!this.onTerminalAgentStatus) {
           continue
@@ -205,6 +209,13 @@ export abstract class OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector
       }
       // A child-held row outlives its done root's facet until children report or the hold lapses.
       if (isAgentStatusHeldOpenByChildWork(payload)) {
+        if (
+          this.intentionalPtyStops
+            .claimExit(ptyId, this.ptysById.get(ptyId)?.incarnationId)
+            .includes('reversible')
+        ) {
+          continue
+        }
         const lapsed = lapsedProgramStatusChildHold(
           payload,
           trackedAt,
@@ -212,10 +223,11 @@ export abstract class OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector
           PROGRAM_STATUS_CHILD_HOLD_LAPSE_MS
         )
         if (lapsed) {
-          this.emitTerminalAgentStatusEvents(ptyId, {
-            payloads: [lapsed],
-            programStatusPayloads: new Set([lapsed])
-          })
+          this.emitTerminalAgentStatusEvents(
+            ptyId,
+            { payloads: [lapsed], programStatusPayloads: new Set([lapsed]) },
+            { lapsesProgramStatusChildHold: true }
+          )
         }
         continue
       }
@@ -251,43 +263,5 @@ export abstract class OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector
     if (this.liveProgramStatusFacetPtyIds.has(ptyId)) {
       this.emitTerminalAgentStatusEvents(ptyId, { payloads: [], programStatusFacet: null })
     }
-  }
-
-  /** The panes a PTY's in-band status belongs to: its mounted leaves, else its own pane record. */
-  private resolveTerminalAgentStatusTargets(ptyId: string): TerminalAgentStatusTarget[] {
-    const targets = new Map<string, TerminalAgentStatusTarget>()
-    const pty = this.ptysById.get(ptyId)
-    const connectionId = pty?.connectionId ?? null
-    for (const leaf of this.getLeavesForPty(ptyId)) {
-      const paneKey = this.makeRuntimePaneKey(leaf)
-      targets.set(paneKey, {
-        source: 'mounted-leaf',
-        paneKey,
-        tabId: leaf.tabId,
-        worktreeId: leaf.worktreeId,
-        connectionId
-      })
-    }
-    const recorded = targets.size === 0 && pty ? this.paneOfPty(pty) : null
-    if (pty && recorded?.paneKey) {
-      targets.set(recorded.paneKey, {
-        source: 'pty-record',
-        paneKey: recorded.paneKey,
-        tabId: recorded.tabId ?? undefined,
-        worktreeId: pty.worktreeId,
-        connectionId
-      })
-    }
-    // Why once per chunk and not per payload: the same lookup the renderer-facing IPC boundary
-    // runs, and it is the pane's only durable join back to its terminal once the pane key moves.
-    if (this.onTerminalAgentStatus) {
-      for (const target of targets.values()) {
-        const terminalHandle = this.getAgentStatusTerminalHandleForPaneKey(target.paneKey)
-        if (terminalHandle) {
-          target.terminalHandle = terminalHandle
-        }
-      }
-    }
-    return [...targets.values()]
   }
 }

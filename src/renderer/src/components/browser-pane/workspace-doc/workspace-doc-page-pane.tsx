@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
 import { getRelativePathInsideRoot } from '@/lib/path'
-import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/worktree-runtime-owner'
+import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { useAppStore } from '@/store'
 import { HtmlDocPreview } from './HtmlDocPreview'
-import type { BrowserPage } from '../../../../../shared/browser-workspace-types'
+import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 
 /** Document previews replace the whole URL pane because document state supplies chrome, history and identity. */
 export function WorkspaceDocPagePane({
@@ -26,10 +26,13 @@ export function WorkspaceDocPagePane({
     [filePath, worktreeRoot]
   )
   // Retained previews can sit behind terminals/editors; only the reader’s active surface may take guest focus.
+  // Why the page's workspace: a folder pane can show an attached worktree's file, and the
+  // selection is recorded where the tab lives, not where the document is read from.
+  const placementWorkspaceId = page.worktreeId
   const isReaderSurface = useAppStore(
     (store) =>
-      store.activeTabTypeByWorktree[worktreeId] === 'browser' &&
-      store.activeBrowserTabIdByWorktree[worktreeId] === page.workspaceId
+      store.activeTabTypeByWorktree[placementWorkspaceId] === 'browser' &&
+      store.activeBrowserTabIdByWorktree[placementWorkspaceId] === page.workspaceId
   )
 
   if (!docLocation) {
@@ -38,11 +41,12 @@ export function WorkspaceDocPagePane({
 
   return (
     // Retain inactive guests, scroll position and in-flight grabs, matching URL panes.
-    <div className="absolute inset-0 flex min-h-0 flex-col" hidden={!isActive}>
+    <div className="absolute inset-0 z-10 isolate flex min-h-0 flex-col" hidden={!isActive}>
       <HtmlDocPreview
         isActive={isActive}
         holdsGuestFocus={isActive && isReaderSurface}
         previewId={page.id}
+        browserWorkspaceId={page.workspaceId}
         filePath={filePath}
         relativePath={relativePath}
         worktreeId={worktreeId}

@@ -1,12 +1,18 @@
+import { readTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import {
+  getPtyEffectiveShell,
   isNativeWindowsLocalPtySpawn,
   markNativeWindowsConptyPty
-} from '../../../runtime/terminal-model-query-authority'
+} from '../../../runtime/terminal/output/terminal-model-query-authority'
 import { registerPty } from '../../../memory/pty-registry'
-import { createTerminalSessionStateSaveFailureMessage } from '../../../../shared/terminal-session-state-save-failure'
-import { makePaneKey } from '../../../../shared/stable-pane-id'
-import type { StablePaneSpawnContext, StablePaneOwner } from './stable-owner'
-import { persistAdmittedStablePaneBinding } from './stable-owner'
+import { createTerminalSessionStateSaveFailureMessage } from '../../../../shared/workspace-session/terminal-session-state-save-failure'
+import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+
+import {
+  type StablePaneSpawnContext,
+  type StablePaneOwner,
+  persistAdmittedStablePaneBinding
+} from './stable-owner'
 import { attemptStablePaneAttach } from './stable-pane-attach'
 import { PaneOwnerContentionError } from './pane-spawn-operation'
 import { admitPtySpawnOwnership, registerPersistedPtySpawn } from './spawn-registration'
@@ -15,9 +21,11 @@ import {
   seedTerminalRestoreRecordsFromSpawnResult
 } from './agent-session-owners'
 import { seedHeadlessTerminalFromSpawnResult } from './terminal-spawn-restore'
-import { admitProviderReattachLaunchIdentity } from './launch-authority'
-import { ensureWslHookRelayForReattach } from '../../../agent-hooks/wsl-hook-relay-reattach'
-import { provenSpawnResponse } from '../spawn-outcome'
+import { admitProviderReattachLaunchIdentity, reattachLaunchBinding } from './launch-authority'
+import { ensureWslHookRelayForReattach } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-reattach'
+import { wslBridgePtyPresence } from '../../../agent-hooks/wsl-relay/wsl-bridge-pty-presence'
+import '../spawn/spawn-outcome'
+import { provenSpawnResponse } from '../../../../shared/terminal/pty/lifecycle/terminal-spawn-response'
 import { ptySizes } from '../delivery/visibility-state'
 import {
   resolveCommittedPtySize,
@@ -69,6 +77,9 @@ export async function completePaneAdoption(
     assertSpawnReplyWasLive(result)
     runtime?.assertPtyRegistrationAllowed?.(result.id, result.incarnationId)
     const beforeReconcile = runtime?.getPtyOutputSequence?.(result.id) ?? 0
+    const continuedSnapshotSeq = result.providerSequence
+      ? runtime?.resolveProviderSnapshotSequence?.(result.id, result.providerSequence, beforeAttach)
+      : undefined
     const snapshotSeq = result.providerSequence
       ? runtime?.synchronizePtyOutputSequenceFromProvider?.(
           result.id,
@@ -77,6 +88,9 @@ export async function completePaneAdoption(
         )
       : undefined
     ensureWslHookRelayForReattach(result, args.connectionId)
+    if (result.wslDistro && !args.connectionId) {
+      wslBridgePtyPresence.noteLive(result.id, result.wslDistro)
+    }
     runtime?.preparePtyExecutionContext?.(result.id, result.wslDistro ?? null, {
       preserveExisting: result.wslDistro === undefined
     })
@@ -119,6 +133,7 @@ export async function completePaneAdoption(
       runtime,
       args.store,
       claim,
+      { ...result, isReattach: true },
       result.id,
       args.worktreeId,
       args.connectionId ?? null,
@@ -127,13 +142,26 @@ export async function completePaneAdoption(
         leafId: owner.leafId,
         ...(terminalHandle ? { terminalHandle } : {}),
         ...(result.incarnationId ? { incarnationId: result.incarnationId } : {}),
-        providerReattachLaunchIdentity: admitProviderReattachLaunchIdentity(result) ?? undefined
+        providerReattachLaunchIdentity: admitProviderReattachLaunchIdentity(result) ?? undefined,
+        ...reattachLaunchBinding({ ...result, isReattach: true })
       }
     )
-    const response = provenSpawnResponse(
-      result,
-      beforeReconcile <= beforeAttach ? snapshotSeq : undefined
-    )
+    const cachedShell = getPtyEffectiveShell(result.id)
+    const effectiveShellOverride = !args.connectionId
+      ? result.wslDistro
+        ? 'wsl.exe'
+        : result.wslDistro === null
+          ? cachedShell && !/(?:^|[/\\])wsl(?:\.exe)?$/i.test(cachedShell)
+            ? cachedShell
+            : undefined
+          : cachedShell
+      : undefined
+    const provedSnapshotSeq =
+      continuedSnapshotSeq ?? (beforeReconcile <= beforeAttach ? snapshotSeq : undefined)
+    const response = {
+      ...provenSpawnResponse(result, provedSnapshotSeq),
+      ...(effectiveShellOverride ? { effectiveShellOverride } : {})
+    }
     if (rejected) {
       try {
         await rejected
@@ -143,7 +171,11 @@ export async function completePaneAdoption(
         }
         return {
           result: response,
-          outcome: { kind: 'registration-exited' as const, result: response },
+          outcome: {
+            kind: 'registration-exited' as const,
+            result: response,
+            terminalStartFailure: readTerminalStartFailure(error)
+          },
           owner,
           materialized: true as const
         }

@@ -1,23 +1,64 @@
-import type { RuntimeHeadlessTerminal } from '../../runtime-terminal-state-records'
-import { splitFreebuffScreenUpdates } from '../../../../shared/freebuff-screen-status'
+import type {
+  RuntimeHeadlessTerminal,
+  RuntimePtyWorktreeRecord
+} from '../records/runtime-terminal-state-records'
+import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { splitFreebuffScreenUpdates } from '../../../../shared/agent-status/output/freebuff-screen-status'
 import { OrcaRuntimeWithSerializeMainTerminalBuffer } from './terminal-buffer-operations'
-import { observeFreebuffTerminalStatus } from '../../freebuff-terminal-status'
+import { observeFreebuffTerminalStatus } from './freebuff-terminal-status'
+import type { PreScannedHeadlessTerminalChunk } from './pty-chunk-osc-title-prescan'
 import {
   observeCodexCapacityTerminalStatus,
   observeCodexReconnectFailure
-} from '../../codex-notice-terminal-status'
-import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../../shared/terminal-scrollback-policy'
+} from './codex-notice-terminal-status'
+import { TrustDialogStatusObserver } from './trust-dialog-status-observer'
+import type { LaunchedAgentForeground } from '../wait/launched-agent-foreground'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import {
   detectAgentStatusFromTitle,
   normalizeTerminalTitle
-} from '../../../../shared/agent-detection'
-import { shouldModelAnswerHiddenPtyQueries } from '../../terminal-model-query-authority'
-import { advancePartialEscapeTail } from '../../../../shared/terminal-partial-escape-tail'
+} from '../../../../shared/agent-status/title/agent-title-status'
+import { shouldModelAnswerHiddenPtyQueries } from './terminal-model-query-authority'
+import { advancePartialEscapeTail } from '../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
 
 export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends OrcaRuntimeWithSerializeMainTerminalBuffer {
   protected abstract getOrCreateHeadlessTerminal(ptyId: string): RuntimeHeadlessTerminal
-  protected abstract markPaneLiveTitlesDirty(): void
+  /** `ref` is the terminal whose title changed or the pane key whose start facts did. */
+  protected abstract markPaneLiveTitlesDirty(ref: string): void
   protected abstract settleLostAgentSession(ptyId: string): void
+  abstract readLaunchedAgentForeground(
+    ptyId: string,
+    agent: TuiAgent
+  ): Promise<LaunchedAgentForeground>
+
+  protected readonly trustDialogStatus = new TrustDialogStatusObserver({
+    getPaneAgent: (ptyId) => this.getPaneAgentForTuiIdle(ptyId),
+    refreshForegroundAgent: (ptyId) => this.ptyForegroundAgent.refresh(ptyId),
+    readLaunchedAgentForeground: (ptyId, agent) => this.readLaunchedAgentForeground(ptyId, agent),
+    getEmulator: (ptyId) =>
+      this.ptysById.has(ptyId) ? this.headlessTerminals.get(ptyId)?.emulator : undefined,
+    readStatus: (ptyId) => {
+      const pty = this.ptysById.get(ptyId)
+      return pty ? this.readPtyAgentStatusRow(ptyId, pty) : undefined
+    },
+    publish: (ptyId, payload) =>
+      this.emitTerminalAgentStatusEvents(
+        ptyId,
+        { cleanData: '', payloads: [payload], lastPayloadCleanOffset: null },
+        undefined,
+        false
+      )
+  })
+
+  /** Claims a startup-dialog card choice while the screen still reads as that card; a moved highlight, a new dialog or an earlier claim on this screen fails. */
+  claimStartupDialogChoice(ptyId: string, prompt: string): boolean {
+    const received = this.getPtyOutputSequence(ptyId)
+    // A model behind received output could vouch for a screen Claude has already changed.
+    return (
+      this.headlessTerminals.get(ptyId)?.outputSequence === received &&
+      this.trustDialogStatus.claimChoice(ptyId, prompt, received)
+    )
+  }
 
   // Create emulator state synchronously and chain renderer hydration first so concurrent live bytes cannot be overwritten by a late seed (docs/mobile-prefer-renderer-scrollback.md).
   maybeHydrateHeadlessFromRenderer(ptyId: string): Promise<boolean> | null {
@@ -62,9 +103,9 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
       }
       try {
         // Retain normal-buffer scrollback while a TUI is in alt-screen so pre-TUI history remains restorable (#6106).
-        // Desktop depth (this emulator's retention): a hidden-output reveal repaints the pane from this model.
+        // This emulator's retention: a hidden-output reveal repaints the pane from this model.
         const rendered = await controller.serializeBuffer!(ptyId, {
-          scrollbackRows: DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT
+          scrollbackRows: state.providerOwnsScrollback ? 0 : this.headlessTerminalScrollbackRows
         })
         if (
           this.headlessTerminals.get(ptyId) !== state ||
@@ -74,7 +115,7 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
           return
         }
         this.recordOsc7MetadataForPty(ptyId, rendered.data)
-        this.recordRecentPtyOutputForPathProvenance(ptyId, rendered.data)
+        this.recordRecentPtyOutput(ptyId, rendered.data)
         // Resize to renderer's dims so the seed reflows correctly into the
         // emulator's grid, then resize back to PTY dims (if known) so live
         // writes use the correct cell layout.
@@ -132,6 +173,10 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
       pty.lastOscTitle = seededTitle
       pty.lastOscTitleAt = observedAt
       this.setPtyManagementTitleFromObservedTitle(pty, seededTitle, observedAt)
+      // A restored working title's next idle ends that turn, not an agent starting at rest.
+      if (status === 'working') {
+        pty.lastAgentStatusEndedTurn = true
+      }
     }
     for (const leaf of this.getLeavesForPty(ptyId)) {
       // Seed even non-agent titles so worktree.ps can reclassify instead of treating the pane as agentless.
@@ -141,7 +186,7 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
         leaf.lastAgentStatus = status
       }
     }
-    this.markPaneLiveTitlesDirty()
+    this.markPaneLiveTitlesDirty(ptyId)
   }
 
   /** Capture reply ownership synchronously at ingestion; never re-read it when the queued write runs. */
@@ -156,7 +201,7 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
   /** True when this PTY's queries go unanswered unless its single receiving remote view answers them. */
   isSoleRemoteTerminalQueryOwner(ptyId: string): boolean {
     return (
-      this.terminalViewSubscribers.remoteReceivingOutputCount(ptyId) === 1 &&
+      this.terminalViewSubscribers.remoteAnsweringQueriesCount(ptyId) === 1 &&
       shouldModelAnswerHiddenPtyQueries({
         ptyId,
         settings: this.store?.getSettings(),
@@ -185,7 +230,8 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
     ptyId: string,
     data: string,
     outputSequence: number,
-    forwardQueryReplies = false
+    forwardQueryReplies = false,
+    preScanned?: PreScannedHeadlessTerminalChunk
   ): void {
     const state = this.getOrCreateHeadlessTerminal(ptyId)
     const outputObservedAt = Date.now()
@@ -208,19 +254,23 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
           await state.emulator.write(escapeTail)
         }
       }
-      for (const chunk of splitFreebuffScreenUpdates(data, state.emulator.partialEscapeTailAnsi)) {
-        await state.emulator.write(chunk, { forwardQueryReplies })
+      const chunks = splitFreebuffScreenUpdates(data, state.emulator.partialEscapeTailAnsi)
+      const isWholeChunk = chunks.length === 1 && chunks[0] === data
+      const wholeWriteOpts = isWholeChunk
+        ? {
+            forwardQueryReplies,
+            preScannedEscapeTail: preScanned?.escapeTail,
+            preScannedOscTitle: preScanned?.oscTitle
+          }
+        : { forwardQueryReplies }
+      for (const chunk of chunks) {
+        await state.emulator.write(chunk, wholeWriteOpts)
         const pty = this.ptysById.get(ptyId)
         if (!pty || this.headlessTerminals.get(ptyId) !== state) {
           continue
         }
         const command = this.terminalSpawnCommandsByPtyId.get(ptyId)
-        const readStatus = () => {
-          const paneKey =
-            this.getLeavesForPty(ptyId).map((leaf) => this.makeRuntimePaneKey(leaf))[0] ??
-            this.paneOfPty(pty).paneKey
-          return paneKey ? this.getAgentStatusSnapshotForPaneFn?.(paneKey)[0] : undefined
-        }
+        const readStatus = () => this.readPtyAgentStatusRow(ptyId, pty)
         // Remote hosts report status themselves, but only this runtime can settle its own dispatches.
         if (
           observeCodexReconnectFailure(state.emulator, chunk, command, pty.launchAgent, readStatus)
@@ -228,6 +278,7 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
           this.settleLostAgentSession(ptyId)
         }
         if (!pty.connectionId) {
+          this.trustDialogStatus.observe(ptyId, state.emulator, chunk)
           const payload =
             observeCodexCapacityTerminalStatus(
               state.emulator,
@@ -236,7 +287,16 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
               pty.launchAgent,
               readStatus,
               outputObservedAt
-            ) ?? observeFreebuffTerminalStatus(state.emulator, chunk, command, pty.launchAgent)
+            ) ??
+            observeFreebuffTerminalStatus(
+              state.emulator,
+              chunk,
+              command,
+              pty.launchAgent,
+              isWholeChunk && preScanned?.oscTitle?.completeInChunk
+                ? preScanned.oscTitle.title
+                : undefined
+            )
           if (payload) {
             pty.lastExplicitAgentStatus = {
               state: payload.state,
@@ -254,5 +314,15 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
       state.outputSequence = outputSequence
     })
     state.writeChain = completion.catch(() => {})
+  }
+
+  private readPtyAgentStatusRow(
+    ptyId: string,
+    pty: RuntimePtyWorktreeRecord
+  ): AgentStatusIpcPayload | undefined {
+    const paneKey =
+      this.getLeavesForPty(ptyId).map((leaf) => this.makeRuntimePaneKey(leaf))[0] ??
+      this.paneOfPty(pty).paneKey
+    return paneKey ? this.getAgentStatusSnapshotForPaneFn?.(paneKey)[0] : undefined
   }
 }

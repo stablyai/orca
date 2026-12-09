@@ -3,9 +3,22 @@ import { resolve } from 'node:path'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { createKatexWoff2OnlyPlugin } from './config/build-plugins/katex-woff2-only'
+import { createMinifyLocaleJsonPlugin } from './config/build-plugins/minify-locale-json'
 import { createPdfjsViewerAssetsPlugin } from './config/build-plugins/pdfjs-viewer-assets'
+import { createShikiWasmAssetPlugin } from './config/build-plugins/shiki-wasm-asset'
 import { createViteCacheRetentionPlugin } from './config/build-plugins/vite-cache-retention'
-import { resolveBuildSourceCommit } from './config/scripts/build-source-commit.mjs'
+import {
+  ignoreIneffectiveDynamicImport,
+  RENDERER_CHUNK_SIZE_WARNING_LIMIT_KB
+} from './config/build-plugins/rollup-warning-filter'
+import { reactPluginOptions } from './config/build-plugins/react-compiler'
+import {
+  createDarkBuildMarkerPlugin,
+  darkBuildDefinesWithFold,
+  layoutOwnerSwitchFoldPlugins
+} from './config/build-plugins/layout-owner-switch-fold'
+import { resolveBuildSourceCommit } from './config/scripts/build-identity/build-source-commit.mjs'
 
 export default defineConfig({
   root: resolve('src/renderer'),
@@ -13,18 +26,27 @@ export default defineConfig({
   // Resolve assets relatively for reverse-proxy pairing prefixes such as /orca/web-index.html.
   base: './',
   plugins: [
-    react(),
+    ...layoutOwnerSwitchFoldPlugins(),
+    createDarkBuildMarkerPlugin(),
+    react(reactPluginOptions()),
     tailwindcss(),
+    createKatexWoff2OnlyPlugin(),
+    createMinifyLocaleJsonPlugin(),
     createPdfjsViewerAssetsPlugin(),
+    createShikiWasmAssetPlugin(),
     createViteCacheRetentionPlugin()
   ],
   define: {
-    ORCA_FEATURE_WALL_ENABLED: 'true',
-    ORCA_BUILD_COMMIT: JSON.stringify(resolveBuildSourceCommit())
+    ORCA_BUILD_COMMIT: JSON.stringify(resolveBuildSourceCommit()),
+    ...darkBuildDefinesWithFold()
   },
   resolve: {
     alias: {
       ...markdownParserAliases,
+      // Pin the browser-safe UMD entry so an unpatched package.json cannot bundle lib/addon-ligatures.mjs (which imports node:diagnostics_channel).
+      '@xterm/addon-ligatures': resolve(
+        'node_modules/@xterm/addon-ligatures/lib/addon-ligatures.js'
+      ),
       '@renderer': resolve('src/renderer/src'),
       '@': resolve('src/renderer/src')
     }
@@ -33,11 +55,19 @@ export default defineConfig({
     outDir: resolve('out/web'),
     emptyOutDir: true,
     reportCompressedSize: false,
+    chunkSizeWarningLimit: RENDERER_CHUNK_SIZE_WARNING_LIMIT_KB,
+    target: 'es2020',
     rollupOptions: {
-      input: resolve('src/renderer/web-index.html')
+      input: resolve('src/renderer/web-index.html'),
+      onwarn: ignoreIneffectiveDynamicImport,
+      output: { charset: 'ascii' }
     }
   },
   worker: {
-    format: 'es'
+    format: 'es',
+    plugins: () => [createShikiWasmAssetPlugin()],
+    rollupOptions: {
+      output: { charset: 'ascii' }
+    }
   }
 })

@@ -1,15 +1,13 @@
-import type { PtySpawnOutcome } from '../spawn-outcome'
-import { isClosedPaneFenced } from '../../../persistence/terminal-topology/closed-pane-binding-fence'
-import { hasClosedTerminalTabRecord } from '../../../../shared/closed-terminal-tab-tombstones'
-import {
-  toSshExecutionHostId,
-  getConnectionExecutionHostId
-} from '../../../../shared/execution-host'
+import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import type { PtySpawnOutcome } from '../spawn/spawn-outcome'
+import { isClosedPaneFenced } from '../../../persistence/terminal-topology/pane-ownership/closed-pane-binding-fence'
+import { hasClosedTerminalTabRecord } from '../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
+import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { ptyIncarnationById } from '../provider/ownership-state'
 import { reconcilePaneOwner } from './stable-pane-attach'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import type { Store } from '../../../persistence'
-import { makePaneKey } from '../../../../shared/stable-pane-id'
+import type { Store } from '../../../persistence/loading-store/store'
+import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { getProvider } from '../provider/registry'
 import {
   joinPaneSpawn,
@@ -23,10 +21,13 @@ import { resolveStablePaneOwner } from './stable-owner'
 import { completePaneAdoption } from './complete-pane-adoption'
 import {
   assertPaneStillExists,
+  takeReplacedPaneOwner,
   type AbsentPaneBinding,
   type PaneSpawnOperation
 } from './pane-spawn-operation'
+import { releaseStoppedPaneBinding } from './pane-owner-replacement'
 import type { AdoptStablePaneArgs, AdoptStablePaneResult } from '../ipc/spawn-types'
+import type { ReplacedPaneOwner } from './replaced-pane-owner'
 
 /** Owns attachment through publication, including the lazy fresh path, under one reservation. */
 export async function adoptStablePane(
@@ -142,6 +143,16 @@ export async function adoptStablePane(
   }
   let mustExist = false
   let absentOwner: AbsentPaneBinding | undefined
+  // A dead binding kept for swap rides on the fresh operation until a spawn takes it; until then
+  // this adoption owns it and retires it on failure.
+  let keptOwner: ReplacedPaneOwner | undefined
+  let freshOperation: PaneSpawnOperation | undefined
+  const keepAbsentBinding =
+    args.keepAbsentBinding && args.spawnFresh
+      ? (dead: ReplacedPaneOwner) => {
+          keptOwner = dead
+        }
+      : undefined
   try {
     if (args.signal?.aborted) {
       throw new Error('client_disconnected')
@@ -156,6 +167,7 @@ export async function adoptStablePane(
         }
         mustExist = true
         absentOwner = undefined
+        keptOwner = undefined
         if (args.worktreeId && typeof store?.getWorkspaceSession === 'function') {
           assertPaneStillExists(store, args.worktreeId, args.tabId, args.leafId, args.connectionId)
         }
@@ -169,7 +181,7 @@ export async function adoptStablePane(
           spawnOptions: { cols: args.cols, rows: args.rows, cwd: args.cwd, signal: args.signal },
           resolveOwner,
           preAllocatedHandle: args.preAllocatedHandle,
-          keepAbsentBinding: args.keepAbsentBinding,
+          keepAbsentBinding,
           attachOnlyView: args.attachOnlyView
         })
         if (adopted) {
@@ -205,8 +217,10 @@ export async function adoptStablePane(
         const operation: PaneSpawnOperation = {
           mustExist,
           ...(absentOwner ? { absentOwner } : {}),
+          ...(keptOwner ? { replacedOwner: keptOwner } : {}),
           acquisition: { key, reservation, settle: (outcome) => settle(outcome, operation) }
         }
+        freshOperation = operation
         const result = await args.spawnFresh(operation)
         settle(
           {
@@ -219,6 +233,10 @@ export async function adoptStablePane(
       }
     })
   } catch (error) {
+    const unclaimed = freshOperation ? takeReplacedPaneOwner(freshOperation) : keptOwner
+    if (unclaimed) {
+      await releaseStoppedPaneBinding(store, unclaimed)
+    }
     rejectPaneSpawnReservation(key, reservation, error)
     throw error
   }
@@ -255,7 +273,7 @@ export function consumeExitedPaneOperation(
   }
   if (args.renderer && args.worktreeId) {
     const session = store?.getWorkspaceSession(
-      args.connectionId ? toSshExecutionHostId(args.connectionId) : undefined
+      paneSessionPartition(args.worktreeId, args.connectionId)
     )
     if (
       acquisition.surfaceWithdrawn ||

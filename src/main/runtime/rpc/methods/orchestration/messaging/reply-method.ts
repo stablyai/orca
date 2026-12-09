@@ -1,0 +1,253 @@
+import { acceptedAnswerSender } from '../../../../orchestration/mailbox/senders/accepted-answer-sender'
+import { resolveTerminalAgentRecipient, type TerminalAgentRecipient } from './session-recipient'
+import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
+import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import { resolveBareOrchestrationRecipient } from './recipient-routing'
+import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { answerSenderRelayReport } from '../../../../orchestration/mailbox/senders/answer-sender-relay-report'
+import { defineOrchestrationMethod } from '../access/orchestration-method-access'
+import { deliverQuestionAnswer } from '../../../../orchestration/mailbox/questions/question-answer-delivery'
+import { OrchestrationError } from '../../../../orchestration/orchestration-error'
+import { orchestrationCallerIdentity } from '../runs/run-scope'
+import {
+  readMutationReplayNudge,
+  stripMutationReplayNudge
+} from '../../../orchestration/mutations/orchestration-mutation-receipt'
+import { exposeMessage } from './mailbox-message-receipt'
+import { recordReceiptBeforeNudge, replayMutationNudge } from './mutation-replay-nudge'
+import { botAnswerPayload, groupAnswerTurn } from './bot-request-outcome'
+import { runtimeBotGroups } from '../../../../../bots/bot-group-runtime'
+import { resolveCheckedReplyRecipient } from './reply-follow-up'
+import { replyAccess } from './reply-access'
+import { replyToRemoteRunHome } from '../../../../orchestration/legacy-remote/reply-remote'
+import { replyOverPeerMail } from './peer-mail-reply'
+import { withAnswerNext } from '../receipt-next'
+import { ReplyParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import {
+  completionReportDispatchId,
+  reportFollowUpAction
+} from '../../../../orchestration/workers/reports/report-follow-up-action'
+import { formatFinishedReportReplyRefusal } from '../../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
+import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
+import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
+import { replySubject } from '../../../../../../shared/orchestration/mailbox/reply-subject'
+import {
+  isLegacyAttachmentRefusal,
+  legacyAttachmentError,
+  legacyAttachmentRefusal,
+  refuseLegacyAttachedRecipient
+} from './legacy-attachment-recipient-refusal'
+import { supersededReplyWarning } from './superseded-reply-warning'
+
+export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
+  name: 'orchestration.reply',
+  permission: 'workspace',
+  share: 'not-shared',
+  params: ReplyParams,
+  access: {
+    kind: 'writes',
+    caller: 'from',
+    server: 'on',
+    targets: { id: 'message', run: 'run' },
+    rule: replyAccess
+  },
+  replay: (_params, { runtime, replayedMutationReceipt }) => {
+    const nudge = readMutationReplayNudge(replayedMutationReceipt)
+    if (!nudge) {
+      return undefined
+    }
+    replayMutationNudge(runtime, nudge)
+    return { receipt: stripMutationReplayNudge(replayedMutationReceipt) }
+  },
+  handler: async (
+    params,
+    { orchestrationCaller, runtime, recordMutationReceipt, orchestrationMutation, signal },
+    access
+  ) => {
+    const db = runtime.getOrchestrationDb()
+    const { original } = access
+    if (access.kind === 'helper') {
+      const { question, answerer } = access
+      const answered = db.answerQuestion({
+        messageId: question.message_id,
+        runId: question.run_id,
+        answeredBy: answerer,
+        captureSender: acceptedAnswerSender(
+          runtime,
+          `dispatch:${answerer.dispatchId}`,
+          orchestrationCallerIdentity(runtime, {
+            handle: params.from ?? '',
+            session: orchestrationCaller,
+            paneKey: orchestrationCaller ? undefined : runtime.getTerminalPaneKey(params.from ?? '')
+          })
+        ),
+        body: params.body
+      })
+      return recordReceiptBeforeNudge(
+        recordMutationReceipt,
+        { ...answered, message: exposeMessage(answered.message) },
+        () => deliverQuestionAnswer(runtime, question)
+      )
+    }
+    if (access.kind === 'run') {
+      const { question, run } = access
+      const answered = db.answerQuestion({
+        messageId: question.message_id,
+        runId: run.id,
+        consumerGeneration: run.consumer_generation,
+        captureSender: acceptedAnswerSender(
+          runtime,
+          `run:${run.id}`,
+          orchestrationCallerIdentity(runtime, {
+            handle: params.from ?? '',
+            session: orchestrationCaller,
+            paneKey: orchestrationCaller ? undefined : runtime.getTerminalPaneKey(params.from ?? '')
+          })
+        ),
+        body: params.body
+      })
+      const federated = db.getFederatedDispatch(question.dispatch_id)
+      const receipt = withAnswerNext({
+        message: exposeMessage(answered.message),
+        question: answered.question,
+        duplicate: answered.duplicate
+      })
+      if (federated) {
+        db.enqueueFederationRelay({
+          dispatchId: question.dispatch_id,
+          direction: 'to_worker',
+          kind: 'reply',
+          answerSenderReport: answerSenderRelayReport(answered.message.answer_sender_snapshot),
+          payload: JSON.stringify({
+            questionId: question.message_id,
+            answerMessageId: answered.message.id,
+            body: params.body
+          })
+        })
+        return recordReceiptBeforeNudge(
+          recordMutationReceipt,
+          receipt,
+          () => runtime.ensureOrchestrationFederationRelay(run.id),
+          { kind: 'federation', runId: run.id }
+        )
+      }
+      return recordReceiptBeforeNudge(recordMutationReceipt, receipt, () =>
+        deliverQuestionAnswer(runtime, question)
+      )
+    }
+
+    const peerRoute = db.getPeerMailMessage(original.id)
+    if (peerRoute) {
+      return await replyOverPeerMail({
+        runtime,
+        original,
+        route: peerRoute,
+        params,
+        orchestrationCaller,
+        orchestrationMutation,
+        recordMutationReceipt
+      })
+    }
+    if (params.on !== undefined) {
+      throw new OrchestrationError(
+        'invalid_argument',
+        `${params.id} did not come from another server, so its reply stays on this Orca. Drop --on. No reply was sent.`,
+        { effectsApplied: false }
+      )
+    }
+    if (db.getRun(original.run_id)?.home_database === 'remote') {
+      return await replyToRemoteRunHome({ runtime, db, original, params, signal })
+    }
+    // Await first, so the refusals and routing below read state as it is after the wait.
+    const terminalRecipient = await resolveTerminalAgentRecipient(original.from_handle)
+    // A finished task's worker never reads a reply to its report; refuse before marking or storing anything.
+    const reportDispatchId = completionReportDispatchId(db, original)
+    const followUp = reportDispatchId ? reportFollowUpAction(db, reportDispatchId) : undefined
+    if (reportDispatchId && followUp) {
+      throw new OrchestrationError(
+        'dispatch_inactive',
+        formatFinishedReportReplyRefusal(reportDispatchId, followUp),
+        { effectsApplied: false, followUp }
+      )
+    }
+    const recipient = resolveCheckedReplyRecipient(runtime, db, original, {
+      from: params.from,
+      caller: sessionCallerOf(orchestrationCaller),
+      terminalRecipient
+    })
+    const replyFrom = params.from ?? original.to_handle
+    const answerTurn = await groupAnswerTurn(
+      runtime,
+      original,
+      sessionCallerOf(orchestrationCaller)?.sessionId,
+      params.body
+    )
+    const senderDispatchId = db.getActiveDispatchForIdentity(
+      replyFrom,
+      runtime.getTerminalPaneKey(replyFrom) ?? undefined
+    )?.id
+    // Read before the reply is stored, so a reply to one's own mail never counts as newer mail.
+    const supersededWarning = supersededReplyWarning(db, original)
+    // The answer's record and its mail commit together, so a crash between them can't keep one alone.
+    const reply = runLifecycleWriteTransaction(db.db, 'reply_with_answer', () => {
+      refuseLegacyAttachedRecipient(runtime, db, recipient.to, 'No reply was sent.')
+      refuseNewlyLegacyAttachedSender(runtime, db, original, terminalRecipient)
+      const stored = db.insertMessage({
+        from: replyFrom,
+        senderDispatchId,
+        to: recipient.to,
+        subject: replySubject(original.subject),
+        body: params.body,
+        threadId: original.thread_id ?? original.id,
+        replyTo: original.id,
+        runId: recipient.runId,
+        // Refuses a group room's second answer, before the original is marked read.
+        payload: botAnswerPayload(db, original, answerTurn !== null)
+      })
+      db.markAsRead([original.id], { kind: 'reply' })
+      return stored
+    })
+    // Written only now, so a reply refused above (the room's second answer) never shows in it.
+    if (answerTurn) {
+      runtimeBotGroups(runtime).saveAnswer(answerTurn, params.body)
+    }
+
+    const warnings = [recipient.warning, supersededWarning].filter(
+      (warning) => warning !== undefined
+    )
+    const receipt = {
+      message: exposeMessage(reply),
+      ...(warnings.length > 0 ? { warnings } : {})
+    }
+    return recordReceiptBeforeNudge(recordMutationReceipt, receipt, () =>
+      runtime.notifyMessageArrived(reply.to_handle, reply.type)
+    )
+  }
+})
+
+// The answer turn awaited: a bare sender may have taken another Orca's Task meanwhile, wherever it routed.
+function refuseNewlyLegacyAttachedSender(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  original: MessageRow,
+  terminalRecipient: TerminalAgentRecipient
+): void {
+  const from = original.from_handle
+  // Cheap first for a terminal handle; a session address names its terminal only through the resolver.
+  const session = from.startsWith(ORCA_SESSION_ADDRESS_PREFIX) || isOrcaSessionId(from)
+  if (!session && !legacyAttachmentRefusal(db, from, runtime.getLiveTerminalPaneKey(from))) {
+    return
+  }
+  const current = resolveBareOrchestrationRecipient({
+    runtime,
+    db,
+    handle: from,
+    senderRunId: original.run_id,
+    terminalRecipient
+  })
+  if (!current.ok && isLegacyAttachmentRefusal(current)) {
+    throw legacyAttachmentError(current, 'No reply was sent.')
+  }
+}

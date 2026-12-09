@@ -7,6 +7,7 @@ export type LocalWatcherInstallToken = {
   abortController: AbortController
 }
 
+// 'capacity': retry scheduled for capacity, an unavailable root, or a stopped WSL distro.
 export type LocalWatcherInstallResult = 'installed' | 'unavailable' | 'capacity' | 'cancelled'
 
 export type LocalWatcherCapacityRetry = {

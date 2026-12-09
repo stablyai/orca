@@ -1,12 +1,26 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useAppStore } from '@/store'
-import { formatPermissionNotice, formatPopupNotice } from './browser-notices'
+import { translate } from '@/i18n/i18n'
+import type {
+  BrowserPermissionDeniedEvent,
+  BrowserPopupEvent
+} from '../../../../../shared/browser/guest-lifecycle/browser-guest-events'
+
+export type BrowserResourceNotice =
+  | { kind: 'text'; text: string }
+  | { kind: 'cookies-imported'; count: number }
+  | { kind: 'permission-denied'; event: BrowserPermissionDeniedEvent }
+  | { kind: 'popup'; event: BrowserPopupEvent }
 
 export function useBrowserPageResourceNotices(browserTabId: string): {
-  resourceNotice: string | null
-  setResourceNotice: React.Dispatch<React.SetStateAction<string | null>>
+  resourceNotice: BrowserResourceNotice | null
+  setResourceNotice: (notice: string | null) => void
 } {
-  const [resourceNotice, setResourceNotice] = useState<string | null>(null)
+  const [resourceNotice, setNotice] = useState<BrowserResourceNotice | null>(null)
+  const setResourceNotice = useCallback(
+    (notice: string | null) => setNotice(notice === null ? null : { kind: 'text', text: notice }),
+    []
+  )
   const browserSessionImportState = useAppStore((s) => s.browserSessionImportState)
   const clearBrowserSessionImportState = useAppStore((s) => s.clearBrowserSessionImportState)
 
@@ -15,24 +29,26 @@ export function useBrowserPageResourceNotices(browserTabId: string): {
       return
     }
     if (browserSessionImportState.status === 'success' && browserSessionImportState.summary) {
-      const { importedCookies, domains } = browserSessionImportState.summary
-      const domainPreview = domains.slice(0, 3).join(', ')
-      const more = domains.length > 3 ? ` +${domains.length - 3} more` : ''
-      setResourceNotice(
-        `Imported ${importedCookies} cookies for ${domainPreview}${more}. Reload the page to use them.`
-      )
+      setNotice({
+        kind: 'cookies-imported',
+        count: browserSessionImportState.summary.importedCookies
+      })
       clearBrowserSessionImportState()
     } else if (browserSessionImportState.status === 'error' && browserSessionImportState.error) {
-      setResourceNotice(`Cookie import failed: ${browserSessionImportState.error}`)
+      setResourceNotice(
+        translate('browser.cookieImport.notice.failed', 'Cookie import failed: {{reason}}', {
+          reason: browserSessionImportState.error
+        })
+      )
       clearBrowserSessionImportState()
     }
-  }, [browserSessionImportState, clearBrowserSessionImportState])
+  }, [browserSessionImportState, clearBrowserSessionImportState, setResourceNotice])
 
   useEffect(() => {
     if (!resourceNotice) {
       return
     }
-    const timer = setTimeout(() => setResourceNotice(null), 10_000)
+    const timer = setTimeout(() => setNotice(null), 10_000)
     return () => clearTimeout(timer)
   }, [resourceNotice])
 
@@ -41,7 +57,7 @@ export function useBrowserPageResourceNotices(browserTabId: string): {
       if (event.browserPageId !== browserTabId) {
         return
       }
-      setResourceNotice(formatPermissionNotice(event))
+      setNotice({ kind: 'permission-denied', event })
     })
   }, [browserTabId])
 
@@ -50,9 +66,8 @@ export function useBrowserPageResourceNotices(browserTabId: string): {
       if (event.browserPageId !== browserTabId) {
         return
       }
-      const notice = formatPopupNotice(event)
-      if (notice) {
-        setResourceNotice(notice)
+      if (event.action !== 'opened-in-orca') {
+        setNotice({ kind: 'popup', event })
       }
     })
   }, [browserTabId])

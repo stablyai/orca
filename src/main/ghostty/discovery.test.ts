@@ -1,332 +1,69 @@
-import path from 'node:path'
-import { describe, expect, it, vi, afterEach } from 'vitest'
+import type * as nodeFs from 'node:fs/promises'
+import type * as nodeOs from 'node:os'
+import { afterEach, expect, it, vi } from 'vitest'
 
-const { platformMock, homedirMock, statMock } = vi.hoisted(() => ({
-  platformMock: vi.fn(),
-  homedirMock: vi.fn(),
-  statMock: vi.fn()
+const existingFiles = new Set<string>()
+
+vi.mock('node:os', async (importOriginal) => ({
+  ...(await importOriginal<typeof nodeOs>()),
+  homedir: () => 'C:\\Users\\me',
+  platform: () => 'win32'
 }))
 
-vi.mock('os', () => ({
-  platform: platformMock,
-  homedir: homedirMock
+vi.mock('node:fs/promises', async (importOriginal) => ({
+  ...(await importOriginal<typeof nodeFs>()),
+  stat: async (filePath: string) => {
+    if (!existingFiles.has(filePath)) {
+      throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+    }
+    return { isFile: () => true }
+  }
 }))
 
-vi.mock('fs/promises', () => ({
-  stat: statMock
-}))
+import { findGhosttyConfigPaths, getGhosttyConfigPaths } from './discovery'
 
-import { findGhosttyConfigPath, findGhosttyConfigPaths, getGhosttyConfigPaths } from './discovery'
+const LOCAL_CONFIG = 'C:\\Users\\me\\AppData\\Local\\ghostty\\config.ghostty'
+const LOCAL_LEGACY_CONFIG = 'C:\\Users\\me\\AppData\\Local\\ghostty\\config'
+const ROAMING_CONFIG = 'C:\\Users\\me\\AppData\\Roaming\\ghostty\\config.ghostty'
 
-function enoent(): Error {
-  return Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+function stubWindowsAppData(): void {
+  vi.stubEnv('XDG_CONFIG_HOME', '')
+  vi.stubEnv('APPDATA', 'C:\\Users\\me\\AppData\\Roaming')
+  vi.stubEnv('LOCALAPPDATA', 'C:\\Users\\me\\AppData\\Local')
 }
 
-const originalXdgConfigHome = process.env.XDG_CONFIG_HOME
-const originalAppData = process.env.APPDATA
-
 afterEach(() => {
-  vi.clearAllMocks()
-  if (originalXdgConfigHome !== undefined) {
-    process.env.XDG_CONFIG_HOME = originalXdgConfigHome
-  } else {
-    delete process.env.XDG_CONFIG_HOME
-  }
-  if (originalAppData !== undefined) {
-    process.env.APPDATA = originalAppData
-  } else {
-    delete process.env.APPDATA
-  }
+  vi.unstubAllEnvs()
+  existingFiles.clear()
 })
 
-describe('getGhosttyConfigPaths', () => {
-  it('returns macOS paths with XDG precedence when XDG_CONFIG_HOME is not set', () => {
-    homedirMock.mockReturnValue('/Users/alice')
-    platformMock.mockReturnValue('darwin')
-    delete process.env.XDG_CONFIG_HOME
+it('looks under LOCALAPPDATA, legacy config first so config.ghostty overrides it, as in Ghostty', () => {
+  stubWindowsAppData()
 
-    const paths = getGhosttyConfigPaths()
-    expect(paths).toEqual([
-      '/Users/alice/.config/ghostty/config.ghostty',
-      '/Users/alice/.config/ghostty/config',
-      '/Users/alice/Library/Application Support/com.mitchellh.ghostty/config.ghostty',
-      '/Users/alice/Library/Application Support/com.mitchellh.ghostty/config'
-    ])
-  })
-
-  it('returns macOS paths with XDG_CONFIG_HOME override', () => {
-    homedirMock.mockReturnValue('/Users/alice')
-    platformMock.mockReturnValue('darwin')
-    process.env.XDG_CONFIG_HOME = '/custom/xdg'
-
-    const paths = getGhosttyConfigPaths()
-    expect(paths).toEqual([
-      '/custom/xdg/ghostty/config.ghostty',
-      '/custom/xdg/ghostty/config',
-      '/Users/alice/Library/Application Support/com.mitchellh.ghostty/config.ghostty',
-      '/Users/alice/Library/Application Support/com.mitchellh.ghostty/config'
-    ])
-  })
-
-  it('returns Linux paths with default XDG', () => {
-    homedirMock.mockReturnValue('/home/bob')
-    platformMock.mockReturnValue('linux')
-    delete process.env.XDG_CONFIG_HOME
-
-    const paths = getGhosttyConfigPaths()
-    expect(paths).toEqual([
-      '/home/bob/.config/ghostty/config.ghostty',
-      '/home/bob/.config/ghostty/config'
-    ])
-  })
-
-  it('returns Linux paths with XDG_CONFIG_HOME override', () => {
-    homedirMock.mockReturnValue('/home/bob')
-    platformMock.mockReturnValue('linux')
-    process.env.XDG_CONFIG_HOME = '/custom/config'
-
-    const paths = getGhosttyConfigPaths()
-    expect(paths).toEqual([
-      '/custom/config/ghostty/config.ghostty',
-      '/custom/config/ghostty/config'
-    ])
-  })
-
-  it('returns Windows paths', () => {
-    homedirMock.mockReturnValue('C:\\Users\\Charlie')
-    platformMock.mockReturnValue('win32')
-    process.env.APPDATA = 'C:\\Users\\Charlie\\AppData\\Roaming'
-
-    const paths = getGhosttyConfigPaths()
-    expect(paths).toEqual([
-      path.win32.join('C:\\Users\\Charlie\\AppData\\Roaming', 'ghostty', 'config.ghostty'),
-      path.win32.join('C:\\Users\\Charlie\\AppData\\Roaming', 'ghostty', 'config')
-    ])
-  })
-
-  it('returns empty array for unsupported platforms', () => {
-    platformMock.mockReturnValue('freebsd')
-    expect(getGhosttyConfigPaths()).toEqual([])
-  })
+  expect(getGhosttyConfigPaths()).toEqual([LOCAL_LEGACY_CONFIG, LOCAL_CONFIG])
 })
 
-describe('findGhosttyConfigPath', () => {
-  it('returns macOS XDG path when file exists', async () => {
-    homedirMock.mockReturnValue('/Users/alice')
-    platformMock.mockReturnValue('darwin')
-    delete process.env.XDG_CONFIG_HOME
+it('prefers XDG_CONFIG_HOME on Windows', () => {
+  vi.stubEnv('XDG_CONFIG_HOME', 'D:\\cfg')
+  vi.stubEnv('LOCALAPPDATA', 'C:\\Users\\me\\AppData\\Local')
 
-    statMock.mockImplementation(async (p: string) => {
-      if (p === '/Users/alice/.config/ghostty/config') {
-        return { isFile: () => true }
-      }
-      throw enoent()
-    })
+  expect(getGhosttyConfigPaths()).toEqual([
+    'D:\\cfg\\ghostty\\config',
+    'D:\\cfg\\ghostty\\config.ghostty'
+  ])
+})
 
-    const result = await findGhosttyConfigPath()
-    expect(result).toBe('/Users/alice/.config/ghostty/config')
-  })
+it('still finds a Windows config kept only under APPDATA', async () => {
+  stubWindowsAppData()
+  existingFiles.add(ROAMING_CONFIG)
 
-  it('prefers macOS XDG path over Application Support when both exist', async () => {
-    homedirMock.mockReturnValue('/Users/alice')
-    platformMock.mockReturnValue('darwin')
-    delete process.env.XDG_CONFIG_HOME
+  await expect(findGhosttyConfigPaths()).resolves.toEqual([ROAMING_CONFIG])
+})
 
-    statMock.mockImplementation(async (p: string) => {
-      if (
-        p === '/Users/alice/.config/ghostty/config' ||
-        p === '/Users/alice/Library/Application Support/com.mitchellh.ghostty/config'
-      ) {
-        return { isFile: () => true }
-      }
-      throw enoent()
-    })
+it('ignores the APPDATA config when LOCALAPPDATA has one', async () => {
+  stubWindowsAppData()
+  existingFiles.add(LOCAL_CONFIG)
+  existingFiles.add(ROAMING_CONFIG)
 
-    const result = await findGhosttyConfigPath()
-    expect(result).toBe('/Users/alice/.config/ghostty/config')
-  })
-
-  it('returns macOS app-support path when XDG files are missing', async () => {
-    homedirMock.mockReturnValue('/Users/alice')
-    platformMock.mockReturnValue('darwin')
-    delete process.env.XDG_CONFIG_HOME
-
-    statMock.mockImplementation(async (p: string) => {
-      if (p === '/Users/alice/Library/Application Support/com.mitchellh.ghostty/config') {
-        return { isFile: () => true }
-      }
-      throw enoent()
-    })
-
-    const result = await findGhosttyConfigPath()
-    expect(result).toBe('/Users/alice/Library/Application Support/com.mitchellh.ghostty/config')
-  })
-
-  it('returns macOS config.ghostty fallback when config is missing', async () => {
-    homedirMock.mockReturnValue('/Users/alice')
-    platformMock.mockReturnValue('darwin')
-    delete process.env.XDG_CONFIG_HOME
-
-    statMock.mockImplementation(async (p: string) => {
-      if (p === '/Users/alice/.config/ghostty/config.ghostty') {
-        return { isFile: () => true }
-      }
-      throw enoent()
-    })
-
-    const result = await findGhosttyConfigPath()
-    expect(result).toBe('/Users/alice/.config/ghostty/config.ghostty')
-  })
-
-  it('returns all existing config files in Ghostty load order', async () => {
-    homedirMock.mockReturnValue('/Users/alice')
-    platformMock.mockReturnValue('darwin')
-    delete process.env.XDG_CONFIG_HOME
-
-    statMock.mockImplementation(async (p: string) => {
-      if (
-        p === '/Users/alice/.config/ghostty/config' ||
-        p === '/Users/alice/.config/ghostty/config.ghostty'
-      ) {
-        return { isFile: () => true }
-      }
-      throw enoent()
-    })
-
-    const result = await findGhosttyConfigPaths()
-    expect(result).toEqual([
-      '/Users/alice/.config/ghostty/config.ghostty',
-      '/Users/alice/.config/ghostty/config'
-    ])
-  })
-
-  it('returns null when no config exists on macOS', async () => {
-    homedirMock.mockReturnValue('/Users/alice')
-    platformMock.mockReturnValue('darwin')
-    statMock.mockRejectedValue(enoent())
-
-    const result = await findGhosttyConfigPath()
-    expect(result).toBeNull()
-  })
-
-  it('returns Linux path when file exists', async () => {
-    homedirMock.mockReturnValue('/home/bob')
-    platformMock.mockReturnValue('linux')
-    delete process.env.XDG_CONFIG_HOME
-
-    statMock.mockImplementation(async (p: string) => {
-      if (p === '/home/bob/.config/ghostty/config') {
-        return { isFile: () => true }
-      }
-      throw enoent()
-    })
-
-    const result = await findGhosttyConfigPath()
-    expect(result).toBe('/home/bob/.config/ghostty/config')
-  })
-
-  it('returns Linux config.ghostty fallback when config is missing', async () => {
-    homedirMock.mockReturnValue('/home/bob')
-    platformMock.mockReturnValue('linux')
-    delete process.env.XDG_CONFIG_HOME
-
-    statMock.mockImplementation(async (p: string) => {
-      if (p === '/home/bob/.config/ghostty/config.ghostty') {
-        return { isFile: () => true }
-      }
-      throw enoent()
-    })
-
-    const result = await findGhosttyConfigPath()
-    expect(result).toBe('/home/bob/.config/ghostty/config.ghostty')
-  })
-
-  it('returns Linux XDG_CONFIG_HOME override path when set', async () => {
-    homedirMock.mockReturnValue('/home/bob')
-    platformMock.mockReturnValue('linux')
-    process.env.XDG_CONFIG_HOME = '/custom/config'
-
-    statMock.mockImplementation(async (p: string) => {
-      if (p === '/custom/config/ghostty/config') {
-        return { isFile: () => true }
-      }
-      throw enoent()
-    })
-
-    const result = await findGhosttyConfigPath()
-    expect(result).toBe('/custom/config/ghostty/config')
-  })
-
-  it('returns macOS XDG_CONFIG_HOME override path when file exists', async () => {
-    homedirMock.mockReturnValue('/Users/alice')
-    platformMock.mockReturnValue('darwin')
-    process.env.XDG_CONFIG_HOME = '/custom/xdg'
-
-    statMock.mockImplementation(async (p: string) => {
-      if (p === '/custom/xdg/ghostty/config') {
-        return { isFile: () => true }
-      }
-      throw enoent()
-    })
-
-    const result = await findGhosttyConfigPath()
-    expect(result).toBe('/custom/xdg/ghostty/config')
-  })
-
-  it('returns null when no config exists on Linux', async () => {
-    homedirMock.mockReturnValue('/home/bob')
-    platformMock.mockReturnValue('linux')
-    statMock.mockRejectedValue(enoent())
-
-    const result = await findGhosttyConfigPath()
-    expect(result).toBeNull()
-  })
-
-  it('returns Windows path when file exists', async () => {
-    homedirMock.mockReturnValue('C:\\Users\\Charlie')
-    platformMock.mockReturnValue('win32')
-    process.env.APPDATA = 'C:\\Users\\Charlie\\AppData\\Roaming'
-    const expectedPath = path.win32.join(
-      'C:\\Users\\Charlie\\AppData\\Roaming',
-      'ghostty',
-      'config'
-    )
-
-    statMock.mockImplementation(async (p: string) => {
-      if (p === expectedPath) {
-        return { isFile: () => true }
-      }
-      throw enoent()
-    })
-
-    const result = await findGhosttyConfigPath()
-    expect(result).toBe(expectedPath)
-  })
-
-  it('returns Windows config.ghostty fallback when config is missing', async () => {
-    homedirMock.mockReturnValue('C:\\Users\\Charlie')
-    platformMock.mockReturnValue('win32')
-    process.env.APPDATA = 'C:\\Users\\Charlie\\AppData\\Roaming'
-    const expectedPath = path.win32.join(
-      'C:\\Users\\Charlie\\AppData\\Roaming',
-      'ghostty',
-      'config.ghostty'
-    )
-
-    statMock.mockImplementation(async (p: string) => {
-      if (p === expectedPath) {
-        return { isFile: () => true }
-      }
-      throw enoent()
-    })
-
-    const result = await findGhosttyConfigPath()
-    expect(result).toBe(expectedPath)
-  })
-
-  it('returns null for unsupported platforms', async () => {
-    platformMock.mockReturnValue('freebsd')
-    const result = await findGhosttyConfigPath()
-    expect(result).toBeNull()
-  })
+  await expect(findGhosttyConfigPaths()).resolves.toEqual([LOCAL_CONFIG])
 })

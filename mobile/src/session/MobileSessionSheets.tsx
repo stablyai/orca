@@ -1,110 +1,95 @@
-import { Platform } from 'react-native'
-import { useClipboardWriter } from '../platform/clipboard'
-import { Copy, FileText, Globe, RefreshCw, SquareTerminal } from 'lucide-react-native'
-import { MobileSessionHeaderMoreActionsSheet } from './MobileSessionHeaderMoreActionsSheet'
-import { QuickCommandsSheet } from './QuickCommandsSheet'
-import { triggerSuccess, triggerError } from '../platform/haptics'
-import { ActionSheetModal } from '../components/ActionSheetModal'
-import { TextInputModal } from '../components/TextInputModal'
-import { ConfirmModal } from '../components/ConfirmModal'
-import { CustomKeyModal } from '../components/CustomKeyModal'
-import { MobileDictationSetupSheet } from '../components/MobileDictationSetupSheet'
+import { memo } from 'react'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { getRepoIdFromWorktreeId } from '../../../src/shared/worktree/id'
+import { useClipboardWriter } from '../platform/clipboard/clipboard'
+import { Copy } from 'lucide-react-native'
+import { MobileSessionTerminalLayoutSheet } from '../terminal/session/pane-layout/MobileSessionTerminalLayoutSheet'
+import { QuickCommandsSheet } from '../terminal/quick-commands/QuickCommandsSheet'
+import { triggerError } from '../platform/haptics/haptics'
+import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
+import { MobileSessionTabRenameModal } from './tabs/MobileSessionTabRenameModal'
+import { ConfirmModal } from '../components/sheets/ConfirmModal'
+import { CustomKeyModal } from '../terminal/shortcuts/settings/CustomKeyModal'
+import { MobileDictationSetupSheet } from '../dictation/setup/MobileDictationSetupSheet'
 import { useWorkspaceOnPairedHost } from '../navigation/workspace-execution-host'
-import { MobileBrowserTabActionSheet } from './MobileBrowserTabActionSheet'
-import { getMobileTerminalActionSheetActions } from './mobile-terminal-action-sheet-actions'
-import { getMobileNativeChatCliForkActions } from './mobile-native-chat-cli-fork'
-import {
-  getRepoIdFromMobileWorktreeId,
-  isTerminalPhoneDisplayMode
-} from './mobile-session-route-helpers'
 import type { MobileSessionController } from './use-mobile-session-controller'
+import { MobileSessionBotItemsHost } from './MobileSessionBotItemsHost'
+import { MobileSessionLeaveDraftsSheet } from './MobileSessionLeaveDraftsSheet'
+import { MobileNewTabSheet } from './tabs/MobileNewTabSheet'
+import { MobileNewHomeChatConfirm } from './MobileNewHomeChatConfirm'
+import {
+  MobileBrowserProfilePicker,
+  useMobileNewBrowserProfile
+} from './tabs/MobileBrowserProfilePicker'
+import { useMobileWindowsShellChoices } from '../terminal/session/creation/mobile-windows-shell-choices'
 
-export function MobileSessionSheets({ controller }: { controller: MobileSessionController }) {
+export const MobileSessionSheets = memo(function MobileSessionSheets({
+  controller
+}: {
+  controller: MobileSessionController
+}) {
+  const t = useMobileTranslation()
   const {
     worktreeId,
     isFolderWorkspaceRoute,
     isFloatingWorkspaceRoute,
     client,
     worktreeName,
-    sessionTabs,
     pendingDiffNotesDelivery,
     setPendingDiffNotesDelivery,
     showCreateTabDrawer,
     setShowCreateTabDrawer,
     showQuickCommands,
     setShowQuickCommands,
-    setShowCreateBrowserModal,
-    showCreateBrowserModal,
-    showHeaderMoreActions,
-    setShowHeaderMoreActions,
-    actionTarget,
-    setActionTarget,
-    markdownActionTarget,
-    setMarkdownActionTarget,
-    fileActionTarget,
-    setFileActionTarget,
-    browserActionTarget,
-    setBrowserActionTarget,
-    agentSessionActionTarget,
-    setAgentSessionActionTarget,
+    showTerminalLayout,
+    setShowTerminalLayout,
     discardMarkdownTarget,
     setDiscardMarkdownTarget,
-    leaveDrafts,
-    setLeaveDrafts,
-    setRenameTarget,
-    renameTarget,
     setCustomKeys,
     showCustomKeyModal,
     setShowCustomKeyModal,
     deleteKeyTarget,
     setDeleteKeyTarget,
-    terminalModes,
     showDictationSetup,
-    setShowDictationSetup,
+    closeDictationSetup,
     browserScreencastSupported,
+    browserHostSupport,
     quickCommandsSupported,
-    quickCommandAgentPromptMaxLength,
     showToast,
-    nativeChatTranscriptIsLocalReadable,
-    nativeChatController,
-    toggleTabChatView,
-    toggleDisplayMode,
-    readFileTab,
-    leaveSession,
-    discardMarkdownLocalContent,
-    copyMarkdownPath,
     confirmDiscardMarkdown,
     handleDeleteCustomKey,
-    handleManageShortcuts,
-    handleClearTerminal,
     handleCreateTerminal,
     launchQuickCommand,
     handleCreateMarkdownNote,
     handleCreateBrowser,
-    handleBrowserNavigationCommand,
-    handleRenameTerminal,
-    handleCloseTerminal,
-    handleCloseSessionTab,
-    bulkCloseActions,
-    closeWithBulkActions,
-    createTabAgentActions,
-    sendDiffNotesAgentActions,
-    handlePanelTap,
-    openAgentSessionHistory,
-    showAgentSessionHistoryAction,
-    showChecksAction
+    bulkCloseConfirm,
+    createTabAgentStatusRow,
+    createTabAgentOptions,
+    createTabAgentSurfaceChoice,
+    sendDiffNotesAgentActions
   } = controller
   const clipboard = useClipboardWriter()
   const onPairedHost = useWorkspaceOnPairedHost()
+  // The host owns which shells it would start here, as desktop's menu does for its own projects.
+  const terminalShells = useMobileWindowsShellChoices({
+    client,
+    sheetOpen: showCreateTabDrawer,
+    worktreeId
+  })
+  const canCreateBrowser =
+    !isFloatingWorkspaceRoute ||
+    (browserHostSupport.floatingWorkspace && browserScreencastSupported === true)
+  const browserProfile = useMobileNewBrowserProfile(
+    client,
+    showCreateTabDrawer && canCreateBrowser && browserScreencastSupported === true
+  )
   return (
     <>
-      <MobileSessionHeaderMoreActionsSheet
-        visible={showHeaderMoreActions}
-        showAgentSessionHistory={showAgentSessionHistoryAction}
-        showChecks={showChecksAction}
-        onOpenAgentSessionHistory={openAgentSessionHistory}
-        onOpenChecks={() => handlePanelTap('pr')}
-        onClose={() => setShowHeaderMoreActions(false)}
+      <MobileSessionBotItemsHost controller={controller} />
+      <MobileSessionTerminalLayoutSheet
+        controller={controller}
+        visible={showTerminalLayout}
+        onClose={() => setShowTerminalLayout(false)}
       />
       <QuickCommandsSheet
         visible={showQuickCommands && quickCommandsSupported === true}
@@ -113,67 +98,50 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
         repoId={
           isFolderWorkspaceRoute || isFloatingWorkspaceRoute
             ? null
-            : getRepoIdFromMobileWorktreeId(worktreeId) || null
+            : getRepoIdFromWorktreeId(worktreeId) || null
         }
         repoName={worktreeName || null}
-        agentPromptMaxLength={quickCommandAgentPromptMaxLength}
+        executionHostId={controller.worktreeHostId}
+        agentPromptMaxLength={controller.quickCommandAgentPromptMaxLength}
         onLaunch={launchQuickCommand}
       />
-      <ActionSheetModal
+      <MobileNewHomeChatConfirm controller={controller} />
+      <MobileNewTabSheet
         visible={showCreateTabDrawer}
-        title="New Tab"
-        actions={[
-          ...createTabAgentActions,
-          {
-            label: 'Terminal',
-            icon: SquareTerminal,
-            onPress: () => {
-              setShowCreateTabDrawer(false)
-              void handleCreateTerminal()
-            }
-          },
-          // Why: browser/markdown creation resolve a real worktree on the host
-          // (browser.tabCreate, files.createFile); the floating sentinel is
-          // terminal-only over RPC, so those options hide there.
-          ...(isFloatingWorkspaceRoute
-            ? []
-            : [
-                {
-                  label: 'Browser',
-                  icon: Globe,
-                  closeBeforePress: true,
-                  onPress: () => {
-                    if (browserScreencastSupported !== true) {
-                      showToast('Desktop update required for mobile browser streaming', 1600)
-                      return
-                    }
-                    setShowCreateBrowserModal(true)
-                  }
-                },
-                ...(onPairedHost
-                  ? [
-                      {
-                        label: 'Markdown Note',
-                        icon: FileText,
-                        onPress: () => {
-                          setShowCreateTabDrawer(false)
-                          void handleCreateMarkdownNote()
-                        }
-                      }
-                    ]
-                  : [])
-              ])
-        ]}
+        workspaceName={worktreeName}
+        agentOptions={createTabAgentOptions}
+        surfaceChoice={createTabAgentSurfaceChoice}
+        agentStatusRow={createTabAgentStatusRow}
+        bot={controller.botNewTabActions}
+        canCreateBrowser={canCreateBrowser}
+        browserProfileLabel={browserProfile.newTabLabel}
+        onChooseBrowserProfile={() => browserProfile.setPickerOpen(true)}
+        // Why: files.createFile resolves a real worktree on the host; the floating sentinel has none.
+        canCreateMarkdownNote={!isFloatingWorkspaceRoute && onPairedHost}
         onClose={() => setShowCreateTabDrawer(false)}
+        onCreateAgent={(agent, nativeChatDefault) =>
+          void handleCreateTerminal(agent, undefined, nativeChatDefault)
+        }
+        terminalShells={terminalShells}
+        onCreateTerminal={(shell) =>
+          void handleCreateTerminal(undefined, shell ? { shell } : undefined)
+        }
+        // A blank tab opens with its address field focused, so there's no URL to ask for first.
+        onCreateBrowser={() =>
+          void handleCreateBrowser(undefined, browserProfile.profileId ?? undefined)
+        }
+        onCreateMarkdownNote={() => void handleCreateMarkdownNote()}
       />
       <ActionSheetModal
         visible={pendingDiffNotesDelivery !== null}
-        title="Send Review Notes"
-        message="Choose an agent session for the current notes."
+        centeredTitle
+        title={t('session.sheets.sendReviewNotes', 'Send review notes')}
+        message={t('session.sheets.notesHint', 'Choose an agent session for the current notes.')}
         actions={[
           ...sendDiffNotesAgentActions,
           {
-            label: 'Copy Notes',
+            id: 'copyNotes',
+            label: t('session.sheets.copyNotes', 'Copy notes'),
             icon: Copy,
             onPress: () => {
               const delivery = pendingDiffNotesDelivery
@@ -183,202 +151,56 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
               }
               void clipboard
                 .writeText(delivery.prompt)
-                .then(() => {
-                  triggerSuccess()
-                  showToast('Notes copied')
-                })
+                .then(() => showToast(t('session.sheets.notesCopied', 'Notes copied')))
                 .catch(() => {
                   triggerError()
-                  showToast("Couldn't copy notes", 1500)
+                  showToast(t('session.sheets.copyNotesFailed', "Couldn't copy notes"), 1500)
                 })
             }
           }
         ]}
         onClose={() => setPendingDiffNotesDelivery(null)}
       />
-      <ActionSheetModal
-        visible={actionTarget != null}
-        title={actionTarget?.title || 'Terminal'}
-        actions={getMobileTerminalActionSheetActions({
-          target: actionTarget,
-          tabs: sessionTabs.filter((tab) => tab.type === 'terminal'),
-          isTabChatView: nativeChatController.isTabChatView,
-          nativeChatTranscriptIsLocalReadable,
-          onDismiss: () => setActionTarget(null),
-          onToggleChat: toggleTabChatView,
-          isPhoneMode: (handle) => isTerminalPhoneDisplayMode(handle, terminalModes),
-          onToggleDisplayMode: (handle) => void toggleDisplayMode(handle),
-          onRename: setRenameTarget,
-          onClear: (target) => void handleClearTerminal(target),
-          onClose: (target) => void handleCloseTerminal(target),
-          onCloseSessionTab: (tab) => void handleCloseSessionTab(tab),
-          bulkCloseActions
-        })}
-        onClose={() => setActionTarget(null)}
+      <MobileBrowserProfilePicker
+        choice={browserProfile}
+        // Back to the new-tab sheet, where the chosen profile now shows.
+        onAfterClose={() => setShowCreateTabDrawer(true)}
       />
-      <ActionSheetModal
-        visible={markdownActionTarget != null}
-        title={markdownActionTarget?.title || 'Markdown'}
-        actions={[
-          {
-            label: 'Refresh',
-            icon: RefreshCw,
-            // Why: dirty refresh opens ConfirmModal; wait for this sheet's native
-            // Modal to unmount first (same dual-Modal race as tab Rename, #10331).
-            closeBeforePress: true,
-            onPress: () => {
-              const target = markdownActionTarget
-              if (target) {
-                discardMarkdownLocalContent(target)
-              }
-            }
-          },
-          {
-            label: 'Copy Path',
-            icon: FileText,
-            onPress: () => {
-              const target = markdownActionTarget
-              setMarkdownActionTarget(null)
-              if (target) {
-                void copyMarkdownPath(target)
-              }
-            }
-          },
-          ...closeWithBulkActions(markdownActionTarget, () => setMarkdownActionTarget(null))
-        ]}
-        onClose={() => setMarkdownActionTarget(null)}
-      />
-      <ActionSheetModal
-        visible={fileActionTarget != null}
-        title={fileActionTarget?.title || 'File'}
-        actions={[
-          {
-            label: 'Refresh',
-            icon: RefreshCw,
-            onPress: () => {
-              const target = fileActionTarget
-              setFileActionTarget(null)
-              if (target) {
-                void readFileTab(target)
-              }
-            }
-          },
-          ...closeWithBulkActions(fileActionTarget, () => setFileActionTarget(null))
-        ]}
-        onClose={() => setFileActionTarget(null)}
-      />
-      <MobileBrowserTabActionSheet
-        target={browserActionTarget}
-        onClose={() => setBrowserActionTarget(null)}
-        onNavigate={handleBrowserNavigationCommand}
-        onCloseTab={handleCloseSessionTab}
-        bulkCloseActions={bulkCloseActions}
-      />
-      <ActionSheetModal
-        visible={agentSessionActionTarget != null}
-        title={agentSessionActionTarget?.title || 'Chat'}
-        actions={[
-          ...getMobileNativeChatCliForkActions({
-            controller,
-            tab: agentSessionActionTarget,
-            workspaceOnPairedHost: onPairedHost,
-            onDismiss: () => setAgentSessionActionTarget(null)
-          }),
-          ...closeWithBulkActions(agentSessionActionTarget, () => setAgentSessionActionTarget(null))
-        ]}
-        onClose={() => setAgentSessionActionTarget(null)}
-      />
-      <ActionSheetModal
-        visible={leaveDrafts != null}
-        title="Unsaved markdown changes"
-        message="Copy or discard phone drafts before leaving."
-        actions={[
-          {
-            label: 'Copy All & Leave',
-            icon: FileText,
-            onPress: () => {
-              const drafts = leaveDrafts ?? []
-              const combined = drafts
-                .map((draft) => `# ${draft.title}\n\n${draft.content}`)
-                .join('\n\n---\n\n')
-              void clipboard
-                .writeText(combined)
-                .then(() => {
-                  setLeaveDrafts(null)
-                  leaveSession()
-                })
-                .catch(() => {
-                  triggerError()
-                  showToast("Couldn't copy drafts", 1500)
-                })
-            }
-          },
-          {
-            label: 'Discard & Leave',
-            destructive: true,
-            onPress: () => {
-              setLeaveDrafts(null)
-              leaveSession()
-            }
-          }
-        ]}
-        onClose={() => setLeaveDrafts(null)}
-      />
+      <MobileSessionLeaveDraftsSheet controller={controller} />
       <ConfirmModal
         visible={discardMarkdownTarget != null}
-        title="Discard Changes"
-        message="Replace the phone draft with the latest desktop file?"
-        confirmLabel="Discard"
+        title={t('session.sheets.discardChanges', 'Discard changes')}
+        message={t(
+          'session.sheets.discardMessage',
+          'Replace the phone draft with the latest desktop file?'
+        )}
+        confirmLabel={t('session.sheets.discard', 'Discard')}
         destructive
         onConfirm={confirmDiscardMarkdown}
         onCancel={() => setDiscardMarkdownTarget(null)}
       />
-      <TextInputModal
-        visible={renameTarget != null}
-        title="Rename Terminal"
-        defaultValue={renameTarget?.title || 'Terminal'}
-        placeholder="Terminal name"
-        onSubmit={(value) => void handleRenameTerminal(value)}
-        onCancel={() => setRenameTarget(null)}
-      />
-      <TextInputModal
-        visible={showCreateBrowserModal}
-        title="New Browser"
-        message="Enter a URL, or leave blank for a new tab."
-        defaultValue=""
-        placeholder="https://example.com"
-        submitLabel="Open"
-        allowEmpty
-        selectTextOnFocus
-        keyboardType={Platform.OS === 'ios' ? 'url' : 'default'}
-        onSubmit={(value) => {
-          void handleCreateBrowser(value).then((created) => {
-            if (created) {
-              setShowCreateBrowserModal(false)
-            }
-          })
-        }}
-        onCancel={() => setShowCreateBrowserModal(false)}
-      />
+      <ConfirmModal {...bulkCloseConfirm} />
+      <MobileSessionTabRenameModal controller={controller} />
       <CustomKeyModal
         visible={showCustomKeyModal}
         onClose={() => setShowCustomKeyModal(false)}
         onKeysChanged={setCustomKeys}
-        onManageShortcuts={handleManageShortcuts}
       />
       <MobileDictationSetupSheet
         visible={showDictationSetup}
         client={client}
-        onClose={() => setShowDictationSetup(false)}
-        onReady={() => setShowDictationSetup(false)}
+        onClose={closeDictationSetup}
+        onReady={closeDictationSetup}
       />
       <ActionSheetModal
         visible={deleteKeyTarget != null}
-        title={deleteKeyTarget?.label ?? 'Shortcut'}
-        message="Remove this custom shortcut?"
+        centeredTitle
+        title={deleteKeyTarget?.label ?? t('session.sheets.shortcut', 'Shortcut')}
+        message={t('session.sheets.removeShortcutMessage', 'Remove this custom shortcut?')}
         actions={[
           {
-            label: 'Remove',
+            id: 'remove',
+            label: t('common.remove', 'Remove'),
             destructive: true,
             onPress: () => {
               if (deleteKeyTarget) {
@@ -392,4 +214,4 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
       />
     </>
   )
-}
+})

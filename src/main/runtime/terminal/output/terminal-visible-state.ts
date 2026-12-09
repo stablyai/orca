@@ -1,22 +1,27 @@
 import { OrcaRuntimeWithCaptureProviderTerminalBuffer } from './provider-buffer-capture'
-import {
-  TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS,
-  type RuntimeTerminalProjection
-} from '../../orca-runtime-core'
-import { buildPreview } from '../../terminal-tail-state'
+import { TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS } from '../wait/terminal-interactive-probe-budget'
+import type { RuntimeTerminalProjection } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { buildPreview } from './tail/terminal-tail-state'
+import { MAX_PREVIEW_LINES } from './tail/terminal-tail-limits'
 import type {
   RuntimeHeadlessTerminal,
   RuntimeVisibleTerminalState
-} from '../../runtime-terminal-state-records'
+} from '../records/runtime-terminal-state-records'
 import {
   VISIBLE_TERMINAL_SNAPSHOT_RETRY_MS,
   VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS
-} from '../../orca-runtime-postlude'
-import { projectTerminalVisibleLines } from '../../orca-runtime-terminal-projection'
-import { visibleNonBlankTerminalLines } from '../../terminal-tail-read'
-import type { RuledScreen } from '../../screen-input-veto'
-import { HeadlessEmulator } from '../../../daemon/headless-emulator'
-import { withTimeout } from '../../runtime-async-boundaries'
+} from './provider-snapshot-budget'
+import {
+  projectTerminalRows,
+  projectTerminalTailLines,
+  projectTerminalVisibleLines
+} from '../../../daemon/emulation/terminal-screen-projection'
+import { unwrapTerminalLines } from '../wait/claude-model-wait-screen'
+import type { RuledScreen } from '../wait/screen-input-veto'
+import { readScreenClearingBlockedTail } from '../wait/blocked-tail-screen-clear'
+import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 
 export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeWithCaptureProviderTerminalBuffer {
   protected async visibleSnapshotPreview(ptyId: string, preview: string): Promise<string> {
@@ -35,6 +40,19 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
       projection = await this.readRendererVisibleSnapshotLines(ptyId)
     }
     return projection.lines.length > 0 ? buildPreview(projection.lines, '') : preview
+  }
+
+  /** The byte tail cannot follow an alternate-screen TUI's absolute cursor moves, so summarize its painted grid. */
+  protected alternateScreenGridPreview(ptyId: string | null, preview: string): string {
+    const emulator = this.readWholeScreenModel(ptyId)?.emulator
+    // Why raw rows, not the read projection: it blanks a draft, so a typed prompt would read as empty.
+    // The row cap bounds a near-empty screen painted with spaces, where each blank row is a full read.
+    return emulator?.isAlternateScreen
+      ? buildPreview(
+          emulator.getBottomVisibleLines(MAX_PREVIEW_LINES, 4 * MAX_PREVIEW_LINES),
+          ''
+        ) || preview
+      : preview
   }
 
   protected async readVisibleTerminalState(
@@ -65,15 +83,11 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
 
     const generation = this.getPtyLifecycleGeneration(ptyId)
     const outputSequence = this.getPtyOutputSequence(ptyId)
-    const cached = this.providerVisibleStateByPtyId.get(ptyId)
-    const trackedMode = this.providerModeTrackersByPtyId.get(ptyId)
-    if (
-      cached?.generation === generation &&
-      outputSequence <= cached.sequence &&
-      (!trackedMode || trackedMode.isAlternateScreen === cached.isAlternateScreen)
-    ) {
+    const cached = this.readCurrentProviderVisibleState(ptyId)
+    if (cached) {
       return cached
     }
+    const trackedMode = this.providerModeTrackersByPtyId.get(ptyId)
     if (trackedMode && !trackedMode.isAlternateScreen) {
       const headlessState = await this.readHeadlessVisibleTerminalState(ptyId)
       return headlessState
@@ -85,15 +99,55 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
             generation
           }
     }
+    return this.captureProviderVisibleState(ptyId)
+  }
+
+  /** The provider's last frame while no later output or mode switch has outdated it. */
+  protected readCurrentProviderVisibleState(ptyId: string): RuntimeVisibleTerminalState | null {
+    const cached = this.providerVisibleStateByPtyId.get(ptyId)
+    const trackedMode = this.providerModeTrackersByPtyId.get(ptyId)
+    return cached?.generation === this.getPtyLifecycleGeneration(ptyId) &&
+      this.getPtyOutputSequence(ptyId) <= cached.sequence &&
+      (!trackedMode || trackedMode.isAlternateScreen === cached.isAlternateScreen)
+      ? cached
+      : null
+  }
+
+  /** Asks the provider for its current frame and caches it; null while it cannot give one now. */
+  protected async captureProviderVisibleState(
+    ptyId: string
+  ): Promise<RuntimeVisibleTerminalState | null> {
+    const generation = this.getPtyLifecycleGeneration(ptyId)
     if ((this.providerVisibleRetryAtByPtyId.get(ptyId) ?? 0) > Date.now()) {
       return null
     }
 
-    const snapshot = await this.serializeProviderTerminalBuffer(
+    const { snapshot, late } = await this.awaitProviderTerminalBuffer(
       ptyId,
-      { scrollbackRows: 0 },
+      { scrollbackRows: 0, visibleProjection: true },
       { timeoutMs: VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS }
     )
+    if (late && this.ptyLifecycleGenerationById.get(ptyId) === generation) {
+      // Why: later reads must not re-await a slow capture; its frame lands in the cache instead.
+      this.providerVisibleRetryAtByPtyId.set(ptyId, Number.POSITIVE_INFINITY)
+      void late
+        .then((landed) => {
+          if (this.ptyLifecycleGenerationById.get(ptyId) !== generation) {
+            return
+          }
+          return this.adoptProviderVisibleSnapshot(ptyId, generation, landed)
+        })
+        .catch(() => {})
+      return null
+    }
+    return this.adoptProviderVisibleSnapshot(ptyId, generation, snapshot)
+  }
+
+  private async adoptProviderVisibleSnapshot(
+    ptyId: string,
+    generation: number,
+    snapshot: PtyProviderBufferSnapshot | null
+  ): Promise<RuntimeVisibleTerminalState | null> {
     if (!snapshot || this.getPtyLifecycleGeneration(ptyId) !== generation) {
       this.providerVisibleRetryAtByPtyId.set(ptyId, Date.now() + VISIBLE_TERMINAL_SNAPSHOT_RETRY_MS)
       return null
@@ -107,7 +161,7 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
         return liveState
       }
     }
-    const projection = await this.parseVisibleSnapshot(snapshot)
+    const projection = snapshot.visibleProjection ?? (await this.parseVisibleSnapshot(snapshot))
     if (
       this.getPtyLifecycleGeneration(ptyId) !== generation ||
       this.getPtyOutputSequence(ptyId) > snapshot.seq
@@ -174,11 +228,30 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
     return state ? projectTerminalVisibleLines(state.emulator).lines : null
   }
 
-  /** The ruled grid only once it has applied every PTY chunk; a lagging grid could miss a new dialog. */
+  /** Logical (soft-wraps joined) tail lines of the live emulator, for width-invariant screen checks. */
+  protected readLiveTerminalLogicalScreenLines(ptyId: string | null | undefined): string[] | null {
+    const state = this.readWholeScreenModel(ptyId)
+    // Bounded tail keeps earlier reply rows visible when a narrow resize pushes them above the viewport.
+    const proj = state ? projectTerminalTailLines(state.emulator, 200) : null
+    return proj ? unwrapTerminalLines(proj.lines, proj.tailRows) : null
+  }
+
+  /** The ruled grid only once it has applied every PTY chunk and exited synchronized output. */
   protected readCaughtUpRuledScreen(ptyId: string): RuledScreen | null {
-    return this.headlessTerminals.get(ptyId)?.outputSequence === this.getPtyOutputSequence(ptyId)
+    const state = this.headlessTerminals.get(ptyId)
+    return state?.outputSequence === this.getPtyOutputSequence(ptyId) &&
+      !state.emulator.isSynchronizedOutput
       ? this.readRuledScreen(ptyId)
       : null
+  }
+
+  /** The caught-up screen when it proves the tail's blocked text was erased in place (#24187, #55072). */
+  protected readScreenClearingBlockedTailForPty(ptyId: string): string | null {
+    return readScreenClearingBlockedTail({
+      agent: () => this.getPaneAgentForTuiIdle(ptyId),
+      readScreen: () => this.readCaughtUpRuledScreen(ptyId),
+      clearStamp: () => this.clearWaitBlockedStamp(ptyId)
+    })
   }
 
   /** The grid a screen-ruled agent's rule reads: as painted, and only on the PTY's own size. */
@@ -196,7 +269,7 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
     // Why raw rows, not the read projection: it blanks a composer it takes for a draft, and Cline's
     // placeholder reads as one, so a typed draft and an empty composer would look the same.
     return {
-      lines: visibleNonBlankTerminalLines(state.emulator.getVisibleLines()),
+      ...projectTerminalRows(state.emulator.getVisibleRows()),
       alternateScreen: state.emulator.isAlternateScreen
     }
   }
@@ -257,7 +330,7 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
       if (!snapshot || snapshot.data.length === 0) {
         return { lines: [] }
       }
-      return this.parseVisibleSnapshot(snapshot)
+      return await this.parseVisibleSnapshot(snapshot)
     } catch {
       return { lines: [] }
     }

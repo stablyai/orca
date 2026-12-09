@@ -1,15 +1,15 @@
 import type {
   PtyFencedTerminationRequest,
   PtyFencedTerminationOutcome
-} from '../../../../shared/pty-fenced-termination'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
-import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime-pty-id'
+} from '../../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { getPtyIpc } from '../pty-host-bindings'
-import type { Store } from '../../../persistence'
+import type { Store } from '../../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import type { TerminalIntentionalStopKind } from '../../../runtime/terminal-intentional-stops'
-import type { IPtyProvider } from '../../../providers/pty-provider-contract'
-import { SSH_PROVIDER_UNREGISTERED_REASON } from '../../../../shared/pty-liveness-verdict'
+import type { TerminalIntentionalStopKind } from '../../../runtime/terminal/stop/terminal-intentional-stops'
+import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import { SSH_PROVIDER_UNREGISTERED_REASON } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import { ptyIncarnationById } from '../provider/ownership-state'
 import {
   getProviderForPty,
@@ -18,9 +18,13 @@ import {
   tryGetProviderForPty,
   type ResolvedPtyHost
 } from '../provider/registry'
+import { ptyIdOfKillTarget } from '../../../memory/teammate-resource-usage'
 import { finishPtyShutdown, isPtyAlreadyGoneError } from '../provider/liveness'
 import { publishSyntheticExit, stopLegacyRelayBridgedPty } from '../runtime/kill'
-import { PtyExitProof, PtyRetirementWithoutProof } from '../../../pty-exit-proof'
+import {
+  PtyExitProof,
+  PtyRetirementWithoutProof
+} from '../../../pty/process-retirement/pty-exit-proof'
 
 export type PtyKillIpcDeps = {
   store?: Store
@@ -36,25 +40,53 @@ export type PtyKillIpcDeps = {
 }
 
 export function installPtyKillIpcHandler(deps: PtyKillIpcDeps): void {
-  getPtyIpc().handle('pty:kill', (_event, args: { id: string; keepHistory?: boolean }) =>
-    stopRendererOwnedPty(deps, args)
+  getPtyIpc().handle(
+    'pty:kill',
+    (_event, args: { id: string; keepHistory?: boolean; replaced?: boolean }) =>
+      // The Resource Manager ends a teammate's terminal by the opaque id its sample gave it.
+      stopRendererOwnedPty(
+        deps,
+        typeof args?.id === 'string' ? { ...args, id: ptyIdOfKillTarget(args.id) } : args
+      )
   )
   getPtyIpc().handle('pty:killFenced', (_event, args: PtyFencedTerminationRequest | undefined) =>
     stopFencedRendererPty(deps, args)
   )
+  // Agent Sleep asks before capturing anything; the kill itself still enforces it.
+  getPtyIpc().handle('pty:sleepAdmitted', (_event, args: { id: string; paneKey: string }) => {
+    const terminalHandle = deps.runtime?.getTerminalHandleForPaneKey(args.paneKey) ?? null
+    try {
+      deps.runtime?.assertAgentSleepAdmitted(args.id)
+      return { admitted: true, terminalHandle }
+    } catch {
+      return { admitted: false, terminalHandle }
+    }
+  })
 }
 
 /** Label successful replacement stops as handoff; failed stops leave no label. */
-export async function stopReplacedPanePty(deps: PtyKillIpcDeps, id: string): Promise<void> {
-  await stopRendererOwnedPtyAs(deps, { id }, 'replaced')
+export async function stopReplacedPanePty(
+  deps: PtyKillIpcDeps,
+  id: string,
+  options?: { resumesAgent?: boolean }
+): Promise<void> {
+  await stopRendererOwnedPtyAs(deps, { id }, options?.resumesAgent ? 'replaced-resume' : 'replaced')
 }
 
 /** Settle only after shutdown is observed or synthesized. */
 export async function stopRendererOwnedPty(
   deps: PtyKillIpcDeps,
-  args: { id: string; keepHistory?: boolean }
+  args: { id: string; keepHistory?: boolean; replaced?: boolean }
 ): Promise<void> {
+  // A restart whose replacement never spawned still keeps its pane.
+  if (args?.replaced === true) {
+    await stopReplacedPanePty(deps, args.id)
+    return
+  }
   // Hibernation must retain the pane's wake binding.
+  if (args?.keepHistory === true && typeof args.id === 'string') {
+    deps.runtime?.assertAgentSleepAdmitted(args.id)
+  }
   await stopRendererOwnedPtyAs(deps, args, args?.keepHistory === true ? 'reversible' : null)
 }
 
@@ -150,6 +182,7 @@ async function stopFencedRendererPty(
     !args.expectedIncarnationId ||
     typeof args.requireNoAgentOwner !== 'boolean' ||
     typeof args.requireUnattached !== 'boolean' ||
+    (args.requireIdle !== undefined && args.requireIdle !== true) ||
     isRemoteRuntimePtyId(args.id) ||
     resolvePtyExecutionHost(args.id) !== LOCAL_EXECUTION_HOST_ID
   ) {
@@ -161,7 +194,15 @@ async function stopFencedRendererPty(
     if (!provider?.killFenced) {
       return { outcome: 'refused', reason: 'unsupported' }
     }
-    const result = await provider.killFenced(args)
+    // Main attaches what it spawns, so only main sees viewers; best-effort, a later viewer sees the confirmed End.
+    if (args.requireUnattached && deps.runtime?.hasTerminalViewer(args.id)) {
+      return { outcome: 'refused', reason: 'attached' }
+    }
+    // Without a runtime to ask about viewers, keep the daemon's attached check.
+    const result = await provider.killFenced({
+      ...args,
+      requireUnattached: args.requireUnattached && !deps.runtime
+    })
     if (
       (result.outcome === 'ended' || result.outcome === 'already_exited') &&
       ptyIncarnationById.get(args.id) === args.expectedIncarnationId
@@ -176,7 +217,13 @@ async function stopFencedRendererPty(
           args.expectedIncarnationId
         )
       )
-      deps.runtime?.onPtyExit(args.id, -1, args.expectedIncarnationId)
+      if (result.outcome === 'already_exited') {
+        deps.runtime?.onPtyExit(args.id, -1, args.expectedIncarnationId, {
+          hostExitConfirmed: true
+        })
+      } else {
+        deps.runtime?.onPtyExit(args.id, -1, args.expectedIncarnationId)
+      }
       deps.rememberSyntheticKillExit(args.id, args.expectedIncarnationId)
       deps.sendPtyExitToRenderer({
         id: args.id,

@@ -1,379 +1,190 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
-import { removeTreeSync } from '../../shared/windows-transient-lock-removal'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync
+} from 'node:fs'
+import type * as NodeOs from 'node:os'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { spawnSync } from 'node:child_process'
-import { createServer, type Server } from 'node:http'
-import { runProcess } from '@orca/process-host'
-import { findGitBash } from '../agent-hooks/windows-git-bash-path.test-fixture'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { buildWindowsHookPowerShellCommand } from '../agent-hooks/installation/commands/windows-hook-command'
+import { wrapWindowsPowerShellEncodedCommand } from '../agent-hooks/installation/commands/windows-powershell-hook-launcher'
+import { readHooksJson } from '../agent-hooks/installation/configuration/hooks-json-read'
+import { CURSOR_EVENTS } from './hook-events'
+import { CURSOR_WINDOWS_PROMPT_WRAPPER_FILE_NAME, getWindowsManagedCommand } from './hook-script'
+import { CursorHookService } from './hook-service'
 
-const { homedirMock } = vi.hoisted(() => ({
-  homedirMock: vi.fn<() => string>()
+const { homedirMock } = vi.hoisted(() => ({ homedirMock: vi.fn<() => string>() }))
+
+vi.mock('node:os', async (original) => ({
+  ...(await original<typeof NodeOs>()),
+  homedir: homedirMock
 }))
 
-vi.mock('os', async () => {
-  const actual = (await vi.importActual('os')) as Record<string, unknown>
-  return {
-    ...actual,
-    homedir: homedirMock
-  }
-})
-
-import { CursorHookService } from './hook-service'
-import { POSIX_HOOK_STDIN_READER } from '../agent-hooks/hook-stdin-contract'
-import { CURSOR_EVENTS, type CursorEvent } from './hook-events'
-
-const CURSOR_SCRIPT_FILE_NAME = process.platform === 'win32' ? 'cursor-hook.cmd' : 'cursor-hook.sh'
-const WINDOWS_POWERSHELL_LAUNCHER =
-  /^[A-Za-z]:\/[^"]*\/System32\/WindowsPowerShell\/v1\.0\/powershell\.exe -NoProfile -EncodedCommand \S+$/
-
-// Cold Windows launcher chains need extra CI time; this tests correctness rather than latency.
-const HOOK_RUN_TIMEOUT_MS = 30_000
-// Cases run several launcher chains serially, so allow a larger per-case budget.
-const HOOK_CASE_TIMEOUT_MS = 60_000
-
-type InstalledCursorHooks = {
-  hooks: Record<string, { command?: string }[]>
+function decodePowerShellEncodedCommand(command: string): string {
+  const match = command.match(/-EncodedCommand\s+([A-Za-z0-9+/=]+)$/)
+  expect(match).not.toBeNull()
+  return Buffer.from(match![1], 'base64').toString('utf16le')
 }
 
-const EXPECTED_CURSOR_HOOK_STDOUT = {
-  beforeSubmitPrompt: { continue: true },
-  stop: {},
-  preToolUse: { permission: 'allow' },
-  postToolUse: {},
-  postToolUseFailure: {},
-  beforeShellExecution: { permission: 'allow' },
-  beforeMCPExecution: { permission: 'allow' },
-  afterAgentResponse: {}
-} satisfies Record<CursorEvent, Record<string, unknown>>
-
-function readInstalledCursorHooks(homeDir: string): InstalledCursorHooks {
-  return JSON.parse(
-    readFileSync(join(homeDir, '.cursor', 'hooks.json'), 'utf8')
-  ) as InstalledCursorHooks
+function buildLegacyPowerShellHook(scriptPath: string, response: string): string {
+  return wrapWindowsPowerShellEncodedCommand(
+    `[Console]::InputEncoding = New-Object System.Text.UTF8Encoding; $OutputEncoding = [Console]::InputEncoding; ${buildWindowsHookPowerShellCommand(
+      scriptPath,
+      { ORCA_CURSOR_HOOK_RESPONSE: response },
+      { fallbackStdout: response }
+    )}`
+  )
 }
 
-function requireRegisteredCommand(config: InstalledCursorHooks, eventName: string): string {
-  const command = config.hooks[eventName]?.[0]?.command
-  expect(command, eventName).toEqual(expect.any(String))
-  if (typeof command !== 'string') {
-    throw new Error(`missing Cursor hook command for ${eventName}`)
-  }
-  return command
-}
-
-function runRegisteredCursorHook(
-  command: string,
-  input: string,
-  extraEnv: NodeJS.ProcessEnv = {}
-): { stdout: string; stderr: string; status: number | null } {
-  const executable = process.platform === 'win32' ? 'cmd.exe' : '/bin/sh'
-  const args = process.platform === 'win32' ? ['/d', '/s', '/c', command] : ['-c', command]
-  const result = spawnSync(executable, args, {
-    encoding: 'utf8',
-    input,
-    timeout: HOOK_RUN_TIMEOUT_MS,
-    env: {
-      ...process.env,
-      ORCA_AGENT_HOOK_ENDPOINT: '',
-      ORCA_AGENT_HOOK_PORT: '',
-      ORCA_AGENT_HOOK_TOKEN: '',
-      ORCA_PANE_KEY: '',
-      ...extraEnv
+describe('Cursor Windows hook command routing', () => {
+  it('registers direct forward-slash .cmd paths for cmd-safe profiles without PowerShell', () => {
+    const core = 'C:\\Users\\dev\\.orca\\agent-hooks\\cursor-hook.cmd'
+    expect(getWindowsManagedCommand(core, 'beforeSubmitPrompt')).toBe(
+      `C:/Users/dev/.orca/agent-hooks/${CURSOR_WINDOWS_PROMPT_WRAPPER_FILE_NAME}`
+    )
+    for (const event of CURSOR_EVENTS.filter((candidate) => candidate !== 'beforeSubmitPrompt')) {
+      expect(getWindowsManagedCommand(core, event)).toBe(
+        'C:/Users/dev/.orca/agent-hooks/cursor-hook.cmd'
+      )
     }
   })
-  expect(result.error, result.stderr).toBeUndefined()
-  return { stdout: result.stdout, stderr: result.stderr, status: result.status }
-}
 
-describe('CursorHookService', () => {
+  it.each([
+    ['spaced', 'C:\\Users\\Jane Doe\\.orca\\agent-hooks\\cursor-hook.cmd', false],
+    ['metacharacter', 'C:\\Users\\a&b^c\\.orca\\agent-hooks\\cursor-hook.cmd', false],
+    ['unicode', 'C:\\Users\\Жанна\\.orca\\agent-hooks\\cursor-hook.cmd', true],
+    ['unc', '\\\\server\\share\\.orca\\agent-hooks\\cursor-hook.cmd', false]
+  ] as const)(
+    'falls back to UTF-8 PowerShell with gate fallbackStdout for %s profiles',
+    (_kind, core, expectProcessPolicy) => {
+      const decodedPrompt = decodePowerShellEncodedCommand(
+        getWindowsManagedCommand(core, 'beforeSubmitPrompt')
+      )
+      const decodedStop = decodePowerShellEncodedCommand(getWindowsManagedCommand(core, 'stop'))
+
+      expect(decodedPrompt).toContain(
+        '[Console]::InputEncoding = New-Object System.Text.UTF8Encoding; $OutputEncoding = [Console]::InputEncoding;'
+      )
+      expect(decodedPrompt).toContain(`Write-Output '{"continue":true}';`)
+      expect(decodedStop).toContain(`Write-Output '{}';`)
+      expect(decodedPrompt.includes("$env:PSExecutionPolicyPreference='Bypass';")).toBe(
+        expectProcessPolicy
+      )
+    }
+  )
+})
+
+describe('CursorHookService Windows upgrade, refresh, and cleanup', () => {
   let homeDir: string
 
   beforeEach(() => {
-    homeDir = mkdtempSync(join(tmpdir(), 'orca-cursor-home-'))
+    homeDir = mkdtempSync(join(tmpdir(), 'orca-cursor-win-'))
     homedirMock.mockReturnValue(homeDir)
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
   })
 
   afterEach(() => {
-    vi.clearAllMocks()
-    removeTreeSync(homeDir)
+    vi.restoreAllMocks()
+    rmSync(homeDir, { recursive: true, force: true })
   })
 
-  it('installs Cursor Agent hooks with the documented top-level command schema', () => {
-    const status = new CursorHookService().install()
-
-    expect(status.state).toBe('installed')
-    expect(status.configPath).toBe(join(homeDir, '.cursor', 'hooks.json'))
-    expect(status.managedHooksPresent).toBe(true)
-
-    const config = JSON.parse(readFileSync(join(homeDir, '.cursor', 'hooks.json'), 'utf8')) as {
-      version?: number
-      hooks: Record<string, { command?: string; hooks?: unknown[] }[]>
-    }
-    expect(config.version).toBe(1)
-    expect(Object.keys(config.hooks).sort()).toEqual([...CURSOR_EVENTS].sort())
-    for (const eventName of CURSOR_EVENTS) {
-      const definition = config.hooks[eventName]?.[0]
-      expect(definition?.command).toMatch(
-        process.platform === 'win32' ? WINDOWS_POWERSHELL_LAUNCHER : /cursor-hook/
-      )
-      if (process.platform !== 'win32') {
-        expect(definition?.command).toContain(join(homeDir, '.orca'))
-      }
-      expect(definition?.hooks).toBeUndefined()
-    }
-
-    const script = readFileSync(
-      join(homeDir, '.orca', 'agent-hooks', CURSOR_SCRIPT_FILE_NAME),
-      'utf8'
+  it('migrates legacy PowerShell hooks on refresh, preserves user hooks, and cleans up on remove', async () => {
+    const configPath = join(homeDir, '.cursor', 'hooks.json')
+    const corePath = join(homeDir, '.orca', 'agent-hooks', 'cursor-hook.cmd')
+    const wrapperPath = join(
+      homeDir,
+      '.orca',
+      'agent-hooks',
+      CURSOR_WINDOWS_PROMPT_WRAPPER_FILE_NAME
     )
-    expect(script).toContain('/hook/cursor')
-    expect(script).toContain('GROK_HOOK_EVENT')
-    if (process.platform === 'win32') {
-      expect(script).toContain('%SystemRoot%\\System32\\curl.exe')
-    } else {
-      // Stdin avoids oversized curl command lines that trigger EDR.
-      expect(script).toContain(`payload=$(${POSIX_HOOK_STDIN_READER})`)
-      expect(script).toContain('printf \'%s\' "$payload" | LC_ALL= LC_NUMERIC=C curl')
-      expect(script).toContain('--data-urlencode "payload@-"')
-      expect(script).not.toContain('--data-urlencode "payload=${payload}"')
-    }
+    const legacyPrompt = buildLegacyPowerShellHook(
+      'C:\\Users\\dev\\.orca\\agent-hooks\\cursor-hook.cmd',
+      '{"continue":true}'
+    )
+    const legacyTool = buildLegacyPowerShellHook(
+      'C:\\Users\\dev\\.orca\\agent-hooks\\cursor-hook.cmd',
+      '{}'
+    )
+
+    mkdirSync(dirname(configPath), { recursive: true })
+    writeFileSync(
+      configPath,
+      JSON.stringify({
+        version: 1,
+        hooks: {
+          beforeSubmitPrompt: [{ command: 'C:/tools/user-hook.cmd' }, { command: legacyPrompt }],
+          preToolUse: [{ command: legacyTool }]
+        }
+      })
+    )
+
+    const service = new CursorHookService()
+    const beforeStatus = service.getStatus()
+    expect(beforeStatus.state).toBe('partial')
+    expect(beforeStatus.managedHooksPresent).toBe(true)
+
+    await service.refreshManagedScripts()
+
+    const upgraded = readHooksJson(configPath)
+    expect(Object.keys(upgraded?.hooks ?? {}).sort()).toEqual(['beforeSubmitPrompt', 'preToolUse'])
+    expect(upgraded?.hooks?.beforeSubmitPrompt?.[0]?.command).toBe('C:/tools/user-hook.cmd')
+    expect(upgraded?.hooks?.beforeSubmitPrompt?.[1]?.command).not.toBe(legacyPrompt)
+    expect(upgraded?.hooks?.preToolUse?.[0]?.command).not.toBe(legacyTool)
+
+    const coreText = readFileSync(corePath, 'utf8')
+    const wrapperText = readFileSync(wrapperPath, 'utf8')
+    expect(coreText).toContain('setlocal DisableDelayedExpansion\r\n')
+    expect(wrapperText).toContain('setlocal DisableDelayedExpansion\r\n')
+    expect(wrapperText).toContain(
+      '\r\n"%ORCA_CURSOR_HOOK_CORE%"\r\n:missing_core\r\necho {"continue":true}\r\n'
+    )
+    expect(wrapperText).not.toContain('call "%ORCA_CURSOR_HOOK_CORE%"')
+
+    // Deleting the prompt wrapper while the core remains must be repaired on refresh.
+    unlinkSync(wrapperPath)
+    await service.refreshManagedScripts()
+    expect(existsSync(wrapperPath)).toBe(true)
+
+    const afterRemove = service.remove()
+    expect(afterRemove.state).toBe('not_installed')
+    expect(afterRemove.managedHooksPresent).toBe(false)
+    expect(readHooksJson(configPath)?.hooks).toEqual({
+      beforeSubmitPrompt: [{ command: 'C:/tools/user-hook.cmd' }]
+    })
   })
 
-  it.skipIf(process.platform !== 'win32')(
-    'wraps the managed hook command to survive spaces in the profile path (#6078)',
-    () => {
-      const spaceHome = join(tmpdir(), 'orca cursor home with spaces')
-      mkdirSync(spaceHome, { recursive: true })
-      homedirMock.mockReturnValue(spaceHome)
-      try {
-        expect(new CursorHookService().install().state).toBe('installed')
-
-        const config = JSON.parse(
-          readFileSync(join(spaceHome, '.cursor', 'hooks.json'), 'utf8')
-        ) as { hooks: Record<string, { command?: string }[]> }
-
-        for (const eventName of ['beforeSubmitPrompt', 'stop']) {
-          const command = config.hooks[eventName]?.[0]?.command
-          expect(command).toMatch(WINDOWS_POWERSHELL_LAUNCHER)
-        }
-      } finally {
-        removeTreeSync(spaceHome)
-      }
-    }
-  )
-
-  it('preserves user-authored Cursor hook entries and removes stale managed entries', () => {
+  it('does not create scripts on refresh for profiles without active Cursor hooks', async () => {
     const configPath = join(homeDir, '.cursor', 'hooks.json')
     mkdirSync(dirname(configPath), { recursive: true })
     writeFileSync(
       configPath,
-      `${JSON.stringify(
-        {
-          version: 1,
-          hooks: {
-            beforeSubmitPrompt: [
-              { command: '/usr/local/bin/user-hook' },
-              { command: '/old/path/.orca/agent-hooks/cursor-hook.sh' }
-            ],
-            retiredEvent: [
-              { command: '/old/path/.orca/agent-hooks/cursor-hook.sh' },
-              { command: '/usr/local/bin/retired-user-hook' }
-            ]
-          }
-        },
-        null,
-        2
-      )}\n`
+      JSON.stringify({
+        version: 1,
+        hooks: {
+          retiredEvent: [
+            {
+              command: buildLegacyPowerShellHook(
+                'C:\\Users\\dev\\.orca\\agent-hooks\\cursor-hook.cmd',
+                '{}'
+              )
+            }
+          ]
+        }
+      })
     )
 
-    new CursorHookService().install()
+    const service = new CursorHookService()
+    await service.refreshManagedScripts()
 
-    const config = JSON.parse(readFileSync(configPath, 'utf8')) as {
-      hooks: Record<string, { command?: string }[]>
-    }
-    const promptCommands = config.hooks.beforeSubmitPrompt.map((definition) => definition.command)
-    expect(promptCommands).toContain('/usr/local/bin/user-hook')
+    expect(readHooksJson(configPath)?.hooks).toEqual({})
     expect(
-      promptCommands.filter((command) =>
-        process.platform === 'win32'
-          ? command !== undefined && WINDOWS_POWERSHELL_LAUNCHER.test(command)
-          : command?.includes(CURSOR_SCRIPT_FILE_NAME)
-      )
-    ).toHaveLength(1)
-    expect(config.hooks.retiredEvent.map((definition) => definition.command)).toEqual([
-      '/usr/local/bin/retired-user-hook'
-    ])
+      existsSync(join(homeDir, '.orca', 'agent-hooks', CURSOR_WINDOWS_PROMPT_WRAPPER_FILE_NAME))
+    ).toBe(false)
+    expect(existsSync(join(homeDir, '.orca', 'agent-hooks', 'cursor-hook.cmd'))).toBe(false)
   })
-
-  // Execute the registered command: installer-shape checks missed invalid stdout (#15462).
-  it(
-    'emits protocol-valid JSON on stdout for every managed event, including empty stdin (#15462)',
-    () => {
-      expect(new CursorHookService().install().state).toBe('installed')
-      const config = readInstalledCursorHooks(homeDir)
-      const payloads = [
-        (eventName: string) => JSON.stringify({ hook_event_name: eventName, tool_name: 'Write' }),
-        () => ''
-      ]
-
-      for (const eventName of CURSOR_EVENTS) {
-        const command = requireRegisteredCommand(config, eventName)
-        for (const payloadFor of payloads) {
-          const result = runRegisteredCursorHook(command, payloadFor(eventName))
-          expect(result.status, `${eventName} exit`).toBe(0)
-          expect(result.stderr, `${eventName} stderr`).toBe('')
-          expect(JSON.parse(result.stdout), `${eventName} stdout`).toEqual(
-            EXPECTED_CURSOR_HOOK_STDOUT[eventName]
-          )
-        }
-      }
-    },
-    HOOK_CASE_TIMEOUT_MS
-  )
-
-  it.each(['ordinary', 'spaced'] as const)(
-    'emits protocol-valid JSON when the script is missing in a %s profile (#15462)',
-    (profileKind) => {
-      const installHome = profileKind === 'spaced' ? join(homeDir, 'profile with spaces') : homeDir
-      mkdirSync(installHome, { recursive: true })
-      homedirMock.mockReturnValue(installHome)
-      expect(new CursorHookService().install().state).toBe('installed')
-      const config = readInstalledCursorHooks(installHome)
-      unlinkSync(join(installHome, '.orca', 'agent-hooks', CURSOR_SCRIPT_FILE_NAME))
-
-      for (const eventName of CURSOR_EVENTS) {
-        const command = requireRegisteredCommand(config, eventName)
-        const result = runRegisteredCursorHook(command, '')
-        expect(result.status, `${eventName} missing-script exit`).toBe(0)
-        expect(result.stderr, `${eventName} missing-script stderr`).toBe('')
-        expect(JSON.parse(result.stdout), `${eventName} missing-script stdout`).toEqual(
-          EXPECTED_CURSOR_HOOK_STDOUT[eventName]
-        )
-      }
-    },
-    HOOK_CASE_TIMEOUT_MS
-  )
-
-  it(
-    'keeps curl failure off stdout when the listener is unreachable (#15462)',
-    () => {
-      expect(new CursorHookService().install().state).toBe('installed')
-      const config = readInstalledCursorHooks(homeDir)
-
-      for (const eventName of ['beforeSubmitPrompt', 'preToolUse', 'stop'] as const) {
-        const command = requireRegisteredCommand(config, eventName)
-        const result = runRegisteredCursorHook(
-          command,
-          JSON.stringify({ hook_event_name: eventName, tool_name: 'Write' }),
-          {
-            ORCA_AGENT_HOOK_PORT: '59999',
-            ORCA_AGENT_HOOK_TOKEN: 'token',
-            ORCA_PANE_KEY: 'tab:leaf'
-          }
-        )
-        expect(result.status, `${eventName} dead-listener exit`).toBe(0)
-        expect(JSON.parse(result.stdout), `${eventName} dead-listener stdout`).toEqual(
-          EXPECTED_CURSOR_HOOK_STDOUT[eventName]
-        )
-      }
-    },
-    HOOK_CASE_TIMEOUT_MS
-  )
-
-  it.skipIf(process.platform !== 'win32').each(['ordinary', 'spaced'] as const)(
-    'posts UTF-8 stdin unchanged for a %s profile path',
-    async (profileKind) => {
-      const installHome = profileKind === 'spaced' ? join(homeDir, 'profile with spaces') : homeDir
-      mkdirSync(installHome, { recursive: true })
-      homedirMock.mockReturnValue(installHome)
-      expect(new CursorHookService().install().state).toBe('installed')
-      const command = requireRegisteredCommand(
-        readInstalledCursorHooks(installHome),
-        'afterAgentResponse'
-      )
-      expect(command).toMatch(WINDOWS_POWERSHELL_LAUNCHER)
-      const payload = JSON.stringify({ text: 'Сердце, почта в ЛК — 日本語 中文 한국어 😀 café' })
-      const posts: string[] = []
-      const server: Server = createServer((req, res) => {
-        const chunks: Buffer[] = []
-        req.on('data', (chunk: Buffer) => chunks.push(chunk))
-        req.on('end', () => {
-          const form = new URLSearchParams(Buffer.concat(chunks).toString('utf8'))
-          const posted = form.get('payload')
-          if (posted !== null) {
-            posts.push(posted)
-          }
-          res.writeHead(204)
-          res.end()
-        })
-      })
-      const port = await new Promise<number>((resolve) => {
-        server.listen(0, '127.0.0.1', () => {
-          const address = server.address()
-          resolve(typeof address === 'object' && address ? address.port : 0)
-        })
-      })
-      try {
-        const result = await runProcess({
-          program: 'cmd.exe',
-          args: ['/d', '/c', command],
-          input: payload,
-          timeoutMs: HOOK_RUN_TIMEOUT_MS,
-          env: {
-            ...process.env,
-            ORCA_AGENT_HOOK_ENDPOINT: '',
-            ORCA_AGENT_HOOK_PORT: String(port),
-            ORCA_AGENT_HOOK_TOKEN: 'token',
-            ORCA_PANE_KEY: 'tab:leaf'
-          }
-        })
-        expect(result.code).toBe(0)
-        expect(result.timedOut).toBe(false)
-        expect(JSON.parse(result.stdout)).toEqual({})
-        expect(posts).toEqual([payload])
-      } finally {
-        await new Promise<void>((resolve) => server.close(() => resolve()))
-      }
-    }
-  )
-
-  it.skipIf(process.platform !== 'win32')(
-    'emits parseable JSON through cmd.exe and Git Bash (#14825/#15462)',
-    () => {
-      expect(new CursorHookService().install().state).toBe('installed')
-      const config = readInstalledCursorHooks(homeDir)
-      const gitBash = findGitBash()
-      const shells = [
-        { name: 'cmd.exe', executable: 'cmd.exe', args: ['/d', '/c'] },
-        { name: 'Git Bash', executable: gitBash, args: ['-c'] }
-      ]
-      for (const eventName of ['beforeSubmitPrompt', 'preToolUse'] as const) {
-        const command = requireRegisteredCommand(config, eventName)
-        for (const shell of shells) {
-          const result = spawnSync(shell.executable, [...shell.args, command], {
-            encoding: 'utf8',
-            input: JSON.stringify({ hook_event_name: eventName, tool_name: 'Write' }),
-            timeout: HOOK_RUN_TIMEOUT_MS,
-            env: {
-              ...process.env,
-              ORCA_AGENT_HOOK_ENDPOINT: '',
-              ORCA_AGENT_HOOK_PORT: '',
-              ORCA_AGENT_HOOK_TOKEN: '',
-              ORCA_PANE_KEY: '',
-              USERPROFILE: homeDir
-            }
-          })
-          expect(result.error, `${eventName} ${shell.name}`).toBeUndefined()
-          expect(result.status, `${eventName} ${shell.name} exit`).toBe(0)
-          expect(result.stderr, `${eventName} ${shell.name} stderr`).toBe('')
-          expect(JSON.parse(result.stdout), `${eventName} ${shell.name} stdout`).toEqual(
-            EXPECTED_CURSOR_HOOK_STDOUT[eventName]
-          )
-        }
-      }
-    },
-    HOOK_CASE_TIMEOUT_MS
-  )
 })

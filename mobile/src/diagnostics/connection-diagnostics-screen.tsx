@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from 'react'
+import { useCallback, useState } from 'react'
 import { ConnectionDiagnosticsView } from './connection-diagnostics-view'
 import {
   diagnoseConnection,
@@ -12,9 +12,9 @@ import {
 import type { DiagnosticsDeviceOperations } from './diagnostics-device-operations'
 import type {
   ConnectionLogEntry,
-  ConnectionState,
   MobileConnectionDiagnosticPath
-} from '../transport/types'
+} from './connection/connection-log-types'
+import type { ConnectionState } from '../transport/connection/connection-state'
 
 export function ConnectionDiagnosticsScreen({
   device,
@@ -26,7 +26,8 @@ export function ConnectionDiagnosticsScreen({
   entries,
   writeClipboard,
   onBack,
-  hostPicker
+  hosts,
+  onSelectHost
 }: {
   device: DiagnosticsDeviceOperations | null
   /** Null only when no host is paired; an empty name or endpoint is still a host. */
@@ -38,9 +39,10 @@ export function ConnectionDiagnosticsScreen({
   entries: readonly ConnectionLogEntry[]
   writeClipboard: (report: string) => Promise<unknown>
   onBack: () => void
-  hostPicker?: ReactNode
+  hosts?: readonly { id: string; name: string }[]
+  onSelectHost?: (hostId: string) => void
 }) {
-  const [copiedHostId, setCopiedHostId] = useState<string | null>(null)
+  const [copiedScope, setCopiedScope] = useState<{ hostId: string | null } | null>(null)
   const [submissionStates, setSubmissionStates] = useState<DiagnosticsSubmissionStates>({})
 
   const diagnosisArgs = host
@@ -51,16 +53,19 @@ export function ConnectionDiagnosticsScreen({
   const hostId = host?.id ?? null
   const submissionKey = hostId && incidentId ? `${hostId}:${incidentId}` : null
   const submissionState = getDiagnosticsSubmissionState(submissionStates, submissionKey)
-  const copied = copiedHostId !== null && copiedHostId === hostId
+  const copied = copiedScope !== null && copiedScope.hostId === hostId
 
   const copyDiagnostics = useCallback(async () => {
-    if (!device || !hostId) {
+    if (!device) {
       return
     }
     const { report } = await device.report()
     await writeClipboard(report)
-    setCopiedHostId(hostId)
-    setTimeout(() => setCopiedHostId((current) => (current === hostId ? null : current)), 2000)
+    setCopiedScope({ hostId })
+    setTimeout(
+      () => setCopiedScope((current) => (current?.hostId === hostId ? null : current)),
+      2000
+    )
   }, [device, hostId, writeClipboard])
 
   const sendDiagnostics = useCallback(async () => {
@@ -97,7 +102,9 @@ export function ConnectionDiagnosticsScreen({
       submissionState={submissionState}
       sendDiagnostics={sendDiagnostics}
       onBack={onBack}
-      hostPicker={hostPicker}
+      hosts={hosts}
+      selectedHostId={hostId}
+      onSelectHost={onSelectHost}
     />
   )
 }

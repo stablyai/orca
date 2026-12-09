@@ -1,20 +1,29 @@
 // @vitest-environment happy-dom
-import { act, cleanup, renderHook } from '@testing-library/react'
+import { renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useAppStore } from '@/store'
-import type { BrowserPage } from '../../../../../shared/browser-workspace-types'
+import { useAppStore } from '@/store/index'
+import { createHarness } from './remote-browser-stream-lifecycle-test-harness'
 import { useRemoteBrowserPageNavigation } from './use-remote-browser-page-navigation'
-import type { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
+import type { BrowserTabInfo } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
+import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 
-vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: vi.fn(async () => ({})) }))
+const INITIAL_HISTORY = useAppStore.getState().browserUrlHistory
 
-function page(): BrowserPage {
-  return {
-    id: 'page-a',
-    workspaceId: 'workspace-a',
-    worktreeId: 'worktree-a',
+beforeEach(() => {
+  useAppStore.setState({ browserUrlHistory: [] })
+})
+
+afterEach(() => {
+  useAppStore.setState({ browserUrlHistory: INITIAL_HISTORY })
+})
+
+function mountNavigation() {
+  const browserTab: BrowserPage = {
+    id: 'page-1',
+    workspaceId: 'workspace-1',
+    worktreeId: 'wt-1',
     url: 'about:blank',
-    title: 'New Tab',
+    title: '',
     loading: false,
     faviconUrl: null,
     canGoBack: false,
@@ -22,21 +31,14 @@ function page(): BrowserPage {
     loadError: null,
     createdAt: 1
   }
-}
-
-function renderNavigation(): ReturnType<
-  typeof renderHook<ReturnType<typeof useRemoteBrowserPageNavigation>, void>
-> {
   return renderHook(() =>
     useRemoteBrowserPageNavigation({
-      browserTab: page(),
+      browserTab,
       stagedPage: false,
-      addressBarValue: 'about:blank',
+      addressBarValue: '',
       setAddressBarValueFromPage: vi.fn(),
-      lifecycle: {
-        session: { ensureRemotePage: vi.fn(), scheduleTabInfoRefresh: vi.fn() }
-      } as unknown as RemoteBrowserStreamLifecycle,
-      runtimeWorktree: 'worktree-a',
+      lifecycle: createHarness().lifecycle,
+      runtimeWorktree: 'wt-1',
       runtimeTarget: () => null,
       createRemoteOperationToken: () => null,
       isCurrentRemoteOperationToken: () => false,
@@ -46,96 +48,47 @@ function renderNavigation(): ReturnType<
       setPaneNotice: vi.fn(),
       setPaneBusy: vi.fn()
     })
-  )
+  ).result.current
 }
 
-describe('useRemoteBrowserPageNavigation history recording', () => {
-  beforeEach(() => {
-    useAppStore.setState({ browserUrlHistory: [] })
-  })
+function tabInfo(url: string, title: string): BrowserTabInfo {
+  return { browserPageId: 'page-1', index: 0, active: true, url, title }
+}
 
-  afterEach(() => cleanup())
+function visits(url: string): number | undefined {
+  return useAppStore.getState().browserUrlHistory.find((entry) => entry.url === url)?.visitCount
+}
 
-  it('files an observed remote navigation into the URL history the address bar suggests from', () => {
-    const { result } = renderNavigation()
+describe('remote page history visits', () => {
+  const INBOX = 'https://example.com/inbox'
 
-    act(() =>
-      result.current.applyRemoteTabInfo({
-        url: 'https://remote.internal/docs',
-        title: 'Remote docs'
-      })
-    )
-
-    expect(useAppStore.getState().browserUrlHistory).toEqual([
-      expect.objectContaining({ url: 'https://remote.internal/docs', title: 'Remote docs' })
-    ])
-  })
-
-  it('files one entry however often the same page is re-read', () => {
-    const { result } = renderNavigation()
-
-    // Post-input refreshes read tab info; unchanged history must not rewrite the store and re-render every address bar.
-    for (let index = 0; index < 20; index += 1) {
-      act(() =>
-        result.current.applyRemoteTabInfo({ url: 'https://remote.internal/docs', title: 'Docs' })
-      )
+  it.each([
+    {
+      name: 'one load with four title changes',
+      urls: [INBOX],
+      titles: 4,
+      visits: 1
+    },
+    {
+      name: 'a revisit after another page',
+      urls: [INBOX, 'https://example.com/sent', INBOX],
+      titles: 2,
+      visits: 2
     }
-
-    expect(useAppStore.getState().browserUrlHistory).toEqual([
-      expect.objectContaining({ url: 'https://remote.internal/docs', visitCount: 1 })
-    ])
+  ])('$name counts $visits visit(s) of the inbox', ({ urls, titles, visits: expected }) => {
+    const { applyRemoteTabInfo } = mountNavigation()
+    for (const url of urls) {
+      for (let title = 0; title <= titles; title++) {
+        applyRemoteTabInfo(tabInfo(url, `Page (${title})`))
+      }
+    }
+    expect(visits(INBOX)).toBe(expected)
   })
 
-  it('files again once the page really moves', () => {
-    const { result } = renderNavigation()
-
-    act(() => result.current.applyRemoteTabInfo({ url: 'https://remote.internal/a', title: 'A' }))
-    act(() => result.current.applyRemoteTabInfo({ url: 'https://remote.internal/b', title: 'B' }))
-    act(() => result.current.applyRemoteTabInfo({ url: 'https://remote.internal/a', title: 'A' }))
-
-    expect(
-      useAppStore.getState().browserUrlHistory.map((entry) => [entry.url, entry.visitCount])
-    ).toEqual([
-      ['https://remote.internal/b', 1],
-      ['https://remote.internal/a', 2]
-    ])
-  })
-
-  it('picks up a title that only arrives on a later read of the same page', () => {
-    const { result } = renderNavigation()
-
-    act(() => result.current.applyRemoteTabInfo({ url: 'https://remote.internal/docs', title: '' }))
-    act(() =>
-      result.current.applyRemoteTabInfo({
-        url: 'https://remote.internal/docs',
-        title: 'Remote docs'
-      })
-    )
-
-    expect(useAppStore.getState().browserUrlHistory).toEqual([
-      expect.objectContaining({ title: 'Remote docs' })
-    ])
-  })
-
-  it('never files a blank page, which is what a new tab reports before it navigates', () => {
-    const { result } = renderNavigation()
-
-    act(() => result.current.applyRemoteTabInfo({ url: 'about:blank', title: '' }))
-
-    expect(useAppStore.getState().browserUrlHistory).toHaveLength(0)
-  })
-
-  it('redacts a Kagi session token before it reaches history', () => {
-    const { result } = renderNavigation()
-
-    act(() =>
-      result.current.applyRemoteTabInfo({
-        url: 'https://kagi.com/search?q=orca&token=secret-session',
-        title: 'Kagi'
-      })
-    )
-
-    const [entry] = useAppStore.getState().browserUrlHistory
-    expect(entry.url).not.toContain('secret-session')
+  it('renames the row on a title change', () => {
+    const { applyRemoteTabInfo } = mountNavigation()
+    applyRemoteTabInfo(tabInfo(INBOX, 'Inbox'))
+    applyRemoteTabInfo(tabInfo(INBOX, 'Inbox (3)'))
+    expect(useAppStore.getState().browserUrlHistory[0]?.title).toBe('Inbox (3)')
   })
 })

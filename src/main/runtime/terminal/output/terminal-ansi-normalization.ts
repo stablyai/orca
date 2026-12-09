@@ -1,0 +1,291 @@
+import { MAX_TAIL_PENDING_ANSI_CHARS } from './tail/terminal-tail-limits'
+import {
+  classifyTerminalEscapeIntroducer,
+  type TerminalEscapeIntroducer
+} from '../../../../shared/terminal/protocol/escape/terminal-escape-introducer'
+import { ownRetainedString } from '../../../../shared/text/own-retained-string'
+
+export function parseAnsiControlSequence(
+  value: string,
+  escapeIndex: number
+):
+  | { kind: 'csi'; final: string; params: string; firstParam: number | null; endIndex: number }
+  | {
+      kind: 'other'
+      endIndex: number
+    }
+  | null {
+  // charCodeAt, not value[i]: indexing mints a one-char string on every escape.
+  const introducer = classifyTerminalEscapeIntroducer(value.charCodeAt(escapeIndex + 1))
+  const endIndex = findTerminalEscapeSequenceEnd(value, escapeIndex, introducer)
+  if (endIndex === -1) {
+    return null
+  }
+  if (introducer !== 'csi') {
+    return { kind: 'other', endIndex }
+  }
+  return parseTerminalCsiAtEnd(value, escapeIndex, endIndex)
+}
+
+function parseTerminalCsiAtEnd(value: string, escapeIndex: number, endIndex: number) {
+  const params = value.slice(escapeIndex + 2, endIndex)
+  const firstParamMatch = /^(\d+)/.exec(params)
+  return {
+    kind: 'csi' as const,
+    final: value[endIndex] ?? '',
+    params,
+    firstParam: firstParamMatch ? Number(firstParamMatch[1]) : null,
+    endIndex
+  }
+}
+
+/** The index of the sequence's last code unit, or -1 when the input ends first. */
+function findTerminalEscapeSequenceEnd(
+  value: string,
+  escapeIndex: number,
+  introducer: TerminalEscapeIntroducer
+): number {
+  if (introducer === 'csi') {
+    for (let index = escapeIndex + 2; index < value.length; index += 1) {
+      const code = value.charCodeAt(index)
+      if (code >= 0x40 && code <= 0x7e) {
+        return index
+      }
+    }
+    return -1
+  }
+  if (introducer === 'osc' || introducer === 'string') {
+    for (let index = escapeIndex + 2; index < value.length; index += 1) {
+      const code = value.charCodeAt(index)
+      if (code === 0x07 && introducer === 'osc') {
+        return index
+      }
+      if (code === 0x1b && value.charCodeAt(index + 1) === 0x5c) {
+        return index + 1
+      }
+    }
+    return -1
+  }
+  return escapeIndex + 1
+}
+
+export function hasCanonicalNumericCsiParams(params: string): boolean {
+  for (let index = 0; index < params.length; index += 1) {
+    const code = params.charCodeAt(index)
+    if ((code < 0x30 || code > 0x39) && code !== 0x3b) {
+      return false
+    }
+  }
+  return true
+}
+
+function isCanonicalNumericCsiRange(value: string, start: number, end: number): boolean {
+  for (let index = start; index < end; index += 1) {
+    const code = value.charCodeAt(index)
+    if ((code < 0x30 || code > 0x39) && code !== 0x3b) {
+      return false
+    }
+  }
+  return true
+}
+
+/** Validate a kept preview CSI in-place without slicing params or running regexes. */
+function isKeptPreviewCsi(
+  value: string,
+  paramStart: number,
+  endIndex: number,
+  finalCode: number
+): boolean {
+  if (!isTerminalPreviewLineControlFinal(finalCode)) {
+    return false
+  }
+  if (finalCode !== 0x4b) {
+    return isCanonicalNumericCsiRange(value, paramStart, endIndex)
+  }
+  // Mode 0/1/2 for CSI K; empty first param defaults to 0.
+  let mode = 0
+  let inFirstParam = true
+  for (let index = paramStart; index < endIndex; index += 1) {
+    const code = value.charCodeAt(index)
+    if (code === 0x3b) {
+      inFirstParam = false
+      continue
+    }
+    if (code < 0x30 || code > 0x39) {
+      return false
+    }
+    if (inFirstParam) {
+      mode = mode * 10 + (code - 0x30)
+      if (mode > 2) {
+        return false
+      }
+    }
+  }
+  return true
+}
+
+export function containsTerminalVerticalLineControl(value: string): boolean {
+  // Only ESC can introduce a vertical control; ordinary output needs no code-unit walk.
+  for (let index = value.indexOf('\x1b'); index !== -1; index = value.indexOf('\x1b', index + 1)) {
+    const introducer = classifyTerminalEscapeIntroducer(value.charCodeAt(index + 1))
+    const endIndex = findTerminalEscapeSequenceEnd(value, index, introducer)
+    if (endIndex === -1) {
+      return false
+    }
+    if (
+      introducer === 'csi' &&
+      value.charCodeAt(endIndex) === 0x41 &&
+      isCanonicalNumericCsiRange(value, index + 2, endIndex)
+    ) {
+      return true
+    }
+    index = endIndex
+  }
+  return false
+}
+
+export function normalizeTerminalChunk(
+  chunk: string,
+  pendingAnsi: string = ''
+): { text: string; pendingAnsi: string; hasVerticalControl: boolean } {
+  const combined = pendingAnsi.length > 0 ? `${pendingAnsi}${chunk}` : chunk
+  const len = combined.length
+  let parts: string[] | null = null
+  let carriageReturnPending = false
+  let hasVerticalControl = false
+  let textStart = 0
+
+  // Single pass without closure allocation: plain text avoids `parts`, ANSI chunks avoid a pre-scan.
+  for (let index = 0; index < len; index += 1) {
+    const code = combined.charCodeAt(index)
+    if (code >= 0x20 && code < 0x7f) {
+      continue
+    }
+    if (code === 0x1b) {
+      if (index > textStart) {
+        if (parts === null) {
+          parts = []
+        }
+        if (carriageReturnPending && combined.charCodeAt(textStart) !== 0x0a) {
+          parts.push('\r')
+        }
+        carriageReturnPending = false
+        parts.push(combined.slice(textStart, index))
+      }
+      if (index + 1 >= len) {
+        const tail = combined.slice(index)
+        return {
+          text: parts === null ? '' : parts.join(''),
+          pendingAnsi: carriageReturnPending ? `\r${tail}` : tail,
+          hasVerticalControl
+        }
+      }
+      const introducer = classifyTerminalEscapeIntroducer(combined.charCodeAt(index + 1))
+      const endIndex = findTerminalEscapeSequenceEnd(combined, index, introducer)
+      if (endIndex === -1) {
+        // Own the tail so it stops pinning the consumed chunk it was sliced from.
+        const tail = ownRetainedString(trimPendingAnsiControl(combined.slice(index)))
+        return {
+          text: parts === null ? '' : parts.join(''),
+          pendingAnsi: carriageReturnPending ? `\r${tail}` : tail,
+          hasVerticalControl
+        }
+      }
+      if (introducer === 'csi') {
+        const finalCode = combined.charCodeAt(endIndex)
+        if (isKeptPreviewCsi(combined, index + 2, endIndex, finalCode)) {
+          // Preserve Codex ANSI-only redraws so the tail overwrites the previous frame.
+          if (parts === null) {
+            parts = []
+          }
+          if (carriageReturnPending) {
+            // ESC (0x1b) is never LF (0x0a).
+            parts.push('\r')
+            carriageReturnPending = false
+          }
+          parts.push(combined.slice(index, endIndex + 1))
+          if (finalCode === 0x41) {
+            hasVerticalControl = true
+          }
+        }
+      }
+      index = endIndex
+      textStart = index + 1
+      continue
+    }
+    if (code === 0x0d) {
+      if (index > textStart) {
+        if (parts === null) {
+          parts = []
+        }
+        if (carriageReturnPending && combined.charCodeAt(textStart) !== 0x0a) {
+          parts.push('\r')
+        }
+        parts.push(combined.slice(textStart, index))
+      }
+      carriageReturnPending = true
+      textStart = index + 1
+      continue
+    }
+    if (code === 0x08 || code === 0x09 || code === 0x0a) {
+      continue
+    }
+    if (!isTerminalPreviewPrintableCodeUnit(code)) {
+      if (index > textStart) {
+        if (parts === null) {
+          parts = []
+        }
+        if (carriageReturnPending && combined.charCodeAt(textStart) !== 0x0a) {
+          parts.push('\r')
+        }
+        carriageReturnPending = false
+        parts.push(combined.slice(textStart, index))
+      }
+      textStart = index + 1
+    }
+  }
+
+  if (parts === null && !carriageReturnPending && textStart === 0) {
+    return { text: combined, pendingAnsi: '', hasVerticalControl: false }
+  }
+  if (len > textStart) {
+    if (parts === null) {
+      parts = []
+    }
+    if (carriageReturnPending && combined.charCodeAt(textStart) !== 0x0a) {
+      parts.push('\r')
+    }
+    carriageReturnPending = false
+    parts.push(combined.slice(textStart, len))
+  }
+  return {
+    text: parts === null ? '' : parts.join(''),
+    pendingAnsi: carriageReturnPending ? '\r' : '',
+    hasVerticalControl
+  }
+}
+
+function isTerminalPreviewPrintableCodeUnit(code: number): boolean {
+  return code >= 0x20 && code !== 0x7f && (code < 0x80 || code > 0x9f)
+}
+
+function trimPendingAnsiControl(value: string): string {
+  if (value.length <= MAX_TAIL_PENDING_ANSI_CHARS) {
+    return value
+  }
+  const introducer = value.slice(0, Math.min(2, value.length))
+  const suffixBudget = Math.max(0, MAX_TAIL_PENDING_ANSI_CHARS - introducer.length)
+  return `${introducer}${value.slice(-suffixBudget)}`
+}
+
+/** CSI finals that affect retained preview rows; the sole gate for isKeptPreviewCsi. */
+function isTerminalPreviewLineControlFinal(code: number): boolean {
+  return (
+    code === 0x4b ||
+    code === 0x41 ||
+    code === 0x47 ||
+    code === 0x60 ||
+    code === 0x44 ||
+    code === 0x43
+  )
+}
