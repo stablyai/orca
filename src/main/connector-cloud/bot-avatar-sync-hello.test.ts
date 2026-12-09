@@ -1,193 +1,208 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { crc32, deflateSync } from 'node:zlib'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import type * as z from 'zod'
-import { botSlackIconLook } from '../../shared/bots/bot-slack-icon'
+import { CONNECTOR_PATHS } from '../../shared/connectors/connector-cloud-contract'
 import { makeTestBot } from '../bots/bot.test-fixture'
-import { localBotHomeFilesystem } from '../bots/bot-home'
-import {
-  readBotSlackIcon,
-  readBotSlackIconShown,
-  writeBotSlackIcon,
-  writeBotSlackIconShown
-} from '../bots/bot-slack-icon-store'
 import { BotSlackIconShownRecords } from '../bots/bot-slack-icon-shown'
-import { BotAvatarSync } from './bot-avatar-sync'
-import type { ConnectorResult } from './connector-cloud-request'
+import type { Store } from '../persistence/loading-store/store'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { ConnectorCloud } from './connector-cloud'
+import { ConnectorTurnEvents } from './connector-turn-events'
+import { FakeConnectorCloud } from './fake-connector-cloud.test-fixture'
+import { fakeSeam } from './fake-connector-seam.test-fixture'
 
-let home: string | null = null
-
-function chunk(type: string, data: Buffer): Buffer {
-  const body = Buffer.concat([Buffer.from(type, 'latin1'), data])
-  const framed = Buffer.alloc(12 + data.length)
-  framed.writeUInt32BE(data.length, 0)
-  body.copy(framed, 4)
-  framed.writeUInt32BE(crc32(body), 8 + data.length)
-  return framed
+const state: {
+  fake: FakeConnectorCloud
+  avatarAttempts: { path: string; status: number }[]
+} = {
+  fake: new FakeConnectorCloud(),
+  avatarAttempts: []
 }
 
-function squarePng(size: number): Buffer {
-  const header = Buffer.alloc(13)
-  header.writeUInt32BE(size, 0)
-  header.writeUInt32BE(size, 4)
-  header.set([8, 6, 0, 0, 0], 8)
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk('IHDR', header),
-    chunk('IDAT', deflateSync(Buffer.alloc(size * (1 + size * 4)))),
-    chunk('IEND', Buffer.alloc(0))
-  ])
+const fetchWithAvatarRoute: typeof globalThis.fetch = async (input, init) => {
+  const url = new URL(String(input))
+  const match = /^\/v1\/connector\/bots\/([^/]+)\/avatar$/.exec(url.pathname)
+  if (match) {
+    const botId = decodeURIComponent(match[1] ?? '')
+    const known = state.fake.registeredBots.includes(botId)
+    const status = known ? 204 : 404
+    state.avatarAttempts.push({ path: url.pathname, status })
+    return known
+      ? new Response(null, { status: 204 })
+      : Response.json({ error: 'unknown_bot' }, { status: 404 })
+  }
+  return await state.fake.fetch(input, init)
 }
+
+vi.mock('../orca-profiles/cloud-auth/profile-cloud-auth-config', () => ({
+  getOrcaCloudAuthConfig: () => ({
+    configured: true,
+    config: { connectorTokenEndpoint: 'https://auth.test/token' }
+  })
+}))
+vi.mock('../../shared/app-lifecycle/app-environment', () => ({
+  getAppEnvironment: () => ({ isPackaged: () => false, getVersion: () => '1.0.0' })
+}))
+vi.mock('./connector-origin', () => ({
+  resolveConnectorOrigin: () => state.fake.origin
+}))
+vi.mock('./connector-token-mint', () => ({
+  connectorAccount: () => 'ada',
+  connectorAccountCloudCall: () => async () => ({ ok: false, status: null, error: null }),
+  connectorAccountName: () => 'Ada',
+  desktopConnectorCredentials: () => ({
+    mintFor: (account: string) => state.fake.mintFor(account),
+    fetchImpl: fetchWithAvatarRoute
+  })
+}))
+vi.mock('../google/google-connect', () => ({ getGoogleConnect: () => null }))
+vi.mock('../google/google-credential-store', () => ({ onGoogleAccountWritten: () => () => {} }))
+vi.mock('../runtime/rpc/methods/bots-composio-upkeep', () => ({
+  installComposioUpkeep: () => ({ soon: () => {}, stop: () => {} })
+}))
+vi.mock('../orca-profiles/cloud-auth/active-team-capabilities', () => ({
+  onTeamFeatureBlockChanged: () => () => {}
+}))
+vi.mock('../bots/bot-access-request-watch', () => ({
+  botAccessSeenFile: (dir: string) => join(dir, 'access-seen.json'),
+  createBotAccessRequestWatch: () => ({ start: () => () => {} })
+}))
+vi.mock('../bots/bot-access-host', () => ({ botAccessHost: () => ({}) }))
+vi.mock('../bots/bot-could-not-finish', () => ({
+  notifyBotCouldNotFinish: () => {},
+  runtimeBotOwnerNotice: () => ({})
+}))
+vi.mock('../bots/team-share/team-sharing-switch', () => ({
+  onTeamSharingSwitched: () => () => {},
+  teamSharingOn: () => false
+}))
+vi.mock('../automations/bot-automation-ref-migration', () => ({
+  botPlaceMigrationOnHello: () => () => {}
+}))
+vi.mock(
+  '../native-chat/agent-session-journal/connector-replies/journal-connector-stop-coverage',
+  () => ({ installConnectorStopCoverage: () => {} })
+)
+vi.mock('../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
+  getStructuredAgentSessionHost: () => null,
+  onStructuredAgentSessionHostChanged: () => () => {}
+}))
+
+import { installConnectorHost } from './connector-host-install'
+import { settle } from './connector-poll-client.test-fixture'
+
+let userDataPath: string | null = null
 
 afterEach(async () => {
-  if (home) {
-    await rm(home, { recursive: true, force: true })
-    home = null
+  vi.useRealTimers()
+  await ConnectorTurnEvents.settled()
+  if (userDataPath) {
+    rmSync(userDataPath, { recursive: true, force: true })
+    userDataPath = null
   }
 })
 
-function shownIn(folder: string): { shownRecords: BotSlackIconShownRecords } {
-  return {
-    shownRecords: new BotSlackIconShownRecords({
-      read: (botId) => readBotSlackIconShown(localBotHomeFilesystem, folder, botId),
-      write: (botId, shown) => writeBotSlackIconShown(localBotHomeFilesystem, folder, botId, shown),
-      exists: () => true
-    })
-  }
-}
+it('retries a 404 avatar upload immediately when PUT /hello succeeds through installConnectorHost', async () => {
+  vi.useFakeTimers({
+    toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance'],
+    now: 1_800_000_000_000
+  })
+  userDataPath = mkdtempSync(join(tmpdir(), 'orca-host-hello-avatar-'))
+  state.fake = new FakeConnectorCloud()
+  state.avatarAttempts = []
 
-it('retries unknown_bot immediately after PUT /hello succeeds for both plain and drawn Discord avatars', async () => {
-  vi.useFakeTimers()
-  try {
-    home = await mkdtemp(join(tmpdir(), 'bot-slack-icon-'))
-    const folder = home
-    const mascotBot = makeTestBot({
-      id: 'agent-mascot',
-      avatar: 'mascot:A1',
-      slack: null,
-      github: null,
-      discordServers: [{ guildId: '200000000000000001', guildName: 'Alpha Server' }]
-    })
-    const drawnBot = makeTestBot({
-      id: 'agent-drawn',
-      avatar: 'mascot:G1',
-      avatarColor: '#1f2126',
-      avatarOutfit: 'hard-hat',
-      slack: null,
-      github: null,
-      discordServers: [{ guildId: '200000000000000001', guildName: 'Alpha Server' }]
-    })
-    const drawnPng = squarePng(512)
-    await writeBotSlackIcon(
-      localBotHomeFilesystem,
-      folder,
-      drawnBot.id,
-      botSlackIconLook(drawnBot)!,
-      drawnPng
-    )
-
-    let registered = false
-    const attempts: { path: string; ok: boolean }[] = []
-    const sync = new BotAvatarSync({
-      bots: {
-        enabled: () => true,
-        list: () => [mascotBot, drawnBot],
-        readAvatarImage: async () => null,
-        slackIcons: {
-          ...shownIn(folder),
-          read: async (id) =>
-            readBotSlackIcon(
-              localBotHomeFilesystem,
-              folder,
-              id === drawnBot.id ? drawnBot : mascotBot
-            )
-        }
-      },
-      cloud: () => ({
-        knownAccount: () => 'acct-1',
-        call: async <T extends z.ZodType>(
-          path: string,
-          _body: unknown,
-          schema: T
-        ): Promise<ConnectorResult<z.infer<T>>> => {
-          if (!registered) {
-            attempts.push({ path, ok: false })
-            return { ok: false, status: 404, error: 'unknown_bot', retryAfterMs: null }
-          }
-          attempts.push({ path, ok: true })
-          return { ok: true, value: schema.parse(undefined) }
-        }
-      })
-    })
-
-    // First pass races ahead of PUT /hello -> both get 404 unknown_bot (mascot enters 60s backoff,
-    // drawn icon enters owed-refused).
-    sync.changed()
-    await vi.waitFor(() => expect(attempts).toHaveLength(2))
-    expect(attempts.every((entry) => !entry.ok)).toBe(true)
-
-    // PUT /hello commits and invokes helloAnswered -> sync.changed() retries both immediately
-    // without advancing the 60s timer.
-    registered = true
-    sync.changed()
-    await vi.waitFor(() => expect(attempts).toHaveLength(4))
-    expect(attempts.slice(2)).toEqual([
-      { path: `/v1/connector/bots/${mascotBot.id}/avatar`, ok: true },
-      { path: `/v1/connector/bots/${drawnBot.id}/avatar`, ok: true }
-    ])
-  } finally {
-    vi.useRealTimers()
-  }
-})
-
-it('immediately resends when an in-flight avatar upload returns unknown_bot after PUT /hello succeeds', async () => {
   const discordBot = makeTestBot({
-    id: 'agent-inflight',
+    id: 'agent-discord-1',
     avatar: 'mascot:A1',
     slack: null,
     github: null,
-    discordServers: [{ guildId: '200000000000000002', guildName: 'Beta Server' }]
+    discordServers: [{ guildId: '200000000000000001', guildName: 'Alpha Server' }]
   })
-  let releaseFirst = (): void => {}
-  const firstHeld = new Promise<void>((resolve) => (releaseFirst = resolve))
-  let calls = 0
-  const sync = new BotAvatarSync({
+  const seam = fakeSeam()
+  const holder: { cloud: ConnectorCloud | null } = { cloud: null }
+  const shownRecords = new BotSlackIconShownRecords({
+    read: async () => null,
+    write: async () => {},
+    exists: () => true
+  })
+
+  const runtimeStub = {
+    botCloudAuth: null,
+    botAccessWatch: null,
+    connectorGitHubInstallations: null,
+    botWork: {},
+    botItems: { numbers: { known: async () => null } },
+    setConnectorCloud: (next: ConnectorCloud | null) => {
+      holder.cloud = next
+    },
+    getConnectorCloud: () => holder.cloud,
+    setWebhooks: () => {},
+    onClientEvent: () => () => {},
+    onBotsWritten: () => () => {},
+    onBotShareHostKeyReady: () => () => {},
+    notifyBotsChanged: () => {},
+    notifyBotAccessRequestsChanged: () => {},
+    readMachineName: () => 'Test Mac',
+    machineNameReady: async () => {},
+    getExternalConversationSeam: () => seam.seam,
+    updateAutomation: async () => {},
+    deleteAutomation: async () => {},
+    runAutomationForEvent: async () => {},
     bots: {
       enabled: () => true,
       list: () => [discordBot],
       readAvatarImage: async () => null,
       slackIcons: {
-        shownRecords: new BotSlackIconShownRecords({
-          read: async () => null,
-          write: async () => {},
-          exists: () => true
-        }),
-        read: async () => null
+        onStored: () => () => {},
+        read: async () => null,
+        shownRecords
       }
-    },
-    cloud: () => ({
-      knownAccount: () => 'acct-1',
-      call: async <T extends z.ZodType>(
-        _path: string,
-        _body: unknown,
-        schema: T
-      ): Promise<ConnectorResult<z.infer<T>>> => {
-        calls += 1
-        if (calls === 1) {
-          await firstHeld
-          return { ok: false, status: 404, error: 'unknown_bot', retryAfterMs: null }
-        }
-        return { ok: true, value: schema.parse(undefined) }
-      }
-    })
+    }
+  }
+  const storeStub = {
+    getBots: () => [discordBot],
+    getFolderWorkspaces: () => [],
+    listAutomations: () => [],
+    listAutomationRuns: () => [],
+    onSettingsChanged: () => () => {},
+    getSettings: () => ({})
+  }
+
+  // Hold PUT /hello so the initial avatar pass races ahead of it and gets 404 unknown_bot.
+  state.fake.holdBefore.add(CONNECTOR_PATHS.hello)
+  const host = installConnectorHost({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: installConnectorHost reads only these stubbed runtime fields.
+    runtime: runtimeStub as unknown as OrcaRuntimeService,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: installConnectorHost reads only these stubbed store fields.
+    store: storeStub as unknown as Store,
+    userDataPath,
+    kind: 'desktop',
+    isFenced: () => false
   })
 
-  sync.changed()
-  await vi.waitFor(() => expect(calls).toBe(1))
-  // PUT /hello finishes while the first avatar upload is still in flight.
-  sync.changed()
-  releaseFirst()
-  await vi.waitFor(() => expect(calls).toBe(2))
+  try {
+    expect(holder.cloud).not.toBeNull()
+    holder.cloud?.connect()
+
+    // Initial avatar upload lands before PUT /hello commits -> 404 unknown_bot (enters 60s backoff).
+    await settle()
+    expect(state.avatarAttempts).toEqual([
+      { path: `/v1/connector/bots/${discordBot.id}/avatar`, status: 404 }
+    ])
+    expect(state.fake.requestsTo(CONNECTOR_PATHS.hello)).toHaveLength(1)
+
+    // Release PUT /hello -> cloud registers the bot and returns 200; helloAnswered must trigger
+    // avatar sync immediately without waiting out the 60s retry timer.
+    state.fake.release(CONNECTOR_PATHS.hello)
+    await settle()
+    expect(state.avatarAttempts).toEqual([
+      { path: `/v1/connector/bots/${discordBot.id}/avatar`, status: 404 },
+      { path: `/v1/connector/bots/${discordBot.id}/avatar`, status: 204 }
+    ])
+    expect(state.fake.registeredBots).toContain(discordBot.id)
+  } finally {
+    holder.cloud?.signOutStarted()
+    host.stop()
+  }
 })
