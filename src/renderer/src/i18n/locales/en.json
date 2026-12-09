@@ -29181,6 +29181,7 @@
       "agent": "Agent",
       "agentInChat": "This chat's agent",
       "agentInChatHelp": "A run in a chat continues on that chat's agent.",
+      "sessionInChat": "Continues the chat",
       "agentSameAsBot": "Same as {{name}}"
     },
     "botEvents": {
