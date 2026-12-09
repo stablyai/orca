@@ -131,14 +131,14 @@ export async function carryOnKeptAcpAgent<Opened>(
       promptFor(-1)?.answered(received, rejected) ??
       kept.earlierPrompt()
     child.turns.adoptEarlier(clientMessageId, answered, command?.turnId, journaled, renumber)
-    steerIds.forEach((steerId, index) => {
+    for (const [index, steerId] of steerIds.entries()) {
       const prompt = promptFor(index)
       if (prompt) {
         child.turns.adoptEarlier(steerId, (received, rejected) =>
           prompt.answered(received, rejected)
         )
       }
-    })
+    }
   } else {
     // A turn the agent began itself, which this run's translator doesn't know: it ends as the open
     // app ends one when the agent goes quiet, and the agent's further work opens a turn of its own.
