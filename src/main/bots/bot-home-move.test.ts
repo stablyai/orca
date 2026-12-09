@@ -5,6 +5,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -50,7 +51,10 @@ afterEach(async () => {
 
 async function fixture() {
   const store = createStore()
+  const physicalRoot = join(testState.dir, 'bot-storage')
+  mkdirSync(physicalRoot)
   const root = join(testState.dir, 'bots')
+  symlinkSync(physicalRoot, root, process.platform === 'win32' ? 'junction' : 'dir')
   const home = join(root, 'before')
   const group = store.createProjectGroup({ name: 'Bots', parentPath: root, createdFrom: 'manual' })
   const workspace = store.createFolderWorkspace({
@@ -218,4 +222,18 @@ it('recovers an interrupted rename by explicit rollback and refuses collisions a
   expect(readFileSync(join(host.home, 'SOUL.md'), 'utf8')).toBe(
     '# Owner instructions\nKeep this exact text.\n'
   )
+})
+
+it('rejects a linked tools directory before starting a move', async () => {
+  const host = await fixture()
+  const toolsDirectory = join(host.home, '.orca')
+  const separate = join(testState.dir, 'user-managed-tools')
+  mkdirSync(separate)
+  rmSync(toolsDirectory, { recursive: true, force: true })
+  symlinkSync(separate, toolsDirectory, process.platform === 'win32' ? 'junction' : 'dir')
+  await expect(moveBotHome(host, { botId: host.bot.id, folder: 'after' })).rejects.toThrow(
+    'local tools file'
+  )
+  expect(await readBotHomeMoveJournal(host.root)).toBeNull()
+  expect(host.store.getBots().find((row) => row.id === host.bot.id)?.folder).toBe('before')
 })

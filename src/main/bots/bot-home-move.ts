@@ -8,6 +8,7 @@ import { stageCredentialFile } from '../credentials/credential-file-io'
 import { renameLocalPathSerializedByDestination } from '../filesystem/destination-serialized-local-rename'
 import { withFileTransactionLock } from '../filesystem/file-transaction-lock'
 import {
+  assertMovableToolsPath,
   botHomeMovePathExists,
   rebaseMovedBotOwnSkills,
   rebaseMovedBotTools
@@ -112,6 +113,7 @@ export async function moveBotHome(
       if (!(await ownedHome(root, current.folder, current.id))) {
         throw new Error('The bot home folder is missing.')
       }
+      await assertMovableToolsPath(join(root, current.folder))
       move = {
         version: 1,
         botId: bot.id,

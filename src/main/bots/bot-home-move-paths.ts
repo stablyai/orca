@@ -1,5 +1,6 @@
-import { readFile, readlink, lstat, unlink, symlink } from 'node:fs/promises'
-import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { readFile, readlink, readdir, realpath, lstat, unlink, symlink } from 'node:fs/promises'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import { botToolsPath } from './bot-tools-path'
 import { stageCredentialFile } from '../credentials/credential-file-io'
 import { BOT_AGENT_SKILLS_FOLDERS } from '../../shared/bots/bot-package'
@@ -17,8 +18,20 @@ function movedPath(value: string, from: string, to: string): string {
   return value
 }
 
+export async function assertMovableToolsPath(home: string): Promise<void> {
+  const file = botToolsPath(home)
+  const parent = await realFolderUnderRoot(home, await realpath(home), ['.orca'])
+  if (
+    parent === 'other' ||
+    (parent === 'real' && (await botHomeMovePathExists(file)) && !(await lstat(file)).isFile())
+  ) {
+    throw new Error('Moving this bot requires a local tools file inside its home.')
+  }
+}
+
 /** Only the executable, argv and environment path values in Orca's saved stdio tools. */
 export async function rebaseMovedBotTools(home: string, from: string, to: string): Promise<void> {
+  await assertMovableToolsPath(home)
   const file = botToolsPath(home)
   if (!(await botHomeMovePathExists(file))) {
     return
@@ -65,10 +78,11 @@ export async function rebaseMovedBotTools(home: string, from: string, to: string
 
 /** Repair only Orca's links into this home's own skills; external and user-owned links stay. */
 export async function rebaseMovedBotOwnSkills(home: string, previous: string): Promise<void> {
-  const { readdir } = await import('node:fs/promises')
+  const realHome = await realpath(home)
+  const previousRealHome = join(dirname(realHome), basename(previous))
   for (const folder of Object.values(BOT_AGENT_SKILLS_FOLDERS)) {
     const path = join(home, folder)
-    if (!(await botHomeMovePathExists(path)) || !(await lstat(path)).isDirectory()) {
+    if ((await realFolderUnderRoot(home, realHome, folder.split('/'))) !== 'real') {
       continue
     }
     for (const entry of await readdir(path)) {
@@ -77,11 +91,11 @@ export async function rebaseMovedBotOwnSkills(home: string, previous: string): P
         continue
       }
       const target = await readlink(link)
-      const before = join(previous, 'skills', entry)
-      if (isAbsolute(target) && resolve(target) === resolve(before)) {
+      const before = [previous, previousRealHome].map((base) => resolve(base, 'skills', entry))
+      if (isAbsolute(target) && before.includes(resolve(target))) {
         await unlink(link)
         await symlink(
-          join(home, 'skills', entry),
+          join(realHome, 'skills', entry),
           link,
           process.platform === 'win32' ? 'junction' : 'dir'
         )
