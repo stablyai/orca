@@ -18,7 +18,7 @@ import {
   openRoutedHttpLink
 } from '@/lib/browser/navigation/http-link-destinations'
 import type {
-  HttpLinkDestination,
+  HttpLinkOpenDestination,
   HttpLinkActionDestinations
 } from '@/lib/browser/navigation/http-link-destinations'
 import type { DashboardCard } from '../../../../../../shared/agent-status/presentation/dashboard-snapshot'
@@ -33,7 +33,7 @@ type DashboardHttpActions = ReturnType<typeof buildHttpLinkActions> & {
   owner: HttpLinkSourceOwner
   canOpen: boolean
   destinations: HttpLinkActionDestinations
-  open: (destination: HttpLinkDestination | undefined, inSourceGroup?: boolean) => void
+  open: (destination: HttpLinkOpenDestination | undefined, inSourceGroup?: boolean) => void
 }
 
 export function dashboardPreviewHttpActions(
@@ -88,7 +88,7 @@ export function dashboardPreviewHttpActions(
   const destinations = canOpen
     ? httpLinkActionDestinationsFor(state.settings, owner, true, url, source.worktreeId)
     : { primary: 'system' as const }
-  const open = (destination: HttpLinkDestination | undefined, inSourceGroup = false): void => {
+  const open = (destination: HttpLinkOpenDestination | undefined, inSourceGroup = false): void => {
     const current = dashboardPreviewHttpActions(source, url, onForegroundOpen)
     if (!current || (destination === 'orca' && !current.canOpen)) {
       toast.error(intentPresentation({ kind: 'url' }, url).error)

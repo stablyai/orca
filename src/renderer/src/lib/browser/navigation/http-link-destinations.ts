@@ -1,11 +1,14 @@
 import { showLinkOpenInGroupRefusedToast } from '@/components/terminal-pane/links/files/terminal-file-open-in-group-toast'
 import { beginLinkOpenRequest } from '../../links/link-open-request'
 import { translate } from '@/i18n/i18n'
+import { toast } from 'sonner'
 import {
   openHttpLink,
   captureHttpLinkIntent,
-  canHttpLinkOpenInSourceGroup
+  canHttpLinkOpenInSourceGroup,
+  configuredExtraLinkBrowser
 } from '@/lib/browser/navigation/http-link-routing'
+import type { InstalledBrowser } from '../../../../../shared/browser/installed-browsers/installed-browser'
 import { isRemoteLoopbackHttpLink } from '@/lib/browser/navigation/http-link-localhost-route'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
 import type { BrowserLinkOpenContext } from './browser-link-destination'
@@ -20,6 +23,8 @@ export type OpenHttpLinkOptions = {
   allowClientBrowserFallback?: boolean
   /** Unconditional: always use the system browser regardless of settings. */
   forceSystemBrowser?: boolean
+  /** Launches a system-browser destination in place of the OS default browser. */
+  systemBrowserOpener?: (url: string) => Promise<void>
   /** Unconditional for local sources: open inside Orca regardless of settings. */
   forceInApp?: boolean
   /** The Shift escape-hatch modifier was held; resolveModifierRouting decides what it means. */
@@ -50,6 +55,9 @@ export type WorkspaceHttpLinkBrowserOpener = (
 // Keep original terminal catalog keys: their shipped translations are now shared with native chat.
 
 export type HttpLinkDestination = 'orca' | 'system'
+
+/** A destination a link action can open; the installed browser is never a routing default. */
+export type HttpLinkOpenDestination = HttpLinkDestination | 'installed-browser'
 
 export type HttpLinkActionDestinations = {
   primary: HttpLinkDestination
@@ -105,9 +113,23 @@ export function httpLinkDestinationLabel(
     : t('auto.components.terminal.pane.TerminalLinkActionPopover.systemBrowser', 'System Browser')
 }
 
+function installedBrowserAction(
+  destinations: HttpLinkActionDestinations | undefined,
+  open: (destination: HttpLinkOpenDestination | undefined) => void | Promise<void>,
+  url: string | undefined
+): HttpLinkAction | null {
+  const offersSystemBrowser =
+    destinations?.primary === 'system' || destinations?.alternate === 'system'
+  const browser =
+    offersSystemBrowser && url && /^https?:/i.test(url) ? configuredExtraLinkBrowser() : null
+  return browser
+    ? { external: true, label: browser.name, run: () => open('installed-browser') }
+    : null
+}
+
 export function buildHttpLinkActions(
   destinations: HttpLinkActionDestinations | undefined,
-  open: (destination: HttpLinkDestination | undefined) => void | Promise<void>,
+  open: (destination: HttpLinkOpenDestination | undefined) => void | Promise<void>,
   source?: {
     worktreeId: string
     url?: string
@@ -125,7 +147,7 @@ export function buildHttpLinkActions(
       : t('auto.components.terminal.pane.TerminalLinkActionPopover.openLink', 'Open link'),
     run: () => open(primaryDestination)
   }
-  const secondaryActions =
+  const openInNewTab =
     source &&
     (destinations?.primary === 'orca' || destinations?.alternate === 'orca') &&
     canHttpLinkOpenInSourceGroup(
@@ -134,16 +156,18 @@ export function buildHttpLinkActions(
       source.url,
       source.sourceOwner
     )
-      ? [
-          {
-            label: t(
-              'auto.components.terminal.pane.TerminalLinkActionPopover.openInNewTab',
-              'Open in new tab'
-            ),
-            run: source.openInSourceGroup
-          }
-        ]
-      : undefined
+      ? {
+          label: t(
+            'auto.components.terminal.pane.TerminalLinkActionPopover.openInNewTab',
+            'Open in new tab'
+          ),
+          run: source.openInSourceGroup
+        }
+      : null
+  const secondaryRows = [installedBrowserAction(destinations, open, source?.url), openInNewTab]
+  const secondaryActions = secondaryRows.some((row) => row !== null)
+    ? secondaryRows.filter((row): row is HttpLinkAction => row !== null)
+    : undefined
   const alternateDestination = destinations?.alternate
   if (!alternateDestination) {
     return { primary, ...(secondaryActions ? { secondaryActions } : {}) }
@@ -170,8 +194,23 @@ export type RoutedHttpLinkOptions = {
   openInSourceGroup?: boolean
   sourceOwner?: HttpLinkSourceOwner
   modifierHeld?: boolean
-  forceDestination?: HttpLinkDestination
+  forceDestination?: HttpLinkOpenDestination
   requestOpenLinksInAppPreference?: HttpLinkRoutingPreferenceRequester
+}
+
+async function openUrlInInstalledBrowser(browser: InstalledBrowser, url: string): Promise<void> {
+  const result = await window.api.shell
+    .openUrlInInstalledBrowser?.(browser.id, url)
+    .catch(() => null)
+  if (!result?.ok) {
+    toast.error(
+      translate(
+        'auto.lib.browser.navigation.httpLinkDestinations.installedBrowserOpenFailed',
+        "Couldn't open the link in {{value0}}",
+        { value0: browser.name }
+      )
+    )
+  }
 }
 
 export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): void {
@@ -189,12 +228,23 @@ export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): vo
   // Why: the clicked link's owner beats the global active runtime for both local and remote routes.
   const sourceOwner = deps.sourceOwner ?? { kind: 'local' }
   if (deps.forceDestination) {
+    const installedBrowser =
+      deps.forceDestination === 'installed-browser' ? configuredExtraLinkBrowser() : null
+    if (deps.forceDestination === 'installed-browser' && !installedBrowser) {
+      return
+    }
     openHttpLink(url, {
       ...(linkContext ? { linkContext } : {}),
       allowRemoteInApp: true,
       worktreeId: deps.worktreeId,
       forceInApp: deps.forceDestination === 'orca',
-      forceSystemBrowser: deps.forceDestination === 'system',
+      forceSystemBrowser: deps.forceDestination !== 'orca',
+      ...(installedBrowser
+        ? {
+            systemBrowserOpener: (target: string) =>
+              openUrlInInstalledBrowser(installedBrowser, target)
+          }
+        : {}),
       sourceOwner,
       ...(deps.onBrowserOpenComplete ? { onBrowserOpenComplete: deps.onBrowserOpenComplete } : {})
     })

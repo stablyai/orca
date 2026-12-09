@@ -10,7 +10,7 @@ import {
   httpLinkDirectClickDestination,
   openRoutedHttpLink,
   type HttpLinkActionDestinations,
-  type HttpLinkDestination
+  type HttpLinkOpenDestination
 } from '@/lib/browser/navigation/http-link-destinations'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
 
@@ -39,7 +39,7 @@ type ChatLinkMouseEvent = Pick<
 export function openNativeChatWebLink(
   url: string,
   deps: Pick<NativeChatWebLinkDeps, 'worktreeId' | 'sourceOwner' | 'sourceTabId'>,
-  destination: HttpLinkDestination | undefined,
+  destination: HttpLinkOpenDestination | undefined,
   openInSourceGroup = false
 ): void {
   openRoutedHttpLink(url, {
@@ -58,7 +58,7 @@ export function handleNativeChatWebLink(
   url: string,
   deps: NativeChatWebLinkDeps
 ): boolean {
-  const open = (destination: HttpLinkDestination | undefined): void =>
+  const open = (destination: HttpLinkOpenDestination | undefined): void =>
     openNativeChatWebLink(url, deps, destination)
 
   if (isTerminalLinkDirectActivation(event)) {

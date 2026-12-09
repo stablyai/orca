@@ -1386,6 +1386,17 @@
       },
       "sessionHost": {
         "sshDetail": "Pages for this SSH host open on this computer."
+      },
+      "extraLinkBrowser": {
+        "title": "Another browser for links",
+        "description": "Adds this browser to link actions, below System Browser, without changing your default browser.",
+        "none": "None",
+        "notFound": "Not found on this computer",
+        "search": "Search browsers",
+        "empty": "No browsers found",
+        "keywordExternal": "external",
+        "keywordInstalled": "installed",
+        "keywordOpenWith": "open with"
       }
     },
     "agents": {
@@ -3809,6 +3820,11 @@
               "googleCookiesSkippedClientHosted": "Google cookies were not imported. Open a browser tab in the {{value0}} workspace with this profile — it opens on this device — then sign into Google.",
               "googleCookiesSkippedRemoteWorkspace": "Google cookies were not imported. Open a browser tab in the {{value0}} workspace with this profile, then sign into Google."
             }
+          }
+        },
+        "navigation": {
+          "httpLinkDestinations": {
+            "installedBrowserOpenFailed": "Couldn't open the link in {{value0}}"
           }
         }
       },

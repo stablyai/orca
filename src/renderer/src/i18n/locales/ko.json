@@ -495,6 +495,17 @@
       },
       "sessionHost": {
         "sshDetail": "이 SSH 호스트의 페이지는 이 컴퓨터에서 열립니다."
+      },
+      "extraLinkBrowser": {
+        "title": "링크를 열 다른 브라우저",
+        "description": "링크 동작의 시스템 브라우저 아래에 이 브라우저를 추가합니다. 기본 브라우저는 바뀌지 않습니다.",
+        "none": "사용 안 함",
+        "notFound": "이 컴퓨터에서 찾을 수 없음",
+        "search": "브라우저 검색",
+        "empty": "찾은 브라우저가 없습니다",
+        "keywordExternal": "외부",
+        "keywordInstalled": "설치된",
+        "keywordOpenWith": "다른 앱으로 열기"
       }
     },
     "agents": {
@@ -2460,6 +2471,11 @@
               "cookieKeyUnavailable": "쿠키 암호화 키를 읽을 수 없어 Orca가 {{browser}}의 암호화된 쿠키 {{count}}개를 읽을 수 없습니다. 다시 가져오기를 시도하거나, “파일에서…”로 쿠키를 가져오거나, Orca에서 직접 로그인하세요.",
               "otherUndecryptableCookies": "다른 이유로 쿠키 {{count}}개를 추가로 해독할 수 없습니다."
             }
+          }
+        },
+        "navigation": {
+          "httpLinkDestinations": {
+            "installedBrowserOpenFailed": "{{value0}}에서 링크를 열지 못했습니다"
           }
         }
       },
