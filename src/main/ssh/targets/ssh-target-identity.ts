@@ -37,20 +37,17 @@ function expandSshRouteTokens(
     h: route.host.trim(),
     p: String(route.port),
     r: route.username,
-    ...(expander === 'openssh' ? { '%': '%', n: route.alias } : {})
+    n: route.alias,
+    '%': '%'
   }
   // ssh2's launcher shell-quotes what it inserts, so a token inside quotes means something else there.
-  if (expander === 'ssh2' && /(['"])[^'"]*%[hpr][^'"]*\1/.test(value)) {
+  if (expander === 'ssh2' && /(['"])[^'"]*%[hnpr][^'"]*\1/.test(value)) {
     return null
   }
   let unknown = false
-  const expanded = value.replace(/%(.)/g, (token, name: string) => {
+  const expanded = value.replace(/%(.)/g, (_token, name: string) => {
     if (name in tokens) {
       return tokens[name]!
-    }
-    // ssh2's spawner passes %n and %% through literally.
-    if (expander === 'ssh2' && (name === 'n' || name === '%')) {
-      return token
     }
     unknown = true
     return ''
@@ -58,7 +55,7 @@ function expandSshRouteTokens(
   return unknown ? null : expanded.trim()
 }
 
-/** OpenSSH expands %h %p %r %n %%; Orca's ssh2 path expands only %h %p %r in a ProxyCommand and nothing in a jump host. */
+/** OpenSSH expands %h %p %r %n %% in both; Orca's ssh2 path expands them in a ProxyCommand only, shell-quoted, and nothing in a jump host. */
 export type SshRouteTokenExpander = 'openssh' | 'ssh2'
 
 /**
