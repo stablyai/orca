@@ -3411,7 +3411,7 @@
         "runtimePlatformUpdate": "Dieser Orca-Server meldet sein Betriebssystem nicht. Aktualisiere den Server, um darauf Agenten zu starten.",
         "hostUnresolvedWithheld": "Orca kann noch nicht feststellen, welchem Host dieser Arbeitsbereich gehört.",
         "relayedWslHostMachine": "der Computer, auf dem dieser WSL-Host läuft",
-        "relayedWslHostMachineOffline": "Orca ist nicht verbunden ({{machine}}). Stelle die Verbindung zu Orca auf diesem Computer wieder her und versuche es erneut.",
+        "relayedWslHostMachineOffline": "Orca ist nicht verbunden ({{machine}}). Stelle die Verbindung zu Orca auf dem genannten Computer wieder her und versuche es erneut.",
         "relayedWslHostNeedsUpdate": "Aktualisiere Orca auf diesem WSL-Host ({{machine}}), damit du von hier aus Agenten darauf starten kannst.",
         "relayedWslHostStopped": "Dieser WSL-Host ist angehalten. Starte ihn in Orca auf dem zugehörigen Computer ({{machine}}) und versuche es erneut.",
         "relayedWslHostUnreachable": "Dieser WSL-Host ist von seinem Computer ({{machine}}) aus derzeit nicht erreichbar. Falls er angehalten ist, starte ihn in der Orca-App auf diesem Computer ({{machine}}) und versuche es erneut."

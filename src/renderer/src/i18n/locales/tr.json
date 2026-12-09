@@ -3450,7 +3450,7 @@
         "runtimePlatformUpdate": "Bu Orca sunucusu işletim sistemini bildirmiyor. Sunucuda ajan başlatmak için Orca’yı güncelleyin.",
         "hostUnresolvedWithheld": "Orca, bu çalışma alanının hangi cihazda olduğunu henüz belirleyemedi.",
         "relayedWslHostMachine": "WSL ana makinesinin çalıştığı bilgisayar",
-        "relayedWslHostMachineOffline": "Orca’ya bağlantı yok ({{machine}}). Bu bilgisayardaki Orca’ya yeniden bağlanıp tekrar deneyin.",
+        "relayedWslHostMachineOffline": "Orca’ya bağlantı yok ({{machine}}). Belirtilen bilgisayardaki Orca’ya yeniden bağlanıp tekrar deneyin.",
         "relayedWslHostNeedsUpdate": "Buradan bu WSL ana makinesinde ajan başlatabilmek için ana makinenin içindeki Orca’yı güncelleyin ({{machine}}).",
         "relayedWslHostStopped": "Bu WSL ana makinesi durdurulmuş. Çalıştığı bilgisayardaki Orca’dan ({{machine}}) başlatıp tekrar deneyin.",
         "relayedWslHostUnreachable": "Bu WSL ana makinesine çalıştığı bilgisayardan ({{machine}}) şu anda erişilemiyor. Durdurulmuşsa bu bilgisayardaki Orca’dan ({{machine}}) başlatıp tekrar deneyin."
