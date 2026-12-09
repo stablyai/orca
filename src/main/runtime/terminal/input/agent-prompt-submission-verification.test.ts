@@ -5,6 +5,7 @@ import {
   buildAcceptedAgentPromptDelivery,
   type AgentPromptActivity
 } from './agent-prompt-submission-verification'
+import { observeWorkerTurnStart } from '../../rpc/methods/orchestration/worker/start/readiness/worker-start-turn-observation'
 
 const PANE_KEY = 'tab-dsh:33333333-3333-4333-8333-333333333333'
 
@@ -94,6 +95,34 @@ describe('dsh worker brief receipt (#60465)', () => {
           requestId: 'req-dsh'
         })
         expect(sent.prompt).toMatchObject({ provider: 'dsh', observation: 'supported', stages })
+      } finally {
+        await runtime.onPtyExit('pty-1', 0)
+      }
+    }
+  )
+
+  // The worker-start receipt: a dsh brief that never starts a turn is start_unknown, not ready.
+  it.each([
+    { hookOnEnter: true, verdict: 'observed' },
+    { hookOnEnter: false, verdict: 'unobserved' }
+  ])(
+    'settles a dsh worker start as $verdict (hook fires: $hookOnEnter)',
+    async ({ hookOnEnter, verdict }) => {
+      const { runtime, handle } = createDshRuntime(hookOnEnter)
+      try {
+        const sent = await runtime.sendTerminalAgentPrompt(handle, 'Run pwd and report it.', {
+          inputKind: 'orchestration',
+          acceptQueued: true,
+          observationTimeoutMs: 0,
+          requestId: 'req-dsh-start'
+        })
+        const turnStart = await observeWorkerTurnStart({
+          runtime,
+          terminalHandle: handle,
+          prompt: sent.prompt,
+          timeoutMs: 300
+        })
+        expect(turnStart.verdict).toBe(verdict)
       } finally {
         await runtime.onPtyExit('pty-1', 0)
       }
