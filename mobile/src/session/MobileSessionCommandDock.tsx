@@ -136,6 +136,20 @@ export function MobileSessionCommandDock({
       onDictationCancel={cancelDictation}
     />
   )
+  const showKeyboard = () => {
+    const input = controller.liveInputRef.current
+    if (!input) {
+      return
+    }
+    const focused =
+      input.isFocused?.() ||
+      (typeof document !== 'undefined' && Object.is(document.activeElement, input))
+    // Re-trigger focus synchronously inside the tap gesture when the field stayed focused with a closed keyboard.
+    if (focused) {
+      input.blur()
+    }
+    input.focus()
+  }
   const liveField = (
     <LiveInputField
       controller={controller}
@@ -175,14 +189,14 @@ export function MobileSessionCommandDock({
             phoneDock
               ? {
                   trailing: (
-                    <View ref={keepsKeyboard} style={dockStyles.toolbarTrailing}>
+                    <View style={dockStyles.toolbarTrailing}>
                       {mic(inputStyles.ghostButton)}
                       <MobileTerminalKeyboardToggle
                         canSend={canSend}
                         keyboardUp={keyboardLift > 0}
                         buttonStyle={inputStyles.ghostButton}
                         disabledButtonStyle={inputStyles.disabled}
-                        onShowKeyboard={() => controller.liveInputRef.current?.focus()}
+                        onShowKeyboard={showKeyboard}
                         onDismissKeyboard={controller.dismissSoftwareKeyboard}
                       />
                     </View>
