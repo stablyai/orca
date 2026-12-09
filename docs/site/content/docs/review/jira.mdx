@@ -64,7 +64,7 @@ If you don't use Jira at all, hide it from the source picker via [Settings → T
 
 ## Response language
 
-Jira can use the request language for names and messages, for example when the account has no saved language. When Orca's own Node server (orcad) sends Jira requests, Orca asks for English. To ask for a different language, set `ORCA_JIRA_ACCEPT_LANGUAGE` in the environment that starts Orca, for example `ORCA_JIRA_ACCEPT_LANGUAGE=de`. The variable also applies to the desktop app. Without it, the desktop app sends the Chromium locale, which comes from the operating system. The language that you select in Orca's settings does not change this header.
+Jira can use the request language for names and messages, for example when the account has no saved language. When Orca's own Node server (orcad) sends Jira requests, Orca asks for English. To ask for a different language, set `ORCA_JIRA_ACCEPT_LANGUAGE` in the environment of the process that sends the Jira requests, for example `ORCA_JIRA_ACCEPT_LANGUAGE=de`. For a remote host, set the variable in the environment of orcad on that host. The variable in the desktop environment does not reach the remote host. The variable also applies to the desktop app. Without it, the desktop app sends the Chromium locale, which comes from the operating system. The language that you select in Orca's settings does not change this header.
 
 ## Next steps
 
