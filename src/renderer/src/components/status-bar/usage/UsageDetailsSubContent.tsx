@@ -17,7 +17,11 @@ import { pickTightestWindowPool, UsageDetailsWindowSegmentedControl } from './Us
 import { UsageDetailsCaption, UsageDetailsWindowCell } from './UsageDetailsViewPicker'
 import { UsageDetailsAccountTable } from './UsageDetailsAccountTable'
 import { UsageDetailsRail, useUsageDetailsRailScrollSpy } from './UsageDetailsRail'
-import type { UsageDetailsAgentSection, UsageDetailsWindowPool } from './usage-details-model'
+import {
+  hasUsageDetailsChart,
+  type UsageDetailsAgentSection,
+  type UsageDetailsWindowPool
+} from './usage-details-model'
 
 type ProviderId = ProviderRateLimits['provider']
 
@@ -276,10 +280,16 @@ export function UsageDetailsSubContentView({
                             )}
                           </TooltipContent>
                         </Tooltip>
+                      ) : !hasUsageDetailsChart(section) ? (
+                        <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+                          {section.anyLoading
+                            ? t('auto.components.status.bar.UsageDetails.updating', 'Updating…')
+                            : t('auto.components.status.bar.UsageDetails.noReading', 'No reading')}
+                        </span>
                       ) : null}
                     </div>
 
-                    {section.balanceLabel ? null : (
+                    {hasUsageDetailsChart(section) ? (
                       <div
                         data-usage-details-card={section.provider}
                         className={cn(
@@ -345,7 +355,7 @@ export function UsageDetailsSubContentView({
                           />
                         ) : null}
                       </div>
-                    )}
+                    ) : null}
                   </section>
                 )
               })}

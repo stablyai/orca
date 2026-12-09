@@ -80,6 +80,10 @@ export type UsageDetailsAgentSection = {
   oldestUpdatedAt: number | null
 }
 
+export function hasUsageDetailsChart(section: UsageDetailsAgentSection): boolean {
+  return section.provider !== 'deepseek' && !section.balanceLabel
+}
+
 /** Build one account row from a provider reading and its status flags. */
 export function buildAccountRowFromLimits(options: {
   id: string

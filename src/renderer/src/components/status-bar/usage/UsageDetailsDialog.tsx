@@ -1,12 +1,12 @@
-import React, { useEffect, useMemo } from 'react'
-import { X } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import React, { useEffect, useMemo, useState } from 'react'
+import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '../../../store/index'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  AntigravityAccountUsage,
+  ProviderRateLimits
+} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { LOCAL_USAGE_READINGS_HOST_ID } from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
-import type { UsageDetailsView } from '../../../../../shared/agent-usage/display/usage-details-view'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { getUsageWindowSections } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -14,6 +14,7 @@ import {
   emptyClaudeAccountsState,
   emptyCodexAccountsState
 } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
+import { callAntigravityAccounts } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { isUsageDialogTarget } from './ProviderDetailsMenu'
 import type { OwnerUsageRateLimits } from './use-owner-usage-rate-limits'
@@ -21,9 +22,10 @@ import { canOfferReset } from './usage-row-actions'
 import { UsageDetailsSubContentView } from './UsageDetailsSubContent'
 import { buildUsageDetailsSubmenuData } from './usage-details-readings-fallback'
 import { useUsageDetailsChartState } from './UsageDetailsViewPicker'
-import { UsageDetailsViewToggle } from './UsageDetailsControls'
-import { formatTimeAgo } from './provider-usage-panel'
+import { UsageDetailsDialogHeader } from './UsageDetailsControls'
 import { useResetCountdownClock } from './useResetCountdownClock'
+import { hasUsageDetailsChart } from './usage-details-model'
+import { resolveAntigravityTarget } from '../accounts/AntigravitySwitcherMenu'
 import { getOwnerAccountRows } from '../accounts/owner-account-rows'
 import { useProviderAccountList } from '../accounts/use-provider-account-list'
 import {
@@ -107,6 +109,60 @@ export function UsageDetailsDialog({
   const runtimeTarget = owner?.target ?? { kind: 'local' as const }
   const envId = runtimeTargetEnvironmentId(runtimeTarget)
   const wslHostDistro = owner?.wslHostDistro ?? null
+  const antigravityTarget = owner ? resolveAntigravityTarget(owner, ownerUsage) : null
+  const antigravityRuntime = antigravityTarget?.runtime ?? 'host'
+  const antigravityDistro = antigravityTarget?.wslDistro ?? null
+  const antigravityProvider = providers.find((provider) => provider.provider === 'antigravity')
+  const streamedRoster = ownerUsage.rateLimits.antigravityAccounts
+  const needsAntigravityRoster =
+    Boolean(antigravityProvider) &&
+    !antigravityProvider?.usageMetadata?.unverifiableOwner &&
+    !streamedRoster?.length &&
+    !ownerUsage.remoteUnreachable
+  const [rosterRead, setRosterRead] = useState<{
+    key: string
+    accounts: AntigravityAccountUsage[]
+  } | null>(null)
+  const rosterKey = `${antigravityRuntime}:${antigravityDistro ?? ''}`
+  const antigravityRoster = rosterRead?.key === rosterKey ? rosterRead.accounts : undefined
+  if (open && streamedRoster?.length && !antigravityRoster?.length) {
+    setRosterRead({ key: rosterKey, accounts: streamedRoster })
+  }
+  const waitingForRoster = owner !== null && needsAntigravityRoster && !antigravityRoster
+
+  // Why: the saved roster determines half vs. full width before quota readings arrive.
+  useEffect(() => {
+    if (!open || !owner || !waitingForRoster) {
+      return
+    }
+    let cancelled = false
+    void callAntigravityAccounts(
+      owner.target,
+      antigravityRuntime === 'wsl'
+        ? { runtime: 'wsl', wslDistro: antigravityDistro }
+        : { runtime: 'host' },
+      'List'
+    )
+      .then((roster) =>
+        roster.accounts.map((account) => ({
+          accountId: account.id,
+          email: account.email,
+          displayName: account.displayName,
+          active: account.id === roster.activeAccountId,
+          rateLimits: null
+        }))
+      )
+      .catch(() => [])
+      .then((accounts) => {
+        if (!cancelled) {
+          setRosterRead({ key: rosterKey, accounts })
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [open, owner, waitingForRoster, antigravityRuntime, antigravityDistro, rosterKey])
+
   const chartState = useUsageDetailsChartState(open, envId ?? LOCAL_USAGE_READINGS_HOST_ID)
   const isRemote = envId !== null
   const localEnabled = owner !== null && (!ownerUsage.remoteOwner || wslHostDistro !== null)
@@ -218,6 +274,7 @@ export function UsageDetailsDialog({
         ? buildUsageDetailsSubmenuData({
             providers,
             ownerUsage,
+            antigravityRoster,
             codexInfo,
             claudeInfo,
             display,
@@ -228,6 +285,7 @@ export function UsageDetailsDialog({
           })
         : { sections: [], oldestUpdatedAt: null, isUpdating: false },
     [
+      antigravityRoster,
       chartState.readings,
       claudeInfo,
       codexInfo,
@@ -248,11 +306,11 @@ export function UsageDetailsDialog({
       : undefined
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open && !waitingForRoster} onOpenChange={onOpenChange}>
       <UsageDetailsDialogFrame
         view={chartState.view}
         onViewChange={chartState.setView}
-        hasCharts={sections.some((section) => !section.balanceLabel)}
+        hasCharts={sections.some(hasUsageDetailsChart)}
         oldestUpdatedAt={oldestUpdatedAt}
         isUpdating={isUpdating}
         onCloseAutoFocus={onCloseAutoFocus}
@@ -288,23 +346,13 @@ export function UsageDetailsDialog({
 }
 
 export function UsageDetailsDialogFrame({
-  view,
-  onViewChange,
-  hasCharts,
-  oldestUpdatedAt,
-  isUpdating = false,
+  children,
   onCloseAutoFocus,
-  children
-}: {
-  view: UsageDetailsView
-  onViewChange: (view: UsageDetailsView) => void
-  hasCharts: boolean
-  oldestUpdatedAt: number | null
-  isUpdating?: boolean
+  ...header
+}: React.ComponentProps<typeof UsageDetailsDialogHeader> & {
   onCloseAutoFocus?: (event: Event) => void
   children: React.ReactNode
 }): React.JSX.Element {
-  const t = useTranslate()
   return (
     <DialogContent
       {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
@@ -312,6 +360,16 @@ export function UsageDetailsDialogFrame({
       aria-describedby={undefined}
       className="flex max-h-[min(820px,90vh)] w-[min(980px,calc(100vw-3rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-none"
       overlayClassName="usage-details-scrim"
+      onOpenAutoFocus={(event) => {
+        const title =
+          event.target instanceof HTMLElement
+            ? event.target.querySelector<HTMLElement>('[data-slot="dialog-title"]')
+            : null
+        if (title) {
+          event.preventDefault()
+          title.focus()
+        }
+      }}
       onCloseAutoFocus={onCloseAutoFocus}
       onInteractOutside={(event) => {
         if (
@@ -323,37 +381,7 @@ export function UsageDetailsDialogFrame({
         }
       }}
     >
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/60 px-4 py-3">
-        <div className="flex min-w-0 items-baseline gap-2">
-          <DialogTitle size="compact" className="shrink-0">
-            {t('auto.components.status.bar.UsageDetails.title', 'Usage details')}
-          </DialogTitle>
-          {isUpdating ? (
-            <span data-usage-details-updating className="truncate text-xs text-muted-foreground">
-              {t('auto.components.status.bar.UsageDetails.updating', 'Updating…')}
-            </span>
-          ) : oldestUpdatedAt !== null ? (
-            <span className="truncate text-xs text-muted-foreground">
-              {t('auto.components.status.bar.UsageDetails.updatedAgo', 'Updated {{time}}', {
-                time: formatTimeAgo(oldestUpdatedAt, t)
-              })}
-            </span>
-          ) : null}
-        </div>
-        <div className="flex h-7 shrink-0 items-center gap-2">
-          {hasCharts ? <UsageDetailsViewToggle view={view} onViewChange={onViewChange} /> : null}
-          <DialogClose asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-toolbar"
-              aria-label={t('auto.components.ui.dialog.f26c4baeda', 'Close')}
-            >
-              <X className="size-4" />
-            </Button>
-          </DialogClose>
-        </div>
-      </div>
+      <UsageDetailsDialogHeader {...header} />
       {children}
     </DialogContent>
   )

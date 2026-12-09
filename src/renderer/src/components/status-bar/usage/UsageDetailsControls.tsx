@@ -1,5 +1,8 @@
 import React from 'react'
-import { ChartColumn, ChartLine, ChartPie } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { DialogClose, DialogTitle } from '@/components/ui/dialog'
+import { formatTimeAgo } from './provider-usage-panel'
+import { ChartColumn, ChartLine, ChartPie, X } from 'lucide-react'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -147,5 +150,54 @@ export function UsageDetailsWindowSegmentedControl({
         )
       })}
     </ToggleGroup>
+  )
+}
+
+export function UsageDetailsDialogHeader({
+  view,
+  onViewChange,
+  hasCharts,
+  oldestUpdatedAt,
+  isUpdating
+}: {
+  view: UsageDetailsView
+  onViewChange: (view: UsageDetailsView) => void
+  hasCharts: boolean
+  oldestUpdatedAt: number | null
+  isUpdating?: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/60 px-4 py-3">
+      <div className="flex min-w-0 items-baseline gap-2">
+        <DialogTitle size="compact" className="shrink-0 outline-none" tabIndex={-1}>
+          {t('auto.components.status.bar.UsageDetails.title', 'Usage details')}
+        </DialogTitle>
+        {isUpdating ? (
+          <span data-usage-details-updating className="truncate text-xs text-muted-foreground">
+            {t('auto.components.status.bar.UsageDetails.updating', 'Updating…')}
+          </span>
+        ) : oldestUpdatedAt !== null ? (
+          <span className="truncate text-xs text-muted-foreground">
+            {t('auto.components.status.bar.UsageDetails.updatedAgo', 'Updated {{time}}', {
+              time: formatTimeAgo(oldestUpdatedAt, t)
+            })}
+          </span>
+        ) : null}
+      </div>
+      <div className="flex h-7 shrink-0 items-center gap-2">
+        {hasCharts ? <UsageDetailsViewToggle view={view} onViewChange={onViewChange} /> : null}
+        <DialogClose asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-toolbar"
+            aria-label={t('auto.components.ui.dialog.f26c4baeda', 'Close')}
+          >
+            <X className="size-4" />
+          </Button>
+        </DialogClose>
+      </div>
+    </div>
   )
 }

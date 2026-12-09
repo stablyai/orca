@@ -1,5 +1,6 @@
 import type { Translate } from '@/i18n/use-translate'
 import type {
+  AntigravityAccountUsage,
   ProviderRateLimits,
   RateLimitBucket,
   RateLimitWindow
@@ -143,6 +144,7 @@ function hasReadableWindows(limits: ProviderRateLimits | null): boolean {
 export function buildUsageDetailsSubmenuData(params: {
   providers: readonly ProviderRateLimits[]
   ownerUsage: OwnerUsageRateLimits
+  antigravityRoster?: readonly AntigravityAccountUsage[]
   codexInfo: {
     rosterKnown: boolean
     group?: { targets: readonly CodexGroupTarget[] }
@@ -253,10 +255,11 @@ export function buildUsageDetailsSubmenuData(params: {
       continue
     }
     if (provider.provider === 'antigravity' && !provider.usageMetadata?.unverifiableOwner) {
-      const stream = ownerUsage.rateLimits.antigravityAccounts ?? []
-      if (stream.length > 0) {
+      const stream = ownerUsage.rateLimits.antigravityAccounts
+      const accounts = stream?.length ? stream : (params.antigravityRoster ?? [])
+      if (accounts.length > 0) {
         const liveId = provider.usageMetadata?.account?.id ?? null
-        const rows = stream.map((account) => {
+        const rows = accounts.map((account) => {
           const showsLive = account.active && (liveId === null || liveId === account.accountId)
           const liveLimits = showsLive ? provider : account.rateLimits
           const limits = hasReadableWindows(liveLimits)
