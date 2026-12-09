@@ -183,6 +183,9 @@ describe('useSettingsRepoScrollEffects (agents pane title deep links)', () => {
     expect(harness.pendingScrollTargetRef.current).toBe(TARGET_ID)
     expect(harness.scrollToCalls).toEqual([0])
 
+    // Programmatic focusin while inventory is pending must not cancel the deep link.
+    document.dispatchEvent(new Event('focusin', { bubbles: true }))
+
     // Agent list finishes loading and pushes the target row down to 920px.
     harness.setTargetTop(920)
     harness.setInventoryState('ready')
