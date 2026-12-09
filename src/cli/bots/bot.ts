@@ -9,11 +9,12 @@ import {
 } from '../../shared/bot-roster'
 import type { BotConnectors } from '../../shared/bot-event-sources'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-import { getOptionalStringFlag } from '../arguments/flags'
+import { getOptionalStringFlag, getRepeatedStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
-import { formatBotChats, type BotChatsResult } from './bot-chats-format'
+import { formatBotChatClose, formatBotChats, type BotChatsResult } from './bot-chats-format'
+import type { BotChatCloseOutcome } from '../../shared/bots/bot-chat-row'
 import { orcaCloudNeedsSignIn } from '../../shared/bots/host-orca-sign-in'
 
 export function formatBot(bot: Bot): string {
@@ -146,6 +147,19 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       (value) =>
         `${value.focused ? 'Opened and focused' : 'Opened'} ${value.title ? JSON.stringify(value.title) : value.chatId} in ${value.bot}'s tabs.`
     )
+  },
+  'bot chats close': async ({ flags, client, json }) => {
+    const chatIds = getRepeatedStringFlag(flags, 'chat')
+    if (chatIds.length === 0) {
+      throw new RuntimeClientError('invalid_argument', 'Missing <chat-id>')
+    }
+    const bot = getOptionalStringFlag(flags, 'bot')
+    const result = await callBots<{ bot: string; chats: BotChatCloseOutcome[] }>(
+      client,
+      'bots.chats.close',
+      { ...callerChat(), ...(bot ? { bot } : {}), chatIds }
+    )
+    printResult(result, json, formatBotChatClose)
   },
   'bot list': async ({ client, json }) => {
     const callerTerminalHandle = process.env.ORCA_TERMINAL_HANDLE?.trim() || undefined

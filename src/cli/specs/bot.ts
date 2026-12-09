@@ -58,7 +58,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       ...BOT_NOTES,
       "Run from a bot's chat it lists that bot's own chats, this one marked; --bot lists another bot's. Each row starts with the chat's id, the only thing --chat takes; the title only helps match your owner's words.",
-      'Earlier Home Chats, closed when a new one started, take no mail and are hidden; --all shows them too.',
+      'Closed chats (earlier Home Chats, finished side chats, ones `orca bot chats close` closed) take no mail and are hidden; --all shows them too.',
       '`orca orchestration send --to bot:<name> --chat <id> --type question|handoff` mails that chat instead of the Home Chat, and its answer comes back to you the same way. Your own other chats take mail too, --chat new starts a new one titled from --subject, and with no --chat it lands in the Home Chat; only the chat you send from is refused.'
     ]
   },
@@ -74,6 +74,24 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'The id may carry its chat: prefix. Closed chats (orca bot chats --all) are not reopened.'
     ],
     examples: ['orca bot chats open chat:orca_session_id:2f9e... --bot ranger --focus']
+  },
+  {
+    path: ['bot', 'chats', 'close'],
+    summary: "Close some of a bot's chats, by the ids `orca bot chats` prints; their history stays",
+    usage: 'orca bot chats close <chat-id>... [--bot <name>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'chat'],
+    repeatableFlags: ['chat'],
+    positionalArgs: ['chat'],
+    variadicPositional: true,
+    notes: [
+      ...BOT_NOTES,
+      'A closed chat leaves `orca bot chats` (--all still lists it), takes no mail, and its Runs and chat-bound automations go to the Home Chat. `orca bot chats open` brings it back with its history.',
+      'Never closes a Home Chat, the chat asking, a chat answering a Slack, GitHub or Linear thread, or a chat with a turn running or queued: each is left open with the reason.',
+      'Pass several ids to close them together (up to 200). The ids may carry their chat: prefix.'
+    ],
+    examples: [
+      'orca bot chats close chat:orca_session_id:2f9e... chat:orca_session_id:7c1a... --bot ranger'
+    ]
   },
   {
     path: ['bot', 'new-chat'],
