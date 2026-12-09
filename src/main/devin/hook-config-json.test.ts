@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import type { HooksConfig } from '../agent-hooks/installation/configuration/hook-config-schema'
 import { parseDevinHooksConfigText, serializeDevinHooksConfig } from './hook-config-json'
 
 const BOM = '\uFEFF'
@@ -11,8 +12,13 @@ it('reads and edits a Devin config.json saved with a UTF-8 BOM', () => {
   }
 }
 `
-  const userHooks = { SessionStart: [{ hooks: [{ type: 'command', command: 'echo user' }] }] }
-  const nextHooks = { ...userHooks, Stop: [{ hooks: [{ type: 'command', command: 'orca' }] }] }
+  const userHooks: NonNullable<HooksConfig['hooks']> = {
+    SessionStart: [{ hooks: [{ type: 'command', command: 'echo user' }] }]
+  }
+  const nextHooks: NonNullable<HooksConfig['hooks']> = {
+    ...userHooks,
+    Stop: [{ hooks: [{ type: 'command', command: 'orca' }] }]
+  }
 
   expect(parseDevinHooksConfigText(saved, 'Devin config.json')).toEqual({ hooks: userHooks })
 
