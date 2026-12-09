@@ -23539,7 +23539,7 @@
     "orchestration": {
       "workerAutoClose": {
         "badge": "ワーカー",
-        "badgeTooltip": "オーケストレーションのワーカー · 完了の{{minutes}}分後に Orca が閉じます",
+        "badgeTooltip": "オーケストレーションワーカー · 完了の{{minutes}}分後に Orca が閉じます",
         "keepOpen": "開いたままにする",
         "bannerRunning": "完了の{{minutes}}分後に閉じます",
         "bannerFinished": "完了 · {{countdown}}後に閉じます",

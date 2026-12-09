@@ -1,3 +1,4 @@
+import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useAppStore } from '@/store'
@@ -11,17 +12,22 @@ import { boundWorkerLink, findBoundWorkerTab } from './bound-worker-link'
 
 // Splits the translated line at the worker's name, so each language keeps its own word order.
 const NAME_SLOT = '\u0000'
+const CLAUSE_SEPARATOR = ' · '
+
+export type BoundWorkerTitleDensity = 'full' | 'compact' | 'icon' | 'countdown'
 
 /** On a terminal that closes with a worker: the worker's agent icon and its tab's name, a link that
  *  focuses the worker's pane while it has one, plain text once it is gone. */
 export function BoundWorkerTitle({
   boundTo,
   countdown,
-  environmentId
+  environmentId,
+  density = 'full'
 }: {
   boundTo: BoundWorker
   countdown: string | null
   environmentId: string | null
+  density?: BoundWorkerTitleDensity
 }): React.JSX.Element {
   const t = useTranslate()
   const tab = useAppStore((state) => findBoundWorkerTab(state.tabsByWorktree, boundTo))
@@ -47,33 +53,71 @@ export function BoundWorkerTitle({
   ) : boundTo.agent && isTuiAgent(boundTo.agent) ? (
     <AgentIcon agent={boundTo.agent} size={12} className="shrink-0" />
   ) : null
-  const name = (
-    <span className="min-w-0 truncate" title={link.name}>
-      {link.name}
-    </span>
+  const sepIndex = after.indexOf(CLAUSE_SEPARATOR)
+  const hideName = countdown !== null && (density === 'icon' || density === 'countdown')
+  const leading = countdown !== null && density !== 'full' ? '' : before
+  const trailing =
+    countdown === null || density === 'full'
+      ? after
+      : density === 'countdown'
+        ? countdown
+        : sepIndex === -1
+          ? hideName
+            ? after.trimStart()
+            : after
+          : after.slice(hideName ? sepIndex + CLAUSE_SEPARATOR.length : sepIndex)
+  const keepFullName = hideName || (countdown !== null && link.name.length <= 5)
+  const floorWithIcon = !keepFullName && countdown !== null && icon !== null
+  const floorTextOnly = !keepFullName && countdown !== null && icon === null
+  const workerContent = hideName ? (
+    icon
+  ) : (
+    <>
+      {icon}
+      <span className="min-w-0 truncate" title={link.name}>
+        {link.name}
+      </span>
+    </>
   )
   const reveal = link.reveal
   return (
-    <span className="flex min-w-0 items-center">
-      {before ? <span className="shrink-0 whitespace-pre">{before}</span> : null}
-      {reveal ? (
-        <Button
-          type="button"
-          variant="link"
-          size="inlineInherit"
-          className="min-w-0 max-w-64 shrink overflow-hidden align-bottom"
-          onClick={() => revealWorkerPane(reveal.worktreeId, reveal.paneKey, reveal.hostId)}
-        >
-          {icon}
-          {name}
-        </Button>
-      ) : (
-        <span className="inline-flex min-w-0 max-w-64 shrink items-center gap-1 overflow-hidden align-bottom">
-          {icon}
-          {name}
-        </span>
-      )}
-      {after ? <span className="shrink-0 whitespace-pre">{after}</span> : null}
+    <span className={cn('flex min-w-0 items-center', hideName && 'gap-1')}>
+      {leading ? <span className="shrink-0 whitespace-pre">{leading}</span> : null}
+      {workerContent ? (
+        reveal ? (
+          <Button
+            type="button"
+            variant="link"
+            size="inlineInherit"
+            title={hideName ? link.name : undefined}
+            aria-label={hideName ? link.name : undefined}
+            className={cn(
+              'max-w-64 overflow-hidden align-bottom',
+              keepFullName ? 'shrink-0' : 'shrink',
+              floorWithIcon && 'min-w-15',
+              floorTextOnly && 'min-w-11',
+              countdown === null && 'min-w-0'
+            )}
+            onClick={() => revealWorkerPane(reveal.worktreeId, reveal.paneKey, reveal.hostId)}
+          >
+            {workerContent}
+          </Button>
+        ) : (
+          <span
+            title={hideName ? link.name : undefined}
+            className={cn(
+              'inline-flex max-w-64 items-center gap-1 overflow-hidden align-bottom',
+              keepFullName ? 'shrink-0' : 'shrink',
+              floorWithIcon && 'min-w-15',
+              floorTextOnly && 'min-w-11',
+              countdown === null && 'min-w-0'
+            )}
+          >
+            {workerContent}
+          </span>
+        )
+      ) : null}
+      {trailing ? <span className="shrink-0 whitespace-pre">{trailing}</span> : null}
     </span>
   )
 }

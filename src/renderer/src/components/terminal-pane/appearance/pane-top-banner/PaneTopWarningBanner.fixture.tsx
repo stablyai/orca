@@ -1,14 +1,13 @@
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store'
+import { setRendererUiLanguage } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { DEFAULT_TERMINAL_THEMES } from '../../../../../../shared/terminal-themes/defaults'
-import type { Translate } from '@/i18n/use-translate'
+import type { BuiltInUiLanguage } from '../../../../../../shared/i18n/ui-language'
 import type { WorkerAutoCloseState } from '../../../../../../shared/orchestration/workers/worker-auto-close'
 import { workerAutoCloseBannerProps } from '../../worker-lifetime/worker-auto-close-banner'
 import { PaneTopBanner, PaneTopWarningBanner } from './PaneTopWarningBanner'
-
-const t: Translate = (_key, fallback, options) =>
-  fallback.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => String(options?.[name] ?? ''))
 
 // The temporary-worker strip as the app builds it; the countdown is frozen at 1:42 of 2:00.
 const NOW_MS = Date.parse('2026-11-17T12:00:18.000Z')
@@ -33,6 +32,7 @@ function WorkerPane({
   terminalTheme?: keyof typeof DEFAULT_TERMINAL_THEMES
   floatingControls?: boolean
 }): React.JSX.Element {
+  const t = useTranslate()
   const props = workerAutoCloseBannerProps(state, NOW_MS, () => {}, t)
   const appTheme = useAppStore((s) => s.settings?.theme)
   // The app sets this from the terminal's background; quiet banners take their colours from it.
@@ -89,7 +89,6 @@ export const workerFinished = defineFixture({
   render: () => <WorkerPane state={FINISHED} />
 })
 export const workerNarrow = defineFixture({
-  // 320px pane inside the fixture frame's p-4 (32px horizontal) padding.
   width: 352,
   render: () => (
     <>
@@ -101,7 +100,6 @@ export const workerNarrow = defineFixture({
 })
 
 export const workerMedium = defineFixture({
-  // 480px pane inside the fixture frame's p-4 (32px horizontal) padding.
   width: 512,
   render: () => (
     <>
@@ -123,7 +121,7 @@ export const workerUnderPaneControls = defineFixture({
 })
 
 export const workerBoundNarrow = defineFixture({
-  width: 360,
+  width: 352,
   render: () => (
     <>
       <WorkerPane state={BOUND_FINISHED} floatingControls />
@@ -132,39 +130,50 @@ export const workerBoundNarrow = defineFixture({
   )
 })
 
+const localizedNarrow = (language: BuiltInUiLanguage) =>
+  defineFixture({
+    width: 352,
+    setup: () =>
+      useAppStore.setState((s) => ({
+        settings: s.settings && { ...s.settings, uiLanguage: language }
+      })),
+    interact: () => setRendererUiLanguage(language),
+    render: () => (
+      <>
+        <WorkerPane state={FINISHED} />
+        <WorkerPane state={BOUND_FINISHED} />
+        <WorkerPane state={FINISHED} floatingControls />
+        <WorkerPane state={BOUND_FINISHED} floatingControls />
+      </>
+    )
+  })
+
+export const workerNarrowEs = localizedNarrow('es')
+export const workerNarrowRu = localizedNarrow('ru')
+
 function ChatWorkerBanner({ state }: { state: WorkerAutoCloseState }): React.JSX.Element | null {
+  const t = useTranslate()
   const props = workerAutoCloseBannerProps(state, NOW_MS, () => {}, t)
   return props ? (
     <PaneTopBanner {...props} className="shrink-0 px-2 font-(family-name:--font-sans)" />
   ) : null
 }
 
-function ChatWorkerStates(): React.JSX.Element {
-  return (
-    <div className="flex flex-col bg-background">
-      <ChatWorkerBanner state={RUNNING} />
-      <ChatWorkerBanner state={FINISHED} />
-      <ChatWorkerBanner state={BOUND_FINISHED} />
-    </div>
-  )
-}
+const chatWorkerAt = (width: number) =>
+  defineFixture({
+    width,
+    render: () => (
+      <div className="flex flex-col bg-background">
+        <ChatWorkerBanner state={RUNNING} />
+        <ChatWorkerBanner state={FINISHED} />
+        <ChatWorkerBanner state={BOUND_FINISHED} />
+      </div>
+    )
+  })
 
-export const chatWorker = defineFixture({
-  width: 360,
-  render: () => <ChatWorkerStates />
-})
-
-export const chatWorkerNarrow = defineFixture({
-  // 320px chat pane inside the fixture frame's p-4 (32px horizontal) padding.
-  width: 352,
-  render: () => <ChatWorkerStates />
-})
-
-export const chatWorkerMedium = defineFixture({
-  // 480px chat pane inside the fixture frame's p-4 (32px horizontal) padding.
-  width: 512,
-  render: () => <ChatWorkerStates />
-})
+export const chatWorker = chatWorkerAt(360)
+export const chatWorkerNarrow = chatWorkerAt(352)
+export const chatWorkerMedium = chatWorkerAt(512)
 
 export const workerLightTerminal = defineFixture({
   width: 960,

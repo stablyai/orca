@@ -834,6 +834,13 @@
   color: var(--orca-pane-title-inverse-fg);
 }
 
+.pane > .pane-top-banner[data-tone='quiet'] [data-variant='paneQuietLabel']:focus-visible {
+  border-color: transparent;
+  outline: 2px solid color-mix(in srgb, var(--orca-pane-title-button-hover-fg) 65%, transparent);
+  outline-offset: 1px;
+  box-shadow: none;
+}
+
 .pane > .pane-top-banner[data-tone='quiet'] > p {
   color: inherit;
 }

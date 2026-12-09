@@ -4,7 +4,7 @@ import { cn } from '@/lib/class-names'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 
 /** Stacks the pane's banners top to bottom and reserves their total height for the terminal. */
 function layoutPaneTopBanners(pane: HTMLElement, leaving?: HTMLElement): void {
@@ -130,6 +130,8 @@ const TONE_CLASSES: Record<
 
 export type PaneTopBannerProps = {
   title: React.ReactNode
+  /** Quiet tone only: progressively shorter titles tried in order when `title` overflows its slot. */
+  narrowTitles?: React.ReactNode[]
   /** Moves the live region to one hidden node that announces this; pass it (empty until there is news) in every phase so the node persists. */
   announcement?: string
   body?: React.ReactNode
@@ -178,9 +180,62 @@ function BannerLiveRegion({ announcement }: { announcement: string }): React.JSX
   )
 }
 
+function titleOverflows(el: HTMLElement | null): boolean {
+  return Boolean(el && el.scrollWidth > el.clientWidth + 0.5)
+}
+
+function useFitTitleTier(
+  titleRef: React.RefObject<HTMLParagraphElement | null>,
+  tierCount: number,
+  resetKey: string
+): number {
+  const [tier, setTier] = useState(0)
+  const stateRef = useRef({ tier: 0, width: -1, key: resetKey })
+
+  useLayoutEffect(() => {
+    if (stateRef.current.key !== resetKey) {
+      stateRef.current.key = resetKey
+      if (tier !== 0) {
+        stateRef.current.tier = 0
+        setTier(0)
+        return
+      }
+    }
+    stateRef.current.tier = tier
+    if (tier < tierCount - 1 && titleOverflows(titleRef.current)) {
+      setTier(tier + 1)
+    }
+  }, [tier, tierCount, resetKey, titleRef])
+
+  useEffect(() => {
+    const banner = tierCount > 1 ? titleRef.current?.parentElement : null
+    if (!banner) {
+      return
+    }
+    const observer = new ResizeObserver(([entry]) => {
+      const width = Math.round(entry?.contentRect.width ?? 0)
+      if (width <= 0 || width === stateRef.current.width) {
+        return
+      }
+      const grew = stateRef.current.width >= 0 && width > stateRef.current.width
+      stateRef.current.width = width
+      if (grew && stateRef.current.tier > 0) {
+        setTier(0)
+      } else if (stateRef.current.tier < tierCount - 1 && titleOverflows(titleRef.current)) {
+        setTier((c) => Math.min(c + 1, tierCount - 1))
+      }
+    })
+    observer.observe(banner)
+    return () => observer.disconnect()
+  }, [titleRef, tierCount])
+
+  return Math.min(tier, Math.max(0, tierCount - 1))
+}
+
 /** The pane-top banner's look without the terminal's height reservation, for panes that lay it out in flow. */
 export function PaneTopBanner({
   title,
+  narrowTitles,
   announcement,
   body,
   tone = 'warning',
@@ -200,12 +255,25 @@ export function PaneTopBanner({
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
+  const titleRef = useRef<HTMLParagraphElement>(null)
+  const titleTiers = tone === 'quiet' && narrowTitles?.length ? [title, ...narrowTitles] : [title]
+  const activeTier = useFitTitleTier(
+    titleRef,
+    titleTiers.length,
+    `${intlLocale}:${badge ?? ''}:${titleTiers.length}`
+  )
   useEffect(() => {
     onShown?.()
   }, [onShown])
   if (tone === 'quiet') {
+    const isFinalTier = Boolean(narrowTitles?.length) && activeTier === titleTiers.length - 1
     const quietBadge = badge ? (
-      <Badge variant="paneQuietLabel" className="mr-1" tabIndex={badgeTooltip ? 0 : undefined}>
+      <Badge
+        variant="paneQuietLabel"
+        className="mr-1 @max-[22rem]:mr-0"
+        tabIndex={badgeTooltip ? 0 : undefined}
+      >
         {badge}
       </Badge>
     ) : null
@@ -217,31 +285,32 @@ export function PaneTopBanner({
         className={cn(
           // Why these insets: the text starts at the terminal's first column, and the content ends where the terminal's last
           // column does or, under floating pane controls, a gap before them.
-          'relative flex h-8 items-center bg-quiet-banner-surface pr-[max(var(--pane-padding-x,4px),calc(var(--orca-pane-top-banner-controls-inset,0px)+0.5rem))] pl-(--pane-padding-x,4px) text-xs',
+          '@container relative flex h-8 items-center overflow-hidden bg-quiet-banner-surface pr-[max(var(--pane-padding-x,4px),calc(var(--orca-pane-top-banner-controls-inset,0px)+0.25rem))] pl-(--pane-padding-x,4px) text-xs',
           actionPlacement === 'start' ? 'gap-1' : 'gap-2',
+          isFinalTier && '[&>button]:min-w-0 [&>button]:shrink [&>button]:overflow-hidden',
           className
         )}
       >
         {announcement === undefined ? null : <BannerLiveRegion announcement={announcement} />}
-        {quietBadge ? (
-          badgeTooltip ? (
-            <Tooltip>
-              <TooltipTrigger asChild>{quietBadge}</TooltipTrigger>
-              <TooltipContent side="bottom" sideOffset={4}>
-                {badgeTooltip}
-              </TooltipContent>
-            </Tooltip>
-          ) : (
-            quietBadge
-          )
-        ) : null}
+        {quietBadge && badgeTooltip ? (
+          <Tooltip>
+            <TooltipTrigger asChild>{quietBadge}</TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={4}>
+              {badgeTooltip}
+            </TooltipContent>
+          </Tooltip>
+        ) : (
+          quietBadge
+        )}
         <p
+          ref={titleRef}
           className={cn(
-            'min-w-0 truncate text-muted-foreground',
+            'text-muted-foreground',
+            isFinalTier ? 'shrink-0 whitespace-nowrap' : 'min-w-0 truncate',
             actionPlacement === 'end' && 'flex-1'
           )}
         >
-          {title}
+          {titleTiers[activeTier]}
         </p>
         {primaryAction}
         {progress === undefined ? null : (
