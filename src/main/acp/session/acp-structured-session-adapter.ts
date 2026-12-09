@@ -21,11 +21,7 @@ import { trackAcpBackgroundWrite } from '../options/acp-resume-cursor-sync'
 import { acpControlsSettled, applyAcpSessionOption } from '../options/acp-session-option-write'
 import { reportAcpModelOptionSwitch } from '../timeline/acp-session-event-routing'
 import { acpOptionWriteBound, withAcpModelFallback } from '../turns/acp-model-command'
-import {
-  acpChildStopCapabilities,
-  closeAcpChildSessions,
-  stopAcpChildren
-} from '../turns/acp-structured-child-stop'
+import * as childStop from '../turns/acp-structured-child-stop'
 import * as relayWork from './acp-child-relay-open-work'
 import * as childState from './children/acp-structured-child'
 import { AcpStructuredChildren } from './children/acp-structured-child-lifecycle'
@@ -176,12 +172,16 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       const commit = fallback.admitting(() => {
         msgOptions.assertAcpConfirmedModel(session, prepared.confirmedModel)
         const mode = mail ? 'mail' : input.body.from === undefined ? 'steer' : 'cancel'
-        const send = {
-          clientMessageId: input.clientMessageId,
-          prompt,
-          requestedAt: input.requestedAt ?? this.now()
-        }
-        session.turns.dispatch(send, mode)
+        const guard = msgOptions.acpTurnModelGuard(session, prepared.confirmedModel)
+        session.turns.dispatch(
+          {
+            clientMessageId: input.clientMessageId,
+            prompt,
+            requestedAt: input.requestedAt ?? this.now(),
+            ...guard
+          },
+          mode
+        )
       })
       return admitAcpDispatch(session, input.admitFreshInput, isCurrent, commit, signal)
     })
@@ -200,7 +200,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     // A chat Stop ends subagents too, even when the root turn ended just before it arrived;
     // a permission card's Cancel stops only its own turn.
     if (!input.prompt) {
-      closeAcpChildSessions(session)
+      childStop.closeAcpChildSessions(session)
     }
     if (!stop.acpStopHasWork(session)) {
       return { cancelled: false, refusal: { turnNotRunning: true } }
@@ -328,11 +328,11 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   heldSends = (sessionId: string): ReadonlySet<string> | undefined =>
     this.children.sessions.get(sessionId)?.turns?.heldSends
 
-  stopBackgroundTasks: NonNullable<SessionAdapter['stopBackgroundTasks']> = (input) =>
-    stopAcpChildren(this.live(input.sessionId), input.fence, input.taskIds, input.acknowledge)
+  stopBackgroundTasks: NonNullable<SessionAdapter['stopBackgroundTasks']> = (i) =>
+    childStop.stopAcpChildren(this.live(i.sessionId), i.fence, i.taskIds, i.acknowledge)
 
   backgroundTaskStops = (sessionId: string) =>
-    acpChildStopCapabilities(this.children.sessions.get(sessionId))
+    childStop.acpChildStopCapabilities(this.children.sessions.get(sessionId))
 
   // A released or closed session's start has no reader left for its ending.
   closeSession = (sessionId: string): Promise<boolean> => {

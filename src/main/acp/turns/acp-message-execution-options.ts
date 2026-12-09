@@ -15,6 +15,12 @@ import type { AcpStructuredSession } from '../session/acp-structured-session-con
 import type { AcpListedChatModel } from '../acp-dialects/acp-dialect'
 import { acpEffortOption } from '../options/acp-select-choices'
 import {
+  assertAcpConfirmedModel,
+  modelConfirmationRejected,
+  withRequiredAcpModel
+} from './acp-model-confirmation'
+export { acpTurnModelGuard, assertAcpConfirmedModel } from './acp-model-confirmation'
+import {
   acpAuthenticationRequired,
   acpPromptErrorDetail,
   acpSignInRequiredFailure
@@ -33,47 +39,6 @@ export function mailModelCommand(
         }
       }
     : command
-}
-
-function modelConfirmationRejected(detail: string): AgentSessionOptionRejectedError {
-  return withProviderDiagnostic(
-    new AgentSessionOptionRejectedError(detail),
-    providerDiagnostic(detail, 'person')
-  )
-}
-
-/** Fills the live session model on dialects whose reported model needs native confirmation. */
-function withRequiredAcpModel(
-  session: Pick<AcpStructuredSession, 'spec' | 'options' | 'turns'>,
-  requested: AgentSessionExecutionOptions | undefined
-): AgentSessionExecutionOptions | undefined {
-  if (!session.spec.dialect.requiresModelWrite || session.turns?.steerCancel.is('recycling')) {
-    return requested
-  }
-  if (requested?.model !== undefined) {
-    return requested
-  }
-  const current = session.options.currentModel()
-  return current ? { ...requested, model: current } : requested
-}
-
-/** Verifies native model confirmation still holds right before dispatching a prompt. */
-export function assertAcpConfirmedModel(
-  session: Pick<AcpStructuredSession, 'spec' | 'options' | 'turns'>,
-  expectedModel: string | undefined
-): void {
-  if (
-    !expectedModel ||
-    !session.spec.dialect.requiresModelWrite ||
-    session.turns?.steerCancel.is('recycling')
-  ) {
-    return
-  }
-  if (session.options.appliedInput.get('model') !== expectedModel) {
-    throw modelConfirmationRejected(
-      'the model changed before this could run. Try again to confirm the selected model'
-    )
-  }
 }
 
 export async function applyAcpMessageOptions(

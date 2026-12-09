@@ -13,7 +13,8 @@ import { acpAgentName } from '../session/acp-structured-agent-definitions'
 import type { AcpStructuredChild } from '../session/children/acp-structured-child'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import { acpControlsSettled } from '../options/acp-session-option-write'
-import { assertAcpConfirmedModel, prepareAcpMessageOptions } from './acp-message-execution-options'
+import { prepareAcpMessageOptions } from './acp-message-execution-options'
+import { assertAcpConfirmedModel } from './acp-model-confirmation'
 import { rejectedAcpDispatch } from './acp-dispatch-rejection'
 
 export async function compactAcpSession(
