@@ -448,7 +448,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         if: inputs.build_template && inputs.standalone_bun && (runner.os == 'macOS' || matrix.os == 'windows-2022')
         with:
-          bun-version-file: config/.bun-version
+          bun-version: canary
           no-cache: true
       - name: Smoke compiled standalone Bun orcad on native host
         if: inputs.build_template && inputs.standalone_bun && (runner.os == 'macOS' || matrix.os == 'windows-2022')
@@ -598,7 +598,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         if: inputs.build_template && inputs.standalone_bun
         with:
-          bun-version-file: config/.bun-version
+          bun-version: canary
           no-cache: true
       - name: Build and smoke glibc 2.28 Rust helpers and standalone Bun orcad
         if: inputs.build_template && inputs.standalone_bun

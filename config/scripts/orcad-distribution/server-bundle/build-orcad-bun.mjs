@@ -73,10 +73,12 @@ const SERVER_TARGET_TO_BUN_TARGET = {
 
 const rawTarget = argValue('--target') ?? process.env.ORCAD_BUN_TARGET ?? null
 const bunTarget = rawTarget ? (SERVER_TARGET_TO_BUN_TARGET[rawTarget] ?? rawTarget) : null
-const enableAot = argv.includes('--aot') || process.env.ORCAD_BUN_AOT === '1'
-const allowAotCodeFromDisk =
-  argv.includes('--aot-allow-code-from-disk') ||
-  process.env.ORCAD_BUN_AOT_ALLOW_CODE_FROM_DISK === '1'
+const bunExecutable = process.env.ORCAD_BUN_EXECUTABLE || 'bun'
+const explicitAotOn = argv.includes('--aot') || process.env.ORCAD_BUN_AOT === '1'
+const explicitAotOff = argv.includes('--no-aot') || process.env.ORCAD_BUN_AOT === '0'
+const explicitNoDiskCode =
+  argv.includes('--no-aot-allow-code-from-disk') ||
+  process.env.ORCAD_BUN_AOT_ALLOW_CODE_FROM_DISK === '0'
 const outDir = resolve(
   argValue('--out-dir') ??
     argValue('--out') ??
@@ -186,8 +188,32 @@ assertSafeOrcadBunOutDir(outDir, {
 rmSync(outDir, { recursive: true, force: true })
 mkdirSync(join(outDir, 'bin'), { recursive: true })
 
-// 1. Compile the main `orcad` executable via `bun build --compile`.
+// 1. Compile the main `orcad` executable via `bun build --compile` (with native-host Bun AOT + trim when supported).
 // Disable CWD `.env` and `bunfig.toml` autoloading so an untrusted working directory cannot inject preload scripts or env vars.
+const bunBuildHelp = spawnSync(bunExecutable, ['build', '--help'], {
+  cwd: ROOT,
+  encoding: 'utf8'
+})
+const bunBuildHelpText = `${bunBuildHelp.stdout ?? ''}\n${bunBuildHelp.stderr ?? ''}`
+const bunSupportsAot = bunBuildHelpText.includes('--aot')
+const bunSupportsTrim = bunBuildHelpText.includes('--trim')
+const bunSupportsNoCompileFunctionSource = bunBuildHelpText.includes('--no-compile-function-source')
+
+if (explicitAotOn && !isHostTarget) {
+  throw new Error(
+    `[build-orcad-bun] --aot cannot cross-compile (target=${serverTarget}); build on a native host or pass --no-aot.`
+  )
+}
+if (explicitAotOn && !bunSupportsAot) {
+  throw new Error(
+    `[build-orcad-bun] --aot was requested, but ${bunExecutable} does not support --aot (install Bun canary).`
+  )
+}
+const enableAot = !explicitAotOff && isHostTarget && bunSupportsAot
+const allowAotCodeFromDisk = enableAot && !explicitNoDiskCode
+const enableTrim = enableAot && bunSupportsTrim
+const enableNoCompileFunctionSource = enableAot && bunSupportsNoCompileFunctionSource
+
 const bunExternalModules = [...ORCAD_EXTERNAL_MODULES, 'cpu-features']
 const bunArgs = [
   'build',
@@ -196,13 +222,20 @@ const bunArgs = [
   '--minify',
   '--no-compile-autoload-dotenv',
   '--no-compile-autoload-bunfig',
-  ...(enableAot ? ['--aot', ...(allowAotCodeFromDisk ? ['--aot-allow-code-from-disk'] : [])] : []),
+  ...(enableAot
+    ? [
+        '--aot',
+        ...(allowAotCodeFromDisk ? ['--aot-allow-code-from-disk'] : []),
+        ...(enableTrim ? ['--trim'] : []),
+        ...(enableNoCompileFunctionSource ? ['--no-compile-function-source'] : [])
+      ]
+    : []),
   '--outfile',
   orcadBinPath,
   ...(effectiveBunTarget ? [`--target=${effectiveBunTarget}`] : []),
   ...bunExternalModules.flatMap((mod) => ['--external', mod])
 ]
-const compileResult = spawnSync('bun', bunArgs, { cwd: ROOT, stdio: 'inherit' })
+const compileResult = spawnSync(bunExecutable, bunArgs, { cwd: ROOT, stdio: 'inherit' })
 if (compileResult.status !== 0) {
   throw new Error(`bun build --compile failed with exit code ${compileResult.status ?? 'unknown'}`)
 }
@@ -378,7 +411,7 @@ const fullVersion = computeOrcadFullVersion(outDir, {
 writeFileSync(join(outDir, ORCAD_VERSION_FILENAME), `${fullVersion}\n`)
 
 console.log(
-  `[build-orcad-bun] Built Bun standalone orcad in ${outDir} (target=${effectiveBunTarget ?? buildTargetKey}, buildHash=${buildHash})`
+  `[build-orcad-bun] Built Bun standalone orcad in ${outDir} (target=${effectiveBunTarget ?? buildTargetKey}, aot=${enableAot ? 'on' : 'off'}, trim=${enableTrim ? 'on' : 'off'}, buildHash=${buildHash})`
 )
 
 // 5. Optional end-to-end smoke test (boots the compiled binary from an empty temp cwd).
