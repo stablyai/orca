@@ -41,14 +41,7 @@ export function nativeChatSnapVideoTime(
   return best
 }
 
-/** A captured frame's PNG is held as this window's own bytes, not a Blob: a Blob's bytes are kept
- *  by the main process until this window collects it, which a small Blob object does not prompt. */
-export type NativeChatVideoSnapshot = {
-  time: number
-  png: Uint8Array<ArrayBuffer>
-  width: number
-  height: number
-}
+export type NativeChatVideoSnapshot = { time: number; png: Blob; width: number; height: number }
 
 /** The clean frames captured for a video's notes: each frame once, before any mark is drawn on it.
  *  Kept: every frame a note (added or still being written) is on, plus the last one captured. */
@@ -165,7 +158,7 @@ export class NativeChatVideoSnapshots {
   }
 
   bytes(): number {
-    return this.frames.reduce((total, frame) => total + frame.png.byteLength, 0)
+    return this.frames.reduce((total, frame) => total + frame.png.size, 0)
   }
 
   get size(): number {

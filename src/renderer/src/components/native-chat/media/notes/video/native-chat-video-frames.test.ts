@@ -14,10 +14,10 @@ import {
   nativeChatVideoSeeksWhole
 } from './native-chat-video-frames'
 
-const snap = (time: number) => ({ time, png: new Uint8Array(3), width: 4, height: 3 })
+const snap = (time: number) => ({ time, png: new Blob(['png']), width: 4, height: 3 })
 const sized = (time: number, bytes: number) => ({
   time,
-  png: new Uint8Array(bytes),
+  png: new Blob([new Uint8Array(bytes)]),
   width: 4,
   height: 3
 })
@@ -151,7 +151,7 @@ describe('NativeChatVideoSnapshots', () => {
     const frames = fresh()
     const big = (time: number) => ({
       time,
-      png: new Uint8Array(NATIVE_CHAT_VIDEO_SNAPSHOTS_MAX_BYTES / 4),
+      png: new Blob([new Uint8Array(NATIVE_CHAT_VIDEO_SNAPSHOTS_MAX_BYTES / 4)]),
       width: 4,
       height: 3
     })

@@ -146,9 +146,8 @@ async function captureVideoFrame({
       }
       const snapshot: NativeChatVideoSnapshot = {
         time,
-        // A copy into its own ArrayBuffer: IPC may hand back a view over a larger buffer, which
-        // holding the view would keep whole.
-        png: new Uint8Array(shot.png),
+        // A copy into a plain ArrayBuffer: IPC may hand back a view over a shared buffer.
+        png: new Blob([new Uint8Array(shot.png)], { type: 'image/png' }),
         width: shot.width,
         height: shot.height
       }
@@ -249,8 +248,7 @@ export function useNativeChatVideoFrames({
     if (!snapshot) {
       throw new Error('The video frame for these notes is not held')
     }
-    // A Blob only while it decodes (see `NativeChatVideoSnapshot`).
-    const image = await createImageBitmap(new Blob([snapshot.png], { type: 'image/png' }))
+    const image = await createImageBitmap(snapshot.png)
     return { image, width: image.width, height: image.height, release: () => image.close() }
   }, [])
 

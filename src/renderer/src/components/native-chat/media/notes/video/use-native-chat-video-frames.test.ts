@@ -666,27 +666,6 @@ it('a second click waits for the first capture and finds its frame held', async 
   expect(hook.result.current.capturing).toBe(false)
 })
 
-it('holds a captured frame as this window’s bytes, made a Blob only while it is drawn', async () => {
-  // A Blob's bytes are kept by the main process until this window collects the Blob.
-  let blobs = 0
-  const RealBlob = Blob
-  vi.stubGlobal(
-    'Blob',
-    class extends RealBlob {
-      constructor(...args: ConstructorParameters<typeof Blob>) {
-        super(...args)
-        blobs += 1
-      }
-    }
-  )
-  const { video, hook } = setup({ keepTimes: [1] })
-  video.currentTime = 1
-  expect(await captureAt(hook, video)).toEqual(held(1))
-  expect(blobs).toBe(0)
-  expect(await drawnFrom(hook, 1)).toBe(1)
-  expect(blobs).toBe(1)
-})
-
 it('keeps the frame of a note still being written when another frame is captured', async () => {
   const { video, hook } = setup()
   video.currentTime = 1
