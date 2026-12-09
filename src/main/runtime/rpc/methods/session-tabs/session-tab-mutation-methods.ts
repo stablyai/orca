@@ -66,6 +66,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
         notifyClients: params.notifyClients !== false,
         clientNavigationId: tabTarget.clientNavigationId,
         ...(params.intent ? { intent: params.intent } : {}),
+        ...(params.resumeHint ? { resumeHint: params.resumeHint } : {}),
         navigation: resolveRuntimeNavigationTarget({
           navigation: params.navigation,
           notifyClients: params.notifyClients,

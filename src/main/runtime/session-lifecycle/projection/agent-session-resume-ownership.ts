@@ -3,6 +3,10 @@
 import { findPaneSleepingRecord } from './pane-sleeping-record'
 import { refusesPaneResume } from '../../../agent-hooks/server/pane-agent-identity'
 import { hookRowPaneResumeRecord, isPaneLocalHookRow } from './hook-row-pane-resume-record'
+import {
+  paneResumeHintRecord,
+  type PaneResumeHint
+} from '../../../../shared/agent-session/lifecycle/resume/pane-resume-hint'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { paneHoldsSession } from '../../terminal/surface/main-terminal-surfaces'
 import { OrcaRuntimeWithApplyMobileSessionTabNavigation } from './apply-mobile-session-tab-navigation'
@@ -72,10 +76,12 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
    */
   protected async resolvePaneOwnedResumeStartup(
     worktreeId: string,
-    tab: RuntimeMobileSessionTerminalTab
+    tab: RuntimeMobileSessionTerminalTab,
+    clientHint?: PaneResumeHint
   ): Promise<PaneResumeStartup | Record<string, never> | undefined> {
     const stored = this.getPaneSleepingAgentRecord(worktreeId, tab)
-    const identity = this.readPaneAgentIdentity(makePaneKey(tab.parentTabId, tab.leafId), stored)
+    const stablePaneKey = makePaneKey(tab.parentTabId, tab.leafId)
+    const identity = this.readPaneAgentIdentity(stablePaneKey, stored)
     if (refusesPaneResume(identity)) {
       return {}
     }
@@ -84,19 +90,25 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
         ? stored
         : null
       : // Resume the hook store's conversation, never replay the pane's original launch.
-        hookRowPaneResumeRecord({
-          rows:
-            this.getAgentProviderSessionRowsForPaneFn?.(makePaneKey(tab.parentTabId, tab.leafId)) ??
-            [],
+        (hookRowPaneResumeRecord({
+          rows: this.getAgentProviderSessionRowsForPaneFn?.(stablePaneKey) ?? [],
           worktreeId,
           tab: this.getWorkspaceSessionForWorktree(worktreeId)?.tabsByWorktree?.[worktreeId]?.find(
             (candidate) => candidate.id === tab.parentTabId
           )
-        })
+        }) ??
+        // Why last: a host that lost its own state (#9827) still resumes what the opening client
+        // saved; the vetoes below still apply, and its own record or hook row always wins.
+        (clientHint
+          ? paneResumeHintRecord(
+              clientHint,
+              { paneKey: stablePaneKey, tabId: tab.parentTabId, worktreeId },
+              Date.now()
+            )
+          : null))
     if (!record) {
       return undefined
     }
-    const stablePaneKey = makePaneKey(tab.parentTabId, tab.leafId)
     const vetoed = stored ? {} : undefined
     // Records are unspent here; exclude aliases to prevent duplicate transcript writers.
     const records = this.getWorkspaceSessionForWorktree(worktreeId)?.sleepingAgentSessionsByPaneKey

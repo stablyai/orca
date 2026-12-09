@@ -47,10 +47,23 @@ export const ActivateTab = lazyZodSchema(() =>
   })
 )
 
+// A client's saved conversation for the pane, which the host resumes only when it holds none.
+export const SessionTabResumeHint = lazyZodSchema(() =>
+  z.object({
+    agent: z.custom<TuiAgent>(isTuiAgent, { message: 'Unknown agent preset' }),
+    providerSession: ResumeProviderSessionParam.extend({
+      cwd: z.string().min(1).max(32_768).optional()
+    })
+  })
+)
+
 export const BotLinkActivateTab = lazyZodSchema(() =>
   ActivateTab.extend({
     botLinkTarget: BotLinkOpenTargetSchema.optional(),
-    person: SessionTabListPerson.optional()
+    person: SessionTabListPerson.optional(),
+    // Gate on SESSION_TABS_ACTIVATE_RESUME_HINT_RUNTIME_CAPABILITY: older hosts strip it.
+    // A malformed hint is dropped, never the open.
+    resumeHint: SessionTabResumeHint.optional().catch(undefined)
   })
 )
 

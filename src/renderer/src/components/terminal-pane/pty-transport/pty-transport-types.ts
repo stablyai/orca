@@ -1,3 +1,4 @@
+import type { PaneResumeHint } from '../../../../../shared/agent-session/lifecycle/resume/pane-resume-hint'
 import type { TerminalColorState } from '../../../../../shared/terminal/protocol/queries/terminal-view-attributes'
 import type { TerminalColdRestore } from '../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { TerminalOutputCadence } from '../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
@@ -315,6 +316,8 @@ export type IpcPtyTransportOptions = {
   keepTypeAheadForNewTerminal?: (phase: 'connect' | 'bind') => boolean
   /** A slept pane's wake: typing before its terminal binds goes to the terminal the wake binds. */
   keepTypeAheadThroughWake?: () => boolean
+  /** The conversation this client saved for a mirrored pane, offered to its host on a user's open. */
+  resumeHintForUserOpen?: () => PaneResumeHint | undefined
   /** Re-checked when held input would flush; false drops it (startup work appeared after the hold began). */
   releasePreconnectInput?: () => boolean
   /** Keys typed before a remote pane bound its terminal were dropped for safety, unsent. */

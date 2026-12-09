@@ -4,6 +4,7 @@ import { notifyTerminalTypingDiscardedBeforeBind } from '../input/terminal-input
 import { terminalShowsReplayedHistory } from '../snapshots/replayed-history-terminals'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { paneResumeHintFromRecord } from '../../../../../shared/agent-session/lifecycle/resume/pane-resume-hint'
 import { shouldRetainDisposedPaneSpawn } from './spawn/disposed-spawn-retention'
 import { findColdRestoreResumeSource } from './startup/cold-restore-resume-startup'
 import { mainStartsPane } from './spawn/main-starts-pane'
@@ -100,6 +101,15 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
     : session.shellOverride
   return {
     onDrivingInputAttempt: (ptyId) => session.noteTerminalInputForPty(ptyId),
+    // Why mirrored only: the host owns those panes' resume, so it decides whether to use this.
+    ...(isWebTerminalSurfaceTabId(session.deps.tabId)
+      ? {
+          resumeHintForUserOpen: () => {
+            const saved = session.getSleepingRecordForPane(useAppStore.getState())
+            return saved ? paneResumeHintFromRecord(saved.record) : undefined
+          }
+        }
+      : {}),
     terminalKittyKeyboardProtocol:
       session.pane.terminal.options.vtExtensions?.kittyKeyboard === true,
     cwd: session.deps.cwd,
