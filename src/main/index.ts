@@ -61,7 +61,10 @@ import {
   argvRequestsBackgroundOpen,
   BACKGROUND_OPEN_ARG
 } from '../shared/app-lifecycle/launch/background-open-argv'
-import { setBackgroundWindowOpener } from './window/activation/background-window-open'
+import {
+  setBackgroundWindowOpener,
+  setMobilePairingUiOpener
+} from './window/activation/background-window-open'
 import { installFatalSignalListenerGuard } from './crash-reporting/fatal-signal-listener-guard'
 import { installStdioWriteErrorSink } from './startup/process-failure/main-process-error-guards'
 import { installWorkerThreadDiagnostics } from './worker-threads/worker-thread-diagnostics'
@@ -82,6 +85,17 @@ async function openMainWindow(options: MainWindowOpenOptions = {}): Promise<Brow
 
 setMainWindowOpener(openMainWindow)
 setBackgroundWindowOpener(() => requestDesktopActivation([BACKGROUND_OPEN_ARG]))
+setMobilePairingUiOpener((environmentId) => {
+  const window = state.mainWindow
+  if (!window || window.isDestroyed()) {
+    return false
+  }
+  if (!process.env.ORCA_BACKGROUND_LAUNCH) {
+    focusExistingWindow()
+  }
+  window.webContents.send('ui:openMobilePairing', { environmentId })
+  return true
+})
 
 function focusExistingWindow(request: DesktopActivationRequest = {}): void {
   focusExistingWindowAction(request)

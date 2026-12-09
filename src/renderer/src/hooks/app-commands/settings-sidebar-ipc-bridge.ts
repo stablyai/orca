@@ -13,6 +13,7 @@ import { showWorkspaceListThen } from '../../components/app-rail/app-rail-naviga
 import { openPluginInstallLink } from '../../store/plugins/navigation/plugin-preview-request'
 import { emitProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { requestMobileQrAutoGenerate } from '@/components/settings/mobile/pairing/mobile-qr-auto-generate'
 
 function getShortcutPlatform(): NodeJS.Platform {
   if (navigator.userAgent.includes('Mac')) {
@@ -30,6 +31,26 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
       useAppStore.getState().openSettingsPage()
     })
   )
+
+  const unsubscribeOpenMobilePairing = window.api.ui.onOpenMobilePairing?.(({ environmentId }) => {
+    const store = useAppStore.getState()
+    const requested = environmentId?.trim()
+    const matched =
+      requested && requested !== 'local'
+        ? (store.runtimeEnvironments.find((env) => env.id === requested || env.name === requested)
+            ?.id ?? requested)
+        : null
+    requestMobileQrAutoGenerate(matched ?? 'local')
+    store.openSettingsTarget({
+      pane: 'mobile',
+      repoId: null,
+      hostScope: matched ? { kind: 'environment', environmentId: matched } : { kind: 'local' }
+    })
+    store.openSettingsPage()
+  })
+  if (unsubscribeOpenMobilePairing) {
+    unsubs.push(unsubscribeOpenMobilePairing)
+  }
 
   const unsubscribeOpenSkillShare = window.api.ui.onOpenSkillShare?.((shareId) => {
     useAppStore.getState().openSkillShare(shareId)

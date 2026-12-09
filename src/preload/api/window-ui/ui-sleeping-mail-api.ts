@@ -3,6 +3,7 @@ import type { SleepingAgentWakeRequest } from '../../../shared/workspace/lifecyc
 import type { SleepingMailChange } from '../../../shared/workspace/lifecycle/sleeping-mail-change'
 
 export type SleepingMailUiApi = {
+  onOpenMobilePairing?: (callback: (payload: { environmentId?: string }) => void) => () => void
   onSleepingMailChanged: (callback: (change: SleepingMailChange) => void) => () => void
   replySleepingAgentWake: (reply: { requestId: string; woke: boolean }) => void
   /** A pane's own edge names its key; a runtime environment's edge names the environment. */
