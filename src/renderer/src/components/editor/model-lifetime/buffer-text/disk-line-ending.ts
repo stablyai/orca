@@ -46,6 +46,9 @@ export function adoptDiskLineEnding(model: editor.ITextModel, content: string): 
   if (!eol || model.getEOL() === eol) {
     return false
   }
+  // Why: once the model switches, the next reload in this ending skips the count, so a kept entry
+  // would only pin a stale copy of the old file text.
+  lastCountedDiskText.delete(model)
   // Why: undo entries hold offsets in the old ending, which a bare setEOL strands. The switch is
   // its own step because Redo applies a step's edits before its ending, so edits sharing the step
   // would land at new-ending offsets in old-ending text.
