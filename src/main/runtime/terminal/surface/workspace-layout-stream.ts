@@ -7,28 +7,35 @@ import type { WorkspaceIdentity } from '../../../../shared/window-ownership/wind
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { WorkspaceLayoutStreamEvent } from '../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type * as PaneStartStatuses from './pane-start-statuses'
+import { shownLayouts } from './shown-workspace-layouts'
 import {
-  diffShownWorkspaceChanges,
-  laidLayout,
-  shownLayouts,
-  updateShownLayouts
-} from './shown-workspace-layouts'
-import {
-  captureObservedShown,
   notifyLayoutStreamState,
   workspaceLayoutPartitionReadObserver
 } from './workspace-layout-frame-observer'
-import { addDirtyPartition, watchWorkspaceLayoutStore } from './workspace-layout-stream-hydration'
+import {
+  freshStreamLayouts,
+  reconcileWorkspaceLayoutStream
+} from './workspace-layout-stream-reconcile'
+import {
+  addDirtyPartition,
+  createStreamFailureLogger,
+  LayoutStoreWatcher,
+  notifyStreamListeners,
+  shouldRethrowLayoutOracleError
+} from './workspace-layout-stream-hydration'
 import {
   WorkspaceLayoutProjection,
   type DirtyPartitions,
   type ProjectionStore
 } from './workspace-layout-projection'
-import { isLayoutCacheOracleError } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
+import {
+  RemoteLayoutSubscriptionPool,
+  type LayoutStreamSubscription
+} from './remote-layout-subscription-pool'
+import type { RemotePaneHandleResolver } from './remote-pane-handles'
 import {
   WindowLayoutSubscriptionPool,
   type LayoutListener,
@@ -55,11 +62,11 @@ type StreamStore = ProjectionStore &
 export class WorkspaceLayoutStream {
   private readonly listeners = new Set<LayoutListener>()
   private readonly windowPool: WindowLayoutSubscriptionPool
+  private readonly remotePool: RemoteLayoutSubscriptionPool
   private readonly commitListeners = new Set<(commit: LayoutOperationCommit) => void>()
   private readonly projection: WorkspaceLayoutProjection
   private readonly shown = shownLayouts()
-  private stopWatching: (() => void) | null = null
-  private hasStateWatcher = false
+  private readonly watcher = new LayoutStoreWatcher()
   private projecting = false
   private dirty = false
   private touched: DirtyPartitions | null = null
@@ -68,7 +75,7 @@ export class WorkspaceLayoutStream {
   /** After a failed flush, recheck every workspace once: its changed refs were dropped. */
   private recheckAll = false
   private flushQueued = false
-  private failureLogged = false
+  private readonly logFailure = createStreamFailureLogger()
   /** Never reset: replies can retain positions across resubscriptions. */
   private seq = 0
   /** A different epoch tells readers they missed this process's frames. */
@@ -80,6 +87,7 @@ export class WorkspaceLayoutStream {
       homeHostId: (key: string) => WorkspaceSessionPartitionId | null
       liveTitle: (ptyId: string) => string | null
       routeListingToken?: () => unknown
+      remoteTerminalHandle?: RemotePaneHandleResolver
     }
   ) {
     this.projection = new WorkspaceLayoutProjection(deps)
@@ -89,46 +97,68 @@ export class WorkspaceLayoutStream {
       getWorkspaceEditorDrafts: (key) => this.projection.editorDraftsOf(key),
       browserHydrationSource: { projection: this.projection, store: deps.store },
       homeHostId: deps.homeHostId,
-      logFailure: (what, error) => this.logFailure(what, error)
+      logFailure: this.logFailure
+    })
+    this.remotePool = new RemoteLayoutSubscriptionPool({
+      epoch: this.epoch,
+      resolver: deps.remoteTerminalHandle,
+      getShownLayout: (key) => this.shown.get(key)?.layout,
+      shownEntries: () => this.shown,
+      keysForRef: (ref) => this.shown.keysFor(ref),
+      logFailure: this.logFailure
     })
   }
 
-  subscribe(listener: LayoutListener): {
-    snapshot: { key: string; layout: PublishedWorkspaceLayout }[]
-    seq: number
-    /** Present only in main-owned layouts. */
-    epoch?: string
-    unsubscribe: () => void
-  } {
+  subscribe(listener: LayoutListener, options?: { remote?: boolean }): LayoutStreamSubscription {
+    this.startAndFlush()
+    if (options?.remote && ORCA_LAYOUT_OWNER_IS_MAIN && this.remotePool.active) {
+      const sub = this.remotePool.subscribe(
+        listener,
+        () => this.seq,
+        () => this.stopIfEmpty()
+      )
+      this.watch()
+      return sub
+    }
+    this.listeners.add(listener)
+    this.watch()
+    return {
+      snapshot: [...this.shown].map(([key, { layout }]) => ({ key, layout })),
+      seq: this.seq,
+      ...(this.epoch ? { epoch: this.epoch } : {}),
+      unsubscribe: () => {
+        if (this.listeners.delete(listener)) {
+          this.stopIfEmpty()
+        }
+      }
+    }
+  }
+
+  subscribeRemote = (listener: LayoutListener) => this.subscribe(listener, { remote: true })
+
+  private startAndFlush(): void {
     if (!this.projecting) {
       this.projecting = true
       this.projection.clear()
       this.shown.clear()
+      this.remotePool.clear()
       this.dirty = true
     }
-    // Flush pending changes before adding the subscriber so its snapshot is current.
     this.flush()
-    this.listeners.add(listener)
-    this.watch()
-    const snapshot = [...this.shown].map(([key, { layout }]) => ({ key, layout }))
-    return {
-      snapshot,
-      seq: this.seq,
-      ...(this.epoch ? { epoch: this.epoch } : {}),
-      unsubscribe: () => {
-        if (!this.listeners.delete(listener) || this.listeners.size > 0) {
-          return
-        }
-        this.projecting = false
-        // A flush already queued finds nothing to project.
-        this.dirty = false
-        this.liveRefs.clear()
-        this.windowPool.clearPendingDraftWrites()
-        this.recheckAll = false
-        this.shown.clear()
-        this.watch()
-      }
+  }
+
+  private stopIfEmpty(): void {
+    if (this.listeners.size + this.remotePool.size > 0) {
+      return
     }
+    this.projecting = false
+    this.dirty = false
+    this.liveRefs.clear()
+    this.windowPool.clearPendingDraftWrites()
+    this.recheckAll = false
+    this.shown.clear()
+    this.remotePool.clear()
+    this.watch()
   }
 
   /** Observe committed operations/tasks even without layout subscribers. */
@@ -143,7 +173,7 @@ export class WorkspaceLayoutStream {
 
   /** Shared read-only partition while subscribed, otherwise loaded per call; tests freeze it. Null without a Store. */
   readPartition(hostId: WorkspaceSessionPartitionId): LoadedWorkspaceLayoutRead | null {
-    const loaded = this.projection.loaded(hostId, this.stopWatching !== null)
+    const loaded = this.projection.loaded(hostId, this.watcher.active)
     if (loaded) {
       workspaceLayoutPartitionReadObserver()?.(loaded)
     }
@@ -164,6 +194,13 @@ export class WorkspaceLayoutStream {
     this.schedule()
   }
 
+  /** `ref` is the ptyId whose remote handle/liveness changed; omit to recheck all remote workspaces. */
+  markRemoteHandlesDirty(ref?: string): void {
+    if (this.projecting && this.remotePool.markDirty(ref)) {
+      this.schedule()
+    }
+  }
+
   /** Per-window subscription with gapless local sequence (D7). */
   subscribeForWindow(options: WindowLayoutSubscriptionOptions) {
     return this.windowPool.subscribe(options, (listener) => this.subscribe(listener))
@@ -173,7 +210,12 @@ export class WorkspaceLayoutStream {
   publishOwnerChange(workspaces: readonly WorkspaceIdentity[]): void {
     if (this.projecting && workspaces.length > 0) {
       this.flush()
-      this.windowPool.publishOwnerChange(workspaces, this.listeners, () => ++this.seq)
+      this.windowPool.publishOwnerChange(
+        workspaces,
+        this.listeners,
+        () => ++this.seq,
+        this.remotePool.listeners
+      )
     }
   }
 
@@ -186,7 +228,11 @@ export class WorkspaceLayoutStream {
     const result = await (ORCA_LAYOUT_OWNER_IS_MAIN ? afterRequestWrites(request) : request())
     this.flush()
     if (this.projecting && !this.recheckAll) {
-      notifyLayoutStreamState(this.shown, () => this.freshLayouts(), 'replyAfterCommit')
+      notifyLayoutStreamState(
+        this.shown,
+        () => freshStreamLayouts(this.projection, this.deps),
+        'replyAfterCommit'
+      )
     }
     // Fall back to the global sequence only when no per-window subscription is attached (e.g. headless/RPC).
     const windowSeq =
@@ -195,22 +241,16 @@ export class WorkspaceLayoutStream {
   }
 
   private watch(): void {
-    const wanted = this.listeners.size > 0 || this.commitListeners.size > 0
-    if (wanted && !this.stopWatching) {
-      const watched = watchWorkspaceLayoutStore(this.deps.store(), {
+    this.watcher.sync(
+      this.listeners.size + this.remotePool.size + this.commitListeners.size > 0,
+      this.deps.store,
+      {
         onWritten: (hostId, workspaces, refs) => this.markDirty(hostId, workspaces, refs),
         onOperationEnded: () => this.flush(),
         onCatalogWritten: () => this.projection.invalidateRoutes()
-      })
-      this.stopWatching = watched.stop
-      this.hasStateWatcher = watched.hasStateWatcher
-    } else if (!wanted && this.stopWatching) {
-      this.stopWatching()
-      this.stopWatching = null
-      this.hasStateWatcher = false
-      // Discard projections when unwatched writes can no longer invalidate them.
-      this.projection.clear()
-    }
+      },
+      () => this.projection.clear()
+    )
   }
 
   private schedule(): void {
@@ -242,106 +282,61 @@ export class WorkspaceLayoutStream {
 
   private flush(): void {
     const { dirty, touched, liveRefs } = this
+    const remoteDirty = this.remotePool.takeDirty()
     this.touched = null
     if (dirty || liveRefs.size > 0) {
       this.dirty = false
       this.liveRefs = new Set()
       // A failed projection is logged once; it never reaches the write that notified it.
       try {
-        this.reconcile(dirty, liveRefs)
+        const recheckAll = this.recheckAll
+        this.recheckAll = false
+        reconcileWorkspaceLayoutStream({
+          reproject: dirty,
+          hasStateWatcher: this.watcher.hasStateWatcher,
+          liveRefs,
+          remoteDirty,
+          recheckAll,
+          epoch: this.epoch,
+          shown: this.shown,
+          projection: this.projection,
+          sources: this.deps,
+          remotePool: this.remotePool,
+          localCount: this.listeners.size,
+          nextSeq: () => ++this.seq,
+          deliverLocal: (event) => this.deliver(event)
+        })
         if (dirty) {
           this.windowPool.flushPendingEditorDrafts()
         }
       } catch (error) {
-        if (
-          (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
-          isLayoutCacheOracleError(error)
-        ) {
+        if (shouldRethrowLayoutOracleError(error)) {
           throw error
         }
         // A partial cache update requires reprojection of every partition on the next write.
         this.projection.forgetPartitions(true)
         this.recheckAll = true
+        this.remotePool.markRecheckAll()
         this.logFailure('projection', error)
       }
+    } else {
+      this.remotePool.flushOnly(
+        remoteDirty,
+        () => ++this.seq,
+        (empty) => this.deliver(empty)
+      )
     }
     if (touched !== null) {
-      const commit = { hostIds: touched === 'all' ? null : [...touched] }
-      for (const listener of this.commitListeners) {
-        try {
-          listener(commit)
-        } catch (error) {
-          this.logFailure('commit listener', error)
-        }
-      }
+      notifyStreamListeners(
+        this.commitListeners,
+        { hostIds: touched === 'all' ? null : [...touched] },
+        'commit listener',
+        this.logFailure
+      )
     }
-  }
-
-  private logFailure(what: string, error: unknown): void {
-    if (!this.failureLogged) {
-      this.failureLogged = true
-      console.warn(`[workspace-layout] layout stream ${what} failed:`, error)
-    }
-  }
-
-  private reconcile(reproject: boolean, liveRefs: ReadonlySet<string>): void {
-    const projected = reproject
-      ? this.projection.projectChanged(this.hasStateWatcher)
-      : { published: this.projection.published, changedKeys: null }
-    const next = projected.published
-    const recheckAll = this.recheckAll
-    this.recheckAll = false
-    const before = captureObservedShown(this.shown)
-    const phase = reproject ? 'reconcile' : 'reconcile-titles'
-    const fresh = () => this.freshLayouts()
-    const { removed, changed } = updateShownLayouts(this.shown, next, this.deps, {
-      liveRefs,
-      reprojected: reproject,
-      recheckAll,
-      changedKeys: projected.changedKeys
-    })
-    // Switch point: a window-owned build sends each workspace whole, one frame each.
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN || !this.epoch) {
-      for (const key of removed) {
-        this.deliver({ type: 'removed', key, seq: ++this.seq })
-      }
-      for (const [key, { current }] of changed) {
-        this.deliver({ type: 'workspace', key, layout: current.layout, seq: ++this.seq })
-      }
-      return
-    }
-    // The first subscriber's own projection reaches no one: its snapshot holds it.
-    if (this.listeners.size === 0) {
-      notifyLayoutStreamState(this.shown, fresh, `${phase}-initial`)
-      return
-    }
-    const workspaces = diffShownWorkspaceChanges(removed, changed)
-    if (workspaces.length === 0) {
-      notifyLayoutStreamState(this.shown, fresh, `${phase}-empty`)
-      return
-    }
-    const frame = { type: 'records' as const, epoch: this.epoch, seq: ++this.seq, workspaces }
-    this.deliver(frame)
-    notifyLayoutStreamState(this.shown, fresh, `${phase}-frame`, frame, before, !reproject)
-  }
-
-  private freshLayouts(): Map<string, PublishedWorkspaceLayout> {
-    return new Map(
-      [...this.projection.projectFresh()].map(([key, { layout }]) => [
-        key,
-        laidLayout(layout, this.deps)
-      ])
-    )
   }
 
   private deliver(event: WorkspaceLayoutStreamEvent): void {
-    for (const listener of this.listeners) {
-      // Isolate listener failures so peers still receive the published frame.
-      try {
-        listener(event)
-      } catch (error) {
-        this.logFailure('listener', error)
-      }
-    }
+    notifyStreamListeners(this.listeners, event, 'listener', this.logFailure)
   }
 }

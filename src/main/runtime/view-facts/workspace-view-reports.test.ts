@@ -83,4 +83,36 @@ describe('workspace view report precedence', () => {
     reports.dropClient('b')
     expect(reports.viewOf('ws', false)?.view.activeGroupId).toBe('g-a')
   })
+
+  it('scopes view reports by (connectionId, viewId) and cleans up per view or per connection', () => {
+    const reports = new WorkspaceViewReports()
+    // First report on a shared connection returns true; subsequent viewIds on the same connection return false.
+    expect(reports.reportFromClient('conn-1', { wsA: 'g-main' }, undefined, false, 'main')).toBe(
+      true
+    )
+    expect(
+      reports.reportFromClient(
+        'conn-1',
+        { wsB: 'g-popout', wsA: 'g-popout-a' },
+        undefined,
+        false,
+        'win-2'
+      )
+    ).toBe(false)
+
+    // Both windows coexist without overwriting each other's workspace views.
+    expect(reports.viewOf('wsA', false)?.view.activeGroupId).toBe('g-popout-a')
+    expect(reports.viewOf('wsB', false)?.view.activeGroupId).toBe('g-popout')
+
+    // Closing win-2 drops only win-2's reports; main's view for wsA survives and takes over.
+    expect(reports.dropClientView('conn-1', 'win-2').sort()).toEqual(['wsA', 'wsB'])
+    expect(reports.viewOf('wsA', false)?.view.activeGroupId).toBe('g-main')
+    expect(reports.viewOf('wsB', false)).toBeNull()
+
+    // Re-adding a second view then dropping the whole connection clears every viewId on that socket.
+    reports.reportFromClient('conn-1', { wsC: 'g-tabwin' }, undefined, false, 'win-3')
+    expect(reports.dropClient('conn-1').sort()).toEqual(['wsA', 'wsC'])
+    expect(reports.viewOf('wsA', false)).toBeNull()
+    expect(reports.viewOf('wsC', false)).toBeNull()
+  })
 })

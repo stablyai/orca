@@ -28,6 +28,8 @@ function outranks(a: ClientReport, b: ClientReport): boolean {
 
 export type WorkspaceViewReport = { view: WindowWorkspaceView; fromWindow: boolean }
 
+const DEFAULT_CLIENT_VIEW_ID = 'default'
+
 export class WorkspaceViewReports {
   /** Window id → that window's latest reported workspace views for its current generation. */
   private readonly byWindow = new Map<number, WindowReportState>()
@@ -35,8 +37,8 @@ export class WorkspaceViewReports {
   private readonly latestByWorkspace = new Map<string, WindowViewEntry>()
   /** Only populated when >1 live window concurrently reports the same workspace. */
   private readonly overflowByWorkspace = new Map<string, Map<number, WindowViewEntry>>()
-  /** Paired desktop connection id → workspace key → its report. */
-  private readonly fromClients = new Map<string, Map<string, ClientReport>>()
+  /** Paired desktop connection id → view id (windowKey, or 'default' for older callers) → workspace key → report. */
+  private readonly fromClients = new Map<string, Map<string, Map<string, ClientReport>>>()
   private order = 0
   private readonly changes = new KeyedChangeJournal(ORCA_LAYOUT_OWNER_IS_MAIN ? 64 : 16)
 
@@ -127,14 +129,19 @@ export class WorkspaceViewReports {
     connectionId: string,
     activeGroupByWorkspace: Readonly<Record<string, string | null>>,
     viewByWorkspace: Readonly<Record<string, ReportedWorkspaceView>> | undefined,
-    refresh = false
+    refresh = false,
+    viewId = DEFAULT_CLIENT_VIEW_ID
   ): boolean {
     if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
       return false
     }
-    const known = this.fromClients.get(connectionId)
-    const reports = known ?? new Map<string, ClientReport>()
-    this.fromClients.set(connectionId, reports)
+    const existingByView = this.fromClients.get(connectionId)
+    const byView = existingByView ?? new Map<string, Map<string, ClientReport>>()
+    if (!existingByView) {
+      this.fromClients.set(connectionId, byView)
+    }
+    const reports = byView.get(viewId) ?? new Map<string, ClientReport>()
+    byView.set(viewId, reports)
     const workspaces = new Set([
       ...Object.keys(activeGroupByWorkspace),
       ...Object.keys(viewByWorkspace ?? {})
@@ -158,7 +165,7 @@ export class WorkspaceViewReports {
     if (workspaces.size > 0) {
       this.changes.publish(workspaces)
     }
-    return known === undefined
+    return existingByView === undefined
   }
 
   /** The generation held for a specific window, or null before that window reported. */
@@ -177,17 +184,47 @@ export class WorkspaceViewReports {
     return this.latestByWorkspace.get(workspace)?.windowId ?? null
   }
 
-  /** Forgets a closed connection's reports; returns the workspaces it had reported. */
-  dropClient(connectionId: string): string[] {
+  /** Forgets one window view's reports on a shared connection; returns the workspaces it had reported. */
+  dropClientView(connectionId: string, viewId = DEFAULT_CLIENT_VIEW_ID): string[] {
     if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
       return []
     }
-    const reported = [...(this.fromClients.get(connectionId)?.keys() ?? [])]
-    this.fromClients.delete(connectionId)
+    const byView = this.fromClients.get(connectionId)
+    const reports = byView?.get(viewId)
+    if (!byView || !reports) {
+      return []
+    }
+    const reported = [...reports.keys()]
+    byView.delete(viewId)
+    if (byView.size === 0) {
+      this.fromClients.delete(connectionId)
+    }
     if (reported.length > 0) {
       this.changes.publish(new Set(reported))
     }
     return reported
+  }
+
+  /** Forgets all views of a closed connection; returns the workspaces it had reported. */
+  dropClient(connectionId: string): string[] {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return []
+    }
+    const byView = this.fromClients.get(connectionId)
+    if (!byView) {
+      return []
+    }
+    const reported = new Set<string>()
+    for (const reports of byView.values()) {
+      for (const workspace of reports.keys()) {
+        reported.add(workspace)
+      }
+    }
+    this.fromClients.delete(connectionId)
+    if (reported.size > 0) {
+      this.changes.publish(reported)
+    }
+    return [...reported]
   }
 
   /** The report the workspace's rows follow; null when no client reported it. */
@@ -212,10 +249,12 @@ export class WorkspaceViewReports {
       }
     }
     let best: ClientReport | undefined
-    for (const reports of this.fromClients.values()) {
-      const reported = reports.get(workspace)
-      if (reported && (!best || outranks(reported, best))) {
-        best = reported
+    for (const byView of this.fromClients.values()) {
+      for (const reports of byView.values()) {
+        const reported = reports.get(workspace)
+        if (reported && (!best || outranks(reported, best))) {
+          best = reported
+        }
       }
     }
     return best ? { view: best.view, fromWindow: false } : null

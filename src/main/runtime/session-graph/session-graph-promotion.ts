@@ -101,19 +101,29 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
     return ids
   }
 
-  /** A paired desktop's `layout.reportView`: its reports count until its connection closes. */
+  /** A paired desktop's `layout.reportView`: its reports count until its view or connection closes. */
   reportClientView(
     connectionId: string,
     activeGroupByWorkspace: Readonly<Record<string, string | null>>,
     viewByWorkspace?: Readonly<Record<string, ReportedWorkspaceView>>,
-    refresh = false
+    refresh = false,
+    viewId?: string,
+    closed = false
   ): void {
+    if (closed) {
+      const affected = this.windowPublishers.views.dropClientView(connectionId, viewId)
+      if (affected.length > 0) {
+        this.mainOwnedViewReported(affected)
+      }
+      return
+    }
     if (
       this.windowPublishers.views.reportFromClient(
         connectionId,
         activeGroupByWorkspace,
         viewByWorkspace,
-        refresh
+        refresh,
+        viewId
       )
     ) {
       this.registerSubscriptionCleanup(

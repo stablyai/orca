@@ -35,6 +35,8 @@ export type PublishedPane = {
   leafId: string
   /** Absent while unbound. */
   ptyId?: string
+  /** Attachable remote handle when `ptyId` is live on the host; omitted for local subscribers. */
+  terminalHandle?: string
   /** Rises on each pty bind, retire and rollback of the pane in this process (a same-id respawn too). */
   ptyGeneration?: number
   title?: string

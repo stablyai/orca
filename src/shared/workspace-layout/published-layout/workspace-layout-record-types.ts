@@ -27,7 +27,13 @@ export type PublishedTabRow = Omit<PublishedTab, 'terminal'> & {
 
 export type PublishedTreePane = Omit<
   PublishedPane,
-  'ptyId' | 'ptyGeneration' | 'status' | 'statusReason' | 'resumeOutcome' | 'launchStatus'
+  | 'ptyId'
+  | 'terminalHandle'
+  | 'ptyGeneration'
+  | 'status'
+  | 'statusReason'
+  | 'resumeOutcome'
+  | 'launchStatus'
 >
 
 export type PublishedPaneTree = Pick<PublishedTerminal, 'root' | 'chatLeafId'> & {
@@ -41,6 +47,7 @@ export type PublishedPaneBinding = Pick<
   PublishedPane,
   | 'leafId'
   | 'ptyId'
+  | 'terminalHandle'
   | 'ptyGeneration'
   | 'status'
   | 'statusReason'

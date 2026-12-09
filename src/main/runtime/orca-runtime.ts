@@ -219,6 +219,11 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     syncPRAutoRefreshCadence(this.store)
     this.wireWindowOwnership(() => botGroups.listLocalBotGroupsForOwnership(this))
     this.windowOwnership.setBotHomeTabGuard(createBotHomeTabGuard(() => this.bots))
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      this.terminalIdentity.handleTouches.listenPty((ptyId) =>
+        this.workspaceLayoutStream.markRemoteHandlesDirty(ptyId ?? undefined)
+      )
+    }
   }
 
   protected override getOwnershipLayoutStream = () => this.workspaceLayoutStream
@@ -286,6 +291,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     homeHostId: (key) => this.tryGetWorkspaceSessionHostIdForWorktree(key),
     liveTitle: (ptyId) => this.getTrackedDisplayTitleForPty(ptyId) || null,
     routeListingToken: () => this.getTwinRepoRouteListingToken(),
+    remoteTerminalHandle: (ptyId) => this.resolveRemotePaneTerminalHandle(ptyId),
     ...this.paneFactSources()
   })
 

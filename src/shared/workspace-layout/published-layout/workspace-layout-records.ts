@@ -71,6 +71,7 @@ export function splitPublishedLayout(layout: PublishedWorkspaceLayout): Publishe
         }
         const {
           ptyId: _ptyId,
+          terminalHandle: _terminalHandle,
           ptyGeneration: _ptyGeneration,
           status: _status,
           statusReason: _statusReason,
