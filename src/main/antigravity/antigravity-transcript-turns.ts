@@ -281,6 +281,10 @@ function applyTranscriptLine(
     decoded.message.role === 'user'
       ? antigravityDecoder.extractFirstCloserAntigravityUserRequest(parsedRecord.content)
       : undefined
+  const contextStripped =
+    decoded.message.role === 'user' &&
+    decoded.message.blocks[0]?.type === 'text' &&
+    decoded.message.blocks[0].text !== rawText
   const step: DecodedAntigravityStep = {
     recordId: decoded.recordId,
     role: decoded.message.role,
@@ -289,6 +293,7 @@ function applyTranscriptLine(
     fullText,
     boundedText: extractAntigravityMessageText(body).text,
     ...(rawBoundedText !== undefined ? { rawBoundedText } : {}),
+    ...(contextStripped ? { contextStripped: true as const } : {}),
     ...(altFullText !== undefined ? { altFullText } : {}),
     ...(decoded.message.timestamp != null ? { observedAt: decoded.message.timestamp } : {})
   }

@@ -1,12 +1,6 @@
 // Linear-time block matchers (quoted fences, memory/topic diffs, continuation catch-up)
 // shared by the Antigravity Orca context prefix recognizer and stripper.
 
-const LF = 10
-const CR = 13
-const LT = 60
-const GT = 62
-const BACKTICK = 96
-
 const MEMORY_FULL_HEADER =
   '[Your MEMORY.md changed outside this chat since you last saw it. Its current text follows.]'
 const MEMORY_DIFF_HEADER =
@@ -32,7 +26,7 @@ export const startsWithWithin = (text: string, prefix: string, pos: number, end:
 export function scanLineEnd(text: string, from: number, end: number): number {
   const nl = text.indexOf('\n', from)
   const limit = nl === -1 || nl > end ? end : nl
-  return limit > from && text.charCodeAt(limit - 1) === CR ? limit - 1 : limit
+  return limit > from && text.charCodeAt(limit - 1) === 13 ? limit - 1 : limit
 }
 
 export function skipSingleLineBreak(text: string, pos: number, end: number): number {
@@ -40,10 +34,10 @@ export function skipSingleLineBreak(text: string, pos: number, end: number): num
     return -1
   }
   const code = text.charCodeAt(pos)
-  if (code === CR) {
-    return pos + 1 < end && text.charCodeAt(pos + 1) === LF ? pos + 2 : pos + 1
+  if (code === 13) {
+    return pos + 1 < end && text.charCodeAt(pos + 1) === 10 ? pos + 2 : pos + 1
   }
-  return code === LF ? pos + 1 : -1
+  return code === 10 ? pos + 1 : -1
 }
 
 export function skipLineBreaks(text: string, pos: number, end: number, maxBreaks: number): number {
@@ -63,14 +57,14 @@ export function scanExactLineEnd(text: string, pos: number, end: number, expecte
     return -1
   }
   const after = pos + expected.length
-  return after === end || text.charCodeAt(after) === LF || text.charCodeAt(after) === CR
+  return after === end || text.charCodeAt(after) === 10 || text.charCodeAt(after) === 13
     ? after
     : -1
 }
 
 export function consumeQuotedFence(text: string, pos: number, end: number): number {
   let openEnd = pos
-  while (openEnd < end && text.charCodeAt(openEnd) === LT) {
+  while (openEnd < end && text.charCodeAt(openEnd) === 60) {
     openEnd++
   }
   const width = openEnd - pos
@@ -81,7 +75,7 @@ export function consumeQuotedFence(text: string, pos: number, end: number): numb
   const closeMarker = `\n${'>'.repeat(width)}`
   const closeStart = text.indexOf(closeMarker, bodyStart)
   const closeEnd = closeStart === -1 ? -1 : closeStart + closeMarker.length
-  return closeEnd === -1 || closeEnd > end || (closeEnd < end && text.charCodeAt(closeEnd) === GT)
+  return closeEnd === -1 || closeEnd > end || (closeEnd < end && text.charCodeAt(closeEnd) === 62)
     ? -1
     : closeEnd
 }
@@ -113,7 +107,7 @@ function consumeMemoryChangeBlock(text: string, pos: number, end: number): numbe
 const isValidTopicName = (name: string): boolean =>
   name.length > 3 && name.endsWith('.md') && !name.includes('/')
 
-function consumeReadItTopic(text: string, pathStart: number, eol: number): number {
+const consumeReadItTopic = (text: string, pathStart: number, eol: number): number => {
   const suffixIdx = eol - READ_IT_SUFFIX.length
   return suffixIdx > pathStart &&
     text.startsWith(READ_IT_SUFFIX, suffixIdx) &&
@@ -147,7 +141,7 @@ function consumeTopicsEntry(
   if (startsWithWithin(text, 'Deleted: memory/', pos, eol)) {
     return isValidTopicName(text.slice(pos + 16, eol)) ? { end: eol, terminal: false } : 'malformed'
   }
-  if (pos < eol && text.charCodeAt(pos) === 40 /* '(' */) {
+  if (pos < eol && text.charCodeAt(pos) === 40) {
     let index = pos + 1
     while (index < eol && text.charCodeAt(index) >= 48 && text.charCodeAt(index) <= 57) {
       index++
@@ -189,8 +183,8 @@ export function consumeMemoryUpdateBlock(text: string, pos: number, end: number)
     if (
       next === -1 ||
       next >= end ||
-      text.charCodeAt(next) === LF ||
-      text.charCodeAt(next) === CR
+      text.charCodeAt(next) === 10 ||
+      text.charCodeAt(next) === 13
     ) {
       break
     }
@@ -201,7 +195,7 @@ export function consumeMemoryUpdateBlock(text: string, pos: number, end: number)
 
 function consumeBacktickTextFence(text: string, pos: number, eol: number, end: number): number {
   let index = pos
-  while (index < eol && text.charCodeAt(index) === BACKTICK) {
+  while (index < eol && text.charCodeAt(index) === 96) {
     index++
   }
   const width = index - pos
