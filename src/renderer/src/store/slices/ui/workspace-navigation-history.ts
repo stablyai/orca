@@ -293,13 +293,6 @@ function navigateToIndex(
   leftSettings = false
 ): void {
   const state = get()
-  const atBound =
-    direction === 'back'
-      ? state.worktreeNavHistoryIndex <= 0
-      : state.worktreeNavHistoryIndex >= state.worktreeNavHistory.length - 1
-  if (atBound) {
-    return
-  }
   const targetIndex =
     direction === 'back'
       ? findPrevLiveWorktreeHistoryIndex(state)
@@ -345,6 +338,11 @@ function navigateToIndex(
         if (typeof targetEntry === 'object') {
           // A closed tab leaves the workspace on whatever tab it restores.
           get().activateTab(targetEntry.tabId, { worktreeId: workspaceId })
+          // activateTab leaves the active file, terminal and tab type behind; focusGroup syncs them.
+          const groupId = get().activeGroupIdByWorktree[workspaceId]
+          if (groupId) {
+            get().focusGroup(workspaceId, groupId)
+          }
         }
         set({ worktreeNavHistoryIndex: targetIndex } as Partial<AppState>)
       }
