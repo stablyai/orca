@@ -209,3 +209,116 @@ it('disambiguates distinct assistant messages that share a timestamp within one 
   )
   expect(repeated[0]).toMatchObject({ item: { id: `message:ts:${ts}:2:0:assistant` } })
 })
+
+it('shows an extension message that asked to be displayed, once its end frame lands', () => {
+  const messages = new PiRpcMessages('g', new PiRpcContextUsage())
+  const frame = {
+    role: 'custom',
+    customType: 'hello-msg',
+    display: true,
+    content: 'hello from an extension'
+  }
+  expect(messages.message({ type: 'message_start', message: frame }, 1)).toEqual([])
+  expect(messages.message({ type: 'message_end', message: frame }, 2)).toEqual([
+    {
+      type: 'item.close',
+      item: 'custom:g:1',
+      body: {
+        kind: 'message',
+        role: 'system',
+        blocks: [{ type: 'text', text: 'hello from an extension' }]
+      }
+    }
+  ])
+})
+
+it('keeps extension messages that did not ask for display out of the chat', () => {
+  const messages = new PiRpcMessages('g', new PiRpcContextUsage())
+  for (const display of [undefined, false]) {
+    const message = {
+      role: 'custom',
+      customType: 'hidden',
+      content: 'hidden extension state',
+      ...(display === undefined ? {} : { display })
+    }
+    expect(messages.message({ type: 'message_start', message }, 1)).toEqual([])
+    expect(messages.message({ type: 'message_end', message }, 2)).toEqual([])
+  }
+})
+
+it('reads only text blocks out of a displayed extension message', () => {
+  const messages = new PiRpcMessages('g', new PiRpcContextUsage())
+  expect(
+    messages.message(
+      {
+        type: 'message_end',
+        message: {
+          role: 'custom',
+          display: true,
+          content: [
+            { type: 'text', text: 'a' },
+            { type: 'thinking', thinking: 't' },
+            { type: 'text', text: 'b' }
+          ]
+        }
+      },
+      1
+    )
+  ).toEqual([
+    {
+      type: 'item.close',
+      item: 'custom:g:1',
+      body: { kind: 'message', role: 'system', blocks: [{ type: 'text', text: 'a\nb' }] }
+    }
+  ])
+})
+
+it('drops a displayed extension message with no text', () => {
+  const messages = new PiRpcMessages('g', new PiRpcContextUsage())
+  expect(
+    messages.message(
+      { type: 'message_end', message: { role: 'custom', display: true, content: '   \n ' } },
+      1
+    )
+  ).toEqual([])
+  expect(
+    messages.message(
+      {
+        type: 'message_end',
+        message: { role: 'custom', display: true, content: [{ type: 'thinking', thinking: 't' }] }
+      },
+      2
+    )
+  ).toEqual([])
+})
+
+it('gives each displayed extension message its own row', () => {
+  const messages = new PiRpcMessages('g', new PiRpcContextUsage())
+  const row = (at: number) =>
+    messages.message(
+      { type: 'message_end', message: { role: 'custom', display: true, content: `n${at}` } },
+      at
+    )[0]
+  expect(row(1)).toMatchObject({ item: 'custom:g:1' })
+  expect(row(2)).toMatchObject({ item: 'custom:g:2' })
+})
+
+it('keeps assistant rows keyed as before after an extension message', () => {
+  const messages = new PiRpcMessages('g', new PiRpcContextUsage())
+  messages.message(
+    { type: 'message_end', message: { role: 'custom', display: true, content: 'note' } },
+    1
+  )
+  expect(messages.message({ type: 'message_start' }, 2)).toEqual([])
+  expect(
+    messages.message(
+      {
+        type: 'message_update',
+        assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: 'A' }
+      },
+      3
+    )
+  ).toEqual([
+    { type: 'text.delta', item: { id: 'message:g:2:0:assistant' }, channel: 'assistant', text: 'A' }
+  ])
+})

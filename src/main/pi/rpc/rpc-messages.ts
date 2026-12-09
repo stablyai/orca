@@ -13,6 +13,7 @@ import {
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { replacementPatch } from '../../native-chat/agent-session-timeline/provider-timeline-replacement-patch'
 import { piRpcMessageEventSchema, piRpcToolEventSchema } from './rpc-protocol'
+import type { PiRpcMessageEvent } from './rpc-protocol'
 import type { PiRpcContextUsage } from './rpc-context-usage'
 
 const resultSchema = lazyZodSchema(() =>
@@ -82,6 +83,20 @@ const PI_TEXT_CHANNELS: Partial<Record<string, 'assistant' | 'reasoning'>> = {
   thinking_end: 'reasoning'
 }
 
+/** A custom message carries text as a string or as blocks; other blocks are extension state. */
+function customMessageText(
+  content: string | readonly { type: string; text?: string }[]
+): string | undefined {
+  const texts =
+    typeof content === 'string'
+      ? [content]
+      : content.flatMap((block) =>
+          block.type === 'text' && block.text !== undefined ? [block.text] : []
+        )
+  const text = texts.join('\n')
+  return text.trim().length > 0 ? text : undefined
+}
+
 /** Pi stamps assistant messages with `timestamp`; generation:ordinal is the fallback when absent. */
 export class PiRpcMessages {
   private ordinal = 0
@@ -119,6 +134,9 @@ export class PiRpcMessages {
     }
     const event = parsed.data
     const message = event.message ?? event.assistantMessageEvent?.partial
+    if (message && message.role === 'custom') {
+      return this.customMessage(message, event.type)
+    }
     if (message && message.role !== 'assistant') {
       return []
     }
@@ -253,6 +271,26 @@ export class PiRpcMessages {
         body: (state === 'completed' && fileChange(event.toolName, input, result)) || body
       }
     ]
+  }
+
+  /** Shown only when the extension asked for it, and only once its ending frame lands. */
+  private customMessage(
+    message: NonNullable<PiRpcMessageEvent['message']>,
+    type: PiRpcMessageEvent['type']
+  ): ProviderTimelineEvent[] {
+    if (type !== 'message_end' || message.display !== true) {
+      return []
+    }
+    const text = customMessageText(message.content)
+    return text === undefined
+      ? []
+      : [
+          {
+            type: 'item.close',
+            item: `custom:${this.generation}:${++this.ordinal}`,
+            body: { kind: 'message', role: 'system', blocks: [{ type: 'text', text }] }
+          }
+        ]
   }
 
   private close(

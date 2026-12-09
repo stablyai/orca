@@ -39,6 +39,10 @@ export const piRpcUsageSchema = lazyZodSchema(() =>
 export const piRpcMessageSchema = lazyZodSchema(() =>
   z.looseObject({
     role: z.string(),
+    /** Extension messages name their origin here; absent on model turns. */
+    customType: z.string().optional(),
+    /** Pi shows a custom message only when the extension asked for it; Orca keeps the same rule. */
+    display: z.boolean().optional(),
     content: z.union([z.string(), z.array(piRpcContentSchema)]),
     stopReason: z.string().optional(),
     errorMessage: z.string().optional(),
