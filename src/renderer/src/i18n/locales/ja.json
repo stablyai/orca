@@ -24217,6 +24217,9 @@
         "blockedFromOrigin": "{{origin}} が、Orca でここではサポートされていないポップアップを開こうとしました。",
         "blockedFromSite": "サイトが、Orca でここではサポートされていないポップアップを開こうとしました。"
       }
+    },
+    "import": {
+      "cookiesHost": "{{host}} にインポート"
     }
   },
   "runtimeRpc": {
