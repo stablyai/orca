@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api.js'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { stubCanvasMeasureText } from '@/test-support/monaco/canvas-measure-text-stub'
 import { useEditorContentChangeHandler } from './use-editor-content-change-handler'
 import { useMonacoContentSyncBridge } from './use-monaco-content-sync-bridge'
 
@@ -17,13 +18,17 @@ const FILE: OpenFile = {
   mode: 'edit'
 }
 const models: monaco.editor.ITextModel[] = []
+const editors: monaco.editor.IStandaloneCodeEditor[] = []
 
 beforeEach(() => {
+  stubCanvasMeasureText()
   useAppStore.setState({ openFiles: [FILE], editorDrafts: {} })
 })
 
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
+  editors.splice(0).forEach((editorInstance) => editorInstance.dispose())
   models.splice(0).forEach((model) => model.dispose())
 })
 
@@ -31,18 +36,8 @@ afterEach(() => {
 function openTab(disk: string) {
   const model = monaco.editor.createModel(disk, 'plaintext')
   models.push(model)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a double of the editor members the bridge calls, over a real Monaco model.
-  const editorInstance = {
-    getModel: () => model,
-    getValue: () => model.getValue(),
-    saveViewState: () => null,
-    restoreViewState: () => {},
-    pushUndoStop: () => {
-      model.pushStackElement()
-      return true
-    },
-    onDidChangeModelContent: (listener: () => void) => model.onDidChangeContent(listener)
-  } as unknown as monaco.editor.IStandaloneCodeEditor
+  const editorInstance = monaco.editor.create(document.createElement('div'), { model })
+  editors.push(editorInstance)
   const changeHandler = renderHook(() =>
     useEditorContentChangeHandler({
       fileContents: { [FILE.id]: { content: disk, isBinary: false } },
