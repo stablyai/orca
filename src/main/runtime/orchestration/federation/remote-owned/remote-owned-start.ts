@@ -1,4 +1,4 @@
-import { settleUnansweredStart } from './remote-owned-start-settlement'
+import { remoteStartTaskCreation, remoteOwnedStartPayload } from './remote-owned-start-payload'
 import { settlePriorBotBudgetRemoteAttempt } from '../../../bot-budget-active-work'
 import { assertRemotePlacementSend } from '../../db/remote-owned/remote-placement-send'
 import {
@@ -36,15 +36,28 @@ import { prepareWorkerStartCard } from '../../workers/launch/worker-start-card'
 import { workerLaunchAgent } from '../../workers/launch/worker-launch-observation'
 import { getOrchestrationPeerCapabilityCache } from '../orchestration-peer-capability-cache'
 import type { OrchestrationWorkerServer } from '../environment-transport'
-import { recordRemoteStart, reserveRemotePlacement } from '../../db/remote-owned/remote-placements'
-import { refuseTaskOfClosedPairing } from '../../db/remote-owned/remote-placement-hold'
+import {
+  recordRemoteStart,
+  reserveRemotePlacement,
+  releaseRemotePlacement
+} from '../../db/remote-owned/remote-placements'
+import {
+  refuseTaskOfClosedPairing,
+  markRemotePlacementNeverSent
+} from '../../db/remote-owned/remote-placement-hold'
 import { openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import { attemptHereRetriedOnServer, withQuestionLeftHere } from './remote-owned-local-retry'
 import { callRemoteOwnedServer } from './remote-owned-calls'
 import { resolveRemoteOwnedWorktreeLinkage } from '../cross-machine-child-parent'
 import { remoteForwardKey } from './remote-forward-caller'
 import { resolveDispatchCreator } from '../../../rpc/methods/orchestration/runs/dispatch-creator'
-import { answeredWorktreeId, inServerTerms, errorData } from './remote-owned-answers'
+import {
+  answeredWorktreeId,
+  inServerTerms,
+  errorData,
+  serverNeverAnswered,
+  failedBeforeSending
+} from './remote-owned-answers'
 
 type StartParams = z.infer<typeof WorkerStartParams>
 type StartContext = Pick<
@@ -147,17 +160,13 @@ export async function startRemoteOwnedWorker(
     retryOf: params.retryOf,
     retriesAttemptHere: attemptHere !== undefined,
     creator: resolveDispatchCreator(runtime, params.from, ctx.orchestrationCaller),
-    create: existingTask
-      ? undefined
-      : {
-          spec: params.spec!,
-          taskTitle: params.taskTitle,
-          deps: taskDeps,
-          parentId: params.parent,
-          createdByTerminalHandle: coordinator?.terminalHandle ?? undefined,
-          createdByPaneKey: coordinator?.paneKey ?? undefined,
-          createdByRunGeneration: run.consumer_generation
-        }
+    create: remoteStartTaskCreation(
+      params,
+      Boolean(existingTask),
+      taskDeps,
+      coordinator,
+      run.consumer_generation
+    )
   })
   // Its queue has a reader from the start, so mail sent before the answer still comes home.
   runtime.ensureOrchestrationFederationRelay(run.id)
@@ -172,12 +181,7 @@ export async function startRemoteOwnedWorker(
   )
   const startCard = prepareWorkerStartCard(runtime, ctx.orchestrationCaller)
   const baseParams = {
-    ...options,
-    // A retry names the server's existing Task, whose ordinary retry checks refuse a spec.
-    ...(params.retryOf && !attemptHere
-      ? { retryOf: params.retryOf, task: task.id }
-      : { spec: task.spec, ...(task.task_title ? { taskTitle: task.task_title } : {}) }),
-    adoptTaskId: task.id,
+    ...remoteOwnedStartPayload(options, params.retryOf, task, attemptHere !== undefined),
     ...remoteLinkage,
     ...lineage
   }
@@ -292,4 +296,30 @@ export async function startRemoteOwnedWorker(
       : answer
   )
   return withQuestionLeftHere(attemptHere, params.forQuestion, placed)
+}
+
+/** What a start's failure says about its reservation: adopt the Dispatch it names, keep it for the server's queue to answer, or free it. */
+function settleUnansweredStart(
+  runtime: OrcaRuntimeService,
+  conversationId: string,
+  taskId: string,
+  key: string,
+  error: unknown,
+  createdByStart: boolean,
+  nothingSent: boolean,
+  sendAttempt: number
+): void {
+  const db = runtime.getOrchestrationDb()
+  const data = errorData(error)
+  const named = typeof data?.dispatchId === 'string' ? data.dispatchId : undefined
+  const outcomeUnknown =
+    (error instanceof OrchestrationError && error.code === 'operation_unknown') ||
+    (serverNeverAnswered(error) && data?.effectsApplied !== false)
+  if (named) {
+    recordRemoteStart(db, { conversationId, taskId, dispatchId: named, requestKey: key })
+  } else if (!outcomeUnknown) {
+    releaseRemotePlacement(db, taskId, key, { createdByStart, sendAttempt, conversationId })
+  } else if (nothingSent && failedBeforeSending(error)) {
+    markRemotePlacementNeverSent(db, taskId, key, sendAttempt)
+  }
 }
