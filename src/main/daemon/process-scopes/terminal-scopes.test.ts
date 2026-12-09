@@ -1,8 +1,14 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { resolveTerminalScopes } from './terminal-scopes'
+import { SCOPE_DEATH_WATCH_SCRIPT } from './daemon-scope-death-watch'
+import {
+  createTerminalHostScopeController,
+  writeTerminalHostOwnerFile
+} from './terminal-host-scope'
+import { ensureBoundTerminalSlice, resolveTerminalScopes } from './terminal-scopes'
 
 let shim: string | undefined
 
@@ -33,4 +39,113 @@ describe.skipIf(process.platform === 'win32')('resolveTerminalScopes', () => {
 
     expect(resolved.scopes).toMatchObject({ on: { envBinary: '/usr/bin/env' } })
   })
+
+  it('reuses an already-loaded slice only when BindsTo matches and never stops a reused slice on probe failure', () => {
+    const calls: string[][] = []
+    const reused = ensureBoundTerminalSlice(
+      'orca_ptys_host1.slice',
+      'orca-terminal-host-1.scope',
+      {},
+      (program, args) => {
+        calls.push([program, ...args])
+        if (program === 'busctl') {
+          return { code: 1, timedOut: false, stdout: '' }
+        }
+        return { code: 0, timedOut: false, stdout: 'BindsTo=orca-terminal-host-1.scope\n' }
+      }
+    )
+    expect(reused).toEqual({ ok: true, created: false })
+    expect(calls.map((c) => c[0])).toEqual(['busctl', 'systemctl'])
+
+    const mismatched = ensureBoundTerminalSlice(
+      'orca_ptys_host1.slice',
+      'orca-terminal-host-1.scope',
+      {},
+      (program) =>
+        program === 'busctl'
+          ? { code: 1, timedOut: false, stdout: '' }
+          : { code: 0, timedOut: false, stdout: 'BindsTo=orca-daemon-other.scope\n' }
+    )
+    expect(mismatched).toEqual({ ok: false, timedOut: false })
+
+    const stoppedSlices: string[] = []
+    const failedProbe = resolveTerminalScopes({
+      env: { PATH: '/usr/bin:/bin' },
+      platform: 'linux',
+      daemonScope: 'orca-daemon-reused.scope',
+      unifiedCgroup: () => true,
+      findExecutable: (name) => `/usr/bin/${name}`,
+      run: (program, args) => {
+        if (program === 'busctl') {
+          return { code: 1, timedOut: false, stdout: '' }
+        }
+        if (program === 'systemctl' && args.includes('show')) {
+          return { code: 0, timedOut: false, stdout: 'BindsTo=orca-daemon-reused.scope\n' }
+        }
+        if (program === 'systemctl' && args.includes('stop')) {
+          stoppedSlices.push(args.at(-1) ?? '')
+          return { code: 0, timedOut: false, stdout: '' }
+        }
+        return { code: 1, timedOut: false, stdout: '' }
+      }
+    })
+    expect(failedProbe.scopes).toEqual({ off: 'slice_unavailable' })
+    expect(stoppedSlices).toEqual([])
+  })
+
+  it.skipIf(process.platform !== 'linux')(
+    'death watch stops the host scope only when the owner file names its own daemon scope',
+    async () => {
+      shim = mkdtempSync(join(tmpdir(), 'orca-death-watch-owner-'))
+      const callsFile = join(shim, 'systemctl-calls.txt')
+      const cgroupFile = join(shim, 'self-cgroup')
+      const ownerFile = join(shim, 'pty-host-v1.owner')
+      const ownScope = 'orca-daemon-old.scope'
+      const otherScope = 'orca-daemon-new.scope'
+      const hostScope = 'orca-terminal-host-h1.scope'
+
+      writeFileSync(cgroupFile, `0::/user.slice/${ownScope}\n`)
+      writeFileSync(
+        join(shim, 'systemctl'),
+        `#!/bin/sh\nprintf '%s\\n' "$*" >> "${callsFile}"\nexit 0\n`,
+        { mode: 0o755 }
+      )
+      const script = SCOPE_DEATH_WATCH_SCRIPT.replace('/proc/self/cgroup', cgroupFile)
+      const runWatch = () => {
+        writeFileSync(callsFile, '')
+        execFileSync(
+          '/bin/sh',
+          ['-c', script, 'orca-daemon-scope-watch', '999999999', ownScope, ownerFile],
+          { input: '', env: { PATH: `${shim}:/usr/bin:/bin` } }
+        )
+        return readFileSync(callsFile, 'utf8').trim().split('\n').filter(Boolean)
+      }
+
+      await writeTerminalHostOwnerFile(ownerFile, otherScope, hostScope)
+      expect(runWatch()).toEqual([`--user --no-block stop ${ownScope}`])
+
+      await writeTerminalHostOwnerFile(ownerFile, ownScope, hostScope)
+      expect(runWatch()).toEqual([
+        `--user --no-block stop ${hostScope}`,
+        `--user --no-block stop ${ownScope}`
+      ])
+
+      const sliceCalls: (string | null)[] = []
+      const logs: string[] = []
+      const ctrl = createTerminalHostScopeController({
+        daemonScope: ownScope,
+        ownerFilePath: '/dev/null/pty-host-v1.owner',
+        setSliceHost: (scope) => {
+          sliceCalls.push(scope)
+        },
+        log: (event) => {
+          logs.push(event)
+        },
+        readScopeUnit: async () => hostScope
+      })
+      await expect(ctrl.onControllerChange({ hostPid: 4242, commitOwner: true })).rejects.toThrow()
+      expect(sliceCalls).toEqual([])
+      expect(logs).toContain('terminal-host-owner-write-error')
+    }
+  )
 })

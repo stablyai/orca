@@ -75,7 +75,7 @@ export class DaemonServer {
       mode: options.spawnAdmission ?? 'observe',
       log: this.log,
       listSessions: () => this.host.listSessions(),
-      ownsEndpoint: () => !this.endpoint.lost
+      ownsEndpoint: () => !this.endpoint.lost && !this.handover.isRetired
     })
     this.host = new TerminalHost({
       spawnSubprocess: options.spawnSubprocess,
@@ -129,6 +129,7 @@ export class DaemonServer {
       this.preparations.cancelForClient(clientId)
       if (dropTransfers) {
         this.historySeedTransfers.clearOwner(clientId)
+        this.handover.onClientDisconnected(clientId)
       }
       this.streamDataBatcher.clear(clientId)
       if (detach) {
@@ -229,7 +230,10 @@ export class DaemonServer {
       relays: this.relays
     }
     this.requestRouter = createDaemonServerRequestRouter(routerDeps)
-    this.handoverCtx = buildDaemonHandoverContext({ ...routerDeps, endpoint: this.endpoint })
+    this.handoverCtx = buildDaemonHandoverContext(
+      { ...routerDeps, endpoint: this.endpoint, launchEndpoint: options },
+      this.automaticWork
+    )
     this.stopStreamBacklogProbe = startDaemonStreamBacklogProbe(
       daemonClientBacklogSampler(this.connections, this.streamDataBatcher, this.transientFactRelay)
     )
@@ -284,7 +288,6 @@ export class DaemonServer {
     clientId: string,
     request: DaemonRequest
   ): Promise<void> {
-    const client = this.connections.get(clientId)
     return answerDaemonControlRequest(
       socket,
       request,
@@ -295,8 +298,8 @@ export class DaemonServer {
           this.terminalPolicyNonce,
           this.providerWork.acceptsProviderWork
         ) ??
-        answerProviderRequest(request, client, socket, this.providerWork) ??
-        answerProviderRelayRequest(request, client, socket, this.relays) ??
+        answerProviderRequest(request, this.connections.get(clientId), socket, this.providerWork) ??
+        answerProviderRelayRequest(request, this.connections.get(clientId), socket, this.relays) ??
         answerAutomaticWorkRequest(request, this.automaticWork, this.endpoint) ??
         this.handover.answer(request, clientId, this.handoverCtx) ??
         this.requestRouter.route(clientId, request),

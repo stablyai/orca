@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseMcpServersPaste } from './bot-tool-paste'
+import { parseBotToolPaste, parseMcpServersPaste } from './bot-tool-paste'
 
 const paste = (text: string) => parseMcpServersPaste(text, 'darwin')
 
@@ -199,5 +199,21 @@ describe('parseMcpServersPaste', () => {
       /mcp add command/
     )
     expect(() => paste('codex mcp add gh --url=')).toThrow(/mcp add command/)
+  })
+})
+
+describe('parseBotToolPaste', () => {
+  it('reads one mcp add line as the server it adds, not as a claude or codex command', () => {
+    expect(
+      parseBotToolPaste(
+        'claude mcp add --transport http sentry https://mcp.sentry.dev/mcp -H "X-Team: a"',
+        'darwin'
+      )
+    ).toEqual({ name: 'sentry', url: 'https://mcp.sentry.dev/mcp', headers: { 'X-Team': 'a' } })
+    expect(parseBotToolPaste('codex mcp add docs \\\n  -- uvx docs-mcp', 'darwin')).toEqual({
+      name: 'docs',
+      command: 'uvx',
+      args: ['docs-mcp']
+    })
   })
 })
