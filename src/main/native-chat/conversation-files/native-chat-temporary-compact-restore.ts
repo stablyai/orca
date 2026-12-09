@@ -1,4 +1,4 @@
-import { isDeepStrictEqual } from 'node:util'
+import { temporaryFlatObjectViews } from './native-chat-temporary-object-view'
 import { lstat, mkdir, readFile, rm, writeFile, rename } from 'node:fs/promises'
 import { dirname, join, resolve, sep } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -56,11 +56,13 @@ export async function restoreCompactTemporaryCheckout(
         }
       }
     }
+    const objectViews = join(staging, '.git', 'orca-published-objects')
+    const flatViews = await temporaryFlatObjectViews(objectViews, [...alternatives])
     const alternates = join(staging, '.git', 'objects', 'info', 'alternates')
     if (alternatives.size) {
       await writeFile(
         alternates,
-        `${[...alternatives].map((path) => path.split(sep).join('/')).join('\n')}\n`,
+        `${flatViews.map((path) => path.split(sep).join('/')).join('\n')}\n`,
         { mode: 0o600 }
       )
     }
@@ -100,12 +102,21 @@ export async function restoreCompactTemporaryCheckout(
       await git(staging, ['bundle', 'verify', bundle])
     }
     await git(staging, ['bundle', 'unbundle', bundle])
-    const { checkpoint, bundle: _bundle, bundleDigest: _digest, ...metadata } = record
+    const { checkpoint } = record
+    const metadata = {
+      version: record.version,
+      originalPath: record.originalPath,
+      createdAt: record.createdAt,
+      head: record.head,
+      headReference: record.headReference,
+      refs: record.refs,
+      bases: record.bases,
+      files: record.files,
+      deleted: record.deleted
+    }
     if (
-      !isDeepStrictEqual(
-        JSON.parse(await git(staging, ['show', `${checkpoint}:manifest.json`])),
-        metadata
-      )
+      (await git(staging, ['rev-parse', `${checkpoint}:manifest.json`])).trim() !==
+      (await git(staging, ['hash-object', '--stdin'], JSON.stringify(metadata))).trim()
     ) {
       throw new Error('Recovery record differs from verified Git checkpoint')
     }
@@ -138,6 +149,7 @@ export async function restoreCompactTemporaryCheckout(
       (signal) => git(staging, ['repack', '-a', '-d'], undefined, signal)
     )
     await rm(alternates, { force: true })
+    await rm(objectViews, { recursive: true, force: true })
     await git(staging, ['update-ref', '-d', 'refs/orca-recovery/checkpoint'])
     const overlay = join(directory, `.restore-overlay-${randomUUID()}`)
     try {

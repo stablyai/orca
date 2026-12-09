@@ -1,3 +1,5 @@
+import { temporaryFlatObjectViews } from './native-chat-temporary-object-view'
+import { temporaryGitDependents } from './native-chat-temporary-dependency-graph'
 import { randomBytes } from 'node:crypto'
 import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -13,6 +15,12 @@ import { runTemporaryStorageGit } from './native-chat-temporary-git-output-proof
 it('keeps only unpublished work and private files, requires published prerequisites, and expires recovery without touching a restored copy', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'orca-compact-recovery-'))
   try {
+    const supplier = join(directory, 'view-only-supplier')
+    await mkdir(join(supplier, 'pack'), { recursive: true })
+    const views = join(directory, 'flat-view-proof')
+    await temporaryFlatObjectViews(views, [supplier])
+    expect((await temporaryGitDependents([directory], [supplier])).has(supplier)).toBe(true)
+    await rm(views, { recursive: true })
     const key = 'f'.repeat(32)
     const folder = await prepareChatTemporaryFolder(directory, key)
     const provider = join(directory, 'published')
@@ -84,6 +92,16 @@ it('keeps only unpublished work and private files, requires published prerequisi
       )
     ).toBe(false)
     expect((await stat(join(recordPath, '..', 'work.bundle'))).size).toBeLessThan(128 * 1024)
+    let previousObjects = join(provider, '.git', 'objects')
+    for (let depth = 0; depth < 10; depth++) {
+      const objects = join(directory, `old-alternate-${depth}`)
+      await mkdir(join(objects, 'info'), { recursive: true })
+      await writeFile(
+        join(previousObjects, 'info', 'alternates'),
+        `${objects.replaceAll('\\', '/')}\n`
+      )
+      previousObjects = objects
+    }
     await restoreTemporaryCheckoutArchive(recordPath, restored, runTemporaryStorageGit, false, 0)
     expect((await git(restored, ['show', 'HEAD:source.txt'])).trim()).toBe('local commit')
     expect((await git(restored, ['show', ':source.txt'])).trim()).toBe('staged private')

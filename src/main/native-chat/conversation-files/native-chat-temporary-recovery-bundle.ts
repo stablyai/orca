@@ -1,3 +1,4 @@
+import { temporaryFlatObjectViews } from './native-chat-temporary-object-view'
 import { copyFile, lstat, open, rm, writeFile } from 'node:fs/promises'
 import { join, sep } from 'node:path'
 import {
@@ -24,12 +25,15 @@ export async function createTemporaryRecoveryBundle(
 ): Promise<{ checkpoint: string; bundleDigest: string }> {
   const store = join(directory, '.packing.git')
   const verifier = join(directory, '.verification.git')
-  const alternates = `${(
-    await temporaryObjectDirectories(join(snapshot.commonDirectory, 'objects'))
-  )
-    .map((path) => path.split(sep).join('/'))
-    .join('\n')}\n`
   try {
+    const alternates = `${(
+      await temporaryFlatObjectViews(
+        join(directory, '.object-views'),
+        await temporaryObjectDirectories(join(snapshot.commonDirectory, 'objects'))
+      )
+    )
+      .map((path) => path.split(sep).join('/'))
+      .join('\n')}\n`
     for (const path of [store, verifier]) {
       await temporaryArchiveDirectory(path)
       await git(path, ['-c', 'init.defaultObjectFormat=sha1', 'init', '--bare', '--template='])
@@ -110,5 +114,6 @@ export async function createTemporaryRecoveryBundle(
   } finally {
     await rm(store, { recursive: true, force: true })
     await rm(verifier, { recursive: true, force: true })
+    await rm(join(directory, '.object-views'), { recursive: true, force: true })
   }
 }
