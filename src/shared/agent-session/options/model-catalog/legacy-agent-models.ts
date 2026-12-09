@@ -1,3 +1,5 @@
+import { optionCatalogAgent } from '../option-catalog-agent'
+
 type ListedModel = { id: string; resolvedModel?: string | null; isDefault?: boolean }
 
 const VERSIONED_MODEL_ID = /^([a-z]+)-(\d+(?:\.\d+)*)(?:-([a-z][a-z0-9-]*))?$/
@@ -100,15 +102,17 @@ export function classifyAgentModels(
   agent: string,
   models: readonly ListedModel[]
 ): AgentModelClasses {
-  if ((agent !== 'claude' && agent !== 'codex') || models.length === 0) {
+  const catalogAgent = optionCatalogAgent(agent)
+  if ((catalogAgent !== 'claude' && catalogAgent !== 'codex') || models.length === 0) {
     return NONE
   }
   const byAgent = classified.get(models) ?? new Map<string, AgentModelClasses>()
-  const cached = byAgent.get(agent)
+  const cached = byAgent.get(catalogAgent)
   if (cached) {
     return cached
   }
-  const classOf = agent === 'claude' ? coveredClaudeAliases(models) : supersededCodexModels(models)
+  const classOf =
+    catalogAgent === 'claude' ? coveredClaudeAliases(models) : supersededCodexModels(models)
   const classes = { legacy: new Set<string>(), hidden: new Set<string>() }
   for (const model of models) {
     const modelClass = model.isDefault ? null : classOf(model)
@@ -116,7 +120,7 @@ export function classifyAgentModels(
       classes[modelClass].add(model.id)
     }
   }
-  byAgent.set(agent, classes)
+  byAgent.set(catalogAgent, classes)
   classified.set(models, byAgent)
   return classes
 }
