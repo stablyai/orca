@@ -22,6 +22,7 @@ import {
   classifyDriveLetters,
   settledDriveLetterKinds
 } from '../../wsl/filesystem/drive-letter-kinds'
+import { noWslForMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-verification'
 import { repairWslDriveProjectWorktrees } from '../../wsl/filesystem/wsl-drive-project-worktree-repair'
 
 export const WSL_DRIVE_PROJECT_HANDLER_CHANNELS = [
@@ -81,6 +82,10 @@ function registerWindowsTargetHandlers(store: Store): void {
         .filter((answer) => !classified.some((kind) => kind.letter === answer.letter))
         .map(({ letter, share }) => ({ letter, share }))
     ]
+    // No WSL or no distros here: no unanswered drive can map into one, so nothing is classified.
+    if (noWslForMappedDrives()) {
+      return known
+    }
     const unknown = (Array.isArray(letters) ? letters : [])
       .filter((letter): letter is string => typeof letter === 'string')
       .filter((letter) => !known.some((answer) => answer.letter === letter.toUpperCase()))
