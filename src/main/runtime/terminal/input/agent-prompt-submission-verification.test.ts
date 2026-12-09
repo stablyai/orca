@@ -1,10 +1,15 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   buildAcceptedAgentPromptDelivery,
   type AgentPromptActivity
 } from './agent-prompt-submission-verification'
+
+const dshHooks = vi.hoisted(() => ({ installed: true }))
+vi.mock('../../../dsh/dsh-turn-start-hook-status', () => ({
+  areLocalDshHooksInstalled: async () => dshHooks.installed
+}))
 
 const PANE_KEY = 'tab-dsh:33333333-3333-4333-8333-333333333333'
 
@@ -64,6 +69,10 @@ function createDshRuntime(hookOnEnter: boolean) {
 }
 
 describe('dsh worker brief receipt (#60465)', () => {
+  beforeEach(() => {
+    dshHooks.installed = true
+  })
+
   it('builds a dsh receipt that still owes a turn start', () => {
     const { settlementAgent, inputAccepted } = buildAcceptedAgentPromptDelivery({
       requestId: 'req-1',
@@ -72,7 +81,8 @@ describe('dsh worker brief receipt (#60465)', () => {
       processIncarnation: 'inc-1',
       generation: 1,
       baseline: idle,
-      submit: { pastedAt: 1, renderWait: 'quiet', enteredAt: 2 }
+      submit: { pastedAt: 1, renderWait: 'quiet', enteredAt: 2 },
+      observesDshTurnStart: true
     })
     expect(settlementAgent).toBe('dsh')
     expect(inputAccepted).toMatchObject({ provider: 'dsh', observation: 'supported' })
@@ -99,4 +109,25 @@ describe('dsh worker brief receipt (#60465)', () => {
       }
     }
   )
+
+  // #61718: without the bridge no turn start can arrive, so the receipt must not wait for one.
+  it('keeps the unsupported receipt when the dsh hook bridge is not installed', async () => {
+    dshHooks.installed = false
+    const { runtime, handle } = createDshRuntime(false)
+    try {
+      const sent = await runtime.sendTerminalAgentPrompt(handle, 'Run pwd and report it.', {
+        inputKind: 'orchestration',
+        acceptQueued: true,
+        observationTimeoutMs: 200,
+        requestId: 'req-dsh-no-hooks'
+      })
+      expect(sent.prompt).toMatchObject({
+        provider: 'unsupported',
+        observation: 'unsupported',
+        stages: ['input_accepted']
+      })
+    } finally {
+      await runtime.onPtyExit('pty-1', 0)
+    }
+  })
 })
