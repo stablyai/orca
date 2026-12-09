@@ -3,6 +3,7 @@ import type { AgentType } from '../contracts/agent-status-types'
 // Share agent names across desktop and mobile.
 const WELL_KNOWN_LABELS: Record<string, string> = {
   claude: 'Claude',
+  doubao: 'Doubao CLI',
   codebuddy: 'CodeBuddy',
   openclaude: 'OpenClaude',
   codex: 'Codex',

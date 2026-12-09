@@ -305,3 +305,23 @@ it('switches Copilot Build/Plan interactionMode via mode without disturbing allo
   expect(writes).toEqual([`mode=${planMode}`, `mode=${agentMode}`])
   expect(options.reportedPermissionMode(copilotSpec.permissionModeConfig?.values)).toBe('auto')
 })
+
+it('reads the enforced Doubao permission when the ACP selector has no category', () => {
+  const spec = acpLaunchSpecFor('doubao')!
+  const options = new AcpStructuredOptions(spec.dialect)
+  options.adoptSession(
+    {
+      configOptions: [
+        {
+          id: '_permissions',
+          name: 'Permissions',
+          type: 'select',
+          currentValue: 'ask_always',
+          options: [{ value: 'ask_always', name: 'Always ask' }]
+        }
+      ]
+    },
+    'new'
+  )
+  expect(options.reportedPermissionMode(spec.permissionModeConfig?.values)).toBe('ask')
+})

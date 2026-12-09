@@ -217,10 +217,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     detectCmd: 'cline',
     promptInjectionMode: 'stdin-after-start'
   },
-  freebuff: {
-    detectCmd: 'freebuff',
-    promptInjectionMode: 'stdin-after-start'
-  },
+  freebuff: { detectCmd: 'freebuff', promptInjectionMode: 'stdin-after-start' },
   codebuff: {
     detectCmd: 'codebuff',
     promptInjectionMode: 'stdin-after-start'
@@ -250,6 +247,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     windowsShiftEnterEncoding: 'csi-u',
     ctrlEnterEncoding: 'csi-u'
   },
+  doubao: { detectCmd: 'doubao', promptInjectionMode: 'stdin-after-start' },
   kimi: {
     preflightTrust: 'kimi',
     // The kimi launcher runs as kimi-code; recognize the alias for reuse and dispatch --inject.

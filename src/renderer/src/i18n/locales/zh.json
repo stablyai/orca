@@ -2086,6 +2086,7 @@
           "jcode_label": "Jcode",
           "freebuff_label": "Freebuff",
           "dsh_label": "DeepSeek Harness",
+          "doubao_label": "豆包 CLI",
           "qoder_label": "Qoder CLI",
           "qoder_cn_label": "Qoder CLI 中国版",
           "minimax_code_label": "MiniMax Code"
