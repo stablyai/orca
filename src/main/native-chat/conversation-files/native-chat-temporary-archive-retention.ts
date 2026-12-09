@@ -10,10 +10,22 @@ import { syncDirectory } from '../../../shared/file-write/sync-directory'
 export const TEMPORARY_ARCHIVE_RETENTION_MS = 30 * 24 * 60 * 60_000
 export const TEMPORARY_ARCHIVE_PROFILE_BYTES = 10 * 1024 ** 3
 
-export async function temporaryRecoveryRecords(
-  archive: string
-): Promise<{ path: string; createdAt: number; version: number; originalPath: string }[]> {
-  const result: { path: string; createdAt: number; version: number; originalPath: string }[] = []
+export async function temporaryRecoveryRecords(archive: string): Promise<
+  {
+    path: string
+    createdAt: number
+    version: number
+    originalPath: string
+    needsCompaction: boolean
+  }[]
+> {
+  const result: {
+    path: string
+    createdAt: number
+    version: number
+    originalPath: string
+    needsCompaction: boolean
+  }[] = []
   for (const entry of await readdir(join(archive, 'records'), { withFileTypes: true })) {
     if (!entry.isDirectory() || !/^[0-9a-f-]{36}$/.test(entry.name)) {
       throw new Error('Unverified archive record entry')
@@ -46,11 +58,24 @@ export async function temporaryRecoveryRecords(
       record.version === 2
         ? parseCompactTemporaryRecoveryRecord(record).createdAt
         : info.birthtimeMs || info.mtimeMs
+    const marker = join(path, '..', 'selection-revision')
+    const selection = await lstat(marker).catch((error: unknown) => {
+      if (isDefinitiveAbsence(error)) {
+        return null
+      }
+      throw error
+    })
+    if (selection && (!selection.isFile() || selection.isSymbolicLink() || selection.size > 64)) {
+      throw new Error('Archive selection revision is unverified')
+    }
+    const needsCompaction =
+      record.version === 1 || !selection || (await readFile(marker, 'utf8')) !== '2\n'
     result.push({
       path,
       createdAt,
       version: Number(record.version),
-      originalPath: record.originalPath
+      originalPath: record.originalPath,
+      needsCompaction
     })
   }
   return result.sort((a, b) => a.createdAt - b.createdAt || a.path.localeCompare(b.path))

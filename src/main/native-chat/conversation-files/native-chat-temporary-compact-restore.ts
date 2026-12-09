@@ -173,6 +173,9 @@ export async function restoreCompactTemporaryCheckout(
     } finally {
       await rm(overlay, { recursive: true, force: true })
     }
+    if (!record.files.some((file) => file.path === '.git/index')) {
+      await rm(join(staging, '.git', 'index'), { force: true })
+    }
     for (const path of record.deleted) {
       await rm(checkedTemporaryArchivePath(staging, path), { recursive: true, force: true })
     }

@@ -111,6 +111,8 @@ it('keeps only unpublished work and private files, requires published prerequisi
     const repeated = await reclaimChatTemporaryBudget(directory, options)
     expect(repeated.checkoutsRemoved).toBe(1)
     const newerRecord = repeated.chats[0].archiveRecords[0]
+    const newer = JSON.parse(await readFile(newerRecord, 'utf8'))
+    expect(newer.files.some((file: { path: string }) => file.path === 'public.bin')).toBe(false)
     await restoreTemporaryCheckoutArchive(newerRecord, restored, runTemporaryStorageGit, false, 0)
     const measured = await reclaimChatTemporaryBudget(directory, { ...options, archivesOnly: true })
     const bounded = await reclaimChatTemporaryBudget(directory, {

@@ -26,7 +26,7 @@ export async function compactTemporaryRecoveryArchive(
   let attempted = 0
   let pending = false
   for (const row of await temporaryRecoveryRecords(archive.directory)) {
-    if (row.version !== 1 || held.has(row.path)) {
+    if (!row.needsCompaction || held.has(row.path)) {
       continue
     }
     if (stopped() || attempted >= 2) {

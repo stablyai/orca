@@ -40,23 +40,30 @@ export async function temporaryRecoveryFiles(
   path: string,
   head: string,
   files: TemporaryArchiveFile[],
-  git: TemporaryStorageGit
+  git: TemporaryStorageGit,
+  indexFile: string
 ): Promise<{ files: TemporaryArchiveFile[]; deleted: string[] }> {
   const tracked = new Set((await git(path, ['ls-files', '-z'])).split('\0').filter(Boolean))
   const changed = new Set(
     head
       ? (
-          await git(path, [
-            '-c',
-            'diff.autoRefreshIndex=false',
-            'diff',
-            '--no-renames',
-            '--name-only',
-            '-z',
-            '--no-ext-diff',
-            '--no-textconv',
-            head
-          ])
+          await git(
+            path,
+            [
+              '-c',
+              'diff.autoRefreshIndex=true',
+              'diff',
+              '--no-renames',
+              '--name-only',
+              '-z',
+              '--no-ext-diff',
+              '--no-textconv',
+              head
+            ],
+            undefined,
+            undefined,
+            indexFile
+          )
         )
           .split('\0')
           .filter(Boolean)

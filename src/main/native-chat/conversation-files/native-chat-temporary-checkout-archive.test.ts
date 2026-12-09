@@ -117,6 +117,7 @@ it('archives a whole dirty shared clone with unpublished refs, staged data, igno
       restoreTemporaryCheckoutArchive(record, consumer, runTemporaryStorageGit, false, 0)
     ).rejects.toMatchObject({ code: 'EEXIST' })
     expect(await readFile(join(consumer, 'source.txt'), 'utf8')).toBe('unstaged content')
+    await rm(join(consumer, '.git', 'index'))
     const second = await reclaimChatTemporaryBudget(directory, { ...options, apply: true })
     expect(second.chats[0].heldCheckouts).toEqual([])
     expect(second.checkoutsRemoved).toBe(1)
@@ -128,6 +129,9 @@ it('archives a whole dirty shared clone with unpublished refs, staged data, igno
       0
     )
     expect(await readFile(join(consumer, '.env'))).toEqual(binary)
+    await expect(readFile(join(consumer, '.git', 'index'))).rejects.toMatchObject({
+      code: 'ENOENT'
+    })
     const payload = JSON.parse(await readFile(record, 'utf8'))
     payload.files[1].path = '../escape'
     await writeFile(record, JSON.stringify(payload))

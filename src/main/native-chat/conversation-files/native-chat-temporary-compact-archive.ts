@@ -1,5 +1,6 @@
+import { constants } from 'node:fs'
 import { randomUUID } from 'node:crypto'
-import { lstat, open, readFile } from 'node:fs/promises'
+import { copyFile, lstat, open, readFile, rm } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { syncDirectory } from '../../../shared/file-write/sync-directory'
 import {
@@ -52,7 +53,18 @@ export async function archiveCompactTemporaryCheckout(
       throw new Error('Custom checkout filters prevent safe compact recovery')
     }
   }
-  const selected = await temporaryRecoveryFiles(path, snapshot.head, snapshot.files, git)
+  const privateIndex = join(directory, 'read.index')
+  const sourceIndex = join(snapshot.gitDirectory, 'index')
+  await ((await lstat(sourceIndex).catch(() => null))
+    ? copyFile(sourceIndex, privateIndex, constants.COPYFILE_EXCL)
+    : git(path, ['read-tree', '--empty'], undefined, undefined, privateIndex))
+  const selected = await temporaryRecoveryFiles(
+    path,
+    snapshot.head,
+    snapshot.files,
+    git,
+    privateIndex
+  ).finally(() => rm(privateIndex, { force: true }))
   await preserveTemporaryArchiveFiles(path, archive.directory, selected.files, reserve, stopped)
   const files = new Map(selected.files.map((file) => [file.path, file]))
   const addDirectory = (name: string) =>
@@ -138,6 +150,7 @@ export async function archiveCompactTemporaryCheckout(
     bundle: relative(archive.directory, join(directory, 'work.bundle'))
   }
   const recordPath = join(directory, 'record.json')
+  await durableTemporaryArchiveFile(join(directory, 'selection-revision'), '2\n')
   await durableTemporaryArchiveFile(recordPath, JSON.stringify(record))
   await syncDirectory(directory)
   const index = await open(join(archive.directory, 'INDEX.jsonl'), 'a', 0o600)

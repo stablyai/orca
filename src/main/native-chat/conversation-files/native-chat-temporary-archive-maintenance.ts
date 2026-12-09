@@ -80,7 +80,7 @@ export async function maintainTemporaryRecoveryArchives(
         result.migrated += compacted.migrated
         migrationPending ||= compacted.pending
         const rows = await temporaryRecoveryRecords(archive.directory)
-        if (rows.some((row) => row.version === 1)) {
+        if (rows.some((row) => row.needsCompaction)) {
           result.pending = true
         }
         for (const row of rows) {

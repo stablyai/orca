@@ -6,7 +6,8 @@ export async function runTemporaryStorageGit(
   cwd: string,
   args: readonly string[],
   input?: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  indexFile?: string
 ): Promise<string> {
   return (
     await gitExecFileAsync([...args], {
@@ -16,7 +17,11 @@ export async function runTemporaryStorageGit(
       timeout: args.some((arg) => ['fetch', 'fsck', 'bundle'].includes(arg)) ? 300_000 : 30_000,
       maxBuffer: 8 * 1024 * 1024,
       terminationBarrier: true,
-      env: { ...gitOptionalLocksDisabledEnv(), GIT_NO_LAZY_FETCH: '1' },
+      env: {
+        ...gitOptionalLocksDisabledEnv(),
+        GIT_NO_LAZY_FETCH: '1',
+        ...(indexFile ? { GIT_INDEX_FILE: indexFile } : {})
+      },
       admissionTier: 'background'
     })
   ).stdout
