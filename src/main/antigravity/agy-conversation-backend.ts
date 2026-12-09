@@ -122,9 +122,10 @@ function replacementReasonBeforeResume(
   const currentHashes = launchMcpNameHashes(launch)
   const recordedMcp = recorded?.mcp
   if (recordedMcp === undefined) {
-    // Any pre-fix Orca cursor (recorded without `mcp`) or untracked bot/MCP launch may hold stale
+    // A pre-fix Orca cursor (recorded without `mcp`) or untracked bot launch may hold stale
     // un-suffixed MCP servers in agy's conversation DB, even if the current server list is empty.
-    return recorded !== undefined || launch.botScopedMcp === true || currentHashes.length > 0
+    // A cursorless session adopted from Agent History never had Orca servers attached, so it resumes.
+    return recorded !== undefined || launch.botScopedMcp === true
       ? 'mcp-servers-changed'
       : undefined
   }

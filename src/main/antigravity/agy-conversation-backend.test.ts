@@ -77,7 +77,7 @@ it('tracks MCP server name sets and triggers mcp-servers-changed when servers ar
 
   // Pre-fix cursor without `mcp` triggers replacement even when current MCP servers are empty
   // (removing every host MCP server must not leave persisted DB servers eligible to respawn).
-  // Untracked cursorless sessions only replace when bot-scoped or launching with MCP servers.
+  // Untracked cursorless sessions only replace when bot-scoped.
   const preFixCursor = '{"v":1,"auth":"agy-login","model":"gemini-4-carbon"}'
   expect(AGY_CONVERSATION_BACKEND.replacementReasonBeforeResume?.(preFixCursor, {})).toBe(
     'mcp-servers-changed'
@@ -91,6 +91,13 @@ it('tracks MCP server name sets and triggers mcp-servers-changed when servers ar
       mcpServers: [srv('correspondence_11111111')]
     })
   ).toBe('mcp-servers-changed')
+  // An adopted external agy session (no cursor) never had Orca MCP servers attached, so launching
+  // it with the current servers resumes natively instead of rotating to a new conversation.
+  expect(
+    AGY_CONVERSATION_BACKEND.replacementReasonBeforeResume?.(undefined, {
+      mcpServers: [srv('correspondence_11111111')]
+    })
+  ).toBeUndefined()
   expect(
     AGY_CONVERSATION_BACKEND.replacementReasonBeforeResume?.(undefined, {
       botScopedMcp: true,
