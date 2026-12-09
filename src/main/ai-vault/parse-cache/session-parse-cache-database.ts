@@ -196,10 +196,21 @@ export class SessionParseCacheDatabase {
       (db) =>
         db
           .prepare(
-            `SELECT path FROM (SELECT path, seen_at FROM rows UNION ALL SELECT path, seen_at FROM scope_cwds)
-             WHERE seen_at < ? AND path NOT GLOB ? GROUP BY path ORDER BY MIN(seen_at) LIMIT ?`
+            // Each table has one row per path. Its oldest `limit` paths contain every candidate
+            // for the combined oldest `limit`, so grouping need not scan the full stale cache.
+            `SELECT path FROM (
+               SELECT path, seen_at FROM (
+                 SELECT path, seen_at FROM rows WHERE seen_at < ? AND path NOT GLOB ?
+                 ORDER BY seen_at, path LIMIT ?
+               )
+               UNION ALL
+               SELECT path, seen_at FROM (
+                 SELECT path, seen_at FROM scope_cwds WHERE seen_at < ? AND path NOT GLOB ?
+                 ORDER BY seen_at, path LIMIT ?
+               )
+             ) GROUP BY path ORDER BY MIN(seen_at), path LIMIT ?`
           )
-          .all(cutoff, excludeGlob, limit)
+          .all(cutoff, excludeGlob, limit, cutoff, excludeGlob, limit, limit)
           .flatMap((row) => (typeof row.path === 'string' ? [row.path] : [])),
       []
     )
