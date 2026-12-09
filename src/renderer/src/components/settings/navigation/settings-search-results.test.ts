@@ -67,6 +67,22 @@ describe('getSettingsSearchTitleMatchRanges', () => {
     expect(emojiRanges).toEqual([{ start: 3, end: 7 }])
     expect(emojiTitle.slice(emojiRanges[0].start, emojiRanges[0].end)).toBe('Café')
 
+    expect(getSettingsSearchTitleMatchRanges('GitHub Copilot 用量', '用量')).toEqual([
+      { start: 15, end: 17 }
+    ])
+    expect(getSettingsSearchTitleMatchRanges('アカウント残高', '残高')).toEqual([
+      { start: 5, end: 7 }
+    ])
+    expect(getSettingsSearchTitleMatchRanges('계정 및 사용량', '사용량')).toEqual([
+      { start: 5, end: 8 }
+    ])
+    expect(getSettingsSearchTitleMatchRanges('Показать ещё', 'еще')).toEqual([
+      { start: 9, end: 12 }
+    ])
+    expect(getSettingsSearchTitleMatchRanges('Настройки прокси', 'настроики')).toEqual([
+      { start: 0, end: 9 }
+    ])
+
     expect(
       getSettingsSearchTitleMatchRanges('General', 'a'.repeat(SETTINGS_SEARCH_QUERY_MAX_BYTES + 1))
     ).toEqual([])
