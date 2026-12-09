@@ -8,7 +8,8 @@ import type { TerminalLinkBuffer } from './terminal-link-buffer'
 
 // Why box-drawing only: an ASCII `|` is as likely a shell pipe as a table border.
 const TABLE_CELL_FRAME_PATTERN = /[│┃║]/
-const MAX_TABLE_CELL_ROWS = 20
+// Why per direction: rows above must not use up the budget for the hovered path's continuation.
+const MAX_TABLE_CELL_ROWS_EACH_WAY = 10
 
 type FramedRow = {
   y: number
@@ -95,14 +96,14 @@ export function buildTableCellPathLogicalLineCandidates(
       return row && slice ? { row, slice } : null
     }
     const cellRows = [{ row: current, slice: cellSlice(current, cell)! }]
-    for (let y = currentY - 1; cellRows.length < MAX_TABLE_CELL_ROWS; y--) {
+    for (let y = currentY - 1; y >= currentY - MAX_TABLE_CELL_ROWS_EACH_WAY; y--) {
       const above = sameCellRow(y)
       if (!above) {
         break
       }
       cellRows.unshift(above)
     }
-    for (let y = currentY + 1; cellRows.length < MAX_TABLE_CELL_ROWS; y++) {
+    for (let y = currentY + 1; y <= currentY + MAX_TABLE_CELL_ROWS_EACH_WAY; y++) {
       const below = sameCellRow(y)
       if (!below) {
         break
