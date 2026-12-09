@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { isZCodeHooksEnabled, readZCodeEventMap, type ZCodeConfig } from './hook-settings'
 
@@ -12,7 +13,8 @@ export type ZCodeConfigSource = {
 
 export function parseZCodeConfigText(text: string, diagnosticName: string): ZCodeConfig | null {
   const errors: ParseError[] = []
-  const parsed = parseJsonc(text, errors)
+  // A config.json saved with a BOM is not a syntax error; jsonc-parser reports it as InvalidSymbol.
+  const parsed = parseJsonc(withoutByteOrderMark(text), errors)
   if (errors.length > 0) {
     console.warn(
       `Could not parse ${diagnosticName}: ${errors.map((e) => `offset ${e.offset} length ${e.length}`).join(', ')}`

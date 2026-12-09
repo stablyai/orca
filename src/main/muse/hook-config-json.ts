@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 
@@ -35,7 +36,8 @@ export function parseMuseSettingsText(
   diagnosticName: string
 ): Record<string, unknown> | null {
   const errors: ParseError[] = []
-  const parsed = parseJsonc(text, errors)
+  // A settings.json saved with a BOM is not a syntax error; jsonc-parser reports it as InvalidSymbol.
+  const parsed = parseJsonc(withoutByteOrderMark(text), errors)
   if (errors.length > 0) {
     console.warn(
       `Could not parse ${diagnosticName}: ${errors.map((e) => `offset ${e.offset} length ${e.length}`).join(', ')}`

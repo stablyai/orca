@@ -12,6 +12,7 @@ vi.mock('node:os', async () => {
 })
 
 import { zcodeHookService } from './hook-service'
+import { getZCodeRemoteAppCliSettingsPath } from './hook-settings'
 import { localDiskSftp } from '../agent-hooks/installation/remote/local-disk-sftp.test-fixture'
 
 const EVENTS = [
@@ -23,6 +24,8 @@ const EVENTS = [
   'Stop',
   'UserPromptSubmit'
 ]
+
+const BOM = String.fromCharCode(0xfeff)
 
 function managedEvents(path: string): string[] {
   const events = JSON.parse(readFileSync(path, 'utf-8')).hooks?.events ?? {}
@@ -85,7 +88,31 @@ describe('ZCode managed hooks', () => {
     expect(zcodeHookService.install()).toMatchObject(settingsError)
     expect(managedEvents(configPath)).toEqual(EVENTS)
     rmSync(configPath)
-    expect(await zcodeHookService.installRemote(localDiskSftp(), home)).toMatchObject(settingsError)
+    // A remote status names the remote spelling, which differs from the local one off POSIX hosts.
+    expect(await zcodeHookService.installRemote(localDiskSftp(), home)).toMatchObject({
+      ...settingsError,
+      configPath: getZCodeRemoteAppCliSettingsPath(home)
+    })
     expect(managedEvents(configPath)).toEqual(EVENTS)
+  })
+
+  it('installs into a setting.json an editor saved with a UTF-8 BOM', async () => {
+    const settingsPath = join(cliDir, 'setting.json')
+    const userSettings = `${BOM}${JSON.stringify({ hooks: { enabled: false, events: { Stop: [] } } }, null, 2)}\n`
+
+    writeFileSync(settingsPath, userSettings)
+    expect(zcodeHookService.getStatus().state).not.toBe('error')
+    expect(zcodeHookService.install().state).toBe('installed')
+    const raw = readFileSync(settingsPath, 'utf-8')
+    expect(raw.charCodeAt(0)).toBe(0xfeff)
+    expect(Object.keys(JSON.parse(raw.slice(1)).hooks.events).sort()).toEqual(EVENTS)
+
+    writeFileSync(settingsPath, userSettings)
+    expect((await zcodeHookService.installRemote(localDiskSftp(), home)).state).toBe('installed')
+    expect(readFileSync(settingsPath, 'utf-8').charCodeAt(0)).toBe(0xfeff)
+    expect(zcodeHookService.remove().state).toBe('not_installed')
+    const removed = readFileSync(settingsPath, 'utf-8')
+    expect(removed.charCodeAt(0)).toBe(0xfeff)
+    expect(removed).not.toContain('zcode-hook.')
   })
 })
