@@ -194,7 +194,7 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
         this.restartedClaudePanes.delete(ptyId)
         continue
       }
-      const pane = getPinnedClaudeAccountIdForPty(ptyId) ? null : this.claudePaneOf(pty)
+      const pane = this.claudePaneOf(pty)
       if (pane && !this.restartingClaudePanes.has(pane.paneKey)) {
         panes.push(pane)
       }
@@ -206,6 +206,9 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
     const recorded = this.paneOfPty(pty).paneKey
     // SSH relay, other servers' and WSL terminals keep their own logins.
     if (pty.connectionId !== null || isRemoteRuntimePtyId(pty.ptyId) || pty.isWsl || !recorded) {
+      return null
+    }
+    if (getPinnedClaudeAccountIdForPty(pty.ptyId)) {
       return null
     }
     const row = this.getAgentStatusRowsForPane(recorded).find((r) => r.agentType === 'claude')
