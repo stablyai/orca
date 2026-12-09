@@ -103,6 +103,8 @@ describe('a drive saved as a running distro share, remapped mid-session', () => 
   })
 
   it('stops counting as WSL-backed once rechecked after a remap to a local folder', async () => {
+    // Debian (in the catalog) is stopped, so the letter is rechecked; with every distro running it
+    // waits for a relaunch or a user act, as a remap there boots nothing.
     await classifiedAsUbuntu(['L'], MINUTE)
     // Outside Orca: `net use L: /delete`, then `subst L: C:\work`.
     classifierSays('L|Fixed|')
@@ -124,6 +126,9 @@ describe('a drive saved as a running distro share, remapped mid-session', () => 
   it('never runs the classifier under a read storm while every distro runs', async () => {
     seenRunning.add('Debian')
     await classifiedAsUbuntu(['L', 'M'], 4 * MINUTE)
+    await storm()
+    // Past the five minutes other letters wait, too: a remap to a running distro boots nothing.
+    vi.setSystemTime(START + 5 * MINUTE + 1)
     await storm()
     expect(runProcess).not.toHaveBeenCalled()
   })

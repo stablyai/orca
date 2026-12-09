@@ -69,14 +69,16 @@ function everyWslDistroSeenRunning(): boolean {
 }
 
 /**
- * How old `letter`'s classification may get before a gate rechecks it: a minute for a letter saved
- * as a distro share while some distro may be stopped, since a remap to it is otherwise never noticed
- * while the saved distro runs; the max age for every other letter.
+ * How old `letter`'s classification may get before a gate rechecks it. A letter saved as a distro
+ * share: a minute while some distro may be stopped (a remap to it is otherwise never noticed while
+ * the saved distro runs), never while every distro runs, since a remap then boots nothing (a remap
+ * to a local folder waits for a relaunch or a user act). Every other letter: the max age.
  */
 function recheckMaxAgeMs(letter: string): number {
-  return isWslMappedDriveLastKnownInWsl(letter) && !everyWslDistroSeenRunning()
-    ? WSL_LETTER_RECHECK_MAX_AGE_MS
-    : REVERIFY_MAX_AGE_MS
+  if (!isWslMappedDriveLastKnownInWsl(letter)) {
+    return REVERIFY_MAX_AGE_MS
+  }
+  return everyWslDistroSeenRunning() ? Number.POSITIVE_INFINITY : WSL_LETTER_RECHECK_MAX_AGE_MS
 }
 
 /**
@@ -112,10 +114,12 @@ export function recheckWslMappedDriveInBackground(
 ): void {
   const letter = process.platform === 'win32' ? letterOf(path) : null
   const at = letter ? driveLetterClassifiedAt(letter) : undefined
+  const maxAgeMs = letter ? recheckMaxAgeMs(letter) : 0
   if (
     !letter ||
+    maxAgeMs === Number.POSITIVE_INFINITY ||
     rechecking.has(letter) ||
-    (at !== undefined && now - at < recheckMaxAgeMs(letter)) ||
+    (at !== undefined && now - at < maxAgeMs) ||
     noWslDistros()
   ) {
     return
