@@ -4,10 +4,7 @@ import type { IssueInfo } from '../../../../../../shared/github/pull-requests/pu
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
 import { getWorktreeCardJiraIssueDisplay } from '../review/worktree-card-jira-issue-display'
 import type { WorktreeCardIssueDisplay } from '../metadata/worktree-card-meta-types'
-import {
-  coerceWorktreeCardVisibleTitle,
-  getWorktreeCardTitleDisplay
-} from '../identity/worktree-card-title-display'
+import { getWorktreeCardVisibleTitle } from '../identity/worktree-card-title-display'
 import { useWorkspaceDeleteModifierPressed } from '../../workspace-actions/deletion/workspace-delete-quick-action'
 import type { WorktreeCardProps } from '../controller/worktree-card-model'
 import type { useWorktreeCardFoundation } from '../controller/use-worktree-card-foundation'
@@ -107,26 +104,18 @@ export function useWorktreeCardLinkedDetails({
         }
     : null
   const jiraIssueDisplay = getWorktreeCardJiraIssueDisplay(worktree)
-  const visibleCardTitle = newCardStyle
-    ? getWorktreeCardTitleDisplay({
-        storedDisplayName: worktree.displayName,
-        displayNameMode: worktree.displayNameMode,
-        branchName: branch,
-        // Fetched titles only: display fallbacks hold localized loading/unavailable placeholders.
-        linearIssueTitle: linearIssue?.title,
-        jiraIssueTitle: jiraIssueDisplay?.title,
-        issueTitle: issue?.title,
-        reviewTitle: prDisplay?.title,
-        branchTitleFallback
-      })
-    : branchTitleFallback
-      ? getWorktreeCardTitleDisplay({
-          storedDisplayName: worktree.displayName,
-          displayNameMode: worktree.displayNameMode,
-          branchName: branch,
-          branchTitleFallback
-        })
-      : coerceWorktreeCardVisibleTitle(worktree.displayName)
+  const visibleCardTitle = getWorktreeCardVisibleTitle({
+    newCardStyle,
+    storedDisplayName: worktree.displayName,
+    displayNameMode: worktree.displayNameMode,
+    branchName: branch,
+    // Fetched titles only: display fallbacks hold localized loading/unavailable placeholders.
+    linearIssueTitle: linearIssue?.title,
+    jiraIssueTitle: jiraIssueDisplay?.title,
+    issueTitle: issue?.title,
+    reviewTitle: prDisplay?.title,
+    branchTitleFallback
+  })
   const isDeleting = deleteState?.isDeleting ?? false
   const isQueuedForDeletion = deleteState?.phase === 'queued'
   const deleteLabel = isDeleting

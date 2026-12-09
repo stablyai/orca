@@ -77,3 +77,13 @@ export function getWorktreeCardTitleDisplay({
     (normalizedStoredDisplayName ? visibleStoredDisplayName : '')
   )
 }
+
+/** Classic cards keep the stored name unless a project fallback applies; linked titles still outrank that fallback. */
+export function getWorktreeCardVisibleTitle({
+  newCardStyle,
+  ...input
+}: WorktreeCardTitleDisplayInput & { newCardStyle: boolean }): string {
+  return newCardStyle || input.branchTitleFallback
+    ? getWorktreeCardTitleDisplay(input)
+    : coerceWorktreeCardVisibleTitle(input.storedDisplayName)
+}
