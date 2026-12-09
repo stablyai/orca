@@ -7,7 +7,10 @@ import { DaemonPtySpawnRequest, type DaemonPtySpawnContext } from './daemon-pty-
 import { providerSequenceFromCreateOrAttach } from './daemon-pty-provider-sequence'
 import { takeHistoryRecoveryFreeze } from '../checkpointing/daemon-history-recovery-freeze'
 import { getRecoveredHistorySeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
-import { openOrAdoptNewSessionHistory } from './daemon-pty-history-seed-source'
+import {
+  formatHistorySeedAnsi,
+  openOrAdoptNewSessionHistory
+} from './daemon-pty-history-seed-source'
 import { SessionNotFoundError } from '../../protocol/daemon-errors'
 import type { DaemonCreateOrAttachResult as CreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
@@ -230,24 +233,17 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
     }
 
     if (this.historyManager && !historyRecovery.identityChanged && result.isNew) {
-      await openOrAdoptNewSessionHistory({
-        historyPath: this.historyPath,
-        historyManager: this.historyManager,
-        sessionId,
-        sourceSessionId: opts.historySeedFromSessionId,
-        historySeeded: result.historySeeded,
-        hasSeedSegments: Boolean(context.historySeedSegments?.length),
-        cwd: effectiveCwd ?? '',
-        cols: effectiveCols,
-        rows: effectiveRows,
-        recoveryFreeze: takeHistoryRecoveryFreeze(historyRecovery, sessionId),
-        quarantineUnreadableRecovery: historyRecovery.unreadableSessionId === sessionId,
-        markNeedsFullCheckpoint: () => {
+      await openOrAdoptNewSessionHistory(
+        this.historyPath,
+        this.historyManager,
+        context,
+        result,
+        () => {
           this.sessionsNeedingFullCheckpoint.add(sessionId)
           this.lastFullCheckpointAt.delete(sessionId)
           this.markSessionDirty(sessionId)
         }
-      })
+      )
     } else if (
       this.historyManager &&
       !historyRecovery.identityChanged &&
@@ -273,12 +269,17 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
     }
 
     if (result.isNew || !result.snapshot) {
+      const historySeedAnsi =
+        opts.historySeedFromSessionId && result.historySeeded === true
+          ? formatHistorySeedAnsi(context.historySeedSegments, result.historySeedShellPosition)
+          : undefined
       return finalizeSpawnResult({
         id: sessionId,
         ...daemonSpawnResultIdentity(result),
         pid,
         ...(providerWslDistro !== undefined ? { wslDistro: providerWslDistro } : {}),
-        ...(providerSequence ? { providerSequence } : {})
+        ...(providerSequence ? { providerSequence } : {}),
+        ...(historySeedAnsi ? { historySeedAnsi } : {})
       })
     }
 

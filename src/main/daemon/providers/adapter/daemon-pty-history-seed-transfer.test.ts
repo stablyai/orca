@@ -103,6 +103,7 @@ describe.skipIf(process.platform === 'win32')('historySeedFromSessionId transfer
 
     expect(replacement.id).toBe('new-pty')
     expect(replacement.coldRestore).toBeUndefined()
+    expect(replacement.historySeedAnsi).toContain('marker-before-restart')
     const snapshot = await adapter.getBufferSnapshot('new-pty')
     expect(snapshot?.data).toContain('marker-before-restart')
 

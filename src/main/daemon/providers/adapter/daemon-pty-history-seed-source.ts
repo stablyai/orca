@@ -5,7 +5,9 @@ import type { ColdRestorePayload } from '../../history/restoration/cold-restore-
 import type { HistoryReader } from '../../history/restoration/history-reader'
 import type { HistoryManager } from '../../history/storage/history-manager'
 import { getHistorySessionDirName } from '../../history/storage/history-paths'
-import type { HistoryRecoveryFreeze } from '../../history/storage/terminal-history-recovery-quarantine'
+import type { DaemonPtySpawnContext } from './daemon-pty-spawn-request'
+import type { DaemonCreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
+import { takeHistoryRecoveryFreeze } from '../checkpointing/daemon-history-recovery-freeze'
 import { hasTerminalHistoryRecoveryProtection } from '../../history/storage/terminal-history-recovery-quarantine'
 import { getRecoveredHistorySeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
 import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
@@ -49,6 +51,18 @@ export async function readHistorySeedSegmentsFromSource(
   return getRecoveredHistorySeedSegments(detection.restoreInfo, shellPosition)
 }
 
+export function formatHistorySeedAnsi(
+  segments: readonly string[] | null,
+  shellPosition: string | undefined
+): string | undefined {
+  if (!segments || segments.length === 0) {
+    return undefined
+  }
+  return shellPosition && segments.length >= 2
+    ? [...segments.slice(0, -1), shellPosition].join('')
+    : segments.join('')
+}
+
 export async function adoptSeededSourceHistory(
   historyPath: string | undefined,
   historyManager: HistoryManager,
@@ -87,42 +101,39 @@ export async function adoptSeededSourceHistory(
   return true
 }
 
-export async function openOrAdoptNewSessionHistory(params: {
-  historyPath: string | undefined
-  historyManager: HistoryManager
-  sessionId: string
-  sourceSessionId: string | undefined
-  historySeeded: boolean | undefined
-  hasSeedSegments: boolean
-  cwd: string
-  cols: number
-  rows: number
-  recoveryFreeze: HistoryRecoveryFreeze | undefined
-  quarantineUnreadableRecovery: boolean
+export async function openOrAdoptNewSessionHistory(
+  historyPath: string | undefined,
+  historyManager: HistoryManager,
+  context: DaemonPtySpawnContext,
+  result: DaemonCreateOrAttachResult,
   markNeedsFullCheckpoint: () => void
-}): Promise<void> {
+): Promise<void> {
+  const { sessionId, opts, historyRecovery, effectiveCwd, effectiveCols, effectiveRows } = context
+  const recoveryFreeze = takeHistoryRecoveryFreeze(historyRecovery, sessionId)
   const adopted =
-    params.sourceSessionId &&
-    params.historySeeded === true &&
+    opts.historySeedFromSessionId &&
+    result.historySeeded === true &&
     (await adoptSeededSourceHistory(
-      params.historyPath,
-      params.historyManager,
-      params.sourceSessionId,
-      params.sessionId
+      historyPath,
+      historyManager,
+      opts.historySeedFromSessionId,
+      sessionId
     ))
   if (adopted) {
-    params.historyManager.abandonRecoveryFreeze(params.recoveryFreeze)
-    params.markNeedsFullCheckpoint()
+    historyManager.abandonRecoveryFreeze(recoveryFreeze)
+    markNeedsFullCheckpoint()
     return
   }
-  await params.historyManager.openSession(params.sessionId, {
-    cwd: params.cwd,
-    cols: params.cols,
-    rows: params.rows,
-    ...(params.recoveryFreeze ? { recoveryFreeze: params.recoveryFreeze } : {}),
-    ...(params.quarantineUnreadableRecovery ? { quarantineUnreadableRecovery: true } : {})
+  await historyManager.openSession(sessionId, {
+    cwd: effectiveCwd ?? '',
+    cols: effectiveCols,
+    rows: effectiveRows,
+    ...(recoveryFreeze ? { recoveryFreeze } : {}),
+    ...(historyRecovery.unreadableSessionId === sessionId
+      ? { quarantineUnreadableRecovery: true }
+      : {})
   })
-  if (params.hasSeedSegments && params.historySeeded === true) {
-    params.markNeedsFullCheckpoint()
+  if (context.historySeedSegments?.length && result.historySeeded === true) {
+    markNeedsFullCheckpoint()
   }
 }

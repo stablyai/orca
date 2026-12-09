@@ -73,4 +73,6 @@ export type PtySpawnResult = TerminalLaunchResult & {
   sessionExpired?: boolean
   /** Crash-history restore: spawn in saved cwd and replay scrollback as read-only history. */
   coldRestore?: TerminalColdRestore
+  /** Main-only scrollback seed carried from a replaced session for headless terminal reads; never shows a restore banner. */
+  historySeedAnsi?: string
 }
