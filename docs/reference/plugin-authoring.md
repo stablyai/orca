@@ -481,6 +481,17 @@ ones the user added themselves. Each one has a `name` and either a `url` (a remo
   update again. Disabling or uninstalling the plugin removes them and signs them out.
 - When a name is already taken on that host, Orca gives yours a free one (`acme-2`).
 
+### Opening a conversation is not a read receipt
+
+A successful `workspace.open` means the workspace opened, not that a particular chat or reply was
+shown. The desktop retires Native Chat attention from the view actually displayed in a focused
+window, using the conversation, its owning host and the journal position the view observed. A
+sibling tab in the same workspace is not evidence that the requested reply was read.
+
+Plugins should keep their own “reviewed” state separate from Orca unread. There is currently no
+Host API receipt for an exact displayed reply or write method to clear one. Do not clear your
+indicator on a workspace-open result or infer a read from the active workspace ID.
+
 ## 2. Load it while you work
 
 From the plugin folder, run:

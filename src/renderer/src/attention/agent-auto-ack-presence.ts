@@ -27,32 +27,38 @@ export function presenceRemainingMs(): number | null {
     : null
 }
 
-export function createAutoAckPresenceCheck(
-  readAway: () => Promise<boolean | undefined>,
-  onPresent: () => void
-): { request: () => void; dispose: () => void } {
+export function createAutoAckPresenceCheck(readAway: () => Promise<boolean | undefined>): {
+  request: (screen: object, onPresent: () => void) => void
+  dispose: () => void
+} {
   let disposed = false
-  let pending = false
+  let pending: object | undefined
+  let next: { screen: object; onPresent: () => void } | undefined
+
+  function request(screen: object, onPresent: () => void): void {
+    if (disposed) return
+    if (pending) {
+      if (pending !== screen) next = { screen, onPresent }
+      return
+    }
+    pending = screen
+    void readAway()
+      .then((away) => {
+        if (!disposed && away === false) onPresent()
+      })
+      .catch(() => {})
+      .finally(() => {
+        pending = undefined
+        const queued = next
+        next = undefined
+        if (queued) request(queued.screen, queued.onPresent)
+      })
+  }
   return {
-    request() {
-      if (disposed || pending) {
-        return
-      }
-      pending = true
-      void readAway()
-        .then((away) => {
-          // Unknown presence must not clear unread attention.
-          if (!disposed && away === false) {
-            onPresent()
-          }
-        })
-        .catch(() => {})
-        .finally(() => {
-          pending = false
-        })
-    },
+    request,
     dispose() {
       disposed = true
+      next = undefined
     }
   }
 }

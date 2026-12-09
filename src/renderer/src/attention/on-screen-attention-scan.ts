@@ -6,7 +6,6 @@ import {
 import {
   captureAgentSubjectReads,
   sameStructuredReadTarget,
-  type AgentSubjectRead,
   type StructuredSubjectRead
 } from '@/attention/agent-subject-read-actions'
 import {
@@ -24,7 +23,8 @@ import {
 } from './agent-auto-ack-surfaces'
 import {
   computeAgentAcknowledgementTargets,
-  computeLapsedManualUnreadProtections
+  computeLapsedManualUnreadProtections,
+  readAgentAttentionTurnStartedAt
 } from '@/attention/agent-attention-acknowledgement'
 import {
   isWorkspaceFlagSet,
@@ -92,19 +92,12 @@ export function startOnScreenAttentionScan(
   let lastReadScreenKey: string | null = null
 
   // `force` re-scans after a presence signal the store never sees.
-  let pendingPresenceReads: readonly AgentSubjectRead[] | undefined
-  const presence = createAutoAckPresenceCheck(
-    async () => env.readDesktopAway?.(),
-    () => {
-      const reads = pendingPresenceReads
-      pendingPresenceReads = undefined
-      maybeAck({ force: true, presenceConfirmed: true, reads })
-    }
-  )
+  let pendingScreen: { key: string } | undefined
+  const presence = createAutoAckPresenceCheck(async () => env.readDesktopAway?.())
   const maybeAck = (options?: {
     force?: boolean
     presenceConfirmed?: boolean
-    reads?: readonly AgentSubjectRead[]
+    expectedScreen?: { key: string }
     view?: StructuredSubjectRead
   }): void => {
     const s = store.getState()
@@ -153,6 +146,7 @@ export function startOnScreenAttentionScan(
     env.viewReporter?.update(s, workspaceIds, targets)
     if (workspaceIds.length === 0) {
       lastReadScreenKey = null
+      pendingScreen = undefined
       return
     }
     const screenKey = [
@@ -161,21 +155,39 @@ export function startOnScreenAttentionScan(
       ...targets.map((target) => `${target.worktreeId}:${target.tabId}`)
     ].join('\n')
     const arrived = screenKey !== lastReadScreenKey
-    const reads =
-      options?.reads ??
-      captureAgentSubjectReads(
-        targets.flatMap((target) => {
-          const key = surfaceForAutoAckTarget(s, target).resolveViewedSubjectKey(target.tabId)
-          return key ? [key] : []
-        })
-      ).map((read) => {
-        const view = options?.view
-        return view &&
-          read.structured?.sessionId === view.sessionId &&
-          sameStructuredReadTarget(read.structured.target, view.target)
-          ? { ...read, structured: view }
-          : read
+    const reads = captureAgentSubjectReads(
+      targets.flatMap((target) => {
+        const key = surfaceForAutoAckTarget(s, target).resolveViewedSubjectKey(target.tabId)
+        return key ? [key] : []
       })
+    ).map((read) => {
+      const view = options?.view
+      return view &&
+        read.structured?.sessionId === view.sessionId &&
+        sameStructuredReadTarget(read.structured.target, view.target)
+        ? { ...read, structured: view }
+        : read
+    })
+    // Bind a delayed presence answer to the screen and turns that requested it, not the latest tab.
+    const readScreenKey = (): string =>
+      JSON.stringify([
+        screenKey,
+        ...reads.map(({ subjectKey, structured }) => [
+          subjectKey,
+          readAgentAttentionTurnStartedAt({ liveTurns: s.agentStatusByPaneKey }, subjectKey),
+          structured?.sessionId,
+          structured?.target,
+          structured?.observationKey,
+          structured?.observedCursor.epoch,
+          structured?.observedCursor.sequence
+        ])
+      ])
+    if (
+      options?.expectedScreen &&
+      (pendingScreen !== options.expectedScreen || options.expectedScreen.key !== readScreenKey())
+    ) {
+      return
+    }
     if (!options?.presenceConfirmed && !isPresenceConfirmed()) {
       const records = readAgentAttentionTurnRecords(s)
       const hasAttention =
@@ -195,15 +207,19 @@ export function startOnScreenAttentionScan(
           )
         })
       if (hasAttention) {
-        pendingPresenceReads = reads
-        presence.request()
+        const key = readScreenKey()
+        const screen = pendingScreen?.key === key ? pendingScreen : { key }
+        pendingScreen = screen
+        presence.request(screen, () =>
+          maybeAck({ force: true, presenceConfirmed: true, expectedScreen: screen })
+        )
         return
       }
     }
 
     // Why before the writes below: they re-enter this scan synchronously, which must not see an arrival again.
     lastReadScreenKey = screenKey
-    pendingPresenceReads = undefined
+    pendingScreen = undefined
     // Only movement to another agent lapses explicit unread protection; empty views or closing the panel alone do not count.
     if (targets.length > 0 && !floatingPanelClosed) {
       const activeSubjectKeys = new Set<string>()
@@ -249,8 +265,8 @@ export function startOnScreenAttentionScan(
       notePresence()
       env.viewReporter?.renewPresence()
       // Only parked presence checks need input rescans; otherwise views/store writes already cover the screen.
-      if (pendingPresenceReads !== undefined) {
-        pendingPresenceReads = undefined
+      if (pendingScreen !== undefined) {
+        pendingScreen = undefined
         maybeAck({ force: true, presenceConfirmed: true })
       }
     }
