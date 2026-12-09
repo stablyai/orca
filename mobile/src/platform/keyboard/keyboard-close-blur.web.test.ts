@@ -20,7 +20,7 @@ const ANDROID = 'Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36'
 
 let shellHeight = 0
 const shellListeners = new Set<(height: number) => void>()
-const cleanups: Array<() => void> = []
+const cleanups: (() => void)[] = []
 
 function shellReports(height: number): void {
   shellHeight = height
@@ -123,6 +123,23 @@ describe('startBlurringOnKeyboardClose', () => {
       new PointerEvent('pointerdown', { bubbles: true, pointerId: 2, clientX: 100, clientY: 200 })
     )
     row.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId: 2 }))
+    expect(document.activeElement).not.toBe(field)
+
+    // A stationary tap spanning the 1 s timer stays focused through release, then blurs after activation.
+    TextInputState.focusTextInput(field)
+    shellReports(300)
+    shellReports(0)
+    vi.advanceTimersByTime(950)
+    row.dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true, pointerId: 3, clientX: 100, clientY: 200 })
+    )
+    vi.advanceTimersByTime(100)
+    expect(document.activeElement).toBe(field)
+    row.dispatchEvent(
+      new PointerEvent('pointerup', { bubbles: true, pointerId: 3, clientX: 100, clientY: 200 })
+    )
+    expect(document.activeElement).toBe(field)
+    vi.advanceTimersByTime(0)
     expect(document.activeElement).not.toBe(field)
   })
 

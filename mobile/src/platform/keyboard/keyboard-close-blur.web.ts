@@ -67,6 +67,7 @@ export function startBlurringOnKeyboardClose(): () => void {
   let pendingBlur: PendingBlur | null = null
   let pendingReopen: ReturnType<typeof setTimeout> | undefined
   let outsidePointer: ActivePointer | null = null
+  let blurAfterOutsidePress = false
   let lastKeyAt = Number.NEGATIVE_INFINITY
   let lastPhysicalKeyAt = Number.NEGATIVE_INFINITY
 
@@ -105,6 +106,7 @@ export function startBlurringOnKeyboardClose(): () => void {
       clearTimeout(pendingBlur.timer)
       pendingBlur = null
     }
+    blurAfterOutsidePress = false
     clearOutsidePointer()
   }
 
@@ -127,6 +129,18 @@ export function startBlurringOnKeyboardClose(): () => void {
     if (document.activeElement === current.field && !isHardwareTypingSince(current.closedAt)) {
       blurField(current.field)
     }
+  }
+
+  const onBlurTimeout = (): void => {
+    if (pendingBlur === null) {
+      return
+    }
+    if (outsidePointer !== null) {
+      // Wait for an active interactive press to release so focus-driven UI does not collapse mid-tap.
+      blurAfterOutsidePress = true
+      return
+    }
+    flushPendingBlur()
   }
 
   const onPointerDown = (event: PointerEvent): void => {
@@ -158,6 +172,12 @@ export function startBlurringOnKeyboardClose(): () => void {
     }
     if (outsidePointer !== null && event.pointerId === outsidePointer.pointerId) {
       clearOutsidePointer()
+      if (blurAfterOutsidePress && pendingBlur !== null) {
+        blurAfterOutsidePress = false
+        clearTimeout(pendingBlur.timer)
+        // Defer one tick so click/onPress lands on the still-focused control before blurring.
+        pendingBlur = { ...pendingBlur, timer: setTimeout(onBlurTimeout, 0) }
+      }
     }
   }
 
@@ -241,7 +261,7 @@ export function startBlurringOnKeyboardClose(): () => void {
         pendingBlur = {
           field,
           closedAt,
-          timer: setTimeout(flushPendingBlur, IME_SWITCH_WINDOW_MS)
+          timer: setTimeout(onBlurTimeout, IME_SWITCH_WINDOW_MS)
         }
         if (downOutside !== null) {
           trackOutsidePointer(downOutside)
