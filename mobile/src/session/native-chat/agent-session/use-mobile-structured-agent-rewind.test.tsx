@@ -1,8 +1,13 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EMPTY_STRUCTURED_AGENT_SESSION } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { StructuredAgentSessionMutationCallResult } from './mobile-structured-agent-session-rpc'
+import type { AgentJournalSkillRef } from '../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import {
+  readMobileNativeChatDraftText,
+  readMobileNativeChatPickedSkills
+} from '../composer/drafts/mobile-native-chat-draft-store'
 import { useMobileStructuredAgentRewind } from './use-mobile-structured-agent-rewind'
 
 type Reply = StructuredAgentSessionMutationCallResult<unknown>
@@ -19,9 +24,18 @@ vi.mock('./mobile-structured-agent-session-rpc', () => ({
 vi.mock('../history/mobile-native-chat-rewind-copy', () => ({
   sayMobileNativeChatRewind: (notice: string) => notice
 }))
-vi.mock('../composer/delivery/mobile-native-chat-message-hand-back', () => ({
-  returnMobileNativeChatMessageToComposer: (scope: string) => shownToPerson.push(`draft:${scope}`)
-}))
+vi.mock('../composer/delivery/mobile-native-chat-message-hand-back', async (importActual) => {
+  const actual =
+    await importActual<typeof import('../composer/delivery/mobile-native-chat-message-hand-back')>()
+  return {
+    returnMobileNativeChatMessageToComposer: (
+      ...args: Parameters<typeof actual.returnMobileNativeChatMessageToComposer>
+    ) => {
+      shownToPerson.push(`draft:${args[0]}`)
+      actual.returnMobileNativeChatMessageToComposer(...args)
+    }
+  }
+})
 
 const state = {
   ...EMPTY_STRUCTURED_AGENT_SESSION,
@@ -38,14 +52,35 @@ const state = {
     }
   ]
 }
-type Chat = { sourceIdentity: string; sessionId: string }
+type Chat = {
+  sourceIdentity: string
+  sessionId: string
+  message?: { text: string; skills?: AgentJournalSkillRef[] }
+}
 type Rewind = ReturnType<typeof useMobileStructuredAgentRewind<[]>>
 let shown: Rewind | undefined
 
 function PhoneChat(chat: Chat): null {
+  const { message, ...ids } = chat
+  const chatState = message
+    ? {
+        ...state,
+        items: [
+          {
+            ...state.items[0]!,
+            body: {
+              kind: 'message' as const,
+              role: 'user' as const,
+              blocks: [{ type: 'text' as const, text: message.text }],
+              ...(message.skills ? { skills: message.skills } : {})
+            }
+          }
+        ]
+      }
+    : state
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rewind reads only these fields of each.
   const args = {
-    ...chat,
+    ...ids,
     client: chat.sourceIdentity,
     composerScopeKey: `${chat.sourceIdentity}:${chat.sessionId}`,
     enabled: true,
@@ -53,8 +88,8 @@ function PhoneChat(chat: Chat): null {
     hostSupport: { phoneRewind: true },
     agent: null,
     onSendError: (text: string) => shownToPerson.push(`notice:${text}`),
-    state,
-    stateRef: { current: state },
+    state: chatState,
+    stateRef: { current: chatState },
     options: { rewindSupport: { support: { supported: true } }, rewindBlockedReason: undefined },
     turnId: null,
     backgroundTasks: { view: { isMonitoring: false } },
@@ -129,4 +164,32 @@ it('drops a rewind confirmed after the view moved to the same session on another
   expect([...replies.keys()]).toEqual([])
   expect(shownToPerson).toEqual([])
   expect(await shown!.sendWithOutcome()).toBe('accepted')
+})
+
+describe('the rewound message returning to the composer', () => {
+  const lint = { name: 'lint', path: '/skills/lint/SKILL.md' }
+  const review = { name: 'review', path: '/skills/review/SKILL.md' }
+
+  it.each<{ name: string; text: string; skills?: AgentJournalSkillRef[] }>([
+    { name: 'one picked skill', text: 'please run $lint on src', skills: [lint] },
+    { name: 'two picked skills', text: 'use $lint then $review', skills: [lint, review] },
+    { name: 'no skills field', text: 'plain words with $lint typed by hand' },
+    { name: 'an empty skills list', text: 'plain words with $lint typed by hand', skills: [] }
+  ])('keeps the skills of a message with $name for the next send', async ({ text, skills }) => {
+    const chat = {
+      sourceIdentity: 'host-1',
+      sessionId: `session-${text}`,
+      message: { text, skills }
+    }
+    await show(chat)
+    await rewind()
+    await act(async () => {
+      replies
+        .get(`host-1:${chat.sessionId}`)!
+        .resolve({ status: 'accepted', value: { itemId: 'user-1', epoch: 'e2', sequence: 5 } })
+    })
+    const scope = `host-1:${chat.sessionId}`
+    expect(readMobileNativeChatDraftText(scope)).toBe(text)
+    expect(readMobileNativeChatPickedSkills(scope)).toEqual(skills ?? [])
+  })
 })
