@@ -28739,7 +28739,6 @@
         "generating": "Gerando…",
         "cancel": "Cancelar",
         "cancelRunning": "Cancelar geração",
-        "edit": "Editar descrição",
         "signedOut": "{{agent}} não está conectado. Entre nele e tente de novo.",
         "signIn": "Entrar",
         "signInAgent": "Entrar em {{agent}}",
@@ -29465,10 +29464,8 @@
       "reports": "Relata",
       "takesOver": "Assume",
       "agentsKeepRunning": "Os agentes deles continuam em execução.",
-      "uploadOrPaste": "<upload>Enviar</upload> ou colar",
       "purposeLabel": "Identidade",
       "purposePlaceholder": "Quem é e o que faz",
-      "uploadPasteOrDrop": "ou envie, cole ou arraste a sua",
       "pasteHint": "Cole uma imagem com {{shortcut}}",
       "changePicture": "Trocar imagem",
       "parts": {

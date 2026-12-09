@@ -29680,10 +29680,9 @@
       "takesOver": "Takes over",
       "agentsKeepRunning": "Their agents keep running.",
       "fromTemplate": "Template",
-      "uploadOrPaste": "<upload>Upload</upload> or paste",
       "purposeLabel": "Identity",
       "purposePlaceholder": "Who it is and what it does",
-      "uploadPasteOrDrop": "or upload, paste or drop your own",
+      "upload": "Upload",
       "pasteHint": "Paste an image with {{shortcut}}",
       "changePicture": "Change picture",
       "validation": {
@@ -30121,7 +30120,7 @@
         "drop": "Drop to use"
       },
       "generate": {
-        "placeholder": "Describe your bot's look…",
+        "placeholder": "Describe a look…",
         "describe": "Picture description",
         "button": "Generate",
         "generating": "Generating…",
@@ -30129,7 +30128,6 @@
         "failedFor": "Couldn't generate a picture for {{name}}.",
         "cancel": "Cancel",
         "cancelRunning": "Cancel generating",
-        "edit": "Edit description",
         "signedOut": "{{agent}} isn't signed in. Sign in to it, then try again.",
         "signIn": "Sign in",
         "signInAgent": "Sign in to {{agent}}",
@@ -30140,7 +30138,8 @@
         "unavailable": "No installed agent can make images.",
         "failed": "{{agent}} couldn't make an image. Try again.",
         "face": "Generate a picture",
-        "agent": "Generate with {{agent}}"
+        "agent": "Generate with {{agent}}",
+        "needsAgent": "Needs Codex or Grok signed in."
       }
     },
     "linear": {

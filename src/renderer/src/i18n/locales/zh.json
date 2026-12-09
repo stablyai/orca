@@ -28442,10 +28442,9 @@
       "reports": "汇报",
       "takesOver": "接管",
       "agentsKeepRunning": "其中的智能体会继续运行",
-      "uploadOrPaste": "<upload>上传</upload>或粘贴",
       "purposeLabel": "身份",
       "purposePlaceholder": "它是谁，负责做什么",
-      "uploadPasteOrDrop": "或上传、粘贴、拖放你自己的图片",
+      "upload": "上传",
       "pasteHint": "按 {{shortcut}} 粘贴图片",
       "changePicture": "更换头像",
       "validation": {
@@ -30505,13 +30504,12 @@
         "drop": "拖放以使用"
       },
       "generate": {
-        "placeholder": "描述你的 bot 外观…",
+        "placeholder": "描述外观…",
         "describe": "头像描述",
         "button": "生成",
         "generating": "正在生成…",
         "cancel": "取消",
         "cancelRunning": "取消生成",
-        "edit": "编辑描述",
         "signedOut": "{{agent}} 未登录。请先登录，然后重试",
         "signIn": "登录",
         "signInAgent": "登录 {{agent}}",
@@ -30524,7 +30522,8 @@
         "face": "生成头像",
         "agent": "使用 {{agent}} 生成",
         "closeAnytime": "可随时关闭",
-        "failedFor": "无法为 {{name}} 生成头像"
+        "failedFor": "无法为 {{name}} 生成头像",
+        "needsAgent": "需要登录 Codex 或 Grok。"
       }
     },
     "section": {
