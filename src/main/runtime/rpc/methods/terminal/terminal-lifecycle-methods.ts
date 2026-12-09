@@ -137,18 +137,17 @@ export const TERMINAL_LIFECYCLE_METHODS = [
           }),
         { wslUserAct: true }
       )
-      // Switch point. A CLI start is work in the workspace; a window or phone tab is a person opening one.
-      if (
-        ORCA_SIDEBAR_INPUTS_IS_MAIN &&
-        context.caller?.kind === 'local-cli' &&
-        !terminal.isReattach
-      ) {
-        runtime.sidebarFacts?.sortStamps.noteTerminalStarted(
-          terminal.worktreeId,
-          terminal.executionHostId
-        )
-      }
       if (!terminal.isReattach) {
+        if (context.caller?.kind === 'local-cli') {
+          runtime.markTerminalCliCreated(terminal.handle)
+          // Switch point. A CLI start is work in the workspace; a window or phone tab is a person opening one.
+          if (ORCA_SIDEBAR_INPUTS_IS_MAIN) {
+            runtime.sidebarFacts?.sortStamps.noteTerminalStarted(
+              terminal.worktreeId,
+              terminal.executionHostId
+            )
+          }
+        }
         bindCreatedTerminal(runtime, context, terminal.handle, params.keepOpen === true)
       }
       const publicTerminal = { ...terminal }

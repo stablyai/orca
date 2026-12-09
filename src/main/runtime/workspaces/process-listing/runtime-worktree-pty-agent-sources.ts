@@ -23,6 +23,10 @@ export type ConnectedPtyEvidence = {
   ptyIdByTerminalHandle: ReadonlyMap<string, string>
   /** A pane's handle when exactly one connected PTY holds it; a restored hook row has none of its own. */
   terminalHandleByPaneKey: ReadonlyMap<string, string>
+  /** Connected PTY ids created through `terminal.create` by a local CLI caller. */
+  cliCreatedPtyIds?: ReadonlySet<string>
+  /** Panes whose sole live connected PTY was created through `terminal.create` by a local CLI caller. */
+  cliCreatedPaneKeys?: ReadonlySet<string>
 }
 
 /** Join only the host-owned summary of this exact chat, never a remote pane with a similar id. */
@@ -138,7 +142,18 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
       continue
     }
     const worktreeId = mirroredWorktreeId ?? source.worktreeId
-    sources.push({ ...source, tabId, worktreeId, ...(hasLivePty ? { hasLivePty: true } : {}) })
+    const cliCreated =
+      source.structuredHost === undefined &&
+      ((source.ptyId !== undefined &&
+        args.connectedPtyEvidence.cliCreatedPtyIds?.has(source.ptyId) === true) ||
+        args.connectedPtyEvidence.cliCreatedPaneKeys?.has(source.paneKey) === true)
+    sources.push({
+      ...source,
+      tabId,
+      worktreeId,
+      ...(hasLivePty ? { hasLivePty: true } : {}),
+      ...(cliCreated ? { cliCreated: true } : {})
+    })
   }
   return sources
 }

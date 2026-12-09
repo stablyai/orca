@@ -14,6 +14,8 @@ export type RuntimeWorktreeAgentSource = Pick<AgentStatusIpcPayload, 'subagents'
   tabId?: string
   /** A connected PTY on this host backs the row. */
   hasLivePty?: true
+  /** The backing live PTY was created through `terminal.create` by a local CLI caller. */
+  cliCreated?: true
   worktreeId?: string
   connectionId: string | null
   state: ParsedAgentStatusPayload['state']

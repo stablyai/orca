@@ -136,6 +136,7 @@ export function attachRuntimeWorktreeAgentRows(args: {
       ...(source.subagents !== undefined ? { subagents: source.subagents } : {}),
       ...(source.structuredHost === 'owned' ? { structuredHostOwned: true as const } : {}),
       ...(source.hasLivePty ? { hasLivePty: true as const } : {}),
+      ...(source.cliCreated ? { cliCreated: true as const } : {}),
       ...(source.programStatus ? { programStatus: source.programStatus } : {})
     }
     if (source.children !== undefined || source.subagents !== undefined) {
