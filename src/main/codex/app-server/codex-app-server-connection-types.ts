@@ -72,6 +72,8 @@ export type CodexAppServerConnection = {
     replayThrough?: () => number
     /** Handed (or being handed) to its daemon: an exit reported now is no observation of it. */
     handedOff?: () => boolean
+    /** Relay connection dropped before proving the remote process exited. */
+    outcomeLost?: () => boolean
     /** See `StructuredAgentSessionAdapter.keptLaunchOutgrown`; present on a reattached app-server. */
     launchOutgrown?: (
       toolsOutdated: boolean,
