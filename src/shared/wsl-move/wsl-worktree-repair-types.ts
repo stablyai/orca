@@ -41,6 +41,8 @@ export type WslMoveWorktreeRepairRequest = { distro: string; repoId: string }
 export type WslDriveProjectWorktreeRepairRequest = {
   projectId: string
   repoId: string
+  /** `windows` is allowed without WSL hosts, as its conversion is; defaults to `windows-git`. */
+  target?: 'windows-git' | 'windows'
 }
 
 /** Git 2.31 added `worktree repair`'s backlink inference, which a link from the other side needs. */

@@ -22,6 +22,7 @@ import {
   stopRetiringMembers,
   runRetirementAwareGroupOperation
 } from './bot-group-retiring'
+import { removeBotGroupHome } from './bot-home-workspace'
 
 /** The bots behind these ids, refusing duplicates and bots this host cannot run in a room. */
 export function requireGroupBots(groups: BotGroupRuntime, ids: readonly string[]): Bot[] {
@@ -71,7 +72,7 @@ export async function createBotGroup(
   } catch (error) {
     await closeSessions(groups, members)
     if (home) {
-      await groups.runtime.deleteFolderWorkspace(home.folderWorkspaceId)
+      await removeBotGroupHome(groups.runtime, home).catch(() => undefined)
     }
     throw error
   }
@@ -183,7 +184,7 @@ export function deleteBotGroup(groups: BotGroupRuntime, groupId: string): Promis
     publishMembershipRevocation(botGroupRoomMembers(group).flat())
     groups.changed()
     await closeSessions(groups, botGroupRoomMembers(group).flat())
-    await groups.runtime.deleteFolderWorkspace(group.folderWorkspaceId, { allowBotHome: true })
+    await removeBotGroupHome(groups.runtime, group)
   })
 }
 

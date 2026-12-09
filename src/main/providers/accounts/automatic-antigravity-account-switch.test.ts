@@ -218,7 +218,7 @@ async function createAgyHarness(
     switchAntigravityAfterLimit(
       {
         provider: 'antigravity',
-        hostId: cuts[0].record.location.executionHostId,
+        hostId: cuts[0].record?.location.executionHostId ?? 'local',
         cuts,
         isCurrent: () => true,
         commitAtCut: async (_, run) => run()

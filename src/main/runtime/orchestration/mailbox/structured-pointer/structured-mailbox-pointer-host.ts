@@ -17,10 +17,11 @@ import type {
   StructuredMailboxPointerHost,
   StructuredMailOwner
 } from './structured-mailbox-pointer-host-contract'
-import type { StructuredSendAnswer as StructuredMailSendState } from '../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-send-answer'
+import { observeMailSend } from './structured-mailbox-pointer-observe'
 import { structuredAgentSessionPayloadFingerprint } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { mintAgentSessionOperationId } from './structured-pointer-operation-id'
 import { failureHoldsMail } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-pause'
+import { isUnsettledQueuedMessage } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-table'
 import type { StructuredSessionGateFacts } from './structured-session-pointer-delivery'
 import {
   sendAgentTurn,
@@ -132,23 +133,6 @@ function usageLimitContinueOff(
   return workspaceId !== undefined && continues.isWorkspaceAsleep(workspaceId) ? 'asleep' : 'other'
 }
 
-/** The host that admitted the send answers for it; this lane only acts on that answer. */
-async function observeMailSend(
-  sessionId: string,
-  operationId: string
-): Promise<StructuredMailSendState> {
-  const host = getStructuredAgentSessionHost()
-  if (!host) {
-    return { kind: 'unreadable' }
-  }
-  try {
-    return await host.sendAnswer(sessionId, operationId)
-  } catch {
-    // Unreadable proves nothing, least of all that nothing was sent.
-    return { kind: 'unreadable' }
-  }
-}
-
 export function createStructuredMailboxPointerHost(
   owner?: StructuredMailOwner
 ): StructuredMailboxPointerHost {
@@ -181,6 +165,17 @@ export function createStructuredMailboxPointerHost(
       }
       const fence = host.deps.store.getConversation(sessionId)?.currentFence
       if (fence === undefined) {
+        return { kind: 'unreadable' }
+      }
+      // A dispatched or withdrawn card's delete only writes a no-op receipt. A missing card may
+      // still be admitting in the session lane, so its delete stays queued behind it.
+      try {
+        const { journal } = await host.conversation(sessionId)
+        const card = await journal.queuedMessages.get(operationId)
+        if (card && !isUnsettledQueuedMessage(card)) {
+          return await observeMailSend(sessionId, operationId)
+        }
+      } catch {
         return { kind: 'unreadable' }
       }
       const fields = { messageId: operationId }

@@ -6,7 +6,7 @@ import { StructuredAgentSessionUsageLimitContinue } from './structured-agent-ses
 export { startStructuredAgentSessionIdleCompaction as startIdleCompaction } from './structured-agent-session-idle-compaction'
 import {
   readMigratedSavedUsageLimitCut,
-  readSavedUsageLimitCut,
+  readSavedUsageLimitSweepCut,
   readUsageLimitCandidateSessions,
   usageLimitContinueIdentity,
   type HostUsageLimitCut
@@ -27,6 +27,7 @@ import type {
   AutomaticAccountSwitchCut,
   AutomaticSwitchProvider
 } from '../../../providers/accounts/automatic-switch-adapter'
+import { buildOnwardSwitchCut } from '../../../providers/accounts/automatic-switch-onward-cuts'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { createAutomaticSwitchNoteWriter } from '../structured-agent-session-orca-note'
 
@@ -66,6 +67,9 @@ function beginAccountSwitch(
     const cuts = new Map<AutomaticSwitchProvider, AutomaticAccountSwitchCut[]>()
     let acquireCommit: { provider: AutomaticSwitchProvider; signal: AbortSignal } | undefined
     const isCurrent = ({ id, record, cut }: AutomaticAccountSwitchCut) => {
+      if (!record) {
+        return false
+      }
       const live = store.getRecord(id)
       return (
         active() &&
@@ -113,22 +117,32 @@ function beginAccountSwitch(
         if (floor === undefined || turnEndedAt <= floor) {
           return
         }
-        const { home, accountId } = usageLimitCutLaunch(record.launchedAccount, cut.fence)
-        if (home) {
-          const entry: AutomaticAccountSwitchCut = {
-            id,
-            record,
-            cut: { ...cut, turnEndedAt },
-            home,
-            ...(accountId !== undefined ? { launchedAccountId: accountId } : {})
-          }
-          if (isCurrent(entry)) {
-            const list = cuts.get(record.provider)
-            if (list) {
-              list.push(entry)
-            } else {
-              cuts.set(record.provider, [entry])
-            }
+        const entry = cut.signedOut
+          ? buildOnwardSwitchCut(
+              id,
+              record,
+              { ...cut, turnEndedAt },
+              automaticSwitchCutIdentity(id, cut),
+              adapters.get(record.provider)
+            )
+          : (() => {
+              const { home, accountId } = usageLimitCutLaunch(record.launchedAccount, cut.fence)
+              return home
+                ? {
+                    id,
+                    record,
+                    cut: { ...cut, turnEndedAt },
+                    home,
+                    ...(accountId !== undefined ? { launchedAccountId: accountId } : {})
+                  }
+                : undefined
+            })()
+        if (entry && isCurrent(entry)) {
+          const list = cuts.get(record.provider)
+          if (list) {
+            list.push(entry)
+          } else {
+            cuts.set(record.provider, [entry])
           }
         }
       },
@@ -145,7 +159,10 @@ function beginAccountSwitch(
           }
           const now = context.now()
           const stamp = `${currentAfter}|${adapter.stateKey(now)}|${candidates
-            .map((c) => automaticSwitchCutIdentity(c.id, c.cut))
+            .map(
+              (c) =>
+                `${automaticSwitchCutIdentity(c.id, c.cut)}${c.onward ? `:onward:${c.onward.accountId}` : ''}`
+            )
             .join(',')}`
           const prior = skipped.get(provider)
           if (prior && prior.stamp === stamp && now < prior.until) {
@@ -160,11 +177,15 @@ function beginAccountSwitch(
               try {
                 const read = await (context.sessions.has(trigger.id)
                   ? readLoadedCut(trigger.id)
-                  : readSavedUsageLimitCut(journalDatabase, trigger.id))
+                  : readSavedUsageLimitSweepCut(journalDatabase, trigger.id))
                 if (!read || read.fence !== trigger.cut.fence || !isCurrent(trigger)) {
                   return undefined
                 }
+                const sameSignedOut = trigger.onward
+                  ? read.signedOut?.at === trigger.onward.signedOutAt
+                  : !read.signedOut
                 const currentCut =
+                  sameSignedOut &&
                   read.chain === 0 &&
                   read.turnEndedAt === trigger.cut.turnEndedAt &&
                   usageLimitContinueIdentity(read) === usageLimitContinueIdentity(trigger.cut)
@@ -224,11 +245,12 @@ export function start(
   host: Pick<StructuredAgentSessionHost, 'send' | 'deps' | 'conversation'>,
   delivery: Pick<StructuredAgentSessionClientDelivery, 'publishStatus' | 'readUsageLimitCut'>
 ): StructuredAgentSessionUsageLimitContinue {
+  const readLoadedSweepCut = (id: string) => delivery.readUsageLimitCut(id, true)
   const limit = new StructuredAgentSessionUsageLimitContinue({
     host: context.deps,
     sessions: context.sessions,
-    readLoadedCut: delivery.readUsageLimitCut,
-    readSavedCut: (id) => readSavedUsageLimitCut(context.deps.journalDatabase, id),
+    readLoadedCut: readLoadedSweepCut,
+    readSavedCut: (id) => readSavedUsageLimitSweepCut(context.deps.journalDatabase, id),
     readUsageLimitCandidates: (sessionIds) =>
       readUsageLimitCandidateSessions(context.deps.journalDatabase, sessionIds),
     readMigratedSavedCut: (id, options) =>
@@ -243,7 +265,7 @@ export function start(
     },
     send: (params) => host.send({ callerKey: 'trusted-local:usage-limit-continue' }, params),
     publish: delivery.publishStatus,
-    beginAccountSwitch: beginAccountSwitch(context, host, delivery.readUsageLimitCut),
+    beginAccountSwitch: beginAccountSwitch(context, host, readLoadedSweepCut),
     now: context.now
   })
   limit.start()
