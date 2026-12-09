@@ -175,7 +175,7 @@ export function groupCheckpointRefsByWorkspace(
     if (!entry.gitCommonDir && row.gitCommonDir) {
       entry.gitCommonDir = row.gitCommonDir
     }
-    if (row.status !== 'missing') {
+    if (row.status !== 'missing' && row.checkpointRef) {
       entry.refs.push(row.checkpointRef)
     }
     groups.set(key, entry)

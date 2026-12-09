@@ -1,18 +1,19 @@
-import type { AgentSessionRewindCheckpointAvailability } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindReason } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
-import { hasGitCheckpointRef } from './git-checkpoint-restore'
+import { restoreFolderCheckpoint, type FolderCheckpointWorkspace } from './folder-rewind-checkpoint'
+import {
+  checkRewindCheckpointAvailability,
+  type CheckpointAvailabilityInput
+} from './rewind-checkpoint-availability'
 import {
   ADMISSION_CAP_ROWS_PER_SESSION,
   BASELINE_CAPTURE_BUDGET_MS,
   checkpointScopeRefPrefix,
   CheckpointTimeoutTracker,
-  CLEANUP_TIMEOUT_MS,
   combineCheckpointSignals,
   isCheckpointTimeoutError,
   isWorkspaceRestoreWaitTimeoutError,
   turnCheckpointRef,
-  unavailableReasonForCheckpointStatus,
   workspaceLockKey,
   WorkspaceLockMap,
   type RewindCheckpointWorkspaceBusyCheck,
@@ -58,6 +59,7 @@ export class RewindCheckpointService {
     cwd: string
     wslDistro: string | null
     workspaceId?: string
+    folderWorkspace?: FolderCheckpointWorkspace | null
     signal?: AbortSignal
   }): Promise<void> {
     const { sessionId, itemId, cwd, wslDistro, workspaceId, signal } = input
@@ -75,7 +77,12 @@ export class RewindCheckpointService {
     await this.waitForWorkspaceRestore(cwd, wslDistro, signal, sessionId, workspaceId, {
       onScope: (scope) => recordResolvedScope(scope, true)
     })
-    if (this.storage.readOnly || this.storage.isClosed || signal?.aborted) {
+    if (
+      this.storage.readOnly ||
+      this.storage.isClosed ||
+      signal?.aborted ||
+      input.folderWorkspace === null
+    ) {
       return
     }
     const budget = combineCheckpointSignals(signal, BASELINE_CAPTURE_BUDGET_MS)
@@ -122,6 +129,7 @@ export class RewindCheckpointService {
             storage: this.storage,
             logger: this.logger,
             timeouts: this.timeouts,
+            folderWorkspace: input.folderWorkspace ?? undefined,
             sessionId,
             cwd,
             wslDistro,
@@ -203,54 +211,14 @@ export class RewindCheckpointService {
     }
   }
 
-  /** Read-only check called when the rewind dialog opens; honors `signal` to stop abandoned work. */
-  async checkRewindCheckpoint(input: {
-    sessionId: string
-    itemId: string
-    isWorkspaceBusy: RewindCheckpointWorkspaceBusyCheck
-    signal?: AbortSignal
-  }): Promise<AgentSessionRewindCheckpointAvailability> {
-    if (this.storage.isClosed || input.signal?.aborted) {
-      return { canRestoreFiles: false, reason: 'checkpoint-unavailable' }
-    }
-    const row = await this.storage
-      .read({ kind: 'lookup', sessionId: input.sessionId, itemId: input.itemId }, input.signal)
-      .catch(() => null)
-    if (input.signal?.aborted) {
-      return { canRestoreFiles: false, reason: 'checkpoint-unavailable' }
-    }
-    if (!row) {
-      return { canRestoreFiles: false, reason: 'no-checkpoint' }
-    }
-    if (row.status !== 'ready') {
-      return { canRestoreFiles: false, reason: unavailableReasonForCheckpointStatus(row.status) }
-    }
-    if (await input.isWorkspaceBusy(row.cwd, row.wslDistro, input.sessionId, input.signal)) {
-      return { canRestoreFiles: false, reason: 'workspace-busy' }
-    }
-    if (input.signal?.aborted) {
-      return { canRestoreFiles: false, reason: 'checkpoint-unavailable' }
-    }
-    const exists = await hasGitCheckpointRef(
-      {
-        cwd: row.cwd,
-        wslDistro: row.wslDistro,
-        ...(input.signal ? { signal: input.signal } : {}),
-        timeoutMs: CLEANUP_TIMEOUT_MS
-      },
-      row.checkpointRef
-    ).catch(() => false)
-    return exists
-      ? { canRestoreFiles: true }
-      : { canRestoreFiles: false, reason: 'checkpoint-unavailable' }
+  checkRewindCheckpoint(input: CheckpointAvailabilityInput) {
+    return checkRewindCheckpointAvailability(this.storage, input)
   }
 
   /** Preflight check before provider rollback: verifies checkpoint and idle workspace. */
-  async preflightRestoreForRewind(input: {
-    sessionId: string
-    itemId: string
-    isWorkspaceBusy: RewindCheckpointWorkspaceBusyCheck
-  }): Promise<AgentSessionRewindReason | null> {
+  async preflightRestoreForRewind(
+    input: CheckpointAvailabilityInput
+  ): Promise<AgentSessionRewindReason | null> {
     const availability = await this.checkRewindCheckpoint(input)
     return availability.canRestoreFiles
       ? null
@@ -287,6 +255,7 @@ export class RewindCheckpointService {
     itemId: string
     operationId: string
     workspaceId?: string
+    folderWorkspace?: FolderCheckpointWorkspace | null
     isWorkspaceBusy: RewindCheckpointWorkspaceBusyCheck
   }): Promise<RewindFileRestoreOutcome> {
     if (this.storage.isClosed) {
@@ -295,13 +264,39 @@ export class RewindCheckpointService {
     const row = await this.storage
       .read({ kind: 'lookup', sessionId: input.sessionId, itemId: input.itemId })
       .catch(() => null)
-    if (!row || row.status !== 'ready') {
+    if (!row || (row.status !== 'ready' && row.status !== 'folder-ready')) {
       return { ok: false, reason: 'checkpoint-unavailable' }
     }
     return this.workspaceLocks.runRestore(
       row.cwd,
       row.wslDistro,
-      () => executeRewindCheckpointRestore({ ...input, row, logger: this.logger }),
+      async () => {
+        if (
+          input.folderWorkspace === null ||
+          (input.folderWorkspace && input.folderWorkspace.cwd !== row.cwd)
+        ) {
+          return { ok: false, reason: 'checkpoint-unavailable' }
+        }
+        if (row.status !== 'folder-ready') {
+          return executeRewindCheckpointRestore({ ...input, row, logger: this.logger })
+        }
+        if (await input.isWorkspaceBusy(row.cwd, row.wslDistro, input.sessionId)) {
+          return { ok: false, reason: 'workspace-busy' }
+        }
+        const baseline = await this.storage
+          .read({ kind: 'folder-baseline', sessionId: row.sessionId, itemId: row.itemId })
+          .catch(() => null)
+        if (!input.folderWorkspace || !baseline) {
+          return { ok: false, reason: 'checkpoint-unavailable' }
+        }
+        return restoreFolderCheckpoint(input.folderWorkspace, row.cwd, baseline, (backupDir) =>
+          this.logger.warn('Preserved folder rewind backup', {
+            scope: 'rewind-checkpoint-rollback',
+            sessionId: row.sessionId,
+            backupDir
+          })
+        ).catch(() => ({ ok: false as const, reason: 'file-restore-failed' as const }))
+      },
       {
         sessionId: input.sessionId,
         ...(input.workspaceId !== undefined ? { workspaceId: input.workspaceId } : {})
