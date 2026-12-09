@@ -19,25 +19,17 @@ import {
 } from '../../../../../../shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
 import type { MobileRelayMintFailure } from '../../../../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
 
-const QR_WIDTH_MIN = 192
-const QR_WIDTH_MAX = 256
-const QR_MODULE_PIXEL_SIZE = 4
-const QR_MARGIN_MODULES = 2
-
 async function encodeQrInRenderer(
   pairingUrl: string
 ): Promise<{ qrDataUrl: string | null; qrSize: number | null }> {
   try {
     const { default: QRCode } = await import('qrcode')
     const qrCode = QRCode.create(pairingUrl, { errorCorrectionLevel: 'M' })
-    const qrSize = Math.min(
-      QR_WIDTH_MAX,
-      Math.max(QR_WIDTH_MIN, (qrCode.modules.size + QR_MARGIN_MODULES * 2) * QR_MODULE_PIXEL_SIZE)
-    )
+    const qrSize = Math.min(256, Math.max(192, (qrCode.modules.size + 4) * 4))
     const qrDataUrl = await QRCode.toDataURL(pairingUrl, {
       errorCorrectionLevel: 'M',
       width: qrSize,
-      margin: QR_MARGIN_MODULES,
+      margin: 2,
       color: { dark: '#000000', light: '#ffffff' }
     })
     return { qrDataUrl, qrSize }
@@ -76,20 +68,13 @@ export function useRemoteMobilePairing(args: {
   const [devices, setDevices] = useState<PairedMobileDevice[]>([])
   const [deviceCountAtQr, setDeviceCountAtQr] = useState<number | null>(null)
   const requestIdRef = useRef(0)
-  const devicesCountRef = useRef(0)
-  const connectedRef = useRef(connected)
-  const capableRef = useRef(capable)
+  const liveRef = useRef({ connected, capable, deviceCount: 0 })
   const account = useBotHostOrcaAccount(hostId, capable && connected)
   const prevAccountStateRef = useRef(account?.state)
 
   useEffect(() => {
-    connectedRef.current = connected
-    capableRef.current = capable
-  }, [connected, capable])
-
-  useEffect(() => {
-    devicesCountRef.current = devices.length
-  }, [devices.length])
+    liveRef.current = { connected, capable, deviceCount: devices.length }
+  }, [connected, capable, devices.length])
 
   const clearOffer = useCallback(() => {
     requestIdRef.current += 1
@@ -145,28 +130,23 @@ export function useRemoteMobilePairing(args: {
       const requestId = ++requestIdRef.current
       setLoading(true)
       setUnavailable(null)
+      const isActive = () =>
+        mountedRef.current &&
+        requestId === requestIdRef.current &&
+        liveRef.current.connected &&
+        liveRef.current.capable
       try {
         const result = await callRuntimeRpc<PairedDesktopMobileOfferResult>(
           { kind: 'environment', environmentId },
           PAIRED_DESKTOP_CREATE_MOBILE_OFFER_METHOD,
           { connectionMode: mode, ...(opts.rotate ? { rotate: true } : {}) }
         )
-        if (
-          !mountedRef.current ||
-          requestId !== requestIdRef.current ||
-          !connectedRef.current ||
-          !capableRef.current
-        ) {
+        if (!isActive()) {
           return
         }
         if (result.available) {
           const encoded = await encodeQrInRenderer(result.pairingUrl)
-          if (
-            !mountedRef.current ||
-            requestId !== requestIdRef.current ||
-            !connectedRef.current ||
-            !capableRef.current
-          ) {
+          if (!isActive()) {
             return
           }
           setOffer({
@@ -178,7 +158,7 @@ export function useRemoteMobilePairing(args: {
             qrError: encoded.qrDataUrl === null
           })
           setUnavailable(null)
-          setDeviceCountAtQr(devicesCountRef.current)
+          setDeviceCountAtQr(liveRef.current.deviceCount)
           void loadDevices()
         } else {
           setOffer(null)
@@ -225,6 +205,10 @@ export function useRemoteMobilePairing(args: {
 
   const revokeDevice = useCallback(
     async (deviceId: string) => {
+      const failMsg = translate(
+        'auto.components.settings.MobilePane.870e1b5ca5',
+        'Failed to revoke device'
+      )
       try {
         const res = await callRuntimeRpc<PairedDesktopRevokeMobileResult>(
           { kind: 'environment', environmentId },
@@ -237,14 +221,10 @@ export function useRemoteMobilePairing(args: {
           )
           await loadDevices()
         } else {
-          toast.error(
-            translate('auto.components.settings.MobilePane.870e1b5ca5', 'Failed to revoke device')
-          )
+          toast.error(failMsg)
         }
       } catch {
-        toast.error(
-          translate('auto.components.settings.MobilePane.870e1b5ca5', 'Failed to revoke device')
-        )
+        toast.error(failMsg)
       }
     },
     [environmentId, loadDevices]

@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
 import { CircleAlert, Loader2, QrCode, RefreshCw } from 'lucide-react'
 import { Button } from '../../../ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -33,71 +33,51 @@ export function RemoteMobilePairingPane({
   const t = useTranslate()
   const hostId = toRuntimeExecutionHostId(environmentId)
   const hostName = useAppStore(
-    (s) => s.runtimeEnvironments.find((env) => env.id === environmentId)?.name ?? environmentId
+    (s) => s.runtimeEnvironments.find((e) => e.id === environmentId)?.name ?? environmentId
   )
-  const connected = useRuntimeHostStatusSelector(environmentId, (entry) =>
-    isConnectedRuntimeHostState(runtimeHostConnectionStateForEntry(entry))
+  const connected = useRuntimeHostStatusSelector(environmentId, (e) =>
+    isConnectedRuntimeHostState(runtimeHostConnectionStateForEntry(e))
   )
   const verified = useBotHostVerified(hostId)
   const capable = useBotHostHas(hostId, PAIRED_DESKTOP_MOBILE_OFFER_RUNTIME_CAPABILITY)
   const signInFromHere = useBotHostSignInFromHere(hostId)
   const signInView = useBotHostSignIn(hostId)
-
   const [qrEnlarged, setQrEnlarged] = useState(false)
   const [codeCopied, setCodeCopied] = useState(false)
-  const clearCodeCopiedTimer = useCallback(() => {}, [])
   const remote = useRemoteMobilePairing({ environmentId, capable, connected })
-  const {
-    connectionMode,
-    qrDataUrl,
-    pairingUrl,
-    qrExpiresAt,
-    direct,
-    unavailable,
-    loading,
-    generateOffer
-  } = remote
-
-  useAutoGenerateMobileQr(environmentId, connected && verified && capable, () => {
-    void generateOffer()
-  })
+  const ready = connected && capable
+  const { connectionMode, qrDataUrl, pairingUrl, qrExpiresAt, direct, unavailable, loading } =
+    remote
+  const generateOffer = remote.generateOffer
+  useAutoGenerateMobileQr(
+    environmentId,
+    connected && verified && capable,
+    () => void generateOffer()
+  )
 
   const relaySignedOut = unavailable?.relayFailure?.code === 'relay_signed_out'
   const relayNotEntitled = unavailable?.relayFailure?.code === 'relay_not_entitled'
   const noLanRoute = unavailable?.reason === 'no_route' && connectionMode === 'local-only'
+  const tr = (k: string, d: string, v: Record<string, string> = { host: hostName }) =>
+    t(`components.settings.mobile.remote.${k}`, d, v)
 
   return (
     <>
       <div id={MOBILE_SETTING_ANCHORS.pairing} data-settings-row="" className="space-y-6 py-4">
         <section className="space-y-5">
           <div className="space-y-1">
-            <h3 className="text-sm font-medium">
-              {t('components.settings.mobile.remote.title', 'Pair a phone to {{host}}', {
-                host: hostName
-              })}
-            </h3>
+            <h3 className="text-sm font-medium">{tr('title', 'Pair a phone to {{host}}')}</h3>
             <p className="text-xs text-muted-foreground">
-              {t(
-                'components.settings.mobile.remote.overview',
-                'Your phone connects directly to {{host}}.',
-                { host: hostName }
-              )}
+              {tr('overview', 'Your phone connects directly to {{host}}.')}
             </p>
           </div>
-
           {!connected ? (
             <div
               className="flex items-start gap-2 rounded-lg border border-border/60 bg-muted/30 p-3 text-xs text-muted-foreground"
               data-testid="remote-mobile-offline-notice"
             >
               <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-              <p>
-                {t(
-                  'components.settings.mobile.remote.offline',
-                  '{{host}} is offline. Reconnect to {{host}} to pair a phone.',
-                  { host: hostName }
-                )}
-              </p>
+              <p>{tr('offline', '{{host}} is offline. Reconnect to {{host}} to pair a phone.')}</p>
             </div>
           ) : verified && !capable ? (
             <div
@@ -105,19 +85,9 @@ export function RemoteMobilePairingPane({
               data-testid="remote-mobile-update-notice"
             >
               <p className="font-medium text-foreground">
-                {t(
-                  'components.settings.mobile.remote.updateRequired',
-                  'Update Orca on {{host}} to pair a phone from here.',
-                  { host: hostName }
-                )}
+                {tr('updateRequired', 'Update Orca on {{host}} to pair a phone from here.')}
               </p>
-              <p>
-                {t(
-                  'components.settings.mobile.remote.terminalFallback',
-                  'Until then, run this in a terminal on {{host}}:',
-                  { host: hostName }
-                )}
-              </p>
+              <p>{tr('terminalFallback', 'Until then, run this in a terminal on {{host}}:')}</p>
               <code className="block rounded bg-muted px-2.5 py-1.5 font-mono text-[11px] text-foreground">
                 orca pair --mobile --relay
               </code>
@@ -130,11 +100,7 @@ export function RemoteMobilePairingPane({
                 </p>
                 <div
                   role="radiogroup"
-                  aria-label={t(
-                    'components.settings.mobile.remote.pathGroup',
-                    'How the phone reaches {{host}}',
-                    { host: hostName }
-                  )}
+                  aria-label={tr('pathGroup', 'How the phone reaches {{host}}')}
                   className="overflow-hidden rounded-md border border-border"
                 >
                   <MobilePairingPathOption
@@ -147,10 +113,9 @@ export function RemoteMobilePairingPane({
                       'auto.components.settings.MobilePairingConnectionOptions.anywhereTitle',
                       'Orca Relay'
                     )}
-                    description={t(
-                      'components.settings.mobile.remote.relayDescription',
-                      'Phone can be on cellular or any Wi‑Fi. Uses {{host}}’s Orca account.',
-                      { host: hostName }
+                    description={tr(
+                      'relayDescription',
+                      'Phone can be on cellular or any Wi‑Fi. Uses {{host}}’s Orca account.'
                     )}
                   />
                   <div className="border-t border-border" />
@@ -164,45 +129,41 @@ export function RemoteMobilePairingPane({
                       'auto.components.settings.MobilePairingConnectionOptions.localTitle',
                       'LAN'
                     )}
-                    description={t(
-                      'components.settings.mobile.remote.localDescription',
-                      'Phone must be on the same network or Tailscale as {{host}}.',
-                      { host: hostName }
+                    description={tr(
+                      'localDescription',
+                      'Phone must be on the same network or Tailscale as {{host}}.'
                     )}
                   />
                 </div>
               </div>
-
-              <div>
-                <Button
-                  onClick={() => void remote.generateOffer({ rotate: qrDataUrl != null })}
-                  disabled={loading || !verified}
-                  size="sm"
-                  className="gap-1.5"
-                >
-                  {loading ? (
-                    <Loader2 className="size-3.5 animate-spin" />
-                  ) : qrDataUrl != null ? (
-                    <RefreshCw className="size-3.5" />
-                  ) : (
-                    <QrCode className="size-3.5" />
-                  )}
-                  {qrDataUrl != null
-                    ? t(
-                        'auto.components.settings.MobilePairingSetupSection.regenerate',
-                        'Regenerate QR code'
-                      )
-                    : t(
-                        'auto.components.settings.MobilePairingSetupSection.generate',
-                        'Generate QR code'
-                      )}
-                </Button>
-              </div>
+              <Button
+                onClick={() => void generateOffer({ rotate: qrDataUrl != null })}
+                disabled={loading || !verified}
+                size="sm"
+                className="gap-1.5"
+              >
+                {loading ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : qrDataUrl != null ? (
+                  <RefreshCw className="size-3.5" />
+                ) : (
+                  <QrCode className="size-3.5" />
+                )}
+                {qrDataUrl != null
+                  ? t(
+                      'auto.components.settings.MobilePairingSetupSection.regenerate',
+                      'Regenerate QR code'
+                    )
+                  : t(
+                      'auto.components.settings.MobilePairingSetupSection.generate',
+                      'Generate QR code'
+                    )}
+              </Button>
             </>
           )}
         </section>
 
-        {connected && capable && unavailable ? (
+        {ready && unavailable ? (
           <div
             className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive"
             data-testid="remote-mobile-unavailable-notice"
@@ -213,19 +174,15 @@ export function RemoteMobilePairingPane({
               {relaySignedOut ? (
                 <>
                   <p className="font-medium">
-                    {t(
-                      'components.settings.mobile.remote.relaySignedOutTitle',
-                      '{{host}} needs to sign in to Orca for Relay.',
-                      { host: hostName }
-                    )}
+                    {tr('relaySignedOutTitle', '{{host}} needs to sign in to Orca for Relay.')}
                   </p>
                   {signInFromHere === 'start' ? (
                     <div className="space-y-2">
                       {signInView.phase === 'waiting' ? (
                         <div className="space-y-1.5 text-foreground">
                           <p>
-                            {t(
-                              'components.settings.mobile.remote.signInWaiting',
+                            {tr(
+                              'signInWaiting',
                               'Approve the sign-in in your browser. Confirmation code: {{code}}',
                               { code: signInView.prompt.userCode }
                             )}
@@ -249,11 +206,7 @@ export function RemoteMobilePairingPane({
                           {signInView.phase === 'starting' ? (
                             <Loader2 className="mr-1.5 size-3.5 animate-spin" />
                           ) : null}
-                          {t(
-                            'components.settings.mobile.remote.signInHost',
-                            'Sign {{host}} in to Orca',
-                            { host: hostName }
-                          )}
+                          {tr('signInHost', 'Sign {{host}} in to Orca')}
                         </Button>
                       )}
                       {signInView.phase === 'failed' && signInView.error ? (
@@ -268,10 +221,9 @@ export function RemoteMobilePairingPane({
                 </>
               ) : relayNotEntitled ? (
                 <p>
-                  {t(
-                    'components.settings.mobile.remote.relayNotEntitled',
-                    'Orca Relay isn’t included with the Orca account {{host}} is signed in to.',
-                    { host: hostName }
+                  {tr(
+                    'relayNotEntitled',
+                    'Orca Relay isn’t included with the Orca account {{host}} is signed in to.'
                   )}
                 </p>
               ) : noLanRoute ? (
@@ -283,10 +235,10 @@ export function RemoteMobilePairingPane({
                     variant="outline"
                     onClick={() => {
                       remote.changeConnectionMode('automatic')
-                      void remote.generateOffer({ mode: 'automatic' })
+                      void generateOffer({ mode: 'automatic' })
                     }}
                   >
-                    {t('components.settings.mobile.remote.useRelay', 'Use Relay')}
+                    {tr('useRelay', 'Use Relay')}
                   </Button>
                 </>
               ) : (
@@ -296,7 +248,7 @@ export function RemoteMobilePairingPane({
                     type="button"
                     size="sm"
                     variant="outline"
-                    onClick={() => void remote.generateOffer({ rotate: true })}
+                    onClick={() => void generateOffer({ rotate: true })}
                   >
                     {t('bots.host.signIn.readAgain', 'Try again')}
                   </Button>
@@ -306,17 +258,16 @@ export function RemoteMobilePairingPane({
           </div>
         ) : null}
 
-        {connected && capable && pairingUrl != null && !direct ? (
+        {ready && pairingUrl != null && !direct ? (
           <p className="text-xs text-muted-foreground" data-testid="remote-mobile-relay-only-note">
-            {t(
-              'components.settings.mobile.remote.relayOnlyNote',
-              'Relay only: {{host}} only listens on itself, so your phone connects through Orca Relay.',
-              { host: hostName }
+            {tr(
+              'relayOnlyNote',
+              'Relay only: {{host}} only listens on itself, so your phone connects through Orca Relay.'
             )}
           </p>
         ) : null}
 
-        {connected && capable ? (
+        {ready ? (
           <MobilePairingQrSection
             qrDataUrl={qrDataUrl}
             qrSize={remote.qrSize}
@@ -328,17 +279,17 @@ export function RemoteMobilePairingPane({
             codeCopied={codeCopied}
             onQrEnlargedChange={setQrEnlarged}
             onCodeCopiedChange={setCodeCopied}
-            onClearCodeCopiedTimer={clearCodeCopiedTimer}
+            onClearCodeCopiedTimer={() => {}}
           />
         ) : null}
       </div>
 
-      {connected && capable ? (
+      {ready ? (
         <div id={MOBILE_SETTING_ANCHORS.devices} data-settings-row="" className="py-4">
           <MobilePairedDevicesSection
             devices={remote.devices}
             hasQrCode={qrDataUrl != null}
-            onRevokeDevice={(deviceId) => void remote.revokeDevice(deviceId)}
+            onRevokeDevice={(id) => void remote.revokeDevice(id)}
           />
         </div>
       ) : null}
