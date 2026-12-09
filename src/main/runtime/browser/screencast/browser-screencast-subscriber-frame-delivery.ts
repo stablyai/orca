@@ -1,4 +1,4 @@
-import { readBrowserScreencastFrameSeq } from '../../../../shared/browser-screencast-protocol'
+import { readBrowserScreencastFrameSeq } from '../../../../shared/browser/screencast/browser-screencast-protocol'
 import type { ActiveBrowserScreencastSubscriber } from './browser-screencast-contracts'
 import { recordScreencastSubscriberSend } from './browser-screencast-ghost-subscriber-eviction'
 import {
@@ -6,8 +6,8 @@ import {
   type ScreencastFrameSendOutcome
 } from './remote-browser-screencast-frame-admission'
 
-// Match the frame pacer's backpressure retry interval.
-export const SCREENCAST_PENDING_FRAME_RETRY_MS = 50
+// Retry held frames at ~60 Hz once socket backpressure or credit clears.
+export const SCREENCAST_PENDING_FRAME_RETRY_MS = 16
 
 /** Retry the newest rejected frame: an idle page may never produce another to replace it. */
 export function deliverScreencastSubscriberFrame(
@@ -20,13 +20,17 @@ export function deliverScreencastSubscriberFrame(
     return
   }
   const outcome = sendSubscriberFrame(subscriber, bytes)
-  subscriber.pendingFrame = outcome === 'handled' ? null : bytes
-  // Backlog proves an active socket, not a ghost.
-  if (outcome !== 'backlogged') {
+  const retry = outcome === 'backlogged' || outcome === 'refused'
+  subscriber.pendingFrame = retry ? bytes : null
+  // Backlog proves an active socket, not a ghost; an oversize drop says nothing about the socket.
+  if (outcome === 'handled' || outcome === 'refused') {
     subscriber.delivery = recordScreencastSubscriberSend(subscriber.delivery, outcome === 'handled')
   }
-  if (outcome !== 'handled') {
+  if (retry) {
     schedulePendingFrameRetry(subscriber)
+  } else if (subscriber.pendingFrameRetry) {
+    clearTimeout(subscriber.pendingFrameRetry)
+    subscriber.pendingFrameRetry = null
   }
 }
 
@@ -48,6 +52,10 @@ export function cancelScreencastSubscriberFrameRetry(
   subscriber.pendingFrame = null
   subscriber.frameCredit?.release()
   subscriber.frameCredit = null
+  subscriber.stopViewerEvents?.()
+  subscriber.stopViewerEvents = null
+  subscriber.stopBinaryControl?.()
+  subscriber.stopBinaryControl = null
 }
 
 function sendSubscriberFrame(
@@ -69,12 +77,15 @@ function retryPendingFrame(subscriber: ActiveBrowserScreencastSubscriber): void 
   if (!bytes || (subscriber.frameCredit && !subscriber.frameCredit.credit.canSend())) {
     return
   }
-  // Count ghost refusals only on produced frames, never retries.
-  if (sendSubscriberFrame(subscriber, bytes) === 'handled') {
-    subscriber.pendingFrame = null
-    subscriber.delivery = recordScreencastSubscriberSend(subscriber.delivery, true)
-  } else {
+  const outcome = sendSubscriberFrame(subscriber, bytes)
+  if (outcome === 'backlogged' || outcome === 'refused') {
     schedulePendingFrameRetry(subscriber)
+    return
+  }
+  subscriber.pendingFrame = null
+  // Count ghost refusals only on produced frames, never retries.
+  if (outcome === 'handled') {
+    subscriber.delivery = recordScreencastSubscriberSend(subscriber.delivery, true)
   }
 }
 

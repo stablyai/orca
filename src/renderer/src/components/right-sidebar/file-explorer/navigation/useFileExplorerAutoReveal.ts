@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
 import { getRelativePathInsideRoot } from '@/lib/path'
 import { useAppStore } from '@/store/index'
@@ -12,7 +12,9 @@ type UseFileExplorerAutoRevealParams = {
   displayRootPath?: string | null
   pendingExplorerReveal: { worktreeId: string; filePath: string; requestId: number } | null
   openFiles: OpenFile[]
+  hasNameFilterQuery: boolean
   rowProjection: FileExplorerRowProjection
+  selectedPath: string | null
   setSelectedPath: (path: string | null) => void
   virtualizer: Virtualizer<HTMLDivElement, Element>
 }
@@ -25,11 +27,15 @@ export function useFileExplorerAutoReveal({
   displayRootPath = worktreePath,
   pendingExplorerReveal,
   openFiles,
+  hasNameFilterQuery,
   rowProjection,
+  selectedPath,
   setSelectedPath,
   virtualizer
 }: UseFileExplorerAutoRevealParams): void {
   const prevActiveFileIdRef = useRef<string | null>(null)
+  const realTreeRevealedFileIdRef = useRef<string | null>(null)
+  const handledSelectionRef = useRef<string | null>(null)
   const scrollFrameRef = useRef<number | null>(null)
 
   const cancelScrollFrame = useCallback((): void => {
@@ -42,11 +48,33 @@ export function useFileExplorerAutoReveal({
 
   useEffect(() => cancelScrollFrame, [cancelScrollFrame])
 
+  // A scroll queued for one tree must not land on another tree's rows.
+  const scrollGenerationRef = useRef(0)
+  useLayoutEffect(() => {
+    scrollGenerationRef.current++
+    cancelScrollFrame()
+  }, [worktreePath, activeWorktreeId, displayRootPath, hasNameFilterQuery, cancelScrollFrame])
+
   useEffect(() => {
-    if (activeFileId === prevActiveFileIdRef.current) {
+    const realTreeVisible = Boolean(worktreePath) && !hasNameFilterQuery
+    if (!realTreeVisible) {
+      cancelScrollFrame()
+    }
+    // Why: a file handled among name-filter rows is revealed in the real tree once the filter clears.
+    // A hidden tree leaves it unhandled, unless a kept name filter would be cleared by that reveal.
+    const sameActiveFile = activeFileId === prevActiveFileIdRef.current
+    if (sameActiveFile) {
+      if (!realTreeVisible || realTreeRevealedFileIdRef.current === activeFileId) {
+        return
+      }
+    } else if (!worktreePath && !hasNameFilterQuery) {
+      prevActiveFileIdRef.current = null
       return
+    } else {
+      handledSelectionRef.current = selectedPath
     }
     prevActiveFileIdRef.current = activeFileId
+    realTreeRevealedFileIdRef.current = realTreeVisible ? activeFileId : null
 
     if (!activeFileId || !activeWorktreeId || !worktreePath) {
       return
@@ -71,18 +99,32 @@ export function useFileExplorerAutoReveal({
     if (getRelativePathInsideRoot(filePath, displayRootPath) === null) {
       return
     }
+    // Why: after the name filter clears, keep a row the user selected since the file was handled.
+    if (
+      sameActiveFile &&
+      selectedPath !== filePath &&
+      selectedPath !== handledSelectionRef.current
+    ) {
+      return
+    }
 
     if (rowProjection.hasPath(filePath)) {
       setSelectedPath(filePath)
+      handledSelectionRef.current = filePath
       const targetIndex = rowProjection.getIndexByPath(filePath)
       if (targetIndex !== null) {
         cancelScrollFrame()
+        const scrollGeneration = scrollGenerationRef.current
         scrollFrameRef.current = requestAnimationFrame(() => {
           scrollFrameRef.current = null
-          virtualizer.scrollToIndex(targetIndex, { align: 'auto' })
+          if (scrollGenerationRef.current === scrollGeneration) {
+            virtualizer.scrollToIndex(targetIndex, { align: 'auto' })
+          }
         })
       }
     } else {
+      // Queuing the reveal expands the real tree and clears a name filter, so it is handled.
+      realTreeRevealedFileIdRef.current = activeFileId
       useAppStore.setState({
         pendingExplorerReveal: {
           worktreeId: activeWorktreeId,
@@ -100,7 +142,9 @@ export function useFileExplorerAutoReveal({
     displayRootPath,
     pendingExplorerReveal,
     openFiles,
+    hasNameFilterQuery,
     rowProjection,
+    selectedPath,
     setSelectedPath,
     virtualizer
   ])

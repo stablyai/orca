@@ -6,7 +6,7 @@ import {
   type AgentSessionFailureKind,
   type ProviderDiagnostic
 } from '../../../../shared/agent-session/failures/agent-session-failure'
-import type { AgentSessionArgumentProblem } from '../../../../shared/agent-session/agent-session-argument-problem'
+import type { AgentSessionArgumentProblem } from '../../../../shared/agent-session/failures/agent-session-argument-problem'
 import type { AgentSessionRefusalReason } from '../../../../shared/agent-session/failures/agent-session-refusal-details'
 import {
   agentSessionFailureWords,
@@ -27,13 +27,15 @@ import {
   providerLaunchFolderMissing
 } from '../../../provider-process/provider-executable-missing'
 import { providerRequestTimeoutOf } from '../../../provider-process/provider-request-timeout'
+import { providerOutcomeLost } from '../../../provider-process/provider-process-exit-status'
 import { findInErrorChain } from '../../../provider-process/provider-error-chain'
-import { argumentProblemOf } from '../../structured-agent-arguments-error'
-import { agentCliInstallationProblemOf } from '../../agent-cli-installation-error'
+import { argumentProblemOf } from '../../agent-launch/structured-agent-arguments-error'
+import { agentCliInstallationProblemOf } from '../../agent-launch/agent-cli-installation-error'
 import { agentCliInstallationFacts } from '../../../../shared/agent-launch/catalog/agent-cli-installation-problem'
 
 const TYPED_START_REFUSALS = [
   'savedConversationMissing',
+  'claudeBackgroundSessionOwned',
   'notSignedIn',
   'cliMissing',
   'historyTooLarge',
@@ -44,9 +46,13 @@ const TYPED_START_REFUSALS = [
   'historyInOtherAccount',
   'claudeAccountFolderMissing',
   'claudeAccountSetupFailed',
+  'codexSystemHomeMissing',
   'agentCommandNotRunnable',
   'runtimeNotInstalled',
+  'autoPermissionUnavailable',
   'fullAccessAsRoot',
+  'botToolsNeedStatusHooks',
+  'botToolsGatewayOutdated',
   'launchPreparationFailed',
   'conversationOpenInTerminal',
   'conversationOpenElsewhere'
@@ -57,6 +63,13 @@ function typedStartRefusal(
   reason: string | undefined
 ): (typeof TYPED_START_REFUSALS)[number] | undefined {
   return TYPED_START_REFUSALS.find((typed) => typed === reason)
+}
+
+/** Pre-spawn reasons whose start failure is named by the reason itself, not inferred from the class. */
+function namedPreSpawnRefusal(error: unknown): 'codexSystemHomeMissing' | undefined {
+  return isAgentSessionPreSpawnError(error) && error.reason === 'codexSystemHomeMissing'
+    ? error.reason
+    : undefined
 }
 
 /** A failed launch preparation shows the host error behind it in Details; named problems keep their own words. */
@@ -121,6 +134,9 @@ export function startupAcquisitionRefusal(
 
 /** A failed start keeps its typed refusal or observed exit, and the provider diagnostic its Details show. */
 export function providerStartupFailureFact(cause?: unknown): SubmissionRejectionFact {
+  if (providerOutcomeLost(cause)) {
+    return agentSessionFailureFact('hostFault')
+  }
   cause = startupAcquisitionRefusal(cause) ?? cause
   const installation = agentCliInstallationProblemOf(cause)
   if (installation) {
@@ -132,7 +148,7 @@ export function providerStartupFailureFact(cause?: unknown): SubmissionRejection
     })
   }
   const typed = typedStartRefusal(
-    cause instanceof AgentSessionAcquisitionRefusal ? cause.reason : undefined
+    cause instanceof AgentSessionAcquisitionRefusal ? cause.reason : namedPreSpawnRefusal(cause)
   )
   if (typed) {
     return agentSessionFailureFact(typed, {

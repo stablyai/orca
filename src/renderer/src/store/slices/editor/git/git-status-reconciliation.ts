@@ -4,12 +4,13 @@ import type {
   GitStatusEntry,
   GitUpstreamStatus
 } from '../../../../../../shared/git/status/git-status-types'
+import { stagedRenameSource } from '../../../../../../shared/git/status/git-status-staged-rename-source'
 import type { BranchCompareLike, CommitCompareLike, OpenFile } from '../types/open-file'
 import type {
   BranchCompareSnapshot,
   CommitCompareSnapshot,
   OpenConflictMetadata
-} from '../../../../../../shared/editor-tab-view-types'
+} from '../../../../../../shared/editor/views/editor-tab-view-types'
 
 export function getCompareVersion(
   compare: Pick<BranchCompareLike, 'baseOid' | 'headOid' | 'mergeBase'>
@@ -52,13 +53,16 @@ export function toCommitCompareSnapshot(
   }
 }
 
-export function toOpenConflictMetadata(entry: GitStatusEntry): OpenConflictMetadata | undefined {
+// Why: a dirty tab stays editable when its file is deleted on disk; a placeholder would hide the unsaved buffer.
+export function toOpenConflictMetadata(
+  entry: GitStatusEntry,
+  openFile?: Pick<OpenFile, 'isDirty'>
+): OpenConflictMetadata | undefined {
   if (!entry.conflictKind || !entry.conflictStatus || !entry.conflictStatusSource) {
     return undefined
   }
 
-  const hasWorkingTreeFile = entry.status !== 'deleted'
-  return hasWorkingTreeFile
+  return openFile?.isDirty || entry.status !== 'deleted'
     ? {
         kind: 'conflict-editable',
         conflictKind: entry.conflictKind,
@@ -120,7 +124,8 @@ export function areUpstreamStatusesEqual(
     prev.ahead === next.ahead &&
     prev.behind === next.behind &&
     prev.hasConfiguredPushTarget === next.hasConfiguredPushTarget &&
-    prev.behindCommitsArePatchEquivalent === next.behindCommitsArePatchEquivalent
+    prev.behindCommitsArePatchEquivalent === next.behindCommitsArePatchEquivalent &&
+    prev.upstreamOid === next.upstreamOid
   )
 }
 
@@ -159,7 +164,7 @@ export function reconcileOpenFilesForStatus(
       }
       const entry = stagedEntriesByPath.get(file.relativePath)
       if (entry) {
-        const oldPath = entry.status === 'renamed' ? entry.oldPath : undefined
+        const oldPath = stagedRenameSource(entry)
         if (file.branchOldPath !== oldPath) {
           changed = true
           file = { ...file, branchOldPath: oldPath }
@@ -182,10 +187,12 @@ export function reconcileOpenFilesForStatus(
 
     if (!entry || !entry.conflictKind || !entry.conflictStatus || !entry.conflictStatusSource) {
       changed = true
-      return file.conflict.kind === 'conflict-placeholder' ? [] : [{ ...file, conflict: undefined }]
+      return file.conflict.kind === 'conflict-placeholder' && !file.isDirty
+        ? []
+        : [{ ...file, conflict: undefined }]
     }
 
-    const nextConflict = toOpenConflictMetadata(entry)
+    const nextConflict = toOpenConflictMetadata(entry, file)
     if (!nextConflict) {
       return [file]
     }

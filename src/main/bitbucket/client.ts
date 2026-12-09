@@ -1,4 +1,7 @@
-import type { CheckStatus, ProviderCheckSummary } from '../../shared/github/pull-request-types'
+import type {
+  CheckStatus,
+  ProviderCheckSummary
+} from '../../shared/github/pull-requests/pull-request-types'
 import {
   deriveBitbucketBuildStatus,
   summarizeBitbucketBuildStatuses,
@@ -8,6 +11,7 @@ import {
   type RawBitbucketBuildStatus,
   type RawBitbucketPullRequest
 } from './pull-request-mappers'
+import { findOwnedBranchPullRequest } from './branch-pull-request-source'
 import { getBitbucketRepoRef, type BitbucketRepoRef } from './repository-ref'
 import { shouldHideNonOpenReviewOnDefaultBranch } from '../source-control/repo-default-branch'
 import {
@@ -19,13 +23,14 @@ import { authHeaders, getEnvAuthConfig, hasAuth } from './bitbucket-auth-config'
 import { accountNameFromUser, fetchBitbucketUserResult } from './user-request'
 import {
   getStoredBitbucketCredentialError,
-  getStoredBitbucketMetadata,
   hasStoredBitbucketCredential,
-  loadStoredBitbucketSecret
+  loadStoredBitbucketCredential
 } from './credential-store'
 import { resolveBitbucketAuthConfig, storedAuthConfig } from './resolve-auth'
 
 const REQUEST_TIMEOUT_MS = 5000
+// Bounds polling cost for commits with very many statuses.
+const MAX_BUILD_STATUS_PAGES = 5
 const ALL_PULL_REQUEST_STATES = ['OPEN', 'MERGED', 'DECLINED', 'SUPERSEDED'] as const
 
 export type BitbucketAuthStatus = {
@@ -72,7 +77,7 @@ async function requestJson<T>(
   // A stale linked PR may 404 while the branch still has a review.
   notFoundIsNull = false
 ): Promise<T | null> {
-  const config = resolveBitbucketAuthConfig()
+  const config = await resolveBitbucketAuthConfig()
   // Anonymous private-repo 404s must not be mistaken for an absent PR.
   if (!hasAuth(config)) {
     if (throwOnFailure) {
@@ -111,10 +116,6 @@ function encodedRepoPath(repo: BitbucketRepoRef): string {
   return `${encodeURIComponent(repo.workspace)}/${encodeURIComponent(repo.repoSlug)}`
 }
 
-function escapeBitbucketQueryString(value: string): string {
-  return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
-}
-
 function allStateFilter(): string {
   return `(${ALL_PULL_REQUEST_STATES.map((state) => `state = "${state}"`).join(' OR ')})`
 }
@@ -129,17 +130,33 @@ async function getBuildStatus(
   if (!headSha) {
     return { status: 'neutral' }
   }
-  const data = await requestJson<{ values?: RawBitbucketBuildStatus[]; next?: string }>(
-    `/repositories/${encodedRepoPath(repo)}/commit/${encodeURIComponent(headSha)}/statuses/build`,
-    { searchParams: { pagelen: '100' } }
-  )
-  const statuses = data?.values ?? []
-  return {
-    status: deriveBitbucketBuildStatus(statuses),
-    ...(data && Array.isArray(data.values) && !data.next
-      ? { checksSummary: summarizeBitbucketBuildStatuses(statuses) }
-      : {})
+  const path = `/repositories/${encodedRepoPath(repo)}/commit/${encodeURIComponent(headSha)}/statuses`
+  const statuses: RawBitbucketBuildStatus[] = []
+  let searchParams: Record<string, string> = { pagelen: '100' }
+  for (let page = 0; page < MAX_BUILD_STATUS_PAGES; page++) {
+    const data = await requestJson<{ values?: RawBitbucketBuildStatus[]; next?: string }>(path, {
+      searchParams
+    })
+    if (!data || !Array.isArray(data.values)) {
+      break
+    }
+    statuses.push(...data.values)
+    if (!data.next) {
+      return {
+        status: deriveBitbucketBuildStatus(statuses),
+        checksSummary: summarizeBitbucketBuildStatuses(statuses)
+      }
+    }
+    // Reuse only the cursor query so credentials never follow a response-supplied host or path.
+    const next = URL.parse(data.next)
+    if (!next) {
+      break
+    }
+    searchParams = Object.fromEntries(next.searchParams)
   }
+  const status = deriveBitbucketBuildStatus(statuses)
+  // Unread pages may contain failing checks, so a successful prefix is not a green build.
+  return { status: status === 'success' ? 'neutral' : status }
 }
 
 async function normalizePullRequest(
@@ -163,12 +180,11 @@ export async function getBitbucketAuthStatus(): Promise<BitbucketAuthStatus> {
       account: result.ok ? accountNameFromUser(result.user) : null
     }
   }
-  const metadata = getStoredBitbucketMetadata()
-  if (metadata && hasStoredBitbucketCredential()) {
+  const { metadata, secret: cached } = await loadStoredBitbucketCredential()
+  if (metadata && (await hasStoredBitbucketCredential())) {
     if (getStoredBitbucketCredentialError()) {
       return { configured: true, authenticated: false, account: metadata.account }
     }
-    const cached = loadStoredBitbucketSecret()
     if (!cached) {
       return { configured: true, authenticated: true, account: metadata.account }
     }
@@ -215,11 +231,8 @@ export async function getBitbucketPullRequestForBranch(
     return null
   }
 
-  const repo = await getBitbucketRepoRef(
-    repoPath,
-    connectionId,
-    getHostedReviewLocalGitOptions(options)
-  )
+  const localGitOptions = getHostedReviewLocalGitOptions(options)
+  const repo = await getBitbucketRepoRef(repoPath, connectionId, localGitOptions)
   if (!repo) {
     return null
   }
@@ -237,23 +250,28 @@ export async function getBitbucketPullRequestForBranch(
   }
 
   if (branchName) {
-    const query = [
-      `source.branch.name = "${escapeBitbucketQueryString(branchName)}"`,
-      allStateFilter()
-    ].join(' AND ')
-    const list = await requestJson<{ values?: RawBitbucketPullRequest[] }>(
-      `/repositories/${encodedRepoPath(repo)}/pullrequests`,
-      {
-        searchParams: {
-          pagelen: '1',
-          sort: '-updated_on',
-          q: query,
-          state: ALL_PULL_REQUEST_STATES
-        }
-      },
-      throwOnFailure
-    )
-    const raw = list?.values?.[0]
+    const readNewest = async (sourceFilters: readonly string[], pageLength: number) => {
+      const query = [...sourceFilters, allStateFilter()].join(' AND ')
+      const list = await requestJson<{ values?: RawBitbucketPullRequest[] }>(
+        `/repositories/${encodedRepoPath(repo)}/pullrequests`,
+        {
+          searchParams: {
+            pagelen: String(pageLength),
+            sort: '-updated_on',
+            q: query,
+            state: ALL_PULL_REQUEST_STATES
+          }
+        },
+        throwOnFailure
+      )
+      return list?.values ?? []
+    }
+    const raw = await findOwnedBranchPullRequest(readNewest, {
+      repoPath,
+      branchName,
+      connectionId,
+      localGitOptions
+    })
     if (raw) {
       const state = mapBitbucketPullRequestState(raw.state)
       // Exclude implicit merged matches so they cannot block a new PR on the branch.
@@ -265,7 +283,7 @@ export async function getBitbucketPullRequestForBranch(
         branchName,
         repoPath,
         connectionId,
-        localGitOptions: getHostedReviewLocalGitOptions(options)
+        localGitOptions
       })
       if (!isMergedImplicitMatch && !hideOnDefaultBranch) {
         return normalizePullRequest(repo, raw)

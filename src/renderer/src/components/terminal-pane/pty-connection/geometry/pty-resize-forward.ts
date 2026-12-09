@@ -1,6 +1,6 @@
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { safeFitAndThen } from '@/lib/pane-manager/pane-fit'
-import { getFitOverrideForPty } from '@/lib/pane-manager/mobile-fit-overrides'
+import { safeFitAndThen } from '@/lib/pane-manager/terminal-fit/pane-fit'
+import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 import { isPtyLocked } from '@/lib/pane-manager/mobile-driver-state'
 import { getAppliedSizeReadE2eDelayMs } from './pty-applied-size-read-e2e-delay'
 import { createPtySizeReassertion } from '../../viewport/pty-size-reassertion'
@@ -8,7 +8,7 @@ import {
   PANE_PTY_RESIZE_HOLD_FLUSH_EVENT,
   queuePanePtyResizeIfHeld,
   type PanePtyResizeHoldFlushDetail
-} from '@/lib/pane-manager/pane-pty-resize-hold'
+} from '@/lib/pane-manager/pane-layout/pane-pty-resize-hold'
 import { installForegroundGridDriftProbe } from './foreground-grid-drift-probe'
 import { initializePaneGeometry, readPaneSize } from './read-pane-size'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
@@ -88,8 +88,10 @@ export function installPtyResizeForward(session: ConnectPanePtySession): void {
   // Capture only generation and PTY ID here; a deferred reveal closure inside reattach would retain its entire multi-MB payload while hidden.
   session.createReattachGridPush = (
     attemptGeneration: number,
-    reattachPtyId: string
+    reattachPtyId: string,
+    options?: { paintedSnapshotDimensions?: { cols: number; rows: number } | null }
   ): { shouldContinue: () => boolean; continuation: () => void } => {
+    const paintedSnapshotDimensions = options?.paintedSnapshotDimensions ?? null
     const isCurrent = (): boolean =>
       !session.disposed &&
       attemptGeneration === session.transportStreamGeneration &&
@@ -106,11 +108,18 @@ export function installPtyResizeForward(session: ConnectPanePtySession): void {
         }
         const reattachCols = session.pane.terminal.cols
         const reattachRows = session.pane.terminal.rows
-        if (reattachCols > 0 && reattachRows > 0) {
-          session.transport.resize(reattachCols, reattachRows)
-        }
-        if (!isRemoteRuntimePtyId(reattachPtyId)) {
-          window.api.pty.signal(reattachPtyId, 'SIGWINCH')
+        // Skip redundant same-size resize/SIGWINCH when a full host snapshot already painted this exact grid.
+        const snapshotMatchesReattachGrid =
+          paintedSnapshotDimensions !== null &&
+          paintedSnapshotDimensions.cols === reattachCols &&
+          paintedSnapshotDimensions.rows === reattachRows
+        if (!snapshotMatchesReattachGrid) {
+          if (reattachCols > 0 && reattachRows > 0) {
+            session.transport.resize(reattachCols, reattachRows)
+          }
+          if (!isRemoteRuntimePtyId(reattachPtyId)) {
+            window.api.pty.signal(reattachPtyId, 'SIGWINCH')
+          }
         }
         if (session.deps.isVisibleRef.current) {
           session.ptySizeReassertion.request({ fit: false })

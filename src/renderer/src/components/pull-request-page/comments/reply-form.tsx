@@ -4,13 +4,14 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { cn } from '@/lib/utils'
-import { isScreenSubmitShortcut } from '@/lib/screen-submit-shortcut'
+import { cn } from '@/lib/class-names'
+import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import {
   getCommentBodySubmitState,
   hasBoundedCommentBodyText
-} from '@/lib/comment-body-submit-state'
+} from '@/lib/source-control/review/comments/comment-body-submit-state'
 import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import type { MentionOption } from '../page-types'
 import { MentionTextarea } from '../mentions/textarea'
 
@@ -29,6 +30,7 @@ export function CommentReplyForm({
   onCancel: () => void
   onSubmit: (body: string) => Promise<boolean>
 }): React.JSX.Element {
+  const t = useTranslate()
   const images = useGitHubImagePending()
   const [body, setBody] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -59,8 +61,9 @@ export function CommentReplyForm({
       if (!mountedRef.current) {
         return
       }
-      if (ok) {
-        setBody('')
+      // Keep the form open when it holds text typed after the send.
+      if (ok && textareaRef.current?.value === body) {
+        onCancel()
       }
     } catch (error) {
       if (mountedRef.current) {
@@ -75,7 +78,7 @@ export function CommentReplyForm({
         setSubmitting(false)
       }
     }
-  }, [body, images.pendingRef, mountedRef, onSubmit, submitting])
+  }, [body, images.pendingRef, mountedRef, onCancel, onSubmit, submitting])
   const canSubmitReply = hasBoundedCommentBodyText(body)
 
   return (
@@ -107,7 +110,7 @@ export function CommentReplyForm({
       />
       <div className="mt-2 flex justify-end gap-2">
         <Button variant="ghost" size="sm" onClick={onCancel}>
-          {translate('auto.components.PullRequestPage.6591b1fa82', 'Cancel')}
+          {t('auto.components.PullRequestPage.6591b1fa82', 'Cancel')}
         </Button>
         <Button
           size="sm"
@@ -115,8 +118,8 @@ export function CommentReplyForm({
           onClick={() => void submit()}
         >
           {submitting
-            ? translate('auto.components.PullRequestPage.894cfd884b', 'Posting…')
-            : translate('auto.components.PullRequestPage.f119e5f5ef', 'Reply')}
+            ? t('auto.components.PullRequestPage.894cfd884b', 'Posting…')
+            : t('auto.components.PullRequestPage.f119e5f5ef', 'Reply')}
         </Button>
       </div>
     </div>

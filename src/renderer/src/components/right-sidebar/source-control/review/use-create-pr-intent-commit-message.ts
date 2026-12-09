@@ -1,5 +1,4 @@
-import { getCommitMessageModelDiscoveryHostKeyForScope } from '../../../../../../shared/source-control/ai/generation/commit-message-host-key'
-import { getRuntimeGitScope } from '@/runtime/source-control/git/runtime-git-client-context'
+import { getRuntimeGitRepoDiscoveryHostKey } from '@/runtime/source-control/git/runtime-git-client-context'
 import { resolveSourceControlAiForOperation } from '../../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
 import { useCallback } from 'react'
 import { operationGitContext } from '../listing/operation-target'
@@ -11,6 +10,7 @@ import { hasConfiguredCommitMessageGenerationDefaults } from '../ai/text-generat
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
 import type { SourceControlWorktreeOperationState } from '../panel/use-worktree-operation-state'
 import type { SourceControlCreatePrIntentTarget } from './use-create-pr-intent-target'
+import { runWithFinally } from '@/lib/run-with-finally'
 
 /** Pin generation to the run token’s worktree so navigation cannot retarget it. */
 export function useSourceControlCreatePrIntentCommitMessage({
@@ -37,8 +37,10 @@ export function useSourceControlCreatePrIntentCommitMessage({
             settings,
             repo: activeRepo,
             operation: 'commitMessage',
-            discoveryHostKey: getCommitMessageModelDiscoveryHostKeyForScope(
-              getRuntimeGitScope(target.target ?? { kind: 'local' }, target.connectionId)
+            discoveryHostKey: getRuntimeGitRepoDiscoveryHostKey(
+              target.target ?? { kind: 'local' },
+              activeRepo,
+              target.connectionId
             )
           })
         : null
@@ -58,31 +60,36 @@ export function useSourceControlCreatePrIntentCommitMessage({
         return { ok: false, reason: 'failed' }
       }
       operationStore.setState({ generateInFlight: true, generateError: null })
-      try {
-        const result = await generateRuntimeCommitMessage(
-          operationGitContext(target, useAppStore.getState().settings),
-          {
-            sourceControlAiResolvedParams: resolvedCommitMessageAi.value.params
+      return runWithFinally(
+        async () => {
+          try {
+            const result = await generateRuntimeCommitMessage(
+              operationGitContext(target, useAppStore.getState().settings),
+              {
+                sourceControlAiResolvedParams: resolvedCommitMessageAi.value.params
+              }
+            )
+            if (!result.success) {
+              if (!result.canceled) {
+                operationStore.setState({ generateError: result.error })
+              }
+              return { ok: false, reason: result.canceled ? 'canceled' : 'failed' }
+            }
+            useAppStore.getState().recordFeatureInteraction('ai-commit-generation')
+            operationStore.setState({ generateError: null })
+            return { ok: true, message: result.message }
+          } catch (error) {
+            operationStore.setState({
+              generateError:
+                error instanceof Error ? error.message : 'Failed to generate commit message'
+            })
+            return { ok: false, reason: 'failed' }
           }
-        )
-        if (!result.success) {
-          if (!result.canceled) {
-            operationStore.setState({ generateError: result.error })
-          }
-          return { ok: false, reason: result.canceled ? 'canceled' : 'failed' }
+        },
+        () => {
+          operationStore.setState({ generateInFlight: false })
         }
-        useAppStore.getState().recordFeatureInteraction('ai-commit-generation')
-        operationStore.setState({ generateError: null })
-        return { ok: true, message: result.message }
-      } catch (error) {
-        operationStore.setState({
-          generateError:
-            error instanceof Error ? error.message : 'Failed to generate commit message'
-        })
-        return { ok: false, reason: 'failed' }
-      } finally {
-        operationStore.setState({ generateInFlight: false })
-      }
+      )
     },
     [activeRepo, getCreatePrIntentOperationTarget, operationStore]
   )

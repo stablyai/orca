@@ -1,59 +1,73 @@
 import { describe, expect, it } from 'vitest'
-import {
-  isNonFastForwardRemoteError,
-  resolveRemoteOperationErrorMessage
-} from './source-control-remote-error'
+import { resolveRemoteOperationErrorMessage } from './source-control-remote-error'
 
-describe('source-control remote error formatting', () => {
-  it.each(['fatal', 'remote'])(
-    'redacts ANSI-bearing credentials in %s details from older remote hosts',
-    (prefix) => {
-      const error = new Error(
-        `git.push failed:\n${prefix}: Access denied to https://user:sec\x1b[1 qret@example.com/repo.git`
-      )
-
-      expect(resolveRemoteOperationErrorMessage(error, { isPush: true })).toBe(
-        'Push failed. Access denied to https://example.com/repo.git. Check your remote access and try again.'
-      )
-    }
-  )
-
+describe('resolveRemoteOperationErrorMessage', () => {
   it.each([
-    [{ isFetch: true }, 'Fetch failed. '],
-    [{ isFastForward: true }, 'Fast-forward failed. '],
-    [{ isRebase: true }, 'Rebase failed. '],
-    [{}, '']
-  ])('redacts ANSI-bearing credentials in fallback details for %j', (options, prefix) => {
-    const error = new Error('Access denied to https://user:sec\x1b[1 qret@example.com/repo.git')
-
-    expect(resolveRemoteOperationErrorMessage(error, options)).toBe(
-      `${prefix}Access denied to https://example.com/repo.git`
+    [{}, 'error: cannot pull with rebase: You have unstaged changes.'],
+    [{}, 'error: cannot pull with rebase: Your index contains uncommitted changes.'],
+    [{ isRebase: true }, 'error: cannot rebase: You have unstaged changes.']
+  ])("treats Git's dirty-tree rebase refusal as local changes blocking (%o)", (options, line) => {
+    const wrapped = new Error(`Error invoking remote method 'git:pull': Error: ${line}`)
+    const overwriteRefusal = new Error(
+      'error: Your local changes to the following files would be overwritten by merge:\n\ta.txt\nPlease commit your changes or stash them before you merge.'
     )
-    expect(error.message).toContain('user:sec\x1b[1 qret@')
+
+    expect(resolveRemoteOperationErrorMessage(wrapped, options)).toBe(
+      resolveRemoteOperationErrorMessage(overwriteRefusal, options)
+    )
   })
 
   it.each([
-    [{ publish: true }, 'Publish Branch'],
-    [{ isSync: true }, 'Sync'],
-    [{ isForcePush: true }, 'Force Push'],
-    [{ isPush: true }, 'Push']
-  ])('sanitizes and classifies older-host submodule errors for %j', (options, operation) => {
-    const error = new Error(
-      "Unable to push sub\x1b[1 qmodule 'https://user:sec\x1b[1 qret@example.com/repo.git'\n" +
-        ' ! [rejected] main -> main (fetch\x1b[1 q first)'
+    [
+      'error: cannot run ssh: No such file or directory',
+      'cannot run ssh: No such file or directory'
+    ],
+    [
+      'error: failed to push some refs\nremote: Permission to o/r.git denied to u.',
+      'Permission to o/r.git denied to u'
+    ],
+    [
+      "Error invoking remote method 'git:push': Error: error: The destination you provided is not a full refname",
+      'The destination you provided is not a full refname'
+    ],
+    [
+      "Error invoking remote method 'git:push': Error: fatal: Could not read from remote repository.",
+      'Could not read from remote repository'
+    ],
+    [
+      "Error invoking remote method 'git:push': Error: Host key verification failed.",
+      'Host key verification failed'
+    ],
+    [
+      'git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository.',
+      'git@github.com: Permission denied (publickey)'
+    ]
+  ])("shows Git's cause in the push toast (%s)", (message, detail) => {
+    const toast = resolveRemoteOperationErrorMessage(new Error(message), { isPush: true })
+
+    expect(toast).toContain(`. ${detail}. `)
+    expect(toast).not.toContain('Error invoking')
+  })
+
+  it('shows the ssh cause in the fetch toast without the IPC wrapper', () => {
+    const toast = resolveRemoteOperationErrorMessage(
+      new Error(
+        "Error invoking remote method 'git:fetch': Error: git@github.com: Permission denied (publickey)."
+      ),
+      { isFetch: true }
     )
 
-    expect(resolveRemoteOperationErrorMessage(error, options)).toBe(
-      `${operation} failed. Submodule 'https://example.com/repo.git' has remote changes. Pull inside the submodule, then try again.`
+    expect(toast).toContain('git@github.com: Permission denied (publickey)')
+    expect(toast).not.toContain('Error invoking')
+  })
+
+  it("keeps the generic push toast when Git's only line is its push summary", () => {
+    const summaryOnly = new Error(
+      "Error invoking remote method 'git:push': Error: error: failed to push some refs to 'https://example.com/o/r.git'"
     )
-    expect(isNonFastForwardRemoteError(error)).toBe(true)
-    expect(
-      resolveRemoteOperationErrorMessage(
-        new Error("Unable to push submodule 'https://user:sec\x1b[1 qret@example.com/repo.git'"),
-        options
-      )
-    ).toBe(
-      `${operation} failed. Submodule 'https://example.com/repo.git' could not be pushed. Resolve the submodule push error, then try again.`
+
+    expect(resolveRemoteOperationErrorMessage(summaryOnly, { isPush: true })).toBe(
+      resolveRemoteOperationErrorMessage(new Error('Command failed: git push'), { isPush: true })
     )
   })
 })

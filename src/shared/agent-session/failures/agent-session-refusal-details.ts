@@ -1,6 +1,6 @@
 // Codes span situations with different next steps (cleared chat versus busy command). Name only a listed reason; otherwise omit it for the code fallback, as older hosts do.
 
-import type { AgentSessionAccountKind } from '../agent-session-availability'
+import type { AgentSessionAccountKind } from './agent-session-availability'
 import type { AgentJournalResolution } from '../journal/agent-session-journal-types'
 import {
   readAgentCliInstallationProblem,
@@ -9,12 +9,12 @@ import {
 import {
   readCodexInstallationProblem,
   type CodexInstallationProblem
-} from '../../codex-cli-installation'
+} from '../../agent-launch/startup/codex-cli-installation'
 import {
   readAgentSessionArgumentProblem,
   type AgentSessionArgumentProblem
-} from '../agent-session-argument-problem'
-import type { AgentSessionRewindReason } from '../lifecycle/agent-session-rewind'
+} from './agent-session-argument-problem'
+import type { AgentSessionRewindReason } from '../lifecycle/rewind/agent-session-rewind-reasons'
 import { readAgentSessionLegacyRefusalFacts } from './agent-session-legacy-refusal-fields'
 import {
   readAgentSessionExpiredAttachments,
@@ -63,12 +63,19 @@ export const AGENT_SESSION_REFUSAL_REASONS = {
     /** The agent that raised the prompt has ended, so nothing can take its answer. */
     'promptOwnerEnded',
     'optionRejected',
+    /** A pick to an agent with no approval modes, from a chat that asks before the agent acts. */
+    'pickDropsApprovals',
+    /** A pick to an agent this host cannot run. */
+    'pickUnavailable',
     // The provider
     'providerStarting',
     'goalsUnsupported',
+    /** The agent's own config turns goals off, as Codex's `[features] goals = false`. */
+    'goalsDisabled',
     'providerRejected',
     'providerStartFailed',
     'savedConversationMissing',
+    'claudeBackgroundSessionOwned',
     'notSignedIn',
     /** The agent's CLI is not installed on the host that would run it. */
     'cliMissing',
@@ -86,12 +93,20 @@ export const AGENT_SESSION_REFUSAL_REASONS = {
     'claudeAccountFolderMissing',
     /** The selected Claude account's folder could not be set up. */
     'claudeAccountSetupFailed',
+    /** Codex's System Default ~/.codex was missing when a shared server would start in it. */
+    'codexSystemHomeMissing',
     /** Settings → Agents → Command names no program this host can run. */
     'agentCommandNotRunnable',
     /** The runtime Orca installs for the agent is not installed on this host. */
     'runtimeNotInstalled',
+    /** AGY's permission list for this host or account omits the requested Auto mode. */
+    'autoPermissionUnavailable',
     /** The agent refuses Full access while it runs as root. */
     'fullAccessAsRoot',
+    /** A bot's tools would run without its limits: Orca's plugin for the agent is off. */
+    'botToolsNeedStatusHooks',
+    /** A bot's tools would run without its limits: the agent's shared process kept an older plugin. */
+    'botToolsGatewayOutdated',
     /** Orca's launch preparation on the host failed before any agent process was spawned. */
     'launchPreparationFailed',
     /** A terminal may still be writing the chat's conversation, so its agent did not start. */
@@ -150,6 +165,8 @@ export const AGENT_SESSION_REFUSAL_REASONS = {
     'journalCorrupt',
     /** Any other failed open, which can clear. */
     'journalUnavailable',
+    /** The disk refused the chat's write; it opens once space is freed. */
+    'journalStorageFull',
     /** A newer Orca wrote the journal, or this chat's rows; only an update writes past it. */
     'journalWrittenByNewerOrca'
   ],
@@ -191,8 +208,10 @@ type AgentSessionRefusalFactsByCode = {
   agent_session_operation_invalid: RewindFacts & {
     account?: AgentSessionAccountKind
     argumentProblem?: AgentSessionArgumentProblem
-    /** The chat's agent a `stopFailed` Stop could not stop. */
+    /** The chat's agent a `stopFailed` Stop could not stop, or stayed on when `pickUnavailable` refused a switch. */
     agent?: TuiAgent
+    /** The picked agent `pickUnavailable` could not switch to. */
+    targetAgent?: TuiAgent
     agentInstallation?: AgentCliInstallationProblem
     /** Codex's binary problem as builds before `agentInstallation` send and read it. */
     codexInstallation?: CodexInstallationProblem
@@ -209,12 +228,19 @@ type AgentSessionRefusalFactsByCode = {
   agent_session_ownership_unknown: ConversationOwnerFacts
   agent_session_conflict: ConversationOwnerFacts
   execution_owner_reconciling: NoFacts
-  agent_session_identity_required: NoFacts
+  agent_session_identity_required: {
+    /** On `transcriptUnreadable`: the conversation ran in another folder, so no retry opens it here.
+     *  A fact, not a reason, so released clients still read the refusal as before. */
+    otherFolder?: true
+  }
   agent_session_operation_conflict: NoFacts
   agent_session_operation_expired: NoFacts
   agent_session_operation_capacity: NoFacts
   agent_session_journal_unreadable: NoFacts
-  structured_agent_session_unsupported: NoFacts
+  structured_agent_session_unsupported: {
+    /** On `hostUnsupported`: the installed release is older than chats need. Older clients drop it. */
+    agentInstallation?: AgentCliInstallationProblem
+  }
   agent_session_owner_restart_failed: NoFacts
 }
 
@@ -270,7 +296,7 @@ export function readAgentSessionRefusalDetails<C extends AgentSessionWireRefusal
       ? readAgentSessionArgumentProblem(value.argumentProblem)
       : undefined
   const agentInstallation =
-    code === 'agent_session_operation_invalid'
+    code === 'agent_session_operation_invalid' || code === 'structured_agent_session_unsupported'
       ? readAgentCliInstallationProblem(value.agentInstallation)
       : undefined
   const codexInstallation =
@@ -302,13 +328,23 @@ export function readAgentSessionRefusalDetails<C extends AgentSessionWireRefusal
       : {}),
     ...(argumentProblem ? { argumentProblem } : {}),
     ...(code === 'agent_session_operation_invalid' &&
-    value.reason === 'stopFailed' &&
+    (value.reason === 'stopFailed' || value.reason === 'pickUnavailable') &&
     isNamedAgent(value.agent)
       ? { agent: value.agent }
       : {}),
+    ...(code === 'agent_session_operation_invalid' &&
+    value.reason === 'pickUnavailable' &&
+    isNamedAgent(value.targetAgent)
+      ? { targetAgent: value.targetAgent }
+      : {}),
     ...(agentInstallation ? { agentInstallation } : {}),
     ...(codexInstallation ? { codexInstallation } : {}),
-    ...(expiredAttachments ? { expiredAttachments } : {})
+    ...(expiredAttachments ? { expiredAttachments } : {}),
+    ...(code === 'agent_session_identity_required' &&
+    value.reason === 'transcriptUnreadable' &&
+    value.otherFolder === true
+      ? { otherFolder: true }
+      : {})
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reason was checked against `code`'s list and only the facts `code` lists (plus the verdict every code may carry) were kept.
   return Object.keys(read).length > 0 ? (read as AgentSessionRefusalDetails<C>) : undefined

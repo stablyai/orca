@@ -1,22 +1,24 @@
-import '../../../agent-hooks/installer-utils'
-import { readHooksJson } from '../../../agent-hooks/hooks-json-read'
+import { readHooksJson } from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import { CODEX_EVENT_NAME_BY_LABEL } from '../../hooks/definitions/codex-hook-identity'
 import {
   readHookTrustBlocks,
   readHookTrustEntries,
-  readHookTrustKeySpellings,
+  readHookTrustSnapshot,
   restoreHookTrustBlocks,
   upsertHookTrustEntries,
+  type CodexHookTrustSnapshot,
   type CodexTrustEntry
 } from '../toml/config-toml-trust'
 import { computeCodexTrustKey as computeTrustKey } from '../identity/codex-trust-identity'
 
 export function findMissingCodexHookApprovals(
   approvals: readonly CodexTrustEntry[],
-  tomlPath: string
+  tomlOrSnapshot: string | CodexHookTrustSnapshot
 ): CodexTrustEntry[] {
-  const trustStates = readHookTrustEntries(tomlPath)
-  const spelled = readHookTrustKeySpellings(tomlPath)
+  const snapshot =
+    typeof tomlOrSnapshot === 'string' ? readHookTrustSnapshot(tomlOrSnapshot) : tomlOrSnapshot
+  const trustStates = snapshot.entries()
+  const spelled = snapshot.spellings()
   return approvals.filter((entry) => {
     const key = computeTrustKey(entry)
     const state = trustStates.get(key)

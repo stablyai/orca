@@ -1,12 +1,19 @@
 import { getStoredRepoExecutionHostId } from '../../../workspaces/execution-host/repo-execution-host'
-import type { BranchPrefixStrategy } from '../../../../shared/ui-chrome-types'
-import type { Repo } from '../../../../shared/repo-types'
+import type { BranchPrefixStrategy } from '../../../../shared/ui-chrome/ui-chrome-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import { getPRForBranch } from '../../../github/client/lookup/get-pr-for-branch'
-import type { GitAdmissionTier } from '../../../../shared/rpc-contract/git-admission-tier-params'
+import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
-import { foldGitRefNameCase } from '../../../git/repo-branch-conflict'
+import {
+  foldGitRefNameCase,
+  getBranchConflictKind,
+  getBranchConflictKindStrict,
+  resolveBranchConflictOrFlatten,
+  type BranchConflictKind
+} from '../../../git/refs/resolution/repo-branch-conflict'
+import { exactNameBranchConflict } from '../../../workspaces/creation/worktree-create-exact-name'
 import { listWorktrees } from '../../../git/worktrees/catalog/worktree-scan-cache'
-import { computeValidatedBranchName } from '../../../ipc/worktree-branch-name'
+import { computeValidatedBranchName } from '../../../ipc/worktrees/creation/worktree-branch-name'
 import { getHostedReviewForBranch } from '../../../source-control/hosted-review'
 import {
   getSelectedReviewBranch,
@@ -96,12 +103,15 @@ export async function canCheckoutExistingLocalBranch(
   }
   const worktrees = await listWorktrees(repoPath, gitOptions)
   let busy = worktrees.find((worktree) => normalizeLocalBranchName(worktree.branch) === branchName)
-  if (explicitReuse && !busy) {
+  if (!busy) {
+    // Why: macOS Git resolves case and NFC/NFD aliases to one stored ref; Linux keeps them distinct.
+    // Explicit reuse already verified that the requested spelling is stored exactly.
     for (const worktree of worktrees) {
       const checkedOutBranch = normalizeLocalBranchName(worktree.branch)
       if (
         foldGitRefNameCase(checkedOutBranch) === foldGitRefNameCase(branchName) &&
-        !(await hasExactBranchRef(checkedOutBranch))
+        ((!explicitReuse && !(await hasExactBranchRef(branchName))) ||
+          !(await hasExactBranchRef(checkedOutBranch)))
       ) {
         busy = worktree
         break
@@ -114,6 +124,60 @@ export async function canCheckoutExistingLocalBranch(
     )
   }
   return !busy
+}
+
+export async function resolveCandidateBranchConflict(args: {
+  repoPath: string
+  branchName: string
+  baseBranch: string
+  exactName: boolean
+  preferExistingBranch: boolean
+  allowImplicitReuse: boolean
+  gitOptions: { wslDistro?: string; admissionTier?: GitAdmissionTier }
+}): Promise<{
+  branchName: string
+  conflict: BranchConflictKind | null
+  checkoutExistingBranch: boolean
+}> {
+  let checkoutExistingBranch = false
+  const tryExistingBranch = async (candidateBranch: string): Promise<boolean> => {
+    checkoutExistingBranch = await canCheckoutExistingLocalBranch(
+      args.repoPath,
+      candidateBranch,
+      args.baseBranch,
+      args.gitOptions
+    )
+    return checkoutExistingBranch
+  }
+  checkoutExistingBranch =
+    args.allowImplicitReuse &&
+    args.preferExistingBranch &&
+    (await tryExistingBranch(args.branchName))
+  if (args.exactName) {
+    const conflict = exactNameBranchConflict(
+      await getBranchConflictKindStrict(args.repoPath, args.branchName, undefined, args.gitOptions),
+      args.branchName
+    )
+    return { branchName: args.branchName, conflict, checkoutExistingBranch }
+  }
+  if (checkoutExistingBranch) {
+    return { branchName: args.branchName, conflict: null, checkoutExistingBranch }
+  }
+  const resolved = await resolveBranchConflictOrFlatten({
+    branchName: args.branchName,
+    checkConflict: (candidateBranch) =>
+      getBranchConflictKind(
+        args.repoPath,
+        candidateBranch,
+        args.allowImplicitReuse ? args.baseBranch : undefined,
+        args.gitOptions,
+        args.allowImplicitReuse &&
+          (!args.preferExistingBranch || candidateBranch !== args.branchName)
+          ? () => tryExistingBranch(candidateBranch)
+          : undefined
+      )
+  })
+  return { ...resolved, checkoutExistingBranch }
 }
 
 export function getLocalGitHubPrForBranch(

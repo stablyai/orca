@@ -1,15 +1,16 @@
 import http from 'node:http'
 import https from 'node:https'
 import { extractHtmlTitle, findIconHref } from '../network/page-metadata/html-head-tags'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import {
   LOOPBACK_LOCALHOST_HOSTS,
   connectableLoopbackHost,
   normalizeLocalhostHostname
-} from '../../shared/localhost-worktree-labels'
+} from '../../shared/workspace/ports/localhost-worktree-labels'
 import type {
   WorkspacePortPageProbeRequest,
   WorkspacePortPageProbeResult
-} from '../../shared/workspace-ports'
+} from '../../shared/workspace/ports/workspace-ports'
 
 const PROBE_TIMEOUT_MS = 1500
 const MAX_PAGE_BYTES = 256 * 1024
@@ -53,9 +54,10 @@ export async function probeWorkspacePortPage(
       return NOT_PAGE
     }
     const html = response.body.toString('utf8')
+    const title = extractHtmlTitle(html)
     return {
       kind: 'page',
-      title: extractHtmlTitle(html)?.slice(0, 120) ?? null,
+      title: title === null ? null : sliceAtCodeUnitLimit(title, 120),
       faviconDataUrl: await fetchFaviconDataUrl(html, url)
     }
   }

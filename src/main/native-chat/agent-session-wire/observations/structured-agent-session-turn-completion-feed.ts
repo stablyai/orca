@@ -1,35 +1,30 @@
 // Derive attention edges on the host so background chats work without a renderer reader.
 // Completion and prompt events are live-only; late subscribers receive no replay.
 
+import { chatTurnRunning } from './chat-turn-running'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type {
-  AgentSessionTurnCompletion,
-  AgentSessionTurnCompletionEvent
-} from '../../../../shared/agent-session/view/agent-session-turn-completion-wire'
-import type {
-  AgentSessionAttentionEdge,
-  StructuredAttentionState
-} from '../../../../shared/agent-session/agent-session-attention'
-import {
-  foldAgentLeadStatus,
-  heldTurnCountsAsFinished
-} from '../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
-import {
-  agentChildWorkLiveness,
-  type AgentChildWorkLivenessCandidate
-} from '../../../../shared/agent-status/child-work/agent-status-child-work-liveness'
+import type { AgentSessionTurnCompletion } from '../../../../shared/agent-session/view/agent-session-turn-completion-wire'
+import type { AgentSessionAttentionEdge } from '../../../../shared/agent-session/view/agent-session-attention'
+import type { AgentChildWorkLivenessCandidate } from '../../../../shared/agent-status/child-work/agent-status-child-work-liveness'
 import type { StructuredAgentSessionLatestRequest } from '../../../../shared/agent-session/requests/structured-agent-session-latest-request'
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
-import type { StructuredAgentSessionStatusState } from './structured-agent-session-status-journal-projection'
-
-export type StructuredAgentSessionTurnCompletionSubscriber = {
-  id: string
-  emit: (event: AgentSessionTurnCompletionEvent) => void
-  /** Older clients misread prompt arms, so delivery requires opt-in. */
-  includePrompts?: boolean
-  /** In-process reconciliation on restore and prompt removal. */
-  onState?: (state: StructuredAttentionState) => void
-}
+import type { TurnCompletionAudience } from './structured-agent-session-turn-completion-audience'
+import {
+  TurnCompletionSubscriberRegistry,
+  type StructuredAgentSessionTurnCompletionSubscriber
+} from './structured-agent-session-turn-completion-subscribers'
+export type { StructuredAgentSessionTurnCompletionSubscriber }
+import { structuredAgentSessionTurnHold } from './structured-agent-session-turn-hold'
+import {
+  onlyQuestions,
+  PromptHoldGate,
+  type SessionPromptHolds
+} from './structured-agent-session-prompt-hold'
+import type { HostUsageLimitCut } from '../recovery/structured-agent-session-usage-limit-chain'
+import type {
+  StructuredAgentSessionStatusState,
+  StructuredAgentSessionJournalProjection
+} from './structured-agent-session-status-journal-projection'
 
 type CompletionFeedCursor = { epoch: string; sequence: number }
 
@@ -45,8 +40,15 @@ export type StructuredAgentSessionTurnCompletionFeedDeps = {
   readStatusState: (
     sessionId: string,
     journal?: AgentSessionJournal
-  ) => StructuredAgentSessionStatusState | null
+  ) => Promise<StructuredAgentSessionStatusState | null>
   readChildWork: (sessionId: string) => readonly AgentChildWorkLivenessCandidate[] | undefined
+  /** The person's Skip on the chat's async questions, saved on its record. */
+  readAsyncQuestionsSkippedThrough?: (sessionId: string) => string | undefined
+  /** True while an automatic account switch may take over this usage-limit cut. */
+  switchHoldsEnd?: (
+    sessionId: string,
+    cut: HostUsageLimitCut | null | undefined
+  ) => boolean | 'pending' | 'moved'
 }
 
 type RequestMark = Pick<StructuredAgentSessionLatestRequest, 'kind' | 'id'>
@@ -54,30 +56,40 @@ type RequestMark = Pick<StructuredAgentSessionLatestRequest, 'kind' | 'id'>
 /** Missing baseline makes first observation silent; settled/prompts track already-accounted edges. */
 type SessionBaseline = CompletionFeedCursor & {
   settled: RequestMark | null
+  // The end running workers hold, and the subscribers already told it.
+  held: (RequestMark & { heard: Set<string> }) | null
   prompts: ReadonlySet<string>
+  asksOnlyQuestions: boolean
+  latestState: StructuredAgentSessionStatusState
+  promptHolds: SessionPromptHolds
 }
+
+const sameMark = (a: RequestMark | null, b: RequestMark) => a?.kind === b.kind && a.id === b.id
 
 function settledMark(request: StructuredAgentSessionLatestRequest | null): RequestMark | null {
   return request && request.turnState !== 'running' ? { kind: request.kind, id: request.id } : null
 }
 
 export class StructuredAgentSessionTurnCompletionFeed {
-  private readonly subscribers = new Map<string, StructuredAgentSessionTurnCompletionSubscriber>()
+  private readonly subscribers = new TurnCompletionSubscriberRegistry()
   private readonly baselines = new Map<string, SessionBaseline>()
+  private readonly promptHoldGate = new PromptHoldGate()
 
   constructor(private readonly deps: StructuredAgentSessionTurnCompletionFeedDeps) {}
 
   subscribe(subscriber: StructuredAgentSessionTurnCompletionSubscriber): () => void {
-    this.subscribers.set(subscriber.id, subscriber)
+    this.subscribers.add(subscriber)
+    subscriber.readsState?.(async (id) =>
+      this.deps.sessions.has(id) ? this.deps.readStatusState(id) : null
+    )
     return () => this.unsubscribe(subscriber.id)
   }
 
   unsubscribe(id: string): void {
-    const subscriber = this.subscribers.get(id)
+    const subscriber = this.subscribers.remove(id)
     if (!subscriber) {
       return
     }
-    this.subscribers.delete(id)
     try {
       subscriber.emit({ type: 'end' })
     } catch {
@@ -85,70 +97,145 @@ export class StructuredAgentSessionTurnCompletionFeed {
     }
   }
 
-  /** Reattachments baseline silently instead of announcing old work. */
+  /** A closed session: its reattachment baselines silently instead of announcing old work. */
   forget(sessionId: string): void {
+    this.promptHoldGate.delete(this.baselines.get(sessionId)?.promptHolds)
     this.baselines.delete(sessionId)
+    this.subscribers.notifyClosed(sessionId)
+  }
+
+  /** Cancel pending prompt holds and block new ones once shutdown begins. */
+  stopPromptHolds = (): void => this.promptHoldGate.stop()
+
+  /** Cancel pending prompt hold timers and drop baselines on host teardown. */
+  clear(): void {
+    this.promptHoldGate.stop()
+    this.baselines.clear()
   }
 
   /** When prompt and clean completion coincide, keep prompt identity; send completion only to legacy clients.
    * Failures reach everyone; first/historical observations and repeated identities stay silent. */
-  observe(
+  async observe(
     sessionId: string,
     journal?: AgentSessionJournal,
     options?: { historical?: boolean }
-  ): void {
+  ): Promise<void> {
     const session = this.deps.sessions.get(sessionId)
-    const state = session ? this.deps.readStatusState(sessionId, journal) : null
+    const state = session ? await this.deps.readStatusState(sessionId, journal) : null
     if (!session || !state) {
       return
     }
     const cursor = (journal ?? session.journal).cursor()
+    this.observeState(sessionId, session, cursor, state, options)
+  }
+
+  /** SQL status and completion share the validated observer answer, without a second read. */
+  observeProjection(
+    sessionId: string,
+    projection: Pick<StructuredAgentSessionJournalProjection, 'epoch' | 'sequence' | 'state'> & {
+      usageLimitCut?: HostUsageLimitCut | null
+    },
+    options?: { historical?: boolean }
+  ): void {
+    const session = this.deps.sessions.get(sessionId)
+    if (!session) {
+      return
+    }
+    const { epoch, sequence, state, usageLimitCut = null } = projection
+    this.observeState(sessionId, session, { epoch, sequence }, state, options, usageLimitCut)
+  }
+
+  private observeState(
+    sessionId: string,
+    session: CompletionFeedSession,
+    cursor: CompletionFeedCursor,
+    state: StructuredAgentSessionStatusState,
+    options?: { historical?: boolean },
+    usageLimitCut: HostUsageLimitCut | null = null
+  ): void {
+    if (this.subscribers.hasObserved()) {
+      this.subscribers.notifyObserved(sessionId, chatTurnRunning(state))
+    }
     const request = state.latestRequest
     const prompts = new Set(state.pendingPromptIds)
+    const asksOnlyQuestions = state.summary.attentionAsksOnlyQuestions === true
     const baseline = this.baselines.get(sessionId)
     if (!baseline || options?.historical || [...baseline.prompts].some((id) => !prompts.has(id))) {
       this.publishState(session, sessionId, state.pendingPromptIds)
     }
     if (!baseline || options?.historical) {
-      this.baselines.set(sessionId, { ...cursor, settled: settledMark(request), prompts })
+      this.promptHoldGate.delete(baseline?.promptHolds)
+      const next: SessionBaseline = {
+        ...cursor,
+        settled: settledMark(request),
+        held: null,
+        prompts,
+        asksOnlyQuestions,
+        latestState: state,
+        promptHolds: this.promptHoldGate.create({
+          isCurrent: () => this.baselines.get(sessionId) === next,
+          readSettled: () => next.settled,
+          readPrompts: () => next.prompts,
+          readAsksOnlyQuestions: () => next.asksOnlyQuestions,
+          readLatestState: () => next.latestState,
+          readTurnHold: (latest) =>
+            latest.latestRequest
+              ? structuredAgentSessionTurnHold(
+                  latest,
+                  latest.latestRequest,
+                  () => this.deps.readChildWork(sessionId),
+                  () => this.deps.readAsyncQuestionsSkippedThrough?.(sessionId)
+                )
+              : null,
+          broadcastPromptAware: (event, heard) => this.broadcast(event, 'prompt-aware', heard)
+        })
+      }
+      this.baselines.set(sessionId, next)
       return
     }
     if (baseline.epoch !== cursor.epoch || cursor.sequence < baseline.sequence) {
       // Rewind/import changes identity without a provider edge; silently replace the baseline.
+      baseline.promptHolds.clear()
       baseline.epoch = cursor.epoch
       baseline.sequence = cursor.sequence
       baseline.settled = settledMark(request)
+      baseline.held = null
       baseline.prompts = prompts
+      baseline.asksOnlyQuestions = asksOnlyQuestions
+      baseline.latestState = state
       return
     }
     baseline.sequence = cursor.sequence
-    const raised = state.pendingPromptIds.find((id) => !baseline.prompts.has(id))
+    const raised = state.pendingPromptIds.filter((id) => !baseline.prompts.has(id))
     baseline.prompts = prompts
-    const completion = this.settledCompletion(sessionId, session, state, baseline)
-    if (completion) {
+    baseline.asksOnlyQuestions = asksOnlyQuestions
+    baseline.latestState = state
+    const settled = this.settledCompletion(sessionId, session, state, baseline, usageLimitCut)
+    if (settled) {
+      const { completion, held, heard } = settled
       completion.journalCursor = cursor
       const restatesPrompt = completion.awaitingUser === true && completion.outcome === 'success'
-      this.broadcast({ type: 'completion', completion }, restatesPrompt ? 'legacy' : 'all')
-      if (!restatesPrompt) {
+      const audience = held ? 'held-aware' : restatesPrompt ? 'legacy' : 'all'
+      // A held end goes only to those who hear held ends, and not to them again once announced.
+      this.broadcast({ type: 'completion', completion }, audience, held ?? heard)
+      if (!held && !restatesPrompt) {
+        baseline.promptHolds.clearOwed()
+        baseline.promptHolds.prune(prompts)
         return
       }
     }
-    if (raised === undefined) {
-      return
-    }
-    this.broadcast(
-      {
-        type: 'prompt',
-        prompt: {
-          scope: session.params.location,
-          sessionId,
-          promptId: raised,
-          journalCursor: cursor,
-          raisedAt: this.deps.now()
-        }
-      },
-      'prompt-aware'
-    )
+    baseline.promptHolds.observe({
+      sessionId,
+      scope: session.params.location,
+      cursor,
+      raisedAt: this.deps.now(),
+      pendingPromptIds: state.pendingPromptIds,
+      raised,
+      prompts,
+      ...(settled && !settled.held && baseline.settled
+        ? { owed: { ...settled, mark: baseline.settled } }
+        : {})
+    })
   }
 
   private publishState(
@@ -156,36 +243,56 @@ export class StructuredAgentSessionTurnCompletionFeed {
     sessionId: string,
     pendingPromptIds: readonly string[]
   ): void {
-    for (const subscriber of this.subscribers.values()) {
-      try {
-        subscriber.onState?.({ scope: session.params.location, sessionId, pendingPromptIds })
-      } catch {
-        // Delivery bookkeeping cannot cost this commit its attention edge.
-      }
-    }
+    this.subscribers.notifyState({ scope: session.params.location, sessionId, pendingPromptIds })
   }
 
   private settledCompletion(
     sessionId: string,
     session: CompletionFeedSession,
     state: StructuredAgentSessionStatusState,
-    baseline: SessionBaseline
-  ): AgentSessionTurnCompletion | null {
+    baseline: SessionBaseline,
+    usageLimitCut: HostUsageLimitCut | null
+  ): {
+    completion: AgentSessionTurnCompletion
+    held?: Set<string>
+    heard?: Set<string>
+  } | null {
     const request = state.latestRequest
     if (request?.turnState === 'running') {
       // Clear on running so each running-to-settled transition can fire, even for a reused ID.
       baseline.settled = null
+      baseline.held = null
+      baseline.promptHolds.clearOwed()
       return null
     }
-    // Wait until all owed sends are answered; pending prompts announce immediately.
-    // Withdrawn sends expose the older request without making it news.
+    if (state.owesWork) {
+      baseline.promptHolds.clearOwed()
+      return null
+    }
     if (
-      state.owesWork ||
       !request ||
-      (baseline.settled?.kind === request.kind && baseline.settled.id === request.id) ||
-      this.heldByLiveWork(sessionId, state, request)
+      (baseline.settled?.kind === request.kind && baseline.settled.id === request.id)
     ) {
       return null
+    }
+    // Live work defers this end. One running workers hold is news now to those who hear held ends:
+    // its words are sent with it. A continuing goal's is not, as its later turns finish the answer.
+    const hold = structuredAgentSessionTurnHold(
+      state,
+      request,
+      () => this.deps.readChildWork(sessionId),
+      () => this.deps.readAsyncQuestionsSkippedThrough?.(sessionId),
+      () => usageLimitCut !== null && Boolean(this.deps.switchHoldsEnd?.(sessionId, usageLimitCut))
+    )
+    if (hold) {
+      if (hold === 'goal' || hold === 'switch' || sameMark(baseline.held, request)) {
+        return null
+      }
+      baseline.held = { kind: request.kind, id: request.id, heard: new Set() }
+      return {
+        completion: this.completionOf(sessionId, session, state, request.id, 'success'),
+        held: baseline.held.heard
+      }
     }
     baseline.settled = settledMark(request)
     // No outcome means unknown; inferring success would alert on failures.
@@ -193,49 +300,42 @@ export class StructuredAgentSessionTurnCompletionFeed {
       return null
     }
     return {
+      completion: this.completionOf(sessionId, session, state, request.id, request.outcome),
+      ...(baseline.held && sameMark(baseline.held, request) ? { heard: baseline.held.heard } : {})
+    }
+  }
+
+  private completionOf(
+    sessionId: string,
+    session: CompletionFeedSession,
+    state: StructuredAgentSessionStatusState,
+    turnId: string,
+    outcome: AgentSessionTurnCompletion['outcome']
+  ): AgentSessionTurnCompletion {
+    return {
       scope: session.params.location,
       sessionId,
-      turnId: request.id,
-      outcome: request.outcome,
+      turnId,
+      outcome,
       completedAt: this.deps.now(),
       // Include attention here: remote clients receive status and completion streams unordered.
-      ...(state.summary.status === 'attention' ? { awaitingUser: true as const } : {})
+      ...(state.summary.status === 'attention'
+        ? {
+            awaitingUser: true as const,
+            ...onlyQuestions(state.summary.attentionAsksOnlyQuestions)
+          }
+        : {}),
+      ...(state.turnFailure ? { failure: state.turnFailure } : {}),
+      ...(state.quiet ? { quiet: true as const } : {})
     }
   }
 
-  /** A successful turn is finished only when the combined row would be done; a held request stays unaccounted so a later observe can announce it. */
-  private heldByLiveWork(
-    sessionId: string,
-    state: StructuredAgentSessionStatusState,
-    request: StructuredAgentSessionLatestRequest
-  ): boolean {
-    if (request.outcome !== 'success' || state.summary.status === 'attention') {
-      return false
-    }
-    const held = foldAgentLeadStatus({
-      leadState: 'done',
-      childWorkLiveness: agentChildWorkLiveness(this.deps.readChildWork(sessionId))
-    })
-    return (
-      held.stateName !== 'done' &&
-      !heldTurnCountsAsFinished(held, request.outcome, request.selfStarted === true)
-    )
-  }
-
+  /** `heard`: for a held end, records who hears it; for any other, those who already did. */
   private broadcast(
     event: AgentSessionAttentionEdge,
-    audience: 'all' | 'legacy' | 'prompt-aware'
+    audience: TurnCompletionAudience,
+    heard?: Set<string>
   ): void {
-    for (const subscriber of this.subscribers.values()) {
-      const promptAware = subscriber.includePrompts === true
-      if ((audience === 'legacy' && promptAware) || (audience === 'prompt-aware' && !promptAware)) {
-        continue
-      }
-      try {
-        subscriber.emit(event)
-      } catch {
-        this.subscribers.delete(subscriber.id)
-      }
-    }
+    this.subscribers.broadcast(event, audience, heard)
   }
 }

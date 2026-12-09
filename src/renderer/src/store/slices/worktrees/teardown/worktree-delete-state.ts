@@ -2,8 +2,13 @@ import type { WorktreeDeleteState, WorktreeDeleteStateTarget } from './worktree-
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { findKnownWorktreeById } from '../listing/detected-worktree-meta'
+import {
+  keptForCheckoutAtPath,
+  type KeptForCheckoutAtPath,
+  type RemoveWorktreeResult
+} from '../../../../../../shared/worktree/create-types'
 
 type DeleteStateKeyState = Parameters<typeof findKnownWorktreeById>[0]
 
@@ -146,4 +151,21 @@ export function createClearWorktreeDeleteState(
       return { deleteStateByWorktreeId: next }
     })
   }
+}
+
+/** A kept checkout path keeps its row; only clear the pending deletion state. */
+export function keepReplaced(
+  set: WorktreeSliceSet,
+  deleteStateKey: string,
+  kept: Pick<RemoveWorktreeResult, 'replacementCheckoutUnconfirmed'>
+): { ok: true } & KeptForCheckoutAtPath {
+  set((s) => {
+    if (!s.deleteStateByWorktreeId[deleteStateKey]) {
+      return s
+    }
+    const next = { ...s.deleteStateByWorktreeId }
+    delete next[deleteStateKey]
+    return { deleteStateByWorktreeId: next }
+  })
+  return { ok: true, ...keptForCheckoutAtPath(kept) }
 }

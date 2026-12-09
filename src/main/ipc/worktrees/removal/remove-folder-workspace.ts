@@ -1,10 +1,14 @@
-import type { Repo } from '../../../../shared/repo-types'
-import { parseExecutionHostId, type ExecutionHostId } from '../../../../shared/execution-host'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import {
+  isRepoOnCatalogHost,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
-import { killAllProcessesForWorktree } from '../../../runtime/workspaces/removal/worktree-teardown'
+import { killAllProcessesForWorktree } from '../../../runtime/workspaces/removal/lazy-worktree-teardown'
 import { withWorktreeRemoveStageSpan } from '../../../observability/instrumentation'
 import { preservedBranchCleanupScopeKey } from '../../../../shared/git/branches/preserved-branch-cleanup'
-import { notifyWorktreesChanged } from '../../worktree-remote'
+import { notifyWorktreesChanged } from '../worktree-remote'
 import { clearProviderPtyState } from '../../pty/provider/state-cleanup'
 import { getLocalPtyProvider } from '../../pty/provider/registry'
 import type { RemoveWorktreeArgs } from '../ipc-context-schemas'
@@ -13,6 +17,18 @@ import { getFolderWorkspaceRootId } from '../folder-workspace-model'
 import { preservedBranchCleanupByScope } from './preserved-branch-cleanup'
 import { removeWorktreeMetadataAndTransientState } from './worktree-removal-ownership'
 import { teardownStops } from '../../../runtime/workspaces/removal/owned-session-teardown-policy'
+import {
+  gateFolderWorkspaceRemovalOnArchiveHook,
+  removeFolderWorkspaceRunnerFiles
+} from '../../../workspaces/removal/folder-workspace-archive-hook'
+import { readWorktreeMetaForRepo } from '../../../persistence/host-qualified-worktree-meta'
+import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
+import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
+import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import {
+  assertCompanionMembersCleanForRemoval,
+  cleanupCompanionMembersForWorktree
+} from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
 
 export async function removeFolderWorkspace(
   context: WorktreeIpcContext,
@@ -25,6 +41,32 @@ export async function removeFolderWorkspace(
   if (args.worktreeId === getFolderWorkspaceRootId(repo)) {
     throw new Error('Cannot delete the project root workspace. Remove the folder project instead.')
   }
+  const existingMeta =
+    readWorktreeMetaForRepo(store, args.worktreeId, repo) ?? store.getWorktreeMeta(args.worktreeId)
+  if (existingMeta?.taskFolderRoot && existingMeta.taskFolderMembers) {
+    await assertCompanionMembersCleanForRemoval({
+      members: existingMeta.taskFolderMembers,
+      anchorCheckoutPath: '',
+      force: args.force
+    })
+  }
+  // Archive failure must refuse before watcher, PTY or metadata teardown (#19334).
+  const archiveHookOverride = await gateFolderWorkspaceRemovalOnArchiveHook({
+    repo,
+    worktreeId: args.worktreeId,
+    displayName: existingMeta?.displayName ?? repo.displayName,
+    ...(existingMeta?.taskFolderRoot ? { workspacePath: existingMeta.taskFolderRoot } : {}),
+    runArchive: !args.skipArchive,
+    allowFailure: args.allowFailedArchiveHook === true,
+    runtimeTarget: () => getLocalProjectWorktreeGitOptions(store, repo)
+  })
+  // When skipped, check for a configured archive script without starting a stopped WSL distro.
+  const archiveSkipped =
+    args.skipArchive === true &&
+    isRepoOnCatalogHost(repo) &&
+    (await hasEffectiveArchiveScriptAsync(repo, undefined, {
+      canReadFilesystem: async () => !(await blockedWslDistroForPath(repo.path))
+    }))
   const ownerHost = parseExecutionHostId(removalHostId)
   const gate = await runtime.acquireFileWatcherRemoval(
     repo.path,
@@ -51,6 +93,15 @@ export async function removeFolderWorkspace(
         console.warn(`[worktree-teardown] failed for ${args.worktreeId}:`, err)
       })
     })
+    if (existingMeta?.taskFolderRoot && existingMeta.taskFolderMembers) {
+      await cleanupCompanionMembersForWorktree({
+        taskFolderRoot: existingMeta.taskFolderRoot,
+        members: existingMeta.taskFolderMembers,
+        anchorCheckoutPath: '',
+        force: args.force,
+        deleteBranch: existingMeta.preserveBranchOnDelete !== true
+      })
+    }
     await withWorktreeRemoveStageSpan('metadata_purge', 'folder', async () => {
       removeWorktreeMetadataAndTransientState(
         { store, runtime, entryPoint: 'folder-removal' },
@@ -62,8 +113,12 @@ export async function removeFolderWorkspace(
     preservedBranchCleanupByScope.delete(
       preservedBranchCleanupScopeKey({ worktreeId: args.worktreeId, hostId: removalHostId })
     )
+    removeFolderWorkspaceRunnerFiles(repo, args.worktreeId)
     notifyWorktreesChanged(mainWindow, repoId)
-    return {}
+    return {
+      ...(archiveHookOverride ? { archiveHookOverride } : {}),
+      ...(archiveSkipped ? { archiveHookSkipped: { reason: 'skipped' as const } } : {})
+    }
   } finally {
     await gate.finish(false)
   }

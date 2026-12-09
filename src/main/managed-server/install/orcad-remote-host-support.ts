@@ -1,5 +1,8 @@
 // Windows operations use the host script; only POSIX command builders use this guard.
-import { isWindowsRemoteHost, type RemoteHostPlatform } from '../../ssh/ssh-remote-platform'
+import {
+  isWindowsRemoteHost,
+  type RemoteHostPlatform
+} from '../../ssh/remote-host/ssh-remote-platform'
 
 export class OrcadRemoteLaunchUnsupportedError extends Error {
   readonly code = 'orcad_remote_launch_unsupported_host'
@@ -33,6 +36,9 @@ export const ORCAD_LAUNCH_MACHINE_COMMAND = 'cat /proc/sys/kernel/random/boot_id
 /** Windows pairs PID with creation time because PID reuse alone cannot identify the process. */
 export const ORCAD_WINDOWS_PROCESS_FILENAME = '.orcad-process.json'
 
+/** ESRCH text: bash, dash and BusyBox print "No such process"; zsh and ksh print it lowercase (#34149). */
+export const POSIX_NO_SUCH_PROCESS_CASE = '*[Nn]"o such process"*'
+
 /** kill -0 includes zombies; ps excludes them, while missing evidence conservatively retains the process. */
 export function posixProcessAliveShellFunction(
   options: { refuseUnverifiable?: boolean } = {}
@@ -40,7 +46,7 @@ export function posixProcessAliveShellFunction(
   // Destructive lifecycle steps need explicit absence; permission failures cannot prove exit.
   const probe = options.refuseUnverifiable
     ? 'probe_error=$(LC_ALL=C kill -0 "$1" 2>&1) || { ' +
-      'case "$probe_error" in *"No such process"*) return 1;; ' +
+      `case "$probe_error" in ${POSIX_NO_SUCH_PROCESS_CASE}) return 1;; ` +
       '*) echo UNKNOWN; exit 0;; esac; }; '
     : 'kill -0 "$1" 2>/dev/null || return 1; '
   return (
@@ -52,13 +58,14 @@ export function posixProcessAliveShellFunction(
   )
 }
 
-/** Prints a PID's argv; slim Linux images ship no ps, so fall back to /proc (#34149). */
+/** Prints a PID's full argv: prefers `/proc` on Linux to avoid 80-col `ps` truncation, falls back to `ps -ww` on BSD/macOS. */
 export function posixProcessArgsShellFunction(): string {
   return (
-    'orcad_args() { orcad_argv=$(ps -o args= -p "$1" 2>/dev/null) && [ -n "$orcad_argv" ] || ' +
-    '{ orcad_argv=$(tr "\\000" " " 2>/dev/null < "/proc/$1/cmdline") || return 1; ' +
+    'orcad_args() { if [ -r "/proc/$1/cmdline" ]; then ' +
+    'orcad_argv=$(tr "\\000" " " 2>/dev/null < "/proc/$1/cmdline") || return 1; ' +
     // Kernel threads and zombies have no argv; their stat line still names them.
-    '[ -n "$orcad_argv" ] || orcad_argv=$(cat "/proc/$1/stat" 2>/dev/null) || return 1; }; ' +
+    '[ -n "$orcad_argv" ] || orcad_argv=$(cat "/proc/$1/stat" 2>/dev/null) || return 1; ' +
+    'else orcad_argv=$(ps -ww -o args= -p "$1" 2>/dev/null) && [ -n "$orcad_argv" ] || return 1; fi; ' +
     'printf "%s\\n" "$orcad_argv"; };'
   )
 }

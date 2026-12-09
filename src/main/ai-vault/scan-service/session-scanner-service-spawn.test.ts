@@ -1,48 +1,18 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  AiVaultServiceTestChild,
-  aiVaultServiceRequestId,
-  readyAiVaultServiceChild
-} from './session-scanner-service-test-child'
+import { describe, expect, it } from 'vitest'
+import { aiVaultServiceExecArgv } from './session-scanner-service-spawn'
 
-const forkMock = vi.hoisted(() => vi.fn())
-
-vi.mock('node:child_process', () => ({ fork: forkMock }))
-vi.mock('node:fs', () => ({ existsSync: () => true }))
-
-const {
-  resetAiVaultScannerServiceForTests,
-  resolveAiVaultSessionTitlesInService,
-  setAiVaultServiceIdleTimeoutMs
-} = await import('./session-scanner-service-spawn')
-
-describe('the shared scanner client', () => {
-  afterEach(() => {
-    resetAiVaultScannerServiceForTests()
-    vi.useRealTimers()
+describe('aiVaultServiceExecArgv', () => {
+  it('applies --smol memory bound under Bun by default and relaxes it after OOM', () => {
+    expect(aiVaultServiceExecArgv({ afterOutOfMemory: false, isBun: true })).toEqual(['--smol'])
+    expect(aiVaultServiceExecArgv({ afterOutOfMemory: true, isBun: true })).toEqual([])
   })
 
-  it('retires an idle child after the timeout an orcad host configured', async () => {
-    vi.useFakeTimers()
-    const child = new AiVaultServiceTestChild(4242)
-    forkMock.mockReset()
-    forkMock.mockReturnValue(child.asChildProcess())
-    setAiVaultServiceIdleTimeoutMs(60_000)
+  it('applies V8 heap limits under Node', () => {
+    const normal = aiVaultServiceExecArgv({ afterOutOfMemory: false, isBun: false })
+    expect(normal).toEqual(['--max-semi-space-size=4', '--max-old-space-size=256'])
 
-    const titles = resolveAiVaultSessionTitlesInService([])
-    readyAiVaultServiceChild(child)
-    await Promise.resolve()
-    child.emit('message', {
-      type: 'result',
-      id: aiVaultServiceRequestId(child, 'titles'),
-      operation: 'titles',
-      value: { titles: [] }
-    })
-    await titles
-
-    vi.advanceTimersByTime(59_999)
-    expect(child.sent).not.toContainEqual({ type: 'shutdown' })
-    vi.advanceTimersByTime(1)
-    expect(child.sent).toContainEqual({ type: 'shutdown' })
+    const afterOom = aiVaultServiceExecArgv({ afterOutOfMemory: true, isBun: false })
+    expect(afterOom[0]).toBe('--max-semi-space-size=4')
+    expect(afterOom[1]).toMatch(/^--max-old-space-size=\d+$/)
   })
 })

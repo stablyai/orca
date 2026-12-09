@@ -1,19 +1,23 @@
 import { isAbsolute, resolve } from 'node:path'
-import type { RuntimeStore } from '../../../runtime/runtime-store-contract'
-import { computeWorkspaceRootWithin, getWorktreePathSettings } from '../../worktree-logic'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
+import {
+  computeWorkspaceRootWithin,
+  getWorktreePathSettings
+} from '../../worktrees/paths/worktree-logic'
 import { wslHomeUnlessStopped } from '../../../wsl/discovery/wsl-home-unless-stopped'
 import { getWorktreeMirrorDistroForRuntime } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { resolveLocalProjectRuntimesForRepos } from '../../../workspaces/execution-host/local-project-runtime-resolution'
-import { isPathInsideOrEqual } from '../../../../shared/cross-platform-path'
+import { isPathInsideOrEqual } from '../../../../shared/file-access/cross-platform-path'
 import {
   buildProjectGroupChildIndex,
   collectProjectGroupSubtreeIds,
   type ProjectGroupChildIndex
-} from '../../../../shared/project-groups'
+} from '../../../../shared/project/groups/project-groups'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../../shared/project-group-types'
-import type { Repo } from '../../../../shared/repo-types'
-import { hasRemoteFilesystemOwner } from '../../remote-filesystem-owner'
+import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import { hasRemoteFilesystemOwner } from './remote-filesystem-owner'
 
 type FolderScopeStore = Pick<RuntimeStore, 'getRepos'> &
   Partial<Pick<RuntimeStore, 'getProjectGroups' | 'getFolderWorkspaces'>>
@@ -124,9 +128,36 @@ export async function getAllowedRoots(store: RuntimeStore): Promise<string[]> {
   const repos = store.getRepos()
   const localRepos = filterLocalRepos(repos)
   const settings = store.getSettings()
+  const localRepoIds = new Set(localRepos.map((repo) => repo.id))
+  const localProjectMemberRoots = (store.getProjects?.() ?? []).flatMap((project) =>
+    (project.members ?? [])
+      .filter((member) => {
+        if (!member.sourcePath || !isAbsolute(member.sourcePath)) {
+          return false
+        }
+        if (member.repoId) {
+          return (
+            localRepoIds.has(member.repoId) &&
+            (!member.sourceHostId || member.sourceHostId === LOCAL_EXECUTION_HOST_ID)
+          )
+        }
+        return !member.sourceHostId || member.sourceHostId === LOCAL_EXECUTION_HOST_ID
+      })
+      .map((member) => resolve(member.sourcePath!))
+  )
+  const localTaskFolderRoots = Object.values(store.getAllWorktreeMeta?.() ?? {})
+    .filter(
+      (meta) =>
+        (!meta.hostId || meta.hostId === LOCAL_EXECUTION_HOST_ID) &&
+        Boolean(meta.taskFolderRoot) &&
+        isAbsolute(meta.taskFolderRoot!)
+    )
+    .map((meta) => resolve(meta.taskFolderRoot!))
   const roots = [
     ...localRepos.map((repo) => resolve(repo.path)),
-    ...getLocalFolderScopeRoots(store, repos)
+    ...getLocalFolderScopeRoots(store, repos),
+    ...localProjectMemberRoots,
+    ...localTaskFolderRoots
   ]
   if (settings.workspaceDir) {
     if (localRepos.length === 0) {

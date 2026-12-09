@@ -1,6 +1,9 @@
-import { detectLanguage } from '@/lib/language-detect'
-import type { FileSearchResultOwner } from '@/lib/file-search-result-owner'
-import type { SearchFileResult, SearchMatch } from '../../../../../../shared/code-search-types'
+import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
+import type { FileSearchResultOwner } from '@/lib/files/search/file-search-result-owner'
+import type {
+  SearchFileResult,
+  SearchMatch
+} from '../../../../../../shared/file-search/code-search-types'
 
 export function cancelRevealFrame(frameRef: React.RefObject<number | null>): void {
   if (frameRef.current !== null) {
@@ -23,13 +26,15 @@ export function openMatchResult(params: {
       runtimeEnvironmentId: string | null
     },
     options: { suppressActiveRuntimeFallback: boolean }
-  ) => void
+  ) => string
+  setMarkdownViewMode: (fileId: string, mode: 'source') => void
   setPendingEditorReveal: (
     reveal: {
       filePath: string
       line: number
       column: number
       matchLength: number
+      lfPosition: true
     } | null
   ) => void
   revealRafRef: React.RefObject<number | null>
@@ -40,6 +45,7 @@ export function openMatchResult(params: {
     fileResult,
     match,
     openFile,
+    setMarkdownViewMode,
     setPendingEditorReveal,
     revealRafRef,
     revealInnerRafRef
@@ -49,19 +55,24 @@ export function openMatchResult(params: {
     return
   }
 
-  openFile(
+  const language = detectLanguage(fileResult.relativePath)
+  const fileId = openFile(
     {
       filePath: fileResult.filePath,
       relativePath: fileResult.relativePath,
       worktreeId: resultOwner.worktreeId,
       runtimeEnvironmentId: resultOwner.runtimeEnvironmentId,
-      language: detectLanguage(fileResult.relativePath),
+      language,
       mode: 'edit'
     },
     {
       suppressActiveRuntimeFallback: resultOwner.runtimeEnvironmentId === null
     }
   )
+  if (language === 'markdown') {
+    // Why: rich Markdown has no line-based reveal consumer; the match line must mount Monaco.
+    setMarkdownViewMode(fileId, 'source')
+  }
 
   cancelRevealFrame(revealRafRef)
   cancelRevealFrame(revealInnerRafRef)
@@ -74,7 +85,8 @@ export function openMatchResult(params: {
         filePath: fileResult.filePath,
         line: match.line,
         column: match.column,
-        matchLength: match.matchLength
+        matchLength: match.matchLength,
+        lfPosition: true
       })
       cancelRevealFrame(revealRafRef)
       cancelRevealFrame(revealInnerRafRef)

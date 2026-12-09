@@ -1,23 +1,29 @@
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/non-secure-context-uuid'
-import { useRef, useState } from 'react'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { agentSessionUsageAccountLabel } from '../../../../../shared/agent-session/lifecycle/accounts/agent-session-usage-account-label'
+import { useState } from 'react'
+import {
+  useNativeChatViewGuard,
+  useNativeChatViewRef
+} from '../pane/ownership/native-chat-view-memory'
 import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store/index'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type {
-  AgentSessionAccountUsage,
-  AgentSessionUsageAccount
-} from '../../../../../shared/agent-session/agent-session-account-usage'
-import type { CodexRateLimitResetOutcome } from '../../../../../shared/rate-limit-types'
-import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
-import { normalizeUsagePercentageDisplay } from '../../../../../shared/usage-percentage-display'
-import { getProviderDisplayName } from '../../../../../shared/usage-provider-windows'
-import { ProviderIdentityCard } from '../../status-bar/ProviderIdentityCard'
-import { CodexResetConfirmation, CodexResetCredits } from '../../status-bar/CodexResetCredits'
-import { formatResetCreditExpiry, ProviderIcon } from '../../status-bar/tooltip'
+import type { AgentSessionAccountUsage } from '../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
+import type { CodexRateLimitResetOutcome } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { ProviderIdentityCard } from '../../status-bar/accounts/ProviderIdentityCard'
+import {
+  CodexResetConfirmation,
+  CodexResetCredits
+} from '../../status-bar/accounts/CodexResetCredits'
+import { formatResetCreditExpiry, ProviderIcon } from '../../status-bar/usage/provider-usage-panel'
+import { canOfferReset } from '../../status-bar/usage/usage-row-actions'
 
 type UsageResult = Extract<AgentSessionAccountUsage, { status: 'ok' }>
 
@@ -39,19 +45,6 @@ function resetOutcomeNotice(outcome: CodexRateLimitResetOutcome): string {
       return translate(
         'components.native-chat.usage.outcome.alreadyRedeemed',
         'That reset credit was already used.'
-      )
-  }
-}
-
-function chatAccountLabel(account: AgentSessionUsageAccount, t: Translate = translate): string {
-  switch (account.kind) {
-    case 'system':
-      return t('auto.components.status.bar.StatusBar.c676918adc', 'System default')
-    case 'managed':
-      return account.email || t('auto.lib.codex.session.restart.9f0b1c2d3e', 'Codex account')
-    case 'shared':
-      return (
-        account.email || t('components.native-chat.usage.sharedAccount', 'Current shared account')
       )
   }
 }
@@ -102,7 +95,7 @@ export function NativeChatAccountUsageCard({
           {accountHeading}
           <ProviderIdentityCard
             p={result.rateLimits}
-            accountLabel={chatAccountLabel(result.account, t)}
+            accountLabel={agentSessionUsageAccountLabel(result.account, t)}
             usagePercentageDisplay={display}
             footer={<ChatUsageReset result={result} target={target} onRefresh={onRetry} />}
           />
@@ -168,24 +161,35 @@ function ChatUsageReset({
   const t = useTranslate()
   const [confirm, setConfirm] = useState(false)
   const [skip, setSkip] = useState(false)
-  const [busy, setBusy] = useState(false)
+  // Kept with the chat tab, as is the attempt's idempotency key: a view released mid-redeem returns still
+  // redeeming, and a retry reuses the key, so a credit is never spent twice.
+  const [busy, setBusy, readBusy] = useNativeChatViewGuard('usage-reset-credit', false)
   const [failed, setFailed] = useState(false)
-  const attempt = useRef<{
+  const attemptRef = useNativeChatViewRef<{
     idempotencyKey: string
     expectedScope: NonNullable<UsageResult['reset']>['expectedScope']
-  } | null>(null)
+  } | null>('usage-reset-credit-attempt', null)
   const skipConfirm = useAppStore((s) => s.settings?.skipCodexRateLimitResetConfirm === true)
   const credits = result.rateLimits.rateLimitResetCredits
   const count = result.reset?.available ?? credits?.availableCount
-  if (count === undefined) {
+  if (!busy && (!count || count <= 0)) {
     return null
   }
+  const resetRateLimits = result.reset
+    ? {
+        ...result.rateLimits,
+        rateLimitResetCredits: {
+          availableCount: result.reset.available,
+          nextExpiresAt: result.reset.expiresAt
+        }
+      }
+    : result.rateLimits
   const redeem = async (): Promise<void> => {
-    if (busy || !result.reset) {
+    if (readBusy() || !result.reset) {
       return
     }
-    if (attempt.current == null) {
-      attempt.current = {
+    if (attemptRef.current == null) {
+      attemptRef.current = {
         idempotencyKey: createBrowserUuid(),
         expectedScope: result.reset.expectedScope
       }
@@ -197,30 +201,32 @@ function ChatUsageReset({
       const reply = await callRuntimeRpc<{ outcome?: CodexRateLimitResetOutcome }>(
         target,
         'accounts.consumeCodexResetCredit',
-        attempt.current
+        attemptRef.current
       )
-      attempt.current = null
+      attemptRef.current = null
       // A changed offer carries no outcome: the refreshed card shows the current offer.
       onRefresh(reply?.outcome ? resetOutcomeNotice(reply.outcome) : null)
     } catch {
       setFailed(true)
-    } finally {
-      setBusy(false)
     }
+    setBusy(false)
   }
   return (
     <>
       <CodexResetCredits
-        resetCreditCount={count}
+        resetCreditCount={count ?? 0}
         resetCreditExpiry={formatResetCreditExpiry(
           result.reset?.expiresAt ?? credits?.nextExpiresAt,
-          count,
+          count ?? 0,
           t
         )}
-        canRedeemReset={result.reset !== undefined}
+        canRedeemReset={
+          busy ||
+          canOfferReset(resetRateLimits, { canRedeemReset: (result.reset?.available ?? 0) > 0 })
+        }
         isRedeemingReset={busy}
         onReset={() => {
-          if (skipConfirm || attempt.current) {
+          if (skipConfirm || attemptRef.current) {
             void redeem()
           } else {
             setSkip(false)
@@ -242,7 +248,7 @@ function ChatUsageReset({
       <CodexResetConfirmation
         open={confirm}
         onOpenChange={setConfirm}
-        accountLabel={chatAccountLabel(result.account, t)}
+        accountLabel={agentSessionUsageAccountLabel(result.account, t)}
         skipFutureResetConfirm={skip}
         onSkipChange={setSkip}
         isRedeemingReset={busy}

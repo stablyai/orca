@@ -1,13 +1,14 @@
 import { readFileSync } from 'node:fs'
+import { readFile, unlink } from 'node:fs/promises'
 import { uptime } from 'node:os'
 import { durableWriteTempPath, writeFileDurableSync } from '../../filesystem/durable-file-write'
-import type { AutomaticWorkMode } from '../../../shared/host-spawn-admission'
+import type { AutomaticWorkMode } from '../../../shared/terminal/pty/admission/spawn-admission-contract'
 import {
   decideStartupAutomaticWorkMode,
   parseAutomaticWorkRunMarker,
   type AutomaticWorkRunMarker as AutomaticWorkRunMarkerFile,
   type BootIdentity
-} from '../../../shared/automatic-work-run-marker'
+} from '../../../shared/terminal/pty/admission/automatic-work-run-marker'
 
 const PRIVATE_FILE_MODE = 0o600
 
@@ -47,7 +48,7 @@ export class AutomaticWorkRunMarker {
   private boot: BootIdentity | null = null
 
   constructor(
-    private readonly path: string | undefined,
+    private path: string | undefined,
     private readonly logger: { log: (event: string, details: Record<string, unknown>) => void },
     /** A replaced daemon must not rewrite its successor's marker. */
     private readonly ownsEndpoint: () => boolean = () => true
@@ -62,9 +63,13 @@ export class AutomaticWorkRunMarker {
     const previous = readPreviousMarker(this.path)
     this.currentMode = decideStartupAutomaticWorkMode(previous, boot, now)
     if (this.currentMode.kind === 'paused') {
+      // A carried-over pause names an earlier death; previousExit says whether this start follows one.
       this.log('automatic-work-paused', {
         reason: this.currentMode.reason,
-        carriedOver: previous?.mode.kind === 'paused'
+        carriedOver: previous?.mode.kind === 'paused',
+        pausedSince: new Date(this.currentMode.since).toISOString(),
+        previousExit:
+          previous === null ? 'none' : previous.state === 'running' ? 'unclean' : 'clean'
       })
     }
     this.writeSync(this.armRequested ? 'running' : 'clean-exit')
@@ -107,11 +112,45 @@ export class AutomaticWorkRunMarker {
     }
   }
 
-  /** Mark clean before external-stop teardown, which may kill the daemon before markCleanExit(). */
+  /** Record external stop signals before teardown starts. */
   recordStopRequested(): void {
     this.stopRequested = true
     if (this.opened) {
       this.writeSync('clean-exit')
+    }
+  }
+
+  /** Follow an endpoint rebind to the canonical marker; never treat incumbent's running state as a crash. */
+  async rebind(nextPath: string): Promise<void> {
+    const previousPath = this.path
+    if (previousPath === nextPath) {
+      return
+    }
+    let existing: AutomaticWorkRunMarkerFile | null = null
+    try {
+      existing = parseAutomaticWorkRunMarker(await readFile(nextPath, 'utf8'))
+    } catch {
+      existing = null
+    }
+    this.path = nextPath
+    if (existing?.state === 'running') {
+      this.armRequested = true
+      this.armed = true
+    }
+    if (existing?.mode.kind === 'paused' && this.currentMode.kind !== 'paused') {
+      this.currentMode = existing.mode
+      this.log('automatic-work-paused', {
+        reason: this.currentMode.reason,
+        carriedOver: true,
+        pausedSince: new Date(this.currentMode.since).toISOString(),
+        previousExit: existing.state === 'running' ? 'unclean' : 'clean'
+      })
+    }
+    if (this.opened) {
+      this.writeSync(this.armed ? 'running' : 'clean-exit')
+    }
+    if (previousPath) {
+      await unlink(previousPath).catch(() => {})
     }
   }
 

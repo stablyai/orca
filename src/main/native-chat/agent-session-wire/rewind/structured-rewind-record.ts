@@ -1,5 +1,9 @@
+import {
+  onJournalReceiptCommitted,
+  type JournalOperationReceipt
+} from '../../agent-session-journal/writing/journal-row-writer'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
-import type { AgentSessionRewindRecord } from '../../../../shared/agent-session/lifecycle/agent-session-rewind'
+import type { AgentSessionRewindRecord } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { RewindRecoveryDeps } from './structured-rewind-recovery'
 import { rewindRefusal } from './structured-rewind-refusal'
 
@@ -11,39 +15,51 @@ export function persistRewindRecord(
 ): Promise<unknown> {
   // Drop legacy copied history; the retained journal remains authoritative.
   const { retained: _retained, hydrationVerified: _hydrationVerified, ...current } = rewind
-  return store.transitionHandoff(sessionId, (record) => {
-    if (record.lease.runtimeFence !== fence) {
-      throw new Error('agent_session_checkpoint_stale')
+  if (current.phase === 'refused') {
+    delete current.providerRevert
+    if (current.providerFork) {
+      const { coverage: _coverage, ...fork } = current.providerFork
+      current.providerFork = fork
     }
-    return { ...record, rewind: current }
-  })
+  }
+  return store.updateRecord(sessionId, { kind: 'rewind', fence, rewind: current })
 }
 
-/** Pre-fork Claude rewinds never ran; refuse them without blocking the already-attached chat. */
-export async function settleUnsupportedClaudeRewind(
+/** Refuse rewinds that never ran (pre-fork Claude, interrupted portable) without blocking the chat. */
+export async function settleUnranRewind(
   { store, logger }: RewindRecoveryDeps,
   sessionId: string,
   fence: number,
-  rewind: AgentSessionRewindRecord
+  rewind: AgentSessionRewindRecord,
+  reason: 'unsupported' | 'provider-refused'
 ): Promise<void> {
-  const refusal = rewindRefusal('unsupported').refusal
+  const refusal = rewindRefusal(reason).refusal
   try {
-    await persistRewindRecord(store, sessionId, fence, {
-      ...rewind,
-      phase: 'refused',
-      reason: 'unsupported'
-    })
+    await persistRewindRecord(store, sessionId, fence, { ...rewind, phase: 'refused', reason })
     await store.recordOperationOutcome({
       callerKey: rewind.callerKey,
       operationId: rewind.operationId,
-      outcome: { status: 'failed', code: refusal.code, rewindReason: 'unsupported' }
+      outcome: { status: 'failed', code: refusal.code, rewindReason: reason }
     })
   } catch (error) {
-    logger.warn('a pending Claude rewind was not settled', {
+    logger.warn('a pending rewind that never ran was not settled', {
       scope: 'rewind-unsupported-settlement',
       sessionId,
       operationId: rewind.operationId,
       error
     })
   }
+}
+
+export function inheritForkName(
+  deps: RewindRecoveryDeps,
+  sessionId: string,
+  receipt: JournalOperationReceipt
+): JournalOperationReceipt {
+  return onJournalReceiptCommitted(receipt, () => {
+    const record = deps.store.getRecord(sessionId)
+    if (record?.rewind?.providerFork?.materialized) {
+      deps.nameProviderConversation?.(record)
+    }
+  })
 }

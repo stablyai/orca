@@ -1,3 +1,4 @@
+import { SHARE_SCOPED } from '../../../../../../shared/bots/bot-share-rpc-methods'
 // `agentSession.subscribeStatus` — every structured session's projected status on one stream.
 //
 // Session lists read turn state from here instead of replaying transcripts: one stream per client
@@ -8,6 +9,8 @@ import { defineStreamingMethod, type RpcContext } from '../../../core'
 import { requireStructuredHost as requireHost } from '../creation/structured-agent-session-gate'
 import { structuredAgentSessionStatusSubscriptionId } from './structured-agent-session-subscription-id'
 import { clientReadsStructuredSessionAgent } from '../structured-agent-session-policy'
+import { openTeammateChatFilter } from '../../../../../bots/team-share/teammate-workspace-view'
+import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 
 /** Ties a stream to both ends that can close it — the runtime's subscription registry and the
  *  transport abort — so either one runs `onClose` exactly once. */
@@ -15,7 +18,7 @@ export function bindStructuredAgentSessionStream(
   ctx: RpcContext,
   subscriptionId: string,
   onClose: () => void
-): { isClosed: () => boolean } {
+): { isClosed: () => boolean; close: () => void } {
   let closed = false
   let releaseTransportSubscription = (): void => {}
   const onTransportAbort = (): void => releaseTransportSubscription()
@@ -40,13 +43,14 @@ export function bindStructuredAgentSessionStream(
   if (ctx.signal?.aborted) {
     onTransportAbort()
   }
-  return { isClosed: () => closed }
+  return { isClosed: () => closed, close: () => releaseTransportSubscription() }
 }
 
 export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
   defineStreamingMethod({
     name: 'agentSession.subscribeStatus',
     permission: 'workspace',
+    share: SHARE_SCOPED,
     params: null,
     handler: async (_params, ctx, emit) => {
       const restoration = prepareStructuredTabsIfSupported(ctx)
@@ -60,8 +64,16 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
       if (stream.isClosed()) {
         return
       }
-      dispose = host.subscribeStatus({
+      // A workspace teammate's stream carries the agent's workspaces' chats; any other teammate's,
+      // only their own chats on the shared bot.
+      const teammate = await openTeammateChatFilter(ctx)
+      const listed =
+        teammate?.listed ??
+        botShareScopedView(ctx)?.['agentSession.subscribeStatus'] ??
+        (() => true)
+      const stopStatus = host.subscribeStatus({
         id: subscriptionId,
+        readsAgent: (agent) => clientReadsStructuredSessionAgent(ctx, agent),
         emit: (event) => {
           if (event.type === 'snapshot') {
             emit({
@@ -70,7 +82,11 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
                 ? {
                     conversationNames: event.conversationNames.filter((note) => {
                       const record = host.deps.store.getConversation(note.sessionId)
-                      return record && clientReadsStructuredSessionAgent(ctx, record.provider)
+                      return (
+                        record &&
+                        clientReadsStructuredSessionAgent(ctx, record.provider) &&
+                        listed(note.sessionId)
+                      )
                     })
                   }
                 : {}),
@@ -78,22 +94,32 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
                 ? {
                     namingActiveSessionIds: event.namingActiveSessionIds.filter((sessionId) => {
                       const record = host.deps.store.getConversation(sessionId)
-                      return record && clientReadsStructuredSessionAgent(ctx, record.provider)
+                      return (
+                        record &&
+                        clientReadsStructuredSessionAgent(ctx, record.provider) &&
+                        listed(sessionId)
+                      )
                     })
                   }
                 : {}),
-              sessions: event.sessions.filter((session) =>
-                clientReadsStructuredSessionAgent(ctx, session.agent)
+              sessions: event.sessions.filter(
+                (session) =>
+                  clientReadsStructuredSessionAgent(ctx, session.agent) && listed(session.sessionId)
               )
             })
           } else if (
             event.type !== 'status' ||
-            clientReadsStructuredSessionAgent(ctx, event.session.agent)
+            (clientReadsStructuredSessionAgent(ctx, event.session.agent) &&
+              listed(event.session.sessionId))
           ) {
             emit(event)
           }
         }
       })
+      dispose = () => {
+        stopStatus()
+        teammate?.dispose()
+      }
       if (stream.isClosed()) {
         dispose()
       }

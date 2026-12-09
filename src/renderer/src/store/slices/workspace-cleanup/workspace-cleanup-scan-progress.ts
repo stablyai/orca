@@ -5,6 +5,7 @@ import type {
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
 import { getWorkspaceCleanupCandidateIdentity } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
 import { supersedeInFlightWorkspaceCleanupScans } from './workspace-cleanup-broad-scan-registry'
+import { cancelWorkspaceCleanupHostScan } from './workspace-cleanup-host-scan'
 import {
   applyWorkspaceCleanupDismissal,
   enrichWorkspaceCleanupCandidatesWithCache,
@@ -52,7 +53,7 @@ export function finalizeWorkspaceCleanupScan(scanToken: number): void {
 export function invalidateWorkspaceCleanupScanProgress(): void {
   latestWorkspaceCleanupScanToken += 1
   finalizedWorkspaceCleanupScanToken = 0
-  supersedeInFlightWorkspaceCleanupScans(window.api.workspaceCleanup.cancelScan)
+  supersedeInFlightWorkspaceCleanupScans(cancelWorkspaceCleanupHostScan)
   workspaceCleanupProgressQueue = null
   workspaceCleanupEnrichmentCache = null
   workspaceCleanupProgressCandidateIndex = null
@@ -195,6 +196,7 @@ export async function enrichWorkspaceCleanupCandidatesForScan(
 function buildWorkspaceCleanupLocalStateToken(state: AppState): readonly unknown[] {
   return [
     state.activeWorktreeId,
+    state.activeWorkspaceExecutionHostId,
     state.tabsByWorktree,
     state.ptyIdsByTabId,
     state.runtimePaneTitlesByTabId,
@@ -202,9 +204,12 @@ function buildWorkspaceCleanupLocalStateToken(state: AppState): readonly unknown
     state.openFiles,
     state.editorDrafts,
     state.browserTabsByWorktree,
-    state.retainedAgentsByPaneKey,
+    state.browserPagesByWorkspace,
+    state.remoteBrowserPageHandlesByPageId,
     state.agentStatusByPaneKey,
     state.unifiedTabsByWorktree,
+    state.repos,
+    state.runtimeEnvironments,
     selectWorktreesByRepo(state),
     selectDetectedWorktreesByRepo(state),
     state.runtimeAgentOrchestrationByPaneKey,

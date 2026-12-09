@@ -1,7 +1,7 @@
 import type { GitHubImageIntake } from '@/components/github/use-github-image-uploads'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Checkbox } from '@/components/ui/checkbox'
-import { cn } from '@/lib/utils'
+import { cn } from '@/lib/class-names'
 import {
   filterPRCommentsByAudience,
   getPRCommentAudienceCounts,
@@ -22,7 +22,7 @@ import { getPRCommentPresentationClasses } from './pr-comment-presentation'
 import type {
   GitHubReactionContent,
   PRComment
-} from '../../../../../../shared/github/comment-types'
+} from '../../../../../../shared/github/comments/comment-types'
 import {
   RightPanelCommentComposer,
   type RightPanelCommentSubmitResult
@@ -31,18 +31,23 @@ import {
   usePRCommentsListSelection,
   type PRCommentsListSelectionClearRequest
 } from './pr-comments-list-selection'
-import { usePRBotAuthorOverrides } from '@/lib/pr-bot-author-overrides'
+import { usePRBotAuthorOverrides } from '@/lib/source-control/review/pr-bot-author-overrides'
 import { translate } from '@/i18n/i18n'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { checksPanelReviewStableKey } from './pr-comments-ai-launch-ack'
 import { PRCommentGroupView } from './comment-group'
-import { useNow } from '@/hooks/use-now'
-import { motionSafeScrollBehavior } from '@/hooks/usePrefersReducedMotion'
+import { useNow } from '@/lib/window-activity/use-now'
+import { motionSafeScrollBehavior } from '@/hooks/theme/usePrefersReducedMotion'
 
 export type PRCommentsListDisplayMode = 'triage' | 'timeline'
 export const PR_COMMENT_LIST_DISPLAY_MODES: PRCommentsListDisplayMode[] = ['triage', 'timeline']
-export function getPRCommentsListDisplayModeLabel(mode: PRCommentsListDisplayMode): string {
+export function getPRCommentsListDisplayModeLabel(
+  mode: PRCommentsListDisplayMode,
+  t: Translate = translate
+): string {
   return mode === 'triage'
-    ? translate('auto.components.right.sidebar.checks.panel.content.8a621a2c4f', 'Grouped')
-    : translate('auto.components.right.sidebar.checks.panel.content.b13f85d75c', 'Timeline')
+    ? t('auto.components.right.sidebar.checks.panel.content.8a621a2c4f', 'Grouped')
+    : t('auto.components.right.sidebar.checks.panel.content.b13f85d75c', 'Timeline')
 }
 
 export type PRCommentsListProps = {
@@ -90,6 +95,7 @@ export function useCommentsListState({
   onResolveSelectedCommentsWithAI,
   onOpenLocation
 }: PRCommentsListProps) {
+  const t = useTranslate()
   function findVerticalScrollParent(element: HTMLElement): HTMLElement | null {
     let parent = element.parentElement
     while (parent) {
@@ -136,7 +142,12 @@ export function useCommentsListState({
   const [commentFilter, setCommentFilter] = useState<PRCommentAudienceFilter>('all')
   const [displayMode, setDisplayMode] = useState<PRCommentsListDisplayMode>('triage')
   const [replyingCommentId, setReplyingCommentId] = useState<number | null>(null)
-  const [isAddingComment, setIsAddingComment] = useState(false)
+  const reviewKey = checksPanelReviewStableKey(selectionContextKey ?? '')
+  const [addingComment, setAddingComment] = useState<{ reviewKey: string } | null>(null)
+  if (addingComment && addingComment.reviewKey !== reviewKey) {
+    setAddingComment(null)
+  }
+  const isAddingComment = addingComment !== null
   const addCommentSurfaceRef = useRef<HTMLDivElement>(null)
   const shouldScrollAddCommentRef = useRef(false)
   const botAuthorOverrides = usePRBotAuthorOverrides()
@@ -197,13 +208,14 @@ export function useCommentsListState({
 
   const startAddComment = useCallback(() => {
     shouldScrollAddCommentRef.current = true
-    setIsAddingComment(true)
-  }, [])
+    setAddingComment({ reviewKey })
+  }, [reviewKey])
 
   const cancelAddComment = useCallback(() => {
     shouldScrollAddCommentRef.current = false
-    setIsAddingComment(false)
-  }, [])
+    // A send that ends late must not close a box opened after it.
+    setAddingComment((current) => (current === addingComment ? null : current))
+  }, [addingComment])
 
   const renderSelectionControl = (group: PRCommentGroup): React.ReactNode => {
     if (!isSelectingForAI || !selectableGroupsById.has(getPRCommentGroupId(group))) {
@@ -213,7 +225,7 @@ export function useCommentsListState({
     const checked = selectedGroupIds.has(groupId)
     return (
       <Checkbox
-        aria-label={translate(
+        aria-label={t(
           'auto.components.right.sidebar.checks.panel.content.5dc3af25c0',
           'Select comment'
         )}
@@ -272,19 +284,13 @@ export function useCommentsListState({
         imageUploadAddress={imageUploadAddress}
         placeholder={
           empty
-            ? translate(
+            ? t(
                 'auto.components.right.sidebar.checks.panel.content.ea9fd5ed6a',
                 'Start conversation...'
               )
-            : translate(
-                'auto.components.right.sidebar.checks.panel.content.3fff651d32',
-                'Add a PR comment'
-              )
+            : t('auto.components.right.sidebar.checks.panel.content.3fff651d32', 'Add a PR comment')
         }
-        submitLabel={translate(
-          'auto.components.right.sidebar.checks.panel.content.sendComment',
-          'Send'
-        )}
+        submitLabel={t('auto.components.right.sidebar.checks.panel.content.sendComment', 'Send')}
         autoFocus
         disabled={commentsDisabled}
         disabledReason={commentsDisabledReason}
@@ -293,7 +299,7 @@ export function useCommentsListState({
           onAddComment ??
           (async () => ({
             ok: false,
-            error: translate(
+            error: t(
               'auto.components.right.sidebar.checks.panel.content.b37ebdc51c',
               'Commenting unavailable.'
             )

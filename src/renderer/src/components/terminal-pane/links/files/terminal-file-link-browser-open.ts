@@ -1,16 +1,17 @@
-import { getWorkspaceClientCreationActionPolicy } from '@/lib/client-creation-action-policy'
+import { getWorkspaceClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { absolutePathToFileUri } from '@/components/editor/markdown/link-routing/markdown-internal-links'
 import { useAppStore } from '@/store/index'
+import { openPlannedFileBrowserLink } from '@/lib/browser/documents/file-preview-link-open'
+import type { FileBrowserLinkTarget } from '@/lib/browser/documents/file-preview-link-open'
+import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import {
-  openPlannedFileBrowserLink,
-  type FileBrowserLinkTarget
-} from '@/lib/file-preview-link-open'
+  getWorkspaceFilePreviewPlan,
+  openFileInBrowserTab
+} from '@/lib/browser/documents/file-preview'
 import type {
   BrowserLinkOpenContext,
   BrowserOpenOutcome
 } from '@/lib/browser/navigation/browser-link-destination'
-import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
-import { getWorkspaceFilePreviewPlan, openFileInBrowserTab } from '@/lib/file-preview'
 
 export async function openResolvedHtmlFileInBrowser(
   params: FileBrowserLinkTarget & {
@@ -55,16 +56,33 @@ type TerminalHtmlFileBrowserTarget = FileBrowserLinkTarget & {
   canOpenWithSystemDefault: boolean
   linkContext?: BrowserLinkOpenContext
   refuseOpenInSourceGroup?: () => boolean
+  /** Reports an outcome that showed no page; a superseded open is the newer click's to report. */
+  onBrowserOpenFailure?: () => void
+}
+
+function reportBrowserOutcome(
+  params: TerminalHtmlFileBrowserTarget,
+  outcome: BrowserOpenOutcome | null
+): void {
+  if (outcome?.status === 'refused' || outcome?.status === 'unsupported') {
+    params.refuseOpenInSourceGroup?.()
+  }
+  if (
+    outcome?.status === 'refused' ||
+    outcome?.status === 'unsupported' ||
+    outcome?.status === 'failed'
+  ) {
+    params.onBrowserOpenFailure?.()
+  }
 }
 
 /** Returns true when the HTML link was opened or deliberately refused. */
 export function openTerminalHtmlFileInBrowser(params: TerminalHtmlFileBrowserTarget): boolean {
   if (params.canOpenWithSystemDefault) {
-    void openResolvedHtmlFileInBrowser(params).then((outcome) => {
-      if (outcome?.status === 'refused' || outcome?.status === 'unsupported') {
-        params.refuseOpenInSourceGroup?.()
-      }
-    })
+    void openResolvedHtmlFileInBrowser(params).then(
+      (outcome) => reportBrowserOutcome(params, outcome),
+      () => reportBrowserOutcome(params, { status: 'failed' })
+    )
     return true
   }
 
@@ -86,11 +104,7 @@ export function openTerminalHtmlFileInBrowser(params: TerminalHtmlFileBrowserTar
     ...(params.linkContext
       ? {
           linkContext: params.linkContext,
-          onLinkOutcome: (outcome) => {
-            if (outcome.status === 'refused' || outcome.status === 'unsupported') {
-              params.refuseOpenInSourceGroup?.()
-            }
-          }
+          onLinkOutcome: (outcome) => reportBrowserOutcome(params, outcome)
         }
       : {})
   })

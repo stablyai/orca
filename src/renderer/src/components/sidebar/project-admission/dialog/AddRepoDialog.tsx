@@ -1,16 +1,15 @@
-import React, { useCallback, useState } from 'react'
+import React, { useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { useRemoteRepo } from './AddRepoSteps'
 import { useCreateRepo } from '../create/useCreateRepo'
 import { AddRepoDialogStepContent } from './AddRepoDialogStepContent'
-import type { AddRepoDialogStep } from './add-repo-dialog-types'
 import { useAddRepoCloneFlow } from './useAddRepoCloneFlow'
 import { useAddRepoLocalFolderFlow } from './useAddRepoLocalFolderFlow'
 import { useAddRepoServerPathFlow } from './useAddRepoServerPathFlow'
 import { useAddRepoHostSelection } from '../host-selection/use-add-repo-host-selection'
 import { useCompleteGitRepoAdd } from '../completion/use-complete-git-repo-add'
 import { useCreateProjectDefaults } from '../create/useCreateProjectDefaults'
-import { useAddRepoHostChangeReset } from '../host-selection/use-add-repo-host-change-reset'
+import { useAddRepoHostScopedReset } from '../host-selection/use-add-repo-host-scoped-reset'
 import { AddRepoDialogChrome } from './AddRepoDialogChrome'
 import { AddRepoHostSelectorSlot } from '../host-selection/AddRepoHostSelectorSlot'
 import { useAddRepoNestedReviewController } from '../nested-import/useAddRepoNestedReviewController'
@@ -21,12 +20,14 @@ import {
 import { routeAddRepoBrowse } from './add-repo-browse-authority'
 import { useAddRepoWslHostPaths } from '../host-selection/use-add-repo-wsl-host-paths'
 import { useAddRepoDialogModalPaths } from './use-add-repo-dialog-modal-paths'
+import { useAddRepoEntryStepState, useApplyEntryRequest } from './use-add-repo-entry-request-state'
 import { useAddRepoWindowsDriveRefusal } from '../host-selection/use-add-repo-windows-drive-refusal'
 import { useAddRepoWslHostOffer } from '../host-selection/use-add-repo-wsl-host-offer'
+import { useManageHostsSettingsAction } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 
 export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps) {
   const isOpen = useAppStore((s) => (hosted ? hosted.open : s.activeModal === 'add-repo'))
-  const modalPaths = useAddRepoDialogModalPaths(Boolean(hosted))
+  const modalPaths = useAddRepoDialogModalPaths(Boolean(hosted), hosted?.entryRequest)
   const addRepoPath = useAppStore((s) => s.addRepoPath)
   const addNonGitFolder = useAppStore((s) => s.addNonGitFolder)
   const openModal = useAppStore((s) => s.openModal)
@@ -35,21 +36,21 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
   const importNestedRepos = useAppStore((s) => s.importNestedRepos)
   const repos = useAppStore((s) => s.repos)
   const fetchWorktrees = useAppStore((s) => s.fetchWorktrees)
-  const setHideDefaultBranchWorkspace = useAppStore((s) => s.setHideDefaultBranchWorkspace)
   const settings = useAppStore((s) => s.settings)
   const { closeModal, closeForFolderHandoff, finishProjectAdd } = useAddRepoHostedController(hosted)
-  const [step, setStep] = useState<AddRepoDialogStep>('add')
+  const [step, setStep] = useAddRepoEntryStepState(isOpen, modalPaths.entryRequest)
   const [isAdding, setIsAdding] = useState(false)
   const [addProjectBusyLabel, setAddProjectBusyLabel] = useState<string | null>(null)
   const completeGitRepoAdd = useCompleteGitRepoAdd({
     closeModal,
-    setHideDefaultBranchWorkspace,
     finishProjectAdd
   })
   const hostSelection = useAddRepoHostSelection({
     isOpen,
     setStep,
-    preferredHostId: modalPaths.preferredHostId
+    preferredHostId: modalPaths.preferredHostId,
+    defaultHostId: hosted?.defaultHostId ?? null,
+    openKey: modalPaths.entryRequest?.id ?? null
   })
   const selectedRuntimeEnvironmentId =
     hostSelection.selectedParsedHost?.kind === 'runtime'
@@ -57,6 +58,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
       : null
   const {
     nestedScan,
+    nestedConnectionId,
     nestedSelectedPaths,
     nestedGroupName,
     nestedScanInProgress,
@@ -145,10 +147,12 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     cloneUrl,
     cloneDestination,
     cloneError,
+    cloneFolder,
     cloneProgress,
     isCloning,
-    setCloneUrl,
-    setCloneDestination,
+    changeCloneUrl,
+    changeCloneDestination,
+    changeCloneFolderName,
     setCloneError,
     resetCloneFlow,
     handlePickDestination,
@@ -162,11 +166,12 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     onGitRepoReady: completeGitRepoAdd
   })
 
-  const isRuntimeEnvironmentActive = Boolean(selectedRuntimeEnvironmentId)
   const wslHostOffer = useAddRepoWslHostOffer(isOpen, hostSelection, modalPaths.droppedHostPath)
   const { handleBrowse, resetLocalFolderFlow, handleAddLocalPath } = useAddRepoLocalFolderFlow({
     isOpen,
     droppedLocalPath: modalPaths.droppedLocalPath,
+    pickedLocalPaths: modalPaths.pickedLocalPaths,
+    onPickedPathsUnsettled: closeModal,
     activeRuntimeEnvironmentId: selectedRuntimeEnvironmentId,
     addRepoPath,
     openModal,
@@ -203,54 +208,20 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     onWindowsDriveRefusal: (refusal) => windowsDrive.showRefusal(refusal)
   })
 
-  const resetState = useCallback(() => {
-    // Closing/backing out must abort an active clone instead of leaving it running on disk.
-    void window.api.repos.cloneAbort()
-    resetLocalFolderFlow()
-    setStep('add')
-    setIsAdding(false)
-    setAddProjectBusyLabel(null)
-    resetServerPathFlow()
-    resetCloneFlow()
-    resetNestedImportFlow()
-    resetNestedRepoReviewState()
-    resetCreateDefaultState()
-    resetCreateState()
-    resetRemoteState()
-  }, [
-    resetCloneFlow,
+  const resetState = useAddRepoHostScopedReset({
+    isOpen,
+    hostSelection,
+    setStep,
+    setIsAdding,
+    setAddProjectBusyLabel,
     resetLocalFolderFlow,
-    resetNestedRepoReviewState,
-    resetCreateDefaultState,
     resetServerPathFlow,
-    resetNestedImportFlow,
-    resetRemoteState,
-    resetCreateState
-  ])
-
-  const resetHostScopedState = useCallback(() => {
-    setIsAdding(false)
-    setAddProjectBusyLabel(null)
-    resetLocalFolderFlow()
-    resetServerPathFlow()
-    resetCloneFlow()
-    resetCreateDefaultState()
-    resetCreateState()
-    resetRemoteState()
-  }, [
     resetCloneFlow,
     resetCreateDefaultState,
     resetCreateState,
     resetRemoteState,
-    resetLocalFolderFlow,
-    resetServerPathFlow
-  ])
-
-  useAddRepoHostChangeReset({
-    isOpen,
-    selectedHostId: hostSelection.selectedHostId,
-    onResetClosed: resetState,
-    onResetHostScopedState: resetHostScopedState
+    resetNestedImportFlow,
+    resetNestedRepoReviewState
   })
 
   const windowsDrive = useAddRepoWindowsDriveRefusal({
@@ -259,6 +230,13 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     selectHost: hostSelection.handleSelectAddProjectHost,
     addLocalPath: handleAddLocalPath,
     createStep: { setStep, setCreateParent }
+  })
+  useApplyEntryRequest({
+    isOpen,
+    entryRequest: modalPaths.entryRequest,
+    selectedHostId: hostSelection.selectedHostId,
+    showRefusal: windowsDrive.showRefusal,
+    setCloneUrl: changeCloneUrl
   })
   // Apply dropped paths after host reset so the switch cannot erase them.
   const { browseWslHost, prefilledServerPath, clearPrefilledServerPath } = useAddRepoWslHostPaths({
@@ -270,30 +248,46 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     onWindowsDriveRefusal: windowsDrive.showRefusal
   })
 
-  const handleBack = useCallback(() => {
+  const handleBack = (): void => {
     if (step === 'nested') {
       trackNestedBackAction()
     }
     resetState()
-  }, [resetState, step, trackNestedBackAction])
+  }
 
-  const handleOpenChange = useCallback(
-    (open: boolean) => {
-      if (!open) {
-        if (step === 'nested' && !isAdding) {
-          trackNestedBackAction()
-        }
-        closeModal()
-        resetState()
+  const handleOpenChange = (open: boolean): void => {
+    if (!open) {
+      if (step === 'nested' && !isAdding) {
+        trackNestedBackAction()
       }
-    },
-    [closeModal, isAdding, resetState, step, trackNestedBackAction]
-  )
+      closeModal()
+      resetState()
+    }
+  }
+
+  const startStepNotice = windowsDrive.notice ?? wslHostOffer.notice(handleAddLocalPath)
+  const directEntry = modalPaths.entryRequest !== null
+  const suppressStartStep = modalPaths.entryRequest?.kind === 'picked-local-paths'
+  const chromeOpen = isOpen && (!suppressStartStep || step !== 'add' || startStepNotice !== null)
+
+  const hasUnsavedManageHostsDraft =
+    (Boolean(serverPath.trim()) && prefilledServerPath !== serverPath) ||
+    Boolean(cloneUrl.trim() || remotePath.trim() || createName.trim() || nestedGroupName.trim()) ||
+    nestedSelectedPaths.size > 0
+  const isBusy = isAdding || isCloning || isAddingServerPath || isAddingRemote || isCreating
+  const openManageHosts = useManageHostsSettingsAction(hasUnsavedManageHostsDraft, resetState)
+  // Refused before the discard question, so an add in flight never asks and then stays.
+  const handleManageHosts = (): void => {
+    if (!isBusy) {
+      openManageHosts()
+    }
+  }
 
   return (
     <AddRepoDialogChrome
-      isOpen={isOpen}
+      isOpen={chromeOpen}
       step={step}
+      hideBack={directEntry}
       isAdding={isAdding}
       isCloning={isCloning}
       onBack={handleBack}
@@ -302,7 +296,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     >
       <AddRepoDialogStepContent
         step={step}
-        isRuntimeEnvironmentActive={isRuntimeEnvironmentActive}
+        isRuntimeEnvironmentActive={Boolean(selectedRuntimeEnvironmentId)}
         activeRuntimeEnvironmentId={selectedRuntimeEnvironmentId}
         repoCount={repos.length}
         isAdding={isAdding}
@@ -311,10 +305,12 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
         nestedScanId={nestedScanId}
         serverPath={serverPath}
         serverPathPrefilled={prefilledServerPath !== null && prefilledServerPath === serverPath}
+        directEntry={directEntry}
         isAddingServerPath={isAddingServerPath}
         cloneUrl={cloneUrl}
         cloneDestination={cloneDestination}
         cloneError={cloneError}
+        cloneFolder={cloneFolder}
         cloneProgress={cloneProgress}
         isCloning={isCloning}
         sshTargets={sshTargets}
@@ -324,21 +320,27 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
         remoteError={remoteError}
         isAddingRemote={isAddingRemote}
         nestedScan={nestedScan}
+        nestedIsSsh={Boolean(nestedConnectionId)}
         nestedSelectedPaths={nestedSelectedPaths}
         nestedGroupName={nestedGroupName}
         createName={createName}
         createParent={createParent}
         createError={createError}
         isCreating={isCreating}
-        hostSelector={<AddRepoHostSelectorSlot hostSelection={hostSelection} />}
-        windowsDriveNotice={windowsDrive.notice ?? wslHostOffer.notice(handleAddLocalPath)}
+        hostSelector={
+          <AddRepoHostSelectorSlot
+            hostSelection={hostSelection}
+            onManageHosts={handleManageHosts}
+          />
+        }
+        windowsDriveNotice={startStepNotice}
         actionsDisabled={!hostSelection.selectedHostId}
         browseHostKind={hostSelection.selectedParsedHost?.kind === 'local' ? 'local' : 'runtime'}
         createDefaultParent={createDefaultParent}
         createGitAvailability={createGitAvailability}
         createRuntimeParentStatus={createRuntimeParentStatus}
         createParentDefaultPending={createParentDefaultPending}
-        manualCreateParentEntry={isRuntimeEnvironmentActive}
+        manualCreateParentEntry={Boolean(selectedRuntimeEnvironmentId)}
         onBrowse={() =>
           routeAddRepoBrowse(hostSelection.selectedParsedHost, {
             browseLocal: () => void handleBrowse(),
@@ -377,14 +379,9 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
         }}
         onAddRemoteRepo={handleAddRemoteRepo}
         onConnectTarget={handleConnectTarget}
-        onCloneUrlChange={(value) => {
-          setCloneUrl(value)
-          setCloneError(null)
-        }}
-        onCloneDestinationChange={(value) => {
-          setCloneDestination(value)
-          setCloneError(null)
-        }}
+        onCloneUrlChange={changeCloneUrl}
+        onCloneDestinationChange={changeCloneDestination}
+        onCloneFolderNameChange={changeCloneFolderName}
         onPickCloneDestination={handlePickDestination}
         onClone={handleClone}
         onNestedGroupNameChange={setNestedGroupName}

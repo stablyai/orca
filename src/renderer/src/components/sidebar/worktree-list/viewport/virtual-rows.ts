@@ -1,50 +1,17 @@
+import type { CSSProperties } from 'react'
 import { defaultRangeExtractor } from '@tanstack/react-virtual'
 import type { Range, VirtualItem } from '@tanstack/react-virtual'
-import {
-  PINNED_GROUP_KEY,
-  getWorktreeLineageGroupKey
-} from '../../../../../../shared/sidebar-list/group-keys'
-import { getRenderRowKey } from '../listing/render-row'
+import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import type { RenderRow } from '../listing/render-row'
 
 export const GROUP_HEADER_ROW_HEIGHT = 28
 // Why: HostSectionHeader wraps its h-8 (32px) card in pt-1 (4px), so the row is 36px.
 export const HOST_HEADER_ROW_HEIGHT = 36
-export const WORKTREE_SIDEBAR_VIRTUAL_ROW_GAP = 6
+export const WORKTREE_SIDEBAR_VIRTUAL_ROW_GAP = 0
 const SECONDARY_GROUP_HEADER_TOP_MARGIN = 4
 const IMPORTED_WORKTREES_LINE_ROW_HEIGHT = 36
 const PENDING_CREATION_ROW_HEIGHT = 56
 const FOLDER_WORKSPACE_ROW_HEIGHT = 64
-
-/** Remap anchors when first/last child changes flip a parent between plain and lineage-group keys without moving it. */
-export function buildLineageRowRekeyMap(rows: readonly RenderRow[]): ReadonlyMap<string, string> {
-  const rekeyed = new Map<string, string>()
-  for (const row of rows) {
-    if (row.type === 'lineage-group') {
-      const groupKey = getRenderRowKey(row)
-      for (const member of row.rows) {
-        rekeyed.set(`wt:${member.rowKey}`, groupKey)
-      }
-      if (row.folder) {
-        rekeyed.set(getRenderRowKey(row.folder), groupKey)
-      }
-      continue
-    }
-    if (row.type === 'folder-workspace') {
-      rekeyed.set(`lineage-group:${row.key}`, getRenderRowKey(row))
-      continue
-    }
-    if (row.type !== 'item') {
-      continue
-    }
-    // Map dissolved groups even with zero children because old anchors still hold their group key.
-    rekeyed.set(
-      `lineage-group:${row.sectionKey}:${getWorktreeLineageGroupKey(row.worktree)}`,
-      getRenderRowKey(row)
-    )
-  }
-  return rekeyed
-}
 
 export function shouldUseHeaderTopSpacing(args: {
   rows: readonly RenderRow[]
@@ -67,6 +34,7 @@ export function estimateRenderRowSize(
   if (row?.type === 'host-header') {
     return (
       HOST_HEADER_ROW_HEIGHT +
+      6 +
       (shouldUseHeaderTopSpacing({
         rows,
         index,
@@ -79,6 +47,7 @@ export function estimateRenderRowSize(
   if (row?.type === 'header') {
     return (
       GROUP_HEADER_ROW_HEIGHT +
+      6 +
       (shouldUseHeaderTopSpacing({
         rows,
         index,
@@ -88,16 +57,11 @@ export function estimateRenderRowSize(
         : 0)
     )
   }
-  if (row?.type === 'lineage-group') {
-    return row.folder
-      ? FOLDER_WORKSPACE_ROW_HEIGHT + row.rows.length * 96
-      : 100 + Math.max(0, row.rows.length - 1) * 96
-  }
   if (row?.type === 'imported-worktrees-card' || row?.type === 'new-external-worktrees-inbox') {
-    return IMPORTED_WORKTREES_LINE_ROW_HEIGHT
+    return IMPORTED_WORKTREES_LINE_ROW_HEIGHT + 6
   }
   if (row?.type === 'pending-creation') {
-    return PENDING_CREATION_ROW_HEIGHT
+    return PENDING_CREATION_ROW_HEIGHT + 6
   }
   if (row?.type === 'folder-workspace') {
     return FOLDER_WORKSPACE_ROW_HEIGHT
@@ -132,7 +96,7 @@ export function pruneStaleVirtualRowElementCache<TElement extends Element>({
   activeRowKeys,
   virtualizer
 }: {
-  activeRowKeys: ReadonlySet<string>
+  activeRowKeys: Pick<ReadonlySet<string>, 'has'>
   virtualizer: VirtualRowElementCache<TElement>
 }): void {
   virtualizer.measureElement(null)
@@ -163,11 +127,35 @@ export function getStickyHeaderIndexes(rows: readonly RenderRow[]): number[] {
 // Keep pinned host height in sync with HostSectionHeader; its group tier pins one pixel up.
 export const HOST_STICKY_PINNED_HEIGHT = HOST_HEADER_ROW_HEIGHT
 
+/** Scroll offsets over which the next sticky header pushes a pinned one out of its slot. */
+export type StickyPushRange = { start: number; end: number }
+
 export type ActiveStickyIndexes = {
   /** Pinned host card (tier 1), or null outside host sections. */
   hostIndex: number | null
   /** Pinned group header (tier 2), offset below the host when one is pinned. */
   groupIndex: number | null
+  hostPush: StickyPushRange | null
+  groupPush: StickyPushRange | null
+}
+
+// Why: a scroll-driven animation (main.css) pushes the pinned header out on the compositor, with no per-scroll JS or React render.
+export function getStickyHeaderRowProps(
+  pinned: boolean,
+  start: number,
+  push: StickyPushRange | null
+): { style?: CSSProperties; 'data-worktree-sticky-push'?: '' } {
+  if (!pinned) {
+    return { style: { transform: getVirtualRowTransform(start) } }
+  }
+  if (!push) {
+    return {}
+  }
+  const style: CSSProperties & Record<`--${string}`, string> = {
+    '--worktree-sticky-push-range': `${push.start}px ${push.end}px`,
+    '--worktree-sticky-push': `${push.start - push.end}px`
+  }
+  return { style, 'data-worktree-sticky-push': '' }
 }
 
 function getHostStickyIndexes(rows: readonly RenderRow[], sticky: readonly number[]): number[] {
@@ -246,7 +234,28 @@ export function getActiveStickyIndexesForScroll(args: {
     hostIndex === null
   )
 
-  return { hostIndex, groupIndex }
+  // An incoming host (z-30) paints over the pinned headers, leaving a strip of the outgoing label above it.
+  // Incoming groups slide under the pinned tiers instead; pushing for them would expose the incoming group
+  // under the host until a range render re-pins it.
+  const pushBy = (nextHost: number | null, pinnedBottom: number) => {
+    const next = nextHost === null ? undefined : virtualItemsByIndex.get(nextHost)
+    return next ? { start: next.start - pinnedBottom, end: next.start } : null
+  }
+  const hostPush = pushBy(nextHostIndex, HOST_STICKY_PINNED_HEIGHT)
+  // Not nextHostIndex: a global group above the first host pins with no host, and that host still pushes it.
+  const nextStickyAfterGroup =
+    groupIndex === null
+      ? undefined
+      : args.stickyHeaderIndexes[args.stickyHeaderIndexes.indexOf(groupIndex) + 1]
+  const groupPush =
+    nextStickyAfterGroup !== undefined && args.rows[nextStickyAfterGroup]?.type === 'host-header'
+      ? pushBy(
+          nextStickyAfterGroup,
+          (hostIndex !== null ? HOST_STICKY_PINNED_HEIGHT : 0) + GROUP_HEADER_ROW_HEIGHT
+        )
+      : null
+
+  return { hostIndex, groupIndex, hostPush, groupPush }
 }
 
 export function getActiveStickyHeaderIndex(

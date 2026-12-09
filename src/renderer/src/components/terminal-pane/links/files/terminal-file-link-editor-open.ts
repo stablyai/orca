@@ -1,16 +1,15 @@
-import '@/lib/language-detect'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { useAppStore } from '@/store/index'
 import { scheduleEditorLineReveal } from '@/store/slices/editor/focus/editor-focus-reveal'
 import '@/store/slices/editor/tabs/editor-open-target-group'
-import { isLiveLinkOpenGroup as isLiveEditorOpenGroup } from '@/lib/link-open-intent'
+import { isLiveLinkOpenGroup as isLiveEditorOpenGroup } from '@/lib/links/placement/link-open-intent'
+import { flashRevealedEditorView } from '@/components/tab-group/editor-reveal/editor-reveal-flash'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type {
   EditorOpenLinkIntent,
   EditorOpenResult
 } from '@/store/slices/editor/types/editor-open-link-intent'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
-import { flashRevealedEditorView } from '@/components/tab-group/editor-reveal-flash'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
 /** An explicit group request may only end in an editor in the scope it was captured from. */
 export function isExplicitEditorScopeKept(
@@ -87,4 +86,25 @@ export function openLinkedFileInEditor(
       intent,
       reveal
     )
+}
+
+/** Opens a resolved target; an explicit preview open renders Markdown, and any other file opens as source. */
+export function openLinkedFile(
+  file: Omit<OpenFile, 'id' | 'isDirty' | 'language' | 'mode'>,
+  intent: EditorOpenLinkIntent | null,
+  position: { line: number | null; column: number | null },
+  isCurrentRequest: () => boolean,
+  markdownPreview: boolean
+): boolean {
+  if (markdownPreview && detectLanguage(file.filePath) === 'markdown') {
+    // A newer click owns the open; the router's refusal path stays silent for a stale request.
+    if (!isCurrentRequest()) {
+      return false
+    }
+    // Reuses the file's open preview tab, placed by the captured intent like an editor open.
+    return useAppStore
+      .getState()
+      .openMarkdownPreview({ ...file, language: 'markdown' }, { linkIntent: intent })
+  }
+  return openLinkedFileInEditor(file, intent, position, isCurrentRequest) !== null
 }

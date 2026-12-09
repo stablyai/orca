@@ -1,14 +1,10 @@
 import { join } from 'node:path'
-import { existsSync, opendirSync } from 'node:fs'
-import { stat } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { access, stat } from 'node:fs/promises'
 import type { TerminalCheckpointFile } from '../../protocol/daemon-checkpoint-file'
 import { getHistorySessionDirName } from '../storage/history-paths'
 import { decodeTerminalHistoryLog, LOG_HEADER_BYTES } from '../storage/terminal-history-log'
-import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT as DAEMON_RESTORE_SCROLLBACK_ROWS } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
-import { historyReplayWindowsPty } from '../../protocol/daemon-history-replay-pty'
-import { HeadlessEmulator } from '../../emulation/headless-emulator'
-import { PrioritySemaphore } from '../../../../shared/priority-semaphore'
-import { ColdRestoreReplayWriter } from './cold-restore-replay-writer'
+import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
 import { readTerminalHistoryBufferAsync } from '../storage/terminal-history-file-reader'
 import { detectColdRestoreFromLegacyScrollback } from './terminal-history-legacy-scrollback-restore'
 import { TERMINAL_HISTORY_LOG_MAX_BYTES } from '../storage/terminal-history-file-limits'
@@ -18,30 +14,41 @@ import {
 } from './terminal-history-restorable-retention'
 import {
   hasTerminalHistoryRecoveryProtection,
+  hasTerminalHistoryRecoveryProtectionAsync,
   isTerminalHistoryQuarantineEntry
 } from '../storage/terminal-history-recovery-quarantine'
 import { isTerminalHistoryPendingDeleteEntry } from '../storage/terminal-history-session-tombstone'
 import {
   readTerminalHistoryMeta,
+  readTerminalHistoryMetaAsync,
   type SessionMeta,
   type SessionMetaRead
 } from '../storage/terminal-history-metadata'
 import {
+  coldRestoreInfoFromIncrementalLog,
   coldRestoreInfoFromSnapshot,
   type ColdRestoreDetection,
   type ColdRestoreInfo,
+  type IncrementalLogReplayContinuation,
   type IncrementalLogRestore
 } from './terminal-history-cold-restore-info'
 import { readTerminalHistoryCheckpoint } from './terminal-history-checkpoint-reader'
-import { isValidTerminalHistorySize } from './terminal-history-dimensions'
-
-export type RestorableHistoryProbe =
-  | { status: 'none' }
-  | { status: 'restorable'; sessionId: string }
-  | { status: 'unreadable'; sessionId: string }
+import { openDirectorySync, type DirectoryHandle } from '../../../../shared/open-directory'
+import {
+  probeRestorableTerminalHistoryAsync,
+  type RestorableHistoryProbe
+} from './terminal-history-probe'
+export type { RestorableHistoryProbe } from './terminal-history-probe'
 
 // Serialize restore replays so parallel pane mounts cannot multiply main-process work per turn.
 const coldRestoreReplaySemaphore = new PrioritySemaphore(1)
+
+type ColdRestoreDetectionOptions = {
+  ignoreCleanEnd?: boolean
+  wslDistro?: string
+  /** Offered the log replay instead of its serialization; a taken-over replay detects nothing. */
+  continueLogReplay?: IncrementalLogReplayContinuation
+}
 
 export class HistoryReader {
   private basePath: string
@@ -59,10 +66,13 @@ export class HistoryReader {
     if (metaRead.status === 'unreadable') {
       return { status: 'unreadable', sessionId }
     }
-    if (metaRead.status === 'missing' || metaRead.meta.endedAt !== null) {
-      return { status: 'none' }
-    }
-    return { status: 'restorable', sessionId }
+    return metaRead.status === 'missing' || metaRead.meta.endedAt !== null
+      ? { status: 'none' }
+      : { status: 'restorable', sessionId }
+  }
+
+  probeRestorableHistoryAsync(sessionId: string): Promise<RestorableHistoryProbe> {
+    return probeRestorableTerminalHistoryAsync(this.basePath, sessionId)
   }
 
   hasRestorableHistory(sessionId: string): boolean {
@@ -71,7 +81,7 @@ export class HistoryReader {
 
   async detectColdRestore(
     sessionId: string,
-    opts?: { ignoreCleanEnd?: boolean; wslDistro?: string }
+    opts?: ColdRestoreDetectionOptions
   ): Promise<ColdRestoreInfo | null> {
     const detection = await this.detectColdRestoreState(sessionId, opts)
     return detection.status === 'restored' ? detection.restoreInfo : null
@@ -79,12 +89,12 @@ export class HistoryReader {
 
   async detectColdRestoreState(
     sessionId: string,
-    opts?: { ignoreCleanEnd?: boolean; wslDistro?: string }
+    opts?: ColdRestoreDetectionOptions
   ): Promise<ColdRestoreDetection> {
-    if (hasTerminalHistoryRecoveryProtection(this.basePath, sessionId)) {
+    if (await hasTerminalHistoryRecoveryProtectionAsync(this.basePath, sessionId)) {
       return { status: 'unreadable', sessionId }
     }
-    const metaRead = this.readMetaState(sessionId)
+    const metaRead = await readTerminalHistoryMetaAsync(this.basePath, sessionId)
     if (metaRead.status === 'missing') {
       return { status: 'none' }
     }
@@ -108,8 +118,12 @@ export class HistoryReader {
       sessionDir,
       meta,
       checkpoint,
-      opts?.wslDistro
+      opts?.wslDistro,
+      opts?.continueLogReplay
     )
+    if (logRestore.continued) {
+      return { status: 'none' }
+    }
     if (logRestore.restoreInfo) {
       return {
         status: 'restored',
@@ -143,12 +157,13 @@ export class HistoryReader {
         : { status: 'none' }
     }
 
+    const cwd = meta.lastProbedCwd ?? checkpoint.cwd ?? null
     return {
       status: 'restored',
       sessionId,
-      restoreInfo: coldRestoreInfoFromSnapshot(checkpoint, checkpoint.cwd, meta),
+      restoreInfo: coldRestoreInfoFromSnapshot(checkpoint, cwd, meta),
       hasUnreadableRecovery: logRestore.readFailed,
-      ...((checkpoint.cwd ?? null) === null ? { cwdFromSpawn: true } : {})
+      ...(cwd === null ? { cwdFromSpawn: true } : {})
     }
   }
 
@@ -157,9 +172,9 @@ export class HistoryReader {
       return []
     }
 
-    let directory: ReturnType<typeof opendirSync>
+    let directory: DirectoryHandle
     try {
-      directory = opendirSync(this.basePath)
+      directory = openDirectorySync(this.basePath)
     } catch {
       return []
     }
@@ -214,12 +229,12 @@ export class HistoryReader {
     }
   }
 
-  // Replay through the daemon emulator to preserve modes, alternate screens and snapshot normalization.
   private async restoreFromIncrementalLog(
     sessionDir: string,
     meta: SessionMeta,
     checkpoint: TerminalCheckpointFile | null,
-    wslDistro?: string
+    wslDistro?: string,
+    continueLogReplay?: IncrementalLogReplayContinuation
   ): Promise<IncrementalLogRestore> {
     const logPath = join(sessionDir, 'output.log')
     try {
@@ -228,7 +243,11 @@ export class HistoryReader {
         return { restoreInfo: null, readFailed: false }
       }
     } catch {
-      return { restoreInfo: null, readFailed: existsSync(logPath) }
+      const exists = await access(logPath).then(
+        () => true,
+        () => false
+      )
+      return { restoreInfo: null, readFailed: exists }
     }
     const release = await coldRestoreReplaySemaphore.acquire(0)
     try {
@@ -251,63 +270,13 @@ export class HistoryReader {
         return { restoreInfo: null, readFailed: true }
       }
 
-      const emulator = new HeadlessEmulator({
-        cols: checkpoint?.cols ?? meta.cols,
-        rows: checkpoint?.rows ?? meta.rows,
-        scrollback: DAEMON_RESTORE_SCROLLBACK_ROWS,
+      return await coldRestoreInfoFromIncrementalLog({
+        meta,
+        checkpoint,
+        log,
         wslDistro,
-        windowsPty: historyReplayWindowsPty(meta.resizeModel)
+        continueLogReplay
       })
-      const replay = new ColdRestoreReplayWriter(emulator)
-      try {
-        if (checkpoint) {
-          if (
-            !(await replay.write(checkpoint.scrollbackAnsi ?? '')) ||
-            !(await replay.write(checkpoint.rehydrateSequences)) ||
-            !(await replay.write(checkpoint.snapshotAnsi)) ||
-            !(await replay.write(checkpoint.pendingEscapeTailAnsi ?? ''))
-          ) {
-            return { restoreInfo: null, readFailed: true }
-          }
-          emulator.setRestoredOscLinks(checkpoint.oscLinks)
-          if (checkpoint.lastTitle) {
-            emulator.setLastTitle(checkpoint.lastTitle)
-          }
-        }
-        for (const batch of log.batches) {
-          for (const record of batch.records) {
-            if (record.kind === 'output') {
-              if (!(await replay.write(record.data))) {
-                return { restoreInfo: null, readFailed: true }
-              }
-            } else if (record.kind === 'resize') {
-              if (!isValidTerminalHistorySize(record.cols, record.rows)) {
-                return { restoreInfo: null, readFailed: true }
-              }
-              await replay.resize(record.cols, record.rows)
-            } else {
-              await replay.clearScrollback()
-            }
-          }
-        }
-        const snapshot = emulator.getSnapshot()
-        const lastBatch = log.batches.at(-1)!
-        const cwd = snapshot.cwd ?? checkpoint?.cwd ?? null
-        return {
-          restoreInfo: coldRestoreInfoFromSnapshot(
-            { ...snapshot, pendingOutputSeq: lastBatch.seq },
-            cwd,
-            meta
-          ),
-          readFailed: log.truncatedTail,
-          ...(cwd === null ? { cwdFromSpawn: true } : {})
-        }
-      } catch {
-        // Degrade to checkpoint-only restore instead of failing spawn.
-        return { restoreInfo: null, readFailed: true }
-      } finally {
-        emulator.dispose()
-      }
     } finally {
       release()
     }

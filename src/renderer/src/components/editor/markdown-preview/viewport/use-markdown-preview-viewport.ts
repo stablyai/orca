@@ -2,10 +2,10 @@ import { revealMarkdownNavigationDetails } from '../../markdown/navigation/markd
 import type { MarkdownPreviewDocument } from '../document-worker/markdown-preview-document-types'
 import type { VirtualMarkdownPreviewNavigation } from './use-markdown-preview-navigation'
 import { useCallback, useEffect, useLayoutEffect, type MutableRefObject } from 'react'
-import { getShortcutPlatform } from '@/lib/shortcut-platform'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { resolveMarkdownPreviewAddReviewNoteKey } from '../review/markdown-preview-annotation-shortcut'
 import {
-  decodeMarkdownPreviewAnchor,
+  findMarkdownPreviewAnchorElement,
   getMarkdownPreviewAnchorScrollTop
 } from './markdown-preview-anchor-navigation'
 import { cancelMarkdownPreviewEditorRevealFrames } from '../links/markdown-preview-editor-reveal'
@@ -14,12 +14,13 @@ import { isMarkdownPreviewFindShortcut } from '../search/markdown-preview-search
 import { useMarkdownPreviewDomSearch } from '../search/use-markdown-preview-dom-search'
 import type { MarkdownPreviewFoundation } from '../surface/use-markdown-preview-foundation'
 import { useMarkdownPreviewScrollViewport } from './use-markdown-preview-scroll-viewport'
-import { addAppKeyListener, removeAppKeyListener } from '@/lib/app-keyboard-router'
+import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 
 export function useMarkdownPreviewViewport({
   foundation,
   scrollCacheKey,
   initialAnchor,
+  onInitialAnchorSettled,
   content,
   markdownAnnotationsEnabled,
   largePreview = false,
@@ -29,6 +30,7 @@ export function useMarkdownPreviewViewport({
   foundation: MarkdownPreviewFoundation
   scrollCacheKey: string
   initialAnchor: string | null
+  onInitialAnchorSettled?: () => void
   content: string
   largePreview?: boolean
   largeDocument?: MarkdownPreviewDocument | null
@@ -151,14 +153,7 @@ export function useMarkdownPreviewViewport({
         return false
       }
 
-      const decodedAnchor = decodeMarkdownPreviewAnchor(rawAnchor)
-      let target: HTMLElement | null = null
-      for (const candidate of body.querySelectorAll<HTMLElement>('[id]')) {
-        if (candidate.id === decodedAnchor) {
-          target = candidate
-          break
-        }
-      }
+      const target = findMarkdownPreviewAnchorElement(body, rawAnchor)
       if (!target) {
         return false
       }
@@ -187,7 +182,12 @@ export function useMarkdownPreviewViewport({
   useMarkdownPreviewDomSearch(foundation, largePreview)
 
   useLayoutEffect(() => {
-    if (!initialAnchor || initialAnchor === lastAppliedInitialAnchorRef.current) {
+    if (!initialAnchor) {
+      // Why: a cleared anchor ends that request, so asking for the same heading again reveals it again.
+      lastAppliedInitialAnchorRef.current = null
+      return
+    }
+    if (initialAnchor === lastAppliedInitialAnchorRef.current) {
       return
     }
 
@@ -197,18 +197,28 @@ export function useMarkdownPreviewViewport({
     const tryRevealAnchor = (): void => {
       if (scrollToAnchor(initialAnchor)) {
         lastAppliedInitialAnchorRef.current = initialAnchor
+        onInitialAnchorSettled?.()
         return
       }
 
       attempts += 1
       if (attempts < 30) {
         frameId = window.requestAnimationFrame(tryRevealAnchor)
+      } else {
+        onInitialAnchorSettled?.()
       }
     }
 
     tryRevealAnchor()
     return () => window.cancelAnimationFrame(frameId)
-  }, [content, initialAnchor, largeDocument, lastAppliedInitialAnchorRef, scrollToAnchor])
+  }, [
+    content,
+    initialAnchor,
+    largeDocument,
+    lastAppliedInitialAnchorRef,
+    onInitialAnchorSettled,
+    scrollToAnchor
+  ])
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {

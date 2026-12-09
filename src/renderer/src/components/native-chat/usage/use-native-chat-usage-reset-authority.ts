@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useAppStore } from '@/store'
 import { watchProviderAccounts } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
-import type { RateLimitState } from '../../../../../shared/rate-limit-types'
-import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
+import type { RateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { hasExhaustedUsageWindow } from '../../status-bar/usage/usage-row-actions'
 
 /** The host is still reading Codex; its state is about to change again. */
 export const CODEX_RESET_AUTHORITY_READING = 'reading'
@@ -22,6 +23,7 @@ function codexResetAuthorityKey(
     rateLimits?.codex?.status,
     credits?.availableCount,
     credits?.nextExpiresAt,
+    rateLimits?.codex ? hasExhaustedUsageWindow(rateLimits.codex) : false,
     selectedAccountId
   ].join('|')
 }

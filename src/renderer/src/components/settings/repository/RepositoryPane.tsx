@@ -1,57 +1,49 @@
-import type { GhAccountBinding } from '../../../../../shared/github/account-binding'
-import { useCallback, useRef, useState } from 'react'
-import type { OrcaHooks, RepoHookSettings } from '../../../../../shared/orca-yaml-hook-types'
-import type { Project, ProjectUpdateArgs } from '../../../../../shared/project-types'
-import type { Repo } from '../../../../../shared/repo-types'
+import { useCallback, useState } from 'react'
+import type {
+  OrcaHooks,
+  RepoHookSettings
+} from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import type {
+  Project,
+  ProjectHostSetup,
+  ProjectUpdateArgs
+} from '../../../../../shared/project/project-types'
+import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
-import { getRepoKindLabel, isFolderRepo } from '../../../../../shared/repo-kind'
-import { getRepoExecutionHostId, type ExecutionHostId } from '../../../../../shared/execution-host'
-import { Label } from '../../ui/label'
+import { getRepoKindLabel, isFolderRepo } from '../../../../../shared/repository/repo-kind'
+import { useFolderSetupSupport } from '@/lib/workspace/creation/setup/folder-setup-support'
+// oxfmt-ignore
+import { getRepoExecutionHostId, type ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useShallow } from 'zustand/react/shallow'
-import { RepositoryHooksSection } from './execution/RepositoryHooksSection'
-import { McpConfigSection } from './mcp/McpConfigSection'
-import { WorktreeSymlinksSection } from './execution/WorktreeSymlinksSection'
-import { SparsePresetSettingsSection } from './execution/SparsePresetSettingsSection'
+import { RepositoryHooksSection } from './hooks/RepositoryHooksSection'
+import { RepositoryMcpSection } from './mcp/RepositoryMcpSection'
+import { WorktreeSymlinksSection } from './worktrees/WorktreeSymlinksSection'
+import { SparsePresetSettingsSection } from './worktrees/SparsePresetSettingsSection'
 import { RepositorySourceControlAiSection } from './source-control/RepositorySourceControlAiSection'
-import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
-import { RepositoryRemoveProjectButton } from './RepositoryRemoveProjectButton'
-import type { SettingsProjectRemovalScope } from '../navigation/settings-project-list'
+import { RepositorySidebarVisibilitySection } from './RepositorySidebarVisibilitySection'
+import { RepositoryRemoveProjectSection } from './RepositoryRemoveProjectSection'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { useAppStore } from '@/store/index'
-import { getRepositoryIconSectionId } from './repository-settings-targets'
-import { RepositoryIconPicker } from './identity/RepositoryIconPicker'
-import { getRepositoryPaneSearchEntries } from './repository-search'
-import { RepositoryHostSetupsSection } from './execution/RepositoryHostSetupsSection'
-import { RepoSettingsDraftInput } from './RepositorySettingsDraftInput'
-import { RepositoryForkSyncSection } from './execution/RepositoryForkSyncSection'
-import {
-  getRepositoryAgentTrustSearchEntry,
-  RepositoryAgentTrustSection
-} from './RepositoryAgentTrustSection'
-import { RepositoryGitHubAccountSection } from './RepositoryGitHubAccountSection'
-import { translate } from '@/i18n/i18n'
-import { RepositoryWindowsRuntimeSection } from './execution/RepositoryWindowsRuntimeSection'
+import { getRepositoryPaneSearchMetadata } from './repository-search'
+import type { RepositoryPaneRepoUpdate } from './repository-pane-repo-update'
+import { useTranslate } from '@/i18n/use-translate'
 import { matchesRepositoryIdentitySearch } from './identity/repository-identity-search'
-import { RepositoryWorktreeDefaultsSection } from './execution/RepositoryWorktreeDefaultsSection'
-import { RepositoryJiraProjectSection } from './RepositoryJiraProjectSection'
-import { getProjectRuntimeSessionSummary } from './execution/repository-runtime-session-summary'
+import { ProjectConfigurationSections } from './project/ProjectConfigurationSections'
+import { ProjectSettingsHub, type ProjectSettingsSubpage } from './project/ProjectSettingsHub'
+import { ProjectSettingsSubpageView } from './project/ProjectSettingsSubpageView'
+import { RepositoryIdentitySearchRows } from './RepositoryIdentitySearchRows'
+import { useCopiedOrcaYamlTemplate } from './use-copied-orca-yaml-template'
+import { RepositoryWorkspaceCleanupSection } from './workspace-cleanup/RepositoryWorkspaceCleanupSection'
+import { getProjectRuntimeSessionSummary } from './runtime/repository-runtime-session-summary'
 import { getRepoOwnerWorktreeVisibilityDefaults } from '../../../store/slices/worktrees/listing/worktree-visibility-defaults-by-host'
 import {
   RepositoryFormatterSection,
   getRepositoryFormatterSearchEntry
 } from './RepositoryFormatterSection'
 
-type RepositoryPaneRepoUpdate = Omit<
-  Partial<Repo>,
-  'sourceControlAi' | 'externalWorktreeVisibility' | 'ghAccount'
-> & {
-  sourceControlAi?: Repo['sourceControlAi'] | null
-  externalWorktreeVisibility?: Repo['externalWorktreeVisibility'] | null
-  ghAccount?: GhAccountBinding | null
-}
-
 const EMPTY_WSL_DISTROS: string[] = []
+const EMPTY_REMOVAL_SETUPS: ProjectHostSetup[] = []
 
 type RepositoryPaneProps = {
   repo: Repo
@@ -64,12 +56,10 @@ type RepositoryPaneProps = {
     updates: RepositoryPaneRepoUpdate,
     options?: { hostId?: ExecutionHostId }
   ) => void | Promise<boolean>
-  removeProject: (repoId: string) => void
+  removeProject: () => void
   project?: Project | null
-  selectedProjectSetupId?: string
-  settingsSelectionKey?: string
-  settingsEntryRepoIds?: ReadonlySet<string>
-  removalScope?: SettingsProjectRemovalScope
+  /** Every checkout the remove action takes out of Orca. */
+  removalSetups?: readonly ProjectHostSetup[]
   isLocalWindowsProject?: boolean
   wslAvailable?: boolean
   wslDistros?: string[]
@@ -80,6 +70,8 @@ type RepositoryPaneProps = {
   ) => void | Promise<unknown>
   /** Lets the repository's text pickers save model lists its host reports. */
   writeSourceControlAiSettings?: (patch: SourceControlAiSettingsPatch) => Promise<void>
+  subPage?: ProjectSettingsSubpage | null
+  onSubPageChange?: (page: ProjectSettingsSubpage | null) => void
 }
 
 export function RepositoryPane({
@@ -91,18 +83,19 @@ export function RepositoryPane({
   updateRepo,
   removeProject,
   project = null,
-  selectedProjectSetupId,
-  settingsSelectionKey,
-  settingsEntryRepoIds,
-  removalScope = 'project',
+  removalSetups = EMPTY_REMOVAL_SETUPS,
   isLocalWindowsProject = false,
   wslAvailable = false,
   wslDistros = EMPTY_WSL_DISTROS,
   wslCapabilitiesLoading = false,
   updateProject,
-  writeSourceControlAiSettings
+  writeSourceControlAiSettings,
+  subPage,
+  onSubPageChange
 }: RepositoryPaneProps): React.JSX.Element {
+  const t = useTranslate()
   const isFolder = isFolderRepo(repo)
+  const hooksSupported = useFolderSetupSupport(repo) === 'supported'
   // Bind writes to the switcher-selected owner; same-ID/self-paired repos must not use focused-host fallback.
   const selectedHostId = getRepoExecutionHostId(repo)
   const updateSelectedRepo = useCallback(
@@ -129,29 +122,30 @@ export function RepositoryPane({
   const runtimeSessionSummary = useAppStore(
     useShallow((state) => getProjectRuntimeSessionSummary(state, repo.id))
   )
-  const [copiedTemplate, setCopiedTemplate] = useState(false)
-  const copiedTemplateResetTimerRef = useRef<number | null>(null)
-  // Clipboard IPC may outlive navigation; do not start timers after pane detach.
-  const isMountedRef = useRef(false)
+  const {
+    copiedTemplate,
+    setRootRef: setRepositoryPaneRootRef,
+    handleCopyTemplate
+  } = useCopiedOrcaYamlTemplate()
+  const [subpageState, setSubpageState] = useState<{
+    repoId: string
+    page: ProjectSettingsSubpage | null
+  }>({ repoId: repo.id, page: null })
+  const activeSubpage =
+    onSubPageChange !== undefined
+      ? (subPage ?? null)
+      : subpageState.repoId === repo.id
+        ? subpageState.page
+        : null
+  const setActiveSubpage = (page: ProjectSettingsSubpage | null): void => {
+    if (onSubPageChange) {
+      onSubPageChange(page)
+    } else {
+      setSubpageState({ repoId: repo.id, page })
+    }
+  }
   // Project-name search navigates to the project; it must not hide child controls that omit the name.
   const forceFullPaneForRepoMatch = matchesRepositoryIdentitySearch(searchQuery, repo)
-
-  const clearCopiedTemplateResetTimer = useCallback((): void => {
-    if (copiedTemplateResetTimerRef.current !== null) {
-      window.clearTimeout(copiedTemplateResetTimerRef.current)
-      copiedTemplateResetTimerRef.current = null
-    }
-  }, [])
-
-  const setRepositoryPaneRootRef = useCallback(
-    (node: HTMLDivElement | null) => {
-      isMountedRef.current = node !== null
-      if (node === null) {
-        clearCopiedTemplateResetTimer()
-      }
-    },
-    [clearCopiedTemplateResetTimer]
-  )
 
   const updateSelectedRepoHookSettings = (nextSettings: RepoHookSettings) => {
     updateSelectedRepo(repo.id, {
@@ -159,65 +153,34 @@ export function RepositoryPane({
     })
   }
 
-  const handleCopyTemplate = async () => {
-    // Make missing-orca.yaml migration a one-click copy of the expected shared-template shape.
-    await window.api.ui.writeClipboardText(`scripts:
-  setup: |
-    pnpm worktree:setup
-  archive: |
-    echo "Cleaning up before archive"`)
-    if (!isMountedRef.current) {
-      return
-    }
-    clearCopiedTemplateResetTimer()
-    setCopiedTemplate(true)
-    copiedTemplateResetTimerRef.current = window.setTimeout(() => {
-      copiedTemplateResetTimerRef.current = null
-      setCopiedTemplate(false)
-    }, 1500)
-  }
+  const refreshRepoWorktrees = useCallback(
+    (repoId: string) =>
+      fetchWorktrees(repoId, {
+        executionHostId: selectedHostId,
+        requireAuthoritative: true
+      }),
+    [fetchWorktrees, selectedHostId]
+  )
 
-  const allEntries = getRepositoryPaneSearchEntries(repo, { isLocalWindowsProject })
-  const identityEntryTitles = new Set([
-    translate('auto.components.settings.repository.search.7e1e456a95', 'Display Name'),
-    translate('auto.components.settings.repository.search.b24f00294a', 'Project Icon'),
-    translate('components.RepositoryJiraProjectSection.title', 'Default Jira project'),
-    translate('auto.components.settings.repository.search.githubAccount', 'GitHub Account'),
-    getRepositoryAgentTrustSearchEntry().title,
-    translate(
-      'auto.components.settings.repository.search.keepForkUpToDate',
-      'Keep Fork Up to Date'
-    ),
-    translate('auto.components.settings.repository.search.094adbe930', 'Default Worktree Base'),
-    translate('auto.components.settings.repository.search.443d127b5a', 'Worktree Location'),
-    translate('auto.components.settings.repository.search.externalWorktrees', 'External worktrees'),
-    translate('auto.components.settings.repository.search.projectRuntime', 'Project Runtime'),
-    translate('auto.components.settings.repository.search.c5266c2c9d', 'Remove Project')
-  ])
-  const identityEntries = allEntries.filter((entry) => identityEntryTitles.has(entry.title))
-  const sparsePresetEntries = allEntries.filter((entry) =>
-    ['Sparse Checkout Presets'].includes(entry.title)
-  )
-  const hooksEntries = allEntries.filter((entry) =>
-    [
-      'Setup Script',
-      'Archive Script',
-      'Advanced',
-      'When to Run Setup',
-      'Custom GitHub Issue Command'
-    ].includes(entry.title)
-  )
-  const mcpEntries = allEntries.filter((entry) => entry.title === 'MCP Configs')
-  const symlinkEntries = allEntries.filter((entry) => entry.title === 'Worktree Shared Paths')
-  const sourceControlAiEntries = allEntries.filter((entry) => entry.title === 'Git AI Author')
-  const hostSetupEntries = allEntries.filter((entry) => entry.title === 'Available Hosts')
-  const projectRuntimeEntries = allEntries.filter((entry) => entry.title === 'Project Runtime')
+  const {
+    identity: identityEntries,
+    sparsePresets: sparsePresetEntries,
+    hooks: hooksEntries,
+    mcp: mcpEntries,
+    sharedPaths: symlinkEntries,
+    sourceControlAi: sourceControlAiEntries,
+    projectRuntime: projectRuntimeEntries,
+    removeProject: removeProjectEntry,
+    sidebarVisibility: sidebarVisibilityEntry
+  } = getRepositoryPaneSearchMetadata(repo, { isLocalWindowsProject }, t)
 
   const hooksSection =
-    !isFolder && (forceFullPaneForRepoMatch || matchesSettingsSearch(searchQuery, hooksEntries)) ? (
+    hooksSupported &&
+    (forceFullPaneForRepoMatch || matchesSettingsSearch(searchQuery, hooksEntries)) ? (
       <RepositoryHooksSection
         key="hooks"
         repo={repo}
+        gitRepo={repo}
         yamlHooks={yamlHooks}
         hasHooksFile={hasHooksFile}
         hooksInspectionReady={hooksInspectionReady}
@@ -234,20 +197,20 @@ export function RepositoryPane({
     forceFullPaneForRepoMatch || matchesSettingsSearch(searchQuery, identityEntries) ? (
       <SettingsGroup
         key="identity"
-        title={translate('auto.components.settings.RepositoryPane.499a437335', 'Identity')}
+        title={t('auto.components.settings.RepositoryPane.499a437335', 'Identity')}
         description={
           <>
-            {translate(
+            {t(
               'auto.components.settings.RepositoryPane.b0a0c14a1c',
               'Project-specific display details for the sidebar and tabs.'
             )}
             <span className="block">
-              {translate('auto.components.settings.RepositoryPane.323debba71', 'Type:')}{' '}
+              {t('auto.components.settings.RepositoryPane.323debba71', 'Type:')}{' '}
               <span className="text-foreground">{getRepoKindLabel(repo)}</span>
             </span>
             {isFolder ? (
               <span className="block">
-                {translate(
+                {t(
                   'auto.components.settings.RepositoryPane.ee5a290616',
                   'Opened as folder. Git features are unavailable for this workspace.'
                 )}
@@ -255,132 +218,44 @@ export function RepositoryPane({
             ) : null}
           </>
         }
-        action={
-          <RepositoryRemoveProjectButton
-            repo={repo}
-            removalScope={removalScope}
-            forceVisible={forceFullPaneForRepoMatch}
-            removeProject={removeProject}
-          />
-        }
       >
-        <SearchableSetting
-          title={translate('auto.components.settings.RepositoryPane.c7ef4415de', 'Display Name')}
-          description={translate(
-            'auto.components.settings.RepositoryPane.b0a0c14a1c',
-            'Project-specific display details for the sidebar and tabs.'
-          )}
-          keywords={[repo.displayName, repo.path, 'project name', 'repository name']}
-          className="space-y-2 py-3"
-          forceVisible={forceFullPaneForRepoMatch}
-        >
-          <Label htmlFor={`repo-display-name-${repo.id}`} className="text-sm font-semibold">
-            {translate('auto.components.settings.RepositoryPane.c7ef4415de', 'Display Name')}
-          </Label>
-          <RepoSettingsDraftInput
-            id={`repo-display-name-${repo.id}`}
-            repoId={repo.id}
-            storeValue={repo.displayName}
-            onTextChange={(text) => updateSelectedRepo(repo.id, { displayName: text })}
-            className="h-9 text-sm"
-          />
-        </SearchableSetting>
-
-        <SearchableSetting
-          title={translate('auto.components.settings.RepositoryPane.26fef02bf3', 'Project Icon')}
-          description={translate(
-            'auto.components.settings.RepositoryPane.e641c359de',
-            'Project icon and color used in the sidebar and tabs.'
-          )}
-          keywords={[
-            repo.displayName,
-            repo.path,
-            'project icon',
-            'repository icon',
-            'color',
-            'badge',
-            'emoji',
-            'favicon'
-          ]}
-          className="space-y-2 py-3"
-          id={getRepositoryIconSectionId(repo.id)}
-          forceVisible={forceFullPaneForRepoMatch}
-        >
-          <RepositoryIconPicker repo={repo} updateRepo={updateSelectedRepo} />
-        </SearchableSetting>
-
-        <RepositoryJiraProjectSection
-          key={`${selectedHostId}:${repo.id}`}
+        <RepositoryIdentitySearchRows
           repo={repo}
-          updateRepo={updateSelectedRepo}
+          project={project}
+          selectedHostId={selectedHostId}
+          searchQuery={searchQuery}
           forceVisible={forceFullPaneForRepoMatch}
+          settings={settings}
+          repoOwnerSettings={repoOwnerSettings}
+          isLocalWindowsProject={isLocalWindowsProject}
+          wslAvailable={wslAvailable}
+          wslDistros={wslDistros}
+          wslCapabilitiesLoading={wslCapabilitiesLoading}
+          runtimeSessionSummary={runtimeSessionSummary}
+          projectRuntimeEntries={projectRuntimeEntries}
+          updateSelectedRepo={updateSelectedRepo}
+          updateProject={updateProject}
+          refreshRepoWorktrees={refreshRepoWorktrees}
         />
-
-        <RepositoryAgentTrustSection
-          repo={repo}
-          updateRepo={updateSelectedRepo}
-          forceVisible={forceFullPaneForRepoMatch}
-        />
-
-        {!isFolder ? (
-          <>
-            <RepositoryHostSetupsSection
-              repo={repo}
-              selectedProjectSetupId={selectedProjectSetupId}
-              settingsSelectionKey={settingsSelectionKey}
-              settingsEntryRepoIds={settingsEntryRepoIds}
-              forceVisible={forceFullPaneForRepoMatch}
-              searchQuery={searchQuery}
-              searchEntries={hostSetupEntries}
-            />
-
-            <RepositoryWindowsRuntimeSection
-              repo={repo}
-              repoDisplayName={repo.displayName}
-              project={project}
-              settings={settings}
-              isLocalWindowsProject={isLocalWindowsProject}
-              wslAvailable={wslAvailable}
-              wslDistros={wslDistros}
-              wslCapabilitiesLoading={wslCapabilitiesLoading}
-              runtimeSessionSummary={runtimeSessionSummary}
-              updateProject={updateProject}
-              forceVisible={forceFullPaneForRepoMatch}
-              searchQuery={searchQuery}
-              searchEntries={projectRuntimeEntries}
-            />
-
-            <RepositoryForkSyncSection
-              repo={repo}
-              updateRepo={updateSelectedRepo}
-              forceVisible={forceFullPaneForRepoMatch}
-            />
-
-            <RepositoryGitHubAccountSection
-              repo={repo}
-              updateRepo={updateSelectedRepo}
-              forceVisible={forceFullPaneForRepoMatch}
-            />
-
-            <RepositoryWorktreeDefaultsSection
-              repo={repo}
-              settings={repoOwnerSettings}
-              updateRepo={updateSelectedRepo}
-              refreshRepo={(repoId) =>
-                fetchWorktrees(repoId, {
-                  executionHostId: selectedHostId,
-                  requireAuthoritative: true
-                })
-              }
-              forceVisible={forceFullPaneForRepoMatch}
-            />
-          </>
-        ) : null}
       </SettingsGroup>
     ) : null,
+    <ProjectConfigurationSections
+      key={`project-config:${selectedHostId}:${repo.id}`}
+      repo={repo}
+      project={project}
+      yamlHooks={yamlHooks}
+      updateProject={updateProject}
+      forceVisible={forceFullPaneForRepoMatch}
+    />,
+    <RepositoryWorkspaceCleanupSection
+      key={`workspace-cleanup:${selectedHostId}:${repo.id}`}
+      repo={repo}
+      updateRepo={updateSelectedRepo}
+      forceVisible={forceFullPaneForRepoMatch}
+    />,
     hooksSection,
     forceFullPaneForRepoMatch ||
-    matchesSettingsSearch(searchQuery, [getRepositoryFormatterSearchEntry()]) ? (
+    matchesSettingsSearch(searchQuery, [getRepositoryFormatterSearchEntry(t)]) ? (
       <RepositoryFormatterSection
         key={`formatter-${repo.id}-${selectedHostId}`}
         repo={repo}
@@ -406,10 +281,86 @@ export function RepositoryPane({
     (forceFullPaneForRepoMatch || matchesSettingsSearch(searchQuery, sparsePresetEntries)) ? (
       <SparsePresetSettingsSection key={`sparse-presets:${repo.id}`} repoId={repo.id} />
     ) : null,
-    !isFolder && (forceFullPaneForRepoMatch || matchesSettingsSearch(searchQuery, mcpEntries)) ? (
-      <McpConfigSection key={`mcp-configs:${selectedHostId}:${repo.id}`} repo={repo} />
+    forceFullPaneForRepoMatch || matchesSettingsSearch(searchQuery, mcpEntries) ? (
+      <RepositoryMcpSection key={`mcp-configs:${selectedHostId}:${repo.id}`} repo={repo} />
+    ) : null,
+    forceFullPaneForRepoMatch || matchesSettingsSearch(searchQuery, [sidebarVisibilityEntry]) ? (
+      <RepositorySidebarVisibilitySection
+        key="sidebar-visibility"
+        repo={repo}
+        searchEntry={sidebarVisibilityEntry}
+        forceVisible={forceFullPaneForRepoMatch}
+      />
+    ) : null,
+    // Last on the page: removal is rare and should not sit above everyday settings.
+    forceFullPaneForRepoMatch || matchesSettingsSearch(searchQuery, [removeProjectEntry]) ? (
+      <RepositoryRemoveProjectSection
+        key="remove-project"
+        repo={repo}
+        setups={removalSetups}
+        removalScope="project"
+        searchEntry={removeProjectEntry}
+        forceVisible={forceFullPaneForRepoMatch}
+        removeProject={removeProject}
+      />
     ) : null
   ].filter(Boolean)
+
+  const removeSection = (
+    <RepositoryRemoveProjectSection
+      key="remove-project"
+      repo={repo}
+      setups={removalSetups}
+      removalScope="project"
+      searchEntry={removeProjectEntry}
+      forceVisible={forceFullPaneForRepoMatch || searchQuery.trim().length === 0}
+      removeProject={removeProject}
+    />
+  )
+
+  if (searchQuery.trim().length === 0) {
+    if (activeSubpage === null) {
+      return (
+        <div ref={setRepositoryPaneRootRef}>
+          <ProjectSettingsHub
+            repo={repo}
+            project={project}
+            yamlHooks={yamlHooks}
+            hooksSupported={hooksSupported}
+            isLocalWindowsProject={isLocalWindowsProject}
+            onOpenSubpage={setActiveSubpage}
+            removeSection={removeSection}
+          />
+        </div>
+      )
+    }
+    return (
+      <div ref={setRepositoryPaneRootRef}>
+        <ProjectSettingsSubpageView
+          subpage={activeSubpage}
+          repo={repo}
+          project={project}
+          yamlHooks={yamlHooks}
+          selectedHostId={selectedHostId}
+          settings={settings}
+          repoOwnerSettings={repoOwnerSettings}
+          isLocalWindowsProject={isLocalWindowsProject}
+          wslAvailable={wslAvailable}
+          wslDistros={wslDistros}
+          wslCapabilitiesLoading={wslCapabilitiesLoading}
+          runtimeSessionSummary={runtimeSessionSummary}
+          projectRuntimeEntries={projectRuntimeEntries}
+          sidebarVisibilityEntry={sidebarVisibilityEntry}
+          hooksSection={hooksSection}
+          updateSelectedRepo={updateSelectedRepo}
+          updateProject={updateProject}
+          writeSourceControlAiSettings={writeSourceControlAiSettings}
+          refreshRepoWorktrees={refreshRepoWorktrees}
+          onBack={() => setActiveSubpage(null)}
+        />
+      </div>
+    )
+  }
 
   return (
     <div ref={setRepositoryPaneRootRef} className="space-y-8">

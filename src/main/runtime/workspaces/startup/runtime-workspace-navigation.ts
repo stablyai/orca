@@ -1,11 +1,11 @@
 import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
-import type { WorktreeStartupLaunch } from '../../../../shared/worktree/launch-types'
-import type { RuntimeNavigationTarget } from '../../../../shared/runtime-navigation'
+import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
+import type { RuntimeNavigationTarget } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import {
   navigationTargetsClients,
   navigationTargetsHost
-} from '../../../../shared/runtime-navigation'
-import { toRuntimeActivateWorktreeEvent } from '../../../../shared/runtime-client-events'
+} from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
+import { toRuntimeActivateWorktreeEvent } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import { RuntimeWorkspaceCatalogEvents } from '../catalog/runtime-workspace-catalog-events'
 
 export abstract class RuntimeWorkspaceNavigation extends RuntimeWorkspaceCatalogEvents {
@@ -48,8 +48,8 @@ export abstract class RuntimeWorkspaceNavigation extends RuntimeWorkspaceCatalog
     startup?: WorktreeStartupLaunch,
     defaultTabs?: CreateWorktreeResult['defaultTabs'],
     providesInitialSurface?: boolean
-  ): void {
-    this.notifier?.activateWorktree(
+  ): boolean {
+    const sent = this.notifier?.activateWorktree(
       repoId,
       worktreeId,
       setup,
@@ -57,6 +57,7 @@ export abstract class RuntimeWorkspaceNavigation extends RuntimeWorkspaceCatalog
       defaultTabs,
       ...(providesInitialSurface ? ([true] as const) : [])
     )
+    return sent === true
   }
 
   protected notifyClientsActivateWorktree(

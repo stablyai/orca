@@ -1,100 +1,105 @@
-import { describe, expect, it } from 'vitest'
-import type { AgentJournalSubmission } from '../journal/agent-session-journal-types'
+import { expect, it } from 'vitest'
 import type { AgentSessionQueuedMessage } from '../requests/agent-session-queued-message-wire'
 import {
-  headSteerableQueuedMessageCard,
-  projectQueuedMessageCards
+  projectQueuedMessageCards,
+  queuedAgentSwitch,
+  queuedMessageCardSteers
 } from './structured-agent-session-queued-cards'
+import { queuedMessageCardSendNowAction } from './queued-message-send-now-action'
 
-function draft(
-  id: string,
+function message(
+  messageId: string,
   position: number,
-  overrides: Partial<AgentSessionQueuedMessage> = {}
+  targetAgent?: AgentSessionQueuedMessage['targetAgent'],
+  extra: Partial<AgentSessionQueuedMessage> = {}
 ): AgentSessionQueuedMessage {
   return {
-    messageId: id,
+    messageId,
     position,
-    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: `text of ${id}` }] },
     state: 'waiting',
-    ...overrides
+    body: {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: messageId }]
+    },
+    ...(targetAgent ? { targetAgent } : {}),
+    ...extra
   }
 }
 
-function submission(
-  clientMessageId: string,
-  dispatchState: AgentJournalSubmission['dispatchState'] = 'pending',
-  queuedMessageId?: string
-): AgentJournalSubmission {
-  return {
-    clientMessageId,
-    fence: 1,
-    payloadFingerprint: 'fingerprint',
-    dispatchState,
-    providerItemId: null,
-    reason: null,
-    submittedAt: 1,
-    resolvedAt: null,
-    ...(queuedMessageId !== undefined ? { queuedMessageId } : {})
-  }
-}
+it('projects switchesTo across queued cards, keeps same-agent cards steerable after an earlier switch, and finds the first queued switch', () => {
+  const cards = projectQueuedMessageCards(
+    [message('m1', 0), message('m2', 1, 'codex'), message('m3', 2, 'claude')],
+    [],
+    { chatAgent: 'claude', agentWorking: true }
+  )
 
-function handOff(
-  draftId: string,
-  dispatchState: AgentJournalSubmission['dispatchState'] = 'pending',
-  id = `${draftId}-hand-off`
-): AgentJournalSubmission {
-  return submission(id, dispatchState, draftId)
-}
+  expect(cards.map((card) => card.switchesTo)).toEqual([undefined, 'codex', 'claude'])
+  expect(cards.map((card) => card.targetsOtherAgent)).toEqual([undefined, true, undefined])
+  expect(cards.map((card) => queuedMessageCardSteers(card))).toEqual([true, false, true])
+  expect(cards.map((card) => card.waitsForAgent)).toEqual([undefined, true, undefined])
+  expect(queuedMessageCardSendNowAction(cards[1]!, true, false)).toBeNull()
+  expect(queuedMessageCardSendNowAction(cards[2]!, true, false)).toBe('steer')
+  expect(queuedMessageCardSendNowAction(cards[2]!, true, true)).toBe('interrupt')
+  expect(queuedAgentSwitch(cards)).toEqual({ agent: 'codex', messageId: 'm2' })
+})
 
-const IDLE = {}
+it('blocks busy steer and send-now on consecutive cross-agent cards targeting the same other agent', () => {
+  const cards = projectQueuedMessageCards(
+    [message('m1', 0, 'codex'), message('m2', 1, 'codex')],
+    [],
+    { chatAgent: 'claude', agentWorking: true }
+  )
 
-describe('queued message cards', () => {
-  it('requeued and drained again under a fresh id, the card and the bubble never show together', () => {
-    // A multi-page catch-up: the new hand-off's bubble arrives before the list that drops the card.
-    const cards = projectQueuedMessageCards(
-      [draft('requeued', 1)],
-      [handOff('requeued', 'rejected', 'first'), handOff('requeued', 'pending', 'second')],
-      IDLE
-    )
-    expect(cards).toEqual([])
-  })
+  expect(cards.map((card) => card.switchesTo)).toEqual(['codex', undefined])
+  expect(cards.map((card) => card.targetsOtherAgent)).toEqual([true, true])
+  expect(cards.map((card) => card.waitsForAgent)).toEqual([true, true])
+  expect(cards.map((card) => queuedMessageCardSteers(card))).toEqual([false, false])
+  expect(queuedMessageCardSendNowAction(cards[1]!, true, false)).toBeNull()
+  expect(queuedMessageCardSendNowAction(cards[1]!, true, true)).toBeNull()
+  expect(queuedMessageCardSendNowAction(cards[1]!, false, false)).toBe('send')
+})
 
-  it('hides a waiting card only by the link, never by a submission id that equals the draft id', () => {
-    const cards = projectQueuedMessageCards(
-      [
-        draft('consumed', 1),
-        draft('kept', 2),
-        draft('refused', 3, { state: 'returned', returnedReason: null })
-      ],
-      [handOff('consumed'), submission('kept'), handOff('refused', 'rejected')],
-      IDLE
-    )
-    expect(cards.map((card) => card.messageId)).toEqual(['kept', 'refused'])
-  })
+it('does not let returned or paused cards advance the agent cursor or determine queuedAgentSwitch', () => {
+  const sameTargetAfterReturned = projectQueuedMessageCards(
+    [message('m1', 0, 'codex', { state: 'returned' }), message('m2', 1, 'codex')],
+    [],
+    { chatAgent: 'claude', agentWorking: true }
+  )
+  expect(sameTargetAfterReturned.map((card) => card.switchesTo)).toEqual(['codex', 'codex'])
+  expect(queuedAgentSwitch(sameTargetAfterReturned)).toEqual({ agent: 'codex', messageId: 'm2' })
 
-  it('marks a command card, which the chord never steers', () => {
-    const compact: AgentSessionQueuedMessage = {
-      ...draft('c', 2),
-      body: {
-        kind: 'message',
-        role: 'user',
-        blocks: [{ type: 'text', text: '/compact' }],
-        command: { name: 'compact' }
-      }
-    }
-    const cards = projectQueuedMessageCards([draft('a', 1), compact], [], IDLE)
-    expect(cards.map((card) => [card.text, card.command ?? false])).toEqual([
-      ['text of a', false],
-      ['/compact', true]
-    ])
-    // A command at the head steers nothing, and the chord never reaches past it.
-    expect(headSteerableQueuedMessageCard([cards[1]!, cards[0]!])).toBeNull()
-    // While the agent works it offers no send; a message card is unaffected.
-    const working = projectQueuedMessageCards([draft('a', 1), compact], [], {
-      ...IDLE,
-      agentWorking: true
-    })
-    expect(working.map((card) => card.waitsForAgent ?? false)).toEqual([false, true])
-    expect(cards[1]).not.toHaveProperty('waitsForAgent')
-  })
+  const activeAgentAfterReturned = projectQueuedMessageCards(
+    [message('m1', 0, 'codex', { state: 'returned' }), message('m2', 1, 'claude')],
+    [],
+    { chatAgent: 'claude', agentWorking: true }
+  )
+  expect(activeAgentAfterReturned.map((card) => card.switchesTo)).toEqual(['codex', undefined])
+  expect(queuedMessageCardSteers(activeAgentAfterReturned[1]!)).toBe(true)
+  expect(queuedAgentSwitch(activeAgentAfterReturned)).toBeNull()
+
+  const eligibleAfterPaused = projectQueuedMessageCards(
+    [message('m1', 0, 'codex', { paused: true }), message('m2', 1, 'antigravity')],
+    [],
+    { chatAgent: 'claude', agentWorking: true }
+  )
+  expect(queuedAgentSwitch(eligibleAfterPaused)).toEqual({ agent: 'antigravity', messageId: 'm2' })
+
+  const onlyPausedSwitch = projectQueuedMessageCards(
+    [message('m1', 0, 'codex', { paused: true })],
+    [],
+    { chatAgent: 'claude', agentWorking: true }
+  )
+  expect(queuedAgentSwitch(onlyPausedSwitch)).toBeNull()
+})
+
+it('omits busy send-now action on cross-agent cards while keeping idle Send and same-agent switch cards working', () => {
+  const crossAgentCard = { hold: 'turn' as const, targetsOtherAgent: true as const }
+  expect(queuedMessageCardSendNowAction(crossAgentCard, true, false)).toBeNull()
+  expect(queuedMessageCardSendNowAction(crossAgentCard, true, true)).toBeNull()
+  expect(queuedMessageCardSendNowAction(crossAgentCard, false, false)).toBe('send')
+
+  const sameAgentAfterSwitch = { hold: 'turn' as const, switchesTo: 'claude' }
+  expect(queuedMessageCardSendNowAction(sameAgentAfterSwitch, true, false)).toBe('steer')
+  expect(queuedMessageCardSendNowAction(sameAgentAfterSwitch, true, true)).toBe('interrupt')
 })

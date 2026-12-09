@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { applyDocumentTheme } from '@/lib/document-theme'
-import { track } from '@/lib/telemetry'
-import { ONBOARDING_FINAL_STEP } from '../../../../shared/onboarding-defaults'
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
-import type { EventProps } from '../../../../shared/telemetry-events'
+import { applyDocumentTheme } from '@/app-shell/appearance/document-theme'
+import { track } from '@/diagnostics/telemetry/telemetry'
+import { ONBOARDING_FINAL_STEP } from '../../../../shared/onboarding/onboarding-defaults'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { EventProps } from '../../../../shared/telemetry/telemetry-event-classification'
 import type { AppState } from '@/store/types'
 import {
   getGitHubTaskSourceStatus,
@@ -11,7 +11,9 @@ import {
   type TaskSourcesExitAction
 } from './onboarding-flow-state'
 import type { StepNumber, STEPS } from './use-onboarding-flow-types'
+import { buildWindowsTerminalSnapshotPayload } from './windows-terminal-onboarding-telemetry'
 type OnboardingTelemetryArgs = {
+  settings: GlobalSettings | null
   remappedLastCompletedStep: number
   currentStep: (typeof STEPS)[number]
   paintedThemeRef: { current: GlobalSettings['theme'] }
@@ -22,6 +24,7 @@ type OnboardingTelemetryArgs = {
 }
 
 export function useOnboardingFlowTelemetry({
+  settings,
   remappedLastCompletedStep,
   currentStep,
   paintedThemeRef,
@@ -87,5 +90,47 @@ export function useOnboardingFlowTelemetry({
     [linearStatus, linearStatusChecked, preflightStatus, preflightStatusLoading]
   )
 
-  return { consumeStepDurationMs, setLifecycleRootRef, trackTaskSourcesSnapshot }
+  const trackCurrentStepCompleted = useCallback(
+    (advancedVia: 'button' | 'keyboard'): void => {
+      // Step 1 spans the Chat/Terminal page and the agent page; only the agent page completes it.
+      if (currentStep.id === 'agent_surface') {
+        return
+      }
+      const durationMs = consumeStepDurationMs()
+      track('onboarding_step_completed', {
+        step: currentStep.stepNumber,
+        value_kind: currentStep.valueKind,
+        duration_ms: durationMs,
+        advanced_via: advancedVia
+      })
+      if (currentStep.id === 'integrations') {
+        trackTaskSourcesSnapshot('continue', durationMs, advancedVia)
+      }
+      if (currentStep.id === 'windows_terminal') {
+        track(
+          'onboarding_windows_terminal_snapshot',
+          buildWindowsTerminalSnapshotPayload({
+            settings,
+            exitAction: 'continue',
+            durationMs,
+            advancedVia
+          })
+        )
+      }
+    },
+    [
+      consumeStepDurationMs,
+      currentStep.id,
+      currentStep.stepNumber,
+      currentStep.valueKind,
+      settings,
+      trackTaskSourcesSnapshot
+    ]
+  )
+  return {
+    consumeStepDurationMs,
+    setLifecycleRootRef,
+    trackTaskSourcesSnapshot,
+    trackCurrentStepCompleted
+  }
 }

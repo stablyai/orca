@@ -1,6 +1,9 @@
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { editorModelRegistry, type EditorModelRegistryBridge } from '@/lib/editor-model-registry'
+import {
+  editorModelRegistry,
+  type EditorModelRegistryBridge
+} from '@/lib/editor/monaco/editor-model-registry'
 import { editorBufferSiblingViewIds } from '@/store/slices/editor/buffers/editor-buffer-views'
 import {
   editorModelSiblingTabs,
@@ -11,7 +14,7 @@ import {
   getOpenFilesForExternalFileChange,
   type EditorPathMutationTarget
 } from '../../autosave/editor-autosave'
-import type { FileContent } from '../../editor-panel-content-types'
+import type { FileContent } from '../../loading/editor-panel-content-types'
 
 /** Apply rich/notebook/CSV commits to hidden retained models as one undo step; visible code models follow their own content sync. */
 export function applyEditorBufferText(
@@ -43,6 +46,40 @@ export function applyEditorBufferText(
   }
 }
 
+/** A save supplies complete text, never fresh metadata for a failed, binary or partial read. */
+function savedEditorText(
+  loaded: FileContent | undefined,
+  content: string
+): FileContent | undefined {
+  if (!loaded || loaded.isBinary || loaded.loadError || loaded.csvPreview) {
+    return undefined
+  }
+  return loaded.content === content ? loaded : { ...loaded, content }
+}
+
+/** Refresh a stale sibling without unmounting its editor when a successful save supplied its text. */
+export function updateStaleEditorText(
+  cache: Record<string, FileContent>,
+  fileId: string,
+  savedContent?: string
+): Record<string, FileContent> {
+  const loaded = cache[fileId]
+  if (!loaded) {
+    return cache
+  }
+  const saved = typeof savedContent === 'string' ? savedEditorText(loaded, savedContent) : undefined
+  if (saved === loaded) {
+    return cache
+  }
+  const next = { ...cache }
+  if (saved) {
+    next[fileId] = saved
+  } else {
+    delete next[fileId]
+  }
+  return next
+}
+
 /** Advance loaded disk text for sibling views after saves so dirty comparisons cannot use stale baselines to clear unsaved edits. */
 export function withRecordDiskText(
   prev: Record<string, FileContent>,
@@ -52,19 +89,14 @@ export function withRecordDiskText(
 ): Record<string, FileContent> {
   let next = prev
   for (const viewId of viewIds) {
-    const loaded = prev[viewId]
-    if (
-      viewId === savedViewId ||
-      !loaded ||
-      loaded.isBinary ||
-      loaded.loadError ||
-      loaded.csvPreview ||
-      loaded.content === content
-    ) {
+    if (viewId === savedViewId) {
       continue
     }
-    next = next === prev ? { ...prev } : next
-    next[viewId] = { ...loaded, content }
+    const saved = savedEditorText(prev[viewId], content)
+    if (saved && saved !== prev[viewId]) {
+      next = next === prev ? { ...prev } : next
+      next[viewId] = saved
+    }
   }
   return next
 }

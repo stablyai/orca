@@ -1,6 +1,11 @@
 import { translate } from '@/i18n/i18n'
-import { formatResetDuration } from '../../../../../../shared/rate-limit-reset-format'
-import type { ProviderRateLimits, RateLimitWindow } from '../../../../../../shared/rate-limit-types'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { validResetAt } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
+import type {
+  ProviderRateLimits,
+  RateLimitWindow
+} from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { formatCompactResetDuration } from '../../../status-bar/usage/rate-limit-window-localized-label'
 import { Badge } from '../../../ui/badge'
 
 export type ZcodeUsageWindowKind = 'session' | 'weekly' | 'monthly'
@@ -10,22 +15,27 @@ export type ZcodeUsageWindowRow = {
   window: RateLimitWindow
 }
 
-function windowLabel(kind: ZcodeUsageWindowKind): string {
+function windowLabel(kind: ZcodeUsageWindowKind, t: Translate = translate): string {
   if (kind === 'session') {
-    return translate('auto.components.settings.ZcodePlanAccountsSection.window.session', '5 hours')
+    return t('auto.components.settings.ZcodePlanAccountsSection.window.session', '5 hours')
   }
   if (kind === 'weekly') {
-    return translate('auto.components.settings.ZcodePlanAccountsSection.window.weekly', 'Weekly')
+    return t('auto.components.settings.ZcodePlanAccountsSection.window.weekly', 'Weekly')
   }
-  return translate('auto.components.settings.ZcodePlanAccountsSection.window.mcp', 'MCP monthly')
+  return t('auto.components.settings.ZcodePlanAccountsSection.window.mcp', 'MCP monthly')
 }
 
-function formatWindowReset(window: RateLimitWindow, now: number): string | null {
-  if (!window.resetsAt) {
+export function formatWindowReset(
+  window: RateLimitWindow,
+  now: number,
+  t: Translate = translate
+): string | null {
+  // Why truthy: a zero reset has always meant none reported.
+  if (!window.resetsAt || validResetAt(window.resetsAt) === null) {
     return null
   }
   const remaining = window.resetsAt - now
-  return remaining > 0 ? formatResetDuration(remaining) : null
+  return remaining > 0 ? formatCompactResetDuration(remaining, t) : null
 }
 
 // Render only mapped windows; error/MCP-less snapshots must not invent missing windows.
@@ -50,16 +60,17 @@ export function ZcodeUsageWindowView({
   row: ZcodeUsageWindowRow
   now: number
 }): React.JSX.Element {
-  const resetLabel = formatWindowReset(row.window, now)
+  const t = useTranslate()
+  const resetLabel = formatWindowReset(row.window, now, t)
   return (
     <div className="flex items-center gap-2 text-xs">
       <Badge variant="secondary">
         <span className="tabular-nums">{Math.round(row.window.usedPercent)}%</span>
       </Badge>
       <span className="text-muted-foreground">
-        {windowLabel(row.kind)}
+        {windowLabel(row.kind, t)}
         {resetLabel
-          ? translate(
+          ? t(
               'auto.components.settings.ZcodePlanAccountsSection.resetIn',
               ' — resets in {{value0}}',
               { value0: resetLabel }

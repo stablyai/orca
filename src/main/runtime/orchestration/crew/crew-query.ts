@@ -1,41 +1,51 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
 import type { OrchestrationCoordinatorKey } from '../addressing/orchestration-caller-identity'
 import type { OrchestrationDb } from '../db/orchestration-db'
+import { exposeUtcTimestamp } from '../db/utc-timestamp'
 import { currentRunCoordinatorOrcaSessionIdSql } from '../db/runs/run-coordinator-orca-session'
+import {
+  closedApproval,
+  type WorkerApprovalPayload
+} from '../../../../shared/orchestration/approvals/worker-approval-payload'
+import { readApprovalReport } from '../workers/approvals/worker-approval-report'
 
-const nullable = z.string().nullable()
-export const CrewAssignment = z.object({
-  ordinal: z.number(),
-  id: z.string(),
-  run_id: z.string(),
-  task_id: z.string(),
-  assignee_handle: nullable,
-  assignee_pane_key: nullable,
-  assignee_orca_session_id: nullable,
-  creator_handle: nullable,
-  creator_pane_key: nullable,
-  creator_orca_session_id: nullable,
-  creator_dispatch_id: nullable,
-  status: z.string(),
-  completed_at: nullable,
-  spec: z.string(),
-  task_title: nullable,
-  display_name: nullable,
-  task_status: z.string(),
-  coordinator_handle: nullable,
-  coordinator_pane_key: nullable,
-  coordinator_session: nullable,
-  stage: nullable,
-  agent: nullable,
-  host_label: nullable,
-  assignee_process: nullable,
-  resource_incarnation: nullable,
-  resource_host_scope: nullable
-})
+const nullable = lazyZodSchema(() => z.string().nullable())
+export const CrewAssignment = lazyZodSchema(() =>
+  z.object({
+    ordinal: z.number(),
+    id: z.string(),
+    run_id: z.string(),
+    task_id: z.string(),
+    assignee_handle: nullable,
+    assignee_pane_key: nullable,
+    assignee_orca_session_id: nullable,
+    creator_handle: nullable,
+    creator_pane_key: nullable,
+    creator_orca_session_id: nullable,
+    creator_dispatch_id: nullable,
+    status: z.string(),
+    completed_at: nullable,
+    spec: z.string(),
+    task_title: nullable,
+    display_name: nullable,
+    task_status: z.string(),
+    coordinator_handle: nullable,
+    coordinator_pane_key: nullable,
+    coordinator_session: nullable,
+    stage: nullable,
+    agent: nullable,
+    host_label: nullable,
+    assignee_process: nullable,
+    resource_incarnation: nullable,
+    resource_host_scope: nullable
+  })
+)
 export type CrewAssignmentRow = z.infer<typeof CrewAssignment>
 
-const assignmentColumns = `d.rowid AS ordinal, d.id, d.run_id, d.task_id,
+// `+d.rowid`: the sort key must not steer the plan; a bare rowid makes SQLite scan for ORDER BY.
+const assignmentColumns = `+d.rowid AS ordinal, d.id, d.run_id, d.task_id,
   d.assignee_handle, d.assignee_pane_key, d.assignee_orca_session_id,
   d.creator_handle, d.creator_pane_key, d.creator_orca_session_id, d.creator_dispatch_id,
   d.status, d.completed_at, t.spec, t.task_title, t.display_name, t.status AS task_status,
@@ -47,6 +57,26 @@ const assignmentJoins = `JOIN tasks t ON t.id = d.task_id JOIN runs r ON r.id = 
   LEFT JOIN worker_dispatches w ON w.dispatch_id = d.id
   LEFT JOIN federated_dispatches f ON f.dispatch_id = d.id
   LEFT JOIN worker_terminal_resources resource ON resource.owner_dispatch_id = d.id`
+
+const REMOTE_DISPATCH_ACTIVE = `rd.status IN ('pending', 'dispatched')
+  AND rd.task_settled_here = 0
+  AND (rd.worker_state IS NULL OR rd.worker_state NOT IN ('succeeded', 'failed', 'stopped', 'abandoned'))
+  AND COALESCE(rl.state, 'open') = 'open'`
+const remoteAssignmentColumns = `+rd.rowid AS ordinal, rd.dispatch_id AS id, rd.run_id, rd.task_id,
+  NULL AS assignee_handle, NULL AS assignee_pane_key, NULL AS assignee_orca_session_id,
+  rd.creator_handle, rd.creator_pane_key, rd.creator_orca_session_id, NULL AS creator_dispatch_id,
+  CASE WHEN ${REMOTE_DISPATCH_ACTIVE} THEN rd.status
+    WHEN rd.status IN ('pending', 'dispatched') THEN 'failed' ELSE rd.status END AS status,
+  CASE WHEN ${REMOTE_DISPATCH_ACTIVE} THEN NULL ELSE rd.updated_at END AS completed_at,
+  COALESCE(t.spec, '') AS spec, t.task_title, t.display_name, COALESCE(t.status, rd.status) AS task_status,
+  r.coordinator_handle, r.coordinator_pane_key,
+  ${currentRunCoordinatorOrcaSessionIdSql('r')} AS coordinator_session,
+  NULL AS assignee_process, NULL AS stage, rd.agent,
+  COALESCE(rl.server_name, rd.environment_id) AS host_label,
+  NULL AS resource_incarnation, NULL AS resource_host_scope`
+const remoteAssignmentJoins = `JOIN runs r ON r.id = rd.run_id
+  LEFT JOIN tasks t ON t.id = rd.task_id
+  LEFT JOIN remote_run_links rl ON rl.conversation_id = rd.conversation_id`
 
 export function readCrewAssignments(db: OrchestrationDb, now: number): CrewAssignmentRow[] {
   const cutoff = new Date(now - AGENT_STATUS_STALE_AFTER_MS).toISOString()
@@ -65,9 +95,12 @@ export function readCrewAssignments(db: OrchestrationDb, now: number): CrewAssig
     UNION ALL
     SELECT ${assignmentColumns} FROM dispatch_contexts d ${assignmentJoins}
     WHERE d.id IN (SELECT value FROM json_each(?))
+    UNION ALL
+    SELECT ${remoteAssignmentColumns} FROM remote_dispatches rd ${remoteAssignmentJoins}
+    WHERE (${REMOTE_DISPATCH_ACTIVE}) OR julianday(rd.updated_at) >= julianday(?)
     ORDER BY ordinal DESC
   `)
-      .all(cutoff, JSON.stringify(sessionIds))
+      .all(cutoff, JSON.stringify(sessionIds), cutoff)
   )
 }
 
@@ -75,22 +108,29 @@ export function readCrewAssignmentIds(db: OrchestrationDb, ids: string[]): CrewA
   if (!ids.length) {
     return []
   }
+  const encoded = JSON.stringify(ids)
   return CrewAssignment.array().parse(
     db.db
       .prepare(`SELECT ${assignmentColumns}
     FROM dispatch_contexts d ${assignmentJoins}
-    WHERE d.id IN (SELECT value FROM json_each(?))`)
-      .all(JSON.stringify(ids))
+    WHERE d.id IN (SELECT value FROM json_each(?))
+    UNION ALL
+    SELECT ${remoteAssignmentColumns}
+    FROM remote_dispatches rd ${remoteAssignmentJoins}
+    WHERE rd.dispatch_id IN (SELECT value FROM json_each(?))`)
+      .all(encoded, encoded)
   )
 }
 
-const Traffic = z.object({
-  peer: z.string(),
-  direction: z.enum(['to', 'from']),
-  sequence: z.number(),
-  body: z.string(),
-  created_at: z.string()
-})
+const Traffic = lazyZodSchema(() =>
+  z.object({
+    peer: z.string(),
+    direction: z.enum(['to', 'from']),
+    sequence: z.number(),
+    body: z.string(),
+    created_at: z.string()
+  })
+)
 export type CrewTraffic = z.infer<typeof Traffic>
 
 // Only an agent's own words can be a row's latest line: Orca's failure notices (escalations), empty setup
@@ -103,7 +143,8 @@ const ADMITTED_TRAFFIC = `type <> 'heartbeat'
     AND json_type(payload, '$._orcaLifecycleRejection.code') IS 'text'
     AND json_type(payload, '$._orcaLifecycleRejection.reason') IS 'text')`
 
-/** Pair maxima follow enumeration, so a busy mailbox cannot crowd out its quieter peers. */
+/** Each peer's newest message per direction, so a row keeps the peer's last reply even after a newer send.
+ *  Pair maxima follow enumeration, so a busy mailbox cannot crowd out its quieter peers. */
 export function readCrewTraffic(
   db: OrchestrationDb,
   aliases: string[],
@@ -120,14 +161,92 @@ export function readCrewTraffic(
       SELECT from_handle AS peer, 'from' AS direction, sequence
       FROM messages WHERE to_handle IN (SELECT value FROM json_each(?))
         AND julianday(created_at) >= julianday(?) AND ${ADMITTED_TRAFFIC}
-    ), peers AS (SELECT peer, MAX(sequence) AS sequence FROM traffic GROUP BY peer)
+    ), peers AS (SELECT peer, direction, MAX(sequence) AS sequence FROM traffic GROUP BY peer, direction)
     SELECT traffic.peer, traffic.direction, traffic.sequence, winner.body, winner.created_at
-    FROM peers JOIN traffic ON traffic.peer = peers.peer AND traffic.sequence = peers.sequence
+    FROM peers JOIN traffic ON traffic.peer = peers.peer AND traffic.direction = peers.direction
+      AND traffic.sequence = peers.sequence
     JOIN messages winner ON winner.sequence = traffic.sequence
     ORDER BY traffic.sequence DESC
   `)
       .all(JSON.stringify(aliases), cutoff, JSON.stringify(aliases), cutoff)
   )
+}
+
+const WORKER_ENDED = {
+  by: 'worker-ended',
+  decision: null,
+  reason: null,
+  reasonDelivered: false
+} as const
+
+// Why a bound: one coordinator's approvals, the still-open ones first, then the newest receipts.
+const CREW_APPROVAL_ROWS = 100
+
+/** Each worker approval's newest report to this party, oldest first: receipts are the chat's
+ *  history, so they stay. Only Orca's own stop reports count, never a payload a worker sent itself. */
+export function readCrewApprovals(
+  db: OrchestrationDb,
+  aliases: string[]
+): { approval: WorkerApprovalPayload; at: string; askedAt: string }[] {
+  const approvalEnded = `(d.status IS NOT NULL AND d.status NOT IN ('pending', 'dispatched'))
+    OR (rd.dispatch_id IS NOT NULL AND NOT (${REMOTE_DISPATCH_ACTIVE}))`
+  const rows = z
+    .object({
+      id: z.string(),
+      payload: z.string(),
+      created_at: z.string(),
+      asked_at: z.string(),
+      asked_sequence: z.number(),
+      ended: z.number(),
+      ended_at: z.string()
+    })
+    .array()
+    .parse(
+      db.db
+        .prepare(`WITH reports AS (
+          SELECT id, payload, created_at, sequence, json_extract(payload, '$.approval.approvalId') AS approval_id
+          FROM messages WHERE to_handle IN (SELECT value FROM json_each(?))
+            AND id LIKE 'msg\\_stop\\_%' ESCAPE '\\' AND payload LIKE '%"approval":%' AND json_valid(payload)
+            AND json_type(payload, '$.approval') = 'object'
+        ), newest AS (SELECT approval_id, MAX(sequence) AS sequence, MIN(created_at) AS asked_at,
+            MIN(sequence) AS asked_sequence
+          FROM reports GROUP BY approval_id)
+        SELECT reports.id, reports.payload, reports.created_at, newest.asked_at, newest.asked_sequence,
+          ${approvalEnded} AS ended,
+          COALESCE(d.completed_at, rd.updated_at, reports.created_at) AS ended_at
+        FROM reports JOIN newest ON newest.sequence = reports.sequence
+        LEFT JOIN dispatch_contexts d ON d.id = json_extract(reports.payload, '$.approval.worker.dispatchId')
+        LEFT JOIN remote_dispatches rd ON rd.dispatch_id = json_extract(reports.payload, '$.approval.worker.dispatchId')
+        LEFT JOIN remote_run_links rl ON rl.conversation_id = rd.conversation_id
+        -- The bound never hides one still waiting on an answer.
+        ORDER BY (json_extract(reports.payload, '$.approval.state') = 'open'
+            AND NOT (${approvalEnded})) DESC,
+          reports.sequence DESC
+        LIMIT ${CREW_APPROVAL_ROWS}`)
+        .all(JSON.stringify(aliases))
+    )
+    .toSorted((a, b) => a.asked_sequence - b.asked_sequence)
+  const shown: { approval: WorkerApprovalPayload; at: string; askedAt: string }[] = []
+  for (const row of rows) {
+    const approval = readApprovalReport(row)
+    if (!approval) {
+      continue
+    }
+    // A prompt is answerable only while its Dispatch runs: once that ends it is closed, and a
+    // terminal that is gone, or a close no one named, was the worker ending.
+    const ended =
+      row.ended === 1 &&
+      (approval.state === 'open' ||
+        approval.outcome?.by === 'terminal-only' ||
+        approval.outcome?.by === 'unknown')
+    const at = ended ? row.ended_at : row.created_at
+    shown.push({
+      approval: ended ? closedApproval(approval, WORKER_ENDED) : approval,
+      at: exposeUtcTimestamp(at) ?? at,
+      askedAt: exposeUtcTimestamp(row.asked_at) ?? row.asked_at
+    })
+  }
+  return shown
 }
 
 export function readCrewQuestions(db: OrchestrationDb, aliases: string[]) {

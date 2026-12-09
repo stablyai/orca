@@ -15,20 +15,24 @@ import {
   type ShortcutFilter,
   type ShortcutRowsByGroup
 } from './ShortcutFilterRail'
+import type { Translate } from '../../../i18n/use-translate'
 
-export function buildShortcutRowVisibility(options: {
-  groups: ShortcutGroup[]
-  keybindings: KeybindingOverrides
-  conflictByAction: Map<KeybindingActionId, string[]>
-  terminalShortcutPolicy: TerminalShortcutPolicy
-  platform: NodeJS.Platform
-  managedBrowserCreationEnabled: boolean
-  mobileEmulatorCreationEnabled: boolean
-  agentDashboardEnabled: boolean
-  settingsSearchQuery: string
-  shortcutQuery: string
-  shortcutFilter: ShortcutFilter
-}): {
+export function buildShortcutRowVisibility(
+  options: {
+    groups: ShortcutGroup[]
+    keybindings: KeybindingOverrides
+    conflictByAction: Map<KeybindingActionId, string[]>
+    terminalShortcutPolicy: TerminalShortcutPolicy
+    platform: NodeJS.Platform
+    managedBrowserCreationEnabled: boolean
+    mobileEmulatorCreationEnabled: boolean
+    agentDashboardEnabled: boolean
+    settingsSearchQuery: string
+    shortcutQuery: string
+    shortcutFilter: ShortcutFilter
+  },
+  t?: Translate
+): {
   filterCounts: Record<ShortcutFilter, number>
   shortcutRows: ShortcutRowsByGroup['rows']
   visibleShortcutCount: number
@@ -42,10 +46,15 @@ export function buildShortcutRowVisibility(options: {
           (options.managedBrowserCreationEnabled ||
             (item.id !== 'tab.newBrowser' && item.id !== 'tab.newBrowserSplitRight')) &&
           (options.mobileEmulatorCreationEnabled || item.id !== 'tab.newSimulator') &&
-          // Binding an experimental action while disabled would silently do nothing.
-          (options.agentDashboardEnabled || item.id !== 'dashboard.toggle')
+          // Binding an experimental action while disabled would silently do nothing; a saved
+          // chord still reserves its keys, so keep that row to let the user clear it.
+          (options.agentDashboardEnabled ||
+            item.id !== 'dashboard.toggle' ||
+            getEffectiveKeybindingsForDefinition(item, options.platform, options.keybindings)
+              .length > 0)
       )
       .map((item) => {
+        const clearOnly = !options.agentDashboardEnabled && item.id === 'dashboard.toggle'
         const effective = getEffectiveKeybindingsForDefinition(
           item,
           options.platform,
@@ -56,11 +65,13 @@ export function buildShortcutRowVisibility(options: {
           groupTitle: group.title,
           effective,
           modified: hasOwnBindingOverride(options.keybindings, item.id),
+          clearOnly,
           warnings: options.conflictByAction.get(item.id) ?? [],
           terminalStatus: getShortcutTerminalStatus(
             item,
             options.terminalShortcutPolicy,
-            effective.length > 0
+            effective.length > 0 && !clearOnly,
+            t
           )
         }
       })

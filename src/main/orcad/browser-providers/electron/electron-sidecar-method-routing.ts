@@ -1,0 +1,102 @@
+import {
+  BROWSER_MOUSE_CLICK_EXPECT_URL_CAPABILITY,
+  requiredBrowserExpectUrlCapability
+} from '../../../../shared/browser/runtime/browser-runtime-capabilities'
+import {
+  BROWSER_EXPECT_URL_UNSUPPORTED_CODE,
+  BrowserExpectedUrlMismatch
+} from '../../../../shared/browser/client-hosting/browser-expected-url'
+import { BrowserError } from '../../../browser/browser-error'
+import { browserExpectedUrlMismatchError } from '../../../browser/cdp/input/browser-expected-page-url'
+
+export function assertSidecarExpectUrlSupported(
+  method: string,
+  params: Record<string, unknown>,
+  sidecarCapabilities: readonly string[]
+): void {
+  if (
+    params.expectUrl !== undefined &&
+    !sidecarCapabilities.includes(requiredBrowserExpectUrlCapability(method))
+  ) {
+    throw new BrowserError(
+      BROWSER_EXPECT_URL_UNSUPPORTED_CODE,
+      'The installed Orca app that runs this server’s browser cannot check --expect-url. Update it or drop the flag.'
+    )
+  }
+  // Older sidecars lack held-button preservation / neutral revocation cancel on mouseClick and strip inline x/y on mouseDown/Up.
+  if (
+    method === 'browserMouseClick' &&
+    !sidecarCapabilities.includes(BROWSER_MOUSE_CLICK_EXPECT_URL_CAPABILITY)
+  ) {
+    throw new BrowserError(
+      'browser_command_unavailable',
+      'The installed Orca app that runs this server’s browser is too old for atomic `orca mouse click`. Update it or use `orca mouse move`, `mouse down`, and `mouse up`.'
+    )
+  }
+  if (
+    (method === 'browserMouseDown' || method === 'browserMouseUp') &&
+    (params.x !== undefined || params.y !== undefined) &&
+    !sidecarCapabilities.includes(BROWSER_MOUSE_CLICK_EXPECT_URL_CAPABILITY)
+  ) {
+    throw new BrowserError(
+      'browser_command_unavailable',
+      'The installed Orca app that runs this server’s browser is too old for positioned mouse down/up. Update it or run `orca mouse move` first.'
+    )
+  }
+}
+
+export function rewriteSidecarExpectUrlError(
+  error: unknown,
+  rewriteResult: (value: unknown) => unknown
+): unknown {
+  const mismatch =
+    error instanceof BrowserError
+      ? BrowserExpectedUrlMismatch.safeParse(rewriteResult(error.data))
+      : null
+  return mismatch?.success ? browserExpectedUrlMismatchError(mismatch.data) : error
+}
+
+export const TARGETLESS_BROWSER_METHODS: Record<string, true> = {
+  browserProfileClearGoogleCookies: true,
+  browserProfileClearDefaultCookies: true,
+  browserProfileClearCookies: true,
+  browserProfileCreate: true,
+  browserProfileDelete: true,
+  browserProfileDetectBrowsers: true,
+  browserProfileImportFromBrowser: true,
+  browserProfileList: true,
+  browserTabCreate: true,
+  browserTabList: true
+}
+
+// RPC names that don't follow from the command name.
+const RUNTIME_METHOD_NAMES: Record<string, string> = {
+  browserOpenUrlOnClient: 'browser.openUrl',
+  browserProceedCertificate: 'browser.certificate.proceed',
+  browserSetViewport: 'browser.viewport',
+  browserSetGeolocation: 'browser.geolocation',
+  browserConsoleLog: 'browser.console',
+  browserNetworkLog: 'browser.network'
+}
+
+export function electronSidecarRuntimeMethodName(browserMethod: string): string {
+  const named = RUNTIME_METHOD_NAMES[browserMethod]
+  if (named) {
+    return named
+  }
+  const suffix = browserMethod.slice('browser'.length)
+  for (const group of ['Cookie', 'Intercept', 'Capture', 'Grab'] as const) {
+    if (suffix.startsWith(group)) {
+      const action = suffix.slice(group.length)
+      return `browser.${group.toLowerCase()}.${action[0].toLowerCase()}${action.slice(1)}`
+    }
+  }
+  for (const storage of ['StorageLocal', 'StorageSession'] as const) {
+    if (suffix.startsWith(storage)) {
+      const action = suffix.slice(storage.length)
+      const area = storage === 'StorageLocal' ? 'local' : 'session'
+      return `browser.storage.${area}.${action[0].toLowerCase()}${action.slice(1)}`
+    }
+  }
+  return `browser.${suffix[0].toLowerCase()}${suffix.slice(1)}`
+}

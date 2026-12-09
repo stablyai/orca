@@ -26,6 +26,20 @@ export function formatUiRelativeTime(diffMs: number, intlLocale?: string): strin
   return formatter.format(Math.round(diffHours / 24), 'day')
 }
 
+// Like formatUiRelativeTime, but rolls days up into months and years ("3 months ago").
+export function formatUiCoarseRelativeTime(diffMs: number, intlLocale?: string): string {
+  const diffDays = diffMs / 86_400_000
+  if (Math.abs(diffDays) < 30) {
+    return formatUiRelativeTime(diffMs, intlLocale)
+  }
+  const formatter = getUiRelativeTimeFormatter(intlLocale)
+  const diffMonths = Math.round(diffDays / 30)
+  if (Math.abs(diffMonths) < 12) {
+    return formatter.format(diffMonths, 'month')
+  }
+  return formatter.format(Math.round(diffDays / 365), 'year')
+}
+
 export function formatUiRelativeTimeFromDate(
   input: string,
   fallback = 'recently',
@@ -44,8 +58,12 @@ let narrowRelativeCache: { locale: string; formatter: Intl.RelativeTimeFormat } 
 const narrowDurationCache = new Map<string, Intl.NumberFormat>()
 
 // Compact relative time ("in 5m", "8h ago") in the UI language.
-export function formatUiNarrowRelativeTime(value: number, unit: NarrowTimeUnit): string {
-  const locale = getIntlLocale()
+export function formatUiNarrowRelativeTime(
+  value: number,
+  unit: NarrowTimeUnit,
+  intlLocale: string = getIntlLocale()
+): string {
+  const locale = intlLocale
   if (!narrowRelativeCache || narrowRelativeCache.locale !== locale) {
     narrowRelativeCache = {
       locale,
@@ -56,8 +74,12 @@ export function formatUiNarrowRelativeTime(value: number, unit: NarrowTimeUnit):
 }
 
 // Compact duration ("5m", "3h") in the UI language.
-export function formatUiNarrowDuration(value: number, unit: NarrowTimeUnit): string {
-  const locale = getIntlLocale()
+export function formatUiNarrowDuration(
+  value: number,
+  unit: NarrowTimeUnit,
+  intlLocale: string = getIntlLocale()
+): string {
+  const locale = intlLocale
   const key = `${locale}\0${unit}`
   let formatter = narrowDurationCache.get(key)
   if (!formatter) {
@@ -65,4 +87,20 @@ export function formatUiNarrowDuration(value: number, unit: NarrowTimeUnit): str
     narrowDurationCache.set(key, formatter)
   }
   return formatter.format(value)
+}
+
+// Compact duration rolled up to the largest whole unit ("30s", "2m", "1h", "1d").
+export function formatUiNarrowDurationFromSeconds(seconds: number, intlLocale?: string): string {
+  if (seconds < 60) {
+    return formatUiNarrowDuration(seconds, 'second', intlLocale)
+  }
+  const minutes = Math.round(seconds / 60)
+  if (minutes < 60) {
+    return formatUiNarrowDuration(minutes, 'minute', intlLocale)
+  }
+  const hours = Math.round(seconds / 3600)
+  if (hours < 24) {
+    return formatUiNarrowDuration(hours, 'hour', intlLocale)
+  }
+  return formatUiNarrowDuration(Math.round(seconds / 86400), 'day', intlLocale)
 }

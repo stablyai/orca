@@ -1,8 +1,13 @@
+import { teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
 import type { WebSocket } from 'ws'
 import type { TerminalStreamFrame } from '../../../../shared/terminal/stream/terminal-stream-protocol'
 import { DeviceRegistry } from './pairing/device-registry'
-import { loadOrCreateE2EEKeypair, type E2EEKeypair } from '../../e2ee-keypair'
+import { BotShareDeviceStore } from './pairing/bot-share-device-store'
+import { botSharedWithAccount } from '../../../bots/team-share/bot-share-access'
+import { loadOrCreateE2EEKeypair, type E2EEKeypair } from './pairing/e2ee-keypair'
+import { ensureHostInstanceIdentity, type HostIdentityOutcome } from '../../host-instance-identity'
 import { RuntimeRpcState } from './runtime-rpc-state'
+import { RuntimeBinaryChannels } from './runtime-binary-channels'
 import {
   DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE,
   E2EE_KEY_UNAVAILABLE_GUIDANCE,
@@ -11,6 +16,12 @@ import {
 } from './runtime-rpc-pairing-types'
 
 export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
+  /** A channel closes like its stream's own socket would: its stream cleanups, then its handlers. */
+  protected readonly binaryChannels = new RuntimeBinaryChannels((connectionId) => {
+    this.runtime.cleanupSubscriptionsForConnection(connectionId)
+    this.binaryMessageRouter.deleteConnection(connectionId)
+  })
+
   protected registerBinaryStreamHandler(
     connectionId: string | undefined,
     streamId: number,
@@ -26,8 +37,25 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
     return this.binaryMessageRouter.registerRawMessage(connectionId, handler)
   }
 
+  /** Binary frames are client data (terminal input, uploads), so they are use on every socket. */
   protected handleWebSocketBinaryMessage(bytes: Uint8Array<ArrayBufferLike>, ws: WebSocket): void {
-    this.binaryMessageRouter.dispatch(this.mobileSocketWiring?.getConnectionId(ws), bytes)
+    if (this.idleStopFenced || this.candidateFenced) {
+      return
+    }
+    this.lastClientRequestAt = Date.now()
+    const connectionId = this.mobileSocketWiring?.getConnectionId(ws)
+    // A paired client's relayed channel goes to its own host link, never to a stream here.
+    if (connectionId && this.mobileDesktopRelay?.binaryLanes.route(connectionId, bytes)) {
+      return
+    }
+    const routed =
+      connectionId !== undefined &&
+      this.binaryChannels.route(connectionId, bytes, (channelConnectionId, payload) =>
+        this.binaryMessageRouter.dispatch(channelConnectionId, payload)
+      )
+    if (!routed) {
+      this.binaryMessageRouter.dispatch(connectionId, bytes)
+    }
   }
 
   protected registerWebSocketDispatchAbort(ws: WebSocket): {
@@ -85,7 +113,37 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
     state.controllers.clear()
   }
 
+  /** Reads the pairing identity and serves it (or its failure) from here on. */
+  protected loadPairingIdentity(): PairingIdentityInitialization {
+    const identity = this.initializePairingIdentity()
+    this.deviceRegistry = identity.ok ? identity.deviceRegistry : null
+    this.botShareDevices = identity.ok ? identity.botShareDevices : null
+    this.e2eeKeypair = identity.ok ? identity.e2eeKeypair : null
+    this.pairingInitializationFailure = identity.ok ? null : identity.failure
+    this.deviceRegistry?.setOnPairedDevicesChanged(() => {
+      this.runtime.republishClientHostedBrowserRows()
+      this.announcePairedDevicesChanged()
+    })
+    this.runtime.republishClientHostedBrowserRows()
+    return identity
+  }
+
+  /** A paired-device change; RuntimeRpcMobileDevices also tells relayed servers. */
+  protected announcePairedDevicesChanged(): void {
+    this.onPairedDevicesChanged?.()
+  }
+
   protected initializePairingIdentity(): PairingIdentityInitialization {
+    try {
+      logHostIdentityOutcome(ensureHostInstanceIdentity(this.userDataPath))
+    } catch (error) {
+      // A rotation that started but could not finish must not be served; the next start finishes it.
+      console.error('[runtime] Failed to finish rotating the pairing identity:', error)
+      return {
+        ok: false,
+        failure: pairingUnavailable('e2ee_key_unavailable', E2EE_KEY_UNAVAILABLE_GUIDANCE)
+      }
+    }
     let deviceRegistry: DeviceRegistry
     try {
       deviceRegistry = new DeviceRegistry(this.userDataPath)
@@ -109,6 +167,34 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
         failure: pairingUnavailable('e2ee_key_unavailable', E2EE_KEY_UNAVAILABLE_GUIDANCE)
       }
     }
-    return { ok: true, deviceRegistry, e2eeKeypair }
+    // Read beside the registry, so an identity reset that wipes one wipes both.
+    return {
+      ok: true,
+      deviceRegistry,
+      botShareDevices: new BotShareDeviceStore(
+        this.userDataPath,
+        // Off, no teammate's device signs in or acts; its row stays stored.
+        (grant) => teamSharingOn() && botSharedWithAccount(this.runtime.bots.list(), grant)
+      ),
+      e2eeKeypair
+    }
+  }
+}
+
+function logHostIdentityOutcome(outcome: HostIdentityOutcome): void {
+  if (outcome.kind === 'kept') {
+    console.error(
+      '[runtime] Could not apply ORCA_INSTANCE_ID; serving the existing pairing identity unchanged. Orca retries on the next start.',
+      outcome.error
+    )
+  } else if (outcome.kind === 'rotated' && outcome.reason === 'instance_changed') {
+    // Loud on purpose: a value that changes on every start would un-pair clients each time.
+    console.error(
+      '[runtime] ORCA_INSTANCE_ID differs from the value recorded with this pairing identity, so Orca created a new identity and removed all paired devices. Clients must pair with this host again. If this host was not copied, set ORCA_INSTANCE_ID to a value that stays the same across restarts.'
+    )
+  } else if (outcome.kind === 'rotated') {
+    console.error(
+      '[runtime] Finished an interrupted pairing identity rotation. Clients must pair with this host again.'
+    )
   }
 }

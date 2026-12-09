@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useAgentStatus } from '@/runtime/agent-status/use-agent-status'
 import { PanelBottomClose, PanelRightClose, X } from 'lucide-react'
 import {
   DropdownMenuItem,
@@ -6,12 +6,11 @@ import {
   DropdownMenuShortcut
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { useShortcutLabel } from '@/hooks/useShortcutLabel'
-import { useAppStore } from '@/store'
-import { structuredAgentSessionPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { NativeChatProviderSessionIdMenuItem } from './NativeChatProviderSessionIdMenuItem'
 import { NativeChatCopyOrcaSessionIdMenuItem } from './NativeChatCopyOrcaSessionIdMenuItem'
 import { useStructuredChatPaneActions } from './use-structured-chat-pane-actions'
+import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 
 export function NativeChatStructuredPaneMenuItems({
   pane,
@@ -28,24 +27,19 @@ export function NativeChatStructuredPaneMenuItems({
   const actions = useStructuredChatPaneActions(pane.tabId, pane.worktreeId, pane.groupId)
   const closeShortcut = useShortcutLabel('tab.close')
   // Why: hashing the key inside the selector would rerun it on every store write.
-  const paneKey = useMemo(
-    () => structuredAgentSessionPaneKey(pane.tabId, pane.sessionId),
-    [pane.tabId, pane.sessionId]
-  )
-  const providerSessionId = useAppStore(
-    (state) => state.agentStatusByPaneKey[paneKey]?.providerSession?.id
-  )
+  const paneKey = chatPaneKey(pane.sessionId)
+  const providerSessionId = useAgentStatus(paneKey)?.providerSession?.id
   return (
     <>
       {leadingSeparator ? <DropdownMenuSeparator /> : null}
       <DropdownMenuItem onSelect={actions.onSplitRight}>
         <PanelRightClose />
-        {t('auto.components.terminal.pane.TerminalContextMenu.20e565d865', 'Split Terminal Right')}
+        {t('components.native-chat.splitRight', 'Split Right')}
         <DropdownMenuShortcut>{splitShortcutLabels?.right}</DropdownMenuShortcut>
       </DropdownMenuItem>
       <DropdownMenuItem onSelect={actions.onSplitDown}>
         <PanelBottomClose />
-        {t('auto.components.terminal.pane.TerminalContextMenu.98bccf4fa2', 'Split Terminal Down')}
+        {t('components.native-chat.splitDown', 'Split Down')}
         <DropdownMenuShortcut>{splitShortcutLabels?.down}</DropdownMenuShortcut>
       </DropdownMenuItem>
       {providerSessionId || resolveOrcaSessionId ? (

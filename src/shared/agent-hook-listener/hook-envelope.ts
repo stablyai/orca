@@ -8,6 +8,7 @@ import type { HookListenerState } from './listener-state'
 import { parseAgentHookJson } from './request-body'
 import { readFirstString } from './interactive-tool'
 import { readString } from './tool-input-preview'
+import { ANTIGRAVITY_TUI_CONVERSATION_EVENT } from './providers/antigravity/antigravity-event-rules'
 
 // Only known process-exit reasons prove session death; /clear, /resume and unknown reasons do not.
 const CLAUDE_EXIT_SESSION_END_REASONS = new Set([
@@ -131,12 +132,37 @@ export type ParsedHookEnvelope = {
   launchToken?: string
 }
 
+// Why: a Codex hook's payload is parsed before its async rollout prefetch; its normalization takes that parse instead of repeating it.
+const prefetchedPayloads = new WeakMap<Record<string, unknown>, { raw: string; payload: unknown }>()
+
+function parseHookPayloadText(raw: string): unknown {
+  try {
+    return parseAgentHookJson(raw)
+  } catch {
+    return null
+  }
+}
+
+/** Parses a hook body's string payload and keeps it for that body's next envelope parse. */
+export function parseHookPayloadForPrefetch(body: Record<string, unknown>, raw: string): unknown {
+  const payload = parseHookPayloadText(raw)
+  prefetchedPayloads.set(body, { raw, payload })
+  return payload
+}
+
+function takeHookPayload(body: Record<string, unknown>, raw: string): unknown {
+  const prefetched = prefetchedPayloads.get(body)
+  prefetchedPayloads.delete(body)
+  return prefetched?.raw === raw ? prefetched.payload : parseHookPayloadText(raw)
+}
+
 /** Validates the transport envelope while preserving warning-before-tab-rejection order. */
 export function parseHookEnvelope(
   state: HookListenerState,
   source: AgentHookSource,
   body: unknown,
-  expectedEnv: string
+  expectedEnv: string,
+  isReplay = false
 ): ParsedHookEnvelope | null {
   if (typeof body !== 'object' || body === null) {
     return null
@@ -152,13 +178,7 @@ export function parseHookEnvelope(
   const hookPayload = antigravityPayloadAbsent
     ? {}
     : typeof rawPayload === 'string'
-      ? (() => {
-          try {
-            return parseAgentHookJson(rawPayload)
-          } catch {
-            return null
-          }
-        })()
+      ? takeHookPayload(record, rawPayload)
       : rawPayload
   if (
     !paneKey ||
@@ -166,6 +186,16 @@ export function parseHookEnvelope(
     !parsedPaneKey ||
     typeof hookPayload !== 'object' ||
     hookPayload === null
+  ) {
+    return null
+  }
+  // OpenCode plugins such as oh-my-opencode run ~/.claude hooks, Orca's included, for OpenCode's
+  // own turns; Orca's OpenCode plugin already reports those. Claude session ids are UUIDs (#26189).
+  if (
+    source === 'claude' &&
+    'session_id' in hookPayload &&
+    typeof hookPayload.session_id === 'string' &&
+    hookPayload.session_id.startsWith('ses_')
   ) {
     return null
   }
@@ -184,6 +214,10 @@ export function parseHookEnvelope(
     ('hookEventName' in hookPayload ? hookPayload.hookEventName : undefined) ??
     // Only jcode uses event for lifecycle; other providers may use it for unrelated data.
     (source === 'jcode' && 'event' in hookPayload ? hookPayload.event : undefined)
+  // A replayed TUI callback carries stale active-conversation state and must never displace live state.
+  if (source === 'antigravity' && eventName === ANTIGRAVITY_TUI_CONVERSATION_EVENT && isReplay) {
+    return null
+  }
   return {
     record,
     paneKey,

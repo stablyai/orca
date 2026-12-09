@@ -1,14 +1,16 @@
+import type { LiveTextReaders } from '../../journal-ingress/structured-agent-session-event-sink'
+import type { UsageLimitDeliveryHooks } from '../../recovery/structured-agent-session-host-background'
 import { readForkMarker } from '../history/agent-session-fork-marker'
 import { StructuredAgentSessionJournalObservers } from '../../observations/structured-agent-session-journal-observers'
 import type { StructuredAgentSessionConversations } from '../../host/structured-agent-session-conversations'
 import { StructuredAgentSessionSavedStatus } from '../../observations/structured-agent-session-saved-status'
 import { createStructuredAgentSessionHostRequestFailures } from '../../observations/structured-agent-session-host-request-failures'
-import { AT_REST_COMMANDS_READ_BUDGET_MS } from '../../options/at-rest-command-catalog'
-import type { AgentSessionStatusSummary } from '../../../../../shared/agent-session/agent-session-wire'
+import { createStructuredAgentSessionCommandReads } from '../../options/structured-agent-session-command-reads'
+import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AgentSessionRefusalError } from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentChildWorkEvidence } from '../../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
-import type { AgentSessionJournal } from '../../../agent-session-journal/journal-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
 import type { SubscriberFieldHooks } from './agent-session-subscriber-frame-fields'
 import { AgentSessionSubscribers } from './structured-agent-session-subscribers'
 import {
@@ -25,7 +27,7 @@ import {
   StructuredAgentSessionSendSettlement,
   sendSettlementReading
 } from '../../delivery/structured-agent-session-send-settlement'
-import { heldStructuredAgentSessionCurrentWork } from '../../observations/structured-agent-session-host-current-work'
+import { readHostStructuredAgentSessionWork } from '../../observations/structured-agent-session-read-work'
 import { structuredAgentSessionConversationFence } from '../../host/structured-agent-session-provider-child'
 import type { StructuredAgentSessionStatusFeed } from '../../observations/structured-agent-session-status-feed'
 import type { StructuredAgentSessionStatusSubscriber as StatusSubscriber } from '../../observations/structured-agent-session-status-feed-deps'
@@ -46,6 +48,7 @@ export class StructuredAgentSessionClientDelivery {
   private readonly turnCompletionFeed
   readonly requestFailures
   private readonly sendSettlement
+  private readonly commandReads = createStructuredAgentSessionCommandReads(() => this.deps())
   private readonly journalObservers = new StructuredAgentSessionJournalObservers(
     (sessionId, error) =>
       this.deps().logger.warn('observing a journal publication failed', {
@@ -64,7 +67,7 @@ export class StructuredAgentSessionClientDelivery {
       onJournalActivity: (sessionId: string, activity?: boolean, inputChanged?: boolean) => void
     },
     onAgentStarted: (sessionId: string) => void,
-    onChildWorkChanged: (sessionId: string) => void,
+    private readonly onChildWorkChanged: (sessionId: string) => void,
     // Current clients interpret an absent opening roster as no tasks.
     readBackgroundTasks: NonNullable<SubscriberFieldHooks['readBackgroundTasks']>,
     starting?: (sessionId: string) => boolean,
@@ -72,7 +75,8 @@ export class StructuredAgentSessionClientDelivery {
       StructuredAgentSessionConversations,
       'publish' | 'endPublications'
     >,
-    readUsageLimitContinue?: (id: string) => AgentSessionStatusSummary['usageLimitContinue']
+    usageLimit?: UsageLimitDeliveryHooks,
+    readLiveText?: (id: string, readers?: LiveTextReaders) => readonly AgentJournalRenderItem[]
   ) {
     this.requestFailures = createStructuredAgentSessionHostRequestFailures(sessions, deps)
     this.savedStatus = new StructuredAgentSessionSavedStatus(deps)
@@ -85,32 +89,42 @@ export class StructuredAgentSessionClientDelivery {
       deps,
       onAgentStarted,
       onChildWorkChanged,
-      readUsageLimitContinue
+      readUsageLimitContinue: usageLimit?.read,
+      switchHoldsEnd: usageLimit?.holdsEnd
     })
     this.turnCompletionFeed = new StructuredAgentSessionTurnCompletionFeed({
       sessions,
       now,
-      readStatusState: (sessionId, journal) =>
-        this.statusFeed.journalProjection(sessionId, journal)?.state ?? null,
-      readChildWork: (sessionId) => this.statusFeed.readChildWork(sessionId)
+      readStatusState: async (id, j) => (await this.journalProjection(id, j))?.state ?? null,
+      readChildWork: (id) => this.statusFeed.readChildWork(id),
+      readAsyncQuestionsSkippedThrough: (id) =>
+        this.deps().store.getRecord(id)?.asyncQuestionsSkippedThrough,
+      switchHoldsEnd: usageLimit?.holdsEnd
     })
     this.sendSettlement = new StructuredAgentSessionSendSettlement((sessionId) =>
       this.settlementReading(sessionId, this.requireJournal(sessionId))
     )
     this.waitForSendSettlement = this.sendSettlement.wait
     this.subscribers = new AgentSessionSubscribers({
+      ...(readLiveText ? { readLiveText } : {}),
       readForkJournal: (id) => this.sessions.get(id)?.journal,
+      readSessionJournal: (id) => this.sessions.get(id)?.journal,
       readForkMarker: (sessionId) => readForkMarker(this.deps().store, sessionId),
       readCommands: (sessionId, commandsOnRequest) =>
         this.readCommands(sessionId, commandsOnRequest),
-      readQueuePublication: (sessionId) =>
+      readQueuePublication: (sessionId, work, inLane) =>
         tryReadQueuePublication(
           sessions.get(sessionId)?.journal,
-          structuredQueueSendGate({ store: this.deps().store, sessions }, sessionId)
+          structuredQueueSendGate({ store: this.deps().store, sessions }, sessionId, now, work),
+          inLane
         ),
       readBackgroundTasks,
       onJournalPublished: (sessionId, journal) => this.publishJournal(sessionId, journal),
-      readCurrentWork: (sessionId, journal) => this.currentWork(sessionId, journal)
+      readCurrentWork: (sessionId, journal) => this.currentWork(sessionId, journal),
+      readWorkFrame: (sessionId, journal, rows) =>
+        this.statusFeed.journalProjection.workFrame(sessionId, journal, rows),
+      onPromptSuggestionInterest: (sessionId, wanted) =>
+        this.deps().adapter.promptSuggestionInterestChanged?.(sessionId, wanted)
     })
   }
 
@@ -119,101 +133,62 @@ export class StructuredAgentSessionClientDelivery {
       adapter.atRestCommands?.onChange((change) =>
         this.subscribers.republishCommands(
           change
-            ? (sessionId) => {
-                const record = this.deps().store.getRecord(sessionId)
-                return record != null && change.retired(record)
+            ? (id) => {
+                const r = this.deps().store.getRecord(id)
+                return r != null && change.retired(r)
               }
             : undefined
         )
       ) ?? (() => undefined)
   }
 
-  readCommands(sessionId: string, commandsOnRequest = false) {
-    const { adapter, store } = this.deps()
-    const live = adapter.readCommands?.(sessionId)
-    if (live !== undefined) {
-      return live
-    }
-    const record = store.getRecord(sessionId)
-    return record
-      ? commandsOnRequest
-        ? adapter.atRestCommands?.snapshot?.(record).commands
-        : adapter.atRestCommands?.read(record)
-      : undefined
+  readCommands = this.commandReads.read
+  readCommandsSettled = this.commandReads.settled
+  readUsageLimitCut = (id: string, sweep = false) =>
+    Promise.resolve(this.journalProjection(id)).then(
+      (p) => p?.usageLimitCut ?? (sweep ? p?.signedOutContinue : null) ?? null
+    )
+  reobserveTurnEnd = (id: string): void => {
+    this.statusFeed.publish(id, undefined, undefined, this.observeTurnCompletion)
   }
-
-  /** Wait briefly for scans because one-shot menu readers do not receive later updates. */
-  async readCommandsSettled(sessionId: string, commandsOnRequest = false) {
-    const { adapter, store } = this.deps()
-    const live = adapter.readCommands?.(sessionId)
-    const record = store.getRecord(sessionId)
-    if (live !== undefined || !record) {
-      return { commands: live, ...(commandsOnRequest ? { commandsPending: false } : {}) }
-    }
-    const commands = adapter.atRestCommands?.settled
-      ? await adapter.atRestCommands.settled(
-          record,
-          AT_REST_COMMANDS_READ_BUDGET_MS,
-          commandsOnRequest
-        )
-      : adapter.atRestCommands?.read(record)
-    const current = adapter.readCommands?.(sessionId)
-    const snapshot = commandsOnRequest ? adapter.atRestCommands?.snapshot?.(record) : undefined
-    if (current === undefined && snapshot?.retryableFailure) {
-      throw new Error('Command discovery unavailable')
-    }
-    return {
-      commands: current ?? (snapshot ? snapshot.commands : commands),
-      ...(commandsOnRequest
-        ? {
-            commandsPending: current === undefined && (snapshot?.commandsPending ?? false)
-          }
-        : {})
-    }
-  }
-
-  readUsageLimitCut = (id: string) => this.statusFeed.journalProjection(id)?.usageLimitCut ?? null
 
   drainStatusWrites = (): Promise<void> => this.savedStatus.drain()
+  drainChildWork = (id?: string): Promise<void> => this.statusFeed.drainChildWork(id)
+  publishSavedStatusGroup: StructuredAgentSessionStatusFeed['publishSavedGroup'] = (visit) =>
+    this.statusFeed.publishSavedGroup(visit)
+  publishStatus = (id: string): void => this.statusFeed.publish(id)
+  publishConversationName = (id: string): void => this.statusFeed.publishConversationName(id)
+  publishRecordNotes = (id: string): void => this.statusFeed.publishRecordNotes(id)
 
-  publishSavedStatusGroup = (
-    visit: Parameters<StructuredAgentSessionStatusFeed['publishSavedGroup']>[0]
-  ): void => this.statusFeed.publishSavedGroup(visit)
-
-  publishStatus = (sessionId: string): void => this.statusFeed.publish(sessionId)
-
-  publishConversationName = (sessionId: string): void =>
-    this.statusFeed.publishConversationName(sessionId)
-
-  publishRecordNotes = (sessionId: string): void => this.statusFeed.publishRecordNotes(sessionId)
+  private readonly observeTurnCompletion: NonNullable<
+    Parameters<StructuredAgentSessionStatusFeed['publish']>[3]
+  > = (p, id) => this.turnCompletionFeed.observeProjection(id, p)
 
   publishChildWork = (
-    sessionId: string,
+    id: string,
     evidence: AgentChildWorkEvidence[],
     producer?: StructuredAgentSessionChildWorkProducer
   ): void => {
-    this.statusFeed.publishChildWork(sessionId, evidence, producer)
-    // A drain can be the moment a held turn becomes finished.
-    this.turnCompletionFeed.observe(sessionId)
+    this.statusFeed.publishChildWork(id, evidence, producer, this.observeTurnCompletion)
+    this.sessions.get(id)?.workChanged?.()
   }
 
-  readStopping = (sessionId: string): boolean => {
-    const projection = this.statusFeed.journalProjection(sessionId)
-    return projection?.stopping === true && projection.state.summary.status === 'working'
+  readStopping = async (id: string): Promise<boolean> => {
+    const p = await this.journalProjection(id)
+    return p?.stopping === true && p.state.summary.status === 'working'
   }
 
   readChildWork = (sessionId: string): AgentChildWorkView[] | undefined =>
     this.statusFeed.readChildWork(sessionId)
 
+  readCommandDetail = (id: string, child: string) => this.statusFeed.readCommandDetail(id, child)
+
   childWorkOpen = (sessionId: string): boolean => this.statusFeed.childWorkOpen(sessionId)
 
-  captureChildWorkStops = (
-    sessionId: string,
-    handleIds: readonly string[]
-  ): CapturedChildWorkStops => this.statusFeed.captureChildWorkStops(sessionId, handleIds)
+  captureChildWorkStops = (id: string, handleIds: readonly string[]): CapturedChildWorkStops =>
+    this.statusFeed.captureChildWorkStops(id, handleIds)
 
-  childWorkIncomplete = (sessionId: string): boolean =>
-    this.statusFeed.childWorkIncomplete(sessionId)
+  childWorkIncomplete = (id: string): boolean => this.statusFeed.childWorkIncomplete(id)
 
   publishStatusAndSettlement = (sessionId: string): void => {
     this.publications?.publish(sessionId, 'operational')
@@ -227,13 +202,16 @@ export class StructuredAgentSessionClientDelivery {
 
   /** Publish generation-end evidence even without cleanup rows; wake queue without renewing idle time.
    * restate rebaselines readers after fence movement. */
-  publishGenerationEnded = (sessionId: string, options: { restate?: boolean } = {}): void => {
+  publishGenerationEnded = (
+    sessionId: string,
+    options: { restate?: boolean; settled?: boolean } = {}
+  ): void => {
     const session = this.sessions.get(sessionId)
     if (!session) {
       return
     }
     try {
-      this.requestFailures.generationEnded(sessionId)
+      this.requestFailures.generationEnded(sessionId, { settled: options.settled })
     } catch (error) {
       this.deps().logger.warn('observing a request death failed', {
         scope: 'request-outcomes',
@@ -244,6 +222,7 @@ export class StructuredAgentSessionClientDelivery {
     // Invalidate cached work before every reader re-derives.
     session.operationalRevision = (session.operationalRevision ?? 0) + 1
     const { journal } = session
+    this.subscribers.contextUsage.clearIf(sessionId, options.settled)
     this.publications?.publish(sessionId, 'operational')
     if (options.restate) {
       const fence = structuredAgentSessionConversationFence(this.deps().store, sessionId)
@@ -254,15 +233,16 @@ export class StructuredAgentSessionClientDelivery {
     this.publishJournal(sessionId, journal, false)
   }
 
-  readCurrentWork = (sessionId: string) => {
+  readCurrentWork = async (sessionId: string, options?: { signal?: AbortSignal }) => {
     const journal = this.sessions.get(sessionId)?.journal
-    return journal ? this.currentWork(sessionId, journal) : null
+    return journal ? this.currentWork(sessionId, journal, options?.signal) : null
   }
 
   publishRestored = (sessionId: string): void => {
     this.publications?.publish(sessionId, 'reset')
-    this.statusFeed.publish(sessionId, undefined, { replay: true })
-    this.turnCompletionFeed.observe(sessionId, undefined, { historical: true })
+    this.statusFeed.publish(sessionId, undefined, { replay: true }, (projection) =>
+      this.turnCompletionFeed.observeProjection(sessionId, projection, { historical: true })
+    )
   }
 
   /** Observe every journal publication, including row-free wakes, without opening a client stream.
@@ -279,34 +259,43 @@ export class StructuredAgentSessionClientDelivery {
 
   subscribeStatus = (subscriber: StatusSubscriber) => this.statusFeed.subscribe(subscriber)
   forgetStatus = (sessionId: string): void => this.statusFeed.forget(sessionId)
+  removeStatus: StructuredAgentSessionStatusFeed['remove'] = (sessions) => (
+    this.subscribers.contextUsage.clearMany(sessions),
+    this.statusFeed.remove(sessions)
+  )
 
-  readStatusSummary = (sessionId: string): AgentSessionStatusSummary | undefined =>
-    this.statusFeed.readPublished(sessionId)
-
-  subscribeTurnCompletions = (subscriber: TurnCompletionSubscriber): (() => void) =>
-    this.turnCompletionFeed.subscribe(subscriber)
+  readStatusSummary = (id: string) => this.statusFeed.readPublished(id)
+  readPublishedWork = (id: string) => this.statusFeed.readPublishedWork(id)
+  subscribeTurnCompletions = (sub: TurnCompletionSubscriber) =>
+    this.turnCompletionFeed.subscribe(sub)
 
   /** Closing handles retains session-list rows; agent-status retains them only while tabs need them. */
   closeSession(sessionId: string, options: { listed: boolean }): void {
+    this.subscribers.contextUsage.publish(sessionId, null)
     this.publications?.publish(sessionId, 'detach')
     this.requestFailures.forget(sessionId)
     this.sendSettlement.closeSession(sessionId)
-    if (options.listed) {
-      this.statusFeed.revokeLive(sessionId)
-    } else {
-      this.statusFeed.close(sessionId)
-    }
+    this.statusFeed[options.listed ? 'revokeLive' : 'close'](sessionId)
     // Reopen rebaselines instead of reannouncing the prior turn.
     this.turnCompletionFeed.forget(sessionId)
+    // Readers outlive the conversation: re-derive what they may open now, before the journal
+    // closes or anything awaits.
+    this.onChildWorkChanged(sessionId)
+  }
+
+  stopDelivery(): void {
+    this.turnCompletionFeed.stopPromptHolds()
+    this.publications?.endPublications()
   }
 
   async closeAll(): Promise<void> {
-    this.publications?.endPublications()
-    await this.drainStatusWrites()
-    this.requestFailures.clear()
+    this.stopDelivery()
+    await Promise.all([this.drainChildWork(), this.drainStatusWrites()])
     this.stopAtRestCommandUpdates()
     this.sendSettlement.closeAll()
-    this.journalObservers.clear()
+    for (const c of [this.requestFailures, this.turnCompletionFeed, this.journalObservers]) {
+      c.clear()
+    }
   }
 
   publishJournal(
@@ -315,25 +304,31 @@ export class StructuredAgentSessionClientDelivery {
     activity = true,
     inputChanged = true
   ): void {
-    this.statusFeed.publish(sessionId, journal)
+    this.statusFeed.publish(sessionId, journal, undefined, this.observeTurnCompletion)
     this.sendSettlement.publish(sessionId, this.settlementReading(sessionId, journal))
-    // Observe completion after status projection updates, even without subscribers for background chats.
-    this.turnCompletionFeed.observe(sessionId, journal)
     this.queue.onJournalActivity(sessionId, activity, inputChanged)
     this.journalObservers.publish(sessionId, journal)
   }
 
-  private currentWork(sessionId: string, journal: AgentSessionJournal) {
-    const session = this.sessions.get(sessionId)
-    return heldStructuredAgentSessionCurrentWork(this.deps().store, sessionId, journal, session)
+  private journalProjection(sessionId: string, journal?: AgentSessionJournal) {
+    const source = journal ?? this.sessions.get(sessionId)?.journal
+    return source ? this.statusFeed.journalProjection(sessionId, source) : null
+  }
+
+  // Called inside queue admission too: misses must use direct readers, never admit/readInOrder.
+  private currentWork(sessionId: string, journal: AgentSessionJournal, signal?: AbortSignal) {
+    return this.statusFeed.journalProjection.work(sessionId, journal, signal)
   }
 
   private settlementReading(sessionId: string, journal: AgentSessionJournal) {
-    return sendSettlementReading(journal, () => this.currentWork(sessionId, journal))
+    const host = { store: this.deps().store, sessions: this.sessions }
+    return sendSettlementReading(journal, (operation) =>
+      readHostStructuredAgentSessionWork(host, sessionId, operation)
+    )
   }
 
-  private requireJournal(sessionId: string): AgentSessionJournal {
-    const journal = this.sessions.get(sessionId)?.journal
+  private requireJournal(id: string): AgentSessionJournal {
+    const journal = this.sessions.get(id)?.journal
     if (!journal) {
       throw new AgentSessionRefusalError(AGENT_SESSION_NOT_ATTACHED)
     }

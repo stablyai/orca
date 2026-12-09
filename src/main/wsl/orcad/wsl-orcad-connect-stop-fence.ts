@@ -4,11 +4,11 @@
  * the connect fails instead of booting the distro again.
  */
 import { onWslDistroGateNote } from '../discovery/wsl-background-distro-gate'
-import type { OrcadHostTransport } from '../../ssh/orcad-host-transport'
+import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import type { WslDistroHolder } from '../discovery/wsl-distro-holder-types'
 import { WslDistroNotRunningError } from './wsl-orcad-connection-errors'
-import type { WslOrcadDeployOptions } from './wsl-orcad-deploy'
+import type { WslOrcadDeployOptions } from './wsl-orcad-launch-contract'
 
 // A previous run's holder has no exit listener here; its process-table row is polled instead.
 export const ADOPTED_HOLDER_POLL_MS = 1_000
@@ -115,13 +115,24 @@ export function wslConnectDeploySpawns(
   distro: string,
   transport: OrcadHostTransport,
   { holder }: { holder?: WslDistroHolder },
-  { requireRunning }: { requireRunning?: (distro: string) => Promise<boolean> }
+  {
+    requireRunning,
+    requireInstalled
+  }: { requireRunning?: (distro: string) => Promise<boolean>; requireInstalled?: boolean }
 ): {
-  options: Pick<WslOrcadDeployOptions, 'holder' | 'createTransport' | 'requireRunning'>
+  options: Pick<
+    WslOrcadDeployOptions,
+    'holder' | 'createTransport' | 'requireRunning' | 'requireInstalled'
+  >
   dispose: () => void
 } {
+  // Why here: the launch connect's install refusal rides with its other no-boot deploy options.
+  const installed = requireInstalled ? { requireInstalled } : {}
   if (!requireRunning) {
-    return { options: { holder, createTransport: () => transport }, dispose: () => {} }
+    return {
+      options: { holder, createTransport: () => transport, ...installed },
+      dispose: () => {}
+    }
   }
   const fence = openWslConnectStopFence(distro)
   return {
@@ -131,7 +142,8 @@ export function wslConnectDeploySpawns(
       requireRunning: async () => {
         fence.assertNotStopped()
         return requireRunning(distro)
-      }
+      },
+      ...installed
     },
     dispose: fence.dispose
   }

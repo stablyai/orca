@@ -1,0 +1,80 @@
+import { z } from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+
+// Counts only ever leave as these buckets, so a payload can't single out an install by an exact tally.
+export const WSL_USAGE_COUNT_BUCKETS = ['0', '1', '2-5', '6-20', '21+'] as const
+export type WslUsageCountBucket = (typeof WSL_USAGE_COUNT_BUCKETS)[number]
+
+export function bucketWslUsageCount(count: number): WslUsageCountBucket {
+  if (count <= 0) {
+    return '0'
+  }
+  if (count === 1) {
+    return '1'
+  }
+  if (count <= 5) {
+    return '2-5'
+  }
+  return count <= 20 ? '6-20' : '21+'
+}
+
+const countBucketSchema = lazyZodSchema(() => z.enum(WSL_USAGE_COUNT_BUCKETS))
+
+// Daily, Windows-only aggregate of WSL adoption. No paths, distro names, or repo names by design.
+export const wslUsageSnapshotSchema = lazyZodSchema(() =>
+  z
+    .object({
+      wsl_installed: z.boolean(),
+      /** WSL package major.minor from its MSI registration; omitted for inbox/Store WSL or unreadable. */
+      wsl_version: z
+        .string()
+        .regex(/^\d{1,3}\.\d{1,3}$/)
+        .optional(),
+      /** False when the distro registry could not be read, so the distro buckets mean "unknown", not 0. */
+      distro_registry_readable: z.boolean(),
+      distros_installed: countBucketSchema,
+      /** Omitted when running state wasn't probed (no WSL project). Optional, so older payloads validate. */
+      distros_running: countBucketSchema.optional(),
+      distros_wsl1: countBucketSchema,
+      distros_wsl2: countBucketSchema,
+      projects_wsl_total: countBucketSchema,
+      projects_wsl_distro_fs: countBucketSchema,
+      projects_wsl_windows_drive: countBucketSchema,
+      /**
+       * Windows-drive WSL repos with a linked worktree WSL Git made: Git for Windows can't take
+       * them over (D1c). Optional, so older builds' payloads still validate.
+       */
+      projects_wsl_windows_drive_wsl_worktrees: countBucketSchema.optional(),
+      projects_wsl_git: countBucketSchema,
+      projects_wsl_folder: countBucketSchema,
+      project_distros_used: countBucketSchema,
+      wsl_hosts_gate_open: z.boolean(),
+      /** open / serve-only / closed. Optional, so older builds' payloads still validate. */
+      wsl_hosts_gate_state: z.enum(['open', 'serve-only', 'closed']).optional(),
+      /** The cached remote WSL hosts policy applied at launch. Optional, for older builds. */
+      wsl_hosts_policy: z.enum(['allow', 'block', 'missing']).optional(),
+      /** With a block only: whether it asks for moved projects back. Optional, for older builds. */
+      wsl_hosts_moved_projects: z.enum(['keep', 'bring-back']).optional(),
+      /** Stage 2 auto-move for this run; a percent rollout says whether it reaches this install. */
+      wsl_move_auto_move: z.enum(['off', 'on', 'rollout_in', 'rollout_out']).optional(),
+      /**
+       * Movable bridge projects (`\\wsl.localhost` paths run from Windows, not on `/mnt/<x>`).
+       * `bridge_projects` and the version and move-state buckets count unmoved ones only;
+       * `bridge_projects_moved` counts those a move took (by the move journal). Move state `none`
+       * is the set the move prompt is offered for. The move states are omitted while the move
+       * orchestrator isn't running. All optional, so older builds' payloads still validate.
+       */
+      bridge_projects: countBucketSchema.optional(),
+      bridge_projects_moved: countBucketSchema.optional(),
+      bridge_projects_wsl1: countBucketSchema.optional(),
+      bridge_projects_wsl2: countBucketSchema.optional(),
+      bridge_projects_move_none: countBucketSchema.optional(),
+      bridge_projects_move_in_progress: countBucketSchema.optional(),
+      bridge_projects_move_parked: countBucketSchema.optional(),
+      bridge_projects_move_declined: countBucketSchema.optional(),
+      bridge_projects_move_failed: countBucketSchema.optional()
+    })
+    .strict()
+)
+
+export type WslUsageSnapshotProps = z.infer<typeof wslUsageSnapshotSchema>

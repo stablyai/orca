@@ -4,7 +4,7 @@ import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import { joinPath } from '@/lib/path'
 import type { OpenFile } from '../types/open-file'
-import type { ConflictReviewState } from '../../../../../../shared/editor-tab-view-types'
+import type { ConflictReviewState } from '../../../../../../shared/editor/views/editor-tab-view-types'
 import { toOpenConflictMetadata } from './git-status-reconciliation'
 import { openWorkspaceEditorItem } from '../tabs/workspace-editor-item'
 import { resolveEditorFileIdForOwner } from '../file-ids/editor-file-ids'
@@ -25,7 +25,6 @@ export function createOpenConflictReview(
       let openedConflictFile = true
       let conflictFileId = absolutePath
       set((s) => {
-        const conflict = toOpenConflictMetadata(entry)
         const reviewFile = s.openFiles.find((file) => file.id === reviewFileId)
         const contentOwner = reviewFile
           ? {
@@ -46,6 +45,7 @@ export function createOpenConflictReview(
         conflictFileId = fileId
         intent.register(fileId)
         const existing = s.openFiles.find((f) => f.id === fileId)
+        const conflict = toOpenConflictMetadata(entry, existing)
         const nextTracked =
           entry.conflictStatus === 'unresolved' && entry.conflictKind
             ? {

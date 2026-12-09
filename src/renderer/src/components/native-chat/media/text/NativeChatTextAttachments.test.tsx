@@ -1,166 +1,161 @@
 // @vitest-environment happy-dom
-import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import { useContext, useState, useMemo } from 'react'
-import { toast } from 'sonner'
-import { i18n } from '@/i18n/i18n'
 
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import {
-  NativeChatTextAttachmentScope,
-  NativeChatTextAttachmentOpener
-} from './NativeChatTextAttachments'
+import { createRef } from 'react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import type { AgentMessageSource } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
+import { nativeChatFindSource } from '../../../../../../shared/native-chat/find/native-chat-find-text'
+import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
+import { queuedMessageEditableText } from '../../../../../../shared/native-chat/input/queued-messages/queued-message-edit'
+import { NativeChatAgentMessageCard } from '../../messages/rows/NativeChatAgentMessageCard'
+import { NativeChatUserMessageRow } from '../../messages/rows/NativeChatUserMessageRow'
+import { AttachmentTextSource } from '../../../../../../shared/attachment-text/attachment-text-source'
+import { AttachmentTextScrollView } from './AttachmentTextScrollView'
 
-import { AGENT_SESSION_TEXT_ATTACHMENT_READ_CAPABILITY } from '../../../../../../shared/agent-session/agent-session-runtime-capabilities'
-import { NativeChatMarkdownImageOwnerContext } from '../images/native-chat-markdown-image-owner'
-import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-
-const mocks = vi.hoisted(() => {
-  const routing: { context: RuntimeFileOperationArgs | null; web: boolean } = {
-    context: null,
-    web: false
-  }
-  return {
-    ...routing,
-    rpc: vi.fn(),
-    write: vi.fn(),
-    start: vi.fn(),
-    append: vi.fn(),
-    finish: vi.fn(),
-    cancel: vi.fn()
-  }
-})
-vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
-  callRuntimeRpc: mocks.rpc
-}))
-vi.mock('@/lib/web-client-location', () => ({ isWebClientLocation: () => mocks.web }))
-vi.mock('sonner', () => ({ toast: { success: vi.fn() } }))
-const path =
-  '/host/agent-session-attachments/12345678-1234-1234-1234-123456789abc/orca-paste-123-abc.txt'
-const target = { kind: 'environment', environmentId: 'env-text' } as const
-const bytes = Buffer.from(['\ufeffstart\r\n', '🙂'.repeat(20_000), 'end'].join(''))
-let capable = true
-
-beforeEach(async () => {
-  await i18n.changeLanguage('en')
-  vi.mocked(toast.success).mockClear()
-  capable = true
-  mocks.context = null
-  mocks.web = false
-  mocks.cancel.mockReset().mockResolvedValue(undefined)
-  replaceRuntimeEnvironmentRevisions([{ id: 'env-text', createdAt: 1 }])
-  mocks.rpc.mockReset().mockImplementation(async (_target, method, request) => {
-    if (method === 'status.get') {
-      return {
-        runtimeId: 'host-1',
-        capabilities: capable ? [AGENT_SESSION_TEXT_ATTACHMENT_READ_CAPABILITY] : []
-      }
-    }
-    const chunk = bytes.subarray(request.offset, request.offset + request.length)
-    return {
-      snapshot: 'a'.repeat(64),
-      size: bytes.length,
-      contentBase64: chunk.toString('base64'),
-      bytesRead: chunk.length,
-      eof: request.offset + chunk.length === bytes.length
-    }
-  })
-  mocks.write.mockReset().mockResolvedValue(undefined)
-  mocks.start.mockReset().mockResolvedValue({ canceled: false, transferId: 'output' })
-  mocks.append.mockReset().mockResolvedValue(undefined)
-  mocks.finish.mockReset().mockResolvedValue({ canceled: false })
-  Object.defineProperty(window, 'api', {
-    configurable: true,
-    value: {
-      ui: { writeClipboardText: mocks.write },
-      fs: {
-        startDownloadedFile: mocks.start,
-        appendDownloadedFileChunk: mocks.append,
-        finishDownloadedFile: mocks.finish,
-        cancelDownloadedFile: mocks.cancel
-      }
-    }
+beforeEach(() => {
+  Reflect.set(window, 'api', {
+    fs: { stat: vi.fn().mockResolvedValue({ isDirectory: false }) },
+    shell: { openFilePath: vi.fn().mockResolvedValue(true) },
+    gh: { enqueuePRRefresh: vi.fn().mockResolvedValue(undefined) },
+    ui: { writeClipboardText: vi.fn().mockResolvedValue(undefined) }
   })
 })
-afterEach(async () => {
-  cleanup()
-  await i18n.changeLanguage('en')
-})
 
-const waitUntilEnabled = (name: string) =>
-  waitFor(() => expect(screen.getByRole('button', { name }).hasAttribute('disabled')).toBe(false))
+afterEach(cleanup)
 
-it('keeps focused stateful composer descendants mounted when owner context changes', async () => {
-  mocks.context = { target: { kind: 'local' }, worktreeId: 'w', worktreePath: '/repo' }
-  function Child() {
-    const [value, setValue] = useState('')
-    const open = useContext(NativeChatTextAttachmentOpener)
-    return (
-      <>
-        <input
-          aria-label="draft"
-          value={value}
-          onChange={(event) => setValue(event.target.value)}
+describe('sent user bubble attachment token hiding', () => {
+  const renderUserRow = (text: string) => {
+    const message: NativeChatMessage = {
+      id: 'msg-user-1',
+      role: 'user',
+      source: 'transcript',
+      timestamp: 1,
+      blocks: [{ type: 'text', text }]
+    }
+    const content = deriveNativeChatRowContent(message.blocks)
+    return render(
+      <TooltipProvider>
+        <NativeChatUserMessageRow
+          message={message}
+          markdown={content.markdown}
+          prose={content.prose}
+          rowRef={createRef()}
+          onRefolded={() => {}}
+          structuredAttachments
         />
-        <button onClick={() => open?.(path)}>Open source</button>
-      </>
+      </TooltipProvider>
     )
   }
-  function Ui() {
-    const runtimeContext = mocks.context
-    const owner = useMemo(
-      () => ({ runtimeContext, isVisible: true, fileLinkContext: null }),
-      [runtimeContext]
-    )
-    return (
-      <NativeChatMarkdownImageOwnerContext.Provider value={owner}>
-        <NativeChatTextAttachmentScope enabled>
-          <Child />
-        </NativeChatTextAttachmentScope>
-      </NativeChatMarkdownImageOwnerContext.Provider>
-    )
-  }
-  const ui = () => <Ui />
-  const view = render(ui())
-  const input = screen.getByRole('textbox', { name: 'draft' })
-  fireEvent.change(input, { target: { value: 'local editor state' } })
-  input.focus()
-  mocks.context = { ...mocks.context, worktreePath: '/renamed' }
-  view.rerender(ui())
-  expect(screen.getByRole('textbox', { name: 'draft', hidden: true })).toBe(input)
-  expect(document.activeElement).toBe(input)
-  expect(input.getAttribute('value')).toBe('local editor state')
-  fireEvent.click(screen.getByRole('button', { name: 'Open source' }))
-  await waitUntilEnabled('Copy contents')
-  const gate = Promise.withResolvers<unknown>()
-  const normal = mocks.rpc.getMockImplementation()!
-  mocks.rpc.mockImplementationOnce(() => gate.promise)
-  fireEvent.click(screen.getByRole('button', { name: 'Copy contents' }))
-  await act(async () => {})
-  mocks.context = { ...mocks.context, expectedSshConnectionGeneration: 2 }
-  view.rerender(ui())
-  expect(screen.queryByRole('button', { name: 'Copy contents' })).toBeNull()
-  await act(async () =>
-    gate.resolve(
-      await normal(target, 'agentSessionAttachment.readTextChunk', {
-        offset: 0,
-        length: bytes.length
+
+  it('hides the carded path from bubble text while keeping the card, Copy, and Edit intact', async () => {
+    const raw = '@"/Users/alex/Downloads/quarterly report 2.pdf" sorry heres the full one'
+    const view = renderUserRow(raw)
+
+    expect(screen.getByText('sorry heres the full one')).toBeTruthy()
+    expect(screen.getByText('quarterly report 2.pdf')).toBeTruthy()
+    expect(view.container.textContent).not.toContain('/Users/alex/Downloads/quarterly report 2.pdf')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy message' }))
+    await waitFor(() => expect(window.api.ui.writeClipboardText).toHaveBeenCalledWith(raw))
+    expect(
+      queuedMessageEditableText({
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: raw }]
       })
+    ).toBe(raw)
+  })
+
+  it('shows only the card with no empty prose when a message is only a file', () => {
+    const view = renderUserRow('@"/Users/alex/Downloads/quarterly report 2.pdf"')
+
+    expect(screen.getByText('quarterly report 2.pdf')).toBeTruthy()
+    expect(view.container.querySelector('.native-chat-markdown')).toBeNull()
+    expect(view.container.textContent).not.toContain('/Users/alex/Downloads/quarterly report 2.pdf')
+  })
+
+  it('keeps sender-message card prose consistent with Find for a file-only message', () => {
+    const raw = '@/Users/alex/Downloads/report.pdf'
+    const from: AgentMessageSource = {
+      kind: 'agent',
+      senders: [
+        {
+          party: { address: 'term_sender', terminalHandle: 'term_sender', orcaSessionId: null },
+          name: 'Worker'
+        }
+      ],
+      orchestration: null
+    }
+    const message: NativeChatMessage = {
+      id: 'msg-sender-1',
+      role: 'user',
+      from,
+      source: 'transcript',
+      timestamp: 1,
+      blocks: [{ type: 'text', text: raw }]
+    }
+    expect(nativeChatFindSource(message)).toBe(raw)
+
+    const view = render(
+      <TooltipProvider>
+        <NativeChatAgentMessageCard
+          message={message}
+          from={from}
+          textAttachmentContent={raw}
+          onRefolded={() => {}}
+        />
+      </TooltipProvider>
     )
-  )
-  expect(mocks.write).not.toHaveBeenCalled()
-  expect(mocks.finish).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole('button', { name: 'Open source' }))
-  await waitUntilEnabled('Copy contents')
-  expect(screen.getByRole('textbox', { name: 'draft', hidden: true })).toBe(input)
-  const picker = Promise.withResolvers<{ canceled: false; transferId: string }>()
-  mocks.start.mockReturnValueOnce(picker.promise)
-  fireEvent.click(screen.getByRole('button', { name: 'Save file' }))
-  await act(async () => {})
-  mocks.context = { ...mocks.context, worktreePath: '/changed-again' }
-  view.rerender(ui())
-  await act(async () => picker.resolve({ canceled: false, transferId: 'late-output' }))
-  expect(mocks.cancel).toHaveBeenCalledWith({ transferId: 'late-output' })
-  expect(mocks.append).not.toHaveBeenCalled()
-  expect(mocks.finish).not.toHaveBeenCalled()
+    fireEvent.click(view.container.querySelector('button[aria-expanded]')!)
+    expect(view.container.querySelector('.native-chat-markdown')?.textContent).toContain(raw)
+  })
+})
+
+describe('attachment text preview keyboard scrolling', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  const press = (init: KeyboardEventInit, rowsPerBlock?: number) => {
+    const source = new AttachmentTextSource('/tmp/a.txt', async () => {
+      throw new Error('unused')
+    })
+    if (rowsPerBlock) {
+      vi.spyOn(source, 'rowCount').mockReturnValue(rowsPerBlock)
+    }
+    const view = render(<AttachmentTextScrollView source={source} revision={0} demand={() => {}} />)
+    const node = view.container.querySelector<HTMLElement>('[tabindex="0"]')!
+    Object.defineProperty(node, 'clientHeight', { configurable: true, value: 200 })
+    node.scrollTop = 600
+    const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
+    fireEvent(node, event)
+    view.unmount()
+    return { prevented: event.defaultPrevented, top: node.scrollTop }
+  }
+
+  it('pages down on Space and up on Shift+Space', () => {
+    expect(press({ key: ' ' })).toEqual({ prevented: true, top: 800 })
+    expect(press({ key: ' ', shiftKey: true })).toEqual({ prevented: true, top: 400 })
+  })
+
+  it('leaves other modified chords to the platform', () => {
+    for (const init of [
+      { key: 'ArrowDown', shiftKey: true },
+      { key: 'PageDown', ctrlKey: true },
+      { key: 'End', metaKey: true }
+    ]) {
+      expect(press(init)).toEqual({ prevented: false, top: 600 })
+    }
+  })
+
+  it('pages a scaled track on macOS Alt+ArrowDown but leaves it to the platform elsewhere', () => {
+    const userAgent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Macintosh')
+    const scaled = press({ key: 'ArrowDown', altKey: true }, 1_000_000)
+    expect(scaled.prevented).toBe(true)
+    expect(scaled.top).toBeCloseTo(680)
+    userAgent.mockReturnValue('Windows NT 10.0')
+    expect(press({ key: 'ArrowDown', altKey: true })).toEqual({ prevented: false, top: 600 })
+  })
 })

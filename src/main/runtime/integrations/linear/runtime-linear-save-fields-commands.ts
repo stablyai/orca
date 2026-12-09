@@ -1,14 +1,15 @@
-import type { getIssueByUuidForAgent as getLinearIssueByUuidForAgent } from '../../../linear/linear-issue-lookups'
-import type { LinearIssueUpdate } from '../../../../shared/issue-mutation-types'
+import type { getIssueByUuidForAgent as getLinearIssueByUuidForAgent } from '../../../linear/issues/linear-issue-lookups'
+import type { LinearIssueUpdate } from '../../../../shared/work-items/issue-mutation-types'
 import type { LinearCreateFieldIntent } from './linear-create-field-intent'
 import { sameStringSet } from './linear-label-id-equality'
-import { linearError } from '../../../linear/issue-context/errors'
+import { linearError } from '../../../linear/issues/context/linear-access-errors'
 import { RuntimeLinearTaskFieldCommands } from './runtime-linear-task-fields-commands'
 
 export class RuntimeLinearSaveFieldCommands extends RuntimeLinearTaskFieldCommands {
-  public async linearSavedIssueMatchesIntent(
+  public async linearIssueMatchesIntent(
     issue: NonNullable<Awaited<ReturnType<typeof getLinearIssueByUuidForAgent>>>,
-    fields: LinearIssueUpdate
+    fields: LinearIssueUpdate,
+    descriptionKey: 'source' | 'markdown'
   ): Promise<boolean> {
     if (!this.linearSavedIssueFieldsMatchIntent(issue, fields)) {
       return false
@@ -18,12 +19,12 @@ export class RuntimeLinearSaveFieldCommands extends RuntimeLinearTaskFieldComman
       return true
     }
     // Why dynamic: keeps the Markdown parser off startup while every bundle (Electron, orcad) inlines it.
-    const { linearIssueDescriptionComparisonKey } =
-      await import('./linear-issue-description-comparison')
-    return (
-      linearIssueDescriptionComparisonKey(description) ===
-      linearIssueDescriptionComparisonKey(fields.description)
-    )
+    const comparison = await import('./linear-issue-description-comparison')
+    const keyOf =
+      descriptionKey === 'source'
+        ? comparison.linearIssueDescriptionSourceKey
+        : comparison.linearIssueDescriptionMarkdownKey
+    return keyOf(description) === keyOf(fields.description)
   }
 
   private linearSavedIssueFieldsMatchIntent(

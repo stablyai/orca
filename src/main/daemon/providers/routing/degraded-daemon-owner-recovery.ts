@@ -1,9 +1,6 @@
-import type {
-  IPtyProvider,
-  PtyProcessInfo,
-  PtySpawnOptions,
-  PtySpawnResult
-} from '../../../providers/pty-provider-contract'
+import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
+import type { PtyProcessInfo } from '../../../providers/pty/process-info'
+import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { DaemonSessionOwnerResolver } from './daemon-session-owner-resolution'
 
@@ -41,6 +38,9 @@ export class DegradedDaemonOwnerRecovery {
 
   getVerifiedRoute = (id: string): IPtyProvider | undefined =>
     this.attachResolver.getVerifiedRoute(id)
+
+  hasProvenWslPty = (id: string, expectedIncarnationId?: string): boolean =>
+    this.attachResolver.hasProvenWslPty(id, expectedIncarnationId)
 
   probe = async (sessionId: string): Promise<boolean | null> =>
     await this.livenessResolver.probe(sessionId)

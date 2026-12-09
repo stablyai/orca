@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 import { lstat, readFile, readdir, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { lock } from 'proper-lockfile'
+import { lock } from '../../../src/shared/filesystem/file-lock.ts'
 import { localRepositoryWorktrees } from './local-repository-worktrees.mjs'
 import { getDevBundleProcessTable } from '../development/electron-bundle-cache/dev-electron-bundle-cache.mjs'
 import { worktreeActiveSince } from './worktree-recent-activity.mjs'
-import { CHECKOUT_FORMAT } from '../../../tests/e2e/cross-version-wire/release-checkout-publication.ts'
-import { withReleaseSourceFormatLease } from '../../../tests/e2e/cross-version-wire/release-source-retention.ts'
+import { CHECKOUT_FORMAT } from '../../../tests/e2e/cross-version-wire/release-checkouts/release-checkout-publication.ts'
+import { withReleaseSourceFormatLease } from '../../../tests/e2e/cross-version-wire/release-checkouts/release-source-retention.ts'
 
 const COMMIT = '(?:[\\da-f]{40}|[\\da-f]{64})'
 const LOCAL_ENTRY = new RegExp(`^(${COMMIT})-format-([1-9]\\d*)$`)

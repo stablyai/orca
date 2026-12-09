@@ -1,6 +1,6 @@
 import React from 'react'
 import { GitPullRequest, Link2, ListTodo } from 'lucide-react'
-import { translate } from '@/i18n/i18n'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { WorkspaceAttachment, Worktree } from '../../../../../../shared/worktree/types'
 import {
   workspaceAttachmentLabel,
@@ -23,9 +23,11 @@ import type {
   WorkspaceReferenceDetailsMap
 } from './workspace-reference-details'
 import {
+  getUnstoredLiveReviewRow,
   getWorkspaceLinkedItemRows,
   type WorkspaceLinkedItemRow
 } from './workspace-hover-attachments'
+import { getWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import type {
   WorktreeCardIssueDisplay,
   WorktreeCardLinearIssueDisplay,
@@ -36,18 +38,19 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 function getLinkedTaskState(
   detail: WorkspaceReferenceDetails | undefined,
-  liveTask: WorkspaceLinkedItemRow['liveTask']
+  liveTask: WorkspaceLinkedItemRow['liveTask'],
+  t?: Translate
 ): WorktreeTaskState | null {
   if (detail?.stateName) {
-    return getLinearTaskState(detail.stateName, detail.stateType)
+    return getLinearTaskState(detail.stateName, detail.stateType, t)
   }
   if (detail?.issueState) {
-    return getIssueTaskState(detail.issueState)
+    return getIssueTaskState(detail.issueState, t)
   }
   if (liveTask && 'identifier' in liveTask) {
-    return getLinearTaskState(liveTask.stateName, liveTask.stateType)
+    return getLinearTaskState(liveTask.stateName, liveTask.stateType, t)
   }
-  return getIssueTaskState(liveTask?.state)
+  return getIssueTaskState(liveTask?.state, t)
 }
 
 export function WorktreeCardLinkedItemsSection({
@@ -58,6 +61,7 @@ export function WorktreeCardLinkedItemsSection({
   linearIssue,
   jiraIssue,
   showItems,
+  filter,
   onManage,
   onOpen,
   renderReviewActions,
@@ -70,14 +74,13 @@ export function WorktreeCardLinkedItemsSection({
   linearIssue?: WorktreeCardLinearIssueDisplay | null
   jiraIssue?: WorktreeCardJiraIssueDisplay | null
   showItems: boolean
+  filter?: 'reviews' | 'tasks'
   onManage?: (event: React.MouseEvent) => void
   onOpen?: (url: string, event: React.MouseEvent) => void
   taskMenu?: { actions: WorktreeCardTaskActionHandlers; onOpenChange: (open: boolean) => void }
-  renderReviewActions?: (
-    item: WorkspaceAttachment,
-    review: WorktreeCardPrDisplay | null
-  ) => React.ReactNode
+  renderReviewActions?: (row: WorkspaceLinkedItemRow) => React.ReactNode
 }): React.JSX.Element | null {
+  const t = useTranslate()
   if (!workspace) {
     return null
   }
@@ -86,17 +89,30 @@ export function WorktreeCardLinkedItemsSection({
     { review, issue, linearIssue, jiraIssue },
     referenceDetails
   )
+  // Why: the title shows the live review, so the list keeps it beside the stored links.
+  const liveRow = showItems
+    ? getUnstoredLiveReviewRow(getWorkspaceAttachments(workspace), review, referenceDetails)
+    : null
+  const reviewRows = rows.filter((row) => row.item.type !== 'issue')
   const groups = [
-    {
-      label: translate('workspace.links.reviews', 'Reviews'),
-      icon: <GitPullRequest className="size-3" />,
-      rows: rows.filter((row) => row.item.type !== 'issue')
-    },
-    {
-      label: translate('workspace.links.tasks', 'Issues & tasks'),
-      icon: <ListTodo className="size-3" />,
-      rows: rows.filter((row) => row.item.type === 'issue')
-    }
+    ...(filter !== 'tasks'
+      ? [
+          {
+            label: t('workspace.links.reviews', 'Reviews'),
+            icon: <GitPullRequest className="size-3" />,
+            rows: liveRow ? [liveRow, ...reviewRows] : reviewRows
+          }
+        ]
+      : []),
+    ...(filter !== 'reviews'
+      ? [
+          {
+            label: t('workspace.links.tasks', 'Issues & tasks'),
+            icon: <ListTodo className="size-3" />,
+            rows: rows.filter((row) => row.item.type === 'issue')
+          }
+        ]
+      : [])
   ].filter((group) => group.rows.length)
   if (!showItems && (rows.length > 0 || review || issue || linearIssue || jiraIssue || !onManage)) {
     return null
@@ -126,7 +142,8 @@ export function WorktreeCardLinkedItemsSection({
                 onAddReference={onManage}
               />
               <div className="divide-y divide-border">
-                {group.rows.map(({ item, key, url, detail, live, liveTask }) => {
+                {group.rows.map((row) => {
+                  const { item, key, url, detail, live, liveTask } = row
                   const label = workspaceAttachmentLabel(item)
                   const source = getWorkspaceAttachmentSourceLabel(item)
                   return (
@@ -144,7 +161,7 @@ export function WorktreeCardLinkedItemsSection({
                         source={source}
                         stale={detail?.stale}
                         taskState={
-                          item.type === 'issue' ? getLinkedTaskState(detail, liveTask) : null
+                          item.type === 'issue' ? getLinkedTaskState(detail, liveTask, t) : null
                         }
                         labels={liveTask?.labels}
                         url={url}
@@ -166,12 +183,12 @@ export function WorktreeCardLinkedItemsSection({
                                   onOpenChange={taskMenu.onOpenChange}
                                 />
                               )
-                            : renderReviewActions?.(item, live)
+                            : renderReviewActions?.(row)
                         }
                       />
                       {live && 'baseRefName' in live && live.baseRefName ? (
                         <div className="pl-5 text-2xs text-muted-foreground">
-                          {translate('workspace.links.reviewTarget', 'Target: {{branch}}', {
+                          {t('workspace.links.reviewTarget', 'Target: {{branch}}', {
                             branch: live.baseRefName
                           })}
                         </div>
@@ -186,7 +203,7 @@ export function WorktreeCardLinkedItemsSection({
       {!rows.length && onManage ? (
         <DetailHeader
           icon={<Link2 className="size-3" />}
-          label={translate('workspace.links.title', 'Linked work')}
+          label={t('workspace.links.title', 'Linked work')}
           onAddReference={onManage}
         />
       ) : null}

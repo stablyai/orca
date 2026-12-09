@@ -5,6 +5,7 @@ type Entry<T> = {
   bytes: number
   /** Started before an `expire`, so its answer may predate the change. */
   expired?: boolean
+  accepts?: () => boolean
 }
 
 /** One request per key at a time; answers stay fresh for `freshMs`, and empty answers retry on the next open.
@@ -18,12 +19,17 @@ export function createHoverPreviewCache<T>({
   maxEntries: number
   budget?: { maxBytes: number; sizeOf: (value: T) => number }
 }): {
+  subscribe: (key: string, listener: () => void) => () => void
   read: (key: string) => T | null
-  load: (key: string, fetch: () => Promise<T | null>) => Promise<T | null>
+  load: (key: string, fetch: () => Promise<T | null>, accepts?: () => boolean) => Promise<T | null>
   /** The next load asks again, even past one already under way; `read` keeps the old answer. */
   expire: (key: string) => void
 } {
   const entries = new Map<string, Entry<T>>()
+  const listeners = new Map<string, Set<() => void>>()
+  const notify = (key: string): void => {
+    listeners.get(key)?.forEach((listener) => listener())
+  }
   let totalBytes = 0
   const remove = (key: string): void => {
     totalBytes -= entries.get(key)?.bytes ?? 0
@@ -36,9 +42,25 @@ export function createHoverPreviewCache<T>({
         return
       }
       remove(oldest)
+      notify(oldest)
     }
   }
   return {
+    subscribe: (key, listener) => {
+      const subscribers = listeners.get(key) ?? new Set()
+      subscribers.add(listener)
+      listeners.set(key, subscribers)
+      return () => {
+        // A repeat call, or one after the set was replaced, leaves the key's live set alone.
+        if (
+          subscribers.delete(listener) &&
+          subscribers.size === 0 &&
+          listeners.get(key) === subscribers
+        ) {
+          listeners.delete(key)
+        }
+      }
+    },
     read: (key) => entries.get(key)?.value ?? null,
     expire: (key) => {
       const entry = entries.get(key)
@@ -48,11 +70,12 @@ export function createHoverPreviewCache<T>({
         entry.expired = true
       }
     },
-    load: (key, fetch) => {
+    load: (key, fetch, accepts) => {
       const cached = entries.get(key)
       if (
         cached &&
         !cached.expired &&
+        (cached.settledAt !== null || cached.accepts?.() !== false) &&
         (cached.settledAt === null || Date.now() - cached.settledAt < freshMs)
       ) {
         return cached.promise
@@ -62,6 +85,7 @@ export function createHoverPreviewCache<T>({
       const entry: Entry<T> = {
         promise: Promise.resolve(null),
         settledAt: null,
+        accepts,
         value: cached?.value,
         bytes: cached?.value === undefined ? 0 : cached.bytes
       }
@@ -78,6 +102,10 @@ export function createHoverPreviewCache<T>({
       }
       entry.promise = fetch().then(
         (value) => {
+          if (accepts?.() === false) {
+            forget()
+            return null
+          }
           if (!value) {
             forget()
           } else if (entries.get(key) === entry) {
@@ -90,6 +118,7 @@ export function createHoverPreviewCache<T>({
             entries.delete(key)
             entries.set(key, entry)
             evictOldest(key)
+            notify(key)
           }
           return value
         },

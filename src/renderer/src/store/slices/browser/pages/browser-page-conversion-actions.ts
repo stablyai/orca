@@ -1,19 +1,26 @@
+import {
+  discardKagiPrivateInitialNavigation,
+  queueKagiPrivateInitialNavigation
+} from '@/lib/kagi-private-initial-navigation'
+import { copyBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
+import { planBrowserPageConversion } from './browser-page-conversion'
+import { findPage, findWorkspace, mirrorWorkspaceFromActivePage } from './browser-page-records'
+import { assertManagedBrowserMaterializationAllowed } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
+import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { closeRemoteBrowserPageInOwningEnvironment } from '../hosts/browser-remote-close'
+import { releaseDocPreviewGrant } from '@/lib/browser/documents/doc-preview-grants'
+import { isLocalBrowserPageOwner } from '../hosts/browser-host-state'
+import { getBrowserPageRuntimeEnvironmentId } from '../../../../../../shared/browser/browser-page-runtime-owner'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
+import { sendBrowserLayoutCommand } from '../tabs/browser-layout-owner-commands'
 import type {
   BrowserSlice,
   BrowserSliceGet,
   BrowserSliceSet,
   RemoteBrowserPageHandle
 } from '../browser-slice-contract'
-import type { BrowserPage } from '../../../../../../shared/browser-workspace-types'
-import { planBrowserPageConversion } from './browser-page-conversion'
-import { findPage, findWorkspace, mirrorWorkspaceFromActivePage } from './browser-page-records'
-import { assertManagedBrowserMaterializationAllowed } from '@/lib/client-creation-action-policy'
-import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { closeRemoteBrowserPageInOwningEnvironment } from '../hosts/browser-remote-close'
-import { releaseDocPreviewGrant } from '@/lib/doc-preview-grants'
-import { isLocalBrowserPageOwner } from '../hosts/browser-host-state'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/layout-owner-switch'
-import { sendBrowserLayoutCommand } from '../tabs/browser-layout-owner-commands'
+import type { BrowserPage } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 
 export function createBrowserPageConversionActions(
   set: BrowserSliceSet,
@@ -38,61 +45,99 @@ export function createBrowserPageConversionActions(
             : null
       )
       const convertHere = (newPageId?: string): BrowserPage | null => {
+        const candidateNewPageId = newPageId ?? createBrowserUuid()
+        let queuedKagiPageId: string | null = null
+        // Carry an explicit Kagi session search once for fresh local doc-to-web conversions without persisting the token.
+        if (target.kind === 'web' && !options?.leg) {
+          const currentState = get()
+          const currentOldPage = findPage(currentState.browserPagesByWorkspace, pageId)
+          if (
+            currentOldPage?.docLocation &&
+            findWorkspace(currentState.browserTabsByWorktree, currentOldPage.workspaceId)
+          ) {
+            const ownership =
+              'browserRuntimeEnvironmentId' in target
+                ? target.browserRuntimeEnvironmentId
+                : (currentOldPage.browserRuntimeEnvironmentId ?? null)
+            const runtimeEnvironmentId = getBrowserPageRuntimeEnvironmentId(
+              { ...currentOldPage, browserRuntimeEnvironmentId: ownership },
+              runtimeEnvironmentIdOrLocalUnlessTwin(currentState, currentOldPage.worktreeId)
+            )
+            if (!runtimeEnvironmentId) {
+              queueKagiPrivateInitialNavigation(candidateNewPageId, target.url)
+              queuedKagiPageId = candidateNewPageId
+            }
+          }
+        }
         let converted: BrowserPage | null = null
         let docPageIdToRelease: string | null = null
         let remotePageToClose: { worktreeId: string; handle: RemoteBrowserPageHandle } | null = null
-        set((s) => {
-          const plan = planBrowserPageConversion(s, pageId, target, {
-            ...options,
-            ...(newPageId ? { newPageId } : {})
+        try {
+          set((s) => {
+            const plan = planBrowserPageConversion(s, pageId, target, {
+              ...options,
+              newPageId: candidateNewPageId
+            })
+            if (!plan) {
+              return s
+            }
+            converted = plan.newPage
+            // Collect revocations outside reducers so main executes once even if set retries.
+            if (plan.oldPage.docLocation) {
+              docPageIdToRelease = plan.oldPage.id
+            }
+            const remoteHandle = s.remoteBrowserPageHandlesByPageId[plan.oldPage.id]
+            if (remoteHandle) {
+              remotePageToClose = { worktreeId: plan.oldPage.worktreeId, handle: remoteHandle }
+            }
+            const nextRemoteBrowserPageHandlesByPageId = copyBrowserPageHandles(
+              s.remoteBrowserPageHandlesByPageId,
+              [plan.oldPage.id]
+            )
+            delete nextRemoteBrowserPageHandlesByPageId[plan.oldPage.id]
+            const nextBrowserAnnotationsByPageId = { ...s.browserAnnotationsByPageId }
+            const nextBrowserAnnotationMarkerIdsByPageId = {
+              ...s.browserAnnotationMarkerIdsByPageId
+            }
+            delete nextBrowserAnnotationsByPageId[plan.oldPage.id]
+            delete nextBrowserAnnotationMarkerIdsByPageId[plan.oldPage.id]
+            const nextBrowserCertificateFailuresByPageId = {
+              ...s.browserCertificateFailuresByPageId
+            }
+            delete nextBrowserCertificateFailuresByPageId[plan.oldPage.id]
+            return {
+              browserPagesByWorkspace: {
+                ...s.browserPagesByWorkspace,
+                [plan.workspace.id]: plan.nextPages
+              },
+              browserTabsByWorktree: {
+                ...s.browserTabsByWorktree,
+                [plan.workspace.worktreeId]: (
+                  s.browserTabsByWorktree[plan.workspace.worktreeId] ?? []
+                ).map((tab) => (tab.id === plan.workspace.id ? plan.nextWorkspace : tab))
+              },
+              pendingAddressBarFocusByPageId: Object.fromEntries(
+                Object.entries(s.pendingAddressBarFocusByPageId).filter(
+                  ([pendingPageId]) => pendingPageId !== plan.oldPage.id
+                )
+              ),
+              pendingAddressBarFocusByTabId: Object.fromEntries(
+                Object.entries(s.pendingAddressBarFocusByTabId).filter(
+                  ([pendingPageId]) => pendingPageId !== plan.oldPage.id
+                )
+              ),
+              remoteBrowserPageHandlesByPageId: nextRemoteBrowserPageHandlesByPageId,
+              browserCertificateFailuresByPageId: nextBrowserCertificateFailuresByPageId,
+              browserAnnotationsByPageId: nextBrowserAnnotationsByPageId,
+              browserAnnotationMarkerIdsByPageId: nextBrowserAnnotationMarkerIdsByPageId
+            }
           })
-          if (!plan) {
-            return s
+        } catch (error) {
+          if (queuedKagiPageId) {
+            discardKagiPrivateInitialNavigation(queuedKagiPageId)
           }
-          converted = plan.newPage
-          // Collect revocations outside reducers so main executes once even if set retries.
-          if (plan.oldPage.docLocation) {
-            docPageIdToRelease = plan.oldPage.id
-          }
-          const remoteHandle = s.remoteBrowserPageHandlesByPageId[plan.oldPage.id]
-          if (remoteHandle) {
-            remotePageToClose = { worktreeId: plan.oldPage.worktreeId, handle: remoteHandle }
-          }
-          const nextRemoteBrowserPageHandlesByPageId = { ...s.remoteBrowserPageHandlesByPageId }
-          delete nextRemoteBrowserPageHandlesByPageId[plan.oldPage.id]
-          const nextBrowserAnnotationsByPageId = { ...s.browserAnnotationsByPageId }
-          const nextBrowserAnnotationMarkerIdsByPageId = { ...s.browserAnnotationMarkerIdsByPageId }
-          delete nextBrowserAnnotationsByPageId[plan.oldPage.id]
-          delete nextBrowserAnnotationMarkerIdsByPageId[plan.oldPage.id]
-          const nextBrowserCertificateFailuresByPageId = { ...s.browserCertificateFailuresByPageId }
-          delete nextBrowserCertificateFailuresByPageId[plan.oldPage.id]
-          return {
-            browserPagesByWorkspace: {
-              ...s.browserPagesByWorkspace,
-              [plan.workspace.id]: plan.nextPages
-            },
-            browserTabsByWorktree: {
-              ...s.browserTabsByWorktree,
-              [plan.workspace.worktreeId]: (
-                s.browserTabsByWorktree[plan.workspace.worktreeId] ?? []
-              ).map((tab) => (tab.id === plan.workspace.id ? plan.nextWorkspace : tab))
-            },
-            pendingAddressBarFocusByPageId: Object.fromEntries(
-              Object.entries(s.pendingAddressBarFocusByPageId).filter(
-                ([pendingPageId]) => pendingPageId !== plan.oldPage.id
-              )
-            ),
-            pendingAddressBarFocusByTabId: Object.fromEntries(
-              Object.entries(s.pendingAddressBarFocusByTabId).filter(
-                ([pendingPageId]) => pendingPageId !== plan.oldPage.id
-              )
-            ),
-            remoteBrowserPageHandlesByPageId: nextRemoteBrowserPageHandlesByPageId,
-            browserCertificateFailuresByPageId: nextBrowserCertificateFailuresByPageId,
-            browserAnnotationsByPageId: nextBrowserAnnotationsByPageId,
-            browserAnnotationMarkerIdsByPageId: nextBrowserAnnotationMarkerIdsByPageId
-          }
-        })
+          throw error
+        }
         // Why the casts: the assignments happen inside set()'s callback, which TS's flow analysis does
         // not track, so the initializers' null narrowing would otherwise read these as never.
         const newPage = converted as BrowserPage | null
@@ -101,7 +146,20 @@ export function createBrowserPageConversionActions(
           handle: RemoteBrowserPageHandle
         } | null
         if (!newPage) {
+          if (queuedKagiPageId) {
+            discardKagiPrivateInitialNavigation(queuedKagiPageId)
+          }
           return null
+        }
+        discardKagiPrivateInitialNavigation(pageId)
+        if (
+          queuedKagiPageId &&
+          getBrowserPageRuntimeEnvironmentId(
+            newPage,
+            runtimeEnvironmentIdOrLocalUnlessTwin(get(), newPage.worktreeId)
+          ) !== null
+        ) {
+          discardKagiPrivateInitialNavigation(queuedKagiPageId)
         }
         if (remoteClose) {
           closeRemoteBrowserPageInOwningEnvironment(
@@ -137,10 +195,13 @@ export function createBrowserPageConversionActions(
           get,
           sentPlan.workspace.worktreeId,
           {
-            type: 'replaceBrowserPage',
-            browserTabId: sentPlan.workspace.id,
-            pageId,
-            newPageId: sentPlan.newPage.id
+            type: 'replaceTabContent',
+            replacement: {
+              kind: 'browser-page',
+              browserTabId: sentPlan.workspace.id,
+              pageId,
+              newPageId: sentPlan.newPage.id
+            }
           },
           {
             here: () => convertHere(sentPlan.newPage.id),

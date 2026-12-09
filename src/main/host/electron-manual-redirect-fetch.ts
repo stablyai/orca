@@ -1,7 +1,6 @@
 import { Readable } from 'node:stream'
-import { net, type ClientRequest } from 'electron'
-
-const NULL_BODY_STATUSES = new Set([101, 204, 205, 304])
+import { net, type ClientRequest, type Session } from 'electron'
+import { NULL_BODY_STATUSES } from '../network/readable-web-body'
 
 function webBody(response: Readable, request: ClientRequest): ReadableStream<Uint8Array> {
   const chunks: AsyncIterator<Uint8Array> = response[Symbol.asyncIterator]()
@@ -22,17 +21,24 @@ function webBody(response: Readable, request: ClientRequest): ReadableStream<Uin
   })
 }
 
-/** net.fetch rejects manual redirects; expose each hop so callers can validate its destination. */
+/** net.fetch rejects manual redirects; expose each hop so callers can validate its destination. `session` carries the request on that session's proxy route. */
 export function fetchWithElectronManualRedirects(
   url: string,
-  init: RequestInit = {}
+  init: RequestInit = {},
+  session?: Session
 ): Promise<Response> {
   const { signal } = init
   if (signal?.aborted) {
     return Promise.reject(signal.reason)
   }
   return new Promise((resolve, reject) => {
-    const request = net.request({ url, method: 'GET', redirect: 'manual', credentials: 'omit' })
+    const request = net.request({
+      url,
+      method: 'GET',
+      redirect: 'manual',
+      credentials: 'omit',
+      ...(session ? { session } : {})
+    })
     const fail = (error: unknown): void => {
       request.abort()
       reject(error)

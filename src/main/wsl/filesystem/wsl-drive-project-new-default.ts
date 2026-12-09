@@ -5,15 +5,18 @@
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../shared/execution-host/execution-host'
 import {
   normalizeGlobalWindowsRuntimeDefault,
   type LocalWindowsRuntimePreference
-} from '../../../shared/project-execution-runtime'
-import type { GlobalSettings } from '../../../shared/global-settings-types'
-import type { Project } from '../../../shared/project-types'
-import { isFolderRepo } from '../../../shared/repo-kind'
-import type { Repo } from '../../../shared/repo-types'
+} from '../../../shared/execution-host/project-runtime-preference'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { Project } from '../../../shared/project/project-types'
+import { isFolderRepo } from '../../../shared/repository/repo-kind'
+import type { Repo } from '../../../shared/repository/repo-types'
 import { isForeignLink } from '../../git/worktrees/removal/worktree-prune-guard'
 import { wslHostsOptedIn } from '../host-lifecycle/wsl-host-gate'
 
@@ -25,16 +28,22 @@ export type NewWindowsDriveProjectDefaultArgs = {
   readWorktreeLinks: (repoPath: string) => string[] | null
 }
 
+/** A local Git repo on a Windows drive (`C:\…`): the only kind the WSL Git router can move. */
+export function isWindowsDriveLocalGitRepo(
+  repo: Pick<Repo, 'path' | 'kind' | 'executionHostId' | 'connectionId'>
+): boolean {
+  return (
+    getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
+    !isFolderRepo(repo) &&
+    /^[A-Za-z]:[\\/]/.test(repo.path)
+  )
+}
+
 export function newWindowsDriveProjectRuntimePreference(
   args: NewWindowsDriveProjectDefaultArgs
 ): LocalWindowsRuntimePreference | null {
   const { repo } = args
-  if (
-    args.platform !== 'win32' ||
-    getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID ||
-    isFolderRepo(repo) ||
-    !/^[A-Za-z]:[\\/]/.test(repo.path)
-  ) {
+  if (args.platform !== 'win32' || !isWindowsDriveLocalGitRepo(repo)) {
     return null
   }
   const globalDefault = normalizeGlobalWindowsRuntimeDefault(args.globalWindowsRuntimeDefault)
@@ -63,7 +72,7 @@ export function applyNewWindowsDriveProjectDefault(
     readWorktreeLinks: readMainCheckoutWorktreeLinks
   }
 ): boolean {
-  // Stage 1 is opt-in: with the WSL hosts setting off, a new project keeps today's Git.
+  // With the WSL hosts setting off, a new project keeps today's Git.
   if (!wslHostsOptedIn(state.settings)) {
     return false
   }

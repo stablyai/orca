@@ -5,7 +5,7 @@ import {
   type CrewRecipientRun,
   type DispatchInput
 } from './crew-recipient-owner-queries'
-import type { OrcaSessionId } from '../../../../shared/orca-session-address'
+import type { OrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import {
@@ -222,6 +222,7 @@ export function createCrewRecipientInputs(
         }
         return [...ids].sort()
       },
+      chatRecipient: key.terminalHandle === null && Boolean(key.orcaSessionId) && records !== null,
       fallback: () => {
         const reachable = key.orcaSessionId ? fallback(key.orcaSessionId) : Boolean(key.paneKey)
         if (reachable === undefined) {

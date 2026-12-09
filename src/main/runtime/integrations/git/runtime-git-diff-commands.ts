@@ -3,9 +3,11 @@ import type {
   GitCommitCompareResult,
   GitDiffResult
 } from '../../../../shared/git/diff/git-diff-compare-types'
+import type { GitBlameResult } from '../../../../shared/git/blame/git-blame-types'
+import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
 import { assertGitDiffWithinTransportBudget } from '../../../../shared/git/diff/git-diff-transport-budget'
-import { getBranchDiff } from '../../../git/source-control/branch-diff'
-import type { GitAdmissionTier } from '../../../../shared/rpc-contract/git-admission-tier-params'
+import { getBranchDiff } from '../../../git/source-control/comparisons/branch-diff'
+import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import { normalizeRuntimeRelativePath } from '../../files/paths/runtime-relative-paths'
 import {
   localGitOptionsForTarget,
@@ -25,13 +27,14 @@ export class RuntimeGitDiffCommands {
     staged: boolean,
     compareAgainstHead?: boolean,
     maxContentBytes?: number,
-    oldPath?: string
+    oldPath?: string,
+    encoding?: GitDiffEncodingOptions
   ): Promise<GitDiffResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     const relativePath = normalizeRuntimeGitRelativePath(filePath)
     const oldRelativePath = oldPath ? normalizeRuntimeGitRelativePath(oldPath) : undefined
     return assertGitDiffWithinTransportBudget(
-      await requireRuntimeGitProvider(target).getDiff(
+      await requireRuntimeGitProvider(target, { diffEncoding: encoding }).getDiff(
         target.worktree.path,
         relativePath,
         staged,
@@ -66,7 +69,8 @@ export class RuntimeGitDiffCommands {
     compare: { mergeBase: string; headOid: string },
     filePath: string,
     oldPath?: string,
-    maxContentBytes?: number
+    maxContentBytes?: number,
+    encoding?: GitDiffEncodingOptions
   ): Promise<GitDiffResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     const relativePath = normalizeRuntimeGitRelativePath(filePath)
@@ -83,7 +87,8 @@ export class RuntimeGitDiffCommands {
         },
         {
           ...localGitOptionsForTarget(target),
-          admissionTier: 'interactive'
+          admissionTier: 'interactive',
+          ...encoding
         }
       ),
       maxContentBytes
@@ -93,18 +98,22 @@ export class RuntimeGitDiffCommands {
   async getRuntimeGitCommitDiff(
     worktreeSelector: string,
     args: { commitOid: string; parentOid?: string | null; filePath: string; oldPath?: string },
-    maxContentBytes?: number
+    maxContentBytes?: number,
+    encoding?: GitDiffEncodingOptions
   ): Promise<GitDiffResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     const relativePath = normalizeRuntimeRelativePath(args.filePath)
     const oldRelativePath = args.oldPath ? normalizeRuntimeRelativePath(args.oldPath) : undefined
     return assertGitDiffWithinTransportBudget(
-      await requireRuntimeGitProvider(target).getCommitDiff(target.worktree.path, {
-        commitOid: args.commitOid,
-        parentOid: args.parentOid,
-        filePath: relativePath,
-        oldPath: oldRelativePath
-      }),
+      await requireRuntimeGitProvider(target, { diffEncoding: encoding }).getCommitDiff(
+        target.worktree.path,
+        {
+          commitOid: args.commitOid,
+          parentOid: args.parentOid,
+          filePath: relativePath,
+          oldPath: oldRelativePath
+        }
+      ),
       maxContentBytes
     )
   }
@@ -131,5 +140,18 @@ export class RuntimeGitDiffCommands {
   ): Promise<string | null> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     return requireRuntimeGitProvider(target).getRemoteCommitUrl(target.worktree.path, sha)
+  }
+
+  async getRuntimeGitBlame(
+    worktreeSelector: string,
+    filePath: string,
+    knownHeadOid?: string
+  ): Promise<GitBlameResult> {
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    return requireRuntimeGitProvider(target).getBlame(
+      target.worktree.path,
+      normalizeRuntimeGitRelativePath(filePath),
+      knownHeadOid
+    )
   }
 }

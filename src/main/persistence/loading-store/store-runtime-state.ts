@@ -1,13 +1,17 @@
+import { randomUUID } from 'node:crypto'
+import type { WorkspaceSessionPartitionId } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import { removeStaleDurableWriteTempFiles } from '../../filesystem/durable-file-write'
-import type { GlobalSettings } from '../../../shared/global-settings-types'
-import type { PersistedState } from '../../../shared/persisted-state-types'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type {
   WorkspaceSessionOperationListener,
   WorkspaceSessionWriteListener
-} from './workspace-session-write-listeners'
-import type { ExecutionHostId } from '../../../shared/execution-host'
-import type { StateWriteListener } from './write-scheduling'
-import type { PartitionEditorViews } from './layout-editor-views'
+} from './workspace-sessions/workspace-session-write-listeners'
+import type {
+  StateWriteListener,
+  WorktreeMetaWriteListener
+} from './profile-writing/write-scheduling'
+import type { PartitionHeldLayout } from './workspace-sessions/held-layouts'
 import type { ActiveViewPreference } from '../preferences/active-view-preference'
 import {
   getProfileTerminalScrollbackSnapshotRoot,
@@ -27,10 +31,10 @@ import type {
   AutomationListProjectionCache,
   AutomationStorageAuthority
 } from '../scheduling-automations/automation-owner-projection'
-import type { ProfileStatePersistenceAuthority } from './profile-state-authority'
-import type { AutomationRun } from '../../../shared/automations-types'
-import { resolveNewPaneShellPath } from '../migrating-orcad-catalog/orcad-shell-history-installer'
-import { OrcadTerminalRestoreHintStore } from '../migrating-orcad-catalog/orcad-terminal-restore-hint-store'
+import type { ProfileStatePersistenceAuthority } from './profile-writing/profile-state-authority'
+import { AutomationRunsChangeTracker } from './automation-state/automation-runs-change-tracker'
+import { resolveNewPaneShellPath } from '../migrating-orcad-catalog/terminal-history/orcad-shell-history-installer'
+import { OrcadTerminalRestoreHintStore } from '../migrating-orcad-catalog/terminal-history/orcad-terminal-restore-hint-store'
 
 export type DurableProfileStateMutation<T> = {
   value: T
@@ -38,7 +42,9 @@ export type DurableProfileStateMutation<T> = {
   persist?: boolean | 'if-dirty'
   rollback?: () => void
   /** Absent means any host may have changed; otherwise notify only listed partitions. */
-  writtenHostIds?: readonly ExecutionHostId[]
+  writtenHostIds?: readonly WorkspaceSessionPartitionId[]
+  /** The workspaces a listed host's write changed; a listed host absent here may have changed any. */
+  writtenWorkspaces?: ReadonlyMap<WorkspaceSessionPartitionId, ReadonlySet<string>>
 }
 
 export type StoreRuntimeOptions = {
@@ -46,6 +52,7 @@ export type StoreRuntimeOptions = {
   storageAuthority?: AutomationStorageAuthority
   profileStateAuthority?: ProfileStatePersistenceAuthority
   paneShellPath?: (defaultShell: string | undefined) => string
+  protectedSecrets?: ProtectedSecretPersistence
 }
 
 export class StoreRuntimeState {
@@ -81,15 +88,22 @@ export class StoreRuntimeState {
   firstPendingSaveAt: number | null = null
   /** Null requests complete-document fallback. */
   dirtyProfileStateDomains: Set<string> | null = new Set()
-  pendingAutomationRunsAfter: readonly AutomationRun[] | undefined
+  /** Session domains whose loaded or last-committed snapshot is confirmed on disk when not dirty. */
+  readonly durableSessionDomains = new Set<string>()
+  readonly automationRunsChanges = new AutomationRunsChangeTracker()
   githubCacheDirty = false
-  githubCacheGeneration = 0
+  githubCachePersistedAt = Date.now()
+  githubCachePersistTimer: ReturnType<typeof setTimeout> | null = null
+  githubCacheRetryDelayMs = 0
+  /** Fingerprint of a sidecar the loaded cache imported or supersedes; retired once rows commit. */
+  githubCacheLegacyFileHash: string | null = null
+  /** The saved cache or an older build's sidecar was unreadable at load: save nothing this session. */
+  githubCachePersistenceDisabled = false
   readonly githubCacheWriteListeners = new Set<() => void>()
-  pendingGithubCacheWrite: Promise<void> | null = null
   readonly staleGithubCacheTempCleanup: Promise<void>
   readonly staleProfileStateTempCleanup: Promise<void>
   readonly gitUsernameCache = new Map<string, string>()
-  readonly protectedSecrets = new ProtectedSecretPersistence()
+  readonly protectedSecrets: ProtectedSecretPersistence
   loadNeedsSave = false
   originalExperimentalNativeChat?: { readonly experimentalNativeChat: unknown }
   flushOrThrow!: () => void
@@ -107,8 +121,11 @@ export class StoreRuntimeState {
   /** In-memory host/leaf binding generations; layout-owner builds only. */
   readonly ptyBindingGenerations = new Map<string, number>()
   /** In-memory editor views by partition; layout-owner builds only. */
-  readonly layoutEditorViews = new Map<ExecutionHostId, PartitionEditorViews>()
+  readonly heldLayouts = new Map<WorkspaceSessionPartitionId, PartitionHeldLayout>()
   readonly stateWriteListeners = new Set<StateWriteListener>()
+  readonly worktreeMetaWriteListeners = new Set<WorktreeMetaWriteListener>()
+  // This store's workspaceMetadata position: a new epoch per process, one seq per published record.
+  readonly workspaceMetadataCursor = { epoch: randomUUID(), seq: 0 }
   projectHostOperations: ProjectHostPersistenceOperations | null = null
   projectGroupOperations: ProjectGroupPersistenceOperations | null = null
   folderWorkspaceOperations: FolderWorkspacePersistenceOperations | null = null
@@ -121,6 +138,7 @@ export class StoreRuntimeState {
     this.storageAuthority = options.storageAuthority ?? 'desktop'
     this.profileStateAuthority = options.profileStateAuthority
     this.paneShellPath = options.paneShellPath ?? resolveNewPaneShellPath
+    this.protectedSecrets = options.protectedSecrets ?? new ProtectedSecretPersistence()
     this.staleProfileStateTempCleanup = this.profileStateAuthority
       ? removeStaleDurableWriteTempFiles(this.dataFile, {
           minimumAgeMs: STALE_DURABLE_WRITE_TEMP_AGE_MS

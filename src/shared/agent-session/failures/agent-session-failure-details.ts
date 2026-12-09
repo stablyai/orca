@@ -1,6 +1,6 @@
 // Readers for fact details that stand alone, apart from the fact's own shape.
 
-import { isValidAppVersion } from '../../app-version'
+import { isValidAppVersion } from '../../app-lifecycle/identity/app-version'
 
 /** Which of Orca's checks an image failed. A new one needs a sentence before it compiles. */
 export const AGENT_SESSION_ATTACHMENT_PROBLEM_REASONS = [
@@ -46,4 +46,21 @@ export function readAgentUpdate(value: unknown): value is string {
   return (
     typeof value === 'string' && value.length <= AGENT_UPDATE_MAX_LENGTH && isValidAppVersion(value)
   )
+}
+
+export type AgentSessionAgentSwitchFailureCause = 'unavailable' | 'noAccount' | 'approvals'
+
+export type AgentSessionAgentSwitchFailure = {
+  toAgent: string
+  cause: AgentSessionAgentSwitchFailureCause
+}
+
+export function readAgentSwitchFailure(value: unknown): AgentSessionAgentSwitchFailure | undefined {
+  if (!isRecord(value) || typeof value.toAgent !== 'string' || !value.toAgent.trim()) {
+    return undefined
+  }
+  if (value.cause !== 'unavailable' && value.cause !== 'noAccount' && value.cause !== 'approvals') {
+    return undefined
+  }
+  return { toAgent: value.toAgent.trim(), cause: value.cause }
 }

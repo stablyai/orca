@@ -1,88 +1,143 @@
-import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../../../../shared/execution-host'
-import { getRepoHostIdentity } from '../../../../../shared/repo-host-identity'
+import { ProjectGroupHooksSection } from '../repository/hooks/ProjectGroupHooksSection'
+import { RepoIconGlyph } from '../../repo/repo-icon'
+import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { showsProjectRuntimeSetting } from '../repository/runtime/project-runtime-setting-visibility'
+import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
 import { RepositoryPane } from '../repository/RepositoryPane'
+import {
+  formatProjectHeaderSummary,
+  ProjectSettingsOverviewPane
+} from '../repository/project/ProjectSettingsOverviewPane'
 import { SettingsSection } from '../section-layout/SettingsSection'
+import { PROJECT_SETTINGS_SECTION_ID } from '../navigation/settings-navigation-types'
 import {
   getSettingsEntryHostSelection,
-  getSettingsProjectHostRepo,
-  getSettingsProjectRemovalScope
+  getSettingsProjectHostRepo
 } from '../navigation/settings-project-list'
+import { getSettingsGroupSectionId } from '../navigation/settings-project-tree'
 import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 import type { SettingsRenderContext } from './settings-render-context'
 
-export function renderProjectSettingsSections(context: SettingsRenderContext): React.ReactNode {
-  const { model, navigation, terminal, view, interactions } = context
-  return model.settingsProjectList.map((settingsProject) => {
-    const repoSectionId = `repo-${settingsProject.representativeRepoId}`
-    // Identity edits must follow the selected Available Hosts entry.
-    const hostSelection = getSettingsEntryHostSelection(
-      settingsProject,
-      model.settingsProjectHostSelection,
-      model.settingsProjectSetupSelection
-    )
-    const repo = getSettingsProjectHostRepo(
-      settingsProject,
-      model.repos,
-      hostSelection.hostId,
-      hostSelection.setupId
-    )
-    if (!repo) {
-      return null
-    }
-    const repoHostIdentity = getRepoHostIdentity(repo)
-    const repoHooksState = model.repoHooksMap[repoHostIdentity]
-    const project = navigation.projectByRepoId.get(repo.id) ?? settingsProject.project
-
-    return (
+export function renderProjectSettingsSections(
+  context: SettingsRenderContext,
+  t: Translate = translate
+): React.ReactNode {
+  const { model, navigation, terminal, view, interactions, actions } = context
+  return (
+    <>
       <SettingsSection
-        key={repoSectionId}
-        id={repoSectionId}
-        grouped
-        title={translate(
-          'auto.components.settings.Settings.3bf149e873',
-          'Project Settings > {{value0}}',
-          { value0: settingsProject.checkoutLabel ?? project.displayName }
+        id={PROJECT_SETTINGS_SECTION_ID}
+        title={t('settings.breadcrumb.projectSettings', 'Project Settings')}
+        description={t(
+          'settings.projects.overviewDescription',
+          'Choose a project to configure its repositories, secrets, hooks, and workspace defaults.'
         )}
-        description={repo.path}
-        searchEntries={navigation.getSectionSearchEntries(repoSectionId)}
+        searchEntries={navigation.getSectionSearchEntries(PROJECT_SETTINGS_SECTION_ID)}
       >
-        {view.isSectionMounted(repoSectionId) ? (
-          // Re-key by host so same-ID hosts cannot inherit drafts/effects.
-          <RepositoryPane
-            key={repoHostIdentity}
-            repo={repo}
-            yamlHooks={repoHooksState?.hooks ?? null}
-            hasHooksFile={repoHooksState?.hasHooks ?? false}
-            hooksInspectionReady={Boolean(repoHooksState)}
-            mayNeedUpdate={repoHooksState?.mayNeedUpdate ?? false}
-            updateRepo={model.updateRepo}
-            removeProject={() => void model.removeProjectAllHosts(settingsProject.setups)}
-            project={project}
-            selectedProjectSetupId={hostSelection.setupId}
-            settingsSelectionKey={settingsProject.selectionKey}
-            settingsEntryRepoIds={
-              settingsProject.splitProject
-                ? new Set(settingsProject.setups.map((setup) => setup.repoId))
-                : undefined
-            }
-            removalScope={getSettingsProjectRemovalScope(settingsProject)}
-            isLocalWindowsProject={
-              getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
-              terminal.isWindowsTerminalHost
-            }
-            wslAvailable={terminal.windowsTerminalCapabilities.wslAvailable}
-            wslDistros={terminal.windowsTerminalCapabilities.wslDistros}
-            wslCapabilitiesLoading={terminal.windowsTerminalCapabilities.isLoading}
-            updateProject={(projectId, updates) =>
-              model.updateProject(projectId, updates, getRepoExecutionHostId(repo))
-            }
-            writeSourceControlAiSettings={interactions.writeSourceControlAiSettings}
+        {view.isSectionMounted(PROJECT_SETTINGS_SECTION_ID) ? (
+          <ProjectSettingsOverviewPane
+            projectTree={view.projectTree}
+            repoSections={view.repoNavSections}
+            repos={model.repos}
+            projectByRepoId={navigation.projectByRepoId}
+            onSelectSection={(sectionId) => void actions.scrollToSection(sectionId)}
           />
         ) : null}
       </SettingsSection>
-    )
-  })
+      {model.hookSettingsGroups.map((group) => {
+        const owner = projectGroupHookOwner(group)
+        if (!owner) {
+          return null
+        }
+        const id = getSettingsGroupSectionId(owner.id)
+        return (
+          <SettingsSection
+            key={id}
+            id={id}
+            title={group.settingsLabel ?? group.name}
+            description={owner.path}
+            searchEntries={navigation.getSectionSearchEntries(id)}
+          >
+            {view.isSectionMounted(id) ? (
+              <ProjectGroupHooksSection key={owner.id} group={group} />
+            ) : null}
+          </SettingsSection>
+        )
+      })}
+      {model.settingsProjectList.map((settingsProject) => {
+        const repoSectionId = `repo-${settingsProject.representativeRepoId}`
+        const hostSelection = getSettingsEntryHostSelection(
+          settingsProject,
+          model.settingsProjectHostSelection,
+          model.settingsProjectSetupSelection
+        )
+        const repo = getSettingsProjectHostRepo(
+          settingsProject,
+          model.repos,
+          hostSelection.hostId,
+          hostSelection.setupId
+        )
+        if (!repo) {
+          return null
+        }
+        const repoHostIdentity = getRepoHostIdentity(repo)
+        const repoHooksState = model.repoHooksMap[repoHostIdentity]
+        const project = navigation.projectByRepoId.get(repo.id) ?? settingsProject.project
+
+        const projectTitle = project.displayName
+
+        return (
+          <SettingsSection
+            key={repoSectionId}
+            id={repoSectionId}
+            title={
+              <>
+                <RepoIconGlyph
+                  repoIcon={repo.repoIcon}
+                  color={repo.badgeColor}
+                  className="size-6 shrink-0 text-muted-foreground"
+                  iconClassName="size-5"
+                />
+                <span>{projectTitle}</span>
+              </>
+            }
+            description={formatProjectHeaderSummary(project, repo, t)}
+            searchEntries={navigation.getSectionSearchEntries(repoSectionId)}
+          >
+            {view.isSectionMounted(repoSectionId) ? (
+              // Re-key by host so same-ID hosts cannot inherit drafts/effects.
+              <RepositoryPane
+                key={repoHostIdentity}
+                repo={repo}
+                yamlHooks={repoHooksState?.hooks ?? null}
+                hasHooksFile={repoHooksState?.hasHooks ?? false}
+                hooksInspectionReady={Boolean(repoHooksState)}
+                mayNeedUpdate={repoHooksState?.mayNeedUpdate ?? false}
+                updateRepo={model.updateRepo}
+                removeProject={() => void model.removeProjectAllHosts(settingsProject.setups)}
+                project={project}
+                removalSetups={settingsProject.setups}
+                // Local projects live on this desktop, whichever host the Settings scope shows.
+                isLocalWindowsProject={showsProjectRuntimeSetting(
+                  repo,
+                  terminal.localWslSupportedPlatform
+                )}
+                wslAvailable={terminal.localWindowsRuntimeCapabilities.wslAvailable}
+                wslDistros={terminal.localWindowsRuntimeCapabilities.wslDistros}
+                wslCapabilitiesLoading={terminal.localWindowsRuntimeCapabilities.isLoading}
+                updateProject={(projectId, updates) =>
+                  model.updateProject(projectId, updates, getRepoExecutionHostId(repo))
+                }
+                writeSourceControlAiSettings={interactions.writeSourceControlAiSettings}
+                subPage={model.projectSubPage}
+                onSubPageChange={model.setProjectSubPage}
+              />
+            ) : null}
+          </SettingsSection>
+        )
+      })}
+    </>
+  )
 }

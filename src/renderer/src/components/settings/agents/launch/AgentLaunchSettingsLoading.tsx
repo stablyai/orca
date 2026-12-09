@@ -1,20 +1,12 @@
-import { translate } from '@/i18n/i18n'
-import { AgentDefaultSetting } from './AgentDefaultSetting'
-import { AllAgentsPermissionSetting } from '../../../agent/launch-settings/AgentPermissionChoiceControls'
+import { AgentLaunchDefaultsGroup } from './AgentLaunchDefaultsGroup'
+import { DefaultAgentSetting } from './DefaultAgentSetting'
+import { AllAgentsPermissionSetting } from '../permissions/AllAgentsPermissionSetting'
 
 export function AgentLaunchSettingsLoading(): React.JSX.Element {
   return (
-    <fieldset disabled className="min-w-0 space-y-8">
-      <AgentDefaultSetting
-        defaultAgent="blank"
-        detectedIds={null}
-        enabledDetectedAgents={[]}
-        catalog={[]}
-        description={translate(
-          'settings.agents.hostDefaults',
-          'Defaults for new agents on the selected host.'
-        )}
-        onSetDefault={() => {}}
+    <fieldset data-agent-settings-state="pending" disabled className="min-w-0 space-y-8">
+      <AgentLaunchDefaultsGroup
+        defaultAgent={<DefaultAgentSetting value={null} loading agents={[]} onChange={() => {}} />}
         permissions={
           <AllAgentsPermissionSetting
             choice={null}

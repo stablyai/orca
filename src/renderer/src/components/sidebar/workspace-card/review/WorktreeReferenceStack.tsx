@@ -5,41 +5,37 @@ import { JiraIcon } from '@/components/icons/JiraIcon'
 import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
 import { getProviderChecksOutcome } from '../../../../../../shared/source-control/checks/provider-check-summary'
 import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
-import { ReviewIcon } from './worktree-review-presentation'
+import { ReviewIcon } from '@/components/github/review-status-icon'
 import { workspaceAttachmentLabel } from '../metadata/worktree-attachment-editing'
 import {
   workspaceReferenceReview,
   type WorkspaceReferenceDetailsMap
 } from './workspace-reference-details'
 import { translate } from '@/i18n/i18n'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import '../activity/worktree-card-empty-inputs'
 import { checksLabel } from './workspace-review-check-label'
 const EMPTY_DETAILS: WorkspaceReferenceDetailsMap = {}
 
-function singleReferenceLabel(item: WorkspaceAttachment): string {
+function singleReferenceLabel(item: WorkspaceAttachment, t: Translate = translate): string {
   if (item.provider === 'linear') {
-    return translate(
-      'auto.components.sidebar.WorktreeCardMeta.b105fd3057',
-      'Linked Linear {{value0}}',
-      { value0: item.identifier ?? item.linearIdentifier }
-    )
+    return t('auto.components.sidebar.WorktreeCardMeta.b105fd3057', 'Linked Linear {{value0}}', {
+      value0: item.identifier ?? item.linearIdentifier
+    })
   }
   if (item.provider === 'jira') {
-    return translate(
-      'auto.components.sidebar.WorktreeCardMeta.linkedJira',
-      'Linked Jira {{value0}}',
-      { value0: item.identifier ?? item.jiraIdentifier }
-    )
+    return t('auto.components.sidebar.WorktreeCardMeta.linkedJira', 'Linked Jira {{value0}}', {
+      value0: item.identifier ?? item.jiraIdentifier
+    })
   }
   return item.type === 'issue'
-    ? translate('auto.components.sidebar.WorktreeCardMeta.3f2649eeb8', 'Linked issue #{{value0}}', {
+    ? t('auto.components.sidebar.WorktreeCardMeta.3f2649eeb8', 'Linked issue #{{value0}}', {
         value0: item.number
       })
-    : translate(
-        'auto.components.sidebar.WorktreeCardMeta.3ea2702e62',
-        'Linked {{value0}} #{{value1}}',
-        { value0: item.type === 'mr' ? 'MR' : 'PR', value1: item.number }
-      )
+    : t('auto.components.sidebar.WorktreeCardMeta.3ea2702e62', 'Linked {{value0}} #{{value1}}', {
+        value0: item.type === 'mr' ? 'MR' : 'PR',
+        value1: item.number
+      })
 }
 
 function ReferenceGlyph({
@@ -114,10 +110,22 @@ export function WorktreeReferenceStack({
   items: readonly WorkspaceAttachment[]
   details?: WorkspaceReferenceDetailsMap
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const ordered = [...items].sort((a, b) => priority(a, details) - priority(b, details))
   const front = ordered[0]
   if (!front) {
     return null
+  }
+  const kind = front.type === 'issue' ? front.provider : 'review'
+  if (items.length === 1) {
+    return (
+      <span className="workspace-reference-stack" data-workspace-reference-stack={kind}>
+        <span className="workspace-reference-stack-front" data-reference-front="" aria-hidden>
+          <ReferenceGlyph item={front} details={details} />
+        </span>
+        <span className="sr-only">{singleReferenceLabel(front, t)}</span>
+      </span>
+    )
   }
   const summary = ordered
     .map((item) => {
@@ -127,50 +135,29 @@ export function WorktreeReferenceStack({
       return [
         workspaceAttachmentLabel(item),
         review?.state ?? detail?.stateName,
-        status === 'cancelled' ? checksLabel(status) : status
+        status === 'cancelled' ? checksLabel(status, t) : status
       ]
         .filter(Boolean)
         .join(' · ')
     })
     .join(', ')
   return (
-    <span
-      className="workspace-reference-stack"
-      data-workspace-reference-stack={front.type === 'issue' ? front.provider : 'review'}
-    >
-      {ordered
-        .slice(1, 3)
-        .toReversed()
-        .map((item, index, ghosts) => (
-          <span
-            key={getWorkspaceAttachmentKey(item)}
-            className="workspace-reference-stack-ghost"
-            data-depth={ghosts.length - index}
-            aria-hidden
-          >
-            <ReferenceGlyph item={item} details={details} />
-          </span>
-        ))}
+    <span className="workspace-reference-stack" data-workspace-reference-stack={kind}>
       <span className="workspace-reference-stack-front" data-reference-front="" aria-hidden>
         <ReferenceGlyph item={front} details={details} />
       </span>
-      {items.length > 1 ? (
-        <span
-          className="workspace-reference-stack-count icon-superscript-count"
-          data-reference-count=""
-          data-multiple-digits={items.length > 9}
-          aria-hidden
-        >
-          {items.length}
-        </span>
-      ) : null}
+      <span
+        className="workspace-reference-stack-count text-3xs leading-none font-medium text-muted-foreground"
+        data-reference-count=""
+        aria-hidden
+      >
+        {items.length}
+      </span>
       <span className="sr-only">
-        {items.length === 1
-          ? singleReferenceLabel(front)
-          : translate('workspace.links.stackSummary', '{{count}} linked: {{references}}', {
-              count: items.length,
-              references: summary
-            })}
+        {t('workspace.links.stackSummary', '{{count}} linked: {{references}}', {
+          count: items.length,
+          references: summary
+        })}
       </span>
     </span>
   )

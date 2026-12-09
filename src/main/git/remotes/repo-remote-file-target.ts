@@ -1,10 +1,11 @@
 import { parseHostedRemote } from './hosted-remote-url'
 import { parseGitRemoteFetchUrls } from '../../../shared/git/remotes/git-remote-url-index'
 import { sourceRefsForTarget } from '../../../shared/git/branches/git-branch-cleanup-fetch'
-import { waitForPromiseWithSignal } from '../../../shared/abort-signal-reason'
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { DEFAULT_BASE_REF_PROBES } from '../../../shared/git/refs/git-default-base-ref'
-import { gitExecOptions, type LocalGitExecOptions } from '../repo-default-base-ref'
+import { gitExecOptions, type LocalGitExecOptions } from '../refs/resolution/repo-default-base-ref'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
+import { withRepositoryGitCause } from '../repository-git-cause'
 
 export async function getRemoteFileTarget(
   repoPath: string,
@@ -24,12 +25,18 @@ export async function getRemoteFileTarget(
     try {
       checkpoint()
       const { stdout } = await waitForPromiseWithSignal(
-        gitExecFileAsync(argv, {
-          ...gitExecOptions(repoPath, options),
-          signal: controller.signal,
-          timeout: Math.max(1, deadline - Date.now()),
-          maxBuffer: 1024 * 1024
-        }),
+        withRepositoryGitCause(
+          repoPath,
+          options,
+          { family: 'refs', reason: 'remote-probe', cache: 'uncached' },
+          () =>
+            gitExecFileAsync(argv, {
+              ...gitExecOptions(repoPath, options),
+              signal: controller.signal,
+              timeout: Math.max(1, deadline - Date.now()),
+              maxBuffer: 1024 * 1024
+            })
+        ),
         controller.signal
       )
       return stdout

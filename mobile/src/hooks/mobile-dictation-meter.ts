@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useState } from 'react'
 import {
   DEFAULT_DICTATION_METER,
   analyzeDictationAudioChunk,
@@ -7,12 +7,12 @@ import {
   toPublicDictationMeterState,
   type DictationMeterAnalyzerState,
   type DictationMeterState
-} from '../../../src/shared/dictation-audio-meter'
+} from '../../../src/shared/speech/dictation/dictation-audio-meter'
 import {
   DICTATION_SAMPLE_RATE,
   PCM_BYTES_PER_SAMPLE
-} from '../../../src/shared/rpc-contract/speech-params'
-import type { DictationCapture } from '../platform/dictation-capture-contract'
+} from '../../../src/shared/rpc-contract/speech/speech-params'
+import type { DictationCapture } from '../platform/audio-capture/dictation-capture-contract'
 
 const WINDOW_MS = 50
 const WINDOW_SAMPLES = (DICTATION_SAMPLE_RATE * WINDOW_MS) / 1000
@@ -159,10 +159,4 @@ export function useMobileDictationMeter(
     }
   }, [capture, meter, recording])
   return meter
-}
-
-export function useMobileDictationMeterState(
-  meter: MobileDictationMeter
-): MobileDictationMeterState {
-  return useSyncExternalStore(meter.subscribe, meter.getSnapshot)
 }

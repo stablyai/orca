@@ -1,10 +1,11 @@
+import { StringDecoder } from 'node:string_decoder'
 import type { ChildProcess } from 'node:child_process'
 import type { SystemSshCommandChannel } from './system-ssh-command'
 
 export type ProcessResult = { label: string; stderr: string }
 
 /** OpenSSH's own exit status for a connection-level failure, never the remote command's. */
-const SYSTEM_SSH_TRANSPORT_EXIT_CODE = 255
+export const SYSTEM_SSH_TRANSPORT_EXIT_CODE = 255
 
 export class SystemSshCommandExitError extends Error {
   constructor(
@@ -35,6 +36,7 @@ export function waitForChannelClose(
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     let stderr = ''
+    const stderrDecoder = new StringDecoder('utf8')
     let timer: ReturnType<typeof setTimeout> | null = null
     const cleanup = (): void => {
       if (timer) {
@@ -63,12 +65,13 @@ export function waitForChannelClose(
       timer.unref?.()
     }
     const onStderrData = (data: Buffer): void => {
-      stderr += data.toString('utf-8')
+      stderr += stderrDecoder.write(data)
     }
     const onError = (err: Error): void => {
       settle(reject, err)
     }
     const onClose = (code: number | null, signal?: NodeJS.Signals | null): void => {
+      stderr += stderrDecoder.end()
       if (code !== 0) {
         settle(reject, new SystemSshCommandExitError(label, code, stderr, signal))
         return
@@ -90,6 +93,7 @@ export function waitForProcess(
 ): Promise<ProcessResult> {
   return new Promise((resolve, reject) => {
     let stderr = ''
+    const stderrDecoder = new StringDecoder('utf8')
     const cleanup = (): void => {
       proc.stderr?.off('data', onStderrData)
       proc.off('error', onError)
@@ -100,12 +104,13 @@ export function waitForProcess(
       fn(val as never)
     }
     const onStderrData = (data: Buffer): void => {
-      stderr += data.toString('utf-8')
+      stderr += stderrDecoder.write(data)
     }
     const onError = (err: Error): void => {
       settle(reject, err)
     }
     const onClose = (code: number | null, signal?: NodeJS.Signals | null): void => {
+      stderr += stderrDecoder.end()
       if (code !== 0) {
         settle(
           reject,

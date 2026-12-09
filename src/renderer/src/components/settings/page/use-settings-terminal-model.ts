@@ -1,12 +1,12 @@
 import { useMemo } from 'react'
-import type { Repo } from '../../../../../shared/repo-types'
+import type { Repo } from '../../../../../shared/repository/repo-types'
 import {
   isWindowsTerminalCapabilityHost,
   useLocalWindowsTerminalCapabilities,
   useWindowsTerminalCapabilities
-} from '@/lib/windows-terminal-capabilities'
-import { useWindowsTerminalCapabilityOwnerKey } from '@/hooks/useWindowsTerminalCapabilityOwnerKey'
-import { getRepoHostIdentity } from '../../../../../shared/repo-host-identity'
+} from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
+import { useWindowsTerminalCapabilityOwnerKey } from '@/runtime/hosts/capabilities/useWindowsTerminalCapabilityOwnerKey'
+import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
 import {
   getSettingsEntryHostSelection,
   getSettingsProjectHostRepo
@@ -32,7 +32,9 @@ export function useSettingsTerminalModel(
   )
   const needsLocalWindowsRuntimeCapabilities =
     (model.isWindows || model.isWebClient) &&
-    (navigation.neededSectionIds.has('agents') || navigation.neededSectionIds.has('general'))
+    (navigation.neededSectionIds.has('agents') ||
+      navigation.neededSectionIds.has('general') ||
+      needsRepoWindowsRuntimeCapabilities)
   // Removed servers have no capabilities to load; never probe a substitute host.
   const shouldLoadWindowsTerminalCapabilities =
     model.settingsHostScope.available &&

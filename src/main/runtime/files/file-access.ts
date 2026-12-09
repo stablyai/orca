@@ -1,10 +1,14 @@
-import type { RuntimeFileOpenPosition } from '../../../shared/runtime-file-contracts'
-import { listFilesystemMarkdownDocuments } from '../../providers/filesystem-markdown-listing'
-import type { MarkdownDocument } from '../../../shared/filesystem-entry-types'
+import type {
+  RuntimeFileOpenPosition,
+  RuntimeFileOpenResult
+} from '../../../shared/file-access/runtime-editor-file-open'
+import { listFilesystemMarkdownDocuments } from '../../providers/filesystem/markdown-listing'
+import type { MarkdownDocument } from '../../../shared/file-listing/file-document'
+import type { PathStat } from '../../../shared/file-access/path-stat'
 import {
   validatePathExistenceBatch,
   type PathExistenceResult
-} from '../../../shared/path-existence-batch'
+} from '../../../shared/file-access/path-existence-batch'
 import { readRuntimeFilePathExistence } from './file-path-existence'
 import {
   isMobileBinaryPath,
@@ -13,17 +17,19 @@ import {
   isMobilePreviewableImagePath
 } from './mobile-file-kind'
 import type { RuntimeFileCommandHost } from './file-command-host'
-import type { RuntimeFileOpenResult } from '../../../shared/runtime-types'
-import type { RuntimeNavigationTarget } from '../../../shared/runtime-navigation'
+import type { RuntimeNavigationTarget } from '../../../shared/remote-runtime/session-graph/runtime-navigation'
 import { joinWorktreeRelativePath } from './paths/runtime-relative-paths'
-import { isENOENT } from '../../ipc/filesystem/access/filesystem-path-containment'
+import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import {
   requireRuntimeFileProvider,
   resolveFileExplorerPath,
   resolveFileExplorerPaths
 } from './file-target'
-import { parseExecutionHostId, type ExecutionHostId } from '../../../shared/execution-host'
-import type { FileStat } from '../../providers/filesystem-provider-contract'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
+import type { FileStat } from '../../providers/filesystem/provider-contract'
 import { assertRuntimeReadWslDistroRunning } from '../integrations/git/runtime-wsl-background-read-gate'
 
 type RuntimeFileAccessHost = Pick<
@@ -106,7 +112,7 @@ export class RuntimeFileAccess {
         ? 'markdown'
         : 'text'
     const filePath = joinWorktreeRelativePath(worktree.path, relativePath)
-    this.host.openDiff(
+    await this.host.openDiff(
       worktree.id,
       filePath,
       relativePath,
@@ -142,13 +148,14 @@ export class RuntimeFileAccess {
   async statRuntimeFile(
     worktreeSelector: string,
     relativePath: string
-  ): Promise<{ size: number; isDirectory: boolean; mtime: number; ctime?: number }> {
+  ): Promise<PathStat & { ctime?: number }> {
     const target = await resolveFileExplorerPath(this.host, worktreeSelector, relativePath)
     const fileStat = await requireRuntimeFileProvider(target, this.host).stat(target.path)
     return {
       size: fileStat.size,
       isDirectory: fileStat.type === 'directory',
       mtime: fileStat.mtime,
+      mode: fileStat.mode,
       ...(fileStat.ctimeMs === undefined ? {} : { ctime: fileStat.ctimeMs })
     }
   }

@@ -1,45 +1,48 @@
-import { useNativeChatUsageLimitAutoContinue } from './use-native-chat-usage-limit-auto-continue'
+import { useNativeChatUsageLimitAutoContinue } from '@/components/native-chat/usage/use-native-chat-usage-limit-auto-continue'
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Play } from 'lucide-react'
+import { useNativeChatViewGuard } from '../pane/ownership/native-chat-view-memory'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 
-import { wslHostDistroForTarget } from '@/lib/wsl-host-account-owner'
-import { useAppStore } from '@/store'
+import { wslHostDistroForTarget } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
+import { useAppStore } from '@/store/index'
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { AGENT_SESSION_SEND_USAGE_LIMIT_CONTINUATION_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/agent-session-create-capabilities'
-import { completeNativeChatStructuredUserAction } from '../composer/submit/native-chat-structured-user-action'
+import { AGENT_SESSION_SEND_USAGE_LIMIT_CONTINUATION_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
+import { completeNativeChatStructuredUserAction } from '@/components/native-chat/composer/submit/native-chat-structured-user-action'
 import {
   getStructuredAgentSessionPendingSends,
   publishStructuredAgentSessionSends,
   type StructuredAgentSessionPendingSend
-} from '../session/structured/delivery/structured-agent-session-pending-sends'
-import { callStructuredAgentSession } from '@/runtime/structured-agent-session-client'
-import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/structured-agent-session-host-capability'
-import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
-import type {
-  AgentJournalRenderItem,
-  AgentJournalSubmission
-} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { latestNativeChatOrcaStopCut } from '../../../../../shared/native-chat/native-chat-orca-stop-cut'
+} from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
+import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
+import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionLatestTurn } from '../../../../../shared/agent-session/agent-session-wire'
+import type { AgentJournalCardSubmission } from '../../../../../shared/agent-session/requests/agent-session-queued-submission'
+import { latestNativeChatOrcaStopCut } from '../../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
+import { rowsBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import {
+  latestNativeChatTurnItemIdSinceSend,
   latestNativeChatUsageLimitCut,
+  latestUnresolvedNativeChatUsageLimitCut,
   NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
-} from '../../../../../shared/native-chat/native-chat-usage-limit-cut'
-import { AGENT_SESSION_CONTINUE_INTERRUPTED_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/agent-session-continue-interrupted-capability'
+} from '../../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { AGENT_SESSION_CONTINUE_INTERRUPTED_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-continue-interrupted-capability'
 import {
   failNativeChatInterruptedContinue,
   nativeChatInterruptedContinueState,
   NO_NATIVE_CHAT_INTERRUPTED_CONTINUE_ATTEMPT,
   nativeChatInterruptedContinueAccepted
-} from '../../../../../shared/native-chat/native-chat-interrupted-continue'
-import type { NativeChatOrcaStopView } from '../messages/notices/native-chat-orca-stop-context'
-import { useStructuredAgentSessionHostLabel } from '../pane/ownership/use-structured-agent-session-host-label'
-import { useNativeChatTargetRestartResuming } from '../../native-chat-restart-runtimes'
-import { useNativeChatLaunchResumePending } from '../../native-chat-launch-resume-decision'
-import type { NativeChatComposerNoticeContent } from '../composer/controls/native-chat-composer-notice'
-import type { NativeChatStructuredComposerTransport } from '../composer/submit/native-chat-structured-composer-transport'
+} from '../../../../../shared/native-chat/transcript/continuation/native-chat-interrupted-continue'
+import type { NativeChatOrcaStopView } from '@/components/native-chat/messages/notices/native-chat-orca-stop-context'
+import { useStructuredAgentSessionHostLabel } from '@/components/native-chat/pane/ownership/use-structured-agent-session-host-label'
+import { useNativeChatTargetRestartResuming } from '@/components/native-chat-recovery/offers/native-chat-restart-runtimes'
+import { useNativeChatLaunchResumePending } from '@/components/native-chat-recovery/offers/native-chat-launch-resume-decision'
+import type { NativeChatComposerNoticeContent } from '@/components/native-chat/composer/controls/native-chat-composer-notice'
+import type { NativeChatStructuredComposerTransport } from '@/components/native-chat/composer/submit/native-chat-structured-composer-transport'
 
 export type NativeChatInterruptedContinuation = {
   /** Host identity and continuation availability for the cut’s transcript row. */
@@ -54,7 +57,8 @@ export function useNativeChatInterruptedContinuation(input: {
   agent: AgentType
   sessionId: string
   journalItems: readonly AgentJournalRenderItem[]
-  submissions: readonly Pick<AgentJournalSubmission, 'dispatchState'>[]
+  submissions: readonly AgentJournalCardSubmission[]
+  latestTurn?: AgentSessionLatestTurn | null
   /** Also true while the host may take no turn: Continue starts one. */
   isWorking: boolean
   /** Stable; a Continue click is the user's newer action, so it clears the composer's error. */
@@ -84,21 +88,41 @@ export function useNativeChatInterruptedContinuation(input: {
   // Suppress continuation during local launch resume; paired servers own their own chats.
   const launchPending = useNativeChatLaunchResumePending() && target.kind === 'local'
   const resuming = useNativeChatTargetRestartResuming(target).includes(sessionId) || launchPending
+  // Both cuts read turn, status and request rows, so a streamed reply's text revision keeps them.
+  const structureRows = rowsBesideStreamedText(input.journalItems)
+  const { submissions, latestTurn } = input
   const cut = useMemo(
-    () => latestNativeChatOrcaStopCut(input.journalItems, input.submissions),
-    [input.journalItems, input.submissions]
+    () => latestNativeChatOrcaStopCut(structureRows, submissions, undefined, latestTurn),
+    [structureRows, submissions, latestTurn]
   )
   // Any host: Continue past a usage limit is the person's own message, which every host takes.
   const usageLimitCut = useMemo(
-    () => latestNativeChatUsageLimitCut(input.journalItems, input.submissions),
-    [input.journalItems, input.submissions]
+    () => latestNativeChatUsageLimitCut(structureRows, submissions, undefined, latestTurn),
+    [structureRows, submissions, latestTurn]
   )
-  const usageLimitAutoContinue = useNativeChatUsageLimitAutoContinue(
-    target,
-    sessionId,
-    usageLimitCut
+  // Retains the dock card (with controls disabled) and its schedule/account metadata across
+  // unconfirmed pending/held submissions until an accepted send or newer turn supersedes it.
+  const unresolvedUsageLimitCut = useMemo(
+    () =>
+      latestUnresolvedNativeChatUsageLimitCut(structureRows, submissions, undefined, latestTurn),
+    [structureRows, submissions, latestTurn]
   )
-  const [attempt, setAttempt] = useState(NO_NATIVE_CHAT_INTERRUPTED_CONTINUE_ATTEMPT)
+  // The transcript keeps this turn's usage-limit notice when the dock's card is not saying it.
+  const currentTurnItemId = useMemo(
+    () => latestNativeChatTurnItemIdSinceSend(structureRows, submissions, latestTurn),
+    [structureRows, submissions, latestTurn]
+  )
+  const {
+    auto: usageLimitAutoContinue,
+    unavailable: usageLimitAutoContinueUnavailable,
+    continueAt: usageLimitContinueAt,
+    limitedAccount: usageLimitLimitedAccount
+  } = useNativeChatUsageLimitAutoContinue(target, sessionId, unresolvedUsageLimitCut)
+  // Kept with the chat tab: a view released while Continue is being asked returns without offering it again.
+  const [attempt, setAttempt] = useNativeChatViewGuard(
+    'interrupted-continue',
+    NO_NATIVE_CHAT_INTERRUPTED_CONTINUE_ATTEMPT
+  )
   const [usageFailure, setUsageFailure] = useState<string | null>(null)
   if (usageFailure !== null && input.pending.some((entry) => entry.phase === 'sending')) {
     setUsageFailure(null)
@@ -181,7 +205,7 @@ export function useNativeChatInterruptedContinuation(input: {
         setAttempt((current) => failNativeChatInterruptedContinue(current, turnItemId))
       }
     })
-  }, [offered, target, sessionId, reportComposerError])
+  }, [offered, target, sessionId, reportComposerError, setAttempt])
   const remoteHost = target.kind === 'environment'
   const view = useMemo(
     () => ({
@@ -191,8 +215,13 @@ export function useNativeChatInterruptedContinuation(input: {
       continueAvailable,
       offeredTurnItemId: offered,
       continueNow,
+      usageLimitCut: input.isWorking ? null : unresolvedUsageLimitCut,
       usageLimitTurnItemId,
+      currentTurnItemId: input.isWorking ? null : currentTurnItemId,
       usageLimitAutoContinue,
+      usageLimitAutoContinueUnavailable,
+      usageLimitContinueAt,
+      usageLimitLimitedAccount,
       onUsageLimitHandOffStarted:
         usageLimitAutoContinue?.kind === 'scheduled' ? usageLimitAutoContinue.cancel : undefined,
       usageLimitContinueDisabled: usageCapability === 'unknown',
@@ -205,8 +234,14 @@ export function useNativeChatInterruptedContinuation(input: {
       continueAvailable,
       offered,
       continueNow,
+      input.isWorking,
+      unresolvedUsageLimitCut,
       usageLimitTurnItemId,
+      currentTurnItemId,
       usageLimitAutoContinue,
+      usageLimitAutoContinueUnavailable,
+      usageLimitContinueAt,
+      usageLimitLimitedAccount,
       usageCapability,
       continueUsageLimit
     ]

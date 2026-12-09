@@ -1,9 +1,13 @@
 import { redactPtyIdForDiagnostics } from '../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
-import type { PtyModelRestoreReason } from '../../../../shared/terminal/replay/pty-model-restore-marker'
+import type {
+  PtyHiddenOutputTail,
+  PtyModelRestoreReason
+} from '../../../../shared/terminal/replay/pty-model-restore-marker'
 import { mainDeliveryBreadcrumbs } from './debug'
 import { recordPtyRendererDeliveryPressure } from './accounting'
 import type { PtyDataPayload, PtyIpcSession } from '../session'
 import { escapeBoundaryFields, type PtyEscapeBoundary } from './pty-escape-boundary'
+import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 
 export function makePtyDataPayload(
   id: string,
@@ -39,9 +43,10 @@ export function sendModelRestoreNeededMarker(
   id: string,
   reason: PtyModelRestoreReason,
   markerSeq: number | undefined,
-  hiddenDropEpisode?: number
+  hiddenDropEpisode?: number,
+  hiddenTail?: PtyHiddenOutputTail
 ): boolean {
-  if (!session.mainWindow || session.mainWindow.isDestroyed()) {
+  if (!session.mainWindow || session.mainWindow.isDestroyed() || !windowHearsPty(id)) {
     return false
   }
   try {
@@ -49,7 +54,8 @@ export function sendModelRestoreNeededMarker(
       id,
       reason,
       ...(typeof markerSeq === 'number' ? { markerSeq } : {}),
-      ...(typeof hiddenDropEpisode === 'number' ? { hiddenDropEpisode } : {})
+      ...(typeof hiddenDropEpisode === 'number' ? { hiddenDropEpisode } : {}),
+      ...(hiddenTail ? { hiddenTail } : {})
     })
   } catch (error) {
     // Disposed frames can throw synchronously on this data path.
@@ -57,6 +63,36 @@ export function sendModelRestoreNeededMarker(
     return false
   }
   return true
+}
+
+// One batched message per window keeps the IPC rate flat however many hidden PTYs print.
+const HIDDEN_OUTPUT_ACTIVITY_BATCH_MS = 250
+const pendingHiddenOutputActivity = new WeakMap<PtyIpcSession, Set<string>>()
+
+/** Tells the renderer a hidden PTY printed bytes that the delivery gate dropped. */
+export function sendPtyHiddenOutputActivity(session: PtyIpcSession, id: string): void {
+  if (!windowHearsPty(id)) {
+    return
+  }
+  const pending = pendingHiddenOutputActivity.get(session)
+  if (pending) {
+    pending.add(id)
+    return
+  }
+  pendingHiddenOutputActivity.set(session, new Set([id]))
+  setTimeout(() => {
+    const ids = pendingHiddenOutputActivity.get(session)
+    pendingHiddenOutputActivity.delete(session)
+    if (!ids || !session.mainWindow || session.mainWindow.isDestroyed()) {
+      return
+    }
+    try {
+      session.mainWindow.webContents.send('pty:hiddenOutputActivity', { ids: [...ids] })
+    } catch (error) {
+      // Disposed frames can throw synchronously on this data path.
+      console.error('[pty] renderer hidden-output activity send failed', error)
+    }
+  }, HIDDEN_OUTPUT_ACTIVITY_BATCH_MS)
 }
 
 export function sendPtyDataToRenderer(

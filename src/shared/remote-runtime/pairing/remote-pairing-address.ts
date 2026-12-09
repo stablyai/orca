@@ -1,6 +1,6 @@
 import { parsePairingCode } from './pairing'
 import type { PairingOffer } from './mobile-relay-pairing-offer'
-import { isTailnetIPv4Address } from '../../tailnet-address'
+import { isTailnetIPv4Address } from '../../network/tailnet-address'
 
 export type RemotePairingEndpointKind = 'loopback' | 'tailscale' | 'lan' | 'public' | 'custom'
 
@@ -45,6 +45,10 @@ function isPrivateIPv4Address(hostname: string): boolean {
 }
 
 function isPrivateIPv6Address(hostname: string): boolean {
+  // Why: parseInt also reads a DNS name's leading hex letters, so fdab.example.com looked like fc00::/7.
+  if (!hostname.includes(':')) {
+    return false
+  }
   const firstHextet = Number.parseInt(hostname.split(':')[0] ?? '', 16)
   return (
     Number.isInteger(firstHextet) &&

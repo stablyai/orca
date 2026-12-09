@@ -1,5 +1,5 @@
-import type { BrowserScreencastResult } from '../../../../shared/runtime-browser-contracts'
-import type { RuntimeBrowserDriverState } from '../../../../shared/runtime-session-contracts'
+import type { BrowserScreencastResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
+import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { BrowserError } from '../../../browser/browser-error'
 import {
   resolveBrowserDriverAfterMobileRelease,
@@ -7,7 +7,7 @@ import {
   type BrowserScreencastSubscriber
 } from './browser-screencast-driver-scope'
 import type { RuntimeBrowserCommands } from '../commands/browser-commands'
-import type { RpcBinarySender } from '../../rpc/rpc-binary-sender'
+import type { RpcBinarySender } from '../../rpc/transports/rpc-binary-sender'
 
 type RuntimeBrowserScreencastControllerDeps = {
   getCommands: () => Pick<RuntimeBrowserCommands, 'browserScreencast'>
@@ -17,18 +17,21 @@ type RuntimeBrowserScreencastControllerDeps = {
     connectionId?: string
   ) => void
   cleanupSubscription: (subscriptionId: string) => void
-  getDriver: (browserPageId: string) => RuntimeBrowserDriverState
-  setDriver: (browserPageId: string, next: RuntimeBrowserDriverState) => void
+  getDriver: (browserPageId: string) => RuntimeTerminalDriverState
+  setDriver: (browserPageId: string, next: RuntimeTerminalDriverState) => void
   notifyRemoteViewersChanged: (browserPageId: string, hasRemoteViewers: boolean) => void
 }
 
 export class RuntimeBrowserScreencastController {
   private readonly activeByConnection = new Map<
     string,
-    Omit<BrowserScreencastSubscriber, 'drivesAsMobile'>
+    Omit<BrowserScreencastSubscriber, 'drivesAsMobile'> & { targetPage?: string }
   >()
   private readonly activeByPage = new Map<string, Set<BrowserScreencastSubscriber>>()
   private readonly remoteViewerPages = new Set<string>()
+  private readonly pendingTeardownsByPage = new Map<string, Set<Promise<void>>>()
+  private nextConnectionGeneration = 0
+  private readonly connectionGeneration = new Map<string, number>()
 
   constructor(private readonly deps: RuntimeBrowserScreencastControllerDeps) {}
 
@@ -37,6 +40,13 @@ export class RuntimeBrowserScreencastController {
       if (stream.drivesAsMobile) {
         stream.cancel(emitEnd)
       }
+    }
+  }
+
+  /** Tells the page's viewers who drives it, so they lock input while a phone does. */
+  publishDriver(browserPageId: string, driver: RuntimeTerminalDriverState): void {
+    for (const stream of this.activeByPage.get(browserPageId) ?? []) {
+      stream.emitDriver?.(driver)
     }
   }
 
@@ -64,6 +74,7 @@ export class RuntimeBrowserScreencastController {
       pairedDeviceId?: string
       clientKind?: 'mobile' | 'runtime'
       sendBinary?: RpcBinarySender
+      registerBinaryMessageHandler?: (handler: (bytes: Uint8Array) => void) => () => void
       signal?: AbortSignal
       emit: (result: BrowserScreencastResult) => void
     }
@@ -76,14 +87,62 @@ export class RuntimeBrowserScreencastController {
     }
 
     const connectionKey = options.connectionId ?? 'local'
+    const generation = ++this.nextConnectionGeneration
+    this.connectionGeneration.set(connectionKey, generation)
+    const isCurrentOwner = (): boolean =>
+      this.connectionGeneration.get(connectionKey) === generation
+    const releaseOwnershipIfCurrent = (): void => {
+      if (isCurrentOwner()) {
+        this.connectionGeneration.delete(connectionKey)
+      }
+    }
     const drivesAsMobile = screencastSubscriberDrivesAsMobile(options.clientKind)
-    let existingStream = this.activeByConnection.get(connectionKey)
-    while (existingStream) {
-      existingStream.cancel()
-      await existingStream.done
-      existingStream = this.activeByConnection.get(connectionKey)
+    while (true) {
+      if (!isCurrentOwner()) {
+        return
+      }
+      const existingStream = this.activeByConnection.get(connectionKey)
+      if (existingStream) {
+        const switchingPages =
+          typeof params.page === 'string' &&
+          typeof existingStream.targetPage === 'string' &&
+          params.page !== existingStream.targetPage
+        existingStream.cancel()
+        if (switchingPages) {
+          // Switching to a different browser tab: don't block the new tab's first frame on the old tab's CDP teardown,
+          // but track the teardown by page so an immediate switch back waits for it.
+          const retiringPage = existingStream.targetPage!
+          const retiringDone = existingStream.done
+          const retiringSet =
+            this.pendingTeardownsByPage.get(retiringPage) ?? new Set<Promise<void>>()
+          retiringSet.add(retiringDone)
+          this.pendingTeardownsByPage.set(retiringPage, retiringSet)
+          void retiringDone.finally(() => {
+            retiringSet.delete(retiringDone)
+            if (
+              retiringSet.size === 0 &&
+              this.pendingTeardownsByPage.get(retiringPage) === retiringSet
+            ) {
+              this.pendingTeardownsByPage.delete(retiringPage)
+            }
+          })
+          this.activeByConnection.delete(connectionKey)
+        } else {
+          await existingStream.done
+          continue
+        }
+      }
+      if (typeof params.page === 'string') {
+        const pendingSamePage = this.pendingTeardownsByPage.get(params.page)
+        if (pendingSamePage && pendingSamePage.size > 0) {
+          await Promise.all(pendingSamePage)
+          continue
+        }
+      }
+      break
     }
     if (options.signal?.aborted) {
+      releaseOwnershipIfCurrent()
       throw new BrowserError('browser_error', 'Browser screencast was cancelled.')
     }
 
@@ -117,22 +176,28 @@ export class RuntimeBrowserScreencastController {
     }
     const abortScreencast = (): void => cancel()
     const sendBinaryAfterReady: RpcBinarySender = (bytes, sendOptions) => {
-      if (!readyEmitted) {
+      if (!readyEmitted || ended || !isCurrentOwner()) {
         return false
       }
       return options.sendBinary?.(bytes, sendOptions)
     }
 
     // Why: rotation can happen before ready, so replacements are connection-scoped immediately.
-    this.activeByConnection.set(connectionKey, { cancel, done: activeDone, connectionKey })
+    this.activeByConnection.set(connectionKey, {
+      cancel,
+      done: activeDone,
+      connectionKey,
+      targetPage: params.page
+    })
     options.signal?.addEventListener('abort', abortScreencast, { once: true })
     try {
       screencast = await this.deps.getCommands().browserScreencast(params, {
         sendBinary: sendBinaryAfterReady,
+        registerBinaryMessageHandler: options.registerBinaryMessageHandler,
         emit: options.emit,
         pairedDeviceId: options.pairedDeviceId
       })
-      if (cancelledBeforeStart || options.signal?.aborted) {
+      if (cancelledBeforeStart || !isCurrentOwner() || options.signal?.aborted) {
         end(false)
         await screencast.session.done
         return
@@ -155,7 +220,14 @@ export class RuntimeBrowserScreencastController {
       registeredSubscriptionId = screencast.subscriptionId
       options.emit(screencast.ready)
       readyEmitted = true
+      if (params.driverEvents === 1) {
+        const browserPageId = activeBrowserPageId
+        activePageStream.emitDriver = (driver) =>
+          options.emit({ type: 'driver', browserPageId, driver })
+        activePageStream.emitDriver(this.deps.getDriver(browserPageId))
+      }
       screencast.flushPendingFrame()
+      screencast.startViewerEvents()
       await screencast.session.done
       end(true)
       this.deps.cleanupSubscription(screencast.subscriptionId)
@@ -171,6 +243,7 @@ export class RuntimeBrowserScreencastController {
       if (active?.done === activeDone) {
         this.activeByConnection.delete(connectionKey)
       }
+      releaseOwnershipIfCurrent()
       if (activeBrowserPageId) {
         const pageStreams = this.activeByPage.get(activeBrowserPageId)
         if (activePageStream && pageStreams) {

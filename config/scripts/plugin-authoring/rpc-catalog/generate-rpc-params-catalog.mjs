@@ -32,16 +32,25 @@ function scratchDir(prefix) {
 const posix = (value) => value.split(path.sep).join('/')
 const repoPath = (absolute) => posix(path.relative(REPO_ROOT, absolute))
 
+function isProductionModule(file) {
+  const value = posix(file)
+  return (
+    !/(?:^|\/)(?:test-support|testing|__tests__|fixtures)(?:\/|$)/.test(value) &&
+    !/\.(?:test|spec|test-fixture|fixture)\.[cm]?tsx?$/.test(value) &&
+    !/\.d\.[cm]?ts$/.test(value)
+  )
+}
+
 function indexableModules() {
   // Exclude tests or catalog’s CJS bundle requires Vitest and throws.
   const modules = new Set(
-    globSync('*.ts', { cwd: CONTRACT_DIR })
-      .filter((name) => !name.endsWith('.test.ts'))
+    globSync('**/*.ts', { cwd: CONTRACT_DIR })
+      .filter(isProductionModule)
       .map((name) => path.join(CONTRACT_DIR, name))
   )
   modules.delete(OUTPUT_PATH)
   for (const file of globSync('**/*.ts', { cwd: RPC_DIR })) {
-    if (file.endsWith('.test.ts')) {
+    if (!isProductionModule(file)) {
       continue
     }
     const source = readFileSync(path.join(RPC_DIR, file), 'utf8')
@@ -50,6 +59,7 @@ function indexableModules() {
       // Exclude generator output even when params import its types; stale catalog bundling would break regeneration precisely when needed.
       if (
         resolved !== OUTPUT_PATH &&
+        isProductionModule(resolved) &&
         resolved.startsWith(`${SHARED_DIR}${path.sep}`) &&
         existsSync(resolved)
       ) {
@@ -87,8 +97,10 @@ function loadRegistryAndSchemas(modules) {
       logLevel: 'error',
       packages: 'external',
       // Why: the catalog types every method a build can register, every dark switch's included.
-      define: { ORCA_LAYOUT_OWNER: '"main"', ORCA_SIDEBAR_INPUTS: '"main"' }
+      define: { ORCA_SIDEBAR_INPUTS: '"main"', ORCA_LAYOUT_OWNER: '"main"' }
     })
+    // A layout-owner build's startup setting: the switch module reads it when the bundle loads.
+    process.env.ORCA_LAYOUT_OWNER_RESOLVED = 'main'
     const loaded = createRequire(import.meta.url)(outfile)
     return { methods: loaded.ALL_RPC_METHODS, schemaModules: loaded.SCHEMA_MODULES }
   } finally {

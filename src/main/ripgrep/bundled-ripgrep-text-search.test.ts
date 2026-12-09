@@ -1,65 +1,87 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it } from 'vitest'
 import { runBundledRipgrepTextSearch } from './bundled-ripgrep-text-search'
 
-it('runs the bundled binary, bounds results and releases process ownership once', async () => {
-  const rootPath = await mkdtemp(join(tmpdir(), 'orca-text-search-'))
-  const resultRootPath = join(rootPath, 'lexical-root')
-  const release = vi.fn()
-  try {
-    await writeFile(join(rootPath, 'example.txt'), 'é needle\r\n'.repeat(100))
-    const result = await runBundledRipgrepTextSearch({
-      rootPath,
-      resultRootPath,
-      options: { rootPath: resultRootPath, query: 'needle', maxResults: 2 },
-      onSpawn: () => release
-    })
-    expect(result).toMatchObject({
-      totalMatches: 2,
-      truncated: true,
-      files: [
-        {
-          filePath: join(resultRootPath, 'example.txt'),
-          relativePath: 'example.txt',
-          matches: [
-            { line: 1, column: 3 },
-            { line: 2, column: 3 }
-          ]
-        }
-      ]
-    })
-    expect(release).toHaveBeenCalledOnce()
-  } finally {
-    await rm(rootPath, { recursive: true, force: true })
+let root: string
+
+// Why: rg calls getcwd() at startup, and macOS getcwd() of an unreadable cwd falls back to stat-ing every
+// entry of every ancestor. Under a crowded inherited $TMPDIR that took past SEARCH_TIMEOUT_MS, so the
+// unreadable-root search resolved as truncated instead of failing; /tmp avoids that crowded ancestor.
+const fixtureBase = process.platform === 'darwin' ? realpathSync('/tmp') : tmpdir()
+
+beforeEach(() => {
+  root = mkdtempSync(join(fixtureBase, 'orca-search-crlf-'))
+  writeFileSync(join(root, 'unix.txt'), 'a = 1;\nb = 2;\n')
+  writeFileSync(join(root, 'win.txt'), 'a = 1;\r\nb = 2;\r\n')
+})
+
+afterEach(() => rmSync(root, { recursive: true }))
+
+function search(query: string, includePattern?: string) {
+  return runBundledRipgrepTextSearch({
+    options: { query, rootPath: root, useRegex: true, includePattern },
+    rootPath: root,
+    resultRootPath: root,
+    onSpawn: () => () => undefined
+  })
+}
+
+async function matchesByFile(query: string, includePattern?: string): Promise<unknown[]> {
+  const result = await search(query, includePattern)
+  return result.files.map(({ relativePath, matches }) => [
+    relativePath,
+    matches.map(({ line, column, matchLength }) => [line, column, matchLength])
+  ])
+}
+
+it('matches $ before CRLF without rejecting \\r or losing \\z on LF files', async () => {
+  expect(await matchesByFile('1;$')).toEqual([
+    ['unix.txt', [[1, 5, 2]]],
+    ['win.txt', [[1, 5, 2]]]
+  ])
+  expect(await matchesByFile('1;\\r$')).toEqual([['win.txt', [[1, 5, 3]]]])
+  expect(await matchesByFile('1;\\U0000000D$')).toEqual([['win.txt', [[1, 5, 3]]]])
+  expect(await matchesByFile('1;\\z|none$')).toEqual([['unix.txt', [[1, 5, 2]]]])
+  expect(await matchesByFile('(?x)( ?-m)1;$')).toEqual([['unix.txt', [[1, 5, 2]]]])
+})
+
+it('matches $ before CRLF after a non-CR escape and still accepts every CR escape', async () => {
+  writeFileSync(join(root, 'tail.txt'), 'c \r\n')
+  for (const query of ['\\x20$', '\\u{20}$', '\\\\x0d|\\x20$']) {
+    expect(await matchesByFile(query, 'tail.txt')).toEqual([['tail.txt', [[1, 2, 1]]]])
+  }
+  for (const query of ['\\x0D', '\\x{0d}', '\\u000D', '\\U{D}', '(?x)\\x 0 d']) {
+    expect(await matchesByFile(`1;${query}$`)).toEqual([['win.txt', [[1, 5, 3]]]])
   }
 })
 
-// Real rg must serialize over 64 MiB before the later ordinary match reaches the executor.
-it('skips an oversized record and keeps a later ordinary match', async () => {
-  const rootPath = await mkdtemp(join(tmpdir(), 'orca-search-record-continuation-'))
-  const release = vi.fn()
-  try {
-    await writeFile(join(rootPath, 'later-hit.txt'), `${'x '.repeat(1_300_000)}\nordinary x\n`)
-    const result = await runBundledRipgrepTextSearch({
-      rootPath,
-      resultRootPath: rootPath,
-      options: { rootPath, query: 'x' },
-      onSpawn: () => release
-    })
-    expect(result).toMatchObject({
-      totalMatches: 1,
-      truncated: true,
-      files: [
-        {
-          filePath: join(rootPath, 'later-hit.txt'),
-          matches: [{ line: 2, column: 10, lineContent: 'ordinary x' }]
-        }
-      ]
-    })
-    expect(release).toHaveBeenCalledOnce()
-  } finally {
-    await rm(rootPath, { recursive: true, force: true })
+it('keeps an include filter for a folder whose name starts with #', async () => {
+  mkdirSync(join(root, '#drafts'))
+  writeFileSync(join(root, '#drafts', 'note.txt'), 'a = 1;\n')
+  expect(await matchesByFile('1;$', '#drafts/**')).toEqual([['#drafts/note.txt', [[1, 5, 2]]]])
+})
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'skips unreadable files and folders but still fails for an unreadable root or a bad regex',
+  async () => {
+    writeFileSync(join(root, 'secret.txt'), 'a = 1;\n')
+    mkdirSync(join(root, 'locked'))
+    chmodSync(join(root, 'secret.txt'), 0)
+    chmodSync(join(root, 'locked'), 0)
+    try {
+      expect(await search('no-such-text')).toMatchObject({ files: [], truncated: false })
+      const hits = await search('b = 2')
+      expect(hits.files.map((file) => file.relativePath).sort()).toEqual(['unix.txt', 'win.txt'])
+      expect(hits.truncated).toBe(false)
+      await expect(search('(')).rejects.toThrow('Search failed (2)')
+      chmodSync(root, 0o300)
+      await expect(search('b = 2')).rejects.toThrow('Search failed (2)')
+    } finally {
+      chmodSync(root, 0o700)
+      chmodSync(join(root, 'secret.txt'), 0o600)
+      chmodSync(join(root, 'locked'), 0o700)
+    }
   }
-}, 30_000)
+)

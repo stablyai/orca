@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
+import { unlink } from 'node:fs/promises'
 import { durableWriteTempPath, writeFileDurableSync } from '../../filesystem/durable-file-write'
-import type { LegacyRestoreRecord } from '../../../shared/host-spawn-admission'
+import type { LegacyRestoreRecord } from '../../../shared/terminal/pty/admission/spawn-admission-contract'
 import { DEFAULT_MAX_HOST_TERMINALS } from './host-terminal-ledger'
 
 // COMPAT(legacy-restore-intent): added 2026-10-11 (v1.4.214) for clients that predate
@@ -60,10 +61,22 @@ export class LegacyRestoreRecords {
   private records: LegacyRestoreRecord[] | null = null
 
   constructor(
-    private readonly path: string | undefined,
+    private path: string | undefined,
     private readonly logger: { log: (event: string, details: Record<string, unknown>) => void },
     private readonly now: () => number = Date.now
   ) {}
+
+  async rebind(nextPath: string): Promise<void> {
+    const previousPath = this.path
+    if (previousPath === nextPath) {
+      return
+    }
+    this.path = nextPath
+    this.records = null
+    if (previousPath) {
+      await unlink(previousPath).catch(() => {})
+    }
+  }
 
   list(): readonly LegacyRestoreRecord[] {
     return this.load()

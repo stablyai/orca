@@ -5,8 +5,8 @@ import {
   AiVaultSearchStatusSchema
 } from '../../shared/ai-vault/search/ai-vault-search-contract'
 import { unavailableSessionSearchStatus } from '../../shared/ai-vault/search/ai-vault-search-client'
-import { sessionSearchScopeCatalog } from './session-search-scope-catalog'
-import { resolveSessionSearchScope } from './session-search-scope-resolution'
+import { sessionSearchScopeCatalog } from './scope/session-search-scope-catalog'
+import { resolveSessionSearchScope } from './scope/session-search-scope-resolution'
 import type {
   AiVaultSearchResponse,
   AiVaultSearchStatus
@@ -29,7 +29,8 @@ export function setSessionSearchService(next: SessionSearchService | null): void
 export async function searchSessionService(
   raw: unknown,
   transport: SessionSearchTransport,
-  freshnessTimeoutMs = 5_000
+  freshnessTimeoutMs = 5_000,
+  options?: { redact?: boolean }
 ): Promise<AiVaultSearchResponse> {
   const parsed = AiVaultSearchRequestSchema.parse(raw)
   const current = service
@@ -80,13 +81,14 @@ export async function searchSessionService(
   if (result.kind !== 'results') {
     return result
   }
+  const shouldRedact = options?.redact !== false
   const { debug, ...fields } = result
   return {
     ...fields,
     ...(compatibleAgents.length === 0 ? { page: { cursor: null, hasMore: false } } : {}),
     hits: result.hits
       .filter((hit) => compatibleAgents.includes(hit.agent))
-      .map((hit) => redactForTransport(hit, transport)),
+      .map((hit) => (shouldRedact ? redactForTransport(hit, transport) : hit)),
     truncated: { ...result.truncated, freshness: result.truncated.freshness || freshness },
     ...(request.debug && debug ? { debug } : {})
   }

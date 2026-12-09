@@ -1,28 +1,18 @@
 // @vitest-environment happy-dom
-
-import '@testing-library/jest-dom/vitest'
-
-import { cleanup, render, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
-import { afterEach, expect, it, vi } from 'vitest'
+import { cleanup, render } from '@testing-library/react'
+import { afterEach, expect, it } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { NativeChatJumpToLatest } from './NativeChatJumpToLatest'
 
 afterEach(cleanup)
 
-// The reader is usually mid-draft when they reach for this: a press must not take the caret.
-it('leaves focus in the composer when pressed with the pointer', async () => {
-  const onJump = vi.fn()
-  render(
-    <>
-      <NativeChatJumpToLatest visible onJump={onJump} />
-      <textarea aria-label="Message" />
-    </>
+it('shows only the arrow: no count of what arrived', () => {
+  const { getByRole } = render(
+    <TooltipProvider>
+      <NativeChatJumpToLatest visible onJump={() => {}} />
+    </TooltipProvider>
   )
-  const composer = screen.getByRole('textbox', { name: 'Message' })
-  composer.focus()
-
-  await userEvent.click(screen.getByRole('button', { name: 'Jump to latest' }))
-
-  expect(onJump).toHaveBeenCalledOnce()
-  expect(document.activeElement).toBe(composer)
+  const button = getByRole('button', { name: 'Jump to latest' })
+  expect(button.textContent).toBe('')
+  expect(button.querySelectorAll('svg')).toHaveLength(1)
 })

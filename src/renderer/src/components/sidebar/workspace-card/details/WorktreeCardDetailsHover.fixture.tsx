@@ -1,11 +1,65 @@
+import { useRef, useState } from 'react'
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger
+} from '@/components/ui/context-menu'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { WorktreeCardDetailsHover } from './WorktreeCardMeta'
 import { useWorktreeCardDetailsHoverControl } from './worktree-card-details-hover-state'
 import type { WorktreeCardDetailsHoverProps } from '../metadata/worktree-card-meta-types'
 import type { WorkspaceAttachment, Worktree } from '../../../../../../shared/worktree/types'
 import { makeWorktree } from '../../../worktree-jump/worktree-jump-palette-test-fixtures'
+import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
 
 const noop = (): void => {}
+
+function PendingRenameHover(): React.JSX.Element {
+  const control = useWorktreeCardDetailsHoverControl()
+  const [title, setTitle] = useState('Rename me')
+  const completeSave = useRef<() => void>(() => {})
+  return (
+    <div className="h-96 p-4">
+      <ContextMenu onOpenChange={control.setContextMenuOpen}>
+        <ContextMenuTrigger asChild>
+          <div>
+            <WorktreeCardDetailsHover
+              issue={null}
+              linearIssue={null}
+              review={null}
+              comment={null}
+              workspaceTitle={title}
+              hoverControl={control}
+              openDelay={0}
+              onRenameWorkspaceTitle={(nextTitle) =>
+                new Promise<void>((resolve) => {
+                  completeSave.current = () => {
+                    setTitle(nextTitle)
+                    resolve()
+                  }
+                })
+              }
+            >
+              <button type="button">Workspace row</button>
+            </WorktreeCardDetailsHover>
+          </div>
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          <ContextMenuItem>Dismiss menu</ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
+      <button type="button" onClick={() => completeSave.current()}>
+        Finish saving
+      </button>
+    </div>
+  )
+}
+
+export const pendingRename = defineFixture({
+  width: 600,
+  render: () => <PendingRenameHover />
+})
 
 const issue = {
   number: 14882,
@@ -149,6 +203,48 @@ export const linkedCollection = defineFixture({
       review={review}
       onManageLinks={noop}
       onOpenReviewInOrca={noop}
+    />
+  )
+})
+
+const storedPr: WorkspaceAttachment = {
+  provider: 'github',
+  type: 'pr',
+  number: 801,
+  url: 'https://github.com/example/sample/pull/801'
+}
+const storedReview = {
+  ...review,
+  number: 801,
+  title: 'Earlier change on this workspace',
+  url: storedPr.url!
+}
+
+// A stored PR that is not the branch's live one stays listed beside it.
+export const storedAndLiveReview = defineFixture({
+  width: 400,
+  render: () => (
+    <OpenHover
+      workspace={workspaceWith([storedPr])}
+      referenceDetails={{
+        [getWorkspaceAttachmentKey(storedPr)]: {
+          title: storedReview.title,
+          url: storedReview.url,
+          review: storedReview
+        }
+      }}
+      issue={null}
+      linearIssue={null}
+      review={{
+        ...review,
+        number: 802,
+        title: 'Follow-up change on the same branch',
+        state: 'open',
+        url: 'https://github.com/example/sample/pull/802'
+      }}
+      onManageLinks={noop}
+      onOpenReviewInOrca={noop}
+      onUnlinkReview={noop}
     />
   )
 })

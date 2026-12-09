@@ -6,7 +6,7 @@ import {
 import type {
   DaemonAuditTrigger,
   DaemonEvidenceSource
-} from '../../../../shared/daemon-audit-eligibility'
+} from '../../../../shared/terminal/daemon/daemon-audit-eligibility'
 import {
   exactDaemonIncarnationForPidRecord,
   sameEndpointIdentity
@@ -70,8 +70,9 @@ export abstract class DaemonPtyConnectionLifecycle extends DaemonPtyEventSubscri
       return
     }
     if (previous) {
-      // Recheck capabilities for each incarnation: the replacement may support getSize.
+      // Recheck capabilities for each incarnation: the replacement may support them.
       this.getSizeUnsupported = false
+      this.focusLossReportRejected = false
     }
     this.lastAuthenticatedIdentity = { ...current }
     this.exactDaemonIncarnation = exactDaemonIncarnationForPidRecord(current, this.pidRecord)
@@ -85,29 +86,35 @@ export abstract class DaemonPtyConnectionLifecycle extends DaemonPtyEventSubscri
   protected async resolveExactDaemonIncarnation(
     exactIncarnation: ExactDaemonIncarnation | null
   ): Promise<ExactDaemonIncarnation | null> {
-    if (
-      !exactIncarnation ||
-      process.platform !== 'linux' ||
-      (exactIncarnation.linuxStartTicks && exactIncarnation.bootId)
-    ) {
+    if (!exactIncarnation) {
+      return null
+    }
+    const needsLinuxFields =
+      process.platform === 'linux' &&
+      (!exactIncarnation.linuxStartTicks || !exactIncarnation.bootId)
+    const needsLaunchPaths = !exactIncarnation.launchSocketPath && !exactIncarnation.launchTokenPath
+    if (!needsLinuxFields && !needsLaunchPaths) {
       return exactIncarnation
     }
     const cachedIncarnation = exactDaemonIncarnationForPidRecord(
       exactIncarnation.identity,
       this.pidRecord
     )
-    if (cachedIncarnation.linuxStartTicks && cachedIncarnation.bootId) {
+    const cachedHasLinux =
+      process.platform !== 'linux' ||
+      Boolean(cachedIncarnation.linuxStartTicks && cachedIncarnation.bootId)
+    if (
+      cachedHasLinux &&
+      (cachedIncarnation.launchSocketPath || cachedIncarnation.launchTokenPath)
+    ) {
       return cachedIncarnation
     }
     const pidRecord = await this.readMatchingPidRecord(exactIncarnation.identity)
-    this.pidRecord = pidRecord ?? this.pidRecord
-    return pidRecord?.linuxStartTicks && pidRecord.bootId
-      ? {
-          identity: { ...exactIncarnation.identity },
-          linuxStartTicks: pidRecord.linuxStartTicks,
-          bootId: pidRecord.bootId
-        }
-      : exactIncarnation
+    if (pidRecord) {
+      this.pidRecord = pidRecord
+      return exactDaemonIncarnationForPidRecord(exactIncarnation.identity, pidRecord)
+    }
+    return cachedHasLinux ? cachedIncarnation : exactIncarnation
   }
 
   protected cacheExactDaemonIncarnation(exactIncarnation: ExactDaemonIncarnation | null): void {

@@ -1,13 +1,13 @@
 import type {
   RuntimeFilePreviewResult,
   RuntimeFileReadChunkResult
-} from '../../../../../shared/runtime-file-contracts'
+} from '../../../../../shared/file-content/runtime-file-read'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import type { RuntimeFileDownloadResult } from '../runtime-file-client-types'
 import type { getRemoteFileArgs } from '../runtime-file-routing'
-import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
-import { toRuntimeWorktreeSelector } from '../../runtime-worktree-selector'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { captureRuntimeEnvironmentRequestRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
 
 const REMOTE_DOWNLOAD_CHUNK_BYTES = 384 * 1024
@@ -43,7 +43,8 @@ export async function remoteChunkedDownloadAvailable(
 
 export async function readRemoteDownloadChunk(
   remoteArgs: RemoteFileDownloadArgs,
-  offset: number
+  offset: number,
+  expectedEnvironmentPairingRevision?: ReturnType<typeof captureRuntimeEnvironmentRequestRevision>
 ): Promise<RuntimeFileReadChunkResult> {
   return callRuntimeRpc<RuntimeFileReadChunkResult>(
     remoteArgs.target,
@@ -54,7 +55,24 @@ export async function readRemoteDownloadChunk(
       offset,
       length: REMOTE_DOWNLOAD_CHUNK_BYTES
     },
-    { timeoutMs: 60_000 }
+    { timeoutMs: 60_000, expectedEnvironmentPairingRevision }
+  )
+}
+
+/** A workspace file on a paired host, streamed in pages, or in one reply from hosts that can't page. */
+export async function downloadRemoteRuntimeFile(
+  remoteArgs: RemoteFileDownloadArgs,
+  suggestedName: string
+): Promise<RuntimeFileDownloadResult> {
+  if (!(await remoteChunkedDownloadAvailable(remoteArgs))) {
+    return downloadRemoteFileViaPreview(remoteArgs, suggestedName)
+  }
+  // Why: every chunk must come from the pairing that was current when the download started.
+  const expectedEnvironmentPairingRevision = captureRuntimeEnvironmentRequestRevision(
+    remoteArgs.target.environmentId
+  )
+  return streamDownloadedFile(suggestedName, (offset) =>
+    readRemoteDownloadChunk(remoteArgs, offset, expectedEnvironmentPairingRevision)
   )
 }
 
@@ -142,7 +160,7 @@ export async function downloadRemoteFileViaPreview(
     if (result.isBinary && !result.content && !result.isImage && !result.mimeType) {
       throw new Error(REMOTE_DOWNLOAD_UPDATE_REQUIRED_MESSAGE)
     }
-    return window.api.fs.saveDownloadedFile({
+    return await window.api.fs.saveDownloadedFile({
       suggestedName,
       content: result.content,
       encoding: result.isBinary ? 'base64' : 'utf8'

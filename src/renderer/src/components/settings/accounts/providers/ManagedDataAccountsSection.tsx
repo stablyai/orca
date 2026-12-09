@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
-import { translate } from '@/i18n/i18n'
+import { Trash2 } from 'lucide-react'
+import { useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   ManagedDataAccountProvider,
   ManagedDataAccountsState
-} from '../../../../../../shared/managed-account-types'
+} from '../../../../../../shared/agent-accounts/managed-account-types'
 import { Button } from '../../../ui/button'
-import { Badge } from '../../../ui/badge'
 import {
   Dialog,
   DialogContent,
@@ -17,6 +17,8 @@ import {
   DialogFooter
 } from '../../../ui/dialog'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { AccountCard } from '../account-card'
+import { AccountRowActionButton, SavedAccountList } from '../provider-account-list'
 
 type Snapshot = { opencode?: ManagedDataAccountsState; devin?: ManagedDataAccountsState }
 
@@ -27,6 +29,7 @@ export function ManagedDataAccountsSection({
   provider: ManagedDataAccountProvider
   target: RuntimeClientTarget
 }): React.JSX.Element {
+  const t = useTranslate()
   const [state, setState] = useState<ManagedDataAccountsState | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -90,10 +93,10 @@ export function ManagedDataAccountsSection({
     <SettingsGroup
       title={
         provider === 'opencode'
-          ? translate('auto.lib.agent.catalog.e7a4ca5103', 'OpenCode')
-          : translate('auto.lib.agent.catalog.fc80296033', 'Devin')
+          ? t('auto.lib.agent.catalog.e7a4ca5103', 'OpenCode')
+          : t('auto.lib.agent.catalog.fc80296033', 'Devin')
       }
-      description={translate(
+      description={t(
         'accounts.managedData.description',
         'Add accounts by running this command in a terminal on the Orca host. Selection applies to new explicit agent launches on that host; direct SSH relay and Windows-hosted WSL launches use their own credentials.'
       )}
@@ -112,8 +115,8 @@ export function ManagedDataAccountsSection({
             }}
           >
             {copied
-              ? translate('accounts.managedData.copied', 'Copied')
-              : translate('accounts.managedData.add', 'Copy add account command')}
+              ? t('accounts.managedData.copied', 'Copied')
+              : t('accounts.managedData.add', 'Copy setup command')}
           </Button>
           <Button
             variant="ghost"
@@ -123,12 +126,12 @@ export function ManagedDataAccountsSection({
               void refresh()
             }}
           >
-            {translate('accounts.managedData.refresh', 'Refresh accounts')}
+            {t('accounts.managedData.refresh', 'Refresh accounts')}
           </Button>
         </div>
         {!state && !error && (
           <p className="text-xs text-muted-foreground">
-            {translate(
+            {t(
               'accounts.managedData.upgrade',
               'If accounts do not appear, update or restart the Orca host.'
             )}
@@ -141,63 +144,54 @@ export function ManagedDataAccountsSection({
         )}
       </div>
       {state && (
-        <>
-          <div data-settings-row="" className="flex items-center justify-between gap-3 py-2">
-            <span className="text-xs">
-              {translate('accounts.managedData.system', 'System default')}
-            </span>
-            <Button
-              variant="ghost"
-              size="xs"
-              disabled={busy || state.activeAccountId === null}
-              onClick={() => {
-                void mutate('select', null)
-              }}
-            >
-              {state.activeAccountId === null
-                ? translate('accounts.managedData.active', 'Active')
-                : translate('accounts.managedData.select', 'Select')}
-            </Button>
-          </div>
-          {state.accounts.map((account) => (
-            <div
-              key={account.id}
-              data-settings-row=""
-              className="flex items-center justify-between gap-3 py-2"
-            >
-              <div className="space-y-1">
-                <span className="text-xs">{account.label}</span>
-                <p className="text-xs text-muted-foreground">{account.integrations.join(', ')}</p>
-              </div>
-              <div className="flex items-center gap-2">
-                {state.activeAccountId === account.id ? (
-                  <Badge variant="secondary">
-                    {translate('accounts.managedData.active', 'Active')}
-                  </Badge>
-                ) : (
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    disabled={busy}
-                    onClick={() => {
-                      void mutate('select', account.id)
-                    }}
-                  >
-                    {translate('accounts.managedData.select', 'Select')}
-                  </Button>
-                )}
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  disabled={busy}
-                  onClick={() => setRemoveId(account.id)}
-                >
-                  {translate('accounts.managedData.remove', 'Remove')}
-                </Button>
-              </div>
-            </div>
-          ))}
-        </>
+        <div data-settings-row="" className="space-y-2 py-3">
+          <AccountCard
+            title={t('accounts.managedData.system', 'System default')}
+            active={state.activeAccountId === null}
+            onSelect={() => {
+              void mutate('select', null)
+            }}
+            selectDisabled={busy || state.activeAccountId === null}
+          />
+          <SavedAccountList
+            accounts={state.accounts}
+            resetKey={`${provider}:${environmentId ?? 'local'}`}
+            t={t}
+            getSearchText={(account) =>
+              [account.label, ...account.integrations].filter(Boolean).join(' ')
+            }
+            renderAccount={(account) => {
+              const isActive = state.activeAccountId === account.id
+              const integrations = account.integrations.join(', ')
+              return (
+                <AccountCard
+                  key={account.id}
+                  title={account.label}
+                  active={isActive}
+                  detail={
+                    integrations ? <span className="truncate">{integrations}</span> : undefined
+                  }
+                  onSelect={() => {
+                    void mutate('select', account.id)
+                  }}
+                  selectDisabled={busy || isActive}
+                  actions={
+                    <AccountRowActionButton
+                      icon={<Trash2 className="size-3.5" />}
+                      label={t('accounts.managedData.remove', 'Remove')}
+                      disabled={busy}
+                      destructive
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        setRemoveId(account.id)
+                      }}
+                    />
+                  }
+                />
+              )
+            }}
+          />
+        </div>
       )}
       <Dialog
         open={removeId !== null}
@@ -210,10 +204,10 @@ export function ManagedDataAccountsSection({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {translate('accounts.managedData.removeTitle', 'Remove managed account?')}
+              {t('accounts.managedData.removeTitle', 'Remove managed account?')}
             </DialogTitle>
             <DialogDescription>
-              {translate(
+              {t(
                 'accounts.managedData.removeDescription',
                 'Stop agents using this profile first. Removal deletes its saved credentials and conversation data. Your system login stays unchanged.'
               )}
@@ -221,7 +215,7 @@ export function ManagedDataAccountsSection({
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setRemoveId(null)}>
-              {translate('accounts.managedData.cancel', 'Cancel')}
+              {t('accounts.managedData.cancel', 'Cancel')}
             </Button>
             <Button
               variant="destructive"
@@ -233,7 +227,7 @@ export function ManagedDataAccountsSection({
                 }
               }}
             >
-              {translate('accounts.managedData.remove', 'Remove')}
+              {t('accounts.managedData.remove', 'Remove')}
             </Button>
           </DialogFooter>
         </DialogContent>

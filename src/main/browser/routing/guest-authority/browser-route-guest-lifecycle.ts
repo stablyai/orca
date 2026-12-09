@@ -1,5 +1,15 @@
-import { normalizeBrowserNavigationUrl } from '../../../../shared/browser-url'
-import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/constants'
+import {
+  startBrowserPageAttach,
+  waitForBrowserPageReady
+} from '../../guest-lifecycle/browser-page-memory'
+import type { BrowserRouteWebContentsRegistryDependencies } from './browser-route-webcontents-registry-dependencies'
+import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
+import {
+  isSameExtensionNavigation,
+  parseChromeExtensionUrl
+} from '../../../../shared/browser/extensions/browser-extension-url'
+import '../../../../shared/orca-profiles/constants'
+import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank-page'
 import type { WebContents } from 'electron'
 import {
   browserRoutePageKey,
@@ -26,8 +36,17 @@ export function createBrowserRouteGuestState(
   const whenDestroyed = new Promise<void>((resolve) => {
     resolveDestroyed = resolve
   })
+  let rendererWebContentsId: number | null = null
+  try {
+    const hostId = guest.hostWebContents?.id
+    if (typeof hostId === 'number' && Number.isInteger(hostId) && hostId > 0) {
+      rendererWebContentsId = hostId
+    }
+  } catch {}
   const state: BrowserRouteGuestState = {
     guest,
+    guestId: guest.id,
+    rendererWebContentsId,
     guestAuthority: Symbol('browser-route-guest'),
     partition,
     registration: null,
@@ -74,13 +93,32 @@ export function installBrowserRouteGuestQuarantine(
   state.guest.on('destroyed', state.onDestroyed)
 }
 
+type RouteGuestNavigationState = {
+  guest: Pick<WebContents, 'getURL'> & {
+    session?: { extensions?: { getExtension(extensionId: string): unknown } }
+  }
+  navigationGranted: boolean
+  registration: BrowserRoutePageGuestIdentity | null
+}
+
 export function isBrowserRouteGuestNavigationAllowed(
-  state: BrowserRouteGuestState,
+  state: RouteGuestNavigationState,
   rawUrl: string,
   isCurrent: () => boolean,
   allowUnregisteredBlank = true
 ): boolean {
   try {
+    const extensionUrl = parseChromeExtensionUrl(rawUrl)
+    if (extensionUrl) {
+      // Same-extension page moves stay inside the route guest's own loaded extension; web pages never cross in.
+      return Boolean(
+        state.navigationGranted &&
+        state.registration &&
+        isCurrent() &&
+        isSameExtensionNavigation(state.guest.getURL(), rawUrl) &&
+        state.guest.session?.extensions?.getExtension(extensionUrl.extensionId)
+      )
+    }
     const normalized = normalizeBrowserNavigationUrl(rawUrl)
     return (
       (allowUnregisteredBlank && normalized === ORCA_BROWSER_BLANK_URL) ||
@@ -116,7 +154,9 @@ export async function navigateBrowserRouteGuest(
     return false
   }
   try {
-    await state.guest.loadURL(normalized)
+    await (startBrowserPageAttach(state.guest, normalized)
+      ? waitForBrowserPageReady(registration.browserPageId, state.guest)
+      : state.guest.loadURL(normalized))
     return true
   } catch {
     return false
@@ -170,4 +210,39 @@ export function retireBrowserRouteGuest(input: {
     input.revokeUnregistered(input.state)
   }
   return isRouteGuestDestroyed(input.state.guest) ? 'retired' : 'retiring'
+}
+
+export function retireBrowserRouteGuestPage(
+  state: BrowserRouteGuestState,
+  dependencies: BrowserRouteWebContentsRegistryDependencies,
+  revoke: () => void
+): void {
+  if (state.retirementRequested) {
+    return
+  }
+  state.retirementRequested = true
+  state.navigationGranted = false
+  // Fence popups before the logical retirement round trip.
+  state.popups?.closeAll()
+  const registration = state.registration
+  const pageAuthority = state.pageAuthority
+  if (!registration || pageAuthority === null) {
+    revoke()
+    return
+  }
+  let started = false
+  try {
+    started = dependencies.retirePreparedPage({
+      partition: registration.partition,
+      browserPageId: registration.browserPageId,
+      pageHostGeneration: registration.pageHostGeneration,
+      rendererWebContentsId: registration.rendererWebContentsId,
+      pageAuthority
+    })
+  } catch {
+    // Exact guest stays revoked even if logical retirement cannot start.
+  }
+  if (!started) {
+    revoke()
+  }
 }
