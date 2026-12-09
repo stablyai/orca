@@ -55,6 +55,17 @@ export function agentStateWords(state: string): string {
   return AGENT_STATE_WORDS[state] ?? state
 }
 
+/** The approval a chat agent waits on, as an indented line under it. */
+export function pendingApprovalLine(
+  approval: RuntimeWorktreeAgentRow['pendingApproval'],
+  now: number
+): string[] {
+  if (!approval) {
+    return []
+  }
+  const when = ago(approval.requestedAt, now)
+  return [`  needs approval: ${approval.tool}: ${approval.summary}${when ? `, asked ${when}` : ''}`]
+}
 /** The agent a hand-off or message goes to: the open one most recently active. */
 export function worktreePsOpenAgent(row: RuntimeWorktreePsSummary | undefined) {
   return [...(row?.agents ?? [])]
@@ -104,6 +115,7 @@ function agentLines(agent: RuntimeWorktreePsSummary['agents'][number], now: numb
   const said = oneLine(agent.lastAssistantMessage)
   return [
     `agent ${agent.agentType ?? 'unknown'} ${state}${when ? `, ${when}` : ''}${address}`,
+    ...pendingApprovalLine(agent.pendingApproval, now),
     ...(asked ? [`  last asked: ${asked}`] : []),
     ...(said ? [`  last said: ${said}`] : [])
   ]
