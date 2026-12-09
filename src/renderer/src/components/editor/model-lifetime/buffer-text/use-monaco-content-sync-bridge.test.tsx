@@ -76,6 +76,16 @@ it('a clean tab reloaded with LF over its CRLF file holds LF and stays clean', (
   expect(useAppStore.getState().editorDrafts[FILE.id]).toBeUndefined()
 })
 
+it('a clean tab takes a dos2unix rewrite that changed only the ending', () => {
+  const tab = openTab('one\r\ntwo\r\n')
+
+  tab.show('one\ntwo\n')
+
+  expect([tab.model.getEOL(), tab.model.getValue()]).toEqual(['\n', 'one\ntwo\n'])
+  expect(useAppStore.getState().openFiles[0].isDirty).toBe(false)
+  expect(useAppStore.getState().editorDrafts[FILE.id]).toBeUndefined()
+})
+
 it('a tab with an unsaved draft keeps its own ending', () => {
   const tab = openTab('one\r\ntwo\r\n')
   useAppStore.getState().setEditorDraft(FILE.id, 'one\nTWO\n')

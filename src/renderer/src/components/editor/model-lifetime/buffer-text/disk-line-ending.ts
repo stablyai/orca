@@ -24,9 +24,25 @@ function freshLoadLineEnding(content: string): EditorLineEnding | null {
   return cr > breaks / 2 ? '\r\n' : '\n'
 }
 
+type CountedDiskText = { content: string; eol: EditorLineEnding | null }
+
+// Why per model: retained models outlive editor mounts, so each remount of unchanged disk text
+// would otherwise recount a mixed-ending file's breaks.
+const lastCountedDiskText = new WeakMap<editor.ITextModel, CountedDiskText>()
+
+function diskLineEnding(model: editor.ITextModel, content: string): EditorLineEnding | null {
+  const last = lastCountedDiskText.get(model)
+  if (last?.content === content) {
+    return last.eol
+  }
+  const eol = freshLoadLineEnding(content)
+  lastCountedDiskText.set(model, { content, eol })
+  return eol
+}
+
 /** Gives the model the ending a fresh load of disk text would; returns whether it changed. */
 export function adoptDiskLineEnding(model: editor.ITextModel, content: string): boolean {
-  const eol = freshLoadLineEnding(content)
+  const eol = diskLineEnding(model, content)
   if (!eol || model.getEOL() === eol) {
     return false
   }
