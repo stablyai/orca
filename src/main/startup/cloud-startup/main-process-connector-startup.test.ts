@@ -70,6 +70,8 @@ vi.mock('../main-process-state', () => ({
         flushPaneGrids: () => null,
         saveReattachedPaintLedger: () => null,
         stopRestoredMailRedrive: () => {},
+        getOffscreenBrowserBackend: () => null,
+        getAgentBrowserBridge: () => null,
         getEmulatorBridge: () => null,
         disposeSkillUploadSessions: async () => {},
         getRuntimeId: () => null,
@@ -132,6 +134,9 @@ vi.mock('../../ipc/shared-bot-hosts', () => ({
 }))
 
 vi.mock('../../ipc/lazy-ipc-handle-group', () => ({ registerLazyIpcHandleGroup: vi.fn() }))
+vi.mock('../../agent-hooks/installation/managed-agent-hook-controls', () => ({
+  removeManagedAgentHooksAsync: async () => []
+}))
 vi.mock('../../browser/guest-lifecycle/manager/browser-manager', () => ({
   browserManager: {
     setBrowserGuestStateChangedListener: () => {},
@@ -339,7 +344,10 @@ it('keeps a switched profile fenced when unload is vetoed after restart-committe
     expect(profileAtPreservation).toBe('next')
     expect(accountAtPreservation).toBeNull()
     expect(webContents.send).toHaveBeenCalledWith('app:restart-committed')
+    const requestedQuit = vi.fn()
+    fixture.app.once('before-quit', requestedQuit)
     await vi.advanceTimersByTimeAsync(150)
+    expect(requestedQuit).toHaveBeenCalledOnce()
     webContents.emit('will-prevent-unload')
     expect(state.isQuitting).toBe(false)
     expect(connector.status()).toBe('unreachable')

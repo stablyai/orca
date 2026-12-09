@@ -271,7 +271,7 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
     await runBeforeRelaunchCleanup(options.onBeforeRelaunch)
     await announceRuntimeRelaunch()
     await runBeforeRelaunchCleanup(options.onBeforeRelaunchExit)
-    scheduleAppRelaunchExit(() => {
+    scheduleAppRelaunchExit(store, () => {
       // app.exit skips both quit hooks.
       options.onRelaunchCommitted?.()
       destroySystemTray()

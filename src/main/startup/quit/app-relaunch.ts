@@ -6,6 +6,7 @@ import { getWindowsAdministratorRelaunchOptions } from '../../windows/windows-ad
 import { BACKGROUND_OPEN_ARG } from '../../../shared/app-lifecycle/launch/background-open-argv'
 import { writeRuntimeRestartMarker } from '../../runtime/rpc/server/runtime-restart-marker-file'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
+import type { Store } from '../../persistence/loading-store/store'
 
 export type AppRelaunchReason =
   | 'admin-restart'
@@ -26,19 +27,23 @@ export function relaunchApp(
   runWithLaunchPath(() => app.relaunch(options ?? defaultRelaunchOptions()))
 }
 
-export function scheduleAppRelaunchExit(beforeExit: () => void): void {
-  setTimeout(() => {
+export function scheduleAppRelaunchExit(
+  store: Pick<Store, 'flushPendingOrThrowAsync'>,
+  beforeExit: () => void
+): void {
+  setTimeout(async () => {
     try {
       relaunchApp('renderer-request')
     } catch (error) {
       console.warn('[app] Could not schedule relaunch:', error)
       return
     }
-    try {
-      beforeExit()
-    } finally {
-      app.exit(0)
-    }
+    await runBeforeRelaunchCleanup(beforeExit)
+    // The relay can accept settings writes between the preflight save and the committed fence.
+    await runBeforeRelaunchCleanup(() =>
+      store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+    )
+    app.exit(0)
   }, 150)
 }
 
