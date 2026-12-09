@@ -22,13 +22,17 @@ export type WindowsShellSpawnAttempt = {
 }
 
 const POWERSHELL_PLAIN_WORD = /^[^'"`$@,‘’‚‛“”„]+$/
-const CMD_PLAIN_WORD = /^[\w\-.:\\/+=]+$/
+const CMD_BARE_WORD = /^[^\s"%^&|<>()]+$/
 
 /** Re-quote a PowerShell startup line for cmd.exe when it is a plain argv line: bare words and
  * quotePowerShellLiteral literals, with `& ` before a quoted program. Null for anything PowerShell evaluates. */
 export function convertPowerShellStartupCommandToCmd(command: string): string | null {
   // cmd.exe cannot run a longer line from /K or its prompt; skip tokenizing large inlined prompts.
-  if (command.length > CMD_EXE_COMMAND_LINE_MAX_CHARS) {
+  // Multi-line input is typed line by line into cmd.exe; joining it into one line changes what runs.
+  if (
+    command.length > CMD_EXE_COMMAND_LINE_MAX_CHARS ||
+    /[\r\n]/.test(command.replace(/(\r\n|\r|\n)$/, ''))
+  ) {
     return null
   }
   const callOperator = /^&\s+/.exec(command)?.[0] ?? ''
@@ -47,7 +51,7 @@ export function convertPowerShellStartupCommandToCmd(command: string): string | 
     if (span.divergesFromShell || !(bare || (literal && (index > 0 || callOperator)))) {
       return null
     }
-    words.push(CMD_PLAIN_WORD.test(token) ? token : quoteStartupArg(token, 'cmd'))
+    words.push(CMD_BARE_WORD.test(token) ? token : quoteStartupArg(token, 'cmd'))
   }
   return words.join(' ')
 }

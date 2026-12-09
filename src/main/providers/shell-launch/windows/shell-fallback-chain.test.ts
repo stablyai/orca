@@ -69,8 +69,11 @@ describe('Windows PowerShell spawn chain startup command', () => {
       buildShellCommandFromArgv(['C:\\Program Files\\x\\claude.exe', 'a b', ''], 'powershell'),
       '"C:\\Program Files\\x\\claude.exe" "a b" ""'
     ],
-    ["& claude 'it''s' 'C:\\my dir\\'", `claude "it's" "C:\\my dir\\\\"`],
-    ["codex '--yolo' '%PATH%'", 'codex --yolo ^%"PATH"^%']
+    ["& claude 'it''s' 'C:\\my dir\\'", `claude it's "C:\\my dir\\\\"`],
+    ["codex '--yolo' '%PATH%'", 'codex --yolo ^%"PATH"^%'],
+    // A quoted URL would become start's window title, so bare words cmd accepts stay bare.
+    ['start https://x/?a=1', 'start https://x/?a=1'],
+    ["echo 'Ready!' ~/x 'a*b' 'café'", 'echo Ready! ~/x a*b café']
   ])('converts %j', (command, expected) => {
     expect(convertPowerShellStartupCommandToCmd(command)).toBe(expected)
   })
@@ -87,9 +90,12 @@ describe('Windows PowerShell spawn chain startup command', () => {
     'Remove-Item Env:X -ErrorAction SilentlyContinue; claude',
     "if ($x) { claude 'x' }",
     "claude 'unterminated",
+    // Typed line by line on main; one cmd line would run something else.
+    "claude 'a'\nclaude 'b'",
+    "claude 'a'\r\nclaude 'b'",
     // Longer than cmd.exe can run, so the large inlined prompt is not tokenized.
     `claude '${'x'.repeat(8192)}'`
-  ])('keeps %j unchanged because PowerShell would evaluate it', (command) => {
+  ])('keeps %j unchanged', (command) => {
     expect(convertPowerShellStartupCommandToCmd(command)).toBeNull()
     expect(attemptsFor(command)[1].startupCommand).toBeUndefined()
   })
