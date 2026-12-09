@@ -1,5 +1,10 @@
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { rewriteRecentlyClosedEditorTabs } from '@/store/slices/editor/closing/recently-closed-editor-tabs'
+import {
+  isOpenFileOnMoveOwner,
+  type EditorMoveOwner
+} from '@/lib/editor/file-operations/open-editor-move-owner'
 import { getEditorFileOperationContext } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import type { FileExplorerOperationRoute } from '../navigation/file-explorer-operation-owner'
 import { isPathEqualOrDescendant } from '../navigation/file-explorer-paths'
@@ -39,4 +44,18 @@ export function getFileExplorerDeletionEditors(
       return false
     }
   })
+}
+
+/** Drops the reopen records at or under a deleted path on the deleting host; the state itself when none match. */
+export function withoutDeletedRecentlyClosedEditorTabs(
+  state: AppState,
+  deletedPath: string,
+  owner: EditorMoveOwner
+): ReturnType<typeof rewriteRecentlyClosedEditorTabs> {
+  return rewriteRecentlyClosedEditorTabs(state, (snapshot) =>
+    isPathEqualOrDescendant(snapshot.filePath, deletedPath) &&
+    isOpenFileOnMoveOwner(state, snapshot, owner)
+      ? null
+      : snapshot
+  )
 }
