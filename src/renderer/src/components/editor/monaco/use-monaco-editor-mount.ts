@@ -4,7 +4,7 @@ import { useAppStore } from '@/store/index'
 import { registerFileSearchSelectedTextProvider } from '@/lib/files/search/file-search-selection'
 import { syncContentOnMount } from '../model-lifetime/buffer-text/monaco-content-sync'
 import { toEditorModelUri } from '../model-lifetime/identity/editor-model-uri'
-import { withProgrammaticContentSync } from '../model-lifetime/buffer-text/use-monaco-content-sync-bridge'
+import { withProgrammaticContentSync } from '../model-lifetime/buffer-text/monaco-programmatic-sync'
 import { createMarkdownDocLinkDecorationController } from '../markdown-source-tools/monaco/monaco-markdown-doc-link-decorations'
 import { ensureMarkdownDocCompletionProvider } from '../markdown-source-tools/monaco/monaco-markdown-doc-completions'
 import { clampMonacoAutoHeight } from './monaco-auto-height'
@@ -18,8 +18,8 @@ import {
   restoreMonacoViewState
 } from './monaco-view-state-persistence'
 import {
-  isCleanTabText,
   isStaleCachedEditorText,
+  isTabShowingDiskText,
   mayPushTabTextIntoModel,
   requestStaleCacheReload,
   settleStaleCacheReload
@@ -136,7 +136,7 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
               contentRef.current,
               contentSyncModeRef.current,
               currentContentSnapshot,
-              { adoptLineEnding: isCleanTabText(fileIdRef.current) }
+              { diskText: isTabShowingDiskText(fileIdRef.current) }
             )
           ) {
             lastSyncedContentRef.current = contentRef.current

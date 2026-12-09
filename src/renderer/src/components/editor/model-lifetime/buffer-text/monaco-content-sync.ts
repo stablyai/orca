@@ -1,11 +1,18 @@
 import { diffArrays } from 'diff'
 import type { editor } from 'monaco-editor'
 import type { EditorLineEnding } from '../../../../../../shared/editor/saving/editor-end-of-line'
-import { adoptIncomingLineEnding, type LineEndingSyncOptions } from './incoming-line-ending'
+import { adoptDiskLineEnding } from './disk-line-ending'
 
 export type MonacoContentSyncMode = 'undoable' | 'read-only-live-tail'
 /** Mount-only: a stale retained model's undo entries describe text that no longer exists. */
 type MonacoMountSyncMode = MonacoContentSyncMode | 'reset-history'
+export type MonacoContentSyncOptions = {
+  /**
+   * The text is the file as read from disk (a clean tab's), so the model takes its line ending.
+   * Live tails ignore it: they keep no undo history, and their read-only text is never saved.
+   */
+  diskText?: boolean
+}
 
 /** A CR or LF that is not half of a CRLF pair; global, so `exec` callers set `lastIndex` first. */
 export const LONE_LINE_BREAK_RE = /\r(?!\n)|(?<!\r)\n/g
@@ -26,6 +33,36 @@ export function normalizeToModelEol(
     return content
   }
   return toModelLineEnding(content, eol === '\r\n' ? '\r\n' : '\n')
+}
+
+/** A model without line breaks takes the ending of incoming text that has them, as a fresh load would. */
+function adoptIncomingLineEnding(model: editor.ITextModel, content: string): void {
+  const firstBreak = content.search(/\r\n|\n|\r/)
+  if (firstBreak === -1 || model.getLineCount() > 1) {
+    return
+  }
+  const eol = content.startsWith('\r\n', firstBreak) ? '\r\n' : '\n'
+  if (model.getEOL() !== eol) {
+    // Literal EndOfLineSequence values (LF = 0, CRLF = 1) keep this free of the Monaco runtime.
+    model.setEOL(eol === '\r\n' ? 1 : 0)
+  }
+}
+
+/** The model's text and `content` in the model's ending, which disk text first sets to the file's. */
+function modelAndIncomingText(
+  model: editor.ITextModel,
+  content: string,
+  currentContent: string,
+  diskText: boolean
+): [current: string, incoming: string] {
+  adoptIncomingLineEnding(model, content)
+  const incoming = normalizeToModelEol(content, model, currentContent)
+  // Disk text already in the model's ending, the usual reload, needs no count of its breaks.
+  if (!diskText || incoming === content || !adoptDiskLineEnding(model, content)) {
+    return [currentContent, incoming]
+  }
+  const current = model.getValue()
+  return [current, normalizeToModelEol(content, model, current)]
 }
 
 function applyModelEdits(
@@ -239,21 +276,23 @@ export function syncContentOnMount(
   content: string,
   mode: MonacoMountSyncMode = 'undoable',
   currentContentSnapshot?: string,
-  options: LineEndingSyncOptions = {}
+  { diskText = false }: MonacoContentSyncOptions = {}
 ): boolean {
   const model = editorInstance.getModel()
   if (!model) {
     return false
   }
-  let modelContent = currentContentSnapshot ?? model.getValue()
-  if (modelContent !== content && adoptIncomingLineEnding(model, content, options)) {
-    modelContent = model.getValue()
-  }
-  const normalizedContent = normalizeToModelEol(content, model, modelContent)
+  const [modelContent, normalizedContent] = modelAndIncomingText(
+    model,
+    content,
+    currentContentSnapshot ?? model.getValue(),
+    diskText && mode !== 'read-only-live-tail'
+  )
   if (modelContent === normalizedContent) {
     return false
   }
-  // Avoid an undo stop on mount that would let Undo restore pre-remount text.
+  // Avoid an undo stop on mount that would let Undo restore pre-remount text; a disk ending switch
+  // is still its own step.
   replaceModelContent(editorInstance, model, modelContent, normalizedContent, mode, false)
   return true
 }
@@ -263,15 +302,18 @@ export function syncContentUpdate(
   editorInstance: editor.IStandaloneCodeEditor,
   content: string,
   mode: MonacoContentSyncMode = 'undoable',
-  options: LineEndingSyncOptions = {}
+  { diskText = false }: MonacoContentSyncOptions = {}
 ): void {
   const model = editorInstance.getModel()
   if (!model) {
     return
   }
-  adoptIncomingLineEnding(model, content, options)
-  const currentContent = model.getValue()
-  const normalizedContent = normalizeToModelEol(content, model, currentContent)
+  const [currentContent, normalizedContent] = modelAndIncomingText(
+    model,
+    content,
+    model.getValue(),
+    diskText && mode !== 'read-only-live-tail'
+  )
   if (currentContent.length === normalizedContent.length) {
     replaceModelContent(editorInstance, model, currentContent, normalizedContent, mode, true)
     return

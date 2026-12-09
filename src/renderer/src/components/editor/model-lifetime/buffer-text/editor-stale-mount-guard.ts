@@ -55,9 +55,13 @@ export function mayPushTabTextIntoModel(fileId: string): boolean {
   return !isEditorModelDirty(state, file)
 }
 
-/** A clean tab shows the file as it is on disk, so the text it receives carries the file's line ending. */
-export function isCleanTabText(fileId: string): boolean {
+/** Whether the tab shows its file as read from disk: no draft, and no view of its model is dirty. */
+export function isTabShowingDiskText(fileId: string): boolean {
   const state = useAppStore.getState()
   const file = state.openFiles.find((openFile) => openFile.id === fileId)
-  return file !== undefined && !file.isDirty && !isEditorModelDirty(state, file)
+  return (
+    file !== undefined &&
+    state.editorDrafts[fileId] === undefined &&
+    !isEditorModelDirty(state, file)
+  )
 }
