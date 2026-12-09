@@ -592,7 +592,9 @@ describe('Claude background task follow-up routing (PR 1: shared provenance + Sl
     h.frame(NOW + 2_300, resultFrame('r-unrelated-2', 'Unrelated local note.'))
     await h.finishTurn('a-unrelated-2', NOW + 2_300)
 
-    expect(await h.turnOrigin('a-unrelated-2')).toBeUndefined()
+    const unrelatedTurn = readAgentJournalTurn((await h.readTurnRow('a-unrelated-2'))?.body)
+    expect(unrelatedTurn).not.toBeNull()
+    expect(unrelatedTurn?.originTurnItemId).toBeUndefined()
     expect(h.postedReplies()).toEqual([])
   })
 
