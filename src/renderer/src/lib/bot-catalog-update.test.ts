@@ -1,17 +1,12 @@
 import { expect, it, vi } from 'vitest'
 import type { Bot } from '../../../shared/bot-types'
+import { applyBotUpdates, type BotUpdateParams } from '../../../shared/rpc-contract/bots-params'
 import { makeTestBot } from '../../../shared/bots/bot.test-fixture'
 import { readHostBots, updateBot } from './bot-catalog'
 import { publishBots } from './bot-catalog-snapshot'
 
 const { rpc } = vi.hoisted(() => ({
-  rpc: vi.fn<
-    (
-      _target: unknown,
-      method: string,
-      params?: { updates: { name?: string; agent?: string; launch?: Bot['launch'] | null } }
-    ) => Promise<unknown>
-  >()
+  rpc: vi.fn<(_target: unknown, method: string, params?: BotUpdateParams) => Promise<unknown>>()
 }))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: rpc }))
 
@@ -111,4 +106,35 @@ it('keeps a model picked after a profile save began while that model is still sa
     launch: { model: 'new-model' }
   })
   expect(profileWhenModelSent).toBe('builder')
+})
+
+it('keeps the saved new-agent launch when an old-agent pick reaches the queue', async () => {
+  const bot = makeTestBot({ agent: 'hermes', launch: { model: 'original' } })
+  const switchStarted = Promise.withResolvers<void>()
+  const finishSwitch = Promise.withResolvers<void>()
+  let persisted = bot
+  rpc.mockImplementation(async (_target, method, params) => {
+    if (method === 'bots.list') {
+      return { bots: [persisted] }
+    }
+    if (!params) {
+      throw new Error('Missing update parameters')
+    }
+    if (params.updates.agent) {
+      switchStarted.resolve()
+      await finishSwitch.promise
+    }
+    persisted = applyBotUpdates(persisted, params.updates)
+    return { bot: persisted }
+  })
+  publishBots([bot], undefined, 'local')
+  const switching = updateBot(bot, { agent: 'opencode2', launch: { model: 'new-agent-model' } })
+  await switchStarted.promise
+  const stale = updateBot(bot, { launch: { model: 'old-agent-model' } })
+  finishSwitch.resolve()
+  await Promise.all([switching, stale])
+  expect(readHostBots('local')[0]).toMatchObject({
+    agent: 'opencode2',
+    launch: { model: 'new-agent-model' }
+  })
 })

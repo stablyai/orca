@@ -216,7 +216,10 @@ export async function createBot(
 
 const launchUpdates = new Map<string, Promise<void>>()
 
-export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
+export async function updateBot(
+  target: BotRef & Partial<Pick<Bot, 'agent'>>,
+  updates: BotUpdateParams['updates']
+): Promise<Bot> {
   const endUpdate = beginBotHostUpdate(target.hostId)
   try {
     // Profile and agent changes can clear launch picks; save them in the same order as model edits.
@@ -234,26 +237,36 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
   }
 }
 
-async function saveBotUpdate(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
+async function saveBotUpdate(
+  target: Parameters<typeof updateBot>[0],
+  updates: BotUpdateParams['updates']
+): Promise<Bot> {
   const { hostId } = target
-  const waitForProfile = updates.hermesProfile !== undefined
+  if (updates.launch !== undefined && updates.agent === undefined && target.agent !== undefined) {
+    const current = readHostBots(hostId).find((bot) => bot.id === target.id)
+    // A confirmed switch may have saved before this pick from the old agent reached the queue.
+    if (current && current.agent !== target.agent) {
+      return current
+    }
+  }
+  const waitForSetup = updates.hermesProfile !== undefined || updates.agent !== undefined
   const publishUpdate = (patch: BotUpdateParams['updates']): void => {
     const bots = readHostBots(hostId).map((bot) =>
       bot.id === target.id ? applyBotUpdates(bot, patch) : bot
     )
     publish(bots, undefined, hostId)
   }
-  if (!waitForProfile) {
+  if (!waitForSetup) {
     publishUpdate(updates)
   }
   const { bot } = await callBotRpc<{ bot: Bot }>(target, 'bots.update', {
     botId: target.id,
     updates
   })
-  if (waitForProfile) {
+  if (waitForSetup) {
     // Only publish the saved launch configuration here; other optimistic edits may still be pending.
     publishUpdate({
-      hermesProfile: bot.hermesProfile ?? null,
+      ...(updates.hermesProfile !== undefined ? { hermesProfile: bot.hermesProfile ?? null } : {}),
       ...(updates.agent !== undefined ? { agent: bot.agent } : {}),
       ...(updates.launch !== undefined ? { launch: bot.launch ?? null } : {})
     })
