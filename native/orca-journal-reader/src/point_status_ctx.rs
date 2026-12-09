@@ -2276,7 +2276,7 @@ fn read_work(ctx: &mut StatusContext<'_>, input: &Value) -> Result<Value, ReadEr
         }),
         "child-work" => {
             let newest = newest_turn_or_clear(ctx.conn, ctx.session, ctx.epoch)?;
-            let completed_at = newest.as_ref().and_then(|t| t.get("completedAt").cloned());
+            let completed_at = newest.as_ref().and_then(newest_turn_completed_at);
             let working = work.working(ctx)?;
             let active_turn = work.active_turn(ctx)?.is_some();
             let mut actionable = false;
@@ -3820,6 +3820,13 @@ fn status_request_from_item(
     Ok(None)
 }
 
+fn newest_turn_completed_at(item: &Value) -> Option<Value> {
+    read_turn(&item["body"])?
+        .get("completedAt")
+        .filter(|v| !v.is_null())
+        .cloned()
+}
+
 fn read_turn_failure(
     ctx: &mut StatusContext<'_>,
     floor: i64,
@@ -4833,4 +4840,22 @@ fn codex_browser_completion_title(item: &Value) -> bool {
     item["body"]["kind"].as_str() == Some("message")
         && item["body"]["providerFrame"]["provider"].as_str() == Some("codex")
         && item["body"]["providerFrame"]["kind"].as_str() == Some("browser/completion")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::newest_turn_completed_at;
+    use serde_json::json;
+
+    #[test]
+    fn completion_time_comes_from_the_turn_body() {
+        let turn = json!({"body": {"kind": "turn", "completedAt": 42}});
+        assert_eq!(newest_turn_completed_at(&turn), Some(json!(42)));
+        let status = json!({"body": {"kind": "status", "turnLifecycle": {"completedAt": 7}}});
+        assert_eq!(newest_turn_completed_at(&status), Some(json!(7)));
+        let open = json!({"body": {"kind": "turn", "completedAt": null}});
+        assert_eq!(newest_turn_completed_at(&open), None);
+        let clear = json!({"body": {"kind": "status", "contextClear": true}});
+        assert_eq!(newest_turn_completed_at(&clear), None);
+    }
 }
