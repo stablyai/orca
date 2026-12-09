@@ -176,7 +176,8 @@ async function* readHandoverBundleRecords(
       return
     }
     if (next.value) {
-      yield JSON.parse(next.value) as HandoverSessionRecord
+      const record: HandoverSessionRecord = JSON.parse(next.value)
+      yield record
     }
   }
 }
