@@ -38,6 +38,7 @@ import {
   filterReposForVisibleHosts,
   getVisibleSidebarHostIdSet
 } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
+import { filterReposForGroupFilter } from '../../../../../../shared/workspace-view/project-group-filter'
 import { mergeDraggedHostSectionOrder } from '../../../../../../shared/sidebar-list/hosts/host-section-order'
 import { sidebarWorkspaceRowFilters } from '../controls/sidebar-filter-actions'
 import type { SidebarListModel, SidebarListModelArgs } from './sidebar-list-model'
@@ -140,15 +141,24 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
 
   const visibleReposForRows = useMemo(
     () =>
-      filterReposForVisibleHosts(
-        repos,
-        getVisibleSidebarHostIdSet(
-          filterState.visibleWorkspaceHostIds,
-          filterState.workspaceHostScope
+      filterReposForGroupFilter(
+        filterReposForVisibleHosts(
+          repos,
+          getVisibleSidebarHostIdSet(
+            filterState.visibleWorkspaceHostIds,
+            filterState.workspaceHostScope
+          ),
+          defaultHostId
         ),
-        defaultHostId
+        filterState.filterProjectGroupIds ?? []
       ),
-    [repos, filterState.visibleWorkspaceHostIds, filterState.workspaceHostScope, defaultHostId]
+    [
+      repos,
+      filterState.visibleWorkspaceHostIds,
+      filterState.workspaceHostScope,
+      filterState.filterProjectGroupIds,
+      defaultHostId
+    ]
   )
   const externalWorktreeCards = useSidebarExternalWorktreeCards({
     repos,

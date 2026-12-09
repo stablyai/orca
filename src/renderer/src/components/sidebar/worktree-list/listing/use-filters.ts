@@ -37,6 +37,9 @@ import {
 } from '../../../../../../shared/workspace-view/workspace-creator-visibility'
 import { createSleepingSweepHiddenCheck } from './sleeping-sweep-visibility'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
+import { createHostMatchingRepoOf } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
+import { UNGROUPED_PROJECT_GROUP_FILTER_ID } from '../../../../../../shared/workspace-view/project-group-filter'
 
 export type SidebarWorktreeFilters = ReturnType<typeof useSidebarWorktreeFilters>
 
@@ -53,6 +56,20 @@ const REVEAL_WORKSPACE: Record<keyof WorkspaceRowFilters, (context: RevealContex
   filterRepoIds: ({ state, worktree }) => {
     if (!worktree.id.startsWith('folder:') && !state.filterRepoIds.includes(worktree.repoId)) {
       state.setFilterRepoIds([...state.filterRepoIds, worktree.repoId])
+    }
+  },
+  filterProjectGroupIds: ({ state, worktree, repo }) => {
+    const selected = state.filterProjectGroupIds
+    if (selected.length === 0) {
+      return
+    }
+    const groupId = projectGroupIdForReveal(state, worktree, repo)
+    if (groupId === undefined) {
+      return
+    }
+    const token = groupId ?? UNGROUPED_PROJECT_GROUP_FILTER_ID
+    if (!selected.includes(token)) {
+      state.setFilterProjectGroupIds([...selected, token])
     }
   },
   visibleHostIds: ({ state, targetHostId }) => {
@@ -99,6 +116,23 @@ const REVEAL_WORKSPACE: Record<keyof WorkspaceRowFilters, (context: RevealContex
   alwaysShowDefaultBranchWorkspace: () => {}
 }
 
+function projectGroupIdForReveal(
+  state: AppState,
+  worktree: Worktree,
+  repo: Repo | undefined
+): string | null | undefined {
+  const workspaceScope = parseWorkspaceKey(worktree.id)
+  if (workspaceScope?.type === 'folder') {
+    return selectFolderWorkspaces(state).find(
+      (candidate) => candidate.id === workspaceScope.folderWorkspaceId
+    )?.projectGroupId
+  }
+  if (!repo) {
+    return undefined
+  }
+  return repo.projectGroupId ?? null
+}
+
 function getRevealTargetHostId(state: AppState, worktree: Worktree, repo: Repo | undefined) {
   const defaultHostId = getSettingsFocusedExecutionHostId(state.settings)
   const workspaceScope = parseWorkspaceKey(worktree.id)
@@ -124,7 +158,7 @@ export function useSidebarWorktreeFilters() {
 
   const revealWorkspaceFilters = useCallback((worktree: Worktree) => {
     const state = useAppStore.getState()
-    const repo = state.repos.find((candidate) => candidate.id === worktree.repoId)
+    const repo = createHostMatchingRepoOf(state.repos, getIndexedRepoMap(state.repos))(worktree)
     const context = {
       state,
       statuses: readRuntimeStatuses(),
