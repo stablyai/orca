@@ -43,11 +43,7 @@ export type ChatFileCleanupDeps = {
   entries?: readonly ChatFileCleanupEntry[]
 }
 
-export type ChatFileCleanupSweepResult = {
-  removed: number
-  stripped: number
-  failed: number
-}
+export type ChatFileCleanupSweepResult = { removed: number; stripped: number; failed: number }
 
 export type ChatFileCleanup = {
   chatAgentEnded: (record: ChatFileCleanupRecord) => Promise<void>
@@ -89,10 +85,7 @@ async function buildHeldFolderSet(
   isStopped: () => boolean
 ): Promise<Set<string>> {
   const set = new Set<string>()
-  for (let i = 0; i < held.length; i += 1) {
-    if (isStopped()) {
-      break
-    }
+  for (let i = 0; i < held.length && !isStopped(); i += 1) {
     if (i > 0 && i % YIELD_EVERY === 0) {
       await yieldToEventLoop()
     }
@@ -111,6 +104,8 @@ export function createChatFileCleanup(deps: ChatFileCleanupDeps): ChatFileCleanu
     })
   const remove = deps.remove ?? defaultRemove
   const now = deps.now ?? Date.now
+  // Rotate starting offset across sweeps so a persistent failing prefix never starves later records.
+  let stripCursor = 0
 
   const isAtRest = (
     record: ChatFileCleanupRecord | null | undefined
@@ -242,22 +237,27 @@ export function createChatFileCleanup(deps: ChatFileCleanupDeps): ChatFileCleanu
       return result
     }
     // Reconcile unreconciled leases from an earlier crash so dead chats can be stripped at rest.
-    if (deps.reconcileRestartLeases) {
-      await deps.reconcileRestartLeases().catch((error: unknown) => {
-        deps.logger.warn('chat file sweep lease reconciliation failed', {
-          scope: 'chatFiles.sweep',
-          error
-        })
+    await deps.reconcileRestartLeases?.().catch((error: unknown) => {
+      deps.logger.warn('chat file sweep lease reconciliation failed', {
+        scope: 'chatFiles.sweep',
+        error
       })
-    }
+    })
     const records = deps.listRecords()
-    if (!records) {
+    if (!records || records.length === 0) {
       return result
     }
-    for (const record of records) {
-      if (isStopped() || ops >= MAX_OPERATIONS_PER_RUN) {
+    const stripFailures = new Map<string, number>()
+    const canStrip = (e: ChatFileCleanupEntry) =>
+      (stripFailures.get(e.name) ?? 0) < MAX_FAILURES_PER_ENTRY
+    const startAt = stripCursor % records.length
+    for (let i = 0; i < records.length; i += 1) {
+      if (isStopped() || ops >= MAX_OPERATIONS_PER_RUN || !strippers.some(canStrip)) {
         break
       }
+      const index = (startAt + i) % records.length
+      stripCursor = (index + 1) % records.length
+      const record = records[index]
       if (++visited % YIELD_EVERY === 0) {
         await yieldToEventLoop()
       }
@@ -265,7 +265,7 @@ export function createChatFileCleanup(deps: ChatFileCleanupDeps): ChatFileCleanu
         continue
       }
       const applicable = strippers.filter(
-        (entry) => !entry.appliesToStrip || entry.appliesToStrip(record)
+        (entry) => canStrip(entry) && (!entry.appliesToStrip || entry.appliesToStrip(record))
       )
       if (applicable.length === 0) {
         continue
@@ -285,6 +285,7 @@ export function createChatFileCleanup(deps: ChatFileCleanupDeps): ChatFileCleanu
           } catch (error) {
             result.failed += 1
             ops += 1
+            stripFailures.set(entry.name, (stripFailures.get(entry.name) ?? 0) + 1)
             deps.logger.warn('chat file strip during sweep failed', {
               scope: 'chatFiles.sweep',
               entry: entry.name,
@@ -311,11 +312,10 @@ export function createChatFileCleanup(deps: ChatFileCleanupDeps): ChatFileCleanu
       arm(SWEEP_INTERVAL_MS)
     }
     const arm = (delayMs: number): void => {
-      if (stopped) {
-        return
+      if (!stopped) {
+        timer = setTimeout(() => void run(), delayMs)
+        timer.unref?.()
       }
-      timer = setTimeout(() => void run(), delayMs)
-      timer.unref?.()
     }
     arm(FIRST_SWEEP_DELAY_MS)
     return () => {
