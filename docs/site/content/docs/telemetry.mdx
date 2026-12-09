@@ -1,69 +1,72 @@
 ---
 title: Privacy & Telemetry
-description: What anonymous usage data Orca collects, what it never collects, and how to opt out.
+description: What product-usage telemetry Orca collects, how it differs from hosted features, what is never sent, and how to opt out via Settings or env vars.
 ---
 
 import { ImagePlaceholder } from '@/components/docs/prose'
 
-This page describes the anonymous product-usage telemetry we collect in packaged Orca builds, what we never collect, and how to opt out.
+This page describes optional product-usage telemetry in packaged Orca desktop builds, what it excludes, and how to opt out. Accounts, mobile connections, notifications, and other online features have separate data flows, described below and in our [Privacy Policy](https://orca.dev/privacy).
 
 ## Summary
 
-- **Anonymous.** Events are keyed by a random ID stored locally on your machine. No account, email, IP address, or user name is collected.
-- **No content.** We never transmit file contents, prompts, agent output, terminal output, repo names, branch names, URLs, paths, or commit messages.
-- **Always off when:** `DO_NOT_TRACK=1` or `ORCA_TELEMETRY_DISABLED=1` is set.
+- **Pseudonymous identifiers.** Product telemetry uses random installation and session identifiers. Some usage summaries use a pseudonymous conversation identifier. These identifiers can link events from the same installation, session, or conversation, so they are pseudonymous rather than anonymous. Accounts and other hosted features keep their own records.
+- **Content boundaries.** Product telemetry is designed to exclude file contents, prompts, agent responses, terminal output, repo names, branch names, URLs, free-form local paths, and commit messages. This does not describe content you send through an enabled hosted feature or to an AI provider you configure.
+- **Opt-out controls.** `DO_NOT_TRACK=1` or `ORCA_TELEMETRY_DISABLED=1` disables product telemetry for supported launches. You can also turn it off in Settings → Privacy.
 
-## What we collect
+## What product telemetry contains
 
-Alongside each event we include basic build and platform information: the Orca version, your operating system (e.g. `darwin` / `win32` / `linux`), CPU architecture, coarse OS release string, release channel (`stable` or `rc`), and the anonymous local ID described above. No hostname, no username, no IP.
+Events include the Orca version, operating system (for example, `darwin`, `win32`, or `linux`), CPU architecture, coarse OS release, release channel (`stable` or `rc`), and random installation and session identifiers. The telemetry event schema restricts accepted fields and bounds their values. No hostname or local username is included.
 
-The categories of behavior we observe:
+The categories include:
 
-- **Lifecycle** — when the app opens, including whether Agent Dashboard is currently enabled. Used to estimate daily, weekly, and monthly active users and feature adoption, including users who enabled the dashboard before measurement began.
+- **Lifecycle and feature use** — app launches (including whether Agent Dashboard is currently enabled), onboarding (including system and selected interface language), feature interactions, and actions from a paired mobile app that reach your desktop host (such as sending a chat message).
 - **Agent Dashboard** — when the board opens and whether it is visible during a UTC day, labeled as in-window or pop-out. Visible-use observations are limited to one per day per surface across app restarts, so a board left visible across days is counted each day. Hidden or minimized windows pause these observations. This measures visible-use days, not time spent or human attention; no card or agent contents are included.
 - **Repos and workspaces** — when you add a repo or create a workspace. We record _how_ you did it (e.g. folder picker vs. clone URL; command palette vs. drag-and-drop), never the repo name, URL, path, branch name, or any free-form text. For a workspace create we also record how long it took and how that time split across its steps, whether a checkout Orca had prepared in advance was reused (and if so, what reset it needed, what prepared it, how long it took to prepare and how long it waited unused; if not, a fixed reason code), for a failed create which step it stopped in, plus coarse context: whether it came from the Orca window or from the CLI, phone or agent interface, whether Git ran locally, in WSL or over SSH, a bucketed worktree count, a bucketed count of the files the repo tracks, how many other creates and prepared-checkout jobs were running, and whether the repo has a post-checkout hook (never its contents).
-- **Agents** — which agents you use and a daily total of their token counts. Never prompts or agent output.
+- **Agents and errors** — agent kind, launch surface, bounded activity and token-usage summaries (provider, input/output/cache token counts, a pseudonymous conversation identifier, and a revision number — never prompts or conversation text), and coarse error categories. Raw error messages and stack traces stay in a local diagnostic trace file on your machine and only reach Orca if you explicitly share a diagnostic bundle.
 - **Activation and active days** — once per install profile, that a first prompt or message to an agent was observed (which agent kind and which surface: an Orca send, chat, the phone, or a prompt seen by agent hooks), and at most once per UTC day, that you took an explicit action such as launching an agent, sending a message, creating a workspace, or typing in a terminal (only which kind of action came first). Whether the profile was new when this was first recorded is included. Never the prompt, message, or anything typed.
-- **Agent errors** — a coarse error category and which agent kind was involved. We never see raw error messages or stack traces; per-incident detail stays in a local diagnostic trace file on your machine and only reaches Orca if you explicitly share a diagnostic bundle.
-- **Settings** — when you toggle one of a small whitelisted set of feature-flag or UX preferences. We record which preference changed and whether it's a boolean or an enum, never the raw value of any free-form setting.
-- **Tab actions** — for a consistent 10% sample of anonymous installs, the first time per app session you choose “Close Tabs To The Left” or “Close Tabs To The Right,” limited to two events per session across all windows. For that first request in each direction, we record the selected tab's type, whether it is in a workspace or floating panel, how many unpinned tabs are eligible to close, and the sampling rate. The app-open event includes sample membership so we can measure the share of sampled sessions that use each command. Repeat requests are not recorded, so these events do not measure click frequency, overall usage by tab type or panel, or total tabs closed. This counts the request, including when you cancel a save prompt; never tab titles, file paths, or workspace identifiers.
+- **Tab actions** — for a consistent 10% sample of installs, the first time per app session you choose “Close Tabs To The Left” or “Close Tabs To The Right,” limited to two events per session across all windows. For that first request in each direction, we record the selected tab's type, whether it is in a workspace or floating panel, how many unpinned tabs are eligible to close, and the sampling rate. The app-open event includes sample membership so we can measure the share of sampled sessions that use each command. Repeat requests are not recorded; never tab titles, file paths, or workspace identifiers.
 - **Chat UI announcements** — whether an announcement was shown, its variant, and rollout group, to measure effectiveness.
-- **Privacy controls** — when you opt in or out of telemetry, so we can tell from aggregate data whether our consent UI is working.
+- **Settings and privacy controls** — changes to an allowlisted set of feature-flag or UX preferences (recorded as boolean or enum values, never free-form strings) and telemetry consent choices.
 - **SSH remote runtime** — once per SSH host and outcome per app session, which runtime Orca used to run on that host and why, or that its runtime check could not be confirmed or failed: coarse host facts (operating system, CPU architecture, C library family and glibc minor version, and the host's Node.js major version when Orca runs on it), the category of any refusal (including security software blocking the runtime on Windows), whether a runtime was uploaded, and a coarse duration bucket. Never the hostname, user name, paths, or raw error text.
-- **Plugins** — when you install or update a plugin from Orca's official or community catalog. We record the plugin's public name (`publisher.id`), its version, which of those two catalogs it came from, whether it was a first install, an update or a reinstall, and whether you started it from the catalog, from an install link, or through automatic updates. These events power the public install counts on the plugin directory, which therefore count only users who share usage data. Plugins from a catalog you added yourself, from a Git URL, or from a local or development folder are never reported.
+- **Public plugin use** — when you install or update a plugin from Orca's official or community catalog. We record the plugin's public identifier (`publisher.id`), its version, which of those two catalogs it came from, whether it was a first install, an update, or a reinstall, and the trigger (catalog, install link, or automatic updates). These events power the public install counts on the plugin directory, which therefore count only users who share usage data. Private catalogs, Git URLs, local folders, and development plugins are never reported.
 
-Fields include fixed enum values, version strings, numeric counts, calendar dates, and random local IDs. Plugin names are the public identifiers their catalog lists. No free-form strings from any UI input ever leave your machine.
+Fields include fixed enum values, version strings, numeric counts, calendar dates, public catalog plugin identifiers, and random local IDs. No free-form strings from any UI input are included.
+
+The desktop PostHog transport does not add your account name or email to these events and disables SDK GeoIP enrichment. PostHog and network providers still receive request information, such as the source IP address, when events are sent. A random event identifier does not remove that request-level processing.
 
 ## Delivery and accuracy
 
 Remote structured-chat agent-start events are delivered on a best-effort basis to the originating desktop while it is connected. Events are not retained or replayed after reconnect. This can undercount remote usage; these events do not provide a complete record of agent starts.
 
-## What we never send
+## What is separate from product telemetry
 
-- No file paths, repo names, branch names, URLs, commit messages, or current working directory.
-- No agent prompts, responses, or terminal contents.
-- No raw error messages or stack frames. Per-incident error context stays in a local diagnostic trace file on your machine and only reaches us if you explicitly share a diagnostic bundle.
-- No user account information (Orca has no account system).
-- No IP address and no precise geoip; country is the only geographic signal derived from the request.
-- No vendor-side user profile tied to your anonymous ID.
+- **Accounts and sign-ins** process identity, organization, authentication, and security records when you use those features. These records are separate from product-usage events.
+- **Mobile and Relay** process pairing, device, host, routing, and connection metadata. Paired-runtime payload encryption does not conceal all service metadata.
+- **Push notifications** process device tokens and delivery information and can include notification titles, bodies, and identifiers. Apple Push Notification service or Firebase Cloud Messaging receives information needed for delivery. Your device's notification-preview settings change what is shown on the device, not what those services receive.
+- **Sharing, plugins, and connectors** process the uploaded content, package files, integration credentials, messages, or events needed for the features you enable. Publicly shared content can be accessible to anyone with its public link.
+- **Cloud Sandboxes** process the hosted workspace, files, credentials, and agent activity you choose to run there.
+- **Support and diagnostics** process material you submit, which can contain project or personal information. Review diagnostic bundles, screenshots, and other attachments before sharing them.
+- **Customer-selected AI providers and agents** receive the context needed for your requested inference under their own terms and your configuration. We do not use customer code or prompts to train our own models; Orca telemetry settings do not change another provider's training or retention settings.
+
+Turning off optional product telemetry does not turn off processing needed for separately enabled features, erase historical records, or disable your configured AI providers. Website analytics also has a separate scope; see the [Privacy Policy](https://orca.dev/privacy).
 
 ## How to opt out
 
-You can disable telemetry in three ways. Any one of them is sufficient; they compose.
+Any one of these controls is sufficient to disable product telemetry for the applicable desktop launch. Common CI environment markers, such as `CI`, also disable it:
 
-1. **In the app.** Settings → Privacy → toggle "Share anonymous usage data" off. The change is immediate and persistent.
+1. **In the app.** Settings → Privacy → turn "Share anonymous usage data" off. The stored preference persists across launches. Turning it off in the app can send one final event recording the opt-out before transmission stops.
 
 <ImagePlaceholder
   src="/docs/privacy-toggle.png"
-  caption="Settings → Privacy — toggle 'Share anonymous usage data' off to disable telemetry."
+  caption="Settings → Privacy — turn usage-data sharing off to disable product telemetry."
 />
-2. **`DO_NOT_TRACK=1`** — community-standard environment variable. Disables transmission for that
-launch. Unsetting it restores your stored preference on the next launch. 3.
-**`ORCA_TELEMETRY_DISABLED=1`** — Orca-specific kill switch with the same semantics as
-`DO_NOT_TRACK`.
 
-## Where the data goes
+2. **`DO_NOT_TRACK=1`** — disables product telemetry for that launch. Removing it restores your stored preference on the next launch.
+3. **`ORCA_TELEMETRY_DISABLED=1`** — has the same override behavior as `DO_NOT_TRACK`.
 
-- **Vendor:** PostHog Cloud, **United States** region.
-- **Retention:** PostHog Cloud's plan-level default per their pricing page. We do not set a custom retention window.
+## Where product telemetry goes
+
+- **Provider:** PostHog Cloud's **United States** ingestion endpoint.
+- **Retention and deletion:** the PostHog project settings and applicable service arrangements determine retention; this page does not state a maximum retention period. Disabling telemetry does not erase events already sent.
 - **Access:** project membership is restricted to a small number of Orca maintainers.
+- **Requests:** contact [help@stably.ai](mailto:help@stably.ai) or [neil@stably.ai](mailto:neil@stably.ai) for privacy requests or questions about this page.

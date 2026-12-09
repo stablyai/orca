@@ -18,6 +18,7 @@ const APP_RAIL_ITEM_IDS = [
   'mobile',
   'customize',
   'more',
+  'workspaceBoard',
   'revealCurrent',
   'account'
 ] as const
@@ -32,6 +33,8 @@ type AppRailButtonProps = Omit<React.ComponentProps<'button'>, 'id'> & {
   icon: React.ReactNode
   label: string
   active?: boolean
+  /** Set for toggle buttons (e.g. Workspace board): styles like active but reads as pressed, not the current page. */
+  pressed?: boolean
   /** False drops the tile's fill so the icon carries its own hover/active feedback (the account avatar). */
   tile?: boolean
   tabStop: boolean
@@ -41,12 +44,14 @@ export function AppRailButton({
   itemId,
   icon,
   label,
-  active = false,
+  active: activePage = false,
+  pressed,
   tile = true,
   tabStop,
   className,
   ...props
 }: AppRailButtonProps): React.JSX.Element {
+  const active = activePage || pressed === true
   return (
     <button
       type="button"
@@ -54,7 +59,8 @@ export function AppRailButton({
       {...{ [APP_RAIL_ITEM_ATTRIBUTE]: itemId }}
       tabIndex={tabStop ? 0 : -1}
       aria-label={label}
-      aria-current={active ? 'page' : undefined}
+      aria-current={activePage ? 'page' : undefined}
+      aria-pressed={pressed}
       className={cn(
         'flex size-7 shrink-0 items-center justify-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-muted-foreground focus-visible:ring-offset-1 focus-visible:ring-offset-worktree-sidebar [&>svg]:transition-opacity',
         // Why svg opacity, not an alpha color: per-stroke alpha brightens where strokes overlap.

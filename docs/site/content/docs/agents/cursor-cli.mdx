@@ -1,5 +1,6 @@
 ---
 title: Cursor CLI in Orca
+description: Run Cursor CLI inside Orca worktrees with auto-detection, live agent state tracking, Chat UI model selection, and plan usage monitoring.
 ---
 
 Cursor CLI is Cursor's command-line agent. Orca runs it with first-class support — launch from the combobox, full OSC state detection, and restart chip on exit.
@@ -16,4 +17,6 @@ Pick **Cursor** from the combobox. Orca launches the CLI scoped to the worktree.
 
 ## Model selection
 
-Model selection is driven by Cursor's own settings. Orca doesn't override it — configure inside the CLI.
+In a terminal, configure model selection inside Cursor CLI. In [Chat UI](/docs/agents/native-chat), choose a model and its available effort and Fast options from the composer. Cursor Chat uses your existing Cursor sign-in; if signed out, choose **Sign in** to run the login flow.
+
+Orca also shows your Cursor plan usage from the existing Cursor sign-in in the status bar and **Settings → Accounts → Cursor**. See [Usage & rate-limit tracking](/docs/agents/usage-tracking).

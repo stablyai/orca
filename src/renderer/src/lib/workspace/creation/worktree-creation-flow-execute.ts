@@ -90,6 +90,7 @@ export async function executeWorktreeCreation(
         {
           ...setupCreateArgs(preparedRequest),
           ...(preparedRequest.branchIntent ? { branchIntent: preparedRequest.branchIntent } : {}),
+          memberBaseBranches: preparedRequest.memberBaseBranches,
           ...(hostAgentLaunch ? { hostAgentLaunch } : {}),
           ...worktreeCreationAgentLaunchOptions(preparedRequest),
           executionHostId: creationHostId,
@@ -146,6 +147,7 @@ export async function executeWorktreeCreation(
     }
     return
   }
+  request.onWorktreeCreated?.(creationId)
   // The VM's checkout is now this workspace (or its project), so the sidebar may list it.
   releaseVmCreateCheckout(creationId)
   await attachEphemeralVmRuntimeToWorkspace(preparedRequest, worktree.id)

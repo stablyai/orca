@@ -9,6 +9,7 @@ const RATE_LIMIT_IPC_CHANNELS = [
   'rateLimits:refreshOnOwnerReturn',
   'rateLimits:refreshCodexForTarget',
   'rateLimits:consumeCodexResetCredit',
+  'rateLimits:useClaudeResetGrant',
   'rateLimits:refreshClaudeForTarget',
   'rateLimits:fetchInactiveClaudeAccounts',
   'rateLimits:fetchInactiveCodexAccounts',

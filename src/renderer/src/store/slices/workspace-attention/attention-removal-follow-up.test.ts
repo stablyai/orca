@@ -27,7 +27,6 @@ function snapshot(
 ): AttentionRemovalSnapshot {
   return {
     unreadTerminalTabs: {},
-    unreadTerminalPanes: {},
     unreadAgentCompletionPanes: completions,
     tabsByWorktree: {},
     unifiedTabsByWorktree,

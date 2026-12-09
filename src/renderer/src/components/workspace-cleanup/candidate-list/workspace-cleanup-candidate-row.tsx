@@ -5,6 +5,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { useAppStore } from '@/store'
 import {
   canQueueWorkspaceCleanupCandidate,
   type WorkspaceCleanupCandidate
@@ -32,6 +33,7 @@ import {
 import { getReviewTooltip } from './workspace-cleanup-review-labels'
 import type { WorkspaceCleanupFailure } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
 import { WorkspaceCleanupRetryButton } from '../removal/workspace-cleanup-retry-button'
+import { canForgetWorkspaceCleanupCandidateLocally } from '../removal/workspace-cleanup-forget-eligibility'
 
 export type WorkspaceCleanupDeletionPhase = 'deleting' | 'queued'
 
@@ -49,6 +51,8 @@ type CandidateRowProps = {
   removing?: boolean
   /** Joined from the workspace-space scan; null when that scan has not run. */
   sizeLabel?: string | null
+  /** Keep the tabular size column visible (with `—`) so rows align when any size is measured. */
+  showSizeColumn?: boolean
   /** User-configured status label; null when this broad-scan row is not in renderer state. */
   workspaceStatusLabel?: string | null
   reviewInfo: WorkspaceCleanupReviewInfo
@@ -77,6 +81,7 @@ export const CandidateRow = React.memo(function CandidateRow({
   lastActivityLabel,
   removing = false,
   sizeLabel = null,
+  showSizeColumn,
   workspaceStatusLabel = null,
   reviewInfo,
   repo,
@@ -92,6 +97,7 @@ export const CandidateRow = React.memo(function CandidateRow({
 }: CandidateRowProps): React.JSX.Element {
   const t = useTranslate()
   useUiLanguageRevision()
+  const resolvedShowSizeColumn = showSizeColumn ?? sizeLabel !== null
   const deleting = deletionPhase !== undefined
   const queueable = canQueueWorkspaceCleanupCandidate(candidate)
   const selectable = queueable && !removing && !deleting
@@ -104,13 +110,29 @@ export const CandidateRow = React.memo(function CandidateRow({
   const candidateAccessibleName = getWorkspaceCleanupCandidateAccessibleName(candidate, t)
   const hostLabel = getWorkspaceCleanupCandidateHostLabel(candidate, t)
   const isLocalHost = getWorkspaceCleanupCandidateHostId(candidate) === LOCAL_EXECUTION_HOST_ID
-  const notice = getWorkspaceCleanupRowNotice(candidate, group, t)
+  const isSshDisconnected = candidate.blockers.includes('ssh-disconnected')
+  const forgettable = useAppStore((s) =>
+    isSshDisconnected ? canForgetWorkspaceCleanupCandidateLocally(candidate, s) : false
+  )
+  const notice = getWorkspaceCleanupRowNotice(candidate, group, t, forgettable)
   const ignored = candidate.blockers.includes('dismissed')
+  const lastActiveDetail =
+    candidate.lastActivityAt === 0
+      ? candidate.blockers.includes('ssh-disconnected')
+        ? t(
+            'components.workspace.cleanup.row.lastActiveUnknownUnreachable',
+            'Unknown · Remote host {{host}} unreachable',
+            { host: hostLabel }
+          )
+        : candidate.blockers.includes('git-status-error')
+          ? t(
+              'components.workspace.cleanup.row.lastActiveUnknownGitError',
+              'Unknown · Git status unavailable'
+            )
+          : t('components.workspace.cleanup.row.activityUnknownShort', 'Unknown')
+      : lastActivityLabel
   const extraFacts = [
-    ...(sizeLabel
-      ? [{ label: t('components.workspace.cleanup.row.sizeLabel', 'Size'), value: sizeLabel }]
-      : []),
-    ...(reviewInfo.label
+    ...(reviewInfo.label && reviewInfo.title
       ? [
           {
             label: t('components.workspace.cleanup.row.reviewLabel', 'Review'),
@@ -143,33 +165,47 @@ export const CandidateRow = React.memo(function CandidateRow({
     branchSafetyDetails.length > 0 ||
     extraFacts.length > 0
   const lockReason = group === 'cannot-delete' && notice ? notice.text : null
-  const canForget = candidate.blockers.includes('ssh-disconnected') && onForgetLocally
+  const canForget = forgettable && onForgetLocally
 
   return (
     <div
-      // Pointer shortcut for the checkbox; controls and the details panel keep their own clicks.
-      onClick={
-        selectable
-          ? (event) => {
-              if (
-                event.target instanceof Element &&
-                !event.target.closest('button, a, input, [data-workspace-cleanup-row-details]') &&
-                window.getSelection()?.isCollapsed !== false
-              ) {
-                onToggleSelected(identity)
-              }
-            }
-          : undefined
-      }
       className={cn(
-        'group/row w-full border-b border-border/60 px-4 py-2.5 text-left text-foreground transition-colors hover:bg-accent/40',
-        selectable && 'cursor-pointer select-none',
-        selected && 'bg-accent/30',
+        'group/row w-full border-b border-border/50 text-left text-foreground',
         deleting && 'opacity-70',
         last && 'border-b-0'
       )}
     >
-      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3">
+      <div
+        // Pointer shortcut for the checkbox; controls keep their own clicks.
+        onClick={
+          selectable
+            ? (event) => {
+                if (
+                  event.target instanceof Element &&
+                  !event.target.closest('button, a, input') &&
+                  window.getSelection()?.isCollapsed !== false
+                ) {
+                  onToggleSelected(identity)
+                }
+              }
+            : hasExpandableDetails
+              ? (event) => {
+                  if (
+                    event.target instanceof Element &&
+                    !event.target.closest('button, a, input') &&
+                    window.getSelection()?.isCollapsed !== false
+                  ) {
+                    onToggleExpanded(identity)
+                  }
+                }
+              : undefined
+        }
+        className={cn(
+          'grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-2.5 transition-colors hover:bg-muted/30',
+          (selectable || hasExpandableDetails) && 'cursor-pointer select-none',
+          selected && 'bg-accent/35'
+        )}
+      >
         <div className="flex h-6 items-center">
           {selectable ? (
             <Checkbox
@@ -247,7 +283,7 @@ export const CandidateRow = React.memo(function CandidateRow({
                   title={notice.text}
                   className={cn(
                     'min-w-0 truncate',
-                    notice.tone === 'warning' ? 'text-status-warning-text' : 'text-foreground'
+                    notice.tone === 'warning' ? 'text-status-warning-text' : 'text-muted-foreground'
                   )}
                 >
                   {notice.text}
@@ -282,17 +318,6 @@ export const CandidateRow = React.memo(function CandidateRow({
               ) : null}
             </div>
           ) : null}
-          {hasExpandableDetails ? (
-            <CandidateRowDetails
-              flags={flags}
-              branchSafetyDetails={branchSafetyDetails}
-              candidate={candidate}
-              contextDetails={contextDetails}
-              expanded={expanded}
-              gitChecked={queueable}
-              extraFacts={extraFacts}
-            />
-          ) : null}
         </div>
 
         <CandidateRowTrailing
@@ -301,7 +326,11 @@ export const CandidateRow = React.memo(function CandidateRow({
           expanded={expanded}
           hasExpandableDetails={hasExpandableDetails}
           selectable={selectable}
+          reviewInfo={reviewInfo}
           lastActivityLabel={lastActivityLabel}
+          lastActiveDetail={lastActiveDetail}
+          sizeLabel={sizeLabel}
+          showSizeColumn={resolvedShowSizeColumn}
           onIgnore={onIgnore}
           onRestore={onRestore}
           onRemove={onRemove}
@@ -309,6 +338,21 @@ export const CandidateRow = React.memo(function CandidateRow({
           onView={onView}
         />
       </div>
+
+      {hasExpandableDetails ? (
+        <CandidateRowDetails
+          flags={flags}
+          branchSafetyDetails={branchSafetyDetails}
+          candidate={candidate}
+          contextDetails={contextDetails}
+          expanded={expanded}
+          gitChecked={queueable}
+          lastActiveDetail={lastActiveDetail}
+          extraFacts={extraFacts}
+          onView={onView}
+          onForgetLocally={canForget ? onForgetLocally : undefined}
+        />
+      ) : null}
     </div>
   )
 })

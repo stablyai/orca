@@ -114,6 +114,7 @@ export type WorktreeCreationRequest = {
   linkedLinearIssueOrganizationUrlKey?: string | null
   branchNameOverride?: string
   branchIntent?: CreateWorktreeArgs['branchIntent']
+  memberBaseBranches?: Record<string, string>
   /** Parent picked in the composer's Advanced drawer. Sidebar nesting only, no git effect. */
   parentWorktreeId?: string
   workspaceStatus?: WorkspaceStatus
@@ -140,6 +141,7 @@ export type WorktreeCreationRequest = {
   quickTelemetry: AgentStartedTelemetry | null
   // Sequential-create completion must preserve focus in the next workspace name field.
   suppressTerminalFocusOnCompletion?: boolean
+  onWorktreeCreated?: (creationId: string) => void
   /** "None" in the composer: when setup runs, open only its tab instead of an extra shell. */
   setupOnly?: boolean
 }

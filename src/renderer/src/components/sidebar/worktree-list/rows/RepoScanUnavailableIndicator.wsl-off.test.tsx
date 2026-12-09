@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
 import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type {
@@ -14,6 +15,11 @@ import type {
 import { RepoScanUnavailableIndicator } from './RepoScanUnavailableIndicator'
 
 const TURNED_OFF = /WSL hosts are turned off/
+
+const userStart = vi.hoisted(() => ({ start: vi.fn(async () => true) }))
+vi.mock('@/runtime/hosts/wsl/wsl-host-user-start', () => ({
+  startWslHostAndReloadProjects: userStart.start
+}))
 
 const wslEnvironment: PublicKnownRuntimeEnvironment = {
   id: 'wsl-1',
@@ -62,8 +68,14 @@ function hostStatuses(state?: WslHostConnectionState): Record<string, WslHostSta
     : {}
 }
 
+function settingsWith(settingOn: boolean | 'unset'): GlobalSettings {
+  const { experimentalWslHosts: _unset, ...rest } = getDefaultSettings('/home/test')
+  return settingOn === 'unset' ? rest : { ...rest, experimentalWslHosts: settingOn }
+}
+
 function renderIndicator(options: {
-  settingOn: boolean
+  /** Unset is the default-on rollout's state for everyone who never chose. */
+  settingOn: boolean | 'unset'
   state?: WslHostConnectionState
   distroStopped?: boolean
 }): void {
@@ -79,10 +91,7 @@ function renderIndicator(options: {
           }
         }
       : {},
-    settings: {
-      ...getDefaultSettings('/home/test'),
-      experimentalWslHosts: options.settingOn
-    },
+    settings: settingsWith(options.settingOn),
     runtimeEnvironments: [wslEnvironment],
     wslHostStatuses: hostStatuses(options.state)
   })
@@ -108,14 +117,16 @@ afterEach(() => {
 })
 
 describe('RepoScanUnavailableIndicator with WSL hosts turned off', () => {
-  it('explains the empty header and opens the WSL hosts setting', async () => {
-    const openSettingsTarget = vi.fn()
-    useAppStore.setState({ openSettingsPage: vi.fn(), openSettingsTarget })
+  it('explains the empty header and connects the host on a click, the user’s Connect', async () => {
     renderIndicator({ settingOn: false })
-    fireEvent.click(await screen.findByRole('button', { name: TURNED_OFF }))
-    expect(openSettingsTarget).toHaveBeenCalledWith(
-      expect.objectContaining({ pane: 'experimental', sectionId: 'wsl-hosts' })
-    )
+    fireEvent.click(await screen.findByRole('button', { name: /Connect$/ }))
+    expect(userStart.start).toHaveBeenCalledExactlyOnceWith('wsl-1')
+  })
+
+  it('stays hidden when the setting was never set, since unset means on', async () => {
+    renderIndicator({ settingOn: 'unset' })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(screen.queryByRole('button', { name: TURNED_OFF })).toBeNull()
   })
 
   it('stays hidden while the setting is on or the host is connected', async () => {

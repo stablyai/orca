@@ -12,9 +12,11 @@ const DEFAULT_CHUNK_MAX_BYTES = 16 * 1024
 const LIVE_INDEX_ATTRS_MAX_BUFFER = 4 * 1024 * 1024
 
 /** Strict allowlist for untrusted `.gitattributes` filter values inferred during fallback restore. */
-export function isSafeGitFilterName(name: string): boolean {
-  return SAFE_GIT_FILTER_NAME_RE.test(name)
-}
+export const isSafeGitFilterName = (name: string): boolean => SAFE_GIT_FILTER_NAME_RE.test(name)
+
+/** True when `name` is a non-empty Git config subsection safe against `=` and control-character injection. */
+export const isValidLfsFilterName = (name: string): boolean =>
+  name.length > 0 && !UNSAFE_GIT_CONFIG_SUBSECTION_RE.test(name)
 
 export function isGitAttributesPath(relPath: string): boolean {
   return relPath === '.gitattributes' || relPath.endsWith('/.gitattributes')
@@ -40,19 +42,24 @@ export function collectNestedGitAttributesPaths(paths: readonly string[]): strin
 export type LfsFilterConfig = {
   lfsFilters: string[]
   nonLfsFilters: Set<string>
+  declaredFilters: Set<string>
 }
 
-/** Partition configured `filter.<name>.(clean|process|smudge)` entries into LFS and explicitly non-LFS filter names. */
+/** Partition configured `filter.<name>.(clean|process|smudge|required)` entries into LFS, non-LFS, and declared names. */
 export function parseLfsFilterConfig(configStdout: string): LfsFilterConfig {
   const lfsNames = new Set<string>()
   const nonLfsFilters = new Set<string>()
+  const declaredFilters = new Set<string>()
   for (const record of configStdout.split('\0')) {
     const newline = record.indexOf('\n')
+    const key = newline === -1 ? record : record.slice(0, newline)
     const value = newline === -1 ? '' : record.slice(newline + 1).trim()
-    const match = value
-      ? /^filter\.(.+)\.(clean|process|smudge)$/.exec(record.slice(0, newline))
-      : null
+    const match = /^filter\.(.+)\.(clean|process|smudge|required)$/.exec(key)
     if (!match?.[1]) {
+      continue
+    }
+    declaredFilters.add(match[1])
+    if (match[2] === 'required' || !value) {
       continue
     }
     if (match[1] === 'lfs' || LFS_COMMAND_PATTERN.test(value)) {
@@ -62,7 +69,7 @@ export function parseLfsFilterConfig(configStdout: string): LfsFilterConfig {
       nonLfsFilters.add(match[1])
     }
   }
-  return { lfsFilters: [...lfsNames], nonLfsFilters }
+  return { lfsFilters: [...lfsNames], nonLfsFilters, declaredFilters }
 }
 
 /** Extract configured filter names for `lfs` or any custom filter whose clean/process/smudge command invokes Git LFS. */
@@ -73,7 +80,7 @@ export function listLfsFilterNames(configStdout: string): string[] {
 export async function readLfsFilterConfig(target: CheckpointGitTarget): Promise<LfsFilterConfig> {
   const config = await runCheckpointGit(
     target,
-    ['config', '--null', '--get-regexp', '^filter\\..*\\.(clean|process|smudge)$'],
+    ['config', '--null', '--get-regexp', '^filter\\..*\\.(clean|process|smudge|required)$'],
     { allowNonZeroExit: true }
   )
   return parseLfsFilterConfig(config.stdout)
@@ -87,19 +94,12 @@ export function disableLfsFilterConfigArgs(filterNames: readonly string[]): stri
   const args: string[] = []
   for (const name of filterNames) {
     // Reject only empty names, `=`, or control chars so valid configured names (e.g. `custom+lfs`, `_lfs`) stay disabled without allowing `-c` key injection.
-    if (!name || UNSAFE_GIT_CONFIG_SUBSECTION_RE.test(name)) {
+    if (!isValidLfsFilterName(name)) {
       continue
     }
-    args.push(
-      '-c',
-      `filter.${name}.clean=`,
-      '-c',
-      `filter.${name}.smudge=`,
-      '-c',
-      `filter.${name}.process=`,
-      '-c',
-      `filter.${name}.required=false`
-    )
+    for (const entry of ['clean=', 'smudge=', 'process=', 'required=false']) {
+      args.push('-c', `filter.${name}.${entry}`)
+    }
   }
   return args
 }

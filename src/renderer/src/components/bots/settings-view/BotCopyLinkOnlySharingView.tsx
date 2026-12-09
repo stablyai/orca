@@ -54,7 +54,7 @@ export function BotCopyLinkOnlySharingView({
             }
             detail={t('bots.share.description', 'Anyone with the link can make a copy.')}
             wrapDetail
-            wrapEnd
+            wrapEnd="button"
             end={shareButton(t('bots.share.shareBot', 'Share bot…'))}
           />
         </SettingsInsetGroup>
@@ -82,6 +82,7 @@ export function BotCopyLinkOnlySharingView({
     <>
       <SettingsInsetGroup>
         <div
+          data-inset-row=""
           data-row-icon=""
           className="flex min-w-0 flex-wrap items-start gap-2.5 py-2 pr-2.5 pl-3 text-[13px]"
         >

@@ -1,4 +1,5 @@
 import { cancelSettingsListReveal } from '../section-layout/settings-list-scroll'
+import { resolveProjectSubPage } from '../repository/project/ProjectSettingsHub'
 import { resolveGeneralSubPage } from '../general/general-sub-pages'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useEffect } from 'react'
@@ -36,6 +37,7 @@ export function useSettingsPageEffects(
     activeSectionId,
     setGeneralSubPage,
     setMcpServerSubPage,
+    setProjectSubPage,
     settingsHostScope,
     clearSettingsTarget,
     fetchKeybindings,
@@ -231,19 +233,18 @@ export function useSettingsPageEffects(
         )
       }
     }
-    if (settingsNavigationTarget.pane === 'general') {
+    if (settingsNavigationTarget.pane === 'repo') {
+      setProjectSubPage(resolveProjectSubPage(settingsNavigationTarget.sectionId))
+    } else if (settingsNavigationTarget.pane === 'general') {
       setGeneralSubPage(resolveGeneralSubPage(settingsNavigationTarget.sectionId))
-    }
-    if (settingsNavigationTarget.pane === 'mcp-servers') {
-      const serverId = settingsNavigationTarget.sectionId
-      const host = settingsNavigationTarget.hostScope ?? settingsHostScope.target
+    } else if (settingsNavigationTarget.pane === 'mcp-servers') {
+      const id = settingsNavigationTarget.sectionId
+      const host = runtimeTargetEnvironmentId(
+        settingsNavigationTarget.hostScope ?? settingsHostScope.target
+      )
       setMcpServerSubPage(
-        serverId
-          ? {
-              id: serverId,
-              title: translate('settings.mcpServers.serverFallbackTitle', 'MCP server'),
-              host: runtimeTargetEnvironmentId(host)
-            }
+        id
+          ? { id, title: translate('settings.mcpServers.serverFallbackTitle', 'MCP server'), host }
           : null
       )
     }
@@ -309,6 +310,7 @@ export function useSettingsPageEffects(
     consumeSettingsNavigation,
     setGeneralSubPage,
     setMcpServerSubPage,
+    setProjectSubPage,
     settingsHostScope.target,
     setSettingsProjectHostSelection,
     setSshHostAddIntentSignal,

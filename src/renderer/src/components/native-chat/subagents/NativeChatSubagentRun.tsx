@@ -152,6 +152,7 @@ export function NativeChatSubagentRun({
         disclosureId === undefined ? undefined : `subagent-roster:${disclosureId}:${block.groupId}`
       }
       detailsAreRows
+      chevronInline
       details={
         <NativeChatSubagentRows block={block} disclosureId={disclosureId} onOpen={onOpenSubagent} />
       }

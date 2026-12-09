@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { botChatOffersRename, botChatRenameCommit, botChatRenameSessionId } from './bot-chat-rename'
+import { personHomeName } from './bot-home-of'
 
 describe('bot chat rename', () => {
   it('writes the live session of a cleared lineage, else the chat itself', () => {
@@ -13,8 +14,21 @@ describe('bot chat rename', () => {
     expect(botChatRenameCommit('Plan', '  Roadmap ')).toBe('Roadmap')
   })
 
+  it('compares the draft with the title captured when editing began', () => {
+    // Another window renamed Plan to Roadmap mid-edit: the untouched draft must not overwrite it.
+    expect(botChatRenameCommit('Plan', 'Plan')).toBeNull()
+    expect(botChatRenameCommit('Plan', 'Plan b')).toBe('Plan b')
+  })
+
   it('does not offer rename on a Home Chat', () => {
-    expect(botChatOffersRename({ origin: 'home' })).toBe(false)
-    expect(botChatOffersRename({ origin: 'side' })).toBe(true)
+    expect(botChatOffersRename({ origin: 'home', title: 'Home Chat' })).toBe(false)
+    expect(botChatOffersRename({ origin: 'side', title: 'Plan' })).toBe(true)
+  })
+
+  it('hides rename on a person-named Home but keeps it on a made teammate Home', () => {
+    expect(
+      botChatOffersRename({ origin: 'side', homeOf: 'Ana', title: personHomeName('Ana') })
+    ).toBe(false)
+    expect(botChatOffersRename({ origin: 'side', homeOf: 'Ana', title: 'Ana planning' })).toBe(true)
   })
 })

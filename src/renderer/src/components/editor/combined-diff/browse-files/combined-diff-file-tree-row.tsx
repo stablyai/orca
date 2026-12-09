@@ -6,7 +6,7 @@ import type { SourceControlTreeNode } from '../../../../../../shared/source-cont
 import { FileTypeIcon, FolderIcon } from '@/components/icons/FileTypeIcon'
 import { basename, dirname, joinPath } from '@/lib/path'
 import { cn } from '@/lib/class-names'
-import { WORKSPACE_FILE_PATH_MIME } from '@/lib/files/drop/workspace-file-drag'
+import { writeWorkspaceFileDragPaths } from '@/lib/files/drop/workspace-file-drag'
 import { writeWorkspaceFileDragSourceForWorkspace } from '@/lib/files/drop/workspace-file-drag-source'
 import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type {
@@ -65,7 +65,7 @@ export const CombinedDiffFileTreeRow = memo(function CombinedDiffFileTreeRow({
         }}
         draggable
         onDragStart={(event) => {
-          event.dataTransfer.setData(WORKSPACE_FILE_PATH_MIME, joinPath(worktreePath, node.path))
+          writeWorkspaceFileDragPaths(event.dataTransfer, [joinPath(worktreePath, node.path)])
           if (sourceWorkspaceId) {
             writeWorkspaceFileDragSourceForWorkspace(event.dataTransfer, sourceWorkspaceId)
           }
@@ -116,10 +116,7 @@ export const CombinedDiffFileTreeRow = memo(function CombinedDiffFileTreeRow({
           event.preventDefault()
           return
         }
-        event.dataTransfer.setData(
-          WORKSPACE_FILE_PATH_MIME,
-          joinPath(worktreePath, node.entry.path)
-        )
+        writeWorkspaceFileDragPaths(event.dataTransfer, [joinPath(worktreePath, node.entry.path)])
         if (sourceWorkspaceId) {
           writeWorkspaceFileDragSourceForWorkspace(event.dataTransfer, sourceWorkspaceId)
         }

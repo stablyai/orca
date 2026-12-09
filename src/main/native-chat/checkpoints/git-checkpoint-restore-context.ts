@@ -14,7 +14,8 @@ import {
   runCheckpointGit,
   type CheckpointGitTarget
 } from './git-checkpoint-env'
-import { readLfsFilterConfig } from './git-checkpoint-lfs-filters'
+import { readCheckpointLfsFilters } from './git-checkpoint-commit-metadata'
+import { readLfsFilterConfig, type LfsFilterConfig } from './git-checkpoint-lfs-filters'
 import type { CheckpointCoreAttributesResult } from './git-checkpoint-core-attributes'
 import {
   createLiveGitAttributesTracker,
@@ -22,7 +23,6 @@ import {
 } from './git-checkpoint-live-attributes'
 import { toHostFsPath } from './git-checkpoint-path-containment'
 import {
-  resolveCheckpointCommit,
   resolveCheckpointGitCommonDir,
   resolveLocalGitCommonDir
 } from './git-checkpoint-repo-probe'
@@ -37,8 +37,9 @@ export type SeededRestoreContext = {
   topLevel: string
   cwdPrefix: string
   topTarget: CheckpointGitTarget
+  /** Configured and capture-time LFS filters, plus `lfs` when `<gitCommonDir>/lfs` survives an uninstall; guards untracked/colliding paths. */
   lfsFilters: string[]
-  configuredNonLfsFilters: ReadonlySet<string>
+  lfsFilterConfig: LfsFilterConfig
   liveAttrsTracker: LiveGitAttributesTracker
   prevalidatedCheckpoint?: {
     commitOid: string
@@ -125,7 +126,10 @@ async function resolveWorktreeRootBounds(ctx: SeededRestoreContext): Promise<Wor
 /** Inspect repository metadata and snapshot pre-restore live attributes before any disk mutation. */
 export async function prepareSeededRestoreContext(
   target: CheckpointGitTarget,
-  extraWorktreeRoots?: readonly WorktreeRootBounds[]
+  options: {
+    commitOid?: string
+    extraWorktreeRoots?: readonly WorktreeRootBounds[]
+  } = {}
 ): Promise<SeededRestoreContext> {
   const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
   const longPaths = checkpointLongPathsArgs(wslDistro)
@@ -133,14 +137,15 @@ export async function prepareSeededRestoreContext(
   const localCommonDir = wslDistro ? null : await resolveLocalGitCommonDir(target.cwd)
   const scratch = createRestoreScratchPaths(localCommonDir ?? target.cwd, token, wslDistro)
   try {
-    const [topLevelResult, lfsFilterConfig] = await Promise.all([
+    const [topLevelResult, lfsFilterConfig, capturedLfsFilters] = await Promise.all([
       runCheckpointGit(target, [
         'rev-parse',
         '--git-common-dir',
         '--show-toplevel',
         '--show-prefix'
       ]),
-      readLfsFilterConfig(target)
+      readLfsFilterConfig(target),
+      readCheckpointLfsFilters(target, options.commitOid)
     ])
     const [rawCommonDir = '', rawTopLevel = '', cwdPrefix = ''] =
       topLevelResult.stdout.split(/\r?\n/)
@@ -153,12 +158,16 @@ export async function prepareSeededRestoreContext(
       cwdPrefix,
       wslDistro
     })
-    const lfsFilters =
-      lfsFilterConfig.lfsFilters.length > 0
-        ? lfsFilterConfig.lfsFilters
-        : (await hasGitLfsDirectory(resolvedCommonDir, wslDistro))
-          ? ['lfs']
-          : []
+    // Keep capture-time LFS filters guarded even if later removed or reconfigured as non-LFS, since capture omitted their paths.
+    const mergedLfsFilters = new Set([...lfsFilterConfig.lfsFilters, ...capturedLfsFilters])
+    if (
+      lfsFilterConfig.lfsFilters.length === 0 &&
+      !mergedLfsFilters.has('lfs') &&
+      (await hasGitLfsDirectory(resolvedCommonDir, wslDistro))
+    ) {
+      mergedLfsFilters.add('lfs')
+    }
+    const lfsFilters = [...mergedLfsFilters]
     const topTarget: CheckpointGitTarget = {
       ...target,
       cwd: topLevel,
@@ -175,7 +184,7 @@ export async function prepareSeededRestoreContext(
       indexPath: scratch.liveAttrsIndex,
       coreAttrsPath: scratch.liveCoreAttrsPath,
       checkpointCoreAttrsPath: scratch.checkpointCoreAttrsPath,
-      extraWorktreeRoots
+      extraWorktreeRoots: options.extraWorktreeRoots
     })
     await liveAttrsTracker.seedFromLiveIndex()
     return {
@@ -189,7 +198,7 @@ export async function prepareSeededRestoreContext(
       cwdPrefix,
       topTarget,
       lfsFilters,
-      configuredNonLfsFilters: lfsFilterConfig.nonLfsFilters,
+      lfsFilterConfig,
       liveAttrsTracker
     }
   } catch (error) {
@@ -202,8 +211,7 @@ export async function prepareSeededRestoreContext(
 export async function preseedSubmoduleRestoreContexts(
   target: CheckpointGitTarget,
   parentCtx: SeededRestoreContext,
-  submodules: readonly { cwd: string; required: boolean }[],
-  checkpointRef: string
+  submodules: readonly { cwd: string; required: boolean; commitOid: string }[]
 ): Promise<Map<string, SeededRestoreContext>> {
   const seeded = new Map<string, SeededRestoreContext>()
   if (submodules.length === 0) {
@@ -213,14 +221,15 @@ export async function preseedSubmoduleRestoreContexts(
   try {
     for (const sub of submodules) {
       const subTarget = { ...target, cwd: sub.cwd }
-      const subCtx = await prepareSeededRestoreContext(subTarget, [parentRoot])
+      const subCtx = await prepareSeededRestoreContext(subTarget, {
+        commitOid: sub.commitOid,
+        extraWorktreeRoots: [parentRoot]
+      })
       seeded.set(sub.cwd, subCtx)
-      const subCommitOid = await resolveCheckpointCommit(subTarget, checkpointRef)
-      if (subCommitOid) {
-        const checkpointCoreAttrs =
-          await subCtx.liveAttrsTracker.getCheckpointCoreAttributes(subCommitOid)
-        subCtx.prevalidatedCheckpoint = { commitOid: subCommitOid, checkpointCoreAttrs }
-      }
+      const checkpointCoreAttrs = await subCtx.liveAttrsTracker.getCheckpointCoreAttributes(
+        sub.commitOid
+      )
+      subCtx.prevalidatedCheckpoint = { commitOid: sub.commitOid, checkpointCoreAttrs }
     }
     return seeded
   } catch (error) {

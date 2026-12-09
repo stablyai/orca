@@ -1,6 +1,10 @@
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/class-names'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
+import {
+  normalizeSyntaxColorScheme,
+  SyntaxColorSchemeContext
+} from '@/lib/syntax-highlighting/syntax-color-scheme'
 import { NATIVE_CHAT_APPEARANCE_ROOT_CLASS } from './appearance/native-chat-appearance-style'
 import { NativeChatFindBar } from './viewport/find/NativeChatFindBar'
 import {
@@ -38,6 +42,7 @@ export function NativeChatSurface({
     linkActionRequest,
     closeLinkActions
   } = surface
+  const syntaxColorScheme = normalizeSyntaxColorScheme(appearance.colorScheme)
   return (
     <div
       ref={rootRef}
@@ -54,13 +59,15 @@ export function NativeChatSurface({
       style={appearance}
       data-native-chat-scheme={appearance.colorScheme}
     >
-      <NativeChatLinkProviders links={{ onLinkClick, openFile }}>
-        <NativeChatSessionHistoryScopeContext.Provider value={sessionHistory}>
-          <NativeChatFindQueryContext value={find.isOpen ? nativeChatFindQuery(find.query) : ''}>
-            {children}
-          </NativeChatFindQueryContext>
-        </NativeChatSessionHistoryScopeContext.Provider>
-      </NativeChatLinkProviders>
+      <SyntaxColorSchemeContext.Provider value={syntaxColorScheme}>
+        <NativeChatLinkProviders links={{ onLinkClick, openFile }}>
+          <NativeChatSessionHistoryScopeContext.Provider value={sessionHistory}>
+            <NativeChatFindQueryContext value={find.isOpen ? nativeChatFindQuery(find.query) : ''}>
+              {children}
+            </NativeChatFindQueryContext>
+          </NativeChatSessionHistoryScopeContext.Provider>
+        </NativeChatLinkProviders>
+      </SyntaxColorSchemeContext.Provider>
 
       {menu}
       <LinkActionPopover request={linkActionRequest} onClose={closeLinkActions} />

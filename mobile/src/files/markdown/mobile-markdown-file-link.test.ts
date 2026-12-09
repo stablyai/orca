@@ -46,9 +46,17 @@ describe('Markdown preview file links', () => {
     })
   })
 
-  it.each(['../../private.md', '/private.md', 'C:\\private.md', '\\\\host\\file.md', '', 'a\0b'])(
-    'refuses paths outside the workspace: %s',
-    (path) => expect(mobileMarkdownFileLink(params, path)).toBeNull()
+  it.each([
+    '../../private.md',
+    '/private.md',
+    '~/private.md',
+    'C:\\private.md',
+    'C:private.md',
+    '\\\\host\\file.md',
+    '',
+    'a\0b'
+  ])('refuses paths outside the workspace: %s', (path) =>
+    expect(mobileMarkdownFileLink(params, path)).toBeNull()
   )
 
   it('does not reuse terminal artifact grants for another file', () => {

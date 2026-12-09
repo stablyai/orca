@@ -8,6 +8,8 @@ const WELL_KNOWN_LABELS: Record<string, string> = {
   codex: 'Codex',
   qoder: 'Qoder CLI',
   qodercli: 'Qoder CLI',
+  'qoder-cn': 'Qoder CLI China',
+  qoderclicn: 'Qoder CLI China',
   gemini: 'Gemini',
   antigravity: 'Antigravity',
   amp: 'Amp',

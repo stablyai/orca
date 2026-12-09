@@ -189,9 +189,14 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
     adoptedStablePane: boolean
   ): RuntimeTerminalCreate {
     if (opts.startupFollowup && !adoptedStablePane) {
+      const onFailed = opts.startupFollowup.onFailed
       void this.deliverStartupFollowup(terminal.handle, opts.startupFollowup, {
         terminalCreation: terminal,
         ...(opts.signal ? { signal: opts.signal } : {})
+      }).then((delivered) => {
+        if (!delivered) {
+          onFailed?.()
+        }
       })
     }
     return terminal
@@ -212,6 +217,8 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
       surfaceOwner?: false
       /** Its caller gave up: no terminal spawns and no prompt is delivered after this aborts. */
       signal?: AbortSignal
+      /** Reports whether `prompt` rode the launch line; when given, the caller delivers an uncarried prompt. */
+      onStartupPromptCarry?: (carried: boolean) => void
     },
     resolvedTarget?: { worktree: ResolvedWorktree; repo: Repo; folderWorkspace?: FolderWorkspace }
   ): Promise<RuntimeTerminalCreate> {
@@ -235,7 +242,14 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
         ...(opts.agentArgs !== undefined ? { agentArgs: opts.agentArgs } : {}),
         ...(opts.sessionOptions !== undefined ? { sessionOptions: opts.sessionOptions } : {}),
         ...(opts.extraAgentArgs !== undefined ? { extraAgentArgs: opts.extraAgentArgs } : {}),
-        ...(prompt && commandPrompt ? { startupPrompt: prompt } : {}),
+        ...(prompt && commandPrompt
+          ? {
+              startupPrompt: prompt,
+              ...(opts.onStartupPromptCarry
+                ? { onStartupPromptCarry: opts.onStartupPromptCarry }
+                : {})
+            }
+          : {}),
         startupPromptCarry: 'force-line',
         startupPromptDelivery: 'auto-submit',
         ...(opts.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {}),

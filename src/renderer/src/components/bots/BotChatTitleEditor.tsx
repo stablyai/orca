@@ -16,6 +16,7 @@ export function BotChatTitleEditor({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const [initialTitle] = useState(title)
   const [value, setValue] = useState(title)
   const doneRef = useRef(false)
   const finish = (save: boolean): void => {
@@ -23,7 +24,7 @@ export function BotChatTitleEditor({
       return
     }
     doneRef.current = true
-    const next = save ? botChatRenameCommit(title, value) : null
+    const next = save ? botChatRenameCommit(initialTitle, value) : null
     if (next) {
       void onSave(next)
     }
@@ -42,6 +43,8 @@ export function BotChatTitleEditor({
         onClick={(event) => event.stopPropagation()}
         onDoubleClick={(event) => event.stopPropagation()}
         onPointerDown={(event) => event.stopPropagation()}
+        // Keeps the native text menu (paste) and stops the row's menu from taking focus.
+        onContextMenu={(event) => event.stopPropagation()}
         onKeyDown={(event) => {
           event.stopPropagation()
           if (isImeCompositionKeyDown(event)) {

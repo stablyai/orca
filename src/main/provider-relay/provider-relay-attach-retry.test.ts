@@ -14,6 +14,7 @@ import type {
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import { RELAY_ATTACH_ATTEMPTS } from './provider-relay-attach-retry'
 import { ProviderRelayChannel, type ProviderRelaySink } from './provider-relay-channel'
+import { RelayedProviderChild } from './relayed-provider-child'
 
 const RELAY = 'relay-1'
 const POLICY: ProviderRelayDetachPolicy = { idleStopMs: null, markers: [] }
@@ -40,6 +41,7 @@ const timedOut: Answer = { error: new DaemonRequestTimeoutError('Request relayAt
 
 function harness(answers: Answer[], paused?: () => boolean) {
   let emit: (event: unknown) => void = () => {}
+  let closed: (explicit: boolean) => void = () => {}
   const ids: string[] = []
   // Runs as each attach is sent, before its answer: what the daemon wrote meanwhile.
   const onSent: ((id: string) => void)[] = []
@@ -51,8 +53,14 @@ function harness(answers: Answer[], paused?: () => boolean) {
       emit = listener
       return () => {}
     },
-    onConnectionClosed: () => () => {},
-    request: async (_type: string, payload: { attachmentId: string }) => {
+    onConnectionClosed: (listener: (explicit: boolean) => void) => {
+      closed = listener
+      return () => {}
+    },
+    request: async (type: string, payload: { attachmentId: string }) => {
+      if (type !== 'relayAttach') {
+        return {}
+      }
       ids.push(payload.attachmentId)
       onSent[ids.length - 1]?.(payload.attachmentId)
       const answer = answers[ids.length - 1]
@@ -79,7 +87,7 @@ function harness(answers: Answer[], paused?: () => boolean) {
   channel.bind(RELAY, sink)
   const send = (event: string, payload: Record<string, unknown>): void =>
     emit({ type: 'event', event, sessionId: RELAY, payload })
-  return { channel, ids, onSent, seen, send }
+  return { channel, ids, onSent, seen, send, dropStream: () => closed(false) }
 }
 
 describe('bounded same-host reattach', () => {
@@ -254,5 +262,69 @@ describe('bounded same-host reattach', () => {
     await outcome
 
     expect(seen).toEqual([])
+  })
+
+  it('a quit during the retry still delivers a removed relay’s real exit instead of losing it', async () => {
+    const notFound: Answer = { error: new Error('Relay not found') }
+    let quitting = false
+    const { channel, ids, onSent, seen, send } = harness([echoed, timedOut, notFound])
+    await channel.attach(RELAY, 0, POLICY)
+    onSent[2] = () => {
+      quitting = true
+      send('relayExit', { ...EXIT, code: 3, attachmentId: ids[1] })
+    }
+    const reattaching = channel.reattach(
+      RELAY,
+      () => 6,
+      () => POLICY,
+      () => true,
+      () => quitting
+    )
+    await vi.runAllTimersAsync()
+
+    await expect(reattaching).resolves.toBeNull()
+    expect(seen).toEqual(['exit:3'])
+  })
+
+  it('a quit during the backoff sends no further attach', async () => {
+    let quitting = false
+    const { channel, ids } = harness([echoed, timedOut, echoed])
+    await channel.attach(RELAY, 0, POLICY)
+    const reattaching = channel.reattach(
+      RELAY,
+      () => 6,
+      () => POLICY,
+      () => true,
+      () => quitting
+    )
+    await vi.advanceTimersByTimeAsync(0)
+    quitting = true
+    await vi.runAllTimersAsync()
+
+    await expect(reattaching).resolves.toBeNull()
+    expect(ids).toHaveLength(2)
+  })
+
+  it('a child that quits during the retry ends with the removed relay’s real exit, not as lost', async () => {
+    const notFound: Answer = { error: new Error('Relay not found') }
+    let quitting = false
+    const { channel, ids, onSent, send, dropStream } = harness([echoed, timedOut, notFound])
+    const child = new RelayedProviderChild({
+      channel,
+      relayId: RELAY,
+      pid: 42,
+      policy: () => POLICY,
+      quitting: () => quitting
+    })
+    await child.start(0)
+    onSent[2] = () => {
+      quitting = true
+      send('relayExit', { ...EXIT, code: 3, attachmentId: ids[1] })
+    }
+    dropStream()
+    await vi.runAllTimersAsync()
+
+    expect(child.exited).toMatchObject({ code: 3, signal: null })
+    expect(child.outcomeLost).toBeUndefined()
   })
 })
