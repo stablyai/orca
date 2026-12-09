@@ -11,7 +11,7 @@ import { useNativeChatComposerRecall } from '../drafts/use-native-chat-composer-
 import { useNativeChatLaunchDraftAdoption } from '../drafts/use-native-chat-launch-draft-adoption'
 import { useNativeChatComposerMentions } from '../native-chat-composer-room'
 import { NativeChatComposerRoomProvider } from '../NativeChatComposerRoomProvider'
-import { NativeChatComposerDetails } from './controls/NativeChatComposerDetails'
+import { composerWorkspaceFooter } from './NativeChatComposerWorkspaceFooter'
 import { NativeChatComposerField } from './editor/NativeChatComposerField'
 import { useNativeChatComposerAttachments } from '../attachments/chips/use-native-chat-composer-attachments'
 import { nativeChatComposerSendState } from './submit/native-chat-composer-send-state'
@@ -37,8 +37,8 @@ type ComposerHandle = C.NativeChatComposerHandle
 
 /** Send through the chat’s structured transport or verified PTY route, with agent-aware autocomplete and image handling. */
 export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatComposerProps>(
-  function NativeChatComposerPane(
-    {
+  function NativeChatComposerPane(props: C.NativeChatComposerProps, ref): React.JSX.Element {
+    const {
       terminalTabId,
       room,
       editSession,
@@ -68,9 +68,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       notices: chatNotices,
       workspacePending: pending = false,
       launchPrompt
-    },
-    ref
-  ): React.JSX.Element {
+    } = props
     // Own drafts and attachments by pane/conversation so reconnect PTY replacement and UI mode changes cannot discard unsent input.
     const imeEnterGesture = useImeEnterGestureOwnership()
     const { draft, setDraft, flushDraftAppends } = useNativeChatDraft(
@@ -208,7 +206,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       setNotice
     })
 
-    const dictation = useNativeChatDictation(textareaRef, disabled, root)
+    const dictation = useNativeChatDictation(textareaRef, disabled, root, draftScopeKey)
     // What option commands and PTY sends share to reach, and read, the agent's input line.
     const ptyCommandTarget = {
       agent,
@@ -279,7 +277,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       setCaret
     })
 
-    const { sendHeld, ...sendButton } = nativeChatComposerSendState({
+    const { sendHeld: _sendHeld, ...sendButton } = nativeChatComposerSendState({
       agent,
       draft,
       messageDelivery: submission.messageDelivery,
@@ -297,7 +295,6 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       sideChatOpening: !pending && !launchPrompt && sideChatOpening(draft),
       sideChatSent: !pending && !launchPrompt && sideChatSent(draft)
     })
-
     const { send, chooseEditItem, fieldOverrides, dispatchPickerCommand } =
       useNativeChatComposerEditSession({
         editSession,
@@ -307,7 +304,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
         draftScopeKey,
         agent,
         disabled,
-        sendHeld,
+        sendHeld: _sendHeld,
         ...picker,
         structuredTransport,
         sendStructured,
@@ -315,7 +312,6 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
         setNotice,
         submission: { ...submission, goalActive: goalMode.active }
       })
-
     const interrupt = useNativeChatComposerInterrupt({
       inert: inputOwnedByCard,
       cancelPendingSends,
@@ -340,17 +336,16 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       dismissPicker: dismiss,
       interrupt: editSession?.cancel ?? (escapeStops ? interrupt : undefined),
       send,
-      hasAttachments: imageAttachments.length > 0 || dictation.isDictatingComposer,
+      hasAttachments: imageAttachments.length > 0,
+      isDictating: dictation.isDictatingComposer,
       ...(!editSession && steerHead ? { steerHead } : {}),
       chordSteersHead: sendButton.chordSteersHead,
       setActiveSuggestion: picker.navigateSuggestion,
       setDraft,
       setCaret
     })
-
     const pickerOpen = mentions.autocomplete.mode !== 'none'
     const steerChord = useNativeChatSteerChordPreview(root, sendButton, steerHead, send, pickerOpen)
-
     const draftEvents = useNativeChatDraftEvents({
       draft,
       setDraft,
@@ -361,9 +356,6 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       flushPendingAttachments: attachments.flushPendingAttachments
     })
 
-    const workspace = { terminalTabId, structuredTransport, isWorking }
-    const workspaceFooter =
-      editSession || launchPrompt ? undefined : <NativeChatComposerDetails {...workspace} />
     return (
       <div ref={root} data-native-chat-composer-scope={draftScopeKey}>
         <NativeChatComposerRoomProvider mentions={mentions}>
@@ -413,7 +405,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             harnessSwitch={structuredTransport?.harnessSwitch ?? null}
             agent={agent}
             launchPrompt={launchPrompt}
-            workspaceFooter={workspaceFooter}
+            workspaceFooter={composerWorkspaceFooter(props)}
             {...fieldOverrides}
           />
         </NativeChatComposerRoomProvider>

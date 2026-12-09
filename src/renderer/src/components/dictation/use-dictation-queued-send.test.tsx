@@ -22,6 +22,7 @@ function setupQueuedSend() {
   }
   const sent = vi.fn<(text: string) => void>()
   const root = { current: document.createElement('div') }
+  root.current.dataset.nativeChatComposerScope = 'session-a'
   const sessionRef: RefObject<DictationSession> = {
     current: { phase: 'listening', run: 1, sessionId: 'session', heardFinalText: false }
   }
@@ -50,6 +51,7 @@ function setupQueuedSend() {
   const target = {
     kind: 'composer' as const,
     root: root.current,
+    draftScope: 'session-a',
     insert: (text: string) => {
       draft = text
       listeners.forEach((listener) => listener())
@@ -69,6 +71,13 @@ function setupQueuedSend() {
     draft: (): string => draft
   }
 }
+
+it('does not queue a send after the same root switches to another draft scope', () => {
+  const { send, target, sent } = setupQueuedSend()
+  target.root.dataset.nativeChatComposerScope = 'session-b'
+  act(() => send())
+  expect(sent.mock.calls).toEqual([['']])
+})
 
 it('sends once the words land even when the chat was hidden after Enter', async () => {
   const { rerender, app, send, release, deliver, target, sent } = setupQueuedSend()

@@ -17,6 +17,11 @@ import {
 import { focusedBrowserPageId } from '@/app-shell/chrome/resolve-zoom-target'
 import { BROWSER_KEYBOARD_PROXY_SELECTOR } from '@/lib/text-input/focus/editable-target'
 
+export {
+  isLiveDictationComposerTarget,
+  setLiveDictationComposerTarget
+} from './dictation-composer-target'
+
 /** Each returns whether the text landed. */
 type ComposerInsert = (text: string) => boolean
 type TerminalInput = {
@@ -26,7 +31,7 @@ type TerminalInput = {
 }
 
 export type DictationInsertionTarget =
-  | { kind: 'composer'; insert: ComposerInsert; root: HTMLElement }
+  | { kind: 'composer'; insert: ComposerInsert; root: HTMLElement; draftScope?: string | null }
   | { kind: 'terminal'; tabId: string; paneId: number; pane: HTMLElement }
   | { kind: 'browser'; browserPageId: string }
   | { kind: 'text'; element: HTMLInputElement | HTMLTextAreaElement }
@@ -34,17 +39,6 @@ export type DictationInsertionTarget =
 
 const composerTargets = new WeakMap<HTMLElement, ComposerInsert>()
 const terminalTargets = new Map<string, TerminalInput>()
-
-/** The composer the live dictation run inserts into, so only it queues the send. */
-let liveComposerTarget: HTMLElement | null = null
-
-export function setLiveDictationComposerTarget(root: HTMLElement | null): void {
-  liveComposerTarget = root
-}
-
-export function isLiveDictationComposerTarget(root: HTMLElement | null): boolean {
-  return root !== null && liveComposerTarget === root
-}
 
 type DictationInputOwner = {
   focusInput: () => void
@@ -132,7 +126,12 @@ function readFocusedInsertionTarget(): DictationInsertionTarget | null {
   for (let root: Element | null = activeElement; root; root = root.parentElement) {
     const insert = root instanceof HTMLElement ? composerTargets.get(root) : undefined
     if (insert && root instanceof HTMLElement) {
-      return { kind: 'composer', insert, root }
+      return {
+        kind: 'composer',
+        insert,
+        root,
+        draftScope: root.dataset.nativeChatComposerScope ?? null
+      }
     }
   }
 

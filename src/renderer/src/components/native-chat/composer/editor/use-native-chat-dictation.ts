@@ -7,7 +7,8 @@ import { isLiveDictationComposerTarget } from '../../../dictation/dictation-inse
 export function useNativeChatDictation(
   textareaRef: RefObject<NativeChatComposerInput | null>,
   disabled: boolean,
-  root?: RefObject<HTMLElement | null>
+  root?: RefObject<HTMLElement | null>,
+  draftScopeKey?: string
 ): {
   dictationDisabled: boolean
   isDictating: boolean
@@ -26,7 +27,12 @@ export function useNativeChatDictation(
     dictationState === 'starting' ||
     dictationState === 'listening' ||
     dictationState === 'stopping'
-  const isDictatingComposer = isDictating && isLiveDictationComposerTarget(root?.current ?? null)
+  const composer = root?.current ?? null
+  const isDictatingComposer =
+    isDictating &&
+    isLiveDictationComposerTarget(composer) &&
+    (draftScopeKey === undefined ||
+      draftScopeKey === (composer?.dataset.nativeChatComposerScope ?? null))
   const dictationDisabled = !isDictating && (disabled || voiceSettings?.enabled !== true)
   const focusForDictation = useCallback(() => textareaRef.current?.focus(), [textareaRef])
   const toggleDictation = useCallback(() => {
