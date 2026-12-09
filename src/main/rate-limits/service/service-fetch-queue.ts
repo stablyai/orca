@@ -26,14 +26,13 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     }
     const startedAt = options?.startedAt ?? Date.now()
     this.pollScheduler.markRegularPoll(startedAt)
-    if (options?.force) {
-      for (const provider of ['claude', 'codex', 'grok', 'antigravity'] as const) {
-        if (
-          this.state[provider]?.status === 'error' &&
-          this.lastActiveFailureRetryAtByProvider[provider] > 0
-        ) {
-          this.lastActiveFailureRetryAtByProvider[provider] = startedAt
-        }
+    for (const provider of ['claude', 'codex', 'kimi', 'grok', 'antigravity'] as const) {
+      if (
+        this.state[provider]?.status === 'error' &&
+        (options?.force || !this.shouldSkipAutomatedFetch(provider, this.state[provider])) &&
+        this.lastActiveFailureRetryAtByProvider[provider] > 0
+      ) {
+        this.lastActiveFailureRetryAtByProvider[provider] = startedAt
       }
     }
     // Only user-forced refreshes bypass Retry-After.
