@@ -7,15 +7,22 @@ import { openFileExplorerHtmlPreviewDrops } from './file-explorer-html-preview-o
 
 const browser = vi.hoisted(() => ({
   outcome: { status: 'superseded' } as { status: string },
+  canShow: true,
+  ownerMatches: true,
   openFileInBrowserTab: vi.fn()
 }))
 
 vi.mock('@/lib/browser/documents/file-preview', () => ({
-  canShowWorkspaceFileBrowserAction: () => true,
+  canShowWorkspaceFileBrowserAction: () => browser.canShow,
   openFileInBrowserTab: browser.openFileInBrowserTab
 }))
 vi.mock('../navigation/file-explorer-operation-owner', () => ({
-  requireMatchingFileExplorerOperationRoute: () => ({ target: { kind: 'local' } }),
+  requireMatchingFileExplorerOperationRoute: () => {
+    if (!browser.ownerMatches) {
+      throw new Error('owner changed')
+    }
+    return { target: { kind: 'local' } }
+  },
   getFileExplorerOwnerUnresolvedMessage: () => 'unresolved'
 }))
 vi.mock('@/runtime/rpc/targets/runtime-client-target', () => ({
@@ -81,6 +88,8 @@ function openedGroupId(): string | undefined {
 beforeEach(() => {
   splitPanes('g1')
   browser.outcome = { status: 'superseded' }
+  browser.canShow = true
+  browser.ownerMatches = true
   browser.openFileInBrowserTab.mockImplementation(
     (params: { onLinkOutcome?: (outcome: BrowserOpenOutcome) => void }) => {
       params.onLinkOutcome?.(browser.outcome as BrowserOpenOutcome)
@@ -140,5 +149,44 @@ describe('activateFileExplorerNode for HTML files', () => {
       expect.objectContaining({ filePath: '/repo/report.htm', mode: 'edit' }),
       expect.objectContaining({ preview: true })
     )
+  })
+
+  it('opens the source when this workspace cannot show a page', async () => {
+    setHtmlDefaultView('preview')
+    browser.canShow = false
+    expect(await click(fileNode('report.html'))).toHaveBeenCalledTimes(1)
+    expect(browser.openFileInBrowserTab).not.toHaveBeenCalled()
+  })
+
+  it('opens nothing when the row owner no longer matches the workspace', async () => {
+    setHtmlDefaultView('preview')
+    browser.ownerMatches = false
+    expect(await click(fileNode('report.html'))).not.toHaveBeenCalled()
+    expect(browser.openFileInBrowserTab).not.toHaveBeenCalled()
+  })
+
+  it('opens the page straight into a focused pane that has no active tab', async () => {
+    setHtmlDefaultView('preview')
+    useAppStore.setState({
+      groupsByWorktree: { 'wt-1': [{ id: 'g3', worktreeId: 'wt-1', tabOrder: [] }] },
+      activeGroupIdByWorktree: { 'wt-1': 'g3' }
+    } as never)
+    await click(fileNode('report.html'))
+    const params = browser.openFileInBrowserTab.mock.calls.at(-1)?.[0]
+    expect(params).toMatchObject({ filePath: '/repo/report.html', targetGroupId: 'g3' })
+    expect(params?.linkContext).toBeUndefined()
+  })
+
+  it('opens the source when opening the page throws', async () => {
+    setHtmlDefaultView('preview')
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    browser.openFileInBrowserTab.mockImplementation(() => {
+      throw new Error('boom')
+    })
+    expect(await click(fileNode('report.html'))).toHaveBeenCalledWith(
+      expect.objectContaining({ filePath: '/repo/report.html', mode: 'edit' }),
+      expect.anything()
+    )
+    consoleError.mockRestore()
   })
 })

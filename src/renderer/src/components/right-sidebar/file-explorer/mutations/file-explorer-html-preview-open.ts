@@ -34,29 +34,34 @@ export function openFileExplorerHtmlPreview(
   const linkIntent = captureLinkOpenIntent(state, worktreeId, group?.activeTabId, {
     explicitSourceGroup: true
   })
-  if (!linkIntent) {
-    // An empty pane has no tab to anchor a link to; open the page into it directly.
-    const plan = openFileInBrowserTab({
-      filePath,
-      worktreeId,
-      ...(group ? { targetGroupId: group.id } : {})
-    })
-    if (plan.status === 'unsupported') {
-      openSource()
-    }
-    return true
-  }
-  openFileInBrowserTab({
-    filePath,
-    worktreeId,
-    linkContext: { linkIntent, isCurrentRequest: beginLinkOpenRequest() },
-    onLinkOutcome: (outcome) => {
-      // A click must still show the file; fall back to source when no page could open.
-      if (outcome.status !== 'opened' && outcome.status !== 'superseded') {
+  try {
+    if (!linkIntent) {
+      // An empty pane has no tab to anchor a link to; open the page into it directly.
+      const plan = openFileInBrowserTab({
+        filePath,
+        worktreeId,
+        ...(group ? { targetGroupId: group.id } : {})
+      })
+      if (plan.status === 'unsupported') {
         openSource()
       }
+      return true
     }
-  })
+    openFileInBrowserTab({
+      filePath,
+      worktreeId,
+      linkContext: { linkIntent, isCurrentRequest: beginLinkOpenRequest() },
+      onLinkOutcome: (outcome) => {
+        // A click must still show the file; fall back to source when no page could open.
+        if (outcome.status !== 'opened' && outcome.status !== 'superseded') {
+          openSource()
+        }
+      }
+    })
+  } catch (error) {
+    console.error('Opening the HTML preview failed; opening the source instead', error)
+    openSource()
+  }
   return true
 }
 
