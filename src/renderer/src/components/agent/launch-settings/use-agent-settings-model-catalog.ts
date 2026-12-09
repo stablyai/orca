@@ -15,7 +15,12 @@ import {
 } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
 import { subscribeHostAgentLaunchSettings } from '@/runtime/agent-launch-settings/agent-launch-settings-transport'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
-import { structuredAgentSessionHostKey } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
+import {
+  structuredAgentSessionHostKey,
+  useStructuredAgentSessionHostCapabilityState
+} from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
+import { AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { usesModelSpecificAcpEfforts } from '../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { useAppStore } from '@/store'
 import {
   agentPickerListsCliModels,
@@ -28,7 +33,8 @@ const SETTINGS_LAUNCH = { newLaunch: true, seedsModel: true }
 /** The host's account models for a Settings default. `usesSeedModels` says the release's list stands in. */
 export function useAgentSettingsModelCatalog(
   agent: TuiAgent,
-  target: RuntimeClientTarget | null
+  target: RuntimeClientTarget | null,
+  selectedModel?: string
 ): { catalog: AgentSessionModelCatalogResult | undefined; usesSeedModels: boolean } {
   const key = target ? `${structuredAgentSessionHostKey(target)}\u0000${agent}` : null
   // Same array until one changes: a new account or command lists different models.
@@ -53,6 +59,12 @@ export function useAgentSettingsModelCatalog(
         : undefined,
     [environmentId]
   )
+  const canDiscoverEfforts =
+    useStructuredAgentSessionHostCapabilityState(
+      usesModelSpecificAcpEfforts(agent) ? target : null,
+      AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY
+    ) === 'supported'
+  const demandedModel = canDiscoverEfforts ? selectedModel : undefined
   const [answer, setAnswer] = useState<{
     key: string
     accountSettings: readonly unknown[]
@@ -84,7 +96,11 @@ export function useAgentSettingsModelCatalog(
         : callStructuredAgentSession<AgentSessionModelCatalogResult>(
             readTarget,
             'agentSession.modelCatalog',
-            wait ? { agent, waitForListing: true } : { agent }
+            {
+              agent,
+              ...(demandedModel ? { selectedModel: demandedModel } : {}),
+              ...(wait ? { waitForListing: true } : {})
+            }
           )
     const read = (wait: boolean): void => {
       void fetchCatalog(wait)
@@ -108,7 +124,7 @@ export function useAgentSettingsModelCatalog(
     return () => {
       stale = true
     }
-  }, [agent, key, environmentId, isLocal, accountSettings, generation, hostRevision])
+  }, [agent, key, environmentId, isLocal, accountSettings, generation, hostRevision, demandedModel])
   const settled =
     answer?.key === key &&
     answer.accountSettings === accountSettings &&
