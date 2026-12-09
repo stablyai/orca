@@ -12,6 +12,7 @@ import type {
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { readWorkerPresence } from '../../orchestration/db/worker-presence/worker-presence-store'
 import { TerminalWorkerTurnStops } from '../../orchestration/workers/turn-stops/terminal-worker-turn-stops'
+import { unrefTimer } from '../../construction/orca-runtime-terminal-worker-restart-resume'
 import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
 import {
   createAntigravityAutomaticTerminalAdapter,
@@ -119,6 +120,7 @@ function makeClaudeHarness(options?: {
   cooldowns?: Record<string, number>
   cannotFollow?: boolean
   followup?: { deliver: (handle: string) => Promise<boolean>; adopted?: boolean }
+  laterPaneRestart?: Promise<void>
   switchImpl?: (
     cuts: readonly AutomaticAccountSwitchCut[]
   ) => Promise<AutomaticAccountSwitchResult | undefined>
@@ -136,6 +138,7 @@ function makeClaudeHarness(options?: {
   }
   let currentPane = pane
   let currentPaneAccount = paneAccount
+  const laterPane = { ...pane, paneKey: 'tab-2:leaf-2', pty: makePty('pty-2'), session: null }
   const snapshotReads = vi.fn(() => ({
     accounts: [],
     activeAccountId: hostAccount,
@@ -161,6 +164,10 @@ function makeClaudeHarness(options?: {
     phaseOf: () => 'done',
     restartRefusalBeforeStop: () => null,
     restartAgentPaneInPlace: async (ptyId, s) => {
+      if (ptyId === laterPane.pty.ptyId && options?.laterPaneRestart) {
+        await options.laterPaneRestart
+        return { ok: false, reason: 'busy' }
+      }
       restarted.push({ ptyId, followupPrompt: s.followupPrompt })
       const nextPtyId = `${ptyId}-next`
       currentPane = { ...currentPane, pty: makePty(nextPtyId) }
@@ -191,7 +198,7 @@ function makeClaudeHarness(options?: {
   const hostAccountSpy = vi.fn(() => hostAccount)
   const terminalAdapter = {
     ...realClaude,
-    panes: async () => [currentPane],
+    panes: async () => (options?.laterPaneRestart ? [currentPane, laterPane] : [currentPane]),
     paneForKey: (key: string) => (key === PANE_KEY ? currentPane : null),
     paneAccount: paneAccountSpy,
     hostAccount: hostAccountSpy,
@@ -249,25 +256,41 @@ function makeClaudeHarness(options?: {
 }
 
 describe('TerminalUsageLimit', () => {
-  it.each(['refused', 'timed out', 'adopted', 'accepted'] as const)(
-    'reports the original worker stop only when the follow-up is not accepted (%s)',
+  it.each([
+    'refused',
+    'timed out',
+    'adopted',
+    'accepted',
+    'disabled',
+    'accepted during a queued move',
+    'refused after a new turn'
+  ] as const)(
+    'reports the original worker stop when continuation fails before a new turn (%s)',
     async (delivery) => {
       vi.useFakeTimers()
       const db = new OrchestrationDb(':memory:')
       try {
         const row = makeRow()
         const continuations: string[] = []
+        const laterPane =
+          delivery === 'accepted during a queued move' ? Promise.withResolvers<void>() : null
+        const heldRefusal =
+          delivery === 'refused after a new turn' ? Promise.withResolvers<boolean>() : null
+        const accepts = delivery === 'accepted' || laterPane !== null
+        let replacementRow: AgentStatusIpcPayload | null = null
         const h = makeClaudeHarness({
           row,
+          continuesAfterLimit: delivery !== 'disabled',
+          laterPaneRestart: laterPane?.promise,
           followup: {
             adopted: delivery === 'adopted',
             deliver: (handle) => {
-              if (delivery === 'accepted') {
+              if (accepts) {
                 continuations.push(handle)
               }
               return delivery === 'timed out'
                 ? new Promise<boolean>(() => {})
-                : Promise.resolve(delivery === 'accepted')
+                : (heldRefusal?.promise ?? Promise.resolve(accepts))
             }
           }
         })
@@ -298,16 +321,11 @@ describe('TerminalUsageLimit', () => {
           getDb: () => db,
           getHandle: h.currentPtyId,
           getProcessIncarnation: (handle) => `incarnation:${handle}`,
-          readHookRow: () => (h.currentPtyId() === PTY_ID ? row : null),
+          readHookRow: () => (h.currentPtyId() === PTY_ID ? row : replacementRow),
           awaitLimitSwitch: (key, startedAt) => h.trigger.awaitLimitSwitch(key, startedAt),
           classifyLimit: (status, now) => h.trigger.classifyLimit(status, now),
-          readScreen: async () => {
-            throw new Error('The replacement has no original stop screen')
-          },
-          setTimer: (runTimer, ms) => {
-            const timer = setTimeout(runTimer, ms)
-            return { cancel: () => clearTimeout(timer) }
-          },
+          readScreen: vi.fn().mockRejectedValue(new Error('No original stop screen')),
+          setTimer: unrefTimer,
           takeOpenApproval: async () => null,
           markApprovalReported: () => {},
           isWaitingForMail: () => false,
@@ -324,14 +342,23 @@ describe('TerminalUsageLimit', () => {
           expect(reports()).toHaveLength(0)
           await vi.advanceTimersByTimeAsync(1)
         }
-        expect(await outcome).toEqual({ outcome: 'moved', continued: delivery === 'accepted' })
+        if (laterPane) {
+          await vi.advanceTimersByTimeAsync(90_001)
+          expect(await h.paneMover.followupAccepted('pty-1-next')).toBe(false)
+          laterPane.resolve()
+        }
+        if (heldRefusal) {
+          await vi.advanceTimersByTimeAsync(0)
+          replacementRow = makeRow({ state: 'working', stateStartedAt: NOW, turnStartedAt: NOW })
+          heldRefusal.resolve(false)
+        }
+        expect(await outcome).toEqual({ outcome: 'moved', continued: accepts })
         await vi.advanceTimersByTimeAsync(0)
-        expect(reports()).toHaveLength(delivery === 'accepted' ? 0 : 1)
-        expect(continuations).toEqual(delivery === 'accepted' ? ['pty-1-next'] : [])
-        if (delivery !== 'accepted') {
-          expect(JSON.parse(reports()[0]!.payload ?? '{}')).toMatchObject({
-            failureKind: 'usageLimitReached'
-          })
+        expect(continuations).toEqual(accepts ? ['pty-1-next'] : [])
+        const reportExpected = !accepts && !heldRefusal
+        const failures = reports().map(({ payload }) => JSON.parse(payload ?? '{}').failureKind)
+        expect(failures).toEqual(reportExpected ? ['usageLimitReached'] : [])
+        if (reportExpected) {
           expect(readWorkerPresence(db, dispatch.id)?.fence).toBe(
             `incarnation:${PTY_ID}:${row.stateStartedAt}`
           )
@@ -403,25 +430,6 @@ describe('TerminalUsageLimit', () => {
     ssh.trigger.observe(movedToDone({ workspace: { worktreeId: 'wt-1', sshHostId: 'ssh:box' } }))
     await flush()
     expect(ssh.switchSpy).not.toHaveBeenCalled()
-  })
-
-  it('switches, resumes with continue prompt (or none when off), and resolves moved silently', async () => {
-    const h = makeClaudeHarness({ continuesAfterLimit: true })
-    h.trigger.observe(movedToDone())
-    const moved = { outcome: 'moved', continued: true }
-    expect(await h.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)).toEqual(moved)
-    expect(h.switchSpy).toHaveBeenCalledTimes(1)
-    expect(h.restarted).toEqual([
-      { ptyId: PTY_ID, followupPrompt: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }
-    ])
-
-    const off = makeClaudeHarness({ continuesAfterLimit: false })
-    off.trigger.observe(movedToDone())
-    expect(await off.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)).toEqual({
-      outcome: 'moved',
-      continued: false
-    })
-    expect(off.restarted).toEqual([{ ptyId: PTY_ID, followupPrompt: undefined }])
   })
 
   it('returns unmoved reason on skip and switches without restarting Agent Teams', async () => {

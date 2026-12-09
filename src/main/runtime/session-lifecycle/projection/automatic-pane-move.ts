@@ -38,10 +38,15 @@ export function isAgentPaneIdlePhase(phase: AgentPhase): boolean {
 
 export const TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS = 90_000
 
+type LimitedPaneMove = { followupAccepted?: Promise<boolean> }
+
 /** Moves a provider's idle local terminals off a spent account after a committed automatic switch. */
 export class AutomaticPaneMover {
   private readonly chains = new Map<AutomaticSwitchProvider, Promise<unknown>>()
-  private readonly notedLimitedByProvider = new Map<AutomaticSwitchProvider, Set<string>>()
+  private readonly notedLimitedByProvider = new Map<
+    AutomaticSwitchProvider,
+    Map<string, LimitedPaneMove>
+  >()
   private readonly followupAcceptedByPtyId = new Map<string, Promise<boolean>>()
   private readonly holders = new AutomaticPaneHolderStore()
   private readonly pendingSpentAccounts = new Map<
@@ -67,16 +72,24 @@ export class AutomaticPaneMover {
     this.holders.notePtyExited(ptyId)
   }
 
-  noteLimitedPane(provider: AutomaticSwitchProvider, paneKey: string): void {
-    const set = this.notedLimitedByProvider.get(provider) ?? new Set()
-    this.notedLimitedByProvider.set(provider, set)
-    set.add(paneKey)
+  noteLimitedPane(provider: AutomaticSwitchProvider, paneKey: string): LimitedPaneMove {
+    const noted = this.notedLimitedByProvider.get(provider) ?? new Map()
+    const move: LimitedPaneMove = {}
+    noted.set(paneKey, move)
+    this.notedLimitedByProvider.set(provider, noted)
+    return move
   }
 
-  unnoteLimitedPane(provider: AutomaticSwitchProvider, paneKey: string): void {
-    const set = this.notedLimitedByProvider.get(provider)
-    set?.delete(paneKey)
-    if (set?.size === 0) {
+  unnoteLimitedPane(
+    provider: AutomaticSwitchProvider,
+    paneKey: string,
+    move: LimitedPaneMove
+  ): void {
+    const noted = this.notedLimitedByProvider.get(provider)
+    if (noted?.get(paneKey) === move) {
+      noted.delete(paneKey)
+    }
+    if (noted?.size === 0) {
       this.notedLimitedByProvider.delete(provider)
     }
   }
@@ -207,16 +220,16 @@ export class AutomaticPaneMover {
       ) {
         continue
       }
-      const noted = this.notedLimitedByProvider.get(provider)
+      const limitMove = this.notedLimitedByProvider.get(provider)?.get(pane.paneKey)
       const moved = await this.restartPane(
         provider,
         terminal,
         pane,
         targetAccount,
-        Boolean(noted?.has(pane.paneKey))
+        limitMove !== undefined
       )
-      if (moved) {
-        noted?.delete(pane.paneKey)
+      if (moved && limitMove) {
+        this.unnoteLimitedPane(provider, pane.paneKey, limitMove)
       }
     }
     if (!superseded && terminal.hostAccount() === targetAccount) {
@@ -241,7 +254,8 @@ export class AutomaticPaneMover {
         continueAfterLimit && this.deps.continuesAfterUsageLimit?.() === true
           ? NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
           : undefined
-      if (!continueAfterLimit && !this.notedLimitedByProvider.get(provider)?.has(pane.paneKey)) {
+      const limitMove = this.notedLimitedByProvider.get(provider)?.get(pane.paneKey)
+      if (!continueAfterLimit && !limitMove) {
         await this.deps.beforeIdleMove?.(pane.paneKey)
       }
       const result = await this.deps.restartAgentPaneInPlace(
@@ -268,15 +282,14 @@ export class AutomaticPaneMover {
       }
       if (result.followupAccepted) {
         const { ptyId, followupAccepted } = result
-        this.followupAcceptedByPtyId.set(ptyId, followupAccepted)
-        // An immediate acceptance must survive the queued move pass before the limit handler reads it.
-        const afterPass = this.whenIdle(provider)
-        void withTimeout(
-          Promise.all([followupAccepted, afterPass]).then(() => undefined),
-          TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS,
-          undefined
-        ).then(() => {
-          if (this.followupAcceptedByPtyId.get(ptyId) === followupAccepted) {
+        const accepted = withTimeout(followupAccepted, TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS, false)
+        this.followupAcceptedByPtyId.set(ptyId, accepted)
+        // The stop still owns its result if a later pane delays the queued pass.
+        if (limitMove) {
+          limitMove.followupAccepted = accepted
+        }
+        void accepted.then(() => {
+          if (this.followupAcceptedByPtyId.get(ptyId) === accepted) {
             this.followupAcceptedByPtyId.delete(ptyId)
           }
         })

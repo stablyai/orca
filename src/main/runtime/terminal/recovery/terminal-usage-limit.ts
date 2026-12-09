@@ -171,6 +171,7 @@ export class TerminalUsageLimit {
     const onSpentAccount = () =>
       terminal.hostAccount() !== account &&
       isAccountSpent(adapter, account, this.deps.readCooldowns(adapter.provider), this.deps.now())
+    let limitMove: ReturnType<AutomaticPaneMover['noteLimitedPane']> | undefined
     const moveIfSpent = async (
       continueAfterLimit: boolean
     ): Promise<TerminalLimitSwitchOutcome> => {
@@ -182,15 +183,18 @@ export class TerminalUsageLimit {
         return UNMOVED
       }
       const ptyId = continueAfterLimit ? terminal.paneForKey?.(paneKey)?.pty.ptyId : undefined
-      const accepted = ptyId
-        ? await withTimeoutResult(mover.followupAccepted(ptyId), TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS)
+      const followup = continueAfterLimit
+        ? (limitMove?.followupAccepted ?? (ptyId ? mover.followupAccepted(ptyId) : null))
+        : null
+      const accepted = followup
+        ? await withTimeoutResult(followup, TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS)
         : null
       return { outcome: 'moved', continued: accepted?.ok === true && accepted.value }
     }
     if (limit === null) {
       return moveIfSpent(false)
     }
-    mover.noteLimitedPane(adapter.provider, paneKey)
+    limitMove = mover.noteLimitedPane(adapter.provider, paneKey)
     try {
       const turnEndedAt = row.mainAgent?.stateStartedAt ?? row.stateStartedAt
       const after = adapter.after()
@@ -278,7 +282,7 @@ export class TerminalUsageLimit {
       await mover.whenIdle(adapter.provider)
       return await moveIfSpent(true)
     } finally {
-      mover.unnoteLimitedPane(adapter.provider, paneKey)
+      mover.unnoteLimitedPane(adapter.provider, paneKey, limitMove)
     }
   }
 }

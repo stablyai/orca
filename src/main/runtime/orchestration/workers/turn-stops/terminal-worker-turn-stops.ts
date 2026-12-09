@@ -249,8 +249,14 @@ export class TerminalWorkerTurnStops {
   }
 
   private stillStopped(stop: PreparedStop, moved: boolean) {
-    const resolved =
-      moved || this.atRest(stop.paneKey, stop.row) ? this.resolve(stop.paneKey) : null
+    const current = this.deps.readHookRow(stop.paneKey)
+    // The new process can have a different idle row or no row, but a newer turn supersedes this stop.
+    const stopped = moved
+      ? current?.state !== 'working' && (current?.turnStartedAt ?? 0) <= stop.row.stateStartedAt
+      : current !== null &&
+        current.state !== 'working' &&
+        current.stateStartedAt === stop.row.stateStartedAt
+    const resolved = stopped ? this.resolve(stop.paneKey) : null
     return resolved && workerTurnStopDispatchId(resolved.target) === stop.dispatchId
       ? resolved
       : null
@@ -258,16 +264,6 @@ export class TerminalWorkerTurnStops {
 
   private incarnationOf(handle?: string): string | null {
     return handle ? (this.deps.getProcessIncarnation(handle) ?? handle) : null
-  }
-
-  /** Still on this stop: a resumed turn, or a lead whose children still work, has not stopped. */
-  private atRest(paneKey: string, row: AgentStatusIpcPayload): boolean {
-    const current = this.deps.readHookRow(paneKey)
-    return (
-      current !== null &&
-      current.state !== 'working' &&
-      current.stateStartedAt === row.stateStartedAt
-    )
   }
 
   private resolve(paneKey: string) {
