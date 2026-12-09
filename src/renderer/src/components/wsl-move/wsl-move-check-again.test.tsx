@@ -16,6 +16,7 @@ afterEach(cleanup)
 
 const ready = (repoIds: string[], refused: string[]): WslMovePreview => ({
   outcome: 'ready',
+  distro: 'Ubuntu',
   repoIds,
   folderWorkspaceIds: [],
   heldByHost: [],
