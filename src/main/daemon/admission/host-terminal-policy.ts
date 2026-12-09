@@ -227,7 +227,10 @@ export class HostTerminalPolicy {
     deadline = Date.now() + 2_000
   ): Promise<TerminalLimitStatus> {
     return withPolicyOperation(isCurrent, deadline, async (operation) => {
-      const systemPtyLimit = await operation.wait(() => this.system.read())
+      const [systemPtyLimit] = await Promise.all([
+        operation.wait(() => this.system.read()),
+        operation.wait(() => this.refresh())
+      ])
       return this.observedStatus(systemPtyLimit, daemonNonce)
     })
   }

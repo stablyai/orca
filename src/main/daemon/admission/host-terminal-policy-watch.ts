@@ -2,7 +2,7 @@ import { watch, type FSWatcher } from 'node:fs'
 import { basename, dirname } from 'node:path'
 
 const DEBOUNCE_MS = 100
-const FALLBACK_POLL_MS = 30_000
+const RECONCILE_POLL_MS = 60_000
 
 export type HostTerminalPolicyWatcher = {
   /** Re-attaches directly to the policy directory (e.g., after `save()` creates or recreates it). */
@@ -77,8 +77,7 @@ export function watchHostTerminalPolicy(
     debounceTimer.unref?.()
   }
 
-  const scheduleFallbackPoll = (): void => {
-    closeWatcher()
+  const scheduleReconcilePoll = (): void => {
     if (disposed || fallbackTimer !== undefined) {
       return
     }
@@ -89,10 +88,8 @@ export function watchHostTerminalPolicy(
       }
       attach(false)
       onChange()
-      if (watchedDir !== targetDir && !watcher) {
-        scheduleFallbackPoll()
-      }
-    }, FALLBACK_POLL_MS)
+      scheduleReconcilePoll()
+    }, RECONCILE_POLL_MS)
     fallbackTimer.unref?.()
   }
 
@@ -118,7 +115,8 @@ export function watchHostTerminalPolicy(
       })
       next.on('error', () => {
         if (watcher === next) {
-          scheduleFallbackPoll()
+          closeWatcher()
+          scheduleReconcilePoll()
         }
       })
       return next
@@ -150,17 +148,14 @@ export function watchHostTerminalPolicy(
         closeWatcher()
         watcher = next
         watchedDir = dir
-        if (fallbackTimer !== undefined) {
-          clearTimeout(fallbackTimer)
-          fallbackTimer = undefined
-        }
         return
       }
     }
-    scheduleFallbackPoll()
+    closeWatcher()
   }
 
   attach(false)
+  scheduleReconcilePoll()
 
   return {
     ensureDirectWatch(): void {
