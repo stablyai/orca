@@ -69,7 +69,7 @@ export function useRemoteBrowserPageNavigation({
   submitAddressBar: () => void
 } {
   const addBrowserHistoryEntry = useAppStore((state) => state.addBrowserHistoryEntry)
-  const lastFiledHistoryRef = useRef<string | null>(null)
+  const lastFiledHistoryRef = useRef<{ url: string; title: string } | null>(null)
   const navigationSequence = useRef(0)
 
   const applyRemoteTabMetadata = useCallback(
@@ -96,11 +96,18 @@ export function useRemoteBrowserPageNavigation({
         ...(tab.loadError !== undefined ? { loadError: tab.loadError } : {})
       })
       // File remote navigations in client suggestion history only when URL/title changes; post-input tab reads must not rewrite the store.
-      const filing = `${normalizeBrowserHistoryUrl(safeUrl)}\n${title}`
-      if (filing !== lastFiledHistoryRef.current) {
-        lastFiledHistoryRef.current = filing
-        // The host's icon belongs to this document only once the page already shows its URL.
-        addBrowserHistoryEntry(safeUrl, title, page?.url === safeUrl ? page.faviconUrl : undefined)
+      const filed = lastFiledHistoryRef.current
+      const url = normalizeBrowserHistoryUrl(safeUrl)
+      const urlChanged = filed?.url !== url
+      if (urlChanged || filed.title !== title) {
+        lastFiledHistoryRef.current = { url, title }
+        addBrowserHistoryEntry(
+          safeUrl,
+          title,
+          // The host's icon belongs to this document only once the page already shows its URL.
+          page?.url === safeUrl ? page.faviconUrl : undefined,
+          { bump: urlChanged }
+        )
       }
       setAddressBarValueFromPage(toDisplayUrl(safeUrl))
     },

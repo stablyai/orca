@@ -109,7 +109,7 @@ export type WslMoveRefusal = {
   /** User-facing, for `wsl_move_manifest_too_large`. */
   message?: string
   blockers?: WslMoveBlocker[]
-  /** User-facing, for `wsl_move_export_incomplete`. */
+  /** User-facing, for `wsl_move_export_incomplete`, and the workspaces `wsl_move_pause_failed` left awake. */
   reasons?: string[]
   detail?: string
   /** With `wsl_move_nothing_new`: the projects that can't move, and why. */

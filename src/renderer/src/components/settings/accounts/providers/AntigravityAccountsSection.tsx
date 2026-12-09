@@ -39,8 +39,7 @@ import {
 } from '@/lib/provider-accounts/antigravity-account-switch-toasts'
 import { useAgyLoginChange } from './use-agy-login-change'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
-import { AccountRenameDialog } from '../account-rename-dialog'
-import type { AccountsPanePaused } from '../account-pause-button'
+import type { AccountsPanePaused } from '../accounts-pane-types'
 import {
   reconcileAntigravityStateRenames,
   runAntigravityAccountRename,
@@ -300,24 +299,6 @@ export function AntigravityAccountsSection({
 
   return (
     <div id={ACCOUNTS_SECTION_IDS.antigravity} className="scroll-mt-6 space-y-6">
-      <AccountRenameDialog
-        target={
-          renameTarget
-            ? {
-                key: `antigravity:${renameTarget.id}`,
-                fallbackLabel:
-                  renameTarget.email ?? t('accounts.antigravity.saved', 'Saved Google account'),
-                displayName: renameTarget.displayName ?? null
-              }
-            : null
-        }
-        onClose={() => setRenameTarget(null)}
-        onSave={(displayName) => {
-          if (renameTarget) {
-            handleRename(renameTarget, displayName)
-          }
-        }}
-      />
       <SettingsGroup
         title={logoTitle(t('accounts.antigravity.title', 'Antigravity'))}
         description={description}
@@ -356,8 +337,17 @@ export function AntigravityAccountsSection({
               ? (ids) => void run('Reorder', ids)
               : undefined
           }
-          renamingAccountIds={renamingAccountIds}
-          onRename={setRenameTarget}
+          rename={{
+            editingId: renameTarget?.id ?? null,
+            pendingIds: renamingAccountIds,
+            start: setRenameTarget,
+            save: (account, displayName) => {
+              setRenameTarget((current) => (current?.id === account.id ? null : current))
+              handleRename(account, displayName)
+            },
+            cancel: (account) =>
+              setRenameTarget((current) => (current?.id === account.id ? null : current))
+          }}
           pause={chats ? pausedAccounts : undefined}
           {...(signInControls ? { signIn: signInControls } : {})}
         />

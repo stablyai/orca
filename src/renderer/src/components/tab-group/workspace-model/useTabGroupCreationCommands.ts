@@ -1,5 +1,6 @@
 import { toast } from 'sonner'
 import { useAppStore } from '../../../store/index'
+import { openNewTerminalTabInWorkspace } from '../../../store/terminals/tabs/creation/terminal-active-workspace-creation'
 import { focusTerminalTabSurface } from '../../terminal-pane/input/focus/focus-terminal-tab-surface'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { createWebRuntimeSessionBrowserTab } from '../../../runtime/browser/creation/web-runtime-browser-creation'
@@ -38,9 +39,6 @@ export function useTabGroupCreationCommands({
   )
   const openNewMarkdownInActiveWorkspace = useAppStore(
     (state) => state.openNewMarkdownInActiveWorkspace
-  )
-  const openNewTerminalTabInActiveWorkspace = useAppStore(
-    (state) => state.openNewTerminalTabInActiveWorkspace
   )
 
   return {
@@ -118,7 +116,7 @@ export function useTabGroupCreationCommands({
       await openNewMarkdownInActiveWorkspace(groupId)
     },
     newTerminalTab: () => {
-      void openNewTerminalTabInActiveWorkspace(groupId)
+      void openNewTerminalTabInWorkspace(useAppStore.getState, worktreeId, groupId)
     },
     newTerminalWithShell: (shellOverride: string) => {
       void (async () => {

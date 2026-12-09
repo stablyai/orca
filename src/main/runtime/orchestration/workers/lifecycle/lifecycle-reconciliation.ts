@@ -5,6 +5,7 @@ import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane
 import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
 import { readLifecycleRejectionMarker } from '../../db/lifecycle-rejection-marker'
 import { workerDoneRejectionReason } from './worker-done-resend'
+import { parseObjectPayload } from '../../../rpc/methods/orchestration/messaging/message-payload'
 
 // Pane break-out changes tab ids; unparseable legacy keys support exact equality only.
 function isSamePane(assigneePaneKey: string, senderPaneKey: string): boolean {
@@ -74,24 +75,6 @@ type LogFn = (msg: string) => void
 
 const noopLog: LogFn = () => {}
 
-function parseObjectPayload(msg: MessageRow, onInvalidJson: () => void): Record<string, unknown> {
-  if (!msg.payload) {
-    return {}
-  }
-
-  try {
-    const parsed: unknown = JSON.parse(msg.payload)
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>
-    }
-    onInvalidJson()
-    return {}
-  } catch {
-    onInvalidJson()
-    return {}
-  }
-}
-
 function persistedLifecycleRejection(
   payload: Record<string, unknown>
 ): LifecycleRejectionResult | undefined {
@@ -130,7 +113,7 @@ function reconcileHeartbeatMessage(
     return { action: 'ignored' }
   }
 
-  const payload = parseObjectPayload(msg, () => {
+  const payload = parseObjectPayload(msg.payload, () => {
     onLog(`Heartbeat from ${msg.from_handle} has invalid JSON payload; ignored`)
   })
   const persistedRejection = persistedLifecycleRejection(payload)
@@ -173,7 +156,7 @@ function reconcileWorkerDoneMessage(
   onLog(`Worker done: ${msg.from_handle} — ${msg.subject}`)
 
   let invalidPayload = false
-  const payload = parseObjectPayload(msg, () => {
+  const payload = parseObjectPayload(msg.payload, () => {
     invalidPayload = true
     onLog(`Warning: invalid payload in worker_done from ${msg.from_handle}`)
   })

@@ -27,7 +27,8 @@ export type AutomationTriggerRunContext = {
     | 'listAutomationRuns'
     | 'getLatestAutomationOccurrence'
     | 'getAutomationScheduleSpreadMs'
-  >
+  > &
+    Partial<Pick<Store, 'listAutomationRunsByAutomation'>>
   runs: AutomationRunWriter
   /** The wait the wake gate imposed before this scheduler pass. */
   wakeGateDelayMs: number

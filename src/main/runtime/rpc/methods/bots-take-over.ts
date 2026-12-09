@@ -83,23 +83,40 @@ export const BOT_TAKE_OVER_METHOD = defineMethod({
   }
 })
 
-/** Stamps `how: 'handed-over'` on this host's workspace once the bot accepts the hand-over. */
+/** Stamps `how: 'handed-over'` on the workspace's owning host once the bot accepts the hand-over. */
 async function stampHandedOverWorkspace(
-  runtime: Pick<OrcaRuntimeService, 'readStoreInstallationId' | 'updateManagedWorktreeMeta'>,
+  runtime: Pick<
+    OrcaRuntimeService,
+    | 'readStoreInstallationId'
+    | 'updateManagedWorktreeMeta'
+    | 'resolveOrchestrationWorkerServer'
+    | 'callOrchestrationWorkerServer'
+  >,
   bot: Bot,
   workspace: BotTakeOver['workspace']
 ): Promise<void> {
-  if (workspace.environment) {
-    return
-  }
   const installationId = await runtime.readStoreInstallationId().catch(() => undefined)
   if (!installationId) {
     return
   }
   const botOwner: WorkspaceBotOwner = { installationId, botId: bot.id, how: 'handed-over' }
-  await runtime
-    .updateManagedWorktreeMeta(`id:${workspace.id}`, { handedOverBotOwner: botOwner }, undefined)
-    .catch((error: unknown) => console.warn('[bots] could not stamp handed-over workspace', error))
+  const selector = `id:${workspace.id}`
+  const isPaired =
+    Boolean(workspace.environment) &&
+    (await runtime.resolveOrchestrationWorkerServer(workspace.environment!).then(
+      () => true,
+      () => false
+    ))
+  await (
+    isPaired
+      ? runtime.callOrchestrationWorkerServer(
+          workspace.environment!,
+          'worktree.set',
+          { worktree: selector, botOwner },
+          5_000
+        )
+      : runtime.updateManagedWorktreeMeta(selector, { handedOverBotOwner: botOwner }, undefined)
+  ).catch((error: unknown) => console.warn('[bots] could not stamp handed-over workspace', error))
 }
 
 /** A paired computer's workspace keeps its link to the bot in that computer's store; the bot keeps

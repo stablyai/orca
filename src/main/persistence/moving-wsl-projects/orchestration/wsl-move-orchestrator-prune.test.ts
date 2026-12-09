@@ -56,4 +56,14 @@ describe('pruneWslMoveOrchestratorRecords', () => {
     expect(await prune(records, () => false)).toEqual([])
     expect(records.size).toBe(3)
   })
+
+  it("keeps Don't ask again while a host Remove is pending, even once the distro is unused", async () => {
+    const state: WslMoveOrchestratorState = {
+      kind: 'parked',
+      reason: 'removal-pending',
+      cause: 'not-asked'
+    }
+    const records = new Map([['ubuntu', recordIn('Ubuntu', state)]])
+    expect(await prune(records, () => false)).toEqual([])
+  })
 })

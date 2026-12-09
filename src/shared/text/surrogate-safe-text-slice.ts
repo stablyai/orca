@@ -12,6 +12,42 @@ export function sliceAtCodeUnitLimit(value: string, limit: number): string {
   return value.slice(0, end)
 }
 
+let graphemeSegmenter: Intl.Segmenter | null | undefined
+
+function getGraphemeSegmenter(): Intl.Segmenter | null {
+  if (graphemeSegmenter === undefined) {
+    graphemeSegmenter =
+      typeof Intl.Segmenter === 'function'
+        ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+        : null
+  }
+  return graphemeSegmenter
+}
+
+/** Cut to at most `limit` UTF-16 code units without splitting a grapheme cluster (or surrogate pair). */
+export function sliceAtGraphemeCodeUnitLimit(value: string, limit: number): string {
+  if (limit <= 0) {
+    return ''
+  }
+  if (value.length <= limit) {
+    return value
+  }
+  const segmenter = getGraphemeSegmenter()
+  if (!segmenter) {
+    return sliceAtCodeUnitLimit(value, limit)
+  }
+  let end = 0
+  for (const { index, segment } of segmenter.segment(value)) {
+    const nextEnd = index + segment.length
+    if (nextEnd > limit) {
+      break
+    }
+    end = nextEnd
+  }
+  // A first cluster longer than the limit (stacked combining marks) would otherwise clip to nothing.
+  return end === 0 ? sliceAtCodeUnitLimit(value, limit) : value.slice(0, end)
+}
+
 /** Cut from `start` without stranding a leading low surrogate from a split pair. */
 export function sliceFromCodeUnitStart(value: string, start: number): string {
   if (start <= 0) {
@@ -46,6 +82,13 @@ export function isHighSurrogate(code: number): boolean {
 
 export function isLowSurrogate(code: number): boolean {
   return code >= 0xdc00 && code <= 0xdfff
+}
+
+/** UTF-16 width of the code point at `index`: 2 for a surrogate pair, else 1. */
+export function codePointWidthAt(text: string, index: number): number {
+  return isHighSurrogate(text.charCodeAt(index)) && isLowSurrogate(text.charCodeAt(index + 1))
+    ? 2
+    : 1
 }
 
 const SHORT_CLIP_INPUT = 160

@@ -140,7 +140,8 @@ export function createLocalFilesystemProvider(
         size: stats.size,
         type: stats.isDirectory() ? 'directory' : 'file',
         mtime: stats.mtimeMs,
-        ctimeMs: stats.ctimeMs
+        ctimeMs: stats.ctimeMs,
+        mode: stats.mode & 0o777
       }
     },
     deletePath: async (targetPath, recursive) => {
