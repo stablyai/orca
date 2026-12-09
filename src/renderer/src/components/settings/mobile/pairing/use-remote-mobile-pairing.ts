@@ -72,8 +72,23 @@ export function useRemoteMobilePairing(args: {
   const account = useBotHostOrcaAccount(hostId, capable && connected)
   const prevAccountStateRef = useRef(account?.state)
 
+  const live = connected && capable
+  const [wasLive, setWasLive] = useState(live)
+  if (wasLive !== live) {
+    setWasLive(live)
+    if (!live) {
+      setOffer(null)
+      setUnavailable(null)
+      setLoading(false)
+      setDeviceCountAtQr(null)
+    }
+  }
+
   useEffect(() => {
     liveRef.current = { connected, capable, deviceCount: devices.length }
+    if (!connected || !capable) {
+      requestIdRef.current += 1
+    }
   }, [connected, capable, devices.length])
 
   const clearOffer = useCallback(() => {
@@ -83,12 +98,6 @@ export function useRemoteMobilePairing(args: {
     setLoading(false)
     setDeviceCountAtQr(null)
   }, [])
-
-  useEffect(() => {
-    if (!connected || !capable) {
-      clearOffer()
-    }
-  }, [capable, clearOffer, connected])
 
   const loadDevices = useCallback(async () => {
     if (!capable || !connected) {
@@ -172,20 +181,20 @@ export function useRemoteMobilePairing(args: {
             void refreshBotHostOrcaAccount(hostId, { fresh: true })
           }
         }
+        if (mountedRef.current && requestId === requestIdRef.current) {
+          setLoading(false)
+        }
       } catch {
         if (mountedRef.current && requestId === requestIdRef.current) {
           setOffer(null)
           setDeviceCountAtQr(null)
+          setLoading(false)
           toast.error(
             translate(
               'auto.components.settings.MobilePane.e3c427e020',
               'Failed to generate QR code'
             )
           )
-        }
-      } finally {
-        if (mountedRef.current && requestId === requestIdRef.current) {
-          setLoading(false)
         }
       }
     },
@@ -205,10 +214,6 @@ export function useRemoteMobilePairing(args: {
 
   const revokeDevice = useCallback(
     async (deviceId: string) => {
-      const failMsg = translate(
-        'auto.components.settings.MobilePane.870e1b5ca5',
-        'Failed to revoke device'
-      )
       try {
         const res = await callRuntimeRpc<PairedDesktopRevokeMobileResult>(
           { kind: 'environment', environmentId },
@@ -221,10 +226,14 @@ export function useRemoteMobilePairing(args: {
           )
           await loadDevices()
         } else {
-          toast.error(failMsg)
+          toast.error(
+            translate('auto.components.settings.MobilePane.870e1b5ca5', 'Failed to revoke device')
+          )
         }
       } catch {
-        toast.error(failMsg)
+        toast.error(
+          translate('auto.components.settings.MobilePane.870e1b5ca5', 'Failed to revoke device')
+        )
       }
     },
     [environmentId, loadDevices]

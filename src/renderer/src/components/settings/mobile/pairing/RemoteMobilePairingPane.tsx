@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { CircleAlert, Loader2, QrCode, RefreshCw } from 'lucide-react'
 import { Button } from '../../../ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -25,6 +25,8 @@ import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-hos
 import { isConnectedRuntimeHostState } from '../../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
 import { PAIRED_DESKTOP_MOBILE_OFFER_RUNTIME_CAPABILITY } from '../../../../../../shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
 
+const TERMINAL_FALLBACK_COMMAND = 'orca pair --mobile --relay'
+
 export function RemoteMobilePairingPane({
   environmentId
 }: {
@@ -44,31 +46,33 @@ export function RemoteMobilePairingPane({
   const signInView = useBotHostSignIn(hostId)
   const [qrEnlarged, setQrEnlarged] = useState(false)
   const [codeCopied, setCodeCopied] = useState(false)
+  const clearCodeCopiedTimer = useCallback(() => {}, [])
   const remote = useRemoteMobilePairing({ environmentId, capable, connected })
   const ready = connected && capable
   const { connectionMode, qrDataUrl, pairingUrl, qrExpiresAt, direct, unavailable, loading } =
     remote
   const generateOffer = remote.generateOffer
-  useAutoGenerateMobileQr(
-    environmentId,
-    connected && verified && capable,
-    () => void generateOffer()
-  )
+  useAutoGenerateMobileQr(environmentId, ready && verified, () => void generateOffer())
 
   const relaySignedOut = unavailable?.relayFailure?.code === 'relay_signed_out'
   const relayNotEntitled = unavailable?.relayFailure?.code === 'relay_not_entitled'
   const noLanRoute = unavailable?.reason === 'no_route' && connectionMode === 'local-only'
-  const tr = (k: string, d: string, v: Record<string, string> = { host: hostName }) =>
-    t(`components.settings.mobile.remote.${k}`, d, v)
+  const h = { host: hostName }
 
   return (
     <>
       <div id={MOBILE_SETTING_ANCHORS.pairing} data-settings-row="" className="space-y-6 py-4">
         <section className="space-y-5">
           <div className="space-y-1">
-            <h3 className="text-sm font-medium">{tr('title', 'Pair a phone to {{host}}')}</h3>
+            <h3 className="text-sm font-medium">
+              {t('components.settings.mobile.remote.title', 'Pair a phone to {{host}}', h)}
+            </h3>
             <p className="text-xs text-muted-foreground">
-              {tr('overview', 'Your phone connects directly to {{host}}.')}
+              {t(
+                'components.settings.mobile.remote.overview',
+                'Your phone connects directly to {{host}}.',
+                h
+              )}
             </p>
           </div>
           {!connected ? (
@@ -77,7 +81,13 @@ export function RemoteMobilePairingPane({
               data-testid="remote-mobile-offline-notice"
             >
               <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-              <p>{tr('offline', '{{host}} is offline. Reconnect to {{host}} to pair a phone.')}</p>
+              <p>
+                {t(
+                  'components.settings.mobile.remote.offline',
+                  '{{host}} is offline. Reconnect to {{host}} to pair a phone.',
+                  h
+                )}
+              </p>
             </div>
           ) : verified && !capable ? (
             <div
@@ -85,11 +95,21 @@ export function RemoteMobilePairingPane({
               data-testid="remote-mobile-update-notice"
             >
               <p className="font-medium text-foreground">
-                {tr('updateRequired', 'Update Orca on {{host}} to pair a phone from here.')}
+                {t(
+                  'components.settings.mobile.remote.updateRequired',
+                  'Update Orca on {{host}} to pair a phone from here.',
+                  h
+                )}
               </p>
-              <p>{tr('terminalFallback', 'Until then, run this in a terminal on {{host}}:')}</p>
+              <p>
+                {t(
+                  'components.settings.mobile.remote.terminalFallback',
+                  'Until then, run this in a terminal on {{host}}:',
+                  h
+                )}
+              </p>
               <code className="block rounded bg-muted px-2.5 py-1.5 font-mono text-[11px] text-foreground">
-                orca pair --mobile --relay
+                {TERMINAL_FALLBACK_COMMAND}
               </code>
             </div>
           ) : (
@@ -100,7 +120,11 @@ export function RemoteMobilePairingPane({
                 </p>
                 <div
                   role="radiogroup"
-                  aria-label={tr('pathGroup', 'How the phone reaches {{host}}')}
+                  aria-label={t(
+                    'components.settings.mobile.remote.pathGroup',
+                    'How the phone reaches {{host}}',
+                    h
+                  )}
                   className="overflow-hidden rounded-md border border-border"
                 >
                   <MobilePairingPathOption
@@ -113,9 +137,10 @@ export function RemoteMobilePairingPane({
                       'auto.components.settings.MobilePairingConnectionOptions.anywhereTitle',
                       'Orca Relay'
                     )}
-                    description={tr(
-                      'relayDescription',
-                      'Phone can be on cellular or any Wi‑Fi. Uses {{host}}’s Orca account.'
+                    description={t(
+                      'components.settings.mobile.remote.relayDescription',
+                      'Phone can be on cellular or any Wi‑Fi. Uses {{host}}’s Orca account.',
+                      h
                     )}
                   />
                   <div className="border-t border-border" />
@@ -129,9 +154,10 @@ export function RemoteMobilePairingPane({
                       'auto.components.settings.MobilePairingConnectionOptions.localTitle',
                       'LAN'
                     )}
-                    description={tr(
-                      'localDescription',
-                      'Phone must be on the same network or Tailscale as {{host}}.'
+                    description={t(
+                      'components.settings.mobile.remote.localDescription',
+                      'Phone must be on the same network or Tailscale as {{host}}.',
+                      h
                     )}
                   />
                 </div>
@@ -140,7 +166,6 @@ export function RemoteMobilePairingPane({
                 onClick={() => void generateOffer({ rotate: qrDataUrl != null })}
                 disabled={loading || !verified}
                 size="sm"
-                className="gap-1.5"
               >
                 {loading ? (
                   <Loader2 className="size-3.5 animate-spin" />
@@ -174,15 +199,19 @@ export function RemoteMobilePairingPane({
               {relaySignedOut ? (
                 <>
                   <p className="font-medium">
-                    {tr('relaySignedOutTitle', '{{host}} needs to sign in to Orca for Relay.')}
+                    {t(
+                      'components.settings.mobile.remote.relaySignedOutTitle',
+                      '{{host}} needs to sign in to Orca for Relay.',
+                      h
+                    )}
                   </p>
                   {signInFromHere === 'start' ? (
                     <div className="space-y-2">
                       {signInView.phase === 'waiting' ? (
                         <div className="space-y-1.5 text-foreground">
                           <p>
-                            {tr(
-                              'signInWaiting',
+                            {t(
+                              'components.settings.mobile.remote.signInWaiting',
                               'Approve the sign-in in your browser. Confirmation code: {{code}}',
                               { code: signInView.prompt.userCode }
                             )}
@@ -206,7 +235,11 @@ export function RemoteMobilePairingPane({
                           {signInView.phase === 'starting' ? (
                             <Loader2 className="mr-1.5 size-3.5 animate-spin" />
                           ) : null}
-                          {tr('signInHost', 'Sign {{host}} in to Orca')}
+                          {t(
+                            'components.settings.mobile.remote.signInHost',
+                            'Sign {{host}} in to Orca',
+                            h
+                          )}
                         </Button>
                       )}
                       {signInView.phase === 'failed' && signInView.error ? (
@@ -221,9 +254,10 @@ export function RemoteMobilePairingPane({
                 </>
               ) : relayNotEntitled ? (
                 <p>
-                  {tr(
-                    'relayNotEntitled',
-                    'Orca Relay isn’t included with the Orca account {{host}} is signed in to.'
+                  {t(
+                    'components.settings.mobile.remote.relayNotEntitled',
+                    'Orca Relay isn’t included with the Orca account {{host}} is signed in to.',
+                    h
                   )}
                 </p>
               ) : noLanRoute ? (
@@ -238,7 +272,7 @@ export function RemoteMobilePairingPane({
                       void generateOffer({ mode: 'automatic' })
                     }}
                   >
-                    {tr('useRelay', 'Use Relay')}
+                    {t('components.settings.mobile.remote.useRelay', 'Use Relay')}
                   </Button>
                 </>
               ) : (
@@ -260,9 +294,10 @@ export function RemoteMobilePairingPane({
 
         {ready && pairingUrl != null && !direct ? (
           <p className="text-xs text-muted-foreground" data-testid="remote-mobile-relay-only-note">
-            {tr(
-              'relayOnlyNote',
-              'Relay only: {{host}} only listens on itself, so your phone connects through Orca Relay.'
+            {t(
+              'components.settings.mobile.remote.relayOnlyNote',
+              'Relay only: {{host}} only listens on itself, so your phone connects through Orca Relay.',
+              h
             )}
           </p>
         ) : null}
@@ -279,7 +314,7 @@ export function RemoteMobilePairingPane({
             codeCopied={codeCopied}
             onQrEnlargedChange={setQrEnlarged}
             onCodeCopiedChange={setCodeCopied}
-            onClearCodeCopiedTimer={() => {}}
+            onClearCodeCopiedTimer={clearCodeCopiedTimer}
           />
         ) : null}
       </div>
