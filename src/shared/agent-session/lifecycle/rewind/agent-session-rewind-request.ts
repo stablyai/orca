@@ -159,7 +159,8 @@ export function createAgentSessionRewindHook(
           !agentSessionRewindTargetIds(
             captured.state,
             agentSessionRewindContextFloor(captured.state, captured.contextFloor),
-            captured.support?.supported === true && captured.support.portable
+            captured.support?.supported === true && captured.support.portable,
+            captured.support?.supported === true ? captured.support.vibe : undefined
           ).has(itemId)
         ) {
           return
@@ -291,11 +292,12 @@ export function createAgentSessionRewindHook(
     // Streaming rebuilds items per chunk; keep the set while its ids hold so row actions don't redraw.
     const heldTargets = useRef<ReadonlySet<string>>(new Set())
     const portable = input.support?.supported === true && input.support.portable === true
+    const vibe = input.support?.supported ? input.support.vibe : undefined
     const eligibleItemIds = useMemo(() => {
-      const next = agentSessionRewindTargetIds({ items, submissions }, floor, portable)
+      const next = agentSessionRewindTargetIds({ items, submissions }, floor, portable, vibe)
       const held = heldTargets.current
       return next.size === held.size && [...next].every((id) => held.has(id)) ? held : next
-    }, [floor, items, submissions, portable])
+    }, [floor, items, submissions, portable, vibe])
     useLayoutEffect(() => {
       heldTargets.current = eligibleItemIds
     }, [eligibleItemIds])

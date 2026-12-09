@@ -1,3 +1,4 @@
+import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { readAcpForkSupport } from '../../../acp/capabilities/acp-fork-support'
 import { supportsSessionAccountUsage } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
 import { structuredAgentSessionCatalogScopeOwned } from './structured-agent-session-catalog-reads'
@@ -154,6 +155,13 @@ export async function readStructuredAgentSessionOptions(
     ? structuredAgentSessionImmediatePermission(context.deps, record)
     : null
   const phase = record?.rewind?.phase
+  const unsupported = { supported: false, reason: 'unsupported' } as const
+  const rewind =
+    phase === 'prepared' || phase === 'provider-succeeded'
+      ? ({ supported: false, reason: 'outcome-unknown' } as const)
+      : (adapter.rewindSupport?.(sessionId, agent) ?? unsupported)
+  const nativeId =
+    record && agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle.nativeId
   const selected = resting ?? options
   const independent = independentAgentModelCatalog(agent)
   const displayDefault =
@@ -278,12 +286,11 @@ export async function readStructuredAgentSessionOptions(
         : { reportedPermissionMode: undefined })
     },
     rewind:
-      phase === 'prepared' || phase === 'provider-succeeded'
-        ? { supported: false, reason: 'outcome-unknown' }
-        : (adapter.rewindSupport?.(sessionId, agent) ?? {
-            supported: false,
-            reason: 'unsupported'
-          }),
+      rewind.supported && agent === 'mistral-vibe'
+        ? nativeId
+          ? { ...rewind, vibe: { sessionId, nativeId } }
+          : unsupported
+        : rewind,
     conversationCommands: capabilities?.compact ? ['clear', 'compact'] : ['clear'],
     ...(capabilities?.compact && capabilities.compactInstructions
       ? { compactInstructions: true }
