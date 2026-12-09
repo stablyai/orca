@@ -87,7 +87,12 @@ setMainWindowOpener(openMainWindow)
 setBackgroundWindowOpener(() => requestDesktopActivation([BACKGROUND_OPEN_ARG]))
 setMobilePairingUiOpener((environmentId) => {
   const window = state.mainWindow
-  if (!window || window.isDestroyed()) {
+  if (
+    !window ||
+    window.isDestroyed() ||
+    window.webContents.isDestroyed() ||
+    window.webContents.isLoadingMainFrame()
+  ) {
     return false
   }
   if (!process.env.ORCA_BACKGROUND_LAUNCH) {

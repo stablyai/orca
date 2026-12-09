@@ -37,8 +37,10 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
     const requested = environmentId?.trim()
     const matched =
       requested && requested !== 'local'
-        ? (store.runtimeEnvironments.find((env) => env.id === requested || env.name === requested)
-            ?.id ?? requested)
+        ? ((
+            store.runtimeEnvironments.find((env) => env.id === requested) ??
+            store.runtimeEnvironments.find((env) => env.name === requested)
+          )?.id ?? requested)
         : null
     requestMobileQrAutoGenerate(matched ?? 'local')
     store.openSettingsTarget({
