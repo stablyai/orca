@@ -316,7 +316,11 @@ export function NativeChatComposerPermissionPicker({
       return null
     }
     const targetPermissionMode = lockedQueued
-      ? lockedQueued.permissionMode
+      ? lockedQueued.permissionMode !== undefined
+        ? (lockedQueued.permissionMode ?? undefined)
+        : pending?.agent === lockedQueued.agent
+          ? harnessSwitch?.pickedTargetSelection?.permissionMode
+          : undefined
       : harnessSwitch?.pickedTargetSelection?.permissionMode
     const resolved = pendingSwitchPermission(targetAgent, targetPermissionMode, current)
     if (!resolved || resolved.modes.length === 0) {

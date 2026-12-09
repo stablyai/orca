@@ -122,8 +122,9 @@ function computePublishedQueuedMessages(
         ? { returnedRejection: row.returnedRejection }
         : {}),
       ...(steers ? { steers: true as const } : {}),
-      ...(target ? { targetAgent: target.agent } : {}),
-      ...(target?.permissionMode ? { targetPermissionMode: target.permissionMode } : {})
+      ...(target
+        ? { targetAgent: target.agent, targetPermissionMode: target.permissionMode ?? null }
+        : {})
     })
   }
   return published

@@ -76,8 +76,8 @@ export type QueuedMessageCard = {
   typist?: PersonTypist
   /** The agent this card will run on, when it differs from the one running before it. */
   switchesTo?: string
-  /** Explicit permission mode carried by a card that switches agents, when set. */
-  switchesToPermissionMode?: string
+  /** Permission mode carried by a card that switches agents: string when set, null when default, omitted on older hosts. */
+  switchesToPermissionMode?: string | null
   /** Targets a different agent than the chat currently runs; cannot steer or send while busy. */
   targetsOtherAgent?: true
 }
@@ -189,7 +189,7 @@ export function projectQueuedMessageCards(
         ? { waitsForAgent: true as const }
         : {}),
       ...(switchesTo !== undefined ? { switchesTo } : {}),
-      ...(switchesTo !== undefined && message.targetPermissionMode
+      ...(switchesTo !== undefined && message.targetPermissionMode !== undefined
         ? { switchesToPermissionMode: message.targetPermissionMode }
         : {}),
       ...(targetsOtherAgent ? { targetsOtherAgent: true as const } : {}),
@@ -283,13 +283,13 @@ export function queuedMessageCardSteers(
 /** The first eligible waiting card that will move the chat to another agent, or null. */
 export function queuedAgentSwitch(
   cards: readonly QueuedMessageCard[]
-): { agent: string; messageId: string; permissionMode?: string } | null {
+): { agent: string; messageId: string; permissionMode?: string | null } | null {
   const match = cards.find((card) => card.resumeEligible && card.switchesTo !== undefined)
   return match?.switchesTo
     ? {
         agent: match.switchesTo,
         messageId: match.messageId,
-        ...(match.switchesToPermissionMode
+        ...(match.switchesToPermissionMode !== undefined
           ? { permissionMode: match.switchesToPermissionMode }
           : {})
       }

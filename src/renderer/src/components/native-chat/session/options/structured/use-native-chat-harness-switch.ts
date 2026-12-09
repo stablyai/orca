@@ -31,7 +31,7 @@ export type NativeChatHarnessSwitchControl = {
   /** The pick of another agent the next send carries, or null. */
   pendingSwitch: NativeChatComposerPickedSwitch | null
   /** First waiting queued card that will move the chat to another agent, or null. */
-  queuedSwitch?: { agent: string; permissionMode?: string } | null
+  queuedSwitch?: { agent: string; permissionMode?: string | null } | null
   /** Effective harness displayed in the composer switcher pill. */
   selectedAgent: string
   /** True while a composer selection is being applied. */
@@ -196,7 +196,9 @@ export function useNativeChatHarnessSwitch(args: {
       queuedSwitch: queuedSwitchAgent
         ? {
             agent: queuedSwitchAgent,
-            ...(queuedSwitchPermissionMode ? { permissionMode: queuedSwitchPermissionMode } : {})
+            ...(queuedSwitchPermissionMode !== undefined
+              ? { permissionMode: queuedSwitchPermissionMode }
+              : {})
           }
         : null,
       selectedAgent: current?.agent ?? activeAgent,

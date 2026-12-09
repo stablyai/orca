@@ -263,3 +263,52 @@ it('hides the picker while a permissioned chat descriptor is still loading, but 
   const piButton = screen.getByRole('button')
   expect(piButton.getAttribute('aria-label')).toContain('Ask for approval')
 })
+
+it('preserves draft Full access when an older host omits targetPermissionMode, while letting a new host explicit null override the draft', async () => {
+  const latest: { current: NativeChatHarnessSwitchControl | null } = { current: null }
+  const view = render(<Harness onControl={(control) => (latest.current = control)} />)
+
+  await act(async () => {
+    await latest.current?.switchTo('codex')
+  })
+  await act(async () => {
+    latest.current?.setPendingPermissionMode?.('full-access')
+  })
+  expect(latest.current?.pickedTargetSelection?.permissionMode).toBe('full-access')
+
+  // Older host omits targetPermissionMode (switchesToPermissionMode is undefined): keep draft Full access.
+  const olderHostCard: QueuedMessageCard = {
+    messageId: 'q-older',
+    position: 0,
+    text: 'run on codex from older host',
+    state: 'waiting',
+    hold: 'turn',
+    resumeEligible: true,
+    switchesTo: 'codex',
+    targetsOtherAgent: true
+  }
+  view.rerender(
+    <Harness queuedCards={[olderHostCard]} onControl={(control) => (latest.current = control)} />
+  )
+  const olderButton = screen.getByRole('button')
+  expect(olderButton.hasAttribute('disabled')).toBe(true)
+  expect(olderButton.getAttribute('aria-label')).toContain('Full access')
+  expect(olderButton.getAttribute('aria-label')).not.toContain('Ask')
+
+  // New host sends explicit null (default Ask): authoritative over local Full access draft.
+  const newHostDefaultCard: QueuedMessageCard = {
+    ...olderHostCard,
+    messageId: 'q-new-default',
+    switchesToPermissionMode: null
+  }
+  view.rerender(
+    <Harness
+      queuedCards={[newHostDefaultCard]}
+      onControl={(control) => (latest.current = control)}
+    />
+  )
+  const newDefaultButton = screen.getByRole('button')
+  expect(newDefaultButton.hasAttribute('disabled')).toBe(true)
+  expect(newDefaultButton.getAttribute('aria-label')).toContain('Ask for approval')
+  expect(newDefaultButton.getAttribute('aria-label')).not.toContain('Full access')
+})
