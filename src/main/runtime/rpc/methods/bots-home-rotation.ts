@@ -1,4 +1,5 @@
 import { BotHomeRotationSet } from '../../../../shared/rpc-contract/bots-home-rotation-params'
+import { patchedHomeRotationSetting } from '../../../../shared/bots/bot-home-rotation'
 import { defineMethod, notShared } from '../core'
 
 export const BOT_HOME_ROTATION_METHOD = defineMethod({
@@ -7,6 +8,10 @@ export const BOT_HOME_ROTATION_METHOD = defineMethod({
   params: BotHomeRotationSet,
   handler: async (params, { runtime }) => {
     runtime.bots.assertEnabled()
-    return { bot: await runtime.bots.update(params.botId, { homeRotation: params.setting }) }
+    return {
+      bot: await runtime.bots.update(params.botId, (current) => ({
+        homeRotation: patchedHomeRotationSetting(current.homeRotation?.setting, params.patch)
+      }))
+    }
   }
 })

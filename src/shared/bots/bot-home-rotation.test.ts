@@ -2,7 +2,20 @@ import { expect, it } from 'vitest'
 import { BotSchema } from '../bot-types'
 import { BotUpdate, applyBotUpdates } from '../rpc-contract/bots-params'
 import { makeTestBot } from './bot.test-fixture'
-import { BotHomeRotationSchema, HOME_ROTATION_OFF, homeRotationReason } from './bot-home-rotation'
+import {
+  BotHomeRotationSchema,
+  HOME_ROTATION_OFF,
+  homeRotationReason,
+  patchedHomeRotationSetting
+} from './bot-home-rotation'
+
+it('merges explicit policy edits without reenabling a policy disabled by another writer', () => {
+  const initial = { ...HOME_ROTATION_OFF, on: true, afterTurns: 100 }
+  const disabled = patchedHomeRotationSetting(initial, { on: false })
+  const checkpoint = patchedHomeRotationSetting(disabled, { saveOpenItems: true })
+  expect(checkpoint).toEqual({ ...HOME_ROTATION_OFF, afterTurns: 100, saveOpenItems: true })
+  expect(() => patchedHomeRotationSetting(undefined, { on: true })).toThrow()
+})
 
 it('persists an opt-in policy without enabling malformed or future policies on old records', () => {
   const bot = makeTestBot()

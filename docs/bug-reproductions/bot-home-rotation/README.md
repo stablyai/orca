@@ -10,7 +10,7 @@ The host persists `homeRotation: { setting, since }` on the bot through the exis
 - `afterTurns`: ended turns (including failed/interrupted turns) in the current Home session, using the journal's maintained turn count.
 - `contextTokens`: the provider's latest known main-thread context input, including input cache. Unknown or percentage-only context does not satisfy a token threshold. Output tokens are not added to context input.
 
-Triggers are alternatives. A daily occurrence must be newer than both the Home's durable creation time and the saved policy's activation time. Sleeping through several days owes one replacement, not a replay of every missed day. A manual replacement satisfies old daily slots too. No independent rotation ledger or timer is needed for those decisions.
+CLI edits send only named fields and are merged against the current policy inside the controller write queue, so a checkpoint edit cannot undo a concurrent disable. Triggers are alternatives. A daily occurrence must be newer than both the Home's durable creation time and the saved policy's activation time. Sleeping through several days owes one replacement, not a replay of every missed day. A manual replacement satisfies old daily slots too. No independent rotation ledger or timer is needed for those decisions.
 
 The optional `saveOpenItems` setting requests a bounded checkpoint of outstanding items before replacement. It is off by default. Existing memory, items, chat history and the existing Home handover remain the source of truth; a checkpoint is not a model-generated summary of the full transcript.
 

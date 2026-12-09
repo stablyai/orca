@@ -4,7 +4,7 @@ import type { AgentSessionContextUsage } from '../agent-session/conversation-con
 import { contextTokensFromUsage } from '../agent-session/conversation-context/agent-session-context-usage'
 import { latestAutomationOccurrenceAtOrBefore } from '../automations/scheduling/automation-schedule-occurrences'
 
-export const BotHomeRotationSetting = lazyZodSchema(() =>
+const homeRotationFields = () =>
   z
     .object({
       on: z.boolean(),
@@ -17,14 +17,17 @@ export const BotHomeRotationSetting = lazyZodSchema(() =>
       saveOpenItems: z.boolean()
     })
     .strict()
-    .refine(
-      (setting) =>
-        !setting.on ||
-        setting.dailyAt !== null ||
-        setting.afterTurns !== null ||
-        setting.contextTokens !== null,
-      'Enable at least one Home rotation trigger.'
-    )
+
+export const BotHomeRotationPatch = lazyZodSchema(() => homeRotationFields().partial())
+export const BotHomeRotationSetting = lazyZodSchema(() =>
+  homeRotationFields().refine(
+    (setting) =>
+      !setting.on ||
+      setting.dailyAt !== null ||
+      setting.afterTurns !== null ||
+      setting.contextTokens !== null,
+    'Enable at least one Home rotation trigger.'
+  )
 )
 
 export type BotHomeRotation = z.infer<typeof BotHomeRotationSetting>
@@ -34,6 +37,13 @@ export const HOME_ROTATION_OFF: BotHomeRotation = {
   afterTurns: null,
   contextTokens: null,
   saveOpenItems: false
+}
+
+export function patchedHomeRotationSetting(
+  current: BotHomeRotation | undefined,
+  patch: Partial<BotHomeRotation>
+): BotHomeRotation {
+  return BotHomeRotationSetting.parse({ ...(current ?? HOME_ROTATION_OFF), ...patch })
 }
 
 export const BotHomeRotationSchema = lazyZodSchema(() =>

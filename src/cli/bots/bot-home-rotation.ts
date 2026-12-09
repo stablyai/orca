@@ -2,7 +2,11 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import { getRequiredStringFlag, getOptionalStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { HOME_ROTATION_OFF, BotHomeRotationSetting } from '../../shared/bots/bot-home-rotation'
+import {
+  HOME_ROTATION_OFF,
+  BotHomeRotationPatch,
+  type BotHomeRotation
+} from '../../shared/bots/bot-home-rotation'
 import type { Bot } from '../../shared/bot-types'
 import { callBots, findBot } from './bot'
 
@@ -24,7 +28,7 @@ export const BOT_HOME_ROTATION_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError('invalid_argument', 'Use --on or --off, not both.')
     }
     const bot = await findBot(client, getRequiredStringFlag(flags, 'bot'))
-    const setting = { ...(bot.homeRotation?.setting ?? HOME_ROTATION_OFF) }
+    const setting: Partial<BotHomeRotation> = {}
     if (flags.has('on')) {
       setting.on = true
     }
@@ -51,7 +55,7 @@ export const BOT_HOME_ROTATION_HANDLERS: Record<string, CommandHandler> = {
       }
       setting.saveOpenItems = save === 'yes'
     }
-    const parsed = BotHomeRotationSetting.safeParse(setting)
+    const parsed = BotHomeRotationPatch.safeParse(setting)
     if (!parsed.success) {
       throw new RuntimeClientError(
         'invalid_argument',
@@ -60,7 +64,7 @@ export const BOT_HOME_ROTATION_HANDLERS: Record<string, CommandHandler> = {
     }
     const result = await callBots<{ bot: Bot }>(client, 'bots.homeRotation.set', {
       botId: bot.id,
-      setting: parsed.data
+      patch: parsed.data
     })
     printResult(result, json, (value) => JSON.stringify(value.bot.homeRotation?.setting, null, 2))
   }
