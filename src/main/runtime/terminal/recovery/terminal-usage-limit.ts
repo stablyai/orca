@@ -56,6 +56,7 @@ export class TerminalUsageLimit {
     AutomaticSwitchProvider,
     Promise<AutomaticAccountSwitchResult | undefined>
   >()
+  private sawEnabled = false
   constructor(private readonly deps: TerminalUsageLimitDeps) {}
 
   observe(change: AgentPaneChange): void {
@@ -66,9 +67,14 @@ export class TerminalUsageLimit {
     const isRestored =
       change.kind === 'seeded' && !change.fromTitle && isAgentPaneIdlePhase(change.phase)
     if (!this.deps.isSwitchingEnabled()) {
-      this.deps.paneMover()?.clearHolderSnapshots()
+      // Avoid constructing the lazy switch runtime when switching has never been enabled.
+      if (this.sawEnabled) {
+        this.sawEnabled = false
+        this.deps.paneMover()?.clearHolderSnapshots()
+      }
       return
     }
+    this.sawEnabled = true
     if ((!isTurnEnd && !isRestored) || change.workspace.sshHostId !== null) {
       return
     }

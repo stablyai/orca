@@ -293,7 +293,8 @@ it('rescans once on shared sessions, new ptys, or hook session rows without movi
   expect(scans).toBe(4)
   expect(restarted).toEqual(['p1', 'p5'])
 
-  // Disabling switching through TerminalUsageLimit.observe drops the live snapshot; re-enabling rescans.
+  // Disabling switching through TerminalUsageLimit.observe drops the live snapshot; re-enabling
+  // rescans even for an already-cached pane.
   const limit = new TerminalUsageLimit({
     isSwitchingEnabled: () => switchingEnabled,
     adapters: () => new Map(),
@@ -304,7 +305,14 @@ it('rescans once on shared sessions, new ptys, or hook session rows without movi
     readCooldowns: () => undefined,
     now: () => 0
   })
-  switchingEnabled = false
+  const p6 = makePane('p6', 't:6', 's-6')
+  panes.push(p6)
+  livePtyIds.add('p6')
+  accounts.set('p6', 'acct-a')
+  phases.set('t:6', 'working')
+  await mover.moveAfterSwitch('claude', adapter, 'acct-a')
+  expect(scans).toBe(5)
+  // Observe once while enabled so TerminalUsageLimit tracks that switching was active.
   limit.observe({
     kind: 'moved',
     paneKey: 't:5',
@@ -314,14 +322,20 @@ it('rescans once on shared sessions, new ptys, or hook session rows without movi
     at: 1,
     transition: null
   })
+  switchingEnabled = false
+  limit.observe({
+    kind: 'moved',
+    paneKey: 't:5',
+    workspace: { worktreeId: 'wt-1', sshHostId: null },
+    from: 'working',
+    to: 'done',
+    at: 2,
+    transition: null
+  })
   switchingEnabled = true
-  const p6 = makePane('p6', 't:6', 's-6')
-  panes.push(p6)
-  livePtyIds.add('p6')
-  accounts.set('p6', 'acct-a')
   phases.set('t:6', 'done')
   expect(await mover.movePane('claude', adapter, p6)).toBe(true)
-  expect(scans).toBe(5)
+  expect(scans).toBe(6)
 
   // Retiring every PTY in the snapshot drops it so the next movePane rescans cleanly.
   for (const id of livePtyIds) {
@@ -333,7 +347,7 @@ it('rescans once on shared sessions, new ptys, or hook session rows without movi
   accounts.set('p7', 'acct-a')
   phases.set('t:7', 'done')
   expect(await mover.movePane('claude', adapter, p7)).toBe(true)
-  expect(scans).toBe(6)
+  expect(scans).toBe(7)
 })
 
 it('fails closed and rescans when optional live guards are absent on an adapter', async () => {
@@ -407,16 +421,19 @@ it('prunes stale shared-holder keys in O(1) amortized and drops pending scans cl
   // Refusal 1 prunes t:1..t:98 once; refusals 2..100 visit only t:99 (298 lookups total, not 10,000).
   expect(lookups).toBeLessThan(350)
 
-  // Pending scan cleared mid-flight does not resurrect a stale snapshot.
+  // Pending scan cleared mid-flight does not resurrect a stale snapshot (even for a pane in that scan).
+  const lone = makePane('p-lone', 't:lone', 's-lone')
   let resolveClearGate!: () => void
   const clearGatedAdapter: AutomaticSwitchTerminalAdapter = {
     ...adapter,
+    ptyIds: () => [lone.pty.ptyId],
+    paneAccount: () => 'acct-b',
     panes: async () => {
       scans += 1
       await new Promise<void>((resolve) => {
         resolveClearGate = resolve
       })
-      return panes
+      return [lone]
     }
   }
   const pendingClear = mover.moveAfterSwitch('antigravity', clearGatedAdapter, 'acct-a')
@@ -425,7 +442,6 @@ it('prunes stale shared-holder keys in O(1) amortized and drops pending scans cl
   resolveClearGate()
   await pendingClear
   const scansAfterClear = scans
-  const lone = makePane('p-lone', 't:lone', 's-lone')
   expect(
     await mover.movePane(
       'antigravity',
@@ -442,23 +458,26 @@ it('prunes stale shared-holder keys in O(1) amortized and drops pending scans cl
   ).toBe(true)
   expect(scans).toBe(scansAfterClear + 1)
 
-  // Pending scan whose PTYs all retire mid-flight does not install obsolete PTY IDs.
+  // Pending scan replays mid-flight PTY retirement: peer B exits during scan, so surviving pane A
+  // is installed as sole holder and moves with zero extra rescans.
+  const survivorA = makePane('p-surv-a', 't:surv-a', 's-pair')
+  const exitingB = makePane('p-exit-b', 't:exit-b', 's-pair')
   let resolveExitGate!: () => void
   const exitGatedAdapter: AutomaticSwitchTerminalAdapter = {
     ...adapter,
+    ptyIds: () => [survivorA.pty.ptyId, exitingB.pty.ptyId],
+    paneAccount: () => 'acct-b',
     panes: async () => {
       scans += 1
       await new Promise<void>((resolve) => {
         resolveExitGate = resolve
       })
-      return []
+      return [survivorA, exitingB]
     }
   }
   const pendingExit = mover.moveAfterSwitch('antigravity', exitGatedAdapter, 'acct-a')
   await Promise.resolve()
-  for (const id of livePtyIds) {
-    mover.notePtyExited(id)
-  }
+  mover.notePtyExited(exitingB.pty.ptyId)
   resolveExitGate()
   await pendingExit
   const scansAfterExit = scans
@@ -467,14 +486,15 @@ it('prunes stale shared-holder keys in O(1) amortized and drops pending scans cl
       'antigravity',
       {
         ...adapter,
-        ptyIds: () => [lone.pty.ptyId],
+        ptyIds: () => [survivorA.pty.ptyId],
+        paneForKey: (key) => (key === survivorA.paneKey ? survivorA : null),
         panes: async () => {
           scans += 1
-          return [lone]
+          return [survivorA]
         }
       },
-      lone
+      survivorA
     )
   ).toBe(true)
-  expect(scans).toBe(scansAfterExit + 1)
+  expect(scans).toBe(scansAfterExit)
 })
