@@ -234,7 +234,27 @@ describe('persistGithubCache routine saves', () => {
     expect(openGitHubCacheRowsMock).not.toHaveBeenCalled()
   })
 
-  it('skips starting a barrier save if profile maintenance begins while draining', async () => {
+  it('commits a maintenance barrier save off main even while profileMaintenancePending is set', async () => {
+    const routinePending = deferred()
+    const barrierPending = deferred()
+    writer.mockReturnValueOnce(routinePending.promise).mockReturnValueOnce(barrierPending.promise)
+    const r = runtime()
+
+    persistGithubCache(r, 'routine')
+    r.githubCacheDirty = true
+    const barrier = persistGithubCacheBarrier(r)
+    r.profileMaintenancePending = true
+    routinePending.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(writer).toHaveBeenCalledTimes(2)
+
+    barrierPending.resolve()
+    await barrier
+    expect(r.githubCacheDirty).toBe(false)
+    expect(r.githubCachePersistTimer).toBeNull()
+  })
+
+  it('skips starting a barrier save if writes are frozen while draining', async () => {
     const routinePending = deferred()
     writer.mockReturnValue(routinePending.promise)
     const r = runtime()
@@ -242,7 +262,7 @@ describe('persistGithubCache routine saves', () => {
     persistGithubCache(r, 'routine')
     r.githubCacheDirty = true
     const barrier = persistGithubCacheBarrier(r)
-    r.profileMaintenancePending = true
+    r.writesFrozen = true
     routinePending.resolve()
     await barrier
 

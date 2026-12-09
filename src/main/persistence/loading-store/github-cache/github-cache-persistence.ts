@@ -86,12 +86,7 @@ export async function persistGithubCacheBarrier(
   while (inFlightWrites.has(runtime)) {
     await drainGithubCacheWrites(runtime)
   }
-  if (
-    !runtime.githubCacheDirty ||
-    runtime.githubCachePersistenceDisabled ||
-    runtime.writesFrozen ||
-    runtime.profileMaintenancePending
-  ) {
+  if (!runtime.githubCacheDirty || runtime.githubCachePersistenceDisabled || runtime.writesFrozen) {
     return
   }
   writeGithubCacheOffMain(runtime, GITHUB_CACHE_BARRIER_BUSY_TIMEOUT_MS)
