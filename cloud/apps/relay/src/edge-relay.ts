@@ -522,6 +522,10 @@ function admissionOf(row: SqlRow | undefined): { admissionState: unknown; rollIs
   }
 }
 
+function movingHostKey(identity: Identity): string {
+  return `${identity.userId}\u0000${identity.relayHostId}`
+}
+
 function optionalRegion(value: unknown): RelayRegion | undefined {
   const parsed = RelayRegionSchema.safeParse(value)
   return parsed.success ? parsed.data : undefined
@@ -534,6 +538,9 @@ export class EdgeAssignments {
   private exportLastFailureAt: number | undefined
   // Edge admin calls in flight under an assignment row lock (pushes), capped at lockedCallsMax.
   private lockedCalls = 0
+  // Moves onto the edge in flight on this director, by host (movingHostKey): only consulted by a
+  // 'general' move's cap pre-check. Never logged.
+  private readonly movingHosts = new Map<string, number>()
   // Asks by requested region × country (observe only; relay-server starts it with an IP table).
   readonly regionCountries = new EdgeRegionCountryTally()
   // ORCA_RELAY_EDGE_REGIONLESS_DRAIN_COHORT: per-minute aggregates of 'drain' judgements.
@@ -722,7 +729,9 @@ export class EdgeAssignments {
     country: string | null | undefined
   ): RelayRegion | undefined {
     if (preferred !== undefined) { return preferred }
-    if (country === undefined || country === null) {
+    // The map is only as good as the country: without ORCA_RELAY_IP_COUNTRY_TRUSTED_PROXY_ADDRESSES
+    // the last X-Forwarded-For hop is the load balancer's, so the country is treated as unknown.
+    if (country === undefined || country === null || (this.config.ipCountryTrustedProxies?.size ?? 0) === 0) {
       this.generalCohortCounters.record('unknown_country')
       return undefined
     }
@@ -829,9 +838,32 @@ export class EdgeAssignments {
     route?: EdgeRoute,
     options: EdgeMoveOptions = {}
   ): Promise<RelayAssignment> {
+    const key = movingHostKey(identity)
     // A 'general' move over this director's locked push cap defers before it takes a pooled
-    // connection; pushOnto's check under the lock stays the authority.
-    if (options.general && this.lockedCalls >= this.lockedCallsMax) { throw new EdgeMoveDeferredError('edge_busy') }
+    // connection; pushOnto's check under the lock stays the authority. Not while this director
+    // already has a move of the same host in flight (whose push may hold the slot): deferring
+    // would hand a row that move may be putting on the edge to the later lanes, which re-place it
+    // on GCE with no export or fence. That ask goes on to the row lock (NOWAIT: busy, or the
+    // on-edge answer), as before.
+    if (options.general && this.lockedCalls >= this.lockedCallsMax && !this.movingHosts.has(key)) {
+      throw new EdgeMoveDeferredError('edge_busy')
+    }
+    this.movingHosts.set(key, (this.movingHosts.get(key) ?? 0) + 1)
+    try {
+      return await this.moveToEdgeOnce(identity, mapFloor, region, route, options)
+    } finally {
+      const left = (this.movingHosts.get(key) ?? 1) - 1
+      if (left > 0) { this.movingHosts.set(key, left) } else { this.movingHosts.delete(key) }
+    }
+  }
+
+  private async moveToEdgeOnce(
+    identity: Identity,
+    mapFloor: number,
+    region: RelayRegion | undefined,
+    route: EdgeRoute | undefined,
+    options: EdgeMoveOptions
+  ): Promise<RelayAssignment> {
     if (this.config.frontDoorUrls !== undefined && route !== undefined) {
       return await this.moveToEdgeWithFrontDoor(identity, mapFloor, region, route, options)
     }

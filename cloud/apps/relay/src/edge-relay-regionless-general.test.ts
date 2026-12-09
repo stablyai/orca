@@ -178,6 +178,8 @@ async function director(
       regions: new Set(['us-central1']),
       control: () => flags,
       ipCountry: { country: () => country },
+      // The country fix (ORCA_RELAY_IP_COUNTRY_TRUSTED_PROXY_ADDRESSES) is on.
+      ipCountryTrustedProxies: new Set(['198.51.100.250']),
       ...(options.flag === false ? {} : { regionlessGeneralCohort: true }),
       ...(options.drainFlag === true ? { regionlessDrainCohort: true } : {}),
       ...options.config
@@ -437,6 +439,20 @@ describe('regionless asks of hosts with no row or on a general cell (regionlessG
     expect(await u.lastJudgement()).toEqual({ by: 'none' })
     expect(u.outcomes()).toEqual(['unmapped_country'])
     expect(u.assignments.assign).toHaveBeenCalled()
+  })
+
+  it('flag on: without the trusted proxy addresses (the country fix) the country is unknown to the map', async () => {
+    const d = await director({ config: { ipCountryTrustedProxies: undefined } })
+    expect(await d.assign(lowHost, retry)).toBe(OTHER_URL)
+    await d.connected(otherLowHost, null)
+    expect(await d.assign(otherLowHost, rebind)).toBe(OTHER_URL)
+    expect(d.outcomes()).toEqual(['unknown_country', 'unknown_country'])
+    expect(d.pushes).toEqual([])
+    // A recorded preference needs no country: still judged.
+    const p = await director({ config: { ipCountryTrustedProxies: new Set() } })
+    await p.connected(lowHost, 'asia-east2')
+    expect(await p.assign(lowHost, rebind)).toBe(EDGE_URL)
+    expect(p.outcomes()).toEqual(['judged', 'moved'])
   })
 
   it('flag on: without the map nothing is judged, recorded preference or not, and the read is the pre-flag one', async () => {
@@ -734,6 +750,25 @@ describe('regionless asks of hosts with no row or on a general cell (regionlessG
     expect(d.outcomes()).toEqual(['judged', 'judged_no_row', 'judged', 'judged_no_row', 'deferred_edge_busy', 'moved'])
     // (Inline transactions here never roll back, so the deferred insert's row is not checked: on
     // Postgres the deferral rolls it back and today's placement writes the row.)
+  })
+
+  it("flag on: a second ask of the same host while its first move holds the cap's slot goes to the row lock, never deferred to GCE", async () => {
+    const d = await director({ capped: true })
+    d.hangPushes()
+    const first = d.ask(lowHost, retry)
+    await vi.waitFor(() => expect(d.pushed()).toEqual([lowHost]))
+    // The second ask was judged before the first's row was written.
+    d.judge.mockResolvedValueOnce({ by: 'general', region: 'us-central1', cellId: null })
+    const second = await d.ask(lowHost, retry)
+    // (Inline transactions: the first move's row is already visible, so the second is answered on
+    // the edge; on Postgres its NOWAIT row lock answers busy instead.) Never today's placement.
+    expect(second.status).toBe(200)
+    expect(((await second.json()) as { cellUrl: string }).cellUrl).toBe(EDGE_URL)
+    expect(d.assignments.assign).not.toHaveBeenCalled()
+    d.release()
+    expect((await first).status).toBe(200)
+    expect(d.outcomes()).not.toContain('deferred_edge_busy')
+    expect(d.pushed()).toEqual([lowHost])
   })
 
   it('flag on: push failures defer, a row another director holds answers 503, each counted', async () => {
