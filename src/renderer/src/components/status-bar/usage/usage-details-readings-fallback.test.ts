@@ -7,6 +7,7 @@ import { hydrateLimitsFromReadings } from './usage-details-readings-fallback'
 
 const HOUR_SEC = 3600
 const NOW_SEC = Math.floor(Date.UTC(2026, 4, 10, 12, 0, 0) / 1000)
+const NOW_MS = NOW_SEC * 1000
 
 describe('hydrateLimitsFromReadings', () => {
   it('rebuilds last known Codex/Claude windows and Antigravity buckets with historical updatedAt', () => {
@@ -20,6 +21,11 @@ describe('hydrateLimitsFromReadings', () => {
             [NOW_SEC - 1 * HOUR_SEC, 62, NOW_SEC + 48 * HOUR_SEC]
           ]
         },
+        // Reset 18h ago, so it no longer describes hotel's session usage.
+        [buildUsageReadingSeriesKey('local', 'codex', 'hotel', 'session')]: {
+          windowMinutes: 300,
+          points: [[NOW_SEC - 20 * HOUR_SEC, 95, NOW_SEC - 18 * HOUR_SEC]]
+        },
         [buildUsageReadingSeriesKey('local', 'codex', 'default', 'weekly')]: {
           windowMinutes: 10_080,
           points: [[NOW_SEC - 2 * HOUR_SEC, 10, NOW_SEC + 48 * HOUR_SEC]]
@@ -31,7 +37,7 @@ describe('hydrateLimitsFromReadings', () => {
       }
     }
 
-    const hotel = hydrateLimitsFromReadings('codex', 'hotel', 'local', snapshot)
+    const hotel = hydrateLimitsFromReadings('codex', 'hotel', 'local', snapshot, NOW_MS)
     expect(hotel).toMatchObject({
       provider: 'codex',
       status: 'ok',
@@ -42,11 +48,12 @@ describe('hydrateLimitsFromReadings', () => {
       },
       updatedAt: (NOW_SEC - 1 * HOUR_SEC) * 1000
     })
+    expect(hotel?.session).toBeNull()
 
-    const sys = hydrateLimitsFromReadings('codex', 'system', 'local', snapshot)
+    const sys = hydrateLimitsFromReadings('codex', 'system', 'local', snapshot, NOW_MS)
     expect(sys?.weekly?.usedPercent).toBe(10)
 
-    const agy = hydrateLimitsFromReadings('antigravity', 'delta', 'local', snapshot)
+    const agy = hydrateLimitsFromReadings('antigravity', 'delta', 'local', snapshot, NOW_MS)
     expect(agy?.buckets).toEqual([
       {
         name: 'Gemini · Weekly',
@@ -57,7 +64,7 @@ describe('hydrateLimitsFromReadings', () => {
       }
     ])
 
-    expect(hydrateLimitsFromReadings('codex', 'unknown', 'local', snapshot)).toBeNull()
-    expect(hydrateLimitsFromReadings('codex', 'hotel', 'local', null)).toBeNull()
+    expect(hydrateLimitsFromReadings('codex', 'unknown', 'local', snapshot, NOW_MS)).toBeNull()
+    expect(hydrateLimitsFromReadings('codex', 'hotel', 'local', null, NOW_MS)).toBeNull()
   })
 })

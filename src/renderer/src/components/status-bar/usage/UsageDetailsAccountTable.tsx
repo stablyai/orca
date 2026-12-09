@@ -39,7 +39,8 @@ function AccountStatusCell({
       <span
         className="h-[5px] w-[52px] shrink-0 rounded-full"
         style={{
-          background: 'repeating-linear-gradient(135deg, #d97706 0 2px, transparent 2px 4px)'
+          background:
+            'repeating-linear-gradient(135deg, var(--status-warning) 0 2px, transparent 2px 4px)'
         }}
       />
     )

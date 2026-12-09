@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { ChartColumn, ChartLine, ChartPie, ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -15,6 +15,7 @@ import { useAppStore } from '../../../store/index'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import type { UsageDetailsView } from '../../../../../shared/agent-usage/display/usage-details-view'
 import { buildUsageWindowTrend } from '../../../../../shared/agent-usage/display/usage-trend'
+import { computeUsageNextRefill } from '../../../../../shared/agent-usage/display/usage-details-view'
 import type { UsageReadingsSnapshot } from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
 import { PooledUsageRing } from './PooledUsageRing'
 import { UsageTrendChart } from './UsageTrendChart'
@@ -184,28 +185,47 @@ export function UsageDetailsWindowCell({
             )
 
   const isSingleWindow = section.pools.length === 1
-  const trend = buildUsageWindowTrend({
-    hostId: readingsHostId,
-    provider: section.provider,
-    readingWindowKey: wp.readingWindowKey,
-    windowMinutes: wp.windowMinutes,
-    display,
-    nowMs: now,
-    estimate: wp.estimate,
-    meanElapsedShare: wp.pool?.meanElapsedShare ?? null,
-    accounts: section.accounts.map((a) => {
-      const m = a.windows.find((w) => w.key === wp.key)
-      return {
-        id: a.id,
-        label: a.label,
-        usedPercent: m ? m.usedPercent : null,
-        resetsAt: m ? m.resetsAt : null,
-        updatedAt: a.updatedAt,
-        stale: a.stale
-      }
-    }),
-    readings
-  })
+  const trendAccounts = useMemo(
+    () =>
+      section.accounts.map((a) => {
+        const m = a.windows.find((w) => w.key === wp.key)
+        return {
+          id: a.id,
+          readingsAccountId: a.readingsAccountId,
+          label: a.label,
+          usedPercent: m ? m.usedPercent : null,
+          resetsAt: m ? m.resetsAt : null,
+          updatedAt: a.updatedAt,
+          stale: a.stale
+        }
+      }),
+    [section.accounts, wp.key]
+  )
+  // Ring only needs the next refill; hover re-renders must not rebuild chart history.
+  const trend = useMemo(
+    () =>
+      view === 'ring'
+        ? null
+        : buildUsageWindowTrend({
+            hostId: readingsHostId,
+            provider: section.provider,
+            readingWindowKey: wp.readingWindowKey,
+            windowMinutes: wp.windowMinutes,
+            display,
+            nowMs: now,
+            estimate: wp.estimate,
+            meanElapsedShare: wp.pool?.meanElapsedShare ?? null,
+            accounts: trendAccounts,
+            readings
+          }),
+    [view, readingsHostId, section.provider, wp, display, now, trendAccounts, readings]
+  )
+  const nextRefill = trend
+    ? trend.nextRefill
+    : computeUsageNextRefill(
+        trendAccounts.filter((a) => a.usedPercent !== null),
+        now
+      )
 
   const accountRowIds = buildAccountColorOrder(section.accounts)
   const accountLabelsById = new Map(section.accounts.map((a) => [a.id, a.label]))
@@ -280,7 +300,7 @@ export function UsageDetailsWindowCell({
               </TooltipContent>
             ) : null}
           </Tooltip>
-        ) : view === 'trend' ? (
+        ) : !trend ? null : view === 'trend' ? (
           <UsageTrendChart
             trend={trend}
             display={display}
@@ -301,14 +321,14 @@ export function UsageDetailsWindowCell({
       </div>
       <div className="flex flex-col items-center gap-0.5 text-center">
         <RunOutCaption wp={wp} anyLoading={section.anyLoading} now={now} />
-        {trend.nextRefill ? (
+        {nextRefill ? (
           <span className="text-[11px] tabular-nums text-muted-foreground">
             {t(
               'auto.components.status.bar.UsageDetails.nextRefill',
               'Next reset in {{time}} · +{{percent}}% back',
               {
-                percent: trend.nextRefill.gainPercent,
-                time: formatRefillDuration(trend.nextRefill.inMs)
+                percent: nextRefill.gainPercent,
+                time: formatRefillDuration(nextRefill.inMs)
               }
             )}
           </span>
