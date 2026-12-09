@@ -23,6 +23,7 @@ import {
   launchAgentTabShortcut,
   launchFloatingWorkspaceAgentShortcut
 } from './agent-tab-shortcut-launch'
+import { openGitGraph } from '@/lib/source-control/graph/git-graph-tab'
 import { handleTerminalWorkspaceEditorShortcut } from './terminal-workspace-editor-shortcuts'
 import type { TerminalActivationController } from '../tab-lifecycle/use-terminal-activation-actions'
 
@@ -173,6 +174,14 @@ export function handleTerminalWorkspaceKeyDown(
       return
     }
     void handleNewFile()
+    return
+  }
+  if (!event.repeat && matchShortcut('tab.openGitGraph')) {
+    event.preventDefault()
+    notifyTerminalCapture('tab.openGitGraph')
+    if (!floatingWorkspaceFocused) {
+      void openGitGraph(activeWorktreeId)
+    }
     return
   }
   const previewOwnsClose = isAgentTerminalPreviewTarget(event.target)

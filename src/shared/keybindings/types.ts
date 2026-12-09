@@ -70,6 +70,7 @@ export type KeybindingActionId =
   | 'tab.newSimulator'
   | 'tab.newMarkdown'
   | 'tab.openMarkdown'
+  | 'tab.openGitGraph'
   | 'tab.close'
   | 'tab.closeAll'
   | 'tab.rename'

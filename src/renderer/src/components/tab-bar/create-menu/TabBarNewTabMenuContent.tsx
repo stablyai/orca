@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useCallback } from 'react'
 import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { ProjectedAgentMenuItems } from '../../agent/launch-menu/AgentMenuItems'
 import { OpenAgentSettingsMenuItem } from '../../agent/launch-menu/OpenAgentSettingsMenuItem'
@@ -20,7 +20,9 @@ import type { BotGroup } from '../../../../../shared/bots/bot-group'
 import { BotGroupNewThreadMenuItems } from '../../bots/BotGroupNewThreadMenuItems'
 import { advanceAgentSessionsTourPastNewTab } from '@/components/contextual-tours/agent-sessions-tour-new-tab'
 import { floatingTerminalCreateActions } from '@/components/floating-terminal/workspace/use-floating-terminal-create-actions'
+import { openGitGraph } from '@/lib/source-control/graph/git-graph-tab'
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
+import { useTabCreateMenuGitGraph } from './tab-create-menu-git-graph'
 
 export type TabBarNewTabMenuContentProps = {
   props: TabBarProps
@@ -39,7 +41,9 @@ export type TabBarNewTabMenuContentProps = {
 
 type TabBarNewTabMenuBodyProps = {
   worktreeId: string
+  targetGroupId?: string
   resolvedGroupId: string
+  floatingPanel: boolean
   terminalOnly: boolean
   showAgentLaunchItems: boolean
   excludedTabId: string | null
@@ -76,7 +80,9 @@ const NO_HOST_SHELLS: readonly BuiltInWindowsTerminalShell[] = []
 // Mounted inside DropdownMenuContent so picker/row hooks run only while the menu is open.
 const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
   worktreeId,
+  targetGroupId,
   resolvedGroupId,
+  floatingPanel,
   terminalOnly,
   showAgentLaunchItems,
   excludedTabId,
@@ -107,11 +113,21 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
   sharedBot,
   botGroup
 }: TabBarNewTabMenuBodyProps): React.JSX.Element {
+  const gitGraph = useTabCreateMenuGitGraph({
+    worktreeId,
+    enabled: newTabMenuOpen,
+    terminalOnly,
+    floatingPanel
+  })
+  const handleOpenGitGraph = useCallback(() => {
+    void openGitGraph(worktreeId, targetGroupId ? () => targetGroupId : undefined)
+  }, [targetGroupId, worktreeId])
   const createMenu = useTabBarCreateMenuController({
     worktreeId,
     resolvedGroupId,
     newTabMenuOpen,
     terminalOnly,
+    gitGraph,
     showAgentLaunchItems,
     mobileEmulatorEnabled,
     managedBrowserCreationEnabled,
@@ -130,6 +146,7 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
     onNewSimulatorTab,
     onNewFileTab,
     onOpenFileTab,
+    onOpenGitGraph: handleOpenGitGraph,
     queueNewActiveTerminalFocusAfterNewTabMenuClose,
     queueTerminalTabFocusAfterNewTabMenuClose,
     queueFocusAfterNewTabMenuClose
@@ -154,7 +171,8 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
     onNewBrowserTab,
     onNewSimulatorTab,
     onNewFileTab,
-    onOpenFileTab
+    onOpenFileTab,
+    onOpenGitGraph: handleOpenGitGraph
   }
 
   const botOffers = bot ? botHomeOffers(bot, agentMenu, sharedBot) : null
@@ -211,6 +229,7 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
           props={staticCreateMenuActions}
           groupId={resolvedGroupId}
           terminalOnly={terminalOnly}
+          gitGraph={gitGraph}
           mobileEmulatorEnabled={mobileEmulatorEnabled}
           managedBrowserCreationEnabled={managedBrowserCreationEnabled}
           mobileEmulatorCreationEnabled={mobileEmulatorCreationEnabled}
@@ -269,7 +288,9 @@ export function TabBarNewTabMenuContent({
     >
       <TabBarNewTabMenuBody
         worktreeId={props.worktreeId}
+        targetGroupId={props.groupId}
         resolvedGroupId={runtime.resolvedGroupId}
+        floatingPanel={floatingPanel}
         terminalOnly={props.terminalOnly ?? false}
         showAgentLaunchItems={props.showAgentLaunchItems ?? true}
         excludedTabId={activeClientHostedBrowserRowId === null ? activeUnifiedTabId : null}

@@ -5,6 +5,7 @@ import {
   FilePlus,
   FileText,
   GitCompare,
+  GitGraph,
   Globe,
   Loader2,
   MessageSquare,
@@ -117,7 +118,11 @@ export function EntryActionRow({
   const t = useTranslate()
   const presentation = getActionPresentation(option, labelOverride, t)
   const agentOption = option.kind === 'agent' ? option.option : null
-  const launchDisabled = rowDisabled || (!!agentOption && tabAgentLaunchOptionDisabled(agentOption))
+  const menuOption = option.kind === 'menu' ? option.option : null
+  const launchDisabled =
+    rowDisabled ||
+    (!!agentOption && tabAgentLaunchOptionDisabled(agentOption)) ||
+    Boolean(menuOption?.disabled)
   const setupEntry = onUseAgent ? agentOption?.pickerEntry : undefined
   const buttonRef = useRef<HTMLButtonElement>(null)
   const focusSearchInput = () =>
@@ -293,16 +298,18 @@ function getActionPresentation(
         />
       ) : option.option.kind === 'open-markdown' ? (
         <FileText className="size-3.5 shrink-0" aria-hidden="true" />
+      ) : option.option.kind === 'git-graph' ? (
+        <GitGraph className="size-3.5 shrink-0" aria-hidden="true" />
       ) : option.option.kind === 'new-simulator' || option.option.kind === 'go-to-simulator' ? (
         <Smartphone className="size-3.5 shrink-0" aria-hidden="true" />
       ) : (
         <TerminalSquare className="size-3.5 shrink-0" aria-hidden="true" />
       )
     return {
-      detail: '',
+      detail: option.option.disabledReason ?? '',
       icon,
       label: option.option.label,
-      showDetail: false
+      showDetail: Boolean(option.option.disabledReason)
     }
   }
   if (option.kind === 'tab') {
