@@ -23978,7 +23978,7 @@
         "orcaYamlApproved": "已核准",
         "orcaYamlNeedsApproval": "需要核准",
         "revokeOrcaYamlApproval": "撤銷核准",
-        "revokeOrcaYamlApprovalAria": "撤銷對 orca.yaml 指令碼的核准",
+        "revokeOrcaYamlApprovalAria": "撤銷核准：orca.yaml 指令碼",
         "folderRunPolicyDescription": "建立新工作區時的預設行為。",
         "folderTitle": "工作區掛鉤",
         "folderDescription": "建立或移除工作區時在此資料夾中執行的指令碼。所有工作區共用此資料夾。本機指令碼儲存在這台電腦上；`orca.yaml` 指令碼會與你的團隊共用。",

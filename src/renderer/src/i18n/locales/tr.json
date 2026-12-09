@@ -24184,7 +24184,7 @@
         "orcaYamlApproved": "Onaylandı",
         "orcaYamlNeedsApproval": "Onay gerekli",
         "revokeOrcaYamlApproval": "Onayı geri al",
-        "revokeOrcaYamlApprovalAria": "orca.yaml betiklerinin onayını geri al",
+        "revokeOrcaYamlApprovalAria": "orca.yaml betikleri için onayı geri al",
         "folderRunPolicyDescription": "Yeni bir çalışma alanı oluşturulduğunda uygulanacak varsayılan davranış.",
         "folderTitle": "Çalışma alanı kancaları",
         "folderDescription": "Çalışma alanı oluşturulurken veya kaldırılırken bu klasörde çalışan betikler. Tüm çalışma alanları aynı klasörü kullanır. Yerel betikler bu bilgisayarda saklanır; `orca.yaml` içindeki betikler ekibinizle paylaşılır.",

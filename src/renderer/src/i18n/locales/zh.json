@@ -23122,7 +23122,7 @@
         "orcaYamlApproved": "已批准",
         "orcaYamlNeedsApproval": "需要批准",
         "revokeOrcaYamlApproval": "撤销批准",
-        "revokeOrcaYamlApprovalAria": "撤销对 orca.yaml 脚本的批准",
+        "revokeOrcaYamlApprovalAria": "撤销批准：orca.yaml 脚本",
         "folderRunPolicyDescription": "创建新工作区时的默认行为",
         "folderTitle": "工作区钩子",
         "folderDescription": "创建或移除工作区时在此文件夹中运行的脚本，所有工作区共用此文件夹；本地脚本保存在本机上，`orca.yaml` 脚本与你的团队共享",
