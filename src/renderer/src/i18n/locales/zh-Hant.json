@@ -7,6 +7,7 @@
     "checkSettings": "檢查代理程式的啟動設定，然後再試一次。",
     "invalidArgs": "{{value0}} 的 CLI 引數中有未閉合的引號。請修正後再試一次。",
     "opencode": {
+      "versionUnavailable": "Orca 無法讀取 OpenCode 版本。請確認在此主機上執行設定的 OpenCode 指令並加上 --version 能顯示版本，或略過模型選擇",
       "updateRequired": "此版本的 OpenCode 無法使用所選模型安全啟動。請將 OpenCode 更新至受支援的版本，或不要指定模型。",
       "invalidConfig": "OpenCode 無法將所選模型套用至啟動設定。請檢查 OpenCode 的啟動設定後重試，或不要指定模型。",
       "unsupportedLaunch": "OpenCode 無法將所選模型套用至此次啟動。請使用受支援的啟動引數開啟新的本機終端機，或不要指定模型。"

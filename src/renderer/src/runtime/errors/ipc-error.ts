@@ -3,6 +3,7 @@ import type { Translate } from '../../i18n/use-translate'
 import {
   OPENCODE_MODEL_CONFIG_REFUSAL,
   OPENCODE_MODEL_TRANSPORT_REFUSAL,
+  OPENCODE_MODEL_VERSION_PROBE_REFUSAL,
   OPENCODE_MODEL_VERSION_REFUSAL
 } from '../../../../shared/agent-launch/choices/agent-launch-model-preferences'
 
@@ -27,6 +28,8 @@ export function unwrapIpcErrorMessage(
   // Strip class names only from unwrapped main errors; preserve local TypeError identity.
   const unwrapped = wrapped ? detail.replace(ERROR_CLASS_PREFIX, '').trim() : detail
   switch (unwrapped) {
+    case OPENCODE_MODEL_VERSION_PROBE_REFUSAL:
+      return t('agentLaunch.opencode.versionUnavailable', OPENCODE_MODEL_VERSION_PROBE_REFUSAL)
     case OPENCODE_MODEL_VERSION_REFUSAL:
       return t('agentLaunch.opencode.updateRequired', OPENCODE_MODEL_VERSION_REFUSAL)
     case OPENCODE_MODEL_CONFIG_REFUSAL:

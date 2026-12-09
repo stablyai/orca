@@ -7,6 +7,7 @@
     "checkSettings": "检查智能体的启动设置，然后重试",
     "invalidArgs": "{{value0}} 的 CLI 参数中有未闭合的引号。请修正后重试",
     "opencode": {
+      "versionUnavailable": "Orca 无法读取 OpenCode 版本。请确认在此主机上运行配置的 OpenCode 命令并加上 --version 能显示版本，或不指定模型",
       "updateRequired": "此版本的 OpenCode 无法使用所选模型安全启动。请将 OpenCode 更新到受支持的版本，或不指定模型",
       "invalidConfig": "OpenCode 无法将所选模型应用到启动配置。请检查 OpenCode 启动配置后重试，或不指定模型",
       "unsupportedLaunch": "OpenCode 无法在此次启动中应用所选模型。请使用受支持的启动参数打开新的本地终端，或不指定模型"

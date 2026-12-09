@@ -7,6 +7,7 @@
     "checkSettings": "Prüfe die Starteinstellungen des Agenten und versuche es erneut.",
     "invalidArgs": "Die CLI-Argumente für {{value0}} enthalten ein nicht geschlossenes Anführungszeichen. Korrigiere sie und versuche es erneut.",
     "opencode": {
+      "versionUnavailable": "Orca konnte die OpenCode-Version nicht ermitteln. Prüfe, ob der konfigurierte OpenCode-Befehl auf diesem Host mit --version funktioniert, oder lass die Modellauswahl weg.",
       "updateRequired": "OpenCode kann in dieser Version nicht sicher mit einem ausgewählten Modell starten. OpenCode auf eine unterstützte Version aktualisieren oder die Modellauswahl weglassen.",
       "invalidConfig": "Diese Modellauswahl konnte nicht auf die Startkonfiguration von OpenCode angewendet werden. Die OpenCode-Startkonfiguration prüfen und erneut versuchen oder die Modellauswahl weglassen.",
       "unsupportedLaunch": "OpenCode kann diese Modellauswahl bei diesem Start nicht anwenden. Ein neues lokales Terminal mit unterstützten Startargumenten öffnen oder die Modellauswahl weglassen."

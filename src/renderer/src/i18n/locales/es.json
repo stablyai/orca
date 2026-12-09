@@ -7,6 +7,7 @@
     "checkSettings": "Revisa los ajustes de inicio del agente e inténtalo de nuevo.",
     "invalidArgs": "Los argumentos de la CLI de {{value0}} tienen una comilla sin cerrar. Corrígelos e inténtalo de nuevo.",
     "opencode": {
+      "versionUnavailable": "Orca no pudo leer la versión de OpenCode. Comprueba que el comando de OpenCode configurado se ejecuta con --version en este host u omite la selección de modelo.",
       "updateRequired": "Esta versión de OpenCode no puede iniciarse de forma segura con el modelo elegido. Actualiza OpenCode a una versión compatible u omite la selección de modelo.",
       "invalidConfig": "OpenCode no pudo aplicar este modelo a la configuración de inicio. Revisa la configuración de inicio de OpenCode y vuelve a intentarlo, u omite la selección de modelo.",
       "unsupportedLaunch": "OpenCode no puede aplicar este modelo a este inicio. Abre un terminal local nuevo con argumentos de inicio compatibles u omite la selección de modelo."
