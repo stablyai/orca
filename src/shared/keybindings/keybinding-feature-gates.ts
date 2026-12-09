@@ -1,6 +1,6 @@
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import type { KeybindingActionId } from '../../shared/keybindings/types'
-import { isWorkspaceBoardAvailable } from '../../shared/settings/workspace-board-availability'
+import type { GlobalSettings } from '../settings/global-settings-types'
+import type { KeybindingActionId, KeybindingOverrides } from './types'
+import { isWorkspaceBoardAvailable } from '../settings/workspace-board-availability'
 
 const NO_UNAVAILABLE_ACTIONS: readonly KeybindingActionId[] = []
 const AGENT_DASHBOARD_OFF: readonly KeybindingActionId[] = ['dashboard.toggle']
@@ -21,4 +21,20 @@ export function getUnavailableKeybindingActionIds(
     return boardOff ? BOTH_OFF : AGENT_DASHBOARD_OFF
   }
   return boardOff ? WORKSPACE_BOARD_OFF : NO_UNAVAILABLE_ACTIONS
+}
+
+/** The overrides that may claim keys: unavailable actions' saved chords unbound, the same map when none are saved. */
+export function maskUnavailableKeybindingOverrides(
+  overrides: KeybindingOverrides,
+  unavailableActionIds: readonly KeybindingActionId[]
+): KeybindingOverrides {
+  const masked = unavailableActionIds.filter((actionId) => (overrides[actionId]?.length ?? 0) > 0)
+  if (masked.length === 0) {
+    return overrides
+  }
+  const dispatchable = { ...overrides }
+  for (const actionId of masked) {
+    dispatchable[actionId] = []
+  }
+  return dispatchable
 }
