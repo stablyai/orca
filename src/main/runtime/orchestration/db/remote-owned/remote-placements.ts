@@ -34,6 +34,7 @@ import {
 import { writtenRow } from './written-row'
 import { ensureRemoteDispatchRecord, type RemoteDispatchIdentity } from './remote-dispatch-identity'
 import type { DispatchCreator } from '../dispatch-depth'
+import { prepareRemotePlacementSend } from './remote-placement-send'
 
 type TaskCreation = Omit<Parameters<OrchestrationDb['createTask']>[0], 'id' | 'runId'>
 
@@ -78,6 +79,7 @@ export function reserveRemotePlacement(
       db.db
         .prepare('UPDATE remote_placements SET send_attempt = ? WHERE task_id = ?')
         .run(sendAttempt, params.taskId)
+      prepareRemotePlacementSend(db, params.taskId, existing)
       commitLifecycleWriteTransaction(db.db, transaction)
       return {
         placement: { ...existing, never_sent_at: null, send_attempt: sendAttempt },
@@ -130,6 +132,7 @@ export function reserveRemotePlacement(
         creator.creatorHandle,
         creator.creatorTurnSource
       )
+    const sendAttempt = prepareRemotePlacementSend(db, task.id)
     transitionLifecycleWithDb(db.db, {
       entity: 'task',
       id: task.id,
@@ -142,7 +145,7 @@ export function reserveRemotePlacement(
       placement: writtenRow(getRemotePlacement(db, task.id), `Placement of ${task.id}`),
       task: writtenRow(db.getTask(task.id), `Task ${task.id}`),
       nothingSent: true,
-      sendAttempt: 1
+      sendAttempt
     }
   } catch (error) {
     rollbackLifecycleWriteTransaction(db.db, transaction)
@@ -150,42 +153,7 @@ export function reserveRemotePlacement(
   }
 }
 
-/** Release only this refused send attempt; fail its new Task or restore its prior state. */
-export function releaseRemotePlacement(
-  db: OrchestrationDb,
-  taskId: string,
-  requestKey: string,
-  { createdByStart = false, sendAttempt }: { createdByStart?: boolean; sendAttempt: number }
-): void {
-  runLifecycleWriteTransaction(db.db, 'release_remote_placement', () => {
-    const placement = getRemotePlacement(db, taskId)
-    if (
-      placement?.state === 'reserved' &&
-      placement.request_key === requestKey &&
-      placement.send_attempt === sendAttempt
-    ) {
-      // A refused retry leaves the attempt it retried as the Task's current one.
-      if (placement.dispatch_id) {
-        db.db
-          .prepare(`UPDATE remote_placements SET state = 'accepted' WHERE task_id = ?`)
-          .run(taskId)
-      } else {
-        db.db.prepare('DELETE FROM remote_placements WHERE task_id = ?').run(taskId)
-      }
-      const task = db.getTask(taskId)
-      if (task?.status === 'dispatched') {
-        const failed = createdByStart
-        transitionLifecycleWithDb(db.db, {
-          entity: 'task',
-          id: taskId,
-          from: 'dispatched',
-          to: failed ? 'failed' : placement.prior_task_status,
-          ...(failed ? { projection: { completed_at: new Date().toISOString() } } : {})
-        })
-      }
-    }
-  })
-}
+export { releaseRemotePlacement } from './remote-placement-release'
 
 /**
  * The server confirmed it runs `dispatchId` for the Task (launch, then record). Recorded only while

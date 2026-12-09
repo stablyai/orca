@@ -1,3 +1,4 @@
+import { failFederatedStart, remoteFederatedFailureStage } from './federated-start-failure'
 import { federatedStartProtocol, federatedWorkerWorkspaceFields } from './federated-start-protocol'
 import * as budget from '../../bot-budget-worker-launch'
 import { recordBotBudgetUnstartedWork } from '../../bot-budget-unstarted-work'
@@ -266,7 +267,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
     } else {
       const worker = db.failWorkerStart(
         started.dispatch.id,
-        remote.failedStage ?? 'remote_attach',
+        remoteFederatedFailureStage(remote.failedStage),
         receipts.federatedFailedStartReason(params, remote)
       )
       reportFailedWorkerStart(db, worker, notifyArrival)
@@ -279,16 +280,13 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
       })
     }
   } catch (error) {
-    if (!sent || receipts.remoteStartRefusedWithoutEffects(error)) {
-      await cleanup?.()
-    }
     const reason = error instanceof Error ? error.message : String(error)
     if (
       !sent ||
       receipts.remoteStartRefusedWithoutEffects(error) ||
       (error instanceof OrchestrationError && receipts.isKnownRemoteStartFailure(error.code))
     ) {
-      const worker = db.failWorkerStart(started.dispatch.id, 'remote_attach', reason)
+      const worker = await failFederatedStart(db, started.dispatch.id, error, sent, cleanup)
       reportFailedWorkerStart(db, worker, notifyArrival)
       return receipts.federatedFailedReceipt(worker, { runId, taskId: taskForRemote.id }, server, {
         launch,

@@ -39,6 +39,7 @@ export async function callRemoteOwnedServer(
     requestId?: string
     asPerson?: boolean
     whileLink: readonly RemoteRunLinkRow['state'][]
+    beforeSend?: () => void
   }
 ): Promise<unknown> {
   const db = runtime.getOrchestrationDb()
@@ -101,6 +102,7 @@ export async function callRemoteOwnedServer(
       ) {
         throw pairingChanged(now)
       }
+      call.beforeSend?.()
       return true
     }
   }

@@ -19,20 +19,38 @@ export function structuredAgentSessionBudgetAcquisition(
       })
       opened = { fence: record.lease.runtimeFence, botIds }
     },
-    failed: async (error: unknown): Promise<void> => {
-      if (!opened || !isAgentSessionPreSpawnError(error)) {
-        return
+    failed: async (
+      error: unknown,
+      onFailure?: (error: unknown) => void | Promise<void>
+    ): Promise<void> => {
+      const failures: unknown[] = []
+      if (opened && isAgentSessionPreSpawnError(error)) {
+        const now = context.now()
+        for (const botId of opened.botIds) {
+          try {
+            await context.deps.store.botBudgets.markUnavailable({
+              botId,
+              sourceId: `structured-session:${sessionId}`,
+              incarnation: String(opened.fence),
+              now,
+              active: false,
+              neverStarted: true
+            })
+          } catch (cleanupError) {
+            failures.push(cleanupError)
+          }
+        }
       }
-      const now = context.now()
-      for (const botId of opened.botIds) {
-        await context.deps.store.botBudgets.markUnavailable({
-          botId,
-          sourceId: `structured-session:${sessionId}`,
-          incarnation: String(opened.fence),
-          now,
-          active: false,
-          neverStarted: true
-        })
+      try {
+        await onFailure?.(error)
+      } catch (callbackError) {
+        failures.push(callbackError)
+      }
+      if (failures.length === 1) {
+        throw failures[0]
+      }
+      if (failures.length > 1) {
+        throw new AggregateError(failures, 'agent session acquisition failure callbacks failed')
       }
     }
   }

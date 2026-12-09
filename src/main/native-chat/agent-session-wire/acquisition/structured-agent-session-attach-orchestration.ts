@@ -222,10 +222,7 @@ async function runAttachUnderAbort(
       assertNoTerminalWriter: async (record) => {
         await lock.wait(Promise.resolve(context.deps.assertNoTerminalWriter?.(record)))
       },
-      onAcquisitionFailed: async (error) => {
-        await budget.failed(error)
-        await options.onAcquisitionFailed?.(error)
-      },
+      onAcquisitionFailed: (error) => budget.failed(error, options.onAcquisitionFailed),
       openConversation: async (record) => {
         const conversation = await context.openConversation(record.sessionId, { acquisition: true })
         if (!conversation) {

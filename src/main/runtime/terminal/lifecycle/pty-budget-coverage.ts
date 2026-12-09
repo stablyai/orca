@@ -1,10 +1,12 @@
+import type { RuntimeTerminalSummary } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import type {
   PtyRegistrationClaim,
   RuntimePtyWorktreeRecord
 } from '../records/runtime-terminal-state-records'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import { RuntimeTerminalWorkerModelWait } from './terminal-worker-model-wait'
-import { bindPtyRegistrationToken } from './pty-registration-claim'
+import { bindPtyRegistrationToken, certifyPtyRegistrationReplyExit } from './pty-registration-claim'
 import {
   botBudgetTerminalProcessSource,
   BotBudgetTerminalProcessSources
@@ -19,6 +21,7 @@ type BudgetExit = {
 }
 
 export abstract class RuntimePtyBudgetCoverage extends RuntimeTerminalWorkerModelWait {
+  private readonly listedBudgetProcesses = new WeakMap<RuntimeTerminalSummary, string | null>()
   private readonly budgetProcesses = new BotBudgetTerminalProcessSources(this.runtimeId)
 
   protected abstract endBotTerminalBudgetWork(
@@ -28,21 +31,37 @@ export abstract class RuntimePtyBudgetCoverage extends RuntimeTerminalWorkerMode
 
   activeBotBudgetTerminalSource(
     ptyId: string,
-    incarnationId: string | null | undefined
+    incarnationId: string | null | undefined,
+    listed?: RuntimeTerminalSummary
   ): string | null {
-    const pty = this.ptysById.get(ptyId)
-    if (!pty || pty.incarnationId !== (incarnationId ?? null)) {
-      return botBudgetTerminalProcessSource(ptyId, incarnationId)
+    if (listed && this.listedBudgetProcesses.has(listed)) {
+      return this.listedBudgetProcesses.get(listed) ?? null
     }
+    const pty = this.ptysById.get(ptyId)
     const verdict = this.getPtyLivenessVerdict(ptyId)
     if (
-      !pty.connected &&
       verdict?.status === 'exited' &&
-      verdict.incarnationId === (incarnationId ?? undefined)
+      verdict.incarnationId === (incarnationId ?? undefined) &&
+      (!pty || !pty.connected || pty.incarnationId !== (incarnationId ?? null))
     ) {
       return null
     }
+    if (!pty || pty.incarnationId !== (incarnationId ?? null)) {
+      return botBudgetTerminalProcessSource(ptyId, incarnationId)
+    }
     return this.budgetProcesses.of(pty, this.getPtyLifecycleGeneration(pty.ptyId))
+  }
+
+  protected override captureBudgetTerminal(
+    terminal: RuntimeTerminalSummary
+  ): RuntimeTerminalSummary {
+    if (terminal.ptyId) {
+      this.listedBudgetProcesses.set(
+        terminal,
+        this.activeBotBudgetTerminalSource(terminal.ptyId, terminal.incarnationId)
+      )
+    }
+    return terminal
   }
 
   protected captureBotBudgetTerminalExit(
@@ -74,6 +93,16 @@ export abstract class RuntimePtyBudgetCoverage extends RuntimeTerminalWorkerMode
     )
     if (claim) {
       this.noteBotBudgetRegistrationClaim(claim)
+    }
+  }
+
+  settlePtyRegistrationReplyExit(
+    claim: PtyRegistrationClaim | undefined,
+    result: PtySpawnResult | null
+  ): void {
+    const certified = certifyPtyRegistrationReplyExit(claim, result, Date.now())
+    if (certified) {
+      this.noteBotBudgetRegistrationClaim(certified)
     }
   }
 

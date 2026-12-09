@@ -24,24 +24,29 @@ export function settleBotBudgetSourceGeneration(
   db: Database.Database,
   sessionId: string,
   fence: number,
-  now: number
+  now: number,
+  neverStarted = false
 ): void {
   const sourceId = `structured-session:${sessionId}`
-  rememberBotBudgetSourceEnd(db, { sourceId, incarnation: String(fence), now })
+  const incarnation = String(fence)
+  rememberBotBudgetSourceEnd(db, {
+    sourceId,
+    incarnation,
+    now,
+    ...(neverStarted ? { neverStarted: true as const } : {})
+  })
   for (const row of db
-    .prepare(`SELECT bot_id,incarnation FROM bot_budget_unavailable WHERE source_id=?
-    UNION SELECT bot_id,incarnation FROM bot_budget_unavailable_history WHERE source_id=?`)
-    .all(sourceId, sourceId)) {
-    const incarnation = String(row.incarnation)
-    if (incarnation === String(fence)) {
-      recordBotBudgetCoverageObservation(db, {
-        botId: String(row.bot_id),
-        sourceId,
-        incarnation,
-        now,
-        active: false
-      })
-    }
+    .prepare(`SELECT bot_id FROM bot_budget_unavailable WHERE source_id=? AND incarnation=?
+    UNION SELECT bot_id FROM bot_budget_unavailable_history WHERE source_id=? AND incarnation=?`)
+    .all(sourceId, incarnation, sourceId, incarnation)) {
+    recordBotBudgetCoverageObservation(db, {
+      botId: String(row.bot_id),
+      sourceId,
+      incarnation,
+      now,
+      active: false,
+      ...(neverStarted ? { neverStarted: true as const } : {})
+    })
   }
 }
 

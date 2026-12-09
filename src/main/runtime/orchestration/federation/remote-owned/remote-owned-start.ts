@@ -1,4 +1,6 @@
+import { settleUnansweredStart } from './remote-owned-start-settlement'
 import { settlePriorBotBudgetRemoteAttempt } from '../../../bot-budget-active-work'
+import { assertRemotePlacementSend } from '../../db/remote-owned/remote-placement-send'
 import {
   assertRemoteOwnedFreshStart,
   serverStartOptions,
@@ -34,28 +36,15 @@ import { prepareWorkerStartCard } from '../../workers/launch/worker-start-card'
 import { workerLaunchAgent } from '../../workers/launch/worker-launch-observation'
 import { getOrchestrationPeerCapabilityCache } from '../orchestration-peer-capability-cache'
 import type { OrchestrationWorkerServer } from '../environment-transport'
-import {
-  recordRemoteStart,
-  reserveRemotePlacement,
-  releaseRemotePlacement
-} from '../../db/remote-owned/remote-placements'
-import {
-  refuseTaskOfClosedPairing,
-  markRemotePlacementNeverSent
-} from '../../db/remote-owned/remote-placement-hold'
+import { recordRemoteStart, reserveRemotePlacement } from '../../db/remote-owned/remote-placements'
+import { refuseTaskOfClosedPairing } from '../../db/remote-owned/remote-placement-hold'
 import { openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import { attemptHereRetriedOnServer, withQuestionLeftHere } from './remote-owned-local-retry'
 import { callRemoteOwnedServer } from './remote-owned-calls'
 import { resolveRemoteOwnedWorktreeLinkage } from '../cross-machine-child-parent'
 import { remoteForwardKey } from './remote-forward-caller'
 import { resolveDispatchCreator } from '../../../rpc/methods/orchestration/runs/dispatch-creator'
-import {
-  answeredWorktreeId,
-  inServerTerms,
-  errorData,
-  serverNeverAnswered,
-  failedBeforeSending
-} from './remote-owned-answers'
+import { answeredWorktreeId, inServerTerms, errorData } from './remote-owned-answers'
 
 type StartParams = z.infer<typeof WorkerStartParams>
 type StartContext = Pick<
@@ -201,8 +190,7 @@ export async function startRemoteOwnedWorker(
       runtime,
       budgetBotIds,
       `remote-task:${taskId}:${forward.key}`,
-      { now: Date.now(), incarnation: String(sendAttempt) },
-      nothingSent
+      { now: Date.now(), incarnation: String(sendAttempt) }
     )
     await admitRemoteBudget(runtime, coordinator, params, helperCreator)
     const called = await callRemoteStartWithRetryLaunchFallback({
@@ -211,35 +199,48 @@ export async function startRemoteOwnedWorker(
       model: options.model,
       effort: options.effort,
       send: ({ model, effort }) => {
-        sent = true
         return callRemoteOwnedServer(runtime, link, {
           method: 'orchestration.workerStart',
           params: { ...baseParams, model, effort },
           timeoutMs: budgets.attachDeadlineMs,
           requestId: forward.key,
-          whileLink: ['open']
+          whileLink: ['open'],
+          beforeSend: () => {
+            assertRemotePlacementSend(db, {
+              taskId,
+              requestKey: forward.key,
+              conversationId: link.conversation_id,
+              sendAttempt
+            })
+            sent = true
+          }
         })
       }
     })
     receipt = called.result
     retryWarning = called.droppedWarning ?? retryWarning
   } catch (error) {
-    if (!sent && nothingSent) {
-      await cleanup?.()
-    }
-    if (sent || nothingSent) {
-      await settleUnansweredStart(
-        runtime,
-        link.conversation_id,
-        taskId,
-        forward.key,
-        !sent && nothingSent
-          ? new OrchestrationError('invalid_argument', String(error), { effectsApplied: false })
-          : error,
-        !existingTask,
-        nothingSent,
-        sendAttempt
-      )
+    settleUnansweredStart(
+      runtime,
+      link.conversation_id,
+      taskId,
+      forward.key,
+      !sent
+        ? new OrchestrationError('invalid_argument', String(error), { effectsApplied: false })
+        : error,
+      !existingTask,
+      nothingSent,
+      sendAttempt
+    )
+    if (
+      !sent ||
+      (errorData(error)?.effectsApplied === false &&
+        typeof errorData(error)?.dispatchId !== 'string' &&
+        !(error instanceof OrchestrationError && error.code === 'operation_unknown'))
+    ) {
+      await cleanup?.().catch((cleanupError: unknown) => {
+        console.warn('[bots] refused remote start budget cleanup will retry', cleanupError)
+      })
     }
     throw nameRefusingComputer(inServerTerms(error, { server: server.name, forward }), server.name)
   }
@@ -291,38 +292,4 @@ export async function startRemoteOwnedWorker(
       : answer
   )
   return withQuestionLeftHere(attemptHere, params.forQuestion, placed)
-}
-
-/** What a start's failure says about its reservation: adopt the Dispatch it names, keep it for the server's queue to answer, or free it. */
-async function settleUnansweredStart(
-  runtime: OrcaRuntimeService,
-  conversationId: string,
-  taskId: string,
-  key: string,
-  error: unknown,
-  createdByStart: boolean,
-  nothingSent: boolean,
-  sendAttempt: number
-): Promise<void> {
-  const db = runtime.getOrchestrationDb()
-  const data = errorData(error)
-  const named = typeof data?.dispatchId === 'string' ? data.dispatchId : undefined
-  const outcomeUnknown =
-    (error instanceof OrchestrationError && error.code === 'operation_unknown') ||
-    (serverNeverAnswered(error) && data?.effectsApplied !== false)
-  if (named) {
-    recordRemoteStart(db, { conversationId, taskId, dispatchId: named, requestKey: key })
-  } else if (!outcomeUnknown) {
-    releaseRemotePlacement(db, taskId, key, { createdByStart, sendAttempt })
-  } else if (nothingSent && failedBeforeSending(error)) {
-    markRemotePlacementNeverSent(db, taskId, key, sendAttempt)
-  }
-  if (!named && (!outcomeUnknown || (nothingSent && failedBeforeSending(error)))) {
-    const store = await runtime.openAgentSessionRecordStore()
-    await store.botBudgets.endUnavailable({
-      sourceId: `remote-task:${taskId}:${key}`,
-      now: Date.now(),
-      incarnation: String(sendAttempt)
-    })
-  }
 }

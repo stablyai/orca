@@ -49,3 +49,27 @@ export function assertPtyRegistrationDidNotExit(
     throw terminalExitError('agent_session_exited_during_start', cause, candidateIncarnation)
   }
 }
+
+export function certifyPtyRegistrationReplyExit(
+  claim: PtyRegistrationClaim | undefined,
+  reply: { incarnationId?: PtyIncarnationId; exitedBeforeSpawnReply?: true } | null,
+  observedAt: number
+): PtyRegistrationClaim | undefined {
+  if (
+    !claim?.launchToken ||
+    !reply?.exitedBeforeSpawnReply ||
+    (claim.incarnationId !== null && claim.incarnationId !== reply.incarnationId)
+  ) {
+    return
+  }
+  if (
+    claim.certifiedExit &&
+    claim.certifiedExit.incarnationId !== (reply.incarnationId ?? claim.incarnationId)
+  ) {
+    return
+  }
+  if (!claim.certifiedExit) {
+    claim.certifiedExit = { incarnationId: reply.incarnationId ?? claim.incarnationId, observedAt }
+  }
+  return claim
+}

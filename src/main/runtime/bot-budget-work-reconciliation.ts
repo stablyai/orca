@@ -1,3 +1,5 @@
+import { reconcileRefusedRemoteStartBudget } from './orchestration/federation/remote-owned/remote-start-budget-settlement'
+import { reconcileUnstartedFederatedBudget } from './orchestration/legacy-remote-home/federated-start-failure'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeService } from './orca-runtime'
 import { botOwnerOf } from '../bots/bot-workspace-place'
@@ -28,7 +30,11 @@ export async function reconcileBotBudgetUnsupportedWork(
     for (const source of sources) {
       if (source.startsWith('dispatch:')) {
         dispatchIds.add(source.slice('dispatch:'.length))
-      } else if (botBudgetRemoteWorkEnded(db, source)) {
+      } else {
+        await reconcileRefusedRemoteStartBudget(runtime, db, botId, source)
+        if (!botBudgetRemoteWorkEnded(db, source)) {
+          continue
+        }
         await store.botBudgets.endUnavailable({
           sourceId: source,
           now: Date.now(),
@@ -42,6 +48,9 @@ export async function reconcileBotBudgetUnsupportedWork(
         ? [botId]
         : await botBudgetLaunchOwners(runtime, { dispatchIds: [dispatchId] }, ownerReads)
       if (owners.includes(botId)) {
+        if (await reconcileUnstartedFederatedBudget(runtime, db, botId, dispatchId)) {
+          continue
+        }
         await refreshBotBudgetDispatchCoverage(runtime, dispatchId, [botId])
       }
     }
@@ -102,7 +111,11 @@ export async function reconcileBotBudgetUnsupportedWork(
       if (!terminal.ptyId || terminal.verdict === 'exited') {
         continue
       }
-      const sourceId = runtime.activeBotBudgetTerminalSource(terminal.ptyId, terminal.incarnationId)
+      const sourceId = runtime.activeBotBudgetTerminalSource(
+        terminal.ptyId,
+        terminal.incarnationId,
+        terminal
+      )
       if (!sourceId) {
         continue
       }
