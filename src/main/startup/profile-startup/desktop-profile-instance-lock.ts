@@ -1,4 +1,5 @@
 /** Share orcad's profile lock to prevent concurrent desktop/serve writers; Electron's own instance lock cannot fence plain Node. */
+import { ownProfileIndexInThisProcess } from '../../orca-profiles/profile-index-store'
 import { acquireOrcadInstanceLock } from '../../orcad/instance-lock/orcad-instance-lock'
 import type { OrcadInstanceLock } from '../../orcad/instance-lock/orcad-instance-lock-hold'
 import { OrcadInstanceLockError } from '../../orcad/instance-lock/orcad-data-root-privacy'
@@ -22,6 +23,7 @@ export function acquireDesktopProfileInstanceLock(
     const lock = acquire(userDataPath, { role: 'desktop' })
     // Best effort: a lock left by a dead pid is reclaimed on the next start anyway.
     process.once('exit', () => lock.release())
+    ownProfileIndexInThisProcess(userDataPath)
     return { state: 'acquired', lock }
   } catch (error) {
     // A holder this machine cannot judge may still be running: refusing keeps one writer.

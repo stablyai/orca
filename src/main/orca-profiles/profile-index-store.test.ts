@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import {
   existsSync,
@@ -232,7 +232,13 @@ describe('profile index store', () => {
     const indexPath = (await import('./profile-storage-paths')).getOrcaProfileIndexPath()
 
     // Owned process starting with a missing index creates it once and caches it.
-    store.ownProfileIndexInThisProcess(testState.dir)
+    const { acquireDesktopProfileInstanceLock } =
+      await import('../startup/profile-startup/desktop-profile-instance-lock')
+    const admission = acquireDesktopProfileInstanceLock(testState.dir)
+    expect(admission.state).toBe('acquired')
+    if (admission.state === 'acquired') {
+      onTestFinished(() => admission.lock.release())
+    }
     const initial = store.ensureActiveOrcaProfile(testState.dir)
     expect(initial.profile.id).toBe(DEFAULT_LOCAL_ORCA_PROFILE_ID)
     expect(existsSync(indexPath)).toBe(true)
@@ -278,6 +284,28 @@ describe('profile index store', () => {
     expect(unownedStore.getOrcaProfileListState(testState.dir).profiles[0]?.name).toBe(
       'External Updated'
     )
+  })
+
+  it('reads a later profile write from disk when the desktop profile lock was unavailable', async () => {
+    const desktopStore = await loadProfileIndexStore()
+    const { acquireDesktopProfileInstanceLock } =
+      await import('../startup/profile-startup/desktop-profile-instance-lock')
+    const { acquireOrcadInstanceLock, ORCAD_LOCK_FILE_NAME } =
+      await import('../orcad/instance-lock/orcad-instance-lock')
+    const lockPath = join(testState.dir, ORCAD_LOCK_FILE_NAME)
+    mkdirSync(lockPath)
+    expect(acquireDesktopProfileInstanceLock(testState.dir).state).toBe('unavailable')
+    expect(desktopStore.getOrcaProfileListState(testState.dir).profiles).toHaveLength(1)
+
+    removeTreeSync(lockPath)
+    const writerLock = acquireOrcadInstanceLock(testState.dir, { enforcePrivateDataRoot: false })
+    onTestFinished(() => writerLock.release())
+    const writerStore = await loadProfileIndexStore()
+    writerStore.createLocalOrcaProfile({ name: 'From orcad' }, testState.dir)
+
+    expect(
+      desktopStore.getOrcaProfileListState(testState.dir).profiles.map(({ name }) => name)
+    ).toContain('From orcad')
   })
 
   it('preserves backup when an owned process recovers from .bak after a corrupt primary', async () => {
