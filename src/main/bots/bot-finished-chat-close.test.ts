@@ -41,6 +41,7 @@ import { StructuredAgentSessionIdleSweep } from '../native-chat/agent-session-wi
 import { BotItemWriteRevisions } from './bot-item-write-revisions'
 import { BotItemsStore } from './bot-items-store'
 import type { BotItemsRemote } from './bot-items-ops'
+import type { TabPerson } from './team-share/teammate-rules'
 
 const HOME = testOrcaSessionId('9a1c4c55-1f7e-4c55-9d43-1b1a8c3c2100')
 const TASK_CHAT = testOrcaSessionId('9a1c4c55-1f7e-4c55-9d43-1b1a8c3c2101')
@@ -191,6 +192,7 @@ describe('closeFinishedBotChat', () => {
     const itemWrites = new BotItemWriteRevisions()
     let onItemsRead: (() => void) | undefined
     let linkedSessions = new Set<string>()
+    const tabPeople = new Map<string, TabPerson[]>()
     let lookSessions = new Set<string>()
     const emptyRuns = (): { sessionId: string; startedAt: number; endedAt?: number }[] => []
     const bg = {
@@ -208,7 +210,7 @@ describe('closeFinishedBotChat', () => {
         getBots: () => bg.bots,
         getBotsIncludingPending: () => bg.bots
       }),
-      chatTabPeople: () => [],
+      chatTabPeople: (id: string) => tabPeople.get(id) ?? ['owner'],
       chatTabPersonOf: () => 'owner' as const,
       closeChatTabs: async () => ({ hostList: true }),
       captureStructuredAgentSessionPresentation: () => ({ raw: null, saved: [] }),
@@ -241,6 +243,7 @@ describe('closeFinishedBotChat', () => {
       }
     })
     return {
+      tabPeople,
       rig: r,
       db: d,
       store,
@@ -450,7 +453,7 @@ describe('closeFinishedBotChat', () => {
 
   it('closes quiet background chats after 7 quiet days, never quiet-closes tabbed chats, guards owed work, and restarts the clock on reopen', async () => {
     let clock = HOST_TEST_NOW
-    const { rig: r, db: d, store, bot, runtime } = await setup(NO_TASK_CHAT, () => clock)
+    const { rig: r, db: d, store, bot, runtime, tabPeople } = await setup(NO_TASK_CHAT, () => clock)
     expect(await attachChat(r.host, BG_TASK_CHAT, 'thread-bg-quiet')).toMatchObject({ ok: true })
     await r.host.setSessionTabVisibility(BG_TASK_CHAT, false, undefined, { background: true })
     expect(await attachChat(r.host, TASK_CHAT, 'thread-open-task')).toMatchObject({ ok: true })
@@ -477,10 +480,9 @@ describe('closeFinishedBotChat', () => {
     unsubscribe()
 
     // A background chat a teammate lists in their own tabs stays open.
-    const deps: { teammateListsChat?: (id: string, workspaceId: string) => boolean } = r.host.deps
-    deps.teammateListsChat = (id) => id === BG_TASK_CHAT
+    tabPeople.set(BG_TASK_CHAT, ['owner', 'teammate:finish-bot:acct-2'])
     expect(await closeFinishedBotChat(runtime, bot.id, BG_TASK_CHAT, 'quiet')).toBe(false)
-    deps.teammateListsChat = undefined
+    tabPeople.clear()
 
     // Chat with an active pending worker / Run stays open.
     const run = d.createRun({

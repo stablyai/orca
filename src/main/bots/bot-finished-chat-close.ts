@@ -209,8 +209,7 @@ export async function closeIdleFinishedChat(
       live.kind === 'here' &&
       live.sessionId === sessionId &&
       closeablePlace(sessionTabPlaceCheck(store)(sessionId), why) &&
-      (why !== 'quiet' ||
-        host.deps.teammateListsChat?.(sessionId, live.record.location.workspaceId) !== true) &&
+      (why !== 'quiet' || runtime.chatTabPeople(sessionId).every((person) => person === 'owner')) &&
       host.reads.subscriberCount(sessionId) === 0 &&
       (why !== 'quiet' ||
         hostNow(host) - botChatLastActivityAt(live.record) >= QUIET_BOT_CHAT_CLOSE_MS) &&
