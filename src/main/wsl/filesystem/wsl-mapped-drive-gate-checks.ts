@@ -1,0 +1,31 @@
+/**
+ * The mapped-drive checks the access gate runs, installed by main's Windows startup. Why not
+ * imported: the gate sits in chunks worker threads load, and the classifier must stay out of them.
+ * A worker has no saved drive answers, so it never needs these checks.
+ */
+export type WslMappedDriveChecks = {
+  recheckInBackground: (path: string) => void
+  reverify: (path: string) => Promise<void>
+  refreshForUserAct: (path: string) => Promise<void>
+}
+
+let installed: WslMappedDriveChecks | null = null
+
+export function installWslMappedDriveChecks(checks: WslMappedDriveChecks): void {
+  installed = checks
+}
+
+/** Rechecks a drive letter's mapping in the background; never reads the drive. */
+export function recheckWslMappedDriveFromGate(path: string): void {
+  installed?.recheckInBackground(path)
+}
+
+/** Re-reads where `path`'s drive maps when its answer is old; never reads the drive. */
+export async function reverifyWslMappedDriveFromGate(path: string): Promise<void> {
+  await installed?.reverify(path)
+}
+
+/** A user act on `path`: re-reads its drive's mapping first, so Start wakes the right distro. */
+export async function refreshWslMappedDriveFromGate(path: string): Promise<void> {
+  await installed?.refreshForUserAct(path)
+}

@@ -227,8 +227,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
         }
       }
 
-      if (this.terminalFitOverrides.has(ptyId)) {
-        this.terminalFitOverrides.delete(ptyId)
+      if (this.terminalFitOverrides.delete(ptyId)) {
         if (isOwnerPty(ptyId, pty)) {
           this.notifier?.terminalFitOverrideChanged(ptyId, 'desktop-fit', 0, 0)
         }
@@ -314,11 +313,12 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
     if (handle && !exitedSurfaces.some((surface) => surface.handle === handle)) {
       exitedSurfaces.push({ handle, paneKey: closedPane?.paneKey ?? this.paneOfPty(pty).paneKey })
     }
+    const isLocalPty = pty?.connectionId == null
     for (const surface of preservesAbnormalSshSurface ? [] : exitedSurfaces) {
       this.failActiveDispatchOnExit(surface.handle, surface.paneKey, exitCause, lastOutput, {
-        paneRespawning: options.paneRespawning === true && pty?.connectionId == null,
-        replacedWithResume:
-          intentionalStops.includes('replaced-resume') && pty?.connectionId == null
+        paneRespawning: options.paneRespawning === true && isLocalPty,
+        replacedWithResume: intentionalStops.includes('replaced-resume') && isLocalPty,
+        processDeathCertified
       })
     }
     if (

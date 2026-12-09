@@ -264,6 +264,12 @@ describe('bot durable provenance, paired-server fail-closed, host-scoped meta, a
     const runD = (o?: PassOpts) =>
       runPass(direct, 'refs/heads/bot/direct', { meta: B_META, onBackfill, ...o })
     expect(await runD()).toEqual(DEL)
+    expect(backfilled).toEqual([])
+    expect(
+      await runD({
+        prCache: { 'repo-1::bot/direct': { data: { ...BASE_PR, state: 'open' }, fetchedAt: 0 } }
+      })
+    ).toEqual(keep('open-pr'))
     expect(backfilled).toContain(direct.id)
     expect(await runD({ lastActivityAt: NOW - 300_000 })).toEqual(keep('recently-active'))
     expect(await runD({ summaryExtra: { isPinned: true } })).toEqual(PIN)
