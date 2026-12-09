@@ -46,6 +46,7 @@ export function claudeSessionInitialization(input: {
   const launchSendsCustomAuthHeader = claudeCustomHeadersCarryCredential(
     launch.env?.ANTHROPIC_CUSTOM_HEADERS
   )
+  const launchBaseUrl = launch.env?.ANTHROPIC_BASE_URL
   const facts = naming
     ? readClaudeStartupFacts({
         connection,
@@ -55,6 +56,7 @@ export function claudeSessionInitialization(input: {
         resumesTranscript: launch.resumesTranscript,
         account: launch.account,
         launchSendsCustomAuthHeader,
+        launchBaseUrl,
         emit: input.emit,
         requestTimeoutMs: input.requestTimeoutMs
       })
@@ -84,6 +86,7 @@ export function claudeSessionInitialization(input: {
     ...(facts ? { facts } : {}),
     account: launch.account,
     launchSendsCustomAuthHeader,
+    launchBaseUrl,
     ...(launch.accountRecipe ? { accountRecipe: launch.accountRecipe } : {}),
     resumesTranscript: launch.resumesTranscript,
     claudeConfigDir: launch.claudeConfigDir,

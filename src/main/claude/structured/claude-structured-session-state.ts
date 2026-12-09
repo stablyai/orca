@@ -209,6 +209,7 @@ export type ClaudeSession = {
     account: ClaudeStructuredLaunch['account']
     /** The launch env's ANTHROPIC_CUSTOM_HEADERS carry a credential Claude sends without a login. */
     launchSendsCustomAuthHeader: boolean
+    launchBaseUrl?: string
     accountRecipe?: ClaudeStructuredLaunch['accountRecipe']
     resumesTranscript: boolean
     /** The account home the child writes its transcript in, pinned at launch. */

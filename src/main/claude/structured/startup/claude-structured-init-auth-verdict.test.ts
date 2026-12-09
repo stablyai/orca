@@ -57,6 +57,7 @@ const startVerdict = (
     launchSendsCustomAuthHeader: claudeCustomHeadersCarryCredential(
       launch.env?.ANTHROPIC_CUSTOM_HEADERS
     ),
+    launchBaseUrl: launch.env?.ANTHROPIC_BASE_URL,
     requestTimeoutMs: undefined,
     emit: () => {}
   }).then(
@@ -125,11 +126,8 @@ describe('Claude sending a credential in its custom headers', () => {
   })
 
   it.each([
-    ['a gateway and no header', { env: { ANTHROPIC_BASE_URL: GATEWAY } }],
-    [
-      'headers with no credential',
-      { env: { ANTHROPIC_BASE_URL: GATEWAY, ANTHROPIC_CUSTOM_HEADERS: 'x-tenant: a' } }
-    ],
+    ['no gateway and no header', {}],
+    ['headers with no credential', { env: { ANTHROPIC_CUSTOM_HEADERS: 'x-tenant: a' } }],
     ['an empty credential', { env: { ANTHROPIC_CUSTOM_HEADERS: 'Authorization:  ' } }],
     [
       'settings headers that replace a launch-env credential',
@@ -140,6 +138,41 @@ describe('Claude sending a credential in its custom headers', () => {
     ]
   ])('still says it is not signed in with %s', async (_name, launch) => {
     expect(await startVerdict(HEADER_ONLY, launch)).toBeInstanceOf(AgentSessionStartFailure)
+  })
+})
+
+describe('Claude routed to a gateway or another provider', () => {
+  const NO_TOKEN = { account: { tokenSource: 'none', apiProvider: 'firstParty' } }
+  const settingsEnv = (env: Record<string, string>) => ({ effective: { env } })
+
+  it.each([
+    [
+      'a gateway in the launch env',
+      NO_TOKEN,
+      { env: { ANTHROPIC_BASE_URL: 'https://gw.example/v1' } }
+    ],
+    [
+      'a gateway in Claude’s settings',
+      NO_TOKEN,
+      { settings: settingsEnv({ ANTHROPIC_BASE_URL: 'http://127.0.0.1:4000' }) }
+    ],
+    ['a non-first-party provider', { account: { tokenSource: 'none', apiProvider: 'bedrock' } }, {}]
+  ])('starts with %s', async (_name, initialization, launch) => {
+    expect(await startVerdict(initialization, launch)).toBeNull()
+  })
+
+  it.each([
+    ['no endpoint', {}],
+    ['the default endpoint', { env: { ANTHROPIC_BASE_URL: 'https://api.anthropic.com' } }],
+    [
+      'settings that restore the default over a launch gateway',
+      {
+        env: { ANTHROPIC_BASE_URL: 'https://gw.example' },
+        settings: settingsEnv({ ANTHROPIC_BASE_URL: 'https://api.anthropic.com' })
+      }
+    ]
+  ])('still says it is not signed in with %s', async (_name, launch) => {
+    expect(await startVerdict(NO_TOKEN, launch)).toBeInstanceOf(AgentSessionStartFailure)
   })
 })
 
