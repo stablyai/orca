@@ -199,6 +199,7 @@ export function MobileSessionActiveContent(props: {
           doc={controller.fileDocs.get(activeFileTab.id)}
           title={activeFileTab.title || t('session.activeContent.fileTitle', 'File')}
           relativePath={activeFileTab.relativePath}
+          worktreeId={worktreeId}
           language={activeFileTab.language}
           noteDraftKey={
             fileTabTakesNotes

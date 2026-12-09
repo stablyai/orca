@@ -16,6 +16,7 @@ import {
   type FileTapSessionTab
 } from './mobile-file-tap-tab-activation'
 import { isRendererUnavailableReply } from '../../transport/rpc/renderer-unavailable-reply'
+import { terminalPathRefusalCopy } from '../terminal-artifacts/terminal-path-refusal-copy'
 import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-rpc-request-port'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 
@@ -189,7 +190,7 @@ async function openMobileFileTapAsync<T extends FileTapSessionTab>(
       pathText,
       message:
         refused?.response?.ok === false
-          ? refused.response.error.message
+          ? terminalPathRefusalCopy(refused.response.error.message)
           : rejected
             ? fileTapTransportErrorMessage(rejected.error, pathText)
             : undefined

@@ -7,6 +7,8 @@ import type { RpcFailure } from '../../transport/rpc/rpc-wire-types'
 import { isMarkdownPath } from '../explorer/file-tree'
 import { isTerminalArtifactGrantError } from '../terminal-artifacts/terminal-artifact-grant-error'
 
+export type MobileFileUnpreviewableReason = 'binary' | 'too_large'
+
 export type MobileFilePreviewTextKind = 'html' | 'markdown' | 'svg' | 'text'
 
 export type MobileFilePreviewResult =
@@ -40,6 +42,8 @@ export type MobileFilePreviewResult =
       status: 'error'
       message: string
       reconnect: boolean
+      /** Set when the file is fine but the preview can't show it; the screen offers a file card instead. */
+      reason?: MobileFileUnpreviewableReason
     }
 
 export function normalizeMobileFilePreviewResult(
@@ -81,7 +85,8 @@ export function previewError(message: string): MobileFilePreviewResult {
         'files.filePreviewResponse.binaryUnavailable',
         'Binary preview unavailable'
       ),
-      reconnect: false
+      reconnect: false,
+      reason: 'binary'
     }
   }
   if (normalized === 'file_too_large' || normalized.includes('file_too_large')) {
@@ -91,7 +96,8 @@ export function previewError(message: string): MobileFilePreviewResult {
         'files.filePreviewResponse.fileTooLarge',
         'File too large for mobile preview'
       ),
-      reconnect: false
+      reconnect: false,
+      reason: 'too_large'
     }
   }
   if (isTerminalArtifactGrantError(normalized)) {

@@ -15,11 +15,11 @@ import {
   PDF_MIME_TYPE,
   type MobileFileMedia
 } from './mobile-file-media'
+import { downloadMobileFileMedia, type MobileMediaSink } from './mobile-file-media-download'
 import {
-  downloadMobileFileMedia,
   MobileMediaHostOutdatedError,
-  type MobileMediaSink
-} from './mobile-file-media-download'
+  MobileMediaLinkExpiredError
+} from './mobile-file-media-download-errors'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { createMobileMediaSink } from './mobile-media-preview-cache'
 import { MobileMediaPlayback } from './MobileMediaPlayback'
@@ -36,7 +36,7 @@ const MOBILE_LARGE_IMAGE_MAX_BYTES = 25 * 1024 * 1024
 
 type State =
   | { uri: string }
-  | { error: string }
+  | { error: string; retryable: boolean }
   // The host is too old to send media to a phone; retrying can't help.
   | { hostOutdated: true }
   | { bytes: number; total: number }
@@ -53,13 +53,20 @@ type Props = {
 export function MobileFileMediaPreview(props: Props) {
   const { media } = props
   const key = mobileFileMediaIdentityKey(media)
-  if (media.source !== 'terminalArtifact') {
-    if (media.mimeType === PDF_MIME_TYPE) {
-      return <MobileDocumentPreview key={key} media={media} kind="pdf" />
-    }
-    if (isOfficeDocumentMime(media.mimeType)) {
-      return <MobileDocumentPreview key={key} media={media} kind="office" />
-    }
+  const documentKind =
+    media.mimeType === PDF_MIME_TYPE
+      ? 'pdf'
+      : isOfficeDocumentMime(media.mimeType)
+        ? 'office'
+        : null
+  if (documentKind) {
+    return (
+      <MobileDocumentPreview
+        key={key}
+        media={media.source === 'terminalArtifact' ? { terminalArtifact: media.artifact } : media}
+        kind={documentKind}
+      />
+    )
   }
   return <MediaDownload key={key} {...props} />
 }
@@ -149,7 +156,9 @@ function MediaDownload({ media, client, title, refreshTerminalArtifactSource }: 
               error:
                 error instanceof Error
                   ? error.message
-                  : translate('files.fileMediaPreview.loadFailed', 'Unable to load media')
+                  : translate('files.fileMediaPreview.loadFailed', 'Unable to load media'),
+              // Only a new tap on the link mints a grant, so Retry would fail the same way.
+              retryable: !(error instanceof MobileMediaLinkExpiredError)
             })
           }
         }
@@ -175,7 +184,8 @@ function MediaDownload({ media, client, title, refreshTerminalArtifactSource }: 
             uri={state.uri}
             onError={() =>
               setState({
-                error: translate('files.filePreviewScreen.loadFailed', 'Unable to load preview')
+                error: translate('files.filePreviewScreen.loadFailed', 'Unable to load preview'),
+                retryable: true
               })
             }
             label={t('files.filePreviewBody.imageLabel', '{{title}} image', { title })}
@@ -197,7 +207,12 @@ function MediaDownload({ media, client, title, refreshTerminalArtifactSource }: 
     )
   }
   if ('error' in state) {
-    return <MobileLoadErrorState error={state.error} onRetry={() => setAttempt(attempt + 1)} />
+    return (
+      <MobileLoadErrorState
+        error={state.error}
+        onRetry={state.retryable ? () => setAttempt(attempt + 1) : null}
+      />
+    )
   }
   const progressPercent =
     state.total > 0 ? Math.min(100, Math.round((state.bytes / state.total) * 100)) : 0

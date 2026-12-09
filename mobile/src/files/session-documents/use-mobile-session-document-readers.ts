@@ -21,6 +21,10 @@ import {
   settleMarkdownRead
 } from './mobile-session-document-read-settlement'
 import type { FileDocState, MarkdownDocState } from './session-document-state'
+import {
+  previewError,
+  type MobileFileUnpreviewableReason
+} from '../preview/mobile-file-preview-response'
 import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
 import type { MobileSessionTabApplicationModel } from '../../session/tabs/use-mobile-session-tab-application'
 
@@ -157,13 +161,16 @@ export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicati
         })
         publish(doc)
       } catch (err) {
+        const isDiff = tab.diffSource === 'staged' || tab.diffSource === 'unstaged'
         const previewMessage = documentReadErrorMessage(
           err,
-          tab.diffSource === 'staged' || tab.diffSource === 'unstaged'
+          isDiff
             ? translate('session.documentReaders.diffFailed', "Couldn't load diff preview")
             : translate('session.documentReaders.fileFailed', "Couldn't load file preview")
         )
-        publish({ status: 'error', message: previewMessage })
+        // A diff's bytes aren't the file on disk, so only a plain file tab offers the file card.
+        const reason = isDiff ? undefined : unpreviewableReason(err)
+        publish({ status: 'error', message: previewMessage, ...(reason ? { reason } : {}) })
       }
     },
     [client, diffShowWhitespace, worktreeId]
@@ -172,6 +179,12 @@ export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicati
     readMarkdownTab,
     readFileTab
   }
+}
+
+// Classified as the preview screen does, so both surfaces offer the card for the same host codes.
+function unpreviewableReason(err: unknown): MobileFileUnpreviewableReason | undefined {
+  const result = previewError(err instanceof Error ? err.message : '')
+  return result.status === 'error' ? result.reason : undefined
 }
 
 // Why: older desktops refuse oversize markdown as a bare runtime_error whose message is the code.

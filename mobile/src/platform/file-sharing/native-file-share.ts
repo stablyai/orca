@@ -1,5 +1,5 @@
 import { shareFile } from '../../../modules/orca-mobile-web-shell/src/index'
-import { fileShareParamsSchema } from '../../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
+import { fileShareParamsSchema } from '../../mobile-web-shell/bridge/native-capabilities/bridge-host-file-verbs'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { createNativeHostFileHandoff } from '../host-file-handoff/native-host-file-handoff'
 

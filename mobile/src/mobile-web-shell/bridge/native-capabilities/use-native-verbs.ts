@@ -22,15 +22,17 @@ import {
   clipboardReadResultSchema,
   a11yAnnounceResultSchema,
   clipboardWriteResultSchema,
+  type BridgeClipboardMime,
+  type BridgeNativeVerb
+} from './bridge-native-verbs'
+import {
   pdfViewResultSchema,
   documentViewResultSchema,
   fileShareResultSchema,
   type BridgeDocumentOpenParams,
   type BridgeFileShareParams,
-  type BridgeClipboardMime,
-  type BridgeNativeVerb,
   type BridgePdfOpenParams
-} from './bridge-native-verbs'
+} from './bridge-host-file-verbs'
 import { imageResultSchema, type BridgeImageRunParams } from './bridge-image-verbs'
 import {
   BRIDGE_SPEECH_VERB,
@@ -126,6 +128,9 @@ export const NATIVE_VERB_REASONS = [
   'native_pdf_host_outdated',
   'native_file_host_outdated',
   'native_image_permission_denied',
+  'native_file_changed',
+  'native_file_link_expired',
+  'native_file_empty',
   'native_verb_not_a_verb',
   'bridge_cap_exceeded',
   'bridge_host_disposed',

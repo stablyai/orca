@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import * as z from 'zod'
 
 const fsState = vi.hoisted(() => {
   let runSeq = 0
@@ -100,11 +101,11 @@ vi.mock('../media-picking/native-media-device', () => ({
   }
 }))
 
+import { readBridgeNativeVerbCall } from '../../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
 import {
   documentViewParamsSchema,
-  pdfViewParamsSchema,
-  readBridgeNativeVerbCall
-} from '../../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
+  pdfViewParamsSchema
+} from '../../mobile-web-shell/bridge/native-capabilities/bridge-host-file-verbs'
 import { downloadMobileFileMedia } from '../../files/media/mobile-file-media-download'
 import { createNativeHostFileHandoff } from '../host-file-handoff/native-host-file-handoff'
 import { BridgeNativeVerbRefusedError } from '../../mobile-web-shell/host-bridge/bridge-host-errors'
@@ -399,5 +400,178 @@ describe('createNativeHostFileHandoff cache reuse, invalidation and failure hand
     releaseChunk?.()
     await expect(promise).rejects.toThrow('Media download cancelled')
     expect(disposed).toBe(1)
+  })
+})
+
+const grantIdSchema = z.looseObject({ grantId: z.string().optional() })
+
+describe('files outside the workspace (terminal artifacts)', () => {
+  beforeEach(() => {
+    fsState.reset()
+  })
+
+  const artifact = {
+    worktreeId: 'wt-1',
+    absolutePath: '/Users/me/Downloads/report.pdf',
+    grantId: 'grant-old',
+    pathText: '~/Downloads/report.pdf'
+  }
+
+  it('admits granted absolute paths only for the verb that opens their type', () => {
+    const open = (file: Record<string, unknown>) => ({ action: 'open', terminalArtifact: file })
+    expect(pdfViewParamsSchema.safeParse(open(artifact)).success).toBe(true)
+    expect(
+      pdfViewParamsSchema.safeParse(
+        open({ ...artifact, absolutePath: 'C:\\Users\\me\\report.pdf' })
+      ).success
+    ).toBe(true)
+    expect(
+      documentViewParamsSchema.safeParse(open({ ...artifact, absolutePath: '/Users/me/deck.pptx' }))
+        .success
+    ).toBe(true)
+    for (const file of [
+      { ...artifact, absolutePath: 'Downloads/report.pdf' },
+      { ...artifact, absolutePath: '/Users/me/notes.txt' },
+      { ...artifact, absolutePath: '/Users/me/report\0.pdf' },
+      { ...artifact, grantId: '' },
+      { ...artifact, readOnly: true }
+    ]) {
+      expect(pdfViewParamsSchema.safeParse(open(file)).success).toBe(false)
+    }
+    expect(documentViewParamsSchema.safeParse(open(artifact)).success).toBe(false)
+  })
+
+  function artifactHost(options: {
+    grants: Map<string, 'live' | 'stale'>
+    renewTo?: string
+    /** The file is rewritten once stat answers, so later reads find the grant stale. */
+    rewrittenAfterStat?: boolean
+  }) {
+    const calls: { method: string; grantId?: string }[] = []
+    const body = Buffer.from('%PDF-1.7!').toString('base64')
+    const size = Buffer.from(body, 'base64').byteLength
+    const refuse = (grantId: string): RpcResponse | null => {
+      const grant = options.grants.get(grantId)
+      if (!grant) {
+        return {
+          id: 'r',
+          ok: false,
+          error: { code: 'runtime_error', message: 'terminal_file_grant_expired' }
+        }
+      }
+      return grant === 'stale'
+        ? {
+            id: 'r',
+            ok: false,
+            error: { code: 'runtime_error', message: 'terminal_file_grant_stale' }
+          }
+        : null
+    }
+    const client = makeFakeRpcClient(
+      vi.fn<MobileFilePreviewRpcSender['sendRequest']>(
+        async (method: string, params?: unknown): Promise<RpcResponse> => {
+          const grantId = grantIdSchema.parse(params).grantId
+          calls.push({ method, grantId })
+          if (method === 'files.resolveTerminalPath') {
+            if (!options.renewTo) {
+              return { id: 'p', ok: false, error: { code: 'runtime_error', message: 'gone' } }
+            }
+            options.grants.set(options.renewTo, 'live')
+            return {
+              id: 'p',
+              ok: true,
+              result: {
+                worktree: 'wt-1',
+                relativePath: null,
+                absolutePath: artifact.absolutePath,
+                exists: true,
+                isDirectory: false,
+                openTarget: {
+                  kind: 'absolute-file',
+                  provider: 'local',
+                  absolutePath: artifact.absolutePath,
+                  grantId: options.renewTo
+                }
+              }
+            }
+          }
+          const refusal = refuse(grantId ?? '')
+          if (refusal) {
+            return refusal
+          }
+          if (method === 'files.statTerminalArtifact') {
+            if (options.rewrittenAfterStat && grantId) {
+              options.grants.set(grantId, 'stale')
+            }
+            return {
+              id: 's',
+              ok: true,
+              result: { size, isDirectory: false, mtime: 1000, ctime: 900 }
+            }
+          }
+          return { id: 'c', ok: true, result: { contentBase64: body, bytesRead: size, eof: true } }
+        }
+      )
+    )
+    const presented: string[] = []
+    const viewer = createNativeHostFileHandoff({
+      folder: 'orca-pdf',
+      noun: 'PDF',
+      outdatedHostCode: 'native_pdf_host_outdated',
+      allowEmpty: false,
+      readClient: () => client,
+      isFocused: () => true,
+      present: async (uri) => {
+        presented.push(uri)
+      }
+    })
+    return { calls, presented, viewer }
+  }
+
+  it('renews an expired grant once and keeps using the renewed one for the same page grant', async () => {
+    const host = artifactHost({ grants: new Map(), renewTo: 'grant-new' })
+    await host.viewer.open({ terminalArtifact: artifact })
+    expect(host.presented).toEqual(['file:///cache/orca-pdf/run-1/report.pdf'])
+    expect(host.calls.filter((call) => call.method === 'files.resolveTerminalPath')).toHaveLength(1)
+
+    // The page still holds grant-old; the shell goes straight to grant-new and reuses the staged copy.
+    host.calls.length = 0
+    await host.viewer.open({ terminalArtifact: artifact })
+    expect(host.calls).toEqual([{ method: 'files.statTerminalArtifact', grantId: 'grant-new' }])
+    expect(host.presented).toHaveLength(2)
+  })
+
+  it('reports a grant that cannot be renewed as an expired link, not a retryable failure', async () => {
+    const host = artifactHost({ grants: new Map() })
+    await expect(host.viewer.open({ terminalArtifact: artifact })).rejects.toMatchObject({
+      code: 'native_file_link_expired'
+    })
+    expect(host.presented).toEqual([])
+  })
+
+  it('reports a stale grant the host will not renew as an expired link, since Retry would resend it', async () => {
+    const host = artifactHost({ grants: new Map([['grant-old', 'stale']]) })
+    await expect(host.viewer.open({ terminalArtifact: artifact })).rejects.toMatchObject({
+      code: 'native_file_link_expired'
+    })
+  })
+
+  it('reports a grant gone stale mid-download as a changed file the user can retry', async () => {
+    const host = artifactHost({
+      grants: new Map([['grant-old', 'live']]),
+      rewrittenAfterStat: true
+    })
+    await expect(host.viewer.open({ terminalArtifact: artifact })).rejects.toMatchObject({
+      code: 'native_file_changed'
+    })
+    expect(host.presented).toEqual([])
+  })
+
+  it('stages a host file name that would read as a path under a safe name', async () => {
+    const host = artifactHost({ grants: new Map([['grant-old', 'live']]) })
+    await host.viewer.open({
+      terminalArtifact: { ...artifact, absolutePath: '/Users/me/a\\b\u0007.pdf' }
+    })
+    expect(host.presented).toEqual(['file:///cache/orca-pdf/run-1/a_b_.pdf'])
   })
 })

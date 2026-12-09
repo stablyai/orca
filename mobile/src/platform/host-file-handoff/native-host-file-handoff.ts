@@ -12,11 +12,11 @@ import { decodeCanonicalBase64Bytes } from '../../transport/encryption/base64-by
 import {
   downloadMobileFileMedia,
   MOBILE_MEDIA_MAX_BYTES,
-  MobileMediaHostOutdatedError,
-  MobileMediaTooLargeError,
   type MobileMediaSink,
   type MobileMediaStat
 } from '../../files/media/mobile-file-media-download'
+import { createHostFileDownloadTargets, hostFileRefusal } from './host-file-download-target'
+import type { BridgeTerminalArtifactFile } from '../../mobile-web-shell/bridge/native-capabilities/bridge-host-file-verbs'
 import {
   BridgeNativeVerbRefusedError,
   type BridgeNativeRefusalCode
@@ -36,10 +36,15 @@ import {
 export type HostFileRequest =
   | { worktreeId: string; relativePath: string; executionHost?: `runtime:${string}` }
   | { attachmentPath: string; executionHost?: `runtime:${string}` }
+  | { terminalArtifact: BridgeTerminalArtifactFile; executionHost?: `runtime:${string}` }
 
-/** The host-side name of the requested file: its workspace path or its attachment store path. */
+/** The host-side name of the requested file: its workspace path, attachment store path or granted absolute path. */
 export function hostFileRequestPath(request: HostFileRequest): string {
-  return 'attachmentPath' in request ? request.attachmentPath : request.relativePath
+  return 'attachmentPath' in request
+    ? request.attachmentPath
+    : 'terminalArtifact' in request
+      ? request.terminalArtifact.absolutePath
+      : request.relativePath
 }
 
 // A chat attachment lives in the host's attachment store, read by range like the page's preview.
@@ -68,16 +73,14 @@ function filePresentationUri(file: FsFile): string {
   return Platform.OS === 'android' ? file.contentUri : file.uri
 }
 
-function safeStageBasename(relativePath: string): string {
-  const basename = getRuntimePathBasename(relativePath)
-  if (
-    !basename ||
-    basename === '.' ||
-    basename === '..' ||
-    basename.includes('/') ||
-    basename.includes('\\') ||
-    basename.includes('\0')
-  ) {
+// The host names the file; a name the phone's filesystem would read as a path or cut short is made safe, not trusted.
+function safeStageBasename(hostPath: string): string {
+  const basename = Array.from(getRuntimePathBasename(hostPath), (char) =>
+    char === '/' || char === '\\' || char.charCodeAt(0) < 0x20 || char.charCodeAt(0) === 0x7f
+      ? '_'
+      : char
+  ).join('')
+  if (!basename || basename === '.' || basename === '..') {
     throw new BridgeNativeVerbRefusedError('native_verb_params', 'invalid file name')
   }
   return basename
@@ -124,6 +127,7 @@ export function createNativeHostFileHandoff(options: {
   present: (uri: string, file: FsFile) => Promise<void>
 }) {
   let current: AbortController | null = null
+  const downloads = createHostFileDownloadTargets()
   return {
     open: async (request: HostFileRequest): Promise<void> => {
       const { executionHost } = request
@@ -169,13 +173,16 @@ export function createNativeHostFileHandoff(options: {
         await options.present(uri, file)
         return
       }
-      const { worktreeId, relativePath } = request
-      const key = JSON.stringify([worktreeId, relativePath, executionHost ?? ''])
+      const { target, key, refreshTerminalArtifactSource } = downloads.resolve(
+        request,
+        scoped,
+        () => !controller.signal.aborted && options.isFocused()
+      )
       let stagedFile: FsFile | null = null
       let newlyStagedStat: MobileMediaStat | null = null
       const uri = await downloadMobileFileMedia(
         scoped,
-        { worktreeId, relativePath },
+        target,
         () => {
           clearCachedHandoff(options.folder)
           stagedFile = new FsFile(freshCacheFolder(options.folder), basename)
@@ -217,16 +224,11 @@ export function createNativeHostFileHandoff(options: {
           },
           onCompletedStat: (stat) => {
             newlyStagedStat = stat
-          }
+          },
+          refreshTerminalArtifactSource
         }
       ).catch((error: unknown) => {
-        if (error instanceof MobileMediaHostOutdatedError) {
-          throw new BridgeNativeVerbRefusedError(options.outdatedHostCode, error.message)
-        }
-        if (error instanceof MobileMediaTooLargeError) {
-          throw new BridgeNativeVerbRefusedError('native_media_too_large', error.message)
-        }
-        throw error
+        throw hostFileRefusal(error, options.outdatedHostCode)
       })
       // A page the user left or covered must not have a sheet pop up over whatever came next.
       if (controller.signal.aborted || !options.isFocused()) {

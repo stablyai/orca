@@ -2509,7 +2509,9 @@
       "needsNewerOrca": "Opening Office documents needs a newer version.",
       "noViewer": "No app on this phone can open this document",
       "tooLarge": "Files larger than 256 MB can’t be opened on the phone",
-      "attachmentNeedsUpdate": "Update Orca Mobile to open chat attachments in another app."
+      "attachmentNeedsUpdate": "Update Orca Mobile to open chat attachments in another app.",
+      "outsideWorkspaceNeedsUpdate": "Update Orca Mobile to open this file on your phone",
+      "emptyFile": "This file is empty"
     },
     "fileExplorerRow": {
       "loading": "Loading…",
@@ -2608,6 +2610,18 @@
       "timedOutHost": "Timed out waiting for the host",
       "notFound": "File not found on host: {{path}}",
       "directory": "Cannot open directory: {{path}}"
+    },
+    "fileMediaDownload": {
+      "fileChanged": "File changed during download. Retry the preview",
+      "linkExpired": "This link expired. Tap it again in the conversation"
+    },
+    "unpreviewableFile": {
+      "openOnDesktop": "Open on desktop",
+      "openedOnDesktop": "Opened on desktop",
+      "openOnDesktopFailed": "Couldn't open on desktop"
+    },
+    "fileTap": {
+      "sshOutsideWorkspace": "Files outside an SSH workspace can't be opened on your phone yet"
     }
   },
   "session": {

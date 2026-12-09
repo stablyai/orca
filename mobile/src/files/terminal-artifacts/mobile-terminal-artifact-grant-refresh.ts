@@ -1,5 +1,5 @@
 import type { RuntimeNativeChatFileContext } from '../../../../src/shared/native-chat/file-access/native-chat-file-context'
-import type { RpcFailure } from '../../transport/rpc/rpc-wire-types'
+import type { RpcFailure, RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import {
   terminalArtifactPathResolve,
   type MobileFilePreviewRpcSender
@@ -22,6 +22,24 @@ export type TerminalArtifactRetryOptions = {
   onTerminalArtifactSourceRefreshed?: (source: MobileTerminalArtifactPreviewSource) => void
   refreshGrant?: boolean
   isCurrent?: () => boolean
+  /** Throw when the host could not answer for now, so a caller can tell "try again" from "link is dead". */
+  throwWhenHostUnavailable?: boolean
+}
+
+// The host's runtime or window was down; the grant may still renew once it is back.
+export class TerminalArtifactResolveUnavailableError extends Error {
+  constructor(code: string) {
+    super(`the host could not renew the file link (${code})`)
+    this.name = 'TerminalArtifactResolveUnavailableError'
+  }
+}
+
+function isHostUnavailableRefusal(reply: RpcResponse): boolean {
+  if (reply.ok) {
+    return false
+  }
+  const text = `${reply.error.code} ${reply.error.message}`
+  return text.includes('renderer_unavailable') || text.includes('runtime_unavailable')
 }
 
 /** Takes the refusal rather than the envelope: every caller already routed on its own acceptance. */
@@ -43,6 +61,9 @@ export async function refreshTerminalArtifactSourceAfterGrantFailure(
   })
   if (options.isCurrent?.() === false) {
     return null
+  }
+  if (options.throwWhenHostUnavailable && isHostUnavailableRefusal(reply)) {
+    throw new TerminalArtifactResolveUnavailableError(reply.ok ? '' : reply.error.code)
   }
   const resolved = terminalArtifactPathResolve.interpret(reply)
   if (!resolved.accepted) {
