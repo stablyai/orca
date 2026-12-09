@@ -70,23 +70,6 @@ export async function saveRemotePushHostRegistrations(
   await AsyncStorage.setItem(REMOTE_PUSH_HOST_REGISTRATIONS_KEY, JSON.stringify(value))
 }
 
-/** Home tabs that show one desktop at a time. */
-export type HomeHostTab = 'usage' | 'automations'
-const HOME_TAB_HOST_PREFIX = 'orca:homeTabHost:'
-
-// Only a user's pick is ever written, so a failed read reads as no pick and never overwrites one.
-export async function loadHomeTabHostId(tab: HomeHostTab): Promise<string | null> {
-  try {
-    return await AsyncStorage.getItem(HOME_TAB_HOST_PREFIX + tab)
-  } catch {
-    return null
-  }
-}
-
-export async function saveHomeTabHostId(tab: HomeHostTab, hostId: string): Promise<void> {
-  await AsyncStorage.setItem(HOME_TAB_HOST_PREFIX + tab, hostId)
-}
-
 const TEXT_SCALE_KEY = 'orca:terminalTextScale'
 const FONT_STYLE_KEY = 'orca:terminalFontStyle'
 

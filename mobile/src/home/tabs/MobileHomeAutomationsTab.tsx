@@ -45,8 +45,6 @@ type AutomationCatalog = ReturnType<typeof useAutomationCatalog>
 /** One desktop's automations and recent runs; managing them happens on the Automations page. */
 export function MobileHomeAutomationsTab(props: {
   active?: boolean
-  /** Every paired desktop, including ones whose credentials are not ready. */
-  pairedHosts: readonly { id: string }[]
   hosts: readonly HostProfile[]
   connectedHosts: readonly HostProfile[]
   hostStates: Record<string, ConnectionState>
@@ -58,12 +56,7 @@ export function MobileHomeAutomationsTab(props: {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
-  const { host, loading, pick } = useHomeTabHost(
-    'automations',
-    props.pairedHosts,
-    props.hosts,
-    props.connectedHosts
-  )
+  const { host, pick } = useHomeTabHost(props.hosts, props.connectedHosts)
   const hostId = host?.id ?? null
   const { onHostChange, onOpenAutomations } = props
   useEffect(() => {
@@ -109,7 +102,7 @@ export function MobileHomeAutomationsTab(props: {
               state={props.hostStates[host.id]}
               onOpen={openAutomations}
             />
-          ) : loading ? null : (
+          ) : (
             <AutomationsEmpty
               title={t('home.automationsTab.emptyTitle', 'Schedule agent work')}
               message={t(
