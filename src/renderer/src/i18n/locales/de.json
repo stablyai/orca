@@ -10139,7 +10139,7 @@
           "workerAutoReleaseKeywordRelease": "freigeben",
           "coordinatorApprovalsTitle": "Koordinatoren dürfen Berechtigungsanfragen von Workern genehmigen",
           "coordinatorApprovalsDescription": "Ein Koordinator-Agent kann eine Berechtigungsanfrage eines Workers mit einer Begründung zulassen. „Zulassen“ und „Ablehnen“ bleiben sichtbar, und die erste Antwort gilt.",
-          "coordinatorApprovalsDescriptionOnHost": "Ein Koordinator-Agent kann eine Berechtigungsanfrage eines Workers mit einer Begründung zulassen. „Zulassen“ und „Ablehnen“ bleiben sichtbar, und die erste Antwort gilt. Gilt für Worker, die auf {{host}} laufen.",
+          "coordinatorApprovalsDescriptionOnHost": "Ein Koordinator-Agent kann eine Berechtigungsanfrage eines Workers mit einer Begründung zulassen. „Zulassen“ und „Ablehnen“ bleiben sichtbar, und die erste Antwort gilt. Gilt für Worker, die {{host}} startet.",
           "coordinatorApprovalsKeywordApprove": "Genehmigen",
           "coordinatorApprovalsKeywordPermission": "Berechtigung",
           "8a94078d05": "Agenten-Orchestrierung"
@@ -26493,6 +26493,7 @@
       "releaseNotReady": "Für dieses Gerät ist noch keine neuere Version verfügbar. Später erneut prüfen.",
       "updateServerUnreachable": "Der Update-Server konnte nicht erreicht werden. In einigen Minuten erneut versuchen.",
       "daemonProtocolDowngrade": "Diese Version verwendet möglicherweise einen älteren Terminaldienst als diese Orca-Installation. Wird sie hier installiert, können offene Terminals und Chats getrennt werden. Um sie trotzdem zu verwenden, Terminals und Chats schließen, Orca beenden und die Version manuell von ihrer Release-Seite installieren.",
+      "profileStateRollbackRequired": "Diese Version ist älter als die SQLite-Profilspeicherung. Orca beenden und mit der aktuellen CLI für jedes Profil „{{command}}“ ausführen, bevor die Version manuell installiert wird.",
       "channelUnsupportedPlatform": "Versionen aus dem Kanal „{{channel}}“ sind nur für macOS und Windows verfügbar.",
       "unsignedDevChannel": "Versionen aus dem Kanal „{{channel}}“ sind nicht signiert. Die aktuelle signierte Version installiert nur Updates mit der Signatur des Orca-Herausgebers. Lade das Installationsprogramm von der Release-Seite herunter und führe es einmal aus. Danach funktionieren Updates wie gewohnt, auch beim Wechsel zurück zum stabilen Kanal.",
       "linuxPackageMissing": "Das heruntergeladene Paket ist nicht mehr im Update-Cache vorhanden. Das Update erneut herunterladen oder von der offiziellen Release-Seite beziehen.",
@@ -26655,7 +26656,10 @@
       "linkedAndUnavailable": "{{value0}} in verknüpften Worktrees · {{value1}} nicht verfügbar",
       "linked": "Verknüpft",
       "linkedAndScannedCount_one": "{{size}} in verknüpften Worktrees · {{count}} Arbeitsbereich",
-      "linkedAndScannedCount_other": "{{size}} in verknüpften Worktrees · {{count}} Arbeitsbereiche"
+      "linkedAndScannedCount_other": "{{size}} in verknüpften Worktrees · {{count}} Arbeitsbereiche",
+      "rescan": "Erneut scannen",
+      "notScanned": "Nicht gescannt",
+      "scanFailed": "Scan fehlgeschlagen"
     },
     "savedScan": {
       "folderDetailsUnavailable": "Für frühere Scans sind keine Ordnerdetails gespeichert. Aktualisieren, um diesen Arbeitsbereich zu untersuchen."
@@ -26977,7 +26981,17 @@
     "unmeasuredTerminals": "Nicht gemessene Terminals",
     "sharedWithTeammates": "Mit Teammitgliedern geteilt",
     "teammateTerminal": "Terminal",
-    "killTeammateTerminal": "Erzwingt das Beenden des Terminals von {{name}}. Alle ungespeicherten Änderungen im Bereich gehen verloren. Dies kann nicht rückgängig gemacht werden."
+    "killTeammateTerminal": "Erzwingt das Beenden des Terminals von {{name}}. Alle ungespeicherten Änderungen im Bereich gehen verloren. Dies kann nicht rückgängig gemacht werden.",
+    "homeFolder": "Home-Ordner",
+    "moreActions": "Weitere Aktionen",
+    "stale": "Veraltet",
+    "restartLocalMenu": "Lokalen Daemon neu starten…",
+    "noWorkspacesRunning": "Keine Arbeitsbereiche oder Agenten aktiv",
+    "terminalsWithNoTab_one": "{{count}} Terminal ohne Tab",
+    "terminalsWithNoTab_other": "{{count}} Terminals ohne Tab",
+    "endTerminalsWithNoTab_one": "{{count}} Terminal ohne Tab beenden",
+    "endTerminalsWithNoTab_other": "{{count}} Terminals ohne Tab beenden",
+    "killAllSessionsMenu": "Alle Sitzungen beenden…"
   },
   "browserExtensions": {
     "permission": {
@@ -30659,7 +30673,7 @@
       "toolClaudePrepareFailed": "{{name}} konnte in Claude Code nicht vorbereitet werden. Prüfe die Tool-Konfiguration.",
       "toolNameTaken": "Dieser Bot hat bereits ein Tool namens {{name}}.",
       "toolNameTakenByAgent": "Dein {{agent}} hat bereits ein Tool namens {{name}}, das dieser Bot ebenfalls bekommt. Wähle mit --name einen anderen Namen.",
-      "toolNameTakenByCodexStdio": "Dein Codex hat bereits ein lokales Tool namens {{name}}, daher kann {{name}} dieses Bots nicht laufen. Benenne das Tool dieses Bots um.",
+      "toolNameTakenByCodexStdio": "Codex hat bereits ein Tool namens {{name}}. Benenne das Tool {{name}} dieses Bots um.",
       "toolNotUpdated": "Das Tool wurde nicht aktualisiert.",
       "toolSignInAddressIncomplete": "Füge die vollständige Adresse ein, auf der die Anmeldeseite geendet hat.",
       "toolSignInAddressWrong": "Das ist nicht die Adresse, auf der diese Anmeldung endet. Starte sie mit Verbinden neu, melde dich an und füge dann die Adresse aus deinem Browser ein.",

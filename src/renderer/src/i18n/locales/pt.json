@@ -9913,7 +9913,7 @@
           "workerAutoReleaseKeywordRelease": "liberar",
           "coordinatorApprovalsTitle": "Permitir que coordenadores aprovem solicitações de permissão de workers",
           "coordinatorApprovalsDescription": "Um agente coordenador pode permitir uma solicitação de permissão de um worker, com uma justificativa. Você ainda vê Permitir e Negar, e a primeira resposta é a que vale.",
-          "coordinatorApprovalsDescriptionOnHost": "Um agente coordenador pode permitir uma solicitação de permissão de um worker, com uma justificativa. Você ainda vê Permitir e Negar, e a primeira resposta é a que vale. Aplica-se a workers em execução em {{host}}.",
+          "coordinatorApprovalsDescriptionOnHost": "Um agente coordenador pode permitir uma solicitação de permissão de um worker, com uma justificativa. Você ainda vê Permitir e Negar, e a primeira resposta é a que vale. Aplica-se a workers que {{host}} inicia.",
           "coordinatorApprovalsKeywordApprove": "aprovar",
           "coordinatorApprovalsKeywordPermission": "permissão",
           "8a94078d05": "Orquestração de Agentes"
@@ -26944,6 +26944,7 @@
       "releaseNotReady": "Uma versão mais recente ainda não está disponível para este dispositivo. Verifique novamente mais tarde.",
       "updateServerUnreachable": "Não foi possível acessar o servidor de atualização. Tente novamente em alguns minutos.",
       "daemonProtocolDowngrade": "Esta versão pode usar um serviço de terminal mais antigo que esta cópia do Orca, então instalá-la aqui pode interromper seus terminais e chats abertos. Para usá-la mesmo assim, feche seus terminais e chats, encerre o Orca e instale-a manualmente pela página da versão.",
+      "profileStateRollbackRequired": "Esta versão é anterior ao armazenamento de perfis em SQLite. Encerre o Orca e execute “{{command}}” com a CLI atual para cada perfil antes de instalá-la manualmente.",
       "channelUnsupportedPlatform": "As versões do canal “{{channel}}” estão disponíveis apenas para macOS e Windows.",
       "unsignedDevChannel": "As versões do canal “{{channel}}” não são assinadas. A versão assinada atual só instala atualizações assinadas pelo editor do Orca. Baixe o instalador na página de versões e execute-o uma vez. Depois, as atualizações voltam a funcionar normalmente, inclusive para voltar ao canal estável.",
       "linuxPackageMissing": "O pacote baixado não está mais no cache de atualizações. Baixe a atualização novamente ou obtenha-a na página oficial de releases.",
@@ -27110,7 +27111,10 @@
       "linked": "Vinculado",
       "linkedAndScannedCount_one": "{{size}} em worktrees vinculadas · {{count}} espaço de trabalho",
       "linkedAndScannedCount_other": "{{size}} em worktrees vinculadas · {{count}} espaços de trabalho",
-      "linkedAndScannedCount_many": "{{size}} em worktrees vinculadas · {{count}} espaços de trabalho"
+      "linkedAndScannedCount_many": "{{size}} em worktrees vinculadas · {{count}} espaços de trabalho",
+      "rescan": "Escanear novamente",
+      "notScanned": "Não escaneado",
+      "scanFailed": "Falha ao escanear"
     },
     "savedScan": {
       "folderDetailsUnavailable": "Os detalhes das pastas não são salvos nas verificações anteriores. Atualize para inspecionar este espaço de trabalho."
@@ -27236,7 +27240,19 @@
     "unmeasuredTerminals": "Terminais não medidos",
     "sharedWithTeammates": "Compartilhado com colegas",
     "teammateTerminal": "Terminal",
-    "killTeammateTerminal": "Força o encerramento do terminal de {{name}}. Qualquer trabalho não salvo no painel é perdido. Isso não pode ser desfeito."
+    "killTeammateTerminal": "Força o encerramento do terminal de {{name}}. Qualquer trabalho não salvo no painel é perdido. Isso não pode ser desfeito.",
+    "homeFolder": "Pasta pessoal",
+    "moreActions": "Mais ações",
+    "stale": "Desatualizado",
+    "restartLocalMenu": "Reiniciar daemon local…",
+    "noWorkspacesRunning": "Nenhum espaço de trabalho ou agente em execução",
+    "terminalsWithNoTab_one": "{{count}} terminal sem aba",
+    "terminalsWithNoTab_other": "{{count}} terminais sem aba",
+    "terminalsWithNoTab_many": "{{count}} terminais sem aba",
+    "endTerminalsWithNoTab_one": "Encerrar {{count}} terminal sem aba",
+    "endTerminalsWithNoTab_other": "Encerrar {{count}} terminais sem aba",
+    "endTerminalsWithNoTab_many": "Encerrar {{count}} terminais sem aba",
+    "killAllSessionsMenu": "Encerrar todas as sessões…"
   },
   "browserTab": {
     "agentDriving": "Um agente está usando esta página",
@@ -31250,7 +31266,7 @@
       "toolClaudePrepareFailed": "Não foi possível preparar {{name}} no Claude Code. Verifique a configuração da ferramenta.",
       "toolNameTaken": "Este bot já tem uma ferramenta chamada {{name}}.",
       "toolNameTakenByAgent": "Seu {{agent}} já tem uma ferramenta chamada {{name}}, que este bot também recebe. Escolha outro nome com --name.",
-      "toolNameTakenByCodexStdio": "Seu Codex já tem uma ferramenta local chamada {{name}}, então {{name}} deste bot não pode ser executada. Renomeie a ferramenta deste bot.",
+      "toolNameTakenByCodexStdio": "O Codex já tem uma ferramenta chamada {{name}}. Renomeie a ferramenta {{name}} deste bot.",
       "toolNotUpdated": "A ferramenta não foi atualizada.",
       "toolSignInAddressIncomplete": "Cole o endereço completo em que a página de login terminou.",
       "toolSignInAddressWrong": "Esse não é o endereço em que este login termina. Comece de novo com Conectar, faça login e cole o endereço que o navegador mostra.",

@@ -9182,7 +9182,7 @@
           "8a94078d05": "智能体编排",
           "coordinatorApprovalsTitle": "允许协调者批准工作者的权限提示",
           "coordinatorApprovalsDescription": "协调智能体可以允许工作者的权限提示并说明原因，你仍会看到“允许”和“拒绝”，以最先给出的回答为准。",
-          "coordinatorApprovalsDescriptionOnHost": "协调智能体可以允许工作者的权限提示并说明原因，你仍会看到“允许”和“拒绝”，以最先给出的回答为准。此设置适用于在 {{host}} 上运行的工作者。",
+          "coordinatorApprovalsDescriptionOnHost": "协调智能体可以允许工作者的权限提示并说明原因，你仍会看到“允许”和“拒绝”，以最先给出的回答为准。此设置适用于 {{host}} 启动的工作者。",
           "coordinatorApprovalsKeywordApprove": "批准",
           "coordinatorApprovalsKeywordPermission": "权限"
         },
@@ -26269,6 +26269,7 @@
       "releaseNotReady": "此设备暂时还无法获取更新的版本。请稍后再检查",
       "updateServerUnreachable": "无法连接更新服务器。请几分钟后重试",
       "daemonProtocolDowngrade": "此版本使用的终端服务可能比当前 Orca 更旧，在此安装可能会中断已打开的终端和聊天。如仍要使用，请关闭终端和聊天，退出 Orca，然后从其版本发布页面手动安装",
+      "profileStateRollbackRequired": "此版本早于 SQLite 配置文件存储。手动安装前，请退出 Orca，并使用当前的 CLI 为每个配置文件运行“{{command}}”",
       "channelUnsupportedPlatform": "“{{channel}}”渠道仅适用于 macOS 和 Windows",
       "unsignedDevChannel": "“{{channel}}”渠道的版本未签名。当前版本已签名，只能安装 Orca 发布者签名的更新。请从版本发布页面下载安装程序并运行一次，此后即可正常更新，包括切回稳定版",
       "linuxPackageMissing": "下载的安装包已不在更新缓存中。请重新下载更新，或从官方版本发布页面获取",
@@ -26396,7 +26397,15 @@
     "unmeasuredTerminals": "未测量的终端",
     "sharedWithTeammates": "与队友共享",
     "teammateTerminal": "终端",
-    "killTeammateTerminal": "强制退出 {{name}} 的终端，窗格中所有未保存的工作都会丢失，这无法撤销"
+    "killTeammateTerminal": "强制退出 {{name}} 的终端，窗格中所有未保存的工作都会丢失，这无法撤销",
+    "homeFolder": "主文件夹",
+    "moreActions": "更多操作",
+    "stale": "已过时",
+    "restartLocalMenu": "重启本地守护进程…",
+    "noWorkspacesRunning": "没有正在运行的工作区或智能体",
+    "terminalsWithNoTab_other": "{{count}} 个无标签页的终端",
+    "endTerminalsWithNoTab_other": "结束 {{count}} 个无标签页的终端",
+    "killAllSessionsMenu": "终止所有会话…"
   },
   "browserExtensions": {
     "permission": {
@@ -26454,7 +26463,10 @@
     "compact": {
       "linked": "已链接",
       "linkedAndUnavailable": "链接的工作树占用 {{value0}} · {{value1}} 个不可用",
-      "linkedAndScannedCount_other": "链接的工作树占用 {{size}} · {{count}} 个工作区"
+      "linkedAndScannedCount_other": "链接的工作树占用 {{size}} · {{count}} 个工作区",
+      "rescan": "重新扫描",
+      "notScanned": "未扫描",
+      "scanFailed": "扫描失败"
     },
     "changes": {
       "empty": "没有匹配的文件",
@@ -31010,7 +31022,7 @@
       "toolClaudePrepareFailed": "无法在 Claude Code 中准备 {{name}}。请检查工具配置",
       "toolNameTaken": "这个机器人已经有名为 {{name}} 的工具",
       "toolNameTakenByAgent": "你的 {{agent}} 已经有名为 {{name}} 的工具，这个机器人也会获得它。请用 --name 换一个名称",
-      "toolNameTakenByCodexStdio": "你的 Codex 已经有名为 {{name}} 的本地工具，所以这个机器人的 {{name}} 无法运行。请重命名这个机器人的工具",
+      "toolNameTakenByCodexStdio": "Codex 已经有名为 {{name}} 的工具。请重命名这个机器人的 {{name}} 工具。",
       "toolNotUpdated": "工具没有更新",
       "toolSignInAddressIncomplete": "请粘贴登录页面最后停留的完整地址",
       "toolSignInAddressWrong": "这不是本次登录结束时的地址。请用“连接”重新开始，登录后粘贴浏览器显示的地址",

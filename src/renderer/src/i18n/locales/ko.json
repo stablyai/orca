@@ -9316,7 +9316,7 @@
           "workerAutoReleaseKeywordRelease": "해제",
           "coordinatorApprovalsTitle": "코디네이터가 워커의 권한 요청을 승인하도록 허용",
           "coordinatorApprovalsDescription": "코디네이터 에이전트가 이유와 함께 워커의 권한 요청을 허용할 수 있습니다. 허용과 거부는 계속 표시되며, 먼저 입력한 응답이 적용됩니다.",
-          "coordinatorApprovalsDescriptionOnHost": "코디네이터 에이전트가 이유와 함께 워커의 권한 요청을 허용할 수 있습니다. 허용과 거부는 계속 표시되며, 먼저 입력한 응답이 적용됩니다. {{host}}에서 실행 중인 워커에 적용됩니다.",
+          "coordinatorApprovalsDescriptionOnHost": "코디네이터 에이전트가 이유와 함께 워커의 권한 요청을 허용할 수 있습니다. 허용과 거부는 계속 표시되며, 먼저 입력한 응답이 적용됩니다. {{host}}이(가) 시작하는 워커에 적용됩니다.",
           "coordinatorApprovalsKeywordApprove": "승인",
           "coordinatorApprovalsKeywordPermission": "권한",
           "8a94078d05": "에이전트 오케스트레이션"
@@ -26554,6 +26554,7 @@
       "releaseNotReady": "이 기기에서는 아직 새 릴리스를 사용할 수 없습니다. 나중에 다시 확인하세요.",
       "updateServerUnreachable": "업데이트 서버에 연결할 수 없습니다. 몇 분 후 다시 시도하세요.",
       "daemonProtocolDowngrade": "이 버전은 현재 Orca보다 오래된 터미널 서비스를 사용할 수 있어, 여기에 설치하면 열려 있는 터미널과 채팅이 끊어질 수 있습니다. 그래도 사용하려면 터미널과 채팅을 닫고 Orca를 종료한 다음 릴리스 페이지에서 수동으로 설치하세요.",
+      "profileStateRollbackRequired": "이 버전은 SQLite 프로필 저장소가 도입되기 전의 버전입니다. 수동으로 설치하기 전에 Orca를 종료하고 현재 CLI에서 각 프로필에 대해 “{{command}}” 명령을 실행하세요.",
       "channelUnsupportedPlatform": "‘{{channel}}’ 채널의 버전은 macOS 및 Windows용으로만 제공됩니다.",
       "unsignedDevChannel": "‘{{channel}}’ 채널의 버전은 서명되지 않았습니다. 현재 서명된 버전은 Orca 게시자가 서명한 업데이트만 설치할 수 있습니다. 릴리스 페이지에서 설치 프로그램을 다운로드해 한 번 실행하세요. 이후에는 안정판 채널로 돌아가는 경우를 포함해 정상적으로 업데이트할 수 있습니다.",
       "linuxPackageMissing": "다운로드한 패키지가 업데이트 캐시에 더 이상 없습니다. 업데이트를 다시 다운로드하거나 공식 릴리스 페이지에서 받으세요.",
@@ -26684,7 +26685,15 @@
     "unmeasuredTerminals": "측정되지 않은 터미널",
     "sharedWithTeammates": "팀원과 공유됨",
     "teammateTerminal": "터미널",
-    "killTeammateTerminal": "{{name}}님의 터미널을 강제 종료합니다. 패널에서 저장하지 않은 작업은 모두 손실됩니다. 이 작업은 취소할 수 없습니다."
+    "killTeammateTerminal": "{{name}}님의 터미널을 강제 종료합니다. 패널에서 저장하지 않은 작업은 모두 손실됩니다. 이 작업은 취소할 수 없습니다.",
+    "homeFolder": "홈 폴더",
+    "moreActions": "추가 작업",
+    "stale": "오래됨",
+    "restartLocalMenu": "로컬 데몬 다시 시작…",
+    "noWorkspacesRunning": "실행 중인 워크스페이스 또는 에이전트 없음",
+    "terminalsWithNoTab_other": "탭 없는 터미널 {{count}}개",
+    "endTerminalsWithNoTab_other": "탭 없는 터미널 {{count}}개 종료",
+    "killAllSessionsMenu": "모든 세션 강제 종료…"
   },
   "workspaceSpace": {
     "table": {
@@ -26695,7 +26704,10 @@
       "linked": "연결됨",
       "linkedAndScannedCount_one": "연결된 워크트리 {{size}} · 워크스페이스 {{count}}개",
       "linkedAndUnavailable": "연결된 워크트리의 {{value0}} · {{value1}}을(를) 사용할 수 없습니다.",
-      "linkedAndScannedCount_other": "연결된 워크트리에서 {{size}} 사용 · 워크스페이스 {{count}}개"
+      "linkedAndScannedCount_other": "연결된 워크트리에서 {{size}} 사용 · 워크스페이스 {{count}}개",
+      "rescan": "다시 스캔",
+      "notScanned": "스캔 안 됨",
+      "scanFailed": "스캔 실패"
     },
     "changes": {
       "empty": "일치하는 파일이 없습니다.",
@@ -31117,7 +31129,7 @@
       "toolClaudePrepareFailed": "Claude Code에서 {{name}}을(를) 준비하지 못했습니다. 도구 구성을 확인하세요.",
       "toolNameTaken": "이 봇에 이미 {{name}}(이)라는 도구가 있습니다.",
       "toolNameTakenByAgent": "사용 중인 {{agent}}에 이미 {{name}}(이)라는 도구가 있으며, 이 봇도 그 도구를 받습니다. --name으로 다른 이름을 고르세요.",
-      "toolNameTakenByCodexStdio": "사용 중인 Codex에 이미 {{name}}(이)라는 로컬 도구가 있어 이 봇의 {{name}}을(를) 실행할 수 없습니다. 이 봇의 도구 이름을 바꾸세요.",
+      "toolNameTakenByCodexStdio": "Codex에 이미 {{name}}(이)라는 도구가 있습니다. 이 봇의 {{name}} 도구 이름을 바꾸세요.",
       "toolNotUpdated": "도구가 업데이트되지 않았습니다.",
       "toolSignInAddressIncomplete": "로그인 페이지가 마지막에 표시한 주소 전체를 붙여 넣으세요.",
       "toolSignInAddressWrong": "이 로그인이 끝나는 주소가 아닙니다. 연결로 다시 시작해 로그인한 다음 브라우저에 표시된 주소를 붙여 넣으세요.",

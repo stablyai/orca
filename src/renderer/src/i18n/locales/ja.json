@@ -9237,7 +9237,7 @@
           "workerAutoReleaseKeywordRelease": "解放",
           "coordinatorApprovalsTitle": "コーディネーターがワーカーの許可プロンプトを承認できるようにする",
           "coordinatorApprovalsDescription": "コーディネーター Agent が、理由を添えてワーカーの許可プロンプトを許可できます。「許可」と「拒否」は引き続き表示され、最初の回答が優先されます。",
-          "coordinatorApprovalsDescriptionOnHost": "コーディネーター Agent が、理由を添えてワーカーの許可プロンプトを許可できます。「許可」と「拒否」は引き続き表示され、最初の回答が優先されます。{{host}} で実行中のワーカーに適用されます。",
+          "coordinatorApprovalsDescriptionOnHost": "コーディネーター Agent が、理由を添えてワーカーの許可プロンプトを許可できます。「許可」と「拒否」は引き続き表示され、最初の回答が優先されます。{{host}} が起動するワーカーに適用されます。",
           "coordinatorApprovalsKeywordApprove": "承認",
           "coordinatorApprovalsKeywordPermission": "許可",
           "8a94078d05": "Agent オーケストレーション"
@@ -26216,6 +26216,7 @@
       "releaseNotReady": "このデバイス向けの新しいリリースはまだ利用できません。後でもう一度確認してください。",
       "updateServerUnreachable": "更新サーバーに接続できませんでした。数分後にもう一度お試しください。",
       "daemonProtocolDowngrade": "このバージョンは、この Orca より古いターミナルサービスを使用する可能性があるため、ここでインストールすると開いているターミナルとチャットが切断されるおそれがあります。それでも使用する場合は、ターミナルとチャットを閉じて Orca を終了してから、リリースページから手動でインストールしてください。",
+      "profileStateRollbackRequired": "このバージョンは SQLite によるプロファイル保存より前のものです。手動でインストールする前に、Orca を終了し、現在の CLI でプロファイルごとに「{{command}}」を実行してください。",
       "channelUnsupportedPlatform": "「{{channel}}」チャンネルのバージョンは macOS と Windows 向けにのみ提供されます。",
       "unsignedDevChannel": "「{{channel}}」チャンネルのバージョンは署名されていません。現在の署名済みバージョンでは、Orca の発行元が署名した更新だけをインストールできます。リリースページからインストーラーをダウンロードし、一度実行してください。その後は、安定版チャンネルへの切り替えも含めて、通常どおり更新できます。",
       "linuxPackageMissing": "ダウンロードしたパッケージが更新キャッシュにありません。更新を再ダウンロードするか、公式リリースページから入手してください。",
@@ -26343,7 +26344,15 @@
     "unmeasuredTerminals": "未計測のターミナル",
     "sharedWithTeammates": "チームメイトと共有",
     "teammateTerminal": "ターミナル",
-    "killTeammateTerminal": "{{name}} のターミナルを強制終了します。ペイン内の保存されていない作業はすべて失われます。これを元に戻すことはできません。"
+    "killTeammateTerminal": "{{name}} のターミナルを強制終了します。ペイン内の保存されていない作業はすべて失われます。これを元に戻すことはできません。",
+    "homeFolder": "ホームフォルダー",
+    "moreActions": "その他の操作",
+    "stale": "古い情報",
+    "restartLocalMenu": "ローカルデーモンを再起動…",
+    "terminalsWithNoTab_other": "タブのないターミナル {{count}} 件",
+    "endTerminalsWithNoTab_other": "タブのないターミナル {{count}} 件を終了",
+    "killAllSessionsMenu": "すべてのセッションを強制終了…",
+    "noWorkspacesRunning": "実行中のワークスペースや Agent はありません"
   },
   "workspaceSpace": {
     "table": {
@@ -26353,7 +26362,10 @@
     "compact": {
       "linked": "リンク済み",
       "linkedAndUnavailable": "リンクされたワークツリーの {{value0}} · {{value1}} は使用できません",
-      "linkedAndScannedCount_other": "リンクされたワークツリーで {{size}} 使用 · ワークスペース {{count}} 件"
+      "linkedAndScannedCount_other": "リンクされたワークツリーで {{size}} 使用 · ワークスペース {{count}} 件",
+      "rescan": "再スキャン",
+      "notScanned": "未スキャン",
+      "scanFailed": "スキャンに失敗"
     },
     "changes": {
       "empty": "一致するファイルはありません。",
@@ -30426,7 +30438,7 @@
       "toolClaudePrepareFailed": "Claude Code で {{name}} を準備できませんでした。ツールの設定を確認してください。",
       "toolNameTaken": "このボットにはすでに {{name}} という名前のツールがあります。",
       "toolNameTakenByAgent": "お使いの {{agent}} にはすでに {{name}} という名前のツールがあり、このボットにも渡されます。--name で別の名前を指定してください。",
-      "toolNameTakenByCodexStdio": "お使いの Codex にはすでに {{name}} という名前のローカルツールがあるため、このボットの {{name}} は動きません。このボットのツール名を変更してください。",
+      "toolNameTakenByCodexStdio": "Codex にはすでに {{name}} という名前のツールがあります。このボットの {{name}} ツールの名前を変更してください。",
       "toolNotUpdated": "ツールは更新されませんでした。",
       "toolSignInAddressIncomplete": "サインインページが最後に表示したアドレスを丸ごと貼り付けてください。",
       "toolSignInAddressWrong": "このサインインが終わるアドレスではありません。接続からやり直してサインインし、ブラウザーに表示されたアドレスを貼り付けてください。",

@@ -1974,7 +1974,16 @@
       "label": "Diagrama Mermaid"
     },
     "native-chat": {
+      "slashCommandDescriptions": {
+        "newChat": "Iniciar um novo chat",
+        "compactContext": "Compactar o contexto da conversa",
+        "mcpManage": "Gerenciar servidores MCP",
+        "model": "Escolher o modelo",
+        "effort": "Escolher o esforço de raciocínio",
+        "planSwitch": "Mudar para o modo Plan"
+      },
       "composer": {
+        "clearDescription": "Limpar contexto da conversa",
         "planMode": "Plano",
         "exitPlanMode": "Sair do modo de planejamento",
         "pastedTextLabel": "Texto colado",
@@ -7725,7 +7734,7 @@
       "toolClaudePrepareFailed": "Não foi possível preparar {{name}} no Claude Code. Verifique a configuração da ferramenta.",
       "toolNameTaken": "Este bot já tem uma ferramenta chamada {{name}}.",
       "toolNameTakenByAgent": "Seu {{agent}} já tem uma ferramenta chamada {{name}}, que este bot também recebe. Escolha outro nome com --name.",
-      "toolNameTakenByCodexStdio": "Seu Codex já tem uma ferramenta local chamada {{name}}, então {{name}} deste bot não pode ser executada. Renomeie a ferramenta deste bot.",
+      "toolNameTakenByCodexStdio": "O Codex já tem uma ferramenta chamada {{name}}. Renomeie a ferramenta {{name}} deste bot.",
       "toolNotUpdated": "A ferramenta não foi atualizada.",
       "toolSignInAddressIncomplete": "Cole o endereço completo em que a página de login terminou.",
       "toolSignInAddressWrong": "Esse não é o endereço em que este login termina. Comece de novo com Conectar, faça login e cole o endereço que o navegador mostra.",

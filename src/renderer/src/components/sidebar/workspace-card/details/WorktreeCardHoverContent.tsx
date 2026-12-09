@@ -178,8 +178,11 @@ export function WorktreeCardHoverContent({
                 review={live}
                 onOpenChange={handleReviewMenuOpenChange}
                 onOpenInOrca={onOpenReviewInOrca}
+                // An unstored live row can only be hidden by GitHub's suppression; others have no link to drop.
                 onUnlink={
-                  onUnlinkReview && storedItem ? () => onUnlinkReview(storedItem) : undefined
+                  onUnlinkReview && (storedItem || live?.provider === 'github')
+                    ? () => onUnlinkReview(storedItem)
+                    : undefined
                 }
                 closeHover={closeHover}
               />
