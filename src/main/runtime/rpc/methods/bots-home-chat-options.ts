@@ -17,6 +17,10 @@ export const BOT_HOME_CHAT_OPTIONS_METHOD = defineMethod({
   handler: async (params, context) => {
     const { runtime } = context
     runtime.bots.assertEnabled()
+    const caller = sessionCallerOf(context.orchestrationCaller)?.sessionId
+    if (params.callerSessionId !== undefined && params.callerSessionId !== caller) {
+      throw new InvalidArgumentError('Orca cannot verify the claimed agent session on this host.')
+    }
     const bots = runtime.bots.list()
     const exactId = bots.find((bot) => bot.id === params.bot)
     const matches = exactId
@@ -43,11 +47,7 @@ export const BOT_HOME_CHAT_OPTIONS_METHOD = defineMethod({
     if (!sessionId) {
       throw new InvalidArgumentError(`${bot.name} has no available owner Home Chat.`)
     }
-    const caller = sessionCallerOf(context.orchestrationCaller)?.sessionId
-    if (
-      (params.callerSessionId !== undefined && params.callerSessionId !== caller) ||
-      (caller !== undefined && caller !== sessionId)
-    ) {
+    if (caller !== undefined && caller !== sessionId) {
       throw new InvalidArgumentError(
         'From an agent session, only the bot’s own owner Home Chat can access these options.'
       )

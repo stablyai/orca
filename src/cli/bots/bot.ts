@@ -13,6 +13,9 @@ import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
+import { ORCA_STRUCTURED_SESSION_ENV } from '../../shared/agent-launch/environment/structured-session-marker'
+import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { createChatCallerEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
 import { formatBotChats, type BotChatsResult } from './bot-chats-format'
 import { orcaCloudNeedsSignIn } from '../../shared/bots/host-orca-sign-in'
 
@@ -87,6 +90,16 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     const bot = getRequiredStringFlag(flags, 'bot')
     const model = flags.has('model') ? getRequiredStringFlag(flags, 'model') : undefined
     const effort = flags.has('effort') ? getRequiredStringFlag(flags, 'effort') : undefined
+    const callerSessionId = readInjectedAgentSessionId()
+    if (
+      (callerSessionId || process.env[ORCA_STRUCTURED_SESSION_ENV]) &&
+      (client.isRemote || !createChatCallerEvidence(process.env))
+    ) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Orca cannot verify this agent session on the target host. Run the command from its verified owner Home Chat or an owner shell.'
+      )
+    }
     const result = await callBots<{
       bot: string
       agent: string
@@ -94,7 +107,7 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       model: string | null
       effort: string | null
       appliesOn?: 'next-turn'
-    }>(client, 'bots.chat.options', { ...callerChat(), bot, model, effort })
+    }>(client, 'bots.chat.options', { callerSessionId, bot, model, effort })
     printResult(result, json, (value) =>
       [
         `${value.bot} Home Chat (${value.agent}, ${value.sessionId})`,
