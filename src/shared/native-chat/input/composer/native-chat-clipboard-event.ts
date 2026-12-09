@@ -69,16 +69,27 @@ function isSingleHttpUrl(text: string): boolean {
   return /^https?:\/\//i.test(text) && !/\s/.test(text)
 }
 
-/** Firefox's Copy Image labels its one image with the image's http(s) URL. */
+/** A browser's Copy Image labels its one image with the image's URL, which its HTML <img> also points at. */
 function textOnlyLabelsCopiedImage<F extends ClipboardFileLike>(
   text: string,
   data: ClipboardDataLike<F>
 ): boolean {
-  return (
-    data.files.length === 1 &&
-    Array.from(data.items).filter((item) => item.type.startsWith('image/')).length === 1 &&
-    isSingleHttpUrl(text.trim())
-  )
+  const url = text.trim()
+  if (
+    data.files.length !== 1 ||
+    Array.from(data.items).filter((item) => item.type.startsWith('image/')).length !== 1 ||
+    !isSingleHttpUrl(url)
+  ) {
+    return false
+  }
+  // Spreadsheet cells holding a URL also carry a picture, but their HTML is a table. Only the
+  // <img> tag is parsed (to decode its src), so a large HTML payload costs one linear scan.
+  const imageTags = data.getData('text/html').match(/<img\b[^<>]*>/gi)
+  if (imageTags?.length !== 1) {
+    return false
+  }
+  const image = new DOMParser().parseFromString(imageTags[0], 'text/html').querySelector('img')
+  return image?.getAttribute('src') === url
 }
 
 /** Real text, not just copied-file labels: Office copies carry a picture of their text, Finder copies only name files. */
