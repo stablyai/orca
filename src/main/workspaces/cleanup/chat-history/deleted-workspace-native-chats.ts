@@ -16,6 +16,7 @@ import type { RuntimeStore } from '../../../runtime/construction/runtime-store-c
 import type { ChatHistoryCleanupAgentTotals } from '../../../telemetry/deleted-chats-telemetry'
 import { isLocalBotHomeDirectory, resolveChatHistoryBotsRoot } from './deleted-bot-home-paths'
 import type { ListedFolders } from './deleted-workspace-folders'
+import { listedCatalogRevision } from './listed-catalog-revision'
 import {
   sweepGoneWorkspaceFolderGroups,
   type ChatHistorySweepResult,
@@ -77,16 +78,19 @@ export function classifyNativeChatForSweep(
   return { kind: 'candidate', path }
 }
 
-function isWorkspaceIdListed(store: RuntimeStore, workspaceId: string): boolean {
+function readListedWorkspaceIds(store: RuntimeStore): Set<string> {
+  const ids = new Set<string>()
   for (const fw of store.getFolderWorkspaces?.() ?? []) {
-    if (fw.id === workspaceId || folderWorkspaceKey(fw.id) === workspaceId) {
-      return true
-    }
+    ids.add(fw.id)
+    ids.add(folderWorkspaceKey(fw.id))
   }
-  return (
-    Object.hasOwn(store.getAllWorktreeMeta(), workspaceId) ||
-    Object.hasOwn(readAllWorktreeMetaForHost(store, LOCAL_EXECUTION_HOST_ID), workspaceId)
-  )
+  for (const id of Object.keys(store.getAllWorktreeMeta())) {
+    ids.add(id)
+  }
+  for (const id of Object.keys(readAllWorktreeMetaForHost(store, LOCAL_EXECUTION_HOST_ID))) {
+    ids.add(id)
+  }
+  return ids
 }
 
 /**
@@ -307,10 +311,18 @@ export async function sweepNativeChatsWithTelemetry(input: {
     }
   )
   if (folderCandidates.length > 0 && !input.signal?.aborted) {
+    let cachedListed: { revision: number | null; ids: Set<string> } | null = null
+    const isListedId = (workspaceId: string): boolean => {
+      const revision = listedCatalogRevision(input.store)
+      if (!cachedListed || revision === null || cachedListed.revision !== revision) {
+        cachedListed = { revision, ids: readListedWorkspaceIds(input.store) }
+      }
+      return cachedListed.ids.has(workspaceId)
+    }
     const unlisted: AgentSessionRecord[] = []
     const removedAtBySession = new Map<string, number>()
     for (const item of folderCandidates) {
-      if (isWorkspaceIdListed(input.store, item.workspaceId)) {
+      if (isListedId(item.workspaceId)) {
         groupKept.listedClaim += 1
         totals.kept += 1
         continue
@@ -324,7 +336,7 @@ export async function sweepNativeChatsWithTelemetry(input: {
         return (
           !input.signal?.aborted &&
           isOrcaChatsEnabled() &&
-          !isWorkspaceIdListed(input.store, chat.location.workspaceId) &&
+          !isListedId(chat.location.workspaceId) &&
           (removedAt === undefined || agentSessionRecordLastUsedAt(chat) <= removedAt)
         )
       })

@@ -735,6 +735,104 @@ describe('deleted-workspace chat history sweep for every deletable agent', () =>
     expect(list).toHaveLength(MAX_DELETED_WORKSPACE_FOLDER_TOMBSTONES)
     expect(list.some((item) => item.worktreeId === 'r1::/expired')).toBe(false)
     expect(list[0]?.worktreeId).toBe('r1::/ws/10')
+
+    // Regression checks for audit/perf-scan findings:
+    // 1. Replay preserves existing priorPaths and original removedAt.
+    const replayed = appendDeletedWorkspaceFolderTombstone(
+      [
+        {
+          path: movedNew,
+          priorPaths: [movedOld],
+          worktreeId: `r1::${movedNew}`,
+          removedAt: REMOVED_AT
+        }
+      ],
+      { path: movedNew, worktreeId: `r1::${movedNew}`, removedAt: NOW },
+      NOW,
+      { preserveExisting: true }
+    )
+    expect(replayed).toEqual([
+      {
+        path: movedNew,
+        priorPaths: [movedOld],
+        worktreeId: `r1::${movedNew}`,
+        removedAt: REMOVED_AT
+      }
+    ])
+
+    // 2. Nested-parent tombstones do not multiply scopePaths when the parent is already scoped.
+    const nestedRoot = join(home, 'nested-root')
+    const nestedParent = join(nestedRoot, 'app')
+    mkdirSync(nestedParent, { recursive: true })
+    const nestedStore = partialRuntimeStore({
+      getRepos: () => [
+        { id: 'r1', path: repoPath, displayName: 'app', badgeColor: '', addedAt: 0 }
+      ],
+      getDeletedWorkspaceFolders: () =>
+        Array.from({ length: 100 }, (_, i) => ({
+          path: join(nestedParent, `gone-${i}`),
+          worktreeId: `r1::${join(nestedParent, `gone-${i}`)}`,
+          removedAt: REMOVED_AT
+        })),
+      getSettings: () => ({
+        workspaceDir: nestedRoot,
+        nestWorkspaces: true,
+        deleteOrcaChatsWithWorkspace: false,
+        deleteAgentTranscriptsWithWorkspace: true
+      })
+    })
+    const nestedScopeSeen: string[] = []
+    await sweepDeletedWorkspaceChatHistory({
+      store: nestedStore,
+      now: NOW,
+      listSessions: async (scopePaths) => {
+        nestedScopeSeen.push(...scopePaths)
+        return []
+      },
+      deleteSessions: async () => ({ deleted: 0, failed: 0, freedBytes: 0 }),
+      isEnabled: () => true,
+      onSummary: () => {}
+    })
+    expect(nestedScopeSeen).toEqual([nestedParent])
+
+    // 3. Folder-chat sweep caches listed workspace IDs across candidates when onStateWritten exists.
+    let folderWorkspaceReads = 0
+    const cachedStore = partialRuntimeStore({
+      getRepos: () => [],
+      getFolderWorkspaces: () => {
+        folderWorkspaceReads += 1
+        return []
+      },
+      onStateWritten: () => () => {},
+      getDeletedWorkspaceFolders: () => [
+        { path: sharedFolder, worktreeId: deletedFolderKey, removedAt: REMOVED_AT }
+      ],
+      getSettings: () => ({
+        workspaceDir: flatRoot,
+        nestWorkspaces: false,
+        deleteOrcaChatsWithWorkspace: true,
+        deleteAgentTranscriptsWithWorkspace: false
+      })
+    })
+    await sweepDeletedWorkspaceChatHistory({
+      store: cachedStore,
+      now: NOW,
+      listSessions: async () => [],
+      deleteSessions: async () => ({ deleted: 0, failed: 0, freedBytes: 0 }),
+      listNativeChats: () =>
+        Array.from({ length: 10 }, (_, i) => makeNative(`nf-${i}`, 'folder', deletedFolderKey)),
+      forgetNativeChats: async (chats, shouldForget) => {
+        for (const c of chats) {
+          await shouldForget(c)
+        }
+        return { deleted: chats.length, failed: 0, freedBytes: 0 }
+      },
+      isEnabled: () => false,
+      isOrcaChatsEnabled: () => true,
+      onSummary: () => {}
+    })
+    // 1 read in readListedFolders + 1 cached read across all 10 folder-chat candidates.
+    expect(folderWorkspaceReads).toBe(2)
   })
 })
 

@@ -62,7 +62,8 @@ export function recordDeletedWorkspaceTombstoneFromLifecycle(
       worktreeId: event.worktreeId,
       removedAt: now
     },
-    now
+    now,
+    event.isReplay ? { preserveExisting: true } : undefined
   )
   return true
 }
@@ -121,8 +122,10 @@ const dirIdentityOf = (path: string): Promise<string | null> =>
 /** Resolves active non-folder tombstones into `tombstoneKeys` and `scopePaths` entries. */
 export async function collectTombstoneScope(
   store: Pick<RuntimeStore, 'getDeletedWorkspaceFolders'>,
+  claims: ReadonlySet<string>,
+  ids: ReadonlySet<string>,
+  scope: Set<string>,
   now: number,
-  scopePathSet: Set<string>,
   signal?: AbortSignal
 ): Promise<Map<string, number>> {
   const tombstoneKeys = new Map<string, number>()
@@ -152,7 +155,7 @@ export async function collectTombstoneScope(
       continue
     }
     for (const candidate of [tombstone.path, ...(tombstone.priorPaths ?? [])]) {
-      if (!candidate || !isSafeCleanupPath(candidate, wslMappedDrives)) {
+      if (!candidate || !isAbsolute(candidate) || !isSafeCleanupPath(candidate, wslMappedDrives)) {
         continue
       }
       const parent = dirname(candidate)
@@ -170,10 +173,14 @@ export async function collectTombstoneScope(
         key,
         prev === undefined ? tombstone.removedAt : Math.max(prev, tombstone.removedAt)
       )
-      scopePathSet.add(candidate)
+      // Nested parents and live claims are already covered; skip redundant scope paths.
+      if (ids.has(parentId) || claims.has(key)) {
+        continue
+      }
+      scope.add(candidate)
       const realParent = await cachedRealParent(parent)
       if (realParent && realParent !== parent) {
-        scopePathSet.add(join(realParent, name))
+        scope.add(join(realParent, name))
       }
     }
   }

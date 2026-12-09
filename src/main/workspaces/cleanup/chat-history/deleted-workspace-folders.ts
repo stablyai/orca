@@ -278,7 +278,7 @@ export async function readWorkspaceParents(
     await addParent(resolvedBotsRoot, botsRootPaths)
   }
   const scopePathSet = new Set(scopePaths)
-  const tombstoneKeys = await collectTombstoneScope(store, now, scopePathSet, signal)
+  const tombstoneKeys = await collectTombstoneScope(store, listed.claims, ids, scopePathSet, now, signal)
   return { scopePaths: [...scopePathSet], ids, botsRootPaths, tombstoneKeys }
 }
 

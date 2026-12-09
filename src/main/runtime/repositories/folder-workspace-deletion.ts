@@ -1,4 +1,8 @@
 import { isRepoOnCatalogHost } from '../../../shared/execution-host/execution-host'
+import {
+  getConnectionExecutionHostId,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { projectGroupHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import type {
@@ -109,6 +113,7 @@ export async function deleteFolderWorkspaceRow(
   let cleanupState: void | Promise<void> = undefined
   let archiveHookOverride: ArchiveHookOverride | undefined
   let archiveHookSkipped: ArchiveHookSkipped | undefined
+  let resolvedHostId: ExecutionHostId | undefined
   try {
     if (workspace) {
       const worktreeId = folderWorkspaceKey(folderWorkspaceId)
@@ -150,6 +155,9 @@ export async function deleteFolderWorkspaceRow(
         gate = await deps.acquireFileWatcherRemoval(workspace.folderPath, connectionId ?? undefined)
         await deps.teardownFolderWorkspacePtys(worktreeId, connectionId)
       }
+      resolvedHostId =
+        workspace.executionHostId ??
+        (connectionId !== undefined ? getConnectionExecutionHostId(connectionId) : undefined)
       // Twins share every record keyed by the id, so a twin added during teardown stops the delete here.
       assertUniqueIdWhenRequired(
         store,
@@ -173,7 +181,7 @@ export async function deleteFolderWorkspaceRow(
           kind: 'removed',
           worktreeId: folderWorkspaceKey(folderWorkspaceId),
           path: workspace.folderPath,
-          ...(workspace.executionHostId ? { hostId: workspace.executionHostId } : {})
+          ...(resolvedHostId ? { hostId: resolvedHostId } : {})
         })
       }
     }
