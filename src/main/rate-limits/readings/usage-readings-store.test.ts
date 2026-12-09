@@ -352,4 +352,22 @@ describe('UsageReadingsStore', () => {
       [nowSec + 60, 32, expect.any(Number)]
     ])
   })
+
+  it('never leaves a removed account on disk when the app quits before the first load', () => {
+    const filePath = createTempFile()
+    const key = buildUsageReadingSeriesKey('local', 'codex', 'acct-gone', 'weekly')
+    const nowSec = Math.floor(BASE_MS / 1000)
+    writeFileSync(
+      filePath,
+      JSON.stringify({
+        version: 1,
+        series: { [key]: { windowMinutes: 10080, points: [[nowSec, 40, null]] } }
+      }),
+      'utf-8'
+    )
+    const store = new UsageReadingsStore(filePath, { now: () => BASE_MS })
+    store.deleteAccount('local', 'codex', 'acct-gone')
+    store.stop()
+    expect(readFileSync(filePath, 'utf-8')).not.toContain('acct-gone')
+  })
 })
