@@ -13,6 +13,7 @@ import {
   parseOpenCodeModelListing
 } from '../../opencode/model-launch/opencode-model-catalog-listing'
 import { openCodeModelConfigFiles } from '../../opencode/model-launch/opencode-model-config-files'
+import { readOpenCodeConfigModelEfforts } from '../../opencode/model-launch/opencode-config-model-efforts'
 
 import { agentSessionSetupFor } from '../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { loadGrokSkillRoots, loadOmpSkillRoots, loadOpenCodeSkillRoots } from './acp-skill-roots'
@@ -106,6 +107,7 @@ function openCodeLaunchSpec(
     account: openCodeAcpAccountBinding(),
     installDirectories: ({ homePath }) => [join(homePath, '.opencode', 'bin')],
     modelConfigFiles: openCodeModelConfigFiles,
+    modelConfigEfforts: readOpenCodeConfigModelEfforts,
     skillRoots: loadOpenCodeSkillRoots,
     instructions: deliverOpenCodeInstructions,
     compaction: true,

@@ -14511,7 +14511,8 @@
           "keyPlaceholder": "DeepSeek API 키 붙여넣기 (sk-...)",
           "usingEnv": "환경 변수 DEEPSEEK_API_KEY 사용 중",
           "notConfiguredHelp": "아래에서 DeepSeek API 키를 저장하거나 환경 변수 DEEPSEEK_API_KEY를 설정하세요.",
-          "usingEnvHelp": "Orca는 이 컴퓨터의 환경 변수 DEEPSEEK_API_KEY를 읽습니다. 아래에서 키를 저장하면 해당 키를 대신 사용합니다."
+          "usingEnvHelp": "Orca는 이 컴퓨터의 환경 변수 DEEPSEEK_API_KEY를 읽습니다. 아래에서 키를 저장하면 해당 키를 대신 사용합니다.",
+          "keySaveFailed": "DeepSeek API 키를 업데이트하지 못했습니다."
         }
       },
       "right": {
