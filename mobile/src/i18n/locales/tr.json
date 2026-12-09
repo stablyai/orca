@@ -1923,7 +1923,16 @@
       "label": "Mermaid diyagramı"
     },
     "native-chat": {
+      "slashCommandDescriptions": {
+        "newChat": "Yeni bir sohbet başlat",
+        "compactContext": "Sohbet bağlamını sıkıştır",
+        "mcpManage": "MCP sunucularını yönet",
+        "model": "Modeli seç",
+        "effort": "Akıl yürütme düzeyini seç",
+        "planSwitch": "Plan moduna geç"
+      },
       "composer": {
+        "clearDescription": "Konuşma bağlamını temizle",
         "planMode": "Plan",
         "exitPlanMode": "Plan modundan çık",
         "pastedTextLabel": "Yapıştırılan metin",

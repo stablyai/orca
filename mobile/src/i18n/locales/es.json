@@ -2000,6 +2000,14 @@
       "viewedFile": "{{path}} visto"
     },
     "native-chat": {
+      "slashCommandDescriptions": {
+        "newChat": "Iniciar un chat nuevo",
+        "compactContext": "Compactar el contexto de la conversación",
+        "mcpManage": "Gestionar servidores MCP",
+        "model": "Elegir el modelo",
+        "effort": "Elegir el esfuerzo de razonamiento",
+        "planSwitch": "Cambiar al modo Plan"
+      },
       "turnDiff": {
         "changed_many": "{{count}} archivos modificados",
         "changed_one": "{{count}} archivo modificado",
@@ -2008,6 +2016,7 @@
         "showMoreFiles": "Mostrar {{count}} más"
       },
       "composer": {
+        "clearDescription": "Borrar el contexto de la conversación",
         "planMode": "Planificar",
         "exitPlanMode": "Salir del modo de planificación",
         "pastedTextLabel": "Texto pegado",
