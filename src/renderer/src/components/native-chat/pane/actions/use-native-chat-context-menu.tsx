@@ -219,7 +219,8 @@ export function useNativeChatContextMenu({
         returnFocusTo: rootRef.current?.ownerDocument.activeElement ?? null,
         image: readNativeChatCopyImage(event.target),
         target: readNativeChatContextMenuTarget(event.target, {
-          root: rootRef.current,
+          root,
+          selectionText: selectedText,
           composer: composerRef.current,
           messageList: messageListRef?.current ?? null,
           linkContext: fileLinkContext

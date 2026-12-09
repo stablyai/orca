@@ -36,6 +36,7 @@ export type NativeChatLinkContextResolver = (
 
 export type NativeChatContextMenuTargetSources = {
   root: HTMLElement | null
+  selectionText?: string
   composer: Pick<NativeChatComposerHandle, 'acceptsText'> | null
   messageList: Partial<Pick<NativeChatMessageListHandle, 'messageCopyText'>> | null
   linkContext: NativeChatFileLinkContext | null | NativeChatLinkContextResolver
@@ -44,10 +45,11 @@ export type NativeChatContextMenuTargetSources = {
 /** Rows mark themselves with ids only; their text comes from the transcript the rows draw. */
 export function readNativeChatContextMenuTarget(
   target: EventTarget | null,
-  { root, composer, messageList, linkContext }: NativeChatContextMenuTargetSources
+  { root, selectionText, composer, messageList, linkContext }: NativeChatContextMenuTargetSources
 ): NativeChatContextMenuTarget {
   const element = target instanceof Element ? target : null
-  const quotable = root && composer?.acceptsText() ? readNativeChatQuotableSelection(root) : null
+  const quotable =
+    root && composer?.acceptsText() ? readNativeChatQuotableSelection(root, selectionText) : null
   // The attribute, not the resolved `href` property, which rewrites chat file links into page URLs.
   const link = element?.closest('a[href], [data-native-chat-link-href]')
   const href = link?.getAttribute('data-native-chat-link-href') ?? link?.getAttribute('href')

@@ -201,7 +201,8 @@ export function shadowTreeSelection(selection: Selection): { host: Element; rang
 }
 
 export function readNativeChatQuotableSelection(
-  root: HTMLElement
+  root: HTMLElement,
+  selectionText?: string
 ): { text: string; range: Range } | null {
   const selection = window.getSelection()
   const shadow = selection ? shadowTreeSelection(selection) : null
@@ -209,7 +210,7 @@ export function readNativeChatQuotableSelection(
     if (!root.contains(shadow.host) || !shadow.host.closest(QUOTE_SOURCE_SELECTOR)) {
       return null
     }
-    const text = selection.toString().trim()
+    const text = (selectionText ?? selection.toString()).trim()
     return text ? { text, range: shadow.range } : null
   }
   if (!selection || selection.isCollapsed || selection.rangeCount !== 1) {
@@ -224,7 +225,7 @@ export function readNativeChatQuotableSelection(
   if (!edges || !source || !source.contains(edges.last)) {
     return null
   }
-  const text = nativeChatSelectionText(selection, root).trim()
+  const text = (selectionText ?? nativeChatSelectionText(selection, root)).trim()
   return text === '' ? null : { text, range }
 }
 

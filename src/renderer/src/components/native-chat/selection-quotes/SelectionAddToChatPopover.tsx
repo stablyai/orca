@@ -105,7 +105,18 @@ export function SelectionAddToChatPopover({
         )
       }
     }
-    const onKeyUp = (): void => offer(null)
+    const onKeyUp = (event: KeyboardEvent): void => {
+      // The copy key can be released after its modifier.
+      if (
+        event.key === 'Control' ||
+        event.key === 'Meta' ||
+        event.key === 'Alt' ||
+        event.key.toLowerCase() === 'c'
+      ) {
+        return
+      }
+      offer(null)
+    }
     const onSelectionChange = (event: Event): void => {
       if (isSelectionChangeFromCopyClamp(document, event)) {
         selectionChanged = false
