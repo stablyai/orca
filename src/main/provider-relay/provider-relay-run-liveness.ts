@@ -4,7 +4,6 @@ import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import {
   relayedPlacementRootExited,
-  type AgentSessionRunDaemon,
   type AgentSessionRunPlacement
 } from '../../shared/agent-session/lifecycle/agent-session-run-placement'
 import type { AgentSessionDeathEvidence } from '../../shared/agent-session/lifecycle/leases/agent-session-death-evidence'
@@ -273,25 +272,21 @@ async function instanceClient(
   return waiting.find(named) ?? null
 }
 
-/** One daemon start's proof, shared by every chat asking within 2 s; bounded by daemon starts. */
-const DAEMON_PROOF_FRESH_MS = 2_000
-const daemonProofs = new Map<string, { at: number; gone: Promise<boolean> }>()
+/** One process's start-time-only exit proof, shared by chats asking within 2 s. */
+const PROCESS_PROOF_FRESH_MS = 2_000
+const processProofs = new Map<string, { at: number; gone: Promise<boolean> }>()
 
-function daemonProvenGone(daemon: AgentSessionRunDaemon, hostId: string): Promise<boolean> {
-  const cached = daemonProofs.get(daemon.instance)
-  if (cached && Date.now() - cached.at < DAEMON_PROOF_FRESH_MS) {
+function processProvenGone(key: string, identity: AgentSessionProcessIdentity): Promise<boolean> {
+  const now = Date.now()
+  const cached = processProofs.get(key)
+  if (cached && now - cached.at < PROCESS_PROOF_FRESH_MS) {
     return cached.gone
   }
-  const gone = provenGone(
-    { hostId, pid: daemon.pid, processStartTimeMs: Math.round(daemon.startedAtMs), spawnToken: '' },
-    false
+  const gone = provenGone(identity, false)
+  processProofs.forEach(
+    (old, k) => now - old.at >= PROCESS_PROOF_FRESH_MS && processProofs.delete(k)
   )
-  for (const [key, old] of daemonProofs) {
-    if (Date.now() - old.at >= DAEMON_PROOF_FRESH_MS) {
-      daemonProofs.delete(key)
-    }
-  }
-  daemonProofs.set(daemon.instance, { at: Date.now(), gone })
+  processProofs.set(key, { at: now, gone })
   return gone
 }
 
@@ -303,16 +298,27 @@ async function processesProvenGone(
   requireTreeCloseProof: boolean
 ): Promise<'daemon-and-agent-gone' | 'agent-gone' | 'unproven'> {
   const { daemon, agent } = placement
-  // A live daemon normally decides alone; once Orca already proved this non-pooled run's root
-  // exited (and subtree proof is not required), proving the agent process itself gone is enough.
-  const daemonGone = await daemonProvenGone(daemon, agent.hostId)
+  // A live daemon normally decides alone; without subtree-proof requirements, proving a pooled
+  // shared server gone by pid+start time (or a root-exited non-pooled agent gone) is enough.
+  const daemonGone = await processProvenGone(`daemon:${daemon.instance}`, {
+    hostId: agent.hostId,
+    pid: daemon.pid,
+    processStartTimeMs: Math.round(daemon.startedAtMs),
+    spawnToken: ''
+  })
+  if (!daemonGone && placement.workload && !requireTreeCloseProof) {
+    // Never probe spawnToken on a shared server: its env does not hold each chat's token.
+    const key = `server:${agent.hostId}:${agent.pid}:${agent.processStartTimeMs ?? ''}`
+    return (await processProvenGone(key, agent)) ? 'agent-gone' : 'unproven'
+  }
   if (!daemonGone && (requireTreeCloseProof || !relayedPlacementRootExited(record, placement))) {
     return 'unproven'
   }
-  if (!(await agentProvenGone(asker, agent, deadlineMs))) {
-    return 'unproven'
-  }
-  return daemonGone ? 'daemon-and-agent-gone' : 'agent-gone'
+  return (await agentProvenGone(asker, agent, deadlineMs))
+    ? daemonGone
+      ? 'daemon-and-agent-gone'
+      : 'agent-gone'
+    : 'unproven'
 }
 
 /**
@@ -323,18 +329,11 @@ let runGate:
   | ((chatKey: string, options?: ProviderRelayRunGateOptions) => Promise<ProviderRelayRunLiveness>)
   | null = null
 
-export function installProviderRelayRunGate(gate: typeof runGate): void {
-  runGate = gate
-}
-
-export function providerRelayRunGateInstalled(): boolean {
-  return runGate !== null
-}
-
-export async function providerRelayRunGate(
+export const installProviderRelayRunGate = (gate: typeof runGate): void => void (runGate = gate)
+export const providerRelayRunGateInstalled = (): boolean => runGate !== null
+export const providerRelayRunGate = async (
   chatKey: string,
   fallback: ProviderRelayRunLiveness,
   options?: ProviderRelayRunGateOptions
-): Promise<ProviderRelayRunLiveness> {
-  return runGate ? runGate(chatKey, options).catch(() => 'unknown' as const) : fallback
-}
+): Promise<ProviderRelayRunLiveness> =>
+  runGate ? runGate(chatKey, options).catch(() => 'unknown' as const) : fallback
