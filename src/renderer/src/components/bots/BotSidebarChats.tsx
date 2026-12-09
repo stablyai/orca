@@ -31,6 +31,7 @@ import { openBotSession } from './bot-session-open'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { useBotsRevealRequest } from './bots-sidebar-reveal-context'
 import { BotSidebarOlderToggle } from './BotSidebarOlderChats'
+import { BotSidebarUnreadDot } from './BotSidebarRow'
 import {
   useBotHomeFrontTab,
   useBotSidebarOlderChats,
@@ -53,6 +54,7 @@ export function BotSidebarChats({
   onStep,
   showOlder,
   onToggleOlder,
+  onUnreadListed,
   onOpen
 }: {
   bot: Bot
@@ -67,6 +69,8 @@ export function BotSidebarChats({
   onStep: (chatId: string, steps: number) => void
   showOlder: boolean
   onToggleOlder: () => void
+  /** Whether a chat row on screen here shows an unread dot; false once none can. */
+  onUnreadListed: (listed: boolean) => void
   onOpen: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -154,6 +158,14 @@ export function BotSidebarChats({
     }
     olderChatIds.current = ids
   }, [older])
+  const unreadListed =
+    recent.some((chatView) => chatView.chat.unread) ||
+    (showOlder && older.some((chatView) => chatView.chat.unread))
+  // Before paint, so the bot row's dot never shows in the same frame as its chat row's.
+  useLayoutEffect(() => {
+    onUnreadListed(unreadListed)
+    return () => onUnreadListed(false)
+  }, [unreadListed, onUnreadListed])
   // Focus is in one of this list's older rows: its own DOM, or a portal its row opened while it is still
   // listed as older. Another bot's list, an outside input or a lifted row never counts.
   const olderFocused = useCallback((): boolean => {
@@ -307,6 +319,7 @@ function BotSidebarChat({
   const { active, toggle, highlight } = useBotChatPress(bot, chat.chatId)
   const title = chatTitle(t, chat)
   const label = useBotChatLabel(chat, title)
+  const unread = chat.unread ? t('bots.chats.unread', 'Unread') : null
   const trailing = trailingText(t, view.trailing, intlLocale)
   // A press only switches to the chat; only the chevron shows or hides its workers. Pressed while
   // its chat is already in front, it flashes that chat's pane so the press visibly lands.
@@ -336,7 +349,7 @@ function BotSidebarChat({
         <div
           role="button"
           data-bot-sidebar-chat={chat.chatId}
-          aria-label={[label, trailing].filter(Boolean).join(' · ')}
+          aria-label={[label, unread, trailing].filter(Boolean).join(' · ')}
           // The chat whose tab is in front reads as the current row, as the open workspace's does.
           aria-current={active ? 'true' : undefined}
           tabIndex={0}
@@ -362,6 +375,7 @@ function BotSidebarChat({
           >
             {title}
           </span>
+          {unread ? <BotSidebarUnreadDot /> : null}
           <BotChatRowEnd
             text={trailing}
             fold={foldable ? { open, name: title, onToggle: () => toggle(open) } : null}
