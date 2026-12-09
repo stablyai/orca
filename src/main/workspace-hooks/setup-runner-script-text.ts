@@ -20,7 +20,7 @@ export function buildWindowsRunnerScript(script: string): string {
   // Running the script as a subroutine makes the top-level exit /b report what the script set.
   let runnerScript = `${header}call :orca_setup_script\r\nexit /b %errorlevel%\r\n:orca_setup_script\r\n`
   let isFirstLine = true
-  let blockDepth = 0
+  let state: CmdParseState = { blockDepth: 0, inForSet: false }
   let continuedCommand = ''
 
   for (const rawLine of iterateLfScriptLines(script)) {
@@ -36,36 +36,41 @@ export function buildWindowsRunnerScript(script: string): string {
     const command = `${continuedCommand}${segment}`
     const continues = continuedCommand
       ? segment === '' || endsWithLineContinuation(segment, 1)
-      : endsWithLineContinuation(segment, 0) &&
-        callEachCommand(command, blockDepth).comment !== 'rem'
+      : endsWithLineContinuation(segment, 0) && (state.inForSet || !startsWithRem(segment))
     continuedCommand = continues ? command : ''
     if (continues) {
       continue
     }
-    const line = buildRunnerLine(command, blockDepth)
+    const line = buildRunnerLine(command, state)
     runnerScript += line.text
-    blockDepth = line.blockDepth
+    state = line.state
   }
 
   // A ^ on the last line continues into nothing, so cmd drops it.
   return continuedCommand
-    ? `${runnerScript}${buildRunnerLine(continuedCommand.slice(0, -1), blockDepth).text}`
+    ? `${runnerScript}${buildRunnerLine(continuedCommand.slice(0, -1), state).text}`
     : runnerScript
 }
 
+type CmdParseState = { blockDepth: number; inForSet: boolean }
+
 function buildRunnerLine(
   command: string,
-  blockDepth: number
-): { text: string; blockDepth: number } {
+  state: CmdParseState
+): { text: string; state: CmdParseState } {
   if (!command) {
-    return { text: '\r\n', blockDepth }
+    return { text: '\r\n', state }
   }
-  const line = callEachCommand(command, blockDepth)
+  const line = callEachCommand(command, state)
   // Stop on failure; exit /b without a code keeps ERRORLEVEL, which is safe inside a ( ) block.
-  // Skip it after a block opener, where it would run before a `npm ci || (` fallback, and after a
-  // comment or label, which leaves the previous command's ERRORLEVEL in place.
-  const check = line.comment || command.endsWith('(') ? '' : 'if errorlevel 1 exit /b\r\n'
-  return { text: `${line.text}\r\n${check}`, blockDepth: line.blockDepth }
+  // Skip it after a line that opens a block, where it would run before a `npm ci || (` fallback,
+  // inside a for set, where cmd would read it as set items, and after a comment or label, which
+  // leaves the previous command's ERRORLEVEL in place.
+  const skipCheck = line.comment || line.opensBlock || line.state.inForSet
+  return {
+    text: `${line.text}\r\n${skipCheck ? '' : 'if errorlevel 1 exit /b\r\n'}`,
+    state: line.state
+  }
 }
 
 const IF_UNARY_OPERATORS = new Set(['exist', 'defined', 'errorlevel', 'cmdextversion'])
@@ -73,55 +78,99 @@ const IF_COMPARISON_OPERATORS = new Set(['==', 'equ', 'neq', 'lss', 'leq', 'gtr'
 const IF_ARGUMENT_SEPARATORS = ' \t,;='
 const IF_OPERATOR_SEPARATORS = ' \t,;'
 const CMD_WORD_TERMINATORS = ' \t&|<>()"^:/'
+const COMMAND_PREFIX_CHARS = ' \t@('
 const NOT_CALLED_WORDS = new Set(['call', 'goto', 'if'])
 
 // call returns from npm/pnpm batch shims but cannot run if, for, rem, labels or ( ) blocks,
 // so call each command those statements run instead of the whole line.
 function callEachCommand(
   line: string,
-  blockDepth: number
-): { text: string; blockDepth: number; comment: 'rem' | 'label' | null } {
+  state: CmdParseState
+): {
+  text: string
+  state: CmdParseState
+  comment: 'rem' | 'label' | null
+  opensBlock: boolean
+} {
+  let { blockDepth, inForSet } = state
   let text = ''
   let copied = 0
   let index = 0
   let atCommandStart = true
+  let opensBlock = false
   let reachedStatement = false
 
   while (index < line.length) {
+    if (inForSet) {
+      // A for set can span lines; its items are data up to the ) before do.
+      const setEnd = scanUntil(line, index, ')')
+      if (setEnd === line.length) {
+        break
+      }
+      inForSet = false
+      const doEnd = forDoEnd(line, setEnd)
+      if (doEnd === -1) {
+        // cmd rejects a for it cannot parse; leave the rest as written so each line is scanned once.
+        break
+      }
+      index = doEnd
+      continue
+    }
+
     if (!atCommandStart) {
-      // Only ) ends a command, and only inside a block; cmd reads ( in arguments as text.
-      index = blockDepth > 0 ? scanUntil(line, index, ')') : line.length
-      if (index < line.length) {
+      // ) ends a command only inside a block; cmd reads ( in arguments as text.
+      index = scanUntil(line, index, blockDepth > 0 ? ')&|' : '&|')
+      if (index === line.length) {
+        continue
+      }
+      if (line[index] === ')') {
         blockDepth--
         const elseEnd = keywordEnd(line, skipBlanks(line, index + 1), 'else')
         atCommandStart = elseEnd !== -1
         index = atCommandStart ? elseEnd : index + 1
+      } else {
+        const separatorEnd = commandSeparatorEnd(line, index)
+        atCommandStart = separatorEnd !== -1
+        index = atCommandStart ? separatorEnd : index + 1
       }
       continue
     }
 
     const char = line[index]
-    if (char === ' ' || char === '\t' || char === '@' || char === '(') {
-      blockDepth += char === '(' ? 1 : 0
+    if (COMMAND_PREFIX_CHARS.includes(char)) {
+      if (char === '(') {
+        blockDepth++
+        opensBlock = true
+      }
       index++
       continue
     }
+    opensBlock = false
     const wordEnd = scanUntil(line, index, CMD_WORD_TERMINATORS)
     const word = line.slice(index, wordEnd).toLowerCase()
     if (char === ':' || word === 'rem') {
       const comment = reachedStatement ? null : char === ':' ? 'label' : 'rem'
-      return { text: text + line.slice(copied), blockDepth, comment }
+      return {
+        text: text + line.slice(copied),
+        state: { blockDepth, inForSet },
+        comment,
+        opensBlock
+      }
     }
     reachedStatement = true
-    const statementEnd =
-      word === 'if' ? ifConditionEnd(line, wordEnd) : word === 'for' ? forDoEnd(line, wordEnd) : -1
-    if (statementEnd !== -1) {
-      index = statementEnd
+    if (word === 'for') {
+      const setStart = scanUntil(line, wordEnd, '(')
+      if (setStart === line.length) {
+        break
+      }
+      inForSet = true
+      index = setStart + 1
       continue
     }
-    if (word === 'for') {
-      // cmd rejects a for it cannot parse; leave the rest as written so each line is scanned once.
-      break
+    const conditionEnd = word === 'if' ? ifConditionEnd(line, wordEnd) : -1
+    if (conditionEnd !== -1) {
+      index = conditionEnd
+      continue
     }
     atCommandStart = false
     if (char !== ')' && !NOT_CALLED_WORDS.has(word)) {
@@ -130,7 +179,33 @@ function callEachCommand(
     }
   }
 
-  return { text: text + line.slice(copied), blockDepth, comment: null }
+  return {
+    text: text + line.slice(copied),
+    state: { blockDepth, inForSet },
+    comment: null,
+    opensBlock
+  }
+}
+
+// End of a &, && or || that starts a new command, or -1 for a pipe or a >&/<& handle redirect.
+function commandSeparatorEnd(line: string, index: number): number {
+  const next = line[index + 1]
+  if (line[index] === '|') {
+    return next === '|' ? index + 2 : -1
+  }
+  if (line[index - 1] === '>' || line[index - 1] === '<') {
+    return -1
+  }
+  return next === '&' ? index + 2 : index + 1
+}
+
+// cmd ends a rem comment at the line break, so a rem line ending in ^ does not continue.
+function startsWithRem(line: string): boolean {
+  let start = 0
+  while (start < line.length && COMMAND_PREFIX_CHARS.includes(line[start])) {
+    start++
+  }
+  return line.slice(start, scanUntil(line, start, CMD_WORD_TERMINATORS)).toLowerCase() === 'rem'
 }
 
 function ifConditionEnd(line: string, from: number): number {
@@ -162,12 +237,8 @@ function ifConditionEnd(line: string, from: number): number {
   return start === end ? -1 : end
 }
 
-function forDoEnd(line: string, from: number): number {
-  const setStart = scanUntil(line, from, '(')
-  const setEnd = scanUntil(line, setStart, ')')
-  if (setEnd === line.length) {
-    return -1
-  }
+// End of the do after a for set's closing ), or -1 when cmd cannot parse it.
+function forDoEnd(line: string, setEnd: number): number {
   const doEnd = keywordEnd(line, skipBlanks(line, setEnd + 1), 'do')
   return doEnd !== -1 && (line[doEnd] === ' ' || line[doEnd] === '\t') ? doEnd : -1
 }

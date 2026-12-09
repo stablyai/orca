@@ -13,7 +13,6 @@ function runnerBody(script: string): string[] {
 }
 
 describe('buildWindowsRunnerScript', () => {
-  // Each script was run through cmd /d /c runner.cmd on Windows; the PR records the output.
   it.each([
     ['plain commands', 'echo one\necho two', ['call echo one', CHECK, 'call echo two', CHECK]],
     [
@@ -202,7 +201,7 @@ describe('buildWindowsRunnerScript', () => {
       'for %%f in (a) do (\n  npm fail || exit /b 7\n  echo not-here\n)\necho not-here-either',
       [
         'for %%f in (a) do (',
-        'call npm fail || exit /b 7',
+        'call npm fail || call exit /b 7',
         CHECK,
         'call echo not-here',
         CHECK,
@@ -300,13 +299,94 @@ describe('buildWindowsRunnerScript', () => {
       ['call echo "q ^', CHECK, 'call echo after', CHECK]
     ],
     [
-      'a false if inside a || fallback block',
-      'npm ci || (\n  if exist nope.txt del nope.txt\n  npm install\n)\necho after',
+      'a for set over several lines',
+      'for %%p in (\n  a\n  b\n) do npm run %%p\necho after',
+      ['for %%p in (', 'a', 'b', ') do call npm run %%p', CHECK, 'call echo after', CHECK]
+    ],
+    [
+      'a for /f set over several lines',
+      'for /f "delims=" %%v in (\n  \'echo v1\'\n) do set VER=%%v\necho ver=%VER%',
       [
-        'call npm ci || (',
-        'if exist nope.txt call del nope.txt',
+        'for /f "delims=" %%v in (',
+        "'echo v1'",
+        ') do call set VER=%%v',
         CHECK,
-        'call npm install',
+        'call echo ver=%VER%',
+        CHECK
+      ]
+    ],
+    [
+      'a for set over several lines with a failing block',
+      'for %%p in (\n  a\n  fail\n  b\n) do (\n  npm %%p\n)\necho not-here',
+      [
+        'for %%p in (',
+        'a',
+        'fail',
+        'b',
+        ') do (',
+        'call npm %%p',
+        CHECK,
+        ')',
+        CHECK,
+        'call echo not-here',
+        CHECK
+      ]
+    ],
+    [
+      'a for set that closes on its second line',
+      'for %%p in (a\n  fail) do npm %%p\necho not-here',
+      ['for %%p in (a', 'fail) do call npm %%p', CHECK, 'call echo not-here', CHECK]
+    ],
+    [
+      'a command ending in ( that opens no block',
+      'npm fail (\necho not-here',
+      ['call npm fail (', CHECK, 'call echo not-here', CHECK]
+    ],
+    [
+      'a failing && block',
+      'npm install && (\n  echo ok\n  npm fail\n  echo not-here\n)\necho not-here-either',
+      [
+        'call npm install && (',
+        'call echo ok',
+        CHECK,
+        'call npm fail',
+        CHECK,
+        'call echo not-here',
+        CHECK,
+        ')',
+        CHECK,
+        'call echo not-here-either',
+        CHECK
+      ]
+    ],
+    [
+      'shims chained with &&, || and &',
+      'npm install && npm run build\nnpm ci || npm install\nnpm install & npm run build',
+      [
+        'call npm install && call npm run build',
+        CHECK,
+        'call npm ci || call npm install',
+        CHECK,
+        'call npm install & call npm run build',
+        CHECK
+      ]
+    ],
+    [
+      'a 2>&1 redirect and a pipe',
+      'npm install 2>&1 && npm run build 2>&1\nnpm install | findstr npm',
+      [
+        'call npm install 2>&1 && call npm run build 2>&1',
+        CHECK,
+        'call npm install | findstr npm',
+        CHECK
+      ]
+    ],
+    [
+      'an if with a || fallback block',
+      'if 1==1 npm ci || (\n  echo fallback\n)\necho after',
+      [
+        'if 1==1 call npm ci || (',
+        'call echo fallback',
         CHECK,
         ')',
         CHECK,
@@ -358,6 +438,22 @@ describe('buildWindowsRunnerScript', () => {
     ['(\n) else for x ) else for y', ['(', ') else for x ) else for y', CHECK]]
   ])('calls each command in %j', (script, expected) => {
     expect(runnerBody(script)).toEqual(expected)
+  })
+
+  it('stops on a false if in a || fallback block, which keeps the failed ERRORLEVEL', () => {
+    expect(
+      runnerBody('npm ci || (\n  if exist nope.txt del nope.txt\n  npm install\n)\necho after')
+    ).toEqual([
+      'call npm ci || (',
+      'if exist nope.txt call del nope.txt',
+      CHECK,
+      'call npm install',
+      CHECK,
+      ')',
+      CHECK,
+      'call echo after',
+      CHECK
+    ])
   })
 
   it('refuses a POSIX script before running any line', () => {
