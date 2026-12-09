@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { parseTree, type ParseError } from 'jsonc-parser'
 import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
 import { openCodeTuiPluginDirName } from '../../../shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
+import { splitByteOrderMark } from '../../../shared/text/byte-order-mark'
 import {
   findActiveJsonNode,
   removeJsonNode
@@ -93,10 +94,11 @@ async function unregisterOpenCodeTuiEntry(tuiEntry: string): Promise<void> {
   const href = pathToFileURL(tuiEntry).href
   for (const name of ['tui.jsonc', 'tui.json']) {
     const configPath = join(configDir, name)
-    const text = await readTextOrNull(configPath)
-    if (text === null) {
+    const raw = await readTextOrNull(configPath)
+    if (raw === null) {
       continue
     }
+    const { bom, text } = splitByteOrderMark(raw)
     const errors: ParseError[] = []
     const tree = parseTree(text, errors, { allowTrailingComma: true })
     const list = findActiveJsonNode(tree, ['plugin'])
@@ -112,7 +114,7 @@ async function unregisterOpenCodeTuiEntry(tuiEntry: string): Promise<void> {
       }
     }
     if (next !== text) {
-      await writeFile(configPath, next)
+      await writeFile(configPath, bom + next)
     }
   }
 }

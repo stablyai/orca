@@ -118,7 +118,7 @@ export class CodexAccountService {
       configMirror: this.configMirror,
       lifecycle,
       resolveSystemDefault: async () =>
-        this.identity.resolveSystemDefault(await this.configMirror.readHostModelProvider()),
+        this.identity.resolveSystemDefault(await this.configMirror.readHostSkipsOpenAiAuth()),
       readIdentityFromHostHome: (path, accountId, validate) =>
         this.identity.readFromTrustedHome(
           this.managedHomePaths.assertHostOwnership(path, accountId),

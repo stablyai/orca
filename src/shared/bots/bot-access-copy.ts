@@ -63,7 +63,7 @@ export const BOT_ACCESS_COPY = {
   reachComputer: 'Your files, commands and accounts on {{computer}}',
   reachComputerDetail: 'As you, as far as the permission below allows.',
   reachPermission: 'New conversations start in {{mode}}',
-  reachPermissionUnknown: 'New conversations start from your chat permission setting',
+  reachPermissionUnknown: 'New conversations start from Settings → Agents',
   permissionFellBack: '{{agent}} has no {{mode}} mode, so {{name}} uses Ask for approval.',
   codexAsk: 'Codex sandbox: read-only until a request is approved.',
   codexOwnSandbox: 'Codex uses its configured sandbox.',
