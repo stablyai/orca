@@ -8,9 +8,15 @@ type NativeTitleBarOptions = Pick<
   'titleBarStyle' | 'titleBarOverlay' | 'frame'
 >
 
-/** Windows uses Electron's Window Controls Overlay so the native maximize button exposes Snap Layouts. */
-export function usesNativeTitleBarOverlay(platform: NodeJS.Platform): boolean {
-  return platform === 'win32'
+/**
+ * Windows uses Electron's Window Controls Overlay so the native maximize button exposes Snap Layouts.
+ * Linux uses it so the buttons follow the desktop's configured layout and side; tiling mode keeps its close-only renderer control.
+ */
+export function usesNativeTitleBarOverlay(
+  platform: NodeJS.Platform,
+  linuxTilingWindowMode: boolean
+): boolean {
+  return platform === 'win32' || (platform === 'linux' && !linuxTilingWindowMode)
 }
 
 /** Native WCO cannot read CSS variables; mirror the --card titlebar surface and --foreground from main.css. */
@@ -25,14 +31,15 @@ export function titleBarOverlayOptions(dark: boolean, zoomFactor: number): Title
 /** Creation-time chrome: macOS keeps inset traffic lights; Windows/Linux hide the OS titlebar so it does not double up. */
 export function nativeTitleBarOptions(
   platform: NodeJS.Platform,
-  dark: boolean
+  dark: boolean,
+  linuxTilingWindowMode: boolean
 ): NativeTitleBarOptions {
   if (platform === 'darwin') {
     return { titleBarStyle: 'hiddenInset' }
   }
-  if (usesNativeTitleBarOverlay(platform)) {
+  if (usesNativeTitleBarOverlay(platform, linuxTilingWindowMode)) {
     return { titleBarStyle: 'hidden', titleBarOverlay: titleBarOverlayOptions(dark, 1) }
   }
-  // Linux ignores hidden titleBarStyle without an overlay; drop the frame so the renderer draws its own controls.
+  // Linux tiling mode: hidden titleBarStyle needs an overlay, so drop the frame and let the renderer draw close.
   return { frame: false }
 }

@@ -1,7 +1,8 @@
 import { uiZoomFactorFromLevel } from '../../../../shared/app-lifecycle/windows/ui-zoom-level'
+import { isPairedWebClientWindow } from './desktop-window-chrome'
 
-const isMac = navigator.userAgent.includes('Mac')
-const hasNativeWindowChrome = isMac || navigator.userAgent.includes('Windows')
+// Desktop Linux may use a Window Controls Overlay too; main ignores the sync for frameless windows.
+const hasNativeWindowChrome = !isPairedWebClientWindow()
 
 /** Mirror UI zoom for fixed-DIP CSS compensation, including main.css traffic-light padding. */
 const UI_ZOOM_FACTOR_CSS_VAR = '--ui-zoom-factor'
@@ -23,7 +24,7 @@ function publishZoomFactor(zoomFactor: number): void {
   }
 }
 
-/** Update webFrame zoom, compensating CSS and native macOS/Windows window controls together. */
+/** Update webFrame zoom, compensating CSS and native window controls together. */
 export function applyUIZoom(level: number): void {
   window.api.ui.setZoomLevel(level)
   publishZoomFactor(uiZoomFactorFromLevel(level))
