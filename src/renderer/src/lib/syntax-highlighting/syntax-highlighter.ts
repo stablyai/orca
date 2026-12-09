@@ -146,7 +146,9 @@ function createSyntaxHighlighter(runtime: HighlightsRuntime, lang: string): Synt
         committedLines === 0
           ? { line: 0, character: 0 }
           : { line: committedLines - 1, character: tokenizer.getLineLength(committedLines - 1) }
-      const newText = committedLines === 0 ? code : `\n${code}`
+      // LiveTokenizer treats lone \r as a line break while splitLines splits on \r?\n; preserve 1:1 offsets.
+      const sanitizedCode = code.replace(/\r(?!\n)/g, ' ')
+      const newText = committedLines === 0 ? sanitizedCode : `\n${sanitizedCode}`
       tokenizer.applyEdits([
         { range: { start, end: { line: lastLine, character: lastCol } }, newText }
       ])
@@ -162,7 +164,7 @@ function createSyntaxHighlighter(runtime: HighlightsRuntime, lang: string): Synt
           return plainLine(line, offset)
         }
         return tokens.map((token) => ({
-          content: token.content,
+          content: line.slice(token.offset, token.offset + token.content.length),
           offset: offset + token.offset,
           color: token.color?.toUpperCase() === defaultFg ? undefined : token.color,
           fontStyle: token.fontStyle ?? 0
