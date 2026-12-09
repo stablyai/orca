@@ -155,6 +155,10 @@ export class BotLookAroundStore {
     return this.owners().tidyUp.get(sessionId) ?? this.owners().summary.get(sessionId) ?? null
   }
 
+  botOfHomeSummary(sessionId: string): string | null {
+    return this.owners().summary.get(sessionId) ?? null
+  }
+
   private owners(): {
     look: Map<string, string>
     tidyUp: Map<string, string>

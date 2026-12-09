@@ -33,6 +33,7 @@ import type { BotLookState } from './bot-look-around-state'
 
 export type BotBackgroundRunLookup = BotBackgroundRuns & {
   get?: (botId: string) => BotLookState
+  botOfHomeSummary?: (sessionId: string) => string | null
 }
 
 export type BotChatCloseGuards = {
@@ -77,7 +78,7 @@ function isProtectedInHistory(
   return sessionIds.some((id) => kept.has(id))
 }
 
-/** True when a Look around or Tidy-up session must stay open: running, continuable, or the latest finished run. */
+/** True when a Look around, Tidy-up or Home summary session must stay open: running, continuable, or the latest finished run. */
 export function isProtectedBackgroundRun(
   lookAround: BotBackgroundRunLookup | undefined,
   botId: string,
@@ -94,15 +95,18 @@ export function isProtectedBackgroundRun(
   const isLook =
     sessionIds.some((id) => lookAround.botOfLook(id) !== null) ||
     (record.conversationNameSource !== 'user' && record.conversationName === 'Look around')
+  const isSummary = sessionIds.some((id) => (lookAround.botOfHomeSummary?.(id) ?? null) !== null)
   const isTidy =
-    sessionIds.some((id) => lookAround.botOfReplyOnly(id) !== null) ||
-    (record.conversationNameSource !== 'user' && record.conversationName === 'Tidy-up')
-  if (!isLook && !isTidy) {
+    !isSummary &&
+    (sessionIds.some((id) => lookAround.botOfReplyOnly(id) !== null) ||
+      (record.conversationNameSource !== 'user' && record.conversationName === 'Tidy-up'))
+  if (!isLook && !isTidy && !isSummary) {
     return true
   }
   return (
     (isLook && isProtectedInHistory(state.runs, sessionIds)) ||
-    (isTidy && isProtectedInHistory(state.tidyUp?.runs, sessionIds))
+    (isTidy && isProtectedInHistory(state.tidyUp?.runs, sessionIds)) ||
+    (isSummary && isProtectedInHistory(state.homeSummary?.runs, sessionIds))
   )
 }
 
