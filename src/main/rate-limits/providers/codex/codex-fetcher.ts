@@ -17,10 +17,6 @@ import {
 } from '../../../codex-cli/codex-home-process-lock'
 import { terminateCodexProbeChild } from '../../../codex-cli/codex-probe-termination'
 import { readCodexStateDbBackfillPendingStateOffMain } from '../../../codex/history/index/codex-state-db-off-main'
-import {
-  hasCodexStateDbBackfillRecoveryGivenUp,
-  startCodexStateDbBackfillRecoveryInBackground
-} from '../../../codex/history/index/codex-state-db-backfill-recovery'
 import { recoverHiddenProbeCwdBounded, resolveHiddenProbeCwd } from '../../../lib/hidden-probe-cwd'
 import { spawnProcessOnWorkerThread } from '../../../worker-thread-child-process/worker-thread-child-process'
 import { resolveWslInteropSpawnCwd } from '../../../wsl/execution/wsl-interop-spawn-directory'
@@ -45,6 +41,7 @@ import {
   buildWslCodexCommand,
   fetchBackendUsage,
   processEnvWithoutCodexHome,
+  readCodexUsageDuringStateDbBackfill,
   requestCodexBackend,
   supplementBackendMetadata
 } from './codex-app-server-spawn'
@@ -125,18 +122,17 @@ async function runCodexAppServerProbe<T>(
   return final.result
 }
 
-async function fetchViaRpc(options?: CodexRateLimitFetchOptions): Promise<ProviderRateLimits> {
+async function fetchViaRpc(
+  options?: CodexRateLimitFetchOptions,
+  canRunLockedAttempt?: () => Promise<boolean>
+): Promise<ProviderRateLimits | null> {
   if (options?.signal?.aborted) {
     return abortedCodexRateLimitResult()
   }
   const codexHomePath = options?.codexHomePath
   const isWslHome = Boolean(codexHomePath && parseWslUncPath(codexHomePath))
-  // The home was gated before the process lock, which can wait tens of seconds; a stop since must hold.
-  const refusal = isWslHome && codexHomePath ? await stoppedWslHomeRefusal(codexHomePath) : null
-  if (refusal || options?.signal?.aborted) {
-    return refusal ?? abortedCodexRateLimitResult()
-  }
   const isWslProbe = process.platform === 'win32' && isWslHome
+  const lockKey = resolveCodexHomeProcessLockKey(codexHomePath)
   return runCodexProbeWithProxyPlan(
     codexHomePath,
     isWslProbe,
@@ -144,16 +140,33 @@ async function fetchViaRpc(options?: CodexRateLimitFetchOptions): Promise<Provid
     options?.networkProxySettings,
     options?.signal,
     (attemptEnv) =>
-      runCodexAppServerProbe(
-        {
-          codexHomePath,
-          networkProxySettings: options?.networkProxySettings,
-          envOverride: attemptEnv,
-          signal: options?.signal,
-          rpcTimeoutMs: RPC_TIMEOUT_MS
-        },
-        (ctx) => readCodexRateLimitsViaRpc({ ...ctx, fetchOptions: options })
-      )
+      withCodexHomeProcessLock(lockKey, async () => {
+        if (options?.signal?.aborted) {
+          return abortedCodexRateLimitResult()
+        }
+        if (canRunLockedAttempt && !(await canRunLockedAttempt())) {
+          return options?.signal?.aborted ? abortedCodexRateLimitResult() : null
+        }
+        if (options?.signal?.aborted) {
+          return abortedCodexRateLimitResult()
+        }
+        // The home was gated before the process lock, which can wait tens of seconds; a stop since must hold.
+        const refusal =
+          isWslHome && codexHomePath ? await stoppedWslHomeRefusal(codexHomePath) : null
+        if (refusal || options?.signal?.aborted) {
+          return refusal ?? abortedCodexRateLimitResult()
+        }
+        return runCodexAppServerProbe(
+          {
+            codexHomePath,
+            networkProxySettings: options?.networkProxySettings,
+            envOverride: attemptEnv,
+            signal: options?.signal,
+            rpcTimeoutMs: RPC_TIMEOUT_MS
+          },
+          (ctx) => readCodexRateLimitsViaRpc({ ...ctx, fetchOptions: options })
+        )
+      })
   )
 }
 
@@ -253,27 +266,12 @@ async function readCodexRateLimits(
     return abortedCodexRateLimitResult()
   }
   if (home && backfillPending === 'pending') {
-    void startCodexStateDbBackfillRecoveryInBackground(home)
-    // HTTP usage never opens the state DB, so it cannot contend with the backfill (#15741).
-    const backendResult = wslHome ? wslBackendResult : await fetchBackendUsage(options)
-    const result = options?.signal?.aborted ? abortedCodexRateLimitResult() : backendResult
-    if (result) {
-      return result
-    }
-    return codexUnavailable(
-      hasCodexStateDbBackfillRecoveryGivenUp(home)
-        ? `Codex could not rebuild its session index in ${home}; restart Orca to retry (a codex wrapper that sets CODEX_HOME can cause this)`
-        : 'Codex is rebuilding its session index; usage will refresh when recovery finishes',
-      'error'
-    )
+    return readCodexUsageDuringStateDbBackfill(home, wslHome, wslBackendResult, options)
   }
 
   let rpcFailure: ProviderRateLimits
   try {
-    const rpcResult = await withCodexHomeProcessLock(
-      resolveCodexHomeProcessLockKey(options?.codexHomePath),
-      () => fetchViaRpc(options)
-    )
+    const rpcResult = (await fetchViaRpc(options)) ?? codexUnavailable('RPC failed', 'error')
     if (options?.signal?.aborted) {
       return abortedCodexRateLimitResult()
     }
