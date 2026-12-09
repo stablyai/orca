@@ -23,6 +23,10 @@ const mutedGhostButtonClasses =
 const disabledOnAccentButtonClasses =
   'disabled:bg-accent disabled:text-muted-foreground disabled:opacity-100 disabled:hover:bg-accent disabled:hover:text-muted-foreground'
 
+// Disabled composer actions read as neutral grey, never faded --primary accent.
+const composerDisabledButtonClasses =
+  'disabled:bg-foreground/12 disabled:text-muted-foreground disabled:opacity-100'
+
 // A focus ring drawn inside the button, for controls at the edge of a clipped list or pane.
 const insetFocusRingClasses =
   'focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
@@ -35,6 +39,8 @@ const buttonVariants = cva(
         default: `bg-primary text-primary-foreground hover:bg-primary/90 ${pressClasses} ${disabledSolidClasses}`,
         // Primary that stays focusable while unavailable (aria-disabled): reads muted like disabled.
         'default-held': `bg-primary text-primary-foreground hover:bg-primary/90 ${pressClasses} ${disabledSolidClasses} aria-disabled:cursor-default aria-disabled:bg-muted aria-disabled:text-muted-foreground aria-disabled:hover:bg-muted`,
+        'composer-primary': `bg-primary text-primary-foreground hover:bg-primary/90 ${pressClasses} ${composerDisabledButtonClasses}`,
+        'composer-secondary': `bg-secondary text-secondary-foreground hover:bg-secondary/80 ${pressClasses} ${composerDisabledButtonClasses}`,
         destructive: `bg-destructive text-white hover:bg-destructive/90 ${pressClasses} dark:bg-destructive/60 dark:disabled:bg-muted dark:aria-disabled:not-aria-busy:bg-muted ${disabledSolidClasses}`,
         outline: `${outlineButtonClasses} ${pressClasses}`,
         'orchestration-tab': `${outlineButtonClasses} border-(--crew-border) bg-(--crew-surface) text-card-foreground shadow-floating dark:border-(--crew-border) dark:bg-(--crew-surface) dark:hover:bg-accent dark:hover:text-accent-foreground`,

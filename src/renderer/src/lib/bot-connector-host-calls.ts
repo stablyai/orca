@@ -175,7 +175,8 @@ export function botDiscordCalls(hostId: ExecutionHostId) {
     setDefaultBot: (args: { botId: string | null; guildId?: string; userId?: string }) =>
       call<undefined>(hostId, 'bots.discord.setDefaultBot', args),
     disconnect: (args: { guildId: string }) =>
-      call<ConnectorDiscordDisconnectResponse>(hostId, 'bots.discord.disconnect', args)
+      call<ConnectorDiscordDisconnectResponse>(hostId, 'bots.discord.disconnect', args),
+    unlink: (args: { userId: string }) => call<undefined>(hostId, 'bots.discord.unlink', args)
   }
 }
 

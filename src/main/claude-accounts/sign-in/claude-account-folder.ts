@@ -13,6 +13,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { resolveClaudeGlobalConfigFile } from '../../claude/configuration/claude-folder-trust-file'
 import { execSecurityCommand } from '../../macos-keychain/generic-password'
 import { describeClaudeProfile, readClaudeProfileObject } from '../profiles/claude-profile-paths'
@@ -194,7 +195,7 @@ async function readObservedLogin(
 
 async function readStateLogin(stateFile: string): Promise<ClaudeFolderLogin | null> {
   try {
-    const state: unknown = JSON.parse(await readFile(stateFile, 'utf8'))
+    const state: unknown = parseJsonWithoutByteOrderMark(await readFile(stateFile, 'utf8'))
     if (state && typeof state === 'object' && !Array.isArray(state)) {
       return claudeStateLogin(Object.fromEntries(Object.entries(state)))
     }

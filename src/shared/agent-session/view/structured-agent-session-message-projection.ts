@@ -30,6 +30,7 @@ import {
   automationResultMarks,
   withAutomationResultMarks
 } from '../../bots/bot-automation-result-marks'
+import { structuredAgentSessionUnreadSteers } from './structured-agent-session-unread-steers'
 import { isActionableStructuredAgentSessionPrompt } from './structured-agent-session-live-turn'
 import {
   agentSessionContextSequenceFor,
@@ -212,6 +213,7 @@ export function projectStructuredAgentSessionMessageRows(
       submission
     ])
   )
+  const unreadSteers = structuredAgentSessionUnreadSteers(visibleItems, submissions)
   const marks = automationResultMarks(visibleItems)
   const delivered: NativeChatMessage[] = []
   const held: NativeChatMessage[] = []
@@ -224,6 +226,7 @@ export function projectStructuredAgentSessionMessageRows(
         ? {
             ...row,
             deliveryState: submission.dispatchState,
+            ...(unreadSteers.has(row.id) ? { unreadSteer: true as const } : {}),
             ...(submission.queuedMessageId ? { queuedMessageId: submission.queuedMessageId } : {})
           }
         : submission?.queuedMessageId && row.from

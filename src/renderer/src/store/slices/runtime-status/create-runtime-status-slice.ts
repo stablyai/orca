@@ -42,6 +42,7 @@ import {
   replacedRuntimeEnvironmentIds
 } from './runtime-environment-peer-replacement'
 import { isTeammateViewOwner } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
+import { isRelayedThroughAny } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 
 export const createRuntimeStatusSlice: (
   set: RuntimeStatusStoreSetState,
@@ -83,8 +84,8 @@ export const createRuntimeStatusSlice: (
       const keep = new Set(environments.map((environment) => environment.id))
       const removedStatusIds = new Set<string>()
       for (const [id, entry] of s.runtimeStatusByEnvironmentId) {
-        // A shared host's status follows its share, not this catalog.
-        if (!keep.has(id) && !entry.snapshot?.sharedHost) {
+        // A shared host's status follows its share, and a relayed WSL host's its machine's list.
+        if (!keep.has(id) && !entry.snapshot?.sharedHost && !isRelayedThroughAny(id, keep)) {
           removedStatusIds.add(id)
           runtimeStatusConnectionGeneration.advanceRuntimeEnvironmentConnectionGeneration(id)
         }

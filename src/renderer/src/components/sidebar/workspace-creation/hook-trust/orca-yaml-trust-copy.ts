@@ -1,5 +1,10 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import {
+  getRunActionsDescription,
+  getRunActionsHeading,
+  getRunActionsTitle
+} from './orca-yaml-run-trust-copy'
 import type { OrcaHookTrustKind as ScriptKind } from '../../../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
 
 type SkippedSetupReviewCopy = {
@@ -35,6 +40,23 @@ export function getAutomationReviewCopy(t: Translate = translate): SkippedSetupR
       "A run skipped setup because its branch's <code>orca.yaml</code> setup commands changed. Approving lets later runs use these commands. Only approve if you trust <repo/>."
     ),
     heading: t('worktree.setupTrust.branchSetupScript', "Branch's setup script")
+  }
+}
+
+/** Copy for approving a repo's archive script after a delete skipped it. */
+export function getDeletedArchiveApproveCopy(
+  repoName: string,
+  t: Translate = translate
+): SkippedSetupReviewCopy {
+  return {
+    title: t('worktree.archiveTrust.deletedApproveTitle', 'Approve archive script from {{repo}}?', {
+      repo: repoName
+    }),
+    description: t(
+      'worktree.archiveTrust.deletedApproveBody',
+      'The workspace was deleted without running it. Approve to run it when future workspaces are removed. Only approve if you trust <repo/>.'
+    ),
+    heading: getScriptHeading('archive', false, t)
   }
 }
 
@@ -90,11 +112,7 @@ export function getTitle(
           repo
         )
       case 'run':
-        return t(
-          'auto.components.sidebar.OrcaYamlTrustDialog.runChangedTitle',
-          "{{repo}}'s run actions changed — run the new version?",
-          repo
-        )
+        return getRunActionsTitle(t, repo, true)
     }
   }
   switch (kind) {
@@ -141,11 +159,7 @@ export function getTitle(
         repo
       )
     case 'run':
-      return t(
-        'auto.components.sidebar.OrcaYamlTrustDialog.runRunTitle',
-        'Run actions from {{repo}}?',
-        repo
-      )
+      return getRunActionsTitle(t, repo, false)
   }
 }
 
@@ -205,10 +219,7 @@ export function getDescription(
           '<code>orca.yaml</code> changed since you last approved. Re-review before it runs before provisioning a VM.'
         )
       case 'run':
-        return t(
-          'auto.components.sidebar.OrcaYamlTrustDialog.runChangedBody',
-          '<code>orca.yaml</code> changed since you last approved. Re-review before these run from the Run button.'
-        )
+        return getRunActionsDescription(t, true)
     }
   }
   switch (kind) {
@@ -248,10 +259,7 @@ export function getDescription(
         "This repository's <code>orca.yaml</code> runs on your machine before provisioning a VM. Only run if you trust <repo/>."
       )
     case 'run':
-      return t(
-        'auto.components.sidebar.OrcaYamlTrustDialog.runRunBody',
-        "This repository's <code>orca.yaml</code> defines these run actions. They run in this workspace's terminal when you start them. Only run if you trust <repo/>."
-      )
+      return getRunActionsDescription(t, false)
   }
 }
 
@@ -293,8 +301,6 @@ export function getScriptHeading(
         ? t('auto.components.sidebar.OrcaYamlTrustDialog.newVmRecipe', 'New VM recipe')
         : t('auto.components.sidebar.OrcaYamlTrustDialog.vmRecipe', 'VM recipe')
     case 'run':
-      return previouslyApproved
-        ? t('auto.components.sidebar.OrcaYamlTrustDialog.newRunActions', 'New run actions')
-        : t('auto.components.sidebar.OrcaYamlTrustDialog.runActions', 'Run actions')
+      return getRunActionsHeading(t, previouslyApproved)
   }
 }

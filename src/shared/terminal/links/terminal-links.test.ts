@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { Terminal } from '@xterm/headless'
 import {
   TERMINAL_FILE_LINK_TAP_CONFORMANCE_CASES,
   columnForTerminalFileLinkTap
 } from './terminal-file-link-conformance'
 import { classifyTerminalOscLinkTarget } from './terminal-osc-link-target'
+import { findTerminalFileLinksAtBufferPosition } from './terminal-link-buffer-hit-testing'
 import {
   extractTerminalFileLinkReadings,
   extractTerminalFileLinks,
@@ -161,6 +163,20 @@ describe('terminal path helpers', () => {
     expect(readingsAt('see "src/a.py" for details', 7)).toEqual([
       { pathText: 'src/a.py', line: null, column: null }
     ])
+  })
+
+  it('reads the line from Gradle script failure locations', () => {
+    expect(readingsAt("Build file '/home/u/app/build.gradle' line: 6", 20)).toEqual([
+      { pathText: '/home/u/app/build.gradle', line: 6, column: null }
+    ])
+    expect(readingsAt("Settings file 'C:\\src\\app\\settings.gradle' line: 2", 20)).toEqual([
+      { pathText: 'C:\\src\\app\\settings.gradle', line: 2, column: null }
+    ])
+    expect(readingsAt("Build file '/home/u/my app/build.gradle' line: 6", 20)).toContainEqual({
+      pathText: '/home/u/my app/build.gradle',
+      line: 6,
+      column: null
+    })
   })
 
   it('reads the line from .NET stack frames and Maven compiler errors', () => {
@@ -391,6 +407,35 @@ describe('terminal path helpers', () => {
   })
 
   it.each([
+    ['file://Dev-Mac.local/private/tmp/demo/a.txt', '/private/tmp/demo/a.txt', null],
+    ['file://dev-mac.local/tmp/mod.py:12', '/tmp/mod.py', 12],
+    ['file://Dev-Mac.local/C:/work/a.ts#L3', 'C:/work/a.ts', 3]
+  ])('reads OSC file URL %s that names this machine as local', (target, filePath, line) => {
+    expect(
+      classifyTerminalOscLinkTarget(target, {
+        windowsPathsFirst: false,
+        allowUncHost: false,
+        localHostname: 'Dev-Mac.local'
+      })
+    ).toEqual({ kind: 'file-url', target: { filePath, line, column: null } })
+  })
+
+  it.each([
+    ['file://other-mac.local/tmp/a.txt', 'Dev-Mac.local'],
+    ['file://dev-mac/tmp/a.txt', 'Dev-Mac.local'],
+    ['file://Dev-Mac.local//attacker.example/share/a.txt', 'Dev-Mac.local'],
+    ['file://Dev-Mac.local/tmp/a.txt', null]
+  ])('keeps blocking OSC file URL %s with local hostname %s', (target, localHostname) => {
+    expect(
+      classifyTerminalOscLinkTarget(target, {
+        windowsPathsFirst: false,
+        allowUncHost: false,
+        localHostname
+      })
+    ).toBeNull()
+  })
+
+  it.each([
     '\\\\fileserver\\share\\file.ts',
     'file://fileserver/share/file.ts',
     '\\\\wsl.localhost\\Ubuntu\\home\\dev\\file.ts',
@@ -476,6 +521,39 @@ describe('terminal path helpers', () => {
       ])
     }
   )
+
+  it.each([
+    ['see src/foo.ts#L10C5 ok', 'src/foo.ts', 10, 5, 'src/foo.ts#L10C5'],
+    ['see README.md#L10-L20 ok', 'README.md', 10, null, 'README.md#L10-L20'],
+    ['see docs/i18n.md#L10n-guide ok', 'docs/i18n.md', null, null, 'docs/i18n.md'],
+    ['see src/foo.ts:10#L0 ok', 'src/foo.ts', 10, null, 'src/foo.ts:10#L0']
+  ])(
+    'reads the #L fragment of plain-text path %j',
+    (lineText, pathText, line, column, displayText) => {
+      expect(extractTerminalFileLinks(lineText)).toMatchObject([
+        { pathText, line, column, displayText }
+      ])
+    }
+  )
+
+  it.each([
+    [['see src/components/Butt', 'on.tsx#L10 ok'], 10, null],
+    [['see src/components/Butt', 'on.tsx#L10C5'], 10, 5],
+    [['(src/components/Butt', 'on.tsx#L10-L20', ')'], 10, null],
+    [['(src/components/Butt', 'on.tsx#anchor', ')'], null, null],
+    [['(src/components/Butt', 'on.tsx#L10abc', ')'], null, null],
+    [['(src/components/Butt', `${' '.repeat(14)}on.tsx#L10abc)`], null, null]
+  ])('links the whole path hard-wrapped as %j', async (rows, line, column) => {
+    const terminal = new Terminal({ cols: 24, rows: 3, allowProposedApi: true })
+    await new Promise<void>((resolve) => terminal.write(rows.join('\r\n'), resolve))
+    const { links } = findTerminalFileLinksAtBufferPosition(
+      terminal.buffer.active,
+      { x: 2, y: 2 },
+      terminal.cols
+    )
+    expect(links[0]).toMatchObject({ pathText: 'src/components/Button.tsx', line, column })
+    terminal.dispose()
+  })
 
   describe('plain-text file:// URIs', () => {
     it('does not also emit a bare-path link for the URI body', () => {

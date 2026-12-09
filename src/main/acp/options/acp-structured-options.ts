@@ -132,11 +132,24 @@ export class AcpStructuredOptions {
   }
 
   matchesNativeRestoredOption(key: 'model' | 'effort', value: string): boolean {
-    if (this.resolvesConfig || this.picked.has(key) || this.unobservedCurrent.has(key)) {
+    if (!value || this.resolvesConfig || this.picked.has(key) || this.unobservedCurrent.has(key)) {
       return false
     }
     const native = (key === 'model' && this.dialect.chatModelIds?.get(value)) || value
-    return value.length > 0 && this.currentValues()[key] === native
+    const current = this.currentValues()
+    if (key !== 'model') {
+      return current.effort === native
+    }
+    const concrete = this.unobservedCurrent.has('effort')
+      ? current.model
+      : acpConcreteModelId(
+          current.model,
+          current.effort,
+          this.models,
+          this.dialect,
+          this.configOptions
+        )
+    return concrete !== undefined && (current.model === native || concrete === native)
   }
 
   adoptSatisfiedWrite(key: string, value: string, write: AcpOptionWrite): boolean {

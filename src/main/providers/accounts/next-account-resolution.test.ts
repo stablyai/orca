@@ -9,6 +9,7 @@ import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routi
 import { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
 import { claudeStateFile } from '../../claude-accounts/sign-in/claude-account-folder'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
+import { withSignOutVerdict } from '../../rate-limits/service/service-result-policy'
 import {
   hostCooldownAccountKey,
   resolveNextHostAccount,
@@ -333,12 +334,12 @@ it('never picks a signed-out account, however old the sign-in verdict, until it 
         settings.claudeManagedAccounts.map((account) =>
           account.id === 'c' ? { ...account, lastAuthenticatedAt: at } : account
         )
-      const pick = (accounts = signedInAt(NOW - 20 * HOUR)) =>
+      const pick = (accounts = signedInAt(NOW - 20 * HOUR), observed = signedOutC) =>
         selectNextHostAccount({
           provider: 'claude',
           settings: { ...settings, claudeManagedAccounts: accounts },
           observations: indexAccountUsageObservations(null, [
-            { accountId: 'c', rateLimits: signedOutC }
+            { accountId: 'c', rateLimits: observed }
           ]),
           cooldowns: undefined,
           launchEnv: {},
@@ -358,6 +359,20 @@ it('never picks a signed-out account, however old the sign-in verdict, until it 
       await expect(pick()).resolves.toMatchObject({ id: 'a' })
       // Signing c in again after that verdict makes it eligible.
       await expect(pick(signedInAt(NOW - HOUR))).resolves.toMatchObject({ id: 'c' })
+
+      // A later network error keeps the sign-out until c signs in again.
+      const networkError: ProviderRateLimits = {
+        ...signedOutC,
+        updatedAt: NOW - HOUR,
+        error: 'Claude usage is unavailable.',
+        usageMetadata: {
+          failureKind: 'network',
+          attemptedAccount: signedOutC.usageMetadata?.attemptedAccount
+        }
+      }
+      const kept = withSignOutVerdict(networkError, networkError, signedOutC)
+      await expect(pick(undefined, kept)).resolves.toMatchObject({ id: 'a' })
+      await expect(pick(signedInAt(NOW - 5 * HOUR), kept)).resolves.toMatchObject({ id: 'c' })
 
       // A login whose access and refresh tokens are both past their stored expiry can't renew.
       await writeFile(

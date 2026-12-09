@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect, useRef } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { useTranslate } from '@/i18n/use-translate'
@@ -8,12 +8,21 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 
 export function CopyTextButton({
   text,
-  label
+  label,
+  onCopied
 }: {
   text: string
   label: string
+  onCopied?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
   const { canCopy, copyText, status } = useClipboardTextCopyFeedback(text)
   const accessibleLabel =
     status === 'copied'
@@ -33,7 +42,13 @@ export function CopyTextButton({
           size="icon-xs"
           aria-label={accessibleLabel}
           disabled={!canCopy}
-          onClick={() => void copyText()}
+          onClick={() => {
+            void copyText().then((copied) => {
+              if (copied && mountedRef.current) {
+                onCopied?.()
+              }
+            })
+          }}
           className={cn(
             'text-muted-foreground',
             status === 'copied' && 'text-status-success',

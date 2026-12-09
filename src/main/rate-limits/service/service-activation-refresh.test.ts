@@ -247,3 +247,38 @@ it('starts Claude backoff when a hold expires during full refresh preparation', 
     service.stop()
   }
 })
+
+it('waits five minutes to resend a login after a refresh throws', async () => {
+  const service = new RateLimitService()
+  const claude = vi.mocked(fetchActiveClaudeRateLimits)
+  claude.mockImplementation(async () => claudeFailure('Sign in again'))
+  let lookups = 0
+  // Fails only on the lookup that follows the provider requests.
+  service.setCodexHomePathResolver(() => {
+    lookups += 1
+    if (lookups % 2 === 0) {
+      throw new Error('EACCES')
+    }
+    return { kind: 'ready', codexHomePath: null }
+  })
+
+  try {
+    await expect(service.refreshIfStale()).rejects.toThrow('EACCES')
+    expect(claude).toHaveBeenCalledTimes(1)
+
+    vi.setSystemTime(start + 299_000)
+    await service.refreshIfStale()
+    expect(claude).toHaveBeenCalledTimes(1)
+    await expect(service.refresh()).rejects.toThrow('EACCES')
+    expect(claude).toHaveBeenCalledTimes(2)
+
+    vi.setSystemTime(start + 598_000)
+    await service.refreshIfStale()
+    expect(claude).toHaveBeenCalledTimes(2)
+    vi.setSystemTime(start + 599_000)
+    await expect(service.refreshIfStale()).rejects.toThrow('EACCES')
+    expect(claude).toHaveBeenCalledTimes(3)
+  } finally {
+    service.stop()
+  }
+})

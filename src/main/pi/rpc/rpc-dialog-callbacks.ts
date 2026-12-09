@@ -177,8 +177,11 @@ export class PiRpcDialogCallbacks {
       if (answer) {
         await this.send({ type: 'extension_ui_response', id: callback.presentation.id, ...reply })
       }
-      this.pending.delete(key)
-      this.pendingBytes -= callback.bytes
+      // cancelAll() during send already dropped this callback; key may now hold a new dialog.
+      if (this.pending.get(key) === callback) {
+        this.pending.delete(key)
+        this.pendingBytes -= callback.bytes
+      }
     } catch (error) {
       callback.claimed = false
       throw error

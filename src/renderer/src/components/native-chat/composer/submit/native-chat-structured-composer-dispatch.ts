@@ -7,6 +7,7 @@ import {
 } from '../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS } from '../../../../../../shared/agent-session/failures/agent-session-refusal-notice'
 import { agentSessionWriteNoticeText } from '../../messages/notices/agent-session-write-notice-text'
+import { translate } from '@/i18n/i18n'
 import { imageReferencesToPromptMarkers } from '../../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import type { StructuredAgentSessionCommandOutcome } from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
@@ -76,6 +77,20 @@ export async function dispatchNativeChatStructuredComposerText(
   if (admission instanceof Promise) {
     onPending?.()
   }
+  const requiresSession =
+    attachments.length > 0 || intent.prepareAttachments !== undefined || skills.length > 0
   const accepted = await admission
-  return { accepted: accepted !== false, error: null, revealsTranscript: accepted === true }
+  return {
+    accepted: accepted !== false,
+    error:
+      accepted === false
+        ? (transport.sendBlockedReason ??
+          (requiresSession ? transport.sessionPendingNotice : undefined) ??
+          translate(
+            'components.native-chat.composer.sendTemporarilyBlocked',
+            "Can't send right now — wait for the current action to finish"
+          ))
+        : null,
+    revealsTranscript: accepted === true
+  }
 }

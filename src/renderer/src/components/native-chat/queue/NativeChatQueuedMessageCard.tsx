@@ -50,6 +50,9 @@ import type { QueuedMessageInlineEditor } from '@/components/native-chat/queue/e
 import { nativeChatImageLabelCopy } from '@/components/native-chat/media/images/native-chat-image-label'
 import { QueuedMessageFullText } from '@/components/native-chat/queue/NativeChatQueuedMessageFullText'
 import { QueuedMessageExpandToggle } from '@/components/native-chat/queue/NativeChatQueuedMessageExpandToggle'
+import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 
 /** The visible caption under the text; the default waiting hold needs none. */
 export function queuedMessageCardCaption(
@@ -145,7 +148,7 @@ export function NativeChatQueuedMessageCard({
   const failed = attention && caption !== null
   const sendNow = queuedMessageCardSendNow(card, agentWorking, steerInterrupts, t)
   // A retry that would cancel the running turn says so instead of reading Retry.
-  const retries = failed && sendNow.action !== 'interrupt'
+  const retries = failed && sendNow !== null && sendNow.action !== 'interrupt'
   const busy = pending !== null
   const isMac = isMacPlatform()
   // Allow inspecting clipped text before acting; another agent may have authored the card.
@@ -182,19 +185,17 @@ export function NativeChatQueuedMessageCard({
     )
   }
   const editable = card.hold !== 'sending' && !card.notEditable && onEdit !== undefined
-  const toolCount = card.hold === 'sending' ? 0 : editable ? 2 : 1
-  const toolStyle:
-    | (React.CSSProperties & { '--queued-tools-mask': string; '--queued-tools-width': string })
-    | undefined =
-    toolCount > 0
-      ? {
-          '--queued-tools-mask': queuedRowToolsMask(toolCount),
-          '--queued-tools-width':
-            toolCount === 1
-              ? 'max(24px, calc(var(--spacing) * 6))'
-              : 'calc(max(24px, calc(var(--spacing) * 6)) + max(24px, calc(var(--spacing) * 6)) + 1px)'
-        }
-      : undefined
+  const toolCount = editable ? 2 : 1
+  const toolStyle: React.CSSProperties & {
+    '--queued-tools-mask': string
+    '--queued-tools-width': string
+  } = {
+    '--queued-tools-mask': queuedRowToolsMask(toolCount),
+    '--queued-tools-width':
+      toolCount === 1
+        ? 'max(24px, calc(var(--spacing) * 6))'
+        : 'calc(max(24px, calc(var(--spacing) * 6)) + max(24px, calc(var(--spacing) * 6)) + 1px)'
+  }
   return (
     <li
       ref={drag?.rowRef}
@@ -207,6 +208,7 @@ export function NativeChatQueuedMessageCard({
         'group/queued relative px-2.5 py-1.5 outline-none',
         // Lit while the chat's composer shows Steer queued: the card that press would send.
         showsSteerShortcut &&
+          !busy &&
           '[[data-native-chat-root]:has([data-native-chat-steer-preview=steer-queued])_&]:bg-accent'
       )}
     >
@@ -283,6 +285,19 @@ export function NativeChatQueuedMessageCard({
               ) : null}
               {caption}
             </p>
+          ) : card.switchesTo ? (
+            <p className="flex items-center gap-1 truncate text-xs text-muted-foreground">
+              {isTuiAgent(card.switchesTo) ? (
+                <span aria-hidden className="inline-flex shrink-0">
+                  <AgentVariantIcon agent={card.switchesTo} size={12} />
+                </span>
+              ) : null}
+              <span className="truncate">
+                {t('components.native-chat.queuedMessages.switchesTo', 'Switches to {{agent}}', {
+                  agent: structuredAgentLabel(card.switchesTo)
+                })}
+              </span>
+            </p>
           ) : null}
         </div>
         {/* Each glyph's own box spacing (an icon button's 5px, the image count's padding) sets the even
@@ -335,14 +350,14 @@ export function NativeChatQueuedMessageCard({
               onToggle={() => setExpanded(!expanded)}
             />
           ) : null}
-          {/* Every row keeps its own Steer at rest, since each sends that one message. A command never
-              steers: its Send shows only while the agent is idle. */}
-          {card.hold !== 'sending' && !card.waitsForAgent ? (
+          {/* Every row keeps its own Steer at rest, since each sends that one message. A command or
+              cross-agent card never steers: its Send shows only while the agent is idle. */}
+          {!card.waitsForAgent && sendNow !== null ? (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
                   type="button"
-                  variant={showsSteerShortcut ? 'queued-head-steer' : 'ghost'}
+                  variant={showsSteerShortcut && !busy ? 'queued-head-steer' : 'ghost'}
                   size="xs"
                   className="min-h-[24px] min-w-[24px]"
                   data-queued-message-send

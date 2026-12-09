@@ -119,5 +119,14 @@ export function CloudBotAgentLoginRow({
       ) : null}
     </>
   )
-  return <SettingsInsetRow icon={icon} title={title} detail={detail} wrapDetail end={end} wrapEnd />
+  return (
+    <SettingsInsetRow
+      icon={icon}
+      title={title}
+      detail={detail}
+      wrapDetail
+      end={end}
+      wrapEnd="button"
+    />
+  )
 }

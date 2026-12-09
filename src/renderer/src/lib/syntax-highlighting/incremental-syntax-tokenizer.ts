@@ -1,3 +1,4 @@
+import type { SyntaxColorScheme } from './syntax-color-scheme'
 import type { SyntaxHighlighter, SyntaxHighlightState, SyntaxToken } from './syntax-highlighter'
 
 export type SyntaxLine = {
@@ -26,7 +27,8 @@ function detachedLines(text: string): string {
 
 /** Tokenize line batches until budgetMs, resuming after the last completed line and preserving its identity. */
 export function createIncrementalSyntaxTokenizer(
-  highlight: SyntaxHighlighter
+  highlight: SyntaxHighlighter,
+  theme: SyntaxColorScheme
 ): (code: string, budgetMs: number) => SyntaxProgress {
   let completed = ''
   let state: SyntaxHighlightState | undefined
@@ -56,7 +58,7 @@ export function createIncrementalSyntaxTokenizer(
         }
         end = next
       }
-      const tokenized = highlight(detachedLines(code.slice(from, end)), state)
+      const tokenized = highlight(detachedLines(code.slice(from, end)), theme, state)
       state = tokenized.state
       degraded ||= tokenized.outcome !== 'ok'
       let start = from
@@ -78,7 +80,7 @@ export function createIncrementalSyntaxTokenizer(
       return { lines, highlightedLength: completed.length, degraded }
     }
     const text = detachedLines(last)
-    const partial = highlight(text, state)
+    const partial = highlight(text, theme, state)
     return {
       lines: [
         ...lines,

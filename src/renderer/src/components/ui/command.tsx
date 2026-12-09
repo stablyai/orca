@@ -7,6 +7,7 @@ import { SearchIcon } from 'lucide-react'
 import * as DialogPrimitive from 'radix-ui/dialog'
 
 import { usePortalContainer } from './portal-container-context'
+import { useInsidePopover } from './popover-layer-context'
 import { cn } from '@/lib/class-names'
 import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { getWheelScrollDeltaY } from '@/lib/wheel-scroll-delta'
@@ -106,6 +107,7 @@ export function CommandDialog({
   commandProps?: React.ComponentProps<typeof CommandPrimitive>
 }) {
   const t = useTranslate()
+  const insidePopover = useInsidePopover()
   const { ref: focusScopeRef, scope } = useOverlayFocusScope()
   const { className: commandClassName, ...commandRootProps } = commandProps ?? {}
 
@@ -120,6 +122,7 @@ export function CommandDialog({
             // Match DialogContent’s surface/border/shadow recipe so the palette remains distinct in dark mode.
             className={cn(
               'fixed top-[20%] left-[50%] z-50 w-[660px] max-w-[90vw] translate-x-[-50%] rounded-lg border border-floating-border bg-dialog-surface text-foreground shadow-[0_20px_60px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] outline-none dark:shadow-[0_24px_72px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0',
+              insidePopover && 'z-[65]',
               surface === 'palette'
                 ? 'rounded-xl border-floating-border/70 shadow-[0_26px_84px_rgba(0,0,0,0.32)] data-[state=open]:duration-100'
                 : 'data-[state=open]:zoom-in-95',

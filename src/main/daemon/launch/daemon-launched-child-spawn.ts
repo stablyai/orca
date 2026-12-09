@@ -61,6 +61,9 @@ export function buildDaemonScriptArgs(
     extractedGeneration,
     macosLoginSessionWatch
   } = options
+  if (!pidPath.trim() || !launchNonce.trim()) {
+    throw new Error('Daemon launch requires non-empty pidPath and launchNonce')
+  }
   return [
     '--socket',
     socketPath,

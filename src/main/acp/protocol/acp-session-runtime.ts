@@ -62,10 +62,7 @@ export class AcpSessionRuntime {
     output: Writable,
     protected readonly options: AcpSessionRuntimeOptions = {}
   ) {
-    this.prompts = new AcpPromptRequest(
-      options.retryBusyPrompts === true,
-      options.concurrentPrompts === true
-    )
+    this.prompts = new AcpPromptRequest(options.promptBusy, options.concurrentPrompts === true)
     this.peer = new AcpJsonRpcPeer(
       input,
       output,

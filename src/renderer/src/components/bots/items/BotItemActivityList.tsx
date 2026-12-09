@@ -165,6 +165,7 @@ export function BotItemActivityList({
   // The waiting entry shows last, as its card.
   const shown = entries.filter((entry) => entry.kind === 'comment' || entry.key !== waitKey)
   const askId = item.waitingAsk ?? item.question?.eventId
+  const wait = item.status === 'waiting' ? item.wait : null
   const rows = shown.map((entry) => ({
     key: entry.key,
     estimate:
@@ -258,7 +259,7 @@ export function BotItemActivityList({
             </div>
           )
         })}
-        {item.status === 'waiting' && item.wait ? (
+        {wait ? (
           <BotItemWaitCard
             bot={bot}
             item={item}
@@ -268,8 +269,8 @@ export function BotItemActivityList({
                 ? waitEntry.event
                 : undefined
             }
-            text={item.wait.text}
-            at={item.wait.at}
+            text={wait.text}
+            at={wait.at}
           />
         ) : null}
         {/* Last, as sent: never placed by this machine's clock among the host's events. */}
@@ -310,8 +311,8 @@ export function BotItemActivityList({
           )
         })}
       </div>
-      {entries.some((entry) => entry.kind !== 'worker' && entry.kind !== 'event') ||
-      pending?.shown.length ? null : (
+      {/* Only an empty timeline says so: event and worker rows already show what is going on. */}
+      {shown.length > 0 || wait || pending?.shown.length ? null : (
         <p className="pt-0.5 text-xs leading-[18px] text-muted-foreground">
           {t('bots.items.activity.noComments', 'No comments yet.')}
         </p>

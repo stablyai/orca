@@ -14,7 +14,7 @@ import {
   antigravityQuestionRequest
 } from './antigravity-question-requests'
 import { acpReplyNoticeFailure } from './acp-reply-notice-failure'
-import { antigravityChildUpdate } from './antigravity-child-sessions'
+import { antigravityChildToolAgentId, antigravityChildUpdate } from './antigravity-child-sessions'
 import {
   ANTIGRAVITY_POISONED_MODEL_MESSAGE,
   antigravityExecutorErrorWords,
@@ -215,8 +215,11 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   promptErrorDetail,
   sessionLost: (error, sessionId) => {
     const detail = acpErrorDataWords(error.data)
+    // Older agy puts the loss in data; 1.5.25 sends it as the message alone (-32002).
+    const lost = `Session not found: ${sessionId}`
     return (
-      detail === `Session not found: ${sessionId}` ||
+      detail === lost ||
+      error.message === lost ||
       detail?.startsWith(REBUILD_FAILED) === true ||
       isAntigravityMissingPlanModelError(error.message) ||
       isAntigravityMissingPlanModelError(detail) ||
@@ -242,6 +245,7 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
     isAntigravityUnknownModelIdError(error.message, value),
   // Not marked signed out: agy may already hold a refreshed token for the next prompt. A Google API
   // error leads with Google's sentence, its full line under Details.
+  toolCallAgentId: antigravityChildToolAgentId,
   notification: (method, params, at) =>
     antigravityChildUpdate(method, params) ??
     acpReplyNoticeFailure(method, params, FAILURE_NOTICE, {}, (n) => noticeFailure(n, at), {

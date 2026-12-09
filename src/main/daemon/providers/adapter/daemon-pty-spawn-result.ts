@@ -7,6 +7,7 @@ import { DaemonPtySpawnRequest, type DaemonPtySpawnContext } from './daemon-pty-
 import { providerSequenceFromCreateOrAttach } from './daemon-pty-provider-sequence'
 import { takeHistoryRecoveryFreeze } from '../checkpointing/daemon-history-recovery-freeze'
 import { getRecoveredHistorySeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
+import { openOrAdoptNewSessionHistory } from './daemon-pty-history-seed-source'
 import { SessionNotFoundError } from '../../protocol/daemon-errors'
 import type { DaemonCreateOrAttachResult as CreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
@@ -229,16 +230,17 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
     }
 
     if (this.historyManager && !historyRecovery.identityChanged && result.isNew) {
-      const recoveryFreeze = takeHistoryRecoveryFreeze(historyRecovery, sessionId)
-      await this.historyManager.openSession(sessionId, {
-        cwd: effectiveCwd ?? '',
-        cols: effectiveCols,
-        rows: effectiveRows,
-        ...(recoveryFreeze ? { recoveryFreeze } : {}),
-        ...(historyRecovery.unreadableSessionId === sessionId
-          ? { quarantineUnreadableRecovery: true }
-          : {})
-      })
+      await openOrAdoptNewSessionHistory(
+        this.historyPath,
+        this.historyManager,
+        context,
+        result,
+        () => {
+          this.sessionsNeedingFullCheckpoint.add(sessionId)
+          this.lastFullCheckpointAt.delete(sessionId)
+          this.markSessionDirty(sessionId)
+        }
+      )
     } else if (
       this.historyManager &&
       !historyRecovery.identityChanged &&
@@ -269,7 +271,10 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
         ...daemonSpawnResultIdentity(result),
         pid,
         ...(providerWslDistro !== undefined ? { wslDistro: providerWslDistro } : {}),
-        ...(providerSequence ? { providerSequence } : {})
+        ...(providerSequence ? { providerSequence } : {}),
+        ...(opts.historySeedFromSessionId && result.historySeeded === true
+          ? { historySeeded: true as const }
+          : {})
       })
     }
 

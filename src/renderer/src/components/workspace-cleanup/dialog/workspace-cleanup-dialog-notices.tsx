@@ -87,6 +87,31 @@ export function WorkspaceCleanupEmptyState({
   )
 }
 
+export function WorkspaceCleanupDialogBanners({
+  initialLoading,
+  progress,
+  error,
+  spaceError,
+  scanNoticeMessage
+}: {
+  initialLoading: boolean
+  progress: WorkspaceCleanupScanProgress | null
+  error: string | null
+  spaceError: string | null
+  scanNoticeMessage: string | null
+}): React.JSX.Element {
+  return (
+    <>
+      {initialLoading ? <WorkspaceCleanupInitialScanBanner progress={progress} /> : null}
+      {error ? <WorkspaceCleanupNotice tone="destructive" message={error} /> : null}
+      {!error && spaceError ? (
+        <WorkspaceCleanupNotice tone="destructive" message={spaceError} />
+      ) : null}
+      {!error && scanNoticeMessage ? <WorkspaceCleanupNotice message={scanNoticeMessage} /> : null}
+    </>
+  )
+}
+
 export function WorkspaceCleanupSkeletonRows(): React.JSX.Element {
   return (
     <div className="space-y-2">

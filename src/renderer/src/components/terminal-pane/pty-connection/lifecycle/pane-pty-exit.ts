@@ -18,6 +18,7 @@ import { isPtyExitReplacedByRestart } from '../../pty-transport/delivery/pty-exi
 import { armRestartReplacement } from '../spawn/restart-replacement-on-show'
 import { noteHiddenAgentResumePtyEnded } from '../spawn/hidden-agent-resume-deferral'
 import { expectExitedSplitPaneClose } from './exited-split-pane-close'
+import { handlePaneWslDistroNotFoundExit } from './pane-wsl-distro-not-found'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 
 export function initializePanePtyExit(session: ConnectPanePtySession): void {
@@ -118,6 +119,17 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
     }
     const isSuppressedExit =
       session.deps.consumeSuppressedPtyExit(ptyId) || preserveRendererBinding || replacedByRestart
+    if (!isSuppressedExit) {
+      void handlePaneWslDistroNotFoundExit({
+        exitCode,
+        freshLocalSpawn:
+          session.runtimeEnvironmentId === null && session.spawnedFreshPtyId === ptyId,
+        inputAttempted: processExitState.inputAttempt?.attempted === true,
+        projectRuntime: session.projectRuntime,
+        detector: processExitState.wslDistroNotFound,
+        reportError: session.reportError
+      })
+    }
     const endedNotice =
       !isSuppressedExit && !isUnverifiedExit ? getTerminalNoticeLifetime(ptyId) : undefined
     if (!isSuppressedExit && !isUnverifiedExit) {

@@ -120,9 +120,10 @@ export function useBotToolSignInAction(
   }
   // The host's page can be opened again as it is; any other sign-in starts afresh.
   const hostedUrl = hosted?.paste ? hosted.url : null
-  const routedUrl = hosted && !hosted.paste ? hosted.url : null
-  const openAgain = hostedUrl
-    ? () => openBotToolSignInPage(hostedUrl)
+  const regularUrl = hosted?.regularBrowser ? hosted.url : null
+  const routedUrl = hosted && !hosted.regularBrowser ? hosted.url : null
+  const openAgain = regularUrl
+    ? () => openBotToolSignInPage(regularUrl)
     : routedUrl
       ? () => openBotHostPageOrSay(bot.hostId, routedUrl, { bot, local: 'system' })
       : () => run()

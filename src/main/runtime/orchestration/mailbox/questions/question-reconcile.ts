@@ -1,10 +1,13 @@
 // Whether an agent question's asker is owed a notice now: its taker stopped without answering, no
 // delivery would wake that taker, and no worker started `--for` the question still runs. Each fact
-// that can't be read counts toward telling, so a question is never held silently; at worst the
-// asker hears once and the answer still lands later.
+// that can't be read counts toward telling; at worst the asker hears once and the answer still lands
+// later.
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { selectOrchestrationPointerBatch } from '../terminal-pointer/mailbox-pointer-eligibility'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { mailTakerKey, sessionMailTaker } from '../../db/messages/mail-taker'
+import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinator-orca-session'
 
 /** What a decision reads about a party (a taker key, or a linked worker's), read fresh by the caller. */
 export type QuestionPartyFacts = {
@@ -32,8 +35,11 @@ const QUESTION_KINDS: readonly QuestionKind[] = ['worker-ask', 'remote-ask', 'bo
 
 /** Writes the notice and the question's outcome, inside the decision's transaction. 'unverified'
  *  leaves the question awaiting: its asker can't be resolved yet, so a later edge tries again.
- *  'sending': the notice goes to a paired computer, which records the outcome once it lands. */
-export type QuestionNoticeWriter = (notice: QuestionNotice) => 'told' | 'unverified' | 'sending'
+ *  'sending': the notice goes to a paired computer, which records the outcome once it lands.
+ *  'held': its taker waits on a person and may still answer, so it stays awaiting for its end. */
+export type QuestionNoticeWriter = (
+  notice: QuestionNotice
+) => 'told' | 'unverified' | 'sending' | 'held'
 
 // Takers that never run again: a caller with no agent behind it, or a drop.
 const NEVER_RUNS = /^(shell|reply|orca|dropped:.*)$/
@@ -78,6 +84,67 @@ function linkedWorking(db: OrchestrationDb, facts: QuestionPartyFacts, messageId
       !party || db.getWorkerDispatch(dispatchId)?.state === 'starting' || busy(db, facts, party)
     )
   })
+}
+
+function mailboxChatParty(db: OrchestrationDb, toHandle: string): string | null {
+  if (toHandle.startsWith(ORCA_SESSION_ADDRESS_PREFIX)) {
+    const sessionId = toHandle.slice(ORCA_SESSION_ADDRESS_PREFIX.length)
+    return sessionId ? mailTakerKey(sessionMailTaker(sessionId)) : null
+  }
+  if (toHandle.startsWith('run:')) {
+    const run = db.getRun(toHandle.slice('run:'.length))
+    const sessionId = run ? currentRunCoordinatorOrcaSessionId(run) : null
+    return sessionId ? mailTakerKey(sessionMailTaker(sessionId)) : null
+  }
+  return null
+}
+
+function openPassedOn(db: OrchestrationDb, messageId: string): { id: string; toHandle: string }[] {
+  return db.db
+    .prepare(
+      `SELECT f.message_id, m.to_handle
+       FROM bot_requests q
+       CROSS JOIN open_bot_requests ob
+       CROSS JOIN bot_requests f ON f.message_id = ob.message_id
+       CROSS JOIN messages m ON m.id = f.message_id
+       WHERE q.message_id = ?
+         AND f.from_bot_id = q.to_bot_id
+         AND f.to_bot_id = q.to_bot_id
+         AND (f.taken_by IS NULL OR f.taken_by NOT LIKE 'dropped:%')
+         AND json_valid(f.record)
+         AND json_extract(f.record, '$.answersRequest') = q.message_id`
+    )
+    .all(messageId)
+    .flatMap(({ message_id, to_handle }) =>
+      typeof message_id === 'string' && typeof to_handle === 'string'
+        ? [{ id: message_id, toHandle: to_handle }]
+        : []
+    )
+}
+
+/** Open same-agent requests whose `answersRequest` names this question. */
+export function passedOnRequestIds(db: OrchestrationDb, messageId: string): string[] {
+  return openPassedOn(db, messageId).map((row) => row.id)
+}
+
+/** Other chats of the same agent this question was passed on to (`answersRequest`), still open. */
+export function passedOnParties(db: OrchestrationDb, messageId: string): string[] {
+  const parties = new Set<string>()
+  for (const { toHandle } of openPassedOn(db, messageId)) {
+    const party = mailboxChatParty(db, toHandle)
+    if (party) {
+      parties.add(party)
+    }
+  }
+  return [...parties]
+}
+
+function passedOnWorking(
+  db: OrchestrationDb,
+  facts: QuestionPartyFacts,
+  messageId: string
+): boolean {
+  return passedOnParties(db, messageId).some((party) => busy(db, facts, party))
 }
 
 /** Questions this taker holds whose asker may still be owed a notice, worker asks first. */
@@ -155,7 +222,11 @@ export function reconcileQuestions(
     const notice = runLifecycleWriteTransaction(db.db, 'agent_question_notice', () => {
       // Decided again inside the write, so a commit that raced the reads above is seen; a worker
       // ask told just before can have woken the worker started for this one.
-      if (busy(db, facts, taker) || linkedWorking(db, facts, messageId)) {
+      if (
+        busy(db, facts, taker) ||
+        linkedWorking(db, facts, messageId) ||
+        (kind === 'bot' && passedOnWorking(db, facts, messageId))
+      ) {
         return null
       }
       const still = db.db

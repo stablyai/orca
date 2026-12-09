@@ -1,3 +1,4 @@
+import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { withGitSpan } from '../../observability/instrumentation'
 import {
   resolveGitFetchHeadCommand,
@@ -19,7 +20,11 @@ import {
 } from './host-routing/git-command-resolution'
 import { prepareWindowsHostGitEnvironment } from './host-routing/windows-host-git-environment'
 import { buildNetworkSshPolicyEnv } from './git-environment/git-ssh-policy-env'
-import { nonInteractiveGitEnv } from './git-environment/git-process-env'
+import {
+  gitOptionalLocksDisabledEnv,
+  nonInteractiveGitEnv,
+  type GitEnvRecipe
+} from './git-environment/git-process-env'
 import { acquireGitAdmission, releaseGitAdmissionAfter } from './admission/git-subprocess-admission'
 import {
   GitCommandTimeoutError,
@@ -64,32 +69,58 @@ async function gitExecFileAsyncUnlocked(
         await readEnvironmentReady
       }
       // Buffered reads always fence login rc output; only streaming (gitStreamStdout) must stay unfenced.
+      // WSL command resolution forwards GIT_OPTIONAL_LOCKS from options.env into the guest command.
+      let effectiveOptions =
+        options.optionalLocksDisabled && (options.wslDistro || isWslUncPath(options.cwd))
+          ? { ...options, env: gitOptionalLocksDisabledEnv(options.env) }
+          : options
       const hostPathBeforeEnvReady =
         process.platform === 'win32' ? (process.env.Path ?? process.env.PATH) : undefined
-      let resolved = resolveGitCommand(args, options, false, true)
+      let resolved = resolveGitCommand(args, effectiveOptions, false, true)
       const environmentReady = prepareWindowsHostGitEnvironment(
         resolved,
-        options.env,
+        effectiveOptions.env,
         options.signal
       )
-      let effectiveOptions = options
       if (environmentReady) {
         const env = await environmentReady
-        const envChanged = env !== options.env
+        const envChanged = env !== effectiveOptions.env
         const hostPathChanged =
           process.platform === 'win32' &&
           (process.env.Path ?? process.env.PATH) !== hostPathBeforeEnvReady
         if (envChanged) {
-          effectiveOptions = { ...options, env }
+          effectiveOptions = { ...effectiveOptions, env }
         }
         if (envChanged || hostPathChanged) {
           resolved = resolveGitCommand(args, effectiveOptions, false, true)
         }
       }
-      const policy =
+      const isNetworkCommand =
         effectiveOptions.useConfiguredSshCommandForNetwork || classifyGitCommand(args) === 'network'
-          ? await buildNetworkSshPolicyEnv(effectiveOptions, args)
-          : { env: nonInteractiveGitEnv(effectiveOptions.env), mode: 'default' as const }
+      const policy: {
+        env?: NodeJS.ProcessEnv
+        gitEnvRecipe?: GitEnvRecipe
+        mode: Awaited<ReturnType<typeof buildNetworkSshPolicyEnv>>['mode']
+      } = isNetworkCommand
+        ? await buildNetworkSshPolicyEnv(effectiveOptions, args).then((networkPolicy) =>
+            effectiveOptions.optionalLocksDisabled
+              ? { ...networkPolicy, env: gitOptionalLocksDisabledEnv(networkPolicy.env) }
+              : networkPolicy
+          )
+        : effectiveOptions.env === undefined
+          ? {
+              gitEnvRecipe: {
+                nonInteractive: true,
+                ...(effectiveOptions.optionalLocksDisabled ? { optionalLocksDisabled: true } : {})
+              },
+              mode: 'default'
+            }
+          : {
+              env: effectiveOptions.optionalLocksDisabled
+                ? gitOptionalLocksDisabledEnv(nonInteractiveGitEnv(effectiveOptions.env))
+                : nonInteractiveGitEnv(effectiveOptions.env),
+              mode: 'default'
+            }
       const grant = options.admissionExempt
         ? { queueWaitMs: 0, release: () => {} }
         : await acquireGitAdmission({
@@ -131,7 +162,8 @@ async function gitExecFileAsyncUnlocked(
           maxBuffer: options.maxBuffer,
           timeout: timeoutMs,
           stdin: options.stdin,
-          env: policy.env,
+          ...(policy.env !== undefined ? { env: policy.env } : {}),
+          ...(policy.gitEnvRecipe ? { gitEnvRecipe: policy.gitEnvRecipe } : {}),
           signal: options.signal,
           terminationBarrier: options.terminationBarrier,
           admissionTier: options.admissionTier,

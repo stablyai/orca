@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MobileEndpointSupervisor } from './mobile-endpoint-supervisor'
-import { RELAY_FOREGROUND_HEDGE_MS } from '../relay/mobile-relay-background-grace'
+import {
+  RELAY_BACKGROUND_GRACE_MS,
+  RELAY_FOREGROUND_HEDGE_MS
+} from '../relay/mobile-relay-background-grace'
 import type { MobileRelayCredentialBundle } from '../../host-credentials/mobile-relay-credential-bundle'
 import type { MobileEndpointSupervisorDependencies } from './mobile-endpoint-supervisor-contract'
 import type { MobileRelayRpcSession } from '../relay/mobile-relay-rpc-session-contract'
@@ -607,6 +610,39 @@ describe('foreground relay hedge and direct probe preemption', () => {
       await vi.advanceTimersByTimeAsync(0)
       expect(openRelay).toHaveBeenCalledTimes(2)
       expect(logical.getState()).toBe('connected')
+    } finally {
+      supervisor.stop()
+    }
+  })
+
+  it('keeps a live retained relay on foreground return after OS suspension past the background grace deadline', async () => {
+    vi.useFakeTimers()
+    let clock = 1_000
+    const logical = new TrackedInboundLogicalClient('connected', 'relay')
+    const openRelay = vi.fn(() => new FakeRelaySession('connected'))
+    const supervisor = new MobileEndpointSupervisor(
+      logical,
+      host.id,
+      relay,
+      dependencies({ now: () => clock, openRelay, directUnavailable: true })
+    )
+    await supervisor.start()
+    try {
+      supervisor.setForeground(false)
+      // Simulate iOS suspending JS past the 30s background grace deadline without firing the timer.
+      clock += RELAY_BACKGROUND_GRACE_MS + 15_000
+      supervisor.setForeground(true)
+
+      expect(logical.suspendActiveSession).not.toHaveBeenCalled()
+      expect(logical.getState()).toBe('connected')
+
+      // Retained socket answers the foreground probe within the hedge window -> zero reconnect.
+      await vi.advanceTimersByTimeAsync(200)
+      logical.emitInbound(clock + 200)
+      await vi.advanceTimersByTimeAsync(RELAY_FOREGROUND_HEDGE_MS + 100)
+
+      expect(openRelay).not.toHaveBeenCalled()
+      expect(logical.getGeneration()).toBe(1)
     } finally {
       supervisor.stop()
     }

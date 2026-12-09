@@ -1,4 +1,4 @@
-import type { KeyboardEvent, RefObject, UIEvent } from 'react'
+import type { KeyboardEvent, RefObject } from 'react'
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import type {
@@ -65,6 +65,7 @@ type SettingsSidebarProps = {
   setupGuideProgress?: SettingsSetupGuideProgress
   onBack: () => void
   onSelectSection: (sectionId: string, checkout?: SettingsProjectHostSelection) => void
+  onPreloadSection?: (sectionId: string) => void
   onOpenSearchResult: (result: SettingsSearchResult) => void
 }
 
@@ -93,6 +94,7 @@ export function SettingsSidebar({
   setupGuideProgress: setupGuideProgressProp,
   onBack,
   onSelectSection,
+  onPreloadSection,
   onOpenSearchResult
 }: SettingsSidebarProps): React.JSX.Element {
   const t = useTranslate()
@@ -111,20 +113,6 @@ export function SettingsSidebar({
   const isSearching = searchQuery.trim() !== ''
   // The first result is highlighted until the user moves or picks, so Enter opens it.
   const [selectedResultKey, setSelectedResultKey] = useState<string | null>(null)
-  const [isListScrolled, setIsListScrolled] = useState(false)
-  const [prevIsSearching, setPrevIsSearching] = useState(isSearching)
-  if (prevIsSearching !== isSearching) {
-    setPrevIsSearching(isSearching)
-    if (isListScrolled) {
-      setIsListScrolled(false)
-    }
-  }
-  const handleListScroll = (event: UIEvent<HTMLDivElement>): void => {
-    const scrolled = event.currentTarget.scrollTop > 0
-    if (scrolled !== isListScrolled) {
-      setIsListScrolled(scrolled)
-    }
-  }
   const selectedResultIndex = Math.max(
     0,
     searchResults.findIndex((result) => result.key === selectedResultKey)
@@ -188,8 +176,6 @@ export function SettingsSidebar({
   // Hiding the app-sidebar prompt must not remove Settings’ stable checklist entry.
   const showSetupGuideTopRow =
     setupGuideProgress.ready && setupGuideProgress.doneCount < setupGuideProgress.total
-  const showOnboardingHairline = !isSearching && showSetupGuideTopRow && isListScrolled
-  const showSearchHairline = isListScrolled && !showOnboardingHairline
   const resolvedActiveCheckout =
     activeCheckout ?? repoSectionById.get(activeSectionId)?.activeCheckout
   useEffect(() => {
@@ -259,7 +245,6 @@ export function SettingsSidebar({
         listboxId={listboxId}
         expanded={isSearching && searchResults.length > 0}
         activeOptionId={selectedResult ? getOptionId(selectedResultIndex) : undefined}
-        showScrollHairline={showSearchHairline}
         onQueryChange={changeSearchQuery}
         onKeyDown={handleSearchKeyDown}
       />
@@ -277,17 +262,11 @@ export function SettingsSidebar({
           // The deferred ranking can trail typing by a frame; don't announce a false empty state.
           pending={deferredSearchQuery !== searchQuery}
           onSelect={pickResult}
-          onScroll={handleListScroll}
         />
       ) : null}
 
       {!isSearching && showSetupGuideTopRow ? (
-        <div
-          className={cn(
-            'border-b px-3 pb-2 transition-colors',
-            showOnboardingHairline ? 'border-worktree-sidebar-divider' : 'border-transparent'
-          )}
-        >
+        <div className="px-3 pb-2">
           <SettingsSetupGuideNavRow
             progress={setupGuideProgress}
             setupActive={setupActive}
@@ -300,7 +279,6 @@ export function SettingsSidebar({
       {isSearching ? null : (
         <div
           ref={navScrollRef}
-          onScroll={handleListScroll}
           className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-3 pt-1 pb-4"
         >
           <div className="space-y-5">
@@ -321,6 +299,8 @@ export function SettingsSidebar({
                           key={section.id}
                           aria-current={isActive ? 'page' : undefined}
                           data-current={isActive ? 'true' : undefined}
+                          onPointerEnter={() => onPreloadSection?.(section.id)}
+                          onFocus={() => onPreloadSection?.(section.id)}
                           onClick={() => onSelectSection(section.id)}
                           className={navItemClassName(isActive)}
                         >

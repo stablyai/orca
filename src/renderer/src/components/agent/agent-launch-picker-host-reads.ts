@@ -5,7 +5,11 @@ import {
   readAgentPickerCliModelCatalog
 } from './agent-launch-picker-cli-model-catalog'
 import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
-import { AGENT_SESSION_MODEL_CATALOG_RELIST_RUNTIME_CAPABILITY } from '../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import {
+  AGENT_SESSION_MODEL_CATALOG_RELIST_RUNTIME_CAPABILITY,
+  AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY
+} from '../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { usesModelSpecificAcpEfforts } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import {
   readModelMenuCatalog,
@@ -18,18 +22,22 @@ import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/ag
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 export function agentPickerModelCatalogReads(
-  input: Omit<ModelMenuReadScope, 'agent' | 'target'> & {
+  input: Omit<ModelMenuReadScope, 'agent' | 'target' | 'selectedModel'> & {
     target: RuntimeClientTarget | null
     cliDiscoveryRuntime?: RuntimeGitContext | null
+    hostCapabilities?: readonly string[] | null
   }
 ) {
   const { target, cliDiscoveryRuntime } = input
+  const canDiscoverEfforts =
+    input.hostCapabilities?.includes(AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY) === true
   return {
     catalog: async (
       entry: AgentPickerEntry,
       waitForListing: boolean,
       signal: AbortSignal,
-      relist = false
+      relist = false,
+      selectedModel?: string
     ) =>
       cliDiscoveryRuntime && agentPickerListsCliModels(entry)
         ? readAgentPickerCliModelCatalog(entry.agent, cliDiscoveryRuntime)
@@ -54,10 +62,20 @@ export function agentPickerModelCatalogReads(
                 }
               )
             : readModelMenuCatalog(
-                { ...input, target, agent: entry.agent },
+                {
+                  ...input,
+                  target,
+                  agent: entry.agent,
+                  ...(canDiscoverEfforts &&
+                  selectedModel &&
+                  usesModelSpecificAcpEfforts(entry.agent)
+                    ? { selectedModel }
+                    : {})
+                },
                 waitForListing,
                 signal
               ),
+    canDiscoverEfforts,
     refreshOnInvalidation: (entry: Pick<AgentPickerEntry, 'agent'>) =>
       !!target &&
       !(cliDiscoveryRuntime && agentPickerListsCliModels(entry)) &&

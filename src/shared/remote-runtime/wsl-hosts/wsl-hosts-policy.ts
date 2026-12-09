@@ -15,10 +15,18 @@ const WslHostsPolicySchema = lazyZodSchema(() =>
     revision: z.number().int().positive(),
     wslHosts: z.enum(['allow', 'block']),
     /**
-     * With `block` only: `bring-back` returns already-moved projects to this computer. An unknown
-     * value reads as absent (`keep`), so a later value never drops the block itself.
+     * With `block` only. `bring-back` is retired: a block keeps moved projects on their hosts either
+     * way; the value is still read so telemetry can report it. An unknown value reads as `keep`.
      */
-    movedProjects: z.enum(['keep', 'bring-back']).optional().catch(undefined)
+    movedProjects: z.enum(['keep', 'bring-back']).optional().catch(undefined),
+    /**
+     * Stage 2: whether the orchestrator moves bridge projects on its own, as on/off or the percent
+     * of installs. Absent, or a value this build can't read, is off.
+     */
+    autoMove: z
+      .union([z.boolean(), z.number().min(0).max(100)])
+      .optional()
+      .catch(undefined)
   })
 )
 
@@ -53,4 +61,11 @@ export function wslHostsPolicyMovedProjects(policy: WslHostsPolicy | null): WslH
   return policy?.wslHosts === 'block' && policy.movedProjects === 'bring-back'
     ? 'bring-back'
     : 'keep'
+}
+
+/** The policy's Stage 2 rollout: `true`/`false`, or the percent of installs. Off under a block. */
+export type WslHostsAutoMove = boolean | number
+
+export function wslHostsPolicyAutoMove(policy: WslHostsPolicy | null): WslHostsAutoMove {
+  return policy?.wslHosts === 'allow' ? (policy.autoMove ?? false) : false
 }

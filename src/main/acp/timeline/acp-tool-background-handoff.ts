@@ -3,6 +3,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { sliceTailAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
   ProviderTimelineEvent,
@@ -105,7 +106,7 @@ export class AcpToolBackgroundHandoff {
     }
     const exitCode = rawExitCodeSchema.safeParse(normalized.rawOutput).data?.exitCode
     const failed = normalized.status === 'failed' || (exitCode !== undefined && exitCode !== 0)
-    const report = readOutput(normalized)?.trim().slice(-BACKGROUND_REPORT_MAX_CHARS)
+    const report = outputTail(readOutput(normalized)?.trim())
     const settled: AcpBackgroundTaskUpdate = {
       taskId: normalized.toolCallId,
       state: failed ? 'blocked' : 'done',
@@ -168,4 +169,13 @@ export class AcpToolBackgroundHandoff {
   clear(): void {
     this.entries.clear()
   }
+}
+
+/** The output's end, which usually holds the result or error, led by an ellipsis when earlier output was cut. */
+function outputTail(output: string | undefined): string | undefined {
+  if (output === undefined || output.length <= BACKGROUND_REPORT_MAX_CHARS) {
+    return output
+  }
+  // Escaped: the orcad server bundle must stay ASCII.
+  return `\u2026${sliceTailAtCodeUnitLimit(output, BACKGROUND_REPORT_MAX_CHARS - 1)}`
 }

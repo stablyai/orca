@@ -16,6 +16,7 @@ import {
   capturePersistedUIWriteBaseline,
   diffPersistedUIWriteFields,
   PERSISTED_UI_WRITE_BASELINE_FIELDS,
+  persistedRightSidebarOpen,
   persistedUIWriteFieldsToWireUpdate,
   type PersistedUIWriteBaseline
 } from '../../store/slices/ui/persisted-ui-write-baseline'
@@ -203,7 +204,7 @@ export function usePersistedUIWriter(): void {
       gitGraphFiltersByWorktree: s.gitGraphFiltersByWorktree,
       sidebarWidth: s.sidebarWidth,
       sidebarOpen: s.sidebarOpen,
-      rightSidebarOpen: s.rightSidebarOpen,
+      rightSidebarOpen: persistedRightSidebarOpen(s),
       rightSidebarTab: s.rightSidebarTab,
       rightSidebarExplorerView: s.rightSidebarExplorerView,
       rightSidebarWidth: s.rightSidebarWidth,
@@ -214,7 +215,6 @@ export function usePersistedUIWriter(): void {
       markdownTocPanelWidth: s.markdownTocPanelWidth,
       combinedDiffFileTreeWidth: s.combinedDiffFileTreeWidth,
       groupBy: s.groupBy,
-      groupByHost: s.groupByHost,
       sortBy: s.sortBy,
       projectOrderBy: s.projectOrderBy,
       showSleepingWorkspaces: s.showSleepingWorkspaces,

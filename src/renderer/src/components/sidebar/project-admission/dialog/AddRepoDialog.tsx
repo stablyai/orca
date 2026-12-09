@@ -20,10 +20,7 @@ import {
 import { routeAddRepoBrowse } from './add-repo-browse-authority'
 import { useAddRepoWslHostPaths } from '../host-selection/use-add-repo-wsl-host-paths'
 import { useAddRepoDialogModalPaths } from './use-add-repo-dialog-modal-paths'
-import {
-  useAddRepoEntryStepState,
-  useApplyEntryWindowsDriveRefusal
-} from './use-add-repo-entry-request-state'
+import { useAddRepoEntryStepState, useApplyEntryRequest } from './use-add-repo-entry-request-state'
 import { useAddRepoWindowsDriveRefusal } from '../host-selection/use-add-repo-windows-drive-refusal'
 import { useAddRepoWslHostOffer } from '../host-selection/use-add-repo-wsl-host-offer'
 import { useManageHostsSettingsAction } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
@@ -169,7 +166,6 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     onGitRepoReady: completeGitRepoAdd
   })
 
-  const isRuntimeEnvironmentActive = Boolean(selectedRuntimeEnvironmentId)
   const wslHostOffer = useAddRepoWslHostOffer(isOpen, hostSelection, modalPaths.droppedHostPath)
   const { handleBrowse, resetLocalFolderFlow, handleAddLocalPath } = useAddRepoLocalFolderFlow({
     isOpen,
@@ -235,11 +231,12 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     addLocalPath: handleAddLocalPath,
     createStep: { setStep, setCreateParent }
   })
-  useApplyEntryWindowsDriveRefusal({
+  useApplyEntryRequest({
     isOpen,
     entryRequest: modalPaths.entryRequest,
     selectedHostId: hostSelection.selectedHostId,
-    showRefusal: windowsDrive.showRefusal
+    showRefusal: windowsDrive.showRefusal,
+    setCloneUrl: changeCloneUrl
   })
   // Apply dropped paths after host reset so the switch cannot erase them.
   const { browseWslHost, prefilledServerPath, clearPrefilledServerPath } = useAddRepoWslHostPaths({
@@ -299,7 +296,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     >
       <AddRepoDialogStepContent
         step={step}
-        isRuntimeEnvironmentActive={isRuntimeEnvironmentActive}
+        isRuntimeEnvironmentActive={Boolean(selectedRuntimeEnvironmentId)}
         activeRuntimeEnvironmentId={selectedRuntimeEnvironmentId}
         repoCount={repos.length}
         isAdding={isAdding}
@@ -343,7 +340,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
         createGitAvailability={createGitAvailability}
         createRuntimeParentStatus={createRuntimeParentStatus}
         createParentDefaultPending={createParentDefaultPending}
-        manualCreateParentEntry={isRuntimeEnvironmentActive}
+        manualCreateParentEntry={Boolean(selectedRuntimeEnvironmentId)}
         onBrowse={() =>
           routeAddRepoBrowse(hostSelection.selectedParsedHost, {
             browseLocal: () => void handleBrowse(),

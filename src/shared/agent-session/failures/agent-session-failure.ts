@@ -1,6 +1,8 @@
 import {
+  readAgentSwitchFailure,
   readAgentUpdate,
   readAttachmentProblem,
+  type AgentSessionAgentSwitchFailure,
   type AgentSessionAttachmentProblem
 } from './agent-session-failure-details'
 import type { AgentSessionAccountKind } from './agent-session-availability'
@@ -108,7 +110,9 @@ export const AGENT_SESSION_FAILURE_KINDS = [
   /** The agent could not reopen the chat's saved session, so a fresh one without its memory continues it. */
   'sessionNotRestored',
   'sessionRestoredWithHistory',
-  'sessionBackendChanged'
+  'sessionBackendChanged',
+  /** A queued or sent message could not switch the chat to its picked agent. */
+  'agentSwitchFailed'
 ] as const
 export type AgentSessionFailureKind = (typeof AGENT_SESSION_FAILURE_KINDS)[number]
 
@@ -164,6 +168,8 @@ export const MAX_PROVIDER_DIAGNOSTIC_CHARS = 512
 
 export {
   AGENT_SESSION_ATTACHMENT_PROBLEM_REASONS,
+  type AgentSessionAgentSwitchFailure,
+  type AgentSessionAgentSwitchFailureCause,
   type AgentSessionAttachmentProblem,
   type AgentSessionAttachmentProblemReason
 } from './agent-session-failure-details'
@@ -207,6 +213,8 @@ export type AgentSessionFailureFact = {
   /** On `modelUnavailable`: the first agent release that can use what was refused, when the
    *  running agent reported an older one. A fixed capability boundary, never the installed version. */
   agentUpdate?: string
+  /** On `agentSwitchFailed`: the target agent and why the switch could not run. */
+  agentSwitch?: AgentSessionAgentSwitchFailure
 }
 
 export type AgentSessionBackgroundStop = 'task' | 'all'
@@ -253,7 +261,8 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
     ...(extra.requestTimeout ? { requestTimeout: extra.requestTimeout } : {}),
     ...(kind === 'modelUnavailable' && readAgentUpdate(extra.agentUpdate)
       ? { agentUpdate: extra.agentUpdate }
-      : {})
+      : {}),
+    ...(extra.agentSwitch ? { agentSwitch: extra.agentSwitch } : {})
   }
 }
 
@@ -309,6 +318,7 @@ export function readAgentSessionFailureFact(value: unknown): AgentSessionFailure
   const usageLimit = readAgentSessionUsageLimit(value.usageLimit)
   const argumentProblem = readAgentSessionArgumentProblem(value.argumentProblem)
   const requestTimeout = readAgentSessionRequestTimeout(value.requestTimeout)
+  const agentSwitch = readAgentSwitchFailure(value.agentSwitch)
   return agentSessionFailureFact(value.kind, {
     ...(value.account === 'managed' || value.account === 'system'
       ? { account: value.account }
@@ -324,7 +334,8 @@ export function readAgentSessionFailureFact(value: unknown): AgentSessionFailure
       ? { backgroundStop: value.backgroundStop }
       : {}),
     ...(requestTimeout ? { requestTimeout } : {}),
-    ...(readAgentUpdate(value.agentUpdate) ? { agentUpdate: value.agentUpdate } : {})
+    ...(readAgentUpdate(value.agentUpdate) ? { agentUpdate: value.agentUpdate } : {}),
+    ...(agentSwitch ? { agentSwitch } : {})
   })
 }
 

@@ -50,6 +50,19 @@ export function SettingsInsetGroup({
   )
 }
 
+// Where the end control drops under the text, by its kind: a select is wider than a button, so
+// beside it the text would be squeezed into a narrow column well above 300px.
+const WRAP_END = {
+  button: {
+    row: '@max-[300px]/settings-view:flex-wrap',
+    end: '@max-[300px]/settings-view:basis-full @max-[300px]/settings-view:pl-6.5'
+  },
+  select: {
+    row: '@max-[440px]/settings-view:flex-wrap @max-[440px]/settings-view:pb-2',
+    end: '@max-[440px]/settings-view:min-w-0 @max-[440px]/settings-view:basis-full @max-[440px]/settings-view:pl-6.5 @max-[440px]/settings-view:[&_[data-slot=select-trigger]]:max-w-full'
+  }
+}
+
 type SettingsInsetRowProps = {
   icon?: React.ReactNode
   title: React.ReactNode
@@ -57,14 +70,14 @@ type SettingsInsetRowProps = {
   /** The second line wraps instead of truncating, for descriptions. */
   wrapDetail?: boolean
   /** A short muted value at the row's end, such as "Local Mac"; shown only when it fits whole. */
-  value?: string | null
+  value?: React.ReactNode
   /** A control at the row's end (a switch, a button). Without one, `onOpen` draws a chevron. */
   end?: React.ReactNode
   onOpen?: () => void
   /** The subpage it opens, so Back returns focus here. */
   page?: BotSettingsPage
-  /** Wraps the end control under the text when the host is narrow. */
-  wrapEnd?: boolean
+  /** Wraps the end control under the text when the host is narrow, by the control's kind. */
+  wrapEnd?: keyof typeof WRAP_END
   muted?: boolean
   className?: string
 }
@@ -166,7 +179,7 @@ export function SettingsInsetRow({
       data-row-icon={text.icon ? '' : undefined}
       className={cn(
         ROW,
-        wrapEnd ? '@max-[300px]/settings-view:flex-wrap' : null,
+        wrapEnd ? WRAP_END[wrapEnd].row : null,
         onOpen ? 'transition-colors has-[>button:hover]:bg-accent/60' : null,
         className
       )}
@@ -189,9 +202,7 @@ export function SettingsInsetRow({
           disabled={controlsOff}
           className={cn(
             'flex shrink-0 items-center gap-1.5',
-            wrapEnd
-              ? '@max-[300px]/settings-view:basis-full @max-[300px]/settings-view:pl-6.5'
-              : null
+            wrapEnd ? WRAP_END[wrapEnd].end : null
           )}
         >
           {end}

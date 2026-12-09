@@ -5,6 +5,11 @@ import { basename, join } from 'node:path'
 import type { AntigravityChatAuthConfig } from '../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { resolveAntigravityChatAuthConfig } from '../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import {
+  ANTIGRAVITY_API_KEY_MISSING,
+  ANTIGRAVITY_API_KEY_UNREADABLE,
+  ANTIGRAVITY_CLOUD_PROJECT_MISSING
+} from '../../shared/agent-accounts/antigravity/antigravity-launch-messages'
+import {
   isLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
 } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -84,8 +89,8 @@ function refusal(text: string, purpose: 'chat' | 'listing'): Error {
 
 async function missingKey(): Promise<string> {
   return (await hasAntigravityChatApiKey())
-    ? "The Gemini API key saved for Antigravity can't be read on this computer. Save it again under Settings → Accounts → Antigravity."
-    : "No Gemini API key is saved for Antigravity, and GEMINI_API_KEY isn't set. Add a key under Settings → Accounts → Antigravity."
+    ? ANTIGRAVITY_API_KEY_UNREADABLE
+    : ANTIGRAVITY_API_KEY_MISSING
 }
 
 /** Validates credentials for a saved API-key or Agent Platform override on agy's own home. */
@@ -100,11 +105,9 @@ export async function prepareAntigravityOverrideAuth(
   if (auth.method === 'agent-platform') {
     const { project } = await resolveAgentPlatformProject(auth, env)
     if (!project) {
-      const message =
-        'Google Agent Platform needs a Google Cloud project. Run `gcloud config set project <id>` or enter one in Settings.'
       throw purpose === 'listing'
-        ? new AcpListingRefused(message)
-        : new AntigravitySignInSentence(message)
+        ? new AcpListingRefused(ANTIGRAVITY_CLOUD_PROJECT_MISSING)
+        : new AntigravitySignInSentence(ANTIGRAVITY_CLOUD_PROJECT_MISSING)
     }
   }
 }

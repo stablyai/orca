@@ -1,4 +1,4 @@
-import type { Hash } from 'node:crypto'
+import type { PrefixHasher } from '../transcripts/transcript-prefix-hasher'
 import type {
   AiVaultAgent,
   AiVaultSession
@@ -41,7 +41,7 @@ export type SessionParseResumePoint = {
   // Accumulate budget skips across resumes; full reparsing starts a new list.
   skippedRecords: SkippedTranscriptRecord[]
   // Hash of bytes before byteOffset; null when the read that set this point did not hash.
-  prefixHash: Hash | null
+  prefixHash: PrefixHasher | null
   /** Present for multi-file chunked Antigravity transcripts. */
   chunkSeries?: ChunkSeriesResumePoint
 }

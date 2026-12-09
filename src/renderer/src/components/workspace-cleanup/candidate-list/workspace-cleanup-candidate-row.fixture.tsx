@@ -77,8 +77,9 @@ function ws(
 
 function Rows({ scenarios }: { scenarios: Scenario[] }): React.JSX.Element {
   const noop = (): void => {}
+  const hasSize = scenarios.some((scenario) => scenario.size != null)
   return (
-    <div>
+    <div className="overflow-hidden rounded-lg border border-border bg-dialog-surface">
       {scenarios.map((scenario, index) => {
         const { candidate } = scenario
         const identity = `${candidate.executionHostId}:${candidate.connectionId}:${candidate.worktreeId}`
@@ -94,6 +95,7 @@ function Rows({ scenarios }: { scenarios: Scenario[] }): React.JSX.Element {
             last={index === scenarios.length - 1}
             lastActivityLabel={scenario.activity}
             sizeLabel={scenario.size ?? null}
+            showSizeColumn={hasSize}
             workspaceStatusLabel={scenario.status ?? null}
             deletionPhase={scenario.deletionPhase}
             removing={scenario.deletionPhase !== undefined}
@@ -217,9 +219,10 @@ const STATES: Scenario[] = [
     candidate: ws('mystery', 'orca', {
       executionHostId: undefined,
       blockers: ['git-status-error'],
-      git: GIT_UNKNOWN
+      git: GIT_UNKNOWN,
+      lastActivityAt: 0
     }),
-    activity: 'Never'
+    activity: 'Activity unknown'
   }
 ]
 
@@ -353,4 +356,41 @@ export const ignoredFocused = defineFixture({
   interact: (frame) => {
     frame.querySelector<HTMLElement>('[aria-label^="Stop ignoring"]')?.focus()
   }
+})
+
+/** Option 1 row states: merged PR, unknown activity with expanded detail well, and offline host. */
+export const optionOneRowStates = defineFixture({
+  width: 880,
+  render: () => (
+    <Rows
+      scenarios={[
+        {
+          candidate: ws('cleanup-stale-cache', 'orca', { reasons: ['merged'] }),
+          activity: '4d ago',
+          size: '120 MB',
+          review: { hasReview: true, label: 'PR #812', state: 'merged', provider: 'github' },
+          selected: true
+        },
+        {
+          candidate: ws('mystery-branch', 'orca', {
+            blockers: ['git-status-error'],
+            git: GIT_UNKNOWN,
+            lastActivityAt: 0
+          }),
+          activity: 'Activity unknown',
+          expanded: true
+        },
+        {
+          candidate: ws('spike-remote', 'halibut', {
+            executionHostId: DEVBOX,
+            blockers: ['ssh-disconnected'],
+            git: GIT_UNKNOWN,
+            lastActivityAt: 0
+          }),
+          activity: 'Activity unknown',
+          expanded: true
+        }
+      ]}
+    />
+  )
 })

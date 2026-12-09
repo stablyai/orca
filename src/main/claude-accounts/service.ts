@@ -17,7 +17,10 @@ import { runClaudePastedCodeLogin } from './sign-in/claude-pasted-code-login'
 import type { HostAccountSignInChannel } from '../../shared/agent-accounts/host-account-sign-in-types'
 import type { ClaudeRuntimeAuthService } from './runtime-auth-service'
 import type { ClaudeAccountSelectionTarget } from './selection/runtime-selection'
-import { HostAccountMutationQueue } from '../providers/accounts/host-account-mutation-queue'
+import {
+  HostAccountMutationQueue,
+  markManagedAccountSignedOut
+} from '../providers/accounts/host-account-mutation-queue'
 import type { NetworkProxySettings } from '../../shared/network/network-proxy'
 import type { ClaudeSelectionOutcome } from './selection/claude-account-selection-sync'
 
@@ -191,6 +194,19 @@ export class ClaudeAccountService {
         this.selection.select(accountId, { runtime: 'host' }, () => beforeCommit(stillIdle))
       )
     )
+  }
+
+  markAccountSignedOut(accountId: string, signedOutAt: number): Promise<void> {
+    return this.serializeMutation(async () => {
+      const next = markManagedAccountSignedOut(
+        this.store.getSettings().claudeManagedAccounts,
+        accountId,
+        signedOutAt
+      )
+      if (next) {
+        this.store.updateSettings({ claudeManagedAccounts: next })
+      }
+    })
   }
 
   /** Called once a select, or a remove of the selected account, reaches new launches, whichever

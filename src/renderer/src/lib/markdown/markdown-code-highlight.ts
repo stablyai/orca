@@ -1,0 +1,175 @@
+import { codeToTokens, isSupportedLanguage } from '@pierre/highlights'
+import darkPlus from '@pierre/highlights/themes/dark-plus'
+import lightPlus from '@pierre/highlights/themes/light-plus'
+import type { Element, ElementContent, Root } from 'hast'
+import { BoundedMap } from '../../../../shared/collections/bounded-map'
+import { isMarkdownCarouselLanguage } from '../../../../shared/markdown/markdown-carousel'
+
+export type MarkdownCodeSpan = {
+  text: string
+  style?: string
+}
+
+const PLAIN_LANGUAGES = new Set(['', 'plain', 'plaintext', 'text', 'txt'])
+const CACHE_MAX_ENTRIES = 256
+const CACHE_MAX_CODE_LENGTH = 32_768
+const highlightCache = new BoundedMap<string, readonly MarkdownCodeSpan[]>({
+  maxEntries: CACHE_MAX_ENTRIES
+})
+
+const DUAL_THEMES = { light: lightPlus, dark: darkPlus } as const
+
+function buildTokenStyle(htmlStyle: Record<string, string> | undefined): string | undefined {
+  if (!htmlStyle) {
+    return undefined
+  }
+  const light = htmlStyle.color
+  const dark = htmlStyle['--hls-dark']
+  if (!light && !dark) {
+    return undefined
+  }
+  const parts: string[] = []
+  if (light) {
+    parts.push(`--orca-hl-light:${light}`)
+  }
+  if (dark) {
+    parts.push(`--orca-hl-dark:${dark}`)
+  }
+  if (htmlStyle['font-style']) {
+    parts.push(`font-style:${htmlStyle['font-style']}`)
+  }
+  if (htmlStyle['font-weight']) {
+    parts.push(`font-weight:${htmlStyle['font-weight']}`)
+  }
+  return parts.join(';')
+}
+
+function normalizeLanguage(language: string | null | undefined): string | null {
+  if (!language) {
+    return null
+  }
+  const normalized = language.trim().toLowerCase()
+  if (
+    PLAIN_LANGUAGES.has(normalized) ||
+    isMarkdownCarouselLanguage(normalized) ||
+    !isSupportedLanguage(normalized)
+  ) {
+    return null
+  }
+  return normalized
+}
+
+/** Highlight code synchronously with @pierre/highlights into dual-theme spans matching code's exact UTF-16 length. */
+export function highlightMarkdownCodeSpans(
+  language: string | null | undefined,
+  code: string
+): readonly MarkdownCodeSpan[] | null {
+  const lang = normalizeLanguage(language)
+  if (!lang || !code) {
+    return null
+  }
+  const cacheKey = code.length <= CACHE_MAX_CODE_LENGTH ? `${lang}\0${code}` : null
+  if (cacheKey) {
+    const cached = highlightCache.get(cacheKey)
+    if (cached) {
+      return cached
+    }
+  }
+
+  let spans: MarkdownCodeSpan[]
+  try {
+    const sanitized = code.replace(/\r(?!\n)/g, ' ')
+    const { tokens } = codeToTokens(sanitized, { lang, themes: DUAL_THEMES })
+    spans = []
+    let cursor = 0
+    for (let lineIndex = 0; lineIndex < tokens.length; lineIndex += 1) {
+      if (lineIndex > 0) {
+        const newline = code.startsWith('\r\n', cursor) ? '\r\n' : '\n'
+        spans.push({ text: newline })
+        cursor += newline.length
+      }
+      const lineTokens = tokens[lineIndex]!
+      for (const token of lineTokens) {
+        const text = code.slice(cursor, cursor + token.content.length)
+        cursor += text.length
+        const style = buildTokenStyle(token.htmlStyle)
+        spans.push(style ? { text, style } : { text })
+      }
+    }
+    if (cursor < code.length) {
+      spans.push({ text: code.slice(cursor) })
+    }
+  } catch {
+    return null
+  }
+
+  if (cacheKey) {
+    highlightCache.set(cacheKey, spans)
+  }
+  return spans
+}
+
+function extractLanguageFromCodeElement(element: Element): string | null {
+  const className: unknown = element.properties?.className
+  const classes = Array.isArray(className)
+    ? className.map(String)
+    : typeof className === 'string'
+      ? className.split(/\s+/)
+      : []
+  for (const token of classes) {
+    if (token.startsWith('language-')) {
+      return token.slice('language-'.length)
+    }
+  }
+  return null
+}
+
+function collectText(nodes: readonly ElementContent[]): string {
+  let out = ''
+  for (const node of nodes) {
+    if (node.type === 'text') {
+      out += node.value
+    } else if (node.type === 'element') {
+      out += collectText(node.children)
+    }
+  }
+  return out
+}
+
+function visitPreCode(node: Root | Element): void {
+  for (const child of node.children) {
+    if (child.type !== 'element') {
+      continue
+    }
+    if (child.tagName === 'pre') {
+      const codeEl = child.children.find(
+        (entry): entry is Element => entry.type === 'element' && entry.tagName === 'code'
+      )
+      if (codeEl) {
+        const lang = extractLanguageFromCodeElement(codeEl)
+        const text = collectText(codeEl.children)
+        const spans = highlightMarkdownCodeSpans(lang, text)
+        if (spans) {
+          codeEl.children = spans.map((span): ElementContent =>
+            span.style
+              ? {
+                  type: 'element',
+                  tagName: 'span',
+                  properties: { className: ['orca-hl'], style: span.style },
+                  children: [{ type: 'text', value: span.text }]
+                }
+              : { type: 'text', value: span.text }
+          )
+        }
+      }
+      continue
+    }
+    visitPreCode(child)
+  }
+}
+
+export function rehypePierreHighlight() {
+  return (tree: Root): void => {
+    visitPreCode(tree)
+  }
+}

@@ -1,0 +1,44 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { claudeLoginRenewalDue } from './claude-login-renewal-due'
+
+const NOW = 1_800_000_000_000
+const MINUTE = 60_000
+
+describe('claudeLoginRenewalDue', () => {
+  let dir: string
+  beforeEach(async () => {
+    dir = await mkdtemp(path.join(tmpdir(), 'orca-claude-renewal-'))
+  })
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  async function due(oauth: Record<string, unknown> | null): Promise<boolean> {
+    if (oauth) {
+      await writeFile(
+        path.join(dir, '.credentials.json'),
+        JSON.stringify({ claudeAiOauth: { accessToken: 'a', ...oauth } })
+      )
+    }
+    return claudeLoginRenewalDue({ CLAUDE_CONFIG_DIR: dir }, NOW)
+  }
+
+  it('holds helper runs only while starting one would spend the refresh token', async () => {
+    expect(await due({ refreshToken: 'r', expiresAt: NOW - MINUTE })).toBe(true)
+    // Bedrock never renews the stored login; Claude reads `off` as disabled.
+    const env = { CLAUDE_CONFIG_DIR: dir }
+    expect(await claudeLoginRenewalDue({ ...env, CLAUDE_CODE_USE_BEDROCK: '1' }, NOW)).toBe(false)
+    expect(await claudeLoginRenewalDue({ ...env, CLAUDE_CODE_USE_BEDROCK: 'off' }, NOW)).toBe(true)
+    expect(await due({ refreshToken: 'r', expiresAt: NOW + 9 * MINUTE })).toBe(true)
+    expect(await due({ refreshToken: 'r', expiresAt: NOW + 11 * MINUTE })).toBe(false)
+    expect(await due({ expiresAt: NOW - MINUTE })).toBe(false)
+    expect(
+      await due({ refreshToken: 'r', expiresAt: NOW - MINUTE, refreshTokenExpiresAt: NOW - 1 })
+    ).toBe(false)
+    await rm(path.join(dir, '.credentials.json'))
+    expect(await due(null)).toBe(false)
+  })
+})

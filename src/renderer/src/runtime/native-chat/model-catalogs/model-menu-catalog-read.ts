@@ -7,6 +7,7 @@ export type ModelMenuReadScope = {
   target: RuntimeClientTarget
   agent: string
   worktree?: string
+  selectedModel?: string
 }
 type Request = {
   live: boolean
@@ -28,6 +29,7 @@ export async function readModelMenuCatalog(
     scope.target,
     scope.agent,
     scope.worktree,
+    scope.selectedModel,
     modelMenuRequestContext(scope.target),
     waited
   ])
@@ -50,6 +52,7 @@ export async function readModelMenuCatalog(
             {
               agent: scope.agent,
               ...(scope.worktree ? { worktree: scope.worktree } : {}),
+              ...(scope.selectedModel ? { selectedModel: scope.selectedModel } : {}),
               ...(waited ? { waitForListing: true } : {})
             },
             { beforeSend }

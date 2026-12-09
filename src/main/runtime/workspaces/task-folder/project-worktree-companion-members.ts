@@ -235,6 +235,7 @@ export async function materializeCompanionMembersForWorktree(args: {
         ? undefined
         : await resolveTaskFolderMemberBaseRef({
             repoPath: companion.sourcePath,
+            memberDisplayName: companion.displayName,
             memberOverrideBase: memberBaseBranches?.[companion.memberId],
             memberDefaultBase: companion.defaultBaseBranch,
             memberDefaultRemote: companion.defaultRemote

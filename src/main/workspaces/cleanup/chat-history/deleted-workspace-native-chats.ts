@@ -5,29 +5,41 @@ import {
   normalizeExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/floating-workspace-worktree'
 import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { splitWorktreeId } from '../../../../shared/worktree/id'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { agentSessionRecordLastUsedAt } from '../../../runtime/agent-session/records/agent-session-record-forget'
+import { isLocalBotHomeDirectory } from './deleted-bot-home-paths'
 import type { ChatHistorySweepResult } from './gone-workspace-folder-groups'
 
 /**
- * The workspace folder of a chat this host ran natively in a git worktree and nothing holds now.
- * A chat's location never moves, so its workspace is where all its history belongs.
+ * The workspace folder of a chat this host ran natively in a git worktree or bot home and nothing
+ * holds now. A chat's location never moves, so its workspace is where all its history belongs.
  */
-export function nativeChatWorkspaceFolder(record: AgentSessionRecord, now: number): string | null {
+export function nativeChatWorkspaceFolder(
+  record: AgentSessionRecord,
+  now: number,
+  botsRoots?: string | readonly string[] | null
+): string | null {
   const { location } = record
   if (
     normalizeExecutionHostId(location.executionHostId) !== LOCAL_EXECUTION_HOST_ID ||
     location.wslDistro !== null ||
-    location.workspaceKind !== 'git-worktree' ||
     !agentSessionLeaseIsReleased(record.lease) ||
     now - agentSessionRecordLastUsedAt(record) < WORKSPACE_CLEANUP_RULE_GRACE_MS
   ) {
     return null
   }
-  const path = splitWorktreeId(location.workspaceId)?.worktreePath
-  return path && !parseWslUncPath(path) ? path : null
+  if (location.workspaceKind === 'git-worktree') {
+    const path = splitWorktreeId(location.workspaceId)?.worktreePath
+    return path && !parseWslUncPath(path) ? path : null
+  }
+  if (location.workspaceKind === 'folder' && !isFloatingWorkspaceId(location.workspaceId)) {
+    const path = record.launchDirectory
+    return path && isLocalBotHomeDirectory(path, botsRoots) ? path : null
+  }
+  return null
 }
 
 /**

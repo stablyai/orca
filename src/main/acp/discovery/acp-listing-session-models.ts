@@ -4,8 +4,12 @@ import {
   assertStructuredAgentResolutionCurrent,
   type StructuredAgentResolutionOperation
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
+import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
-import type { AcpSessionModelDiscovery } from './acp-model-discovery-policy'
+import {
+  applyConfigModelEfforts,
+  type AcpSessionModelDiscovery
+} from './acp-model-discovery-policy'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import {
   acpSessionAuthOptions,
@@ -14,6 +18,7 @@ import {
 } from '../protocol/acp-session-setup'
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
+import { acpConfiguredSelection } from '../options/acp-new-session-model'
 import {
   acpEffortOption,
   acpSelectByCategory,
@@ -63,6 +68,13 @@ async function startListingSession(
   )
 }
 
+export type AcpReadSessionModelsResult = {
+  models: AgentSessionModelOption[]
+  attemptedModels: string[]
+  /** With an agent's own settings read, what its new chats start on; `{}` when unknown. */
+  configured?: { model?: string; effort?: string }
+}
+
 /** Lists models from a disposable session, learning menus for the models it starts on or switches to. */
 export async function readSessionModels(
   spec: AcpLaunchSpec,
@@ -85,8 +97,9 @@ export async function readSessionModels(
   authContext?: {
     env: Readonly<Record<string, string>>
     antigravityChatAuth?: AntigravityChatAuthConfig
-  }
-): Promise<{ models: AgentSessionModelOption[]; attemptedModels: string[] }> {
+  },
+  configEfforts?: ReadonlyMap<string, readonly AgentSessionOptionChoice[]>
+): Promise<AcpReadSessionModelsResult> {
   const initialized = await connection.initialize()
   assertStructuredAgentResolutionCurrent(operation)
   observeAcpForkSupport(spec.agent, initialized)
@@ -110,7 +123,10 @@ export async function readSessionModels(
   }
   const options = new AcpStructuredOptions(spec.dialect)
   options.adoptSession(started.response, 'new')
-  let models = [...options.read().models]
+  // Read before probing moves the session: a chat its settings do not move starts here.
+  const openedOn =
+    spec.configuredModel && launchedModel === undefined ? options.configuredDefault() : undefined
+  let models = applyConfigModelEfforts(options.read().models, configEfforts, 'unknown-only')
   const attemptedModels: string[] = []
   const snapshot = () => ({ models: [...models], attemptedModels: [...attemptedModels] })
   const partial = () => {
@@ -131,17 +147,23 @@ export async function readSessionModels(
       }
       progress()
     } else if (spec.dialect.effortChangesModel || spec.dialect.probesModelEfforts) {
-      progress()
       const indices = new Map(models.map((model, index) => [model.id, index]))
-      const remaining = new Set(selectedModels ?? models.map((model) => model.id))
+      const directEffortProbe =
+        !spec.dialect.effortChangesModel && Boolean(spec.dialect.probesModelEfforts)
+      // Never eager-probe every model at startup for effortChangesModel agents (e.g. OpenCode 2.x);
+      // probe only explicitly demanded models (and any arriving via deferred.demanded()).
+      const remaining = new Set(
+        selectedModels ?? (directEffortProbe ? models.map((model) => model.id) : [])
+      )
       const visited = new Set<string>()
       const initialDemanded = new Set(selectedModels)
       const known = (id: string) => {
         const index = indices.get(id)
         return index !== undefined && models[index].effortsKnown !== false
       }
-      const directEffortProbe =
-        !spec.dialect.effortChangesModel && Boolean(spec.dialect.probesModelEfforts)
+      if ([...remaining].some((id) => indices.has(id) && !known(id))) {
+        progress()
+      }
       let hasUnpublishedUpdates = false
       while (!stopped) {
         const demanded = deferred?.demanded() ?? initialDemanded
@@ -243,7 +265,24 @@ export async function readSessionModels(
       }
       stopped = true
     }
-    return { models, attemptedModels }
+    if (!authContext || !spec.configuredModel) {
+      return { models, attemptedModels }
+    }
+    // The session opened on the agent's built-in default; its chats start on the settings model
+    // when the session lists it, else where it opened, so a removed model cannot stay the default.
+    const settings = acpConfiguredSelection(
+      spec.dialect,
+      await spec.configuredModel(authContext.env),
+      started.response.models?.availableModels,
+      models
+    )
+    const model = settings?.model ?? openedOn?.modelId
+    const effort = settings?.model ? settings.effort : openedOn?.effort
+    return {
+      models,
+      attemptedModels,
+      configured: model ? { model, ...(effort ? { effort } : {}) } : {}
+    }
   } finally {
     if (!ready) {
       await cleanup()

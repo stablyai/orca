@@ -7,7 +7,7 @@ import {
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { isWslBackedPath } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { setFolderRepoGitUpgradeWakeListener } from './folder-repo-git-upgrade-wake'
 import type * as FolderRepoGitUpgradeModule from './folder-repo-git-upgrade'
 
@@ -25,7 +25,7 @@ export function isFolderRepoGitUpgradeCandidate(repo: Repo): boolean {
     isFolderRepo(repo) &&
     !getRepoRoutingConnectionId(repo) &&
     getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
-    !isWslUncPath(repo.path)
+    !isWslBackedPath(repo.path)
   )
 }
 

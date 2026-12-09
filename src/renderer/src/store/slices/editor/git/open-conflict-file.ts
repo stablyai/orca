@@ -38,11 +38,11 @@ export function createOpenConflictFile(
         ])
         conflictFileId = id
         intent.register(id)
-        const conflict = toOpenConflictMetadata(entry)
+        const existing = s.openFiles.find((f) => f.id === id)
+        const conflict = toOpenConflictMetadata(entry, existing)
         const targetGroupId =
           resolveEditorOpenTargetGroupId(s, placementId, options?.targetGroupId) ?? undefined
         editorItemTargetGroupId = targetGroupId
-        const existing = s.openFiles.find((f) => f.id === id)
         const nextTracked =
           entry.conflictStatus === 'unresolved' && entry.conflictKind
             ? {

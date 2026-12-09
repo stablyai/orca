@@ -216,7 +216,7 @@ export function deleteArgs(
   standalone: boolean
 ): string[] {
   return agent === 'codex'
-    ? ['delete', '--force', sessionId]
+    ? ['--no-daemon', 'delete', '--force', sessionId]
     : ['session', 'delete', sessionId, ...(standalone ? ['--standalone'] : [])]
 }
 

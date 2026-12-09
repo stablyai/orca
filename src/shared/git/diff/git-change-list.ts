@@ -9,6 +9,10 @@ const CHANGE_STATUS: Record<string, GitBranchChangeStatus> = {
   C: 'copied'
 }
 
+/** One `git diff --raw` header field; the paths follow as their own NUL-delimited fields. */
+export const GIT_RAW_CHANGE_HEADER =
+  /^:(?<oldMode>[0-7]{6}) (?<newMode>[0-7]{6}) [0-9a-f]+ [0-9a-f]+ (?<code>[A-Z])\d*$/
+
 export function gitChangeListArgs(fromOid: string | null, toOid: string): string[] {
   const format = ['--raw', '--numstat', '-z', '-M', '-C']
   return fromOid
@@ -37,12 +41,12 @@ export function parseGitChangeList(
     const header = readField()
     const match =
       format === 'name-status'
-        ? /^([A-Z])\d*$/.exec(header)
-        : /^:[0-7]{6} [0-7]{6} [0-9a-f]+ [0-9a-f]+ ([A-Z])\d*$/.exec(header)
+        ? /^(?<code>[A-Z])\d*$/.exec(header)
+        : GIT_RAW_CHANGE_HEADER.exec(header)
     if (!match) {
       throw new Error('Invalid Git change record')
     }
-    const code = match[1] ?? ''
+    const code = match.groups?.code ?? ''
     const firstPath = readField()
     const oldPath = code === 'R' || code === 'C' ? firstPath : undefined
     const path = oldPath === undefined ? firstPath : readField()

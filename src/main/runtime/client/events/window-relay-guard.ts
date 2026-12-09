@@ -189,7 +189,6 @@ export function guardWindowRelays(raw: RuntimeNotifier, lists: WindowRelayLists)
   // A proxy, so a method `raw` lacks stays absent for the callers that test for it.
   return new Proxy(raw, {
     get(target, name, receiver) {
-      // oxlint-disable-next-line anti-slop/no-reflect-get -- Proxy `get` trap: only Reflect.get forwards a raw string|symbol key with the proxy receiver.
       const method: unknown = Reflect.get(target, name, receiver)
       if (typeof name !== 'string' || typeof method !== 'function' || name in Object.prototype) {
         return method

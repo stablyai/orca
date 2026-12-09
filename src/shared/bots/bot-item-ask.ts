@@ -5,7 +5,7 @@
 // to it bumps WAITING_ASK_RULES (src/main/bots/bot-item-waiting-ask-keep.ts).
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
-import { markdownPlainLine } from '../markdown/markdown-plain-line'
+import { firstMarkdownPlainLine } from '../markdown/markdown-plain-line'
 import { BOT_ITEM_LIMITS, type BotItem } from './bot-items'
 
 export const BOT_ITEM_ASK_LIMITS = {
@@ -70,13 +70,7 @@ export type BotItemAsk = z.infer<typeof BotItemAskSchema>
 /** A question's first line with words, as plain words, for a one-line row, so a question the agent wrote in
  *  Markdown reads cleanly there. */
 export function botItemQuestionLine(text: string): string {
-  for (const line of text.split('\n')) {
-    const plain = markdownPlainLine(line)
-    if (plain) {
-      return plain
-    }
-  }
-  return ''
+  return firstMarkdownPlainLine(text)
 }
 
 /** Every way a question's first line has been written in "Question → answer" lines: this build's, then

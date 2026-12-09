@@ -2,6 +2,32 @@ import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 import { gitCredentialPromptGuardEnv } from '../../../../shared/git/commands/git-credential-prompt-env'
 import { UNTRANSLATED_GIT_OUTPUT_ENV } from '../../../../shared/git/commands/git-output-locale'
 
+export type GitEnvRecipe = {
+  optionalLocksDisabled?: true
+  nonInteractive?: true
+  untranslatedOutput?: true
+}
+
+/** Compose a standard Git env from `baseEnv` using only the pure builders in this module. */
+export function applyGitEnvRecipe(
+  recipe: GitEnvRecipe,
+  baseEnv: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform
+): NodeJS.ProcessEnv {
+  let next: NodeJS.ProcessEnv
+  if (recipe.nonInteractive) {
+    next = nonInteractiveGitEnv(baseEnv, platform)
+  } else if (recipe.untranslatedOutput) {
+    next = untranslatedGitOutputEnv(baseEnv)
+  } else {
+    next = { ...baseEnv }
+  }
+  if (recipe.optionalLocksDisabled) {
+    next.GIT_OPTIONAL_LOCKS = '0'
+  }
+  return next
+}
+
 export function gitOptionalLocksDisabledEnv(
   env: NodeJS.ProcessEnv = process.env
 ): NodeJS.ProcessEnv {

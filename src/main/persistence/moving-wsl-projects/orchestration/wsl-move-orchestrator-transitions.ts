@@ -8,6 +8,7 @@ import {
   type WslMoveRefusalCode,
   type WslMoveResult
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import { withUserAskSettled } from './wsl-move-orchestrator-record-compare'
 import type {
   WslMoveOrchestratorParkReason,
   WslMoveOrchestratorRecord,
@@ -15,6 +16,7 @@ import type {
   WslMoveOrchestratorTrigger
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { parkedMayStart } from './wsl-move-orchestrator-park'
+import { wslMoveOrchestratorAnswerOf } from '../../../../shared/wsl-move/wsl-move-orchestrator-answer'
 
 /** Delay after failed automatic attempt n; the attempt after the last delay parks if it fails. */
 export const WSL_MOVE_ORCHESTRATOR_BACKOFF_MS = [
@@ -125,7 +127,15 @@ export function newWslMoveOrchestratorRecord(
   appVersion: string,
   now: number
 ): WslMoveOrchestratorRecord {
-  return { distro, state: { kind: 'pending' }, attempts: 0, appVersion, updatedAt: now }
+  // `answer: null` marks this build's record: a missing key means one from before the field.
+  return {
+    distro,
+    state: { kind: 'pending' },
+    attempts: 0,
+    appVersion,
+    updatedAt: now,
+    answer: null
+  }
 }
 
 /** Whether a trigger may preview the distro's move now. Never true while one runs. */
@@ -139,8 +149,14 @@ export function mayStartWslMove(
   if (state.kind === 'moving') {
     return false
   }
+  // The user's Move from `distro-replaced` moves to the new host; a gone distro has none.
   if (trigger === 'user') {
     return state.kind !== 'distro-gone'
+  }
+  // Stage 2 moves only distros that never answered the prompt, whatever state they reached since.
+  // A wake may still resume the user's own Move to a new host, which keeps the answer until it starts.
+  if (wslMoveOrchestratorAnswerOf(record) && !record.userAsked) {
+    return false
   }
   switch (state.kind) {
     case 'idle':
@@ -152,9 +168,9 @@ export function mayStartWslMove(
     case 'backoff':
       return now >= state.nextAttemptAt
     case 'parked':
-      return parkedMayStart(state, record.appVersion !== appVersion, now)
+      return parkedMayStart(state, record.appVersion !== appVersion)
     case 'distro-gone':
-    case 'restore-offered':
+    case 'distro-replaced':
       return false
   }
 }
@@ -181,9 +197,14 @@ export function withWslMoveOrchestratorState(
   record: WslMoveOrchestratorRecord,
   state: WslMoveOrchestratorState,
   now: number,
-  changes: Partial<Pick<WslMoveOrchestratorRecord, 'attempts' | 'appVersion'>> = {}
+  changes: Partial<
+    Pick<
+      WslMoveOrchestratorRecord,
+      'attempts' | 'appVersion' | 'answer' | 'userAsked' | 'userAskedAt'
+    >
+  > = {}
 ): WslMoveOrchestratorRecord {
-  return { ...record, ...changes, state, updatedAt: now }
+  return withUserAskSettled({ ...record, ...changes, state, updatedAt: now })
 }
 
 /** A done distro whose wait (if any) is over; unchanged when it was not waiting. */
@@ -300,13 +321,15 @@ export function applyWslMoveOutcome(
     case 'transient':
       return failedAttempt(record, outcome.reason, now, appVersion)
     case 'parked':
-      return withWslMoveOrchestratorState(
-        record,
-        outcome.reason === 'not-now'
-          ? { kind: 'parked', reason: 'not-now', until: now + WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS }
-          : { kind: 'parked', reason: outcome.reason },
-        now
-      )
+      return outcome.reason === 'not-now'
+        ? withWslMoveOrchestratorState(
+            record,
+            { kind: 'parked', reason: 'not-now', until: now + WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS },
+            now,
+            // A cancel is not the user's answer; an answer they already gave stays.
+            { answer: wslMoveOrchestratorAnswerOf(record) ?? null }
+          )
+        : withWslMoveOrchestratorState(record, { kind: 'parked', reason: outcome.reason }, now)
     case 'waiting':
       return withWslMoveOrchestratorState(
         record,
@@ -324,17 +347,4 @@ export function applyWslMoveOutcome(
         }
       )
   }
-}
-
-/** Records that differ only in when they were written are the same decision. */
-export function sameWslMoveOrchestratorRecord(
-  a: WslMoveOrchestratorRecord | undefined,
-  b: WslMoveOrchestratorRecord
-): boolean {
-  return (
-    a !== undefined &&
-    a.attempts === b.attempts &&
-    a.appVersion === b.appVersion &&
-    JSON.stringify(a.state) === JSON.stringify(b.state)
-  )
 }

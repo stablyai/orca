@@ -1,10 +1,7 @@
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { getRepositoryPresenceSearchEntries } from './repository-project-presence-search'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
-import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../../../../shared/execution-host/execution-host'
+import { showsProjectRuntimeSetting } from './runtime/project-runtime-setting-visibility'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -19,7 +16,7 @@ import {
 import { getRepositoryFormatterSearchEntry } from './RepositoryFormatterSection'
 import { getRepositoryAgentTrustSearchEntry } from './RepositoryAgentTrustSection'
 import { getRepositoryBrowserProfileSearchEntry } from './RepositoryBrowserProfileSection'
-import { getRepositoryWorkspaceCleanupSearchEntry } from './workspace-cleanup/repository-workspace-cleanup-search'
+import { getRepositoryWorkspaceCleanupSearchEntries } from './workspace-cleanup/repository-workspace-cleanup-search'
 
 type RepositoryPaneSearchOptions = {
   isLocalWindowsProject?: boolean
@@ -35,8 +32,7 @@ function getRepositorySearchParts(
   const isFolder = isFolderRepo(repo)
   const isLocalWindowsProject =
     options.isLocalWindowsProject ??
-    (Boolean(options.windowsRuntimeSupported) &&
-      getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID)
+    showsProjectRuntimeSetting(repo, Boolean(options.windowsRuntimeSupported))
 
   const jira = {
     title: t('components.RepositoryJiraProjectSection.title', 'Default Jira project'),
@@ -167,44 +163,40 @@ function getRepositorySearchParts(
           ]
         }
       : undefined
-  const projectRuntime =
-    isFolder || !isLocalWindowsProject
-      ? undefined
-      : {
-          title: t('auto.components.settings.repository.search.7a89e2dc09', 'Project runtime'),
-          description: t(
-            'auto.components.settings.repository.search.projectRuntimeDescription',
-            'Choose whether this project runs on Windows or WSL.'
+  const projectRuntime = !isLocalWindowsProject
+    ? undefined
+    : {
+        title: t('auto.components.settings.repository.search.7a89e2dc09', 'Project runtime'),
+        description: t(
+          'auto.components.settings.repository.search.projectRuntimeDescription',
+          'Choose whether this project runs on Windows or WSL.'
+        ),
+        keywords: [
+          repo.displayName,
+          ...translateSearchKeyword(
+            'auto.components.settings.repository.search.runtime',
+            'runtime'
           ),
-          keywords: [
-            repo.displayName,
-            ...translateSearchKeyword(
-              'auto.components.settings.repository.search.runtime',
-              'runtime'
-            ),
-            ...translateSearchKeyword(
-              'auto.components.settings.repository.search.execution',
-              'execution'
-            ),
-            ...translateSearchKeyword(
-              'auto.components.settings.repository.search.windowsHost',
-              'windows host'
-            ),
-            ...translateSearchKeyword('auto.components.settings.repository.search.wsl', 'wsl'),
-            ...translateSearchKeyword(
-              'auto.components.settings.repository.search.distro',
-              'distro'
-            ),
-            ...translateSearchKeyword(
-              'auto.components.settings.repository.search.agentRuntime',
-              'agent runtime'
-            ),
-            ...translateSearchKeyword(
-              'auto.components.settings.repository.search.skillRuntime',
-              'skill runtime'
-            )
-          ]
-        }
+          ...translateSearchKeyword(
+            'auto.components.settings.repository.search.execution',
+            'execution'
+          ),
+          ...translateSearchKeyword(
+            'auto.components.settings.repository.search.windowsHost',
+            'windows host'
+          ),
+          ...translateSearchKeyword('auto.components.settings.repository.search.wsl', 'wsl'),
+          ...translateSearchKeyword('auto.components.settings.repository.search.distro', 'distro'),
+          ...translateSearchKeyword(
+            'auto.components.settings.repository.search.agentRuntime',
+            'agent runtime'
+          ),
+          ...translateSearchKeyword(
+            'auto.components.settings.repository.search.skillRuntime',
+            'skill runtime'
+          )
+        ]
+      }
   const { removeProject, sidebarVisibility } = getRepositoryPresenceSearchEntries(repo, t)
   return {
     agentTrust: getRepositoryAgentTrustSearchEntry(),
@@ -248,7 +240,7 @@ export function getRepositoryPaneSearchEntries(
   }
   if (!isFolderRepo(repo)) {
     entries.push(...getRepositoryGitWorktreeSearchEntries(repo, t))
-    entries.push(getRepositoryWorkspaceCleanupSearchEntry(repo, t))
+    entries.push(...getRepositoryWorkspaceCleanupSearchEntries(repo, t))
   }
   entries.push(parts.sidebarVisibility, parts.removeProject)
   if (parts.sourceControlAi) {

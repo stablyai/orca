@@ -1,17 +1,24 @@
 import { useEffect } from 'react'
 import { useAppStore } from '@/store/index'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   isPresenceConfirmed,
   subscribeAutoAckPresenceSignals
 } from '@/attention/agent-auto-ack-presence'
 import { isResourceManagerOpen } from '../status-bar/resources/resource-manager-open-request'
 import {
+  isOrcaChatHistoryNoticeEligible,
   isPerfNoticeOff,
   type PerfNoticeId
 } from '../../../../shared/perf-notices/perf-notice-settings'
 import { canShowPerfNotice } from './perf-notice-ledger'
 import { isDiskAlmostFull } from '../../../../shared/diagnostics/perf-notice-signals'
+import {
+  ORCA_CHAT_HISTORY_NOTICE_BYTES,
+  type OrcaChatHistoryDiskUsage
+} from '../../../../shared/workspace-cleanup/orca-chat-history-disk-usage'
 import { HIDDEN_TAB_MIN } from './perf-notice-rules'
 import { memorySaverHours, showPerfNotice, type PerfNotice } from './perf-notice-toast'
 
@@ -20,27 +27,35 @@ const HOUR = 60 * MINUTE
 const READ_INTERVAL_MS = 5 * MINUTE
 const QUIET_RETRY_MS = 15_000
 const HIDDEN_TABS_RECHECK_MS = 10 * MINUTE
+const CHAT_HISTORY_RECHECK_MS = 10 * MINUTE
+const CHAT_HISTORY_TIMEOUT_MS = 10_000
 const TYPING_QUIET_MS = 5_000
 
 function mayShow(id: PerfNoticeId, now: number): boolean {
   return !isPerfNoticeOff(useAppStore.getState().settings, id) && canShowPerfNotice(id, now)
 }
 
-/** The hidden-tabs notice offers Memory Saver, so it no longer applies once Memory Saver is on. */
+/** A notice that offers a setting no longer applies once that setting is on. */
 function stillApplies(notice: PerfNotice): boolean {
-  return (
-    notice.id !== 'hidden-browser-tabs' ||
-    useAppStore.getState().settings?.browserGuestWorktreeRetentionBudget === false
-  )
+  const settings = useAppStore.getState().settings
+  if (notice.id === 'hidden-browser-tabs') {
+    return settings?.browserGuestWorktreeRetentionBudget === false
+  }
+  if (notice.id === 'orca-chat-history') {
+    return isOrcaChatHistoryNoticeEligible(settings)
+  }
+  return true
 }
 
 /** Why the loop must hold off; rechecked after every await before anything shows. */
 type Gate = () => boolean
 
+type NoticeTracking = { hiddenTabsCheckedAt: number; chatHistoryCheckedAt: number }
+
 async function nextNotice(
   now: number,
   blocked: Gate,
-  tracking: { hiddenTabsCheckedAt: number }
+  tracking: NoticeTracking
 ): Promise<PerfNotice | null> {
   // Why: a notice that can't show (off, snoozed, capped) never pays for its reading.
   if (mayShow('disk-almost-full', now)) {
@@ -53,22 +68,54 @@ async function nextNotice(
     }
   }
   if (
-    useAppStore.getState().settings?.browserGuestWorktreeRetentionBudget !== false ||
-    now - tracking.hiddenTabsCheckedAt < HIDDEN_TABS_RECHECK_MS ||
-    !mayShow('hidden-browser-tabs', now)
+    useAppStore.getState().settings?.browserGuestWorktreeRetentionBudget === false &&
+    now - tracking.hiddenTabsCheckedAt >= HIDDEN_TABS_RECHECK_MS &&
+    mayShow('hidden-browser-tabs', now)
+  ) {
+    tracking.hiddenTabsCheckedAt = now
+    const hours = memorySaverHours()
+    const count = await window.api.memory.countHiddenBrowserPages(hours * HOUR)
+    if (blocked()) {
+      return null
+    }
+    if (count >= HIDDEN_TAB_MIN) {
+      return { id: 'hidden-browser-tabs', count, hours }
+    }
+  }
+  if (
+    !isOrcaChatHistoryNoticeEligible(useAppStore.getState().settings) ||
+    now - tracking.chatHistoryCheckedAt < CHAT_HISTORY_RECHECK_MS ||
+    !mayShow('orca-chat-history', now)
   ) {
     return null
   }
-  tracking.hiddenTabsCheckedAt = now
-  const hours = memorySaverHours()
-  const count = await window.api.memory.countHiddenBrowserPages(hours * HOUR)
-  return blocked() || count < HIDDEN_TAB_MIN ? null : { id: 'hidden-browser-tabs', count, hours }
+  tracking.chatHistoryCheckedAt = now
+  let timeoutId: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<null>((resolve) => {
+    timeoutId = setTimeout(() => resolve(null), CHAT_HISTORY_TIMEOUT_MS)
+  })
+  const usage = await Promise.race([
+    callRuntimeRpc<OrcaChatHistoryDiskUsage>(
+      runtimeTargetForOwnerEnvironment(null),
+      'workspaceCleanup.orcaChatHistoryDiskUsage',
+      undefined,
+      { timeoutMs: CHAT_HISTORY_TIMEOUT_MS }
+    ),
+    timeout
+  ]).finally(() => {
+    if (timeoutId !== undefined) {
+      clearTimeout(timeoutId)
+    }
+  })
+  return blocked() || !usage || usage.bytes < ORCA_CHAT_HISTORY_NOTICE_BYTES
+    ? null
+    : { id: 'orca-chat-history', bytes: usage.bytes }
 }
 
 /** One read at a time, only while this window is focused and the user is present (shared presence
  *  tracker); input or focus restarts it after the user comes back. */
 function startPerfNoticeLoop(): () => void {
-  const tracking = { hiddenTabsCheckedAt: 0 }
+  const tracking: NoticeTracking = { hiddenTabsCheckedAt: 0, chatHistoryCheckedAt: 0 }
   let timer: ReturnType<typeof setTimeout> | null = null
   let reading = false
   let disposed = false

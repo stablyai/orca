@@ -19,6 +19,7 @@ import {
   withoutTerminalSpawnIssueRequest
 } from './terminal-spawn-error-display'
 import { isWslDistroHoldText } from '@/runtime/hosts/wsl/wsl-distro-hold-copy'
+import { isWslDistroMissingOnlyText } from '@/runtime/hosts/wsl/wsl-distro-missing-copy'
 import { isSshSignInRequiredTerminalError } from './terminal-ssh-sign-in-error'
 import { useCloudTerminalErrorOverride } from '@/components/orca-cloud/use-cloud-terminal-error-override'
 import { runWithFinally } from '@/lib/run-with-finally'
@@ -34,7 +35,8 @@ export function TerminalErrorToast({
   onRestoreTerminalFocus,
   onOpenNewTerminal,
   onClosePane,
-  onConnectHost
+  onConnectHost,
+  wslBridgeDistro = null
 }: {
   /** Lets an asleep or waking Orca Cloud workspace replace this toast (see the cloud override). */
   worktreeId?: string
@@ -52,6 +54,8 @@ export function TerminalErrorToast({
   onClosePane?: () => void
   /** The pane's WSL host waits on the user's Connect (WSL hosts off): an expected state, not a bug. */
   onConnectHost?: () => Promise<boolean>
+  /** The distro whose `\\wsl.localhost` share holds this pane's workspace, if any. */
+  wslBridgeDistro?: string | null
 }): React.JSX.Element | null {
   const t = useTranslate()
   const cloudOverride = useCloudTerminalErrorOverride(worktreeId ?? '', error)
@@ -72,8 +76,11 @@ export function TerminalErrorToast({
     !isAgentLaunchOnlyError(error) &&
     !isExplainedTerminalError(error) &&
     !isFolderWorkspacePathOnlyError(error) &&
-    !isWslDistroHoldText(error)
-  const humanizedError = humanizeTerminalError(error, agentId, t)
+    !isWslDistroHoldText(error) &&
+    !isWslDistroMissingOnlyText(error)
+  const humanizedError = humanizeTerminalError(error, agentId, t, {
+    bridgeDistro: wslBridgeDistro
+  })
   // Why: the toast appends its own linked request, so the host's plain-text one would repeat it.
   const displayError = showIssueLink
     ? withoutTerminalSpawnIssueRequest(humanizedError)

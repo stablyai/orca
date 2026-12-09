@@ -3,7 +3,7 @@ import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { useSortable } from '@dnd-kit/sortable'
-import { Input } from '@/components/ui/input'
+import { TabRenameInput } from '../strip/TabRenameInput'
 import { TabHoverCard } from '../strip/TabHoverCard'
 import { basename } from '@/lib/path'
 import { getEditorDisplayLabel } from '@/components/editor/panel/header/editor-labels'
@@ -248,18 +248,14 @@ export default function EditorFileTab({
       <TabLeadingIcon spec={leadingIcon} isActive={isActive} />
       <span className="mr-1 flex min-w-0 flex-1 items-baseline gap-1">
         {isRenaming ? (
-          <Input
+          <TabRenameInput
             ref={setRenameInputElement}
-            density="compact"
-            data-tab-rename-input="true"
             aria-label={t(
               'auto.components.tab.bar.EditorFileTab.3da7445c84',
               'Rename file {{value0}}',
               { value0: basename(file.filePath) }
             )}
             defaultValue={basename(file.filePath)}
-            className="mr-1 min-w-0 flex-1"
-            spellCheck={false}
             onPointerDown={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}

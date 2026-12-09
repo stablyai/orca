@@ -150,15 +150,23 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
     [client, onToast, pageParams]
   )
 
-  const mapTouchPoint = useCallback((locationX: number, locationY: number): BrowserPoint | null => {
-    return mapScreenToBrowserPoint(
-      locationX,
-      locationY,
-      layoutRef.current,
-      frameMetadataRef.current,
-      zoomRef.current
-    )
-  }, [])
+  const mapTouchPoint = useCallback(
+    (
+      locationX: number,
+      locationY: number,
+      options?: { clampToFrame?: boolean }
+    ): BrowserPoint | null => {
+      return mapScreenToBrowserPoint(
+        locationX,
+        locationY,
+        layoutRef.current,
+        frameMetadataRef.current,
+        zoomRef.current,
+        options
+      )
+    },
+    []
+  )
 
   // Typing is live, so a failure says so once and the caller stops typing out of place.
   const reportTypingFailure = useCallback(

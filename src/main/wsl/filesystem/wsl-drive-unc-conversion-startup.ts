@@ -39,6 +39,8 @@ export type WslDriveUncConversionStartupDeps = {
   profileId: string
   stores: readonly WslDriveUncConversionStore[]
   now?: () => Date
+  /** Before each step that may take a while: a supervised backend core reports it is not stuck. */
+  onProgress?: () => void
 }
 
 export type WslDriveUncConversionOutcome =
@@ -66,6 +68,7 @@ async function runOne(
   const { migrationId } = initial
   let record = initial
   if (record.phase === 'prepared') {
+    deps.onProgress?.()
     try {
       record = rewriteProfile(deps, record)
     } catch (error) {
@@ -85,6 +88,7 @@ async function runOne(
     if (record.rewrittenStores.includes(store.id)) {
       continue
     }
+    deps.onProgress?.()
     try {
       await store.run(worktreeIds)
     } catch (error) {
@@ -181,6 +185,7 @@ export async function runPendingWslDriveUncConversions(paths: {
   userDataPath: string
   profileUserDataPath: string
   profileId: string
+  onProgress?: () => void
 }): Promise<void> {
   if (!wslHostsGateOpen()) {
     return

@@ -12,6 +12,7 @@ import {
   removeStaleDurableWriteTempFiles,
   writeFileDurable
 } from '../../../filesystem/durable-file-write'
+import { rememberWslMovedChatRecord } from './wsl-moved-chat-record-lookup'
 import { stringifyJsonWithinByteLimit } from '../../../../shared/json-stream/node-bounded-json-stringify'
 
 export const WSL_MOVED_CHAT_RECORD_FILE = 'wsl-moved-chat-projects.json'
@@ -53,6 +54,7 @@ export async function readWslMovedChatRecord(
     raw = read.buffer.toString('utf8')
   } catch (error) {
     if (isDefinitiveAbsence(error)) {
+      rememberWslMovedChatRecord([])
       return []
     }
     console.warn('[wsl-move] Could not read the moved chats record:', error)
@@ -75,6 +77,7 @@ export async function readWslMovedChatRecord(
       }
       projects.push(project)
     }
+    rememberWslMovedChatRecord(projects)
     return projects
   } catch (error) {
     console.warn('[wsl-move] The moved chats record is unreadable:', error)
@@ -100,6 +103,12 @@ export async function writeWslMovedChatRecord(
     await removeStaleDurableWriteTempFiles(path, { minimumAgeMs: 60_000 })
   }
   await writeFileDurable(durableWriteTempPath(path), path, serialized, 0o600)
+  rememberWslMovedChatRecord(projects)
+}
+
+/** Before any runtime reader: headless sessions never run the renderer's listing that reads it. */
+export async function loadWslMovedChatRecord(userDataPath: string): Promise<void> {
+  await readWslMovedChatRecord(userDataPath)
 }
 
 export function wslMovedRecordKey(project: { kind: WslMovedProjectKind; id: string }): string {

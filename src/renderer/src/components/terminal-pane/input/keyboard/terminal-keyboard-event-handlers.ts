@@ -27,7 +27,6 @@ const MAX_OBSERVED_ENTER_KEYDOWNS_PER_CODE = 8
 
 type Runtime = ReturnType<typeof createTerminalKeyboardRuntime>
 type EventContext = KeyboardHandlersDeps & {
-  isMac: boolean
   isWindows: boolean
   shortcutPlatform: KeybindingPlatform
   resolveShortcutEvent: Runtime['resolveShortcutEvent']
@@ -51,7 +50,6 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
   const {
     tabId,
     worktreeId,
-    isMac,
     isWindows,
     shortcutPlatform,
     keyboardScopeRef,
@@ -159,7 +157,8 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
     }
 
     // Handle terminal search navigation before editable-target bypass so search-input focus still works.
-    const direction = matchSearchNavigate(e, isMac, searchOpenRef.current, searchStateRef.current)
+    const searchState = searchStateRef.current
+    const direction = matchSearchNavigate(e, shortcutPlatform, searchOpenRef.current, searchState)
     if (direction !== null) {
       if (e.repeat) {
         return
@@ -170,7 +169,7 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
       if (!pane) {
         return
       }
-      runTerminalSearchNavigation(pane, direction, searchStateRef.current)
+      runTerminalSearchNavigation(pane, direction, searchState)
       pane.terminal.focus()
       return
     }

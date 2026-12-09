@@ -10,6 +10,10 @@ import {
 import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
+import {
+  formatResetCreditsAvailableLabel,
+  type ResetCreditUnsupportedRuntime
+} from '../accounts/CodexResetCredits'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { Translate } from '@/i18n/use-translate'
@@ -294,12 +298,16 @@ export function ProviderPanel({
         time: recomputeOn([now], () => formatTimeAgo(updatedAt, t))
       })
     : t('auto.components.status.bar.tooltip.notYetUpdated', 'Not yet updated')
-  const resetCreditCount =
-    showResetCredits && p.provider === 'codex'
-      ? (p.rateLimitResetCredits?.availableCount ?? null)
-      : null
+  const rawResetCount = showResetCredits ? (p.rateLimitResetCredits?.availableCount ?? 0) : 0
+  const resetCreditCount = rawResetCount > 0 ? rawResetCount : null
+  const resetCreditUnsupported: ResetCreditUnsupportedRuntime | undefined =
+    p.provider === 'antigravity'
+      ? 'antigravity'
+      : p.usageMetadata?.readingAccount?.runtime === 'wsl'
+        ? 'wsl'
+        : undefined
   const resetCreditExpiry =
-    resetCreditCount != null
+    resetCreditCount !== null
       ? recomputeOn([now], () =>
           formatResetCreditExpiry(p.rateLimitResetCredits?.nextExpiresAt, resetCreditCount, t)
         )
@@ -320,16 +328,18 @@ export function ProviderPanel({
             {updatedAgo}
             {refreshButton}
           </div>
-          {resetCreditCount !== null && resetCreditCount !== undefined ? (
+          {resetCreditCount !== null ? (
             <div className={mutedClass}>
-              {t(
-                'auto.components.status.bar.tooltip.rateLimitResetsAvailable',
-                '{{count}} rate-limit resets available',
-                {
-                  count: resetCreditCount,
-                  defaultValue_one: '{{count}} rate-limit reset available'
-                }
-              )}
+              {resetCreditUnsupported
+                ? formatResetCreditsAvailableLabel(resetCreditCount, resetCreditUnsupported, t)
+                : t(
+                    'auto.components.status.bar.tooltip.rateLimitResetsAvailable',
+                    '{{count}} resets available',
+                    {
+                      count: resetCreditCount,
+                      defaultValue_one: '{{count}} reset available'
+                    }
+                  )}
             </div>
           ) : null}
           {resetCreditExpiry ? <div className={faintClass}>{resetCreditExpiry}</div> : null}

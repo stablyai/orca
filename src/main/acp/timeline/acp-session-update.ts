@@ -60,7 +60,9 @@ export function acpExtensionSideEvents(
     subagents: AcpSubagents
     usage: AcpContextTimeline
     threadGoal: AcpThreadGoalTimeline
-  }
+    dialect: AcpDialect
+  },
+  compacting: boolean
 ): ProviderTimelineEvent[] {
   const events: ProviderTimelineEvent[] = []
   if (extension?.backgroundTasks) {
@@ -70,7 +72,9 @@ export function acpExtensionSideEvents(
   if (extension?.subagents) {
     events.push(...context.subagents.translate(extension.subagents, join, at))
   }
-  events.push(...context.usage.update(extension?.usage, join))
+  if (extension) {
+    events.push(...context.usage.notification(extension, context.dialect, join, compacting))
+  }
   events.push(...context.threadGoal.update(extension?.threadGoal, join, at))
   return events
 }

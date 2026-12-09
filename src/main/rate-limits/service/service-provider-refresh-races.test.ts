@@ -272,6 +272,27 @@ describe('RateLimitService provider refresh races', () => {
     expect(openCodeCredentials).not.toHaveBeenCalled()
   })
 
+  it('settles a refresh queued after stop() while the aborted cycle unwinds', async () => {
+    const service = new RateLimitService()
+    const entered = Promise.withResolvers<void>()
+    const home = Promise.withResolvers<{ kind: 'skip' }>()
+    service.setCodexHomePathResolver(() => {
+      entered.resolve()
+      return home.promise
+    })
+    const pending = service.refresh()
+    await entered.promise
+    service.stop()
+    let queuedSettled = false
+    void service.refreshCursor().then(() => {
+      queuedSettled = true
+    })
+    home.resolve({ kind: 'skip' })
+    await pending
+    await vi.waitFor(() => expect(queuedSettled).toBe(true))
+    expect(fetchCursorRateLimits).not.toHaveBeenCalled()
+  })
+
   it('skips late credential revalidation for providers hidden while a sibling is pending', async () => {
     const service = new RateLimitService()
     const settings: PolicyHarnessState = { disabledTuiAgents: [] }

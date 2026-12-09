@@ -6,9 +6,11 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
-import { botFailure, botFailureEnglish } from '../../shared/bots/bot-failure-copy'
+import { BotFailureError, botFailure, botFailureEnglish } from '../../shared/bots/bot-failure-copy'
 import type { BotToolProblem, BotToolServer } from '../../shared/bot-tools'
 import { readMcpServerTomlOwnership } from '../codex/configuration/toml/config-toml-mcp-servers'
+import type { CodexAppServerRpc } from '../codex/app-server/codex-app-server-session'
+import { openWithoutRefusedCodexServers } from './bot-tools-codex-conflicts'
 
 /** A bot url server that Codex would merge into the owner's stdio server of the same name. */
 export function isTakenByCodexStdio(
@@ -49,6 +51,31 @@ export function codexBotToolsThreadConfig(
   )
 }
 
+const StartedThread = lazyZodSchema(() => z.object({ thread: z.object({ id: z.string() }) }))
+
+/**
+ * A thread in the bot folder with the bot's own servers, as its turns start one. A server Codex
+ * refuses to merge into its own of that name is left out, `onRefused` hears it, and the open retries.
+ */
+export async function codexThread(
+  rpc: Pick<CodexAppServerRpc, 'request'>,
+  cli: { folder: string },
+  tools: SessionMcpTools,
+  ownerStdioNames: ReadonlySet<string>,
+  onRefused?: (name: string) => void
+): Promise<{ threadId: string; leftOut: string[] }> {
+  const { opened, leftOut } = await openWithoutRefusedCodexServers(
+    codexBotToolsThreadConfig(tools, ownerStdioNames),
+    (config) => rpc.request('thread/start', { cwd: cli.folder, ephemeral: true, config }),
+    onRefused
+  )
+  const id = StartedThread.safeParse(opened).data?.thread.id
+  if (!id) {
+    throw new BotFailureError('toolCodexNoThread')
+  }
+  return { threadId: id, leftOut }
+}
+
 async function readCodexOwnerServers(
   codexHome: string
 ): Promise<ReturnType<typeof readMcpServerTomlOwnership>> {
@@ -77,15 +104,14 @@ export function codexTakenToolProblems(
   return Object.fromEntries(
     servers
       .filter((server) => isTakenByCodexStdio(server, ownerStdioNames))
-      .map(({ name }): [string, BotToolProblem] => [
-        name,
-        {
-          kind: 'failed',
-          detail: botFailureEnglish(botFailure('toolNameTakenByCodexStdio', { name }))
-        }
-      ])
+      .map(({ name }): [string, BotToolProblem] => [name, codexTakenToolProblem(name)])
   )
 }
+
+export const codexTakenToolProblem = (name: string): BotToolProblem => ({
+  kind: 'failed',
+  detail: botFailureEnglish(botFailure('toolNameTakenByCodexStdio', { name }))
+})
 
 const StatusList = lazyZodSchema(() =>
   z.object({

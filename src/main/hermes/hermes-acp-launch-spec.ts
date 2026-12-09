@@ -114,6 +114,12 @@ export const HERMES_LAUNCH_SPEC: AcpLaunchSpec = {
       await runAgent(['sessions', 'delete', '--yes', sessionId])
     }
   },
+  // It lists config.yaml's providers and the ones .env holds keys for; the account binding always
+  // sets HERMES_HOME to the profile the listing runs.
+  modelConfigFiles: ({ env }) => {
+    const home = env.HERMES_HOME?.trim()
+    return home ? [join(home, 'config.yaml'), join(home, '.env')] : []
+  },
   instructions: deliverHermesInstructions,
   instructionsInWorkspace: true,
   compaction: true,

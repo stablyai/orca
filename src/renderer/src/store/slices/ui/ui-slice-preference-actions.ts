@@ -43,7 +43,6 @@ import {
 import { createHostWorkspaceStatusActions } from './ui-slice-host-workspace-statuses'
 import { createUiBotPreferenceActions } from './ui-slice-bot-preference-actions'
 import { toggleCollapsedGroupSet } from './collapsed-group-toggle'
-import { getGroupByChoiceUpdate } from '../../../../../shared/workspace-view/workspace-view-options'
 import { scheduleRemoteAntigravityUsageToggleSync } from './remote-antigravity-usage-toggle-sync'
 
 /** Builds preference defaults and setters for the UI slice, leaving durable writes to the persistence layer. */
@@ -54,13 +53,10 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
     setSidebarBody: (body) => set({ sidebarBody: body }),
 
     groupBy: 'repo',
-    groupByHost: false,
-    // Why: group keys are mode-specific, so clear them on mode switch; host:<id> keys hold in every mode.
+    // Why: group keys are mode-specific, so clear collapsed state on mode switch — stale keys are meaningless and accumulate.
     setGroupBy: (g) => {
-      const choice = getGroupByChoiceUpdate(g)
-      const collapsedGroups = [...get().collapsedGroups].filter((key) => key.startsWith('host:'))
-      window.api.ui.set({ ...choice, collapsedGroups }).catch(console.error)
-      set({ ...choice, collapsedGroups: new Set(collapsedGroups) })
+      window.api.ui.set({ groupBy: g, collapsedGroups: [] }).catch(console.error)
+      set({ groupBy: g, collapsedGroups: new Set<string>() })
     },
 
     sortBy: 'recent',

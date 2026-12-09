@@ -1,10 +1,6 @@
 import { app, clipboard, dialog, type BrowserWindow } from 'electron'
 import { isRoutedOrcaDeepLink } from './startup/open-routing/orca-deep-link-url'
-import { findOrcaBillingReturnLink, ORCA_BILLING_RETURN_CHANNEL } from '../shared/orca-billing'
-import {
-  findOrcaCloudSetupReturnLink,
-  ORCA_CLOUD_SETUP_RETURN_CHANNEL
-} from '../shared/orca-cloud-setup-link'
+import { forwardOrcaCloudReturnLinks } from './startup/open-routing/orca-cloud-return-links'
 import { createMacAppActivationHandler } from './window/activation/macos-app-activation'
 import {
   isBackgroundLaunch,
@@ -23,7 +19,10 @@ import { mainProcessState as state } from './startup/main-process-state'
 import { runMainProcessPreflight } from './startup/main-process-preflight'
 import { runWslHolderUninstallPreflight } from './startup/uninstall/wsl-holder-uninstall-preflight'
 import { runAgentHooksUninstallPreflight } from './startup/uninstall/agent-hooks-uninstall-preflight'
-import { runMainCompileCacheGenerationPreflight } from './startup/main-compile-cache'
+import {
+  runMainCompileCacheGenerationPreflight,
+  scheduleMacMainCompileCachePrune
+} from './startup/main-compile-cache'
 import { enableLinearRegexpFallback } from './startup/chromium-policy/linear-regexp-fallback'
 import { ensureWindowsRendererRuntimeFiles } from './startup/windows-startup/windows-renderer-runtime-files'
 import { registerMainProcessIpcHandlers } from './startup/main-process-ipc-bootstrap'
@@ -123,16 +122,7 @@ function requestDesktopActivation(argv: readonly string[] = []): void {
     state.mainWindow?.webContents.send('ui:openCloudWorkspaceLink', link)
   })
   state.osOpenedDocuments.capture(argv, publishOsOpenedDocuments)
-  // Back from Stripe Checkout or the Portal: focus Orca and let the open billing view re-read.
-  const billingReturn = findOrcaBillingReturnLink(argv)
-  if (billingReturn) {
-    state.mainWindow?.webContents.send(ORCA_BILLING_RETURN_CHANNEL, billingReturn)
-  }
-  // Back from the one-trip setup: focus Orca and let the tracker re-read the session now.
-  const setupReturn = findOrcaCloudSetupReturnLink(argv)
-  if (setupReturn) {
-    state.mainWindow?.webContents.send(ORCA_CLOUD_SETUP_RETURN_CHANNEL, setupReturn)
-  }
+  forwardOrcaCloudReturnLinks(argv, state.mainWindow)
   // Duplicate serve launches must not activate a desktop on a headless server (#11935).
   if (!shouldActivateDesktopForSecondInstance(argv)) {
     return
@@ -198,6 +188,7 @@ const preflightReady =
 // Skip userData writes after losing the single-instance lock.
 if (preflightReady) {
   enableLinearRegexpFallback()
+  scheduleMacMainCompileCachePrune()
   void leaseAppImageGenerationForCurrentProcess()
   // Before any gate check: saved WSL work keeps a closed gate serving it.
   const wslHostsGateReady = configureWslHostsGateFromDisk(app.getPath('userData'), app.getVersion())

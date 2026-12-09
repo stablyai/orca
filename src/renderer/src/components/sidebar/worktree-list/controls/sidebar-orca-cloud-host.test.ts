@@ -57,6 +57,7 @@ function groupedByHost() {
     sortBy: 'smart',
     worktrees,
     repoMap,
+    repos: [repo, cloudA, cloudB],
     repoOfWorktree: createHostScopedRepoOf([repo, cloudA, cloudB], repoMap),
     prGroupOf: () => 'in-progress',
     workspaceStatuses: cloneDefaultWorkspaceStatuses(),
@@ -82,11 +83,11 @@ function groupedByHost() {
     rows,
     hostOptions: hosts,
     workspaceHostScope: 'all',
-    // Group by Host with every host checked: the view that draws host headers.
+    // The Hosts filter with every host checked: the view that draws host headers.
     visibleWorkspaceHostIds: everyHost,
     defaultHostId: 'local',
     localHostLabel: localLabel(),
-    groupByHost: true
+    preferProjectGrouping: true
   })
 }
 
@@ -100,11 +101,10 @@ describe('Orca Cloud is one host', () => {
     // Never one sandbox's state.
     expect(cloud?.vmState).toBeUndefined()
     expect(cloud?.detail).toBe('1 running · 1 asleep')
-    // Both sandboxes' workspaces sit under the one Orca Cloud header (Group by Host draws no
-    // project headers inside a host section).
+    // One project header under Orca Cloud, holding both sandboxes' workspaces.
     const cloudIndex = rows.indexOf(cloud!)
     const underCloud = rows.slice(cloudIndex + 1)
-    expect(underCloud.filter((row) => row.type === 'header')).toHaveLength(0)
+    expect(underCloud.filter((row) => row.type === 'header')).toHaveLength(1)
     expect(
       underCloud.flatMap((row) => (row.type === 'item' ? [row.worktree.id] : [])).sort()
     ).toEqual(['wt-a', 'wt-b'])

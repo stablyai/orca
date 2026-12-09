@@ -127,6 +127,7 @@ export async function backfillManagedCodexSessionsIntoSystemHome(
     linkedFiles: 0,
     copiedFiles: 0,
     skippedExistingFiles: 0,
+    skippedArchivedFiles: 0,
     skippedUnexpectedFiles: 0,
     skippedSymlinkFiles: 0,
     skippedUnsupportedFilesystemFiles: 0,
@@ -217,14 +218,14 @@ async function backfillOneManagedSessionFile(
   }
   const relativePath = relative(paths.managedSessionsRoot, managedSessionFilePath)
   const systemSessionFilePath = join(paths.systemSessionsRoot, relativePath)
-  const existingTargetStat = await readCodexSessionTargetStat(systemSessionFilePath)
-  if (existingTargetStat) {
-    await auditPass.recordExisting(
+  if (
+    await auditPass.probeTargetOrSkip(
       summary,
+      paths.systemSessionsRoot,
       managedSessionFilePath,
-      systemSessionFilePath,
-      existingTargetStat
+      systemSessionFilePath
     )
+  ) {
     return
   }
 

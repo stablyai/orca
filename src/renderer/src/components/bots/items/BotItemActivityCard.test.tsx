@@ -61,3 +61,37 @@ it("shows Orca's own status move as a plain row, not an avatar card", () => {
   expect(screen.getByText('Orca').parentElement?.textContent).toBe('Orca moved this to Waiting')
   expect(container.querySelector('[data-item-activity-card]')).toBeNull()
 })
+
+it('says "No comments yet." only while the timeline has no rows', () => {
+  const item = makeTestBotItem(1, {
+    owner: { botId: fixtureCos.id, name: fixtureCos.name },
+    status: 'working',
+    links: [
+      {
+        kind: 'dispatch',
+        ref: 'ctx_1',
+        latest: null,
+        title: 'Trim the checklist',
+        state: 'working',
+        host: null,
+        startedAt: 2,
+        settledAt: null,
+        report: null,
+        pr: null
+      }
+    ]
+  })
+  const made: BotItemEvent = { id: 'm1', kind: 'made', actor: agent, data: {}, at: 1 }
+  const { rerender } = render(
+    <TooltipProvider>
+      <BotItemActivityList bot={fixtureCos} item={item} events={[made]} />
+    </TooltipProvider>
+  )
+  expect(screen.queryByText('No comments yet.')).toBeNull()
+  rerender(
+    <TooltipProvider>
+      <BotItemActivityList bot={fixtureCos} item={{ ...item, links: [] }} events={[]} />
+    </TooltipProvider>
+  )
+  expect(screen.getByText('No comments yet.')).toBeTruthy()
+})

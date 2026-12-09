@@ -176,6 +176,11 @@ export class BotToolRelay {
         throw new RelayRefusal(405, 'Method not allowed.')
       }
       const grant = await this.kept.bearer(req)
+      // The agent may hang up while a front is served; its close already fired, so a call admitted
+      // now would hold its front slot forever and still run.
+      if (res.closed) {
+        return
+      }
       if (!grant) {
         throw new RelayRefusal(401, 'This tool needs the bot’s Orca token.')
       }

@@ -148,11 +148,16 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'bot list': async ({ client, json }) => {
+    const callerTerminalHandle = process.env.ORCA_TERMINAL_HANDLE?.trim() || undefined
     const result = await client.call<{
       bots: BotRosterEntry[]
       unreachable?: { name: string }[]
       clients?: BotRosterClient[]
-    }>('bots.roster', { ...callerChat(), allComputers: true })
+    }>('bots.roster', {
+      ...callerChat(),
+      ...(callerTerminalHandle ? { callerTerminalHandle } : {}),
+      allComputers: true
+    })
     printResult(result, json, (value) => {
       const unreachable = (value.unreachable ?? []).map((server) =>
         formatUnreachableBotServer(server.name)

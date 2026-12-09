@@ -13,6 +13,8 @@ import {
   botItemPendingCommentText,
   createBotItemPendingCommentsHook
 } from '../../../../src/shared/bots/bot-item-pending-comments'
+import type { Bot } from '../../../../src/shared/bot-types'
+import { botSharePersonName } from '../../../../src/shared/bots/bot-home-of'
 import type { BotItemEvent } from '../../../../src/shared/bots/bot-items'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -31,7 +33,8 @@ export function usePhoneBotItemPendingComments({
   hostName,
   showToast,
   draftKey,
-  refresh
+  refresh,
+  shareViewer
 }: {
   client: RpcClient | null
   /** One item on one host. */
@@ -44,6 +47,7 @@ export function usePhoneBotItemPendingComments({
   draftKey: string
   /** Re-reads the item once the host refuses a reply to a replaced question. */
   refresh: () => void
+  shareViewer?: Bot['shareViewer']
 }) {
   const t = useMobileTranslation()
   const requestIds = useRouteCapability(BOTS_ITEM_COMMENT_REQUEST_ID_RUNTIME_CAPABILITY)
@@ -51,6 +55,12 @@ export function usePhoneBotItemPendingComments({
   const questionIds = useRouteCapability(BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY)
   const plain = useRouteCapability(BOTS_ITEM_COMMENT_PLAIN_RUNTIME_CAPABILITY)
   const skipped = useRouteCapability(BOTS_ITEM_COMMENT_SKIPPED_RUNTIME_CAPABILITY)
+  const person = shareViewer
+    ? {
+        accountId: shareViewer.accountId,
+        name: botSharePersonName({ shareViewer }, shareViewer.accountId)
+      }
+    : undefined
   return usePendingComments(key, events, {
     post: async (entry) => {
       const outcome = client
@@ -89,6 +99,7 @@ export function usePhoneBotItemPendingComments({
     questionIds,
     plain,
     skills,
-    skipped
+    skipped,
+    ...(person ? { person } : {})
   })
 }

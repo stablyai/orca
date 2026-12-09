@@ -7,7 +7,7 @@ import type {
   NewExternalWorktreesInboxCandidate,
   PendingCreationRef,
   SidebarPRGroupReader,
-  SectionGroupBy
+  WorktreeGroupBy
 } from '../row-types'
 import type { RenderableFolderWorkspace } from '../folders/folder-workspace-lanes'
 import {
@@ -27,7 +27,7 @@ export type SidebarOccurrenceSection = WorktreeOccurrenceSection<Worktree> & {
 }
 
 export function buildSidebarOccurrenceSections(args: {
-  groupBy: SectionGroupBy
+  groupBy: WorktreeGroupBy
   sortBy: WorkspaceSortBy
   pinned: readonly Worktree[]
   natural: readonly Worktree[]

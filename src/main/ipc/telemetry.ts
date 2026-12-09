@@ -57,6 +57,7 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'wsl_move',
   'wsl_move_orchestrator',
   'wsl_move_undo',
+  'wsl_move_host_health',
   'wsl_usage_snapshot'
 ])
 

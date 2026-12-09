@@ -1,0 +1,101 @@
+/**
+ * Keeps each drive letter's saved answer true without opening the drive: the classifier reads the
+ * registry and the connection list, never the share, so a stopped distro stays stopped.
+ */
+import { getCachedWslDistros } from '../discovery/distro-catalog'
+import { peekWslInstallation, readWslInstallation } from '../discovery/wsl-installation'
+import { classifyDriveLetters, driveLetterClassifiedAt } from './drive-letter-kinds'
+import { wslMappedDriveLastKnownShare } from './wsl-mapped-drive-last-known'
+
+// A drive remapped after this long is noticed by the next gate that reads a path on it.
+const REVERIFY_MAX_AGE_MS = 5 * 60_000
+const DRIVE_PATH = /^([A-Za-z]):(?:[\\/]|$)/
+const rechecking = new Set<string>()
+let dueLetters: string[] = []
+
+/** No WSL here, or it has no distros (cached reads only): no drive can map into one. */
+function noWslDistros(installation = peekWslInstallation()): boolean {
+  return installation === 'absent' || getCachedWslDistros()?.length === 0
+}
+
+function classifyLetters(letters: readonly string[]): Promise<void> {
+  return classifyDriveLetters(letters, undefined, REVERIFY_MAX_AGE_MS).then(
+    () => undefined,
+    () => undefined
+  )
+}
+
+/** The letter of a drive-letter path; null for C:, the system drive, which the classifier never asks. */
+function letterOf(path: string): string | null {
+  const letter = DRIVE_PATH.exec(path)?.[1]?.toUpperCase() ?? null
+  return letter === 'C' ? null : letter
+}
+
+/** Re-reads where `path`'s drive letter maps when its last classification is older than a few minutes. */
+export async function reverifyWslMappedDrive(path: string): Promise<void> {
+  const letter = process.platform === 'win32' ? letterOf(path) : null
+  if (letter) {
+    await classifyDriveLetters([letter], undefined, REVERIFY_MAX_AGE_MS).catch(() => [])
+  }
+}
+
+/**
+ * A gate read a path on a drive saved as outside WSL (or never classified): recheck it in the
+ * background past the max age, so a drive remapped into WSL is gated without a relaunch. Letters
+ * due in the same turn share one classifier run.
+ */
+export function recheckWslMappedDriveInBackground(
+  path: string,
+  now: number = Date.now(),
+  reverify: (letters: readonly string[]) => Promise<void> = classifyLetters
+): void {
+  const letter = process.platform === 'win32' ? letterOf(path) : null
+  const at = letter ? driveLetterClassifiedAt(letter) : undefined
+  if (
+    !letter ||
+    rechecking.has(letter) ||
+    (at !== undefined && now - at < REVERIFY_MAX_AGE_MS) ||
+    noWslDistros()
+  ) {
+    return
+  }
+  rechecking.add(letter)
+  dueLetters.push(letter)
+  if (dueLetters.length > 1) {
+    return
+  }
+  queueMicrotask(() => {
+    const letters = dueLetters
+    dueLetters = []
+    void reverify(letters).finally(() => letters.forEach((due) => rechecking.delete(due)))
+  })
+}
+
+/**
+ * Launch: a project or folder's letter with no saved answer, or one whose last lookup failed, is
+ * classified before any scan can read it, since the gates only know a drive maps into WSL from
+ * that answer. Every other letter (answered ones, and those only worktree records or terminal tabs
+ * name) is classified in the same run without waiting (a drive remapped while Orca was closed).
+ */
+export async function classifyProjectDriveLetters(
+  projectPaths: readonly string[],
+  otherPaths: readonly string[] = []
+): Promise<void> {
+  if (process.platform !== 'win32') {
+    return
+  }
+  const lettersOf = (paths: readonly string[]): string[] =>
+    paths.map(letterOf).filter((letter) => letter !== null)
+  const letters = [...new Set([...lettersOf(projectPaths), ...lettersOf(otherPaths)])]
+  if (letters.length === 0 || noWslDistros(await readWslInstallation())) {
+    return
+  }
+  const run = classifyLetters(letters)
+  const unsettled = (letter: string): boolean => {
+    const known = wslMappedDriveLastKnownShare(letter)
+    return !known || known.lookup === 'failed'
+  }
+  if (lettersOf(projectPaths).some(unsettled)) {
+    await run
+  }
+}

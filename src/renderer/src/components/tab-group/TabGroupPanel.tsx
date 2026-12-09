@@ -3,7 +3,12 @@ import { useDroppable } from '@dnd-kit/core'
 import { useAppStore } from '../../store/index'
 import type { AppState } from '../../store/types'
 import { TabGroupHeaderStrip } from './panel/TabGroupHeaderStrip'
-import { tabGroupPaneFrameAttributes } from './panel/tab-group-frame'
+import {
+  ALL_OUTER_EDGES,
+  tabGroupOuterEdgeAttributes,
+  tabGroupPaneFrameAttributes,
+  type TabGroupEdgeTouch
+} from './panel/tab-group-frame'
 import { getTabPaneBodyDroppableId } from './drag/useTabDragSplit'
 import type { HoveredTabInsertion } from './drag/tab-insertion'
 import { tabGroupBodyAnchorName } from './retained-pane/tab-group-body-anchor'
@@ -112,6 +117,8 @@ export default function TabGroupPanel({
   isFocused,
   hasSplitGroups,
   isTopEdge = true,
+  isShellTopStrip = false,
+  outerEdges = ALL_OUTER_EDGES,
   markdownAnnotationsEnabled = true,
   reservedRightWidth,
   reserveClosedExplorerToggleSpace,
@@ -125,6 +132,8 @@ export default function TabGroupPanel({
   isFocused: boolean
   hasSplitGroups: boolean
   isTopEdge?: boolean
+  isShellTopStrip?: boolean
+  outerEdges?: TabGroupEdgeTouch
   /** Off for scratch workspaces (the floating panel) whose markdown is not a review surface. */
   markdownAnnotationsEnabled?: boolean
   reservedRightWidth?: number
@@ -229,6 +238,7 @@ export default function TabGroupPanel({
           isFocused={isFocused}
           hasSplitGroups={hasSplitGroups}
           isTopEdge={isTopEdge}
+          isShellTopStrip={isShellTopStrip}
           reservedRightWidth={reservedRightWidth}
           reserveClosedExplorerToggleSpace={reserveClosedExplorerToggleSpace}
           reserveCollapsedSidebarHeaderSpace={reserveCollapsedSidebarHeaderSpace}
@@ -244,17 +254,26 @@ export default function TabGroupPanel({
       {/* Under the tab row, above the panes; once per workspace, in the top-left group
           whatever has focus, so it never moves between splits. */}
       {reserveCollapsedSidebarHeaderSpace ? <CloudGitSetupStrip worktreeId={worktreeId} /> : null}
-      {bot?.paused ? <BotPausedBanner bot={bot} /> : null}
+      {bot?.paused ? (
+        <BotPausedBanner
+          bot={bot}
+          {...tabGroupOuterEdgeAttributes(outerEdges, isTopEdge && !isShellTopStrip)}
+        />
+      ) : null}
       <div
         ref={setBodyRef}
         data-tab-group-body-id={groupId}
+        {...tabGroupOuterEdgeAttributes(
+          outerEdges,
+          (isTopEdge && !isShellTopStrip) || Boolean(bot?.paused)
+        )}
         data-translucent-tab-body={
           activeTabContentType === 'terminal' || (activeTabIsStructured && backdropActive)
             ? ''
             : undefined
         }
         data-worktree-id={worktreeId}
-        className="relative flex-1 min-h-0 overflow-hidden"
+        className="relative isolate flex-1 min-h-0 overflow-hidden"
         style={bodyAnchorStyle}
       >
         {/* Why: the empty anchor places the agent-sessions tip in terminal-area content. */}

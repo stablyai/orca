@@ -12,14 +12,19 @@ import {
 import { watchedDirectoryDeletionCheck } from '../../../../../shared/file-watch/windows-deleted-directory-watch'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 
+import {
+  CANARY_STALL_BACKOFF_INITIAL_MS,
+  CANARY_STALL_BACKOFF_MAX_MS
+} from './parcel-watcher-delivery-health'
+
+export { CANARY_STALL_BACKOFF_INITIAL_MS, CANARY_STALL_BACKOFF_MAX_MS }
+
 const CANARY_INTERVAL_MS = 10_000
 const CANARY_EVENT_TIMEOUT_MS = 5_000
 const CANARY_MAX_MISSES = 2
 const CANARY_NEXT_PROBE_DELAY_MS = CANARY_INTERVAL_MS - CANARY_EVENT_TIMEOUT_MS
 const INDEPENDENT_PROBE_WINDOW_MS = 5_000
 const INDEPENDENT_PROBE_WRITE_INTERVAL_MS = 1_000
-export const CANARY_STALL_BACKOFF_INITIAL_MS = 30_000
-export const CANARY_STALL_BACKOFF_MAX_MS = 5 * 60_000
 // Even an apparent OS stall may hide a deadlock; bound it with a crash-fuse-limited restart.
 export const CANARY_STALL_RESTART_AFTER_MS = 15 * 60_000
 

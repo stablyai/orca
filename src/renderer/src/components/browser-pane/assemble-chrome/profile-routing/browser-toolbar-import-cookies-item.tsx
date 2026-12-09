@@ -29,19 +29,15 @@ export type BrowserToolbarImportCookiesProps = {
 
 const keepFocusOffMenuTrigger = (): void => {}
 
-/** Import Cookies… sits at the top of the ⋯ menu: without logins the browser is of little use. */
+/** Import browser data… sits at the top of the ⋯ menu: without logins the browser is of little use. */
 export function BrowserToolbarImportCookiesItem({
   effectiveProfileId,
   browserSessionImportState,
-  onFetchDetectedBrowsers,
   onPickerOpenChange,
   deferUntilClose
 }: Pick<
   BrowserToolbarImportCookiesProps,
-  | 'effectiveProfileId'
-  | 'browserSessionImportState'
-  | 'onFetchDetectedBrowsers'
-  | 'onPickerOpenChange'
+  'effectiveProfileId' | 'browserSessionImportState' | 'onPickerOpenChange'
 > & {
   deferUntilClose: (action: () => void) => void
 }): React.JSX.Element {
@@ -54,15 +50,13 @@ export function BrowserToolbarImportCookiesItem({
       }
       data-contextual-tour-target="browser-import-cookies-control"
       onSelect={() => {
-        // Defer macOS app-data profile probes until the user opens Import.
-        onFetchDetectedBrowsers()
-        // The picker opens now and takes focus; returning it to ⋯ as the menu closes would dismiss it.
+        // The dialog opens now and takes focus; returning it to ⋯ as the menu closes would dismiss it.
         deferUntilClose(keepFocusOffMenuTrigger)
         onPickerOpenChange(true)
       }}
     >
       <Import className="size-3.5" />
-      {t('browser.cookieImport.picker.menuItem', 'Import Cookies…')}
+      {t('browser.import.menuItem', 'Import browser data…')}
     </DropdownMenuItem>
   )
 }

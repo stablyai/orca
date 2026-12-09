@@ -37,6 +37,9 @@ export const WSL_MOVE_CUTOVER_PHASES = [
 
 export type WslMoveCutoverPhase = (typeof WSL_MOVE_CUTOVER_PHASES)[number]
 
+/** Who started a move: the orchestrator on its own, or the user. */
+export type WslMoveInitiator = 'auto' | 'user'
+
 // Accept newer optional fields without making journals unreadable.
 const WslMoveCutoverSchema = lazyZodSchema(() =>
   z.object({
@@ -103,6 +106,8 @@ const WslMoveCutoverSchema = lazyZodSchema(() =>
     // Drive letters mapped into the distro when the move was planned; every recovery reads these,
     // never the drive. Strict: a malformed list fails closed.
     mappedDrives: WslMappedDrivesSchema.optional(),
+    // Kept for telemetry on a later undo or host failure. Lenient: an unknown value reads as absent.
+    initiator: z.enum(['auto', 'user']).optional().catch(undefined),
     manifest: z.unknown()
   })
 )

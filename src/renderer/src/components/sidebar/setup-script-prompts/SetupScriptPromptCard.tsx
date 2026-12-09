@@ -28,6 +28,7 @@ import {
 } from './setup-script-prompt-render-state'
 import { useSetupScriptPromptRevalidation } from './useSetupScriptPromptRevalidation'
 import { useSetupScriptPromptInspection } from './useSetupScriptPromptInspection'
+import { invalidateCachedSetupScriptPromptState } from './setup-script-prompt-inspection-cache'
 import { useRenderedSetupScriptPromptState } from './useRenderedSetupScriptPromptState'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -254,6 +255,7 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
                 editedBeforeSave
               })
             )
+            invalidateCachedSetupScriptPromptState(importedRepoHostIdentity)
             if (actionPrefix === 'save_detected_setup') {
               if (mountedRef.current) {
                 setPromptState((current) =>

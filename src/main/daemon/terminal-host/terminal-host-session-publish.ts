@@ -206,7 +206,7 @@ export async function spawnAndPublishSession(
   }
   if (startupCommandWritten && opts.command) {
     staging.current = stageStartupCommand({
-      command: opts.command,
+      command: subprocess.startupCommand ?? opts.command,
       shellPath: subprocess.shellPath,
       orcaBuiltLine: opts.launchAgent !== undefined
     })

@@ -10,6 +10,7 @@ import { countSubagentTranscripts } from '../scanners/claude/session-scanner-sub
 import { countOmpSubagentTranscripts } from '../scanners/omp/session-scanner-omp-subagent-transcripts'
 import { fileVersionStamp, type SessionFileCandidate } from '../session-scanner-types'
 import { resumableStateFactoryFor } from './session-resume-state-factories'
+import { persistResumePoint, restoreResumePoint } from './session-resume-points'
 import { refreshCachedCodexTitle } from '../scanners/codex/session-scanner-codex-cached-title'
 import {
   getSessionParseCacheEntry,
@@ -167,10 +168,14 @@ async function parseCachedInLane(
   }
   const stateFactory = resumableStateFactoryFor(candidate)
   if (stateFactory) {
+    const cachedResume = entry?.platform === platform ? entry.resume : null
     const read = await readResumableTranscript({
       candidate,
       platform,
-      resume: entry?.platform === platform ? entry.resume : null,
+      // A restarted scanner has no in-memory fold; a forced whole read must not resume one.
+      resume:
+        cachedResume ??
+        (forceWholeRead ? null : await restoreResumePoint(candidate, key, entry, signal)),
       stateFactory,
       stats,
       signal,
@@ -188,6 +193,7 @@ async function parseCachedInLane(
       foldSession: read.session,
       resume: read.resume
     })
+    await persistResumePoint(candidate, key, read.resume, signal)
     return enriched.session
   }
 

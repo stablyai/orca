@@ -31,6 +31,8 @@ type PluginDeclarativePanelProps = {
   frameKey: string
   sessionToken: string | null
   onUnresponsive: () => void
+  /** The hidden guest went away (crashed, closed) under an unchanged document. */
+  onGuestGone: () => void
   /** Dev folder: saves swap the guest under this panel, keeping its last tree and memory atoms. */
   hotReload?: boolean
 }
@@ -54,6 +56,7 @@ export function PluginDeclarativePanel({
   frameKey,
   sessionToken,
   onUnresponsive,
+  onGuestGone,
   hotReload = false
 }: PluginDeclarativePanelProps): React.JSX.Element {
   const frameRef = useRef<PluginFrameElement | null>(null)
@@ -135,7 +138,8 @@ export function PluginDeclarativePanel({
     declarative: channel,
     consumeHostActivation: consumePress,
     trackHostCall,
-    onUnresponsive
+    onUnresponsive,
+    onGuestGone
   })
   // A click on Orca's own Link (or a Markdown link): no frame-activation check, but its control
   // must have settled, and main keeps the URL allowlist and rate limit.

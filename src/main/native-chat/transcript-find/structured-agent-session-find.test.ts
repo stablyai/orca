@@ -1,5 +1,4 @@
 import { afterEach, expect, it } from 'vitest'
-import { findTextMatchRanges } from '../../../shared/text-search/text-match-ranges'
 import { findInStructuredAgentSession } from './structured-agent-session-find'
 import { findJournal } from './structured-agent-session-find.test-fixture'
 
@@ -73,14 +72,18 @@ it('finds old matches past 64 MiB of prose with the reader reply limit enforced'
   expect(journal.countReads).toEqual(['m2', 'm2'])
 }, 120_000)
 
-it('uses the same per-character sigma folding as DOM Find', async () => {
+it('counts equivalent quote and sigma forms across journal rows', async () => {
   journal = findJournal()
-  journal.say(1, 'user', 'ΟΣ')
-  const find = (query: string) => findInStructuredAgentSession(journal.reads, 'sigma', { query })
-  expect((await find('Σ')).totalMatches).toBe(1)
-  expect((await find('ς')).totalMatches).toBe(0)
-  expect(findTextMatchRanges('ΟΣ', 'Σ')).toEqual([{ start: 1, end: 2 }])
-  expect(findTextMatchRanges('ΟΣ', 'ς')).toEqual([])
+  journal.say(1, 'user', '“ΟΣ” and it’s')
+  journal.say(2, 'assistant', `"οσ" and it's`)
+  const find = (query: string, foldSearchVariants?: true) =>
+    findInStructuredAgentSession(journal.reads, 'unicode', { query, foldSearchVariants })
+  expect((await find('"ος"', true)).totalMatches).toBe(2)
+  expect((await find('“οσ”', true)).totalMatches).toBe(2)
+  expect((await find("it's", true)).totalMatches).toBe(2)
+  expect((await find('it’s', true)).totalMatches).toBe(2)
+  // An older client highlights without these folds, so its counts must not use them.
+  expect((await find("it's")).totalMatches).toBe(1)
 })
 
 it('cancels a first-hit scan during a single oversized row', async () => {

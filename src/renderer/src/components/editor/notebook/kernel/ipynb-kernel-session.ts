@@ -184,10 +184,17 @@ export function selectEnvironment(filePath: string, environment: PythonEnvironme
 }
 
 export function interruptKernel(filePath: string): void {
-  const key = runningCellKey(getSession(filePath))
   void window.api.notebook.interrupt({ filePath })
+  const session = getSession(filePath)
+  const key = runningCellKey(session)
+  if (key === null) {
+    return
+  }
+  // A rerun of the same cell reuses its key, so match the execution by its start time.
+  const { startedAt } = session.runs[key]
   setTimeout(() => {
-    if (key !== null && runningCellKey(getSession(filePath)) === key) {
+    const run = getSession(filePath).runs[key]
+    if (run?.startedAt === startedAt && run.finishedAt === null) {
       updateSession(filePath, () => ({ interruptStalled: true }))
     }
   }, INTERRUPT_STALL_MS)

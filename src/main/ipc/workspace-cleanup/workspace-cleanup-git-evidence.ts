@@ -243,8 +243,10 @@ async function readRefGitEvidence(
   coordinatorBranch: string | null | undefined
 ): Promise<WorkspaceCleanupRefGitEvidence> {
   const missingCheckout = local.missingCheckout === true
+  const effectiveWorktree =
+    local.branch !== undefined ? { ...worktree, branch: local.branch } : worktree
   const merge = await readWorkspaceCleanupMergeEvidence(
-    worktree,
+    effectiveWorktree,
     repo,
     prCache,
     repoRefs,

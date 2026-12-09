@@ -2,7 +2,7 @@ import { runProcess } from '@orca/process-host'
 import { latchWslNotInstalled } from '@orca/process-host/wsl-not-installed-latch'
 import type { ProcessResult, ProcessSpec } from '@orca/process-host/process-spec'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
-import { resolveWslInteropSpawnCwd } from '../execution/wsl-interop-spawn-directory'
+import { resolveWslInteropSpawnCwdAsync } from '../execution/wsl-interop-spawn-directory'
 import { loadWindowsNativeRegistry } from '../../windows/windows-native-registry'
 
 // Why: Windows 11 24H2's inbox wsl.exe launches the installer on any invocation.
@@ -44,12 +44,13 @@ let installation: WslInstallation | null = null
 let installationProbe: Promise<WslInstallation> | null = null
 let unknownUntilMs = 0
 
-function serviceQuerySpec(name: string): ProcessSpec {
+// Async cwd: a launch-time probe must not stat the system directory on the main thread.
+async function serviceQuerySpec(name: string): Promise<ProcessSpec> {
   return {
     program: windowsSystem32Binary('sc.exe'),
     args: ['query', name],
     timeoutMs: SERVICE_QUERY_TIMEOUT_MS,
-    cwd: resolveWslInteropSpawnCwd()
+    cwd: await resolveWslInteropSpawnCwdAsync()
   }
 }
 
@@ -90,7 +91,7 @@ async function queryServices(): Promise<WslInstallation> {
   const results: WslInstallation[] = []
   for (const name of WSL_SERVICE_NAMES) {
     try {
-      results.push(classifyServiceQuery(await runProcess(serviceQuerySpec(name))))
+      results.push(classifyServiceQuery(await runProcess(await serviceQuerySpec(name))))
     } catch {
       results.push('unknown')
       break

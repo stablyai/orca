@@ -75,6 +75,8 @@ export type UiWindowApi = {
     callback: (payload: RichMarkdownContextMenuCommandPayload) => void
   ) => () => void
   onFullscreenChanged: (callback: (isFullScreen: boolean) => void) => () => void
+  /** Fires when the user starts dragging the window (macOS/Windows). */
+  onWindowWillMove?: (callback: () => void) => () => void
   minimize: () => void
   maximize: () => void
   isMaximized: () => Promise<boolean>

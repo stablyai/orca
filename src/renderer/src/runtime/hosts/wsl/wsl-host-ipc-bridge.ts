@@ -54,10 +54,15 @@ export function registerWslHostIpcBridge(unsubs: (() => void)[]): void {
     return
   }
   const apply = (status: WslHostStatus): void => useAppStore.getState().applyWslHostStatus(status)
-  const applyCapability = ({ serverFiles, acceptsNewWork }: WslHostCapability): void => {
+  const applyCapability = ({
+    serverFiles,
+    acceptsNewWork,
+    autoMovesBridgeProjects
+  }: WslHostCapability): void => {
     const state = useAppStore.getState()
     state.setWslHostServerFiles(serverFiles)
     state.setWslHostsAcceptNewWork(acceptsNewWork !== false)
+    state.setWslMoveAutoMovesBridgeProjects(autoMovesBridgeProjects === true)
   }
   // A preload from before the capability call leaves it unknown, which the UI treats as present.
   if (typeof api.getCapability === 'function') {

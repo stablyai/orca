@@ -96,6 +96,18 @@ it('keeps the account in every continuation command', () => {
       nextOffset: 16000
     })
   ).toContain('More: orca drive read file-1 --offset 16000 --account ada@acme.dev')
+  expect(
+    formatDriveRead({
+      account: 'ada@acme.dev',
+      file,
+      ref: 'https://drive.google.com/file/d/file-1/view?resourcekey=0-key',
+      source: 'plain text',
+      text: 'Body',
+      nextOffset: 16000
+    })
+  ).toContain(
+    'More: orca drive read "https://drive.google.com/file/d/file-1/view?resourcekey=0-key" --offset 16000'
+  )
   expect(formatDocsRead({ ...view, openComments: 1, nextOffset: 16000 })).toContain(
     `More: orca docs read ${view.id} --offset 16000 --account ada@acme.dev`
   )
