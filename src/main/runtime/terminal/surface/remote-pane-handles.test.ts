@@ -15,6 +15,7 @@ import { PaneStartStatuses } from './pane-start-statuses'
 import {
   projectRemoteWorkspaceLayout,
   RemoteShownLayouts,
+  verifyRemoteShownAgainstFullRecompute,
   type RemotePaneHandleResolution
 } from './remote-pane-handles'
 import { WorkspaceLayoutStream } from './workspace-layout-stream'
@@ -355,7 +356,12 @@ describe('WorkspaceLayoutStream.subscribeRemote + full-recompute oracle', () => 
       const shownMap = new Map([...foldedLocal].map(([key, layout]) => [key, { layout }]))
       directCache.syncFromShown(shownMap, resolveHandle)
       expect(() =>
-        directCache.verifyAgainstFullRecompute(shownMap, resolveHandle, 'final')
+        verifyRemoteShownAgainstFullRecompute(
+          directCache.readEntries(),
+          shownMap,
+          resolveHandle,
+          'final'
+        )
       ).not.toThrow()
 
       remoteSub.unsubscribe()

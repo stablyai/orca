@@ -19,12 +19,12 @@ import {
   freshStreamLayouts,
   reconcileWorkspaceLayoutStream
 } from './workspace-layout-stream-reconcile'
+import { isLayoutCacheOracleError } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import {
   addDirtyPartition,
   createStreamFailureLogger,
   LayoutStoreWatcher,
-  notifyStreamListeners,
-  shouldRethrowLayoutOracleError
+  notifyStreamListeners
 } from './workspace-layout-stream-hydration'
 import {
   WorkspaceLayoutProjection,
@@ -181,17 +181,14 @@ export class WorkspaceLayoutStream {
   }
 
   /** Mark cached workspace-to-host routing dirty after non-catalog changes (terminal registration, listing refresh). */
-  invalidateRoutes(keys?: Iterable<string>): void {
-    this.projection.invalidateRoutes(keys)
-  }
+  invalidateRoutes = (keys?: Iterable<string>): void => this.projection.invalidateRoutes(keys)
 
   /** `ref` is the terminal whose title changed or the pane key whose start facts did. */
   markLiveTitlesDirty(ref: string): void {
-    if (!this.projecting) {
-      return
+    if (this.projecting) {
+      this.liveRefs.add(ref)
+      this.schedule()
     }
-    this.liveRefs.add(ref)
-    this.schedule()
   }
 
   /** `ref` is the ptyId whose remote handle/liveness changed; omit to recheck all remote workspaces. */
@@ -310,7 +307,10 @@ export class WorkspaceLayoutStream {
           this.windowPool.flushPendingEditorDrafts()
         }
       } catch (error) {
-        if (shouldRethrowLayoutOracleError(error)) {
+        if (
+          (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+          isLayoutCacheOracleError(error)
+        ) {
           throw error
         }
         // A partial cache update requires reprojection of every partition on the next write.

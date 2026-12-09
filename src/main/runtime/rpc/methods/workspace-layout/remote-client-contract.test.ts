@@ -1,8 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import { LAYOUT_REMOTE_CLIENT_CAPABILITY } from '../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { applyWorkspaceLayoutRecordChange } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-records'
-import type { WorkspaceLayoutStreamFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import {
+  readWorkspaceLayoutStreamFrame,
+  type WorkspaceLayoutStreamFrame
+} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import { darkSwitchRuntimeCapabilities } from '../../../construction/dark-switch-runtime-capabilities'
 import {
   LEAF_A,
@@ -15,6 +19,7 @@ import {
 } from '../../../terminal/layout/main-owned-workspace-runtime-fixture'
 import {
   eraseRpcMethods,
+  isStreamingMethod,
   type RpcContext,
   type RpcMethod,
   type RpcStreamingMethod
@@ -32,12 +37,26 @@ vi.mock('../../../../../shared/workspace-layout/layout-owner-switch', () => ({
 const WS = WORKTREE_ID
 const WS_OTHER = 'repo-1::/workspace-other'
 
+const ApplyReply = z.looseObject({
+  ok: z.boolean(),
+  code: z.string().optional(),
+  frameSeq: z.number().int().optional()
+})
+
 function streamingMethod(name: string): RpcStreamingMethod {
-  return WORKSPACE_LAYOUT_METHODS.find((m) => m.name === name) as RpcStreamingMethod
+  const found = eraseRpcMethods(WORKSPACE_LAYOUT_METHODS).find((m) => m.name === name)
+  if (!found || !isStreamingMethod(found)) {
+    throw new Error(`missing streaming method: ${name}`)
+  }
+  return found
 }
 
 function unaryMethod(methods: readonly RpcMethod[], name: string): RpcMethod {
-  return methods.find((m) => m.name === name)!
+  const found = methods.find((m) => m.name === name)
+  if (!found) {
+    throw new Error(`missing unary method: ${name}`)
+  }
+  return found
 }
 
 function makeContext(
@@ -75,6 +94,13 @@ function foldStream(frames: WorkspaceLayoutStreamFrame[]): Map<string, Published
   return map
 }
 
+function pushFrame(target: WorkspaceLayoutStreamFrame[], raw: unknown): void {
+  const parsed = readWorkspaceLayoutStreamFrame(raw)
+  if (parsed) {
+    target.push(parsed)
+  }
+}
+
 describe('layout.remoteClient.v1 server contract', () => {
   it('advertises layout.remoteClient.v1 when main owns layout', () => {
     expect(darkSwitchRuntimeCapabilities()).toContain(LAYOUT_REMOTE_CLIENT_CAPABILITY)
@@ -91,12 +117,12 @@ describe('layout.remoteClient.v1 server contract', () => {
     const remoteRun = subscribe.handler(
       {},
       makeContext(fixture.runtime, { connectionId: 'conn-remote-1', signal: remoteAbort.signal }),
-      (frame) => remoteFrames.push(frame as WorkspaceLayoutStreamFrame)
+      (frame) => pushFrame(remoteFrames, frame)
     )
     const localRun = subscribe.handler(
       {},
       makeContext(fixture.runtime, { windowKey: 'main', signal: localAbort.signal }),
-      (frame) => localFrames.push(frame as WorkspaceLayoutStreamFrame)
+      (frame) => pushFrame(localFrames, frame)
     )
     await flushMicrotasks()
 
@@ -173,18 +199,19 @@ describe('layout.remoteClient.v1 server contract', () => {
   it('scopes layout.reportView by (connectionId, viewId) and supports per-view and connection cleanup', async () => {
     const fixture = await setupMainOwnedWorkspace({ split: true })
     const reportView = unaryMethod(eraseRpcMethods(LAYOUT_VIEW_REPORT_METHODS), 'layout.reportView')
-    const views = (
-      fixture.runtime as unknown as {
-        windowPublishers: {
-          views: {
-            viewOf: (
-              ws: string,
-              windowAttached: boolean
-            ) => { view: { activeGroupId: string | null } } | null
-          }
+    type RuntimeWithViews = {
+      windowPublishers: {
+        views: {
+          viewOf: (
+            ws: string,
+            windowAttached: boolean
+          ) => { view: { activeGroupId: string | null } } | null
         }
       }
-    ).windowPublishers.views
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: windowPublishers is a protected field on OrcaRuntimeService's base class used here to assert view-report storage.
+    const runtimeWithViews = fixture.runtime as unknown as RuntimeWithViews
+    const { views } = runtimeWithViews.windowPublishers
 
     await reportView.handler(
       reportView.params!.parse({
@@ -225,10 +252,12 @@ describe('layout.remoteClient.v1 server contract', () => {
     const fixture = await setupMainOwnedWorkspace({ split: true })
     const layoutApply = unaryMethod(eraseRpcMethods(LAYOUT_APPLY_METHODS), 'layout.apply')
     const callApply = async (command: Record<string, unknown>) =>
-      (await layoutApply.handler(
-        layoutApply.params!.parse({ command }),
-        makeContext(fixture.runtime, { connectionId: 'conn-remote', pairedDeviceId: 'dev-1' })
-      )) as { ok: boolean; code?: string; frameSeq?: number; result?: Record<string, unknown> }
+      ApplyReply.parse(
+        await layoutApply.handler(
+          layoutApply.params!.parse({ command }),
+          makeContext(fixture.runtime, { connectionId: 'conn-remote', pairedDeviceId: 'dev-1' })
+        )
+      )
 
     const groupId = fixture.runtime
       .subscribeWorkspaceLayouts(() => {})

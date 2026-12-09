@@ -1,6 +1,5 @@
 // Multi-window stream hydration and store-watch helpers for WorkspaceLayoutStream and WorkspaceLayoutProjection.
 
-import { isLayoutCacheOracleError } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import { savedWorkspaceRoutingCatalog } from '../../../persistence/profile-save-domains'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
@@ -164,13 +163,6 @@ export function watchWorkspaceLayoutStore(
         }
       : null
   return { stop, hasStateWatcher: stopState !== undefined }
-}
-
-export function shouldRethrowLayoutOracleError(error: unknown): boolean {
-  return (
-    (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
-    isLayoutCacheOracleError(error)
-  )
 }
 
 export function notifyStreamListeners<T>(

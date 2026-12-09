@@ -97,6 +97,10 @@ export class RemoteShownLayouts {
     return this.entries.keys()
   }
 
+  readEntries(): ReadonlyMap<string, { layout: PublishedWorkspaceLayout }> {
+    return this.entries
+  }
+
   snapshot(): { key: string; layout: PublishedWorkspaceLayout }[] {
     return [...this.entries].map(([key, { layout }]) => ({ key, layout }))
   }
@@ -165,31 +169,30 @@ export class RemoteShownLayouts {
     return changes
   }
 
-  /** Full-recompute oracle: fails if incremental remote projection ever drifts from canonical layouts + resolver. */
-  verifyAgainstFullRecompute(
-    shown: ReadonlyMap<string, { layout: PublishedWorkspaceLayout }>,
-    resolve: RemotePaneHandleResolver,
-    phase: string
-  ): void {
-    const expected = Object.fromEntries(
-      [...shown]
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([key, { layout }]) => [key, projectRemoteWorkspaceLayout(layout, resolve)])
-    )
-    const actual = Object.fromEntries(
-      [...this.entries]
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([key, { layout }]) => [key, layout])
-    )
-    const diffs = diffJsonValues('remoteShown', actual, expected)
-    if (diffs.length > 0) {
-      throw new LayoutCacheOracleError(
-        formatOracleMismatch('main-remote-pane-handles-parity', `phase=${phase}`, diffs)
-      )
-    }
-  }
-
   clear(): void {
     this.entries.clear()
+  }
+}
+
+/** Full-recompute oracle (tree-shaken in production builds): fails if incremental remote projection drifts from canonical layouts + resolver. */
+export function verifyRemoteShownAgainstFullRecompute(
+  entries: ReadonlyMap<string, { layout: PublishedWorkspaceLayout }>,
+  shown: ReadonlyMap<string, { layout: PublishedWorkspaceLayout }>,
+  resolve: RemotePaneHandleResolver,
+  phase: string
+): void {
+  const expected = Object.fromEntries(
+    [...shown]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, { layout }]) => [key, projectRemoteWorkspaceLayout(layout, resolve)])
+  )
+  const actual = Object.fromEntries(
+    [...entries].sort(([a], [b]) => a.localeCompare(b)).map(([key, { layout }]) => [key, layout])
+  )
+  const diffs = diffJsonValues('remoteShown', actual, expected)
+  if (diffs.length > 0) {
+    throw new LayoutCacheOracleError(
+      formatOracleMismatch('main-remote-pane-handles-parity', `phase=${phase}`, diffs)
+    )
   }
 }

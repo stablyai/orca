@@ -7,6 +7,7 @@ import type { WorkspaceLayoutStreamEvent } from '../../../../shared/workspace-la
 import { isMainLayoutCacheOracleEnabled } from './layout-cache-oracle-gate'
 import {
   RemoteShownLayouts,
+  verifyRemoteShownAgainstFullRecompute,
   type RemotePaneHandleResolution,
   type RemotePaneHandleResolver
 } from './remote-pane-handles'
@@ -223,7 +224,12 @@ export class RemoteLayoutSubscriptionPool {
         (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
         isMainLayoutCacheOracleEnabled()
       ) {
-        this.shown.verifyAgainstFullRecompute(this.deps.shownEntries(), resolver, phase)
+        verifyRemoteShownAgainstFullRecompute(
+          this.shown.readEntries(),
+          this.deps.shownEntries(),
+          resolver,
+          phase
+        )
       }
       return changes
     })
