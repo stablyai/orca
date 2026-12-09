@@ -4,7 +4,7 @@ import {
   getKeybindingPlatform,
   isDigitIndexActionId
 } from './definitions-support'
-import { hasModifier, parseKeybinding } from './parser'
+import { hasAltGraph, hasModifier, parseKeybinding } from './parser'
 import {
   canFallBackToPhysicalCode,
   logicalKeyTokenFromInput,
@@ -125,6 +125,7 @@ export function shouldUseSemanticPunctuation(
   platform: NodeJS.Platform
 ): boolean {
   // Why: Windows/Linux expose AltGr as Ctrl+Alt; don't turn international text input into Mod+Alt app shortcuts.
+  // Only a reported AltGraph overrides a punctuation physical key, so a US Ctrl+Alt+] still matches.
   if (
     getKeybindingPlatform(platform) !== 'darwin' &&
     parsed.mod &&
@@ -132,7 +133,7 @@ export function shouldUseSemanticPunctuation(
     hasModifier(input, 'control') &&
     hasModifier(input, 'alt') &&
     !hasModifier(input, 'meta') &&
-    physicalPunctuationKey(input) === null
+    (physicalPunctuationKey(input) === null || hasAltGraph(input))
   ) {
     return false
   }
