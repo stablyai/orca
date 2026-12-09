@@ -18,7 +18,8 @@ it('keeps a saved header value when its name is changed and changed back', () =>
         headers: [{ key: 'Authorization', configured: true }]
       })
     )
-    payload = botToolDraftInput(draft).headers
+    const input = botToolDraftInput(draft)
+    payload = 'headers' in input ? input.headers : undefined
     return (
       <BotToolSecretRows
         rows={draft.headers}
