@@ -22,7 +22,7 @@ A clear successor is read and closed as the live session while the original Home
 
 Only the owner’s Home rotates. Teammate Homes, side chats and group rooms are unchanged. A selected remote/headless host runs its own scheduler and native Home; no paired client performs a second rotation. Folder workspaces need no Git. The existing replacement preserves history and memory, hands over active runs/waits and handles queued messages using its established rules. Automatic rotation retains the old tab identity as history to protect offline phone drafts; the new Home is shown without focus when the old one was visible. Closing historical tabs remains a user action; a failed tab publication does not stop handover.
 
-A failed checkpoint defers replacement. Its single memory file is replaced atomically, limited to 20 item titles (200 characters each) and total count, with secret-like strings redacted. It is not an AI summary and does not claim to preserve unrecorded conversation details. Normal journal/store opening and the established Home replacement machinery still have their existing persistence cost.
+A failed checkpoint defers replacement. A proven absent items database produces an empty checkpoint; permission and I/O errors still defer replacement. Its single memory file is replaced atomically, limited to 20 item titles (200 characters each) and total count, with secret-like strings redacted. It is not an AI summary and does not claim to preserve unrecorded conversation details. Normal journal/store opening and the established Home replacement machinery still have their existing persistence cost.
 
 ## Restart admission regression
 

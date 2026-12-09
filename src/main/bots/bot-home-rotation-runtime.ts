@@ -23,10 +23,7 @@ async function checkpoint(
   sessionIds: readonly string[]
 ): Promise<void> {
   const items = await runtime.botItems.existingStore()
-  if (!items) {
-    throw new Error('home_rotation_items_unavailable')
-  }
-  const listed = await items.openInChats(bot.id, sessionIds, 20)
+  const listed = items ? await items.openInChats(bot.id, sessionIds, 20) : { items: [], total: 0 }
   const text = [
     '# Home rotation checkpoint',
     '',
