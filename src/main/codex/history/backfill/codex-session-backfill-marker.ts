@@ -70,30 +70,27 @@ export function hasCompletedCodexSessionBackfillMarker(
   return readCodexSessionBackfillBaseline(markerPath, systemSessionsRoot)?.hasBaseline === true
 }
 
-export function writeCodexSessionBackfillMarker(
-  markerPath: string,
+type WriteCodexSessionBackfillMarkerOptions = {
+  /** Full coverage requires reaching the end of an unrestricted history traversal. */
+  coverage: 'full' | 'bounded'
+  coveredScanDates: readonly CodexSessionBackfillDate[]
+  progress: CodexSessionBackfillScanProgress
+  resumed: boolean
+  scanFrom?: CodexSessionBackfillDate
+  /** Live panes can still write into these dates, so keep them pending. */
+  retainPendingScanDates?: boolean
+}
+
+export function buildCodexSessionBackfillMarkerPayload(
+  source: string | CodexSessionBackfillMarkerRecord | null,
   systemSessionsRoot: string,
   summary: CodexSessionBackfillSummary,
-  expectedGeneration: number,
-  options: {
-    /** Full coverage requires reaching the end of an unrestricted history traversal. */
-    coverage: 'full' | 'bounded'
-    coveredScanDates: readonly CodexSessionBackfillDate[]
-    progress: CodexSessionBackfillScanProgress
-    resumed: boolean
-    scanFrom?: CodexSessionBackfillDate
-    /** Live panes can still write into these dates, so keep them pending. */
-    retainPendingScanDates?: boolean
-    /** Overrides in-process generation check when the worker validates against main. */
-    generationCurrent?: boolean
-  }
-): void {
-  const record = readMarkerRecord(markerPath)
+  generationCurrent: boolean,
+  options: WriteCodexSessionBackfillMarkerOptions
+): Record<string, unknown> {
+  const record = typeof source === 'string' ? parseMarkerRecordText(source) : source
   const current = record && matchesTargetRoot(record, systemSessionsRoot) ? record : null
   const fullCoverage = options.coverage === 'full' || current?.hasBaseline === true
-  // A racing launch can write behind the walk; preserve its pending dates.
-  const generationCurrent =
-    options.generationCurrent ?? expectedGeneration === markerInvalidationGeneration
   const replayFullScan =
     generationCurrent && options.coverage === 'full' && current?.fullScanReplayRequired === true
   const clearCovered =
@@ -104,7 +101,7 @@ export function writeCodexSessionBackfillMarker(
   const pendingScanDates = clearCovered
     ? subtractCodexSessionBackfillDates(currentPendingScanDates, coveredScanDates)
     : mergeCodexSessionBackfillDates(currentPendingScanDates, options.coveredScanDates)
-  writeMarkerRecord(markerPath, {
+  return {
     ...current?.raw,
     version: CODEX_SESSION_BACKFILL_MARKER_VERSION,
     systemSessionsRoot,
@@ -141,7 +138,26 @@ export function writeCodexSessionBackfillMarker(
       current?.needsFullScan === true &&
         !(generationCurrent && options.coverage === 'full' && !replayFullScan)
     )
-  })
+  }
+}
+
+export function writeCodexSessionBackfillMarker(
+  markerPath: string,
+  systemSessionsRoot: string,
+  summary: CodexSessionBackfillSummary,
+  expectedGeneration: number,
+  options: WriteCodexSessionBackfillMarkerOptions
+): void {
+  writeMarkerRecord(
+    markerPath,
+    buildCodexSessionBackfillMarkerPayload(
+      readMarkerRecord(markerPath),
+      systemSessionsRoot,
+      summary,
+      expectedGeneration === markerInvalidationGeneration,
+      options
+    )
+  )
 }
 
 /** Retain the full-history baseline while adding dates; returns whether a full scan is owed. */
@@ -236,25 +252,19 @@ type CodexSessionBackfillMarkerRecord = {
 
 function readMarkerRecord(markerPath: string): CodexSessionBackfillMarkerRecord | null {
   try {
-    const parsed: unknown = JSON.parse(readFileSync(markerPath, 'utf-8'))
+    return parseMarkerRecordText(readFileSync(markerPath, 'utf-8'))
+  } catch {
+    return null
+  }
+}
+
+function parseMarkerRecordText(rawText: string): CodexSessionBackfillMarkerRecord | null {
+  try {
+    const parsed: unknown = JSON.parse(rawText)
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return null
     }
-    const marker: {
-      version?: unknown
-      systemSessionsRoot?: unknown
-      coverage?: unknown
-      pendingScanDates?: unknown
-      needsFullScan?: unknown
-      fullScanReplayRequired?: unknown
-      scanFrom?: unknown
-      scanCheckpoint?: unknown
-      scanCursorFrom?: unknown
-      scanCursor?: unknown
-      launchActive?: unknown
-      baselineScannedFiles?: unknown
-      summary?: { scannedFiles?: unknown }
-    } = parsed
+    const marker: Record<string, unknown> = Object.fromEntries(Object.entries(parsed))
     if (
       typeof marker.version !== 'number' ||
       !MARKER_BASELINE_VERSIONS.has(marker.version) ||
@@ -262,11 +272,14 @@ function readMarkerRecord(markerPath: string): CodexSessionBackfillMarkerRecord 
     ) {
       return null
     }
-    const baselineScannedFiles = marker.baselineScannedFiles ?? marker.summary?.scannedFiles
+    const summaryObj =
+      marker.summary && typeof marker.summary === 'object' ? marker.summary : undefined
+    const baselineScannedFiles =
+      marker.baselineScannedFiles ??
+      (summaryObj && 'scannedFiles' in summaryObj ? summaryObj.scannedFiles : undefined)
     return {
-      raw: parsed as Record<string, unknown>,
+      raw: marker,
       systemSessionsRoot: marker.systemSessionsRoot,
-      // v3 has an implicit full-history baseline.
       hasBaseline: marker.version === 3 || marker.coverage === 'full',
       pendingScanDates: parseCodexSessionBackfillDates(marker.pendingScanDates),
       needsFullScan: marker.needsFullScan === true,
@@ -297,13 +310,10 @@ function readMarkerRecord(markerPath: string): CodexSessionBackfillMarkerRecord 
 }
 
 // Target changes require recertification; normalize Windows aliases of the same directory.
-function matchesTargetRoot(
-  record: CodexSessionBackfillMarkerRecord,
-  systemSessionsRoot: string
-): boolean {
+function matchesTargetRoot(record: CodexSessionBackfillMarkerRecord, root: string): boolean {
   return (
     normalizeRuntimePathForComparison(record.systemSessionsRoot) ===
-    normalizeRuntimePathForComparison(systemSessionsRoot)
+    normalizeRuntimePathForComparison(root)
   )
 }
 

@@ -21,9 +21,12 @@ export type CodexSessionMigrationScheduler = {
   requestRun(): void
 }
 
+const MAX_WORKER_FAILURE_RETRIES = 3
+
 export function createCodexSessionMigrationScheduler(args: {
   isEligible: () => boolean
   isQuitting: () => boolean
+  isPaused?: () => boolean
   resolveSystemCodexHomePathOverride: () => string | undefined
   prepareScheduledRun?: (fullScanRequired: boolean, newFullScanRequest?: boolean) => boolean | void
   finishScheduledRun?: () => void
@@ -44,6 +47,7 @@ export function createCodexSessionMigrationScheduler(args: {
   const earlyPtyExits = new CodexSessionMigrationRecentExits()
   let activeRunStopObserved = false
   let rerunRequested = false
+  let consecutiveWorkerFailures = 0
 
   const requestRun = (
     rerunIfActive = false,
@@ -57,7 +61,7 @@ export function createCodexSessionMigrationScheduler(args: {
       )
       pendingFullScan ||= requestedFullScan
     }
-    if (args.isQuitting() || !args.isEligible()) {
+    if (args.isQuitting() || !args.isEligible() || args.isPaused?.() === true) {
       return
     }
     if (migrationTask) {
@@ -84,7 +88,7 @@ export function createCodexSessionMigrationScheduler(args: {
     }
     const systemCodexHomePathOverride = args.resolveSystemCodexHomePathOverride()
     let stoppedBackfill = false
-    let deferredBackfill = false
+    let deferredReason: 'host-paused' | 'worker-failed' | null = null
     let incompleteBackfill = true
     const task = args
       .startBackfill(
@@ -104,8 +108,8 @@ export function createCodexSessionMigrationScheduler(args: {
       )
       .then((result) => {
         stoppedBackfill = isStoppedMigrationResult(result)
-        deferredBackfill = isDeferredMigrationResult(result)
-        incompleteBackfill = deferredBackfill || isIncompleteBackfillResult(result)
+        deferredReason = readDeferredMigrationReason(result)
+        incompleteBackfill = deferredReason !== null || isIncompleteBackfillResult(result)
       })
       .catch((error: unknown) => {
         console.warn('[codex-session-migration] Background session migration failed:', error)
@@ -135,15 +139,25 @@ export function createCodexSessionMigrationScheduler(args: {
         ) {
           args.finishScheduledRun?.()
         }
-        if (deferredBackfill) {
-          // Reschedule paused or failed heavy-worker passes with backoff instead of spinning.
-          if (!scheduledTimer && !args.isQuitting() && args.isEligible()) {
-            armScheduledRun(
-              pendingScheduledRunGeneration ?? undefined,
-              args.deferredRetryDelayMs ?? 60_000
-            )
+        if (deferredReason === 'host-paused') {
+          // Host pause stays latched until explicit retry; wait for the next real trigger.
+          return
+        }
+        if (deferredReason === 'worker-failed') {
+          if (
+            consecutiveWorkerFailures < MAX_WORKER_FAILURE_RETRIES &&
+            !scheduledTimer &&
+            !args.isQuitting() &&
+            args.isEligible()
+          ) {
+            const delayMs = (args.deferredRetryDelayMs ?? 60_000) * 2 ** consecutiveWorkerFailures
+            consecutiveWorkerFailures += 1
+            armScheduledRun(pendingScheduledRunGeneration ?? undefined, delayMs)
           }
-        } else if (shouldRerun) {
+          return
+        }
+        consecutiveWorkerFailures = 0
+        if (shouldRerun) {
           requestRun()
         }
       }
@@ -167,6 +181,7 @@ export function createCodexSessionMigrationScheduler(args: {
     if (scheduledTimer) {
       clearTimeout(scheduledTimer)
     }
+    consecutiveWorkerFailures = 0
     scheduledRunGeneration += 1
     scheduledFullScan ||= fullScanRequired
     if (fullScanRequired && args.isEligible() && !args.isQuitting()) {
@@ -246,8 +261,11 @@ function isStoppedMigrationResult(result: unknown): boolean {
   return Boolean(result && typeof result === 'object' && 'stopped' in result && result.stopped)
 }
 
-function isDeferredMigrationResult(result: unknown): boolean {
-  return Boolean(result && typeof result === 'object' && 'deferred' in result && result.deferred)
+function readDeferredMigrationReason(result: unknown): 'host-paused' | 'worker-failed' | null {
+  if (!result || typeof result !== 'object' || !('deferred' in result) || !result.deferred) {
+    return null
+  }
+  return 'reason' in result && result.reason === 'host-paused' ? 'host-paused' : 'worker-failed'
 }
 
 function isIncompleteBackfillResult(result: unknown): boolean {

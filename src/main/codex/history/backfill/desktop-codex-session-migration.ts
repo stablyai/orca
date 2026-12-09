@@ -1,5 +1,6 @@
 import type { Store } from '../../../persistence/loading-store/store'
 import type { createProviderAccountServices } from '../../../providers/accounts/provider-account-services'
+import { heavyWorkersPauseMessage } from '../../../utility-worker-host/heavy-worker-spawn'
 import { createCodexSessionMigrationScheduler } from './codex-session-migration-scheduler'
 import { resolveHostCodexSessionSourceHome } from '../rollouts/codex-session-source-home'
 import {
@@ -18,6 +19,7 @@ export function createDesktopCodexSessionMigration(
   return createCodexSessionMigrationScheduler({
     isEligible: () => getRuntimeHome()?.isHostSystemDefaultSessionMigrationEligible() === true,
     isQuitting,
+    isPaused: () => heavyWorkersPauseMessage() !== null,
     resolveSystemCodexHomePathOverride: () =>
       resolveHostCodexSessionSourceHome(store.getSettings()),
     prepareScheduledRun: (fullScanRequired, newFullScanRequest) =>

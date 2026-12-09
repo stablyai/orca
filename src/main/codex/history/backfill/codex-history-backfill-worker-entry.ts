@@ -1,44 +1,26 @@
 import { parentPort, workerData } from 'node:worker_threads'
+import {
+  hasAppEnvironment,
+  setAppEnvironment
+} from '../../../../shared/app-lifecycle/app-environment'
 import { installWorkerSendLedger } from '../../../worker-threads/worker-send-ledger'
 import { readCodexStateDbIndexedThreads } from '../index/codex-state-db'
 import { runCodexSessionBackfillAndHealPass } from './codex-session-backfill'
 import type {
-  CodexSessionBackfillPaths,
-  CodexSessionBackfillSummary
+  CodexSessionBackfillMarkerCommit,
+  CodexSessionBackfillPaths
 } from './codex-session-backfill-types'
+import type {
+  CodexHistoryBackfillMainMessage,
+  CodexHistoryBackfillWorkerAppEnv,
+  CodexHistoryBackfillWorkerHealInvocation,
+  CodexHistoryBackfillWorkerInput,
+  CodexHistoryBackfillWorkerReply
+} from './codex-history-backfill-worker-protocol'
 
 installWorkerSendLedger('orca-codex-history-backfill')
 
-export type CodexHistoryBackfillWorkerHealInvocation = {
-  command: string
-  args: string[]
-  cliPath: string | null
-  env?: Record<string, string>
-}
-
-export type CodexHistoryBackfillWorkerInput = {
-  paths: CodexSessionBackfillPaths
-  boundedScan?: boolean
-  fullScanRequired?: boolean
-  ignoreCompletionMarker?: boolean
-  retainPendingScanDates?: boolean
-  healInvocation: CodexHistoryBackfillWorkerHealInvocation
-  sqliteHomeEnv: string | null
-  wslDistroBlocked: boolean
-}
-
-export type CodexHistoryBackfillWorkerReply =
-  | { type: 'progress' }
-  | { type: 'certify-request' }
-  | { type: 'done'; ok: true; summary: CodexSessionBackfillSummary | null }
-  | { type: 'done'; ok: false; error: string }
-
-export type CodexHistoryBackfillMainMessage =
-  | { type: 'stop' }
-  | { type: 'certify-reply'; allowed: boolean; generationCurrent: boolean }
-
 const PROGRESS_INTERVAL_MS = 500
-const CERTIFY_REPLY_TIMEOUT_MS = 10_000
 
 const rawPort = parentPort
 if (!rawPort) {
@@ -90,6 +72,18 @@ function isBackfillPaths(value: unknown): value is CodexSessionBackfillPaths {
   )
 }
 
+function isAppEnv(value: unknown): value is CodexHistoryBackfillWorkerAppEnv {
+  if (!value || typeof value !== 'object') {
+    return false
+  }
+  return (
+    'isPackaged' in value &&
+    typeof value.isPackaged === 'boolean' &&
+    'appPath' in value &&
+    typeof value.appPath === 'string'
+  )
+}
+
 function isWorkerInput(value: unknown): value is CodexHistoryBackfillWorkerInput {
   if (!value || typeof value !== 'object') {
     return false
@@ -102,76 +96,50 @@ function isWorkerInput(value: unknown): value is CodexHistoryBackfillWorkerInput
     'sqliteHomeEnv' in value &&
     (value.sqliteHomeEnv === null || typeof value.sqliteHomeEnv === 'string') &&
     'wslDistroBlocked' in value &&
-    typeof value.wslDistroBlocked === 'boolean'
+    typeof value.wslDistroBlocked === 'boolean' &&
+    'appEnv' in value &&
+    (value.appEnv === null || isAppEnv(value.appEnv)) &&
+    'knownInternalThreadIds' in value &&
+    Array.isArray(value.knownInternalThreadIds) &&
+    value.knownInternalThreadIds.every((id) => typeof id === 'string')
   )
 }
 
 function isMainMessage(value: unknown): value is CodexHistoryBackfillMainMessage {
-  if (!value || typeof value !== 'object' || !('type' in value)) {
-    return false
-  }
-  if (value.type === 'stop') {
-    return true
-  }
-  return (
-    value.type === 'certify-reply' &&
-    'allowed' in value &&
-    typeof value.allowed === 'boolean' &&
-    'generationCurrent' in value &&
-    typeof value.generationCurrent === 'boolean'
-  )
+  return Boolean(value && typeof value === 'object' && 'type' in value && value.type === 'stop')
 }
 
 let stopped = false
-let pendingCertify: ((reply: { allowed: boolean; generationCurrent: boolean }) => void) | null =
-  null
+const stopController = new AbortController()
 
 const onMessage = (message: unknown): void => {
-  if (!isMainMessage(message)) {
-    return
-  }
-  if (message.type === 'stop') {
+  if (isMainMessage(message)) {
     stopped = true
-    const resolve = pendingCertify
-    pendingCertify = null
-    resolve?.({ allowed: false, generationCurrent: false })
-    return
+    stopController.abort()
   }
-  const resolve = pendingCertify
-  pendingCertify = null
-  resolve?.({ allowed: message.allowed, generationCurrent: message.generationCurrent })
 }
 
 port.on('message', onMessage)
 
-function requestMarkerCertification(): Promise<{ allowed: boolean; generationCurrent: boolean }> {
-  if (stopped) {
-    return Promise.resolve({ allowed: false, generationCurrent: false })
-  }
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => {
-      if (pendingCertify === finish) {
-        pendingCertify = null
-        resolve({ allowed: false, generationCurrent: false })
-      }
-    }, CERTIFY_REPLY_TIMEOUT_MS)
-    timer.unref()
-    const finish = (reply: { allowed: boolean; generationCurrent: boolean }): void => {
-      clearTimeout(timer)
-      resolve(reply)
-    }
-    pendingCertify = finish
-    const req: CodexHistoryBackfillWorkerReply = { type: 'certify-request' }
-    port.postMessage(req)
-  })
-}
-
 // Defer past module evaluation so UtilityWorkerHost observes LOADED before the pass starts.
 setImmediate(() => {
   void (async () => {
+    const discoveredInternalThreadIds: string[] = []
     try {
       if (!isWorkerInput(workerData)) {
         throw new Error('Invalid Codex history backfill worker input.')
+      }
+      if (!hasAppEnvironment() && workerData.appEnv) {
+        const { isPackaged, appPath } = workerData.appEnv
+        setAppEnvironment({
+          isPackaged: () => isPackaged,
+          getAppPath: () => appPath,
+          getVersion: () => '',
+          getPath: () => '',
+          onWillQuit: () => () => undefined,
+          exit: () => undefined,
+          getAppMetrics: () => []
+        })
       }
       let lastProgressAt = performance.now()
       const emitProgress = (force = false): void => {
@@ -182,6 +150,8 @@ setImmediate(() => {
           port.postMessage(msg)
         }
       }
+      const internalCache = new Set<string>(workerData.knownInternalThreadIds)
+      let markerCommit: CodexSessionBackfillMarkerCommit | null = null
       const summary = await runCodexSessionBackfillAndHealPass(workerData.paths, {
         shouldStop: () => stopped,
         boundedScan: workerData.boundedScan,
@@ -189,12 +159,23 @@ setImmediate(() => {
         ignoreCompletionMarker: workerData.ignoreCompletionMarker,
         retainPendingScanDates: workerData.retainPendingScanDates,
         onProgress: () => emitProgress(),
-        requestMarkerCertification,
+        onMarkerCommitReady: (commit) => {
+          markerCommit = commit
+        },
         healOptions: {
-          buildInvocation: (_codexHomePath, timeoutMs) => ({
-            ...workerData.healInvocation,
-            timeoutMs
-          }),
+          onProgress: () => emitProgress(),
+          knownInternalThreadIds: internalCache,
+          onInternalThreadDetected: (threadId) => {
+            discoveredInternalThreadIds.push(threadId)
+          },
+          buildInvocation: (_codexHomePath, timeoutMs) => {
+            emitProgress(true)
+            return {
+              ...workerData.healInvocation,
+              timeoutMs,
+              signal: stopController.signal
+            }
+          },
           readIndexedThreads: async (codexHomePath, threadIds) => {
             emitProgress(true)
             if (workerData.wslDistroBlocked) {
@@ -211,13 +192,20 @@ setImmediate(() => {
           }
         }
       })
-      const reply: CodexHistoryBackfillWorkerReply = { type: 'done', ok: true, summary }
+      const reply: CodexHistoryBackfillWorkerReply = {
+        type: 'done',
+        ok: true,
+        summary,
+        markerCommit,
+        discoveredInternalThreadIds
+      }
       port.postMessage(reply)
     } catch (error) {
       const reply: CodexHistoryBackfillWorkerReply = {
         type: 'done',
         ok: false,
-        error: error instanceof Error ? error.message : String(error)
+        error: error instanceof Error ? error.message : String(error),
+        discoveredInternalThreadIds
       }
       port.postMessage(reply)
     } finally {

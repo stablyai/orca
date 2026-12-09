@@ -1,6 +1,9 @@
-import { access } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { dirname } from 'node:path'
+import {
+  getAppEnvironment,
+  hasAppEnvironment
+} from '../../../../shared/app-lifecycle/app-environment'
+import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
 import { resolveCodexCommandForSpawn } from '../../../codex-cli/command'
@@ -9,15 +12,6 @@ import {
   spawnHeavyWorker
 } from '../../../utility-worker-host/heavy-worker-spawn'
 import type { HostedWorkerThread } from '../../../utility-worker-host/utility-worker-host-protocol'
-import {
-  currentWorkerEntryLayout,
-  resolveWorkerThreadEntryPath
-} from '../../../worker-threads/worker-thread-entry-path'
-import {
-  getCodexSessionBackfillStateDirPath,
-  getSystemCodexHomePath,
-  resolveOrcaManagedCodexHomePath
-} from '../../configuration/homes/codex-home-paths'
 import { isBackfillDistroBlocked } from '../index/codex-backfill-wsl-gate'
 import {
   hasActiveCodexRolloutDeletionHolds,
@@ -26,17 +20,23 @@ import {
 } from '../rollouts/codex-rollout-deletion-guard'
 import { captureCodexSessionBackfillMarkerGeneration } from './codex-session-backfill-marker'
 import type {
+  CodexSessionBackfillMarkerCommit,
   CodexSessionBackfillOptions,
   CodexSessionBackfillPaths,
   CodexSessionBackfillSummary
 } from './codex-session-backfill-types'
-import type {
-  CodexHistoryBackfillMainMessage,
-  CodexHistoryBackfillWorkerInput,
-  CodexHistoryBackfillWorkerReply
-} from './codex-history-backfill-worker-entry'
+import {
+  clearKnownInternalThreadIds,
+  commitCodexSessionBackfillMarkerAsync,
+  getKnownInternalThreadIdsSnapshot,
+  isWorkerReply,
+  mergeKnownInternalThreadIds,
+  resolveBackfillPathsPure,
+  resolveBackfillWorkerEntry,
+  type CodexHistoryBackfillMainMessage,
+  type CodexHistoryBackfillWorkerInput
+} from './codex-history-backfill-worker-protocol'
 
-const WORKER_FILENAME = 'codex-history-backfill-worker-entry.js'
 export const BACKFILL_WORKER_INACTIVITY_TIMEOUT_MS = 3 * 60_000
 const STOP_GRACE_MS = 5_000
 const TERMINATE_GRACE_MS = 5_000
@@ -58,43 +58,27 @@ export type CodexHistoryBackfillWorkerClientDeps = {
   spawnWorker?: (workerData: CodexHistoryBackfillWorkerInput) => HostedWorkerThread
 }
 
-let cachedWorkerEntry: string | URL | null = null
+type WorkerRunOutcome = {
+  result: CodexHistoryBackfillWorkerResult
+  pendingCommit: {
+    summary: CodexSessionBackfillSummary
+    commit: CodexSessionBackfillMarkerCommit
+  } | null
+}
 
-async function resolveBackfillWorkerEntry(): Promise<string | URL> {
-  if (cachedWorkerEntry !== null) {
-    return cachedWorkerEntry
-  }
-  const compiled = resolveWorkerThreadEntryPath(
-    currentWorkerEntryLayout(__dirname),
-    WORKER_FILENAME
-  )
-  for (const candidate of [compiled, join(dirname(compiled), '..', WORKER_FILENAME)]) {
-    try {
-      await access(candidate)
-      cachedWorkerEntry = candidate
-      return candidate
-    } catch {
-      // Try next compiled layout, then fall back to TS entry in tests.
+async function waitForDeletionHolds(
+  shouldStop?: () => boolean
+): Promise<CodexHistoryBackfillWorkerResult | 'ready'> {
+  while (hasActiveCodexRolloutDeletionHolds()) {
+    const cleared = await waitForCodexRolloutDeletionHoldsToClear()
+    if (shouldStop?.() === true) {
+      return { stopped: true }
+    }
+    if (!cleared) {
+      return { deferred: true, reason: 'worker-failed' }
     }
   }
-  cachedWorkerEntry = new URL('./codex-history-backfill-worker-entry.ts', import.meta.url)
-  return cachedWorkerEntry
-}
-
-function isWorkerReply(value: unknown): value is CodexHistoryBackfillWorkerReply {
-  if (!value || typeof value !== 'object' || !('type' in value)) {
-    return false
-  }
-  return value.type === 'progress' || value.type === 'certify-request' || value.type === 'done'
-}
-
-function resolveBackfillPathsPure(systemCodexHomePathOverride?: string): CodexSessionBackfillPaths {
-  const stateDir = getCodexSessionBackfillStateDirPath()
-  return {
-    managedSessionsRoot: join(resolveOrcaManagedCodexHomePath(), 'sessions'),
-    systemSessionsRoot: join(systemCodexHomePathOverride || getSystemCodexHomePath(), 'sessions'),
-    markerPath: join(stateDir, 'backfill-complete.json')
-  }
+  return 'ready'
 }
 
 export async function runCodexSessionBackfillAndHealInWorker(
@@ -109,14 +93,9 @@ export async function runCodexSessionBackfillAndHealInWorker(
   if (options.shouldStop?.() === true) {
     return { stopped: true }
   }
-  while (hasActiveCodexRolloutDeletionHolds()) {
-    const cleared = await waitForCodexRolloutDeletionHoldsToClear()
-    if (options.shouldStop?.() === true) {
-      return { stopped: true }
-    }
-    if (!cleared) {
-      return { deferred: true, reason: 'worker-failed' }
-    }
+  const initialHold = await waitForDeletionHolds(options.shouldStop)
+  if (initialHold !== 'ready') {
+    return initialHold
   }
 
   const paths = (deps.resolvePaths ?? resolveBackfillPathsPure)(systemCodexHomePathOverride)
@@ -130,14 +109,9 @@ export async function runCodexSessionBackfillAndHealInWorker(
     deps.spawnWorker ? Promise.resolve(null) : resolveBackfillWorkerEntry()
   ])
 
-  while (hasActiveCodexRolloutDeletionHolds()) {
-    const cleared = await waitForCodexRolloutDeletionHoldsToClear()
-    if (options.shouldStop?.() === true) {
-      return { stopped: true }
-    }
-    if (!cleared) {
-      return { deferred: true, reason: 'worker-failed' }
-    }
+  const postResolveHold = await waitForDeletionHolds(options.shouldStop)
+  if (postResolveHold !== 'ready') {
+    return postResolveHold
   }
   if (options.shouldStop?.() === true) {
     return { stopped: true }
@@ -159,26 +133,27 @@ export async function runCodexSessionBackfillAndHealInWorker(
       env: { CODEX_HOME: codexHomePath }
     },
     sqliteHomeEnv: isWslHome ? null : (process.env.CODEX_SQLITE_HOME ?? null),
-    wslDistroBlocked
+    wslDistroBlocked,
+    appEnv: hasAppEnvironment()
+      ? { isPackaged: getAppEnvironment().isPackaged(), appPath: getAppEnvironment().getAppPath() }
+      : null,
+    knownInternalThreadIds: getKnownInternalThreadIdsSnapshot()
   }
 
   const startMarkerGeneration = captureCodexSessionBackfillMarkerGeneration()
   const inactivityTimeoutMs = deps.inactivityTimeoutMs ?? BACKFILL_WORKER_INACTIVITY_TIMEOUT_MS
   const stopGraceMs = deps.stopGraceMs ?? STOP_GRACE_MS
   const terminateGraceMs = deps.terminateGraceMs ?? TERMINATE_GRACE_MS
-
   const worker = deps.spawnWorker
     ? deps.spawnWorker(workerData)
-    : spawnHeavyWorker(workerEntry!, {
-        name: 'orca-codex-history-backfill',
-        workerData
-      })
+    : spawnHeavyWorker(workerEntry!, { name: 'orca-codex-history-backfill', workerData })
 
-  const exited = Promise.withResolvers<void>()
+  const exited = Promise.withResolvers<boolean>()
+  let workerExited = false
   let stopRequested = false
   let inactivityTimer: ReturnType<typeof setTimeout> | undefined
   let stopGraceTimer: ReturnType<typeof setTimeout> | undefined
-  let settleJob: ((result: CodexHistoryBackfillWorkerResult) => void) | null = null
+  let settleJob: ((outcome: WorkerRunOutcome) => void) | null = null
 
   const requestStop = (): void => {
     if (stopRequested) {
@@ -192,25 +167,28 @@ export async function runCodexSessionBackfillAndHealInWorker(
       // Worker port may already be closed.
     }
     stopGraceTimer = setTimeout(() => {
-      settleJob?.({ stopped: true })
+      settleJob?.({ result: { stopped: true }, pendingCommit: null })
     }, stopGraceMs)
     stopGraceTimer.unref()
   }
 
   const unregisterStopper = registerCodexRolloutDeletionStopper(async () => {
     requestStop()
-    await withTimeout(exited.promise, stopGraceMs + terminateGraceMs, undefined)
+    const exitResult = await withTimeoutResult(exited.promise, stopGraceMs + terminateGraceMs)
+    if (!exitResult.ok || exitResult.value !== true) {
+      throw new Error('Codex history backfill worker did not exit before deletion hold')
+    }
   })
 
+  let outcome: WorkerRunOutcome
   try {
-    return await new Promise<CodexHistoryBackfillWorkerResult>((resolve) => {
+    outcome = await new Promise<WorkerRunOutcome>((resolve) => {
       let settled = false
-      const settle = (result: CodexHistoryBackfillWorkerResult): void => {
-        if (settled) {
-          return
+      const settle = (value: WorkerRunOutcome): void => {
+        if (!settled) {
+          settled = true
+          resolve(value)
         }
-        settled = true
-        resolve(result)
       }
       settleJob = settle
 
@@ -222,13 +200,18 @@ export async function runCodexSessionBackfillAndHealInWorker(
           console.warn(
             `[codex-session-backfill] History worker timed out after ${inactivityTimeoutMs}ms without progress`
           )
-          settle({ deferred: true, reason: 'worker-failed' })
+          settle({ result: { deferred: true, reason: 'worker-failed' }, pendingCommit: null })
         }, inactivityTimeoutMs)
         inactivityTimer.unref()
       }
       armInactivityTimer()
 
-      const onMessage = (message: unknown): void => {
+      const failResult = (): WorkerRunOutcome => ({
+        result: stopRequested ? { stopped: true } : { deferred: true, reason: 'worker-failed' },
+        pendingCommit: null
+      })
+
+      worker.on('message', (message: unknown) => {
         if (!isWorkerReply(message)) {
           return
         }
@@ -239,48 +222,32 @@ export async function runCodexSessionBackfillAndHealInWorker(
           }
           return
         }
-        if (message.type === 'certify-request') {
-          const allowed =
-            !stopRequested &&
-            options.shouldStop?.() !== true &&
-            options.canWriteCompletionMarker?.() !== false &&
-            !hasActiveCodexRolloutDeletionHolds()
-          const generationCurrent =
-            captureCodexSessionBackfillMarkerGeneration() === startMarkerGeneration
-          const reply: CodexHistoryBackfillMainMessage = {
-            type: 'certify-reply',
-            allowed,
-            generationCurrent
-          }
-          try {
-            worker.postMessage(reply)
-          } catch {
-            // Worker port may already be closed.
-          }
-          return
-        }
+        mergeKnownInternalThreadIds(message.discoveredInternalThreadIds)
         if (message.ok) {
-          settle(message.summary)
+          const pendingCommit =
+            message.summary && message.markerCommit
+              ? { summary: message.summary, commit: message.markerCommit }
+              : null
+          settle({ result: message.summary, pendingCommit })
           return
         }
         console.warn('[codex-session-backfill] History worker failed:', message.error)
-        settle(stopRequested ? { stopped: true } : { deferred: true, reason: 'worker-failed' })
-      }
-
-      worker.on('message', onMessage)
+        settle(failResult())
+      })
       worker.once('error', (error: Error) => {
         if (!stopRequested) {
           console.warn('[codex-session-backfill] History worker error:', error)
         }
-        settle(stopRequested ? { stopped: true } : { deferred: true, reason: 'worker-failed' })
+        settle(failResult())
       })
       worker.once('exit', (code: number) => {
+        workerExited = true
         if (!stopRequested && !settled) {
           console.warn(
             `[codex-session-backfill] History worker exited with code ${code} before replying`
           )
         }
-        settle(stopRequested ? { stopped: true } : { deferred: true, reason: 'worker-failed' })
+        settle(failResult())
       })
     })
   } finally {
@@ -292,12 +259,43 @@ export async function runCodexSessionBackfillAndHealInWorker(
       clearTimeout(stopGraceTimer)
     }
     worker.removeAllListeners()
-    await withTimeout(
-      worker.terminate().catch(() => undefined),
-      terminateGraceMs,
-      undefined
+    const terminatePromise = worker.terminate().catch(() => 0)
+    const terminated = await withTimeoutResult(terminatePromise, terminateGraceMs)
+    if (terminated.ok) {
+      workerExited = true
+    }
+    if (workerExited) {
+      unregisterStopper()
+      exited.resolve(true)
+    } else {
+      exited.resolve(false)
+      void terminatePromise.finally(() => unregisterStopper())
+    }
+  }
+
+  if (
+    outcome.pendingCommit &&
+    !stopRequested &&
+    options.shouldStop?.() !== true &&
+    options.canWriteCompletionMarker?.() !== false &&
+    !hasActiveCodexRolloutDeletionHolds()
+  ) {
+    const { summary, commit } = outcome.pendingCommit
+    await commitCodexSessionBackfillMarkerAsync(
+      paths.markerPath,
+      paths.systemSessionsRoot,
+      summary,
+      startMarkerGeneration,
+      commit
     )
-    unregisterStopper()
-    exited.resolve()
+
+  }
+
+  return outcome.result
+}
+
+export const _internals = {
+  clearKnownInternalThreadIdsForTests(): void {
+    clearKnownInternalThreadIds()
   }
 }

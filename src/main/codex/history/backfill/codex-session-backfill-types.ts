@@ -31,6 +31,15 @@ export type CodexSessionBackfillPaths = {
   markerPath: string
 }
 
+export type CodexSessionBackfillMarkerCommit = {
+  coverage: 'full' | 'bounded'
+  coveredScanDates: readonly CodexSessionBackfillDate[]
+  progress: CodexSessionBackfillScanProgress
+  resumed: boolean
+  scanFrom?: CodexSessionBackfillDate
+  retainPendingScanDates: boolean
+}
+
 export type CodexSessionBackfillOptions = CodexSessionBridgeIncrementalOptions & {
   /** Polled between file mutations, preserving progress on opt-out. */
   shouldStop?: () => boolean
@@ -44,8 +53,8 @@ export type CodexSessionBackfillOptions = CodexSessionBridgeIncrementalOptions &
   retainPendingScanDates?: boolean
   /** Recheck scheduling after async writes, before certifying completion. */
   canWriteCompletionMarker?: () => boolean
-  /** Worker-side hook to ask main whether completion certification is still allowed and current. */
-  requestMarkerCertification?: () => Promise<{ allowed: boolean; generationCurrent: boolean }>
+  /** Worker mode: hand marker certification back to main so main remains the sole marker writer. */
+  onMarkerCommitReady?: (commit: CodexSessionBackfillMarkerCommit) => void
   /** Heartbeat during long directory walks so worker inactivity timers stay alive. */
   onProgress?: () => void
   /** Collects published/existing target paths in memory for the inline heal step. */

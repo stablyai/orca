@@ -120,16 +120,21 @@ export async function holdCodexRolloutForDeletion(path: string): Promise<() => v
       }
     }
   }
-  const waits: Promise<unknown>[] = []
   const inFlight = linksInFlight.get(key)
   if (inFlight) {
-    waits.push(...inFlight)
+    await Promise.allSettled(Array.from(inFlight))
   }
-  for (const stop of Array.from(deletionStoppers)) {
-    waits.push(Promise.resolve().then(stop))
-  }
-  if (waits.length > 0) {
-    await Promise.allSettled(waits)
+  if (deletionStoppers.size > 0) {
+    const stopperResults = await Promise.allSettled(
+      Array.from(deletionStoppers).map((stop) => Promise.resolve().then(stop))
+    )
+    const failed = stopperResults.find(
+      (result): result is PromiseRejectedResult => result.status === 'rejected'
+    )
+    if (failed) {
+      release()
+      throw failed.reason
+    }
   }
   return release
 }
