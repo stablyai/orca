@@ -66,6 +66,7 @@ const SETTINGS_NAV_INTENTS = [
   'add-quick-command',
   'add-remote-orca-server',
   'add-ssh-host',
+  'generate-mobile-qr',
   'native-accounts',
   // Closes Settings when the target pane is already showing.
   'toggle'

@@ -31,6 +31,26 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
     })
   )
 
+  const unsubscribeOpenMobilePairing = window.api.ui.onOpenMobilePairing?.(({ environmentId }) => {
+    const store = useAppStore.getState()
+    const requested = environmentId?.trim()
+    const matched =
+      requested && requested !== 'local'
+        ? (store.runtimeEnvironments.find((env) => env.id === requested || env.name === requested)
+            ?.id ?? requested)
+        : null
+    store.openSettingsTarget({
+      pane: 'mobile',
+      repoId: null,
+      hostScope: matched ? { kind: 'environment', environmentId: matched } : { kind: 'local' },
+      intent: 'generate-mobile-qr'
+    })
+    store.openSettingsPage()
+  })
+  if (unsubscribeOpenMobilePairing) {
+    unsubs.push(unsubscribeOpenMobilePairing)
+  }
+
   const unsubscribeOpenSkillShare = window.api.ui.onOpenSkillShare?.((shareId) => {
     useAppStore.getState().openSkillShare(shareId)
   })

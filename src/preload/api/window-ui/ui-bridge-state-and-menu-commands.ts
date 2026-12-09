@@ -30,6 +30,12 @@ export const uiStateAndMenuCommandsApi = {
     ipcRenderer.on('ui:openSettings', listener)
     return () => ipcRenderer.removeListener('ui:openSettings', listener)
   },
+  onOpenMobilePairing: (callback: (payload: { environmentId?: string }) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, payload: { environmentId?: string }) =>
+      callback(payload ?? {})
+    ipcRenderer.on('ui:openMobilePairing', listener)
+    return () => ipcRenderer.removeListener('ui:openMobilePairing', listener)
+  },
   consumePendingOpenSettings: (): Promise<boolean> =>
     ipcRenderer.invoke('ui:consumePendingOpenSettings'),
   onQuitAndStopAllSessions: (callback: () => void): (() => void) => {

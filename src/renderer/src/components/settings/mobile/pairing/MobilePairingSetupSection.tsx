@@ -3,7 +3,6 @@ import { ChevronDown, Loader2, QrCode, RefreshCw } from 'lucide-react'
 import { Button } from '../../../ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../../ui/collapsible'
 import { useSettingsTargetReveal } from '../../section-layout/settings-target-highlight'
-import { usePickedSettingsHostName } from '../../host-scope/setting-scope-label'
 import { MOBILE_SETTING_ANCHORS } from '../mobile-pane-search'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { cn } from '@/lib/class-names'
@@ -31,6 +30,7 @@ type MobilePairingSetupSectionProps = {
   loading: boolean
   hasQrCode: boolean
   showGenerateAction?: boolean
+  hideAddressPicker?: boolean
   onGenerateQr: () => void
 }
 
@@ -51,11 +51,10 @@ export function MobilePairingSetupSection({
   loading,
   hasQrCode,
   showGenerateAction = true,
+  hideAddressPicker = false,
   onGenerateQr
 }: MobilePairingSetupSectionProps): React.JSX.Element {
   const t = useTranslate()
-  // Named beside Generate so a remote Settings host is not mistaken for the paired computer.
-  const pickedHostName = usePickedSettingsHostName()
   const usingRelay = connectionMode === 'automatic'
   const [addressDisclosureOpen, setAddressDisclosureOpen] = useState(false)
   const addressRevealRef = useSettingsTargetReveal<HTMLDivElement>(() =>
@@ -63,8 +62,9 @@ export function MobilePairingSetupSection({
   )
   // Render search/custom-address pickers outright; a collapse trigger cannot close pinned-open state.
   const addressDisclosurePinned = addressDisclosureForcedOpen || selectedAddressIsCustom
-  // Relay can use main’s default LAN endpoint; LAN-only requires an explicit reachable address.
-  const generateDisabled = loading || !canGenerate || (!usingRelay && !selectedAddress)
+  // Relay can use main’s default LAN endpoint; LAN-only requires an explicit reachable address on local hosts.
+  const generateDisabled =
+    loading || !canGenerate || (!hideAddressPicker && !usingRelay && !selectedAddress)
   // Present Relay’s direct path as additive; the phone races both and favors direct on ties.
   const relayAddressLabel = t(
     'auto.components.settings.MobilePairingSetupSection.step2RelayDisclosure',
@@ -144,7 +144,7 @@ export function MobilePairingSetupSection({
         {connectionPathControl}
       </div>
 
-      {usingRelay && addressDisclosurePinned ? (
+      {hideAddressPicker ? null : usingRelay && addressDisclosurePinned ? (
         <div className="space-y-2">
           <p className="text-xs font-medium text-foreground">{relayAddressLabel}</p>
           <div className="rounded-md border border-border/60 bg-muted/20 px-3 py-3">
@@ -213,15 +213,6 @@ export function MobilePairingSetupSection({
                   'Generate QR code'
                 )}
           </Button>
-          {pickedHostName !== null ? (
-            <p className="text-xs text-muted-foreground">
-              {t(
-                'components.settings.mobile.pairingLocalOnlyNotice',
-                'This QR code is for this computer, not {{host}}.',
-                { host: pickedHostName }
-              )}
-            </p>
-          ) : null}
         </div>
       ) : null}
     </section>
