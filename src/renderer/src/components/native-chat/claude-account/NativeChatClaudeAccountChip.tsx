@@ -111,8 +111,12 @@ export function NativeChatClaudeAccountChip({
             <Icon className="size-3 shrink-0" />
             {/* The tail (an email's domain) stays whole so accounts sharing a local part differ. */}
             <span className="flex min-w-0">
-              <span className="min-w-0 truncate">{shown.short.lead}</span>
-              {shown.short.tail ? <span className="shrink-0">{shown.short.tail}</span> : null}
+              <span className="min-w-0 shrink-[1000] truncate">{shown.short.lead}</span>
+              {shown.short.tail ? (
+                <span data-claude-account-tail className="min-w-0 truncate">
+                  {shown.short.tail}
+                </span>
+              ) : null}
             </span>
           </span>
           <Icon data-composer-compact-icon className={cn('hidden size-3.5', tone)} />
