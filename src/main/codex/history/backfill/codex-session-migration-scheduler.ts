@@ -240,6 +240,7 @@ function isIncompleteBackfillResult(result: unknown): boolean {
     result.scanTruncated === true ||
     isStoppedMigrationResult(result) ||
     result.healOutcome === 'stopped' ||
+    result.healOutcome === 'backfill-incomplete' ||
     result.healOutcome === 'aborted' ||
     readPositiveResultCount(result, 'failedFiles') ||
     readPositiveResultCount(result, 'failedDirectories')

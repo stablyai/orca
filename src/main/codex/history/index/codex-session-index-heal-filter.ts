@@ -8,6 +8,22 @@ import { readCodexStateDbIndexedThreadsOffMain } from './codex-state-db-off-main
 
 const INTERNAL_SOURCE_CHECK_CONCURRENCY = 16
 const ROLLOUT_DATE_PREFIX = /^(\d{4})-(\d{2})-(\d{2})/
+const MAX_KNOWN_INTERNAL_THREADS = 50_000
+// Rollout session_meta.source is immutable; cache proven internal threads to avoid re-reading headers.
+const knownInternalThreadIds = new Set<string>()
+
+function rememberInternalThreadId(threadId: string): void {
+  if (knownInternalThreadIds.has(threadId)) {
+    return
+  }
+  if (knownInternalThreadIds.size >= MAX_KNOWN_INTERNAL_THREADS) {
+    const oldest = knownInternalThreadIds.values().next().value
+    if (oldest !== undefined) {
+      knownInternalThreadIds.delete(oldest)
+    }
+  }
+  knownInternalThreadIds.add(threadId)
+}
 
 export type PendingCodexHealCandidate = {
   threadId: string
@@ -91,7 +107,12 @@ export async function filterPendingCodexHealThreads<T extends PendingCodexHealCa
     while (nextIndex < unindexed.length && !shouldStop()) {
       const index = nextIndex
       nextIndex += 1
-      const paths = unindexed[index].rolloutPaths
+      const candidate = unindexed[index]
+      if (!options.isInternalSourceRollout && knownInternalThreadIds.has(candidate.threadId)) {
+        internalFlags[index] = true
+        continue
+      }
+      const paths = candidate.rolloutPaths
       if (!paths || paths.length === 0) {
         continue
       }
@@ -102,6 +123,9 @@ export async function filterPendingCodexHealThreads<T extends PendingCodexHealCa
         const status = await checkInternalSource(path)
         if (status === 'internal') {
           internalFlags[index] = true
+          if (!options.isInternalSourceRollout) {
+            rememberInternalThreadId(candidate.threadId)
+          }
           break
         }
         if (status === 'other') {

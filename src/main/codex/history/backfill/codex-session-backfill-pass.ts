@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path'
 import { runCodexSessionIndexHeal } from '../index/codex-session-index-heal'
 import {
   hasDueFailedHealThreads,
+  isOverflowHealRetryDue,
   isUnsupportedHealRetryDue,
   readCodexSessionIndexHealState,
   type CodexSessionIndexHealPaths,
@@ -24,7 +25,7 @@ import type {
 } from './codex-session-backfill-types'
 import { backfillManagedCodexSessionsIntoSystemHome } from './codex-session-backfill'
 
-const LEGACY_FILES = ['audit.jsonl', 'index-heal-ledger.jsonl', 'index-heal-complete.json'] as const
+const SECONDARY_LEGACY_FILES = ['index-heal-ledger.jsonl', 'index-heal-complete.json'] as const
 
 export async function runCodexSessionBackfillAndHealPass(
   paths: CodexSessionBackfillPaths,
@@ -41,15 +42,23 @@ export async function runCodexSessionBackfillAndHealPass(
   }
   const now = options.healOptions?.now?.() ?? Date.now()
   const loadedHealState = await readCodexSessionIndexHealState(healPaths)
-  const unsupportedRetryDue = isUnsupportedHealRetryDue(loadedHealState.state, now)
-  const forceFullScan = options.fullScanRequired === true || hasLegacyAudit || unsupportedRetryDue
+  if (loadedHealState.readError) {
+    return null
+  }
+  const recoveryScanNeeded =
+    hasLegacyAudit ||
+    loadedHealState.corrupt ||
+    isUnsupportedHealRetryDue(loadedHealState.state, now) ||
+    isOverflowHealRetryDue(loadedHealState.state, now)
+  const forceFullScan = options.fullScanRequired === true || recoveryScanNeeded
   if (forceFullScan) {
-    markCodexSessionBackfillMarkerNeedsFullScan(paths.markerPath)
+    // Pass newFullScanRequest=true on recovery so any in-progress cursor replays earlier chunks.
+    markCodexSessionBackfillMarkerNeedsFullScan(paths.markerPath, recoveryScanNeeded)
   }
   const markerGeneration = captureCodexSessionBackfillMarkerGeneration()
   const baseline = readCodexSessionBackfillBaseline(paths.markerPath, paths.systemSessionsRoot)
   const scanPlan =
-    (hasLegacyAudit || unsupportedRetryDue) && options.boundedScan !== true
+    recoveryScanNeeded && options.boundedScan !== true
       ? { boundedScan: false, scanFrom: undefined }
       : resolveCodexSessionBackfillScanPlan(baseline, {
           ...options,
@@ -59,6 +68,7 @@ export async function runCodexSessionBackfillAndHealPass(
     if (hasDueFailedHealThreads(loadedHealState.state, now)) {
       await runCodexSessionIndexHeal(healPaths, [], {
         ...options.healOptions,
+        now: () => now,
         shouldStop: options.shouldStop,
         loadedState: loadedHealState
       })
@@ -90,6 +100,7 @@ export async function runCodexSessionBackfillAndHealPass(
 
   const heal = await runCodexSessionIndexHeal(healPaths, [...candidates.values()], {
     ...options.healOptions,
+    now: () => now,
     shouldStop: options.shouldStop,
     loadedState: loadedHealState
   })
@@ -124,17 +135,31 @@ export async function runCodexSessionBackfillAndHealPass(
       retainPendingScanDates: options.retainPendingScanDates === true
     })
     if (hasLegacyAudit && coverage === 'full' && !progress.truncated) {
-      await Promise.all(
-        LEGACY_FILES.map((name) =>
-          rm(join(stateDir, name), { force: true }).catch((error: unknown) => {
-            console.warn(`[codex-session-backfill] Failed to remove legacy ${name}:`, error)
-          })
-        )
-      )
+      await removeLegacyFilesKeepTriggerLast(stateDir)
     }
   }
   logPassSummary(summary)
   return summary
+}
+
+/** Delete audit.jsonl last so any partial cleanup failure retries on the next pass. */
+async function removeLegacyFilesKeepTriggerLast(stateDir: string): Promise<void> {
+  const results = await Promise.all(
+    SECONDARY_LEGACY_FILES.map((name) =>
+      rm(join(stateDir, name), { force: true }).then(
+        () => true,
+        (error: unknown) => {
+          console.warn(`[codex-session-backfill] Failed to remove legacy ${name}:`, error)
+          return false
+        }
+      )
+    )
+  )
+  if (results.every(Boolean)) {
+    await rm(join(stateDir, 'audit.jsonl'), { force: true }).catch((error: unknown) => {
+      console.warn('[codex-session-backfill] Failed to remove legacy audit.jsonl:', error)
+    })
+  }
 }
 
 function logPassSummary(s: CodexSessionBackfillSummary): void {

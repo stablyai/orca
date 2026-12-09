@@ -232,7 +232,8 @@ describe('Codex session index heal filtering and batching', () => {
       }
     )
 
-    expect(summary?.healOutcome).toBe('stopped')
+    expect(summary?.healOutcome).toBe('backfill-incomplete')
+    expect(summary?.stopped).toBe(false)
     expect(spawns).toBe(0)
     expect(existsSync(markerPath)).toBe(false)
   })
@@ -472,6 +473,27 @@ describe('Codex session index heal filtering and batching', () => {
       (JSON.parse(readFileSync(healStatePath, 'utf-8')) as { failed: Record<string, number> })
         .failed
     ).toEqual({})
+
+    // Corrupt heal state triggers a recovery full scan and rewrites clean state.
+    writeFileSync(healStatePath, '{corrupt-json')
+    const recovered = await runCodexSessionBackfillAndHealPass(paths, { healOptions })
+    expect(recovered?.scannedFiles).toBeGreaterThanOrEqual(4)
+    expect(
+      (JSON.parse(readFileSync(healStatePath, 'utf-8')) as { failed: Record<string, number> })
+        .failed
+    ).toEqual({})
+
+    // Expired unsupportedAt with 0 candidates is cleared instead of looping full scans.
+    writeFileSync(
+      healStatePath,
+      JSON.stringify({ v: 1, systemSessionsRoot: sessionsRoot, unsupportedAt: 1_000, failed: {} })
+    )
+    await runCodexSessionIndexHeal({ systemSessionsRoot: sessionsRoot, healStatePath }, [], {
+      now: () => now
+    })
+    expect(
+      (JSON.parse(readFileSync(healStatePath, 'utf-8')) as { unsupportedAt?: number }).unsupportedAt
+    ).toBeUndefined()
 
     // Cap drops oldest entries above 2,000.
     const overCap = Object.fromEntries(

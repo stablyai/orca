@@ -21,12 +21,17 @@ export type CodexSessionIndexHealState = {
   v: number
   systemSessionsRoot: string
   unsupportedAt?: number
+  overflowRetryAt?: number
   failed: Record<string, number>
 }
 export type LoadedCodexSessionIndexHealState = {
   state: CodexSessionIndexHealState
   existedOnDisk: boolean
   normalized: boolean
+  /** True when on-disk JSON was corrupt or incompatible and requires a full rediscovery scan. */
+  corrupt: boolean
+  /** True on non-ENOENT fs read errors; caller must abort without overwriting existing state. */
+  readError: boolean
 }
 
 const emptyState = (systemSessionsRoot: string): CodexSessionIndexHealState => ({
@@ -34,6 +39,9 @@ const emptyState = (systemSessionsRoot: string): CodexSessionIndexHealState => (
   systemSessionsRoot,
   failed: {}
 })
+
+const positiveFinite = (v: unknown): number | undefined =>
+  typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined
 
 export function capFailedHealEntries(
   failed: Readonly<Record<string, number>>,
@@ -58,11 +66,19 @@ export async function readCodexSessionIndexHealState(
       return {
         state: emptyState(paths.systemSessionsRoot),
         existedOnDisk: false,
-        normalized: false
+        normalized: false,
+        corrupt: false,
+        readError: false
       }
     }
     console.warn('[codex-session-index-heal] Failed to read heal state:', error)
-    return { state: emptyState(paths.systemSessionsRoot), existedOnDisk: true, normalized: true }
+    return {
+      state: emptyState(paths.systemSessionsRoot),
+      existedOnDisk: true,
+      normalized: false,
+      corrupt: false,
+      readError: true
+    }
   }
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown> | null
@@ -75,23 +91,26 @@ export async function readCodexSessionIndexHealState(
       normalizeRuntimePathForComparison(parsed.systemSessionsRoot) !==
         normalizeRuntimePathForComparison(paths.systemSessionsRoot)
     ) {
-      return { state: emptyState(paths.systemSessionsRoot), existedOnDisk: true, normalized: true }
+      return {
+        state: emptyState(paths.systemSessionsRoot),
+        existedOnDisk: true,
+        normalized: true,
+        corrupt: true,
+        readError: false
+      }
     }
-    const unsupportedAt =
-      typeof parsed.unsupportedAt === 'number' &&
-      Number.isFinite(parsed.unsupportedAt) &&
-      parsed.unsupportedAt > 0
-        ? parsed.unsupportedAt
-        : undefined
+    const unsupportedAt = positiveFinite(parsed.unsupportedAt)
+    const overflowRetryAt = positiveFinite(parsed.overflowRetryAt)
     const failed: Record<string, number> = {}
     let normalized = false
     if (parsed.failed && typeof parsed.failed === 'object' && !Array.isArray(parsed.failed)) {
       const entries = Object.entries(parsed.failed as Record<string, unknown>)
       for (const [k, v] of entries) {
-        if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        const retryAt = positiveFinite(v)
+        if (retryAt !== undefined) {
           const id = k.toLowerCase()
           normalized ||= id !== k
-          failed[id] = v
+          failed[id] = retryAt
         } else {
           normalized = true
         }
@@ -105,13 +124,22 @@ export async function readCodexSessionIndexHealState(
         v: CODEX_SESSION_INDEX_HEAL_STATE_VERSION,
         systemSessionsRoot: paths.systemSessionsRoot,
         ...(unsupportedAt !== undefined ? { unsupportedAt } : {}),
+        ...(overflowRetryAt !== undefined ? { overflowRetryAt } : {}),
         failed: capFailedHealEntries(failed)
       },
       existedOnDisk: true,
-      normalized
+      normalized,
+      corrupt: false,
+      readError: false
     }
   } catch {
-    return { state: emptyState(paths.systemSessionsRoot), existedOnDisk: true, normalized: true }
+    return {
+      state: emptyState(paths.systemSessionsRoot),
+      existedOnDisk: true,
+      normalized: true,
+      corrupt: true,
+      readError: false
+    }
   }
 }
 
@@ -121,9 +149,15 @@ export function hasCodexSessionIndexHealStateChanged(
 ): boolean {
   const nextKeys = Object.keys(next.failed)
   if (!loaded.existedOnDisk) {
-    return next.unsupportedAt !== undefined || nextKeys.length > 0
+    return (
+      next.unsupportedAt !== undefined || next.overflowRetryAt !== undefined || nextKeys.length > 0
+    )
   }
-  if (loaded.normalized || loaded.state.unsupportedAt !== next.unsupportedAt) {
+  if (
+    loaded.normalized ||
+    loaded.state.unsupportedAt !== next.unsupportedAt ||
+    loaded.state.overflowRetryAt !== next.overflowRetryAt
+  ) {
     return true
   }
   const prev = loaded.state.failed
@@ -140,6 +174,7 @@ export function writeCodexSessionIndexHealState(
     v: CODEX_SESSION_INDEX_HEAL_STATE_VERSION,
     systemSessionsRoot: paths.systemSessionsRoot,
     ...(state.unsupportedAt !== undefined ? { unsupportedAt: state.unsupportedAt } : {}),
+    ...(state.overflowRetryAt !== undefined ? { overflowRetryAt: state.overflowRetryAt } : {}),
     failed: capFailedHealEntries(state.failed)
   }
   try {
@@ -161,6 +196,62 @@ export const isUnsupportedHealRetryDue = (
 ): boolean =>
   state.unsupportedAt !== undefined &&
   now - state.unsupportedAt >= HEAL_UNSUPPORTED_RETRY_INTERVAL_MS
+
+export const isOverflowHealRetryDue = (state: CodexSessionIndexHealState, now: number): boolean =>
+  state.overflowRetryAt !== undefined && now >= state.overflowRetryAt
+
+const HEAL_PREP_YIELD_CHUNK = 4_000
+
+/** Deduplicates candidates, excludes non-due failures, merges due failures, and yields to avoid >50ms blocks. */
+export async function prepareDueHealCandidates(
+  candidates: readonly PendingHealThread[],
+  failed: Readonly<Record<string, number>>,
+  now: number,
+  shouldStop: () => boolean
+): Promise<(PendingHealThread & { rolloutPaths?: readonly string[] })[] | null> {
+  const dueById = new Map<string, PendingHealThread>()
+  for (let i = 0; i < candidates.length; i += 1) {
+    if (i > 0 && i % HEAL_PREP_YIELD_CHUNK === 0) {
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      if (shouldStop()) {
+        return null
+      }
+    }
+    const c = candidates[i]
+    const threadId = c.threadId.toLowerCase()
+    if (failed[threadId] > now) {
+      continue
+    }
+    dueById.set(threadId, { threadId, rolloutStamp: c.rolloutStamp, rolloutPath: c.rolloutPath })
+  }
+  for (const [threadId, retryAt] of Object.entries(failed)) {
+    if (retryAt <= now && !dueById.has(threadId)) {
+      dueById.set(threadId, { threadId, rolloutStamp: '' })
+    }
+  }
+  const due = [...dueById.values()]
+  if (due.length > HEAL_PREP_YIELD_CHUNK) {
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    if (shouldStop()) {
+      return null
+    }
+  }
+  due.sort((a, b) =>
+    a.rolloutStamp < b.rolloutStamp ? 1 : a.rolloutStamp > b.rolloutStamp ? -1 : 0
+  )
+  const out: (PendingHealThread & { rolloutPaths?: readonly string[] })[] = []
+  for (let i = 0; i < due.length; i += 1) {
+    if (i > 0 && i % HEAL_PREP_YIELD_CHUNK === 0) {
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      if (shouldStop()) {
+        return null
+      }
+    }
+    const t = due[i]
+    out.push(t.rolloutPath ? { ...t, rolloutPaths: [t.rolloutPath] } : t)
+  }
+  return out
+}
 
 export async function readCodexThreadForIndexHeal(
   rpc: CodexAppServerRpc,

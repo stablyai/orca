@@ -12,10 +12,12 @@ import {
 } from './codex-session-index-heal-filter'
 import {
   CODEX_SESSION_INDEX_HEAL_STATE_VERSION,
+  HEAL_FAILED_STATE_MAX_ENTRIES,
   HEAL_FAILED_THREAD_RETRY_INTERVAL_MS,
   HEAL_UNSUPPORTED_RETRY_INTERVAL_MS,
   capFailedHealEntries,
   hasCodexSessionIndexHealStateChanged,
+  prepareDueHealCandidates,
   readCodexSessionIndexHealState,
   readCodexThreadForIndexHeal,
   writeCodexSessionIndexHealState,
@@ -44,7 +46,13 @@ const HEAL_BATCH_TIMEOUT_MAX_MS = 115_000
 const HEAL_SINGLE_READ_TIMEOUT_MS = 15_000
 
 export type CodexSessionIndexHealSummary = {
-  outcome: 'completed' | 'stopped' | 'unsupported' | 'aborted' | 'up-to-date'
+  outcome:
+    | 'completed'
+    | 'stopped'
+    | 'backfill-incomplete'
+    | 'unsupported'
+    | 'aborted'
+    | 'up-to-date'
   pendingThreads: number
   healedThreads: number
   missingThreads: number
@@ -103,55 +111,49 @@ export async function runCodexSessionIndexHeal(
 ): Promise<CodexSessionIndexHealSummary> {
   const now = options.now?.() ?? Date.now()
   const loaded = options.loadedState ?? (await readCodexSessionIndexHealState(paths))
+  if (loaded.readError) {
+    return createHealSummary('aborted', candidates.length)
+  }
   const state = loaded.state
-
   if (
     state.unsupportedAt !== undefined &&
     now - state.unsupportedAt < HEAL_UNSUPPORTED_RETRY_INTERVAL_MS
   ) {
     return createHealSummary('unsupported', candidates.length)
   }
-
-  const dueByThreadId = new Map<string, PendingHealThread>()
-  for (const candidate of candidates) {
-    const threadId = candidate.threadId.toLowerCase()
-    const retryAt = state.failed[threadId]
-    if (retryAt !== undefined && retryAt > now) {
-      continue
-    }
-    dueByThreadId.set(threadId, {
-      threadId,
-      rolloutStamp: candidate.rolloutStamp,
-      rolloutPath: candidate.rolloutPath
-    })
-  }
-  for (const [threadId, retryAt] of Object.entries(state.failed)) {
-    if (retryAt <= now && !dueByThreadId.has(threadId)) {
-      dueByThreadId.set(threadId, { threadId, rolloutStamp: '' })
-    }
-  }
-
-  const dueCandidates = [...dueByThreadId.values()].sort((left, right) =>
-    left.rolloutStamp < right.rolloutStamp ? 1 : left.rolloutStamp > right.rolloutStamp ? -1 : 0
-  )
-  if (dueCandidates.length === 0) {
+  if (state.overflowRetryAt !== undefined && now < state.overflowRetryAt) {
     return createHealSummary('up-to-date')
   }
 
-  const summary = createHealSummary('completed', dueCandidates.length)
   const shouldStop = options.shouldStop ?? ((): boolean => false)
+  const filterInput = await prepareDueHealCandidates(candidates, state.failed, now, shouldStop)
+  if (!filterInput) {
+    return createHealSummary('stopped')
+  }
+  if (filterInput.length === 0) {
+    const cleared: CodexSessionIndexHealState = {
+      v: CODEX_SESSION_INDEX_HEAL_STATE_VERSION,
+      systemSessionsRoot: paths.systemSessionsRoot,
+      failed: capFailedHealEntries(state.failed)
+    }
+    if (
+      hasCodexSessionIndexHealStateChanged(loaded, cleared) &&
+      !writeCodexSessionIndexHealState(paths, cleared)
+    ) {
+      return createHealSummary('aborted')
+    }
+    return createHealSummary('up-to-date')
+  }
+
+  const summary = createHealSummary('completed', filterInput.length)
   const codexHomePath = dirname(paths.systemSessionsRoot)
-  const filtered = await filterPendingCodexHealThreads(
-    codexHomePath,
-    dueCandidates.map((thread) => ({
-      ...thread,
-      rolloutPaths: thread.rolloutPath ? [thread.rolloutPath] : undefined
-    })),
-    { ...options, shouldStop }
-  )
+  const filtered = await filterPendingCodexHealThreads(codexHomePath, filterInput, {
+    ...options,
+    shouldStop
+  })
   if (filtered.outcome !== 'ready') {
     // Backfill in progress or stop requested: leave state untouched and marker uncertified.
-    return { ...summary, outcome: 'stopped' }
+    return { ...summary, outcome: filtered.outcome }
   }
 
   const nextFailed: Record<string, number> = { ...state.failed }
@@ -177,12 +179,19 @@ export async function runCodexSessionIndexHeal(
     )
   }
 
+  const overflowed = Object.keys(nextFailed).length > HEAL_FAILED_STATE_MAX_ENTRIES
+  const nextOverflowRetryAt = overflowed
+    ? now + HEAL_FAILED_THREAD_RETRY_INTERVAL_MS
+    : outcome === 'completed'
+      ? undefined
+      : state.overflowRetryAt
   const nextUnsupportedAt =
     outcome === 'unsupported' ? now : outcome === 'completed' ? undefined : state.unsupportedAt
   const nextState: CodexSessionIndexHealState = {
     v: CODEX_SESSION_INDEX_HEAL_STATE_VERSION,
     systemSessionsRoot: paths.systemSessionsRoot,
     ...(nextUnsupportedAt !== undefined ? { unsupportedAt: nextUnsupportedAt } : {}),
+    ...(nextOverflowRetryAt !== undefined ? { overflowRetryAt: nextOverflowRetryAt } : {}),
     failed: capFailedHealEntries(nextFailed)
   }
   if (
