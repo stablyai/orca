@@ -25,6 +25,7 @@ import {
   resolveEnvironmentHomeSkillsRoot,
   resolveEnvironmentSkillProviderRoots
 } from '../providers/skill-provider-runtime-roots'
+import { resolvePiAgentDir } from './pi-package-skill-sources'
 
 export type SkillScanRoot = Omit<SkillDiscoverySource, 'exists' | 'skippedReason'>
 type SkillDiscoveryPathApi = Pick<typeof posix, 'basename' | 'join'>
@@ -128,7 +129,8 @@ const PROJECT_SKILL_FOLDERS: readonly (readonly [AgentType, string, SkillProvide
   ['opencode', '.opencode', ['agent-skills']],
   ['prime-agent', '.prime/agent', ['agent-skills']],
   ['omp', '.omp', ['agent-skills']],
-  ['dsh', '.dsh', ['agent-skills']]
+  ['dsh', '.dsh', ['agent-skills']],
+  ['pi', '.pi', ['agent-skills']]
 ]
 
 export function buildSkillDiscoverySources(
@@ -172,6 +174,9 @@ export function buildSkillDiscoverySources(
         ),
         'skills'
       )
+  const piSkillsRoot = args.pathApi
+    ? pathApi.join(home, '.pi', 'agent', 'skills')
+    : pathApi.join(resolvePiAgentDir({ homeDir: home }), 'skills')
   const roots: SkillScanRoot[] = [
     // Why: Codex reads `.agents/skills` today; this legacy home still holds older installs.
     source(
@@ -206,7 +211,7 @@ export function buildSkillDiscoverySources(
       source(
         `home-${owner}`,
         label,
-        pathApi.join(home, ...segments),
+        owner === 'pi' ? piSkillsRoot : pathApi.join(home, ...segments),
         'home',
         ['agent-skills'],
         owner
