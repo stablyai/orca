@@ -21,6 +21,7 @@ export function NativeChatHostSwitchSetting({
     | 'nativeChatIdleCompaction'
     | 'nativeChatBackgroundCompaction'
     | 'nativeChatClaudeArtifactTool'
+    | 'nativeChatGentleSteer'
   label: string
   description: string
   ariaLabel: string

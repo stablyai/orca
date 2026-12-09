@@ -191,6 +191,7 @@ function createClaudeAdapter(
       logger: deps.logger
     }),
     ...(deps.openClaudeConnection ? { openClaudeConnection: deps.openClaudeConnection } : {}),
+    ...(deps.claudeGentleSteer ? { gentleSteer: deps.claudeGentleSteer } : {}),
     ...(deps.readProcessStartTime ? { readProcessStartTime: deps.readProcessStartTime } : {})
   })
 }

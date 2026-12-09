@@ -101,6 +101,7 @@ export type ClaudeDispatchDeps = {
   requestTimeoutMs?: number
   logger?: StructuredAgentSessionLogger
   backgroundCompaction?: () => boolean
+  gentleSteer?: () => boolean
 }
 
 export async function syncClaudeTurnBackgroundCompaction(input: {

@@ -17,6 +17,7 @@ export function structuredAgentSettingGates(
   | 'piManagedExtensionsEnabled'
   | 'nativeChatPromptSuggestions'
   | 'sharedCodexServers'
+  | 'claudeGentleSteer'
 > {
   return {
     resolveAgentFullAccess: (agent) =>
@@ -25,6 +26,7 @@ export function structuredAgentSettingGates(
     nativeChatBackgroundCompaction: () => getSettings().nativeChatBackgroundCompaction === true,
     piManagedExtensionsEnabled: () => isAgentStatusHooksEnabledForAgent(getSettings(), 'pi'),
     nativeChatPromptSuggestions: () => nativeChatShowsPromptSuggestions(getSettings()),
+    claudeGentleSteer: () => getSettings().nativeChatGentleSteer === true,
     // Offered for this computer's chats only: a remote or WSL server runs plain Node, not Electron.
     sharedCodexServers: () =>
       process.versions.electron !== undefined && sharedCodexServersEnabled(getSettings())
