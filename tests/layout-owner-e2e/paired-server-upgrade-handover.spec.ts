@@ -247,10 +247,6 @@ test.describe('paired-server upgrade handover and offline relaunch', () => {
   test('upgrade and downgrade handover (old -> new -> old): zero lost tabs or terminals, desktop-only tabs preserved, zero runtime:* writes', async ({
     testRepoPath
   }, testInfo) => {
-    test.fail(
-      true,
-      'Requires PR 1-4 (layout.remoteClient.v1, PublishedPane.terminalHandle, main-owned upstream layout stream, and frozen runtime:* writes)'
-    )
     test.setTimeout(480_000)
 
     const editorFileName = 'upgrade-handover-draft.md'
