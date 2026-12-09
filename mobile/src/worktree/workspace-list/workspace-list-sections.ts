@@ -47,6 +47,7 @@ import {
   withoutHiddenFilterRepoIds
 } from '../../../../src/shared/project/catalog/hidden-projects'
 import { filterWorktrees, isPhoneRowInHiddenProject } from './workspace-row-filtering'
+import { rowMatchesProjectGroupFilter } from '../../../../src/shared/workspace-view/project-group-filter'
 import { buildSectionRepoMap } from './section-repo-map'
 import { withoutUnlistedHostPlaceholders } from '../project-sections/projects-listed-elsewhere'
 import { translateWorkspaceStatusLabel } from './workspace-status-label'
@@ -139,7 +140,8 @@ export function buildMobileWorkspacePlan(
     search,
     repoHostIdByRepoId,
     hiddenProjects,
-    childrenByParentIdentity
+    childrenByParentIdentity,
+    projectCatalog.repos
   )
   const isHiddenRow = (w: Worktree) =>
     isPhoneRowInHiddenProject(w, repoHostIdByRepoId, hiddenProjects)
@@ -189,6 +191,7 @@ export function buildMobileWorkspacePlan(
               !representedRepoIds.has(repo.id) &&
               !isRepoHidden(repo) &&
               (listedFilterIds.length === 0 || listedFilterIds.includes(repo.id)) &&
+              rowMatchesProjectGroupFilter(repo.projectGroupId, filters.filterProjectGroupIds) &&
               (!query || repo.displayName.toLowerCase().includes(query))
           ),
           folderLane.projectRows,
