@@ -50,7 +50,8 @@ const exchangeSupported =
 let root: string
 
 beforeEach(async () => {
-  vi.stubEnv('ORCA_DISABLE_MACOS_LOGIN_SHELL', '1')
+  // Match the fixture's file-backed login on hosts with a keyring.
+  vi.stubEnv('SSH_CONNECTION', '192.0.2.10 54000 192.0.2.20 22')
   root = await mkdtemp(join(tmpdir(), 'orca-agy-automatic-'))
   setAppEnvironment({
     getPath: () => root,
