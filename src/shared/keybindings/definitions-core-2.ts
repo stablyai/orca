@@ -137,6 +137,14 @@ export const KEYBINDING_DEFINITION_CORE_2: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Mod+Shift+O'])
   },
   {
+    id: 'tab.viewAllChanges',
+    title: 'View all changes',
+    group: 'Tabs',
+    scope: 'tabs',
+    searchKeywords: ['shortcut', 'tab', 'git', 'diff', 'changes', 'review', 'source control'],
+    defaultBindings: platformBindings([])
+  },
+  {
     id: 'tab.close',
     title: 'Close active tab',
     group: 'Tabs',

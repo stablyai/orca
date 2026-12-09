@@ -21,4 +21,5 @@ export type TabBarCreateMenuController = {
   handleSelectCreateMenuOption: (option: TabCreateMenuOption) => void
   launchAgentFromNewTabEntry: (option: TabAgentLaunchOption) => boolean | Promise<boolean>
   showStaticCreateMenuItems: boolean
+  onViewAllChanges?: () => void
 }

@@ -13,6 +13,7 @@ export type TabCreateMenuOptionKind =
   | 'new-terminal-shell'
   | 'open-markdown'
   | 'new-plugin-file'
+  | 'view-all-changes'
 
 /** A plugin's new-file type, as the + menu offers it. */
 export type TabCreateMenuPluginNewFile = {
@@ -38,6 +39,7 @@ export type TabCreateMenuOptionsContext = {
   hasNewBrowser: boolean
   hasNewMarkdown: boolean
   hasOpenMarkdown: boolean
+  hasViewAllChanges?: boolean
   hasSimulator: boolean
   simulatorIsGoTo: boolean
   terminalOnly: boolean
@@ -156,6 +158,21 @@ export function buildTabCreateMenuOptions(
         t('auto.components.tab.bar.tab.create.menu.options.5f17fb9d0c', 'markdown'),
         t('auto.components.tab.bar.tab.create.menu.options.44caaf7b36', 'md'),
         t('auto.components.tab.bar.tab.create.menu.options.164c394bab', 'open file')
+      ]
+    })
+  }
+
+  if (context.hasViewAllChanges) {
+    options.push({
+      id: 'view-all-changes',
+      kind: 'view-all-changes',
+      label: t('sourceControl.viewAllChanges', 'View all changes'),
+      keywords: [
+        t('tabBar.createMenu.gitKeyword', 'git'),
+        t('tabBar.createMenu.diffKeyword', 'diff'),
+        t('tabBar.createMenu.changesKeyword', 'changes'),
+        t('tabBar.createMenu.reviewKeyword', 'review'),
+        t('tabBar.createMenu.sourceControlKeyword', 'source control')
       ]
     })
   }
