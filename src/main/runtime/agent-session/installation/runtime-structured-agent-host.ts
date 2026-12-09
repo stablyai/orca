@@ -1,4 +1,5 @@
 import type { AgentTransitionDetector } from '../../../agent-hooks/observations/agent-transition-detector'
+import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import type { TeammateHomeBots } from '../records/agent-session-record-home-names'
 import type { AgentSessionRecordStoreLocation } from '../records/agent-session-record-store-slot'
 import {
@@ -200,6 +201,8 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         snapshotAgyHostPtys: () => this.snapshotAgyHostPtys(),
         claudePaneOf: (pty) => this.claudePaneOf(pty),
         getAgentStatusRowsForPane: (paneKey) => this.getAgentStatusRowsForPane(paneKey),
+        getAgentStatusRowsForSessionId: (sessionId) =>
+          agentHookServer.getProviderSessionSourceRowsForSessionId(sessionId),
         agyTerminalOf: (pty) => this.agyTerminalOf(pty),
         agyInFront: (ptyId) => this.agyInFront(ptyId),
         forgetAgyInvocation: (ptyId) => this.forgetAgyInvocation(ptyId)
