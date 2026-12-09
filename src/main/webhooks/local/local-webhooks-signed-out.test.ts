@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { botEventTriggerRefusal } from '../../../shared/bot-event-sources'
 import type { Bot } from '../../../shared/bot-types'
+import { makeTestBot } from '../../../shared/bots/bot.test-fixture'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { AutomationWebhookSaves } from '../automation-webhook-saves'
 import { WebhookHostService } from '../webhook-host-service'
@@ -25,7 +26,7 @@ afterEach(() => {
   }
 })
 
-const BOT: Bot = { id: 'bot-1', name: 'Scout', agent: 'claude' }
+const BOT: Bot = makeTestBot({ id: 'bot-1', name: 'Scout' })
 
 async function signedOutHost(settings: Partial<GlobalSettings>) {
   dir = mkdtempSync(join(tmpdir(), 'local-webhooks-signed-out-'))

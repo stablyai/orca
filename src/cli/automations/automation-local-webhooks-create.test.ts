@@ -17,7 +17,7 @@ const parseFlags = (argv: string[]) => {
 
 const reply = (result: unknown) => ({
   id: 'request',
-  ok: true,
+  ok: true as const,
   result,
   _meta: { runtimeId: 'h' }
 })
