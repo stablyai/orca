@@ -227,7 +227,7 @@
 1 src/renderer/src/components/onboarding/ThemeLookGallery.tsx
 1 src/renderer/src/components/onboarding/ThemeStep.tsx
 2 src/renderer/src/components/onboarding/YoloPermissionsControl.tsx
-2 src/renderer/src/components/onboarding/telemetry/FirstLaunchBanner.tsx
+1 src/renderer/src/components/onboarding/telemetry/FirstLaunchBanner.tsx
 2 src/renderer/src/components/onboarding/use-onboarding-flow-actions.ts
 11 src/renderer/src/components/onboarding/use-onboarding-flow.ts
 2 src/renderer/src/components/onboarding/use-onboarding-yolo-permissions.ts

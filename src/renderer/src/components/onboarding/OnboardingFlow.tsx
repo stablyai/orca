@@ -1,3 +1,4 @@
+import { TelemetryFirstLaunchSurface } from './telemetry/TelemetryFirstLaunchSurface'
 import { OnboardingLanguageSwitcher } from './OnboardingLanguageSwitcher'
 import { useOnboardingLanguageOffer } from './use-onboarding-language-offer'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -173,6 +174,7 @@ export default function OnboardingFlow({
               />
             </div>
 
+            <TelemetryFirstLaunchSurface inline />
             <div
               className={cn(
                 'mt-10 flex items-center gap-2 transition-[margin-top] duration-[760ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',

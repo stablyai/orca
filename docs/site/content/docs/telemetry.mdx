@@ -11,6 +11,7 @@ This page describes optional product-usage telemetry in packaged Orca desktop bu
 
 - **Pseudonymous identifiers.** Product telemetry uses random installation and session identifiers. Some usage summaries use a pseudonymous conversation identifier. These identifiers can link events from the same installation, session, or conversation, so they are pseudonymous rather than anonymous. Accounts and other hosted features keep their own records.
 - **Content boundaries.** Product telemetry is designed to exclude file contents, prompts, agent responses, terminal output, repo names, branch names, URLs, free-form local paths, and commit messages. This does not describe content you send through an enabled hosted feature or to an AI provider you configure.
+- **Fresh desktop installs.** Product telemetry defaults to on in official desktop builds. When product telemetry is enabled, the desktop shows a non-blocking notice during setup with an opt-out and a link to this page. Choose **Got it** or close the notice to dismiss it, or change your choice later in Settings → Privacy.
 - **Opt-out controls.** `DO_NOT_TRACK=1` or `ORCA_TELEMETRY_DISABLED=1` disables product telemetry for supported launches. You can also turn it off in Settings → Privacy.
 
 ## What product telemetry contains

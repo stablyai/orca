@@ -41,7 +41,11 @@ export function initializeNewOrcaProfileState(
               ...defaults,
               settings: {
                 ...defaults.settings,
-                telemetry: { ...telemetry, protectedMilestones: { installCohort: 'existing' } }
+                telemetry: {
+                  ...telemetry,
+                  freshInstallNoticePending: false,
+                  protectedMilestones: { installCohort: 'existing' }
+                }
               }
             },
             true

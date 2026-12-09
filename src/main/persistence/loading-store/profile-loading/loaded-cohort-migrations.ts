@@ -307,6 +307,7 @@ export class LoadedCohortMigrationOperations {
         telemetry: {
           ...existing,
           existedBeforeTelemetryRelease: resolvedExistedBefore,
+          ...(!fileExistedOnLoad && !existing ? { freshInstallNoticePending: true } : {}),
           // Preserve explicit true, false and null; only absence uses the cohort default.
           optedIn:
             existing?.optedIn === true || existing?.optedIn === false || existing?.optedIn === null

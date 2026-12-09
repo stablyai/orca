@@ -1,6 +1,7 @@
-// Pre-telemetry users with unresolved consent get this notice; new users receive install-time disclosure. Got it/close opt in, Turn off opts out (telemetry-plan.md §First-launch experience).
-
 import { useState } from 'react'
+import { cn } from '@/lib/class-names'
+import { useAppStore } from '../../../store/index'
+import { firstLaunchTelemetryNotice } from '../../../../../shared/telemetry/telemetry-settings-types'
 import { X } from 'lucide-react'
 
 import { Button } from '../../ui/button'
@@ -14,12 +15,14 @@ import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 type FirstLaunchBannerProps = {
-  onResolve: () => void
+  inline: boolean
+  notice: 'fresh' | 'legacy'
   fetchSettings: () => Promise<void>
 }
 
 export function FirstLaunchBanner({
-  onResolve,
+  inline,
+  notice,
   fetchSettings
 }: FirstLaunchBannerProps): React.JSX.Element {
   const t = useTranslate()
@@ -27,37 +30,22 @@ export function FirstLaunchBanner({
   const [inFlight, setInFlight] = useState(false)
   const mountedRef = useMountedRef()
 
-  const handleAcknowledge = async (): Promise<void> => {
+  const [failed, setFailed] = useState(false)
+  const resolve = async (optOut: boolean): Promise<void> => {
     if (inFlight) {
       return
     }
     setInFlight(true)
-    // acknowledgeBanner doesn't broadcast settings:changed, so refetch or the store keeps optedIn: null.
+    setFailed(false)
     try {
-      await acknowledgeBanner()
+      await (optOut ? telemetrySetOptIn(false, true) : acknowledgeBanner(notice === 'fresh'))
       await fetchSettings()
       if (mountedRef.current) {
-        onResolve()
+        setFailed(firstLaunchTelemetryNotice(useAppStore.getState().settings?.telemetry) === notice)
       }
-    } finally {
-      // A failed settings refresh must not leave all actions disabled.
+    } catch {
       if (mountedRef.current) {
-        setInFlight(false)
-      }
-    }
-  }
-
-  const handleTurnOff = async (): Promise<void> => {
-    if (inFlight) {
-      return
-    }
-    setInFlight(true)
-    // Route through telemetrySetOptIn(false) so main derives `via` and fires telemetry_opted_out before disabling the SDK.
-    try {
-      await telemetrySetOptIn(false)
-      await fetchSettings()
-      if (mountedRef.current) {
-        onResolve()
+        setFailed(true)
       }
     } finally {
       if (mountedRef.current) {
@@ -69,7 +57,12 @@ export function FirstLaunchBanner({
   return (
     // Keep the fixed notice clear of macOS traffic lights; its dismiss button anchors to this container.
     <div
-      className="fixed left-1/2 top-2 z-40 flex w-[min(44.625rem,calc(100vw-2rem))] -translate-x-1/2 items-start gap-4 rounded-lg border border-border bg-card/95 py-3 pl-4 pr-3 shadow-lg backdrop-blur"
+      className={cn(
+        'flex items-start gap-4 rounded-lg border border-border bg-card/95 py-3 pl-4 pr-3',
+        inline
+          ? 'relative mt-3 shrink-0'
+          : 'fixed left-1/2 top-2 z-40 w-[min(44.625rem,calc(100vw-2rem))] -translate-x-1/2 shadow-lg backdrop-blur'
+      )}
       role="region"
       aria-label={t('auto.components.FirstLaunchBanner.fcbee32f08', 'Telemetry notice')}
       aria-live="polite"
@@ -77,13 +70,23 @@ export function FirstLaunchBanner({
       {/* Let text shrink without wrapping the action column. */}
       <div className="flex-1 space-y-0.5 pr-1 text-sm">
         <p className="font-medium leading-snug">
-          {t('auto.components.FirstLaunchBanner.9784b4d7bc', 'Help us decide what to build next')}
+          {notice === 'fresh'
+            ? t('telemetry.notice.fresh.title', 'Product usage sharing is on by default')
+            : t(
+                'auto.components.FirstLaunchBanner.9784b4d7bc',
+                'Help us decide what to build next'
+              )}
         </p>
         <p className="text-xs leading-snug text-muted-foreground">
-          {t(
-            'auto.components.FirstLaunchBanner.958d2cc31b',
-            'Anonymous counts of which features you use help us prioritize what to build. No file contents, prompts, terminal output, or anything that identifies you. Change anytime in Settings -> Privacy & Telemetry.'
-          )}{' '}
+          {notice === 'fresh'
+            ? t(
+                'telemetry.notice.fresh.body',
+                'Official desktop builds share usage counts with a random installation ID. File contents, prompts, and terminal output are excluded. You can opt out here or in Settings → Privacy. Environment and organization settings can also disable sharing.'
+              )
+            : t(
+                'auto.components.FirstLaunchBanner.958d2cc31b',
+                'Anonymous counts of which features you use help us prioritize what to build. No file contents, prompts, terminal output, or anything that identifies you. Change anytime in Settings -> Privacy & Telemetry.'
+              )}{' '}
           <button
             type="button"
             className="underline underline-offset-2 hover:text-foreground"
@@ -93,27 +96,31 @@ export function FirstLaunchBanner({
           </button>
           .
         </p>
+        {failed && (
+          <p role="alert" className="text-xs text-destructive">
+            {t('telemetry.notice.writeFailed', 'Couldn’t confirm your choice. Please try again.')}
+          </p>
+        )}
       </div>
       {/* Keep explicit opt-out visually distinct from the default acknowledgement. */}
       <div className="flex shrink-0 items-center gap-2 self-center pr-6">
         <Button
           variant="outline"
           size="sm"
-          onClick={handleTurnOff}
+          onClick={() => void resolve(true)}
           disabled={inFlight}
           className="border-border/60 text-muted-foreground"
         >
           {t('auto.components.FirstLaunchBanner.fc5cc29955', 'Opt out')}
         </Button>
-        <Button size="sm" onClick={handleAcknowledge} disabled={inFlight}>
+        <Button size="sm" onClick={() => void resolve(false)} disabled={inFlight}>
           {t('auto.components.FirstLaunchBanner.94cc673726', 'Got it')}
         </Button>
       </div>
-      {/* Dismiss persists opt-in; it does more than hide the notice. */}
       <button
         type="button"
         aria-label={t('auto.components.FirstLaunchBanner.b9e1b966c7', 'Dismiss notice')}
-        onClick={handleAcknowledge}
+        onClick={() => void resolve(false)}
         disabled={inFlight}
         className="absolute right-1.5 top-1.5 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
       >
