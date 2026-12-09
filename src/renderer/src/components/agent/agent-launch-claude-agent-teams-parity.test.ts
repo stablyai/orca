@@ -76,7 +76,7 @@ function pickerFor(agent: TuiAgent) {
     terminal: { options: {} },
     structured: { options: {} },
     arguments: `--settings '{"fastMode":false,"theme":"dark"}'`,
-    catalog: { origin: 'probe', models: CLAUDE_PROBE_MODELS },
+    catalog: { origin: 'probe', models: CLAUDE_PROBE_MODELS, fetchedAt: 0 },
     catalogRead: 'settled'
   }
   const draft: AgentPickerDraft = {
