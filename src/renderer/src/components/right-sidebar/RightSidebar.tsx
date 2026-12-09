@@ -30,10 +30,7 @@ import {
   RIGHT_SIDEBAR_SIDE_ACTIVITY_BAR_WIDTH as ACTIVITY_BAR_SIDE_WIDTH
 } from './layout/right-sidebar-width'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  RightSidebarResizeHandle,
-  useAnnouncedRightSidebarDraftWidth
-} from './layout/right-sidebar-resize-handle'
+import { RightSidebarResizeHandle, useWidthReadout } from './layout/right-sidebar-resize-handle'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { RightSidebarPanelContent } from './right-sidebar-panel-content'
 import { useCancelVaultSearchFocusOnPress } from './ai-vault/use-cancel-vault-search-focus-on-press'
@@ -175,7 +172,7 @@ function RightSidebarInner(): React.JSX.Element {
     activityBarSideWidth
   )
   const resizeHandleRef = useRef<HTMLDivElement | null>(null)
-  const announceDraftWidth = useAnnouncedRightSidebarDraftWidth(resizeHandleRef)
+  const announceDraftWidth = useWidthReadout(resizeHandleRef)
   const { containerRef, isResizing, onResizeStart } = useSidebarResize<HTMLDivElement>({
     isOpen: rightSidebarOpen,
     width: renderedRightSidebarWidth,

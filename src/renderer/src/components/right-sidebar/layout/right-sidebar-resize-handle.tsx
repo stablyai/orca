@@ -31,7 +31,7 @@ function rightSidebarKeyboardWidth(
 }
 
 /** A pointer drag's draft-width callback that keeps the handle's read-out current; the store commits on release. */
-export function useAnnouncedRightSidebarDraftWidth(
+export function useWidthReadout(
   handleRef: React.RefObject<HTMLDivElement | null>
 ): (width: number) => void {
   return useCallback(
