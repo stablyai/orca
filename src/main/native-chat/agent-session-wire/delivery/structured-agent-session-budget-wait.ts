@@ -8,7 +8,7 @@ import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal
 import {
   botBudgetAdmissionRefusal,
   isBotBudgetAdmissionRefusal
-} from '../../agent-session-journal/bot-budget-admission'
+} from '../../../../shared/bots/bot-budget-refusal'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
 import type { JournalHandoverInput } from '../../agent-session-journal/journal-store-contracts'
 import type { AgentSessionHandoverContext } from '../host/structured-agent-session-host-types'

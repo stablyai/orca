@@ -1,6 +1,6 @@
 import { checkpointJournalRequestEvents } from './journal-writer-request-events'
 import { readBotBudgetStatus } from './bot-budget-policy'
-import { isBotBudgetAdmissionRefusal } from './bot-budget-admission'
+import { isBotBudgetAdmissionRefusal } from '../../../shared/bots/bot-budget-refusal'
 import type Database from '../../sqlite/sync-database'
 import { structuredMessageSteeringOptionsDiffer } from '../../../shared/agent-session/options/codex-message-compiler'
 import { queuedCardTurnOptions } from '../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'

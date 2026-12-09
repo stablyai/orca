@@ -1,6 +1,6 @@
 import { botOwnerOf } from '../bots/bot-workspace-place'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
-import { botBudgetAdmissionRefusal } from '../native-chat/agent-session-journal/bot-budget-admission'
+import { botBudgetAdmissionRefusal } from '../../shared/bots/bot-budget-refusal'
 import type { OrcaRuntimeService } from './orca-runtime'
 import type { OrchestrationPartyIdentity } from '../../shared/orchestration/mailbox/orchestration-party-identity'
 import { resolveStructuredWorkerIdentityForSession } from './orchestration/terminal-authority/structured-sessions/structured-worker-authority'

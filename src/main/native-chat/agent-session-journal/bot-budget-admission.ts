@@ -7,32 +7,9 @@ import type {
   BotBudgetSourceEvidence,
   BotDailyBudgetStatus
 } from '../../../shared/bots/bot-daily-budget'
-import {
-  AgentSessionRefusalError,
-  refuse
-} from '../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { botBudgetAdmissionRefusal } from '../../../shared/bots/bot-budget-refusal'
 import { readBotBudgetStatus } from './bot-budget-policy'
 import { priceBotBudgetTokens } from './bot-budget-event-pricing'
-
-export function botBudgetAdmissionRefusal(
-  status: BotDailyBudgetStatus
-): AgentSessionRefusalError | null {
-  if (status.reason === 'disabled' || status.reason === 'available') {
-    return null
-  }
-  const exhausted = status.reason === 'budget_exhausted'
-  return new AgentSessionRefusalError(
-    refuse(
-      'agent_session_operation_invalid',
-      {
-        reason: exhausted ? 'botBudgetExhausted' : 'botBudgetAccountingUnavailable'
-      },
-      exhausted
-        ? `budget_exhausted: bot ${status.botId}; next reset ${status.resetsAt === null ? 'unknown' : new Date(status.resetsAt).toISOString()}`
-        : `accounting_unavailable: bot ${status.botId}; coverage begins ${new Date(status.coverageStartedAt).toISOString()}; check budget coverage before retrying`
-    )
-  )
-}
 
 export function requireBotBudgetAdmission(
   db: Database.Database,
@@ -73,15 +50,6 @@ export function requireBotBudgetAdmission(
   if (refusal) {
     throw refusal
   }
-}
-
-export function isBotBudgetAdmissionRefusal(error: unknown): error is AgentSessionRefusalError {
-  return (
-    error instanceof AgentSessionRefusalError &&
-    error.refusal.code === 'agent_session_operation_invalid' &&
-    (error.refusal.details?.reason === 'botBudgetExhausted' ||
-      error.refusal.details?.reason === 'botBudgetAccountingUnavailable')
-  )
 }
 
 export function botBudgetSubmissionStatus(
