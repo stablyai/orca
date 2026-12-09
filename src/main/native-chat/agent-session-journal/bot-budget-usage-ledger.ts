@@ -150,10 +150,15 @@ export function recordBotBudgetMeterState(
         admission.id
       )
     } else {
-      db.prepare(`UPDATE bot_budget_admissions SET metering_complete=1 WHERE id=? AND had_usage=1 AND unavailable=0
+      db.prepare(`UPDATE bot_budget_admissions SET metering_complete=1 WHERE id=? AND had_usage=1
         AND EXISTS(SELECT 1 FROM bot_budget_sources WHERE provider=? AND source_id=? AND bot_id=? AND admission_id=?)
         AND EXISTS(SELECT 1 FROM bot_budget_events usage WHERE usage.provider=? AND usage.source_id=? AND usage.admission_id=?
-          AND usage.cost_microusd IS NOT NULL AND usage.observation_json LIKE '["cumulative",%'
+          AND usage.observation_json LIKE '["cumulative",%'
+          AND usage.rowid=(SELECT MAX(latest.rowid) FROM bot_budget_events latest
+            WHERE latest.provider=usage.provider AND latest.source_id=usage.source_id AND latest.admission_id=usage.admission_id
+              AND latest.observation_json LIKE '["cumulative",%')
+          AND (usage.cost_microusd IS NOT NULL OR usage.tokens_json=(SELECT totals_json FROM bot_budget_sources
+            WHERE provider=usage.provider AND source_id=usage.source_id AND bot_id=usage.bot_id AND admission_id=usage.admission_id))
           AND usage.rowid>COALESCE((SELECT MAX(marker.rowid) FROM bot_budget_events marker
             WHERE marker.provider=usage.provider AND marker.source_id=usage.source_id AND marker.admission_id=usage.admission_id
                 AND marker.observation_json LIKE '["incomplete",%'),0))`).run(

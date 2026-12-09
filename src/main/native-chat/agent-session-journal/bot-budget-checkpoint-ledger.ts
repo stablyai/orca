@@ -99,7 +99,9 @@ export function recordBotBudgetCheckpoint(
     fingerprint
   )
   db.prepare('UPDATE bot_budget_admissions SET had_usage=1,metering_complete=? WHERE id=?').run(
-    Number(verified && observation.complete),
+    Number(
+      observation.complete && ordered && sameOwner && contiguous && (delta === null || delta >= 0)
+    ),
     admission.id
   )
 }
