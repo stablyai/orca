@@ -52,14 +52,25 @@ export function usageCredentialAccessNotice(
   return null
 }
 
-/** A remote host's saved key it cannot use: sealed by its other Orca app, or just unreadable. */
+/** A host's saved key it cannot use: sealed by another Orca app, or just unreadable. */
 export function usageCredentialUnreadableNotice(
   host: UsageCredentialHost,
   unreadable: 'sealed-elsewhere' | 'unreadable' | undefined,
   t: Translate = translate
 ): string | null {
-  if (host.label === null || unreadable === undefined) {
+  if (unreadable === undefined) {
     return null
+  }
+  if (host.label === null) {
+    return unreadable === 'sealed-elsewhere'
+      ? t(
+          'auto.components.settings.usageCredentialHost.localSealedElsewhereForgettable',
+          'Saved by another Orca app on this computer, which this one cannot read. Change it in that app, or forget it here.'
+        )
+      : t(
+          'auto.components.settings.usageCredentialHost.localUnreadableKey',
+          'Orca cannot read the saved key on this computer. Replace it or forget it.'
+        )
   }
   return unreadable === 'sealed-elsewhere'
     ? t(
@@ -76,10 +87,10 @@ export function usageCredentialUnreadableNotice(
 
 /** Only the app that sealed a key can read and replace it. */
 export function usageCredentialSealedElsewhere(
-  host: UsageCredentialHost,
+  _host: UsageCredentialHost,
   unreadable: 'sealed-elsewhere' | 'unreadable' | undefined
 ): boolean {
-  return host.label !== null && unreadable === 'sealed-elsewhere'
+  return unreadable === 'sealed-elsewhere'
 }
 
 export function usageCredentialStoredLabel(
@@ -121,6 +132,22 @@ export function deepseekKeyDescription(
     : t(
         'auto.components.settings.DeepSeekAccountsSection.keyOnHostDescription',
         'Paste an API key from platform.deepseek.com. Stored on {{host}} and sent from there only to api.deepseek.com for balance checks.',
+        { host: host.label }
+      )
+}
+
+export function openrouterKeyDescription(
+  host: UsageCredentialHost,
+  t: Translate = translate
+): string {
+  return host.label === null
+    ? t(
+        'auto.components.settings.OpenRouterAccountsSection.keyDescription',
+        'Paste an API key from openrouter.ai/settings/keys. Stored locally, encrypted when the OS supports it, and sent only to openrouter.ai for balance checks.'
+      )
+    : t(
+        'auto.components.settings.OpenRouterAccountsSection.keyOnHostDescription',
+        'Paste an API key from openrouter.ai/settings/keys. Stored on {{host}} and sent from there only to openrouter.ai for balance checks.',
         { host: host.label }
       )
 }

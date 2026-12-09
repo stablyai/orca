@@ -32,7 +32,7 @@ export function getUsageProviderAccountsSectionId(
     case 'deepseek':
       return 'accounts-deepseek'
     case 'openrouter':
-      return null
+      return 'accounts-openrouter'
   }
 }
 

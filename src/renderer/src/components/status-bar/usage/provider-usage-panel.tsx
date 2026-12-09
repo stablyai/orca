@@ -9,7 +9,13 @@ import {
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
+import {
+  ClaudeIcon,
+  MiniMaxIcon,
+  OpenAIIcon,
+  OpenCodeGoIcon,
+  OpenRouterIcon
+} from '../accounts/provider-icons'
 import {
   formatResetCreditsAvailableLabel,
   type ResetCreditUnsupportedRuntime
@@ -109,6 +115,9 @@ export function ProviderIcon({
   }
   if (provider === 'deepseek') {
     return <AgentIcon agent="dsh" size={size} />
+  }
+  if (provider === 'openrouter') {
+    return <OpenRouterIcon size={size} />
   }
   const agent = AGENT_ICON_PROVIDERS.find((entry) => entry === provider)
   if (agent) {
@@ -361,6 +370,15 @@ export function ProviderPanel({
         />
       ))}
 
+      {p.prepaidBalance ? (
+        <PrepaidBalanceDetails
+          balance={p.prepaidBalance}
+          textClass={textClass}
+          mutedClass={mutedClass}
+          faintClass={faintClass}
+        />
+      ) : null}
+
       {p.extraUsage ? (
         <ProviderExtraUsageSection
           balance={p.extraUsage}
@@ -373,25 +391,18 @@ export function ProviderPanel({
         />
       ) : null}
 
-      {p.prepaidBalance ? (
-        <PrepaidBalanceDetails
-          balance={p.prepaidBalance}
-          textClass={textClass}
-          mutedClass={mutedClass}
-          faintClass={faintClass}
-        />
-      ) : null}
-
       {p.error ? (
         <ProviderUsageErrorMessage
           label={
-            p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token'
+            (p.provider === 'deepseek' || p.provider === 'openrouter') &&
+            p.usageMetadata?.failureKind === 'stale-token'
               ? getProviderUsageStatusLabel(p, t)
               : undefined
           }
           message={
             formatKimiSessionExpired(p, t) ??
-            (p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token'
+            ((p.provider === 'deepseek' || p.provider === 'openrouter') &&
+            p.usageMetadata?.failureKind === 'stale-token'
               ? getProviderUsageErrorMessage(p, t)
               : p.error)
           }

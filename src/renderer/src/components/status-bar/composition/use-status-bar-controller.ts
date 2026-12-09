@@ -124,6 +124,11 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const visibleZcode = getVisibleUsageProvider('zcode', rateLimits.zcode, usageSettings)
   const visibleMuse = getVisibleUsageProvider('muse', rateLimits.muse, usageSettings)
   const visibleDeepSeek = getVisibleUsageProvider('deepseek', rateLimits.deepseek, usageSettings)
+  const visibleOpenRouter = getVisibleUsageProvider(
+    'openrouter',
+    rateLimits.openrouter,
+    usageSettings
+  )
   const showCliProvider = (
     id: 'claude' | 'codex' | 'gemini' | 'kimi' | 'grok' | 'muse',
     visible: ProviderRateLimits | null
@@ -155,8 +160,9 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     statusBarItems.includes('zcode') &&
     isZcodeStatusBarItemAvailable(detectedAgentIds, rateLimits.zcodePlanApiKeyConfigured)
   const showMuse = showCliProvider('muse', visibleMuse)
-  // DeepSeek balance uses an API key (saved or env) without requiring an installed CLI.
+  // DeepSeek and OpenRouter balances use an API key (saved or env) without requiring an installed CLI.
   const showDeepSeek = visibleDeepSeek !== null && statusBarItems.includes('deepseek')
+  const showOpenRouter = visibleOpenRouter !== null && statusBarItems.includes('openrouter')
   // OpenCode Go usage can use web credentials independently of CLI detection.
   const visibleOpencodeGo = getVisibleUsageProvider(
     'opencode-go',
@@ -185,7 +191,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
       showCopilot ? visibleCopilot : null,
       showZcode ? visibleZcode : null,
       showMuse ? visibleMuse : null,
-      showDeepSeek ? visibleDeepSeek : null
+      showDeepSeek ? visibleDeepSeek : null,
+      showOpenRouter ? visibleOpenRouter : null
     ].filter((p): p is ProviderRateLimits => p !== null)
   )
   const hasVisibleUsageMeters = rosterProviders.length > 0

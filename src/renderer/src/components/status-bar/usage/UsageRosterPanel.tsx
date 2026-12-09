@@ -25,6 +25,7 @@ import { soonestResetLabel } from './usage-reset-caption'
 import { formatScopedUsageTitle } from './usage-percentage-label'
 import { UsageDisplayToggle } from './usage-meter'
 import { DetailMetric } from './usage-roster-metrics'
+import { formatProviderBalanceSummary } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
 import { PrepaidBalanceRosterSummary } from './PrepaidBalanceDetails'
 import { UsageRosterRowSummary } from './UsageRosterRowSummary'
 import { UsageNoteInfo } from './UsageNoteInfo'
@@ -57,7 +58,8 @@ export function UsageRow({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const sections = usedSections(p, t)
-  const hasUsage = sections.length > 0 || Boolean(p.prepaidBalance)
+  const balanceSummary = formatProviderBalanceSummary(p)
+  const hasUsage = sections.length > 0 || Boolean(balanceSummary)
   const name = getProviderDisplayName(p.provider)
   const plan = formatPlanLabel(p.planType, p.provider)
   // Why: Detailed lists every window below, so a top-right summary would repeat one of them.
@@ -179,6 +181,15 @@ export function UsageRow({
       ) : showDetails && p.prepaidBalance ? (
         <div className={pulseClass}>
           <PrepaidBalanceRosterSummary balance={p.prepaidBalance} />
+        </div>
+      ) : showDetails && balanceSummary ? (
+        <div
+          className={cn(
+            'pl-[30px] text-[11px] font-medium tabular-nums text-foreground',
+            pulseClass
+          )}
+        >
+          {balanceSummary}
         </div>
       ) : null}
     </div>

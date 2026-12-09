@@ -189,7 +189,8 @@ describe('Antigravity status-bar visibility', () => {
           copilot: UNAVAILABLE('copilot'),
           zcode: UNAVAILABLE('zcode'),
           muse: UNAVAILABLE('muse'),
-          deepseek: UNAVAILABLE('deepseek')
+          deepseek: UNAVAILABLE('deepseek'),
+          openrouter: UNAVAILABLE('openrouter')
         },
         settings
       )
