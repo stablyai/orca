@@ -1,19 +1,23 @@
 import React from 'react'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import type { UsageSection } from './usage-headline-sections'
-import { UsageBar, UsageValue } from './usage-meter'
+import { getUsagePacePercentage, UsageBar, UsageValue } from './usage-meter'
 
 export function DetailMetric({
   section,
   label,
   display,
+  now,
   title
 }: {
   section: UsageSection
   label: string
   display: UsagePercentageDisplay
+  now?: number
   title?: string
 }): React.JSX.Element {
+  const pacePercent =
+    now !== undefined ? getUsagePacePercentage(section.window, display, now) : null
   return (
     <span
       data-usage-window={section.label}
@@ -24,6 +28,7 @@ export function DetailMetric({
       <UsageBar
         usedPercent={section.window.usedPercent}
         display={display}
+        pacePercent={pacePercent}
         className="h-[5px] w-7"
       />
       <UsageValue

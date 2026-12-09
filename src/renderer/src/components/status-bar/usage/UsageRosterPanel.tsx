@@ -171,6 +171,7 @@ export function UsageRow({
                 section={section}
                 label={label}
                 display={display}
+                now={now}
                 title={formatScopedUsageTitle(p, { ...section, label }, display, t)}
               />
             )

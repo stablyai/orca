@@ -192,6 +192,8 @@ export type PersistedUIState = {
   statusBarUsageMode?: StatusBarUsageMode
   /** User template for footer usage text; empty template keeps the built-in rendering. */
   statusBarUsageFormat?: StatusBarUsageFormat
+  /** Show outer border and uniform-burn pace marker on usage bars; absent means on. */
+  showUsagePaceMarker?: boolean
   dismissedUpdateVersion: string | null
   /** Version when the sign-out notice was seen or dismissed; any value suppresses future appearances. */
   dismissedUnexpectedSignoutVersion?: string | null

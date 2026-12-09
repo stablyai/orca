@@ -181,6 +181,8 @@ export function updatePersistedUI(
     statusBarUsageFormat: normalizeStatusBarUsageFormat(
       sanitizedUpdates.statusBarUsageFormat ?? operations.state.ui?.statusBarUsageFormat
     ),
+    showUsagePaceMarker:
+      (sanitizedUpdates.showUsagePaceMarker ?? operations.state.ui?.showUsagePaceMarker) !== false,
     markdownTocPanelWidth: clampMarkdownTocPanelWidth(
       sanitizedUpdates.markdownTocPanelWidth ?? operations.state.ui?.markdownTocPanelWidth
     ),

@@ -59,7 +59,9 @@ export function mergeWebUIState(
     ),
     statusBarUsageFormat: normalizeStatusBarUsageFormat(
       safeUpdates.statusBarUsageFormat ?? base.statusBarUsageFormat
-    )
+    ),
+    showUsagePaceMarker:
+      (safeUpdates.showUsagePaceMarker ?? base.showUsagePaceMarker) !== false
   }
 }
 

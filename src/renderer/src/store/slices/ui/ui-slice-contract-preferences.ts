@@ -163,6 +163,8 @@ export type UISlicePreferences = {
   setStatusBarUsageMode: (mode: StatusBarUsageMode) => void
   statusBarUsageFormat: StatusBarUsageFormat
   setStatusBarUsageFormat: (format: StatusBarUsageFormat) => void
+  showUsagePaceMarker: boolean
+  setShowUsagePaceMarker: (show: boolean) => void
 }
 
 export type UISliceSurfaces = {
