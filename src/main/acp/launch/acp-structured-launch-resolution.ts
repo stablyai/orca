@@ -327,9 +327,7 @@ export function acpStructuredLaunchPart(
       inheritedEnvToDelete: [
         ...launched.envToDelete,
         ...launchMcp.directBridgedMcpEnvToDelete(spec),
-        // An inherited scratch directory belongs to a different chat.
-        ...(visualsLoaded ? [] : [visualsEnv.NATIVE_CHAT_SCRATCH_DIR_ENV]),
-        visualsEnv.LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV
+        ...visualsEnv.nativeChatVisualsInheritedEnvToDelete(visualsLoaded)
       ]
     }
   })

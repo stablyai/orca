@@ -25,7 +25,10 @@ import { codexProviderHandleLink } from '../acquisition/codex-structured-owner-i
 import { codexOpenCatchUps } from '../threads/codex-structured-thread-catch-up'
 import * as codexBotTools from '../launch/codex-bot-tools-fit'
 import { withCodexReadOnlyMcpOff } from '../prompts/codex-structured-read-only'
-import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
+import {
+  withNativeChatVisualsEnv,
+  nativeChatVisualsWritableFolders
+} from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import {
   restoredCodexSessionOptions,
   reportedCodexSessionOptions
@@ -109,10 +112,7 @@ export async function openCodexStructuredSession(
     openInput.signal
   )
   current()
-  const commandEnv = {
-    ...launch.commandEnv,
-    ...(launch.visuals ? { [NATIVE_CHAT_SCRATCH_DIR_ENV]: launch.visuals.folder } : {})
-  }
+  const commandEnv = withNativeChatVisualsEnv({ ...launch.commandEnv }, launch.visuals ?? null)
   const opened = await waitForPromiseWithSignal(
     codexBotTools.openCodexThreadFitted(
       connection,
@@ -226,7 +226,7 @@ export async function openCodexStructuredSession(
       ...(opened.sandbox ? { acquiredSandbox: opened.sandbox } : {}),
       launchSandboxIntact: true,
       cwd: launch.cwd,
-      ...(launch.visuals ? { visualsFolder: launch.visuals.folder } : {})
+      storageFolders: nativeChatVisualsWritableFolders(launch.visuals ?? null)
     },
     // A kept turn still running is Stop's to interrupt, as when it started live.
     activeTurnIds: new Set(
