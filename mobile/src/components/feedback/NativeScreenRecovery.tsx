@@ -1,83 +1,83 @@
-import { Component, useEffect, useRef, type ReactNode } from 'react'
+import { Component, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import {
-  useNavigationContainerRef,
-  usePathname,
-  useRouter,
-  useSegments,
-  type ErrorBoundaryProps
-} from 'expo-router'
+import { usePathname, useRouter, useSegments, type ErrorBoundaryProps } from 'expo-router'
 import { discardInitialLaunchIntent } from '../../navigation/initial-launch-intent'
-import { nativeStackReturn } from '../../mobile-web-shell/routing/native-stack-return'
 import { recordNativeRenderError } from '../../diagnostics/native-render-log'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { radii, spacing, typography, pressedStyle } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 
 type NativeScreenRecoveryProps = ErrorBoundaryProps & {
-  onHome?: () => void
+  onHome: () => void
+}
+
+function isHomePath(pathname: string): boolean {
+  return pathname === '/' || pathname === '/index'
 }
 
 export function NativeScreenRecovery({ error, retry, onHome }: NativeScreenRecoveryProps) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const router = useRouter()
-  const navigationContainer = useNavigationContainerRef()
   const pathname = usePathname()
   const route = useRef(useSegments().join('/'))
+  const initialPathname = useRef(pathname)
+  const [pendingHomeReset, setPendingHomeReset] = useState(false)
 
   useEffect(() => {
     recordNativeRenderError(error, route.current)
   }, [error])
+
+  useEffect(() => {
+    if (pendingHomeReset && isHomePath(pathname)) {
+      onHome()
+    }
+  }, [onHome, pathname, pendingHomeReset])
+
+  // Warm crashes unmount Stack and reseed expo-router to Home, so Retry would just land on Home.
+  const canRetryCurrentScreen = isHomePath(initialPathname.current) || !isHomePath(pathname)
+
+  const handleGoHome = () => {
+    if (pendingHomeReset) {
+      return
+    }
+    discardInitialLaunchIntent()
+    if (isHomePath(pathname)) {
+      onHome()
+      return
+    }
+    // Cold-start deep-link crash: wait for replace('/') to commit before clearing the boundary.
+    setPendingHomeReset(true)
+    router.replace('/')
+  }
 
   return (
     <View style={styles.container}>
       <Text style={styles.title}>
         {t('components.nativeScreenRecovery.title', 'Something went wrong')}
       </Text>
+      {canRetryCurrentScreen ? (
+        <Pressable
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.retryButton, pressed && pressedStyle]}
+          onPress={() => void retry()}
+        >
+          <Text style={styles.retryText}>
+            {t('components.nativeScreenRecovery.tryAgain', 'Try again')}
+          </Text>
+        </Pressable>
+      ) : null}
       <Pressable
         accessibilityRole="button"
-        style={({ pressed }) => [styles.retryButton, pressed && pressedStyle]}
-        onPress={() => void retry()}
+        style={({ pressed }) => [
+          canRetryCurrentScreen ? styles.homeButton : styles.retryButton,
+          pressed && pressedStyle
+        ]}
+        onPress={handleGoHome}
       >
-        <Text style={styles.retryText}>
-          {t('components.nativeScreenRecovery.tryAgain', 'Try again')}
+        <Text style={canRetryCurrentScreen ? styles.homeText : styles.retryText}>
+          {t('components.nativeScreenRecovery.home', 'Home')}
         </Text>
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        style={({ pressed }) => [styles.homeButton, pressed && pressedStyle]}
-        onPress={() => {
-          discardInitialLaunchIntent()
-          if (onHome) {
-            onHome()
-            return
-          }
-          const rootState = navigationContainer.isReady()
-            ? navigationContainer.getRootState()
-            : undefined
-          const onStack = rootState ? nativeStackReturn(rootState, '/') : null
-          if (onStack === 'current') {
-            void retry()
-            return
-          }
-          if (onStack) {
-            // Pop directly to the mounted Home screen (POP_TO / dismissTo('/') crashes Android Fabric).
-            navigationContainer.dispatch({
-              type: 'POP',
-              payload: { count: onStack.count },
-              target: onStack.target,
-              source: onStack.source
-            })
-            return
-          }
-          router.replace('/')
-          if (pathname === '/' || pathname === '/index') {
-            void retry()
-          }
-        }}
-      >
-        <Text style={styles.homeText}>{t('components.nativeScreenRecovery.home', 'Home')}</Text>
       </Pressable>
     </View>
   )
@@ -85,7 +85,6 @@ export function NativeScreenRecovery({ error, retry, onHome }: NativeScreenRecov
 
 type NativeScreenErrorBoundaryProps = {
   children: ReactNode
-  onError?: (error: Error) => void
 }
 
 type NativeScreenErrorBoundaryState = {
@@ -103,10 +102,6 @@ export class NativeScreenErrorBoundary extends Component<
     return {
       error: error instanceof Error ? error : new Error(String(error))
     }
-  }
-
-  override componentDidCatch(error: unknown): void {
-    this.props.onError?.(error instanceof Error ? error : new Error(String(error)))
   }
 
   private readonly retry = (): Promise<void> =>

@@ -70,7 +70,6 @@ function ShellWaitingChrome({
   // Float the back button over full-screen centering so ShellWaitingFrame matches ShellPageCover with zero jump.
   return (
     <View style={styles.screen}>
-      <View style={styles.centered}>{children}</View>
       {onBackToHosts ? (
         <View
           pointerEvents="box-none"
@@ -83,6 +82,7 @@ function ShellWaitingChrome({
           />
         </View>
       ) : null}
+      <View style={styles.centered}>{children}</View>
     </View>
   )
 }

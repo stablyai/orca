@@ -375,8 +375,10 @@ export function MobileWebShellScreen({
           retry()
         }}
         onDiagnostics={() => router.push({ pathname: '/connection-log', params: { hostId } })}
-        // Pop directly to the mounted Home screen (avoiding POP_TO / dismissTo('/') which crashes Android Fabric); replace on cold entry.
-        onBackToHosts={() => openPageRoute('/', true)}
+        // Pop one level when possible; fall back to Home on cold deep-link entry.
+        onBackToHosts={() =>
+          void (popShellStack() === 'nothing-to-pop' && openPageRoute('/', true))
+        }
         downloadProgress={downloadProgress}
         host={snapshot?.host ?? null}
       />

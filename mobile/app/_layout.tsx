@@ -208,14 +208,14 @@ export default function RootLayout() {
     await Promise.all([appearanceReady, languageReady])
     // Let the language switch commit before revealing the first frame.
     await new Promise((resolve) => requestAnimationFrame(resolve))
-    // Start once first frame commits without waiting for the native splash-hide round trip to resolve.
-    startDeviceStore()
-    await SplashScreen.hideAsync().catch(() => {})
-  }, [])
-
-  const hideSplashOnCrash = useCallback(() => {
-    startDeviceStore()
-    void SplashScreen.hideAsync().catch(() => {})
+    // Kick off native splash-hide immediately so a startDeviceStore() error can never leave the splash stuck.
+    const splashHide = SplashScreen.hideAsync().catch(() => {})
+    try {
+      startDeviceStore()
+    } catch (error) {
+      console.warn('[mobile] device store start failed', error)
+    }
+    await splashHide
   }, [])
 
   return (
@@ -224,11 +224,10 @@ export default function RootLayout() {
         <NotificationViewingTracker />
         <View style={styles.root} onLayout={onNavigatorLayout}>
           <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
-          <NativeScreenErrorBoundary onError={hideSplashOnCrash}>
+          <NativeScreenErrorBoundary>
             <SideRailProvider>
               <SideSafeArea>
                 <Stack
-                  unstable_screenErrorBoundary={NativeScreenRecovery}
                   screenOptions={{
                     headerStyle: { backgroundColor: colors.bgPanel },
                     headerTintColor: colors.textPrimary,
