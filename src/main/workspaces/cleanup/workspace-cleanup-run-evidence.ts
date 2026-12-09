@@ -200,7 +200,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
     let preGit = await collectBotCleanupPreGitContext({ ...basePre, summaries })
 
     // Backfill PR cache for candidate bot worktrees and any bot-associated stale unlinked closed PRs.
-    const backfillIds = findBotCleanupPRBackfillIds({
+    const backfillIds = await findBotCleanupPRBackfillIds({
       summaries,
       repos,
       policies,
@@ -211,8 +211,10 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       anyGeneralRuleEnabled,
       hasRepoOverride: repoOverride !== undefined,
       alreadyBackfilledIds: scopedIds,
-      now: args.reviewNow ? args.reviewNow() : now
+      now: args.reviewNow ? args.reviewNow() : now,
+      signal
     })
+    const isRecheck = worktreeId !== undefined || folderKey !== undefined
     if (backfillIds.length > 0) {
       await backfillWorkspaceCleanupPRCache({
         store,
@@ -221,9 +223,11 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
         includeClosedUnlinked: true,
         signal
       })
-      ;({ membership, summaries } = await loadSummaries())
-      // Refresh orchestration snapshot and read current automation index so work started during PR backfill is never missed.
-      preGit = await collectBotCleanupPreGitContext({ ...basePre, summaries })
+      // Full passes reuse the first inventory (removals always run a fresh pre-removal recheck); rechecks refresh after backfill.
+      if (isRecheck) {
+        ;({ membership, summaries } = await loadSummaries())
+        preGit = await collectBotCleanupPreGitContext({ ...basePre, summaries })
+      }
     }
 
     const gitTargets = summaries

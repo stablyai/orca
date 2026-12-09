@@ -60,14 +60,23 @@ export type ManualScanBotHoldsSnapshot = {
   ) => Promise<WorkspaceCleanupCandidate>
 }
 
-type SummaryStubSource = Pick<
-  WorkspaceCleanupCandidate,
-  'worktreeId' | 'path' | 'displayName' | 'branch' | 'lastActivityAt'
-> & { isMainWorktree: boolean; isPinned: boolean; isArchived: boolean; createdAt?: number }
+export type ManualScanBotHoldsSharedState = {
+  automationIndex: BotAutomationIndex
+  crossStoreLineage: Readonly<Record<string, CrossStoreWorkspaceLineage>>
+  readOwnInstallationId: () => Promise<string | undefined>
+}
 
 function toSummaryStub(
   repo: Repo,
-  src: SummaryStubSource,
+  src: Pick<
+    WorkspaceCleanupCandidate,
+    'worktreeId' | 'path' | 'displayName' | 'branch' | 'lastActivityAt'
+  > & {
+    isMainWorktree: boolean
+    isPinned: boolean
+    isArchived: boolean
+    createdAt?: number
+  },
   crossStoreLineage: Readonly<Record<string, CrossStoreWorkspaceLineage>>
 ): RuntimeWorktreePsSummary {
   const isFolder = isFolderRepo(repo)
@@ -92,7 +101,17 @@ function toSummaryStub(
   } as unknown as RuntimeWorktreePsSummary
 }
 
-/** Collects one pass-scoped bot hold snapshot before any manual-scan candidate streams to the UI. */
+export async function readManualScanOwnInstallationId(
+  runtime: WorkspaceCleanupBotHoldsRuntime
+): Promise<string | undefined> {
+  return (
+    knownHostInstallationId(getCanonicalUserDataPath()) ??
+    (await runtime.readStoreInstallationId?.().catch(() => undefined)) ??
+    (await readExistingHostInstallationId(getCanonicalUserDataPath()).catch(() => undefined))
+  )
+}
+
+/** Collects a bot hold snapshot for the given entries before their candidates stream to the UI. */
 export async function collectManualScanBotHoldsSnapshot(args: {
   store: RuntimeStore
   runtime: WorkspaceCleanupBotHoldsRuntime
@@ -101,8 +120,9 @@ export async function collectManualScanBotHoldsSnapshot(args: {
   entries: readonly { repo: Repo; worktree: Worktree }[]
   scannedAt: number
   signal?: AbortSignal
+  shared?: ManualScanBotHoldsSharedState
 }): Promise<ManualScanBotHoldsSnapshot | null> {
-  const { store, runtime, prCache, scannedAt, signal } = args
+  const { store, runtime, prCache, scannedAt, signal, shared } = args
   const localReposById = new Map<string, Repo>()
   const localEntries = args.entries.filter(({ repo }) => {
     if (getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID) {
@@ -133,12 +153,12 @@ export async function collectManualScanBotHoldsSnapshot(args: {
   throwIfWorkspaceCleanupScanAborted(signal)
 
   const botHomeKeys = new Set(readBots().map((bot) => folderWorkspaceKey(bot.folderWorkspaceId)))
-  const automationIndex = buildBotAutomationIndex(store)
-  const crossStoreLineage = store.getAllCrossStoreWorkspaceLineage?.() ?? {}
-  const ownInstallationId =
-    knownHostInstallationId(getCanonicalUserDataPath()) ??
-    (await runtime.readStoreInstallationId?.().catch(() => undefined)) ??
-    (await readExistingHostInstallationId(getCanonicalUserDataPath()).catch(() => undefined))
+  const automationIndex = shared?.automationIndex ?? buildBotAutomationIndex(store)
+  const crossStoreLineage =
+    shared?.crossStoreLineage ?? store.getAllCrossStoreWorkspaceLineage?.() ?? {}
+  const ownInstallationId = await (shared
+    ? shared.readOwnInstallationId()
+    : readManualScanOwnInstallationId(runtime))
   throwIfWorkspaceCleanupScanAborted(signal)
 
   const summaries = localEntries.map(({ repo, worktree }) =>
@@ -179,6 +199,61 @@ export async function collectManualScanBotHoldsSnapshot(args: {
     branch: string,
     prNumber: number
   ) => readWorkspaceCleanupPRVerifiedAt({ store, runtime, repo: targetRepo, branch, prNumber })
+  const resolveDeltaPrHolds = async (repo: Repo, summary: RuntimeWorktreePsSummary) => {
+    if (sharedHolds.status !== 'ok') {
+      return sharedHolds
+    }
+    const meta =
+      store.peekWorktreeMetaForHost?.(summary.worktreeId, LOCAL_EXECUTION_HOST_ID) ??
+      store.getWorktreeMeta(summary.worktreeId)
+    const livePrs = collectWorktreePrItemRefs(
+      toWorktreeReviewView(summary.branch, meta),
+      repo,
+      prCache
+    )
+    const pending = new Set<Promise<void>>()
+    const missing = new Map<string, string>()
+    for (const ref of livePrs) {
+      const lower = ref.toLowerCase()
+      if (queriedPrsLower.has(lower) || unverifiedPrsLower.has(lower)) {
+        continue
+      }
+      const inFlight = inFlightByPrLower.get(lower)
+      if (inFlight) {
+        pending.add(inFlight)
+      } else if (!missing.has(lower)) {
+        missing.set(lower, ref)
+      }
+    }
+    if (missing.size > 0) {
+      throwIfWorkspaceCleanupScanAborted(signal)
+      const keys = [...missing.keys()]
+      const flight = readBotItemsCleanupHolds({
+        existingStore,
+        dispatches: [],
+        prs: [...missing.values()],
+        automations: []
+      })
+        .then((delta) => {
+          const target = delta.status === 'unverified' ? unverifiedPrsLower : queriedPrsLower
+          keys.forEach((ref) => target.add(ref))
+          if (delta.status === 'ok') {
+            delta.prsLower.forEach((ref) => heldPrsLower.add(ref))
+          }
+        })
+        .finally(() => keys.forEach((ref) => inFlightByPrLower.delete(ref)))
+      keys.forEach((ref) => inFlightByPrLower.set(ref, flight))
+      pending.add(flight)
+    }
+    if (pending.size > 0) {
+      throwIfWorkspaceCleanupScanAborted(signal)
+      await Promise.all(pending)
+      throwIfWorkspaceCleanupScanAborted(signal)
+    }
+    return livePrs.some((ref) => unverifiedPrsLower.has(ref.toLowerCase()))
+      ? ({ status: 'unverified' } as const)
+      : sharedHolds
+  }
 
   return {
     automationIndex,
@@ -201,59 +276,7 @@ export async function collectManualScanBotHoldsSnapshot(args: {
         crossStoreLineage
       )
       // Revalidate bot-item PR holds only if live Git revealed a PR ref absent from the up-front discovery snapshot.
-      let effectiveHolds = sharedHolds
-      if (effectiveHolds.status === 'ok') {
-        const meta =
-          store.peekWorktreeMetaForHost?.(summary.worktreeId, LOCAL_EXECUTION_HOST_ID) ??
-          store.getWorktreeMeta(summary.worktreeId)
-        const livePrs = collectWorktreePrItemRefs(
-          toWorktreeReviewView(summary.branch, meta),
-          repo,
-          prCache
-        )
-        const pending = new Set<Promise<void>>()
-        const missing = new Map<string, string>()
-        for (const ref of livePrs) {
-          const lower = ref.toLowerCase()
-          if (queriedPrsLower.has(lower) || unverifiedPrsLower.has(lower)) {
-            continue
-          }
-          const inFlight = inFlightByPrLower.get(lower)
-          if (inFlight) {
-            pending.add(inFlight)
-          } else if (!missing.has(lower)) {
-            missing.set(lower, ref)
-          }
-        }
-        if (missing.size > 0) {
-          throwIfWorkspaceCleanupScanAborted(signal)
-          const keys = [...missing.keys()]
-          const flight = readBotItemsCleanupHolds({
-            existingStore,
-            dispatches: [],
-            prs: [...missing.values()],
-            automations: []
-          })
-            .then((delta) => {
-              const target = delta.status === 'unverified' ? unverifiedPrsLower : queriedPrsLower
-              keys.forEach((ref) => target.add(ref))
-              if (delta.status === 'ok') {
-                delta.prsLower.forEach((ref) => heldPrsLower.add(ref))
-              }
-            })
-            .finally(() => keys.forEach((ref) => inFlightByPrLower.delete(ref)))
-          keys.forEach((ref) => inFlightByPrLower.set(ref, flight))
-          pending.add(flight)
-        }
-        if (pending.size > 0) {
-          throwIfWorkspaceCleanupScanAborted(signal)
-          await Promise.all(pending)
-          throwIfWorkspaceCleanupScanAborted(signal)
-        }
-        if (livePrs.some((ref) => unverifiedPrsLower.has(ref.toLowerCase()))) {
-          effectiveHolds = { status: 'unverified' }
-        }
-      }
+      const effectiveHolds = await resolveDeltaPrHolds(repo, summary)
       const { blockers } = evaluateBotWorkspaceEvidence({
         summary,
         repo,
