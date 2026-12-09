@@ -3688,6 +3688,8 @@
       "accountSwitchInProgress": "Настройка {{agent}} на этом сервере меняется. Дождитесь завершения и повторите попытку.",
       "agentCommandNotRunnable": "В поле «Команда» для {{agent}} в разделе «Настройки → Агенты» нужно указать путь к программе или её имя, по которому Orca сможет её найти, без аргументов и переменных. Измените или сбросьте значение этого поля.",
       "agentCommandFailed": "Поле «Команда» для {{agent}} в разделе «Настройки → Агенты» не запустило {{agent}}: {{detail}}. Измените или сбросьте значение этого поля.",
+      "antigravityAccountTypeUnsupported": "Antigravity не поддерживает выбранный тип учётной записи. Обновите Antigravity или измените тип учётной записи в разделе «Настройки».",
+      "antigravityCloudProjectMissing": "Для Google Agent Platform нужен проект Google Cloud. Выполните `gcloud config set project <id>` или укажите проект в разделе «Настройки».",
       "agentCommandNotSignedIn": "Войдите в {{agent}} командой `{{loginCommand}}` на компьютере с этим чатом.",
       "agentNotSignedIn": "Войдите в {{agent}}.",
       "agentStarting": "Агент ещё запускается.",
@@ -8510,10 +8512,6 @@
       "longerPurposeNeedsNewerOrca": "Назначение длиннее 200 символов. Сократите его или обновите Orca для более длинных.",
       "agentAsked": "Бот {{bot}} запросил агента {{agent}}.",
       "agentAskedUnavailableOn": "Бот {{bot}} запросил агента {{agent}}, но {{computer}} не может его запустить."
-    },
-    "workspaces": {
-      "show": "Показать рабочие пространства {{name}}",
-      "hide": "Скрыть рабочие пространства {{name}}"
     },
     "list": {
       "updateOrcaOn": "Обновите Orca на {{host}}",

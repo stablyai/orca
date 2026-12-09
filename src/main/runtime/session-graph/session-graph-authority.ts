@@ -54,6 +54,14 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
     return this.getAvailableAuthoritativeWindowId() !== null
   }
 
+  isAuthoritativeWindowLive(windowId: number | null): boolean {
+    const liveWindowId = this.getAvailableAuthoritativeWindowId()
+    if (liveWindowId === null || liveWindowId === HEADLESS_RUNTIME_WINDOW_ID) {
+      return false
+    }
+    return windowId === null || liveWindowId === windowId
+  }
+
   protected abstract floatingWorkspaceToResolvedWorktree(path: string): ResolvedWorktree
 
   protected abstract resolveBrowserNetworkExecutionHostForWorktree(
