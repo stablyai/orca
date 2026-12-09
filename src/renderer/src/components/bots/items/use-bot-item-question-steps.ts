@@ -128,12 +128,7 @@ export function useBotItemQuestionSteps(
     open,
     boxEmpty,
     botItemWaitsOnNoQuestion(item, asked, eventsRead),
-    // A skipped line's draft names no line: it keeps its words, answering nothing.
-    waiting
-      ? lines.flatMap((index) =>
-          skipped.includes(index) ? [] : [botItemAskLine(askId, shape, index)]
-        )
-      : []
+    waiting ? lines.map((index) => botItemAskLine(askId, shape, index)) : []
   )
   // Stored picks: a line a comment answered by name loses its pick; one on its way keeps it, to
   // recover if the host refuses it.
@@ -211,6 +206,13 @@ export function useBotItemQuestionSteps(
       hold(stored(index, null))
     }
   })
+  // A draft on the line skipped keeps its words and answers no line.
+  const skip = (index: number, on: boolean): void => {
+    if (on && !boxEmpty && target.line?.id === `${askId}:${index}`) {
+      target.none()
+    }
+    setSkipped(index, on)
+  }
   const sendPicks = useLatestHandler(
     (override?: StepsOverride): ReturnType<BotItemQuestionSteps['send']> => {
       const apply = override && eligible(override.index) ? override : null
@@ -230,13 +232,12 @@ export function useBotItemQuestionSteps(
           hold(stored(apply.index, posting[apply.index] ?? null))
         }
         const skipped = lines.filter((index) => !posting[index])
-        post(comment, skipped.length ? skipped : undefined)
+        post(comment, skipped)
         return 'sent'
       }
       return lines.length > 0 ? 'empty' : 'none'
     }
   )
-  const askedIntent = (words: string) => botItemAskedIntent(asked, words)
   const fromBox = useLatestHandler(
     (
       text: string,
@@ -257,7 +258,7 @@ export function useBotItemQuestionSteps(
         // Answering the one question: what it answers stays with the send.
         const intent =
           questionId !== undefined
-            ? (askedIntent(text) ?? { askId: questionId, shape: NO_ASK, answers: [] })
+            ? (botItemAskedIntent(asked, text) ?? { askId: questionId, shape: NO_ASK, answers: [] })
             : undefined
         send(text, paths, questionId, questionId === undefined, skills, undefined, intent)
         return null
@@ -286,7 +287,7 @@ export function useBotItemQuestionSteps(
           return over
         }
         target.release()
-        post(comment)
+        post(comment, skipped)
       } else {
         const over = botItemLoneCommentOverLimit(text, paths, skills)
         if (over) {
@@ -317,7 +318,7 @@ export function useBotItemQuestionSteps(
         reopened,
         reopen,
         skipped,
-        skip: setSkipped,
+        skip,
         send: sendPicks,
         sending:
           lines.length === 0 &&
@@ -329,7 +330,7 @@ export function useBotItemQuestionSteps(
     if (over) {
       return over
     }
-    send(text, [], asked?.askId, undefined, undefined, undefined, askedIntent(text))
+    send(text, [], asked?.askId, undefined, undefined, undefined, botItemAskedIntent(asked, text))
     return null
   })
   return {
