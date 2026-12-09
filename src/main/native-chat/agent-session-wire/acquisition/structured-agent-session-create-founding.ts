@@ -57,14 +57,14 @@ import { observedReceipt } from '../operations/structured-agent-session-operatio
 import { resolveAgentSessionReplayOutcome } from '../operations/structured-agent-session-replay-outcome'
 
 import { openingMessageOptions } from '../options/structured-agent-session-execution-options'
+import { copyForkedChatScratch } from '../../conversation-files/native-chat-scratch-folder-copy'
 
 export async function foundConversation(
   context: StructuredAgentSessionAttachContext,
-  caller: StructuredAgentSessionCaller,
+  { callerKey, userClient, telemetryOwnerKey }: StructuredAgentSessionCaller,
   params: AgentSessionAttachParams,
   options: StructuredAgentSessionCreateOptions
 ): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
-  const { callerKey } = caller
   const { deps } = context
   const { store } = deps
   const sessionId = params.envelope.sessionId
@@ -240,8 +240,8 @@ export async function foundConversation(
                 ? openingMessageOptions(candidate.record.options)
                 : {})
             },
-            caller.userClient,
-            caller.telemetryOwnerKey
+            userClient,
+            telemetryOwnerKey
           ).catch((error: unknown) => {
             if (!(error instanceof CommandReceiptExistsError)) {
               throw error
@@ -269,6 +269,7 @@ export async function foundConversation(
         }
       }
       committed = true
+      await copyForkedChatScratch(deps, params.fork, sessionId)
     }
     try {
       await options.publishTab?.()

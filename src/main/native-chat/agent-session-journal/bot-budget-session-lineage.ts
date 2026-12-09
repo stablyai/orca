@@ -6,6 +6,10 @@ import { decodePersistedAgentSessionRecord } from '../../../shared/agent-session
 import { unmeteredBotBudgetOwners } from './bot-budget-unmetered-admission'
 import { settleBotBudgetGoneAdmissions } from './bot-budget-turn-ownership'
 import { settleBotBudgetSourceGeneration } from './bot-budget-coverage-observation'
+import {
+  agentSessionRunPlacement,
+  relayedPlacementRootExited
+} from '../../../shared/agent-session/lifecycle/agent-session-run-placement'
 
 function decode(sessionId: string, json: string) {
   try {
@@ -52,7 +56,14 @@ export function recordBotBudgetSessionLineage(
     const owner = fork?.botUsageOwner
     const successor = clearSuccessor(record)
     const death = record.lease.deathEvidence
-    const proof = death?.kind === 'exit-observed' && death.ownerFence !== undefined ? death : null
+    const placement = agentSessionRunPlacement(record)
+    const physicalExit =
+      placement?.kind !== 'relayed' ||
+      (placement.fence === death?.ownerFence && relayedPlacementRootExited(record, placement))
+    const proof =
+      physicalExit && death?.kind === 'exit-observed' && death.ownerFence !== undefined
+        ? death
+        : null
     const signature = JSON.stringify([
       fork?.sessionId,
       successor,

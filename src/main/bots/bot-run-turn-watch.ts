@@ -8,14 +8,12 @@ import type {
 import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
 import { structuredAgentSessionTurnFailureLine } from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
 import { structuredAgentSessionSendTurn } from '../../shared/structured-agent-session-send-turn'
-import {
-  readAgentJournalTurn,
-  readAgentJournalTurnOutcome
-} from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import type { AgentSessionSubscribeEvent } from '../../shared/agent-session/agent-session-wire'
+import { readAgentJournalTurnOutcome } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { batchWorkSignature, batchChangesTurnEvidence } from './bot-run-turn-evidence'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { createKeyedTrailingEdgeCoalescer } from '../runtime/client/events/keyed-trailing-edge-coalescer'
 import { observeStructuredSend } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
+import { refusalIsTransientStartFailure } from '../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { awakeNow } from '../power/awake-clock'
 import { awakeClock, type BackgroundRunPower } from './bot-background-run'
 import { resolveRunBackgroundWork } from './bot-run-background-work'
@@ -41,10 +39,27 @@ export type BotTurnEnd =
       error?: string
       /** Why the agent refused the prompt before any turn, such as a failed start. */
       refusal?: AgentJournalSubmission['rejection']
+      /** True when the send was rejected before opening any turn. */
+      refused?: true
       /** Run-owned background work outlasted the awake-time wait cap; settled with latest prose. */
       backgroundTimedOut?: true
     }
   | { unavailable: BotRunUnavailable }
+
+/** Pre-start failure flags for a bot turn end rejected before any turn opened. */
+export function botTurnStartFailureFlags(
+  ended: Extract<BotTurnEnd, { outcome: AgentJournalTurnOutcome }>
+): { notStarted?: true; retryableStartFailure?: true } {
+  if (ended.refused !== true && ended.refusal === undefined) {
+    return {}
+  }
+  return {
+    notStarted: true,
+    ...(refusalIsTransientStartFailure(ended.refusal)
+      ? { retryableStartFailure: true as const }
+      : {})
+  }
+}
 
 /** The message a run sent, which names the turn it started, and its body's fingerprint, which a
  *  queued card keeps until it is edited. */
@@ -111,6 +126,7 @@ async function readRunTurn(
       return {
         outcome: 'failure',
         message: '',
+        refused: true,
         ...(placed.rejection ? { refusal: placed.rejection } : {})
       }
     case 'none':
@@ -150,48 +166,6 @@ async function readRunTurn(
       ? { error: structuredAgentSessionTurnFailureLine(items, sent.itemId) }
       : {})
   }
-}
-
-function batchWorkSignature(
-  fields: Pick<
-    Extract<AgentSessionSubscribeEvent, { type: 'batch' }>,
-    'latestTurn' | 'actionablePromptIds' | 'working'
-  >
-): string | undefined {
-  if (
-    fields.latestTurn === undefined &&
-    fields.actionablePromptIds === undefined &&
-    fields.working === undefined
-  ) {
-    return undefined
-  }
-  return JSON.stringify([
-    fields.latestTurn ?? null,
-    fields.actionablePromptIds ?? null,
-    fields.working ?? null
-  ])
-}
-
-/** Output-only batches with unchanged turn/prompt state cannot change a send's placement or end. */
-function batchChangesTurnEvidence(
-  event: Extract<AgentSessionSubscribeEvent, { type: 'batch' }>,
-  workChanged: boolean
-): boolean {
-  if (!event.batch || event.queuedMessages !== undefined || workChanged) {
-    return true
-  }
-  const { items, submissions, removedItemIds } = event.batch
-  return (
-    Boolean(submissions?.length) ||
-    Boolean(removedItemIds?.length) ||
-    items.some(({ body }) =>
-      body.kind === 'message'
-        ? body.role === 'user'
-        : body.kind === 'approval' ||
-          body.kind === 'question' ||
-          readAgentJournalTurn(body) !== null
-    )
-  )
 }
 
 /** Started before the prompt is sent, so a turn that ends before its session id is known still

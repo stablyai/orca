@@ -26,7 +26,6 @@ import {
 } from '../operations/structured-agent-session-command-turn'
 import type { StoppedHistoryDelivery } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import { withStoppedHistory } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
-import { withProviderHandoffContext } from '../operations/structured-agent-session-provider-handoff'
 import { structuredAgentSessionRideAlong } from '../structured-agent-session-ride-along'
 import {
   markStructuredAgentSessionInputUnadmitted,
@@ -84,12 +83,11 @@ export async function beginSubmissionHandover(
   let providerHandoffText: string | null = null
   let providerHandoffPending = false
   const rideAlong = structuredAgentSessionRideAlong(ctx, submission, body)
-  const outgoing = (): AgentJournalMessageItem => {
-    const withRide = rideAlong.outgoing(carried ? withStoppedHistory(body, carried.messages) : body)
-    return providerHandoffText
-      ? withProviderHandoffContext(withRide, providerHandoffText)
-      : withRide
-  }
+  const outgoing = (): AgentJournalMessageItem =>
+    rideAlong.outgoing(
+      carried ? withStoppedHistory(body, carried.messages) : body,
+      providerHandoffText
+    )
   const loadProviderHandoff = async (): Promise<void> => {
     const handoff = await readHandoverProviderContext(ctx, clientMessageId, body)
     providerHandoffPending = handoff.pending

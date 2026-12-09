@@ -65,6 +65,7 @@ export type AttachFlowInput = {
   adapter: StructuredAgentSessionAdapter
   agents: Pick<StructuredAgentRegistry, 'definition'>
   logger: StructuredAgentSessionLogger
+  stateDirectory?: string
   authority: AgentSessionAttachAuthority
   callerKey: string
   telemetryCaller?: () => string | undefined
@@ -231,13 +232,12 @@ export async function performAttach(
         record: reservedRecord ?? store.getRecord(sessionId),
         newSession: !params.providerHandle
       }
-      const spawnToken = reservedRecord?.lease.reservedSpawnToken
-      if (reservedRecord && spawnToken && !unsupportedReservationSettlementAttempted) {
+      if (reservedRecord?.lease.reservedSpawnToken && !unsupportedReservationSettlementAttempted) {
         try {
           await store.settleFailedAcquisition({
             sessionId,
             fence: reservedRecord.lease.runtimeFence,
-            spawnToken,
+            spawnToken: reservedRecord.lease.reservedSpawnToken,
             callerKey: input.callerKey,
             operationId: params.envelope.clientOperationId,
             ...failedAcquisitionSettlement(error, wording),
@@ -280,7 +280,11 @@ export async function performAttach(
           record: acquired,
           openConversation: input.openConversation
         })
-        await importAdoptedTranscript(params, journal, acquired, preparedItems, { store })
+        await importAdoptedTranscript(params, journal, acquired, preparedItems, {
+          store,
+          stateDirectory: input.stateDirectory,
+          logger: input.logger
+        })
         await input.onAttached(journal, acquisitionGeneration, owner, launched)
         return journal
       })
