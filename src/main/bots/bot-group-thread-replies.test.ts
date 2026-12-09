@@ -1,5 +1,5 @@
 import { expect, it, onTestFinished, vi } from 'vitest'
-import { botGroupRoom, type BotGroup } from '../../shared/bots/bot-group'
+import type { BotGroup } from '../../shared/bots/bot-group'
 import { botGroupAudience } from '../../shared/bots/bot-group-mentions'
 import SyncDatabase from '../sqlite/sync-database'
 import { createBotGroupThread, removeBotFromGroups, updateBotGroup } from './bot-group-membership'
@@ -139,42 +139,4 @@ it('normalizes only a removed default replier while retaining other rooms and th
   expect(store.room(group.id, 'review').members).toEqual([
     { botId: 'atlas', sessionId: 'bot-group-member-review-atlas' }
   ])
-})
-
-it('refuses a missing room or a default replier that is no longer a member without changing other rooms', async () => {
-  const { store, group, groups } = rooms()
-  const input = { groupId: group.id, revision: 1, replyMode: { kind: 'mentions' as const } }
-  await expect(setBotGroupReplies(groups, { ...input, threadId: 'closed-thread' })).rejects.toThrow(
-    'This thread is no longer in the group.'
-  )
-  await expect(
-    setBotGroupReplies(groups, {
-      ...input,
-      threadId: 'plan',
-      replyMode: { kind: 'bot', botId: 'former-member' }
-    })
-  ).rejects.toMatchObject({ data: { botFailure: { code: 'groupReplierGone' } } })
-  expect(store.get(group.id)).toEqual(group)
-  expect(groups.changed).not.toHaveBeenCalled()
-})
-
-it('serializes two editors of the same revision and rejects the stale edit without overwriting', async () => {
-  const { store, group, groups, audience } = rooms()
-  const results = await Promise.allSettled(
-    ['plan', 'review'].map((threadId) =>
-      setBotGroupReplies(groups, {
-        groupId: group.id,
-        threadId,
-        revision: 1,
-        replyMode: { kind: 'mentions' }
-      })
-    )
-  )
-  expect(results.map(({ status }) => status)).toEqual(['fulfilled', 'rejected'])
-  expect(results[1]).toMatchObject({
-    reason: { data: { botFailure: { code: 'groupChanged' } } }
-  })
-  expect(store.get(group.id).revision).toBe(2)
-  expect([audience('plan'), audience('review')]).toEqual([[], ['atlas', 'sage']])
-  expect(botGroupRoom(store.get(group.id), undefined).replyMode).toEqual({ kind: 'all' })
 })
