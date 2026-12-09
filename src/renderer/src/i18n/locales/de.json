@@ -7996,9 +7996,9 @@
           "otherClientsAria": "Arbeitsbereiche ausblenden, die von anderen Orca-Clients auf gemeinsam genutzten entfernten Servern erstellt wurden",
           "hideInactive": "Inaktive Arbeitsbereiche ausblenden",
           "hideInactiveAria": "Arbeitsbereiche ausblenden, die seit der gewählten Anzahl von Tagen keine Aktivität hatten",
-          "inactiveFor": "Inaktiv seit",
+          "inactiveFor": "Inaktivitätsdauer",
           "inactiveDays_one": "{{count}} Tag",
-          "inactiveDays_other": "{{count}} Tagen"
+          "inactiveDays_other": "{{count}} Tage"
         },
         "sidebarHostOptions": {
           "3e102f111c": "Alle Hosts",

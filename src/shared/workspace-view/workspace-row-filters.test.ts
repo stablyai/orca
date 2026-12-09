@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   NO_WORKSPACE_ROW_FILTERS,
   activeWorkspaceRowFilterKeys,
+  changedWorkspaceRowFilters,
   filterWorkspaceRows,
   summarizeActiveWorkspaceFilters,
   type WorkspaceRowFactReader,
@@ -71,10 +72,13 @@ describe('hide inactive workspaces', () => {
     ])
   })
 
-  it('does not count a day count while the switch is off', () => {
-    expect(
-      activeWorkspaceRowFilterKeys({ ...NO_WORKSPACE_ROW_FILTERS, inactiveWorkspaceDays: 30 })
-    ).toEqual([])
+  it('leaves a day count out of the badge while the switch is off, but still resets it', () => {
+    const filters = { ...NO_WORKSPACE_ROW_FILTERS, inactiveWorkspaceDays: 30 }
+    expect(summarizeActiveWorkspaceFilters(filters, [], () => false).activeFilterCount).toBe(0)
+    expect(activeWorkspaceRowFilterKeys(filters)).toEqual(['inactiveWorkspaceDays'])
+    expect(changedWorkspaceRowFilters(filters, NO_WORKSPACE_ROW_FILTERS)).toEqual({
+      inactiveWorkspaceDays: NO_WORKSPACE_ROW_FILTERS.inactiveWorkspaceDays
+    })
   })
 
   it('counts the filter once and resets both of its fields', () => {

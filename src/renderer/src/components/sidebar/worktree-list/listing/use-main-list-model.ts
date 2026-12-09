@@ -35,6 +35,7 @@ import {
   indexSidebarFeed,
   rankSidebarFeedWorktrees
 } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
+import { liveActivityWhileHeld } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-idle'
 import {
   filterReposForVisibleHosts,
   getVisibleSidebarHostIdSet
@@ -161,6 +162,11 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
   // The window-model list leaves these out too (compute-visible-worktrees.ts).
   const botListedWorktreeIdentities = useBotListedWorktreeIdentities()
   const inactive = useInactiveWorkspaceInputs()
+  const hideInactive = inactive.filters.hideInactiveWorkspaces
+  const liveLastActivityAtByIdentity = useMemo(
+    () => (hideInactive ? liveActivityWhileHeld(liveIndex, index) : undefined),
+    [hideInactive, liveIndex, index]
+  )
   const planned = useMemo(
     () =>
       planSidebarFeedRows(domains, index, catalog, view, rankedIds, {
@@ -170,7 +176,8 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
         botListedWorktreeIdentities,
         importedWorktreesByRepo,
         newExternalWorktreesInboxByRepo,
-        ...inactive.facts
+        ...inactive.facts,
+        liveLastActivityAtByIdentity
       }),
     [
       domains,
@@ -182,7 +189,8 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       botListedWorktreeIdentities,
       importedWorktreesByRepo,
       newExternalWorktreesInboxByRepo,
-      inactive
+      inactive,
+      liveLastActivityAtByIdentity
     ]
   )
 

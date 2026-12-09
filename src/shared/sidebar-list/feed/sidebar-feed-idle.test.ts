@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import type { Worktree } from '../../worktree/types'
 import { getWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
-import { feedRowIdleMs } from './sidebar-feed-idle'
+import { feedRowIdleMs, liveActivityWhileHeld } from './sidebar-feed-idle'
 
 const DAY = 86_400_000
 const NOW = 100 * DAY
@@ -43,4 +43,28 @@ it('measures a feed row from its newest activity or host-qualified visit, and ke
   expect(
     feedRowIdleMs(row({ isPinned: true }), { inactiveWorkspaceNow: NOW }, noActivity)
   ).toBeNull()
+})
+
+it('keeps a row whose agent is unfinished even after its status went stale', () => {
+  const extras = { inactiveWorkspaceNow: NOW, worktreeIdsWithUnfinishedAgent: new Set(['w1']) }
+
+  expect(feedRowIdleMs(row(), extras, new Map())).toBeNull()
+})
+
+it('measures from live activity while the recency hold keeps an older time', () => {
+  const held = row()
+  const extras = {
+    inactiveWorkspaceNow: NOW,
+    liveLastActivityAtByIdentity: new Map([[getWorktreeHostIdentity(held), NOW - DAY]])
+  }
+
+  expect(feedRowIdleMs(held, extras, new Map())).toBe(DAY)
+})
+
+it('looks up live activity only while the recency hold replaced the index', () => {
+  const live = { worktrees: [row({ lastActivityAt: NOW - DAY })] }
+  const held = { worktrees: [row()] }
+
+  expect(liveActivityWhileHeld(live, live)).toBeUndefined()
+  expect(liveActivityWhileHeld(live, held)?.get(getWorktreeHostIdentity(row()))).toBe(NOW - DAY)
 })

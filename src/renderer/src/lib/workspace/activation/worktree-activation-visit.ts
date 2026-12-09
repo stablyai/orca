@@ -45,6 +45,11 @@ export function visitStampsFor(
   return stamps
 }
 
+// "Hide inactive" measures from visits, so leaving a workspace must count as one.
+function stampsLeave(state: Partial<Pick<AppState, 'hideInactiveWorkspaces'>>): boolean {
+  return ORCA_SIDEBAR_INPUTS_IS_MAIN || state.hideInactiveWorkspaces === true
+}
+
 /** Stamps focus recency for the workspace being opened; `nextHostId` when the caller names one. */
 export function markVisited(
   state: VisitState,
@@ -55,9 +60,7 @@ export function markVisited(
   navigationIntent?: 'user-open'
 ): void {
   noteUserWorkspaceOpen(workspaceId, navigationIntent)
-  // "Hide inactive" measures from visits, so leaving a workspace must count as one.
-  const stampLeave = ORCA_SIDEBAR_INPUTS_IS_MAIN || state.hideInactiveWorkspaces === true
-  for (const stamp of visitStampsFor(workspaceId, previous, nextHostId, stampLeave)) {
+  for (const stamp of visitStampsFor(workspaceId, previous, nextHostId, stampsLeave(state))) {
     state.markWorktreeVisited(...stamp)
   }
 }
@@ -75,7 +78,12 @@ function stampActivationVisits(
     activeWorkspaceExecutionHostId: nextHostId,
     getKnownWorktreeById: current.getKnownWorktreeById
   }
-  for (const stamp of visitStampsFor(worktreeId, previousActive, nextHostId)) {
+  for (const stamp of visitStampsFor(
+    worktreeId,
+    previousActive,
+    nextHostId,
+    stampsLeave(current)
+  )) {
     visitState.lastVisitedAtByWorktreeId = stampWorktreeVisit(visitState, ...stamp)
   }
   return visitState.lastVisitedAtByWorktreeId

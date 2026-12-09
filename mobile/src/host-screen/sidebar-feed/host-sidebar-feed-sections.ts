@@ -281,18 +281,22 @@ export function buildPreFeedSections(sources: {
   lastVisited: LastVisitedWorktreeOnHost | null
   /** The catalog's hidden projects; this fallback leaves them out as the feed's rows do. */
   hiddenProjects: HiddenProjects
+  /** "Hide inactive"'s clock; the caller's, so a cached list still ages. */
+  inactiveWorkspaceNow?: number
 }): Section[] {
   const rows = filterWorktrees(
-    sources.rows,
+    // Replaces worktree.ps's mark, which is the desktop's selection, before "Hide inactive" spares it.
+    sources.rows.map((row) => ({
+      ...row,
+      isActive: isLastVisitedWorktreeRow(row, sources.lastVisited)
+    })),
     rowFiltersForView(sources.view),
     sources.search,
     sources.repoHostIdByRepoId,
-    sources.hiddenProjects
-  ).map((row) => ({
-    // Replaces worktree.ps's mark, which is the desktop's selection.
-    row: { ...row, isActive: isLastVisitedWorktreeRow(row, sources.lastVisited) },
-    view: { ...sources.hostContextOf(row) }
-  }))
+    sources.hiddenProjects,
+    undefined,
+    sources.inactiveWorkspaceNow
+  ).map((row) => ({ row, view: { ...sources.hostContextOf(row) } }))
   return rows.length > 0 ? [{ key: 'all', title: '', data: rows }] : []
 }
 

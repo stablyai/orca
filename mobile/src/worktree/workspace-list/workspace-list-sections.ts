@@ -116,7 +116,9 @@ export function buildMobileWorkspacePlan(
   _collapsedGroups: ReadonlySet<string> = new Set(),
   showPinnedInGroups = false,
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId> = new Map(),
-  lineageStores?: Parameters<typeof getMobileWorkspaceLineageChildren>[1]
+  lineageStores?: Parameters<typeof getMobileWorkspaceLineageChildren>[1],
+  /** "Hide inactive"'s clock; the caller's, so a cached plan still ages. */
+  inactiveWorkspaceNow?: number
 ) {
   const groupLabels = {
     pinned: t('worktree.workspaceListSections.pinned', 'Pinned'),
@@ -139,7 +141,8 @@ export function buildMobileWorkspacePlan(
     search,
     repoHostIdByRepoId,
     hiddenProjects,
-    childrenByParentIdentity
+    childrenByParentIdentity,
+    inactiveWorkspaceNow
   )
   const isHiddenRow = (w: Worktree) =>
     isPhoneRowInHiddenProject(w, repoHostIdByRepoId, hiddenProjects)

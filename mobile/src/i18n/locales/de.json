@@ -2838,7 +2838,7 @@
       "selectedCount": "{{count}} von {{total}}",
       "status": "Status",
       "inactiveDays_one": "{{count}} Tag",
-      "inactiveDays_other": "{{count}} Tagen"
+      "inactiveDays_other": "{{count}} Tage"
     },
     "workspaceOptionsSheet": {
       "backToOptions": "Zurück zu den Arbeitsbereichsoptionen",
@@ -2868,7 +2868,7 @@
       "thisComputer": "Dieser Computer",
       "workspaceOptions": "Arbeitsbereichsoptionen",
       "showInactive": "Inaktive",
-      "inactiveFor": "Inaktiv seit"
+      "inactiveFor": "Inaktivitätsdauer"
     },
     "hostBottomBar": {
       "workspaceOptions": "Arbeitsbereichsoptionen",

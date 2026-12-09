@@ -392,4 +392,55 @@ describe('advanceIncrementalVisibleWorktrees', () => {
     )
     expect(state.visibleWorktrees).toEqual([pinned, waiting])
   })
+
+  it('hides an old row once unpinned and shows it again once re-pinned', () => {
+    const DAY = 86_400_000
+    const now = 100 * DAY
+    const repoMap = new Map([['r1', makeRepo('r1', 'Repo One')]])
+    const options = makeVisibleOptions(repoMap, {
+      hideInactiveWorkspaces: true,
+      inactiveWorkspaceDays: 7,
+      inactiveWorkspaceNow: now
+    })
+    const fresh = makeWorktree({ id: 'w1', repoId: 'r1', lastActivityAt: now - DAY })
+    const pinned = makeWorktree({
+      id: 'w2',
+      repoId: 'r1',
+      isPinned: true,
+      lastActivityAt: now - 8 * DAY
+    })
+    const sortedIds = ['|w1', '|w2']
+
+    const v0 = advanceIncrementalVisibleWorktrees(
+      null,
+      { r1: [fresh, pinned] },
+      sortedIds,
+      options,
+      EMPTY_HIDDEN_VM
+    )
+    expect(v0.visibleWorktrees).toEqual([fresh, pinned])
+
+    const unpinned = { ...pinned, isPinned: false }
+    const v1 = advanceIncrementalVisibleWorktrees(
+      v0,
+      { r1: [fresh, unpinned] },
+      sortedIds,
+      options,
+      EMPTY_HIDDEN_VM
+    )
+    expect(v1.visibleWorktrees).toEqual(
+      fullExpectedVisible({ r1: [fresh, unpinned] }, sortedIds, options, EMPTY_HIDDEN_VM)
+    )
+    expect(v1.visibleWorktrees).toEqual([fresh])
+
+    const repinned = { ...unpinned, isPinned: true }
+    const v2 = advanceIncrementalVisibleWorktrees(
+      v1,
+      { r1: [fresh, repinned] },
+      sortedIds,
+      options,
+      EMPTY_HIDDEN_VM
+    )
+    expect(v2.visibleWorktrees).toEqual([fresh, repinned])
+  })
 })

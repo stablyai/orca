@@ -47,7 +47,8 @@ function haveSameVisibilityFields(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resolved rows may carry inline lineage read by getSameStoreLineageParent.
     (a as WorktreeWithInlineLineage).lineage === (b as WorktreeWithInlineLineage).lineage &&
     (!checkBranchAndHead || (a.branch === b.branch && a.head === b.head)) &&
-    (!checkActivityTime || a.lastActivityAt === b.lastActivityAt)
+    // "Hide inactive" keeps pinned rows, so a pin change can show or hide one.
+    (!checkActivityTime || (a.lastActivityAt === b.lastActivityAt && a.isPinned === b.isPinned))
   )
 }
 

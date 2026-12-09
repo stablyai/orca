@@ -203,10 +203,6 @@ function comparableFilterValue(
   if (key === 'alwaysShowDefaultBranchWorkspace') {
     return filters.alwaysShowDefaultBranchWorkspace !== false
   }
-  // The day count only narrows while "Hide inactive" is on.
-  if (key === 'inactiveWorkspaceDays' && !filters.hideInactiveWorkspaces) {
-    return NO_WORKSPACE_ROW_FILTERS.inactiveWorkspaceDays
-  }
   return filters[key]
 }
 

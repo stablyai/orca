@@ -79,7 +79,11 @@ function phoneRowFacts(
     idleMs: (w) =>
       workspaceIdleMs({
         lastActiveAt: w.lastActivityAt,
-        inUse: w.isPinned === true || w.status === 'working' || w.status === 'permission',
+        inUse:
+          w.isPinned === true ||
+          w.isActive === true ||
+          w.status === 'working' ||
+          w.status === 'permission',
         now: inactiveWorkspaceNow
       })
   }
@@ -95,17 +99,19 @@ export function filterWorktrees(
   childrenByParentIdentity?: ReadonlyMap<string, readonly Worktree[]>,
   now: number = Date.now()
 ): Worktree[] {
+  const q = search.trim().toLowerCase()
+  // A search still finds a workspace "Hide inactive" leaves out of the list.
+  const listFilters = q ? { ...filters, hideInactiveWorkspaces: false } : filters
   const result = filterWorkspaceRows(
     worktrees,
-    filters,
+    listFilters,
     phoneRowFacts(
       repoHostIdByRepoId,
       hiddenProjects,
       childrenByParentIdentity,
-      inactiveWorkspaceClock(filters.hideInactiveWorkspaces, now)
+      inactiveWorkspaceClock(listFilters.hideInactiveWorkspaces, now)
     )
   )
-  const q = search.trim().toLowerCase()
   if (!q) {
     return result
   }
