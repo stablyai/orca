@@ -18966,13 +18966,11 @@
           "b2735221f5": "Loading...",
           "8608ce4cb1": "Markdown preview is unavailable for binary files.",
           "37a0e81fa6": "Loading preview...",
-          "8b1a605bae": "This file is in a conflict state, but no working-tree file is available to edit.",
           "2a512bb46a": "Retry",
           "39f018b052": "Unable to load file",
           "8a0898ae4c": "Text diff is unavailable for this file.",
           "3c6e71df22": "Text diff is unavailable for this file in branch compare.",
-          "6c4f1a8d2e": "Check details are unavailable.",
-          "resolveConflictGuidance": "Resolve the conflict in Git or restore one side before reopening it."
+          "6c4f1a8d2e": "Check details are unavailable."
         },
         "EditorPanelHeader": {
           "4157f3cbf3": "Open Markdown Preview",

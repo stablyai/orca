@@ -17567,13 +17567,11 @@
           "b2735221f5": "Cargando…",
           "8608ce4cb1": "La vista previa de Markdown no está disponible para archivos binarios.",
           "37a0e81fa6": "Cargando vista previa…",
-          "8b1a605bae": "Este archivo está en estado de conflicto, pero no hay ningún archivo del worktree disponible para editar.",
           "2a512bb46a": "Reintentar",
           "39f018b052": "No se puede cargar el archivo",
           "8a0898ae4c": "El diff de texto no está disponible para este archivo.",
           "3c6e71df22": "El diff de texto no está disponible para este archivo en la comparación de ramas.",
-          "6c4f1a8d2e": "Los detalles del check no están disponibles.",
-          "resolveConflictGuidance": "Resuelve el conflicto en Git o restaura uno de los lados antes de volver a abrirlo."
+          "6c4f1a8d2e": "Los detalles del check no están disponibles."
         },
         "EditorPanelHeader": {
           "4157f3cbf3": "Abrir vista previa de Markdown",

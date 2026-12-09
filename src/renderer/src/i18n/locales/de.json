@@ -18084,13 +18084,11 @@
           "b2735221f5": "Wird geladen…",
           "8608ce4cb1": "Für Binärdateien ist keine Markdown-Vorschau verfügbar.",
           "37a0e81fa6": "Vorschau wird geladen…",
-          "8b1a605bae": "Diese Datei weist einen Konflikt auf, aber es ist keine Worktree-Datei zum Bearbeiten verfügbar.",
           "2a512bb46a": "Erneut versuchen",
           "39f018b052": "Datei konnte nicht geladen werden",
           "8a0898ae4c": "Für diese Datei ist kein Text-Diff verfügbar.",
           "3c6e71df22": "Für diese Datei ist im Branch-Vergleich kein Text-Diff verfügbar.",
-          "6c4f1a8d2e": "Check-Details sind nicht verfügbar.",
-          "resolveConflictGuidance": "Vor dem erneuten Öffnen den Konflikt in Git lösen oder eine Seite wiederherstellen."
+          "6c4f1a8d2e": "Check-Details sind nicht verfügbar."
         },
         "EditorPanelHeader": {
           "4157f3cbf3": "Markdown-Vorschau öffnen",
