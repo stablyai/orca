@@ -6,7 +6,7 @@ import { legacyItemBody } from '../native-chat/agent-session-journal/history-imp
 import { MAX_LEGACY_IMPORT_RECORD_BYTES } from '../native-chat/agent-session-journal/history-import/journal-legacy-transcript-stream'
 import { LEGACY_IMPORT_BLOCK_LIMITS } from '../native-chat/agent-session-journal/history-import/journal-transcript-import-limits'
 import { HISTORY_CATCH_UP_MAX_IMPORT_BYTES } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
-import { decodeAntigravityTranscriptRecord } from '../native-chat/transcript-decoding/transcript-line-decoders-antigravity'
+import * as antigravityDecoder from '../native-chat/transcript-decoding/transcript-line-decoders-antigravity'
 import { splitTranscriptStreamLines } from '../native-chat/transcript-streaming/transcript-stream-lines'
 import {
   formatAntigravityFileStamp,
@@ -280,12 +280,13 @@ function applyTranscriptLine(
   if (!parsedRecord || isDamagedConversationRecord(parsedRecord)) {
     return { ok: false, reason: 'malformed' }
   }
-  const decoded = decodeAntigravityTranscriptRecord(parsedRecord)
+  const decoded = antigravityDecoder.decodeAntigravityTranscriptRecord(parsedRecord)
   if (!decoded || (decoded.message.role !== 'user' && decoded.message.role !== 'assistant')) {
     return null
   }
-  const textBlocks = decoded.message.blocks.flatMap((b) => (b.type === 'text' ? [b.text] : []))
-  const fullText = normalizeAntigravityText(textBlocks.join('\n'))
+  const fullText = normalizeAntigravityText(
+    antigravityDecoder.rawAntigravityTranscriptText(parsedRecord, decoded.message)
+  )
   const body = legacyItemBody(decoded.message, LEGACY_IMPORT_BLOCK_LIMITS)
   const serializedBody = JSON.stringify(body)
   const altFullText =

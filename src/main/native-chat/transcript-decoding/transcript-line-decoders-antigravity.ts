@@ -1,8 +1,10 @@
 import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-types'
 import { extractAntigravityUserRequest } from '../../../shared/agent-hook-listener/transcript-lines'
+import { isQuietBotResult } from '../../../shared/bot-quiet-result'
 import { extractString } from '../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { timestampMs } from '../../ai-vault/parsing/session-record-time'
+import { stripAntigravityOrcaContextPrefix } from './antigravity-orca-context-strip'
 
 /** One agy transcript step as chat history: the person's request or the model's reply text.
  *  Tool steps, system notices and checkpoints stay in agy's own conversation, which the chat
@@ -32,7 +34,8 @@ export function decodeAntigravityTranscriptRecord(
     (source === 'USER_EXPLICIT' || source === 'USER') &&
     (type === 'USER_INPUT' || type === 'REQUEST')
   ) {
-    const text = extractAntigravityUserRequest(content)
+    const raw = extractAntigravityUserRequest(content)
+    const text = raw ? stripAntigravityOrcaContextPrefix(raw) : ''
     return text
       ? {
           recordId,
@@ -46,7 +49,12 @@ export function decodeAntigravityTranscriptRecord(
         }
       : null
   }
-  if (source === 'MODEL' && type === 'PLANNER_RESPONSE' && content.trim()) {
+  if (
+    source === 'MODEL' &&
+    type === 'PLANNER_RESPONSE' &&
+    content.trim() &&
+    !isQuietBotResult(content)
+  ) {
     const model = extractString(record.model)
     return {
       recordId,
@@ -61,4 +69,18 @@ export function decodeAntigravityTranscriptRecord(
     }
   }
   return null
+}
+
+/** Raw unstripped text of a decoded record so reconciliation digests stay aligned with native prompts. */
+export function rawAntigravityTranscriptText(
+  record: Record<string, unknown>,
+  message: NativeChatMessage
+): string {
+  if (message.role === 'user' && typeof record.content === 'string') {
+    const raw = extractAntigravityUserRequest(record.content)
+    if (raw !== undefined) {
+      return raw
+    }
+  }
+  return message.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
 }
