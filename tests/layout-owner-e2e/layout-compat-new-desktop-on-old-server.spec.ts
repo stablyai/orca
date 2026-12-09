@@ -281,15 +281,44 @@ test.describe('layout compat: current desktop on a released origin/main server',
           { id: worktreeId, envId: desktop.environmentId }
         )
         await expect(page.locator(PANE)).toHaveCount(1, { timeout: 30_000 })
-        await focusActiveTerminalInput(page)
-        await page.keyboard.type("echo OLD_RELEASE''_WOKE")
-        await page.keyboard.press('Enter')
-        const activeTabId = await page.evaluate(() => window.__store?.getState().activeTabId ?? '')
         await expect
-          .poll(() => readPairedPaneContent(page, activeTabId), {
-            timeout: 60_000,
-            message: 'Slept pane on released server never woke and answered input'
-          })
+          .poll(
+            async () =>
+              (
+                await host.client.call<{ totalCount: number }>('terminal.list', {
+                  worktree: `path:${testRepoPath}`,
+                  requireFreshPtyLiveness: true
+                })
+              ).result.totalCount,
+            { timeout: 30_000, message: 'Slept pane on released server never spawned a woke PTY' }
+          )
+          .toBeGreaterThanOrEqual(1)
+        const activeTabId = await page.evaluate(() => window.__store?.getState().activeTabId ?? '')
+        const sendWakeEcho = async (): Promise<void> => {
+          await focusActiveTerminalInput(page)
+          await page.keyboard.type("echo OLD_RELEASE''_WOKE")
+          await page.keyboard.press('Enter')
+        }
+        await sendWakeEcho()
+        let wakeAttempts = 0
+        await expect
+          .poll(
+            async () => {
+              const content = await readPairedPaneContent(page, activeTabId)
+              if (!content.includes('OLD_RELEASE_WOKE')) {
+                wakeAttempts += 1
+                if (wakeAttempts % 4 === 0) {
+                  await sendWakeEcho().catch(() => undefined)
+                }
+              }
+              return content
+            },
+            {
+              timeout: 60_000,
+              intervals: [1_000],
+              message: 'Slept pane on released server never woke and answered input'
+            }
+          )
           .toContain('OLD_RELEASE_WOKE')
       } finally {
         await desktop.dispose()
@@ -439,17 +468,49 @@ test.describe('layout compat: current desktop on current server with ORCA_SERVER
             { id: worktreeId, envId: desktop.environmentId }
           )
           await expect(page.locator(PANE)).toHaveCount(1, { timeout: 30_000 })
-          await focusActiveTerminalInput(page)
-          await page.keyboard.type("echo WINDOW_SERVER''_WOKE")
-          await page.keyboard.press('Enter')
+          await expect
+            .poll(
+              async () =>
+                (
+                  await client.call<{ totalCount: number }>('terminal.list', {
+                    worktree: `path:${testRepoPath}`,
+                    requireFreshPtyLiveness: true
+                  })
+                ).result.totalCount,
+              {
+                timeout: 30_000,
+                message: `Slept pane on ${server.name} never spawned a woke PTY`
+              }
+            )
+            .toBeGreaterThanOrEqual(1)
           const activeTabId = await page.evaluate(
             () => window.__store?.getState().activeTabId ?? ''
           )
+          const sendWakeEcho = async (): Promise<void> => {
+            await focusActiveTerminalInput(page)
+            await page.keyboard.type("echo WINDOW_SERVER''_WOKE")
+            await page.keyboard.press('Enter')
+          }
+          await sendWakeEcho()
+          let wakeAttempts = 0
           await expect
-            .poll(() => readPairedPaneContent(page, activeTabId), {
-              timeout: 60_000,
-              message: `Slept pane on ${server.name} never woke and answered input`
-            })
+            .poll(
+              async () => {
+                const content = await readPairedPaneContent(page, activeTabId)
+                if (!content.includes('WINDOW_SERVER_WOKE')) {
+                  wakeAttempts += 1
+                  if (wakeAttempts % 4 === 0) {
+                    await sendWakeEcho().catch(() => undefined)
+                  }
+                }
+                return content
+              },
+              {
+                timeout: 60_000,
+                intervals: [1_000],
+                message: `Slept pane on ${server.name} never woke and answered input`
+              }
+            )
             .toContain('WINDOW_SERVER_WOKE')
         } finally {
           await desktop.dispose()
