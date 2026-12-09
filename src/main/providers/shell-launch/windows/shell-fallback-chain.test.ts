@@ -119,11 +119,12 @@ describe('Windows PowerShell agent launch line escaping', () => {
 
   it('routes the args of the typed line through the escaping function and nothing else', () => {
     expect(escapePowerShellAgentLaunchArgs(launchLine('gemini'), 'gemini')).toBe(
-      "$OrcaAgentArgs = @('--prompt-interactive', 'say \"hello there\" now'); " +
-        "if ((Get-Command 'gemini' -TotalCount 1 -ErrorAction Ignore).CommandType -eq 'Application' " +
-        '-and (Test-Path Function:__OrcaEscapeNativeArgs)) { $OrcaAgentArgs = ' +
-        "@(__OrcaEscapeNativeArgs (Get-Command 'gemini' -TotalCount 1).Source $OrcaAgentArgs) }; " +
-        "& 'gemini' @OrcaAgentArgs"
+      "if ((Get-Command 'gemini' -TotalCount 1 -ErrorAction Ignore).CommandType -eq 'Application' " +
+        '-and (Test-Path Function:__OrcaEscapeNativeArgs)) { ' +
+        "$OrcaAgentArgs = @('--prompt-interactive', 'say \"hello there\" now'); " +
+        "$OrcaAgentArgs = @(__OrcaEscapeNativeArgs (Get-Command 'gemini' -TotalCount 1).Source $OrcaAgentArgs); " +
+        "& 'gemini' @OrcaAgentArgs } " +
+        'else { gemini --prompt-interactive \'say "hello there" now\' }'
     )
   })
 
@@ -193,11 +194,11 @@ describe('Windows PowerShell agent launch line escaping', () => {
     const line = "Set-Location -LiteralPath 'C:\\a b'; $env:K='v'; & 'C:\\x y\\gemini.exe' '-m' 'q'"
     const program = "'C:\\x y\\gemini.exe'"
     expect(escapePowerShellAgentLaunchArgs(line, 'gemini')).toBe(
-      "Set-Location -LiteralPath 'C:\\a b'; $env:K='v'; $OrcaAgentArgs = @('-m', 'q'); " +
+      "Set-Location -LiteralPath 'C:\\a b'; $env:K='v'; " +
         `if ((Get-Command ${program} -TotalCount 1 -ErrorAction Ignore).CommandType -eq 'Application' ` +
-        '-and (Test-Path Function:__OrcaEscapeNativeArgs)) { $OrcaAgentArgs = ' +
-        `@(__OrcaEscapeNativeArgs (Get-Command ${program} -TotalCount 1).Source $OrcaAgentArgs) }; ` +
-        `& ${program} @OrcaAgentArgs`
+        "-and (Test-Path Function:__OrcaEscapeNativeArgs)) { $OrcaAgentArgs = @('-m', 'q'); " +
+        `$OrcaAgentArgs = @(__OrcaEscapeNativeArgs (Get-Command ${program} -TotalCount 1).Source $OrcaAgentArgs); ` +
+        `& ${program} @OrcaAgentArgs } else { & ${program} '-m' 'q' }`
     )
   })
 })

@@ -99,15 +99,14 @@ export function escapePowerShellAgentLaunchArgs(command: string, agent: TuiAgent
   }
   const [program, ...args] = literals
   const lookup = `Get-Command ${program} -TotalCount 1`
-  // Why flat, ending in the call: `$?` and `$LASTEXITCODE` then report the agent's own exit, and a user's function
-  // of the same name still gets separate args. Only a real executable is escaped, so a user's alias or function,
-  // a .ps1 and Orca's own wrappers take the args as typed.
-  const escaped = [
-    `$OrcaAgentArgs = @(${args.join(', ')})`,
+  // Why `else` keeps the typed call: a user's function with named parameters binds `-i 'x'` only as typed, and a
+  // splatted array passes `-i` positionally. Only a real executable is escaped, so a user's alias or function,
+  // a .ps1 and Orca's own wrappers get the line as typed. `$?` and `$LASTEXITCODE` still report the agent's exit.
+  const escaped =
     `if ((${lookup} -ErrorAction Ignore).CommandType -eq 'Application' -and (Test-Path Function:__OrcaEscapeNativeArgs)) ` +
-      `{ $OrcaAgentArgs = @(__OrcaEscapeNativeArgs (${lookup}).Source $OrcaAgentArgs) }`,
-    `& ${program} @OrcaAgentArgs`
-  ].join('; ')
+    `{ $OrcaAgentArgs = @(${args.join(', ')}); ` +
+    `$OrcaAgentArgs = @(__OrcaEscapeNativeArgs (${lookup}).Source $OrcaAgentArgs); & ${program} @OrcaAgentArgs } ` +
+    `else { ${invocation} }`
   return `${command.slice(0, start)}${escaped}${command.slice(end)}`
 }
 

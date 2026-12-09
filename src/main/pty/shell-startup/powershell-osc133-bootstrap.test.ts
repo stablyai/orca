@@ -37,6 +37,7 @@ describe('PowerShell bootstrap agent wrappers', () => {
 
 // Why native: the argv a launched agent receives is made by PowerShell, not by the generated text.
 const isWindows = process.platform === 'win32'
+const systemRoot = process.env.SystemRoot ?? 'C:\\Windows'
 const pwshAvailable =
   isWindows &&
   spawnSync('pwsh.exe', ['-NoProfile', '-Command', 'exit 0'], { windowsHide: true }).status === 0
@@ -173,11 +174,15 @@ describe.each(SHELLS)(
           await writeFile(
             join(root, 'run.ps1'),
             [
-              `$env:PATH = ${quotePowerShellLiteral(`${bin};`)} + $env:PATH`,
+              // Only the stand-ins and Windows itself, so an installed devin cannot answer for the missing one.
+              `$env:PATH = ${quotePowerShellLiteral(`${bin};${join(systemRoot, 'System32')};${systemRoot}`)}`,
               '. .\\bootstrap.ps1',
               // Not Application: the user's own function takes the args as typed, one per parameter.
               `function opencode { 'opencode:' + $args.Count + ':' + ($args[1] -ceq ${quotePowerShellLiteral(PROMPT)}) }`,
               typedLaunchLine('opencode', PROMPT),
+              // Named parameters bind as typed: -i is the switch, not a positional argument.
+              `function copilot { param([switch]$i) 'copilot:' + $i + ':' + ($args[0] -ceq ${quotePowerShellLiteral(PROMPT)}) }`,
+              typedLaunchLine('copilot', PROMPT),
               withCapture(typedLaunchLine('gemini', PROMPT)),
               "'status ' + $? + ' ' + $LASTEXITCODE",
               typedLaunchLine('devin', PROMPT),
@@ -198,6 +203,7 @@ describe.each(SHELLS)(
             env: cleanEnv()
           })
           expect(result.stdout).toContain('opencode:2:True')
+          expect(result.stdout).toContain('copilot:True:True')
           expect(result.stdout).toContain('status False 7')
           expect(result.stderr).toMatch(/'devin' is not recognized/)
           expect(result.stdout).toContain('missing False')
