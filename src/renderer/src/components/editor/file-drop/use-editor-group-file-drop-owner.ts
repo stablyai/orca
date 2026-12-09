@@ -15,6 +15,7 @@ import {
 import { fileOwnerUnresolvedMessage } from '@/lib/files/access/file-owner-runtime-target'
 import { getNativeFileDropRejectionMessage } from '@/lib/files/drop/native-file-drop-rejection-message'
 import { captureEditorFileDropOpen, editorGroupStillExists } from './editor-dropped-file-open'
+import { openFileExplorerHtmlPreviewDrops } from '../../right-sidebar/file-explorer/mutations/file-explorer-html-preview-open'
 
 type GroupSequenceEntry = { sequence: OsFileDropSequence; owners: number }
 
@@ -113,7 +114,13 @@ export function useEditorGroupFileDropOwner({
           toast.error(fileOwnerUnresolvedMessage())
           return
         }
-        const open = captureEditorFileDropOpen({ worktreeId, groupId }, source)
+        // File Explorer HTML rows follow the Default HTML view and open as pages in this pane.
+        const open = captureEditorFileDropOpen(
+          { worktreeId, groupId },
+          source,
+          (paths, openSource) =>
+            openFileExplorerHtmlPreviewDrops(worktreeId, groupId, paths, openSource)
+        )
         sequence.deliveryTail = sequence.deliveryTail
           .then(() => open(result.paths))
           .catch((error: unknown) => console.error('Workspace file drop failed', error))

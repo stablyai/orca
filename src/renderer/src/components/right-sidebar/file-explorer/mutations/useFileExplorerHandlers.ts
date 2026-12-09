@@ -13,6 +13,7 @@ import {
 } from '../navigation/file-explorer-operation-owner'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { fileExplorerNodeTabRelativePath } from '../tree/file-explorer-directory-listing'
+import { openFileExplorerHtmlPreview } from './file-explorer-html-preview-open'
 
 type UseFileExplorerHandlersParams = {
   activeWorktreeId: string | null
@@ -49,6 +50,7 @@ type UseFileExplorerHandlersParams = {
 
 type UseFileExplorerHandlersReturn = {
   handleClick: (node: TreeNode) => void
+  handleViewFile: (node: TreeNode) => void
   handleDoubleClick: (node: TreeNode) => void
   handleWheelCapture: (e: React.WheelEvent<HTMLDivElement>) => void
 }
@@ -67,6 +69,8 @@ export async function activateFileExplorerNode(args: {
   statPath: UseFileExplorerHandlersParams['statPath']
   markPathAsDirectory: (path: string) => void
   setSelectedPath: (path: string) => void
+  /** View File always opens the source, whatever the HTML default view is. */
+  source?: boolean
 }): Promise<void> {
   const {
     node,
@@ -131,25 +135,30 @@ export async function activateFileExplorerNode(args: {
     toast.error(getFileExplorerOwnerUnresolvedMessage())
     return
   }
-  openFile(
-    {
-      filePath: node.path,
-      // Outside-project links use user-named absolute paths so reopening after restart preserves authorization.
-      relativePath: escapesWorktree ? node.path : fileExplorerNodeTabRelativePath(node),
-      worktreeId: activeWorktreeId,
-      runtimeEnvironmentId: fileRuntimeEnvironmentId ?? undefined,
-      ...(fileExplorerOwnerReadOnly(node.operationOwner) ? { readOnly: true } : {}),
-      language: detectLanguage(node.name),
-      mode: 'edit'
-    },
-    {
-      preview: true,
-      // Hand focus to the editor even if rich-editor mounting finishes after the row takes browser focus.
-      focusEditor: true,
-      // Suppress runtime fallback for explicit local opens.
-      suppressActiveRuntimeFallback: fileRuntimeEnvironmentId === null
-    }
-  )
+  const openSource = (): void =>
+    openFile(
+      {
+        filePath: node.path,
+        // Outside-project links use user-named absolute paths so reopening after restart preserves authorization.
+        relativePath: escapesWorktree ? node.path : fileExplorerNodeTabRelativePath(node),
+        worktreeId: activeWorktreeId,
+        runtimeEnvironmentId: fileRuntimeEnvironmentId ?? undefined,
+        ...(fileExplorerOwnerReadOnly(node.operationOwner) ? { readOnly: true } : {}),
+        language: detectLanguage(node.name),
+        mode: 'edit'
+      },
+      {
+        preview: true,
+        // Hand focus to the editor even if rich-editor mounting finishes after the row takes browser focus.
+        focusEditor: true,
+        // Suppress runtime fallback for explicit local opens.
+        suppressActiveRuntimeFallback: fileRuntimeEnvironmentId === null
+      }
+    )
+  if (!args.source && openFileExplorerHtmlPreview(activeWorktreeId, node.path, openSource)) {
+    return
+  }
+  openSource()
 }
 
 export function useFileExplorerHandlers({
@@ -165,10 +174,11 @@ export function useFileExplorerHandlers({
   setSelectedPath,
   scrollRef
 }: UseFileExplorerHandlersParams): UseFileExplorerHandlersReturn {
-  const handleClick = useCallback(
-    (node: TreeNode) => {
+  const activate = useCallback(
+    (node: TreeNode, source: boolean) => {
       void activateFileExplorerNode({
         node,
+        source,
         activeWorktreeId,
         runtimeEnvironmentId,
         openFile,
@@ -192,6 +202,8 @@ export function useFileExplorerHandlers({
       setSelectedPath
     ]
   )
+  const handleClick = useCallback((node: TreeNode) => activate(node, false), [activate])
+  const handleViewFile = useCallback((node: TreeNode) => activate(node, true), [activate])
 
   const handleDoubleClick = useCallback(
     (node: TreeNode) => {
@@ -222,5 +234,5 @@ export function useFileExplorerHandlers({
     [scrollRef]
   )
 
-  return { handleClick, handleDoubleClick, handleWheelCapture }
+  return { handleClick, handleViewFile, handleDoubleClick, handleWheelCapture }
 }

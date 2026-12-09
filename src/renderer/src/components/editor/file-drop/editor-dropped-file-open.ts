@@ -24,8 +24,10 @@ import {
   captureFileExplorerOperationGuard,
   getFileExplorerOperationOwner
 } from '../../right-sidebar/file-explorer/navigation/file-explorer-operation-owner'
-import type { EditorFileDropDestination } from './editor-file-drop-destination'
-import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import type {
+  EditorFileDropDestination,
+  EditorFileDropPreview
+} from './editor-file-drop-destination'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
@@ -34,21 +36,6 @@ export function shouldUploadRemoteEditorFileDrop(
   connectionId: string | null | undefined
 ): boolean {
   return target.kind === 'environment' || Boolean(connectionId?.trim())
-}
-
-export function getEditorFileDropOperationContext(
-  store: WorktreeRuntimeOwnerState,
-  worktreeId: string,
-  worktreePath: string | null | undefined,
-  connectionId: string | undefined
-): RuntimeFileOperationArgs {
-  return {
-    // OS drops follow the selected workspace owner rather than the focused server.
-    target: requireRuntimeTargetForFileOwner(store, worktreeId, undefined),
-    worktreeId,
-    worktreePath,
-    connectionId
-  }
 }
 
 type EditorFileDropContext = {
@@ -75,10 +62,13 @@ function captureEditorFileDropContext(
         assertCurrent: guard.assertCurrent
       }
     }
-    const connectionId = getConnectionId(worktreeId) ?? undefined
     return {
       fileContext: {
-        ...getEditorFileDropOperationContext(store, worktreeId, worktreePath, connectionId),
+        // OS drops follow the selected workspace owner rather than the focused server.
+        target: requireRuntimeTargetForFileOwner(store, worktreeId, undefined),
+        worktreeId,
+        worktreePath,
+        connectionId: getConnectionId(worktreeId) ?? undefined,
         ...captureWorktreeSshMutationExpectation(store, worktreeId)
       },
       worktreePath
@@ -153,7 +143,8 @@ function canOpenEditorFileDrop(
 /** Capture destination ownership at drop time; refuse host changes during preparation instead of rerouting. */
 export function captureEditorFileDropOpen(
   destination: EditorFileDropDestination,
-  source?: WorkspaceFileDragSource
+  source?: WorkspaceFileDragSource,
+  preview?: EditorFileDropPreview
 ): (paths: readonly string[]) => Promise<void> {
   const captured = captureEditorFileDropContext(destination.worktreeId, source !== undefined)
   const sourceHost = parseExecutionHostId(source?.executionHostId)
@@ -177,9 +168,18 @@ export function captureEditorFileDropOpen(
     )
     return async () => undefined
   }
-  return (paths) =>
+  const open = (paths: readonly string[]): Promise<void> =>
     paths.length > 0 && canOpenEditorFileDrop(captured, destination)
       ? openEditorFileDropPaths(captured, destination, paths, source === undefined)
+      : Promise.resolve()
+  if (!preview) {
+    return open
+  }
+  // Why: previews pass the same destination and host checks first; a late source fallback
+  // goes back through `open`, so it is checked again when it runs.
+  return (paths) =>
+    paths.length > 0 && canOpenEditorFileDrop(captured, destination)
+      ? open(preview(paths, (fallback) => void open(fallback)))
       : Promise.resolve()
 }
 
