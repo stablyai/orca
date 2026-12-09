@@ -5,13 +5,12 @@ import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation
 import { AGENT_CLI_PRODUCT_NAMES } from '../../shared/agent-launch/installation/agent-cli-product-names'
 import { englishTranslate } from '../../shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
+import { resolveWindowsCommand } from '../windows/windows-command-paths'
 
 // Read only after a failed update, so a slow npm delays its failure view by at most this.
 const NPM_CONFIG_READ_MS = 5_000
 
-export type NpmAgeGate =
-  | { setting: 'min-release-age'; days: number }
-  | { setting: 'before'; date: string }
+type NpmAgeGate = { setting: 'min-release-age'; days: number } | { setting: 'before'; date: string }
 
 // Only single keys: `npm config list` can print registry tokens.
 async function readNpmConfig(
@@ -21,7 +20,8 @@ async function readNpmConfig(
 ): Promise<string | null> {
   try {
     const result = await runProcess({
-      program: 'npm',
+      // A bare name finds only npm.exe on Windows; installs ship npm.cmd.
+      program: resolveWindowsCommand('npm', env),
       args: ['config', 'get', key],
       cwd,
       env,
@@ -45,28 +45,21 @@ export async function readNpmAgeGate(
     readNpmConfig('min-release-age', env, cwd),
     readNpmConfig('before', env, cwd)
   ])
-  // npm derives its cutoff from min-release-age when both are set.
-  const days = Number(minReleaseAge)
-  if (minReleaseAge !== null && days > 0) {
-    return { setting: 'min-release-age', days }
-  }
   // npm reads a bare `before` date as UTC midnight and prints it as a local Date string.
   const cutoff = before === null ? Number.NaN : Date.parse(before)
-  return Number.isNaN(cutoff)
-    ? null
-    : { setting: 'before', date: new Date(cutoff).toISOString().slice(0, 10) }
+  // npm lets `before` win when both are set in one source, and `config get` can't name sources.
+  if (!Number.isNaN(cutoff)) {
+    return { setting: 'before', date: new Date(cutoff).toISOString().slice(0, 10) }
+  }
+  const days = Number(minReleaseAge)
+  return minReleaseAge !== null && days > 0 ? { setting: 'min-release-age', days } : null
 }
 
 /**
  * Names the npm age setting that may have refused the update's release, in this host's UI language as
  * the failure view's other notes are; empty when none is set.
  */
-export async function npmAgeGateNote(
-  agent: AgentCliUpdateAgent,
-  env: Record<string, string>,
-  cwd: string
-): Promise<string> {
-  const gate = await readNpmAgeGate(env, cwd)
+export function npmAgeGateNote(agent: AgentCliUpdateAgent, gate: NpmAgeGate | null): string {
   if (!gate) {
     return ''
   }

@@ -5,7 +5,7 @@ vi.mock('@orca/process-host', () => ({ runProcess }))
 
 import { readNpmAgeGate } from './agent-cli-npm-age-gate'
 
-// What `npm config get <key>` prints, by key; npm 11 prints an unset key as null, npm 10 as undefined.
+// Fakes `npm config get <key>` output; a key missing from `values` prints as npm 11 does.
 function npmPrints(values: Record<string, string>): void {
   runProcess.mockImplementation(async ({ args }: { args: string[] }) => ({
     code: 0,
@@ -30,13 +30,12 @@ describe('readNpmAgeGate', () => {
     })
     expect(await readNpmAgeGate({}, '/home')).toEqual({ setting: 'before', date: '2026-11-10' })
 
-    // npm derives its cutoff from min-release-age when both are set.
     npmPrints({ 'min-release-age': '7', before: 'Tue Nov 10 2026 08:00:00 GMT+0800' })
-    expect(await readNpmAgeGate({}, '/home')).toEqual({ setting: 'min-release-age', days: 7 })
+    expect(await readNpmAgeGate({}, '/home')).toEqual({ setting: 'before', date: '2026-11-10' })
 
     npmPrints({ 'min-release-age': 'undefined' })
     expect(await readNpmAgeGate({}, '/home')).toBeNull()
-    // Single keys only: `npm config list` can print registry tokens.
+    // Never `npm config list`.
     expect(new Set(runProcess.mock.calls.map(([spec]) => spec.args.join(' ')))).toEqual(
       new Set(['config get before', 'config get min-release-age'])
     )
