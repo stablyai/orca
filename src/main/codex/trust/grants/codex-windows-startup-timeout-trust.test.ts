@@ -1,3 +1,4 @@
+import { mkdtempSync, rmSync } from 'node:fs'
 import { expect, it, vi } from 'vitest'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -6,9 +7,12 @@ import {
   buildCodexManagedHook,
   getCodexManagedHookStatusMessage
 } from '../../hooks/definitions/codex-hook-definition'
-import { computeCodexTrustKey, computeCodexTrustedHash } from '../identity/codex-trust-identity'
-import { getCodexManagedHookTrustEntryKeys } from './codex-managed-trust-reconciliation'
-import type { CodexTrustEntry } from '../toml/config-toml-trust'
+import { removeCodexManagedHookTrustEntries } from './codex-managed-trust-reconciliation'
+import {
+  readHookTrustEntries,
+  upsertHookTrustEntries,
+  type CodexTrustEntry
+} from '../toml/config-toml-trust'
 
 vi.mock('electron', () => ({ app: { getPath: () => tmpdir() } }))
 
@@ -22,26 +26,33 @@ it('gives only the Windows SessionStart hook a longer timeout', () => {
 })
 
 it('keeps owning SessionStart trust grants made with either the 10s or the 30s timeout', () => {
-  const sourcePath = join(tmpdir(), 'hooks.json')
-  const entry = (timeoutSec: number): CodexTrustEntry => ({
-    sourcePath,
-    eventLabel: CODEX_EVENT_LABEL.SessionStart,
-    groupIndex: 0,
-    handlerIndex: 0,
-    command: windowsCommand,
-    timeoutSec,
-    statusMessage: getCodexManagedHookStatusMessage(windowsCommand)
-  })
-  const options = {
-    runtimeHomePath: join(tmpdir(), 'codex-home'),
-    sourcePaths: [sourcePath] as const,
-    command: windowsCommand,
-    managedEventLabels: new Set([CODEX_EVENT_LABEL.SessionStart]),
-    timeoutSec: 10
-  }
-  for (const timeoutSec of [10, 30]) {
-    const key = computeCodexTrustKey(entry(timeoutSec))
-    const states = new Map([[key, { trustedHash: computeCodexTrustedHash(entry(timeoutSec)) }]])
-    expect(getCodexManagedHookTrustEntryKeys(states, options)).toEqual([key])
+  const root = mkdtempSync(join(tmpdir(), 'orca-startup-timeout-trust-'))
+  try {
+    const sourcePath = join(root, 'hooks.json')
+    const tomlPath = join(root, 'config.toml')
+    const entry = (timeoutSec: number): CodexTrustEntry => ({
+      sourcePath,
+      eventLabel: CODEX_EVENT_LABEL.SessionStart,
+      groupIndex: 0,
+      handlerIndex: 0,
+      command: windowsCommand,
+      timeoutSec,
+      statusMessage: getCodexManagedHookStatusMessage(windowsCommand)
+    })
+    for (const timeoutSec of [10, 30]) {
+      upsertHookTrustEntries(tomlPath, [entry(timeoutSec)])
+      expect(readHookTrustEntries(tomlPath).size).toBe(1)
+      removeCodexManagedHookTrustEntries({
+        tomlPath,
+        runtimeHomePath: join(root, 'codex-home'),
+        sourcePaths: [sourcePath],
+        command: windowsCommand,
+        managedEventLabels: new Set([CODEX_EVENT_LABEL.SessionStart]),
+        timeoutSec: 10
+      })
+      expect(readHookTrustEntries(tomlPath).size).toBe(0)
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true })
   }
 })
