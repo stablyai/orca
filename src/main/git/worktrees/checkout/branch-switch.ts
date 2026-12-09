@@ -19,7 +19,7 @@ import {
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { gitOptionalLocksDisabledEnv } from '../../command-runner/git-environment/git-process-env'
-import { parseCheckoutSkippedPaths } from './checkout-skipped-paths'
+import { parseCheckoutOverwrittenPaths, parseCheckoutSkippedPaths } from './checkout-skipped-paths'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
 
 /** A switch Orca refused before touching the checkout; the message is shown to the user as-is. */
@@ -46,6 +46,11 @@ function filesLeftBehindMessage(branch: string, skippedPaths: readonly string[])
   const files = skippedPaths.length === 1 ? '1 file' : `${skippedPaths.length} files`
   const pronoun = skippedPaths.length === 1 ? 'it' : 'them'
   return `Switched to ${branch}, but ${files} kept the old branch's content because another program has ${pronoun} open (${skippedPaths[0]}). Close that program, then discard the changes Orca shows for ${pronoun} to finish the switch.`
+}
+
+function overwrittenFilesMessage(paths: readonly string[]): string {
+  const files = paths.length === 1 ? paths[0] : `${paths.length} files (${paths[0]} and others)`
+  return `Move or delete ${files} before switching branches. The branch you are switching to has its own copy and would replace it.`
 }
 
 /** Git's own progress lines on stderr; never the reason a switch reported an error. */
@@ -280,6 +285,10 @@ export async function switchBranchGuarded(
         landedTarget !== branch ||
         (commitTarget && (await readCurrentBranch(worktreePath, options)) !== null)
       ) {
+        const overwritten = parseCheckoutOverwrittenPaths(readGitCommandFailureStderr(error) ?? '')
+        if (overwritten.length > 0) {
+          throw new BranchSwitchRefusedError(overwrittenFilesMessage(overwritten))
+        }
         if (commitTarget) {
           throw new Error(
             gitFailureLine(readGitCommandFailureStderr(error) ?? '') ??
