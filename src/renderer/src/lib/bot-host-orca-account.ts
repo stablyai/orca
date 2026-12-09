@@ -16,7 +16,11 @@ import {
 import { useAppStore } from '@/store'
 import { botHostTarget, type BotRef } from './bot-hosts'
 import { recomputeOn } from './recompute-on'
-import { resolveWaitingSignInPrompt, waitBotHostSignInStep } from './bot-host-orca-account-browser'
+import {
+  MAX_SIGN_IN_FOLLOW_MS,
+  resolveWaitingSignInPrompt,
+  waitBotHostSignInStep
+} from './bot-host-orca-account-browser'
 import { refreshBotHost } from './bot-host-refresh'
 import { onBotsChanged } from './bots-changed-window-event'
 import { botHostGeneration, onBotHostCameBack } from './bot-host-link-read'
@@ -278,6 +282,7 @@ async function follow(
 ): Promise<void> {
   const entry = entryOf(hostId)
   const generation = botHostGeneration(hostId)
+  const deadlineMs = Date.now() + MAX_SIGN_IN_FOLLOW_MS
   let flow = from
   let opened = false
   let lastPrompt: OrcaAccountApprovalPrompt | null = null
@@ -300,11 +305,6 @@ async function follow(
       return
     }
     const action = resolveWaitingSignInPrompt(hostId, flow, bot, opened, lastPrompt)
-    if (action.kind === 'expired') {
-      entry.flowId = null
-      setSignIn(hostId, IDLE)
-      return
-    }
     if (action.kind === 'fail') {
       cancelBotHostSignIn(hostId)
       if (action.error) {
@@ -317,13 +317,13 @@ async function follow(
       lastPrompt = action.prompt
       setSignIn(hostId, { phase: 'waiting', prompt: action.prompt })
     }
-    const step = await waitBotHostSignInStep(hostId, flow, isCurrent)
+    const step = await waitBotHostSignInStep(hostId, flow, isCurrent, deadlineMs)
     if (step.ok === 'stopped') {
       return
     }
-    if (!step.ok) {
+    if (step.ok === 'expired' || !step.ok) {
       entry.flowId = null
-      setSignIn(hostId, { phase: 'failed', error: step.error })
+      setSignIn(hostId, step.ok === 'expired' ? IDLE : { phase: 'failed', error: step.error })
       return
     }
     flow = step.flow

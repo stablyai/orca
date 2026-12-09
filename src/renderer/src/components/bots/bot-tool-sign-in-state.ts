@@ -97,10 +97,7 @@ export function end(
 export function openBotToolSignInPage(url: string): void {
   void Promise.resolve(window.api.shell.openUrl(url)).catch(() => {
     toast.error(
-      translate(
-        'bots.host.signIn.openBrowserFailed',
-        'Couldn’t open your browser. Use Copy link to open it manually.'
-      )
+      translate('bots.host.signIn.openBrowserFailed', 'Couldn’t open your browser. Try again.')
     )
   })
 }

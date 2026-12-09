@@ -34,6 +34,8 @@ const TERMINAL_WAIT_ERROR_CODES = new Set([
 const WAIT_TIMEOUT_MS = 60_000
 const BASE_WAIT_RETRY_MS = 2_000
 const MAX_WAIT_FAILURES = 3
+// Local elapsed ceiling for following a sign-in flow; avoids comparing against remote host clocks.
+export const MAX_SIGN_IN_FOLLOW_MS = 15 * 60_000
 
 function matchesManagedWslHost(
   runtimeEnvironments: readonly PublicKnownRuntimeEnvironment[],
@@ -125,7 +127,6 @@ export function botHostUpdateRequiredError(hostId: ExecutionHostId): string {
 
 export type WaitingPromptAction =
   | { kind: 'ignore' }
-  | { kind: 'expired' }
   | { kind: 'fail'; error: string | null }
   | { kind: 'show'; prompt: OrcaAccountApprovalPrompt }
 
@@ -142,9 +143,6 @@ export function resolveWaitingSignInPrompt(
   }
   if (!isOrcaAccountApprovalPrompt(flow.prompt)) {
     return { kind: 'fail', error: botHostUpdateRequiredError(hostId) }
-  }
-  if (Date.now() >= flow.prompt.expiresAt) {
-    return { kind: 'expired' }
   }
   const result = ensureBotHostApprovalPrompt(hostId, flow.prompt.verificationUrl, bot, opened)
   if (!result.ok) {
@@ -175,16 +173,20 @@ export function signInWaitRetryDelayMs(consecutiveFailures: number): number | nu
 export type WaitSignInStepResult =
   | { ok: true; flow: OrcaAccountSignInStatus }
   | { ok: false; error: string }
+  | { ok: 'expired' }
   | { ok: 'stopped' }
 
-/** Waits for one sign-in revision with bounded retries, expiry stop, and `wake: false` (E9). */
+/** Waits for one sign-in revision with bounded retries, local deadline, and `wake: false` (E9). */
 export async function waitBotHostSignInStep(
   hostId: ExecutionHostId,
   flow: OrcaAccountSignInStatus,
-  isCurrent: () => boolean
+  isCurrent: () => boolean,
+  deadlineMs: number
 ): Promise<WaitSignInStepResult> {
-  const expiresAt = isOrcaAccountApprovalPrompt(flow.prompt) ? flow.prompt.expiresAt : null
   for (let failures = 0; isCurrent();) {
+    if (Date.now() >= deadlineMs) {
+      return { ok: 'expired' }
+    }
     try {
       // Never wake an idle-stopped WSL host just to poll an abandoned sign-in flow (E9).
       const next = await callRuntimeRpc<OrcaAccountSignInStatus>(
@@ -199,7 +201,7 @@ export async function waitBotHostSignInStep(
         return { ok: 'stopped' }
       }
       const retryMs = isTerminalSignInWaitError(error) ? null : signInWaitRetryDelayMs(++failures)
-      if (retryMs === null || (expiresAt !== null && Date.now() + retryMs >= expiresAt)) {
+      if (retryMs === null || Date.now() + retryMs >= deadlineMs) {
         return { ok: false, error: error instanceof Error ? error.message : String(error) }
       }
       await new Promise((resolve) => setTimeout(resolve, retryMs))
