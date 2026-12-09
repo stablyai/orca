@@ -43,7 +43,12 @@ const Used = lazyZodSchema(() =>
         .max(MAX_CONTEXT_CATEGORIES),
       capturedAt: CapturedAt
     }),
-    z.object({ kind: z.literal('estimate'), usage: TokenUsage, capturedAt: CapturedAt }),
+    z.object({
+      kind: z.literal('estimate'),
+      usage: TokenUsage,
+      autoCompactAtTokens: TokenCount.optional(),
+      capturedAt: CapturedAt
+    }),
     z.object({
       kind: z.literal('percentage'),
       percentage: z.number().finite().nonnegative(),
