@@ -53,6 +53,14 @@ describe('Antigravity task rows', () => {
     })
   })
 
+  it('names why a review enters plan mode', () => {
+    expect(
+      row('enter_plan_mode', {
+        reason: '[执行受阻交回决策 — LAN 经 WAN1 出网异常]\n\n1. 路由器会话说重登'
+      })
+    ).toMatchObject({ verb: 'updatedPlan', target: expect.stringContaining('执行受阻') })
+  })
+
   it('names the in-progress step of a plan update', () => {
     expect(row('update_steps', { steps })).toMatchObject({
       verb: 'updatedPlan',

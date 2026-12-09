@@ -139,13 +139,19 @@ const PLAN_OPENING_SCAN_LIMIT = 1_000
 const PLAN_STRUCTURE_LINE = /^\s*(?:`{3,}|~{3,}|<|\||(?:[-*_]\s*){3,}$)/
 
 /** The plan's first line of words as plain words, or '' when the input carries no plan (Grok). */
-function planOpeningLine(input: Record<string, unknown>): string {
-  return typeof input.plan === 'string'
-    ? firstMarkdownPlainLine(input.plan.slice(0, PLAN_OPENING_SCAN_LIMIT), {
-        skipLine: PLAN_STRUCTURE_LINE
-      })
-    : ''
+/** The opening plain line of a Markdown field a plan review carries. */
+function markdownOpeningLine(field: 'plan' | 'reason') {
+  return (input: Record<string, unknown>): string => {
+    const text = input[field]
+    return typeof text === 'string'
+      ? firstMarkdownPlainLine(text.slice(0, PLAN_OPENING_SCAN_LIMIT), {
+          skipLine: PLAN_STRUCTURE_LINE
+        })
+      : ''
+  }
 }
+
+const planOpeningLine = markdownOpeningLine('plan')
 
 type NativeChatTaskRow = {
   running: NativeChatToolRowVerb
@@ -160,6 +166,11 @@ const ANTIGRAVITY_TASK_ROWS = new Map<string, NativeChatTaskRow>([
   [
     'exit_plan_mode',
     { running: 'updatingPlan', completed: 'updatedPlan', target: planOpeningLine }
+  ],
+  // The reason a review enters plan mode; the plan itself arrives later, in `exit_plan_mode`.
+  [
+    'enter_plan_mode',
+    { running: 'updatingPlan', completed: 'updatedPlan', target: markdownOpeningLine('reason') }
   ],
   ['manage_task', { running: 'task', completed: 'task', target: taskIdOrAction }],
   [
