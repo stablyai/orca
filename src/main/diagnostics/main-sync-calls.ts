@@ -1,5 +1,5 @@
 // The synchronous disk call that ran longest into the stall probe's next gap, so a long gap can name it.
-// Scalars hold references to existing strings: recording allocates nothing.
+// Scalars hold references to existing strings; recording allocates only the transient threadCpuUsage() object.
 import {
   clearMainBlockingCall,
   mainBlockingCallSlotActive,

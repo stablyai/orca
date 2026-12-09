@@ -194,12 +194,13 @@ export function createEventLoopStallSummary(
         idleTickMaxCpuMs >= options.reportableMaxGapMs ||
         uncountedMaxGapMs > 0
       ) {
+        if (options.canReport && !options.canReport()) {
+          deferredFlushForRecheck = false
+          return intervalMs
+        }
         // Hold flush by at most one tick when the worst gap just landed, so a queued suspend tags it.
         if (pendingRecheck !== null && !deferredFlushForRecheck) {
           deferredFlushForRecheck = true
-          return intervalMs
-        }
-        if (options.canReport && !options.canReport()) {
           return intervalMs
         }
         report(

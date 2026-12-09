@@ -8,6 +8,8 @@ type PowerLifecycleEvent =
   | 'suspend'
   | 'resume'
   | 'lock-screen'
+  | 'unlock-screen'
+  | 'speed-limit-change'
   | 'user-did-resign-active'
   | 'thermal-state-change'
 
@@ -66,6 +68,25 @@ export function registerSystemResumeBroadcast(
     const onLockScreen = (): void => {
       recordCrashBreadcrumb('system_power_event', { event: 'lock-screen' })
     }
+    const onUnlockScreen = (): void => {
+      recordCrashBreadcrumb('system_power_event', { event: 'unlock-screen' })
+    }
+    const onSpeedLimitChange = (details?: unknown): void => {
+      const limit =
+        details && typeof details === 'object' && 'limit' in details
+          ? Number((details as { limit?: unknown }).limit)
+          : undefined
+      recordCrashBreadcrumb('system_power_event', {
+        event: 'speed-limit-change',
+        ...(limit !== undefined && Number.isFinite(limit) ? { limit } : {})
+      })
+    }
+    standbyListeners.push(
+      ['lock-screen', onLockScreen],
+      ['unlock-screen', onUnlockScreen],
+      ['speed-limit-change', onSpeedLimitChange]
+    )
+  } else if (platform === 'darwin') {
     const onUserResign = (): void => {
       recordCrashBreadcrumb('system_power_event', { event: 'user-did-resign-active' })
     }
@@ -80,13 +101,12 @@ export function registerSystemResumeBroadcast(
       })
     }
     standbyListeners.push(
-      ['lock-screen', onLockScreen],
       ['user-did-resign-active', onUserResign],
       ['thermal-state-change', onThermalChange]
     )
-    for (const [event, listener] of standbyListeners) {
-      resumeSource.on(event, listener)
-    }
+  }
+  for (const [event, listener] of standbyListeners) {
+    resumeSource.on(event, listener)
   }
 
   resumeSource.on('suspend', onSuspend)

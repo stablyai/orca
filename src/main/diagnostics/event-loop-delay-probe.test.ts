@@ -299,19 +299,74 @@ describe('event-loop-delay-probe sleep vs stall diagnostics', () => {
     })
   })
 
-  it('subscribes and cleans up Windows standby powerMonitor listeners', () => {
-    const source = new EventEmitter()
-    const unsubscribe = registerSystemResumeBroadcast({
-      resumeSource: source,
+  it('still performs the 1-tick late-suspend recheck after canReport transitions from false to true', () => {
+    const power = createMockPowerSource()
+    const windows: EventLoopStallWindow[] = []
+    let sinkReady = false
+    const summary = createEventLoopStallSummary(
+      0,
+      {
+        tickMs: 500,
+        windowMs: 2_000,
+        reportableMaxGapMs: 100,
+        canReport: () => sinkReady,
+        power: power.source
+      },
+      (window) => windows.push(window),
+      1_700_000_000_000
+    )
+
+    // Gap lands while canReport is false; must not consume the 1-tick recheck budget.
+    summary.tick(3_000, 10, 1_700_000_003_000)
+    summary.tick(3_500, 11, 1_700_000_003_500)
+    expect(windows).toHaveLength(0)
+
+    // Once sink is ready and a larger gap lands, flush still waits 1 tick so a queued suspend tags it.
+    sinkReady = true
+    summary.tick(8_000, 15, 1_700_000_008_000)
+    expect(windows).toHaveLength(0)
+
+    power.set({ suspendCount: 1, lastSuspendAtMs: 8_001, lastResumeAtMs: 8_002 })
+    summary.pause()
+    summary.resume(8_002, 16, 1_700_000_008_002)
+    summary.tick(8_502, 17, 1_700_000_008_502)
+
+    expect(windows).toHaveLength(1)
+    expect(windows[0]).toMatchObject({
+      maxGapMs: 4_000,
+      maxGapSleepOverlap: true,
+      suspendsSinceLastTick: 1
+    })
+  })
+
+  it('subscribes and cleans up platform-supported standby powerMonitor listeners', () => {
+    const winSource = new EventEmitter()
+    const unsubscribeWin = registerSystemResumeBroadcast({
+      resumeSource: winSource,
       getWindows: () => [],
       platform: 'win32'
     })
-    expect(source.listenerCount('lock-screen')).toBe(1)
-    expect(source.listenerCount('user-did-resign-active')).toBe(1)
-    expect(source.listenerCount('thermal-state-change')).toBe(1)
-    unsubscribe()
-    expect(source.listenerCount('lock-screen')).toBe(0)
-    expect(source.listenerCount('user-did-resign-active')).toBe(0)
-    expect(source.listenerCount('thermal-state-change')).toBe(0)
+    expect(winSource.listenerCount('lock-screen')).toBe(1)
+    expect(winSource.listenerCount('unlock-screen')).toBe(1)
+    expect(winSource.listenerCount('speed-limit-change')).toBe(1)
+    expect(winSource.listenerCount('user-did-resign-active')).toBe(0)
+    expect(winSource.listenerCount('thermal-state-change')).toBe(0)
+    unsubscribeWin()
+    expect(winSource.listenerCount('lock-screen')).toBe(0)
+    expect(winSource.listenerCount('unlock-screen')).toBe(0)
+    expect(winSource.listenerCount('speed-limit-change')).toBe(0)
+
+    const macSource = new EventEmitter()
+    const unsubscribeMac = registerSystemResumeBroadcast({
+      resumeSource: macSource,
+      getWindows: () => [],
+      platform: 'darwin'
+    })
+    expect(macSource.listenerCount('user-did-resign-active')).toBe(1)
+    expect(macSource.listenerCount('thermal-state-change')).toBe(1)
+    expect(macSource.listenerCount('lock-screen')).toBe(0)
+    unsubscribeMac()
+    expect(macSource.listenerCount('user-did-resign-active')).toBe(0)
+    expect(macSource.listenerCount('thermal-state-change')).toBe(0)
   })
 })
