@@ -6,28 +6,51 @@ import {
 } from '../command-runner/git-runtime-options'
 
 const LS_FILES_PATHSPEC_BATCH = 100
+const FALSE_CONFIG_VALUES = new Set(['', 'false', 'no', 'off', '0'])
 
-/** Incoming files that sit on an ignored local file; `git merge` and `git rebase` replace those silently. */
-async function readIgnoredFilesInTheWay(
-  worktreePath: string,
-  incomingTarget: string,
-  options: GitRuntimeOptions
+type Git = (args: string[]) => Promise<{ stdout: string }>
+
+function splitPaths(stdout: string): string[] {
+  return stdout.split('\0').filter(Boolean)
+}
+
+async function readConfig(git: Git, key: string): Promise<string | null> {
+  try {
+    return (await git(['config', '--get', key])).stdout.trim().toLowerCase()
+  } catch {
+    return null
+  }
+}
+
+/** A merge keeps a file the local branch deleted; a rebase replays onto the upstream first and loses it. */
+async function pullRebases(git: Git): Promise<boolean> {
+  const branch = await git(['symbolic-ref', '-q', '--short', 'HEAD']).then(
+    ({ stdout }) => stdout.trim(),
+    () => ''
+  )
+  const value =
+    (branch ? await readConfig(git, `branch.${branch}.rebase`) : null) ??
+    (await readConfig(git, 'pull.rebase'))
+  return value !== null && !FALSE_CONFIG_VALUES.has(value)
+}
+
+function parentPaths(paths: string[]): Set<string> {
+  const parents = new Set<string>()
+  for (const path of paths) {
+    for (let slash = path.indexOf('/'); slash !== -1; slash = path.indexOf('/', slash + 1)) {
+      parents.add(path.slice(0, slash))
+    }
+  }
+  return parents
+}
+
+async function listIgnoredFiles(
+  git: Git,
+  paths: string[],
+  ...extraArgs: string[]
 ): Promise<string[]> {
-  const git = (args: string[]) =>
-    gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
-  const { stdout: added } = await git([
-    'diff-tree',
-    '-r',
-    '-z',
-    '--name-only',
-    '--diff-filter=A',
-    '--no-renames',
-    'HEAD',
-    incomingTarget
-  ])
-  const ignored = await checkIgnoredPaths(worktreePath, added.split('\0').filter(Boolean), options)
-  const existing: string[] = []
-  for (let i = 0; i < ignored.length; i += LS_FILES_PATHSPEC_BATCH) {
+  const found: string[] = []
+  for (let i = 0; i < paths.length; i += LS_FILES_PATHSPEC_BATCH) {
     const { stdout } = await git([
       '--literal-pathspecs',
       'ls-files',
@@ -35,12 +58,48 @@ async function readIgnoredFilesInTheWay(
       '--others',
       '--ignored',
       '--exclude-standard',
+      ...extraArgs,
       '--',
-      ...ignored.slice(i, i + LS_FILES_PATHSPEC_BATCH)
+      ...paths.slice(i, i + LS_FILES_PATHSPEC_BATCH)
     ])
-    existing.push(...stdout.split('\0').filter(Boolean))
+    found.push(...splitPaths(stdout))
   }
-  return existing
+  return found
+}
+
+/** Incoming files that sit on an ignored local file; `git merge` and `git rebase` replace those silently. */
+async function readIgnoredFilesInTheWay(
+  worktreePath: string,
+  incomingTarget: string,
+  options: GitRuntimeOptions
+): Promise<string[]> {
+  const git: Git = (args) => gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
+  const diffNames = async (range: string[], filter: string): Promise<string[]> =>
+    splitPaths(
+      (
+        await git([
+          'diff',
+          '--name-only',
+          '-z',
+          `--diff-filter=${filter}`,
+          '--no-renames',
+          '--no-ext-diff',
+          ...range
+        ])
+      ).stdout
+    )
+  let added = await diffNames(['HEAD', incomingTarget], 'A')
+  if (added.length > 0 && !(await pullRebases(git))) {
+    // Merging leaves alone a path the local branch deleted and upstream did not touch since the fork point.
+    const changedUpstream = new Set(await diffNames([`HEAD...${incomingTarget}`], 'AM'))
+    added = added.filter((path) => changedUpstream.has(path))
+  }
+  const ignored = await checkIgnoredPaths(worktreePath, added, options)
+  const folders = parentPaths(ignored)
+  const blockingFiles = (await listIgnoredFiles(git, [...folders], '--directory')).filter((path) =>
+    folders.has(path)
+  )
+  return [...new Set([...(await listIgnoredFiles(git, ignored)), ...blockingFiles])]
 }
 
 /**

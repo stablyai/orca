@@ -32,13 +32,19 @@ describe('pulling over local ignored files', () => {
   })
 
   function git(cwd: string, ...args: string[]): string {
-    return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+    return execFileSync('git', args, {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe']
+    })
   }
 
   type Setup = {
     pullRebase?: boolean
     localCommit?: boolean
     upstreamTracks?: string[]
+    baseTracks?: string[]
+    localRemoves?: string[]
     localFiles?: Record<string, string>
   }
 
@@ -59,7 +65,10 @@ describe('pulling over local ignored files', () => {
     }
     writeFileSync(join(other, '.gitignore'), '*.env\n')
     writeFileSync(join(other, 'a.txt'), 'base\n')
-    git(other, 'add', '.')
+    for (const name of setup.baseTracks ?? []) {
+      writeFileSync(join(other, name), 'BASE=1\n')
+    }
+    git(other, 'add', '-f', '.')
     git(other, 'commit', '-q', '-m', 'base')
     git(other, 'push', '-q', '-u', 'origin', 'main')
     git(repoPath, 'pull', '-q', 'origin', 'main')
@@ -70,6 +79,9 @@ describe('pulling over local ignored files', () => {
     if (setup.localCommit) {
       writeFileSync(join(repoPath, 'own.txt'), 'mine\n')
       git(repoPath, 'add', 'own.txt')
+      for (const name of setup.localRemoves ?? []) {
+        git(repoPath, 'rm', '-q', name)
+      }
       git(repoPath, 'commit', '-q', '-m', 'own')
     }
     if (setup.upstreamTracks) {
@@ -137,7 +149,10 @@ describe('pulling over local ignored files', () => {
   it.each<Row>([
     {
       name: 'refuses a fast-forward pull that would replace an ignored file, and keeps the file',
-      setup: { upstreamTracks: ['local.env'], localFiles: { 'local.env': MINE } },
+      setup: {
+        upstreamTracks: ['local.env'],
+        localFiles: { 'local.env': MINE }
+      },
       action: 'pull',
       refusal: 'local.env',
       headSubject: /^base$/,
@@ -171,7 +186,10 @@ describe('pulling over local ignored files', () => {
     },
     {
       name: 'refuses Fast-forward that would replace an ignored file',
-      setup: { upstreamTracks: ['local.env'], localFiles: { 'local.env': MINE } },
+      setup: {
+        upstreamTracks: ['local.env'],
+        localFiles: { 'local.env': MINE }
+      },
       action: 'fastForward',
       refusal: 'local.env',
       headSubject: /^base$/,
@@ -190,7 +208,10 @@ describe('pulling over local ignored files', () => {
     },
     {
       name: 'refuses a pull from an explicit remote branch that would replace an ignored file',
-      setup: { upstreamTracks: ['local.env'], localFiles: { 'local.env': MINE } },
+      setup: {
+        upstreamTracks: ['local.env'],
+        localFiles: { 'local.env': MINE }
+      },
       action: 'pull',
       pushTarget: { remoteName: 'origin', branchName: 'main' },
       refusal: 'local.env',
@@ -205,6 +226,73 @@ describe('pulling over local ignored files', () => {
       refusal: null,
       headSubject: /^track local\.env$/,
       file: ['local.env', 'SHARED=1\n']
+    },
+    {
+      name: 'merges when only the local branch deleted a tracked file that is now an ignored file',
+      setup: {
+        pullRebase: false,
+        baseTracks: ['local.env'],
+        localCommit: true,
+        localRemoves: ['local.env'],
+        upstreamTracks: ['shared.txt'],
+        localFiles: { 'local.env': MINE }
+      },
+      action: 'pull',
+      refusal: null,
+      headSubject: /^Merge /,
+      file: ['local.env', MINE]
+    },
+    {
+      name: 'refuses a rebase pull that would replay over a locally deleted file kept as an ignored file',
+      setup: {
+        pullRebase: true,
+        baseTracks: ['local.env'],
+        localCommit: true,
+        localRemoves: ['local.env'],
+        upstreamTracks: ['shared.txt'],
+        localFiles: { 'local.env': MINE }
+      },
+      action: 'pull',
+      refusal: 'local.env',
+      headSubject: /^own$/,
+      file: ['local.env', MINE]
+    },
+    {
+      name: 'refuses a merge pull that would add a file where the local branch deleted it and upstream changed it',
+      setup: {
+        pullRebase: false,
+        baseTracks: ['local.env'],
+        localCommit: true,
+        localRemoves: ['local.env'],
+        upstreamTracks: ['local.env'],
+        localFiles: { 'local.env': MINE }
+      },
+      action: 'pull',
+      refusal: 'local.env',
+      headSubject: /^own$/,
+      file: ['local.env', MINE]
+    },
+    {
+      name: 'refuses a pull whose incoming path sits under an ignored local file',
+      setup: {
+        upstreamTracks: ['secrets.env/token.txt'],
+        localFiles: { 'secrets.env': MINE }
+      },
+      action: 'pull',
+      refusal: 'secrets.env',
+      headSubject: /^base$/,
+      file: ['secrets.env', MINE]
+    },
+    {
+      name: 'pulls a path under a local ignored folder',
+      setup: {
+        upstreamTracks: ['secrets.env/token.txt'],
+        localFiles: { 'secrets.env/cache.log': 'CACHE=1\n' }
+      },
+      action: 'pull',
+      refusal: null,
+      headSubject: /^track secrets\.env\/token\.txt$/,
+      file: ['secrets.env/cache.log', 'CACHE=1\n']
     },
     {
       name: 'pulls a file that nothing local is in the way of',
@@ -239,7 +327,11 @@ describe('pulling over local ignored files', () => {
     },
     {
       name: 'still merges the upstream with pull.rebase=false',
-      setup: { pullRebase: false, localCommit: true, upstreamTracks: ['shared.txt'] },
+      setup: {
+        pullRebase: false,
+        localCommit: true,
+        upstreamTracks: ['shared.txt']
+      },
       action: 'pull',
       refusal: null,
       headSubject: /^Merge /,
