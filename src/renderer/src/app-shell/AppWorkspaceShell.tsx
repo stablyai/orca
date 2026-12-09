@@ -219,6 +219,7 @@ export function AppWorkspaceShell(props: {
       <div
         className="app-shell-frame flex flex-row flex-1 min-h-0 overflow-hidden"
         data-shell-card=""
+        data-shell-card-no-status-bar={layout.statusBarShown === false ? '' : undefined}
       >
         {/* Keep the non-workspace titlebar from spanning the right sidebar. */}
         <div className="flex flex-col flex-1 min-w-0 min-h-0">
@@ -261,6 +262,7 @@ export function AppWorkspaceShell(props: {
               data-workspace-shell-content=""
               data-shell-card-inset-left={insetCardLeft ? '' : undefined}
               data-shell-card-right-connected={connectedToRightSidebar ? '' : undefined}
+              data-shell-card-settings={layout.activeView === 'settings' ? '' : undefined}
             >
               {/* Every page sits under the top bar; window controls and board sheets rely on it. */}
               {layout.stackedSidebarOpen ? (
@@ -286,7 +288,12 @@ export function AppWorkspaceShell(props: {
                 <div
                   ref={pageColumnRef}
                   data-app-page-column=""
-                  className="relative flex flex-1 min-w-0 min-h-0 flex-col"
+                  // Isolate non-workspace pages so sticky headers stay below the rail, sidebar handles, and floating panels.
+                  className={
+                    layout.terminalWorkbenchVisible
+                      ? 'relative flex flex-1 min-w-0 min-h-0 flex-col'
+                      : 'relative isolate flex flex-1 min-w-0 min-h-0 flex-col'
+                  }
                 >
                   {layout.shouldMountTerminalWorkbench ? (
                     <TerminalWorkbenchContainer isVisible={layout.terminalWorkbenchVisible}>
@@ -345,7 +352,7 @@ export function AppWorkspaceShell(props: {
             <RightSidebar />
           </RecoverableRenderErrorBoundary>
         ) : null}
-        {/* Why: outside the content column, whose `isolation` would scope its z-index under the right sidebar. */}
+        {/* Why: outside the content column so the parked launcher stays above the right sidebar too. */}
         {floatingWorkspace.showToggleButton && !capturingPluginShot ? (
           <MemoFloatingTerminalToggleButton
             open={floatingWorkspace.open}

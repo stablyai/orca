@@ -3,6 +3,7 @@ import type { ClaudeStreamJsonConnection } from '../../claude-stream-json-connec
 import type { ClaudeNamingGeneration } from '../../conversation-naming/claude-naming-generation'
 import type { ClaudeStructuredLaunch } from '../launch/claude-structured-launch-resolution'
 import {
+  claudeCustomHeadersCarryCredential,
   claudeInitializationAuthError,
   createClaudeInitProof
 } from './claude-structured-init-proof'
@@ -31,23 +32,31 @@ import type { AgentSessionAccountHome } from '../../../../shared/agent-session/l
 const NO_LOGIN = { account: { tokenSource: 'none', apiKeySource: 'none' } }
 const API_KEY = { account: { tokenSource: 'none', apiKeySource: 'ANTHROPIC_API_KEY' } }
 
-const connection = (initialization: unknown) =>
+const connection = (initialization: unknown, settings: unknown = null) =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: startup reads only these fields of a connection that answered initialize.
   ({
     initializationResult: () => Promise.resolve(initialization),
+    getSettings: () =>
+      settings instanceof Error ? Promise.reject(settings) : Promise.resolve(settings),
     closed: false,
     close: vi.fn(async () => true)
   }) as unknown as ClaudeStreamJsonConnection & { close: ReturnType<typeof vi.fn> }
 
 /** What Claude's startup throws for an initialize answer, or null when it started. */
-const startVerdict = (initialization: unknown): Promise<unknown> =>
+const startVerdict = (
+  initialization: unknown,
+  launch: { settings?: unknown; env?: Record<string, string> } = {}
+): Promise<unknown> =>
   readClaudeStartupFacts({
-    connection: connection(initialization),
+    connection: connection(initialization, launch.settings),
     initProof: createClaudeInitProof(),
     sessionId: 'chat',
     providerSessionId: 'provider',
     resumesTranscript: false,
     account: 'managed',
+    launchSendsCustomAuthHeader: claudeCustomHeadersCarryCredential(
+      launch.env?.ANTHROPIC_CUSTOM_HEADERS
+    ),
     requestTimeoutMs: undefined,
     emit: () => {}
   }).then(
@@ -86,6 +95,51 @@ describe('Claude’s no-login answer', () => {
     const final = agentSessionStartFailure(claudeInitializationAuthError(NO_LOGIN, 'managed'))
     expect(final.retry).toBe('never')
     expect(final.fact.kind).toBe('notSignedIn')
+  })
+})
+
+describe('Claude sending a credential in its custom headers', () => {
+  // Claude 2.1.339 answers this as signed out, yet sends the header to the gateway without a login.
+  const HEADER_ONLY = { account: { tokenSource: 'none', apiProvider: 'firstParty' } }
+  const GATEWAY = 'http://127.0.0.1:4000'
+  const settingsEnv = (env: Record<string, string>) => ({ effective: { env } })
+
+  it.each([
+    [
+      'the launch env',
+      { env: { ANTHROPIC_BASE_URL: GATEWAY, ANTHROPIC_CUSTOM_HEADERS: 'Authorization: Bearer t' } }
+    ],
+    [
+      'Claude’s settings',
+      { settings: settingsEnv({ ANTHROPIC_CUSTOM_HEADERS: 'x-tenant: a\nX-Api-Key: k' }) }
+    ],
+    [
+      'the launch env, with Claude’s settings unreadable,',
+      {
+        env: { ANTHROPIC_CUSTOM_HEADERS: 'authorization: Bearer t' },
+        settings: new Error('timed out')
+      }
+    ]
+  ])('starts when %s carries it', async (_name, launch) => {
+    expect(await startVerdict(HEADER_ONLY, launch)).toBeNull()
+  })
+
+  it.each([
+    ['a gateway and no header', { env: { ANTHROPIC_BASE_URL: GATEWAY } }],
+    [
+      'headers with no credential',
+      { env: { ANTHROPIC_BASE_URL: GATEWAY, ANTHROPIC_CUSTOM_HEADERS: 'x-tenant: a' } }
+    ],
+    ['an empty credential', { env: { ANTHROPIC_CUSTOM_HEADERS: 'Authorization:  ' } }],
+    [
+      'settings headers that replace a launch-env credential',
+      {
+        env: { ANTHROPIC_CUSTOM_HEADERS: 'Authorization: Bearer t' },
+        settings: settingsEnv({ ANTHROPIC_CUSTOM_HEADERS: 'x-tenant: a' })
+      }
+    ]
+  ])('still says it is not signed in with %s', async (_name, launch) => {
+    expect(await startVerdict(HEADER_ONLY, launch)).toBeInstanceOf(AgentSessionStartFailure)
   })
 })
 

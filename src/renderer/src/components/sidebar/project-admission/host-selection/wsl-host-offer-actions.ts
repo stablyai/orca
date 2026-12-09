@@ -139,7 +139,7 @@ function projectAddedAfterPause(added: unknown): Promise<unknown> | null {
   return added.projectAdded instanceof Promise ? added.projectAdded : null
 }
 
-/** Adds the project as before, and never offers again. */
+/** Adds the project as before; with the WSL hosts setting off, never offers again. */
 export async function declineWslHostOffer(
   offer: WslHostOffer,
   deps: Pick<WslHostOfferDeps, 'updateSettings' | 'addLocalPath'>

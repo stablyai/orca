@@ -205,11 +205,13 @@ async function main(): Promise<void> {
             if (!effectivePidPath) {
               return
             }
+            const rebound = Boolean(pidPath && effectivePidPath !== pidPath)
             publishDaemonPidFile(effectivePidPath, {
               ...readyIdentity,
               ...(entryPath ? { entryPath } : {}),
               ...(appVersion ? { appVersion } : {}),
               ...(spawnerExecPath ? { spawnerExecPath } : {}),
+              ...(rebound ? { launchSocketPath: socketPath, launchTokenPath: tokenPath } : {}),
               // Record actual cgroup membership rather than unverified launcher intent.
               cgroupUnit: detectOwnCgroupScopeUnit(),
               processCeiling,

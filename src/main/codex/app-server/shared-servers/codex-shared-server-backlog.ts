@@ -71,9 +71,7 @@ export class CodexSharedServerBacklog {
   }
 
   dispose(): void {
-    clearTimeout(this.grace)
-    this.grace = undefined
-    this.graceSince = null
+    this.clearGrace()
     this.bytes.clear()
     this.waiters.clear()
     this.witnesses.clear()
@@ -110,15 +108,21 @@ export class CodexSharedServerBacklog {
         }
       } else {
         // Nobody waits any more; a later waiter starts its own grace.
-        this.graceSince = null
+        this.clearGrace()
       }
     }
-    if (this.total <= half && !stalled) {
-      clearTimeout(this.grace)
-      this.grace = undefined
-      this.graceSince = null
-      this.setPaused(false)
+    if (this.total <= half) {
+      this.clearGrace()
+      if (!stalled) {
+        this.setPaused(false)
+      }
     }
+  }
+
+  private clearGrace(): void {
+    clearTimeout(this.grace)
+    this.grace = undefined
+    this.graceSince = null
   }
 
   private anyLease(

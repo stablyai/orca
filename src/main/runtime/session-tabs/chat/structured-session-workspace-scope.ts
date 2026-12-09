@@ -21,8 +21,13 @@ import type { OrcaRuntimeWithTransitionGraphReloadToTerminalState } from '../../
 import type { RuntimeWorkspaceCatalog } from '../../workspaces/catalog/workspace-catalog'
 import type { RuntimeWorkspaceSelectors } from '../../workspaces/workspace-selectors'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { rowlessWslMovedProjectForWorkspace } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { NotificationAttentionAcknowledgement } from '../../../../shared/notifications/notification-settings-types'
+
+function workspaceIdOfSelector(selector: string): string {
+  return selector.startsWith('id:') ? selector.slice('id:'.length) : selector
+}
 
 export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithStructuredSessionAccountHome {
   protected abstract resolveFolderWorkspaceSelector(
@@ -68,9 +73,59 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithStr
     return (await this.openAgentSessionRecordStore()).listWorkspaceSessions(location)
   }
 
-  protected async resolveStructuredAgentSessionLocation(worktreeSelector: string) {
-    const target = await this.resolveRuntimeFileTarget(worktreeSelector)
+  protected async resolveStructuredAgentSessionLocation(
+    worktreeSelector: string
+  ): Promise<AgentSessionExecutionLocation> {
+    let target: Awaited<ReturnType<RuntimeWorkspaceFileTargets['resolveRuntimeFileTarget']>>
+    try {
+      target = await this.resolveRuntimeFileTarget(worktreeSelector)
+    } catch (error) {
+      // Only what no row resolves: a host twin's same-id workspace keeps resolving to its host.
+      const moved = this.rowlessMovedSessionLocation(worktreeSelector)
+      if (moved) {
+        return moved
+      }
+      throw error
+    }
     return this.structuredAgentSessionLocationForTarget(target)
+  }
+
+  /** Whether a selector names a moved project's workspace whose retained row is gone. */
+  isRowlessWslMovedWorkspace(selector: string): boolean {
+    return rowlessWslMovedProjectForWorkspace(this.store, workspaceIdOfSelector(selector)) !== null
+  }
+
+  /** A moved chat's location once its retained row is gone, derived as that row derived it. */
+  private rowlessMovedSessionLocation(selector: string): AgentSessionExecutionLocation | null {
+    const workspaceId = workspaceIdOfSelector(selector)
+    const project = rowlessWslMovedProjectForWorkspace(this.store, workspaceId)
+    // A folder key carries no path, so any row of that id (the host's twin) owns the selector.
+    const twin =
+      project?.kind === 'folder' &&
+      (this.store?.getFolderWorkspaces?.() ?? []).some((row) => row.id === project.id)
+    if (!project || twin) {
+      return null
+    }
+    const { id, displayName, path } = project
+    const worktreePath = splitWorktreeIdForFilesystem(workspaceId)?.worktreePath
+    return this.structuredAgentSessionLocationOf(
+      project.kind === 'folder'
+        ? {
+            repo: null,
+            executionHostId: LOCAL_EXECUTION_HOST_ID,
+            workspaceId,
+            workspacePath: path,
+            folderWorkspace: true
+          }
+        : {
+            // The retained row as the record keeps it: a local repo at its pre-move path.
+            repo: { id, displayName, path, badgeColor: '', addedAt: 0 },
+            executionHostId: LOCAL_EXECUTION_HOST_ID,
+            workspaceId,
+            workspacePath: worktreePath ?? path,
+            folderWorkspace: false
+          }
+    )
   }
 
   protected structuredAgentSessionLocationForTarget(

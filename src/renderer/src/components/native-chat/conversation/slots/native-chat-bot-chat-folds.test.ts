@@ -258,7 +258,7 @@ it('folds a long run into one slot whatever its length', () => {
   expect(slots[0]?.kind === 'message' && slots[0].updates?.length).toBe(500)
 })
 
-it('leaves failed requests and timed approvals in order and treats hidden request mail as a boundary', () => {
+it('leaves failed requests and timed approvals in order and skips hidden request mail without splitting folds', () => {
   const hidden = mail('pointer')
   const from = hidden.from!
   hidden.from = {
@@ -303,7 +303,92 @@ it('leaves failed requests and timed approvals in order and treats hidden reques
         }
       )
     )
-  ).toEqual(['one', 'two', 'approval-anchor', 'request-failed', 'fold:three,four'])
+  ).toEqual(['fold:one,two', 'approval-anchor', 'request-failed', 'fold:three,four'])
+})
+
+it('folds sent requests and importDone with adjacent starts while keeping action cards and open asks outside', () => {
+  const reopened: NativeChatMessage = { ...mail('reopened', 'Quill'), agentStart: true }
+  const sentRequest: NativeChatMessage = {
+    ...row('handed-to', 'system', 'Handed to Search'),
+    blocks: [
+      {
+        type: 'text',
+        text: 'Handed to Search',
+        presentation: 'bot-request',
+        botRequest: {
+          toBotId: 'b2',
+          toBotName: 'Search',
+          purpose: 'handoff',
+          subject: 'PR 892: review fixes',
+          messageId: 'msg-sent'
+        }
+      }
+    ]
+  }
+  const sentSession: NativeChatMessage = {
+    ...row('sent-session', 'system', 'Handed to Audit: Check logs'),
+    blocks: [
+      {
+        type: 'text',
+        text: 'Handed to Audit: Check logs',
+        presentation: 'sent-session-request',
+        sentSessionRequest: {
+          purpose: 'handoff',
+          recipient: 'Audit',
+          subject: 'Check logs'
+        }
+      }
+    ]
+  }
+  const imported: NativeChatMessage = {
+    ...row('import-done', 'system', 'Import finished'),
+    blocks: [
+      {
+        type: 'text',
+        text: 'Import finished',
+        presentation: 'bot-import-done',
+        botImportDone: {
+          app: 'OpenClaw',
+          name: 'Relay',
+          botId: 'b1',
+          created: [],
+          stayed: [],
+          paused: 0
+        }
+      }
+    ]
+  }
+  const offer: NativeChatMessage = {
+    ...row('offer', 'system', 'Connect Slack'),
+    blocks: [
+      {
+        type: 'text',
+        text: 'Connect Slack',
+        presentation: 'connector-offer',
+        connectorOffer: { botId: 'b1', source: 'slack' }
+      }
+    ]
+  }
+  expect(
+    shape(
+      slotsOf([
+        reopened,
+        sentRequest,
+        sentSession,
+        askNote('ask', 'q1'),
+        imported,
+        mail('m1'),
+        offer,
+        mail('m2')
+      ])
+    )
+  ).toEqual([
+    'fold:reopened,handed-to,sent-session',
+    'needs-you:item-7',
+    'fold:import-done,m1',
+    'offer',
+    'm2'
+  ])
 })
 
 it('keeps a loaded fold key when an earlier page joins it and a worker row is merged', () => {
@@ -320,4 +405,66 @@ it('keeps a loaded fold key when an earlier page joins it and a worker row is me
   expect(nativeChatSlotKey(after[0]!)).toBe('one')
   expect(nativeChatSlotIndexOf(after, 'two')).toBe(0)
   expect(shape(after)).toEqual(['fold:previous-page,two'])
+})
+
+it('estimates folded updates, handoffs, and clamped Needs you rows as one line despite long bodies', () => {
+  const longBody = 'Long update body line.\n'.repeat(100)
+  const imported: NativeChatMessage = {
+    ...row('import-lead', 'system', longBody),
+    blocks: [
+      {
+        type: 'text',
+        text: longBody,
+        presentation: 'bot-import-done',
+        botImportDone: {
+          app: 'OpenClaw',
+          name: 'Relay',
+          botId: 'b1',
+          created: [],
+          stayed: [],
+          paused: 0
+        }
+      }
+    ]
+  }
+  const handoff: NativeChatMessage = {
+    ...row('handoff', 'system', longBody),
+    blocks: [
+      {
+        type: 'text',
+        text: longBody,
+        presentation: 'sent-session-request',
+        sentSessionRequest: {
+          purpose: 'handoff',
+          recipient: 'Audit',
+          subject: 'Check logs'
+        }
+      }
+    ]
+  }
+  const askWithLongBody: NativeChatMessage = {
+    ...askNote('long-ask', 'q-long'),
+    blocks: [{ type: 'text', text: longBody }]
+  }
+  const reply = row('long-reply', 'assistant', longBody)
+
+  const slots = slotsOf([
+    imported,
+    mail('m-fold'),
+    reply,
+    askWithLongBody,
+    row('you', 'user', 'On it.'),
+    handoff
+  ])
+  expect(shape(slots)).toEqual([
+    'fold:import-lead,m-fold',
+    'long-reply',
+    'needs-you:item-7',
+    'you',
+    'handoff'
+  ])
+  expect(slots[0]!.estimatedHeight).toBe(24)
+  expect(slots[1]!.estimatedHeight).toBeGreaterThan(200)
+  expect(slots[2]!.estimatedHeight).toBe(32)
+  expect(slots[4]!.estimatedHeight).toBe(24)
 })
