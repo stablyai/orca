@@ -31865,5 +31865,10 @@
       "gitUnconfirmed": "Git에서 확인할 수 없어 정리를 완료하지 못했습니다",
       "replacementCheckoutKept": "새 체크아웃이 이 폴더를 사용 중이므로 폴더를 그대로 두었습니다"
     }
+  },
+  "statusBar": {
+    "plugins": {
+      "unavailableOnPage": "이 페이지에서는 사용할 수 없습니다"
+    }
   }
 }

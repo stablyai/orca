@@ -31086,5 +31086,10 @@
       "gitUnconfirmed": "Git で確認できなかったため、クリーンアップは完了しませんでした",
       "replacementCheckoutKept": "新しいチェックアウトがこのフォルダーを使用しているため、フォルダーを残しました"
     }
+  },
+  "statusBar": {
+    "plugins": {
+      "unavailableOnPage": "このページでは使用できません"
+    }
   }
 }

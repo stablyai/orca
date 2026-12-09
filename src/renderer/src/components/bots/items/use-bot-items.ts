@@ -34,6 +34,7 @@ export type BotItemsRead = BotItemsListRead
 const ITEMS_MIN_READ_GAP_MS = 500
 
 const ITEMS_KINDS: readonly BotChangeKind[] = ['items', 'workers']
+const ITEMS_LIST_KINDS: readonly BotChangeKind[] = [...ITEMS_KINDS, 'automations']
 
 /** Bots whose last Items list stays after their tabs close. */
 export const KEPT_ITEM_LISTS = 20
@@ -102,7 +103,7 @@ export function useBotItems(
   pending: boolean
   retry: () => void
 } {
-  const read = useBotHostRead(itemsRead, bot, undefined, kinds, rereadHeld)
+  const read = useBotHostRead(itemsRead, bot, undefined, kinds ?? ITEMS_LIST_KINDS, rereadHeld)
   return { read, ...useBotHostReadState(itemsRead, bot) }
 }
 
@@ -273,7 +274,7 @@ export function useBotChatItems(
     load(null)
     const stop = onBotsChanged((_host, change) => load(botItemsNoticeParts(change, id)), hostId, {
       botId: id,
-      kinds: ITEMS_KINDS
+      kinds: ITEMS_LIST_KINDS
     })
     return () => {
       live = false
