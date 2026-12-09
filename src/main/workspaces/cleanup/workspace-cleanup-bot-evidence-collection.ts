@@ -75,22 +75,6 @@ export function resolveWorkspaceCleanupPolicyScope(args: {
   }
 }
 
-export function findBotBackfillTargetIds(args: {
-  summaries: readonly RuntimeWorktreePsSummary[]
-  policies: ReadonlyMap<string, ResolvedWorkspaceCleanupPolicy>
-  potentialBotIds: ReadonlySet<string>
-}): string[] {
-  return args.summaries
-    .filter(
-      (summary) =>
-        !summary.isMainWorktree &&
-        !summary.isPinned &&
-        args.potentialBotIds.has(summary.worktreeId) &&
-        args.policies.get(summary.repoId)?.rules.botWorkspaces.enabled
-    )
-    .map((summary) => summary.worktreeId)
-}
-
 export function applyBotWorkspaceEvidence(args: {
   summary: RuntimeWorktreePsSummary
   repo: Repo
