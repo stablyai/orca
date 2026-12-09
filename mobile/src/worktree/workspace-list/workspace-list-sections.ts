@@ -58,11 +58,7 @@ import {
   bindGroupFolderRows,
   type GroupTreePlacement
 } from '../project-sections/project-group-tree-sections'
-import {
-  buildProjectGroupSearchScope,
-  EMPTY_COLLAPSED_GROUPS,
-  groupWorktreesByKey
-} from './workspace-list-search'
+import { buildProjectGroupSearchScope, EMPTY_COLLAPSED_GROUPS } from './workspace-list-search'
 
 export type ProjectSectionCatalog = {
   /** Catalog repos of the hosts the list shows; each without rows gets an empty section. */
@@ -93,9 +89,15 @@ function makeSection(
   key: string,
   title: string,
   data: readonly Worktree[],
-  decoration?: { icon?: 'pin'; repo?: SectionRepo }
+  decoration: { icon?: 'pin'; repo?: SectionRepo } = {}
 ): PlannedSection {
-  return { key, title, ...decoration, data: [...data] }
+  return {
+    key,
+    title,
+    ...(decoration.icon ? { icon: decoration.icon } : {}),
+    ...(decoration.repo ? { repo: decoration.repo } : {}),
+    data: [...data]
+  }
 }
 
 export function isWorktreePinned(w: Worktree, localPins: Set<string>): boolean {
@@ -126,10 +128,11 @@ export function buildMobileWorkspacePlan(
     closed: t('worktree.workspaceListSections.closed', 'Closed')
   }
   const query = search.trim().toLowerCase()
-  const groupSearch =
-    groupMode === 'repo'
-      ? buildProjectGroupSearchScope(projectCatalog.projectGroups, projectCatalog.repos, query)
-      : { matchedGroupIds: EMPTY_COLLAPSED_GROUPS, matchesRow: undefined }
+  const groupSearch = buildProjectGroupSearchScope(
+    groupMode === 'repo' ? projectCatalog.projectGroups : [],
+    projectCatalog.repos,
+    query
+  )
   const hiddenProjects = indexHiddenProjects(projectCatalog.repos, LOCAL_EXECUTION_HOST_ID)
   const listedFilterIds = withoutHiddenFilterRepoIds(filters.filterRepoIds, hiddenProjects)
   const childrenByParentIdentity = getMobileWorkspaceLineageChildren(
@@ -236,12 +239,16 @@ export function buildMobileWorkspacePlan(
         sections.push(...tree.sections)
       } else if (groupMode === 'workspace-status') {
         const renderableWorkspaceStatuses = withDefaultWorkspaceStatuses(workspaceStatuses)
-        const byStatus = groupWorktreesByKey(canonicalGroupWorktrees, (w) =>
-          getWorkspaceStatus(w, renderableWorkspaceStatuses)
-        )
+        const byStatus = new Map<string, Worktree[]>()
+        for (const w of canonicalGroupWorktrees) {
+          const key = getWorkspaceStatus(w, renderableWorkspaceStatuses)
+          const list = byStatus.get(key) ?? []
+          list.push(w)
+          byStatus.set(key, list)
+        }
         for (const status of renderableWorkspaceStatuses) {
           const items = byStatus.get(status.id)
-          if (items && items.length > 0) {
+          if (items?.length) {
             sections.push(
               makeSection(
                 getWorkspaceStatusGroupKey(status.id),
@@ -252,12 +259,16 @@ export function buildMobileWorkspacePlan(
           }
         }
       } else if (groupMode === 'pr-status') {
-        const byGroup = groupWorktreesByKey(canonicalGroupWorktrees, (w) =>
-          prGroupOfPsLinkedPR(w.linkedPR)
-        )
+        const byGroup = new Map<string, Worktree[]>()
+        for (const w of canonicalGroupWorktrees) {
+          const key = prGroupOfPsLinkedPR(w.linkedPR)
+          const list = byGroup.get(key) ?? []
+          list.push(w)
+          byGroup.set(key, list)
+        }
         for (const groupKey of PR_GROUP_ORDER) {
           const items = byGroup.get(groupKey)
-          if (items && items.length > 0) {
+          if (items?.length) {
             sections.push(
               makeSection(
                 getPRLaneKey(groupKey),
@@ -282,25 +293,16 @@ export function buildMobileWorkspacePlan(
       hostContextOf: WorktreeHostContextOf = NO_WORKTREE_HOST_CONTEXT
     ): Section[] => {
       // Search expands collapsed project groups and lineage trees so matching items remain visible.
-      const effectiveCollapsed = query.length > 0 ? EMPTY_COLLAPSED_GROUPS : collapsed
-      return occurrencePlan.sections.flatMap(
-        ({ items: _items, placement: _placement, ...section }) => {
-          const listed = placeInProjectGroupTree(
-            {
-              ...section,
-              data: getMobileOccurrenceRows(
-                occurrencePlan,
-                section.key,
-                effectiveCollapsed,
-                hostContextOf
-              )
-            },
-            groupTreePlacements.get(section.key),
-            effectiveCollapsed
-          )
-          return listed ? [listed] : []
-        }
-      )
+      const eff = query ? EMPTY_COLLAPSED_GROUPS : collapsed
+      return occurrencePlan.sections.flatMap(({ items: _i, placement: _p, ...section }) => {
+        const data = getMobileOccurrenceRows(occurrencePlan, section.key, eff, hostContextOf)
+        const listed = placeInProjectGroupTree(
+          { ...section, data },
+          groupTreePlacements.get(section.key),
+          eff
+        )
+        return listed ? [listed] : []
+      })
     }
   }
 }

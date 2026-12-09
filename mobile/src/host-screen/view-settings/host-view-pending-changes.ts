@@ -1,7 +1,8 @@
-import type {
-  MobileViewPatch,
-  MobileViewState,
-  WorkspaceViewSettings
+import {
+  normalizeLegacyMobileLineageGroupKey,
+  type MobileViewPatch,
+  type MobileViewState,
+  type WorkspaceViewSettings
 } from '../../worktree/workspace-list/workspace-view-settings'
 
 // Show the desired value until the desktop answers; a slow response is not a refusal.
@@ -33,7 +34,11 @@ export function withPendingViewChanges(
     (current, change) =>
       change.kind === 'view'
         ? applyViewPatch(current, change.patch)
-        : applyCollapse(current, change.key, change.collapsed),
+        : applyCollapse(
+            current,
+            normalizeLegacyMobileLineageGroupKey(change.key),
+            change.collapsed
+          ),
     view
   )
 }

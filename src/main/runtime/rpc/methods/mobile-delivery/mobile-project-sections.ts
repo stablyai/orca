@@ -4,7 +4,7 @@ import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/
 import { readMobileProjectSectionsWithWindow } from '../../../sidebar-inputs/catalog/mobile-project-sections-snapshot'
 import { requireSwitchedOn } from '../../../construction/require-sidebar-inputs-enabled'
 import {
-  readOwnSidebarProjectCatalog,
+  readCachedSidebarProjectCatalog,
   readSidebarProjectCatalog
 } from '../../../sidebar-inputs/catalog/sidebar-project-catalog'
 
@@ -38,7 +38,11 @@ export const MOBILE_PROJECT_SECTIONS_METHODS = [
         return { catalog: snapshot.catalog }
       }
       const servers = await (mobileRelayHosts
-        ?.projectCatalogs(() => runtime.notifyReposChangedForRemoteClients?.())
+        ?.projectCatalogs(() => {
+          if (!isLiveSnapshot(readMobileProjectSectionsWithWindow())) {
+            runtime.notifyReposChangedForRemoteClients?.()
+          }
+        })
         .catch(() => []) ?? Promise.resolve([]))
       // If the renderer published while server catalogs were in flight, prefer its authoritative snapshot.
       const latest = readMobileProjectSectionsWithWindow()
@@ -50,10 +54,7 @@ export const MOBILE_PROJECT_SECTIONS_METHODS = [
         return { catalog: latest.catalog }
       }
       return {
-        catalog:
-          servers.length > 0
-            ? readSidebarProjectCatalog(store, servers)
-            : readOwnSidebarProjectCatalog(store)
+        catalog: readCachedSidebarProjectCatalog(store, servers)
       }
     }
   })

@@ -22,10 +22,76 @@ import {
   WORKSPACE_GROUP_BY_CHOICES,
   WORKSPACE_SORT_BY_CHOICES
 } from '../../../../src/shared/workspace-view/workspace-view-options'
-import {
-  LEGACY_MOBILE_LINEAGE_GROUP_PREFIX,
-  normalizeLegacyMobileLineageGroupKey
-} from '../agent-lineage/mobile-workspace-lineage'
+import { getLineageGroupKey } from '../../../../src/shared/sidebar-list/sections/group-keys'
+
+const LEGACY_MOBILE_LINEAGE_GROUP_PREFIX = 'workspace-lineage:'
+
+/** Translates legacy `workspace-lineage:<encoded>` keys written by older mobile builds to `lineage:...`. */
+export function normalizeLegacyMobileLineageGroupKey(key: string): string {
+  if (!key.startsWith(LEGACY_MOBILE_LINEAGE_GROUP_PREFIX)) {
+    return key
+  }
+  try {
+    const decoded = decodeURIComponent(key.slice(LEGACY_MOBILE_LINEAGE_GROUP_PREFIX.length))
+    return getLineageGroupKey(decoded.startsWith('|') ? decoded.slice(1) : decoded)
+  } catch {
+    return key
+  }
+}
+
+/** Tracks per-host legacy `workspace-lineage:...` keys and clears them on expand (including pre-hydration). */
+export function createLegacyLineageTracker() {
+  let owner: unknown = null
+  let keys: Map<string, string[]> | null = null
+  const pending = new Set<string>()
+  const resetFor = (nextOwner: unknown): void => {
+    if (owner !== nextOwner) {
+      owner = nextOwner
+      keys = null
+      pending.clear()
+    }
+  }
+  return {
+    sync(
+      forOwner: unknown,
+      raw: readonly string[] | undefined,
+      clear: (key: string) => void
+    ): string[] {
+      resetFor(forOwner)
+      const next = new Map<string, string[]>()
+      for (const key of raw ?? []) {
+        if (key.startsWith(LEGACY_MOBILE_LINEAGE_GROUP_PREFIX)) {
+          const norm = normalizeLegacyMobileLineageGroupKey(key)
+          next.set(norm, [...(next.get(norm) ?? []), key])
+        }
+      }
+      const cleared = [...pending].filter((key) => {
+        const aliases = next.get(key)
+        aliases?.forEach(clear)
+        return next.delete(key) && Boolean(aliases?.length)
+      })
+      pending.clear()
+      keys = next
+      return cleared
+    },
+    onToggle(
+      forOwner: unknown,
+      key: string,
+      collapsed: boolean,
+      clear: (key: string) => void
+    ): void {
+      resetFor(forOwner)
+      if (collapsed) {
+        pending.delete(key)
+      } else if (keys === null) {
+        pending.add(key)
+      } else {
+        keys.get(key)?.forEach(clear)
+        keys.delete(key)
+      }
+    }
+  }
+}
 
 export type WorkspaceViewSettings = {
   [

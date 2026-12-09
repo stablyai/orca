@@ -1,17 +1,10 @@
 import type { Section, Worktree } from '../../worktree/workspace-list/workspace-list-types'
 
-function matchesSearch(
-  row: Worktree,
-  query: string,
-  extraRowMatch?: (worktree: Worktree) => boolean
-): boolean {
-  return (
-    row.displayName.toLowerCase().includes(query) ||
-    row.branch.toLowerCase().includes(query) ||
-    row.repo.toLowerCase().includes(query) ||
-    extraRowMatch?.(row) === true
-  )
-}
+const matchesRow = (row: Worktree, query: string, extra?: (w: Worktree) => boolean): boolean =>
+  row.displayName.toLowerCase().includes(query) ||
+  row.branch.toLowerCase().includes(query) ||
+  row.repo.toLowerCase().includes(query) ||
+  extra?.(row) === true
 
 /** Narrow feed sections to `query` while preserving enclosing host and project-group headers. */
 export function narrowFeedSections(
@@ -21,7 +14,12 @@ export function narrowFeedSections(
   extraRowMatch?: (worktree: Worktree) => boolean
 ): Section[] {
   const result: Section[] = []
-  type HostFrame = { section: Section; emitted: boolean; matchedByTitle: boolean; rowCount: number }
+  type HostFrame = {
+    section: Section
+    emitted: boolean
+    matchedByTitle: boolean
+    matchedIds: Set<string>
+  }
   type GroupFrame = {
     section: Section
     depth: number
@@ -29,105 +27,98 @@ export function narrowFeedSections(
     matchedByTitle: boolean
     itemCount: number
   }
-  let currentHost: HostFrame | null = null
-  const groupStack: GroupFrame[] = []
-
+  let host: HostFrame | null = null
+  const groups: GroupFrame[] = []
+  const rowIdentity = (row: Worktree): string => `${row.hostId ?? ''}\0${row.worktreeId}`
   const inMatchedAncestor = (): boolean =>
-    (currentHost?.matchedByTitle ?? false) || groupStack.some((frame) => frame.matchedByTitle)
-
-  const emitPendingAncestors = (): void => {
-    if (currentHost && !currentHost.emitted) {
-      currentHost.emitted = true
-      result.push(currentHost.section)
+    (host?.matchedByTitle ?? false) || groups.some((frame) => frame.matchedByTitle)
+  const emitAncestors = (): void => {
+    if (host && !host.emitted) {
+      host.emitted = true
+      result.push(host.section)
     }
-    for (const frame of groupStack) {
+    for (const frame of groups) {
       if (!frame.emitted) {
         frame.emitted = true
         result.push(frame.section)
       }
     }
   }
-
-  const recordMatch = (rowDelta: number, groupCountDelta: number): void => {
-    if (currentHost && !currentHost.matchedByTitle) {
-      currentHost.rowCount += rowDelta
-      currentHost.section.count = currentHost.rowCount
+  const recordMatch = (items: Section['data'], groupDelta: number): void => {
+    if (host && !host.matchedByTitle) {
+      items.forEach((item) => host!.matchedIds.add(rowIdentity(item.row)))
+      host.section.count = host.matchedIds.size
     }
-    for (const frame of groupStack) {
+    for (const frame of groups) {
       if (!frame.matchedByTitle) {
-        frame.itemCount += groupCountDelta
+        frame.itemCount += groupDelta
         frame.section.count = frame.itemCount
       }
     }
   }
 
+  const filterData = (section: Section, keepAll: boolean): Section['data'] =>
+    keepAll
+      ? section.data
+      : section.data.filter((item) => matchesRow(item.row, query, extraRowMatch))
+  const narrowedSection = (
+    section: Section,
+    keepAll: boolean,
+    data: Section['data'],
+    count: number
+  ): Section =>
+    keepAll ? { ...section } : { ...section, data, count, pendingCreations: undefined }
+
   for (const section of sections) {
     if (hostHeaderKeys.has(section.key)) {
-      groupStack.length = 0
+      groups.length = 0
       const matchedByTitle = section.title.toLowerCase().includes(query)
-      const data = matchedByTitle
-        ? section.data
-        : section.data.filter((item) => matchesSearch(item.row, query, extraRowMatch))
-      currentHost = {
-        section: matchedByTitle
-          ? { ...section }
-          : { ...section, data, count: data.length, pendingCreations: undefined },
+      const data = filterData(section, matchedByTitle)
+      const matchedIds = new Set(data.map((item) => rowIdentity(item.row)))
+      host = {
+        section: narrowedSection(section, matchedByTitle, data, matchedIds.size),
         emitted: false,
         matchedByTitle,
-        rowCount: data.length
+        matchedIds
       }
       if (matchedByTitle || data.length > 0) {
-        currentHost.emitted = true
-        result.push(currentHost.section)
+        host.emitted = true
+        result.push(host.section)
       }
       continue
     }
+    const depth = section.projectGroupDepth ?? 0
+    while (groups.length > 0 && groups[groups.length - 1].depth >= depth) {
+      groups.pop()
+    }
+    const matchedByTitle = inMatchedAncestor() || section.title.toLowerCase().includes(query)
     if (section.isProjectGroup) {
-      const depth = section.projectGroupDepth ?? 0
-      while (groupStack.length > 0 && groupStack[groupStack.length - 1].depth >= depth) {
-        groupStack.pop()
-      }
-      const matchedByTitle = inMatchedAncestor() || section.title.toLowerCase().includes(query)
-      const data = matchedByTitle
-        ? section.data
-        : section.data.filter((item) => matchesSearch(item.row, query, extraRowMatch))
+      const data = filterData(section, matchedByTitle)
       const folderCount = data.filter(
         (item) => item.row.workspaceKind === 'folder-workspace'
       ).length
       const frame: GroupFrame = {
-        section: matchedByTitle
-          ? { ...section }
-          : { ...section, data, count: folderCount, pendingCreations: undefined },
+        section: narrowedSection(section, matchedByTitle, data, folderCount),
         depth,
         emitted: false,
         matchedByTitle,
         itemCount: folderCount
       }
       if (matchedByTitle || data.length > 0) {
-        emitPendingAncestors()
-        recordMatch(data.length, folderCount)
+        emitAncestors()
+        recordMatch(data, folderCount)
         frame.emitted = true
         result.push(frame.section)
       }
-      groupStack.push(frame)
+      groups.push(frame)
       continue
     }
-    const depth = section.projectGroupDepth ?? 0
-    while (groupStack.length > 0 && groupStack[groupStack.length - 1].depth >= depth) {
-      groupStack.pop()
-    }
-    if (inMatchedAncestor() || section.title.toLowerCase().includes(query)) {
-      emitPendingAncestors()
-      recordMatch(section.data.length, 1)
-      result.push(section)
-      continue
-    }
-    const data = section.data.filter((item) => matchesSearch(item.row, query, extraRowMatch))
+    const data = filterData(section, matchedByTitle)
     // Only matching rows: a creation has no name to match yet.
-    if (data.length > 0) {
-      emitPendingAncestors()
-      recordMatch(data.length, 1)
-      result.push({ ...section, data, count: data.length, pendingCreations: undefined })
+    if (matchedByTitle || data.length > 0) {
+      emitAncestors()
+      recordMatch(data, 1)
+      result.push(matchedByTitle ? section : narrowedSection(section, false, data, data.length))
     }
   }
   return result

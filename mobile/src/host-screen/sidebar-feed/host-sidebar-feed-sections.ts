@@ -12,6 +12,7 @@ import type { Worktree as HostWorktree } from '../../../../src/shared/worktree/t
 import { composeWorktreeHostIdentity } from '../../../../src/shared/worktree/host-qualified-identity'
 import type {
   Section,
+  SectionRepo,
   Worktree,
   WorktreeHostContextView
 } from '../../worktree/workspace-list/workspace-list-types'
@@ -31,7 +32,6 @@ import {
 import type { HiddenProjects } from '../../../../src/shared/project/catalog/hidden-projects'
 import type { ProjectGroup } from '../../../../src/shared/project/groups/project-group-types'
 import { buildProjectGroupSearchScope } from '../../worktree/workspace-list/workspace-list-search'
-import type { SectionRepo } from '../../worktree/workspace-list/workspace-list-types'
 import { narrowFeedSections } from './narrow-feed-sections'
 
 export type HostFeedListSources = {
@@ -149,8 +149,16 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
   // Why: the desktop steps folder-scanned groups' rows by the compact header step; a group's header precedes its rows.
   const folderScanGroupIds = new Set<string>()
   const hostHeaderKeys = new Set<string>()
+  const seenSearchGroupIds = new Set<string>()
+  const seenSearchRepoIds = new Set<string>()
   const searchGroups: ProjectGroup[] = []
   const searchRepos: SectionRepo[] = []
+  const collectSearchRepo = (repo: SectionRepo | undefined): void => {
+    if (query && repo && !seenSearchRepoIds.has(repo.id)) {
+      seenSearchRepoIds.add(repo.id)
+      searchRepos.push(repo)
+    }
+  }
   for (const row of sources.rows) {
     switch (row.type) {
       case 'host-header':
@@ -166,12 +174,16 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
         ) {
           folderScanGroupIds.add(row.projectGroup.id)
         }
-        if (query && row.projectGroup && 'parentGroupId' in row.projectGroup) {
+        if (
+          query &&
+          row.projectGroup &&
+          'parentGroupId' in row.projectGroup &&
+          !seenSearchGroupIds.has(row.projectGroup.id)
+        ) {
+          seenSearchGroupIds.add(row.projectGroup.id)
           searchGroups.push(row.projectGroup)
         }
-        if (query && row.repo) {
-          searchRepos.push(row.repo)
-        }
+        collectSearchRepo(row.repo)
         push({
           ...hostSectionKeys(row.collapseKey ?? row.key, sectionHostId),
           title: headerTitle(row),
@@ -184,9 +196,7 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
         })
         break
       case 'item': {
-        if (query && row.repo) {
-          searchRepos.push(row.repo)
-        }
+        collectSearchRepo(row.repo)
         // Local as the fallback, as the phone resolves its own rows: the desktop's focus is not an owner.
         const hostId = getWorktreeExecutionHostId(row.worktree, row.repo, LOCAL_EXECUTION_HOST_ID)
         const { row: drawn, hostContext } = itemOf(

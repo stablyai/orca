@@ -82,7 +82,6 @@ export const PAIRED_WORKSPACE_CONTEXT_MISS_REFETCH_MS = 10_000
 
 /** Desktop-known health and workspace rows remain listable for offline/old servers; never inspect relayed replies. */
 export class MobileRelayHostCatalog {
-  private readonly contextMissFetchedAt = new Map<string, number>()
   private serverCatalogs: MobileRelayServerProjectCatalogs | null = null
 
   constructor(
@@ -97,6 +96,8 @@ export class MobileRelayHostCatalog {
       now?: () => number
     }
   ) {}
+
+  private readonly contextMissFetchedAt = new Map<string, number>()
 
   /**
    * The focused workspace on a paired server, from the rows the desktop already holds. Only a
@@ -213,7 +214,29 @@ export class MobileRelayHostCatalog {
   private async describe(): Promise<MobileRelayHostsListResult> {
     return {
       hosts: (await describeRelayHosts(this.options.hosts, this.options.hostLabelOverrides())).map(
-        ({ environmentId: _environmentId, identity: _identity, ...host }) => host
+        ({
+          hostId,
+          label,
+          health,
+          relay,
+          stoppedOnDesktop,
+          unavailableOnDesktop,
+          installationId,
+          rowChanges,
+          managedOverSsh,
+          wsl
+        }) => ({
+          hostId,
+          label,
+          health,
+          relay,
+          ...(stoppedOnDesktop ? { stoppedOnDesktop } : {}),
+          ...(unavailableOnDesktop ? { unavailableOnDesktop } : {}),
+          ...(installationId ? { installationId } : {}),
+          ...(rowChanges ? { rowChanges } : {}),
+          ...(managedOverSsh ? { managedOverSsh } : {}),
+          ...(wsl ? { wsl } : {})
+        })
       )
     }
   }
@@ -233,13 +256,10 @@ export class MobileRelayHostCatalog {
   }
 
   /** Paired servers' project catalogs for windowless/startup mobileRelay.projectSections reads. */
-  projectCatalogs(onLateCatalogPopulated?: () => void): Promise<PairedServerCatalog[]> {
-    this.serverCatalogs ??= new MobileRelayServerProjectCatalogs(
-      this.options.hosts,
-      this.options.hostLabelOverrides,
-      this.options.now ?? Date.now
-    )
-    return this.serverCatalogs.read(onLateCatalogPopulated)
+  projectCatalogs(onLate?: () => void): Promise<PairedServerCatalog[]> {
+    const { hosts, hostLabelOverrides, now } = this.options
+    this.serverCatalogs ??= new MobileRelayServerProjectCatalogs(hosts, hostLabelOverrides, now)
+    return this.serverCatalogs.read(onLate)
   }
 
   /**
