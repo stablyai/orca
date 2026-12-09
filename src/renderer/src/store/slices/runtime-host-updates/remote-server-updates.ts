@@ -1,5 +1,6 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
+import { isRuntimeHostPairingRefused } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { RemoteServerUpdaterSnapshot } from '../../../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { isListedRemoteServer } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -18,37 +19,48 @@ import { runRemoteServerUpdateBatch } from '@/runtime/hosts/updates/remote-serve
 
 const MAX_CONCURRENT_REMOTE_SERVER_UPDATES = 2
 
-function callRemoteUpdater<TResult>(
-  environmentId: string,
-  method: string,
-  params?: unknown,
-  timeoutMs = 15_000
-): Promise<TResult> {
-  return window.api.runtimeEnvironments
-    .call({ selector: environmentId, method, params, timeoutMs })
-    .then((response) => unwrapRuntimeRpcResult(response as RuntimeRpcResponse<TResult>))
+/** With `pairings`, the host refuses updater calls for a server re-paired since they were read. */
+function createTransport(
+  pairings?: ReadonlyMap<string, number | undefined>
+): RemoteServerUpdateTransport {
+  const callUpdater = <TResult>(
+    environmentId: string,
+    method: string,
+    params?: unknown,
+    timeoutMs = 15_000
+  ): Promise<TResult> =>
+    window.api.runtimeEnvironments
+      .call({
+        selector: environmentId,
+        method,
+        params,
+        timeoutMs,
+        expectedEnvironmentPairingRevision: pairings?.get(environmentId)
+      })
+      .then((response) => unwrapRuntimeRpcResult(response as RuntimeRpcResponse<TResult>))
+  return {
+    getRuntimeStatus: (environmentId, timeoutMs, options) =>
+      window.api.runtimeEnvironments
+        .getStatus({ selector: environmentId, timeoutMs, ...options })
+        .then((response) => unwrapRuntimeRpcResult<RuntimeStatus>(response)),
+    getUpdaterStatus: (environmentId, timeoutMs) =>
+      callUpdater<RemoteServerUpdaterSnapshot>(
+        environmentId,
+        'updater.getStatus',
+        undefined,
+        timeoutMs
+      ),
+    check: (environmentId, options) =>
+      callUpdater<RemoteServerUpdaterSnapshot>(environmentId, 'updater.check', options),
+    download: (environmentId) =>
+      callUpdater<RemoteServerUpdaterSnapshot>(environmentId, 'updater.download'),
+    install: (environmentId, options) => callUpdater(environmentId, 'updater.install', options),
+    wait: (milliseconds) => new Promise((resolve) => window.setTimeout(resolve, milliseconds)),
+    describeError: remoteServerUpdateErrorMessage
+  }
 }
 
-const transport: RemoteServerUpdateTransport = {
-  getRuntimeStatus: (environmentId, timeoutMs, options) =>
-    window.api.runtimeEnvironments
-      .getStatus({ selector: environmentId, timeoutMs, ...options })
-      .then((response) => unwrapRuntimeRpcResult<RuntimeStatus>(response)),
-  getUpdaterStatus: (environmentId, timeoutMs) =>
-    callRemoteUpdater<RemoteServerUpdaterSnapshot>(
-      environmentId,
-      'updater.getStatus',
-      undefined,
-      timeoutMs
-    ),
-  check: (environmentId, options) =>
-    callRemoteUpdater<RemoteServerUpdaterSnapshot>(environmentId, 'updater.check', options),
-  download: (environmentId) =>
-    callRemoteUpdater<RemoteServerUpdaterSnapshot>(environmentId, 'updater.download'),
-  install: (environmentId, options) => callRemoteUpdater(environmentId, 'updater.install', options),
-  wait: (milliseconds) => new Promise((resolve) => window.setTimeout(resolve, milliseconds)),
-  describeError: remoteServerUpdateErrorMessage
-}
+const transport = createTransport()
 
 export type RemoteServerUpdateCheck = {
   revision: number
@@ -197,11 +209,21 @@ export const createRemoteServerUpdatesSlice: StateCreator<
     const entries = [...state.remoteServerUpdates.values()].filter(
       (entry) =>
         (entry.phase === 'available' || entry.phase === 'failed') &&
-        (selected.size === 0 || selected.has(entry.environmentId))
+        (selected.size === 0 || selected.has(entry.environmentId)) &&
+        !isRuntimeHostPairingRefused(state.runtimeStatusByEnvironmentId.get(entry.environmentId))
     )
     if (entries.length === 0) {
       return
     }
+    const pairingOf = (environmentId: string): number | undefined => {
+      const environment = get().runtimeEnvironments.find((item) => item.id === environmentId)
+      return environment && (environment.pairingRevision ?? environment.createdAt)
+    }
+    const pairings = new Map(
+      entries.map((entry) => [entry.environmentId, pairingOf(entry.environmentId)])
+    )
+    const batchTransport = createTransport(pairings)
+    let superseded = false
     set((state) => {
       const next = new Map(state.remoteServerUpdates)
       for (const entry of entries) {
@@ -216,8 +238,13 @@ export const createRemoteServerUpdatesSlice: StateCreator<
         async (entry) => {
           await runRemoteServerUpdate(
             entry,
-            transport,
+            batchTransport,
             (progress) => {
+              // Removed or re-paired mid-update: this run no longer describes the listed server.
+              if (pairingOf(entry.environmentId) !== pairings.get(entry.environmentId)) {
+                superseded = true
+                return
+              }
               set((state) => {
                 const next = new Map(state.remoteServerUpdates)
                 next.set(entry.environmentId, progress)
@@ -230,6 +257,11 @@ export const createRemoteServerUpdatesSlice: StateCreator<
       )
     } finally {
       set({ remoteServerUpdatesRunning: false, remoteServerUpdatesLastCheckedAt: Date.now() })
+      if (superseded) {
+        void get()
+          .refreshRemoteServerUpdates()
+          .catch(() => {})
+      }
     }
   }
 })

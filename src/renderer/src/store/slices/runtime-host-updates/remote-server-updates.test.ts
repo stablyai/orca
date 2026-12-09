@@ -38,7 +38,7 @@ function setup() {
       updater: { getVersion: async () => '1.4.276' }
     }
   })
-  return { state: store.getState, call, list }
+  return { store, state: store.getState, call, list }
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -147,4 +147,54 @@ it('keeps a stable recovery target on its original track after both re-checks fa
       params: { includePrerelease: false, includePerfPrerelease: false }
     })
   )
+})
+
+it('does not start an update on a server that has revoked this pairing', async () => {
+  const { store, state, call } = setup()
+  const check = await state().refreshRemoteServerUpdates()
+  store.setState({
+    runtimeStatusByEnvironmentId: new Map([
+      [
+        HOST,
+        {
+          status: null,
+          checkedAt: 0,
+          snapshot: {
+            environmentId: HOST,
+            pairingRevision: 1,
+            sequence: 1,
+            checkedAt: 0,
+            status: null,
+            verification: 'blocked',
+            blockedReason: 'access-revoked',
+            transport: 'ready'
+          }
+        }
+      ]
+    ])
+  })
+
+  await state().startRemoteServerUpdates([HOST], check)
+  expect(call).not.toHaveBeenCalled()
+  expect(state().remoteServerUpdates.get(HOST)?.phase).toBe('available')
+})
+
+it('stops recording an update whose server was re-paired, then checks the new pairing', async () => {
+  const { store, state, call } = setup()
+  const paired = (pairingRevision: number) => [
+    publicRuntimeEnvironment({ id: HOST, pairingRevision })
+  ]
+  store.setState({ runtimeEnvironments: paired(1) })
+  const check = await state().refreshRemoteServerUpdates()
+  call.mockImplementationOnce(async () => {
+    store.setState({ runtimeEnvironments: paired(2) })
+    throw new Error('Fixture pairing changed')
+  })
+
+  await state().startRemoteServerUpdates([HOST], check)
+  expect(call).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ method: 'updater.check', expectedEnvironmentPairingRevision: 1 })
+  )
+  // The old run's failure is never recorded; the follow-up check describes the new pairing.
+  await vi.waitFor(() => expect(state().remoteServerUpdates.get(HOST)?.phase).toBe('available'))
 })
