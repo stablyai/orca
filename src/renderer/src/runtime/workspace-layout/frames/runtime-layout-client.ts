@@ -4,6 +4,7 @@ import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc
 import {
   isKnownWorkspaceLayoutFrameType,
   readWorkspaceLayoutFramePosition,
+  readWorkspaceLayoutFrameSourcePosition,
   readWorkspaceLayoutStreamFrame,
   type WorkspaceLayoutChangeFrame,
   type WorkspaceLayoutStreamFrame
@@ -36,7 +37,7 @@ const RESYNC_BUDGET = 3
  */
 export function subscribeRuntimeLayout(
   target: RuntimeClientTarget,
-  params: { workspaces?: 'all' | string[] },
+  params: { workspaces?: 'all' | string[]; environmentId?: string },
   onFrame: (frame: WorkspaceLayoutChangeFrame) => void,
   onStatus: (status: RuntimeLayoutStreamStatus) => void,
   /** Each frame's stream position, a skipped frame's too: a reply may name any frame. A frame
@@ -113,10 +114,11 @@ export function subscribeRuntimeLayout(
     if (streamGeneration !== generation) {
       return
     }
-    if (import.meta.env.MODE === 'e2e' && target.kind === 'local') {
+    if (import.meta.env.MODE === 'e2e' && target.kind === 'local' && !params.environmentId) {
       exposeLocalLayoutStreamE2EEnd(value)
     }
     const seq = readWorkspaceLayoutFramePosition(value)
+    const sourceSeq = readWorkspaceLayoutFrameSourcePosition(value)
     try {
       const frame = readWorkspaceLayoutStreamFrame(value)
       // A newer host's frame type is skipped; a malformed frame of a known type lost a change.
@@ -132,8 +134,9 @@ export function subscribeRuntimeLayout(
         lastSeq = seq
       }
     } finally {
-      if (seq !== undefined && streamGeneration === generation) {
-        onPosition?.(seq)
+      const position = sourceSeq ?? seq
+      if (position !== undefined && streamGeneration === generation) {
+        onPosition?.(position)
       }
     }
   }

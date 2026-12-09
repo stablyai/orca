@@ -51,6 +51,59 @@ export const WORKSPACE_LAYOUT_METHODS = [
         emitFrame(readsGitGraph(clientCapabilities) ? frame : project(frame))
       const keys = params?.workspaces
       const wanted = (key: string) => !Array.isArray(keys) || keys.includes(key)
+      const remoteEnvId = params?.environmentId
+      if (remoteEnvId !== undefined) {
+        if (windowKey === undefined || connectionId !== undefined) {
+          throw new Error('forbidden')
+        }
+        const remote = runtime.remoteServerLayouts
+        if (!remote) {
+          emit({ type: 'end' })
+          return
+        }
+        await new Promise<void>((resolve) => {
+          const subscriptionId = `layout-remote-${++layoutSubscriptionSeq}`
+          const cleanupKey = layoutCleanupKey(connectionId, subscriptionId)
+          const release = (): void => runtime.cleanupSubscription(cleanupKey)
+          let ended = false
+          const forward = (frame: WorkspaceLayoutStreamFrame): void => {
+            if (frame.type === 'end') {
+              ended = true
+              release()
+              return
+            }
+            emit(frame)
+          }
+          const sub = remote.subscribeForWindow({
+            environmentId: remoteEnvId,
+            subscriptionId,
+            windowKey,
+            wanted,
+            emit: forward
+          })
+          if (ended) {
+            sub.unsubscribe()
+            emit({ type: 'end' })
+            resolve()
+            return
+          }
+          runtime.registerSubscriptionCleanup(
+            cleanupKey,
+            () => {
+              sub.unsubscribe()
+              signal?.removeEventListener('abort', release)
+              emit({ type: 'end' })
+              resolve()
+            },
+            connectionId
+          )
+          signal?.addEventListener('abort', release, { once: true })
+          if (signal?.aborted) {
+            release()
+          }
+        })
+        return
+      }
       // A workspace teammate's frames carry only the agent's workspaces, its home per person.
       const teammate = await openTeammateLayoutStream(context)
       await new Promise<void>((resolve) => {

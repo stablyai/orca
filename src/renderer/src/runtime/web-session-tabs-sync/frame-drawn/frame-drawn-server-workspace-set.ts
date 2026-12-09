@@ -3,6 +3,8 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layou
 
 // Why one source per workspace: frames and the mirror writing the same tree would fight.
 const frameDrawnWorktreeIdsByEnvironment = new Map<string, ReadonlySet<string>>()
+/** Pure-client servers block legacy mirroring for every workspace (including those owned by other windows) except ones still awaiting handover. */
+const pureClientUnadmittedByEnvironment = new Map<string, ReadonlySet<string>>()
 
 /** Replace this environment’s frame-drawn set; leaving workspaces retain frames until resyncMirroredServerWorkspace replaces them. */
 export function setFrameDrawnServerWorkspaces(
@@ -16,6 +18,18 @@ export function setFrameDrawnServerWorkspaces(
   frameDrawnWorktreeIdsByEnvironment.set(environmentId, new Set(worktreeIds))
 }
 
+/** Mark a server as pure-client (blocking legacy mirror writes for all workspaces except `unadmitted`), or clear on downgrade/removal. */
+export function setPureClientServerEnvironment(
+  environmentId: string,
+  unadmitted: ReadonlySet<string> | null
+): void {
+  if (unadmitted === null) {
+    pureClientUnadmittedByEnvironment.delete(environmentId)
+    return
+  }
+  pureClientUnadmittedByEnvironment.set(environmentId, new Set(unadmitted))
+}
+
 export function frameDrawnServerWorkspaceIds(
   environmentId: string
 ): ReadonlySet<string> | undefined {
@@ -23,6 +37,10 @@ export function frameDrawnServerWorkspaceIds(
 }
 
 export function isFrameDrawnServerWorkspace(environmentId: string, worktreeId: string): boolean {
+  const unadmitted = pureClientUnadmittedByEnvironment.get(environmentId)
+  if (unadmitted !== undefined) {
+    return !unadmitted.has(worktreeId)
+  }
   return frameDrawnWorktreeIdsByEnvironment.get(environmentId)?.has(worktreeId) ?? false
 }
 

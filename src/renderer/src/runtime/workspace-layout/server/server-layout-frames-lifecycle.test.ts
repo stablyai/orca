@@ -12,7 +12,8 @@ import type {
 } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   isFrameDrawnServerWorkspace,
-  setFrameDrawnServerWorkspaces
+  setFrameDrawnServerWorkspaces,
+  setPureClientServerEnvironment
 } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import {
   indexMirroredTerminalSurfaces,
@@ -102,12 +103,14 @@ describe('paired server layout frames lifecycle (C3/C4 edge cases)', () => {
     mocks.rpcCalls.length = 0
     mocks.resyncCalls.length = 0
     setFrameDrawnServerWorkspaces(ENV, new Set())
+    setPureClientServerEnvironment(ENV, null)
     resetMirroredTerminalHandlesForTests()
   })
 
   afterEach(() => {
     harness.uninstallAll()
     setFrameDrawnServerWorkspaces(ENV, new Set())
+    setPureClientServerEnvironment(ENV, null)
     resetMirroredTerminalHandlesForTests()
     vi.unstubAllGlobals()
   })
@@ -463,5 +466,65 @@ describe('paired server layout frames lifecycle (C3/C4 edge cases)', () => {
       frameApplyMs,
       `single-workspace frame apply at 200 workspaces took ${frameApplyMs.toFixed(1)}ms`
     ).toBeLessThan(100)
+  })
+
+  it('uses desktop-main fanout, frame terminalHandles, viewId reports, no handBack on transient disconnect, and clean fallback on capability drop for layout.remoteClient.v1 servers', async () => {
+    const store = harness.mirroredStore()
+    harness.setServers(store, [{ ...CAPABLE, remoteClient: true }])
+    harness.install(store)
+
+    const stream = mocks.streams!.openTo(ENV)
+    expect(stream.target).toEqual({ kind: 'local' })
+    expect(stream.params).toEqual({ environmentId: ENV })
+
+    const sender = mainLayoutFrameSender()
+    const withHandle = serverLayout([
+      {
+        ...serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1'),
+        terminal: {
+          root: { type: 'leaf', leafId: LEAF_ID },
+          panes: [{ leafId: LEAF_ID, ptyId: 'server-pty-1', terminalHandle: 'frame-handle-1' }]
+        }
+      }
+    ])
+    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: withHandle }, 1))
+    await settle()
+
+    const webTabId = toWebTerminalSurfaceTabId('host-tab-1')
+    expect(isFrameDrawnServerWorkspace(ENV, WT)).toBe(true)
+    expect(store.getState().terminalLayoutsByTabId[webTabId]?.ptyIdsByLeafId).toEqual({
+      [LEAF_ID]: toRemoteRuntimePtyId('frame-handle-1', ENV)
+    })
+
+    // layout.reportView includes viewId (default 'main') and liveViewIds on refresh.
+    const viewCalls = mocks.rpcCalls.filter((call) => call.method === 'layout.reportView')
+    expect(viewCalls.length).toBeGreaterThan(0)
+    expect(viewCalls[0]?.params).toMatchObject({
+      viewId: 'main',
+      refresh: true,
+      liveViewIds: ['main']
+    })
+
+    // Transient disconnect does NOT call handBack() or resyncMirroredServerWorkspace.
+    stream.onStatus({ state: 'lost' })
+    await settle()
+    expect(mocks.resyncCalls).toEqual([])
+    expect(isFrameDrawnServerWorkspace(ENV, WT)).toBe(true)
+
+    // Server downgrade (drops capabilities) closes stream, sends closed: true view cleanup, and returns to mirror.
+    harness.setServers(store, [{ ...CAPABLE, capable: false, remoteClient: false }])
+    await settle()
+    expect(mocks.resyncCalls).toEqual([{ environmentId: ENV, worktreeId: WT }])
+    expect(isFrameDrawnServerWorkspace(ENV, WT)).toBe(false)
+    expect(
+      mocks.rpcCalls.some(
+        (call) =>
+          call.method === 'layout.reportView' &&
+          typeof call.params === 'object' &&
+          call.params !== null &&
+          'closed' in call.params &&
+          call.params.closed === true
+      )
+    ).toBe(true)
   })
 })

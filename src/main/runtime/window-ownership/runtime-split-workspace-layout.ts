@@ -11,7 +11,11 @@ import type {
   UntitledTab
 } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import type { LoadedWorkspaceLayoutRead } from '../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import { getWorktreeIdFromHostIdentity } from '../../../shared/worktree/host-qualified-identity'
+import {
+  getExecutionHostIdFromWorktreeHostIdentity,
+  getWorktreeIdFromHostIdentity
+} from '../../../shared/worktree/host-qualified-identity'
+import type { RemoteSplitWorkspaceLayouts } from '../workspace-layout/remote-server-layout-client'
 import { startSpan } from '../../observability/tracer'
 import {
   currentWindowWriteAttribution,
@@ -31,6 +35,7 @@ export type SplitWorkspaceLayoutDeps = {
   readonly ownership: WindowOwnershipService
   readonly sessionHostOf: (workspaceKey: string) => WorkspaceSessionPartitionId | null
   readonly readPartition: (hostId: WorkspaceSessionPartitionId) => LoadedWorkspaceLayoutRead | null
+  readonly remoteLayouts?: () => RemoteSplitWorkspaceLayouts | null
   readonly resolveWorkspace: (workspaceKey: string) => WorkspaceIdentity
   readonly apply: (
     command: WindowLayoutCommand,
@@ -54,13 +59,29 @@ export function splitWorkspaceLayoutPort(
     const hostId = deps.sessionHostOf(getWorktreeIdFromHostIdentity(ws))
     return hostId ? deps.readPartition(hostId) : null
   }
+  const pureRemoteOf = (ws: WorkspaceIdentity): RemoteSplitWorkspaceLayouts | null => {
+    const remote = deps.remoteLayouts?.() ?? null
+    const hostId = remote ? getExecutionHostIdFromWorktreeHostIdentity(ws) : null
+    return remote && hostId && remote.isPureClientHost(hostId) ? remote : null
+  }
   return {
-    readWorkspace: (ws) => partitionOf(ws)?.layout.workspaces[getWorktreeIdFromHostIdentity(ws)],
-    hasLayoutPartition: (ws) => partitionOf(ws) != null,
+    readWorkspace: (ws) =>
+      pureRemoteOf(ws)?.readWorkspace(ws) ??
+      partitionOf(ws)?.layout.workspaces[getWorktreeIdFromHostIdentity(ws)],
+    hasLayoutPartition: (ws) => {
+      const remote = pureRemoteOf(ws)
+      return remote ? remote.hasLayoutPartition(ws) : partitionOf(ws) != null
+    },
     activeTabOfGroup: (ws, groupId) =>
-      partitionOf(ws)?.desktopView.groups[getWorktreeIdFromHostIdentity(ws)]?.[groupId]
-        ?.activeTabId,
+      pureRemoteOf(ws)
+        ? undefined
+        : partitionOf(ws)?.desktopView.groups[getWorktreeIdFromHostIdentity(ws)]?.[groupId]
+            ?.activeTabId,
     tabLabel: (ws, tabId) => {
+      const remote = pureRemoteOf(ws)
+      if (remote) {
+        return remote.tabLabel(ws, tabId)
+      }
       const workspaceKey = getWorktreeIdFromHostIdentity(ws)
       const partition = partitionOf(ws)
       const tab = partition?.layout.workspaces[workspaceKey]?.tabs.find(
@@ -72,9 +93,15 @@ export function splitWorkspaceLayoutPort(
         null
       )
     },
-    readWorkspaceTabOverview: (ws) => buildWorkspaceTabOverview(ws, partitionOf(ws)),
-    applyInCommit: (_ws, command, commit, visibility) =>
-      deps.apply(command, { onApplied: commit, ...(visibility ? { visibility } : {}) })
+    readWorkspaceTabOverview: (ws) =>
+      pureRemoteOf(ws)?.readWorkspaceTabOverview(ws) ??
+      buildWorkspaceTabOverview(ws, partitionOf(ws)),
+    applyInCommit: (ws, command, commit, visibility) => {
+      const remote = pureRemoteOf(ws)
+      return remote
+        ? remote.applyInCommit(ws, command, commit)
+        : deps.apply(command, { onApplied: commit, ...(visibility ? { visibility } : {}) })
+    }
   }
 }
 

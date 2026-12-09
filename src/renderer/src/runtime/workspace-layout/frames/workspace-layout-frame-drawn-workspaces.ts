@@ -8,7 +8,7 @@ import {
   subscribeWindowOwnershipSnapshot,
   workspaceRefForRenderer
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   type WindowOwnershipSnapshot
@@ -34,10 +34,11 @@ export function resetOwnershipArrivedWorkspacesForTests(): void {
   ownershipArrivedKeys.clear()
 }
 
-function diffOwnershipArrivals(
+export function diffWindowOwnershipArrivals(
   previous: WindowOwnershipSnapshot,
   next: WindowOwnershipSnapshot,
-  thisKey: string
+  thisKey: string,
+  hostFilter?: (hostId: ExecutionHostId) => boolean
 ): { readonly arrived: string[]; readonly departed: string[] } {
   const arrived: string[] = []
   const departed: string[] = []
@@ -52,7 +53,7 @@ function diffOwnershipArrivals(
       continue
     }
     const ref = workspaceRefForRenderer(wsIdentity)
-    if (ref.hostId !== LOCAL_EXECUTION_HOST_ID) {
+    if (hostFilter && !hostFilter(ref.hostId)) {
       continue
     }
     if (nextOwner === thisKey) {
@@ -115,7 +116,7 @@ export function onWorkspaceStartsDrawing(
     if (nextSnapshot === prevSnapshot) {
       return
     }
-    const { arrived, departed } = diffOwnershipArrivals(
+    const { arrived, departed } = diffWindowOwnershipArrivals(
       prevSnapshot,
       nextSnapshot,
       currentWindowKey()

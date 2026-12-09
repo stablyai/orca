@@ -227,4 +227,48 @@ describe('server layout apply routing: clearEditorFileUntitled', () => {
       }
     ])
   })
+
+  it('consumes PublishedPane.terminalHandle directly and skips handle-wait polling for layout.remoteClient.v1 frames', () => {
+    const handleLookup = vi.fn(() => 'should-not-be-called')
+    const translator = createServerLayoutFrameTranslator(ENV, () => handleLookup, Date.now, {
+      usesFrameHandles: true
+    })
+    const withHandle = serverLayout([
+      {
+        ...serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1'),
+        terminal: {
+          root: { type: 'leaf', leafId: LEAF_ID },
+          panes: [{ leafId: LEAF_ID, ptyId: 'server-pty-1', terminalHandle: 'live-handle-1' }]
+        }
+      }
+    ])
+    const snap = translator.translate({
+      type: 'snapshot',
+      workspaces: [{ key: WT, layout: withHandle }],
+      seq: 1,
+      epoch: 'ep-remote'
+    })
+    expect(snap.type).toBe('snapshot')
+    if (snap.type === 'snapshot') {
+      expect(desktopPanes(snap.workspaces[0]?.layout)).toEqual([
+        { leafId: LEAF_ID, ptyId: toRemoteRuntimePtyId('live-handle-1', ENV) }
+      ])
+    }
+    expect(handleLookup).not.toHaveBeenCalled()
+    expect(translator.handleWaitDeadline()).toBeNull()
+
+    // Dead persisted ptyId without terminalHandle or status draws unbound immediately (no 5s wait).
+    const rebootDead = serverLayout([serverTerminalTab('host-tab-1', LEAF_ID, 'pty-dead')])
+    const snapDead = translator.translate({
+      type: 'snapshot',
+      workspaces: [{ key: WT, layout: rebootDead }],
+      seq: 2,
+      epoch: 'ep-remote-2'
+    })
+    expect(snapDead.type).toBe('snapshot')
+    if (snapDead.type === 'snapshot') {
+      expect(desktopPanes(snapDead.workspaces[0]?.layout)).toEqual([{ leafId: LEAF_ID }])
+    }
+    expect(translator.handleWaitDeadline()).toBeNull()
+  })
 })

@@ -18,6 +18,7 @@ import {
 } from '../../../shared/workspace/identity/workspace-scope'
 import { botsRootFolder, isBotsProjectGroup } from '../../bots/bot-home'
 import { onTeamFeatureBlockChanged } from '../../orca-profiles/cloud-auth/active-team-capabilities'
+import { savedWorkspaceMembershipState } from '../../persistence/profile-save-domains'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 
 export type CatalogBotGroupRef = {
@@ -242,5 +243,61 @@ export function prunePendingWorktreesFromScan(
     ) {
       pending.delete(identity)
     }
+  }
+}
+
+export function watchFallbackOwnershipRows(params: {
+  readonly listResolvedWorktrees: () => Promise<unknown>
+  readonly hasResolvedWorktrees: () => boolean
+  readonly onRefreshed: () => void
+  readonly onScheduleReconcile: () => void
+  readonly onClientEvent: (
+    listener: (event: RuntimeClientEvent) => void,
+    options?: { consumesTerminalSideEffects?: boolean }
+  ) => () => void
+  readonly store: RuntimeStore | null
+}): () => void {
+  let refreshInFlight = false
+  let refreshQueued = false
+  const refreshFallbackRows = (): void => {
+    if (refreshInFlight) {
+      refreshQueued = true
+      return
+    }
+    refreshInFlight = true
+    void params
+      .listResolvedWorktrees()
+      .then(() => {
+        params.onRefreshed()
+        params.onScheduleReconcile()
+      })
+      .catch(() => {})
+      .finally(() => {
+        refreshInFlight = false
+        if (refreshQueued) {
+          refreshQueued = false
+          refreshFallbackRows()
+        }
+      })
+  }
+  const unsubEvents = params.onClientEvent(
+    (event) => {
+      if (event.type === 'worktreesChanged' || event.type === 'reposChanged') {
+        refreshFallbackRows()
+      }
+    },
+    { consumesTerminalSideEffects: false }
+  )
+  const unsubStore = params.store?.onStateWritten?.((domains, options) => {
+    if (savedWorkspaceMembershipState(domains, options)) {
+      params.onScheduleReconcile()
+    }
+  })
+  if (!params.hasResolvedWorktrees()) {
+    refreshFallbackRows()
+  }
+  return () => {
+    unsubEvents()
+    unsubStore?.()
   }
 }
