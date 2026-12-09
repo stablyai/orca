@@ -2,8 +2,13 @@ import { constants, closeSync, fstatSync, openSync, readFileSync, readSync } fro
 import { createConnection } from 'node:net'
 import process from 'node:process'
 import { ORCAD_STOP_REQUESTS_CAPABILITY } from '../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+import {
+  ORCAD_STDIO_BRIDGE_READY,
+  ORCAD_STDIO_BRIDGE_REFUSED
+} from '../managed-server/lifecycle/orcad-stdio-bridge-script'
 
 const OWNER_RECORD_MAX_BYTES = 64 * 1024
+const HALF_CLOSE_GRACE_MS = 30_000
 const LINUX_MACHINE_ID_PATH = '/etc/machine-id'
 const LINUX_BOOT_ID_PATH = '/proc/sys/kernel/random/boot_id'
 
@@ -15,26 +20,32 @@ export function runOrcadInternalStdioBridge(portArg: string | undefined): void {
     process.exit(1)
   }
   const out = process.stdout
-  const socket = createConnection({ host: '127.0.0.1', port })
-  const close = () => {
-    socket.destroy()
-    process.exit(0)
-  }
+  const exitClean = () => out.write('', () => process.exit(0))
+  out.on('error', () => process.exit(0))
+  let connected = false
+  const socket = createConnection({ host: '127.0.0.1', port, noDelay: true })
   socket.on('error', (error: NodeJS.ErrnoException) => {
-    if (error.code === 'ECONNREFUSED') {
-      out.write('ORCA_STDIO_BRIDGE_REFUSED\n', () => process.exit(1))
-    } else {
-      process.stderr.write(`${error.message}\n`)
-      process.exit(1)
+    if (!connected) {
+      out.write(`${ORCAD_STDIO_BRIDGE_REFUSED} ${String(error.code || 'ERROR')}\n`, () =>
+        process.exit(0)
+      )
+    }
+  })
+  socket.on('close', () => {
+    if (connected) {
+      exitClean()
     }
   })
   socket.on('connect', () => {
-    out.write('ORCA_STDIO_BRIDGE_READY\n')
-    process.stdin.pipe(socket)
-    socket.pipe(out)
-    socket.on('close', close)
-    process.stdin.on('end', () => socket.end())
-    out.on('error', close)
+    connected = true
+    out.write(`${ORCAD_STDIO_BRIDGE_READY}\n`)
+    const input = process.stdin
+    input.on('end', () => {
+      socket.end()
+      setTimeout(() => socket.destroy(), HALF_CLOSE_GRACE_MS).unref()
+    })
+    input.pipe(socket, { end: false })
+    socket.pipe(out, { end: false })
   })
 }
 
@@ -62,7 +73,13 @@ export function runOrcadInternalReadReadinessPid(readinessPath: string | undefin
 
 /** Mirrors `buildPosixOwnerAdmissionProbeScript` without `BUN_BE_BUN=1`. */
 export function runOrcadInternalOwnerAdmission(ownersJson: string | undefined): void {
-  const owners = JSON.parse(ownersJson ?? '[]') as { name: string; path: string }[]
+  let owners: { name: string; path: string }[]
+  try {
+    owners = JSON.parse(ownersJson ?? '[]') as { name: string; path: string }[]
+  } catch {
+    process.stdout.write('UNVERIFIABLE owner-list\n', () => process.exit(0))
+    return
+  }
   const invalid = (owner: { name: string }) => `UNVERIFIABLE ${owner.name}`
   const readHostMachineId = (): string | null => {
     try {
@@ -176,9 +193,9 @@ export function runOrcadInternalOwnerAdmission(ownersJson: string | undefined): 
   for (const owner of owners) {
     const result = probe(owner)
     if (result) {
-      process.stdout.write(`${result}\n`)
-      process.exit(0)
+      process.stdout.write(`${result}\n`, () => process.exit(0))
+      return
     }
   }
-  process.stdout.write('CLEAR\n')
+  process.stdout.write('CLEAR\n', () => process.exit(0))
 }

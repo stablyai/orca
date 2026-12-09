@@ -173,6 +173,7 @@ export function createBackendParentIpcBridge(child: ChildProcess): {
   const emitter = new EventEmitter()
   const bridgedPorts = new Map<number, BackendNativePort>()
   let nextPortId = 1
+  let exited = false
 
   const sendEnvelope = (envelope: BackendIpcEnvelope): void => {
     if (child.connected) {
@@ -218,6 +219,7 @@ export function createBackendParentIpcBridge(child: ChildProcess): {
   child.once('spawn', () => emitter.emit('spawn'))
   child.on('error', (error: Error) => emitter.emit('error', error))
   child.once('exit', (code: number | null) => {
+    exited = true
     closeAllPorts()
     emitter.emit('exit', code ?? 1)
   })
@@ -233,6 +235,16 @@ export function createBackendParentIpcBridge(child: ChildProcess): {
       return child.stderr
     },
     postMessage(message: unknown, transfer: BackendNativePort[] = []): void {
+      if (exited || !child.connected) {
+        for (const port of transfer) {
+          try {
+            port.close()
+          } catch {
+            // Best-effort cleanup for ports handed to an already-exited child.
+          }
+        }
+        return
+      }
       const portIds: number[] = []
       for (const port of transfer) {
         const portId = nextPortId++
@@ -246,9 +258,12 @@ export function createBackendParentIpcBridge(child: ChildProcess): {
             sendEnvelope({ __orcaBackendIpc: 'port-close', portId })
           }
         })
+      }
+      // Send the parent envelope before starting transferred ports so the child creates them first.
+      sendEnvelope({ __orcaBackendIpc: 'parent', data: message, portIds })
+      for (const port of transfer) {
         port.start()
       }
-      sendEnvelope({ __orcaBackendIpc: 'parent', data: message, portIds })
     },
     kill(): boolean {
       return child.kill()

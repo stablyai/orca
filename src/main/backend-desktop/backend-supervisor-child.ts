@@ -4,6 +4,7 @@ import { MessageChannelMain, utilityProcess, type UtilityProcess } from 'electro
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
 import { resolveDesktopBunAotRuntimePath } from '../../shared/runtime/desktop-bun-aot-runtime'
+import { deleteEnvKeys } from '../../shared/runtime/install-sibling-require'
 import { buildOrcaInternalChildArgs } from '../../shared/runtime/orcad-internal-child'
 import { createBackendParentIpcBridge } from '../backend/backend-ipc-port'
 import {
@@ -62,7 +63,11 @@ export function spawnBackendChild(args: {
         spawn(desktopAotRuntime, buildOrcaInternalChildArgs('backend-entry'), {
           cwd: dirname(desktopAotRuntime),
           stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-          env: { ...process.env, ...withInheritedWorkerCompileCacheEnv().env },
+          env: (() => {
+            const env = { ...process.env, ...withInheritedWorkerCompileCacheEnv().env }
+            deleteEnvKeys(env, ['BUN_OPTIONS', 'BUN_BE_BUN'])
+            return env
+          })(),
           ...(process.platform === 'win32' ? { windowsHide: true } : {})
         })
       ) as unknown as UtilityProcess)

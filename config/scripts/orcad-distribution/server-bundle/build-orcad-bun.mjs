@@ -75,7 +75,8 @@ const rawTarget = argValue('--target') ?? process.env.ORCAD_BUN_TARGET ?? null
 const bunTarget = rawTarget ? (SERVER_TARGET_TO_BUN_TARGET[rawTarget] ?? rawTarget) : null
 const bunExecutable = process.env.ORCAD_BUN_EXECUTABLE || 'bun'
 const explicitDisableAot = argv.includes('--no-aot') || process.env.ORCAD_BUN_AOT === '0'
-const explicitEnableAot = argv.includes('--aot') || process.env.ORCAD_BUN_AOT === '1'
+const explicitEnableAot =
+  !explicitDisableAot && (argv.includes('--aot') || process.env.ORCAD_BUN_AOT === '1')
 const enableTrim = argv.includes('--trim') || process.env.ORCAD_BUN_TRIM === '1'
 const keepFunctionSource = argv.includes('--keep-function-source')
 const outDir = resolve(
@@ -250,9 +251,7 @@ if (!isWindowsTarget) {
 verifyNativeBinaryFormat(orcadBinPath, targetPlatform, targetArch, formatOptions)
 const buildHash = createHash('sha256').update(readFileSync(orcadBinPath)).digest('hex').slice(0, 16)
 writeFileSync(join(outDir, '.build-hash'), `${buildHash}\n`)
-if (enableAot) {
-  writeFileSync(join(outDir, '.aot'), '1\n')
-}
+writeFileSync(join(outDir, '.aot'), enableAot ? '1\n' : '0\n')
 
 // 2. Stage sibling Rust & native helper binaries into `bin/`.
 for (const [crateName, binName, required] of [

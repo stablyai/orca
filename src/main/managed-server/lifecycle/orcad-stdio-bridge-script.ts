@@ -77,7 +77,7 @@ export function orcadPosixStdioBridgeCommand(port: number): string {
     `for runtime in ${standaloneSlots}`,
     `${machineStandaloneSlots}; do`,
     `if [ -x "$runtime" ] && "$runtime" --version >/dev/null 2>&1; then`,
-    `if [ -f "$(dirname "$runtime")/.aot" ]; then`,
+    `if [ -f "$(dirname "$runtime")/.aot" ] && [ "$(cat "$(dirname "$runtime")/.aot" 2>/dev/null)" = "1" ]; then`,
     `exec "$runtime" --orca-internal-child stdio-bridge ${String(port)};`,
     `elif BUN_BE_BUN=1 "$runtime" --config=/dev/null --no-env-file -e 0 >/dev/null 2>&1; then`,
     `exec env BUN_BE_BUN=1 "$runtime" --config=/dev/null --no-env-file -e ${quotePosixShell(script)} ${String(port)}; fi; fi;`,
