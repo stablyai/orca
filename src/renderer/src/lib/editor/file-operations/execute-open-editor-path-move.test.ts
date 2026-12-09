@@ -156,9 +156,7 @@ describe('Reopen Closed Tab after an explorer rename', () => {
         { filePath, relativePath: 'docs/a.md', worktreeId, language: 'markdown', mode: 'edit' },
         { suppressActiveRuntimeFallback: true }
       )
-      store.openDiff(worktreeId, filePath, 'docs/a.md', 'markdown', diffSource === 'staged', {
-        suppressActiveRuntimeFallback: true
-      })
+      store.openDiff(worktreeId, filePath, 'docs/a.md', 'markdown', diffSource === 'staged')
       await main.settle()
       const diffId = useAppStore.getState().openFiles.find((f) => f.mode === 'diff')!.id
       useAppStore.getState().closeFile(diffId)
