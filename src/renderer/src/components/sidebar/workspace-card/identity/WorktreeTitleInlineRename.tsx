@@ -65,6 +65,8 @@ export function WorktreeTitleInlineRename({
 }: WorktreeTitleInlineRenameProps): React.JSX.Element {
   const t = useTranslate()
   const editingRef = useRef(false)
+  // Set while editing and kept only for an Enter/Escape close; cleared once the title remounts.
+  const focusBeforeEditingRef = useRef<Element | null>(null)
   const titleResizeObserverRef = useRef<ResizeObserver | null>(null)
   const removeTitleResizeListenerRef = useRef<(() => void) | null>(null)
   const [editing, setEditing] = useState(false)
@@ -77,6 +79,14 @@ export function WorktreeTitleInlineRename({
 
   const handleRootRef = useCallback(
     (node: HTMLSpanElement | null): void => {
+      const previousFocus = focusBeforeEditingRef.current
+      if (node && previousFocus) {
+        focusBeforeEditingRef.current = null
+        // Skip when focus already moved on, e.g. a click during an async save.
+        if (previousFocus instanceof HTMLElement && document.activeElement === document.body) {
+          previousFocus.focus({ preventScroll: true })
+        }
+      }
       titleResizeObserverRef.current?.disconnect()
       titleResizeObserverRef.current = null
       removeTitleResizeListenerRef.current?.()
@@ -125,12 +135,19 @@ export function WorktreeTitleInlineRename({
   )
 
   const openRenameEditor = useCallback(() => {
+    focusBeforeEditingRef.current = document.activeElement
     setEditingMode(true)
   }, [setEditingMode])
 
-  const closeRenameEditor = useCallback(() => {
-    setEditingMode(false)
-  }, [setEditingMode])
+  const closeRenameEditor = useCallback(
+    (restoreFocus: boolean) => {
+      if (!restoreFocus) {
+        focusBeforeEditingRef.current = null
+      }
+      setEditingMode(false)
+    },
+    [setEditingMode]
+  )
 
   // Always consume shortcut requests, including disabled/already-editing states, so parent triggers cannot linger.
   useEffect(() => {
