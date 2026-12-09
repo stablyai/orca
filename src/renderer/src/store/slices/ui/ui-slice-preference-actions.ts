@@ -10,6 +10,10 @@ import {
   normalizeAgentActivityDisplayMode
 } from '../../../../../shared/agent-status/presentation/agent-activity-display-mode'
 import { DEFAULT_SHOW_SLEEPING_WORKSPACES } from '../../../../../shared/workspace-view/sleeping-workspace-visibility'
+import {
+  DEFAULT_INACTIVE_WORKSPACE_DAYS,
+  normalizeInactiveWorkspaceDays
+} from '../../../../../shared/workspace-view/inactive-workspace-visibility'
 import { DEFAULT_STATUS_BAR_ITEMS } from '../../../../../shared/status-bar/status-bar-defaults'
 import {
   DEFAULT_WORKTREE_CARD_PROPERTIES,
@@ -114,6 +118,11 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
     setHideWorkspacesFromOtherDevices: (v) => set({ hideWorkspacesFromOtherDevices: v }),
     alwaysShowDefaultBranchWorkspace: true,
     setAlwaysShowDefaultBranchWorkspace: (v) => set({ alwaysShowDefaultBranchWorkspace: v }),
+    hideInactiveWorkspaces: false,
+    setHideInactiveWorkspaces: (v) => set({ hideInactiveWorkspaces: v }),
+    inactiveWorkspaceDays: DEFAULT_INACTIVE_WORKSPACE_DAYS,
+    setInactiveWorkspaceDays: (v) =>
+      set({ inactiveWorkspaceDays: normalizeInactiveWorkspaceDays(v) }),
     ...createUiBotPreferenceActions(set, get),
 
     explorerDisplayRootByWorktree: {},

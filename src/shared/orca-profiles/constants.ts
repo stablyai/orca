@@ -5,6 +5,7 @@ import {
   DEFAULT_SHOW_SLEEPING_WORKSPACES,
   DEFAULT_HIDE_SLEEPING_WORKSPACES
 } from '../workspace-view/sleeping-workspace-visibility'
+import { DEFAULT_INACTIVE_WORKSPACE_DAYS } from '../workspace-view/inactive-workspace-visibility'
 import { DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE } from '../agent-status/presentation/agent-activity-display-mode'
 import type { GlobalSettings } from '../settings/global-settings-types'
 import type { PersistedState } from './persisted-state-types'
@@ -149,6 +150,8 @@ export function getDefaultUIState(): PersistedUIState {
     hideDetachedHeadWorkspaces: false,
     hideWorkspacesFromOtherDevices: false,
     alwaysShowDefaultBranchWorkspace: true,
+    hideInactiveWorkspaces: false,
+    inactiveWorkspaceDays: DEFAULT_INACTIVE_WORKSPACE_DAYS,
     _explorerDisplayRootMigrated: true,
     explorerDisplayRootByWorktree: {},
     showDotfilesByWorktree: {},

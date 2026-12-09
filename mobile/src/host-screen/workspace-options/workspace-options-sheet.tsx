@@ -51,6 +51,8 @@ function workspaceOptionLabels(t: Translate): Record<WorkspaceViewOptionKey, str
       'hostScreen.workspaceOptionsSheet.exceptDefaultBranch',
       'Except default branch'
     ),
+    hideInactiveWorkspaces: t('hostScreen.workspaceOptionsSheet.showInactive', 'Inactive'),
+    inactiveWorkspaceDays: t('hostScreen.workspaceOptionsSheet.inactiveFor', 'Inactive for'),
     hideDefaultBranchWorkspace: t(
       'hostScreen.workspaceOptionsSheet.showDefaultBranch',
       'Default branch'
@@ -177,6 +179,7 @@ function WorkspaceOptionsContent({
     getShownWorkspaceViewSections({
       groupBy: state.view.groupBy,
       hideSleepingWorkspaces: state.view.filters.hideSleepingWorkspaces,
+      hideInactiveWorkspaces: state.view.filters.hideInactiveWorkspaces,
       hideWorkspacesFromOtherDevices: state.view.filters.hideWorkspacesFromOtherDevices,
       newCardStyle: state.view.newCardStyle,
       hasRemoteHosts: hosts.some((host) => parseExecutionHostId(host.id)?.kind !== 'local'),

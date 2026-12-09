@@ -42,6 +42,8 @@ export function useWorkspaceSections(args: {
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId>
   /** The stores the list spans, so a parent on another machine nests its children. */
   lineageStores?: MobileLineageStores
+  /** "Hide inactive"'s clock, so the cached plan re-ages as it ticks. */
+  inactiveWorkspaceNow?: number
 }): {
   sections: Section[]
   rawSections: Section[]
@@ -64,7 +66,8 @@ export function useWorkspaceSections(args: {
     collapsedGroups,
     workspaceStatuses,
     repoHostIdByRepoId,
-    lineageStores
+    lineageStores,
+    inactiveWorkspaceNow
   } = args
 
   const uniqueRepos = useMemo(
@@ -92,11 +95,13 @@ export function useWorkspaceSections(args: {
         undefined,
         showPinnedInGroups,
         repoHostIdByRepoId,
-        lineageStores
+        lineageStores,
+        inactiveWorkspaceNow
       ),
     [
       repoHostIdByRepoId,
       lineageStores,
+      inactiveWorkspaceNow,
       displayWorktrees,
       allHostRows,
       sortMode,

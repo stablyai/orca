@@ -14,6 +14,7 @@ import {
 import { OptionChoiceSubmenu } from './OptionChoiceSubmenu'
 import SidebarRepositoryFilterSection from './SidebarRepositoryFilterSection'
 import { WorkspaceFilterOptionRow } from './workspace-filter-option-row'
+import { InactiveWorkspaceDaysOptionItem } from './inactive-workspace-days-row'
 import {
   getSidebarHostVisibilityLabel,
   shouldShowHostScopeControls,
@@ -164,6 +165,8 @@ const OPTION_ITEMS: Record<WorkspaceViewOptionKey, ComponentType<OptionItemProps
   alwaysShowDefaultBranchWorkspace: () => (
     <WorkspaceFilterOptionRow optionKey="alwaysShowDefaultBranchWorkspace" />
   ),
+  hideInactiveWorkspaces: () => <WorkspaceFilterOptionRow optionKey="hideInactiveWorkspaces" />,
+  inactiveWorkspaceDays: InactiveWorkspaceDaysOptionItem,
   hideDefaultBranchWorkspace: () => (
     <WorkspaceFilterOptionRow optionKey="hideDefaultBranchWorkspace" />
   ),
@@ -220,6 +223,7 @@ export function WorkspaceOptionsMenuItems({
   const groupBy = useAppStore((s) => s.groupBy)
   const showSleepingWorkspaces = useAppStore((s) => s.showSleepingWorkspaces)
   const hideWorkspacesFromOtherDevices = useAppStore((s) => s.hideWorkspacesFromOtherDevices)
+  const hideInactiveWorkspaces = useAppStore((s) => s.hideInactiveWorkspaces)
   const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)
   const showCardStyle = useAppStore((s) => isWorktreeCardStyleInSettings(s.settings))
   const runtimeEnvironmentCount = useAppStore((s) => s.runtimeEnvironments.length)
@@ -228,6 +232,7 @@ export function WorkspaceOptionsMenuItems({
   const sections = getShownWorkspaceViewSections({
     groupBy,
     hideSleepingWorkspaces: !showSleepingWorkspaces,
+    hideInactiveWorkspaces,
     hideWorkspacesFromOtherDevices,
     newCardStyle,
     hasRemoteHosts: shouldShowHostScopeControls(hostOptions),

@@ -95,6 +95,10 @@ export type PersistedUIState = {
   hideWorkspacesFromOtherDevices?: boolean
   /** Keep each project's main workspace out of the "Hide sleeping" sweep. Absent means on (#8873). */
   alwaysShowDefaultBranchWorkspace?: boolean
+  /** Hide workspaces with no activity for inactiveWorkspaceDays; each project's main workspace stays. */
+  hideInactiveWorkspaces?: boolean
+  /** Days without activity before "Hide inactive" hides a workspace. Absent means 7. */
+  inactiveWorkspaceDays?: number
   /** Per-worktree Explorer dotfile visibility. Missing entries inherit the default: show. */
   _explorerDisplayRootMigrated?: boolean
   explorerDisplayRootByWorktree?: Record<string, string>

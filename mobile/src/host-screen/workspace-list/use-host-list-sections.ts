@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../src/shared/sidebar-list/feed/sidebar-inputs-switch'
 import { buildSidebarFeedRows } from '../../../../src/shared/sidebar-list/feed/sidebar-feed-rows'
+import { useInactiveFeedExtras, useInactiveWorkspaceNow } from './use-inactive-workspace-inputs'
 import type { ProjectOrderBy } from '../../../../src/shared/ui-chrome/ui-chrome-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useHostProjectCatalog } from './use-host-project-catalog'
@@ -118,6 +119,7 @@ function useLegacyHostListSections({
   const collapsedGroups = useCollapsedGroups(state)
   const rowFilters = useMemo(() => rowFiltersForView(state.view), [state.view])
   const lineageStores = useLineageStores({ hostInstallationId, state })
+  const inactiveWorkspaceNow = useInactiveWorkspaceNow(state)
   const sectionsResult = useWorkspaceSections({
     displayWorktrees,
     allHostRows,
@@ -133,7 +135,8 @@ function useLegacyHostListSections({
     collapsedGroups,
     workspaceStatuses: state.view.workspaceStatuses,
     repoHostIdByRepoId: state.repoHostIdByRepoId,
-    lineageStores
+    lineageStores,
+    inactiveWorkspaceNow
   })
   return {
     ...sectionsResult,
@@ -177,16 +180,24 @@ function useFeedHostListSections({
       }),
     [state.view, projectOrderBy, domains, hostPlatform]
   )
+  const inactiveWorkspaceNow = useInactiveWorkspaceNow(state)
+  const inactiveExtras = useInactiveFeedExtras(
+    state,
+    inactiveWorkspaceNow,
+    lastVisited,
+    displayWorktrees
+  )
   const built = useMemo(
     // The phone keeps nesting by an older server's edges without instance ids, as it always has.
     () =>
       domains
         ? buildSidebarFeedRows(domains, catalog, view, {
             ...PHONE_FEED_LINEAGE,
-            botListedWorktreeIdentities: botListedIdentities
+            botListedWorktreeIdentities: botListedIdentities,
+            ...inactiveExtras
           })
         : null,
-    [domains, catalog, view, botListedIdentities]
+    [domains, catalog, view, botListedIdentities, inactiveExtras]
   )
   // Fall back only after an unreadable feed; before the first read, wait or retain the installed feed to avoid flashing a different list shape.
   const preFeed = feed?.kind === 'reopen'
@@ -211,7 +222,8 @@ function useFeedHostListSections({
               search: state.search,
               repoHostIdByRepoId: state.repoHostIdByRepoId,
               lastVisited,
-              hiddenProjects
+              hiddenProjects,
+              inactiveWorkspaceNow
             })
           : NO_SECTIONS,
     [
@@ -223,7 +235,8 @@ function useFeedHostListSections({
       state.view,
       state.repoHostIdByRepoId,
       state.search,
-      lastVisited
+      lastVisited,
+      inactiveWorkspaceNow
     ]
   )
 

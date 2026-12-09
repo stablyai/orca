@@ -2905,7 +2905,10 @@
       "searchProjects": "Rechercher des projets",
       "searchProjectsPlaceholder": "Rechercher des projets…",
       "selectedCount": "{{count}} sur {{total}}",
-      "status": "Statut"
+      "status": "Statut",
+      "inactiveDays_one": "{{count}} jour",
+      "inactiveDays_many": "{{count}} jours",
+      "inactiveDays_other": "{{count}} jours"
     },
     "workspaceOptionsSheet": {
       "backToOptions": "Retour aux options des espaces de travail",
@@ -2933,7 +2936,9 @@
       "saving": "Enregistrement…",
       "stillSaving": "L’enregistrement continue…",
       "thisComputer": "Cet ordinateur",
-      "workspaceOptions": "Options des espaces de travail"
+      "workspaceOptions": "Options des espaces de travail",
+      "showInactive": "Inactifs",
+      "inactiveFor": "Inactif depuis"
     },
     "hostBottomBar": {
       "workspaceOptions": "Options des espaces de travail",

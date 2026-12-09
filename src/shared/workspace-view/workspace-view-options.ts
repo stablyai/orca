@@ -130,6 +130,8 @@ export const WORKSPACE_VIEW_OPTIONS = [
     section: 'filters',
     label: 'Except default branch'
   },
+  { key: 'hideInactiveWorkspaces', section: 'filters', label: 'Hide inactive' },
+  { key: 'inactiveWorkspaceDays', section: 'filters', label: 'Inactive for' },
   { key: 'hideDefaultBranchWorkspace', section: 'filters', label: 'Hide default branch' },
   {
     key: 'hideAutomationGeneratedWorkspaces',
@@ -151,6 +153,7 @@ export type WorkspaceViewOptionKey = WorkspaceViewOption['key']
 export type WorkspaceViewOptionContext = {
   groupBy: PersistedUIState['groupBy']
   hideSleepingWorkspaces: boolean
+  hideInactiveWorkspaces: boolean
   hideWorkspacesFromOtherDevices: boolean
   newCardStyle: boolean
   /** Any host besides this machine; the host picker has nothing to choose otherwise. */
@@ -172,6 +175,9 @@ const SHOWN: Record<WorkspaceViewOptionKey, (context: WorkspaceViewOptionContext
   hideSleepingWorkspaces: () => true,
   // Why: the exemption only bites while sleeping workspaces are being swept.
   alwaysShowDefaultBranchWorkspace: (context) => context.hideSleepingWorkspaces,
+  hideInactiveWorkspaces: () => true,
+  // The day count only bites while inactive workspaces are being hidden.
+  inactiveWorkspaceDays: (context) => context.hideInactiveWorkspaces,
   hideDefaultBranchWorkspace: () => true,
   hideAutomationGeneratedWorkspaces: () => true,
   hideCliCreatedWorkspaces: () => true,

@@ -56,6 +56,7 @@ import {
   withoutBotListedWorktrees
 } from '../selection/visible-worktrees'
 import { isIdleWorkspaceActivity } from '../feed-facts/workspace-activity-facts'
+import { feedRowIdleMs } from './sidebar-feed-idle'
 import { prGroupOfReviewFact } from '../feed-facts/workspace-review-facts'
 
 /** The host's view settings a reader shows the list with; the host's own phone reads them off ui.get. */
@@ -167,7 +168,8 @@ export function planSidebarFeedRows(
         const identity = getWorktreeHostIdentity(worktree)
         const activity = domains.activity.get(identity)
         return !retained.has(identity) && (!activity || isIdleWorkspaceActivity(activity))
-      }
+      },
+      idleMs: (worktree) => feedRowIdleMs(worktree, extras, domains.activity)
     },
     worktreeLineageById: lineageById,
     lineageParentIdentities: index.lineageParentIdentities,

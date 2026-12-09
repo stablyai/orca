@@ -2815,7 +2815,9 @@
       "searchProjects": "搜尋專案",
       "searchProjectsPlaceholder": "搜尋專案…",
       "selectedCount": "{{count}} / {{total}}",
-      "status": "狀態"
+      "status": "狀態",
+      "inactiveDays_one": "{{count}} 天",
+      "inactiveDays_other": "{{count}} 天"
     },
     "workspaceOptionsSheet": {
       "backToOptions": "返回工作區選項",
@@ -2843,7 +2845,9 @@
       "saving": "儲存中…",
       "stillSaving": "仍在儲存…",
       "thisComputer": "本機",
-      "workspaceOptions": "工作區選項"
+      "workspaceOptions": "工作區選項",
+      "showInactive": "不活躍項",
+      "inactiveFor": "不活躍時長"
     },
     "hostBottomBar": {
       "workspaceOptions": "工作區選項",

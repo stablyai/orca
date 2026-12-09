@@ -1,3 +1,4 @@
+import { chatPaneKeySessionId } from '../../../../src/shared/agent-session/view/chat-pane-address'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import {
   isListedByFolderWorkspace,
@@ -8,6 +9,10 @@ import {
   filterWorkspaceRows,
   type WorkspaceRowFactReader
 } from '../../../../src/shared/workspace-view/workspace-row-filters'
+import {
+  inactiveWorkspaceClock,
+  workspaceIdleMs
+} from '../../../../src/shared/workspace-view/inactive-workspace-visibility'
 import type { FilterState, Worktree } from './workspace-list-types'
 import { resolveWorktreeHostId } from '../row-presentation/worktree-host-context-labels'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'
@@ -32,6 +37,16 @@ function guessDefaultBranchWorkspace(w: Worktree): boolean {
   return branch === 'main' || branch === 'master'
 }
 
+// As on the desktop: an agent not done whose terminal is alive, or a chat, however stale its status.
+export function hasUnfinishedAgent(w: Pick<Worktree, 'agents'>): boolean {
+  return (w.agents ?? []).some(
+    (agent) =>
+      agent.state !== 'done' &&
+      agent.restoredUnconfirmed !== true &&
+      (agent.hasLivePty === true || chatPaneKeySessionId(agent.paneKey) !== null)
+  )
+}
+
 // The same host the phone resolves for the row; unknown hosts fall to the shared check's own rule.
 export function isPhoneRowInHiddenProject(
   w: Worktree,
@@ -47,7 +62,8 @@ export function isPhoneRowInHiddenProject(
 function phoneRowFacts(
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId>,
   hiddenProjects: HiddenProjects,
-  childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]> | undefined
+  childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]> | undefined,
+  inactiveWorkspaceNow: number
 ): WorkspaceRowFactReader<Worktree> {
   const parentByChild = new Map(
     [...(childrenByParentIdentity ?? [])].flatMap(([parent, children]) =>
@@ -70,7 +86,18 @@ function phoneRowFacts(
     isDetachedHead: (w) => w.detachedHead === true,
     // Why the guess: #8873's exemption must fail open on hosts that predate isMainWorktree.
     isMainWorktree: (w) => w.isMainWorktree ?? guessDefaultBranchWorkspace(w),
-    isSleeping: (w) => !isWorktreeActive(w)
+    isSleeping: (w) => !isWorktreeActive(w),
+    idleMs: (w) =>
+      workspaceIdleMs({
+        lastActiveAt: w.lastActivityAt,
+        inUse:
+          w.isPinned === true ||
+          w.isActive === true ||
+          w.status === 'working' ||
+          w.status === 'permission' ||
+          hasUnfinishedAgent(w),
+        now: inactiveWorkspaceNow
+      })
   }
 }
 
@@ -81,14 +108,22 @@ export function filterWorktrees(
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId> = new Map(),
   hiddenProjects: HiddenProjects = NO_HIDDEN_PROJECTS,
   /** The list's nesting; a hidden project's row under a folder workspace stays listed. */
-  childrenByParentIdentity?: ReadonlyMap<string, readonly Worktree[]>
+  childrenByParentIdentity?: ReadonlyMap<string, readonly Worktree[]>,
+  now: number = Date.now()
 ): Worktree[] {
+  const q = search.trim().toLowerCase()
+  // A search still finds a workspace "Hide inactive" leaves out of the list.
+  const listFilters = q ? { ...filters, hideInactiveWorkspaces: false } : filters
   const result = filterWorkspaceRows(
     worktrees,
-    filters,
-    phoneRowFacts(repoHostIdByRepoId, hiddenProjects, childrenByParentIdentity)
+    listFilters,
+    phoneRowFacts(
+      repoHostIdByRepoId,
+      hiddenProjects,
+      childrenByParentIdentity,
+      inactiveWorkspaceClock(listFilters.hideInactiveWorkspaces, now)
+    )
   )
-  const q = search.trim().toLowerCase()
   if (!q) {
     return result
   }

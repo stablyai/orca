@@ -2905,7 +2905,10 @@
       "searchProjects": "Buscar proyectos",
       "searchProjectsPlaceholder": "Buscar proyectos…",
       "selectedCount": "{{count}} de {{total}}",
-      "status": "Estado"
+      "status": "Estado",
+      "inactiveDays_one": "{{count}} día",
+      "inactiveDays_many": "{{count}} días",
+      "inactiveDays_other": "{{count}} días"
     },
     "workspaceOptionsSheet": {
       "backToOptions": "Volver a las opciones de espacio de trabajo",
@@ -2933,7 +2936,9 @@
       "saving": "Guardando…",
       "stillSaving": "Aún guardando…",
       "thisComputer": "Este equipo",
-      "workspaceOptions": "Opciones de espacio de trabajo"
+      "workspaceOptions": "Opciones de espacio de trabajo",
+      "showInactive": "Inactivos",
+      "inactiveFor": "Inactivo durante"
     },
     "hostBottomBar": {
       "workspaceOptions": "Opciones de espacio de trabajo",

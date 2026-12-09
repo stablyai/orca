@@ -2826,7 +2826,9 @@
       "searchProjects": "プロジェクトを検索する",
       "searchProjectsPlaceholder": "プロジェクトを検索…",
       "selectedCount": "{{total}} 件中 {{count}} 件",
-      "status": "状態"
+      "status": "状態",
+      "inactiveDays_one": "{{count}} 日",
+      "inactiveDays_other": "{{count}} 日"
     },
     "workspaceOptionsSheet": {
       "backToOptions": "ワークスペースのオプションに戻る",
@@ -2854,7 +2856,9 @@
       "saving": "保存中…",
       "stillSaving": "まだ保存中…",
       "thisComputer": "このコンピュータ",
-      "workspaceOptions": "ワークスペースのオプション"
+      "workspaceOptions": "ワークスペースのオプション",
+      "showInactive": "非アクティブ",
+      "inactiveFor": "非アクティブ期間"
     },
     "hostBottomBar": {
       "workspaceOptions": "ワークスペースのオプション",

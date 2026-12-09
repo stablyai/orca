@@ -8674,7 +8674,14 @@
           "keepDefaultBranch": "Кроме основной ветки",
           "keepDefaultBranchAria": "Оставлять основную ветку видимой, когда спящие рабочие пространства скрыты",
           "otherClients": "Скрыть рабочие пространства других клиентов",
-          "otherClientsAria": "Скрыть рабочие пространства, созданные другими клиентами Orca на общих удалённых серверах"
+          "otherClientsAria": "Скрыть рабочие пространства, созданные другими клиентами Orca на общих удалённых серверах",
+          "hideInactive": "Скрыть неактивные рабочие пространства",
+          "hideInactiveAria": "Скрыть рабочие пространства без активности за выбранное число дней",
+          "inactiveFor": "Без активности",
+          "inactiveDays_one": "{{count}} день",
+          "inactiveDays_few": "{{count}} дня",
+          "inactiveDays_many": "{{count}} дней",
+          "inactiveDays_other": "{{count}} дня"
         },
         "sidebarHostOptions": {
           "3e102f111c": "Все серверы",

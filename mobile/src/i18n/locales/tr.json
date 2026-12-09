@@ -2822,7 +2822,9 @@
       "searchProjects": "Proje ara",
       "searchProjectsPlaceholder": "Proje ara…",
       "selectedCount": "{{total}} öğeden {{count}}",
-      "status": "Durum"
+      "status": "Durum",
+      "inactiveDays_one": "{{count}} gün",
+      "inactiveDays_other": "{{count}} gün"
     },
     "workspaceOptionsSheet": {
       "backToOptions": "Çalışma alanı seçenekleri bölümüne dön",
@@ -2850,7 +2852,9 @@
       "reset": "Sıfırla",
       "computers": "Masaüstleri",
       "saving": "Kaydediliyor…",
-      "stillSaving": "Hâlâ kaydediliyor…"
+      "stillSaving": "Hâlâ kaydediliyor…",
+      "showInactive": "Etkin olmayanlar",
+      "inactiveFor": "Etkin olmama süresi"
     },
     "workspaceRenameSheet": {
       "title": "Çalışma alanını yeniden adlandır",

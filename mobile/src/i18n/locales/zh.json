@@ -2804,7 +2804,9 @@
       "searchProjects": "搜索项目",
       "searchProjectsPlaceholder": "搜索项目…",
       "selectedCount": "{{count}} / {{total}}",
-      "status": "状态"
+      "status": "状态",
+      "inactiveDays_one": "{{count}} 天",
+      "inactiveDays_other": "{{count}} 天"
     },
     "workspaceOptionsSheet": {
       "backToOptions": "返回工作区选项",
@@ -2832,7 +2834,9 @@
       "saving": "正在保存…",
       "stillSaving": "仍在保存…",
       "thisComputer": "本机",
-      "workspaceOptions": "工作区选项"
+      "workspaceOptions": "工作区选项",
+      "showInactive": "不活跃项",
+      "inactiveFor": "不活跃时长"
     },
     "hostBottomBar": {
       "workspaceOptions": "工作区选项",

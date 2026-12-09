@@ -29,6 +29,8 @@ export type PersistedUIWriteBaseline = {
   hideDetachedHeadWorkspaces: boolean
   hideWorkspacesFromOtherDevices: boolean
   alwaysShowDefaultBranchWorkspace: boolean
+  hideInactiveWorkspaces: boolean
+  inactiveWorkspaceDays: number
   explorerDisplayRootByWorktree: Record<string, string>
   showDotfilesByWorktree: Record<string, boolean>
   notificationsMutedByWorktree: Record<string, boolean>
@@ -65,6 +67,8 @@ const PERSISTED_UI_WRITE_BASELINE_FIELD_SET = {
   hideDetachedHeadWorkspaces: true,
   hideWorkspacesFromOtherDevices: true,
   alwaysShowDefaultBranchWorkspace: true,
+  hideInactiveWorkspaces: true,
+  inactiveWorkspaceDays: true,
   explorerDisplayRootByWorktree: true,
   showDotfilesByWorktree: true,
   notificationsMutedByWorktree: true,

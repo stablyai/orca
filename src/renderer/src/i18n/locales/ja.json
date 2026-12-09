@@ -7089,7 +7089,11 @@
           "keepDefaultBranch": "デフォルトのブランチを除く",
           "keepDefaultBranchAria": "スリープ中のワークスペースを非表示にしてもデフォルトのブランチは表示したままにする",
           "otherClients": "他のクライアントのワークスペースを非表示にする",
-          "otherClientsAria": "共有リモートサーバー上の他の Orca クライアントから作成されたワークスペースを非表示にする"
+          "otherClientsAria": "共有リモートサーバー上の他の Orca クライアントから作成されたワークスペースを非表示にする",
+          "hideInactive": "非アクティブを非表示",
+          "hideInactiveAria": "選択した日数のあいだ操作のないワークスペースを非表示にする",
+          "inactiveFor": "非アクティブ期間",
+          "inactiveDays_other": "{{count}} 日"
         },
         "SidebarWorkspaceOptionsMenu": {
           "95c9754653": "Agent アクティビティのレイアウト",

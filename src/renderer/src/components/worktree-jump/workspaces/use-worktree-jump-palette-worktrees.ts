@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { getStructuredChatWorktreeIds } from '@/components/sidebar/worktree-list/listing/visible-worktree-activity-inputs'
 import { filterWorkspaceRows } from '../../../../../shared/workspace-view/workspace-row-filters'
 import { buildDesktopWorkspaceRowFactReader } from '@/components/sidebar/worktree-list/listing/desktop-workspace-row-facts'
+import { useInactiveWorkspaceInputs } from '@/components/sidebar/worktree-list/listing/use-inactive-workspace-inputs'
 import { sortWorktreesSmart } from '../../../../../shared/sidebar-list/sorting/smart-sort'
 import { buildWorktreeChecksReviewIndex } from '@/components/cmd-j/worktree-checks-review-index'
 import { getLiveAgentStatusByWorktreeId } from '@/lib/workspace/activity/worktree-activity-state'
@@ -70,6 +71,7 @@ export function useWorktreeJumpPaletteWorktrees({
   workspacePortScan
 }: WorktreeJumpPaletteWorktreesInput) {
   const hasQuery = paletteSearchQuery.length > 0
+  const inactive = useInactiveWorkspaceInputs()
   const isLoading = repos.length > 0 && Object.keys(worktreesByRepo).length === 0
   const worktreeIdsWithLiveAgent = useMemo(
     () =>
@@ -104,6 +106,7 @@ export function useWorktreeJumpPaletteWorktrees({
       {
         hideSleepingWorkspaces: !showSleepingWorkspaces,
         alwaysShowDefaultBranchWorkspace,
+        ...inactive.filters,
         hideDefaultBranchWorkspace,
         hideAutomationGeneratedWorkspaces,
         hideCliCreatedWorkspaces,
@@ -121,12 +124,14 @@ export function useWorktreeJumpPaletteWorktrees({
         ptyIdsByTabId,
         browserTabsByWorktree,
         worktreeIdsWithLiveAgent,
-        worktreeIdsWithStructuredChat
+        worktreeIdsWithStructuredChat,
+        ...inactive.facts
       })
     )
     return filterPredicate ? visible.filter(filterPredicate.matchesWorktree) : visible
   }, [
     workspaces,
+    inactive,
     alwaysShowDefaultBranchWorkspace,
     browserTabsByWorktree,
     filterPredicate,

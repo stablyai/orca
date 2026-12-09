@@ -19,6 +19,12 @@ import {
   type HiddenProjects
 } from '../../../../../../shared/project/catalog/hidden-projects'
 import { isInactiveWorkspace } from '@/lib/workspace/activity/worktree-activity-state'
+import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
+import {
+  selectWorkspaceLastActivityAt,
+  type ActivityStamps
+} from '@/store/slices/worktrees/session/workspace-activity-stamps'
+import { workspaceIdleMs } from '../../../../../../shared/workspace-view/inactive-workspace-visibility'
 
 export type DesktopWorkspaceRowFactInputs = {
   repoMap: ReadonlyMap<string, Repo>
@@ -33,6 +39,16 @@ export type DesktopWorkspaceRowFactInputs = {
   worktreeIdsWithStructuredChat?: ReadonlySet<string>
   /** Rows in a PTY-rebind grace window; read as unverifiable, never as asleep (#15996). */
   sleepingSweepExemptWorktreeIds?: ReadonlySet<string>
+  /** The clock "Hide inactive" measures from (inactiveWorkspaceClock); absent or 0 while that filter is off. */
+  inactiveWorkspaceNow?: number
+  /** This window's visits, which count as activity for "Hide inactive". */
+  lastVisitedAtByWorktreeId?: Readonly<Record<string, number>>
+  /** The workspace on screen, never swept as inactive. */
+  activeWorktreeId?: string | null
+  /** Live activity that records lag between catalog refreshes; read only while "Hide inactive" is on. */
+  worktreeActivityStamps?: ActivityStamps
+  /** Agents still working or asking the user, however stale their last status. */
+  worktreeIdsWithUnfinishedAgent?: ReadonlySet<string>
 }
 
 export function buildDesktopWorkspaceRowFactReader(
@@ -65,6 +81,20 @@ export function buildDesktopWorkspaceRowFactReader(
         inputs.browserTabsByWorktree,
         inputs.worktreeIdsWithLiveAgent,
         inputs.worktreeIdsWithStructuredChat
-      )
+      ),
+    idleMs: (worktree) =>
+      workspaceIdleMs({
+        lastActiveAt: inputs.worktreeActivityStamps
+          ? selectWorkspaceLastActivityAt(inputs.worktreeActivityStamps, worktree)
+          : worktree.lastActivityAt,
+        lastVisitedAt: getWorktreeVisitTimestamp(inputs.lastVisitedAtByWorktreeId, worktree),
+        // Pinning keeps a workspace in view, so it counts as in use.
+        inUse:
+          worktree.isPinned ||
+          worktree.id === inputs.activeWorktreeId ||
+          inputs.worktreeIdsWithLiveAgent.has(worktree.id) ||
+          inputs.worktreeIdsWithUnfinishedAgent?.has(worktree.id) === true,
+        now: inputs.inactiveWorkspaceNow ?? 0
+      })
   }
 }

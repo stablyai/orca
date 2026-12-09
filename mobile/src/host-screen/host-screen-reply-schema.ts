@@ -147,6 +147,8 @@ export const hostViewSettingsSchema = z
         'alwaysShowDefaultBranchWorkspace',
         z.boolean()
       ),
+      hideInactiveWorkspaces: salvagedOptional('hideInactiveWorkspaces', z.boolean()),
+      inactiveWorkspaceDays: salvagedOptional('inactiveWorkspaceDays', z.number()),
       filterRepoIds: salvagedOptional('filterRepoIds', z.array(z.string())),
       collapsedGroups: salvagedOptional('collapsedGroups', z.array(z.string())),
       workspaceStatuses: salvagedOptional(
