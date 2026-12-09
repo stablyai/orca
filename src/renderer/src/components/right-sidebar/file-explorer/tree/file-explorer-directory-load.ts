@@ -12,9 +12,11 @@ import {
   clearFileExplorerDirsLoading,
   markFileExplorerDirsLoading,
   withPendingFileExplorerDirCacheEntries,
+  withoutFileExplorerDirError,
   type FileExplorerLoadingDirsUpdater
 } from './file-explorer-dir-load-state'
 import { describeFileExplorerReadError } from '../panel/file-explorer-read-error'
+import { parseWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
 import {
   fileExplorerWakeReadToAwait,
   noteFileExplorerRootListed,
@@ -82,6 +84,13 @@ export async function loadFileExplorerDir({
   staleDirs.delete(dirPath)
   // Retain cached children while loading so projection shrinkage cannot jump the virtualizer.
   setDirCache((prev) => withPendingFileExplorerDirCacheEntries(prev, [dirPath]))
+  if (settleWakeRead && parseWslUncPath(dirPath)) {
+    // A user act may be starting this distro now; its earlier "not running" no longer holds.
+    setDirCache((prev) => withoutFileExplorerDirError(prev, dirPath))
+    if (depth === -1) {
+      setRootError(null)
+    }
+  }
   updateLoadingDirPaths((prev) => markFileExplorerDirsLoading(prev, [dirPath]))
   try {
     const listing = await readFileExplorerDirectory(activeWorktreeId, worktreePath, dirPath, {

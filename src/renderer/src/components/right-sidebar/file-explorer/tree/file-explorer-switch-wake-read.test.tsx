@@ -151,4 +151,19 @@ describe('a workspace-switch wake read of a stopped WSL distro', () => {
     })
     expect(reads.pending.map((r) => [r.dirPath, r.wake])).toEqual([[ROOT, false]])
   })
+
+  it("clears a refused root's 'not running' as soon as Retry's wake read starts", async () => {
+    const hook = renderHook(() => useFileExplorerTree(ROOT, new Set<string>(), 'folder:g2'))
+    act(() => hook.result.current.resetAndLoad())
+    await act(async () => reads.pending.shift()!.reject(STOPPED))
+    expect(hook.result.current.rootError).toContain('is not running')
+
+    act(() => {
+      void hook.result.current.refreshDir(ROOT, { wakeWslDistro: true })
+    })
+    // "Starting…" now speaks for the root; the refusal must not show beside it.
+    expect(hook.result.current.rootError).toBeNull()
+    expect(hook.result.current.dirCache[ROOT].error).toBeUndefined()
+    await act(async () => reads.pending.shift()!.resolve(listing(['README.md'])))
+  })
 })

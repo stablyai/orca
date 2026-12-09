@@ -89,6 +89,10 @@ const rendererReaskRecheck = {
   probe: () => readConfirmedRunningWslDistros()
 }
 
+function reaskId(distro: string, key: string): string {
+  return `${distro.trim().toLowerCase()}\0${RENDERER_REASK_DEFERRAL_PREFIX}${key}`
+}
+
 /** Tells renderers once `distro` runs, so they re-ask a background read it refused (E9). */
 export function broadcastWhenWslDistroRunning(
   distro: string,
@@ -96,7 +100,7 @@ export function broadcastWhenWslDistroRunning(
   options: { stillWanted?: (distro: string) => boolean } = {}
 ): void {
   const deferralKey = `${RENDERER_REASK_DEFERRAL_PREFIX}${key}`
-  const id = `${distro.trim().toLowerCase()}\0${deferralKey}`
+  const id = reaskId(distro, key)
   if (reasks.has(id)) {
     // A repeat refusal (e.g. Git status's safety poll) is the same wait: it keeps the first
     // registration's age and the recheck's backoff, so neither the lifetime nor the cadence resets.
@@ -117,7 +121,8 @@ export async function broadcastWhenRegisteredWslDistroRuns(
   key: string,
   options: { stillWanted?: (distro: string) => boolean } = {}
 ): Promise<void> {
-  if (await isWslDistroKnownUnregistered(distro)) {
+  // A repeat refusal is the same wait: skip the registry read (reg.exe) it would otherwise cost.
+  if (reasks.has(reaskId(distro, key)) || (await isWslDistroKnownUnregistered(distro))) {
     return
   }
   broadcastWhenWslDistroRunning(distro, key, options)

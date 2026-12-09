@@ -30,10 +30,15 @@ vi.mock('../../wsl/discovery/distro-catalog', async () => {
       }, options)
   }
 })
-const registry = vi.hoisted((): { unregistered: Set<string> } => ({ unregistered: new Set() }))
+const registry = vi.hoisted((): { unregistered: Set<string>; reads: number } => ({
+  unregistered: new Set(),
+  reads: 0
+}))
 vi.mock('../../wsl/discovery/wsl-distro-registration-check', () => ({
-  isWslDistroKnownUnregistered: (distro: string) =>
-    Promise.resolve(registry.unregistered.has(distro))
+  isWslDistroKnownUnregistered: (distro: string) => {
+    registry.reads += 1
+    return Promise.resolve(registry.unregistered.has(distro))
+  }
 }))
 
 const { broadcastWhenRefusedWslDistroRuns, PREFLIGHT_WSL_DISTRO_RUNNING_CHANNEL } =
@@ -52,6 +57,7 @@ beforeEach(() => {
   running.distros = []
   running.probes = 0
   registry.unregistered.clear()
+  registry.reads = 0
   windows.visible = true
 })
 
@@ -145,4 +151,14 @@ it('sends one running signal per distro, however many readers waited on it', asy
   running.distros = ['orca-qa-f10']
   await vi.advanceTimersByTimeAsync(WSL_DEFERRED_RECHECK_FIRST_MS)
   expect(sent).toEqual([[PREFLIGHT_WSL_DISTRO_RUNNING_CHANNEL, 'orca-qa-f10']])
+})
+
+it('reads the registry once for a wait, not again for each repeat refusal', async () => {
+  // A hidden window: the poll neither lists nor prunes, so only refusals could read the registry.
+  windows.visible = false
+  for (let minute = 0; minute < 12; minute++) {
+    await refuse('orca-qa-f11')
+    await vi.advanceTimersByTimeAsync(60_000)
+  }
+  expect(registry.reads).toBe(1)
 })
