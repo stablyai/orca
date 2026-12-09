@@ -101,7 +101,14 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
   const pendingBrowserFocusPageIdRef = useRef<string | null>(null)
   const switchSessionTabRef = useRef<((tab: MobileSessionTab) => void) | null>(null)
   const pendingTerminalActivationAttemptRef = useRef<string | null>(null)
-  const handleCreateBrowserRef = useRef<((rawUrl?: string) => Promise<boolean>) | null>(null)
+  const handleCreateBrowserRef = useRef<
+    | ((
+        rawUrl?: string,
+        profileId?: string,
+        onCreated?: (browserPageId: string) => void
+      ) => Promise<boolean>)
+    | null
+  >(null)
   const terminalInventoryRecoveryScope = JSON.stringify([hostId, worktreeId])
   const { registerTerminalInventoryRecoveryAction, signalTerminalInventoryRecovery } =
     useMobileTerminalInventoryRecoveryBridge(terminalInventoryRecoveryScope)
