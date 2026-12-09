@@ -11,15 +11,15 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { feedback, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { KEEP_FOCUS_ON_MOUSE_DOWN_PROPS } from '../keep-focus-on-mouse-down'
 
 const EXPANDED_SUGGESTION_MAX_LINES = 3
 const HINT_ICON_SIZE = 14
 const HINT_WIDTH = HINT_ICON_SIZE + 2 * spacing.xs
-const ACCEPT_TOUCH_TARGET = 44
-// On web the press would otherwise blur the field, collapsing the composer before accept refocuses it.
-const KEEP_FIELD_FOCUS_PROPS = {
-  onMouseDown: (event: { preventDefault: () => void }) => event.preventDefault()
-}
+const MIN_TOUCH_TARGET = 44
+// The glyph draws where the row's hint slot always put it.
+const GLYPH_TOP = MESSAGE_PADDING_VERTICAL + (COMPOSER_LINE_HEIGHT - HINT_ICON_SIZE) / 2
+const GLYPH_RIGHT = MESSAGE_PADDING_HORIZONTAL + spacing.xs
 
 // Matches `composerInputStyles.messageText` padding and line height so accepting causes no jump.
 export function MobileNativeChatPromptSuggestionGhost({
@@ -53,11 +53,8 @@ export function MobileNativeChatPromptSuggestionGhost({
           style={styles.intrinsic}
           onLayout={(event) => onMeasureHeight?.(Math.ceil(event.nativeEvent.layout.height))}
         >
-          <Animated.View
-            pointerEvents="box-none"
-            style={[styles.row, collapsed ? styles.rowCollapsed : styles.rowExpanded, textStyle]}
-          >
-            <View pointerEvents="none" aria-hidden style={styles.textWrap}>
+          <Animated.View pointerEvents="none" style={[styles.row, textStyle]}>
+            <View aria-hidden style={styles.textWrap}>
               <Text
                 numberOfLines={collapsed ? 1 : EXPANDED_SUGGESTION_MAX_LINES}
                 ellipsizeMode="tail"
@@ -70,13 +67,14 @@ export function MobileNativeChatPromptSuggestionGhost({
           </Animated.View>
         </View>
       </View>
-      {/* Outside the clipped overlay so the full 44 pt box sits above the field; RNW ignores hitSlop. */}
-      <View style={styles.accept} {...KEEP_FIELD_FOCUS_PROPS}>
+      {/* Outside the clipped overlay so the whole box takes taps over the field; RNW ignores hitSlop.
+          Keeping focus stops a web press blurring the field and collapsing an empty composer. */}
+      <View style={styles.accept} {...KEEP_FOCUS_ON_MOUSE_DOWN_PROPS}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t('chat.composer.acceptPromptSuggestion', 'Accept suggestion')}
           onPress={onAccept}
-          style={({ pressed }) => [styles.acceptButton, pressed && styles.hintPressed]}
+          style={({ pressed }) => [styles.acceptButton, pressed && styles.acceptPressed]}
           testID="native-chat-prompt-suggestion-accept"
         >
           <Animated.View style={textStyle}>
@@ -108,12 +106,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: MESSAGE_PADDING_HORIZONTAL,
     paddingVertical: MESSAGE_PADDING_VERTICAL
   },
-  rowCollapsed: {
-    alignItems: 'center'
-  },
-  rowExpanded: {
-    alignItems: 'flex-start'
-  },
   textWrap: {
     flex: 1,
     minWidth: 0
@@ -126,21 +118,24 @@ const stylesSheet = themedStyleSheet((colors) => ({
   hintSlot: {
     width: HINT_WIDTH
   },
-  // Centred on the first line's hint slot, so the glyph draws where it did before.
+  // A 44 pt reach around the glyph, cut at the field's top and right edges so it never covers
+  // the context line's Compact above or the send slot beside the field.
   accept: {
     position: 'absolute',
-    top: MESSAGE_PADDING_VERTICAL + COMPOSER_LINE_HEIGHT / 2 - ACCEPT_TOUCH_TARGET / 2,
-    right: MESSAGE_PADDING_HORIZONTAL + HINT_WIDTH / 2 - ACCEPT_TOUCH_TARGET / 2,
-    width: ACCEPT_TOUCH_TARGET,
-    height: ACCEPT_TOUCH_TARGET
+    top: 0,
+    right: 0,
+    width: GLYPH_RIGHT + (HINT_ICON_SIZE + MIN_TOUCH_TARGET) / 2,
+    height: GLYPH_TOP + (HINT_ICON_SIZE + MIN_TOUCH_TARGET) / 2
   },
+  // Clips the glyph's swipe drift at the field's edge, as the overlay does for the text.
   acceptButton: {
     flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
+    alignItems: 'flex-end',
+    paddingTop: GLYPH_TOP,
+    paddingRight: GLYPH_RIGHT,
     overflow: 'hidden'
   },
-  hintPressed: {
+  acceptPressed: {
     opacity: feedback.pressedOpacity
   }
 }))
