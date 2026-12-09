@@ -204,6 +204,9 @@ pub fn read_submission_body(
     Ok(json!({ "kind": "submission-body", "body": body }))
 }
 
+/// Preview pages stay within the reply size less an envelope reserve (Node's 1,507,328 B).
+const ITEMS_BY_KIND_PREVIEW_PAGE_BUDGET: usize = 1_507_328;
+
 /// UTF-8 JSON bytes of a preview as emitted, plus its separating comma.
 pub fn preview_page_bytes(preview: &Value) -> usize {
     serde_json::to_vec(preview).map_or(0, |bytes| bytes.len() + 1)
@@ -335,7 +338,7 @@ pub fn read_items_by_kind(
             parsed["revision"] = json!(revision);
             let preview = journal_item_output_preview(parsed);
             let bytes = preview_page_bytes(&preview);
-            if !items.is_empty() && used + bytes > ITEMS_BY_KIND_PAGE_JSON_BUDGET {
+            if !items.is_empty() && used + bytes > ITEMS_BY_KIND_PREVIEW_PAGE_BUDGET {
                 next_ordinal = Some(last_kept);
                 break;
             }
