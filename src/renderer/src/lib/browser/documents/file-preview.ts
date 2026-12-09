@@ -35,7 +35,6 @@ import type {
 } from '../navigation/browser-link-destination'
 import type { AppState } from '@/store/types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { HostAuthority } from '../../../../../shared/execution-host/host-authority'
 import type { CreateBrowserTabOptions } from '@/store/slices/browser/browser-slice-contract'
 
 export type PreviewableLanguage = 'html'
@@ -73,21 +72,22 @@ export function getWorkspaceFilePreviewPlan(
   if (clientLocal) {
     return getLocalFilePreviewPlan(state, worktreeId, filePath)
   }
-  let twinCopy: { hostId: ExecutionHostId; owner: HostAuthority } | null = null
+  // A named host settles a twin only for a copy this desktop reads itself: a paired server's document grant still resolves the bare id.
+  let twinHostId: ExecutionHostId | null = null
   if (isTwinWorkspace(state, worktreeId)) {
     const match = hostId ? resolveOwner(state, { workspaceId: worktreeId, hostId }) : null
     // Why: a twin no host settles reads as "no server" below, which would open this machine's copy of the path.
-    if (!hostId || match?.kind !== 'resolved') {
+    if (!hostId || match?.kind !== 'resolved' || match.owner.endpoint.kind === 'environment') {
       return {
         status: 'unsupported',
         message: twinFileBrowserUnsupportedMessage(),
         reason: 'no-channel'
       }
     }
-    twinCopy = { hostId, owner: match.owner }
+    twinHostId = hostId
   }
-  const connectionId = twinCopy
-    ? getConnectionIdForWorktreeCopy(state, worktreeId, twinCopy.hostId)
+  const connectionId = twinHostId
+    ? getConnectionIdForWorktreeCopy(state, worktreeId, twinHostId)
     : getConnectionIdForFileFromState(state, worktreeId, filePath)
   if (connectionId === undefined) {
     // Unresolved ownership cannot choose a channel; local fallback would read a remote path on this machine.
@@ -97,13 +97,8 @@ export function getWorkspaceFilePreviewPlan(
       reason: 'no-channel'
     }
   }
-  const runtimeEnvironmentId = twinCopy
-    ? twinCopy.owner.endpoint.kind === 'environment'
-      ? twinCopy.owner.endpoint.environmentId
-      : null
-    : runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
   // Document preview needs no remote browser/screencast capability.
-  if (runtimeEnvironmentId) {
+  if (runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)) {
     return webClientDocPreviewRefusal() ?? { status: 'doc-preview' }
   }
   if (connectionId !== null) {

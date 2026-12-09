@@ -27,6 +27,26 @@ function seedTwin(): void {
   })
 }
 
+/** One worktree id published by this app and by a paired server. */
+function seedRuntimeTwin(): void {
+  useAppStore.setState({
+    repos: [repo('R1'), repo('R3', { executionHostId: 'runtime:env-1' })],
+    worktreesByRepo: {
+      R1: [makeWorktree({ id: 'twin', repoId: 'R1', path: '/src', hostId: 'local' })],
+      R3: [
+        makeWorktree({
+          id: 'twin',
+          repoId: 'R3',
+          path: '/src',
+          hostId: 'runtime:env-1',
+          runtimeOwnerEnvironmentId: 'env-1'
+        })
+      ]
+    },
+    activeWorktreeId: null
+  })
+}
+
 describe('getWorkspaceFilePreviewPlan for a twin worktree id', () => {
   it('refuses a twin no host settles', () => {
     seedTwin()
@@ -72,5 +92,16 @@ describe('getWorkspaceFilePreviewPlan for a twin worktree id', () => {
       'file:///src/index.html',
       expect.objectContaining({ browserRuntimeEnvironmentId: null })
     )
+  })
+
+  it("keeps a paired server's copy refused, since its document grant cannot name the host", () => {
+    seedRuntimeTwin()
+    const state = useAppStore.getState()
+    expect(
+      getWorkspaceFilePreviewPlan(state, 'twin', '/src/index.html', false, 'runtime:env-1').status
+    ).toBe('unsupported')
+    expect(
+      getWorkspaceFilePreviewPlan(state, 'twin', '/src/index.html', false, 'local').status
+    ).toBe('browser-tab')
   })
 })
