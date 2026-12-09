@@ -67,7 +67,7 @@ async function refreshExplicitProviderUsage(
       provider === 'claude'
         ? [
             rateLimits.refreshClaudeForTarget(state.claudeTarget, true),
-            rateLimits.fetchInactiveClaudeAccountsOnOpen(false, true)
+            rateLimits.fetchInactiveClaudeAccountsOnOpen(false)
           ]
         : [
             rateLimits.refreshCodexForTarget(state.codexTarget, true),

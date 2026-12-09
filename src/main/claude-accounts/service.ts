@@ -55,7 +55,7 @@ export class ClaudeAccountService {
 
   constructor(
     private readonly store: ClaudeAccountServiceStore,
-    private readonly rateLimits: ClaudeAccountUsage,
+    rateLimits: ClaudeAccountUsage,
     private readonly runtimeAuth: ClaudeAccountRuntime &
       Pick<ClaudeRuntimeAuthService, 'getRuntimeConfigDir'>,
     private readonly runLoginCommand = runClaudeCommandProcess
@@ -204,8 +204,7 @@ export class ClaudeAccountService {
         signedOutAt
       )
       if (next) {
-        this.store.updateSettings({ claudeManagedAccounts: next }, { notifyListeners: true })
-        this.rateLimits.evictInactiveClaudeCache(accountId)
+        this.store.updateSettings({ claudeManagedAccounts: next })
       }
     })
   }

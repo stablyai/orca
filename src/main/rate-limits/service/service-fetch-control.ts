@@ -119,8 +119,6 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
   protected clearQueuedFetches(): void {
     this.clearSharedQueuedFetches()
     this.antigravityFetchQueued = null
-    this.inactiveClaudeQueuedForce?.deferred.resolve()
-    this.inactiveClaudeQueuedForce = null
   }
 
   protected clearSharedQueuedFetches(): void {

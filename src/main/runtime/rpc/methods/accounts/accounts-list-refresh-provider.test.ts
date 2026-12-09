@@ -167,7 +167,7 @@ it('routes accounts.list refreshProvider to single-provider explicit refreshes w
     )
     expect(refreshAccountsForMobile).toHaveBeenCalledTimes(1)
     expect(refreshClaudeSpy).toHaveBeenCalledTimes(1)
-    expect(fetchInactiveClaudeSpy).toHaveBeenCalledWith(false, true)
+    expect(fetchInactiveClaudeSpy).toHaveBeenCalledWith(false)
     expect(refreshCodexSpy).not.toHaveBeenCalled()
     expect(refreshAntigravitySpy).not.toHaveBeenCalled()
 

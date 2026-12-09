@@ -115,10 +115,9 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
       }
     }
 
-    // Unavailability, a signed-out Claude login, and a rejected or usage-less Codex login clear prior windows.
+    // Unavailability and a rejected or usage-less Codex login clear the prior reading and its provenance.
     if (
       fresh.status === 'unavailable' ||
-      (fresh.provider === 'claude' && fresh.usageMetadata?.failureKind === 'missing-credentials') ||
       isCodexUsageSignInRequired(fresh) ||
       isCodexUsageUnavailable(fresh)
     ) {
