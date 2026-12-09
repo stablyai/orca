@@ -2,14 +2,19 @@ import { foregroundAgeMs, isBackground } from './pr-refresh-candidate-policy'
 import type { PRRefreshQueue, PRRefreshQueueEntry } from './pr-refresh-queue'
 import {
   blockedWslDistroForPath,
-  wslDistroForPath,
-  WSL_UNC_RUNNING_LEASE_MS
+  wslDistroForPath
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
-import { onWslDistroGateNote } from '../../../wsl/discovery/wsl-background-distro-gate'
+import {
+  onWslDistroGateNote,
+  wasWslDistroLastSeenRunningSettled
+} from '../../../wsl/discovery/wsl-background-distro-gate'
 import { onConfirmedRunningWslDistros } from '../../../wsl/discovery/wsl-running-distro-cache'
 
 /** Longest a skipped row waits: an unselected row's Default interval, not a settled row's 15 min. */
 export const STOPPED_WSL_PR_HOLD_MAX_MS = 120_000
+/** Shortest wait: a settled row's 10 s would lapse the 15 s running lease on every refocus. A
+ *  start still shows at once, since main hearing the distro run releases the hold. */
+export const STOPPED_WSL_PR_HOLD_MIN_MS = 60_000
 
 type Hold = { distro: string; until: number }
 
@@ -45,7 +50,7 @@ export class StoppedWslPRHolds {
 
   private hold(key: string, distro: string, entry: PRRefreshQueueEntry): void {
     const holdMs = Math.min(
-      Math.max(foregroundAgeMs(entry.candidate), WSL_UNC_RUNNING_LEASE_MS),
+      Math.max(foregroundAgeMs(entry.candidate), STOPPED_WSL_PR_HOLD_MIN_MS),
       STOPPED_WSL_PR_HOLD_MAX_MS
     )
     const until = Date.now() + holdMs
@@ -64,7 +69,10 @@ export class StoppedWslPRHolds {
         this.release([note.distro])
       }
     })
-    const stopRunning = onConfirmedRunningWslDistros((distros) => this.release(distros))
+    // A list probed while a distro was still stopping names it too: only a settled one releases.
+    const stopRunning = onConfirmedRunningWslDistros((distros) =>
+      this.release(distros.filter((distro) => wasWslDistroLastSeenRunningSettled(distro)))
+    )
     return () => {
       stopNotes()
       stopRunning()

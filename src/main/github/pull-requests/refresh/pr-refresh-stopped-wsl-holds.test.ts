@@ -1,16 +1,26 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GitHubPRRefreshCandidate } from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 
+const running = vi.hoisted(
+  (): { settled: boolean; listener: ((distros: readonly string[]) => void) | null } => ({
+    settled: true,
+    listener: null
+  })
+)
+
 vi.mock('../../../wsl/filesystem/wsl-unc-access-gate', () => ({
-  WSL_UNC_RUNNING_LEASE_MS: 15_000,
   wslDistroForPath: () => 'Ubuntu',
   blockedWslDistroForPath: async () => ({ distro: 'Ubuntu', state: 'stopped' })
 }))
 vi.mock('../../../wsl/discovery/wsl-background-distro-gate', () => ({
-  onWslDistroGateNote: () => () => {}
+  onWslDistroGateNote: () => () => {},
+  wasWslDistroLastSeenRunningSettled: () => running.settled
 }))
 vi.mock('../../../wsl/discovery/wsl-running-distro-cache', () => ({
-  onConfirmedRunningWslDistros: () => () => {}
+  onConfirmedRunningWslDistros: (listener: (distros: readonly string[]) => void) => {
+    running.listener = listener
+    return () => {}
+  }
 }))
 
 import { PRRefreshQueue, type PRRefreshQueueEntry } from './pr-refresh-queue'
@@ -50,6 +60,8 @@ beforeEach(() => {
   queue = new PRRefreshQueue(() => {})
   holds = new StoppedWslPRHolds(queue, schedule)
   schedule.mockClear()
+  running.settled = true
+  running.listener = null
 })
 
 afterEach(() => {
@@ -62,9 +74,9 @@ describe('the hold on a PR row skipped for a stopped WSL distro', () => {
     expect(queue.backgroundGateUntil('no-pr')).toBe(NOW + 120_000)
   })
 
-  it("holds a settled row at least the running list's 15 s lease", async () => {
+  it('holds a settled row 60 s, well past the 15 s running lease', async () => {
     await holds.skip(entry('merged', { cachedPRState: 'merged', cachedChecksStatus: 'success' }))
-    expect(queue.backgroundGateUntil('merged')).toBe(NOW + 15_000)
+    expect(queue.backgroundGateUntil('merged')).toBe(NOW + 60_000)
   })
 
   it('never shortens a longer gate, such as an error backoff', async () => {
@@ -90,6 +102,17 @@ describe('the hold on a PR row skipped for a stopped WSL distro', () => {
     expect(queue.backgroundGateUntil(row.key)).toBe(NOW)
     expect(queue.get(row.key)?.dueAt).toBe(NOW)
     expect(schedule).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the hold for a list probed while the distro was still stopping', async () => {
+    await holds.skip(entry('row'))
+    running.settled = false
+    running.listener?.(['Ubuntu'])
+    expect(queue.backgroundGateUntil('row')).toBe(NOW + 120_000)
+
+    running.settled = true
+    running.listener?.(['Ubuntu'])
+    expect(queue.backgroundGateUntil('row')).toBe(NOW)
   })
 
   it("keeps a row's hold when another distro runs", async () => {

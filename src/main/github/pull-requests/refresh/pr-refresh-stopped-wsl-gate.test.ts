@@ -4,7 +4,6 @@ import type { GitHubPRRefreshCandidate } from '../../../../shared/github/pull-re
 const gate = vi.hoisted(() => ({ checks: 0 }))
 
 vi.mock('../../../wsl/filesystem/wsl-unc-access-gate', () => ({
-  WSL_UNC_RUNNING_LEASE_MS: 15_000,
   wslDistroForPath: (path: string) => (path.startsWith('\\\\wsl.localhost\\') ? 'Ubuntu' : null),
   // Each check is one `wsl --list --running` once the 15 s running lease has lapsed.
   blockedWslDistroForPath: async () => {
@@ -87,6 +86,26 @@ describe('a bridge PR row on a stopped distro', () => {
     expect(gate.checks).toBe(1)
     await vi.advanceTimersByTimeAsync(119_000)
     await blurThenFocus(noPR)
+    expect(gate.checks).toBe(2)
+  })
+
+  it('asks at most once a minute for a merged row, whose settled interval is under the lease', async () => {
+    const merged = {
+      ...bridgeRow,
+      ...rowNamed('merged'),
+      cachedHasPR: true,
+      cachedPRState: 'merged' as const,
+      cachedChecksStatus: 'success' as const,
+      cachedFetchedAt: Date.now() - 60 * 60_000
+    }
+    // A refocus every 3 s inside the minute: 15 s holds would ask four times.
+    for (let i = 0; i < 19; i += 1) {
+      await blurThenFocus(merged)
+      await vi.advanceTimersByTimeAsync(2_000)
+    }
+    expect(gate.checks).toBe(1)
+    await vi.advanceTimersByTimeAsync(3_000)
+    await blurThenFocus(merged)
     expect(gate.checks).toBe(2)
   })
 
