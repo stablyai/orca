@@ -1,5 +1,6 @@
 import {
   existsSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -108,7 +109,7 @@ function seedAgySlot(stateDir: string, sessionId: string, canonicalDir: string):
   mkdirSync(canonSkills, { recursive: true })
   writeFileSync(join(canonSkills, 'my-skill.md'), 'skill')
   if (process.platform === 'win32') {
-    writeFileSync(join(slot, 'mcp_oauth_tokens.json'), '{"shared":"keep"}')
+    linkSync(canonMcp, join(slot, 'mcp_oauth_tokens.json'))
   } else {
     symlinkSync(canonMcp, join(slot, 'mcp_oauth_tokens.json'))
     symlinkSync(canonSkills, join(slot, 'skills'))
