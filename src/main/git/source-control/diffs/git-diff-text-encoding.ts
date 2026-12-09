@@ -137,7 +137,7 @@ async function decodeWithEncoding(bytes: Buffer, encoding: string): Promise<stri
 
   const whatwgLabel = WHATWG_DECODER_LABELS[encoding]
   if (!whatwgLabel) {
-    return decodeLegacySingleByteCodepage(bytes, encoding)
+    return await decodeLegacySingleByteCodepage(bytes, encoding)
   }
 
   let decoded: string

@@ -1,3 +1,7 @@
+import { setImmediate } from 'node:timers/promises'
+
+const DECODE_CHUNK_BYTES = 256 * 1024
+
 // Single-byte DOS/KOI codepages not included in WHATWG TextDecoder (0x80..0xFF mappings).
 const SINGLE_BYTE_HIGH_TABLES: Readonly<Partial<Record<string, string>>> = {
   cp437:
@@ -18,29 +22,50 @@ const SINGLE_BYTE_HIGH_TABLES: Readonly<Partial<Record<string, string>>> = {
     'қғ‚Ғ„…†‡\uFFFD‰ҳ‹ҲҷҶ\uFFFDҚ‘’“”•–—\uFFFD™\uFFFD›\uFFFD\uFFFD\uFFFD\uFFFD\uFFFDӯӮё¤ӣ¦§\uFFFD\uFFFD\uFFFD«¬\u00ad®\uFFFD°±²Ё\uFFFDӢ¶·\uFFFD№\uFFFD»\uFFFD\uFFFD\uFFFD©юабцдефгхийклмнопярстужвьызшэщчъЮАБЦДЕФГХИЙКЛМНОПЯРСТУЖВЬЫЗШЭЩЧЪ'
 }
 
-export function decodeLegacySingleByteCodepage(
+function decodeChunk(bytes: Uint8Array, start: number, end: number, table: string): string | null {
+  let out = ''
+  for (let index = start; index < end; index++) {
+    const byte = bytes[index]!
+    if (byte === 0) {
+      return null
+    }
+    if (byte < 0x80) {
+      out += String.fromCharCode(byte)
+    } else {
+      const mapped = table[byte - 0x80]!
+      if (mapped === '\uFFFD') {
+        return null
+      }
+      out += mapped
+    }
+  }
+  return out
+}
+
+export async function decodeLegacySingleByteCodepage(
   bytes: Uint8Array,
   encoding: string
-): string | undefined {
+): Promise<string | undefined> {
   const table = SINGLE_BYTE_HIGH_TABLES[encoding]
   if (!table) {
     return undefined
   }
-  const chars: string[] = []
-  for (let index = 0; index < bytes.length; index++) {
-    const byte = bytes[index]!
-    if (byte === 0) {
+  if (bytes.length <= DECODE_CHUNK_BYTES) {
+    return decodeChunk(bytes, 0, bytes.length, table) ?? undefined
+  }
+  const chunks: string[] = []
+  for (let offset = 0; offset < bytes.length; offset += DECODE_CHUNK_BYTES) {
+    await setImmediate()
+    const chunk = decodeChunk(
+      bytes,
+      offset,
+      Math.min(offset + DECODE_CHUNK_BYTES, bytes.length),
+      table
+    )
+    if (chunk === null) {
       return undefined
     }
-    if (byte < 0x80) {
-      chars.push(String.fromCharCode(byte))
-    } else {
-      const mapped = table[byte - 0x80]!
-      if (mapped === '\uFFFD') {
-        return undefined
-      }
-      chars.push(mapped)
-    }
+    chunks.push(chunk)
   }
-  return chars.join('')
+  return chunks.join('')
 }
