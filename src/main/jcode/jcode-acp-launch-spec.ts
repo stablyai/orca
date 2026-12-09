@@ -44,8 +44,8 @@ export const JCODE_LAUNCH_SPEC: AcpLaunchSpec = {
     process.platform === 'win32'
       ? [join(env.LOCALAPPDATA ?? join(homePath, 'AppData', 'Local'), 'jcode', 'bin')]
       : [join(homePath, '.local', 'bin')],
-  // configOptions (model and reasoning effort selectors) first shipped in 0.85.0.
-  minimumVersions: ['0.85.0'],
+  // session/fork (chat/CLI handoff) first shipped in 1.1.8; configOptions came earlier.
+  minimumVersions: ['1.1.8'],
   // Its ACP server ignores a session's MCP servers; its own config.toml servers still load.
   botToolsOff: "Jcode doesn't load the tools Orca passes to its chats",
   // Only a session lists models, and jcode cannot delete one over ACP.
