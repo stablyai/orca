@@ -1,7 +1,10 @@
 import type { AgentPickerKeptDefaultPermission } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { AgentPermissionChoiceRow } from './agent-permission-choice-row'
-import { AgentPermissionChoiceItems, AgentPermissionChoiceName } from './AgentPermissionChoiceItems'
-import { PermissionDefaultBadge } from './PermissionDefaultBadge'
+import {
+  AgentPermissionChoiceItems,
+  AgentPermissionChoiceName,
+  PermissionDefaultBadge
+} from './AgentPermissionChoiceItems'
 import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -40,6 +43,9 @@ export function AgentPermissionMenuOptions({
           <DropdownMenuRadioItem
             value="default"
             disabled={disabled}
+            aria-description={
+              defaultPermission?.status === 'ready' ? defaultPermission.tooltip : undefined
+            }
             onSelect={() => permission.onSelect('default')}
           >
             {defaultPermission ? (

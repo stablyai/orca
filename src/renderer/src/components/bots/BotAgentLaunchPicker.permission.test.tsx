@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
 import type { NewTabAgentMenuModel } from '@/components/agent/launch-menu/new-tab-agent-menu-model'
+import type * as AgentLaunchSettingsTransport from '@/runtime/agent-launch-settings/agent-launch-settings-transport'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
@@ -11,7 +12,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { BotAgentLaunchPicker, type BotAgentSetup } from './BotAgentLaunchPicker'
 
-const { hostOffline, hostLabel, readHostSettings } = vi.hoisted(() => {
+const { hostOffline, hostLabel, readHostSettings, callRuntimeRpcMock } = vi.hoisted(() => {
   const label: { current: string | null } = { current: null }
   return {
     hostOffline: { current: false },
@@ -19,9 +20,17 @@ const { hostOffline, hostLabel, readHostSettings } = vi.hoisted(() => {
     readHostSettings:
       vi.fn<
         (owner: unknown, signal: AbortSignal) => Promise<{ agentPermission?: unknown } | null>
-      >()
+      >(),
+    callRuntimeRpcMock: vi.fn()
   }
 })
+
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
+  callRuntimeRpc: (...args: unknown[]) => callRuntimeRpcMock(...args)
+}))
+vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', () => ({
+  runtimeEnvironmentSupportsCapability: vi.fn(async () => true)
+}))
 
 vi.mock('@/lib/bot-host-views', () => ({
   useBotHostOffline: () => hostOffline.current
@@ -60,11 +69,18 @@ function makeSettledModel(hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID): Ne
         provider: 'codex',
         ready: true,
         executionHostId: hostId
+      },
+      {
+        kind: 'chat',
+        agent: 'pi',
+        provider: 'pi',
+        ready: true,
+        executionHostId: hostId
       }
     ],
     detection: {
-      detectedIds: ['claude', 'codex'],
-      installedIds: ['claude', 'codex']
+      detectedIds: ['claude', 'codex', 'pi'],
+      installedIds: ['claude', 'codex', 'pi']
     },
     defaultTuiAgent: 'claude',
     pickerContext: {
@@ -94,7 +110,7 @@ async function openPickerDropdown(): Promise<void> {
   })
 }
 
-async function openPermissionDropdown(agentName: string): Promise<HTMLButtonElement> {
+async function openPermissionDropdown(agentName: string): Promise<HTMLElement> {
   const button = screen.getByRole('button', { name: `${agentName} permissions` })
   fireEvent.pointerDown(button, { button: 0, ctrlKey: false })
   await act(async () => {
@@ -144,6 +160,7 @@ describe('BotAgentLaunchPicker default permission wording', () => {
     await openPermissionDropdown('Claude')
     const defaultRadio = screen.getByRole('menuitemradio', { name: /Approve for me.*Default/ })
     expect(defaultRadio.getAttribute('aria-checked')).toBe('true')
+    expect(defaultRadio.getAttribute('aria-description')).toBe('From Settings → Agents')
   })
 
   it('reads paired host settings (never desktop) and puts fallback details in the Default tooltip', async () => {
@@ -253,7 +270,112 @@ describe('BotAgentLaunchPicker default permission wording', () => {
     await openPermissionDropdown('Claude')
     const defaultRadio = screen.getByRole('menuitemradio', { name: /Approve for me.*Default/ })
     expect(defaultRadio.getAttribute('aria-checked')).toBe('false')
+    expect(defaultRadio.getAttribute('aria-description')).toBe('From Settings → Agents')
     fireEvent.click(defaultRadio)
     expect(onChange).toHaveBeenCalledWith({ agent: 'claude' }, true)
+  })
+
+  it('shows disabled Full access for no-approval agents like Pi instead of Same as all agents', async () => {
+    render(
+      <TooltipProvider delayDuration={0}>
+        <BotAgentLaunchPicker
+          hostId={LOCAL_EXECUTION_HOST_ID}
+          model={makeSettledModel(LOCAL_EXECUTION_HOST_ID)}
+          choices={['claude', 'codex', 'pi']}
+          value={{ agent: 'pi' }}
+          onChange={() => {}}
+        />
+      </TooltipProvider>
+    )
+
+    await openPickerDropdown()
+
+    const permTrigger = screen.getByRole('button', { name: 'Pi permissions' })
+    expect(permTrigger.hasAttribute('disabled')).toBe(true)
+    expect(permTrigger.textContent).toContain('Full access')
+    expect(permTrigger.textContent).not.toContain('Same as all agents')
+    expect(permTrigger.textContent).not.toContain('Default')
+  })
+
+  it('does not linearly scan runtimeEnvironments on unrelated store writes', async () => {
+    let idReads = 0
+    const environments = Array.from({ length: 100 }, (_, index) => {
+      const id = index === 50 ? 'env1' : `env-${index}`
+      return {
+        get id() {
+          idReads += 1
+          return id
+        },
+        createdAt: 1
+      }
+    })
+    useAppStore.setState({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test measures catalog index reads only.
+      runtimeEnvironments: environments as never
+    })
+    readHostSettings.mockResolvedValue({
+      agentPermission: { default: 'auto', overrides: {} }
+    })
+
+    render(
+      <TooltipProvider delayDuration={0}>
+        <BotAgentLaunchPicker
+          hostId={PAIRED_HOST_ID}
+          model={makeSettledModel(PAIRED_HOST_ID)}
+          choices={['claude']}
+          value={{ agent: 'claude' }}
+          onChange={() => {}}
+        />
+      </TooltipProvider>
+    )
+
+    await openPickerDropdown()
+    const readsAfterIndex = idReads
+
+    for (let i = 0; i < 50; i += 1) {
+      act(() => {
+        useAppStore.setState({ activeWorktreeId: `wt-${i}` } as never)
+      })
+    }
+
+    expect(idReads).toBe(readsAfterIndex)
+  })
+
+  it('deduplicates concurrent readHostAgentLaunchSettings RPCs and preserves surviving callers on abort', async () => {
+    callRuntimeRpcMock.mockReset()
+    let resolveRpc!: (value: {
+      settings: { agentPermission: { default: string; overrides: Record<string, never> } }
+    }) => void
+    callRuntimeRpcMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveRpc = resolve
+        })
+    )
+
+    const actualTransport = await vi.importActual<typeof AgentLaunchSettingsTransport>(
+      '@/runtime/agent-launch-settings/agent-launch-settings-transport'
+    )
+
+    const owner = { environmentId: 'env-dedup', pairingRevision: 1 }
+    const abortA = new AbortController()
+    const abortB = new AbortController()
+
+    const readA = actualTransport.readHostAgentLaunchSettings(owner, abortA.signal)
+    const readB = actualTransport.readHostAgentLaunchSettings(owner, abortB.signal)
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(callRuntimeRpcMock).toHaveBeenCalledTimes(1)
+
+    // Aborting one caller must reject it without cancelling the surviving caller's shared RPC.
+    abortA.abort(new DOMException('Aborted', 'AbortError'))
+    await expect(readA).rejects.toThrow()
+
+    resolveRpc({ settings: { agentPermission: { default: 'auto', overrides: {} } } })
+    await expect(readB).resolves.toEqual({
+      agentPermission: { default: 'auto', overrides: {} }
+    })
   })
 })

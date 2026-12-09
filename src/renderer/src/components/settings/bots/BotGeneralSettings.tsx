@@ -2,7 +2,7 @@
 import { useContext } from 'react'
 import { Check, Settings } from 'lucide-react'
 import { toast } from 'sonner'
-import { PermissionDefaultBadge } from '@/components/agent/launch-settings/PermissionDefaultBadge'
+import { PermissionDefaultBadge } from '@/components/agent/launch-settings/AgentPermissionChoiceItems'
 import { useConfirmBotAgentSwitch } from '@/components/bots/bot-home-chat-confirm'
 import { useBotAgentMenu } from '@/components/bots/use-bot-agent-choices'
 import { BotAgentLaunchPicker, type BotAgentSetup } from '@/components/bots/BotAgentLaunchPicker'

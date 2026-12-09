@@ -70,7 +70,6 @@ export type AgentPickerEntry = {
    *  the inherited one as a choice, or none where the permission is set beside the picker. */
   keptSetup?: {
     permissions?: readonly AgentChatPermissionMode[]
-    inheritLabel?: string
     defaultPermission?: AgentPickerKeptDefaultPermission
   }
 }

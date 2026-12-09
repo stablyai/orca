@@ -2,12 +2,15 @@
 // Wording for a bot's inherited default permission and any mode fallback.
 import { nativeChatPermissionModeLabel } from '@/components/native-chat/session/options/controls/native-chat-permission-mode-labels'
 import type { Translate } from '@/i18n/use-translate'
-import type {
-  AgentChatPermissionChoice,
-  AgentChatPermissionMode
+import {
+  resolveNewChatPermissionForSettings,
+  type AgentChatPermissionChoice,
+  type AgentChatPermissionMode
 } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentPickerKeptDefaultPermission } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { BotAgent } from '../../../../shared/bot-types'
 import { botAgentLabel } from './bot-presentation'
+import type { BotHostPermissionState } from './use-bot-new-chat-permission'
 
 export function botDefaultPermissionBadgeLabel(t: Translate): string {
   return t('settings.bots.permissionDefaultShort', 'Default')
@@ -60,4 +63,51 @@ export function botDefaultPermissionOfflineLabel(hostName: string, t: Translate)
 
 export function botDefaultPermissionUnknownLabel(t: Translate): string {
   return t('settings.bots.permissionUnknown', 'Unknown')
+}
+
+export function botKeptDefaultPermission({
+  agent,
+  hostPermission,
+  hostLabel,
+  hostName,
+  badgeLabel,
+  t
+}: {
+  agent: BotAgent
+  hostPermission: BotHostPermissionState
+  hostLabel: string | null
+  hostName: string
+  badgeLabel: string
+  t: Translate
+}): AgentPickerKeptDefaultPermission {
+  if (hostPermission.status === 'offline') {
+    return {
+      status: 'unavailable',
+      label: botDefaultPermissionOfflineLabel(hostName, t),
+      badgeLabel
+    }
+  }
+  if (hostPermission.status === 'ready') {
+    const resolved = resolveNewChatPermissionForSettings(agent, hostPermission.settings)
+    if (resolved) {
+      const resolvedLabel = botDefaultPermissionLabel(resolved.choice, t)
+      return {
+        status: 'ready',
+        choice: resolved.choice,
+        badgeLabel,
+        tooltip: botDefaultPermissionTooltip({
+          agent,
+          fellBackFrom: resolved.fellBackFrom,
+          resolvedLabel,
+          hostLabel,
+          t
+        })
+      }
+    }
+  }
+  return {
+    status: 'unavailable',
+    label: botDefaultPermissionUnknownLabel(t),
+    badgeLabel
+  }
 }

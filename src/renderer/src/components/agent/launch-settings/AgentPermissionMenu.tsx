@@ -8,9 +8,8 @@ import { Label } from '../../ui/label'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../../ui/dropdown-menu'
 import { nativeChatPermissionModeLabel } from '../../native-chat/session/options/controls/native-chat-permission-mode-labels'
 import type { AgentPickerKeptDefaultPermission } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
-import { AgentPermissionChoiceName } from './AgentPermissionChoiceItems'
+import { AgentPermissionChoiceName, PermissionDefaultBadge } from './AgentPermissionChoiceItems'
 import { AgentPermissionMenuOptions } from './AgentPermissionMenuOptions'
-import { PermissionDefaultBadge } from './PermissionDefaultBadge'
 import type { AgentPermissionChoiceRow } from './agent-permission-choice-row'
 import { agentPermissionChoiceLabel } from './agent-permission-choice-label'
 
@@ -18,7 +17,6 @@ export function AgentPermissionMenu({
   agentId,
   label,
   permission,
-  inheritLabel,
   defaultPermission,
   onOpenChange,
   disabled,
@@ -30,7 +28,6 @@ export function AgentPermissionMenu({
   agentId: string
   label: string
   permission: AgentPermissionChoiceRow
-  inheritLabel?: string
   defaultPermission?: AgentPickerKeptDefaultPermission
   onOpenChange?: (open: boolean) => void
   disabled?: boolean
@@ -41,7 +38,7 @@ export function AgentPermissionMenu({
   rawValue?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const followAll = inheritLabel ?? t('settings.agents.permissionSameAsAll', 'Same as all agents')
+  const followAll = t('settings.agents.permissionSameAsAll', 'Same as all agents')
   const ownLabel = agentPermissionChoiceLabel('own', label, t)
   const ownShortLabel = t('settings.agents.permissionOwnShort', 'Own settings')
   const triggerTooltip =
