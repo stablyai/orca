@@ -96,14 +96,17 @@ export function registerUIHandlers(
     return store.recordFeatureInteraction(id)
   })
 
+  const canRunNativeEditAction = (sender: WebContents): boolean =>
+    isTrustedUIRenderer(sender) || options.isDashboardPopoutRenderer?.(sender) === true
+
   ipcMain.removeAllListeners('ui:performNativePaste')
-  ipcMain.on('ui:performNativePaste', (event, options?: { mode?: unknown }) => {
-    if (!isTrustedUIRenderer(event.sender)) {
+  ipcMain.on('ui:performNativePaste', (event, payload?: { mode?: unknown }) => {
+    if (!canRunNativeEditAction(event.sender)) {
       return
     }
     // Unclaimed app-menu paste falls back only to the requesting window.
     const webContents = BrowserWindow.fromWebContents(event.sender)?.webContents
-    if (options?.mode === 'paste-and-match-style') {
+    if (payload?.mode === 'paste-and-match-style') {
       webContents?.pasteAndMatchStyle()
       return
     }
@@ -112,10 +115,7 @@ export function registerUIHandlers(
 
   ipcMain.removeAllListeners('ui:performNativeSelectionAction')
   ipcMain.on('ui:performNativeSelectionAction', (event, action: unknown) => {
-    if (
-      !isTrustedUIRenderer(event.sender) &&
-      options.isDashboardPopoutRenderer?.(event.sender) !== true
-    ) {
+    if (!canRunNativeEditAction(event.sender)) {
       return
     }
     const target = BrowserWindow.fromWebContents(event.sender)?.webContents

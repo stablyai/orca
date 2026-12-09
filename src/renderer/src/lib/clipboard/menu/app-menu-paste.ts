@@ -5,7 +5,10 @@ import {
 import { TEXT_CONTROL_PASTE_MAX_BYTES } from '../../text-input/paste/text-control-paste-model'
 import { pasteTextIntoTextControl } from '../../text-input/paste/text-control-paste'
 import { createTextControlRejectedResult } from '../../text-input/paste/text-control-paste-diagnostics'
-import { findOwnedTextControlPasteTarget } from '../../text-input/paste/text-control-paste-ownership'
+import {
+  findOwnedTextControlPasteTarget,
+  shouldClaimTextControlPastePayload
+} from '../../text-input/paste/text-control-paste-ownership'
 
 export const APP_MENU_PASTE_EVENT = 'orca-app-menu-paste'
 
@@ -13,7 +16,7 @@ export type AppMenuPasteRequestResult =
   | { status: 'handled'; target: 'terminal' | 'text-control' }
   | {
       status: 'native-fallback'
-      reason: 'no-owned-target' | 'clipboard-read-failed' | 'no-clipboard-text'
+      reason: 'no-owned-target' | 'clipboard-read-failed' | 'no-clipboard-text' | 'small-text'
     }
   | {
       status: 'rejected'
@@ -87,7 +90,7 @@ export async function handleAppMenuPasteRequest({
   }
 
   const nativePasteIntoResolvedTarget = (
-    reason: 'clipboard-read-failed' | 'no-clipboard-text'
+    reason: 'clipboard-read-failed' | 'no-clipboard-text' | 'small-text'
   ): AppMenuPasteRequestResult => {
     // After the async read, native paste could target newly focused controls instead of the resolved owner.
     if (target.ownerDocument.activeElement !== target) {
@@ -127,6 +130,10 @@ export async function handleAppMenuPasteRequest({
   // Image-only clipboards read as no text; a native paste hands the image to the control's own paste handler.
   if (!text) {
     return nativePasteIntoResolvedTarget('no-clipboard-text')
+  }
+  // Native paste keeps undo history and fires paste/beforeinput, as Ctrl+V does off macOS.
+  if (!shouldClaimTextControlPastePayload(text)) {
+    return nativePasteIntoResolvedTarget('small-text')
   }
 
   const result = await pasteTextIntoTextControl(target, text, {

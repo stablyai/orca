@@ -137,19 +137,6 @@ function getSelectionRange(target: HTMLInputElement | HTMLTextAreaElement): {
   }
 }
 
-function insertTextWithUndo(
-  target: HTMLInputElement | HTMLTextAreaElement,
-  text: string
-): boolean {
-  const ownerDocument = target.ownerDocument
-  if (typeof ownerDocument?.execCommand !== 'function' || ownerDocument.activeElement !== target) {
-    return false
-  }
-  // Why: execCommand('insertText') records the replacement on Chromium's native undo/redo stack
-  // and dispatches the native input event, whereas setRangeText bypasses/clears undo history.
-  return ownerDocument.execCommand('insertText', false, text) === true
-}
-
 function defaultNow(): number {
   return globalThis.performance?.now?.() ?? Date.now()
 }
@@ -208,11 +195,9 @@ export async function pasteTextIntoTextControl(
     target.focus()
 
     if (byteLength <= directMaxBytes) {
-      if (!insertTextWithUndo(target, text)) {
-        const { start, end } = getSelectionRange(target)
-        target.setRangeText(text, start, end, 'end')
-        dispatchTextControlInputEvent(target, text, inputType)
-      }
+      const { start, end } = getSelectionRange(target)
+      target.setRangeText(text, start, end, 'end')
+      dispatchTextControlInputEvent(target, text, inputType)
       return createTextControlPastedResult({
         byteLength,
         chunksWritten: 1,
