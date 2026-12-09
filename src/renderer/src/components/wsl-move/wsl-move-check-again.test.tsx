@@ -9,7 +9,7 @@ vi.mock('@/store/index', () => ({ useAppStore: { getState: () => ({}) } }))
 vi.mock('./wsl-move-slept-pane-bindings', () => ({ collectWslMoveSleptPaneBindings: () => [] }))
 
 const { WslMovePreviewBody } = await import('./WslMovePreviewBody')
-const { checkWslMoveAgain, getWslMoveDialog, openWslMoveDialog } =
+const { checkWslMoveAgain, getWslMoveDialog, openWslMoveDialog, setWslMoveSelection } =
   await import('./wsl-move-dialog-store')
 
 afterEach(cleanup)
@@ -48,6 +48,28 @@ describe('Check again beside a refused mapped-drive project', () => {
     expect(queryByRole('button', { name: 'Check again' })).not.toBeNull()
   })
 
+  it('keeps Check again usable after the last project is unchecked', () => {
+    const noop = (): void => {}
+    const { getByRole } = render(
+      <WslMovePreviewBody
+        distro="Ubuntu"
+        rows={[{ kind: 'repo', id: 'healthy', name: 'healthy' }]}
+        selected={[]}
+        counts={null}
+        preview={null}
+        notMoving={[{ name: 'drive', why: 'then choose Check again.' }]}
+        notMovingRefused
+        blockers={[]}
+        onToggle={noop}
+        onSkip={noop}
+        onRecheck={noop}
+        onStart={noop}
+        onClose={noop}
+      />
+    )
+    expect(getByRole('button', { name: 'Check again' }).hasAttribute('disabled')).toBe(false)
+  })
+
   it('checks the whole distro again and selects the reconnected project', async () => {
     const preview = vi
       .fn()
@@ -58,6 +80,34 @@ describe('Check again beside a refused mapped-drive project', () => {
     await checkWslMoveAgain()
     const dialog = getWslMoveDialog()
     expect(dialog.stage === 'preview' && dialog.distroPreview.refused).toEqual([])
+    expect(dialog.stage === 'preview' && dialog.selected.map((ref) => ref.id)).toEqual([
+      'healthy',
+      'drive'
+    ])
+  })
+
+  it('keeps an unchecked project unchecked when a check of the distro fails in between', async () => {
+    const distroAnswers = [
+      ready(['healthy', 'other'], ['drive']),
+      new Error('host unreachable'),
+      ready(['healthy', 'other', 'drive'], [])
+    ]
+    const preview = vi.fn(async (request: { repoIds?: string[] }) => {
+      if (request.repoIds) {
+        return ready(request.repoIds, [])
+      }
+      const next = distroAnswers.shift()
+      if (next instanceof Error) {
+        throw next
+      }
+      return next
+    })
+    Object.assign(window, { api: { wslMove: { preview } } })
+    await openWslMoveDialog({ distro: 'Ubuntu' })
+    setWslMoveSelection([{ kind: 'repo', id: 'healthy' }])
+    await checkWslMoveAgain()
+    await checkWslMoveAgain()
+    const dialog = getWslMoveDialog()
     expect(dialog.stage === 'preview' && dialog.selected.map((ref) => ref.id)).toEqual([
       'healthy',
       'drive'
