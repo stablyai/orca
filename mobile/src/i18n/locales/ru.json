@@ -34,7 +34,12 @@
       "usageSignInMessage": "Для этой учётной записи нужен повторный вход."
     },
     "usage": {
-      "percentLeft": "Осталось {{value}}%"
+      "percentLeft": "Осталось {{value}}%",
+      "balance": "Баланс",
+      "balanceBreakdown": "Пополнено: {{toppedUp}} · Начислено: {{granted}}",
+      "currencyBalance": "Баланс ({{currency}})",
+      "insufficientBalance": "Недостаточно средств для вызовов API",
+      "noBalanceReported": "Данные о балансе не предоставлены"
     },
     "codex": {
       "usageSignInLabel": "Вход не выполнен"
@@ -2020,7 +2025,16 @@
       "label": "Диаграмма Mermaid"
     },
     "native-chat": {
+      "slashCommandDescriptions": {
+        "newChat": "Начать новый чат",
+        "compactContext": "Сжать контекст переписки",
+        "mcpManage": "Управлять серверами MCP",
+        "model": "Выбрать модель",
+        "effort": "Выбрать глубину рассуждений",
+        "planSwitch": "Перейти в режим планирования"
+      },
       "composer": {
+        "clearDescription": "Очистить контекст разговора",
         "planMode": "План",
         "exitPlanMode": "Выйти из режима планирования",
         "pastedTextLabel": "Вставленный текст",
@@ -8065,7 +8079,7 @@
       "toolClaudePrepareFailed": "Не удалось подготовить {{name}} в Claude Code. Проверьте настройку инструмента.",
       "toolNameTaken": "У этого бота уже есть инструмент с именем {{name}}.",
       "toolNameTakenByAgent": "У вашего {{agent}} уже есть инструмент с именем {{name}}, и этот бот тоже его получает. Выберите другое имя через --name.",
-      "toolNameTakenByCodexStdio": "У вашего Codex уже есть локальный инструмент с именем {{name}}, поэтому {{name}} этого бота не может работать. Переименуйте инструмент этого бота.",
+      "toolNameTakenByCodexStdio": "В Codex уже есть инструмент с именем {{name}}. Переименуйте инструмент {{name}} этого бота.",
       "toolNotUpdated": "Инструмент не обновлён.",
       "toolSignInAddressIncomplete": "Вставьте полный адрес, на котором закончилась страница входа.",
       "toolSignInAddressWrong": "Это не тот адрес, на котором заканчивается этот вход. Начните заново кнопкой «Подключить», войдите и вставьте адрес из браузера.",

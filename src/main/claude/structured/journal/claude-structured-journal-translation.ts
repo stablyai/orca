@@ -269,6 +269,9 @@ export function createClaudeJournalTranslator(
     get contextActivity() {
       return context.activityRevision
     },
+    get cliVersion() {
+      return context.cliVersion
+    },
     promptCache,
     get finalOutputAdmitted() {
       return coverage.admitted

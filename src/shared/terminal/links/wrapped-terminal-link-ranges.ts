@@ -5,6 +5,7 @@ import {
   isHardWrappedPathContinuation,
   isHardWrappedPathFragment,
   isIncompleteHardWrappedPathStart,
+  withHardWrappedLineHashFragment,
   type HardWrappedPathFragmentRow
 } from './hard-wrapped-terminal-path-fragments'
 import type {
@@ -269,9 +270,13 @@ export function buildHardWrappedPathLogicalLineCandidates(
       reachedMixedContinuation = true
       const finalPrefix = getHardWrappedPathPrefix(sourceRow.row)
       if (finalPrefix && finalPrefix.text.length < sourceRow.row.text.length) {
-        boundaryRows.push(toWrappedLogicalRow(finalPrefix, sourceRow.y, boundaryText.length))
-        boundaryText += finalPrefix.text
-        if (sourceRow.y >= currentY && canStartHardWrappedPath(boundaryText)) {
+        const canClosePath = canStartHardWrappedPath(boundaryText + finalPrefix.text)
+        // Why: `#` ends a wrapped path's rows (`on.tsx#anchor`), but a closing `#L10` is still the path's line.
+        const nextLine = buffer.getLine(sourceRow.y + 1)
+        const closingRow = withHardWrappedLineHashFragment(sourceRow.row, finalPrefix, nextLine)
+        boundaryRows.push(toWrappedLogicalRow(closingRow, sourceRow.y, boundaryText.length))
+        boundaryText += closingRow.text
+        if (sourceRow.y >= currentY && canClosePath) {
           // Why: only the first mixed continuation can close a hard-wrapped path;
           // emitting more boundary combinations can merge sibling links.
           candidates.push(toWrappedLogicalLine(boundaryRows, boundaryText))

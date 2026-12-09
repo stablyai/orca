@@ -16,8 +16,6 @@ import { ACP_ANONYMOUS_TEXT_STREAM, type AcpTurnMessages } from './acp-turn-mess
 type StepState = {
   phase: 'idle' | 'replying' | 'reply-ended' | 'wakeup-after-reply'
   boundaries: number
-  /** The model step has streamed text and not yet reported usage or requested a tool. */
-  streaming: boolean
 }
 
 export class AcpTurnStepBoundaries {
@@ -73,16 +71,8 @@ export class AcpTurnStepBoundaries {
     }
     let state = this.turns.get(turn)
     if (!state) {
-      state = { phase: 'idle', boundaries: 0, streaming: false }
+      state = { phase: 'idle', boundaries: 0 }
       this.turns.set(turn, state)
-    }
-    if (
-      update.sessionUpdate === 'agent_message_chunk' ||
-      update.sessionUpdate === 'agent_thought_chunk'
-    ) {
-      state.streaming = true
-    } else if (update.sessionUpdate === 'usage_update' || update.sessionUpdate === 'tool_call') {
-      state.streaming = false
     }
     const ended = state.phase === 'reply-ended' || state.phase === 'wakeup-after-reply'
     if (update.sessionUpdate === 'user_message_chunk') {
@@ -122,11 +112,6 @@ export class AcpTurnStepBoundaries {
       state.phase = 'replying'
     }
     return null
-  }
-
-  /** True while the turn's current model step is still streaming its reasoning or reply. */
-  streaming(turn: string): boolean {
-    return this.turns.get(turn)?.streaming === true
   }
 
   private bound(state: StepState, phase: StepState['phase']): number {
