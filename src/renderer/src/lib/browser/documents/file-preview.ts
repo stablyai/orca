@@ -8,10 +8,13 @@ import { webClientDocPreviewRefusal } from '@/lib/browser/documents/doc-preview-
 import { useCallback } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { basename } from '@/lib/path'
-import { getConnectionIdForFileFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
+import {
+  getConnectionIdForFileFromState,
+  getConnectionIdForWorktreeCopy
+} from '@/lib/workspace/ownership/connection-owner-resolution'
 import { activateBrowserWorkspaceTab } from '@/lib/browser/workspace/browser-workspace-tab-activation'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { isTwinWorkspace } from '@/lib/workspace/ownership/resolve-owner'
+import { isTwinWorkspace, resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
 import {
   remoteFileBrowserUnsupportedMessage,
   twinFileBrowserUnsupportedMessage
@@ -31,6 +34,8 @@ import type {
   BrowserOpenOutcome
 } from '../navigation/browser-link-destination'
 import type { AppState } from '@/store/types'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { HostAuthority } from '../../../../../shared/execution-host/host-authority'
 import type { CreateBrowserTabOptions } from '@/store/slices/browser/browser-slice-contract'
 
 export type PreviewableLanguage = 'html'
@@ -61,20 +66,29 @@ export function getWorkspaceFilePreviewPlan(
   state: AppState,
   worktreeId: string,
   filePath: string,
-  clientLocal = false
+  clientLocal = false,
+  /** The host whose copy holds the file, when the caller knows it; it only settles a twin. */
+  hostId?: ExecutionHostId
 ): WorkspaceFilePreviewPlan {
   if (clientLocal) {
     return getLocalFilePreviewPlan(state, worktreeId, filePath)
   }
-  // Why: a twin reads as "no server" below, which would open this machine's copy of the path.
+  let twinCopy: { hostId: ExecutionHostId; owner: HostAuthority } | null = null
   if (isTwinWorkspace(state, worktreeId)) {
-    return {
-      status: 'unsupported',
-      message: twinFileBrowserUnsupportedMessage(),
-      reason: 'no-channel'
+    const match = hostId ? resolveOwner(state, { workspaceId: worktreeId, hostId }) : null
+    // Why: a twin no host settles reads as "no server" below, which would open this machine's copy of the path.
+    if (!hostId || match?.kind !== 'resolved') {
+      return {
+        status: 'unsupported',
+        message: twinFileBrowserUnsupportedMessage(),
+        reason: 'no-channel'
+      }
     }
+    twinCopy = { hostId, owner: match.owner }
   }
-  const connectionId = getConnectionIdForFileFromState(state, worktreeId, filePath)
+  const connectionId = twinCopy
+    ? getConnectionIdForWorktreeCopy(state, worktreeId, twinCopy.hostId)
+    : getConnectionIdForFileFromState(state, worktreeId, filePath)
   if (connectionId === undefined) {
     // Unresolved ownership cannot choose a channel; local fallback would read a remote path on this machine.
     return {
@@ -83,8 +97,13 @@ export function getWorkspaceFilePreviewPlan(
       reason: 'no-channel'
     }
   }
+  const runtimeEnvironmentId = twinCopy
+    ? twinCopy.owner.endpoint.kind === 'environment'
+      ? twinCopy.owner.endpoint.environmentId
+      : null
+    : runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
   // Document preview needs no remote browser/screencast capability.
-  if (runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)) {
+  if (runtimeEnvironmentId) {
     return webClientDocPreviewRefusal() ?? { status: 'doc-preview' }
   }
   if (connectionId !== null) {
@@ -109,9 +128,10 @@ export function getWorkspaceFilePreviewPlan(
 export function canShowWorkspaceFileBrowserAction(
   state: AppState,
   worktreeId: string,
-  filePath: string
+  filePath: string,
+  hostId?: ExecutionHostId
 ): boolean {
-  const plan = getWorkspaceFilePreviewPlan(state, worktreeId, filePath)
+  const plan = getWorkspaceFilePreviewPlan(state, worktreeId, filePath, false, hostId)
   return plan.status !== 'unsupported'
 }
 
@@ -210,7 +230,9 @@ export function openFileInBrowserTab(
     state,
     params.worktreeId,
     params.filePath,
-    params.clientLocal
+    params.clientLocal,
+    // A link open matches the file's host itself and still refuses a twin.
+    params.linkContext ? undefined : params.fileExecutionHostId
   )
   if (plan.status === 'unsupported') {
     params.onLinkOutcome?.({ status: 'unsupported' })
