@@ -51,5 +51,18 @@ export function useBotSidebarManualOrder(
       commitOrder(write.id, write.sidebarOrder)
     }
   }
-  return { dragEntries, manual, commitDrop }
+  const dragItemById = useMemo(
+    () =>
+      new Map(
+        manual.ids.map((id, index) => [
+          id,
+          {
+            parentGroupId: null,
+            tabOrder: manual.tabOrders[index]!
+          }
+        ])
+      ),
+    [manual]
+  )
+  return { dragEntries, dragItemById, commitDrop }
 }

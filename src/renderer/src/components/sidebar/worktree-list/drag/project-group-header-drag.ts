@@ -48,7 +48,9 @@ export function useProjectGroupHeaderDrag({
   const onCommitProjectGroupTabOrderRef = useRef(onCommitProjectGroupTabOrder)
   onCommitProjectGroupTabOrderRef.current = onCommitProjectGroupTabOrder
   const onCommitOrdersRef = useRef(onCommitProjectGroupTabOrders)
-  onCommitOrdersRef.current = onCommitProjectGroupTabOrders
+  useLayoutEffect(() => {
+    onCommitOrdersRef.current = onCommitProjectGroupTabOrders
+  }, [onCommitProjectGroupTabOrders])
   const rootDragRef = useRef({ rootProjectHeaderKeys, onCommitRootProjectOrder })
   useLayoutEffect(() => {
     rootDragRef.current = { rootProjectHeaderKeys, onCommitRootProjectOrder }

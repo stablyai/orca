@@ -2,10 +2,7 @@ import { useBotSidebarManualOrder } from './use-bot-sidebar-manual-order'
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { useFloatingProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/use-floating-project-group-header-drag'
-import {
-  ROOT_PROJECT_GROUP_HEADER_BUCKET,
-  type ProjectGroupHeaderDragItem
-} from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
+import { ROOT_PROJECT_GROUP_HEADER_BUCKET } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
 import { WorktreeSidebarDropIndicator } from '@/components/sidebar/worktree-list/drag/WorktreeSidebarDropIndicator'
 import { SidebarSectionHeader } from '@/components/sidebar/SidebarSectionHeader'
 import { selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
@@ -167,9 +164,8 @@ export function SidebarBotsSection({
     return entries.flatMap((entry) => factById.get(entry.id) ?? [])
   }, [savedFacts, entries])
   const preview = summarizeBotPreview(facts)
-  // Bots reorder through the project-group header drag: one root bucket, each bot's order saved on its host.
   const pinnedBotIds = useAppStore((s) => s.botSidebarView.pinnedBotIds)
-  const { dragEntries, manual, commitDrop } = useBotSidebarManualOrder(
+  const { dragEntries, dragItemById, commitDrop } = useBotSidebarManualOrder(
     savedEntries,
     entries,
     pinnedBotIds
@@ -178,24 +174,9 @@ export function SidebarBotsSection({
     () => new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, dragEntries.map(({ id }) => id)]]),
     [dragEntries]
   )
-  const dragItemById = useMemo(
-    () =>
-      new Map<string, ProjectGroupHeaderDragItem>(
-        // An entry never placed takes no order, so the first drop writes one for every entry.
-        dragEntries.map((entry, index) => [
-          entry.id,
-          {
-            parentGroupId: null,
-            tabOrder: manual.tabOrders[index]!
-          }
-        ])
-      ),
-    [dragEntries, manual]
-  )
   const commitOrder = useCallback(
     (id: string, sidebarOrder: number) => {
       const entry = savedEntries.find((candidate) => candidate.id === id)
-      // A disconnected server's rows keep their place; a first drop doesn't write to them.
       if (
         !entry ||
         readBotHostState((entry.kind === 'bot' ? entry.bot : entry.group).hostId) !== 'live'
