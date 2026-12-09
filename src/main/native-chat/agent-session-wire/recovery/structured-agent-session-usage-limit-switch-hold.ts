@@ -21,7 +21,10 @@ type SwitchHold = {
   /** The turn's request id as the completion feed reads it, from the publish that saw the cut. */
   requestId?: string
   state: 'waiting' | 'switched' | 'done'
-  parked?: () => void
+  /** The failure mail; false when its chat closed since, so it is read again from the journal. */
+  parked?: () => boolean
+  /** The completion event the end owes. */
+  parkedEnd?: () => void
   /** A cut from before this process whose failure was forwarded again (a quit may have held it). */
   replayed?: true
 }
@@ -36,7 +39,7 @@ export type SwitchHoldDeps = {
   continuing: (id: string, cut: HostUsageLimitCut) => boolean
   /** Republishes the chat's status and turn end once its hold settled. */
   reobserve: (id: string) => void
-  /** Forwards a cut's failure again from its journal; its readers drop one already delivered. */
+  /** Forwards a turn's failure again from its journal; its readers drop one already delivered. */
   replay?: (id: string, turnItemId: string) => Promise<void>
   logger: Pick<StructuredAgentSessionLogger, 'warn'>
 }
@@ -47,7 +50,6 @@ export class UsageLimitSwitchHolds {
   private readonly holds = new Map<string, SwitchHold>()
   private passHeld = new Set<string>()
   private reads = new Map<string, HostUsageLimitCut | null>()
-  /** First pass only: cuts that ended before this process, whose failure a quit may have held. */
 
   constructor(
     private readonly deps: SwitchHoldDeps,
@@ -79,13 +81,21 @@ export class UsageLimitSwitchHolds {
   }
 
   /** Keeps a held turn's failure delivery until the hold settles; false when it is not held. */
-  park(id: string, turnItemId: string, deliver: () => void): boolean {
+  park(id: string, turnItemId: string, deliver: () => boolean): boolean {
     const hold = this.holds.get(id)
     if (!hold || hold.state === 'done' || hold.turnItemId !== turnItemId) {
       return false
     }
     hold.parked = deliver
     return true
+  }
+
+  /** Keeps a held end's completion event until the hold settles. */
+  parkEnd(id: string, requestId: string, announce: () => void): void {
+    const hold = this.holds.get(id)
+    if (hold && hold.state !== 'done' && hold.requestId === requestId) {
+      hold.parkedEnd = announce
+    }
   }
 
   /** Delivers what was held, as it would have been delivered at the end. */
@@ -95,10 +105,13 @@ export class UsageLimitSwitchHolds {
       return
     }
     hold.state = 'done'
-    const parked = hold.parked
-    hold.parked = undefined
+    const { parked, parkedEnd } = hold
+    hold.parked = hold.parkedEnd = undefined
     try {
-      parked?.()
+      if (parked && !parked()) {
+        this.replay(id, hold.turnItemId)
+      }
+      parkedEnd?.()
     } catch (error) {
       this.deps.logger.warn('delivering a held usage-limit failure failed', {
         scope: 'usage-limit-continue',
@@ -119,7 +132,7 @@ export class UsageLimitSwitchHolds {
       return
     }
     hold.state = 'done'
-    hold.parked = undefined
+    hold.parked = hold.parkedEnd = undefined
     this.deps.reobserve(id)
   }
 
@@ -139,13 +152,18 @@ export class UsageLimitSwitchHolds {
     const before = read?.chain === 0 && (read.turnEndedAt ?? Infinity) < this.startedAt
     if (read && before && !(known?.turnItemId === read.turnItemId && known.replayed)) {
       this.holds.set(id, { turnItemId: read.turnItemId, state: 'done', replayed: true })
-      void this.deps.replay?.(id, read.turnItemId).catch((error: unknown) =>
-        this.deps.logger.warn('replaying a usage-limit failure failed', {
-          scope: 'usage-limit-continue',
-          error
-        })
-      )
+      this.replay(id, read.turnItemId)
     }
+  }
+
+  /** Not awaited: opening a chat to read its failure never holds up the sweep. */
+  private replay(id: string, turnItemId: string): void {
+    void this.deps.replay?.(id, turnItemId).catch((error: unknown) =>
+      this.deps.logger.warn('replaying a usage-limit failure failed', {
+        scope: 'usage-limit-continue',
+        error
+      })
+    )
   }
 
   /** Each chat held when the pass started is kept or released by what the pass read and did. */
@@ -260,7 +278,6 @@ export function createUsageLimitSwitchHolds(
           deps.now()
         ),
       reobserve: (id) => deps.reobserve?.(id),
-      // Only a chat Orca would continue could have held its failure.
       replay: deps.replayTurnFailure,
       logger: deps.host.logger
     },
@@ -295,7 +312,8 @@ export type UsageLimitDeliveryHooks = {
   read: (id: string, cut: HostUsageLimitCut | null) => Published
   holdsEnd: (id: string, cut: HostUsageLimitCut | null | undefined, requestId?: string) => boolean
   held: (id: string, requestId: string) => boolean
-  park: (id: string, turnItemId: string, deliver: () => void) => boolean
+  park: (id: string, turnItemId: string, deliver: () => boolean) => boolean
+  parkEnd: (id: string, requestId: string, announce: () => void) => void
   /** Switching is on: a failed turn's mail waits for one cached cut read. */
   switching: () => boolean
 }
@@ -315,32 +333,26 @@ export function usageLimitDeliveryHooks(host: {
     holdsEnd: (id, cut, requestId) => holds()?.holdsEnd(id, cut, requestId) ?? false,
     held: (id, requestId) => holds()?.held(id, requestId) ?? false,
     park: (id, turnItemId, deliver) => holds()?.park(id, turnItemId, deliver) ?? false,
+    parkEnd: (id, requestId, announce) => holds()?.parkEnd(id, requestId, announce),
     switching: () => host.deps.usageLimitAutoContinue?.isAccountSwitchingEnabled?.() === true
   }
 }
 
-/** Any message a chat admits other than its held turn's continuation delivers the held failure now. */
+/** Every admitted send settles a held chat: its held turn's continuation quietly, any other by
+ *  delivering what was held. */
 export function withSwitchHoldAdmission<
-  D extends Pick<StructuredAgentSessionHostDeps, 'onMessageAdmitted'>
+  D extends Pick<
+    StructuredAgentSessionHostDeps,
+    'onMessageAdmitted' | 'onUsageLimitContinuationAdmitted'
+  >
 >(deps: D, host: { usageLimitContinue?: { switchHolds: UsageLimitSwitchHolds } }): D {
+  const holds = () => host.usageLimitContinue?.switchHolds
+  // Any other message, queued and picked ones included, delivers what was held.
   const told = deps.onMessageAdmitted
   deps.onMessageAdmitted = (message) => {
-    host.usageLimitContinue?.switchHolds.sendAdmitted(message.sessionId, undefined)
+    holds()?.sendAdmitted(message.sessionId, undefined)
     told?.(message)
   }
+  deps.onUsageLimitContinuationAdmitted = (id, turnItemId) => holds()?.sendAdmitted(id, turnItemId)
   return deps
-}
-
-/** The sweep's continue send: once admitted, its chat's held failure settles quietly, and the
- *  continuation's end tells its readers. */
-export async function sendSettlingHold<R extends { ok: boolean }>(
-  holds: UsageLimitSwitchHolds,
-  params: { envelope: { sessionId: string }; usageLimitContinuationOfTurnItemId?: string },
-  send: () => Promise<R>
-): Promise<R> {
-  const sent = await send()
-  if (sent.ok) {
-    holds.sendAdmitted(params.envelope.sessionId, params.usageLimitContinuationOfTurnItemId)
-  }
-  return sent
 }
