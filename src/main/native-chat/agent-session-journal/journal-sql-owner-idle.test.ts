@@ -35,11 +35,13 @@ class FakeWorker extends EventEmitter {
 }
 
 const spawnedWorkers: FakeWorker[] = []
+const spawnedWorkerData: unknown[] = []
 
 vi.mock('../../worker-threads/worker-thread-spawn', () => ({
-  spawnWorkerThread: vi.fn(() => {
+  spawnWorkerThread: vi.fn((_path: string, options?: { workerData?: unknown }) => {
     const worker = new FakeWorker()
     spawnedWorkers.push(worker)
+    spawnedWorkerData.push(options?.workerData)
     return worker
   })
 }))
@@ -49,6 +51,7 @@ import { JournalMaintenanceIdleGate } from './journal-sql-maintenance-idle-gate'
 
 afterEach(() => {
   spawnedWorkers.length = 0
+  spawnedWorkerData.length = 0
   vi.useRealTimers()
 })
 
@@ -62,6 +65,7 @@ describe('JournalSqlOwner idle-stop', () => {
     owner.onFault = onFault
 
     expect(spawnedWorkers).toHaveLength(1)
+    expect(spawnedWorkerData[0]).toMatchObject({ initialized: false })
     const first = spawnedWorkers[0]!
     first.emitReady(false)
     await expect(owner.opened()).resolves.toBe(false)
@@ -75,6 +79,7 @@ describe('JournalSqlOwner idle-stop', () => {
     const req = owner.maintain({ kind: 'compaction-state' })
     await Promise.resolve()
     expect(spawnedWorkers).toHaveLength(2)
+    expect(spawnedWorkerData[1]).toMatchObject({ initialized: true })
     const second = spawnedWorkers[1]!
     second.emitReady(false)
     await Promise.resolve()

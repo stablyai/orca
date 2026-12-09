@@ -185,6 +185,7 @@ export class JournalSqlOwner {
       storedOutputWrites: this.rollout.storedOutputWrites,
       textTailWrites: this.rollout.textTailWrites,
       measureWriteVolume: this.writeVolume !== undefined,
+      initialized: this.hasOpened,
       onMessage: (worker, ready, response) =>
         tracked(worker) && this.receive(worker, ready, response),
       onError: (worker, error) => tracked(worker) && this.fail(error),

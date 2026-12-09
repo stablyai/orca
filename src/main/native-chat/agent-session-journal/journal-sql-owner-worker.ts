@@ -34,6 +34,7 @@ export type JournalSqlWorkerSpawnParams = {
   storedOutputWrites: boolean
   textTailWrites: boolean
   measureWriteVolume: boolean
+  initialized: boolean
   onMessage: (
     worker: Worker,
     ready: PromiseWithResolvers<boolean>,
@@ -64,7 +65,8 @@ export function spawnJournalSqlWorker(params: JournalSqlWorkerSpawnParams): Jour
       stateDirectory: params.stateDirectory,
       storedOutputWrites: params.storedOutputWrites,
       textTailWrites: params.textTailWrites,
-      measureWriteVolume: params.measureWriteVolume
+      measureWriteVolume: params.measureWriteVolume,
+      initialized: params.initialized
     },
     execArgv: []
   })
