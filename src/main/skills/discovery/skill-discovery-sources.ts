@@ -127,7 +127,8 @@ const PROJECT_SKILL_FOLDERS: readonly (readonly [AgentType, string, SkillProvide
   ['copilot', '.github', ['agent-skills']],
   ['qoder', '.qoder', ['agent-skills']],
   ['opencode', '.opencode', ['agent-skills']],
-  ['prime-agent', '.prime/agent', ['agent-skills']]
+  ['prime-agent', '.prime/agent', ['agent-skills']],
+  ['omp', '.omp', ['agent-skills']]
 ]
 
 export function buildSkillDiscoverySources(
