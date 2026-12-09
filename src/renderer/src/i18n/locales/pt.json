@@ -27405,6 +27405,9 @@
       "web": {
         "pairFromTerminal": "Para parear um telefone com este servidor, abra um terminal e execute `orca pair --mobile`."
       }
+    },
+    "worktreeFloatingPanel": {
+      "label": "Painel flutuante do workspace"
     }
   },
   "csv": {

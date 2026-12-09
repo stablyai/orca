@@ -26127,6 +26127,9 @@
       "web": {
         "pairFromTerminal": "Um ein Smartphone mit diesem Server zu koppeln, öffne ein Terminal und führe `orca pair --mobile` aus."
       }
+    },
+    "worktreeFloatingPanel": {
+      "label": "Schwebendes Workspace-Panel"
     }
   },
   "dashboardPopout": {

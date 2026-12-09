@@ -26130,6 +26130,9 @@
       "web": {
         "pairFromTerminal": "若要將手機與此伺服器配對，請開啟終端機並執行 `orca pair --mobile`。"
       }
+    },
+    "worktreeFloatingPanel": {
+      "label": "工作區浮動面板"
     }
   },
   "dashboardPopout": {

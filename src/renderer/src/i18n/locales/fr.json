@@ -26208,6 +26208,9 @@
       "web": {
         "pairFromTerminal": "Pour appairer un téléphone avec ce serveur, ouvrez un terminal et exécutez `orca pair --mobile`."
       }
+    },
+    "worktreeFloatingPanel": {
+      "label": "Panneau flottant de l’espace de travail"
     }
   },
   "dashboardPopout": {

@@ -25276,6 +25276,9 @@
       "web": {
         "pairFromTerminal": "要将手机与此服务器配对，请打开终端并运行 `orca pair --mobile`。"
       }
+    },
+    "worktreeFloatingPanel": {
+      "label": "工作区浮动面板"
     }
   },
   "dashboardPopout": {

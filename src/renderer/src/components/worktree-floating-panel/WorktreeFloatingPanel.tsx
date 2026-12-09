@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, type ComponentProps } from 'react'
 import { createPortal } from 'react-dom'
 import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { TabGroupSplitNodeTree } from '../tab-group/TabGroupSplitNodeTree'
 import { WorkspaceTabDragLayer } from '../tab-group/WorkspaceTabDragLayer'
@@ -78,6 +79,9 @@ export function WorktreeFloatingPanel({
     <div
       ref={panelRef}
       data-worktree-floating-panel={worktreeId}
+      // Non-modal: the workspace behind stays usable, so a named region, not a dialog.
+      role="region"
+      aria-label={translate('components.worktreeFloatingPanel.label', 'Workspace floating panel')}
       aria-hidden={!visible}
       inert={!visible}
       tabIndex={-1}

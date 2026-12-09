@@ -27064,6 +27064,9 @@
       "web": {
         "pairFromTerminal": "Чтобы связать телефон с этим сервером, откройте терминал и выполните `orca pair --mobile`."
       }
+    },
+    "worktreeFloatingPanel": {
+      "label": "Плавающая панель рабочего пространства"
     }
   },
   "dashboardPopout": {

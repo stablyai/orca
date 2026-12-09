@@ -25276,6 +25276,9 @@
       "web": {
         "pairFromTerminal": "이 서버에 휴대폰을 페어링하려면 터미널을 열고 `orca pair --mobile`을 실행하세요."
       }
+    },
+    "worktreeFloatingPanel": {
+      "label": "워크스페이스 플로팅 패널"
     }
   },
   "dashboardPopout": {

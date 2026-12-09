@@ -26130,6 +26130,9 @@
       "web": {
         "pairFromTerminal": "Bu sunucuyla bir telefon eşleştirmek için bir terminal açın ve `orca pair --mobile` komutunu çalıştırın."
       }
+    },
+    "worktreeFloatingPanel": {
+      "label": "Çalışma alanı yüzen paneli"
     }
   },
   "dashboardPopout": {

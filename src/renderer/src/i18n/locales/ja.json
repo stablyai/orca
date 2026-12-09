@@ -25276,6 +25276,9 @@
       "web": {
         "pairFromTerminal": "スマートフォンをこのサーバーとペアリングするには、ターミナルを開いて `orca pair --mobile` を実行してください。"
       }
+    },
+    "worktreeFloatingPanel": {
+      "label": "ワークスペースのフローティングパネル"
     }
   },
   "dashboardPopout": {

@@ -25712,6 +25712,9 @@
       "web": {
         "pairFromTerminal": "Para emparejar un teléfono con este servidor, abre una terminal y ejecuta `orca pair --mobile`."
       }
+    },
+    "worktreeFloatingPanel": {
+      "label": "Panel flotante del workspace"
     }
   },
   "dashboardPopout": {
