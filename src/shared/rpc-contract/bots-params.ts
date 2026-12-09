@@ -123,6 +123,7 @@ export const BotChatOpen = lazyZodSchema(() =>
 export const BotRoster = lazyZodSchema(() =>
   z.object({
     callerSessionId: OptionalString,
+    callerTerminalHandle: OptionalString,
     allComputers: z.boolean().optional(),
     withoutChats: z.boolean().optional()
   })
@@ -265,6 +266,16 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     next.linear = rest.linearWorkspaces[0] ?? null
   } else if (rest.linear !== undefined) {
     next.linearWorkspaces = rest.linear ? [rest.linear] : []
+  }
+  if (rest.discordServers) {
+    // Drop Discord access entries for servers removed from this record.
+    const guilds = new Set(rest.discordServers.map((server) => server.guildId))
+    next.members = next.members.filter(
+      (member) =>
+        botMemberSource(member) !== 'discord' ||
+        member.workspaceId === undefined ||
+        guilds.has(member.workspaceId)
+    )
   }
   if (permissionMode === null) {
     delete next.permissionMode

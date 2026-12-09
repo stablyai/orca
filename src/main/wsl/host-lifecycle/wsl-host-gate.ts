@@ -158,11 +158,6 @@ export function wslHostsAppliedPolicyState(): WslHostsPolicyState | null {
   return policyState
 }
 
-/** This run's block asks for already-moved projects to come back to this computer. */
-export function wslHostsBringBackMovedProjects(): boolean {
-  return movedProjects === 'bring-back'
-}
-
 /** What this run's block asks for moved projects; null when nothing blocks. */
 export function wslHostsAppliedMovedProjects(): WslHostsMovedProjects | null {
   return policyBlocked ? movedProjects : null

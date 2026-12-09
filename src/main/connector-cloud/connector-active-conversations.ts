@@ -22,7 +22,7 @@ export class ConnectorActiveConversations {
           if (conversation.working) {
             this.turns.add(conversation.paneKey)
           }
-          if (conversation.workersRunning) {
+          if (conversation.workersRunning || (conversation.workers?.open ?? 0) > 0) {
             this.workers.add(conversation.paneKey)
           }
         }
@@ -34,7 +34,7 @@ export class ConnectorActiveConversations {
         this.turns.delete(event.paneKey)
         return
       case 'workers':
-        if (event.running) {
+        if (event.running || event.open > 0) {
           this.workers.add(event.paneKey)
         } else {
           this.workers.delete(event.paneKey)

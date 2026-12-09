@@ -3,6 +3,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { offlineGitEnv } from '../git-environment/git-process-env'
 import { resolveGitCommand } from './git-command-resolution'
 import { resolveCommand } from './wsl-command-resolution'
 
@@ -130,6 +131,25 @@ describe('WSL Git pathspec and lock env forwarding', () => {
     expect(inheritedCmd).not.toContain('GIT_INDEX_FILE=')
   })
 
+  it('pins the offline env in login-shell commands, after profiles run', () => {
+    stubWin32Wsl()
+    const env = offlineGitEnv({ ...process.env }, 'win32')
+    const mergeTree = ['merge-tree', '--write-tree', 'a', 'b']
+
+    const login = resolveGitCommand(
+      mergeTree,
+      { cwd: '\\\\wsl.localhost\\Ubuntu\\tmp\\repo', wslDistro: 'Ubuntu', env },
+      true,
+      true
+    )
+
+    expect(login.wslMode).toBe('login-shell')
+    const script = login.args.at(-1) ?? ''
+    // The login wrapper re-quotes the command, so match the pins rather than one quoting.
+    expect(script).toMatch(/GIT_NO_LAZY_FETCH=\S*1\S* GIT_ALLOW_PROTOCOL=\S+ /)
+    expect(script.indexOf('GIT_NO_LAZY_FETCH=')).toBeLessThan(script.indexOf('merge-tree'))
+  })
+
   it.skipIf(originalPlatform === 'win32')(
     'neutralizes all four WSL guest pathspec exports when running generated shell commands in bash',
     () => {
@@ -219,4 +239,38 @@ describe('WSL Git pathspec and lock env forwarding', () => {
       }
     }
   )
+})
+
+describe('native Windows Git long paths', () => {
+  const longPaths = ['-c', 'core.longpaths=true']
+  const status = ['-c', 'core.quotePath=false', 'status', '--porcelain=v2']
+
+  it('enables core.longpaths for every native Windows Git worktree command', () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+
+    expect(resolveCommand('git', status, 'C:\\work\\repo').args).toEqual([...longPaths, ...status])
+    expect(resolveCommand('git', ['commit', '-m', 'x'], undefined).args).toEqual([
+      ...longPaths,
+      'commit',
+      '-m',
+      'x'
+    ])
+    // A caller's own setting stays authoritative and is not repeated.
+    const explicit = ['--literal-pathspecs', '-c', 'core.longPaths=false', 'add', '--', 'a']
+    expect(resolveCommand('git', explicit, 'C:\\work\\repo').args).toEqual(explicit)
+    // A command-line origin in config listings would defeat the repo-shared config cache.
+    const configList = ['config', '--list', '--show-origin', '-z']
+    expect(resolveCommand('git', configList, 'C:\\work\\repo').args).toEqual(configList)
+    expect(resolveCommand('gh', ['pr', 'list'], 'C:\\work\\repo').args).toEqual(['pr', 'list'])
+  })
+
+  it('leaves WSL and POSIX Git argv unchanged', () => {
+    stubWin32Wsl()
+    const wsl = resolveGitCommand(status, { cwd: '\\\\wsl.localhost\\Ubuntu\\tmp\\repo' })
+    expect(wsl.wsl).not.toBeNull()
+    expect(wsl.args.join(' ')).not.toContain('core.longpaths')
+
+    Object.defineProperty(process, 'platform', { value: 'linux' })
+    expect(resolveCommand('git', status, '/home/dev/repo').args).toEqual(status)
+  })
 })

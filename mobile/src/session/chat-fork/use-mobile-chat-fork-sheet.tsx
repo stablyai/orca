@@ -6,7 +6,7 @@ import type { StructuredAgentSessionForkSource } from '../../../../src/shared/ag
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { NativeChatMessage } from '../../../../src/shared/native-chat/native-chat-types'
 import { useRpcClientContext } from '../../transport/connection/client-context'
-import type { MobileNativeChatFork } from '../native-chat/history/use-mobile-native-chat-fork'
+import type { MobileNativeChatFork } from '../native-chat/history/mobile-native-chat-fork-contract'
 import type { MobileSessionController } from '../use-mobile-session-controller'
 import { useOpenMobileSession } from '../use-open-mobile-session'
 import { chatForkCopy } from './chat-fork-copy'

@@ -1,5 +1,8 @@
 import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { useAppStore } from '@/store/index'
+import { confirmWorkspaceSetupDecision } from '@/lib/workspace/creation/setup/workspace-setup-trust'
+import { pickApprovedSetupHashes } from '../../../../../shared/worktree/creation/approved-setup-hashes'
+import { setupHooksCreateSource } from '../../../../../shared/worktree/setup-hooks-create-source'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
@@ -54,8 +57,9 @@ type CreatedForkWorktree = Awaited<
   ReturnType<ReturnType<typeof useAppStore.getState>['createWorktree']>
 >['worktree']
 
-/** Creates a sibling worktree for a fork on its source's host; throws what creation threw.
- *  Without `baseBranch` the new branch starts from the project's default base. */
+/** Creates a sibling worktree for a fork on its source's host; throws what creation threw, and is
+ *  null when the person cancels the setup-hook confirmation. Without `baseBranch` the new branch
+ *  starts from the project's default base. */
 export async function createForkWorktree(input: {
   sourceWorktreeId: string
   repoId: string
@@ -70,14 +74,27 @@ export async function createForkWorktree(input: {
   displayName?: string
   /** Nests the fork under its source in the sidebar. */
   nestUnderSource?: boolean
-}): Promise<CreatedForkWorktree> {
+}): Promise<CreatedForkWorktree | null> {
   const store = useAppStore.getState()
   const name = input.name || forkWorkspaceName(input.sourceName)
+  const executionHostId = forkCreationHostId(store, input.sourceWorktreeId)
+  const confirmedSetup = await confirmWorkspaceSetupDecision(
+    useAppStore.getState,
+    input.repoId,
+    'inherit',
+    executionHostId,
+    () => false,
+    undefined,
+    setupHooksCreateSource({ baseBranch: input.baseBranch })
+  )
+  if (confirmedSetup === 'cancelled') {
+    return null
+  }
   const created = await store.createWorktree(
     input.repoId,
     name,
     input.baseBranch,
-    'inherit',
+    confirmedSetup.setupDecision,
     undefined,
     input.source,
     input.displayName || `Fork of ${input.sourceDisplayName || name}`,
@@ -101,7 +118,8 @@ export async function createForkWorktree(input: {
     undefined,
     // Why: a project two hosts publish refuses a host-less create; the fork belongs on its source's host.
     {
-      executionHostId: forkCreationHostId(store, input.sourceWorktreeId),
+      executionHostId,
+      ...pickApprovedSetupHashes(confirmedSetup),
       ...(input.nestUnderSource ? { parentWorktreeId: input.sourceWorktreeId } : {})
     }
   )

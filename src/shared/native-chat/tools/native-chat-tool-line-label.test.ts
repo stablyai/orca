@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { NativeChatToolCallBlock } from '../native-chat-types'
+import { nativeChatToolIconName } from './native-chat-tool-icon'
 import { nativeChatToolLineLabel } from './native-chat-tool-line-label'
 import { MAX_TOOL_PREVIEW_LENGTH } from './native-chat-tool-preview-prefix'
 import { nativeChatToolRunClauses } from './native-chat-tool-run-sentence'
@@ -25,6 +26,31 @@ describe('Antigravity task rows', () => {
     expect(
       row('schedule', { DurationSeconds: 3, Prompt: 'capture the settled shot' })
     ).toMatchObject({ verb: 'scheduled', target: 'capture the settled shot' })
+  })
+
+  it('names the plan a review hands back by its first line', () => {
+    expect(
+      row('exit_plan_mode', { plan: '\n# Plan: rename the helper\n\n1. Update callers' })
+    ).toMatchObject({ verb: 'updatedPlan', target: 'Plan: rename the helper' })
+    expect(
+      row('exit_plan_mode', { plan: '核实远端与 Gitee 页面后发现 PR `!1` 已合并\n\n- 关闭' })
+    ).toMatchObject({ target: '核实远端与 Gitee 页面后发现 PR !1 已合并' })
+    for (const opening of [
+      '```markdown',
+      '---',
+      '<!-- c -->',
+      '<details>',
+      '| a | b |\n|---|---|'
+    ]) {
+      expect(row('exit_plan_mode', { plan: `${opening}\n# Plan: rename\n` })).toMatchObject({
+        target: 'Plan: rename'
+      })
+    }
+    // Grok's exit_plan_mode carries no plan, only its variant.
+    expect(row('exit_plan_mode', { variant: 'ExitPlanMode' }, 'running')).toMatchObject({
+      verb: 'updatingPlan',
+      target: ''
+    })
   })
 
   it('names the in-progress step of a plan update', () => {
@@ -116,6 +142,46 @@ describe('Antigravity task rows', () => {
     expect(
       row('todo_write', { todos: [{ content: 'build', status: 'in_progress' }] })
     ).toMatchObject({ verb: null, target: '{"todos":["[…]"]}', title: '{"todos":["[…]"]}' })
+  })
+})
+
+describe('Antigravity search, listing and web rows', () => {
+  // The Antigravity dialect aliases agy's Query, Pattern, SearchDirectory, DirectoryPath and Url.
+  const calls = [
+    { name: 'grep_search', input: { SearchPath: '/repo/src', query: 'TODO' } },
+    { name: 'find_by_name', input: { directory: '/repo', pattern: '*.ts' } },
+    { name: 'list_dir', input: { directory: '/repo/src' } },
+    { name: 'search_web', input: { query: 'vitest each' } },
+    { name: 'read_url_content', input: { url: 'https://example.com/docs' } }
+  ]
+
+  it('gives each its category verb and glyph', () => {
+    expect(calls.map(({ name, input }) => row(name, input).verb)).toEqual([
+      'searched',
+      'searched',
+      'listed',
+      'searchedWeb',
+      'fetched'
+    ])
+    expect(calls.map(({ name, input }) => row(name, input).target)).toEqual([
+      'TODO',
+      '*.ts',
+      '/repo/src',
+      'vitest each',
+      'example.com/docs'
+    ])
+    expect(calls.map(({ name }) => nativeChatToolIconName(name))).toEqual([
+      'search',
+      'search',
+      'folder',
+      'globe',
+      'globe'
+    ])
+    expect(nativeChatToolRunClauses(calls)).toEqual([
+      { category: 'search', count: 2 },
+      { category: 'listFiles', count: 1 },
+      { category: 'webSearch', count: 2 }
+    ])
   })
 })
 

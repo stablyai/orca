@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { subscribeWslDistroRunning } from '@/runtime/hosts/wsl/wsl-distro-running-signal'
 
 /** A status read before the runtime host answered (a relaunch) came back empty; read again once it does. */
 export function useRefreshOnHostContact(
@@ -21,4 +22,16 @@ export function useRefreshOnHostContact(
       }
     })
   }, [environmentId, scheduler, canFetch])
+  const local = host?.kind === 'local'
+  useEffect(() => {
+    if (!local) {
+      return
+    }
+    // A distro that refused this status as stopped now runs (maybe started outside Orca): re-read.
+    return subscribeWslDistroRunning(() => {
+      if (canFetch.current && isWindowVisible()) {
+        scheduler.current?.refreshNow()
+      }
+    })
+  }, [local, scheduler, canFetch])
 }

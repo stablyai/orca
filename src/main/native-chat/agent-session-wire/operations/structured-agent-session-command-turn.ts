@@ -40,7 +40,10 @@ import {
   compactionChildWork,
   conversationCommandBlocked
 } from './structured-conversation-command-admission'
-import { structuredAgentSessionCommandTurn } from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
+import {
+  isStructuredAgentSessionCommandTurnId,
+  structuredAgentSessionCommandTurn
+} from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 import { refuseQueuedCommand } from '../delivery/structured-agent-session-queued-command-refusal'
 import {
   contextStructuredAgentSessionCurrentWork,
@@ -103,10 +106,6 @@ export function structuredAgentSessionCommandRunning(
 ): boolean {
   const turnId = work.activeTurnId()
   return turnId !== null && isStructuredAgentSessionCommandTurnId(turnId)
-}
-
-export function isStructuredAgentSessionCommandTurnId(turnId: string): boolean {
-  return turnId.startsWith('compact:')
 }
 
 /** Read Stop from the journal so cached state cannot outlive the command. */

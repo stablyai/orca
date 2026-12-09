@@ -1,5 +1,6 @@
 import { isRecord } from '../../agent-status/child-work/agent-status-child-work-value-guards'
 import { getRuntimePathBasename } from '../../file-access/cross-platform-path'
+import { firstMarkdownPlainLine } from '../../markdown/markdown-plain-line'
 import { clipAtWord } from '../../text/surrogate-safe-text-slice'
 import { extractString } from '../../text/trimmed-string'
 import { nativeChatCommandLanguage } from './native-chat-command-language'
@@ -131,6 +132,21 @@ function taskIdOrAction(input: Record<string, unknown>): string | null {
   return taskId ? getRuntimePathBasename(taskId) || taskId : extractString(input.Action)
 }
 
+// The row shows only the plan's opening words, so it reads only the plan's start, which also bounds the
+// Markdown pass on a huge plan.
+const PLAN_OPENING_SCAN_LIMIT = 1_000
+// Lines that hold only Markdown structure: a code fence, a rule, an HTML tag or comment, a table row.
+const PLAN_STRUCTURE_LINE = /^\s*(?:`{3,}|~{3,}|<|\||(?:[-*_]\s*){3,}$)/
+
+/** The plan's first line of words as plain words, or '' when the input carries no plan (Grok). */
+function planOpeningLine(input: Record<string, unknown>): string {
+  return typeof input.plan === 'string'
+    ? firstMarkdownPlainLine(input.plan.slice(0, PLAN_OPENING_SCAN_LIMIT), {
+        skipLine: PLAN_STRUCTURE_LINE
+      })
+    : ''
+}
+
 type NativeChatTaskRow = {
   running: NativeChatToolRowVerb
   completed: NativeChatToolRowVerb
@@ -140,6 +156,11 @@ type NativeChatTaskRow = {
 // Antigravity's plan, task and schedule tools name a step, a task or a prompt rather than prose.
 const ANTIGRAVITY_TASK_ROWS = new Map<string, NativeChatTaskRow>([
   ['update_steps', { running: 'updatingPlan', completed: 'updatedPlan', target: currentPlanStep }],
+  // agy and Qwen Code send the plan as Markdown in `plan`; Grok's input carries none.
+  [
+    'exit_plan_mode',
+    { running: 'updatingPlan', completed: 'updatedPlan', target: planOpeningLine }
+  ],
   ['manage_task', { running: 'task', completed: 'task', target: taskIdOrAction }],
   [
     'schedule',
@@ -150,6 +171,9 @@ const ANTIGRAVITY_TASK_ROWS = new Map<string, NativeChatTaskRow>([
     }
   ]
 ])
+
+// Claude's WebFetch and Antigravity's read_url_content fetch one URL rather than search.
+const WEB_FETCH_ROW_WORDS = new Set(['webfetch', 'read_url_content'])
 
 /** What a tool row says: the verb for its category and state, and the target it names. */
 export function nativeChatToolLineLabel(
@@ -250,7 +274,7 @@ export function nativeChatToolLineLabel(
   } else if (category === 'listFiles') {
     verb = phaseVerb(phase, { running: 'listing', completed: 'listed', failed: 'triedList' })
   } else if (category === 'webSearch') {
-    if (call.name.trim().toLowerCase() === 'webfetch') {
+    if (WEB_FETCH_ROW_WORDS.has(call.name.trim().toLowerCase())) {
       const url = nativeChatToolInputText(call.input, 'url') ?? target
       target = url.replace(/^[a-z][a-z\d+.-]*:\/\//i, '')
       title = url

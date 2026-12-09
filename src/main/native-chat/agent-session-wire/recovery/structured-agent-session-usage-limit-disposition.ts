@@ -109,6 +109,9 @@ export function resolvePublishedUsageLimitState(args: {
   cancel: Parameters<typeof cancelsCut>[0]
   attempt: UsageLimitContinueAttempt | undefined
   isEligible: () => boolean
+  record?: ReturnType<UsageLimitContinueDeps['host']['store']['getRecord']>
+  auto?: UsageLimitContinueDeps['host']['usageLimitAutoContinue']
+  now?: number
 }): AgentSessionStatusSummary['usageLimitContinue'] {
   const { cut, hold, cancel, attempt, isEligible } = args
   // Keep cancellation short-circuited before isEligible() so cancelled chats never scan sleeping worktrees.
@@ -122,7 +125,51 @@ export function resolvePublishedUsageLimitState(args: {
   if (hold.awaitingRoom || (hold.unknownReset && state === 'scheduled')) {
     return undefined
   }
-  return publishedUsageLimitContinue(cut, hold, state)
+  const published = publishedUsageLimitContinue(cut, hold, state)
+  const canSwitch = cut.chain === 0 && published?.state === 'scheduled' && !published.limitedAccount
+  const earlier =
+    canSwitch &&
+    !hold.unknownReset &&
+    args.record?.location.wslDistro === null &&
+    args.now !== undefined
+      ? args.auto?.earliestSwitchResetAt?.(args.record, args.now, cut.turnEndedAt)
+      : undefined
+  return earlier &&
+    args.now !== undefined &&
+    earlier > args.now &&
+    earlier < (published!.continueAt ?? published!.resetsAt)
+    ? { ...published!, switchResetAt: earlier }
+    : published
+}
+
+export function readUsageLimitCutDispositionForController(
+  id: string,
+  turnItemId: string,
+  deps: UsageLimitContinueDeps,
+  cold: UsageLimitColdCuts,
+  holds: UsageLimitAccountHolds,
+  attempts: ReadonlyMap<string, UsageLimitContinueAttempt>,
+  isEnabled: () => boolean
+): Promise<UsageLimitCutDisposition> {
+  return cold
+    .read(id, true)
+    .then((read) => (read?.signedOut ? null : read))
+    .then((cut) => {
+      const record = deps.host.store.getRecord(id)
+      const attempt = attempts.get(id)
+      return usageLimitCutDisposition({
+        cut,
+        turnItemId,
+        continuable:
+          cut !== null &&
+          isEnabled() &&
+          holds.schedulable(id, cut, deps.now()) &&
+          record?.location.executionHostId === deps.host.store.hostId &&
+          isUsageLimitChatOpen(deps.host.store, id),
+        cancel: record?.usageLimitContinueCancel,
+        attempt: cut && attempt?.identity === switchFreeIdentity(cut) ? attempt : undefined
+      })
+    })
 }
 
 export async function readCleanupUsageLimitWaitForController(

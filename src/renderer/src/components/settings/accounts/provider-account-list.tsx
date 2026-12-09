@@ -14,7 +14,6 @@ export function AccountRowActionButton({
   disabled = false,
   pending = false,
   destructive = false,
-  pressed,
   className
 }: {
   icon: React.ReactNode
@@ -23,7 +22,6 @@ export function AccountRowActionButton({
   disabled?: boolean
   pending?: boolean
   destructive?: boolean
-  pressed?: boolean
   className?: string
 }): React.JSX.Element {
   const isDisabled = disabled || pending
@@ -44,7 +42,6 @@ export function AccountRowActionButton({
           }}
           aria-disabled={isDisabled || undefined}
           aria-label={label}
-          aria-pressed={pressed}
           className={cn('size-[26px] aria-disabled:cursor-default', className)}
         >
           {pending ? <Loader2 className="size-3.5 animate-spin" /> : icon}

@@ -167,6 +167,8 @@ export type ResumableSessionParseState = {
   identity?(): TranscriptSessionIdentity | null
   clone(): ResumableSessionParseState
   touchFile(file: FileWithMtime): void
+  // JSON fold state a restarted scanner can resume from; absent where state is not plain data.
+  snapshot?(): unknown
   finalize(
     platform: NodeJS.Platform,
     options?: ResumableParseFinalizeOptions
