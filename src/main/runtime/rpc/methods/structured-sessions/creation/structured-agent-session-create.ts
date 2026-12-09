@@ -1,4 +1,6 @@
 import { computeAgentSessionPayloadFingerprint } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import type { NewChatTabPerson } from '../../../../../bots/team-share/teammate-rules'
+import { withCreateTabPerson, type ChatAuthor } from './structured-agent-session-create-tab-person'
 import { seededPermissionMode } from '../../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 // Resolve the host launch identity, then commit an at-rest create or the compatible acquired path.
 
@@ -14,10 +16,8 @@ import type {
   AgentSessionMutationEnvelope,
   AgentSessionMutationResult
 } from '../../../../../../shared/agent-session/agent-session-wire'
-import {
-  attachFingerprintFields,
-  type AgentSessionAttachParams
-} from '../../../../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach'
+import { attachFingerprintFields } from '../../../../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach'
+import type { AgentSessionAttachParams } from '../../../../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach'
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { StructuredAgentSessionCaller } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import type {
@@ -187,8 +187,16 @@ export async function commitStructuredAgentSessionCreate(args: {
   placedByWindow?: boolean
   /** Where the creating client opens the chat, in this host's ids. */
   tabPlacement?: ChatTabPlacement
+  /** Whom the chat's tab is for, named by the creator: a client's create the caller's
+   *  (`callerTabPerson`), a system create whom it starts the chat for. No one: no tab anywhere. */
+  person: NewChatTabPerson
+  /** A person's own create (a client's, a launch): whom it acts for is stamped as it is created.
+   *  A bot's chat records its own; a worker's person is its Run's. */
+  stampsActsFor?: true
+  /** Whom a person's own create is by when not whose list it lands in (`chatAuthorOf`). */
+  author?: ChatAuthor
 }): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
-  const { prepared } = args
+  const prepared = withCreateTabPerson(args.runtime, args.prepared, args.person, args)
   const { tab, atRest } = prepared
   const tabPlace = {
     ...(args.capture ? { capture: args.capture } : {}),
@@ -212,6 +220,7 @@ export async function commitStructuredAgentSessionCreate(args: {
           return Promise.resolve()
         }
         return args.runtime.publishStructuredAgentSessionTab({
+          person: tab.person,
           workspaceId: tab.workspaceId,
           sessionId,
           agent: tab.agent,
@@ -251,6 +260,7 @@ export async function commitStructuredAgentSessionCreate(args: {
   }
   try {
     await args.runtime.publishStructuredAgentSessionTab({
+      person: prepared.tab.person,
       workspaceId: prepared.tab.workspaceId,
       sessionId: result.value.sessionId,
       agent: prepared.tab.agent,
@@ -286,17 +296,16 @@ export async function createStructuredAgentSessionForWorktree(
     activate: boolean
     /** Create without starting the agent; its first message starts it. */
     atRest?: true
-    /** Use `createBackgroundStructuredAgentSession` to keep a tabless chat hidden after restart. */
-    publishTab?: false
+    /** Whom the chat's tab is for, decided by the creator (`commitStructuredAgentSessionCreate`). */
+    person: NewChatTabPerson
+    stampsActsFor?: true
+    author?: ChatAuthor
     signal?: AbortSignal
   }
 ): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
   // An at-rest create's ledger row is keyed by its intent, as a client's create is.
   const envelope = args.atRest
-    ? {
-        ...args.envelope,
-        payloadFingerprint: structuredAgentSessionCreateIntentFingerprint(args)
-      }
+    ? { ...args.envelope, payloadFingerprint: structuredAgentSessionCreateIntentFingerprint(args) }
     : args.envelope
   const { signal, beforeDelivery } = args
   // An aborted launch also withdraws the opening message once founding is under way.
@@ -318,10 +327,6 @@ export async function createStructuredAgentSessionForWorktree(
     return { ok: false, refusal: prepared.refusal }
   }
   assertAgentPromptRequestActive(args.signal)
-  return commitStructuredAgentSessionCreate({
-    runtime: args.runtime,
-    caller: args.caller,
-    prepared: args.publishTab === false ? { ...prepared, tab: null } : prepared,
-    activate: args.activate
-  })
+  // Commit reads only its own fields from the rest.
+  return commitStructuredAgentSessionCreate({ ...args, prepared, person: args.person })
 }

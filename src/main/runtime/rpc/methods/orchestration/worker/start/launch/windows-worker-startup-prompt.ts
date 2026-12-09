@@ -41,7 +41,7 @@ export async function resolveWorkerPlacementStartupPrompt(args: {
   })
 }
 
-/** Resolve the single-line brief pointer for fresh native-Windows terminal starts of argv/flag-capable agents. */
+/** Resolve the single-line brief pointer for fresh native-Windows terminal starts of argv/flag-capable agents other than Codex. */
 export async function resolveWindowsWorkerStartupPrompt(args: {
   runtime: Pick<OrcaRuntimeService, 'requireStore' | 'showManagedWorktree' | 'showRepo'>
   dispatchId: string
@@ -61,7 +61,9 @@ export async function resolveWindowsWorkerStartupPrompt(args: {
     args.reusesTerminal ||
     args.retainedChat ||
     !args.agent ||
-    !agentPromptRidesLaunchCommand(args.agent)
+    !agentPromptRidesLaunchCommand(args.agent) ||
+    // Why: Windows Codex reads a late reply to its startup color query as Esc, interrupting an argv-started turn.
+    args.agent === 'codex'
   ) {
     return undefined
   }

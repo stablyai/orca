@@ -69,6 +69,8 @@ export type AgentSessionReserveRequest = {
   surfaceTabId?: string
   /** A guarded founding remains tabless until the caller admits publication. */
   deferTabPublication?: true
+  /** False: founded with no host tab row, held in the background as background work is. */
+  hostTab?: false
   /** Seed an adopted handle to resume its conversation; absent means a fresh provider conversation. */
   adoptedHandleLink?: AgentSessionProviderHandleLink
   /** An adopting create's title, or the name its caller gave it (source `user`), saved with the record. */

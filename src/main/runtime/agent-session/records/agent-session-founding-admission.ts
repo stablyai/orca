@@ -75,7 +75,9 @@ export function commitAgentSessionFounding(
     agentSessionOperationKey(operationRow.callerKey, operationRow.operationId),
     operationRow
   )
-  if (!request.deferTabPublication) {
+  if (request.hostTab === false) {
+    setAgentSessionTabVisibility(state, request.sessionId, false, undefined, legacyIds, true)
+  } else if (!request.deferTabPublication) {
     setAgentSessionTabVisibility(state, request.sessionId, true, request.surfaceTabId, legacyIds)
   }
   return { record, disposition: 'created', operationRow }

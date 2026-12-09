@@ -29,6 +29,7 @@ import {
   withNativeChatSideChatCommands
 } from '../../../../../../src/shared/native-chat/input/commands/native-chat-side-chat-command'
 import type { Translate } from '../../../../i18n/mobile-i18n'
+import { localizeMobileStructuredSlashCommands } from './mobile-structured-slash-command-descriptions'
 
 // Why: the menu is a plain ScrollView right above a streaming transcript, so it mounts a bounded
 // number of rows; typing narrows the rest.
@@ -77,13 +78,17 @@ export function mobileComposerCatalog({
   const reported = structured?.reported
   const commands = structured
     ? withMobileOrcaCommands(
-        structuredSessionSlashCommands(
-          agent,
-          structured.conversationCommands,
-          reported,
-          structured.compactInstructions,
-          interactionModeSupported,
-          structured.mcpPanel
+        localizeMobileStructuredSlashCommands(
+          structuredSessionSlashCommands(
+            agent,
+            structured.conversationCommands,
+            reported,
+            structured.compactInstructions,
+            interactionModeSupported,
+            structured.mcpPanel
+          ),
+          t,
+          structured.conversationCommands
         ),
         structured,
         t

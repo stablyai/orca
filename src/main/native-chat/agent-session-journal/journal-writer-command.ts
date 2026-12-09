@@ -89,9 +89,16 @@ export type JournalWriterCommand = {
 }
 
 export type JournalWriterInputOperation =
-  | ({ kind: 'send-admission' } & JournalSendAdmission)
+  | ({ kind: 'send-admission'; owesWork?: true } & JournalSendAdmission)
   | { kind: 'automatic-submission'; clientMessageId: string; fence: number }
-  | { kind: 'queue-batch'; batch: AgentSessionQueueBatch; clientMessageId: string; fence: number }
+  | {
+      kind: 'queue-batch'
+      batch: AgentSessionQueueBatch
+      clientMessageId: string
+      fence: number
+      /** Switching is released, so a card picked for another agent can't join the batch. */
+      picksApply?: true
+    }
   | { kind: 'edit-lease'; operation: JournalDomainEditLeaseOperation }
   | {
       kind: 'submission'
@@ -121,7 +128,8 @@ export type JournalWriterInputOperation =
   | { kind: 'queue-hold'; messageIds: readonly string[]; reason: QueuedMessageHoldReason }
   | { kind: 'queue-withdraw'; messageIds: readonly string[] }
   | { kind: 'queue-move'; input: { messageId: string } & AgentSessionQueuedMessageMoveAnchor }
-  | { kind: 'queue-steer'; messageId: string }
+  /** keepQueued releases a hold only: a card picked for another agent never joins the running turn. */
+  | { kind: 'queue-steer'; messageId: string; keepQueued?: true }
   | { kind: 'queue-reopen-mark'; fence: number; since?: number }
   | { kind: 'pending-unknown'; fence: number; reason?: string }
   | { kind: 'pending-reject'; fence: number; rejection: AgentJournalDispatchRejection }
@@ -134,7 +142,13 @@ export type JournalWriterInputOperation =
   | {
       kind: 'hold-unsent'
       fence: number
-      hold: { cause: 'hostRestarted' } | { cause: 'chatClosed'; select?: JournalSubmissionSelector }
+      hold:
+        | { cause: 'hostRestarted' }
+        | {
+            cause: 'chatClosed'
+            select?: JournalSubmissionSelector
+            returned?: AgentJournalDispatchRejection
+          }
       unrun?: true | JournalSubmissionSelector
     }
   | {
