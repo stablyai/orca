@@ -236,6 +236,7 @@ async function openResolvedMobileFileTap<T extends FileTapSessionTab>(
         source: 'terminalArtifact',
         absolutePath: resolved.openTarget.absolutePath,
         grantId: resolved.openTarget.grantId,
+        ...(resolved.openTarget.readOnly === true ? { readOnly: '1' as const } : {}),
         pathText: target.pathText,
         ...(options.cwd && options.cwd.trim().length > 0 ? { cwd: options.cwd } : {}),
         ...(options.terminalHandle && options.terminalHandle.trim().length > 0
