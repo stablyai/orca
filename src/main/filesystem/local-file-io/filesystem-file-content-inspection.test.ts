@@ -52,6 +52,16 @@ describe('readLocalFileContent', () => {
     })
   })
 
+  it('opens UTF-16BE text larger than the binary probe', async () => {
+    const text = `${'flask==3.1.0\r\n'.repeat(1024)}中文\n`
+    const filePath = await write('requirement.txt', utf16be(text))
+
+    await expect(readLocalFileContent(filePath)).resolves.toEqual({
+      content: text,
+      isBinary: false
+    })
+  })
+
   it('keeps NUL bytes without a byte order mark binary', async () => {
     const filePath = await write('payload.txt', Buffer.from([0x61, 0x00, 0x62]))
 
@@ -60,6 +70,13 @@ describe('readLocalFileContent', () => {
 
   it('keeps UTF-32 text binary', async () => {
     const filePath = await write('wide.txt', Buffer.from('fffe000041000000', 'hex'))
+
+    await expect(readLocalFileContent(filePath)).resolves.toEqual({ content: '', isBinary: true })
+  })
+
+  it('keeps UTF-32 text larger than the binary probe binary', async () => {
+    const bytes = Buffer.concat([Buffer.from('fffe0000', 'hex'), Buffer.alloc(9000, 0x41)])
+    const filePath = await write('wide.txt', bytes)
 
     await expect(readLocalFileContent(filePath)).resolves.toEqual({ content: '', isBinary: true })
   })
