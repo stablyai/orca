@@ -12,7 +12,7 @@ import {
   MobileBotsShowMore
 } from './MobileBotsSectionHeader'
 import { setHostBotsShownAll } from './host-bots-shown-all-store'
-import { MobileBotGroupRow } from './MobileBotHomeRow'
+import { MobileBotGroupRow } from './MobileBotGroupRow'
 import { MobileBotChatPaging, MobileBotChatRow } from './MobileBotChatRows'
 import { useMobileBotGroupEditor } from './use-mobile-bot-group-editor'
 import { useMobileBotRowActions } from './use-mobile-bot-row-actions'
