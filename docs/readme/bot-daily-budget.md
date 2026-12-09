@@ -29,6 +29,8 @@ A source needs trusted ownership, ordered observations and a usable baseline. A 
 
 Unmetered work admitted while the policy was off retains its coverage gap until its end is verified. A qualified completion can bound an unknown-cost turn to the affected day without erasing that day’s uncertainty. Missing or background coverage stays open across midnight. A host-wide unattributed remainder is not assigned to unrelated bots.
 
+If saving a terminal’s certified exit fails, the runtime retries with the original exit time. Restarting before that write succeeds leaves coverage unavailable unless authoritative end proof is recovered. Remote retries retain the original request identity for later settlement; a failed worker alone does not prove that its process stopped.
+
 Ownership comes from host records and verified dispatch/session lineage, including persisted fork and clear provenance. It is not inferred from a working directory or accepted from client send parameters. Worker reports are not another usage event. The cached report in [#61389](https://github.com/stablyai/orca/pull/61389) is not an enforcement source.
 
 This implements the initial admission boundary proposed in [#61446](https://github.com/stablyai/orca/issues/61446). Provider/source eligibility and refusal of unsupported execution paths remain explicit review decisions for that release.
