@@ -69,11 +69,14 @@ export async function openBotWorkspace(
     return false
   }
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
-  if (
-    useAppStore.getState().getKnownWorktreeById(worktreeId, bot.hostId) &&
-    openBotHome(bot) &&
-    selectActiveTabForWorktree(useAppStore.getState(), worktreeId) !== null
-  ) {
+  const activeTab =
+    useAppStore.getState().getKnownWorktreeById(worktreeId, bot.hostId) && openBotHome(bot)
+      ? selectActiveTabForWorktree(useAppStore.getState(), worktreeId)
+      : null
+  if (activeTab) {
+    if (activeTab.contentType === 'agent-session') {
+      requestNativeChatComposerFocus(activeTab.id)
+    }
     return true
   }
   return openBotHomeTab(bot, options)

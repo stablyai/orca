@@ -191,7 +191,7 @@ export function BotRow({
   )
 }
 
-// Each row open; an async fallback open still out yields to any later sidebar open.
+// Each row open; a fallback Home open still in flight yields to any later sidebar open.
 let rowOpenClick = 0
 
 function startSidebarBotOpen(bot: Bot, onOpened: () => void, current?: () => boolean): void {
