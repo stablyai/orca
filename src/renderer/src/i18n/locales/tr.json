@@ -1949,7 +1949,6 @@
       "title": "Botlar",
       "description": "Adı, hafızası ve otomasyonları olan yapay zekâ ekip arkadaşınız.",
       "slackConnected": "Bağlandı",
-      "permissionSameAsChats": "Sohbetlerle aynı",
       "enable": "Botları etkinleştir",
       "enableDescription": "Sunucularınızdakiler dahil botları bu bilgisayarda gösterir. Bu bilgisayardaki botların mesaj almasını ve otomasyon çalıştırmasını sağlar. Kapatınca botlar gizlenir; klasörleri, hafızaları ve sohbetleri korunur.",
       "slackStatus": {
