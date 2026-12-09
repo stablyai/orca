@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { installFakeAppEnvironment } from '../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import {
   closeTestStores,
@@ -19,7 +19,12 @@ import {
   updateAgentHookSettingsInProfileState
 } from './profile-state/offline-access/profile-state-offline-settings'
 import { initializeNewOrcaProfileState } from '../orca-profiles/storage/new-profile-state'
-import { getOrcaProfileDataFile } from '../orca-profiles/profile-storage-paths'
+import {
+  getOrcaProfileDataFile,
+  getOrcaProfileStateDatabaseFile
+} from '../orca-profiles/profile-storage-paths'
+import { openProfileStateDatabase } from './profile-state/database/profile-state-database'
+import { readProfileProjectTransferState } from '../orca-profiles/project-transfer/profile-project-domain-state'
 import { Store } from './loading-store/store'
 
 vi.mock('electron', () => ({
@@ -116,6 +121,19 @@ describe('workspace cleanup default cohorts', () => {
     writeDataFile(telemetryOnlyProfile)
     updateAgentHookSettingsFromProfileState(offlineLocation(), false)
     expect(createStore().getSettings().workspaceCleanupPolicy?.keepWhen).toBe('uncommitted')
+
+    // 4. Empty revision-zero SQLite profile read as a project-transfer target
+    resetDir()
+    const emptyDbFile = getOrcaProfileStateDatabaseFile('empty-target', testState.dir)
+    mkdirSync(dirname(emptyDbFile), { recursive: true })
+    openProfileStateDatabase(emptyDbFile, 'empty-target').db.close()
+    expect(
+      readProfileProjectTransferState('empty-target', testState.dir).state.settings
+        .workspaceCleanupPolicy
+    ).toMatchObject({
+      inactive: { enabled: false, afterDays: 30, action: 'delete' },
+      keepWhen: 'uncommitted'
+    })
   })
 
   it('preserves any-local-files and explicit archive action for existing profiles across upgrade and offline writes', async () => {
