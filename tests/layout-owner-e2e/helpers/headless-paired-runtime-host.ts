@@ -32,6 +32,8 @@ export type HeadlessPairedRuntimeHost = {
   restartServeProcess: (options?: {
     // Edit only between processes: the old host flushes on quit and the replacement reads on startup.
     betweenProcesses?: () => void | Promise<void>
+    /** Override host-only env vars for the relaunched serve process (e.g. toggling ORCA_SERVER_LAYOUT_OWNER). */
+    extraEnv?: Record<string, string>
   }) => Promise<void>
   userDataDir: string
   /** The isolated launch environment, for another host started on the same profile. */
@@ -146,7 +148,9 @@ export async function launchHeadlessPairedRuntimeHost(
       isolation.env.AGENT_BROWSER_SOCKET_DIR = agentBrowserSocketDir
     }
     const mainPath = path.join(process.cwd(), 'out', 'main', 'index.js')
-    const launchServeProcess = (): Promise<ElectronApplication> =>
+    const launchServeProcess = (
+      launchEnv: Record<string, string> = isolation.env
+    ): Promise<ElectronApplication> =>
       electron
         .launch({
           ...(options.executablePath ? { executablePath: options.executablePath } : {}),
@@ -160,7 +164,7 @@ export async function launchHeadlessPairedRuntimeHost(
             '127.0.0.1',
             ...(options.pairingScope === 'mobile' ? ['--serve-mobile-pairing'] : [])
           ],
-          env: isolation.env
+          env: launchEnv
         })
         .then((launched) => {
           forwardServeProcessLogs(launched)
@@ -197,12 +201,15 @@ export async function launchHeadlessPairedRuntimeHost(
         await stopServeElectronAppForE2E(serveProcess)
         serveProcessOpen = false
         await restartOptions.betweenProcesses?.()
-        const relaunched = await launchServeProcess()
+        const nextEnv = restartOptions.extraEnv
+          ? { ...isolation.env, ...restartOptions.extraEnv }
+          : isolation.env
+        const relaunched = await launchServeProcess(nextEnv)
         serveProcess = relaunched
         serveProcessOpen = true
         await readServeReadiness(relaunched, { requirePairingOffer: false })
         if (!options.executablePath) {
-          await expectServerTookLayoutOwner(relaunched, isolation.env)
+          await expectServerTookLayoutOwner(relaunched, nextEnv)
         }
       },
       dispose: async () => {
