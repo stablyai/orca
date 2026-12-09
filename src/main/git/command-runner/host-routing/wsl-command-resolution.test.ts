@@ -240,3 +240,37 @@ describe('WSL Git pathspec and lock env forwarding', () => {
     }
   )
 })
+
+describe('native Windows Git long paths', () => {
+  const longPaths = ['-c', 'core.longpaths=true']
+  const status = ['-c', 'core.quotePath=false', 'status', '--porcelain=v2']
+
+  it('enables core.longpaths for every native Windows Git worktree command', () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+
+    expect(resolveCommand('git', status, 'C:\\work\\repo').args).toEqual([...longPaths, ...status])
+    expect(resolveCommand('git', ['commit', '-m', 'x'], undefined).args).toEqual([
+      ...longPaths,
+      'commit',
+      '-m',
+      'x'
+    ])
+    // A caller's own setting stays authoritative and is not repeated.
+    const explicit = ['--literal-pathspecs', '-c', 'core.longPaths=false', 'add', '--', 'a']
+    expect(resolveCommand('git', explicit, 'C:\\work\\repo').args).toEqual(explicit)
+    // A command-line origin in config listings would defeat the repo-shared config cache.
+    const configList = ['config', '--list', '--show-origin', '-z']
+    expect(resolveCommand('git', configList, 'C:\\work\\repo').args).toEqual(configList)
+    expect(resolveCommand('gh', ['pr', 'list'], 'C:\\work\\repo').args).toEqual(['pr', 'list'])
+  })
+
+  it('leaves WSL and POSIX Git argv unchanged', () => {
+    stubWin32Wsl()
+    const wsl = resolveGitCommand(status, { cwd: '\\\\wsl.localhost\\Ubuntu\\tmp\\repo' })
+    expect(wsl.wsl).not.toBeNull()
+    expect(wsl.args.join(' ')).not.toContain('core.longpaths')
+
+    Object.defineProperty(process, 'platform', { value: 'linux' })
+    expect(resolveCommand('git', status, '/home/dev/repo').args).toEqual(status)
+  })
+})
