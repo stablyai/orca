@@ -39,6 +39,8 @@ export function useNewWorkspaceRepositories(args: {
   defaultWorktreeHostId?: ExecutionHostId | null
   /** False while waiting for desktop settings so the single initial pick uses the saved default. */
   defaultWorktreeHostReady?: boolean
+  /** False while relay server discovery is still loading its first snapshot. */
+  relayHostsLoaded?: boolean
 }): {
   repos: MobileWorkspaceRepo[]
   allRepos: MobileWorkspaceRepo[]
@@ -60,22 +62,33 @@ export function useNewWorkspaceRepositories(args: {
     visible,
     initialRepo,
     defaultWorktreeHostId,
-    defaultWorktreeHostReady = true
+    defaultWorktreeHostReady = true,
+    relayHostsLoaded = true
   } = args
   const normalizedDefaultHostId = normalizeDefaultWorktreeHostId(defaultWorktreeHostId)
   const queryClient = useQueryClient()
   // The host list's repos, so the form opens with them while repo.list answers.
   const [initialRepos] = useState(() => cachedHostRepos<MobileWorkspaceRepo>(queryClient, hostId))
   const [desktopRepos, setDesktopRepos] = useState<MobileWorkspaceRepo[]>(initialRepos ?? [])
+  const [desktopReposSettled, setDesktopReposSettled] = useState(initialRepos != null)
   const [serverGeneration, setServerGeneration] = useState(0)
   const { reposByHost: serverRepos, settledHosts: settledServerHosts } =
     useServerReposWithSettled<MobileWorkspaceRepo>(serverClients, visible, serverGeneration)
-  const defaultServerKey = normalizedDefaultHostId
-    ? ([...serverClients.keys()].find(
-        (id) => canonicalExecutionHostId(id) === normalizedDefaultHostId
-      ) ?? null)
+  const parsedDefaultHost = normalizedDefaultHostId
+    ? parseExecutionHostId(normalizedDefaultHostId)
     : null
-  const defaultServerReady = !defaultServerKey || settledServerHosts.has(defaultServerKey)
+  const defaultServerKey =
+    parsedDefaultHost?.kind === 'runtime'
+      ? ([...serverClients.keys()].find(
+          (id) => canonicalExecutionHostId(id) === normalizedDefaultHostId
+        ) ?? null)
+      : null
+  const defaultHostTargetReady = !parsedDefaultHost
+    ? true
+    : parsedDefaultHost.kind === 'runtime'
+      ? !client ||
+        (relayHostsLoaded && (!defaultServerKey || settledServerHosts.has(defaultServerKey)))
+      : !client || desktopReposSettled
   const [defaultHostWaitTimedOut, setDefaultHostWaitTimedOut] = useState(false)
   // Added from this form; shown until its host's list has it, so the pick doesn't wait on the reread.
   const [admitted, setAdmitted] = useState<MobileWorkspaceRepo | null>(null)
@@ -150,7 +163,7 @@ export function useNewWorkspaceRepositories(args: {
     lastVisitedRepo.loaded &&
     !selectedRepo &&
     repos.length > 0 &&
-    (!defaultWorktreeHostReady || !defaultServerReady)
+    (!defaultWorktreeHostReady || !defaultHostTargetReady)
 
   useEffect(() => {
     if (!waitingForDefaultHost || defaultHostWaitTimedOut) {
@@ -165,7 +178,7 @@ export function useNewWorkspaceRepositories(args: {
       !visible ||
       initialRepoId ||
       !lastVisitedRepo.loaded ||
-      ((!defaultWorktreeHostReady || !defaultServerReady) && !defaultHostWaitTimedOut) ||
+      ((!defaultWorktreeHostReady || !defaultHostTargetReady) && !defaultHostWaitTimedOut) ||
       selectedRepo ||
       repos.length === 0
     ) {
@@ -204,8 +217,8 @@ export function useNewWorkspaceRepositories(args: {
       setSelectedRepo(preferredRepo)
     }
   }, [
+    defaultHostTargetReady,
     defaultHostWaitTimedOut,
-    defaultServerReady,
     defaultWorktreeHostReady,
     initialRepoId,
     lastVisitedRepo.loaded,
@@ -241,6 +254,7 @@ export function useNewWorkspaceRepositories(args: {
       })
       .finally(() => {
         if (!stale) {
+          setDesktopReposSettled(true)
           setLoading(false)
         }
       })
