@@ -367,7 +367,6 @@
     "react": "~19.2.9",
     "react-colorful": "^5.8.1",
     "react-dom": "~19.2.9",
-    "react-grab": "^0.1.33",
     "react-i18next": "17.0.19",
     "react-markdown": "^10.1.0",
     "rehype-highlight": "^7.0.2",
