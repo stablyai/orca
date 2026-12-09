@@ -1,4 +1,7 @@
-import { claudeResumesBesideKeptAgent } from './claude-kept-agent-resume'
+import {
+  claudeAccountBesideKeptAgent,
+  claudeResumesBesideKeptAgent
+} from './claude-kept-agent-resume'
 import { claudeBotSessionOptions } from './claude-bot-session-options'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {
@@ -238,21 +241,21 @@ export function claudeStructuredLaunchPart(
     )
     // A fresh spawn runs on the prepared account even when a kept agent exists: the reattach can
     // still find it gone. The kept agent's own account is published only if it is reattached.
-    const accountRecipe = await prepareClaudeLaunchAccount(
-      router,
-      baseEnv,
-      accountHome.path,
-      followDesktopSelection,
+    const { accountRecipe, freshSpawnRefusal: unprepared } = await claudeAccountBesideKeptAgent(
+      () =>
+        prepareClaudeLaunchAccount(router, baseEnv, accountHome.path, followDesktopSelection, pin),
+      kept,
       pin
     )
     const launchHome = accountRecipe.home
     // Read the config of the account directory the spawn pins, as session acquisition does.
     const launchEnv = { ...baseEnv, ...claudeConfigDirEnvPatch(launchHome, { env: baseEnv }) }
     const chromeArgs = await claudeInChromeDefaultArgs(launchEnv, [...prefixArgs, ...launchArgs])
-    const { resumesTranscript, freshSpawnRefusal } =
+    const { resumesTranscript, freshSpawnRefusal: historyElsewhere } =
       resumedWithoutRouter === undefined
         ? await claudeResumesBesideKeptAgent(resumes, launchHome, kept?.home)
         : { resumesTranscript: resumedWithoutRouter }
+    const freshSpawnRefusal = unprepared ?? historyElsewhere
     if (fork?.throughEntryId && !resumesTranscript) {
       // Fork sources must pass the same account-history check as resumes.
       await claudeLaunchResumesTranscript({

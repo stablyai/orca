@@ -158,3 +158,25 @@ it('still refuses a launch with no kept agent whose history the pinned account c
   const refusal = historyOnlyInKeptHome()
   await expect(launch()).rejects.toBe(refusal)
 })
+
+it('reattaches a kept agent when its bot pin can no longer be prepared, refusing only a fresh spawn', async () => {
+  vi.mocked(keptClaudeAgentAccountRecipe).mockReturnValue(KEPT)
+  const refusal = new AgentSessionPreSpawnError(new Error('signed out'), {
+    reason: 'claudeBotAccountUnavailable'
+  })
+  vi.mocked(prepareClaudeLaunchAccount).mockRejectedValueOnce(refusal)
+  const launched = await launch()
+  // The launch carries the kept agent's account; the opener refuses a fresh spawn with the pin's reason.
+  expect(launched.accountRecipe).toEqual(KEPT)
+  expect(launched.claudeConfigDir).toBe(KEPT.home)
+  expect(launched.freshSpawnRefusal).toBe(refusal)
+})
+
+it('still refuses a launch with no kept agent when its bot pin cannot be prepared', async () => {
+  vi.mocked(keptClaudeAgentAccountRecipe).mockReturnValue(null)
+  const refusal = new AgentSessionPreSpawnError(new Error('signed out'), {
+    reason: 'claudeBotAccountUnavailable'
+  })
+  vi.mocked(prepareClaudeLaunchAccount).mockRejectedValueOnce(refusal)
+  await expect(launch()).rejects.toBe(refusal)
+})
