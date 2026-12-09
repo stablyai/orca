@@ -26,7 +26,7 @@ export class AcpBackgroundTaskTimeline {
   constructor(
     private readonly tools: Pick<
       AcpToolTimeline,
-      'join' | 'restateBackgrounded' | 'hidesBackgroundTaskFromChildWork'
+      'join' | 'restateBackgrounded' | 'hidesBackgroundTaskFromChildWork' | 'backgrounded'
     >
   ) {}
 
@@ -61,6 +61,7 @@ export class AcpBackgroundTaskTimeline {
   }
 
   reconcile(taskId: string, thread: string): ProviderTimelineEvent[] {
+    this.tools.backgrounded.releaseUnverifiableHold(taskId)
     return this.translate([{ taskId, state: 'unverifiable', summary: '', error: '' }], { thread })
   }
 

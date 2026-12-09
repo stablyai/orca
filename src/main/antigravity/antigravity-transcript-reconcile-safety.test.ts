@@ -686,3 +686,77 @@ it('stays aligned when an adopted journal already contains an imported /compact 
     'tool:edit_file'
   )
 })
+
+it('reconciles transcripts containing tool-only PLANNER_RESPONSE steps without content while still rejecting non-string content', async () => {
+  const sessionId = 'session-58836-tool-only-planner-response'
+  const harness = await setupHarness(sessionId)
+
+  const live = await harness.openForWrite()
+  await seedCompletedNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'msg-1',
+    prompt: 'Inspect README',
+    reply: 'Checked README.',
+    toolCall: { id: 'tool-read', name: 'read_file' },
+    turnIndex: 1
+  })
+  await live.close()
+
+  const toolOnlyPlannerLine = (stepIndex: number, seconds: number) =>
+    JSON.stringify({
+      step_index: stepIndex,
+      source: 'MODEL',
+      type: 'PLANNER_RESPONSE',
+      status: 'DONE',
+      created_at: at(seconds),
+      model: 'gemini-4-neon-high',
+      thinking: 'Need to read README first.',
+      tool_calls: [{ name: 'read_file', arguments: { path: 'README.md' } }]
+    })
+
+  // Intermediate tool-only PLANNER_RESPONSE steps omit `content`; external continuation must still append.
+  await harness.writeTranscript(
+    [
+      agyUserLine(0, 'Inspect README', 1),
+      toolOnlyPlannerLine(1, 2),
+      agyReplyLine(2, 'Checked README.', 3),
+      agyUserLine(3, 'Summarize changes', 10),
+      toolOnlyPlannerLine(4, 11),
+      agyReplyLine(5, 'All changes summarized.', 12)
+    ],
+    15
+  )
+
+  const reopened = await harness.openAtRest()
+  expect(summarizeConversation(await harness.readItems(reopened.journal))).toEqual([
+    'user:Inspect README',
+    'turn:success',
+    'tool:read_file',
+    'assistant:Checked README.',
+    'status:continued-outside',
+    'user:Summarize changes',
+    'assistant:All changes summarized.'
+  ])
+
+  // Present but non-string `content` on PLANNER_RESPONSE must still fail closed as malformed.
+  const cursorBeforeMalformed = reopened.journal.cursor()
+  await harness.writeTranscript(
+    [
+      agyUserLine(0, 'Inspect README', 1),
+      JSON.stringify({
+        step_index: 1,
+        source: 'MODEL',
+        type: 'PLANNER_RESPONSE',
+        status: 'DONE',
+        created_at: at(2),
+        content: 123
+      }),
+      agyReplyLine(2, 'Checked README.', 3),
+      agyUserLine(3, 'Should not append', 20),
+      agyReplyLine(4, 'Should not append.', 21)
+    ],
+    25
+  )
+  await harness.refreshAtRest(reopened)
+  expect(reopened.journal.cursor()).toEqual(cursorBeforeMalformed)
+})

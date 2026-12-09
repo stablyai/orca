@@ -5,6 +5,7 @@ import { hostQueryKey } from '../../query/host-query-key'
 import type { PersistedHostFamily } from '../../query/host-query-persistence'
 import {
   INITIAL_MOBILE_VIEW,
+  withSupportedGroupBy,
   type MobileViewState
 } from '../../worktree/workspace-list/workspace-view-settings'
 import { HOST_LIST_TARGET, NO_HOST_LIST_INPUT } from '../catalog/host-list-queries'
@@ -39,7 +40,7 @@ export function cachedHostView(
 ): MobileViewState | null {
   const view = hostId ? queryClient.getQueryData<MobileViewState>(hostViewKey(hostId)) : undefined
   // Views stored before a field existed lack it, so fill in today's defaults.
-  return view ? { ...INITIAL_MOBILE_VIEW, ...view } : null
+  return view ? withSupportedGroupBy({ ...INITIAL_MOBILE_VIEW, ...view }) : null
 }
 
 /** Holds the host's remembered view while the list is mounted; `remember` records each view it draws. */

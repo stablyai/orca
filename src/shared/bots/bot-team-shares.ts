@@ -82,13 +82,16 @@ export const BotSharePeopleFields = {
     z
       .object({
         accountId: z.string(),
-        ownerName: z.string().nullable(),
+        ownerName: z
+          .string()
+          .nullable()
+          .transform((value) => value?.trim() || null),
         /** The owner's Home Chat, once opened, so a view of his workspace knows its Home tab. */
         ownerHomeSessionId: z.string().optional(),
         teammates: z.array(
           z.object({
             accountId: z.string(),
-            name: z.string(),
+            name: z.string().transform((value) => value.trim()),
             /** They accepted, so their workspace opens; older hosts drop it. */
             joined: z.literal(true).optional(),
             /** Their Home Chat, once opened, so a view of their workspace knows its Home tab. */
