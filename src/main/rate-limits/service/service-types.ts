@@ -21,6 +21,25 @@ export type InactiveCodexAccountInfo = {
   resolveHome: () => InactiveCodexHome | Promise<InactiveCodexHome>
 }
 
+export type SwitchAccountCheckResult =
+  | { kind: 'ok'; reading: ProviderRateLimits }
+  | { kind: 'rejected'; signedOutAt: number }
+  | { kind: 'unchecked' }
+  | { kind: 'skipped' }
+
+export type SwitchAccountCheckEntry =
+  | {
+      status: 'in-flight'
+      lastAuthenticatedAt: number
+      promise: Promise<SwitchAccountCheckResult>
+    }
+  | {
+      status: 'settled'
+      lastAuthenticatedAt: number
+      result: SwitchAccountCheckResult
+      settledAt: number
+    }
+
 export type CodexHomePathResolver = (
   target?: CodexAccountSelectionTarget
 ) => CodexRateLimitHomeResolution | Promise<CodexRateLimitHomeResolution>
@@ -66,8 +85,29 @@ export type ZcodePlanResolvedConfig = {
   error: string | null
 }
 
+export type DeepSeekRateLimitConfig = {
+  apiKey: string
+  source: 'saved' | 'env' | null
+}
+
+export type DeepSeekResolvedConfig = {
+  config: DeepSeekRateLimitConfig
+  error: string | null
+}
+
+export type GeminiCliOAuthEnabledResolver = () => boolean
 export type ClaudeOAuthUsageEnabledResolver = () => boolean
 export type MuseUsageEnabledResolver = () => boolean
+export type GatedUsageProvider = Exclude<ProviderRateLimits['provider'], 'kimi'>
+export type ProviderUsagePolicy = 'enabled' | 'configured-only' | 'disabled'
+export type ProviderUsagePolicyContext = {
+  hasPairedViewer: boolean
+  nativeChatPreview?: boolean
+}
+export type ProviderUsagePolicyResolver = (
+  provider: GatedUsageProvider,
+  context: ProviderUsagePolicyContext
+) => ProviderUsagePolicy
 export type ActiveRateLimitProvider = ProviderRateLimits['provider']
 export type ActiveProviderState = {
   provider: ActiveRateLimitProvider
@@ -91,7 +131,8 @@ export const MAX_ACTIVE_FAILURE_STREAK = 8
 export const INDIVIDUALLY_REFRESHABLE_PROVIDERS: ReadonlySet<ActiveRateLimitProvider> = new Set([
   'claude',
   'codex',
-  'grok'
+  'grok',
+  'antigravity'
 ])
 export const STALE_THRESHOLD_MS = 30 * 60 * 1000
 // 429 Retry-After and an idle Claude login's lapsed token outlast generic expiry; keep informational quota visible.
@@ -107,13 +148,17 @@ export const DEFERRED_STARTUP_ACTIVE_REFRESH_MS = 1000
 export type InternalRateLimitState = {
   claude: ProviderRateLimits | null
   codex: ProviderRateLimits | null
+  gemini: ProviderRateLimits | null
   opencodeGo: ProviderRateLimits | null
   kimi: ProviderRateLimits | null
   minimax: ProviderRateLimits | null
   grok: ProviderRateLimits | null
+  antigravity: ProviderRateLimits | null
   cursor: ProviderRateLimits | null
+  copilot: ProviderRateLimits | null
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
+  deepseek: ProviderRateLimits | null
 }
 
 export function normalizePollingInterval(ms: number): number {

@@ -1,6 +1,6 @@
 // Derive hold labels on the client; the wire carries queue state, not presentation wording.
 
-import { otherPersonTypistOf, type OtherPersonTypist } from '../journal/agent-journal-typed-by'
+import { personTypistOf, type PersonTypist } from '../journal/agent-journal-typed-by'
 import { agentMessageDisplayText } from './messages/agent-message-display-text'
 import { readAutomationRunMessage } from '../../automations/automation-run-message'
 import { queuedMessageEditableText } from '../../native-chat/input/queued-messages/queued-message-edit'
@@ -29,6 +29,7 @@ import {
   readAgentMessageSource,
   type AgentMessageSource
 } from '../journal/agent-session-message-source'
+import { normalizeBotItemOwner, type BotItemOwner } from '../../bots/bot-item-owner'
 import { handedOffQueuedMessageIds } from './structured-agent-session-draft-hand-off'
 import { queuedMessageIsWaitingAgentMail } from './structured-agent-session-waiting-agent-mail'
 import {
@@ -44,7 +45,7 @@ export type QueuedMessageCardHold =
   | 'queue-paused'
   | 'paused'
   | 'returned'
-  /** Disable actions until the host replaces this sending card under the same id. */
+  /** Still in flight to the host: not editable yet, while Send now and Delete arm for settlement. */
   | 'sending'
 
 export type QueuedMessageCard = {
@@ -69,8 +70,10 @@ export type QueuedMessageCard = {
   /** The typed fact the returned card's submission settled with; read like its `rejection`. */
   returnedRejection?: UnreadAgentSessionFailureFact
   from?: AgentMessageSource
-  /** Typed by someone other than the host's owner, on their paired computer. */
-  typedByOther?: OtherPersonTypist
+  /** Owning bot preserved on an edited item-mail card after `from` is removed. */
+  itemOwner?: BotItemOwner
+  /** Who typed it on a paired computer; drawn only when not the viewer (`typistOtherThanViewer`). */
+  typist?: PersonTypist
 }
 
 export function queuedMessageCardText(body: AgentSessionQueuedMessage['body']): string {
@@ -118,13 +121,7 @@ export function projectQueuedMessageCards(
   const ordered = [...(queuedMessages ?? [])]
     .filter((message) => !session.steersInTranscript || !queuedMessageSteersIn(message, session))
     // Orca's own sends draw nothing in the chat, so they wait unseen; one on hold needs the person, so it shows.
-    .filter(
-      (message) =>
-        message.state === 'returned' ||
-        message.paused === true ||
-        session.queuePaused === true ||
-        !isOrcaNoticeSend(message.body)
-    )
+    .filter((message) => queuedMessageShowsAsCard(message, session.queuePaused === true))
     .sort((left, right) => left.position - right.position)
   // Establish semantic membership before handoff filtering, including during catch-up.
   const cards = ordered.map((message) => {
@@ -138,7 +135,9 @@ export function projectQueuedMessageCards(
             ? 'queue-paused'
             : 'turn'
     const from = readAgentMessageSource(message.body.from)
-    const typedByOther = from ? undefined : otherPersonTypistOf(message.body.typedBy)
+    const rawOwner = message.itemOwner ?? message.body.itemOwner
+    const itemOwner = rawOwner ? normalizeBotItemOwner(rawOwner.botId, rawOwner.name) : null
+    const typist = from ? undefined : personTypistOf(message.body.typedBy)
     // A queued automation run reads as its automation, never as the owner's prompt.
     const run =
       message.body.origin === 'automation-run'
@@ -173,10 +172,23 @@ export function projectQueuedMessageCards(
         ? { returnedRejection: message.returnedRejection }
         : {}),
       ...(from ? { from } : {}),
-      ...(typedByOther ? { typedByOther } : {})
+      ...(itemOwner ? { itemOwner } : {}),
+      ...(typist ? { typist } : {})
     }
   })
   return cards.filter((card) => card.state === 'returned' || !handedOff.has(card.messageId))
+}
+
+export function queuedMessageShowsAsCard(
+  message: Pick<AgentSessionQueuedMessage, 'state' | 'paused' | 'body'>,
+  queuePaused: boolean
+): boolean {
+  return (
+    message.state === 'returned' ||
+    !!message.paused ||
+    queuePaused ||
+    !isOrcaNoticeSend(message.body)
+  )
 }
 
 function isOrcaNoticeSend(body: AgentSessionQueuedMessage['body']): boolean {
@@ -244,7 +256,7 @@ export function headSteerableQueuedMessageCard(
   cards: readonly QueuedMessageCard[]
 ): QueuedMessageCard | null {
   const head = cards[0]
-  return head && head.hold !== 'sending' && queuedMessageCardSteers(head) ? head : null
+  return head && queuedMessageCardSteers(head) ? head : null
 }
 
 /** The card's line: its text, or for a card of images alone, the image's name or their count. */

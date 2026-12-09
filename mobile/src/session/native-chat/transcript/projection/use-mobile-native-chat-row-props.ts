@@ -14,6 +14,8 @@ export type MobileNativeChatTurnRow = {
   turnDiff?: NativeChatTurnDiff
   turnStatus: NativeChatTurnStatus | null
   turnStatusAbove?: boolean
+  /** The live turn's line stands in for a bare "Working…" or "Waiting for <agent>…" live line under it, which is not drawn. */
+  turnStatusLive?: true
   turnExpanded: boolean
   turnKey?: string
   /** The row is the user message its turn starts from, whether or not the turn folds. */
@@ -46,6 +48,8 @@ export type MobileNativeChatRowProps = Omit<MobileNativeChatTurnRow, 'opensTurn'
   previousTodoWrite: NativeChatToolCallBlock | undefined
   previousUpdatePlan: NativeChatToolCallBlock | undefined
   unsentNotice: string | undefined
+  /** The unsent notice is one only a newer Orca on the chat's computer fixes. */
+  unsentHostUpdate: boolean
   receipt: NativeChatResolvedPrompt | undefined
   awaiting: boolean
   runOwner: string | undefined
@@ -61,6 +65,7 @@ export type MobileNativeChatRowLookups = {
   /** The last plan each task-list tool wrote before each row, by row id. */
   taskListPredecessors: ReadonlyMap<string, NativeChatTaskListPredecessors>
   unsentNotices: ReadonlyMap<string, string>
+  unsentHostUpdates: ReadonlySet<string>
   receipts: ReadonlyMap<string, NativeChatResolvedPrompt> | null
   actionablePromptIds: readonly string[] | undefined
 }
@@ -87,6 +92,7 @@ export function resolveMobileNativeChatRowProps(
     previousTodoWrite: predecessors?.todowrite,
     previousUpdatePlan: predecessors?.update_plan,
     unsentNotice,
+    unsentHostUpdate: unsentNotice !== undefined && lookups.unsentHostUpdates.has(message.id),
     receipt: lookups.receipts?.get(message.id),
     awaiting: isActionableStructuredAgentSessionPrompt(message.id, lookups.actionablePromptIds),
     ...turn,

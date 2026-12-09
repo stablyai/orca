@@ -13,6 +13,8 @@ import PinnedTabCloseDialog from './components/terminal-pane/layout/close/Pinned
 import RunningTerminalCloseDialog from './components/terminal-pane/layout/close/RunningTerminalCloseDialog'
 import WorktreeBaseFallbackDialog from './components/sidebar/workspace-creation/base-ref-update/WorktreeBaseFallbackDialog'
 import AccountSwitchDialog from './components/provider-accounts/account-switch/AccountSwitchDialog'
+import { UnreadDockBadgeSync } from './attention/unread/UnreadDockBadgeSync'
+import { isWebClientLocation } from './app-shell/platform/web-client-location'
 import { AppBackgroundServices } from './app-shell/AppBackgroundServices'
 import { AppRootSurfaces } from './app-shell/AppRootSurfaces'
 import { AppWorkspaceShell } from './app-shell/AppWorkspaceShell'
@@ -22,9 +24,10 @@ import {
   WINDOW_CONTROLS_HEIGHT,
   WINDOW_CONTROLS_WIDTH,
   hasCustomTitleBar,
+  isMac,
   supportsLinuxTilingWindowMode
 } from './app-shell/chrome/app-window-chrome'
-import { useAppChromeLayout } from './app-shell/chrome/use-app-chrome-layout'
+import { useAppChromeLayout, type AppChromeLayout } from './app-shell/chrome/use-app-chrome-layout'
 import { useAppSessionPersistence } from './app-shell/storage/use-app-session-persistence'
 import { useAppShellServices } from './app-shell/use-app-shell-services'
 import { useAppStartupHydration } from './app-shell/startup/use-app-startup-hydration'
@@ -32,7 +35,10 @@ import { startNativeChatDraftLoad } from './components/native-chat/drafts/native
 import { runWslMoveRendererStoreRewrites } from './lib/workspace/persistence/wsl-move-renderer-store-rewrites'
 import { runWslDriveUncRendererStoreRewrites } from './lib/workspace/persistence/wsl-drive-unc-renderer-store-rewrites'
 import { useDocumentAppearance } from './app-shell/appearance/use-document-appearance'
-import { useFloatingWorkspacePanel } from './components/floating-terminal/workspace/use-floating-workspace-panel'
+import {
+  useFloatingWorkspacePanel,
+  type FloatingWorkspacePanelState
+} from './components/floating-terminal/workspace/use-floating-workspace-panel'
 import { useGlobalKeybindings } from './hooks/app-commands/use-global-keybindings'
 import { useOnboardingAndFeatureTips } from './app-shell/startup/use-onboarding-and-feature-tips'
 import { usePersistedUIWriter } from './app-shell/storage/use-persisted-ui-writer'
@@ -43,12 +49,33 @@ import { PlainSshTerminalPanels } from './components/plain-ssh-terminal/PlainSsh
 import { PluginShotReplayMount } from './components/plugins/view/PluginShotReplayMount'
 import { AddToChatPointMenuHost } from './components/native-chat/selection-quotes/AddToChatPointMenuHost'
 import { installActiveWorktreeRemovalSuccessor } from './lib/workspace/activation/active-worktree-removal-successor'
+import { isManagedAuthBlocked } from '../../shared/orca-profiles/orca-managed-auth-gate'
+import { ManagedSignInGate } from './components/orca-profiles/ManagedSignInGate'
 import { useAppStore } from './store'
+
+// Only the macOS desktop app has a Dock badge.
+const showsDockBadge = isMac && !isWebClientLocation()
+
+function AppGlobalKeybindings({
+  layout,
+  floatingWorkspace
+}: {
+  layout: AppChromeLayout
+  floatingWorkspace: FloatingWorkspacePanelState
+}): null {
+  useGlobalKeybindings({ layout, floatingWorkspace })
+  return null
+}
 
 function App(): React.JSX.Element {
   const layout = useAppChromeLayout()
   const tilingWindowMode = useAppStore(
     (s) => supportsLinuxTilingWindowMode && s.settings?.linuxTilingWindowMode === true
+  )
+  const managedAuthBlocked = useAppStore(
+    (s) =>
+      isManagedAuthBlocked(s.orcaProfileAuthStatus) ||
+      (window.api.orcaProfiles?.initialManagedDevice === true && s.orcaProfileAuthStatus === null)
   )
   const windowControlsWidth = tilingWindowMode ? '46px' : WINDOW_CONTROLS_WIDTH
   const compactWorkspaceChrome = tilingWindowMode && layout.workspaceChromeActive
@@ -75,7 +102,6 @@ function App(): React.JSX.Element {
   usePersistedUIWriter()
   useDocumentAppearance()
   useWindowVisibilityEffects()
-  useGlobalKeybindings({ layout, floatingWorkspace })
   // App owns active-selection removal; the Space window only mirrors selection.
   useEffect(() => installActiveWorktreeRemovalSuccessor(), [])
 
@@ -106,36 +132,51 @@ function App(): React.JSX.Element {
       style={layoutStyle}
     >
       <TooltipProvider>
-        <ConfirmationDialogProvider>
-          <BrowserPagePrompts />
-          <AddToChatPointMenuHost />
-          <LinkRoutingPreferenceDialogProvider>
-            <AppBackgroundServices />
-            <SpaceWindowStatePublisher />
-            <AppWorkspaceShell layout={layout} floatingWorkspace={floatingWorkspace} />
-            <AppRootSurfaces
-              floatingWorkspace={floatingWorkspace}
-              onboardingGate={onboardingGate}
-            />
-            <BrowserWebAuthnAccountDialog />
-            <BrowserExtensionInstallDialog />
-          </LinkRoutingPreferenceDialogProvider>
-        </ConfirmationDialogProvider>
+        {managedAuthBlocked ? (
+          <ManagedSignInGate />
+        ) : (
+          <>
+            <ConfirmationDialogProvider>
+              <BrowserPagePrompts />
+              <AddToChatPointMenuHost />
+              <LinkRoutingPreferenceDialogProvider>
+                <AppBackgroundServices />
+                {showsDockBadge && (
+                  <UnreadDockBadgeSync floatingTerminalOpen={floatingWorkspace.open} />
+                )}
+                <SpaceWindowStatePublisher />
+                <AppWorkspaceShell layout={layout} floatingWorkspace={floatingWorkspace} />
+                <AppRootSurfaces
+                  floatingWorkspace={floatingWorkspace}
+                  onboardingGate={onboardingGate}
+                />
+                <BrowserWebAuthnAccountDialog />
+                <BrowserExtensionInstallDialog />
+              </LinkRoutingPreferenceDialogProvider>
+            </ConfirmationDialogProvider>
+            <PlainSshTerminalPanels />
+            <PluginShotReplayMount />
+            <PluginUpdateReviewHost />
+          </>
+        )}
         {createPortal(
           <Toaster closeButton toastOptions={{ className: 'font-sans text-sm' }} />,
           document.body
         )}
-        <PlainSshTerminalPanels />
-        <PluginShotReplayMount />
-        <PluginUpdateReviewHost />
       </TooltipProvider>
-      <SkillFreshnessNudge />
-      {/* One account-link confirm at a time, over whatever screen the owner is on. */}
-      <WorktreeBaseFallbackDialog />
-      <AccountSwitchDialog agent="claude" />
-      <AccountSwitchDialog agent="antigravity" />
-      <PinnedTabCloseDialog />
-      <RunningTerminalCloseDialog />
+      {!managedAuthBlocked && (
+        <>
+          <SkillFreshnessNudge />
+          {/* One account-link confirm at a time, over whatever screen the owner is on. */}
+          <WorktreeBaseFallbackDialog />
+          <AccountSwitchDialog agent="claude" />
+          <AccountSwitchDialog agent="antigravity" />
+          <PinnedTabCloseDialog />
+          <RunningTerminalCloseDialog />
+          {/* Mount last: key owners run in registration order, and the global handler must follow them. */}
+          <AppGlobalKeybindings layout={layout} floatingWorkspace={floatingWorkspace} />
+        </>
+      )}
       {/* Electron drag hit-testing follows DOM order, ignoring z-index; render controls last to keep them clickable. */}
       {hasCustomTitleBar && <WindowControls closeOnly={tilingWindowMode} />}
     </div>

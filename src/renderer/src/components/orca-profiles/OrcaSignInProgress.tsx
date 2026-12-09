@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { Button } from '../ui/button'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { useMountedRef } from '@/hooks/useMountedRef'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '../../store/index'
 
@@ -21,17 +22,27 @@ async function copySignInLink(link: string): Promise<void> {
 export function OrcaSignInButton({
   children,
   disabled,
+  onConnected,
   ...props
-}: Omit<React.ComponentProps<typeof Button>, 'onClick' | 'type'>): React.JSX.Element {
+}: Omit<React.ComponentProps<typeof Button>, 'onClick' | 'type'> & {
+  onConnected?: () => void
+}): React.JSX.Element {
   const t = useTranslate()
   const connect = useAppStore((state) => state.connectCurrentOrcaProfile)
   const signingIn = useAppStore((state) => Boolean(state.orcaProfileSignInProgress))
+  const mountedRef = useMountedRef()
   return (
     <Button
       {...props}
       type="button"
       disabled={disabled || signingIn}
-      onClick={() => void connect()}
+      onClick={() => {
+        void connect().then((result) => {
+          if (mountedRef.current && result?.status === 'connected') {
+            onConnected?.()
+          }
+        })
+      }}
     >
       {signingIn ? (
         <>

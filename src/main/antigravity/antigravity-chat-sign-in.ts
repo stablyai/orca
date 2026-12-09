@@ -7,7 +7,8 @@ import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { spawnProcess } from '@orca/process-host'
 import type * as accountTypes from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { antigravityChatSignIn } from './antigravity-chat-account'
-import { agyLoginFailure } from './antigravity-sign-in-failure'
+import { agyOpensHostBrowser } from './antigravity-chat-credential'
+import { agyLoginFailure, agyLoginLogSummary } from './antigravity-sign-in-failure'
 import { agyLoginAnswer, agyLoginLink } from './antigravity-sign-in-url'
 
 // Google's sign-in page stays usable about this long.
@@ -23,6 +24,7 @@ type Flow = {
   ended: AbortController
   done: Promise<void>
   link?: string
+  hostOpenedBrowser?: boolean
   agy?: ChildProcessWithoutNullStreams
   answered?: boolean
 }
@@ -30,12 +32,24 @@ type Flow = {
 export type AntigravityChatSignInHost = {
   /** agy and the environment a chat on agy's own home runs it with. */
   agy(signal: AbortSignal): Promise<{ command: string; env: Record<string, string> }>
+  /** Runs synchronously before `signedIn` publishes so re-reads see invalidated caches. */
+  beforeSignedIn?: () => void
   /** agy's login changed: whatever vouched for or ran on the previous one reads it again, and an
    *  added account is saved before the flow ends. */
   signedIn(intent: accountTypes.AntigravityChatSignInIntent): Promise<void> | void
 }
 
 let active: Flow | null = null
+let automaticWrite = false
+export function reserveAntigravityAutomaticLoginWrite(): (() => void) | undefined {
+  if (active || automaticWrite) {
+    return
+  }
+  automaticWrite = true
+  return () => {
+    automaticWrite = false
+  }
+}
 
 /** While a sign-in runs, agy's slot may hold a login Orca hasn't saved yet. */
 export function antigravitySignInHoldsNativeLogin(): boolean {
@@ -64,7 +78,7 @@ function publish(
     return
   }
   const flow = { ...next, flowId: current.id, owner: current.owner, intent: current.intent }
-  antigravityChatSignIn.set({ auth: auth ?? value.auth, flow })
+  antigravityChatSignIn.set({ ...value, auth: auth ?? value.auth, flow })
   if (settled(next.phase)) {
     current.ended.abort()
   }
@@ -75,6 +89,9 @@ export function startAntigravityChatSignIn(
   owner: string,
   intent: accountTypes.AntigravityChatSignInIntent = 'signIn'
 ): accountTypes.AntigravityChatSignInStartResult {
+  if (automaticWrite) {
+    throw new Error('Antigravity is switching accounts. Try signing in again in a moment.')
+  }
   if (active) {
     if (active.owner !== owner) {
       throw new Error('Antigravity sign-in is already in progress in another client.')
@@ -106,6 +123,7 @@ async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<
   try {
     const failure = await logIn(current, host)
     if (failure === null) {
+      host.beforeSignedIn?.()
       publish(current, { phase: 'signedIn' }, 'signedIn')
       await host.signedIn(current.intent)
     } else if (!current.ended.signal.aborted) {
@@ -133,12 +151,17 @@ async function logIn(current: Flow, host: AntigravityChatSignInHost): Promise<st
   const { signal } = current.ended
   const { command, env } = await host.agy(signal)
   signal.throwIfAborted()
+  current.hostOpenedBrowser = agyOpensHostBrowser(env)
   const agy = spawnProcess({ program: command, args: ['acp', '--login'], env, stdio: 'pipe' })
   current.agy = agy
   let tail = ''
+  let tailTruncated = false
   let pending = ''
   const read = (chunk: Buffer | string): void => {
     const text = chunk.toString()
+    if (tail.length + text.length > OUTPUT_TAIL_CHARS) {
+      tailTruncated = true
+    }
     tail = (tail + text).slice(-OUTPUT_TAIL_CHARS)
     pending += text
     const lines = pending.split(/\r?\n/)
@@ -147,6 +170,8 @@ async function logIn(current: Flow, host: AntigravityChatSignInHost): Promise<st
       receiveLine(current, line)
     }
   }
+  agy.stdout.setEncoding('utf8')
+  agy.stderr.setEncoding('utf8')
   agy.stdout.on('data', read)
   agy.stderr.on('data', read)
   agy.stdin.on('error', () => {})
@@ -155,11 +180,25 @@ async function logIn(current: Flow, host: AntigravityChatSignInHost): Promise<st
   }
   signal.addEventListener('abort', stop, { once: true })
   try {
-    const code = await new Promise<number | null>((resolve, reject) => {
-      agy.once('error', reject)
-      agy.once('close', resolve)
-    })
-    return code === 0 ? null : agyLoginFailure(tail)
+    const exit = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
+      (resolve, reject) => {
+        agy.once('error', reject)
+        agy.once('close', (code, exitSignal) => resolve({ code, signal: exitSignal }))
+      }
+    )
+    if (exit.code === 0) {
+      return null
+    }
+    const beforeLink = !current.link
+    if (beforeLink && !signal.aborted) {
+      const exitLabel =
+        exit.code !== null ? `code ${exit.code}` : `signal ${exit.signal ?? 'unknown'}`
+      const summary = agyLoginLogSummary(tail, { truncated: tailTruncated })
+      console.warn(
+        `[antigravity] agy acp --login exited before sign-in link (${exitLabel})${summary ? `: ${summary}` : ''}`
+      )
+    }
+    return agyLoginFailure(tail, { beforeLink, truncated: tailTruncated })
   } finally {
     signal.removeEventListener('abort', stop)
   }
@@ -180,7 +219,11 @@ function receiveLine(current: Flow, line: string): void {
     return
   }
   current.link = link
-  publish(current, { phase: 'waiting', url: link })
+  publish(current, {
+    phase: 'waiting',
+    url: link,
+    ...(current.hostOpenedBrowser ? { hostOpenedBrowser: true } : {})
+  })
 }
 
 function ownFlow(owner: string, flowId: string): Flow {
@@ -235,11 +278,12 @@ export function readAntigravityChatSignInStatus(
   owner: string
 ): accountTypes.AntigravityChatSignInStatus {
   const { value, revision } = antigravityChatSignIn.get()
+  const invalidation = value.invalidation ? { invalidation: value.invalidation } : {}
   if (!value.flow) {
-    return { revision, auth: value.auth, flow: null }
+    return { revision, auth: value.auth, flow: null, ...invalidation }
   }
   const { owner: starter, ...state } = value.flow
   const { phase, error } = state
   const flow = starter === owner ? state : { flowId: null, phase, ...(error ? { error } : {}) }
-  return { revision, auth: value.auth, flow }
+  return { revision, auth: value.auth, flow, ...invalidation }
 }

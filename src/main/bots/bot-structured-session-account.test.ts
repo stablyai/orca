@@ -4,7 +4,8 @@ import type { PluginHookChainOutcome } from '../../shared/plugins/workers/plugin
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { setPluginHookRunner } from '../plugins/hooks/plugin-hook-dispatch'
 import { noteAutomationOfSession } from './bot-run-session-automation'
-import { botStructuredSessionWiring } from './bot-structured-session-wiring'
+import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
+import { claudeRequestedAccountResolver } from './bot-claude-requested-account'
 
 const accounts = [
   { id: 'a1', email: 'work@example.com' },
@@ -37,26 +38,25 @@ function wiring(
     accounts?: typeof accounts
   } = {}
 ) {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the account path never reads these collaborators
-  const none = {} as never
-  return botStructuredSessionWiring({
-    workerStarterBotId: extra.workerStarterBotId,
-    store: () => ({
-      getRepos: () => [],
-      getBots: () => extra.bots ?? [],
-      getSettings: () => ({
-        claudeManagedAccounts: extra.accounts ?? accounts,
-        activeClaudeManagedAccountId: extra.selected ?? null
-      }),
-      getWorktreeMeta: (id) =>
-        id === 'ws-auto' ? { automationProvenance: { automationId: 'auto-1' } } : undefined,
-      listAutomations: () => automations
+  const store = () => ({
+    getBots: () => extra.bots ?? [],
+    getSettings: () => ({
+      claudeManagedAccounts: extra.accounts ?? accounts,
+      activeClaudeManagedAccountId: extra.selected ?? null
     }),
-    bots: none,
-    chats: none,
-    work: none,
-    lookAround: none
+    getWorktreeMeta: (id: string) =>
+      id === 'ws-auto' ? { automationProvenance: { automationId: 'auto-1' } } : undefined,
+    listAutomations: () => automations
   })
+  const lookup = createBotLookupIndex(() => store().getBots())
+  return {
+    resolveClaudeRequestedAccount: claudeRequestedAccountResolver({
+      store,
+      botOfRecord: (record) => lookup.byHome(record.location.workspaceId),
+      botById: (botId) => lookup.byId(botId),
+      workerStarterBotId: extra.workerStarterBotId
+    })
+  }
 }
 
 const recordIn = (workspaceId: string): AgentSessionRecord =>

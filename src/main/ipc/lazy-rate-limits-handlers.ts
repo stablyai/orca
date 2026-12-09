@@ -9,11 +9,19 @@ const RATE_LIMIT_IPC_CHANNELS = [
   'rateLimits:refreshOnOwnerReturn',
   'rateLimits:refreshCodexForTarget',
   'rateLimits:consumeCodexResetCredit',
+  'rateLimits:useClaudeResetGrant',
   'rateLimits:refreshClaudeForTarget',
   'rateLimits:fetchInactiveClaudeAccounts',
   'rateLimits:fetchInactiveCodexAccounts',
   'rateLimits:refreshGrok',
-  'rateLimits:readUsageForRuntimeTarget'
+  'rateLimits:refreshCursor',
+  'rateLimits:refreshCopilot',
+  'rateLimits:refreshOpenCodeGo',
+  'rateLimits:refreshZcode',
+  'rateLimits:refreshDeepSeek',
+  'rateLimits:refreshAntigravity',
+  'rateLimits:readUsageForRuntimeTarget',
+  'rateLimits:readAntigravityUsageForTarget'
 ] as const
 
 export function registerLazyRateLimitHandlers(

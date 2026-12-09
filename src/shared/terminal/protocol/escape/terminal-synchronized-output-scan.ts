@@ -1,3 +1,5 @@
+import { containsCursorVisibilityToggle } from './terminal-cursor-restore'
+
 /** Track DEC 2026 across renderer coalescing and main/relay drops; an open latch freezes xterm repaint until its 1s flush. */
 export const SYNCHRONIZED_OUTPUT_START_SEQUENCE = '\x1b[?2026h'
 export const SYNCHRONIZED_OUTPUT_END_SEQUENCE = '\x1b[?2026l'
@@ -8,42 +10,66 @@ export type SynchronizedOutputScan = {
   started: boolean
   /** An end marker landed inside THIS chunk. */
   ended: boolean
+  /** An end marker landed without a known open frame. */
+  unmatchedEnd: boolean
   /** Latch state after the chunk: true means a frame is still open. */
   active: boolean
+  /** A frame that closed in THIS chunk toggled cursor visibility between its own markers. */
+  endedFrameTogglesCursor: boolean
+  /** The frame still open after the chunk has toggled cursor visibility so far. */
+  activeFrameTogglesCursor: boolean
   markerTail: string
 }
 
 // Carry split markers or a divided ?2026l can strand foreground coalescing and freeze the pane (#8754).
+// Pass previousFrameTogglesCursor to track cursor toggles per frame; callers that omit it skip that scan.
 export function scanSynchronizedOutput(
   data: string,
   markerTail: string,
-  wasActive: boolean
+  wasActive: boolean,
+  previousFrameTogglesCursor?: boolean
 ): SynchronizedOutputScan {
   const scanData = markerTail ? `${markerTail}${data}` : data
   const currentChunkStartIndex = scanData.length - data.length
   let active = wasActive
   let started = false
   let ended = false
+  let unmatchedEnd = false
+  const trackCursorToggles = previousFrameTogglesCursor !== undefined
+  let frameContentIndex = 0
+  let activeFrameTogglesCursor = wasActive && previousFrameTogglesCursor === true
+  let endedFrameTogglesCursor = false
   let startIndex = scanData.indexOf(SYNCHRONIZED_OUTPUT_START_SEQUENCE)
   let endIndex = scanData.indexOf(SYNCHRONIZED_OUTPUT_END_SEQUENCE)
 
   // Each marker search advances independently, so a missing counterpart is scanned only once.
   while (startIndex !== -1 || endIndex !== -1) {
     if (endIndex !== -1 && (startIndex === -1 || endIndex < startIndex)) {
-      active = false
       if (endIndex + SYNCHRONIZED_OUTPUT_END_SEQUENCE.length > currentChunkStartIndex) {
         ended = true
+        unmatchedEnd ||= !active
+        if (active && trackCursorToggles) {
+          endedFrameTogglesCursor ||=
+            activeFrameTogglesCursor ||
+            containsCursorVisibilityToggle(scanData.slice(frameContentIndex, endIndex))
+        }
       }
+      active = false
+      activeFrameTogglesCursor = false
       endIndex = scanData.indexOf(
         SYNCHRONIZED_OUTPUT_END_SEQUENCE,
         endIndex + SYNCHRONIZED_OUTPUT_END_SEQUENCE.length
       )
       continue
     }
-    active = true
-    if (startIndex + SYNCHRONIZED_OUTPUT_START_SEQUENCE.length > currentChunkStartIndex) {
+    const contentIndex = startIndex + SYNCHRONIZED_OUTPUT_START_SEQUENCE.length
+    if (contentIndex > currentChunkStartIndex) {
       started = true
     }
+    if (!active) {
+      frameContentIndex = contentIndex
+    }
+    active = true
     startIndex = scanData.indexOf(
       SYNCHRONIZED_OUTPUT_START_SEQUENCE,
       startIndex + SYNCHRONIZED_OUTPUT_START_SEQUENCE.length
@@ -53,7 +79,14 @@ export function scanSynchronizedOutput(
   return {
     started,
     ended,
+    unmatchedEnd,
     active,
+    endedFrameTogglesCursor,
+    activeFrameTogglesCursor:
+      active &&
+      trackCursorToggles &&
+      (activeFrameTogglesCursor ||
+        containsCursorVisibilityToggle(scanData.slice(frameContentIndex))),
     // Why length-1: a full marker can never hide in the tail, so no marker is counted twice.
     markerTail: scanData.slice(-SYNCHRONIZED_OUTPUT_MARKER_TAIL_CHARS)
   }

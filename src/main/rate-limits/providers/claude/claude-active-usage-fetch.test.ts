@@ -65,6 +65,7 @@ async function routedProxies(
     proxySession: () => null
   })
   const usage = await fetchActiveClaudeRateLimits({
+    includeResetGrants: false,
     ...options,
     authPreparation: { configDir, envPatch: {}, provenance: 'system', runtime }
   })
@@ -85,6 +86,16 @@ it("routes the usage request through the proxy in the account's settings.json", 
   })
   expect(await routedProxies()).toEqual([
     { httpProxyUrl: 'http://127.0.0.1:7890', httpProxyBypassRules: 'localhost;api.anthropic.com' }
+  ])
+})
+
+it('reads a settings.json saved with a UTF-8 BOM', async () => {
+  writeFileSync(
+    join(configDir, 'settings.json'),
+    `\uFEFF${JSON.stringify({ env: { HTTPS_PROXY: 'http://127.0.0.1:7890' } })}`
+  )
+  expect(await routedProxies()).toEqual([
+    { httpProxyUrl: 'http://127.0.0.1:7890', httpProxyBypassRules: '' }
   ])
 })
 

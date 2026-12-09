@@ -122,7 +122,21 @@ export function automationDraftLaunchSetup(
       : {}
 }
 
+/** A create input with an update's fields spread in: an empty `accountFallback` is a clear, not a value. */
 export function automationCopyLaunchSetup(
+  current: Automation | null,
+  updates: AutomationUpdateInput,
+  input: Omit<AutomationCreateInput, 'accountFallback'> &
+    Pick<AutomationUpdateInput, 'accountFallback'>
+): AutomationCreateInput {
+  const { accountFallback, ...rest } = input
+  return copyLaunchSetup(current, updates, {
+    ...rest,
+    ...(accountFallback === 'host' ? { accountFallback } : {})
+  })
+}
+
+function copyLaunchSetup(
   current: Automation | null,
   updates: AutomationUpdateInput,
   input: AutomationCreateInput

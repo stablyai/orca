@@ -74,10 +74,16 @@ export type AgentSessionStoreCommand =
       legacyTabIds: readonly string[]
       /** Hide the tab but keep the chat open. */
       background?: true
+      now?: number
     }
   | { kind: 'tabs-background-backfill'; sessionIds: readonly string[] }
   | { kind: 'permission-backfill'; fullAccess: ReadonlyMap<string, boolean> }
-  | ({ kind: 'forget-idle'; legacyTabIds: readonly string[] } & AgentSessionIdleForget)
+  | ({
+      kind: 'forget-idle'
+      legacyTabIds: readonly string[]
+      /** Holds no tab and isn't open in the background: the writer then never loads the tab index. */
+      tabless?: boolean
+    } & AgentSessionIdleForget)
   | ({ kind: 'forget-chat'; legacyTabIds: readonly string[] } & AgentSessionChatForget)
 
 export type AgentSessionStoreCommandResult<C extends AgentSessionStoreCommand> = C extends {
@@ -168,7 +174,11 @@ export function agentSessionStoreCommandSelection(command: AgentSessionStoreComm
     case 'permission-backfill':
       return { recordIds: [], missingPermission: true }
     case 'forget-idle':
-      return { recordIds: [command.sessionId], legacyRecordIds: command.legacyTabIds, tabs: true }
+      return {
+        recordIds: [command.sessionId],
+        legacyRecordIds: command.tabless === true ? [] : command.legacyTabIds,
+        tabs: command.tabless !== true
+      }
     case 'forget-chat':
       return {
         recordIds: [...command.sessionIds],
@@ -238,6 +248,16 @@ export function applyAgentSessionStoreCommand(
         command.legacyTabIds,
         command.background === true
       )
+      // Restart quiet-chat close when a closed or backgrounded chat is reopened as a tab.
+      if (command.visible && retired === null && command.now !== undefined) {
+        const record = state.records.get(command.sessionId)
+        const lastUsedAt = record
+          ? Math.max(record.createdAt, record.lastTurn?.at ?? 0, record.reopenedAt ?? 0)
+          : 0
+        if (record && command.now - lastUsedAt >= 60_000) {
+          state.records.set(command.sessionId, { ...record, reopenedAt: command.now })
+        }
+      }
       return command.visible ? (state.sessionTabs?.tabIdFor(command.sessionId) ?? null) : retired
     }
     case 'tabs-background-backfill':

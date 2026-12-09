@@ -40,9 +40,10 @@ export function claudeRequestedAccountResolver(deps: {
       return null
     }
     const workspaceId = record.location.workspaceId
-    // A worker started by a bot inherits that bot's account, not the host's selection.
-    const starterId = deps.botOfRecord(record) ? null : deps.workerStarterBotId?.(record)
-    const bot = deps.botOfRecord(record) ?? (starterId ? deps.botById(starterId) : null) ?? null
+    // A worker inherits the account of the bot whose chat started it, even when it runs in another
+    // bot's home; a chat with no starter uses its home bot.
+    const starterId = deps.workerStarterBotId?.(record)
+    const bot = (starterId ? deps.botById(starterId) : null) ?? deps.botOfRecord(record) ?? null
     // A run an automation started in a bot's home is named by its launch; a chat with no bot may still
     // be an automation's, and its workspace says which. The automation's account wins over the bot's.
     const automationId =

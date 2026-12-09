@@ -1,7 +1,7 @@
 import { homedir } from 'node:os'
 import { delimiter, dirname, isAbsolute, join, posix, resolve, win32 } from 'node:path'
 import { firstWindowsPathEnvKey } from '../launch/cli-runtime-pairing-inputs'
-import { getFnmDefaultAliasDirectories } from './fnm-default-alias-dirs'
+import { fnmDefaultAliasDirectories, getFnmPathSeedDirectories } from './fnm-default-alias-dirs'
 import { getNvmVersionDirectories, nvmVersionDirectories } from './nvm-version-directories'
 import { runCliFsReadsSync, type CliFsReads } from './cli-fs-reads'
 import { getSystemCliInstallDirectories } from './system-cli-install-dirs'
@@ -12,6 +12,10 @@ export type ResolveCommandOptions = {
   homePath?: string
   /** Skip the PATH scan; the caller already established absence there (agent detection batches it). */
   skipPathSearch?: boolean
+  /** Reject fallback install directories the caller cannot run, e.g. a Windows mount in WSL. */
+  installDirAllowed?: (dir: string) => boolean
+  /** Cancel an async walk before admitting further filesystem reads. */
+  signal?: AbortSignal
 }
 
 export function getExecutableNames(platform: NodeJS.Platform, commandName: string): string[] {
@@ -122,11 +126,15 @@ function findFirstExecutable(
   return runCliFsReadsSync(firstRunnable(platform, directories, executableNames))
 }
 
-function getBaseVersionManagerDirectories(platform: NodeJS.Platform, homePath: string): string[] {
+function getBaseVersionManagerDirectories(
+  platform: NodeJS.Platform,
+  homePath: string,
+  fnmDirectories: string[]
+): string[] {
   const directories = [
     join(homePath, '.volta', 'bin'),
     join(homePath, '.asdf', 'shims'),
-    ...getFnmDefaultAliasDirectories(platform, homePath),
+    ...fnmDirectories,
     join(homePath, '.local', 'share', 'mise', 'shims')
   ]
 
@@ -162,7 +170,8 @@ function getVersionManagerDirectories(
   homePath: string,
   executableNames: string[]
 ): string[] {
-  const directories = getBaseVersionManagerDirectories(platform, homePath)
+  const fnmDirectories = getFnmPathSeedDirectories(platform, homePath)
+  const directories = getBaseVersionManagerDirectories(platform, homePath, fnmDirectories)
   const firstNvmMatch = findFirstExecutable(
     platform,
     getNvmVersionDirectories(homePath),
@@ -176,15 +185,12 @@ function getVersionManagerDirectories(
 
 // Share native/WSL ordering: version-manager bins must precede system Homebrew/npm/snap installs.
 function* cliInstallDirectories(platform: NodeJS.Platform, homePath: string): CliFsReads<string[]> {
+  const fnmDirectories = yield* fnmDefaultAliasDirectories(platform, homePath)
   return [
     ...(yield* nvmVersionDirectories(homePath)),
-    ...getBaseVersionManagerDirectories(platform, homePath),
+    ...getBaseVersionManagerDirectories(platform, homePath, fnmDirectories),
     ...getSystemCliInstallDirectories(platform, homePath)
   ]
-}
-
-function getCliInstallDirectories(platform: NodeJS.Platform, homePath: string): string[] {
-  return runCliFsReadsSync(cliInstallDirectories(platform, homePath))
 }
 
 /** PATH entries first; install dirs are listed only once PATH misses. Run with cli-fs-reads. */
@@ -199,7 +205,9 @@ export function* cliCommandLookup(
     (yield* firstRunnable(platform, splitPath(pathEnv, platform), names)) ??
     (yield* firstRunnable(
       platform,
-      yield* cliInstallDirectories(platform, options.homePath ?? homedir()),
+      (yield* cliInstallDirectories(platform, options.homePath ?? homedir())).filter(
+        options.installDirAllowed ?? (() => true)
+      ),
       names
     )) ??
     commandName
@@ -254,28 +262,39 @@ export function isSpawnableCommand(platform: NodeJS.Platform, command: string): 
   return platform !== 'win32' || /\.(exe|com|cmd|bat)$/i.test(command)
 }
 
-export function resolveCliCommands(
+/** `resolveCliCommands`' walk: each command's path, or its name when none is found. Run with
+ *  cli-fs-reads. */
+export function* cliCommandsLookup(
   commandNames: readonly string[],
   options: ResolveCommandOptions = {}
-): Map<string, string> {
+): CliFsReads<Map<string, string>> {
   const platform = options.platform ?? process.platform
   const pathEnv = options.pathEnv ?? process.env.PATH ?? process.env.Path ?? null
   const pathDirectories = splitPath(pathEnv, platform)
   const homePath = options.homePath ?? homedir()
-  const installDirectories = getCliInstallDirectories(platform, homePath)
+  const installDirectories = (yield* cliInstallDirectories(platform, homePath)).filter(
+    options.installDirAllowed ?? (() => true)
+  )
   const resolved = new Map<string, string>()
 
   for (const commandName of new Set(commandNames)) {
     const executableNames = getExecutableNames(platform, commandName)
     const pathCandidate = options.skipPathSearch
-      ? undefined
-      : findFirstExecutable(platform, pathDirectories, executableNames)
+      ? null
+      : yield* firstRunnable(platform, pathDirectories, executableNames)
     const installCandidate =
-      pathCandidate ?? findFirstExecutable(platform, installDirectories, executableNames)
+      pathCandidate ?? (yield* firstRunnable(platform, installDirectories, executableNames))
     resolved.set(commandName, installCandidate ?? commandName)
   }
 
   return resolved
+}
+
+export function resolveCliCommands(
+  commandNames: readonly string[],
+  options: ResolveCommandOptions = {}
+): Map<string, string> {
+  return runCliFsReadsSync(cliCommandsLookup(commandNames, options))
 }
 
 export function resolveCodexCommand(options: ResolveCommandOptions = {}): string {

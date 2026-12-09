@@ -211,7 +211,13 @@ export const groupReveal = defineFixture({
     sidebarOpen: true,
     sidebarBody: 'workspaces',
     collapsedGroups: new Set(),
-    botSidebarView: { sortBy: 'manual', hidePausedBots: false, hideSleepingWorkers: false },
+    botSidebarView: {
+      sortBy: 'manual',
+      hidePausedBots: false,
+      hideSleepingBots: false,
+      hideSharedBots: false,
+      hideSleepingWorkers: false
+    },
     folderWorkspaces: [...sidebarBots, council].map((owner) =>
       makeFolderWorkspace({
         id: owner.folderWorkspaceId,

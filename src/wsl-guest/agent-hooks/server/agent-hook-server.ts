@@ -132,7 +132,9 @@ export class RelayAgentHookServer extends RelayAgentHookCanonicalStatus {
       readHookRootEvidence: this.readHookRootEvidence,
       isCurrent,
       apply: (...args) => this.applyEvent(...args),
-      onAccepted: (row) => this.retryScheduler.observeClaudeHook(row, record.receivedAt),
+      ...this.retryScheduler.expiryTimers.spoolHandlers(this.lastEnvelopeMetaByPaneKey, (row) =>
+        this.retryScheduler.observeClaudeHook(row, record.receivedAt)
+      ),
       isPaneSurfaceRetired: this.isPaneSurfaceRetired,
       getAgentLaunchToken: this.getAgentLaunchToken
     }))
@@ -196,6 +198,7 @@ export class RelayAgentHookServer extends RelayAgentHookCanonicalStatus {
   }
 
   stop(): void {
+    this.presenceChecks.cancel()
     this.startup.stop()
     this.server?.close()
     this.server = null
@@ -241,37 +244,29 @@ export class RelayAgentHookServer extends RelayAgentHookCanonicalStatus {
       apply: (event, meta) =>
         this.applyEvent(event, meta.source, meta.env, meta.version, { checkPresence: false }),
       armExpiry: (paneKey, meta) =>
-        this.retryScheduler.armClaudeOwedNotificationExpiry(
-          meta.source,
-          paneKey,
-          meta.env,
-          meta.version
-        )
+        this.retryScheduler.expiryTimers.arm(meta.source, paneKey, meta.env, meta.version)
     }
   }
 
   checkAgentPresence(paneKey: string): Promise<void> {
-    const row = this.state.lastStatusByPaneKey.get(paneKey)
     const meta = this.lastEnvelopeMetaByPaneKey.get(paneKey)
     return this.presenceChecks.check(
-      row,
+      this.state.lastStatusByPaneKey.get(paneKey),
       () => this.state.lastStatusByPaneKey.get(paneKey),
-      (event) => {
-        if (meta) {
-          this.applyEvent(event, meta.source, meta.env, meta.version, { isReplay: event.isReplay })
-        }
-      }
+      (event) =>
+        meta &&
+        this.applyEvent(event, meta.source, meta.env, meta.version, { isReplay: event.isReplay })
     )
   }
 
   /** Drop a paneKey's cached entries on PTY exit so a terminated pane can't resurface as a ghost event on reconnect. */
   clearPaneState(paneKey: string, preserveTmuxInnerSubjects = false): void {
+    this.presenceChecks.cancel(paneKey)
     this.claudeTerminalInterrupts.observe(paneKey, { kind: 'reset' })
     if (!preserveTmuxInnerSubjects) {
       this.clearCanonicalPane(paneKey)
     }
-    this.retryScheduler.clearAssistantMessageRetry(paneKey)
-    this.retryScheduler.clearTranscriptPoll(paneKey)
+    this.retryScheduler.clearPane(paneKey)
     clearPaneCacheState(this.state, paneKey)
     this.providerNormalization.clearPane(paneKey)
     this.lastEnvelopeMetaByPaneKey.delete(paneKey)
@@ -309,7 +304,8 @@ export class RelayAgentHookServer extends RelayAgentHookCanonicalStatus {
         clearAssistantMessageRetry: (paneKey) =>
           this.retryScheduler.clearAssistantMessageRetry(paneKey),
         forward: this.forward,
-        checkAgentPresence: (paneKey) => this.checkAgentPresence(paneKey)
+        checkAgentPresence: (paneKey) => this.checkAgentPresence(paneKey),
+        cancelPresence: (paneKey) => this.presenceChecks.cancel(paneKey)
       },
       incoming,
       source,

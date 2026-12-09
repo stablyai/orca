@@ -1,4 +1,5 @@
 const MAX_CREDENTIAL_BYTES = 64 * 1024
+const MAX_EMAIL_LENGTH = 320
 
 function invalidCredential(): Error {
   return new Error('Antigravity credentials could not be decoded.')
@@ -92,11 +93,25 @@ export type AntigravityNativeCredential = {
   identity: AntigravityCredentialIdentity | null
   accessToken: string
   refreshToken: string | null
+  /** When the stored access token stops working (agy's `expiry`); null when agy saved none. */
+  accessTokenExpiresAt: number | null
+}
+
+// agy writes Go's zero time ("0001-01-01T00:00:00Z") for a token with no expiry.
+function readExpiry(expiry: unknown): number | null {
+  const time = typeof expiry === 'string' ? Date.parse(expiry) : Number.NaN
+  return Number.isFinite(time) && time > 0 ? time : null
 }
 
 export function projectAntigravityNativeCredential(
   contents: string,
-  token: { authMethod: string; accessToken: string; refreshToken: string | null; idToken: unknown }
+  token: {
+    authMethod: string
+    accessToken: string
+    refreshToken: string | null
+    idToken: unknown
+    expiry?: unknown
+  }
 ): AntigravityNativeCredential {
   if (Buffer.byteLength(contents) > MAX_CREDENTIAL_BYTES || !token.accessToken.trim()) {
     throw invalidCredential()
@@ -106,7 +121,8 @@ export function projectAntigravityNativeCredential(
     authMethod: token.authMethod,
     identity: readIdentity(token.idToken),
     accessToken: token.accessToken,
-    refreshToken: token.refreshToken || null
+    refreshToken: token.refreshToken || null,
+    accessTokenExpiresAt: readExpiry(token.expiry)
   }
 }
 
@@ -140,6 +156,45 @@ export function parseAntigravityNativeCredential(contents: string): AntigravityN
     idToken: value.id_token ?? token.id_token,
     accessToken: token.access_token,
     refreshToken:
-      typeof token.refresh_token === 'string' && token.refresh_token ? token.refresh_token : null
+      typeof token.refresh_token === 'string' && token.refresh_token ? token.refresh_token : null,
+    expiry: token.expiry
   })
+}
+
+function isDisplayEmail(email: string): boolean {
+  if (email.length === 0 || email.length > MAX_EMAIL_LENGTH || /\s/.test(email)) {
+    return false
+  }
+  let atIndex = -1
+  for (let i = 0; i < email.length; i++) {
+    const code = email.charCodeAt(i)
+    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) {
+      return false
+    }
+    if (code === 0x40) {
+      if (atIndex !== -1) {
+        return false
+      }
+      atIndex = i
+    }
+  }
+  return atIndex > 0 && atIndex < email.length - 1
+}
+
+// Display-only fallback for saved credentials whose id_token was stripped on refresh.
+export function readAgyCredentialEmail(contents: string): string | null {
+  if (Buffer.byteLength(contents) > MAX_CREDENTIAL_BYTES) {
+    return null
+  }
+  let value: unknown
+  try {
+    value = JSON.parse(contents)
+  } catch {
+    return null
+  }
+  if (!isRecord(value) || typeof value.id_token_email !== 'string') {
+    return null
+  }
+  const email = value.id_token_email.trim()
+  return isDisplayEmail(email) ? email : null
 }

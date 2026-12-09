@@ -1,9 +1,9 @@
+import { joinHostBrowsePath } from '../../../../../shared/file-access/host-browse-paths'
 import { useCallback, type Dispatch, type KeyboardEvent, type SetStateAction } from 'react'
 import {
   decideEnterAction,
   decideEscAction,
   filterEntries,
-  joinPath,
   parsePathInput,
   type DirEntry
 } from './remote-file-browser-entry-actions'
@@ -83,7 +83,7 @@ export function useRemoteFileBrowserFilterKeyCommands({
         if (highlighted) {
           e.preventDefault()
           if (highlighted.isDirectory) {
-            navigate(joinPath(listParentPath, highlighted.name, pathFlavor))
+            navigate(joinHostBrowsePath(listParentPath, highlighted.name, pathFlavor))
           } else {
             triggerFileHint()
           }
@@ -102,7 +102,7 @@ export function useRemoteFileBrowserFilterKeyCommands({
           const action = decideEnterAction(filtered)
           if (action.type === 'navigate') {
             e.preventDefault()
-            navigate(joinPath(preview.resolvedPath, action.name, pathFlavor))
+            navigate(joinHostBrowsePath(preview.resolvedPath, action.name, pathFlavor))
           } else if (action.type === 'fileHint') {
             e.preventDefault()
             triggerFileHint()

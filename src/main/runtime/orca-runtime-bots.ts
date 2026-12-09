@@ -1,6 +1,5 @@
 import type { BotSessionHooks } from '../bots/bot-turn-ended'
 import { UNSET_BOT_SESSION_HOOKS } from '../bots/bot-session-hooks-unset'
-import { sessionRepliesInSlack } from '../external-conversations/external-conversation-links'
 import { join } from 'node:path'
 import type { Bot } from '../../shared/bot-types'
 import type { AgentStatusOrchestrationContext } from '../../shared/agent-status/contracts/agent-status-types'
@@ -23,32 +22,28 @@ import type { BotShareService } from '../bots/sharing/bot-share-service'
 import { LazyBotShareServices, type BotShareClientSource } from './orca-runtime-bot-shares'
 import { runtimeBotWork, type BotWorkRuntime } from '../bots/bot-work-runtime'
 import type { WorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
-import { botLinkedSkillsFolder } from '../bots/bot-skill-projects'
 import type { WorkspaceLineage } from '../../shared/worktree/lineage-types'
 import { BotsDbWorkerClient } from '../bots/db-worker/bots-db-worker-client'
 import { profileAccountUserId } from '../orca-profiles/profile-account-user-id'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
-import { OrcaRuntimeWithLinearCommands } from './integrations/linear/linear-commands'
-import { workerStarterBotId } from '../bots/bot-item-dispatch-facts'
-import type { ClaudeUsageReader } from '../bots/bot-claude-requested-account'
-import { botStructuredSessionWiring, type WiredBot } from '../bots/bot-structured-session-wiring'
-import { botChatJournal } from '../bots/bot-chat-reads'
-import type { RuntimeStore } from './construction/runtime-store-contract'
+import { OrcaRuntimeWithBotTeamShare } from './orca-runtime-bot-team-share'
 import { watchBotSettingsChangeSources } from '../bots/bot-settings-change-sources'
 import type { BotChangeScope } from '../../shared/bots/bot-change-scope'
 import type { BotChatTreeIndex } from '../bots/bot-chat-tree-index'
 import { BotChatTreeWorkerCache } from '../bots/bot-chat-tree-worker-cache'
 import { pairedBotRosterCache } from '../bots/paired-bot-rosters'
 import type { DispatchRowChange } from './orchestration/db/worker-status-notice'
-import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
-import { isStructuredAttentionMuted } from './agent-session/lifecycle/structured-agent-session-mobile-attention'
-import { backfillInstalledBotBackgroundChats } from '../bots/bot-background-chat-backfill'
 import { runtimeBotItems } from '../bots/runtime-bot-items'
 import { botItemOfReport } from '../bots/bot-item-report-fact'
-import { listeningClients } from './orchestration/federation/client-asks/client-ask-listeners'
+import { botItemOwnerOfMail } from '../bots/bot-item-owner-admission'
+import { UnsettledBotSessions } from '../bots/bot-unsettled-sessions'
+import {
+  diffProjectBoundBotMcpScopes,
+  snapshotProjectBoundBotMcpScopes,
+  type ProjectBoundBotMcpScopesSnapshot
+} from '../bots/bot-project-session-context'
 
-export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands {
+export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   /** Set at construction (orcad: as its account installs); a profile switch publishes another
    *  active profile while this store lives on. */
   protected servedOrcaProfileId: string | null = null
@@ -57,11 +52,14 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
     this.servedOrcaProfileId = profileId
   }
   /** The host's access-request store, once the desktop connector starts it; null on a host without one. */
-  botAccessWatch: Pick<BotAccessRequestWatch, 'list' | 'answered'> | null = null
+  botAccessWatch: Pick<BotAccessRequestWatch, 'list' | 'answered' | 'cachedPendingCount'> | null =
+    null
   /** The host's GitHub orgs as its connector says them; null on a host without a connector. */
   connectorGitHubInstallations: Pick<ConnectorGitHubInstallations, 'track'> | null = null
 
   private readonly botWriteListeners = new Set<() => void>()
+  private lastProjectBoundBotMcpScopes: ProjectBoundBotMcpScopesSnapshot | null = null
+  readonly unsettledBotSessions = new UnsettledBotSessions()
 
   /** Every bot record save or removal on this host, for its own readers (webhooks, avatars, the
    *  connector's hello); clients hear `botsChanged`. */
@@ -73,8 +71,11 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
   readonly bots = new BotController({
     getStore: () => this.store,
     notifyBotsWritten: (catalogChanged) => {
+      this.botChatTreeIndex?.botCatalogChanged()
       if (catalogChanged) {
         this.notifyReposChanged()
+      } else {
+        this.syncProjectBoundBotMcpScopesSnapshot()
       }
       this.botWriteListeners.forEach((listener) => listener())
       this.botChangeNotices.changed({ kinds: ['bot'] })
@@ -104,13 +105,15 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
       this.servedOrcaProfileId
         ? profileAccountUserId(this.servedOrcaProfileId, getProfileUserDataPath())
         : null,
-    forgetBot: (botId) => {
+    forgetBot: async (botId) => {
       void this.botSharePicks()
         .then((picks) => picks.forget(botId))
         .catch(() => undefined)
       this.lookAround.forget(botId)
+      this.unsettledBotSessions.forget(botId)
       void this.botWork.forgetBot(botId)
       this.bots.memory.removed(botId)
+      await this.forgetSharedBot(botId)
       void this.bots.slackIcons.forget(botId).catch(() => undefined)
     }
   })
@@ -161,23 +164,23 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
   /** Each bot's looks and Up next, on this host. */
   readonly lookAround = new BotLookAroundStore(
     lookAroundFileIo(() => lookAroundStoreFile(getProfileUserDataPath())),
-    () => {
+    (runSessions) => {
       // A look or tidy-up marks its run's chat as no chat of the bot's.
-      this.botChatTreeIndex?.lookAroundChanged()
+      this.botChatTreeIndex?.lookAroundChanged(runSessions)
       this.botChangeNotices.changed({ kinds: ['lookAround', 'chats'] })
     }
   )
 
   /** Each pane's Dispatch, as worktree ps reads it, for bot Activity. */
   agentOrchestrationByPaneKey(): Record<string, AgentStatusOrchestrationContext> | undefined {
-    return this.agentOrchestrationProjection.buildByPaneKey()
+    return this.agentProjections.orchestrationReply.current()
   }
 
   /** The paired servers' rosters as last read, for an `@` pick and a send that misses here. */
   readonly pairedBotRosters = pairedBotRosterCache(this)
 
   /** What the work record reads: orchestration, worktrees and the conversation store. */
-  private readonly botWorkRuntime: BotWorkRuntime = {
+  protected readonly botWorkRuntime: BotWorkRuntime = {
     getOrchestrationDb: () => this.getOrchestrationDb(),
     resolveOrchestrationWorkerServer: (selector) => this.resolveOrchestrationWorkerServer(selector),
     callOrchestrationWorkerServer: (...args) => this.callOrchestrationWorkerServer(...args),
@@ -191,7 +194,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
   }
 
   /** The runtime's one bots DB worker: every bot store's SQL runs in it, off this thread. */
-  private readonly botsDb = new BotsDbWorkerClient()
+  private readonly botsDb = this.createBotsDbWorkerClient()
 
   /** Which worker each bot conversation's code work went to. */
   readonly botWork = runtimeBotWork(this.botWorkRuntime, this.botsDb)
@@ -213,89 +216,17 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
 
   protected override structuredMailReportItem = botItemOfReport(this.botItems)
 
-  /** The usage Orca already holds, for the account hook; null where no poller runs. */
-  protected abstract readonly accountHookUsage: ClaudeUsageReader
+  /** Called while fields initialize, so an override must not read its own class's fields. Its worker
+   *  entry is build output; test runtimes run the same handler in process instead. */
+  protected createBotsDbWorkerClient(): BotsDbWorkerClient {
+    return new BotsDbWorkerClient()
+  }
+
+  protected override structuredMailItemOwner = botItemOwnerOfMail(() => this.bots.list())
 
   abstract deleteAutomation(id: string): Promise<{ removed: boolean; id: string }>
   abstract updateAutomation(id: string, updates: { agentId: Bot['agent'] }): Promise<unknown>
-
-  protected abstract scrubBotToolSecrets(bot: WiredBot): Promise<void>
-
-  /** A bot session's gate on a queued message; the runtime overrides it. */
-  protected assertStructuredQueuedMessageAllowed(_sessionId: string, _messageId: string): void {}
-
-  private readonly wiredBotLookup = createBotLookupIndex(() => this.wiredBots())
-
-  /** The linked-project skills folder every chat of the bot homed at this workspace loads. */
-  botLinkedSkillsFolderOfHome(workspaceId: string | null | undefined): string | null {
-    const bot = this.wiredBotLookup.byHome(workspaceId)
-    // Unlinking every project hides its skills at once, before the folder's links are removed.
-    return bot?.skillProjects?.length ? botLinkedSkillsFolder(bot.id) : null
-  }
-
-  /** The bots on this host's store, read per call. */
-  protected wiredBots(): readonly WiredBot[] {
-    return this.store?.getBots?.() ?? []
-  }
-
-  /** The structured host's bot side: their sessions' tools and memory, Look around, and the queued-message gate. */
-  protected botStructuredSessionHostDeps(store: () => RuntimeStore) {
-    return {
-      owedItemAttachmentUploads: (stateDirectory: string, root: string) =>
-        this.botItems.owedCommentAttachmentUploads(stateDirectory, root),
-      ...botStructuredSessionWiring({
-        store,
-        readClaudeUsage: this.accountHookUsage,
-        // A worker's chat launches in the workspace its Dispatch made; the Dispatch names its starter.
-        workerStarterBotId: (record) => {
-          const db = this.botWorkRuntime.getOrchestrationDb()
-          return db ? workerStarterBotId(db, record, this.wiredBots()) : null
-        },
-        botsAtInstall: this.store?.getBots?.() ?? [],
-        bots: this.bots,
-        chats: botChatJournal(),
-        work: this.botWork,
-        lookAround: this.lookAround,
-        requestTurnEnded: (sessionId, turnId, ended) =>
-          this.botSessions.turnEnded(sessionId, turnId, ended),
-        recentChats: (botId, sessionId) => this.botSessions.recentChats(botId, sessionId),
-        unansweredQuestionNote: (sessionId, botId, clientMessageId) =>
-          this.botSessions.unansweredQuestionNote(sessionId, botId, clientMessageId),
-        botChats: (bot, sessionId) => this.botSessions.chatsOf(bot, sessionId),
-        pairedBotRosters: this.pairedBotRosters.read,
-        clientName: (installationId) => listeningClients(this, installationId)[0]?.name ?? null,
-        scrubToolSecrets: (bot) => this.scrubBotToolSecrets(bot)
-      }),
-      assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
-        this.assertStructuredQueuedMessageAllowed(sessionId, messageId),
-      onMessageAdmitted: (message: AdmittedMessage) => this.onChatMessageAdmitted(message)
-    }
-  }
-
-  abstract onChatMessageAdmitted(message: AdmittedMessage): void
-
-  abstract isWorkspaceNotificationMuted(workspaceId: string): boolean
-
-  /** A chat's phone attention: muted by its workspace's filters or its bot's switches, with its group room. */
-  protected botAttentionDeliveryDeps() {
-    const isWorkspaceMuted = (id: string) => this.isWorkspaceNotificationMuted(id)
-    type Muted = Parameters<typeof isStructuredAttentionMuted>
-    return {
-      isMuted: (scope: Muted[1], news: Muted[2]) =>
-        isStructuredAttentionMuted(
-          { isWorkspaceMuted, bots: () => this.wiredBotLookup.byHomeList(scope.workspaceId) },
-          scope,
-          news
-        ),
-      readBotGroupRoom: (sessionId: string) => this.botSessions.groupRoomOf(sessionId),
-      repliesInSlack: (id: string) => !!this.store && sessionRepliesInSlack(this.store, id)
-    }
-  }
-
-  /** Gives installed bots' older background chats their rows once the chat host is up. */
-  protected backfillBotBackgroundChats(): Promise<void> {
-    return backfillInstalledBotBackgroundChats(() => this.wiredBots())
-  }
+  abstract notifyMcpServersChanged(): void
 
   protected abstract leaveBotGroups(botId: string): Promise<void>
 
@@ -307,10 +238,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
 
   /** Debounced `botsChanged` for clients showing a bot; every source of change calls it. */
   protected readonly botChangeNotices = new BotChangeNotices({
-    emit: (scope) => {
-      this.notifier?.botsChanged?.(scope)
-      this.emitClientEvent({ type: 'botsChanged', ...scope })
-    },
+    emit: (scope) => this.emitBotsChanged(scope),
     hasBots: () => this.bots.list().length > 0,
     needsYouCounts: () => this.botItems.needsYouCounts(Date.now())
   })
@@ -326,10 +254,50 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
     this.botChangeNotices.changed({ kinds: ['settings'] })
   )
 
+  private syncProjectBoundBotMcpScopesSnapshot(): void {
+    if (!this.bots.enabled()) {
+      this.lastProjectBoundBotMcpScopes = null
+      return
+    }
+    this.lastProjectBoundBotMcpScopes = snapshotProjectBoundBotMcpScopes(
+      this.bots.list(),
+      this.store ?? undefined
+    )
+  }
+
+  /** Project/repo catalog changes can shift a project-bound bot's MCP workspace key and checklist exclusions. */
+  notifyProjectBoundBotMcpScopesChanged(): void {
+    if (!this.bots.enabled()) {
+      this.lastProjectBoundBotMcpScopes = null
+      return
+    }
+    const next = snapshotProjectBoundBotMcpScopes(this.bots.list(), this.store ?? undefined)
+    const { changedBotIds, homeKeysChanged } = diffProjectBoundBotMcpScopes(
+      this.lastProjectBoundBotMcpScopes,
+      next
+    )
+    this.lastProjectBoundBotMcpScopes = next
+    if (homeKeysChanged) {
+      this.notifyMcpServersChanged()
+    }
+    if (changedBotIds.length > 0) {
+      this.botChangeNotices.changed({ botIds: changedBotIds, kinds: ['settings'] })
+    }
+  }
+
   /** Something a bot's settings or cards show changed on this host; windows and phones re-read.
    *  Unscoped, every reader re-reads. */
   notifyBotsChanged(scope: BotChangeScope = {}): void {
     this.botChangeNotices.changed(scope)
+  }
+
+  /** The agents shared with this computer's account changed. Sent with no bots of its own too: a
+   *  phone listing those agents reads the notice. */
+  readonly notifySharedBotsChanged = (): void => this.emitBotsChanged({ kinds: ['bot'] })
+
+  private emitBotsChanged(scope: BotChangeScope): void {
+    this.notifier?.botsChanged?.(scope)
+    this.emitClientEvent({ type: 'botsChanged', ...scope })
   }
 
   /** This host's waiting access requests changed; windows and phones re-read them. */

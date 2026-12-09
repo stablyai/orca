@@ -1,7 +1,7 @@
 import React, { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ChevronRight, MessageSquare, Undo2, X } from 'lucide-react'
+import { ChevronRight, MessageSquare, X } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
@@ -11,8 +11,6 @@ import {
   selectWslMovedChatWorkspaces
 } from '@/store/repos/wsl-moved-projects'
 import { activateWslMovedWorkspace } from '@/lib/workspace/activation/wsl-moved-chat-activation'
-import { bringWslMovedProjectBack } from '@/lib/workspace/ownership/wsl-moved-project-use-here'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
@@ -35,8 +33,8 @@ function hideMovedProject(project: WslMovedProject, t: ReturnType<typeof useTran
     }),
     {
       description: t(
-        'sidebar.wslMoved.hiddenToastDescription',
-        '“Use on this computer again” stays in its menu under the {{distro}} host.',
+        'sidebar.wslMoved.hiddenToastStillOnHost',
+        'It stays listed under the {{distro}} host.',
         { distro: project.distro }
       )
     }
@@ -47,7 +45,6 @@ const WslMovedProjectsSectionSurface = React.memo(function WslMovedProjectsSecti
   const t = useTranslate()
   // Own language subscription: this memo boundary would otherwise keep the boot language.
   useTranslation()
-  const confirm = useConfirmationDialog()
   const listId = useId()
   const collapsed = useAppStore((state) => state.wslMovedSectionCollapsed)
   const hiddenKeys = useAppStore((state) => state.hiddenWslMovedProjectKeys)
@@ -103,6 +100,11 @@ const WslMovedProjectsSectionSurface = React.memo(function WslMovedProjectsSecti
         onClick={() => useAppStore.getState().setWslMovedSectionCollapsed(!collapsed)}
         className="flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 text-left text-2xs leading-none text-muted-foreground transition-colors hover:bg-worktree-sidebar-accent hover:text-worktree-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
       >
+        <span className="min-w-0 truncate">
+          {t('sidebar.wslMoved.sectionTitle', 'Moved to WSL hosts ({{count}})', {
+            count: groups.length
+          })}
+        </span>
         <ChevronRight
           className={cn(
             'size-3 shrink-0 transition-transform motion-reduce:transition-none',
@@ -110,11 +112,6 @@ const WslMovedProjectsSectionSurface = React.memo(function WslMovedProjectsSecti
           )}
           aria-hidden="true"
         />
-        <span className="min-w-0 flex-1 truncate">
-          {t('sidebar.wslMoved.sectionTitle', 'Moved to WSL hosts ({{count}})', {
-            count: groups.length
-          })}
-        </span>
       </button>
       <div id={listId} hidden={collapsed}>
         {groups.map(({ project, workspaces, canHide }) => (
@@ -123,23 +120,6 @@ const WslMovedProjectsSectionSurface = React.memo(function WslMovedProjectsSecti
               <div className="min-w-0 flex-1 truncate text-[13px] font-semibold leading-none">
                 {project.displayName}
               </div>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    data-testid="wsl-moved-use-here"
-                    aria-label={t('sidebar.wslMoved.useHere', 'Use on this computer again')}
-                    onClick={() => void bringWslMovedProjectBack(project, confirm)}
-                  >
-                    <Undo2 />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="top" sideOffset={4}>
-                  {t('sidebar.wslMoved.useHere', 'Use on this computer again')}
-                </TooltipContent>
-              </Tooltip>
               {canHide ? (
                 <Tooltip>
                   <TooltipTrigger asChild>
