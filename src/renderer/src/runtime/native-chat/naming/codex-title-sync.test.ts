@@ -29,3 +29,16 @@ it('returns a new observation to callers arriving after the first read started',
   release.resolve()
   expect(await Promise.all([beforeFocus, pane, tabs])).toEqual([null, conflict, conflict])
 })
+
+it('keeps an unavailable recovery separate from a confirmed resolution', async () => {
+  const target = { kind: 'local' } as const
+  callRuntimeRpc
+    .mockRejectedValueOnce(new Error('choice failed'))
+    .mockResolvedValueOnce({ observed: false, conflict: null })
+    .mockResolvedValueOnce({ observed: true, conflict: null })
+  await expect(
+    refreshCodexTitle(target, 'retry', { token: 'conflict', keep: 'local' })
+  ).rejects.toThrow()
+  await expect(refreshCodexTitle(target, 'retry')).rejects.toThrow()
+  await expect(refreshCodexTitle(target, 'retry')).resolves.toBeNull()
+})

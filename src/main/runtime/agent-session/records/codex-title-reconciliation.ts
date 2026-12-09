@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto'
+import type { AgentSessionUserNameWrite } from './agent-session-record-conversation-name'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { isNativeLocalLocation } from '../../../../shared/execution-host/execution-host'
 import { isAgentSessionConversationName } from '../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
 import type {
+  CodexTitleBaseline,
   CodexTitleChoice,
   CodexTitleConflict
 } from '../../../../shared/agent-session/conversation-naming/codex-title-sync'
@@ -39,8 +41,48 @@ export type CodexTitlePublication = {
   revision: number
 }
 
-export function advanceCodexTitleRevision(record: AgentSessionRecord): AgentSessionRecord {
+function advanceCodexTitleRevision(record: AgentSessionRecord): AgentSessionRecord {
   return { ...record, codexTitleRevision: (record.codexTitleRevision ?? 0) + 1 }
+}
+
+export function codexTitleComparison(
+  record: AgentSessionRecord,
+  source: string
+): CodexTitleBaseline | null {
+  const base = record.codexTitleBaseline
+  if (
+    base?.source === source &&
+    isAgentSessionConversationName(base.local) &&
+    isAgentSessionConversationName(base.external)
+  ) {
+    return base
+  }
+  const origin = record.codexTitleRenameOrigin
+  return origin?.source === source && isAgentSessionConversationName(origin.name)
+    ? { source, local: origin.name, external: origin.name }
+    : null
+}
+
+export function recordCodexTitleRename(
+  previous: AgentSessionRecord,
+  next: AgentSessionRecord,
+  write: AgentSessionUserNameWrite
+): AgentSessionRecord {
+  const updated = advanceCodexTitleRevision(next)
+  if (updated.conversationNameSource !== 'user') {
+    delete updated.codexTitleRenameOrigin
+  } else if (
+    write === 'rename' &&
+    previous.conversationName &&
+    previous.conversationName !== next.conversationName
+  ) {
+    const source = codexTitleSource(next)
+    if (source && !codexTitleComparison(previous, source.key)) {
+      // A focus read may race the first publication. Keep the replaced name without confirming a write.
+      updated.codexTitleRenameOrigin = { source: source.key, name: previous.conversationName }
+    }
+  }
+  return updated
 }
 
 export function matchesCodexTitlePublication(
@@ -69,7 +111,9 @@ export function confirmCodexTitlePublication(
   if (baseline?.source === source && baseline.local === name && baseline.external === name) {
     return record
   }
-  return { ...record, codexTitleBaseline: { source, local: name, external: name } }
+  const next = { ...record, codexTitleBaseline: { source, local: name, external: name } }
+  delete next.codexTitleRenameOrigin
+  return next
 }
 
 export type CodexTitleObservation = {
@@ -93,13 +137,7 @@ export function reconcileCodexTitle(
     }
     return { record, conflict: null }
   }
-  const saved = record.codexTitleBaseline
-  const base =
-    saved?.source === source &&
-    isAgentSessionConversationName(saved.local) &&
-    isAgentSessionConversationName(saved.external)
-      ? saved
-      : null
+  const base = codexTitleComparison(record, source)
   const local = record.conversationName
   const userNamed = record.conversationNameSource === 'user' && !!local
   const localChanged = userNamed && (!base || local !== base.local)
@@ -125,7 +163,13 @@ export function reconcileCodexTitle(
     // Keep the last agreed pair until this local edit reaches Codex.
     return { record, conflict: null }
   }
-  if (base?.local === name && base.external === external && userNamed && local === name) {
+  if (
+    base?.local === name &&
+    base === record.codexTitleBaseline &&
+    base.external === external &&
+    userNamed &&
+    local === name
+  ) {
     return { record, conflict: null }
   }
   const next: AgentSessionRecord = {
@@ -134,6 +178,7 @@ export function reconcileCodexTitle(
     conversationNameSource: 'user',
     codexTitleBaseline: { source, local: name, external }
   }
+  delete next.codexTitleRenameOrigin
   return {
     record: choice || !userNamed || local !== name ? advanceCodexTitleRevision(next) : next,
     conflict: null

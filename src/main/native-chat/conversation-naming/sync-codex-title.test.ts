@@ -51,7 +51,7 @@ it('commits each observed title pair on its own chat, including a choice that le
     const sync = () => syncCodexTitle({ store }, sid)
     const name = () => store.getRecord(sid)?.conversationName
     const local = (title: string) => store.setUserConversationName(sid, title, 'rename')
-    expect(await sync()).toBeNull()
+    expect(await sync()).toBeUndefined()
     expect(name()).toBe('Automatic Orca title')
     await external('Original Codex title')
     await mkdir(join(directory, 'another-account'))

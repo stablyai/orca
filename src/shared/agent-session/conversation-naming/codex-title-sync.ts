@@ -7,6 +7,7 @@ export type CodexTitleBaseline = {
 export type CodexTitleRecordFields = {
   /** Last observed pair for this Codex thread, including a choice to keep different names. */
   codexTitleBaseline?: CodexTitleBaseline
+  codexTitleRenameOrigin?: { source: string; name: string }
   codexTitleRevision?: number
 }
 

@@ -23,7 +23,8 @@ export const STRUCTURED_AGENT_SESSION_RENAME_METHODS = [
     params: SyncCodexTitleParams,
     handler: async (params, ctx) => {
       const host = await requireInstalledStructuredHost(ctx, params.sessionId)
-      return { conflict: await syncCodexTitle(host.deps, params.sessionId, params.choice) }
+      const conflict = await syncCodexTitle(host.deps, params.sessionId, params.choice)
+      return { conflict: conflict ?? null, observed: conflict !== undefined }
     }
   }),
   defineLayoutWriteMethod({

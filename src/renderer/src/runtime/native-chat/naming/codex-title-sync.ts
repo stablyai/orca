@@ -35,17 +35,15 @@ export function refreshCodexTitle(
       pending.delete(key)
     }
     if (!(await structuredAgentSessionHostSupports(target, CODEX_TITLE_SYNC_CAPABILITY))) {
-      if (choice) {
-        throw new Error('The chat host is unavailable for title sync.')
-      }
-      return null
+      throw new Error('The chat host is unavailable for title sync.')
     }
-    const result = await callRuntimeRpc<{ conflict: CodexTitleConflict | null }>(
-      target,
-      'agentSession.syncCodexTitle',
-      { sessionId, choice },
-      { background: true }
-    )
+    const result = await callRuntimeRpc<{
+      conflict: CodexTitleConflict | null
+      observed?: boolean
+    }>(target, 'agentSession.syncCodexTitle', { sessionId, choice }, { background: true })
+    if (result.observed === false) {
+      throw new Error('The Codex thread name could not be read.')
+    }
     return result.conflict
   }).finally(() => {
     if (choice) {

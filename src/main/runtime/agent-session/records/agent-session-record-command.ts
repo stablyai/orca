@@ -166,7 +166,7 @@ export function applyAgentSessionRecordCommand(
         command.expectation
       )
       if (record.provider === 'codex' && result.record !== record) {
-        result.record = codexTitles.advanceCodexTitleRevision(result.record)
+        result.record = codexTitles.recordCodexTitleRename(record, result.record, command.write)
       }
       return { record: result.record, result }
     }

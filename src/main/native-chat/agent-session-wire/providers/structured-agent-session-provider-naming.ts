@@ -10,7 +10,7 @@ import type {
   StructuredAgentSessionConversationNaming,
   StructuredAgentSessionHostDeps
 } from '../host/structured-agent-session-host-types'
-import { publishCodexTitle } from '../../conversation-naming/sync-codex-title'
+import { publishCodexTitle, runCodexTitleNaming } from '../../conversation-naming/sync-codex-title'
 
 type Occurrence = {
   record: AgentSessionRecord
@@ -135,7 +135,10 @@ export function createStructuredAgentSessionProviderNaming(deps: {
       }
       const entry = { latest: occurrence, done: Promise.resolve() }
       running.set(key, entry)
-      entry.done = track(record, drain(key, entry))
+      entry.done = track(
+        record,
+        runCodexTitleNaming(record, () => drain(key, entry))
+      )
       return entry.done
     },
     async stop(): Promise<void> {

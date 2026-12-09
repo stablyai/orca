@@ -19,7 +19,7 @@ type CodexSessionIndexTitleCacheEntry = {
   read?: CodexIndexRead
 }
 
-type IndexResult = CodexIndexRead | undefined
+type IndexResult = CodexIndexRead | null | undefined
 const titleLookupScope = new AsyncLocalStorage<Map<string, Promise<IndexResult>>>()
 
 export function withCodexSessionIndexTitles<T>(read: () => Promise<T>): Promise<T> {
@@ -63,8 +63,9 @@ export async function readCodexSessionIndexTitles(codexHome: string): Promise<Ma
 export async function readCodexChatName(
   codexHome: string,
   threadId: string
-): Promise<string | null> {
-  return (await readIndex(codexHome))?.chatNames.get(threadId) ?? null
+): Promise<string | null | undefined> {
+  const index = await readIndex(codexHome)
+  return index === undefined ? undefined : (index?.chatNames.get(threadId) ?? null)
 }
 
 function readIndex(codexHome: string): Promise<IndexResult> {
@@ -85,8 +86,8 @@ async function readCodexSessionIndexTitlesForHome(codexHome: string): Promise<In
   try {
     indexStat = await wslGatedStat(indexPath, 'scan')
     signature = `${indexStat.dev}:${indexStat.ino}:${indexStat.size}:${indexStat.mtimeMs}:${indexStat.ctimeMs}`
-  } catch {
-    return undefined
+  } catch (error) {
+    return error instanceof Error && 'code' in error && error.code === 'ENOENT' ? null : undefined
   }
 
   const cachedTitles = await readCachedCodexSessionIndexTitles(codexHome, signature)
