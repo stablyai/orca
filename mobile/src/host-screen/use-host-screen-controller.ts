@@ -29,7 +29,10 @@ import { peekStoredHost, useHostScreenIdentity } from './identity/use-host-scree
 import { useHostScreenState } from './use-host-screen-state'
 import { useHostViewSettings } from './view-settings/use-host-view-settings'
 import { summarizeActiveWorkspaceFilters } from '../../../src/shared/workspace-view/workspace-row-filters'
-import { phoneKnownGroupIds } from './workspace-options/phone-group-filter'
+import {
+  phoneKnownGroupIds,
+  resolvePhoneProjectCatalog
+} from './workspace-options/phone-group-filter'
 import { useHostWorktreeActions } from './workspace-actions/use-host-worktree-actions'
 import { useHostWorktreeCatalog } from './catalog/use-host-worktree-catalog'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
@@ -190,9 +193,9 @@ export function useHostScreenController({
         state.view.filters,
         uniqueRepos.map((repo) => repo.id),
         hiddenProjects.isProjectHidden,
-        phoneKnownGroupIds(state)
+        phoneKnownGroupIds(state, resolvePhoneProjectCatalog(state, feed))
       ).activeFilterCount,
-    [state, state.view.filters, uniqueRepos, hiddenProjects]
+    [state, state.view.filters, uniqueRepos, hiddenProjects, feed]
   )
   const existingWorktreePaths = useMemo(() => state.worktrees.map((w) => w.path), [state.worktrees])
   const activeWorktreeScroll = useActiveWorktreeScroll(sectionsResult.sections, collapsedGroups)

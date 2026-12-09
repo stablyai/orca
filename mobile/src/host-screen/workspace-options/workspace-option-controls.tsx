@@ -26,7 +26,7 @@ import { ListGroup, SectionHeader } from '../../components/list/ListGroup'
 import { CheckRow, ChoiceRows, SwitchRow } from './workspace-option-rows'
 import { choiceLabel, summarizeChecklist } from './workspace-option-values'
 import { UNGROUPED_PROJECT_GROUP_FILTER_ID } from '../../../../src/shared/workspace-view/project-group-filter'
-import { phoneGroupChoices } from './phone-group-filter'
+import { phoneGroupChoices, resolvePhoneProjectCatalog } from './phone-group-filter'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
@@ -174,36 +174,36 @@ function ProjectsPage({ controller }: WorkspaceOptionProps) {
 }
 
 function groupsValue({ controller }: WorkspaceOptionProps, t: Translate): string {
-  const { rows, includeUngrouped } = phoneGroupChoices(controller.state)
-  const selected = controller.state.view.filters.filterProjectGroupIds
+  const catalog = resolvePhoneProjectCatalog(controller.state, controller.feed)
+  const { rows, includeUngrouped } = phoneGroupChoices(controller.state, catalog)
+  const selected = controller.state.view.filters.filterProjectGroupIds ?? []
+  // Empty selection means every group. An explicit full allowlist is still a selection.
   if (selected.length === 0) {
     return t('hostScreen.workspaceOptionControls.allGroups', 'All groups')
   }
   const chosen = new Set(selected)
-  const names = rows.filter((row) => chosen.has(row.id)).map((row) => row.name)
-  if (includeUngrouped && chosen.has(UNGROUPED_PROJECT_GROUP_FILTER_ID)) {
-    names.push(t('hostScreen.workspaceOptionControls.ungrouped', 'Ungrouped'))
+  const named = rows.filter((row) => chosen.has(row.id))
+  const ungrouped = includeUngrouped && chosen.has(UNGROUPED_PROJECT_GROUP_FILTER_ID)
+  const count = named.length + (ungrouped ? 1 : 0) || selected.length
+  if (count === 1 && named[0] && !ungrouped) {
+    return named[0].name
   }
-  if (names.length === 0) {
-    // Stale ids must not look like "All groups" when only one real choice remains.
-    return t('hostScreen.workspaceOptionControls.selectedGroups', '{{count}} groups', {
-      count: selected.length
-    })
+  if (count === 1 && ungrouped && named.length === 0) {
+    return t('hostScreen.workspaceOptionControls.ungrouped', 'Ungrouped')
   }
-  return checklistValue(
-    names,
-    rows.length + (includeUngrouped ? 1 : 0),
-    t('hostScreen.workspaceOptionControls.allGroups', 'All groups'),
-    t
-  )
+  return t('hostScreen.workspaceOptionControls.selectedGroups', '{{count}} groups', {
+    count,
+    defaultValue_one: '{{count}} group'
+  })
 }
 
 function GroupsPage({ controller }: WorkspaceOptionProps) {
   const styles = useThemedStyles(hostScreenStylesSheet)
   const t = useMobileTranslation()
   const { settings, state } = controller
-  const { rows, includeUngrouped } = phoneGroupChoices(controller.state)
-  const selected = state.view.filters.filterProjectGroupIds
+  const catalog = resolvePhoneProjectCatalog(state, controller.feed)
+  const { rows, includeUngrouped } = phoneGroupChoices(state, catalog)
+  const selected = state.view.filters.filterProjectGroupIds ?? []
   const allGroups = selected.length === 0
   const toggle = (id: string) => {
     if (allGroups) {
