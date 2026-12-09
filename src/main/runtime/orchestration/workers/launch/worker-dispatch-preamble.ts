@@ -140,15 +140,17 @@ ${checkLines({ chat, unreadMail: params.unreadMail, cli, workerHandle: params.wo
   ${cli} orchestration ask --from ${params.workerHandle} --question "<your question>"
 
   # Blocked, and the coordinator must act before you can continue:
-  ${cli} orchestration send --from ${params.workerHandle} --type escalation --subject "Blocked: <reason>" --body "<details>" --task-id ${params.taskId} --dispatch-id ${params.dispatchId}
+  # Write the details to a temporary file with your file tool, then send it.
+  ${cli} orchestration send --from ${params.workerHandle} --type escalation --subject "Blocked: <reason>" --body-file "<details-file>" --task-id ${params.taskId} --dispatch-id ${params.dispatchId}
 
-  # Finish: send exactly once. --body is three sentences: what you did, what
-  # you found, what is left. --outcome failed means only that you could not
+  # Finish: send exactly once. Write three sentences to a temporary file with
+  # your file tool: what you did, what you found, what is left.
+  # --outcome failed means only that you could not
   # finish (e.g. no access to the repo). Finished work is succeeded even when
-  # results are bad (e.g. tests found bugs); list the problems in --body.
+  # results are bad (e.g. tests found bugs); list the problems in the summary.
   # Add --files-modified or --report-path only with real values. You are
   # done when it confirms; if it fails, follow the recovery it prints.
-  ${cli} orchestration send --from ${params.workerHandle} --type worker_done --subject "<short status>" --body "<3-sentence summary: what you did, what you found, what's left>" --task-id ${params.taskId} --dispatch-id ${params.dispatchId} --outcome succeeded
+  ${cli} orchestration send --from ${params.workerHandle} --type worker_done --subject "<short status>" --body-file "<summary-file>" --task-id ${params.taskId} --dispatch-id ${params.dispatchId} --outcome succeeded
 
   # Optional passive progress for long runs: ${cli} orchestration task-update --from ${params.workerHandle} --note "<status>"
 \`\`\`
@@ -238,8 +240,8 @@ your coordinator's mail.
 
 \`\`\`sh
   ${cli} orchestration worker-start --from ${workerHandle} --spec "<sub-task>" --worktree current --agent <agent> --json
-  # Answer a helper's question by its message ID:
-  ${cli} orchestration reply --from ${workerHandle} --id <message_id> --body "<answer>"
+  # Write your answer to a temporary file with your file tool, then reply by message ID:
+  ${cli} orchestration reply --from ${workerHandle} --id <message_id> --body-file "<answer-file>"
 \`\`\`
 
 Wait until every helper has settled (worker_done, a failed start, stop, or
