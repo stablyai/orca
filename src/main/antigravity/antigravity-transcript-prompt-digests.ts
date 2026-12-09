@@ -2,6 +2,7 @@
 
 import { createHash } from 'node:crypto'
 import type { AgentJournalItemBody } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { isAntigravityOrcaContextPrefix } from '../../shared/agent-session/view/messages/antigravity-orca-context-prefix'
 
 const FILE_REF_TOKEN = /^@(?:"(?:\\"|[^"])*"|'[^']*'|\S+)/
 const TRAILING_FILE_REF_TOKEN = /(?:^|\s)@(?:"(?:\\"|[^"])*"|'[^']*'|\S+)$/
@@ -18,7 +19,8 @@ export function digestAntigravityText(text: string): string {
 /**
  * Matches an exact normalized prompt or one prefixed with Orca ride-along paragraphs (`\n\n`),
  * such as saved chat history, provider handoff, stopped-history carry, automation notes, or bot context.
- * Attachment sends may join prepended blocks with a single `\n`.
+ * Attachment sends may join prepended blocks with a single `\n`. Pre-#60026 transcripts may also
+ * glue recognized Orca context blocks directly onto the prompt with no separator.
  */
 export function matchesAntigravityPromptText(
   transcriptText: string,
@@ -39,7 +41,10 @@ export function matchesAntigravityPromptText(
   const hasBoundary = allowSingleNewline
     ? offset >= 1 && transcriptText[offset - 1] === '\n'
     : offset >= 2 && transcriptText.startsWith('\n\n', offset - 2)
-  return hasBoundary && digestAntigravityText(transcriptText.slice(offset)) === journalDigest
+  if (!hasBoundary && !isAntigravityOrcaContextPrefix(transcriptText, offset)) {
+    return false
+  }
+  return digestAntigravityText(transcriptText.slice(offset)) === journalDigest
 }
 
 /**
