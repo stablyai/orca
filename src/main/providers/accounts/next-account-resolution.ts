@@ -3,7 +3,7 @@ import { subscriptionSpentUntil } from '../../../shared/agent-accounts/next-acco
 import {
   accountSwitchCandidates,
   isAccountInReserve,
-  isSignedOutRegularAccount
+  leftAccountMayHaveRoom
 } from '../../../shared/agent-accounts/account-tier-order'
 import {
   normalizeProviderAccountOrder,
@@ -184,7 +184,7 @@ export async function resolveNextHostAccount(input: {
     return false
   }
 
-  let regularMayHaveRoom = isSignedOutRegularAccount(tiers, roster, activeAccount.id) || undefined
+  let regularMayHaveRoom = leftAccountMayHaveRoom(tiers, roster, activeAccount.id)
   for (const account of candidates) {
     input.assertCurrent?.()
     if (!reserveAllowed && isAccountInReserve(tiers, account.id)) {
