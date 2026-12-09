@@ -10,16 +10,19 @@ import {
 } from '../../../../lib/agent-session/tab-identity/structured-chat-tab-index'
 import { useFileListWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { withFolderPaths } from '../../../../../../shared/quick-open/quick-open-folder-paths'
-import { nativeChatOpenFileMentionPaths } from './native-chat-open-file-mentions'
-import { resolveNativeChatTabDirectory } from '../../pane/routing/native-chat-tab-directory'
 import {
-  isWindowsAbsolutePathLike,
   normalizeRuntimePathForComparison,
   resolveRuntimePath
 } from '../../../../../../shared/file-access/cross-platform-path'
+import { resolveNativeChatTabDirectory } from '../../pane/routing/native-chat-tab-directory'
+import { nativeChatOpenFileMentionPaths } from './native-chat-open-file-mentions'
 
 const MENTION_FILE_LIMIT = 20
 const NO_FILES: readonly string[] = []
+
+function mentionPathKey(path: string, root: string | null): string {
+  return normalizeRuntimePathForComparison(root ? resolveRuntimePath(root, path) : path)
+}
 
 export type NativeChatMentionFiles = {
   /** Open files first, then workspace results; external files are absolute, folders end in `/`. */
@@ -44,6 +47,16 @@ export function useNativeChatMentionFiles(args: {
       : null
   )
   const worktreePath = useFileListWorktree(worktreeId)?.path ?? null
+  const chatRoot = useAppStore((state) =>
+    worktreeId
+      ? resolveNativeChatTabDirectory(
+          state,
+          terminalTabId,
+          worktreeId,
+          workspaceTabById(state.unifiedTabsByWorktree[worktreeId], terminalTabId)?.executionHostId
+        )
+      : null
+  )
   const history = useQuickOpenHistory(worktreeId, worktreePath)
   const list = useRuntimeFileListForWorktree({
     enabled,
@@ -52,13 +65,6 @@ export function useNativeChatMentionFiles(args: {
     recentPaths: history
   })
   const failed = list.loadError !== null
-  const openFileRoot = useAppStore((state) => {
-    if (!enabled || !worktreeId) {
-      return null
-    }
-    const tab = workspaceTabById(state.unifiedTabsByWorktree[worktreeId], terminalTabId)
-    return resolveNativeChatTabDirectory(state, terminalTabId, worktreeId, tab?.executionHostId)
-  })
   const openFiles = useAppStore(
     useShallow((state) =>
       enabled ? nativeChatOpenFileMentionPaths(state, terminalTabId, worktreeId) : NO_FILES
@@ -72,26 +78,34 @@ export function useNativeChatMentionFiles(args: {
     const openMatches = rankQuickOpenFilesWithHistory(query, openFiles, history)
       .slice(0, MENTION_FILE_LIMIT)
       .map((item) => item.path)
-    const identity = (path: string, root: string | null) =>
-      normalizeRuntimePathForComparison(
-        root
-          ? resolveRuntimePath(root, path, isWindowsAbsolutePathLike(root) ? 'windows' : 'posix')
-          : path
-      )
-    const openPaths = new Set(openMatches.map((path) => identity(path, openFileRoot)))
+    const openPaths = new Set(openMatches.map((path) => mentionPathKey(path, chatRoot)))
+    // A retained floating chat stays pinned when its workspace's listing directory changes.
+    const absoluteListingRoot =
+      worktreePath &&
+      chatRoot &&
+      normalizeRuntimePathForComparison(worktreePath) !==
+        normalizeRuntimePathForComparison(chatRoot)
+        ? worktreePath
+        : null
     const workspaceMatches = rankQuickOpenFilesWithHistory(
       query,
       withFolderPaths(list.files),
       history
     )
-      .filter((item) => !openPaths.has(identity(item.path, worktreePath)))
+      .filter((item) => !openPaths.has(mentionPathKey(item.path, worktreePath)))
       .slice(0, MENTION_FILE_LIMIT - openMatches.length)
-      .map((item) => item.path)
+      .map((item) => {
+        if (!absoluteListingRoot) {
+          return item.path
+        }
+        const absolutePath = resolveRuntimePath(absoluteListingRoot, item.path)
+        return item.path.endsWith('/') ? `${absolutePath}/` : absolutePath
+      })
     return {
       files: [...openMatches, ...workspaceMatches],
       openFileCount: openMatches.length,
       loading: list.loading,
       failed
     }
-  }, [failed, history, list.files, list.loading, openFileRoot, openFiles, query, worktreePath])
+  }, [chatRoot, failed, history, list.files, list.loading, openFiles, query, worktreePath])
 }

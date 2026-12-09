@@ -6,6 +6,7 @@ import {
   makeUnifiedTab
 } from '../../../worktree-jump/worktree-jump-palette-test-fixtures'
 import { deriveComposerAutocomplete } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import { NativeChatComposerField } from '../editor/NativeChatComposerField'
 import type { NativeChatComposerInput } from '../editor/native-chat-composer-input'
 import { useNativeChatPickerCompletion } from './use-native-chat-picker-completion'
@@ -38,7 +39,15 @@ function file(filePath: string, overrides: Partial<OpenFile> = {}): OpenFile {
   }
 }
 
-function OpenFilesComposer({ withBots = false }: { withBots?: boolean }): React.JSX.Element {
+function OpenFilesComposer({
+  withBots = false,
+  tabId = TAB,
+  worktreeId = WORKSPACE
+}: {
+  withBots?: boolean
+  tabId?: string
+  worktreeId?: string
+}): React.JSX.Element {
   const appearance = useNativeChatStoreAppearanceStyle()
   const [draft, setDraft] = useState('Ask about @')
   const [caret, setCaret] = useState(draft.length)
@@ -49,7 +58,7 @@ function OpenFilesComposer({ withBots = false }: { withBots?: boolean }): React.
   const autocomplete = deriveComposerAutocomplete(draft, caret, [])
   const completion = useNativeChatPickerCompletion({
     agent: 'claude',
-    terminalTabId: TAB,
+    terminalTabId: tabId,
     draft,
     caret,
     autocomplete,
@@ -66,7 +75,7 @@ function OpenFilesComposer({ withBots = false }: { withBots?: boolean }): React.
     withBots ? BOT_ROOM : undefined,
     draft,
     { autocomplete, completeMention: completion.completeMention },
-    { terminalTabId: TAB, structuredWorktreeId: WORKSPACE, caret }
+    { terminalTabId: tabId, structuredWorktreeId: worktreeId, caret }
   )
   return (
     <div
@@ -167,3 +176,44 @@ export const narrow = scene(320)
 export const medium = scene(390)
 export const wide = scene(720)
 export const botChat = scene(390, true)
+
+const FLOATING_TAB = 'retained-floating-chat'
+const PINNED_FOLDER = '/home/example/previous-workspace'
+const LISTING_FOLDER = '/home/example/new-workspace'
+const floatingScene = (openFileRoot: string, width: number) =>
+  defineFixture({
+    width,
+    store: {
+      activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID,
+      activeWorkspaceExecutionHostId: 'local',
+      floatingWorkspacePath: LISTING_FOLDER,
+      unifiedTabsByWorktree: {
+        [FLOATING_TERMINAL_WORKTREE_ID]: [
+          {
+            ...makeUnifiedTab(
+              FLOATING_TAB,
+              FLOATING_TERMINAL_WORKTREE_ID,
+              'retained-session',
+              'Retained chat'
+            ),
+            contentType: 'agent-session',
+            agentSessionAgent: 'claude',
+            executionHostId: 'local'
+          }
+        ]
+      },
+      structuredSessionLaunchDirectoryByTabId: {
+        [FLOATING_TAB]: { sessionId: 'retained-session', launchDirectory: PINNED_FOLDER }
+      },
+      openFiles: [file(`${openFileRoot}/README.md`, { worktreeId: FLOATING_TERMINAL_WORKTREE_ID })]
+    },
+    setup: () => {
+      window.api.fs.listFiles = async () => ['README.md', 'Readme.md', 'notes/guide.md']
+    },
+    render: () => (
+      <OpenFilesComposer tabId={FLOATING_TAB} worktreeId={FLOATING_TERMINAL_WORKTREE_ID} />
+    )
+  })
+
+export const movedFloatingDirectory = floatingScene(LISTING_FOLDER, 320)
+export const differentFloatingFiles = floatingScene(PINNED_FOLDER, 390)
