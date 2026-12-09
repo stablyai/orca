@@ -18,7 +18,7 @@ type AgentCliUpdateDefinition = {
   parseVersion?: typeof parseCliVersion
   /** Its launcher runs a newer copy from elsewhere, so an unchanged file doesn't mean an unchanged version. */
   updatesOutsideLauncher?: true
-  latest: (installed: string) => AgentCliReleaseSource
+  latest: (installed: string, realPath: string) => AgentCliReleaseSource
   plan: (installed: string, realPath: string) => AgentCliUpdatePlan
 }
 
@@ -68,15 +68,19 @@ function manualCodexUpdateCommand(realPath: string): string {
   )
 }
 
-// A Windows npm install resolves to its .cmd shim, not into node_modules, so it isn't recognized.
 export function isNpmInstall(realPath: string): boolean {
-  return realPath.includes('/node_modules/')
+  return /[/\\]node_modules[/\\]/.test(realPath)
 }
 
 // Other self-updates follow how the CLI was installed (native, npm, bun, Homebrew), and a
 // package manager behind the release is caught by the version read after it.
 const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDefinition> = {
-  claude: { latest: () => ({ kind: 'claude' }), plan: claudeUpdatePlan },
+  claude: {
+    // Over an npm install `claude update` installs npm's tag for the channel, which can lag Claude's own release.
+    latest: (_installed, realPath) =>
+      isNpmInstall(realPath) ? { kind: 'claude-npm' } : { kind: 'claude' },
+    plan: claudeUpdatePlan
+  },
   codex: {
     parseVersion: parseCodexCliVersion,
     // Codex's npm, Homebrew and standalone builds all publish from this release.

@@ -83,9 +83,14 @@ export function matchWorkspaceTabAgentSnippet(
   agentMetadata: readonly AgentMetadata[],
   query: { tokens: readonly PaletteQueryToken[] }
 ): WorkspaceTabAgentSnippetMatch | null {
+  const seen = new Set<string>()
   for (const source of ['snippetCandidates', 'textParts'] as const) {
     for (const metadata of agentMetadata) {
       for (const text of metadata[source]) {
+        if (seen.has(text)) {
+          continue
+        }
+        seen.add(text)
         const ranges = coverAllTokens(text, query.tokens)
         if (ranges) {
           return { text, ranges, rank: AGENT_SNIPPET_RANK }

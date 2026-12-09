@@ -6,9 +6,8 @@ import { resolveAcpVersionedSpec } from './acp-launch-version'
 import type { McpServer } from '../generated/acp-protocol.generated'
 import { botToolsOffInstruction } from '../../bots/bot-launch-tools'
 import { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
-import { deliverHostMcpServersBesideConfig } from '../../mcp-servers/session-host-mcp-delivery'
-import { acpLaunchServers } from '../../bots/bot-tools-acp'
 import { acpSpecRelays } from '../process/acp-relay-work-markers'
+import * as launchMcp from './acp-structured-launch-mcp'
 import {
   overlayEnvironmentVariables,
   overlayLaunchEnvironment
@@ -44,16 +43,7 @@ import {
   type AcpInstructionsLaunchFields
 } from './acp-visuals-instructions'
 import { withAcpToolFreeFolder } from '../session/acp-tool-free-run'
-import { withoutCallerIdentity } from '../../runtime/agent-session/environment/structured-session-child-env'
-
-/** The environment a launch's process gets; see `AcpLaunchSpec.sharedToolProcess`. */
-export function acpProcessEnvironment(
-  launch: Pick<AcpStructuredLaunch, 'spec' | 'env' | 'envToDelete'>
-): { env: Record<string, string>; envToDelete: string[] } {
-  return launch.spec.sharedToolProcess
-    ? withoutCallerIdentity(launch.env, launch.envToDelete)
-    : { env: launch.env, envToDelete: launch.envToDelete }
-}
+export { acpProcessEnvironment } from './acp-launch-invocation'
 
 export type AcpStructuredLaunch = StructuredAgentCommand &
   AcpInstructionsLaunchFields &
@@ -66,10 +56,14 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
     env: Record<string, string>
     envToDelete: string[]
     fullAccess: boolean
+    /** False for read-only/tool-free launches that must not inherit host user overrides. */
+    allowUserOverrides?: boolean
     /** A tool-free run (`StructuredAgentLaunchBasis.toolFree`) and the empty folder it starts in. */
     toolFree?: { cwd: string }
     /** The bot's own tools and `spec.ownMcpServers`, opened with each session; absent: none. */
     mcpServers?: McpServer[]
+    /** Names of Orca-delivered servers in `mcpServers` (excluding `spec.ownMcpServers`). */
+    orcaMcpServerNames?: readonly string[]
     /** Whether this launch runs in a bot home (tracks Antigravity MCP scope even when empty). */
     botScopedMcp?: true
     /** Carries grants that end with this app (a bot's tool-relay token), so it can't outlive it. */
@@ -78,6 +72,8 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
     toolsKey?: string
     /** The saved model the launch line carries. */
     launchModel?: string
+    /** The chat's saved model and effort picks, carried for replacement restoration. */
+    intendedOptions?: { model?: string; effort?: string }
     /** See `AcpLaunchInvocation.kept`; `only` also when the login couldn't be prepared for it. */
     kept?: contract.AcpKeptLaunch
     /** Set by the account's preparation (`prepareAcpLaunch`). */
@@ -220,7 +216,7 @@ export function acpStructuredLaunchPart(
       deps.probeVersion
     )
     const { probedVersion, launchedVersion, spec: effectiveSpec } = versioned
-    const { userArgs, kept, fullAccess } = await resolveAcpLaunchUserOverrides(
+    const { userArgs, kept, fullAccess, allowUserOverrides } = await resolveAcpLaunchUserOverrides(
       invocation,
       basis,
       deps.resolveLaunchArgs,
@@ -239,21 +235,14 @@ export function acpStructuredLaunchPart(
     const loaded = skill?.loaded ?? []
     const skillLoaded = visuals && loaded.includes(visuals.skill) ? visuals : null
     const afterSkill = overlayLaunchEnvironment({ env, envToDelete }, process.platform, skill?.env)
-    // The agent's own servers, which a same-named server from the host's list leaves running. Like
-    // its other tools, a read-only session gets none.
-    const ownServers = basis.readOnly
-      ? []
-      : ((await spec.ownMcpServers?.({
-          cwd,
-          env: skillRoots.childEnvironmentView(env, inherited, envToDelete),
-          version: launchedVersion
-        })) ?? [])
-    // An agent that ignores a session's servers gets none of the host list's; a bot's own are noted off.
-    const also = ownServers.map((one) => one.name)
-    const named = { env, cwd, also, hostOff: !!spec.botToolsOff, relays: acpSpecRelays(spec) }
-    const tools = await deliverHostMcpServersBesideConfig(basis, spec.agent, named)
-    // Why a bot's tools are off for this agent; its chat starts without them and is told so.
-    const toolsOff = tools.servers.length > 0 ? spec.botToolsOff : undefined
+    const mcp = await launchMcp.loadAcpLaunchMcpInputs(spec, basis, {
+      cwd,
+      env,
+      envToDelete,
+      inherited,
+      launchedVersion
+    })
+    const { tools, toolsOff } = mcp
     const unloaded = linkedRoot && loaded.includes(linkedRoot) ? [] : linked.projects
     const own = await basis.instructions(linkedSkillsSection(linked.projects, unloaded))
     const delivered = await acpInstructionsWithVisuals(
@@ -271,19 +260,12 @@ export function acpStructuredLaunchPart(
     const instructions = delivered.launch
     const visualsLoaded = skillLoaded ?? (delivered.visuals ? visuals : null)
     const launched = overlayLaunchEnvironment(afterSkill, process.platform, instructions?.env)
-    // The host list's never shares a name with the agent's own (above).
-    // A loader that needs the agent's version reads nothing without it (a kept agent's launch).
-    const ownRead = !spec.ownMcpServers || (launchedVersion ?? null) !== null
-    const { mcpServers, toolsKey } = await acpLaunchServers(tools, ownServers, toolsOff, ownRead, {
-      agent: spec.agent,
-      dataDirectory: deps.dataDirectory,
-      absoluteCommandsIn: spec.absoluteMcpCommands
-        ? {
-            env: skillRoots.childEnvironmentView(launched.env, inherited, launched.envToDelete),
-            cwd
-          }
-        : undefined
-    })
+    const { mcpServers, orcaMcpServerNames, toolsKey } = await launchMcp.resolveAcpLaunchMcpServers(
+      spec,
+      deps.dataDirectory,
+      mcp,
+      { cwd, env: launched.env, envToDelete: launched.envToDelete, inherited }
+    )
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
     // A load restores the conversation's own model, and a stale role there would stop the agent
     // before it opens; resumed chats apply their model through the session instead.
@@ -304,13 +286,18 @@ export function acpStructuredLaunchPart(
         prefixArgs,
         args: [...prefixArgs, ...args],
         fullAccess,
+        ...(allowUserOverrides ? {} : { allowUserOverrides: false }),
         ...acpInstructionsLaunchFields(instructions),
         ...(mcpServers.length > 0 ? { mcpServers } : {}),
+        orcaMcpServerNames,
         ...(tools.botId || basis.readOnly ? { botScopedMcp: true as const } : {}),
         ...(toolsKey ? { toolsKey } : {}),
         // A token this app's tool relay issued for this run ends with it, so the agent does too.
         ...(tools.appBound ? { appBoundGrants: true as const } : {}),
         ...(model ? { launchModel: model } : {}),
+        ...(record.options?.model || record.options?.effort
+          ? { intendedOptions: { model: record.options.model, effort: record.options.effort } }
+          : {}),
         ...(launchedVersion ? { version: launchedVersion } : {}),
         accountHome,
         ...(movedHome ? { launchedAccountHome: movedHome } : {}),
@@ -323,12 +310,16 @@ export function acpStructuredLaunchPart(
           savedSession: deps.savedSession
         })
       },
-      env: visualsEnv.withNativeChatVisualsEnv(
-        withSessionMcpToolsEnv(launched.env, tools),
-        visualsLoaded
+      env: launchMcp.withDirectBridgedMcpEnv(
+        spec,
+        visualsEnv.withNativeChatVisualsEnv(
+          withSessionMcpToolsEnv(launched.env, tools),
+          visualsLoaded
+        )
       ),
       inheritedEnvToDelete: [
         ...launched.envToDelete,
+        ...launchMcp.directBridgedMcpEnvToDelete(spec),
         // An inherited scratch directory belongs to a different chat.
         ...(visualsLoaded ? [] : [visualsEnv.NATIVE_CHAT_SCRATCH_DIR_ENV]),
         visualsEnv.LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV

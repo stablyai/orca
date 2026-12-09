@@ -20,6 +20,7 @@ import {
 import { useMobileNativeChatTurnStatus } from './use-mobile-native-chat-turn-status'
 import { mobileNativeChatQuietTurns } from './mobile-native-chat-quiet-turns'
 import { useMobileNativeChatQuietAnswers } from './use-mobile-native-chat-quiet-answers'
+import { mobileNativeChatLiveLinePlacement } from './mobile-native-chat-live-line-placement'
 import { structuredAgentTurnOpeningSendPending } from '../../../../../../src/shared/agent-session/view/structured-agent-session-turn-timing'
 import type {
   MobileNativeChatLiveLine,
@@ -165,16 +166,28 @@ export function useMobileNativeChatTurnDisclosure({
     ]
   )
   const liveReasoningId = line?.reasoning?.message.id
+  const linePlacement = mobileNativeChatLiveLinePlacement(line, {
+    active,
+    activeTurnKey,
+    bars,
+    quiet,
+    rows,
+    listMessages: waiting.listMessages
+  })
   const liveLine = useMemo<MobileNativeChatLiveLine | null>(
     () =>
       line && {
         ...line,
         awaitsAgent: gate.awaitsAgent,
+        underTurnBar: linePlacement !== 'apart',
+        // A bare "Working…" or "Waiting for <agent>…" right under the turn line repeats it, so the
+        // turn line spins in its place; the line stays mounted, empty, so TalkBack hears its first step.
+        hidden: linePlacement === 'merged',
         reasoningExpanded:
           line.reasoning !== null &&
           expandedReasoning.has(nativeChatReasoningDisclosureKey(line.reasoning.message.id))
       },
-    [expandedReasoning, gate.awaitsAgent, line]
+    [expandedReasoning, gate.awaitsAgent, line, linePlacement]
   )
   const { fold, trailingRunIndex, workRuns, activityJoins } = useMobileNativeChatTranscriptRows({
     enabled,
@@ -211,6 +224,9 @@ export function useMobileNativeChatTurnDisclosure({
         turnDiff: summaries.get(message.id),
         turnStatus,
         ...(bar?.above === true && turnStatus !== null ? { turnStatusAbove: true } : {}),
+        ...(linePlacement === 'merged' && turnStatus !== null && turnKey === activeTurnKey
+          ? { turnStatusLive: true as const }
+          : {}),
         turnExpanded: turnKey ? expandedTurnIds.has(turnKey) : false,
         // Pass row keys to one stable handler; per-row closures defeat memoization and render-time ref caches can leak discarded state.
         turnKey: turnKey && fold.foldableTurnKeys.has(turnKey) ? turnKey : undefined,
@@ -257,6 +273,7 @@ export function useMobileNativeChatTurnDisclosure({
       enabled,
       activeTurnKey,
       active,
+      linePlacement,
       completedByTurn,
       expandedTurnIds,
       inLiveWorkingTurn,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { AccountsSnapshotSchema } from '../accounts-snapshot'
-import { getSystemDefaultProviderUsage } from './usage-selectors'
+import { getOtherUsageProviders, getSystemDefaultProviderUsage } from './usage-selectors'
 
 function snapshot(
   codexTarget: { runtime: 'host' | 'wsl'; wslDistro: string | null },
@@ -75,5 +75,50 @@ describe('getSystemDefaultProviderUsage', () => {
     )
 
     expect(usage.limits).toBeNull()
+  })
+})
+
+describe('getOtherUsageProviders', () => {
+  it('retains signed-in unavailable providers with unsupportedUsage while hiding signed-out ones', () => {
+    const snap = AccountsSnapshotSchema.parse({
+      claude: { accounts: [], activeAccountId: null },
+      codex: { accounts: [], activeAccountId: null },
+      rateLimits: {
+        claude: null,
+        codex: null,
+        inactiveClaudeAccounts: [],
+        inactiveCodexAccounts: [],
+        grok: {
+          provider: 'grok',
+          session: null,
+          weekly: null,
+          updatedAt: 100,
+          error: 'Grok usage is not available yet for Grok Build 2.0 sign-ins',
+          status: 'unavailable',
+          usageMetadata: { unsupportedUsage: true }
+        },
+        kimi: {
+          provider: 'kimi',
+          session: null,
+          weekly: null,
+          updatedAt: 100,
+          error: 'Not signed in to Kimi Code',
+          status: 'unavailable'
+        },
+        minimax: {
+          provider: 'minimax',
+          session: null,
+          weekly: null,
+          updatedAt: 100,
+          error: null,
+          status: 'unavailable',
+          usageMetadata: { unsupportedUsage: true }
+        }
+      }
+    })
+
+    const others = getOtherUsageProviders(snap)
+    expect(others.map((entry) => entry.provider)).toEqual(['grok'])
+    expect(others[0]?.error).toBe('Grok usage is not available yet for Grok Build 2.0 sign-ins')
   })
 })
