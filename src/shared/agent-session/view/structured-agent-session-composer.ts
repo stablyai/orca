@@ -169,6 +169,12 @@ export function isBareStructuredAgentSessionGoalCommand(text: string): boolean {
   return command?.name === 'goal' && command.argument === ''
 }
 
+/** `/compact` with nothing after it, the composer's own compaction rather than agent text. */
+export function isBareStructuredAgentSessionCompactCommand(text: string): boolean {
+  const command = commandParts(text)
+  return command?.name === 'compact' && command.argument === ''
+}
+
 function unavailable(name: string): StructuredAgentSessionCommandOutcome {
   return {
     handled: true,
