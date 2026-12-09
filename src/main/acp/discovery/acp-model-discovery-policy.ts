@@ -1,5 +1,70 @@
+import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import type { AgentModelCatalogProgress } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import type { InitializeResponse } from '../generated/acp-protocol.generated'
+
+export type AcpModelConfigInput = {
+  env: Readonly<Record<string, string>>
+  homePath: string
+  directory: string
+}
+export type AcpModelConfigFiles = (input: AcpModelConfigInput) => string[]
+export type AcpModelConfigEfforts = (
+  input: AcpModelConfigInput
+) => Promise<ReadonlyMap<string, AgentSessionOptionChoice[]>>
+
+export function readAcpModelConfigEfforts(
+  read: AcpModelConfigEfforts | undefined,
+  input: AcpModelConfigInput
+): Promise<ReadonlyMap<string, AgentSessionOptionChoice[]> | undefined> {
+  return read ? read(input).catch(() => undefined) : Promise.resolve(undefined)
+}
+
+export function acpSessionPublishHooks(publish?: AgentModelCatalogProgress) {
+  return {
+    onProgress: publish
+      ? (result: { models: AgentSessionModelOption[]; attemptedModels: string[] }) =>
+          publish({ ...result, origin: 'probe', complete: false }, true)
+      : undefined,
+    deferred:
+      publish?.defer && publish.demanded
+        ? {
+            defer: (
+              read: () => { models: AgentSessionModelOption[]; attemptedModels: string[] },
+              known: (model: string) => boolean
+            ) => publish.defer?.(() => ({ ...read(), origin: 'probe', complete: false }), known),
+            demanded: publish.demanded
+          }
+        : undefined
+  }
+}
+
+/** Fills unobserved (or empty command-listed) model efforts from config without overriding live menus. */
+export function applyConfigModelEfforts(
+  models: readonly AgentSessionModelOption[],
+  configEfforts: ReadonlyMap<string, readonly AgentSessionOptionChoice[]> | undefined,
+  mode: 'unknown-only' | 'unknown-or-empty'
+): AgentSessionModelOption[] {
+  if (!configEfforts?.size) {
+    return [...models]
+  }
+  return models.map((row) => {
+    const configured = configEfforts.get(row.id)
+    if (!configured || (mode === 'unknown-only' && row.effortsKnown !== false)) {
+      return row
+    }
+    if (
+      mode === 'unknown-or-empty' &&
+      row.effortsKnown !== false &&
+      (row.efforts.length > 0 || configured.length === 0)
+    ) {
+      return row
+    }
+    const { effortsKnown: _known, ...rest } = row
+    return { ...rest, efforts: configured.map((choice) => ({ ...choice })) }
+  })
+}
 
 /** Model discovery never authenticates interactively. */
 export type AcpModelDiscovery =
@@ -29,22 +94,48 @@ export type AcpModelDiscovery =
 export type AcpSessionModelDiscovery = {
   kind: 'session'
   listingNamesConfiguredModel: boolean
-  sessionFolderArgs?(folder: string): string[]
+  /** Providers that copy account data into a listing own its temporary storage and cleanup. */
+  createSessionFolder?(dataDirectory: string): Promise<{ path: string; remove(): Promise<void> }>
+  /** The agent's listing arguments when its session storage must live in a disposable folder. */
+  argsInSessionFolder?(
+    folder: string,
+    args: string[],
+    env: Readonly<Record<string, string>>,
+    options?: { antigravityChatAuth?: AntigravityChatAuthConfig }
+  ): string[] | Promise<string[]>
   /** Models follow the account, not the project, so the session runs in a private folder. */
   inPrivateFolder?: true
   /** Starting the agent is heavy, so it lists only when a picker asks, never in warm-up. */
   listsOnDemand?: true
-  /** Removes a listing session's files, after its process exits, from an agent that can't delete
-   *  sessions; `cwd` is the private folder it ran in, so only that session matches. */
+  /** Removes a listing session, after its process exits, from an agent that can't delete sessions
+   *  over ACP. */
   discardSession?(session: AcpListingSession): Promise<void>
+  /** A session in the chat's folder still reports the commands that chat gets, so a resting chat
+   *  reads them there (current clients ask when a `/` menu opens). */
+  listsCommandsInChatFolder?: true
 }
 
-export type AcpListingSession = { sessionId: string; cwd: string; accountHomePath: string }
+export type AcpListingSession = {
+  sessionId: string
+  cwd: string
+  accountHomePath: string
+  /** Runs the agent's own CLI with the listing's binary, account and environment. */
+  runAgent(args: readonly string[]): Promise<string>
+}
 
 export function acpListingNeedsChatFolder(discovery: AcpModelDiscovery): boolean {
   return (
     (discovery.kind === 'session' && !discovery.inPrivateFolder) ||
     (discovery.kind === 'command' && discovery.otherReleasesListInSession === true)
+  )
+}
+
+/** Whether a resting chat's `/` menu can read the agent's commands from a throwaway session in
+ *  its folder. */
+export function acpListsCommandsAtRest(discovery: AcpModelDiscovery): boolean {
+  return (
+    acpListingNeedsChatFolder(discovery) ||
+    (discovery.kind === 'session' && discovery.listsCommandsInChatFolder === true)
   )
 }
 

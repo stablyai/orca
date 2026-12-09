@@ -3,6 +3,7 @@ import {
   type MobileTerminalCreateOptions,
   type OwnedMobileTerminalCreateOptions
 } from './mobile-terminal-create'
+import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { RuntimeMobileSessionCreateTerminalResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
@@ -14,7 +15,7 @@ import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { applyRemoteViewerLaunchEnv } from './remote-viewer-launch-env'
 import { deterministicAgentSessionUuid } from './runtime-agent-launch-resolution'
-import { rendererPublicationThrottle } from '../../../window/visibility/renderer-publication-throttle'
+import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { PROJECT_RUNTIME_REPAIR_REQUIRED_CODE } from '../../../../shared/execution-host/project-runtime-repair-message'
 import { OrchestrationError } from '../../orchestration/orchestration-error'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
@@ -55,11 +56,13 @@ export abstract class OrcaRuntimeWithMobileChatForkCreate extends OrcaRuntimeWit
   protected async createMobileChatForkTerminal(args: {
     workspace: TerminalWorkspaceLaunchScope
     worktreeId: string
+    /** The tab list the fork joins; a teammate's own is headless, as on a paired server. */
+    list: string
     opts: MobileTerminalCreateOptions
     afterTabId?: string
     graphEpoch: number
   }): Promise<RuntimeMobileSessionCreateTerminalResult> {
-    const { workspace, worktreeId, opts, afterTabId, graphEpoch } = args
+    const { workspace, worktreeId, list, opts, afterTabId, graphEpoch } = args
     const sourceId = opts.sourceChatFork?.sessionId
     const mutationId = opts.clientMutationId
     if (
@@ -83,7 +86,7 @@ export abstract class OrcaRuntimeWithMobileChatForkCreate extends OrcaRuntimeWit
         if (
           !isStructuredChatCliForkSourceCurrent(sourceId, worktreeId) ||
           !this.mobileSessionTabsByWorktree
-            .get(worktreeId)
+            .get(list)
             ?.tabs.some((tab) => tab.type === 'agent-session' && tab.sessionId === sourceId)
         ) {
           throw new Error('chat_fork_source_unavailable')
@@ -105,21 +108,21 @@ export abstract class OrcaRuntimeWithMobileChatForkCreate extends OrcaRuntimeWit
           }),
           opts.terminalImageViewerSupported
         )
-        const win = this.getAvailableAuthoritativeWindow()
+        const windowId = windowOwns(list) ? this.getAvailableAuthoritativeWindowId() : null
         const placement = resolveSavedChatForkAnchor(
-          this.getWorkspaceSessionForWorktree(worktreeId),
-          worktreeId,
+          this.getWorkspaceSessionForWorktree(list),
+          list,
           afterTabId
         )
         const phoneAnchor = this.mobileSessionTabsByWorktree
-          .get(worktreeId)
+          .get(list)
           ?.tabs.some((tab) => tab.id === afterTabId)
           ? afterTabId
           : undefined
         return {
           startup,
           launchRuntime,
-          win,
+          windowId,
           phoneAnchor,
           ...placement,
           targetGroupId: opts.targetGroupId ?? placement.targetGroupId
@@ -144,16 +147,16 @@ export abstract class OrcaRuntimeWithMobileChatForkCreate extends OrcaRuntimeWit
         throw new Error('chat_fork_source_unavailable')
       }
     })()
-    const { startup, launchRuntime, win, phoneAnchor, targetGroupId, afterDesktopTabId } = preflight
+    const { startup, launchRuntime, windowId, phoneAnchor, targetGroupId, afterDesktopTabId } =
+      preflight
+    const desktop = getRuntimeDesktopSurface()
     const clientIdentity = opts.clientNavigationId ?? 'local'
     const seed = `${clientIdentity}\0${worktreeId}\0${mutationId}`
     const releaseThrottle =
-      win && !win.webContents.isDestroyed?.()
-        ? rendererPublicationThrottle.acquire(win.webContents)
-        : () => {}
+      windowId !== null ? (desktop.holdRendererPublication?.(windowId) ?? (() => {})) : () => {}
     try {
       const created = await this.createRuntimeOwnedMobileSessionTerminal(
-        worktreeId,
+        list,
         opts.activate !== false,
         phoneAnchor,
         {
@@ -173,7 +176,7 @@ export abstract class OrcaRuntimeWithMobileChatForkCreate extends OrcaRuntimeWit
           signal: opts.signal
         }
       )
-      if (!win) {
+      if (windowId === null) {
         return created
       }
       const tab = created.tab
@@ -185,7 +188,7 @@ export abstract class OrcaRuntimeWithMobileChatForkCreate extends OrcaRuntimeWit
         !tab.ptyId ||
         !tab.incarnationId ||
         pty.incarnationId !== tab.incarnationId ||
-        win.webContents.isDestroyed?.()
+        !desktop.hasLiveRenderer(windowId)
       ) {
         return { ...created, warning: 'desktop-tab-not-shown' }
       }

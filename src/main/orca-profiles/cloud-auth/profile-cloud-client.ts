@@ -1,20 +1,26 @@
+import { mainSessionFetch } from '../../network/main-session-fetch'
+import { cleanCloudServiceOrigin } from '../../../shared/network/cloud-service-url'
+import { collectAuthorizedDesktopReport } from './desktop-client-report'
 import type {
   OrcaCloudCapabilities,
   OrcaCloudOrgSummary,
   OrcaProfileCloudSummary
 } from '../../../shared/orca-profiles/orca-profiles'
+import {
+  ORCA_CLOUD_TEAM_SETTINGS,
+  orcaCloudTeamPolicySchema
+} from '../../../shared/orca-profiles/orca-cloud-team-policy'
 import type { OrcaCloudAuthConfig } from './profile-cloud-auth-config'
+import type { OrcaCloudAuthorizationCode } from './profile-cloud-pkce'
 import type { OrcaCloudSession } from '../cloud-session/profile-cloud-session-store'
 import type { OrcaCloudSessionExchangeResponse } from '../cloud-session/profile-cloud-session-exchange'
+import { readWakeToken, wakeTokenRequest } from './profile-cloud-refresh-wake-token'
 import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
 
-type ExchangeCodeArgs = {
-  code: string
-  codeVerifier: string
-  nonce: string
-  redirectUri: string
-  state: string
+type ExchangeCodeArgs = OrcaCloudAuthorizationCode & {
   localProfileId: string
+  /** Asks for a wake token beside the session (the invite wake). */
+  machineId?: string | null
 }
 
 type CreateCloudProfileArgs = {
@@ -85,12 +91,22 @@ function normalizeCapabilities(value: unknown): OrcaCloudCapabilities {
       }
     }
   }
+  const consoleOrigin =
+    typeof record.consoleOrigin === 'string'
+      ? cleanCloudServiceOrigin(record.consoleOrigin, false)
+      : null
+  const teamPolicy =
+    flags[ORCA_CLOUD_TEAM_SETTINGS] === true
+      ? orcaCloudTeamPolicySchema.safeParse(record.teamPolicy)
+      : undefined
   return {
     flags,
     refreshedAt:
       typeof record.refreshedAt === 'number' && Number.isFinite(record.refreshedAt)
         ? record.refreshedAt
-        : Date.now()
+        : Date.now(),
+    ...(consoleOrigin ? { consoleOrigin } : {}),
+    ...(teamPolicy?.success ? { teamPolicy: teamPolicy.data } : {})
   }
 }
 
@@ -145,7 +161,9 @@ function normalizeSessionResponse(value: unknown): OrcaCloudSessionExchangeRespo
     throw new Error('invalid_orca_cloud_session')
   }
   const record = value as Record<string, unknown>
+  const wakeToken = readWakeToken(record.wakeToken)
   return {
+    ...(wakeToken ? { wakeToken } : {}),
     accessToken: assertString(record.accessToken, 'access_token'),
     refreshToken: assertString(record.refreshToken, 'refresh_token'),
     expiresAt: assertNumber(record.expiresAt, 'expires_at'),
@@ -163,6 +181,7 @@ const CLOUD_REFRESH_TIMEOUT_MS = 20_000
 type PostJsonOptions = {
   accessToken?: string
   timeoutMs?: number
+  reportHeaders?: Record<string, string>
 }
 
 // Without an explicit rejection, a rotating credential may already be spent.
@@ -187,11 +206,12 @@ async function readCloudErrorCode(response: Response): Promise<string | undefine
 }
 
 async function postJson<T>(url: string, body: unknown, options?: PostJsonOptions): Promise<T> {
-  const response = await fetch(url, {
+  const response = await mainSessionFetch(url, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
-      ...(options?.accessToken ? { authorization: `Bearer ${options.accessToken}` } : {})
+      ...(options?.accessToken ? { authorization: `Bearer ${options.accessToken}` } : {}),
+      ...options?.reportHeaders
     },
     body: JSON.stringify(body),
     // Redirects could leak rotating credentials; timeout bounds renderer IPC waits.
@@ -215,7 +235,8 @@ export async function exchangeOrcaCloudAuthCode(
       nonce: args.nonce,
       redirectUri: args.redirectUri,
       state: args.state,
-      localProfileId: args.localProfileId
+      localProfileId: args.localProfileId,
+      ...wakeTokenRequest(args.machineId)
     })
   )
 }
@@ -236,14 +257,31 @@ export async function refreshOrcaCloudCapabilities(
   }
 }
 
+export async function uploadDesktopReportAfterCapabilityRefresh(
+  config: OrcaCloudAuthConfig,
+  session: OrcaCloudSession,
+  capabilities: OrcaCloudCapabilities
+): Promise<void> {
+  const reportHeaders = collectAuthorizedDesktopReport(capabilities, session.identity)
+  if (reportHeaders) {
+    await postJson(
+      config.capabilitiesEndpoint,
+      {},
+      { accessToken: session.accessToken, reportHeaders }
+    )
+  }
+}
+
+/** `machineId` asks for a wake token beside the session (the invite wake). */
 export async function refreshOrcaCloudSession(
   config: OrcaCloudAuthConfig,
-  session: OrcaCloudSession
+  session: OrcaCloudSession,
+  machineId?: string | null
 ): Promise<OrcaCloudSessionExchangeResponse> {
   return normalizeSessionResponse(
     await postJson(
       config.refreshEndpoint,
-      { refreshToken: session.refreshToken },
+      { refreshToken: session.refreshToken, ...wakeTokenRequest(machineId) },
       { timeoutMs: CLOUD_REFRESH_TIMEOUT_MS }
     )
   )

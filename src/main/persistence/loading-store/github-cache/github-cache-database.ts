@@ -2,9 +2,9 @@ import { dirname, join } from 'node:path'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import {
   KeyedJsonRowCache,
-  parseKeyedJsonRows,
   type KeyedJsonRow
 } from '../../../sqlite/row-cache/keyed-json-row-cache'
+import type { KeyedJsonRowCacheOptions } from '../../../sqlite/row-cache/keyed-json-row-plan'
 import { getGithubCacheFile } from '../user-data-path'
 
 type GitHubCache = PersistedState['githubCache']
@@ -26,14 +26,18 @@ export function getGithubCacheDatabaseFile(dataFile: string): string {
 /**
  * Next-launch copy of the PR/issue caches, one row per entry, so a save rewrites only entries
  * whose content changed. Disposable: a corrupt or mismatched database rebuilds empty and the
- * next poll refills it. The writer keeps its connection between routine saves; its owner closes
- * it before maintenance, freeze or quit can move the profile (Windows).
+ * next poll refills it. Main keeps a barrier connection until maintenance, freeze or quit closes
+ * it (Windows moves); the off-main writer passes `connection` to close after every save.
  */
-export function openGitHubCacheRows(dataFile: string): KeyedJsonRowCache {
+export function openGitHubCacheRows(
+  dataFile: string,
+  connection: Pick<KeyedJsonRowCacheOptions, 'holdConnection' | 'walCheckpoints'> = {}
+): KeyedJsonRowCache {
   return new KeyedJsonRowCache(getGithubCacheDatabaseFile(dataFile), {
     schemaVersion: GITHUB_CACHE_SCHEMA_VERSION,
     busyTimeoutMs: GITHUB_CACHE_ROUTINE_BUSY_TIMEOUT_MS,
-    legacyPath: getGithubCacheFile(dataFile)
+    legacyPath: getGithubCacheFile(dataFile),
+    ...connection
   })
 }
 
@@ -54,7 +58,24 @@ export type StoredGitHubCache = {
  * saves nothing this session, so neither the rows nor an unread sidecar are lost.
  */
 export function readGitHubCacheDatabase(dataFile: string): StoredGitHubCache {
-  const loaded = openGitHubCacheRows(dataFile).load(parseGitHubCacheSidecar)
+  const cache: GitHubCache = { pr: {}, issue: {} }
+  const loaded = openGitHubCacheRows(dataFile).loadStreamed(parseGitHubCacheSidecar, (row) => {
+    const separator = row.key.indexOf('\u0000')
+    if (separator === -1) {
+      return
+    }
+    const kind = KINDS.find((candidate) => candidate === row.key.slice(0, separator))
+    if (!kind) {
+      return
+    }
+    let value: unknown
+    try {
+      value = JSON.parse(row.json)
+    } catch {
+      return
+    }
+    Object.assign(cache[kind], { [row.key.slice(separator + 1)]: value })
+  })
   if (loaded.kind === 'unavailable') {
     return { cache: null, fromSidecar: false, sidecarHash: null, unavailable: true }
   }
@@ -66,15 +87,8 @@ export function readGitHubCacheDatabase(dataFile: string): StoredGitHubCache {
       unavailable: false
     }
   }
-  const cache: GitHubCache = { pr: {}, issue: {} }
-  for (const { key: id, value } of parseKeyedJsonRows(loaded.rows)) {
-    const separator = id.indexOf('\u0000')
-    const kind = KINDS.find((candidate) => candidate === id.slice(0, separator))
-    if (kind) {
-      Object.assign(cache[kind], { [id.slice(separator + 1)]: value })
-    }
-  }
-  const hasRows = Object.keys(cache.pr).length + Object.keys(cache.issue).length > 0
+  const hasRows =
+    !loaded.rebuilt && Object.keys(cache.pr).length + Object.keys(cache.issue).length > 0
   return {
     cache: hasRows ? cache : null,
     fromSidecar: false,
@@ -99,7 +113,7 @@ export function writeGitHubCacheDatabase(
   })
 }
 
-function githubCacheRowsOf(cache: GitHubCache): KeyedJsonRow[] {
+export function githubCacheRowsOf(cache: GitHubCache): KeyedJsonRow[] {
   const rows: KeyedJsonRow[] = []
   for (const kind of KINDS) {
     for (const [key, entry] of Object.entries(cache[kind] ?? {})) {

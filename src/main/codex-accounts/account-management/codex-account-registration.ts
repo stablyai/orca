@@ -30,6 +30,7 @@ import {
   setSelectedCodexAccountIdForTarget
 } from './runtime-selection'
 import type { CodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
+import { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
 
 type CodexAccountRegistrationDependencies = {
   store: Store
@@ -153,11 +154,14 @@ export class CodexAccountRegistration {
       activeCodexManagedAccountId: activeSelection.host,
       activeCodexManagedAccountIdsByRuntime: activeSelection
     })
-    await this.dependencies.configMirror.safeSyncToManagedHomes()
-    this.dependencies.runtimeHome.clearLastWrittenAuthJson(accountId)
-    this.dependencies.runtimeHome.syncForCurrentSelection(accountTarget)
-    // Reauthentication can change identity, so refresh quota without reusing the old account cache.
-    this.startQuotaRefresh(undefined, accountTarget)
+    try {
+      await this.dependencies.configMirror.safeSyncToManagedHomes()
+      this.dependencies.runtimeHome.clearLastWrittenAuthJson(accountId)
+      this.dependencies.runtimeHome.syncForCurrentSelection(accountTarget)
+    } finally {
+      // Reauthentication can change identity, so refresh quota without reusing the old account cache.
+      this.startQuotaRefresh(undefined, accountTarget)
+    }
     return this.dependencies.selection.snapshot()
   }
 
@@ -198,7 +202,7 @@ export class CodexAccountRegistration {
     managedHomePath: string,
     accountId: string
   ): Promise<void> {
-    const canonicalConfig = this.dependencies.configMirror.readForManagedHome(managedHomePath)
+    const canonicalConfig = await this.dependencies.configMirror.readForManagedHome(managedHomePath)
     this.dependencies.configMirror.assertOAuthAccountAddAllowed(canonicalConfig)
     await this.dependencies.configMirror.safeSyncIntoManagedHome(
       managedHomePath,
@@ -271,7 +275,10 @@ export class CodexAccountRegistration {
 
     const outgoingAccountId = getSelectedCodexAccountIdForTarget(settings, targetSelection)
     // Cache outgoing usage without delaying the already-persisted account addition.
-    this.startQuotaRefresh(outgoingAccountId, targetSelection)
+    this.startQuotaRefresh(
+      outgoingAccountId ?? hostSystemDefaultUsageId('codex', targetSelection),
+      targetSelection
+    )
     return this.dependencies.selection.snapshot()
   }
 

@@ -1,13 +1,7 @@
 import { runProcessSync } from '@orca/process-host'
-import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-command'
-import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
 import { filterUserWslDistros, parseWslDistros } from './wsl-distro-list-output'
 import { wslDistroListRetryDelayMs } from './wsl-distro-retry'
-import {
-  _resetWslAvailabilityCacheForTests,
-  _setWslAvailabilityCacheForTests,
-  dropStaleWslAvailabilityFailure
-} from './wsl-availability'
+import { dropStaleWslAvailabilityFailure } from './wsl-availability'
 import {
   WSL_PROBE_TIMEOUT_MS,
   runWslExe,
@@ -18,33 +12,28 @@ import {
   isWslListOutputLost,
   listedOrRegisteredWslDistros,
   readRegisteredWslDistrosLater,
-  resetWslListOutputLost,
   runningWhenListedNone
 } from './wsl-registered-distro-fallback'
 import {
-  _resetRunningWslDistroCacheForTests,
   resolveRunningWslDistros,
   type RunningWslDistroReadOptions
 } from './wsl-running-distro-cache'
-import { clearWslHomeCache, getCachedWslHome, rememberWslHome } from './wsl-home-cache'
+import { getWslHomeAsync, wslHomeProbeArgs, wslHomeProbeCache } from './wsl-home-probe'
+import { getCachedWslHome, rememberWslHome } from './wsl-home-cache'
+import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
 import { notifyWslDiscoveryChanged } from './wsl-discovery-change'
 import {
-  _setWslInstallationForTests,
+  noteWslDistroForgotten,
+  settleForgottenWslDistros,
+  takeForgottenWslDistroRecheck
+} from './wsl-forgotten-distros'
+// Home probes moved out to keep this module to the distro list; callers still import them here.
+export { getWslHomeAsync } from './wsl-home-probe'
+import {
   peekWslInstallation,
   peekWslInstallationAndRefreshIfDue,
   readWslInstallation
 } from './wsl-installation'
-
-// Measured on a slow PC: a cold systemd distro takes 4-11 s to answer its first exec, and killing
-// wsl.exe mid-boot leaves the distro failing every call with Wsl/Service/E_UNEXPECTED for 14+ s.
-// An async probe blocks nothing, so it waits out the boot.
-const WSL_HOME_PROBE_ASYNC_TIMEOUT_MS = 60_000
-
-function wslHomeProbeArgs(distro: string): string[] {
-  return buildWslExecArgs(distro, ['bash', '-c', 'echo $HOME'])
-}
-
-const wslHomeProbeCache = new Map<string, Promise<string | null>>()
 
 let wslDistroCache: string[] | null = null
 
@@ -94,6 +83,7 @@ function cacheWslDistroList(rawDistros: string[], probeSequence: number): string
     return wslDistroCache
   }
   wslDistroCacheSequence = probeSequence
+  settleForgottenWslDistros(userDistros)
   const changed = wslDistroCache?.join('\0') !== userDistros.join('\0')
   wslDistroCache = userDistros
   // After the list is written, so route reconciliation never sees half-updated discovery.
@@ -146,7 +136,10 @@ export function listWslDistros(): string[] {
   try {
     const probeSequence = ++wslDistroProbeSequence
     const output = wslExeStdout(
-      runProcessSync(wslExeProcessSpec(['--list', '--quiet'], WSL_PROBE_TIMEOUT_MS))
+      runProcessSync({
+        ...wslExeProcessSpec(['--list', '--quiet'], WSL_PROBE_TIMEOUT_MS),
+        captureStdoutAsBytes: true
+      })
     )
     const listed = parseWslDistros(output)
     if (listed.length === 0) {
@@ -164,7 +157,8 @@ export async function listWslDistrosAsync(): Promise<string[]> {
     return wslDistroCache ?? []
   }
 
-  if (wslDistroCache !== null && wslDistroCache.length > 0) {
+  const recheck = takeForgottenWslDistroRecheck()
+  if (wslDistroCache !== null && wslDistroCache.length > 0 && !recheck) {
     return wslDistroCache
   }
   // Join before checking negative cache: a sync empty result can arm backoff while a newer probe is pending.
@@ -172,7 +166,7 @@ export async function listWslDistrosAsync(): Promise<string[]> {
     return wslDistroListInFlight
   }
 
-  if (shouldReuseCachedWslDistros()) {
+  if (shouldReuseCachedWslDistros() && !recheck) {
     return wslDistroCache ?? []
   }
 
@@ -247,6 +241,23 @@ async function runningFromList(output: string): Promise<string[]> {
   return runningWhenListedNone(await listWslDistrosAsync(), WSL_PROBE_TIMEOUT_MS)
 }
 
+/** The registry confirmed `distro` unregistered: drop it from the lifetime list until it is listed again. */
+export function forgetUnregisteredWslDistro(distro: string): void {
+  const key = distro.trim().toLowerCase()
+  const remaining = wslDistroCache?.filter((name) => name.trim().toLowerCase() !== key)
+  if (!remaining || remaining.length === wslDistroCache?.length) {
+    return
+  }
+  noteWslDistroForgotten(distro)
+  wslDistroCache = remaining
+  // Newer than any probe in flight, so a late answer that still lists it can't restore it.
+  wslDistroCacheSequence = ++wslDistroProbeSequence
+  if (remaining.length === 0) {
+    armWslDistroListRetry()
+  }
+  notifyWslDiscoveryChanged()
+}
+
 export function hasCachedWslDistros(): boolean {
   return wslDistroCache !== null
 }
@@ -292,76 +303,10 @@ export function getWslHome(distro: string): string | null {
   }
 }
 
-/** Share asynchronous distro-home probes; only successful homes enter the lifetime cache. */
-export async function getWslHomeAsync(distro: string): Promise<string | null> {
-  const cachedHome = getCachedWslHome(distro)
-  if (cachedHome !== undefined) {
-    return cachedHome
-  }
-  const inflight = wslHomeProbeCache.get(distro)
-  if (inflight) {
-    return inflight
-  }
-
-  const probe = runWslExe(wslHomeProbeArgs(distro), undefined, WSL_HOME_PROBE_ASYNC_TIMEOUT_MS)
-    .then((output) => {
-      const home = output.trim()
-      if (!home || !home.startsWith('/')) {
-        return null
-      }
-      const uncPath = toWindowsWslPath(home, distro)
-      return rememberWslHome(distro, uncPath)
-    })
-    .catch(() => null)
-    .finally(() => {
-      if (wslHomeProbeCache.get(distro) === probe) {
-        wslHomeProbeCache.delete(distro)
-      }
-    })
-  wslHomeProbeCache.set(distro, probe)
-  return probe
-}
-
 /** UNC home roots for distros that are running at discovery time. */
 export async function listRunningWslHomeDirsAsync(): Promise<string[]> {
   const homes = await Promise.all(
     (await listRunningWslDistrosAsync()).map((distro) => getWslHomeAsync(distro))
   )
   return homes.filter((home): home is string => Boolean(home))
-}
-
-// Retire pending probes with their cache so a reset cannot leak an old answer into the next test.
-function resetWslDistroListState(): void {
-  wslDistroCache = null
-  wslDistroListInFlight = null
-  wslDistroListRetryAfterMs = 0
-  wslDistroListEmptyStreak = 0
-  wslDistroProbeSequence = 0
-  wslDistroCacheSequence = 0
-  wslInstallationAbsent = false
-  resetWslListOutputLost()
-}
-
-export function _resetWslCachesForTests(): void {
-  clearWslHomeCache()
-  wslHomeProbeCache.clear()
-  resetWslDistroListState()
-  _resetRunningWslDistroCacheForTests()
-  _resetWslAvailabilityCacheForTests()
-}
-
-// Seeds expire like real cache entries; timer-advancing tests must mock process-host to prevent actual probes.
-export function _setWslCachesForTests(args: {
-  available?: boolean | null
-  distros?: string[] | null
-  availabilityRetryable?: boolean
-}): void {
-  _setWslAvailabilityCacheForTests(args.available, args.availabilityRetryable ?? false)
-  // Seed through normal caching so an empty list also arms backoff.
-  resetWslDistroListState()
-  if (args.distros) {
-    cacheWslDistroList(args.distros, ++wslDistroProbeSequence)
-  }
-  // A seeded catalog is an installed host. Don't let the service query consume a wsl.exe mock.
-  _setWslInstallationForTests('present')
 }

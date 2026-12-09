@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto'
 import {
+  COMMIT_ID_SET_RETENTION,
   MergedReviewMembershipMemo,
   type MergedReviewCommitMembership
 } from '../../source-control/merged-review-membership-memo'
 import { codeHostReadExecutionScope } from '../../source-control/code-host-read-execution-scope'
-import { runCoalescedProbe, type CoalescedProbes } from '../../git/remotes/coalesced-probe'
 import { consumeGitLabPages } from '../requests/gitlab-paginated-list'
 import { readGlabViewer } from '../requests/gitlab-auth-and-rate-limit'
 import { glabHostnameArgs, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
@@ -13,14 +13,13 @@ import type { ProjectRef } from '../projects/project-ref-parser'
 import { encodedProject } from '../projects/project-path-encoding'
 import { mergedReviewHeadIsEquivalent } from '../../source-control/merged-review-head-equivalence'
 
-const membershipMemo = new MergedReviewMembershipMemo<ReadonlySet<string>>({
-  weight: (ids) => 1024 + 256 * ids.size,
-  maxWeight: 16 * 1024 * 1024,
-  failureWeight: 1024,
-  lru: true,
-  ttl: () => 6 * 60 * 60_000
+const membershipMemo = new MergedReviewMembershipMemo(COMMIT_ID_SET_RETENTION)
+// Why: polling must not spawn `glab api user` per lookup; a user refresh re-reads after an account switch.
+const viewers = new MergedReviewMembershipMemo<number | null>({
+  weight: () => 1,
+  maxWeight: 64,
+  ttl: (id) => (id === null ? 60_000 : 15 * 60_000)
 })
-const viewers: CoalescedProbes<number | null> = new Map()
 const digest = (parts: unknown[]) =>
   createHash('sha256').update(JSON.stringify(parts)).digest('hex')
 const oid = (value: unknown): string | null =>
@@ -51,11 +50,6 @@ export function forgetMergedMRCommitMembership(
   membershipMemo.discardWhere((key) => key.startsWith(prefix))
 }
 
-export function resetMergedMRCommitMembershipForTest(): void {
-  membershipMemo.clear()
-  viewers.clear()
-}
-
 function revisionKey(headSha: unknown, diffRefs: unknown): (string | null)[] | null {
   const head = oid(headSha)
   if (!head) {
@@ -82,21 +76,20 @@ function revisionKey(headSha: unknown, diffRefs: unknown): (string | null)[] | n
   return [head, ...parts]
 }
 
-export async function mergedMRContainsHead(
-  args: MembershipTarget & {
-    targetProjectId: number
-    iid: number
-    headOid: string
-    revisionHeadSha?: string
-    baseRefName?: string
-    diffRefs?: unknown
-    userRefresh?: boolean
-  }
-): Promise<MergedReviewCommitMembership> {
+type MRCommitMembershipArgs = MembershipTarget & {
+  targetProjectId: number
+  iid: number
+  headOid: string
+  revisionHeadSha?: string
+  diffRefs?: unknown
+  userRefresh?: boolean
+}
+
+/** Whether GitLab lists headOid among the MR's commits; the list is memoized per MR revision. */
+export async function mrCommitsIncludeHead(args: MRCommitMembershipArgs): Promise<boolean> {
   const options = glabRepoExecOptions(args.repoPath, args.connectionId, args.localGitOptions)
   const scope = codeHostReadExecutionScope({ ...options, connectionId: args.connectionId ?? null })
-  const viewer = await runCoalescedProbe(
-    viewers,
+  const viewer = await viewers.read(
     digest([args.project.host.toLowerCase(), scope]),
     async () => {
       try {
@@ -111,8 +104,7 @@ export async function mergedMRContainsHead(
         return null
       }
     },
-    Infinity,
-    { userRefresh: args.userRefresh }
+    { bypass: args.userRefresh }
   )
   const load = async (): Promise<ReadonlySet<string>> => {
     const ids = new Set<string>()
@@ -144,7 +136,13 @@ export async function mergedMRContainsHead(
           load,
           { refreshFailed: args.userRefresh }
         )
-  if (ids.has(args.headOid.toLowerCase())) {
+  return ids.has(args.headOid.toLowerCase())
+}
+
+export async function mergedMRContainsHead(
+  args: MRCommitMembershipArgs & { baseRefName?: string }
+): Promise<MergedReviewCommitMembership> {
+  if (await mrCommitsIncludeHead(args)) {
     return 'contained'
   }
   // A local rebase mints a SHA GitLab never saw; prove it adds nothing beyond the merged MR.

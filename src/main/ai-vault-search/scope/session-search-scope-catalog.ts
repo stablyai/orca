@@ -7,7 +7,13 @@ import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 export type SessionSearchScopeCatalog = {
   repos: readonly Pick<
     Repo,
-    'id' | 'path' | 'kind' | 'worktreeBasePath' | 'connectionId' | 'executionHostId'
+    | 'id'
+    | 'path'
+    | 'kind'
+    | 'folderUpgradeGitRootPath'
+    | 'worktreeBasePath'
+    | 'connectionId'
+    | 'executionHostId'
   >[]
   projects: readonly Pick<Project, 'id' | 'sourceRepoIds'>[]
   projectHostSetups: readonly Pick<
@@ -31,8 +37,4 @@ export function installSessionSearchScopeCatalogSource(
 
 export function sessionSearchScopeCatalog(): SessionSearchScopeCatalog | null {
   return readCatalog?.() ?? null
-}
-
-export function resetSessionSearchScopeCatalogForTests(): void {
-  readCatalog = null
 }

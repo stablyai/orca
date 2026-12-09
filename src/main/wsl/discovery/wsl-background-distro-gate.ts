@@ -1,4 +1,5 @@
-import { listRunningWslDistrosAsync, listWslDistrosAsync } from './distro-catalog'
+import { listRunningWslDistrosAsync } from './distro-catalog'
+import { resolveWslDefaultDistro } from './wsl-default-distro'
 import { outsideWslUserAct } from './wsl-user-act-scope'
 import {
   onConfirmedRunningWslDistros,
@@ -14,7 +15,7 @@ type DeferredTask = () => unknown
 const deferredTasksByDistro = new Map<string, Map<string, DeferredTask>>()
 let unsubscribeObservations: (() => void) | null = null
 // Right after a stop WSL can still list the distro; a running read started inside this window never counts.
-// Same window as the orcad liveness EXIT_SETTLE_MS; not imported, to keep this module's graph small.
+// Covers the orcad liveness EXIT_SETTLE_MS (its test enforces that); not imported, to keep this module's graph small.
 export const WSL_STOP_SETTLE_MS = 500
 const mayHaveStoppedAt = new Map<string, number>()
 const wokenAt = new Map<string, number>()
@@ -107,8 +108,9 @@ function settledRunningFloor(distro: string): number {
 }
 
 /**
- * The earliest start a running read may have: after `startedAfter` and any stop's settle window.
- * Waits until that moment has passed, so a probe started on return qualifies.
+ * The earliest start a running read may have: after `startedAfter` (a performance.now() time, at
+ * most one settle window ahead) and any stop's settle window. Waits until that moment has passed,
+ * so a probe started on return qualifies.
  */
 export async function settledWslRunningReadAnchor(
   distro: string,
@@ -116,7 +118,12 @@ export async function settledWslRunningReadAnchor(
 ): Promise<number | undefined> {
   ensureStopSubscription()
   const floor = settledRunningFloor(distro)
-  const anchor = floor === -Infinity ? startedAfter : Math.max(startedAfter ?? -Infinity, floor)
+  // Further ahead than a settle window is the wrong clock (say, Date.now()) and would never be reached.
+  const requested =
+    startedAfter === undefined
+      ? undefined
+      : Math.min(startedAfter, performance.now() + WSL_STOP_SETTLE_MS)
+  const anchor = floor === -Infinity ? requested : Math.max(requested ?? -Infinity, floor)
   // Timers truncate to whole ms on a ms clock and can wake ~2ms short; sleep until the anchor has passed.
   const settled = anchor ?? -Infinity
   while (performance.now() < settled) {
@@ -180,15 +187,15 @@ export async function isWslDistroRunning(
   return (await readWslDistroRunningState(distro, options)) === 'running'
 }
 
-/** Missing distro selects the default, matching wsl.exe. */
+/** Missing distro selects the default, matching wsl.exe and the exec gate; an unnamed default fails closed. */
 export async function isWslDistroRunningForBackgroundWork(
   distro: string | null | undefined
 ): Promise<boolean> {
   if (process.platform !== 'win32') {
     return false
   }
-  const target = distro?.trim() || (await listWslDistrosAsync())[0]
-  return target ? isWslDistroRunning(target) : false
+  const target = distro?.trim() || (await resolveWslDefaultDistro())
+  return typeof target === 'string' && target ? isWslDistroRunning(target) : false
 }
 
 /** In-memory deferred work is keyed per distro; callers must rediscover it after restart. Returns a cancel. */
@@ -224,6 +231,13 @@ export function deferUntilWslDistroRunning(
       current.delete(key)
     }
   }
+}
+
+/** Whether any distro has deferred work under one of these key prefixes; spawns nothing. */
+export function hasWslDistroWorkDeferred(keyPrefixes: readonly string[]): boolean {
+  return [...deferredTasksByDistro.values()].some((tasks) =>
+    [...tasks.keys()].some((key) => keyPrefixes.some((prefix) => key.startsWith(prefix)))
+  )
 }
 
 const settleProbes = new Map<string, ReturnType<typeof setTimeout>>()
@@ -271,19 +285,4 @@ function logDeferredTaskFailure(error: unknown): void {
     '[wsl] deferred background work failed:',
     error instanceof Error ? error.message : String(error)
   )
-}
-
-export function _resetWslBackgroundDistroGateForTests(): void {
-  deferredTasksByDistro.clear()
-  for (const timer of settleProbes.values()) {
-    clearTimeout(timer)
-  }
-  settleProbes.clear()
-  unsubscribeObservations?.()
-  unsubscribeObservations = null
-  mayHaveStoppedAt.clear()
-  wokenAt.clear()
-  unsubscribeStops?.()
-  unsubscribeStops = null
-  noteListeners.clear()
 }

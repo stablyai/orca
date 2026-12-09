@@ -15,8 +15,7 @@ import {
   readRepoCommonDirFromGit,
   readRepoLocation,
   readTranslatedWorktreeGraph,
-  readWorktreeHeadOid,
-  readWorktreeList
+  readWorktreeHeadOid
 } from './worktree-list-reader'
 import type { GitWorktreeExecOptions } from '../worktree-operation-options'
 import {
@@ -25,10 +24,16 @@ import {
   isNotGitRepositoryError,
   normalizeLocalBranchRef
 } from '../worktree-operation-options'
-import { areWorktreePathsEqual, translateWorktreePath } from './worktree-path-comparison'
+import {
+  areWorktreePathsEqual,
+  resolveRegisteredWorktreePath,
+  translateWorktreePath
+} from './worktree-path-comparison'
 import { detectSparseCheckoutCached } from '../sparse-checkout/worktree-sparse-checkout-cache'
+import { isRepoSparseCheckoutDisabled } from '../sparse-checkout/worktree-sparse-state'
+import { BACKGROUND_WORKTREE_FS_CONCURRENCY } from '../../../lib/worktree-background-fs-semaphore'
 
-const SPARSE_CHECKOUT_DETECTION_CONCURRENCY = 8
+const SPARSE_CHECKOUT_DETECTION_CONCURRENCY = BACKGROUND_WORKTREE_FS_CONCURRENCY
 
 export async function listWorktreeGraph(
   repoPath: string,
@@ -82,18 +87,15 @@ export async function isTrueEmptyWorktreeListing(repoPath: string, err: unknown)
   return isNotGitRepositoryError(err)
 }
 
+/** Fresh, uncoalesced strict listing of the visible worktree graph without sparse-checkout probes. */
 export async function listWorktreesStrict(
   repoPath: string,
   options: GitWorktreeExecOptions = {}
 ): Promise<GitWorktreeInfo[]> {
-  const worktrees = (await readWorktreeList(repoPath, options)).map((worktree) => {
-    const translatedPath = translateWorktreePath(worktree.path, repoPath, options)
-    return translatedPath === worktree.path ? worktree : { ...worktree, path: translatedPath }
-  })
-  const visibleWorktrees = options.includeCreatePreparations
+  const worktrees = await readTranslatedWorktreeGraph(repoPath, options)
+  return options.includeCreatePreparations
     ? worktrees
     : worktrees.filter((worktree) => !isWorktreeCreatePreparation(worktree))
-  return annotateSparseCheckoutStatus(repoPath, visibleWorktrees, options)
 }
 
 export async function annotateSparseCheckoutStatus(
@@ -101,6 +103,20 @@ export async function annotateSparseCheckoutStatus(
   worktrees: GitWorktreeInfo[],
   options: GitWorktreeExecOptions = {}
 ): Promise<GitWorktreeInfo[]> {
+  if (worktrees.length === 0) {
+    return []
+  }
+  throwIfSignalAborted(options.signal)
+  if (
+    worktrees.length > 1 &&
+    (await waitForPromiseWithSignal(
+      isRepoSparseCheckoutDisabled(repoPath, options),
+      options.signal
+    ))
+  ) {
+    throwIfSignalAborted(options.signal)
+    return [...worktrees]
+  }
   const annotated = [...worktrees]
   let nextIndex = 0
 
@@ -219,6 +235,19 @@ async function canonicalizeLocalPath(pathValue: string): Promise<string> {
   }
 }
 
+async function readRegisteredWorktreePath(
+  gitDir: string,
+  topLevel: string,
+  timeoutMs: number
+): Promise<string> {
+  try {
+    const backlink = await withDeadline(readFile(join(gitDir, 'gitdir'), 'utf8'), timeoutMs)
+    return resolveRegisteredWorktreePath(backlink, gitDir, topLevel)
+  } catch {
+    return topLevel
+  }
+}
+
 /** Git and disk witnesses may differ through symlinks or WSL path spelling; accept any matching candidate. */
 async function isSameRepoCommonDir(
   createdCommonDir: string,
@@ -243,10 +272,8 @@ export async function describeCreatedWorktree(
 ): Promise<GitWorktreeInfo | undefined> {
   const expectedRef = `refs/heads/${normalizeLocalBranchRef(branch)}`
   // Bound Git recovery separately; filesystem canonicalization remains best effort.
-  const deadlined: GitWorktreeExecOptions = {
-    ...options,
-    timeout: options.timeout ?? WORKTREE_LIST_TIMEOUT_MS
-  }
+  const timeoutMs = options.timeout ?? WORKTREE_LIST_TIMEOUT_MS
+  const deadlined: GitWorktreeExecOptions = { ...options, timeout: timeoutMs }
   const [created, repoGitCommonDir, checkedOutRef, head] = await Promise.all([
     readRepoLocation(worktreePath, toWslExecutionSpace(worktreePath), deadlined),
     readRepoCommonDirFromGit(repoPath, deadlined),
@@ -258,19 +285,21 @@ export async function describeCreatedWorktree(
   }
   if (!(await isSameRepoCommonDir(created.commonDir, [repoGitCommonDir]))) {
     // Defer disk witnesses: a hung mount can pin a threadpool thread even after the deadline.
-    const repoDiskCommonDir = await readRepoCommonDirFromDisk(
-      repoPath,
-      deadlined.timeout ?? WORKTREE_LIST_TIMEOUT_MS
-    )
+    const repoDiskCommonDir = await readRepoCommonDirFromDisk(repoPath, timeoutMs)
     if (!(await isSameRepoCommonDir(created.commonDir, [repoDiskCommonDir]))) {
       return undefined
     }
   }
+  const registeredPath = await readRegisteredWorktreePath(
+    created.gitDir,
+    created.topLevel,
+    timeoutMs
+  )
   const [described] = await annotateSparseCheckoutStatus(
     repoPath,
     [
       {
-        path: translateWorktreePath(created.topLevel, repoPath, options),
+        path: translateWorktreePath(registeredPath, repoPath, options),
         head,
         branch: expectedRef,
         isBare: false,

@@ -1,6 +1,8 @@
 import { X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { keepFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
+import { INACTIVE_TAB_CLOSE_BUTTON_CLASSES } from '../strip/drop-indicator'
 
 export function SortableTabCloseButton({
   tabTitle,
@@ -18,7 +20,7 @@ export function SortableTabCloseButton({
         'relative z-10 flex items-center justify-center w-4 h-4 rounded-sm shrink-0',
         isActive
           ? 'text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:text-foreground focus-visible:bg-muted'
-          : 'text-transparent group-hover:text-muted-foreground hover:!text-foreground hover:!bg-muted focus-visible:!text-foreground focus-visible:!bg-muted'
+          : INACTIVE_TAB_CLOSE_BUTTON_CLASSES
       )}
       // Why: stable accessible name lets E2E drive the real close path instead of calling the store.
       aria-label={t('auto.components.tab.bar.SortableTab.6df69d9388', 'Close tab {{value0}}', {
@@ -26,12 +28,14 @@ export function SortableTabCloseButton({
       })}
       type="button"
       data-tab-close-button="true"
+      {...keepFocusPressProps}
       onPointerDown={(e) => {
         if (e.button === 0) {
           e.stopPropagation()
         }
       }}
       onMouseDown={(e) => {
+        keepFocusPressProps.onMouseDown(e)
         if (e.button === 0) {
           e.stopPropagation()
         }

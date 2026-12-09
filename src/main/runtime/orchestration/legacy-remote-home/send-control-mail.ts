@@ -2,12 +2,14 @@ import type { MessagePriority, MessageType } from '../db/orchestration-records'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { OrchestrationError } from '../orchestration-error'
+import { callerMailProvenance } from '../db/messages/message-orca-provenance'
 import { pairedServerSendRefusal } from '../paired-server-follow-up-refusal'
 import { encodeFederatedControlMessage } from '../legacy-remote/federation-control-message'
 import { ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { recordReceiptBeforeNudge } from '../../rpc/methods/orchestration/messaging/mutation-replay-nudge'
 import type { SendParams } from '../../rpc/methods/orchestration/messaging/send-params'
 import type { SendRecipientWarning } from '../../rpc/methods/orchestration/messaging/recipient-routing'
+import { relayedDeliveryUnknownWarning } from '../../rpc/methods/orchestration/messaging/send-delivery-hold'
 import type { z } from 'zod'
 
 type SendParamsInput = z.infer<typeof SendParams>
@@ -56,6 +58,19 @@ export function sendFederatedControlMail(args: {
         : pairedServerSendRefusal(dispatchId, federatedTarget.environment_name, state)
     )
   }
+  if (params.interrupt) {
+    throw new OrchestrationError(
+      'unsupported_capability',
+      `Federated Dispatch ${dispatchId} does not support --interrupt; start a fresh worker after updating its Orca server.`
+    )
+  }
+  if (params.delivery === 'immediate') {
+    throw new OrchestrationError(
+      'unsupported_capability',
+      `Federated Dispatch ${dispatchId} does not support --delivery immediate because its live turn state runs on another server. No message was sent.`,
+      { effectsApplied: false }
+    )
+  }
   if (params.type === 'worker_done' || params.type === 'heartbeat') {
     throw new OrchestrationError(
       'invalid_argument',
@@ -63,6 +78,8 @@ export function sendFederatedControlMail(args: {
     )
   }
   revalidateLegacyCoordinator?.()
+  // Refused here, not on the paired Orca's import, where a refusal would stall its relay.
+  const callerPayload = callerMailProvenance({ from, payload: params.payload })
   const relay = db.enqueueFederationRelay({
     dispatchId,
     direction: 'to_worker',
@@ -74,10 +91,10 @@ export function sendFederatedControlMail(args: {
       type: (params.type ?? 'status') as MessageType,
       priority: (params.priority ?? 'normal') as MessagePriority,
       threadId: params.threadId ?? null,
-      payload: params.payload ?? null
+      payload: callerPayload ?? null
     })
   })
-  const receipt = withSendWarnings({
+  const relayed = withSendWarnings({
     relay: {
       messageId: relay.message_id,
       sequence: relay.sequence,
@@ -86,6 +103,10 @@ export function sendFederatedControlMail(args: {
       accepted: true
     }
   })
+  const receipt = {
+    ...relayed,
+    warnings: [...(relayed.warnings ?? []), relayedDeliveryUnknownWarning(to)]
+  }
   return recordReceiptBeforeNudge(
     recordMutationReceipt,
     receipt,

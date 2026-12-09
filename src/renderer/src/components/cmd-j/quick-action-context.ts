@@ -16,6 +16,7 @@ import {
   runActiveNativeChatSplit
 } from '@/components/native-chat/pane/routing/native-chat-layout-actions'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { resolveActiveEditorReloadFileId } from './editor-reload-quick-action'
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { Worktree } from '../../../../shared/worktree/types'
@@ -59,6 +60,8 @@ export type CmdJQuickActionContext = {
   openWorkspaceStatusPicker: () => void
   canSplitActiveChat?: boolean
   splitActiveChat?: (direction: NativeChatSplitDirection) => boolean
+  /** The active group's editor file that Reload File from Disk would act on, if any. */
+  activeEditorReloadFileId?: string | null
 }
 
 export function resolveCmdJActiveGroupId(
@@ -239,7 +242,12 @@ export function buildCmdJQuickActionContext(args: {
     openWorkspaceStatusPicker: args.openWorkspaceStatusPicker,
     canSplitActiveChat: canRunNativeChatSplitTarget(args.state, activeChatTarget),
     splitActiveChat: (direction) =>
-      runActiveNativeChatSplit(activeWorktreeId, activeGroupId, direction)
+      runActiveNativeChatSplit(activeWorktreeId, activeGroupId, direction),
+    activeEditorReloadFileId: resolveActiveEditorReloadFileId(
+      args.state,
+      activeWorktreeId,
+      activeGroupId
+    )
   }
 }
 

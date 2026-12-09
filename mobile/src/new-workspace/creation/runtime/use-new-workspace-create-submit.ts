@@ -1,4 +1,5 @@
 import { settingsRead } from '../../../settings/mobile-settings-read-operations'
+import { createdWorkspaceWarning } from '../../../host-new-worktree-session-route'
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import type { PersistedTrustedOrcaHooks } from '../../../../../src/shared/workspace-setup/orca-yaml-hook-types'
 import type { RetiredNameRegistry } from '../../../../../src/shared/worktree/naming/retired-name-registry'
@@ -37,6 +38,7 @@ import type {
   MobileWorkspaceRepo,
   NewWorktreeFolderSubmission,
   NewWorktreeFolderSubmit,
+  NewWorktreeModalProps,
   SetupRunPolicy
 } from '../forms/new-worktree-modal-types'
 import {
@@ -51,6 +53,7 @@ type Composer = ReturnType<typeof useMobileComposerSource>
 
 export function useNewWorkspaceCreateSubmit(args: {
   client: RpcClient | null
+  hostId?: string
   repos: readonly MobileWorkspaceRepo[]
   selectedRepo: MobileWorkspaceRepo | null
   selectedAgent: NewWorktreeAgentOption
@@ -76,7 +79,7 @@ export function useNewWorkspaceCreateSubmit(args: {
   getBranchIntentSupport: (intent: 'open-existing-v2' | 'create-new') => Promise<boolean>
   transitionDrawer: (view: Exclude<NewWorktreeDrawerView, 'transition'>) => void
   setError: Dispatch<SetStateAction<string>>
-  onCreated: (worktreeId: string, name: string, warning?: string) => void
+  onCreated: NewWorktreeModalProps['onCreated']
   onClose: () => void
   /** Opened from a folder: creates on that folder's host, attached to it, owned by the folder screen. */
   folderLaunch?: NewWorktreeFolderSubmit & {
@@ -98,13 +101,9 @@ export function useNewWorkspaceCreateSubmit(args: {
     createInFlight: () => createInFlightRef.current,
     setCreating,
     create: (options) => create(options),
-    finishCreated: (created, notice) => {
+    finishCreated: ({ worktreeId, name, warning }, notice) => {
       args.onClose()
-      args.onCreated(
-        created.worktreeId,
-        created.name,
-        [created.warning, notice].filter(Boolean).join(' ') || undefined
-      )
+      args.onCreated(worktreeId, name, createdWorkspaceWarning(warning, notice))
     }
   })
 
@@ -225,6 +224,7 @@ export function useNewWorkspaceCreateSubmit(args: {
       const result = selection
         ? await createWorkspaceFromComposerSource({
             client,
+            hostId: args.hostId,
             selection,
             targetRepoId: selectedRepo.id,
             setupDecision,
@@ -286,7 +286,7 @@ export function useNewWorkspaceCreateSubmit(args: {
         return
       }
       args.onClose()
-      args.onCreated(created.worktreeId, created.name, created.warning)
+      args.onCreated(created.worktreeId, created.name, createdWorkspaceWarning(created.warning))
     } catch (error) {
       // A lost reply may still have created it.
       outcome = isRpcDeliveryUnknown(error) ? 'uncertain' : 'failed'

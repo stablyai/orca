@@ -7,7 +7,8 @@ import { flushCurrentStateAsync } from './write-flush-barriers'
 import { scheduleFullProfileSave } from './write-scheduling'
 import {
   persistGithubCache,
-  suspendGithubCachePersistence
+  suspendGithubCachePersistence,
+  drainGithubCacheWrites
 } from '../github-cache/github-cache-persistence'
 
 export type ProfileStateMaintenanceOptions = {
@@ -40,7 +41,8 @@ export async function freezeProfileStateWritesAsync(runtime: StoreRuntimeState):
     await drainProfileStateOperations([
       runtime.pendingProfileMaintenance,
       runtime.activeViewPreference.flushAsync(),
-      drainProfileFileWork(runtime)
+      drainProfileFileWork(runtime),
+      drainGithubCacheWrites(runtime)
     ])
   } finally {
     runtime.writesFrozen = true
@@ -73,23 +75,26 @@ export function beginProfileStateMaintenance(
     // Updates admitted while paused (or a retry it skipped) resume their routine save.
     persistGithubCache(runtime, 'routine')
   }
-  const paused = pauseProfileState(runtime, domains, options).then((authority) => {
-    let consumed = false
-    return {
-      resume: async () => {
-        if (consumed || runtime.quitFlushStarted || !runtime.profileMaintenancePending) {
-          throw new Error('Profile persistence cannot resume after finalization')
+  // Maintenance may move the profile: the off-main cache save's connection closes first.
+  const paused = drainGithubCacheWrites(runtime)
+    .then(() => pauseProfileState(runtime, domains, options))
+    .then((authority) => {
+      let consumed = false
+      return {
+        resume: async () => {
+          if (consumed || runtime.quitFlushStarted || !runtime.profileMaintenancePending) {
+            throw new Error('Profile persistence cannot resume after finalization')
+          }
+          consumed = true
+          await authority.resume()
+          if (runtime.quitFlushStarted) {
+            await runtime.profileStateAuthority?.close?.()
+            throw new Error('Profile persistence finalized during maintenance admission')
+          }
+          resumeScheduling()
         }
-        consumed = true
-        await authority.resume()
-        if (runtime.quitFlushStarted) {
-          await runtime.profileStateAuthority?.close?.()
-          throw new Error('Profile persistence finalized during maintenance admission')
-        }
-        resumeScheduling()
       }
-    }
-  })
+    })
   const recoverable = paused.catch(async (error: unknown) => {
     if (await canResumeFailedMaintenance(runtime, options, error)) {
       resumeScheduling()

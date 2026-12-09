@@ -1,6 +1,7 @@
 // Drive files as the Drive, Docs and Sheets commands name them: an id or any Google link to one,
 // a folder also by its name, and one summary shape for every answer.
 import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { DriveFileSummary } from '../../shared/google/google-files-types'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 
@@ -13,18 +14,20 @@ export const SLIDES_TYPE = 'application/vnd.google-apps.presentation'
 export const FILE_FIELDS =
   'id,name,mimeType,modifiedTime,size,owners(displayName,emailAddress),webViewLink,parents'
 
-export const DriveFileSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  mimeType: z.string(),
-  modifiedTime: z.string().optional(),
-  size: z.string().optional(),
-  owners: z
-    .array(z.object({ displayName: z.string().optional(), emailAddress: z.string().optional() }))
-    .optional(),
-  webViewLink: z.string().optional(),
-  parents: z.array(z.string()).optional()
-})
+export const DriveFileSchema = lazyZodSchema(() =>
+  z.object({
+    id: z.string(),
+    name: z.string(),
+    mimeType: z.string(),
+    modifiedTime: z.string().optional(),
+    size: z.string().optional(),
+    owners: z
+      .array(z.object({ displayName: z.string().optional(), emailAddress: z.string().optional() }))
+      .optional(),
+    webViewLink: z.string().optional(),
+    parents: z.array(z.string()).optional()
+  })
+)
 export type DriveFile = z.infer<typeof DriveFileSchema>
 
 // Drive ids are long; a short word is a folder's name, never an id.
@@ -63,6 +66,25 @@ export function requireDriveId(ref: string, what = 'file'): string {
   return id
 }
 
+export type DriveRef = { id: string; link?: string; headers?: Record<string, string> }
+
+/**
+ * A file's id from its id or link, with the header that carries a link's resource key and a link
+ * that keeps it: Drive hides a link-shared file from a reader who hasn't opened it yet unless
+ * every request names it.
+ */
+export function requireDriveRef(ref: string): DriveRef {
+  const id = requireDriveId(ref)
+  const key = URL.parse(ref.trim())?.searchParams.get('resourcekey')
+  return key && /^[A-Za-z0-9_-]+$/.test(key)
+    ? {
+        id,
+        link: `https://drive.google.com/file/d/${id}/view?resourcekey=${key}`,
+        headers: { 'X-Goog-Drive-Resource-Keys': `${id}/${key}` }
+      }
+    : { id }
+}
+
 export const driveQuoted = (text: string) => `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
 
 /** Drive's own options for files in shared drives too. */
@@ -71,10 +93,14 @@ export function allDrives(url: URL): URL {
   return url
 }
 
-export async function getDriveFile(api: GoogleApi, id: string): Promise<DriveFile> {
+export async function getDriveFile(
+  api: GoogleApi,
+  id: string,
+  headers?: Record<string, string>
+): Promise<DriveFile> {
   const url = allDrives(new URL(`${DRIVE}/files/${encodeURIComponent(id)}`))
   url.searchParams.set('fields', FILE_FIELDS)
-  const file = await api.find('drive', url.toString(), parseGoogleJson(DriveFileSchema))
+  const file = await api.find('drive', url.toString(), parseGoogleJson(DriveFileSchema), headers)
   if (!file) {
     throw new GoogleToolError(
       `No Drive file ${id} that ${api.email} can see. Check the id, or whether it was shared with this account.`

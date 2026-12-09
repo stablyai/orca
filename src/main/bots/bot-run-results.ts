@@ -20,32 +20,42 @@ import { capAnswer } from '../connector-cloud/connector-snapshot'
 import type { ConnectorResult } from '../connector-cloud/connector-cloud-request'
 import type { ConnectorBotPostBody } from '../connector-cloud/connector-replies'
 import type { ConversationKey } from '../external-conversations/external-conversation-types'
-import type { AutomationLaunch } from '../automations/launch/automation-launch'
+import { missedItsThread, type AutomationLaunch } from '../automations/launch/automation-launch'
 import type { BotRunResults } from '../automations/bot-automation-launch'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
   alertBotCouldNotStart,
   BOT_COULD_NOT_FINISH_COPY,
-  botRunRefusalAlerts,
   notifyBotCouldNotFinish,
   runtimeBotOwnerNotice,
   type BotOwnerNoticeDeps
 } from './bot-could-not-finish'
 import { chatThatTookIt } from './bot-automation-sessions'
-import { missedItsThread } from '../automations/bot-automation-launch'
 import { requireStructuredHost, runtimeBotChats } from './bot-chat-session'
 import { runtimeBotRunNotStarted, showBotRunNotStarted } from './bot-run-not-started'
-import { isQuietBotResult } from '../../shared/bot-quiet-result'
+import { quietBotResultText } from '../../shared/bot-quiet-result'
+import { structuredAgentSessionRefusalLine } from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
+import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent-display-names'
+import { ANSWERED_TOGETHER_NOTICE } from '../../shared/automations/history/automation-run-answered-together'
 import * as resultNote from './bot-run-result-note'
+import type { BotHomeOf } from '../../shared/bots/bot-home-of'
+import { automationHome } from './bot-conversation-acts-for'
 import { writeStructuredAgentSessionOrcaNote } from '../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import { resultPlaceValue } from '../automations/bot-automation-place-refs'
 import { watchBotTurnEnds, type BotRunUnavailable, type BotTurnEnd } from './bot-run-turn-watch'
+import { orcaSignInServer } from './orca-sign-in-server'
+import {
+  hostNotSignedIn,
+  orcaCloudNeedsSignIn,
+  serverSignInSteps,
+  type OrcaSignInServer
+} from '../../shared/bots/host-orca-sign-in'
 
 export type BotRunCompletion = Awaited<NonNullable<AutomationLaunch['completion']>>
 
 export type BotRunDeliveryDependencies = BotOwnerNoticeDeps &
   resultNote.BotRunNoteDependencies & {
-    sendToChat(bot: Bot, text: string, from: AgentMessageSource): Promise<unknown>
+    sendToChat(bot: Bot, home: BotHomeOf, text: string, from: AgentMessageSource): Promise<unknown>
     /** Null when Orca Cloud is not connected. */
     postAsBot(
       bot: Bot,
@@ -53,6 +63,8 @@ export type BotRunDeliveryDependencies = BotOwnerNoticeDeps &
     ): Promise<ConnectorResult<ConnectorBotPostAnswer>> | null
     /** This host is signed out of Orca, so nothing posts through Orca Cloud. */
     cloudSignedOut(): boolean
+    /** This host's name when it is a headless server, whose signed-out note says how it signs in. */
+    signInServer?(): OrcaSignInServer
     /** An Orca note in the run's own conversation, where its result shows. */
     noteToRun(sessionId: string, noteId: string, text: string): Promise<unknown>
     /** The bot's words in an event's thread through the run's own cloud conversation, linking no
@@ -104,7 +116,12 @@ const COPY = {
   failed: (outcome: string) => `The bot's turn ended without finishing (${outcome}).`,
   chatResult: (automation: string, message: string) => `Result of "${automation}":\n\n${message}`,
   cloudOff: "Orca Cloud isn't connected, so the result wasn't posted.",
-  signedOut: (place: string) => `Not posted to ${place}: this computer is signed out of Orca.`,
+  signedOut: (place: string, server: OrcaSignInServer, botName: string) => {
+    const steps = serverSignInSteps(server, botName, 'owner')
+    return steps
+      ? `Not posted to ${place}. ${hostNotSignedIn(server)}. ${steps}`
+      : `Not posted to ${place}: this computer isn't signed in to Orca Cloud.`
+  },
   postFailed: "The result couldn't be posted.",
   chatFailed: "The result couldn't be sent to the bot's Chat.",
   notInThread:
@@ -113,8 +130,7 @@ const COPY = {
     removed:
       "This run's message was removed from the Chat before it was sent, so no result was sent.",
     edited: "This run's message was edited in the Chat before it was sent, so no result was sent.",
-    shared:
-      "This run's message was answered together with another message, so its result wasn't posted.",
+    shared: ANSWERED_TOGETHER_NOTICE,
     unattributed:
       "Orca couldn't tell which reply in the Chat was this run's, so no result was sent.",
     unread: "Orca couldn't read how this run's turn ended, so no result was sent."
@@ -128,6 +144,10 @@ export async function deliverBotRunResult(
 ): Promise<BotRunCompletion> {
   const { automation, bot, target, ended } = result
   // result_unavailable: never another turn's answer in its place.
+  if ('unavailable' in ended && ended.unavailable === 'shared') {
+    // Its prompt was handled in that turn; only its own result post is skipped.
+    return { status: 'completed', outputSnapshot: null, error: COPY.unavailable.shared }
+  }
   if ('unavailable' in ended) {
     return { status: 'dispatch_failed', error: COPY.unavailable[ended.unavailable] }
   }
@@ -145,9 +165,12 @@ export async function deliverBotRunResult(
     )
     const error = COPY.failed(ended.outcome)
     await resultNote.leave(deps, result, 'couldNotFinish', ended.message.trim() || error)
-    return { status: 'dispatch_failed', error: ended.error ?? error }
+    const why =
+      ended.error ??
+      structuredAgentSessionRefusalLine(ended.refusal, tuiAgentDisplayName(bot.agent) ?? undefined)
+    return { status: 'dispatch_failed', error: why ?? error }
   }
-  const message = ended.message.trim()
+  const message = quietBotResultText(ended.message.trim())
   const completed: BotRunCompletion = {
     status: 'completed',
     outputSnapshot: message
@@ -155,10 +178,10 @@ export async function deliverBotRunResult(
       : null
   }
   const { resultsTo } = target
-  if (message && !isQuietBotResult(message) && missedItsThread(automation, result.run, resultsTo)) {
+  if (message && missedItsThread(automation, result.run, resultsTo)) {
     return { ...completed, error: COPY.notInThread }
   }
-  if (message && !isQuietBotResult(message) && resultsTo === 'thread' && target.threadPost) {
+  if (message && resultsTo === 'thread' && target.threadPost) {
     const text = capAnswer(message, CONNECTOR_CLIENT_LIMITS.maxLastAssistantMessageBytes)
     const posted = await deps.replyInThread(
       target.threadPost,
@@ -175,7 +198,6 @@ export async function deliverBotRunResult(
   // A run in the Chat already left its result there; one linked to its event's thread posts it there.
   if (
     !message ||
-    isQuietBotResult(message) ||
     resultsTo === 'none' ||
     resultsTo === 'thread' ||
     (resultsTo === 'chat' && target.runsIn === 'chat')
@@ -189,6 +211,7 @@ export async function deliverBotRunResult(
     try {
       await deps.sendToChat(
         bot,
+        deps.homeOf(bot, automation.bot),
         COPY.chatResult(automation.name, message),
         runSender(result.sessionId, automation.name)
       )
@@ -204,7 +227,11 @@ export async function deliverBotRunResult(
   const place = resultPlaceValue(resultsTo)
   // Said where the result shows, not only in run history afterwards.
   if (deps.cloudSignedOut()) {
-    const error = COPY.signedOut('channel' in resultsTo ? 'Slack' : 'Linear')
+    const error = COPY.signedOut(
+      'channel' in resultsTo ? 'Slack' : 'Linear',
+      deps.signInServer?.(),
+      bot.name
+    )
     await deps
       .noteToRun(result.sessionId, `result-not-posted:${result.run.id}`, error)
       .catch((noteError: unknown) =>
@@ -244,12 +271,6 @@ async function noteNotices(
     )
 }
 
-export function runtimeBotRunRefusals(
-  runtime: OrcaRuntimeService
-): (automation: Pick<Automation, 'name' | 'bot'>, error: string) => void {
-  return botRunRefusalAlerts(runtimeBotOwnerNotice(runtime), () => runtime.bots.list())
-}
-
 export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults {
   const chats = runtimeBotChats(runtime)
   return {
@@ -260,6 +281,7 @@ export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults
         void showBotRunNotStarted(
           runtimeBotRunNotStarted(runtime, chats),
           bot,
+          automationHome(runtime, bot, automation.bot),
           notStarted.destination,
           notStarted.card
         )
@@ -268,11 +290,13 @@ export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults
     deliver: (result) =>
       deliverBotRunResult(
         {
-          sendToChat: async (bot, text, from) =>
-            chatThatTookIt(await chats.sendToChat(bot.id, text, from)),
+          sendToChat: async (bot, home, text, from) =>
+            chatThatTookIt(await chats.sendToChat(bot.id, home, text, from)),
           noteToChat: resultNote.runtimeNoteToChat(runtime, chats),
+          homeOf: (bot, target) => automationHome(runtime, bot, target),
           postAsBot: (bot, body) => runtime.getConnectorCloud()?.postAsBot(bot.id, body) ?? null,
-          cloudSignedOut: () => runtime.getConnectorCloud()?.status() === 'signed-out',
+          cloudSignedOut: () => orcaCloudNeedsSignIn(runtime.getConnectorCloud()?.status()),
+          signInServer: () => orcaSignInServer(runtime),
           noteToRun: async (sessionId, noteId, text) =>
             writeStructuredAgentSessionOrcaNote(
               await requireStructuredHost(runtime),
@@ -284,7 +308,8 @@ export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults
             runtime
               .getConnectorCloud()
               ?.reply({ replyId, conversation, turnId: Date.now(), text, turnFor }) ?? null,
-          turnForOf: (sessionId) => botTurnFor(runtime, sessionId, undefined),
+          // The host delivers the run's own result: no request to verify.
+          turnForOf: (sessionId) => botTurnFor(runtime, sessionId, 'host'),
           ...runtimeBotOwnerNotice(runtime)
         },
         result

@@ -18,6 +18,7 @@ import { BotWhoCanAskPicker } from './BotWhoCanAskPicker'
 import { OrcaCloudSignInLine } from './orca-cloud-sign-in'
 import { refreshAccessRequests } from '@/lib/bot-access-requests'
 import { SettingsInsetGroup } from './settings-view/BotSettingsRows'
+import { useBotConnectorPaged } from './bot-connector-page'
 
 const ROW = 'flex min-h-11 w-full min-w-0 items-center gap-2.5 py-2 pr-2.5 pl-3 text-[13px]'
 
@@ -34,8 +35,28 @@ export function BotWhoCanAskInsetList({
   const list = useBotWhoCanAsk(bot, service)
   const { listed, requests, saving, save, capped, cap } = list
   const addDisabled = service.outsiders === null || capped || saving
+  const roleInfo = (member: BotMember) =>
+    member.kind === 'role' ? service.roleMeta?.(member.id) : undefined
+  const liveRoleNames = listed
+    .filter((member) => member.kind === 'role' && roleInfo(member)?.deleted !== true)
+    .map(memberName)
+  const roleNote =
+    liveRoleNames.length === 0
+      ? null
+      : t(
+          'bots.discord.whoCanAsk.roleNote',
+          'Anyone with {{roles}} in {{server}} can ask {{name}} and use its tools. Approvals still need {{owner}}.',
+          {
+            roles: liveRoleNames.join(', '),
+            server: service.workspace || service.connector,
+            name: bot.name,
+            owner: list.onOwnAccount ? t('bots.discord.whoCanAsk.you', 'you') : list.owner
+          }
+        )
+  // On the connector's own page the list is one of its cards.
+  const paged = useBotConnectorPaged()
   return (
-    <>
+    <div className={paged ? 'mt-3.5' : undefined}>
       <BotConnectorCaption title={t('bots.whoCanAsk.caption', 'Who can ask')} />
       {list.requestsWaitOnSignIn ? (
         <OrcaCloudSignInLine
@@ -44,12 +65,12 @@ export function BotWhoCanAskInsetList({
           onSignedIn={refreshAccessRequests}
         />
       ) : null}
-      <SettingsInsetGroup>
+      <SettingsInsetGroup className={paged ? '*:border *:border-border *:bg-card' : undefined}>
         {requests.map((request) => {
           const { id, avatarUrl } = request.requester
           const person = accessRequestPerson(request)
           return (
-            <div key={request.requestId} className={cn(ROW, 'items-start')}>
+            <div key={request.requestId} data-inset-row="" className={cn(ROW, 'items-start')}>
               <AttentionDot />
               <span className="mt-px size-5.5 shrink-0">
                 <BotMemberAvatar
@@ -73,7 +94,7 @@ export function BotWhoCanAskInsetList({
             </div>
           )
         })}
-        <div className={ROW}>
+        <div data-inset-row="" className={ROW}>
           <span className="size-5.5 shrink-0">
             <BotOwnerAvatar />
           </span>
@@ -83,13 +104,40 @@ export function BotWhoCanAskInsetList({
           </span>
         </div>
         {listed.map((member) => (
-          <div key={`${botMemberSource(member)}:${member.id}`} className={cn(ROW, 'group/person')}>
+          <div
+            key={`${botMemberSource(member)}:${member.id}`}
+            data-inset-row=""
+            className={cn(ROW, 'group/person')}
+          >
             <span className="size-5.5 shrink-0">
-              <BotMemberAvatar member={member} />
+              <BotMemberAvatar
+                member={member}
+                roleColor={roleInfo(member)?.color}
+                muted={roleInfo(member)?.deleted === true}
+              />
             </span>
-            <span className="min-w-0 flex-1 truncate font-medium">{memberName(member)}</span>
-            {/* Shown on hover or focus, so the row never changes width. */}
-            <span className="shrink-0 opacity-0 group-hover/person:opacity-100 focus-within:opacity-100">
+            <span
+              className={cn(
+                'min-w-0 flex-1 truncate font-medium',
+                roleInfo(member)?.deleted && 'text-muted-foreground line-through'
+              )}
+            >
+              {memberName(member)}
+            </span>
+            {member.kind === 'role' && (
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {roleInfo(member)?.deleted
+                  ? t('bots.discord.whoCanAsk.deletedRole', 'Deleted role')
+                  : t('bots.discord.whoCanAsk.roleTag', 'Discord role')}
+              </span>
+            )}
+            <span
+              className={cn(
+                'shrink-0',
+                !roleInfo(member)?.deleted &&
+                  'opacity-0 group-hover/person:opacity-100 focus-within:opacity-100'
+              )}
+            >
               <Button
                 variant="ghost"
                 size="icon-xs"
@@ -107,6 +155,7 @@ export function BotWhoCanAskInsetList({
           <PopoverTrigger asChild>
             <button
               type="button"
+              data-inset-row=""
               disabled={addDisabled}
               title={
                 capped
@@ -122,7 +171,7 @@ export function BotWhoCanAskInsetList({
                 {saving ? <Loader2 className="size-3 animate-spin" /> : <Plus className="size-3" />}
               </span>
               <span className="min-w-0 flex-1 truncate font-medium">
-                {t('bots.whoCanAsk.addPeople', 'Add people')}
+                {service.addLabel ?? t('bots.whoCanAsk.addPeople', 'Add people')}
               </span>
             </button>
           </PopoverTrigger>
@@ -138,11 +187,15 @@ export function BotWhoCanAskInsetList({
           </PopoverContent>
         </Popover>
       </SettingsInsetGroup>
-      <BotAccessControlLine
-        bot={bot}
-        others={listed.map(memberName)}
-        className="mt-1.5 px-3 text-xs leading-[17px] text-muted-foreground"
-      />
+      {roleNote ? (
+        <p className="mt-1.5 px-3 text-xs leading-[17px] text-muted-foreground">{roleNote}</p>
+      ) : (
+        <BotAccessControlLine
+          bot={bot}
+          others={listed.map(memberName)}
+          className="mt-1.5 px-3 text-xs leading-[17px] text-muted-foreground"
+        />
+      )}
       {save.kind === 'failed' ? (
         <div
           role="alert"
@@ -155,6 +208,6 @@ export function BotWhoCanAskInsetList({
           </Button>
         </div>
       ) : null}
-    </>
+    </div>
   )
 }

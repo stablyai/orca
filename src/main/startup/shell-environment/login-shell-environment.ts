@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto'
-import { win32 as pathWin32 } from 'node:path'
+import { delimiter, win32 as pathWin32 } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
 import { resolveWindowsShellStartupFamily } from '../../../shared/shell/launch/windows-terminal-shell'
 import {
   resolveProfileLoadingFallbackShell,
-  resolveProfileLoadingShell
+  resolveProfileLoadingShell,
+  withLaunchPath
 } from './hydrate-shell-path'
 import { shellProbeDetached } from './shell-path-probe'
 import { bindShellProbeLifetime } from './shell-probe-lifetime'
@@ -19,9 +20,10 @@ export type LoginShellEnvironmentCapture = {
 }
 
 type CachedEnvironment = {
-  /** The last good result: a fallback stays only until a capture replaces it. */
+  /** The last good result: a process-env fallback stays only until a capture replaces it. */
   last?: LoginShellEnvironmentCapture
-  lastStartedAt: number
+  /** 0 process env, 1 fallback-shell capture, 2 primary-shell capture; a lower rank never replaces a higher one. */
+  lastRank: 0 | 1 | 2
   /** When the newest finished run started; an older run finishing later is ignored. */
   attemptedAt: number
   running?: { capture: Promise<LoginShellEnvironmentCapture>; startedAt: number }
@@ -50,7 +52,7 @@ function cachedEnvironment(key: string): CachedEnvironment {
     environmentCache.delete(oldest)
     cacheRevision++
   }
-  const entry: CachedEnvironment = { attemptedAt: -Infinity, lastStartedAt: -Infinity }
+  const entry: CachedEnvironment = { attemptedAt: -Infinity, lastRank: 0 }
   environmentCache.set(key, entry)
   return entry
 }
@@ -171,6 +173,15 @@ function spawnShellAndReadEnvironment(
   })
 }
 
+/** Shell PATH order first, then Orca's own entries the shell lacks, so nothing reachable before goes missing. */
+function keepOrcaPathEntries(
+  captured: NodeJS.ProcessEnv,
+  orcaEnv: NodeJS.ProcessEnv
+): NodeJS.ProcessEnv {
+  const segments = [captured.PATH, orcaEnv.PATH].flatMap((value) => value?.split(delimiter) ?? [])
+  return { ...captured, PATH: [...new Set(segments.filter(Boolean))].join(delimiter) }
+}
+
 export type ResolveLoginShellEnvironmentOptions = {
   /** Reads the last capture or process fallback without starting or awaiting shell work. */
   cachedOnly?: boolean
@@ -196,6 +207,8 @@ export function captureLoginShellEnvironment(
   const fallback = options.shellOverride === undefined ? resolveProfileLoadingFallbackShell() : null
   const env = processEnvironment(options.env)
   const fellBack: LoginShellEnvironmentCapture = { status: 'fallback', env }
+  // process.env PATH already holds the profile's entries (hydrateShellPath); rerunning rc files on it doubles them.
+  const fromLaunchPath = options.env === undefined && process.platform !== 'win32'
   if (!shell) {
     return Promise.resolve(fellBack)
   }
@@ -208,14 +221,23 @@ export function captureLoginShellEnvironment(
   const entry = cachedEnvironment(`${shell}\0${fallback ?? ''}\0${envKey}`)
   const run = (): Promise<LoginShellEnvironmentCapture> => {
     const startedAt = Date.now()
+    const probeEnv = fromLaunchPath ? withLaunchPath(env) : env
     const spawner =
       options.spawner ??
       ((probeShell: string, probeEnv: NodeJS.ProcessEnv) =>
         spawnShellAndReadEnvironment(probeShell, probeEnv, options.timeoutMs))
-    const capture = spawner(shell, env)
+    let fromFallbackShell = false
+    const capture = spawner(shell, probeEnv)
       .then(async (environment): Promise<LoginShellEnvironmentCapture> => {
-        const captured = environment ?? (fallback ? await spawner(fallback, env) : null)
-        return captured ? { status: 'captured', env: captured } : fellBack
+        const captured = environment ?? (fallback ? await spawner(fallback, probeEnv) : null)
+        if (!captured) {
+          return fellBack
+        }
+        fromFallbackShell = !environment
+        return {
+          status: 'captured',
+          env: fromLaunchPath ? keepOrcaPathEntries(captured, env) : captured
+        }
       })
       .catch(() => fellBack)
     entry.running = { capture, startedAt }
@@ -227,9 +249,10 @@ export function captureLoginShellEnvironment(
         return
       }
       entry.attemptedAt = startedAt
-      if (result.status === 'captured' || entry.last?.status !== 'captured') {
+      const rank = result.status !== 'captured' ? 0 : fromFallbackShell ? 1 : 2
+      if (rank >= entry.lastRank) {
         entry.last = result
-        entry.lastStartedAt = startedAt
+        entry.lastRank = rank
         cacheRevision++
       }
     })
@@ -244,7 +267,7 @@ export function captureLoginShellEnvironment(
       return running.capture
     }
     // Strictly later: a same-millisecond run may predate the request.
-    return last && entry.lastStartedAt > options.startedAfter ? Promise.resolve(last) : run()
+    return last && entry.attemptedAt > options.startedAfter ? Promise.resolve(last) : run()
   }
   if (!last) {
     return running?.capture ?? run()
@@ -263,9 +286,4 @@ export function resolveLoginShellEnvironment(
   options: ResolveLoginShellEnvironmentOptions = {}
 ): Promise<NodeJS.ProcessEnv> {
   return captureLoginShellEnvironment(options).then((capture) => capture.env)
-}
-
-export function resetLoginShellEnvironmentCacheForTests(): void {
-  environmentCache.clear()
-  cacheRevision++
 }

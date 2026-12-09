@@ -1,8 +1,12 @@
 import { access, readdir, rm, rmdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+import {
+  getAgentHookConfigPaths,
+  type AgentHookInstallStatus
+} from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { isManagedAgentHookTarget } from '../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
 import type { CliInstallStatus } from '../../shared/cli/cli-install-types'
+import type { AgentLaunchProfileSettings } from '../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import type { ServeServiceRun } from '../../shared/remote-runtime/serve-supervisor/serve-service-unit-removal'
 import type {
   OrcaUninstallAgentEntry,
@@ -41,6 +45,8 @@ export type OrcaUninstallHost = {
   identity: OrcaInstallIdentity
   /** Persists `agentStatusHooksEnabled: false`, so startup reconciliation cannot reinstall. */
   disableAgentStatusHooks: () => Promise<void>
+  /** Where agents' launch settings run them, so hooks installed there are removed too. */
+  launchSettings?: AgentLaunchProfileSettings
   /** Null when this host cannot read the `orca` command registration. */
   getCliStatus: () => Promise<CliInstallStatus | null>
   removeCli: () => Promise<CliInstallStatus>
@@ -60,11 +66,11 @@ function isOrcaOwnedCli(status: CliInstallStatus | null): status is CliInstallSt
 
 /** Read-only: lists what Orca added outside its own folders. */
 export async function buildOrcaUninstallPlan(host: OrcaUninstallHost): Promise<OrcaUninstallPlan> {
-  const registryAgents: OrcaUninstallAgentEntry[] = getManagedAgentHookStatuses()
+  const registryAgents: OrcaUninstallAgentEntry[] = (await getManagedAgentHookStatuses())
     .filter((status) => status.managedHooksPresent)
     .map((status) => ({
       agent: status.agent,
-      paths: status.configPath ? [describeOrcaUninstallPath(status.configPath, host)] : [],
+      paths: getAgentHookConfigPaths(status).map((path) => describeOrcaUninstallPath(path, host)),
       state: 'present',
       detail: null
     }))
@@ -159,10 +165,12 @@ async function runAgentHooks(
   const statuses = new Map<string, AgentHookInstallStatus>(
     registryAgents.length === 0
       ? []
-      : (await removeManagedAgentHooks({ agents: registryAgents })).map((status) => [
-          status.agent,
-          status
-        ])
+      : (
+          await removeManagedAgentHooks({
+            agents: registryAgents,
+            launchSettings: host.launchSettings
+          })
+        ).map((status) => [status.agent, status])
   )
   const claude = statuses.get('claude')
   if (claude && registryOutcome(claude).state === 'removed') {

@@ -1,8 +1,9 @@
 import { JournalSqlBackgroundMaintenance } from './journal-sql-background-maintenance'
 import { JournalLegacyRetirement } from './journal-legacy-retirement'
+import { getLegacyJournalRetirementRelay } from './journal-legacy-retirement-relay'
 import type { JournalSqlOwner } from './journal-sql-owner'
 import type { JournalSqlReaderPool } from './journal-sql-reader-pool'
-import type { JournalSqlConversions } from './journal-sql-conversions'
+import type { JournalBackgroundConversions } from './journal-sql-conversions'
 import type { JournalSqlActivity } from './journal-sql-activity'
 
 /**
@@ -10,9 +11,9 @@ import type { JournalSqlActivity } from './journal-sql-activity'
  * (`legacySource` is its state directory) between units, at the same idle boundary and pacing.
  */
 export function createJournalSqlMaintenance(
-  writer: Pick<JournalSqlOwner, 'maintain'>,
+  writer: Pick<JournalSqlOwner, 'maintain' | 'onStoredOutputWrites' | 'startDeferredIndexes'>,
   readers: JournalSqlReaderPool,
-  conversions: Pick<JournalSqlConversions, 'ensure' | 'compareLegacyChats'>,
+  conversions: JournalBackgroundConversions,
   activity: JournalSqlActivity,
   options: {
     onMaintenanceError: (error: unknown, sessionId?: string) => void
@@ -26,8 +27,13 @@ export function createJournalSqlMaintenance(
     conversions,
     activity,
     options.onMaintenanceError,
-    options.onMaintenanceTick
+    () => {
+      getLegacyJournalRetirementRelay()?.refreshClaimLease()
+      options.onMaintenanceTick?.()
+    }
   )
+  // Writes turned back on: the saved-output pass resumes from its cursor.
+  writer.onStoredOutputWrites = (enabled) => enabled && maintenance.storedOutput.resume()
   if (legacySource !== null) {
     const retirement = new JournalLegacyRetirement(
       legacySource,
@@ -43,6 +49,13 @@ export function createJournalSqlMaintenance(
     )
     maintenance.stopped.signal.addEventListener('abort', () => retirement.stop(), { once: true })
     maintenance.legacy = retirement
+    const start = maintenance.start.bind(maintenance)
+    maintenance.start = () => {
+      if (!maintenance.stopped.signal.aborted) {
+        writer.startDeferredIndexes()
+      }
+      return start()
+    }
   }
   return maintenance
 }

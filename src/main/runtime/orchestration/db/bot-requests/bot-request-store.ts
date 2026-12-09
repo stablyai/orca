@@ -18,6 +18,8 @@ CREATE TABLE IF NOT EXISTS bot_requests (
   created_at  TEXT NOT NULL DEFAULT (datetime('now')),
   send_key    TEXT
 );
+CREATE INDEX IF NOT EXISTS idx_bot_requests_pair
+  ON bot_requests(from_bot_id, to_bot_id, created_at);
 `
 
 export type BotRequestRow = {
@@ -56,16 +58,31 @@ export function admitBotRequest(
     depth: number
     record: string
     message: MessageInsert
+    /** Commits with the stored request, before anyone is woken for it. */
+    onAdmitted?: () => void
   }
 ): BotRequestAdmission {
-  this.db.exec(`SAVEPOINT ${SAVEPOINT}`)
-  try {
+  return withinAdmission(this, () => {
     const admission = admitWithin(this, input)
-    this.db.exec(`RELEASE ${SAVEPOINT}`)
+    if (admission.kind === 'sent') {
+      input.onAdmitted?.()
+    }
     return admission
+  })
+}
+
+function withinAdmission<T>(db: OrchestrationDb, write: () => T): T {
+  db.db.exec(`SAVEPOINT ${SAVEPOINT}`)
+  try {
+    const result = write()
+    db.db.exec(`RELEASE ${SAVEPOINT}`)
+    return result
   } catch (error) {
-    this.db.exec(`ROLLBACK TO ${SAVEPOINT}`)
-    this.db.exec(`RELEASE ${SAVEPOINT}`)
+    // An I/O error can end the whole transaction first; rolling back then would hide it.
+    if (db.db.isTransaction) {
+      db.db.exec(`ROLLBACK TO ${SAVEPOINT}`)
+      db.db.exec(`RELEASE ${SAVEPOINT}`)
+    }
     throw error
   }
 }
@@ -108,7 +125,10 @@ function admitWithin(
   return { kind: 'sent', message }
 }
 
-type BotRequestReservation = Omit<Parameters<typeof admitBotRequest>[0], 'message'> & {
+type BotRequestReservation = Omit<
+  Parameters<typeof admitBotRequest>[0],
+  'message' | 'onAdmitted'
+> & {
   messageId: string
 }
 
@@ -129,15 +149,20 @@ export function reserveBotRequest(
   return { kind: 'reserved' }
 }
 
-/** Stores the mail of a reserved request under the id it was reserved with. */
+/** Stores the mail of a reserved request under the id it was reserved with; `onAdmitted` commits with it. */
 export function admitReservedBotRequest(
   this: OrchestrationDb,
-  message: MessageInsert & { id: string }
+  message: MessageInsert & { id: string },
+  onAdmitted?: () => void
 ): MessageRow {
   if (!this.getBotRequest(message.id)) {
     throw new Error(`bot request ${message.id} is not reserved`)
   }
-  return this.insertMessage(message)
+  return withinAdmission(this, () => {
+    const stored = this.insertMessage(message)
+    onAdmitted?.()
+    return stored
+  })
 }
 
 /** Gives back a reserved place whose mail was never stored. */
@@ -178,6 +203,45 @@ export function getBotRequest(this: OrchestrationDb, messageId: string): BotRequ
     | undefined
 }
 
+/** Prunes settled/dropped bot requests and outcomes involving a deleted bot; unsettled ones stay. */
+export function pruneSettledBotRequests(this: OrchestrationDb, botId: string): number {
+  return withinAdmission(this, () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bot_requests schema pins message_id as TEXT.
+    const rows = this.db
+      .prepare(
+        `SELECT r.message_id
+           FROM bot_requests r
+           JOIN bot_request_outcomes o ON o.message_id = r.message_id
+          WHERE r.to_bot_id = ?
+            AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = r.message_id AND m.read = 0)
+            AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.thread_id = r.message_id AND m.read = 0)
+         UNION
+         SELECT r.message_id
+           FROM bot_requests r
+           JOIN bot_request_outcomes o ON o.message_id = r.message_id
+          WHERE r.from_bot_id = ?
+            AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = r.message_id AND m.read = 0)
+            AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.thread_id = r.message_id AND m.read = 0)`
+      )
+      .all(botId, botId) as { message_id: string }[]
+    if (rows.length === 0) {
+      return 0
+    }
+    const idsJson = JSON.stringify(rows.map((row) => row.message_id))
+    const deleted = Number(
+      this.db
+        .prepare('DELETE FROM bot_requests WHERE message_id IN (SELECT value FROM json_each(?))')
+        .run(idsJson).changes
+    )
+    this.db
+      .prepare(
+        'DELETE FROM bot_request_outcomes WHERE message_id IN (SELECT value FROM json_each(?))'
+      )
+      .run(idsJson)
+    return deleted
+  })
+}
+
 export type BotRequestStoreMethods = {
   admitBotRequest: typeof admitBotRequest
   reserveBotRequest: typeof reserveBotRequest
@@ -185,6 +249,7 @@ export type BotRequestStoreMethods = {
   releaseBotRequest: typeof releaseBotRequest
   botRequestBlocked: typeof botRequestBlocked
   getBotRequest: typeof getBotRequest
+  pruneSettledBotRequests: typeof pruneSettledBotRequests
 }
 
 export function attachBotRequestStore(ctor: { prototype: object }): void {
@@ -194,6 +259,7 @@ export function attachBotRequestStore(ctor: { prototype: object }): void {
     admitReservedBotRequest,
     releaseBotRequest,
     botRequestBlocked,
-    getBotRequest
+    getBotRequest,
+    pruneSettledBotRequests
   })
 }

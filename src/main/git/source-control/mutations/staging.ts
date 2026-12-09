@@ -17,6 +17,8 @@ import {
   type GitStageWorktreeScopeReceipt
 } from '../../../../shared/git/paths/git-stage-worktree-scope'
 import { findExistingWorktreeSymlinkPaths } from '../../worktrees/content-paths/worktree-symlink-detection'
+import { checkIgnoredPaths } from '../ignores/check-ignored-paths'
+import { withoutPathsInsideSubmodules } from '../submodules/submodule-paths'
 import { redoWriteForDriveCheckoutSuspects } from '../drive-checkout/drive-checkout-suspect-writes'
 import { runWithGitWorktreeOperationLock } from '../../../../shared/git/worktrees/git-worktree-operation-lock'
 import { trackGitOperationWriters } from '../../command-runner/git-writer-lifetime'
@@ -71,10 +73,8 @@ export function resolveConflict(
       if (!entry) {
         throw new Error(`${filePath} is no longer in conflict. Refresh to see its current state.`)
       }
-      // The UI's own rule on the live conflict (no git rm for a both-modified file), plus a present file to keep:
-      // the shared status ignores worktree presence for both-modified/added, where git add would stage a deletion.
-      const keepsMissingFile = resolution !== 'keep_deletion' && record?.split(' ')[6] === '000000'
-      if (!getConflictResolutions(entry).includes(resolution) || keepsMissingFile) {
+      // The UI's own rule on the live conflict: a file missing from disk only offers keep_deletion.
+      if (!getConflictResolutions(entry).includes(resolution)) {
         throw new Error(
           `${filePath} has changed since this list loaded. Refresh to see its current state.`
         )
@@ -148,13 +148,20 @@ export async function stageWorktreeChanges(
   invalidateGitReadCaches()
   try {
     const gitOptions = gitOptionsForWorktree(worktreePath, options)
-    // Directory-only ignore rules do not hide shared symlinks; exclude them from add --all.
-    const excludedUntrackedPaths =
+    // Exclude unignored shared links from add --all; excluding an ignored path makes add exit 1.
+    // A link inside a submodule is the submodule's to stage, and Git rejects it as a pathspec here.
+    const sharedLinks =
       scope === 'all' && options.sharedLinkPaths && options.sharedLinkPaths.length > 0
-        ? await findExistingWorktreeSymlinkPaths(worktreePath, options.sharedLinkPaths, {
-            wslDistro: options.wslDistro
-          })
+        ? await withoutPathsInsideSubmodules(
+            worktreePath,
+            await findExistingWorktreeSymlinkPaths(worktreePath, options.sharedLinkPaths, {
+              wslDistro: options.wslDistro
+            }),
+            options
+          )
         : []
+    const ignoredLinks = new Set(await checkIgnoredPaths(worktreePath, sharedLinks, options))
+    const excludedUntrackedPaths = sharedLinks.filter((link) => !ignoredLinks.has(link))
     const receipt = await stageGitWorktreeScope(
       scope,
       (args, stdin) =>

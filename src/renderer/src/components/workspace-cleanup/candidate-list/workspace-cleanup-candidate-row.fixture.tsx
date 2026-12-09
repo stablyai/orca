@@ -1,3 +1,4 @@
+import { getWorkspaceCleanupGroup } from '../../../../../shared/workspace-cleanup/workspace-cleanup-groups'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { REPO_COLORS } from '../../../../../shared/repository/appearance/repo-badge-color'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -46,7 +47,6 @@ type Scenario = {
   status?: string | null
   deletionPhase?: WorkspaceCleanupDeletionPhase
   failure?: Omit<WorkspaceCleanupFailure, 'worktreeId' | 'displayName'>
-  gitPending?: boolean
   selected?: boolean
   expanded?: boolean
 }
@@ -75,17 +75,11 @@ function ws(
   }
 }
 
-function Rows({
-  scenarios,
-  showHostLabel = false
-}: {
-  scenarios: Scenario[]
-  showHostLabel?: boolean
-}): React.JSX.Element {
+function Rows({ scenarios }: { scenarios: Scenario[] }): React.JSX.Element {
   const noop = (): void => {}
-  const showSizeColumn = scenarios.some((scenario) => scenario.size != null)
+  const hasSize = scenarios.some((scenario) => scenario.size != null)
   return (
-    <div>
+    <div className="overflow-hidden rounded-lg border border-border bg-dialog-surface">
       {scenarios.map((scenario, index) => {
         const { candidate } = scenario
         const identity = `${candidate.executionHostId}:${candidate.connectionId}:${candidate.worktreeId}`
@@ -96,12 +90,12 @@ function Rows({
             candidate={candidate}
             reviewInfo={{ ...NO_REVIEW, ...scenario.review }}
             repo={REPOS[candidate.repoName] ?? null}
-            showHostLabel={showHostLabel}
-            showSizeColumn={showSizeColumn}
+            group={getWorkspaceCleanupGroup(candidate)}
             expanded={scenario.expanded ?? false}
             last={index === scenarios.length - 1}
             lastActivityLabel={scenario.activity}
             sizeLabel={scenario.size ?? null}
+            showSizeColumn={hasSize}
             workspaceStatusLabel={scenario.status ?? null}
             deletionPhase={scenario.deletionPhase}
             removing={scenario.deletionPhase !== undefined}
@@ -114,7 +108,6 @@ function Rows({
                   }
                 : undefined
             }
-            gitEvidencePending={scenario.gitPending}
             selected={scenario.selected ?? false}
             onIgnore={noop}
             onRestore={noop}
@@ -221,14 +214,15 @@ const STATES: Scenario[] = [
     activity: '9d ago',
     failure: { message: 'Workspace is locked by another process.' }
   },
-  { candidate: ws('checking', 'orca', { git: GIT_UNKNOWN }), activity: '2d ago', gitPending: true },
+  { candidate: ws('checking', 'orca', { git: GIT_UNKNOWN }), activity: '2d ago' },
   {
     candidate: ws('mystery', 'orca', {
       executionHostId: undefined,
       blockers: ['git-status-error'],
-      git: GIT_UNKNOWN
+      git: GIT_UNKNOWN,
+      lastActivityAt: 0
     }),
-    activity: 'Never'
+    activity: 'Activity unknown'
   }
 ]
 
@@ -295,12 +289,12 @@ export const singleHost = defineFixture({
 
 export const multiHost = defineFixture({
   width: 880,
-  render: () => <Rows scenarios={MULTI_HOST} showHostLabel />
+  render: () => <Rows scenarios={MULTI_HOST} />
 })
 
 export const states = defineFixture({
   width: 880,
-  render: () => <Rows scenarios={STATES} showHostLabel />
+  render: () => <Rows scenarios={STATES} />
 })
 
 export const variety = defineFixture({
@@ -331,7 +325,7 @@ export const overflow = defineFixture({
 
 export const narrow = defineFixture({
   width: 560,
-  render: () => <Rows scenarios={[...MULTI_HOST.slice(0, 3), OVERFLOW_ROW]} showHostLabel />
+  render: () => <Rows scenarios={[...MULTI_HOST.slice(0, 3), OVERFLOW_ROW]} />
 })
 
 /** Keyboard focus reveals the same row actions hover does. */
@@ -362,4 +356,41 @@ export const ignoredFocused = defineFixture({
   interact: (frame) => {
     frame.querySelector<HTMLElement>('[aria-label^="Stop ignoring"]')?.focus()
   }
+})
+
+/** Option 1 row states: merged PR, unknown activity with expanded detail well, and offline host. */
+export const optionOneRowStates = defineFixture({
+  width: 880,
+  render: () => (
+    <Rows
+      scenarios={[
+        {
+          candidate: ws('cleanup-stale-cache', 'orca', { reasons: ['merged'] }),
+          activity: '4d ago',
+          size: '120 MB',
+          review: { hasReview: true, label: 'PR #812', state: 'merged', provider: 'github' },
+          selected: true
+        },
+        {
+          candidate: ws('mystery-branch', 'orca', {
+            blockers: ['git-status-error'],
+            git: GIT_UNKNOWN,
+            lastActivityAt: 0
+          }),
+          activity: 'Activity unknown',
+          expanded: true
+        },
+        {
+          candidate: ws('spike-remote', 'halibut', {
+            executionHostId: DEVBOX,
+            blockers: ['ssh-disconnected'],
+            git: GIT_UNKNOWN,
+            lastActivityAt: 0
+          }),
+          activity: 'Activity unknown',
+          expanded: true
+        }
+      ]}
+    />
+  )
 })

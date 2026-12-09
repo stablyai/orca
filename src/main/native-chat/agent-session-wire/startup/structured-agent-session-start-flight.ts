@@ -10,12 +10,18 @@ import type { StructuredAgentSessionEndedEvent } from '../providers/structured-a
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionResumeOutcome } from './structured-agent-session-agent-start'
+import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+
+/** A child the start published, with the account home it launched under when its adapter told. */
+export type StructuredAgentSessionStartFlightChild = StructuredAgentSessionProviderChildIdentity & {
+  accountHome?: AgentSessionAccountHome
+}
 
 export type StructuredAgentSessionStartFlight = {
   readonly abort: () => void
   readonly attemptId: string
   signal?: AbortSignal
-  children?: StructuredAgentSessionProviderChildIdentity[]
+  children?: StructuredAgentSessionStartFlightChild[]
   /** Settles once the logical start is ready, refused, or aborted. */
   readonly outcome: Promise<StructuredAgentSessionResumeOutcome>
 }
@@ -25,6 +31,33 @@ export class StructuredAgentSessionStartFlights {
   private readonly flying = new Map<string, StructuredAgentSessionStartFlight>()
   /** Buffer exits before child publication. */
   private readonly exits = new Map<string, StructuredAgentSessionEndedEvent[]>()
+  /** Attempts still unwinding: a decided start's provider work may still be acquiring. */
+  private readonly attempts = new Map<string, Set<Promise<unknown>>>()
+
+  trackAttempt(sessionId: string, attempt: Promise<unknown>): void {
+    const live = this.attempts.get(sessionId) ?? new Set()
+    live.add(attempt)
+    this.attempts.set(sessionId, live)
+    const done = (): void => {
+      live.delete(attempt)
+      if (live.size === 0 && this.attempts.get(sessionId) === live) {
+        this.attempts.delete(sessionId)
+      }
+    }
+    void attempt.then(done, done)
+  }
+
+  /** An attempt, though perhaps already decided, has not finished its provider work. */
+  attempting(sessionId: string): boolean {
+    return (this.attempts.get(sessionId)?.size ?? 0) > 0
+  }
+
+  /** Settles once every attempt for the session, including its acquisition cleanup, has ended. */
+  async attemptsEnded(sessionId: string): Promise<void> {
+    while (this.attempts.get(sessionId)?.size) {
+      await Promise.allSettled(this.attempts.get(sessionId)!)
+    }
+  }
 
   get(sessionId: string): StructuredAgentSessionStartFlight | undefined {
     return this.flying.get(sessionId)
@@ -32,6 +65,15 @@ export class StructuredAgentSessionStartFlights {
 
   has(sessionId: string): boolean {
     return this.flying.has(sessionId)
+  }
+
+  startingSessionIds(): string[] {
+    return [...this.flying.keys()]
+  }
+
+  /** Distinct sessions among `loaded` and those still starting, which have no indexed child yet. */
+  countWith(loaded: readonly string[]): number {
+    return new Set([...loaded, ...this.flying.keys()]).size
   }
 
   isCurrent(sessionId: string, attemptId: string): boolean {
@@ -43,10 +85,11 @@ export class StructuredAgentSessionStartFlights {
     this.workChanged?.(sessionId)
   }
 
-  published(sessionId: string, child: StructuredAgentSessionProviderChildIdentity): void {
+  published(sessionId: string, child: StructuredAgentSessionStartFlightChild): void {
     const flight = this.get(sessionId)
     if (flight && !this.ownsChild(sessionId, child)) {
-      ;(flight.children ??= []).push({ generation: child.generation, fence: child.fence })
+      const { generation, fence, accountHome } = child
+      ;(flight.children ??= []).push({ generation, fence, ...(accountHome ? { accountHome } : {}) })
     }
   }
 

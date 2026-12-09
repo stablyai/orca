@@ -17,7 +17,7 @@ const CURSOR_SESSION_HISTORY: StructuredAgentSessionHistory = {
 
 // The config folder holds Cursor's allowlist and sessions; its login lives elsewhere per platform.
 function cursorConfigDirectory(homePath: string, env: NodeJS.ProcessEnv): string {
-  const xdg = (env.XDG_CONFIG_HOME ?? process.env.XDG_CONFIG_HOME)?.trim()
+  const xdg = env.XDG_CONFIG_HOME?.trim()
   return xdg ? join(xdg, 'cursor') : join(homePath, '.cursor')
 }
 
@@ -41,6 +41,7 @@ export const CURSOR_LAUNCH_SPEC: AcpLaunchSpec = {
     listingNamesConfiguredModel: false
   },
   instructions: deliverCursorInstructions,
+  instructionsInWorkspace: true,
   transcriptImport: null,
   sessionHistory: CURSOR_SESSION_HISTORY,
   // No session/close or delete: a naming task's session would stay in the user's Cursor history.

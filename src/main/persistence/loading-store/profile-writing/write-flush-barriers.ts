@@ -1,4 +1,5 @@
 import {
+  drainGithubCacheWrites,
   persistGithubCache,
   suspendGithubCachePersistence
 } from '../github-cache/github-cache-persistence'
@@ -51,6 +52,15 @@ export class WriteFlushBarrierOperations {
   }
 
   flush(): void {
+    this.flushImmediate(false)
+  }
+
+  /** Immediate flush for callers that already marked every dirty domain through store writers. */
+  flushTracked(): void {
+    this.flushImmediate(true)
+  }
+
+  private flushImmediate(trackedOnly: boolean): void {
     const { runtime, writes } = this[writeFlushBarrierOperationsContext]
     runtime.automationListProjectionCache = null
     if (runtime.quitFlushStarted || runtime.profileMaintenancePending) {
@@ -58,8 +68,8 @@ export class WriteFlushBarrierOperations {
     }
     if (runtime.profileStateAuthority?.asynchronous) {
       runtime.writeGeneration++
-      void flushCurrentStateAsync(this, { drainToStableGeneration: false }).catch((error) =>
-        console.error('[persistence] Failed to flush state:', error)
+      void flushCurrentStateAsync(this, { drainToStableGeneration: false, trackedOnly }).catch(
+        (error) => console.error('[persistence] Failed to flush state:', error)
       )
       return
     }
@@ -111,6 +121,8 @@ export class WriteFlushBarrierOperations {
       .finally(async () => {
         // A rejected drain skips the final save, which would otherwise close the cache handle.
         suspendGithubCachePersistence(runtime)
+        // The off-main save's connection must close before the profile can be moved.
+        await drainGithubCacheWrites(runtime)
         if (runtime.profileStateAuthority?.asynchronous) {
           runtime.writesFrozen = true
           await runtime.profileStateAuthority.close()
@@ -137,6 +149,7 @@ export class WriteFlushBarrierOperations {
       signal: options.signal,
       drainToStableGeneration: options.drainToStableGeneration,
       fullCheckpoint: options.fullCheckpoint,
+      trackedOnly: options.trackedOnly,
       requireInitialGenerationDurable: true
     })
   }
@@ -149,13 +162,15 @@ export async function flushCurrentStateAsync(
     signal,
     drainToStableGeneration = true,
     requireInitialGenerationDurable = false,
-    fullCheckpoint = final
+    fullCheckpoint = final,
+    trackedOnly = false
   }: {
     final?: boolean
     signal?: AbortSignal
     drainToStableGeneration?: boolean
     requireInitialGenerationDurable?: boolean
     fullCheckpoint?: boolean
+    trackedOnly?: boolean
   }
 ): Promise<void> {
   const { runtime, writes } = owner[writeFlushBarrierOperationsContext]
@@ -176,13 +191,17 @@ export async function flushCurrentStateAsync(
       try {
         await enqueueWrite(writes, {
           fullCheckpoint,
+          skipIfClean: trackedOnly && !fullCheckpoint,
           signal
         })
       } finally {
         await (final
           ? runtime.activeViewPreference.flushAsync()
           : runtime.activeViewPreference.flushPendingAsync(signal))
-        // Quit and explicit barriers save the cache now; best-effort flushes may wait.
+        // Quit and explicit barriers save the cache now, after any off-main save; others may wait.
+        if (final || requireInitialGenerationDurable) {
+          await drainGithubCacheWrites(runtime)
+        }
         persistGithubCache(
           runtime,
           final || requireInitialGenerationDurable ? 'barrier' : 'routine'

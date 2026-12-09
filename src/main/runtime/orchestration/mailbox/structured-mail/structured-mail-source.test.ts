@@ -1,334 +1,378 @@
+import { afterEach, describe, expect, it } from 'vitest'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
-import '../../db/attempt-outcome-projection'
-import { expect, it } from 'vitest'
-import { readAgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import { structuredMailMessage, structuredMailSource } from './structured-mail-source'
-import { settleStructuredMailAttempt } from './structured-mail-custody'
-import { AgentSessionAttachmentStore } from '../../../../native-chat/agent-session-attachments/agent-session-attachment-store'
-import { setAgentSessionAttachmentStore } from '../../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
+import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import {
+  structuredMailBatchSource,
+  structuredMailMessage,
+  structuredMailSource
+} from './structured-mail-source'
+import { AGENT_STATUS_RULE } from '../../../../../shared/orchestration/mailbox/agent-status-rule'
+import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
+import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
+import type { ChatMailPlace } from '../../../../../shared/connectors/external-conversation-link'
 import { isConversationReport } from '../../../../external-conversations/external-conversation-turn-opener'
+import type { DispatchStatus, MessageRow } from '../../db/orchestration-records'
 
-it("calls a federated worker of the Run its worker, and an unrelated chat's Run mail unknown", () => {
-  const db = new OrchestrationDb(':memory:')
-  try {
+describe('structured mail conversation routing', () => {
+  let db: OrchestrationDb
+  afterEach(() => db?.close())
+
+  function deliveredAfter(status: DispatchStatus, turnSource?: 'connector') {
+    db = new OrchestrationDb(':memory:')
     const run = db.createRun({
-      objective: 'thread',
-      coordinatorHandle: 'term_coord',
+      objective: 'thread work',
+      coordinatorHandle: 'term_coordinator',
       coordinatorPaneKey: null
     })
-    const remote = db.createDispatchContext({
-      taskId: db.createTask({ runId: run.id, spec: 'remote' }).id,
-      assigneeHandle: 'term_remote',
-      creator: { kind: 'terminal', handle: 'term_coord' },
-      maxDepth: 8
+    const task = db.createTask({ runId: run.id, spec: 'work' })
+    const dispatch = db.createDispatchContext({
+      taskId: task.id,
+      assigneeHandle: 'term_worker',
+      creator: {
+        kind: 'terminal',
+        handle: 'term_coordinator',
+        ...(turnSource ? { turnSource } : {})
+      },
+      maxDepth: Number.MAX_SAFE_INTEGER
     })
-    db.db
-      .prepare(
-        `INSERT INTO federated_dispatches (dispatch_id, environment_id, environment_name, peer_fingerprint)
-         VALUES (?, 'env-1', 'Server', 'fp')`
-      )
-      .run(remote.id)
-    const toRun = (from: string) =>
-      structuredMailSource({
-        db,
-        mailboxHandle: `run:${run.id}`,
-        dispatchId: null,
-        senderSnapshot: () => ({ name: 'Sender', agent: null }),
-        batch: [
-          {
-            id: 'm',
-            from_handle: from,
-            run_id: run.id,
-            type: 'handoff',
-            payload: null,
-            created_at: '2026-01-01T00:00:00.000Z'
-          }
-        ]
-      }).senders[0]!.relation
-    expect(toRun(`dispatch:${remote.id}`)).toBe('worker')
-    expect(toRun('orca_session_id:22222222-2222-4222-8222-222222222222')).toBeUndefined()
-  } finally {
-    db.close()
+    const message = db.insertMessage({
+      runId: run.id,
+      from: 'term_worker',
+      to: `run:${run.id}`,
+      subject: 'Usage limit',
+      type: 'escalation',
+      senderDispatchId: dispatch.id
+    })
+    // Delivery can be held past settlement, so the Dispatch's state at delivery is arbitrary.
+    db.db.prepare('UPDATE dispatch_contexts SET status = ? WHERE id = ?').run(status, dispatch.id)
+    const from = structuredMailSource({
+      db,
+      mailboxHandle: `run:${run.id}`,
+      dispatchId: null,
+      batch: [message],
+      senderSnapshot: () => ({ name: 'worker', agent: null })
+    })
+    return isConversationReport({ kind: 'message', role: 'user', blocks: [], from })
   }
-})
 
-it("marks a worker's mail for the conversation only when a connector-woken turn started it", () => {
-  const db = new OrchestrationDb(':memory:')
-  try {
-    const run = db.createRun({
-      objective: 'threads',
-      coordinatorHandle: 'term_coord',
-      coordinatorPaneKey: null
-    })
-    const assign = (handle: string, turnSource?: 'connector') =>
-      db.createDispatchContext({
-        taskId: db.createTask({ runId: run.id, spec: handle }).id,
-        assigneeHandle: handle,
-        creator: { kind: 'terminal', handle: 'term_coord', ...(turnSource ? { turnSource } : {}) },
-        maxDepth: 8
-      })
-    assign('term_asked', 'connector')
-    assign('term_typed')
-    const mail = (address: string) =>
-      structuredMailSource({
-        db,
-        mailboxHandle: 'term_coord',
-        dispatchId: null,
-        senderSnapshot: () => ({ name: 'Sender', agent: null }),
-        batch: [
-          {
-            id: 'm1',
-            from_handle: address,
-            run_id: run.id,
-            type: 'status',
-            payload: null,
-            created_at: '2026-01-01T00:00:00.000Z'
-          }
-        ]
-      })
-    const reloaded = (address: string) =>
-      readAgentMessageSource(JSON.parse(JSON.stringify(mail(address))))!.senders[0]
+  const statuses: DispatchStatus[] = [
+    'pending',
+    'dispatched',
+    'completed',
+    'failed',
+    'circuit_broken'
+  ]
 
-    expect(reloaded('term_asked')).toMatchObject({ relation: 'worker', toConversation: true })
-    expect(reloaded('term_typed')).toMatchObject({ relation: 'worker' })
-    expect(reloaded('term_typed')).not.toHaveProperty('toConversation')
-  } finally {
-    db.close()
-  }
-})
-
-it("tells a thread chat its answer lands there only on its thread's workers' reports", () => {
-  const db = new OrchestrationDb(':memory:')
-  try {
-    const run = db.createRun({
-      objective: 'threads',
-      coordinatorHandle: 'term_coord',
-      coordinatorPaneKey: null
-    })
-    const assign = (handle: string, turnSource?: 'connector') =>
-      db.createDispatchContext({
-        taskId: db.createTask({ runId: run.id, spec: handle }).id,
-        assigneeHandle: handle,
-        creator: { kind: 'terminal', handle: 'term_coord', ...(turnSource ? { turnSource } : {}) },
-        maxDepth: 8
-      })
-    assign('term_asked', 'connector')
-    assign('term_typed')
-    const text = (from: string) => {
-      const { body } = structuredMailMessage({
-        db,
-        mailboxHandle: `run:${run.id}`,
-        dispatchId: null,
-        message: db.insertMessage({
-          runId: run.id,
-          from,
-          to: `run:${run.id}`,
-          subject: 'Done',
-          type: 'status'
-        }),
-        cliCommand: 'orca',
-        senderSnapshot: () => ({ name: 'Sender', agent: null }),
-        followUp: undefined,
-        // As the runtime decides it (chatMailPlace).
-        conversationPlace: (source) => ({
-          place: 'the Slack thread in #eng',
-          answersThere: isConversationReport({
-            kind: 'message',
-            role: 'user',
-            blocks: [],
-            from: source
-          })
-        })
-      })
-      return body.blocks.map((block) => ('text' in block ? block.text : '')).join('')
+  it.each(statuses)(
+    'routes mail from a connector-started Dispatch to its thread when %s',
+    (status) => {
+      expect(deliveredAfter(status, 'connector')).toBe(true)
     }
+  )
 
-    expect(text('term_asked')).toContain(
-      '[Orca: your final message and `orca bot reply` (with any files) go to the Slack thread in #eng.]'
-    )
-    // A worker an Orca-raised turn started, or another bot, has no thread origin: it stays in Orca.
-    const stays =
-      '[Orca: this mail did not come from the Slack thread in #eng, so your final message stays in Orca.]'
-    expect(text('term_typed')).toContain(stays)
-    expect(text('term_peer')).toContain(stays)
-  } finally {
-    db.close()
-  }
+  it('keeps mail from an Orca-started Dispatch in Orca', () => {
+    expect(deliveredAfter('failed')).toBe(false)
+  })
 })
 
-it("sends another bot's answer to a thread ask back to that thread, and only to the chat that asked", () => {
+it("sends the owner's answer to an item question a thread asked back to that thread, and only Orca's item mail", () => {
   const db = new OrchestrationDb(':memory:')
   const asker = 'orca_session_id:11111111-1111-4111-8111-111111111111'
-  const reviewer = 'orca_session_id:22222222-2222-4222-8222-222222222222'
+  const other = 'orca_session_id:22222222-2222-4222-8222-222222222222'
   try {
-    const run = db.createRun({
-      objective: 'ask',
-      coordinatorHandle: 'term_coord',
-      coordinatorPaneKey: null
-    })
-    const ask = (askedInConversation?: string) => {
-      const admitted = db.admitBotRequest({
-        rootKey: `root-${askedInConversation ?? 'orca'}`,
-        fromBotId: 'ranger',
-        toBotId: 'reviewer',
-        purpose: 'question',
-        depth: 1,
-        record: JSON.stringify({
-          purpose: 'question',
+    const answersThere = (
+      from: string,
+      askedInConversation: string | undefined,
+      sessionId = asker
+    ) => {
+      const message = db.insertMessage({
+        from,
+        ...(from === 'orca:items' ? { orcaAuthored: 'item-mail' as const } : {}),
+        to: sessionId,
+        subject: 'Item #4 answered',
+        type: 'status',
+        payload: JSON.stringify({
+          botItems: [],
           ...(askedInConversation ? { askedInConversation } : {})
-        }),
-        message: {
-          runId: run.id,
-          from: asker,
-          to: reviewer,
-          subject: 'review this?',
-          type: 'question'
-        }
-      })
-      return admitted.kind === 'sent' ? admitted.message.id : ''
-    }
-    const note = (mail: { threadId?: string; payload?: string }, sessionId = asker): string => {
-      const { body } = structuredMailMessage({
-        db,
-        mailboxHandle: asker,
-        dispatchId: null,
-        message: db.insertMessage({
-          runId: run.id,
-          from: reviewer,
-          to: asker,
-          subject: 'Re: review this?',
-          ...mail
-        }),
-        cliCommand: 'orca',
-        senderSnapshot: () => ({ name: 'Reviewer', agent: null }),
-        followUp: undefined,
-        sessionId,
-        conversationPlace: (source) => ({
-          place: 'the Slack thread in #eng',
-          answersThere: isConversationReport({
-            kind: 'message',
-            role: 'user',
-            blocks: [],
-            from: source
-          })
         })
       })
-      return body.blocks.map((block) => ('text' in block ? block.text : '')).join('')
-    }
-    const there = 'go to the Slack thread in #eng.]'
-    const stays = 'so your final message stays in Orca.]'
-
-    const inThread = ask(asker)
-    const answer = {
-      threadId: inThread,
-      payload: JSON.stringify({ requestId: inThread, botAnswer: {} })
-    }
-    expect(note(answer)).toContain(there)
-    // The notice that no answer came finishes the ask too.
-    expect(note({ threadId: inThread })).toContain(there)
-    // Only the chat that asked: the same thread read by another chat is not its ask.
-    expect(note(answer, reviewer)).toContain(stays)
-    // An ask sent from a turn Orca raised, and mail no ask began, stay in Orca.
-    expect(note({ threadId: ask() })).toContain(stays)
-    expect(note({})).toContain(stays)
-  } finally {
-    db.close()
-  }
-})
-
-it("gives a chat the images of item mail and of a bot request about an item as image blocks, and only Orca's payloads", () => {
-  const root = '/srv/orca/agent-session-attachments'
-  const shot = `${root}/0b6f8a52-4a3e-4c4e-9a59-1d5d1f2b8c01/shot.png`
-  setAgentSessionAttachmentStore(new AgentSessionAttachmentStore(root, { hasSession: () => true }))
-  const db = new OrchestrationDb(':memory:')
-  try {
-    const run = db.createRun({
-      objective: 'items',
-      coordinatorHandle: 'term_bot',
-      coordinatorPaneKey: null
-    })
-    const blocks = (from: string, images: string[], kind = 'botItems') =>
-      structuredMailMessage({
+      const source = structuredMailSource({
         db,
-        mailboxHandle: 'term_bot',
+        mailboxHandle: sessionId,
         dispatchId: null,
-        message: db.insertMessage({
-          runId: run.id,
-          from,
-          to: 'term_bot',
-          subject: 'Your owner commented',
-          type: 'status',
-          payload: JSON.stringify({ [kind]: kind === 'botItems' ? [] : {}, images })
-        }),
-        cliCommand: 'orca',
-        senderSnapshot: () => ({ name: 'Sender', agent: null }),
-        followUp: undefined
-      }).body.blocks.filter((block) => block.type === 'image-ref')
+        batch: [message],
+        senderSnapshot: () => ({ name: 'Items', agent: null }),
+        sessionId
+      })
+      return isConversationReport({ kind: 'message', role: 'user', blocks: [], from: source })
+    }
 
-    expect(blocks('orca:items', [shot, '/etc/passwd.png', '/tmp/x.txt'])).toEqual([
-      { type: 'image-ref', path: shot }
-    ])
-    expect(blocks('term_worker', [shot])).toEqual([])
-    expect(blocks('term_worker', [shot], 'botRequest')).toEqual([{ type: 'image-ref', path: shot }])
-    expect(blocks('term_worker', [shot], 'task')).toEqual([])
+    expect(answersThere('orca:items', asker)).toBe(true)
+    // Another chat reading it, item mail no thread asked, and anyone else's payload stay in Orca.
+    expect(answersThere('orca:items', asker, other)).toBe(false)
+    expect(answersThere('orca:items', undefined)).toBe(false)
+    expect(answersThere(other, asker)).toBe(false)
   } finally {
     db.close()
-    setAgentSessionAttachmentStore(null)
   }
 })
 
-it('reads accepted item mail sent whole with its images, and not once an image went missing', () => {
-  const root = '/srv/orca/agent-session-attachments'
-  const shot = `${root}/0b6f8a52-4a3e-4c4e-9a59-1d5d1f2b8c01/shot.png`
-  setAgentSessionAttachmentStore(new AgentSessionAttachmentStore(root, { hasSession: () => true }))
-  const db = new OrchestrationDb(':memory:')
-  try {
-    const settle = (id: string, sentBlocks: number) => {
-      const message = db.insertMessage({
-        id,
-        from: 'orca:items',
-        to: 'term_bot',
-        subject: 'Your owner commented',
-        body: 'see the screenshot',
+it.each([
+  ['answer first', true],
+  ['other first', false]
+])(
+  'everyMemberSource preserves message-specific historicalAnswerSender identity (%s)',
+  (_label, answerFirst) => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const coordSession = testOrcaSessionId('11111111-1111-4111-8111-111111111111')
+      const run = db.createRun({
+        objective: 'historical answer',
+        coordinatorHandle: `orca_session_id:${coordSession}`,
+        coordinatorPaneKey: null,
+        coordinatorOrcaSessionId: coordSession
+      })
+      const task = db.createTask({ runId: run.id, spec: 'work' })
+      const dispatch = db.createDispatchContext({
+        taskId: task.id,
+        assigneeHandle: 'term_worker',
+        creator: { kind: 'terminal', handle: `orca_session_id:${coordSession}` },
+        maxDepth: Number.MAX_SAFE_INTEGER
+      })
+      const { question } = db.createQuestion({
+        runId: run.id,
+        dispatchId: dispatch.id,
+        askerHandle: 'term_worker',
+        question: 'which?'
+      })
+      const threadId = question.message_id
+      const { message: answerMsg } = db.answerQuestion({
+        messageId: threadId,
+        runId: run.id,
+        body: 'option A',
+        consumerGeneration: run.consumer_generation
+      })
+      const mailbox = `dispatch:${dispatch.id}`
+      const otherMsg = db.insertMessage({
+        runId: run.id,
+        from: `run:${run.id}`,
+        to: mailbox,
+        subject: 'note',
         type: 'status',
-        payload: JSON.stringify({ botItems: [], images: [shot] })
+        threadId
       })
-      const attempt = {
-        mailbox_handle: 'term_bot',
-        message_id: message.id,
-        session_id: 'session-1',
-        operation_id: `op-${id}`,
-        minted_at_ms: 100
-      }
-      expect(db.reserveStructuredMailSend(attempt)).toBe(true)
-      const { body } = structuredMailMessage({
-        db,
-        mailboxHandle: 'term_bot',
-        dispatchId: null,
-        message,
-        cliCommand: 'orca',
-        senderSnapshot: () => ({ name: null, agent: null }),
-        followUp: undefined
-      })
-      expect(body.blocks.map((block) => block.type)).toEqual(['text', 'image-ref'])
-      const sent = { ...body, blocks: body.blocks.slice(0, sentBlocks) }
-      const observation = { epoch: 'e', state: { kind: 'accepted' as const }, body: sent }
-      settleStructuredMailAttempt(
-        db,
-        attempt,
-        { ...observation, withdrawal: 'unknown' },
-        () => 'owed'
-      )
-      return db.getMessageById(message.id)?.read
-    }
+      // Both messages predate run.updated_at and share identical timestamps and thread_id.
+      const earlier = '2020-01-01 00:00:00'
+      const later = '2099-01-01 00:00:00'
+      db.db
+        .prepare('UPDATE messages SET created_at = ? WHERE id IN (?, ?)')
+        .run(earlier, answerMsg.id, otherMsg.id)
+      db.db.prepare('UPDATE runs SET updated_at = ? WHERE id = ?').run(later, run.id)
 
-    expect(settle('msg_item_whole', 2)).toBe(1)
-    expect(settle('msg_item_cut', 1)).toBe(0)
-  } finally {
-    db.close()
-    setAgentSessionAttachmentStore(null)
+      const a = db.getMessageById(answerMsg.id)!
+      const b = db.getMessageById(otherMsg.id)!
+      const ordered = answerFirst ? [a, b] : [b, a]
+      const baseInput = {
+        db,
+        mailboxHandle: mailbox,
+        dispatchId: dispatch.id,
+        senderSnapshot: () => ({ name: 'coord', agent: null })
+      }
+      const memberSources: ReturnType<typeof structuredMailSource>[] = []
+      structuredMailBatchSource({ ...baseInput, batch: ordered }).everyMemberSource((source) => {
+        memberSources.push(source)
+        return true
+      })
+      const singletons = ordered.map((message) =>
+        structuredMailSource({ ...baseInput, batch: [message] })
+      )
+      expect(singletons[0]!.senders[0]!.party.orcaSessionId).not.toBe(
+        singletons[1]!.senders[0]!.party.orcaSessionId
+      )
+      expect(memberSources).toEqual(singletons)
+    } finally {
+      db.close()
+    }
   }
+)
+
+describe('structured mail wake notes', () => {
+  let db: OrchestrationDb
+  const readerSession = testOrcaSessionId('33333333-3333-4333-8333-333333333333')
+  const readerHandle = `orca_session_id:${readerSession}`
+  const peerHandle = `orca_session_id:${testOrcaSessionId('44444444-4444-4444-8444-444444444444')}`
+  const threadPlace = 'Slack #release-check'
+  const itemAnswer =
+    "if this needs an answer, give it on the item with `orca bot item comment <n> --text '...'`, attaching any files with `--file <path>` on that comment."
+  const staysInOrca = `this mail did not come from ${threadPlace}, so your final message stays in Orca.`
+  const threadReply = `[Orca: your final message and \`orca bot reply\` (with any files) go to ${threadPlace}.]`
+
+  afterEach(() => db?.close())
+
+  const itemMail = (kind: 'commented' | 'status', askedInConversation?: string) => ({
+    message: db.insertMessage({
+      from: BOT_ITEM_MAIL_SENDER,
+      orcaAuthored: 'item-mail',
+      to: readerHandle,
+      subject: kind === 'status' ? 'Owner marked Done (item 17)' : 'Owner commented (item 17)',
+      body: kind === 'status' ? 'If nothing needs doing, stay silent.' : 'Please attach the page.',
+      type: 'status',
+      payload: JSON.stringify({
+        botItems: [{ uid: 'item-17', number: 17, eventId: 'ev_1', kind }],
+        ...(askedInConversation ? { askedInConversation } : {})
+      })
+    })
+  })
+
+  const peerAnswer = () => {
+    const asked = db.admitBotRequest({
+      rootKey: 'root-thread-ask',
+      fromBotId: 'agent-reader',
+      toBotId: 'agent-peer',
+      purpose: 'question',
+      depth: 1,
+      record: JSON.stringify({ askedInConversation: readerSession }),
+      message: { from: readerHandle, to: peerHandle, subject: 'Check notes', type: 'question' }
+    })
+    return {
+      message: db.insertMessage({
+        from: peerHandle,
+        to: readerHandle,
+        subject: 'Re: Check notes',
+        body: 'Ready.',
+        type: 'status',
+        payload: JSON.stringify({
+          botAnswer: true,
+          requestId: asked.kind === 'sent' ? asked.message.id : ''
+        })
+      })
+    }
+  }
+
+  const workerReport = (turnSource?: 'connector') => {
+    const run = db.createRun({
+      objective: 'verify release',
+      coordinatorHandle: readerHandle,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: readerSession
+    })
+    const task = db.createTask({ runId: run.id, spec: 'check' })
+    const assigneeHandle = turnSource ? 'term_thread_worker' : 'term_orca_worker'
+    const dispatch = db.createDispatchContext({
+      taskId: task.id,
+      assigneeHandle,
+      creator: {
+        kind: 'session',
+        orcaSessionId: readerSession,
+        ...(turnSource ? { turnSource } : {})
+      },
+      maxDepth: Number.MAX_SAFE_INTEGER
+    })
+    const mailboxHandle = `run:${run.id}`
+    return {
+      mailboxHandle,
+      message: db.insertMessage({
+        runId: run.id,
+        from: assigneeHandle,
+        to: mailboxHandle,
+        subject: 'Done',
+        body: 'Checks passed.',
+        type: 'worker_done',
+        payload: JSON.stringify({ dispatchId: dispatch.id }),
+        senderDispatchId: dispatch.id
+      })
+    }
+  }
+
+  const peerQuestion = () => ({
+    message: db.insertMessage({
+      from: peerHandle,
+      to: readerHandle,
+      subject: 'Need a quick look',
+      body: 'Confirm rollout window?',
+      type: 'question'
+    })
+  })
+
+  it.each<
+    readonly [
+      string,
+      () => { message: MessageRow; mailboxHandle?: string },
+      boolean,
+      boolean,
+      string
+    ]
+  >([
+    [
+      'item mail answering a thread ask',
+      () => itemMail('commented', readerSession),
+      true,
+      true,
+      `[Orca: ${itemAnswer} Your final message goes to ${threadPlace} with the outcome.]`
+    ],
+    [
+      'item mail on a bound chat without a thread ask',
+      () => itemMail('commented'),
+      true,
+      false,
+      `[Orca: ${itemAnswer} This mail did not come from ${threadPlace}, so your final message stays in Orca.]`
+    ],
+    [
+      'non-comment item mail (owner close) on an unbound chat',
+      () => itemMail('status'),
+      false,
+      false,
+      `[Orca: ${itemAnswer}]`
+    ],
+    ['thread-routed peer answer mail', peerAnswer, true, true, threadReply],
+    ['connector-started worker report', () => workerReport('connector'), true, true, threadReply],
+    [
+      'Orca-started worker report on a bound chat',
+      () => workerReport(),
+      true,
+      false,
+      `[Agent mail. ${AGENT_STATUS_RULE}]\n[Orca: ${staysInOrca}]`
+    ],
+    [
+      'peer agent mail on a bound chat',
+      peerQuestion,
+      true,
+      false,
+      `[Agent mail. ${AGENT_STATUS_RULE}]\n[Orca: ${staysInOrca}]`
+    ],
+    [
+      'peer agent mail on an unbound chat',
+      peerQuestion,
+      false,
+      false,
+      `[Agent mail. ${AGENT_STATUS_RULE}]`
+    ]
+  ])('pins note and routing for %s', (_name, setup, bound, answersThere, note) => {
+    db = new OrchestrationDb(':memory:')
+    const { message, mailboxHandle } = setup()
+    const { body } = structuredMailMessage({
+      db,
+      mailboxHandle: mailboxHandle ?? readerHandle,
+      dispatchId: null,
+      message,
+      cliCommand: 'orca',
+      senderSnapshot: () => ({ name: 'helper', agent: null }),
+      followUp: undefined,
+      sessionId: readerSession,
+      conversationPlace: bound
+        ? (from: AgentMessageSource): ChatMailPlace => ({
+            place: threadPlace,
+            answersThere: isConversationReport({ kind: 'message', role: 'user', blocks: [], from })
+          })
+        : () => null
+    })
+    const text = body.blocks[0]?.type === 'text' ? body.blocks[0].text : ''
+    const marker = `\n${'─'.repeat(60)}\n\n`
+    const at = text.lastIndexOf(marker)
+    expect(isConversationReport(body)).toBe(answersThere)
+    expect(at === -1 ? '' : text.slice(at + marker.length)).toBe(note)
+  })
 })

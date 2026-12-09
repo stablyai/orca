@@ -1,3 +1,7 @@
+import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { z } from 'zod'
+import type { OrchestrationMethodAccessDeclaration } from '../../../rpc/methods/orchestration/access/orchestration-method-access'
+import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import {
   RemoteRuntimeClientError,
   type RemoteRuntimePairingStage
@@ -6,6 +10,46 @@ import { OrchestrationError } from '../../orchestration-error'
 import { UnsentRequestError } from '../unsent-request-error'
 import { serverAnswered } from './remote-owed-actions'
 import type { RemoteForwardKey } from './remote-forward-caller'
+
+const WorktreeEffects = lazyZodSchema(() =>
+  z.object({
+    effects: z.array(z.unknown())
+  })
+)
+const WorktreeEffect = lazyZodSchema(() =>
+  z.object({ kind: z.literal('worktree'), id: z.string().min(1) })
+)
+
+/** This Orca's caller, Run, server and local question fields mean nothing there: the server names the caller itself. */
+export function paramsForServer(
+  access: OrchestrationMethodAccessDeclaration,
+  values: Record<string, unknown>
+): Record<string, unknown> {
+  const local = new Set<string>(
+    [
+      access.caller,
+      access.callerPane,
+      access.server,
+      'forQuestion',
+      ...Object.entries(access.targets)
+        .filter(([, kind]) => kind === 'run')
+        .map(([field]) => field)
+    ].filter((field): field is string => field !== undefined)
+  )
+  return Object.fromEntries(Object.entries(values).filter(([field]) => !local.has(field)))
+}
+
+/** The workspace a server's start (or follow-up) answer says its worker runs in, created or reused. */
+export function answeredWorktreeId(answer: unknown): string | null {
+  const parsed = WorktreeEffects.safeParse(answer)
+  for (const effect of parsed.success ? parsed.data.effects : []) {
+    const worktree = WorktreeEffect.safeParse(effect)
+    if (worktree.success) {
+      return worktree.data.id
+    }
+  }
+  return null
+}
 
 /** The server got nothing, or never answered, so whatever the call did there is unknown here. */
 export function serverNeverAnswered(error: unknown): boolean {
@@ -71,10 +115,10 @@ export function inServerTerms<T>(value: T, { server, forward, link }: ServerTerm
   }
   if (value instanceof Error) {
     const code = 'code' in value && typeof value.code === 'string' ? value.code : 'runtime_error'
-    const data = Object.entries(errorData(value) ?? {}).map(([field, inner]) => [
-      field,
-      swap(inner)
-    ])
+    // Downstream frame custody cannot prove the caller's request was unsent.
+    const data = Object.entries(errorData(value) ?? {})
+      .filter(([field]) => field !== 'requestSent')
+      .map(([field, inner]) => [field, swap(inner)])
     const error = new OrchestrationError(code, String(swap(value.message)), {
       ...Object.fromEntries(data),
       server
@@ -84,4 +128,18 @@ export function inServerTerms<T>(value: T, { server, forward, link }: ServerTerm
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only string contents change; every shape is kept.
   return swap(value) as T
+}
+
+export function isSessionAddress(value: unknown): boolean {
+  return typeof value === 'string' && value.startsWith(ORCA_SESSION_ADDRESS_PREFIX)
+}
+
+export function stringField(values: Record<string, unknown>, field: string): string | undefined {
+  const value = values[field]
+  return typeof value === 'string' && value !== '' ? value : undefined
+}
+
+export function numberField(values: Record<string, unknown>, field: string): number | undefined {
+  const value = values[field]
+  return typeof value === 'number' ? value : undefined
 }

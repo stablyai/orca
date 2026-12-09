@@ -1,54 +1,38 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { settledWslRunningReadAnchor, WSL_STOP_SETTLE_MS } from './wsl-background-distro-gate'
+import { EXIT_SETTLE_MS } from '../orcad/wsl-orcad-liveness-evidence'
 
-const wslMocks = vi.hoisted(() => ({
-  listRunningWslDistrosAsync:
-    vi.fn<(options?: { requireConfirmed?: boolean }) => Promise<string[]>>(),
-  listWslDistrosAsync: vi.fn<() => Promise<string[]>>()
-}))
-vi.mock('./distro-catalog', () => wslMocks)
+describe('settledWslRunningReadAnchor', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
 
-import {
-  _resetWslBackgroundDistroGateForTests,
-  noteWslDistroMayHaveStopped,
-  noteWslDistroWoken,
-  onWslDistroGateNote
-} from './wsl-background-distro-gate'
-import { isWslUserActFor, runAsWslUserAct } from './wsl-user-act-scope'
-import { _resetRunningWslDistroCacheForTests } from './wsl-running-distro-cache'
+  // An epoch-ms anchor on the performance.now() clock once spun a 1 ms timer loop forever.
+  it('waits no longer than a settle window for an anchor from the wrong clock', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'performance', 'Date'] })
+    let settled = false
+    void settledWslRunningReadAnchor('Ubuntu', Date.now()).then(() => {
+      settled = true
+    })
+    await vi.advanceTimersByTimeAsync(WSL_STOP_SETTLE_MS + 1)
+    expect(settled).toBe(true)
+  })
 
-const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
+  // A liveness read after an exit legitimately asks for a start inside the coming settle window.
+  it('still waits for a near-future anchor within the settle window', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'performance'] })
+    let settled = false
+    void settledWslRunningReadAnchor('Ubuntu', performance.now() + 100).then(() => {
+      settled = true
+    })
+    await vi.advanceTimersByTimeAsync(50)
+    expect(settled).toBe(false)
+    await vi.advanceTimersByTimeAsync(60)
+    expect(settled).toBe(true)
+  })
 
-beforeEach(() => {
-  Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-  wslMocks.listRunningWslDistrosAsync.mockResolvedValue(['Ubuntu'])
-  wslMocks.listWslDistrosAsync.mockResolvedValue(['Debian', 'Ubuntu'])
-})
-
-afterEach(() => {
-  if (originalPlatform) {
-    Object.defineProperty(process, 'platform', originalPlatform)
-  }
-  _resetWslBackgroundDistroGateForTests()
-  _resetRunningWslDistroCacheForTests()
-  vi.restoreAllMocks()
-  vi.resetAllMocks()
-})
-
-describe('gate note listeners (E9)', () => {
-  it("never run inside the user act whose wake or stop they hear, so their work can't borrow it", async () => {
-    const insideAct: boolean[] = []
-    onWslDistroGateNote(() => insideAct.push(isWslUserActFor('Ubuntu')))
-
-    await runAsWslUserAct(
-      'Ubuntu',
-      async () => {
-        // The act's own work holds the allowance.
-        expect(isWslUserActFor('Ubuntu')).toBe(true)
-        noteWslDistroMayHaveStopped('Ubuntu')
-      },
-      { onSettled: noteWslDistroWoken }
-    )
-
-    expect(insideAct).toEqual([false, false])
+  // Liveness anchors a read at exit + EXIT_SETTLE_MS; a larger window would be clamped short silently.
+  it('allows a settle window as long as the orcad liveness one', () => {
+    expect(EXIT_SETTLE_MS).toBeLessThanOrEqual(WSL_STOP_SETTLE_MS)
   })
 })
