@@ -17,7 +17,7 @@ import { Popover, PopoverContent } from '@/components/ui/popover'
 import { DaemonActionDialog } from '../../shared/useDaemonActions'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { useResourceUsageStatusController } from './use-resource-usage-status-controller'
-import { renderResourceUsageStatusTrigger } from './popover/resource-usage-status-trigger'
+import { ResourceUsageStatusTrigger } from './popover/resource-usage-status-trigger'
 import {
   renderDaemonUnreachableBanner,
   renderResourceUsagePopoverHeaderActions,
@@ -96,18 +96,16 @@ export function ResourceUsageStatusSegment(): React.JSX.Element {
         setOpen(nextOpen)
       }}
     >
-      {renderResourceUsageStatusTrigger(
-        {
-          daemonUnreachable,
-          resourceManagerAriaLabel,
-          spaceScanReady,
-          commitToneClass,
-          triggerSessionCount,
-          orphanCount,
-          resourceManagerTooltipLines
-        },
-        t
-      )}
+      <ResourceUsageStatusTrigger
+        windowVisible={controller.windowVisible}
+        daemonUnreachable={daemonUnreachable}
+        resourceManagerAriaLabel={resourceManagerAriaLabel}
+        spaceScanReady={spaceScanReady}
+        commitToneClass={commitToneClass}
+        triggerSessionCount={triggerSessionCount}
+        orphanCount={orphanCount}
+        resourceManagerTooltipLines={resourceManagerTooltipLines}
+      />
 
       <PopoverContent
         ref={popoverRef}

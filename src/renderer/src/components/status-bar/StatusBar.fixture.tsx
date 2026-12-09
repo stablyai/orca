@@ -1,0 +1,52 @@
+import { defineFixture } from '../../component-fixtures/component-fixture'
+import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import { useAppStore } from '../../store'
+import { StatusBar } from './StatusBar'
+
+export const localResources = defineFixture({
+  width: 720,
+  store: {
+    settings: { ...getDefaultSettings('/tmp'), uiLanguage: 'en' },
+    statusBarVisible: true,
+    statusBarItems: ['codex', 'resource-usage', 'ports', 'ssh'],
+    detectedAgentIds: ['codex'],
+    ensureDetectedAgents: async () => ['codex']
+  },
+  setup: () => {
+    const now = Date.now()
+    useAppStore.setState(({ rateLimits }) => ({
+      rateLimits: {
+        ...rateLimits,
+        codex: {
+          provider: 'codex',
+          status: 'ok',
+          error: null,
+          updatedAt: now,
+          session: {
+            usedPercent: 12,
+            windowMinutes: 300,
+            resetsAt: now + 2 * 3_600_000,
+            resetDescription: null
+          },
+          weekly: null
+        }
+      }
+    }))
+    window.api.memory.readLocalSystemUsage = async () => ({
+      cpuPercent: 12,
+      memory: { usedKiB: 33 * 1024 ** 2, totalKiB: 64 * 1024 ** 2 }
+    })
+  },
+  render: () => <StatusBar floatingTerminalOpen={false} />,
+  interact: async (frame) => {
+    const deadline = performance.now() + 10_000
+    while (
+      !frame.querySelector('[data-resource-manager-trigger]')?.textContent?.includes('33/64 GiB')
+    ) {
+      if (performance.now() > deadline) {
+        throw new Error('Local system usage did not appear')
+      }
+      await new Promise(requestAnimationFrame)
+    }
+  }
+})
