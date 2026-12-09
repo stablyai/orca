@@ -5,6 +5,11 @@ import type { Dirent } from 'node:fs'
 import type { ChatTemporaryGitExpiry } from './native-chat-temporary-expiry'
 import { sweepChatTemporaryStorage } from './native-chat-temporary-storage'
 import { proveTemporaryGeneratedOutput } from './native-chat-temporary-git-output-proof'
+import {
+  reclaimChatTemporaryBudget,
+  type ChatTemporaryBudgetCursor
+} from './native-chat-temporary-budget'
+import { createTemporaryGeneratedOutputGate } from './native-chat-temporary-process-paths'
 import { lstat, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
@@ -97,13 +102,14 @@ export async function sweepNativeChatVisualsFolders(
 }
 
 /** Temporary data follows the same roster of retained chats as the reports beside it. */
-export function sweepNativeChatTemporaryFolders(
+export async function sweepNativeChatTemporaryFolders(
   deps: NativeChatVisualsSweepDeps,
   recentUntil?: Map<string, number>,
-  isStopped: () => boolean = () => false
+  isStopped: () => boolean = () => false,
+  budgetCursor?: ChatTemporaryBudgetCursor
 ): Promise<NativeChatVisualsSweepResult> {
   const expiry = deps.temporaryGitExpiry?.() ?? { expireGitSandboxes: false }
-  return sweepChatTemporaryStorage(
+  const aged = await sweepChatTemporaryStorage(
     deps.stateDirectory,
     {
       listHeld: () => {
@@ -133,21 +139,52 @@ export function sweepNativeChatTemporaryFolders(
     },
     isStopped
   )
+  if (isStopped()) {
+    return aged
+  }
+  const generatedGate = createTemporaryGeneratedOutputGate()
+  const reclaimed = await reclaimChatTemporaryBudget(deps.stateDirectory, {
+    apply: true,
+    isStopped,
+    cursor: budgetCursor,
+    onFailure: (_path, error) =>
+      deps.logger.warn('native-chat generated storage could not be reclaimed', {
+        scope: 'nativeChatVisuals.temporarySweep',
+        error
+      }),
+    canRemoveGeneratedOutput: async (key, checkout, path) => {
+      if (isStopped()) {
+        return false
+      }
+      const safe = await generatedGate(key, checkout, path)
+      return safe === null && process.platform === 'win32'
+        ? ((await deps.canRemoveSession?.(key, path)) ?? null)
+        : safe
+    },
+    isGeneratedOutput: proveTemporaryGeneratedOutput
+  })
+  return { removed: aged.removed + reclaimed.removed, failed: aged.failed + reclaimed.failed }
 }
 
 // Delay the first sweep to avoid competing with session restore.
 const FIRST_SWEEP_DELAY_MS = 2 * 60_000
-const SWEEP_INTERVAL_MS = 6 * 60 * 60_000
+const SWEEP_INTERVAL_MS = 30 * 60_000
 
 export function scheduleNativeChatVisualsSweep(deps: NativeChatVisualsSweepDeps): () => void {
   let stopped = false
   let timer: ReturnType<typeof setTimeout> | null = null
   const recentUntil = new Map<string, number>()
+  const budgetCursor: ChatTemporaryBudgetCursor = { checkouts: new Map() }
   const run = async (): Promise<void> => {
     try {
       await sweepNativeChatVisualsFolders(deps, () => stopped)
       if (!stopped) {
-        const temporary = await sweepNativeChatTemporaryFolders(deps, recentUntil, () => stopped)
+        const temporary = await sweepNativeChatTemporaryFolders(
+          deps,
+          recentUntil,
+          () => stopped,
+          budgetCursor
+        )
         if (temporary.failed) {
           deps.logger.warn('native-chat temporary cleanup was incomplete', {
             scope: 'nativeChatVisuals.temporarySweep',

@@ -14,48 +14,23 @@ import {
   CHAT_FOLDER_NAME,
   OWNER_MARKER
 } from './native-chat-temporary-folder.ts'
+import { scanTemporaryGeneratedCandidates } from './native-chat-temporary-generated-candidates.ts'
 import { temporaryGeneratedOutputs } from './native-chat-temporary-generated-outputs.ts'
+import { publishTemporaryScanEntry } from './native-chat-temporary-scan-budget.ts'
 import { nativeChatScratchRootFor } from './native-chat-scratch-folder.ts'
 
 const GIT_DIRECTORY = '.git'
 import { CHAT_TEMPORARY_RETENTION_MS } from './native-chat-temporary-expiry.ts'
 export { CHAT_TEMPORARY_RETENTION_MS } from './native-chat-temporary-expiry.ts'
 
-export type ChatTemporaryEntry = {
-  path: string
-  reason:
-    | 'idle'
-    | 'chat-removed'
-    | 'recent'
-    | 'git'
-    | 'unreadable'
-    | 'generated-output'
-    | 'active'
-    | 'unverified'
-  sessionKey?: string
-  checkoutPath?: string
-  generatedOutputs?: { path: string; checkoutPath: string }[]
-}
-
-export type ChatTemporaryOptions = {
-  now?: number
-  signal?: AbortSignal
-  onIncomplete?: () => void
-  discardGeneratedOutputs?: boolean
-  expireGitSandboxes?: boolean
-  retentionMs?: number
-  scope?: 'temporary' | 'scratch-generated'
-  canRemoveSession?: (
-    sessionKey: string,
-    currentPath?: string
-  ) => boolean | null | Promise<boolean | null>
-  isGeneratedOutput?: (checkoutPath: string, outputPath: string) => Promise<boolean>
-  /** Folder names of retained chats; null means the roster cannot be trusted. */
-  listHeld?: () => ReadonlySet<string> | null
-  /** Kept between sweeps so a large entry found worth keeping is not walked again before its
-   *  verdict can expire. */
-  recentUntil?: Map<string, number>
-}
+import type {
+  ChatTemporaryEntry,
+  ChatTemporaryOptions
+} from './native-chat-temporary-scan-options.ts'
+export type {
+  ChatTemporaryEntry,
+  ChatTemporaryOptions
+} from './native-chat-temporary-scan-options.ts'
 
 export function storageRoot(stateDirectory: string, options: ChatTemporaryOptions): string {
   return options.scope === 'scratch-generated'
@@ -149,23 +124,33 @@ export async function* scanChatTemporaryStorage(
       return
     }
     // Dirents describe the entry itself, so a symlinked chat folder is never entered.
-    if (!chat.isDirectory() || !CHAT_FOLDER_NAME.test(chat.name)) {
+    if (
+      !chat.isDirectory() ||
+      !CHAT_FOLDER_NAME.test(chat.name) ||
+      (options.sessionKeys && !options.sessionKeys.has(chat.name))
+    ) {
       continue
     }
     const folder = join(root, chat.name)
     if (!(await ownsFolder(folder, chat.name, options))) {
       continue
     }
-    const sessionAllowed = await options.canRemoveSession?.(chat.name, folder)
+    const sessionAllowed = options.generatedOnly
+      ? Boolean(options.canRemoveGeneratedOutput)
+      : await options.canRemoveSession?.(chat.name, folder)
     if (sessionAllowed !== true) {
       if (sessionAllowed == null) {
         options.onIncomplete?.()
       }
-      yield {
+      yield* publishTemporaryScanEntry<ChatTemporaryEntry>(budget, {
         path: folder,
         reason: sessionAllowed === false ? 'active' : 'unverified',
         sessionKey: chat.name
-      }
+      })
+      continue
+    }
+    if (options.generatedOnly) {
+      yield* scanTemporaryGeneratedCandidates(folder, chat.name, options, isStopped)
       continue
     }
     if (!scratch && held && !held.has(chat.name)) {
@@ -178,12 +163,12 @@ export async function* scanChatTemporaryStorage(
           generatedRoots: new Set(outputs.map((output) => output.path))
         })) === null
       ) {
-        yield {
+        yield* publishTemporaryScanEntry<ChatTemporaryEntry>(budget, {
           path: folder,
           reason: 'chat-removed',
           sessionKey: chat.name,
           generatedOutputs: outputs
-        }
+        })
         continue
       }
     }
@@ -191,7 +176,10 @@ export async function* scanChatTemporaryStorage(
     try {
       entries = await listDirectory(folder, budget)
     } catch {
-      yield { path: folder, reason: 'unreadable' }
+      yield* publishTemporaryScanEntry<ChatTemporaryEntry>(budget, {
+        path: folder,
+        reason: 'unreadable'
+      })
       continue
     }
     // A checkout made in the folder itself owns every entry beside it.
@@ -199,20 +187,21 @@ export async function* scanChatTemporaryStorage(
     const bare =
       names.has('HEAD') && names.has('objects') && (names.has('refs') || names.has('config'))
     const checkout = bare || entries.some((entry) => entry.name.toLowerCase() === GIT_DIRECTORY)
-    const targets = checkout
+    const listedTargets = checkout
       ? [folder]
       : entries
           .filter(
             (entry) => entry.name !== OWNER_MARKER && !entry.name.startsWith('.orca-removing-')
           )
           .map((entry) => join(folder, entry.name))
+    const targets = listedTargets
     if (!scratch && targets.length === 0) {
       seen.add(folder)
-      yield {
+      yield* publishTemporaryScanEntry<ChatTemporaryEntry>(budget, {
         path: folder,
         reason: await entryReason(folder, now, recentUntil, budget, options),
         sessionKey: chat.name
-      }
+      })
       continue
     }
     for (const path of targets) {
@@ -239,7 +228,12 @@ export async function* scanChatTemporaryStorage(
             new Set(outputs.map((output) => output.path))
           )
       if (reason === 'idle') {
-        yield { path, reason, sessionKey: chat.name, generatedOutputs: outputs }
+        yield* publishTemporaryScanEntry<ChatTemporaryEntry>(budget, {
+          path,
+          reason,
+          sessionKey: chat.name,
+          generatedOutputs: outputs
+        })
         continue
       }
       for (const output of options.discardGeneratedOutputs ? outputs : []) {
@@ -252,11 +246,20 @@ export async function* scanChatTemporaryStorage(
             { generatedOutput: true }
           )) === null
         ) {
-          yield { ...output, reason: 'generated-output', sessionKey: chat.name }
+          yield* publishTemporaryScanEntry<ChatTemporaryEntry>(budget, {
+            ...output,
+            reason: 'generated-output',
+            sessionKey: chat.name
+          })
         }
       }
 
-      yield { path, reason, sessionKey: chat.name, generatedOutputs: outputs }
+      yield* publishTemporaryScanEntry<ChatTemporaryEntry>(budget, {
+        path,
+        reason,
+        sessionKey: chat.name,
+        generatedOutputs: outputs
+      })
     }
   }
   for (const path of recentUntil?.keys() ?? []) {

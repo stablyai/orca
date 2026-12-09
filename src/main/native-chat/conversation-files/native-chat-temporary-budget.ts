@@ -1,0 +1,167 @@
+import { lstat, readdir, statfs } from 'node:fs/promises'
+import { join } from 'node:path'
+import { inspectAgentStorage } from './agent-storage-overview'
+import type { TemporaryCheckoutCursor } from './native-chat-temporary-checkouts'
+import { chatTemporaryRoot, ownedByOrca, CHAT_FOLDER_NAME } from './native-chat-temporary-folder'
+import {
+  inspectChatTemporaryStorage,
+  inspectChatTemporaryParks,
+  sweepChatTemporaryStorage,
+  type ChatTemporaryOptions
+} from './native-chat-temporary-storage'
+
+export const CHAT_TEMPORARY_BUDGET_BYTES = 20 * 1024 ** 3
+export const CHAT_TEMPORARY_FREE_RESERVE_BYTES = 40 * 1024 ** 3
+const GENERATED_IDLE_MS = 60 * 60_000
+
+type TemporaryBudgetChat = {
+  key: string
+  measuredBytes: number
+  partial: boolean
+  pressure: boolean
+  candidates: number
+  paths: string[]
+}
+
+export type ChatTemporaryBudgetCursor = {
+  after?: string
+  checkouts: Map<string, TemporaryCheckoutCursor>
+}
+
+export type ChatTemporaryBudgetOptions = ChatTemporaryOptions & {
+  maxChatBytes?: number
+  minimumFreeBytes?: number
+  generatedIdleMs?: number
+  apply?: boolean
+  isStopped?: () => boolean
+  maxRunMs?: number
+  cursor?: ChatTemporaryBudgetCursor
+}
+
+export async function reclaimChatTemporaryBudget(
+  stateDirectory: string,
+  options: ChatTemporaryBudgetOptions = {}
+): Promise<{
+  removed: number
+  failed: number
+  chats: TemporaryBudgetChat[]
+  freeBytesBefore: number
+  freeBytesAfter: number
+}> {
+  const maxBytes = options.maxChatBytes ?? CHAT_TEMPORARY_BUDGET_BYTES
+  const reserve = options.minimumFreeBytes ?? CHAT_TEMPORARY_FREE_RESERVE_BYTES
+  const idleMs = options.generatedIdleMs ?? GENERATED_IDLE_MS
+  const started = performance.now()
+  const externallyStopped = (): boolean =>
+    options.signal?.aborted === true || options.isStopped?.() === true
+  const isStopped = (): boolean =>
+    externallyStopped() || performance.now() - started >= (options.maxRunMs ?? 60_000)
+  if (
+    !Number.isFinite(maxBytes) ||
+    maxBytes <= 0 ||
+    !Number.isFinite(reserve) ||
+    reserve < 0 ||
+    !Number.isFinite(idleMs) ||
+    idleMs < 0
+  ) {
+    throw new Error('Temporary storage budgets must be finite non-negative values')
+  }
+  const freeBytes = async (): Promise<number> => {
+    const disk = await statfs(stateDirectory)
+    return disk.bavail * disk.bsize
+  }
+  const before = await freeBytes()
+  const chats: TemporaryBudgetChat[] = []
+  const result = {
+    removed: 0,
+    failed: 0,
+    chats,
+    freeBytesBefore: before,
+    freeBytesAfter: before
+  }
+  const root = chatTemporaryRoot(stateDirectory)
+  if (!(await lstat(root).catch(() => null))?.isDirectory()) {
+    return result
+  }
+  if (options.apply) {
+    const retained = await inspectChatTemporaryParks(stateDirectory, options, true)
+    if (retained.length) {
+      options.onIncomplete?.()
+    }
+  }
+  const listed = (await readdir(root, { withFileTypes: true })).sort((first, second) =>
+    first.name.localeCompare(second.name)
+  )
+  const after = listed.findIndex((entry) => entry.name === options.cursor?.after) + 1
+  const folders = [...listed.slice(after), ...listed.slice(0, after)]
+  for (const entry of folders) {
+    options.signal?.throwIfAborted()
+    if (isStopped()) {
+      options.onIncomplete?.()
+      break
+    }
+    if (
+      !entry.isDirectory() ||
+      !CHAT_FOLDER_NAME.test(entry.name) ||
+      (options.sessionKeys && !options.sessionKeys.has(entry.name))
+    ) {
+      continue
+    }
+    const path = join(root, entry.name)
+    if (!(await ownedByOrca(path, entry.name))) {
+      continue
+    }
+    const usage = await inspectAgentStorage(path, options.signal, {
+      maxEntries: 250_000,
+      maxMs: 10_000
+    })
+    if (options.cursor) {
+      options.cursor.after = entry.name
+    }
+    if (usage.partial) {
+      options.onIncomplete?.()
+    }
+    const pressure =
+      usage.partial || usage.totals.uniqueAllocatedBytes > maxBytes || (await freeBytes()) < reserve
+    const chat: TemporaryBudgetChat = {
+      key: entry.name,
+      measuredBytes: usage.totals.uniqueAllocatedBytes,
+      partial: usage.partial,
+      pressure,
+      candidates: 0,
+      paths: []
+    }
+    result.chats.push(chat)
+    if (!pressure) {
+      continue
+    }
+    const scoped: ChatTemporaryOptions = {
+      ...options,
+      scope: 'temporary',
+      sessionKeys: new Set([entry.name]),
+      generatedOnly: true,
+      stopSelecting: isStopped,
+      checkoutCursor: options.cursor?.checkouts,
+      discardGeneratedOutputs: true,
+      expireGitSandboxes: false,
+      retentionMs: idleMs,
+      onReclaimed: (path) => {
+        chat.paths.push(path)
+        options.onReclaimed?.(path)
+      }
+    }
+    if (options.apply) {
+      const swept = await sweepChatTemporaryStorage(stateDirectory, scoped, externallyStopped)
+      result.removed += swept.removed
+      result.failed += swept.failed
+      chat.candidates = swept.removed
+    } else {
+      chat.paths = (await inspectChatTemporaryStorage(stateDirectory, scoped, externallyStopped))
+        .filter((row) => row.reason === 'generated-output')
+        .map((row) => row.path)
+      chat.candidates = chat.paths.length
+    }
+  }
+  result.freeBytesAfter = await freeBytes()
+  return result
+}

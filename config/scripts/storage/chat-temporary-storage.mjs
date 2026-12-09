@@ -3,6 +3,10 @@ import { resolve } from 'node:path'
 import { inspectChatTemporaryStorage } from '../../../src/main/native-chat/conversation-files/native-chat-temporary-storage.ts'
 
 export async function runChatTemporaryStorage(args, output = console.log) {
+  if (args.includes('--generated-only')) {
+    const { runChatTemporaryBudgetMode } = await import('./chat-temporary-budget.mjs')
+    return runChatTemporaryBudgetMode(args, output)
+  }
   const apply = args.includes('--apply')
   if (apply) {
     throw new Error(

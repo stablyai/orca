@@ -62,7 +62,7 @@ async function packageRoots(worktree) {
   return roots
 }
 
-async function ignoredAndUntracked(worktree, path) {
+export async function proveIgnoredUntrackedGeneratedDirectory(worktree, path) {
   const run = (args) =>
     runProcess({
       program: 'git',
@@ -166,7 +166,7 @@ export async function reclaimWorktreeGeneratedFiles({
         if (!original?.isDirectory() || original.mtimeMs > cutoff) {
           continue
         }
-        if (await ignoredAndUntracked(worktree, path)) {
+        if (await proveIgnoredUntrackedGeneratedDirectory(worktree, path)) {
           candidates.push({ worktree, path, original })
         }
       }
@@ -184,7 +184,7 @@ export async function reclaimWorktreeGeneratedFiles({
       if (
         !sameDirectory(original, current) ||
         current.mtimeMs > cutoff ||
-        !(await ignoredAndUntracked(worktree, path)) ||
+        !(await proveIgnoredUntrackedGeneratedDirectory(worktree, path)) ||
         (await containsNestedRepository(path))
       ) {
         result.protected += 1

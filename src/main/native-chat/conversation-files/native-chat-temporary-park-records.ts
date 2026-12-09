@@ -7,6 +7,8 @@ import {
 } from './native-chat-temporary-scan-budget.ts'
 
 import { syncDirectory } from '../../../shared/file-write/sync-directory.ts'
+import { isPnpmStoreVersion } from './native-chat-pnpm-store.ts'
+import { isRegenerableEntry } from '../../git/worktrees/removal/regenerable-local-paths.ts'
 
 const PARK_NAME = /^\.orca-removing-[0-9a-f-]{36}$/i
 const RECEIPT_SUFFIX = '.receipt.json'
@@ -186,7 +188,8 @@ export async function inspectTemporaryParks(
   root: string,
   budget: TemporaryScanBudget,
   owned: (sessionKey: string, candidateFolder?: string) => Promise<boolean>,
-  restore = false
+  restore = false,
+  sessionKeys?: ReadonlySet<string>
 ): Promise<TemporaryRetainedPark[]> {
   const retained: TemporaryRetainedPark[] = []
   const pending = [root]
@@ -195,6 +198,9 @@ export async function inspectTemporaryParks(
       const parent = pending.pop()!
       const entries = await temporaryDirectoryEntries(parent, budget)
       const names = new Set(entries.map((entry) => entry.name))
+      if (isPnpmStoreVersion(parent, names)) {
+        continue
+      }
       for (const entry of entries) {
         if (retained.length >= 200) {
           budget.incomplete()
@@ -202,6 +208,9 @@ export async function inspectTemporaryParks(
         }
         await budget.check()
         const path = join(parent, entry.name)
+        if (parent === root && sessionKeys && entry.isDirectory() && !sessionKeys.has(entry.name)) {
+          continue
+        }
         if (PARK_NAME.test(entry.name)) {
           if (!names.has(entry.name + RECEIPT_SUFFIX)) {
             retained.push({ path, originalPath: '', reason: 'No verified recovery receipt' })
@@ -260,7 +269,8 @@ export async function inspectTemporaryParks(
         }
         if (
           entry.isDirectory() &&
-          !['.git', 'node_modules', 'out', 'dist', 'build'].includes(entry.name.toLowerCase())
+          entry.name.toLowerCase() !== '.git' &&
+          !isRegenerableEntry(entry.name, true)
         ) {
           if (parent === root && !/^[0-9a-f]{32}$/.test(entry.name)) {
             continue

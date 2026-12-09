@@ -53,10 +53,13 @@ export async function sweepChatTemporaryStorage(
 ): Promise<{ removed: number; failed: number }> {
   const result = { removed: 0, failed: 0 }
   const now = options.now ?? Date.now()
-  const budget = temporaryScanBudget(isStopped, options.signal, options.onIncomplete)
   const scan = scanChatTemporaryStorage(stateDirectory, { ...options, now }, isStopped)
   try {
     for await (const entry of scan) {
+      if (options.stopSelecting?.()) {
+        options.onIncomplete?.()
+        break
+      }
       if (result.removed + result.failed >= MAX_REMOVALS_PER_RUN) {
         break
       }
@@ -68,6 +71,7 @@ export async function sweepChatTemporaryStorage(
         continue
       }
       try {
+        const budget = temporaryScanBudget(isStopped, options.signal, options.onIncomplete)
         const allowed = async (parkedPath?: string): Promise<boolean> => {
           if (isStopped() || options.signal?.aborted) {
             return false
@@ -85,7 +89,16 @@ export async function sweepChatTemporaryStorage(
           ) {
             return false
           }
-          if ((await options.canRemoveSession?.(session, parkedPath ?? entry.path)) !== true) {
+          const removable = options.generatedOnly
+            ? entry.reason === 'generated-output' &&
+              entry.checkoutPath &&
+              (await options.canRemoveGeneratedOutput?.(
+                session,
+                entry.checkoutPath,
+                parkedPath ?? entry.path
+              )) === true
+            : (await options.canRemoveSession?.(session, parkedPath ?? entry.path)) === true
+          if (!removable) {
             return false
           }
           for (const output of entry.generatedOutputs ?? []) {
@@ -133,9 +146,11 @@ export async function sweepChatTemporaryStorage(
           await rm(target, { recursive: true, force: true })
           await finishTemporaryPark(target)
           result.removed += 1
+          options.onReclaimed?.(entry.path)
         }
-      } catch {
+      } catch (error) {
         result.failed += 1
+        options.onFailure?.(entry.path, error)
       }
     }
   } catch {
@@ -154,6 +169,7 @@ export function inspectChatTemporaryParks(
     temporaryScanBudget(() => false, options.signal, options.onIncomplete),
     (key, candidateFolder) =>
       ownsFolder(candidateFolder ?? join(storageRoot(stateDirectory, options), key), key, options),
-    restore
+    restore,
+    options.sessionKeys
   )
 }

@@ -12,7 +12,7 @@ replying. When visuals are unavailable Orca strips both inherited paths, prevent
 writes. This works on the execution host, including remote hosts, without client filesystem
 access. Older hosts continue to provide only the scratch path.
 
-Cleanup runs with the existing chat-storage sweep (after two minutes, then every six hours).
+Cleanup runs with the existing chat-storage sweep (after two minutes, then every 30 minutes).
 It first verifies the executing host's retained chat roster and live agent and terminal activity.
 Active chats and unknown activity keep their temporary data. Inside an idle chat, entries that
 have not changed for seven days can be removed. Git copies remain protected unless the host
@@ -33,9 +33,30 @@ generated-output checks to legacy scratch copies. Git-tracked files, nested repo
 source trees, scratch reports and credentials are not selected. The host checks Git and live
 activity again before removal. Generated directories use their own age and a directory-marker
 scan, rather than reading metadata for every cached file. Proven generated payload does not
-renew a temporary copy's source lifetime; recent source and Git metadata still do. An active
-chat can keep all of its old copies; this is not a disk quota or a promise to reclaim every old
-directory. Generated-output cleanup is manual, not part of the periodic sweep.
+renew a temporary copy's source lifetime; recent source and Git metadata still do. An active chat still protects its source copies. In addition, the periodic sweep applies a soft
+20 GiB budget to each owned temporary namespace and keeps a 40 GiB free-space reserve on the
+profile volume. When a namespace exceeds its budget, cannot be fully measured within the scan
+limit, or the volume is below the reserve, it selects Git-proven ignored and untracked generated
+directories idle for at least one hour. A running chat does not hold every inactive old checkout:
+the generated-only pass checks live process working directories and command references for each
+checkout, then rechecks before deletion. Unknown activity retains the data. macOS and Linux use
+local process evidence; Windows requires the executing host's existing session-activity authority.
+The standalone generated-only command does not delete on unsupported or unreadable process census.
+
+The automatic pass has a one-minute work budget, bounded metadata scans and a cursor carried
+between runs so large earlier namespaces cannot hide later ones. It uses the existing serialized
+sweep, does not launch another timer or read cached file contents, and stops selecting entries on
+shutdown. Removal of an already verified parked directory can finish after the selection budget.
+Sources, dirty files, unpublished commits, Git object stores and alternates suppliers remain
+outside this generated-only policy. Protected source can leave a namespace over its soft budget;
+this is not a hard quota or a promise to reclaim every directory.
+
+New native agent environments receive `ORCA_CHAT_PNPM_STORE_DIR` and default `pnpm_config_store_dir` and legacy
+`npm_config_store_dir` values pointing to one profile-wide pnpm store. Explicit user store settings win.
+The store is writable for that launch; inherited injections from another profile are removed.
+pnpm's default import method uses filesystem clones or hardlinks when available and falls back
+to copying. Old stores are retained rather than deleted while other installs may still reference
+them. The existing low-disk notice also checks the profile volume, including folder-only setups.
 
 Before removal, an entry is parked in the same directory and checked again. A durable recovery
 receipt records its original name and filesystem identity. Interrupted cleanup is restored and
@@ -52,7 +73,18 @@ pnpm reclaim-chat-temp --state-directory "/path/to/Orca/profile" --json
 
 The profile path is explicit. The standalone command cannot prove live host activity and does
 not delete data: `--apply` refuses with a link to the host-owned cleanup flow in Settings.
-Use the profile overview below for sizes.
+Use the profile overview below for sizes. An explicit generated-only mode uses the same budget
+and checked deletion mechanism as the periodic sweep, with local process evidence:
+
+```sh
+pnpm reclaim-chat-temp --state-directory "/path/to/Orca/profile" --generated-only --chat-key CHAT_KEY --json
+pnpm reclaim-chat-temp --state-directory "/path/to/Orca/profile" --generated-only --chat-key CHAT_KEY --apply --json
+```
+
+Omit `--chat-key` to consider all owned namespaces. Optional `--budget-gib`, `--minimum-free-gib`
+and `--min-age-hours` override that invocation's defaults. `--passes` runs up to 32 bounded passes with one shared queue. Each pass is bounded; an incomplete
+result is a lower-bound measurement and can be resumed. This mode never expires a whole Git
+copy or removes scratch. The ordinary `--apply` refusal still applies without `--generated-only`.
 
 Legacy `chat-scratch` contents are never silently migrated or deleted. They may contain user
 reports and unmerged work mixed with old build caches. The explicit generated-output preview

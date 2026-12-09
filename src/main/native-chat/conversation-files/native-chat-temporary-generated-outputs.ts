@@ -4,6 +4,7 @@ import {
   temporaryDirectoryEntries,
   type TemporaryScanBudget
 } from './native-chat-temporary-entry-state.ts'
+import { temporaryGitCheckouts } from './native-chat-temporary-checkouts.ts'
 import { isRegenerableEntry } from '../../git/worktrees/removal/regenerable-local-paths.ts'
 
 const PACKAGE_MANIFESTS = [
@@ -54,31 +55,8 @@ export async function temporaryGeneratedOutputs(
   budget: TemporaryScanBudget,
   prove: (checkoutPath: string, outputPath: string) => Promise<boolean>
 ): Promise<{ path: string; checkoutPath: string }[]> {
-  const pending = [entryPath]
   const outputs: { path: string; checkoutPath: string }[] = []
-  while (pending.length) {
-    await budget.check()
-    const checkout = pending.pop()!
-    const info = await lstat(checkout)
-    if (!info.isDirectory() || info.isSymbolicLink()) {
-      continue
-    }
-    const entries = await temporaryDirectoryEntries(checkout, budget)
-    const names = new Set(entries.map((entry) => entry.name))
-    if (names.has('HEAD') && names.has('objects') && (names.has('refs') || names.has('config'))) {
-      continue
-    }
-    if (!entries.some((entry) => entry.name.toLowerCase() === '.git')) {
-      for (const entry of entries) {
-        if (entry.isDirectory() && !entry.name.startsWith('.orca-removing-')) {
-          if (pending.length >= 10_000) {
-            throw new Error('Too many temporary repository candidates')
-          }
-          pending.push(join(checkout, entry.name))
-        }
-      }
-      continue
-    }
+  for await (const checkout of temporaryGitCheckouts(entryPath, budget)) {
     const roots = new Set<string>()
     for (const pattern of PACKAGE_ROOTS) {
       const wildcard = pattern.at(-1) === '*'

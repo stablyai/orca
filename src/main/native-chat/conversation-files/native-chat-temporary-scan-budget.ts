@@ -6,6 +6,7 @@ import { openDirectory } from '../../../shared/open-directory.ts'
 export type TemporaryScanBudget = {
   check: () => Promise<void>
   incomplete: () => void
+  pause?: () => () => void
 }
 
 export function temporaryScanBudget(
@@ -14,12 +15,23 @@ export function temporaryScanBudget(
   onIncomplete?: () => void
 ): TemporaryScanBudget {
   let visits = 0
+  let pausedMs = 0
   const started = performance.now()
   return {
     incomplete: () => onIncomplete?.(),
+    pause: () => {
+      const pausedAt = performance.now()
+      let resumed = false
+      return () => {
+        if (!resumed) {
+          resumed = true
+          pausedMs += performance.now() - pausedAt
+        }
+      }
+    },
     check: async () => {
       signal?.throwIfAborted()
-      if (isStopped() || ++visits > 200_000 || performance.now() - started > 30_000) {
+      if (isStopped() || ++visits > 200_000 || performance.now() - started - pausedMs > 30_000) {
         onIncomplete?.()
         throw new Error('Temporary storage scan stopped at its metadata budget')
       }
@@ -27,6 +39,18 @@ export function temporaryScanBudget(
         await setImmediate()
       }
     }
+  }
+}
+
+export async function* publishTemporaryScanEntry<T>(
+  budget: TemporaryScanBudget,
+  entry: T
+): AsyncGenerator<T> {
+  const resume = budget.pause?.()
+  try {
+    yield entry
+  } finally {
+    resume?.()
   }
 }
 

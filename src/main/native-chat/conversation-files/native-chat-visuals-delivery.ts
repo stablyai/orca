@@ -1,6 +1,6 @@
 // Best-effort visual setup must never prevent chat startup.
 
-import { mkdir } from 'node:fs/promises'
+import { mkdir, statfs } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
 import {
@@ -8,6 +8,8 @@ import {
   nativeChatScratchFolderName
 } from './native-chat-scratch-folder'
 import { prepareChatTemporaryFolder } from './native-chat-temporary-storage'
+import { prepareChatDependencyStore } from './native-chat-pnpm-store'
+import { CHAT_TEMPORARY_FREE_RESERVE_BYTES } from './native-chat-temporary-budget'
 import {
   NATIVE_CHAT_VISUALS_SKILL_NAME,
   resolveNativeChatVisualsSkillLocation,
@@ -17,6 +19,13 @@ import {
 /** Keep the per-chat path in the child environment rather than generated skill text. */
 export const NATIVE_CHAT_SCRATCH_DIR_ENV = 'ORCA_CHAT_SCRATCH_DIR'
 export const NATIVE_CHAT_TEMP_DIR_ENV = 'ORCA_CHAT_TEMP_DIR'
+export const NATIVE_CHAT_PNPM_STORE_ENV = 'ORCA_CHAT_PNPM_STORE_DIR'
+const STORE_CONFIG_KEYS = [
+  'pnpm_config_store_dir',
+  'PNPM_CONFIG_STORE_DIR',
+  'npm_config_store_dir',
+  'NPM_CONFIG_STORE_DIR'
+] as const
 
 /** Strip the legacy name so launching Orca from a chat cannot leak that folder to new agents. */
 export const LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV = 'ORCA_CHAT_VISUALS_DIR'
@@ -24,6 +33,7 @@ export const LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV = 'ORCA_CHAT_VISUALS_DIR'
 export type NativeChatVisualsLaunch = {
   folder: string
   temporaryFolder?: string
+  dependencyStore?: string
   skill: NativeChatVisualsSkillLocation
 }
 
@@ -54,6 +64,7 @@ export function createNativeChatVisualsDelivery(
     logger: StructuredAgentSessionLogger
   }
 ): PrepareNativeChatVisuals {
+  let warnedAt = -Infinity
   return async (sessionId) => {
     try {
       if (deps.isEnabled?.() === false) {
@@ -70,11 +81,27 @@ export function createNativeChatVisualsDelivery(
       const folder = nativeChatScratchFolderFor(deps.stateDirectory, sessionId)
       await mkdir(folder, { recursive: true, mode: 0o700 })
       let temporaryFolder: string | undefined
+      let dependencyStore: string | undefined
       try {
+        const disk = await statfs(deps.stateDirectory).catch(() => null)
+        const freeBytes = disk ? disk.bavail * disk.bsize : null
+        if (
+          freeBytes !== null &&
+          freeBytes < CHAT_TEMPORARY_FREE_RESERVE_BYTES &&
+          Date.now() - warnedAt > 10 * 60_000
+        ) {
+          warnedAt = Date.now()
+          deps.logger.warn('native-chat temporary storage has little free disk space', {
+            scope: 'nativeChatVisuals.storageCapacity',
+            freeBytes,
+            reserveBytes: CHAT_TEMPORARY_FREE_RESERVE_BYTES
+          })
+        }
         temporaryFolder = await prepareChatTemporaryFolder(
           deps.stateDirectory,
           nativeChatScratchFolderName(sessionId)
         )
+        dependencyStore = await prepareChatDependencyStore(deps.stateDirectory)
       } catch (error) {
         deps.logger.warn('native-chat temporary storage could not be prepared', {
           scope: 'nativeChatVisuals.temporary',
@@ -82,7 +109,7 @@ export function createNativeChatVisualsDelivery(
           error
         })
       }
-      return { folder, skill, ...(temporaryFolder ? { temporaryFolder } : {}) }
+      return { folder, skill, temporaryFolder, dependencyStore }
     } catch (error) {
       deps.logger.warn('native-chat scratch folder could not be prepared', {
         scope: 'nativeChatVisuals.folder',
@@ -103,11 +130,27 @@ export function withNativeChatVisualsEnv(
     [NATIVE_CHAT_SCRATCH_DIR_ENV]: _inherited,
     [NATIVE_CHAT_TEMP_DIR_ENV]: _inheritedTemporary,
     [LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV]: _inheritedLegacy,
+    [NATIVE_CHAT_PNPM_STORE_ENV]: inheritedStore,
     ...rest
   } = env
+  for (const key of STORE_CONFIG_KEYS) {
+    if (inheritedStore && rest[key] === inheritedStore) {
+      delete rest[key]
+    }
+  }
+  const store = visuals?.dependencyStore
+  const storeEnv = store
+    ? {
+        [NATIVE_CHAT_PNPM_STORE_ENV]: store,
+        ...(!STORE_CONFIG_KEYS.some((key) => rest[key])
+          ? { pnpm_config_store_dir: store, npm_config_store_dir: store }
+          : {})
+      }
+    : {}
   return visuals
     ? {
         ...rest,
+        ...storeEnv,
         [NATIVE_CHAT_SCRATCH_DIR_ENV]: visuals.folder,
         ...(visuals.temporaryFolder ? { [NATIVE_CHAT_TEMP_DIR_ENV]: visuals.temporaryFolder } : {})
       }
@@ -121,7 +164,13 @@ export function nativeChatVisualsInheritedEnvToDelete(
   return [
     ...(visuals ? [] : [NATIVE_CHAT_SCRATCH_DIR_ENV]),
     ...(visuals?.temporaryFolder ? [] : [NATIVE_CHAT_TEMP_DIR_ENV]),
-    LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV
+    LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
+    ...(visuals?.dependencyStore ? [] : [NATIVE_CHAT_PNPM_STORE_ENV]),
+    ...STORE_CONFIG_KEYS.filter(
+      (key) =>
+        process.env[NATIVE_CHAT_PNPM_STORE_ENV] &&
+        process.env[key] === process.env[NATIVE_CHAT_PNPM_STORE_ENV]
+    )
   ]
 }
 
@@ -129,7 +178,11 @@ export function nativeChatVisualsWritableFolders(
   visuals: NativeChatVisualsLaunch | null
 ): string[] {
   return visuals
-    ? [visuals.folder, ...(visuals.temporaryFolder ? [visuals.temporaryFolder] : [])]
+    ? [
+        visuals.folder,
+        ...(visuals.temporaryFolder ? [visuals.temporaryFolder] : []),
+        ...(visuals.dependencyStore ? [visuals.dependencyStore] : [])
+      ]
     : []
 }
 
