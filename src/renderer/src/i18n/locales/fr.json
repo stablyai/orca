@@ -30020,7 +30020,7 @@
       "reachComputer": "Vos fichiers, commandes et comptes sur {{computer}}",
       "reachComputerDetail": "En votre nom, dans la limite de l’autorisation ci-dessous.",
       "reachPermission": "Les nouvelles conversations démarrent en mode {{mode}}",
-      "reachPermissionUnknown": "Les nouvelles conversations démarrent selon votre réglage d’autorisation des chats",
+      "reachPermissionUnknown": "Les nouvelles conversations démarrent selon vos réglages dans Paramètres → Agents",
       "permissionFellBack": "{{agent}} n’a pas de mode {{mode}}, donc {{name}} utilise Demander l’approbation.",
       "codexAsk": "Sandbox Codex : lecture seule jusqu’à l’approbation d’une demande.",
       "codexOwnSandbox": "Codex utilise sa sandbox configurée.",

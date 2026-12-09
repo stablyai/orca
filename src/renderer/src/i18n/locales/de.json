@@ -27373,7 +27373,7 @@
       "title": "Windows als Standard-Laufzeit festlegen",
       "why": "Neue Projekte laufen standardmäßig in WSL. Orca beendet die Unterstützung für Agenten in WSL bei Projekten auf Windows-Laufwerken, daher sollten neue Projekte unter Windows laufen, wo sich Agenten eventuell neu anmelden müssen. Projekte, die jetzt WSL nutzen, behalten es samt ihrer Agent-Anmeldungen, bis du für jedes einzeln entscheidest.",
       "useWindows": "Windows verwenden",
-      "movedWorkspace": "Agents im Arbeitsbereich von {{name}} in {{from}} starten dann mit der Einrichtung von {{to}}; seine Terminals starten weiter in {{from}}.",
+      "movedWorkspace": "Agenten im Arbeitsbereich von {{name}} in {{from}} starten dann mit der Einrichtung von {{to}}; seine Terminals starten weiter in {{from}}.",
       "movedWorkspaceFix": "Wenn du das nicht möchtest, stelle das Projekt vorher in den Einstellungen auf Windows oder auf seine eigene Distribution um."
     },
     "project": {
@@ -29690,7 +29690,7 @@
       "reachComputer": "Deine Dateien, Befehle und Konten auf {{computer}}",
       "reachComputerDetail": "In deinem Namen, so weit die Berechtigung unten es erlaubt.",
       "reachPermission": "Neue Unterhaltungen starten im Modus „{{mode}}“",
-      "reachPermissionUnknown": "Neue Unterhaltungen starten mit deiner Chat-Berechtigungseinstellung",
+      "reachPermissionUnknown": "Neue Unterhaltungen starten mit der Auswahl unter Einstellungen → Agenten",
       "permissionFellBack": "{{agent}} hat keinen Modus „{{mode}}“, daher verwendet {{name}} „Genehmigung anfordern“.",
       "codexAsk": "Codex-Sandbox: schreibgeschützt, bis eine Anfrage genehmigt wird.",
       "codexOwnSandbox": "Codex verwendet seine konfigurierte Sandbox.",

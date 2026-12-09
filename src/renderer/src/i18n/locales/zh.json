@@ -30411,7 +30411,7 @@
       "reachComputer": "你在 {{computer}} 上的文件、命令和账户",
       "reachComputerDetail": "以你的身份，在下方权限允许的范围内",
       "reachPermission": "新对话以“{{mode}}”模式开始",
-      "reachPermissionUnknown": "新对话按你的聊天权限设置开始",
+      "reachPermissionUnknown": "新对话按「设置 → 代理」中的配置开始",
       "permissionFellBack": "{{agent}} 没有“{{mode}}”模式，因此 {{name}} 使用“请求批准”模式",
       "codexAsk": "Codex 沙盒：请求获批前为只读",
       "codexOwnSandbox": "Codex 使用其已配置的沙盒",

@@ -30426,7 +30426,7 @@
       "reachComputer": "Tus archivos, comandos y cuentas en {{computer}}",
       "reachComputerDetail": "Como tú, hasta donde lo permita el permiso de abajo.",
       "reachPermission": "Las conversaciones nuevas empiezan en {{mode}}",
-      "reachPermissionUnknown": "Las conversaciones nuevas empiezan con la configuración de permisos de tus chats",
+      "reachPermissionUnknown": "Las conversaciones nuevas empiezan con lo configurado en Ajustes → Agentes",
       "permissionFellBack": "{{agent}} no tiene modo {{mode}}, así que {{name}} usa Pedir aprobación.",
       "codexAsk": "Sandbox de Codex: solo lectura hasta que se apruebe una solicitud.",
       "codexOwnSandbox": "Codex usa su sandbox configurado.",
