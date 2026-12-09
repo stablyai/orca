@@ -38,7 +38,6 @@
               "bt-*",
               "compact-agent-*",
               "feature-wall-*",
-              "github-issue-comment-composer",
               "github-markdown-composer",
               "github-markdown-composer-*",
               "has-failure",
