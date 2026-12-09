@@ -29765,6 +29765,7 @@
       "renameConfirm": "Save",
       "renameTitle": "Rename folder",
       "root": "Top level",
+      "saveFailed": "Couldn’t save the sidebar change. Try again.",
       "unreadCount": "{{count}} unread",
       "workingCount": "{{count}} working"
     },
@@ -30854,6 +30855,7 @@
       "remoteShortened": "Shortened. Full answer is on {{computer}}.",
       "homeUnavailable": "The home workspace for “{{name}}” on {{host}} is unavailable.",
       "createdNotOpened": "Created “{{name}}”, but couldn’t open it.",
+      "createdNotPlaced": "Created “{{name}}”. Couldn’t place it under “{{parent}}”.",
       "retryOpen": "Retry",
       "nameIt": "Name the group chat",
       "suggestTwo": "{{a}} & {{b}}",

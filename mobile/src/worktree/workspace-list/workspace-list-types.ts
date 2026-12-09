@@ -65,6 +65,8 @@ export type WorktreeRowView = WorktreeHostContextView & {
   botGroupFacts?: MobileBotGroupRowFacts
   /** A named Bot folder, drawn over its first visible descendant's row. */
   botFolder?: MobileBotFolderRowFacts
+  /** A flat search hit's folder ancestors, unfolded when the row opens. */
+  botSidebarReveal?: { hostKey: string; folderIds: readonly string[] }
   /** A second room membership, drawn as a compact link to the bot. */
   botMember?: MobileBotMemberRowFacts
   /** Indentation inside the Bots tree, in addition to a bot's chats' own depth. */

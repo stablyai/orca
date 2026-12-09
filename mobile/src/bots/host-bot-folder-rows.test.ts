@@ -11,7 +11,7 @@ import {
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
 import type { WorkspaceLineage } from '../../../src/shared/worktree/lineage-types'
-import type { WorkspaceListItem, Worktree } from '../worktree/workspace-list/workspace-list-types'
+import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { mobileBotSidebarFoldKey } from './bot-sidebar-fold-store'
 import { buildMobileBotEntryRows } from './host-bot-folder-rows'
 import type { DrawnBotEntry } from './host-bot-entries'
@@ -33,10 +33,6 @@ function row(id: string): Worktree {
   }
 }
 
-function item(id: string): WorkspaceListItem {
-  return { row: row(id), view: {} }
-}
-
 function group(id: string, memberIds: readonly string[]): BotGroup {
   return {
     id,
@@ -51,13 +47,53 @@ function group(id: string, memberIds: readonly string[]): BotGroup {
   }
 }
 
-function botEntry(hostId: ExecutionHostId, id: string): DrawnBotEntry {
+function botEntry(
+  hostId: ExecutionHostId,
+  id: string,
+  preview?: NonNullable<DrawnBotEntry['preview']>
+): DrawnBotEntry {
   return {
     hostKey: `${hostId}/${id}`,
     entry: { kind: 'bot', id, bot: { name: id, paused: false } },
-    items: [item(`${hostId}/${id}`)],
+    items: [
+      {
+        row: row(`${hostId}/${id}`),
+        view: {
+          botFacts: {
+            botId: id,
+            avatar: { kind: 'text', text: id },
+            status: 'active',
+            dot: 'active',
+            foldLive: null,
+            workspaceIds: [],
+            line: { chatSessionId: null, links: [], waits: [] },
+            statusLine: 'Idle',
+            paused: false
+          }
+        }
+      }
+    ],
     activity: { signal: null, activityAt: 0, asleep: false },
-    live: false
+    live: false,
+    ...(preview ? { preview } : {})
+  }
+}
+
+function preview(
+  facts: Pick<NonNullable<DrawnBotEntry['preview']>, 'status' | 'unread'> & {
+    attention?: boolean
+    itemsNeedingYou?: number
+  }
+): NonNullable<DrawnBotEntry['preview']> {
+  return {
+    status: facts.status,
+    unread: facts.unread,
+    paused: false,
+    ...(facts.attention === undefined ? {} : { attention: facts.attention }),
+    needs: {
+      line: { itemsNeedingYou: facts.itemsNeedingYou ?? 0 },
+      agents: []
+    }
   }
 }
 
@@ -312,5 +348,82 @@ describe('mobile Bot folder projection', () => {
       'local/b2',
       'local/b3'
     ])
+  })
+
+  it('rolls every descendant bot into a folded folder, past nested folders', () => {
+    const units = buildMobileBotEntryRows({
+      arranged: [
+        botEntry(
+          LOCAL_EXECUTION_HOST_ID,
+          'working',
+          preview({ status: 'working', unread: true, itemsNeedingYou: 2 })
+        ),
+        botEntry(
+          LOCAL_EXECUTION_HOST_ID,
+          'asking',
+          preview({ status: 'permission', unread: false, attention: true, itemsNeedingYou: 1 })
+        )
+      ],
+      listings: [listing(LOCAL_EXECUTION_HOST_ID, ['working', 'asking'])],
+      pairedHostId: 'paired',
+      folderState: {
+        folders: [
+          { id: 'f1', name: 'Work', parentId: null },
+          { id: 'f2', name: 'Mobile', parentId: 'f1' }
+        ],
+        placements: {
+          [`${LOCAL_EXECUTION_HOST_ID}/working`]: 'f2',
+          [`${LOCAL_EXECUTION_HOST_ID}/asking`]: 'f1'
+        },
+        groupParents: {}
+      },
+      folderFolds: {
+        [mobileBotSidebarFoldKey('paired', getBotSidebarFolderGroupKey('f1'))]: 'folded'
+      },
+      hierarchy: true,
+      now: 1_000
+    })
+    expect(units.map(({ key }) => key)).toEqual(['bot-folder-row:f1'])
+    expect(
+      units.find(({ key }) => key === 'bot-folder-row:f1')?.items[0]?.view.botFolder
+    ).toMatchObject({
+      memberCount: 2,
+      attentionCount: 3,
+      workingCount: 1,
+      unreadCount: 1
+    })
+  })
+
+  it('labels flat search results with their folder path and ancestors to unfold', () => {
+    const units = buildMobileBotEntryRows({
+      arranged: [
+        botEntry(LOCAL_EXECUTION_HOST_ID, 'nested'),
+        botEntry(LOCAL_EXECUTION_HOST_ID, 'rooted')
+      ],
+      listings: [listing(LOCAL_EXECUTION_HOST_ID, ['nested', 'rooted'])],
+      pairedHostId: 'paired',
+      folderState: {
+        folders: [
+          { id: 'f1', name: 'Work', parentId: null },
+          { id: 'f2', name: 'Mobile', parentId: 'f1' }
+        ],
+        placements: {
+          [`${LOCAL_EXECUTION_HOST_ID}/nested`]: 'f2',
+          [`${LOCAL_EXECUTION_HOST_ID}/rooted`]: null
+        },
+        groupParents: {}
+      },
+      folderFolds: {},
+      hierarchy: false
+    })
+    const nested = units.find(({ key }) => key === 'local/nested')?.items[0]?.view
+    expect(nested?.botFacts?.folderPath).toBe('Work / Mobile')
+    expect(nested?.botSidebarReveal).toEqual({
+      hostKey: 'paired',
+      folderIds: ['f2', 'f1']
+    })
+    const rooted = units.find(({ key }) => key === 'local/rooted')?.items[0]?.view
+    expect(rooted?.botFacts?.folderPath).toBeUndefined()
+    expect(rooted?.botSidebarReveal).toBeUndefined()
   })
 })

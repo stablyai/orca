@@ -1,5 +1,6 @@
 import { ChevronRight, Folder } from 'lucide-react-native'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { AgentSpinner } from '../agents/presentation/AgentSpinner'
 import { DisclosureChevron } from '../components/list/DisclosureChevron'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing, type } from '../theme/mobile-theme'
@@ -7,6 +8,7 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { MobileBotFolderRowFacts } from './host-bot-row-facts'
 import { mobileBotTreeInset } from './mobile-bot-tree-depth'
+import { MobileBotNeedsYouCount } from './MobileBotRowBadges'
 
 export function MobileBotFolderRow({
   facts,
@@ -48,6 +50,30 @@ export function MobileBotFolderRow({
         <Text numberOfLines={1} style={styles.name}>
           {facts.name}
         </Text>
+        {facts.memberCount > 0 ? <Text style={styles.count}>{facts.memberCount}</Text> : null}
+        {!facts.expanded ? (
+          <View style={styles.badges}>
+            {facts.attentionCount > 0 ? (
+              <MobileBotNeedsYouCount count={facts.attentionCount} />
+            ) : null}
+            {facts.workingCount > 0 ? (
+              <View style={styles.badges}>
+                <AgentSpinner status="working" />
+                <Text style={styles.count}>{facts.workingCount}</Text>
+              </View>
+            ) : null}
+            {facts.unreadCount > 0 && facts.attentionCount === 0 ? (
+              <View
+                style={styles.unreadDot}
+                accessible
+                accessibilityRole="image"
+                accessibilityLabel={t('bots.folders.unreadCount', '{{count}} unread', {
+                  count: facts.unreadCount
+                })}
+              />
+            ) : null}
+          </View>
+        ) : null}
       </View>
     </Pressable>
   )
@@ -76,6 +102,22 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flex: 1,
     fontWeight: '600',
     color: colors.textSecondary
+  },
+  count: {
+    ...type.meta,
+    color: colors.textMuted,
+    fontVariant: ['tabular-nums']
+  },
+  badges: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs
+  },
+  unreadDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.textSecondary
   },
   pressed: { backgroundColor: colors.translucentFill }
 }))

@@ -14,6 +14,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { BotSidebarFolder } from '../../../../shared/bots/bot-sidebar-folders'
+import { useBotFolderSave } from './use-bot-folder-save'
 
 type DestinationId = string | null | undefined
 
@@ -49,21 +50,29 @@ export function BotFolderMoveDialog<Id extends DestinationId>({
   /** The current placement, disabled because moving there changes nothing. */
   value: Id
   onOpenChange: (open: boolean) => void
-  onMove: (id: Id) => void
+  onMove: (id: Id) => Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
   const idPrefix = useId()
   const [selected, setSelected] = useState(destinationValue(value))
   const current = destinationValue(value)
+  const destination = destinations.find((candidate) => destinationValue(candidate.id) === selected)
+  const { save, saving, error } = useBotFolderSave(onOpenChange)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="compact">
+      <DialogContent size="compact" busy={saving}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <div className="scrollbar-sleek max-h-64 overflow-y-auto">
-          <RadioGroup value={selected} onValueChange={setSelected} layout="rows" aria-label={title}>
+          <RadioGroup
+            value={selected}
+            onValueChange={setSelected}
+            layout="rows"
+            aria-label={title}
+            disabled={saving}
+          >
             {destinations.map((destination) => {
               const itemValue = destinationValue(destination.id)
               const itemId = `${idPrefix}-${itemValue}`
@@ -107,12 +116,17 @@ export function BotFolderMoveDialog<Id extends DestinationId>({
             })}
           </RadioGroup>
         </div>
+        {error ? (
+          <p role="alert" className="text-xs text-destructive">
+            {error}
+          </p>
+        ) : null}
         <DialogFooter>
           <Button
             type="button"
             variant="ghost"
             size="sm"
-
+            disabled={saving}
             onClick={() => onOpenChange(false)}
           >
             {t('common.cancel', 'Cancel')}
@@ -120,14 +134,10 @@ export function BotFolderMoveDialog<Id extends DestinationId>({
           <Button
             type="button"
             size="sm"
-
-            disabled={selected === current}
+            disabled={saving || !destination || selected === current}
             onClick={() => {
-              const destination = destinations.find(
-                (candidate) => destinationValue(candidate.id) === selected
-              )
               if (destination) {
-                onMove(destination.id)
+                void save(() => onMove(destination.id))
               }
             }}
           >

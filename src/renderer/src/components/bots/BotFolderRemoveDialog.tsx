@@ -9,6 +9,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
+import { useBotFolderSave } from './use-bot-folder-save'
 
 /** Removes only the folder; its bots and subfolders move to the parent. */
 export function BotFolderRemoveDialog({
@@ -22,12 +23,13 @@ export function BotFolderRemoveDialog({
   folderName: string
   parentName: string
   onOpenChange: (open: boolean) => void
-  onConfirm: () => void
+  onConfirm: () => Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
+  const { save, saving, error } = useBotFolderSave(onOpenChange)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="compact">
+      <DialogContent size="compact" busy={saving}>
         <DialogHeader>
           <DialogTitle>{t('bots.folders.removeTitle', 'Remove folder')}</DialogTitle>
           <DialogDescription className="break-words">
@@ -38,17 +40,22 @@ export function BotFolderRemoveDialog({
             )}
           </DialogDescription>
         </DialogHeader>
+        {error ? (
+          <p role="alert" className="text-xs text-destructive">
+            {error}
+          </p>
+        ) : null}
         <DialogFooter>
           <Button
             type="button"
             variant="ghost"
             size="sm"
-
+            disabled={saving}
             onClick={() => onOpenChange(false)}
           >
             {t('common.cancel', 'Cancel')}
           </Button>
-          <Button type="button" size="sm" onClick={onConfirm}>
+          <Button type="button" size="sm" disabled={saving} onClick={() => void save(onConfirm)}>
             {t('bots.folders.removeConfirm', 'Remove folder')}
           </Button>
         </DialogFooter>

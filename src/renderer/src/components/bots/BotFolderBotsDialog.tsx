@@ -21,6 +21,7 @@ import {
 import { BotAvatar } from './BotAvatar'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { BotPickFilter, BotPickRow, BotPickRows, FILTER_FROM, filterByName } from './BotPickList'
+import { useBotFolderSave } from './use-bot-folder-save'
 
 /** Adds several bots to a folder without changing where any other bot is placed. */
 export function BotFolderBotsDialog({
@@ -36,9 +37,10 @@ export function BotFolderBotsDialog({
   placements: BotSidebarFolderPlacements
   bots: readonly Bot[]
   onClose: () => void
-  onConfirm: (entryKeys: readonly string[]) => void
+  onConfirm: (entryKeys: readonly string[]) => Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
+  const { save, saving, error } = useBotFolderSave(onClose)
   const [selected, setSelected] = useState<string[]>([])
   const [query, setQuery] = useState('')
   const selectedSet = useMemo(() => new Set(selected), [selected])
@@ -77,7 +79,7 @@ export function BotFolderBotsDialog({
         }
       }}
     >
-      <DialogContent size="compact">
+      <DialogContent size="compact" busy={saving}>
         <DialogHeader>
           <DialogTitle id="bot-folder-bots-title">
             {t('bots.folders.addBotsTitle', 'Move bots to {{name}}', { name: folder.name })}
@@ -101,7 +103,7 @@ export function BotFolderBotsDialog({
                     key={key}
                     role="checkbox"
                     aria-checked={selectedSet.has(key)}
-                    disabled={here}
+                    disabled={here || saving}
                     onClick={() => toggle(key)}
                     picture={<BotAvatar bot={bot} className="size-6 rounded-md text-xs" />}
                     name={bot.name}
@@ -126,15 +128,20 @@ export function BotFolderBotsDialog({
             </p>
           )}
         </div>
+        {error ? (
+          <p role="alert" className="text-xs text-destructive">
+            {error}
+          </p>
+        ) : null}
         <DialogFooter>
-          <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+          <Button type="button" variant="ghost" size="sm" disabled={saving} onClick={onClose}>
             {t('common.cancel', 'Cancel')}
           </Button>
           <Button
             type="button"
             size="sm"
-            disabled={selected.length === 0}
-            onClick={() => onConfirm(selected)}
+            disabled={saving || selected.length === 0}
+            onClick={() => void save(() => onConfirm(selected))}
           >
             {t('bots.folders.addBotsConfirm', 'Move bots')}
           </Button>

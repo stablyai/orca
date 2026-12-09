@@ -6173,7 +6173,8 @@
     },
     "folders": {
       "expand": "Expand {{name}}",
-      "collapse": "Collapse {{name}}"
+      "collapse": "Collapse {{name}}",
+      "unreadCount": "{{count}} unread"
     },
     "members": {
       "openHomeChat": "Open {{name}}’s Home Chat",

@@ -57,10 +57,7 @@ export function BotGroupMoveDialog({
           onClose()
         }
       }}
-      onMove={(parentKey) => {
-        moveBotGroupInSidebar(groupKey, parentKey)
-        onClose()
-      }}
+      onMove={(parentKey) => moveBotGroupInSidebar(groupKey, parentKey)}
     />
   )
 }

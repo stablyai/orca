@@ -11,6 +11,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
+import { useBotFolderSave } from './use-bot-folder-save'
 
 /** A name for a Bots folder, used both to create one and to rename one. */
 export function BotFolderNameDialog({
@@ -30,17 +31,19 @@ export function BotFolderNameDialog({
   confirmLabel: string
   nameLabel: string
   onOpenChange: (open: boolean) => void
-  onSubmit: (name: string) => void
+  onSubmit: (name: string) => Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
   const inputId = useId()
   const inputRef = useRef<HTMLInputElement>(null)
   const [name, setName] = useState(initialName)
   const trimmed = name.trim()
+  const { save, saving, error } = useBotFolderSave(onOpenChange)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         size="compact"
+        busy={saving}
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           inputRef.current?.focus()
@@ -56,7 +59,7 @@ export function BotFolderNameDialog({
           onSubmit={(event) => {
             event.preventDefault()
             if (trimmed !== '') {
-              onSubmit(trimmed)
+              void save(() => onSubmit(trimmed))
             }
           }}
         >
@@ -69,21 +72,27 @@ export function BotFolderNameDialog({
               ref={inputRef}
               value={name}
               maxLength={80}
+              readOnly={saving}
               onChange={(event) => setName(event.target.value)}
               density="compact"
             />
           </div>
+          {error ? (
+            <p role="alert" className="text-xs text-destructive">
+              {error}
+            </p>
+          ) : null}
           <DialogFooter>
             <Button
               type="button"
               variant="ghost"
               size="sm"
-
+              disabled={saving}
               onClick={() => onOpenChange(false)}
             >
               {t('common.cancel', 'Cancel')}
             </Button>
-            <Button type="submit" size="sm" disabled={trimmed === ''}>
+            <Button type="submit" size="sm" disabled={saving || trimmed === ''}>
               {confirmLabel}
             </Button>
           </DialogFooter>

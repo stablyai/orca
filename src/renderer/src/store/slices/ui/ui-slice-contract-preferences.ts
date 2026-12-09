@@ -68,7 +68,9 @@ export type UISlicePreferences = {
   botSidebarView: BotSidebarView
   setBotSidebarView: (patch: Partial<BotSidebarView>) => void
   botSidebarFolders: BotSidebarFolderState
-  setBotSidebarFolders: (state: BotSidebarFolderState) => void
+  setBotSidebarFolders: (
+    update: (state: BotSidebarFolderState) => BotSidebarFolderState
+  ) => Promise<void>
   /** The Bots section's host filter, this client's own; null lists every host's bots. */
   botsVisibleHostIds: VisibleWorkspaceHostIds
   setBotsVisibleHostIds: (ids: VisibleWorkspaceHostIds) => void

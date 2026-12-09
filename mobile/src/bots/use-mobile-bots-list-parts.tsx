@@ -6,6 +6,7 @@ import type {
   Worktree,
   WorktreeRowView
 } from '../worktree/workspace-list/workspace-list-types'
+import { getBotSidebarFolderGroupKey } from '../../../src/shared/bots/bot-sidebar-folders'
 import {
   MobileBotsListEnd,
   MobileBotsSectionHeader,
@@ -17,7 +18,7 @@ import { MobileBotChatPaging, MobileBotChatRow } from './MobileBotChatRows'
 import { useMobileBotGroupEditor } from './use-mobile-bot-group-editor'
 import { MobileBotFolderRow } from './MobileBotFolderRow'
 import { MobileBotMemberRow } from './MobileBotMemberRow'
-import { toggleMobileBotSidebarFold } from './bot-sidebar-fold-store'
+import { openMobileBotSidebarFold, toggleMobileBotSidebarFold } from './bot-sidebar-fold-store'
 import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
 
 /** A row of the Bots list, which draws its own dividers: above each bot or group after the first,
@@ -34,6 +35,28 @@ export function isBotsListRow(view: WorktreeRowView | undefined): boolean {
       view.botChatPaging ||
       view.botsShowMore)
   )
+}
+
+type OpenWorktreeRow = (
+  row: Pick<Worktree, 'worktreeId' | 'hostId' | 'displayName' | 'repo'>,
+  paneKey?: string
+) => void
+
+/** Unfolds a flat search hit's folders before opening it. */
+export function withBotSidebarRevealOpen(
+  view: WorktreeRowView,
+  open: OpenWorktreeRow
+): OpenWorktreeRow {
+  const reveal = view.botSidebarReveal
+  if (!reveal) {
+    return open
+  }
+  return (row, paneKey) => {
+    for (const folderId of reveal.folderIds) {
+      openMobileBotSidebarFold(reveal.hostKey, getBotSidebarFolderGroupKey(folderId))
+    }
+    open(row, paneKey)
+  }
 }
 
 /** The host list's bot parts: the Bots header and its "+", its end lines, group rows, and the group sheets. */

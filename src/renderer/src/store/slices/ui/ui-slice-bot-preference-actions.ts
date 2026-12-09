@@ -10,6 +10,7 @@ import { withActivityMarkSeeds } from '../../../../../shared/agent-status/activi
 
 /** The bot sidebar's persisted preferences: its height, view, chat folds and hidden bot workspaces. */
 export function createUiBotPreferenceActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
+  let folderWrites = Promise.resolve()
   return {
     hideBotCreatedWorkspaces: true,
     setHideBotCreatedWorkspaces: (v) => {
@@ -23,9 +24,19 @@ export function createUiBotPreferenceActions(set: UISliceSet, get: UISliceGet): 
       window.api.ui.set({ botSidebarView }).catch(console.error)
     },
     botSidebarFolders: EMPTY_BOT_SIDEBAR_FOLDER_STATE,
-    setBotSidebarFolders: (botSidebarFolders) => {
-      set({ botSidebarFolders })
-      window.api.ui.set({ botSidebarFolders }).catch(console.error)
+    setBotSidebarFolders: (update) => {
+      const write = folderWrites.then(async () => {
+        const current = get().botSidebarFolders
+        const botSidebarFolders = update(current)
+        if (botSidebarFolders === current) {
+          return
+        }
+        const ui = window.api.ui
+        await (ui.setWithAck ?? ui.set)({ botSidebarFolders })
+        set({ botSidebarFolders })
+      })
+      folderWrites = write.catch(() => {})
+      return write
     },
     botsVisibleHostIds: null,
     setBotsVisibleHostIds: (ids) => {

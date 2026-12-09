@@ -18,6 +18,7 @@ import type { DrawnBotEntry } from './host-bot-entries'
 import type { ListedBot } from './host-bots-operations'
 import type { HostBotListing } from './host-bot-listing'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
+import { buildMobileBotFolderView } from './host-bot-folder-stats'
 
 export type MobileBotTreeUnit = {
   key: string
@@ -34,18 +35,6 @@ type ProjectedSidebarEntry =
   | { kind: 'group'; id: string; group: BotGroup; home: DrawnBotEntry }
 
 const LOCAL_PREFIX = `${LOCAL_EXECUTION_HOST_ID}/`
-
-function localPlacements(
-  placements: BotSidebarFolderState['placements']
-): Record<string, string | null> {
-  const local: Record<string, string | null> = {}
-  for (const [key, folderId] of Object.entries(placements)) {
-    if (key.startsWith(LOCAL_PREFIX) && folderId !== undefined) {
-      local[key] = folderId
-    }
-  }
-  return local
-}
 
 function localGroupParents(parents: BotSidebarFolderState['groupParents']): Record<string, string> {
   const local: Record<string, string> = {}
@@ -69,8 +58,11 @@ export function buildMobileBotEntryRows(args: {
   folderState: BotSidebarFolderState
   folderFolds: Readonly<Record<string, MobileBotSidebarFold>>
   hierarchy: boolean
+  /** The clock for a folded folder's needs-you count; defaults to now. */
+  now?: number
 }): MobileBotTreeUnit[] {
   const { arranged, listings, pairedHostId, folderState, folderFolds, hierarchy } = args
+  const now = args.now ?? Date.now()
   const botsByKey = new Map<string, ListedBot>()
   const groupsByKey = new Map<string, BotGroup>()
   const memberKeysByGroup = new Map<string, string[]>()
@@ -102,10 +94,19 @@ export function buildMobileBotEntryRows(args: {
   })
   const folded = (foldKey: string): boolean =>
     folderFolds[mobileBotSidebarFoldKey(pairedHostId, foldKey)] === 'folded'
+  const {
+    placements,
+    pathOf: folderPathOf,
+    stats: folderStats
+  } = buildMobileBotFolderView(
+    entries.map((entry) => entry.home),
+    folderState,
+    now
+  )
   const rows = buildBotSidebarFolderRows({
     entries,
     folders: hierarchy ? folderState.folders : [],
-    folderPlacements: hierarchy ? localPlacements(folderState.placements) : {},
+    folderPlacements: hierarchy ? placements : {},
     groupParents: hierarchy ? localGroupParents(folderState.groupParents) : {},
     groupsByMember: hierarchy ? getBotSidebarMemberships(memberKeysByGroup) : new Map(),
     isExpanded: (folderId) => !folded(getBotSidebarFolderGroupKey(folderId)),
@@ -157,6 +158,7 @@ export function buildMobileBotEntryRows(args: {
       })
       continue
     }
+    const revealPath = !hierarchy && row.entry.kind === 'bot' ? folderPathOf(row.entry.id) : null
     const items = row.entry.home.items.map((item, index) => {
       const groupFacts =
         index === 0 && row.entry.kind === 'group' && item.view.botGroupFacts
@@ -167,13 +169,26 @@ export function buildMobileBotEntryRows(args: {
               ...(row.expanded === undefined ? {} : { expanded: row.expanded })
             }
           : null
+      const botFacts =
+        index === 0 && revealPath && item.view.botFacts
+          ? { ...item.view.botFacts, folderPath: revealPath.text }
+          : null
       return {
         row: item.row,
         view: {
           ...item.view,
           botTreeDepth: row.depth,
           ...(index === 0 && divider ? { botDivider: true as const } : {}),
-          ...(groupFacts ? { botGroupFacts: groupFacts } : {})
+          ...(groupFacts ? { botGroupFacts: groupFacts } : {}),
+          ...(botFacts ? { botFacts } : {}),
+          ...(index === 0 && revealPath
+            ? {
+                botSidebarReveal: {
+                  hostKey: pairedHostId,
+                  folderIds: revealPath.ids
+                }
+              }
+            : {})
         }
       }
     })
@@ -198,6 +213,7 @@ export function buildMobileBotEntryRows(args: {
     const folderRow = folderRows.get(unit.key)
     const folder =
       folderRow?.folder ?? folders.get(unit.key.slice(botSidebarFolderRowId('').length))
+    const stats = folderStats.get(folder?.id ?? '')
     const anchor =
       units.slice(index + 1).find((row) => row.parentKeys.includes(unit.key) && row.items[0])
         ?.items[0] ?? fallback
@@ -216,7 +232,11 @@ export function buildMobileBotEntryRows(args: {
             hostKey: pairedHostId,
             foldKey: getBotSidebarFolderGroupKey(folder.id),
             expanded: folderRow.expanded,
-            hasChildren: folderRow.hasChildren
+            hasChildren: folderRow.hasChildren,
+            memberCount: stats?.memberCount ?? 0,
+            attentionCount: stats?.attentionCount ?? 0,
+            workingCount: stats?.workingCount ?? 0,
+            unreadCount: stats?.unreadCount ?? 0
           },
           ...(unit.depth === 0 && units.slice(0, index).some((row) => row.depth === 0)
             ? { botDivider: true as const }

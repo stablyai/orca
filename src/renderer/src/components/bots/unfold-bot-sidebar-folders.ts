@@ -37,14 +37,20 @@ export function unfoldBotSidebarFolder(folderId: string): void {
   unfoldKeys(getBotSidebarFolderPathIds(folders, folderId).map(getBotSidebarFolderGroupKey))
 }
 
-export function moveBotGroupInSidebar(entryKey: string, parentKey: string | null): void {
-  const { botSidebarFolders, setBotSidebarFolders } = useAppStore.getState()
-  const groupParents = moveBotSidebarGroup(botSidebarFolders.groupParents, entryKey, parentKey)
-  if (groupParents !== botSidebarFolders.groupParents) {
-    setBotSidebarFolders({ ...botSidebarFolders, groupParents })
-    if (parentKey !== null) {
-      unfoldKeys(getBotSidebarGroupPath(groupParents, parentKey).map(getBotSidebarGroupFoldKey))
+export async function moveBotGroupInSidebar(
+  entryKey: string,
+  parentKey: string | null
+): Promise<void> {
+  await useAppStore.getState().setBotSidebarFolders((view) => {
+    const groupParents = moveBotSidebarGroup(view.groupParents, entryKey, parentKey)
+    if (parentKey !== (groupParents[entryKey] ?? null)) {
+      throw new Error('Invalid parent group')
     }
+    return groupParents === view.groupParents ? view : { ...view, groupParents }
+  })
+  if (parentKey !== null) {
+    const { groupParents } = useAppStore.getState().botSidebarFolders
+    unfoldKeys(getBotSidebarGroupPath(groupParents, parentKey).map(getBotSidebarGroupFoldKey))
   }
 }
 

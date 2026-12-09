@@ -32,6 +32,8 @@ export type MobileBotAvatarSource =
 /** What a bot's row draws over its home folder's row. */
 export type MobileBotRowFacts = {
   botId: string
+  /** Its folder path in a flat search list, e.g. "Work / Mobile". */
+  folderPath?: string
   /** Its chats were read: only its live and unread ones list under it, so it has no fold of its own. */
   listsChats?: true
   avatar: MobileBotAvatarSource
@@ -85,6 +87,14 @@ export type MobileBotFolderRowFacts = {
   foldKey: string
   expanded: boolean
   hasChildren: boolean
+  /** Bots anywhere below this folder, counted once each. */
+  memberCount: number
+  /** What waits on the owner below this folder: items, asks and permission workers. */
+  attentionCount: number
+  /** Bots below this folder that are working or monitoring now. */
+  workingCount: number
+  /** Bots below this folder with unread messages. */
+  unreadCount: number
 }
 
 /** A second room membership for a bot whose full row lives elsewhere in the tree. */

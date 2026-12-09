@@ -43,7 +43,6 @@ export function BotFolderDialogs({
   const setView = useAppStore((s) => s.setBotSidebarFolders)
   const foldersById = indexBotSidebarFolders(view.folders)
   const rootName = t('bots.folders.root', 'Top level')
-  const readView = () => useAppStore.getState().botSidebarFolders
   const closeOnDismiss = (open: boolean): void => {
     if (!open) {
       onClose()
@@ -61,15 +60,18 @@ export function BotFolderDialogs({
         placements={view.placements}
         bots={bots}
         onClose={onClose}
-        onConfirm={(entryKeys) => {
-          const current = readView()
-          let placements = current.placements
-          for (const entryKey of entryKeys) {
-            placements = withBotSidebarFolderPlacement(placements, entryKey, target.id)
-          }
-          setView({ ...current, placements })
+        onConfirm={async (entryKeys) => {
+          await setView((current) => {
+            if (!current.folders.some(({ id }) => id === target.id)) {
+              throw new Error('Destination folder is unavailable')
+            }
+            let placements = current.placements
+            for (const entryKey of entryKeys) {
+              placements = withBotSidebarFolderPlacement(placements, entryKey, target.id)
+            }
+            return { ...current, placements }
+          })
           unfoldBotSidebarFolder(target.id)
-          onClose()
         }}
       />
     )
@@ -92,23 +94,24 @@ export function BotFolderDialogs({
         ]}
         value={getBotSidebarFolderPlacement(view.placements[state.entryKey], foldersById)}
         onOpenChange={closeOnDismiss}
-        onMove={(destination) => {
-          const current = readView()
-          if (
-            typeof destination !== 'string' ||
-            current.folders.some(({ id }) => id === destination)
-          ) {
-            setView({
+        onMove={async (destination) => {
+          await setView((current) => {
+            if (
+              typeof destination === 'string' &&
+              !current.folders.some(({ id }) => id === destination)
+            ) {
+              throw new Error('Destination folder is unavailable')
+            }
+            return {
               ...current,
               placements: withBotSidebarFolderPlacement(
                 current.placements,
                 state.entryKey,
                 destination
               )
-            })
-            unfoldBotSidebarEntry(state.entryKey)
-          }
-          onClose()
+            }
+          })
+          unfoldBotSidebarEntry(state.entryKey)
         }}
       />
     )
@@ -134,20 +137,18 @@ export function BotFolderDialogs({
         confirmLabel={t('bots.folders.createConfirm', 'Create folder')}
         initialName=""
         onOpenChange={closeOnDismiss}
-        onSubmit={(name) => {
-          const current = readView()
-          setView({
+        onSubmit={async (name) => {
+          await setView((current) => ({
             ...current,
             folders: addBotSidebarFolder(current.folders, {
               id: createNonSecureContextUuid(),
               name,
               parentId: state.parentId
             })
-          })
+          }))
           if (state.parentId) {
             unfoldBotSidebarFolder(state.parentId)
           }
-          onClose()
         }}
       />
     )
@@ -168,11 +169,12 @@ export function BotFolderDialogs({
         confirmLabel={t('bots.folders.renameConfirm', 'Save')}
         initialName={target.name}
         onOpenChange={closeOnDismiss}
-        onSubmit={(name) => {
-          const current = readView()
-          setView({ ...current, folders: renameBotSidebarFolder(current.folders, target.id, name) })
-          onClose()
-        }}
+        onSubmit={(name) =>
+          setView((current) => ({
+            ...current,
+            folders: renameBotSidebarFolder(current.folders, target.id, name)
+          }))
+        }
       />
     )
   }
@@ -190,18 +192,22 @@ export function BotFolderDialogs({
         )}
         value={target.parentId}
         onOpenChange={closeOnDismiss}
-        onMove={(parentId) => {
-          const current = readView()
-          if (canMoveBotSidebarFolder(current.folders, target.id, parentId)) {
-            setView({
+        onMove={async (parentId) => {
+          await setView((current) => {
+            if (current.folders.find(({ id }) => id === target.id)?.parentId === parentId) {
+              return current
+            }
+            if (!canMoveBotSidebarFolder(current.folders, target.id, parentId)) {
+              throw new Error('Invalid destination folder')
+            }
+            return {
               ...current,
               folders: moveBotSidebarFolder(current.folders, target.id, parentId)
-            })
-            if (parentId) {
-              unfoldBotSidebarFolder(parentId)
             }
+          })
+          if (parentId) {
+            unfoldBotSidebarFolder(parentId)
           }
-          onClose()
         }}
       />
     )
@@ -215,12 +221,11 @@ export function BotFolderDialogs({
       folderName={target.name}
       parentName={parentName}
       onOpenChange={closeOnDismiss}
-      onConfirm={() => {
-        const current = readView()
-        setView({
+      onConfirm={async () => {
+        await setView((current) => ({
           ...current,
           ...removeBotSidebarFolder(current.folders, current.placements, target.id)
-        })
+        }))
         const { collapsedGroups, setCollapsedGroups } = useAppStore.getState()
         const foldKey = getBotSidebarFolderGroupKey(target.id)
         if (collapsedGroups.has(foldKey)) {
@@ -228,7 +233,6 @@ export function BotFolderDialogs({
           next.delete(foldKey)
           setCollapsedGroups(recordCollapsedGroupChanges(collapsedGroups, next, [foldKey]))
         }
-        onClose()
       }}
     />
   )

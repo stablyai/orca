@@ -29915,6 +29915,7 @@
       "remoteShortened": "已缩短。完整回答在 {{computer}} 上",
       "homeUnavailable": "{{host}} 上“{{name}}”的主工作区不可用",
       "createdNotOpened": "已创建“{{name}}”，但无法打开",
+      "createdNotPlaced": "已创建“{{name}}”。无法将它放到“{{parent}}”下。",
       "retryOpen": "重试",
       "nameIt": "请为群聊命名",
       "suggestTwo": "{{a}} 和 {{b}}",
@@ -30540,7 +30541,8 @@
       "renameDescription": "为 {{name}} 选择新名称。",
       "renameConfirm": "保存",
       "renameTitle": "重命名文件夹",
-      "root": "顶层"
+      "root": "顶层",
+      "saveFailed": "无法保存侧边栏更改。请重试。"
     },
     "section": {
       "scrollLeft": "向左滚动 · 隐藏 {{amount}} 个",

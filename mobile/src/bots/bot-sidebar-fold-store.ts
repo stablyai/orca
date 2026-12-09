@@ -82,7 +82,20 @@ export function mobileBotSidebarFoldKey(hostKey: string, foldKey: string): strin
 export function toggleMobileBotSidebarFold(hostKey: string, foldKey: string): void {
   const key = mobileBotSidebarFoldKey(hostKey, foldKey)
   const currentlyFolded = folds[key] === 'folded'
-  folds = { ...folds, [key]: currentlyFolded ? 'open' : 'folded' }
+  setMobileBotSidebarFold(key, currentlyFolded ? 'open' : 'folded')
+}
+
+/** Unfolds a folder or room (idempotent), e.g. before opening a flat search result inside it. */
+export function openMobileBotSidebarFold(hostKey: string, foldKey: string): void {
+  const key = mobileBotSidebarFoldKey(hostKey, foldKey)
+  if (folds[key] === 'open' || (loaded && folds[key] === undefined)) {
+    return
+  }
+  setMobileBotSidebarFold(key, 'open')
+}
+
+function setMobileBotSidebarFold(key: string, fold: MobileBotSidebarFold): void {
+  folds = { ...folds, [key]: fold }
   dirtyKeys.add(key)
   notify()
   writeChain = writeChain

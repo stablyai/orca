@@ -16,7 +16,6 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useBots } from '@/lib/bot-catalog'
-import { openBotGroup } from '@/lib/bot-group-catalog'
 import { refreshBotGroups } from '@/lib/bot-group-list'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
@@ -41,8 +40,12 @@ import {
   botGroupUnchanged
 } from '../../../../shared/bots/bot-group-pick'
 import { useBotGroupDelete } from './use-bot-group-delete'
-import { toast } from 'sonner'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import {
+  openCreatedBotGroup,
+  placeCreatedSubgroup,
+  type CreatedSubgroupPlacement
+} from './bot-group-placement'
 
 export function BotGroupMembersDialog({
   group,
@@ -50,7 +53,7 @@ export function BotGroupMembersDialog({
   onClose
 }: {
   group?: BotGroup
-  subgroup?: { parentName: string; onCreated: (group: BotGroup) => void }
+  subgroup?: CreatedSubgroupPlacement
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -163,12 +166,13 @@ export function BotGroupMembersDialog({
         group ? 'bots.groups.update' : 'bots.groups.create',
         group ? { groupId: group.id, revision: group.revision, ...roster } : roster
       )
-      const newSubgroup = group ? undefined : subgroup
-      newSubgroup?.onCreated(saved)
+      if (!group && subgroup) {
+        await placeCreatedSubgroup(saved, subgroup)
+      }
       await refreshBotGroups()
       onClose()
       if (!group) {
-        openCreatedGroup(saved)
+        openCreatedBotGroup(saved)
       }
     } catch (error) {
       setError(botErrorText(error))
@@ -369,28 +373,6 @@ export function BotGroupMembersDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  )
-}
-
-/** Opens a group just made. It exists now, so a failed open is a toast with Retry: pressing
- *  Create again would make a second group. */
-function openCreatedGroup(group: BotGroup): void {
-  void openBotGroup(group).catch((error: unknown) =>
-    toast.error(
-      translate('bots.groups.createdNotOpened', 'Created “{{name}}”, but couldn’t open it.', {
-        name: group.name
-      }),
-      {
-        id: `bot-group-open:${group.id}`,
-        description: botErrorText(error),
-        // Time to read which computer and reach Retry.
-        duration: 10000,
-        action: {
-          label: translate('bots.groups.retryOpen', 'Retry'),
-          onClick: () => openCreatedGroup(group)
-        }
-      }
-    )
   )
 }
 

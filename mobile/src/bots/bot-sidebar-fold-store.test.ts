@@ -60,4 +60,19 @@ describe('mobile Bot sidebar fold persistence', () => {
       'host-a/bot-group:local/two': 'folded'
     })
   })
+
+  it('opens a stored folded folder once, then leaves it alone', async () => {
+    getItem.mockResolvedValue(JSON.stringify({ 'host-a/bot-folder:work': 'folded' }))
+
+    const { openMobileBotSidebarFold } = await import('./bot-sidebar-fold-store')
+    openMobileBotSidebarFold('host-a', 'bot-folder:work')
+    await vi.waitFor(() => expect(setItem).toHaveBeenCalledTimes(1))
+    expect(JSON.parse(setItem.mock.calls[0]![1])).toEqual({
+      'host-a/bot-folder:work': 'open'
+    })
+
+    openMobileBotSidebarFold('host-a', 'bot-folder:work')
+    await Promise.resolve()
+    expect(setItem).toHaveBeenCalledTimes(1)
+  })
 })

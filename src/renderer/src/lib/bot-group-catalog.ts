@@ -151,12 +151,13 @@ export function selectActiveBotGroupRoomId(state: AppState): string | null {
 export async function deleteBotGroup(group: BotGroup): Promise<void> {
   await callBotRpc(group, 'bots.groups.delete', { groupId: group.id })
   const state = useAppStore.getState()
-  const { botSidebarFolders } = state
   const key = botSidebarEntryKey(group)
-  const groupParents = removeBotSidebarGroup(botSidebarFolders.groupParents, key)
-  if (groupParents !== botSidebarFolders.groupParents) {
-    state.setBotSidebarFolders({ ...botSidebarFolders, groupParents })
-  }
+  await state
+    .setBotSidebarFolders((view) => {
+      const groupParents = removeBotSidebarGroup(view.groupParents, key)
+      return groupParents === view.groupParents ? view : { ...view, groupParents }
+    })
+    .catch(console.error)
   for (const roomId of [group.id, ...(group.threads ?? []).map((thread) => thread.id)]) {
     const room = roomTab(state, group, roomId)
     if (room) {

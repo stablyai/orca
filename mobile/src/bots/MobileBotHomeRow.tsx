@@ -122,6 +122,11 @@ export function MobileBotHomeRow({
               healthLabel={bot.host.word}
             />
           ) : null}
+          {bot.folderPath ? (
+            <Text numberOfLines={1} style={styles.folderPath}>
+              {bot.folderPath}
+            </Text>
+          ) : null}
           {placeSource ? <MobileConnectorSourceIcon source={placeSource} size={12} /> : null}
         </>
       }
@@ -395,6 +400,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   titleDimmed: { color: colors.textSecondary },
   count: { ...type.meta, color: colors.textMuted },
   activity: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.xxs },
+  folderPath: { ...type.meta, maxWidth: '50%', color: colors.textMuted },
   preview: { ...type.rowSubtitle, flex: 1, color: colors.textSecondary },
   previewDimmed: { color: colors.textMuted },
   previewAsking: { color: colors.agentQuestion },
