@@ -46,7 +46,11 @@ export {
 import { refuseUndeliverableSessionRecipientWith } from './orchestration/messaging/session-recipient'
 import { namedOrCallerBot } from './bots-caller-bot'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
-import { BOT_CHAT_AGENT_METHODS, resolveChatAccountLabel } from './bots-chat-agent'
+import {
+  BOT_CHAT_AGENT_METHODS,
+  resolveChatAccountLabel,
+  resolveChatRuntimeFields
+} from './bots-chat-agent'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import {
@@ -249,21 +253,13 @@ export function botChatRecordRow(
   const id = rootOf(record.sessionId)
   const turn = record.lastTurn
   const homeOf = homeRoots.get(id)
-  const agent = typeof record.provider === 'string' && record.provider ? record.provider : undefined
-  const model =
-    typeof record.options?.model === 'string' && record.options.model
-      ? record.options.model
-      : undefined
-  const account = resolveAccount?.(record)
   return {
     id,
     title: record.conversationName ?? null,
     lastActivityAt: turn?.at ?? record.updatedAt,
     lastAsked: turn?.prompt ?? null,
     lastSaid: turn?.reply ?? null,
-    ...(agent ? { agent } : {}),
-    ...(model ? { model } : {}),
-    ...(account ? { account } : {}),
+    ...resolveChatRuntimeFields(record, resolveAccount),
     home: homeOf !== undefined,
     ...(homeOf ? { homeOf } : {})
   }

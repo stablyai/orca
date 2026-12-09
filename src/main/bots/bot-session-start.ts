@@ -10,6 +10,8 @@ export type BotSessionStart = {
   agent?: BotAgent
   /** Override the model for this chat alone. */
   model?: string
+  /** Override the reasoning effort for this chat alone. */
+  effort?: string
   message?: { text: string; clientMessageId: string; run?: BotRunFields }
   /** Background work that cancels instead of installing the host once it is shutting down. */
   refuseDuringShutdown?: true

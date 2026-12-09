@@ -19,6 +19,11 @@ import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
 import { callBots, findBot, type BotsListResult } from './bot'
+import {
+  computeBotLaunchUpdate,
+  formatLaunchSpecSuffix,
+  validateBotModelEffort
+} from './bot-effort-validation'
 
 function parseFallbackFlag(
   raw: string | undefined,
@@ -74,6 +79,8 @@ export const BOT_AGENT_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     const model = getOptionalStringFlag(flags, 'model')
+    const effort = getOptionalStringFlag(flags, 'effort')
+    await validateBotModelEffort(client, { agent, model, effort })
     const bot = getOptionalStringFlag(flags, 'bot')
     const result = await callBots<{
       bot: string
@@ -81,18 +88,20 @@ export const BOT_AGENT_HANDLERS: Record<string, CommandHandler> = {
       sessionId: string
       agent: string
       model?: string
+      effort?: string
     }>(client, 'bots.chat.setAgent', {
       ...callerChat(),
       ...(bot ? { bot } : {}),
       chatId,
       agent,
-      ...(model !== undefined ? { model } : {})
+      ...(model !== undefined ? { model } : {}),
+      ...(effort !== undefined ? { effort } : {})
     })
     printResult(
       result,
       json,
       (value) =>
-        `Switched chat ${value.chatId} on ${value.bot} to ${value.agent}${value.model ? ` (${value.model})` : ''}.`
+        `Switched chat ${value.chatId} on ${value.bot} to ${value.agent}${formatLaunchSpecSuffix(value.model, value.effort)}.`
     )
   },
   'bot agent show': async ({ flags, client, json }) => {
@@ -123,17 +132,19 @@ export const BOT_AGENT_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError('invalid_argument', `No bot named ${selector ?? targetId}`)
     }
     const fallbackAgents = normalizeBotFallbackAgents(target.fallbackAgents, target.agent)
+    const effort = target.launch?.options?.effort
     const payload = {
       bot: target.name,
       botId: target.id,
       agent: target.agent,
       ...(target.launch?.model ? { model: target.launch.model } : {}),
+      ...(effort ? { effort } : {}),
       fallbackAgents
     }
     printResult({ ...listResponse, result: payload }, json, (value) =>
       [
         `${value.bot}  agent: ${value.agent}`,
-        `  model: ${value.model ?? '(default)'}`,
+        `  model: ${value.model ?? '(default)'}${value.effort ? ` (effort: ${value.effort})` : ''}`,
         `  fallback: ${value.fallbackAgents.length ? value.fallbackAgents.map(formatBotFallbackEntry).join(', ') : '(none)'}`
       ].join('\n')
     )
@@ -147,26 +158,36 @@ export const BOT_AGENT_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     const model = getOptionalStringFlag(flags, 'model')
-    if (model !== undefined && agent === undefined) {
-      throw new RuntimeClientError('invalid_argument', '--model requires --agent.')
+    const effort = getOptionalStringFlag(flags, 'effort')
+    const clearEffort = flags.has('clear-effort')
+    if (effort !== undefined && clearEffort) {
+      throw new RuntimeClientError('invalid_argument', 'Pass either --effort or --clear-effort.')
     }
     const fallbackRaw = getOptionalStringFlag(flags, 'fallback')
     const clearFallback = flags.has('clear-fallback')
-    if (agent === undefined && fallbackRaw === undefined && !clearFallback) {
+    if (
+      agent === undefined &&
+      model === undefined &&
+      effort === undefined &&
+      !clearEffort &&
+      fallbackRaw === undefined &&
+      !clearFallback
+    ) {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Pass --agent <agent> and/or --fallback <agent[:model],...> (or --clear-fallback).'
+        'Pass --agent, --model, --effort, or --fallback <agent[:model][@effort],...> (or --clear-fallback).'
       )
     }
     const selector = getOptionalStringFlag(flags, 'bot')
     const callerSessionId = readInjectedAgentSessionId()
     if (callerSessionId) {
-      if (!agent || fallbackRaw !== undefined || clearFallback) {
+      if (!agent || fallbackRaw !== undefined || clearFallback || clearEffort) {
         throw new RuntimeClientError(
           'invalid_argument',
-          "Updating fallback agents must be run from an owner shell, not from a bot's chat."
+          "Updating model/effort without --agent or updating fallback agents must be run from an owner shell, not from a bot's chat."
         )
       }
+      await validateBotModelEffort(client, { agent, model, effort })
       const result = await callBots<{ offered: boolean; message: string }>(
         client,
         'bots.agent.setOffer',
@@ -174,7 +195,8 @@ export const BOT_AGENT_HANDLERS: Record<string, CommandHandler> = {
           callerSessionId,
           ...(selector ? { bot: selector } : {}),
           agent,
-          ...(model !== undefined ? { model } : {})
+          ...(model !== undefined ? { model } : {}),
+          ...(effort !== undefined ? { effort } : {})
         }
       )
       printResult(result, json, (value) => value.message)
@@ -184,10 +206,34 @@ export const BOT_AGENT_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError('invalid_argument', 'Missing --bot <name>')
     }
     const bot = await findBot(client, selector)
-    const targetAgent: BotAgent = agent && isBotAgent(agent) ? agent : bot.agent
-    const nextFallback = parseFallbackFlag(fallbackRaw, clearFallback, targetAgent)
+    const launch = computeBotLaunchUpdate(bot, {
+      ...(agent && isBotAgent(agent) ? { agent } : {}),
+      model,
+      effort,
+      clearEffort
+    })
+    if (effort !== undefined) {
+      await validateBotModelEffort(client, {
+        agent: launch.targetAgent,
+        model: launch.targetModel,
+        effort: launch.targetEffort
+      })
+    }
+    const nextFallback = parseFallbackFlag(fallbackRaw, clearFallback, launch.targetAgent)
+    if (nextFallback) {
+      for (const entry of nextFallback) {
+        if (entry.effort !== undefined) {
+          await validateBotModelEffort(client, {
+            agent: entry.agent,
+            model: entry.model,
+            effort: entry.effort
+          })
+        }
+      }
+    }
+    const launchSummary = `agent=${launch.targetAgent}${formatLaunchSpecSuffix(launch.targetModel, launch.targetEffort)}`
     const parts = [
-      ...(agent ? [`agent=${agent}${model ? ` (${model})` : ''}`] : []),
+      ...(launch.hasLaunchMutation ? [launchSummary] : []),
       ...(nextFallback === null
         ? ['fallback=(none)']
         : nextFallback !== undefined
@@ -211,22 +257,21 @@ export const BOT_AGENT_HANDLERS: Record<string, CommandHandler> = {
         rl.close()
       }
     }
-    const updated = await callBots<Bot>(client, 'bots.update', {
+    const updated = await callBots<{ bot: Bot }>(client, 'bots.update', {
       botId: bot.id,
       updates: {
-        ...(agent ? { agent, launch: model ? { model } : null } : {}),
+        ...(agent ? { agent } : {}),
+        ...(launch.hasLaunchMutation ? { launch: launch.launchUpdate } : {}),
         ...(nextFallback !== undefined ? { fallbackAgents: nextFallback } : {})
       }
     })
-    const savedFallbacks = normalizeBotFallbackAgents(
-      updated.result.fallbackAgents,
-      updated.result.agent
-    )
+    const savedBot = updated.result.bot
+    const savedFallbacks = normalizeBotFallbackAgents(savedBot.fallbackAgents, savedBot.agent)
     printResult(
-      updated,
+      { ...updated, result: savedBot },
       json,
       (value) =>
-        `Updated ${value.name}: agent=${value.agent}${value.launch?.model ? ` (${value.launch.model})` : ''}, fallback=${savedFallbacks.length ? savedFallbacks.map(formatBotFallbackEntry).join(', ') : '(none)'}.`
+        `Updated ${value.name}: agent=${value.agent}${formatLaunchSpecSuffix(value.launch?.model, value.launch?.options?.effort)}, fallback=${savedFallbacks.length ? savedFallbacks.map(formatBotFallbackEntry).join(', ') : '(none)'}.`
     )
   }
 }

@@ -6,9 +6,9 @@ import {
   type BotFallbackEntry
 } from '../bot-types'
 
-/** Converts legacy string entries and object entries into canonical `{ agent, model? }` form. */
+/** Converts legacy string entries and object entries into canonical `{ agent, model?, effort? }` form. */
 export function normalizeBotFallbackEntry(
-  entry: string | { agent: string; model?: string }
+  entry: string | { agent: string; model?: string; effort?: string }
 ): BotFallbackEntry | null {
   if (typeof entry === 'string') {
     return isBotAgent(entry) ? { agent: entry } : null
@@ -17,12 +17,20 @@ export function normalizeBotFallbackEntry(
     return null
   }
   const model = entry.model?.trim()
-  return model ? { agent: entry.agent, model } : { agent: entry.agent }
+  const effort = entry.effort?.trim()
+  return {
+    agent: entry.agent,
+    ...(model ? { model } : {}),
+    ...(effort ? { effort } : {})
+  }
 }
 
 /** Normalizes, deduplicates by agent, strips `primaryAgent`, and caps the fallback list. */
 export function normalizeBotFallbackAgents(
-  entries: readonly (string | { agent: string; model?: string })[] | null | undefined,
+  entries:
+    | readonly (string | { agent: string; model?: string; effort?: string })[]
+    | null
+    | undefined,
   primaryAgent?: string
 ): BotFallbackEntry[] {
   if (!entries?.length) {
@@ -44,26 +52,67 @@ export function normalizeBotFallbackAgents(
   return normalized
 }
 
-/** Parses `<agent>` or `<agent>:<model>` from CLI flags into a validated fallback entry. */
+/** Parses `<agent>`, `<agent>@<effort>`, `<agent>:<model>`, or `<agent>:<model>@<effort>` from CLI flags. */
 export function parseBotFallbackSpec(raw: string): BotFallbackEntry {
   const trimmed = raw.trim()
   const colonIndex = trimmed.indexOf(':')
-  const agent = colonIndex === -1 ? trimmed : trimmed.slice(0, colonIndex).trim()
-  const model = colonIndex === -1 ? undefined : trimmed.slice(colonIndex + 1).trim()
+  let agent: string
+  let model: string | undefined
+  let effort: string | undefined
+  if (colonIndex === -1) {
+    const atIndex = trimmed.lastIndexOf('@')
+    if (atIndex === -1) {
+      agent = trimmed
+    } else {
+      agent = trimmed.slice(0, atIndex).trim()
+      effort = trimmed.slice(atIndex + 1).trim()
+      if (!effort) {
+        throw new Error(`Missing effort after "@" in fallback entry "${raw}".`)
+      }
+    }
+  } else {
+    agent = trimmed.slice(0, colonIndex).trim()
+    const afterColon = trimmed.slice(colonIndex + 1).trim()
+    const atIndex = afterColon.lastIndexOf('@')
+    if (atIndex === -1) {
+      model = afterColon
+    } else {
+      model = afterColon.slice(0, atIndex).trim()
+      effort = afterColon.slice(atIndex + 1).trim()
+      if (!effort) {
+        throw new Error(`Missing effort after "@" in fallback entry "${raw}".`)
+      }
+    }
+    if (!model) {
+      throw new Error(`Missing model after ":" in fallback entry "${raw}".`)
+    }
+  }
   if (!isBotAgent(agent)) {
     throw new Error(`Invalid fallback agent "${agent}". Valid agents: ${BOT_AGENTS.join(', ')}`)
   }
-  if (colonIndex !== -1 && !model) {
-    throw new Error(`Missing model after ":" in fallback entry "${raw}".`)
+  return {
+    agent,
+    ...(model ? { model } : {}),
+    ...(effort ? { effort } : {})
   }
-  return model ? { agent, model } : { agent }
 }
 
-/** Formats a fallback entry for CLI/text output (`agent (model)` or `agent`). */
-export function formatBotFallbackEntry(entry: string | { agent: string; model?: string }): string {
+/** Formats a fallback entry for CLI/text output. */
+export function formatBotFallbackEntry(
+  entry: string | { agent: string; model?: string; effort?: string }
+): string {
   const normalized = normalizeBotFallbackEntry(entry)
   if (!normalized) {
     return String(entry)
   }
-  return normalized.model ? `${normalized.agent} (${normalized.model})` : normalized.agent
+  if (normalized.model && normalized.effort) {
+    return `${normalized.agent} (${normalized.model}@${normalized.effort})`
+  }
+  if (normalized.model) {
+    return `${normalized.agent} (${normalized.model})`
+  }
+  if (normalized.effort) {
+    return `${normalized.agent} (@${normalized.effort})`
+  }
+  return normalized.agent
 }

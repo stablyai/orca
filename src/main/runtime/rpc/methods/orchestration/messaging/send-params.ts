@@ -49,6 +49,8 @@ export const SendParams = lazyZodSchema(() =>
       agent: OptionalString,
       /** With `chat: 'new'`, overrides the model for the newly created bot chat. */
       model: OptionalString,
+      /** With `chat: 'new'`, overrides the reasoning effort for the newly created bot chat. */
+      effort: OptionalString,
       /** With `to: bot:<name>`, an item number: the mail lands in the chat that owns it. With
        *  `to: dispatch:<id>` of a finished worker, its follow-up is for that item, as `worker-start --item`. */
       item: OptionalString,
@@ -130,11 +132,26 @@ export const SendParams = lazyZodSchema(() =>
           path: ['body']
         })
       }
-      if ((params.agent !== undefined || params.model !== undefined) && params.chat !== 'new') {
+      const overrideKey =
+        params.agent !== undefined
+          ? 'agent'
+          : params.model !== undefined
+            ? 'model'
+            : params.effort !== undefined
+              ? 'effort'
+              : undefined
+      if (overrideKey !== undefined && params.chat !== 'new') {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: '--agent and --model require --chat new.',
-          path: [params.agent !== undefined ? 'agent' : 'model']
+          message: '--agent, --model, and --effort require --chat new.',
+          path: [overrideKey]
+        })
+      }
+      if (overrideKey !== undefined && (params.on !== undefined || params.onClient !== undefined)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: '--agent, --model, and --effort are only supported for local bot chats.',
+          path: [overrideKey]
         })
       }
       if (params.agent !== undefined && !isBotAgent(params.agent)) {

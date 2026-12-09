@@ -285,7 +285,7 @@ async function admitBotRequestMail(
         admit: (address) => admit(address, true),
         release: () => db.releaseBotRequest(messageId)
       },
-      { agent: params.agent, model: params.model }
+      { agent: params.agent, model: params.model, effort: params.effort }
     )
   }
   if (groupScope) {

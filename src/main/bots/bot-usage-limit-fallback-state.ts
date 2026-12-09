@@ -8,7 +8,7 @@ type ExhaustedEntry = { resetsAt: number | undefined; notedAt: number }
 
 export type FallbackPick =
   | { kind: 'none' }
-  | { kind: 'switch'; agent: BotAgent; model?: string }
+  | { kind: 'switch'; agent: BotAgent; model?: string; effort?: string }
   | { kind: 'exhausted'; earliestResetsAt?: number; exhaustedAgents: string[] }
 
 function agentLabel(agent: string): string {
@@ -119,7 +119,9 @@ export class BotUsageLimitFallbackCoordinator {
   pickNextFallback(input: {
     sessionId: string
     currentAgent: string
-    fallbackAgents: readonly (string | { agent: string; model?: string })[] | undefined
+    fallbackAgents:
+      | readonly (string | { agent: string; model?: string; effort?: string })[]
+      | undefined
     blockedProviders: ReadonlySet<string>
     supportsAgent: (agent: BotAgent) => boolean
     now: number
@@ -150,7 +152,8 @@ export class BotUsageLimitFallbackCoordinator {
       return {
         kind: 'switch',
         agent: candidate.agent,
-        ...(candidate.model ? { model: candidate.model } : {})
+        ...(candidate.model ? { model: candidate.model } : {}),
+        ...(candidate.effort ? { effort: candidate.effort } : {})
       }
     }
     const exhaustedAgents: string[] = [input.currentAgent]

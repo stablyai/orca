@@ -91,8 +91,14 @@ export async function switchStructuredAgentSessionProvider(
       ) {
         return { ok: true, record }
       }
+      const modelChanged = target.model !== undefined && target.model !== record.options?.model
+      const { effort: previousEffort, ...restOptions } = record.options ?? {}
+      const carriedOptions =
+        modelChanged && target.options?.effort === undefined
+          ? restOptions
+          : { ...restOptions, ...(previousEffort !== undefined ? { effort: previousEffort } : {}) }
       const mergedRaw = {
-        ...record.options,
+        ...carriedOptions,
         ...target.options,
         ...(target.model !== undefined ? { model: target.model } : {})
       }
@@ -112,6 +118,9 @@ export async function switchStructuredAgentSessionProvider(
         ...(nextPermissionMode !== undefined ? { permissionMode: nextPermissionMode } : {}),
         now: ctx.now()
       })
+      if (target.model !== undefined) {
+        ctx.deps.adapter.noteModelPick?.({ sessionId, fence: record.lease.runtimeFence })
+      }
       ctx.publishWorkChanged(sessionId)
       ctx.publishStatus(sessionId)
       return { ok: true, record: updated }

@@ -98,7 +98,11 @@ export async function noteStructuredAgentSessionReportedOptions(
     const owed = runs.owed
     await recordStructuredAgentSessionRanOptions(context, sessionId, fence, {
       ...owed,
-      executed: { ...owed.executed, model: ran.model }
+      executed: {
+        ...owed.executed,
+        model: ran.model,
+        ...(ran.effort ? { effort: ran.effort } : {})
+      }
     })
   }
 }
@@ -176,9 +180,11 @@ export async function recordStructuredAgentSessionRanOptions(
   if (!model) {
     return
   }
-  // Prefer dispatch proof, else the message's effort; its tier or Fast may not have run.
-  const proposed: Readonly<Record<string, string | undefined>> = executed ?? {
-    effort: message?.effort
+  // Prefer dispatch proof, then reported effort, else the message's effort.
+  const effort = executed?.effort ?? reported?.effort ?? message?.effort
+  const proposed: Readonly<Record<string, string | undefined>> = {
+    ...executed,
+    ...(effort ? { effort } : {})
   }
   const ran: Record<string, string> = {}
   for (const [key, value] of Object.entries({ ...proposed, model })) {

@@ -26,12 +26,13 @@ async function requestConversation(
   from: string,
   subject: string,
   teammate: { accountId: string } | undefined,
-  override?: { agent?: BotAgent; model?: string }
+  override?: { agent?: BotAgent; model?: string; effort?: string }
 ): Promise<string> {
   const sessionId = await startBotSession(runtime, bot, {
     background: true,
     ...(override?.agent ? { agent: override.agent } : {}),
     ...(override?.model ? { model: override.model } : {}),
+    ...(override?.effort ? { effort: override.effort } : {}),
     actsFor: {
       actsFor: record.askers,
       ...(record.triggeredBy ? { triggeredBy: record.triggeredBy } : {}),
@@ -62,14 +63,15 @@ export async function admitInNewChat(
     admit: (address: string) => { sent: boolean; receipt: unknown }
     release: () => void
   },
-  override?: { agent?: string; model?: string }
+  override?: { agent?: string; model?: string; effort?: string }
 ): Promise<unknown> {
   const agent = override?.agent && isBotAgent(override.agent) ? override.agent : undefined
   let sessionId: string
   try {
     sessionId = await requestConversation(runtime, bot, record, from, subject, teammate, {
       ...(agent ? { agent } : {}),
-      ...(override?.model ? { model: override.model } : {})
+      ...(override?.model ? { model: override.model } : {}),
+      ...(override?.effort ? { effort: override.effort } : {})
     })
   } catch (error) {
     reservation.release()

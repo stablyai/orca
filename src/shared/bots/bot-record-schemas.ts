@@ -66,7 +66,8 @@ export const BotFallbackEntrySchema = lazyZodSchema(() =>
   z
     .object({
       agent: z.enum(BOT_AGENTS),
-      model: z.string().trim().min(1).max(256).optional()
+      model: z.string().trim().min(1).max(256).optional(),
+      effort: z.string().trim().min(1).max(64).optional()
     })
     .strict()
 )

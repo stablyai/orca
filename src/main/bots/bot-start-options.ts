@@ -1,9 +1,39 @@
 // The model and options a bot's new conversation starts on.
-import type { Bot } from '../../shared/bot-types'
-import { botLaunchSeedOptions } from '../../shared/bots/bot-launch'
+import type { Bot, BotAgent } from '../../shared/bot-types'
+import {
+  botLaunchFromChoices,
+  botLaunchSeedOptions,
+  type BotLaunch
+} from '../../shared/bots/bot-launch'
 import { explicitStructuredLaunchSeedOptions } from '../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 
 type LaunchSettings = Parameters<typeof explicitStructuredLaunchSeedOptions>[0]
+
+/** Resolves effective launch choices for a single bot chat with optional agent/model/effort overrides. */
+export function resolveBotSessionLaunchOverride(
+  bot: Pick<Bot, 'agent' | 'launch'>,
+  input: { agent?: BotAgent; model?: string; effort?: string }
+): BotLaunch | undefined {
+  if (input.agent && input.agent !== bot.agent) {
+    return botLaunchFromChoices({
+      ...(input.model ? { model: input.model } : {}),
+      ...(input.effort ? { options: { effort: input.effort } } : {})
+    })
+  }
+  if (!input.model && !input.effort) {
+    return bot.launch
+  }
+  const modelChanged = input.model !== undefined && input.model !== bot.launch?.model
+  const options: Record<string, string> = modelChanged ? {} : { ...bot.launch?.options }
+  if (input.effort !== undefined) {
+    options.effort = input.effort
+  }
+  const effectiveModel = input.model ?? bot.launch?.model
+  return botLaunchFromChoices({
+    ...(effectiveModel ? { model: effectiveModel } : {}),
+    options
+  })
+}
 
 /**
  * The bot's own launch comes first. A conversation the owner opens keeps the chat defaults otherwise.

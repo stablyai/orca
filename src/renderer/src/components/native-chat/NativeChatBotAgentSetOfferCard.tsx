@@ -3,21 +3,31 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { updateBot, useCardBot } from '@/lib/bot-catalog'
-import type { BotAgentSetOfferRecord } from '../../../../shared/bots/bot-agent-set-offer'
+import {
+  formatBotAgentOfferSpec,
+  type BotAgentSetOfferRecord
+} from '../../../../shared/bots/bot-agent-set-offer'
 import { AgentIcon } from '../agent/icons/AgentIcon'
 import { NativeChatCardFrame, NativeChatCardStatus } from './NativeChatCardFrame'
 import { NativeChatOfferActions, useNativeChatOffer } from './NativeChatOfferActions'
 
 async function applyBotAgentOffer(
   ref: Parameters<typeof updateBot>[0],
-  offer: Pick<BotAgentSetOfferRecord, 'agent' | 'model'>,
+  offer: Pick<BotAgentSetOfferRecord, 'agent' | 'model' | 'effort'>,
   setBusy: (busy: boolean) => void
 ): Promise<boolean> {
   setBusy(true)
   try {
+    const launch =
+      offer.model || offer.effort
+        ? {
+            ...(offer.model ? { model: offer.model } : {}),
+            ...(offer.effort ? { options: { effort: offer.effort } } : {})
+          }
+        : null
     await updateBot(ref, {
       agent: offer.agent,
-      launch: offer.model ? { model: offer.model } : null
+      launch
     })
     return true
   } finally {
@@ -43,13 +53,19 @@ export function NativeChatBotAgentSetOfferCard({
   }
   const applied =
     cardOffer.sent !== null ||
-    (bot.agent === offer.agent && (offer.model === undefined || bot.launch?.model === offer.model))
+    (bot.agent === offer.agent &&
+      (bot.launch?.model ?? undefined) === offer.model &&
+      (bot.launch?.options?.effort ?? undefined) === offer.effort)
   const nextLabel = getAgentLabel(offer.agent)
   const prevLabel = getAgentLabel(offer.previousAgent)
   const handleApply = () => {
     cardOffer.answer(
       () => applyBotAgentOffer(ref, offer, setBusy),
-      [offer.agent, ...(offer.model ? [offer.model] : [])]
+      [
+        offer.agent,
+        ...(offer.model ? [offer.model] : []),
+        ...(offer.effort ? [`effort:${offer.effort}`] : [])
+      ]
     )
   }
   const status = applied ? (
@@ -73,7 +89,7 @@ export function NativeChatBotAgentSetOfferCard({
         {
           name: bot.name,
           agent: nextLabel,
-          model: offer.model ? ` (${offer.model})` : ''
+          model: formatBotAgentOfferSpec(offer.model, offer.effort)
         }
       )}
       footer={
@@ -91,8 +107,8 @@ export function NativeChatBotAgentSetOfferCard({
           'components.native-chat.agentSetOffer.detail',
           'Changes the default for new chats from {{prev}} to {{next}}. Existing chats keep their current agent.',
           {
-            prev: offer.previousModel ? `${prevLabel} (${offer.previousModel})` : prevLabel,
-            next: offer.model ? `${nextLabel} (${offer.model})` : nextLabel
+            prev: `${prevLabel}${formatBotAgentOfferSpec(offer.previousModel, offer.previousEffort)}`,
+            next: `${nextLabel}${formatBotAgentOfferSpec(offer.model, offer.effort)}`
           }
         )}
       </p>

@@ -42,7 +42,7 @@ import {
   handOverReplacedBotChatRuns
 } from './bot-chat-replacement'
 import type { QueuedCarryHost } from './bot-chat-queued-carry'
-import { botStartOptions } from './bot-start-options'
+import { botStartOptions, resolveBotSessionLaunchOverride } from './bot-start-options'
 import { BotSessionRefusedError } from './bot-session-refused-error'
 import {
   showBotSessionTab,
@@ -246,14 +246,7 @@ export async function startBotSession(
     runtime.getOrchestrationDb().recordBotConversationActsFor(sessionId, input.actsFor)
   }
   const targetAgent = input.agent ?? bot.agent
-  const targetLaunch =
-    input.agent && input.agent !== bot.agent
-      ? input.model
-        ? { model: input.model }
-        : undefined
-      : input.model
-        ? { ...bot.launch, model: input.model }
-        : bot.launch
+  const targetLaunch = resolveBotSessionLaunchOverride(bot, input)
   const effectiveBot =
     targetAgent === bot.agent && targetLaunch === bot.launch
       ? bot
@@ -297,9 +290,9 @@ export async function startBotSession(
     agent: effectiveBot.agent,
     // Whom it acts for names its tab's person; background work has none.
     person: input.background ? 'no-one' : actsForTabPerson(bot, input.actsFor.actsFor),
-    // A picked model replaces the default selection, so a default effort for another model never rides along.
+    // A picked model or effort replaces the default selection, so a default effort for another model never rides along.
     // Background work always replaces it: the chat defaults hold the owner's last pick in any chat.
-    ...(launch.model || input.background
+    ...(launch.model || launch.effort || input.background
       ? { optionsMode: 'replace-model-selection' as const }
       : {}),
     ...(Object.keys(options).length || input.background ? { options } : {}),

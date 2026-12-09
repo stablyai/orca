@@ -111,7 +111,9 @@ export function useNativeChatHarnessSwitch(args: {
             botId: bot.id,
             chatId: sessionId,
             agent,
-            ...(options?.model ? { model: options.model } : {})
+            ...(options?.model ? { model: options.model } : {}),
+            ...(options?.effort ? { effort: options.effort } : {}),
+            ...(options ? { options } : {})
           })
           setNativeChatComposerTargetSelection(scopeKey, undefined)
           return true

@@ -14,6 +14,8 @@ export type BotChatRow = {
   agent?: string
   /** Model override on this chat, when set. */
   model?: string
+  /** Reasoning effort level on this chat, when set. */
+  effort?: string
   /** Account label or identifier used by this chat, when known. */
   account?: string
   /** A Home Chat: its owner's, which `--to bot:<name>` without --chat reaches, or a teammate's. */

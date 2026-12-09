@@ -118,7 +118,7 @@ export const BotChatOpen = lazyZodSchema(() =>
   })
 )
 
-/** Switch an existing bot chat's agent (and optional model) immediately when idle. */
+/** Switch an existing bot chat's agent (and optional model/effort/options) immediately when idle. */
 export const BotChatSetAgent = lazyZodSchema(() =>
   z.object({
     botId: OptionalString,
@@ -127,7 +127,9 @@ export const BotChatSetAgent = lazyZodSchema(() =>
     callerSessionId: OptionalString,
     chatId: requiredString('Missing chat id'),
     agent: z.enum(BOT_AGENTS),
-    model: OptionalString
+    model: OptionalString,
+    effort: OptionalString,
+    options: z.record(z.string().min(1).max(64), z.string().min(1).max(512)).optional()
   })
 )
 
@@ -138,7 +140,8 @@ export const BotAgentSetOffer = lazyZodSchema(() =>
     bot: OptionalString,
     callerSessionId: requiredString("Run this from a bot's chat."),
     agent: z.enum(BOT_AGENTS),
-    model: OptionalString
+    model: OptionalString,
+    effort: OptionalString
   })
 )
 

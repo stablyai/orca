@@ -39,9 +39,15 @@ export function BotFallbackSettings({
     const normalized = normalizeBotFallbackAgents(next, bot.agent)
     void update({ fallbackAgents: normalized.length > 0 ? normalized : null })
   }
-  const updateFallbackModel = (index: number, model: string | undefined) => {
+  const updateFallbackLaunch = (
+    index: number,
+    model: string | undefined,
+    effort: string | undefined
+  ) => {
     const next = fallbacks.map((entry, entryIndex) =>
-      entryIndex === index ? { agent: entry.agent, ...(model ? { model } : {}) } : entry
+      entryIndex === index
+        ? { agent: entry.agent, ...(model ? { model } : {}), ...(effort ? { effort } : {}) }
+        : entry
     )
     saveFallbacks(next)
   }
@@ -109,13 +115,24 @@ export function BotFallbackSettings({
                       choices={[entry.agent]}
                       value={{
                         agent: entry.agent,
-                        ...(entry.model ? { launch: { model: entry.model } } : {})
+                        ...(entry.model || entry.effort
+                          ? {
+                              launch: {
+                                ...(entry.model ? { model: entry.model } : {}),
+                                ...(entry.effort ? { options: { effort: entry.effort } } : {})
+                              }
+                            }
+                          : {})
                       }}
                       worktreeId={worktreeId}
                       withPermission={false}
                       showChatDefaultHint={false}
                       onChange={(setup: BotAgentSetup) =>
-                        updateFallbackModel(index, setup.launch?.model)
+                        updateFallbackLaunch(
+                          index,
+                          setup.launch?.model,
+                          setup.launch?.options?.effort
+                        )
                       }
                     />
                   </div>

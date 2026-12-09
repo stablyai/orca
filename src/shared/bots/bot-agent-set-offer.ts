@@ -18,19 +18,35 @@ export const BotAgentSetOfferSchema = lazyZodSchema(() =>
     offerId: z.string().min(1),
     agent: z.enum(BOT_AGENTS),
     model: z.string().min(1).optional(),
+    effort: z.string().min(1).optional(),
     previousAgent: z.enum(BOT_AGENTS),
     previousModel: z.string().min(1).optional(),
+    previousEffort: z.string().min(1).optional(),
     offeredAt: z.number()
   })
 )
 
 export type BotAgentSetOfferRecord = z.infer<typeof BotAgentSetOfferSchema>
 
+/** Formats optional model + effort suffix for offer copy (` (model@effort)`, ` (model)`, or ` (@effort)`). */
+export function formatBotAgentOfferSpec(model?: string, effort?: string): string {
+  if (model && effort) {
+    return ` (${model}@${effort})`
+  }
+  if (model) {
+    return ` (${model})`
+  }
+  if (effort) {
+    return ` (@${effort})`
+  }
+  return ''
+}
+
 /** Fallback line shown when a client does not render the interactive offer card. */
 export function botAgentSetOfferText(offer: BotAgentSetOfferRecord): string {
   const nextLabel = tuiAgentDisplayName(offer.agent) ?? offer.agent
-  const modelPart = offer.model ? ` (${offer.model})` : ''
-  return `${offer.botName} proposes changing its default agent for new chats to ${nextLabel}${modelPart}. Confirm in Bot Settings or Orca.`
+  const specPart = formatBotAgentOfferSpec(offer.model, offer.effort)
+  return `${offer.botName} proposes changing its default agent for new chats to ${nextLabel}${specPart}. Confirm in Bot Settings or Orca.`
 }
 
 /** Journal item carrying the offer inside a providerFrame so older clients fall back to `text`. */

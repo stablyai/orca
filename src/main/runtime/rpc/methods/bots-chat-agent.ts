@@ -2,7 +2,11 @@ import { randomUUID } from 'node:crypto'
 import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 import type { Bot } from '../../../../shared/bot-types'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
-import { botAgentSetOfferBody } from '../../../../shared/bots/bot-agent-set-offer'
+import {
+  botAgentSetOfferBody,
+  formatBotAgentOfferSpec
+} from '../../../../shared/bots/bot-agent-set-offer'
+import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
 import { BOT_CHAT_ID_PREFIX } from '../../../../shared/bots/bot-chat-row'
 import { getManagedAccountDisplayName } from '../../../../shared/agent-accounts/managed-account-display-names'
 import { isLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -79,6 +83,29 @@ export function resolveChatAccountLabel(
   return launchedId || undefined
 }
 
+/** Extracts displayable agent, model, effort, and account fields for a `bots.chats` row. */
+export function resolveChatRuntimeFields(
+  record: AgentSessionConversationView,
+  resolveAccount?: (record: AgentSessionConversationView) => string | undefined
+): { agent?: string; model?: string; effort?: string; account?: string } {
+  const agent = typeof record.provider === 'string' && record.provider ? record.provider : undefined
+  const model =
+    typeof record.options?.model === 'string' && record.options.model
+      ? record.options.model
+      : undefined
+  const effort =
+    typeof record.options?.effort === 'string' && record.options.effort
+      ? record.options.effort
+      : undefined
+  const account = resolveAccount?.(record)
+  return {
+    ...(agent ? { agent } : {}),
+    ...(model ? { model } : {}),
+    ...(effort ? { effort } : {}),
+    ...(account ? { account } : {})
+  }
+}
+
 function botNamed(runtime: OrcaRuntimeService, selector: string): Bot {
   runtime.bots.assertEnabled()
   const bots = runtime.bots.list()
@@ -99,9 +126,17 @@ const BOT_CHAT_SET_AGENT_METHOD = defineMethod({
   params: BotChatSetAgent,
   handler: async (params, context) => {
     const { runtime } = context
-    const { bot, caller } = params.bot
-      ? { bot: botNamed(runtime, params.bot), caller: undefined }
-      : namedOrCallerBot(params, context)
+    const shareScope = botShareScopeOf(context)
+    const { bot, caller } =
+      params.bot && !shareScope
+        ? { bot: botNamed(runtime, params.bot), caller: undefined }
+        : namedOrCallerBot(params, context)
+    if (params.bot && shareScope) {
+      const requested = params.bot.toLowerCase()
+      if (bot.id !== params.bot && bot.name.toLowerCase() !== requested) {
+        throw new InvalidArgumentError(`No bot named ${params.bot}`)
+      }
+    }
     const asking =
       caller ?? (context.pairedDeviceId === undefined ? params.callerSessionId : undefined)
     if (asking && runtime.lookAround?.botOfLook(asking)) {
@@ -120,9 +155,14 @@ const BOT_CHAT_SET_AGENT_METHOD = defineMethod({
     if (!host) {
       throw new InvalidArgumentError('Chat session host is unavailable.')
     }
+    const nextOptions: Record<string, string> = {
+      ...params.options,
+      ...(params.effort !== undefined ? { effort: params.effort } : {})
+    }
     const outcome = await host.switchChatProvider(chat.sessionId, {
       provider: params.agent,
-      ...(params.model !== undefined ? { model: params.model } : {})
+      ...(params.model !== undefined ? { model: params.model } : {}),
+      ...(Object.keys(nextOptions).length > 0 ? { options: nextOptions } : {})
     })
     if (!outcome.ok) {
       throw new InvalidArgumentError(outcome.message)
@@ -132,7 +172,8 @@ const BOT_CHAT_SET_AGENT_METHOD = defineMethod({
       chatId,
       sessionId: chat.sessionId,
       agent: outcome.record.provider,
-      ...(outcome.record.options?.model ? { model: outcome.record.options.model } : {})
+      ...(outcome.record.options?.model ? { model: outcome.record.options.model } : {}),
+      ...(outcome.record.options?.effort ? { effort: outcome.record.options.effort } : {})
     }
   }
 })
@@ -174,8 +215,10 @@ const BOT_AGENT_SET_OFFER_METHOD = defineMethod({
       offerId,
       agent: params.agent,
       ...(params.model ? { model: params.model } : {}),
+      ...(params.effort ? { effort: params.effort } : {}),
       previousAgent: target.agent,
       ...(target.launch?.model ? { previousModel: target.launch.model } : {}),
+      ...(target.launch?.options?.effort ? { previousEffort: target.launch.options.effort } : {}),
       offeredAt
     }
     const payload = boundPayload(JSON.stringify(offer), PROVIDER_FRAME_PAYLOAD_LIMITS)
@@ -196,10 +239,10 @@ const BOT_AGENT_SET_OFFER_METHOD = defineMethod({
       )
     }
     const agentLabel = tuiAgentDisplayName(params.agent) ?? params.agent
-    const modelPart = params.model ? ` (${params.model})` : ''
+    const specPart = formatBotAgentOfferSpec(params.model, params.effort)
     return {
       offered: true,
-      message: `Your owner now sees a confirmation card to switch ${target.name}'s default agent for new chats to ${agentLabel}${modelPart}. Nothing changes until they confirm.`
+      message: `Your owner now sees a confirmation card to switch ${target.name}'s default agent for new chats to ${agentLabel}${specPart}. Nothing changes until they confirm.`
     }
   }
 })

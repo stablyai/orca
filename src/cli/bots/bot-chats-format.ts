@@ -20,7 +20,14 @@ function formatChat(chat: BotChatRow, address: string, now: number): string {
         : '(untitled)'
   const asked = oneLine(chat.lastAsked)
   const said = oneLine(chat.lastSaid)
-  const runtimeInfo = [chat.agent, chat.model, chat.account].filter(Boolean).join(' · ')
+  const runtimeInfo = [
+    oneLine(chat.agent),
+    oneLine(chat.model),
+    chat.effort ? `effort:${oneLine(chat.effort)}` : undefined,
+    oneLine(chat.account)
+  ]
+    .filter(Boolean)
+    .join(' · ')
   return [
     [
       `${BOT_CHAT_ID_PREFIX}${chat.id}`,
