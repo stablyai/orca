@@ -281,5 +281,15 @@ describe('Antigravity subagent tray and turn-end hook readiness (#54976)', () =>
         )
       )
     ).toEqual({ kind: 'blocked', reason: 'agent-interactive-prompt' })
+
+    // Non-Antigravity turn-end profiles (Codex, dsh) keep done-only hook authority.
+    for (const agent of ['codex', 'dsh'] as const) {
+      expect(
+        evaluateHookTurn(agent, () => ({
+          state: 'permission',
+          blockedReason: 'agent-interactive-prompt'
+        }))
+      ).toBeNull()
+    }
   })
 })

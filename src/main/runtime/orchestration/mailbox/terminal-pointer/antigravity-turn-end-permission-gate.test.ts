@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import {
   EMPTY_TAIL_LINE_RING,
   EMPTY_TRANSCRIPT_LINE_RING
@@ -61,11 +62,14 @@ function makePty(overrides: Partial<RuntimePtyWorktreeRecord> = {}): RuntimePtyW
   }
 }
 
-function makeSource(hookTurn: TuiIdleHookTurn | null): TuiIdleEvidenceSource {
+function makeSource(
+  hookTurn: TuiIdleHookTurn | null,
+  agent: TuiAgent = 'antigravity'
+): TuiIdleEvidenceSource {
   return {
     quiescenceMs: 3_000,
     getAdoptedPtyIdleStatus: () => null,
-    getPaneAgent: () => 'antigravity',
+    getPaneAgent: () => agent,
     getFirstPartyAgentStatus: () => null,
     readScreenLines: () => ['Running command...'],
     readRuledScreen: () => ({ lines: ['Running command...'], alternateScreen: false }),
@@ -105,4 +109,25 @@ describe('Antigravity turn-end PreToolUse permission delivery gate (#61854)', ()
       })
     ).toBeNull()
   })
+
+  it.each(['codex', 'dsh'] as const)(
+    'ignores permission/blockedReason for %s so mid-turn mail still flows',
+    (agent) => {
+      const pty = makePty({ launchAgent: agent, lastOscTitle: agent })
+      const evidence = ptyTuiIdleEvidence(
+        makeSource({ state: 'permission', blockedReason: 'agent-interactive-prompt' }, agent),
+        pty,
+        () => ''
+      )
+      const verdict = evaluateTuiIdle(evidence)
+      expect(verdict).toEqual({ kind: 'working' })
+      expect(
+        terminalDeliveryRefusal({
+          verdict,
+          recognizedAgent: true,
+          readScreenInputVeto: evidence.readScreenInputVeto
+        })
+      ).toBeNull()
+    }
+  )
 })
