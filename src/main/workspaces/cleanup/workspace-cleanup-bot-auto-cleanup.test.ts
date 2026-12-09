@@ -299,7 +299,7 @@ describe('bot worktree auto-cleanup policy defaults and opt-out preservation', (
     })
   })
 
-  it('allows ignored files and named-branch unpushed commits for botWorkspaces while keeping human rules protected', () => {
+  it('allows named-branch unpushed commits for botWorkspaces and applies keepWhen to ignored files for every rule', () => {
     const policy = {
       source: 'global' as const,
       rules: { ...getDefaultWorkspaceCleanupRules(), merged: { enabled: true } },
@@ -311,22 +311,23 @@ describe('bot worktree auto-cleanup policy defaults and opt-out preservation', (
     }
     const check = (
       reasons: ('bot-workspace' | 'merged')[],
-      blockers: ('ignored-files' | 'unpushed-commits')[]
-    ) => evaluateWorkspaceCleanup({ ...base, reasons, blockers }, policy, NOW)
-    expect(check(['bot-workspace'], ['unpushed-commits', 'ignored-files'])).toEqual({
-      action: 'delete',
-      reason: 'bot-workspace'
-    })
-    expect(check(['merged'], ['ignored-files'])).toEqual({
-      action: 'keep',
-      cause: 'ignored-files',
-      reason: 'merged'
-    })
-    expect(check(['merged'], ['unpushed-commits'])).toEqual({
-      action: 'keep',
-      cause: 'unpushed-commits',
-      reason: 'merged'
-    })
+      blockers: ('ignored-files' | 'unpushed-commits')[],
+      keepWhen: 'uncommitted' | 'any-local-files' = 'any-local-files'
+    ) =>
+      evaluateWorkspaceCleanup(
+        { ...base, reasons, blockers },
+        { ...policy, rules: { ...policy.rules, keepWhen } },
+        NOW
+      )
+    const keep = (cause: string, reason: string) => ({ action: 'keep', cause, reason })
+    const deleted = { action: 'delete', reason: 'bot-workspace' }
+    expect(check(['bot-workspace'], ['unpushed-commits'])).toEqual(deleted)
+    expect(check(['bot-workspace'], ['ignored-files'])).toEqual(
+      keep('ignored-files', 'bot-workspace')
+    )
+    expect(check(['bot-workspace'], ['ignored-files'], 'uncommitted')).toEqual(deleted)
+    expect(check(['merged'], ['ignored-files'])).toEqual(keep('ignored-files', 'merged'))
+    expect(check(['merged'], ['unpushed-commits'])).toEqual(keep('unpushed-commits', 'merged'))
   })
 })
 
@@ -424,7 +425,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
     ).toEqual({ action: 'keep', cause: 'no-rule-matched' })
   })
 
-  it('removes 8-day settled unmerged and ignored-only bot worktrees while keeping branches, detached commits, edits, and late recheck mutations', async () => {
+  it('removes 8-day settled unmerged bot worktrees while keeping branches, local-only ignored files, detached commits, edits, and late recheck mutations', async () => {
     const settled = createRealGitRepoAndWorktree({ branch: 'bot/settled', commitFeature: true })
     const settledHead = git(settled.worktreePath, ['rev-parse', 'HEAD'])
     const detached = createRealGitRepoAndWorktree({ branch: 'bot/detached', commitFeature: true })
@@ -536,11 +537,14 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       expect(evalAt(await collectOne(wt, branch, now8d), now8d)).toEqual(kept)
     }
 
-    // Ignored-only bot worktree triggers ignored-files yet is removed under default policy.
+    // A local-only ignored file keeps the bot worktree under the default keepWhen.
     const ignored = await collectOne(ignoredOnly, 'refs/heads/bot/ignored', now8d)
     expect(ignored.workspace.input.blockers).toContain('ignored-files')
-    expect(await removeOne(ignored)).toEqual({ outcome: 'removed', reason: 'bot-workspace' })
-    expect(existsSync(ignoredOnly.worktreePath)).toBe(false)
+    expect(evalAt(ignored, now8d)).toEqual({
+      action: 'keep',
+      cause: 'ignored-files',
+      reason: 'bot-workspace'
+    })
 
     // Recheck catches both late edits and late HEAD detachment (even with a stale summary branch).
     for (const [mutation, mutate] of [
