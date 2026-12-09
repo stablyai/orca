@@ -129,7 +129,7 @@ export function MobileBotGroupChat() {
         ? resolvedInitial
         : knownInitialThread
   useEffect(() => {
-    if (!roomClient || initialRoom !== null) {
+    if (!roomClient || initialRoom !== null || !connected) {
       return
     }
     let cancelled = false
@@ -144,17 +144,12 @@ export function MobileBotGroupChat() {
           current?.room === room ? current : { room, threadId: botGroupMainThreadId(group) }
         )
       })
-      .catch(() => {
-        if (!cancelled) {
-          setResolvedInitial((current) =>
-            current?.room === room ? current : { room, threadId: undefined }
-          )
-        }
-      })
+      // A failed read is not a confirmed original room; leave it unresolved for a reconnect retry.
+      .catch(() => undefined)
     return () => {
       cancelled = true
     }
-  }, [roomClient, initialRoom, params.groupId, room])
+  }, [roomClient, initialRoom, params.groupId, room, connected])
   const keptName = keptGroup?.name
   const keptServerLabel = executionHost
     ? kept?.answers.find((entry) => entry.key === computerKey)?.serverLabel
