@@ -3,6 +3,9 @@ import type { OrchestrationDb } from './orchestration/db/orchestration-db'
 
 export function installBotBudgetActiveWorkIndexes(db: OrchestrationDb['db']): void {
   db.exec(`
+    CREATE TABLE IF NOT EXISTS bot_budget_remote_attempts (
+      source_id TEXT PRIMARY KEY, dispatch_id TEXT NOT NULL, send_attempt INTEGER NOT NULL
+    );
     CREATE INDEX IF NOT EXISTS idx_worker_terminal_budget_active
       ON worker_terminal_resources(owner_dispatch_id) WHERE release_state <> 'released';
     CREATE INDEX IF NOT EXISTS idx_remote_placement_budget_reserved
@@ -76,15 +79,8 @@ export function botBudgetRemoteWorkEnded(db: OrchestrationDb, sourceId: string):
   if (colon < 1) {
     return false
   }
-  const row = db.db
-    .prepare(`SELECT p.task_id,p.request_key,p.state,p.never_sent_at,r.worker_state
-    FROM remote_placements p LEFT JOIN remote_dispatches r ON r.dispatch_id=p.dispatch_id WHERE p.task_id=?`)
-    .get(suffix.slice(0, colon))
-  return Boolean(
-    row &&
-    `remote-task:${String(row.task_id)}:${String(row.request_key)}` === sourceId &&
-    (row.never_sent_at !== null || (row.state === 'accepted' && row.worker_state === 'stopped'))
-  )
+  const row = readBotBudgetRemoteAttempt(db, sourceId)
+  return Boolean(row && (row.never_sent_at !== null || row.worker_state === 'stopped'))
 }
 
 export function botBudgetRemoteAttemptCurrent(
@@ -106,13 +102,10 @@ export async function settlePriorBotBudgetRemoteAttempt(
 ): Promise<void> {
   const observedAt = Date.now()
   const db = runtime.getExistingOrchestrationDbForReceipts()
-  const row = db?.db
-    .prepare('SELECT request_key FROM remote_placements WHERE task_id=?')
-    .get(taskId)
-  if (!db || typeof row?.request_key !== 'string' || row.request_key === nextKey) {
+  const sourceId = db ? retainBotBudgetRemoteAttempt(db, taskId, nextKey) : undefined
+  if (!db || !sourceId) {
     return
   }
-  const sourceId = `remote-task:${taskId}:${row.request_key}`
   if (botBudgetRemoteWorkEnded(db, sourceId)) {
     const throughIncarnation = Number(botBudgetRemoteWorkIncarnation(db, sourceId))
     const store = await runtime.openAgentSessionRecordStore()
@@ -124,18 +117,34 @@ export async function settlePriorBotBudgetRemoteAttempt(
   }
 }
 
+export function retainBotBudgetRemoteAttempt(
+  db: OrchestrationDb,
+  taskId: string,
+  nextKey: string
+): string | undefined {
+  const row = db.db
+    .prepare('SELECT request_key,dispatch_id,send_attempt FROM remote_placements WHERE task_id=?')
+    .get(taskId)
+  if (typeof row?.request_key !== 'string' || row.request_key === nextKey) {
+    return
+  }
+  const sourceId = `remote-task:${taskId}:${row.request_key}`
+  if (typeof row.dispatch_id === 'string') {
+    db.db
+      .prepare(`INSERT INTO bot_budget_remote_attempts(source_id,dispatch_id,send_attempt) VALUES(?,?,?)
+      ON CONFLICT(source_id) DO UPDATE SET send_attempt=MAX(send_attempt,excluded.send_attempt)
+      WHERE dispatch_id=excluded.dispatch_id`)
+      .run(sourceId, row.dispatch_id, Number(row.send_attempt))
+  }
+  return sourceId
+}
+
 export function botBudgetRemoteWorkIncarnation(
   db: OrchestrationDb,
   sourceId: string
 ): string | undefined {
-  const suffix = sourceId.slice('remote-task:'.length)
-  const colon = suffix.indexOf(':')
-  const row = db.db
-    .prepare('SELECT request_key,send_attempt FROM remote_placements WHERE task_id=?')
-    .get(suffix.slice(0, colon))
-  return row && `remote-task:${suffix.slice(0, colon)}:${String(row.request_key)}` === sourceId
-    ? String(row.send_attempt)
-    : undefined
+  const row = readBotBudgetRemoteAttempt(db, sourceId)
+  return row ? String(row.send_attempt) : undefined
 }
 
 export function botBudgetDispatchWorkEnded(db: OrchestrationDb, dispatchId: string): boolean {
@@ -146,4 +155,30 @@ export function botBudgetDispatchWorkEnded(db: OrchestrationDb, dispatchId: stri
     ((dispatch.termination_reason !== null && dispatch.termination_reason !== 'unknown') ||
       worker?.state === 'stopped')
   )
+}
+
+function readBotBudgetRemoteAttempt(db: OrchestrationDb, sourceId: string) {
+  if (!sourceId.startsWith('remote-task:')) {
+    return undefined
+  }
+  const suffix = sourceId.slice('remote-task:'.length)
+  const colon = suffix.indexOf(':')
+  if (colon < 1) {
+    return undefined
+  }
+  return db.db
+    .prepare(`SELECT p.send_attempt,p.never_sent_at,r.worker_state
+    FROM remote_placements p LEFT JOIN remote_dispatches r ON p.state='accepted' AND r.dispatch_id=p.dispatch_id
+    WHERE p.task_id=? AND p.request_key=?
+    UNION ALL SELECT retained.send_attempt,NULL AS never_sent_at,r.worker_state
+    FROM bot_budget_remote_attempts retained LEFT JOIN remote_dispatches r ON r.dispatch_id=retained.dispatch_id
+    WHERE retained.source_id=? AND NOT EXISTS(SELECT 1 FROM remote_placements p WHERE p.task_id=? AND p.request_key=?)
+    LIMIT 1`)
+    .get(
+      suffix.slice(0, colon),
+      suffix.slice(colon + 1),
+      sourceId,
+      suffix.slice(0, colon),
+      suffix.slice(colon + 1)
+    )
 }

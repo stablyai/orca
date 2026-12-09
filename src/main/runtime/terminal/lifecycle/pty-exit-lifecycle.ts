@@ -56,7 +56,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends ptyBudget.RuntimePtyBudge
     } = {}
   ): Promise<void> {
     const pty = this.ptysById.get(ptyId)
-    const budgetPty = this.captureBotBudgetTerminalExit(pty)
+    const budgetPty = this.captureBotBudgetTerminalExit(pty, ptyId, exitIncarnationId)
     const pending = this.pendingPtyRegistrationIncarnations.get(ptyId)
     const candidateIncarnation = pending ? pending.incarnationId : pty?.incarnationId
     if (exitIncarnationId && candidateIncarnation && exitIncarnationId !== candidateIncarnation) {
@@ -115,7 +115,6 @@ export abstract class OrcaRuntimeWithOnPtyExit extends ptyBudget.RuntimePtyBudge
         exitPaneKeys.delete(paneKey)
       }
     }
-    await this.noteBotBudgetTerminalExit(budgetPty, exitPaneKeys, processDeathCertified)
     const exitIncarnation = exitIncarnationId ?? pty?.incarnationId
     const intentionalStops = this.intentionalPtyStops.claimExit(ptyId, exitIncarnation)
     if (processDeathCertified && exitPaneKeys.size > 0) {
@@ -335,6 +334,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends ptyBudget.RuntimePtyBudge
     if (pty && endedOnItsOwn && !preservesIntentionallyStoppedSurface) {
       this.notePtyEndedOnItsOwn(pty)
     }
+    await this.noteBotBudgetTerminalExit(budgetPty, exitPaneKeys, processDeathCertified)
     return retirement
   }
 }

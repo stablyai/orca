@@ -1,16 +1,30 @@
-import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+import type {
+  PtyRegistrationClaim,
+  RuntimePtyWorktreeRecord
+} from '../records/runtime-terminal-state-records'
+import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import { RuntimeTerminalWorkerModelWait } from './terminal-worker-model-wait'
+import { bindPtyRegistrationToken } from './pty-registration-claim'
 import {
   botBudgetTerminalProcessSource,
   BotBudgetTerminalProcessSources
 } from '../../bot-budget-terminal-source'
 
-type BudgetExit = { processSource: string; launchToken: string | null }
+type BudgetExit = {
+  processSource?: string
+  launchToken: string | null
+  claim?: PtyRegistrationClaim
+  incarnationId: string | null
+  observedAt: number
+}
 
 export abstract class RuntimePtyBudgetCoverage extends RuntimeTerminalWorkerModelWait {
   private readonly budgetProcesses = new BotBudgetTerminalProcessSources(this.runtimeId)
 
-  protected abstract endBotTerminalBudgetWork(sourceIds: readonly string[]): Promise<void>
+  protected abstract endBotTerminalBudgetWork(
+    sourceIds: readonly string[],
+    observedAt?: number
+  ): Promise<void>
 
   activeBotBudgetTerminalSource(
     ptyId: string,
@@ -32,29 +46,64 @@ export abstract class RuntimePtyBudgetCoverage extends RuntimeTerminalWorkerMode
   }
 
   protected captureBotBudgetTerminalExit(
-    pty: RuntimePtyWorktreeRecord | undefined
-  ): BudgetExit | undefined {
-    return pty
-      ? {
-          processSource: this.budgetProcesses.of(pty, this.getPtyLifecycleGeneration(pty.ptyId)),
-          launchToken: pty.launchToken
-        }
-      : undefined
+    pty: RuntimePtyWorktreeRecord | undefined,
+    ptyId: string,
+    incarnationId?: string
+  ): BudgetExit {
+    const claim = this.pendingPtyRegistrationIncarnations.get(ptyId)
+    return {
+      ...(pty
+        ? { processSource: this.budgetProcesses.of(pty, this.getPtyLifecycleGeneration(ptyId)) }
+        : {}),
+      launchToken: claim?.launchToken ?? pty?.launchToken ?? null,
+      incarnationId: incarnationId ?? claim?.incarnationId ?? pty?.incarnationId ?? null,
+      claim,
+      observedAt: Date.now()
+    }
+  }
+
+  bindPtyRegistrationLaunchToken(
+    ptyId: string,
+    incarnationId: PtyIncarnationId | undefined,
+    launchToken: string | undefined
+  ): void {
+    const claim = bindPtyRegistrationToken(
+      this.pendingPtyRegistrationIncarnations.get(ptyId),
+      incarnationId,
+      launchToken
+    )
+    if (claim) {
+      this.noteBotBudgetRegistrationClaim(claim)
+    }
+  }
+
+  protected override noteBotBudgetRegistrationClaim(claim: PtyRegistrationClaim): void {
+    if (claim.launchToken && claim.certifiedExit) {
+      void this.endBotTerminalBudgetWork(
+        [`terminal-token:${claim.launchToken}`],
+        claim.certifiedExit.observedAt
+      )
+    }
   }
 
   protected async noteBotBudgetTerminalExit(
-    pty: BudgetExit | undefined,
+    pty: BudgetExit,
     panes: ReadonlySet<string>,
     certified: boolean
   ): Promise<void> {
-    if (!certified || !pty) {
+    if (!certified) {
       return
     }
+    if (pty.claim) {
+      pty.claim.certifiedExit = { incarnationId: pty.incarnationId, observedAt: pty.observedAt }
+    }
     const sources = [...panes].map((pane) => `terminal-pane:${pane}`)
-    sources.push(pty.processSource)
+    if (pty.processSource) {
+      sources.push(pty.processSource)
+    }
     if (pty.launchToken) {
       sources.push(`terminal-token:${pty.launchToken}`)
     }
-    await this.endBotTerminalBudgetWork(sources)
+    await this.endBotTerminalBudgetWork(sources, pty.observedAt)
   }
 }

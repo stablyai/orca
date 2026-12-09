@@ -1,8 +1,13 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { BotBudgetTerminalProcessSources } from './bot-budget-terminal-source'
 import { expect, it } from 'vitest'
 import { OrchestrationDb } from './orchestration/db/orchestration-db'
 import { createRootDispatch } from './orchestration/db/root-dispatch-test-fixture'
 import {
+  retainBotBudgetRemoteAttempt,
+  botBudgetRemoteWorkIncarnation,
   botBudgetDispatchWorkEnded,
   activeBotBudgetDispatchIds,
   activeBotBudgetRemoteWork,
@@ -121,4 +126,41 @@ it('keeps an unversioned process source stable while separating a successor reus
   expect(sources.of(exiting, 4)).toBe('terminal-process:["pty-reused","runtime:host-runtime:4"]')
   expect(sources.of(successor, 5)).toBe('terminal-process:["pty-reused","runtime:host-runtime:5"]')
   expect(sources.of(exiting, 6)).toBe('terminal-process:["pty-reused","runtime:host-runtime:4"]')
+})
+
+it('retains an old remote source identity across replacement and restart until its own worker stops', () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-budget-old-remote-'))
+  const path = join(root, 'orchestration.sqlite')
+  let db = new OrchestrationDb(path)
+  try {
+    db.db
+      .prepare(`INSERT INTO remote_dispatches(dispatch_id,conversation_id,run_id,environment_id,task_id,status,worker_state)
+      VALUES('old-worker','conversation','run','environment','task','failed','failed'),('new-worker','conversation','run','environment','task','dispatched','ready')`)
+      .run()
+    db.db
+      .prepare(`INSERT INTO remote_placements(task_id,run_id,environment_id,conversation_id,state,request_key,prior_task_status,dispatch_id,send_attempt)
+      VALUES('task','run','environment','conversation','accepted','request-old','ready','old-worker',3)`)
+      .run()
+    expect(retainBotBudgetRemoteAttempt(db, 'task', 'request-new')).toBe(
+      'remote-task:task:request-old'
+    )
+    db.db
+      .prepare(
+        "UPDATE remote_placements SET request_key='request-new',dispatch_id='new-worker',send_attempt=1 WHERE task_id='task'"
+      )
+      .run()
+    db.close()
+    db = new OrchestrationDb(path)
+    expect(botBudgetRemoteWorkEnded(db, 'remote-task:task:request-old')).toBe(false)
+    expect(botBudgetRemoteWorkIncarnation(db, 'remote-task:task:request-old')).toBe('3')
+    db.db
+      .prepare("UPDATE remote_dispatches SET worker_state='stopped' WHERE dispatch_id='old-worker'")
+      .run()
+    expect(botBudgetRemoteWorkEnded(db, 'remote-task:task:request-old')).toBe(true)
+    expect(botBudgetRemoteWorkEnded(db, 'remote-task:task:request-new')).toBe(false)
+    expect(activeBotBudgetRemoteWork(db).map((work) => work.requestKey)).toEqual(['request-new'])
+  } finally {
+    db.close()
+    rmSync(root, { recursive: true, force: true })
+  }
 })
