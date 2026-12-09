@@ -31,6 +31,7 @@ import {
   lookupFolderWorkspace
 } from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 
 type CreateSupportOptions = Pick<
@@ -152,12 +153,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
       | ((
           context: {
             launchEnv: NodeJS.ProcessEnv
-            location: {
-              executionHostId: string
-              wslDistro: string | null
-              workspaceId: string
-              workspaceKind: 'folder' | 'git-worktree'
-            }
+            location: AgentSessionExecutionLocation
             sessionId?: string | null
           },
           permissionMode?: string
