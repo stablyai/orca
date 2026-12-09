@@ -2,9 +2,10 @@
 
 This discovery stub loads the version-matched guide from the Orca executable used for this session.
 
-For ordinary shell, Git, or SSH tasks, use your usual tools and skip this skill
-without looking up or running the Orca CLI. Continue below if the user asked for
-Orca or you are a dispatched worker with Task and Dispatch IDs.
+Continue below if you are a dispatched worker with Task and Dispatch IDs, or if
+the user requests Orca or delegates work to a named agent (e.g. "Have Codex SSH
+to the server and report disk usage"). Otherwise, for ordinary shell, Git, or SSH
+tasks, skip this skill and use your usual tools without running the Orca CLI.
 
 Never substitute a non-Orca subagent tool when the user asked for Orca orchestration.
 
