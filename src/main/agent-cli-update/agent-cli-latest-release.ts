@@ -1,14 +1,18 @@
 // The newest release of each agent CLI users install themselves, looked up at most hourly.
 
-import { readFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
-import { parse as parseToml } from 'smol-toml'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { resolveGrokHomeDir } from '../../shared/agent-hook-listener/providers/grok/grok-session-paths'
-import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import { getMainHttpClient } from '../network/http-client'
+import {
+  fetchGrokUnifiedLatest,
+  grokUnifiedFeed,
+  grokUnifiedPointer,
+  mapUnifiedGrokChannel,
+  readGrokChannelPolicy,
+  type GrokUnifiedFeed
+} from './grok-unified-release'
+
+export { grokUnifiedFeed, grokUnifiedPointer, type GrokUnifiedFeed }
 import { fetchGitHubPublicApiJson } from '../github/api/github-release-fetch'
 import {
   CLAUDE_MANAGED_RUNTIME,
@@ -26,16 +30,17 @@ export type AgentCliReleaseSource =
   | { kind: 'acp-registry'; id: string }
   /** The manifest `agy update` and Google's installer read for this host's build. */
   | { kind: 'agy' }
-  /** The public unified Grok/Cursor CLI feed (`unified` or `unified-alpha`). */
-  | { kind: 'grok-unified'; env?: Readonly<Record<string, string | undefined>> }
+  /** The public unified Grok/Cursor CLI feed (`unified` or `unified-alpha`). When `fallbackNpm`
+   *  is set, only an explicit unified channel selects the unified feed; otherwise it falls back to npm. */
+  | {
+      kind: 'grok-unified'
+      env?: Readonly<Record<string, string | undefined>>
+      fallbackNpm?: string
+    }
 
 const ACP_REGISTRY = 'https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json'
 const AGY_MANIFESTS =
   'https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests'
-const GROK_UNIFIED_FEEDS = [
-  'https://x.ai/cli',
-  'https://storage.googleapis.com/grok-build-public-artifacts/cli'
-] as const
 const REFRESH_MS = 60 * 60_000
 /** No single release lookup waits longer than this, so a version check always settles. */
 export const RELEASE_LOOKUP_TIMEOUT_MS = 10_000
@@ -44,16 +49,6 @@ const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/
 const npmDistTagSchema = lazyZodSchema(() => z.object({ version: z.string().regex(VERSION) }))
 const githubReleaseSchema = lazyZodSchema(() => z.object({ tag_name: z.string() }))
 const agyManifestSchema = lazyZodSchema(() => z.object({ version: z.string().regex(VERSION) }))
-const grokConfigSchema = lazyZodSchema(() =>
-  z.object({
-    cli: z
-      .object({
-        channel: z.unknown().optional(),
-        artifact_base: z.unknown().optional()
-      })
-      .optional()
-  })
-)
 // Other entries may change shape; only the agents Orca reads must parse.
 const acpRegistrySchema = lazyZodSchema(() =>
   z.object({
@@ -117,112 +112,6 @@ async function fetchText(url: string): Promise<string> {
     throw new Error(`${url} answered ${response.status}`)
   }
   return response.text()
-}
-
-export type GrokUnifiedFeed = 'unified' | 'unified-alpha'
-
-function mapUnifiedGrokChannel(channel: string): GrokUnifiedFeed | null {
-  switch (channel.trim().toLowerCase()) {
-    case 'unified':
-    case 'unified-stable':
-    case 'stable':
-      return 'unified'
-    case 'unified-alpha':
-    case 'alpha':
-      return 'unified-alpha'
-    default:
-      return null
-  }
-}
-
-async function readGrokCliTable(
-  path: string
-): Promise<{ channel?: string; artifactBase?: string } | null> {
-  let raw: string
-  try {
-    raw = await readFile(path, 'utf8')
-  } catch {
-    return null
-  }
-  try {
-    const parsed = grokConfigSchema.safeParse(parseToml(withoutByteOrderMark(raw)))
-    if (!parsed.success || !parsed.data.cli) {
-      return null
-    }
-    const channel =
-      typeof parsed.data.cli.channel === 'string' ? parsed.data.cli.channel.trim() : ''
-    const artifactBase =
-      typeof parsed.data.cli.artifact_base === 'string' ? parsed.data.cli.artifact_base.trim() : ''
-    return {
-      ...(channel ? { channel } : {}),
-      ...(artifactBase ? { artifactBase } : {})
-    }
-  } catch {
-    return null
-  }
-}
-
-/** Public unified Grok/Cursor feed this host follows; null for custom/enterprise channels or mirrors. */
-export async function grokUnifiedFeed(
-  env: Readonly<Record<string, string | undefined>> = process.env,
-  platform: NodeJS.Platform = process.platform
-): Promise<GrokUnifiedFeed | null> {
-  const homeDir =
-    platform === 'win32'
-      ? env.USERPROFILE?.trim() || env.HOME?.trim() || homedir()
-      : env.HOME?.trim() || env.USERPROFILE?.trim() || homedir()
-  const grokHome = resolveGrokHomeDir(env, homeDir)
-  // Fleet mirrors (`artifact_base`) and mandatory channel pins live in managed/requirements files.
-  const policyFiles = [
-    ...(platform !== 'win32' ? ['/etc/grok/requirements.toml'] : []),
-    join(grokHome, 'requirements.toml'),
-    join(grokHome, 'managed_config.toml')
-  ]
-  const [policyTables, userTable] = await Promise.all([
-    Promise.all(policyFiles.map(readGrokCliTable)),
-    readGrokCliTable(join(grokHome, 'config.toml'))
-  ])
-  // Fleet mirrors (`artifact_base`) are honored only from managed/requirements files, not config.toml.
-  if (policyTables.some((table) => table?.artifactBase)) {
-    return null
-  }
-  // Requirements files outrank GROK_UPDATE_CHANNEL; managed_config only supplies a default below it.
-  const requirementChannel = policyTables.slice(0, -1).find((table) => table?.channel)?.channel
-  if (requirementChannel) {
-    return mapUnifiedGrokChannel(requirementChannel)
-  }
-  const override = env.GROK_UPDATE_CHANNEL?.trim()
-  if (override) {
-    return mapUnifiedGrokChannel(override)
-  }
-  const channel = userTable?.channel ?? policyTables.at(-1)?.channel
-  return channel ? mapUnifiedGrokChannel(channel) : 'unified'
-}
-
-export function grokUnifiedPointer(
-  platform: NodeJS.Platform = process.platform
-): 'latest' | 'latest-windows' {
-  return platform === 'win32' ? 'latest-windows' : 'latest'
-}
-
-async function grokUnifiedLatest(
-  feed: GrokUnifiedFeed,
-  pointer: 'latest' | 'latest-windows'
-): Promise<string> {
-  let lastError: unknown
-  for (const base of GROK_UNIFIED_FEEDS) {
-    try {
-      const version =
-        (await fetchText(`${base}/${feed}/${pointer}`)).trim().split(/\r?\n/, 1)[0]?.trim() ?? ''
-      if (!VERSION.test(version)) {
-        throw new Error(`${base}/${feed}/${pointer} answered an unexpected version ${version}`)
-      }
-      return version
-    } catch (error) {
-      lastError = error
-    }
-  }
-  throw lastError
 }
 
 async function npmDistTagVersion(pkg: string, tag = 'latest'): Promise<string> {
@@ -307,13 +196,25 @@ export async function latestAgentCliRelease(source: AgentCliReleaseSource): Prom
       return platform ? lookUpVersion(`agy ${platform}`, () => agyLatest(platform)) : null
     }
     case 'grok-unified': {
-      const feed = await grokUnifiedFeed(source.env)
-      if (!feed) {
+      const policy = await readGrokChannelPolicy(source.env)
+      if (policy.artifactBase) {
         return null
+      }
+      const feed = source.fallbackNpm
+        ? policy.channel
+          ? mapUnifiedGrokChannel(policy.channel, true)
+          : null
+        : policy.channel
+          ? mapUnifiedGrokChannel(policy.channel)
+          : 'unified'
+      if (!feed) {
+        return source.fallbackNpm
+          ? lookUpVersion(`npm ${source.fallbackNpm}`, () => npmDistTagVersion(source.fallbackNpm!))
+          : null
       }
       const pointer = grokUnifiedPointer()
       return lookUpVersion(`grok-unified ${feed} ${pointer}`, () =>
-        grokUnifiedLatest(feed, pointer)
+        fetchGrokUnifiedLatest(feed, pointer, fetchText, VERSION)
       )
     }
   }

@@ -116,6 +116,12 @@ describe('cursor and grok unified CLI release sources', () => {
       '/Users/a/.grok/downloads/agent-host-2.0.15-macos-aarch64',
       { kind: 'grok-unified' }
     ],
+    [
+      'grok',
+      '2.0.15',
+      'C:\\Users\\a\\.grok\\bin\\grok.exe',
+      { kind: 'grok-unified', fallbackNpm: '@xai-official/grok' }
+    ],
     ['grok', '1.0.106', '/Users/a/.grok/bin/grok', { kind: 'npm', package: '@xai-official/grok' }],
     [
       'grok',
@@ -123,7 +129,12 @@ describe('cursor and grok unified CLI release sources', () => {
       '/usr/local/lib/node_modules/@xai-official/grok/bin/grok',
       { kind: 'npm', package: '@xai-official/grok' }
     ],
-    ['grok', '2.0.0', '/opt/homebrew/bin/grok', { kind: 'npm', package: '@xai-official/grok' }]
+    [
+      'grok',
+      '2.0.0',
+      '/opt/homebrew/bin/grok',
+      { kind: 'grok-unified', fallbackNpm: '@xai-official/grok' }
+    ]
   ] as const)('%s %s at %s', (agent, installed, realPath, expected) => {
     expect(agentCliUpdateDefinition(agent).latest(installed, realPath)).toMatchObject(expected)
   })

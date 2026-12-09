@@ -74,6 +74,9 @@ describe('unified Grok/Cursor CLI release lookup', () => {
       if (url.startsWith('https://x.ai/cli/unified-alpha/')) {
         return new Response('2.0.18\n')
       }
+      if (url === 'https://registry.npmjs.org/@xai-official%2fgrok/latest') {
+        return new Response(JSON.stringify({ version: '1.0.106' }))
+      }
       return new Response('not found', { status: 404 })
     })
 
@@ -86,10 +89,17 @@ describe('unified Grok/Cursor CLI release lookup', () => {
 
     // Missing config defaults to stable unified and falls back to GCS when x.ai returns 503.
     expect(await latestAgentCliRelease({ kind: 'grok-unified', env })).toBe('2.0.15')
+    // Windows/standalone 2.x grok without an explicit unified channel falls back to npm.
+    expect(
+      await latestAgentCliRelease({ kind: 'grok-unified', env, fallbackNpm: '@xai-official/grok' })
+    ).toBe('1.0.106')
 
-    // BOM-prefixed config with mixed-case channel selects the alpha feed.
+    // BOM-prefixed config with mixed-case channel selects the alpha feed for both Cursor and Windows grok.
     writeFileSync(join(grokHome, 'config.toml'), '\uFEFF[cli]\nchannel = "Unified-Alpha"\n')
     expect(await latestAgentCliRelease({ kind: 'grok-unified', env })).toBe('2.0.18')
+    expect(
+      await latestAgentCliRelease({ kind: 'grok-unified', env, fallbackNpm: '@xai-official/grok' })
+    ).toBe('2.0.18')
 
     // GROK_UPDATE_CHANNEL overrides config.toml; requirements.toml outranks both.
     expect(await grokUnifiedFeed({ ...env, GROK_UPDATE_CHANNEL: 'unified' })).toBe('unified')
