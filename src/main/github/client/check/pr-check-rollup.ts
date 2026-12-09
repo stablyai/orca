@@ -4,25 +4,13 @@ import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../.
 import type { GhExecOptions } from '../github-exec-scope'
 import { readGitHubGraphQLResponse, readWithWorkflowRunFallback } from './pr-check-graphql-read'
 import { withoutSupersededCheckRuns } from './pr-check-superseded-runs'
+import { isBlockingSuiteWithoutRuns, checkSuiteRollupRow } from './pr-check-suite-outcome'
 
 type ConnectionKind = 'contexts' | 'suites'
 
 /** Pages per connection for CI-line reads; a longer read is incomplete and decides nothing.
  *  Other callers read every page. */
 export const PR_CHECK_PAGE_LIMIT = 10
-
-/** A suite waiting for approval reads as a blocker, tagged so it is never taken for a real check. */
-export const PENDING_APPROVAL_ROLLUP_ROW = {
-  status: 'COMPLETED',
-  conclusion: 'ACTION_REQUIRED',
-  pendingApproval: true
-} as const
-
-export function isPendingApprovalSuiteWithoutRuns(conclusion: unknown, hasRuns: boolean): boolean {
-  return (
-    typeof conclusion === 'string' && conclusion.toLowerCase() === 'action_required' && !hasRuns
-  )
-}
 
 export function prCheckRollupFields(
   kind?: ConnectionKind,
@@ -47,7 +35,7 @@ export function prCheckRollupFields(
     ${
       kind !== 'contexts'
         ? `checkSuites(first: 100, after: $suitesCursor) {
-      nodes { databaseId conclusion ${detailed ? 'url app { name slug }' : ''} }
+      nodes { databaseId conclusion checkRuns(first: 1) { totalCount } ${detailed ? 'url app { name slug }' : ''} }
       pageInfo { hasNextPage endCursor }
     }`
         : ''
@@ -107,6 +95,7 @@ const suiteSchema = lazyZodSchema(() =>
   z.object({
     databaseId: z.number(),
     conclusion: checkConclusion.nullable(),
+    checkRuns: z.object({ totalCount: z.number().int().nonnegative() }).optional(),
     url: z.string().nullish(),
     app: z.object({ name: z.string().nullish(), slug: z.string().nullish() }).nullish()
   })
@@ -225,9 +214,13 @@ export function prCheckRollupRows({ contexts, suites }: PRCheckPages): unknown[]
     ...contexts,
     ...suites
       .filter((suite) =>
-        isPendingApprovalSuiteWithoutRuns(suite.conclusion, representedSuites.has(suite.databaseId))
+        isBlockingSuiteWithoutRuns(
+          suite.conclusion,
+          representedSuites.has(suite.databaseId),
+          suite.checkRuns?.totalCount
+        )
       )
-      .map(() => ({ ...PENDING_APPROVAL_ROLLUP_ROW }))
+      .map((suite) => checkSuiteRollupRow(suite.conclusion))
   ]
 }
 

@@ -4,13 +4,14 @@ import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../.
 import { summarizePRCheckRollup } from '../../../../shared/source-control/checks/pr-check-status'
 import { acquire, release } from '../../execution/github-operation-slots'
 import type { GhExecOptions } from '../github-exec-scope'
-import { isPendingApprovalSuiteWithoutRuns } from './pr-check-rollup'
+import { isBlockingSuiteWithoutRuns } from './pr-check-suite-outcome'
+import { mapCheckRunRESTConclusion } from '../../api/github-read-response'
 import type { PRChecksObservation } from './pr-checks-last-outcome'
 import {
   mapRestCheckRun,
   mapRestCommitStatus,
-  getPendingApprovalCheckSuiteName,
-  getPendingApprovalCheckSuiteUrl,
+  getCheckSuiteName,
+  getCheckSuiteUrl,
   withoutShadowedStatuses
 } from './pr-checks-response-mapping'
 import {
@@ -68,16 +69,17 @@ export async function readRestPRCheckObservation(
       checks.push(
         ...suites
           .filter((suite) =>
-            isPendingApprovalSuiteWithoutRuns(
+            isBlockingSuiteWithoutRuns(
               suite.conclusion,
-              suite.id !== undefined && represented.has(suite.id)
+              suite.id !== undefined && represented.has(suite.id),
+              suite.latest_check_runs_count
             )
           )
           .map((suite, index) => ({
-            name: getPendingApprovalCheckSuiteName(suite, headSha, index),
+            name: getCheckSuiteName(suite, headSha, index),
             status: 'completed' as const,
-            conclusion: 'action_required' as const,
-            url: getPendingApprovalCheckSuiteUrl(ownerRepo, headSha, suite.id)
+            conclusion: mapCheckRunRESTConclusion('completed', suite.conclusion),
+            url: getCheckSuiteUrl(ownerRepo, headSha, suite.id)
           }))
       )
     }

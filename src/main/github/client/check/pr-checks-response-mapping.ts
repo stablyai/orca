@@ -10,12 +10,8 @@ import {
   mapCheckStatus,
   mapCheckConclusion
 } from '../../api/github-read-response'
-import {
-  isPendingApprovalSuiteWithoutRuns,
-  type PRCheckContext,
-  type PRCheckPages,
-  type PRCheckSuite
-} from './pr-check-rollup'
+import type { PRCheckContext, PRCheckPages, PRCheckSuite } from './pr-check-rollup'
+import { isBlockingSuiteWithoutRuns } from './pr-check-suite-outcome'
 import type { RestCheckRun, RestCommitStatus } from './rest-pr-check-pages'
 import { nullableString, nullableNumber, parseActionsRunId } from './check-detail-field-mapping'
 import {
@@ -115,20 +111,18 @@ export function withoutShadowedStatuses(
   )
 }
 
-function mapGraphQLPendingApprovalCheckSuite(
+function mapGraphQLCheckSuite(
   ownerRepo: GitHubApiRepository,
   suite: PRCheckSuite,
   headSha: string,
   index: number
 ): PRCheckDetail {
   return {
-    name: getPendingApprovalCheckSuiteName(suite, headSha, index),
+    name: getCheckSuiteName(suite, headSha, index),
     status: 'completed',
-    conclusion: 'action_required',
-    // Approval blockers may have a suite URL without any check run.
-    url:
-      nullableString(suite.url) ??
-      getPendingApprovalCheckSuiteUrl(ownerRepo, headSha, suite.databaseId)
+    conclusion: mapCheckRunRESTConclusion('completed', suite.conclusion),
+    // A suite can fail or wait for approval before any check run exists.
+    url: nullableString(suite.url) ?? getCheckSuiteUrl(ownerRepo, headSha, suite.databaseId)
   }
 }
 
@@ -150,22 +144,23 @@ export function mapGraphQLPRCheckPages(
       .map(mapGraphQLStatusContext)
       .filter((check): check is PRCheckDetail => check !== null)
   )
-  const pendingApprovalChecks = suites
+  const suiteChecks = suites
     .filter((suite) =>
-      isPendingApprovalSuiteWithoutRuns(
+      isBlockingSuiteWithoutRuns(
         suite.conclusion,
-        checkSuiteIdsWithRuns.has(suite.databaseId)
+        checkSuiteIdsWithRuns.has(suite.databaseId),
+        suite.checkRuns?.totalCount
       )
     )
-    .map((suite, index) => mapGraphQLPendingApprovalCheckSuite(ownerRepo, suite, headSha, index))
+    .map((suite, index) => mapGraphQLCheckSuite(ownerRepo, suite, headSha, index))
 
   const observedHeadSha = normalizePRCheckHeadSha(headSha)
-  return [...checkRuns, ...legacyStatuses, ...pendingApprovalChecks].map((check) =>
+  return [...checkRuns, ...legacyStatuses, ...suiteChecks].map((check) =>
     observedHeadSha ? { ...check, observedHeadSha } : check
   )
 }
 
-export function getPendingApprovalCheckSuiteName(
+export function getCheckSuiteName(
   suite: {
     id?: number | null
     databaseId?: number | null
@@ -190,7 +185,7 @@ export function getPendingApprovalCheckSuiteName(
   return `${headSha?.slice(0, 12) ?? 'check-suite'}:${index + 1}`
 }
 
-export function getPendingApprovalCheckSuiteUrl(
+export function getCheckSuiteUrl(
   ownerRepo: GitHubApiRepository,
   headSha: string,
   suiteId: number | null | undefined

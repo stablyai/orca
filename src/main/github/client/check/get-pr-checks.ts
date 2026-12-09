@@ -32,7 +32,7 @@ import {
 } from './pr-checks-last-outcome'
 import { readRestPRCheckObservation } from './rest-pr-check-observation'
 
-/** Read the combined GraphQL rollup, including legacy statuses and suite-only approval blockers. */
+/** Read the combined GraphQL rollup, including legacy statuses and suite-only blockers. */
 async function readPRChecks(
   repoPath: string,
   prNumber: number,

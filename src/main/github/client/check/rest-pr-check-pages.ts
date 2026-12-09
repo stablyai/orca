@@ -7,7 +7,7 @@ import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../.
 import { noteRepositoryRateLimitSpend } from '../../api/rate-limit'
 import type { GhExecOptions } from '../github-exec-scope'
 import { assertRateLimitBudget } from '../lookup/pr-lookup-rate-limit'
-import { isPendingApprovalSuiteWithoutRuns, PENDING_APPROVAL_ROLLUP_ROW } from './pr-check-rollup'
+import { isBlockingSuiteWithoutRuns, checkSuiteRollupRow } from './pr-check-suite-outcome'
 
 const checkRunSchema = lazyZodSchema(() =>
   z.object({
@@ -43,6 +43,7 @@ const checkSuiteSchema = lazyZodSchema(() =>
     id: z.number().optional(),
     status: z.string().nullable(),
     conclusion: z.string().nullable(),
+    latest_check_runs_count: z.number().int().nonnegative().optional(),
     app: z.object({ name: z.string().nullish(), slug: z.string().nullish() }).nullish()
   })
 )
@@ -254,12 +255,13 @@ export function restPRCheckRollupRows(
     })),
     ...suites
       .filter((suite) =>
-        isPendingApprovalSuiteWithoutRuns(
+        isBlockingSuiteWithoutRuns(
           suite.conclusion,
-          suite.id !== undefined && representedSuites.has(suite.id)
+          suite.id !== undefined && representedSuites.has(suite.id),
+          suite.latest_check_runs_count
         )
       )
-      .map(() => ({ ...PENDING_APPROVAL_ROLLUP_ROW }))
+      .map((suite) => checkSuiteRollupRow(suite.conclusion))
   ]
 }
 
