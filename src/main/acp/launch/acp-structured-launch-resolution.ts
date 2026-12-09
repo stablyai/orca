@@ -281,6 +281,7 @@ export function acpStructuredLaunchPart(
       ...(skill?.args ?? []),
       ...(instructions?.args ?? [])
     ]
+    const hostMcpAbsent = tools.hostMcpConfigAbsent && !tools.botId && !basis.readOnly
     return {
       launch: {
         spec: effectiveSpec,
@@ -296,9 +297,7 @@ export function acpStructuredLaunchPart(
         ...(mcpServers.length > 0 ? { mcpServers } : {}),
         orcaMcpServerNames,
         ...(tools.botId || basis.readOnly ? { botScopedMcp: true as const } : {}),
-        ...(tools.hostMcpConfigAbsent && !tools.botId && !basis.readOnly
-          ? { hostMcpConfigAbsent: true as const }
-          : {}),
+        ...(hostMcpAbsent ? { hostMcpConfigAbsent: true as const } : {}),
         ...(toolsKey ? { toolsKey } : {}),
         // A token this app's tool relay issued for this run ends with it, so the agent does too.
         ...(tools.appBound ? { appBoundGrants: true as const } : {}),
