@@ -67,9 +67,23 @@ export function buildHardWrappedPathLogicalLineCandidates(
 
   const minY = Math.max(0, currentY - maxRows + 1)
   const candidates: WrappedLogicalLine[] = []
+  // Why: every start re-reads the rows below it; translate each row once per hover.
+  const trimmedRows = new Map<number, HardWrappedPathFragmentRow | null>()
+  const getTrimmedRow = (y: number): HardWrappedPathFragmentRow | null => {
+    if (!trimmedRows.has(y)) {
+      const line = buffer.getLine(y)
+      trimmedRows.set(y, line ? trimHardWrappedPathRow(line) : null)
+    }
+    return trimmedRows.get(y) ?? null
+  }
   for (let startY = currentY; startY >= minY; startY--) {
-    const startLine = buffer.getLine(startY)
-    const start = startLine ? trimHardWrappedPathRow(startLine) : null
+    // Why: an earlier start must continue through every row above the hovered one,
+    // so a blank or non-path row there ends the walk back (as the HTTP joiner does).
+    const rowBelow = startY < currentY - 1 ? getTrimmedRow(startY + 1) : null
+    if (startY < currentY - 1 && (!rowBelow || !isHardWrappedPathContinuation(rowBelow.text))) {
+      break
+    }
+    const start = getTrimmedRow(startY)
     if (!start) {
       continue
     }
@@ -88,8 +102,7 @@ export function buildHardWrappedPathLogicalLineCandidates(
 
     const sourceRows: { row: HardWrappedPathFragmentRow; y: number }[] = [{ row: start, y: startY }]
     for (let rowY = startY + 1; rowY < startY + maxRows; rowY++) {
-      const line = buffer.getLine(rowY)
-      const row = line ? trimHardWrappedPathRow(line) : null
+      const row = getTrimmedRow(rowY)
       if (!row) {
         break
       }
