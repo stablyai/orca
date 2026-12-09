@@ -39,7 +39,6 @@ import {
   applyBotWorkspaceEvidence,
   collectBotCleanupPostGitContext,
   collectBotCleanupPreGitContext,
-  findBotCleanupPRBackfillIds,
   resolveWorkspaceCleanupPolicyScope
 } from './workspace-cleanup-bot-evidence-collection'
 import {
@@ -50,6 +49,7 @@ import type { WorkspaceCleanupGitEvidencePass } from '../../ipc/workspace-cleanu
 import {
   cleanupInputWithoutGit,
   dirtyEditorWorktreeIds,
+  findBotCleanupPRBackfillIds,
   isOwnedCleanupSummary,
   listWorkspaceCleanupOwnedRepos,
   needsCleanupGitEvidence,
@@ -196,8 +196,8 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       await backfillWorkspaceCleanupPRCache({ store, runtime, worktreeIds: scopedIds, signal })
       ;({ membership, summaries } = await loadSummaries())
     }
-    const preGitArgs = () => ({ store, runtime, summaries, anyRuleEnabled, readAutomationIndex })
-    let preGit = await collectBotCleanupPreGitContext(preGitArgs())
+    const basePre = { store, runtime, anyRuleEnabled, readAutomationIndex, signal }
+    let preGit = await collectBotCleanupPreGitContext({ ...basePre, summaries })
 
     // Backfill PR cache for candidate bot worktrees and any bot-associated stale unlinked closed PRs.
     const backfillIds = findBotCleanupPRBackfillIds({
@@ -223,7 +223,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       })
       ;({ membership, summaries } = await loadSummaries())
       // Refresh orchestration snapshot and read current automation index so work started during PR backfill is never missed.
-      preGit = await collectBotCleanupPreGitContext(preGitArgs())
+      preGit = await collectBotCleanupPreGitContext({ ...basePre, summaries })
     }
 
     const gitTargets = summaries

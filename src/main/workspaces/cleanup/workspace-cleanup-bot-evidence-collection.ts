@@ -30,16 +30,17 @@ import {
   buildBotAutomationIndex,
   evaluateBotWorkspaceEvidence,
   isPotentialBotSummary,
+  isWorktreeUnderBotHome,
   type BotAutomationIndex,
   type BotItemsCleanupHolds
 } from './workspace-cleanup-bot-holds'
+import { readLocalWorktreeMeta } from './workspace-cleanup-bot-ownership'
 import { readWorkspaceCleanupPRVerifiedAt } from '../../ipc/workspace-cleanup/workspace-cleanup-pr-backfill'
 import {
   buildHeldFileWorktreeIds,
-  hasStaleUnlinkedClosedPR,
+  collectWorktreePrItemRefs,
   toWorktreeReviewView
 } from './workspace-cleanup-bot-review-holds'
-import { readLocalWorktreeMeta } from './workspace-cleanup-bot-ownership'
 
 export function resolveWorkspaceCleanupPolicyScope(args: {
   repos: ReadonlyMap<string, Repo>
@@ -90,77 +91,6 @@ export function findBotBackfillTargetIds(args: {
     .map((summary) => summary.worktreeId)
 }
 
-/**
- * Selects bot-associated PR backfill targets, including stale unlinked cached closed PRs that
- * `hasOpenOrUnverifiedReviewHold` holds past the 5-minute TTL (even when general rules already ran).
- */
-export function findBotCleanupPRBackfillIds(args: {
-  summaries: readonly RuntimeWorktreePsSummary[]
-  repos: ReadonlyMap<string, Repo>
-  policies: ReadonlyMap<string, ResolvedWorkspaceCleanupPolicy>
-  store: RuntimeStore
-  runtime: OrcaRuntimeService
-  preGit: BotCleanupPreGitContext
-  anyRuleEnabled: boolean
-  anyGeneralRuleEnabled: boolean
-  hasRepoOverride: boolean
-  alreadyBackfilledIds: readonly string[]
-  now: number
-}): string[] {
-  if (!args.anyRuleEnabled) {
-    return []
-  }
-  const done = new Set(args.alreadyBackfilledIds)
-  const ids = new Set<string>(
-    (args.hasRepoOverride || !args.anyGeneralRuleEnabled) && args.preGit.potentialBotIds.size > 0
-      ? findBotBackfillTargetIds({
-          summaries: args.summaries,
-          policies: args.policies,
-          potentialBotIds: args.preGit.potentialBotIds
-        }).filter((id) => !done.has(id))
-      : []
-  )
-  const prCache = args.store.getGitHubCache().pr
-  const orchByWorktree =
-    args.preGit.orchestrationSnapshot.status === 'ok'
-      ? args.preGit.orchestrationSnapshot.byWorktreeId
-      : null
-  const { store, runtime } = args
-  const readPrVerifiedAt = (
-    targetRepo: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>,
-    branch: string,
-    prNumber: number
-  ) => readWorkspaceCleanupPRVerifiedAt({ store, runtime, repo: targetRepo, branch, prNumber })
-  for (const summary of args.summaries) {
-    const repo = args.repos.get(summary.repoId)
-    const policy = args.policies.get(summary.repoId)
-    if (summary.isMainWorktree || summary.isPinned || !repo || ids.has(summary.worktreeId)) {
-      continue
-    }
-    if (!policy || !hasEnabledWorkspaceCleanupRule(policy.rules)) {
-      continue
-    }
-    const meta = readLocalWorktreeMeta(args.store, summary.worktreeId)
-    const botAssociated =
-      args.preGit.potentialBotIds.has(summary.worktreeId) ||
-      meta?.botOwner !== undefined ||
-      orchByWorktree?.has(summary.worktreeId) === true
-    if (
-      botAssociated &&
-      hasStaleUnlinkedClosedPR(
-        toWorktreeReviewView(summary.branch, meta),
-        repo,
-        prCache,
-        args.now,
-        readPrVerifiedAt
-      )
-    ) {
-      ids.add(summary.worktreeId)
-    }
-  }
-  return [...ids]
-}
-
 export function applyBotWorkspaceEvidence(args: {
   summary: RuntimeWorktreePsSummary
   repo: Repo
@@ -189,8 +119,44 @@ export function applyBotWorkspaceEvidence(args: {
     readPrVerifiedAt: (targetRepo, branch, prNumber) =>
       readWorkspaceCleanupPRVerifiedAt({ store, runtime, repo: targetRepo, branch, prNumber })
   })
+  const meta = readLocalWorktreeMeta(store, summary.worktreeId)
+  const orch =
+    botCtx.orchestrationSnapshot.status === 'ok'
+      ? botCtx.orchestrationSnapshot.byWorktreeId.get(summary.worktreeId)
+      : undefined
+  const provenance = meta?.automationProvenance
+  const items = botCtx.botItemsHolds
+  const hasBotItemHold =
+    items.status === 'ok' &&
+    (botCtx.heldFileWorktreeIds.has(summary.worktreeId) ||
+      (orch?.dispatchIds.some((id) => items.dispatches.has(id)) ?? false) ||
+      (provenance !== undefined && items.automations.has(provenance.automationId)) ||
+      collectWorktreePrItemRefs(
+        toWorktreeReviewView(summary.branch, meta),
+        repo,
+        botCtx.prCache
+      ).some((ref) => items.prsLower.has(ref.toLowerCase())))
+  const recurringBotTargets = botCtx.automationIndex.recurringBotTargetWorktreeIds
+  const hasHostBotState =
+    botCtx.botHomeKeys.size > 0 ||
+    items.status === 'unverified' ||
+    (recurringBotTargets?.size ?? 0) > 0
+  const botAssociated =
+    botEvidence.qualifiesForBotWorkspace ||
+    meta?.botOwner !== undefined ||
+    isWorktreeUnderBotHome(summary, store, botCtx.botHomeKeys) ||
+    orch?.botOwnedDispatch === true ||
+    orch?.hasBotDispatch === true ||
+    Boolean(
+      provenance && botCtx.automationIndex.automationsById.get(provenance.automationId)?.bot
+    ) ||
+    (recurringBotTargets?.has(summary.worktreeId) ?? false) ||
+    hasBotItemHold ||
+    ((botCtx.orchestrationSnapshot.status === 'unverified' || items.status === 'unverified') &&
+      hasHostBotState)
   return {
     ...hostInput,
+    ...(botAssociated ? { botAssociated: true } : {}),
     reasons: botEvidence.qualifiesForBotWorkspace
       ? [...new Set([...hostInput.reasons, 'bot-workspace' as const])]
       : hostInput.reasons,
@@ -221,6 +187,7 @@ export async function collectBotCleanupPreGitContext(args: {
   summaries: readonly RuntimeWorktreePsSummary[]
   anyRuleEnabled: boolean
   readAutomationIndex?: () => BotAutomationIndex
+  signal?: AbortSignal
 }): Promise<BotCleanupPreGitContext> {
   const { store, runtime, summaries, anyRuleEnabled } = args
   const readBots = () => [
@@ -231,7 +198,8 @@ export async function collectBotCleanupPreGitContext(args: {
     ? await readBotOrchestrationSnapshotOffThread({
         getOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
         worktreeIds: summaries.map((summary) => summary.worktreeId),
-        readBots
+        readBots,
+        signal: args.signal
       })
     : { status: 'absent' as const }
   // Read after the await so a bot or automation created during the orchestration read is seen.

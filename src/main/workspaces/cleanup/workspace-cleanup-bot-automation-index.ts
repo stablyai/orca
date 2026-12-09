@@ -16,6 +16,7 @@ export type BotAutomationIndex = {
   /** Distinguishes a cleanly-loaded absent run (pruned/deleted) from unreadable or unwired run storage. */
   readRun: (runId: string) => BotAutomationRunLookup
   recurringTargetWorktreeIds: ReadonlySet<string>
+  recurringBotTargetWorktreeIds?: ReadonlySet<string>
 }
 
 export type PassBotAutomationIndex = {
@@ -27,6 +28,7 @@ export type PassBotAutomationIndex = {
 export function buildBotAutomationIndex(store: RuntimeStore): BotAutomationIndex {
   const automationsById = new Map<string, Automation>()
   const recurringTargetWorktreeIds = new Set<string>()
+  const recurringBotTargetWorktreeIds = new Set<string>()
   let status: 'ok' | 'unverified' = 'ok'
   if (typeof store.listAutomations === 'function') {
     try {
@@ -42,6 +44,9 @@ export function buildBotAutomationIndex(store: RuntimeStore): BotAutomationIndex
             automation.workspaceId
           ) {
             recurringTargetWorktreeIds.add(automation.workspaceId)
+            if (automation.bot) {
+              recurringBotTargetWorktreeIds.add(automation.workspaceId)
+            }
           }
         }
       }
@@ -83,7 +88,8 @@ export function buildBotAutomationIndex(store: RuntimeStore): BotAutomationIndex
         return { status: 'unverified' }
       }
     },
-    recurringTargetWorktreeIds
+    recurringTargetWorktreeIds,
+    recurringBotTargetWorktreeIds
   }
 }
 

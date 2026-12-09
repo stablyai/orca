@@ -26,7 +26,7 @@ import {
   evaluateBotWorkspaceEvidence,
   hasOpenOrUnverifiedReviewHold
 } from './workspace-cleanup-bot-holds'
-import { findBotCleanupPRBackfillIds } from './workspace-cleanup-bot-evidence-collection'
+import { findBotCleanupPRBackfillIds } from './workspace-cleanup-host-evidence'
 import { readBotOrchestrationSnapshot } from './workspace-cleanup-bot-orchestration'
 import { checkPersistedChatDatabaseExists } from './workspace-cleanup-bot-usage-limit'
 
