@@ -260,18 +260,16 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
         applyClaudeReading: (id, fresh, before, startedAt) => {
           if (this.isCurrentInactiveClaudeAccount(id)) {
             const cur = this.inactiveClaudeCache.get(id) ?? null
-            this.inactiveClaudeCache.set(
-              id,
-              this.mergeInactiveClaudeFetch(fresh, before, cur, startedAt)
-            )
+            const applied = this.mergeInactiveClaudeFetch(fresh, before, cur, startedAt)
+            this.inactiveClaudeCache.set(id, applied)
+            this.recordUsageReading(applied, id)
           }
         },
         applyCodexReading: (id, fresh) => {
           if (this.isCurrentInactiveCodexAccount(id)) {
-            this.inactiveCodexCache.set(
-              id,
-              this.applyStalePolicy(fresh, this.inactiveCodexCache.get(id) ?? null)
-            )
+            const applied = this.applyStalePolicy(fresh, this.inactiveCodexCache.get(id) ?? null)
+            this.inactiveCodexCache.set(id, applied)
+            this.recordUsageReading(applied, id)
           }
         },
         fetchCodexForHome: (account, home, signal) => this.fetchCodexForHome(account, home, signal)
