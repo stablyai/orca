@@ -1,7 +1,9 @@
 import { afterEach, expect, it } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotItem } from '../../../../shared/bots/bot-items'
+import { botItemActorName } from '../../../../shared/bots/bot-item-actor-name'
 import type { BotItemBotActor } from '../../../bots/bot-items-input'
+import { botItemChangeMail } from '../../../bots/bot-items-mail-text'
 import type { BotItemRecord } from '../../../bots/bot-items-schema'
 import { BotItemsStore } from '../../../bots/bot-items-store'
 import { botItemListScope, botItemsOfPeople } from '../../../bots/bot-item-access'
@@ -163,4 +165,138 @@ it("writes the owner's own panel actions as the owner, naming no teammate", () =
     kind: 'owner',
     device: 'phone'
   })
+})
+
+it('attributes paired-host teammate writes in ownerActor, Activity, and mail while keeping the host owner as You / Your owner', () => {
+  const claims = new Map<string, { id: string; name?: string }>([
+    ['dev-dana', { id: 'acct-dana', name: 'Dana Park' }],
+    ['dev-sam', { id: 'acct-sam', name: 'Sam Rivera' }]
+  ])
+  const makeCtx = (
+    deviceId: string,
+    hostAccountId: string | null,
+    extra: Partial<RpcContext> = {}
+  ): RpcContext =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ownerActor reads only caller, callerScope, clientKind, deviceSelf, pairedDeviceId, and these runtime hooks
+    ({
+      caller: { kind: 'paired-device', deviceId },
+      pairedDeviceId: deviceId,
+      runtime: {
+        bots: { assertEnabled: () => {}, list: () => [BOT] },
+        pairedDeviceAccount: (id: string, conn?: { id: string; name?: string } | null) =>
+          conn ?? claims.get(id) ?? null,
+        getConnectorCloud: () => ({ signedInAccount: () => hostAccountId })
+      },
+      ...extra
+    }) as unknown as RpcContext
+
+  const danaActor = ownerActor(makeCtx('dev-dana', 'acct-sam'))
+  expect(danaActor).toEqual({
+    kind: 'owner',
+    device: 'dev-dana',
+    person: { accountId: 'acct-dana', name: 'Dana Park' }
+  })
+  // Owner's own paired computer stores no person.
+  const samOwnPaired = ownerActor(makeCtx('dev-sam', 'acct-sam'))
+  expect(samOwnPaired).toEqual({ kind: 'owner', device: 'dev-sam' })
+  // Signed-out host still attributes a paired computer's account.
+  expect(ownerActor(makeCtx('dev-sam', null))).toEqual({
+    kind: 'owner',
+    device: 'dev-sam',
+    person: { accountId: 'acct-sam', name: 'Sam Rivera' }
+  })
+  // bot-share keeps the share's authoritative name; owner-view omits person.
+  expect(
+    ownerActor(
+      makeCtx('dev-dana', 'acct-sam', {
+        callerScope: { kind: 'bot-share', botId: 'bot-1', accountId: 'acct-d' }
+      })
+    )
+  ).toEqual({
+    kind: 'owner',
+    device: 'dev-dana',
+    person: { accountId: 'acct-d', name: 'Dana Reyes' }
+  })
+  expect(
+    ownerActor(
+      makeCtx('dev-dana', 'acct-sam', {
+        callerScope: {
+          kind: 'bot-share',
+          botId: 'bot-1',
+          accountId: 'acct-d',
+          viewedBy: 'owner'
+        }
+      })
+    )
+  ).toEqual({ kind: 'owner', device: 'dev-dana' })
+
+  // End-to-end store -> Activity + mail attribution for paired teammate vs owner's own paired computer.
+  const store = BotItemsStore.open(':memory:')
+  stores.push(store)
+  const { uid } = store.add(
+    {
+      ownerBotId: 'bot-1',
+      chatId: 'chat-1',
+      source: { kind: 'home', title: null },
+      title: 'Release checklist',
+      status: 'working',
+      links: []
+    },
+    AGENT
+  )
+  store.ownerComment(uid, 'Please hold the deploy.', danaActor)
+  const [danaMail] = store.owedMail(0).mails
+  const renderedDanaMail = botItemChangeMail(danaMail!.changes)
+  expect(renderedDanaMail?.subject).toBe('Dana Park commented (item 1 "Release checklist")')
+  expect(renderedDanaMail?.subject).not.toContain("Your owner's teammate")
+  expect(renderedDanaMail?.body).toContain('Dana Park changed item 1 "Release checklist":')
+  store.markMailSent(danaMail!.changes.map(({ event }) => event.id))
+
+  store.ownerComment(uid, 'Proceed now.', samOwnPaired)
+  const [samMail] = store.owedMail(0).mails
+  const renderedSamMail = botItemChangeMail(samMail!.changes)
+  expect(renderedSamMail?.subject).toBe('Your owner commented (item 1 "Release checklist")')
+
+  const t = (_key: string, fallback: string) => fallback
+  const item: BotItem = {
+    uid,
+    number: 1,
+    owner: { botId: 'bot-1', name: 'Helper' },
+    title: 'Release checklist',
+    description: null,
+    doneMeans: null,
+    status: 'working',
+    chat: { id: 'chat-1', kind: 'home', title: null },
+    madeBy: null,
+    question: null,
+    closeNote: null,
+    wait: null,
+    links: [],
+    version: 1,
+    lastEventId: 'e3',
+    othersLastEventId: 'e3',
+    snoozedUntil: null,
+    lastActivityAt: 1_000,
+    createdAt: 1_000,
+    updatedAt: 1_000,
+    closedAt: null
+  }
+  const events = store.events(uid, 0, 10)
+  const danaEvent = {
+    id: 'e2',
+    kind: 'commented' as const,
+    actor: events[1]!.actor,
+    data: events[1]!.data,
+    at: events[1]!.createdAt
+  }
+  const samEvent = {
+    id: 'e3',
+    kind: 'commented' as const,
+    actor: events[2]!.actor,
+    data: events[2]!.data,
+    at: events[2]!.createdAt
+  }
+  expect(botItemActorName(danaEvent, item, t, undefined, 'acct-sam')).toBe('Dana Park')
+  expect(botItemActorName(danaEvent, item, t, undefined, 'acct-dana')).toBe('You')
+  expect(botItemActorName(samEvent, item, t, undefined, 'acct-sam')).toBe('You')
 })
