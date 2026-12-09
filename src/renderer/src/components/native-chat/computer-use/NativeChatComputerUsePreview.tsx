@@ -3,10 +3,12 @@ import { createPortal } from 'react-dom'
 import { MousePointerClick, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { ComputerLivePreviewTarget } from '../../../../../shared/computer/computer-live-preview-types'
-import type { ComputerUseLivePreviewView } from './computer-use-live-preview-view'
+import type {
+  ComputerLivePreviewState,
+  ComputerLivePreviewTarget
+} from '../../../../../shared/computer/computer-use-runtime-types'
 
 export const COMPUTER_USE_PREVIEW_WIDTH = 320
 const HEADER_HEIGHT = 32
@@ -29,115 +31,66 @@ export function clampComputerUsePreviewPosition(
 // The panel never takes focus, so typing stays in the composer while it opens, updates or moves.
 const keepFocus = (event: { preventDefault: () => void }): void => event.preventDefault()
 
-type PreviewMessage = { text: string; busy: boolean; permission: boolean }
-
-function previewMessage(
-  view: ComputerUseLivePreviewView,
-  ended: boolean,
-  appName: string,
-  t: Translate
-): PreviewMessage | null {
-  const plain = (text: string): PreviewMessage => ({ text, busy: false, permission: false })
-  if (ended || view.status === 'idle') {
-    return view.frame
-      ? null
-      : plain(t('components.native-chat.computer-use-preview.ended', 'Computer use ended.'))
-  }
-  switch (view.status) {
-    case 'live':
-      return view.waiting
-        ? plain(
-            t('components.native-chat.computer-use-preview.waiting', 'Waiting for a new frame…')
-          )
-        : null
-    case 'connecting':
-      return {
-        text: appName
-          ? t('components.native-chat.computer-use-preview.connecting', 'Connecting to {{app}}…', {
-              app: appName
-            })
-          : t('components.native-chat.computer-use-preview.connecting-unnamed', 'Connecting…'),
-        busy: true,
-        permission: false
-      }
-    case 'switching':
-      return {
-        text: t('components.native-chat.computer-use-preview.switching', 'Switching to {{app}}…', {
-          app: appName
-        }),
-        busy: true,
-        permission: false
-      }
-    case 'failed':
-      return plain(
-        t('components.native-chat.computer-use-preview.failed', "Couldn't reach Computer Use.")
-      )
-    case 'unavailable':
-      switch (view.reason) {
-        case 'window_closed':
-          return plain(
-            t(
-              'components.native-chat.computer-use-preview.window-closed',
-              "This window closed or can't be found."
-            )
-          )
-        case 'window_hidden':
-          return plain(
-            t(
-              'components.native-chat.computer-use-preview.window-hidden',
-              "This window isn't on screen right now."
-            )
-          )
-        case 'permission_denied':
-          return {
-            text: t(
-              'components.native-chat.computer-use-preview.permission',
-              'Screen Recording is off for Orca Computer Use.'
-            ),
-            busy: false,
-            permission: true
-          }
-        case 'screen_locked':
-          return plain(
-            t('components.native-chat.computer-use-preview.locked', 'The screen is locked.')
-          )
-        case 'unsupported':
-          return plain(
-            t(
-              'components.native-chat.computer-use-preview.unsupported',
-              "Live preview isn't available on this platform."
-            )
-          )
-        case 'capture_failed':
-        case null:
-          return plain(
-            t(
-              'components.native-chat.computer-use-preview.capture-failed',
-              "Couldn't capture this window."
-            )
-          )
-      }
-  }
-}
-
 /** A read-only, draggable picture-in-picture of the window a chat's agent operates. */
 export function NativeChatComputerUsePreview(props: {
-  view: ComputerUseLivePreviewView
-  /** The turn's target, named in the header until the first answer arrives. */
-  fallbackTarget: ComputerLivePreviewTarget | null
+  /** The host's latest answer for this run; null until the first one arrives. */
+  answer: ComputerLivePreviewState | null
+  target: ComputerLivePreviewTarget | null
   ended: boolean
+  /** A frame request has been outstanding long enough that the shown frame may be behind. */
+  late: boolean
   position: ComputerUsePreviewPosition
   onMove: (position: ComputerUsePreviewPosition) => void
   onClose: () => void
   onOpenPermissionSettings: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const { view, ended } = props
-  const target = view.target ?? props.fallbackTarget
-  const appName = target?.appName ?? ''
-  const message = previewMessage(view, ended, appName, t)
-  const retired = ended || view.status === 'idle'
-  const live = !retired && view.status === 'live' && !view.waiting
+  const { answer, ended } = props
+  const target = answer && answer.state !== 'idle' ? answer.target : props.target
+  const app = target?.appName ?? ''
+  const frame = answer?.state === 'live' ? answer.frame : undefined
+  const retired = ended || answer?.state === 'idle'
+  const live = !retired && frame !== undefined && !props.late
+  const unavailable = {
+    window_closed: t(
+      'components.native-chat.computer-use-preview.window-closed',
+      "This window closed or can't be found."
+    ),
+    window_hidden: t(
+      'components.native-chat.computer-use-preview.window-hidden',
+      "This window isn't on screen right now."
+    ),
+    permission_denied: t(
+      'components.native-chat.computer-use-preview.permission',
+      'Screen Recording is off for Orca Computer Use.'
+    ),
+    unsupported: t(
+      'components.native-chat.computer-use-preview.unsupported',
+      "Live preview isn't available on this platform."
+    ),
+    capture_failed: t(
+      'components.native-chat.computer-use-preview.capture-failed',
+      "Couldn't capture this window."
+    )
+  }
+  const message = retired
+    ? frame
+      ? null
+      : t('components.native-chat.computer-use-preview.ended', 'Computer use ended.')
+    : answer === null
+      ? t('components.native-chat.computer-use-preview.connecting', 'Connecting to {{app}}…', {
+          app
+        })
+      : answer.state === 'unavailable'
+        ? unavailable[answer.reason]
+        : !frame
+          ? t('components.native-chat.computer-use-preview.switching', 'Switching to {{app}}…', {
+              app
+            })
+          : props.late
+            ? t('components.native-chat.computer-use-preview.waiting', 'Waiting for a new frame…')
+            : null
+  const busy = !retired && (answer === null || (answer.state === 'live' && !frame))
   const drag = useRef<{ pointerId: number; dx: number; dy: number } | null>(null)
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>): void => {
@@ -154,15 +107,14 @@ export function NativeChatComputerUsePreview(props: {
   }
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>): void => {
     const current = drag.current
-    if (!current || current.pointerId !== event.pointerId) {
-      return
+    if (current?.pointerId === event.pointerId) {
+      props.onMove(
+        clampComputerUsePreviewPosition({
+          x: event.clientX - current.dx,
+          y: event.clientY - current.dy
+        })
+      )
     }
-    props.onMove(
-      clampComputerUsePreviewPosition({
-        x: event.clientX - current.dx,
-        y: event.clientY - current.dy
-      })
-    )
   }
   const onPointerEnd = (event: ReactPointerEvent<HTMLDivElement>): void => {
     if (drag.current?.pointerId === event.pointerId) {
@@ -176,9 +128,11 @@ export function NativeChatComputerUsePreview(props: {
       aria-label={t(
         'components.native-chat.computer-use-preview.region',
         'Live preview of {{app}}',
-        { app: appName }
+        { app }
       )}
-      data-computer-use-live-preview={retired ? 'ended' : view.status}
+      data-computer-use-live-preview={
+        retired ? 'ended' : live ? 'live' : (answer?.state ?? 'connecting')
+      }
       className="fixed z-40 flex flex-col overflow-hidden rounded-lg border border-floating-border bg-floating-surface text-popover-foreground shadow-floating"
       style={{ left: props.position.x, top: props.position.y, width: COMPUTER_USE_PREVIEW_WIDTH }}
       onMouseDown={keepFocus}
@@ -191,20 +145,20 @@ export function NativeChatComputerUsePreview(props: {
         onPointerCancel={onPointerEnd}
       >
         <MousePointerClick aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-        <p className="min-w-0 flex-1 truncate text-xs" title={target?.windowTitle || appName}>
-          <span className="font-medium text-foreground">{appName}</span>
+        <p className="min-w-0 flex-1 truncate text-xs" title={target?.windowTitle || app}>
+          <span className="font-medium text-foreground">{app}</span>
           {target?.windowTitle ? (
             <span className="text-muted-foreground">{` — ${target.windowTitle}`}</span>
           ) : null}
         </p>
-        <span className="flex shrink-0 items-center gap-1 rounded-full bg-muted px-1.5 py-0.5 text-2xs text-muted-foreground">
-          {live ? <span aria-hidden className="size-1.5 rounded-full bg-agent-working" /> : null}
-          {retired
-            ? t('components.native-chat.computer-use-preview.badge-ended', 'Ended')
-            : live
+        {live || retired ? (
+          <span className="flex shrink-0 items-center gap-1 rounded-full bg-muted px-1.5 py-0.5 text-2xs text-muted-foreground">
+            {live ? <span aria-hidden className="size-1.5 rounded-full bg-agent-working" /> : null}
+            {live
               ? t('components.native-chat.computer-use-preview.badge-live', 'Live')
-              : t('components.native-chat.computer-use-preview.badge-paused', 'Not live')}
-        </span>
+              : t('components.native-chat.computer-use-preview.badge-ended', 'Ended')}
+          </span>
+        ) : null}
         <Button
           variant="ghost"
           size="icon-xs"
@@ -217,27 +171,25 @@ export function NativeChatComputerUsePreview(props: {
       </div>
       <div
         className="relative max-h-[60vh] min-h-24 w-full bg-media-canvas"
-        style={{
-          aspectRatio: view.frame ? `${view.frame.width} / ${view.frame.height}` : '4 / 3'
-        }}
+        style={{ aspectRatio: frame ? `${frame.width} / ${frame.height}` : '4 / 3' }}
       >
-        {view.frame ? (
+        {frame ? (
           <img
-            src={view.frame.src}
+            src={frame.src}
             alt=""
             draggable={false}
             className={cn(
               'pointer-events-none absolute inset-0 size-full object-contain select-none',
               retired && 'opacity-40 grayscale',
-              !retired && view.waiting && 'opacity-60'
+              props.late && 'opacity-60'
             )}
           />
         ) : null}
         {message ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center text-xs text-muted-foreground">
-            {message.busy ? <LoadingSpinner className="size-4" /> : null}
-            <p>{message.text}</p>
-            {message.permission ? (
+            {busy ? <LoadingSpinner className="size-4" /> : null}
+            <p>{message}</p>
+            {answer?.state === 'unavailable' && answer.reason === 'permission_denied' ? (
               <Button
                 variant="outline"
                 size="xs"

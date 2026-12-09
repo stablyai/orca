@@ -1185,7 +1185,7 @@
 1 src/main/runtime/rpc/methods/bots-tools-owned-sign-in.ts
 7 src/main/runtime/rpc/methods/bots-tools.ts # +1 botOwnTool now reads the credential store in its own file; it always did, through botToolSignInState
 1 src/main/runtime/rpc/methods/browser/browser-identity-rpc.ts
-16 src/main/runtime/rpc/methods/computer/computer.ts # live-preview capture reuses the running sidecar; its entry-path existsSync runs once per sidecar start
+8 src/main/runtime/rpc/methods/computer/computer.ts
 1 src/main/runtime/rpc/methods/google-files.ts
 1 src/main/runtime/rpc/methods/host-management/environment-doctor.ts
 1 src/main/runtime/rpc/methods/host-management/host-capabilities.ts

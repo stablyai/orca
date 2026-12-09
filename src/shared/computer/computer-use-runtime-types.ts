@@ -187,8 +187,6 @@ export type ComputerProviderCapabilities = {
       treeDiff?: boolean
       // Tree lines mark disabled elements with a `(disabled)` trait. Absent from older Linux and Windows providers.
       disabledState?: boolean
-      // Captures one window's pixels without reading its tree (live preview). Absent from older providers.
-      windowCapture?: boolean
     }
     actions: {
       click: boolean
@@ -227,13 +225,6 @@ export type ComputerListWindowsResult = {
   windows: ComputerWindowListWindow[]
 }
 
-export type ComputerWindowCaptureResult = {
-  app: ComputerAppInfo
-  window: { id: number; title: string; width: number; height: number; isOffscreen: boolean }
-  // Null when the window is minimized, hidden or on another Space, so it has no pixels to show.
-  screenshot: ComputerScreenshotData | null
-}
-
 export type ComputerLaunchAppResult = {
   app: ComputerAppInfo & { pid: number }
   // False when the app was already running and was left as it was.
@@ -251,3 +242,40 @@ export type ComputerListAppsResult = {
     useCount: number | null
   })[]
 }
+
+/** The macOS helper's capture of one window for a live preview, its native title bar left out; none when it is off screen. */
+export type ComputerWindowCapture = {
+  title: string
+  isOffscreen: boolean
+  screenshot?: Pick<ComputerScreenshotData, 'format' | 'width' | 'height'> & { data: string }
+}
+
+/** The window a chat's agent last used through `orca computer`, as its host saw it. */
+export type ComputerLivePreviewTarget = {
+  /** Changes only when the chat moves to another window, so a frame names the target it shows. */
+  revision: number
+  appName: string
+  windowTitle: string
+  /** How long ago, on the host's clock, the agent last used this window. */
+  ageMs: number
+}
+
+export type ComputerLivePreviewState =
+  /** This chat has not used computer use on this host, or its target expired. */
+  | { state: 'idle' }
+  /** `frame` is absent when only the target was asked for, or the target just moved. */
+  | {
+      state: 'live'
+      target: ComputerLivePreviewTarget
+      frame?: { src: string; width: number; height: number }
+    }
+  | {
+      state: 'unavailable'
+      target: ComputerLivePreviewTarget
+      reason:
+        | 'window_closed'
+        | 'window_hidden'
+        | 'permission_denied'
+        | 'unsupported'
+        | 'capture_failed'
+    }

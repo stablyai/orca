@@ -308,6 +308,8 @@ final class Provider {
     private var manualAccessibilityRequests: [pid_t: (launched: Date?, at: Date)] = [:]
     /// Per window and axis, whether AXScroll*ByPage moves the scroll bar opposite its name (#56322).
     private var invertedScrollAxes: [ScrollDirectionCacheKey: Bool] = [:]
+    /// Per window, the title bar height a live preview leaves out, and the window size it was read at.
+    private var previewTitleBars: [CGWindowID: (size: CGSize, height: CGFloat)] = [:]
 
     init() {
         // Why: the system-wide element sets the wait for every AX call in this process, so a hung app costs one bounded timeout whatever the macOS default.
@@ -835,7 +837,6 @@ final class Provider {
                     "elementFrames": true,
                     "ocr": false,
                     "disabledState": true,
-                    "windowCapture": true,
                 ],
                 "actions": [
                     "click": true,
@@ -986,7 +987,7 @@ final class Provider {
         ]
     }
 
-    /// One window's current pixels for a live preview: no accessibility walk or snapshot cache, and nothing is raised.
+    /// One window's pixels for a live preview, without its native title bar: no tree walk or snapshot cache, and nothing is raised.
     private func captureWindow(params: [String: JSONValue]) throws -> [String: Any] {
         let rawPid = try requiredInteger(params, "pid")
         guard let windowId = try requestedWindowId(params) else {
@@ -1007,33 +1008,40 @@ final class Provider {
             throw ProviderError.coded("permission_denied", "Screen Recording permission is required for Orca Computer Use to show this window.")
         }
         let maxEdge = min(max(try optionalInteger(params, "maxEdge") ?? 960, 160), 1600)
-        let image = candidate.isOnScreen ? WindowCapture.previewImage(candidate, maxEdge: maxEdge) : nil
-        var screenshot: Any = NSNull()
-        if let image,
-           let encoded = ScreenshotEncoding.encode(image, windowWidth: candidate.bounds.width, options: ScreenshotOptions(format: .jpeg, maxEdge: maxEdge)) {
-            screenshot = [
-                "data": encoded.data.base64EncodedString(),
-                "format": encoded.format.rawValue,
-                "width": encoded.width,
-                "height": encoded.height,
-                "scale": Double(encoded.width) / max(Double(candidate.bounds.width), 1),
-            ]
+        let result: [String: Any] = ["title": candidate.title ?? "", "isOffscreen": !candidate.isOnScreen]
+        let nominal = max(candidate.bounds.width, candidate.bounds.height) >= CGFloat(maxEdge)
+        guard candidate.isOnScreen,
+              let image = CGWindowListCreateImage(.null, .optionIncludingWindow, windowId, nominal ? [.boundsIgnoreFraming, .nominalResolution] : [.boundsIgnoreFraming, .bestResolution])
+        else {
+            return result
         }
-        return [
-            "app": [
-                "name": app.name,
-                "bundleId": jsonNullable(app.bundleId),
-                "pid": Int(app.pid),
-            ],
-            "window": [
-                "id": Int(candidate.windowId),
-                "title": candidate.title ?? "",
-                "width": Int(candidate.bounds.width.rounded()),
-                "height": Int(candidate.bounds.height.rounded()),
-                "isOffscreen": !candidate.isOnScreen,
-            ],
-            "screenshot": screenshot,
-        ]
+        // The image spans the window's bounds exactly, so the trim scales from points to its pixels.
+        let trim = Int((previewTitleBarHeight(app, candidate) * CGFloat(image.height) / max(candidate.bounds.height, 1)).rounded())
+        guard let content = trim > 0 ? image.cropping(to: CGRect(x: 0, y: trim, width: image.width, height: image.height - trim)) : image,
+              let encoded = ScreenshotEncoding.encode(content, windowWidth: candidate.bounds.width, options: ScreenshotOptions(format: .jpeg, maxEdge: maxEdge))
+        else {
+            return result
+        }
+        return result.merging(["screenshot": ["data": encoded.data.base64EncodedString(), "format": encoded.format.rawValue, "width": encoded.width, "height": encoded.height]]) { $1 }
+    }
+
+    /// The native title bar height of a window, read once per window size from its buttons and content frames.
+    private func previewTitleBarHeight(_ app: AppDescriptor, _ window: WindowCandidate) -> CGFloat {
+        if let cached = previewTitleBars[window.windowId], cached.size == window.bounds.size {
+            return cached.height
+        }
+        let standardButtons: Set<String> = [kAXCloseButtonSubrole as String, kAXMinimizeButtonSubrole as String, kAXZoomButtonSubrole as String, kAXFullScreenButtonSubrole as String]
+        let element = copyArray(AXUIElementCreateApplication(app.pid), kAXWindowsAttribute as String)?.first { windowNumber($0) == window.windowId }
+        let children = element.flatMap { copyArray($0, kAXChildrenAttribute as String) } ?? []
+        let isButton = { (child: AXUIElement) in standardButtons.contains(stringAttribute(child, kAXSubroleAttribute as String) ?? "") }
+        let height = element == nil ? 0 : PreviewTitleBar.height(
+            window: window.bounds,
+            buttons: children.filter(isButton).compactMap(absoluteFrame),
+            content: children.filter { !isButton($0) }.compactMap(absoluteFrame)
+        )
+        if previewTitleBars.count > 32 { previewTitleBars.removeAll() }
+        previewTitleBars[window.windowId] = (window.bounds.size, height)
+        return height
     }
 
     private func appByPid(_ pid: pid_t) -> AppDescriptor? {
@@ -3802,12 +3810,6 @@ private struct WindowCapture {
         let infos = CGWindowListCreateDescriptionFromArray(array) as? [[String: Any]] ?? []
         guard let info = infos.first, info[kCGWindowOwnerPID as String] as? pid_t == pid else { return nil }
         return candidate(info, includeOffScreen: true)
-    }
-
-    /// A preview frame: nominal resolution when that already fills `maxEdge`, since Retina pixels cost twice the capture.
-    static func previewImage(_ candidate: WindowCandidate, maxEdge: Int) -> CGImage? {
-        let nominal = max(candidate.bounds.width, candidate.bounds.height) >= CGFloat(maxEdge)
-        return CGWindowListCreateImage(.null, [.optionIncludingWindow], candidate.windowId, nominal ? [.boundsIgnoreFraming, .nominalResolution] : [.boundsIgnoreFraming, .bestResolution])
     }
 
     /// Off-screen windows include minimized, hidden and other-Space ones, but also closed windows apps keep; see `windowInventory`.

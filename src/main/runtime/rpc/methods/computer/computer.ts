@@ -8,8 +8,8 @@ import {
   callComputerSidecarSnapshot
 } from '../../../../computer/sidecar-transport/sidecar-client'
 import { assertTeamAllowsComputerUse } from '../../../../computer/computer-team-policy'
-import { computerLivePreviewTargets } from '../../../../computer/live-preview/computer-live-preview-targets'
-import { ComputerLivePreviewReader } from '../../../../computer/live-preview/computer-live-preview'
+import { ComputerLivePreview } from '../../../../computer/computer-live-preview'
+import type { ComputerSnapshotResult } from '../../../../../shared/computer/computer-use-runtime-types'
 import { defineMethod, type RpcContext } from '../../core'
 import {
   Click,
@@ -33,23 +33,19 @@ import {
   ComputerPermissionsStatusParams
 } from '../../../../../shared/rpc-contract/computer/computer-params'
 
-const livePreview = new ComputerLivePreviewReader(
-  computerLivePreviewTargets,
-  callComputerSidecarCaptureWindow
-)
+const livePreview = new ComputerLivePreview(callComputerSidecarCaptureWindow)
 
-/** Runs a targeted call and records its window for the calling chat's live preview. */
-async function targetedCall<P extends { callerSessionId?: string }, R>(
-  params: P,
+/** Runs a call aimed at one app's window and remembers that window for the calling chat's live preview. */
+async function targeted(
+  { callerSessionId, ...params }: { callerSessionId?: string },
   ctx: RpcContext,
-  run: (params: Omit<P, 'callerSessionId'>) => Promise<R>
-): Promise<R> {
-  const { callerSessionId, ...forwarded } = params
-  const result = await run(forwarded)
-  // A session id names a chat only on its own host, and only this host's CLI can claim one.
-  if (callerSessionId && ctx.caller?.kind === 'local-cli' && ctx.pairedDeviceId === undefined) {
-    computerLivePreviewTargets.note(callerSessionId, result)
-  }
+  method: 'getAppState' | Parameters<typeof callComputerSidecarAction>[0]
+): Promise<ComputerSnapshotResult> {
+  const result =
+    method === 'getAppState'
+      ? await callComputerSidecarSnapshot(params)
+      : await callComputerSidecarAction(method, params)
+  livePreview.note(callerSessionId, ctx, result)
   return result
 }
 
@@ -101,10 +97,7 @@ export const COMPUTER_METHODS = [
     share: 'not-shared',
     params: ComputerLivePreviewParams,
     handler: async (params) => {
-      return await livePreview.read(params.sessionId, {
-        frame: params.frame === true,
-        maxEdge: params.maxEdge ?? 960
-      })
+      return await livePreview.read(params.sessionId, params.frame === true)
     }
   }),
   defineMethod({
@@ -131,7 +124,7 @@ export const COMPUTER_METHODS = [
     share: 'not-shared',
     params: ComputerObserveTarget,
     handler: async (params, ctx) => {
-      return await targetedCall(params, ctx, callComputerSidecarSnapshot)
+      return await targeted(params, ctx, 'getAppState')
     }
   }),
   defineMethod({
@@ -140,9 +133,7 @@ export const COMPUTER_METHODS = [
     share: 'not-shared',
     params: Click,
     handler: async (params, ctx) => {
-      return await targetedCall(params, ctx, (forwarded) =>
-        callComputerSidecarAction('click', forwarded)
-      )
+      return await targeted(params, ctx, 'click')
     }
   }),
   defineMethod({
@@ -151,9 +142,7 @@ export const COMPUTER_METHODS = [
     share: 'not-shared',
     params: PerformSecondaryAction,
     handler: async (params, ctx) => {
-      return await targetedCall(params, ctx, (forwarded) =>
-        callComputerSidecarAction('performSecondaryAction', forwarded)
-      )
+      return await targeted(params, ctx, 'performSecondaryAction')
     }
   }),
   defineMethod({
@@ -162,9 +151,7 @@ export const COMPUTER_METHODS = [
     share: 'not-shared',
     params: Scroll,
     handler: async (params, ctx) => {
-      return await targetedCall(params, ctx, (forwarded) =>
-        callComputerSidecarAction('scroll', forwarded)
-      )
+      return await targeted(params, ctx, 'scroll')
     }
   }),
   defineMethod({
@@ -173,9 +160,7 @@ export const COMPUTER_METHODS = [
     share: 'not-shared',
     params: Drag,
     handler: async (params, ctx) => {
-      return await targetedCall(params, ctx, (forwarded) =>
-        callComputerSidecarAction('drag', forwarded)
-      )
+      return await targeted(params, ctx, 'drag')
     }
   }),
   defineMethod({
@@ -184,9 +169,7 @@ export const COMPUTER_METHODS = [
     share: 'not-shared',
     params: TypeText,
     handler: async (params, ctx) => {
-      return await targetedCall(params, ctx, (forwarded) =>
-        callComputerSidecarAction('typeText', forwarded)
-      )
+      return await targeted(params, ctx, 'typeText')
     }
   }),
   defineMethod({
@@ -195,9 +178,7 @@ export const COMPUTER_METHODS = [
     share: 'not-shared',
     params: PressKey,
     handler: async (params, ctx) => {
-      return await targetedCall(params, ctx, (forwarded) =>
-        callComputerSidecarAction('pressKey', forwarded)
-      )
+      return await targeted(params, ctx, 'pressKey')
     }
   }),
   defineMethod({
@@ -206,9 +187,7 @@ export const COMPUTER_METHODS = [
     share: 'not-shared',
     params: Hotkey,
     handler: async (params, ctx) => {
-      return await targetedCall(params, ctx, (forwarded) =>
-        callComputerSidecarAction('hotkey', forwarded)
-      )
+      return await targeted(params, ctx, 'hotkey')
     }
   }),
   defineMethod({
@@ -217,9 +196,7 @@ export const COMPUTER_METHODS = [
     share: 'not-shared',
     params: PasteText,
     handler: async (params, ctx) => {
-      return await targetedCall(params, ctx, (forwarded) =>
-        callComputerSidecarAction('pasteText', forwarded)
-      )
+      return await targeted(params, ctx, 'pasteText')
     }
   }),
   defineMethod({
@@ -228,9 +205,7 @@ export const COMPUTER_METHODS = [
     share: 'not-shared',
     params: SetValue,
     handler: async (params, ctx) => {
-      return await targetedCall(params, ctx, (forwarded) =>
-        callComputerSidecarAction('setValue', forwarded)
-      )
+      return await targeted(params, ctx, 'setValue')
     }
   })
 ]
