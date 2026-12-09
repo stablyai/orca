@@ -130,6 +130,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     client,
     connectionId: selectedRepoConnectionId,
     repoId: group ? undefined : selectedRepo?.id,
+    ready: group != null || repoCatalog.selectionSettled,
     visible
   })
   const setupScript = useNewWorkspaceSetupScript({
