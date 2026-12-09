@@ -18,11 +18,15 @@ async function isCaseSensitiveFolder(dir: string): Promise<boolean> {
 }
 
 /**
- * What stops copies on a macOS volume besides cloning: `<root>.wt` on another volume than the
- * workspace (a clone cannot cross volumes), or a case-sensitive volume, since Perforce and Unity
- * projects here assume case-insensitive paths.
+ * What stops copies on a macOS or Linux volume besides cloning: `<root>.wt` on another volume than
+ * the workspace (a clone cannot cross volumes), or on a Mac a case-sensitive volume, since Perforce
+ * and Unity projects there assume case-insensitive paths. Linux volumes are case-sensitive by nature.
  */
-export async function macVolumeProblems(root: string, copiesDir: string): Promise<string[]> {
+export async function copyVolumeProblems(
+  root: string,
+  copiesDir: string,
+  platform: 'macos' | 'linux'
+): Promise<string[]> {
   const target = (await pathExists(copiesDir)) ? copiesDir : dirname(copiesDir)
   const [targetStat, rootStat] = await Promise.all([stat(target), stat(root)])
   if (targetStat.dev !== rootStat.dev) {
@@ -30,7 +34,7 @@ export async function macVolumeProblems(root: string, copiesDir: string): Promis
       `${target} is on another volume than the workspace ${root}, so a copy would duplicate every byte. The workspace root must not be a mount point.`
     ]
   }
-  if (await isCaseSensitiveFolder(target)) {
+  if (platform === 'macos' && (await isCaseSensitiveFolder(target))) {
     return [
       `${target} is on a case-sensitive volume. Perforce and Unity projects assume case-insensitive paths, so keep the workspace on a case-insensitive APFS volume.`
     ]

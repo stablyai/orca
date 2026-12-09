@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { planMacClone } from './workspace-copy-mac-clone'
+import { planCpClone } from './workspace-copy-cp-clone'
 
 const listing = vi.hoisted(() => {
   const hook: { after?: (dir: string) => Promise<void> } = {}
@@ -34,7 +34,7 @@ afterEach(async () => {
   await rm(base, { recursive: true, force: true })
 })
 
-describe('planMacClone', () => {
+describe('planCpClone', () => {
   it('lists only folders above an exclusion and hands everything else to cp whole', async () => {
     const source = join(base, 'ws')
     const game = join(source, 'Game')
@@ -48,10 +48,15 @@ describe('planMacClone', () => {
     await writeFile(join(source, 'p4config.txt'), 'P4CLIENT=ws')
 
     const destination = join(base, 'ws.wt', 'one')
-    const plan = await planMacClone(source, destination, {
-      folders: [join(game, 'Temp')],
-      files: [join(library, 'ArtifactDB-lock')]
-    })
+    const plan = await planCpClone(
+      source,
+      destination,
+      {
+        folders: [join(game, 'Temp')],
+        files: [join(library, 'ArtifactDB-lock')]
+      },
+      true
+    )
 
     expect(plan.folders).toEqual([
       [source, destination],
@@ -88,10 +93,15 @@ describe('planMacClone', () => {
     }
 
     await expect(
-      planMacClone(source, join(base, 'ws.wt', 'one'), {
-        folders: [join(game, 'Temp')],
-        files: []
-      })
+      planCpClone(
+        source,
+        join(base, 'ws.wt', 'one'),
+        {
+          folders: [join(game, 'Temp')],
+          files: []
+        },
+        true
+      )
     ).rejects.toThrow('stopped being a folder')
   })
 })

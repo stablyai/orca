@@ -33,8 +33,8 @@ export type CopyWorktreeStore = Pick<Store, 'setWorktreeMeta' | 'getAllWorktreeM
 
 /**
  * The copy's counterpart of the project folder: the copy root itself, or the same subfolder inside it
- * when the project is a folder below the client root. Paths follow the host's rules (Windows or
- * macOS), which need not be this computer's.
+ * when the project is a folder below the client root. Paths follow the host's rules (Windows, or
+ * POSIX on macOS and Linux), which need not be this computer's.
  */
 export function copyWorktreePath(repo: Repo, sourceRoot: string, copyRoot: string): string {
   const path = isWindowsAbsolutePathLike(sourceRoot) ? win32 : posix

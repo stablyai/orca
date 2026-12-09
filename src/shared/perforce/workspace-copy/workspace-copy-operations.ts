@@ -21,7 +21,7 @@ export const PERFORCE_COPY_REQUEST_TIMEOUT_MS = 60 * 60 * 1000
  * methods expose the same set.
  */
 export type PerforceCopyOperations = {
-  /** Whether this project's host can make copies (Windows, Dev Drive, free space, stream client). */
+  /** Whether this project's host can make copies (a drive that clones files, free space, stream client). */
   copyReadiness: { params: NoParams; result: WorkspaceCopyReadiness }
   /** Streams in the workspace's depot, for the create-workspace stream picker. */
   listCopyStreams: { params: NoParams; result: PerforceStreamList }

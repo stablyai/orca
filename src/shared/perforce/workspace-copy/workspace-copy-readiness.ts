@@ -10,9 +10,9 @@ import {
   samePath,
   type CopySource
 } from './workspace-copy-source'
-import { MIN_BLOCK_CLONE_BUILD } from './workspace-copy-platform'
+import { MIN_BLOCK_CLONE_BUILD, type CopyPlatform } from './workspace-copy-platform'
 import type { BlockCloningState, WorkspaceCopyReadiness } from './workspace-copy-types'
-import { macVolumeProblems } from './workspace-copy-volume'
+import { copyVolumeProblems } from './workspace-copy-volume'
 
 const PROBE_BYTES = 64 * 1024 * 1024
 const PROBE_CHUNK_BYTES = 1024 * 1024
@@ -52,7 +52,7 @@ async function measureClone(host: WorkspaceCopyHost, dir: string): Promise<Block
     const copied = await host.copyTree(from, join(probe, 'to'), { folders: [], files: [] })
     const afterCopy = await host.freeBytes(dir)
     if (!copied.ok) {
-      return 'unknown'
+      return copied.cloneRefused ? 'not-cloning' : 'unknown'
     }
     if (copied.cloned) {
       return 'verified'
@@ -71,13 +71,13 @@ async function measureClone(host: WorkspaceCopyHost, dir: string): Promise<Block
  * Copies a 64 MB file next to the workspace and checks that free space did not drop by its size: the
  * one property copies rely on, measured directly because asking Windows whether a volume is a Dev
  * Drive (`fsutil devdrv query`) needs an elevated shell, and macOS's `cp -c` silently copies bytes
- * where it cannot clone.
+ * where it cannot clone. Linux's `cp --reflink=always` reports a refusal itself.
  */
 export async function probeBlockCloning(
   host: WorkspaceCopyHost,
   dir: string
 ): Promise<BlockCloningState> {
-  // Why the device too: every macOS volume is under the one root `/`.
+  // Why the device too: every macOS and Linux volume is under the one root `/`.
   const volume = `${parse(dir).root.toLowerCase()}|${(await stat(dir)).dev}`
   const known = probedVolumes.get(volume)
   if (known && (known.state === 'verified' || Date.now() - known.at < NOT_CLONING_TTL_MS)) {
@@ -137,7 +137,7 @@ export async function checkCopyReadiness(
   }
   if (platform === null) {
     result.problems.push(
-      'Perforce copies need Windows 11 24H2 or later with the workspace on a Dev Drive, and the computer this workspace is on does not run Windows.'
+      'Perforce copies need Windows, macOS or Linux, and the computer this workspace is on runs none of them.'
     )
     return result
   }
@@ -187,8 +187,8 @@ export async function checkCopyReadiness(
     )
   }
   // Why only a folder or nothing: the volume probe writes inside the path and would throw on a file.
-  if (platform === 'macos' && result.source && (!existing || existing.isDirectory())) {
-    result.problems.push(...(await macVolumeProblems(result.source.root, copiesDir)))
+  if (platform !== 'windows' && result.source && (!existing || existing.isDirectory())) {
+    result.problems.push(...(await copyVolumeProblems(result.source.root, copiesDir, platform)))
   }
   const free = await host.freeBytes(existing?.isDirectory() ? copiesDir : dirname(copiesDir))
   result.fileSystemFreeBytes = free
@@ -206,19 +206,25 @@ export async function checkCopyReadiness(
     await mkdir(copiesDir, { recursive: true })
     result.blockCloning = await probeBlockCloning(host, copiesDir)
     if (result.blockCloning === 'not-cloning') {
-      result.problems.push(
-        platform === 'macos'
-          ? `The volume holding ${result.source?.root} did not clone a test file (copying it used its full size), so every copy would duplicate the whole workspace. Keep the workspace on an APFS volume.`
-          : `The drive holding ${result.source?.root} does not block-clone files (it is not a ReFS Dev Drive), so every copy would duplicate the whole workspace. Move the workspace onto a Dev Drive first.`
-      )
+      result.problems.push(notCloningProblem(platform, result.source?.root))
     } else if (result.blockCloning === 'unknown') {
       result.warnings.push(
-        'Could not confirm block cloning on this drive because its free space changed during the check; each copy reports the space it actually used.'
+        'Could not confirm that this drive clones files because its free space changed during the check; each copy reports the space it actually used.'
       )
     }
   }
   result.ready = result.problems.length === 0
   return result
+}
+
+function notCloningProblem(platform: CopyPlatform, root: string | undefined): string {
+  if (platform === 'macos') {
+    return `The volume holding ${root} did not clone a test file (copying it used its full size), so every copy would duplicate the whole workspace. Keep the workspace on an APFS volume.`
+  }
+  if (platform === 'linux') {
+    return `The file system holding ${root} cannot clone files (reflinks), so every copy would duplicate the whole workspace. Keep the workspace on Btrfs, or on XFS formatted with reflink support.`
+  }
+  return `The drive holding ${root} does not block-clone files (it is not a ReFS Dev Drive), so every copy would duplicate the whole workspace. Move the workspace onto a Dev Drive first.`
 }
 
 export function formatGb(bytes: number): string {

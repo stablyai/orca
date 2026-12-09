@@ -1,4 +1,5 @@
 import { removeHostTree } from '../filesystem/host-tree-removal'
+import { copyPlatformOf } from '../../shared/perforce/workspace-copy/workspace-copy-platform'
 import { readProcessesHoldingFolder } from '../windows/windows-folder-holders'
 import {
   createLocalWorkspaceCopyBackend,
@@ -13,8 +14,8 @@ let localBackend: WorkspaceCopyBackend | null = null
 
 function createLocalBackend(): WorkspaceCopyBackend {
   const windows = process.platform === 'win32'
-  // Why macOS too: copies are made there (APFS clones); only Windows can name a folder's open handles.
-  const processTable = windows || process.platform === 'darwin'
+  // Why every copy platform: Unity editors and holders show in its process table; only Windows can name a folder's open handles.
+  const processTable = copyPlatformOf(process.platform) !== null
   return createLocalWorkspaceCopyBackend(
     createWorkspaceCopyHost({
       removeTree: removeHostTree,

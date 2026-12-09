@@ -57,7 +57,8 @@ export type TreeCopyResult =
       /** True when every file is known to be a clone; null when only free space can tell. */
       cloned: boolean | null
     }
-  | { ok: false; message: string }
+  /** `cloneRefused`: the file system refused to clone, so the volume cannot hold copies. */
+  | { ok: false; message: string; cloneRefused?: boolean }
 
 export type WorkspaceCopySpace = {
   /** Bytes the copy reported copying; null when robocopy's summary could not be read. */
@@ -124,7 +125,7 @@ export type WorkspaceCopyReadiness = {
   warnings: string[]
   source: WorkspaceCopySourceSummary | null
   copiesDir: string | null
-  /** Absent from hosts older than macOS support; read as Windows then. */
+  /** Absent from hosts older than macOS and Linux support; read as Windows then. */
   copyPlatform?: CopyPlatform | null
   windowsBuild: number | null
   fileSystemFreeBytes: number | null

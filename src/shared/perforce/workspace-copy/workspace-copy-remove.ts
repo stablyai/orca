@@ -159,7 +159,7 @@ async function removeHeldCopy(
 ): Promise<WorkspaceCopyRemovalResult> {
   if (options.endHolders?.length) {
     const survivors = await endConsentedHolders(host, plan.copyRoot, options.endHolders)
-    // Why: on macOS a held folder still moves, so a move is no proof the program let go of it.
+    // Why: on macOS and Linux a held folder still moves, so a move is no proof the program let go of it.
     if (survivors.length > 0) {
       throw new WorkspaceCopyError(
         'refused',

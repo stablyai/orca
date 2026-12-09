@@ -6,13 +6,16 @@ import { escapeRegex } from '../../text/regex-escaping'
 const PROJECT_PATH_ARG = /-projectpath\s+(?:"([^"]+)"|(\S+))/i
 // ps joins argv with spaces and drops quotes, so an unquoted path runs up to the next option.
 const UNQUOTED_PROJECT_PATH_ARG = /-projectpath\s+(?:"([^"]+)"|(.+?)(?=\s+-[A-Za-z]|\s*$))/i
-const MAC_UNITY_EDITOR = /\/Contents\/MacOS\/Unity(\s|$)/
+// The editor binary inside Unity.app on macOS, or Hub's `<version>/Editor/Unity` on Linux.
+const POSIX_UNITY_EDITOR = /\/(Contents\/MacOS|Editor)\/Unity(\s|$)/
 
 function unityEditorProjectArg(p: HostProcess): RegExpExecArray | null {
   if (p.name.toLowerCase() === 'unity.exe') {
     return PROJECT_PATH_ARG.exec(p.commandLine)
   }
-  return MAC_UNITY_EDITOR.test(p.commandLine) ? UNQUOTED_PROJECT_PATH_ARG.exec(p.commandLine) : null
+  return POSIX_UNITY_EDITOR.test(p.commandLine)
+    ? UNQUOTED_PROJECT_PATH_ARG.exec(p.commandLine)
+    : null
 }
 
 async function processes(host: WorkspaceCopyHost): Promise<HostProcess[]> {
