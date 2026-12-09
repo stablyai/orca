@@ -6,16 +6,25 @@ import { translate } from '@/i18n/i18n'
 function PanelControlButton({
   label,
   Icon,
-  onClick
+  onClick,
+  disabled = false
 }: {
   label: string
   Icon: LucideIcon
   onClick: () => void
+  disabled?: boolean
 }): React.JSX.Element {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button type="button" variant="outline" size="icon-xs" aria-label={label} onClick={onClick}>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon-xs"
+          aria-label={label}
+          disabled={disabled}
+          onClick={onClick}
+        >
           <Icon className="size-3.5" />
         </Button>
       </TooltipTrigger>
@@ -28,9 +37,11 @@ function PanelControlButton({
 
 /** Moves the panel's visible tab into the workspace layout, or hides the panel. */
 export function WorktreeFloatingPanelControls({
+  canMoveToSplit,
   onMoveToSplit,
   onMinimize
 }: {
+  canMoveToSplit: boolean
   onMoveToSplit: () => void
   onMinimize: () => void
 }): React.JSX.Element {
@@ -42,6 +53,7 @@ export function WorktreeFloatingPanelControls({
           'Move Tab to Split'
         )}
         Icon={PictureInPicture}
+        disabled={!canMoveToSplit}
         onClick={onMoveToSplit}
       />
       <PanelControlButton

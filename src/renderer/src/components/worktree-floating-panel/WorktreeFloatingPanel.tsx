@@ -12,6 +12,7 @@ import { useWorktreeFloatingPanelFocus } from './use-worktree-floating-panel-foc
 import { useWorktreeFloatingPanelGeometry } from './use-worktree-floating-panel-geometry'
 import { persistWorktreeFloatingPanelViewState } from './worktree-floating-panel-view-state'
 import { WorktreeFloatingPanelControls } from './WorktreeFloatingPanelControls'
+import { dockableWorktreeFloatingTabId } from '@/store/slices/tabs/tabs-floating-panel-actions'
 
 // Grab lane plus the panel's two controls, drawn over the group's tab strip.
 const PANEL_CONTROLS_WIDTH = 132
@@ -43,6 +44,9 @@ export function WorktreeFloatingPanel({
   )
   const setOpen = useAppStore((state) => state.setWorktreeFloatingPanelOpen)
   const moveTabToSplit = useAppStore((state) => state.moveWorktreeFloatingTabToSplit)
+  const canMoveToSplit = useAppStore(
+    (state) => dockableWorktreeFloatingTabId(state, worktreeId) !== null
+  )
   const visible = isWorktreeVisible && open
   const panelRef = useRef<HTMLDivElement | null>(null)
   const geometry = useWorktreeFloatingPanelGeometry(worktreeId)
@@ -103,6 +107,7 @@ export function WorktreeFloatingPanel({
                 aria-hidden
               />
               <WorktreeFloatingPanelControls
+                canMoveToSplit={canMoveToSplit}
                 onMoveToSplit={() => moveTabToSplit(worktreeId)}
                 onMinimize={() => setOpen(worktreeId, false)}
               />

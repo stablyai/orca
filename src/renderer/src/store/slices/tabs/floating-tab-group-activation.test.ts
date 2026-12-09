@@ -4,6 +4,7 @@ import { makeTab } from '../../terminals/testing/terminal-tab.test-fixture'
 import { makeTabGroup, makeUnifiedTab } from './tab-group.test-fixture'
 import { buildHydratedTabState } from './tabs-hydration'
 import { resolveActivatedWorktreeSurface } from '../worktrees/session/active-worktree-surface'
+import { dockableWorktreeFloatingTabId } from './tabs-floating-panel-actions'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
 
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }))
@@ -348,6 +349,26 @@ describe("moving the panel's tab to a split", () => {
       }
     })
     expect(state.worktreeFloatingPanelOpenByWorktree[WT]).toBe(false)
+  })
+
+  it('keeps a floating browser in the panel, whose page would reload in the main layer', () => {
+    const store = seedFloatingBesideA('g-b')
+    seedStore(store, {
+      unifiedTabsByWorktree: {
+        [WT]: store
+          .getState()
+          .unifiedTabsByWorktree[WT].map((tab) =>
+            tab.id === 't2' ? { ...tab, contentType: 'browser' as const } : tab
+          )
+      }
+    })
+
+    expect(dockableWorktreeFloatingTabId(store.getState(), WT)).toBeNull()
+    expect(store.getState().moveWorktreeFloatingTabToSplit(WT)).toBe(false)
+
+    const docked = store.getState().unifiedTabsByWorktree[WT].find((tab) => tab.id === 't2')
+    expect(docked?.groupId).toBe('g-float')
+    expect(store.getState().worktreeFloatingPanelOpenByWorktree[WT]).toBe(true)
   })
 
   it('docks the only panel tab even when its leaf sits right of the active group', () => {

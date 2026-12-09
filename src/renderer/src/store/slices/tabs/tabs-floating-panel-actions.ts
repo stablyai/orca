@@ -2,6 +2,20 @@ import type { TabsSlice, TabsSliceGet } from './tabs-slice-contract'
 import { floatingGroupIdOf } from '../../../../../shared/floating-tab-group'
 import { canOfferWorktreeFloatingPanel } from '@/components/worktree-floating-panel/worktree-floating-panel-availability'
 
+/** The panel's visible tab when "Move Tab to Split" can carry it into the main layout. */
+export function dockableWorktreeFloatingTabId(
+  state: Pick<TabsSlice, 'groupsByWorktree' | 'unifiedTabsByWorktree'>,
+  worktreeId: string
+): string | null {
+  const tabId = state.groupsByWorktree[worktreeId]?.find(
+    (group) => group.floating === true
+  )?.activeTabId
+  const tab = state.unifiedTabsByWorktree[worktreeId]?.find((entry) => entry.id === tabId)
+  // shortcut: a browser guest is re-created when its slot changes overlay layer, which reloads the
+  // page; keep browsers in the panel until the guest can move between layers.
+  return tab && tab.contentType !== 'browser' ? tab.id : null
+}
+
 /** The workspace floating panel's actions, composed from the generic tab actions. */
 export function createTabsFloatingPanelActions(
   get: TabsSliceGet
@@ -35,7 +49,7 @@ export function createTabsFloatingPanelActions(
     moveWorktreeFloatingTabToSplit: (worktreeId) => {
       const state = get()
       const groups = state.groupsByWorktree[worktreeId] ?? []
-      const tabId = groups.find((group) => group.floating === true)?.activeTabId
+      const tabId = dockableWorktreeFloatingTabId(state, worktreeId)
       const mainGroups = groups.filter((group) => group.floating !== true)
       const target =
         mainGroups.find((group) => group.id === state.activeGroupIdByWorktree[worktreeId]) ??
