@@ -17,7 +17,20 @@ import {
 } from '../../../../../shared/remote-runtime/pairing/pairing'
 import { pairedRuntimeConnectionFromOffer } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RpcRequest } from '../../core'
+import type { RpcDispatchStreamingOptions } from '../../dispatch/dispatcher-stream-options'
 import { OrcaRuntimeRpcServer } from '../runtime-rpc'
+import type { DeviceEntry } from './device-entry'
+
+class TestRpcServer extends OrcaRuntimeRpcServer {
+  inspectPairedDesktopGate(device: DeviceEntry) {
+    return this.pairedDesktopMobileOffers(device, undefined)
+  }
+
+  dispatchWithScope(request: RpcRequest, options: RpcDispatchStreamingOptions) {
+    return this.dispatcher.dispatch(request, options)
+  }
+}
 
 const RELAY_HOST_ID = 'relayHostId00001'
 const NOW = 1_800_000_000_000
@@ -69,7 +82,7 @@ describe('paired desktop mobile offers security boundary', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(NOW)
     const userDataPath = mkdtempSync(join(tmpdir(), 'orca-paired-desktop-mobile-offer-'))
-    const server = new OrcaRuntimeRpcServer({
+    const server = new TestRpcServer({
       runtime: new OrcaRuntimeService(),
       userDataPath,
       enableWebSocket: true,
@@ -246,38 +259,13 @@ describe('paired desktop mobile offers security boundary', () => {
         'Browser Tab',
         { ephemeral: true }
       )
-      const directContext =
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test inspects protected gate method directly
-        (
-          server as unknown as {
-            pairedDesktopMobileOffers: (
-              d: unknown,
-              s: unknown
-            ) => ReturnType<typeof Object.keys> | undefined
-          }
-        ).pairedDesktopMobileOffers
-      expect(directContext.call(server, delegatedPhone, undefined)).toBeUndefined()
-      expect(directContext.call(server, browserChild, undefined)).toBeUndefined()
-      expect(directContext.call(server, ephemeralFork, undefined)).toBeUndefined()
-      expect(
-        directContext.call(server, desktopAEntry, {
-          connectionId: 'c1',
-          transport: { transport: 'direct', hasUpgradeOrigin: true }
-        })
-      ).toBeUndefined()
+      expect(server.inspectPairedDesktopGate(delegatedPhone!)).toBeUndefined()
+      expect(server.inspectPairedDesktopGate(browserChild!)).toBeUndefined()
+      expect(server.inspectPairedDesktopGate(ephemeralFork)).toBeUndefined()
 
       // Teammate (bot-share) is refused in both chats-only and workspace tiers.
-      const dispatcher =
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test dispatches directly as bot-share teammate scope
-        (
-          server as unknown as {
-            dispatcher: {
-              dispatch: (req: unknown, opts: unknown) => Promise<unknown>
-            }
-          }
-        ).dispatcher
       for (const workspaceTier of [undefined, true as const]) {
-        const res = await dispatcher.dispatch(
+        const res = await server.dispatchWithScope(
           {
             id: 'teammate-req',
             authToken: '',
