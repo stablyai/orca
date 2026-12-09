@@ -73,6 +73,8 @@ export type AcpKeptAgent = {
   earlierPromptIds: number[]
   /** Every line the agent sent for that prompt is in the replay, so its turn reads as live. */
   earlierPromptWhole: boolean
+  /** The earlier prompts whose every line the agent sent is in the replay. */
+  wholePromptIds: number[]
   /** The model picked since that start; null: the start's own. */
   modelId: string | null
 }
@@ -237,6 +239,9 @@ function readKeptAgent(child: RelayedProviderChild, sessionId?: string): AcpKept
     earlierPromptId: earlierPromptIds.at(-1) ?? null,
     earlierPromptIds,
     earlierPromptWhole: (prompts.at(-2) ?? prompts[0])?.replayedWhole === true,
+    wholePromptIds: prompts.flatMap((request) =>
+      request.replayedWhole === true && typeof request.id === 'number' ? [request.id] : []
+    ),
     modelId: model && model.seq > startSeq ? model.id : null
   }
 }

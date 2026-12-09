@@ -383,8 +383,8 @@ describe('AcpRelayTurns overlapping prompt steering', () => {
         kept: [{ seq: 1, name: 'a:session/new:s1' }],
         outstanding: [
           { id: 4, method: 'session/prompt', sessionId: 's1', answered: true },
-          { id: 5, method: 'session/prompt', sessionId: 's1', answered: true },
-          { id: 6, method: 'session/prompt', sessionId: 's1' }
+          { id: 5, method: 'session/prompt', sessionId: 's1', answered: true, replayedWhole: true },
+          { id: 6, method: 'session/prompt', sessionId: 's1', replayedWhole: true }
         ]
       }
     } as unknown as RelayedProviderChild
@@ -393,7 +393,8 @@ describe('AcpRelayTurns overlapping prompt steering', () => {
       sessionId: 's1'
     })
     const prompts = session.earlierPrompts(3)
-    expect(prompts).toHaveLength(3)
+    // Each prompt says whether the replay holds it whole: a cut inside the oldest leaves it partial.
+    expect(prompts.map((prompt) => prompt.whole)).toEqual([false, true, true])
     const answers = prompts.map((prompt) => prompt.answered())
     calls.pending.get(4)!.resolve({ stopReason: 'end_turn' })
     calls.pending.get(5)!.resolve({ stopReason: 'cancelled' })

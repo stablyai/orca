@@ -101,7 +101,7 @@ export class AcpStructuredTurns {
         : steering.find((steer) => steer.send.clientMessageId === clientMessageId)
     return () =>
       entry !== undefined &&
-      (this.flight.active === entry || this.flight.steering.includes(entry)) &&
+      (this.flight.active === entry || this.flight.waiting.has(entry)) &&
       !this.ended
   }
 
@@ -109,14 +109,20 @@ export class AcpStructuredTurns {
     return this.flight.running
   }
 
+  /** Newest first, with the steers released into the active turn until that turn ends. Runs per
+   *  update, so it walks the lists in place. */
   requestedRename(availableCommands?: readonly { name: string }[]): AcpRequestedRename | null {
     const { steering, joined, active } = this.flight
-    // Newest first, with the steers released into the active turn until that turn ends.
-    for (const flight of [
-      ...steering.toReversed(),
-      ...joined.toReversed(),
-      ...(active ? [active] : [])
-    ]) {
+    for (let index = steering.length + joined.length - 1; index >= -1; index -= 1) {
+      const flight =
+        index >= joined.length
+          ? steering[index - joined.length]
+          : index >= 0
+            ? joined[index]
+            : active
+      if (!flight) {
+        continue
+      }
       const title = acpPromptRequestedRenameTitle(flight.send.prompt, availableCommands)
       if (title !== null) {
         return { requestId: flight.send.clientMessageId, title }
@@ -253,9 +259,8 @@ export class AcpStructuredTurns {
     this.ended = true
     this.flight.cancelPromoted = null
     this.steers.end(reason, this.steerCancel.end())
-    const inFlight = { active: this.flight.active, steering: this.flight.steering }
+    const inFlight = { active: this.flight.active, steering: this.flight.waiting.take() }
     this.flight.active = null
-    this.flight.steering = []
     this.flight.joined = []
     this.stopAt = null
     this.stopCancel = null

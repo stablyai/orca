@@ -144,6 +144,19 @@ describe('several messages sent while agy is replying', () => {
     expect(h.settled()).toEqual({ m1: 'sent', m2: 'sent', m3: 'in m2' })
   })
 
+  it('a message sent past the read point, before the running answer, does not hold that answer', async () => {
+    const h = await createAgyHarness({ answersEarlier: false })
+    await sendWhileReplying(h, ['m2'])
+    await reachReadPoint(h)
+    expect(h.endedTurns()).toEqual([])
+    h.send('m3', 'message m3')
+    await tick()
+    h.agent.reply(h.prompts[0]!, { stopReason: 'end_turn' })
+    await tick()
+    expect(h.endedTurns()).toEqual(['m1'])
+    expect(h.settled()).toEqual({ m1: 'sent', m2: 'sent', m3: 'in m2' })
+  })
+
   it('a message sent after every waiting one was refused sets its own read point', async () => {
     const h = await createAgyHarness({ answersEarlier: false })
     h.send('m1', 'first question')
