@@ -1,5 +1,5 @@
 import { CalendarClock } from 'lucide-react-native'
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Animated as ScrollAnimated, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
 import { toAutomationOwnerPrecondition } from '../../../../src/shared/automations/ownership/automation-owner-precondition'
@@ -280,7 +280,9 @@ function useOptimisticEnabled(catalog: AutomationCatalog) {
     }
   }
   const toggleRef = useRef(toggle)
-  toggleRef.current = toggle
+  useLayoutEffect(() => {
+    toggleRef.current = toggle
+  })
   const stableToggle = useCallback((row: MobileAutomationRow, value: boolean) => {
     void toggleRef.current(row, value)
   }, [])
