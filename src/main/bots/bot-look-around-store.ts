@@ -15,6 +15,10 @@ import {
 } from './bot-look-around-state'
 import { lookFailureIsQuiet, usageLimitNotedBefore } from './bot-look-around-failures'
 import { backgroundRunSlept } from './bot-background-run'
+import {
+  backgroundRunMembershipChanged,
+  updateBackgroundRunOwners
+} from './bot-background-run-membership'
 
 export function lookAroundStoreFile(userDataPath: string): string {
   return join(userDataPath, 'bot-look-around.json')
@@ -109,7 +113,7 @@ export function lookAroundFileIo(path: () => string): LookAroundStoreIo {
 
 export class BotLookAroundStore {
   private bots: Map<string, BotLookState> | null = null
-  /** Each run's session to its bot; every chat read asks per session, so it is built once per change. */
+  /** Session authority survives history trimming; metadata changes leave the index intact. */
   private runOwners: {
     look: Map<string, string>
     tidyUp: Map<string, string>
@@ -118,6 +122,8 @@ export class BotLookAroundStore {
   private writing: Promise<void> = Promise.resolve()
   private writeFailure: unknown
   private saveQueued = false
+  private serializedBots: Map<string, string> | null = null
+  private readonly dirtyBots = new Set<string>()
 
   constructor(
     private readonly io: LookAroundStoreIo,
@@ -217,8 +223,17 @@ export class BotLookAroundStore {
     const { state, result } = change(before)
     if (state !== before) {
       this.all().set(botId, state)
-      this.runOwners = null
-      this.save()
+      if (this.runOwners) {
+        updateBackgroundRunOwners(this.runOwners.look, botId, before, state)
+        updateBackgroundRunOwners(this.runOwners.tidyUp, botId, before.tidyUp, state.tidyUp)
+        updateBackgroundRunOwners(
+          this.runOwners.summary,
+          botId,
+          before.homeSummary,
+          state.homeSummary
+        )
+      }
+      this.save(botId)
       this.onChange(changedRunSessions(before, state))
     }
     return result
@@ -243,8 +258,7 @@ export class BotLookAroundStore {
         homeSummary: retained(previous.homeSummary)
       })
     }
-    this.runOwners = null
-    this.save()
+    this.save(botId)
   }
 
   /** Resolves once every change so far is on disk. */
@@ -259,7 +273,27 @@ export class BotLookAroundStore {
     }
   }
 
-  private save(): void {
+  private serialize(): string {
+    if (!this.serializedBots) {
+      this.serializedBots = new Map(
+        Array.from(this.all(), ([id, state]) => [id, JSON.stringify(state)])
+      )
+    } else {
+      for (const id of this.dirtyBots) {
+        const state = this.all().get(id)
+        if (state) {
+          this.serializedBots.set(id, JSON.stringify(state))
+        } else {
+          this.serializedBots.delete(id)
+        }
+      }
+    }
+    this.dirtyBots.clear()
+    return `{"bots":{${Array.from(this.serializedBots, ([id, json]) => `${JSON.stringify(id)}:${json}`).join(',')}}}`
+  }
+
+  private save(botId: string): void {
+    this.dirtyBots.add(botId)
     // A write already queued but not started serialises the latest state, so it covers this change.
     if (this.saveQueued) {
       return
@@ -268,7 +302,7 @@ export class BotLookAroundStore {
     this.writing = this.writing
       .then(async () => {
         this.saveQueued = false
-        await this.io.write(JSON.stringify({ bots: Object.fromEntries(this.all()) }))
+        await this.io.write(this.serialize())
         this.writeFailure = undefined
       })
       .catch((error: unknown) => {
@@ -288,6 +322,13 @@ function runSessionsOf(state: BotLookState): Set<string> {
 
 /** The sessions in one state's looks and tidy-ups but not the other's. */
 function changedRunSessions(before: BotLookState, after: BotLookState): Set<string> {
+  if (
+    !backgroundRunMembershipChanged(before, after) &&
+    !backgroundRunMembershipChanged(before.tidyUp, after.tidyUp) &&
+    !backgroundRunMembershipChanged(before.homeSummary, after.homeSummary)
+  ) {
+    return new Set()
+  }
   const was = runSessionsOf(before)
   const is = runSessionsOf(after)
   return new Set([...was, ...is].filter((id) => !was.has(id) || !is.has(id)))
