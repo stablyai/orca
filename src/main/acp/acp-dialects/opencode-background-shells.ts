@@ -25,7 +25,7 @@ const FAILED_SHELL_STATUSES = new Set(['failed', 'timeout'])
 const DONE_SHELL_STATUSES = new Set(['completed', 'exited'])
 
 function parseShellMetadata(rawOutput: unknown) {
-  if (typeof rawOutput !== 'object' || rawOutput === null) {
+  if (typeof rawOutput !== 'object' || rawOutput === null || !('metadata' in rawOutput)) {
     return undefined
   }
   return backgroundShellSchema.safeParse(rawOutput).data?.metadata

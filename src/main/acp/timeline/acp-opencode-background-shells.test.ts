@@ -1,8 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { isBackgroundTaskBlock } from '../../../shared/native-chat/native-chat-types'
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { ProviderRelayCarriedWork } from '../../provider-relay/provider-relay-carried-work'
+import {
+  ProviderRelayDetachedCap,
+  RELAY_DETACHED_CAP_MS,
+  type CappableRelay
+} from '../../daemon/provider-relay/provider-relay-detached-cap'
+import { ProviderRelayIdleStop } from '../../daemon/provider-relay/provider-relay-idle-stop'
 import {
   ProviderRelayOpenWork,
   ProviderRelayWorkReader
@@ -61,22 +67,37 @@ function createHarness(dialect = OPENCODE_DIALECT) {
   return { translator, childWork, evidence, apply, update, blocks }
 }
 
+const rpcUpdate = (update: Record<string, unknown>) =>
+  JSON.stringify({
+    jsonrpc: '2.0',
+    method: 'session/update',
+    params: { sessionId: SESSION, update }
+  })
+
+const startCall = (
+  h: ReturnType<typeof createHarness>,
+  toolCallId: string,
+  rawInput: Record<string, unknown>,
+  at: number
+) =>
+  h.update(
+    {
+      sessionUpdate: 'tool_call',
+      toolCallId,
+      title: 'shell',
+      kind: 'execute',
+      status: 'in_progress',
+      rawInput
+    },
+    at
+  )
+
 function launchShell(
   h: ReturnType<typeof createHarness>,
   at: number,
   { callId = 'call_bg', shellId = 'sh_1', command = 'gh run watch' } = {}
 ) {
-  h.update(
-    {
-      sessionUpdate: 'tool_call',
-      toolCallId: callId,
-      title: 'shell',
-      kind: 'execute',
-      status: 'in_progress',
-      rawInput: { command, background: true }
-    },
-    at
-  )
+  startCall(h, callId, { command, background: true }, at)
   return h.update(shellUpdate(callId, { status: 'running', shellID: shellId, pid: 123 }), at + 1)
 }
 
@@ -123,17 +144,7 @@ describe('OpenCode background shell tasks', () => {
       other.translator.openPrompt('msg-1', 10)
       expect(other.blocks(launchShell(other, 100))).toEqual([])
       const reader = new ProviderRelayWorkReader(acpRelayWorkMarkers(agent).markers)
-      expect(
-        reader
-          .read(
-            JSON.stringify({
-              jsonrpc: '2.0',
-              method: 'session/update',
-              params: { sessionId: SESSION, update: wireRunning }
-            })
-          )
-          .filter((change) => change.group === 'wake-task')
-      ).toEqual([])
+      expect(reader.read(rpcUpdate(wireRunning)).filter((c) => c.group === 'wake-task')).toEqual([])
     }
   })
 
@@ -256,17 +267,7 @@ describe('OpenCode background shell tasks', () => {
   it('promotes late handed-off receipts, guards against poll clobbering, and avoids stale idle holds', () => {
     const h = createHarness()
     h.translator.openPrompt('msg-1', 10)
-    h.update(
-      {
-        sessionUpdate: 'tool_call',
-        toolCallId: 'call_bg',
-        title: 'shell',
-        kind: 'execute',
-        status: 'in_progress',
-        rawInput: { command: 'gh run watch', background: true }
-      },
-      100
-    )
+    startCall(h, 'call_bg', { command: 'gh run watch', background: true }, 100)
     h.apply(h.translator.promptResult('msg-1', { stopReason: 'end_turn' }, 200), 200)
     expect(h.childWork.restated(210)).toEqual([])
 
@@ -279,17 +280,7 @@ describe('OpenCode background shell tasks', () => {
 
     // Handed-off poll call finishing with sh_1 running metadata settles itself without clobbering call_bg.
     h.translator.openPrompt('msg-2', 320)
-    h.update(
-      {
-        sessionUpdate: 'tool_call',
-        toolCallId: 'call_poll',
-        title: 'shell_wait',
-        kind: 'execute',
-        status: 'in_progress',
-        rawInput: { shellID: 'sh_1' }
-      },
-      330
-    )
+    startCall(h, 'call_poll', { shellID: 'sh_1' }, 330)
     h.apply(h.translator.promptResult('msg-2', { stopReason: 'end_turn' }, 340), 340)
     expect(
       h.blocks(h.update(shellUpdate('call_poll', { status: 'running', shellID: 'sh_1' }), 350))
@@ -329,20 +320,12 @@ describe('OpenCode background shell tasks', () => {
     ])
 
     const { markers } = acpRelayWorkMarkers('opencode2')
+    const shellLine = rpcUpdate(shellUpdate('call_2', { status: 'running', shellID: 'sh_2' }))
     const daemonWork = new ProviderRelayOpenWork(
       acpRelayOpenWork({ tasks: [], wakeTasks: ['sh_1'], subagents: [] })
     )
     const reader = new ProviderRelayWorkReader(markers)
-    for (const change of reader.read(
-      JSON.stringify({
-        jsonrpc: '2.0',
-        method: 'session/update',
-        params: {
-          sessionId: SESSION,
-          update: shellUpdate('call_2', { status: 'running', shellID: 'sh_2' })
-        }
-      })
-    )) {
+    for (const change of reader.read(shellLine)) {
       daemonWork.apply(change)
     }
     expect(daemonWork.busy).toBe(true)
@@ -354,5 +337,73 @@ describe('OpenCode background shell tasks', () => {
       task: [],
       subagent: []
     })
+
+    // Detached wake-task skips 15m idle-stop (keeping shell alive) but is still bounded by 24h cap.
+    vi.useFakeTimers()
+    try {
+      const cap = new ProviderRelayDetachedCap(() => {})
+      const runCap = (
+        open: Record<string, string[][]>,
+        idleStopMs: number | null,
+        pending = 0,
+        steps: { line: string; dropPending?: boolean }[] = []
+      ) => {
+        const stop = vi.fn()
+        let live = true
+        let ref: CappableRelay | null = null
+        const idle = new ProviderRelayIdleStop({
+          attached: () => false,
+          live: () => live,
+          pendingCount: () => pending,
+          unacked: () => [],
+          stop,
+          unread: () => false,
+          idleUnread: () => ref && cap.idleUnread(ref)
+        })
+        const relay: CappableRelay = {
+          relayId: 'r1',
+          get live() {
+            return live
+          },
+          attachedClientId: null,
+          idleStopPolicy: idle,
+          stoppedBy: null,
+          close: async () => {
+            live = false
+          }
+        }
+        ref = relay
+        idle.arm({ idleStopMs, markers: [...markers], open })
+        cap.detached(relay)
+        for (const step of steps) {
+          if (step.dropPending) {
+            pending = 0
+          }
+          idle.observeAgentLine(step.line)
+        }
+        vi.advanceTimersByTime(15 * 60_000)
+        expect(stop).not.toHaveBeenCalled()
+        expect(relay.live).toBe(true)
+        vi.advanceTimersByTime(RELAY_DETACHED_CAP_MS)
+        return relay.stoppedBy
+      }
+      const empty = acpRelayOpenWork({ tasks: [], subagents: [] })
+      expect(
+        runCap(acpRelayOpenWork({ tasks: [], wakeTasks: ['sh_1'], subagents: [] }), 15 * 60_000)
+      ).toBe('cap')
+      expect(runCap(empty, 15 * 60_000, 0, [{ line: shellLine }])).toBe('cap')
+      expect(
+        runCap(empty, null, 1, [
+          { line: shellLine },
+          {
+            line: JSON.stringify({ jsonrpc: '2.0', id: 7, result: { stopReason: 'end_turn' } }),
+            dropPending: true
+          }
+        ])
+      ).toBe('cap')
+      cap.stop()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
