@@ -58,8 +58,16 @@ export function createFakeAppServerChild(handler: FakeCodexRpcHandler) {
   let exitCode: number | null = null
   const emitStdout = (line: string) => stdout.emit('data', Buffer.from(`${line}\n`))
   const emitClose = (code: number | null, signal: NodeJS.Signals | null) => {
+    if (exitCode !== null) {
+      return
+    }
     exitCode = code
     child.emit('close', code, signal)
+  }
+  const scheduleGracefulClose = () => {
+    if (exitCode === null) {
+      queueMicrotask(() => emitClose(0, null))
+    }
   }
   const child = Object.assign(new EventEmitter(), {
     stdout,
@@ -68,12 +76,12 @@ export function createFakeAppServerChild(handler: FakeCodexRpcHandler) {
       return exitCode
     },
     kill: () => {
-      if (exitCode === null) {
-        queueMicrotask(() => emitClose(0, null))
-      }
+      scheduleGracefulClose()
       return true
     },
     stdin: Object.assign(new EventEmitter(), {
+      // Windows termination closes stdin EOF without sending SIGTERM.
+      end: scheduleGracefulClose,
       write: (data: string) => {
         for (const line of data.split('\n')) {
           if (!line.trim()) {
