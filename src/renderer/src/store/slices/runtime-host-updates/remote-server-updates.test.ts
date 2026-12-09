@@ -196,5 +196,6 @@ it('stops recording an update whose server was re-paired, then checks the new pa
     expect.objectContaining({ method: 'updater.check', expectedEnvironmentPairingRevision: 1 })
   )
   // The old run's failure is never recorded; the follow-up check describes the new pairing.
+  expect(state().remoteServerUpdates.get(HOST)?.phase).not.toBe('failed')
   await vi.waitFor(() => expect(state().remoteServerUpdates.get(HOST)?.phase).toBe('available'))
 })

@@ -223,7 +223,9 @@ export const createRemoteServerUpdatesSlice: StateCreator<
       entries.map((entry) => [entry.environmentId, pairingOf(entry.environmentId)])
     )
     const batchTransport = createTransport(pairings)
-    let superseded = false
+    // False once a server is removed or re-paired: the run no longer describes the listed server.
+    const unchanged = (environmentId: string): boolean =>
+      pairingOf(environmentId) === pairings.get(environmentId)
     set((state) => {
       const next = new Map(state.remoteServerUpdates)
       for (const entry of entries) {
@@ -240,9 +242,7 @@ export const createRemoteServerUpdatesSlice: StateCreator<
             entry,
             batchTransport,
             (progress) => {
-              // Removed or re-paired mid-update: this run no longer describes the listed server.
-              if (pairingOf(entry.environmentId) !== pairings.get(entry.environmentId)) {
-                superseded = true
+              if (!unchanged(entry.environmentId)) {
                 return
               }
               set((state) => {
@@ -257,7 +257,16 @@ export const createRemoteServerUpdatesSlice: StateCreator<
       )
     } finally {
       set({ remoteServerUpdatesRunning: false, remoteServerUpdatesLastCheckedAt: Date.now() })
-      if (superseded) {
+      const superseded = entries.filter((entry) => !unchanged(entry.environmentId))
+      if (superseded.length > 0) {
+        // Drop what the old runs left, then let a check describe the servers listed now.
+        set((state) => {
+          const next = new Map(state.remoteServerUpdates)
+          for (const entry of superseded) {
+            next.delete(entry.environmentId)
+          }
+          return { remoteServerUpdates: next }
+        })
         void get()
           .refreshRemoteServerUpdates()
           .catch(() => {})
