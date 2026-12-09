@@ -1,13 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
 import type { RuntimeMobileTerminalTheme } from '../../../../src/shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type {
-  PredictiveEchoMode,
-  PredictiveEchoStyle
-} from '../../../../src/shared/terminal/predictive-echo/contracts'
 import {
   DEFAULT_PREDICTIVE_ECHO_MODE,
   DEFAULT_PREDICTIVE_ECHO_STYLE
 } from '../../../../src/shared/terminal/predictive-echo/settings'
+import { useTerminalPredictiveEchoSettings } from '../preferences/use-terminal-predictive-echo-settings'
 import type { TerminalFontStyle } from '../preferences/terminal-font-style'
 import type {
   TerminalChromeColors,
@@ -39,7 +36,6 @@ export function useTerminalDocumentSettingsSync(args: {
   interactionActive: boolean
   textScale: number
   fontStyle: TerminalFontStyle
-  predictiveEcho?: { mode: PredictiveEchoMode; style: PredictiveEchoStyle }
   isWebReadyRef: RefObject<boolean>
   sendToDocument: (msg: TerminalWebViewCommand) => number
 }) {
@@ -50,7 +46,6 @@ export function useTerminalDocumentSettingsSync(args: {
     interactionActive,
     textScale,
     fontStyle,
-    predictiveEcho,
     isWebReadyRef,
     sendToDocument
   } = args
@@ -87,8 +82,7 @@ export function useTerminalDocumentSettingsSync(args: {
     }
   }, [isWebReadyRef, sendToDocument, interactionActive])
 
-  const mode = predictiveEcho?.mode ?? DEFAULT_PREDICTIVE_ECHO_MODE
-  const style = predictiveEcho?.style ?? DEFAULT_PREDICTIVE_ECHO_STYLE
+  const { mode, style } = useTerminalPredictiveEchoSettings()
   const echoRef = useRef({ mode, style })
   const predictiveDirtyRef = useRef(false)
   const lastSyncedEchoRef = useRef({
