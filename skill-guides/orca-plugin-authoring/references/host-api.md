@@ -41,6 +41,7 @@ Host API 1.10 (`"pluginApi": 1`). Call `host.call(method, params, { signal })`; 
 - `document.onDidChange(handler: (document: EditorDocument) => void)`: Replays the current document, then each one Orca sends when the file changes outside.
 - `document.applyEdit(edit: EditorEdit)`: Rejects with `conflict`, `too_large` or `not_permitted` (read-only).
 - `document.session(options?: EditorSessionOptions<T>)`: Document sync in one call; resolves once theme, locale and the first document are in.
+- `document.setSelection(selection: EditorSelection | null)`: Report the selected part of the document to Orca's prompt bar, or `null` to clear it.
 
 ## Theme variables in frames
 

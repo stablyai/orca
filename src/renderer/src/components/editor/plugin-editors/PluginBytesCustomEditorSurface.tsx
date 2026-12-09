@@ -183,6 +183,8 @@ export default function PluginBytesCustomEditorSurface({
         <PluginCustomEditorFrame
           editor={editor}
           fileId={fileId}
+          worktreeId={file.worktreeId}
+          relativePath={file.relativePath}
           content=""
           readOnly={file.readOnly === true}
           onContentChange={noopContentChange}

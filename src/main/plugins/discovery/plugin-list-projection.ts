@@ -29,6 +29,7 @@ import type {
   PluginHostStatus
 } from '../../../shared/plugins/plugin-list-entry'
 import {
+  customEditorAgentPrompt,
   customEditorContentKind,
   customEditorFrame
 } from '../../../shared/plugins/contributions/plugin-custom-editor-contribution'
@@ -240,6 +241,7 @@ export async function buildPluginList(
           priority: editor.priority ?? 'default',
           contentKind: customEditorContentKind(editor),
           frame: customEditorFrame(editor),
+          ...(customEditorAgentPrompt(editor) ? { agentPrompt: true as const } : {}),
           ...contributionIcon(`editor-${index}`, editor.icon)
         })),
         newFiles: plugin.manifest.contributes.newFiles.map((newFile, index) => ({

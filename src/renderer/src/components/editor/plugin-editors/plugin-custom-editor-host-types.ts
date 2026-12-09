@@ -1,4 +1,7 @@
-import type { CustomEditorKeyChord } from '../../../../../shared/plugins/frames/plugin-custom-editor-bridge'
+import type {
+  CustomEditorKeyChord,
+  CustomEditorSelection
+} from '../../../../../shared/plugins/frames/plugin-custom-editor-bridge'
 import type { PluginFrameEditorChannel } from '../../plugins/frames/plugin-frame-host'
 import type {
   PluginFrameMessageContext,
@@ -32,8 +35,12 @@ export type CustomEditorHostOptions = {
   onFrameProgress?: (step: 'delivered' | 'subscribed') => void
   /** The frame's document session merges outside changes; set once per frame. */
   onMergesOutside?: () => void
+  /** The selected part of the document reported by `orca.document.setSelection`. */
+  onSelectionChange?: (selection: CustomEditorSelection | null) => void
   /** The edit lane; every other message spends the frame's shared budget. */
   budget?: PanelMessageBudget
+  /** Dedicated budget for `editor.selectionChanged` events. */
+  selectionBudget?: PanelMessageBudget
   now?: () => number
   flushTimeoutMs?: number
 }
@@ -50,6 +57,8 @@ export type CustomEditorHost = {
   currentText: () => string
   /** A new document mounted in the frame; it must announce ready again. */
   reset: () => void
+  /** Clears the host's cached selection so re-selecting the same item notifies again. */
+  clearSelection: () => void
   /** Sends a disk change to a frame whose session merges it into the unsaved edits, and resolves
    *  with the merged text once the session's merged edit is in the buffer; null when the frame
    *  cannot or does not within the flush deadline, so the caller keeps the banner. */

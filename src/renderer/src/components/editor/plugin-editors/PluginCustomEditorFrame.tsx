@@ -6,7 +6,10 @@ import {
   type ActivePluginCustomEditor
 } from '@/store/plugins/file-editors/plugin-custom-editors'
 import { PLUGIN_PANEL_FRAME_NAME_PREFIX } from '../../../../../shared/plugins/frames/plugin-frame-bridge'
-import { CUSTOM_EDITOR_LARGE_DOCUMENT_BYTES } from '../../../../../shared/plugins/frames/plugin-custom-editor-bridge'
+import {
+  CUSTOM_EDITOR_LARGE_DOCUMENT_BYTES,
+  type CustomEditorSelection
+} from '../../../../../shared/plugins/frames/plugin-custom-editor-bridge'
 import { fillPluginPanelShell } from '../../plugins/frames/plugin-panel-design-token-css'
 import {
   PluginFrameView,
@@ -24,6 +27,7 @@ import {
 import { registerEditorFrameFlush } from '../save/flush/editor-pending-flush'
 import { useCustomEditorReloadFlush } from './use-custom-editor-reload-flush'
 import { PluginEditorNeedsDesktopNotice } from './PluginEditorNeedsDesktopNotice'
+import { CustomEditorPromptBar } from './CustomEditorPromptBar'
 import {
   usePluginEditorCaptureReport,
   usePluginEditorCaptureView
@@ -38,6 +42,9 @@ type PluginCustomEditorFrameProps = {
   editor: ActivePluginCustomEditor
   /** The tab's file id; every save of it first flushes this frame. */
   fileId?: string
+  /** Host-owned workspace and relative path for the optional agent prompt bar; never sent to the frame. */
+  worktreeId?: string
+  relativePath?: string
   content: string
   readOnly: boolean
   onContentChange: (content: string) => void
@@ -61,6 +68,8 @@ function FrameMessage({ children }: { children: React.ReactNode }): React.JSX.El
 export default function PluginCustomEditorFrame({
   editor,
   fileId,
+  worktreeId,
+  relativePath,
   content,
   readOnly,
   onContentChange,
@@ -72,6 +81,7 @@ export default function PluginCustomEditorFrame({
   const t = useTranslate()
   const [refusal, setRefusal] = useState<CustomEditorEditRefusal | null>(null)
   const [saveBlocked, setSaveBlocked] = useState(false)
+  const [selection, setSelection] = useState<CustomEditorSelection | null>(null)
   const frameRef = useRef<PluginFrameElement | null>(null)
   // Why random: window.name is readable inside the frame, so it must not carry the file's path.
   const [frameName] = useState(
@@ -138,6 +148,7 @@ export default function PluginCustomEditorFrame({
       },
       onFrameProgress: (step) => progressRef.current(step),
       onMergesOutside: () => mergingRef.current(true),
+      onSelectionChange: setSelection,
       onKeyChord: (chord, context) => {
         const event = new KeyboardEvent('keydown', chord)
         // Why: chords are posted by frame code, so only one riding real user input may save.
@@ -208,6 +219,11 @@ export default function PluginCustomEditorFrame({
       mergingRef.current(false)
     }
   }, [frameKey, host])
+
+  useEffect(() => {
+    host.clearSelection()
+    setSelection(null)
+  }, [fileId, relativePath, editor.key, frameKey, host])
 
   useEffect(() => {
     host.syncDocument()
@@ -311,6 +327,18 @@ export default function PluginCustomEditorFrame({
         onLoad={onFrameLoad}
         title={editor.title}
       />
+      {editor.agentPrompt && worktreeId !== undefined && relativePath !== undefined ? (
+        <CustomEditorPromptBar
+          key={`${fileId ?? ''}\u0000${relativePath}\u0000${editor.key}`}
+          worktreeId={worktreeId}
+          relativePath={relativePath}
+          selection={selection}
+          onClearSelection={() => {
+            host.clearSelection()
+            setSelection(null)
+          }}
+        />
+      ) : null}
     </div>
   )
 }

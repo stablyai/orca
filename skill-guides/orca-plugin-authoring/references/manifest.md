@@ -157,6 +157,7 @@ An editor for the listed files, shown in the editor tab beside Source. It must l
 - `priority` ("default" | "option", since 1.4.245): `default` (the default) opens matching files in this editor; `option` only offers it in the view toggle, so files open in Source. Files Orca opens itself (such as `.json`, `.ts`, `.md`, `.csv`, `.yaml`, lockfiles and `.env` files) always behave as `option`; a longer suffix such as `.sketch.json` is not one of them and opens by default.
 - `contentKind` ("text" | "bytes", since 1.4.245): `text` (the default) sends the file as text and accepts full-text edits. `bytes` sends the file's raw bytes, for binary formats such as spreadsheets, and accepts full-byte edits.
 - `frame` ("any" | "isolated", since 1.4.248): `any` (the default) runs in whatever frame the client gives. `isolated` runs only in the desktop app's isolated frame, never the browser-client fallback: browser clients, and desktop with isolated frames switched off, open the file in Source with a notice that the editor needs the Orca desktop app.
+- `agentPrompt` (boolean, since 1.4.303): Show a host prompt bar below this editor so the user can describe a change to the file or its selected part (`orca.document.setSelection`) and send or add it to an agent chat. Defaults to `false`.
 
 ## NewFileContribution
 

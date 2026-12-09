@@ -33,6 +33,42 @@ export const PLUGIN_FRAME_DOCUMENT_SCRIPT = `
   function markDocumentSubscribed() {
     if (!documentSubscribed) { documentSubscribed = true; post({ kind: 'evt', event: E.editorSubscribed }) }
   }
+  var selectionTimer = null
+  var queuedSelection = undefined
+  function normalizeSelection(selection) {
+    if (selection === null) return null
+    if (!selection || typeof selection !== 'object') return undefined
+    if (typeof selection.id !== 'string' || typeof selection.label !== 'string') return undefined
+    var id = selection.id.trim().slice(0, 128)
+    var label = selection.label.trim().slice(0, 120)
+    if (!id || !label) return undefined
+    if (selection.details !== undefined) {
+      if (typeof selection.details !== 'string') return undefined
+      var details = selection.details.trim().slice(0, 2000)
+      return details ? { id: id, label: label, details: details } : { id: id, label: label }
+    }
+    return { id: id, label: label }
+  }
+  function emitSelection(next) {
+    post({ kind: 'evt', event: E.editorSelectionChanged, payload: next })
+  }
+  function setSelection(selection) {
+    var next = normalizeSelection(selection)
+    if (next === undefined) return
+    if (selectionTimer !== null) {
+      queuedSelection = next
+      return
+    }
+    emitSelection(next)
+    selectionTimer = setTimeout(function () {
+      selectionTimer = null
+      if (queuedSelection !== undefined) {
+        var pendingSelection = queuedSelection
+        queuedSelection = undefined
+        emitSelection(pendingSelection)
+      }
+    }, 50)
+  }
   if (C.surface === 'editor') {
     orca.document = Object.freeze({
       get: function () {
@@ -49,7 +85,8 @@ export const PLUGIN_FRAME_DOCUMENT_SCRIPT = `
         return Object.freeze({ dispose: function () { live = false; subscription.dispose() } })
       },
       applyEdit: applyEdit,
-      session: documentSession
+      session: documentSession,
+      setSelection: setSelection
     })
   }
   function sameContent(a, b) {

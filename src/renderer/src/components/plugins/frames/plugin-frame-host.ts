@@ -238,6 +238,7 @@ export function createPluginFrameEnvelopeHandler(
           if (
             message.event === FRAME_EVENTS.editorSubscribed ||
             message.event === FRAME_EVENTS.editorMerges ||
+            message.event === FRAME_EVENTS.editorSelectionChanged ||
             context.transport !== 'guest' ||
             context.trustedChord === true
           ) {
