@@ -1,4 +1,3 @@
-import type { EventEmitter } from 'node:events'
 import { app } from 'electron'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { closeDashboardPopout, createOrFocusDashboardPopout } from './dashboard-popout-window'
@@ -46,16 +45,14 @@ function cancellableEvent(): { defaultPrevented: boolean; preventDefault(): void
   }
 }
 
-const quitApp = app as unknown as EventEmitter
-
 function startQuit(): void {
-  quitApp.emit('before-quit', cancellableEvent())
+  app.emit('before-quit', cancellableEvent())
 }
 
 describe('dashboard popout during quit', () => {
   afterEach(() => {
     closeDashboardPopout()
-    quitApp.removeAllListeners()
+    app.removeAllListeners()
   })
 
   it('stays open through a quit the main window cancels, then closes normally', () => {
@@ -78,9 +75,7 @@ describe('dashboard popout during quit', () => {
 
   it('closes at once when another listener vetoed the quit', () => {
     const popout = createOrFocusDashboardPopout(null)
-    quitApp.prependListener('before-quit', (event: { preventDefault(): void }) =>
-      event.preventDefault()
-    )
+    app.prependListener('before-quit', (event) => event.preventDefault())
     startQuit()
     popout.close()
     expect(popout.isDestroyed()).toBe(true)
