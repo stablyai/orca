@@ -95,7 +95,7 @@ function workerStatusEvidence(
     )}`
 }
 
-async function readBotChatBase(host: BotChatTreeHost, bot: Bot) {
+export async function readBotChatBase(host: BotChatTreeHost, bot: Bot) {
   const store = await host.sessionRecords()
   const inputs = readBotChatInputs(host, bot)
   // The index keeps the base between reads; without one, a read builds it from every record.

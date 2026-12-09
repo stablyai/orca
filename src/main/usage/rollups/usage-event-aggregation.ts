@@ -17,6 +17,7 @@ import {
 } from './usage-rollup-records'
 
 export type UsageEventAggregationOptions<TEvent, TMetric> = {
+  sessionDaily?: boolean
   metric: UsageMetricFold<TEvent, TMetric>
   /** Codex and OpenCode clone differently today; keep each provider's strategy explicit. */
   cloneSessionForMerge(session: UsageSession<TMetric>): UsageSession<TMetric>
@@ -59,6 +60,7 @@ export function createUsageEventAggregation<
 
   function createEmptyDailyAggregate(event: TEvent): UsageDailyAggregate<TMetric> {
     return {
+      ...(options.sessionDaily ? { sessionId: event.sessionId } : {}),
       day: event.day,
       model: event.model,
       projectKey: event.projectKey,
@@ -259,7 +261,7 @@ export function createUsageEventAggregation<
         breakdowns.locationModels
       )
 
-      const dailyKey = usageDailyAggregateKey(event)
+      const dailyKey = usageDailyAggregateKey(event, options.sessionDaily === true)
       const daily = dailyByKey.get(dailyKey) ?? createEmptyDailyAggregate(event)
       if (!dailyByKey.has(dailyKey)) {
         dailyByKey.set(dailyKey, daily)
@@ -309,7 +311,8 @@ export function createUsageEventAggregation<
     ): void => mergeUsageSessions(target, sessions, { fold: metric.fold, cloneSessionForMerge }),
     mergeDailyAggregates: (
       target: Map<string, UsageDailyAggregate<TMetric>>,
-      dailyAggregates: UsageDailyAggregate<TMetric>[]
-    ): void => mergeUsageDailyAggregates(target, dailyAggregates, metric.fold)
+      dailyAggregates: UsageDailyAggregate<TMetric>[],
+      includeSessionId = true
+    ): void => mergeUsageDailyAggregates(target, dailyAggregates, metric.fold, includeSessionId)
   }
 }

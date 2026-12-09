@@ -111,13 +111,17 @@ export function mergeUsageSessions<TMetric extends object>(
 export function mergeUsageDailyAggregates<TMetric extends object>(
   target: Map<string, UsageDailyAggregate<TMetric>>,
   dailyAggregates: UsageDailyAggregate<TMetric>[],
-  fold: UsageMetricFold<never, TMetric>['fold']
+  fold: UsageMetricFold<never, TMetric>['fold'],
+  includeSessionId = true
 ): void {
   for (const aggregate of dailyAggregates) {
-    const key = usageDailyAggregateKey(aggregate)
+    const key = usageDailyAggregateKey(aggregate, includeSessionId)
     const existing = target.get(key)
     if (!existing) {
-      target.set(key, { ...aggregate })
+      target.set(key, {
+        ...aggregate,
+        sessionId: includeSessionId ? aggregate.sessionId : undefined
+      })
       continue
     }
     existing.eventCount += aggregate.eventCount

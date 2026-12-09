@@ -10,6 +10,7 @@ import {
 import { UsageInlineCachePreservation } from '../cache/usage-inline-cache-preservation'
 import { usageSourceCachePath } from '../cache/usage-source-cache-file'
 import { readUsageCacheJson } from '../cache/usage-cache-json'
+import { sealSessionDailyProjection } from '../reporting/session-daily-projection'
 import type {
   UsageProviderStoreState,
   UsageProviderStoreLifecycleConfig,
@@ -268,10 +269,17 @@ export abstract class UsageProviderStoreLifecycle<
         )
         this.state.sessions = result.sessions
         this.state.dailyAggregates = result.dailyAggregates
+        this.state.sessionDaily = result.sessionDaily
         this.state.worktreeFingerprint = worktreeFingerprint
         this.state.schemaVersion = this.schemaVersion
         this.inlineCache.active = false
         this.state.scanState.lastScanCompletedAt = Date.now()
+        if (this.state.sessionDaily) {
+          this.state.sessionDaily = sealSessionDailyProjection(
+            this.state.sessionDaily,
+            this.state.scanState
+          )
+        }
         this.state.scanState.lastScanError = null
         // Persistence failures do not turn a successful source scan into a scan failure.
         await this.writeToDisk().catch(() => {})

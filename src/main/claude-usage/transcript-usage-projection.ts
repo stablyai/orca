@@ -21,9 +21,10 @@ import {
 import { buildClaudeUsageProjectionIntegrity } from './transcript-projection-integrity'
 import { addLongContext } from './claude-billable-tokens'
 import { longContextTurnTokens } from './claude-model-pricing'
+import { usageDailyAggregateKey } from '../usage/rollups/usage-rollup-records'
 
-/** Bump when a change to projected rows needs saved files reparsed (v2: long-context subsets). */
-export const CLAUDE_USAGE_PROJECTION_VERSION = 2
+/** Reparse older projections: v2 added long-context subsets; v3 preserves daily session identity. */
+export const CLAUDE_USAGE_PROJECTION_VERSION = 3
 
 function maximaTotals(row: Readonly<ClaudeUsageTokenMaxima>): ClaudeUsageTokenTotals {
   return {
@@ -33,10 +34,6 @@ function maximaTotals(row: Readonly<ClaudeUsageTokenMaxima>): ClaudeUsageTokenTo
     cacheWriteTokens: row[3],
     cacheWrite1hTokens: row[4]
   }
-}
-
-function dailyKey(day: string, model: string | null, projectKey: string): string {
-  return [day, model ?? 'unknown', projectKey].join('::')
 }
 
 function applyTokenCorrection(
@@ -52,7 +49,7 @@ function applyTokenCorrection(
   const location = session?.locationBreakdown.find(
     (entry) => entry.locationKey === projection.projectKey
   )
-  const aggregate = daily.get(dailyKey(projection.day, projection.model, projection.projectKey))
+  const aggregate = daily.get(usageDailyAggregateKey(projection))
   if (!session || !location || !aggregate) {
     throw new Error('Claude usage checkpoint does not match its cached projection.')
   }

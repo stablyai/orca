@@ -1,3 +1,5 @@
+import type { SessionDailyProjection } from '../usage/reporting/session-daily-projection'
+
 export type ClaudeUsageProcessedFile = {
   path: string
   mtimeMs: number
@@ -41,6 +43,7 @@ export type ClaudeUsageSession = {
 }
 
 export type ClaudeUsageDailyAggregate = {
+  sessionId?: string
   day: string
   model: string | null
   projectKey: string
@@ -59,6 +62,7 @@ export type ClaudeUsageDailyAggregate = {
 }
 
 export type ClaudeUsagePersistedState = {
+  sessionDaily?: SessionDailyProjection
   schemaVersion: number
   usageIntegrity?: string
   worktreeFingerprint: string | null

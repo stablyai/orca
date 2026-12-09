@@ -1,4 +1,5 @@
 import { UsageScanRequestScheduler } from '../usage-scan-request-scheduler'
+import type { SessionDailyProjection } from '../reporting/session-daily-projection'
 import type { WorkerThreadFactory } from '../../worker-threads/worker-thread-transport'
 import type { ClaudeUsageDailyAggregate, ClaudeUsageSession } from '../../claude-usage/types'
 import type { CodexUsageDailyAggregate, CodexUsageSession } from '../../codex-usage/types'
@@ -30,6 +31,7 @@ export const MAX_CONSECUTIVE_DEATHS = 3
 export class UsageScanWorkerUnavailableError extends Error {}
 
 type ProviderScanResult<TSession, TDaily> = {
+  sessionDaily?: SessionDailyProjection
   sessions: TSession[]
   dailyAggregates: TDaily[]
 }
@@ -104,7 +106,11 @@ export async function scanClaudeUsageOnWorker(
   if (value.operation !== 'scan' || value.providerId !== 'claude') {
     throw wrongProvider('claude', value)
   }
-  return { sessions: value.sessions, dailyAggregates: value.dailyAggregates }
+  return {
+    sessions: value.sessions,
+    dailyAggregates: value.dailyAggregates,
+    sessionDaily: value.sessionDaily
+  }
 }
 
 export async function scanCodexUsageOnWorker(
@@ -116,7 +122,11 @@ export async function scanCodexUsageOnWorker(
   if (value.operation !== 'scan' || value.providerId !== 'codex') {
     throw wrongProvider('codex', value)
   }
-  return { sessions: value.sessions, dailyAggregates: value.dailyAggregates }
+  return {
+    sessions: value.sessions,
+    dailyAggregates: value.dailyAggregates,
+    sessionDaily: value.sessionDaily
+  }
 }
 
 export async function scanOpenCodeUsageOnWorker(
