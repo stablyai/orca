@@ -7,6 +7,7 @@ import type { EmulatorOpeningSettings } from '../emulator/emulator-opening-prefe
 import type { BrowserExtensionGlobalSettings } from '../browser/extensions/browser-extension-settings'
 import type { ClaudeAgentViewSettings } from '../agent-hook-listener/providers/claude/view/claude-agent-view'
 import type { WorktreeCardDisplaySettings } from '../worktree/card-display-settings-types'
+import type { SidebarHeaderControlsSettings } from '../sidebar-list/appearance/sidebar-header-controls-settings'
 import type { BrowserLinkOpeningSettings } from '../browser/navigation/browser-link-opening-settings'
 import type { BrowserPasswordsGlobalSettings } from '../browser/passwords/browser-passwords-types'
 import type { BrowserMemorySaverGlobalSettings } from '../browser/guest-lifecycle/browser-memory-saver'
@@ -85,6 +86,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   NativeChatUsageLimitAutoContinueSettings &
   WorktreeDeletionPreferences &
   WorktreeCardDisplaySettings &
+  SidebarHeaderControlsSettings &
   ClaudeAccountSwitchSettings &
   AntigravityAccountSwitchSettings &
   AutomaticAccountSwitchSettings &

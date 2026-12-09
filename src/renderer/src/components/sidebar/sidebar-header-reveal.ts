@@ -4,9 +4,10 @@
  * Why: opacity only (no pointer-events toggle) so slots keep their width and stay clickable
  * for keyboard and automation; touch devices without hover always see them.
  * Pin a control while its menu or panel is open with `can-hover:opacity-100`.
+ * The "Always show sidebar header buttons" setting keeps every control visible.
  */
 export const SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS =
-  'transition-opacity duration-200 ease-out motion-reduce:transition-none can-hover:opacity-0 can-hover:group-hover/sidebar-header:opacity-100 can-hover:group-hover/sidebar-header:duration-300 can-hover:focus-within:opacity-100'
+  'transition-opacity duration-200 ease-out motion-reduce:transition-none can-hover:opacity-0 can-hover:group-hover/sidebar-header:opacity-100 can-hover:group-hover/sidebar-header:duration-300 can-hover:focus-within:opacity-100 can-hover:sidebar-header-controls-always:opacity-100'
 
 /** Marks a fold control pinned visible (e.g. a tour points at it); its fold partner follows. */
 export const SIDEBAR_HEADER_FOLD_PIN_ATTRIBUTE = 'data-sidebar-fold-pinned'
@@ -16,4 +17,4 @@ export const SIDEBAR_HEADER_FOLD_PIN_ATTRIBUTE = 'data-sidebar-fold-pinned'
  * header hover, keyboard focus anywhere in the header, or either one being pinned.
  */
 export const SIDEBAR_HEADER_FOLD_REVEAL_CLASS =
-  'can-hover:opacity-0 can-hover:group-hover/sidebar-header:opacity-100 can-hover:group-has-[:focus-visible]/sidebar-header:opacity-100 can-hover:group-has-[[data-sidebar-fold-pinned]]/sidebar-header:opacity-100'
+  'can-hover:opacity-0 can-hover:group-hover/sidebar-header:opacity-100 can-hover:group-has-[:focus-visible]/sidebar-header:opacity-100 can-hover:group-has-[[data-sidebar-fold-pinned]]/sidebar-header:opacity-100 can-hover:sidebar-header-controls-always:opacity-100'

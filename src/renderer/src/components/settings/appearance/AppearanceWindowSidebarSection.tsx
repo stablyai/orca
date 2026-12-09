@@ -15,7 +15,8 @@ import { getLayoutEntries, getFollowSymlinkedDirectoriesEntry } from './appearan
 import {
   getSidebarEntries,
   getLeftSidebarAppearanceEntry,
-  getShowPinnedWorktreesInGroupsEntry
+  getShowPinnedWorktreesInGroupsEntry,
+  getAlwaysShowSidebarHeaderControlsEntry
 } from './appearance-sidebar-search'
 import { getStatusBarToggles } from './appearance-status-bar-search'
 import {
@@ -73,6 +74,7 @@ export function AppearanceWindowSidebarSection({
   const sidebarEntries = getSidebarEntries()
   const layoutEntries = getLayoutEntries()
   const followSymlinkEntry = getFollowSymlinkedDirectoriesEntry(t)
+  const alwaysShowHeaderControlsEntry = getAlwaysShowSidebarHeaderControlsEntry()
   const statusBarTitle = t('auto.components.settings.AppearancePane.3a5d06686d', 'Status bar')
   const statusBarDescription = t(
     'auto.components.settings.AppearancePane.statusBarDescription',
@@ -329,6 +331,20 @@ export function AppearanceWindowSidebarSection({
                   onChange={() =>
                     updateSettings({
                       showPinnedWorktreesInGroups: !(settings.showPinnedWorktreesInGroups === true)
+                    })
+                  }
+                />
+              </SearchableSetting>
+
+              <SearchableSetting {...alwaysShowHeaderControlsEntry}>
+                <SettingsSwitchRow
+                  label={alwaysShowHeaderControlsEntry.title}
+                  description={alwaysShowHeaderControlsEntry.description}
+                  checked={settings.alwaysShowSidebarHeaderControls === true}
+                  onChange={() =>
+                    updateSettings({
+                      alwaysShowSidebarHeaderControls:
+                        settings.alwaysShowSidebarHeaderControls !== true
                     })
                   }
                 />

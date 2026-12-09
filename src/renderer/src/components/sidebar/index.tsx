@@ -313,6 +313,9 @@ function Sidebar({
           data-sidebar-content-shell=""
           // Lets the app-rail shell fill the content panel's rounded corners with the tint (main.css).
           data-sidebar-tinted={leftSidebarStyle ? '' : undefined}
+          data-sidebar-header-controls={
+            settings?.alwaysShowSidebarHeaderControls === true ? 'always' : undefined
+          }
           id={WORKSPACE_LIST_REGION_ID}
           className="relative min-h-0 flex-shrink-0 bg-worktree-sidebar flex flex-col overflow-hidden"
           style={leftSidebarStyle}

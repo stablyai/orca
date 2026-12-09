@@ -12333,6 +12333,12 @@
                 "github": "github",
                 "aic": "ai credits"
               }
+            },
+            "alwaysShowSidebarHeaderControls": {
+              "title": "Always show sidebar header buttons",
+              "description": "Keep the Projects and Bots header buttons visible instead of showing them on hover.",
+              "hover": "hover",
+              "header": "header"
             }
           }
         },
