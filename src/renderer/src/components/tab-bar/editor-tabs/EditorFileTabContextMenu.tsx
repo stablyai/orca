@@ -20,6 +20,7 @@ import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import { TabWorkspaceLayoutMenuSection } from '../pane-actions/TabWorkspaceLayoutMenuSection'
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
 import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
+import { MoreTabCloseMenu } from '../pane-actions/MoreTabCloseMenu'
 import { CloseSplitPaneMenuItem } from '../pane-actions/CloseSplitPaneMenuItem'
 
 type EditorFileTabContextMenuProps = {
@@ -74,6 +75,8 @@ export function EditorFileTabContextMenu({
   onTogglePin,
   onClose,
   onCloseOthers,
+  hasTabsToRight,
+  onCloseToRight,
   onCloseAll,
   onCloseSplitPane,
   onOpenMarkdownPreview
@@ -153,6 +156,11 @@ export function EditorFileTabContextMenu({
         {t('auto.components.tab.bar.EditorFileTabContextMenu.ba1369dd24', 'Close All Editor Tabs')}
         {closeAllShortcut ? <ContextMenuShortcut>{closeAllShortcut}</ContextMenuShortcut> : null}
       </ContextMenuItem>
+      <MoreTabCloseMenu
+        worktreeId={file.worktreeId}
+        hasTabsToRight={hasTabsToRight}
+        onCloseToRight={onCloseToRight}
+      />
       <CloseSplitPaneMenuItem menuKind="context" onCloseSplitPane={onCloseSplitPane} />
       {isVirtualEditorFile(file) ? null : <ContextMenuSeparator />}
       {canShowMarkdownPreview ? (

@@ -8,6 +8,7 @@ import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/
 import { useTranslate } from '@/i18n/use-translate'
 import { TabWorkspaceLayoutMenuSection } from '../pane-actions/TabWorkspaceLayoutMenuSection'
 import { BrowserTabOpenExternallyItem } from './browser-tab-open-externally-item'
+import { MoreTabCloseMenu } from '../pane-actions/MoreTabCloseMenu'
 
 export function BrowserTabContextMenu({
   tab,
@@ -23,6 +24,8 @@ export function BrowserTabContextMenu({
   onTogglePin,
   onClose,
   onCloseOthers,
+  hasTabsToRight,
+  onCloseToRight,
   onOpenExternally
 }: {
   tab: BrowserWorkspace
@@ -38,6 +41,8 @@ export function BrowserTabContextMenu({
   onTogglePin: () => void
   onClose: () => void
   onCloseOthers: () => void
+  hasTabsToRight: boolean
+  onCloseToRight: () => void
   onOpenExternally: (url: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -79,6 +84,11 @@ export function BrowserTabContextMenu({
         <CopyX className="size-3.5" />
         {t('components.tab.bar.BrowserTab.closeOthers', 'Close others')}
       </ContextMenuItem>
+      <MoreTabCloseMenu
+        worktreeId={tab.worktreeId}
+        hasTabsToRight={hasTabsToRight}
+        onCloseToRight={onCloseToRight}
+      />
     </ContextMenuContent>
   )
 }
