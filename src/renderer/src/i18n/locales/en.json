@@ -5969,6 +5969,7 @@
             "copyLinkFailed": "Failed to copy link",
             "copyFilePathFailed": "Failed to copy file path",
             "openToSide": "Open to the side",
+            "openToSideRefused": "Couldn't open {{value0}} to the side",
             "downloadOpenWithDefaultApp": "Download & open with default app",
             "download": "Download…",
             "downloadAlreadyLocal": "'{{value0}}' is already on this computer.",
@@ -5976,7 +5977,6 @@
             "downloadOpenFailed": "Failed to download '{{value0}}'.",
             "openLinkInThisGroupRefused": "Couldn't open the link in this group",
             "openInThisGroupRefused": "Couldn't open {{value0}} in this group",
-            "openToSideRefused": "Couldn't open {{value0}} to the side",
             "openInNewTab": "Open in new tab"
           },
           "TerminalSessionStateSaveFailureDialog": {
