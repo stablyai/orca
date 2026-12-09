@@ -27,9 +27,9 @@ function mockRelayProvider(mode: 'ok' | 'signed-out') {
   return {
     createPairingRelay: async (relayDeviceId: string) => {
       if (mode === 'signed-out') {
-        const error = new Error('Sign in to Orca to use Relay.') as Error & { code: string }
-        error.code = 'relay_signed_out'
-        throw error
+        throw Object.assign(new Error('Sign in to Orca to use Relay.'), {
+          code: 'relay_signed_out'
+        })
       }
       return {
         relay: {
@@ -117,12 +117,14 @@ describe('paired desktop mobile offers security boundary', () => {
       const desktopBConn = connect(desktopBOffer.pairingUrl)
       const phoneConn = connect(phoneOffer.pairingUrl)
 
-      const status = await desktopAConn.request('status.get', undefined, 5000)
+      const status = await desktopAConn.request<{ capabilities?: string[] }>(
+        'status.get',
+        undefined,
+        5000
+      )
       expect(status).toMatchObject({ ok: true })
       if (status.ok) {
-        expect((status.result as { capabilities?: string[] }).capabilities).toContain(
-          PAIRED_DESKTOP_MOBILE_OFFER_RUNTIME_CAPABILITY
-        )
+        expect(status.result.capabilities).toContain(PAIRED_DESKTOP_MOBILE_OFFER_RUNTIME_CAPABILITY)
       }
 
       // Loopback host: local-only refused without widening; automatic succeeds via Relay (direct: false).
@@ -137,11 +139,11 @@ describe('paired desktop mobile offers security boundary', () => {
       })
       expect(new URL(server.getWebSocketEndpoint()!).hostname).toBe('127.0.0.1')
 
-      const autoOffer = await desktopAConn.request(
-        PAIRED_DESKTOP_CREATE_MOBILE_OFFER_METHOD,
-        { connectionMode: 'automatic' },
-        5000
-      )
+      const autoOffer = await desktopAConn.request<{
+        available: true
+        pairingUrl: string
+        deviceId: string
+      }>(PAIRED_DESKTOP_CREATE_MOBILE_OFFER_METHOD, { connectionMode: 'automatic' }, 5000)
       expect(autoOffer).toMatchObject({
         ok: true,
         result: {
@@ -153,9 +155,7 @@ describe('paired desktop mobile offers security boundary', () => {
       })
       expect(new URL(server.getWebSocketEndpoint()!).hostname).toBe('127.0.0.1')
 
-      const offerResult = autoOffer.ok
-        ? (autoOffer.result as { available: true; pairingUrl: string; deviceId: string })
-        : null
+      const offerResult = autoOffer.ok ? autoOffer.result : null
       const decoded = decodePairingOffer(offerResult!.pairingUrl)
       expect(decoded?.scope).toBe('mobile')
       expect(decoded?.relay?.relayHostId).toBe(RELAY_HOST_ID)
@@ -164,14 +164,13 @@ describe('paired desktop mobile offers security boundary', () => {
       registry.updateLastSeen(offerResult!.deviceId)
       const forked = registry.forkDeviceKey(offerResult!.deviceId, 'B'.repeat(43), 'iPhone 16')
       // Also create a phone owned by Desktop B.
-      const otherOffer = await desktopBConn.request(
+      const otherOffer = await desktopBConn.request<{ available: true; deviceId: string }>(
         PAIRED_DESKTOP_CREATE_MOBILE_OFFER_METHOD,
         { connectionMode: 'automatic' },
         5000
       )
       expect(otherOffer).toMatchObject({ ok: true, result: { available: true } })
-      const otherDeviceId = (otherOffer as { ok: true; result: { deviceId: string } }).result
-        .deviceId
+      const otherDeviceId = otherOffer.ok ? otherOffer.result.deviceId : ''
       registry.updateLastSeen(otherDeviceId)
 
       const listA = await desktopAConn.request(PAIRED_DESKTOP_LIST_MOBILE_METHOD, null, 5000)
@@ -247,14 +246,16 @@ describe('paired desktop mobile offers security boundary', () => {
         'Browser Tab',
         { ephemeral: true }
       )
-      const directContext = (
-        server as unknown as {
-          pairedDesktopMobileOffers: (
-            d: unknown,
-            s: unknown
-          ) => ReturnType<typeof Object.keys> | undefined
-        }
-      ).pairedDesktopMobileOffers
+      const directContext =
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test inspects protected gate method directly
+        (
+          server as unknown as {
+            pairedDesktopMobileOffers: (
+              d: unknown,
+              s: unknown
+            ) => ReturnType<typeof Object.keys> | undefined
+          }
+        ).pairedDesktopMobileOffers
       expect(directContext.call(server, delegatedPhone, undefined)).toBeUndefined()
       expect(directContext.call(server, browserChild, undefined)).toBeUndefined()
       expect(directContext.call(server, ephemeralFork, undefined)).toBeUndefined()
@@ -266,13 +267,15 @@ describe('paired desktop mobile offers security boundary', () => {
       ).toBeUndefined()
 
       // Teammate (bot-share) is refused in both chats-only and workspace tiers.
-      const dispatcher = (
-        server as unknown as {
-          dispatcher: {
-            dispatch: (req: unknown, opts: unknown) => Promise<unknown>
+      const dispatcher =
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test dispatches directly as bot-share teammate scope
+        (
+          server as unknown as {
+            dispatcher: {
+              dispatch: (req: unknown, opts: unknown) => Promise<unknown>
+            }
           }
-        }
-      ).dispatcher
+        ).dispatcher
       for (const workspaceTier of [undefined, true as const]) {
         const res = await dispatcher.dispatch(
           {
