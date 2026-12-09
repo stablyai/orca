@@ -289,7 +289,8 @@ export default function MonacoEditor({
       reveal?.canApply
         ? () =>
             useAppStore.getState().pendingEditorReveal === reveal && reveal.canApply?.() !== false
-        : undefined
+        : undefined,
+      reveal?.endLine
     )
   }, [
     queueReveal,

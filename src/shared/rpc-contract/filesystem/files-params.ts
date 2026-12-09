@@ -67,11 +67,19 @@ const FileOpenTarget = lazyZodSchema(() =>
 export const FileOpenTab = lazyZodSchema(() =>
   FileOpenTarget.extend({
     line: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
-    column: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional()
-  }).refine((params) => params.column === undefined || params.line !== undefined, {
-    message: 'column requires line',
-    path: ['column']
+    column: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
+    endLine: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional()
   })
+    .refine((params) => params.column === undefined || params.line !== undefined, {
+      message: 'column requires line',
+      path: ['column']
+    })
+    .refine(
+      (params) =>
+        params.endLine === undefined ||
+        (params.line !== undefined && params.endLine >= params.line),
+      { message: 'endLine requires line and must be >= line', path: ['endLine'] }
+    )
 )
 
 export const FileOpenDiff = lazyZodSchema(() =>

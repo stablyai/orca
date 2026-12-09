@@ -81,7 +81,9 @@ export const FILE_METHODS = [
         params.worktree,
         params.relativePath,
         params.navigation ?? 'caller',
-        ...(params.line === undefined ? [] : [{ line: params.line, column: params.column }])
+        ...(params.line === undefined
+          ? []
+          : [{ line: params.line, column: params.column, endLine: params.endLine }])
       )
   }),
   defineLayoutWriteMethod({

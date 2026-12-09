@@ -118,6 +118,7 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'file open': {
     line: '--line <n>             Cursor line (1-based)',
     column: '--column <n>           Cursor column (1-based; requires --line)',
+    'end-line': '--end-line <n>         Select from --line through this line (>= --line)',
     focus: FILE_OPEN_FOCUS_HELP
   },
   'file diff': {
