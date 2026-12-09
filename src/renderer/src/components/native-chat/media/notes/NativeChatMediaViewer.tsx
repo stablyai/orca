@@ -181,7 +181,7 @@ function ViewerBody({
   // Where the notes panel shows now: beside the picture (wide or compact), as a sheet, or not at all.
   const panelShown = annotating && !panelHidden ? layout : null
   const { notes } = editor
-  // The unzoomed viewport takes focus, so its ring always shows whole, at any zoom.
+  // Focus stays on the viewport for keyboard pan, zoom, stepping, and Escape.
   const focusMedia = useCallback(
     (): void => viewportRef.current?.focus({ preventScroll: true }),
     []
@@ -351,10 +351,7 @@ function ViewerBody({
             }
           }}
           className={cn(
-            'relative size-full touch-none overflow-hidden',
-            // A frame is captured as shown: no focus ring in it while that happens.
-            !video.capturing &&
-              'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-media-note-ring',
+            'relative size-full touch-none overflow-hidden outline-none',
             !annotating && cursor && !imageCursor && MEDIA_VIEWER_CURSOR_CLASS[cursor]
           )}
         >

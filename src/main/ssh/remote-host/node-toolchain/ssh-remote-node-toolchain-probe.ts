@@ -29,6 +29,8 @@ export function buildWindowsNodeToolchainProbe(nodePath: string): string {
     'if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }',
     `Write-Output ${powerShellLiteral(NPM_VERSION_MARKER)}`,
     '& npm --version',
+    // Restricted/AllSigned block npm.ps1: retry via cmd's PATHEXT lookup. Bare npm stays first for hosts with cmd disabled.
+    'if (-not $?) { & cmd.exe /d /c npm --version }',
     'exit $LASTEXITCODE'
   ].join('; ')
 }

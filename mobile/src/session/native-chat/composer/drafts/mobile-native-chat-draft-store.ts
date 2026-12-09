@@ -161,6 +161,10 @@ export function editMobileNativeChatDraft(draftKey: string, update: SetStateActi
   writeDraft(draftKey, update, true)
 }
 
+export function readMobileNativeChatDraftText(draftKey: string): string {
+  return drafts.get(draftKey)?.text ?? ''
+}
+
 export function readMobileNativeChatDraftEditGeneration(draftKey: string): number {
   return drafts.get(draftKey)?.editGeneration ?? 0
 }

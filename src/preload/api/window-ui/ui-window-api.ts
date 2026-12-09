@@ -31,7 +31,7 @@ export type UiWindowApi = {
     png?: Uint8Array
     /** The name a marked notes image is saved under, so its chip reads as which image it is. */
     fileName?: string
-    /** Desktop only: the paste event's picture as bytes (IPC cannot clone a Blob), after the native read found none. */
+    /** Desktop only: the paste event's PNG as bytes (IPC cannot clone a Blob), saved before any native clipboard read. */
     eventImageBytes?: Uint8Array
   }) => Promise<string | null>
   /** Saves paste text on the execution host so the agent can read it. */

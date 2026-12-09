@@ -1,8 +1,20 @@
 // Claude Code takes servers for one run from a 0600 file passed as `--mcp-config=<path>`, as a plain
 // `claude` terminal or an Agent Teams lead started by `orca claude-teams`.
+import { readFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { isAbsolute, join, win32 } from 'node:path'
+import {
+  CLAUDE_INJECTED_CONFIG_DIR_ENV,
+  CLAUDE_PROFILE_POINTER_ENV,
+  CLAUDE_USER_CONFIG_DIR_ENV
+} from '../../../shared/agent-accounts/claude/claude-profile-routing'
+import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
+import { getWslHomeAsync } from '../../wsl/discovery/distro-catalog'
 import { claudeServerConfig } from '../../bots/bot-tools-claude'
+import { forgetClaudeNeedsAuth } from '../../claude/configuration/claude-needs-auth-cache'
 import {
   claudeRefusesMcpConfig,
+  effectiveLaunchEnv,
   launchFileBasename,
   launchFilePath,
   NOT_PLAIN,
@@ -13,6 +25,108 @@ import {
   type TerminalMcpDelivery,
   type TerminalMcpLaunch
 } from './terminal-mcp-delivery'
+import { resolveWslDistroName } from './terminal-mcp-wsl-servers'
+
+function envValue(
+  env: Readonly<Record<string, string>>,
+  name: string,
+  caseInsensitive: boolean
+): string | undefined {
+  if (!caseInsensitive) {
+    return env[name]?.trim() || undefined
+  }
+  const upper = name.toUpperCase()
+  for (const [key, value] of Object.entries(env)) {
+    if (key.toUpperCase() === upper) {
+      return value.trim() || undefined
+    }
+  }
+  return undefined
+}
+
+function sameConfigDir(a: string, b: string, win32Style: boolean): boolean {
+  const norm = (value: string): string => {
+    const stripped = (win32Style ? value.replaceAll('/', '\\') : value).replace(/[\\/]+$/, '')
+    return win32Style ? stripped.toLowerCase() : stripped
+  }
+  return norm(a) === norm(b)
+}
+
+function hasPaneConfigOverride(
+  configured: string | undefined,
+  injected: string | undefined,
+  userDir: string | undefined,
+  win32Style: boolean
+): boolean {
+  return (
+    configured !== undefined &&
+    (!injected || !sameConfigDir(configured, injected, win32Style)) &&
+    (!userDir || !sameConfigDir(configured, userDir, win32Style))
+  )
+}
+
+function wslRelativePath(home: string, relativePath: string): string | null {
+  if (!relativePath || relativePath.split(/[\\/]/).includes('..')) {
+    return null
+  }
+  return win32.join(home, relativePath)
+}
+
+function wslConfigDir(guestPath: string, home: string, distro: string): string | null {
+  if (guestPath.startsWith('/')) {
+    return toWindowsWslPath(guestPath, distro)
+  }
+  return guestPath.startsWith('~/') ? wslRelativePath(home, guestPath.slice(2)) : null
+}
+
+/** The config dir this launch's Claude runs with, matching its pane's `claude` shell function;
+ *  in WSL, through the guest home (null: unknown or refused). */
+async function launchConfigDir(launch: TerminalMcpLaunch): Promise<string | null> {
+  if (!launch.wsl) {
+    const win = process.platform === 'win32'
+    const env = effectiveLaunchEnv(launch)
+    const configured = envValue(env, 'CLAUDE_CONFIG_DIR', win)
+    const homeDir = envValue(env, win ? 'USERPROFILE' : 'HOME', win) ?? homedir()
+    const defaultDir = join(homeDir, '.claude')
+    const pointer = envValue(env, CLAUDE_PROFILE_POINTER_ENV, win)
+    const injected = envValue(env, CLAUDE_INJECTED_CONFIG_DIR_ENV, win)
+    const userDir = envValue(env, CLAUDE_USER_CONFIG_DIR_ENV, win)
+    if (!pointer || hasPaneConfigOverride(configured, injected, userDir, win)) {
+      const chosen = configured ?? userDir
+      return chosen ? (isAbsolute(chosen) ? chosen : null) : defaultDir
+    }
+    const pointerFile = pointer.startsWith('~/') ? join(homeDir, pointer.slice(2)) : pointer
+    const routed = (await readFile(pointerFile, 'utf8').catch(() => '')).trim()
+    if (routed) {
+      return isAbsolute(routed) ? routed : null
+    }
+    return userDir ? (isAbsolute(userDir) ? userDir : null) : defaultDir
+  }
+  const distro = await resolveWslDistroName(launch.wsl.distro)
+  const home = distro ? await getWslHomeAsync(distro) : null
+  if (!distro || !home) {
+    return null
+  }
+  const configured = envValue(launch.env, 'CLAUDE_CONFIG_DIR', false)
+  const pointer = envValue(launch.env, CLAUDE_PROFILE_POINTER_ENV, false)
+  const injected = envValue(launch.env, CLAUDE_INJECTED_CONFIG_DIR_ENV, false)
+  const userDir = envValue(launch.env, CLAUDE_USER_CONFIG_DIR_ENV, false)
+  if (!pointer || hasPaneConfigOverride(configured, injected, userDir, false)) {
+    const chosen = configured ?? userDir
+    return chosen ? wslConfigDir(chosen, home, distro) : win32.join(home, '.claude')
+  }
+  // A WSL pane's account pointer is relative to the guest home and names a guest path.
+  const pointerFile = pointer.startsWith('~/')
+    ? wslRelativePath(home, pointer.slice(2))
+    : pointer.startsWith('/')
+      ? toWindowsWslPath(pointer, distro)
+      : null
+  const routed = pointerFile ? (await readFile(pointerFile, 'utf8').catch(() => '')).trim() : ''
+  if (routed) {
+    return routed.startsWith('/') ? toWindowsWslPath(routed, distro) : null
+  }
+  return userDir ? wslConfigDir(userDir, home, distro) : win32.join(home, '.claude')
+}
 
 async function deliverToClaude(
   adapter: TerminalMcpAdapter,
@@ -31,10 +145,15 @@ async function deliverToClaude(
   const command =
     path &&
     withArgs(launch, adapter.executables, [`--mcp-config=${path}`], adapter.launcher?.subcommand)
+  if (!command) {
+    return skip(NOT_PLAIN)
+  }
+  const configDir = await launchConfigDir(launch)
+  if (configDir) {
+    await forgetClaudeNeedsAuth(configDir, Object.keys(mcpServers))
+  }
   const launchFile = launchFileBasename(path)
-  return command
-    ? { delivered: true, command, tokenInEnv: true, ...(launchFile ? { launchFile } : {}) }
-    : skip(NOT_PLAIN)
+  return { delivered: true, command, tokenInEnv: true, ...(launchFile ? { launchFile } : {}) }
 }
 
 export const claude: TerminalMcpAdapter = {
