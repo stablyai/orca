@@ -14,12 +14,8 @@ export function safeMobileLinePrefix(text: string, maxChars: number): string {
   if (text.length <= maxChars) {
     return text
   }
-  let end = maxChars
-  const last = text.charCodeAt(end - 1)
-  if (last >= 0xd800 && last <= 0xdbff) {
-    end -= 1
-  }
-  return text.slice(0, end)
+  const last = text.charCodeAt(maxChars - 1)
+  return text.slice(0, last >= 0xd800 && last <= 0xdbff ? maxChars - 1 : maxChars)
 }
 
 export function mobileCodeLinePrefixBudget(
@@ -34,27 +30,19 @@ export function mobileCodeLinePrefixBudget(
   let index = start
   while (index < charCap) {
     const code = text.charCodeAt(index)
-    let nextColumns: number
-    let step = 1
-    if (code === 9) {
-      nextColumns = (Math.floor(columns / TAB_COLUMNS) + 1) * TAB_COLUMNS
-    } else {
-      nextColumns = columns + 1
-      if (code >= 0xd800 && code <= 0xdbff && index + 1 < limit) {
-        const next = text.charCodeAt(index + 1)
-        if (next >= 0xdc00 && next <= 0xdfff) {
-          if (index + 2 > charCap) {
-            break
-          }
-          step = 2
-        }
-      }
-    }
-    if (nextColumns > maxColumns) {
+    const nextColumns =
+      code === 9 ? (Math.floor(columns / TAB_COLUMNS) + 1) * TAB_COLUMNS : columns + 1
+    const isSurrogate =
+      code >= 0xd800 &&
+      code <= 0xdbff &&
+      index + 1 < limit &&
+      text.charCodeAt(index + 1) >= 0xdc00 &&
+      text.charCodeAt(index + 1) <= 0xdfff
+    if (nextColumns > maxColumns || (isSurrogate && index + 2 > charCap)) {
       break
     }
     columns = nextColumns
-    index += step
+    index += isSurrogate ? 2 : 1
   }
   return { end: index, columns }
 }
@@ -79,13 +67,13 @@ export function clipMobileCodeLineSegments(
     if (segment.text.length <= remaining) {
       clipped.push(segment)
       remaining -= segment.text.length
-      continue
+    } else {
+      const prefix = safeMobileLinePrefix(segment.text, remaining)
+      if (prefix.length > 0) {
+        clipped.push({ kind: segment.kind, text: prefix })
+      }
+      remaining = 0
     }
-    const prefix = safeMobileLinePrefix(segment.text, remaining)
-    if (prefix.length > 0) {
-      clipped.push({ kind: segment.kind, text: prefix })
-    }
-    remaining = 0
   }
   return { segments: clipped, truncated: true }
 }
@@ -127,12 +115,8 @@ export function measureMobileDiffLineMetrics(
       MAX_MOBILE_CODE_LINE_DISPLAY_CHARS,
       MAX_MOBILE_CODE_LINE_COLUMNS
     )
-    if (end < line.text.length) {
-      hasLongLines = true
-    }
-    if (columns > codeColumns) {
-      codeColumns = columns
-    }
+    hasLongLines ||= end < line.text.length
+    codeColumns = Math.max(codeColumns, columns)
   }
   return { digits, codeColumns, hasLongLines }
 }
@@ -142,19 +126,12 @@ export function computeExpandedCodeColumns(
   expandedLimits: ReadonlyMap<number, number> | null,
   getLineText: (index: number) => string | undefined
 ): number {
-  if (!expandedLimits || expandedLimits.size === 0) {
-    return baseColumns
-  }
   let maxCols = baseColumns
-  for (const [lineIndex, limit] of expandedLimits) {
+  for (const [lineIndex, limit] of expandedLimits ?? []) {
     const text = getLineText(lineIndex)
-    if (!text) {
-      continue
-    }
-    const bounded = Math.min(limit, MAX_MOBILE_CODE_LINE_EXPANDED_CHARS)
-    const { columns } = mobileCodeLinePrefixBudget(text, bounded, bounded)
-    if (columns > maxCols) {
-      maxCols = columns
+    if (text) {
+      const bounded = Math.min(limit, MAX_MOBILE_CODE_LINE_EXPANDED_CHARS)
+      maxCols = Math.max(maxCols, mobileCodeLinePrefixBudget(text, bounded, bounded).columns)
     }
   }
   return maxCols
@@ -171,10 +148,9 @@ export function nextExpandedLineLimits(
   return next
 }
 
-export function createFixedLineItemLayout(lineHeight: number) {
-  return (_data: unknown, index: number) => ({
+export const createFixedLineItemLayout =
+  (lineHeight: number) => (_data: unknown, index: number) => ({
     length: lineHeight,
     offset: index * lineHeight,
     index
   })
-}

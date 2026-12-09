@@ -29,20 +29,16 @@ const MAX_PREFETCH_ACTIVE_CHARS = 120_000
 const HEAVY_DIFF_PATH_PATTERN =
   /(?:^|\/)(?:dist|coverage)\/|\.(?:min|bundle)\.(?:js|mjs|cjs|css)$|\.(?:map|snap)$|\.generated\.[^/]+$/i
 
-function isLikelyHeavyDiffItem(item: MobileDiffReviewQueueItem): boolean {
-  if (item.isGeneratedOrLockFile || HEAVY_DIFF_PATH_PATTERN.test(item.filePath)) {
-    return true
-  }
-  if (item.area === 'untracked' && item.added === undefined && item.removed === undefined) {
-    return true
-  }
-  return (item.added ?? 0) + (item.removed ?? 0) > MAX_PREFETCH_ITEM_CHANGES
-}
+const isLikelyHeavyDiffItem = (item: MobileDiffReviewQueueItem): boolean =>
+  item.isGeneratedOrLockFile ||
+  HEAVY_DIFF_PATH_PATTERN.test(item.filePath) ||
+  (item.area === 'untracked' && item.added === undefined && item.removed === undefined) ||
+  (item.added ?? 0) + (item.removed ?? 0) > MAX_PREFETCH_ITEM_CHANGES
 
 function exceedsPrefetchCharBudget(lines: readonly ReviewDiffLine[]): boolean {
   let total = 0
-  for (let index = 0; index < lines.length; index += 1) {
-    total += lines[index]!.text.length
+  for (const line of lines) {
+    total += line.text.length
     if (total > MAX_PREFETCH_ACTIVE_CHARS) {
       return true
     }
@@ -50,17 +46,12 @@ function exceedsPrefetchCharBudget(lines: readonly ReviewDiffLine[]): boolean {
   return false
 }
 
-function isActiveDiffHeavy(item: MobileDiffReviewQueueItem, data: ReviewDiffState): boolean {
-  if (data.kind !== 'ready') {
-    return false
-  }
-  return (
-    isLikelyHeavyDiffItem(item) ||
+const isActiveDiffHeavy = (item: MobileDiffReviewQueueItem, data: ReviewDiffState): boolean =>
+  data.kind === 'ready' &&
+  (isLikelyHeavyDiffItem(item) ||
     data.truncated ||
     data.lines.length > MAX_PREFETCH_ACTIVE_LINES ||
-    exceedsPrefetchCharBudget(data.lines)
-  )
-}
+    exceedsPrefetchCharBudget(data.lines))
 
 const fetchReviewDiff = (
   client: RpcClient,
@@ -168,28 +159,22 @@ export function useMobileDiffReviewDiffLoading(input: DiffLoadingInput): ReviewD
           resolve()
         }, ms)
       })
-
     const run = async () => {
       await waitMs(PREFETCH_IDLE_DELAY_MS)
-      for (let index = 0; index < prefetchPlan.neighbours.length; index += 1) {
-        if (cancelled) {
-          return
-        }
-        const neighbour = prefetchPlan.neighbours[index]!
+      for (let index = 0; index < prefetchPlan.neighbours.length && !cancelled; index += 1) {
         // Both diff queries share a key and loader; prefetchHostQuery skips current entries and joins in-flight reads.
         await prefetchHostQuery(
           queryClient,
           fixedDiffQuery,
           { hostId, client },
           prefetchPlan.target,
-          neighbour
+          prefetchPlan.neighbours[index]!
         )
         if (!cancelled && index + 1 < prefetchPlan.neighbours.length) {
           await waitMs(PREFETCH_BETWEEN_NEIGHBOURS_MS)
         }
       }
     }
-
     if (typeof requestAnimationFrame === 'function') {
       rafId = requestAnimationFrame(() => {
         rafId = null
@@ -200,7 +185,6 @@ export function useMobileDiffReviewDiffLoading(input: DiffLoadingInput): ReviewD
     } else {
       void run()
     }
-
     return () => {
       cancelled = true
       if (rafId !== null && typeof cancelAnimationFrame === 'function') {

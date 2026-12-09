@@ -13,55 +13,48 @@ describe('mobile file syntax highlighting and display clipping', () => {
   it('preserves prefix highlighting up to a newline boundary when a file exceeds the segment budget', () => {
     const denseTs = Array.from(
       { length: 1_200 },
-      (_, index) => `export const value_${index}: number = compute(${index}, "item-${index}")`
+      (_, i) => `export const value_${i}: number = compute(${i}, "item-${i}")`
     ).join('\n')
-
     const result = highlightMobileCode(denseTs, 'typescript')
-
     expect(result.highlighted).toBe(true)
     expect(result.segments.length).toBeLessThanOrEqual(3_000)
-    expect(result.segments.some((segment) => segment.kind === 'keyword')).toBe(true)
-    expect(result.segments.map((segment) => segment.text).join('')).toBe(denseTs)
+    expect(result.segments.some((s) => s.kind === 'keyword')).toBe(true)
+    expect(result.segments.map((s) => s.text).join('')).toBe(denseTs)
 
-    // No line should be half-coloured at the segment budget cut-off: every line is either fully highlighted or plain.
+    // No line should be half-coloured at the segment budget cut-off.
     const doc = createMobileFilePreviewDocument('large.ts', denseTs)
     let firstPlainLine = -1
-    for (let index = 0; index < doc.lineCount; index += 1) {
-      const segs = doc.getLine(index).segments
-      const hasKeyword = segs.some((segment) => segment.kind === 'keyword')
-      const hasString = segs.some((segment) => segment.kind === 'string')
-      expect(hasKeyword).toBe(hasString)
+    for (let i = 0; i < doc.lineCount; i += 1) {
+      const segs = doc.getLine(i).segments
+      const hasKeyword = segs.some((s) => s.kind === 'keyword')
+      expect(hasKeyword).toBe(segs.some((s) => s.kind === 'string'))
       if (!hasKeyword && firstPlainLine === -1) {
-        firstPlainLine = index
+        firstPlainLine = i
       }
     }
     expect(firstPlainLine).toBeGreaterThan(200)
   })
 
-  it('clips oversized lines without splitting surrogate pairs and expands cleanly in chunks', () => {
-    const line = `${'a'.repeat(MAX_MOBILE_CODE_LINE_DISPLAY_CHARS - 1)}😀${'b'.repeat(
-      MOBILE_CODE_LINE_EXPAND_STEP_CHARS + 500
-    )}`
+  it('clips oversized and tab-heavy lines within surrogate-safe character and visual column budgets', () => {
+    const line = `${'a'.repeat(MAX_MOBILE_CODE_LINE_DISPLAY_CHARS - 1)}😀${'b'.repeat(MOBILE_CODE_LINE_EXPAND_STEP_CHARS + 500)}`
     const segments = [{ kind: 'plain' as const, text: line }]
-
     const initial = clipMobileCodeLineSegments(line, segments)
     expect(initial.truncated).toBe(true)
     expect(initial.segments[0]?.text.length).toBe(MAX_MOBILE_CODE_LINE_DISPLAY_CHARS - 1)
 
-    const secondChunkLimit = MAX_MOBILE_CODE_LINE_DISPLAY_CHARS + MOBILE_CODE_LINE_EXPAND_STEP_CHARS
-    const intermediate = clipMobileCodeLineSegments(line, segments, secondChunkLimit)
-    expect(intermediate.truncated).toBe(true)
-    expect(intermediate.segments[0]?.text.length).toBe(secondChunkLimit)
+    const secondLimit = MAX_MOBILE_CODE_LINE_DISPLAY_CHARS + MOBILE_CODE_LINE_EXPAND_STEP_CHARS
+    const mid = clipMobileCodeLineSegments(line, segments, secondLimit)
+    expect(mid.truncated).toBe(true)
+    expect(mid.segments[0]?.text.length).toBe(secondLimit)
 
-    const expanded = clipMobileCodeLineSegments(
+    const full = clipMobileCodeLineSegments(
       line,
       segments,
-      secondChunkLimit + MOBILE_CODE_LINE_EXPAND_STEP_CHARS
+      secondLimit + MOBILE_CODE_LINE_EXPAND_STEP_CHARS
     )
-    expect(expanded.truncated).toBe(false)
-    expect(expanded.segments).toBe(segments)
+    expect(full.truncated).toBe(false)
+    expect(full.segments).toBe(segments)
 
-    // Tab-heavy lines must stay bounded by visual columns too (64k tabs cannot expand to 512k columns).
     const tabFlood = `${'\t'.repeat(MAX_MOBILE_CODE_LINE_EXPANDED_CHARS)}x`
     const tabClipped = clipMobileCodeLineSegments(
       tabFlood,
