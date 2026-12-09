@@ -16,7 +16,10 @@ import {
   withoutBotListedWorktrees
 } from '../../../../../../shared/sidebar-list/selection/visible-worktrees'
 import type { SidebarLineageParentIdentities } from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
-import { buildDesktopWorkspaceRowFactReader } from './desktop-workspace-row-facts'
+import {
+  buildDesktopWorkspaceRowFactReader,
+  type DesktopWorkspaceRowFactInputs
+} from './desktop-workspace-row-facts'
 import { sidebarWorkspaceRowFilters } from '../controls/sidebar-filter-actions'
 import { getLineageAncestorIndex, getSortedWorktreeRankIndex } from './visible-worktree-indexes'
 
@@ -45,6 +48,7 @@ export type VisibleWorktreeOptions = {
   defaultHostId: ExecutionHostId
   worktreeLineageById: Record<string, WorktreeLineage>
   folderGroupIdByWorkspaceId?: ReadonlyMap<string, string>
+  repoOf?: DesktopWorkspaceRowFactInputs['repoOf']
   /** selectSidebarLineageParentIdentities: present only while a store holds a cross-store parent. */
   lineageParentIdentities?: SidebarLineageParentIdentities
   injectLineageAncestors?: boolean
