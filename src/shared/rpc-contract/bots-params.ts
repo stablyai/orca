@@ -73,6 +73,15 @@ export const BotChatReset = lazyZodSchema(() =>
   })
 )
 
+export const BotChatOptions = lazyZodSchema(() =>
+  z.object({
+    bot: z.string().trim().min(1),
+    callerSessionId: OptionalString,
+    model: z.string().trim().min(1).optional(),
+    effort: z.string().trim().min(1).optional()
+  })
+)
+
 /** A fact to take out of a bot's MEMORY.md, by its words; from a bot's own chat with no botId,
  *  that bot's. */
 export const BotMemoryForget = lazyZodSchema(() =>

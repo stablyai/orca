@@ -9,7 +9,7 @@ import {
 } from '../../shared/bot-roster'
 import type { BotConnectors } from '../../shared/bot-event-sources'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-import { getOptionalStringFlag } from '../arguments/flags'
+import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
@@ -83,6 +83,27 @@ export async function findBot(
 }
 
 export const BOT_HANDLERS: Record<string, CommandHandler> = {
+  'bot chat-options': async ({ flags, client, json }) => {
+    const bot = getRequiredStringFlag(flags, 'bot')
+    const model = flags.has('model') ? getRequiredStringFlag(flags, 'model') : undefined
+    const effort = flags.has('effort') ? getRequiredStringFlag(flags, 'effort') : undefined
+    const result = await callBots<{
+      bot: string
+      agent: string
+      sessionId: string
+      model: string | null
+      effort: string | null
+      appliesOn?: 'next-turn'
+    }>(client, 'bots.chat.options', { ...callerChat(), bot, model, effort })
+    printResult(result, json, (value) =>
+      [
+        `${value.bot} Home Chat (${value.agent}, ${value.sessionId})`,
+        `Saved model: ${value.model ?? 'unset'}`,
+        `Saved effort: ${value.effort ?? 'unset'}`,
+        ...(value.appliesOn ? ['Saved for the next turn.'] : [])
+      ].join('\n')
+    )
+  },
   'bot new-chat': async ({ flags, client, json }) => {
     const selector = getOptionalStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
