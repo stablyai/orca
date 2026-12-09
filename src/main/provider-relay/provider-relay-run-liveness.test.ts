@@ -669,4 +669,70 @@ describe('targeted provider relay liveness lookup', () => {
     expect(await evictOnGone.serverFor('chat-ready-gone', run, {})).toBe(freshServer)
     expect(reattachCalls).toBe(1)
   })
+
+  it('does not cache null-start-time pooled server probes across PID reuse within the 2 s window', async () => {
+    const startedAtMs = (await readProcessStartTimeMs(process.pid)) ?? 1
+    const instance = 'daemon-null-start-reuse'
+    const reusedServerPid = 424_242
+    let serverProbeCalls = 0
+
+    vi.resetModules()
+    vi.doMock('../runtime/agent-session/ownership/agent-session-process-identity-probe', () => ({
+      probeAgentSessionProcessIdentity: vi.fn(
+        async ({ identity }: { identity: { pid: number } }) => {
+          if (identity.pid === reusedServerPid) {
+            serverProbeCalls += 1
+            return serverProbeCalls === 1
+              ? { outcome: 'pid-absent' }
+              : { outcome: 'indeterminate', reason: 'missing-start-time' }
+          }
+          return { outcome: 'identity-match' }
+        }
+      )
+    }))
+    try {
+      const relays = await import('./app-provider-relays')
+      relays.registerReattachableProviderRelayAgent(AGENT, { provider: PROVIDER })
+      const client = makeFakeClient({
+        instance,
+        startedAtMs,
+        onRelayList: () => {
+          throw new Error('daemon unanswered')
+        }
+      })
+      relays.installProviderRelayRoute({
+        current: async () => client,
+        all: async () => [client],
+        appVersion: '1.4.290',
+        idleStopMs: () => null
+      })
+
+      const record = {
+        sessionId: 'chat-null-start-reuse',
+        provider: PROVIDER,
+        location: { executionHostId: LOCAL_EXECUTION_HOST_ID },
+        lastRunPlacement: {
+          fence: 1,
+          kind: 'relayed' as const,
+          daemon: { instance, pid: process.pid, startedAtMs },
+          relayId: 'r-null-start',
+          workload: 'lease-null-start',
+          agent: {
+            hostId: LOCAL_EXECUTION_HOST_ID,
+            pid: reusedServerPid,
+            processStartTimeMs: null,
+            spawnToken: 'chat-own-spawn-token'
+          }
+        }
+      }
+
+      // First ask sees the absent PID -> gone.
+      expect(await relays.providerRelayRunLiveness(record, { fresh: true })).toBe('gone')
+      // Immediate second ask within 2 s must re-probe so a new live process reusing that PID stays unknown.
+      expect(await relays.providerRelayRunLiveness(record, { fresh: true })).toBe('unknown')
+      expect(serverProbeCalls).toBe(2)
+    } finally {
+      vi.doUnmock('../runtime/agent-session/ownership/agent-session-process-identity-probe')
+    }
+  })
 })

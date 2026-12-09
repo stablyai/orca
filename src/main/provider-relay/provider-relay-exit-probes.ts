@@ -11,6 +11,30 @@ export async function provenGone(identity: AgentSessionProcessIdentity, readToke
   return probe?.outcome === 'pid-absent' || probe?.outcome === 'identity-mismatch'
 }
 
+/** One process's start-time-only exit proof, shared by chats asking within 2 s. */
+const PROCESS_PROOF_FRESH_MS = 2_000
+const processProofs = new Map<string, { at: number; gone: Promise<boolean> }>()
+
+export function processProvenGone(
+  key: string,
+  identity: AgentSessionProcessIdentity
+): Promise<boolean> {
+  if (identity.processStartTimeMs === null) {
+    return provenGone(identity, false)
+  }
+  const now = Date.now()
+  const cached = processProofs.get(key)
+  if (cached && now - cached.at < PROCESS_PROOF_FRESH_MS) {
+    return cached.gone
+  }
+  const gone = provenGone(identity, false)
+  processProofs.forEach(
+    (old, k) => now - old.at >= PROCESS_PROOF_FRESH_MS && processProofs.delete(k)
+  )
+  processProofs.set(key, { at: now, gone })
+  return gone
+}
+
 /**
  * Agents outliving a dead daemon are probed four at a time in arrival order, at most one probe per
  * agent. At most 256 wait in the queue; past that a probe waits in the overflow, which moves into

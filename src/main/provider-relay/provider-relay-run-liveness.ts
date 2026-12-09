@@ -31,7 +31,7 @@ import {
 } from './provider-relay-shared-agents'
 import { providerRelayRoute } from './provider-relay-route'
 import { watchProviderRelayClient } from './provider-relay-instance-signals'
-import { agentProvenGone, provenGone } from './provider-relay-exit-probes'
+import { agentProvenGone, processProvenGone } from './provider-relay-exit-probes'
 import { settleEndedProviderRelayTree } from './provider-relay-ended-tree-proof'
 import { currentPlacement } from './provider-relay-placed-records'
 import { noteKeptProviderRelayUnderNewerOrca } from './provider-relay-kept-rebind'
@@ -272,24 +272,6 @@ async function instanceClient(
   return waiting.find(named) ?? null
 }
 
-/** One process's start-time-only exit proof, shared by chats asking within 2 s. */
-const PROCESS_PROOF_FRESH_MS = 2_000
-const processProofs = new Map<string, { at: number; gone: Promise<boolean> }>()
-
-function processProvenGone(key: string, identity: AgentSessionProcessIdentity): Promise<boolean> {
-  const now = Date.now()
-  const cached = processProofs.get(key)
-  if (cached && now - cached.at < PROCESS_PROOF_FRESH_MS) {
-    return cached.gone
-  }
-  const gone = provenGone(identity, false)
-  processProofs.forEach(
-    (old, k) => now - old.at >= PROCESS_PROOF_FRESH_MS && processProofs.delete(k)
-  )
-  processProofs.set(key, { at: now, gone })
-  return gone
-}
-
 async function processesProvenGone(
   record: Pick<ProviderRelayRunRecord, 'lease' | 'ownerObservation'>,
   asker: Parameters<typeof agentProvenGone>[0],
@@ -315,9 +297,13 @@ async function processesProvenGone(
   }
   // Never probe spawnToken on a shared server: its env does not hold each chat's token.
   const gone = placement.workload
-    ? await processProvenGone(
-        `server:${agent.hostId}:${agent.pid}:${agent.processStartTimeMs ?? ''}`,
-        agent
+    ? await withTimeout(
+        processProvenGone(
+          `server:${agent.hostId}:${agent.pid}:${agent.processStartTimeMs ?? ''}`,
+          agent
+        ),
+        deadlineMs,
+        false
       )
     : await agentProvenGone(asker, agent, deadlineMs)
   return gone ? (daemonGone ? 'daemon-and-agent-gone' : 'agent-gone') : 'unproven'
