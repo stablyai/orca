@@ -186,8 +186,9 @@ export class StructuredAgentSessionUsageLimitContinue {
 
   /** See usageLimitCutDisposition; the cut read as the journal stands now. */
   disposition = async (id: string, turnItemId: string): Promise<UsageLimitCutDisposition> => {
+    const raw = await this.cold.read(id, true)
     const record = this.deps.host.store.getRecord(id)
-    const active = activeUsageLimitCut(record, await this.cold.read(id, true))
+    const active = activeUsageLimitCut(record, raw)
     const cut = active && !active.signedOut ? active : null
     const attempt = this.attempts.get(id)
     return usageLimitCutDisposition({
