@@ -163,8 +163,9 @@ function ownerExited(owner: AccessOwner, path: string): boolean {
   ) {
     return false
   }
+  // EPERM is a live process this one may not signal; its start time can still prove PID reuse.
   const signal = inspectProcessSignal(owner.pid)
-  if (signal !== 'occupied') {
+  if (signal !== 'occupied' && signal !== 'permission_denied') {
     return signal === 'missing'
   }
   const recordedStart = owner.processStartIdentity

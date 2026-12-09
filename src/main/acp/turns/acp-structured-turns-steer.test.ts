@@ -317,21 +317,17 @@ describe('AcpStructuredTurns concurrent prompt steering', () => {
     expect(pendingM2()).toBe(false)
   })
 
-  it('caps concurrent wire prompts at two across a burst of three sends and preserves order', async () => {
+  it('sends a burst of three at once, in order, and answers the later two in one turn', async () => {
     const h = await createHarness({ promptSteers: true })
     h.send('m1', 'first')
     h.send('m2', 'second')
     h.send('m3', 'third')
     await tick()
 
-    expect(h.prompts.map(promptText)).toEqual(['first', 'second'])
-    expect(h.cancels).toHaveLength(0)
-
-    h.agent.reply(h.prompts[0], { stopReason: 'end_turn' })
-    await startNextReply(h.agent)
     expect(h.prompts.map(promptText)).toEqual(['first', 'second', 'third'])
     expect(h.cancels).toHaveLength(0)
 
+    h.agent.reply(h.prompts[0], { stopReason: 'end_turn' })
     h.agent.reply(h.prompts[1], { stopReason: 'end_turn' })
     await startNextReply(h.agent)
     h.agent.reply(h.prompts[2], { stopReason: 'end_turn' })
@@ -340,12 +336,12 @@ describe('AcpStructuredTurns concurrent prompt steering', () => {
     const completedTurns = endedTurnRows(h.steps)
       .filter((row) => row.write.state === 'completed')
       .map((row) => row.turnId)
-    expect(completedTurns).toEqual(['prompt:m1', 'prompt:m2', 'prompt:m3'])
+    expect(completedTurns).toEqual(['prompt:m1', 'prompt:m2'])
     expect(h.cancels).toHaveLength(0)
     expect(h.turns.running).toBe(false)
   })
 
-  it('withdraws unstarted steers on Stop while carrying Stop across an already-sent steer', async () => {
+  it('carries Stop across steers already sent', async () => {
     const h = await createHarness({ promptSteers: true })
     h.send('m1', 'first')
     await tick()
@@ -360,7 +356,7 @@ describe('AcpStructuredTurns concurrent prompt steering', () => {
       }
     })
     h.send('m2', 'already on wire')
-    h.send('m3', 'still queued')
+    h.send('m3', 'also on wire')
     await tick()
 
     let idle = false
@@ -368,17 +364,15 @@ describe('AcpStructuredTurns concurrent prompt steering', () => {
       idle = true
     })
 
-    expect(h.turns.stop(5_000)).toBe(true)
+    // Both are on the wire, so Stop has nothing queued to withdraw.
+    expect(h.turns.stop(5_000)).toBe(false)
     await h.child.cancel()
     await tick()
 
-    expect(h.settlements).toContainEqual(
-      expect.objectContaining({ clientMessageId: 'm3', state: 'rejected' })
-    )
-    expect(h.settlements.some((s) => s.clientMessageId === 'm2')).toBe(false)
+    expect(h.settlements.some((s) => s.clientMessageId !== 'm1')).toBe(false)
     expect(idle).toBe(false)
 
-    // Prompt 1 yields before observing cancel; Stop stays active and re-issues cancel for prompt 2.
+    // Prompt 1 yields before observing cancel; Stop stays active and re-issues cancel once.
     h.agent.reply(h.prompts[0], { stopReason: 'end_turn' })
     await tick()
 
@@ -387,23 +381,24 @@ describe('AcpStructuredTurns concurrent prompt steering', () => {
     expect(idle).toBe(false)
     expect(h.cancels).toHaveLength(2)
 
-    h.agent.reply(h.prompts[1], { stopReason: 'cancelled' })
+    h.agent.reply(h.prompts[2], { stopReason: 'cancelled' })
     await waitIdle
     await tick()
 
+    expect(h.cancels).toHaveLength(2)
     expect(h.turns.stopped).toBe(false)
     expect(h.turns.running).toBe(false)
     // Cancelled turns must not background interrupted tool calls.
     expect(backgroundTaskBlocks(h.steps)).toEqual([])
   })
 
-  it('rejects a pre-open steer refusal without disrupting the active prompt and advances the next steer', async () => {
+  it('rejects a pre-open steer refusal without disrupting the active prompt or the next steer', async () => {
     const h = await createHarness({ promptSteers: true })
     h.send('m1', 'first')
     h.send('m2', 'bad steer')
     h.send('m3', 'good steer')
     await tick()
-    expect(h.prompts).toHaveLength(2)
+    expect(h.prompts).toHaveLength(3)
 
     h.agent.fail(h.prompts[1], -32602, 'Invalid prompt')
     await tick()
@@ -481,11 +476,11 @@ describe('AcpStructuredTurns concurrent prompt steering', () => {
     expect(h.turns.running).toBe(false)
   })
 
-  it('settles an in-flight steer as unknown and queued steers as rejected on teardown', async () => {
+  it('settles in-flight steers as unknown on teardown', async () => {
     const h = await createHarness({ promptSteers: true })
     h.send('m1', 'first')
     h.send('m2', 'in flight')
-    h.send('m3', 'queued')
+    h.send('m3', 'also in flight')
     await tick()
 
     h.turns.end('connection lost')
@@ -495,9 +490,11 @@ describe('AcpStructuredTurns concurrent prompt steering', () => {
       state: 'unknown',
       reason: 'connection lost'
     })
-    expect(h.settlements).toContainEqual(
-      expect.objectContaining({ clientMessageId: 'm3', state: 'rejected' })
-    )
+    expect(h.settlements).toContainEqual({
+      clientMessageId: 'm3',
+      state: 'unknown',
+      reason: 'connection lost'
+    })
     expect(h.turns.running).toBe(false)
   })
 

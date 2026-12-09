@@ -1,36 +1,19 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AgentPaneChange } from '../agent-hooks/observations/agent-transition-detector'
 import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
-import {
-  AGENT_JOURNAL_THREAD_SCOPE,
-  type AgentJournalItemBody,
-  type AgentJournalMessageItem,
-  type AgentJournalRenderItem
+import type {
+  AgentJournalMessageItem,
+  AgentJournalRenderItem
 } from '../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalItemIdentity } from '../../shared/agent-session/journal/agent-session-journal-identity'
 import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { ORCA_CLI_SHELL_LAUNCHER } from '../../shared/cli/orca-cli-display-command'
 import { createClaudeJournalTranslator } from '../claude/structured/journal/claude-structured-journal-translation'
 import { claudeTurnLifecycleIdentity } from '../claude/structured/turns/claude-turn-lifecycle-item'
 import type { ClaudeJournalSnapshot } from '../claude/subagents/claude-subagent-journaled-identities'
-import { ensureAgentSessionAttachmentClaimTables } from '../native-chat/agent-session-attachments/agent-session-attachment-claims'
-import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/journal-domain-schema'
-import { applyJournalDomainSubmission } from '../native-chat/agent-session-journal/journal-domain-submission-admission'
-import { runJournalSqlCommand } from '../native-chat/agent-session-journal/journal-sql-command-dispatch'
-import { readJournalSqlPoint } from '../native-chat/agent-session-journal/journal-sql-point-read'
-import { journalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
-import type { JournalItemAppendOptions } from '../native-chat/agent-session-journal/journal-store-contracts'
-import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
-import Database from '../sqlite/sync-database'
-import { ORCA_CLI_SHELL_LAUNCHER } from '../../shared/cli/orca-cli-display-command'
 import { connectorPostAttempts } from './connector-post-attempts'
 import { chatPaneKey, type ConversationChat } from './external-conversation-chat'
 import { DeliveryReceipts } from './external-conversation-delivery-receipts'
@@ -38,89 +21,28 @@ import type { ConversationEvent } from './external-conversation-events'
 import type { ExternalConversationHost } from './external-conversation-host'
 import type { ExternalConversationLinkStore } from './external-conversation-links'
 import { ExternalConversationSeam } from './external-conversation-seam'
+import {
+  CLAUDE_SESSION,
+  FOLDER_ID,
+  NOW,
+  OTHER_THREAD,
+  THREAD,
+  WORKTREE_ID,
+  assistantTextFrame,
+  bgBashFrame,
+  createFollowupJournalDb,
+  localOpenerBody,
+  posted,
+  resultFrame,
+  slackOpenerBody,
+  taskNotificationFrame,
+  taskStartedFrame,
+  taskUpdatedFrame
+} from './claude-background-task-followup-journal.test-fixture'
 
 type TurnCompletionEmit = Parameters<ConversationChat['subscribeTurnCompletions']>[0]['emit']
 
-const FOLDER_ID = 'example-bg-workspace'
-const WORKTREE_ID = folderWorkspaceKey(FOLDER_ID)
-const CLAUDE_SESSION = 'claude-session-example-1'
-const THREAD = {
-  source: 'slack' as const,
-  externalId: 'T0EXAMPLE:C0EXAMPLE:1700000100.000100:U0EXAMPLE'
-}
-const OTHER_THREAD = {
-  source: 'slack' as const,
-  externalId: 'T0EXAMPLE:C0EXAMPLE:1700000100.000999:U0EXAMPLE'
-}
-const NOW = 1_700_000_200_000
-const posted = (message: string) => [{ origin: 'delivery', externalId: THREAD.externalId, message }]
 const flushMicrotasks = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
-
-const slackOpenerBody = (deliveryId: string, text: string): AgentJournalMessageItem => ({
-  kind: 'message',
-  role: 'user',
-  origin: 'connector',
-  connectorConversation: THREAD,
-  connectorDelivery: { account: 'acct-example', conversation: THREAD, deliveryId },
-  blocks: [{ type: 'text', text }]
-})
-const localOpenerBody = (text: string): AgentJournalMessageItem => ({
-  kind: 'message',
-  role: 'user',
-  blocks: [{ type: 'text', text }]
-})
-const assistantTextFrame = (uuid: string, text: string) => ({
-  type: 'assistant',
-  uuid,
-  message: { role: 'assistant', content: [{ type: 'text', text }] }
-})
-const bgBashFrame = (uuid: string, toolUseId: string, command = 'pnpm test') => ({
-  type: 'assistant',
-  uuid,
-  message: {
-    role: 'assistant',
-    content: [
-      { type: 'tool_use', id: toolUseId, name: 'Bash', input: { command, run_in_background: true } }
-    ]
-  }
-})
-const taskStartedFrame = (taskId: string, toolUseId: string) => ({
-  type: 'system',
-  subtype: 'task_started',
-  task_id: taskId,
-  tool_use_id: toolUseId,
-  task_type: 'local_bash',
-  is_backgrounded: true,
-  description: 'Background command',
-  uuid: `started-${taskId}`
-})
-const taskUpdatedFrame = (uuid: string, taskId: string, endTime: number) => ({
-  type: 'system',
-  subtype: 'task_updated',
-  task_id: taskId,
-  patch: { status: 'completed', end_time: endTime },
-  uuid
-})
-const taskNotificationFrame = (
-  uuid: string,
-  taskId: string,
-  toolUseId?: string,
-  summary = 'Task done'
-) => ({
-  type: 'system',
-  subtype: 'task_notification',
-  task_id: taskId,
-  ...(toolUseId ? { tool_use_id: toolUseId } : {}),
-  status: 'completed',
-  summary,
-  uuid
-})
-const resultFrame = (uuid: string, result: string) => ({
-  type: 'result',
-  subtype: 'success',
-  uuid,
-  result
-})
 
 const cleanups: (() => void)[] = []
 afterEach(() => {
@@ -135,86 +57,12 @@ async function createRealHarness(options?: { botKind?: 'bot' | 'bot-chat' }) {
   nextSessionCounter += 1
   const sessionId = testOrcaSessionId(String(nextSessionCounter).padStart(8, '0'))
   const paneKey = chatPaneKey(sessionId)
-  const dir = mkdtempSync(join(tmpdir(), 'claude-bg-followup-'))
-  const db = new Database(join(dir, 'journal.sqlite'))
-  const orchDb = new OrchestrationDb(join(dir, 'orch.sqlite'))
-  migrateJournalDomainSchema(db)
-  ensureAgentSessionAttachmentClaimTables(db)
-  const epoch = 'e1'
-  const target = { sessionId, epoch, ownerToken: 'owner-1' }
-  const identity = {
-    sessionId,
-    workspaceId: WORKTREE_ID,
-    hostId: LOCAL_EXECUTION_HOST_ID,
-    agent: 'claude' as const,
-    providerHandle: null
-  }
-  db.prepare(
-    `INSERT INTO journal_chat_state(workspace_id,session_id,epoch,last_sequence,highest_fence) VALUES(?,?,?,0,1)`
-  ).run(WORKTREE_ID, sessionId, epoch)
-
-  const reads = journalSqlReads({ point: async (req) => readJournalSqlPoint(db, req) }, sessionId)
-  let closed = false
-  let pendingWrites: Promise<unknown> = Promise.resolve()
-
-  const runTx = <T>(fn: () => T): T => {
-    db.exec('BEGIN IMMEDIATE')
-    try {
-      const value = fn()
-      db.exec('COMMIT')
-      return value
-    } catch (error) {
-      if (db.isTransaction) {
-        db.exec('ROLLBACK')
-      }
-      throw error
-    }
-  }
-  const writeItem = (
-    itemIdentity: AgentJournalItemIdentity,
-    body: AgentJournalItemBody,
-    writeOptions?: Partial<JournalItemAppendOptions>
-  ) => {
-    const at = typeof writeOptions?.observedAt === 'number' ? writeOptions.observedAt : NOW
-    pendingWrites = pendingWrites.then(async () => {
-      if (closed) {
-        return
-      }
-      await runTx(() =>
-        runJournalSqlCommand(
-          db,
-          dir,
-          {
-            target,
-            savedAt: at,
-            operation: {
-              kind: 'item',
-              identity: itemIdentity,
-              body,
-              options: {
-                turnScope: AGENT_JOURNAL_THREAD_SCOPE,
-                ...writeOptions,
-                fence: 1,
-                observedAt: at
-              }
-            }
-          },
-          at
-        )
-      )
-    })
-  }
+  const journalDb = createFollowupJournalDb(sessionId)
 
   let currentRow: AgentStatusIpcPayload | null = null
   let nextWorkersReadHook: (() => void) | null = null
   const paneListeners = new Set<(change: AgentPaneChange) => void>()
   const completionListeners = new Set<TurnCompletionEmit>()
-  const currentContextCursor = () => {
-    const head = db
-      .prepare('SELECT last_sequence FROM journal_chat_state WHERE session_id=? AND epoch=?')
-      .get(sessionId, epoch)
-    return { epoch, sequence: Number(head?.last_sequence ?? 0) }
-  }
 
   let link: ExternalConversationLink = {
     ...THREAD,
@@ -251,7 +99,7 @@ async function createRealHarness(options?: { botKind?: 'bot' | 'bot-chat' }) {
       return () => completionListeners.delete(sub.emit)
     },
     observeJournalPublications: () => () => {},
-    journalReads: async () => reads
+    journalReads: async () => journalDb.reads
   } as unknown as ConversationChat
 
   const host: ExternalConversationHost = {
@@ -277,15 +125,15 @@ async function createRealHarness(options?: { botKind?: 'bot' | 'bot-chat' }) {
   let events: ConversationEvent[] = []
 
   async function bootTranslatorAndSeam() {
-    await pendingWrites
+    await journalDb.flushWrites()
     translator?.dispose()
     release()
     seam?.dispose('connectors_disabled')
     events = []
-    const snapshot: ClaudeJournalSnapshot = await reads.claudeSnapshot()
+    const snapshot: ClaudeJournalSnapshot = await journalDb.reads.claudeSnapshot()
     translator = createClaudeJournalTranslator({
       sink: {
-        appendItem: (id, body, opts) => writeItem(id, body, opts),
+        appendItem: (id, body, opts) => journalDb.writeItem(id, body, opts),
         appendTombstone: () => {},
         publish: () => {},
         journalSnapshot: () => snapshot
@@ -293,7 +141,7 @@ async function createRealHarness(options?: { botKind?: 'bot' | 'bot-chat' }) {
     })
     seam = new ExternalConversationSeam({
       store,
-      receipts: new DeliveryReceipts(() => orchDb),
+      receipts: new DeliveryReceipts(() => journalDb.orchDb),
       onWorkspaceRemoved: () => () => {},
       readHookRow: (key) => (key === paneKey ? currentRow : null),
       onAgentPaneChange: (listener) => {
@@ -312,75 +160,11 @@ async function createRealHarness(options?: { botKind?: 'bot' | 'bot-chat' }) {
 
   await bootTranslatorAndSeam()
   cleanups.push(() => {
-    closed = true
     translator?.dispose()
     release()
     seam?.dispose('connectors_disabled')
-    orchDb.close()
-    db.close()
-    rmSync(dir, { recursive: true, force: true })
+    journalDb.close()
   })
-
-  function admitUserMessage(
-    clientMessageId: string,
-    body: AgentJournalMessageItem,
-    at: number,
-    turnScope?: { kind: 'turn'; turnItemId: string }
-  ) {
-    runTx(() =>
-      applyJournalDomainSubmission(
-        db,
-        dir,
-        target,
-        {
-          kind: 'submission',
-          input: {
-            clientMessageId,
-            body,
-            payloadFingerprint: agentSessionSendBodyFingerprint(sessionId, body),
-            fence: 1,
-            handoverRecorded: true,
-            origin: 'client',
-            source: { kind: 'user' },
-            ...(turnScope ? { turnScope } : {})
-          }
-        },
-        { identity },
-        at
-      )
-    )
-    return agentJournalSubmissionKey(clientMessageId)
-  }
-
-  async function acceptUserDispatch(
-    clientMessageId: string,
-    uuid: string,
-    at: number,
-    answeredInTurn?: { turn: AgentJournalItemIdentity; via: 'start' | 'steer' }
-  ) {
-    await pendingWrites
-    await runTx(() =>
-      runJournalSqlCommand(
-        db,
-        dir,
-        {
-          target,
-          savedAt: at,
-          operation: {
-            kind: 'dispatch',
-            input: {
-              clientMessageId,
-              state: 'accepted',
-              providerIdentity: { provider: 'claude', sessionId: CLAUDE_SESSION, uuid },
-              fence: 1,
-              ...(answeredInTurn ? { answeredInTurn } : {})
-            }
-          }
-        },
-        at
-      )
-    )
-  }
 
   function frame(
     observedAt: number,
@@ -415,14 +199,14 @@ async function createRealHarness(options?: { botKind?: 'bot' | 'bot-chat' }) {
   }
 
   async function notifyWorking(at: number) {
-    await pendingWrites
+    await journalDb.flushWrites()
     pushStatus('working', at)
   }
 
   async function finishTurn(turnId: string, at: number) {
-    await pendingWrites
+    await journalDb.flushWrites()
     pushStatus('done', at)
-    const journalCursor = currentContextCursor()
+    const journalCursor = journalDb.currentContextCursor()
     completionListeners.forEach((emit) =>
       emit({
         type: 'completion',
@@ -446,6 +230,17 @@ async function createRealHarness(options?: { botKind?: 'bot' | 'bot-chat' }) {
     }
   }
 
+  async function readTurnRow(turnId: string): Promise<AgentJournalRenderItem | undefined> {
+    await journalDb.flushWrites()
+    const window = await journalDb.reads.operationWindow({
+      turnIds: [turnId],
+      itemIds: [turnId],
+      anchorsOnly: true,
+      withoutToolOutput: true
+    })
+    return window.snapshot.items.find((item) => readAgentJournalTurn(item.body)?.turnId === turnId)
+  }
+
   async function startBg(
     tag: string,
     opts?: {
@@ -457,8 +252,8 @@ async function createRealHarness(options?: { botKind?: 'bot' | 'bot-chat' }) {
     const userUuid = `u-${tag}`
     const body = opts?.body ?? slackOpenerBody(`del-${tag}`, `Run ${tag}`)
     const tasks = opts?.tasks ?? [{ toolUseId: `toolu_${tag}`, taskId: `bg_${tag}` }]
-    admitUserMessage(clientMessageId, body, NOW)
-    await acceptUserDispatch(clientMessageId, userUuid, NOW + 5)
+    journalDb.admitUserMessage(clientMessageId, body, NOW)
+    await journalDb.acceptUserDispatch(clientMessageId, userUuid, NOW + 5)
     frame(NOW, { type: 'system', subtype: 'init', uuid: `init-${userUuid}` })
     frame(
       NOW + 10,
@@ -480,17 +275,6 @@ async function createRealHarness(options?: { botKind?: 'bot' | 'bot-chat' }) {
     const turnItemId = (await readTurnRow(userUuid))!.itemId
     events = []
     return turnItemId
-  }
-
-  async function readTurnRow(turnId: string): Promise<AgentJournalRenderItem | undefined> {
-    await pendingWrites
-    const window = await reads.operationWindow({
-      turnIds: [turnId],
-      itemIds: [turnId],
-      anchorsOnly: true,
-      withoutToolOutput: true
-    })
-    return window.snapshot.items.find((item) => readAgentJournalTurn(item.body)?.turnId === turnId)
   }
 
   async function runFollowupTurn(input: {
@@ -544,15 +328,13 @@ async function createRealHarness(options?: { botKind?: 'bot' | 'bot-chat' }) {
     return readAgentJournalTurn((await readTurnRow(uuid))?.body)
   }
 
-  function wake(
+  const wake = (
     wakeUuid: string,
     taskId: string,
     toolUseId?: string,
     text?: string,
     at = NOW + 5_000
-  ) {
-    return runFollowupTurn({ wakeUuid, taskId, toolUseId, text, at })
-  }
+  ) => runFollowupTurn({ wakeUuid, taskId, toolUseId, text, at })
 
   return {
     paneKey,
@@ -565,8 +347,9 @@ async function createRealHarness(options?: { botKind?: 'bot' | 'bot-chat' }) {
       nextWorkersReadHook = hook
     },
     frame,
-    admitUserMessage,
-    acceptUserDispatch,
+    admitUserMessage: journalDb.admitUserMessage,
+    acceptUserDispatch: journalDb.acceptUserDispatch,
+    addInterveningTurn: journalDb.addInterveningTurn,
     notifyWorking,
     finishTurn,
     runFollowupTurn,
@@ -846,5 +629,73 @@ describe('Claude background task follow-up routing (PR 1: shared provenance + Sl
     expect(unrelated).not.toBeNull()
     expect(unrelated?.originTurnItemId).toBeUndefined()
     expect(h.postedReplies()).toEqual([])
+  })
+
+  it('12. long gap exceeding the 64 MiB operation-window limit still resolves the origin opener and posts to Slack', async () => {
+    const h = await createRealHarness()
+    const turn1ItemId = await h.startBg('longgap')
+    // 34 * 2 MiB = 68 MiB of un-cuttable assistant message rows in Turn 2 exceeds the 64 MiB
+    // operation-window reply limit, followed by a small Turn 3 so the head window stays small.
+    const twoMiB = 'x'.repeat(2 * 1024 * 1024)
+    await h.addInterveningTurn('heavy-gap', NOW + 1_000, { count: 34, bodyText: twoMiB })
+    await h.addInterveningTurn('tail-gap', NOW + 2_000)
+
+    await h.wake(
+      'wake-longgap-2',
+      'bg_longgap',
+      'toolu_longgap',
+      'Finished after long chat gap.',
+      NOW + 5_000
+    )
+    expect(await h.turnOrigin('wake-longgap-2')).toBe(turn1ItemId)
+    expect(h.postedReplies()).toEqual(posted('Finished after long chat gap.'))
+  })
+
+  it('13. mirrored Orca-started follow-up posts while mirroring is on, stops when mirroring is turned off, and Slack-started follow-up still posts with mirroring off', async () => {
+    const h = await createRealHarness()
+    const openerId = agentJournalSubmissionKey('msg-mirror')
+    h.setLink({
+      mirror: true,
+      mirrorChosen: true,
+      mirrorPosts: { [openerId]: { state: 'posted', at: NOW } }
+    })
+    await h.startBg('mirror', {
+      body: localOpenerBody('Mirrored prompt from Orca'),
+      tasks: [
+        { toolUseId: 'toolu_m_on', taskId: 'bg_m_on', command: 'pnpm test' },
+        { toolUseId: 'toolu_m_off', taskId: 'bg_m_off', command: 'pnpm test' },
+        { toolUseId: 'toolu_m_mid', taskId: 'bg_m_mid', command: 'pnpm test' }
+      ]
+    })
+
+    await h.wake('wake-m-on', 'bg_m_on', 'toolu_m_on', 'Posted while mirror on.', NOW + 4_000)
+    expect(h.postedReplies()).toEqual(posted('Posted while mirror on.'))
+    h.clearEvents()
+
+    // Turning mirroring off mid-follow-up must stop delivery via the live-link check.
+    await h.runFollowupTurn({
+      wakeUuid: 'wake-m-mid',
+      taskId: 'bg_m_mid',
+      toolUseId: 'toolu_m_mid',
+      text: 'Must stay in Orca after mid-turn mirror off.',
+      at: NOW + 5_000,
+      beforeFinish: () => h.onNextWorkersRead(() => h.setLink({ mirror: false }))
+    })
+    expect(h.postedReplies()).toEqual([])
+
+    // Mirroring already off ("Only in Orca"): follow-up must stay in Orca despite historical mirrorPosts.
+    await h.wake('wake-m-off', 'bg_m_off', 'toolu_m_off', 'Must stay in Orca.', NOW + 6_000)
+    expect(h.postedReplies()).toEqual([])
+
+    // A background task opened by a Slack message still replies to Slack even with mirroring off.
+    await h.startBg('slack-with-mirror-off')
+    await h.wake(
+      'wake-slack-mirror-off',
+      'bg_slack-with-mirror-off',
+      'toolu_slack-with-mirror-off',
+      'Slack-originated task still replies.',
+      NOW + 8_000
+    )
+    expect(h.postedReplies()).toEqual(posted('Slack-originated task still replies.'))
   })
 })

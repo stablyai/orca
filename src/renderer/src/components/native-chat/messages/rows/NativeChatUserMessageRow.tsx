@@ -33,6 +33,7 @@ import {
 } from '../../slack-mirror/NativeChatSlackMirrorPost'
 import { slackMirrorPostLine } from '../../../../../../shared/connectors/slack-mirror-post-line'
 import { NativeChatConnectorNoAccessNote } from '../../NativeChatConnectorNoAccessNote'
+import { nativeChatHostDetailText } from '../notices/native-chat-host-detail-text'
 import { NativeChatDetailsDisclosure } from '../diagnostics/NativeChatProviderDetails'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
 import type { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
@@ -264,7 +265,7 @@ export function NativeChatUserMessageRow({
           <NativeChatDetailsDisclosure
             summary={t('components.native-chat.notices.details', 'Details')}
           >
-            {deliveryNotice.detail}
+            {nativeChatHostDetailText(deliveryNotice.detail, t)}
           </NativeChatDetailsDisclosure>
         </div>
       ) : null}

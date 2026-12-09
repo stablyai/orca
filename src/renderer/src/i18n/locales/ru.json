@@ -1771,7 +1771,6 @@
       "title": "Боты",
       "description": "Ваш ИИ-помощник с именем, памятью и автоматизациями.",
       "slackConnected": "Подключено",
-      "permissionSameAsChats": "Как в чатах",
       "enable": "Включить ботов",
       "enableDescription": "Показывает ботов на этом компьютере, включая ботов на ваших серверах, и позволяет ботам этого компьютера принимать сообщения и запускать автоматизации. Если выключить, они скроются; их папки, память и чаты останутся на месте.",
       "slackStatus": {
@@ -22512,6 +22511,10 @@
         "codexManagedNotSignedIn": "Вход в эту учётную запись Codex не выполнен. Войдите снова в настройках учётных записей Codex.",
         "antigravityNotSignedIn": "Вход в Antigravity не выполнен. Выполните вход в разделе «Настройки → Учётные записи → Antigravity». Затем отправьте сообщение снова.",
         "antigravitySystemNotSignedIn": "Вход в Antigravity не выполнен. Выполните `agy` на компьютере с этим чатом, затем отправьте сообщение снова.",
+        "antigravityAccountTypeUnsupported": "Antigravity не поддерживает выбранный тип учётной записи. Обновите Antigravity или измените тип учётной записи в разделе «Настройки».",
+        "antigravityCloudProjectMissing": "Для Google Agent Platform нужен проект Google Cloud. Выполните `gcloud config set project <id>` или укажите проект в разделе «Настройки».",
+        "antigravityApiKeyUnreadable": "Не удалось прочитать на этом компьютере ключ API Gemini, сохранённый для Antigravity. Сохраните его снова в разделе «Настройки → Учётные записи → Antigravity».",
+        "antigravityApiKeyMissing": "Для Antigravity не сохранён ключ API Gemini, и переменная GEMINI_API_KEY не задана. Добавьте ключ в разделе «Настройки → Учётные записи → Antigravity».",
         "cliMissing": "{{agent}} не найден на компьютере с этим чатом. Установите его или проверьте поле «Команда» в разделе «Настройки → Агенты».",
         "cliMissingInWslDistro": "{{agent}} не установлен в дистрибутиве WSL {{distro}}. Установите его внутри {{distro}} или проверьте поле «Команда» в разделе «Настройки → Агенты».",
         "signInFirst": "Сначала выполните вход.",

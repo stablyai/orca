@@ -1,49 +1,72 @@
-import { runProcessSync } from '@orca/process-host'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { acquireProfileStateMaintenance } from './profile-state-access'
+import { profileStateAccessPidNamespace } from './profile-state-access-owner'
 
-vi.mock(import('node:os'), async (importOriginal) => ({
-  ...(await importOriginal()),
-  hostname: () => 'Orca-Desktop'
+const identity = vi.hoisted(() => ({ process: vi.fn<(pid: number) => string | null>() }))
+vi.mock('./profile-state-access-identity', () => ({
+  profileStateAccessBootIdentity: () => 'boot-a',
+  profileStateAccessMachineIdentity: () => 'machine-a',
+  profileStateAccessProcessIdentity: identity.process,
+  profileStateAccessWrittenThisBoot: () => true
 }))
 
-it('reclaims an exited Windows profile owner across hostname casing differences and keeps a live one', () => {
-  const child = runProcessSync({
-    program: process.execPath,
-    args: ['-p', 'process.pid']
+const OWNER_PID = 424_242
+const RECORDED_START = 'linux-start-ticks:1800000000000'
+
+let root: string
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'profile-state-access-'))
+  vi.spyOn(process, 'kill').mockImplementation(() => {
+    throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' })
   })
-  expect(child.code).toBe(0)
-  const exitedPid = Number(child.stdout.trim())
-  expect(exitedPid).toBeGreaterThan(0)
-  expect(() => process.kill(exitedPid, 0)).toThrow(expect.objectContaining({ code: 'ESRCH' }))
-
-  const root = mkdtempSync(join(tmpdir(), 'orca-profile-owner-'))
-  const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-  const writeOwner = (pid: number): string => {
-    const token = randomUUID()
-    const dir = join(root, '.profile-state-access', 'participants', token)
-    mkdirSync(dir, { recursive: true })
-    const entry = join(dir, `${token}.owner`)
-    writeFileSync(
-      entry,
-      JSON.stringify({ token, pid, host: 'ORCA-DESKTOP', platform: 'win32', pidNamespace: null })
-    )
-    return entry
-  }
-  try {
-    const stale = writeOwner(exitedPid)
-    acquireProfileStateMaintenance(root).release()
-    expect(existsSync(stale)).toBe(false)
-
-    const live = writeOwner(process.pid)
-    expect(() => acquireProfileStateMaintenance(root)).toThrow('Profile state is in use')
-    expect(existsSync(live)).toBe(true)
-  } finally {
-    platform.mockRestore()
-    rmSync(root, { recursive: true, force: true })
-  }
 })
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  rmSync(root, { recursive: true, force: true })
+})
+
+function writeParticipant(): string {
+  const token = randomUUID()
+  const directory = join(root, '.profile-state-access', 'participants', token)
+  mkdirSync(directory, { recursive: true })
+  const path = join(directory, `${token}.owner`)
+  writeFileSync(
+    path,
+    JSON.stringify({
+      token,
+      pid: OWNER_PID,
+      host: hostname(),
+      platform: process.platform,
+      pidNamespace: profileStateAccessPidNamespace(),
+      bootIdentity: 'boot-a',
+      machineIdentity: 'machine-a',
+      processStartIdentity: RECORDED_START
+    })
+  )
+  return path
+}
+
+// #61561: a stale owner's PID reused by another account's process answers EPERM, not ESRCH.
+it.each([
+  { actualStart: 'linux-start-ticks:1800000900000', reclaimed: true },
+  { actualStart: RECORDED_START, reclaimed: false }
+])(
+  'EPERM owner whose process start is $actualStart: reclaimed=$reclaimed',
+  ({ actualStart, reclaimed }) => {
+    const path = writeParticipant()
+    identity.process.mockImplementation((pid) => (pid === OWNER_PID ? actualStart : RECORDED_START))
+    const acquire = (): void => acquireProfileStateMaintenance(root).release()
+    if (reclaimed) {
+      acquire()
+    } else {
+      expect(acquire).toThrow('Profile state is in use or its owner is unverifiable')
+    }
+    expect(existsSync(path)).toBe(!reclaimed)
+  }
+)
