@@ -2,9 +2,9 @@ import { lstat } from 'node:fs/promises'
 import path from 'node:path'
 import { fsErrorCode } from './git-checkpoint-attributes-guard'
 import {
-  type AncestorKind,
-  findBlockingAncestor,
-  linkedBlockingAncestorRefusal
+  type BlockingAncestor,
+  createBlockingAncestorFinder,
+  refuseIgnoredBlockingAncestors
 } from './git-checkpoint-blocking-ancestor'
 import {
   checkpointWslDistro,
@@ -72,9 +72,13 @@ export async function preflightRestoreTargets(input: {
 }): Promise<Map<string, ApprovedDirectorySnapshot>> {
   const approvedDirs = new Map<string, ApprovedDirectorySnapshot>()
   const collidingDirs: CollidingDirectory[] = []
-  const blockingFiles = new Set<string>()
+  const blockingFiles = new Map<string, BlockingAncestor>()
   const seen = new Set<string>()
-  const ancestorKinds = new Map<string, AncestorKind>()
+  const findBlockingAncestor = createBlockingAncestorFinder(
+    input.topLevel,
+    input.wslDistro,
+    process.platform === 'win32' && !input.wslDistro
+  )
   for (const relPath of input.relPaths) {
     if (seen.has(relPath)) {
       continue
@@ -91,15 +95,9 @@ export async function preflightRestoreTargets(input: {
       const code = fsErrorCode(error)
       // Windows lstat reports a path under a file as ENOENT, never ENOTDIR.
       if (code === 'ENOTDIR' || (code === 'ENOENT' && process.platform === 'win32')) {
-        const blocking = await findBlockingAncestor(
-          input.topLevel,
-          relPath,
-          input.wslDistro,
-          process.platform === 'win32' && !input.wslDistro,
-          ancestorKinds
-        )
+        const blocking = await findBlockingAncestor(relPath)
         if (blocking) {
-          blockingFiles.add(blocking)
+          blockingFiles.set(blocking.path, blocking)
         }
       }
       continue
@@ -148,30 +146,8 @@ export async function preflightRestoreTargets(input: {
       syncLiveAttributes: input.syncLiveAttributes
     })
   if (blockingFiles.size > 0) {
-    const ancestors = [...blockingFiles]
-    const stdin = `${ancestors.join('\0')}\0`
-    const ignoredAnc = await runCheckpointGit(
-      topTarget,
-      ['check-ignore', '--no-index', '-z', '--stdin'],
-      {
-        stdin,
-        allowNonZeroExit: true,
-        maxBuffer: Math.max(Buffer.byteLength(stdin) + 1024, 65_536)
-      }
-    )
-    if (ignoredAnc.exitCode > 1) {
-      throw new Error(
-        linkedBlockingAncestorRefusal(ancestors, ancestorKinds) ??
-          (ignoredAnc.stderr.trim() || 'Could not inspect blocking ancestor files before restore.')
-      )
-    }
-    const firstIgnoredAnc = ignoredAnc.stdout.split('\0').find((entry) => entry.length > 0)
-    if (firstIgnoredAnc) {
-      throw new Error(
-        `Cannot restore checkpoint: ignored file "${firstIgnoredAnc}" blocks a checkpoint directory and would be permanently deleted.`
-      )
-    }
-    if (input.lfsFilters.length > 0) {
+    const ancestors = await refuseIgnoredBlockingAncestors(topTarget, [...blockingFiles.values()])
+    if (input.lfsFilters.length > 0 && ancestors.length > 0) {
       const firstLfsAnc = [...(await checkLfs(ancestors))][0]
       if (firstLfsAnc) {
         throw new Error(
