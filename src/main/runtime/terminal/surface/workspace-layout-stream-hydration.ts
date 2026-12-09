@@ -190,6 +190,36 @@ export function createStreamFailureLogger(): (what: string, error: unknown) => v
   }
 }
 
+export type LayoutReplyFrameSeqCandidate = {
+  readonly frameSeq?: unknown
+}
+
+const upstreamReplyFrameSeqs = new WeakMap<LayoutReplyFrameSeqCandidate, number>()
+
+/** Mark a paired-server layout.apply reply so desktop main's replyAfterCommit preserves its upstream server frameSeq (M1) without affecting nested local answerLayoutWrite replies. */
+export function tagUpstreamReplyFrameSeq<T extends { frameSeq?: number }>(reply: T): T {
+  if (
+    ORCA_LAYOUT_OWNER_IS_MAIN &&
+    typeof reply.frameSeq === 'number' &&
+    Number.isFinite(reply.frameSeq)
+  ) {
+    upstreamReplyFrameSeqs.set(reply, reply.frameSeq)
+  }
+  return reply
+}
+
+export function resolveReplyFrameSeq(
+  result: LayoutReplyFrameSeqCandidate,
+  windowSeq: number | undefined,
+  fallbackSeq: number
+): number {
+  const upstreamSeq = ORCA_LAYOUT_OWNER_IS_MAIN ? upstreamReplyFrameSeqs.get(result) : undefined
+  if (upstreamSeq !== undefined) {
+    return upstreamSeq
+  }
+  return windowSeq ?? fallbackSeq
+}
+
 export class LayoutStoreWatcher {
   private stopWatching: (() => void) | null = null
   hasStateWatcher = false

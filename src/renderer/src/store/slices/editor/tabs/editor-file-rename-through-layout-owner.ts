@@ -5,6 +5,7 @@ import {
   runtimeEnvironmentIdUnlessTwin
 } from '@/lib/workspace/ownership/resolve-owner'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
+import { isRemoteClientLayoutWorkspace } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import {
   expectContentRekey,
   framesShowTabRekeys,
@@ -103,17 +104,26 @@ export function renameEditorFilesThroughLayoutOwner(
     }
   }
   const mains: RenamePart[] = []
+  const remoteByEnv = new Map<string, RenamePart[]>()
   const send = (parts: readonly RenamePart[]) =>
     sendRenames(set, get, state, parts, rekeyHere, (own) => renamesOf(own, before, after))
   for (const [worktreeId, own] of byWorktree) {
-    if (runtimeEnvironmentIdUnlessTwin(state, worktreeId)) {
-      set(rekeyHere(own)(get()))
+    const envId = runtimeEnvironmentIdUnlessTwin(state, worktreeId)
+    if (envId) {
+      if (isRemoteClientLayoutWorkspace(envId, worktreeId)) {
+        remoteByEnv.set(envId, [...(remoteByEnv.get(envId) ?? []), { worktreeId, own }])
+      } else {
+        set(rekeyHere(own)(get()))
+      }
     } else if (isTwinWorkspace(state, worktreeId)) {
       // Why alone: main's host_not_owned for a twin would refuse every workspace sent with it.
       send([{ worktreeId, own }])
     } else {
       mains.push({ worktreeId, own })
     }
+  }
+  for (const parts of remoteByEnv.values()) {
+    send(parts)
   }
   if (mains.length > 0) {
     send(mains)

@@ -17,13 +17,15 @@ import type { WorkspaceTabOverviewEntry } from '../window-ownership/window-hidde
 import { createStreamFailureLogger } from '../terminal/surface/workspace-layout-stream-hydration'
 import type { RemoteServerLayoutCache } from './remote-server-layout-cache'
 import {
+  applyRemoteDirectCommand,
   applyRemoteOwnershipCommand,
   buildRemoteWorkspaceTabOverview,
   environmentIdOfHost,
   environmentIdOfWorkspace,
   hasRemoteClientCapability,
   remoteTabLabel,
-  statusIdentityOf
+  statusIdentityOf,
+  translateOwnershipCommandForServer
 } from './remote-server-layout-ownership-port'
 import type {
   RemoteServerLayoutTransport,
@@ -178,6 +180,25 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
       return { ok: false, code: 'workspace_not_found' }
     }
     return applyRemoteOwnershipCommand(session, this.transport, ws, command, commit)
+  }
+
+  /** Forward an ownership-validated group command that did not require a cross-owner transfer. */
+  applyDirect(
+    ws: WorkspaceIdentity,
+    command: GroupLayoutCommand
+  ): Promise<LayoutApplyReply> | null {
+    const envId = environmentIdOfWorkspace(ws)
+    if (!envId || !this.pureClientEnvs.has(envId)) {
+      return null
+    }
+    const session = this.sessions.get(envId)
+    if (!session || !this.transport) {
+      return Promise.resolve({ ok: false, code: 'workspace_not_found' })
+    }
+    const serverCommand = translateOwnershipCommandForServer(session.cache, command)
+    return serverCommand
+      ? applyRemoteDirectCommand(session, this.transport, ws, serverCommand)
+      : Promise.resolve({ ok: false, code: 'workspace_not_found' })
   }
 
   forgetEnvironment(environmentId: string): void {

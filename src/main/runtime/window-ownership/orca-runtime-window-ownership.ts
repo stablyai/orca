@@ -209,7 +209,28 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   ): Promise<LayoutApplyReply> {
     return (
       this.splitWorkspaces.route(command, run) ??
+      this.applyPureClientRemoteCommand(command) ??
       this.applyRoutedLayoutCommand(command, this.splitWorkspaces.withOwnerPlacement(command, run))
+    )
+  }
+
+  // Only S4 window group commands route via desktop main for split pure-client workspaces; other desktop-main
+  // callers (titles, launch tabs, restored placement) stay untouched here until PR 4 freezes runtime:* partitions.
+  private applyPureClientRemoteCommand(
+    command: WindowLayoutCommand
+  ): Promise<LayoutApplyReply> | null {
+    if (
+      !this.remoteServerLayouts ||
+      (command.type !== 'splitGroup' &&
+        command.type !== 'createEmptyGroup' &&
+        command.type !== 'moveTab' &&
+        command.type !== 'moveTabs')
+    ) {
+      return null
+    }
+    return this.remoteServerLayouts.applyDirect(
+      this.resolveWorkspaceIdentity(command.workspace),
+      command
     )
   }
 

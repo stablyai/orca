@@ -2,7 +2,10 @@
 
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
-type Waiter = { seq: number; run: () => void }
+type Waiter = { seq: number; run: () => void; timer?: ReturnType<typeof setTimeout> }
+
+/** Bounded wait for remote server stream positions so dropped/mismatched frames never wedge tab holds (M1). */
+export const REMOTE_LAYOUT_FRAME_WAIT_TIMEOUT_MS = 5_000
 
 type StreamPosition = {
   /** Null while no sequenced stream is open: nothing is coming to wait for. */
@@ -40,6 +43,9 @@ function release(entry: StreamPosition, ready: (waiter: Waiter) => boolean): voi
   }
   entry.waiters = entry.waiters.filter((waiter) => !ready(waiter))
   for (const waiter of due) {
+    if (waiter.timer !== undefined) {
+      clearTimeout(waiter.timer)
+    }
     try {
       waiter.run()
     } catch (error) {
@@ -124,11 +130,14 @@ export function endLayoutFramePositions(key: string = LOCAL_LAYOUT_STREAM): void
   release(entry, () => true)
 }
 
-/** Run once the named frame arrives, immediately if already read, unpositioned (older host) or no stream is coming. Open streams wait even before first frame, until it or stream end. */
+/** Run once the named frame arrives, immediately if already read, unpositioned (older host) or no stream is coming. Open streams wait even before first frame, until it, stream end, or bounded timeout on remote streams. */
 export function afterLayoutFrame(
   seq: number | undefined,
   run: () => void,
-  key: string = LOCAL_LAYOUT_STREAM
+  key: string = LOCAL_LAYOUT_STREAM,
+  timeoutMs: number | undefined = key === LOCAL_LAYOUT_STREAM
+    ? undefined
+    : REMOTE_LAYOUT_FRAME_WAIT_TIMEOUT_MS
 ): void {
   const entry = streams.get(key)
   if (
@@ -139,10 +148,23 @@ export function afterLayoutFrame(
     run()
     return
   }
-  entry.waiters.push({ seq, run })
+  const waiter: Waiter = { seq, run }
+  if (timeoutMs !== undefined) {
+    waiter.timer = setTimeout(() => {
+      release(entry, (candidate) => candidate === waiter)
+    }, timeoutMs)
+  }
+  entry.waiters.push(waiter)
 }
 
 export function _resetLayoutFramePositionForTests(): void {
+  for (const entry of streams.values()) {
+    for (const waiter of entry.waiters) {
+      if (waiter.timer !== undefined) {
+        clearTimeout(waiter.timer)
+      }
+    }
+  }
   streams.clear()
   frameWatches.clear()
 }

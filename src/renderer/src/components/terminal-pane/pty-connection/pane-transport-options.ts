@@ -117,10 +117,12 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
             !paneMayShowOldTerminal(session, phase === 'bind'),
           ...(ORCA_LAYOUT_OWNER_IS_MAIN
             ? {
-                // The server marked this pane slept: the terminal its wake binds is its own, not a replacement.
-                keepTypeAheadThroughWake: () =>
-                  useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status ===
-                  'sleeping'
+                // The server marked this pane slept/resuming: the terminal its wake binds is its own, not a replacement.
+                keepTypeAheadThroughWake: () => {
+                  const status =
+                    useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status
+                  return status === 'sleeping' || status === 'resuming'
+                }
               }
             : {})
         }

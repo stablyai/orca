@@ -8,6 +8,7 @@ import {
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
 import {
+  LAYOUT_EMPTY_GROUPS_CAPABILITY,
   LAYOUT_INTENTS_RUNTIME_CAPABILITY,
   LAYOUT_REMOTE_CLIENT_CAPABILITY
 } from '../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
@@ -28,6 +29,7 @@ import { resyncMirroredServerWorkspace } from '../../web-session-tabs-sync/frame
 import { diffWindowOwnershipArrivals } from '../frames/workspace-layout-frame-drawn-workspaces'
 import { createServerViewReport, type ServerViewReport } from './server-layout-view-report'
 import type { ServerLayoutFrameTranslator } from './server-layout-frame-ids'
+import type { ServerLayoutApplyRoute } from './server-layout-apply-routes'
 
 export type WantedServerStream = {
   readonly identity: string
@@ -144,6 +146,103 @@ export function syncPureClientMirrorGate(
       !isWorkspaceOwnedByThisWindow(worktreeId, hostId) &&
       !isCurrentTabWindowWorkspace(worktreeId, hostId)
   )
+}
+
+export function createServerLayoutApplyRoute(options: {
+  readonly environmentId: string
+  readonly worktreeId: string
+  readonly translator: Pick<
+    ServerLayoutFrameTranslator,
+    'serverTabId' | 'desktopTabId' | 'serverLayout'
+  >
+  readonly redraw: () => void
+  readonly capabilities: readonly string[]
+  readonly pureClient: boolean
+}): ServerLayoutApplyRoute {
+  const { environmentId, worktreeId, translator, redraw, capabilities, pureClient } = options
+  return {
+    environmentId,
+    serverTabId: (desktopTabId) => translator.serverTabId(worktreeId, desktopTabId),
+    desktopTabId: (serverTabId) => translator.desktopTabId(worktreeId, serverTabId),
+    redraw,
+    holdsEmptyGroups: capabilities.includes(LAYOUT_EMPTY_GROUPS_CAPABILITY),
+    supportsRemoteClient: pureClient,
+    serverLayout: () => translator.serverLayout(worktreeId)
+  }
+}
+
+export type ServerLayoutStreamHandle = {
+  /** Hands the server's workspaces back to the mirror unless a replacement stream takes them. */
+  close: (handBack: boolean) => void
+  /** The workspaces the mirror leaves to this stream now. */
+  gated: () => ReadonlySet<string>
+}
+
+export function createServerStreamReconciler(
+  readStatuses: () => RuntimeStatuses,
+  openStream: (
+    environmentId: string,
+    inherited: ReadonlySet<string>,
+    pureClient: boolean,
+    onRefused: () => void
+  ) => ServerLayoutStreamHandle
+): {
+  reconcile: (
+    environments: readonly PublicKnownRuntimeEnvironment[],
+    statuses: RuntimeStatuses
+  ) => void
+  closeAll: () => void
+} {
+  const open = new Map<string, { identity: string; frames: ServerLayoutStreamHandle }>()
+  const refusedRuntimeByEnv = new Map<string, string>()
+  const runtimeIdOf = (statuses: RuntimeStatuses, environmentId: string): string =>
+    lastVerifiedRuntimeStatus(statuses.get(environmentId))?.runtimeId ?? ''
+  return {
+    reconcile: (environments, statuses) => {
+      const wanted = resolveWantedServerStreams(environments, statuses)
+      const replaced = new Map<string, ReadonlySet<string>>()
+      for (const [environmentId, entry] of open) {
+        const refusedId = refusedRuntimeByEnv.get(environmentId)
+        const currentRuntimeId = runtimeIdOf(statuses, environmentId)
+        // Reopen a refused stream once a new server runtimeId clears main's refusal memory (R2-2).
+        const refusalCleared =
+          refusedId !== undefined && currentRuntimeId !== '' && currentRuntimeId !== refusedId
+        if (refusalCleared || wanted.get(environmentId)?.identity !== entry.identity) {
+          refusedRuntimeByEnv.delete(environmentId)
+          open.delete(environmentId)
+          const replacing = wanted.has(environmentId)
+          entry.frames.close(!replacing)
+          if (replacing) {
+            replaced.set(environmentId, entry.frames.gated())
+          }
+        }
+      }
+      for (const [environmentId, target] of wanted) {
+        if (!open.has(environmentId)) {
+          let entry: { identity: string; frames: ServerLayoutStreamHandle } | null = null
+          const frames = openStream(
+            environmentId,
+            replaced.get(environmentId) ?? new Set(),
+            target.pureClient,
+            () => {
+              if (entry === null || open.get(environmentId) === entry) {
+                refusedRuntimeByEnv.set(environmentId, runtimeIdOf(readStatuses(), environmentId))
+              }
+            }
+          )
+          entry = { identity: target.identity, frames }
+          open.set(environmentId, entry)
+        }
+      }
+    },
+    closeAll: () => {
+      for (const { frames } of open.values()) {
+        frames.close(true)
+      }
+      open.clear()
+      refusedRuntimeByEnv.clear()
+    }
+  }
 }
 
 export function resyncReturnedServerWorkspaces(

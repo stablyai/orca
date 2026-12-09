@@ -5,19 +5,18 @@
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import {
-  LAYOUT_EMPTY_GROUPS_CAPABILITY,
-  LAYOUT_REOPEN_HELD_PANES_CAPABILITY
-} from '../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
+import { LAYOUT_REOPEN_HELD_PANES_CAPABILITY } from '../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
 import { followServerHandles } from './server-handle-wait'
 import { createServerLayoutFrameTranslator } from './server-layout-frame-ids'
 import { routingInputs, sameValues } from './server-layout-frame-routing-inputs'
 import {
   createPairedServerViewReport,
-  resolveWantedServerStreams,
+  createServerLayoutApplyRoute,
+  createServerStreamReconciler,
   resyncReturnedServerWorkspaces,
   syncPureClientMirrorGate,
-  watchPairedServerOwnershipChanges
+  watchPairedServerOwnershipChanges,
+  type ServerLayoutStreamHandle
 } from './server-layout-stream-policy'
 import {
   runtimeStatusSubscriptionsFor,
@@ -48,13 +47,6 @@ type FramesStore = {
   subscribe: (listener: (state: AppState, previous: AppState) => void) => () => void
 }
 
-type ServerFrames = {
-  /** Hands the server's workspaces back to the mirror unless a replacement stream takes them. */
-  close: (handBack: boolean) => void
-  /** The workspaces the mirror leaves to this stream now. */
-  gated: () => ReadonlySet<string>
-}
-
 /** Every workspace this window mirrors from this server, visited or not: its frames are the only source of its tabs. */
 function serverDraws(environmentId: string): (state: AppState) => (key: string) => boolean {
   return (state) => (key) => mirroredRuntimeEnvironmentIdForWorkspace(state, key) === environmentId
@@ -65,8 +57,9 @@ function openServerFrames(
   environmentId: string,
   /** A replaced stream's workspaces: this one hands them back if it never takes them over. */
   inherited: ReadonlySet<string>,
-  pureClient: boolean
-): ServerFrames {
+  pureClient: boolean,
+  onRefused: () => void
+): ServerLayoutStreamHandle {
   const translator = createServerLayoutFrameTranslator(
     environmentId,
     (worktreeId) => (hostTabId, leafId) =>
@@ -207,7 +200,10 @@ function openServerFrames(
     },
     onStatus: (status) => {
       // Pure-client servers never handBack() on transient disconnects; only refusal or downgrade/removal exits.
-      if (status.state === 'refused' || (!pureClient && status.state === 'lost')) {
+      if (status.state === 'refused') {
+        handBack()
+        onRefused()
+      } else if (!pureClient && status.state === 'lost') {
         handBack()
       }
     }
@@ -247,13 +243,14 @@ function openServerFrames(
   // Layout intents for a workspace these frames draw go to this server's main (H5c).
   const stopRoutes = provideServerLayoutApplyRoutes(environmentId, (worktreeId) =>
     live && gated.has(worktreeId)
-      ? {
+      ? createServerLayoutApplyRoute({
           environmentId,
-          serverTabId: (desktopTabId) => translator.serverTabId(worktreeId, desktopTabId),
-          desktopTabId: (serverTabId) => translator.desktopTabId(worktreeId, serverTabId),
+          worktreeId,
+          translator,
           redraw: () => sync.redraw([worktreeId]),
-          holdsEmptyGroups: serverCapabilities().includes(LAYOUT_EMPTY_GROUPS_CAPABILITY)
-        }
+          capabilities: serverCapabilities(),
+          pureClient
+        })
       : null
   )
   releaseShown = sync.release
@@ -286,7 +283,11 @@ function openServerFrames(
 export function installServerLayoutFrames(store: FramesStore): () => void {
   // Before any frame: a held tab the restored session no longer has must not come back.
   pruneDesktopCreatedServerTabs(store.getState())
-  const open = new Map<string, { identity: string; frames: ServerFrames }>()
+  const streams = createServerStreamReconciler(
+    () => runtimeStatusSubscriptionsFor(store).readStatuses(),
+    (environmentId, inherited, pureClient, onRefused) =>
+      openServerFrames(store, environmentId, inherited, pureClient, onRefused)
+  )
   let inputs: unknown[] = []
   const reconcile = (state: AppState, statuses: RuntimeStatuses): void => {
     const next = [state.runtimeEnvironments, statuses]
@@ -294,30 +295,7 @@ export function installServerLayoutFrames(store: FramesStore): () => void {
       return
     }
     inputs = next
-    const wanted = resolveWantedServerStreams(state.runtimeEnvironments, statuses)
-    const replaced = new Map<string, ReadonlySet<string>>()
-    for (const [environmentId, entry] of open) {
-      if (wanted.get(environmentId)?.identity !== entry.identity) {
-        open.delete(environmentId)
-        // A replacement stream's snapshot takes the workspaces over; anything else returns them.
-        const replacing = wanted.has(environmentId)
-        entry.frames.close(!replacing)
-        if (replacing) {
-          replaced.set(environmentId, entry.frames.gated())
-        }
-      }
-    }
-    for (const [environmentId, target] of wanted) {
-      if (!open.has(environmentId)) {
-        const frames = openServerFrames(
-          store,
-          environmentId,
-          replaced.get(environmentId) ?? new Set(),
-          target.pureClient
-        )
-        open.set(environmentId, { identity: target.identity, frames })
-      }
-    }
+    streams.reconcile(state.runtimeEnvironments, statuses)
   }
   reconcile(store.getState(), runtimeStatusSubscriptionsFor(store).readStatuses())
   const stop = subscribeStoreWithStatuses(store, (state, _previous, statuses) =>
@@ -325,10 +303,7 @@ export function installServerLayoutFrames(store: FramesStore): () => void {
   )
   return () => {
     stop()
-    for (const { frames } of open.values()) {
-      frames.close(true)
-    }
-    open.clear()
+    streams.closeAll()
   }
 }
 
