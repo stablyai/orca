@@ -10,7 +10,10 @@ import type { BrowserPageZoomDirection } from '../../../../../shared/browser/sit
 import type { BrowserFindTarget } from '../../../../../shared/browser/guest-lifecycle/browser-find-source'
 import type { BrowserPageTabShortcut } from '../../../../../shared/browser/guest-lifecycle/browser-page-command-target'
 import type { ResolveRenderer } from '../../browser-guest-renderer-target'
-import { matchesGuestTabShortcut } from './browser-guest-tab-shortcut'
+import {
+  matchesGuestTabShortcut,
+  matchesGuestReboundWorktreeChord
+} from './browser-guest-tab-shortcut'
 import { textInputOwnsComposition } from '../../../../../shared/keybindings/text-input-shortcut-policy'
 
 export type ShouldForwardDictationShortcut = () => boolean
@@ -97,13 +100,14 @@ export function forwardGuestShortcutInput(
       forwardsDictation ||
       matchesPlugins ||
       action?.type === 'toggleLeftSidebar' ||
-      // Why: Orca claims a held tab chord on every repeat but acts once, so repeats never reach the page.
+      // Why: Orca claims a held tab or worktree chord on every repeat but acts once, so repeats never reach the page.
       matchesGuestTabShortcut(
         input,
         process.platform,
         keybindings,
         isMobileEmulatorEnabled?.() ?? true
-      )
+      ) ||
+      matchesGuestReboundWorktreeChord(input, process.platform, keybindings)
     ) {
       event.preventDefault()
       return true
@@ -254,9 +258,10 @@ export function forwardGuestShortcutInput(
       process.platform,
       keybindings,
       isMobileEmulatorEnabled?.() ?? true
-    )
+    ) ||
+    matchesGuestReboundWorktreeChord(input, process.platform, keybindings)
   ) {
-    // Why: replay into the renderer's own tab-shortcut handler so a page answers tab chords exactly as the rest of Orca does.
+    // Why: replay into the renderer's own shortcut owners so a page answers these chords exactly as the rest of Orca does.
     const { key, code, alt, meta, control, shift, doubleTapModifier } = input
     const shortcut: BrowserPageTabShortcut = {
       key,

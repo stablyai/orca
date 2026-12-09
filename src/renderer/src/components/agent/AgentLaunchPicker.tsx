@@ -118,7 +118,7 @@ export const AgentLaunchPicker = memo(
     onOpenChange?: (open: boolean) => void
     /** Supplied entries own their catalogs; this says which agent's menu the user is viewing. */
     onCatalogOpen?: (agent: AgentPickerEntry['agent']) => void
-    /** The saved default; with onSetDefault, right-clicking an agent offers "Set as default". */
+    /** The saved default; with onSetDefault, right-clicking the selected field or an agent offers "Set as default". */
     defaultAgent?: AgentPickerEntry['agent'] | 'blank' | null
     onSetDefault?: (agent: AgentPickerEntry['agent'] | 'blank') => void
     /** Settings forms: the picked agent's Permissions and Arguments, as fields under the picker. */
@@ -281,6 +281,8 @@ export const AgentLaunchPicker = memo(
         setOpen(false)
       }
     })
+    const selectedDefaultPreference =
+      triggerLabel !== undefined ? null : (agent ?? (onSelectBlankTerminal ? 'blank' : null))
     return (
       <div className={inline ? 'min-w-0 max-w-full' : 'space-y-2'}>
         <DropdownMenu open={open} onOpenChange={setOpen} modal={!inline}>
@@ -296,6 +298,17 @@ export const AgentLaunchPicker = memo(
             detail={triggerLabel ? triggerDetail : agent ? summary : undefined}
             muted={Boolean(triggerIcon)}
             surface={surfaceAside}
+            isDefault={
+              selectedDefaultPreference !== null && defaultAgent === selectedDefaultPreference
+            }
+            onSetDefault={
+              !disabled &&
+              model.state === 'settled' &&
+              onSetDefault &&
+              selectedDefaultPreference !== null
+                ? () => onSetDefault(selectedDefaultPreference)
+                : undefined
+            }
             onTriggerEnter={onTriggerEnter}
             onTypeahead={(key) => {
               setInitialQuery(key)
@@ -313,7 +326,7 @@ export const AgentLaunchPicker = memo(
             style={
               tabbed && placement
                 ? {
-                    maxHeight: `min(${inline ? '22rem' : `${placement.maxHeight}px`}, var(--radix-dropdown-menu-content-available-height, ${placement.maxHeight}px))`
+                    maxHeight: `min(${inline ? '25.5rem' : `${placement.maxHeight}px`}, var(--radix-dropdown-menu-content-available-height, ${placement.maxHeight}px))`
                   }
                 : undefined
             }

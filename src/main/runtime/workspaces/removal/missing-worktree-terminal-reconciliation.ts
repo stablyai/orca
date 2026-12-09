@@ -20,7 +20,6 @@ function withSharedProcessSnapshot(provider: LocalPtyLifecycleProvider): LocalPt
       }
       if (property !== 'listProcesses') {
         // Bind to the real provider so internal this.listProcesses reads live state, not this sweep's cache.
-        // oxlint-disable-next-line anti-slop/no-reflect-get -- Proxy get trap default forward.
         const member: unknown = Reflect.get(target, property)
         return typeof member === 'function' ? member.bind(target) : member
       }

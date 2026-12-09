@@ -28,6 +28,7 @@ import {
 export const NAME = 'test-skill'
 export const OLD_TEXT = `---\nname: ${NAME}\ndescription: Old\n---\n\nOld body\n`
 export const NEW_TEXT = `---\nname: ${NAME}\ndescription: New\n---\n\nNew body\n`
+export const EDITED_TEXT = `---\nname: ${NAME}\n---\nmine\n`
 const digest = (text: string) => createHash('sha256').update(text).digest('hex')
 export const NEW_SOURCE: BundledSkillSource = {
   name: NAME,

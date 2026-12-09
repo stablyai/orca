@@ -14,6 +14,7 @@ import {
 } from '@/components/bots/composio/BotComposioAppRow'
 import { useWebhooksConnector } from '@/components/bots/webhooks/use-webhooks-connector'
 import { Button } from '@/components/ui/button'
+import { BotDiscordCard } from '@/components/bots/discord/BotDiscordCard'
 import { BotGitHubCard } from '@/components/bots/github/BotGitHubCard'
 import { BotGoogleCard } from '@/components/bots/google/BotGoogleCard'
 import { BotLinearCard } from '@/components/bots/linear/BotLinearCard'
@@ -61,7 +62,7 @@ function BotConnectorEntryCard({
     case 'linear':
       return <BotLinearCard bot={bot} linear={entry.linear} title={title} />
     case 'discord':
-      return null
+      return <BotDiscordCard bot={bot} server={entry.discord} title={title} />
     case 'github':
       return <BotGitHubCard bot={bot} installation={entry.installation} title={title} />
     case 'google':

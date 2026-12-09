@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { DiscordAwait } from '@/lib/bot-discord-state'
+import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-focus'
 import { cn } from '@/lib/class-names'
 import { connectorBrowserChoices, type ConnectorBrowser } from '@/lib/connector-page-browser-policy'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -28,6 +29,15 @@ export type DiscordInstallUiState = {
   joiningGuildId: string | null
 }
 
+export const INITIAL_DISCORD_INSTALL_UI: DiscordInstallUiState = {
+  link: null,
+  minting: false,
+  error: null,
+  waiting: false,
+  joinable: [],
+  joiningGuildId: null
+}
+
 const STEP_STYLE = {
   done: ['bg-muted/40 px-3 py-2.5', 'bg-status-success text-white'],
   active: ['gap-2.5 bg-card px-3.5 py-3', 'bg-primary text-primary-foreground'],
@@ -38,7 +48,6 @@ function StepCard(p: {
   n: 1 | 2
   title: string
   state: keyof typeof STEP_STYLE
-  meta?: string
   children?: React.ReactNode
 }) {
   const [frame, badge] = STEP_STYLE[p.state]
@@ -55,14 +64,17 @@ function StepCard(p: {
           {p.state === 'done' ? <Check className="size-3 stroke-[2.75]" /> : p.n}
         </span>
         <span className="min-w-0 flex-1 text-[13px] font-medium">{p.title}</span>
-        {p.meta && <span className="truncate text-xs text-muted-foreground">{p.meta}</span>}
       </div>
       {p.children}
     </div>
   )
 }
 
-function InviteUrlRow({ authorizeUrl, expiresAt }: ConnectorDiscordInstallResponse) {
+function InviteUrlRow({
+  authorizeUrl,
+  expiresAt,
+  onCopy
+}: ConnectorDiscordInstallResponse & { onCopy?: () => void }) {
   const t = useTranslate()
   const locale = useIntlLocale()
   const time = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(
@@ -73,6 +85,7 @@ function InviteUrlRow({ authorizeUrl, expiresAt }: ConnectorDiscordInstallRespon
       <div className="flex items-center gap-2">
         <span
           title={authorizeUrl}
+          onCopy={onCopy}
           className="flex h-8 min-w-0 flex-1 items-center truncate rounded-md border border-border bg-muted/60 px-2.5 font-mono text-[11.5px] text-muted-foreground"
         >
           {authorizeUrl}
@@ -81,6 +94,7 @@ function InviteUrlRow({ authorizeUrl, expiresAt }: ConnectorDiscordInstallRespon
           <CopyTextButton
             text={authorizeUrl}
             label={t('bots.discord.setup.copyInvite', 'Copy invite link')}
+            onCopied={onCopy}
           />
         </span>
       </div>
@@ -110,10 +124,15 @@ export function DiscordTwoStepView({
   discordAwait: DiscordAwait
   actions: {
     close: () => void
-    back: () => void
     link: (d: ConnectorBrowser) => void
     join: (entry: ConnectorDiscordGuildListEntry) => void
-    invite: (d: ConnectorBrowser) => void
+    beforeInviteOpen: (
+      d: ConnectorBrowser,
+      opening: Promise<boolean>,
+      cancel: () => void
+    ) => { beforeWorkspaceReveal: () => void } | void
+    inviteOpened: (d: ConnectorBrowser) => void
+    copyInvite: () => void
     newLink: () => void
   }
 }) {
@@ -135,16 +154,13 @@ export function DiscordTwoStepView({
             </Button>
           }
         />
-        {ui.link && <InviteUrlRow {...ui.link} />}
+        {ui.link && <InviteUrlRow {...ui.link} onCopy={actions.copyInvite} />}
       </div>
     )
   }
 
-  const errorText = linked
-    ? ui.error
-    : step.error
-      ? botDiscordErrorMessage(step.error, hostName)
-      : null
+  const stepError = step.error ? botDiscordErrorMessage(step.error, hostName) : null
+  const errorText = stepError ?? (linked ? ui.error : null)
   const choices = linked
     ? connectorBrowserChoices('cloud', { hostId: bot.hostId })
     : connectorBrowserChoices('loopback', { hostId: bot.hostId, pairedFallback: true })
@@ -156,7 +172,6 @@ export function DiscordTwoStepView({
           n={1}
           title={t('bots.discord.setup.step1Title', 'Link your Discord account')}
           state={linked ? 'done' : 'active'}
-          meta={linked ? `@${step.account.username}` : undefined}
         >
           {!linked && (
             <p className="pl-7 text-xs leading-relaxed text-muted-foreground">
@@ -223,7 +238,7 @@ export function DiscordTwoStepView({
                       {t('bots.discord.setup.preparingLink', 'Preparing invite link…')}
                     </p>
                   ) : (
-                    ui.link && <InviteUrlRow {...ui.link} />
+                    ui.link && <InviteUrlRow {...ui.link} onCopy={actions.copyInvite} />
                   )}
                 </>
               ) : (
@@ -241,8 +256,8 @@ export function DiscordTwoStepView({
         </p>
       )}
       <DialogFooter>
-        <Button variant="ghost" onClick={linked ? actions.back : actions.close}>
-          {linked ? t('bots.discord.setup.back', 'Back') : t('bots.discord.setup.cancel', 'Cancel')}
+        <Button variant="ghost" onClick={actions.close}>
+          {t('bots.discord.setup.close', 'Close')}
         </Button>
         {(!linked || canInstall) && (
           <ConnectorPageBrowserPicker
@@ -254,7 +269,18 @@ export function DiscordTwoStepView({
                 : t('bots.discord.setup.linkButton', 'Link Discord')
             }
             choices={choices}
-            onChoose={linked ? actions.invite : actions.link}
+            {...(linked && ui.link
+              ? {
+                  url: ui.link.authorizeUrl,
+                  onBeforeOpen: actions.beforeInviteOpen,
+                  onOpened: (d, page) => {
+                    actions.inviteOpened(d)
+                    if (page) {
+                      requestAnimationFrame(() => focusOpenedBrowserLink(page))
+                    }
+                  }
+                }
+              : { onChoose: actions.link })}
             disabled={linked && (ui.minting || !ui.link)}
             className="w-auto"
             autoFocus
