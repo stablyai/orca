@@ -10,10 +10,7 @@ import type { FeatureTipSeenId } from '../feature-education/feature-tips'
 import type { ContextualTourId } from '../feature-education/contextual-tours/contextual-tours'
 import type { FeatureInteractionState } from '../feature-education/interactions/feature-interactions'
 import type { UsagePercentageDisplay } from '../agent-usage/display/usage-percentage-display'
-import type {
-  UsageDetailsView,
-  UsageDetailsViewByAgent
-} from '../agent-usage/display/usage-details-view'
+import type { UsageDetailsView } from '../agent-usage/display/usage-details-view'
 import type { StatusBarUsageMode } from '../status-bar/status-bar-usage-mode'
 import type { StatusBarUsageFormat } from '../status-bar/status-bar-usage-format'
 import type { PersistedTrustedOrcaHooks } from '../workspace-setup/orca-yaml-hook-types'
@@ -197,8 +194,6 @@ export type PersistedUIState = {
   statusBarUsageMode?: StatusBarUsageMode
   /** Legacy global chart mode inside Usage details; seeds per-agent views on upgrade. */
   usageDetailsView?: UsageDetailsView
-  /** Per-agent chart mode inside the Usage details popover. */
-  usageDetailsViewByAgent?: UsageDetailsViewByAgent
   /** User template for footer usage text; empty template keeps the built-in rendering. */
   statusBarUsageFormat?: StatusBarUsageFormat
   dismissedUpdateVersion: string | null

@@ -48,14 +48,10 @@ function ViewIcon({ view }: { view: UsageDetailsView }): React.JSX.Element {
   return <ChartPie className="size-3.5 shrink-0" aria-hidden />
 }
 
-export function UsageDetailsAgentViewToggle({
-  provider,
-  agentName,
+export function UsageDetailsViewToggle({
   view,
   onViewChange
 }: {
-  provider: string
-  agentName: string
   view: UsageDetailsView
   onViewChange: (view: UsageDetailsView) => void
 }): React.JSX.Element {
@@ -73,12 +69,8 @@ export function UsageDetailsAgentViewToggle({
       size="xs"
       density="compact"
       value={view}
-      data-usage-agent-view-toggle={provider}
-      aria-label={t(
-        'auto.components.status.bar.UsageDetails.agentViewPickerAria',
-        '{{agent}} chart view',
-        { agent: agentName }
-      )}
+      data-usage-view-toggle=""
+      aria-label={t('auto.components.status.bar.UsageDetails.viewPickerAria', 'Chart view')}
       onValueChange={(next) => {
         if (next === 'ring' || next === 'trend' || next === 'pace') {
           onViewChange(next)
@@ -91,8 +83,8 @@ export function UsageDetailsAgentViewToggle({
             <span className="inline-flex">
               <ToggleGroupItem
                 value={option}
-                data-usage-agent-view={`${provider}:${option}`}
-                aria-label={`${agentName} ${labels[option]}`}
+                data-usage-view={option}
+                aria-label={labels[option]}
                 className="w-6"
               >
                 <ViewIcon view={option} />

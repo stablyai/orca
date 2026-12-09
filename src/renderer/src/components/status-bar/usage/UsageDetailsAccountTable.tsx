@@ -162,7 +162,7 @@ export function UsageDetailsAccountTable({
   return (
     <div
       data-usage-account-table={section.provider}
-      className="-mx-3 mt-1 border-t border-border/80"
+      className="min-w-0 border-t border-border/80 @min-[760px]:-ml-4 @min-[760px]:border-t-0 @min-[760px]:border-l"
     >
       {visiblePools.length === 2 ? (
         <div
@@ -208,7 +208,7 @@ export function UsageDetailsAccountTable({
                 ) : null}
               </span>
               {account.sub ? (
-                <span className="break-words text-[10px] leading-tight text-muted-foreground">
+                <span className="truncate text-3xs leading-tight text-muted-foreground">
                   {account.sub}
                 </span>
               ) : null}

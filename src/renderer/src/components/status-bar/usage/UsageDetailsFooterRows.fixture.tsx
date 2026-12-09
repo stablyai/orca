@@ -5,14 +5,14 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import type { UsageDetailsViewByAgent } from '../../../../../shared/agent-usage/display/usage-details-view'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { Dialog } from '@/components/ui/dialog'
+import type { UsageDetailsAgentSection } from './usage-details-model'
+import type { UsageDetailsView } from '../../../../../shared/agent-usage/display/usage-details-view'
+import { UsageDetailsDialogFrame } from './UsageDetailsDialog'
 import { UsageDetailsSubContentView } from './UsageDetailsSubContent'
 import { buildAccountRowFromLimits, buildUsageDetailsSection } from './usage-details-model'
 
@@ -69,11 +69,12 @@ const sampleSection = buildUsageDetailsSection(
   NOW
 )
 
-function FooterRowsFixture({ subOpen }: { subOpen: boolean }) {
+function FooterRowsFixture() {
+  const [modalOpen, setModalOpen] = useState(false)
   return (
     <TooltipProvider>
       <div className="flex min-h-[240px] items-start p-4">
-        <DropdownMenu open modal={false}>
+        <DropdownMenu defaultOpen modal={false}>
           <DropdownMenuTrigger asChild>
             <button type="button" className="sr-only">
               Usage
@@ -89,32 +90,17 @@ function FooterRowsFixture({ subOpen }: { subOpen: boolean }) {
               Cursor · Not configured
             </div>
             <div className="border-t border-border/70" />
-            <DropdownMenuSub open={subOpen}>
-              <DropdownMenuSubTrigger variant="roster-row" hideChevron>
-                Usage details
-                <ChevronRight size={14} className="text-muted-foreground" />
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent
-                variant="picker"
-                className="flex max-h-[320px] w-[420px] flex-col overflow-hidden"
-              >
-                <UsageDetailsSubContentView
-                  sections={[sampleSection]}
-                  display="remaining"
-                  now={NOW}
-                  oldestUpdatedAt={NOW - 2 * MIN}
-                  canSignIn={() => true}
-                  onSignIn={noop}
-                  onManageAccounts={noop}
-                />
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
+            <DropdownMenuItem variant="roster-row" onSelect={() => setModalOpen(true)}>
+              Usage details
+              <ChevronRight size={14} className="text-muted-foreground" />
+            </DropdownMenuItem>
             <DropdownMenuItem variant="roster-row">
               Manage Accounts…
               <ChevronRight size={14} className="text-muted-foreground" />
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        {modalOpen && <ViewSwitchFixture />}
       </div>
     </TooltipProvider>
   )
@@ -122,46 +108,50 @@ function FooterRowsFixture({ subOpen }: { subOpen: boolean }) {
 
 export const usageDetailsFooterAtRest = defineFixture({
   width: 420,
-  render: () => <FooterRowsFixture subOpen={false} />
+  render: () => <FooterRowsFixture />
 })
 
 export const usageDetailsFooterOpen = defineFixture({
-  width: 840,
-  render: () => <FooterRowsFixture subOpen={true} />
+  width: 1024,
+  render: () => <ViewSwitchFixture />
 })
 
-function ViewSwitchFixture() {
-  const [viewByAgent, setViewByAgent] = useState<UsageDetailsViewByAgent>({})
+const sampleSections = [sampleSection]
+
+function ViewSwitchFixture({
+  sections = sampleSections
+}: {
+  sections?: UsageDetailsAgentSection[]
+}) {
+  const [open, setOpen] = useState(true)
+  const [view, setView] = useState<UsageDetailsView>('ring')
   return (
     <TooltipProvider>
-      <div className="p-4">
-        <div
-          data-usage-details-popover
-          className="flex max-h-[min(640px,calc(100vh-4rem))] w-[min(460px,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-[10px] border border-border bg-popover shadow-xl"
+      <Dialog open={open} onOpenChange={setOpen}>
+        <UsageDetailsDialogFrame
+          view={view}
+          onViewChange={setView}
+          hasCharts
+          oldestUpdatedAt={NOW - 2 * MIN}
         >
           <UsageDetailsSubContentView
-            sections={[sampleSection]}
+            sections={sections}
             display="remaining"
-            view="ring"
-            viewByAgent={viewByAgent}
-            onAgentViewChange={(provider, next) =>
-              setViewByAgent((prev) => ({ ...prev, [provider]: next }))
-            }
+            view={view}
             readings={{ version: 1, series: {} }}
             now={NOW}
-            oldestUpdatedAt={NOW - 2 * MIN}
             canSignIn={() => true}
             onSignIn={noop}
             onManageAccounts={noop}
           />
-        </div>
-      </div>
+        </UsageDetailsDialogFrame>
+      </Dialog>
     </TooltipProvider>
   )
 }
 
 export const usageDetailsViewSwitch = defineFixture({
-  width: 600,
+  width: 1024,
   render: () => <ViewSwitchFixture />
 })
 
@@ -346,44 +336,11 @@ function buildAllAgentsSections() {
 }
 
 export const usageDetailsAllAgentsRing = defineFixture({
-  width: 560,
-  render: () => (
-    <TooltipProvider>
-      <div className="flex max-h-[640px] w-[512px] flex-col overflow-hidden rounded-[10px] border border-border bg-popover shadow-xl">
-        <UsageDetailsSubContentView
-          sections={buildAllAgentsSections()}
-          display="remaining"
-          view="ring"
-          viewByAgent={{ codex: 'ring', claude: 'trend', antigravity: 'ring' }}
-          onAgentViewChange={noop}
-          now={NOW}
-          oldestUpdatedAt={NOW - 2 * MIN}
-          canSignIn={() => true}
-          onSignIn={noop}
-          onManageAccounts={noop}
-        />
-      </div>
-    </TooltipProvider>
-  )
+  width: 1440,
+  render: () => <ViewSwitchFixture sections={buildAllAgentsSections()} />
 })
 
 export const usageDetailsAntigravity4Window = defineFixture({
-  width: 520,
-  render: () => (
-    <TooltipProvider>
-      <div className="flex w-[460px] flex-col overflow-hidden rounded-[10px] border border-border bg-popover shadow-xl">
-        <UsageDetailsSubContentView
-          sections={[buildAllAgentsSections()[2]]}
-          display="remaining"
-          view="ring"
-          onAgentViewChange={noop}
-          now={NOW}
-          oldestUpdatedAt={NOW - 2 * MIN}
-          canSignIn={() => true}
-          onSignIn={noop}
-          onManageAccounts={noop}
-        />
-      </div>
-    </TooltipProvider>
-  )
+  width: 1024,
+  render: () => <ViewSwitchFixture sections={[buildAllAgentsSections()[2]]} />
 })

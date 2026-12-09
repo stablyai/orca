@@ -14,7 +14,7 @@ import {
   type UsageTrendPoint
 } from './usage-trend-series'
 
-const VB_H = 120
+const VB_H = 150
 const PAD_L = 28
 const PAD_R = 8
 const PAD_T = 10
@@ -80,14 +80,12 @@ export function UsageChartGrid({
 export function UsageTrendChart({
   trend,
   display,
-  wide = false,
   accountRowIds,
   highlightedAccountId = null,
   ariaLabel
 }: {
   trend: UsageWindowTrend
   display: UsagePercentageDisplay
-  wide?: boolean
   accountRowIds?: readonly string[]
   highlightedAccountId?: string | null
   ariaLabel: string
@@ -95,7 +93,7 @@ export function UsageTrendChart({
   const t = useTranslate()
   const gradId = useId()
   const [hoverIdx, setHoverIdx] = useState<number | null>(null)
-  const vbW = wide ? 430 : 220
+  const vbW = 400
   const plotW = vbW - PAD_L - PAD_R
   const spanMs = Math.max(1, trend.endMs - trend.startMs)
   const xOf = (tMs: number): number =>
@@ -145,7 +143,7 @@ export function UsageTrendChart({
         viewBox={`0 0 ${vbW} ${VB_H}`}
         role="img"
         aria-label={ariaLabel}
-        className="block h-[120px] w-full select-none overflow-visible"
+        className="block h-[150px] w-full select-none overflow-visible"
         onMouseMove={(e) => {
           if (allPoints.length === 0) {
             return

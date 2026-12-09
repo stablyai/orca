@@ -1,4 +1,4 @@
-import React, { useId } from 'react'
+import React, { useId, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
@@ -9,6 +9,8 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { UsageRosterPanel } from './usage/UsageRosterPanel'
+import { UsageDetailsDialog } from './usage/UsageDetailsDialog'
+import { getAccountOwnerKey } from './accounts/owner-account-rows'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
 import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
 import { StatusBarUsageChangeNotices } from './usage/StatusBarUsageChangeNotices'
@@ -43,6 +45,8 @@ export function StatusBarUsageArea({
   controller: StatusBarController
 }): React.JSX.Element {
   const t = useTranslate()
+  const [usageDetailsOpen, setUsageDetailsOpen] = useState(false)
+  const usageTriggerRef = useRef<HTMLButtonElement>(null)
   const [usageAreaRef, usageWidths] = useUsageRowWidths()
   const {
     anyFetching,
@@ -67,6 +71,10 @@ export function StatusBarUsageArea({
     usageMenuOpen,
     usagePercentageDisplay
   } = controller
+  const usageActionsAvailable =
+    remoteOwner === null ||
+    remoteOwner.environmentId !== null ||
+    remoteOwner.wslDistro !== undefined
   const levelMode = (level: number) =>
     USAGE_ROW_LEVELS[level]?.tightestOnly ? 'compact' : statusBarUsageMode
   const chipFacts: UsageChipFacts[] = rosterProviders.map((p) => ({
@@ -120,6 +128,7 @@ export function StatusBarUsageArea({
             >
               <DropdownMenuTrigger asChild>
                 <button
+                  ref={usageTriggerRef}
                   type="button"
                   data-usage-trigger=""
                   className={cn(
@@ -178,15 +187,17 @@ export function StatusBarUsageArea({
                   }
                   usageMenuFocusHandoff.onPointerDownOutside()
                 }}
-                onCloseAutoFocus={usageMenuFocusHandoff.onCloseAutoFocus}
+                onCloseAutoFocus={(event) => {
+                  if (usageDetailsOpen) {
+                    event.preventDefault()
+                  } else {
+                    usageMenuFocusHandoff.onCloseAutoFocus(event)
+                  }
+                }}
               >
                 <UsageRosterPanel
                   // Why: a WSL distro's accounts are managed on this device, so its rows stay actionable.
-                  actionsAvailable={
-                    remoteOwner === null ||
-                    remoteOwner.environmentId !== null ||
-                    remoteOwner.wslDistro !== undefined
-                  }
+                  actionsAvailable={usageActionsAvailable}
                   providers={rosterProviders}
                   display={usagePercentageDisplay}
                   statusBarUsageMode={statusBarUsageMode}
@@ -199,7 +210,7 @@ export function StatusBarUsageArea({
                   onSignIn={handleOpenProviderAccounts}
                   canSignIn={canSignInFromUsageRow}
                   onManageAccounts={handleManageAccounts}
-                  ownerUsage={ownerUsage}
+                  onOpenUsageDetails={() => setUsageDetailsOpen(true)}
                   renderRow={(p, rowNode, renderRowWithAction) => {
                     // Why: a placeholder has nothing to drill into; its row opens the host's accounts.
                     if (isOwnerNotSetUpPlaceholder(p)) {
@@ -255,6 +266,29 @@ export function StatusBarUsageArea({
             </DropdownMenu>
           </StatusBarUsageChangeNotices>
         ) : null}
+        {(usageMenuOpen || usageDetailsOpen) && (
+          <UsageDetailsDialog
+            key={ownerUsage.owner ? getAccountOwnerKey(ownerUsage.owner) : 'none'}
+            open={usageDetailsOpen}
+            onOpenChange={setUsageDetailsOpen}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault()
+              usageTriggerRef.current?.focus()
+            }}
+            providers={rosterProviders}
+            ownerUsage={ownerUsage}
+            display={usagePercentageDisplay}
+            canSignIn={canSignInFromUsageRow}
+            onSignIn={(provider) => {
+              setUsageDetailsOpen(false)
+              handleOpenProviderAccounts(provider)
+            }}
+            onManageAccounts={() => {
+              setUsageDetailsOpen(false)
+              handleManageAccounts()
+            }}
+          />
+        )}
         {anyVisible && !isEmptyUsageState && (
           <Tooltip>
             <TooltipTrigger asChild>

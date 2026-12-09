@@ -7133,7 +7133,7 @@
             "viewRing": "Ring",
             "viewTrend": "Trend",
             "viewPace": "Pace",
-            "agentViewPickerAria": "{{agent}} chart view",
+            "viewPickerAria": "Chart view",
             "windowSwitcherAria": "{{agent}} windows",
             "agentsRailAria": "Agents",
             "nextRefill": "Next reset in {{time}} · +{{percent}}% back",

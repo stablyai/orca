@@ -1,16 +1,14 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react'
-import { ChevronRight } from 'lucide-react'
-import {
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger
-} from '@/components/ui/dropdown-menu'
+import React, { useEffect, useMemo } from 'react'
+import { X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
 import { useAppStore } from '../../../store/index'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { LOCAL_USAGE_READINGS_HOST_ID } from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
+import type { UsageDetailsView } from '../../../../../shared/agent-usage/display/usage-details-view'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import { getUsageWindowSections } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   emptyClaudeAccountsState,
@@ -23,11 +21,9 @@ import { canOfferReset } from './usage-row-actions'
 import { UsageDetailsSubContentView } from './UsageDetailsSubContent'
 import { buildUsageDetailsSubmenuData } from './usage-details-readings-fallback'
 import { useUsageDetailsChartState } from './UsageDetailsViewPicker'
-import {
-  USAGE_DETAILS_MIN_WIDTH,
-  USAGE_DETAILS_MIN_WIDTH_WITH_RAIL,
-  useUsageDetailsSubmenuLayout
-} from './usage-details-submenu-layout'
+import { UsageDetailsViewToggle } from './UsageDetailsControls'
+import { formatTimeAgo } from './provider-usage-panel'
+import { useResetCountdownClock } from './useResetCountdownClock'
 import { getOwnerAccountRows } from '../accounts/owner-account-rows'
 import { useProviderAccountList } from '../accounts/use-provider-account-list'
 import {
@@ -66,29 +62,35 @@ const EMPTY_CODEX_LIMITS: ProviderRateLimits = {
   error: null
 }
 
-/** Submenu trigger + popover mounted at the bottom of UsageRosterPanel. */
-export function UsageDetailsSubmenu({
+export function UsageDetailsDialog({
+  open,
+  onOpenChange,
+  onCloseAutoFocus,
   providers,
   ownerUsage,
   display,
-  now,
-  disabled = false,
   canSignIn,
   onSignIn,
   onManageAccounts
 }: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onCloseAutoFocus: (event: Event) => void
   providers: readonly ProviderRateLimits[]
   ownerUsage: OwnerUsageRateLimits
   display: UsagePercentageDisplay
-  now: number
-  disabled?: boolean
   canSignIn: (provider: ProviderId) => boolean
   onSignIn: (provider: ProviderId) => void
   onManageAccounts: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const [open, setOpen] = useState(false)
-  const triggerRef = useRef<HTMLDivElement>(null)
+  const now = useResetCountdownClock(
+    open
+      ? providers.flatMap((provider) =>
+          getUsageWindowSections(provider).map((section) => section.window?.resetsAt)
+        )
+      : []
+  )
   const settings = useAppStore((s) => s.settings)
   const fetchInactiveCodex = useAppStore((s) => s.fetchInactiveCodexAccountUsage)
   const fetchInactiveClaude = useAppStore((s) => s.fetchInactiveClaudeAccountUsage)
@@ -109,14 +111,14 @@ export function UsageDetailsSubmenu({
   const isRemote = envId !== null
   const localEnabled = owner !== null && (!ownerUsage.remoteOwner || wslHostDistro !== null)
 
-  const { accounts: localCodex, loadAccounts: loadCodex } = useProviderAccountList(
+  const { accounts: localCodex } = useProviderAccountList(
     'codex',
     runtimeTarget,
     codexSyncKey,
     EMPTY_CODEX_ACCOUNTS,
     localEnabled
   )
-  const { accounts: localClaude, loadAccounts: loadClaude } = useProviderAccountList(
+  const { accounts: localClaude } = useProviderAccountList(
     'claude',
     runtimeTarget,
     claudeSyncKey,
@@ -124,21 +126,12 @@ export function UsageDetailsSubmenu({
     localEnabled
   )
 
-  const handleOpenChange = useCallback(
-    (nextOpen: boolean): void => {
-      setOpen(nextOpen)
-      if (!nextOpen) {
-        return
-      }
-      if (localEnabled) {
-        void loadCodex().catch(() => {})
-        void loadClaude().catch(() => {})
-        void fetchInactiveCodex()
-        void fetchInactiveClaude()
-      }
-    },
-    [fetchInactiveClaude, fetchInactiveCodex, loadClaude, loadCodex, localEnabled]
-  )
+  useEffect(() => {
+    if (open && localEnabled) {
+      void fetchInactiveCodex()
+      void fetchInactiveClaude()
+    }
+  }, [open, localEnabled, fetchInactiveCodex, fetchInactiveClaude])
 
   const codexProvider = providers.find((p) => p.provider === 'codex') ?? null
   const claudeProvider = providers.find((p) => p.provider === 'claude') ?? null
@@ -248,13 +241,6 @@ export function UsageDetailsSubmenu({
     ]
   )
 
-  const hasRail = sections.length > 1
-  const submenuLayout = useUsageDetailsSubmenuLayout(
-    open,
-    triggerRef,
-    hasRail ? USAGE_DETAILS_MIN_WIDTH_WITH_RAIL : USAGE_DETAILS_MIN_WIDTH
-  )
-
   const codexConfirmAccountLabel = ownerUsage.remoteOwner
     ? codexInfo.group?.targets.find((item) => item.id === codexReset.confirmedResetAccountId)?.label
     : codexInfo.rosterKnown
@@ -262,44 +248,28 @@ export function UsageDetailsSubmenu({
       : undefined
 
   return (
-    <DropdownMenuSub open={open} onOpenChange={handleOpenChange}>
-      <DropdownMenuSubTrigger ref={triggerRef} disabled={disabled} variant="roster-row" hideChevron>
-        {t('auto.components.status.bar.UsageDetails.title', 'Usage details')}
-        <ChevronRight size={14} className="text-muted-foreground" />
-      </DropdownMenuSubTrigger>
-      <DropdownMenuSubContent
-        {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
-        sideOffset={submenuLayout?.sideOffset ?? 0}
-        collisionPadding={{ top: 8, bottom: 32, left: 8, right: 8 }}
-        variant="picker"
-        style={submenuLayout ? { maxWidth: submenuLayout.maxWidth } : undefined}
-        className={cn(
-          'flex max-w-[calc(100vw-1rem)] max-h-[min(640px,calc(100vh-4rem))] flex-col overflow-hidden',
-          hasRail ? 'w-[min(512px,calc(100vw-1rem))]' : 'w-[min(460px,calc(100vw-1rem))]'
-        )}
-        onInteractOutside={(event) => {
-          if (isUsageDialogTarget(event.target)) {
-            event.preventDefault()
-          }
-        }}
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <UsageDetailsDialogFrame
+        view={chartState.view}
+        onViewChange={chartState.setView}
+        hasCharts={sections.some((section) => !section.balanceLabel)}
+        oldestUpdatedAt={oldestUpdatedAt}
+        isUpdating={isUpdating}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         <UsageDetailsSubContentView
           sections={sections}
           display={display}
-          view={chartState.legacyGlobalView}
-          viewByAgent={chartState.viewByAgent}
-          onAgentViewChange={chartState.setViewForAgent}
+          view={chartState.view}
           readings={chartState.readings}
           readingsHostId={envId ?? LOCAL_USAGE_READINGS_HOST_ID}
           now={now}
-          oldestUpdatedAt={oldestUpdatedAt}
-          isUpdating={isUpdating}
           canSignIn={canSignIn}
           onSignIn={onSignIn}
           onManageAccounts={onManageAccounts}
           resetActionByProvider={{ codex: codexResetButton, claude: claudeReset.rowAction }}
         />
-      </DropdownMenuSubContent>
+      </UsageDetailsDialogFrame>
       {codexProvider ? (
         <CodexResetConfirmation
           open={codexReset.resetConfirmOpen}
@@ -313,6 +283,78 @@ export function UsageDetailsSubmenu({
         />
       ) : null}
       {claudeReset.dialog}
-    </DropdownMenuSub>
+    </Dialog>
+  )
+}
+
+export function UsageDetailsDialogFrame({
+  view,
+  onViewChange,
+  hasCharts,
+  oldestUpdatedAt,
+  isUpdating = false,
+  onCloseAutoFocus,
+  children
+}: {
+  view: UsageDetailsView
+  onViewChange: (view: UsageDetailsView) => void
+  hasCharts: boolean
+  oldestUpdatedAt: number | null
+  isUpdating?: boolean
+  onCloseAutoFocus?: (event: Event) => void
+  children: React.ReactNode
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <DialogContent
+      {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
+      showCloseButton={false}
+      aria-describedby={undefined}
+      className="flex max-h-[min(820px,90vh)] w-[min(980px,calc(100vw-3rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-none"
+      overlayClassName="usage-details-scrim"
+      onCloseAutoFocus={onCloseAutoFocus}
+      onInteractOutside={(event) => {
+        if (
+          isUsageDialogTarget(event.target) &&
+          event.target instanceof Element &&
+          !event.target.closest('.usage-details-scrim')
+        ) {
+          event.preventDefault()
+        }
+      }}
+    >
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/60 px-4 py-3">
+        <div className="flex min-w-0 items-baseline gap-2">
+          <DialogTitle size="compact" className="shrink-0">
+            {t('auto.components.status.bar.UsageDetails.title', 'Usage details')}
+          </DialogTitle>
+          {isUpdating ? (
+            <span data-usage-details-updating className="truncate text-xs text-muted-foreground">
+              {t('auto.components.status.bar.UsageDetails.updating', 'Updating…')}
+            </span>
+          ) : oldestUpdatedAt !== null ? (
+            <span className="truncate text-xs text-muted-foreground">
+              {t('auto.components.status.bar.UsageDetails.updatedAgo', 'Updated {{time}}', {
+                time: formatTimeAgo(oldestUpdatedAt, t)
+              })}
+            </span>
+          ) : null}
+        </div>
+        <div className="flex h-7 shrink-0 items-center gap-2">
+          {hasCharts ? <UsageDetailsViewToggle view={view} onViewChange={onViewChange} /> : null}
+          <DialogClose asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-toolbar"
+              aria-label={t('auto.components.ui.dialog.f26c4baeda', 'Close')}
+            >
+              <X className="size-4" />
+            </Button>
+          </DialogClose>
+        </div>
+      </div>
+      {children}
+    </DialogContent>
   )
 }
