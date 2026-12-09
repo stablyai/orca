@@ -7,6 +7,7 @@ const originalEnvironment = lazyZodSchema(() =>
     XDG_STATE_HOME: z.string().nullable(),
     OPENCODE_AUTH_CONTENT: z.string().nullable(),
     OPENCODE_DB: z.string().nullable(),
+    VIBE_HOME: z.string().nullable(),
     inlineAuthReference: z.uuid().optional()
   })
 )
@@ -15,7 +16,8 @@ export const MANAGED_DATA_ACCOUNT_BASELINE_ENV_KEYS = [
   'XDG_DATA_HOME',
   'XDG_STATE_HOME',
   'OPENCODE_AUTH_CONTENT',
-  'OPENCODE_DB'
+  'OPENCODE_DB',
+  'VIBE_HOME'
 ] as const
 
 export function captureManagedDataAccountOriginalEnvironment(
@@ -40,12 +42,17 @@ export function restoreManagedDataAccountEnvironment(
   const dataHome = environment.ORCA_DATA_ACCOUNT_DATA_HOME
   if (!dataHome) {
     // A System-store resume marks only the provider.
-    if (provider === 'opencode') {
+    if (provider === 'opencode' || provider === 'mistral-vibe') {
       delete environment.ORCA_DATA_ACCOUNT_PROVIDER
     }
     return
   }
-  if (provider !== undefined && provider !== 'opencode' && provider !== 'devin') {
+  if (
+    provider !== undefined &&
+    provider !== 'opencode' &&
+    provider !== 'devin' &&
+    provider !== 'mistral-vibe'
+  ) {
     return
   }
   let original: z.infer<typeof originalEnvironment> | undefined
@@ -82,6 +89,8 @@ export function restoreManagedDataAccountEnvironment(
   }
   restore('XDG_DATA_HOME', dataHome)
   restore('XDG_STATE_HOME', environment.ORCA_DATA_ACCOUNT_STATE_HOME)
+  // Vibe accounts point VIBE_HOME at the managed home; the marker rides in ORCA_DATA_ACCOUNT_DATA_HOME.
+  restore('VIBE_HOME', provider === 'mistral-vibe' ? dataHome : undefined)
   if (ownsOpenCode) {
     restore('OPENCODE_AUTH_CONTENT', '')
     restore('OPENCODE_DB', 'opencode.db')

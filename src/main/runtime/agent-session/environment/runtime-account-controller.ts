@@ -58,6 +58,7 @@ export type RuntimeAccountServices = {
 export type AccountsSnapshot = {
   opencode?: ManagedDataAccountsState
   devin?: ManagedDataAccountsState
+  'mistral-vibe'?: ManagedDataAccountsState
   claude: ClaudeRateLimitAccountsState
   codex: CodexRateLimitAccountsState
   rateLimits: RateLimitState
@@ -149,12 +150,12 @@ export class RuntimeAccountController {
     return readRuntimeAccountsSnapshot(this.requireServices(), readStreamDataAccountsSnapshot)
   }
 
-  dataAccountsSnapshot(): Pick<AccountsSnapshot, 'opencode' | 'devin'> {
+  dataAccountsSnapshot(): Pick<AccountsSnapshot, 'opencode' | 'devin' | 'mistral-vibe'> {
     if (!hasAppEnvironment()) {
       return {}
     }
     const service = getManagedDataAccountService()
-    return { opencode: service.list('opencode'), devin: service.list('devin') }
+    return { opencode: service.list('opencode'), devin: service.list('devin'), 'mistral-vibe': service.list('mistral-vibe') }
   }
 
   addDataFromHome(

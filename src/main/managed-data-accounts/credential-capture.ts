@@ -1,4 +1,4 @@
-import { lstatSync, readFileSync, rmSync } from 'node:fs'
+import { lstatSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
@@ -104,6 +104,42 @@ export async function captureDataAccountCredentials(
       throw new Error('Could not restrict Devin credential file permissions.')
     }
     return ['devin']
+  }
+
+  if (provider === 'mistral-vibe') {
+    // VIBE_HOME holds the auth marker and, when the key is file-based, its .env.
+    const mechanismPath = join(sourceDataHome, 'auth_mechanism.json')
+    requireRegularFile(mechanismPath)
+    const mechanism = JSON.parse(readFileSync(mechanismPath, 'utf8'))
+    if (
+      !z
+        .object({
+          version: z.literal(1),
+          mechanism: z.enum(['api_key', 'oauth']),
+          source: z.string().min(1)
+        })
+        .safeParse(mechanism).success
+    ) {
+      throw new Error('Unsupported Mistral Vibe auth format; run `vibe --setup` first.')
+    }
+    mkdirSync(destinationDataHome, { recursive: true, mode: 0o700 })
+    if (!writeSecureFile(join(destinationDataHome, 'auth_mechanism.json'), JSON.stringify(mechanism))) {
+      throw new Error('Could not restrict Mistral Vibe credential file permissions.')
+    }
+    const envPath = join(sourceDataHome, '.env')
+    try {
+      requireRegularFile(envPath)
+      const envContent = readFileSync(envPath, 'utf8')
+      if (envContent.trim() && !writeSecureFile(join(destinationDataHome, '.env'), envContent)) {
+        throw new Error('Could not restrict Mistral Vibe credential file permissions.')
+      }
+    } catch (error) {
+      // A missing .env is fine: the key may live in MISTRAL_API_KEY or the OS keychain.
+      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+        throw error
+      }
+    }
+    return ['mistral-vibe']
   }
 
   const databasePath = join(sourceDataHome, 'opencode', 'opencode.db')

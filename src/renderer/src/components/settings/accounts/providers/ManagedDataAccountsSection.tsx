@@ -20,7 +20,11 @@ import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { AccountCard } from '../account-card'
 import { AccountRowActionButton, SavedAccountList } from '../provider-account-list'
 
-type Snapshot = { opencode?: ManagedDataAccountsState; devin?: ManagedDataAccountsState }
+type Snapshot = {
+  opencode?: ManagedDataAccountsState
+  devin?: ManagedDataAccountsState
+  'mistral-vibe'?: ManagedDataAccountsState
+}
 
 export function ManagedDataAccountsSection({
   provider,

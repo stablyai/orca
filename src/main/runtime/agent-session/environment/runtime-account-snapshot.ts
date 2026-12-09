@@ -1,5 +1,6 @@
 import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
+import { MANAGED_DATA_ACCOUNT_PROVIDERS } from '../../../../shared/agent-accounts/managed-account-types'
 import type { AccountsSnapshot, RuntimeAccountServices } from './runtime-account-controller'
 
 export type RuntimeAccountsStreamSnapshot = {
@@ -8,11 +9,14 @@ export type RuntimeAccountsStreamSnapshot = {
   usageRevision: number
 }
 
-export function readStreamDataAccountsSnapshot(): Pick<AccountsSnapshot, 'opencode' | 'devin'> {
-  const snapshot: Pick<AccountsSnapshot, 'opencode' | 'devin'> = {}
+export function readStreamDataAccountsSnapshot(): Pick<
+  AccountsSnapshot,
+  'opencode' | 'devin' | 'mistral-vibe'
+> {
+  const snapshot: Pick<AccountsSnapshot, 'opencode' | 'devin' | 'mistral-vibe'> = {}
   if (hasAppEnvironment()) {
     const service = getManagedDataAccountService()
-    for (const provider of ['opencode', 'devin'] as const) {
+    for (const provider of MANAGED_DATA_ACCOUNT_PROVIDERS) {
       try {
         snapshot[provider] = service.list(provider)
       } catch {
@@ -25,7 +29,7 @@ export function readStreamDataAccountsSnapshot(): Pick<AccountsSnapshot, 'openco
 
 export async function readRuntimeAccountsSnapshot(
   services: RuntimeAccountServices,
-  dataAccounts: () => Pick<AccountsSnapshot, 'opencode' | 'devin'>
+  dataAccounts: () => Pick<AccountsSnapshot, 'opencode' | 'devin' | 'mistral-vibe'>
 ): Promise<RuntimeAccountsStreamSnapshot> {
   const { claudeAccounts, codexAccounts, rateLimits } = services
   let revision = 0
