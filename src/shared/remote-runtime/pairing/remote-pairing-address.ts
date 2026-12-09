@@ -32,15 +32,20 @@ const LOOPBACK_HOSTS = new Set([
   '::1'
 ])
 
+// Why: 127.example.com also starts with "127."; a numeric last label is what makes a host an IPv4 address.
+const NUMERIC_LAST_LABEL_RE = /(?:^|\.)(?:\d+|0x[\da-f]*)$/
+
 function isPrivateIPv4Address(hostname: string): boolean {
   const octets = hostname.split('.').map(Number)
-  if (octets.length !== 4 || octets.some((octet) => !Number.isInteger(octet))) {
+  // Why: Number also reads 1e0, 0b1 and an empty label as integers, so the DNS name 10.0.0.1e0 looked like 10/8.
+  if (!/^(?:\d+|0x[\da-f]+)(?:\.(?:\d+|0x[\da-f]+)){3}$/.test(hostname)) {
     return false
   }
   return (
     octets[0] === 10 ||
     (octets[0] === 172 && octets[1]! >= 16 && octets[1]! <= 31) ||
-    (octets[0] === 192 && octets[1] === 168)
+    (octets[0] === 192 && octets[1] === 168) ||
+    (octets[0] === 169 && octets[1] === 254)
   )
 }
 
@@ -78,11 +83,12 @@ export function classifyRemotePairingHostname(hostname: string): RemotePairingEn
   if (
     LOOPBACK_HOSTS.has(normalized) ||
     normalized.endsWith('.localhost') ||
-    normalized.startsWith('127.')
+    (normalized.startsWith('127.') && NUMERIC_LAST_LABEL_RE.test(normalized))
   ) {
     return 'loopback'
   }
-  if (isTailnetIPv4Address(normalized)) {
+  // Why: Tailscale's fd7a:115c:a1e0::/48 is inside fc00::/7, so it has to be matched before the private ranges.
+  if (isTailnetIPv4Address(normalized) || normalized.startsWith('fd7a:115c:a1e0:')) {
     return 'tailscale'
   }
   if (isPrivateIPv4Address(normalized) || isPrivateIPv6Address(normalized)) {
