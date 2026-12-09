@@ -1,5 +1,5 @@
 // A bot's general settings, one subpage each: its agent and model, and its permissions.
-import { useContext } from 'react'
+import { useContext, useState } from 'react'
 import { Check, Settings } from 'lucide-react'
 import { toast } from 'sonner'
 import { PermissionDefaultBadge } from '@/components/agent/launch-settings/AgentPermissionChoiceItems'
@@ -56,17 +56,25 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
   const defaultModelHint = useBotSettingsModel(bot, worktreeId)
   const confirmAgentSwitch = useConfirmBotAgentSwitch()
+  const [switchingAgent, setSwitchingAgent] = useState(false)
   // The permission has its own subpage; the picker sets the agent and what it runs on.
   const setAgentSetup = async ({ agent, launch }: BotAgentSetup): Promise<void> => {
+    if (switchingAgent) {
+      return
+    }
     if (agent === bot.agent) {
       // A queued pick may differ from the displayed launch.
       await update({ launch: launch ?? null })
       return
     }
-    if (
-      !(await confirmAgentSwitch(bot, agent)) ||
-      !(await update({ agent, launch: launch ?? null }))
-    ) {
+    if (!(await confirmAgentSwitch(bot, agent))) {
+      return
+    }
+    setSwitchingAgent(true)
+    const saved = await update({ agent, launch: launch ?? null }).finally(() => {
+      setSwitchingAgent(false)
+    })
+    if (!saved) {
       return
     }
     // The Home Chat starts fresh now, not on its next message, so its tab already runs the new agent.
@@ -85,7 +93,9 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
           </p>
         </div>
         <BotAgentLaunchPicker
-          key={JSON.stringify([bot.id, bot.hermesProfile])}
+          // Reset the open menu so the stale agent tabs cannot take input during the save.
+          key={JSON.stringify([bot.id, bot.hermesProfile, switchingAgent])}
+          disabled={switchingAgent}
           model={menu.model}
           choices={menu.choices}
           value={{ agent: bot.agent, launch: bot.launch, permissionMode: bot.permissionMode }}
