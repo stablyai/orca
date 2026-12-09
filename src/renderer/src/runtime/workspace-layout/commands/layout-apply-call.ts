@@ -15,7 +15,8 @@ export function callLayoutApply(
   command: WindowLayoutCommand,
   answer: (reply: LayoutApplyReply | null) => void,
   replied?: () => void,
-  call?: () => Promise<LayoutApplyReply>
+  call?: () => Promise<LayoutApplyReply>,
+  positionKey?: string
 ): void {
   void (
     call?.() ??
@@ -26,7 +27,11 @@ export function callLayoutApply(
     .then(
       (reply) => {
         replied?.()
-        afterLayoutFrame(reply.frameSeq, () => answer(reply), layoutFramePositionKey(target))
+        afterLayoutFrame(
+          reply.frameSeq,
+          () => answer(reply),
+          positionKey ?? layoutFramePositionKey(target)
+        )
       },
       (error: unknown) => {
         // Thrown writes roll back; indeterminate disk writes may leave minted panes main’s frames draw. Never replay a possibly applied intent.

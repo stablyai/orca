@@ -1,3 +1,5 @@
+import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../../../shared/workspace-layout/layout-owner-switch', () => ({
@@ -596,5 +598,109 @@ describe('layout.remoteClient.v1 command routing, starts, and sleep ownership', 
     recordPaneSleepThroughLayoutOwner(state, WS_A, { [remotePaneKey]: remoteRecord })
     recordPaneWakeThroughLayoutOwner(state, WS_A, remotePaneKey)
     expect(recordSpy).not.toHaveBeenCalled()
+  })
+
+  it('routes split-workspace group commands through desktop main for S6/S7 claim joining on layout.remoteClient.v1 servers (S4)', () => {
+    registerRoute(ENV, {
+      [WS_A]: {
+        supportsRemoteClient: true,
+        tabMap: { [WEB_TAB_1]: HOST_TAB_1 }
+      }
+    })
+    registerRoute(ENV_OTHER, {
+      [WS_A]: {
+        supportsRemoteClient: false,
+        tabMap: { [WEB_TAB_1]: HOST_TAB_1 }
+      }
+    })
+
+    // Unsplit pure-client workspace still sends directly to the paired server with server tab IDs.
+    const unsplit = serverLayoutApplyFor(ENV, WS_A, {
+      type: 'splitGroup',
+      tabId: WEB_TAB_1,
+      besideGroupId: 'group-1',
+      direction: 'right'
+    })
+    expect(unsplit?.viaDesktopMain).toBeUndefined()
+    expect(unsplit?.command).toEqual({
+      type: 'splitGroup',
+      tabId: HOST_TAB_1,
+      besideGroupId: 'group-1',
+      direction: 'right'
+    })
+
+    // Once WS_A has a group claim (tab window), pure-client split/move commands route via desktop main
+    // with desktop tab IDs so S6/S7 claim joining and quiesce run before forwarding to the server.
+    setWindowOwnershipSnapshot({
+      claims: [
+        {
+          windowKey: 'win-tab',
+          claims: [
+            {
+              kind: 'group',
+              hostId: toRuntimeExecutionHostId(ENV),
+              workspaceKey: WS_A,
+              groupId: 'g-pop'
+            }
+          ]
+        }
+      ],
+      ownerByWorkspace: {}
+    })
+    try {
+      const splitViaMain = serverLayoutApplyFor(ENV, WS_A, {
+        type: 'splitGroup',
+        tabId: WEB_TAB_1,
+        besideGroupId: 'g-pop',
+        direction: 'right'
+      })
+      expect(splitViaMain?.viaDesktopMain).toBe(true)
+      expect(splitViaMain?.command).toEqual({
+        type: 'splitGroup',
+        tabId: WEB_TAB_1,
+        besideGroupId: 'g-pop',
+        direction: 'right'
+      })
+
+      const moveViaMain = serverLayoutApplyFor(ENV, WS_A, {
+        type: 'moveTabs',
+        toGroupId: 'g-pop',
+        moves: [{ tabId: WEB_TAB_1, index: 0, afterTabId: null }]
+      })
+      expect(moveViaMain?.viaDesktopMain).toBe(true)
+
+      // Old servers without layout.remoteClient.v1 never take the desktop-main split route.
+      setWindowOwnershipSnapshot({
+        claims: [
+          {
+            windowKey: 'win-tab',
+            claims: [
+              {
+                kind: 'group',
+                hostId: toRuntimeExecutionHostId(ENV_OTHER),
+                workspaceKey: WS_A,
+                groupId: 'g-pop'
+              }
+            ]
+          }
+        ],
+        ownerByWorkspace: {}
+      })
+      const oldSplit = serverLayoutApplyFor(ENV_OTHER, WS_A, {
+        type: 'splitGroup',
+        tabId: WEB_TAB_1,
+        besideGroupId: 'g-pop',
+        direction: 'right'
+      })
+      expect(oldSplit?.viaDesktopMain).toBeUndefined()
+      expect(oldSplit?.command).toEqual({
+        type: 'splitGroup',
+        tabId: HOST_TAB_1,
+        besideGroupId: 'g-pop',
+        direction: 'right'
+      })
+    } finally {
+      setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
+    }
   })
 })

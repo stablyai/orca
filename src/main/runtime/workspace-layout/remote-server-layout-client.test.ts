@@ -714,6 +714,7 @@ describe('RemoteServerLayoutManager multi-window fanout and ownership port', () 
     const statusListeners = new Set<(snapshot: RuntimeHostStatusSnapshot) => void>()
     let currentStatus = statusSnapshot()
     const upstreamOpens: RemoteLayoutUpstreamCallbacks[] = []
+    const directApplied: unknown[] = []
     const transport: RemoteServerLayoutTransport = {
       getInitialStatuses: () => [currentStatus],
       getStatus: (id) => (id === ENV ? currentStatus : null),
@@ -725,7 +726,10 @@ describe('RemoteServerLayoutManager multi-window fanout and ownership port', () 
         upstreamOpens.push(callbacks)
         return { close: () => {} }
       },
-      applyLayout: async () => null
+      applyLayout: async (_envId, cmd) => {
+        directApplied.push(cmd)
+        return { ok: true, result: { groupId: 'g-main-2' }, frameSeq: 4 }
+      }
     }
     const manager = new RemoteServerLayoutManager(() => ({ kind: 'all' }))
     const commits: string[] = []
@@ -776,17 +780,14 @@ describe('RemoteServerLayoutManager multi-window fanout and ownership port', () 
     expect(upstreamOpens).toHaveLength(2)
 
     // S6: onLayoutCommitted fires on snapshot and structural records, NOT on title-only or binding-only records.
+    const sendRt2 = (result: unknown) =>
+      upstreamOpens[1]!.onResponse({ id: 'sub', ok: true, result, _meta: { runtimeId: 'rt-2' } })
     const ws1 = makeLayout(
       WS_A,
       [{ id: 'g-1', tabIds: ['tab-1'] }],
       [terminalTab('tab-1', LEAF_1, { ptyId: 'pty-1', terminalHandle: 'h-1', title: 'Shell' })]
     )
-    upstreamOpens[1]!.onResponse({
-      id: 'sub',
-      ok: true,
-      result: { type: 'snapshot', epoch: 'ep-2', seq: 1, workspaces: [{ key: WS_A, layout: ws1 }] },
-      _meta: { runtimeId: 'rt-2' }
-    })
+    sendRt2({ type: 'snapshot', epoch: 'ep-2', seq: 1, workspaces: [{ key: WS_A, layout: ws1 }] })
     expect(commits).toHaveLength(1)
 
     // Non-structural bindings-only + paneTrees liveTitle records frame -> 0 extra commit notifications.
@@ -795,11 +796,7 @@ describe('RemoteServerLayoutManager multi-window fanout and ownership port', () 
       [{ id: 'g-1', tabIds: ['tab-1'] }],
       [
         {
-          ...terminalTab('tab-1', LEAF_1, {
-            ptyId: 'pty-1',
-            terminalHandle: 'h-2',
-            title: 'Shell'
-          }),
+          ...ws1.tabs[0]!,
           terminal: {
             root: { type: 'leaf', leafId: LEAF_1 },
             panes: [{ leafId: LEAF_1, ptyId: 'pty-1', terminalHandle: 'h-2', liveTitle: 'vim' }]
@@ -807,23 +804,9 @@ describe('RemoteServerLayoutManager multi-window fanout and ownership port', () 
         }
       ]
     )
-    const nonStructuralDiff = diffPublishedLayouts(
-      WS_A,
-      indexPublishedLayout(ws1),
-      indexPublishedLayout(ws2),
-      ws2
-    )!
-    upstreamOpens[1]!.onResponse({
-      id: 'sub',
-      ok: true,
-      result: {
-        type: 'records',
-        epoch: 'ep-2',
-        seq: 2,
-        workspaces: [nonStructuralDiff]
-      },
-      _meta: { runtimeId: 'rt-2' }
-    })
+    const diff = (a: PublishedWorkspaceLayout, b: PublishedWorkspaceLayout) =>
+      diffPublishedLayouts(WS_A, indexPublishedLayout(a), indexPublishedLayout(b), b)!
+    sendRt2({ type: 'records', epoch: 'ep-2', seq: 2, workspaces: [diff(ws1, ws2)] })
     expect(commits).toHaveLength(1)
 
     // Structural tabs/groups change -> fires onLayoutCommitted!
@@ -832,24 +815,27 @@ describe('RemoteServerLayoutManager multi-window fanout and ownership port', () 
       [{ id: 'g-1', tabIds: ['tab-1', 'tab-2'] }],
       [ws2.tabs[0]!, terminalTab('tab-2', LEAF_2)]
     )
-    const structuralDiff = diffPublishedLayouts(
-      WS_A,
-      indexPublishedLayout(ws2),
-      indexPublishedLayout(ws3),
-      ws3
-    )!
-    upstreamOpens[1]!.onResponse({
-      id: 'sub',
-      ok: true,
-      result: {
-        type: 'records',
-        epoch: 'ep-2',
-        seq: 3,
-        workspaces: [structuralDiff]
-      },
-      _meta: { runtimeId: 'rt-2' }
-    })
+    sendRt2({ type: 'records', epoch: 'ep-2', seq: 3, workspaces: [diff(ws2, ws3)] })
     expect(commits).toHaveLength(2)
+
+    // S4: applyDirect translates desktop tab IDs -> server tab IDs for main-window group commands on split workspaces.
+    const directReply = await manager.applyDirect(workspaceIdentityOf(HOST_ID, WS_A), {
+      type: 'splitGroup',
+      workspace: WS_A,
+      tabId: toWebTerminalSurfaceTabId('tab-1'),
+      besideGroupId: 'g-1',
+      direction: 'right'
+    })
+    expect(directReply).toEqual({ ok: true, result: { groupId: 'g-main-2' }, frameSeq: 4 })
+    expect(directApplied).toEqual([
+      {
+        type: 'splitGroup',
+        workspace: WS_A,
+        tabId: 'tab-1',
+        besideGroupId: 'g-1',
+        direction: 'right'
+      }
+    ])
 
     sub1.unsubscribe()
     sub2.unsubscribe()

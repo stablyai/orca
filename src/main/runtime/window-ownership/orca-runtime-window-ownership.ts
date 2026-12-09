@@ -209,7 +209,20 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   ): Promise<LayoutApplyReply> {
     return (
       this.splitWorkspaces.route(command, run) ??
+      this.applyPureClientRemoteCommand(command) ??
       this.applyRoutedLayoutCommand(command, this.splitWorkspaces.withOwnerPlacement(command, run))
+    )
+  }
+
+  private applyPureClientRemoteCommand(
+    command: WindowLayoutCommand
+  ): Promise<LayoutApplyReply> | null {
+    if (!this.remoteServerLayouts || command.type === 'renameTabs' || !('workspace' in command)) {
+      return null
+    }
+    return this.remoteServerLayouts.applyDirect(
+      this.resolveWorkspaceIdentity(command.workspace),
+      command
     )
   }
 

@@ -1,7 +1,9 @@
 // Translates the 9 layout.remoteClient.v1 commands from desktop IDs to paired-server IDs.
 
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
+import { getWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type {
   CommandOf,
   EditorFileRename,
@@ -38,6 +40,32 @@ export type ServerRemoteClientCommand = Extract<
 >
 
 const REMOTE_CLIENT_ROUTED: ReadonlySet<string> = new Set(SERVER_REMOTE_CLIENT_LAYOUT_COMMANDS)
+
+const SPLIT_OWNERSHIP_COMMANDS: ReadonlySet<string> = new Set([
+  'splitGroup',
+  'createEmptyGroup',
+  'moveTab',
+  'moveTabs'
+])
+
+/** Route group splits/moves on a split pure-client paired workspace through desktop main for S6/S7 claim joining and quiesce. */
+export function routesSplitCommandThroughDesktopMain(
+  environmentId: string,
+  worktreeId: string,
+  command: WindowLayoutCommand,
+  supportsRemoteClient: boolean
+): boolean {
+  if (!supportsRemoteClient || !SPLIT_OWNERSHIP_COMMANDS.has(command.type)) {
+    return false
+  }
+  const hostId = toRuntimeExecutionHostId(environmentId)
+  return getWindowOwnershipSnapshot().claims.some((win) =>
+    win.claims.some(
+      (claim) =>
+        claim.kind === 'group' && claim.hostId === hostId && claim.workspaceKey === worktreeId
+    )
+  )
+}
 
 export type ServerRemoteClientDrawn = DesktopBrowserPages & WorktreeRuntimeOwnerState
 

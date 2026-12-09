@@ -254,3 +254,27 @@ export async function applyRemoteOwnershipCommand(
     }
   }
 }
+
+/** Forward an ownership-validated group command directly to a pure-client paired server. */
+export async function applyRemoteDirectCommand(
+  session: RemoteServerUpstreamSession,
+  transport: RemoteServerLayoutTransport,
+  ws: WorkspaceIdentity,
+  serverCommand: LayoutCommand
+): Promise<LayoutApplyReply> {
+  const reply = await transport.applyLayout(session.environmentId, serverCommand)
+  if (!reply) {
+    return { ok: false, code: 'group_set_changed' }
+  }
+  if (!reply.ok) {
+    return reply
+  }
+  return {
+    ...reply,
+    result: translateServerResultForDesktop(
+      session.cache,
+      getWorktreeIdFromHostIdentity(ws),
+      reply.result
+    )
+  }
+}

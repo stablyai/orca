@@ -16,6 +16,7 @@ import { areDesktopOwnBrowserEntries, isDesktopOwnBrowserTab } from './desktop-o
 import {
   desktopResultForServerCommand,
   isRemoteClientRoutedCommand,
+  routesSplitCommandThroughDesktopMain,
   SERVER_REMOTE_CLIENT_LAYOUT_COMMANDS,
   translateRemoteClientLayoutCommand,
   type ServerRemoteClientDrawn
@@ -84,6 +85,8 @@ function isServerRouted(
 export type ServerLayoutApply = {
   route: ServerLayoutApplyRoute
   command: WindowLayoutCommand
+  /** When true, desktop main runs S6/S7 ownership routing (claim joining/quiesce) before forwarding to the server. */
+  viaDesktopMain?: true
 }
 
 /** The window's drawn tabs, which place a routed move among the server's tabs. */
@@ -114,6 +117,16 @@ export function serverLayoutApplyFor(
     // An older server holds none of the window's empty groups and would refuse, redrawing the pane
     // away: they stay the window's, as today.
     return null
+  }
+  if (
+    routesSplitCommandThroughDesktopMain(
+      environmentId,
+      worktreeId,
+      command,
+      route.supportsRemoteClient === true
+    )
+  ) {
+    return { route, command, viaDesktopMain: true }
   }
   if (remoteClientRouted) {
     const translated = translateRemoteClientLayoutCommand(command, worktreeId, route, drawn)
@@ -272,7 +285,10 @@ export function handleServerLayoutReply(
   handlers: LayoutApplyHandlers
 ): void {
   if (reply?.ok) {
-    handlers.apply(desktopResultForServerCommand(reply.result, server.route, server.command), {
+    const result = server.viaDesktopMain
+      ? reply.result
+      : desktopResultForServerCommand(reply.result, server.route, server.command)
+    handlers.apply(result, {
       framesKey: server.route.environmentId,
       routed: true
     })
