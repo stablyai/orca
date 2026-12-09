@@ -31,31 +31,43 @@ describe('doc-preview main-process clipboard copy', () => {
   it('matches Cmd+C on macOS and Ctrl+C on non-macOS without shift/alt', () => {
     expect(
       isDocPreviewCopyShortcut(
-        { type: 'keyDown', key: 'c', meta: true, control: false, shift: false, alt: false },
+        { type: 'keyDown', key: 'c', code: 'KeyC', meta: true, control: false, shift: false, alt: false },
         'darwin'
       )
     ).toBe(true)
     expect(
       isDocPreviewCopyShortcut(
-        { type: 'keyDown', key: 'c', meta: false, control: true, shift: false, alt: false },
+        { type: 'keyDown', key: 'c', code: 'KeyC', meta: false, control: true, shift: false, alt: false },
         'darwin'
       )
     ).toBe(false)
     expect(
       isDocPreviewCopyShortcut(
-        { type: 'keyDown', key: 'c', meta: false, control: true, shift: false, alt: false },
+        { type: 'keyDown', key: 'c', code: 'KeyC', meta: false, control: true, shift: false, alt: false },
         'win32'
       )
     ).toBe(true)
     expect(
       isDocPreviewCopyShortcut(
-        { type: 'keyDown', key: 'c', meta: true, control: false, shift: true, alt: false },
+        { type: 'keyDown', key: 'с', code: 'KeyC', meta: false, control: true, shift: false, alt: false },
+        'win32'
+      )
+    ).toBe(true)
+    expect(
+      isDocPreviewCopyShortcut(
+        { type: 'keyDown', key: 'j', code: 'KeyC', meta: false, control: true, shift: false, alt: false },
+        'win32'
+      )
+    ).toBe(false)
+    expect(
+      isDocPreviewCopyShortcut(
+        { type: 'keyDown', key: 'c', code: 'KeyC', meta: true, control: false, shift: true, alt: false },
         'darwin'
       )
     ).toBe(false)
     expect(
       isDocPreviewCopyShortcut(
-        { type: 'keyDown', key: 'v', meta: true, control: false, shift: false, alt: false },
+        { type: 'keyDown', key: 'v', code: 'KeyV', meta: true, control: false, shift: false, alt: false },
         'darwin'
       )
     ).toBe(false)

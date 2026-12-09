@@ -1,5 +1,16 @@
 import { BrowserWindow, Menu, clipboard } from 'electron'
+import { letterKeyMatches } from '../../../shared/keybindings/matching-key'
+import type { ParsedKeybinding } from '../../../shared/keybindings/types'
 import { translateMain } from '../../i18n/main-i18n'
+
+const COPY_SHORTCUT_PARSED: ParsedKeybinding = {
+  mod: true,
+  meta: false,
+  control: false,
+  alt: false,
+  shift: false,
+  key: 'C'
+}
 
 const READ_SELECTION_SCRIPT = `(() => {
   const active = document.activeElement
@@ -25,14 +36,14 @@ export type DocPreviewClipboardDeps = {
 }
 
 export function isDocPreviewCopyShortcut(
-  input: Pick<Electron.Input, 'type' | 'key' | 'meta' | 'control' | 'shift' | 'alt'>,
+  input: Pick<Electron.Input, 'type' | 'key' | 'code' | 'meta' | 'control' | 'shift' | 'alt'>,
   platform: NodeJS.Platform = process.platform
 ): boolean {
   if (input.type !== 'keyDown' || input.shift || input.alt) {
     return false
   }
   const hasPrimary = platform === 'darwin' ? input.meta && !input.control : input.control && !input.meta
-  return hasPrimary && input.key.toLowerCase() === 'c'
+  return hasPrimary && letterKeyMatches(input, 'C', COPY_SHORTCUT_PARSED, platform)
 }
 
 /**
