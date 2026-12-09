@@ -47,15 +47,16 @@ export async function provisionClaudeAccountProfile(args: {
     warnClaudeProfile(report, 'profile', error)
     return { outcome: 'refused', ...report }
   }
-  const firstSetup = !existsSync(claudeProfileMarkerPath(args.profile))
   const home = args.profile.home
-  // Adopted homes already have settings and hooks maintained at their original path.
-  const preserveSettings = args.profile.layout === 'legacy'
+  const legacy = args.profile.layout === 'legacy'
   const shared = { profileHome: home, userHome: args.userHome, userConfigDir: args.userConfigDir }
-  for (const step of [
-    () => shareClaudeProfileHistory({ ...shared, platform }),
-    () => provisionClaudeProfile({ ...shared, platform, firstSetup, preserveSettings })
-  ]) {
+  const steps = [() => shareClaudeProfileHistory({ ...shared, platform })]
+  // Legacy homes already have their own configuration and hooks.
+  if (!legacy) {
+    const firstSetup = !existsSync(claudeProfileMarkerPath(args.profile))
+    steps.push(() => provisionClaudeProfile({ ...shared, platform, firstSetup }))
+  }
+  for (const step of steps) {
     try {
       const part = await step()
       Object.assign(report.surfaces, part.surfaces)
@@ -66,7 +67,7 @@ export async function provisionClaudeAccountProfile(args: {
   }
   const installHooks = args.installHooks
   await runClaudeProfileSurface(report, 'hooks', () => {
-    if (preserveSettings) {
+    if (legacy) {
       return 'user-owned'
     }
     if (!installHooks) {

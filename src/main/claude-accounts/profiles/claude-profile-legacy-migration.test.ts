@@ -151,12 +151,12 @@ describe('adopting a saved legacy Claude profile', () => {
     const h = host()
     const credentialBefore = sha(join(h.older, '.credentials.json'))
     await h.router.publish()
+    expect(realpathSync(join(h.older, 'projects'))).toBe(realpathSync(h.shared))
     await expect(h.router.prepareAccount('own')).resolves.toBe(h.own)
     await expect(h.router.prepareAccount('old')).resolves.toBe(h.older)
     expect(h.router.accountHome('old')).toBe(h.older)
     expect(sha(join(h.older, '.credentials.json'))).toBe(credentialBefore)
     expect(lstatSync(join(h.older, 'projects')).isSymbolicLink()).toBe(true)
-    expect(realpathSync(join(h.older, 'projects'))).toBe(realpathSync(h.shared))
     expect(readFileSync(join(h.shared, '-work-repo', 'old-chat.jsonl'), 'utf8')).toBe('{"old":1}\n')
     expect(existsSync(join(h.dataRoot, 'claude-profiles', 'old'))).toBe(false)
     await expect(nextAccount(h, 'own', h.own)).resolves.toMatchObject({ id: 'old' })
@@ -237,8 +237,8 @@ describe('adopting a saved legacy Claude profile', () => {
     expect(lstatSync(join(h.older, 'projects')).isDirectory()).toBe(true)
   })
 
-  it('preserves the adopted settings on first start without a default settings file', async () => {
-    const installHooks = vi.fn(({ configDir }: { configDir: string }) => {
+  it('preserves legacy settings and scripts during adoption and refresh', async () => {
+    const installHooks = ({ configDir }: { configDir: string }) => {
       const configPath = join(configDir, 'settings.json')
       writeFileSync(configPath, '{"hooks":{}}\n')
       return {
@@ -248,7 +248,7 @@ describe('adopting a saved legacy Claude profile', () => {
         managedHooksPresent: true,
         detail: null
       } as const
-    })
+    }
     const h = host('old', installHooks)
     h.settings.agentStatusHooksEnabled = true
     h.settings.activeClaudeManagedAccountId = 'old'
@@ -258,13 +258,20 @@ describe('adopting a saved legacy Claude profile', () => {
     )
     const defaultSettings = join(h.userHome, '.claude', 'settings.json')
     writeFileSync(path, settings, { mode: 0o600 })
+    const localSettings = join(h.older, 'settings.local.json')
+    const hookScript = join(h.older, 'existing-hook.sh')
+    writeFileSync(localSettings, '{"env":{"PROFILE":"legacy"}}\n')
+    writeFileSync(hookScript, 'printf legacy\n')
+    writeFileSync(join(h.userHome, '.claude', 'settings.local.json'), '{}\n')
+    writeFileSync(join(h.userHome, '.claude', 'existing-hook.sh'), 'printf default\n')
     expect(existsSync(defaultSettings)).toBe(false)
 
     await h.router.publish()
     expect((await h.router.prepareLaunch()).configDir).toBe(h.older)
     expect(readFileSync(path)).toEqual(settings)
     expect(existsSync(defaultSettings)).toBe(false)
-    expect(installHooks).not.toHaveBeenCalled()
+    expect(readFileSync(localSettings, 'utf8')).toBe('{"env":{"PROFILE":"legacy"}}\n')
+    expect(readFileSync(hookScript, 'utf8')).toBe('printf legacy\n')
 
     // A later hook sync owns the contents it writes at this same path.
     const synced = Buffer.from(settings.toString().replace('"hooks" : {}', '"hooks" : {"Stop":[]}'))

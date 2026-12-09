@@ -99,12 +99,13 @@ async function setAsideUnsignedProfile(current: ClaudeProfileDescriptor): Promis
   return true
 }
 
-export async function readLegacyClaudeProfiles(args: {
+export async function adoptLegacyClaudeProfiles(args: {
   accounts: readonly ClaudeManagedAccount[]
   dataRoot: string
   userHome: string
   userConfigDir?: string
-}): Promise<ClaudeProfileDescriptor[]> {
+  prepare: (profile: ClaudeProfileDescriptor) => Promise<unknown>
+}): Promise<void> {
   const { dataRoot, userHome, userConfigDir } = args
   const target = { executionHostId: 'local', runtime: 'host' } as const
   const profiles: ClaudeProfileDescriptor[] = []
@@ -152,5 +153,5 @@ export async function readLegacyClaudeProfiles(args: {
       )
     }
   }
-  return profiles
+  await Promise.all(profiles.map(args.prepare))
 }

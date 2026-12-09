@@ -47,7 +47,26 @@ it('adopts saved file-backed logins and shares history with the next account', a
     }
 
     installClaudeProfileRouter(router)
-    await router.publish()
+    const publication = router.publish()
+    const next = await selectNextHostAccount({
+      provider: 'claude',
+      settings,
+      observations: undefined,
+      cooldowns: undefined,
+      launchEnv: {},
+      activeAccount: { id: 'first', home: legacy('first') },
+      affectedChats: [
+        {
+          record: agentSessionRecordFixture({
+            sessionId: 'stopped-chat',
+            accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: legacy('first') }
+          }),
+          transcriptPath: join(legacy('first'), 'projects', 'fixture', 'first.jsonl')
+        }
+      ],
+      now
+    })
+    await publication
     expect((await router.prepareLaunch()).configDir).toBe(legacy('first'))
     expect(await router.prepareAccount('second')).toBe(legacy('second'))
     for (const { id } of settings.claudeManagedAccounts) {
@@ -61,26 +80,7 @@ it('adopts saved file-backed logins and shares history with the next account', a
         await readFile(join(legacy('second'), 'projects', 'fixture', `${id}.jsonl`), 'utf8')
       ).toBe('{}\n')
     }
-    expect(
-      await selectNextHostAccount({
-        provider: 'claude',
-        settings,
-        observations: undefined,
-        cooldowns: undefined,
-        launchEnv: {},
-        activeAccount: { id: 'first', home: legacy('first') },
-        affectedChats: [
-          {
-            record: agentSessionRecordFixture({
-              sessionId: 'stopped-chat',
-              accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: legacy('first') }
-            }),
-            transcriptPath: join(legacy('first'), 'projects', 'fixture', 'first.jsonl')
-          }
-        ],
-        now
-      })
-    ).toEqual({ id: 'second', label: 'second@example.test' })
+    expect(next).toEqual({ id: 'second', label: 'second@example.test' })
   } finally {
     installClaudeProfileRouter(undefined)
     await rm(root, { recursive: true, force: true })
