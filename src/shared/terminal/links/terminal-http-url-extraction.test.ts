@@ -19,7 +19,9 @@ const CASES: [line: string, url: string][] = [
     'https://github.com/acme/web/tree/main/app/blog/[slug]'
   ],
   ['see https://x.com/app/[...slug].', 'https://x.com/app/[...slug]'],
-  ['[see https://x.com/a]', 'https://x.com/a']
+  ['[see https://x.com/a]', 'https://x.com/a'],
+  ['https://x.com/app/[[...slug]]', 'https://x.com/app/[[...slug]]'],
+  ['https://x.com/a(b[c])', 'https://x.com/a(b[c])']
 ]
 
 const MARKDOWN_LINK_CASES: [line: string, urls: string[]][] = [

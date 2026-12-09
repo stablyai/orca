@@ -138,13 +138,21 @@ function trimHttpUrlTrailingPunctuation(
 }
 
 // Why: route folders such as Next.js `app/blog/[slug]` end a path with a balanced `[...]`.
-/** Whether the `]` at closeIndex closes a `[` opened after startIndex. */
+/** Whether the `]` at closeIndex closes a `[` opened after startIndex, counting nested `[[...]]`. */
 function closesPathBracket(lineText: string, startIndex: number, closeIndex: number): boolean {
   if (lineText.charCodeAt(closeIndex) !== 0x5d) {
     return false
   }
-  const openIndex = lineText.lastIndexOf('[', closeIndex)
-  return openIndex >= startIndex && !lineText.slice(openIndex + 1, closeIndex).includes(']')
+  let depth = 0
+  for (let index = startIndex; index < closeIndex; index += 1) {
+    const code = lineText.charCodeAt(index)
+    if (code === 0x5b) {
+      depth += 1
+    } else if (code === 0x5d && depth > 0) {
+      depth -= 1
+    }
+  }
+  return depth > 0
 }
 
 function isHttpUrlBodyTerminator(code: number): boolean {
