@@ -8,6 +8,7 @@ import {
 } from '../../shared/keybindings/profile-defaults'
 import { keybindingFileDiagnostic } from '../../shared/keybindings/keybinding-diagnostic-copy'
 import type {
+  KeybindingActionId,
   KeybindingFileDiagnostic,
   KeybindingFileSnapshot,
   KeybindingOverrides
@@ -33,6 +34,15 @@ export function getUserKeybindingsPath(homePath: string): string {
 export type KeybindingReadOptions = {
   /** Absent = inactive: the floating actions stay inert until main says otherwise. */
   floatingWorkspaceShortcutsActive?: boolean
+  /** Actions Settings hides: their stored chords stay in the map but never count as conflicts. */
+  hiddenActionIds?: readonly KeybindingActionId[]
+}
+
+function conflictIgnoredActionIds(options: KeybindingReadOptions): readonly KeybindingActionId[] {
+  return [
+    ...inactiveFloatingWorkspaceActionIds(options.floatingWorkspaceShortcutsActive === true),
+    ...(options.hiddenActionIds ?? [])
+  ]
 }
 
 export function readKeybindingFile(
@@ -88,7 +98,7 @@ export function readKeybindingFile(
     keybindingPlatform,
     resolveKeybindingOverrides(platform, mergedOverrides, defaultOverrides, ignoredActionIds),
     diagnostics,
-    ignoredActionIds
+    conflictIgnoredActionIds(options)
   )
 
   return {
@@ -209,9 +219,7 @@ export function writeKeybindingOverride(
     throw new Error(`Unknown keybinding action "${actionId}".`)
   }
   const keybindingPlatform = getKeybindingPlatform(platform)
-  const ignoredActionIds = inactiveFloatingWorkspaceActionIds(
-    options.floatingWorkspaceShortcutsActive === true
-  )
+  const ignoredActionIds = conflictIgnoredActionIds(options)
   const currentSnapshot = readKeybindingFile(path, platform, {}, {}, options)
   const normalizedBindings =
     bindings === null

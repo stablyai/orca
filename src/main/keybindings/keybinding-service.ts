@@ -32,6 +32,8 @@ export type KeybindingServiceOptions = {
   getFloatingWorkspaceShortcutsActive?: () => boolean
   /** Gated actions ship unbound, so unbinding their overrides is enough to stop dispatch. */
   getUnavailableActionIds?: () => readonly KeybindingActionId[]
+  /** Read on every file read and write; rows Settings hides must not block recording their chord. */
+  getHiddenActionIds?: () => readonly KeybindingActionId[]
 }
 
 // Process-wide so a replaced service can never publish a generation a renderer already passed.
@@ -42,6 +44,7 @@ export class KeybindingService {
   private readonly platform: NodeJS.Platform
   private readonly defaultOverrides: KeybindingOverrides
   private readonly getUnavailableActionIds: KeybindingServiceOptions['getUnavailableActionIds']
+  private readonly getHiddenActionIds: KeybindingServiceOptions['getHiddenActionIds']
   private fallbackOverrides: KeybindingOverrides = {}
   private snapshot: KeybindingFileSnapshot | null = null
   private readonly getFloatingWorkspaceShortcutsActive: () => boolean
@@ -52,6 +55,7 @@ export class KeybindingService {
     this.getFloatingWorkspaceShortcutsActive =
       options.getFloatingWorkspaceShortcutsActive ?? (() => false)
     this.getUnavailableActionIds = options.getUnavailableActionIds
+    this.getHiddenActionIds = options.getHiddenActionIds
     this.defaultOverrides = {
       ...(options.legacyTabSwitchDefaults ? LEGACY_TAB_SWITCH_BINDINGS : {}),
       ...(options.legacySearchDefaults ? getLegacySearchBindings(this.platform) : {})
@@ -161,7 +165,10 @@ export class KeybindingService {
   }
 
   private readOptions(): KeybindingReadOptions {
-    return { floatingWorkspaceShortcutsActive: this.getFloatingWorkspaceShortcutsActive() }
+    return {
+      floatingWorkspaceShortcutsActive: this.getFloatingWorkspaceShortcutsActive(),
+      hiddenActionIds: this.getHiddenActionIds?.()
+    }
   }
 
   private publish(snapshot: KeybindingFileSnapshot): KeybindingFileSnapshot {

@@ -1,9 +1,10 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { getUnavailableKeybindingActionIds } from './keybinding-feature-gates'
 import { resolveWindowShortcutAction } from '../../shared/keybindings/window-shortcut-policy'
+import type { KeybindingActionId } from '../../shared/keybindings/types'
 import { KeybindingService } from './keybinding-service'
 
 const homes: string[] = []
@@ -87,5 +88,67 @@ describe('KeybindingService dispatch overrides', () => {
     expect(getUnavailableKeybindingActionIds({ experimentalAgentDashboardPopout: true })).toEqual(
       []
     )
+  })
+})
+
+describe('KeybindingService with hidden Settings rows', () => {
+  let hidden: readonly KeybindingActionId[] = []
+  const newService = (): KeybindingService => {
+    const homePath = mkdtempSync(join(tmpdir(), 'orca-keybindings-'))
+    homes.push(homePath)
+    return new KeybindingService({
+      homePath,
+      platform: 'darwin',
+      getHiddenActionIds: () => hidden
+    })
+  }
+
+  it.each([
+    ['a disabled agent tab', 'tab.newAgent.claude', 'Mod+Shift+Y'],
+    ['a board the profile does not have', 'workspace.openBoard', 'Mod+Alt+U']
+  ] as const)('records a chord that only %s holds', (_row, hiddenAction, chord) => {
+    const service = newService()
+    hidden = [hiddenAction]
+    service.setActionBindings(hiddenAction, [chord])
+
+    const saved = service.setActionBindings('tab.newTerminal', [chord])
+
+    expect(saved.overrides[hiddenAction]).toEqual([chord])
+    expect(saved.overrides['tab.newTerminal']).toEqual([chord])
+    expect(saved.diagnostics).toEqual([])
+  })
+
+  it('still blocks a chord held by a row that is visible', () => {
+    const service = newService()
+    hidden = ['tab.newAgent.codex']
+    service.setActionBindings('tab.newAgent.claude', ['Mod+Shift+Y'])
+
+    expect(() => service.setActionBindings('tab.newTerminal', ['Mod+Shift+Y'])).toThrow(
+      /conflicts with another shortcut/
+    )
+    expect(service.getSnapshot().overrides['tab.newTerminal']).toBeUndefined()
+  })
+
+  it('reports the shared chord when the agent comes back and keeps the file as written', () => {
+    const service = newService()
+    hidden = ['tab.newAgent.claude']
+    service.setActionBindings('tab.newAgent.claude', ['Mod+Shift+Y'])
+    service.setActionBindings('tab.newTerminal', ['Mod+Shift+Y'])
+    const written = readFileSync(service.getPath(), 'utf8')
+
+    hidden = []
+    const reloaded = service.reload()
+
+    expect(reloaded.diagnostics).toHaveLength(1)
+    expect(reloaded.diagnostics[0].severity).toBe('error')
+    expect(reloaded.diagnostics[0].actionIds?.toSorted()).toEqual([
+      'tab.newAgent.claude',
+      'tab.newTerminal'
+    ])
+    expect(readFileSync(service.getPath(), 'utf8')).toBe(written)
+    // Recording a free chord after the clash works and clears it.
+    const fixed = service.setActionBindings('tab.newTerminal', ['Mod+Alt+Shift+Y'])
+    expect(fixed.diagnostics).toEqual([])
+    expect(fixed.overrides['tab.newAgent.claude']).toEqual(['Mod+Shift+Y'])
   })
 })
