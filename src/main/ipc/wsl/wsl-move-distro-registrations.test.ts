@@ -1,0 +1,104 @@
+// The bridge cards re-ask on every window focus; main must answer from one shared reg.exe read
+// per minute across windows, and never run wsl.exe (which could start the WSL service or a distro).
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
+const spawned = vi.hoisted((): string[] => [])
+
+vi.mock('electron', () => ({
+  ipcMain: {
+    handle: (channel: string, listener: (...args: unknown[]) => unknown) =>
+      handlers.set(channel, listener),
+    removeHandler: (channel: string) => handlers.delete(channel)
+  }
+}))
+vi.mock('../../wsl/host-lifecycle/wsl-host-gate', () => ({
+  wslHostsAcceptNewWork: () => true,
+  wslHostsGateOpen: () => true,
+  wslHostsOptedIn: () => true,
+  wslHostsServing: () => true
+}))
+const LXSS = [
+  'HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss\\{11111111-1111-1111-1111-111111111111}',
+  '    DistributionName    REG_SZ    Ubuntu',
+  '    Version    REG_DWORD    0x2',
+  '',
+  'HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss\\{22222222-2222-2222-2222-222222222222}',
+  '    DistributionName    REG_SZ    Legacy',
+  '    Version    REG_DWORD    0x1',
+  ''
+].join('\r\n')
+vi.mock('@orca/process-host', () => ({
+  runProcess: async (spec: { program: string }) => {
+    spawned.push(spec.program)
+    return { code: 0, stdout: LXSS, stdoutBytes: Buffer.from(LXSS) }
+  }
+}))
+vi.mock('../../windows/reg-exe-output-decoding', () => ({
+  decodeRegExeOutput: async (bytes: Buffer) => bytes.toString('utf8')
+}))
+vi.mock('../../windows/windows-native-registry', () => ({
+  loadWindowsNativeRegistry: () => {
+    throw new Error('no addon in tests')
+  }
+}))
+
+const platform = process.platform
+let now = 1_000_000
+
+async function setUp(): Promise<(sender: number, request?: unknown) => Promise<unknown>> {
+  vi.resetModules()
+  handlers.clear()
+  spawned.length = 0
+  vi.spyOn(Date, 'now').mockImplementation(() => now)
+  const { registerWslMoveHandlers } = await import('./wsl-move-handlers')
+  registerWslMoveHandlers(
+    () => '/tmp/orca-test-user-data',
+    () => true
+  )
+  const handler = handlers.get('wslMove:distroRegistrations')
+  if (!handler) {
+    throw new Error('wslMove:distroRegistrations is not registered')
+  }
+  return async (sender, request) => handler({ sender: { id: sender } }, request)
+}
+
+beforeEach(() => {
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  now = 1_000_000
+})
+afterEach(() => {
+  Object.defineProperty(process, 'platform', { value: platform })
+  vi.restoreAllMocks()
+})
+
+describe('wslMove:distroRegistrations', () => {
+  it('answers N focus re-reads from 2 windows within a minute with 1 reg.exe read, 0 wsl.exe', async () => {
+    const ask = await setUp()
+    const answers: unknown[] = []
+    for (let focus = 0; focus < 10; focus += 1) {
+      now += 5_000
+      answers.push(await ask(focus % 2 === 0 ? 1 : 2))
+    }
+    expect(answers.at(-1)).toEqual([
+      { name: 'Ubuntu', version: 2 },
+      { name: 'Legacy', version: 1 }
+    ])
+    expect(spawned.filter((program) => /reg\.exe$/i.test(program))).toHaveLength(1)
+    expect(spawned.filter((program) => /wsl\.exe$/i.test(program))).toHaveLength(0)
+    expect(spawned).toHaveLength(1)
+  })
+
+  it('reads again after the minute, and at once for Check again', async () => {
+    const ask = await setUp()
+    await ask(1)
+    now += 59_999
+    await ask(2)
+    expect(spawned).toHaveLength(1)
+    now += 1
+    await ask(1)
+    expect(spawned).toHaveLength(2)
+    await ask(2, { fresh: true })
+    expect(spawned).toHaveLength(3)
+  })
+})

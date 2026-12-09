@@ -132,11 +132,6 @@ export function wslBridgeCardToShow(
   return notices[0] ? { kind: 'notice', notice: notices[0] } : null
 }
 
-/** A shown card re-reads on focus: a WSL 1 conversion or an unregistered distro must update it. */
-export function wslBridgeCardRereadsOnFocus(card: WslBridgeCard | null): boolean {
-  return card !== null
-}
-
 /**
  * The registry after a `listDistros` read (null: the read failed). Main answers [] when the
  * registry can't be read, so a failed or empty read keeps the last good answer, and stays unknown

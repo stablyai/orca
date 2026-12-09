@@ -10,12 +10,16 @@ export type ReadWslDistroRegistrations = () => Promise<WslDistroRegistration[] |
 const SHARED_READ_TTL_MS = 15_000
 let shared: { at: number; registrations: Promise<WslDistroRegistration[] | null> } | null = null
 
-/** One registry read shared by every caller within the TTL; a failed read is shared as unknown. */
+/**
+ * One registry read shared by every caller (and every window) within `maxAgeMs`; a failed read is
+ * shared as unknown. `maxAgeMs: 0` reads now, and that fresh read serves later callers too.
+ */
 export function readWslDistroRegistrationsShared(
   now: () => number = Date.now,
-  read: ReadWslDistroRegistrations = readWslDistroRegistrations
+  read: ReadWslDistroRegistrations = readWslDistroRegistrations,
+  maxAgeMs: number = SHARED_READ_TTL_MS
 ): Promise<WslDistroRegistration[] | null> {
-  if (shared && now() - shared.at < SHARED_READ_TTL_MS) {
+  if (shared && now() - shared.at < maxAgeMs) {
     return shared.registrations
   }
   const registrations = read().catch(() => null)
