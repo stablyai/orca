@@ -42,7 +42,7 @@ function commitIndexForHeadLine(ranges: number[], headLine: number): number {
 
 /**
  * Blame for the cursor line: an inline annotation when enabled, and the focused-line store the
- * status bar reads. Git runs once per HEAD; edits remap the buffer onto the HEAD text instead.
+ * status bar reads. Blame reuses verified baseline inputs; edits remap onto the HEAD text instead.
  */
 export function useMonacoGitBlame(params: {
   mountedEditor: editor.IStandaloneCodeEditor | null
@@ -170,7 +170,7 @@ export function useMonacoGitBlame(params: {
       publish(line)
     }
 
-    // Main answers from its commit-keyed cache unless HEAD moved, so reloading is one rev-parse.
+    // Main revalidates the committed baseline and ignore inputs before reusing cached attribution.
     const loads = { generation: 0 }
     // `focus`: HEAD probably unchanged, so a failed reply keeps blame. `status`: the HEAD entry
     // appeared or vanished, so HEAD may have moved. `headMoved`: it did; hide the old baseline now.
@@ -208,7 +208,7 @@ export function useMonacoGitBlame(params: {
         known.target.git.worktreeId === target.git.worktreeId &&
         known.target.git.worktreePath === target.git.worktreePath &&
         known.target.relativePath === target.relativePath
-      // Main answers `unchanged` when HEAD hasn't moved, so a focus reload resends nothing.
+      // A verified baseline token lets a focus reload avoid resending unchanged attribution.
       const knownHeadOid = sameFile ? known.blame.headOid : undefined
       void getRuntimeGitBlame(target.git, target.relativePath, knownHeadOid).then((result) => {
         if (disposed || generation !== loads.generation) {

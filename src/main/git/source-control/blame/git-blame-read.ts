@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { basename, dirname, join } from 'node:path'
 import type { GitBlameResult } from '../../../../shared/git/blame/git-blame-types'
 import { parseGitBlameIncremental } from '../../../../shared/git/blame/git-blame-incremental-parser'
@@ -11,11 +12,14 @@ import { isMaxBufferOverflowError } from '../../command-runner/process-capture/m
 import { readGitBlobAtOidPath } from '../diffs/git-blob-read'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
 import { GitBlameResultCache } from './git-blame-result-cache'
+import { readBlameIgnoreRevisionsIdentity } from './git-blame-ignore-revisions'
+import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
+import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 
 const UNAVAILABLE: GitBlameResult = { kind: 'unavailable' }
 
-// Keyed by commit, so entries never go stale; HEAD moving produces a new key.
+// Reuse requires both the committed baseline and the current ignored-revision inputs.
 const blameCache = new GitBlameResultCache()
 const blameReadDedupe = new InFlightPromiseDedupe<GitBlameResult>(180_000)
 
@@ -35,33 +39,56 @@ export async function getBlame(
     return UNAVAILABLE
   }
   // Unshallowing keeps HEAD but changes blame, so shallowness is part of the baseline identity.
-  const baseline = head.shallow ? `${head.oid}+shallow` : head.oid
-  if (baseline === knownHeadOid) {
+  const committedBaseline = head.shallow ? `${head.oid}+shallow` : head.oid
+  const repoRoot = resolveWorktreeHostPath(head.root, {
+    wslDistro: wslDistroForCommand(fileDir, options.wslDistro) ?? undefined
+  })
+  if (!repoRoot) {
+    return UNAVAILABLE
+  }
+  const ignoreIdentity = await readBlameIgnoreRevisionsIdentity(repoRoot, options)
+  const baseline =
+    ignoreIdentity === null
+      ? null
+      : `${committedBaseline}${ignoreIdentity ? `+ignore:${ignoreIdentity}` : ''}`
+  if (baseline !== null && baseline === knownHeadOid) {
     return { kind: 'unchanged' }
   }
   const fileName = basename(filePath)
   const repoPath = `${head.prefix}${fileName}`
-  const key = `${head.commonDir}\0${baseline}\0${repoPath}`
-  const cached = blameCache.get(key)
+  const key = `${head.commonDir}\0${baseline ?? committedBaseline}\0${repoPath}`
+  const cached = baseline === null ? undefined : blameCache.get(key)
   if (cached) {
     return cached
   }
-  return blameReadDedupe.run(key, async () => {
+  const load = async (): Promise<GitBlameResult> => {
     const result = await readBlame(fileDir, fileName, repoPath, head.oid, options)
     if (result.kind === 'ready') {
-      result.headOid = baseline
+      // The renderer also compares ready tokens. Unstampable inputs must not hide changed attribution.
+      result.headOid =
+        baseline ??
+        `${committedBaseline}+blame:${createHash('sha256')
+          .update(JSON.stringify([result.commits, result.ranges]))
+          .digest('hex')}`
     }
-    if (result.kind !== 'unavailable') {
+    if (baseline !== null && result.kind !== 'unavailable') {
       blameCache.set(key, result)
     }
     return result
-  })
+  }
+  return baseline === null ? load() : blameReadDedupe.run(key, load)
 }
 
 async function resolveHead(
   fileDir: string,
   options: GitRuntimeOptions
-): Promise<{ oid: string; commonDir: string; prefix: string; shallow: boolean } | null> {
+): Promise<{
+  oid: string
+  commonDir: string
+  prefix: string
+  shallow: boolean
+  root: string
+} | null> {
   try {
     const { stdout } = await gitExecFileAsync(
       [
@@ -69,6 +96,7 @@ async function resolveHead(
         '--git-common-dir',
         '--show-prefix',
         '--is-shallow-repository',
+        '--show-toplevel',
         '--verify',
         '--quiet',
         'HEAD^{commit}'
@@ -76,17 +104,18 @@ async function resolveHead(
       gitReadOptionsForWorktree(fileDir, options)
     )
     // The prefix line is empty at the repo root, so split without trimming inner lines.
-    const [commonDir, prefix, shallow, oid] = stdout
+    const [commonDir, prefix, shallow, root, oid] = stdout
       .replace(/\r/g, '')
       .replace(/\n$/, '')
       .split('\n')
-    if (!commonDir || prefix === undefined || !oid) {
+    if (!commonDir || prefix === undefined || !root || !oid) {
       return null
     }
     const isAbsolute = /^([a-zA-Z]:)?[\\/]/.test(commonDir)
     return {
       oid,
       prefix,
+      root,
       commonDir: isAbsolute ? commonDir : `${fileDir}/${commonDir}`,
       shallow: shallow === 'true'
     }
