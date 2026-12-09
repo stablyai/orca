@@ -144,7 +144,7 @@ describe('ProviderRelayHost.close', () => {
     expect(afterLive).toHaveLength(1)
     expect(afterLive[0].exit).not.toBeNull()
     expect(afterLive[0].treeCloseUnproven).toBe(true)
-    expect(keptProviderRelayOutstanding(afterLive[0])).toBe(true)
+    expect(keptProviderRelayOutstanding(afterLive[0])).toBe(false)
 
     // Attempt 2: root exited, descendant tree unverifiable -> must still fail closed and keep relay registered.
     await expect(host.close(relayId, undefined)).resolves.toBe(false)
@@ -400,18 +400,18 @@ describe('ProviderRelayHost.close', () => {
     const inFlightClose = host.close(relayId, undefined)
     emitExit()
 
-    // Between root exit and reap completion: info() must advertise treeCloseUnproven and stay outstanding.
+    // Between root exit and reap completion: info() must advertise treeCloseUnproven (exited relays are no longer outstanding for sends).
     const duringReap = host.list([relayId]).relays
     expect(duringReap).toHaveLength(1)
     expect(duringReap[0].exit).not.toBeNull()
     expect(duringReap[0].treeCloseUnproven).toBe(true)
-    expect(keptProviderRelayOutstanding(duringReap[0])).toBe(true)
+    expect(keptProviderRelayOutstanding(duringReap[0])).toBe(false)
 
     // Unopened deletion joins the in-flight reap and refuses to proceed when reap settles unproven.
     installProviderRelayRunGate(async (key) => {
       if (key === chatKey) {
         const listed = host.list([relayId]).relays[0]
-        if (listed && keptProviderRelayOutstanding(listed)) {
+        if (listed && (listed.exit === null || listed.treeCloseUnproven === true)) {
           rememberKeptProviderRelay(chatKey, { channel, info: listed })
           return 'kept'
         }
@@ -538,10 +538,11 @@ describe('ProviderRelayHost.close', () => {
       } finally {
         vi.useRealTimers()
       }
-      // Unproven close must keep the relay indexed and counted as outstanding.
+      // Unproven close keeps the relay indexed in the daemon while the app treats the exited relay as non-outstanding.
       const listed = host.list().relays
       expect(listed).toHaveLength(1)
-      expect(keptProviderRelayOutstanding(listed[0])).toBe(true)
+      expect(listed[0].treeCloseUnproven).toBe(true)
+      expect(keptProviderRelayOutstanding(listed[0])).toBe(false)
       expect(host.sessionCounts().outstandingRelays).toBe(1)
 
       // Once a subsequent close proves exit, the relay is removed.

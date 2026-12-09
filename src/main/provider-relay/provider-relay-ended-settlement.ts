@@ -54,7 +54,10 @@ async function verifySingleRelay(
     settleObservation?.()
     return { verdict: 'gone', relayGone: true, treeCloseUnproven: false, exited: true }
   }
-  if (!keptProviderRelayOutstanding(current)) {
+  if (
+    !keptProviderRelayOutstanding(current) &&
+    !keptProviderRelayAttachable(current, relay.reportsOutputEnded, instance)
+  ) {
     return {
       verdict: 'gone',
       relayGone: true,
@@ -104,21 +107,21 @@ export async function settleEndedKeptProviderRelay(
       closed = value
     }
   }
-  const needsVerification = !endedUnattachable || info.treeCloseUnproven === true || endedSince
+  const needsVerification = !endedUnattachable || endedSince
   let verdict: ProviderRelayRunLiveness
   let relayGone = false
   let treeCloseUnproven = info.treeCloseUnproven === true
   let exited = info.exit !== null || endedSince
   let verifiedLive = false
   if (closed !== null) {
-    verdict = closed ? 'gone' : 'kept'
+    verdict = closed || exited ? 'gone' : 'kept'
     relayGone = closed
     if (!closed) {
       treeCloseUnproven = true
     }
   } else if (!needsVerification) {
     verdict = 'gone'
-    relayGone = !providerRelayAgentShared(info.agent)
+    relayGone = !providerRelayAgentShared(info.agent) && info.treeCloseUnproven !== true
   } else {
     const single =
       options.connected && onSameStart() ? await verifySingleRelay(chatKey, relay, instance!) : null

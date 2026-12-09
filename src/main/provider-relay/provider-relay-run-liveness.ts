@@ -129,7 +129,8 @@ async function decide(
       ))
     if (
       info &&
-      keptProviderRelayOutstanding(info) &&
+      (keptProviderRelayOutstanding(info) ||
+        keptProviderRelayAttachable(info, reportsOutputEnded, placement.daemon.instance)) &&
       !sharedProviderRelayPartEnded(record.sessionId, info)
     ) {
       // A relay needing what this build can't serve (or an integration it lacks) stays kept for a
@@ -165,7 +166,10 @@ async function decide(
       }
       return 'kept'
     }
-    if (ask !== null && info !== listed.info) {
+    if (
+      ask !== null &&
+      (info !== listed.info || (info && info.exit !== null && info.treeCloseUnproven === true))
+    ) {
       // Settled from here: its daemon drops the relay if a retried close can prove it by now.
       void providerRelayChannel(client)
         .close(placement.relayId)
