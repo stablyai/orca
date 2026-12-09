@@ -1866,6 +1866,15 @@ async function performLocalWorktreeCreate(
     worktree = persisted.worktree
   } catch (error) {
     if (materializedTaskFolder) {
+      await cleanupCompanionMembersForWorktree({
+        taskFolderRoot: materializedTaskFolder.taskFolderRoot,
+        members: materializedTaskFolder.members,
+        anchorCheckoutPath: created.path,
+        force: true,
+        forceBranchDelete: !checkoutExistingBranch,
+        deleteBranch: !checkoutExistingBranch,
+        nestedOnly: true
+      }).catch(() => undefined)
       await removeWorktree(repo.path, created.path, true, {
         ...localWorktreeGitOptions,
         deleteBranch: !checkoutExistingBranch,

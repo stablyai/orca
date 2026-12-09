@@ -209,6 +209,27 @@ export async function writeRealManifestFile(
   await fs.writeFile(manifestPath, content, 'utf8')
 }
 
+/** Rewrites a real manifest with the members still pending removal so a retry revisits only those. */
+export async function markManifestCleanupPending(
+  identity: TaskFolderRootIdentity,
+  manifestPath: string,
+  members: readonly unknown[]
+): Promise<void> {
+  const raw = await readRealManifestFile(manifestPath)
+  if (!raw) {
+    return
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const updated = { ...parsed, members, cleanupPending: true, updatedAt: Date.now() }
+      await writeRealManifestFile(identity, manifestPath, `${JSON.stringify(updated, null, 2)}\n`)
+    }
+  } catch {
+    // Keep existing manifest intact on write failure.
+  }
+}
+
 /** Unlinks loose top-level symlinks and removes empty real intermediate directories inside `identity`. */
 export async function cleanupLinkedRootEntriesAndEmptyParents(
   identity: TaskFolderRootIdentity | null,

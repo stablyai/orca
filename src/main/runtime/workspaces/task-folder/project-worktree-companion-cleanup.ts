@@ -8,6 +8,7 @@ import {
   hostWorktreeTarget,
   type HostWorktreeTarget
 } from '../../../../shared/worktree/host-qualified-identity'
+import { isTaskFolderNestedMember } from '../../../../shared/project/task-folder/task-folder-nested-members'
 import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
@@ -24,10 +25,9 @@ import {
   cleanupLinkedRootEntriesAndEmptyParents,
   finalizeTaskFolderRootRemoval,
   readPendingManifestState,
-  readRealManifestFile,
+  markManifestCleanupPending,
   removeSymlinkOrJunction,
-  verifyGitMemberCheckoutDir,
-  writeRealManifestFile
+  verifyGitMemberCheckoutDir
 } from './task-folder-symlink'
 
 type WorktreeMetaStore = {
@@ -69,7 +69,13 @@ export async function cleanupStoredWorktreeCompanions(
   store: WorktreeMetaStore | null | undefined,
   worktreeId: string,
   anchorCheckoutPath: string,
-  options?: { force?: boolean; deleteBranch?: boolean; hostId?: ExecutionHostId; isRetry?: boolean }
+  options?: {
+    force?: boolean
+    deleteBranch?: boolean
+    hostId?: ExecutionHostId
+    isRetry?: boolean
+    nestedOnly?: boolean
+  }
 ): Promise<void> {
   if (!store) {
     return
@@ -86,6 +92,7 @@ export async function cleanupStoredWorktreeCompanions(
     force: options?.force,
     deleteBranch: options?.deleteBranch,
     isRetry: options?.isRetry,
+    nestedOnly: options?.nestedOnly,
     onRemainingMembers: (remaining) => {
       store.setWorktreeMeta?.(hostWorktreeTarget({ id: worktreeId, hostId }), {
         taskFolderMembers: remaining
@@ -144,8 +151,14 @@ export async function cleanupCompanionMembersForWorktree(args: {
   forceBranchDelete?: boolean
   deleteBranch?: boolean
   isRetry?: boolean
+  /** Removes only members checked out inside the anchor checkout; call before the anchor worktree is removed. */
+  nestedOnly?: boolean
   onRemainingMembers?: (remaining: TaskFolderMemberCheckout[]) => void
 }): Promise<void> {
+  const hasNested = args.members.some((m) => isTaskFolderNestedMember(args.anchorCheckoutPath, m))
+  if (args.nestedOnly && !hasNested) {
+    return
+  }
   const rootIdentity = await assertRealTaskFolderRoot(args.taskFolderRoot)
   const normalizedAnchor = args.anchorCheckoutPath ? path.resolve(args.anchorCheckoutPath) : null
   const manifestPath = path.join(args.taskFolderRoot, '.orca-task-folder.json')
@@ -155,10 +168,15 @@ export async function cleanupCompanionMembersForWorktree(args: {
     args.isRetry && manifestState?.cleanupPending
       ? args.members.filter((member) => manifestState.pendingIds.has(member.memberId))
       : [...args.members]
-  ).sort(
-    (left, right) =>
-      path.resolve(right.checkoutPath).length - path.resolve(left.checkoutPath).length
   )
+    // Why: removing the anchor first would delete nested member folders before git unregisters them.
+    .filter(
+      (member) => !args.nestedOnly || isTaskFolderNestedMember(args.anchorCheckoutPath, member)
+    )
+    .sort(
+      (left, right) =>
+        path.resolve(right.checkoutPath).length - path.resolve(left.checkoutPath).length
+    )
   const remainingMembers: TaskFolderMemberCheckout[] = []
   const failedMembers: string[] = []
 
@@ -267,34 +285,26 @@ export async function cleanupCompanionMembersForWorktree(args: {
     }
   }
 
+  // Why: a nested-only pass must keep every member it did not remove, so the later full pass still sees them.
+  const survivingMembers = args.nestedOnly
+    ? args.members.filter(
+        (member) => !targetMembers.includes(member) || remainingMembers.includes(member)
+      )
+    : remainingMembers
+
   if (failedMembers.length > 0) {
-    args.onRemainingMembers?.(remainingMembers)
+    args.onRemainingMembers?.(survivingMembers)
     if (rootIdentity) {
-      const existingRaw = await readRealManifestFile(manifestPath)
-      if (existingRaw) {
-        try {
-          const parsed: unknown = JSON.parse(existingRaw)
-          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            const updated = {
-              ...parsed,
-              members: remainingMembers,
-              cleanupPending: true,
-              updatedAt: Date.now()
-            }
-            await writeRealManifestFile(
-              rootIdentity,
-              manifestPath,
-              `${JSON.stringify(updated, null, 2)}\n`
-            )
-          }
-        } catch {
-          // Keep existing manifest intact on write failure.
-        }
-      }
+      await markManifestCleanupPending(rootIdentity, manifestPath, survivingMembers)
     }
     throw new Error(
       `Failed to remove companion checkouts: ${failedMembers.join(', ')}. Retry removal to clean up remaining members.`
     )
+  }
+
+  if (args.nestedOnly) {
+    args.onRemainingMembers?.(survivingMembers)
+    return
   }
 
   await cleanupLinkedRootEntriesAndEmptyParents(

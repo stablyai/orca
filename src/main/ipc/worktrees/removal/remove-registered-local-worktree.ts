@@ -44,7 +44,7 @@ import {
 import { finishAlreadyRemovedLocalWorktree } from '../../../workspaces/removal/already-removed-local-worktree'
 import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'
 import { assertStoredWorktreeCompanionsClean } from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
-import { purgeRemovedLocalWorktree } from './registered-local-worktree-purge'
+import { purgeRemovedLocalWorktree, removeNestedMembers } from './registered-local-worktree-purge'
 
 export async function removeRegisteredLocalWorktree(
   context: WorktreeIpcContext,
@@ -152,6 +152,7 @@ export async function removeRegisteredLocalWorktree(
       })
 
       await removeLinkedPaths()
+      await removeNestedMembers(context, args, canonicalWorktreePath, removalHostId, deleteBranch)
       accepted = true
     } finally {
       if (!accepted) {

@@ -10,11 +10,7 @@ import type {
   TaskFolderMemberCheckout,
   TaskFolderRecord
 } from '../../../../shared/project/task-folder/task-folder-types'
-import {
-  copyCompanionIncludedFiles,
-  copyWorktreeIncludedFiles,
-  readWorktreeIncludeFromOrcaYaml
-} from './task-folder-include-copy'
+import { copyCompanionIncludedFiles } from './task-folder-include-copy'
 import {
   assertSafeGitArg,
   resolveTaskFolderMemberBaseRef,
@@ -23,6 +19,7 @@ import {
   taskFolderBranchExists,
   type TaskFolderRollbackItem
 } from './task-folder-git'
+import { copyAnchorIncludedFiles, resolveNestedCompanionPaths } from './nested-companion-members'
 
 export type ResolvedWorktreeMember = {
   memberId: string
@@ -197,12 +194,15 @@ export async function materializeCompanionMembersForWorktree(args: {
   const rollbacks: TaskFolderRollbackItem[] = []
 
   try {
-    // Also copy anchor repo's orca.yaml worktree.include files if configured.
-    const anchorInclude = await readWorktreeIncludeFromOrcaYaml(plan.anchor.sourcePath)
-    await copyWorktreeIncludedFiles(plan.anchor.sourcePath, anchorCheckoutPath, anchorInclude)
+    const nestedPaths = await resolveNestedCompanionPaths(plan)
+    await copyAnchorIncludedFiles(plan, anchorCheckoutPath, nestedPaths)
 
     for (const companion of plan.companions) {
-      const checkoutPath = path.join(taskRootPath, companion.segment)
+      const nestedPath = nestedPaths.get(companion.memberId)
+      const relativePath = nestedPath ? `${plan.anchor.segment}/${nestedPath}` : companion.segment
+      const checkoutPath = nestedPath
+        ? path.join(anchorCheckoutPath, ...nestedPath.split('/'))
+        : path.join(taskRootPath, companion.segment)
       await fs.mkdir(path.dirname(checkoutPath), { recursive: true })
 
       if (companion.kind === 'folder') {
@@ -223,7 +223,7 @@ export async function materializeCompanionMembersForWorktree(args: {
           kind: 'folder',
           sourcePath: companion.sourcePath,
           checkoutPath: linked ? checkoutPath : companion.sourcePath,
-          relativePath: companion.segment
+          relativePath
         })
         extraRoots.push(companion.sourcePath)
         continue
@@ -276,7 +276,7 @@ export async function materializeCompanionMembersForWorktree(args: {
         kind: 'git',
         sourcePath: companion.sourcePath,
         checkoutPath,
-        relativePath: companion.segment,
+        relativePath,
         ...(companion.repoId ? { repoId: companion.repoId } : {}),
         branch: branchName,
         ...(gitdirPath ? { gitdirPath } : {}),

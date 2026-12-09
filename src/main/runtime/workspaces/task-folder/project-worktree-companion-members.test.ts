@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  cleanupCompanionMembersForWorktree,
   materializeCompanionMembersForWorktree,
   type ResolvedWorktreeMember
 } from './project-worktree-companion-members'
@@ -136,5 +137,134 @@ describe('materializeCompanionMembersForWorktree', () => {
     await expect(fs.lstat(path.join(taskRoot, 'docs'))).rejects.toMatchObject({ code: 'ENOENT' })
     expect(() => git(webPath, 'show-ref', '--verify', 'refs/heads/feat/x')).toThrow()
     expect(() => git(docsPath, 'show-ref', '--verify', 'refs/heads/feat/x')).toThrow()
+  })
+})
+
+describe('nested companion members (meta repo layout)', () => {
+  async function setup(ignoreRules: string): Promise<{
+    root: string
+    metaPath: string
+    taskRoot: string
+    anchorCheckout: string
+  }> {
+    const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-nested-')))
+    tempDirs.push(root)
+    const metaPath = path.join(root, 'meta')
+    await initRepo(metaPath, {})
+    await fs.writeFile(path.join(metaPath, '.gitignore'), ignoreRules, 'utf8')
+    git(metaPath, 'add', '.gitignore')
+    git(metaPath, 'commit', '-m', 'ignore members')
+    const taskRoot = path.join(root, 'task')
+    const anchorCheckout = path.join(taskRoot, 'meta')
+    git(metaPath, 'worktree', 'add', '-b', 'feat/nested', anchorCheckout)
+    return { root, metaPath, taskRoot, anchorCheckout }
+  }
+
+  async function materialize(
+    ctx: { metaPath: string; taskRoot: string; anchorCheckout: string },
+    companions: ResolvedWorktreeMember[]
+  ): ReturnType<typeof materializeCompanionMembersForWorktree> {
+    return materializeCompanionMembersForWorktree({
+      plan: { projectId: 'proj', anchor: member('meta', ctx.metaPath), companions },
+      taskRootPath: ctx.taskRoot,
+      anchorCheckoutPath: ctx.anchorCheckout,
+      branchName: 'feat/nested'
+    })
+  }
+
+  it('creates a member whose source is inside the anchor and ignored by it at the same relative path', async () => {
+    const ctx = await setup('repos/\n')
+    const apiPath = path.join(ctx.metaPath, 'repos', 'api')
+    await initRepo(apiPath, {})
+
+    const result = await materialize(ctx, [member('api', apiPath)])
+
+    const nestedCheckout = path.join(ctx.anchorCheckout, 'repos', 'api')
+    expect(result.members.find((entry) => entry.memberId === 'api')).toMatchObject({
+      checkoutPath: nestedCheckout,
+      relativePath: 'meta/repos/api'
+    })
+    expect((await fs.lstat(path.join(nestedCheckout, '.git'))).isFile()).toBe(true)
+    await expect(fs.lstat(path.join(ctx.taskRoot, 'api'))).rejects.toMatchObject({ code: 'ENOENT' })
+    const manifest = JSON.parse(
+      await fs.readFile(path.join(ctx.taskRoot, '.orca-task-folder.json'), 'utf8')
+    )
+    expect(
+      manifest.members.find((entry: { memberId: string }) => entry.memberId === 'api')
+    ).toMatchObject({
+      checkoutPath: nestedCheckout,
+      relativePath: 'meta/repos/api'
+    })
+  })
+
+  it('does not copy anchor include files into a nested member path', async () => {
+    const ctx = await setup('repos/\n')
+    const apiPath = path.join(ctx.metaPath, 'repos', 'api')
+    await initRepo(apiPath, { '.env': 'KEY=1\n' })
+    await fs.writeFile(
+      path.join(ctx.metaPath, 'orca.yaml'),
+      'worktree:\n  include:\n    - repos/api/.env\n',
+      'utf8'
+    )
+
+    await materialize(ctx, [member('api', apiPath)])
+
+    await expect(
+      fs.lstat(path.join(ctx.anchorCheckout, 'repos', 'api', '.env'))
+    ).rejects.toMatchObject({
+      code: 'ENOENT'
+    })
+  })
+
+  it.each([
+    ['the anchor does not ignore the path', 'other/\n', false],
+    ['the member is outside the anchor', 'repos/\n', true]
+  ])('keeps the flat layout when %s', async (_label, ignoreRules, outside) => {
+    const ctx = await setup(ignoreRules)
+    const apiPath = outside ? path.join(ctx.root, 'api') : path.join(ctx.metaPath, 'repos', 'api')
+    await initRepo(apiPath, {})
+
+    const result = await materialize(ctx, [member('api', apiPath)])
+
+    expect(result.members.find((entry) => entry.memberId === 'api')).toMatchObject({
+      checkoutPath: path.join(ctx.taskRoot, 'api'),
+      relativePath: 'api'
+    })
+  })
+
+  it('keeps both members flat when one nested member sits inside the other', async () => {
+    const ctx = await setup('repos/\n')
+    const apiPath = path.join(ctx.metaPath, 'repos', 'api')
+    const pluginPath = path.join(apiPath, 'plugins', 'web')
+    await initRepo(apiPath, {})
+    await initRepo(pluginPath, {})
+
+    const result = await materialize(ctx, [member('api', apiPath), member('web', pluginPath)])
+
+    expect(result.members.map((entry) => entry.relativePath)).toEqual(['meta', 'api', 'web'])
+  })
+
+  it('removes a nested member before the anchor so its uncommitted work is never deleted unregistered', async () => {
+    const ctx = await setup('repos/\n')
+    const apiPath = path.join(ctx.metaPath, 'repos', 'api')
+    await initRepo(apiPath, {})
+    const result = await materialize(ctx, [member('api', apiPath)])
+    const nestedCheckout = path.join(ctx.anchorCheckout, 'repos', 'api')
+    await fs.writeFile(path.join(nestedCheckout, 'wip.txt'), 'work\n', 'utf8')
+
+    await cleanupCompanionMembersForWorktree({
+      taskFolderRoot: ctx.taskRoot,
+      members: result.members,
+      anchorCheckoutPath: ctx.anchorCheckout,
+      force: true,
+      nestedOnly: true
+    })
+
+    expect(
+      execFileSync('git', ['worktree', 'list', '--porcelain'], { cwd: apiPath, encoding: 'utf8' })
+    ).not.toContain('task/meta/repos/api')
+    await expect(fs.lstat(nestedCheckout)).rejects.toMatchObject({ code: 'ENOENT' })
+    expect((await fs.lstat(ctx.anchorCheckout)).isDirectory()).toBe(true)
+    await expect(fs.lstat(path.join(ctx.taskRoot, '.orca-task-folder.json'))).resolves.toBeTruthy()
   })
 })

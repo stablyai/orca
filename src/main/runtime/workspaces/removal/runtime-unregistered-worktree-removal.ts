@@ -89,6 +89,16 @@ export async function removeRuntimeUnregisteredWorktree(args: {
         .markerOptions
     }
 
+    if (removedMeta?.taskFolderRoot && removedMeta.taskFolderMembers) {
+      await cleanupCompanionMembersForWorktree({
+        taskFolderRoot: removedMeta.taskFolderRoot,
+        members: removedMeta.taskFolderMembers,
+        anchorCheckoutPath: target.path,
+        force: args.force,
+        deleteBranch: removedMeta.preserveBranchOnDelete !== true,
+        nestedOnly: true
+      })
+    }
     await deleteUnregisteredDirectory(args, deletionGuard)
     return (await hasEffectiveArchiveScriptAsync(repo))
       ? { archiveHookSkipped: { reason: 'not-attempted' } }

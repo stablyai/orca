@@ -45,3 +45,19 @@ export async function purgeRemovedLocalWorktree(input: {
     invalidateRoots()
   }
 }
+
+/** Nested member worktrees must go before the anchor, or removing the anchor deletes their folders while git still lists them. */
+export async function removeNestedMembers(
+  context: WorktreeIpcContext,
+  args: RemoveWorktreeArgs,
+  canonicalWorktreePath: string,
+  removalHostId: ExecutionHostId,
+  deleteBranch: boolean
+): Promise<void> {
+  await cleanupStoredWorktreeCompanions(context.store, args.worktreeId, canonicalWorktreePath, {
+    force: args.force,
+    deleteBranch,
+    hostId: removalHostId,
+    nestedOnly: true
+  })
+}

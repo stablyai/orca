@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { TaskFolderRecord } from '../../../../shared/project/task-folder/task-folder-types'
 import {
   attachTaskFolderMember,
   createTaskFolderWorkspace,
@@ -136,5 +137,54 @@ describe('TaskFolder materializer (real git)', () => {
       cwd: apiRepo
     })
     expect(branches.trim()).toBe('')
+  })
+
+  it('removes a nested member worktree before the anchor worktree that contains it, so a refused member keeps its folder', async () => {
+    const root = await makeSandbox()
+    const metaRepo = path.join(root, 'meta')
+    const apiRepo = path.join(root, 'api')
+    await initRealGitRepo(metaRepo, { 'README.md': 'meta', '.gitignore': 'repos/\n' })
+    await initRealGitRepo(apiRepo, { 'README.md': 'api' })
+    const taskRoot = path.join(root, 'task')
+    const metaCheckout = path.join(taskRoot, 'meta')
+    const apiCheckout = path.join(metaCheckout, 'repos', 'api')
+    await execFileAsync('git', ['worktree', 'add', '-b', 'feat/x', metaCheckout], { cwd: metaRepo })
+    await fs.mkdir(path.dirname(apiCheckout), { recursive: true })
+    await execFileAsync('git', ['worktree', 'add', '-b', 'feat/x', apiCheckout], { cwd: apiRepo })
+    await execFileAsync('git', ['worktree', 'lock', apiCheckout], { cwd: apiRepo })
+    const now = 1_700_000_000_000
+
+    const record: TaskFolderRecord = {
+      id: 'tf_nested',
+      projectId: 'proj',
+      taskRootPath: taskRoot,
+      branchName: 'feat/x',
+      members: [
+        {
+          memberId: 'meta',
+          displayName: 'meta',
+          kind: 'git',
+          sourcePath: metaRepo,
+          checkoutPath: metaCheckout,
+          relativePath: 'meta'
+        },
+        {
+          memberId: 'api',
+          displayName: 'api',
+          kind: 'git',
+          sourcePath: apiRepo,
+          checkoutPath: apiCheckout,
+          relativePath: 'meta/repos/api'
+        }
+      ],
+      extraRoots: [],
+      createdAt: now,
+      updatedAt: now
+    }
+
+    await expect(removeTaskFolderWorkspace(record)).rejects.toThrow()
+
+    expect((await fs.lstat(apiCheckout)).isDirectory()).toBe(true)
+    expect((await fs.lstat(metaCheckout)).isDirectory()).toBe(true)
   })
 })

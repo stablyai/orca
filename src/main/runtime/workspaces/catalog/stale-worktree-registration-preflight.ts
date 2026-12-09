@@ -79,6 +79,17 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
       await args.stopPtys()
     }
     await assertRuntimeWorktreeRemovalTargetUnchanged(args.store, args.removalTarget)
+    await cleanupStoredWorktreeCompanions(
+      args.store,
+      args.removalTarget.id,
+      args.registeredWorktree.path,
+      {
+        force: args.force,
+        deleteBranch: args.deleteBranch,
+        hostId: args.removalHostId,
+        nestedOnly: true
+      }
+    )
     removalResult = await removeStaleLocalWorktreeRegistration({
       canonicalWorktreePath: args.registeredWorktree.path,
       repoPath: args.repo.path,

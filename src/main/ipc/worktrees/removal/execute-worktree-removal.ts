@@ -48,6 +48,7 @@ import { formatWorktreeRemovalError } from '../paths/worktree-logic'
 import type { RemoveWorktreeArgs } from '../ipc-context-schemas'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
+import { removeNestedMembers } from './registered-local-worktree-purge'
 import { rememberPreservedBranchCleanupTarget } from './preserved-branch-cleanup'
 import {
   removeDeletedCheckoutMetadataAndTransientState,
@@ -181,6 +182,7 @@ export async function executeWorktreeRemoval(
       if (!args.requireMissingCheckout) {
         await stopSessions()
       }
+      await removeNestedMembers(context, args, canonicalWorktreePath, removalHostId, deleteBranch)
       removalResult = await removeStaleLocalWorktreeRegistration({
         canonicalWorktreePath,
         repoPath: repo.path,

@@ -35,7 +35,10 @@ import { finishAlreadyRemovedLocalWorktree } from '../../../workspaces/removal/a
 import { runSerializedWorktreeRemovalAcceptance } from '../../../workspaces/removal/worktree-removal-acceptance-queue'
 import { finishRuntimeLocalWorktreeRemoval } from './runtime-local-worktree-removal-finish'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { assertStoredWorktreeCompanionsClean } from '../task-folder/project-worktree-companion-cleanup'
+import {
+  assertStoredWorktreeCompanionsClean,
+  cleanupStoredWorktreeCompanions
+} from '../task-folder/project-worktree-companion-cleanup'
 
 // Keep the removal's own warning (a detached HEAD's recovery command) beside an archive-skip one.
 function withArchiveFields(
@@ -217,6 +220,12 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
       }
       await args.beforeCheckoutDelete?.(refreshed)
       await removeLinkedPaths()
+      await cleanupStoredWorktreeCompanions(args.store, args.target.id, canonicalPath, {
+        force: args.force,
+        deleteBranch: args.deleteBranch,
+        hostId: getRepoExecutionHostId(repo),
+        nestedOnly: true
+      })
       accepted = true
     } finally {
       if (!accepted) {

@@ -1,0 +1,61 @@
+import { relativePathInsideRoot } from '../../../../shared/file-access/cross-platform-path'
+import type { ProjectMultiMemberWorktreePlan } from './project-worktree-companion-members'
+import { runTaskFolderGit } from './task-folder-git'
+import {
+  copyWorktreeIncludedFiles,
+  readWorktreeIncludeFromOrcaYaml
+} from './task-folder-include-copy'
+
+async function isIgnoredByAnchor(anchorSourcePath: string, relativePath: string): Promise<boolean> {
+  try {
+    await runTaskFolderGit(anchorSourcePath, ['check-ignore', '-q', '--', relativePath])
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Meta-repo layout: git companions whose source sits inside the anchor source at a path the anchor ignores keep that relative path (memberId -> relative path). */
+export async function resolveNestedCompanionPaths(
+  plan: ProjectMultiMemberWorktreePlan
+): Promise<Map<string, string>> {
+  const nested = new Map<string, string>()
+  if (plan.anchor.kind !== 'git') {
+    return nested
+  }
+  const candidates = plan.companions.flatMap((companion) => {
+    const relativePath =
+      companion.kind === 'git'
+        ? relativePathInsideRoot(plan.anchor.sourcePath, companion.sourcePath)
+        : null
+    const unsafe = relativePath
+      ?.split('/')
+      .some((segment) => segment === '.' || segment === '..' || segment.toLowerCase() === '.git')
+    return relativePath && !unsafe ? [{ companion, relativePath }] : []
+  })
+  for (const { companion, relativePath } of candidates) {
+    // Why: a member inside another nested member cannot live in two worktrees at once, so both stay flat.
+    const overlaps = candidates.some(
+      (other) =>
+        other.companion !== companion &&
+        (relativePathInsideRoot(other.companion.sourcePath, companion.sourcePath) !== null ||
+          relativePathInsideRoot(companion.sourcePath, other.companion.sourcePath) !== null)
+    )
+    if (!overlaps && (await isIgnoredByAnchor(plan.anchor.sourcePath, relativePath))) {
+      nested.set(companion.memberId, relativePath)
+    }
+  }
+  return nested
+}
+
+/** Copies the anchor's orca.yaml worktree.include files, skipping nested member paths so their `git worktree add` targets stay free. */
+export async function copyAnchorIncludedFiles(
+  plan: ProjectMultiMemberWorktreePlan,
+  anchorCheckoutPath: string,
+  nestedPaths: ReadonlyMap<string, string>
+): Promise<void> {
+  const include = await readWorktreeIncludeFromOrcaYaml(plan.anchor.sourcePath)
+  await copyWorktreeIncludedFiles(plan.anchor.sourcePath, anchorCheckoutPath, include, [
+    ...nestedPaths.values()
+  ])
+}

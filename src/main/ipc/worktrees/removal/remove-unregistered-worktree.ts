@@ -92,6 +92,12 @@ export async function removeUnregisteredWorktree(
       await stopPtysForDestructiveWorktreeRemoval(runtime, args.worktreeId, {
         allowUnverifiedStop: args.allowUnverifiedPtyStop
       })
+      await cleanupStoredWorktreeCompanions(store, args.worktreeId, worktreePath, {
+        force: args.force,
+        deleteBranch: removedMeta?.preserveBranchOnDelete !== true,
+        hostId: removalHostId,
+        nestedOnly: true
+      })
       await (usesNativeWindowsRemoval(worktreePath, localWorktreeGitOptions)
         ? removeWorktree(repo.path, worktreePath, args.force ?? false, {
             ...localWorktreeGitOptions,
