@@ -15,10 +15,12 @@ vi.mock('../../../../../../../preflight/workspace-agent-detection', () => ({
 import { prepareLocalWorkerStart } from './worker-start-validation'
 
 function fakeRuntime(disabledTuiAgents: string[] = []): OrcaRuntimeService {
-  return {
+  const stub = {
     getClientSettings: () => ({ disabledTuiAgents }),
     requireStore: () => ({ getSettings: () => ({ agentCmdOverrides: undefined }) })
-  } as unknown as OrcaRuntimeService
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: missing-agent validation only reads getClientSettings and requireStore on this test stub.
+  return stub as OrcaRuntimeService
 }
 
 describe('worker-start missing-agent hint', () => {
