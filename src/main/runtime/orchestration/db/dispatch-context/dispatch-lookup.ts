@@ -50,7 +50,7 @@ export function getDispatchIdForAssigneeSession(
 ): string | null {
   const row = this.db
     .prepare(
-      `SELECT dispatch_id FROM dispatch_contexts WHERE assignee_orca_session_id = ? ORDER BY rowid DESC LIMIT 1`
+      `SELECT id AS dispatch_id FROM dispatch_contexts WHERE assignee_orca_session_id = ? ORDER BY rowid DESC LIMIT 1`
     )
     .get(session)
   return row &&

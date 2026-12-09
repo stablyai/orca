@@ -8,12 +8,19 @@ import {
   workerStarterBotId
 } from './bot-item-dispatch-facts'
 
+// A /clear successor is addressed by its lineage root, which is what Dispatch rows store.
+vi.mock('../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id', () => ({
+  canonicalOrcaSessionId: (sessionId: string) =>
+    sessionId === SUCCESSOR_ID ? WORKER_ID : sessionId
+}))
 // Whether a session is an agent's own chat is orchestration's own answer; here, by name.
 vi.mock('./bot-own-chat', () => ({
   isBotOwnChat: (record: { sessionId: string }) => record.sessionId.endsWith('-chat'),
-  isStructuredWorkerSession: (sessionId: string) => sessionId === WORKER_ID
+  isStructuredWorkerSession: (sessionId: string) =>
+    sessionId === WORKER_ID || sessionId === SUCCESSOR_ID
 }))
 const WORKER_ID = '11111111-1111-4111-8111-111111111111'
+const SUCCESSOR_ID = '33333333-3333-4333-8333-333333333333'
 const PLAIN_CHAT_ID = '22222222-2222-4222-8222-222222222222'
 
 const HOMES: Record<string, string> = {
@@ -100,6 +107,16 @@ describe('workerStarterBotId', () => {
       getLatestWorkerDispatchIdForWorktree: () => 'ctx_b-chat'
     } as unknown as OrchestrationDb
     expect(workerStarterBotId(shared, inWorkspace(WORKER_ID), bots, records)).toBe('a')
+  })
+
+  it('looks a /clear successor up by its lineage root, not the newest Dispatch in the workspace', () => {
+    const byRoot = {
+      ...db,
+      getDispatchIdForAssigneeSession: (session: string) =>
+        session === WORKER_ID ? 'ctx_a-chat' : null,
+      getLatestWorkerDispatchIdForWorktree: () => 'ctx_b-chat'
+    } as unknown as OrchestrationDb
+    expect(workerStarterBotId(byRoot, inWorkspace(SUCCESSOR_ID), bots, records)).toBe('a')
   })
 
   it('gives a plain chat in the same workspace no starter', () => {

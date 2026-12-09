@@ -357,7 +357,11 @@ function fieldLines(schema, pathRules, prefix = '') {
   const required = new Set(schema.required ?? [])
   return Object.entries(schema.properties ?? {}).flatMap(([key, field]) => {
     const since = field['x-orca-since'] ? `, since ${field['x-orca-since']}` : ''
-    const facts = `${typeLabel(field)}${required.has(key) ? ', required' : ''}${since}`
+    const valueFloors = Object.entries(field['x-orca-enum-since'] ?? {})
+      .filter(([, floor]) => floor !== field['x-orca-since'])
+      .map(([value, floor]) => `${value} since ${floor}`)
+    const later = valueFloors.length > 0 ? `, later floors: ${valueFloors.join('; ')}` : ''
+    const facts = `${typeLabel(field)}${required.has(key) ? ', required' : ''}${since}${later}`
     const description = (field.description ?? '').replace(` ${pathRules}`, '')
     const line = `- ${code(`${prefix}${key}`)} (${facts}): ${description}`
     return field.type === 'object' && field.properties

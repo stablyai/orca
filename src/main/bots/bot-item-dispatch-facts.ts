@@ -11,6 +11,7 @@ import {
 } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { isBotOwnChat, isStructuredWorkerSession } from './bot-own-chat'
 import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
+import { canonicalOrcaSessionId } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 
 const ORIGIN_PREFIX = 'bot-item:'
 
@@ -107,7 +108,7 @@ export function workerStarterBotId(
   }
   // The worker's own Dispatch, when its session is bound to one; a workspace may hold other bots' Dispatches.
   const dispatchId =
-    db.getDispatchIdForAssigneeSession(record.sessionId) ??
+    db.getDispatchIdForAssigneeSession(canonicalOrcaSessionId(record.sessionId, records)) ??
     db.getLatestWorkerDispatchIdForWorktree(record.location.workspaceId)
   if (!dispatchId && bots.some((bot) => bot.account)) {
     throw new Error(
