@@ -448,7 +448,7 @@ describe('closeFinishedBotChat', () => {
     expect(sessionTabPlaceCheck(reader)(HOME)).toBe('tab')
   })
 
-  it('closes quiet no-task and background chats after 7 quiet days, guards owed work, and restarts the clock on reopen', async () => {
+  it('closes quiet background chats after 7 quiet days, never quiet-closes tabbed chats, guards owed work, and restarts the clock on reopen', async () => {
     let clock = HOST_TEST_NOW
     const { rig: r, db: d, store, bot, runtime } = await setup(NO_TASK_CHAT, () => clock)
     expect(await attachChat(r.host, BG_TASK_CHAT, 'thread-bg-quiet')).toMatchObject({ ok: true })
@@ -494,24 +494,27 @@ describe('closeFinishedBotChat', () => {
     d.db.prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE run_id = ?").run(run.id)
     d.db.prepare("UPDATE tasks SET status = 'completed' WHERE run_id = ?").run(run.id)
 
-    // Host-start pass closes quiet tabbed + background chats that owe nothing, while keeping
-    // the open-task chat and Home Chat open.
+    // Host-start pass closes the quiet background chat that owes nothing. Tabbed chats stay open:
+    // retiring the tab would drop an unsent phone draft scoped to it.
     const closedCount = await closeFinishedBotChatsOnStart(runtime)
-    expect(closedCount).toBe(2)
-    expect(sessionTabPlaceCheck(reader)(NO_TASK_CHAT)).toBe('closed')
+    expect(closedCount).toBe(1)
     expect(sessionTabPlaceCheck(reader)(BG_TASK_CHAT)).toBe('closed')
+    expect(sessionTabPlaceCheck(reader)(NO_TASK_CHAT)).toBe('tab')
+    expect(await closeFinishedBotChat(runtime, bot.id, NO_TASK_CHAT, 'quiet')).toBe(false)
+    expect(sessionTabPlaceCheck(reader)(NO_TASK_CHAT)).toBe('tab')
     expect(sessionTabPlaceCheck(reader)(TASK_CHAT)).toBe('tab')
     expect(sessionTabPlaceCheck(reader)(HOME)).toBe('tab')
 
     // Reopening a closed quiet chat restarts its 7-day quiet clock.
-    await r.host.setSessionTabVisibility(NO_TASK_CHAT, true)
-    expect(sessionTabPlaceCheck(reader)(NO_TASK_CHAT)).toBe('tab')
-    expect(await closeFinishedBotChat(runtime, bot.id, NO_TASK_CHAT, 'quiet')).toBe(false)
+    await r.host.setSessionTabVisibility(BG_TASK_CHAT, true)
+    await r.host.setSessionTabVisibility(BG_TASK_CHAT, false, undefined, { background: true })
+    expect(sessionTabPlaceCheck(reader)(BG_TASK_CHAT)).toBe('background')
+    expect(await closeFinishedBotChat(runtime, bot.id, BG_TASK_CHAT, 'quiet')).toBe(false)
 
     // After another 7 quiet days with no new activity, it closes again.
     clock += QUIET_BOT_CHAT_CLOSE_MS
-    expect(await closeFinishedBotChat(runtime, bot.id, NO_TASK_CHAT, 'quiet')).toBe(true)
-    expect(sessionTabPlaceCheck(reader)(NO_TASK_CHAT)).toBe('closed')
+    expect(await closeFinishedBotChat(runtime, bot.id, BG_TASK_CHAT, 'quiet')).toBe(true)
+    expect(sessionTabPlaceCheck(reader)(BG_TASK_CHAT)).toBe('closed')
   })
 
   it('runs the daily quiet-chat sweep at most once per day without scanning closed history and rotates past blocked chats', async () => {
@@ -520,7 +523,7 @@ describe('closeFinishedBotChat', () => {
     expect(await attachChat(r.host, NO_TASK_CHAT, 'thread-eligible-after-blocked')).toMatchObject({
       ok: true
     })
-    await r.host.setSessionTabVisibility(NO_TASK_CHAT, true)
+    await r.host.setSessionTabVisibility(NO_TASK_CHAT, false, undefined, { background: true })
     // First two entries (TASK_CHAT and HOME) are persistently protected; NO_TASK_CHAT sits behind them.
     setLinked([TASK_CHAT])
     const reader = readAgentSessionRecordStore()!
@@ -568,7 +571,7 @@ describe('closeFinishedBotChat', () => {
     await idleSweep.tick()
     expect(listAllSpy).not.toHaveBeenCalled()
     expect(listVisibleSpy).toHaveBeenCalledTimes(1)
-    expect(sessionTabPlaceCheck(reader)(NO_TASK_CHAT)).toBe('tab')
+    expect(sessionTabPlaceCheck(reader)(NO_TASK_CHAT)).toBe('background')
 
     // Another tick 1 hour later does not scan again.
     clock += 60 * 60 * 1000
