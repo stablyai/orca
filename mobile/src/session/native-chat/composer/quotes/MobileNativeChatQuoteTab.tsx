@@ -7,11 +7,15 @@ import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styl
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { queuedMessageStylesSheet } from '../../input/queued-messages/mobile-native-chat-queued-message-styles'
 import { useMobileNativeChatSelectionQuote } from './use-mobile-native-chat-selection-quote'
-import { KEEP_FOCUS_ON_MOUSE_DOWN_PROPS } from '../keep-focus-on-mouse-down'
 import {
   appendNativeChatQuote,
   formatNativeChatQuote
 } from '../../../../../../src/shared/native-chat/input/quotes/native-chat-quote-selection'
+
+// A mouse press would clear the selection, and with it the tab, before the click lands; desktop's offer does the same.
+const KEEP_SELECTION_PROPS = {
+  onMouseDown: (event: { preventDefault: () => void }) => event.preventDefault()
+}
 
 /** Offers the agent-reply passage the user selected as a quote, on the composer's top edge like the goal strip. */
 export function MobileNativeChatQuoteTab({
@@ -37,7 +41,7 @@ export function MobileNativeChatQuoteTab({
     <View
       style={[queuedMessageStyles.box, queuedMessageStyles.composerTab]}
       testID="selection-quote-tab"
-      {...KEEP_FOCUS_ON_MOUSE_DOWN_PROPS}
+      {...KEEP_SELECTION_PROPS}
     >
       <Pressable
         accessibilityRole="button"
