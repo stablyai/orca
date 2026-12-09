@@ -317,6 +317,10 @@ export function sendOpenSetupGuide(targetWindow?: BrowserWindow | null): void {
   resolveMenuTargetRenderer(targetWindow)?.send('ui:openSetupGuide')
 }
 
+export function sendOpenFeedback(targetWindow?: BrowserWindow | null): void {
+  resolveMenuTargetRenderer(targetWindow)?.send('ui:openFeedback')
+}
+
 export function sendOpenCrashReport(targetWindow?: BrowserWindow | null): void {
   resolveMenuTargetRenderer(targetWindow)?.send('ui:openCrashReport')
 }

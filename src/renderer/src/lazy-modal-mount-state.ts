@@ -3,6 +3,7 @@ const LAZY_MODAL_IDS = [
   'worktree-palette',
   'workspace-cleanup',
   'setup-guide',
+  'feedback',
   'feature-wall',
   'feature-tips'
 ] as const

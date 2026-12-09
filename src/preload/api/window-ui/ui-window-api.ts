@@ -74,6 +74,8 @@ export type UiWindowApi = {
   onRichMarkdownContextCommand: (
     callback: (payload: RichMarkdownContextMenuCommandPayload) => void
   ) => () => void
+  /** Native Help > Send Feedback… */
+  onOpenFeedback: (callback: () => void) => () => void
   onFullscreenChanged: (callback: (isFullScreen: boolean) => void) => () => void
   /** Fires when the user starts dragging the window (macOS/Windows). */
   onWindowWillMove?: (callback: () => void) => () => void

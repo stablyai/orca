@@ -68,6 +68,7 @@ import {
   QuickOpen,
   RemoteServerUpdateDialog,
   SetupGuideModal,
+  SidebarFeedbackDialog,
   SetupGuideTelemetryObserver,
   SshPassphraseDialog,
   StatusBar,
@@ -75,6 +76,13 @@ import {
 } from './root-surfaces/app-root-lazy-surfaces'
 
 /** Keep root overlays in stable sibling order; fetch gated chunks only when their surfaces can appear. Memoized so active-workspace App renders skip every root overlay. */
+function closeFeedbackOnDismiss(open: boolean): void {
+  const { activeModal, closeModal } = useAppStore.getState()
+  if (!open && activeModal === 'feedback') {
+    closeModal()
+  }
+}
+
 export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
   floatingWorkspace: FloatingWorkspacePanelState
   onboardingGate: OnboardingGate
@@ -221,6 +229,14 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
         {mountedLazyModalIds.has('setup-guide') ? (
           <ModalBoundary boundaryId="modal.setup-guide" resetKey={activeModal === 'setup-guide'}>
             <SetupGuideModal />
+          </ModalBoundary>
+        ) : null}
+        {mountedLazyModalIds.has('feedback') ? (
+          <ModalBoundary boundaryId="modal.feedback" resetKey={activeModal === 'feedback'}>
+            <SidebarFeedbackDialog
+              open={activeModal === 'feedback'}
+              onOpenChange={closeFeedbackOnDismiss}
+            />
           </ModalBoundary>
         ) : null}
         {mountedLazyModalIds.has('feature-wall') ? (

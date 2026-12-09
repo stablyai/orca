@@ -2821,6 +2821,7 @@
     "exploreOrca": "Возможности Orca",
     "gettingStarted": "Начало работы с Orca",
     "reportCrash": "Сообщить о сбое…",
+    "sendFeedback": "Отправить отзыв…",
     "file": "Файл",
     "exit": "Выход",
     "quitApp": "Выйти из {{appName}}",

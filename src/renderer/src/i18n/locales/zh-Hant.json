@@ -2352,6 +2352,7 @@
     "exploreOrca": "探索 Orca",
     "gettingStarted": "Orca 入門",
     "reportCrash": "傳送當機報告...",
+    "sendFeedback": "傳送回饋…",
     "file": "檔案",
     "exit": "退出",
     "quitApp": "退出 {{appName}}",

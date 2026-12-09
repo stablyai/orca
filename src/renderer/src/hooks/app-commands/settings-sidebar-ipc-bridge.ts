@@ -77,6 +77,12 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
     }) ?? (() => {})
   )
 
+  unsubs.push(
+    window.api.ui.onOpenFeedback?.(() => {
+      useAppStore.getState().openModal('feedback')
+    }) ?? (() => {})
+  )
+
   // Lost-registry auth loops need a visible remedy on either end; main throttles this notice once per session.
   unsubs.push(
     subscribeToUnpairedDeviceAuthNotification(window.api.mobile, () => {

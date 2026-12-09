@@ -1686,6 +1686,7 @@
     "exploreOrca": "Explorar Orca",
     "gettingStarted": "Primeros pasos con Orca",
     "reportCrash": "Informar fallo...",
+    "sendFeedback": "Enviar comentarios…",
     "file": "Archivo",
     "exit": "Salir",
     "quitApp": "Salir de {{appName}}",
