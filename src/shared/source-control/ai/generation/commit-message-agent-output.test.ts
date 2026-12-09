@@ -33,4 +33,57 @@ describe('agent failure excerpts', () => {
       `head ${emoji}${'e'.repeat(93)}… … ${'e'.repeat(130)}…`
     )
   })
+
+  it('keeps the head scan window from ending on a split pair', () => {
+    const output = `${'\n'.repeat(8190)}x${emoji}${'\n'.repeat(10)}${emoji}${'z'.repeat(8191)}`
+
+    expect(excerptAgentFailureOutput('', output)).toBe(`x … ${'z'.repeat(130)}…`)
+  })
+})
+
+// Obviously fake, test-only credential shapes.
+const fakeAnthropicKey = `sk-ant-${'FAKE-test-only-'.repeat(4)}`
+const fakeGithubToken = `ghp_${'0FAKE0TEST0ONLY0'.repeat(5)}`
+const fakeOpenAiKey = `sk-proj-${'FAKEtestONLY'.repeat(4)}`
+
+describe('agent failure redaction', () => {
+  it('redacts a credential before the excerpt budget could cut it below its pattern', () => {
+    const output = `${'a'.repeat(210)} ${fakeAnthropicKey}`
+
+    const excerpt = excerptAgentFailureOutput('', output)
+
+    expect(excerpt).toBe(`${'a'.repeat(210)} [redacted:anthropic-key]`)
+    expect(sanitizeAgentFailureDetail(excerpt)).toBe(excerpt)
+  })
+
+  it('redacts a credential that straddles the head scan window edge', () => {
+    // The token starts 32 code units before the 8192-unit window ends.
+    const output = `boom${'\n'.repeat(8156)}${fakeGithubToken}\n${'z'.repeat(9000)}`
+
+    expect(excerptAgentFailureOutput('', output)).toBe(
+      `boom [redacted:github-token] … ${'z'.repeat(130)}…`
+    )
+  })
+
+  it('redacts a credential split by color codes', () => {
+    const split = `${fakeOpenAiKey.slice(0, 20)}\u001b[0m${fakeOpenAiKey.slice(20)}`
+
+    expect(excerptAgentFailureOutput('', `failed: ${split}`)).toBe('failed: [redacted:openai-key]')
+  })
+
+  it('redacts failure detail that did not come from an excerpt', () => {
+    expect(sanitizeAgentFailureDetail(`auth failed for ${fakeOpenAiKey}`)).toBe(
+      'auth failed for [redacted:openai-key]'
+    )
+    expect(sanitizeAgentFailureDetail('MY_SETTING=fake-value\nnext line')).toBe(
+      'MY_SETTING=[redacted:env-value] next line'
+    )
+  })
+
+  it('drops lone surrogates so failure detail is well-formed', () => {
+    const detail = sanitizeAgentFailureDetail(`\uDC89tail of a cut ${emoji} error\uD83D`)
+
+    expect(detail).toBe(`tail of a cut ${emoji} error`)
+    expect(sanitizeAgentFailureDetail('a\uD800b')).toBe('a b')
+  })
 })
