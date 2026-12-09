@@ -99,7 +99,7 @@ describe('mobile file syntax highlighting and display clipping', () => {
       '\n'
     )
     const doc = createMobileFilePreviewDocument('large.ts', largeTs)
-    const queue: Array<() => void> = []
+    const queue: (() => void)[] = []
     let canceled = 0
     let notifications = 0
     const scheduler = createPreviewHighlightScheduler(

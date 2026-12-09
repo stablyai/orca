@@ -75,7 +75,7 @@ export function buildBlockHighlightSpanIndex(
       return
     }
     hasNonPlain ||= kindIndex !== 0
-    if (segKinds.length === 0 || segKinds[segKinds.length - 1] !== kindIndex) {
+    if (segKinds.length === 0 || segKinds.at(-1) !== kindIndex) {
       segStarts.push(cursor)
       segKinds.push(kindIndex)
     }
@@ -169,11 +169,11 @@ export function buildBlockHighlightSpanIndex(
   if (!hasNonPlain || cursor !== blockEnd || segKinds.length === 0) {
     return null
   }
-  const lastStart = segStarts[segStarts.length - 1]
+  const lastStart = segStarts.at(-1)
   if (
     budget?.trimCappedTail &&
     fastUsedSegs >= maxBlockSegments - 128 &&
-    segKinds[segKinds.length - 1] === 0 &&
+    segKinds.at(-1) === 0 &&
     lastStart !== undefined &&
     cursor - lastStart > 256 &&
     text.includes('\n', lastStart)
