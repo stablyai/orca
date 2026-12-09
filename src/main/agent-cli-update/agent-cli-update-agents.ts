@@ -40,12 +40,16 @@ const QWEN_UPDATE_COMMAND_SINCE = '0.20.0'
 // Below 2.0.0 is the archived Python CLI, which Kimi Code replaces rather than updates.
 const KIMI_CODE_SINCE = '2.0.0'
 
-// Only the agent's own keg counts: a mise or Volta shim on PATH resolves into that manager's keg.
-function homebrewUpgradeCommand(keg: string, realPath: string): string | null {
+// The Homebrew formula or cask that owns a resolved binary. Only the agent's own keg counts:
+// a mise or Volta shim on PATH resolves into that manager's keg.
+function homebrewKeg(realPath: string): { cask: boolean; name: string } | null {
   const owner = /\/(Caskroom|Cellar)\/([^/]+)\//.exec(realPath.replaceAll('\\', '/'))
-  return owner?.[2] === keg
-    ? `brew upgrade ${owner[1] === 'Caskroom' ? '--cask ' : ''}${keg}`
-    : null
+  return owner ? { cask: owner[1] === 'Caskroom', name: owner[2] } : null
+}
+
+function homebrewUpgradeCommand(keg: string, realPath: string): string | null {
+  const owner = homebrewKeg(realPath)
+  return owner?.name === keg ? `brew upgrade ${owner.cask ? '--cask ' : ''}${keg}` : null
 }
 
 // The CLI's own update only prints the package manager's command for an install it owns.
@@ -75,6 +79,15 @@ function manualCodexUpdateCommand(realPath: string): string {
 
 export function isNpmInstall(realPath: string): boolean {
   return /[/\\]node_modules[/\\]/.test(realPath)
+}
+
+// Homebrew Core builds the `opencode` formula on its own schedule, often behind npm, and
+// `opencode upgrade` over that install can only reach the formula's version.
+function opencode2Release(realPath: string): AgentCliReleaseSource {
+  const keg = homebrewKeg(realPath)
+  return keg?.name === 'opencode' && !keg.cask
+    ? { kind: 'homebrew', formula: 'opencode' }
+    : npm('@opencode/cli')
 }
 
 function isUnifiedGrokBinary(realPath: string): boolean {
@@ -112,11 +125,14 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   },
   // `opencode upgrade` stays on the installed major: 1.x ships as opencode-ai, 2.x as @opencode/cli.
   opencode: {
-    latest: (installed) =>
-      npm(compareAppVersions(installed, '2.0.0') >= 0 ? '@opencode/cli' : 'opencode-ai'),
+    latest: (installed, realPath) =>
+      compareAppVersions(installed, '2.0.0') >= 0 ? opencode2Release(realPath) : npm('opencode-ai'),
     plan: selfUpdate('upgrade')
   },
-  opencode2: { latest: () => npm('@opencode/cli'), plan: selfUpdate('upgrade') },
+  opencode2: {
+    latest: (_installed, realPath) => opencode2Release(realPath),
+    plan: selfUpdate('upgrade')
+  },
   omp: { latest: () => npm('@oh-my-pi/pi-coding-agent'), plan: selfUpdate('update') },
   // An npm install's loader runs the newest copy in Copilot's package cache.
   copilot: {

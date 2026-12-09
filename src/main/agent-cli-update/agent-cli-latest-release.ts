@@ -26,6 +26,8 @@ export type AgentCliReleaseSource =
   /** npm's dist-tag named after the user's Claude update channel. */
   | { kind: 'claude-npm' }
   | { kind: 'npm'; package: string }
+  /** Homebrew Core's stable version of the formula, which `brew upgrade` installs. */
+  | { kind: 'homebrew'; formula: string }
   | { kind: 'github'; repo: string; tagPrefix: string }
   | { kind: 'acp-registry'; id: string }
   /** The manifest `agy update` and Google's installer read for this host's build. */
@@ -48,6 +50,9 @@ const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/
 
 const npmDistTagSchema = lazyZodSchema(() => z.object({ version: z.string().regex(VERSION) }))
 const githubReleaseSchema = lazyZodSchema(() => z.object({ tag_name: z.string() }))
+const homebrewFormulaSchema = lazyZodSchema(() =>
+  z.object({ versions: z.object({ stable: z.string().regex(VERSION) }) })
+)
 const agyManifestSchema = lazyZodSchema(() => z.object({ version: z.string().regex(VERSION) }))
 // Other entries may change shape; only the agents Orca reads must parse.
 const acpRegistrySchema = lazyZodSchema(() =>
@@ -119,6 +124,11 @@ async function npmDistTagVersion(pkg: string, tag = 'latest'): Promise<string> {
   return npmDistTagSchema.parse(await fetchJson(url)).version
 }
 
+async function homebrewFormulaVersion(formula: string): Promise<string> {
+  const url = `https://formulae.brew.sh/api/formula/${encodeURIComponent(formula)}.json`
+  return homebrewFormulaSchema.parse(await fetchJson(url)).versions.stable
+}
+
 async function githubLatest(repo: string, tagPrefix: string): Promise<string> {
   const url = `https://api.github.com/repos/${repo}/releases/latest`
   const tag = githubReleaseSchema.parse(
@@ -185,6 +195,10 @@ export async function latestAgentCliRelease(source: AgentCliReleaseSource): Prom
       )
     case 'npm':
       return lookUpVersion(`npm ${source.package}`, () => npmDistTagVersion(source.package))
+    case 'homebrew':
+      return lookUpVersion(`Homebrew ${source.formula}`, () =>
+        homebrewFormulaVersion(source.formula)
+      )
     case 'github':
       return lookUpVersion(`GitHub ${source.repo}`, () =>
         githubLatest(source.repo, source.tagPrefix)
