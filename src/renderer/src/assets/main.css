@@ -1754,12 +1754,14 @@ body[data-modal-overlay-open]
   background-color: var(--shell-frame);
 }
 
+/* The card paints its own fill so pane overlays stay above body-mounted client-hosted webviews. */
 [data-shell-card] [data-workspace-shell-content] {
   position: relative;
-  isolation: isolate;
   border: 1px solid var(--sidebar-border);
   border-top: none;
   border-radius: var(--shell-card-radius);
+  background-color: var(--background);
+  background-clip: padding-box;
 }
 
 /* Non-workspace pages sit below a 36px .titlebar, so keep the top hairline visible there. */
@@ -1785,15 +1787,11 @@ body[data-modal-overlay-open]
   margin-bottom: var(--shell-card-inset);
 }
 
-/* Paint the full rounded card behind pages and panes; translucent window material clears it below. */
-[data-shell-card] [data-workspace-shell-content]::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  background-color: var(--background);
-  pointer-events: none;
+/* Restore hit testing on client-hosted browser overlays inside their pointer-events-none isolation layer; utility overrides still win. */
+@layer components {
+  [data-client-hosted-browser-overlays] > * {
+    pointer-events: auto;
+  }
 }
 
 /* Tab group strips sit on the pane surface (--tab-active-base = --background for built-in themes). */
@@ -1836,9 +1834,6 @@ body[data-modal-overlay-open]
   margin: 0;
   border: none;
   border-radius: 0;
-}
-
-[data-shell-card] [data-workspace-shell-content][data-shell-card-settings]::before {
   background-color: transparent;
 }
 
@@ -1885,7 +1880,7 @@ body[data-modal-overlay-open]
 
 :root:is([data-window-material], [data-theme-background])
   [data-shell-card]
-  [data-workspace-shell-content]::before {
+  [data-workspace-shell-content] {
   background-color: transparent;
 }
 
