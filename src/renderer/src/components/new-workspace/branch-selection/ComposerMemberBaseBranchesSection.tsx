@@ -10,6 +10,7 @@ import {
   setComposerMemberBaseBranch,
   subscribeComposerMemberBaseBranches
 } from './composer-member-base-branches-draft'
+import { findUnknownComposerMemberBaseBranches } from './composer-member-base-branch-check'
 
 type ComposerMemberBaseBranchesSectionProps = {
   projectId: string | null | undefined
@@ -71,6 +72,27 @@ export function ComposerMemberBaseBranchesSection({
   const defaultPlaceholder = t('settings.project.members.defaultBasePlaceholder', 'Default')
   useEffect(() => () => clearComposerMemberBaseBranches(activeProjectId), [activeProjectId])
 
+  // Debounced per-row check; clearing a field drops it from the draft and so from the check.
+  const [unknownMemberIds, setUnknownMemberIds] = useState<ReadonlySet<string>>(new Set())
+  useEffect(() => {
+    if (!activeProjectId || Object.keys(drafts).length === 0) {
+      setUnknownMemberIds((current) => (current.size === 0 ? current : new Set()))
+      return
+    }
+    let stale = false
+    const timer = window.setTimeout(() => {
+      void findUnknownComposerMemberBaseBranches(activeProjectId, drafts).then((unknown) => {
+        if (!stale) {
+          setUnknownMemberIds(unknown)
+        }
+      })
+    }, 300)
+    return () => {
+      stale = true
+      window.clearTimeout(timer)
+    }
+  }, [activeProjectId, drafts])
+
   if (!activeProjectId || gitMembers.length === 0) {
     return null
   }
@@ -112,27 +134,41 @@ export function ComposerMemberBaseBranchesSection({
 
       {expanded ? (
         <div className="mt-2 space-y-1.5 border-t border-border/60 pt-2">
-          {gitMembers.map((member) => (
-            <div key={member.id} className="flex items-center justify-between gap-2">
-              <span className="min-w-0 truncate text-xs font-medium text-foreground">
-                {member.displayName}
-              </span>
-              <input
-                type="text"
-                value={drafts[member.id] ?? ''}
-                onChange={(event) => {
-                  setComposerMemberBaseBranch(activeProjectId, member.id, event.target.value)
-                }}
-                placeholder={defaultPlaceholderForMember(member, defaultPlaceholder)}
-                className="h-6 w-40 shrink-0 rounded-md border border-input bg-transparent px-2 font-mono text-2xs text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
-                aria-label={t(
-                  'newWorkspace.memberBaseBranches.memberInputAria',
-                  'Base branch for {{name}}',
-                  { name: member.displayName }
-                )}
-              />
-            </div>
-          ))}
+          {gitMembers.map((member) => {
+            const unknown = Boolean(drafts[member.id]?.trim()) && unknownMemberIds.has(member.id)
+            return (
+              <div key={member.id} className="flex flex-col gap-0.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="min-w-0 truncate text-xs font-medium text-foreground">
+                    {member.displayName}
+                  </span>
+                  <input
+                    type="text"
+                    value={drafts[member.id] ?? ''}
+                    onChange={(event) => {
+                      setComposerMemberBaseBranch(activeProjectId, member.id, event.target.value)
+                    }}
+                    placeholder={defaultPlaceholderForMember(member, defaultPlaceholder)}
+                    className={`h-6 w-40 shrink-0 rounded-md border bg-transparent px-2 font-mono text-2xs text-foreground placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:outline-none ${unknown ? 'border-destructive focus-visible:border-destructive focus-visible:ring-destructive' : 'border-input focus-visible:border-ring focus-visible:ring-ring'}`}
+                    aria-invalid={unknown}
+                    aria-label={t(
+                      'newWorkspace.memberBaseBranches.memberInputAria',
+                      'Base branch for {{name}}',
+                      { name: member.displayName }
+                    )}
+                  />
+                </div>
+                {unknown ? (
+                  <span role="alert" className="text-right text-2xs text-destructive">
+                    {t(
+                      'newWorkspace.memberBaseBranches.unknownBranch',
+                      'Branch not found in this repository'
+                    )}
+                  </span>
+                ) : null}
+              </div>
+            )
+          })}
         </div>
       ) : null}
     </div>

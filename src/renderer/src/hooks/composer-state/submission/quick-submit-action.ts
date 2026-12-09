@@ -13,6 +13,8 @@ import {
 import { toast } from 'sonner'
 import { scheduleComposerCreateHandoff } from '@/lib/workspace/creation/composer-create-handoff'
 import { getComposerMemberBaseBranches } from '@/components/new-workspace/branch-selection/composer-member-base-branches-draft'
+import { findUnknownComposerMemberBaseBranches } from '@/components/new-workspace/branch-selection/composer-member-base-branch-check'
+import { translate } from '@/i18n/i18n'
 
 import type { ComposerModel } from '../composer-model'
 
@@ -160,6 +162,35 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
           ?.projectId ??
         null
       const snapshottedMemberBaseBranches = getComposerMemberBaseBranches(activeProjectId)
+
+      // Reject an unknown override before any member worktree is created.
+      if (snapshottedMemberBaseBranches) {
+        const unknownMemberIds = await findUnknownComposerMemberBaseBranches(
+          activeProjectId,
+          snapshottedMemberBaseBranches
+        )
+        if (unknownMemberIds.size > 0) {
+          const names = (
+            useAppStore.getState().projects.find((entry) => entry.id === activeProjectId)
+              ?.members ?? []
+          )
+            .filter((member) => unknownMemberIds.has(member.id))
+            .map((member) => member.displayName)
+            .join(', ')
+          setCreateError({
+            title: translate(
+              'newWorkspace.memberBaseBranches.unknownBlockTitle',
+              'Unknown member base branch'
+            ),
+            message: translate(
+              'newWorkspace.memberBaseBranches.unknownBlockMessage',
+              'These members have a base branch that does not exist: {{names}}. Fix or clear it to continue.',
+              { names }
+            )
+          })
+          return
+        }
+      }
 
       setCreating(true)
       const handoff = scheduleComposerCreateHandoff({
