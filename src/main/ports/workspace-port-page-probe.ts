@@ -54,9 +54,10 @@ export async function probeWorkspacePortPage(
       return NOT_PAGE
     }
     const html = response.body.toString('utf8')
+    const title = extractHtmlTitle(html)
     return {
       kind: 'page',
-      title: sliceAtCodeUnitLimit(extractHtmlTitle(html) ?? '', 120) || null,
+      title: title === null ? null : sliceAtCodeUnitLimit(title, 120),
       faviconDataUrl: await fetchFaviconDataUrl(html, url)
     }
   }

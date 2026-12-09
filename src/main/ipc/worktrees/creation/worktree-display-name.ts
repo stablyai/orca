@@ -9,14 +9,12 @@ export function sanitizeWorktreeDisplayName(input: string): string | undefined {
     const code = char.charCodeAt(0)
     return code <= 0x1f || (code >= 0x7f && code <= 0x9f) ? ' ' : char
   }).join('')
-  const sanitized = sliceAtCodeUnitLimit(
-    withoutControls
-      // External titles can contain bidi overrides that visually reorder sidebar text.
-      .replace(/[\u202a-\u202e\u2066-\u2069]/g, '')
-      .replace(/\s+/g, ' ')
-      .trim(),
-    120
-  ).trim()
+  const collapsed = withoutControls
+    // External titles can contain bidi overrides that visually reorder sidebar text.
+    .replace(/[\u202a-\u202e\u2066-\u2069]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  const sanitized = sliceAtCodeUnitLimit(collapsed, 120).trim()
 
   return sanitized || undefined
 }
