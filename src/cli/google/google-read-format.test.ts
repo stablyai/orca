@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { attendeeEmails } from '../../main/google/google-calendar-attendees'
+import { splitAddresses } from '../../shared/google/email-address-list'
 import {
   formatCalendarEvent,
   formatCalendarList,
+  formatContacts,
   formatGmailRead,
   formatGmailSearch
 } from './google-read-format'
@@ -176,4 +179,31 @@ describe('Google read output', () => {
     )
     expect(dated).toMatch(/\ngmail:thread:t1 · \w{3} \d{1,2} \w{3} 2020 \d{2}:\d{2} · Sam · /)
   })
+})
+
+it('accepts every entry orca contacts find prints', () => {
+  const people = [
+    { name: 'Sam Lee', emails: ['sam@example.org'] },
+    { name: 'sam@example.org', emails: ['sam@example.org'] },
+    { name: 'Sam @ Ops', emails: ['ops@example.org'] },
+    { name: 'Lee, Sam "JJ"', emails: ['lee@example.org'] },
+    { name: 'O"Brien > Lee < Kim', emails: ['ob@example.org'] },
+    { name: 'Sam (Ops', emails: ['so@example.org'] },
+    { name: 'Kim', emails: ['kim@example.org', 'k@example.org'], title: 'CTO' }
+  ]
+  const lines = formatContacts({
+    account: 'me@example.org',
+    query: 'sam',
+    people: people.map((person) => ({ ...person, source: 'contacts' as const })),
+    skipped: []
+  })
+    .split('\n')
+    .filter((line) => line.includes('@example.org>'))
+  expect(lines).toHaveLength(people.length)
+  const kim = lines.pop() ?? ''
+  expect(lines.map((line) => attendeeEmails([line]))).toEqual(
+    people.slice(0, -1).map((person) => person.emails)
+  )
+  expect(attendeeEmails(splitAddresses(kim))).toEqual(['kim@example.org', 'k@example.org'])
+  expect(() => attendeeEmails([kim])).toThrow('holds more than one email address')
 })
