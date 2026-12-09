@@ -1,10 +1,7 @@
 // Budgeted context handoff and option/permission sanitization for in-chat harness switches.
 import { readAgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 
-import {
-  AGENT_JOURNAL_THREAD_SCOPE,
-  type AgentJournalMessageItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   agentJournalItemKey,
   agentJournalSubmissionKey
@@ -28,10 +25,6 @@ import {
 } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { projectStructuredAgentSessionMessages } from '../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { buildAgentSessionHandoffContext } from '../../../../shared/native-chat/transcript/agent-session-handoff-context'
-import {
-  agentSessionSendCarriesStoppedHistory,
-  messageWords
-} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import { projectSavedChatContextItems } from '../../conversation-context/agent-session-saved-prompt-text'
 import {
   readMissingContinuedExcerpts,
@@ -304,24 +297,4 @@ export async function buildStructuredAgentSessionProviderHandoffText(
     return null
   }
   return [PROVIDER_HANDOFF_PREAMBLE, excerpt, PROVIDER_HANDOFF_CLOSER].join('\n\n')
-}
-
-/** Prepends handoff context to the outgoing prompt without altering the persisted journal item. */
-export function withProviderHandoffContext(
-  body: AgentJournalMessageItem,
-  handoffText: string
-): AgentJournalMessageItem {
-  if (!handoffText) {
-    return body
-  }
-  if (agentSessionSendCarriesStoppedHistory(body)) {
-    return {
-      ...body,
-      blocks: [{ type: 'text', text: [handoffText, messageWords(body)].join('\n\n') }]
-    }
-  }
-  return {
-    ...body,
-    blocks: [{ type: 'text', text: handoffText }, ...body.blocks]
-  }
 }
