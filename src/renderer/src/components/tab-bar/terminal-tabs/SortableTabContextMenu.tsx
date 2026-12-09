@@ -7,6 +7,7 @@ import {
 } from '@/components/ui/context-menu'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { useAppStore } from '../../../store/index'
+import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { formatShortcutLabel, useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
 import { TerminalTabSplitMenuSection } from '../pane-actions/TerminalTabSplitMenuSection'
@@ -160,11 +161,24 @@ export function SortableTabContextMenu({
               onPopOut()
               return
             }
+            const state = useAppStore.getState()
+            const unified = state.unifiedTabsByWorktree[tab.worktreeId]?.find(
+              (candidate) => candidate.id === unifiedTabId
+            )
+            const executionHostId = unified
+              ? (structuredAgentSessionOwnerForTab(state, unified) ?? undefined)
+              : undefined
             void window.api?.tabPopout?.open({
-              tabId: tab.id,
+              tabId: unifiedTabId,
               worktreeId: tab.worktreeId,
-              title: nativeChat ? 'Agent Chat' : 'Terminal',
+              title: unified?.label || (nativeChat ? 'Agent Chat' : 'Terminal'),
               kind: nativeChat ? 'chat' : 'terminal',
+              ...(nativeChat?.agent
+                ? { agent: nativeChat.agent }
+                : unified?.agentSessionAgent
+                  ? { agent: unified.agentSessionAgent }
+                  : {}),
+              ...(executionHostId ? { executionHostId } : {}),
               ...(nativeChat?.sessionId ? { sessionId: nativeChat.sessionId } : {})
             })
           }}

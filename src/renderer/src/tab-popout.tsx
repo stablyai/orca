@@ -1,14 +1,97 @@
-import React, { useEffect } from 'react'
-import ReactDOM from 'react-dom/client'
+import './diagnostics/react-commits/react-devtools-commit-hook-shim'
+import './diagnostics/react-commits/react-commit-cascade-observer'
+import './assets/main.css'
+
+import { Activity, StrictMode, useEffect, useMemo } from 'react'
 import { PanelBottomClose } from 'lucide-react'
 import { Button } from './components/ui/button'
-import './assets/main.css'
+import { I18nProvider } from './i18n/I18nProvider'
+import { applyStartupAppTheme, useAppThemePaint } from './app-shell/appearance/use-app-theme-paint'
+import { buildAppFontFamily } from './app-shell/appearance/app-font-family'
+import { applyCodeFontSmoothing } from './lib/editor/appearance/code-font-smoothing'
+import { useAppStore } from './store/index'
+import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import { getOrCreateRendererRoot } from './app-shell/startup/react-renderer-root'
+import { installOsFileDropCancellationGuard } from './lib/files/drop/os-file-drop-cancellation-guard'
+import { installBodyOverlayAttributes } from './lib/overlay-interaction/body-overlay-attributes'
+import { useReduceVisualEffects } from './hooks/theme/use-reduce-visual-effects'
+import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import type { AgentType } from '../../shared/agent-status/contracts/agent-status-types'
+import { structuredAgentSessionTargetForHost } from './runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { ActivityPortalContainer } from './components/ui/activity-portal-container'
+import { NativeChatPaneLifetime } from './components/native-chat/pane/ownership/native-chat-pane-lifetime'
+import { NativeChatHostOutageOwner } from './components/native-chat/host-access/native-chat-host-outage-owner'
+import { NativeChatComposerEditorOwner } from './components/native-chat/composer/editor/native-chat-composer-editor-owner'
+import NativeChatView from './components/native-chat/NativeChatView'
+
+const disposeOsFileDropGuard = installOsFileDropCancellationGuard()
+import.meta.hot?.dispose(disposeOsFileDropGuard)
+const disposeBodyOverlayAttributes = installBodyOverlayAttributes()
+import.meta.hot?.dispose(disposeBodyOverlayAttributes)
+
+function applyPopoutFonts(settings: GlobalSettings | null): void {
+  document.documentElement.style.setProperty(
+    '--app-font-family',
+    buildAppFontFamily(settings?.appFontFamily)
+  )
+  applyCodeFontSmoothing(settings?.codeFontSmoothing)
+}
+
+let startupSettings: GlobalSettings | null = null
+try {
+  startupSettings = window.api.settings.getSync()
+} catch {
+  // Async hydration below remains available if the startup read fails.
+}
+if (startupSettings) {
+  useAppStore.setState({ settings: startupSettings })
+}
+applyStartupAppTheme(startupSettings)
+applyPopoutFonts(startupSettings)
+
+function TabPopoutSettingsSync(): null {
+  const settings = useAppStore((state) => state.settings)
+  useReduceVisualEffects(settings?.reduceVisualEffects)
+  useAppThemePaint()
+
+  useEffect(() => {
+    let disposed = false
+    void useAppStore.getState().fetchKeybindings()
+    const setSettings = (next: GlobalSettings): void => {
+      if (!disposed) {
+        useAppStore.setState({ settings: next })
+      }
+    }
+    const offChanged = window.api.settings.onChanged((updates) => {
+      const current = useAppStore.getState().settings
+      if (current) {
+        setSettings({ ...current, ...updates })
+      }
+    })
+    void window.api.settings
+      .get()
+      .then((next) => setSettings(next))
+      .catch(() => {})
+    return () => {
+      disposed = true
+      offChanged()
+    }
+  }, [])
+
+  useEffect(() => {
+    applyPopoutFonts(settings)
+  }, [settings])
+
+  return null
+}
 
 function readTargetFromSearch(): {
   tabId: string
   worktreeId: string
   title: string
   kind: 'chat' | 'terminal'
+  agent: AgentType
+  executionHostId: string
   sessionId: string | null
 } {
   const params = new URLSearchParams(window.location.search)
@@ -17,12 +100,20 @@ function readTargetFromSearch(): {
     worktreeId: params.get('worktreeId') ?? '',
     title: params.get('title') ?? 'Floating Tab',
     kind: params.get('kind') === 'terminal' ? 'terminal' : 'chat',
+    agent: (params.get('agent') ?? 'pi') as AgentType,
+    executionHostId: params.get('executionHostId') ?? LOCAL_EXECUTION_HOST_ID,
     sessionId: params.get('sessionId')
   }
 }
 
 function TabPopoutShell(): React.JSX.Element {
   const target = readTargetFromSearch()
+  const runtimeTarget = useMemo(
+    () =>
+      structuredAgentSessionTargetForHost(target.executionHostId) ??
+      structuredAgentSessionTargetForHost(LOCAL_EXECUTION_HOST_ID),
+    [target.executionHostId]
+  )
 
   useEffect(() => {
     document.title = target.title
@@ -48,13 +139,37 @@ function TabPopoutShell(): React.JSX.Element {
           Dock to main window
         </Button>
       </header>
-      <main className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-sm text-muted-foreground">
-        <p className="font-medium text-foreground">{target.title}</p>
-        <p>
-          {target.sessionId
-            ? `Session ${target.sessionId} is detached in this window.`
-            : `Tab ${target.tabId} is detached in this window.`}
-        </p>
+      <main className="relative flex min-h-0 flex-1 overflow-hidden">
+        {target.kind === 'chat' && target.sessionId && runtimeTarget ? (
+          <NativeChatPaneLifetime key={`${target.executionHostId}:${target.sessionId}`} isVisible>
+            <NativeChatHostOutageOwner target={runtimeTarget}>
+              <NativeChatComposerEditorOwner>
+                <ActivityPortalContainer visible>
+                  <Activity mode="visible">
+                    <NativeChatView
+                      mode="structured"
+                      tabId={target.tabId}
+                      sessionId={target.sessionId}
+                      agent={target.agent}
+                      isVisible
+                      isFocusedGroup
+                      target={runtimeTarget}
+                    />
+                  </Activity>
+                </ActivityPortalContainer>
+              </NativeChatComposerEditorOwner>
+            </NativeChatHostOutageOwner>
+          </NativeChatPaneLifetime>
+        ) : (
+          <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-sm text-muted-foreground">
+            <p className="font-medium text-foreground">{target.title}</p>
+            <p>
+              {target.sessionId
+                ? `Session ${target.sessionId} is detached in this window.`
+                : `Tab ${target.tabId} is detached in this window.`}
+            </p>
+          </div>
+        )}
       </main>
     </div>
   )
@@ -62,9 +177,12 @@ function TabPopoutShell(): React.JSX.Element {
 
 const rootElement = document.getElementById('root')
 if (rootElement) {
-  ReactDOM.createRoot(rootElement).render(
-    <React.StrictMode>
-      <TabPopoutShell />
-    </React.StrictMode>
+  getOrCreateRendererRoot(rootElement).render(
+    <StrictMode>
+      <I18nProvider>
+        <TabPopoutSettingsSync />
+        <TabPopoutShell />
+      </I18nProvider>
+    </StrictMode>
   )
 }
