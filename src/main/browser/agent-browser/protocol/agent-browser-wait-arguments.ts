@@ -21,7 +21,9 @@ export function agentBrowserWaitArguments(options: AgentBrowserWaitOptions): {
 } {
   if (!options.selector && !options.text && !options.url && !options.load && !options.fn) {
     return {
-      args: options.timeout == null ? ['wait'] : ['wait', String(options.timeout)]
+      args: options.timeout == null ? ['wait'] : ['wait', String(options.timeout)],
+      processTimeoutMs:
+        options.timeout == null ? undefined : options.timeout + WAIT_PROCESS_TIMEOUT_GRACE_MS
     }
   }
   const { selector, text, url, load, fn, state } = options
