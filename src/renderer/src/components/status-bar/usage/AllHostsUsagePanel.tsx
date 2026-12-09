@@ -154,7 +154,8 @@ function HostUsageSection({
     return {
       ...rows,
       // Why: a WSL host's saved accounts are read by this desktop; scopeAccountRows drops readings stamped for another distro.
-      ...(remote && distro
+      // An owner flagged unverifiable keeps the empty list getOwnerAccountRows gave it.
+      ...(remote && distro && !usage.rateLimits[provider]?.usageMetadata?.unverifiableOwner
         ? {
             inactiveAccounts:
               provider === 'claude' ? local.inactiveClaudeAccounts : local.inactiveCodexAccounts
