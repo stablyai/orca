@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { AgentLaunchTextModelDefault } from './AgentLaunchTextModelDefault'
 import { AgentPickerModelRow } from './AgentPickerModelRow'
 import { agentLaunchSetupModelRows } from './agent-launch-setup-option-rows'
-import { useAgentLaunchSetupState } from './agent-launch-setup-state'
+import { useAgentLaunchSetupState, useDemandSetupModelEfforts } from './agent-launch-setup-state'
 import { useSetupModelHighlight } from './use-setup-model-highlight'
 import { AgentPickerLegacyModelsToggle } from './AgentPickerLegacyModelsToggle'
 import { useLegacyModelsExpanded } from './use-legacy-models-expanded'
@@ -125,9 +125,10 @@ export function AgentLaunchSetupPanel({
     setModelQuery(query)
     onSearchQueryChange?.(query)
   }
-  const state = useAgentLaunchSetupState(entry, draft, disabled)
+  const state = useAgentLaunchSetupState(entry, draft, disabled, !isSwitcher)
   const { models, currentModel, hasModels, catalogPending, catalogMessage, modelInArguments } =
     state
+  useDemandSetupModelEfforts(entry, currentModel)
   const installed = entry.surfaces.length > 0
   const { searching, results, agentResults, choices, choiceResults, startKey } =
     useAgentPickerSearch(search, modelQuery)

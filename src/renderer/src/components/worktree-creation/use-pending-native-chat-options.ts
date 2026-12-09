@@ -12,7 +12,12 @@ import {
 import { structuredLaunchSeedOptions } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { joinHostModelListingWait } from '../../../../shared/agent-session/options/model-catalog/host-model-listing-waits'
 import { recordHostModelCatalogSnapshot } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
-import { structuredAgentSessionHostKey } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
+import {
+  structuredAgentSessionHostKey,
+  useStructuredAgentSessionHostCapabilityState
+} from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
+import { AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY } from '../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { usesModelSpecificAcpEfforts } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import {
   structuredAgentSessionOptionView,
@@ -58,18 +63,31 @@ export function usePendingNativeChatOptions(
         : null,
     [agent, seedsModel, target, worktreeId]
   )
+  const picks =
+    entry?.request.launchInputs?.chatSessionOptions ?? entry?.request.launchInputs?.sessionOptions
+  const canDiscoverEfforts =
+    useStructuredAgentSessionHostCapabilityState(
+      agent && usesModelSpecificAcpEfforts(agent) ? target : null,
+      AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY
+    ) === 'supported'
+  const selectedModel = canDiscoverEfforts ? (picks?.model ?? launchSeed?.model) : undefined
   useEffect(() => {
     if (!agent || !target || !seed) {
       return
     }
     // Re-reads while the host's listing runs; a failed read falls back to the built-in list instead of a dead pill.
     return joinHostModelListingWait(
-      `${structuredAgentSessionHostKey(target)}\u0000${agent}\u0000${key}`,
+      `${structuredAgentSessionHostKey(target)}\u0000${agent}\u0000${key}\u0000${selectedModel ?? ''}`,
       () =>
         callStructuredAgentSession<AgentSessionModelCatalogResult>(
           target,
           'agentSession.modelCatalog',
-          { agent, ...(worktreeId ? { worktree: worktreeId } : {}), waitForListing: true }
+          {
+            agent,
+            ...(selectedModel ? { selectedModel } : {}),
+            ...(worktreeId ? { worktree: worktreeId } : {}),
+            waitForListing: true
+          }
         ),
       (answer) => {
         if (answer && worktreeId) {
@@ -98,10 +116,8 @@ export function usePendingNativeChatOptions(
         }))
       }
     )
-  }, [agent, demand, key, seed, target, worktreeId])
+  }, [agent, demand, key, seed, selectedModel, target, worktreeId])
   const state = catalog?.key === key ? catalog.state : seed
-  const picks =
-    entry?.request.launchInputs?.chatSessionOptions ?? entry?.request.launchInputs?.sessionOptions
   const snapshot = useMemo(
     () =>
       state

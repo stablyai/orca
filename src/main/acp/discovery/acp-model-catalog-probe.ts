@@ -27,7 +27,7 @@ import {
 } from '../process/acp-agent-connection'
 import { acpClientInfo } from '../launch/acp-client-info'
 import { acpRunFolder } from '../launch/acp-private-temp'
-import { acpListingDependsOnRelease, acpModelListingForRelease } from './acp-model-discovery-policy'
+import * as discoveryPolicy from './acp-model-discovery-policy'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { checkAcpLaunchVersion } from '../launch/acp-launch-version'
 import { prepareAcpListingAccount } from './acp-listing-account'
@@ -37,7 +37,8 @@ import { resolveAcpLaunchInvocation } from '../launch/acp-structured-launch-reso
 import {
   readSessionModels,
   type AcpModelCatalogConnection,
-  type AcpModelCatalogSessionConnection
+  type AcpModelCatalogSessionConnection,
+  type AcpReadSessionModelsResult
 } from './acp-listing-session-models'
 import { AcpAgentExitedError } from '../transport/acp-errors'
 import { signedOutAsUnavailable } from './acp-listing-signed-out'
@@ -113,14 +114,14 @@ export function createAcpModelCatalogProbe(
         const release = await checkAcpLaunchVersion(
           spec,
           { command, prefixArgs, cwd, env, operation },
-          acpListingDependsOnRelease(discovery),
+          discoveryPolicy.acpListingDependsOnRelease(discovery),
           deps.probeVersion ?? ((input) => readAgentCliVersion({ ...input, timeoutMs: null }))
         )
         assertStructuredAgentResolutionCurrent(operation)
         if (release.status === 'tooOld') {
           throw new Error(`${spec.agent} at ${command} does not run structured chats`)
         }
-        const listing = acpModelListingForRelease(discovery, release.version)
+        const listing = discoveryPolicy.acpModelListingForRelease(discovery, release.version)
         if (listing === null) {
           throw new Error(`${spec.agent} at ${command} lists its models only through its chats`)
         }
@@ -131,6 +132,11 @@ export function createAcpModelCatalogProbe(
         try {
           const current = () => assertStructuredAgentResolutionCurrent(operation)
           await prepareAcpListingAccount(spec, env, antigravityChatAuth, current, envToDelete)
+          const configEfforts = await discoveryPolicy.readAcpModelConfigEfforts(
+            spec.modelConfigEfforts,
+            { env, homePath: cwd, directory: workspace || cwd }
+          )
+          current()
           const launch = {
             command,
             args: [...prefixArgs, ...spec.args({ fullAccess: false, pluginDirs: [] })],
@@ -159,7 +165,11 @@ export function createAcpModelCatalogProbe(
               },
               { site: `${spec.agent}-model-catalog-probe`, signal: gate.signal, timeoutMs: null }
             )
-            models = listing.parse(stdout)
+            models = discoveryPolicy.applyConfigModelEfforts(
+              listing.parse(stdout),
+              configEfforts,
+              'unknown-or-empty'
+            )
           } else if (listing.kind === 'session') {
             // Remove disposable session storage after the process closes.
             const folderArgs = listing.argsInSessionFolder
@@ -184,7 +194,7 @@ export function createAcpModelCatalogProbe(
                 assertStructuredAgentResolutionCurrent(operation)
                 return await runAgentModelCatalogSession<
                   AcpModelCatalogSessionConnection,
-                  Awaited<ReturnType<typeof readSessionModels>>
+                  AcpReadSessionModelsResult
                 >(
                   () =>
                     (listingProcess = gate.retain(
@@ -193,8 +203,13 @@ export function createAcpModelCatalogProbe(
                         connectionOptions
                       )
                     )),
-                  (connection, ready) =>
-                    readSessionModels(
+                  (connection, ready) => {
+                    const hooks = discoveryPolicy.acpSessionPublishHooks(publish)
+                    const sessionReady =
+                      spec.dialect.effortChangesModel || spec.dialect.probesModelEfforts
+                        ? ready
+                        : undefined
+                    return readSessionModels(
                       spec,
                       listing,
                       connection,
@@ -202,25 +217,14 @@ export function createAcpModelCatalogProbe(
                       operation,
                       selectedModels,
                       model,
-                      spec.dialect.effortChangesModel || spec.dialect.probesModelEfforts
-                        ? ready
-                        : undefined,
-                      publish
-                        ? (result) => publish({ ...result, origin: 'probe', complete: false }, true)
-                        : undefined,
-                      publish?.defer && publish.demanded
-                        ? {
-                            defer: (read, known) =>
-                              publish.defer?.(
-                                () => ({ ...read(), origin: 'probe', complete: false }),
-                                known
-                              ),
-                            demanded: publish.demanded
-                          }
-                        : undefined,
+                      sessionReady,
+                      hooks.onProgress,
+                      hooks.deferred,
                       gate.onSession(started),
-                      auth
-                    ),
+                      auth,
+                      configEfforts
+                    )
+                  },
                   run
                 )
               } finally {

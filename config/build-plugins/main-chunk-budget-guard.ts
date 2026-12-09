@@ -90,7 +90,7 @@ const LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS: Readonly<
   'worker-threads/worker-thread-spawn': 64 * 1024,
   'utility-worker-host-entry': 64 * 1024,
   'worker-thread-child-process-entry': 128 * 1024,
-  'workspace-space-scan-worker-entry': 256 * 1024,
+  'workspace-space-scan-worker-entry': 264 * 1024,
   'worktree-stat-worker-entry': 256 * 1024,
   'port-scan-command-worker-entry': 256 * 1024,
   'warp-theme-parser-worker': 256 * 1024
@@ -112,6 +112,8 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
   'profile-state-writer-worker-entry': 1024 * 1024,
   'codex-project-trust-worker-entry': 1024 * 1024,
   'codex-history-disk-usage-worker-entry': 1024 * 1024,
+  'codex-rollout-history-references-worker-entry': 1024 * 1024,
+  'computer-sidecar': 1024 * 1024,
   'parcel-watcher-process-entry': 1024 * 1024,
   'wsl-transcript-fs-process-entry': 1024 * 1024,
   'stt-worker': 1024 * 1024

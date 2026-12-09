@@ -175,6 +175,7 @@ export function useNativeChatHostFind({
   const incomplete = current !== null && result === null
   const drawn = useNativeChatFindMatches({
     ...drawnArgs,
+    foldSearchVariants: host?.foldSearchVariants,
     onSearched,
     proseOnly: active && !incomplete
   })

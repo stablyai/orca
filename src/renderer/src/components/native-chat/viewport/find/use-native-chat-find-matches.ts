@@ -15,7 +15,7 @@ import {
 } from '@/lib/text-search/dom-text-search-highlights'
 import {
   nativeChatFindGeometry,
-  nativeChatFindTextScope,
+  visibleTextScope,
   WORD_GROUP_SELECTOR
 } from './native-chat-find-visibility'
 import {
@@ -96,6 +96,7 @@ export function useNativeChatFindMatches({
   isVisible,
   revealMatch,
   restoredQuery = null,
+  foldSearchVariants = true,
   proseOnly = false,
   onSearched
 }: {
@@ -106,6 +107,8 @@ export function useNativeChatFindMatches({
   revealMatch: (match: Range) => void
   /** The query a restored bar came back with: already searched, so it reveals nothing on its own. */
   restoredQuery?: string | null
+  /** Fold as the host counts: an older host doesn't fold quote variants and ς. */
+  foldSearchVariants?: boolean
   /** Whole-chat Find indexes prose, not the controls and cards in the mounted window. */
   proseOnly?: boolean
   /** After each search, with its matches: a caller picks its own match among them. */
@@ -145,13 +148,8 @@ export function useNativeChatFindMatches({
     const root = rootRef.current
     const column = root?.querySelector<HTMLElement>(TRANSCRIPT_COLUMN_SELECTOR)
     const scroller = root?.querySelector(TRANSCRIPT_SCROLL_SELECTOR) ?? null
-    const found = column
-      ? findDomTextSearchRanges(
-          column,
-          query,
-          nativeChatFindTextScope([...matchesRef.current], proseOnly)
-        )
-      : []
+    const scope = visibleTextScope([...matchesRef.current], foldSearchVariants, proseOnly)
+    const found = column ? findDomTextSearchRanges(column, query, scope) : []
     const geometry = scroller ? nativeChatFindGeometry(scroller) : null
     const matches = geometry ? found.filter((match) => !geometry.clippedAway(match)) : found
     const newQuery = searchedQueryRef.current !== query
@@ -183,7 +181,17 @@ export function useNativeChatFindMatches({
       revealMatch(matches[first.index])
     }
     return found
-  }, [activate, barRef, instance, keptRef, proseOnly, query, revealMatch, rootRef])
+  }, [
+    activate,
+    barRef,
+    foldSearchVariants,
+    instance,
+    keptRef,
+    proseOnly,
+    query,
+    revealMatch,
+    rootRef
+  ])
   // Latest caller's handler, so a new one each render never re-runs the search effect.
   const onSearchedRef = useRef(onSearched)
   useLayoutEffect(() => {
