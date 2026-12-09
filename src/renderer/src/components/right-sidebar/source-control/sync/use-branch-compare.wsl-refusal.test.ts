@@ -1,0 +1,96 @@
+// @vitest-environment happy-dom
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { wslDistroStoppedMessage } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+
+const getRuntimeGitBranchCompare = vi.fn()
+vi.mock('@/runtime/source-control/git/runtime-git-diff-client', () => ({
+  getRuntimeGitBranchCompare: (...args: unknown[]) => getRuntimeGitBranchCompare(...args)
+}))
+vi.mock('../panel/worktree-scope', () => ({
+  useSourceControlScope: () => null,
+  sourceControlConnectionId: () => undefined
+}))
+vi.mock('./use-branch-compare-refresh-triggers', () => ({
+  useBranchCompareRefreshTriggers: () => {}
+}))
+
+const { useSourceControlBranchCompare } = await import('./use-branch-compare')
+const { wslBranchCompareRefusals, wslStatusRefusals } = await import('./wsl-status-refusals')
+const { useAppStore } = await import('@/store/index')
+
+const listeners = new Set<(distro: string) => void>()
+const PATH = '\\\\wsl.localhost\\orca-qa-f4\\home\\qa\\repo'
+
+beforeEach(() => {
+  vi.stubGlobal('api', {
+    preflight: {
+      onWslDistroRunning: (listener: (distro: string) => void) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      }
+    }
+  })
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  cleanup()
+  vi.unstubAllGlobals()
+  listeners.clear()
+  wslBranchCompareRefusals.resetForTests()
+  wslStatusRefusals.resetForTests()
+  getRuntimeGitBranchCompare.mockReset()
+})
+
+function mount(worktreeId: string, worktreePath: string) {
+  return renderHook(() =>
+    useSourceControlBranchCompare({
+      activeRepoTarget: { kind: 'local' },
+      activeWorktreeId: worktreeId,
+      worktreePath,
+      compareBaseRef: 'origin/main',
+      isFolder: false,
+      branchName: 'feature',
+      isBranchVisible: true,
+      activeGitStatusHead: null,
+      remoteStatus: undefined
+    })
+  )
+}
+
+const UBUNTU_PATH = '\\\\wsl.localhost\\Ubuntu\\home\\qa\\repo'
+const summaryStatus = (id: string) =>
+  useAppStore.getState().gitBranchCompareSummaryByWorktree[id]?.status
+
+it('re-runs only the branch compare that distro refused once it runs', async () => {
+  vi.useFakeTimers()
+  // Each worktree's distro refuses its own compare while stopped.
+  getRuntimeGitBranchCompare.mockImplementation((context: { worktreePath: string }) =>
+    Promise.reject(
+      new Error(
+        wslDistroStoppedMessage(context.worktreePath.includes('Ubuntu') ? 'Ubuntu' : 'orca-qa-f4')
+      )
+    )
+  )
+  mount('wt-wsl', PATH)
+  mount('wt-ubuntu', UBUNTU_PATH)
+  // The on-visible recovery runs each compare once, after its jitter.
+  await act(() => vi.advanceTimersByTimeAsync(10_000))
+  expect(summaryStatus('wt-wsl')).toBe('error')
+  expect(summaryStatus('wt-ubuntu')).toBe('error')
+  getRuntimeGitBranchCompare.mockReset()
+  getRuntimeGitBranchCompare.mockResolvedValue({
+    summary: { baseRef: 'origin/main', compareRef: 'feature', status: 'ready' },
+    entries: []
+  })
+
+  await act(async () => listeners.forEach((listener) => listener('orca-qa-f4')))
+  await act(() => vi.advanceTimersByTimeAsync(0))
+
+  expect(getRuntimeGitBranchCompare).toHaveBeenCalledTimes(1)
+  expect(getRuntimeGitBranchCompare.mock.calls[0][0]).toMatchObject({ worktreeId: 'wt-wsl' })
+  expect(summaryStatus('wt-wsl')).not.toBe('error')
+  expect(summaryStatus('wt-ubuntu')).toBe('error')
+  vi.useRealTimers()
+})
