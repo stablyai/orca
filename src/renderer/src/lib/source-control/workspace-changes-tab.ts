@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+import { resolveEditorOpenTargetGroupId } from '@/store/slices/editor/tabs/editor-open-target-group'
 import { gitGraphScope } from './graph/git-graph-tab'
 import { findIndexedRepoOwnerForHost } from '../workspace/ownership/repo-owner-index'
 import { captureWorktreeOperationGenerationGuard } from '../workspace/ownership/worktree-operation-generation'
@@ -21,6 +22,7 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 
 const pendingOpens = new Set<string>()
+const latestOpens = new Map<string, symbol>()
 
 function reviewBaseRef(repo: Repo, worktree: Worktree, status: GitStatusResult) {
   const state = useAppStore.getState()
@@ -77,14 +79,21 @@ export async function openWorkspaceChanges(
   if (!repo || repo.kind === 'folder') {
     return
   }
-  const key = JSON.stringify([worktreeId, scope.route, targetGroupId])
+  const resolvedTargetGroupId = resolveEditorOpenTargetGroupId(state, worktreeId, targetGroupId)
+  const ownerKey = JSON.stringify([worktreeId, scope.route])
+  const key = JSON.stringify([ownerKey, resolvedTargetGroupId])
   if (pendingOpens.has(key)) {
     return
   }
   pendingOpens.add(key)
+  const request = Symbol()
+  latestOpens.set(ownerKey, request)
+  const isCurrentRequest = () => latestOpens.get(ownerKey) === request
   let pending: string | number | undefined
   const loadingTimer = setTimeout(() => {
-    pending = toast.loading(translate('sourceControl.openingAllChanges', 'Loading changes…'))
+    if (isCurrentRequest()) {
+      pending = toast.loading(translate('sourceControl.openingAllChanges', 'Loading changes…'))
+    }
   }, 200)
   const ownerChanged = () =>
     new Error(
@@ -155,6 +164,9 @@ export async function openWorkspaceChanges(
     ) {
       return
     }
+    if (!isCurrentRequest()) {
+      return
+    }
     latest.setGitStatus(worktreeId, status)
     if (comparison) {
       const requestKey = `open-changes:${createBrowserUuid()}`
@@ -165,11 +177,14 @@ export async function openWorkspaceChanges(
     }
     latest.openAllDiffs(worktreeId, scope.worktree.path, undefined, undefined, status.entries, {
       wholeScope: true,
-      targetGroupId,
+      targetGroupId: resolvedTargetGroupId,
       executionHostId: hostId,
       runtimeEnvironmentId: scope.route.runtimeEnvironmentId
     })
   } catch (error) {
+    if (!isCurrentRequest()) {
+      return
+    }
     toast.error(translate('sourceControl.openAllChangesFailed', 'Could not load changes'), {
       description: error instanceof Error ? error.message : String(error)
     })
@@ -179,5 +194,8 @@ export async function openWorkspaceChanges(
       toast.dismiss(pending)
     }
     pendingOpens.delete(key)
+    if (isCurrentRequest()) {
+      latestOpens.delete(ownerKey)
+    }
   }
 }
