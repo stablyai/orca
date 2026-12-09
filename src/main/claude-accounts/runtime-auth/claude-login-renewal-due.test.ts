@@ -28,14 +28,15 @@ describe('claudeLoginRenewalDue', () => {
 
   it('holds helper runs only while starting one would spend the refresh token', async () => {
     expect(await due({ refreshToken: 'r', expiresAt: NOW - MINUTE })).toBe(true)
+    // Bedrock never renews the stored login; Claude reads `off` as disabled.
+    const env = { CLAUDE_CONFIG_DIR: dir }
+    expect(await claudeLoginRenewalDue({ ...env, CLAUDE_CODE_USE_BEDROCK: '1' }, NOW)).toBe(false)
+    expect(await claudeLoginRenewalDue({ ...env, CLAUDE_CODE_USE_BEDROCK: 'off' }, NOW)).toBe(true)
     expect(await due({ refreshToken: 'r', expiresAt: NOW + 9 * MINUTE })).toBe(true)
     expect(await due({ refreshToken: 'r', expiresAt: NOW + 11 * MINUTE })).toBe(false)
     expect(await due({ expiresAt: NOW - MINUTE })).toBe(false)
     expect(
       await due({ refreshToken: 'r', expiresAt: NOW - MINUTE, refreshTokenExpiresAt: NOW - 1 })
-    ).toBe(false)
-    expect(
-      await claudeLoginRenewalDue({ CLAUDE_CONFIG_DIR: dir, CLAUDE_CODE_USE_BEDROCK: '1' }, NOW)
     ).toBe(false)
     await rm(path.join(dir, '.credentials.json'))
     expect(await due(null)).toBe(false)
