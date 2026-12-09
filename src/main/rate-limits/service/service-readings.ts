@@ -63,9 +63,10 @@ export abstract class RateLimitServiceReadings extends RateLimitServiceState {
     if (!this.readingsStore) {
       return
     }
-    for (const key of Object.keys(next) as (keyof InternalRateLimitState)[]) {
-      if (next[key] !== previous[key]) {
-        this.recordUsageReading(next[key])
+    const before = new Map(Object.entries(previous))
+    for (const [key, limits] of Object.entries(next)) {
+      if (limits !== before.get(key)) {
+        this.recordUsageReading(limits)
       }
     }
   }
