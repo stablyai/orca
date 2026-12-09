@@ -241,12 +241,9 @@ export const KEYBINDING_DEFINITION_CORE_2: readonly KeybindingDefinition[] = [
     scope: 'tabs',
     // Separate workspace/tab digit conflict groups allow modifier swaps; resolveWindowShortcutAction checks workspace ranges first.
     searchKeywords: ['shortcut', 'tab', 'select', 'switch', 'number', 'digit', '1-9', 'index'],
-    // Why: representative chord for the 1-9 range (see workspace.selectByIndex); each platform avoids the workspace-jump chord (Mod+1-9).
-    defaultBindings: {
-      darwin: ['Ctrl+1'],
-      linux: ['Alt+1'],
-      win32: ['Alt+1']
-    }
+    // Why: representative chord for the 1-9 range (see workspace.selectByIndex); Mod+1-9 is the
+    // browser/editor tab convention on every platform (macOS Ctrl+1 loses to Mission Control Spaces).
+    defaultBindings: platformBindings(['Mod+1'])
   },
   {
     id: 'tab.openQuickCommandsMenu',

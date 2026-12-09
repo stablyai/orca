@@ -161,8 +161,9 @@ export const KEYBINDING_DEFINITION_CORE_1: readonly KeybindingDefinition[] = [
       '1-9',
       'index'
     ],
-    // Why: one remappable row covers the whole 1-9 range (stored chord is a representative; any of 1-9 fires it).
-    defaultBindings: platformBindings(['Mod+1'])
+    // Why: one remappable row covers the whole 1-9 range (stored chord is a representative; any of 1-9 fires it);
+    // Mod+Alt keeps Mod+1-9 free for tabs, matching the browser/editor convention (see tab.selectByIndex).
+    defaultBindings: platformBindings(['Mod+Alt+1'])
   },
   {
     id: 'voice.dictation',
