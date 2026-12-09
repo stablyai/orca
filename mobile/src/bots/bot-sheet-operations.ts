@@ -138,13 +138,13 @@ export async function saveRemovingMembers<U extends object>(
 }
 
 /** Keep only me: one removal each, on the host, so a concurrent edit is kept and an older host
- *  takes it. Resolves to the names of whoever couldn't be removed. */
+ *  takes it. Resolves to whoever couldn't be removed, named by the caller in its language. */
 export async function removeEveryoneWhoCanAsk(
   client: RpcClient,
   bot: { id: string; members: readonly BotMember[] },
   onBot: (bot: PhoneBot) => void
-): Promise<string[]> {
-  const failed: string[] = []
+): Promise<BotMember[]> {
+  const failed: BotMember[] = []
   for (const member of bot.members) {
     try {
       onBot(
@@ -157,7 +157,7 @@ export async function removeEveryoneWhoCanAsk(
         ).bot
       )
     } catch {
-      failed.push(member.name || member.id)
+      failed.push(member)
     }
   }
   return failed

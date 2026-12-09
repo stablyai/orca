@@ -11,7 +11,8 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 
-type BotAccessPlaceWords = { computer: string; there: string; local: boolean }
+/** `named`: the paired host's verified name, when the bot runs there and it is known; else null. */
+type BotAccessPlaceWords = { computer: string; there: string; local: boolean; named: string | null }
 
 /** The current host’s verified machine name, when available. */
 function serverName(
@@ -29,13 +30,17 @@ function serverName(
   return botHostMachineName(hostId, state, statuses)
 }
 
-function placeFor(hostId: ExecutionHostId, name: string | null, t: Translate): BotAccessPlaceWords {
+export function placeFor(
+  hostId: ExecutionHostId,
+  name: string | null,
+  t: Translate
+): BotAccessPlaceWords {
   // A paired web window's local host is its server, not the computer showing the page.
   const here = hostId === LOCAL_EXECUTION_HOST_ID && !isPairedWebClientWindow()
   const place = botAccessPlace(here ? { kind: 'this-computer' } : { kind: 'unknown', name }, (id) =>
     t(`bots.access.${id}`, BOT_ACCESS_COPY[id])
   )
-  return { ...place, local: here }
+  return { ...place, local: here, named: here ? null : name?.trim() || null }
 }
 
 export function useBotAccessPlace(hostId: ExecutionHostId): BotAccessPlaceWords {

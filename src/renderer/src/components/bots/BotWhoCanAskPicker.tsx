@@ -12,6 +12,8 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { BOT_MAX_MEMBERS, type Bot, type BotMember } from '../../../../shared/bot-types'
 import { memberSearchText } from '../../../../shared/bots/bot-member-search-text'
+import { personStandingFields } from '../../../../shared/bots/connector-person-name'
+import { botPersonName } from './bot-person-suffixes'
 import { BotMemberAvatar, BotOwnerAvatar } from './bot-connector-people'
 import type { BotWhoCanAskFound, BotWhoCanAskService } from './BotWhoCanAskList'
 
@@ -66,6 +68,7 @@ export const asMember = (found: Found, service: Pick<BotWhoCanAskService, 'stamp
   ...(found.app ? { kind: 'app' as const } : {}),
   ...(found.role ? { kind: 'role' as const } : {}),
   ...(found.group ? { kind: 'group' as const } : {}),
+  ...personStandingFields(found),
   ...service.stamp
 })
 
@@ -155,7 +158,7 @@ export function BotWhoCanAskPicker({
             roleColor={color ?? service.roleMeta?.(member.id)?.color}
           />
         </span>
-        <PersonLabel name={member.name || member.id} handle={handle} />
+        <PersonLabel name={botPersonName(t, member)} handle={handle} />
         {member.kind === 'role' ? (
           <span className="shrink-0 text-xs text-muted-foreground">{roleTag}</span>
         ) : member.kind === 'group' ? (
@@ -234,7 +237,7 @@ export function BotWhoCanAskPicker({
                 muted={member.kind === 'role' && service.roleMeta?.(member.id)?.deleted === true}
               />
             </span>
-            <PersonLabel name={member.name || member.id} handle={handles.get(member.id)} />
+            <PersonLabel name={botPersonName(t, member)} handle={handles.get(member.id)} />
             <span className="text-xs text-muted-foreground">{hasAccessLabel}</span>
           </CommandItem>
         ))}

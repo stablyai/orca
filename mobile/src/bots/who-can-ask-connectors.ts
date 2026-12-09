@@ -1,6 +1,7 @@
 // Who can ask, one list per Slack workspace, Linear workspace and GitHub org the agent is in, as the
 // desktop's BotWhoCanAskPage builds them (use-slack-who-can-ask, use-linear-who-can-ask,
 // use-github-who-can-ask): who is listed, how to find more, and the words around them.
+import type { PersonStanding } from '../../../src/shared/bots/connector-person-name'
 import {
   BOT_MAX_MEMBERS,
   botLinearWorkspaces,
@@ -39,7 +40,15 @@ import type { PhoneBot } from './host-bots-operations'
 /** People a search found; complete is false when the service has too many to read whole. */
 export type WhoCanAskFound = {
   /** `app`: another Slack app's bot user, offered beside people. */
-  members: { id: string; name: string; handle?: string; avatarUrl?: string; app?: true }[]
+  members: {
+    id: string
+    name: string
+    handle?: string
+    avatarUrl?: string
+    app?: true
+    standing?: PersonStanding
+    plainName?: string
+  }[]
   complete: boolean
 }
 
