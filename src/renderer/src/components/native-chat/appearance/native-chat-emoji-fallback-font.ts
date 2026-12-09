@@ -3,6 +3,9 @@ import notoColorEmojiUrl from '../../../assets/fonts/NotoColorEmoji-COLRv1.woff2
 /** The family every chat font stack ends with; it exists only once the system emoji font draws blank. */
 const NATIVE_CHAT_EMOJI_FALLBACK_FAMILY = 'Orca Emoji Fallback'
 
+/** A font setting may name the system emoji font; a face registered under that name replaces it. */
+const SYSTEM_EMOJI_FAMILY = 'Apple Color Emoji'
+
 // Emoji, plus the keycap bases, joiner, variation selector, keycap mark and tag letters their sequences use.
 const EMOJI_UNICODE_RANGE = [
   'U+23',
@@ -66,10 +69,12 @@ export function ensureNativeChatEmojiFallbackFont(): void {
   if (!systemEmojiDrawsBlank()) {
     return
   }
-  document.fonts.add(
-    new FontFace(NATIVE_CHAT_EMOJI_FALLBACK_FAMILY, `url(${JSON.stringify(notoColorEmojiUrl)})`, {
-      display: 'swap',
-      unicodeRange: EMOJI_UNICODE_RANGE
-    })
-  )
+  for (const family of [NATIVE_CHAT_EMOJI_FALLBACK_FAMILY, SYSTEM_EMOJI_FAMILY]) {
+    document.fonts.add(
+      new FontFace(family, `url(${JSON.stringify(notoColorEmojiUrl)})`, {
+        display: 'swap',
+        unicodeRange: EMOJI_UNICODE_RANGE
+      })
+    )
+  }
 }

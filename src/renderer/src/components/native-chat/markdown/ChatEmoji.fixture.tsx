@@ -73,3 +73,16 @@ export const terminalFont = defineFixture({
     />
   )
 })
+
+// A font setting that names the system emoji font puts it ahead of the fallback family.
+export const listedEmojiFont = defineFixture({
+  width: 600,
+  render: () => (
+    <EmojiReply
+      settings={{
+        terminalFontFamily: 'Menlo, Apple Color Emoji',
+        nativeChatAppearance: { fontSize: 14, matchTerminalInterface: true }
+      }}
+    />
+  )
+})
