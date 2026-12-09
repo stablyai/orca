@@ -1,5 +1,6 @@
 // Centralize runtime consent precedence. Environment/CI overrides never mutate persisted preference, so removing them restores user intent.
 
+import { firstLaunchTelemetryNotice } from '../../shared/telemetry/telemetry-settings-types'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { TelemetryConsentState } from '../../shared/telemetry/telemetry-consent-types'
 import type { Store } from '../persistence/loading-store/store'
@@ -96,6 +97,16 @@ export function resolveConsent(settings: GlobalSettings): ConsentState {
   return { effective: 'pending_banner' }
 }
 
+export function acknowledgeFreshInstallNotice(store: Store): void {
+  const telemetry = store.getSettings().telemetry
+  if (telemetry && firstLaunchTelemetryNotice(telemetry) === 'fresh') {
+    store.updateSettings(
+      { telemetry: { ...telemetry, freshInstallNoticePending: false } },
+      { notifyListeners: true }
+    )
+  }
+}
+
 /** Opt-in update that keeps install identity and stamps the day sharing turns on from off or pending. */
 export function telemetryWithOptIn(
   settings: GlobalSettings,
@@ -107,6 +118,7 @@ export function telemetryWithOptIn(
     // Only broken migration can omit telemetry; updateSettings deep-merges fallback state.
     ...(settings.telemetry ?? { installId: '', existedBeforeTelemetryRelease: true }),
     optedIn,
+    ...(settings.telemetry?.freshInstallNoticePending ? { freshInstallNoticePending: false } : {}),
     // An env override keeps sharing off, so the day it is lifted still needs stamping.
     ...(turnsOn
       ? { sharingResumedDay: formatLocalDay(now), sharingWasOff: isConsentEnvOverridden() }

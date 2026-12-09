@@ -11,7 +11,8 @@ This page describes optional product-usage telemetry in packaged Orca desktop bu
 
 - **Pseudonymous identifiers.** Product telemetry uses random installation and session identifiers. Some usage summaries use a pseudonymous conversation identifier. These identifiers can link events from the same installation, session, or conversation, so they are pseudonymous rather than anonymous. Accounts and other hosted features keep their own records.
 - **Content boundaries.** Product telemetry is designed to exclude file contents, prompts, agent responses, terminal output, repo names, branch names, URLs, free-form local paths, and commit messages. This does not describe content you send through an enabled hosted feature or to an AI provider you configure.
-- **Opt-out controls.** `DO_NOT_TRACK=1` or `ORCA_TELEMETRY_DISABLED=1` disables product telemetry for supported launches. You can also turn it off in Settings → Privacy.
+- **Fresh desktop installs.** Product telemetry defaults to on in official desktop builds. When product telemetry is enabled, the desktop shows a non-blocking notice during setup with an opt-out and a link to this page. Choose **Got it** or close the notice to dismiss it, or change your choice later in Settings → Privacy & Telemetry.
+- **Opt-out controls.** `DO_NOT_TRACK=1` or `ORCA_TELEMETRY_DISABLED=1` disables product telemetry for supported launches. You can also turn it off in Settings → Privacy & Telemetry.
 
 ## What product telemetry contains
 
@@ -54,11 +55,11 @@ Turning off optional product telemetry does not turn off processing needed for s
 
 Any one of these controls is sufficient to disable product telemetry for the applicable desktop launch. Common CI environment markers, such as `CI`, also disable it:
 
-1. **In the app.** Settings → Privacy → turn "Share anonymous usage data" off. The stored preference persists across launches. Turning it off in the app can send one final event recording the opt-out before transmission stops.
+1. **In the app.** Settings → Privacy & Telemetry → turn "Share anonymous usage data" off. The stored preference persists across launches. Turning it off in the app can send one final event recording the opt-out before transmission stops.
 
 <ImagePlaceholder
   src="/docs/privacy-toggle.png"
-  caption="Settings → Privacy — turn usage-data sharing off to disable product telemetry."
+  caption="Settings → Privacy & Telemetry — turn usage-data sharing off to disable product telemetry."
 />
 
 2. **`DO_NOT_TRACK=1`** — disables product telemetry for that launch. Removing it restores your stored preference on the next launch.

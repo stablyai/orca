@@ -110,10 +110,10 @@ installBrowserFindListener()
 
 const telemetryTrackApi: PreloadApi['telemetryTrack'] = (name, props) =>
   ipcRenderer.invoke('telemetry:track', name, props)
-const telemetrySetOptInApi: PreloadApi['telemetrySetOptIn'] = (optedIn) =>
-  ipcRenderer.invoke('telemetry:setOptIn', optedIn)
-const telemetryAcknowledgeBannerApi: PreloadApi['telemetryAcknowledgeBanner'] = () =>
-  ipcRenderer.invoke('telemetry:acknowledgeBanner')
+const telemetrySetOptInApi: PreloadApi['telemetrySetOptIn'] = (optedIn, fromBanner) =>
+  ipcRenderer.invoke('telemetry:setOptIn', optedIn, fromBanner)
+const telemetryAcknowledgeBannerApi: PreloadApi['telemetryAcknowledgeBanner'] = (fresh) =>
+  ipcRenderer.invoke('telemetry:acknowledgeBanner', fresh)
 const telemetryAssignBrowserExtensionsBannerApi: PreloadApi['telemetryAssignBrowserExtensionsBanner'] =
   () => ipcRenderer.invoke('telemetry:assignBrowserExtensionsBanner')
 const telemetryGetConsentStateApi: PreloadApi['telemetryGetConsentState'] = () =>

@@ -1,14 +1,24 @@
 // Treat renderer payloads as untrusted; track validates event schemas, while consent handlers narrow inputs, cap writes and derive provenance.
 
+import { firstLaunchTelemetryNotice } from '../../shared/telemetry/telemetry-settings-types'
 import { BrowserWindow, ipcMain } from 'electron'
 import { consumeConsentMutationToken } from '../telemetry/burst-cap'
 import type { BrowserExtensionsBannerAssignmentReply } from '../../shared/browser/extensions/browser-extensions-banner'
 import { isTrustedBrowserRenderer } from './browser/browser-renderer-trust'
 import { hasTrackedAgentDashboardActiveToday } from '../telemetry/agent-dashboard-active-days'
-import { persistBannerAcknowledgeWithoutEmitting, setOptIn, track } from '../telemetry/client'
+import {
+  isTelemetryEnabled,
+  persistBannerAcknowledgeWithoutEmitting,
+  setOptIn,
+  track
+} from '../telemetry/client'
 import { getCohortAtEmit } from '../telemetry/cohort-classifier'
 import { getOnboardingCohortAtEmit } from '../telemetry/onboarding-cohort-classifier'
-import { resolveConsent, type ConsentState } from '../telemetry/consent'
+import {
+  acknowledgeFreshInstallNotice,
+  resolveConsent,
+  type ConsentState
+} from '../telemetry/consent'
 import type { Store } from '../persistence/loading-store/store'
 import {
   isCohortExtendedEvent,
@@ -61,17 +71,11 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'wsl_usage_snapshot'
 ])
 
-/** Only an existing user's first notice opt-out uses first_launch_banner; derive before writing consent. */
-function deriveOptInVia(store: Store, incomingOptedIn: boolean): OptInVia {
-  const telemetry = store.getSettings().telemetry
-  const existedBefore = telemetry?.existedBeforeTelemetryRelease === true
-  const currentOptedIn = telemetry?.optedIn
-
-  // Renderer-provided opt-in cannot forge a first-notice opt-out provenance.
-  if (existedBefore && currentOptedIn === null && incomingOptedIn === false) {
+function deriveOptInVia(store: Store, optedIn: boolean, fromBanner: unknown): OptInVia {
+  const notice = firstLaunchTelemetryNotice(store.getSettings().telemetry)
+  if (!optedIn && (notice === 'legacy' || (notice === 'fresh' && fromBanner === true))) {
     return 'first_launch_banner'
   }
-
   return 'settings'
 }
 
@@ -128,26 +132,29 @@ export function registerTelemetryHandlers(store: Store): void {
     )
   })
 
-  ipcMain.handle('telemetry:setOptIn', (_event, optedIn: unknown): Promise<void> | void => {
-    if (typeof optedIn !== 'boolean') {
-      return
+  ipcMain.handle(
+    'telemetry:setOptIn',
+    (_event, optedIn: unknown, fromBanner?: unknown): Promise<void> | void => {
+      if (typeof optedIn !== 'boolean') {
+        return
+      }
+      // Do not consume limited mutation tokens when no store can accept the write.
+      if (!storeRef) {
+        return
+      }
+      // Why no-op: a repeat opt-out must not re-emit telemetry_opted_out or rewrite settings.
+      if (!optedIn && storeRef.getSettings().telemetry?.optedIn === false) {
+        return
+      }
+      // Why opt-in only: a rate limit must never silently keep telemetry on after the user turns it off (#45214).
+      if (optedIn && !consumeConsentMutationToken()) {
+        return
+      }
+      // Read provenance before consent mutation changes the pending-notice state.
+      const via = deriveOptInVia(storeRef, optedIn, fromBanner)
+      return setOptIn(via, optedIn)
     }
-    // Do not consume limited mutation tokens when no store can accept the write.
-    if (!storeRef) {
-      return
-    }
-    // Why no-op: a repeat opt-out must not re-emit telemetry_opted_out or rewrite settings.
-    if (!optedIn && storeRef.getSettings().telemetry?.optedIn === false) {
-      return
-    }
-    // Why opt-in only: a rate limit must never silently keep telemetry on after the user turns it off (#45214).
-    if (optedIn && !consumeConsentMutationToken()) {
-      return
-    }
-    // Read provenance before consent mutation changes the pending-notice state.
-    const via = deriveOptInVia(storeRef, optedIn)
-    return setOptIn(via, optedIn)
-  })
+  )
 
   // Privacy UI cannot directly read main's environment-based telemetry blocks.
   ipcMain.handle('telemetry:getConsentState', (): ConsentState => {
@@ -155,17 +162,23 @@ export function registerTelemetryHandlers(store: Store): void {
       // Missing settings cannot establish enabled consent.
       return { effective: 'pending_banner' }
     }
-    return resolveConsent(storeRef.getSettings())
+    const consent = resolveConsent(storeRef.getSettings())
+    return consent.effective === 'enabled'
+      ? { ...consent, collecting: isTelemetryEnabled() }
+      : consent
   })
 
-  ipcMain.handle('telemetry:acknowledgeBanner', (_event): Promise<void> | void => {
+  ipcMain.handle('telemetry:acknowledgeBanner', (_event, fresh?: unknown): Promise<void> | void => {
     // Silent banner acknowledgement must not emit telemetry_opted_in.
     if (!storeRef) {
       return
     }
-    // Only a pending existing-user notice may silently opt in; resolved consent is immutable here.
-    const telemetry = storeRef.getSettings().telemetry
-    if (telemetry?.existedBeforeTelemetryRelease !== true || telemetry?.optedIn !== null) {
+    // Fresh installs already have a preference. A stale acknowledgement must never turn sharing back on.
+    if (fresh === true) {
+      acknowledgeFreshInstallNotice(storeRef)
+      return
+    }
+    if (firstLaunchTelemetryNotice(storeRef.getSettings().telemetry) !== 'legacy') {
       return
     }
     // Silent acknowledgement also needs the disk-write mutation cap.

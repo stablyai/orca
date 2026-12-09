@@ -56,14 +56,14 @@ export type TelemetryApi = {
   /** Use lib/telemetry.ts; true means captured/already recorded today, void is a legacy reply. */
   telemetryTrack: (name: string, props: Record<string, unknown>) => Promise<boolean | void>
   /** Main permits at most five consent mutations per session. */
-  telemetrySetOptIn: (optedIn: boolean) => Promise<void>
+  telemetrySetOptIn: (optedIn: boolean, fromBanner?: boolean) => Promise<void>
   /** Main retains upload payloads so the renderer cannot read or substitute arbitrary bytes. */
   diagnostics: DiagnosticsApi
   telemetryGetConsentState: () => Promise<TelemetryConsentState>
   /** Asks main which browser extensions banner this install follows. */
   telemetryAssignBrowserExtensionsBanner: () => Promise<BrowserExtensionsBannerAssignmentReply>
-  /** Banner dismissal opts in without emitting telemetry_opted_in; shares the consent rate limit. */
-  telemetryAcknowledgeBanner: () => Promise<void>
+  /** Acknowledge the first-launch notice. Only unresolved legacy consent changes on dismissal. */
+  telemetryAcknowledgeBanner: (fresh?: boolean) => Promise<void>
   stats: StatsApi
   memory: MemoryApi
 }

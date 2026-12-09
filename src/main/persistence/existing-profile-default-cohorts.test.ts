@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { firstLaunchTelemetryNotice } from '../../shared/telemetry/telemetry-settings-types'
+import { acknowledgeFreshInstallNotice, telemetryWithOptIn } from '../telemetry/consent'
 import { nativeChatMarksNewMessages } from '../../shared/native-chat/settings/native-chat-appearance-settings'
 import { isOrcaChatHistoryNoticeEligible } from '../../shared/perf-notices/perf-notice-settings'
 import { installFakeAppEnvironment } from '../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
@@ -51,6 +53,50 @@ describe('existing-profile default cohorts', () => {
     ui: {},
     githubCache: { pr: {}, issue: {} },
     workspaceSession: {}
+  })
+
+  it('keeps a new install notice pending across restarts until a privacy choice resolves it', async () => {
+    const fresh = createStore()
+    expect(firstLaunchTelemetryNotice(fresh.getSettings().telemetry)).toBe('fresh')
+    await fresh.flushAsync()
+    await closeTestStores()
+
+    const reopened = createStore()
+    expect(firstLaunchTelemetryNotice(reopened.getSettings().telemetry)).toBe('fresh')
+    reopened.updateSettings({ telemetry: telemetryWithOptIn(reopened.getSettings(), false) })
+    await reopened.flushAsync()
+    await closeTestStores()
+
+    const optedOut = createStore().getSettings().telemetry
+    expect(optedOut?.optedIn).toBe(false)
+    expect(firstLaunchTelemetryNotice(optedOut)).toBeUndefined()
+  })
+
+  it('acknowledges a fresh notice without changing consent or re-enabling a later opt-out', async () => {
+    const store = createStore()
+    const before = store.getSettings().telemetry
+    acknowledgeFreshInstallNotice(store)
+    expect(store.getSettings().telemetry).toEqual({ ...before, freshInstallNoticePending: false })
+    await store.flushAsync()
+    await closeTestStores()
+    const reopened = createStore()
+    expect(firstLaunchTelemetryNotice(reopened.getSettings().telemetry)).toBeUndefined()
+    reopened.updateSettings({ telemetry: telemetryWithOptIn(reopened.getSettings(), false) })
+    acknowledgeFreshInstallNotice(reopened)
+    expect(reopened.getSettings().telemetry?.optedIn).toBe(false)
+  })
+
+  it('does not enroll an existing post-release install with the default enabled preference', () => {
+    writeDataFile(
+      legacyProfile({
+        telemetry: {
+          installId: 'existing',
+          existedBeforeTelemetryRelease: false,
+          optedIn: true
+        }
+      })
+    )
+    expect(firstLaunchTelemetryNotice(createStore().getSettings().telemetry)).toBeUndefined()
   })
 
   it('starts App rail and Activity Center on and the sidebar Mobile item off for a new profile, and keeps turning them off across restart', async () => {

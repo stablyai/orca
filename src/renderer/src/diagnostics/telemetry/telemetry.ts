@@ -77,10 +77,10 @@ export function trackWithResult<N extends EventName>(
 }
 
 /** Resolve without rejecting so callers can order settings writes after opt-in telemetry. */
-export function setOptIn(optedIn: boolean): Promise<void> {
+export function setOptIn(optedIn: boolean, fromBanner?: boolean): Promise<void> {
   try {
     return (
-      window.api?.telemetrySetOptIn?.(optedIn)?.catch((err) => {
+      window.api?.telemetrySetOptIn?.(optedIn, fromBanner)?.catch((err) => {
         console.warn('[telemetry] IPC setOptIn failed', err)
       }) ?? Promise.resolve()
     )
@@ -101,11 +101,11 @@ export async function getConsentState(): Promise<TelemetryConsentState> {
   }
 }
 
-/** Banner dismissal persists silent opt-in, never telemetry_opted_in. Resolve without rejecting so subsequent settings fetch waits for persistence. */
-export function acknowledgeBanner(): Promise<void> {
+/** Acknowledgement dismisses a fresh-install notice or resolves pending legacy consent without a consent event. */
+export function acknowledgeBanner(fresh: boolean): Promise<void> {
   try {
     return (
-      window.api?.telemetryAcknowledgeBanner?.()?.catch((err) => {
+      window.api?.telemetryAcknowledgeBanner?.(fresh)?.catch((err) => {
         console.warn('[telemetry] IPC acknowledgeBanner failed', err)
       }) ?? Promise.resolve()
     )

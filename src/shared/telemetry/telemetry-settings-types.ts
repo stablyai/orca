@@ -34,6 +34,8 @@ export type ChatUiLaunchTipCohort =
 export type TelemetrySettings = {
   /** New users: true at install. Existing users: null until they resolve the first-launch banner. */
   optedIn: boolean | null
+  /** Seeded only when a new install identity is created. Missing on earlier installs. */
+  freshInstallNoticePending?: boolean
   /** Local day sharing last turned on after being off; daily rows up to it are never sent. */
   sharingResumedDay?: string
   /** A launch or toggle saw sharing off and its resumed day is not yet stamped. */
@@ -70,4 +72,20 @@ export type TelemetrySettings = {
     firstAgentInteractionDay?: number
     meaningfulActivityDay?: number
   }
+}
+
+export function firstLaunchTelemetryNotice(
+  telemetry: TelemetrySettings | undefined
+): 'fresh' | 'legacy' | undefined {
+  if (telemetry?.existedBeforeTelemetryRelease === true && telemetry.optedIn === null) {
+    return 'legacy'
+  }
+  if (
+    telemetry?.existedBeforeTelemetryRelease === false &&
+    telemetry.optedIn === true &&
+    telemetry.freshInstallNoticePending === true
+  ) {
+    return 'fresh'
+  }
+  return undefined
 }
