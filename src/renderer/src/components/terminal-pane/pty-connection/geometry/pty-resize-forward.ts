@@ -11,7 +11,7 @@ import {
 } from '@/lib/pane-manager/pane-layout/pane-pty-resize-hold'
 import { installForegroundGridDriftProbe } from './foreground-grid-drift-probe'
 import { initializePaneGeometry, readPaneSize } from './read-pane-size'
-import { notePtyGrid } from './pty-shrink-revert'
+import { bindPtyShrinkRevertRepaint } from './pty-shrink-revert'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 export function installPtyResizeForward(session: ConnectPanePtySession): void {
@@ -46,18 +46,7 @@ export function installPtyResizeForward(session: ConnectPanePtySession): void {
     }
   }
 
-  session.ptyGridWatch = null
-  session.ptyGridWatchPtyId = null
-  session.notePtyGridForwarded = (cols: number, rows: number): void => {
-    const ptyId = session.transport.getPtyId()
-    const previous = session.ptyGridWatchPtyId === ptyId ? session.ptyGridWatch : null
-    const next = notePtyGrid(previous, cols, rows, performance.now())
-    session.ptyGridWatch = next.watch
-    session.ptyGridWatchPtyId = ptyId
-    if (next.repaint) {
-      session.requestRemoteProgramRedraw?.('pty-shrink-reverted')
-    }
-  }
+  bindPtyShrinkRevertRepaint(session)
 
   session.onHeldPtyResizeFlush = (event: Event): void => {
     // SAFETY: The resize-hold event producer supplies this custom-event detail.
@@ -135,8 +124,7 @@ export function installPtyResizeForward(session: ConnectPanePtySession): void {
           paintedSnapshotDimensions.rows === reattachRows
         if (attachedPtyGrid) {
           // The attached PTY's grid is the baseline a shrink made by this push must return to.
-          session.ptyGridWatch = { ...attachedPtyGrid, shrinkOrigin: null }
-          session.ptyGridWatchPtyId = reattachPtyId
+          session.seedPtyGridWatch(reattachPtyId, attachedPtyGrid)
         }
         if (!snapshotMatchesReattachGrid) {
           if (

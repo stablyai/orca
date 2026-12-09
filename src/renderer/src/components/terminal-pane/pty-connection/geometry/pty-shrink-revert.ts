@@ -1,3 +1,5 @@
+import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+
 // Node TUIs read the grid when they handle SIGWINCH, so a shrink undone this fast can look like no resize at all.
 export const PTY_SHRINK_REVERT_REPAINT_WINDOW_MS = 1_000
 
@@ -30,5 +32,26 @@ export function notePtyGrid(
   return {
     watch: { cols, rows, shrinkOrigin: !reverted && rows < origin.rows ? origin : null },
     repaint: reverted && now - origin.at <= PTY_SHRINK_REVERT_REPAINT_WINDOW_MS
+  }
+}
+
+/** Tracks the grids this pane actually sent to its PTY and nudges a repaint when a row shrink is quickly undone. */
+export function bindPtyShrinkRevertRepaint(session: ConnectPanePtySession): void {
+  let watch: PtyGridWatch | null = null
+  let watchPtyId: string | null = null
+
+  session.seedPtyGridWatch = (ptyId: string, grid: { cols: number; rows: number }): void => {
+    watch = { ...grid, shrinkOrigin: null }
+    watchPtyId = ptyId
+  }
+
+  session.notePtyGridForwarded = (cols: number, rows: number): void => {
+    const ptyId = session.transport.getPtyId()
+    const next = notePtyGrid(watchPtyId === ptyId ? watch : null, cols, rows, performance.now())
+    watch = next.watch
+    watchPtyId = ptyId
+    if (next.repaint) {
+      session.requestRemoteProgramRedraw?.('pty-shrink-reverted')
+    }
   }
 }
