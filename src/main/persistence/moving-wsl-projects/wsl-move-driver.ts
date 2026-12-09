@@ -24,6 +24,7 @@ import {
   type WslMoveSleptScrollback
 } from './terminal-state/wsl-move-slept-scrollback'
 import { reportWslMoveRunEnd } from './execution/wsl-move-driver-run-end'
+import { wslMovePauseFailedReasons } from './quiescence/wsl-move-pause-failed-reasons'
 import {
   exportRequestOf,
   isWslMoveScopeChanged,
@@ -155,7 +156,10 @@ async function runMove(
       return quiesced.reason === 'terminals-blocked'
         ? refusal('wsl_move_terminals_blocked', { blockers: quiesced.blockers ?? [] })
         : refusal('wsl_move_pause_failed', {
-            detail: pauseDetail(quiesced.reason, quiesced.detail)
+            detail: pauseDetail(quiesced.reason, quiesced.detail),
+            ...(quiesced.failedWorktreeIds?.length
+              ? { reasons: wslMovePauseFailedReasons(quiesced.failedWorktreeIds) }
+              : {})
           })
     }
     const result = await moveQuiesced(deps, host, quiesced.cutover, prepared, running, slept).catch(
