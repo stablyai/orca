@@ -143,9 +143,11 @@ export class TerminalWorkerTurnStops {
 
   /** `latest` is the stop's row at delivery, holding a reply read from the transcript since. */
   private async report(stop: PreparedStop, latest: AgentStatusIpcPayload, fromRest = false) {
-    const pendingSwitch = this.deps.awaitLimitSwitch?.(stop.paneKey, stop.row.stateStartedAt)
+    const pendingSwitch = fromRest
+      ? null
+      : this.deps.awaitLimitSwitch?.(stop.paneKey, stop.row.stateStartedAt)
     const switchOutcome = pendingSwitch ? await pendingSwitch : null
-    if (!fromRest && switchOutcome?.outcome === 'moved' && switchOutcome.continued) {
+    if (switchOutcome?.outcome === 'moved' && switchOutcome.continued) {
       return
     }
     const stopped = this.stillStopped(stop)

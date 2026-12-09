@@ -223,7 +223,7 @@ export class AutomaticPaneMover {
         continueAfterLimit && this.deps.continuesAfterUsageLimit?.() === true
           ? NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
           : undefined
-      if (!continueAfterLimit) {
+      if (!continueAfterLimit && !this.notedLimitedByProvider.get(provider)?.has(pane.paneKey)) {
         await this.deps.beforeIdleMove?.(pane.paneKey)
       }
       const result = await this.deps.restartAgentPaneInPlace(
