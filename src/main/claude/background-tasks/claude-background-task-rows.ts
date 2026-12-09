@@ -70,7 +70,11 @@ export class ClaudeBackgroundTaskRows {
   constructor(private readonly deps: ClaudeBackgroundTaskRowsDeps) {
     this.taskInvocations = deps.taskInvocations ?? new ClaudeTaskInvocations()
     this.now = deps.now ?? (() => Date.now())
-    this.openTurn = createClaudeBackgroundTaskTurnOpener(deps.openOutputTurn, this.taskInvocations)
+    this.openTurn = createClaudeBackgroundTaskTurnOpener(
+      deps.openOutputTurn,
+      this.taskInvocations,
+      deps.resolveTaskNotificationOrigin
+    )
     this.writer = new ClaudeBackgroundTaskRowWriter(
       deps.sink,
       deps.turnScope,
