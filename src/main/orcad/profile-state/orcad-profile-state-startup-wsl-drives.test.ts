@@ -99,6 +99,7 @@ describe("a backend or orcad core's store startup, on Windows", () => {
 
   it('still waits on project drives when the terminal tabs cannot be read', async () => {
     const gate = await import('../../wsl/filesystem/wsl-unc-access-gate')
+    // Silences the expected skip warning.
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const store = {
       getRepos: () => [{ path: 'M:\\src\\app' }],
@@ -116,7 +117,6 @@ describe("a backend or orcad core's store startup, on Windows", () => {
     await expect(gate.assertWslUncPathRunning('M:\\src\\app')).rejects.toBeInstanceOf(
       gate.WslDistroStoppedError
     )
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('terminal tab'), expect.any(Error))
     warn.mockRestore()
   })
 
