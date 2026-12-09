@@ -1,4 +1,4 @@
-// Automatically closes a finished bot side chat when it is idle, off-screen, and owes nothing.
+// Automatically closes a finished bot side chat when it is idle, tabless, and owes nothing.
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import {
   isOrcaSessionId,
@@ -12,7 +12,10 @@ import { findLinkForSession } from '../external-conversations/external-conversat
 import { journalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { closeStructuredAgentSessionChild } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
+import {
+  closeStructuredAgentSessionChild,
+  isHeldInChatTab
+} from '../runtime/agent-session/lifecycle/structured-agent-session-close'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
   canonicalOrcaSessionId,
@@ -23,10 +26,6 @@ import {
   resolveLineageRunningSession,
   type AgentSessionRecordReader
 } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import {
-  sessionTabPlaceCheck,
-  type SessionTabPlace
-} from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import { isBotBackgroundRun } from './bot-background-run-records'
 import {
   hasQueuedRecoverableSubmission,
@@ -81,10 +80,6 @@ export function isThreadLinkedChat(
   return false
 }
 
-/** Quiet close skips any chat in a tab: retiring a tab drops an unsent phone draft scoped to it. */
-const closeablePlace = (place: SessionTabPlace, why: FinishedBotChatCloseReason): boolean =>
-  why === 'task' ? place !== 'closed' : place === 'background'
-
 export type CloseableBotChat = {
   sessionId: OrcaSessionId
   lastActivityAt: number
@@ -93,8 +88,8 @@ export type CloseableBotChat = {
   backgroundRun: boolean
 }
 
-/** The open, unviewed side chat running `chatId` in the bot's home on this host, unless it is one
- *  Orca never auto-closes: a Home Chat, group member, protected background run, closed tab or
+/** The tabless side chat running `chatId` in the bot's home on this host, unless it is a
+ *  Home Chat, group member, protected background run or
  *  thread-linked chat. */
 export function closeableBotChat(
   runtime: OrcaRuntimeService,
@@ -109,7 +104,11 @@ export function closeableBotChat(
     return null
   }
   const { record, sessionId } = resolved
-  if (!isOrcaSessionId(sessionId) || host.reads.subscriberCount(sessionId) > 0) {
+  if (
+    !isOrcaSessionId(sessionId) ||
+    isHeldInChatTab(host.deps.store, sessionId, runtime) ||
+    host.reads.subscriberCount(sessionId) > 0
+  ) {
     return null
   }
   const rootId = canonicalOrcaSessionId(sessionId, store)
@@ -123,8 +122,7 @@ export function closeableBotChat(
     isBotGroupMemberSession(rootId) ||
     !botOfHomeWorkspace([bot], record.location.workspaceId) ||
     (backgroundRun &&
-      (why !== 'quiet' || isProtectedBackgroundRun(runtime.lookAround, bot.id, record, chatIds))) ||
-    !closeablePlace(sessionTabPlaceCheck(store)(sessionId), why)
+      (why !== 'quiet' || isProtectedBackgroundRun(runtime.lookAround, bot.id, record, chatIds)))
   ) {
     return null
   }
@@ -256,10 +254,8 @@ export async function closeIdleFinishedChat(
     return (
       live.kind === 'here' &&
       live.sessionId === sessionId &&
-      closeablePlace(sessionTabPlaceCheck(store)(sessionId), why) &&
       // A reopen during the reads above keeps a task chat.
       (taskClosedAt === null || !reopenedSince(live.record, taskClosedAt)) &&
-      (why !== 'quiet' || runtime.chatTabPeople(sessionId).every((person) => person === 'owner')) &&
       host.reads.subscriberCount(sessionId) === 0 &&
       (why !== 'quiet' ||
         hostNow(host) - botChatLastActivityAt(live.record) >= QUIET_BOT_CHAT_CLOSE_MS) &&

@@ -28,7 +28,7 @@ import {
   taskChatInUse,
   type FinishedBotChatCloseReason
 } from './bot-finished-chat-close'
-import { sessionTabPlaceCheck } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
+import { isHeldInChatTab } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { createDeletedBotOrphanSweeper } from './bot-finished-chat-eligibility'
 
 export const QUIET_BOT_CHAT_SWEEP_INTERVAL_MS = 24 * 60 * 60 * 1000
@@ -85,9 +85,8 @@ type FinishedBotChat = {
   closedAt?: number
 }
 
-/** The tabbed + background chats in bot homes that hold none of the bot's open items and either
- *  hold a closed one (`task`) or have been quiet for 7 days (`quiet`), plus quiet orphaned chats
- *  from deleted local bots, most recently used first. */
+/** Finds finished and quiet bot chats for the startup eligibility check, plus quiet tabless
+ *  orphans from deleted local bots, most recently used first. */
 async function finishedBotChatsByLastUse(
   runtime: OrcaRuntimeService,
   host: StructuredAgentSessionHost,
@@ -114,7 +113,11 @@ async function finishedBotChatsByLastUse(
     const { bot, sessionId, record } = found
     const lastActivityAt = botChatLastActivityAt(record)
     if (!bot) {
-      if (lastActivityAt <= quietBefore && orphans.isCandidate(record)) {
+      if (
+        lastActivityAt <= quietBefore &&
+        !isHeldInChatTab(store, sessionId, runtime) &&
+        orphans.isCandidate(record)
+      ) {
         finished.push({ bot: null, sessionId, lastActivityAt, why: 'quiet' })
       }
       continue
@@ -164,10 +167,8 @@ async function finishedBotChatsByLastUse(
   return finished.sort((a, b) => b.lastActivityAt - a.lastActivityAt)
 }
 
-/** One bounded pass at host start over the finished and quiet tabbed + background chats in bot
- *  homes, most recently used first, to clear backlog and any finished task chats previously
- *  skipped while on screen. Only unviewed chats Orca may close that owe nothing count toward the
- *  bound. */
+/** One bounded pass at host start to clear the most recently used finished and quiet chats.
+ *  Only tabless chats Orca may close that owe nothing count toward the bound. */
 export async function closeFinishedBotChatsOnStart(
   runtime: OrcaRuntimeService,
   botsRoot?: string | null
@@ -196,7 +197,8 @@ export async function closeFinishedBotChatsOnStart(
           !sideChatOwesNothingSync(runtime, bot.id, chat.fromIds, chat.matchIds) ||
           // A task chat still in use stays open, so it takes no slot.
           (closedAt !== undefined && (await taskChatInUse(host, reader, chat.sessionId, closedAt)))
-        : host.reads.subscriberCount(sessionId) > 0
+        : isHeldInChatTab(host.deps.store, sessionId, runtime) ||
+          host.reads.subscriberCount(sessionId) > 0
     ) {
       continue
     }
@@ -222,7 +224,7 @@ export async function closeFinishedBotChatsOnStart(
 
 export type QuietBotChatSweepCursor = { offset: number }
 
-/** One bounded pass over tabbed + background chats in bot homes older than 7 quiet days.
+/** One bounded pass over tabless bot chats older than 7 quiet days.
  *  Rotates via `cursor` so persistently blocked chats cannot starve later eligible ones. */
 export async function closeQuietBotChats(
   runtime: OrcaRuntimeService,
@@ -241,7 +243,6 @@ export async function closeQuietBotChats(
   const chatOf = botHomeChatOf(store, bots)
   const orphans = createOrphanSweeper(runtime, bots, botsRoot)
   const openIds = openSessionIds(store)
-  const tabPlace = sessionTabPlaceCheck(conversationRecordReader(store))
   const start = openIds.length > 0 && cursor ? cursor.offset % openIds.length : 0
   let visited = 0
   let checked = 0
@@ -254,7 +255,8 @@ export async function closeQuietBotChats(
     if (
       !found ||
       currentTime - botChatLastActivityAt(found.record) < QUIET_BOT_CHAT_CLOSE_MS ||
-      (found.bot ? tabPlace(found.sessionId) !== 'background' : !orphans.isCandidate(found.record))
+      isHeldInChatTab(store, found.sessionId, runtime) ||
+      (!found.bot && !orphans.isCandidate(found.record))
     ) {
       continue
     }
