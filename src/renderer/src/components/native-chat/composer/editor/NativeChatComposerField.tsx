@@ -1,4 +1,5 @@
 import { NativeChatPromptEditor } from './NativeChatPromptEditor'
+import { NativeChatComposerFormatToolbar } from './markdown/NativeChatComposerFormatToolbar'
 import { notifyNativeChatComposerState } from '../focus/native-chat-composer-mount'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react'
@@ -297,6 +298,9 @@ export function NativeChatComposerField({
                 ))}
               </div>
             ) : null}
+            {launch ? null : (
+              <NativeChatComposerFormatToolbar inputRef={textareaRef} disabled={disabled} />
+            )}
             <div className={cn('group/suggestion relative', launch && 'min-w-0 flex-1')}>
               <NativeChatPromptEditor
                 scopeKey={draftScopeKey}
