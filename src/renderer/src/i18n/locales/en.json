@@ -22744,6 +22744,7 @@
         "codeLanguagePick": "Code block language",
         "retryUpload": "Retry upload",
         "uploadFailed": "Upload failed",
+        "uploadStalled": "Upload stalled — check your connection and retry",
         "uploadingLabel": "Uploading",
         "waitingForUpload": "Waiting for upload to finish…",
         "pasteSaving": "Saving pasted text…",

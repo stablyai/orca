@@ -8,6 +8,7 @@ export type BotAutomationIndex = {
   automationsById: ReadonlyMap<string, Automation>
   getRun: (runId: string) => AutomationRun | undefined
   recurringTargetWorktreeIds: ReadonlySet<string>
+  recurringBotTargetWorktreeIds?: ReadonlySet<string>
 }
 
 export type PassBotAutomationIndex = {
@@ -19,10 +20,14 @@ export type PassBotAutomationIndex = {
 export function buildBotAutomationIndex(store: RuntimeStore): BotAutomationIndex {
   const automationsById = new Map<string, Automation>()
   const recurringTargetWorktreeIds = new Set<string>()
+  const recurringBotTargetWorktreeIds = new Set<string>()
   for (const automation of store.listAutomations?.() ?? []) {
     automationsById.set(automation.id, automation)
     if (automation.enabled && automation.workspaceMode === 'existing' && automation.workspaceId) {
       recurringTargetWorktreeIds.add(automation.workspaceId)
+      if (automation.bot) {
+        recurringBotTargetWorktreeIds.add(automation.workspaceId)
+      }
     }
   }
   let runsById: Map<string, AutomationRun> | null = null
@@ -38,7 +43,8 @@ export function buildBotAutomationIndex(store: RuntimeStore): BotAutomationIndex
       }
       return runsById.get(runId)
     },
-    recurringTargetWorktreeIds
+    recurringTargetWorktreeIds,
+    recurringBotTargetWorktreeIds
   }
 }
 

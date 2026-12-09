@@ -13,6 +13,7 @@ import type {
   StoredAntigravityAccount
 } from './native-account-store'
 import * as loginView from './native-account-login-view'
+import * as stateHelpers from './native-account-state'
 import {
   prepareAntigravityLoginForLaunch,
   type AntigravityLaunchRestore
@@ -89,13 +90,8 @@ export class AntigravityAccountService {
   }
 
   /** Reads only Orca's saved accounts, never agy's login, and waits on no other account work. */
-  async readSelection(): Promise<{ selectedAccountId: string | null; accountIds: string[] }> {
-    const ordered = orderedAntigravityVault(await this.store.read(), this.accountSwitchingEnabled())
-    return {
-      selectedAccountId: ordered.selectedAccountId,
-      accountIds: ordered.accounts.map(({ id }) => id)
-    }
-  }
+  readonly readSelection = () =>
+    stateHelpers.readAntigravityVaultSelection(this.store, this.accountSwitchingEnabled)
 
   reorderAccounts(accountIds: readonly string[]): Promise<void> {
     return this.serialize(
@@ -263,9 +259,8 @@ export class AntigravityAccountService {
     )
   }
 
-  private matches(account: StoredAntigravityAccount, current: AntigravityNativeCredential) {
-    return loginView.antigravityLoginMatches(account, current, this.backend.parse)
-  }
+  private matches = (account: StoredAntigravityAccount, current: AntigravityNativeCredential) =>
+    stateHelpers.antigravityLoginMatches(account, current, this.backend.parse)
 
   /** `quiet`: what the caller already read without a prompt, so it isn't read twice. */
   private async reconcile(selectedId?: string, quiet?: loginView.AntigravityQuietRead) {
@@ -300,33 +295,32 @@ export class AntigravityAccountService {
     return { vault, current, fingerprint: native.fingerprint, identifiedByLookup }
   }
 
-  private updateSnapshot(vault: AntigravityAccountVault, current: AntigravityNativeCredential) {
-    return vault.pendingAutomaticSelection
+  private readonly updateSnapshot = (
+    vault: AntigravityAccountVault,
+    current: AntigravityNativeCredential
+  ) =>
+    vault.pendingAutomaticSelection
       ? commit.reconcilePendingAntigravitySelection(vault, current, this.usageReadDeps())
-      : loginView.refreshSavedAntigravityLogin(
+      : stateHelpers.refreshSavedAntigravityLogin(
           vault,
           current,
           (a) => this.matches(a, current),
           this.now()
         )
-  }
 
-  private state({ vault, current }: commit.AntigravityAccountLogin): AntigravityAccountState {
-    return this.summary(vault, current ? this.logins.view(vault, current) : null)
-  }
+  private state = ({ vault, current }: commit.AntigravityAccountLogin): AntigravityAccountState =>
+    this.summary(vault, current ? this.logins.view(vault, current) : null)
 
-  private summary(
+  private summary = (
     vault: AntigravityAccountVault,
     login: loginView.AntigravityLoginView | 'unread' | null
-  ) {
-    const ordered = orderedAntigravityVault(vault, this.accountSwitchingEnabled())
-    return loginView.antigravityAccountState(
-      ordered,
+  ) =>
+    stateHelpers.antigravityAccountState(
+      orderedAntigravityVault(vault, this.accountSwitchingEnabled()),
       login,
       Boolean(this.launchRestore),
       this.now()
     )
-  }
 
   private serialize<T>(operation: () => Promise<T>, mayPrompt = true): Promise<T> {
     const prompts = Number(mayPrompt)

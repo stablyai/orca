@@ -26396,7 +26396,15 @@
     "unmeasuredTerminals": "未测量的终端",
     "sharedWithTeammates": "与队友共享",
     "teammateTerminal": "终端",
-    "killTeammateTerminal": "强制退出 {{name}} 的终端，窗格中所有未保存的工作都会丢失，这无法撤销"
+    "killTeammateTerminal": "强制退出 {{name}} 的终端，窗格中所有未保存的工作都会丢失，这无法撤销",
+    "homeFolder": "主文件夹",
+    "moreActions": "更多操作",
+    "stale": "已过时",
+    "restartLocalMenu": "重启本地守护进程…",
+    "noWorkspacesRunning": "没有正在运行的工作区或智能体",
+    "terminalsWithNoTab_other": "{{count}} 个无标签页的终端",
+    "endTerminalsWithNoTab_other": "结束 {{count}} 个无标签页的终端",
+    "killAllSessionsMenu": "终止所有会话…"
   },
   "browserExtensions": {
     "permission": {
@@ -26454,7 +26462,10 @@
     "compact": {
       "linked": "已链接",
       "linkedAndUnavailable": "链接的工作树占用 {{value0}} · {{value1}} 个不可用",
-      "linkedAndScannedCount_other": "链接的工作树占用 {{size}} · {{count}} 个工作区"
+      "linkedAndScannedCount_other": "链接的工作树占用 {{size}} · {{count}} 个工作区",
+      "rescan": "重新扫描",
+      "notScanned": "未扫描",
+      "scanFailed": "扫描失败"
     },
     "changes": {
       "empty": "没有匹配的文件",
