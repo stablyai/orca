@@ -1,5 +1,5 @@
 import { readJsonlCursor, readTranscriptDirectory } from './codex-rollout-jsonl-cursor'
-import type { JsonlCursor, JsonRecord } from './codex-rollout-jsonl-format'
+import { record, type JsonlCursor, type JsonRecord } from './codex-rollout-jsonl-format'
 import {
   markParentReadDeferred,
   rolloutCursorReadDeferred,
@@ -159,10 +159,7 @@ export function applyCodexParentTranscript(
       state.rateLimits = nextRateLimits
       continue
     }
-    if (
-      recordValue.type === 'event_msg' &&
-      (recordValue.payload as { type?: unknown } | undefined)?.type === 'token_count'
-    ) {
+    if (recordValue.type === 'event_msg' && record(recordValue.payload)?.type === 'token_count') {
       continue
     }
     changed = true

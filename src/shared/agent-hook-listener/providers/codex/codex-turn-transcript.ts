@@ -6,16 +6,11 @@ import { SAFE_THREAD_ID } from './codex-rollout-paths'
 const NEARLY_SPENT_PERCENT = 90
 const SAFE_ERROR_CODE = /^[a-z][a-z0-9_]{0,63}$/
 
-export type CodexRolloutRateLimitWindow = {
-  usedPercent: number
-  resetsAt?: number
-}
-
+export type CodexRolloutRateLimitWindow = { usedPercent: number; resetsAt?: number }
 export type CodexRolloutRateLimitsSnapshot = {
   primary?: CodexRolloutRateLimitWindow | null
   secondary?: CodexRolloutRateLimitWindow | null
 }
-
 export type CodexTurnEnd = {
   turnId: string
   end: 'completed' | 'failed'
@@ -82,23 +77,15 @@ function readRateLimitWindow(value: unknown): CodexRolloutRateLimitWindow | null
     typeof win.resets_at === 'number' && Number.isFinite(win.resets_at) && win.resets_at > 0
       ? win.resets_at
       : undefined
-  return { usedPercent: win.used_percent, ...(resetsAt !== undefined ? { resetsAt } : {}) }
+  return { usedPercent: win.used_percent, ...(resetsAt !== undefined && { resetsAt }) }
 }
 
-/** Merge account-wide `token_count.rate_limits` into the rollout's latest snapshot. */
 export function mergeCodexRolloutRateLimits(
   current: CodexRolloutRateLimitsSnapshot | undefined,
   recordValue: JsonRecord
 ): CodexRolloutRateLimitsSnapshot | undefined {
-  if (recordValue.type !== 'event_msg') {
-    return current
-  }
-  const payload = record(recordValue.payload)
-  if (payload?.type !== 'token_count') {
-    return current
-  }
-  const limits = record(payload.rate_limits)
-  // Model-specific buckets do not describe the account's session or weekly limits.
+  const payload = recordValue.type === 'event_msg' ? record(recordValue.payload) : undefined
+  const limits = payload?.type === 'token_count' ? record(payload.rate_limits) : undefined
   if (!limits || (limits.limit_id != null && limits.limit_id !== 'codex')) {
     return current
   }
@@ -109,8 +96,8 @@ export function mergeCodexRolloutRateLimits(
   }
   return {
     ...current,
-    ...(primary !== undefined ? { primary } : {}),
-    ...(secondary !== undefined ? { secondary } : {})
+    ...(primary !== undefined && { primary }),
+    ...(secondary !== undefined && { secondary })
   }
 }
 
@@ -118,15 +105,9 @@ export function codexRolloutRateLimitResetsAt(
   snapshot: CodexRolloutRateLimitsSnapshot | undefined,
   referenceNow: number
 ): number | undefined {
-  if (!snapshot) {
-    return undefined
-  }
-  const reported = [snapshot.primary, snapshot.secondary].filter(
+  const reported = [snapshot?.primary, snapshot?.secondary].filter(
     (entry): entry is CodexRolloutRateLimitWindow => entry != null
   )
-  if (reported.length === 0) {
-    return undefined
-  }
   const live = reported.filter(
     (entry) => typeof entry.resetsAt !== 'number' || entry.resetsAt * 1000 > referenceNow
   )
@@ -145,21 +126,15 @@ export function codexRolloutRateLimitResetsAt(
 }
 
 function readCodexRolloutErrorCode(value: unknown): string | undefined {
-  if (typeof value === 'string') {
-    return SAFE_ERROR_CODE.test(value) ? value : undefined
-  }
-  const [variant] = Object.keys(record(value) ?? {})
-  return variant && SAFE_ERROR_CODE.test(variant) ? variant : undefined
+  const code = typeof value === 'string' ? value : Object.keys(record(value) ?? {})[0]
+  return code && SAFE_ERROR_CODE.test(code) ? code : undefined
 }
 
 export function readTurnEnd(
   recordValue: JsonRecord,
   rateLimits?: CodexRolloutRateLimitsSnapshot
 ): CodexTurnEnd | undefined {
-  if (recordValue.type !== 'event_msg') {
-    return undefined
-  }
-  const payload = record(recordValue.payload)
+  const payload = recordValue.type === 'event_msg' ? record(recordValue.payload) : undefined
   const turnId = typeof payload?.turn_id === 'string' ? payload.turn_id.trim() : ''
   if ((payload?.type !== 'task_complete' && payload?.type !== 'turn_complete') || !turnId) {
     return undefined
@@ -188,11 +163,7 @@ export function readTurnEnd(
   return {
     turnId,
     end: 'failed',
-    failure: {
-      error,
-      ...(message ? { message } : {}),
-      ...(resetsAt !== undefined ? { resetsAt } : {})
-    }
+    failure: { error, ...(message && { message }), ...(resetsAt !== undefined && { resetsAt }) }
   }
 }
 

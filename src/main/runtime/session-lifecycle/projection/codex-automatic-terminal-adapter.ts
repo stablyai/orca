@@ -3,7 +3,6 @@ import {
   normalizeAgentProviderSession,
   type AgentProviderSessionMetadata
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { CodexPaneAccountRecord } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
@@ -14,35 +13,37 @@ import type {
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
-import type { RuntimePtyController } from '../../terminal/lifecycle/runtime-pty-controller-contract'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+import type { AutomaticTerminalRuntime } from './automatic-terminal-adapters'
 import { readAgentPaneForeground } from './agent-pane-foreground-read'
 
 type PaneRecord = { pty: RuntimePtyWorktreeRecord; session: AgentProviderSessionMetadata | null }
 
-export type CodexAutomaticTerminalRuntime = {
-  readonly ptysById: ReadonlyMap<string, RuntimePtyWorktreeRecord>
-  readonly ptyController: () => RuntimePtyController | null
-  readonly store: () =>
-    | {
-        getSettings(): Partial<
-          Pick<
-            GlobalSettings,
-            | 'activeCodexManagedAccountId'
-            | 'activeCodexManagedAccountIdsByRuntime'
-            | 'codexShareHistoryAcrossAccounts'
-          >
-        >
-      }
-    | undefined
-  getPtyRecordForPaneKey?(paneKey: string): RuntimePtyWorktreeRecord | undefined
-  paneOfPty(pty: RuntimePtyWorktreeRecord | undefined): { paneKey: string | null }
+type CodexSettingsSlice = Partial<
+  Pick<
+    GlobalSettings,
+    | 'activeCodexManagedAccountId'
+    | 'activeCodexManagedAccountIdsByRuntime'
+    | 'codexShareHistoryAcrossAccounts'
+  >
+>
+
+export type CodexAutomaticTerminalRuntime = Pick<
+  AutomaticTerminalRuntime,
+  | 'ptysById'
+  | 'ptyController'
+  | 'getPtyRecordForPaneKey'
+  | 'paneOfPty'
+  | 'snapshotAgyHostPtys'
+  | 'getAgentStatusRowsForPane'
+> & {
+  readonly store: () => { getSettings(): CodexSettingsSlice } | undefined
   codexPaneAccount(ptyId: string): CodexPaneAccountRecord | null
+  warmCodexPaneAccounts?(): Promise<void>
   sleepingAgentSessionForPane?(
     worktreeId: string,
     paneKey: string
   ): { agent?: string; providerSession?: AgentProviderSessionMetadata } | undefined
-  getAgentStatusRowsForPane(paneKey: string): readonly AgentStatusIpcPayload[]
 }
 
 const isLocalLivePty = (
@@ -73,10 +74,9 @@ export function createCodexAutomaticTerminalAdapter(
   }
   const toCodexPane = (pane: PaneRecord, paneKey: string): AutomaticSwitchTerminalPane => ({
     agent: 'codex',
-    pty: pane.pty,
+    ...pane,
     paneKey,
-    session: pane.session,
-    ...(!pane.session ? { cannotFollow: true } : {})
+    ...(!pane.session && { cannotFollow: true })
   })
   return {
     agents: ['codex'],
@@ -88,10 +88,9 @@ export function createCodexAutomaticTerminalAdapter(
       if (failure?.error !== 'usage_limit_exceeded') {
         return null
       }
-      const at = row.mainAgent?.stateStartedAt ?? now
       const resetsAt =
         usageLimitResetsAt(failure.resetsAt, now) ??
-        codexUsageLimitResetFromText(failure.message ?? '', at)
+        codexUsageLimitResetFromText(failure.message ?? '', row.mainAgent?.stateStartedAt ?? now)
       return resetsAt !== undefined ? { resetsAt } : {}
     },
     hostAccount: () => hostSelectionId('codex', rt.store()?.getSettings() ?? {}),
@@ -101,15 +100,12 @@ export function createCodexAutomaticTerminalAdapter(
       return pane ? toCodexPane(pane, paneKey) : null
     },
     panes: async () => {
-      const panes: AutomaticSwitchTerminalPane[] = []
-      for (const pty of rt.ptysById.values()) {
+      await rt.warmCodexPaneAccounts?.()
+      return rt.snapshotAgyHostPtys().flatMap((pty) => {
         const pane = codexPaneOf(pty)
         const paneKey = pane ? rt.paneOfPty(pty).paneKey : null
-        if (pane && paneKey) {
-          panes.push(toCodexPane(pane, paneKey))
-        }
-      }
-      return panes
+        return pane && paneKey ? [toCodexPane(pane, paneKey)] : []
+      })
     },
     paneAccount: (pane) => {
       const record = rt.codexPaneAccount(pane.pty.ptyId)
@@ -118,10 +114,10 @@ export function createCodexAutomaticTerminalAdapter(
     paneStillMoves: async (pane) => {
       const pty = rt.ptysById.get(pane.pty.ptyId)
       const current = pty?.connected ? codexPaneOf(pty) : null
-      if (!current || !pane.session || current.session?.id !== pane.session.id) {
-        return false
-      }
-      return (await readAgentPaneForeground(rt.ptyController(), pane.pty.ptyId, 'codex')) === true
+      return (
+        Boolean(current && pane.session && current.session?.id === pane.session.id) &&
+        (await readAgentPaneForeground(rt.ptyController(), pane.pty.ptyId, 'codex')) === true
+      )
     }
   }
 }

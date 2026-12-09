@@ -182,9 +182,22 @@ export function forgetCodexPaneAccount(ptyId: string): void {
   recordCodexPaneAccount(ptyId, null)
 }
 
-export function getCodexPaneAccount(ptyId: string): CodexPaneAccountRecord | null {
-  return readRegistry().panes[ptyId] ?? null
+export const getCodexPaneAccount = (ptyId: string): CodexPaneAccountRecord | null =>
+  readRegistry().panes[ptyId] ?? null
+
+export function peekCodexPaneAccount(ptyId: string): CodexPaneAccountRecord | null {
+  const pending = mutations.getPendingRecord(ptyId)
+  if (pending !== undefined) {
+    return pending
+  }
+  if (!cachedRegistry) {
+    void (registryReadInFlight ??= warmRegistryAsync())
+  }
+  return cachedRegistry?.panes[ptyId] ?? null
 }
+
+export const warmCodexPaneAccounts = (): Promise<void> =>
+  cachedRegistry ? Promise.resolve() : (registryReadInFlight ??= warmRegistryAsync())
 
 export async function readCodexPaneAccount(
   ptyId: string
@@ -227,12 +240,11 @@ export function isCodexPaneHomeRouteProvenAwayFromSharedHome(
 
 // Use actual spawn lanes for account-switch prompts; edited settings no longer describe retained panes.
 export function listRecordedCodexPaneLanes(ptyIds: readonly string[]): Record<string, string> {
-  const registry = readRegistryOrThrow()
+  const { panes } = readRegistryOrThrow()
   const lanesByPtyId: Record<string, string> = {}
   for (const ptyId of ptyIds) {
-    const record = registry.panes[ptyId]
-    if (record) {
-      lanesByPtyId[ptyId] = record.selectionKey
+    if (panes[ptyId]) {
+      lanesByPtyId[ptyId] = panes[ptyId].selectionKey
     }
   }
   return lanesByPtyId
@@ -242,22 +254,13 @@ export function listRecordedCodexPaneLanes(ptyIds: readonly string[]): Record<st
 export function listRecordedCodexPaneAccounts(
   ptyIds: readonly string[]
 ): ReadonlyMap<string, CodexPaneAccountRecord> {
-  const registry = readRegistryOrThrow()
-  const records = new Map<string, CodexPaneAccountRecord>()
-  for (const ptyId of ptyIds) {
-    const record = registry.panes[ptyId]
-    if (record) {
-      records.set(ptyId, record)
-    }
-  }
-  return records
+  const { panes } = readRegistryOrThrow()
+  return new Map(ptyIds.flatMap((id) => (panes[id] ? [[id, panes[id]] as const] : [])))
 }
 
 export function hasRecordedLegacySharedCodexPane(): boolean {
   return Object.values(readRegistry().panes).some(
-    (record) =>
-      record.selectionKey === 'host' &&
-      (record.homeRoute === undefined || record.homeRoute === 'shared-home')
+    (r) => r.selectionKey === 'host' && (r.homeRoute === undefined || r.homeRoute === 'shared-home')
   )
 }
 
@@ -266,10 +269,10 @@ export function hasRecordedLegacyWslCodexPane(selectionKey: string): boolean {
   return (
     Boolean(registry.legacyWslAttributionUnknown) ||
     Object.values(registry.panes).some(
-      (record) =>
-        (wslSelectionKeysMatch(record.selectionKey, selectionKey) ||
-          record.selectionKey === 'wsl:__default__') &&
-        (record.homeRoute === undefined || record.homeRoute === 'wsl-home')
+      (r) =>
+        (wslSelectionKeysMatch(r.selectionKey, selectionKey) ||
+          r.selectionKey === 'wsl:__default__') &&
+        (r.homeRoute === undefined || r.homeRoute === 'wsl-home')
     )
   )
 }
@@ -278,7 +281,7 @@ function wslSelectionKeysMatch(left: string, right: string): boolean {
   return (
     left.startsWith('wsl:') &&
     right.startsWith('wsl:') &&
-    left.slice('wsl:'.length).toLowerCase() === right.slice('wsl:'.length).toLowerCase()
+    left.slice(4).toLowerCase() === right.slice(4).toLowerCase()
   )
 }
 
@@ -287,20 +290,20 @@ export function hasAnyRecordedLegacyWslCodexPane(): boolean {
   return (
     Boolean(registry.legacyWslAttributionUnknown) ||
     Object.values(registry.panes).some(
-      (record) =>
-        record.selectionKey.startsWith('wsl:') &&
-        (record.homeRoute === undefined || record.homeRoute === 'wsl-home')
+      (r) =>
+        r.selectionKey.startsWith('wsl:') &&
+        (r.homeRoute === undefined || r.homeRoute === 'wsl-home')
     )
   )
 }
 
 export function hasRecordedManagedHostCodexPane(): boolean {
   return Object.values(readRegistry().panes).some(
-    (record) =>
-      record.selectionKey === 'host' &&
-      (record.homeRoute === undefined ||
-        record.homeRoute === 'shared-home' ||
-        (record.homeRoute === 'account-home' && record.accountId !== null))
+    (r) =>
+      r.selectionKey === 'host' &&
+      (r.homeRoute === undefined ||
+        r.homeRoute === 'shared-home' ||
+        (r.homeRoute === 'account-home' && r.accountId !== null))
   )
 }
 

@@ -5,6 +5,8 @@ import {
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { readCodexPaneAccount } from '../../../codex/configuration/homes/codex-pane-account-registry'
 import { THREAD_LOCK_NAME } from '../../../codex/history/shared-store/codex-thread-lock-probe-scripts'
+import type { RuntimePtyController } from '../../../runtime/terminal/lifecycle/runtime-pty-controller-contract'
+import type { RuntimePtySpawnState } from '../runtime/spawn-state'
 import { ptyIncarnationById } from '../provider/ownership-state'
 import { tryGetProviderForPty } from '../provider/registry'
 import {
@@ -19,7 +21,7 @@ const pendingRuntimeCodexAccountRestarts = new Map<
   string,
   { resumeOnSelectedAccount: boolean; prepared?: PreparedCodexResumeHome | null }
 >()
-const runtimeWindowsFallbackSpawns = new WeakSet<object>()
+const runtimeWindowsFallbackSpawns = new WeakSet<RuntimePtySpawnState>()
 
 export function armRuntimeCodexAccountRestart(
   paneKey: string,
@@ -41,11 +43,11 @@ export function takeRuntimeCodexAccountRestart(paneKey: string | undefined) {
   return entry
 }
 
-export const markRuntimeWindowsFallbackSpawn = (ctx: object): void => {
+export const markRuntimeWindowsFallbackSpawn = (ctx: RuntimePtySpawnState): void => {
   runtimeWindowsFallbackSpawns.add(ctx)
 }
 
-export const takeRuntimeWindowsFallbackSpawn = (ctx: object): boolean =>
+export const takeRuntimeWindowsFallbackSpawn = (ctx: RuntimePtySpawnState): boolean =>
   runtimeWindowsFallbackSpawns.delete(ctx)
 
 export function rememberWindowsFallbackLockProvenPty(ptyId: string): void {
@@ -134,11 +136,8 @@ export async function prepareWindowsCodexAccountRestart(args: {
       }
     }
   })
-  const fallbackOldSession = (): {
-    prepared: PreparedCodexResumeHome | null
-    keptOldAccount: true
-  } => ({
-    keptOldAccount: true,
+  const fallbackOldSession = () => ({
+    keptOldAccount: true as const,
     prepared: args.prepareCodexResumeHome({
       launchAgent: 'codex',
       providerSession,
@@ -158,42 +157,20 @@ export async function prepareWindowsCodexAccountRestart(args: {
     }
   } catch (error) {
     if (stopStarted) {
-      // The old PTY is already stopped: restart the old session instead of stranding a dead pane.
       return fallbackOldSession()
     }
-    if (error instanceof Error && error.message === CODEX_WINDOWS_RESTART_UNAVAILABLE) {
-      throw new Error(CODEX_WINDOWS_RESTART_KEPT_RUNNING)
-    }
-    throw error
+    throw error instanceof Error && error.message === CODEX_WINDOWS_RESTART_UNAVAILABLE
+      ? new Error(CODEX_WINDOWS_RESTART_KEPT_RUNNING)
+      : error
   }
-  return {
-    prepared,
-    ...(resolved.windowsRestartKeptOldAccount ? { keptOldAccount: true } : {})
-  }
+  return { prepared, ...(resolved.windowsRestartKeptOldAccount && { keptOldAccount: true }) }
 }
 
-/** Runs `prepareCodexAccountRestart` when restarting a Codex pane onto the selected account,
- *  otherwise calls `stopOldPty` directly. Returns either a refusal or a cleanup callback. */
 export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends string>(args: {
-  ptyController: {
-    claimStablePaneCreate?: (claim: {
-      worktreeId: string
-      connectionId: null
-      tabId: string
-      leafId: string
-    }) => () => void
-    stopAndWait?: (ptyId: string) => Promise<boolean>
-    prepareCodexAccountRestart?: (args: {
-      paneKey: string
-      replacesPtyId: string
-      resumeProviderSession: AgentProviderSessionMetadata | undefined
-      command: string | undefined
-      launchEnv?: NodeJS.ProcessEnv
-      beforeStop?: () => void
-      stop: () => Promise<void>
-      hasStopResult: () => boolean
-    }) => Promise<{ release: () => void; keptOldAccount?: boolean }>
-  }
+  ptyController: Pick<
+    RuntimePtyController,
+    'claimStablePaneCreate' | 'stopAndWait' | 'prepareCodexAccountRestart'
+  >
   useCodexAccountPrep: boolean
   intentionalPtyStops: {
     mark: (
@@ -228,6 +205,12 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
     releaseCodexRestart?.()
     releasePaneCreate?.()
   }
+  const fail = (refusal: Refusal | 'busy' | 'stop_failed' | 'create_failed') => ({
+    ok: false as const,
+    refusal,
+    stopped,
+    release
+  })
   const runStop = async () => {
     const refusal = args.checkBeforeStop()
     if (refusal) {
@@ -255,7 +238,7 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
   }
   const initialRefusal = args.checkBeforeStop()
   if (initialRefusal) {
-    return { ok: false, refusal: initialRefusal, stopped: false, release }
+    return fail(initialRefusal)
   }
   const prepare = args.useCodexAccountPrep
     ? args.ptyController.prepareCodexAccountRestart
@@ -264,7 +247,7 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
     try {
       return (await runStop())
         ? { ok: true, stopped: true, release }
-        : { ok: false, refusal: preStopRefusal ?? 'stop_failed', stopped: false, release }
+        : fail(preStopRefusal ?? 'stop_failed')
     } catch (error) {
       release()
       throw error
@@ -296,18 +279,13 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
       ? {
           ok: true,
           stopped: true,
-          ...(prepared.keptOldAccount ? { keptOldAccount: true } : {}),
+          ...(prepared.keptOldAccount && { keptOldAccount: true }),
           release
         }
-      : { ok: false, refusal: preStopRefusal ?? 'stop_failed', stopped: false, release }
+      : fail(preStopRefusal ?? 'stop_failed')
   } catch {
-    return stopped
-      ? { ok: false, refusal: 'create_failed', stopped: true, release }
-      : {
-          ok: false,
-          refusal: preStopRefusal ?? (stopAttempted ? 'stop_failed' : 'busy'),
-          stopped: false,
-          release
-        }
+    return fail(
+      stopped ? 'create_failed' : (preStopRefusal ?? (stopAttempted ? 'stop_failed' : 'busy'))
+    )
   }
 }

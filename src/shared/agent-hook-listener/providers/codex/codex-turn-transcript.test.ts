@@ -33,45 +33,38 @@ function writeRollout(lines: readonly unknown[]): string {
 describe('codex rollout turn-end failure and rate-limit reset', () => {
   const TURN_TS = '2026-12-08T18:00:00.000Z'
   const RESET_SEC = Math.floor(Date.UTC(2026, 11, 8, 20, 0, 0) / 1000)
+  const ev = (payload: Record<string, unknown>) => ({
+    type: 'event_msg',
+    timestamp: TURN_TS,
+    payload
+  })
 
   it('keeps task_complete.error.codex_error_info and latest account rate_limits reset', () => {
     const rollout = writeRollout([
-      {
-        type: 'event_msg',
-        timestamp: TURN_TS,
-        payload: {
-          type: 'token_count',
-          rate_limits: {
-            limit_id: 'codex',
-            primary: { used_percent: 100, window_minutes: 300, resets_at: RESET_SEC },
-            secondary: { used_percent: 42, window_minutes: 10080, resets_at: RESET_SEC + 86400 }
-          }
+      ev({
+        type: 'token_count',
+        rate_limits: {
+          limit_id: 'codex',
+          primary: { used_percent: 100, window_minutes: 300, resets_at: RESET_SEC },
+          secondary: { used_percent: 42, window_minutes: 10080, resets_at: RESET_SEC + 86400 }
         }
-      },
+      }),
       // Model-specific bucket must not overwrite account-wide rate limits.
-      {
-        type: 'event_msg',
-        timestamp: TURN_TS,
-        payload: {
-          type: 'token_count',
-          rate_limits: {
-            limit_id: 'codex-mini',
-            primary: { used_percent: 100, window_minutes: 300, resets_at: RESET_SEC + 9999 }
-          }
+      ev({
+        type: 'token_count',
+        rate_limits: {
+          limit_id: 'codex-mini',
+          primary: { used_percent: 100, window_minutes: 300, resets_at: RESET_SEC + 9999 }
         }
-      },
-      {
-        type: 'event_msg',
-        timestamp: TURN_TS,
-        payload: {
-          type: 'task_complete',
-          turn_id: 'turn-limit',
-          error: {
-            message: "You've hit your usage limit. Try again at 8:00 PM.",
-            codex_error_info: 'usage_limit_exceeded'
-          }
+      }),
+      ev({
+        type: 'task_complete',
+        turn_id: 'turn-limit',
+        error: {
+          message: "You've hit your usage limit. Try again at 8:00 PM.",
+          codex_error_info: 'usage_limit_exceeded'
         }
-      }
+      })
     ])
 
     const state = createHookListenerState()
@@ -163,8 +156,8 @@ describe('codex rollout turn-end failure and rate-limit reset', () => {
           type: 'token_count',
           rate_limits: {
             limit_id: 'codex',
-            primary: { used_percent: 100, window_minutes: 300, resets_at: expiredSec },
-            secondary: { used_percent: 99, window_minutes: 10080, resets_at: futureSec }
+            primary: { used_percent: 100, resets_at: expiredSec },
+            secondary: { used_percent: 99, resets_at: futureSec }
           }
         }
       },
@@ -178,7 +171,6 @@ describe('codex rollout turn-end failure and rate-limit reset', () => {
         }
       }
     ])
-
     const transcript = createCodexSubagentTranscriptState()
     reconcileCodexSubagentTranscript(transcript, new Map(), rollout)
     expect(codexTranscriptTurnEnd(transcript, 'turn-live-secondary')?.failure?.resetsAt).toBe(
