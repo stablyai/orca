@@ -74,7 +74,7 @@ describe('a Home Chat for each person', () => {
 
   /** `aliceHomeName`: what an older build saved on Alice's Home; null for none, as this one saves.
    *  `loaded`: whether the runtime's bots are readable yet when the record store first reads. */
-  async function setup(aliceHomeName: string | null = null, loaded = true) {
+  async function setup(aliceHomeName: string | null = null, loaded = true, preserveTabs = false) {
     let bot: Bot = makeTestBot({
       id: 'bot-1',
       agent: 'codex',
@@ -145,6 +145,7 @@ describe('a Home Chat for each person', () => {
     })
     let createFails = false
     const chats = botChatSessions({
+      ...(preserveTabs ? { replacementVisibility: 'preserve' as const } : {}),
       bots: {
         list: () => [bot],
         setHome: async (_id, of, sessionId, agent) => {
@@ -214,6 +215,40 @@ describe('a Home Chat for each person', () => {
       }
     }
   }
+
+  it('keeps the prior tab identity when automatic Home rotation preserves offline drafts', async () => {
+    const { chats, host, bot } = await setup(null, true, true)
+    const previous = bot().chatSessionId!
+    await host.setSessionTabVisibility(previous, true)
+    const next = await chats.resetWhen(bot().id, previous, async () => true)
+    expect(next).not.toBe(previous)
+    expect(bot().chatSessionId).toBe(next)
+    expect(host.isSessionTabVisible(previous)).toBe(true)
+    expect(host.deps.store.getConversation(previous)?.conversationName).not.toBe('Home')
+  })
+
+  it('serializes automatic replacement against a manual reset and rechecks the Home pointer', async () => {
+    const { chats, bot } = await setup()
+    let entered = (): void => {}
+    let release = (): void => {}
+    const ready = new Promise<void>((resolve) => (entered = resolve))
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const expected = bot().chatSessionId!
+    const automatic = chats.resetWhen(bot().id, expected, async () => {
+      entered()
+      await held
+      return false
+    })
+    await ready
+    const manual = chats.reset(bot().id, 'owner')
+    release()
+    expect(await automatic).toBeNull()
+    const next = await manual
+    expect(next).not.toBe(expected)
+    expect(bot().chatSessionId).toBe(next)
+    expect(await chats.resetWhen(bot().id, expected, async () => true)).toBeNull()
+    expect(bot().chatSessionId).toBe(next)
+  })
 
   it('resets only that person’s Home, leaving the owner’s and other teammates’ pointers as they were', async () => {
     const { chats, created, showTab, bot } = await setup()
@@ -285,7 +320,7 @@ describe('a Home Chat for each person', () => {
       bots: () => [bot()],
       sessionRecords: async () => conversationRecordReader(rig!.store),
       db: () => opened,
-      backgroundRuns: { botOfLook: () => null, botOfTidyUp: () => null },
+      backgroundRuns: { botOfLook: () => null, botOfReplyOnly: () => null },
       externalConversations: () => [],
       chatTabs: async () => [],
       statusRows: () => [],

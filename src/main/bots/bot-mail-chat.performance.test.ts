@@ -68,7 +68,7 @@ function makeRig(extraTabs: number, retired = false) {
   const runtimeFields = {
     bots: { list: () => [bot], setHome: vi.fn() },
     getOrchestrationDb: () => mail,
-    lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+    lookAround: { botOfLook: () => null, botOfReplyOnly: () => null },
     publishStructuredAgentSessionTab: publishTab,
     chatTabPersonOf: () => 'owner',
     ensureStructuredAgentSessionHost: ensureHost

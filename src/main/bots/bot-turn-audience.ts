@@ -109,7 +109,7 @@ export function botTurnAudienceOf(
 }
 
 export type BotTurnAudienceSources = BotConversationActsForSources & {
-  lookAround: Pick<BotLookAroundStore, 'botOfLook' | 'botOfTidyUp'>
+  lookAround: Pick<BotLookAroundStore, 'botOfLook' | 'botOfReplyOnly'>
 }
 
 /** Each chat's audience; a chat's record is written once and never changes, so it is read once. */
@@ -135,7 +135,7 @@ export function createBotTurnAudience(
     // A read failure counts as nobody's, never the owner's.
     try {
       return sources.lookAround.botOfLook(sessionId) === null &&
-        sources.lookAround.botOfTidyUp(sessionId) === null
+        sources.lookAround.botOfReplyOnly(sessionId) === null
         ? recorded(sessionId)
         : { kind: 'other' }
     } catch {

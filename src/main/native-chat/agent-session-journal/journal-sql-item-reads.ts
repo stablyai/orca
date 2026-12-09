@@ -55,7 +55,7 @@ export type JournalSqlItemRead =
   | { kind: 'canonical-item-ids'; itemIds: readonly string[] }
   | { kind: 'context-floor' }
   | { kind: 'running-turn'; root?: true }
-  | { kind: 'context-usage' }
+  | { kind: 'context-usage'; maxRows?: number }
   | { kind: 'thread-goal-source' }
   | { kind: 'claude-snapshot' }
   | { kind: 'named-turn'; turnId: string }
@@ -203,7 +203,7 @@ export function readJournalDomainItems(
       }
     }
     case 'context-usage':
-      return { kind: 'context-usage', usage: readContextUsage(db, prefix) }
+      return { kind: 'context-usage', usage: readContextUsage(db, prefix, operation.maxRows) }
     case 'claude-snapshot':
       return {
         kind: 'claude-snapshot',
@@ -268,12 +268,18 @@ export function newestJournalDomainTurnOrClear(
 }
 
 /** Walks back to the newest clear, stopping early once older rows can no longer change either fact. */
-function readContextUsage(db: Database.Database, prefix: Prefix): AgentSessionContextUsage {
+function readContextUsage(
+  db: Database.Database,
+  prefix: Prefix,
+  maxRows?: number
+): AgentSessionContextUsage {
   const turns: AgentJournalRenderItem[] = []
   let used: number | null = null
   let usedPercentageOnly = false
   let window: number | null = null
-  for (const row of db.prepare(`${TURN_MARKERS} ${NEWEST_TURN_FIRST}`).iterate(...prefix)) {
+  for (const row of db
+    .prepare(`${TURN_MARKERS} ${NEWEST_TURN_FIRST} LIMIT ?`)
+    .iterate(...prefix, maxRows ?? -1)) {
     const item = readJournalStoredItem(db, prefix, row.payload_json)
     if (
       used !== null &&

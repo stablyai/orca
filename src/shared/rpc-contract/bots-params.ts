@@ -212,6 +212,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     removeMembers,
     addMembers,
     lookAround,
+    homeRotation,
     tidyUp,
     offerAnswer,
     cancelledWait,
@@ -240,6 +241,18 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   }
   if (cancelledWait) {
     next.cancelledWaits = withBotCancelledWait(bot.cancelledWaits, cancelledWait)
+  }
+  if (homeRotation === null) {
+    delete next.homeRotation
+  } else if (homeRotation !== undefined) {
+    const previous = bot.homeRotation
+    next.homeRotation = {
+      setting: homeRotation,
+      since:
+        previous?.setting.on && homeRotation.on && previous.setting.dailyAt === homeRotation.dailyAt
+          ? previous.since
+          : Date.now()
+    }
   }
   if (lookAround) {
     next.lookAround = patchLookAround(botLookAround(bot), lookAround, Date.now())

@@ -64,7 +64,7 @@ async function connectorsText(
     runtime: {
       bots: { assertEnabled: () => {}, enabled: () => true, list: () => bots },
       getConnectorCloud: () => cloud,
-      lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+      lookAround: { botOfReplyOnly: () => null, botOfLook: () => null },
       linearStatus: async () => ({ connected: true }),
       servesWithoutWindow: () => servesWithoutWindow
     }

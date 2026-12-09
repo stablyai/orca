@@ -1,3 +1,4 @@
+import { ScheduleGroup } from './BotScheduleGroup'
 // The settings view's root: the bot's card, then Agent, Schedule, Soul and memory, Access and Notifications, then Delete.
 import { useContext, useState } from 'react'
 import {
@@ -5,9 +6,7 @@ import {
   BookOpen,
   Bot as BotIcon,
   Brain,
-  Eye,
   Laptop,
-  Moon,
   Plug,
   Server,
   Share2,
@@ -25,8 +24,6 @@ import { useAccessRequests } from '@/lib/bot-access-requests'
 import { useAppStore } from '@/store'
 import { useBotPermissionRowValue } from '../../settings/bots/BotGeneralSettings'
 import { botMembersFrom, tidyUpSupported, type Bot } from '../../../../../shared/bot-types'
-import { botLookAround, lookAroundSupported } from '../../../../../shared/bots/bot-look-around'
-import { botTidyUp } from '../../../../../shared/bots/bot-tidy-up'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { BotHome } from '../../settings/bots/bot-home-files'
@@ -38,13 +35,7 @@ import { BotNameInlineEdit } from '../BotNameInlineEdit'
 import { BotPictureButton } from '../BotPictureButton'
 import { ACCOUNT_CONNECTORS, useBotConnectorState } from '../bot-connectors'
 import { botAgentLabel } from '../bot-presentation'
-import {
-  countValue,
-  lookAroundValue,
-  memoryValue,
-  tidyUpValue,
-  whoCanAskValue
-} from '../bot-settings-row-states'
+import { countValue, memoryValue, whoCanAskValue } from '../bot-settings-row-states'
 import { useBotTools } from '../bot-tool-checks'
 import { useDeleteBot } from '../use-delete-bot'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -77,56 +68,6 @@ function useAccessValues(bot: Bot): { connectors: string; whoCanAsk: string } {
     connectors: countValue(state.catalog.filter(state.added).length),
     whoCanAsk: whoCanAskValue(people, requests)
   }
-}
-
-function ScheduleGroup({
-  bot,
-  update,
-  open
-}: {
-  bot: Bot
-  update: Update
-  open: (page: BotSettingsPage) => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  const lookAround = botLookAround(bot)
-  const tidyUp = botTidyUp(bot)
-  const lookAroundTitle = t('settings.bots.lookAround.title', 'Look around')
-  const tidyUpTitle = t('settings.bots.tidyUp.title', 'Memory upkeep')
-  return (
-    <SettingsInsetGroup title={t('bots.settingsView.schedule', 'Schedule')}>
-      {lookAroundSupported(bot.agent) ? (
-        <SettingsInsetRow
-          icon={<Eye />}
-          title={lookAroundTitle}
-          value={lookAroundValue(lookAround)}
-          page="look-around"
-          onOpen={() => open('look-around')}
-          end={
-            <BotSettingsSwitch
-              checked={lookAround.on}
-              aria-label={lookAroundTitle}
-              onCheckedChange={() => void update({ lookAround: { on: !lookAround.on } })}
-            />
-          }
-        />
-      ) : null}
-      <SettingsInsetRow
-        icon={<Moon />}
-        title={tidyUpTitle}
-        value={tidyUpValue(tidyUp)}
-        page="tidy-up"
-        onOpen={() => open('tidy-up')}
-        end={
-          <BotSettingsSwitch
-            checked={tidyUp.on}
-            aria-label={tidyUpTitle}
-            onCheckedChange={() => void update({ tidyUp: { on: !tidyUp.on } })}
-          />
-        }
-      />
-    </SettingsInsetGroup>
-  )
 }
 
 function SoulAndMemoryGroup({

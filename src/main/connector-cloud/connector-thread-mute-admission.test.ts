@@ -278,7 +278,7 @@ function leaver(
   const context = {
     runtime: {
       bots: { enabled: () => true },
-      lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+      lookAround: { botOfReplyOnly: () => null, botOfLook: () => null },
       requireStore: () => store,
       // A cloud that marks a reply mentioning the bot, so a mention can bring it back.
       getConnectorCloud: () => ({ cloudFeatures: () => new Set(features) }),

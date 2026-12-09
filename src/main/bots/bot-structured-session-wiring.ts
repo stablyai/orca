@@ -63,7 +63,7 @@ export function botStructuredSessionWiring(deps: {
   chats: BotChatJournal
   /** Which worker a turn's conversation handed its code work to. */
   work: Pick<BotWorkRecord, 'turnNote' | 'handedOver' | 'turnEnded'>
-  lookAround: Pick<BotLookAroundStore, 'botOfLook' | 'botOfTidyUp' | 'lookTurnIsQuiet'>
+  lookAround: Pick<BotLookAroundStore, 'botOfLook' | 'botOfReplyOnly' | 'lookTurnIsQuiet'>
   /** A turn ended: one that worked on another bot's request and left it unanswered tells that bot. */
   requestTurnEnded?: (sessionId: string, turnId: string, ended?: TurnEndedVerdict) => void
   /** A turn's reply is final, before work it started finishes: a group member's goes to its room. */
@@ -322,7 +322,7 @@ export function botStructuredSessionWiring(deps: {
     readOnlySession: (sessionId) =>
       deps.lookAround.botOfLook(sessionId) !== null
         ? 'look-around'
-        : deps.lookAround.botOfTidyUp(sessionId) !== null
+        : deps.lookAround.botOfReplyOnly(sessionId) !== null
           ? 'reply-only'
           : null,
     quietTurnEnd: (sessionId, outcome, usageLimited) =>

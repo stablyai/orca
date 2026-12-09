@@ -2,6 +2,11 @@ import type { HandlerGroup } from '../dispatch/handler-group-manifest'
 
 export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
   {
+    name: 'bot-home-rotation',
+    keys: ['bot home-rotation get', 'bot home-rotation set'],
+    load: async () => (await import('./bot-home-rotation.js')).BOT_HOME_ROTATION_HANDLERS
+  },
+  {
     name: 'bot',
     keys: ['bot list', 'bot chats', 'bot chats open', 'bot new-chat', 'bot memory forget'],
     load: async () => (await import('./bot.js')).BOT_HANDLERS

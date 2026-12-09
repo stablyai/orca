@@ -572,6 +572,18 @@ orca agent hooks on --json
 orca agent hooks off --json
 ```
 
+## Automatic bot Home rotation
+
+```bash
+orca bot home-rotation get --bot Reviewer --json
+orca bot home-rotation set --bot Reviewer --on --daily-at 03:00 --after-turns 100 --context-tokens 200000 --save-open-items yes
+orca bot home-rotation set --bot Reviewer --off
+```
+
+Configuration through the owner-authorized host or paired CLI connection, off by default; shared teammate connections cannot change it. As with other host CLI commands, this authorization does not distinguish a human shell from a local agent. Use `none` to clear a trigger. Daily time uses that host’s local timezone; enabled triggers are alternatives. The existing scheduler checks while Orca runs and retries busy, queued, unreadable or actively viewed Homes later. Only the owner’s Home rotates; teammate Homes and side chats are unaffected.
+
+Turn counts apply to the current journal epoch. Context thresholds use known main-thread input (including cache), never total lifetime usage. Unknown, percentage-only or facts outside the newest 128 turn markers do not trigger rotation. `/clear` successors remain eligible. `--save-open-items yes` atomically replaces a bounded index in `memory/home-rotation.md` before replacement, preserving up to 20 open item titles; it performs no model call and is not a transcript summary. Existing memory/history and run/wait handover remain intact. Automatic rotation retains the old tab as history to protect offline phone drafts; close historical tabs yourself when ready. Rotation is not a token budget or a limit on inference.
+
 ## Agent habits
 
 - Prefer `--json` for automation and agent calls.

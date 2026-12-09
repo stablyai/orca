@@ -199,7 +199,8 @@ export function journalSqlReads(
       (await read({ kind: 'running-turn', root: options?.root }, options)).running,
     threadGoalSource: async () => (await read({ kind: 'thread-goal-source' })).source,
     claudeSnapshot: async () => (await read({ kind: 'claude-snapshot' })).snapshot,
-    contextUsage: async () => (await read({ kind: 'context-usage' })).usage,
+    contextUsage: async (maxRows) =>
+      (await read({ kind: 'context-usage', ...(maxRows === undefined ? {} : { maxRows }) })).usage,
     visitItems: async (filter, visit) => {
       const { signal, running, agentId } = filter
       const selection: JournalItemKindsSelection =

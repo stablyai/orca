@@ -3,7 +3,7 @@ import type { BotLookAroundStore } from './bot-look-around-store'
 import { LOOK_AROUND_PROMPT_OPENING } from './bot-look-around-prompt'
 import { TIDY_UP_PROMPT_OPENING } from './bot-memory-tidy-up'
 
-export type BotBackgroundRuns = Pick<BotLookAroundStore, 'botOfLook' | 'botOfTidyUp'>
+export type BotBackgroundRuns = Pick<BotLookAroundStore, 'botOfLook' | 'botOfReplyOnly'>
 
 type RunRecord = {
   sessionId: string
@@ -15,7 +15,7 @@ type RunRecord = {
 /** A run the store knows; or a run from before the store kept every run's session, known by the
  *  name Orca gave it and the prompt it opens with. */
 export function isBotBackgroundRun(runs: BotBackgroundRuns, record: RunRecord): boolean {
-  if (runs.botOfLook(record.sessionId) !== null || runs.botOfTidyUp(record.sessionId) !== null) {
+  if (runs.botOfLook(record.sessionId) !== null || runs.botOfReplyOnly(record.sessionId) !== null) {
     return true
   }
   if (record.conversationNameSource === 'user') {

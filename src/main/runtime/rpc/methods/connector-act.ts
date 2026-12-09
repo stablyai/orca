@@ -124,7 +124,7 @@ export async function actAsBot(
       "This isn't a bot's chat. Connector actions act as a bot: run them from a bot's chat or one of its automation runs."
     )
   }
-  if (runtime.lookAround.botOfTidyUp(sessionId)) {
+  if (runtime.lookAround.botOfReplyOnly(sessionId)) {
     throw new ConnectorActError('look_around_reads_only', REPLY_ONLY_REFUSAL)
   }
   if (runtime.lookAround.botOfLook(sessionId) && !lookAroundConnectorVerbAllowed(verb, args)) {
