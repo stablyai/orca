@@ -17,15 +17,20 @@ export const DESKTOP_WINDOW_METHODS = [
     params: null,
     handler: async () => ({ requested: requestBackgroundWindowOpen() })
   }),
-  // Opens Settings > Mobile on screen; never mints or returns any pairing code, token, or QR payload.
+  // Opens Settings > Mobile on screen; owner desktop only, never mints or returns credentials.
   defineMethod({
     name: DESKTOP_OPEN_MOBILE_PAIRING_METHOD,
-    permission: 'workspace',
+    permission: 'desktop-control',
     share: 'not-shared',
     params: DesktopOpenMobilePairingParamsSchema,
-    handler: ({ environmentId }) => ({
-      opened: requestMobilePairingUiOpen(environmentId),
-      host: environmentId ?? 'local'
-    })
+    handler: ({ environmentId }, ctx) => {
+      if (ctx.callerScope && ctx.callerScope.kind !== 'owner') {
+        throw new Error('desktop_owner_required')
+      }
+      return {
+        opened: requestMobilePairingUiOpen(environmentId),
+        host: environmentId ?? 'local'
+      }
+    }
   })
 ]

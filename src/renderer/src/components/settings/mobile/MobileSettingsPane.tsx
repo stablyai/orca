@@ -29,11 +29,6 @@ export function MobileSettingsPane({
   const t = useTranslate()
   const showMobileButton = useAppStore((s) => s.settings?.showMobileButton === true)
   const updateSettings = useAppStore((s) => s.updateSettings)
-  const settingsNavigationTarget = useAppStore((s) => s.settingsNavigationTarget)
-  const clearSettingsTarget = useAppStore((s) => s.clearSettingsTarget)
-  const autoGenerate =
-    settingsNavigationTarget?.pane === 'mobile' &&
-    settingsNavigationTarget.intent === 'generate-mobile-qr'
   const remoteEnvironmentId =
     hostScope.target.kind === 'environment' && !isPairedWebClientWindow()
       ? hostScope.target.environmentId
@@ -116,12 +111,10 @@ export function MobileSettingsPane({
             <RemoteMobilePairingPane
               key={remoteEnvironmentId}
               environmentId={remoteEnvironmentId}
-              autoGenerate={autoGenerate}
-              onAutoGenerateConsumed={clearSettingsTarget}
             />
           )
         ) : (
-          <MobilePane autoGenerate={autoGenerate} onAutoGenerateConsumed={clearSettingsTarget} />
+          <MobilePane />
         )}
       </SettingsGroup>
     </div>

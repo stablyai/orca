@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
+import { refreshBotHostOrcaAccount, useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import { translate } from '@/i18n/i18n'
 import { useMobilePairingDevicePolling } from '../../../mobile/pairing/mobile-pairing-device-polling'
 import { usePairingOfferExpiry } from '../../../mobile/use-pairing-offer-expiry'
@@ -77,8 +77,15 @@ export function useRemoteMobilePairing(args: {
   const [deviceCountAtQr, setDeviceCountAtQr] = useState<number | null>(null)
   const requestIdRef = useRef(0)
   const devicesCountRef = useRef(0)
+  const connectedRef = useRef(connected)
+  const capableRef = useRef(capable)
   const account = useBotHostOrcaAccount(hostId, capable && connected)
   const prevAccountStateRef = useRef(account?.state)
+
+  useEffect(() => {
+    connectedRef.current = connected
+    capableRef.current = capable
+  }, [connected, capable])
 
   useEffect(() => {
     devicesCountRef.current = devices.length
@@ -91,6 +98,12 @@ export function useRemoteMobilePairing(args: {
     setLoading(false)
     setDeviceCountAtQr(null)
   }, [])
+
+  useEffect(() => {
+    if (!connected || !capable) {
+      clearOffer()
+    }
+  }, [capable, clearOffer, connected])
 
   const loadDevices = useCallback(async () => {
     if (!capable || !connected) {
@@ -138,12 +151,22 @@ export function useRemoteMobilePairing(args: {
           PAIRED_DESKTOP_CREATE_MOBILE_OFFER_METHOD,
           { connectionMode: mode, ...(opts.rotate ? { rotate: true } : {}) }
         )
-        if (!mountedRef.current || requestId !== requestIdRef.current) {
+        if (
+          !mountedRef.current ||
+          requestId !== requestIdRef.current ||
+          !connectedRef.current ||
+          !capableRef.current
+        ) {
           return
         }
         if (result.available) {
           const encoded = await encodeQrInRenderer(result.pairingUrl)
-          if (!mountedRef.current || requestId !== requestIdRef.current) {
+          if (
+            !mountedRef.current ||
+            requestId !== requestIdRef.current ||
+            !connectedRef.current ||
+            !capableRef.current
+          ) {
             return
           }
           setOffer({
@@ -159,15 +182,20 @@ export function useRemoteMobilePairing(args: {
           void loadDevices()
         } else {
           setOffer(null)
+          setDeviceCountAtQr(null)
           setUnavailable({
             reason: result.reason,
             guidance: result.guidance,
             relayFailure: result.relayFailure
           })
+          if (result.relayFailure?.code === 'relay_signed_out') {
+            void refreshBotHostOrcaAccount(hostId, { fresh: true })
+          }
         }
       } catch {
         if (mountedRef.current && requestId === requestIdRef.current) {
           setOffer(null)
+          setDeviceCountAtQr(null)
           toast.error(
             translate(
               'auto.components.settings.MobilePane.e3c427e020',
@@ -181,7 +209,7 @@ export function useRemoteMobilePairing(args: {
         }
       }
     },
-    [capable, connected, connectionMode, environmentId, loadDevices, mountedRef]
+    [capable, connected, connectionMode, environmentId, hostId, loadDevices, mountedRef]
   )
 
   const changeConnectionMode = useCallback(
@@ -222,24 +250,33 @@ export function useRemoteMobilePairing(args: {
     [environmentId, loadDevices]
   )
 
-  // Auto-retry once the host finishes signing in to Orca while showing relay_signed_out.
+  // Auto-retry once the host finishes signing in, or clear an automatic offer on sign-out.
   useEffect(() => {
     const prev = prevAccountStateRef.current
     prevAccountStateRef.current = account?.state
+    if (connectionMode !== 'automatic') {
+      return
+    }
+    if (prev === 'signed-in' && account?.state !== 'signed-in') {
+      clearOffer()
+      return
+    }
     if (
       prev !== 'signed-in' &&
       account?.state === 'signed-in' &&
-      connectionMode === 'automatic' &&
       unavailable?.relayFailure?.code === 'relay_signed_out'
     ) {
       void generateOffer({ rotate: true })
     }
-  }, [account?.state, connectionMode, generateOffer, unavailable])
+  }, [account?.state, clearOffer, connectionMode, generateOffer, unavailable])
 
-  usePairingOfferExpiry(offer?.qrExpiresAt ?? null, () => void generateOffer())
+  usePairingOfferExpiry(
+    connected && capable ? (offer?.qrExpiresAt ?? null) : null,
+    () => void generateOffer()
+  )
 
   useMobilePairingDevicePolling({
-    deviceCountAtQr,
+    deviceCountAtQr: offer != null && connected && capable ? deviceCountAtQr : null,
     currentDeviceCount: devices.length,
     loadDevices
   })
@@ -259,21 +296,4 @@ export function useRemoteMobilePairing(args: {
     generateOffer,
     revokeDevice
   }
-}
-
-export function useAutoGenerateMobileQr(
-  autoGenerate: boolean,
-  canGenerate: boolean,
-  onConsumed: (() => void) | undefined,
-  generate: () => void
-): void {
-  useEffect(() => {
-    if (!autoGenerate) {
-      return
-    }
-    onConsumed?.()
-    if (canGenerate) {
-      generate()
-    }
-  }, [autoGenerate, canGenerate, generate, onConsumed])
 }

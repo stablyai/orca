@@ -11,6 +11,7 @@ describe('orca pair mobile CLI path', () => {
       writes.push(args.map(String).join(' '))
     })
     const calls: { method: string; params: unknown }[] = []
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal test stub implementing only the methods PAIR_HANDLERS reads
     const client = {
       isRemote: false,
       call: async (method: string, params?: unknown) => {
@@ -28,13 +29,13 @@ describe('orca pair mobile CLI path', () => {
     try {
       await PAIR_HANDLERS['pair mobile']({
         client,
-        flags: new Map([['host', 'prod-box']]),
+        flags: new Map([['target-host', 'prod-box']]),
         cwd: '/tmp',
         json: false
       })
       await PAIR_HANDLERS['pair mobile']({
         client,
-        flags: new Map([['host', 'prod-box']]),
+        flags: new Map([['target-host', 'prod-box']]),
         cwd: '/tmp',
         json: true
       })

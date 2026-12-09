@@ -30,7 +30,6 @@ type MobilePairingSetupSectionProps = {
   loading: boolean
   hasQrCode: boolean
   showGenerateAction?: boolean
-  hideAddressPicker?: boolean
   onGenerateQr: () => void
 }
 
@@ -51,7 +50,6 @@ export function MobilePairingSetupSection({
   loading,
   hasQrCode,
   showGenerateAction = true,
-  hideAddressPicker = false,
   onGenerateQr
 }: MobilePairingSetupSectionProps): React.JSX.Element {
   const t = useTranslate()
@@ -62,9 +60,8 @@ export function MobilePairingSetupSection({
   )
   // Render search/custom-address pickers outright; a collapse trigger cannot close pinned-open state.
   const addressDisclosurePinned = addressDisclosureForcedOpen || selectedAddressIsCustom
-  // Relay can use main’s default LAN endpoint; LAN-only requires an explicit reachable address on local hosts.
-  const generateDisabled =
-    loading || !canGenerate || (!hideAddressPicker && !usingRelay && !selectedAddress)
+  // Relay can use main’s default LAN endpoint; LAN-only requires an explicit reachable address.
+  const generateDisabled = loading || !canGenerate || (!usingRelay && !selectedAddress)
   // Present Relay’s direct path as additive; the phone races both and favors direct on ties.
   const relayAddressLabel = t(
     'auto.components.settings.MobilePairingSetupSection.step2RelayDisclosure',
@@ -144,7 +141,7 @@ export function MobilePairingSetupSection({
         {connectionPathControl}
       </div>
 
-      {hideAddressPicker ? null : usingRelay && addressDisclosurePinned ? (
+      {usingRelay && addressDisclosurePinned ? (
         <div className="space-y-2">
           <p className="text-xs font-medium text-foreground">{relayAddressLabel}</p>
           <div className="rounded-md border border-border/60 bg-muted/20 px-3 py-3">

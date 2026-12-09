@@ -90,6 +90,9 @@ setMobilePairingUiOpener((environmentId) => {
   if (!window || window.isDestroyed()) {
     return false
   }
+  if (!process.env.ORCA_BACKGROUND_LAUNCH) {
+    focusExistingWindow()
+  }
   window.webContents.send('ui:openMobilePairing', { environmentId })
   return true
 })

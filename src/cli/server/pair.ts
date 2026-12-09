@@ -116,17 +116,17 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
     if (client.isRemote) {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Run `orca pair mobile --host <host>` against your local Orca desktop (without --environment) so the QR opens on screen.'
+        'Run `orca pair mobile [target-host]` against your local Orca desktop (without --environment or --host) so the QR opens on screen.'
       )
     }
-    const host = getOptionalStringFlag(flags, 'host')?.trim() || undefined
+    const targetHost = getOptionalStringFlag(flags, 'target-host')?.trim() || undefined
     const response = await client.call<{ opened: boolean; host: string }>(
       'desktop.openMobilePairing',
-      host ? { environmentId: host } : {}
+      targetHost ? { environmentId: targetHost } : {}
     )
-    printResult(response, json, ({ opened, host: targetHost }) =>
+    printResult(response, json, ({ opened, host: openedHost }) =>
       opened
-        ? `Opened Settings → Mobile in Orca desktop for ${escapeTerminalControlCharacters(targetHost, true)}. Scan the QR code shown on screen.`
+        ? `Opened Settings → Mobile in Orca desktop for ${escapeTerminalControlCharacters(openedHost, true)}. Scan the QR code shown on screen.`
         : 'Orca desktop window is not open. Open Orca desktop and go to Settings → Mobile.'
     )
     if (!response.result.opened) {

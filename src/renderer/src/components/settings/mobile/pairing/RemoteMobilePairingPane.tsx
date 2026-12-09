@@ -18,20 +18,17 @@ import {
 import { MobilePairingPathOption } from '../../../mobile/pairing/MobilePairingPathOption'
 import { MobilePairingQrSection } from './MobilePairingQrSection'
 import { MobilePairedDevicesSection } from './MobilePairedDevicesSection'
-import { useAutoGenerateMobileQr, useRemoteMobilePairing } from './use-remote-mobile-pairing'
+import { useAutoGenerateMobileQr } from './mobile-qr-auto-generate'
+import { useRemoteMobilePairing } from './use-remote-mobile-pairing'
 import { MOBILE_SETTING_ANCHORS } from '../mobile-pane-search'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { isConnectedRuntimeHostState } from '../../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
 import { PAIRED_DESKTOP_MOBILE_OFFER_RUNTIME_CAPABILITY } from '../../../../../../shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
 
 export function RemoteMobilePairingPane({
-  environmentId,
-  autoGenerate = false,
-  onAutoGenerateConsumed
+  environmentId
 }: {
   environmentId: string
-  autoGenerate?: boolean
-  onAutoGenerateConsumed?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const hostId = toRuntimeExecutionHostId(environmentId)
@@ -61,14 +58,9 @@ export function RemoteMobilePairingPane({
     generateOffer
   } = remote
 
-  useAutoGenerateMobileQr(
-    autoGenerate && connected && verified && capable,
-    true,
-    onAutoGenerateConsumed,
-    () => {
-      void generateOffer()
-    }
-  )
+  useAutoGenerateMobileQr(environmentId, connected && verified && capable, () => {
+    void generateOffer()
+  })
 
   const relaySignedOut = unavailable?.relayFailure?.code === 'relay_signed_out'
   const relayNotEntitled = unavailable?.relayFailure?.code === 'relay_not_entitled'
@@ -210,7 +202,7 @@ export function RemoteMobilePairingPane({
           )}
         </section>
 
-        {unavailable ? (
+        {connected && capable && unavailable ? (
           <div
             className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive"
             data-testid="remote-mobile-unavailable-notice"
@@ -314,7 +306,7 @@ export function RemoteMobilePairingPane({
           </div>
         ) : null}
 
-        {pairingUrl != null && !direct ? (
+        {connected && capable && pairingUrl != null && !direct ? (
           <p className="text-xs text-muted-foreground" data-testid="remote-mobile-relay-only-note">
             {t(
               'components.settings.mobile.remote.relayOnlyNote',
@@ -324,19 +316,21 @@ export function RemoteMobilePairingPane({
           </p>
         ) : null}
 
-        <MobilePairingQrSection
-          qrDataUrl={qrDataUrl}
-          qrSize={remote.qrSize}
-          qrError={remote.qrError}
-          pairingUrl={pairingUrl}
-          endpoint={null}
-          refreshesAutomatically={qrExpiresAt != null}
-          qrEnlarged={qrEnlarged}
-          codeCopied={codeCopied}
-          onQrEnlargedChange={setQrEnlarged}
-          onCodeCopiedChange={setCodeCopied}
-          onClearCodeCopiedTimer={clearCodeCopiedTimer}
-        />
+        {connected && capable ? (
+          <MobilePairingQrSection
+            qrDataUrl={qrDataUrl}
+            qrSize={remote.qrSize}
+            qrError={remote.qrError}
+            pairingUrl={pairingUrl}
+            endpoint={null}
+            refreshesAutomatically={qrExpiresAt != null}
+            qrEnlarged={qrEnlarged}
+            codeCopied={codeCopied}
+            onQrEnlargedChange={setQrEnlarged}
+            onCodeCopiedChange={setCodeCopied}
+            onClearCodeCopiedTimer={clearCodeCopiedTimer}
+          />
+        ) : null}
       </div>
 
       {connected && capable ? (
