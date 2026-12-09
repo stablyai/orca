@@ -1,4 +1,4 @@
-import { isUnresolvedSshHostAlias } from './git-remote-host-alias'
+import { isUnresolvedSshHostAlias, normalizeForgeWebHost } from './git-remote-host-alias'
 
 export type GitRemoteIdentity = {
   canonicalKey: string
@@ -39,6 +39,23 @@ export function matchGitRemoteKeyParts(
     return true
   }
   return isUnresolvedSshHostAlias(identity.host) ? 'unknown' : false
+}
+
+/** Whether two remote-keyed project ids name one repository across forge host aliases
+ *  (ssh.bitbucket.org vs bitbucket.org, ssh.github.com, altssh.gitlab.com). Comparison only:
+ *  persisted project keys keep the host as written, so re-keying saved projects stays off the table. */
+export function sameGitRemoteProjectKey(
+  left: string | null | undefined,
+  right: string | null | undefined
+): boolean {
+  const a = splitGitRemoteKey(remoteKeyHostPart(left), normalizeForgeWebHost)
+  const b = splitGitRemoteKey(remoteKeyHostPart(right), normalizeForgeWebHost)
+  return a !== null && b !== null && a.host === b.host && a.tail === b.tail
+}
+
+/** A `git:` project id's remote key, without the prefix that would ride along as the host. */
+function remoteKeyHostPart(key: string | null | undefined): string | null | undefined {
+  return typeof key === 'string' && key.startsWith('git:') ? key.slice(4) : key
 }
 
 type GitRemoteEntry = {

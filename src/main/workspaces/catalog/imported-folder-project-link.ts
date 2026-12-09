@@ -1,7 +1,8 @@
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
   assertImportedFolderRemoteMatchesProject,
-  resolveImportedFolderProjectLink
+  resolveImportedFolderProjectLink,
+  sameProjectIdentityKey
 } from '../../../shared/project/host-setup/imported-folder-project-identity'
 import {
   getProjectIdentityKey,
@@ -60,7 +61,7 @@ export async function linkImportedFolderToProject(
   let repo = currentRow()
   // Legacy icon-only matches keep their existing acceptance without a new probe or stamp.
   const legacyMatch =
-    getProjectIdentityKey(repo) === args.projectId &&
+    sameProjectIdentityKey(getProjectIdentityKey(repo), args.projectId) &&
     repo.repoIcon?.type === 'image' &&
     repo.repoIcon.source === 'github' &&
     !hasProjectRemoteIdentity({ gitRemoteIdentity: folderRemote.gitRemoteIdentity })
@@ -76,21 +77,22 @@ export async function linkImportedFolderToProject(
     projectHostSetupMethod: args.setupMethod ?? 'imported-existing-folder'
   }
   const keepsCurrentIdentity =
-    repo.upstream !== undefined && getProjectIdentityKey(repo) === args.projectId
+    repo.upstream !== undefined &&
+    sameProjectIdentityKey(getProjectIdentityKey(repo), args.projectId)
   if (needsEvidence && !keepsCurrentIdentity) {
     updates.gitRemoteIdentity = folderRemote.gitRemoteIdentity
   }
   const candidate = { ...repo, ...updates }
   const projectedId = getProjectIdentityKey(candidate)
   if (
-    projectedId === args.projectId &&
+    sameProjectIdentityKey(projectedId, args.projectId) &&
     needsEvidence &&
     repo.upstream === undefined &&
     selectedProvider
   ) {
     assertImportedFolderRemoteMatchesProject(folderRemote, selectedProvider)
   }
-  if (projectedId !== args.projectId) {
+  if (!sameProjectIdentityKey(projectedId, args.projectId)) {
     Object.assign(
       updates,
       resolveImportedFolderProjectLink(
@@ -103,14 +105,14 @@ export async function linkImportedFolderToProject(
     // This successful explicit origin choice is terminal; ordinary failed probes stay unknown.
     updates.upstream = null
   }
-  if (getProjectIdentityKey({ ...repo, ...updates }) !== args.projectId) {
+  if (!sameProjectIdentityKey(getProjectIdentityKey({ ...repo, ...updates }), args.projectId)) {
     throw new Error('Imported folder does not match the selected project identity.')
   }
   const updated = store.updateRepo(repo, updates)
   if (!updated) {
     throw new Error(`Project setup repo disappeared before it could be linked: ${repo.id}`)
   }
-  if (getProjectIdentityKey(updated) !== args.projectId) {
+  if (!sameProjectIdentityKey(getProjectIdentityKey(updated), args.projectId)) {
     throw new Error('Imported folder does not match the selected project identity.')
   }
   if (!needsEvidence || !metadataFinished) {

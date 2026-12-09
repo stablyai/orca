@@ -7,6 +7,12 @@ import {
 } from './project-host-setup-projection'
 import type { ProjectProviderIdentity } from '../project-types'
 import type { Repo } from '../../repository/repo-types'
+import { sameGitRemoteProjectKey } from '../../git/remotes/git-remote-identity'
+
+/** Project-id equality that accepts forge host aliases between remote-keyed ids (ssh.bitbucket.org vs bitbucket.org). */
+export function sameProjectIdentityKey(left: string, right: string): boolean {
+  return left === right || sameGitRemoteProjectKey(left, right)
+}
 
 function sameOwnerAndRepo(left: ProjectProviderIdentity, right: ProjectProviderIdentity): boolean {
   return (
@@ -50,8 +56,9 @@ export function resolveImportedFolderProjectLink(
   const remote = folder.gitRemoteIdentity
   if (
     remote &&
-    // Why exact: SSH and HTTPS forms already share a canonical key, and projection keys on it.
-    `${GIT_REMOTE_PROJECT_ID_PREFIX}${remote.canonicalKey}` === projectId
+    // Why alias-tolerant: Bitbucket Cloud's SSH host (ssh.bitbucket.org) and its HTTPS host are one
+    // repository, so either clone links to the project the other form keyed.
+    sameGitRemoteProjectKey(`${GIT_REMOTE_PROJECT_ID_PREFIX}${remote.canonicalKey}`, projectId)
   ) {
     return { gitRemoteIdentity: remote }
   }
