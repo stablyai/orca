@@ -37,6 +37,7 @@ export function buildAutomationEditDraft(automation: Automation): AutomationDraf
       workspaceMode: automation.workspaceMode,
       persistedSetupDecision: automation.setupDecision
     }),
+    closeTabOnSuccess: automation.closeTabOnSuccess ?? false,
     reuseSession: automation.workspaceMode === 'existing' && automation.reuseSession,
     precheckCommand: automation.precheck?.command ?? '',
     precheckTimeoutSeconds: String(automation.precheck?.timeoutSeconds ?? 60),

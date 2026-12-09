@@ -94,6 +94,9 @@ export function createRunTerminalRetention(deps: RunTerminalRetentionDeps): RunT
           continue
         }
         ownedPaneKeys.add(run.terminalPaneKey)
+        if (run.closeTabOnSuccess) {
+          continue
+        }
         if (kept < policy.keep) {
           kept += 1
           continue

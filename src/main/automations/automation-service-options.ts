@@ -1,5 +1,6 @@
 import type { AutomationUsageClient } from '../../shared/backend/backend-service-contract'
 import type { Automation } from '../../shared/automations/automation-definition'
+import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import type { PublishAutomationsChanged } from '../../shared/remote-runtime/session-graph/runtime-client-events'
 import type * as Launch from './launch/automation-launch'
 import type { AutomationRunTerminalObserver } from './observation/run-completion-watcher'
@@ -18,6 +19,7 @@ export type AutomationServiceOptions = {
    *  notice per automation, so repeated failures update it instead of stacking. */
   onRunNotLaunched?: (automation: Automation) => void
   chatDispatcher?: Launch.AutomationLauncher
+  closeSuccessfulRunTab?: (run: AutomationRun) => Promise<void>
   terminalObserver?: AutomationRunTerminalObserver
   isHostQuitting?: () => boolean
   onAutomationsChanged?: PublishAutomationsChanged

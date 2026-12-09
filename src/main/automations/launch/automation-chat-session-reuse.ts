@@ -39,6 +39,9 @@ export async function reuseAutomationChat(
       continue
     }
     seen.add(id)
+    if (previous.closeTabOnSuccess) {
+      continue
+    }
     const target: AutomationChatAgentLaunch = {
       // The caller only attempts Chat reuse for a stable workspace.
       workspaceId: automation.workspaceId!,

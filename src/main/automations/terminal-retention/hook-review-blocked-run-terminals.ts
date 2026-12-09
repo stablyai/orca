@@ -42,6 +42,7 @@ export async function closeEarlierHookReviewRunTerminals(
     .listAutomationRuns(latest.automationId)
     .filter(
       (run) =>
+        !run.closeTabOnSuccess &&
         run.error === AGENT_HOOKS_REVIEW_BLOCKED_ERROR &&
         automationRunRecency(run) < automationRunRecency(latest)
     )

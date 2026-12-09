@@ -45,6 +45,7 @@ export function AutomationSessionField({
       }
     >
       <ToggleGroup
+        disabled={draft.closeTabOnSuccess}
         type="single"
         spacing={1}
         value={draft.workspaceMode === 'existing' && draft.reuseSession ? 'reuse' : 'fresh'}

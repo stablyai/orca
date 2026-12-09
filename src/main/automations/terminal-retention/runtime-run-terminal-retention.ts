@@ -23,6 +23,31 @@ export function runOwnHandle(runtime: RunOwnHandleRuntime, run: AutomationRun): 
     : null
 }
 
+export async function closeSuccessfulAutomationRunTab(
+  runtime: OrcaRuntimeService,
+  run: AutomationRun
+): Promise<void> {
+  if (run.sessionKind === 'chat') {
+    if (run.chatSessionId) {
+      const { closeStructuredAgentSessionChild } =
+        await import('../../runtime/agent-session/lifecycle/structured-agent-session-close')
+      await closeStructuredAgentSessionChild(run.chatSessionId, {
+        runtime,
+        admitClose: (work) => work.state === 'idle'
+      })
+    }
+    return
+  }
+  const handle = runOwnHandle(runtime, run)
+  if (
+    handle &&
+    run.terminalPtyId &&
+    runtime.readTerminalClientUse(run.terminalPtyId) === 'unused'
+  ) {
+    await runtime.closeTerminal(handle)
+  }
+}
+
 export function createRuntimeRunTerminalRetention(
   service: AutomationService,
   store: Store,

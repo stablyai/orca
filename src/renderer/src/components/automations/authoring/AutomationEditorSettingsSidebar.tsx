@@ -2,6 +2,8 @@ import type { AutomationAuthorityRef } from '../../../../../shared/automations/o
 import { AutomationAgentLaunchPicker } from './AutomationAgentLaunchPicker'
 import type { ProspectiveWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import { useTranslate } from '@/i18n/use-translate'
+import { Switch } from '@/components/ui/switch'
+import { useId } from 'react'
 import { isValidAutomationSchedule } from '../../../../../shared/automations/scheduling/automation-schedule-parsing'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { OrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
@@ -87,6 +89,7 @@ export function AutomationEditorSettingsSidebar({
   onManageProjects
 }: AutomationEditorSettingsSidebarProps): React.JSX.Element {
   const t = useTranslate()
+  const closeOnSuccessId = useId()
   const botTarget = draft.bot
   // Edit drafts carry no botHostId, so they match by id alone.
   const targetBot = botTarget
@@ -274,6 +277,31 @@ export function AutomationEditorSettingsSidebar({
         </div>
         <div className="mb-4">
           <AutomationSessionField draft={draft} onDraftChange={onDraftChange} />
+        </div>
+        <div className="mb-4 flex items-start justify-between gap-3">
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <label htmlFor={closeOnSuccessId} className="text-sm">
+              {t('automations.closeTabOnSuccess', 'Close tab on success')}
+            </label>
+            <p id={`${closeOnSuccessId}-help`} className="text-xs text-muted-foreground">
+              {t(
+                'automations.closeTabOnSuccessHelp',
+                'Starts each run in a fresh tab. Failed runs stay open.'
+              )}
+            </p>
+          </div>
+          <Switch
+            id={closeOnSuccessId}
+            aria-describedby={`${closeOnSuccessId}-help`}
+            checked={draft.closeTabOnSuccess === true}
+            onCheckedChange={(closeTabOnSuccess) =>
+              onDraftChange((current) => ({
+                ...current,
+                closeTabOnSuccess,
+                ...(closeTabOnSuccess ? { reuseSession: false } : {})
+              }))
+            }
+          />
         </div>
         {schedulePicker(
           t('auto.components.automations.AutomationEditorDialog.c4b19094c2', 'Schedule')

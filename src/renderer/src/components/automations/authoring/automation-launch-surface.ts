@@ -95,6 +95,23 @@ export function automationDraftSurface(
   )
 }
 
+export function automationSaveSurface(
+  state: AgentLaunchRouteStore,
+  draft: AutomationDraft,
+  surface: 'chat' | 'terminal',
+  destination: AutomationCreateDestinationResolution | null
+): 'chat' | 'terminal' {
+  return surface === 'chat' &&
+    draft.surface === undefined &&
+    automationChatSupport(
+      state,
+      draft,
+      automationLaunchWorkspace(draft, destination ?? undefined)
+    ) === false
+    ? 'terminal'
+    : surface
+}
+
 export function automationDraftLaunchSetup(
   draft: Pick<AutomationDraft, 'extraAgentArgs' | 'launchSetupPatch'>,
   surface: 'chat' | 'terminal',

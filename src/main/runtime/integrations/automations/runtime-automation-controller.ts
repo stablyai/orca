@@ -119,7 +119,7 @@ export class RuntimeAutomationController {
 
   async create(
     input: RuntimeAutomationCreateInput,
-    destination?: AutomationDestination,
+    preferred?: AutomationDestination,
     /** Runs after the target resolves, right before the write; a throw refuses it (a plugin
      *  creator that lost its approval meanwhile). */
     beforeWrite?: () => void,
@@ -156,7 +156,6 @@ export class RuntimeAutomationController {
       throw new Error('Session reuse requires an existing workspace target.')
     }
     const { on: rules, bot: botTarget } = await botAutomationCreateRules(this, bot, input)
-    const chosen = destination ?? input.destination
     return await this.webhooks.save(bot && { botId: bot.id }, rules, async (on, id) => {
       assertAutomationBotAtWrite(store, botTarget, pendingOfferBotId)
       const automation = store.createAutomation!(
@@ -180,6 +179,7 @@ export class RuntimeAutomationController {
           setupDecision: input.setupDecision,
           setupTrustHash: input.setupTrustHash,
           reuseSession: input.reuseSession,
+          closeTabOnSuccess: input.closeTabOnSuccess,
           timezone: input.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
           timezoneExplicit: input.timezoneExplicit,
           rrule: input.rrule,
@@ -188,7 +188,7 @@ export class RuntimeAutomationController {
           missedRunGraceMinutes: input.missedRunGraceMinutes,
           createdBy: input.createdBy
         },
-        { destination: chosen, id, resolvedRepo: target.repo ?? undefined }
+        { destination: preferred ?? input.destination, id, resolvedRepo: target.repo ?? undefined }
       )
       await store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false })
       return automation
