@@ -51,7 +51,7 @@ describe('subscribeConnectionRevivalTriggers', () => {
   afterEach(() => void (appStateHandler = networkHandler = null))
 
   it('deduplicates Android repeats on unchanged IP while nudging IP, type, iOS updates, and offline cold start', async () => {
-    const reasons: Array<'app-resume' | 'network-change'> = []
+    const reasons: ('app-resume' | 'network-change')[] = []
     const unsub = subscribeConnectionRevivalTriggers((r) => reasons.push(r))
     await flush()
     const handoffs = connectivityHandoffs.current()
@@ -79,7 +79,7 @@ describe('subscribeConnectionRevivalTriggers', () => {
     unsub()
     currentIp = '0.0.0.0'
     initialState = Promise.resolve(net(NetworkStateType.NONE, false))
-    const cold: Array<'app-resume' | 'network-change'> = []
+    const cold: ('app-resume' | 'network-change')[] = []
     const unsubCold = subscribeConnectionRevivalTriggers((r) => cold.push(r))
     await flush()
     currentIp = '192.168.1.42'
@@ -88,7 +88,7 @@ describe('subscribeConnectionRevivalTriggers', () => {
     expect([cold, connectivityHandoffs.current()]).toEqual([['network-change'], handoffs + 2])
     unsubCold()
     currentOs = 'ios'
-    const ios: Array<'app-resume' | 'network-change'> = []
+    const ios: ('app-resume' | 'network-change')[] = []
     const unsubIos = subscribeConnectionRevivalTriggers((r) => ios.push(r))
     await fire(NetworkStateType.WIFI, true)
     await fire(NetworkStateType.WIFI, true)
