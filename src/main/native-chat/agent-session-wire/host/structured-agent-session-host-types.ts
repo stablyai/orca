@@ -161,8 +161,6 @@ export type StructuredAgentSessionEndedChild = StructuredAgentSessionProviderChi
 
 /** Conversation state outlives its provider children. */
 export type StructuredAgentSessionHostSession = {
-  /** The claimed send whose agent pick is resolving its account; delivery waits until it lands. */
-  pickResolving?: string
   workChanged?: () => void
   activityRead?: Promise<void>
   switchCommand?: {
@@ -217,7 +215,7 @@ export type StructuredAgentSessionHostDeps = {
   /** Whether picking another saved Antigravity account moves this usage-limited chat; absent: never. */
   canSwitchAntigravityAccount?: (record: AgentSessionRecord) => Promise<boolean>
   now?: () => number
-  idleSweep?: Pick<StructuredAgentSessionIdleSweepDeps, 'intervalMs' | 'idleMs'>
+  idleSweep?: Pick<StructuredAgentSessionIdleSweepDeps, 'intervalMs' | 'idleMs' | 'onTick'>
   /** Read when a turn ends and again before compacting, so a settings change applies at once. */
   idleCompaction?: { enabled: () => boolean }
   usageLimitAutoContinue?: UsageLimitAccountSwitching & {
@@ -251,6 +249,12 @@ export type StructuredAgentSessionHostDeps = {
     subscribeAccounts?: (changed: () => void) => () => void
     /** Called when the set of providers with an open usage-limited chat changes. */
     setUsageLimitedProviders?: (providers: ReadonlySet<AgentSessionRecord['provider']>) => void
+    /** Earliest reset among other cooling-down accounts when switching is on. */
+    earliestSwitchResetAt?: (r: AgentSessionRecord, now: number, at?: number) => number | undefined
+    /** Whether automatic account switching is currently enabled on this host. */
+    isAutomaticAccountSwitchingOn?: () => boolean
+    /** Lowers a provider's switch floor if needed so the user's explicit switch pick covers this cut. */
+    allowSwitchForCut?: (provider: string | undefined, turnEndedAt?: number) => void
   }
   assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
   startupLimits?: Partial<StructuredAgentSessionStartupLimits>
@@ -355,6 +359,8 @@ export type StructuredAgentSessionConversationNaming = {
   /** Saves the user's name for the chat; null when the host has no such chat. `name` is what the
    *  chat is called afterwards, which differs from the request when a legacy alias was refused. */
   setUserName: SetAgentSessionUserName
+  /** Applies an automatic provider title unless auto-naming is off or a user, worker, or bot/Home chat owns the name. */
+  setProviderName: (sessionId: string, name: string) => Promise<boolean>
 }
 
 export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverContext & {
@@ -370,6 +376,8 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
   turnContext?: StructuredAgentSessionTurnContext | undefined
   /** Clears record.providerHandoff once the new harness accepts a turn carrying its context. */
   clearProviderHandoff?: () => Promise<void>
+  /** Told once, as a picked message is first handed over: its one admission notice. */
+  onMessageAdmitted?: (message: AdmittedMessage) => void
   /** Snapshots the workspace before a new top-level turn starts so rewind can restore files. */
   captureTurnBaseline?: (id: string, signal?: AbortSignal, skip?: boolean) => Promise<void>
   /** Re-checks account selection after pre-dispatch waits so a switch moves the send before dispatch. */

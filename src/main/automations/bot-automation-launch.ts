@@ -3,6 +3,7 @@ import type {
   AutomationBotResultsTo
 } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
+import { onceDueAt } from '../../shared/automation-once'
 import { automationRunMemoryLabel } from '../bots/bot-turn-source'
 import { automationRunOperationId } from './launch/automation-run-operation'
 import { LINEAR_ISSUE_KEY_PATTERN } from '../../shared/connector-bot-linear-contract'
@@ -163,12 +164,14 @@ export function createBotAutomationDispatcher(
   return async ({ automation, run, target, gate }) => {
     const turns = await results.watch()
     const asker = run.event ? automationEventAsker(run.event, target.bot.members) : null
+    const onceDue = onceDueAt(automation)
     const text =
-      automation.once?.by !== undefined && run.trigger === 'scheduled'
+      onceDue !== null && run.trigger === 'scheduled'
         ? automationDeadlinePrompt(
             automation.prompt,
-            automation.once.by,
-            Boolean(automation.on?.length)
+            onceDue,
+            Boolean(automation.on?.length),
+            automation.once?.by === undefined
           )
         : automationRunPrompt(automation.prompt, run.event, asker)
     const automationRun = captureAutomationRunMessage(automation, run, text, asker)

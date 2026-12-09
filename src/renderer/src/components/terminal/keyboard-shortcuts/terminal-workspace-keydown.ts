@@ -1,5 +1,4 @@
 import { reopenClosedWorkspaceTab } from '../tab-lifecycle/reopen-closed-workspace-tab'
-import { toast } from 'sonner'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
 import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
@@ -9,18 +8,13 @@ import {
   handleEmptyFloatingWorkspacePanelCloseShortcut,
   isFloatingWorkspaceKeyTarget
 } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
-import {
-  createFloatingWorkspaceBrowserTab,
-  createFloatingWorkspaceMarkdownTab,
-  createFloatingWorkspaceTerminalTab
-} from '@/components/floating-terminal/workspace/floating-workspace-tab-creation'
+import { floatingTerminalCreateActions } from '@/components/floating-terminal/workspace/use-floating-terminal-create-actions'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
 import {
   ensureClientCreationActionAllowed,
   showClientCreationActionError
 } from '@/lib/workspace/creation/surface-policy/client-creation-action-error'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import { translate } from '@/i18n/i18n'
 import { getKeybindingContext } from '../workbench/terminal-workspace-model'
 import { isAgentTerminalPreviewTarget } from '../../dashboard/terminal-preview/agent-terminal-preview-target'
 import { resolveTerminalAgentTabShortcut } from './terminal-agent-tab-shortcut'
@@ -82,7 +76,7 @@ export function handleTerminalWorkspaceKeyDown(
       notifyTerminalCapture(agentShortcut.actionId)
       if (agentShortcut.actionId === 'tab.newTerminal') {
         if (floatingWorkspaceFocused) {
-          void createFloatingWorkspaceTerminalTab(useAppStore.getState())
+          floatingTerminalCreateActions.createFloatingTerminalTab()
         } else {
           handleNewTab()
         }
@@ -133,9 +127,7 @@ export function handleTerminalWorkspaceKeyDown(
       return
     }
     if (floatingWorkspaceFocused) {
-      void createFloatingWorkspaceBrowserTab(useAppStore.getState()).catch(
-        showClientCreationActionError
-      )
+      floatingTerminalCreateActions.createFloatingBrowserTab()
       return
     }
     handleNewBrowserTab()
@@ -177,16 +169,7 @@ export function handleTerminalWorkspaceKeyDown(
     event.preventDefault()
     notifyTerminalCapture('tab.newMarkdown')
     if (floatingWorkspaceFocused) {
-      void createFloatingWorkspaceMarkdownTab(useAppStore.getState()).catch((error) => {
-        toast.error(
-          error instanceof Error
-            ? error.message
-            : translate(
-                'auto.components.Terminal.f0600556b3',
-                'Failed to create untitled markdown file.'
-              )
-        )
-      })
+      floatingTerminalCreateActions.createFloatingMarkdownTab()
       return
     }
     void handleNewFile()

@@ -34,7 +34,12 @@
       "usageSignInMessage": "Для этой учётной записи нужен повторный вход."
     },
     "usage": {
-      "percentLeft": "Осталось {{value}}%"
+      "percentLeft": "Осталось {{value}}%",
+      "balance": "Баланс",
+      "balanceBreakdown": "Пополнено: {{toppedUp}} · Начислено: {{granted}}",
+      "currencyBalance": "Баланс ({{currency}})",
+      "insufficientBalance": "Недостаточно средств для вызовов API",
+      "noBalanceReported": "Данные о балансе не предоставлены"
     },
     "codex": {
       "usageSignInLabel": "Вход не выполнен"
@@ -446,6 +451,8 @@
       "moreActions": "Другие действия"
     },
     "messageActionsSheet": {
+      "editAndResend": "Править и переотправить",
+      "copyAndStartNewChat": "Копировать в новый чат",
       "clipboardRejected": "Не удалось записать текст в буфер обмена.",
       "copyFailed": "Не удалось скопировать",
       "copyMessage": "Копировать сообщение",
@@ -929,6 +936,15 @@
       "saveUpdate": "Сохранение станет доступно после обновления приложения на телефоне.",
       "fullCopySaveUpdate": "Полное копирование и сохранение этого вложения станут доступны после обновления приложения на телефоне.",
       "hostUpdateFeature": "Для текстовых вложений нужна более новая версия."
+    },
+    "newChat": {
+      "busy": "Открывается другой чат или терминал. Подождите и снова попробуйте начать чат с {{agent}}.",
+      "fullMessageUnavailable": "Не удалось загрузить сообщение целиком.",
+      "imageCopyFailed": "Не удалось скопировать изображение из этого сообщения.",
+      "imagesNotCopied": "Некоторые изображения не удалось скопировать в новый чат.",
+      "terminalImagesNotCopied": "Не удалось скопировать изображения в терминал.",
+      "draftAdded": "Сообщение добавлено в новый чат.",
+      "draftNotAdded": "В новом чате поле ввода уже не пусто. Сообщение не добавлено."
     },
     "hostOutage": {
       "offlineAsOf": "{{host}} не в сети · на {{time}}",
@@ -2009,7 +2025,16 @@
       "label": "Диаграмма Mermaid"
     },
     "native-chat": {
+      "slashCommandDescriptions": {
+        "newChat": "Начать новый чат",
+        "compactContext": "Сжать контекст переписки",
+        "mcpManage": "Управлять серверами MCP",
+        "model": "Выбрать модель",
+        "effort": "Выбрать глубину рассуждений",
+        "planSwitch": "Перейти в режим планирования"
+      },
       "composer": {
+        "clearDescription": "Очистить контекст разговора",
         "planMode": "План",
         "exitPlanMode": "Выйти из режима планирования",
         "pastedTextLabel": "Вставленный текст",
@@ -5179,6 +5204,7 @@
       "planModelWithoutThinking": "Модель «{{model}}» не поддерживает настройку глубины рассуждений.",
       "planThinkingLevelInvalid": "Глубина рассуждений «{{level}}» недопустима для {{model}}.",
       "commandTemplateEmptyDictationCleanup": "Не задан шаблон команды для правки диктовки.",
+      "claudeCliCannotRunToolFree": "Нужно обновить Claude Code.",
       "dictationCleanupAgentUnsupported": "Выберите поддерживаемого агента для правки с ИИ в разделе «Настройки -> Голос -> Правка текста». Поддерживаемые агенты: {{agents}} или «Своя команда».",
       "agentCannotGenerateDictationCleanup": "Агент «{{agent}}» не поддерживает правку диктовки. Поддерживаемые агенты: {{agents}} или «Своя команда».",
       "promptTooLargeForArgument": "Запрос для {{label}} слишком большой для передачи одним аргументом командной строки. Добавьте в индекс меньше изменений и повторите попытку.",
@@ -6702,6 +6728,8 @@
         "workingCount_few": "{{count}} в работе",
         "workingCount_many": "{{count}} в работе"
       },
+      "closeThread": "Закрыть ветку",
+      "closedThreads": "Закрытые ветки",
       "newThreadTab": "Новая ветка",
       "newThreadHint": "начинает заново",
       "newThread": "Новая ветка в {{name}}",
@@ -8051,7 +8079,7 @@
       "toolClaudePrepareFailed": "Не удалось подготовить {{name}} в Claude Code. Проверьте настройку инструмента.",
       "toolNameTaken": "У этого бота уже есть инструмент с именем {{name}}.",
       "toolNameTakenByAgent": "У вашего {{agent}} уже есть инструмент с именем {{name}}, и этот бот тоже его получает. Выберите другое имя через --name.",
-      "toolNameTakenByCodexStdio": "У вашего Codex уже есть локальный инструмент с именем {{name}}, поэтому {{name}} этого бота не может работать. Переименуйте инструмент этого бота.",
+      "toolNameTakenByCodexStdio": "В Codex уже есть инструмент с именем {{name}}. Переименуйте инструмент {{name}} этого бота.",
       "toolNotUpdated": "Инструмент не обновлён.",
       "toolSignInAddressIncomplete": "Вставьте полный адрес, на котором закончилась страница входа.",
       "toolSignInAddressWrong": "Это не тот адрес, на котором заканчивается этот вход. Начните заново кнопкой «Подключить», войдите и вставьте адрес из браузера.",

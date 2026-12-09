@@ -5,8 +5,7 @@ import { getOwnedAgentBrowserSocketDirectory } from '../browser/agent-browser/he
 import type { DesktopCore } from './desktop-core'
 import type { Store } from '../persistence/loading-store/store'
 import type { AutomationUsageClient } from '../../shared/backend/backend-service-contract'
-import type { TerminalSideEffectBatch } from '../../shared/terminal/output/terminal-side-effect-facts'
-import type { RuntimeDesktopWindowStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeDesktopHostPorts } from '../backend/runtime-desktop-host-ports'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
 import type { BrowserClientPageAutomationRpc } from '../browser/client-pages/execution/browser-client-page-automation-runtime'
@@ -74,9 +73,7 @@ export type DesktopCoreNative = {
     claudeUsage: AutomationUsageClient
     codexUsage: AutomationUsageClient
   }
-  getDesktopWindowStatus(): RuntimeDesktopWindowStatus
-  sendTerminalSideEffects(batch: TerminalSideEffectBatch): void
-  attachBrowserHost(runtime: OrcaRuntimeService): void
+  desktopHost: RuntimeDesktopHostPorts
   createAgentBrowserBridge(
     onTabsChanged: (worktreeId?: string) => void
   ): Promise<AgentBrowserBridge>
@@ -229,9 +226,7 @@ export async function composeDesktopCore(
     userDataPath: paths.userData,
     isPackaged: paths.isPackaged,
     servedOrcaProfileId: native.servedOrcaProfileId(),
-    getDesktopWindowStatus: native.getDesktopWindowStatus,
-    sendTerminalSideEffects: native.sendTerminalSideEffects,
-    attachBrowserHost: native.attachBrowserHost,
+    desktopHost: native.desktopHost,
     registerCleanup: deps.registerCleanup
   })
   if (!native.isServeMode()) {

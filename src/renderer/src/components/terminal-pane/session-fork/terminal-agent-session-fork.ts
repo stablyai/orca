@@ -152,6 +152,9 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
     )
     return false
   }
+  if (!created) {
+    return false
+  }
   const forkWorktreeId = created.id
 
   if (!fork.agent) {

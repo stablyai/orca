@@ -1,4 +1,4 @@
-import React, { useId } from 'react'
+import React, { useId, useRef } from 'react'
 import { BookMarked, Check, Loader2 } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { awaitGitHubChange, useGitHubAwait } from '@/lib/bot-github-state'
@@ -6,10 +6,13 @@ import type { BotRef } from '@/lib/bot-hosts'
 import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-focus'
 import { connectorBrowserChoices, type ConnectorBrowser } from '@/lib/connector-page-browser-policy'
 import {
+  closeGitHubInstall,
   GITHUB_INSTALL_FOLLOW,
   type GitHubInstallRecord,
+  minimizeGitHubInstall,
   tripToGitHubInstall
 } from '@/lib/bot-github-install-record'
+import { useConnectorConnect } from '@/lib/connector-connect-state'
 import type { ConnectorGitHubInstallation } from '../../../../../shared/connector-bot-github-contract'
 import { ConnectWaiting } from '../connector-connect-parts'
 import { ConnectorPageBrowserPicker } from '../ConnectorPageBrowserPicker'
@@ -51,7 +54,7 @@ export function addedOnGitHub(
 ): string[] {
   return after.flatMap((installation) => {
     const was = before.find((old) => old.installationId === installation.installationId)
-    if (!installation.repositories) {
+    if (!installation.repositories || was?.repositories === null) {
       return was ? [] : [installation.accountLogin]
     }
     const had = new Set(was?.repositories?.map((repository) => repository.fullName) ?? [])
@@ -68,6 +71,34 @@ export type GitHubInstallTrip = {
   /** The page is in the system browser and GitHub is still being followed. */
   inSystemBrowser: boolean
   before: ConnectorGitHubInstallation[] | null
+}
+
+export function useGitHubInstallDismiss(record: GitHubInstallRecord): {
+  dismiss: () => void
+  onSignInStart: (attempt: Promise<void>) => void
+} {
+  const { bot, waiting } = record
+  const connecting = useConnectorConnect(bot.hostId, 'github').status === 'waiting'
+  const signInOwner = useRef<{ bot: GitHubInstallRecord['bot'] } | null>(null)
+  const onSignInStart = (attempt: Promise<void>): void => {
+    const owner = { bot }
+    signInOwner.current = owner
+    const clear = (): void => {
+      if (signInOwner.current === owner) {
+        signInOwner.current = null
+      }
+    }
+    void attempt.then(clear, clear)
+  }
+  const dismiss = (): void => {
+    // An Orca sign-in started by this setup still needs its continuation in the pill.
+    if (waiting || connecting || signInOwner.current?.bot === bot) {
+      minimizeGitHubInstall()
+    } else {
+      closeGitHubInstall()
+    }
+  }
+  return { dismiss, onSignInStart }
 }
 
 /** The setup's trips to GitHub's install page, kept in its saved record; Orca's browser minimizes it. */

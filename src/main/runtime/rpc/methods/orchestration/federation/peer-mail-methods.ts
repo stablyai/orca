@@ -198,23 +198,23 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
               asks
             )
           : null
-      if (asks && ctx.pairedDeviceId && asks.previousPairing) {
-        settleReplacedClientPairing(ctx.runtime, {
-          previousPairing: asks.previousPairing,
-          currentFingerprint: peerFingerprint,
-          installationId: asks.installationId,
-          name: asks.name
-        })
-      }
       const seenAs = asks ? { clientAsks: { seenAs: peerFingerprint } } : {}
-      if (asks?.leave) {
-        return { items: [], ...seenAs }
-      }
-      const clientEnvironment =
-        asks && ctx.pairedDeviceId
-          ? clientEnvironmentId(ctx.pairedDeviceId, asks.installationId)
-          : null
       try {
+        if (asks && ctx.pairedDeviceId && asks.previousPairing) {
+          settleReplacedClientPairing(ctx.runtime, {
+            previousPairing: asks.previousPairing,
+            currentFingerprint: peerFingerprint,
+            installationId: asks.installationId,
+            name: asks.name
+          })
+        }
+        if (asks?.leave) {
+          return { items: [], ...seenAs }
+        }
+        const clientEnvironment =
+          asks && ctx.pairedDeviceId
+            ? clientEnvironmentId(ctx.pairedDeviceId, asks.installationId)
+            : null
         const db = ctx.runtime.getOrchestrationDb()
         const holdBack = new Set(params.holdBack)
         let items = pendingReplies(db, peerFingerprint, holdBack, clientEnvironment)

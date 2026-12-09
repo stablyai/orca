@@ -272,7 +272,7 @@ export function acpIsBackendReplacementReason(reason: string | undefined): boole
 }
 
 export function acpReplacementDropsUnlistedModel(reason: string | undefined): boolean {
-  return acpIsBackendReplacementReason(reason) || reason === 'mcp-servers-changed'
+  return reason === 'mcp-servers-changed'
 }
 
 export function acpVerifyReplacementSession(

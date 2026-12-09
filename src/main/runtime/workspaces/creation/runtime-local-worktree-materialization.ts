@@ -172,10 +172,9 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
         ...(request.pendingFirstAgentMessageRename === true && effectiveCreatedWithAgent
           ? { pendingFirstAgentMessageRename: true }
           : {}),
-        ...(request.automationProvenance
-          ? { automationProvenance: request.automationProvenance }
-          : {}),
-        ...(request.cliProvenance ? { cliProvenance: request.cliProvenance } : {}),
+        automationProvenance: request.automationProvenance,
+        cliProvenance: request.cliProvenance,
+        botOwner: request.botOwner,
         creatorProvenance: request.creatorProvenance ?? { kind: 'host' },
         ...(request.comment !== undefined ? { comment: request.comment } : {}),
         ...(request.manualOrder !== undefined ? { manualOrder: request.manualOrder } : {}),
