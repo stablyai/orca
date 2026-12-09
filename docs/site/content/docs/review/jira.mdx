@@ -62,6 +62,10 @@ If you don't use Jira at all, hide it from the source picker via [Settings → T
   account settings if you stop using Orca.
 </Callout>
 
+## Response language
+
+Jira can use the request language for names and messages, for example when the account has no saved language. When Orca's own Node server (orcad) sends Jira requests, Orca asks for English. To ask for a different language, set `ORCA_JIRA_ACCEPT_LANGUAGE` in the environment that starts Orca, for example `ORCA_JIRA_ACCEPT_LANGUAGE=de`. The variable also applies to the desktop app. Without it, the desktop app sends the app language.
+
 ## Next steps
 
 - [Linear items drawer](/docs/review/linear) — same flow against Linear.
