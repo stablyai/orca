@@ -1,3 +1,4 @@
+import { applyRuntimeClientSettingsUpdate } from './apply-runtime-client-settings-update'
 import { readMobilePushPolicy } from '../../push/mobile-push-delivery-policy'
 import { publishedLegacyChatPermissionMode } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
@@ -38,7 +39,6 @@ import {
 import { composeAgentLaunchProfile } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { agentLaunchSettingsRollbackUpdates } from '../../terminal/launch/agent-launch-settings-rollback'
 import {
-  buildRuntimeClientSettingsPatch,
   projectHostNotificationSettings,
   projectRuntimeClientSettingsUpdateReply,
   type RuntimeClientSettings,
@@ -183,18 +183,7 @@ export class RuntimeClientSettingsController {
         throw new Error('Artifact sharing is turned off by your team.')
       }
     }
-    const beforeSettings = this.store.getSettings()
-    // Legacy clients can select an agent or a shell, but cannot select None.
-    const patch = buildRuntimeClientSettingsPatch(beforeSettings, updates, process.platform)
-    if (updates.mobilePushMode !== undefined) {
-      if (!this.store.updateSettingsAndFlush) {
-        throw new Error('runtime_unavailable')
-      }
-      await this.store.updateSettingsAndFlush(patch, { notifyListeners: true })
-    } else {
-      this.store.updateSettings(patch, { notifyListeners: true })
-    }
-    const settings = this.store.getSettings()
+    const { beforeSettings, settings } = await applyRuntimeClientSettingsUpdate(this.store, updates)
     await getClaudeAgentViewService().reconcile(settings)
     // Nesting moves the worktree roots the base-directory watcher follows.
     if (updates.worktreeVisibilityDefaults !== undefined || updates.nestWorkspaces !== undefined) {
