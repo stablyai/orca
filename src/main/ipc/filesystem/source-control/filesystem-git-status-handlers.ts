@@ -92,6 +92,7 @@ export async function registerFilesystemGitStatusHandlers(
         const wakeDistros = args.wakeWslDistro
           ? await wslWakeDistrosForWorktree(store, args.worktreePath)
           : []
+        const actStartedAt = performance.now()
         const status = await runAsWslUserAct(wakeDistros, async () => {
           // Background poll: its Git or UNC read would boot a stopped WSL distro (E9).
           await assertWslUncPathRunning(args.worktreePath)
@@ -108,7 +109,7 @@ export async function registerFilesystemGitStatusHandlers(
           })
         })
         for (const distro of wakeDistros) {
-          noteWslDistroWokenForPath(args.worktreePath, distro)
+          noteWslDistroWokenForPath(args.worktreePath, distro, actStartedAt)
         }
         return status
       } catch (error) {

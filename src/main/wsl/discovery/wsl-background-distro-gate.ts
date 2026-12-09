@@ -15,6 +15,7 @@ import {
   recordWslRunningListObserved,
   settledWslRunningFloor as settledRunningFloor,
   sleepUntilPerformanceTime,
+  wslDistroWakeActStartedAt,
   wslDistroWokenAt,
   WSL_STOP_SETTLE_MS
 } from './wsl-distro-stop-window'
@@ -95,9 +96,12 @@ export function noteWslDistroMayHaveStopped(distro: string): void {
   notifyGateNoteListeners({ kind: 'stopped', distro })
 }
 
-/** A user act just touched the distro, which starts it: an older 'stopped' read no longer answers. */
-export function noteWslDistroWoken(distro: string): void {
-  recordWslDistroWoken(distro)
+/**
+ * A user act just touched the distro, which starts it: an older 'stopped' read no longer answers.
+ * `actStartedAt`, for an act that succeeded: one begun after a stop also proves the distro started.
+ */
+export function noteWslDistroWoken(distro: string, actStartedAt?: number): void {
+  recordWslDistroWoken(distro, actStartedAt)
   notifyGateNoteListeners({ kind: 'woken', distro })
 }
 
@@ -113,6 +117,11 @@ onWslDistroLaunchSignal(noteWslDistroLaunched)
 /** Whether a user act or Orca launch woke `distro` at or after `since` (performance.now()). */
 export function wasWslDistroWokenSince(distro: string, since: number): boolean {
   return wslDistroWokenAt(distro) >= since
+}
+
+/** Whether a succeeded user act begun at or after `since` woke `distro`: it started the distro. */
+export function wasWslDistroStartedByActSince(distro: string, since: number): boolean {
+  return wslDistroWakeActStartedAt(distro) >= since
 }
 
 /**
@@ -159,18 +168,26 @@ function namesDistro(read: WslRunningDistrosRead, distro: string): boolean {
   )
 }
 
-/** One running read for `distro`: a list naming it inside a stop's confirm window is read again past it. */
+/**
+ * One running read for `distro`: a list naming it inside a stop's confirm window is read again past
+ * it, and again past a later stop noted while it waited.
+ */
 async function readConfirmingRunning(
   distro: string,
   startedAfter: number | undefined,
   read: (startedAfter: number | undefined) => Promise<WslRunningDistrosRead>
 ): Promise<WslRunningDistrosRead> {
-  const anchor = await settledWslRunningReadAnchor(distro, startedAfter)
-  const first = await read(anchor)
-  const confirmAnchor = namesDistro(first, distro)
-    ? await confirmWslRunningReadAnchor(distro, anchor)
-    : undefined
-  return confirmAnchor === undefined ? first : read(confirmAnchor)
+  let anchor = await settledWslRunningReadAnchor(distro, startedAfter)
+  let running = await read(anchor)
+  while (namesDistro(running, distro)) {
+    const confirmAnchor = await confirmWslRunningReadAnchor(distro, anchor)
+    if (confirmAnchor === undefined) {
+      break
+    }
+    anchor = confirmAnchor
+    running = await read(anchor)
+  }
+  return running
 }
 
 /**

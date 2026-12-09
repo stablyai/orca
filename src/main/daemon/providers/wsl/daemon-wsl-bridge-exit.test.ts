@@ -82,10 +82,27 @@ describe('classifyWslBridgeExit', () => {
     // The user opens a WSL terminal in the distro while the first list still names it.
     await vi.advanceTimersByTimeAsync(2_000)
     woken = true
-    noteWslDistroWoken(distro)
+    noteWslDistroWoken(distro, performance.now())
 
     expect(await settle(classified)).toBe('rebooted')
     expect(bootIdReadsWhileWoken).toEqual([true])
+  })
+
+  it('waits out a second exit of the distro noted while it waited on the first', async () => {
+    const { exitAt } = await exitedPane()
+    const readRunning = vi.fn<ReadRunningWslDistros>(async () => running())
+    let verdict: string | undefined
+    void classifyWslBridgeExit(distro, exitAt, readRunning, async () => false).then(
+      (answer) => (verdict = answer)
+    )
+    await vi.advanceTimersByTimeAsync(4_000)
+    noteWslDistroMayHaveStopped(distro)
+    // 5.1 s after the first exit, 1.1 s after the second: still inside the second's window.
+    await vi.advanceTimersByTimeAsync(1_100)
+    expect(verdict).toBeUndefined()
+    readRunning.mockImplementation(async () => STOPPED)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(verdict).toBe('lost')
   })
 
   it.each([

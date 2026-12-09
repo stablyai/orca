@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type * as DistroCatalog from './distro-catalog'
 import {
   isWslDistroRunningForBackgroundWork,
@@ -7,6 +7,7 @@ import {
   WSL_STOP_SETTLE_MS
 } from './wsl-background-distro-gate'
 import { resolveRunningWslDistros } from './wsl-running-distro-cache'
+import { runAsWslUserAct } from '../filesystem/wsl-unc-access-gate'
 import { EXIT_SETTLE_MS } from '../orcad/wsl-orcad-liveness-evidence'
 
 const wsl = vi.hoisted((): { listed: string[]; lists: number } => ({ listed: [], lists: 0 }))
@@ -57,43 +58,111 @@ describe('settledWslRunningReadAnchor', () => {
   })
 })
 
+// One fake clock for the whole block: the running-list cache outlives a test and answers by probe start.
 describe('a list naming a distro right after a link into it died', () => {
   const platform = process.platform
 
-  afterEach(() => {
+  beforeAll(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'performance'] })
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+  })
+
+  afterAll(() => {
     Object.defineProperty(process, 'platform', { value: platform })
     vi.useRealTimers()
   })
 
+  /** Starts a background running read now; `answer()` is undefined until it settles. */
+  function backgroundRead(distro: string): () => boolean | undefined {
+    let answer: boolean | undefined
+    void isWslDistroRunningForBackgroundWork(distro).then((running) => (answer = running))
+    return () => answer
+  }
+
   // `wsl -t` takes seconds and WSL lists the distro until it is done; an exec then boots it again.
-  // One fake clock for both: the running-list cache outlives a test and answers by probe start.
   it('counts for background work as running only from the confirm window on', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'performance'] })
-    Object.defineProperty(process, 'platform', { value: 'win32' })
     wsl.listed = ['Terminating']
     noteWslDistroMayHaveStopped('Terminating')
     await vi.advanceTimersByTimeAsync(2_000)
 
     wsl.lists = 0
-    let answer: boolean | undefined
-    void isWslDistroRunningForBackgroundWork('Terminating').then((running) => (answer = running))
+    const answer = backgroundRead('Terminating')
     await vi.advanceTimersByTimeAsync(0)
     // A list at 2 s still names it: not running yet.
     expect(wsl.lists).toBe(1)
-    expect(answer).toBeUndefined()
+    expect(answer()).toBeUndefined()
     // The terminate finishes before the confirm window ends.
     wsl.listed = []
     await vi.advanceTimersByTimeAsync(3_100)
-    expect(answer).toBe(false)
+    expect(answer()).toBe(false)
 
     wsl.listed = ['Restarted']
     noteWslDistroMayHaveStopped('Restarted')
     await vi.advanceTimersByTimeAsync(6_000)
     wsl.lists = 0
-    const restarted = isWslDistroRunningForBackgroundWork('Restarted')
+    const restarted = backgroundRead('Restarted')
     await vi.advanceTimersByTimeAsync(0)
     // A list at 6 s naming it: running, from that one list.
-    expect(await restarted).toBe(true)
+    expect(restarted()).toBe(true)
     expect(wsl.lists).toBe(1)
+  })
+
+  it('waits out a second death noted while it waited on the first', async () => {
+    wsl.listed = ['TwiceStopped']
+    noteWslDistroMayHaveStopped('TwiceStopped')
+    await vi.advanceTimersByTimeAsync(2_000)
+    const answer = backgroundRead('TwiceStopped')
+    await vi.advanceTimersByTimeAsync(2_000)
+    noteWslDistroMayHaveStopped('TwiceStopped')
+    // 5.1 s after the first death, 1.1 s after the second: still inside the second's window.
+    await vi.advanceTimersByTimeAsync(1_100)
+    expect(answer()).toBeUndefined()
+    wsl.listed = []
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(answer()).toBe(false)
+  })
+
+  /** A user act on `distro` from `startAt` to `settleAt` (ms from the death), which may throw. */
+  async function actAcrossDeath(
+    distro: string,
+    startAt: number,
+    settleAt: number,
+    outcome: 'succeeds' | 'throws'
+  ): Promise<() => boolean | undefined> {
+    wsl.listed = [distro]
+    let settle: () => void = () => {}
+    const act = (): Promise<void> =>
+      new Promise<void>((resolve, reject) => {
+        settle = outcome === 'succeeds' ? resolve : () => reject(new Error('act failed'))
+      })
+    let running: Promise<void> | null = null
+    if (startAt < 0) {
+      running = runAsWslUserAct(distro, act).catch(() => {})
+      await vi.advanceTimersByTimeAsync(-startAt)
+    }
+    noteWslDistroMayHaveStopped(distro)
+    if (startAt >= 0) {
+      await vi.advanceTimersByTimeAsync(startAt)
+      running = runAsWslUserAct(distro, act).catch(() => {})
+    }
+    await vi.advanceTimersByTimeAsync(settleAt - Math.max(startAt, 0))
+    settle()
+    await running
+    await vi.advanceTimersByTimeAsync(200)
+    const answer = backgroundRead(distro)
+    await vi.advanceTimersByTimeAsync(0)
+    return answer
+  }
+
+  it('lets no user act begun before the death, nor one that failed, lift its window', async () => {
+    // In flight during `wsl -t`, settled 0.5 s after the death, while WSL still lists the distro.
+    expect((await actAcrossDeath('ActInFlight', -200, 500, 'succeeds'))()).toBeUndefined()
+    expect((await actAcrossDeath('ActFailed', 100, 500, 'throws'))()).toBeUndefined()
+    wsl.listed = []
+    await vi.advanceTimersByTimeAsync(5_000)
+  })
+
+  it('lets a user act begun after the death that succeeded prove the distro started', async () => {
+    expect((await actAcrossDeath('ActAfter', 100, 500, 'succeeds'))()).toBe(true)
   })
 })

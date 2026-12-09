@@ -9,16 +9,17 @@ import {
   confirmWslRunningReadAnchor,
   readConfirmedRunningWslDistros,
   settledWslRunningReadAnchor,
-  wasWslDistroWokenSince,
+  wasWslDistroStartedByActSince,
   type WslRunningDistrosRead
 } from '../../../wsl/discovery/wsl-background-distro-gate'
 
 /** The code a synthetic host-loss exit carries, as after a daemon crash. */
 export const WSL_DISTRO_LOSS_EXIT_CODE = -1
 
-// Every bridge exit, a user's own `exit` too, waits on this before its tab reacts: keep it short.
+// Each list of a non-zero bridge exit gives wsl.exe this long before its retry; a clean exit 0 skips it.
 const WSL_EXIT_CHECK_FIRST_MS = 3_000
-// One retry past the failure backoff when the first read can't answer; a wedged wsl.exe costs this.
+// One retry past the failure backoff when a read can't answer. A list naming the distro is read
+// again past the stop's confirm window, so a wedged wsl.exe holds the tab about 10 + 5 + 10 s.
 const WSL_EXIT_CHECK_TOTAL_MS = 10_000
 
 export type ReadRunningWslDistros = (options: {
@@ -49,12 +50,16 @@ export async function checkWslBridgeDistro(
   const names = (running: WslRunningDistrosRead): boolean =>
     running.status === 'confirmed' &&
     running.distros.some((candidate) => candidate.trim().toLowerCase() === key)
-  let running = await readAnswered(startedAfter, readRunning, firstMs, totalMs)
-  const confirmAfter = names(running)
-    ? await confirmWslRunningReadAnchor(distro, startedAfter)
-    : undefined
-  if (confirmAfter !== undefined) {
-    running = await readAnswered(confirmAfter, readRunning, firstMs, totalMs)
+  let anchor = startedAfter
+  let running = await readAnswered(anchor, readRunning, firstMs, totalMs)
+  // A later exit of the distro noted while this waited moves its window on: wait that out too.
+  while (names(running)) {
+    const confirmAfter = await confirmWslRunningReadAnchor(distro, anchor)
+    if (confirmAfter === undefined) {
+      break
+    }
+    anchor = confirmAfter
+    running = await readAnswered(anchor, readRunning, firstMs, totalMs)
   }
   if (running.status !== 'confirmed') {
     return 'unavailable'
@@ -108,7 +113,7 @@ export async function classifyWslBridgeExit(
   exitAt: number,
   readRunning: ReadRunningWslDistros | undefined,
   rebootedSinceSpawn: () => Promise<boolean>,
-  wokenSince: (distro: string, since: number) => boolean = wasWslDistroWokenSince
+  wokenSince: (distro: string, since: number) => boolean = wasWslDistroStartedByActSince
 ): Promise<WslBridgeExitVerdict | 'rebooted'> {
   const verdict = await checkWslBridgeDistro(distro, exitAt, readRunning)
   return verdict === 'running' && wokenSince(distro, exitAt) && (await rebootedSinceSpawn())
