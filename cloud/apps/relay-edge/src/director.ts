@@ -18,7 +18,7 @@ import { ASSIGNMENT_LIMITS } from '../../../packages/relay-contract/src/assignme
 import { hashCredential } from '../../relay/src/credentials/credential-store'
 import type { VerifyBody } from './admin'
 import { b64url } from './bytes'
-import { REGION_LOCATION_HINT, directorCellUrl, directorRegionCatalog, type DirectorConfig } from './director-config'
+import { directorCellUrl, directorLocationHint, directorRegionCatalog, type DirectorConfig } from './director-config'
 import type { DirectorAsk } from './director-assign'
 import type { DirectorAssignAnswer, DirectorVerifyAnswer } from './host-relay-director'
 import { HOST_ID, readBearer, type RelayJwtResult } from './jwt'
@@ -129,7 +129,7 @@ async function assign(request: Request, ctx: DirectorContext): Promise<Response>
   const { claims } = verified
   if (body.data.relayHostId !== claims.relayHostId) { return fail(403, 'host_identity_mismatch') }
   const cellUrl = directorCellUrl(ctx.config, ctx.country)
-  const hint = body.data.preferredRegion ? REGION_LOCATION_HINT[body.data.preferredRegion] : undefined
+  const hint = directorLocationHint(ctx.config, cellUrl, body.data.preferredRegion)
   let answer: DirectorAssignAnswer
   try {
     answer = await ctx.host(claims.relayHostId, hint).directorAssign({ userId: claims.userId, relayHostId: claims.relayHostId, cellUrl })

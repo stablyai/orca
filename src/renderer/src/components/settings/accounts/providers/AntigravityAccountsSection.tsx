@@ -20,6 +20,7 @@ import { RunningSessionSwitchSetting } from '../running-session-switch-setting'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   AntigravityAccountState,
+  AntigravityAccountSummary,
   AntigravityAccountTarget
 } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { Button } from '../../../ui/button'
@@ -38,6 +39,12 @@ import {
 } from '@/lib/provider-accounts/antigravity-account-switch-toasts'
 import { useAgyLoginChange } from './use-agy-login-change'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
+import type { AccountsPanePaused } from '../accounts-pane-types'
+import {
+  reconcileAntigravityStateRenames,
+  runAntigravityAccountRename,
+  type CommittedAntigravityRename
+} from './antigravity-account-rename-runner'
 import {
   AntigravityAgyAccountRows,
   type AntigravityAccountAction,
@@ -49,6 +56,7 @@ export function AntigravityAccountsSection({
   owner,
   accountSwitchingEnabled,
   reorderEnabled,
+  pausedAccounts,
   target,
   label,
   ownerPlatform
@@ -56,6 +64,7 @@ export function AntigravityAccountsSection({
   owner: RuntimeClientTarget
   accountSwitchingEnabled: boolean
   reorderEnabled: boolean
+  pausedAccounts?: AccountsPanePaused
   target: AntigravityAccountTarget
   label: string
   ownerPlatform?: string | null
@@ -67,9 +76,12 @@ export function AntigravityAccountsSection({
   const updateSettings = useAppStore((s) => s.updateSettings)
   const [state, setState] = useState<AntigravityAccountState | null>(null)
   const [error, setError] = useState<AntigravityAccountError | null>(null)
+  const [renameTarget, setRenameTarget] = useState<AntigravityAccountSummary | null>(null)
+  const [renamingAccountIds, setRenamingAccountIds] = useState<ReadonlySet<string>>(() => new Set())
   const mounted = useRef(true)
   // Reads can answer out of order (the mount read and a login-change re-read); the newest wins.
   const reads = useRef({ issued: 0, applied: 0 })
+  const committedRenames = useRef<Map<string, CommittedAntigravityRename>>(new Map())
   // The error a failed read of the rows showed, which a later read that loads them answers.
   const loadError = useRef<AntigravityAccountError | null>(null)
   const { busy, run } = useAntigravityAccountRun(perform, mounted)
@@ -121,7 +133,7 @@ export function AntigravityAccountsSection({
       (next) => {
         if (!cancelled && read > reads.current.applied) {
           reads.current.applied = read
-          setState(next)
+          setState(reconcileAntigravityStateRenames(next, read, committedRenames.current))
         }
       },
       (cause: unknown) => {
@@ -142,6 +154,21 @@ export function AntigravityAccountsSection({
     }
   }, [ownerKind, environmentId, runtime, wslDistro, accountSwitchingEnabled])
 
+  const handleRename = (account: AntigravityAccountSummary, displayName: string): void => {
+    void runAntigravityAccountRename({
+      owner,
+      target,
+      hostLabel: label,
+      accountId: account.id,
+      displayName,
+      mounted,
+      reads,
+      committedRenames,
+      setState,
+      setRenamingAccountIds
+    })
+  }
+
   /** `keepShown`: a background re-read, which leaves an error on screen. */
   async function perform(
     action: AntigravityAccountAction | 'Reorder',
@@ -155,7 +182,7 @@ export function AntigravityAccountsSection({
     const apply = (read: number, next: AntigravityAccountState | null) => {
       if (mounted.current && read > reads.current.applied) {
         reads.current.applied = read
-        setState(next)
+        setState(reconcileAntigravityStateRenames(next, read, committedRenames.current))
       }
     }
     const read = ++reads.current.issued
@@ -310,6 +337,18 @@ export function AntigravityAccountsSection({
               ? (ids) => void run('Reorder', ids)
               : undefined
           }
+          rename={{
+            editingId: renameTarget?.id ?? null,
+            pendingIds: renamingAccountIds,
+            start: setRenameTarget,
+            save: (account, displayName) => {
+              setRenameTarget((current) => (current?.id === account.id ? null : current))
+              handleRename(account, displayName)
+            },
+            cancel: (account) =>
+              setRenameTarget((current) => (current?.id === account.id ? null : current))
+          }}
+          pause={chats ? pausedAccounts : undefined}
           {...(signInControls ? { signIn: signInControls } : {})}
         />
         {chats ? (

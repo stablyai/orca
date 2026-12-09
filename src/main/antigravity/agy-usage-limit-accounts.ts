@@ -135,9 +135,9 @@ export function antigravityBillingAccountLabel(accountId: string): string | unde
     return 'Gemini Enterprise'
   }
   if (accountId.startsWith(BUSINESS_PREFIX)) {
-    return AGY_HOST_SELECTION.email(accountId.slice(BUSINESS_PREFIX.length)) ?? 'Gemini Enterprise'
+    return AGY_HOST_SELECTION.label(accountId.slice(BUSINESS_PREFIX.length)) ?? 'Gemini Enterprise'
   }
-  return AGY_HOST_SELECTION.email(accountId) ?? undefined
+  return AGY_HOST_SELECTION.label(accountId) ?? undefined
 }
 
 function authWitness(savedChatAuth: unknown): string {

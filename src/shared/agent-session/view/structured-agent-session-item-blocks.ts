@@ -45,11 +45,11 @@ export function itemBlocks(item: AgentJournalRenderItem): {
     }
     const [first] = body.blocks
     if (body.role === 'assistant' && body.blocks.length === 1 && first?.type === 'text') {
-      const text = codexHeartbeatDisplayText(first.text, body.state === 'running')
+      const text = codexHeartbeatDisplayText(item)
       if (text === null) {
         return null
       }
-      if (text !== first.text) {
+      if (text !== undefined) {
         return { role: body.role, blocks: [{ ...first, text }] }
       }
     }

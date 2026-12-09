@@ -17,7 +17,7 @@ import {
   resolveCodexHomeProcessLockKey,
   withCodexHomeProcessLock
 } from '../../../codex-cli/codex-home-process-lock'
-import { isCodexStateDbBackfillPending } from '../../../codex/history/index/codex-state-db'
+import { readCodexStateDbBackfillPendingStateOffMain } from '../../../codex/history/index/codex-state-db-off-main'
 import {
   hasCodexStateDbBackfillRecoveryGivenUp,
   startCodexStateDbBackfillRecoveryInBackground
@@ -48,11 +48,7 @@ import {
 import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { resolveWslInteropSpawnCwd } from '../../../wsl/execution/wsl-interop-spawn-directory'
-import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
-import {
-  wslDistroStoppedMessage,
-  wslDistroUnverifiableMessage
-} from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { codexUnavailable, stoppedWslHomeRefusal } from './codex-rate-limit-unavailable'
 
 const RPC_TIMEOUT_MS = 10_000
 const WSL_RPC_TIMEOUT_MS = 25_000
@@ -86,20 +82,6 @@ function buildWslCodexCommand(
     command: windowsSystem32Binary('wsl.exe'),
     args: buildWslExecArgs(wslInfo.distro, ['sh', '-c', command])
   }
-}
-
-/** A background poll must not start a stopped distro (E9); the home gate ran before slow awaits. */
-async function stoppedWslHomeRefusal(codexHomePath: string): Promise<ProviderRateLimits | null> {
-  const blocked = await blockedWslDistroForPath(codexHomePath)
-  if (!blocked) {
-    return null
-  }
-  return codexUnavailable(
-    blocked.state === 'stopped'
-      ? wslDistroStoppedMessage(blocked.distro, false)
-      : wslDistroUnverifiableMessage(blocked.distro),
-    'error'
-  )
 }
 
 function processEnvWithoutCodexHome(): NodeJS.ProcessEnv {
@@ -180,17 +162,6 @@ async function supplementBackendMetadata(
   return supplementCodexRateLimitResetCredits(withWindows, requestCodexBackend, options)
 }
 
-function codexUnavailable(error: string, status: 'error' | 'unavailable'): ProviderRateLimits {
-  return {
-    provider: 'codex',
-    session: null,
-    weekly: null,
-    updatedAt: Date.now(),
-    error,
-    status
-  }
-}
-
 async function fetchBackendUsage(
   options: CodexRateLimitFetchOptions | undefined,
   readUsage = fetchCodexRateLimitsViaBackend
@@ -262,8 +233,14 @@ async function readCodexRateLimits(
   if (homeRefusal) {
     return wslBackendResult ?? homeRefusal
   }
-  if (options?.codexHomePath && isCodexStateDbBackfillPending(options.codexHomePath)) {
-    void startCodexStateDbBackfillRecoveryInBackground(options.codexHomePath)
+  // On the SQLite reader worker: over UNC a sync open stalls main while 9P is busy.
+  const home = options?.codexHomePath
+  const backfillPending = home && (await readCodexStateDbBackfillPendingStateOffMain(home))
+  if (options?.signal?.aborted) {
+    return abortedCodexRateLimitResult()
+  }
+  if (home && backfillPending === 'pending') {
+    void startCodexStateDbBackfillRecoveryInBackground(home)
     // HTTP usage never opens the state DB, so it cannot contend with the backfill (#15741).
     const backendResult = isWslHome ? wslBackendResult : await fetchBackendUsage(options)
     if (options?.signal?.aborted) {
@@ -273,8 +250,8 @@ async function readCodexRateLimits(
       return backendResult
     }
     return codexUnavailable(
-      hasCodexStateDbBackfillRecoveryGivenUp(options.codexHomePath)
-        ? `Codex could not rebuild its session index in ${options.codexHomePath}; restart Orca to retry (a codex wrapper that sets CODEX_HOME can cause this)`
+      hasCodexStateDbBackfillRecoveryGivenUp(home)
+        ? `Codex could not rebuild its session index in ${home}; restart Orca to retry (a codex wrapper that sets CODEX_HOME can cause this)`
         : 'Codex is rebuilding its session index; usage will refresh when recovery finishes',
       'error'
     )

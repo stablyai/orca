@@ -5,6 +5,7 @@ import {
 import { hasDeferredPaneMetricOptions } from '@/lib/pane-manager/terminal-fit/pane-metric-options-deferral'
 import { readTerminalStableCellSize } from '@/lib/pane-manager/terminal-fit/terminal-stable-cell-fit-addon'
 import { mountedTerminalTabEntries } from '../hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
+import { DEFAULT_TERMINAL_PADDING_Y } from '../../../../shared/terminal/appearance/terminal-padding'
 
 type GridSize = { cols: number; rows: number }
 
@@ -16,7 +17,8 @@ function cssPixels(value: string | undefined): number {
 function paneHeaderExtraHeight(host: HTMLElement): number {
   const style = getComputedStyle(host)
   const declaredPadding = Number.parseFloat(style.getPropertyValue('--pane-padding-y'))
-  const paddingY = Number.isFinite(declaredPadding) ? declaredPadding : 4
+  // Unset means the terminal.css fallback, which mirrors the default.
+  const paddingY = Number.isFinite(declaredPadding) ? declaredPadding : DEFAULT_TERMINAL_PADDING_Y
   return (Number.parseFloat(style.marginTop) || 0) - paddingY
 }
 
@@ -52,6 +54,9 @@ function readDefaultPaneFit(
       const style = getComputedStyle(terminal.element)
       const root = container.closest<HTMLElement>('.terminal-pane-root')
       const rootStyle = root ? getComputedStyle(root) : null
+      // The card border sits on the root, and flush groups overhang it with negative margins; both shape the host.
+      const rootFrame = (side: 'Top' | 'Right' | 'Bottom' | 'Left'): number =>
+        cssPixels(rootStyle?.[`border${side}Width`]) + cssPixels(rootStyle?.[`margin${side}`])
       return {
         metrics: {
           cell: { width: cell.width, height: cell.height },
@@ -70,13 +75,17 @@ function readDefaultPaneFit(
             paneRect.width -
             hostRect.width +
             cssPixels(rootStyle?.paddingLeft) +
-            cssPixels(rootStyle?.paddingRight),
+            cssPixels(rootStyle?.paddingRight) +
+            rootFrame('Left') +
+            rootFrame('Right'),
           height:
             paneRect.height -
             hostRect.height -
             paneHeaderExtraHeight(host) +
             cssPixels(rootStyle?.paddingTop) +
-            cssPixels(rootStyle?.paddingBottom)
+            cssPixels(rootStyle?.paddingBottom) +
+            rootFrame('Top') +
+            rootFrame('Bottom')
         }
       }
     }

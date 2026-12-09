@@ -26,13 +26,9 @@ import {
   resolveNativeChatModelDiscoveryContext
 } from '../catalog/native-chat-session-option-discovery'
 
-import { enqueueSessionOptionSettingsWrite } from '../native-chat-session-option-settings-write'
-
 const EMPTY_SNAPSHOT: SessionOptionDescriptor[] = []
 const subscribeEmpty = (): (() => void) => () => {}
 const getEmptySnapshot = (): SessionOptionDescriptor[] => EMPTY_SNAPSHOT
-
-const CLIENT_SETTINGS_TARGET = { kind: 'local' } as const
 
 const heldPickScope = (agent: AgentType, ptyId: string): string => `${ptyId}\0${agent}`
 
@@ -88,14 +84,7 @@ export function useNativeChatSessionOptions(args: {
       dispatchCommand: (command, options) =>
         dispatchCommand(command, { ...options, afterQueuedSends: held?.sendingHeldPick() != null }),
       canSwitchOmpModel,
-      onAgentPicker,
-      persistSelection: ({ modelId, optionId, value, adoptModelAsLaunchDefault }) =>
-        // Paired PTY launches still assemble their launch preferences from client settings.
-        enqueueSessionOptionSettingsWrite(CLIENT_SETTINGS_TARGET, {
-          type: 'apply-picks',
-          agent,
-          picks: [{ modelId, optionId, value, adoptModelAsLaunchDefault }]
-        })
+      onAgentPicker
     })
     held = surface
       ? holdNativeChatOptionPicksDuringTurns({

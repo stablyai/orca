@@ -9,6 +9,7 @@ import { sweepAcpTextTaskHomes } from '../acp/text-task/acp-text-task-launch'
 import { ANTIGRAVITY_ACP_HOME } from '../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { agyCredentialPresence } from './agy-credential-presence'
 import { ANTIGRAVITY_LAUNCH_SPEC } from './antigravity-acp-launch-spec'
+import { antigravityAgyOrcaAccountHome } from './antigravity-agy-orca-home'
 import { antigravityHostAccountHome } from './antigravity-host-acp'
 
 vi.mock('./agy-credential-presence', () => ({ agyCredentialPresence: vi.fn() }))
@@ -198,6 +199,14 @@ describe('Antigravity chat naming', () => {
       prompt: 'Name this chat'
     })
     expect(title).toBeNull()
+    expect(connect).not.toHaveBeenCalled()
+
+    const orcaTitle = await tasks.generate({
+      agent: 'antigravity',
+      accountHome: antigravityAgyOrcaAccountHome(dataDirectory),
+      prompt: 'Name this chat'
+    })
+    expect(orcaTitle).toBeNull()
     expect(connect).not.toHaveBeenCalled()
   })
 })

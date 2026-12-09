@@ -115,21 +115,22 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       disabled ||
       (structuredTransport?.runtime === 'remote' && structuredTransport.sessionPending === true)
 
-    const { picker, orcaCommands, sideChat } = useNativeChatComposerCommandPicker({
-      mode: editSession ? 'edit' : launchPrompt || pending ? 'launch' : undefined,
-      agent,
-      terminalTabId,
-      draftScopeKey: paneKey,
-      draft,
-      caret,
-      recalledFromHistory: recall.active,
-      disabled,
-      isComposing: imeEnterGesture.isComposing,
-      room,
-      structuredTransport,
-      editor: { textareaRef, setDraft, setCaret, setActiveSuggestion },
-      setNotice
-    })
+    const { picker, orcaCommands, sideChat, sideChatOpening, sideChatSent } =
+      useNativeChatComposerCommandPicker({
+        mode: editSession ? 'edit' : launchPrompt || pending ? 'launch' : undefined,
+        agent,
+        terminalTabId,
+        draftScopeKey: paneKey,
+        draft,
+        caret,
+        recalledFromHistory: recall.active,
+        disabled,
+        isComposing: imeEnterGesture.isComposing,
+        room,
+        structuredTransport,
+        editor: { textareaRef, setDraft, setCaret, setActiveSuggestion },
+        setNotice
+      })
     const { classifySend, clearSkillOrigin, completeItem, dismiss, handleDraftOrCaretChange } =
       picker
     const mentions = useNativeChatComposerMentions(room, draft, picker, {
@@ -218,14 +219,13 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       onSubmitted,
       readTerminalDraft: launchSeed?.readTerminalDraft
     }
+    const workspace = { terminalTabId, structuredTransport, isWorking }
     const sessionOptions = useNativeChatComposerSessionOptions({
       ...ptyCommandTarget,
-      terminalTabId,
+      ...workspace,
       targetPtyId,
       onSwitchToTerminal,
-      paneKey,
-      structuredTransport,
-      isWorking
+      paneKey
     })
     const contextUsageSummary = useNativeChatContextUsageSummary(structuredTransport)
 
@@ -271,7 +271,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       caret,
       imageAttachments,
       disabled,
-      held: mentions.sendHeld,
+      ...mentions.submitHold,
       sendPty,
       sendStructured,
       submitEmpty: launchPrompt?.onEmptySubmit,
@@ -293,7 +293,9 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       canStop: hasPty && onStop !== undefined,
       orcaCommand: !pending && !launchPrompt && orcaCommands.matchesDraft(draft),
       goalMode: goalMode.active,
-      mentionHold: mentions.sendHeld
+      ...mentions.sendHold,
+      sideChatOpening: !pending && !launchPrompt && sideChatOpening(draft),
+      sideChatSent: !pending && !launchPrompt && sideChatSent(draft)
     })
 
     const { send, chooseEditItem, fieldOverrides, dispatchPickerCommand } =
@@ -311,7 +313,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
         sendStructured,
         ptyCommandRouting: { ...ptyCommandRouting, setActiveSuggestion },
         setNotice,
-        sendMessage: submission.send
+        submission: { ...submission, goalActive: goalMode.active }
       })
 
     const interrupt = useNativeChatComposerInterrupt({
@@ -360,7 +362,6 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       flushPendingAttachments: attachments.flushPendingAttachments
     })
 
-    const workspace = { terminalTabId, structuredTransport, isWorking }
     const workspaceFooter =
       editSession || launchPrompt ? undefined : <NativeChatComposerDetails {...workspace} />
     return (

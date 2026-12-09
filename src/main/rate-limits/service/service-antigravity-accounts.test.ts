@@ -279,14 +279,32 @@ it('drops an Antigravity reading when the native login switches to another accou
   rateLimits.setAntigravityAccountUsageRecorder(recorderFor(accountService))
 
   try {
+    const publishedStatuses: (string | null)[] = []
+    const unsubscribe = rateLimits.onStateChange((state) => {
+      publishedStatuses.push(state.rateLimits.antigravity?.status ?? null)
+    })
+    const followUp = Promise.withResolvers<ProviderRateLimits>()
     vi.mocked(fetchAntigravityRateLimits)
       .mockImplementationOnce(async () => {
         // Simulate an external `agy` login change happening while `agy -p /usage` is running.
+        publishedStatuses.length = 0
         activeContents = bobCred
         return antigravityOk(95)
       })
-      .mockResolvedValueOnce(antigravityOk(33))
-    const state = await rateLimits.refreshAntigravity()
+      .mockImplementationOnce(() => followUp.promise)
+    const pendingRefresh = rateLimits.refreshAntigravity()
+    await vi.waitFor(() => {
+      expect(vi.mocked(fetchAntigravityRateLimits)).toHaveBeenCalledTimes(2)
+    })
+    // Between dropping the stale reading and the follow-up landing, Antigravity stays fetching rather than null.
+    const midSwitch = await rateLimits.getState()
+    expect(midSwitch.antigravity?.status).toBe('fetching')
+    expect(midSwitch.antigravity?.weekly).toBeNull()
+    expect(publishedStatuses).not.toContain(null)
+    followUp.resolve(antigravityOk(33))
+    const state = await pendingRefresh
+    unsubscribe()
+    expect(publishedStatuses).not.toContain(null)
     // The stale 95% reading is dropped, Alice stays uncached, and the queued follow-up reads Bob's 33%.
     expect(state.antigravity?.weekly?.usedPercent).toBe(33)
     expect(state.antigravity?.usageMetadata?.account).toEqual({
@@ -351,6 +369,7 @@ it('does not fall back to seeding a B-stamped reading when outgoingAccountId is 
       login: {
         kind: 'keychain',
         fingerprint: 'fp-bob',
+        rewrites: 0,
         accountId: 'acc-bob',
         email: 'bob@example.com'
       }
@@ -427,4 +446,35 @@ it('skips rewriting the Antigravity vault when seeding an identical or older usa
     updatedAt: START + 20_000
   })
   expect(writeSpy).toHaveBeenCalledTimes(2)
+})
+
+it('preserves missing-credentials provenance on the fetching snapshot across account-change refresh', async () => {
+  const rateLimits = new RateLimitService()
+  try {
+    const signedOut: ProviderRateLimits = {
+      provider: 'antigravity',
+      session: null,
+      weekly: null,
+      updatedAt: 1,
+      error: 'Sign in with agy',
+      status: 'unavailable',
+      usageMetadata: { failureKind: 'missing-credentials' }
+    }
+    const followUp = Promise.withResolvers<ProviderRateLimits>()
+    vi.mocked(fetchAntigravityRateLimits)
+      .mockResolvedValueOnce(signedOut)
+      .mockImplementationOnce(() => followUp.promise)
+    await rateLimits.refreshAntigravity()
+
+    const switchRefresh = rateLimits.refreshForAntigravityAccountChange(undefined, {
+      awaitFetch: true
+    })
+    const midSwitch = await rateLimits.getState()
+    expect(midSwitch.antigravity?.status).toBe('fetching')
+    expect(midSwitch.antigravity?.usageMetadata?.failureKind).toBe('missing-credentials')
+    followUp.resolve(signedOut)
+    await switchRefresh
+  } finally {
+    rateLimits.stop()
+  }
 })

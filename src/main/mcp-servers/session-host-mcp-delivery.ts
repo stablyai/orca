@@ -46,7 +46,8 @@ export async function deliverHostMcpServers(
   agent: string,
   tools: SessionMcpTools,
   ownNames: () => Promise<
-    readonly string[] | { own: readonly string[]; bridged?: readonly string[] }
+    | readonly string[]
+    | { own: readonly string[]; bridged?: readonly string[]; excluded?: readonly string[] }
   >
 ): Promise<SessionMcpTools> {
   if (tools.hostNames.size === 0) {
@@ -56,13 +57,17 @@ export async function deliverHostMcpServers(
   const read = await ownNames()
   const own = 'own' in read ? read.own : read
   const ownSet = new Set(own)
+  const excluded = 'own' in read ? (read.excluded ?? []) : []
+  const excludedSet = new Set(excluded)
   // Bridged host servers reach the agent via Orca's entries in its own file, so they stay out of
   // session launch args while still counting as delivered by Orca for change/restart tracking.
   const bridged =
     'own' in read
-      ? (read.bridged ?? []).filter((name) => tools.hostNames.has(name) && !ownSet.has(name))
+      ? (read.bridged ?? []).filter(
+          (name) => tools.hostNames.has(name) && !ownSet.has(name) && !excludedSet.has(name)
+        )
       : []
-  const { tools: kept, skipped } = tools.beside([...own, ...bridged])
+  const { tools: kept, skipped } = tools.beside([...own, ...bridged, ...excluded])
   const shadowed = skipped.filter((name) => ownSet.has(name))
   if (shadowed.length > 0) {
     console.warn(
@@ -158,6 +163,8 @@ export async function deliverHostMcpServersBesideConfig(
     hostOff?: boolean
     /** The agent runs under the terminal daemon. */
     relays?: boolean
+    /** Deliver synced host-list bridge entries directly at session open instead of via file bridges. */
+    directBridged?: boolean
   }
 ): Promise<SessionMcpTools> {
   const tools = await basis.toolServers(launch.relays === true)
@@ -165,6 +172,12 @@ export async function deliverHostMcpServersBesideConfig(
   const offered = launch.hostOff ? tools.beside(tools.hostNames).tools : tools
   return deliverHostMcpServers(basis.record.sessionId, agent, offered, async () => {
     const config = await agentOwnMcpConfig(agent, launch.env, launch.cwd)
-    return { own: [...(launch.also ?? []), ...config.names], bridged: config.bridged }
+    return {
+      own: [...(launch.also ?? []), ...config.names],
+      bridged: launch.directBridged ? [] : config.bridged,
+      ...(launch.directBridged
+        ? { excluded: [...config.disabledBridged, ...config.restrictedBridged] }
+        : {})
+    }
   })
 }

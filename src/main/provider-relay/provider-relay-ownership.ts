@@ -1,3 +1,5 @@
+import { forgetProviderRelayOutputEnded } from './provider-relay-agent-capabilities'
+
 type Start = {
   relays: Map<string, number>
   observed: number
@@ -53,6 +55,7 @@ export function retainProviderRelay(instance: string | null, relayId: string): v
 }
 
 export function settleProviderRelay(instance: string, relayId: string): void {
+  forgetProviderRelayOutputEnded(instance, relayId)
   const start = starts?.get(instance)
   if (start) {
     start.relays.delete(relayId)

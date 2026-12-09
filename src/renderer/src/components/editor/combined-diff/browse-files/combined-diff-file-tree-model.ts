@@ -27,7 +27,7 @@ function uncommittedAreaLabel(area: GitStagingArea, t: Translate = translate): s
     case 'unstaged':
       return t('auto.components.right.sidebar.SourceControl.d4ef4bafc5', 'Changes')
     case 'staged':
-      return t('auto.components.right.sidebar.SourceControl.48a003c1b1', 'Staged Changes')
+      return t('auto.components.right.sidebar.SourceControl.48a003c1b1', 'Staged')
     case 'untracked':
       return t('auto.components.editor.CombinedDiffViewer.untrackedFiles', 'Untracked Files')
   }
@@ -182,31 +182,30 @@ export function getViewedCombinedDiffTreeVisibility({
   return { rows, visibleFileCount, visibleFileCounts }
 }
 
+/** Null `hiddenSectionKeys` flattens every file; a set hides the files whose section keys it holds. */
 export function resolveCombinedDiffTreeView({
   roots,
   collapsedDirectoryKeys,
-  includeViewed,
   mode,
-  viewedSectionKeys
+  hiddenSectionKeys
 }: {
   roots: readonly CombinedDiffTreeNode[]
   collapsedDirectoryKeys: ReadonlySet<string>
-  includeViewed: boolean
   mode: CombinedDiffFileTreeMode
-  viewedSectionKeys: ReadonlySet<string>
+  hiddenSectionKeys: ReadonlySet<string> | null
 }): {
   rows: CombinedDiffTreeNode[]
   visibleFileCounts?: ReadonlyMap<string, number>
   count: number
 } {
-  if (includeViewed) {
+  if (hiddenSectionKeys === null) {
     return { rows: flattenCombinedDiffTreeRoots(roots, collapsedDirectoryKeys), count: 0 }
   }
   const { rows, visibleFileCounts, visibleFileCount } = getViewedCombinedDiffTreeVisibility({
     roots,
     collapsedDirectoryKeys,
     mode,
-    viewedSectionKeys
+    viewedSectionKeys: hiddenSectionKeys
   })
   return { rows, visibleFileCounts, count: visibleFileCount }
 }

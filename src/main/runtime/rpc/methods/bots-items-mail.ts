@@ -219,8 +219,13 @@ export async function sendBotItemMail(
   }
   // The chat shows the change itself, naming who made it; the mail row stays hidden there. A change
   // made in the chat the mail lands in (Home, when the item's chat takes no mail) has its own row there.
-  const by = noteBy(runtime, bot, leadActor(bot.id, owed.changes))
-  if (typeof by !== 'object' || by.chatId !== runtime.botItems.chatRootOf(sessionId)) {
+  // Orca's own automated mail (e.g. 3-day check-backs) wakes the bot without an extra chat note card.
+  const actor = leadActor(bot.id, owed.changes)
+  const by = actor?.kind === 'orca' ? null : noteBy(runtime, bot, actor)
+  if (
+    by !== null &&
+    (typeof by !== 'object' || by.chatId !== runtime.botItems.chatRootOf(sessionId))
+  ) {
     // A link is named against the item's links; unread, the chat line still shows, PRs as #n.
     const linked = owed.changes
       .filter(({ event }) => event.kind === 'linked')

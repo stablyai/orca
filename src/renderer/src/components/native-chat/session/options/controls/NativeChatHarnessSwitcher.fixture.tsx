@@ -169,6 +169,10 @@ export const pendingNextTurn = defineFixture({
       harnessSwitch={{
         activeAgent: 'claude',
         pendingSwitch: { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' },
+        pickedTargetSelection: {
+          agent: 'codex',
+          options: { model: 'gpt-6.2-sol', effort: 'high' }
+        },
         selectedAgent: 'codex',
         switching: false,
         entries: sampleEntries,

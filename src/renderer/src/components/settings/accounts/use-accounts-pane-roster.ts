@@ -10,8 +10,105 @@ import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
 } from '../../../../../shared/agent-accounts/managed-account-types'
-import type { RateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  AttributedProviderUsage,
+  ProviderRateLimits,
+  RateLimitRuntimeTarget,
+  RateLimitState
+} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { isSameUsageSlot } from '../../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+
+/** Apply only the refreshed provider's fields so overlapping Claude/Codex refreshes never revert each other. */
+export function mergeRemoteProviderUsage(
+  current: RateLimitState | null,
+  provider: 'claude' | 'codex',
+  next: RateLimitState | null
+): RateLimitState | null {
+  if (!next) {
+    return current
+  }
+  if (!current) {
+    return next
+  }
+  if (provider === 'claude') {
+    return {
+      ...current,
+      claude: next.claude,
+      claudeTarget: next.claudeTarget,
+      inactiveClaudeAccounts: next.inactiveClaudeAccounts
+    }
+  }
+  return {
+    ...current,
+    codex: next.codex,
+    codexTarget: next.codexTarget,
+    inactiveCodexAccounts: next.inactiveCodexAccounts
+  }
+}
+
+export type LocalTargetUsageState = {
+  claude: ProviderRateLimits | null
+  codex: ProviderRateLimits | null
+}
+
+/** Preserve the last good reading for the same slot if a non-live target refresh returns a windowless error. */
+export function applyLocalTargetReading(
+  current: LocalTargetUsageState,
+  provider: 'claude' | 'codex',
+  next: ProviderRateLimits
+): LocalTargetUsageState {
+  const previous = current[provider]
+  const failureKind = next.usageMetadata?.failureKind
+  if (
+    next.status === 'error' &&
+    !next.session &&
+    !next.weekly &&
+    failureKind !== 'stale-token' &&
+    failureKind !== 'missing-credentials' &&
+    previous?.status === 'ok' &&
+    isSameUsageSlot(previous.usageMetadata?.readingAccount, next.usageMetadata?.attemptedAccount)
+  ) {
+    return current
+  }
+  return { ...current, [provider]: next }
+}
+
+export function isSameRateLimitTarget(
+  left: RateLimitRuntimeTarget,
+  right: RateLimitRuntimeTarget
+): boolean {
+  return (
+    left.runtime === right.runtime &&
+    (left.runtime === 'host' ||
+      (left.wslDistro ?? null)?.toLowerCase() === (right.wslDistro ?? null)?.toLowerCase())
+  )
+}
+
+export function stampTargetUsageReading(
+  attributed: AttributedProviderUsage | undefined,
+  target: RateLimitRuntimeTarget
+): ProviderRateLimits | null {
+  if (!attributed?.reading || attributed.accountId === null) {
+    return null
+  }
+  const reading = attributed.reading
+  if (reading.usageMetadata?.readingAccount || reading.usageMetadata?.attemptedAccount) {
+    return reading
+  }
+  const slot = {
+    accountId: attributed.accountId,
+    runtime: target.runtime,
+    wslDistro: target.runtime === 'wsl' ? (target.wslDistro ?? null) : null
+  }
+  return {
+    ...reading,
+    usageMetadata: {
+      ...reading.usageMetadata,
+      ...(reading.status === 'ok' ? { readingAccount: slot } : { attemptedAccount: slot })
+    }
+  }
+}
 
 export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
   const [rosterRevision, reloadRoster] = useReducer((revision: number) => revision + 1, 0)
@@ -25,6 +122,10 @@ export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
     environmentId: string
     rateLimits: RateLimitState | null
   } | null>(null)
+  const [localTargetUsage, setLocalTargetUsage] = useState<LocalTargetUsageState>({
+    claude: null,
+    codex: null
+  })
 
   useEffect(() => {
     const owner: RuntimeClientTarget = scopeEnvironmentId
@@ -61,6 +162,30 @@ export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
     }
   }, [scopeEnvironmentId, rosterRevision])
 
+  const applyRemoteUsageSnapshot = (
+    environmentId: string,
+    provider: 'claude' | 'codex',
+    rateLimits: RateLimitState | null
+  ): void => {
+    if (scopeEnvironmentId !== environmentId || !rateLimits) {
+      return
+    }
+    setOwnerUsage((current) => {
+      const base = current?.environmentId === environmentId ? current.rateLimits : null
+      return {
+        environmentId,
+        rateLimits: mergeRemoteProviderUsage(base, provider, rateLimits)
+      }
+    })
+  }
+
+  const applyLocalTargetUsage = (
+    provider: 'claude' | 'codex',
+    reading: ProviderRateLimits
+  ): void => {
+    setLocalTargetUsage((current) => applyLocalTargetReading(current, provider, reading))
+  }
+
   return {
     ownerCodexAccounts,
     setCodexAccounts,
@@ -69,6 +194,9 @@ export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
     ownerClaudeAccounts,
     setClaudeAccounts,
     ownerUsage,
+    localTargetUsage,
+    applyRemoteUsageSnapshot,
+    applyLocalTargetUsage,
     reloadRoster
   }
 }
