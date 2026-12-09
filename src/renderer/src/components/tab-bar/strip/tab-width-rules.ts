@@ -11,3 +11,8 @@ export const TAB_RENAME_WIDTH_CLASSES =
   'has-[[data-tab-rename-input]]:w-[220px] has-[[data-tab-rename-input]]:max-w-[220px] has-[[data-tab-rename-input]]:flex-none'
 
 export const TAB_LABEL_WIDTH_CLASSES = 'tab-label min-w-0 flex-1 truncate'
+
+// Why: an icon-only pinned tab shrink-wraps to its glyph so the strip reclaims the label width;
+// the last-child margin reset drops the trailing gap the hidden label used to sit against.
+export const TAB_ICON_ONLY_CONTAINER_WIDTH_CLASSES = 'flex-none'
+export const TAB_ICON_ONLY_ROOT_CLASSES = 'justify-center [&>*:last-child]:mr-0'

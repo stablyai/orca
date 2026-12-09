@@ -67,6 +67,7 @@ export function resolveWindowsPowerShellImplementationSetting(settings: GlobalSe
 
 export type TabBarRuntimeModel = {
   generatedTabTitlesEnabled: boolean
+  pinnedTabsIconOnly: boolean
   mobileEmulatorEnabled: boolean
   showMobileEmulatorIntroCallout: boolean
   unifiedTabs: readonly Tab[]
@@ -97,6 +98,7 @@ export function useTabBarRuntimeModel({
   groupId?: string
 }): TabBarRuntimeModel {
   const generatedTabTitlesEnabled = useAppStore((s) => s.settings?.tabAutoGenerateTitle === true)
+  const pinnedTabsIconOnly = useAppStore((s) => s.settings?.pinnedTabsIconOnly === true)
   const mobileEmulatorEnabled = useAppStore((s) => s.settings?.mobileEmulatorEnabled !== false)
   const persistedUIReady = useAppStore((s) => s.persistedUIReady)
   const mobileEmulatorTabIntroDismissed = useAppStore((s) => s.mobileEmulatorTabIntroDismissed)
@@ -274,6 +276,7 @@ export function useTabBarRuntimeModel({
 
   return {
     generatedTabTitlesEnabled,
+    pinnedTabsIconOnly,
     mobileEmulatorEnabled,
     showMobileEmulatorIntroCallout,
     unifiedTabs,

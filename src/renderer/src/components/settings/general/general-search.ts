@@ -136,6 +136,21 @@ export const getGeneralNavigationSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.general.search.italic', 'italic'),
       ...translateSearchKeyword('auto.components.settings.general.search.browsing', 'browsing')
     ]
+  },
+  {
+    title: translate('settings.general.pinnedTabsIconOnly.title', 'Show pinned tabs as icons only'),
+    description: translate(
+      'settings.general.pinnedTabsIconOnly.description',
+      'Pinned tabs shrink to their icon, so they stand out and leave more room for other tabs.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('auto.components.settings.general.search.867dddea41', 'pinned'),
+      ...translateSearchKeyword('auto.components.settings.general.search.5250cf0e48', 'pin'),
+      ...translateSearchKeyword('auto.components.settings.general.search.2a254b725e', 'tab'),
+      ...translateSearchKeyword('settings.general.pinnedTabsIconOnly.keyword.icon', 'icon'),
+      ...translateSearchKeyword('settings.general.pinnedTabsIconOnly.keyword.compact', 'compact'),
+      ...translateSearchKeyword('settings.general.pinnedTabsIconOnly.keyword.space', 'space')
+    ]
   }
 ])
 

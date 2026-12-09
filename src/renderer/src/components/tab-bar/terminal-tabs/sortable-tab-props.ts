@@ -24,6 +24,8 @@ export type SortableTabProps = {
   hasTabsToLeft: boolean
   isActive: boolean
   isPinned: boolean
+  /** Collapse a pinned tab to its icon (the pinnedTabsIconOnly setting). */
+  pinnedIconOnly?: boolean
   isExpanded: boolean
   onActivate: (tabId: string) => void
   onClose: (tabId: string) => void

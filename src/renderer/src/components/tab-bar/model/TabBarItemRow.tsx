@@ -61,6 +61,7 @@ type TabBarItemRowProps = {
   hasTabsToLeft: boolean
   hasTabsToRight: boolean
   isActive: boolean
+  pinnedIconOnly?: boolean
   isExpanded: boolean
   /** Live agent from the status projection so mid-chat harness switches update the tab icon without mutating layout. */
   liveAgent?: string
@@ -89,6 +90,7 @@ function TabBarItemRow({
   hasTabsToLeft,
   hasTabsToRight,
   isActive,
+  pinnedIconOnly = false,
   isExpanded,
   liveAgent,
   displayTitleOverride,
@@ -198,6 +200,7 @@ function TabBarItemRow({
   const shared = {
     isActive,
     isPinned: item.isPinned,
+    pinnedIconOnly,
     hasTabsToRight,
     hasTabsToLeft,
     tabCount,

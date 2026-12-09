@@ -23,7 +23,8 @@ import { getDropIndicatorClasses, getTabRootStateClasses } from '../strip/drop-i
 import { canOpenMarkdownPreview } from '@/components/editor/view-mode/markdown-preview-controls'
 import { LazyEditorFileTabContextMenu } from './editor-file-tab-context-menu-lazy'
 import { useTranslate } from '@/i18n/use-translate'
-import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
+import { TAB_ICON_ONLY_ROOT_CLASSES, TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
+import { getCollapsedEditorTabState } from './collapsed-editor-tab-state'
 import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
 import { EditorFileTabStatusSlot } from './EditorFileTabCloseButton'
 import { useTabStripPointerActivation } from '../strip/tab-strip-pointer-activation'
@@ -37,6 +38,7 @@ export default function EditorFileTab({
   file,
   isActive,
   isPinned,
+  pinnedIconOnly = false,
   hasTabsToRight,
   hasTabsToLeft,
   tabCount,
@@ -205,7 +207,11 @@ export default function EditorFileTab({
     disabled: isRenaming
   })
   const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
-  const slotProps = useTabStripSlotProps(file.tabId ?? file.id, isActive)
+  const tabTitle = `${getEditorDisplayLabel(file, undefined, t)}${placedElsewhere && repo ? ` · ${repo.displayName}` : ''}`
+  // Why: an open rename editor needs the label slot back, so it outranks the collapse.
+  const iconOnly = isPinned && pinnedIconOnly && !isRenaming
+  const collapsed = getCollapsedEditorTabState({ file, tabStatus, tabLabel: tabTitle })
+  const slotProps = useTabStripSlotProps(file.tabId ?? file.id, isActive, iconOnly)
 
   const tabRoot = (
     <div
@@ -215,7 +221,9 @@ export default function EditorFileTab({
       data-pinned={isPinned ? 'true' : 'false'}
       {...attributes}
       {...dragListeners}
-      className={`w-full group relative flex items-center h-pill px-2 text-xs cursor-pointer select-none ${getDropIndicatorClasses(dropIndicator ?? null)} ${getTabRootStateClasses(isActive)}`}
+      // Why: collapsed to an icon there is no text to name the tab, and dnd-kit's role="button" needs one.
+      aria-label={iconOnly ? collapsed.title : undefined}
+      className={`w-full group relative flex items-center h-pill px-2 text-xs cursor-pointer select-none ${getDropIndicatorClasses(dropIndicator ?? null)} ${getTabRootStateClasses(isActive)} ${iconOnly ? TAB_ICON_ONLY_ROOT_CLASSES : ''}`}
       style={tabStatusVariables}
       onPointerDown={(e) => {
         onPointerDown(
@@ -226,6 +234,9 @@ export default function EditorFileTab({
       onDoubleClick={() => {
         if (isPreviewTab && onMakePermanent) {
           onMakePermanent()
+        } else if (iconOnly) {
+          // Why: collapsed, the label span that owns the rename gesture is gone, so the root takes it.
+          openRenameInput()
         }
       }}
       onMouseDown={(e) => {
@@ -246,80 +257,93 @@ export default function EditorFileTab({
       }}
     >
       <TabLeadingIcon spec={leadingIcon} isActive={isActive} />
-      <span className="mr-1 flex min-w-0 flex-1 items-baseline gap-1">
-        {isRenaming ? (
-          <TabRenameInput
-            ref={setRenameInputElement}
-            aria-label={t(
-              'auto.components.tab.bar.EditorFileTab.3da7445c84',
-              'Rename file {{value0}}',
-              { value0: basename(file.filePath) }
-            )}
-            defaultValue={basename(file.filePath)}
-            onPointerDown={(e) => e.stopPropagation()}
-            onMouseDown={(e) => e.stopPropagation()}
-            onClick={(e) => e.stopPropagation()}
-            onDoubleClick={(e) => e.stopPropagation()}
-            onKeyDown={(e) => {
-              // IME candidate confirmation must not commit the rename.
-              if (isImeCompositionKeyDown(e)) {
-                return
-              }
-              if (e.key === 'Enter') {
-                e.preventDefault()
+      {iconOnly ? null : (
+        <span className="mr-1 flex min-w-0 flex-1 items-baseline gap-1">
+          {isRenaming ? (
+            <TabRenameInput
+              ref={setRenameInputElement}
+              aria-label={t(
+                'auto.components.tab.bar.EditorFileTab.3da7445c84',
+                'Rename file {{value0}}',
+                { value0: basename(file.filePath) }
+              )}
+              defaultValue={basename(file.filePath)}
+              onPointerDown={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => {
+                // IME candidate confirmation must not commit the rename.
+                if (isImeCompositionKeyDown(e)) {
+                  return
+                }
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  commitRename()
+                } else if (e.key === 'Escape') {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  renameCancelledRef.current = true
+                  setIsRenaming(false)
+                }
+              }}
+              onBlur={commitRename}
+            />
+          ) : (
+            <span
+              className={`${TAB_LABEL_WIDTH_CLASSES}${isPreviewTab ? ' italic' : ''}${isMissingFileMutation ? ' line-through' : ''}`}
+              style={tabStatusStyle}
+              onDoubleClick={(e) => {
+                if (isPreviewTab && onMakePermanent) {
+                  e.stopPropagation()
+                  onMakePermanent()
+                  return
+                }
+                // Preview double-click promotes the tab; rename filename text only after it is permanent.
+                if (!canRename) {
+                  return
+                }
                 e.stopPropagation()
-                commitRename()
-              } else if (e.key === 'Escape') {
-                e.preventDefault()
-                e.stopPropagation()
-                renameCancelledRef.current = true
-                setIsRenaming(false)
-              }
-            }}
-            onBlur={commitRename}
+                openRenameInput()
+              }}
+            >
+              {getEditorDisplayLabel(file, undefined, t)}
+              {placedElsewhere && repo ? ` · ${repo.displayName}` : ''}
+            </span>
+          )}
+          {isMissingFileMutation && !isRenaming && (
+            <span className="shrink-0 text-[10px] leading-none font-semibold tracking-wide text-muted-foreground">
+              {file.externalMutation}
+            </span>
+          )}
+          {tabStatus && !isRenaming && !isMissingFileMutation && (
+            <span
+              className="shrink-0 text-[10px] leading-none font-semibold tracking-wide"
+              style={tabStatusStyle}
+            >
+              {STATUS_LABELS[tabStatus]}
+            </span>
+          )}
+        </span>
+      )}
+      {iconOnly ? (
+        // Collapsed, one dot carries git status, external mutation and unsaved edits; the title spells them out.
+        collapsed.stateLabel !== null && (
+          <span
+            data-collapsed-tab-state=""
+            className="size-1.5 shrink-0 rounded-full bg-foreground/60"
+            style={collapsed.dotColor ? { backgroundColor: collapsed.dotColor } : undefined}
           />
-        ) : (
-          <span
-            className={`${TAB_LABEL_WIDTH_CLASSES}${isPreviewTab ? ' italic' : ''}${isMissingFileMutation ? ' line-through' : ''}`}
-            style={tabStatusStyle}
-            onDoubleClick={(e) => {
-              if (isPreviewTab && onMakePermanent) {
-                e.stopPropagation()
-                onMakePermanent()
-                return
-              }
-              // Preview double-click promotes the tab; rename filename text only after it is permanent.
-              if (!canRename) {
-                return
-              }
-              e.stopPropagation()
-              openRenameInput()
-            }}
-          >
-            {getEditorDisplayLabel(file, undefined, t)}
-            {placedElsewhere && repo ? ` · ${repo.displayName}` : ''}
-          </span>
-        )}
-        {isMissingFileMutation && !isRenaming && (
-          <span className="shrink-0 text-[10px] leading-none font-semibold tracking-wide text-muted-foreground">
-            {file.externalMutation}
-          </span>
-        )}
-        {tabStatus && !isRenaming && !isMissingFileMutation && (
-          <span
-            className="shrink-0 text-[10px] leading-none font-semibold tracking-wide"
-            style={tabStatusStyle}
-          >
-            {STATUS_LABELS[tabStatus]}
-          </span>
-        )}
-      </span>
-      <EditorFileTabStatusSlot
-        isDirty={file.isDirty}
-        isPinned={isPinned}
-        showsSelectionChrome={isActive}
-        onClose={onClose}
-      />
+        )
+      ) : (
+        <EditorFileTabStatusSlot
+          isDirty={file.isDirty}
+          isPinned={isPinned}
+          showsSelectionChrome={isActive}
+          onClose={onClose}
+        />
+      )}
     </div>
   )
 
@@ -337,7 +361,8 @@ export default function EditorFileTab({
             tabRoot
           ) : (
             <TabHoverCard
-              title={`${getEditorDisplayLabel(file, undefined, t)}${placedElsewhere && repo ? ` · ${repo.displayName}` : ''}`}
+              title={iconOnly ? collapsed.title : tabTitle}
+              showWhenUnclipped={iconOnly}
               programName={customEditor?.title ?? t('tabHoverCard.editor', 'Editor')}
               icon={
                 <EditorFileTabIcon
