@@ -7,7 +7,7 @@ import {
 } from '../discovery/wsl-background-distro-gate'
 import { wslMappedDriveDistroForPath } from './wsl-mapped-drive-last-known-read'
 import {
-  recheckWslMappedDriveNowFromGate,
+  confirmWslMappedDriveLetterFromGate,
   reverifyWslMappedDriveFromGate
 } from './wsl-mapped-drive-gate-checks'
 import { holdWslDistroStopped, isWslDistroStoppedHeld } from './wsl-stopped-distro-hold'
@@ -63,9 +63,11 @@ export async function blockedWslDistroForPath(
   let pathDistro = uncDistro ?? wslMappedDriveDistroForPath(path)
   let blocked = await blockedDistro(pathDistro, leaseMs, fresh)
   if (pathDistro && !uncDistro) {
-    // Refusing on a saved drive answer, confirm the drive still maps there; allowing on one, confirm
-    // it was not remapped to a stopped distro since. Neither opens the drive.
-    await (blocked ? reverifyWslMappedDriveFromGate(path) : recheckWslMappedDriveNowFromGate(path))
+    // Refusing on a saved drive answer (after the hold check), confirm the drive still maps there;
+    // allowing on one, confirm it was not remapped to a stopped distro since. Neither opens the drive.
+    await (blocked
+      ? reverifyWslMappedDriveFromGate(path)
+      : confirmWslMappedDriveLetterFromGate(path))
     const current = wslMappedDriveDistroForPath(path)
     if (blocked || current !== pathDistro) {
       pathDistro = current

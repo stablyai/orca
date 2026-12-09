@@ -3,24 +3,16 @@
  * registry and the connection list, never the share, so a stopped distro stays stopped.
  */
 import { getCachedWslDistros } from '../discovery/distro-catalog'
-import { wasWslDistroLastSeenRunningSettled } from '../discovery/wsl-background-distro-gate'
 import {
   peekWslInstallation,
   readWslInstallation,
   wslServiceRegistryReadable
 } from '../discovery/wsl-installation'
 import { classifyDriveLetters, driveLetterClassifiedAt } from './drive-letter-kinds'
-import {
-  isWslMappedDriveLastKnownInWsl,
-  wslMappedDriveLastKnownShare
-} from './wsl-mapped-drive-last-known'
+import { wslMappedDriveLastKnownShare } from './wsl-mapped-drive-last-known'
 
 // A drive remapped after this long is noticed by the next gate that reads a path on it.
 const REVERIFY_MAX_AGE_MS = 5 * 60_000
-// A letter saved as a distro share is rechecked sooner while some distro may be stopped: the saved
-// one runs, so nothing refuses, and a remap to a stopped distro would boot it on every read. One
-// classifier run a minute per letter at most, and only while gates keep reading it.
-export const WSL_LETTER_RECHECK_MAX_AGE_MS = 60_000
 const DRIVE_PATH = /^([A-Za-z]):(?:[\\/]|$)/
 const rechecking = new Set<string>()
 let dueLetters: string[] = []
@@ -30,11 +22,8 @@ function noWslDistros(installation = peekWslInstallation()): boolean {
   return installation === 'absent' || getCachedWslDistros()?.length === 0
 }
 
-function classifyLetters(
-  letters: readonly string[],
-  maxAgeMs: number = REVERIFY_MAX_AGE_MS
-): Promise<void> {
-  return classifyDriveLetters(letters, undefined, maxAgeMs).then(
+function classifyLetters(letters: readonly string[]): Promise<void> {
+  return classifyDriveLetters(letters, undefined, REVERIFY_MAX_AGE_MS).then(
     () => undefined,
     () => undefined
   )
@@ -55,71 +44,21 @@ export async function reverifyWslMappedDrive(path: string): Promise<void> {
 }
 
 /**
- * Whether every distro was seen running in a list probed within the last minute (no new wsl.exe):
- * then a drive remapped to any of them boots nothing, so its letter keeps the slower recheck.
- */
-function everyWslDistroSeenRunning(): boolean {
-  const distros = getCachedWslDistros()
-  return (
-    distros !== null &&
-    distros.every((distro) =>
-      wasWslDistroLastSeenRunningSettled(distro, { maxAgeMs: WSL_LETTER_RECHECK_MAX_AGE_MS })
-    )
-  )
-}
-
-/**
- * How old `letter`'s classification may get before a gate rechecks it. A letter saved as a distro
- * share: a minute while some distro may be stopped (a remap to it is otherwise never noticed while
- * the saved distro runs), never while every distro runs, since a remap then boots nothing (a remap
- * to a local folder waits for a relaunch or a user act). Every other letter: the max age.
- */
-function recheckMaxAgeMs(letter: string): number {
-  if (!isWslMappedDriveLastKnownInWsl(letter)) {
-    return REVERIFY_MAX_AGE_MS
-  }
-  return everyWslDistroSeenRunning() ? Number.POSITIVE_INFINITY : WSL_LETTER_RECHECK_MAX_AGE_MS
-}
-
-/**
- * A gate about to allow a read on a drive saved as a distro share. While some distro may be
- * stopped, re-reads the letter's mapping first when it is over a minute old, so a remap to a
- * stopped distro is refused on this read; otherwise a remap boots nothing, so it only schedules
- * the background recheck. Joins a classifier run in flight; never reads the drive.
- */
-export async function recheckWslMappedDriveNow(path: string): Promise<void> {
-  const letter = process.platform === 'win32' ? letterOf(path) : null
-  if (!letter || noWslDistros()) {
-    return
-  }
-  if (recheckMaxAgeMs(letter) !== WSL_LETTER_RECHECK_MAX_AGE_MS) {
-    recheckWslMappedDriveInBackground(path)
-    return
-  }
-  await classifyDriveLetters([letter], undefined, WSL_LETTER_RECHECK_MAX_AGE_MS).catch(() => [])
-}
-
-/**
- * A gate read a path on a drive letter: recheck it in the background past recheckMaxAgeMs, so a
- * remap is gated without a relaunch. Never reads the drive; letters due in the same turn share
- * one run.
+ * A gate read a path on a drive saved as outside WSL (or never classified): recheck it in the
+ * background past the max age, so a drive remapped into WSL is gated without a relaunch. Letters
+ * due in the same turn share one classifier run.
  */
 export function recheckWslMappedDriveInBackground(
   path: string,
   now: number = Date.now(),
-  // Each due letter already passed its own age (a minute or more), so the shortest keeps them all
-  // due; one classified by another run since then is skipped by the classifier.
-  reverify: (letters: readonly string[]) => Promise<void> = (letters) =>
-    classifyLetters(letters, WSL_LETTER_RECHECK_MAX_AGE_MS)
+  reverify: (letters: readonly string[]) => Promise<void> = classifyLetters
 ): void {
   const letter = process.platform === 'win32' ? letterOf(path) : null
   const at = letter ? driveLetterClassifiedAt(letter) : undefined
-  const maxAgeMs = letter ? recheckMaxAgeMs(letter) : 0
   if (
     !letter ||
-    maxAgeMs === Number.POSITIVE_INFINITY ||
     rechecking.has(letter) ||
-    (at !== undefined && now - at < maxAgeMs) ||
+    (at !== undefined && now - at < REVERIFY_MAX_AGE_MS) ||
     noWslDistros()
   ) {
     return

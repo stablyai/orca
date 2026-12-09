@@ -58,12 +58,12 @@ export function wslDistroForPath(path: string, wslDistro?: string | null): strin
   if (process.platform !== 'win32') {
     return null
   }
-  const uncDistro = parseWslUncPath(path)?.distro
-  if (!uncDistro) {
-    // A drive may have been remapped since its saved answer: into WSL, out of it, or to another distro.
+  const pathDistro = parseWslUncPath(path)?.distro ?? wslMappedDriveDistroForPath(path)
+  if (!pathDistro) {
+    // A drive saved as outside WSL (or unknown) may have been remapped into it since.
     recheckWslMappedDriveFromGate(path)
   }
-  return uncDistro ?? wslMappedDriveDistroForPath(path) ?? wslDistro ?? null
+  return pathDistro ?? wslDistro ?? null
 }
 
 /**

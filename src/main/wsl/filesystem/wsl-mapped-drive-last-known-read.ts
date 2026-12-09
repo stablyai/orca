@@ -3,7 +3,7 @@
  * worker threads) carries no lookup or persistence code. Writers live in wsl-mapped-drive-last-known.
  */
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
-import { recheckWslMappedDriveFromGate } from './wsl-mapped-drive-gate-checks'
+import { recheckWslMappedDriveLetterFromGate } from './wsl-mapped-drive-gate-checks'
 
 /** `read`: Windows answered; `failed`: the lookup errored. Absent on answers saved before either. */
 export type WslMappedDriveLookup = 'read' | 'failed'
@@ -80,6 +80,6 @@ export function isWslBackedPath(path: string): boolean {
   if (wslMappedDriveDistroForPath(path) === null) {
     return false
   }
-  recheckWslMappedDriveFromGate(path)
+  recheckWslMappedDriveLetterFromGate(path)
   return true
 }

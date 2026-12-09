@@ -6,7 +6,8 @@
  */
 export type WslMappedDriveChecks = {
   recheckInBackground: (path: string) => void
-  recheckNow: (path: string) => Promise<void>
+  confirmWslLetter: (path: string) => Promise<void>
+  recheckWslLetterInBackground: (path: string) => void
   reverify: (path: string) => Promise<void>
   refreshForUserAct: (path: string) => Promise<void>
 }
@@ -23,8 +24,13 @@ export function recheckWslMappedDriveFromGate(path: string): void {
 }
 
 /** Before allowing a read on a drive saved in WSL: re-reads its mapping when due; never reads the drive. */
-export async function recheckWslMappedDriveNowFromGate(path: string): Promise<void> {
-  await installed?.recheckNow(path)
+export async function confirmWslMappedDriveLetterFromGate(path: string): Promise<void> {
+  await installed?.confirmWslLetter(path)
+}
+
+/** A synchronous reader of a drive saved in WSL: the same check, in the background. */
+export function recheckWslMappedDriveLetterFromGate(path: string): void {
+  installed?.recheckWslLetterInBackground(path)
 }
 
 /** Re-reads where `path`'s drive maps when its answer is old; never reads the drive. */
