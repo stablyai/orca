@@ -65,7 +65,7 @@ pub fn read_pr_watch(conn: &Connection, operation: &Value) -> Result<Value, Read
             let chat_id = req_str(operation, "chatId")?;
             let row = conn
                 .query_row(
-                    "SELECT e.id, e.pr_key, e.head_sha, e.occurrence, e.verdict \
+                    "SELECT e.id, e.pr_key, e.head_sha, e.occurrence, e.verdict, e.completed_at \
                      FROM pr_event_deliveries d \
                      JOIN pr_check_events e ON e.id = d.event_id \
                      WHERE d.chat_id = ? AND d.state = 'pending' ORDER BY e.id LIMIT 1",
@@ -197,6 +197,9 @@ fn oldest_delivery_from_row(row: &Row<'_>) -> rusqlite::Result<Option<Value>> {
     let Some(verdict) = text_col(row, "verdict")? else {
         return Ok(None);
     };
+    let Some(completed_at) = number_col(row, "completed_at")? else {
+        return Ok(None);
+    };
     if verdict != "failure" && verdict != "success" {
         return Ok(None);
     }
@@ -206,5 +209,6 @@ fn oldest_delivery_from_row(row: &Row<'_>) -> rusqlite::Result<Option<Value>> {
         "headSha": head_sha,
         "occurrence": occurrence,
         "verdict": verdict,
+        "completedAt": completed_at,
     })))
 }

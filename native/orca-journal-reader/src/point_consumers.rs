@@ -824,39 +824,132 @@ fn read_latest_task_list(
     epoch: &str,
 ) -> Result<Value, ReadError> {
     let mut stmt = conn.prepare_cached(
-        "SELECT payload_json, turn_item_id FROM journal_items
+        "SELECT payload_json, turn_item_id, sequence, sequence_index, ordinal FROM journal_items
          WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='tool-call'
          ORDER BY sequence DESC, sequence_index DESC, ordinal DESC LIMIT 300",
     )?;
-    let mut rows = stmt.query(params![session, epoch])?;
-    let mut expected_turn: Option<Option<String>> = None;
-    while let Some(r) = rows.next()? {
-        let pj = r.get::<_, String>(0)?;
-        let tid = r.get::<_, Option<String>>(1)?;
-        match &expected_turn {
-            None => expected_turn = Some(tid.clone()),
-            Some(first) if *first != tid => {
-                return Ok(json!({ "kind": "latest-task-list", "list": Value::Null }))
-            }
-            _ => {}
-        }
-        let item = decode_hydrated_item(conn, session, epoch, &pj)?;
+    let rows = stmt
+        .query_map(params![session, epoch], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, Option<String>>(1)?,
+                (r.get(2)?, r.get(3)?, r.get(4)?),
+            ))
+        })?
+        .collect::<rusqlite::Result<Vec<(String, Option<String>, RowPos)>>>()?;
+    let turn = rows.first().and_then(|row| row.1.clone());
+    let turn_rows = rows.iter().take_while(|row| row.1 == turn).count();
+    let mut removed: Option<HashMap<String, RowPos>> = None;
+    let mut saw_removed = false;
+    for (payload, _, position) in &rows[..turn_rows] {
+        let item = decode_hydrated_item(conn, session, epoch, payload)?;
         let body = &item["body"];
-        if body["kind"].as_str() == Some("tool-call") {
-            if let Some(list) =
-                normalize_task_list(body["name"].as_str().unwrap_or(""), &body["input"])
-            {
-                return Ok(json!({ "kind": "latest-task-list", "list": list }));
+        if body["kind"] != "tool-call" || body["state"] == "failed" {
+            continue;
+        }
+        let Some(list) = normalize_task_list(body["name"].as_str().unwrap_or(""), &body["input"])
+        else {
+            continue;
+        };
+        if body["state"] == "running" && list["tasks"].as_array().is_some_and(Vec::is_empty) {
+            continue;
+        }
+        if let Some(plan_id) = list["planId"].as_str() {
+            if removed.is_none() {
+                // `last` matches the TS findLast: the oldest scanned row of this turn.
+                let oldest = rows.iter().rfind(|row| row.1 == turn);
+                let min_sequence = oldest.map_or(position.0, |row| row.2 .0);
+                removed = Some(read_removed_plans(conn, session, epoch, min_sequence)?);
             }
+            let cleared = removed.as_ref().and_then(|plans| plans.get(plan_id));
+            if cleared.is_some_and(|at| at > position) {
+                saw_removed = true;
+                continue;
+            }
+        }
+        return Ok(json!({ "kind": "latest-task-list", "list": list }));
+    }
+    let list = if saw_removed {
+        json!({ "tasks": [] })
+    } else {
+        Value::Null
+    };
+    Ok(json!({ "kind": "latest-task-list", "list": list }))
+}
+
+type RowPos = (i64, i64, i64);
+
+fn read_removed_plans(
+    conn: &Connection,
+    session: &str,
+    epoch: &str,
+    min_sequence: i64,
+) -> Result<HashMap<String, RowPos>, ReadError> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT payload_json, sequence, sequence_index, ordinal FROM journal_items
+         WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND sequence>=?
+           AND json_valid(payload_json)
+           AND json_extract(payload_json,'$.body.providerFrame.provider')='antigravity'
+           AND json_extract(payload_json,'$.body.providerFrame.kind') IN ('plan','plan_update','plan_removed')
+         ORDER BY sequence DESC, sequence_index DESC, ordinal DESC",
+    )?;
+    let mut rows = stmt.query(params![session, epoch, min_sequence])?;
+    let mut newest = HashMap::new();
+    while let Some(r) = rows.next()? {
+        let item = decode_hydrated_item(conn, session, epoch, &r.get::<_, String>(0)?)?;
+        let body = &item["body"];
+        if body["kind"] != "status" {
+            continue;
+        }
+        if let Some(plan_id) = removed_plan_id(&body["providerFrame"]) {
+            let position = (r.get(1)?, r.get(2)?, r.get(3)?);
+            newest.entry(plan_id).or_insert(position);
         }
     }
-    Ok(json!({ "kind": "latest-task-list", "list": Value::Null }))
+    Ok(newest)
+}
+
+/// The plan an Antigravity frame clears, matching `readAntigravityPlanFrame`'s `removed` kind.
+fn removed_plan_id(frame: &Value) -> Option<String> {
+    if frame["payload"]["truncated"].as_bool() != Some(false) {
+        return None;
+    }
+    let payload: Value = serde_json::from_str(frame["payload"]["head"].as_str()?).ok()?;
+    let named = |id: &Value| {
+        let id = id.as_str()?.trim();
+        (!id.is_empty()).then(|| format!("acp-plan:{id}"))
+    };
+    let no_steps = |entries: &Value| {
+        entries.as_array().map(|list| {
+            !list.iter().any(|entry| {
+                entry["content"]
+                    .as_str()
+                    .is_some_and(|text| !text.trim().is_empty())
+            })
+        })
+    };
+    match frame["kind"].as_str()? {
+        "plan_removed" => named(&payload["planId"]),
+        "plan" => no_steps(&payload["entries"])?.then(|| "acp-plan-default".to_owned()),
+        "plan_update" => {
+            let plan = &payload["plan"];
+            let plan_id = named(&plan["planId"])?;
+            let cleared = match plan["type"].as_str()? {
+                "markdown" | "file" => true,
+                "items" => no_steps(&plan["entries"])?,
+                _ => false,
+            };
+            cleared.then_some(plan_id)
+        }
+        _ => None,
+    }
 }
 
 fn normalize_task_list(name: &str, input: &Value) -> Option<Value> {
-    let tool = match name.trim().to_ascii_lowercase().as_str() {
-        "todowrite" => "todowrite",
-        "update_plan" => "update_plan",
+    let (tool, entries_key, label) = match name.trim().to_ascii_lowercase().as_str() {
+        "todowrite" => ("todowrite", "todos", "content"),
+        "update_plan" => ("update_plan", "plan", "step"),
+        "update_steps" => ("update_plan", "steps", "title"),
         _ => return None,
     };
     let parsed;
@@ -866,43 +959,44 @@ fn normalize_task_list(name: &str, input: &Value) -> Option<Value> {
     } else {
         input
     };
-    let entries = val
-        .get(if tool == "todowrite" { "todos" } else { "plan" })
-        .and_then(Value::as_array)?;
+    let steps = entries_key == "steps";
+    let mut raw = val.get(entries_key)?;
+    let parsed_steps;
+    if let Some(text) = raw.as_str().filter(|_| steps) {
+        parsed_steps = serde_json::from_str::<Value>(text).ok()?;
+        raw = &parsed_steps;
+    }
+    let entries = raw.as_array()?;
+    let trimmed = |value: Option<&Value>| {
+        value
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+    };
     let mut tasks = Vec::new();
     for entry in entries {
         let Some(obj) = entry.as_object() else {
             continue;
         };
-        let raw_content = obj
-            .get(if tool == "todowrite" {
-                "content"
-            } else {
-                "step"
-            })
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty());
-        let Some(content) = raw_content else {
+        let Some(content) = trimmed(obj.get(label)) else {
             continue;
         };
         let status = match obj.get("status").and_then(Value::as_str) {
             Some("in_progress") => "in_progress",
             Some("inProgress") if tool == "update_plan" => "in_progress",
             Some("completed") => "completed",
+            Some("done") if steps => "completed",
+            Some("skipped") if steps => "skipped",
+            Some("failed") if steps => "failed",
             _ => "pending",
         };
         let mut t = Map::new();
-        t.insert("content".to_owned(), Value::String(content.to_owned()));
+        t.insert("content".to_owned(), Value::String(content));
         t.insert("status".to_owned(), Value::String(status.to_owned()));
         if tool == "todowrite" {
-            if let Some(af) = obj
-                .get("activeForm")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-            {
-                t.insert("activeForm".to_owned(), Value::String(af.to_owned()));
+            if let Some(active) = trimmed(obj.get("activeForm")) {
+                t.insert("activeForm".to_owned(), Value::String(active));
             }
         }
         tasks.push(Value::Object(t));
@@ -913,13 +1007,13 @@ fn normalize_task_list(name: &str, input: &Value) -> Option<Value> {
     let mut out = Map::new();
     out.insert("tasks".to_owned(), Value::Array(tasks));
     if tool == "update_plan" {
-        if let Some(exp) = val
-            .get("explanation")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            out.insert("explanation".to_owned(), Value::String(exp.to_owned()));
+        if let Some(explanation) = trimmed(val.get("explanation")) {
+            out.insert("explanation".to_owned(), Value::String(explanation));
+        }
+    }
+    if steps {
+        if let Some(plan_id) = trimmed(val.get("planId")) {
+            out.insert("planId".to_owned(), Value::String(plan_id));
         }
     }
     Some(Value::Object(out))

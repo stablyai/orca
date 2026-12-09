@@ -666,23 +666,38 @@ pub fn read_claude_snapshot(
         .query_map(params![session, epoch], |row| row.get::<_, String>(0))?
         .collect::<rusqlite::Result<_>>()?;
 
-    let background_subagents: Vec<String> = conn
-        .prepare_cached(
-            "SELECT DISTINCT json_extract(block.value,'$.id') AS subagent_id
+    let mut background_subagents = Vec::new();
+    let mut seen_backgrounds = HashSet::new();
+    let mut launch_turns = indexmap::IndexMap::new();
+    {
+        let mut stmt = conn.prepare_cached(
+            "SELECT json_extract(block.value,'$.id'), json_extract(block.value,'$.background'),
+                    json_extract(block.value,'$.run'), item.turn_item_id
              FROM (SELECT DISTINCT item_id FROM journal_item_subagent_names
                WHERE session_id=? AND epoch=?) named
              JOIN journal_items item ON item.session_id=? AND item.epoch=? AND item.item_id=named.item_id,
                json_each(item.payload_json,'$.body.blocks') block
              WHERE item.hidden=0 AND json_extract(block.value,'$.type')='subagent'
-               AND json_extract(block.value,'$.background')=1
                AND EXISTS (SELECT 1 FROM journal_item_subagent_names name
                  WHERE name.session_id=item.session_id AND name.epoch=item.epoch
                    AND name.item_id=item.item_id AND name.subagent_id=json_extract(block.value,'$.id'))",
-        )?
-        .query_map(params![session, epoch, session, epoch], |row| {
-            row.get::<_, String>(0)
-        })?
-        .collect::<rusqlite::Result<_>>()?;
+        )?;
+        let mut rows = stmt.query(params![session, epoch, session, epoch])?;
+        while let Some(row) = rows.next()? {
+            let id = row.get::<_, String>(0)?;
+            if row.get::<_, Option<i64>>(1)? == Some(1) && seen_backgrounds.insert(id.clone()) {
+                background_subagents.push(id.clone());
+            }
+            if let Some(turn) = row.get::<_, Option<String>>(3)? {
+                if !id.is_empty() {
+                    launch_turns.insert(id, turn.clone());
+                }
+                if let Some(run) = row.get::<_, Option<String>>(2)?.filter(|id| !id.is_empty()) {
+                    launch_turns.insert(run, turn);
+                }
+            }
+        }
+    }
 
     let mut parents_order: Vec<String> = Vec::new();
     let mut parents: HashMap<String, Vec<(Option<String>, Value)>> = HashMap::new();
@@ -732,7 +747,7 @@ pub fn read_claude_snapshot(
         let mut stmt = conn.prepare_cached(
             "SELECT item.item_id, item.placement_json,
                json_extract(block.value,'$.taskId') AS task_id,
-               json_extract(block.value,'$.parentToolUseId') AS tool_use_id
+               json_extract(block.value,'$.parentToolUseId') AS tool_use_id, item.turn_item_id
              FROM journal_items item, json_each(item.payload_json,'$.body.blocks') block
              WHERE item.session_id=? AND item.epoch=? AND item.hidden=0
                AND item.item_id>=? AND item.item_id<? AND item.kind='message'
@@ -750,7 +765,41 @@ pub fn read_claude_snapshot(
                 bg_order.push(task_id.clone());
                 BackgroundTaskEntry::default()
             });
+            if let Some(turn) = row.get::<_, Option<String>>(4)? {
+                if !is_orca_worker_launch(conn, session, epoch, &turn, tool_use_id.as_deref())? {
+                    for key in std::iter::once(&task_id).chain(tool_use_id.iter()) {
+                        if !key.is_empty() {
+                            launch_turns.insert(key.clone(), turn.clone());
+                        }
+                    }
+                }
+            }
             index_bg_task(entry, &item_id, &task_id, tool_use_id, linkage);
+        }
+    }
+
+    let mut launch_origins = Vec::with_capacity(launch_turns.len());
+    if !launch_turns.is_empty() {
+        let mut read_origin = conn.prepare_cached(
+            "SELECT json_extract(payload_json,'$.body.originTurnItemId') FROM journal_items
+             WHERE session_id=? AND epoch=? AND item_id=? AND hidden=0",
+        )?;
+        let mut roots = HashMap::new();
+        for (key, turn) in launch_turns {
+            let root = if let Some(root) = roots.get(&turn) {
+                root
+            } else {
+                let origin = read_origin
+                    .query_row(params![session, epoch, &turn], |row| {
+                        row.get::<_, Option<String>>(0)
+                    })
+                    .optional()?
+                    .flatten()
+                    .filter(|origin| !origin.is_empty())
+                    .unwrap_or_else(|| turn.clone());
+                roots.entry(turn).or_insert(origin)
+            };
+            launch_origins.push((key, root.clone()));
         }
     }
 
@@ -780,11 +829,88 @@ pub fn read_claude_snapshot(
             "attemptByAgent": attempt_by_agent,
             "subagents": subagents,
             "backgroundSubagents": background_subagents,
+            "launchOriginByKey": launch_origins,
             "parents": parents_json,
             "backgrounds": backgrounds_json,
             "threadGoal": thread_goal,
         }
     }))
+}
+
+fn is_orca_worker_launch(
+    conn: &Connection,
+    session: &str,
+    epoch: &str,
+    turn: &str,
+    tool_use: Option<&str>,
+) -> Result<bool, ReadError> {
+    let (
+        Some(tool_use),
+        Some(ParsedItemKey::Legacy {
+            agent, session_id, ..
+        }),
+    ) = (tool_use.filter(|id| !id.is_empty()), parse_item_key(turn))
+    else {
+        return Ok(false);
+    };
+    if agent != "claude" {
+        return Ok(false);
+    }
+    let key = submission_key(&format!("claude-tool:{session_id}:{tool_use}"));
+    let tool = conn.prepare_cached(
+        "SELECT json_extract(payload_json,'$.body.name'), json_extract(payload_json,'$.body.input')
+         FROM journal_items WHERE session_id=? AND epoch=? AND item_id=? AND hidden=0",
+    )?.query_row(params![session, epoch, key], |row| {
+        Ok((row.get::<_, Option<String>>(0)?, row.get_ref(1)?.as_str().ok().map(str::to_owned)))
+    }).optional()?;
+    let Some((Some(name), Some(input))) = tool else {
+        return Ok(false);
+    };
+    if !name.eq_ignore_ascii_case("bash") {
+        return Ok(false);
+    }
+    static TOKEN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r#"&&|\|\||[;\n|]|(?:"(?:\\.|[^"\\])*"|'[^']*'|[^\s"'&|;\n])+"#).unwrap()
+    });
+    static ASSIGNMENT: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| regex::Regex::new(r"^[A-Za-z_](?-u:\w)*=").unwrap());
+    static ORCA: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(
+            r"(?i)^(?:orca(?:-[a-z0-9-]+)?(?:\.(?:cmd|exe))?|\$\{?ORCA_CLI_COMMAND\}?)$",
+        )
+        .unwrap()
+    });
+    let input = serde_json::from_str::<Value>(&input).unwrap_or(Value::Null);
+    let Some(command) = input["command"].as_str() else {
+        return Ok(false);
+    };
+    let separator = |part| matches!(part, "&&" | "||" | ";" | "\n" | "|");
+    let mut parts = TOKEN
+        .find_iter(command)
+        .map(|token| token.as_str())
+        .peekable();
+    while let Some(part) = parts.next() {
+        if separator(part) || ASSIGNMENT.is_match(part) {
+            continue;
+        }
+        let basename = part.strip_prefix(['\'', '"']).unwrap_or(part);
+        let basename = basename
+            .strip_suffix(['\'', '"'])
+            .unwrap_or(basename)
+            .rsplit(['\\', '/'])
+            .next()
+            .unwrap_or_default();
+        if (part == r#""${ORCA_CLI_COMMAND:-orca}""# || ORCA.is_match(basename))
+            && parts.peek() == Some(&"orchestration")
+        {
+            parts.next();
+            if parts.peek() == Some(&"worker-start") {
+                return Ok(true);
+            }
+        }
+        while parts.next_if(|part| !separator(part)).is_some() {}
+    }
+    Ok(false)
 }
 
 #[derive(Default)]

@@ -2186,7 +2186,13 @@ fn read_observer(
     });
     let ind_input = json!({ "start": start, "floor": floor, "stop": authority["stop"] });
     let indicators = read_status_indicators(&mut ctx, &ind_input, Some(&work), first_input_key)?;
-    let usage_limit_cut = read_usage_limit_cut(&mut ctx, 0)?;
+    let latest = latest_cut_turn(&mut ctx, 0, None)?;
+    let usage_limit_cut = usage_limit_cut_for_latest(&mut ctx, &latest, 0)?;
+    let signed_out = if usage_limit_cut.is_null() {
+        read_signed_out_continue(&mut ctx, latest)?
+    } else {
+        Value::Null
+    };
     let work_state = read_work_state(&mut ctx, &work, authority)?;
     Ok(json!({
         "kind": "observer",
@@ -2198,6 +2204,7 @@ fn read_observer(
             "state": state,
             "indicators": indicators,
             "usageLimitCut": usage_limit_cut,
+            "signedOutContinue": signed_out,
             "work": work_state,
         }
     }))
@@ -3985,6 +3992,14 @@ fn find_newest_open_async_q(seq: &[(Value, Option<Value>)]) -> Option<Value> {
 
 fn read_usage_limit_cut(ctx: &mut StatusContext<'_>, floor: i64) -> Result<Value, ReadError> {
     let latest = latest_cut_turn(ctx, floor, None)?;
+    usage_limit_cut_for_latest(ctx, &latest, floor)
+}
+
+fn usage_limit_cut_for_latest(
+    ctx: &mut StatusContext<'_>,
+    latest: &CutScan,
+    floor: i64,
+) -> Result<Value, ReadError> {
     let CutScan::Found {
         item,
         pos,
@@ -3994,7 +4009,7 @@ fn read_usage_limit_cut(ctx: &mut StatusContext<'_>, floor: i64) -> Result<Value
     else {
         return Ok(Value::Null);
     };
-    Ok(usage_limit_cut_for_turn(ctx, &item, pos, &lifecycle, verdict.as_deref(), floor, None)?.1)
+    Ok(usage_limit_cut_for_turn(ctx, item, *pos, lifecycle, verdict.as_deref(), floor, None)?.1)
 }
 
 fn read_usage_limit_cut_bounded(
@@ -4021,11 +4036,15 @@ fn read_usage_limit_cut_bounded(
             budget,
         ),
         CutScan::Bounded => Ok((true, Value::Null)),
-        CutScan::None => Ok((false, Value::Null)),
+        CutScan::None | CutScan::User { .. } => Ok((false, Value::Null)),
     }
 }
 
 enum CutScan {
+    User {
+        item: Value,
+        pos: Pos,
+    },
     Found {
         item: Value,
         pos: Pos,
@@ -4074,46 +4093,58 @@ fn latest_cut_turn(
     if has_pending {
         return Ok(CutScan::None);
     }
+    scan_cut_boundary(ctx, floor, None, None, budget.take())
+}
+
+fn scan_cut_boundary(
+    ctx: &mut StatusContext<'_>,
+    floor: i64,
+    before: Option<Pos>,
+    opener: Option<(&str, &str)>,
+    mut budget: Option<&mut usize>,
+) -> Result<CutScan, ReadError> {
     let max_rows = budget.as_ref().map(|b| **b);
     let idx = if index_exists(ctx.conn, "journal_items_root_turn_position")? {
         "INDEXED BY journal_items_root_turn_position"
     } else {
         "INDEXED BY journal_items_status_turn"
     };
-    let turns = if floor > 0 {
-        ctx.select_items(
-            false,
-            &["turn_id IS NOT NULL", "root=1", "sequence>?"],
-            &[floor.into()],
-            idx,
-            false,
-            false,
-            max_rows,
-        )?
-    } else {
-        ctx.select_items(
-            false,
-            &["turn_id IS NOT NULL", "root=1"],
-            &[],
-            idx,
-            false,
-            false,
-            max_rows,
-        )?
-    };
-    let users = if floor > 0 {
-        ctx.select_items(
-            false,
-            &["prompt=1", "sequence>?"],
-            &[floor.into()],
-            "",
-            false,
-            false,
-            max_rows,
-        )?
-    } else {
-        ctx.select_items(false, &["prompt=1"], &[], "", false, false, max_rows)?
-    };
+    let mut turn_predicates = vec!["turn_id IS NOT NULL", "root=1"];
+    let mut user_predicates = vec!["prompt=1"];
+    let mut arguments: Vec<rusqlite::types::Value> = Vec::new();
+    if floor > 0 {
+        turn_predicates.push("sequence>?");
+        user_predicates.push("sequence>?");
+        arguments.push(floor.into());
+    }
+    if let Some(before) = before {
+        let range = "(sequence,sequence_index,ordinal)<(?,?,?)";
+        turn_predicates.push(range);
+        user_predicates.push(range);
+        arguments.extend([
+            before.sequence.into(),
+            before.sequence_index.into(),
+            before.ordinal.into(),
+        ]);
+    }
+    let turns = ctx.select_items(
+        false,
+        &turn_predicates,
+        &arguments,
+        idx,
+        false,
+        false,
+        max_rows,
+    )?;
+    let users = ctx.select_items(
+        false,
+        &user_predicates,
+        &arguments,
+        "",
+        false,
+        false,
+        max_rows,
+    )?;
     let mut ti = turns.into_iter();
     let mut ui = users.into_iter();
     let pull = |it: &mut std::vec::IntoIter<(Value, Pos)>,
@@ -4159,10 +4190,16 @@ fn latest_cut_turn(
         let is_user = cand_it["body"]["kind"].as_str() == Some("message")
             && cand_it["body"]["role"].as_str() == Some("user");
         let turn_opt = read_turn(&cand_it["body"]);
-        let skip = non_req || returned_to_card || (!is_user && turn_opt.is_none());
+        let skip = non_req
+            || returned_to_card
+            || opener.is_some_and(|(a, b)| cand_it["itemId"] == a || cand_it["itemId"] == b)
+            || (!is_user && turn_opt.is_none());
         if !skip {
             if is_user {
-                return Ok(CutScan::None);
+                return Ok(CutScan::User {
+                    item: cand_it,
+                    pos: cand_pos,
+                });
             }
             let lc = turn_opt.unwrap().clone();
             let verdict = turn_verdict(lc["state"].as_str().unwrap_or(""), turn_outcome(&lc))
@@ -4191,6 +4228,180 @@ fn latest_cut_turn(
         }
     }
     Ok(CutScan::None)
+}
+
+struct SignedOutOpener {
+    input: Value,
+    tag: String,
+    opener_id: String,
+    submission: String,
+    at: i64,
+    fence: Option<i64>,
+}
+
+fn signed_out_opener(
+    ctx: &mut StatusContext<'_>,
+    boundary: &CutScan,
+) -> Result<Option<SignedOutOpener>, ReadError> {
+    let (opener_id, input, at, fence) = match boundary {
+        CutScan::User { item, .. } => {
+            let opener_id = item["itemId"].as_str().unwrap_or_default();
+            let Some(input) = ctx.input_for_item(opener_id)? else {
+                return Ok(None);
+            };
+            if input["dispatchState"] != "rejected"
+                || !read_failure_fact(&input["rejection"])
+                    .is_some_and(|fact| fact["kind"] == "notSignedIn")
+            {
+                return Ok(None);
+            }
+            let at = input["resolvedAt"]
+                .as_i64()
+                .or_else(|| input["submittedAt"].as_i64());
+            let fence = input["fence"].as_i64();
+            (opener_id, input, at, fence)
+        }
+        CutScan::Found {
+            item,
+            lifecycle,
+            verdict,
+            ..
+        } if verdict.as_deref() == Some("failure") => {
+            let turn_id = item["itemId"].as_str().unwrap_or_default();
+            let Some(opener_id) = lifecycle["userItemId"].as_str() else {
+                return Ok(None);
+            };
+            let signed_out = ctx
+                .conn
+                .prepare_cached(
+                    "SELECT 1 FROM journal_items INDEXED BY journal_items_stop_turn
+                 WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status'
+                   AND turn_item_id=? AND signed_out=1 LIMIT 1",
+                )?
+                .query_row(params![ctx.session, ctx.epoch, turn_id], |_| Ok(()))
+                .optional()?
+                .is_some();
+            if !signed_out {
+                return Ok(None);
+            }
+            let alias: Option<String> = ctx.conn.prepare_cached(
+                "SELECT item_id FROM journal_item_aliases WHERE session_id=? AND epoch=? AND provider_item_id=?",
+            )?.query_row(params![ctx.session, ctx.epoch, opener_id], |row| row.get(0)).optional()?;
+            let Some(input) = ctx.input_for_item(alias.as_deref().unwrap_or(opener_id))? else {
+                return Ok(None);
+            };
+            let at = item["recoveredAt"]
+                .as_i64()
+                .or_else(|| lifecycle["completedAt"].as_i64())
+                .or_else(|| input["submittedAt"].as_i64());
+            let fence = ctx.item_fence(turn_id)?.or_else(|| input["fence"].as_i64());
+            (opener_id, input, at, fence)
+        }
+        _ => return Ok(None),
+    };
+    let cid = input["clientMessageId"].as_str().unwrap_or_default();
+    let bytes = cid.as_bytes();
+    let Some(at) = at else { return Ok(None) };
+    if input["origin"] != "host"
+        || bytes.len() != 46
+        || bytes[13] != b'-'
+        || !bytes[..13].iter().all(u8::is_ascii_digit)
+        || !bytes[14..]
+            .iter()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    {
+        return Ok(None);
+    }
+    Ok(Some(SignedOutOpener {
+        tag: cid[14..30].to_owned(),
+        submission: submission_key(cid),
+        input,
+        opener_id: opener_id.to_owned(),
+        at,
+        fence,
+    }))
+}
+
+fn read_signed_out_continue(
+    ctx: &mut StatusContext<'_>,
+    latest: CutScan,
+) -> Result<Value, ReadError> {
+    let Some(head) = signed_out_opener(ctx, &latest)? else {
+        return Ok(Value::Null);
+    };
+    let (CutScan::User { pos, .. } | CutScan::Found { pos, .. }) = latest else {
+        return Ok(Value::Null);
+    };
+    let mut before = pos;
+    let mut opener = (head.opener_id.clone(), head.submission.clone());
+    let continuation = &head.input["usageLimitContinuation"];
+    let tag =
+        |id: &str, reset| sha256_hex(json!([id, reset]).to_string().as_bytes())[..16].to_owned();
+    for _ in 0..USAGE_LIMIT_CHAIN_LIMIT {
+        let previous = scan_cut_boundary(ctx, 0, Some(before), Some((&opener.0, &opener.1)), None)?;
+        let previous_pos = match &previous {
+            CutScan::Found {
+                item,
+                pos,
+                lifecycle,
+                ..
+            } => {
+                let id = item["itemId"].as_str().unwrap_or_default();
+                if let Some(limit) = turn_usage_limit(ctx, id, 0, Some((*pos, before)))? {
+                    let reset = limit["resetsAt"].as_i64().or_else(|| {
+                        (continuation["resetFromSwitch"] == true
+                            && continuation["turnItemId"] == id)
+                            .then(|| continuation["resetsAt"].as_i64())
+                            .flatten()
+                    });
+                    if !reset.is_some_and(|reset| tag(id, reset) == head.tag) {
+                        return Ok(Value::Null);
+                    }
+                    let mut result = json!({
+                        "turnItemId": id,
+                        "chain": read_usage_limit_chain(ctx, id, *pos, None)?.1,
+                        "signedOut": {"at": head.at}
+                    });
+                    if let Some(fence) = head.fence {
+                        result["signedOut"]["fence"] = json!(fence);
+                    }
+                    if let Some(fence) = ctx.item_fence(id)? {
+                        result["fence"] = json!(fence);
+                    }
+                    if let Some(reset) = limit["resetsAt"].as_i64() {
+                        result["resetsAt"] = json!(reset);
+                    }
+                    if let Some(end) = item["recoveredAt"]
+                        .as_i64()
+                        .or_else(|| lifecycle["completedAt"].as_i64())
+                    {
+                        result["turnEndedAt"] = json!(end);
+                    }
+                    return Ok(result);
+                }
+                *pos
+            }
+            CutScan::User { pos, .. } => *pos,
+            _ => return Ok(Value::Null),
+        };
+        let Some(prior) = signed_out_opener(ctx, &previous)? else {
+            return Ok(Value::Null);
+        };
+        let prior_continuation = &prior.input["usageLimitContinuation"];
+        let same_switch_cut = continuation["resetFromSwitch"] == true
+            && prior_continuation["resetFromSwitch"] == true
+            && continuation["turnItemId"] == prior_continuation["turnItemId"]
+            && prior_continuation["turnItemId"]
+                .as_str()
+                .zip(prior_continuation["resetsAt"].as_i64())
+                .is_some_and(|(id, reset)| tag(id, reset) == prior.tag);
+        if prior.tag != head.tag && !same_switch_cut {
+            return Ok(Value::Null);
+        }
+        before = previous_pos;
+        opener = (prior.opener_id, prior.submission);
+    }
+    Ok(Value::Null)
 }
 
 fn turn_usage_limit(

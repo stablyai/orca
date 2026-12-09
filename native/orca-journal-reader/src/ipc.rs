@@ -3,6 +3,7 @@ use crate::legacy_import::{compare_legacy_chat, prepare_conversion, ConversionSe
 use crate::legacy_proof::legacy_proof_reply;
 use crate::legacy_restore::source_corruption_or_refusal_tag;
 use crate::legacy_storage::{measure_conversion_storage, open_original, OriginalConnection};
+use crate::reader_timing::{SnapshotTimer, WalGap};
 use crate::{database_read, point_read};
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{json, Value};
@@ -42,6 +43,8 @@ struct LaneState {
     original_path: Option<String>,
     original: Option<OriginalConnection>,
     conversions: HashMap<i64, ConversionSession>,
+    wal_gap: WalGap,
+    timer: SnapshotTimer,
 }
 
 impl From<rusqlite::Error> for ReadError {
@@ -138,6 +141,7 @@ fn serve(
             senders.push(sender);
             let writer = &writer;
             let orig_path = original_path.clone();
+            let wal_gap = WalGap::new(db_path);
             scope.spawn(move || {
                 let mut state = LaneState {
                     conn,
@@ -145,6 +149,8 @@ fn serve(
                     original_path: orig_path,
                     original: None,
                     conversions: HashMap::new(),
+                    wal_gap,
+                    timer: SnapshotTimer::default(),
                 };
                 let mut bytes = Vec::new();
                 let mut shrunk = false;
@@ -157,6 +163,7 @@ fn serve(
                             }
                             if active_generation != requested_generation {
                                 state.conversions.clear();
+                                state.timer = SnapshotTimer::default();
                                 state.original = None;
                                 if let Some(mut fork) = state.fork.take() {
                                     if fork.preparation.close(&state.conn).is_err() {
@@ -242,6 +249,10 @@ fn send_reply(
         return Ok(());
     };
     let operation = &message["operation"];
+    if state.fork.is_none() && operation["kind"] != "conversion-release" {
+        state.wal_gap.wait();
+    }
+    state.timer.start(operation);
     let result = if state.fork.is_none()
         && operation["kind"] == "database"
         && operation["operation"]["kind"] == "records"
@@ -252,6 +263,7 @@ fn send_reply(
                 bytes.clear();
                 serde_json::to_writer(&mut *bytes, &reply)?;
                 drop(reply);
+                state.timer.attach(bytes, false);
                 return write_reply(bytes, writer);
             }
             Err(error) => Err(error.into()),
@@ -290,7 +302,12 @@ fn send_reply(
     bytes.clear();
     serde_json::to_writer(&mut *bytes, &reply)?;
     limit_reply(bytes, id, || reply["type"].as_str().unwrap_or("unknown"))?;
+    let ends_fork = matches!(reply["type"].as_str(), Some("failed" | "released"))
+        || (reply["type"] == "fork-next"
+            && reply["result"]["kind"] == "progress"
+            && reply["result"]["sourceReleased"] == true);
     drop(reply);
+    state.timer.attach(bytes, ends_fork);
     write_reply(bytes, writer)
 }
 

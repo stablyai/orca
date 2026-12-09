@@ -1007,7 +1007,6 @@ pub fn classify_dispatch_rejection(submission: &Value) -> (&'static str, Option<
         "queueFull" | "writeFailed" | "hostFault" => "transport",
         "providerRejected"
         | "contextFull"
-        | "modelUnavailable"
         | "modelNotSelected"
         | "claudeEffortInvalid"
         | "attachmentInvalid"

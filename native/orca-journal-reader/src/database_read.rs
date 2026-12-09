@@ -293,6 +293,33 @@ fn read_in_tx(conn: &Connection, kind: &str, operation: &Value) -> Result<Value,
                 .collect::<Result<_, _>>()?;
             Ok(json!({ "kind": "message-chats", "sessionIds": session_ids }))
         }
+        "usage-limit-chats" => {
+            let wanted = operation["sessionIds"]
+                .as_array()
+                .ok_or(ReadError::Unsupported)?;
+            let session_ids = if wanted.is_empty() {
+                Some(Vec::new())
+            } else if !index_exists(conn, "journal_items_usage_limit_status")? {
+                None
+            } else {
+                let mut stmt = conn.prepare_cached(
+                    "SELECT wanted.value AS session_id FROM json_each(?1) AS wanted \
+                     LEFT JOIN journal_chat_state AS c ON c.session_id=wanted.value \
+                     WHERE c.epoch IS NULL OR EXISTS ( \
+                       SELECT 1 FROM journal_items INDEXED BY journal_items_usage_limit_status \
+                       WHERE session_id=c.session_id AND epoch=c.epoch AND hidden=0 AND root=1 \
+                         AND kind='status' AND turn_item_id IS NOT NULL \
+                         AND (CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.body.failure.kind') END)='usageLimitReached')",
+                )?;
+                let ids = stmt
+                    .query_map([operation["sessionIds"].to_string()], |row| {
+                        Ok(value_to_string(row.get_ref(0)?))
+                    })?
+                    .collect::<Result<Vec<_>, _>>()?;
+                Some(ids)
+            };
+            Ok(json!({ "kind": "usage-limit-chats", "sessionIds": session_ids }))
+        }
         _ => Err(ReadError::Unsupported),
     }
 }

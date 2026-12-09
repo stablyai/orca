@@ -529,6 +529,11 @@ export const OPERATIONS = [
     operation: { kind: 'pr-watch', operation: { kind: 'has-delivery', chatId: 'sess-a' } }
   },
   { kind: 'database', operation: { kind: 'pr-watch', operation: { kind: 'owed-chats' } } },
+  {
+    kind: 'database',
+    operation: { kind: 'usage-limit-chats', sessionIds: ['sess-ul', 'sess-a', 'absent'] }
+  },
+  { kind: 'database', operation: { kind: 'usage-limit-chats', sessionIds: [] } },
   { kind: 'database', operation: { kind: 'pr-watch', operation: { kind: 'watch-chats' } } },
   {
     kind: 'database',

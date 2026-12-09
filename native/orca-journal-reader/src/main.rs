@@ -39,6 +39,8 @@ mod point_status_ctx;
 #[cfg(unix)]
 mod pr_watch;
 #[cfg(unix)]
+mod reader_timing;
+#[cfg(unix)]
 mod receipt;
 #[cfg(unix)]
 mod record_snapshot;

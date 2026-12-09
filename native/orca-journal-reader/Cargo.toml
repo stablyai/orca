@@ -5,7 +5,10 @@ edition = "2021"
 publish = false
 
 [target.'cfg(unix)'.dependencies]
+indexmap = "2"
+
 libc = "0.2"
+regex = "1"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "raw_value"] }

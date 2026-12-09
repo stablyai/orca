@@ -174,6 +174,49 @@ export function seedPointConsumers(db) {
       '{"clientMessageId":"msg-c2","fence":10,"payloadFingerprint":"fp-c2","dispatchState":"accepted","providerItemId":null,"reason":null,"submittedAt":2400,"resolvedAt":2410,"submittedSequence":5,"acceptedSequence":6,"queuedMessageId":"q-c2","answeredInTurn":{"via":"steer","turnItemId":"turn-c1-row"}}'
     );
   `)
+  seedRemovedPlans(db)
+}
+
+/** `sess-plan` falls back to an older list; `sess-cleared` has only a removed plan. */
+function seedRemovedPlans(db) {
+  const state = db.prepare(`INSERT INTO journal_chat_state (
+      session_id, workspace_id, epoch, context_boundary, last_sequence, queue_revision, last_activity_at, highest_fence
+    ) VALUES (?, 'ws-1', 'epoch-plan', 0, 3, 1, 9000, 10)`)
+  const item = db.prepare(`INSERT INTO journal_items (
+      session_id, epoch, item_id, owner_fence, sequence, sequence_index, ordinal, revision,
+      hidden, root, kind, turn_item_id, turn_scope_kind, payload_json
+    ) VALUES (?, 'epoch-plan', ?, 10, ?, 0, ?, 1, 0, 1, ?, 'turn-p', 'turn', ?)`)
+  const add = (sessionId, sequence, body) => {
+    const itemId = `plan-${sequence}`
+    const payload = {
+      itemId,
+      sequence,
+      sequenceIndex: 0,
+      revision: 1,
+      observedAt: sequence,
+      turnScope: { kind: 'turn', turnItemId: 'turn-p' },
+      body
+    }
+    item.run(sessionId, itemId, sequence, sequence, body.kind, JSON.stringify(payload))
+  }
+  const steps = (input) => ({ kind: 'tool-call', name: 'update_steps', input, state: 'completed' })
+  for (const sessionId of ['sess-plan', 'sess-cleared']) {
+    state.run(sessionId)
+    if (sessionId === 'sess-plan') {
+      const entries = ['done', 'skipped', 'failed'].map((status) => ({ title: status, status }))
+      add(sessionId, 1, steps({ steps: JSON.stringify(entries) }))
+    }
+    add(sessionId, 2, steps({ planId: 'acp-plan:x', steps: [{ title: 'Gone' }] }))
+    add(sessionId, 3, {
+      kind: 'status',
+      text: 'Plan removed',
+      providerFrame: {
+        provider: 'antigravity',
+        kind: 'plan_removed',
+        payload: { head: '{"planId":"x"}', truncated: false }
+      }
+    })
+  }
 }
 
 const pt = (kind, fields = {}, sessionId = 'sess-cons') => ({
@@ -238,6 +281,8 @@ export const POINT_CONSUMER_OPERATIONS = [
   pt('prompt-item', { end: 'last' }, 'sess-cons'),
   pt('latest-task-list', {}, 'sess-cons'),
   pt('latest-task-list', {}, 'sess-b'),
+  pt('latest-task-list', {}, 'sess-plan'),
+  pt('latest-task-list', {}, 'sess-cleared'),
   pt('run-mentions', { runId: 'run-99' }, 'sess-cons'),
   pt('turn-ran-since', { openedAt: null }, 'sess-cons'),
   pt('turn-ran-since', { openedAt: 1500 }, 'sess-cons'),
