@@ -26,6 +26,9 @@ export type StructuredAgentSessionStartFlight = {
   readonly outcome: Promise<StructuredAgentSessionResumeOutcome>
 }
 
+const MAX_LOST_SESSIONS = 64
+const MAX_LOST_KEYS_PER_SESSION = 4
+
 export class StructuredAgentSessionStartFlights {
   constructor(private readonly workChanged?: (sessionId: string) => void) {}
   private readonly flying = new Map<string, StructuredAgentSessionStartFlight>()
@@ -108,17 +111,31 @@ export class StructuredAgentSessionStartFlights {
     if (this.isCurrent(sessionId, attemptId)) {
       this.flying.delete(sessionId)
       this.exits.delete(sessionId)
-      this.lost.delete(sessionId)
       this.workChanged?.(sessionId)
     }
   }
 
   noteLost(sessionId: string, fence: number, generation: string): void {
-    if (!this.flying.has(sessionId)) {
-      return
+    const key = `${fence}:${generation}`
+    let entries = this.lost.get(sessionId)
+    if (entries) {
+      this.lost.delete(sessionId)
+    } else {
+      if (this.lost.size >= MAX_LOST_SESSIONS) {
+        const oldest = this.lost.keys().next().value
+        if (oldest !== undefined) {
+          this.lost.delete(oldest)
+        }
+      }
+      entries = new Set()
     }
-    const entries = this.lost.get(sessionId) ?? new Set()
-    entries.add(`${fence}:${generation}`)
+    if (!entries.has(key) && entries.size >= MAX_LOST_KEYS_PER_SESSION) {
+      const oldestKey = entries.values().next().value
+      if (oldestKey !== undefined) {
+        entries.delete(oldestKey)
+      }
+    }
+    entries.add(key)
     this.lost.set(sessionId, entries)
   }
 
