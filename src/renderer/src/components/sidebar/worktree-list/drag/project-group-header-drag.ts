@@ -34,7 +34,8 @@ export function useProjectGroupHeaderDrag({
   rootProjectHeaderKeys,
   onCommitRootProjectOrder,
   getScrollContainer,
-  floatingPreview = false
+  floatingPreview = false,
+  allowSingleItemDrag = false
 }: UseProjectGroupHeaderDragArgs): ProjectGroupHeaderDragController {
   const [state, setState] = useState<ProjectGroupDragState>(INITIAL_PROJECT_GROUP_DRAG_STATE)
   const [sessionArmed, setSessionArmed] = useState(false)
@@ -301,7 +302,8 @@ export function useProjectGroupHeaderDrag({
         rootProjectHeaderKeys: rootDragRef.current.rootProjectHeaderKeys,
         projectGroupById: projectGroupByIdRef.current,
         sidebarProjectGroupHeaderIdsByBucket: sidebarProjectGroupHeaderIdsByBucketRef.current,
-        getScrollContainer: getContainerRef.current
+        getScrollContainer: getContainerRef.current,
+        allowSingleItemDrag
       })
       if (!session) {
         return
@@ -309,7 +311,7 @@ export function useProjectGroupHeaderDrag({
       dragSessionRef.current = session
       setSessionArmed(true)
     },
-    []
+    [allowSingleItemDrag]
   )
 
   return { state, onHandlePointerDown }

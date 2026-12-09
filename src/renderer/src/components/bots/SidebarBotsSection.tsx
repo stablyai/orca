@@ -1,4 +1,4 @@
-import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { useProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/project-group-header-drag'
 import { getProjectGroupHeaderDragBucketKey } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
@@ -53,7 +53,13 @@ import { BotGroupMoveDialog } from './BotGroupMoveDialog'
 import { getBotSidebarGroupFoldKey } from '../../../../shared/bots/bot-sidebar-group-parents'
 import { useBotSidebarFolderRows } from './use-bot-sidebar-folder-rows'
 import { getBotSidebarFolderGroupKey } from '../../../../shared/bots/bot-sidebar-folders'
-import { moveBotGroupInSidebar, unfoldBotSidebarEntry } from './unfold-bot-sidebar-folders'
+import {
+  moveBotGroupInSidebar,
+  moveBotSidebarEntriesToFolder,
+  unfoldBotSidebarEntry
+} from './unfold-bot-sidebar-folders'
+import { reorderBotSidebarFolders } from '../../../../shared/bots/bot-sidebar-folders'
+import { useListMultiSelection } from '@/lib/list-interaction/use-list-multi-selection'
 /** Lists bots from this computer and paired servers in the sidebar. */
 export function SidebarBotsSection({
   onOpenBot,
@@ -130,19 +136,42 @@ export function SidebarBotsSection({
     treeRows,
     botIdsByBucket,
     dragItemById,
+    folderIdsByBucket,
+    folderDragItemById,
     membersByGroup,
-    groupsByMember,
     hasFolders,
     folderSummaries,
     groupEndIndices
   } = useBotSidebarFolderRows({ entries, groups, bots, facts })
   const listRef = useRef<HTMLDivElement>(null)
+  const selectableRows = useMemo(
+    () =>
+      treeRows.filter((row) => row.kind === 'entry' && row.entry.kind === 'bot') as Extract<
+        (typeof treeRows)[number],
+        { kind: 'entry' }
+      >[],
+    [treeRows]
+  )
+  const getSelectionKey = useCallback((row: { id: string }) => row.id, [])
+  const getListScope = useCallback(() => listRef.current, [])
+  const selection = useListMultiSelection({
+    items: selectableRows,
+    getKey: getSelectionKey,
+    getScope: getListScope
+  })
+  const selectedEntryKeys = useMemo(() => [...selection.selectedKeys], [selection.selectedKeys])
   // Search shows the list in place and nothing drags while it is open. Its toggle lives only in the
   // unfolded header, so a search always starts unfolded.
   const search = useBotSidebarSearch({ listRef, savedEntries, onOpenBot })
   const searchOpen = search.open
-  // Only the saved order can be dragged, as for workspaces.
-  const draggable = useAppStore((s) => s.botSidebarView.sortBy === 'manual') && !searchOpen
+  useEffect(() => {
+    if (searchOpen) {
+      selection.clearSelection()
+    }
+  }, [searchOpen, selection.clearSelection])
+  // Manual order reorders rows; folders always accept a dragged row.
+  const manualOrder = useAppStore((s) => s.botSidebarView.sortBy === 'manual')
+  const draggable = !searchOpen && (manualOrder || hasFolders)
   const hasEntries = savedEntries.length > 0
   // The first-bot card (whose Skip turns bots off) waits until every host has answered this session
   // with no bot: a list loading or kept from before, a failed read or a homeless bot never offers it.
@@ -156,8 +185,12 @@ export function SidebarBotsSection({
   }
   const collapseAll = useBotCollapseAll(entries, savedEntries)
   const preview = summarizeBotPreview(facts)
+  const folderDropRef = useRef(false)
   const commitOrder = useCallback(
     (id: string, sidebarOrder: number) => {
+      if (!manualOrder || folderDropRef.current) {
+        return
+      }
       const entry = entries.find((candidate) => candidate.id === id)
       // A disconnected server's rows keep their place; a first drop doesn't write to them.
       if (
@@ -175,20 +208,147 @@ export function SidebarBotsSection({
           : updateBot(entry.bot, { sidebarOrder })
       saved.catch((error: unknown) => toast.error(botErrorMessage(error)))
     },
-    [entries]
+    [entries, manualOrder]
   )
   // The virtual list lays out descendants separately, so keep branches in place until the drop.
-  const drag = useProjectGroupHeaderDrag({
+  const entryDrag = useProjectGroupHeaderDrag({
     sidebarProjectGroupHeaderIdsByBucket: botIdsByBucket,
     projectGroupById: dragItemById,
     onCommitProjectGroupTabOrder: commitOrder,
-    getScrollContainer: () => listRef.current
+    getScrollContainer: getListScope,
+    allowSingleItemDrag: true
   })
+  const setBotSidebarFolders = useAppStore((s) => s.setBotSidebarFolders)
+  const pendingFolderOrder = useRef(new Map<string, number>())
+  const folderOrderScheduled = useRef(false)
+  const commitFolderOrder = useCallback(
+    (folderId: string, tabOrder: number) => {
+      pendingFolderOrder.current.set(folderId, tabOrder)
+      if (folderOrderScheduled.current) {
+        return
+      }
+      folderOrderScheduled.current = true
+      queueMicrotask(() => {
+        folderOrderScheduled.current = false
+        const updates = new Map(pendingFolderOrder.current)
+        pendingFolderOrder.current.clear()
+        if (updates.size === 0) {
+          return
+        }
+        void setBotSidebarFolders((current) => {
+          let folders = current.folders
+          const byId = new Map(folders.map((folder) => [folder.id, folder]))
+          const parents = new Set<string | null>()
+          for (const folderId of updates.keys()) {
+            const folder = byId.get(folderId)
+            if (folder) {
+              parents.add(folder.parentId)
+            }
+          }
+          for (const parentId of parents) {
+            const siblings = folders.filter((folder) => folder.parentId === parentId)
+            const orderedIds = siblings
+              .map((folder, index) => ({
+                id: folder.id,
+                order: updates.get(folder.id) ?? index
+              }))
+              .sort((left, right) => left.order - right.order)
+              .map(({ id }) => id)
+            if (!orderedIds.every((id, index) => siblings[index]?.id === id)) {
+              folders = reorderBotSidebarFolders(folders, parentId, orderedIds)
+            }
+          }
+          return folders === current.folders ? current : { ...current, folders }
+        }).catch((error: unknown) => toast.error(botErrorMessage(error)))
+      })
+    },
+    [setBotSidebarFolders]
+  )
+  const folderDrag = useProjectGroupHeaderDrag({
+    sidebarProjectGroupHeaderIdsByBucket: folderIdsByBucket,
+    projectGroupById: folderDragItemById,
+    onCommitProjectGroupTabOrder: commitFolderOrder,
+    getScrollContainer: getListScope
+  })
+  const [folderDropTargetId, setFolderDropTargetId] = useState<string | null>(null)
+  useEffect(() => {
+    const draggingEntryId = entryDrag.state.draggingGroupId
+    if (!draggingEntryId) {
+      setFolderDropTargetId(null)
+      return
+    }
+    const folderAt = (clientX: number, clientY: number): string | null => {
+      const target = document.elementFromPoint(clientX, clientY)
+      const row =
+        target instanceof Element
+          ? target.closest<HTMLElement>('[data-bot-folder-drop-target]')
+          : null
+      return row?.dataset.botFolderDropTarget ?? null
+    }
+    const onPointerMove = (event: PointerEvent): void => {
+      setFolderDropTargetId(folderAt(event.clientX, event.clientY))
+    }
+    const onPointerUp = (event: PointerEvent): void => {
+      const folderId = folderAt(event.clientX, event.clientY)
+      setFolderDropTargetId(null)
+      if (!folderId) {
+        return
+      }
+      folderDropRef.current = true
+      window.setTimeout(() => {
+        folderDropRef.current = false
+      }, 0)
+      void moveBotSidebarEntriesToFolder([draggingEntryId], folderId).catch((error: unknown) =>
+        toast.error(botErrorMessage(error))
+      )
+    }
+    const onPointerCancel = (): void => setFolderDropTargetId(null)
+    window.addEventListener('pointermove', onPointerMove, true)
+    window.addEventListener('pointerup', onPointerUp, true)
+    window.addEventListener('pointercancel', onPointerCancel, true)
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove, true)
+      window.removeEventListener('pointerup', onPointerUp, true)
+      window.removeEventListener('pointercancel', onPointerCancel, true)
+    }
+  }, [entryDrag.state.draggingGroupId])
   const listShown = !collapsed && treeRows.length > 0
   const reveal = useBotsSidebarReveal(listRef, listShown, savedEntries, search.endForReveal)
   const handleRenameFromPreview = useCallback((entryKey: string) => {
     setPendingRenameKey(entryKey)
     unfoldBotSidebarEntry(entryKey)
+  }, [])
+  const handleSelectionGesture = useCallback(
+    (event: React.MouseEvent<HTMLElement>, entryKey: string) => {
+      const row = selectableRows.find((candidate) => candidate.id === entryKey)
+      if (!row || row.entry.kind !== 'bot') {
+        return
+      }
+      if (selection.updateSelectionForGesture(event, row)) {
+        event.preventDefault()
+        event.stopPropagation()
+      } else if (selection.selectedKeys.size > 0) {
+        selection.clearSelection(row)
+      }
+    },
+    [
+      selectableRows,
+      selection.updateSelectionForGesture,
+      selection.clearSelection,
+      selection.selectedKeys.size
+    ]
+  )
+  const handleSelectionContextMenu = useCallback(
+    (entryKey: string) => {
+      const row = selectableRows.find((candidate) => candidate.id === entryKey)
+      if (row && row.entry.kind === 'bot') {
+        selection.selectForContextMenu(row)
+      }
+    },
+    [selectableRows, selection.selectForContextMenu]
+  )
+  const handleNewFolder = useCallback((entryKeys: readonly string[]) => {
+    setFolderDialog({ type: 'moveEntriesToNewFolder', entryKeys })
   }, [])
   if (pendingRenameKey !== null && !entries.some((entry) => entry.id === pendingRenameKey)) {
     setPendingRenameKey(null)
@@ -286,6 +446,7 @@ export function SidebarBotsSection({
           <div
             ref={listRef}
             data-bot-sidebar-list=""
+            aria-multiselectable={selectableRows.length > 1 || undefined}
             className={cn(
               'bot-sidebar-scrollbar relative flex min-h-0 flex-col overflow-y-auto overscroll-y-contain [overflow-anchor:none]',
               (treeRows.length > 0 || hasRequests) && 'pb-1 px-1',
@@ -305,26 +466,37 @@ export function SidebarBotsSection({
               <>
                 <BotSidebarVirtualRows
                   entries={treeRows}
-                  draggingId={drag.state.draggingGroupId}
+                  draggingId={entryDrag.state.draggingGroupId ?? folderDrag.state.draggingGroupId}
                   revealId={pendingRenameKey ?? reveal.request?.target.entryKey}
-                  groupEndIndices={draggable ? groupEndIndices : undefined}
+                  groupEndIndices={manualOrder ? groupEndIndices : undefined}
                   renderEntry={(row, _index, sectionBottom) => {
-                    const entryDrag: BotSidebarEntryDrag | undefined =
+                    const entryDragProps: BotSidebarEntryDrag | undefined =
                       draggable && row.kind === 'entry'
                         ? {
                             bucket: getProjectGroupHeaderDragBucketKey({
                               parentGroupId: row.parentId
                             }),
                             index: row.bucketIndex,
-                            dragging: drag.state.draggingGroupId === row.id,
+                            dragging: entryDrag.state.draggingGroupId === row.id,
                             sectionBottom,
-                            onPointerDown: (event) => drag.onHandlePointerDown(event, row.id)
+                            onPointerDown: (event) => entryDrag.onHandlePointerDown(event, row.id)
+                          }
+                        : undefined
+                    const folderItem =
+                      row.kind === 'folder' ? folderDragItemById.get(row.id) : undefined
+                    const folderDragProps: BotSidebarEntryDrag | undefined =
+                      !searchOpen && row.kind === 'folder' && folderItem
+                        ? {
+                            bucket: getProjectGroupHeaderDragBucketKey(folderItem),
+                            index: folderItem.tabOrder,
+                            dragging: folderDrag.state.draggingGroupId === row.id,
+                            onPointerDown: (event) => folderDrag.onHandlePointerDown(event, row.id)
                           }
                         : undefined
                     return (
                       <BotSidebarTreeEntry
                         row={row}
-                        drag={entryDrag}
+                        drag={entryDragProps}
                         onOpen={onOpenBot}
                         onFolderAction={setFolderDialog}
                         onToggleFolder={(id) =>
@@ -346,14 +518,27 @@ export function SidebarBotsSection({
                         onRenameConsumed={(id) =>
                           setPendingRenameKey((current) => (current === id ? null : current))
                         }
-                        canMoveBot={hasFolders || groupsByMember.has(row.id)}
                         folderSummaries={folderSummaries}
+                        selectedEntryKeys={selectedEntryKeys}
+                        onSelectionGesture={handleSelectionGesture}
+                        onSelectionContextMenu={handleSelectionContextMenu}
+                        onNewFolder={handleNewFolder}
+                        folderDrag={folderDragProps}
+                        folderDropTarget={
+                          row.kind === 'folder' && folderDropTargetId === row.folder.id
+                        }
                       />
                     )
                   }}
                 />
-                {drag.state.draggingGroupId !== null && drag.state.dropIndicatorY !== null ? (
-                  <WorktreeSidebarDropIndicator y={drag.state.dropIndicatorY} />
+                {entryDrag.state.draggingGroupId !== null &&
+                entryDrag.state.dropIndicatorY !== null &&
+                folderDropTargetId === null ? (
+                  <WorktreeSidebarDropIndicator y={entryDrag.state.dropIndicatorY} />
+                ) : null}
+                {folderDrag.state.draggingGroupId !== null &&
+                folderDrag.state.dropIndicatorY !== null ? (
+                  <WorktreeSidebarDropIndicator y={folderDrag.state.dropIndicatorY} />
                 ) : null}
               </>
             )}

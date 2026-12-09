@@ -9,7 +9,8 @@ import {
   getBotSidebarFolderGroupKey,
   getBotSidebarFolderPathIds,
   getBotSidebarFolderPlacement,
-  indexBotSidebarFolders
+  indexBotSidebarFolders,
+  withBotSidebarFolderPlacement
 } from '../../../../shared/bots/bot-sidebar-folders'
 import {
   getBotSidebarGroupFoldKey,
@@ -46,11 +47,48 @@ export async function moveBotGroupInSidebar(
     if (parentKey !== (groupParents[entryKey] ?? null)) {
       throw new Error('Invalid parent group')
     }
-    return groupParents === view.groupParents ? view : { ...view, groupParents }
+    const placements = withBotSidebarFolderPlacement(view.placements, entryKey, undefined)
+    return groupParents === view.groupParents && placements === view.placements
+      ? view
+      : { ...view, groupParents, placements }
   })
   if (parentKey !== null) {
     const { groupParents } = useAppStore.getState().botSidebarFolders
     unfoldKeys(getBotSidebarGroupPath(groupParents, parentKey).map(getBotSidebarGroupFoldKey))
+  }
+}
+
+/** Moves one or more sidebar entries together; a group loses its room parent when it enters a folder. */
+export async function moveBotSidebarEntriesToFolder(
+  entryKeys: readonly string[],
+  folderId: string | null | undefined
+): Promise<void> {
+  await useAppStore.getState().setBotSidebarFolders((view) => {
+    if (typeof folderId === 'string' && !view.folders.some((folder) => folder.id === folderId)) {
+      throw new Error('Destination folder is unavailable')
+    }
+    const keys = [...new Set(entryKeys)].filter((key) => key !== '__proto__')
+    let placements = view.placements
+    let groupParents = view.groupParents
+    for (const entryKey of keys) {
+      placements = withBotSidebarFolderPlacement(placements, entryKey, folderId)
+      if (folderId !== undefined && Object.hasOwn(groupParents, entryKey)) {
+        if (groupParents === view.groupParents) {
+          groupParents = { ...groupParents }
+        }
+        delete (groupParents as Record<string, string>)[entryKey]
+      }
+    }
+    return placements === view.placements && groupParents === view.groupParents
+      ? view
+      : { ...view, placements, groupParents }
+  })
+  if (typeof folderId === 'string') {
+    unfoldBotSidebarFolder(folderId)
+  } else {
+    for (const entryKey of entryKeys) {
+      unfoldBotSidebarEntry(entryKey)
+    }
   }
 }
 

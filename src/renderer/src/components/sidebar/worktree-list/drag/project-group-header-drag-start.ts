@@ -26,6 +26,7 @@ export function createProjectGroupHeaderDragSession(args: {
   >
   rootProjectHeaderKeys?: readonly string[]
   getScrollContainer: () => HTMLElement | null
+  allowSingleItemDrag?: boolean
 }): ProjectGroupHeaderDragSession | null {
   if (args.event.button !== 0) {
     return null
@@ -52,7 +53,7 @@ export function createProjectGroupHeaderDragSession(args: {
   const sidebarProjectGroupHeaderIds =
     rootProjectHeaderKeys ?? args.sidebarProjectGroupHeaderIdsByBucket.get(bucketKey) ?? []
   // Why: a lone group in a parent bucket cannot move without reparenting.
-  if (sidebarProjectGroupHeaderIds.length <= 1) {
+  if (sidebarProjectGroupHeaderIds.length <= 1 && !args.allowSingleItemDrag) {
     return null
   }
   const container = args.getScrollContainer()

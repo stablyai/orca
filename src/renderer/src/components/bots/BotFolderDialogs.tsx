@@ -8,7 +8,6 @@ import {
   addBotSidebarFolder,
   canMoveBotSidebarFolder,
   getBotSidebarFolderGroupKey,
-  getBotSidebarFolderPlacement,
   indexBotSidebarFolders,
   listBotSidebarFolders,
   moveBotSidebarFolder,
@@ -20,7 +19,7 @@ import { BotFolderNameDialog } from './BotFolderNameDialog'
 import { BotFolderBotsDialog } from './BotFolderBotsDialog'
 import { BotFolderMoveDialog, botFolderDestinations } from './BotFolderMoveDialog'
 import { BotFolderRemoveDialog } from './BotFolderRemoveDialog'
-import { unfoldBotSidebarEntry, unfoldBotSidebarFolder } from './unfold-bot-sidebar-folders'
+import { unfoldBotSidebarFolder } from './unfold-bot-sidebar-folders'
 
 export type BotFolderDialogState =
   | { type: 'create'; parentId: string | null }
@@ -28,7 +27,7 @@ export type BotFolderDialogState =
   | { type: 'move'; folderId: string }
   | { type: 'remove'; folderId: string }
   | { type: 'addBots'; folderId: string }
-  | { type: 'moveBot'; entryKey: string; name: string }
+  | { type: 'moveEntriesToNewFolder'; entryKeys: readonly string[] }
 
 export function BotFolderDialogs({
   state,
@@ -76,42 +75,51 @@ export function BotFolderDialogs({
       />
     )
   }
-  if (state.type === 'moveBot') {
+  if (state.type === 'moveEntriesToNewFolder') {
+    const count = state.entryKeys.length
     return (
-      <BotFolderMoveDialog
+      <BotFolderNameDialog
         open
-        title={t('bots.folders.moveBotTitle', 'Move bot')}
+        title={
+          count > 1
+            ? t('bots.folders.newFolderForBotsTitle', 'New folder for {{count}} bots', {
+                count
+              })
+            : t('bots.folders.newFolderForBotTitle', 'New folder')
+        }
         description={t(
-          'bots.folders.moveBotDescription',
-          'Choose where {{name}} appears in the sidebar.',
-          {
-            name: state.name
-          }
+          'bots.folders.newFolderDescription',
+          'Create a folder and move the selected items into it.'
         )}
-        destinations={[
-          { id: undefined, name: t('bots.folders.defaultLocation', 'Default location'), depth: 0 },
-          ...botFolderDestinations(listBotSidebarFolders(view.folders), rootName)
-        ]}
-        value={getBotSidebarFolderPlacement(view.placements[state.entryKey], foldersById)}
+        nameLabel={t('bots.folders.nameLabel', 'Folder name')}
+        confirmLabel={t('bots.folders.createAndMove', 'Create and move')}
+        initialName=""
         onOpenChange={closeOnDismiss}
-        onMove={async (destination) => {
+        onSubmit={async (name) => {
+          const folderId = createNonSecureContextUuid()
           await setView((current) => {
-            if (
-              typeof destination === 'string' &&
-              !current.folders.some(({ id }) => id === destination)
-            ) {
-              throw new Error('Destination folder is unavailable')
+            const folders = addBotSidebarFolder(current.folders, {
+              id: folderId,
+              name,
+              parentId: null
+            })
+            if (!folders.some((folder) => folder.id === folderId)) {
+              throw new Error('Folder could not be created')
             }
-            return {
-              ...current,
-              placements: withBotSidebarFolderPlacement(
-                current.placements,
-                state.entryKey,
-                destination
-              )
+            let placements = current.placements
+            let groupParents = current.groupParents
+            for (const entryKey of state.entryKeys) {
+              placements = withBotSidebarFolderPlacement(placements, entryKey, folderId)
+              if (Object.hasOwn(groupParents, entryKey)) {
+                if (groupParents === current.groupParents) {
+                  groupParents = { ...groupParents }
+                }
+                delete (groupParents as Record<string, string>)[entryKey]
+              }
             }
+            return { ...current, folders, placements, groupParents }
           })
-          unfoldBotSidebarEntry(state.entryKey)
+          unfoldBotSidebarFolder(folderId)
         }}
       />
     )

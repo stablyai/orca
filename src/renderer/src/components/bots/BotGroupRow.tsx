@@ -26,6 +26,7 @@ import { botGroupFaces } from '../../../../shared/bots/bot-group-face-layout'
 import { BotGroupFaces } from './BotGroupFaces'
 import { FOLD_TOGGLE_CLASS } from './BotChatRowControls'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
+import { BotMoveToFolderSubMenu } from './BotRowContextMenu'
 
 const createBotGroupStatusSelector = () =>
   createAgentStatusEpochSelector((state: AppState, group: Pick<BotGroup, 'members' | 'threads'>) =>
@@ -45,7 +46,8 @@ export function BotGroupRow({
   expanded,
   onToggle,
   onDelete,
-  dragHandle = false
+  dragHandle = false,
+  onNewFolder
 }: {
   group: BotGroup
   home: FolderWorkspace
@@ -60,6 +62,7 @@ export function BotGroupRow({
   onToggle: () => void
   onDelete: () => void
   dragHandle?: boolean
+  onNewFolder?: (entryKeys: readonly string[]) => void
 }): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
@@ -154,6 +157,12 @@ export function BotGroupRow({
             <Move className="size-3.5" />
             {t('bots.groups.moveGroupMenu', 'Move group chat…')}
           </ContextMenuItem>
+          <BotMoveToFolderSubMenu
+            entryKeys={[botSidebarEntryKey(group)]}
+            currentEntryKey={botSidebarEntryKey(group)}
+            isGroup
+            onNewFolder={onNewFolder}
+          />
         </>
       }
       menuFooter={

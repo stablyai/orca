@@ -3,6 +3,7 @@ import {
   listBotSidebarFolders,
   normalizeBotSidebarFolderState,
   moveBotSidebarFolder,
+  reorderBotSidebarFolders,
   removeBotSidebarFolder,
   withBotSidebarFolderPlacement,
   type BotSidebarFolder
@@ -14,6 +15,56 @@ import {
   type BotSidebarGroupParents
 } from './bot-sidebar-group-parents'
 import { buildBotSidebarFolderRows, getBotSidebarMemberships } from './bot-sidebar-folder-rows'
+
+it('places groups and standalone bots together while folder placement overrides group nesting', () => {
+  const folder = { id: 'personal', name: 'Personal', parentId: null }
+  const board = 'local/board'
+  const room = 'local/room'
+  const bot = 'local/qa'
+  const rows = buildBotSidebarFolderRows({
+    entries: [
+      { id: board, kind: 'group' },
+      { id: room, kind: 'group' },
+      { id: bot, kind: 'bot' }
+    ] as const,
+    folders: [folder],
+    folderPlacements: { [room]: folder.id, [bot]: folder.id },
+    groupParents: { [room]: board },
+    isExpanded: () => true
+  })
+
+  expect(rows.map(({ kind, id, depth }) => [kind, id, depth])).toEqual([
+    ['folder', 'bot-folder-row:personal', 0],
+    ['entry', room, 1],
+    ['entry', bot, 1],
+    ['entry', board, 0]
+  ])
+})
+
+it("reorders only one parent's folders without moving their flat storage slots", () => {
+  const first = { id: 'first', name: 'First', parentId: null }
+  const second = { id: 'second', name: 'Second', parentId: null }
+  const third = { id: 'third', name: 'Third', parentId: null }
+  const firstChild = { id: 'first-child', name: 'First child', parentId: first.id }
+  const thirdChild = { id: 'third-child', name: 'Third child', parentId: first.id }
+  const folders = [first, firstChild, second, thirdChild, third]
+
+  expect(reorderBotSidebarFolders(folders, null, ['third', 'first', 'second'])).toEqual([
+    third,
+    firstChild,
+    first,
+    thirdChild,
+    second
+  ])
+  expect(reorderBotSidebarFolders(folders, first.id, ['third-child', 'first-child'])).toEqual([
+    first,
+    thirdChild,
+    second,
+    firstChild,
+    third
+  ])
+  expect(reorderBotSidebarFolders(folders, null, ['first', 'missing', 'second'])).toEqual(folders)
+})
 
 it('preserves folders and bot placements when reading, collapsing and editing a deep saved tree', () => {
   const folders = Array.from({ length: 12_000 }, (_, i): BotSidebarFolder => ({

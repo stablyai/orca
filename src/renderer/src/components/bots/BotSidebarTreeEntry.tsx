@@ -32,8 +32,13 @@ export function BotSidebarTreeEntry({
   activeWorkspaceId,
   pendingRenameKey,
   onRenameConsumed,
-  canMoveBot,
-  folderSummaries
+  folderSummaries,
+  selectedEntryKeys,
+  onSelectionGesture,
+  onSelectionContextMenu,
+  onNewFolder,
+  folderDrag,
+  folderDropTarget
 }: {
   row: TreeRow
   drag?: BotSidebarEntryDrag
@@ -50,8 +55,13 @@ export function BotSidebarTreeEntry({
   activeWorkspaceId: string | null
   pendingRenameKey: string | null
   onRenameConsumed: (id: string) => void
-  canMoveBot: boolean
   folderSummaries: ReadonlyMap<string, BotSidebarFolderSummary>
+  selectedEntryKeys: readonly string[]
+  onSelectionGesture: (event: React.MouseEvent<HTMLElement>, entryKey: string) => void
+  onSelectionContextMenu: (entryKey: string) => void
+  onNewFolder: (entryKeys: readonly string[]) => void
+  folderDrag?: BotSidebarEntryDrag
+  folderDropTarget?: boolean
 }): React.JSX.Element | null {
   if (row.kind === 'folder') {
     return (
@@ -63,6 +73,8 @@ export function BotSidebarTreeEntry({
         summary={folderSummaries.get(row.folder.id)}
         onToggle={() => onToggleFolder(row.folder.id)}
         onAction={onFolderAction}
+        drag={folderDrag}
+        dropTarget={folderDropTarget}
       />
     )
   }
@@ -110,26 +122,29 @@ export function BotSidebarTreeEntry({
             onToggle={() => onToggleGroup(entry.id)}
             onDelete={() => onDeleteGroup(group)}
             dragHandle={drag !== undefined}
+            onNewFolder={onNewFolder}
           />
         </BotSidebarDragFrame>
       </div>
     )
   }
   return (
-    <div style={style}>
+    <div
+      style={style}
+      onClickCapture={(event) => onSelectionGesture(event, entry.id)}
+      onContextMenuCapture={() => onSelectionContextMenu(entry.id)}
+    >
       <BotSidebarEntry
         bot={entry.bot}
         home={entry.home}
         isActive={activeWorkspaceId === folderWorkspaceKey(entry.home.id)}
         onOpen={onOpen}
         drag={drag}
+        selected={selectedEntryKeys.includes(entry.id)}
+        selectedEntryKeys={selectedEntryKeys}
         beginRename={pendingRenameKey === entry.id}
         onBeginRenameConsumed={() => onRenameConsumed(entry.id)}
-        onMoveToFolder={
-          canMoveBot
-            ? () => onFolderAction({ type: 'moveBot', entryKey: entry.id, name: entry.bot.name })
-            : undefined
-        }
+        onNewFolder={onNewFolder}
       />
     </div>
   )

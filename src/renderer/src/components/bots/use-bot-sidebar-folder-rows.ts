@@ -96,11 +96,23 @@ export function useBotSidebarFolderRows<Entry extends SortableEntry>({
   }, [entries, folders, placements, groupParents, groupsByMember, foldedKeys])
   const groupEndIndices = useMemo(() => getBotSidebarGroupEndIndices(treeRows), [treeRows])
 
-  const { botIdsByBucket, dragItemById } = useMemo(() => {
+  const { botIdsByBucket, dragItemById, folderIdsByBucket, folderDragItemById } = useMemo(() => {
     const buckets = new Map<string, string[]>()
     const items = new Map<string, ProjectGroupHeaderDragItem>()
-    for (const { id } of folders) {
-      items.set(botSidebarFolderRowId(id), { parentGroupId: null, tabOrder: 0 })
+    const folderBuckets = new Map<string, string[]>()
+    const folderItems = new Map<string, ProjectGroupHeaderDragItem>()
+    const siblingIndexes = new Map<string | null, number>()
+    for (const folder of folders) {
+      const parentGroupId = folder.parentId === null ? null : botSidebarFolderRowId(folder.parentId)
+      const tabOrder = siblingIndexes.get(folder.parentId) ?? 0
+      siblingIndexes.set(folder.parentId, tabOrder + 1)
+      const rowId = botSidebarFolderRowId(folder.id)
+      const item = { parentGroupId, tabOrder }
+      folderItems.set(rowId, item)
+      const bucket = getProjectGroupHeaderDragBucketKey(item)
+      const siblings = folderBuckets.get(bucket) ?? []
+      siblings.push(rowId)
+      folderBuckets.set(bucket, siblings)
     }
     for (const row of treeRows) {
       if (row.kind !== 'entry') {
@@ -115,12 +127,19 @@ export function useBotSidebarFolderRows<Entry extends SortableEntry>({
       siblings.push(entry.id)
       buckets.set(bucket, siblings)
     }
-    return { botIdsByBucket: buckets, dragItemById: items }
+    return {
+      botIdsByBucket: buckets,
+      dragItemById: items,
+      folderIdsByBucket: folderBuckets,
+      folderDragItemById: folderItems
+    }
   }, [folders, treeRows])
   return {
     treeRows,
     botIdsByBucket,
     dragItemById,
+    folderIdsByBucket,
+    folderDragItemById,
     membersByGroup,
     groupsByMember,
     folderSummaries,

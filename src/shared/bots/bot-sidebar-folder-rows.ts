@@ -119,8 +119,17 @@ export function buildBotSidebarFolderRows<Entry extends TreeEntry>({
   }
   for (const entry of entries) {
     if (entry.kind === 'group') {
-      const parent = groupParents[entry.id]
-      add(groupIds.has(parent) ? parent : null, { kind: 'entry', entry })
+      const placement = getBotSidebarFolderPlacement(folderPlacements[entry.id], foldersById)
+      const groupParent = groupParents[entry.id]
+      const parentId =
+        placement !== undefined
+          ? placement === null
+            ? null
+            : botSidebarFolderRowId(placement)
+          : groupIds.has(groupParent)
+            ? groupParent
+            : null
+      add(parentId, { kind: 'entry', entry })
       continue
     }
     const placement = getBotSidebarFolderPlacement(folderPlacements[entry.id], foldersById)

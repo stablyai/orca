@@ -4,8 +4,10 @@ import {
   BellMinus,
   BellOff,
   BellRing,
+  Check,
   Copy,
   FolderInput,
+  FolderPlus,
   Pause,
   Pencil,
   Play,
@@ -17,7 +19,11 @@ import { toast } from 'sonner'
 import {
   ContextMenuContent,
   ContextMenuItem,
-  ContextMenuSeparator
+  ContextMenuLabel,
+  ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger
 } from '@/components/ui/context-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { updateBot } from '@/lib/bot-catalog'
@@ -26,9 +32,16 @@ import { useAppStore } from '@/store'
 import type { Bot } from '../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import {
+  getBotSidebarFolderPlacement,
+  indexBotSidebarFolders,
+  listBotSidebarFolders
+} from '../../../../shared/bots/bot-sidebar-folders'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { botErrorMessage } from './bot-presentation'
+import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { openBotSettings } from './bot-settings-open'
+import { moveBotSidebarEntriesToFolder } from './unfold-bot-sidebar-folders'
 import { useDeleteBot } from './use-delete-bot'
 
 export function BotSidebarRowMenuContent({
@@ -72,16 +85,23 @@ export function BotRowMenuItems({
   bot,
   home,
   offline,
-  onMoveToFolder,
+  selectedEntryKeys,
+  onNewFolder,
   onShare
 }: {
   bot: Bot
   home: FolderWorkspace
   offline: boolean
-  onMoveToFolder?: () => void
+  selectedEntryKeys?: readonly string[]
+  onNewFolder?: (entryKeys: readonly string[]) => void
   onShare?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const entryKey = botSidebarEntryKey(bot)
+  const moveKeys =
+    selectedEntryKeys && selectedEntryKeys.length > 1 && selectedEntryKeys.includes(entryKey)
+      ? selectedEntryKeys
+      : [entryKey]
   const run = (work: Promise<unknown>): void => {
     work.catch((error: unknown) => toast.error(botErrorMessage(error)))
   }
@@ -104,18 +124,96 @@ export function BotRowMenuItems({
         {bot.paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
         {bot.paused ? t('bots.row.resume', 'Resume bot') : t('bots.row.pause', 'Pause bot')}
       </ContextMenuItem>
-      {onMoveToFolder ? (
-        <ContextMenuItem onSelect={onMoveToFolder}>
-          <FolderInput className="size-3.5" />
-          {t('bots.folders.moveBot', 'Move bot…')}
-        </ContextMenuItem>
-      ) : null}
+      <BotMoveToFolderSubMenu
+        entryKeys={moveKeys}
+        currentEntryKey={moveKeys.length === 1 ? entryKey : undefined}
+        onNewFolder={onNewFolder}
+        disabled={offline}
+      />
       <ContextMenuSeparator />
       <ContextMenuItem onSelect={() => window.api.ui.writeClipboardText(home.folderPath)}>
         <Copy className="size-3.5" />
         {t('bots.row.copyPath', 'Copy Path')}
       </ContextMenuItem>
     </>
+  )
+}
+
+/** Projects' "Move to group" shape: pick a destination directly, or name a new folder first. */
+export function BotMoveToFolderSubMenu({
+  entryKeys,
+  currentEntryKey,
+  onNewFolder,
+  isGroup = false,
+  disabled = false
+}: {
+  entryKeys: readonly string[]
+  currentEntryKey?: string
+  onNewFolder?: (entryKeys: readonly string[]) => void
+  isGroup?: boolean
+  disabled?: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  const { folders, placements } = useAppStore((s) => s.botSidebarFolders)
+  const foldersById = indexBotSidebarFolders(folders)
+  const current =
+    currentEntryKey === undefined
+      ? undefined
+      : getBotSidebarFolderPlacement(placements[currentEntryKey], foldersById)
+  const destinations = listBotSidebarFolders(folders)
+  const move = (folderId: string | null | undefined): void => {
+    void moveBotSidebarEntriesToFolder(entryKeys, folderId).catch((error: unknown) =>
+      toast.error(botErrorMessage(error))
+    )
+  }
+  return (
+    <ContextMenuSub>
+      <ContextMenuSubTrigger disabled={disabled}>
+        <FolderInput className="size-3.5" />
+        {entryKeys.length > 1
+          ? t('bots.folders.moveBotsToFolder', 'Move {{count}} bots to folder', {
+              count: entryKeys.length
+            })
+          : t('bots.folders.moveToFolder', 'Move to folder')}
+      </ContextMenuSubTrigger>
+      <ContextMenuSubContent className="w-52">
+        <ContextMenuLabel>{t('bots.folders.moveToFolder', 'Move to folder')}</ContextMenuLabel>
+        {isGroup ? (
+          <ContextMenuItem onSelect={() => move(null)}>
+            {current === null ? <Check className="size-3.5" /> : <span className="size-3.5" />}
+            {t('bots.folders.root', 'Top level')}
+          </ContextMenuItem>
+        ) : (
+          <>
+            <ContextMenuItem onSelect={() => move(undefined)}>
+              {current === undefined ? (
+                <Check className="size-3.5" />
+              ) : (
+                <span className="size-3.5" />
+              )}
+              {t('bots.folders.defaultLocation', 'Default location')}
+            </ContextMenuItem>
+            <ContextMenuItem onSelect={() => move(null)}>
+              {current === null ? <Check className="size-3.5" /> : <span className="size-3.5" />}
+              {t('bots.folders.root', 'Top level')}
+            </ContextMenuItem>
+          </>
+        )}
+        {destinations.map(({ folder, depth }) => (
+          <ContextMenuItem key={folder.id} onSelect={() => move(folder.id)} textValue={folder.name}>
+            {current === folder.id ? <Check className="size-3.5" /> : <span className="size-3.5" />}
+            <span className="truncate" style={{ paddingInlineStart: `min(${depth * 10}px, 40%)` }}>
+              {folder.name}
+            </span>
+          </ContextMenuItem>
+        ))}
+        <ContextMenuSeparator />
+        <ContextMenuItem onSelect={() => onNewFolder?.(entryKeys)} disabled={!onNewFolder}>
+          <FolderPlus className="size-3.5" />
+          {t('bots.folders.newFolder', 'New folder…')}
+        </ContextMenuItem>
+      </ContextMenuSubContent>
+    </ContextMenuSub>
   )
 }
 

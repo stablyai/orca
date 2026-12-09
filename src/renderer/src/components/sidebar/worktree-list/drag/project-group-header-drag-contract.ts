@@ -32,6 +32,8 @@ export type UseProjectGroupHeaderDragArgs = RootProjectHeaderDrag & {
   getScrollContainer: () => HTMLElement | null
   /** Drag a floating copy of the row, as workspace rows do, rather than lifting it in place. */
   floatingPreview?: boolean
+  /** Cross-folder drops need a source even when it is the only row in its bucket. */
+  allowSingleItemDrag?: boolean
 }
 
 export type ProjectGroupHeaderDragController = {

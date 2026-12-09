@@ -57,18 +57,22 @@ export function BotSidebarEntry({
   isActive,
   onOpen,
   drag,
+  selected = false,
+  selectedEntryKeys,
   beginRename = false,
   onBeginRenameConsumed,
-  onMoveToFolder
+  onNewFolder
 }: {
   bot: Bot
   home: FolderWorkspace
   isActive: boolean
   onOpen: () => void
   drag?: BotSidebarEntryDrag
+  selected?: boolean
+  selectedEntryKeys?: readonly string[]
   beginRename?: boolean
   onBeginRenameConsumed?: () => void
-  onMoveToFolder?: () => void
+  onNewFolder?: (entryKeys: readonly string[]) => void
 }): React.JSX.Element {
   // A disconnected server's row keeps its place in a drag but can't start one: nothing can save it.
   const offline = useBotHostOffline(bot.hostId)
@@ -148,9 +152,11 @@ export function BotSidebarEntry({
         isActive={isActive}
         onOpen={onOpen}
         dragHandle={drag !== undefined && !offline}
+        selected={selected}
         beginRename={beginRename}
         onBeginRenameConsumed={onBeginRenameConsumed}
-        onMoveToFolder={onMoveToFolder}
+        selectedEntryKeys={selectedEntryKeys}
+        onNewFolder={onNewFolder}
         // A down host's bot is its row alone, so it has nothing to fold.
         fold={
           offline

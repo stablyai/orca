@@ -244,6 +244,30 @@ export function moveBotSidebarFolder(
   return folders.map((folder) => (folder.id === folderId ? { ...folder, parentId } : folder))
 }
 
+/** Reorders one parent's folders in the flat saved array, leaving other folders in place. */
+export function reorderBotSidebarFolders(
+  folders: BotSidebarFolders,
+  parentId: string | null,
+  orderedIds: readonly string[]
+): BotSidebarFolder[] {
+  const siblings = folders.filter((folder) => folder.parentId === parentId)
+  if (orderedIds.length !== siblings.length) {
+    return [...folders]
+  }
+  const byId = new Map(siblings.map((folder) => [folder.id, folder]))
+  const ordered = orderedIds.map((id) => byId.get(id))
+  if (new Set(orderedIds).size !== orderedIds.length || ordered.some((folder) => !folder)) {
+    return [...folders]
+  }
+  let index = 0
+  return folders.map((folder) => {
+    if (folder.parentId !== parentId) {
+      return folder
+    }
+    return ordered[index++]!
+  })
+}
+
 export function renameBotSidebarFolder(
   folders: BotSidebarFolders,
   folderId: string,
