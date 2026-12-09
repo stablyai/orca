@@ -16,7 +16,7 @@ export function useOrcaCloudProjectsAvailable(): boolean | null {
   const [available, setAvailable] = useState<boolean | null>(null)
   useEffect(() => {
     let disposed = false
-    const api = window.api.orcaCloudProjects
+    const api = window.api?.orcaCloudProjects
     if (!api) {
       setAvailable(false)
       return
@@ -56,7 +56,7 @@ export type OrcaCloudProjectHost = {
 const REFRESH_AFTER_EDIT_MS = 2_500
 
 export function useOrcaCloudProjectHost(project: Project): OrcaCloudProjectHost {
-  const api = window.api.orcaCloudProjects
+  const api = window.api?.orcaCloudProjects
   const projectId = project.id
   const [status, setStatus] = useState<OrcaCloudProjectStatus | null>(null)
   const [variables, setVariables] = useState<OrcaCloudProjectVariables | null>(null)
