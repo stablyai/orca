@@ -1,10 +1,11 @@
-import type React from 'react'
+import React, { useRef, useState } from 'react'
 import type {
   ChartScope,
   ChartShape,
   OrchestrationChartBlueprint
 } from '../../../../../shared/orchestration/charts/chart-schema'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { ShapeDraftState } from './chart-editor-draft-state'
 import { DescribeChartDialog } from './DescribeChartDialog'
 import { FloatingChartSetupCard } from './FloatingChartSetupCard'
 import { NewChartDialog } from './NewChartDialog'
@@ -16,6 +17,7 @@ import { createEmptyChartBlueprint } from './orchestration-chart-defaults'
 type ChartPageOverlaysProps = {
   activeShape: ChartShape
   blueprint: OrchestrationChartBlueprint
+  draftsByShape: Record<ChartShape, ShapeDraftState>
   workspace: ActiveChartWorkspaceContext | null
   rpcTarget: RuntimeClientTarget
   newDialogOpen: boolean
@@ -30,7 +32,7 @@ type ChartPageOverlaysProps = {
   onApplyBlueprint: (next: OrchestrationChartBlueprint) => void
   onSetShape: (shape: ChartShape) => void
   onLoadSavedChart: (blueprint: OrchestrationChartBlueprint) => void
-  onSaveChart: (scope: ChartScope) => Promise<boolean>
+  onSaveChart: (scope: ChartScope, shape?: ChartShape) => Promise<boolean>
   onConfirmStartTeam: (objective: string) => void
   onSetSetupState: (next: ChartSetupProgressState | null) => void
   onOpenLiveMapRun: (runId: string) => void
@@ -39,6 +41,7 @@ type ChartPageOverlaysProps = {
 export function ChartPageOverlays({
   activeShape,
   blueprint,
+  draftsByShape,
   workspace,
   rpcTarget,
   newDialogOpen,
@@ -58,6 +61,17 @@ export function ChartPageOverlays({
   onSetSetupState,
   onOpenLiveMapRun
 }: ChartPageOverlaysProps): React.JSX.Element {
+  const [pendingAiName, setPendingAiName] = useState<string>('')
+  const openOpTokenRef = useRef(0)
+  const replacedBlueprint = pendingOpenChart
+    ? draftsByShape[pendingOpenChart.shape].blueprint
+    : blueprint
+
+  const cancelPendingOpen = () => {
+    openOpTokenRef.current += 1
+    onClearPendingOpenChart()
+  }
+
   return (
     <>
       <NewChartDialog
@@ -66,7 +80,8 @@ export function ChartPageOverlays({
         defaultShape={activeShape}
         onOpenChange={onNewDialogOpenChange}
         onCreateManual={(shape, name) => onApplyBlueprint(createEmptyChartBlueprint(shape, name))}
-        onCreateWithAi={(shape) => {
+        onCreateWithAi={(shape, name) => {
+          setPendingAiName(name)
           onSetShape(shape)
           onDescribeDialogOpenChange(true)
         }}
@@ -74,20 +89,27 @@ export function ChartPageOverlays({
 
       <OpenChartConfirmDialog
         targetChart={pendingOpenChart}
-        currentName={blueprint.name}
-        onCancel={onClearPendingOpenChart}
+        currentName={replacedBlueprint.name}
+        onCancel={cancelPendingOpen}
         onDiscardAndLoad={() => {
+          openOpTokenRef.current += 1
           if (pendingOpenChart) {
             onLoadSavedChart(pendingOpenChart)
             onClearPendingOpenChart()
           }
         }}
         onSaveAndLoad={() => {
-          void onSaveChart(blueprint.scope).then((ok) => {
-            if (ok && pendingOpenChart) {
-              onLoadSavedChart(pendingOpenChart)
-              onClearPendingOpenChart()
+          const targetChart = pendingOpenChart
+          if (!targetChart) {
+            return
+          }
+          const token = ++openOpTokenRef.current
+          void onSaveChart(replacedBlueprint.scope, replacedBlueprint.shape).then((ok) => {
+            if (!ok || openOpTokenRef.current !== token) {
+              return
             }
+            onLoadSavedChart(targetChart)
+            onClearPendingOpenChart()
           })
         }}
       />
@@ -95,10 +117,19 @@ export function ChartPageOverlays({
       <DescribeChartDialog
         open={describeDialogOpen}
         shape={activeShape}
+        initialName={pendingAiName}
         target={rpcTarget}
         worktreeId={workspace?.workspaceId}
-        onOpenChange={onDescribeDialogOpenChange}
-        onDraftApplied={onApplyBlueprint}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) {
+            setPendingAiName('')
+          }
+          onDescribeDialogOpenChange(nextOpen)
+        }}
+        onDraftApplied={(nextBlueprint) => {
+          setPendingAiName('')
+          onApplyBlueprint(nextBlueprint)
+        }}
       />
 
       <StartTeamConfirmDialog

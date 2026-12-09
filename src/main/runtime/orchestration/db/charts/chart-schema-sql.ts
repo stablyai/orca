@@ -16,6 +16,8 @@ export const CHART_SCHEMA_SQL = `
     shape TEXT NOT NULL CHECK(shape IN ('hierarchy','pipeline')),
     blueprint_json TEXT NOT NULL,
     launch_worktree_id TEXT,
+    stopped_at TEXT,
+    stop_reason TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
 
@@ -51,6 +53,9 @@ export const CHART_SCHEMA_SQL = `
     decision TEXT NOT NULL CHECK(decision IN ('advanced','rejected','escalated')),
     reject_count INTEGER NOT NULL DEFAULT 0,
     gate_id TEXT,
+    launch_status TEXT NOT NULL DEFAULT 'launched' CHECK(launch_status IN ('pending','launched','failed')),
+    launch_error TEXT,
+    deferred_action TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     PRIMARY KEY (run_id, edge_id, trigger_dispatch_id)
   );

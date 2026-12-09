@@ -7,6 +7,7 @@ import {
   summarizeRemovedWorkSince
 } from './removed-orchestration-work-read'
 import { OWE_REMOTE_RUN_CANCELS_SQL } from '../remote-owned/remote-run-links'
+import { notifyChartRunChanged } from '../../charts/chart-run-events'
 
 /** Returns the removed-work watermark, read inside the transaction so the reply counts only this reset. */
 export function runResetTransaction(
@@ -78,6 +79,7 @@ export function resetAll(this: OrchestrationDb): void {
   )
   this.hasAnyDispatchContextsCache = undefined
   this.hasAnyRunBlueprintsCache = undefined
+  notifyChartRunChanged(this, undefined)
 }
 
 export function resetTasks(this: OrchestrationDb): ResetRemovedWork | undefined {

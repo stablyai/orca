@@ -95,9 +95,14 @@ export function ChartSeatNode({ data, selected }: NodeProps<ChartSeatFlowNode>):
           <div className="flex items-center justify-between gap-1.5">
             <span className="truncate text-xs font-semibold text-foreground">{seat.role}</span>
             {live ? (
-              <Badge variant={statusBadgeVariant(live.status)}>
-                {live.status.replace('_', ' ')}
-              </Badge>
+              <>
+                <Badge variant={statusBadgeVariant(live.status)}>
+                  {live.status.replace('_', ' ')}
+                </Badge>
+                <span className="sr-only" role="status" aria-live="polite">
+                  {`${seat.role}: ${live.status.replace('_', ' ')}`}
+                </span>
+              </>
             ) : null}
           </div>
           <div className="mt-0.5 flex flex-wrap items-center gap-1 text-2xs text-muted-foreground">

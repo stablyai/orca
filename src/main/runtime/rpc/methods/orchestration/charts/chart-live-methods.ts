@@ -92,11 +92,11 @@ export const ORCHESTRATION_CHART_LIVE_METHODS = [
         }
         const key = `chart-run:${connectionId ?? 'local'}:${++chartStreamSequence}`
         const close = () => runtime.cleanupSubscription(key)
-        const stop = subscribeChartRun(runtime, runId, emit)
+        let stop: (() => void) | undefined
         runtime.registerSubscriptionCleanup(
           key,
           () => {
-            stop()
+            stop?.()
             signal?.removeEventListener('abort', close)
             emit({ type: 'end' })
             resolve()
@@ -104,6 +104,7 @@ export const ORCHESTRATION_CHART_LIVE_METHODS = [
           connectionId,
           requestId
         )
+        stop = subscribeChartRun(runtime, runId, emit, close)
         signal?.addEventListener('abort', close, { once: true })
         if (signal?.aborted) {
           close()

@@ -5,6 +5,7 @@ import { validateChartBlueprint } from '../../../../../shared/orchestration/char
 import type { ChartRunSummary } from '../../../../../shared/orchestration/charts/chart-live-types'
 import type {
   ChartScope,
+  ChartShape,
   OrchestrationChartBlueprint
 } from '../../../../../shared/orchestration/charts/chart-schema'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -28,11 +29,14 @@ import {
   rpcDeleteChart,
   rpcListChartRuns,
   rpcListCharts,
-  rpcResolveDecisionGate,
-  rpcSaveChart,
-  rpcStartChart
+  rpcResolveDecisionGate
 } from './chart-rpc-client'
-import { isActiveChartDirty, selectActiveChartDraft } from './chart-editor-draft-state'
+import {
+  isActiveChartDirty,
+  isShapeDraftDirty,
+  selectActiveChartDraft
+} from './chart-editor-draft-state'
+import { performChartSave, performChartStartTeam } from './chart-page-actions'
 import { useOrchestrationChartEditorStore } from './orchestration-chart-editor-store'
 import { useChartRunSubscription } from './use-chart-run-subscription'
 
@@ -170,6 +174,9 @@ export default function OrchestrationChartsPage({
     initialSnapshot: fixtureLiveSnapshot ?? null
   })
   const liveSnapshot = fixtureLiveSnapshot ?? liveSub.snapshot
+  const liveSnapshotReady = Boolean(
+    liveSnapshot && (!activeRunId || liveSnapshot.runId === activeRunId) && !liveSub.loading
+  )
   const displayBlueprint = isLiveMode && liveSnapshot ? liveSnapshot.blueprint : blueprint
   const validation = useMemo(() => validateChartBlueprint(displayBlueprint), [displayBlueprint])
 
@@ -182,26 +189,18 @@ export default function OrchestrationChartsPage({
     [displayBlueprint.edges, editor.selectedEdgeId]
   )
 
-  const handleSave = async (scope: ChartScope): Promise<boolean> => {
-    const nextBp: OrchestrationChartBlueprint = {
-      ...blueprint,
+  const handleSave = (scope: ChartScope, targetShape?: ChartShape) =>
+    performChartSave({
+      rpcTarget,
+      workspace,
       scope,
-      projectId: scope === 'project' ? workspace?.projectId : undefined
-    }
-    try {
-      const res = await rpcSaveChart(rpcTarget, nextBp, workspace?.workspaceId)
-      editor.applyBlueprint(res.blueprint, { recordHistory: false, markSaved: true })
-      await refreshSavedCharts()
-      toast.success(t('orchestrationCharts.savedToast', 'Chart saved.'))
-      return true
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
-      return false
-    }
-  }
+      targetShape: targetShape ?? editor.activeShape,
+      refreshSavedCharts,
+      t
+    })
 
   const handleSelectSavedChart = (chart: OrchestrationChartBlueprint) => {
-    if (isDirty) {
+    if (isShapeDraftDirty(editor.draftsByShape[chart.shape])) {
       setPendingOpenChart(chart)
       return
     }
@@ -227,52 +226,14 @@ export default function OrchestrationChartsPage({
     if (!workspace) {
       return
     }
-    const controller = new AbortController()
-    editor.setSetupState({
-      active: true,
-      minimized: false,
-      chartName: blueprint.name,
+    await performChartStartTeam({
+      rpcTarget,
+      workspace,
+      blueprint,
       objective,
-      seats: blueprint.seats.map((s) => ({
-        seatId: s.id,
-        role: s.role,
-        agentId: s.agentId,
-        status: 'waiting'
-      })),
-      abortController: controller
+      setActiveRunId,
+      refreshLiveRuns
     })
-    try {
-      const result = await rpcStartChart(
-        rpcTarget,
-        { blueprint, worktreeId: workspace.workspaceId, objective },
-        controller.signal
-      )
-      editor.setSetupState({
-        active: false,
-        minimized: false,
-        runId: result.runId,
-        chartName: result.blueprint.name,
-        objective,
-        seats: result.seats
-      })
-      setActiveRunId(result.runId)
-      await refreshLiveRuns()
-    } catch (error) {
-      editor.setSetupState({
-        active: false,
-        minimized: false,
-        chartName: blueprint.name,
-        objective,
-        seats: blueprint.seats.map((s) => ({
-          seatId: s.id,
-          role: s.role,
-          agentId: s.agentId,
-          status: 'failed',
-          error: error instanceof Error ? error.message : String(error)
-        })),
-        error: error instanceof Error ? error.message : String(error)
-      })
-    }
   }
 
   const liveSeatHandlers = useMemo(
@@ -360,12 +321,18 @@ export default function OrchestrationChartsPage({
             onRemoveEdge={editor.removeEdge}
             onUndo={editor.undo}
             onRedo={editor.redo}
-            onJumpSeat={liveSeatHandlers.onJumpSeat}
-            onRebindSeat={liveSeatHandlers.onRebindSeat}
-            onPromoteSeat={liveSeatHandlers.onPromoteSeat}
-            onResolveGate={(gateId, res) => {
-              void rpcResolveDecisionGate(rpcTarget, gateId, res).then(() => refreshLiveRuns())
-            }}
+            onJumpSeat={liveSnapshotReady ? liveSeatHandlers.onJumpSeat : undefined}
+            onRebindSeat={liveSnapshotReady ? liveSeatHandlers.onRebindSeat : undefined}
+            onPromoteSeat={liveSnapshotReady ? liveSeatHandlers.onPromoteSeat : undefined}
+            onResolveGate={
+              liveSnapshotReady
+                ? (gateId, res) => {
+                    void rpcResolveDecisionGate(rpcTarget, gateId, res).then(() =>
+                      refreshLiveRuns()
+                    )
+                  }
+                : undefined
+            }
           />
         </div>
 
@@ -396,6 +363,7 @@ export default function OrchestrationChartsPage({
       <ChartPageOverlays
         activeShape={editor.activeShape}
         blueprint={blueprint}
+        draftsByShape={editor.draftsByShape}
         workspace={workspace}
         rpcTarget={rpcTarget}
         newDialogOpen={newDialogOpen}

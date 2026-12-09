@@ -14,6 +14,8 @@ type RunBlueprintRow = {
   shape: ChartShape
   blueprint_json: string
   launch_worktree_id: string | null
+  stopped_at: string | null
+  stop_reason: string | null
   created_at: string
 }
 
@@ -42,9 +44,14 @@ function toRunBlueprintRecord(row: RunBlueprintRow): RunBlueprintRecord {
     shape: row.shape,
     blueprint: parseStoredBlueprint(row.blueprint_json),
     launchWorktreeId: row.launch_worktree_id,
+    stoppedAt: row.stopped_at ?? null,
+    stopReason: row.stop_reason ?? null,
     createdAt: row.created_at
   }
 }
+
+const RUN_BLUEPRINT_COLS =
+  'run_id, chart_id, chart_name, shape, blueprint_json, launch_worktree_id, stopped_at, stop_reason, created_at'
 
 function hasAnyRunBlueprints(this: OrchestrationDb): boolean {
   if (this.hasAnyRunBlueprintsCache === undefined) {
@@ -83,7 +90,7 @@ function saveRunBlueprintSnapshot(
   this.hasAnyRunBlueprintsCache = true
   const row = this.db
     .prepare(
-      `SELECT run_id, chart_id, chart_name, shape, blueprint_json, launch_worktree_id, created_at
+      `SELECT ${RUN_BLUEPRINT_COLS}
        FROM orchestration_run_blueprints WHERE run_id = ?`
     )
     .get(input.runId)
@@ -97,7 +104,7 @@ function getRunBlueprint(this: OrchestrationDb, runId: string): RunBlueprintReco
   }
   const row = this.db
     .prepare(
-      `SELECT run_id, chart_id, chart_name, shape, blueprint_json, launch_worktree_id, created_at
+      `SELECT ${RUN_BLUEPRINT_COLS}
        FROM orchestration_run_blueprints WHERE run_id = ?`
     )
     .get(runId)
@@ -154,7 +161,7 @@ function listChartBackedRuns(this: OrchestrationDb, limit = 50): ChartRunSummary
            WHERE cr.run_id = b.run_id
          ) AS refusal_count
        FROM orchestration_run_blueprints b
-       LEFT JOIN runs r ON r.id = b.run_id
+       INNER JOIN runs r ON r.id = b.run_id
        ORDER BY updated_at DESC, b.rowid DESC
        LIMIT ?`
     )
@@ -173,12 +180,32 @@ function listChartBackedRuns(this: OrchestrationDb, limit = 50): ChartRunSummary
   }))
 }
 
+function stopChartRun(
+  this: OrchestrationDb,
+  runId: string,
+  reason = 'Stopped at quality gate.'
+): RunBlueprintRecord | null {
+  if (!this.hasAnyRunBlueprints()) {
+    return null
+  }
+  this.db
+    .prepare(
+      `UPDATE orchestration_run_blueprints
+       SET stopped_at = COALESCE(stopped_at, datetime('now')),
+           stop_reason = COALESCE(stop_reason, ?)
+       WHERE run_id = ?`
+    )
+    .run(reason, runId)
+  return this.getRunBlueprint(runId)
+}
+
 export function attachChartRunBlueprintStore(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
     hasAnyRunBlueprints,
     saveRunBlueprintSnapshot,
     getRunBlueprint,
     updateRunBlueprintSnapshot,
+    stopChartRun,
     listChartBackedRuns
   })
 }

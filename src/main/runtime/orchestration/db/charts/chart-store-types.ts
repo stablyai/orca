@@ -29,6 +29,8 @@ export type RunBlueprintRecord = {
   shape: ChartShape
   blueprint: OrchestrationChartBlueprint
   launchWorktreeId: string | null
+  stoppedAt: string | null
+  stopReason: string | null
   createdAt: string
 }
 
@@ -79,6 +81,8 @@ export type RecordChartRefusalInput = {
 
 export type PipelineStageDecision = 'advanced' | 'rejected' | 'escalated'
 
+export type PipelineStageLaunchStatus = 'pending' | 'launched' | 'failed'
+
 export type PipelineStageStateRecord = {
   runId: string
   edgeId: string
@@ -86,6 +90,9 @@ export type PipelineStageStateRecord = {
   decision: PipelineStageDecision
   rejectCount: number
   gateId: string | null
+  launchStatus: PipelineStageLaunchStatus
+  launchError: string | null
+  deferredAction: 'accept' | null
   createdAt: string
 }
 
@@ -96,13 +103,25 @@ export type RecordPipelineStageTransitionInput = {
   decision: PipelineStageDecision
   rejectCount?: number
   gateId?: string | null
+  launchStatus?: PipelineStageLaunchStatus
+  launchError?: string | null
+  deferredAction?: 'accept' | null
 }
+
+export type UpdatePipelineStageLaunchInput = {
+  launchStatus?: PipelineStageLaunchStatus
+  launchError?: string | null
+  deferredAction?: 'accept' | null
+  gateId?: string | null
+}
+
+export type ProfileChartSelector = { id: string } | { slug: string }
 
 export type ChartStoreMethods = {
   listProfileCharts: () => StoredProfileChart[]
-  getProfileChart: (idOrSlug: string) => StoredProfileChart | null
+  getProfileChart: (selector: ProfileChartSelector) => StoredProfileChart | null
   saveProfileChart: (blueprint: SaveProfileChartInput) => StoredProfileChart
-  deleteProfileChart: (idOrSlug: string) => boolean
+  deleteProfileChart: (selector: ProfileChartSelector) => boolean
   hasAnyRunBlueprints: () => boolean
   saveRunBlueprintSnapshot: (input: SaveRunBlueprintInput) => RunBlueprintRecord
   getRunBlueprint: (runId: string) => RunBlueprintRecord | null
@@ -110,6 +129,7 @@ export type ChartStoreMethods = {
     runId: string,
     blueprint: OrchestrationChartBlueprint
   ) => RunBlueprintRecord | null
+  stopChartRun: (runId: string, reason?: string) => RunBlueprintRecord | null
   listChartBackedRuns: (limit?: number) => ChartRunSummary[]
   upsertSeatBinding: (input: UpsertSeatBindingInput) => SeatBindingRecord
   listSeatBindings: (runId: string) => SeatBindingRecord[]
@@ -121,8 +141,23 @@ export type ChartStoreMethods = {
     inserted: boolean
     record: PipelineStageStateRecord
   }
+  getPipelineStageTransition: (
+    runId: string,
+    edgeId: string,
+    triggerDispatchId: string
+  ) => PipelineStageStateRecord | null
+  updatePipelineStageLaunchState: (
+    runId: string,
+    edgeId: string,
+    triggerDispatchId: string,
+    update: UpdatePipelineStageLaunchInput
+  ) => PipelineStageStateRecord | null
   getPipelineEdgeRejectCount: (runId: string, edgeId: string) => number
   findPipelineGateEscalation: (runId: string, edgeId: string) => PipelineStageStateRecord | null
+  findPipelineStageTransitionByGateId: (gateId: string) => PipelineStageStateRecord | null
+  listDeferredAcceptStageTransitions: (taskId: string) => PipelineStageStateRecord[]
+  listUnlaunchedPipelineStageTransitions: (runId?: string) => PipelineStageStateRecord[]
+  clearFailedPipelineStageLaunches: (runId: string, edgeId: string) => void
 }
 
 export function toChartSeatLiveStatus(raw: string): ChartSeatLiveStatus {

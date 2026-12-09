@@ -62,8 +62,10 @@ type DesktopWindowSettings = {
 }
 
 type OrchestrationNavigationSettings = {
-  /** Only toggles the sidebar/rail shortcut; Orchestration Charts remain reachable from Settings and Cmd+J. */
+  /** Toggles the AppRail Orchestration button; default-off on fresh profiles. */
   showOrchestrationButton?: boolean
+  /** Toggles the SidebarNav Orchestration shortcut when AppRail is hidden; default-on. */
+  showOrchestrationSidebarButton?: boolean
 }
 
 /** Settings groups owned by their feature modules and composed into GlobalSettings. */

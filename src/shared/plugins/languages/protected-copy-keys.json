@@ -1691,6 +1691,7 @@
     "orchestrationCharts.live.selectRun",
     "orchestrationCharts.rebind.agent",
     "orchestrationCharts.rebind.description",
+    "orchestrationCharts.rebind.failed",
     "orchestrationCharts.rebind.terminalOptional",
     "orchestrationCharts.rebind.terminalPlaceholder",
     "orchestrationCharts.rebind.title",

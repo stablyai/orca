@@ -124,69 +124,91 @@ it('uses filename slug authority and isolates malformed, reserved-slug, and over
   ])
 })
 
-it('rejects symlinks on .orca, .orca/orchestration, and <slug>.yaml as well as traversal/reserved slugs', async () => {
-  const outside = await createTempDir('orca-outside-')
-  await writeFile(
-    join(outside, 'leak.yaml'),
-    serializeChartToYaml(makeProjectBlueprint({ slug: 'leak' })),
-    'utf8'
+it.skipIf(process.platform === 'win32')(
+  'rejects symlinks on .orca, .orca/orchestration, and <slug>.yaml',
+  async () => {
+    const outside = await createTempDir('orca-outside-')
+    await writeFile(
+      join(outside, 'leak.yaml'),
+      serializeChartToYaml(makeProjectBlueprint({ slug: 'leak' })),
+      'utf8'
+    )
+
+    // Symlinked .orca directory
+    const linkOrcaRoot = await createTempDir('orca-sym-dotorca-')
+    await symlink(outside, join(linkOrcaRoot, '.orca'), 'dir')
+    await expect(listRepoCharts(linkOrcaRoot)).rejects.toMatchObject({ code: 'forbidden' })
+    await expect(readRepoChart(linkOrcaRoot, 'leak')).rejects.toMatchObject({ code: 'forbidden' })
+    await expect(
+      writeRepoChart(linkOrcaRoot, makeProjectBlueprint({ slug: 'leak' }))
+    ).rejects.toMatchObject({
+      code: 'forbidden'
+    })
+    await expect(deleteRepoChart(linkOrcaRoot, 'leak')).rejects.toMatchObject({ code: 'forbidden' })
+
+    // Symlinked .orca/orchestration directory
+    const linkSubdirRoot = await createTempDir('orca-sym-subdir-')
+    await mkdir(join(linkSubdirRoot, '.orca'))
+    await symlink(outside, join(linkSubdirRoot, '.orca', 'orchestration'), 'dir')
+    await expect(listRepoCharts(linkSubdirRoot)).rejects.toMatchObject({ code: 'forbidden' })
+    await expect(readRepoChart(linkSubdirRoot, 'leak')).rejects.toMatchObject({ code: 'forbidden' })
+    await expect(
+      writeRepoChart(linkSubdirRoot, makeProjectBlueprint({ slug: 'leak' }))
+    ).rejects.toMatchObject({ code: 'forbidden' })
+    await expect(deleteRepoChart(linkSubdirRoot, 'leak')).rejects.toMatchObject({
+      code: 'forbidden'
+    })
+
+    // Symlinked <slug>.yaml alongside a valid sibling
+    const linkFileRoot = await createTempDir('orca-sym-file-')
+    await writeRepoChart(linkFileRoot, makeProjectBlueprint({ slug: 'valid-sibling' }))
+    await symlink(
+      join(outside, 'leak.yaml'),
+      join(linkFileRoot, '.orca', 'orchestration', 'leak.yaml'),
+      'file'
+    )
+    await expect(readRepoChart(linkFileRoot, 'leak')).rejects.toMatchObject({ code: 'forbidden' })
+    await expect(
+      writeRepoChart(linkFileRoot, makeProjectBlueprint({ slug: 'leak' }))
+    ).rejects.toMatchObject({ code: 'forbidden' })
+    await expect(deleteRepoChart(linkFileRoot, 'leak')).rejects.toMatchObject({ code: 'forbidden' })
+
+    const listed = await listRepoCharts(linkFileRoot)
+    expect(listed.charts.map((c) => c.slug)).toEqual(['valid-sibling'])
+    expect(listed.warnings).toEqual([
+      { file: 'leak.yaml', message: 'Skipped symlinked chart YAML file.' }
+    ])
+  }
+)
+
+it('rejects traversal/reserved slugs, enforces slug ownership, and retires old filename on rename', async () => {
+  const root = await createTempDir('orca-repo-slug-')
+  await expect(readRepoChart(root, '../leak')).rejects.toMatchObject({
+    code: 'invalid_chart'
+  })
+  await expect(writeRepoChart(root, makeProjectBlueprint({ slug: 'con' }))).rejects.toMatchObject({
+    code: 'invalid_chart'
+  })
+  await expect(deleteRepoChart(root, '../leak')).rejects.toMatchObject({
+    code: 'invalid_chart'
+  })
+
+  const alpha = await writeRepoChart(
+    root,
+    makeProjectBlueprint({ id: 'proj_alpha', slug: 'alpha', name: 'Alpha' }),
+    'repo_1'
   )
-
-  // Symlinked .orca directory
-  const linkOrcaRoot = await createTempDir('orca-sym-dotorca-')
-  await symlink(outside, join(linkOrcaRoot, '.orca'), 'dir')
-  await expect(listRepoCharts(linkOrcaRoot)).rejects.toMatchObject({ code: 'forbidden' })
-  await expect(readRepoChart(linkOrcaRoot, 'leak')).rejects.toMatchObject({ code: 'forbidden' })
   await expect(
-    writeRepoChart(linkOrcaRoot, makeProjectBlueprint({ slug: 'leak' }))
-  ).rejects.toMatchObject({
-    code: 'forbidden'
-  })
-  await expect(deleteRepoChart(linkOrcaRoot, 'leak')).rejects.toMatchObject({ code: 'forbidden' })
+    writeRepoChart(
+      root,
+      makeProjectBlueprint({ id: 'proj_other', slug: 'alpha', name: 'Collision' }),
+      'repo_1'
+    )
+  ).rejects.toMatchObject({ code: 'chart_slug_conflict' })
 
-  // Symlinked .orca/orchestration directory
-  const linkSubdirRoot = await createTempDir('orca-sym-subdir-')
-  await mkdir(join(linkSubdirRoot, '.orca'))
-  await symlink(outside, join(linkSubdirRoot, '.orca', 'orchestration'), 'dir')
-  await expect(listRepoCharts(linkSubdirRoot)).rejects.toMatchObject({ code: 'forbidden' })
-  await expect(readRepoChart(linkSubdirRoot, 'leak')).rejects.toMatchObject({ code: 'forbidden' })
-  await expect(
-    writeRepoChart(linkSubdirRoot, makeProjectBlueprint({ slug: 'leak' }))
-  ).rejects.toMatchObject({ code: 'forbidden' })
-  await expect(deleteRepoChart(linkSubdirRoot, 'leak')).rejects.toMatchObject({ code: 'forbidden' })
-
-  // Symlinked <slug>.yaml alongside a valid sibling
-  const linkFileRoot = await createTempDir('orca-sym-file-')
-  await writeRepoChart(linkFileRoot, makeProjectBlueprint({ slug: 'valid-sibling' }))
-  await symlink(
-    join(outside, 'leak.yaml'),
-    join(linkFileRoot, '.orca', 'orchestration', 'leak.yaml'),
-    'file'
-  )
-  await expect(readRepoChart(linkFileRoot, 'leak')).rejects.toMatchObject({ code: 'forbidden' })
-  await expect(
-    writeRepoChart(linkFileRoot, makeProjectBlueprint({ slug: 'leak' }))
-  ).rejects.toMatchObject({ code: 'forbidden' })
-  await expect(deleteRepoChart(linkFileRoot, 'leak')).rejects.toMatchObject({ code: 'forbidden' })
-
-  const listed = await listRepoCharts(linkFileRoot)
-  expect(listed.charts.map((c) => c.slug)).toEqual(['valid-sibling'])
-  expect(listed.warnings).toEqual([
-    { file: 'leak.yaml', message: 'Skipped symlinked chart YAML file.' }
-  ])
-
-  // Traversal & Windows reserved slugs
-  await expect(readRepoChart(linkFileRoot, '../leak')).rejects.toMatchObject({
-    code: 'invalid_chart'
-  })
-  await expect(
-    writeRepoChart(linkFileRoot, makeProjectBlueprint({ slug: 'con' }))
-  ).rejects.toMatchObject({
-    code: 'invalid_chart'
-  })
-  await expect(deleteRepoChart(linkFileRoot, '../leak')).rejects.toMatchObject({
-    code: 'invalid_chart'
-  })
+  await writeRepoChart(root, { ...alpha, slug: 'beta', name: 'Beta' }, 'repo_1')
+  const listed = await listRepoCharts(root, 'repo_1')
+  expect(listed.charts.map((c) => `${c.id}:${c.slug}`)).toEqual(['proj_alpha:beta'])
 })
 
 it('enforces owner checks and local vs SSH workspace scoping on chart CRUD RPCs', async () => {

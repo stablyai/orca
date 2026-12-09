@@ -33,7 +33,13 @@ export function shouldShowAutomationsButton(
 export function shouldShowOrchestrationButton(
   settings: Partial<Pick<GlobalSettings, 'showOrchestrationButton'>> | null | undefined
 ): boolean {
-  return settings?.showOrchestrationButton !== false
+  return settings?.showOrchestrationButton === true
+}
+
+export function shouldShowOrchestrationSidebarButton(
+  settings: Partial<Pick<GlobalSettings, 'showOrchestrationSidebarButton'>> | null | undefined
+): boolean {
+  return settings?.showOrchestrationSidebarButton !== false
 }
 
 export function shouldShowArtifactsButton(
@@ -81,7 +87,9 @@ const SidebarNav = React.memo(function SidebarNav() {
   const activeView = useAppStore((s) => s.activeView)
   const showAgentDashboardButton = useAppStore((s) => shouldShowAgentDashboardButton(s.settings))
   const showAutomationsButton = useAppStore((s) => shouldShowAutomationsButton(s.settings))
-  const showOrchestrationButton = useAppStore((s) => shouldShowOrchestrationButton(s.settings))
+  const showOrchestrationButton = useAppStore((s) =>
+    shouldShowOrchestrationSidebarButton(s.settings)
+  )
   const showMobileButton = useAppStore((s) => shouldShowMobileButton(s.settings))
   const showArtifactsButton = useAppStore((s) => shouldShowArtifactsButton(s.settings))
   const showSkillsButton = useAppStore((s) => shouldShowSkillsButton(s.settings))
@@ -98,7 +106,7 @@ const SidebarNav = React.memo(function SidebarNav() {
     void updateSettings({ showAutomationsButton: false })
   }, [updateSettings])
   const hideOrchestrationButton = React.useCallback(() => {
-    void updateSettings({ showOrchestrationButton: false })
+    void updateSettings({ showOrchestrationSidebarButton: false })
   }, [updateSettings])
   const hideMobileButton = React.useCallback(() => {
     void updateSettings({ showMobileButton: false })

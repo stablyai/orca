@@ -104,4 +104,38 @@ Let me know if you want edits.`
       false
     )
   })
+
+  it('terminates on repeated 64-char seat/edge IDs and allocates independent draft IDs', () => {
+    const longId = 'a'.repeat(64)
+    const rawSameIds = JSON.stringify({
+      name: 'Review Pipeline',
+      slug: 'review-pipeline',
+      seats: [
+        { id: longId, role: 'First', agentId: 'claude', brief: 'First' },
+        { id: longId, role: 'Second', agentId: 'claude', brief: 'Second' },
+        { id: 'start', role: 'Start', agentId: 'claude', brief: 'Start' },
+        { id: 'sink', role: 'Sink', agentId: 'claude', brief: 'Sink' }
+      ],
+      edges: [
+        { id: longId, source: 'start', target: longId, kind: 'handoff' },
+        { id: longId, source: 'start', target: 'sink', kind: 'handoff' }
+      ]
+    })
+    const first = parseChartDraftResponse(rawSameIds, { targetShape: 'pipeline' })
+    expect(first.ok).toBe(true)
+    if (!first.ok) {
+      return
+    }
+    expect(first.blueprint.seats.slice(0, 2).map((s) => s.id)).toEqual([
+      longId,
+      `${longId.slice(0, 62)}_2`
+    ])
+    expect(first.blueprint.edges.map((e) => e.id)).toEqual([longId, `${longId.slice(0, 62)}_2`])
+
+    const second = parseChartDraftResponse(rawSameIds, { targetShape: 'pipeline' })
+    expect(second.ok).toBe(true)
+    if (second.ok) {
+      expect(second.blueprint.id).not.toBe(first.blueprint.id)
+    }
+  })
 })

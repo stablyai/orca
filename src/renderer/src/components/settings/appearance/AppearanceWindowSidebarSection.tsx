@@ -295,10 +295,10 @@ export function AppearanceWindowSidebarSection({
                 <SettingsSwitchRow
                   label={orchestrationButtonEntry.title}
                   description={orchestrationButtonEntry.description}
-                  checked={settings.showOrchestrationButton !== false}
+                  checked={settings.showOrchestrationButton === true}
                   onChange={() =>
                     updateSettings({
-                      showOrchestrationButton: !(settings.showOrchestrationButton !== false)
+                      showOrchestrationButton: settings.showOrchestrationButton !== true
                     })
                   }
                 />

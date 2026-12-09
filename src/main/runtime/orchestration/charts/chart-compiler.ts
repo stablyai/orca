@@ -4,15 +4,17 @@ import {
   validateChartBlueprint
 } from '../../../../shared/orchestration/charts/chart-graph-validation'
 import type { ChartSetupSeatReceipt } from '../../../../shared/orchestration/charts/chart-live-types'
-import type {
-  ChartScope,
-  OrchestrationChartBlueprint
+import {
+  OrchestrationChartBlueprintSchema,
+  type ChartScope,
+  type OrchestrationChartBlueprint
 } from '../../../../shared/orchestration/charts/chart-schema'
 import { isValidChartSlug } from '../../../../shared/orchestration/charts/chart-slug'
 import type { WorkerStartContext } from '../../rpc/methods/orchestration/worker/worker-start-method'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { OrchestrationError } from '../orchestration-error'
 import { notifyChartRunChanged } from './chart-run-events'
+import { validateRemoteChartSeatsBeforeStart } from './chart-remote-launch-validation'
 import {
   buildSeatTaskSpec,
   launchSeatWorker,
@@ -86,14 +88,14 @@ async function resolveStartBlueprint(
     found = await readRepo()
   } else if (input.scope === 'profile') {
     found =
-      (chartId ? db.getProfileChart(chartId)?.blueprint : null) ??
-      (slug ? db.getProfileChart(slug)?.blueprint : null) ??
+      (chartId ? db.getProfileChart({ id: chartId })?.blueprint : null) ??
+      (slug ? db.getProfileChart({ slug })?.blueprint : null) ??
       null
   } else {
     found = await readRepo()
     found ??=
-      (chartId ? db.getProfileChart(chartId)?.blueprint : null) ??
-      (slug ? db.getProfileChart(slug)?.blueprint : null) ??
+      (chartId ? db.getProfileChart({ id: chartId })?.blueprint : null) ??
+      (slug ? db.getProfileChart({ slug })?.blueprint : null) ??
       null
   }
   if (!found) {
@@ -115,7 +117,26 @@ export async function startChartRun(
     projectId: scope.repo?.id ?? scope.id,
     isRemote: scope.connectionId !== null
   })
-  const validation = validateChartBlueprint(blueprint, { requireRunnable: true })
+  const rawOverrides = input.seatBriefOverrides
+  const overriddenBlueprint: OrchestrationChartBlueprint = rawOverrides
+    ? {
+        ...blueprint,
+        seats: blueprint.seats.map((seat) => {
+          const override = Object.hasOwn(rawOverrides, seat.id) ? rawOverrides[seat.id] : undefined
+          return override !== undefined ? { ...seat, brief: override } : seat
+        })
+      }
+    : blueprint
+  const schemaResult = OrchestrationChartBlueprintSchema.safeParse(overriddenBlueprint)
+  if (!schemaResult.success) {
+    throw new OrchestrationError(
+      'invalid_chart',
+      schemaResult.error.issues[0]?.message ?? 'Chart validation failed.',
+      { issues: schemaResult.error.issues }
+    )
+  }
+  const runBlueprint = schemaResult.data
+  const validation = validateChartBlueprint(runBlueprint, { requireRunnable: true })
   if (!validation.valid) {
     throw new OrchestrationError(
       'invalid_chart',
@@ -123,7 +144,7 @@ export async function startChartRun(
       { validation }
     )
   }
-  const workspaceErrors = validateChartAgainstWorkspaceKind(blueprint, {
+  const workspaceErrors = validateChartAgainstWorkspaceKind(runBlueprint, {
     isGitRepo: scope.repo !== null
   })
   if (workspaceErrors.length > 0) {
@@ -133,17 +154,11 @@ export async function startChartRun(
       { errors: workspaceErrors }
     )
   }
+  validateRemoteChartSeatsBeforeStart(runBlueprint)
   if (ctx.signal?.aborted) {
     throw new OrchestrationError('request_aborted', 'Chart start was cancelled.')
   }
 
-  const runBlueprint: OrchestrationChartBlueprint = {
-    ...blueprint,
-    seats: blueprint.seats.map((seat) => {
-      const override = input.seatBriefOverrides?.[seat.id]
-      return override !== undefined ? { ...seat, brief: override } : seat
-    })
-  }
   const objective = input.objective?.trim() || runBlueprint.name
   const run = db.createRun({
     objective,

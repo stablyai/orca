@@ -13,7 +13,6 @@ import {
   type OnNodeDrag,
   type OnNodesChange
 } from '@xyflow/react'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { canConnectChartSeats } from '../../../../../shared/orchestration/charts/chart-graph-validation'
 import type {
   ChartEdgeLiveState,
@@ -25,6 +24,10 @@ import type {
   OrchestrationChartBlueprint
 } from '../../../../../shared/orchestration/charts/chart-schema'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import {
+  parseDroppedChartRoleTemplate,
+  partitionPositionChanges
+} from './chart-canvas-interactions'
 import { ChartConnectionEdge, type ChartConnectionFlowEdge } from './ChartConnectionEdge'
 import { ChartSeatNode, type ChartSeatFlowNode } from './ChartSeatNode'
 import type { ChartRoleTemplate } from './orchestration-chart-defaults'
@@ -83,9 +86,18 @@ function ChartCanvasInner({
 }: ChartCanvasProps): React.JSX.Element {
   const { screenToFlowPosition } = useReactFlow()
   const [connectSourceId, setConnectSourceId] = useState<string | null>(null)
-  const [dragPositions, setDragPositions] = useState<Record<string, ChartPosition>>({})
-  const [livePositionsByKey, setLivePositionsByKey] = useState<Record<string, ChartPosition>>({})
+  const [dragPositions, setDragPositions] = useState<Map<string, ChartPosition>>(() => new Map())
+  const [livePositionsByKey, setLivePositionsByKey] = useState<Map<string, ChartPosition>>(
+    () => new Map()
+  )
   const liveRunId = liveSnapshot?.runId ?? ''
+  const seatPositionById = useMemo(() => {
+    const map = new Map<string, ChartPosition>()
+    for (const s of blueprint.seats) {
+      map.set(s.id, s.position)
+    }
+    return map
+  }, [blueprint.seats])
 
   const liveSeatById = useMemo(() => {
     const map = new Map<string, ChartSeatLiveState>()
@@ -113,8 +125,8 @@ function ChartCanvasInner({
               : 'invalid'
             : null
         const pos = isLiveMode
-          ? (livePositionsByKey[`${liveRunId}:${seat.id}`] ?? seat.position)
-          : (dragPositions[seat.id] ?? seat.position)
+          ? (livePositionsByKey.get(`${liveRunId}:${seat.id}`) ?? seat.position)
+          : (dragPositions.get(seat.id) ?? seat.position)
         return {
           id: seat.id,
           type: 'chartSeat',
@@ -170,20 +182,33 @@ function ChartCanvasInner({
     (changes) => {
       const posChanges = changes.getByType('position')
       if (posChanges.length > 0) {
-        const patch: Record<string, ChartPosition> = {}
-        for (const ch of posChanges) {
-          if (ch.position) {
-            patch[isLiveMode ? `${liveRunId}:${ch.id}` : ch.id] = {
-              x: Math.round(ch.position.x),
-              y: Math.round(ch.position.y)
+        const { livePatch, dragPatch, committedIds, commitPositions } = partitionPositionChanges(
+          posChanges,
+          isLiveMode,
+          liveRunId,
+          seatPositionById
+        )
+        if (isLiveMode && livePatch.size > 0) {
+          setLivePositionsByKey((prev) => {
+            const next = new Map(prev)
+            for (const [k, v] of livePatch) {
+              next.set(k, v)
             }
-          }
-        }
-        if (Object.keys(patch).length > 0) {
-          if (isLiveMode) {
-            setLivePositionsByKey((prev) => ({ ...prev, ...patch }))
-          } else {
-            setDragPositions((prev) => ({ ...prev, ...patch }))
+            return next
+          })
+        } else if (!isLiveMode && (dragPatch.size > 0 || committedIds.length > 0)) {
+          setDragPositions((prev) => {
+            const next = new Map(prev)
+            for (const id of committedIds) {
+              next.delete(id)
+            }
+            for (const [k, v] of dragPatch) {
+              next.set(k, v)
+            }
+            return next
+          })
+          if (Object.keys(commitPositions).length > 0) {
+            onMoveSeats(commitPositions)
           }
         }
       }
@@ -193,7 +218,7 @@ function ChartCanvasInner({
         }
       }
     },
-    [isLiveMode, liveRunId, onSelect]
+    [isLiveMode, liveRunId, onMoveSeats, onSelect, seatPositionById]
   )
 
   const handleEdgesChange = useCallback<OnEdgesChange<ChartConnectionFlowEdge>>(
@@ -216,20 +241,29 @@ function ChartCanvasInner({
     (_event, node) => {
       const nextPos = { x: Math.round(node.position.x), y: Math.round(node.position.y) }
       if (isLiveMode) {
-        setLivePositionsByKey((prev) => ({ ...prev, [`${liveRunId}:${node.id}`]: nextPos }))
+        setLivePositionsByKey((prev) => {
+          const next = new Map(prev)
+          next.set(`${liveRunId}:${node.id}`, nextPos)
+          return next
+        })
         return
       }
       setDragPositions((prev) => {
-        if (!(node.id in prev)) {
+        if (!prev.has(node.id)) {
           return prev
         }
-        const next = { ...prev }
-        delete next[node.id]
+        const next = new Map(prev)
+        next.delete(node.id)
         return next
       })
-      onMoveSeats({ [node.id]: nextPos })
+      const current = seatPositionById.get(node.id)
+      if (!current || current.x !== nextPos.x || current.y !== nextPos.y) {
+        const move: Record<string, ChartPosition> = Object.create(null)
+        move[node.id] = nextPos
+        onMoveSeats(move)
+      }
     },
-    [isLiveMode, liveRunId, onMoveSeats]
+    [isLiveMode, liveRunId, onMoveSeats, seatPositionById]
   )
 
   const handleConnectStart = useCallback(
@@ -272,43 +306,13 @@ function ChartCanvasInner({
       if (!raw) {
         return
       }
-      event.preventDefault()
-      try {
-        const parsed: unknown = JSON.parse(raw)
-        if (
-          !parsed ||
-          typeof parsed !== 'object' ||
-          !('id' in parsed) ||
-          !('role' in parsed) ||
-          !('agentId' in parsed) ||
-          typeof parsed.id !== 'string' ||
-          typeof parsed.role !== 'string' ||
-          typeof parsed.agentId !== 'string' ||
-          (parsed.agentId !== 'auto' && !isTuiAgent(parsed.agentId))
-        ) {
-          return
-        }
-        const rawMode = 'workspaceMode' in parsed ? parsed.workspaceMode : undefined
-        const workspaceMode =
-          rawMode === 'current' ||
-          rawMode === 'existing' ||
-          rawMode === 'new-child' ||
-          rawMode === 'new-top-level'
-            ? rawMode
-            : 'current'
-        const template: ChartRoleTemplate = {
-          id: parsed.id,
-          role: parsed.role,
-          agentId: parsed.agentId,
-          brief: 'brief' in parsed && typeof parsed.brief === 'string' ? parsed.brief : '',
-          workspaceMode,
-          shapes: ['hierarchy', 'pipeline']
-        }
-        const position = screenToFlowPosition({ x: event.clientX, y: event.clientY })
-        onDropTemplate(template, { x: Math.round(position.x), y: Math.round(position.y) })
-      } catch {
-        // Ignore malformed external drops.
+      const template = parseDroppedChartRoleTemplate(raw)
+      if (!template) {
+        return
       }
+      event.preventDefault()
+      const position = screenToFlowPosition({ x: event.clientX, y: event.clientY })
+      onDropTemplate(template, { x: Math.round(position.x), y: Math.round(position.y) })
     },
     [isLiveMode, onDropTemplate, screenToFlowPosition]
   )

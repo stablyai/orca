@@ -167,9 +167,15 @@ export async function writeRepoChart(
   const ensured = await ensureSafeRepoChartDir(projectRoot)
   const fileName = `${blueprint.slug}.yaml`
   const finalPath = join(ensured.realDirPath, fileName)
-  await lstatRegularFileOrMissing(finalPath, ensured.realDirPath, fileName, 'overwrite')
+  const existingDest = await lstatRegularFileOrMissing(
+    finalPath,
+    ensured.realDirPath,
+    fileName,
+    'overwrite'
+  )
   await assertWindowsUsableNewPath(finalPath)
 
+  const trimmedInputId = blueprint.id.trim()
   const normalized = normalizeProjectBlueprint(
     {
       ...blueprint,
@@ -178,6 +184,48 @@ export async function writeRepoChart(
     blueprint.slug,
     projectId
   )
+  if (existingDest) {
+    let existingChart: OrchestrationChartBlueprint | null = null
+    try {
+      existingChart = await readVerifiedRepoChartFile(
+        ensured.realDirPath,
+        blueprint.slug,
+        projectId
+      )
+    } catch {
+      existingChart = null
+    }
+    if (existingChart && (!trimmedInputId || existingChart.id !== normalized.id)) {
+      throw new OrchestrationError(
+        'chart_slug_conflict',
+        `Another project chart already uses slug "${blueprint.slug}".`,
+        { slug: blueprint.slug, existingId: existingChart.id }
+      )
+    }
+  }
+
+  const stalePaths: string[] = []
+  if (trimmedInputId) {
+    const entries = await readdir(ensured.realDirPath, { withFileTypes: true })
+    for (const entry of entries) {
+      if (!entry.name.endsWith('.yaml') || entry.isSymbolicLink()) {
+        continue
+      }
+      const entrySlug = entry.name.slice(0, -'.yaml'.length)
+      if (!isValidChartSlug(entrySlug) || entrySlug === blueprint.slug) {
+        continue
+      }
+      try {
+        const loaded = await readVerifiedRepoChartFile(ensured.realDirPath, entrySlug, projectId)
+        if (loaded && loaded.id === normalized.id) {
+          stalePaths.push(join(ensured.realDirPath, entry.name))
+        }
+      } catch {
+        // Unreadable unrelated files do not block saving this chart.
+      }
+    }
+  }
+
   const yaml = serializeChartToYaml(normalized)
   const byteLength = Buffer.byteLength(yaml, 'utf8')
   if (byteLength > CHART_YAML_MAX_BYTES) {
@@ -191,6 +239,15 @@ export async function writeRepoChart(
     `${process.pid}-${randomBytes(4).toString('hex')}`
   )
   await writeFileDurable(tmpPath, finalPath, yaml)
+  for (const stalePath of stalePaths) {
+    try {
+      await unlink(stalePath)
+    } catch (error) {
+      if (errnoCode(error) !== 'ENOENT') {
+        throw error
+      }
+    }
+  }
   return normalized
 }
 

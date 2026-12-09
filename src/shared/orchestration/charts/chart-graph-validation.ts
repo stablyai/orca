@@ -160,6 +160,7 @@ function validateShapeTopology(
       break
     }
     case 'pipeline': {
+      const enabledGateTargets = new Map<string, string[]>()
       for (const edge of validEdges) {
         if (edge.gate && (edge.gate.maxRejectRounds < 1 || edge.gate.maxRejectRounds > 5)) {
           issues.push({
@@ -168,6 +169,24 @@ function validateShapeTopology(
             message: 'Quality gate maxRejectRounds must be between 1 and 5.',
             edgeId: edge.id
           })
+        }
+        if (edge.gate?.enabled) {
+          const list = enabledGateTargets.get(edge.target) ?? []
+          list.push(edge.id)
+          enabledGateTargets.set(edge.target, list)
+        }
+      }
+      for (const [targetId, edgeIds] of enabledGateTargets) {
+        if (edgeIds.length > 1) {
+          for (const edgeId of edgeIds.slice(1)) {
+            issues.push({
+              severity: 'error',
+              code: 'multiple_incoming_gates',
+              message: 'A pipeline seat can have at most one enabled incoming quality gate.',
+              seatId: targetId,
+              edgeId
+            })
+          }
         }
       }
       break

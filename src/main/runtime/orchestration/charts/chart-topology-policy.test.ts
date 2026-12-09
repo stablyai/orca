@@ -67,13 +67,22 @@ function setupHierarchyRun() {
         brief: 'Write migrations.',
         workspaceMode: 'new-child',
         position: { x: 200, y: 300 }
+      },
+      {
+        id: 'worker_c',
+        role: 'Leaf QA',
+        agentId: 'codex',
+        brief: 'Verify lead B.',
+        workspaceMode: 'new-child',
+        position: { x: 350, y: 300 }
       }
     ],
     edges: [
       { id: 'e_dm', source: 'director', target: 'manager', kind: 'manages' },
       { id: 'e_dl', source: 'director', target: 'lead_b', kind: 'manages' },
       { id: 'e_ma', source: 'manager', target: 'worker_a', kind: 'manages' },
-      { id: 'e_mb', source: 'manager', target: 'worker_b', kind: 'manages' }
+      { id: 'e_mb', source: 'manager', target: 'worker_b', kind: 'manages' },
+      { id: 'e_lc', source: 'lead_b', target: 'worker_c', kind: 'manages' }
     ],
     updatedAt: '2026-12-08T12:00:00.000Z'
   }
@@ -90,6 +99,7 @@ function setupHierarchyRun() {
   const tLeadB = db.createTask({ runId: run.id, parentId: tDir.id, spec: 'Lead B task' })
   const tWa = db.createTask({ runId: run.id, parentId: tMgr.id, spec: 'Worker A task' })
   const tWb = db.createTask({ runId: run.id, parentId: tMgr.id, spec: 'Worker B task' })
+  const tWc = db.createTask({ runId: run.id, parentId: tLeadB.id, spec: 'Worker C task' })
 
   const dDir = db.createDispatchContext({
     taskId: tDir.id,
@@ -183,8 +193,14 @@ function setupHierarchyRun() {
     agentHandle: 'term_wb',
     status: 'running'
   })
+  db.upsertSeatBinding({
+    runId: run.id,
+    seatId: 'worker_c',
+    taskId: tWc.id,
+    status: 'waiting'
+  })
 
-  return { db, run, blueprint, tDir, tMgr, tLeadB, tWa, tWb, dDir, dMgr, dLeadB, dWa, dWb }
+  return { db, run, blueprint, tDir, tMgr, tLeadB, tWa, tWb, tWc, dDir, dMgr, dLeadB, dWa, dWb }
 }
 
 it('permits manager->subordinate and upward report routing while blocking sibling/skip-level/run bypasses', () => {
@@ -294,15 +310,24 @@ it('permits manager->subordinate and upward report routing while blocking siblin
 })
 
 it('enforces chainEndsHere, allows orphaned-branch run escalation, and populates preamble role context', () => {
-  const { db, run, tMgr, dMgr, dLeadB, dWa } = setupHierarchyRun()
+  const { db, run, tMgr, tWa, tWc, dMgr, dLeadB, dWa } = setupHierarchyRun()
 
-  // chainEndsHere blocks spawning subordinates while allowing worker_done settlement
+  // chainEndsHere blocks spawning even a declared direct subordinate while allowing worker_done settlement;
+  // an unflagged manager starting its declared direct subordinate task succeeds as the control.
   expect(() =>
     assertHierarchyWorkerStartAllowed(db, {
       runId: run.id,
-      creatorDispatch: dLeadB
+      creatorDispatch: dLeadB,
+      targetTaskId: tWc.id
     })
   ).toThrowError(expect.objectContaining({ code: 'hierarchy_routing_refused' }))
+  expect(() =>
+    assertHierarchyWorkerStartAllowed(db, {
+      runId: run.id,
+      creatorDispatch: dMgr,
+      targetTaskId: tWa.id
+    })
+  ).not.toThrow()
   expect(() =>
     assertHierarchySendAllowed(db, {
       runId: run.id,

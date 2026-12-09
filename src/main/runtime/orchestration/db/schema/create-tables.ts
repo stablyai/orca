@@ -89,6 +89,21 @@ export function createTables(this: OrchestrationDb): void {
       CREATE INDEX IF NOT EXISTS idx_remote_dispatches_creator_pane
         ON remote_dispatches(creator_pane_key);
     `)
+    for (const [table, column] of [
+      ['orchestration_run_blueprints', 'stopped_at'],
+      ['orchestration_run_blueprints', 'stop_reason'],
+      ['orchestration_pipeline_stage_state', 'launch_error'],
+      ['orchestration_pipeline_stage_state', 'deferred_action']
+    ] as const) {
+      if (!this.hasColumn(table, column)) {
+        this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`)
+      }
+    }
+    if (!this.hasColumn('orchestration_pipeline_stage_state', 'launch_status')) {
+      this.db.exec(
+        "ALTER TABLE orchestration_pipeline_stage_state ADD COLUMN launch_status TEXT NOT NULL DEFAULT 'launched'"
+      )
+    }
     this.createMailboxDeliveryIndexesIfPossible()
     this.db.exec(DERIVED_DELIVERY_SCHEMA_SQL)
     if (startedTransaction) {

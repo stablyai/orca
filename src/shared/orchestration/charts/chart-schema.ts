@@ -42,6 +42,7 @@ export const ChartSeatSchema = lazyZodSchema(() =>
     brief: z.string().max(8000).default(''),
     workspaceMode: ChartWorkspaceModeSchema.default('current'),
     existingWorkspaceId: z.string().trim().min(1).max(200).optional(),
+    remoteRepoId: z.string().trim().min(1).max(200).optional(),
     hostEnvironmentId: z.string().trim().min(1).max(120).optional(),
     keepOpen: z.boolean().optional(),
     chainEndsHere: z.boolean().optional(),

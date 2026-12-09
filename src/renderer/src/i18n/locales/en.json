@@ -33732,7 +33732,8 @@
       "description": "Attach a replacement agent or running terminal handle to seat \"{{seatId}}\".",
       "agent": "Spawn replacement agent",
       "terminalOptional": "Or existing terminal handle",
-      "terminalPlaceholder": "term_..."
+      "terminalPlaceholder": "term_...",
+      "failed": "Failed to rebind seat."
     },
     "seat": {
       "rebind": "Rebind",
@@ -33814,7 +33815,11 @@
       "inProgress": "Setting up · {{ready}}/{{total}}",
       "complete": "Launched · {{ready}}/{{total}} ready",
       "stop": "Stop",
-      "openLiveMap": "Open Live Map"
+      "openLiveMap": "Open Live Map",
+      "pillFailed": "Setup failed · {{ready}}/{{total}}",
+      "failed": "Setup failed · {{ready}}/{{total}} ready",
+      "minimize": "Minimize setup",
+      "dismiss": "Dismiss setup"
     },
     "new": {
       "title": "New orchestration chart",
@@ -33861,7 +33866,8 @@
       "codex": "Codex",
       "claude": "Claude",
       "gemini": "Gemini",
-      "cursor": "Cursor"
+      "antigravity": "Antigravity",
+      "dsh": "DSH"
     },
     "workspace": {
       "gitRepo": "Git repository",

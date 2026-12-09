@@ -13,14 +13,20 @@ describe('resolveDraftGenerationParams', () => {
     const unsupportedResult = resolveDraftGenerationParams({ agentId: 'gemini' }, {})
     expect(unsupportedResult.ok).toBe(false)
     if (!unsupportedResult.ok) {
-      expect(unsupportedResult.error).toContain('does not support AI chart drafting')
+      expect(unsupportedResult.error).toContain('tool-free AI chart drafting')
+    }
+
+    const codexResult = resolveDraftGenerationParams({ agentId: 'codex' }, {})
+    expect(codexResult.ok).toBe(false)
+    if (!codexResult.ok) {
+      expect(codexResult.error).toContain('tool-free AI chart drafting')
     }
 
     const namingOnlyResult = resolveDraftGenerationParams({ agentId: 'amp' }, {})
     expect(namingOnlyResult.ok).toBe(false)
   })
 
-  it('never resolves configured custom sourceControlAi command for chart drafting', () => {
+  it('never resolves configured custom sourceControlAi command or codex for chart drafting', () => {
     const withBuiltInFallback = resolveDraftGenerationParams(
       {},
       {
@@ -34,14 +40,14 @@ describe('resolveDraftGenerationParams', () => {
     )
     expect(withBuiltInFallback).toMatchObject({
       ok: true,
-      params: { agentId: 'codex' }
+      params: { agentId: 'claude' }
     })
 
     const noSafeFallback = resolveDraftGenerationParams(
       {},
       {
         defaultTuiAgent: 'claude',
-        disabledTuiAgents: ['claude', 'codex'],
+        disabledTuiAgents: ['claude', 'antigravity', 'dsh', 'codex'],
         sourceControlAi: {
           ...getDefaultSourceControlAiSettings(),
           agentId: 'custom',
@@ -53,5 +59,14 @@ describe('resolveDraftGenerationParams', () => {
     if (!noSafeFallback.ok) {
       expect(noSafeFallback.error).toContain('Custom shell commands')
     }
+
+    const allToolFreeDisabled = resolveDraftGenerationParams(
+      {},
+      {
+        defaultTuiAgent: 'codex',
+        disabledTuiAgents: ['claude', 'antigravity', 'dsh']
+      }
+    )
+    expect(allToolFreeDisabled.ok).toBe(false)
   })
 })

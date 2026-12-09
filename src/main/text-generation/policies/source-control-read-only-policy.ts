@@ -104,6 +104,12 @@ function dshPolicy(
   }
 }
 
+export const TOOL_FREE_CHART_DRAFT_AGENTS = new Set(['claude', 'antigravity', 'dsh'])
+
+export function isToolFreeChartDraftAgent(agentId: string): boolean {
+  return TOOL_FREE_CHART_DRAFT_AGENTS.has(agentId)
+}
+
 export function prepareSourceControlReadOnlyPlan(input: {
   agentId: string
   plan: CommitMessagePlan<GenerationArgument>
@@ -137,6 +143,14 @@ export function prepareSourceControlReadOnlyPlan(input: {
       plan.toolFree === true ||
       input.operation === 'dictation-cleanup' ||
       input.operation === 'orchestration-chart-draft'
+    if (
+      input.operation === 'orchestration-chart-draft' &&
+      !isToolFreeChartDraftAgent(input.agentId)
+    ) {
+      throw new Error(
+        `Agent "${input.agentId}" cannot enforce tool-free mode for AI chart drafting.`
+      )
+    }
     if (isNamingOnlyTextAgent(input.agentId)) {
       if (naming) {
         return plan
@@ -186,6 +200,9 @@ export function prepareSourceControlReadOnlyPlan(input: {
     }
     if (input.agentId !== 'codex') {
       return plan
+    }
+    if (toolFree) {
+      throw new Error('Codex cannot enforce tool-free mode for this text task.')
     }
     const raw = await probe([
       ...(plan.policyProbeArgs ?? []),

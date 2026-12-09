@@ -52,6 +52,6 @@ export async function resolveBareSendRecipient(args: {
   }
   return {
     to: recipient.to,
-    messageRunId: recipient.runId ?? args.messageRunId
+    messageRunId: recipient.runId
   }
 }

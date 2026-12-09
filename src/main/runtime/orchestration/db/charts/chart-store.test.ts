@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { OrchestrationChartBlueprint } from '../../../../../shared/orchestration/charts/chart-schema'
+import { deleteRetiredRun } from '../maintenance/settled-run-retirement'
 import { OrchestrationDb } from '../orchestration-db'
 
 const tempDirs: string[] = []
@@ -92,11 +93,23 @@ it('persists profile charts across reopen and enforces unique slugs', async () =
   openDbs.push(db)
 
   expect(db.listProfileCharts().map((c) => c.slug)).toEqual(['feature-squad'])
-  expect(db.getProfileChart(created.id)?.name).toBe('Feature Squad v2')
-  expect(db.getProfileChart('feature-squad')?.id).toBe(created.id)
-  expect(db.deleteProfileChart('feature-squad')).toBe(true)
-  expect(db.deleteProfileChart('feature-squad')).toBe(false)
-  expect(db.getProfileChart(created.id)).toBeNull()
+  expect(db.getProfileChart({ id: created.id })?.name).toBe('Feature Squad v2')
+  expect(db.getProfileChart({ slug: 'feature-squad' })?.id).toBe(created.id)
+  expect(db.deleteProfileChart({ slug: 'feature-squad' })).toBe(true)
+  expect(db.deleteProfileChart({ slug: 'feature-squad' })).toBe(false)
+  expect(db.getProfileChart({ id: created.id })).toBeNull()
+
+  const chartA = db.saveProfileChart(
+    makeBlueprint({ id: 'review-team', slug: 'other-team', name: 'Chart A' })
+  )
+  const chartB = db.saveProfileChart(
+    makeBlueprint({ id: 'chart_b', slug: 'review-team', name: 'Chart B' })
+  )
+  expect(db.getProfileChart({ slug: 'review-team' })?.id).toBe(chartB.id)
+  expect(db.getProfileChart({ id: 'review-team' })?.id).toBe(chartA.id)
+  expect(db.deleteProfileChart({ slug: 'review-team' })).toBe(true)
+  expect(db.getProfileChart({ id: chartB.id })).toBeNull()
+  expect(db.getProfileChart({ id: chartA.id })?.slug).toBe('other-team')
 })
 
 it('short-circuits with hasAnyRunBlueprintsCache and preserves presets across reset', async () => {
@@ -192,7 +205,7 @@ it('short-circuits with hasAnyRunBlueprintsCache and preserves presets across re
   expect(db.hasAnyRunBlueprints()).toBe(false)
   expect(db.getRunBlueprint(run.id)).toBeNull()
   expect(db.listChartRefusals(run.id)).toEqual([])
-  expect(db.getProfileChart(profile.id)?.slug).toBe('keep-me')
+  expect(db.getProfileChart({ id: profile.id })?.slug).toBe('keep-me')
 })
 
 it('tracks seat identity lookups, refusals, and idempotent pipeline stage state', () => {
@@ -262,4 +275,56 @@ it('tracks seat identity lookups, refusals, and idempotent pipeline stage state'
   })
   expect(db.findPipelineGateEscalation('run_1', 'edge_qa')?.gateId).toBe('gate_qa_1')
   expect(db.getPipelineEdgeRejectCount('run_1', 'edge_qa')).toBe(2)
+})
+
+it('excludes retired runs from chart listings and removes chart child state on run retirement', () => {
+  const db = new OrchestrationDb(':memory:')
+  openDbs.push(db)
+
+  const profile = db.saveProfileChart(makeBlueprint({ id: 'prof_keep', slug: 'prof-keep' }))
+  const run = db.createRun({
+    objective: 'Retire Me',
+    coordinatorHandle: 'term_coord',
+    coordinatorPaneKey: null
+  })
+  db.saveRunBlueprintSnapshot({
+    runId: run.id,
+    chartId: profile.id,
+    blueprint: makeBlueprint({ id: profile.id, slug: 'prof-keep' })
+  })
+  db.upsertSeatBinding({ runId: run.id, seatId: 'lead', status: 'done' })
+  db.recordChartRefusal({
+    runId: run.id,
+    fromHandle: 'a',
+    toHandle: 'b',
+    attemptedAction: 'send',
+    expectedRoute: 'up',
+    reason: 'nope'
+  })
+  db.recordPipelineStageTransition({
+    runId: run.id,
+    edgeId: 'e1',
+    triggerDispatchId: 'd1',
+    decision: 'advanced'
+  })
+  db.db.exec(`
+    UPDATE runs SET created_at = '2000-01-01 00:00:00', updated_at = '2000-01-01 00:00:00' WHERE id = '${run.id}';
+    UPDATE orchestration_run_blueprints SET created_at = '2000-01-01 00:00:00' WHERE run_id = '${run.id}';
+    UPDATE orchestration_seat_bindings SET updated_at = '2000-01-01 00:00:00' WHERE run_id = '${run.id}';
+    UPDATE orchestration_chart_refusals SET created_at = '2000-01-01 00:00:00' WHERE run_id = '${run.id}';
+    UPDATE orchestration_pipeline_stage_state SET created_at = '2000-01-01 00:00:00' WHERE run_id = '${run.id}';
+  `)
+  const nobodyLive = {
+    isLiveHandle: () => false,
+    isLivePane: () => false,
+    waitedMailboxes: () => []
+  }
+
+  expect(db.listChartBackedRuns().map((r) => r.runId)).toEqual([run.id])
+  expect(deleteRetiredRun(db, run.id, nobodyLive)).toBe(true)
+
+  expect(db.listChartBackedRuns()).toEqual([])
+  expect(db.listSeatBindings(run.id)).toEqual([])
+  expect(db.listChartRefusals(run.id)).toEqual([])
+  expect(db.getProfileChart({ id: profile.id })?.slug).toBe('prof-keep')
 })

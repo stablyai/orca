@@ -25,10 +25,14 @@ export function ChartYamlPane({
 }: ChartYamlPaneProps): React.JSX.Element {
   const t = useTranslate()
   const serialized = serializeChartToYaml(blueprint)
-  const [localEdit, setLocalEdit] = useState<{ base: string; text: string } | null>(null)
-  const [errors, setErrors] = useState<ChartYamlParseError[]>([])
+  const [localEdit, setLocalEdit] = useState<{
+    base: string
+    text: string
+    errors: ChartYamlParseError[]
+  } | null>(null)
   const dirtyLocal = localEdit !== null && localEdit.base === serialized
   const draftText = dirtyLocal ? localEdit.text : serialized
+  const errors = dirtyLocal ? localEdit.errors : []
 
   const handleChange = (nextRaw: string) => {
     const parsed = parseChartFromYaml(nextRaw, {
@@ -41,12 +45,11 @@ export function ChartYamlPane({
       }
     })
     if (!parsed.ok) {
-      setLocalEdit({ base: serialized, text: nextRaw })
-      setErrors(parsed.errors)
+      setLocalEdit({ base: serialized, text: nextRaw, errors: parsed.errors })
       return
     }
-    setErrors([])
-    setLocalEdit(null)
+    const nextSerialized = serializeChartToYaml(parsed.blueprint)
+    setLocalEdit({ base: nextSerialized, text: nextRaw, errors: [] })
     onApplyYaml(parsed.blueprint)
   }
 
@@ -69,15 +72,7 @@ export function ChartYamlPane({
         </div>
         <div className="flex items-center gap-1">
           {dirtyLocal ? (
-            <Button
-              type="button"
-              size="xs"
-              variant="ghost"
-              onClick={() => {
-                setLocalEdit(null)
-                setErrors([])
-              }}
-            >
+            <Button type="button" size="xs" variant="ghost" onClick={() => setLocalEdit(null)}>
               {t('orchestrationCharts.yaml.reset', 'Reset')}
             </Button>
           ) : null}
@@ -93,6 +88,11 @@ export function ChartYamlPane({
           readOnly={readOnly}
           value={draftText}
           onChange={(e) => handleChange(e.target.value)}
+          onBlur={() => {
+            if (errors.length === 0) {
+              setLocalEdit(null)
+            }
+          }}
           aria-invalid={errors.length > 0 || undefined}
           className="min-h-0 flex-1 resize-none"
         />

@@ -2,7 +2,7 @@ import type { z } from 'zod'
 import type { PeerMailItem } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { deletedCoordinatorChat } from '../../../rpc/methods/orchestration/messaging/deleted-coordinator-chat'
-import { notifyImportedRemoteWorkerMail } from '../../charts/pipeline-stage-controller'
+import { notifySettledRemoteWorker } from '../../charts/pipeline-stage-controller'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { MessageRow } from '../../db/orchestration-records'
 import { importRemoteOwnedItem } from '../../db/remote-owned/remote-owned-import'
@@ -25,16 +25,12 @@ export async function importPulledPeerMailItem(
 ): Promise<{ to: string; type: MessageRow['type'] } | undefined> {
   if (getRemoteRunLink(db, item.conversationId)) {
     const server = await runtime.resolveOrchestrationWorkerServer(environmentId)
-    return notifyImportedRemoteWorkerMail(
-      runtime,
-      db,
-      item.payload,
-      importRemoteOwnedItem(db, remoteServerPin(server), item, {
-        name: server.name,
-        notify: (handle, type) => runtime.notifyMessageArrived(handle, type),
-        deletedChat: deletedCoordinatorChat
-      })
-    )
+    return importRemoteOwnedItem(db, remoteServerPin(server), item, {
+      name: server.name,
+      notify: (handle, type) => runtime.notifyMessageArrived(handle, type),
+      deletedChat: deletedCoordinatorChat,
+      onAttemptSettled: (settlement) => notifySettledRemoteWorker(runtime, db, settlement)
+    })
   }
   const stored = storePulledPeerReply(runtime, db, environmentId, item)
   return stored ? { to: stored.to_handle, type: stored.type } : undefined

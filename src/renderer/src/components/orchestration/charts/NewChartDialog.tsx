@@ -81,6 +81,7 @@ export function NewChartDialog({
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
+                aria-pressed={shape === 'hierarchy'}
                 onClick={() => setShape('hierarchy')}
                 className={cn(
                   'rounded-lg border p-3 text-left transition-colors',
@@ -102,6 +103,7 @@ export function NewChartDialog({
               </button>
               <button
                 type="button"
+                aria-pressed={shape === 'pipeline'}
                 onClick={() => setShape('pipeline')}
                 className={cn(
                   'rounded-lg border p-3 text-left transition-colors',
@@ -131,6 +133,7 @@ export function NewChartDialog({
                 type="button"
                 variant={mode === 'manual' ? 'secondary' : 'outline'}
                 className="justify-start"
+                aria-pressed={mode === 'manual'}
                 onClick={() => setMode('manual')}
               >
                 <Workflow className="size-4" />
@@ -140,6 +143,7 @@ export function NewChartDialog({
                 type="button"
                 variant={mode === 'ai' ? 'secondary' : 'outline'}
                 className="justify-start"
+                aria-pressed={mode === 'ai'}
                 onClick={() => setMode('ai')}
               >
                 <Sparkles className="size-4" />

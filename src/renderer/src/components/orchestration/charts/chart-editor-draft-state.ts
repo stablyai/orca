@@ -8,15 +8,20 @@ export const CHART_EDITOR_MAX_HISTORY = 50
 
 export type ShapeDraftState = {
   blueprint: OrchestrationChartBlueprint
+  baselineSignature: string
   savedSignature: string | null
+  revision: number
   past: OrchestrationChartBlueprint[]
   future: OrchestrationChartBlueprint[]
 }
 
 export function makeInitialChartDraft(shape: ChartShape): ShapeDraftState {
+  const initial = createDefaultChartBlueprint(shape)
   return {
-    blueprint: createDefaultChartBlueprint(shape),
+    blueprint: initial,
+    baselineSignature: blueprintSignature(initial),
     savedSignature: null,
+    revision: 0,
     past: [],
     future: []
   }
@@ -38,11 +43,14 @@ export function applyDraftUpdate(
     recordHistory && blueprintSignature(current.blueprint) !== blueprintSignature(stamped)
       ? [...current.past.slice(-(CHART_EDITOR_MAX_HISTORY - 1)), current.blueprint]
       : current.past
+  const nextSig = options?.markSaved ? blueprintSignature(stamped) : null
   return {
     ...draftsByShape,
     [shape]: {
       blueprint: stamped,
-      savedSignature: options?.markSaved ? blueprintSignature(stamped) : current.savedSignature,
+      baselineSignature: nextSig ?? current.baselineSignature,
+      savedSignature: nextSig ?? current.savedSignature,
+      revision: current.revision + 1,
       past: nextPast,
       future: recordHistory ? [] : current.future
     }
@@ -56,12 +64,68 @@ export function selectActiveChartDraft(state: {
   return state.draftsByShape[state.activeShape]
 }
 
+export function isShapeDraftDirty(draft: ShapeDraftState): boolean {
+  const reference = draft.savedSignature ?? draft.baselineSignature
+  return blueprintSignature(draft.blueprint) !== reference
+}
+
 export function isActiveChartDirty(state: {
   activeShape: ChartShape
   draftsByShape: Record<ChartShape, ShapeDraftState>
 }): boolean {
-  const draft = state.draftsByShape[state.activeShape]
-  return draft.savedSignature
-    ? blueprintSignature(draft.blueprint) !== draft.savedSignature
-    : draft.past.length > 0
+  return isShapeDraftDirty(state.draftsByShape[state.activeShape])
+}
+
+export function reconcileSavedDraft(
+  draftsByShape: Record<ChartShape, ShapeDraftState>,
+  shape: ChartShape,
+  expectedRevision: number,
+  submittedSignature: string,
+  savedBlueprint: OrchestrationChartBlueprint
+): Record<ChartShape, ShapeDraftState> {
+  const draft = draftsByShape[shape]
+  if (draft.revision === expectedRevision) {
+    return applyDraftUpdate(draftsByShape, shape, savedBlueprint, {
+      recordHistory: false,
+      markSaved: true
+    })
+  }
+  return {
+    ...draftsByShape,
+    [shape]: {
+      ...draft,
+      baselineSignature: submittedSignature,
+      savedSignature: submittedSignature
+    }
+  }
+}
+
+export function stepDraftHistory(
+  draft: ShapeDraftState,
+  direction: 'undo' | 'redo'
+): ShapeDraftState | null {
+  if (direction === 'undo') {
+    const previous = draft.past.at(-1)
+    if (!previous) {
+      return null
+    }
+    return {
+      ...draft,
+      blueprint: previous,
+      revision: draft.revision + 1,
+      past: draft.past.slice(0, -1),
+      future: [draft.blueprint, ...draft.future].slice(0, CHART_EDITOR_MAX_HISTORY)
+    }
+  }
+  const next = draft.future[0]
+  if (!next) {
+    return null
+  }
+  return {
+    ...draft,
+    blueprint: next,
+    revision: draft.revision + 1,
+    past: [...draft.past.slice(-(CHART_EDITOR_MAX_HISTORY - 1)), draft.blueprint],
+    future: draft.future.slice(1)
+  }
 }

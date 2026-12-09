@@ -43,8 +43,8 @@ export function buildSeatTaskSpec(
 
 export function seatTargetWorktree(seat: ChartSeat, defaultWorktreeId: string): string {
   if (seat.hostEnvironmentId) {
-    if (seat.workspaceMode === 'existing' && seat.existingWorkspaceId?.trim()) {
-      return seat.existingWorkspaceId.trim()
+    if (seat.workspaceMode === 'existing' || seat.workspaceMode === 'current') {
+      return seat.existingWorkspaceId?.trim() || seat.workspaceMode
     }
     return seat.workspaceMode === 'new-top-level' ? 'new-top-level' : 'new-child'
   }
@@ -76,6 +76,7 @@ function readLaunchedSeatDetails(
   receipt: unknown
 ): {
   failedError?: string
+  unconfirmedError?: string
   dispatchId?: string
   agentHandle?: string
   orcaSessionId?: string
@@ -84,20 +85,6 @@ function readLaunchedSeatDetails(
   const state = typeof rec?.state === 'string' ? rec.state : undefined
   const workerOutcome = typeof rec?.workerOutcome === 'string' ? rec.workerOutcome : undefined
   const dispatchId = typeof rec?.dispatchId === 'string' ? rec.dispatchId : undefined
-  if (state === 'failed' || workerOutcome === 'failed') {
-    const error =
-      typeof rec?.lastError === 'string' ? rec.lastError : 'Worker failed during seat launch.'
-    return { failedError: error, dispatchId }
-  }
-  if (state === 'start_unknown' || state === 'outcome_unknown') {
-    return {
-      failedError:
-        typeof rec?.lastError === 'string'
-          ? rec.lastError
-          : 'Worker start outcome was not confirmed.',
-      dispatchId
-    }
-  }
   const dispatch = dispatchId ? db.getDispatchContextById(dispatchId) : undefined
   const agentHandle =
     dispatch?.assignee_handle ??
@@ -107,6 +94,26 @@ function readLaunchedSeatDetails(
   const orcaSessionId =
     dispatch?.assignee_orca_session_id ??
     (agentHandle ? (parseOrcaSessionAddress(agentHandle) ?? undefined) : undefined)
+  if (state === 'failed' || workerOutcome === 'failed') {
+    const error =
+      typeof rec?.lastError === 'string' ? rec.lastError : 'Worker failed during seat launch.'
+    return { failedError: error, dispatchId, agentHandle, orcaSessionId }
+  }
+  if (
+    state === 'start_unknown' ||
+    state === 'outcome_unknown' ||
+    workerOutcome === 'outcome_unknown'
+  ) {
+    return {
+      unconfirmedError:
+        typeof rec?.lastError === 'string'
+          ? rec.lastError
+          : 'Worker start outcome was not confirmed.',
+      dispatchId,
+      agentHandle,
+      orcaSessionId
+    }
+  }
   return { dispatchId, agentHandle, orcaSessionId }
 }
 
@@ -127,11 +134,15 @@ export async function launchSeatWorker(args: {
     db.db.prepare('UPDATE tasks SET spec = ? WHERE id = ?').run(args.specOverride, taskId)
   }
   const from = run.coordinator_handle ?? `chart_coord_${args.blueprint.slug}`
+  const isRemoteCreate =
+    Boolean(seat.hostEnvironmentId) &&
+    (seat.workspaceMode === 'new-child' || seat.workspaceMode === 'new-top-level')
   const startParams: WorkerStartInput = {
     task: taskId,
     run: run.id,
     from,
     worktree: seatTargetWorktree(seat, callerWorktreeId),
+    ...(isRemoteCreate && seat.remoteRepoId?.trim() ? { repo: seat.remoteRepoId.trim() } : {}),
     ...(seat.agentId !== 'auto' ? { agent: seat.agentId } : {}),
     ...(seat.model ? { model: seat.model } : {}),
     ...(seat.effort ? { effort: seat.effort } : {}),
@@ -158,6 +169,8 @@ export async function launchSeatWorker(args: {
         seatId: seat.id,
         taskId,
         dispatchId: details.dispatchId ?? null,
+        agentHandle: details.agentHandle ?? null,
+        orcaSessionId: details.orcaSessionId ?? null,
         status: 'failed'
       })
       return {
@@ -183,15 +196,16 @@ export async function launchSeatWorker(args: {
       dispatchId: details.dispatchId ?? null,
       agentHandle: details.agentHandle ?? null,
       orcaSessionId: details.orcaSessionId ?? null,
-      status: 'running'
+      status: details.unconfirmedError ? 'starting' : 'running'
     })
     return {
       seatId: seat.id,
       role: seat.role,
       agentId: seat.agentId,
-      status: 'ready',
+      status: details.unconfirmedError ? 'sent' : 'ready',
       taskId,
-      ...(details.dispatchId ? { dispatchId: details.dispatchId } : {})
+      ...(details.dispatchId ? { dispatchId: details.dispatchId } : {}),
+      ...(details.unconfirmedError ? { error: details.unconfirmedError } : {})
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)

@@ -12,8 +12,28 @@ type UseChartRunSubscriptionResult = {
   error: string | null
 }
 
+type StoredSnapshotEntry = {
+  envKey: string
+  runId: string
+  snapshot: ChartRunSnapshot | null
+}
+
 function targetKey(target: RuntimeClientTarget): string {
   return target.kind === 'local' ? 'local' : target.environmentId
+}
+
+function extractRpcErrorCode(err: unknown): string | undefined {
+  return err && typeof err === 'object' && 'code' in err && typeof err.code === 'string'
+    ? err.code
+    : undefined
+}
+
+function extractRpcErrorMessage(err: unknown, fallback: string): string {
+  return err && typeof err === 'object' && 'message' in err && typeof err.message === 'string'
+    ? err.message
+    : err instanceof Error
+      ? err.message
+      : fallback
 }
 
 export function useChartRunSubscription({
@@ -27,43 +47,71 @@ export function useChartRunSubscription({
   runId: string | null
   initialSnapshot?: ChartRunSnapshot | null
 }): UseChartRunSubscriptionResult {
-  const [snapshot, setSnapshot] = useState<ChartRunSnapshot | null>(initialSnapshot)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const envKey = targetKey(target)
-
-  useEffect(() => {
-    if (initialSnapshot) {
-      setSnapshot(initialSnapshot)
-    }
-  }, [initialSnapshot])
+  const [stored, setStored] = useState<StoredSnapshotEntry>(() => ({
+    envKey,
+    runId: runId ?? '',
+    snapshot: initialSnapshot && initialSnapshot.runId === runId ? initialSnapshot : null
+  }))
+  const [loadingState, setLoadingState] = useState<{ key: string; loading: boolean }>({
+    key: '',
+    loading: false
+  })
+  const [errorState, setErrorState] = useState<{ key: string; error: string | null }>({
+    key: '',
+    error: null
+  })
+  const scopeKey = `${envKey}:${runId ?? ''}`
 
   useEffect(() => {
     if (!enabled || !runId) {
-      setLoading(false)
       return
     }
     let disposed = false
+    let stoppedPermanently = false
     let unsubscribe: (() => void) | undefined
     let retryTimer: ReturnType<typeof setTimeout> | undefined
     const effectiveTarget: RuntimeClientTarget =
       envKey === 'local' ? { kind: 'local' } : { kind: 'environment', environmentId: envKey }
-    setLoading(true)
-    setError(null)
+
+    const cleanupAttempt = () => {
+      if (retryTimer !== undefined) {
+        clearTimeout(retryTimer)
+        retryTimer = undefined
+      }
+      unsubscribe?.()
+      unsubscribe = undefined
+    }
+
+    const markMissing = (message: string) => {
+      stoppedPermanently = true
+      cleanupAttempt()
+      setStored({ envKey, runId, snapshot: null })
+      setLoadingState({ key: scopeKey, loading: false })
+      setErrorState({ key: scopeKey, error: message })
+    }
 
     const connect = () => {
-      if (disposed) {
+      if (disposed || stoppedPermanently) {
         return
       }
+      cleanupAttempt()
       void rpcReadChartRun(effectiveTarget, runId)
         .then((res) => {
-          if (!disposed) {
-            setSnapshot(res.snapshot)
-            setLoading(false)
+          if (disposed || stoppedPermanently) {
+            return
           }
+          setStored({ envKey, runId, snapshot: res.snapshot })
+          setLoadingState({ key: scopeKey, loading: false })
+          setErrorState({ key: scopeKey, error: null })
         })
-        .catch(() => {
-          // Subscription frame or error handler reports persistent stream failures.
+        .catch((err: unknown) => {
+          if (disposed || stoppedPermanently) {
+            return
+          }
+          if (extractRpcErrorCode(err) === 'not_found') {
+            markMissing(extractRpcErrorMessage(err, `Chart run "${runId}" was not found.`))
+          }
         })
 
       void subscribeRuntimeRpc(
@@ -72,7 +120,11 @@ export function useChartRunSubscription({
         { runId },
         {
           onEvent: (raw) => {
-            if (disposed || !raw || typeof raw !== 'object') {
+            if (disposed || stoppedPermanently || !raw || typeof raw !== 'object') {
+              return
+            }
+            if ('type' in raw && raw.type === 'end') {
+              markMissing('Chart run is no longer available.')
               return
             }
             if (
@@ -83,26 +135,24 @@ export function useChartRunSubscription({
               typeof raw.snapshot === 'object'
             ) {
               // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC stream frame 'snapshot' payload is emitted by chart-run-events with ChartRunSnapshot shape.
-              setSnapshot(raw.snapshot as ChartRunSnapshot)
-              setLoading(false)
-              setError(null)
+              setStored({ envKey, runId, snapshot: raw.snapshot as ChartRunSnapshot })
+              setLoadingState({ key: scopeKey, loading: false })
+              setErrorState({ key: scopeKey, error: null })
             }
           },
           onError: (err) => {
-            if (disposed) {
+            if (disposed || stoppedPermanently) {
               return
             }
-            setLoading(false)
-            const msg =
-              err && typeof err === 'object' && 'message' in err && typeof err.message === 'string'
-                ? err.message
-                : 'Live chart stream disconnected.'
-            setError(msg)
-            const code =
-              err && typeof err === 'object' && 'code' in err && typeof err.code === 'string'
-                ? err.code
-                : undefined
-            if (code !== 'method_not_found' && code !== 'forbidden' && code !== 'not_found') {
+            const code = extractRpcErrorCode(err)
+            const msg = extractRpcErrorMessage(err, 'Live chart stream disconnected.')
+            if (code === 'not_found') {
+              markMissing(msg)
+              return
+            }
+            setLoadingState({ key: scopeKey, loading: false })
+            setErrorState({ key: scopeKey, error: msg })
+            if (code !== 'method_not_found' && code !== 'forbidden') {
               retryTimer = setTimeout(connect, RETRY_DELAY_MS)
             }
           },
@@ -114,18 +164,18 @@ export function useChartRunSubscription({
         }
       )
         .then((handle) => {
-          if (disposed) {
+          if (disposed || stoppedPermanently) {
             handle.unsubscribe()
             return
           }
           unsubscribe = handle.unsubscribe
         })
         .catch((err) => {
-          if (disposed) {
+          if (disposed || stoppedPermanently) {
             return
           }
-          setLoading(false)
-          setError(err instanceof Error ? err.message : String(err))
+          setLoadingState({ key: scopeKey, loading: false })
+          setErrorState({ key: scopeKey, error: extractRpcErrorMessage(err, String(err)) })
         })
     }
 
@@ -133,13 +183,21 @@ export function useChartRunSubscription({
 
     return () => {
       disposed = true
-      if (retryTimer !== undefined) {
-        clearTimeout(retryTimer)
-      }
-      unsubscribe?.()
-      unsubscribe = undefined
+      cleanupAttempt()
     }
-  }, [enabled, envKey, runId])
+  }, [enabled, envKey, runId, scopeKey])
+
+  const snapshot =
+    stored.envKey === envKey && stored.runId === (runId ?? '')
+      ? stored.snapshot
+      : initialSnapshot && initialSnapshot.runId === runId
+        ? initialSnapshot
+        : null
+  const error = errorState.key === scopeKey ? errorState.error : null
+  const loading =
+    Boolean(enabled && runId) &&
+    !error &&
+    (loadingState.key === scopeKey ? loadingState.loading : snapshot === null)
 
   return { snapshot, loading, error }
 }

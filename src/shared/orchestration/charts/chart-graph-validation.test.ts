@@ -126,4 +126,52 @@ describe('chart-graph-validation', () => {
     expect(issues.map((i) => i.seatId)).toEqual(['dev', 'qa'])
     expect(issues.every((i) => i.code === 'folder_workspace_worktree_unsupported')).toBe(true)
   })
+
+  it('rejects multiple enabled incoming quality gates targeting the same seat while keeping single-gate joins valid', () => {
+    const doubleGated = makeBlueprint({
+      shape: 'pipeline',
+      seats: [makeSeat('a', 'A'), makeSeat('b', 'B'), makeSeat('c', 'C')],
+      edges: [
+        {
+          id: 'e_ac',
+          source: 'a',
+          target: 'c',
+          kind: 'handoff',
+          gate: { enabled: true, maxRejectRounds: 2 }
+        },
+        {
+          id: 'e_bc',
+          source: 'b',
+          target: 'c',
+          kind: 'handoff',
+          gate: { enabled: true, maxRejectRounds: 2 }
+        }
+      ]
+    })
+    const doubleResult = validateChartBlueprint(doubleGated, { requireRunnable: true })
+    expect(doubleResult.valid).toBe(false)
+    expect(doubleResult.errors.some((e) => e.code === 'multiple_incoming_gates')).toBe(true)
+
+    const singleGatedJoin = makeBlueprint({
+      shape: 'pipeline',
+      seats: [makeSeat('a', 'A'), makeSeat('b', 'B'), makeSeat('c', 'C')],
+      edges: [
+        {
+          id: 'e_ac',
+          source: 'a',
+          target: 'c',
+          kind: 'handoff',
+          gate: { enabled: true, maxRejectRounds: 2 }
+        },
+        {
+          id: 'e_bc',
+          source: 'b',
+          target: 'c',
+          kind: 'handoff',
+          gate: { enabled: false, maxRejectRounds: 2 }
+        }
+      ]
+    })
+    expect(validateChartBlueprint(singleGatedJoin, { requireRunnable: true }).valid).toBe(true)
+  })
 })

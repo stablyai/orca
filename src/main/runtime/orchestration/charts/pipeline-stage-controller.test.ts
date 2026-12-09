@@ -4,6 +4,7 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import { createOrchestrationRpcHarness } from '../../rpc/methods/orchestration/rpc-test-harness'
 import { OrchestrationDb } from '../db/orchestration-db'
 import { startChartRun, type ChartSeatWorkerLauncher } from './chart-compiler'
+import { notifyChartRunChanged } from './chart-run-events'
 import { buildChartRunSnapshot } from './chart-run-read-model'
 import { subscribeChartRun } from './chart-run-subscription'
 import { rejectPipelineStageHandoff } from './pipeline-gate-controller'
@@ -774,6 +775,53 @@ it('orchestration.chartSeatPromote rewires failed manager edges and buildChartRu
     agentHandle: 'dir_1',
     status: 'done'
   })
+  notifyChartRunChanged(db, run.id)
   await vi.advanceTimersByTimeAsync(100)
   expect(frames).toHaveLength(countBeforeUnsub)
+})
+
+it('validates seatBriefOverrides with own-property lookups before creating a Run', async () => {
+  vi.useRealTimers()
+  activeHarness = createOrchestrationRpcHarness()
+  const { runtime } = activeHarness.setup(false)
+  const db = runtime.getOrchestrationDb()
+  vi.spyOn(runtime, 'showTerminalWorkspaceLaunchScope').mockResolvedValue({
+    id: 'ws_override',
+    path: '/tmp/ws_override',
+    connectionId: null,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies only repo fields read by chart compiler.
+    repo: { id: 'repo_1', name: 'orca', path: '/tmp/ws_override' } as never,
+    folderWorkspace: null
+  })
+
+  const bp = makeLinearPipelineBlueprint()
+  const constructorSeatBp: OrchestrationChartBlueprint = {
+    ...bp,
+    seats: [{ ...bp.seats[0]!, id: 'constructor', brief: 'Saved constructor brief.' }],
+    edges: []
+  }
+  await expect(
+    startChartRun(
+      {
+        blueprint: constructorSeatBp,
+        worktree: 'ws_override',
+        seatBriefOverrides: { constructor: 'x'.repeat(8001) }
+      },
+      { runtime }
+    )
+  ).rejects.toMatchObject({ code: 'invalid_chart' })
+  expect(db.listChartBackedRuns()).toEqual([])
+
+  const started = await startChartRun(
+    {
+      blueprint: constructorSeatBp,
+      worktree: 'ws_override',
+      seatBriefOverrides: {}
+    },
+    { runtime },
+    {
+      launcher: async () => ({ dispatchId: 'disp_ctor', state: 'ready' })
+    }
+  )
+  expect(started.blueprint.seats[0]?.brief).toBe('Saved constructor brief.')
 })

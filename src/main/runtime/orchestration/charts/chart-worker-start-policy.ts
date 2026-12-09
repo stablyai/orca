@@ -1,11 +1,51 @@
 import type { OrchestrationDb } from '../db/orchestration-db'
-import type { DispatchContextRow } from '../db/orchestration-records'
+import type { DispatchContextRow, TaskRow } from '../db/orchestration-records'
 import {
   directSubordinateSeatIds,
   formatSeatLabel,
   recordAndThrowHierarchyRefusal,
   resolveHierarchyExpectedRoute
 } from './chart-topology-policy'
+
+export function isDeclaredHierarchySubordinateFirstLaunch(
+  db: OrchestrationDb,
+  creatorDispatch: Pick<
+    DispatchContextRow,
+    'id' | 'run_id' | 'assignee_handle' | 'assignee_orca_session_id'
+  >,
+  task: Pick<TaskRow, 'id'> & Partial<Pick<TaskRow, 'status' | 'run_id'>>
+): boolean {
+  if (!db.hasAnyRunBlueprints()) {
+    return false
+  }
+  if (task.run_id && task.run_id !== creatorDispatch.run_id) {
+    return false
+  }
+  if (task.status !== 'pending' && task.status !== 'ready') {
+    return false
+  }
+  const runBlueprint = db.getRunBlueprint(creatorDispatch.run_id)
+  if (!runBlueprint || runBlueprint.shape !== 'hierarchy') {
+    return false
+  }
+  const fromSeat = db.findSeatByIdentity(creatorDispatch.run_id, {
+    dispatchId: creatorDispatch.id,
+    agentHandle: creatorDispatch.assignee_handle,
+    orcaSessionId: creatorDispatch.assignee_orca_session_id
+  })
+  if (!fromSeat) {
+    return false
+  }
+  const targetBinding = db
+    .listSeatBindings(creatorDispatch.run_id)
+    .find((b) => b.taskId === task.id)
+  if (!targetBinding) {
+    return false
+  }
+  return directSubordinateSeatIds(runBlueprint.blueprint, fromSeat.seatId).includes(
+    targetBinding.seatId
+  )
+}
 
 export function assertHierarchyWorkerStartAllowed(
   db: OrchestrationDb,
@@ -65,22 +105,32 @@ export function assertHierarchyWorkerStartAllowed(
       reason: `Leaf seat ${fromSeatDef ? formatSeatLabel(fromSeatDef) : fromSeat.seatId} has no subordinate seats in the chart.`
     })
   }
-  if (input.targetTaskId) {
-    const targetBinding = db
-      .listSeatBindings(input.runId)
-      .find((b) => b.taskId === input.targetTaskId)
-    if (targetBinding && !subordinateIds.includes(targetBinding.seatId)) {
-      const targetDef = seatById.get(targetBinding.seatId)
-      recordAndThrowHierarchyRefusal(db, {
-        runId: input.runId,
-        fromSeatId: fromSeat.seatId,
-        toSeatId: targetBinding.seatId,
-        fromHandle,
-        toHandle: input.targetTaskId,
-        attemptedAction: 'worker_start',
-        expectedRoute,
-        reason: `Seat ${fromSeatDef ? formatSeatLabel(fromSeatDef) : fromSeat.seatId} cannot start non-subordinate seat ${targetDef ? formatSeatLabel(targetDef) : targetBinding.seatId}.`
-      })
-    }
+  if (!input.targetTaskId) {
+    recordAndThrowHierarchyRefusal(db, {
+      runId: input.runId,
+      fromSeatId: fromSeat.seatId,
+      toSeatId: null,
+      fromHandle,
+      toHandle: 'worker-start',
+      attemptedAction: 'worker_start',
+      expectedRoute,
+      reason: `Manager seat ${fromSeatDef ? formatSeatLabel(fromSeatDef) : fromSeat.seatId} must start a declared subordinate seat task with --task instead of untracked worker work.`
+    })
+  }
+  const targetBinding = db
+    .listSeatBindings(input.runId)
+    .find((b) => b.taskId === input.targetTaskId)
+  if (!targetBinding || !subordinateIds.includes(targetBinding.seatId)) {
+    const targetDef = targetBinding ? seatById.get(targetBinding.seatId) : undefined
+    recordAndThrowHierarchyRefusal(db, {
+      runId: input.runId,
+      fromSeatId: fromSeat.seatId,
+      toSeatId: targetBinding?.seatId ?? null,
+      fromHandle,
+      toHandle: input.targetTaskId,
+      attemptedAction: 'worker_start',
+      expectedRoute,
+      reason: `Seat ${fromSeatDef ? formatSeatLabel(fromSeatDef) : fromSeat.seatId} cannot start non-subordinate ${targetBinding ? `seat ${targetDef ? formatSeatLabel(targetDef) : targetBinding.seatId}` : `task ${input.targetTaskId}`}.`
+    })
   }
 }

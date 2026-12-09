@@ -24,6 +24,7 @@ import {
   type CommitMessageAgentEnvironmentResolvers
 } from '../execution/commit-message-agent-environment'
 import { spawnSourceControlAgent } from '../execution/source-control-agent-launch'
+import { isToolFreeChartDraftAgent } from '../policies/source-control-read-only-policy'
 import { cancelLocalGeneration } from '../execution/source-control-generation-lanes'
 
 export type GenerateChartDraftResult =
@@ -33,6 +34,8 @@ export type GenerateChartDraftResult =
 function draftFolder(): string {
   return join(tmpdir(), 'orca-chart-draft')
 }
+
+const CHART_DRAFT_AGENT_CANDIDATES = ['claude', 'antigravity', 'dsh'] as const
 
 export function resolveDraftGenerationParams(
   input: { agentId?: string; model?: string },
@@ -46,11 +49,14 @@ export function resolveDraftGenerationParams(
         error: 'Custom shell commands are not permitted for AI chart drafting.'
       }
     }
-    const spec = isTuiAgent(requestedAgent) ? getCommitMessageAgentSpec(requestedAgent) : undefined
+    const spec =
+      isTuiAgent(requestedAgent) && isToolFreeChartDraftAgent(requestedAgent)
+        ? getCommitMessageAgentSpec(requestedAgent)
+        : undefined
     if (!spec || isNamingOnlyTextAgent(requestedAgent)) {
       return {
         ok: false,
-        error: `Agent "${requestedAgent}" does not support AI chart drafting.`
+        error: `Agent "${requestedAgent}" does not support strictly tool-free AI chart drafting.`
       }
     }
     return {
@@ -68,6 +74,7 @@ export function resolveDraftGenerationParams(
   if (
     resolved.ok &&
     resolved.params.agentId !== 'custom' &&
+    isToolFreeChartDraftAgent(resolved.params.agentId) &&
     !isNamingOnlyTextAgent(resolved.params.agentId)
   ) {
     return input.model?.trim()
@@ -82,13 +89,25 @@ export function resolveDraftGenerationParams(
       : resolved
   }
 
-  const fallbackChoice = resolveCommitMessageAgentChoice(
-    undefined,
-    settings.defaultTuiAgent,
-    settings.disabledTuiAgents
-  )
+  const disabled = new Set(settings.disabledTuiAgents ?? [])
+  const preferredToolFree =
+    settings.defaultTuiAgent &&
+    isTuiAgent(settings.defaultTuiAgent) &&
+    isToolFreeChartDraftAgent(settings.defaultTuiAgent) &&
+    !disabled.has(settings.defaultTuiAgent)
+      ? resolveCommitMessageAgentChoice(
+          undefined,
+          settings.defaultTuiAgent,
+          settings.disabledTuiAgents
+        )
+      : undefined
+  const fallbackChoice =
+    preferredToolFree ?? CHART_DRAFT_AGENT_CANDIDATES.find((candidate) => !disabled.has(candidate))
   const fallbackSpec =
-    fallbackChoice && fallbackChoice !== 'custom' && !isNamingOnlyTextAgent(fallbackChoice)
+    fallbackChoice &&
+    fallbackChoice !== 'custom' &&
+    isToolFreeChartDraftAgent(fallbackChoice) &&
+    !isNamingOnlyTextAgent(fallbackChoice)
       ? getCommitMessageAgentSpec(fallbackChoice)
       : undefined
   if (!fallbackSpec) {
@@ -96,10 +115,8 @@ export function resolveDraftGenerationParams(
       ok: false,
       error:
         resolved.ok && resolved.params.agentId === 'custom'
-          ? 'Custom shell commands are not permitted for AI chart drafting. Select a built-in CLI agent.'
-          : !resolved.ok
-            ? resolved.error
-            : 'No supported built-in CLI agent is enabled for AI chart drafting.'
+          ? 'Custom shell commands are not permitted for AI chart drafting. Select a tool-free built-in CLI agent (Claude, Antigravity, or DSH).'
+          : 'No tool-free built-in CLI agent (Claude, Antigravity, or DSH) is enabled for AI chart drafting.'
     }
   }
   return {

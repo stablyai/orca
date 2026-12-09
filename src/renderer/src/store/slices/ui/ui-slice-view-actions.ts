@@ -1,5 +1,5 @@
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
-import { rewindHistoryIndexPastView } from './workspace-navigation-history'
+import { appendHistoryEntry, rewindHistoryIndexPastView } from './workspace-navigation-history'
 import { isAutomationsHistoryEntry } from './automations-page-location'
 import { appendAutomationsPageEntry } from './automations-page-history'
 
@@ -174,10 +174,31 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
       }))
     },
     closeOrchestrationPage: () =>
-      set((state) => ({
-        activeView: state.previousViewBeforeOrchestration,
-        worktreeNavHistoryIndex: rewindHistoryIndexPastView(state, 'orchestration')
-      })),
+      set((state) => {
+        const rewoundIndex = rewindHistoryIndexPastView(state, 'orchestration')
+        const rewoundEntry = state.worktreeNavHistory[rewoundIndex]
+        if (
+          state.previousViewBeforeOrchestration === 'terminal' &&
+          state.activeWorktreeId &&
+          rewoundEntry !== state.activeWorktreeId
+        ) {
+          const synced = appendHistoryEntry(
+            {
+              worktreeNavHistory: state.worktreeNavHistory.slice(0, rewoundIndex + 1),
+              worktreeNavHistoryIndex: rewoundIndex
+            },
+            state.activeWorktreeId
+          )
+          return {
+            activeView: state.previousViewBeforeOrchestration,
+            ...synced
+          }
+        }
+        return {
+          activeView: state.previousViewBeforeOrchestration,
+          worktreeNavHistoryIndex: rewoundIndex
+        }
+      }),
     setNewWorkspaceDraft: (draft) => set({ newWorkspaceDraft: draft }),
     clearNewWorkspaceDraft: () => set({ newWorkspaceDraft: null })
   }

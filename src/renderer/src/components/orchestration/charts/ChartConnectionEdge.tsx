@@ -1,4 +1,4 @@
-import type React from 'react'
+import React, { useEffect, useState } from 'react'
 import {
   BaseEdge,
   EdgeLabelRenderer,
@@ -46,7 +46,24 @@ export function ChartConnectionEdge({
   const rejectCount = live?.rejectCount ?? 0
   const maxRounds = live?.maxRejectRounds ?? edge?.gate?.maxRejectRounds
   const quarantined = Boolean(live?.quarantined)
-  const activePulse = Boolean(live?.activePulse)
+  const hopAt = live?.activePulse ? (live.lastHopAt ?? null) : null
+  const [expiredHopAt, setExpiredHopAt] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!hopAt) {
+      return
+    }
+    const parsedMs = Date.parse(hopAt)
+    const remainingMs = Number.isFinite(parsedMs)
+      ? Math.max(0, parsedMs + 5_000 - Date.now())
+      : 5_000
+    const timer = setTimeout(() => {
+      setExpiredHopAt(hopAt)
+    }, remainingMs)
+    return () => clearTimeout(timer)
+  }, [hopAt])
+
+  const activePulse = Boolean(live?.activePulse) && (hopAt === null || expiredHopAt !== hopAt)
 
   return (
     <>

@@ -202,9 +202,14 @@ export function buildChartEdgeLiveStates(args: {
     const rejectCount = db.getPipelineEdgeRejectCount(runId, edge.id)
     const escalation = db.findPipelineGateEscalation(runId, edge.id)
     const targetSeat = seatStateById.get(edge.target)
+    const forwardHopAt = lastHopByPair.get(`${edge.source}\0${edge.target}`)
+    const reverseHopAt = lastHopByPair.get(`${edge.target}\0${edge.source}`)
     const lastHopAt =
-      lastHopByPair.get(`${edge.source}\0${edge.target}`) ??
-      lastHopByPair.get(`${edge.target}\0${edge.source}`)
+      forwardHopAt && reverseHopAt
+        ? normalizeTimestampMs(forwardHopAt) >= normalizeTimestampMs(reverseHopAt)
+          ? forwardHopAt
+          : reverseHopAt
+        : (forwardHopAt ?? reverseHopAt)
     const activePulse =
       lastHopAt !== undefined && now - normalizeTimestampMs(lastHopAt) <= RECENT_HOP_WINDOW_MS
     const quarantined =

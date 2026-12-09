@@ -146,8 +146,8 @@ export const ORCHESTRATION_CHART_CRUD_METHODS = [
       } else if (params.scope === 'profile') {
         const db = runtime.getOrchestrationDb()
         found =
-          (id ? db.getProfileChart(id)?.blueprint : null) ??
-          (slug ? db.getProfileChart(slug)?.blueprint : null) ??
+          (id ? db.getProfileChart({ id })?.blueprint : null) ??
+          (slug ? db.getProfileChart({ slug })?.blueprint : null) ??
           null
       } else {
         if (params.worktree?.trim()) {
@@ -159,8 +159,8 @@ export const ORCHESTRATION_CHART_CRUD_METHODS = [
         if (!found) {
           const db = runtime.getOrchestrationDb()
           found =
-            (id ? db.getProfileChart(id)?.blueprint : null) ??
-            (slug ? db.getProfileChart(slug)?.blueprint : null) ??
+            (id ? db.getProfileChart({ id })?.blueprint : null) ??
+            (slug ? db.getProfileChart({ slug })?.blueprint : null) ??
             null
         }
       }
@@ -268,7 +268,8 @@ export const ORCHESTRATION_CHART_CRUD_METHODS = [
 
       const db = runtime.getOrchestrationDb()
       const deleted =
-        (id ? db.deleteProfileChart(id) : false) || (slug ? db.deleteProfileChart(slug) : false)
+        (id ? db.deleteProfileChart({ id }) : false) ||
+        (slug ? db.deleteProfileChart({ slug }) : false)
       return { deleted, scope: 'profile' }
     }
   })

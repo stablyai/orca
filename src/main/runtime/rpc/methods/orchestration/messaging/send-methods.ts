@@ -1,9 +1,5 @@
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { isGroupAddress } from '../../../../orchestration/addressing/groups/group-addressing'
-import {
-  dispatchReportMailbox,
-  isDispatchReportType
-} from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
 import { SendParams } from './send-params'
 import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { assertSendParamsDeliverable, assertSendRecipient } from './send-params-checks'
@@ -33,6 +29,7 @@ import { relayedDeliveryUnknownWarning } from './send-delivery-hold'
 import { recordWorkerStatusNoteIfOwnCoordinator } from './worker-status-note'
 import { sentSessionRequestRouting } from './sent-session-request-journal'
 import { checkHierarchySend } from '../../../../orchestration/charts/chart-topology-policy'
+import { resolveChartAwareReportMailbox } from '../../../../orchestration/charts/chart-report-mailbox'
 import { assertDispatchMailboxDeliverable } from './recipient-routing'
 
 export const ORCHESTRATION_SEND_METHODS = [
@@ -54,18 +51,18 @@ export const ORCHESTRATION_SEND_METHODS = [
       const {
         runtime,
         revalidateLegacyCoordinator,
-        orchestrationCompatibilityCallerAuthority,
+        orchestrationCompatibilityCallerAuthority: callerAuthority,
         recordMutationReceipt,
         orchestrationCaller,
-        orchestrationCompatibilityEvidence
+        orchestrationCompatibilityEvidence: compatibilityEvidence
       } = context
       const db = runtime.getOrchestrationDb()
       const from = params.from ?? 'unknown'
       const reporter = resolveWorkerReporterIdentity(runtime, db, {
         from,
-        authority: orchestrationCompatibilityCallerAuthority,
+        authority: callerAuthority,
         hasSessionCaller: Boolean(orchestrationCaller),
-        evidence: orchestrationCompatibilityEvidence
+        evidence: compatibilityEvidence
       })
       const sender = orchestrationCallerIdentity(runtime, {
         handle: from,
@@ -78,7 +75,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         assertLifecycleCallerIsNotAnotherParty(runtime, {
           from,
           fromPaneKey: senderPaneKey,
-          evidence: orchestrationCompatibilityEvidence
+          evidence: compatibilityEvidence
         })
       }
       const processIncarnation = () => reporter.processIncarnation() ?? undefined
@@ -115,17 +112,19 @@ export const ORCHESTRATION_SEND_METHODS = [
       ;({ params, routing } = finished ?? { params, routing })
       assertSendParamsDeliverable(params)
 
+      const senderDispatchId = db.getActiveDispatchForIdentity(sender.address, senderPaneKey)?.id
       let to = params.to
       if (
         routing.run &&
         (!to ||
           ((params.type === 'worker_done' || params.type === 'heartbeat') && routing.dispatchId))
       ) {
-        const reporting =
-          routing.dispatchId && isDispatchReportType(params.type)
-            ? db.getDispatchContextById(routing.dispatchId)
-            : undefined
-        to = reporting ? dispatchReportMailbox(db, reporting) : `run:${routing.run.id}`
+        to = resolveChartAwareReportMailbox({
+          db,
+          runId: routing.run.id,
+          type: params.type,
+          dispatchId: senderDispatchId ?? routing.dispatchId
+        })
       }
       assertSendRecipient(to, routing)
 
@@ -177,7 +176,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           from,
           to,
           params.type,
-          routing.dispatchId,
+          senderDispatchId,
           sender.orcaSessionId
         )
         const passiveNote = recordWorkerStatusNoteIfOwnCoordinator(
@@ -227,7 +226,7 @@ export const ORCHESTRATION_SEND_METHODS = [
               from,
               to,
               params.type,
-              routing.dispatchId,
+              senderDispatchId,
               sender.orcaSessionId
             )
           }

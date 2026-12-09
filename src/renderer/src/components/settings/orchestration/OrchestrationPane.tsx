@@ -163,10 +163,10 @@ export function OrchestrationPane({
             'orchestrationCharts.settings.showButtonDescription',
             'Show the Orchestration button in navigation. Charts remain available from Settings and the command palette.'
           )}
-          checked={settings.showOrchestrationButton !== false}
+          checked={settings.showOrchestrationButton === true}
           onChange={() =>
             void updateSettings({
-              showOrchestrationButton: !(settings.showOrchestrationButton !== false)
+              showOrchestrationButton: settings.showOrchestrationButton !== true
             })
           }
         />

@@ -12,8 +12,9 @@ import { normalizeChartSlug } from '../../../../../shared/orchestration/charts/c
 import { autoLayoutChartBlueprint } from './chart-auto-layout'
 import {
   applyDraftUpdate,
-  CHART_EDITOR_MAX_HISTORY,
   makeInitialChartDraft,
+  reconcileSavedDraft,
+  stepDraftHistory,
   type ShapeDraftState
 } from './chart-editor-draft-state'
 import type { ChartSetupProgressState } from './chart-rpc-client'
@@ -42,6 +43,12 @@ export type OrchestrationChartEditorState = {
   applyBlueprint: (
     next: OrchestrationChartBlueprint,
     options?: { recordHistory?: boolean; markSaved?: boolean }
+  ) => void
+  reconcileSavedChart: (
+    shape: ChartShape,
+    expectedRevision: number,
+    submittedSignature: string,
+    savedBlueprint: OrchestrationChartBlueprint
   ) => void
   loadSavedChart: (blueprint: OrchestrationChartBlueprint) => void
   updateMeta: (
@@ -99,21 +106,38 @@ export const useOrchestrationChartEditorStore = create<OrchestrationChartEditorS
         draftsByShape: applyDraftUpdate(state.draftsByShape, next.shape, next, options)
       })),
 
-    loadSavedChart: (blueprint) =>
+    reconcileSavedChart: (shape, expectedRevision, submittedSignature, savedBlueprint) =>
       set((state) => ({
-        activeShape: blueprint.shape,
-        selectedSeatId: null,
-        selectedEdgeId: null,
-        draftsByShape: {
-          ...state.draftsByShape,
-          [blueprint.shape]: {
-            blueprint,
-            savedSignature: blueprintSignature(blueprint),
-            past: [],
-            future: []
+        draftsByShape: reconcileSavedDraft(
+          state.draftsByShape,
+          shape,
+          expectedRevision,
+          submittedSignature,
+          savedBlueprint
+        )
+      })),
+
+    loadSavedChart: (blueprint) =>
+      set((state) => {
+        const sig = blueprintSignature(blueprint)
+        const current = state.draftsByShape[blueprint.shape]
+        return {
+          activeShape: blueprint.shape,
+          selectedSeatId: null,
+          selectedEdgeId: null,
+          draftsByShape: {
+            ...state.draftsByShape,
+            [blueprint.shape]: {
+              blueprint,
+              baselineSignature: sig,
+              savedSignature: sig,
+              revision: current.revision + 1,
+              past: [],
+              future: []
+            }
           }
         }
-      })),
+      }),
 
     updateMeta: (patch) =>
       set((state) => {
@@ -238,7 +262,9 @@ export const useOrchestrationChartEditorStore = create<OrchestrationChartEditorS
             {
               ...bp,
               seats: bp.seats.map((s) =>
-                positions[s.id] ? { ...s, position: positions[s.id]! } : s
+                Object.hasOwn(positions, s.id) && positions[s.id]
+                  ? { ...s, position: positions[s.id]! }
+                  : s
               )
             },
             { recordHistory }
@@ -257,45 +283,27 @@ export const useOrchestrationChartEditorStore = create<OrchestrationChartEditorS
 
     undo: () =>
       set((state) => {
-        const draft = state.draftsByShape[state.activeShape]
-        const previous = draft.past.at(-1)
-        if (!previous) {
-          return state
-        }
-        return {
-          selectedSeatId: null,
-          selectedEdgeId: null,
-          draftsByShape: {
-            ...state.draftsByShape,
-            [state.activeShape]: {
-              ...draft,
-              blueprint: previous,
-              past: draft.past.slice(0, -1),
-              future: [draft.blueprint, ...draft.future].slice(0, CHART_EDITOR_MAX_HISTORY)
-            }
-          }
-        }
-      }),
-
-    redo: () =>
-      set((state) => {
-        const draft = state.draftsByShape[state.activeShape]
-        const next = draft.future[0]
+        const next = stepDraftHistory(state.draftsByShape[state.activeShape], 'undo')
         if (!next) {
           return state
         }
         return {
           selectedSeatId: null,
           selectedEdgeId: null,
-          draftsByShape: {
-            ...state.draftsByShape,
-            [state.activeShape]: {
-              ...draft,
-              blueprint: next,
-              past: [...draft.past.slice(-(CHART_EDITOR_MAX_HISTORY - 1)), draft.blueprint],
-              future: draft.future.slice(1)
-            }
-          }
+          draftsByShape: { ...state.draftsByShape, [state.activeShape]: next }
+        }
+      }),
+
+    redo: () =>
+      set((state) => {
+        const next = stepDraftHistory(state.draftsByShape[state.activeShape], 'redo')
+        if (!next) {
+          return state
+        }
+        return {
+          selectedSeatId: null,
+          selectedEdgeId: null,
+          draftsByShape: { ...state.draftsByShape, [state.activeShape]: next }
         }
       }),
 

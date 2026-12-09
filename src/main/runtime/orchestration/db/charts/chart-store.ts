@@ -8,7 +8,11 @@ import { generateId } from '../generated-id'
 import type { OrchestrationDb } from '../orchestration-db'
 import { attachChartRunBlueprintStore } from './chart-run-blueprint-store'
 import { attachChartRunStateStore } from './chart-run-state-store'
-import type { SaveProfileChartInput, StoredProfileChart } from './chart-store-types'
+import type {
+  ProfileChartSelector,
+  SaveProfileChartInput,
+  StoredProfileChart
+} from './chart-store-types'
 
 type ProfileChartRow = {
   id: string
@@ -45,29 +49,24 @@ function listProfileCharts(this: OrchestrationDb): StoredProfileChart[] {
   return (rows as ProfileChartRow[]).map(toStoredProfileChart)
 }
 
-function getProfileChart(this: OrchestrationDb, idOrSlug: string): StoredProfileChart | null {
-  const key = idOrSlug.trim()
+function getProfileChart(
+  this: OrchestrationDb,
+  selector: ProfileChartSelector
+): StoredProfileChart | null {
+  const byId = 'id' in selector
+  const key = (byId ? selector.id : selector.slug).trim()
   if (!key) {
     return null
   }
-  const byId = this.db
+  const column = byId ? 'id' : 'slug'
+  const row = this.db
     .prepare(
       `SELECT id, slug, name, shape, blueprint_json, created_at, updated_at
-       FROM orchestration_charts WHERE id = ?`
-    )
-    .get(key)
-  if (byId) {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: column list matches ProfileChartRow.
-    return toStoredProfileChart(byId as ProfileChartRow)
-  }
-  const bySlug = this.db
-    .prepare(
-      `SELECT id, slug, name, shape, blueprint_json, created_at, updated_at
-       FROM orchestration_charts WHERE slug = ?`
+       FROM orchestration_charts WHERE ${column} = ?`
     )
     .get(key)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: column list matches ProfileChartRow.
-  return bySlug ? toStoredProfileChart(bySlug as ProfileChartRow) : null
+  return row ? toStoredProfileChart(row as ProfileChartRow) : null
 }
 
 function saveProfileChart(this: OrchestrationDb, input: SaveProfileChartInput): StoredProfileChart {
@@ -130,24 +129,22 @@ function saveProfileChart(this: OrchestrationDb, input: SaveProfileChartInput): 
     }
     throw error
   }
-  const saved = this.getProfileChart(normalized.id)
+  const saved = this.getProfileChart({ id: normalized.id })
   if (!saved) {
     throw new OrchestrationError('chart_save_failed', 'Saved profile chart could not be read back.')
   }
   return saved
 }
 
-function deleteProfileChart(this: OrchestrationDb, idOrSlug: string): boolean {
-  const key = idOrSlug.trim()
+function deleteProfileChart(this: OrchestrationDb, selector: ProfileChartSelector): boolean {
+  const byId = 'id' in selector
+  const key = (byId ? selector.id : selector.slug).trim()
   if (!key) {
     return false
   }
-  const byId = this.db.prepare('DELETE FROM orchestration_charts WHERE id = ?').run(key)
-  if (byId.changes > 0) {
-    return true
-  }
-  const bySlug = this.db.prepare('DELETE FROM orchestration_charts WHERE slug = ?').run(key)
-  return bySlug.changes > 0
+  const column = byId ? 'id' : 'slug'
+  const info = this.db.prepare(`DELETE FROM orchestration_charts WHERE ${column} = ?`).run(key)
+  return info.changes > 0
 }
 
 export function attachChartStore(ctor: { prototype: object }): void {

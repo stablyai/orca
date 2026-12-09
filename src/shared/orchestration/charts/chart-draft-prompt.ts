@@ -1,3 +1,4 @@
+import { createNonSecureContextUuid } from '../../identifiers/non-secure-context-uuid'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { validateChartBlueprint } from './chart-graph-validation'
@@ -107,6 +108,10 @@ function extractFirstJsonObject(raw: string): string | null {
   return null
 }
 
+function generateDraftChartId(): string {
+  return `chart_${createNonSecureContextUuid().replace(/-/g, '').slice(0, 12)}`
+}
+
 function sanitizeSeatId(raw: unknown, index: number, used: Set<string>): string {
   const cleaned =
     typeof raw === 'string'
@@ -116,10 +121,13 @@ function sanitizeSeatId(raw: unknown, index: number, used: Set<string>): string 
           .replace(/^-+|-+$/g, '')
           .slice(0, 64)
       : ''
-  let candidate = cleaned || `seat_${index + 1}`
+  const base = cleaned || `seat_${index + 1}`
+  let candidate = base
   let suffix = 2
   while (used.has(candidate)) {
-    candidate = `${cleaned || `seat_${index + 1}`}_${suffix}`.slice(0, 64)
+    const suffixStr = `_${suffix}`
+    const prefix = base.slice(0, Math.max(1, 64 - suffixStr.length))
+    candidate = `${prefix}${suffixStr}`.slice(0, 64)
     suffix += 1
   }
   used.add(candidate)
@@ -250,7 +258,7 @@ export function parseChartDraftResponse(
 
   const parsed = OrchestrationChartBlueprintSchema.safeParse({
     schemaVersion: 1,
-    id: `chart_${slug}`,
+    id: generateDraftChartId(),
     slug,
     name,
     shape: options.targetShape,

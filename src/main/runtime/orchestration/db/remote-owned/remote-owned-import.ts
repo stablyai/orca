@@ -43,6 +43,15 @@ export type PulledRemoteOwnedItem = {
 /** Mail to wake its mailbox for once the import commits. */
 export type ImportedRemoteOwnedMail = { to: string; type: MessageType }
 
+/** Terminal remote worker attempt settled during import, emitted after the write transaction commits. */
+export type ImportedRemoteAttemptSettlement = {
+  runId: string
+  dispatchId: string
+  taskId: string
+  outcome: 'succeeded' | 'failed'
+  summary: string
+}
+
 /**
  * Imports one item of a link's queue, with everything it implies, in one transaction that also
  * advances the link's import position; an item at or below it was already imported and does
@@ -58,10 +67,12 @@ export function importRemoteOwnedItem(
     notify?: (handle: string, messageType: string) => void
     /** The Run's coordinating chat when it was deleted, so a new question there is told at once. */
     deletedChat?: (run: RunRow) => string | undefined
+    onAttemptSettled?: (settlement: ImportedRemoteAttemptSettlement) => void
   } = { name: server.environment_id }
 ): ImportedRemoteOwnedMail | undefined {
   const parsed = parseRemoteOwnedItem(item)
-  return runLifecycleWriteTransaction(db.db, 'import_remote_owned_item', () => {
+  let settledAttempt: ImportedRemoteAttemptSettlement | undefined
+  const imported = runLifecycleWriteTransaction(db.db, 'import_remote_owned_item', () => {
     const link = getRemoteRunLink(db, item.conversationId)
     if (!link || link.environment_id !== server.environment_id) {
       throw unreadable(item, `it names no Run this Orca placed on ${server.environment_id}`)
@@ -94,8 +105,14 @@ export function importRemoteOwnedItem(
     noteRemoteRunLinkPeerRun(db, link.conversation_id, parsed.value.peerRunId)
     return parsed.kind === 'worker_mail'
       ? importWorkerMail(db, link, parsed.value, options.deletedChat)
-      : importWorkerState(db, link, parsed.value)
+      : importWorkerState(db, link, parsed.value, (settlement) => {
+          settledAttempt = settlement
+        })
   })
+  if (settledAttempt) {
+    options.onAttemptSettled?.(settledAttempt)
+  }
+  return imported
 }
 
 type ParsedItem =
@@ -221,7 +238,8 @@ function importWorkerMail(
 function importWorkerState(
   db: OrchestrationDb,
   link: RemoteRunLinkRow,
-  state: RemoteOwnedWorkerState
+  state: RemoteOwnedWorkerState,
+  onSettled?: (settlement: ImportedRemoteAttemptSettlement) => void
 ): undefined {
   const { dispatch, task } = state
   if (state.progress) {
@@ -273,22 +291,30 @@ function importWorkerState(
   if (record.task_settled_here) {
     return undefined
   }
+  const settle = (outcome: 'failed' | 'succeeded', summary: string, corrected: boolean) => {
+    db.settleRemoteAttemptResult({
+      taskId: dispatch.taskId,
+      dispatchId: dispatch.id,
+      outcome,
+      result: summary,
+      correctedUnobservedPrompt: corrected
+    })
+    onSettled?.({
+      runId: link.run_id,
+      dispatchId: dispatch.id,
+      taskId: dispatch.taskId,
+      outcome,
+      summary
+    })
+  }
   if (state.removed || task.status === 'failed') {
-    db.settleRemoteAttemptResult({
-      taskId: dispatch.taskId,
-      dispatchId: dispatch.id,
-      outcome: 'failed',
-      result: state.removed?.reason ?? task.result ?? dispatch.lastFailure ?? '',
-      correctedUnobservedPrompt: !state.removed && state.correctedUnobservedPrompt
-    })
+    settle(
+      'failed',
+      state.removed?.reason ?? task.result ?? dispatch.lastFailure ?? '',
+      !state.removed && state.correctedUnobservedPrompt
+    )
   } else if (task.status === 'completed') {
-    db.settleRemoteAttemptResult({
-      taskId: dispatch.taskId,
-      dispatchId: dispatch.id,
-      outcome: 'succeeded',
-      result: task.result ?? '',
-      correctedUnobservedPrompt: state.correctedUnobservedPrompt
-    })
+    settle('succeeded', task.result ?? '', state.correctedUnobservedPrompt)
   } else if (
     task.status === 'blocked' &&
     currentRemoteAttempt(db, dispatch.taskId)?.dispatch_id === dispatch.id

@@ -52,9 +52,13 @@ export function buildChartRunSnapshot(
   const seatsWithoutOrphan: ChartSeatLiveState[] = blueprint.seats.map((seat) => {
     const binding = bindingBySeatId.get(seat.id)
     const task = binding?.taskId ? db.getTask(binding.taskId) : undefined
+    const explicitTerminalBinding =
+      Boolean(binding) &&
+      binding!.dispatchId === null &&
+      Boolean(binding!.agentHandle || binding!.orcaSessionId)
     const dispatch = binding?.dispatchId
       ? db.getDispatchContextById(binding.dispatchId)
-      : task
+      : task && !explicitTerminalBinding
         ? db.getDispatchContext(task.id)
         : undefined
     const worker = dispatch ? db.getWorkerDispatch(dispatch.id) : undefined

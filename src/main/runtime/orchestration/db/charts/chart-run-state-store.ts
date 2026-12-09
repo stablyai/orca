@@ -1,15 +1,13 @@
 import type { ChartRefusalRecord } from '../../../../../shared/orchestration/charts/chart-live-types'
 import { generateId } from '../generated-id'
 import type { OrchestrationDb } from '../orchestration-db'
-import {
-  toChartSeatLiveStatus,
-  type PipelineStageDecision,
-  type PipelineStageStateRecord,
-  type RecordChartRefusalInput,
-  type RecordPipelineStageTransitionInput,
-  type SeatBindingRecord,
-  type SeatIdentityLookup,
-  type UpsertSeatBindingInput
+import { toChartSeatLiveStatus } from './chart-store-types'
+import { attachPipelineStageStateStore } from './pipeline-stage-state-store'
+import type {
+  RecordChartRefusalInput,
+  SeatBindingRecord,
+  SeatIdentityLookup,
+  UpsertSeatBindingInput
 } from './chart-store-types'
 
 type SeatBindingRow = {
@@ -36,15 +34,8 @@ type RefusalRow = {
   created_at: string
 }
 
-type PipelineStageStateRow = {
-  run_id: string
-  edge_id: string
-  trigger_dispatch_id: string
-  decision: PipelineStageDecision
-  reject_count: number
-  gate_id: string | null
-  created_at: string
-}
+const SEAT_BINDING_COLS =
+  'run_id, seat_id, task_id, dispatch_id, agent_handle, orca_session_id, status, updated_at'
 
 function toSeatBindingRecord(row: SeatBindingRow): SeatBindingRecord {
   return {
@@ -73,23 +64,6 @@ function toRefusalRecord(row: RefusalRow): ChartRefusalRecord {
     createdAt: row.created_at
   }
 }
-
-function toPipelineStageRecord(row: PipelineStageStateRow): PipelineStageStateRecord {
-  return {
-    runId: row.run_id,
-    edgeId: row.edge_id,
-    triggerDispatchId: row.trigger_dispatch_id,
-    decision: row.decision,
-    rejectCount: row.reject_count,
-    gateId: row.gate_id,
-    createdAt: row.created_at
-  }
-}
-
-const SEAT_BINDING_COLS =
-  'run_id, seat_id, task_id, dispatch_id, agent_handle, orca_session_id, status, updated_at'
-const PIPELINE_STAGE_COLS =
-  'run_id, edge_id, trigger_dispatch_id, decision, reject_count, gate_id, created_at'
 
 function upsertSeatBinding(
   this: OrchestrationDb,
@@ -177,6 +151,27 @@ function findSeatByIdentity(
       return toSeatBindingRecord(row as SeatBindingRow)
     }
   }
+  if (identity.dispatchId) {
+    const dispatchRow = this.db
+      .prepare('SELECT task_id FROM dispatch_contexts WHERE id = ? AND run_id = ?')
+      .get(identity.dispatchId, runId)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit single-column select.
+    const taskId = (dispatchRow as { task_id: string } | undefined)?.task_id
+    if (taskId) {
+      const byTask = this.db
+        .prepare(
+          `SELECT ${SEAT_BINDING_COLS} FROM orchestration_seat_bindings
+           WHERE run_id = ? AND task_id = ?
+             AND dispatch_id IS NULL AND agent_handle IS NULL AND orca_session_id IS NULL
+           ORDER BY rowid DESC LIMIT 1`
+        )
+        .get(runId, taskId)
+      if (byTask) {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: column list matches SeatBindingRow.
+        return toSeatBindingRecord(byTask as SeatBindingRow)
+      }
+    }
+  }
   return null
 }
 
@@ -232,81 +227,6 @@ function listChartRefusals(
   return (rows as RefusalRow[]).map(toRefusalRecord)
 }
 
-function recordPipelineStageTransition(
-  this: OrchestrationDb,
-  input: RecordPipelineStageTransitionInput
-): { inserted: boolean; record: PipelineStageStateRecord } {
-  this.db.exec('SAVEPOINT record_pipeline_stage')
-  try {
-    const info = this.db
-      .prepare(
-        `INSERT OR IGNORE INTO orchestration_pipeline_stage_state (
-           run_id, edge_id, trigger_dispatch_id, decision, reject_count, gate_id
-         )
-         VALUES (?, ?, ?, ?, ?, ?)`
-      )
-      .run(
-        input.runId,
-        input.edgeId,
-        input.triggerDispatchId,
-        input.decision,
-        input.rejectCount ?? 0,
-        input.gateId ?? null
-      )
-    const row = this.db
-      .prepare(
-        `SELECT ${PIPELINE_STAGE_COLS}
-         FROM orchestration_pipeline_stage_state
-         WHERE run_id = ? AND edge_id = ? AND trigger_dispatch_id = ?`
-      )
-      .get(input.runId, input.edgeId, input.triggerDispatchId)
-    this.db.exec('RELEASE record_pipeline_stage')
-    return {
-      inserted: info.changes > 0,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: primary key row was inserted or already existed.
-      record: toPipelineStageRecord(row as PipelineStageStateRow)
-    }
-  } catch (error) {
-    try {
-      this.db.exec('ROLLBACK TO record_pipeline_stage')
-      this.db.exec('RELEASE record_pipeline_stage')
-    } catch {
-      // Preserve primary error if savepoint rollback fails.
-    }
-    throw error
-  }
-}
-
-function getPipelineEdgeRejectCount(this: OrchestrationDb, runId: string, edgeId: string): number {
-  const row = this.db
-    .prepare(
-      `SELECT COUNT(*) AS count
-       FROM orchestration_pipeline_stage_state
-       WHERE run_id = ? AND edge_id = ? AND decision = 'rejected'`
-    )
-    .get(runId, edgeId)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: COUNT(*) always returns one numeric column.
-  return (row as { count: number }).count
-}
-
-function findPipelineGateEscalation(
-  this: OrchestrationDb,
-  runId: string,
-  edgeId: string
-): PipelineStageStateRecord | null {
-  const row = this.db
-    .prepare(
-      `SELECT ${PIPELINE_STAGE_COLS}
-       FROM orchestration_pipeline_stage_state
-       WHERE run_id = ? AND edge_id = ? AND decision = 'escalated'
-       ORDER BY rowid DESC
-       LIMIT 1`
-    )
-    .get(runId, edgeId)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: column list matches PipelineStageStateRow.
-  return row ? toPipelineStageRecord(row as PipelineStageStateRow) : null
-}
-
 export function attachChartRunStateStore(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
     upsertSeatBinding,
@@ -314,9 +234,7 @@ export function attachChartRunStateStore(ctor: { prototype: object }): void {
     getSeatBinding,
     findSeatByIdentity,
     recordChartRefusal,
-    listChartRefusals,
-    recordPipelineStageTransition,
-    getPipelineEdgeRejectCount,
-    findPipelineGateEscalation
+    listChartRefusals
   })
+  attachPipelineStageStateStore(ctor)
 }

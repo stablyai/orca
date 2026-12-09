@@ -23,6 +23,8 @@ export function FloatingChartSetupCard({
   const t = useTranslate()
   const readyCount = setup.seats.filter((s) => s.status === 'ready').length
   const totalCount = setup.seats.length
+  const hasSetupFailure =
+    Boolean(setup.error) || (totalCount > 0 && setup.seats.every((s) => s.status === 'failed'))
 
   if (setup.minimized) {
     return (
@@ -39,10 +41,15 @@ export function FloatingChartSetupCard({
                 ready: readyCount,
                 total: totalCount
               })
-            : t('orchestrationCharts.setup.pillDone', 'Team started · {{ready}}/{{total}}', {
-                ready: readyCount,
-                total: totalCount
-              })}
+            : hasSetupFailure
+              ? t('orchestrationCharts.setup.pillFailed', 'Setup failed · {{ready}}/{{total}}', {
+                  ready: readyCount,
+                  total: totalCount
+                })
+              : t('orchestrationCharts.setup.pillDone', 'Team started · {{ready}}/{{total}}', {
+                  ready: readyCount,
+                  total: totalCount
+                })}
         </button>
         <ChevronUp className="size-3.5 text-muted-foreground" />
       </div>
@@ -67,19 +74,44 @@ export function FloatingChartSetupCard({
                     ready: readyCount,
                     total: totalCount
                   })
-                : t('orchestrationCharts.setup.complete', 'Launched · {{ready}}/{{total}} ready', {
-                    ready: readyCount,
-                    total: totalCount
-                  })}
+                : hasSetupFailure
+                  ? t(
+                      'orchestrationCharts.setup.failed',
+                      'Setup failed · {{ready}}/{{total}} ready',
+                      {
+                        ready: readyCount,
+                        total: totalCount
+                      }
+                    )
+                  : t(
+                      'orchestrationCharts.setup.complete',
+                      'Launched · {{ready}}/{{total}} ready',
+                      {
+                        ready: readyCount,
+                        total: totalCount
+                      }
+                    )}
             </div>
           </div>
         </div>
         <div className="flex items-center gap-1">
-          <Button type="button" variant="ghost" size="icon-xs" onClick={onToggleMinimize}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label={t('orchestrationCharts.setup.minimize', 'Minimize setup')}
+            onClick={onToggleMinimize}
+          >
             <ChevronDown className="size-3.5" />
           </Button>
           {!setup.active ? (
-            <Button type="button" variant="ghost" size="icon-xs" onClick={onDismiss}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label={t('orchestrationCharts.setup.dismiss', 'Dismiss setup')}
+              onClick={onDismiss}
+            >
               <X className="size-3.5" />
             </Button>
           ) : null}

@@ -64,9 +64,20 @@ export function ChartSeatInspectorForm({
   const isGitRepo = workspace?.isGitRepo ?? true
   const detectionTarget = seat.hostEnvironmentId
     ? { kind: 'runtime' as const, environmentId: seat.hostEnvironmentId }
-    : { kind: 'local' as const }
+    : workspace?.target.kind === 'environment'
+      ? {
+          kind: 'runtime' as const,
+          environmentId: workspace.target.environmentId,
+          worktreeId: workspace.workspaceId
+        }
+      : { kind: 'local' as const, worktreeId: workspace?.workspaceId }
   const observation = useAgentMenuObservation(
-    { workspace: { kind: isGitRepo ? 'git-worktree' : 'folder' } },
+    {
+      workspace: {
+        kind: isGitRepo ? 'git-worktree' : 'folder',
+        ...(workspace?.workspaceId ? { worktreeId: workspace.workspaceId } : {})
+      }
+    },
     !isLiveMode,
     detectionTarget
   )

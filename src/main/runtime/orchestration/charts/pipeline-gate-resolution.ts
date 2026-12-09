@@ -1,3 +1,4 @@
+import type { ChartSetupSeatReceipt } from '../../../../shared/orchestration/charts/chart-live-types'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { WorkerStartContext } from '../../rpc/methods/orchestration/worker/worker-start-method'
 import type { PipelineStageStateRecord } from '../db/charts/chart-store-types'
@@ -9,44 +10,14 @@ import {
   type ChartSeatWorkerLauncher
 } from './chart-seat-launcher'
 import { notifyChartRunChanged } from './chart-run-events'
-import { reopenAndRelaunchUpstream } from './pipeline-gate-controller'
+import { reopenAndRelaunchUpstream } from './pipeline-gate-reopen'
 import { buildPipelineHandoffContext, resolveChartRunWorktreeId } from './pipeline-stage-controller'
 
-function findTransitionByGateId(
-  db: OrchestrationDb,
-  gateId: string
-): PipelineStageStateRecord | null {
-  const raw = db.db
-    .prepare(
-      `SELECT run_id, edge_id, trigger_dispatch_id, decision, reject_count, gate_id, created_at
-       FROM orchestration_pipeline_stage_state
-       WHERE gate_id = ? LIMIT 1`
-    )
-    .get(gateId)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: column list matches expected row.
-  const row = raw as
-    | {
-        run_id: string
-        edge_id: string
-        trigger_dispatch_id: string
-        decision: PipelineStageStateRecord['decision']
-        reject_count: number
-        gate_id: string | null
-        created_at: string
-      }
-    | undefined
-  return row
-    ? {
-        runId: row.run_id,
-        edgeId: row.edge_id,
-        triggerDispatchId: row.trigger_dispatch_id,
-        decision: row.decision,
-        rejectCount: row.reject_count,
-        gateId: row.gate_id,
-        createdAt: row.created_at
-      }
-    : null
-}
+export const CHART_GATE_OPTIONS = [
+  'Accept and continue',
+  'Retry upstream once more',
+  'Stop pipeline'
+] as const
 
 async function relaunchDownstreamWithGateOverride(args: {
   runtime: OrcaRuntimeService
@@ -57,13 +28,13 @@ async function relaunchDownstreamWithGateOverride(args: {
   targetSeatId: string
   resolution: string
   options?: { launcher?: ChartSeatWorkerLauncher; ctx?: WorkerStartContext }
-}): Promise<void> {
+}): Promise<ChartSetupSeatReceipt | undefined> {
   const { runtime, db, runBlueprint, gate, sourceSeatId, targetSeatId, resolution, options } = args
   const run = db.getRun(runBlueprint.runId)
   const seatById = new Map(runBlueprint.blueprint.seats.map((s) => [s.id, s]))
   const downstreamSeatDef = seatById.get(targetSeatId)
   if (!run || !downstreamSeatDef) {
-    return
+    return undefined
   }
   db.completeActiveDispatchesForTask(gate.task_id)
   const task = db.getTask(gate.task_id)
@@ -92,7 +63,7 @@ async function relaunchDownstreamWithGateOverride(args: {
     run.objective,
     combinedContext
   )
-  await launchSeatWorker({
+  return launchSeatWorker({
     runtime,
     db,
     run,
@@ -106,6 +77,81 @@ async function relaunchDownstreamWithGateOverride(args: {
   })
 }
 
+async function applyDeferredAcceptForTask(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  taskId: string,
+  options?: { launcher?: ChartSeatWorkerLauncher; ctx?: WorkerStartContext }
+): Promise<void> {
+  if (db.listGates({ taskId, status: 'pending' }).length > 0) {
+    return
+  }
+  const deferredRows = db.listDeferredAcceptStageTransitions(taskId)
+  for (const row of deferredRows) {
+    const runBlueprint = db.getRunBlueprint(row.runId)
+    if (!runBlueprint || runBlueprint.stoppedAt) {
+      continue
+    }
+    const edge = runBlueprint.blueprint.edges.find((e) => e.id === row.edgeId)
+    const deferredGate = row.gateId ? db.getGate(row.gateId) : undefined
+    if (!edge || !deferredGate) {
+      continue
+    }
+    const receipt = await relaunchDownstreamWithGateOverride({
+      runtime,
+      db,
+      runBlueprint,
+      gate: deferredGate,
+      sourceSeatId: edge.source,
+      targetSeatId: edge.target,
+      resolution: deferredGate.resolution ?? 'Accept and continue',
+      options
+    })
+    db.updatePipelineStageLaunchState(row.runId, row.edgeId, row.triggerDispatchId, {
+      launchStatus: receipt?.status === 'failed' ? 'failed' : 'launched',
+      launchError: receipt?.error ?? null,
+      deferredAction: null
+    })
+    notifyChartRunChanged(db, row.runId)
+  }
+}
+
+function stopRemainingPipelineWork(
+  db: OrchestrationDb,
+  stageRow: PipelineStageStateRecord,
+  gateTaskId: string
+): void {
+  const stopMessage = 'Pipeline stopped at quality gate.'
+  db.stopChartRun(stageRow.runId, stopMessage)
+  db.completeActiveDispatchesForTask(gateTaskId)
+  db.updateTaskStatus(gateTaskId, 'failed', stopMessage)
+  for (const binding of db.listSeatBindings(stageRow.runId)) {
+    if (binding.taskId && binding.taskId !== gateTaskId) {
+      const task = db.getTask(binding.taskId)
+      if (task && task.status !== 'completed' && task.status !== 'failed') {
+        db.completeActiveDispatchesForTask(task.id)
+        db.updateTaskStatus(task.id, 'failed', stopMessage)
+      }
+    }
+    if (binding.status !== 'done' && binding.status !== 'failed' && binding.status !== 'vacant') {
+      db.upsertSeatBinding({
+        runId: stageRow.runId,
+        seatId: binding.seatId,
+        taskId: binding.taskId,
+        dispatchId: binding.dispatchId,
+        agentHandle: binding.agentHandle,
+        orcaSessionId: binding.orcaSessionId,
+        status: 'vacant'
+      })
+    }
+  }
+  db.updatePipelineStageLaunchState(stageRow.runId, stageRow.edgeId, stageRow.triggerDispatchId, {
+    launchStatus: 'launched',
+    launchError: null,
+    deferredAction: null
+  })
+}
+
 export async function onChartDecisionGateResolved(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
@@ -115,12 +161,13 @@ export async function onChartDecisionGateResolved(
   if (!db.hasAnyRunBlueprints()) {
     return
   }
-  const stageRow = findTransitionByGateId(db, gate.id)
+  const stageRow = db.findPipelineStageTransitionByGateId(gate.id)
   if (!stageRow) {
+    await applyDeferredAcceptForTask(runtime, db, gate.task_id, options)
     return
   }
   const runBlueprint = db.getRunBlueprint(stageRow.runId)
-  if (!runBlueprint) {
+  if (!runBlueprint || runBlueprint.stoppedAt) {
     return
   }
   const edge = runBlueprint.blueprint.edges.find((e) => e.id === stageRow.edgeId)
@@ -131,8 +178,23 @@ export async function onChartDecisionGateResolved(
   const resolution = (gate.resolution ?? '').trim()
 
   if (resolution === 'Accept and continue') {
+    const otherPendingGates = db.listGates({ taskId: gate.task_id, status: 'pending' })
+    if (otherPendingGates.length > 0) {
+      db.updatePipelineStageLaunchState(
+        stageRow.runId,
+        stageRow.edgeId,
+        stageRow.triggerDispatchId,
+        {
+          launchStatus: 'pending',
+          launchError: null,
+          deferredAction: 'accept'
+        }
+      )
+      notifyChartRunChanged(db, stageRow.runId)
+      return
+    }
     if (downstreamBinding) {
-      await relaunchDownstreamWithGateOverride({
+      const receipt = await relaunchDownstreamWithGateOverride({
         runtime,
         db,
         runBlueprint,
@@ -142,9 +204,19 @@ export async function onChartDecisionGateResolved(
         resolution,
         options
       })
+      db.updatePipelineStageLaunchState(
+        stageRow.runId,
+        stageRow.edgeId,
+        stageRow.triggerDispatchId,
+        {
+          launchStatus: receipt?.status === 'failed' ? 'failed' : 'launched',
+          launchError: receipt?.error ?? null,
+          deferredAction: null
+        }
+      )
     }
   } else if (resolution === 'Retry upstream once more') {
-    await reopenAndRelaunchUpstream({
+    const receipt = await reopenAndRelaunchUpstream({
       runtime,
       db,
       runId: stageRow.runId,
@@ -155,20 +227,15 @@ export async function onChartDecisionGateResolved(
       feedback: `User escalated decision gate (${gate.id}) resolved as "Retry upstream once more". Address prior quality feedback and re-submit.`,
       options
     })
+    db.updatePipelineStageLaunchState(stageRow.runId, stageRow.edgeId, stageRow.triggerDispatchId, {
+      launchStatus: receipt?.status === 'failed' ? 'failed' : 'launched',
+      launchError: receipt?.error ?? null,
+      deferredAction: null
+    })
+  } else if (resolution === 'Stop pipeline') {
+    stopRemainingPipelineWork(db, stageRow, gate.task_id)
   } else {
-    db.completeActiveDispatchesForTask(gate.task_id)
-    db.updateTaskStatus(gate.task_id, 'failed', 'Pipeline stopped at quality gate.')
-    if (downstreamBinding) {
-      db.upsertSeatBinding({
-        runId: stageRow.runId,
-        seatId: downstreamBinding.seatId,
-        taskId: downstreamBinding.taskId,
-        dispatchId: downstreamBinding.dispatchId,
-        agentHandle: downstreamBinding.agentHandle,
-        orcaSessionId: downstreamBinding.orcaSessionId,
-        status: 'vacant'
-      })
-    }
+    return
   }
 
   notifyChartRunChanged(db, stageRow.runId)

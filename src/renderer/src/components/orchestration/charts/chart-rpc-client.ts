@@ -11,6 +11,7 @@ import type {
   OrchestrationChartBlueprint
 } from '../../../../../shared/orchestration/charts/chart-schema'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { getRuntimeTargetForWorktreeOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -41,63 +42,62 @@ export type ActiveChartWorkspaceContext = {
   target: RuntimeClientTarget
 }
 
+function buildWorktreeContext(
+  state: Pick<AppState, 'repos' | 'worktreesByRepo' | 'folderWorkspaces'>,
+  wt: AppState['worktreesByRepo'][string][number]
+): ActiveChartWorkspaceContext {
+  const repo = state.repos.find((r) => r.id === wt.repoId)
+  return {
+    workspaceId: wt.id,
+    label: wt.displayName || wt.path,
+    path: wt.path,
+    isGitRepo: true,
+    projectId: repo?.id ?? wt.repoId,
+    isRemote: Boolean(repo?.connectionId),
+    target: getRuntimeTargetForWorktreeOwner(state, wt.id) ?? { kind: 'local' }
+  }
+}
+
+function buildFolderContext(
+  folder: AppState['folderWorkspaces'][number]
+): ActiveChartWorkspaceContext {
+  return {
+    workspaceId: folder.id,
+    label: folder.name,
+    path: folder.folderPath,
+    isGitRepo: false,
+    projectId: folder.id,
+    isRemote: false,
+    target: { kind: 'local' }
+  }
+}
+
 export function resolveActiveChartWorkspace(
   state: Pick<AppState, 'activeWorktreeId' | 'repos' | 'worktreesByRepo' | 'folderWorkspaces'>
 ): ActiveChartWorkspaceContext | null {
-  const activeId = state.activeWorktreeId
+  const activeId = state.activeWorktreeId?.trim()
   if (activeId) {
-    const wt = findFirstIndexedWorktree(selectWorktreesByRepo(state), activeId)
+    const parsed = parseWorkspaceKey(activeId)
+    if (parsed?.type === 'folder') {
+      const folder = selectFolderWorkspaces(state).find(
+        (f) => f.id === activeId || f.id === parsed.folderWorkspaceId
+      )
+      return folder ? buildFolderContext(folder) : null
+    }
+    const wtId = parsed?.type === 'worktree' ? parsed.worktreeId : activeId
+    const wt = findFirstIndexedWorktree(selectWorktreesByRepo(state), wtId)
     if (wt) {
-      const repo = state.repos.find((r) => r.id === wt.repoId)
-      return {
-        workspaceId: wt.id,
-        label: wt.displayName || wt.path,
-        path: wt.path,
-        isGitRepo: true,
-        projectId: repo?.id ?? wt.repoId,
-        isRemote: Boolean(repo?.connectionId),
-        target: getRuntimeTargetForWorktreeOwner(state, wt.id) ?? { kind: 'local' }
-      }
+      return buildWorktreeContext(state, wt)
     }
     const folder = selectFolderWorkspaces(state).find((f) => f.id === activeId)
-    if (folder) {
-      return {
-        workspaceId: folder.id,
-        label: folder.name,
-        path: folder.folderPath,
-        isGitRepo: false,
-        projectId: folder.id,
-        isRemote: false,
-        target: { kind: 'local' }
-      }
-    }
+    return folder ? buildFolderContext(folder) : null
   }
   const firstWt = Object.values(selectWorktreesByRepo(state)).flat()[0]
   if (firstWt) {
-    const repo = state.repos.find((r) => r.id === firstWt.repoId)
-    return {
-      workspaceId: firstWt.id,
-      label: firstWt.displayName || firstWt.path,
-      path: firstWt.path,
-      isGitRepo: true,
-      projectId: repo?.id ?? firstWt.repoId,
-      isRemote: Boolean(repo?.connectionId),
-      target: getRuntimeTargetForWorktreeOwner(state, firstWt.id) ?? { kind: 'local' }
-    }
+    return buildWorktreeContext(state, firstWt)
   }
   const firstFolder = selectFolderWorkspaces(state)[0]
-  if (firstFolder) {
-    return {
-      workspaceId: firstFolder.id,
-      label: firstFolder.name,
-      path: firstFolder.folderPath,
-      isGitRepo: false,
-      projectId: firstFolder.id,
-      isRemote: false,
-      target: { kind: 'local' }
-    }
-  }
-  return null
+  return firstFolder ? buildFolderContext(firstFolder) : null
 }
 
 export function rpcListCharts(
@@ -215,16 +215,31 @@ export function rpcReadChartRun(
   return callRuntimeRpc(target, 'orchestration.chartRunRead', { runId })
 }
 
+export type RebindChartSeatResult = {
+  rebound: boolean
+  mode?: 'terminal' | 'spawn'
+  seatId?: string
+  receipt?: ChartSetupSeatReceipt
+}
+
 export function rpcRebindChartSeat(
   target: RuntimeClientTarget,
-  params: { runId: string; seatId: string; worktreeId?: string; agentId?: string; model?: string }
-): Promise<unknown> {
+  params: {
+    runId: string
+    seatId: string
+    worktreeId?: string
+    agentId?: string
+    model?: string
+    terminal?: string
+  }
+): Promise<RebindChartSeatResult> {
   return callRuntimeRpc(target, 'orchestration.chartSeatRebind', {
     runId: params.runId,
     seatId: params.seatId,
     ...(params.worktreeId ? { worktree: `id:${params.worktreeId}` } : {}),
     ...(params.agentId ? { agentId: params.agentId } : {}),
-    ...(params.model ? { model: params.model } : {})
+    ...(params.model ? { model: params.model } : {}),
+    ...(params.terminal ? { terminal: params.terminal } : {})
   })
 }
 

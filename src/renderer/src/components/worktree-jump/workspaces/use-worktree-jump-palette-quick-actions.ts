@@ -23,6 +23,7 @@ import type { WorktreeJumpPaletteOpenTabs } from '../tabs/use-worktree-jump-pale
 import type { WorktreeJumpPaletteProjectTargets } from './use-worktree-jump-palette-project-targets'
 import type { WorktreeJumpPaletteStoreState } from '../state/use-worktree-jump-palette-store-state'
 import type { WorktreeJumpPaletteWorktrees } from './use-worktree-jump-palette-worktrees'
+import { activateRailDestination } from '@/components/app-rail/app-rail-destinations'
 import { recomputeOn } from '@/lib/recompute-on'
 
 /** Prefetch the repo New workspace will seed, mapping a per-workspace VM repo to its visible checkout. */
@@ -143,7 +144,7 @@ export function useWorktreeJumpPaletteQuickActions({
     openSettingsPage()
   }, [openSettingsPage, openSettingsTarget])
   const openOrchestrationPageAction = useCallback(() => {
-    useAppStore.getState().openOrchestrationPage()
+    activateRailDestination('orchestration')
   }, [])
   const buildQuickActionContext = useCallback(
     () =>

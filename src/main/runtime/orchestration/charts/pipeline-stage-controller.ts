@@ -1,9 +1,10 @@
-import type { ChartSeat } from '../../../../shared/orchestration/charts/chart-schema'
+import type { ChartEdge, ChartSeat } from '../../../../shared/orchestration/charts/chart-schema'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { WorkerStartContext } from '../../rpc/methods/orchestration/worker/worker-start-method'
 import type { RunBlueprintRecord, SeatBindingRecord } from '../db/charts/chart-store-types'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import type { DispatchContextRow, MessageRow, RunRow } from '../db/orchestration-records'
+import type { ImportedRemoteAttemptSettlement } from '../db/remote-owned/remote-owned-import'
 import { OrchestrationError } from '../orchestration-error'
 import {
   buildSeatTaskSpec,
@@ -66,6 +67,80 @@ export function buildPipelineHandoffContext(
   return sections.join('\n\n')
 }
 
+export async function launchPipelineTargetStage(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  args: {
+    runBlueprint: RunBlueprintRecord
+    run: RunRow
+    edge: ChartEdge
+    requiredSources: readonly string[]
+    triggerDispatchId: string
+    triggerSeatId: string
+    triggerSummary: string
+    callerWorktreeId: string
+  },
+  options?: { launcher?: ChartSeatWorkerLauncher; ctx?: WorkerStartContext }
+): Promise<void> {
+  const { runBlueprint, run, edge } = args
+  if (runBlueprint.stoppedAt || runBlueprint.shape !== 'pipeline') {
+    return
+  }
+  const seatById = new Map(runBlueprint.blueprint.seats.map((s) => [s.id, s]))
+  if (args.requiredSources.some((sourceId) => seatById.get(sourceId)?.chainEndsHere === true)) {
+    return
+  }
+  const bindings = db.listSeatBindings(run.id)
+  const bindingBySeatId = new Map(bindings.map((b) => [b.seatId, b]))
+  const targetSeat = seatById.get(edge.target)
+  const targetBinding = bindingBySeatId.get(edge.target)
+  if (!targetSeat || !targetBinding?.taskId) {
+    return
+  }
+  if (targetBinding.status !== 'waiting') {
+    db.updatePipelineStageLaunchState(run.id, edge.id, args.triggerDispatchId, {
+      launchStatus: 'launched',
+      launchError: null
+    })
+    return
+  }
+  const targetTask = db.getTask(targetBinding.taskId)
+  if (targetTask && targetTask.status !== 'ready') {
+    db.updateTaskStatus(targetTask.id, 'ready')
+  }
+  const handoffContext = buildPipelineHandoffContext(
+    seatById,
+    args.requiredSources,
+    args.triggerSeatId,
+    args.triggerSummary,
+    db,
+    bindingBySeatId
+  )
+  const specOverride = buildSeatTaskSpec(
+    runBlueprint.blueprint,
+    targetSeat,
+    run.objective,
+    handoffContext
+  )
+  const receipt = await launchSeatWorker({
+    runtime,
+    db,
+    run,
+    blueprint: runBlueprint.blueprint,
+    seat: targetSeat,
+    taskId: targetBinding.taskId,
+    callerWorktreeId: args.callerWorktreeId,
+    ctx: options?.ctx ?? { runtime },
+    launcher: options?.launcher,
+    specOverride
+  })
+  db.updatePipelineStageLaunchState(run.id, edge.id, args.triggerDispatchId, {
+    launchStatus: receipt.status === 'failed' ? 'failed' : 'launched',
+    launchError: receipt.error ?? null
+  })
+  notifyChartRunChanged(db, run.id)
+}
+
 export async function onWorkerDonePipelineAdvance(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
@@ -82,7 +157,7 @@ export async function onWorkerDonePipelineAdvance(
     return
   }
   const runBlueprint = db.getRunBlueprint(input.runId)
-  if (!runBlueprint) {
+  if (!runBlueprint || runBlueprint.stoppedAt) {
     return
   }
 
@@ -131,6 +206,9 @@ export async function onWorkerDonePipelineAdvance(
     const requiredSources = blueprint.edges
       .filter((candidate) => candidate.kind === 'handoff' && candidate.target === edge.target)
       .map((candidate) => candidate.source)
+    if (requiredSources.some((sourceId) => seatById.get(sourceId)?.chainEndsHere === true)) {
+      continue
+    }
     const allUpstreamDone = requiredSources.every(
       (sourceId) => bindingBySeatId.get(sourceId)?.status === 'done'
     )
@@ -148,94 +226,40 @@ export async function onWorkerDonePipelineAdvance(
       runId: input.runId,
       edgeId: edge.id,
       triggerDispatchId: input.dispatchId,
-      decision: 'advanced'
+      decision: 'advanced',
+      launchStatus: 'pending'
     })
-    if (!transition.inserted) {
+    if (!transition.inserted && transition.record.launchStatus !== 'pending') {
       continue
     }
 
-    const targetTask = db.getTask(targetBinding.taskId)
-    if (targetTask && targetTask.status !== 'ready') {
-      db.updateTaskStatus(targetTask.id, 'ready')
-    }
-
-    const handoffContext = buildPipelineHandoffContext(
-      seatById,
-      requiredSources,
-      upstreamBinding.seatId,
-      input.summary,
-      db,
-      bindingBySeatId
-    )
-    const specOverride = buildSeatTaskSpec(blueprint, targetSeat, run.objective, handoffContext)
-    await launchSeatWorker({
+    await launchPipelineTargetStage(
       runtime,
       db,
-      run,
-      blueprint,
-      seat: targetSeat,
-      taskId: targetBinding.taskId,
-      callerWorktreeId,
-      ctx: options?.ctx ?? { runtime },
-      launcher: options?.launcher,
-      specOverride
-    })
-    notifyChartRunChanged(db, input.runId)
+      {
+        runBlueprint,
+        run,
+        edge,
+        requiredSources,
+        triggerDispatchId: input.dispatchId,
+        triggerSeatId: upstreamBinding.seatId,
+        triggerSummary: input.summary,
+        callerWorktreeId
+      },
+      options
+    )
   }
 }
 
-export function onRemoteWorkerDoneItemImported(
+export function notifySettledRemoteWorker(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
-  payload: string
+  settlement: ImportedRemoteAttemptSettlement
 ): void {
   if (!db.hasAnyRunBlueprints()) {
     return
   }
-  try {
-    const parsed: unknown = JSON.parse(payload)
-    if (
-      !parsed ||
-      typeof parsed !== 'object' ||
-      !('homeRunId' in parsed) ||
-      !('dispatchId' in parsed) ||
-      !('taskId' in parsed) ||
-      typeof parsed.homeRunId !== 'string' ||
-      typeof parsed.dispatchId !== 'string' ||
-      typeof parsed.taskId !== 'string'
-    ) {
-      return
-    }
-    const rawMessage = 'message' in parsed ? parsed.message : undefined
-    const body =
-      rawMessage &&
-      typeof rawMessage === 'object' &&
-      'body' in rawMessage &&
-      typeof rawMessage.body === 'string'
-        ? rawMessage.body
-        : ''
-    void onWorkerDonePipelineAdvance(runtime, db, {
-      runId: parsed.homeRunId,
-      dispatchId: parsed.dispatchId,
-      taskId: parsed.taskId,
-      outcome: 'succeeded',
-      summary: body
-    }).catch(() => undefined)
-  } catch {
-    // Ignore non-JSON relay payloads; remote-owned parser already validated structure.
-  }
-}
-
-export function notifyImportedRemoteWorkerMail<T extends { to: string; type: string } | undefined>(
-  runtime: OrcaRuntimeService,
-  db: OrchestrationDb,
-  payload: string,
-  imported: T
-): T {
-  if (imported?.type === 'worker_done') {
-    onRemoteWorkerDoneItemImported(runtime, db, payload)
-  }
-  return imported
+  void onWorkerDonePipelineAdvance(runtime, db, settlement).catch(() => undefined)
 }
 
 export function postCommitWorkerDoneNudge(

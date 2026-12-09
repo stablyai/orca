@@ -4,6 +4,7 @@ import type {
   ChartShape,
   OrchestrationChartBlueprint
 } from '../../../../../shared/orchestration/charts/chart-schema'
+import { normalizeChartSlug } from '../../../../../shared/orchestration/charts/chart-slug'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { DialogError } from '@/components/ui/dialog-parts'
 import { Button } from '@/components/ui/button'
@@ -36,6 +37,7 @@ const AI_EXAMPLE_PROMPTS = [
 type DescribeChartDialogProps = {
   open: boolean
   shape: ChartShape
+  initialName?: string
   target: RuntimeClientTarget
   worktreeId?: string
   onOpenChange: (open: boolean) => void
@@ -45,6 +47,7 @@ type DescribeChartDialogProps = {
 export function DescribeChartDialog({
   open,
   shape,
+  initialName,
   target,
   worktreeId,
   onOpenChange,
@@ -54,8 +57,8 @@ export function DescribeChartDialog({
   const cliChoices = [
     { value: 'auto', label: t('orchestrationCharts.ai.cliAuto', 'Orca default CLI') },
     { value: 'claude', label: t('orchestrationCharts.agent.claude', 'Claude') },
-    { value: 'codex', label: t('orchestrationCharts.agent.codex', 'Codex') },
-    { value: 'cursor', label: t('orchestrationCharts.agent.cursor', 'Cursor') }
+    { value: 'antigravity', label: t('orchestrationCharts.agent.antigravity', 'Antigravity') },
+    { value: 'dsh', label: t('orchestrationCharts.agent.dsh', 'DSH') }
   ] as const
   const [prompt, setPrompt] = useState('')
   const [agentId, setAgentId] = useState<string>('auto')
@@ -96,7 +99,12 @@ export function DescribeChartDialog({
           setError(result.error)
         }
       } else {
-        onDraftApplied(autoLayoutChartBlueprint(result.blueprint))
+        const laidOut = autoLayoutChartBlueprint(result.blueprint)
+        const trimmedName = initialName?.trim()
+        const named = trimmedName
+          ? { ...laidOut, name: trimmedName, slug: normalizeChartSlug(trimmedName) }
+          : laidOut
+        onDraftApplied(named)
         onOpenChange(false)
         setPrompt('')
       }
@@ -189,7 +197,7 @@ export function DescribeChartDialog({
             </Button>
             <Button type="submit" disabled={busy || !prompt.trim()}>
               {busy ? (
-                <Loader2 className="size-3.5 animate-spin" />
+                <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" />
               ) : (
                 <Sparkles className="size-3.5" />
               )}

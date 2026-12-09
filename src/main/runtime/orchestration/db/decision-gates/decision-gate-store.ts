@@ -102,11 +102,11 @@ export function createGate(
   }
 }
 
-export function resolveGate(
+export function resolveGateWithClaim(
   this: OrchestrationDb,
   gateId: string,
   resolution: string
-): DecisionGateRow | undefined {
+): { gate: DecisionGateRow | undefined; claimed: boolean } {
   this.db.exec('SAVEPOINT resolve_gate')
   try {
     // First answer wins: only a pending gate is claimed, and replaying the stored answer is a no-op.
@@ -116,7 +116,8 @@ export function resolveGate(
       )
       .run(resolution, gateId)
     const gate = this.getGate(gateId)
-    if (gate && claimed.changes === 1) {
+    const didClaim = Boolean(gate && claimed.changes === 1)
+    if (gate && didClaim) {
       // The answer lifts only the gate's block, once no other gate holds the task; a task that
       // moved on (dispatched, completed, failed) keeps its status. Unfinished deps wait in pending.
       const task = this.getTask(gate.task_id)
@@ -135,12 +136,20 @@ export function resolveGate(
       )
     }
     this.db.exec('RELEASE resolve_gate')
-    return gate
+    return { gate, claimed: didClaim }
   } catch (error) {
     this.db.exec('ROLLBACK TO resolve_gate')
     this.db.exec('RELEASE resolve_gate')
     throw error
   }
+}
+
+export function resolveGate(
+  this: OrchestrationDb,
+  gateId: string,
+  resolution: string
+): DecisionGateRow | undefined {
+  return resolveGateWithClaim.call(this, gateId, resolution).gate
 }
 
 export function timeoutGate(this: OrchestrationDb, gateId: string): DecisionGateRow | undefined {
@@ -188,6 +197,7 @@ export function getGate(this: OrchestrationDb, id: string): DecisionGateRow | un
 export type DecisionGateStoreMethods = {
   createGate: typeof createGate
   resolveGate: typeof resolveGate
+  resolveGateWithClaim: typeof resolveGateWithClaim
   timeoutGate: typeof timeoutGate
   listGates: typeof listGates
   getGate: typeof getGate
@@ -197,6 +207,7 @@ export function attachDecisionGateStore(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
     createGate,
     resolveGate,
+    resolveGateWithClaim,
     timeoutGate,
     listGates,
     getGate

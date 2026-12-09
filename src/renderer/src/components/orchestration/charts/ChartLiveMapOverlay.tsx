@@ -18,6 +18,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { DialogError } from '@/components/ui/dialog-parts'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { SecuritySurface } from '@/components/ui/security-surface'
@@ -73,7 +74,9 @@ export function ChartLiveMapOverlay({
   const [refusalsOpen, setRefusalsOpen] = useState(false)
   const [rebindAgentId, setRebindAgentId] = useState<string>('codex')
   const [rebindTerminal, setRebindTerminal] = useState<string>('')
+  const [rebindError, setRebindError] = useState<string | null>(null)
   const [busyAction, setBusyAction] = useState(false)
+  const snapshotReady = Boolean(snapshot && snapshot.runId === activeRunId && !loading)
 
   const pipelineStages = useMemo(() => {
     if (!snapshot || snapshot.blueprint.shape !== 'pipeline') {
@@ -111,14 +114,20 @@ export function ChartLiveMapOverlay({
     )
   }
 
+  const closeRebindDialog = () => {
+    setRebindError(null)
+    onRebindSeatIdChange(null)
+  }
+
   const handleRebindSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!activeRunId || !rebindSeatId || busyAction) {
+    if (!activeRunId || !rebindSeatId || busyAction || !snapshotReady) {
       return
     }
     setBusyAction(true)
+    setRebindError(null)
     try {
-      await rpcRebindChartSeat(target, {
+      const res = await rpcRebindChartSeat(target, {
         runId: activeRunId,
         seatId: rebindSeatId,
         ...(workspace ? { worktreeId: workspace.workspaceId } : {}),
@@ -126,11 +135,19 @@ export function ChartLiveMapOverlay({
           ? { terminal: rebindTerminal.trim() }
           : { agentId: rebindAgentId })
       })
+      if (!res.rebound) {
+        setRebindError(
+          res.receipt?.error ?? t('orchestrationCharts.rebind.failed', 'Failed to rebind seat.')
+        )
+        setBusyAction(false)
+        return
+      }
+      setRebindError(null)
       onRebindSeatIdChange(null)
       setRebindTerminal('')
       onActionCompleted()
-    } catch {
-      // RPC client handles displaying the error banner/toast.
+    } catch (err) {
+      setRebindError(err instanceof Error ? err.message : String(err))
     }
     setBusyAction(false)
   }
@@ -225,7 +242,7 @@ export function ChartLiveMapOverlay({
                   <Button
                     type="button"
                     size="xs"
-                    disabled={busyAction}
+                    disabled={busyAction || !snapshotReady}
                     onClick={() => {
                       setBusyAction(true)
                       void rpcResolveDecisionGate(
@@ -264,7 +281,7 @@ export function ChartLiveMapOverlay({
         onOpenChange={setRefusalsOpen}
       />
 
-      <Dialog open={Boolean(rebindSeatId)} onOpenChange={(o) => !o && onRebindSeatIdChange(null)}>
+      <Dialog open={Boolean(rebindSeatId)} onOpenChange={(o) => !o && closeRebindDialog()}>
         <DialogContent surface="security" size="confirm">
           <DialogHeader>
             <DialogTitle>{t('orchestrationCharts.rebind.title', 'Rebind vacant seat')}</DialogTitle>
@@ -307,11 +324,12 @@ export function ChartLiveMapOverlay({
                 onChange={(e) => setRebindTerminal(e.target.value)}
               />
             </div>
+            {rebindError ? <DialogError>{rebindError}</DialogError> : null}
             <DialogFooter>
-              <Button type="button" variant="ghost" onClick={() => onRebindSeatIdChange(null)}>
+              <Button type="button" variant="ghost" onClick={closeRebindDialog}>
                 {t('components.ui.dialog.cancel', 'Cancel')}
               </Button>
-              <Button type="submit" disabled={busyAction}>
+              <Button type="submit" disabled={busyAction || !snapshotReady}>
                 {t('orchestrationCharts.seat.rebind', 'Rebind')}
               </Button>
             </DialogFooter>
