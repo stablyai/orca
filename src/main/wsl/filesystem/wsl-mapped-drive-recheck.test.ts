@@ -22,6 +22,7 @@ type WslSetup = {
   distros: string[] | null
   // The service queries' answer, when a test holds them in flight.
   probe: Promise<'present' | 'absent'> | null
+  registryReadable: boolean
 }
 const wsl = vi.hoisted((): WslSetup => ({
   installation: 'present',
@@ -30,7 +31,8 @@ const wsl = vi.hoisted((): WslSetup => ({
 }))
 vi.mock('../discovery/wsl-installation', () => ({
   peekWslInstallation: () => wsl.installation,
-  readWslInstallation: () => wsl.probe ?? Promise.resolve(wsl.installation)
+  readWslInstallation: () => wsl.probe ?? Promise.resolve(wsl.installation),
+  wslServiceRegistryReadable: () => wsl.registryReadable
 }))
 vi.mock('../discovery/distro-catalog', () => ({ getCachedWslDistros: () => wsl.distros }))
 vi.mock('@orca/process-host/windows-system-binary', () => ({ windowsPowerShellPath: () => 'ps' }))
@@ -65,6 +67,7 @@ beforeEach(async () => {
   wsl.installation = 'present'
   wsl.distros = ['Ubuntu']
   wsl.probe = null
+  wsl.registryReadable = true
   Object.defineProperty(process, 'platform', { value: 'win32' })
   // As main's Windows startup does: the gate's mapped-drive checks.
   const checks = await import('./wsl-mapped-drive-check-install')
@@ -109,6 +112,18 @@ describe('launch classification', () => {
     answer('present')
     await vi.waitFor(() =>
       expect(String(runProcess.mock.calls.at(-1)?.[0].args.at(-1))).toContain("'E'")
+    )
+  })
+
+  it('waits on an unanswered project drive when the registry could not be read', async () => {
+    wsl.installation = null
+    wsl.registryReadable = false
+    classifierSays(`K||${SHARE}`)
+    const { classifyProjectDriveLetters } = await import('./wsl-mapped-drive-verification')
+    const gate = await import('./wsl-unc-access-gate')
+    await classifyProjectDriveLetters(['K:\\src\\app'])
+    await expect(gate.assertWslUncPathRunning('K:\\src\\app')).rejects.toBeInstanceOf(
+      gate.WslDistroStoppedError
     )
   })
 

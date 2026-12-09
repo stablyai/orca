@@ -3,7 +3,11 @@
  * registry and the connection list, never the share, so a stopped distro stays stopped.
  */
 import { getCachedWslDistros } from '../discovery/distro-catalog'
-import { peekWslInstallation, readWslInstallation } from '../discovery/wsl-installation'
+import {
+  peekWslInstallation,
+  readWslInstallation,
+  wslServiceRegistryReadable
+} from '../discovery/wsl-installation'
 import { classifyDriveLetters, driveLetterClassifiedAt } from './drive-letter-kinds'
 import { wslMappedDriveLastKnownShare } from './wsl-mapped-drive-last-known'
 
@@ -76,8 +80,8 @@ export function recheckWslMappedDriveInBackground(
  * classified before any scan can read it, since the gates only know a drive maps into WSL from
  * that answer. Every other letter (answered ones, and those only worktree records or terminal tabs
  * name) is classified in the same run without waiting (a drive remapped while Orca was closed).
- * Only a host whose registry already shows WSL waits: elsewhere no drive can map into a distro,
- * so readiness never waits on the service queries that would prove it.
+ * Only a host whose registry shows WSL, or can't be read, waits: elsewhere no drive can map into
+ * a distro, so readiness never waits on the service queries that would prove it.
  */
 export async function classifyProjectDriveLetters(
   projectPaths: readonly string[],
@@ -97,12 +101,13 @@ export async function classifyProjectDriveLetters(
     return !known || known.lookup === 'failed'
   }
   const installation = peekWslInstallation()
-  if (
-    installation === 'present' &&
-    !noWslDistros(installation) &&
-    lettersOf(projectPaths).some(unsettled)
-  ) {
-    await classifyLetters(letters)
+  // An unreadable registry can't rule WSL out: ask the services, as an unanswered drive may map there.
+  const mayHaveWsl =
+    installation === 'present' || (installation !== 'absent' && !wslServiceRegistryReadable())
+  if (mayHaveWsl && lettersOf(projectPaths).some(unsettled)) {
+    if (!noWslDistros(await readWslInstallation())) {
+      await classifyLetters(letters)
+    }
     return
   }
   // Every project letter is answered, or WSL isn't known here: nothing a read needs waits on this.
