@@ -21,15 +21,19 @@ let dueAt = 0
 let delayMs = WSL_DEFERRED_RECHECK_FIRST_MS
 
 async function tick(deps: RecheckDeps): Promise<void> {
-  await deps.prune?.().catch(() => {})
+  // Hidden: neither prune (a registry read) nor list; back off like a listing tick would.
+  const visible = deps.canProbe()
+  if (visible) {
+    await deps.prune?.().catch(() => {})
+  }
   if (!deps.hasDeferredWork()) {
     delayMs = WSL_DEFERRED_RECHECK_FIRST_MS
     return
   }
-  if (deps.canProbe()) {
+  if (visible) {
     await deps.probe().catch(() => {})
-    delayMs = Math.min(delayMs * 2, WSL_DEFERRED_RECHECK_MAX_MS)
   }
+  delayMs = Math.min(delayMs * 2, WSL_DEFERRED_RECHECK_MAX_MS)
   // A newer arm may have scheduled already; it owns the cadence then.
   if (timer === null && deps.hasDeferredWork()) {
     schedule(deps)
@@ -47,8 +51,9 @@ function schedule(deps: RecheckDeps): void {
 }
 
 /**
- * New refused work: restart the backoff so the next recheck is at most the first interval away.
- * A recheck already due sooner is kept, so refusals arriving faster than it fires can't postpone it.
+ * New refused work (a distro and reader not already waiting): restart the backoff so the next
+ * recheck is at most the first interval away. A recheck already due sooner is kept, so refusals
+ * arriving faster than it fires can't postpone it.
  */
 export function armWslDeferredRunningRecheck(deps: RecheckDeps): void {
   delayMs = WSL_DEFERRED_RECHECK_FIRST_MS

@@ -27,17 +27,14 @@ const rootListedAt = new Map<string, number>()
 const MAX_ROOT_LISTINGS = 64
 
 /**
- * Registers a user act's read of a WSL folder (others never wait); call the returned settle
- * exactly when it ends (idempotent).
+ * Registers a user act's read; call the returned settle exactly when it ends (idempotent). Only a
+ * WSL root's reads are ever waited on (see fileExplorerWakeReadToAwait).
  */
 export function trackFileExplorerWakeRead(
   tracker: FileExplorerDirLoadTracker,
   dirPath: string,
   token: FileExplorerDirLoadToken
-): ((outcome: FileExplorerWakeReadOutcome) => void) | undefined {
-  if (!parseWslUncPath(dirPath)) {
-    return undefined
-  }
+): (outcome: FileExplorerWakeReadOutcome) => void {
   let resolveOutcome!: (outcome: FileExplorerWakeReadOutcome) => void
   const read: WakeRead = {
     tracker,

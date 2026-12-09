@@ -119,3 +119,30 @@ it('does not list while no window is visible', async () => {
   await vi.advanceTimersByTimeAsync(WSL_DEFERRED_RECHECK_FIRST_MS * 4)
   expect(running.probes).toBe(0)
 })
+
+it('keeps the age and backoff of a wait its reader refuses again every minute', async () => {
+  // Git status's safety poll refuses once a minute while the distro stays stopped.
+  const probesAt: number[] = []
+  const minutes = 60
+  for (let minute = 0; minute < minutes; minute++) {
+    await refuse('orca-qa-f9')
+    const before = running.probes
+    await vi.advanceTimersByTimeAsync(60_000)
+    for (let i = before; i < running.probes; i++) {
+      probesAt.push(minute)
+    }
+  }
+  // Backed off to one listing per 2 minutes, and none past the 30-minute lifetime.
+  expect(probesAt.length).toBeLessThanOrEqual(18)
+  expect(probesAt.filter((minute) => minute >= 30)).toEqual([])
+})
+
+it('sends one running signal per distro, however many readers waited on it', async () => {
+  await refuse('orca-qa-f10')
+  await broadcastWhenRefusedWslDistroRuns(new WslDistroStoppedError('orca-qa-f10'), {
+    key: 'git-status'
+  })
+  running.distros = ['orca-qa-f10']
+  await vi.advanceTimersByTimeAsync(WSL_DEFERRED_RECHECK_FIRST_MS)
+  expect(sent).toEqual([[PREFLIGHT_WSL_DISTRO_RUNNING_CHANNEL, 'orca-qa-f10']])
+})

@@ -70,14 +70,18 @@ describe('the running recheck while refused work waits', () => {
     expect(recheck.probe).toHaveBeenCalledTimes(3)
   })
 
-  it('pauses listing while no window is visible, and resumes when one is', async () => {
+  it('pauses listing and pruning while no window is visible, backing off, then resumes', async () => {
     const state = { waiting: true, visible: false }
-    const recheck = deps(state)
+    const recheck = { ...deps(state), prune: vi.fn(() => Promise.resolve()) }
     armWslDeferredRunningRecheck(recheck)
     await vi.advanceTimersByTimeAsync(WSL_DEFERRED_RECHECK_MAX_MS * 3)
     expect(recheck.probe).not.toHaveBeenCalled()
+    // No registry read while hidden either, and ticks back off to the cap.
+    expect(recheck.prune).not.toHaveBeenCalled()
+    expect(vi.getTimerCount()).toBe(1)
     state.visible = true
-    await vi.advanceTimersByTimeAsync(WSL_DEFERRED_RECHECK_FIRST_MS)
+    await vi.advanceTimersByTimeAsync(WSL_DEFERRED_RECHECK_MAX_MS)
     expect(recheck.probe).toHaveBeenCalledTimes(1)
+    expect(recheck.prune).toHaveBeenCalledTimes(1)
   })
 })

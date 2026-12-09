@@ -93,6 +93,11 @@ export function broadcastWhenWslDistroRunning(
 ): void {
   const deferralKey = `${RENDERER_REASK_DEFERRAL_PREFIX}${key}`
   const id = `${distro.trim().toLowerCase()}\0${deferralKey}`
+  if (reasks.has(id)) {
+    // A repeat refusal (e.g. Git status's safety poll) is the same wait: it keeps the first
+    // registration's age and the recheck's backoff, so neither the lifetime nor the cadence resets.
+    return
+  }
   const cancel = deferUntilWslDistroRunning(distro, deferralKey, () => {
     reasks.delete(id)
     broadcastWslDistroRunning(distro)
