@@ -17,11 +17,13 @@ import {
 import type { WorkspaceRowFilters } from '../../workspace-view/workspace-row-filters'
 import { getWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
 import { hiddenProjectRowFacts, indexHiddenProjects } from '../../project/catalog/hidden-projects'
+import { isWorktreeHidden } from '../../worktree/visibility/hidden-worktrees'
 import { collectActiveRowKeys } from '../selection/active-workspace'
 import {
   buildFeedHostOptions,
   feedPairedDeviceIdsByEnvironment,
   feedWorktreeHostId,
+  groupFeedWorktrees,
   indexSidebarFeed,
   rankSidebarFeedWorktrees,
   type SidebarFeedIndex
@@ -120,23 +122,7 @@ export function planSidebarFeedRows(
   const { defaultHostId, groupBy } = view
   const { workspaces, worktrees: allWorktrees, folderWorkspaces, repoMap } = index
   const byIdentity = new Map(workspaces.map((entry) => [entry.identity, entry]))
-  const worktreeMap = new Map<string, Worktree>()
-  const ancestorByIdentity = new Map<string, Worktree>()
-  const worktreesByRepo: Record<string, Worktree[]> = {}
-  for (const worktree of allWorktrees) {
-    if (!worktreeMap.has(worktree.id)) {
-      worktreeMap.set(worktree.id, worktree)
-    }
-    if (!worktree.isArchived) {
-      ancestorByIdentity.set(getWorktreeHostIdentity(worktree), worktree)
-    }
-    const repoWorktrees = worktreesByRepo[worktree.repoId]
-    if (repoWorktrees) {
-      repoWorktrees.push(worktree)
-    } else {
-      worktreesByRepo[worktree.repoId] = [worktree]
-    }
-  }
+  const { worktreeMap, ancestorByIdentity, worktreesByRepo } = groupFeedWorktrees(allWorktrees)
   // Each row carries its own edge (sidebar-feed-worktrees.ts); an id-keyed map would keep one host's.
   const lineageById = NO_LINEAGE_MAP
   const retained = new Set(domains.retention?.retainedIds)
@@ -153,6 +139,7 @@ export function planSidebarFeedRows(
     facts: {
       isArchived: (worktree) => worktree.isArchived,
       ...hiddenProjectRowFacts(hiddenProjects),
+      isHiddenWorktree: isWorktreeHidden,
       isFolderWorkspace: () => false,
       repoId: (worktree) => worktree.repoId,
       hostId: (worktree) => feedWorktreeHostId(index, worktree, defaultHostId),

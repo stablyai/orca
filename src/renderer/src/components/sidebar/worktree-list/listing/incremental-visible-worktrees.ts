@@ -51,6 +51,7 @@ function haveSameVisibleOptions(a: VisibleWorktreeOptions, b: VisibleWorktreeOpt
     a.alwaysShowDefaultBranchWorkspace === b.alwaysShowDefaultBranchWorkspace &&
     a.repoMap === b.repoMap &&
     a.hiddenProjects === b.hiddenProjects &&
+    a.listHiddenWorktrees === b.listHiddenWorktrees &&
     a.workspaceHostScope === b.workspaceHostScope &&
     a.visibleWorkspaceHostIds === b.visibleWorkspaceHostIds &&
     a.defaultHostId === b.defaultHostId &&
@@ -71,6 +72,7 @@ function haveSameVisibilityFields(a: Worktree, b: Worktree, checkBranchAndHead: 
     a.repoId === b.repoId &&
     a.path === b.path &&
     a.isArchived === b.isArchived &&
+    a.hiddenAt === b.hiddenAt &&
     a.removing === b.removing &&
     a.removalRecorded === b.removalRecorded &&
     a.isMainWorktree === b.isMainWorktree &&

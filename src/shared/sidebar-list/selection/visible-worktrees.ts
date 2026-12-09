@@ -54,9 +54,9 @@ export function selectVisibleSidebarWorktrees({
       ? filterRepoIds.filter((id) => !facts.isProjectHidden(id))
       : filterRepoIds
   const selectedRepoIds = listedFilterIds.length > 0 ? new Set(listedFilterIds) : null
-  // Hidden projects are no filter: neither a reveal nor a child's lineage brings their rows back;
-  // only a folder workspace above them lists them.
-  const ancestorByIdentity = withoutHiddenProjectRows(everyAncestorByIdentity, facts)
+  // Hidden projects and hidden workspaces are no filter: neither a reveal nor a child's lineage
+  // brings their rows back; only a folder workspace above a hidden project lists its rows.
+  const ancestorByIdentity = withoutHiddenRows(everyAncestorByIdentity, facts)
 
   let all = filterWorkspaceRows(rows, filters, {
     ...facts,
@@ -185,13 +185,13 @@ function withFolderNestedRowsListed(
     : facts
 }
 
-function withoutHiddenProjectRows(
+function withoutHiddenRows(
   rows: ReadonlyMap<string, Worktree>,
   facts: WorkspaceRowFactReader<Worktree>
 ): ReadonlyMap<string, Worktree> {
   let kept: Map<string, Worktree> | null = null
   for (const [identity, worktree] of rows) {
-    if (facts.isInHiddenProject(worktree)) {
+    if (facts.isInHiddenProject(worktree) || facts.isHiddenWorktree(worktree)) {
       kept ??= new Map(rows)
       kept.delete(identity)
     }
