@@ -31057,5 +31057,10 @@
       "gitUnconfirmed": "無法透過 Git 確認，因此未能完成清理",
       "replacementCheckoutKept": "新的檢出副本正在使用此資料夾，因此保留了該資料夾"
     }
+  },
+  "statusBar": {
+    "plugins": {
+      "unavailableOnPage": "在此頁面無法使用"
+    }
   }
 }

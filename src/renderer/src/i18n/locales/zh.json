@@ -31565,5 +31565,10 @@
       "gitUnconfirmed": "无法通过 Git 确认，因此未能完成清理",
       "replacementCheckoutKept": "新的仓库副本正在使用此文件夹，因此保留了该文件夹"
     }
+  },
+  "statusBar": {
+    "plugins": {
+      "unavailableOnPage": "在此页面不可用"
+    }
   }
 }
