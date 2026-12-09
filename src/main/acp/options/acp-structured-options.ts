@@ -132,16 +132,19 @@ export class AcpStructuredOptions {
   }
 
   matchesNativeRestoredOption(key: 'model' | 'effort', value: string): boolean {
-    if (
-      (key === 'model' && this.dialect.requiresModelWrite) ||
-      this.resolvesConfig ||
-      this.picked.has(key) ||
-      this.unobservedCurrent.has(key)
-    ) {
+    if (key === 'model' && this.dialect.requiresModelWrite) {
+      return false
+    }
+    if (!value || this.resolvesConfig || this.picked.has(key) || this.unobservedCurrent.has(key)) {
       return false
     }
     const native = (key === 'model' && this.dialect.chatModelIds?.get(value)) || value
-    return value.length > 0 && this.currentValues()[key] === native
+    const current = this.currentValues()
+    if (key !== 'model') {
+      return current.effort === native
+    }
+    const concrete = this.unobservedCurrent.has('effort') ? current.model : this.concreteModelId()
+    return concrete !== undefined && (current.model === native || concrete === native)
   }
 
   adoptSatisfiedWrite(key: string, value: string, write: AcpOptionWrite): boolean {
@@ -195,7 +198,12 @@ export class AcpStructuredOptions {
     if (!configOptions) {
       return
     }
+    const previousModel = this.dialect.requiresModelWrite ? this.currentValues().model : undefined
     this.configOptions = configOptions
+    const currentModel = previousModel === undefined ? undefined : this.currentValues().model
+    if (currentModel !== undefined && currentModel !== previousModel && this.select('model')) {
+      this.invalidateInput('model')
+    }
     const settled = this.writing === 0 && this.unsettled.size === 0
     const obs = (k: string, o: SelectOption | null) => {
       if (o && this.dialect.invalidOptionValue?.(k, o.currentValue)) {

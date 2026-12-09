@@ -58,6 +58,11 @@ export async function applyAcpMessageOptions(
     return true
   }
   const options = withListedModel(session, requested)
+  if (session.spec.dialect.requiresModelWrite && !options.model) {
+    throw new AgentSessionOptionRejectedError(
+      "The chat's model could not be confirmed. Reopen the chat and try again."
+    )
+  }
   // Thinking precedes effort, so a model's effort is set on the thinking mode it runs.
   for (const key of ['interactionMode', 'model', 'thinking', 'effort', 'fastMode'] as const) {
     const value = key === 'effort' ? offeredEffort(session, options.effort) : options[key]
@@ -101,6 +106,11 @@ export async function applyAcpMessageOptions(
     try {
       if (key === 'model' && !write) {
         if (!modelCommand) {
+          if (session.spec.dialect.requiresModelWrite) {
+            throw new AgentSessionOptionRejectedError(
+              'The selected model cannot be applied in this chat. Reopen the chat and try again.'
+            )
+          }
           continue
         }
         await modelCommand(value)
@@ -151,6 +161,14 @@ export async function applyAcpMessageOptions(
     if (!isCurrent()) {
       return Boolean(session.turns?.steerCancel.is('recycling')) && session.journalClosed === null
     }
+  }
+  if (
+    session.spec.dialect.requiresModelWrite &&
+    session.options.appliedInput.get('model') !== options.model
+  ) {
+    throw new AgentSessionOptionRejectedError(
+      'The model changed while preparing this message. Send again to confirm the selected model.'
+    )
   }
   return true
 }

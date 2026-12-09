@@ -337,7 +337,11 @@ function RightSidebarInner(): React.JSX.Element {
           rightSidebarOpen ? 'overflow-visible' : 'overflow-hidden'
         )}
       >
-        <div className="flex flex-col flex-1 min-w-0 bg-app-canvas overflow-hidden" {...seamBand}>
+        <div
+          data-right-sidebar-panel-column=""
+          className="flex flex-col flex-1 min-w-0 bg-app-canvas overflow-hidden"
+          {...seamBand}
+        >
           {activityBarPosition === 'top' ? (
             <RightSidebarTopActivityBar {...topActivityBarProps} />
           ) : (
@@ -420,5 +424,4 @@ function RightSidebarInner(): React.JSX.Element {
   )
 }
 
-const RightSidebar = React.memo(RightSidebarInner)
-export default RightSidebar
+export default React.memo(RightSidebarInner)

@@ -59,17 +59,28 @@ function configFor(model: string) {
       name: 'Effort',
       type: 'select' as const,
       currentValue: 'high',
-      options: [{ value: 'high', name: 'High' }]
+      options: [
+        { value: 'high', name: 'High' },
+        { value: 'low', name: 'Low' }
+      ]
     }
   ]
 }
 
-async function openChat(provider: 'copilot' | 'qwen-code' = 'copilot') {
+async function openChat(
+  provider: 'copilot' | 'qwen-code' = 'copilot',
+  modelControls: 'available' | 'missing' = 'available'
+) {
   const root = await mkdtemp(join(tmpdir(), 'orca-copilot-model-'))
   const spec = { ...acpLaunchSpecFor(provider)!, resumePreference: 'resume' as const }
   const agents: AcpScriptedAgent[] = []
   const executions: string[] = []
   let refuseModel = false
+  let missingModelControls = modelControls === 'missing'
+  let driftDuringEffort = false
+  let changeModel: (model: string) => void = () => {
+    throw new Error('Agent not connected')
+  }
   let host: StructuredAgentSessionHost | undefined
   const launch = async (input?: {
     identity?: { providerHandle?: { nativeId: string } | null }
@@ -98,12 +109,28 @@ async function openChat(provider: 'copilot' | 'qwen-code' = 'copilot') {
       let reported = SOL
       let executing = provider === 'copilot' ? UNAVAILABLE : SOL
       const response = () => ({
-        configOptions: configFor(reported),
-        models: {
-          currentModelId: reported,
-          availableModels: [SOL, OTHER].map((modelId) => ({ modelId, name: modelId }))
-        }
+        configOptions: configFor(reported).filter(
+          (option) => !missingModelControls || option.category !== 'model'
+        ),
+        ...(!missingModelControls
+          ? {
+              models: {
+                currentModelId: reported,
+                availableModels: [SOL, OTHER].map((modelId) => ({ modelId, name: modelId }))
+              }
+            }
+          : {})
       })
+      changeModel = (model) => {
+        executing = reported = model
+        agent.notify('session/update', {
+          sessionId: SESSION,
+          update: {
+            sessionUpdate: 'config_option_update',
+            configOptions: configFor(model)
+          }
+        })
+      }
       agent.on('initialize', (frame) =>
         agent.reply(frame, {
           protocolVersion: 1,
@@ -120,6 +147,10 @@ async function openChat(provider: 'copilot' | 'qwen-code' = 'copilot') {
             return
           }
           executing = reported = value
+        }
+        if (configId === 'effort' && driftDuringEffort) {
+          driftDuringEffort = false
+          changeModel(OTHER)
         }
         agent.reply(frame, { configOptions: configFor(reported) })
       })
@@ -210,6 +241,13 @@ async function openChat(provider: 'copilot' | 'qwen-code' = 'copilot') {
     compact,
     complete,
     modelWrites,
+    changeModel: (model: string) => changeModel(model),
+    omitModelControls: () => {
+      missingModelControls = true
+    },
+    driftDuringEffort: () => {
+      driftDuringEffort = true
+    },
     openIdle: async () => {
       await eventually(() =>
         expect(rig.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)?.child?.phase).toBe(
@@ -285,12 +323,25 @@ describe('Copilot reported and executing model agreement', () => {
     expect(chat.modelWrites()).toHaveLength(2)
   })
 
-  it('leaves a generic ACP provider default unsent', async () => {
-    const chat = await openChat('qwen-code')
-    await chat.complete(chat.send())
-    await chat.complete(chat.compact())
-    expect(chat.executions).toEqual([SOL, SOL])
-    expect(chat.modelWrites()).toEqual([])
+  it.each(['available', 'missing'] as const)(
+    'leaves a generic ACP provider default unsent with %s model controls',
+    async (controls) => {
+      const chat = await openChat('qwen-code', controls)
+      await chat.complete(chat.send())
+      await chat.complete(chat.compact())
+      expect(chat.executions).toEqual([SOL, SOL])
+      expect(chat.modelWrites()).toEqual([])
+    }
+  )
+
+  it('rejects an unpicked Copilot send when no model is reported', async () => {
+    const chat = await openChat('copilot', 'missing')
+    const failed = chat.send()
+    expect(await failed.result).toMatchObject({ ok: true })
+    await eventually(async () =>
+      expect(await chat.rig.submission(failed.id)).toMatchObject({ dispatchState: 'rejected' })
+    )
+    expect(chat.executions).toEqual([])
   })
 
   it.each([undefined, OTHER])(
@@ -340,5 +391,84 @@ describe('Copilot reported and executing model agreement', () => {
     await chat.complete(chat.compact())
     expect(chat.executions).toEqual([SOL])
     expect(chat.modelWrites()).toHaveLength(2)
+  })
+
+  it.each(['send', 'compact'] as const)(
+    'rejects %s when a resumed session omits model controls',
+    async (operation) => {
+      const chat = await openChat()
+      await chat.complete(chat.send())
+      expect(
+        await chat.rig.host.setOption(QUEUED_RIG_CALLER, {
+          envelope: chat.rig.envelope(
+            { key: 'model', value: SOL },
+            'agentSession.setOption',
+            hostTestOperationId()
+          ),
+          key: 'model',
+          value: SOL
+        })
+      ).toMatchObject({ ok: true })
+      await chat.rig.host.close(HOST_TEST_SESSION, 'evict')
+      chat.omitModelControls()
+      const failed = operation === 'send' ? chat.send(SOL) : chat.compact()
+      expect(await failed.result).toMatchObject({ ok: true })
+      await eventually(async () =>
+        expect(await chat.rig.submission(failed.id)).toMatchObject({ dispatchState: 'rejected' })
+      )
+      expect(chat.executions).toEqual([SOL])
+    }
+  )
+
+  it.each([SOL, OTHER])(
+    'keeps execution on an explicit model after a native %s report',
+    async (reported) => {
+      const chat = await openChat()
+      await chat.complete(chat.send())
+      chat.changeModel(reported)
+      await chat.complete(chat.send(SOL))
+      expect(chat.executions).toEqual([SOL, SOL])
+      expect(chat.modelWrites()).toHaveLength(reported === SOL ? 1 : 2)
+    }
+  )
+
+  it('invalidates model confirmation when the agent changes models during an effort write', async () => {
+    const chat = await openChat()
+    await chat.complete(chat.send())
+    chat.driftDuringEffort()
+    await chat.adapter.setOption({
+      sessionId: HOST_TEST_SESSION,
+      fence: chat.rig.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence,
+      key: 'effort',
+      value: 'low'
+    })
+    await chat.complete(chat.send(SOL))
+    expect(chat.executions).toEqual([SOL, SOL])
+    expect(chat.modelWrites()).toHaveLength(2)
+  })
+
+  it('rejects a send if its effort write changes the confirmed model', async () => {
+    const chat = await openChat()
+    await chat.complete(chat.send())
+    expect(
+      await chat.rig.host.setOption(QUEUED_RIG_CALLER, {
+        envelope: chat.rig.envelope(
+          { key: 'effort', value: 'low' },
+          'agentSession.setOption',
+          hostTestOperationId()
+        ),
+        key: 'effort',
+        value: 'low'
+      })
+    ).toMatchObject({ ok: true })
+    chat.driftDuringEffort()
+    const failed = chat.send(SOL)
+    expect(await failed.result).toMatchObject({ ok: true })
+    await eventually(async () =>
+      expect(await chat.rig.submission(failed.id)).toMatchObject({ dispatchState: 'rejected' })
+    )
+    expect(chat.executions).toEqual([SOL])
+    await chat.complete(chat.send(SOL))
+    expect(chat.executions).toEqual([SOL, SOL])
   })
 })

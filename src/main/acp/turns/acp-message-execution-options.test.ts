@@ -273,7 +273,16 @@ it('switches Copilot Build/Plan interactionMode via mode without disturbing allo
       ]
     }
   ]
-  options.adoptSession({ configOptions: makeConfig(agentMode) }, 'new')
+  options.adoptSession(
+    {
+      configOptions: makeConfig(agentMode),
+      models: {
+        currentModelId: 'gpt-6.2-sol',
+        availableModels: [{ modelId: 'gpt-6.2-sol', name: 'GPT-6.2 Sol' }]
+      }
+    },
+    'new'
+  )
   const writes: string[] = []
   const connection = {
     setConfigOption: async (configId: string, value: string) => {

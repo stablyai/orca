@@ -18,6 +18,7 @@ import {
   readHostPRForBackfill,
   waitBoundedBackfill,
   type HostPRBackfillRuntime,
+  type HostPRBackfillTargetOptions,
   type HostPRBackfillWorktree
 } from './host-pr-cache-read'
 
@@ -36,6 +37,8 @@ export type HostPRCacheBackfillOptions = {
   wait?: boolean
   signal?: AbortSignal
   worktreeIds?: readonly string[]
+  /** Also refresh unlinked cached closed PRs with pinned repository URLs (for cleanup closed-PR TTL checks). */
+  includeClosedUnlinked?: boolean
 }
 
 export type HostPRCache = {
@@ -67,7 +70,10 @@ const linkedPRAttemptKey = (cacheKey: string, linkedPR: number): string =>
 
 export function createHostPRCache(deps: {
   store: HostPRCacheStore
-  listWorktrees: (worktreeIds?: readonly string[]) => Promise<{
+  listWorktrees: (
+    worktreeIds?: readonly string[],
+    options?: HostPRBackfillTargetOptions
+  ) => Promise<{
     worktrees: readonly HostPRBackfillWorktree[]
     repos: readonly Repo[]
   }>
@@ -107,9 +113,13 @@ export function createHostPRCache(deps: {
 
   const selectTargets = async (
     requestedWorktreeIds: readonly string[] | undefined,
-    signal: AbortSignal | undefined
+    signal: AbortSignal | undefined,
+    includeClosedUnlinked: boolean
   ): Promise<{ targets: BackfillTarget[]; pending: Promise<void>[] }> => {
-    const { worktrees, repos } = await deps.listWorktrees(requestedWorktreeIds)
+    const targetOptions = includeClosedUnlinked ? { includeClosedUnlinked: true } : undefined
+    const { worktrees, repos } = targetOptions
+      ? await deps.listWorktrees(requestedWorktreeIds, targetOptions)
+      : await deps.listWorktrees(requestedWorktreeIds)
     if (signal?.aborted) {
       return { targets: [], pending: [] }
     }
@@ -123,7 +133,13 @@ export function createHostPRCache(deps: {
       if (signal?.aborted) {
         break
       }
-      const eligible = eligibleHostPRBackfillTarget(worktree, repo, worktreeIds, prCache)
+      const eligible = eligibleHostPRBackfillTarget(
+        worktree,
+        repo,
+        worktreeIds,
+        prCache,
+        targetOptions
+      )
       if (!repo || eligible === null) {
         continue
       }
@@ -261,7 +277,11 @@ export function createHostPRCache(deps: {
       }
       const run = (async () => {
         try {
-          const { targets, pending } = await selectTargets(options.worktreeIds, options.signal)
+          const { targets, pending } = await selectTargets(
+            options.worktreeIds,
+            options.signal,
+            options.includeClosedUnlinked === true
+          )
           if (options.signal?.aborted) {
             return
           }
@@ -286,7 +306,10 @@ export function installHostPRCache(
 ): void {
   runtime.hostPRCache = createHostPRCache({
     store,
-    listWorktrees: (worktreeIds) => runtime.listHostPRCacheWorktrees(worktreeIds),
+    listWorktrees: (worktreeIds, options) =>
+      options
+        ? runtime.listHostPRCacheWorktrees(worktreeIds, options)
+        : runtime.listHostPRCacheWorktrees(worktreeIds),
     // getRepoPRForBranch records its own outcome through runtime.hostPRCache.
     readPR: (repo, branch, linkedPR, head, signal, linkedPRUrl) =>
       readHostPRForBackfill(runtime, repo, branch, linkedPR, head, signal, linkedPRUrl)

@@ -37,7 +37,12 @@
       "usageSignInLabel": "已退出登录"
     },
     "usage": {
-      "percentLeft": "剩余 {{value}}%"
+      "percentLeft": "剩余 {{value}}%",
+      "balance": "余额",
+      "balanceBreakdown": "充值 {{toppedUp}} · 发放 {{granted}}",
+      "currencyBalance": "余额（{{currency}}）",
+      "insufficientBalance": "余额不足，无法调用 API",
+      "noBalanceReported": "未报告余额"
     },
     "hostSignIn": {
       "errors": {
@@ -1924,6 +1929,14 @@
       "viewedFile": "{{path}} 已查看"
     },
     "native-chat": {
+      "slashCommandDescriptions": {
+        "newChat": "开始新聊天",
+        "compactContext": "压缩对话上下文",
+        "mcpManage": "管理 MCP 服务器",
+        "model": "选择模型",
+        "effort": "选择推理强度",
+        "planSwitch": "切换到计划模式"
+      },
       "turnDiff": {
         "partial": "部分差异",
         "changed_one": "{{count}} 个已更改的文件",
@@ -1931,6 +1944,7 @@
         "showMoreFiles": "再显示 {{count}} 个"
       },
       "composer": {
+        "clearDescription": "清除对话上下文",
         "planMode": "计划",
         "exitPlanMode": "退出计划模式",
         "pastedTextLabel": "粘贴的文本",
@@ -8052,7 +8066,7 @@
       "toolClaudePrepareFailed": "无法在 Claude Code 中准备 {{name}}。请检查工具配置",
       "toolNameTaken": "这个机器人已经有名为 {{name}} 的工具",
       "toolNameTakenByAgent": "你的 {{agent}} 已经有名为 {{name}} 的工具，这个机器人也会获得它。请用 --name 换一个名称",
-      "toolNameTakenByCodexStdio": "你的 Codex 已经有名为 {{name}} 的本地工具，所以这个机器人的 {{name}} 无法运行。请重命名这个机器人的工具",
+      "toolNameTakenByCodexStdio": "Codex 已经有名为 {{name}} 的工具。请重命名这个机器人的 {{name}} 工具。",
       "toolNotUpdated": "工具没有更新",
       "toolSignInAddressIncomplete": "请粘贴登录页面最后停留的完整地址",
       "toolSignInAddressWrong": "这不是本次登录结束时的地址。请用“连接”重新开始，登录后粘贴浏览器显示的地址",
