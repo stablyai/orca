@@ -20,14 +20,19 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['agent', 'show'],
     summary: 'Show where an agent is, by its Orca session ID',
-    usage: 'orca agent show <id> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'id'],
+    usage: 'orca agent show <id> [--status-only] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'status-only'],
+    booleanFlags: ['status-only'],
     positionalArgs: ['id'],
     notes: [
       '<id> is the `orca_session_id:` ID from `orca agent list` or Copy Orca Session ID.',
-      'An agent resumed in two panes shows both; one that is closed shows none. A listed sleeping terminal agent shows its last state and where it wakes when its workspace is reopened.'
+      'An agent resumed in two panes shows both; one that is closed shows none. A listed sleeping terminal agent shows its last state and where it wakes when its workspace is reopened.',
+      '--status-only shows just the last observed state (working, idle or unknown) and UTC activity time for a chat. A chat without a reported status has unknown fields.'
     ],
-    examples: ['orca agent show orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 --json']
+    examples: [
+      'orca agent show orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 --json',
+      'orca agent show orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 --status-only --json'
+    ]
   },
   {
     path: ['agent', 'read'],
