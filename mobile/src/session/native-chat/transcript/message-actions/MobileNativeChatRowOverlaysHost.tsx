@@ -155,13 +155,15 @@ function TranscriptImageViewer({
 }): React.JSX.Element {
   const version = useSyncExternalStore(images.subscribe, images.version, images.version)
   const place = recomputeOn([version], () => images.place(image))
-  const { current = image, previous, next } = place ?? {}
+  const { previous, next } = place ?? {}
+  const current = place?.current ?? images.latest(image)
   return (
     <MobileImageViewer
       uri={current.uri}
       label={current.label}
       // A row the list dropped mid-read will never deliver its image.
       failed={current.failed || (!place && !current.uri)}
+      onError={() => images.fail(current)}
       actions={MobileImageViewerActions}
       onClose={onClose}
       {...(previous || next

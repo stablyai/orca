@@ -65,3 +65,35 @@ it('does not step to an image whose read failed, but lets one that failed while 
   expect(set.place(first)).toEqual({ current: first, previous: null, next: third })
   expect(set.place(reading)).toEqual({ current: failed, previous: first, next: third })
 })
+
+it('keeps the bytes of an image whose row is trimmed while it is open, and none for one trimmed mid-read', () => {
+  const set = createMobileNativeChatImageSet()
+  const slot = { source: '/host/shot.png' }
+  const reading = { uri: null, label: 'shot', slot }
+  const read = { uri: 'data:image/png;base64,BB', label: 'shot', slot }
+  const gone = { uri: null, label: 'gone', slot: { source: '/host/gone.png' } }
+  set.add(reading, nodeAt(1))()
+  set.add(read, nodeAt(1))()
+  set.add(gone, nodeAt(2))()
+
+  expect(set.place(reading)).toBeNull()
+  expect(set.latest(reading)).toBe(read)
+  expect(set.latest(gone).uri).toBeNull()
+})
+
+it('skips an image the viewer could not decode once the reader has left it', () => {
+  const set = createMobileNativeChatImageSet()
+  const first = { uri: 'data:image/png;base64,AA', label: 'first' }
+  const broken = { uri: 'https://example.com/broken.png', label: 'broken', slot: { source: 'b' } }
+  const third = { uri: 'data:image/png;base64,CC', label: 'third' }
+  set.add(first, nodeAt(1))
+  set.add(broken, nodeAt(2))
+  set.add(third, nodeAt(3))
+  const before = set.version()
+
+  set.fail(broken)
+  expect(set.version()).not.toBe(before)
+  expect(set.place(broken)).toEqual({ current: broken, previous: first, next: third })
+  expect(set.place(first)).toEqual({ current: first, previous: null, next: third })
+  expect(set.place(third)).toEqual({ current: third, previous: first, next: null })
+})

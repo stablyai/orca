@@ -242,7 +242,8 @@ function ImageAttachmentContent({
   const uri = renderable ?? read?.uri ?? null
   const label = block.alt ?? t('chat.nativeChatProse.attachedImage', 'Attached image')
   const source = renderable ?? hostPath
-  const failed = read !== null && !read.uri
+  const [undecodable, setUndecodable] = useState<string | null>(null)
+  const failed = (read !== null && !read.uri) || (uri !== null && undecodable === uri)
   const slot = useMemo(() => (source ? { source } : null), [source])
   const viewed = useMemo<MobileNativeChatViewedImage | null>(
     () => (slot ? { uri, label, slot, ...(failed ? { failed: true } : {}) } : null),
@@ -274,7 +275,12 @@ function ImageAttachmentContent({
       accessibilityLabel={label}
       accessibilityHint={t('chat.nativeChatProse.openImageHint', 'Opens the image full size')}
     >
-      <Image source={{ uri }} style={styles.imageThumb} resizeMode="contain" />
+      <Image
+        source={{ uri }}
+        style={styles.imageThumb}
+        resizeMode="contain"
+        onError={() => setUndecodable(uri)}
+      />
     </Pressable>
   )
 }

@@ -51,12 +51,22 @@ export type MobileNativeChatImageSet = {
   version: () => number
   /** `image` as drawn now and the images either side of it in reading order, null at an end; null for an image outside the set. */
   place: (image: MobileNativeChatViewedImage) => MobileNativeChatImagePlace | null
+  /** `image` as its thumbnail last had it, for a row trimmed while its image is open: bytes that arrived stay on screen. */
+  latest: (image: MobileNativeChatViewedImage) => MobileNativeChatViewedImage
+  /** The viewer could not decode `image`: it is not stepped to again. */
+  fail: (image: MobileNativeChatViewedImage) => void
 }
 
 /** The images a transcript has drawn, loaded or still loading, for the viewer to step through. */
 export function createMobileNativeChatImageSet(): MobileNativeChatImageSet {
   const entries = new Set<Entry>()
   const listeners = new Set<() => void>()
+  // Keyed by slot, so both are forgotten once no thumbnail or viewer holds the image.
+  const latest = new WeakMap<object, MobileNativeChatViewedImage>()
+  const undecodable = new WeakMap<object, string>()
+  const failed = (image: MobileNativeChatViewedImage): boolean =>
+    image.failed === true ||
+    (image.slot !== undefined && image.uri !== null && undecodable.get(image.slot) === image.uri)
   let version = 0
   const changed = (): void => {
     version += 1
@@ -68,6 +78,9 @@ export function createMobileNativeChatImageSet(): MobileNativeChatImageSet {
     add: (image, node) => {
       const entry = { image, node }
       entries.add(entry)
+      if (image.slot) {
+        latest.set(image.slot, image)
+      }
       changed()
       return () => {
         entries.delete(entry)
@@ -89,9 +102,16 @@ export function createMobileNativeChatImageSet(): MobileNativeChatImageSet {
         return null
       }
       // An image that failed to load is not stepped to, but one that fails while open keeps its place so the reader can step away.
-      const images = drawn.filter((other) => other === current || !other.failed)
+      const images = drawn.filter((other) => other === current || !failed(other))
       const at = images.indexOf(current)
       return { current, previous: images[at - 1] ?? null, next: images[at + 1] ?? null }
+    },
+    latest: (image) => (image.slot && latest.get(image.slot)) ?? image,
+    fail: (image) => {
+      if (image.slot && image.uri !== null && undecodable.get(image.slot) !== image.uri) {
+        undecodable.set(image.slot, image.uri)
+        changed()
+      }
     }
   }
 }

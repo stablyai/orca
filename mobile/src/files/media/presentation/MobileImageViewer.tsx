@@ -48,6 +48,7 @@ export function MobileImageViewer({
   actions: Actions,
   onPrevious,
   onNext,
+  onError,
   onClose
 }: {
   /** Null while the image is still being fetched: the viewer waits, and a set can still be stepped. */
@@ -64,6 +65,8 @@ export function MobileImageViewer({
   /** In a set of images: steps back or on. Null at that end; both omitted for a lone image. */
   onPrevious?: (() => void) | null
   onNext?: (() => void) | null
+  /** The image at `uri` could not be decoded. */
+  onError?: () => void
   onClose: () => void
 }): React.JSX.Element {
   const colors = useMobileColors()
@@ -105,7 +108,12 @@ export function MobileImageViewer({
             insets={contentInsets}
             swipe={stepping ? { onPrevious: onPrevious ?? null, onNext: onNext ?? null } : null}
             onLoad={() => shownUri && setSettled({ uri: shownUri, loaded: true })}
-            onError={() => shownUri && setSettled({ uri: shownUri, loaded: false })}
+            onError={() => {
+              if (shownUri) {
+                setSettled({ uri: shownUri, loaded: false })
+                onError?.()
+              }
+            }}
           />
           {state === 'loading' ? (
             <ViewerLoading key={uri} />
