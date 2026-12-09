@@ -16,6 +16,7 @@ import {
   ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE_ENV,
   resolveWindowsShellLaunchArgs
 } from '../shell-launch/windows/shell-args'
+import { windowsAttemptStartupCommand } from '../shell-launch/windows/shell-fallback-chain'
 import type { PtySpawnOptions } from '../pty/provider-contract'
 
 export function finalizeWindowsLocalPtySpawnEnvironment(args: {
@@ -94,7 +95,7 @@ export function finalizeWindowsLocalPtySpawnEnvironment(args: {
       plan.cwd,
       plan.defaultCwd,
       plan.launchWslContext,
-      spawn.command,
+      windowsAttemptStartupCommand(plan.windowsFallbackAttempts, plan.shellPath) ?? spawn.command,
       codexLaunchPreflightCommand
     )
     plan.shellArgs = resolved.shellArgs

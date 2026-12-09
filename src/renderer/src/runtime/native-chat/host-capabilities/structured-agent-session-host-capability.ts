@@ -137,7 +137,9 @@ export function useStructuredAgentSessionHostCapabilityState(
     ? current
     : answer.key === key
       ? answer.state
-      : 'unknown'
+      : target?.kind === 'local'
+        ? localCapabilityState(capability)
+        : 'unknown'
 }
 
 function localCapabilityState(
