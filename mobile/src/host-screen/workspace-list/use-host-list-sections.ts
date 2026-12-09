@@ -203,7 +203,9 @@ function useFeedHostListSections({
             liveRows: displayWorktrees,
             hostContextOf,
             repoHostIdByRepoId: state.repoHostIdByRepoId,
-            search: state.search
+            search: state.search,
+            projectGroups: catalog.projectGroups,
+            repos: catalog.repos
           })
         : preFeed
           ? buildPreFeedSections({
@@ -219,6 +221,8 @@ function useFeedHostListSections({
     [
       built,
       preFeed,
+      catalog.projectGroups,
+      catalog.repos,
       hiddenProjects,
       displayWorktrees,
       hostContextOf,

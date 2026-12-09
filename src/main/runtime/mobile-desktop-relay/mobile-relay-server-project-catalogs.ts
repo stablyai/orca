@@ -208,17 +208,20 @@ export class MobileRelayServerProjectCatalogs {
       }
       return
     }
-    if (existing?.fence === entry.fence && existing.seq > entry.seq) {
+    const sameFenceExisting = existing?.fence === entry.fence ? existing : null
+    if (entry.fetched !== null && sameFenceExisting && sameFenceExisting.seq > entry.seq) {
       return
     }
-    entry.changed = entry.fetched !== null && !isDeepStrictEqual(entry.fetched, entry.previous)
-    // Preserve previous reference when unchanged or failed so downstream catalog caches stay warm.
-    const catalog = entry.changed ? entry.fetched : (entry.previous ?? entry.fetched)
+    const previous = sameFenceExisting?.catalog ?? entry.previous
+    entry.changed = entry.fetched !== null && !isDeepStrictEqual(entry.fetched, previous)
+    // Preserve previous reference when unchanged or failed; failed attempts never advance seq.
+    const catalog = entry.changed ? entry.fetched : (previous ?? entry.fetched)
+    const seq = entry.fetched !== null ? entry.seq : (sameFenceExisting?.seq ?? 0)
     this.cache.set(entry.environmentId, {
       fence: entry.fence,
       catalog,
       attemptedAt: this.now(),
-      seq: entry.seq
+      seq
     })
   }
 

@@ -42,6 +42,8 @@ export type HostFeedListSources = {
   hostContextOf: WorktreeHostContextOf
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId>
   search: string
+  projectGroups?: readonly ProjectGroup[]
+  repos?: readonly SectionRepo[]
 }
 
 // Clients name Pinned/All/PR lanes themselves; the builder names data headers.
@@ -149,16 +151,6 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
   // Why: the desktop steps folder-scanned groups' rows by the compact header step; a group's header precedes its rows.
   const folderScanGroupIds = new Set<string>()
   const hostHeaderKeys = new Set<string>()
-  const seenGroupIds = new Set<string>()
-  const seenRepoIds = new Set<string>()
-  const searchGroups: ProjectGroup[] = []
-  const searchRepos: SectionRepo[] = []
-  const addSearchRepo = (repo: SectionRepo | undefined): void => {
-    if (query && repo && !seenRepoIds.has(repo.id)) {
-      seenRepoIds.add(repo.id)
-      searchRepos.push(repo)
-    }
-  }
   for (const row of sources.rows) {
     switch (row.type) {
       case 'host-header':
@@ -174,16 +166,6 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
         ) {
           folderScanGroupIds.add(row.projectGroup.id)
         }
-        if (
-          query &&
-          row.projectGroup &&
-          'parentGroupId' in row.projectGroup &&
-          !seenGroupIds.has(row.projectGroup.id)
-        ) {
-          seenGroupIds.add(row.projectGroup.id)
-          searchGroups.push(row.projectGroup)
-        }
-        addSearchRepo(row.repo)
         push({
           ...hostSectionKeys(row.collapseKey ?? row.key, sectionHostId),
           title: headerTitle(row),
@@ -196,7 +178,6 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
         })
         break
       case 'item': {
-        addSearchRepo(row.repo)
         // Local as the fallback, as the phone resolves its own rows: the desktop's focus is not an owner.
         const hostId = getWorktreeExecutionHostId(row.worktree, row.repo, LOCAL_EXECUTION_HOST_ID)
         const { row: drawn, hostContext } = itemOf(
@@ -290,7 +271,11 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
   if (!query) {
     return sections
   }
-  const groupSearch = buildProjectGroupSearchScope(searchGroups, searchRepos, query)
+  const groupSearch = buildProjectGroupSearchScope(
+    sources.projectGroups ?? [],
+    sources.repos ?? [],
+    query
+  )
   return narrowFeedSections(sections, query, hostHeaderKeys, groupSearch.matchesRow)
 }
 
