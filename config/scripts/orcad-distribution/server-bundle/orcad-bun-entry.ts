@@ -14,7 +14,18 @@ async function bootOrcadBunBinary(): Promise<void> {
     }
     if (childName === 'cli') {
       process.argv = [process.argv[0] ?? 'orca', 'orca', ...remainingArgs]
-      await import('../../../../src/cli/index')
+      const cliCwd =
+        typeof process.env.ORCA_CLI_CWD === 'string' && process.env.ORCA_CLI_CWD.length > 0
+          ? process.env.ORCA_CLI_CWD
+          : process.cwd()
+      if (remainingArgs[0] === 'mcp' && remainingArgs[1] === 'stdio-bridge') {
+        const { main } = await import('../../../../src/cli/index')
+        await main(remainingArgs, cliCwd)
+      } else {
+        await import('../../../../src/cli/runtime/app-launch/packaged-cli-interpreter')
+        const { runCliExecutable } = await import('../../../../src/cli/cli-main')
+        await runCliExecutable(remainingArgs, cliCwd)
+      }
       return
     }
     const { dispatchOrcadInternalMainChild } =

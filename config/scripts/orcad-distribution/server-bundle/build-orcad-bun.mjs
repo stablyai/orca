@@ -73,10 +73,16 @@ const SERVER_TARGET_TO_BUN_TARGET = {
 
 const rawTarget = argValue('--target') ?? process.env.ORCAD_BUN_TARGET ?? null
 const bunTarget = rawTarget ? (SERVER_TARGET_TO_BUN_TARGET[rawTarget] ?? rawTarget) : null
-const enableAot = argv.includes('--aot') || process.env.ORCAD_BUN_AOT === '1'
+const bunExecutable = process.env.ORCAD_BUN_EXECUTABLE || 'bun'
+const enableAot =
+  !argv.includes('--no-aot') && (argv.includes('--aot') || process.env.ORCAD_BUN_AOT === '1')
 const allowAotCodeFromDisk =
-  argv.includes('--aot-allow-code-from-disk') ||
-  process.env.ORCAD_BUN_AOT_ALLOW_CODE_FROM_DISK === '1'
+  !argv.includes('--no-aot-allow-code-from-disk') &&
+  (enableAot ||
+    argv.includes('--aot-allow-code-from-disk') ||
+    process.env.ORCAD_BUN_AOT_ALLOW_CODE_FROM_DISK === '1')
+const enableTrim = argv.includes('--trim') || process.env.ORCAD_BUN_TRIM === '1'
+const keepFunctionSource = argv.includes('--keep-function-source')
 const outDir = resolve(
   argValue('--out-dir') ??
     argValue('--out') ??
@@ -189,6 +195,11 @@ mkdirSync(join(outDir, 'bin'), { recursive: true })
 // 1. Compile the main `orcad` executable via `bun build --compile`.
 // Disable CWD `.env` and `bunfig.toml` autoloading so an untrusted working directory cannot inject preload scripts or env vars.
 const ORCAD_BUN_ENTRY_POINT = 'config/scripts/orcad-distribution/server-bundle/orcad-bun-entry.ts'
+if (enableAot && !isHostTarget) {
+  throw new Error(
+    `[build-orcad-bun] --aot cannot cross-compile to ${serverTarget}; run on a native ${serverTarget} host or omit --aot.`
+  )
+}
 const bunExternalModules = [...ORCAD_EXTERNAL_MODULES, 'cpu-features']
 const rootPackageVersion = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version
 const bunArgs = [
@@ -200,13 +211,21 @@ const bunArgs = [
   '--no-compile-autoload-bunfig',
   '--define',
   `__ORCA_CLI_VERSION__=${JSON.stringify(rootPackageVersion)}`,
-  ...(enableAot ? ['--aot', ...(allowAotCodeFromDisk ? ['--aot-allow-code-from-disk'] : [])] : []),
+  ...(enableAot
+    ? [
+        '--aot',
+        ...(allowAotCodeFromDisk ? ['--aot-allow-code-from-disk'] : []),
+        ...(enableTrim ? ['--trim'] : []),
+        ...(!keepFunctionSource ? ['--no-compile-function-source'] : [])
+      ]
+    : []),
   '--outfile',
   orcadBinPath,
-  ...(effectiveBunTarget ? [`--target=${effectiveBunTarget}`] : []),
+  // Native --aot compiles directly for the host without fetching remote cross-compile targets.
+  ...(!enableAot && effectiveBunTarget ? [`--target=${effectiveBunTarget}`] : []),
   ...bunExternalModules.flatMap((mod) => ['--external', mod])
 ]
-const compileResult = spawnSync('bun', bunArgs, { cwd: ROOT, stdio: 'inherit' })
+const compileResult = spawnSync(bunExecutable, bunArgs, { cwd: ROOT, stdio: 'inherit' })
 if (compileResult.status !== 0) {
   throw new Error(`bun build --compile failed with exit code ${compileResult.status ?? 'unknown'}`)
 }
@@ -383,7 +402,7 @@ const fullVersion = computeOrcadFullVersion(outDir, {
 writeFileSync(join(outDir, ORCAD_VERSION_FILENAME), `${fullVersion}\n`)
 
 console.log(
-  `[build-orcad-bun] Built Bun standalone orcad in ${outDir} (target=${effectiveBunTarget ?? buildTargetKey}, buildHash=${buildHash})`
+  `[build-orcad-bun] Built Bun standalone orcad in ${outDir} (target=${effectiveBunTarget ?? buildTargetKey}, aot=${enableAot ? 'on' : 'off'}, trim=${enableTrim ? 'on' : 'off'}, buildHash=${buildHash})`
 )
 
 // 5. Optional end-to-end smoke test (boots the compiled binary from an empty temp cwd).
@@ -411,6 +430,20 @@ if (shouldSmoke) {
     ) {
       throw new Error(
         `Version check failed (expected ${fullVersion}): status=${versionCheck.status} signal=${versionCheck.signal} error=${versionCheck.error?.message ?? 'none'} stdout=${versionCheck.stdout} stderr=${versionCheck.stderr}`
+      )
+    }
+    const cliVersionCheck = spawnSync(orcadBinPath, ['--orca-internal-child', 'cli', '--version'], {
+      cwd: isolatedCwd,
+      encoding: 'utf8',
+      timeout: SMOKE_PROBE_TIMEOUT_MS
+    })
+    if (
+      cliVersionCheck.error ||
+      cliVersionCheck.status !== 0 ||
+      cliVersionCheck.stdout.trim() !== rootPackageVersion
+    ) {
+      throw new Error(
+        `Internal CLI version check failed (expected ${rootPackageVersion}): status=${cliVersionCheck.status} signal=${cliVersionCheck.signal} error=${cliVersionCheck.error?.message ?? 'none'} stdout=${cliVersionCheck.stdout} stderr=${cliVersionCheck.stderr}`
       )
     }
     const preflight = spawnSync(orcadBinPath, ['--orcad-native-preflight'], {
