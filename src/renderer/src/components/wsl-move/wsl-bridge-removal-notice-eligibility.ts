@@ -132,26 +132,9 @@ export function wslBridgeCardToShow(
   return notices[0] ? { kind: 'notice', notice: notices[0] } : null
 }
 
-/** The prompts the registry allows: WSL 1 can't be a host, and an unregistered distro is gone. */
-export function wslBridgeMovePromptsInRegistry(
-  prompts: readonly WslBridgeMovePrompt[],
-  registry: WslBridgeDistroRegistry
-): readonly WslBridgeMovePrompt[] {
-  if (!registry) {
-    return prompts
-  }
-  return prompts.filter(({ distro }) => {
-    const key = wslMoveOrchestratorDistroKey(distro)
-    // Move… would only fail on either.
-    return registry.registered.has(key) && !registry.wsl1.has(key)
-  })
-}
-
-/**
- * Focus re-reads the registry only while a card could show: one is a candidate now, or one the
- * registry alone hides (an unregistered or WSL 1 distro) would come back after a re-register.
- */
+/** Focus re-reads while a card could show, counting one only the registry hides, or no good read yet. */
 export function wslBridgeCardsRereadOnFocus(args: {
+  registry: WslBridgeDistroRegistry
   /** Prompts before the registry's say. */
   unfilteredPrompts: readonly unknown[]
   /** Notices with the registry unknown, so none hides as gone. */
@@ -159,6 +142,8 @@ export function wslBridgeCardsRereadOnFocus(args: {
   notices: readonly unknown[]
 }): boolean {
   return (
+    // A failed first read has no WSL 1 answer yet; main's contract is "the next focus asks again".
+    args.registry === null ||
     args.unfilteredPrompts.length > 0 ||
     args.unknownRegistryNotices.length > 0 ||
     args.notices.length > 0

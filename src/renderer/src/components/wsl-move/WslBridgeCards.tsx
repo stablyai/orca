@@ -2,15 +2,17 @@ import React, { useMemo } from 'react'
 import { useAppStore } from '@/store'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useWslHostsAcceptNewWork } from '../../runtime/hosts/wsl/use-wsl-hosts-enabled'
-import { wslBridgeDistros } from './wsl-bridge-move-prompt-eligibility'
+import {
+  wslBridgeDistros,
+  wslBridgeMovePromptsInRegistry
+} from './wsl-bridge-move-prompt-eligibility'
 import {
   useWslBridgeDistroRegistry,
   useWslBridgeDistroRegistryRefresh
 } from './wsl-bridge-distro-registry'
 import {
   wslBridgeCardsRereadOnFocus,
-  wslBridgeCardToShow,
-  wslBridgeMovePromptsInRegistry
+  wslBridgeCardToShow
 } from './wsl-bridge-removal-notice-eligibility'
 import { useWslBridgeMovePrompts, WslBridgeMovePromptCard } from './WslBridgeMovePrompts'
 import { useWslBridgeRemovalNotices, WslBridgeRemovalNoticeCard } from './WslBridgeRemovalNotices'
@@ -41,7 +43,7 @@ export default function WslBridgeCards(): React.JSX.Element | null {
   const card = moveTurn || removalTurn ? candidate : null
   useWslBridgeDistroRegistryRefresh(
     bridgeDistros.size > 0,
-    wslBridgeCardsRereadOnFocus({ unfilteredPrompts, unknownRegistryNotices, notices })
+    wslBridgeCardsRereadOnFocus({ registry, unfilteredPrompts, unknownRegistryNotices, notices })
   )
   if (!card) {
     return null

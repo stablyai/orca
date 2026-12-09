@@ -9,15 +9,18 @@ import type * as NoticeEligibility from './wsl-bridge-removal-notice-eligibility
 import { useWslBridgeDistroRegistry } from './wsl-bridge-distro-registry'
 import { wslBridgeMovePrompts } from './wsl-bridge-move-prompt-eligibility'
 import { wslBridgeRemovalNotices } from './wsl-bridge-removal-notice-eligibility'
+import { useWslMoveOrchestratorStatus } from './wsl-move-orchestrator-status'
 import WslBridgeCards from './WslBridgeCards'
 
 const store = vi.hoisted(() => {
   const settings: Record<string, unknown> = {}
+  const wslHostStatuses: Record<string, { distro: string; state: string }> = {}
   return {
+    acceptsNewWork: false,
     state: {
       repos: [{ id: 'r1', path: '\\\\wsl.localhost\\Ubuntu\\home\\u\\a' }],
       folderWorkspaces: [],
-      wslHostStatuses: {},
+      wslHostStatuses,
       settings,
       updateSettings: () => Promise.resolve()
     }
@@ -32,7 +35,7 @@ vi.mock('@/store', () => {
   return { useAppStore }
 })
 vi.mock('../../runtime/hosts/wsl/use-wsl-hosts-enabled', () => ({
-  useWslHostsAcceptNewWork: () => false
+  useWslHostsAcceptNewWork: () => store.acceptsNewWork
 }))
 vi.mock('./wsl-bridge-move-prompt-eligibility', async (importOriginal) => {
   const actual = await importOriginal<typeof PromptEligibility>()
@@ -47,12 +50,25 @@ type Read = (request?: { fresh?: boolean }) => Promise<WslBridgeDistroRegistrati
 const ubuntu: WslBridgeDistroRegistration = { name: 'Ubuntu', version: 2 }
 const debian: WslBridgeDistroRegistration = { name: 'Debian', version: 2 }
 
-function mount(read: Read): void {
+function mount(read: Read): ReturnType<typeof render> {
   Object.defineProperty(window, 'api', {
     configurable: true,
     value: { wslMove: { distroRegistrations: read } }
   })
-  render(<WslBridgeCards />)
+  return render(<WslBridgeCards />)
+}
+
+async function firstRead(read: ReturnType<typeof vi.fn<Read>>): Promise<void> {
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(1))
+  await act(async () => {})
+}
+
+// Switch on, taking new work, Ubuntu running, no saved choice: Ubuntu gets the move prompt.
+function promptReady(): void {
+  store.acceptsNewWork = true
+  store.state.settings = { experimentalWslHosts: true }
+  store.state.wslHostStatuses = { ubuntu: { distro: 'Ubuntu', state: 'ready' } }
+  useWslMoveOrchestratorStatus.setState({ records: {}, choicesLoaded: true })
 }
 
 async function focusWindow(): Promise<void> {
@@ -64,6 +80,9 @@ async function focusWindow(): Promise<void> {
 beforeEach(() => {
   // Switch off: Ubuntu's bridge project gets the "Turn on WSL hosts" notice.
   store.state.settings = { experimentalWslHosts: false }
+  store.state.wslHostStatuses = {}
+  store.acceptsNewWork = false
+  useWslMoveOrchestratorStatus.setState({ records: {}, choicesLoaded: false })
   useWslBridgeDistroRegistry.setState({ registry: null })
 })
 
@@ -126,5 +145,56 @@ describe('WslBridgeCards registry focus reads', () => {
 
     await waitFor(() => expect(screen.getByTestId('wsl-bridge-removal-notice')).toBeTruthy())
     expect(read).toHaveBeenCalledTimes(2)
+  })
+
+  it('re-reads on focus while only the registry hides a prompt, without re-walking prompts', async () => {
+    promptReady()
+    const read = vi.fn<Read>().mockResolvedValueOnce([debian]).mockResolvedValue([ubuntu, debian])
+    mount(read)
+    await firstRead(read)
+    expect(screen.queryByTestId('wsl-bridge-move-prompt')).toBeNull()
+    const before = useWslBridgeDistroRegistry.getState().registry
+    vi.mocked(wslBridgeMovePrompts).mockClear()
+
+    await focusWindow()
+
+    await waitFor(() => expect(screen.getByTestId('wsl-bridge-move-prompt')).toBeTruthy())
+    // The registry changed, yet the prompt walk didn't rerun: only the cheap filter did.
+    expect(useWslBridgeDistroRegistry.getState().registry).not.toBe(before)
+    expect(wslBridgeMovePrompts).not.toHaveBeenCalled()
+  })
+
+  it('retries on focus after a failed first read, so a WSL 1 notice still shows', async () => {
+    // Serve-only: no prompt, and no notice until the registry says WSL 1.
+    store.state.settings = { experimentalWslHosts: true }
+    const read = vi
+      .fn<Read>()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue([{ name: 'Ubuntu', version: 1 }])
+    mount(read)
+    await firstRead(read)
+    expect(useWslBridgeDistroRegistry.getState().registry).toBeNull()
+
+    for (let i = 0; i < 3; i++) {
+      await focusWindow()
+    }
+
+    expect(read.mock.calls.length).toBeGreaterThan(1)
+    await waitFor(() => expect(screen.getByTestId('wsl-bridge-removal-notice')).toBeTruthy())
+  })
+
+  it('reads again when a card becomes possible, so it never shows on a stale registry', async () => {
+    store.state.settings = {
+      experimentalWslHosts: false,
+      wslBridgeRemovalNoticesDismissed: ['distro:ubuntu:switch-off']
+    }
+    const read = vi.fn<Read>().mockResolvedValue([ubuntu])
+    const { rerender } = mount(read)
+    await firstRead(read)
+
+    promptReady()
+    rerender(<WslBridgeCards />)
+
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2))
   })
 })

@@ -94,10 +94,8 @@ export function wslBridgeProjectCount(catalog: WslBridgeCatalog, distro: string)
   )
 }
 
-/**
- * One prompt per distro that is awake, has bridge projects, and has no move state against it,
- * before the registry's say (`wslBridgeMovePromptsInRegistry`), so a registry read never re-walks.
- */
+// Before the registry's say (wslBridgeMovePromptsInRegistry), so a registry read never re-walks.
+/** One prompt per distro that is awake, has bridge projects, and has no move state against it. */
 export function wslBridgeMovePrompts(input: WslBridgeMovePromptInput): WslBridgeMovePrompt[] {
   if (!input.enabled || !input.recordsLoaded) {
     return []
@@ -122,4 +120,18 @@ export function wslBridgeMovePrompts(input: WslBridgeMovePromptInput): WslBridge
     }
   }
   return prompts
+}
+
+/** The prompts the registry allows: WSL 1 can't be a host, and an unregistered distro is gone. */
+export function wslBridgeMovePromptsInRegistry(
+  prompts: readonly WslBridgeMovePrompt[],
+  registry: { registered: ReadonlySet<string>; wsl1: ReadonlySet<string> } | null
+): readonly WslBridgeMovePrompt[] {
+  if (!registry) {
+    return prompts
+  }
+  return prompts.filter(({ distro }) => {
+    const key = wslMoveOrchestratorDistroKey(distro)
+    return registry.registered.has(key) && !registry.wsl1.has(key)
+  })
 }

@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import {
   wslBridgeMovePrompts,
+  wslBridgeMovePromptsInRegistry,
   type WslBridgeMovePromptInput
 } from './wsl-bridge-move-prompt-eligibility'
-import { wslBridgeMovePromptsInRegistry } from './wsl-bridge-removal-notice-eligibility'
 
 type Project = WslBridgeMovePromptInput['repos'][number]
 const repo = (id: string, path: string): Project => ({ id, path })
