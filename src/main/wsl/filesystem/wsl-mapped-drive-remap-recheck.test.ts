@@ -264,6 +264,25 @@ describe('a drive saved as a running distro share', () => {
     expect(runProcess).toHaveBeenCalledTimes(1)
   })
 
+  it('refuses the next read after a remap that landed during a run which already settled', async () => {
+    await classifiedAsUbuntu(['L'], { persistent: true })
+    await classifiedAsUbuntu(['M'])
+    vi.setSystemTime(START + MINUTE)
+    const finish = classifierWaits(`L||${UBUNTU}\r\nM||${UBUNTU}`)
+    const lastKnown = await import('./wsl-mapped-drive-last-known')
+    lastKnown.isWslBackedPath('M:\\repo')
+    await vi.waitFor(() => expect(runProcess).toHaveBeenCalledTimes(1))
+    // Remapped while M's timed run is in flight; the run settles with L's old answer, just now.
+    persistent.set('L', DEBIAN)
+    finish()
+    const { driveLetterClassifiedAt } = await import('./drive-letter-kinds')
+    await vi.waitFor(() =>
+      expect(driveLetterClassifiedAt('L')).toBeGreaterThanOrEqual(START + MINUTE)
+    )
+    expect(await refusedRead('L:\\src\\app')).toEqual({ distro: 'Debian', read: false })
+    expect(runProcess).toHaveBeenCalledTimes(1)
+  })
+
   it('adopts the registry spelling when the classifier garbles a name, instead of rerunning', async () => {
     seenRunning.add('Debian')
     await classifiedAsUbuntu(['L'], { persistent: true })

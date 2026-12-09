@@ -129,12 +129,15 @@ function timerIntervalMs(letter: string, savedDistro: string): number | null {
   return Math.min(base * 2 ** (misses.get(letter) ?? 0), TIMER_MAX_MS)
 }
 
+type DueReason = 'mismatch' | 'adopt' | 'timer' | null
+
 /**
  * Whether `letter`, saved as a distro share, is due a classifier run now: `mismatch` when its
- * persistent mapping names another share or has vanished since seen, `timer` when it has none and
- * its timer is up.
+ * persistent mapping names another share or has vanished since seen, `adopt` when it names another
+ * share right after a run (take the registry's answer, no run), `timer` when it has none and its
+ * timer is up.
  */
-function dueReason(letter: string, now: number): 'mismatch' | 'timer' | null {
+function dueReason(letter: string, now: number): DueReason {
   const saved = wslMappedDriveLastKnownWslShare(letter)
   const distro = saved ? parseWslUncPath(saved)?.distro : undefined
   // A held-stopped saved distro is already refused; its refusal re-verifies on its own cadence.
@@ -143,17 +146,18 @@ function dueReason(letter: string, now: number): 'mismatch' | 'timer' | null {
   }
   const at = driveLetterClassifiedAt(letter)
   const age = at === undefined ? Number.POSITIVE_INFINITY : now - at
-  // Nothing is due this soon after a classification: skip the registry read.
-  if (age < MISMATCH_RERUN_MS) {
-    return null
-  }
   const persistent = readRegistryShare(letter, now)
   if (typeof persistent === 'object') {
     seenPersistent.add(letter)
-    return sameShare(persistent.share, saved) ? null : 'mismatch'
+    if (sameShare(persistent.share, saved)) {
+      return null
+    }
+    // Just classified, yet the registry differs (the drive was remapped while that run was in
+    // flight): take the registry's answer rather than run again within MISMATCH_RERUN_MS.
+    return age >= MISMATCH_RERUN_MS ? 'mismatch' : 'adopt'
   }
   if (persistent === 'absent' && seenPersistent.has(letter)) {
-    return 'mismatch'
+    return age >= MISMATCH_RERUN_MS ? 'mismatch' : null
   }
   const interval = timerIntervalMs(letter, distro)
   return interval !== null && age >= interval ? 'timer' : null
@@ -198,9 +202,18 @@ function letterOfPath(path: string): string | null {
   return letter && letter !== 'C' ? letter : null
 }
 
-function dueReasonForPath(path: string, now: number): 'mismatch' | 'timer' | null {
-  const letter = letterOfPath(path)
-  return letter ? dueReason(letter, now) : null
+/**
+ * The registry names the mapping the classifier's script reads first. Where a run left another
+ * answer (it failed, it ran from before a remap, or it garbled a name), the gate decides on the
+ * registry's rather than let reads through on the old share.
+ */
+function adoptRegistryShare(letter: string, now: number): void {
+  registryReads.delete(letter)
+  const persistent = readRegistryShare(letter, now)
+  const saved = wslMappedDriveLastKnownWslShare(letter)
+  if (saved && typeof persistent === 'object' && !sameShare(persistent.share, saved)) {
+    rememberWslMappedDriveRead(letter, persistent.share, now)
+  }
 }
 
 /**
@@ -212,28 +225,19 @@ export async function confirmWslMappedDriveLetter(
   path: string,
   now: number = Date.now()
 ): Promise<void> {
-  const reason = dueReasonForPath(path, now)
+  const letter = letterOfPath(path)
+  const reason = letter ? dueReason(letter, now) : null
+  if (!letter || !reason) {
+    return
+  }
   if (reason === 'timer') {
     void runForAllWslLetters()
     return
   }
-  if (reason !== 'mismatch') {
-    return
+  if (reason === 'mismatch') {
+    await runForAllWslLetters()
   }
-  const letter = letterOfPath(path)
-  if (!letter) {
-    return
-  }
-  await runForAllWslLetters()
-  // The registry names the mapping the classifier's script reads first. Where the run left another
-  // answer (it failed, it was a run already in flight when the drive was remapped, or it garbled a
-  // name), the gate decides on the registry's, rather than let reads through on the old share.
-  registryReads.delete(letter)
-  const persistent = readRegistryShare(letter, now)
-  const saved = wslMappedDriveLastKnownWslShare(letter)
-  if (saved && typeof persistent === 'object' && !sameShare(persistent.share, saved)) {
-    rememberWslMappedDriveRead(letter, persistent.share, now)
-  }
+  adoptRegistryShare(letter, now)
 }
 
 /** A synchronous reader of a drive saved as a distro share: the same check, in the background. */
@@ -241,7 +245,16 @@ export function recheckWslMappedDriveLetterInBackground(
   path: string,
   now: number = Date.now()
 ): void {
-  if (dueReasonForPath(path, now)) {
-    void runForAllWslLetters()
+  const letter = letterOfPath(path)
+  const reason = letter ? dueReason(letter, now) : null
+  if (!letter || !reason) {
+    return
   }
+  if (reason === 'adopt') {
+    adoptRegistryShare(letter, now)
+    return
+  }
+  void runForAllWslLetters().then(
+    () => reason === 'mismatch' && adoptRegistryShare(letter, Date.now())
+  )
 }
