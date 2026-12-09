@@ -270,6 +270,7 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
   { filename: 'codex-project-trust-worker-entry.js' },
   { filename: 'codex-history-disk-usage-worker-entry.js' },
   { filename: 'codex-account-copies-worker-entry.js' },
+  { filename: 'codex-history-backfill-worker-entry.js' },
   // Routine GitHub cache saves commit in this worker thread, off the event loop.
   { filename: 'github-cache-writer-worker-entry.js' },
   { filename: 'codex-rollout-history-references-worker-entry.js' },

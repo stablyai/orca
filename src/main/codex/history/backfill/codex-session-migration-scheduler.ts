@@ -29,6 +29,7 @@ export function createCodexSessionMigrationScheduler(args: {
   finishScheduledRun?: () => void
   startBackfill: MigrationRun
   initialDelayMs?: number
+  deferredRetryDelayMs?: number
 }): CodexSessionMigrationScheduler {
   let scheduledTimer: ReturnType<typeof setTimeout> | null = null
   let scheduledRunGeneration = 0
@@ -83,6 +84,7 @@ export function createCodexSessionMigrationScheduler(args: {
     }
     const systemCodexHomePathOverride = args.resolveSystemCodexHomePathOverride()
     let stoppedBackfill = false
+    let deferredBackfill = false
     let incompleteBackfill = true
     const task = args
       .startBackfill(
@@ -102,7 +104,8 @@ export function createCodexSessionMigrationScheduler(args: {
       )
       .then((result) => {
         stoppedBackfill = isStoppedMigrationResult(result)
-        incompleteBackfill = isIncompleteBackfillResult(result)
+        deferredBackfill = isDeferredMigrationResult(result)
+        incompleteBackfill = deferredBackfill || isIncompleteBackfillResult(result)
       })
       .catch((error: unknown) => {
         console.warn('[codex-session-migration] Background session migration failed:', error)
@@ -132,21 +135,32 @@ export function createCodexSessionMigrationScheduler(args: {
         ) {
           args.finishScheduledRun?.()
         }
-        if (shouldRerun) {
+        if (deferredBackfill) {
+          // Reschedule paused or failed heavy-worker passes with backoff instead of spinning.
+          if (!scheduledTimer && !args.isQuitting() && args.isEligible()) {
+            armScheduledRun(
+              pendingScheduledRunGeneration ?? undefined,
+              args.deferredRetryDelayMs ?? 60_000
+            )
+          }
+        } else if (shouldRerun) {
           requestRun()
         }
       }
     })
   }
 
-  const armScheduledRun = (generation?: number): void => {
-    scheduledTimer = setTimeout(() => {
-      scheduledTimer = null
-      const fullScanRequired = scheduledFullScan
-      scheduledFullScan = false
-      // A launch can invalidate the marker while index healing is still active.
-      requestRun(true, generation, fullScanRequired)
-    }, args.initialDelayMs ?? 15_000)
+  const armScheduledRun = (generation?: number, delayMs?: number): void => {
+    scheduledTimer = setTimeout(
+      () => {
+        scheduledTimer = null
+        const fullScanRequired = scheduledFullScan
+        scheduledFullScan = false
+        // A launch can invalidate the marker while index healing is still active.
+        requestRun(true, generation, fullScanRequired)
+      },
+      delayMs ?? args.initialDelayMs ?? 15_000
+    )
   }
 
   const scheduleRun = (fullScanRequired = false): void => {
@@ -230,6 +244,10 @@ function isMigrationResultFields(result: unknown): result is MigrationResultFiel
 
 function isStoppedMigrationResult(result: unknown): boolean {
   return Boolean(result && typeof result === 'object' && 'stopped' in result && result.stopped)
+}
+
+function isDeferredMigrationResult(result: unknown): boolean {
+  return Boolean(result && typeof result === 'object' && 'deferred' in result && result.deferred)
 }
 
 function isIncompleteBackfillResult(result: unknown): boolean {

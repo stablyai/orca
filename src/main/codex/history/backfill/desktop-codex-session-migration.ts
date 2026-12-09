@@ -27,15 +27,14 @@ export function createDesktopCodexSessionMigration(
       ),
     finishScheduledRun: () => getRuntimeHome()?.finishHostSystemDefaultSessionMigrationPass(),
     startBackfill: async (options, systemCodexHomePathOverride) => {
-      const { resolveCodexSessionBackfillPaths, runCodexSessionBackfillAndHealPass } =
-        await import('./codex-session-backfill')
-      return runCodexSessionBackfillAndHealPass(
-        resolveCodexSessionBackfillPaths(systemCodexHomePathOverride),
-        options
-      ).catch((error: unknown) => {
-        console.warn('[codex-session-backfill] Background session backfill failed:', error)
-        return null
-      })
+      const { runCodexSessionBackfillAndHealInWorker } =
+        await import('./codex-history-backfill-worker-client')
+      return runCodexSessionBackfillAndHealInWorker(options, systemCodexHomePathOverride).catch(
+        (error: unknown) => {
+          console.warn('[codex-session-backfill] Background session backfill failed:', error)
+          return null
+        }
+      )
     }
   })
 }

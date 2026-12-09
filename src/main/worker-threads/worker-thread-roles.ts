@@ -6,6 +6,7 @@ export type WorkerThreadRole =
   | 'orca-claude-profile-setup'
   | 'orca-claude-rewind-transcript'
   | 'orca-codex-account-copies'
+  | 'orca-codex-history-backfill'
   | 'orca-codex-history-disk-usage'
   | 'orca-codex-project-trust'
   | 'orca-codex-rollout-references'

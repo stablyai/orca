@@ -72,6 +72,9 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   'codex-account-copies-worker-entry': resolve(
     'src/main/codex/history/shared-store/codex-account-copies-worker-entry.ts'
   ),
+  'codex-history-backfill-worker-entry': resolve(
+    'src/main/codex/history/backfill/codex-history-backfill-worker-entry.ts'
+  ),
   'codex-rollout-history-references-worker-entry': resolve(
     'src/main/codex/history/cleanup/codex-rollout-history-references-worker-entry.ts'
   ),

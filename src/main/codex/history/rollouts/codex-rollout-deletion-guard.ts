@@ -4,6 +4,54 @@ import { basename } from 'node:path'
 const heldRollouts = new Map<string, number>()
 // Async links that give a rollout a new name, so a hold can wait for ones already started.
 const linksInFlight = new Map<string, Set<Promise<unknown>>>()
+// Off-main backfill/heal jobs that must stop and exit before a deletion hold returns.
+const deletionStoppers = new Set<() => Promise<void>>()
+// Waiters blocked until every active deletion hold is released.
+const holdClearWaiters = new Set<() => void>()
+
+/** Registers an off-main job stopper invoked and awaited whenever a deletion hold begins. */
+export function registerCodexRolloutDeletionStopper(stopper: () => Promise<void>): () => void {
+  deletionStoppers.add(stopper)
+  return () => {
+    deletionStoppers.delete(stopper)
+  }
+}
+
+export function hasActiveCodexRolloutDeletionHolds(): boolean {
+  return heldRollouts.size > 0
+}
+
+/** Waits until no deletion holds are active, bounded by timeoutMs so a leaked hold cannot hang. */
+export async function waitForCodexRolloutDeletionHoldsToClear(
+  timeoutMs = 30_000
+): Promise<boolean> {
+  if (heldRollouts.size === 0) {
+    return true
+  }
+  return new Promise<boolean>((resolve) => {
+    let settled = false
+    const finish = (cleared: boolean): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      holdClearWaiters.delete(onClear)
+      clearTimeout(timer)
+      resolve(cleared)
+    }
+    const onClear = (): void => {
+      if (heldRollouts.size === 0) {
+        finish(true)
+      }
+    }
+    const timer = setTimeout(() => finish(heldRollouts.size === 0), timeoutMs)
+    timer.unref()
+    holdClearWaiters.add(onClear)
+    if (heldRollouts.size === 0) {
+      finish(true)
+    }
+  })
+}
 
 /** Archived `.jsonl.zst` and live `.jsonl` names are one rollout. */
 function rolloutKey(path: string): string {
@@ -66,10 +114,22 @@ export async function holdCodexRolloutForDeletion(path: string): Promise<() => v
     } else {
       heldRollouts.delete(key)
     }
+    if (heldRollouts.size === 0 && holdClearWaiters.size > 0) {
+      for (const notify of Array.from(holdClearWaiters)) {
+        notify()
+      }
+    }
   }
+  const waits: Promise<unknown>[] = []
   const inFlight = linksInFlight.get(key)
   if (inFlight) {
-    await Promise.allSettled(Array.from(inFlight))
+    waits.push(...inFlight)
+  }
+  for (const stop of Array.from(deletionStoppers)) {
+    waits.push(Promise.resolve().then(stop))
+  }
+  if (waits.length > 0) {
+    await Promise.allSettled(waits)
   }
   return release
 }

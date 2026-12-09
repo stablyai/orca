@@ -44,6 +44,10 @@ export type CodexSessionBackfillOptions = CodexSessionBridgeIncrementalOptions &
   retainPendingScanDates?: boolean
   /** Recheck scheduling after async writes, before certifying completion. */
   canWriteCompletionMarker?: () => boolean
+  /** Worker-side hook to ask main whether completion certification is still allowed and current. */
+  requestMarkerCertification?: () => Promise<{ allowed: boolean; generationCurrent: boolean }>
+  /** Heartbeat during long directory walks so worker inactivity timers stay alive. */
+  onProgress?: () => void
   /** Collects published/existing target paths in memory for the inline heal step. */
   onHealCandidate?: (targetPath: string) => void
   healOptions?: CodexSessionIndexHealOptions

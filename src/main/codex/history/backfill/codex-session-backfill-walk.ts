@@ -50,6 +50,7 @@ export async function backfillManagedCodexSessionsIntoSystemHome(
         summary.stopped = true
         break
       }
+      options.onProgress?.()
       summary.scannedFiles += 1
       if (!isCodexSessionRolloutPath(paths.managedSessionsRoot, managedSessionFilePath)) {
         summary.skippedUnexpectedFiles += 1

@@ -84,13 +84,16 @@ export function writeCodexSessionBackfillMarker(
     scanFrom?: CodexSessionBackfillDate
     /** Live panes can still write into these dates, so keep them pending. */
     retainPendingScanDates?: boolean
+    /** Overrides in-process generation check when the worker validates against main. */
+    generationCurrent?: boolean
   }
 ): void {
   const record = readMarkerRecord(markerPath)
   const current = record && matchesTargetRoot(record, systemSessionsRoot) ? record : null
   const fullCoverage = options.coverage === 'full' || current?.hasBaseline === true
   // A racing launch can write behind the walk; preserve its pending dates.
-  const generationCurrent = expectedGeneration === markerInvalidationGeneration
+  const generationCurrent =
+    options.generationCurrent ?? expectedGeneration === markerInvalidationGeneration
   const replayFullScan =
     generationCurrent && options.coverage === 'full' && current?.fullScanReplayRequired === true
   const clearCovered =

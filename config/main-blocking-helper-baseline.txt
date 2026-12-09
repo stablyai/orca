@@ -280,7 +280,7 @@
 8 src/main/codex/configuration/toml/config-toml-atomic-write.ts # compare-before-publish re-read of config.toml so a save made after Orca read it is never overwritten (moved here from the worker-only trust transaction); +1 resolvesIntoWslShare only with refuseWslTarget (promotion write-back), realpath.native only for a Windows drive-letter target (#45247)
 9 src/main/codex/history/backfill/codex-session-backfill-marker.ts
 5 src/main/codex/history/backfill/codex-session-backfill.ts
-3 src/main/codex/history/backfill/desktop-codex-session-migration.ts
+1 src/main/codex/history/backfill/desktop-codex-session-migration.ts
 13 src/main/codex/history/bridges/codex-session-bridge.ts
 2 src/main/codex/history/cleanup/codex-host-rollout-homes.ts
 1 src/main/codex/history/index/codex-account-session-index-heal.ts

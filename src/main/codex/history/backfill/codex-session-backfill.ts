@@ -132,19 +132,24 @@ export async function runCodexSessionBackfillAndHealPass(
   if (
     !summary.stopped &&
     options.shouldStop?.() !== true &&
-    options.canWriteCompletionMarker?.() !== false &&
     summary.failedFiles === 0 &&
     summary.failedDirectories === 0 &&
     healSettled
   ) {
-    writeBackfillMarker(paths.markerPath, paths.systemSessionsRoot, summary, markerGeneration, {
-      coverage,
-      coveredScanDates: baseline?.pendingScanDates ?? [],
-      progress,
-      resumed: !!scanPlan.scanCursor,
-      scanFrom: scanPlan.scanFrom,
-      retainPendingScanDates: options.retainPendingScanDates === true
-    })
+    const certification = options.requestMarkerCertification
+      ? await options.requestMarkerCertification()
+      : { allowed: options.canWriteCompletionMarker?.() !== false, generationCurrent: undefined }
+    if (certification.allowed && options.shouldStop?.() !== true) {
+      writeBackfillMarker(paths.markerPath, paths.systemSessionsRoot, summary, markerGeneration, {
+        coverage,
+        coveredScanDates: baseline?.pendingScanDates ?? [],
+        progress,
+        resumed: !!scanPlan.scanCursor,
+        scanFrom: scanPlan.scanFrom,
+        retainPendingScanDates: options.retainPendingScanDates === true,
+        generationCurrent: certification.generationCurrent
+      })
+    }
   }
   logPassSummary(summary)
   return summary
