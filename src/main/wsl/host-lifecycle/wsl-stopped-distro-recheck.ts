@@ -8,9 +8,9 @@ import { peekConfirmedRunningWslDistrosObservation } from '../discovery/wsl-runn
 // App focus and a user's calls share one read per window; a running list never boots a distro.
 export const WSL_STOPPED_DISTRO_RECHECK_MS = 5_000
 
-// Work a running answer resumes: liveness's stop of a connected host, a launch connect, and a
-// renderer's read the distro refused (explorer, Git status, preflight).
-const RESUMABLE_DEFERRALS = ['wsl-orcad-liveness:', 'wsl-host-launch:', 'renderer-reask:']
+// Work a running answer resumes: liveness's stop of a connected host and a launch connect. A
+// renderer's refused read waits on the visible backoff poll instead, never on focus (STA-25141).
+const RESUMABLE_DEFERRALS = ['wsl-orcad-liveness:', 'wsl-host-launch:']
 
 /** Whether a running answer would act; a parked label alone (e.g. switched off) is no reason. */
 export function awaitsWslDistroStart(): boolean {
