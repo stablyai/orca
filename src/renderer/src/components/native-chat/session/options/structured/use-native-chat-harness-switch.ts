@@ -206,7 +206,7 @@ export function useNativeChatHarnessSwitch(args: {
       target,
       ...(worktreeId ? { worktreeId } : {}),
       switchTo,
-      setPendingPermissionMode,
+      ...(transportEnabled ? { setPendingPermissionMode } : {}),
       ...(sendReleased
         ? {
             targetSelection: current ? sendableTargetSelection(current) : { agent: activeAgent }
