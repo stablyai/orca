@@ -30165,8 +30165,8 @@
       "connecting": "Подключение…",
       "share": "Поделиться…",
       "permissionNeeded": "Нужно разрешение",
-      "pin": "Pin to top",
-      "unpin": "Unpin"
+      "pin": "Закрепить сверху",
+      "unpin": "Открепить"
     },
     "items": {
       "view": {

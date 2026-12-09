@@ -1,4 +1,4 @@
-﻿import { expect, it } from 'vitest'
+import { expect, it } from 'vitest'
 import { arrangeBotSidebarEntries, normalizeBotSidebarView } from './bot-sidebar-view'
 import { BotSidebarViewParam } from '../rpc-contract/client-ui/client-ui-bot-params'
 
@@ -27,7 +27,7 @@ it('round-trips ordered pins independently of each comparator and ignores missin
     const reloaded = normalizeBotSidebarView(
       JSON.parse(JSON.stringify(BotSidebarViewParam.parse(view)))
     )
-    expect(reloaded.pinnedBotIds).toEqual(['b', 'a', 'deleted'])
+    expect(reloaded.pinnedBotIds).toEqual(['local/b', 'local/a', 'local/deleted'])
     expect(ids(arrangeBotSidebarEntries(entries, reloaded, activity))).toEqual([
       'b',
       'a',
@@ -47,4 +47,18 @@ it('round-trips ordered pins independently of each comparator and ignores missin
     )
   ).toEqual(['b', 'a', 'd', 'c'])
   expect(normalizeBotSidebarView({}).pinnedBotIds).toEqual([])
+})
+it('pins only the matching host and retains the other host in comparator order', () => {
+  const entries = [
+    { kind: 'bot' as const, bot: { id: 'same', hostId: 'local', name: 'A', paused: false } },
+    { kind: 'bot' as const, bot: { id: 'same', hostId: 'remote', name: 'Z', paused: false } }
+  ]
+  const view = normalizeBotSidebarView({ sortBy: 'name', pinnedBotIds: ['remote/same'] })
+  expect(
+    arrangeBotSidebarEntries(entries, view, () => ({
+      signal: null,
+      activityAt: 0,
+      asleep: false
+    })).map((row) => row.bot.hostId)
+  ).toEqual(['remote', 'local'])
 })

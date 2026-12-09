@@ -29474,8 +29474,8 @@
       "connecting": "연결 중…",
       "share": "공유…",
       "permissionNeeded": "권한 필요",
-      "pin": "Pin to top",
-      "unpin": "Unpin"
+      "pin": "맨 위에 고정",
+      "unpin": "고정 해제"
     },
     "items": {
       "view": {

@@ -28897,8 +28897,8 @@
       "connecting": "Verbindung wird hergestellt…",
       "share": "Teilen…",
       "permissionNeeded": "Berechtigung erforderlich",
-      "pin": "Pin to top",
-      "unpin": "Unpin"
+      "pin": "Oben anheften",
+      "unpin": "Loslösen"
     },
     "items": {
       "view": {

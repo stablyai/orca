@@ -29627,8 +29627,8 @@
       "connecting": "Conectando…",
       "share": "Compartir…",
       "permissionNeeded": "Se necesita permiso",
-      "pin": "Pin to top",
-      "unpin": "Unpin"
+      "pin": "Fijar arriba",
+      "unpin": "Desfijar"
     },
     "items": {
       "view": {

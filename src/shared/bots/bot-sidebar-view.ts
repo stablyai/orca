@@ -1,6 +1,10 @@
 import type { WorkspaceViewChoice } from '../workspace-view/workspace-view-options'
 import { botPreviewSignalPriority, type BotPreviewSignal } from './bot-collapsed-preview'
 
+export function botSidebarPinKey(bot: { id?: string; hostId?: string }): string {
+  return bot.id ? `${bot.hostId ?? 'local'}/${bot.id}` : ''
+}
+
 // Ids and meanings match the projects' Sort by; desktop and phone localize the labels.
 export const BOT_SIDEBAR_SORT_CHOICES = [
   { id: 'manual', label: 'Manual', description: 'Drag bots to arrange them. New bots go on top.' },
@@ -46,9 +50,9 @@ export function normalizeBotSidebarView(value: unknown): BotSidebarView {
     pinnedBotIds: Array.isArray(saved.pinnedBotIds)
       ? [
           ...new Set(
-            saved.pinnedBotIds.filter(
-              (id): id is string => typeof id === 'string' && id.trim().length > 0
-            )
+            saved.pinnedBotIds
+              .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+              .map((id) => (id.includes('/') ? id : `local/${id}`))
           )
         ]
       : [],
@@ -82,7 +86,10 @@ export function withoutSharedBots<E extends { kind: 'bot' | 'group' }>(
 }
 
 type ArrangedEntry =
-  | { kind: 'bot'; bot: { id?: string; name: string; paused: boolean; createdAt?: unknown } }
+  | {
+      kind: 'bot'
+      bot: { hostId?: string; id?: string; name: string; paused: boolean; createdAt?: unknown }
+    }
   | { kind: 'group'; group: { name: string; createdAt?: unknown } }
 
 export type BotSidebarEntryActivity = {
@@ -108,8 +115,11 @@ export function arrangeBotSidebarEntries<E extends ArrangedEntry>(
 ): E[] {
   const pinOrder = new Map((view.pinnedBotIds ?? []).map((id, index) => [id, index]))
   const pinRank = (entry: E): number =>
-    entry.kind === 'bot' ? (pinOrder.get(entry.bot.id ?? '') ?? Infinity) : Infinity
-  const pinsFirst = (rows: E[]): E[] => rows.sort((a, b) => pinRank(a) - pinRank(b) || 0)
+    entry.kind === 'bot' ? (pinOrder.get(botSidebarPinKey(entry.bot)) ?? Infinity) : Infinity
+  const pinsFirst = (rows: E[]): E[] => [
+    ...rows.filter((row) => Number.isFinite(pinRank(row))).sort((a, b) => pinRank(a) - pinRank(b)),
+    ...rows.filter((row) => !Number.isFinite(pinRank(row)))
+  ]
   // Groups are rooms the owner made on purpose; only bots pause or sleep.
   const activities = new Map<E, BotSidebarEntryActivity>()
   const activity = (entry: E): BotSidebarEntryActivity => {

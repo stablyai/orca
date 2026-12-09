@@ -29745,8 +29745,8 @@
       "connecting": "Conectando…",
       "share": "Compartilhar…",
       "permissionNeeded": "Permissão necessária",
-      "pin": "Pin to top",
-      "unpin": "Unpin"
+      "pin": "Fixar no topo",
+      "unpin": "Desafixar"
     },
     "items": {
       "view": {

@@ -1,3 +1,4 @@
+import { botSidebarPinKey } from '../../../../shared/bots/bot-sidebar-view'
 import React from 'react'
 import {
   Bell,
@@ -81,23 +82,12 @@ export function BotRowMenuItems({
   onShare?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const pinned = useAppStore((s) => s.botSidebarView.pinnedBotIds?.includes(bot.id) ?? false)
-  const togglePinned = (): void => {
-    const { botSidebarView, setBotSidebarView } = useAppStore.getState()
-    const ids = botSidebarView.pinnedBotIds ?? []
-    setBotSidebarView({
-      pinnedBotIds: ids.includes(bot.id) ? ids.filter((id) => id !== bot.id) : [...ids, bot.id]
-    })
-  }
   const run = (work: Promise<unknown>): void => {
     work.catch((error: unknown) => toast.error(botErrorMessage(error)))
   }
   return (
     <>
-      <ContextMenuItem onSelect={togglePinned}>
-        {pinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
-        {pinned ? t('bots.row.unpin', 'Unpin') : t('bots.row.pin', 'Pin to top')}
-      </ContextMenuItem>
+      <BotPinMenuItem bot={bot} />
       <ContextMenuItem onSelect={() => openBotSettings(bot.id)}>
         <Settings className="size-3.5" />
         {t('bots.row.settings', 'Bot settings…')}
@@ -190,6 +180,28 @@ function BotNotificationMuteMenuItem({ workspaceId }: { workspaceId: string }): 
             'Unmute Notifications'
           )
         : t('auto.components.sidebar.WorktreeContextMenu.muteNotifications', 'Mute Notifications')}
+    </ContextMenuItem>
+  )
+}
+
+export function BotPinMenuItem({ bot }: { bot: Bot }): React.JSX.Element {
+  const t = useTranslate()
+  const pinned = useAppStore(
+    (s) => s.botSidebarView.pinnedBotIds?.includes(botSidebarPinKey(bot)) ?? false
+  )
+  const togglePinned = (): void => {
+    const { botSidebarView, setBotSidebarView } = useAppStore.getState()
+    const ids = botSidebarView.pinnedBotIds ?? []
+    setBotSidebarView({
+      pinnedBotIds: ids.includes(botSidebarPinKey(bot))
+        ? ids.filter((id) => id !== botSidebarPinKey(bot))
+        : [...ids, botSidebarPinKey(bot)]
+    })
+  }
+  return (
+    <ContextMenuItem onSelect={togglePinned}>
+      {pinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
+      {pinned ? t('bots.row.unpin', 'Unpin') : t('bots.row.pin', 'Pin to top')}
     </ContextMenuItem>
   )
 }

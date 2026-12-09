@@ -1,3 +1,4 @@
+import { useBotSidebarManualOrder } from './use-bot-sidebar-manual-order'
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { useFloatingProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/use-floating-project-group-header-drag'
@@ -167,27 +168,31 @@ export function SidebarBotsSection({
   }, [savedFacts, entries])
   const preview = summarizeBotPreview(facts)
   // Bots reorder through the project-group header drag: one root bucket, each bot's order saved on its host.
+  const pinnedBotIds = useAppStore((s) => s.botSidebarView.pinnedBotIds)
+  const { dragEntries, manualSlots } = useBotSidebarManualOrder(savedEntries, entries, pinnedBotIds)
   const botIdsByBucket = useMemo(
-    () => new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, entries.map(({ id }) => id)]]),
-    [entries]
+    () => new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, dragEntries.map(({ id }) => id)]]),
+    [dragEntries]
   )
   const dragItemById = useMemo(
     () =>
       new Map<string, ProjectGroupHeaderDragItem>(
         // An entry never placed takes no order, so the first drop writes one for every entry.
-        entries.map((entry) => [
+        dragEntries.map((entry, index) => [
           entry.id,
           {
             parentGroupId: null,
-            tabOrder: (entry.kind === 'bot' ? entry.bot : entry.group).sidebarOrder ?? -1
+            tabOrder: pinnedBotIds?.length
+              ? index
+              : ((entry.kind === 'bot' ? entry.bot : entry.group).sidebarOrder ?? -1)
           }
         ])
       ),
-    [entries]
+    [dragEntries, pinnedBotIds]
   )
   const commitOrder = useCallback(
     (id: string, sidebarOrder: number) => {
-      const entry = entries.find((candidate) => candidate.id === id)
+      const entry = dragEntries.find((candidate) => candidate.id === id)
       // A disconnected server's rows keep their place; a first drop doesn't write to them.
       if (
         !entry ||
@@ -199,12 +204,12 @@ export function SidebarBotsSection({
         entry.kind === 'group'
           ? callBotRpc(entry.group, 'bots.groups.reorder', {
               groupId: entry.group.id,
-              sidebarOrder
+              sidebarOrder: manualSlots[sidebarOrder]!
             })
-          : updateBot(entry.bot, { sidebarOrder })
+          : updateBot(entry.bot, { sidebarOrder: manualSlots[sidebarOrder]! })
       saved.catch((error: unknown) => toast.error(botErrorMessage(error)))
     },
-    [entries]
+    [dragEntries, manualSlots]
   )
   const drag = useFloatingProjectGroupHeaderDrag({
     sidebarProjectGroupHeaderIdsByBucket: botIdsByBucket,
@@ -344,16 +349,18 @@ export function SidebarBotsSection({
                   entries={entries}
                   draggingId={drag.state.draggingGroupId}
                   revealId={pendingRenameKey ?? reveal.request?.target.entryKey}
-                  renderEntry={(entry, index) => {
-                    const entryDrag: BotSidebarEntryDrag | undefined = draggable
-                      ? {
-                          index,
-                          dragging: drag.state.draggingGroupId === entry.id,
-                          settling: drag.state.draggingGroupId !== null,
-                          offset: drag.state.previewOffsetsById?.get(entry.id) ?? 0,
-                          onPointerDown: (event) => drag.onHandlePointerDown(event, entry.id)
-                        }
-                      : undefined
+                  renderEntry={(entry) => {
+                    const index = dragEntries.findIndex((row) => row.id === entry.id)
+                    const entryDrag: BotSidebarEntryDrag | undefined =
+                      draggable && index !== -1
+                        ? {
+                            index,
+                            dragging: drag.state.draggingGroupId === entry.id,
+                            settling: drag.state.draggingGroupId !== null,
+                            offset: drag.state.previewOffsetsById?.get(entry.id) ?? 0,
+                            onPointerDown: (event) => drag.onHandlePointerDown(event, entry.id)
+                          }
+                        : undefined
                     return entry.kind === 'group' ? (
                       <BotSidebarDragFrame id={entry.id} drag={entryDrag}>
                         <BotGroupRow

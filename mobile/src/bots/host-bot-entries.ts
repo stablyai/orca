@@ -77,7 +77,7 @@ export type HostBotSectionInputs = {
 /** One bot or group of one host, drawn, before the one list arranges them. */
 export type DrawnBotEntry = {
   entry:
-    | { kind: 'bot'; bot: { name: string; paused: boolean } }
+    | { kind: 'bot'; bot: { id: string; hostId?: string; name: string; paused: boolean } }
     | { kind: 'group'; group: { name: string } }
   items: WorkspaceListItem[]
   preview?: NonNullable<Section['botPreview']>[number]

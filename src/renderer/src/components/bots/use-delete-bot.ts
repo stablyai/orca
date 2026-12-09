@@ -1,3 +1,4 @@
+import { botSidebarPinKey } from '../../../../shared/bots/bot-sidebar-view'
 // Delete bot…, from the sidebar row's menu and from the bot's settings: the same confirm and the same delete.
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
@@ -11,6 +12,13 @@ import { botErrorMessage, botFolderDisplay } from './bot-presentation'
 
 /** Asks, then deletes; resolves true once the bot is gone. The folder stays on disk. */
 export function useDeleteBot(bot: Bot): () => Promise<boolean> {
+  const clearPin = (): void => {
+    const state = useAppStore.getState()
+    const ids = state.botSidebarView.pinnedBotIds ?? []
+    if (ids.includes(botSidebarPinKey(bot))) {
+      state.setBotSidebarView({ pinnedBotIds: ids.filter((id) => id !== botSidebarPinKey(bot)) })
+    }
+  }
   const t = useTranslate()
   const confirm = useConfirmationDialog()
   return async () => {
@@ -36,6 +44,7 @@ export function useDeleteBot(bot: Bot): () => Promise<boolean> {
       if (!home) {
         // No home record here (its folder workspace isn't loaded): the bot alone is removed.
         await deleteBot(bot)
+        clearPin()
         return true
       }
       // The folder-workspace path guards unsaved files and clears the home's tabs; the bot owns the removal.
@@ -58,6 +67,9 @@ export function useDeleteBot(bot: Bot): () => Promise<boolean> {
       )
       if (deleted === false) {
         toast.error(botErrorMessage(removeError))
+      }
+      if (deleted === true) {
+        clearPin()
       }
       return deleted === true
     } catch (error) {
