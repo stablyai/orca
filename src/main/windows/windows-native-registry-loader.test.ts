@@ -1,6 +1,15 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { requireFake } = vi.hoisted(() => ({ requireFake: vi.fn((_id: string): unknown => null) }))
+const { requireFake } = vi.hoisted(() => {
+  const fake = Object.assign(
+    vi.fn((_id: string): unknown => null),
+    { resolve: vi.fn((_id: string): string => '') }
+  )
+  return { requireFake: fake }
+})
 
 vi.mock('../../shared/runtime/install-sibling-require', () => ({
   installSiblingDir: () => '/slot',
@@ -14,17 +23,23 @@ function codeError(code: string): Error {
   return Object.assign(new Error(code), { code })
 }
 
+// The package as the app ships it: inside this checkout.
+const PACKAGE_PATH = resolve(import.meta.dirname, '../../../native/windows-registry/index.js')
+const isPackage = (id: string) => id === '@orca/windows-registry' || id.endsWith('index.js')
+
 /** The fake require: `staged` answers for the slot's binding, the package always loads. */
-function requireAnswers(staged: () => unknown): void {
-  requireFake.mockImplementation((id) => (id === '@orca/windows-registry' ? PACKAGE : staged()))
+function requireAnswers(staged: () => unknown, packagePath = PACKAGE_PATH): void {
+  requireFake.mockImplementation((id) => (isPackage(id) ? PACKAGE : staged()))
+  requireFake.resolve.mockImplementation(() => packagePath)
 }
 
-const stagedCalls = () => requireFake.mock.calls.filter(([id]) => id !== '@orca/windows-registry')
-const packageCalls = () => requireFake.mock.calls.filter(([id]) => id === '@orca/windows-registry')
+const stagedCalls = () => requireFake.mock.calls.filter(([id]) => !isPackage(id))
+const packageCalls = () => requireFake.mock.calls.filter(([id]) => isPackage(id))
 
 beforeEach(() => {
   vi.resetModules()
   requireFake.mockReset()
+  requireFake.resolve.mockReset()
 })
 
 afterEach(() => {
@@ -68,5 +83,23 @@ describe('loading the Windows registry binding', () => {
     const { loadWindowsNativeRegistry } = await import('./windows-native-registry')
     expect(() => loadWindowsNativeRegistry()).toThrow(/missing windows-registry.node/)
     expect(packageCalls()).toHaveLength(0)
+  })
+
+  it('refuses a package resolved outside the app, as from a planted C:\\node_modules', async () => {
+    const planted = mkdtempSync(join(tmpdir(), 'planted-node-modules-'))
+    try {
+      writeFileSync(join(planted, 'index.js'), '')
+      requireAnswers(
+        () => {
+          throw codeError('MODULE_NOT_FOUND')
+        },
+        join(planted, 'index.js')
+      )
+      const { loadWindowsNativeRegistry } = await import('./windows-native-registry')
+      expect(() => loadWindowsNativeRegistry()).toThrow(/outside the app/)
+      expect(packageCalls()).toHaveLength(0)
+    } finally {
+      rmSync(planted, { recursive: true, force: true })
+    }
   })
 })

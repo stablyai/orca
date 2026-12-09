@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { isAbsolute, join, relative, sep } from 'node:path'
 import { ORCAD_WINDOWS_REGISTRY_FILENAME } from '../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import {
   installSiblingDir,
@@ -42,7 +42,9 @@ export function wrapStagedWindowsRegistry(
   const getKey = raw.getKey
   if (typeof getKey !== 'function' || raw.contractVersion !== WINDOWS_REGISTRY_CONTRACT_VERSION) {
     // A stale binding returns null for unreadable keys, which readers would take as absent.
-    throw new Error(`Stale staged ${ORCAD_WINDOWS_REGISTRY_FILENAME}: rebuild it`)
+    throw Object.assign(new Error(`Stale staged ${ORCAD_WINDOWS_REGISTRY_FILENAME}: rebuild it`), {
+      code: 'ERR_ORCA_STALE_NATIVE_ADDON'
+    })
   }
   return {
     HK,
@@ -83,6 +85,35 @@ function loadStagedWindowsRegistry(): WindowsNativeRegistryModule | null {
   return staged.registry
 }
 
+/** Packaged resources, else the checkout above this module's out/ or src/ (dev and tests). */
+function appRoots(): string[] {
+  const parts = __dirname.split(/[\\/]/)
+  const at = Math.max(parts.lastIndexOf('out'), parts.lastIndexOf('src'))
+  const checkout = at > 0 ? parts.slice(0, at).join(sep) || sep : null
+  // Electron only, so not on Node's Process type; the CLI runs under Electron as Node too.
+  const resources =
+    'resourcesPath' in process && typeof process.resourcesPath === 'string'
+      ? [process.resourcesPath]
+      : []
+  return [...resources, ...(checkout ? [checkout] : [])]
+}
+
+/**
+ * As the security addon's loader: a package resolved outside the app may be another user's.
+ * `require.resolve` already returns the real path, and `__dirname` (so the checkout root) is real.
+ */
+function trustedPackagePath(resolved: string, roots: readonly string[]): string {
+  for (const root of roots) {
+    const fromRoot = relative(root, resolved)
+    if (fromRoot !== '' && !fromRoot.startsWith('..') && !isAbsolute(fromRoot)) {
+      return resolved
+    }
+  }
+  throw new Error(`refusing @orca/windows-registry outside the app: ${resolved}`)
+}
+
+let packaged: WindowsNativeRegistryModule | undefined
+
 export function loadWindowsNativeRegistry(): WindowsNativeRegistryModule {
   const registry = loadStagedWindowsRegistry()
   if (registry) {
@@ -94,5 +125,10 @@ export function loadWindowsNativeRegistry(): WindowsNativeRegistryModule {
     throw new Error(`This orcad slot is missing ${ORCAD_WINDOWS_REGISTRY_FILENAME}; reinstall it`)
   }
   // Non-Windows installs omit this optional dependency; resolve it only when called.
-  return requireFromMain('@orca/windows-registry') as WindowsNativeRegistryModule
+  if (!packaged) {
+    const path = trustedPackagePath(requireFromMain.resolve('@orca/windows-registry'), appRoots())
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the package's index.d.ts is this shape.
+    packaged = requireFromMain(path) as WindowsNativeRegistryModule
+  }
+  return packaged
 }

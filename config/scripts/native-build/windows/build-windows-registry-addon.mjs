@@ -13,10 +13,55 @@ const { PE_MACHINE, describePeMachine, readPeMachine } = createRequire(import.me
 )
 
 const ROOT = resolve(import.meta.dirname, '../../..', '..')
+// native/windows-registry/index.js REQUIRED_CONTRACT_VERSION; older bindings read unreadable keys as absent.
+const WINDOWS_REGISTRY_CONTRACT_VERSION = 2
 const SUPPORTED_ARCHES = ['x64', 'arm64']
 
 export function windowsRegistryAddonOutput(root, arch) {
   return join(root, '.build', 'windows-registry', arch, ORCAD_WINDOWS_REGISTRY_FILENAME)
+}
+
+/**
+ * Lanes that prepare native modules already built the host-arch addon in the package; it is N-API,
+ * so the same binary serves the pinned Node. Reuse it when it loads with the current contract.
+ */
+export function reusePreparedWindowsRegistryAddon(
+  arch,
+  output,
+  { root = ROOT, platform = process.platform, hostArch = process.arch, run = runProcessSync } = {}
+) {
+  if (platform !== 'win32' || arch !== hostArch) {
+    return false
+  }
+  const candidate = resolve(
+    root,
+    'native/windows-registry/build/Release/orca_windows_registry.node'
+  )
+  try {
+    if (readPeMachine(candidate) !== PE_MACHINE[arch]) {
+      return false
+    }
+    const probe = run({
+      program: process.execPath,
+      args: [
+        '-e',
+        `const a = require(${JSON.stringify(candidate)});` +
+          `if (a.contractVersion !== ${WINDOWS_REGISTRY_CONTRACT_VERSION} || typeof a.getKey !== 'function') process.exit(2);` +
+          `process.stdout.write('windows-registry-ready');`
+      ],
+      cwd: root,
+      timeoutMs: 30_000
+    })
+    if (probe.code !== 0 || probe.timedOut || probe.stdout !== 'windows-registry-ready') {
+      return false
+    }
+  } catch {
+    return false
+  }
+  mkdirSync(resolve(output, '..'), { recursive: true })
+  copyFileSync(candidate, output)
+  console.log(`[windows-registry] reused prepared ${arch} -> ${output}`)
+  return true
 }
 
 export function buildWindowsRegistryAddon(
@@ -31,6 +76,9 @@ export function buildWindowsRegistryAddon(
     throw new Error(
       `The Windows registry addon only builds on Windows; running on ${process.platform}.`
     )
+  }
+  if (reusePreparedWindowsRegistryAddon(arch, output, { root, run })) {
+    return output
   }
   // Inside the repo so binding.gyp's `require('node-addon-api')` resolves from root node_modules.
   const workDir = join(root, '.build', 'windows-registry', arch, 'gyp')
