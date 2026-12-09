@@ -28,15 +28,6 @@ vi.mock('./codex-backend-usage-client', () => ({
   fetchCodexRateLimitsViaBackend: mocks.backendUsage,
   supplementCodexUsageWindows: async (result: unknown) => result
 }))
-vi.mock(
-  import('../../../../shared/file-content/node-bounded-file-reader'),
-  async (importOriginal) => ({
-    ...(await importOriginal()),
-    readNodeFileWithinLimit: async () => {
-      throw Object.assign(new Error('missing'), { code: 'ENOENT' })
-    }
-  })
-)
 vi.mock('../../../wsl/filesystem/wsl-unc-access-gate', () => ({
   blockedWslDistroForPath: async () => null
 }))

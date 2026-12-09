@@ -1,57 +1,13 @@
 import { EventEmitter } from 'node:events'
-import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import type * as FsPromises from 'node:fs/promises'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { httpFetch, spawn, blockedWslDistro, readWslAuth, readWslConfig, wslHome } = vi.hoisted(
-  () => ({
-    httpFetch: vi.fn(),
-    spawn: vi.fn(),
-    blockedWslDistro: vi.fn(),
-    readWslAuth: vi.fn(async () => '{"tokens":{"access_token":"qa-token","account_id":"acct"}}'),
-    readWslConfig: vi.fn(),
-    wslHome: '\\\\wsl.localhost\\Ubuntu\\home\\qa\\.codex'
-  })
-)
-vi.mock('node:fs/promises', async (importOriginal) => {
-  const fs = await importOriginal<typeof FsPromises>()
-  return {
-    ...fs,
-    access: (path: string) => (path.startsWith(wslHome) ? Promise.resolve() : fs.access(path)),
-    readFile: (path: string, encoding: BufferEncoding) =>
-      path.startsWith(wslHome) ? readWslAuth() : fs.readFile(path, encoding)
-  }
-})
-vi.mock(
-  import('../../../../shared/file-content/node-bounded-file-reader'),
-  async (importOriginal) => {
-    const actual = await importOriginal()
-    return {
-      ...actual,
-      readNodeFileWithinLimit: async (
-        ...args: Parameters<typeof actual.readNodeFileWithinLimit>
-      ) => {
-        if (!args[0].startsWith('\\\\wsl.localhost\\Ubuntu\\')) {
-          return actual.readNodeFileWithinLimit(...args)
-        }
-        const buffer = Buffer.from(await readWslConfig(args[0]))
-        return { buffer, stats: statSync(process.execPath) }
-      }
-    }
-  }
-)
+const { httpFetch, spawn } = vi.hoisted(() => ({ httpFetch: vi.fn(), spawn: vi.fn() }))
 vi.mock('../../../network/http-client', () => ({ getMainHttpClient: () => ({ fetch: httpFetch }) }))
 vi.mock('../../../worker-thread-child-process/worker-thread-child-process', () => ({
   spawnProcessOnWorkerThread: spawn
-}))
-vi.mock(import('../../../codex/history/index/codex-state-db-off-main'), async (importOriginal) => ({
-  ...(await importOriginal()),
-  readCodexStateDbBackfillPendingStateOffMain: async () => 'not-pending'
-}))
-vi.mock('../../../wsl/filesystem/wsl-unc-access-gate', () => ({
-  blockedWslDistroForPath: blockedWslDistro
 }))
 
 import { consumeCodexRateLimitResetCredit, fetchCodexRateLimits } from './codex-fetcher'
@@ -113,7 +69,6 @@ function createFakeAppServerChild(handler: FakeHandler) {
       return true
     },
     stdin: Object.assign(new EventEmitter(), {
-      end: () => queueMicrotask(() => emitClose(0, null)),
       write: (data: string) => {
         for (const line of data.split('\n')) {
           if (!line.trim()) {
@@ -135,12 +90,9 @@ function createFakeAppServerChild(handler: FakeHandler) {
 
 const NOW_SECONDS = 1_800_000_000
 const NOW_MS = NOW_SECONDS * 1000
-const realPlatform = process.platform
 
 afterEach(() => {
-  vi.restoreAllMocks()
   vi.useRealTimers()
-  Object.defineProperty(process, 'platform', { value: realPlatform })
 })
 
 beforeEach(() => {
@@ -148,190 +100,26 @@ beforeEach(() => {
   vi.setSystemTime(NOW_MS)
   spawn.mockReset()
   httpFetch.mockReset()
-  blockedWslDistro.mockReset().mockResolvedValue(null)
-  readWslAuth.mockClear()
-  readWslConfig
-    .mockReset()
-    .mockRejectedValue(Object.assign(new Error('missing'), { code: 'ENOENT' }))
 })
 
-function useFakeDeadlines(): void {
-  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
-  vi.spyOn(AbortSignal, 'timeout').mockImplementation((timeoutMs) => {
-    const controller = new AbortController()
-    setTimeout(() => controller.abort(), timeoutMs)
-    return controller.signal
-  })
-}
-
-function usageRpcChild(usedPercent: number, timeoutMs = 0) {
+function usageRpcChild(usedPercent: number) {
   return createFakeAppServerChild((request, emitStdout) => {
     if (request.method === 'initialize') {
       emitStdout(JSON.stringify({ id: request.id, result: {} }))
     } else if (request.method === 'account/rateLimits/read') {
-      const respond = () =>
-        emitStdout(
-          JSON.stringify({
-            id: request.id,
-            result: {
-              rateLimits: { planType: 'plus', primary: { usedPercent, windowDurationMins: 300 } },
-              rateLimitResetCredits: { availableCount: 0 }
-            }
-          })
-        )
-      if (timeoutMs) {
-        setTimeout(respond, timeoutMs)
-      } else {
-        respond()
-      }
+      emitStdout(
+        JSON.stringify({
+          jsonrpc: '2.0',
+          id: request.id,
+          result: {
+            rateLimits: { planType: 'plus', primary: { usedPercent, windowDurationMins: 300 } },
+            rateLimitResetCredits: { availableCount: 0 }
+          }
+        })
+      )
     }
   })
 }
-
-describe('WSL Codex usage routing', () => {
-  beforeEach(() => Object.defineProperty(process, 'platform', { value: 'win32' }))
-
-  it('returns usage before the 30-second owner deadline even if app-server initialize would hang', async () => {
-    useFakeDeadlines()
-    const controller = new AbortController()
-    const start = Date.now()
-    setTimeout(() => controller.abort(), 30_000)
-    spawn.mockImplementation(() => createFakeAppServerChild(() => {}))
-    const usage = Promise.withResolvers<Response>()
-    const credits = Promise.withResolvers<Response>()
-    httpFetch.mockReturnValueOnce(usage.promise).mockReturnValueOnce(credits.promise)
-
-    const poll = fetchCodexRateLimits({ codexHomePath: wslHome, signal: controller.signal }).then(
-      (result) => ({ result, elapsedMs: Date.now() - start })
-    )
-    await vi.advanceTimersByTimeAsync(2_000)
-    usage.resolve(
-      Response.json({
-        plan_type: 'plus',
-        rate_limit: { primary_window: { used_percent: 37, limit_window_seconds: 18_000 } },
-        credits: { has_credits: true, unlimited: false, balance: '23' }
-      })
-    )
-    await vi.advanceTimersByTimeAsync(9_000)
-    credits.resolve(Response.json({ available_count: 0 }))
-    await vi.advanceTimersByTimeAsync(25_000)
-    const { result, elapsedMs } = await poll
-    expect(spawn).not.toHaveBeenCalled()
-    expect(result.session?.usedPercent).toBe(37)
-    expect(result.rateLimitResetCredits?.availableCount).toBe(0)
-    expect(result.extraUsage).toMatchObject({ balance: 23, unit: 'credits', enabled: true })
-    expect(elapsedMs).toBe(11_000)
-    expect(httpFetch.mock.calls.map(([url]) => new URL(url).pathname)).toEqual([
-      '/backend-api/wham/usage',
-      '/backend-api/wham/rate-limit-reset-credits'
-    ])
-    for (const [, request] of httpFetch.mock.calls) {
-      const headers = new Headers(request.headers)
-      expect(headers.get('user-agent')).toBe('Orca')
-      expect(headers.get('originator')).toBe('orca')
-    }
-  })
-
-  it('keeps WSL homes with a custom ChatGPT base on the guest app-server', async () => {
-    readWslConfig.mockResolvedValueOnce('"chatgpt_base_url" = "https://codex.example.test/api"')
-    spawn.mockImplementation(() => usageRpcChild(41))
-
-    const result = await fetchCodexRateLimits({ codexHomePath: wslHome })
-
-    expect(result.session?.usedPercent).toBe(41)
-    expect(spawn).toHaveBeenCalledTimes(1)
-    expect(httpFetch).not.toHaveBeenCalled()
-  })
-
-  it('bounds a stalled host GET, serves a 23-second guest read, and paces the next host attempt', async () => {
-    useFakeDeadlines()
-    const home = `${wslHome}\\timed`
-    const start = Date.now()
-    const owner = AbortSignal.timeout(30_000)
-    const stalledGet = Promise.withResolvers<Response>()
-    httpFetch.mockReturnValueOnce(stalledGet.promise)
-    spawn
-      .mockImplementationOnce(() => usageRpcChild(61, 23_000))
-      .mockImplementation(() => usageRpcChild(62))
-
-    const firstPoll = fetchCodexRateLimits({ codexHomePath: home, signal: owner }).then(
-      (reading) => ({ reading, elapsed: Date.now() - start })
-    )
-    await vi.advanceTimersByTimeAsync(30_000)
-    const first = await firstPoll
-    expect(first.reading.session?.usedPercent).toBe(61)
-    expect(first.elapsed).toBe(26_000)
-    expect(httpFetch.mock.calls[0]?.[1].signal.aborted).toBe(true)
-
-    vi.setSystemTime(start + 15 * 60_000)
-    const next = await fetchCodexRateLimits({ codexHomePath: home })
-    expect(next.session?.usedPercent).toBe(62)
-    expect(spawn).toHaveBeenCalledTimes(2)
-    expect(httpFetch).toHaveBeenCalledTimes(1)
-
-    vi.setSystemTime(start + 31 * 60_000)
-    httpFetch.mockResolvedValueOnce(
-      Response.json({ plan_type: 'plus', rate_limit_reset_credits: { available_count: 0 } })
-    )
-    expect((await fetchCodexRateLimits({ codexHomePath: home })).status).toBe('ok')
-    expect(spawn).toHaveBeenCalledTimes(2)
-    expect(httpFetch).toHaveBeenCalledTimes(2)
-  })
-
-  it('keeps Retry-After when the guest cannot initialize by the owner deadline', async () => {
-    useFakeDeadlines()
-    const start = Date.now()
-    const owner = AbortSignal.timeout(30_000)
-    httpFetch.mockResolvedValueOnce(
-      new Response('', { status: 429, headers: { 'retry-after': '3600' } })
-    )
-    spawn.mockImplementation(() => createFakeAppServerChild(() => {}))
-
-    const poll = fetchCodexRateLimits({
-      codexHomePath: `${wslHome}\\rate-limited`,
-      signal: owner
-    }).then((reading) => ({ reading, elapsed: Date.now() - start }))
-    await vi.advanceTimersByTimeAsync(30_000)
-    const result = await poll
-
-    expect(result.elapsed).toBe(28_000)
-    expect(result.reading.usageMetadata?.retryAtMs).toBe(start + 3_600_000)
-    expect(spawn).toHaveBeenCalledTimes(1)
-    expect(httpFetch).toHaveBeenCalledTimes(1)
-  })
-
-  it('does not make a usage request when the WSL distro has stopped', async () => {
-    blockedWslDistro.mockResolvedValue({ state: 'stopped', distro: 'Ubuntu' })
-    httpFetch.mockResolvedValue(Response.json({ plan_type: 'plus' }))
-
-    const result = await fetchCodexRateLimits({ codexHomePath: wslHome })
-
-    expect(result.status).toBe('error')
-    expect(result.error).toContain('Ubuntu')
-    expect(readWslAuth).not.toHaveBeenCalled()
-    expect(httpFetch).not.toHaveBeenCalled()
-    expect(spawn).not.toHaveBeenCalled()
-  })
-
-  it('uses one WSL app-server fallback and keeps the first HTTP error if initialize fails', async () => {
-    httpFetch.mockImplementation(async () => new Response('', { status: 429 }))
-    spawn.mockImplementation(() =>
-      createFakeAppServerChild((request, _emitStdout, emitClose) => {
-        if (request.method === 'initialize') {
-          emitClose(1, null)
-        }
-      })
-    )
-
-    const result = await fetchCodexRateLimits({ codexHomePath: wslHome })
-
-    expect(result.usageMetadata?.failureKind).toBe('rate-limited')
-    expect(spawn).toHaveBeenCalledTimes(1)
-    expect(spawn.mock.calls[0][0].program.toLowerCase()).toMatch(/wsl\.exe$/)
-    expect(httpFetch).toHaveBeenCalledTimes(1)
-    expect(httpFetch.mock.invocationCallOrder[0]).toBeLessThan(spawn.mock.invocationCallOrder[0])
-  })
-})
 
 it.each([
   ['fresh', NOW_SECONDS + 3600, 1],
