@@ -170,10 +170,10 @@ describe('useNativeChatOlderHistoryAutoload', () => {
     })
     expect(loadEarlier).toHaveBeenCalledTimes(1)
 
-    // Toggling loadingEarlier re-observes so consecutive pages fill up to clientHeight + 1.
+    // Toggling loadingEarlier re-observes so consecutive pages fill up to clientHeight + NATIVE_CHAT_FOLLOW_REARM_PX.
     rerender({ loadingEarlier: true })
     expect(observers[0]?.disconnected).toBe(true)
-    Object.defineProperty(root, 'scrollHeight', { configurable: true, value: 601 })
+    Object.defineProperty(root, 'scrollHeight', { configurable: true, value: 604 })
     rerender({ loadingEarlier: false })
     expect(observers).toHaveLength(2)
 
@@ -182,9 +182,9 @@ describe('useNativeChatOlderHistoryAutoload', () => {
     })
     expect(loadEarlier).toHaveBeenCalledTimes(2)
 
-    // Once content overflows (> clientHeight + 1), further intersections must not load.
+    // Once content overflows (> clientHeight + NATIVE_CHAT_FOLLOW_REARM_PX), further intersections must not load.
     rerender({ loadingEarlier: true })
-    Object.defineProperty(root, 'scrollHeight', { configurable: true, value: 602 })
+    Object.defineProperty(root, 'scrollHeight', { configurable: true, value: 605 })
     rerender({ loadingEarlier: false })
     expect(observers).toHaveLength(3)
 

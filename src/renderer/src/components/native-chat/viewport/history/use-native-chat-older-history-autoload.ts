@@ -1,6 +1,7 @@
 // Reobserve the prefetch sentinel after each page/reset to keep loading until prepends move it out; the virtualizer preserves position.
 
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { NATIVE_CHAT_FOLLOW_REARM_PX } from '../scroll/native-chat-autoscroll'
 import type { NativeChatOlderPageResult } from './native-chat-pagination'
 
 export const NATIVE_CHAT_OLDER_HISTORY_PREFETCH_PX = 600
@@ -81,9 +82,14 @@ export function useNativeChatOlderHistoryAutoload({
   }
   // Lane callbacks change identity with their state; the observer must not.
   const loadPageFromObserver = useEffectEvent((root: HTMLElement) => {
+    // Fill past the follow-end rearm threshold so even touch users can scroll into browsing mode.
     if (
       !shouldObserve ||
-      (!autoLoad && !(root.clientHeight > 0 && root.scrollHeight <= root.clientHeight + 1))
+      (!autoLoad &&
+        !(
+          root.clientHeight > 0 &&
+          root.scrollHeight <= root.clientHeight + NATIVE_CHAT_FOLLOW_REARM_PX
+        ))
     ) {
       return
     }
