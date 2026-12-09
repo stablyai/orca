@@ -35,7 +35,7 @@ import {
   RELAY_REGIONS,
   type RelayRegion
 } from '@orca-cloud/relay-contract/relay-regions'
-import { EDGE_CELL_ID } from '../edge-relay.js'
+import { EDGE_CELL_ID, type EdgeDrainCellRule } from '../edge-relay.js'
 import { RELAY_PROTOCOL_LIMITS } from '@orca-cloud/relay-contract/protocol-limits'
 import type {
   RegionCorrectionRequest,
@@ -6206,8 +6206,30 @@ export class RelayAssignmentStore {
         [identity.userId, identity.relayHostId]
       )
     )[0]
-    if (preference) { return relayRegion(preference, 'preferred_region') }
-    return await this.cellRegion(this.database, cellId)
+    if (preference) { return dormantRegionOf(relayRegion(preference, 'preferred_region'), undefined) }
+    return dormantRegionOf(undefined, await this.cellRegion(this.database, cellId))
+  }
+
+  // ORCA_RELAY_EDGE_REGIONLESS_DRAIN_COHORT (EdgeCohortJudgement 'drain'), judged on values the
+  // edge's own reads already hold. A cell is draining only when it is isolated for a roll right now
+  // (rollIsolationIsCurrent, the drain-return lane's rule) or its own seat feed says it is draining
+  // (mayLeaveDrainingCell's rule). migration-only without a current stamp (evacuation, Asia
+  // rollback, failed wave, a new cell) and existing-only cells keep their hosts pinned, so they are
+  // not draining here. The region is a dormant edge move's (dormantRegionOf).
+  edgeDrainCellRule(): EdgeDrainCellRule {
+    return {
+      draining: ({ cellId, admissionState, rollIsolatedAt }) => {
+        const now = this.now()
+        if (
+          isCellAdmissionState(admissionState) &&
+          rollIsolationIsCurrent({ state: admissionState, rollIsolatedAt }, now)
+        ) {
+          return true
+        }
+        return this.cellDraining?.(cellId, now) === true
+      },
+      region: dormantRegionOf
+    }
   }
 
   // One page of a cell's dormant candidates, in primary key order after `after`. Coarse on
@@ -9344,6 +9366,15 @@ export class RelayAssignmentStore {
 // One predicate for "isolated for a roll in progress", shared by re-placement and
 // the reconnect classification so the drain-return lane admits the hosts the
 // re-placement rule would move.
+// The region a host that names none is judged and recorded for on the edge: its last asked-for
+// region, else its cell's (dormantHostRegion; EdgeCohortJudgement 'drain').
+export function dormantRegionOf(
+  preferredRegion: RelayRegion | undefined,
+  cellRegion: RelayRegion | undefined
+): RelayRegion {
+  return preferredRegion ?? cellRegion ?? RELAY_DEFAULT_REGION
+}
+
 function rollIsolationIsCurrent(admission: PinnedCellAdmission | undefined, now: number): boolean {
   return (
     admission?.state === ROLL_ISOLATED_ADMISSION &&

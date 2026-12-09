@@ -183,6 +183,11 @@ const EnvSchema = z.object({
   // '1': the sticky check of a host on the edge asks the edge itself (EdgeAssignments
   // verifyStickyOnEdge, #48050). '0' (default): exactly the earlier Postgres comparison.
   ORCA_RELAY_EDGE_STICKY_VERIFY: z.enum(['0', '1']).default('0'),
+  // '1': a regionless ask of a host whose row is on a draining, roll-isolated or retiring cell is
+  // judged by the host's recorded region (AssignmentStore.dormantHostRegion), so with cohortRegion
+  // 'host' it may move onto the edge instead of being re-placed on a GCE cell. '0' (default): such
+  // an ask is judged 'none' exactly as before.
+  ORCA_RELAY_EDGE_REGIONLESS_DRAIN_COHORT: z.enum(['0', '1']).default('0'),
   ORCA_RELAY_EDGE_EXPORT_SKIP_AFTER_MS: z.preprocess(
     (value) => (value === '' ? undefined : value),
     z.coerce.number().int().min(0).optional()
@@ -524,6 +529,7 @@ function parseEdgeConfig(
     ...(parsed.ORCA_RELAY_EDGE_EXPORT_SKIP_AFTER_MS === undefined
       ? {}
       : { exportSkipAfterMs: parsed.ORCA_RELAY_EDGE_EXPORT_SKIP_AFTER_MS }),
-    ...(parsed.ORCA_RELAY_EDGE_STICKY_VERIFY === '1' ? { stickyVerify: true } : {})
+    ...(parsed.ORCA_RELAY_EDGE_STICKY_VERIFY === '1' ? { stickyVerify: true } : {}),
+    ...(parsed.ORCA_RELAY_EDGE_REGIONLESS_DRAIN_COHORT === '1' ? { regionlessDrainCohort: true } : {})
   }
 }
