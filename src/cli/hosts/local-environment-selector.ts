@@ -1,7 +1,7 @@
 import { normalizeTypedName } from '../../shared/text/typed-name-normalization'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { formatPairedEnvironmentSelector } from '../arguments/shell-command-quote'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 
 /** `--environment local`: the caller's own Orca, even over an ambient ORCA_ENVIRONMENT or pairing code. */
 export const LOCAL_ENVIRONMENT = 'local'
@@ -66,7 +66,7 @@ export function assertLocalCwdWorktreeSelector(selector: string, client: Runtime
     {
       nextSteps: [
         environment
-          ? `List that environment's workspaces: \`orca worktree ps ${formatPairedEnvironmentSelector(environment)} --json\`, then copy a row's address.`
+          ? `List that environment's workspaces: \`orca worktree ps --environment ${quoteCliCommandArgument(environment)} --json\`, then copy a row's address.`
           : 'Save this connection with `orca environment add --name <name> --pairing-code <code>`, then list its workspaces with `orca worktree ps --environment <name> --json`.',
         `For this machine's own workspace, rerun with --environment local.`
       ]

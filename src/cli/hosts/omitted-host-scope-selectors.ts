@@ -4,7 +4,7 @@ import {
   type ParsedExecutionHost
 } from '../../shared/execution-host/execution-host'
 import type { RuntimeListingHostScope } from '../../shared/execution-host/runtime-listing-host-scope'
-import { formatPairedEnvironmentSelector } from '../arguments/shell-command-quote'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { findEnvironmentByName } from './host-selector-alternatives'
 
 export type OmittedHostScopeSelector = {
@@ -57,7 +57,7 @@ function resolveSelector(
 ): string | null {
   if (host?.kind === 'runtime') {
     const environment = findEnvironmentByName(environments, host.environmentId)
-    return environment ? formatPairedEnvironmentSelector(environment.name) : null
+    return environment ? `--environment ${quoteCliCommandArgument(environment.name)}` : null
   }
   // Listings take no --host flag; local and SSH hosts are reached through the answering runtime.
   return null

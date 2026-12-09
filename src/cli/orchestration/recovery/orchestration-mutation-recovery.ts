@@ -219,9 +219,7 @@ export function renderCommand(
   platform: NodeJS.Platform = process.platform,
   env: NodeJS.ProcessEnv = process.env
 ): string {
-  // A cmd user with a global SHELL keeps cmd hints, so PROMPT wins over SHELL here.
-  const shell =
-    platform === 'win32' ? resolveWindowsCliShell(env, { promptMeansCmd: true }) : 'posix'
+  const shell = platform === 'win32' ? resolveWindowsCliShell(env) : 'posix'
   if (shell === 'powershell') {
     return renderPowerShellCommand(command)
   }
