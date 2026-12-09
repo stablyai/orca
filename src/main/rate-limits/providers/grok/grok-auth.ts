@@ -17,6 +17,8 @@ export type GrokAuthSession = {
   teamId: string | null
   expiresAtMs: number | null
   oidcClientId: string | null
+  /** Grok Build 2.0's selected Cursor team; Grok sends it as x-cursor-team-id. */
+  cursorTeamId: number | null
 }
 
 type GrokAuthEntry = {
@@ -26,6 +28,7 @@ type GrokAuthEntry = {
   team_id?: string
   expires_at?: string
   oidc_client_id?: string
+  selected_cursor_team_id?: unknown
 }
 
 type TokenizedGrokAuthEntry = GrokAuthEntry & { key: string }
@@ -67,6 +70,10 @@ const PREFERRED_GROK_AUTH_ISSUER = 'https://auth.x.ai'
 // Grok Build 2.0's Cursor-issued sign-in; xAI billing rejects its token with 401 (#54210).
 const CURSOR_GROK_AUTH_KEY = 'cursor::session'
 
+function positiveInteger(value: unknown): number | null {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null
+}
+
 function sessionFromAuthEntry(authEntry: TokenizedGrokAuthEntry): GrokAuthSession {
   return {
     accessToken: authEntry.key,
@@ -74,7 +81,8 @@ function sessionFromAuthEntry(authEntry: TokenizedGrokAuthEntry): GrokAuthSessio
     email: typeof authEntry.email === 'string' ? authEntry.email : null,
     teamId: typeof authEntry.team_id === 'string' ? authEntry.team_id : null,
     expiresAtMs: parseExpiresAtMs(authEntry.expires_at),
-    oidcClientId: typeof authEntry.oidc_client_id === 'string' ? authEntry.oidc_client_id : null
+    oidcClientId: typeof authEntry.oidc_client_id === 'string' ? authEntry.oidc_client_id : null,
+    cursorTeamId: positiveInteger(authEntry.selected_cursor_team_id)
   }
 }
 
@@ -95,6 +103,7 @@ export function readGrokAuthSession(): GrokAuthReadResult {
     let preferredKeySeen = false
     let expiredPreferred: GrokAuthSession | null = null
     let fallback: GrokAuthSession | null = null
+    let freshFallback: GrokAuthSession | null = null
     let cursorSession: GrokAuthSession | null = null
     for (const [key, entry] of Object.entries(parsed as Record<string, unknown>)) {
       const isPreferred = isPreferredGrokAuthKey(key)
@@ -115,16 +124,19 @@ export function readGrokAuthSession(): GrokAuthReadResult {
         expiredPreferred ??= session
         continue
       }
-      if (!fallback) {
-        fallback = session
+      fallback ??= session
+      if (isGrokAccessTokenFresh(session)) {
+        freshFallback ??= session
       }
     }
+    // Grok 2.0 never refreshes other rows while its Cursor session is active (#54210).
+    const cursorActive = cursorSession !== null && isGrokAccessTokenFresh(cursorSession)
     // Alternate issuers are fallback only when no default entry exists.
-    const selectedSession = expiredPreferred ?? (preferredKeySeen ? null : fallback)
+    const alternate = preferredKeySeen ? null : cursorActive ? freshFallback : fallback
+    const selectedSession = (cursorActive ? null : expiredPreferred) ?? alternate
     if (selectedSession) {
       return { status: 'ok', session: selectedSession }
     }
-    // Cursor is the last resort so an expired xAI entry keeps its 'run grok' guidance.
     if (cursorSession) {
       return { status: 'ok', session: cursorSession, cursorIssued: true }
     }

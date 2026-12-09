@@ -16,7 +16,8 @@ import {
   type CursorCurrentPeriodUsage,
   mapCursorLegacyRequestQuota,
   mapCursorUsageSummary,
-  parseCursorUsageSummary
+  parseCursorUsageSummary,
+  SUB_MONTHLY_PERIOD_MINUTES
 } from './cursor-usage-mapping'
 import { CURSOR_ON_DEMAND_BUCKET_NAME } from '../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
@@ -26,8 +27,6 @@ const USAGE_SUMMARY_URL = `${DASHBOARD_ORIGIN}/api/usage-summary`
 const CURRENT_PERIOD_USAGE_URL = `${DASHBOARD_ORIGIN}/api/dashboard/get-current-period-usage`
 const LEGACY_USAGE_URL = `${DASHBOARD_ORIGIN}/api/usage`
 const API_TIMEOUT_MS = 10_000
-// Shorter than any monthly billing cycle (28-31 days), e.g. a weekly Premium seat.
-const SUB_MONTHLY_PERIOD_MINUTES = 27 * 24 * 60
 
 const SIGNED_OUT_MESSAGE =
   'No Cursor sign-in on this computer — sign in with Cursor IDE or `cursor-agent login`'

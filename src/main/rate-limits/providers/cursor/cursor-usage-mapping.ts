@@ -11,6 +11,8 @@ import type {
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 const MONTHLY_WINDOW_MINUTES = 43_200
+// Shorter than any monthly billing cycle (28-31 days), e.g. a weekly Premium seat.
+export const SUB_MONTHLY_PERIOD_MINUTES = 27 * 24 * 60
 
 const cursorPoolSchema = lazyZodSchema(() =>
   z
@@ -70,7 +72,7 @@ export type CursorUsageMapping = {
   isUnlimited: boolean
 }
 
-function finiteNumber(value: unknown): number | null {
+export function finiteNumber(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value)) {
     return value
   }
