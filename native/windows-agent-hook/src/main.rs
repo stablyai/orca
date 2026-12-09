@@ -64,8 +64,14 @@ fn agent(name: &str) -> Option<Agent> {
         "claude" => Some(Agent {
             source: "claude",
             // Background sessions inherit pane env (#9236); Grok/Devin replay Claude hooks.
+            // CodeBuddy also marks background sessions by kind or job directory.
             // Exit before draining: callers may hold stdin open indefinitely (#24907).
-            exit_vars: &["CLAUDE_JOB_DIR", "GROK_HOOK_EVENT", "DEVIN_PROJECT_DIR"],
+            exit_vars: &[
+                "CLAUDE_JOB_DIR",
+                "CODEBUDDY_JOB_DIR",
+                "GROK_HOOK_EVENT",
+                "DEVIN_PROJECT_DIR",
+            ],
             reply: CLAUDE_REPLY,
             stdin_limits: None,
             event_var: None,
@@ -122,8 +128,7 @@ fn run(agent: &Agent) {
     if port.is_empty() || token.is_empty() || var("ORCA_PANE_KEY").is_empty() {
         return;
     }
-    let is_set = |name: &&str| !var(name).is_empty();
-    if agent.exit_vars.iter().any(is_set) {
+    if is_background_job(agent, var) {
         return;
     }
     let payload = match agent.stdin_limits {
@@ -152,7 +157,23 @@ fn run(agent: &Agent) {
     }
     // Lets the host tell this agent's exit, or a process that reused its PID, from a live owner.
     let identity = agent_process::capture(&agent.images);
-    post(agent.source, &port, &token, &form, &payload, identity.as_deref());
+    post(
+        agent.source,
+        &port,
+        &token,
+        &form,
+        &payload,
+        identity.as_deref(),
+    );
+}
+
+fn is_background_job(agent: &Agent, env_value: impl Fn(&str) -> String) -> bool {
+    agent
+        .exit_vars
+        .iter()
+        .any(|name| !env_value(name).is_empty())
+        || (agent.source == "claude"
+            && env_value("CODEBUDDY_SESSION_KIND").eq_ignore_ascii_case("bg"))
 }
 
 fn var(name: &str) -> String {
@@ -272,7 +293,37 @@ fn append_form_field(body: &mut Vec<u8>, name: &str, value: &[u8]) {
 
 #[cfg(test)]
 mod tests {
-    use super::{append_form_field, REQUEST_BYTE_LIMIT};
+    use super::{agent, append_form_field, is_background_job, REQUEST_BYTE_LIMIT};
+
+    #[test]
+    fn claude_skips_codebuddy_background_sessions_by_kind() {
+        let claude = agent("claude").unwrap();
+
+        assert!(is_background_job(&claude, |name| match name {
+            "CODEBUDDY_SESSION_KIND" => "BG".to_string(),
+            _ => String::new(),
+        }));
+    }
+
+    #[test]
+    fn claude_skips_codebuddy_background_sessions_by_job_directory() {
+        let claude = agent("claude").unwrap();
+
+        assert!(is_background_job(&claude, |name| match name {
+            "CODEBUDDY_JOB_DIR" => "C:\\Users\\user\\.codebuddy\\jobs\\123".to_string(),
+            _ => String::new(),
+        }));
+    }
+
+    #[test]
+    fn claude_keeps_reporting_for_interactive_codebuddy_sessions() {
+        let claude = agent("claude").unwrap();
+
+        assert!(!is_background_job(&claude, |name| match name {
+            "CODEBUDDY_SESSION_KIND" => "interactive".to_string(),
+            _ => String::new(),
+        }));
+    }
 
     #[test]
     fn encodes_spaces_as_plus_and_percent_encodes_plus() {
