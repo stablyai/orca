@@ -8,10 +8,12 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 
 export function CopyTextButton({
   text,
-  label
+  label,
+  onCopied
 }: {
   text: string
   label: string
+  onCopied?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const { canCopy, copyText, status } = useClipboardTextCopyFeedback(text)
@@ -33,7 +35,13 @@ export function CopyTextButton({
           size="icon-xs"
           aria-label={accessibleLabel}
           disabled={!canCopy}
-          onClick={() => void copyText()}
+          onClick={() => {
+            void copyText().then((copied) => {
+              if (copied) {
+                onCopied?.()
+              }
+            })
+          }}
           className={cn(
             'text-muted-foreground',
             status === 'copied' && 'text-status-success',

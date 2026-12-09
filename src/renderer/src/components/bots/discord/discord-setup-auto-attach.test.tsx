@@ -1,0 +1,433 @@
+// @vitest-environment happy-dom
+
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { publishBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
+import {
+  clearPendingDiscordInstall,
+  readDiscordAwait,
+  readPendingDiscordInstall,
+  refreshBotDiscord,
+  stopAwaitingDiscord
+} from '@/lib/bot-discord-state'
+import { useAppStore } from '@/store'
+import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import { BotSchema, type Bot, type BotDiscordServer } from '../../../../../shared/bot-types'
+import type {
+  ConnectorDiscordGuild,
+  ConnectorDiscordState
+} from '../../../../../shared/connector-bot-discord-contract'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
+import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { DiscordSetupMount, useOwnedDiscordSetup } from './DiscordSetupMount'
+
+const CALLBACK_URL = 'https://connector.example/discord/connect/callback'
+const INVITE_URL = `https://discord.com/oauth2/authorize?client_id=99001&permissions=2048&scope=bot&redirect_uri=${encodeURIComponent(CALLBACK_URL)}&state=tok_test`
+const USER_ID = '310000000000000001'
+const GUILD_LEGACY = '410000000000000001'
+const GUILD_HARBOR = '410000000000000002'
+const GUILD_PINE = '410000000000000003'
+const GUILD_RIVER = '410000000000000004'
+
+function makeBot(id: string, name: string, overrides: Partial<Bot> = {}): Bot {
+  return {
+    ...BotSchema.parse({
+      id,
+      name,
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      folder: id,
+      folderWorkspaceId: `fw-${id}`,
+      agent: 'claude',
+      avatar: null,
+      paused: false,
+      notifications: { needsPermission: true, taskComplete: false, couldNotFinish: true },
+      members: [],
+      slack: null,
+      linear: null,
+      github: null,
+      createdAt: 1_700_000_000_000,
+      updatedAt: 1_700_000_000_000
+    }),
+    ...overrides
+  }
+}
+
+function makeGuild(guildId: string, name: string, connectedAt = 100): ConnectorDiscordGuild {
+  return {
+    guildId,
+    name,
+    installed: true,
+    joined: true,
+    defaultBotId: null,
+    connectedAt
+  }
+}
+
+function setupRuntime(initialGuilds: ConnectorDiscordGuild[], bots: Bot[]) {
+  let guilds = [...initialGuilds]
+  const copied: string[] = []
+  const updated: { botId: string; discordServers: BotDiscordServer[] }[] = []
+  let joinCalls = 0
+  let stateCalls = 0
+  let installCalls = 0
+  const botMap = new Map(bots.map((entry) => [entry.id, entry]))
+
+  const discordState = (): ConnectorDiscordState => ({
+    allowed: true,
+    canInstall: true,
+    accounts: [{ userId: USER_ID, username: 'rpatel', displayName: 'Rina Patel' }],
+    defaultBotId: null,
+    guilds
+  })
+
+  Reflect.set(window, 'api', {
+    ui: {
+      writeClipboardText: vi.fn(async (text: string) => {
+        copied.push(text)
+      })
+    },
+    shell: { openUrl: vi.fn(async () => {}) },
+    runtime: {
+      call: vi.fn(
+        async ({ method, params }: { method: string; params?: Record<string, unknown> }) => {
+          if (method === 'bots.list') {
+            return { ok: true, result: { bots: [...botMap.values()] } }
+          }
+          if (method === 'bots.discord.state') {
+            stateCalls += 1
+            return { ok: true, result: { ok: true, value: discordState() } }
+          }
+          if (method === 'bots.discord.guilds') {
+            return {
+              ok: true,
+              result: {
+                ok: true,
+                value: {
+                  guilds: guilds.map((g) => ({
+                    guildId: g.guildId,
+                    name: g.name,
+                    joined: g.joined
+                  }))
+                }
+              }
+            }
+          }
+          if (method === 'bots.discord.install') {
+            installCalls += 1
+            return {
+              ok: true,
+              result: {
+                ok: true,
+                value: { authorizeUrl: INVITE_URL, expiresAt: Date.now() + 600_000 }
+              }
+            }
+          }
+          if (method === 'bots.discord.join') {
+            joinCalls += 1
+            return { ok: true, result: { ok: true, value: { guild: guilds[0] } } }
+          }
+          if (method === 'bots.github.state') {
+            return { ok: true, result: { ok: false, error: 'github_off' } }
+          }
+          if (method === 'bots.update') {
+            const botId = String(params?.botId)
+            const rawUpdates = params?.updates
+            const rawServers =
+              typeof rawUpdates === 'object' &&
+              rawUpdates !== null &&
+              'discordServers' in rawUpdates &&
+              Array.isArray(rawUpdates.discordServers)
+                ? rawUpdates.discordServers
+                : []
+            const discordServers: BotDiscordServer[] = rawServers.flatMap((entry) =>
+              typeof entry === 'object' &&
+              entry !== null &&
+              'guildId' in entry &&
+              'guildName' in entry &&
+              typeof entry.guildId === 'string' &&
+              typeof entry.guildName === 'string'
+                ? [{ guildId: entry.guildId, guildName: entry.guildName }]
+                : []
+            )
+            const current = botMap.get(botId) ?? bots[0]!
+            const next = { ...current, discordServers }
+            botMap.set(botId, next)
+            updated.push({ botId, discordServers })
+            return { ok: true, result: { bot: next } }
+          }
+          return { ok: false, error: { code: 'runtime_error', message: method } }
+        }
+      )
+    }
+  })
+
+  return {
+    setGuilds: (next: ConnectorDiscordGuild[]) => {
+      guilds = next
+    },
+    copied,
+    updated,
+    getJoinCalls: () => joinCalls,
+    getStateCalls: () => stateCalls,
+    getInstallCalls: () => installCalls
+  }
+}
+
+function SettingsHost({ bots }: { bots: Bot[] }) {
+  const activeView = useAppStore((state) => state.activeView)
+  return (
+    <ConfirmationDialogProvider>
+      <TooltipProvider>
+        {activeView === 'settings' && (
+          <div>
+            {bots.map((bot) => (
+              <OpenDiscordButton key={bot.id} bot={bot} />
+            ))}
+          </div>
+        )}
+        <DiscordSetupMount />
+      </TooltipProvider>
+    </ConfirmationDialogProvider>
+  )
+}
+
+function OpenDiscordButton({ bot }: { bot: Bot }) {
+  const open = useOwnedDiscordSetup(bot)
+  return (
+    <button type="button" onClick={() => open()}>
+      Open Discord for {bot.name}
+    </button>
+  )
+}
+
+async function flush(rounds = 6) {
+  for (let i = 0; i < rounds; i += 1) {
+    await act(async () => {
+      await Promise.resolve()
+      await vi.advanceTimersByTimeAsync(0)
+    })
+  }
+}
+
+let savedApi: unknown
+
+beforeAll(async () => {
+  await Promise.all([
+    import('./BotDiscordSetupDialog'),
+    import('@/lib/browser/workspace/workspace-browser-tab-open')
+  ])
+})
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-12-09T12:00:00Z'))
+  savedApi = window.api
+  useAppStore.setState(
+    {
+      ...useAppStore.getInitialState(),
+      activeView: 'settings',
+      settings: { ...getDefaultSettings('/home/fixture'), floatingTerminalEnabled: false }
+    },
+    true
+  )
+  setBotHostListing({
+    hosts: [{ hostId: LOCAL_EXECUTION_HOST_ID, state: 'live' }],
+    updateNeeded: []
+  })
+  stopAwaitingDiscord(LOCAL_EXECUTION_HOST_ID)
+  clearPendingDiscordInstall(LOCAL_EXECUTION_HOST_ID)
+})
+
+afterEach(() => {
+  cleanup()
+  stopAwaitingDiscord(LOCAL_EXECUTION_HOST_ID)
+  clearPendingDiscordInstall(LOCAL_EXECUTION_HOST_ID)
+  Reflect.set(window, 'api', savedApi)
+  useAppStore.setState(useAppStore.getInitialState(), true)
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+describe('Discord setup auto-attach paths', () => {
+  it('starts watching when the Step 2 invite URL is copied and auto-attaches on approval', async () => {
+    const cedar = makeBot('bot-cedar', 'Cedar')
+    publishBots([cedar], undefined, LOCAL_EXECUTION_HOST_ID)
+    const runtime = setupRuntime([], [cedar])
+    await refreshBotDiscord(LOCAL_EXECUTION_HOST_ID)
+
+    render(<SettingsHost bots={[cedar]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open Discord for Cedar' }))
+    await flush()
+
+    const copyBtn = screen.getByRole('button', { name: 'Copy invite link' })
+    expect(readDiscordAwait(LOCAL_EXECUTION_HOST_ID)).toBeNull()
+
+    fireEvent.click(copyBtn)
+    await flush()
+
+    expect(runtime.copied).toEqual([INVITE_URL])
+    expect(readDiscordAwait(LOCAL_EXECUTION_HOST_ID)).toBe('checking')
+
+    runtime.setGuilds([makeGuild(GUILD_HARBOR, 'Harbor Ops', 200)])
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_100)
+    })
+    await flush()
+
+    expect(runtime.updated).toEqual([
+      {
+        botId: cedar.id,
+        discordServers: [{ guildId: GUILD_HARBOR, guildName: 'Harbor Ops' }]
+      }
+    ])
+    expect(runtime.getJoinCalls()).toBe(0)
+    expect(readDiscordAwait(LOCAL_EXECUTION_HOST_ID)).toBeNull()
+    expect(screen.getByText('Cedar is in Discord')).toBeTruthy()
+  })
+
+  it('keeps the setup dialog and watch alive when opening the invite in Orca browser and attaches on callback', async () => {
+    const cedar = makeBot('bot-cedar', 'Cedar')
+    const workspaceId = folderWorkspaceKey(cedar.folderWorkspaceId)
+    publishBots([cedar], undefined, LOCAL_EXECUTION_HOST_ID)
+    useAppStore.setState({
+      activeView: 'settings',
+      folderWorkspaces: [
+        makeFolderWorkspace({
+          id: cedar.folderWorkspaceId,
+          folderPath: `/work/${cedar.folder}`,
+          executionHostId: LOCAL_EXECUTION_HOST_ID
+        })
+      ]
+    })
+    const runtime = setupRuntime([], [cedar])
+    await refreshBotDiscord(LOCAL_EXECUTION_HOST_ID)
+
+    render(<SettingsHost bots={[cedar]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open Discord for Cedar' }))
+    await flush()
+
+    expect(screen.getByRole('button', { name: 'Add to Discord' })).toBeTruthy()
+    const openInTrigger = screen.getByRole('button', { name: 'Open in…' })
+    fireEvent.pointerDown(openInTrigger)
+    fireEvent.click(openInTrigger)
+    await flush()
+
+    const orcaBrowserOption = screen.getByRole('menuitem', {
+      name: /Orca browser on this computer/
+    })
+    fireEvent.click(orcaBrowserOption)
+    await flush(12)
+
+    const afterOpen = useAppStore.getState()
+    expect(afterOpen.activeView).toBe('terminal')
+    expect(afterOpen.activeWorktreeId).toBe(workspaceId)
+    expect(screen.queryByRole('button', { name: 'Open Discord for Cedar' })).toBeNull()
+    expect(readDiscordAwait(LOCAL_EXECUTION_HOST_ID)).toBe('checking')
+    expect(screen.getByText('Adding Cedar to Discord')).toBeTruthy()
+    expect(runtime.getInstallCalls()).toBe(1)
+
+    const tab = afterOpen.browserTabsByWorktree[workspaceId]?.[0]
+    expect(tab).toBeDefined()
+    runtime.setGuilds([makeGuild(GUILD_PINE, 'Pinecone Studio', 300)])
+
+    await act(async () => {
+      const current = useAppStore.getState()
+      const pages = current.browserPagesByWorkspace[tab!.id] ?? []
+      useAppStore.setState({
+        browserPagesByWorkspace: {
+          ...current.browserPagesByWorkspace,
+          [tab!.id]: pages.map((page) => ({
+            ...page,
+            url: `${CALLBACK_URL}?guild_id=${GUILD_PINE}`
+          }))
+        }
+      })
+    })
+    await flush()
+
+    expect(runtime.updated).toEqual([
+      {
+        botId: cedar.id,
+        discordServers: [{ guildId: GUILD_PINE, guildName: 'Pinecone Studio' }]
+      }
+    ])
+    expect(runtime.getJoinCalls()).toBe(0)
+    expect(readDiscordAwait(LOCAL_EXECUTION_HOST_ID)).toBeNull()
+    expect(screen.getByText('Cedar is in Discord')).toBeTruthy()
+  })
+
+  it('auto-attaches on reopen for the bot that started the install, without attaching pre-existing guilds or another bot', async () => {
+    const cedar = makeBot('bot-cedar', 'Cedar')
+    const birch = makeBot('bot-birch', 'Birch')
+    publishBots([cedar, birch], undefined, LOCAL_EXECUTION_HOST_ID)
+    const legacy = makeGuild(GUILD_LEGACY, 'Legacy Guild', 100)
+    const runtime = setupRuntime([legacy], [cedar, birch])
+    await refreshBotDiscord(LOCAL_EXECUTION_HOST_ID)
+
+    render(<SettingsHost bots={[cedar, birch]} />)
+
+    // Cedar opens setup, copies invite (baseline = {Legacy Guild}), then closes dialog.
+    fireEvent.click(screen.getByRole('button', { name: 'Open Discord for Cedar' }))
+    await flush()
+    fireEvent.click(screen.getByRole('button', { name: 'Copy invite link' }))
+    await flush()
+    expect(readDiscordAwait(LOCAL_EXECUTION_HOST_ID)).toBe('checking')
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Close' })[0]!)
+    await flush()
+    expect(readDiscordAwait(LOCAL_EXECUTION_HOST_ID)).toBeNull()
+
+    // While dialog is closed, Discord approves a new guild on the account.
+    runtime.setGuilds([legacy, makeGuild(GUILD_RIVER, 'River Guild', 400)])
+
+    // Opening setup for a different bot (Birch) must NOT steal Cedar's newly installed guild.
+    fireEvent.click(screen.getByRole('button', { name: 'Open Discord for Birch' }))
+    await flush()
+    expect(runtime.updated).toEqual([])
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Close' })[0]!)
+    await flush()
+
+    // Reopening setup for Cedar attaches River Guild automatically and ignores Legacy Guild.
+    fireEvent.click(screen.getByRole('button', { name: 'Open Discord for Cedar' }))
+    await flush()
+
+    expect(runtime.updated).toEqual([
+      {
+        botId: cedar.id,
+        discordServers: [{ guildId: GUILD_RIVER, guildName: 'River Guild' }]
+      }
+    ])
+    expect(runtime.getJoinCalls()).toBe(0)
+    expect(screen.getByText('Cedar is in Discord')).toBeTruthy()
+    expect(readPendingDiscordInstall(LOCAL_EXECUTION_HOST_ID, cedar.id)).toBeNull()
+  })
+
+  it('expires pending reopen state past the invite grace window so old installs never auto-attach', async () => {
+    const cedar = makeBot('bot-cedar', 'Cedar')
+    publishBots([cedar], undefined, LOCAL_EXECUTION_HOST_ID)
+    const runtime = setupRuntime([], [cedar])
+    await refreshBotDiscord(LOCAL_EXECUTION_HOST_ID)
+
+    render(<SettingsHost bots={[cedar]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open Discord for Cedar' }))
+    await flush()
+    fireEvent.click(screen.getByRole('button', { name: 'Copy invite link' }))
+    await flush()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Close' })[0]!)
+    await flush()
+
+    // Advance past 10m invite TTL + 5m reopen grace.
+    vi.advanceTimersByTime(16 * 60_000)
+    runtime.setGuilds([makeGuild(GUILD_RIVER, 'River Guild', 500)])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open Discord for Cedar' }))
+    await flush()
+
+    expect(runtime.updated).toEqual([])
+    expect(readPendingDiscordInstall(LOCAL_EXECUTION_HOST_ID, cedar.id)).toBeNull()
+  })
+})
