@@ -109,18 +109,21 @@ export function MobileBotGroupChat() {
   )
   const keptGroup = kept?.groupsByKey[computerKey]?.find((group) => group.id === params.groupId)
   // Resolve the initial room before mounting the composer so a late kept-group load never switches rooms under a draft.
+  const cachedMainThread = keptGroup ? botGroupMainThreadId(keptGroup) : undefined
   const knownInitialThread =
     params.threadId !== undefined
       ? { room, threadId: params.threadId }
-      : keptGroup !== undefined
-        ? { room, threadId: botGroupMainThreadId(keptGroup) }
+      : keptGroup !== undefined && cachedMainThread === undefined
+        ? { room, threadId: undefined }
         : null
   const [resolvedInitial, setResolvedInitial] = useState<{
     room: string
     threadId: string | undefined
   } | null>(() => knownInitialThread)
-  if (pairedHostState === 'auth-failed' && resolvedInitial) {
-    setResolvedInitial(null)
+  if (pairedHostState === 'auth-failed') {
+    if (resolvedInitial) {
+      setResolvedInitial(null)
+    }
   } else if (resolvedInitial?.room !== room && knownInitialThread !== null) {
     setResolvedInitial(knownInitialThread)
   }
