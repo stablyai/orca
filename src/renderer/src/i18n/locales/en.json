@@ -9735,6 +9735,13 @@
           "environment": "Couldn’t start the naming agent",
           "emptyName": "The agent returned no usable name",
           "unknown": "The naming agent hit an error"
+        },
+        "SidebarGroupFilterSection": {
+          "allGroups": "All groups",
+          "ungrouped": "Ungrouped",
+          "selectedGroups_one": "{{count}} group",
+          "selectedGroups_other": "{{count}} groups",
+          "groups": "Groups"
         }
       },
       "shared": {
