@@ -1,3 +1,4 @@
+import { ensurePierreHighlightsLoaded } from '@/lib/syntax-highlighting/pierre-highlights-loader'
 import type {
   MarkdownPreviewWorkerRequest,
   MarkdownPreviewWorkerResult
@@ -18,6 +19,9 @@ self.onmessage = async (event: MessageEvent<MarkdownPreviewWorkerRequest>): Prom
         send({ id: request.id, type: 'loaded', document: engine.load(request.content) })
         break
       case 'blocks':
+        if (engine.hasCodeBlocks(request.indices)) {
+          await ensurePierreHighlightsLoaded().catch(() => {})
+        }
         send({ id: request.id, type: 'blocks', blocks: engine.blocks(request.indices) })
         break
       case 'search': {
