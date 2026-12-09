@@ -28,9 +28,8 @@ function phoneNamedProjectGroups(
   if (!readable) {
     return []
   }
-  return catalog?.projectGroups && catalog.projectGroups.length > 0
-    ? catalog.projectGroups
-    : state.hostProjectGroups
+  // An explicit empty list means no named groups; only fall back when the field is absent.
+  return catalog?.projectGroups ?? state.hostProjectGroups
 }
 
 export function phoneGroupChoices(
