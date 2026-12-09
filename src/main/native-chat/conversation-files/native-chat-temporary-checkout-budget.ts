@@ -75,7 +75,7 @@ export async function reclaimTemporaryCheckouts(
       ])
     ])
   ]
-  const dependents = await temporaryGitDependents(roots, checkouts)
+  const dependents = await temporaryGitDependents(roots, checkouts, undefined, options.signal)
   const archive = options.apply
     ? await openTemporaryCheckoutArchive(stateDirectory, key, options.runGit)
     : null
@@ -175,7 +175,8 @@ export async function reclaimTemporaryCheckouts(
       const currentDependents = await temporaryGitDependents(
         roots,
         parked.map((entry) => entry.original),
-        new Map(parked.map((entry) => [entry.original, entry.parked]))
+        new Map(parked.map((entry) => [entry.original, entry.parked])),
+        options.signal
       )
       for (const entry of parked) {
         archive.assertLocked()

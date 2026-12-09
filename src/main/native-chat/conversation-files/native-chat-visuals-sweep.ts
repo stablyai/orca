@@ -113,7 +113,8 @@ export async function sweepNativeChatTemporaryFolders(
   deps: NativeChatVisualsSweepDeps,
   recentUntil?: Map<string, number>,
   isStopped: () => boolean = () => false,
-  budgetCursor?: ChatTemporaryBudgetCursor
+  budgetCursor?: ChatTemporaryBudgetCursor,
+  signal?: AbortSignal
 ): Promise<NativeChatVisualsSweepResult> {
   const expiry = deps.temporaryGitExpiry?.() ?? { expireGitSandboxes: false }
   const aged = await sweepChatTemporaryStorage(
@@ -140,6 +141,7 @@ export async function sweepNativeChatTemporaryFolders(
   const reclaimed = await reclaimChatTemporaryBudget(deps.stateDirectory, {
     apply: true,
     reclaimCheckouts: true,
+    signal,
     runGit: runTemporaryStorageGit,
     dependencyRoots: deps.temporaryDependencyRoots
       ? [
@@ -196,6 +198,7 @@ const SWEEP_INTERVAL_MS = 30 * 60_000
 
 export function scheduleNativeChatVisualsSweep(deps: NativeChatVisualsSweepDeps): () => void {
   let stopped = false
+  const controller = new AbortController()
   let timer: ReturnType<typeof setTimeout> | null = null
   const recentUntil = new Map<string, number>()
   const budgetCursor: ChatTemporaryBudgetCursor = { checkouts: new Map() }
@@ -208,7 +211,8 @@ export function scheduleNativeChatVisualsSweep(deps: NativeChatVisualsSweepDeps)
           deps,
           recentUntil,
           () => stopped,
-          budgetCursor
+          budgetCursor,
+          controller.signal
         )
         if (temporary.removed > 0) {
           delay = 60_000
@@ -238,6 +242,7 @@ export function scheduleNativeChatVisualsSweep(deps: NativeChatVisualsSweepDeps)
   arm(FIRST_SWEEP_DELAY_MS)
   return () => {
     stopped = true
+    controller.abort(new Error('Chat storage cleanup stopped'))
     if (timer) {
       clearTimeout(timer)
     }

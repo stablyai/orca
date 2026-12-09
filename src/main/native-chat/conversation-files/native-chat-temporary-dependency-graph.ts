@@ -9,7 +9,8 @@ import { decodeGitCQuotedPath } from '../../../shared/git/paths/git-cquoted-path
 export async function temporaryGitDependents(
   roots: readonly string[],
   providers: readonly string[],
-  currentPaths?: ReadonlyMap<string, string>
+  currentPaths?: ReadonlyMap<string, string>,
+  signal?: AbortSignal
 ): Promise<Set<string>> {
   const existing: string[] = []
   for (const root of roots) {
@@ -25,6 +26,7 @@ export async function temporaryGitDependents(
   }
   const scan = await runProcess({
     program: bundledRipgrepCommand(),
+    signal,
     args: [
       '--threads',
       '4',
