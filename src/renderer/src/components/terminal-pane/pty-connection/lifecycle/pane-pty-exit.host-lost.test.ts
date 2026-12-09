@@ -55,6 +55,7 @@ function createHiddenMountedSession(options?: { wsl?: boolean }) {
     lastTerminalInputAt: undefined,
     hadExistingPaneTransportAtConnect: false,
     spawnedFreshPtyId: null,
+    predictiveEcho: null,
     handledExitPtyId: null,
     restartReplacementPtyId: null,
     disposed: false,
