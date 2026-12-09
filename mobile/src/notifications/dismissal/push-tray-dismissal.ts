@@ -72,7 +72,9 @@ export async function dismissPresentedPushNotification(
     }
     return (
       payload.notificationId !== undefined &&
-      matchingIds.includes(payload.notificationId) &&
+      (matchingIds.includes(payload.notificationId) ||
+        (REDACTED_PUSH_ID_PATTERN.test(notificationId) &&
+          dismissNotificationIds(payload.notificationId).includes(notificationId))) &&
       (fence?.notificationEpoch && fence.notificationSeq !== undefined
         ? payload.notificationEpoch === fence.notificationEpoch &&
           payload.notificationSeq !== undefined &&

@@ -2963,6 +2963,17 @@
       "upgradeBannerTitle": "Upgrade to Multi-Repo Project",
       "upgradeBannerDescription": "Convert this folder group into a single Multi-Repo Project with coordinated worktrees and unified Source Control. Your custom hooks and workspaces are preserved.",
       "upgradeButton": "Upgrade to Multi-Repo Project"
+    },
+    "mobilePush": {
+      "updateFailed": "Couldn't update mobile push content.",
+      "title": "Mobile push content",
+      "override": "Set by ORCA_MOBILE_PUSH_MODE on this host.",
+      "unsupported": "Update this host to change mobile push content.",
+      "loadFailed": "Couldn't load mobile push content.",
+      "description": "Redacted sends a generic alert without project names, paths, or agent output.",
+      "full": "Full",
+      "redacted": "Redacted",
+      "off": "Off"
     }
   },
   "menu": {

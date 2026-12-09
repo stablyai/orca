@@ -5,6 +5,7 @@ import type { HostNotificationSettings } from '../../../../../shared/notificatio
 import { Button } from '../../ui/button'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useServerSettingValue, type HostSettingsReply } from '../host-scope/use-host-setting'
+import { MobilePushContentSetting } from './MobilePushContentSetting'
 import { NotificationSettingToggle } from './NotificationSettingToggle'
 
 function readHostNotificationSettings(
@@ -70,6 +71,7 @@ export function ServerNotificationsPane({
           </Button>
         </div>
       )}
+      <MobilePushContentSetting environmentId={environmentId} />
       <NotificationSettingToggle
         label={t('auto.components.settings.NotificationsPane.9c41a0d367', 'Enable notifications')}
         description={

@@ -1,3 +1,5 @@
+import { applyRuntimeClientSettingsUpdate } from './apply-runtime-client-settings-update'
+import { readMobilePushPolicy } from '../../push/mobile-push-delivery-policy'
 import { publishedLegacyChatPermissionMode } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
@@ -38,7 +40,6 @@ import {
 import { composeAgentLaunchProfile } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { agentLaunchSettingsRollbackUpdates } from '../../terminal/launch/agent-launch-settings-rollback'
 import {
-  buildRuntimeClientSettingsPatch,
   projectHostNotificationSettings,
   projectRuntimeClientSettingsUpdateReply,
   type RuntimeClientSettings,
@@ -64,7 +65,7 @@ export class RuntimeClientSettingsController {
   constructor(
     private readonly store: Pick<
       RuntimeStore,
-      'getSettings' | 'updateSettings' | 'runDurableMutation'
+      'getSettings' | 'updateSettings' | 'updateSettingsAndFlush' | 'runDurableMutation'
     > | null,
     private readonly notifyReposChanged: (() => void) | undefined = undefined,
     private readonly sharingServices: RuntimeSharingServicePresence | undefined = undefined,
@@ -151,6 +152,7 @@ export class RuntimeClientSettingsController {
       nativeChatQueueFollowUps: nativeChatQueueFollowUps(settings),
       // Resolved, so a phone can tell a reported value from an older host's absence.
       nativeChatCiResultLines: nativeChatShowsCiResultLines(settings),
+      mobilePushPolicy: readMobilePushPolicy(settings.mobilePushMode),
       hostNotifications: projectHostNotificationSettings(settings.notifications),
       trackerAccountHost: getSettingsFocusedExecutionHostId(settings),
       // Why projected: a paired client's AI buttons start these actions' agents, and must honour
@@ -183,13 +185,7 @@ export class RuntimeClientSettingsController {
         throw new Error('Artifact sharing is turned off by your team.')
       }
     }
-    const beforeSettings = this.store.getSettings()
-    // Legacy clients can select an agent or a shell, but cannot select None.
-    this.store.updateSettings(
-      buildRuntimeClientSettingsPatch(beforeSettings, updates, process.platform),
-      { notifyListeners: true }
-    )
-    const settings = this.store.getSettings()
+    const { beforeSettings, settings } = await applyRuntimeClientSettingsUpdate(this.store, updates)
     await getClaudeAgentViewService().reconcile(settings)
     // Nesting moves the worktree roots the base-directory watcher follows.
     if (updates.worktreeVisibilityDefaults !== undefined || updates.nestWorkspaces !== undefined) {

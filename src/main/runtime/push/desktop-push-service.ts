@@ -20,10 +20,7 @@ import {
 import { sendMobilePushTestNotification } from './push-test-result'
 import { PushGatewayClient } from './push-gateway-client'
 import { PushRegisterThrottle } from './push-register-throttle'
-import {
-  readMobilePushDeliveryMode,
-  type MobilePushDeliveryMode
-} from './mobile-push-delivery-policy'
+import { watchMobilePushMode } from './mobile-push-delivery-policy'
 import type { PushUnregisterOutbox } from './push-unregister-outbox'
 
 const OUTBOX_RETRY_BASE_MS = 30_000
@@ -46,12 +43,11 @@ type DesktopPushServiceOptions = {
 export class DesktopPushService {
   private readonly runtime: OrcaRuntimeService
   private readonly runtimeRpc: OrcaRuntimeRpcServer
-  private readonly registry: DeviceRegistry
   private readonly outbox: PushUnregisterOutbox
   private readonly client: PushGatewayClient
   private readonly dispatcher: PushDispatcher
   private readonly badgeSync: PushBadgeSync
-  private readonly deliveryMode: MobilePushDeliveryMode
+  private unsubscribeSettings?: () => void
   private readonly registerThrottle: PushRegisterThrottle
   private readonly scheduleRetry: (run: () => void, delayMs: number) => void
   private unsubscribe: (() => void) | null = null
@@ -64,20 +60,18 @@ export class DesktopPushService {
 
   private constructor(
     options: DesktopPushServiceOptions,
-    registry: DeviceRegistry,
+    private readonly registry: DeviceRegistry,
     client: PushGatewayClient
   ) {
     this.runtime = options.runtime
     this.runtimeRpc = options.runtimeRpc
-    this.registry = registry
     this.client = client
     this.outbox = options.runtimeRpc.getPushUnregisterOutbox()
-    this.deliveryMode = readMobilePushDeliveryMode()
     this.badgeSync = new PushBadgeSync({ client, registry, runtime: options.runtime })
     this.dispatcher = new PushDispatcher({
       client,
       registry,
-      deliveryMode: this.deliveryMode,
+      deliveryMode: 'disabled',
       coverage: options.coverage,
       onRegistrationsDropped: () => this.badgeSync.noteRegistrationsChanged()
     })
@@ -104,14 +98,19 @@ export class DesktopPushService {
 
   start(): void {
     this.stopped = false
+    this.unsubscribeSettings = watchMobilePushMode(this.runtime.requireStore(), (mode) => {
+      if (!this.dispatcher.enabled && mode !== 'disabled') {
+        this.badgeSync.start()
+      } else if (mode === 'disabled') {
+        this.badgeSync.stop()
+      }
+      this.dispatcher.setDeliveryMode(mode)
+    })
     this.dispatcher.start()
     this.runtime.setMobilePushRegistrar(this)
-    this.unsubscribe = this.runtime.onNotificationDispatched((event) => {
+    this.unsubscribe = this.runtime.onNotificationDispatched((event) =>
       this.dispatcher.enqueue(event)
-    })
-    if (this.deliveryMode !== 'disabled') {
-      this.badgeSync.start()
-    }
+    )
     // Unpairing queues a delete without going through this service; drain on that too.
     this.runtimeRpc.setOnPushUnregisterQueued(() => {
       void this.flushUnregisterOutbox()
@@ -122,9 +121,11 @@ export class DesktopPushService {
 
   stop(): void {
     this.stopped = true
+    this.unsubscribeSettings?.()
     this.dispatcher.stop()
     this.unsubscribe?.()
     this.unsubscribe = null
+    this.dispatcher.setDeliveryMode('disabled')
     this.badgeSync.stop()
     this.runtimeRpc.setOnPushUnregisterQueued(null)
     this.runtime.setMobilePushRegistrar(null)
@@ -136,12 +137,12 @@ export class DesktopPushService {
       client: this.client,
       registration: device?.pushRegistration,
       isMobile: device?.scope === 'mobile',
-      active: !this.stopped && this.deliveryMode !== 'disabled'
+      active: !this.stopped && this.dispatcher.enabled
     })
   }
 
   async register(input: MobilePushRegisterInput): Promise<MobilePushRegisterResult> {
-    if (this.deliveryMode === 'disabled') {
+    if (!this.dispatcher.enabled) {
       return { registered: false, reason: 'gateway_rejected' }
     }
     if (this.registry.getDevice(input.deviceId)?.scope !== 'mobile') {
@@ -184,6 +185,9 @@ export class DesktopPushService {
     }
     if (this.stopped) {
       return { registered: false, reason: 'gateway_unreachable' }
+    }
+    if (!this.dispatcher.enabled) {
+      return { registered: false, reason: 'gateway_rejected' }
     }
     const previous = this.registry.getDevice(input.deviceId)?.pushRegistration
     const result = await this.client.registerDevice(input)

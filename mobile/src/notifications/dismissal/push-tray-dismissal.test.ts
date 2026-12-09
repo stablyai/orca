@@ -92,6 +92,28 @@ describe('dismissPresentedPushNotification', () => {
     ).resolves.toBe(true)
   })
 
+  it('dismisses a full-content alert when its host has since switched to redacted', async () => {
+    const fence = { notificationEpoch: 'epoch-1', notificationSeq: 2 }
+    presented.push({
+      request: {
+        identifier: 'full-alert',
+        content: {
+          data: {
+            hostFingerprint: 'host-fp-1',
+            notificationId: 'agent:raw-id',
+            ...fence
+          }
+        }
+      }
+    })
+    await dismissPresentedPushNotification(
+      `redacted:${bytesToHex(sha256('agent:raw-id'))}`,
+      'host-fp-1',
+      fence
+    )
+    expect(dismissedIdentifiers).toEqual(['full-alert'])
+  })
+
   it('dismisses redacted tray notifications directly when given a redacted gateway id', async () => {
     const redactedId = `redacted:${bytesToHex(sha256('agent:raw-id'))}`
     presented.push({

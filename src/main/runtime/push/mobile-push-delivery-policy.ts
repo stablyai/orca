@@ -1,22 +1,33 @@
+import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { createHash } from 'node:crypto'
 import type { MobileNotificationEvent } from './notifications/runtime-mobile-notification-controller'
 import type { PushSendNotification } from './push-gateway-client'
 
-export type MobilePushDeliveryMode = 'full' | 'redacted' | 'disabled'
+import {
+  isMobilePushDeliveryMode,
+  type MobilePushPolicy,
+  type MobilePushDeliveryMode
+} from '../../../shared/notifications/notification-settings-types'
 
-export function readMobilePushDeliveryMode(): MobilePushDeliveryMode {
-  const value = process.env.ORCA_MOBILE_PUSH_MODE?.trim().toLowerCase()
-  if (!value || value === 'full') {
-    return 'full'
+export function readMobilePushPolicy(saved: MobilePushDeliveryMode | undefined): MobilePushPolicy {
+  const override = process.env.ORCA_MOBILE_PUSH_MODE?.trim().toLowerCase()
+  const value = override || (saved ?? 'full')
+  return {
+    mode: isMobilePushDeliveryMode(value) ? value : 'disabled',
+    overridden: Boolean(override)
   }
-  if (value === 'redacted') {
-    return 'redacted'
-  }
-  if (value === 'disabled') {
-    return 'disabled'
-  }
-  console.warn('[push] Invalid ORCA_MOBILE_PUSH_MODE; push delivery disabled')
-  return 'disabled'
+}
+
+export function watchMobilePushMode(
+  store: Pick<RuntimeStore, 'getSettings' | 'onSettingsChanged'>,
+  apply: (mode: MobilePushDeliveryMode) => void
+): (() => void) | undefined {
+  apply(readMobilePushPolicy(store.getSettings().mobilePushMode).mode)
+  return store.onSettingsChanged?.((updates, settings) => {
+    if ('mobilePushMode' in updates) {
+      apply(readMobilePushPolicy(settings.mobilePushMode).mode)
+    }
+  })
 }
 
 export const REDACTED_MOBILE_PUSH_NOTIFICATION_ID_PREFIX = 'redacted:'

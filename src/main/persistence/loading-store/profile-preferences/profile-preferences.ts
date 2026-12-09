@@ -1,10 +1,9 @@
+import { rollbackSettings } from './rollback-settings'
+import { profileStateWriterFailureOutcome } from '../../profile-state/writer/profile-state-writer-errors'
 import { normalizeFeatureTipIds } from '../../../../shared/feature-education/feature-tips'
 import { DEFAULT_STATUS_BAR_ITEMS } from '../../../../shared/status-bar/status-bar-defaults'
 import type { StatusBarItem } from '../../../../shared/ui-chrome/ui-chrome-types'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { retireAtRestCommandSettings } from '../../../native-chat/agent-session-wire/options/at-rest-command-context'
-import { createAgentModelCatalogSettingsExpiry } from '../../../native-chat/agent-model-catalog/agent-model-catalog-account-expiry'
-import { agentModelCatalogStore } from '../../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import type { OnboardingChecklistState } from '../../../../shared/onboarding/onboarding-state-types'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import { getDefaultOnboardingState } from '../../../../shared/onboarding/onboarding-defaults'
@@ -97,13 +96,22 @@ export class ProfilePreferences {
   }
 
   async updateSettingsAndFlush(
-    updates: Partial<GlobalSettings>,
+    patch: Partial<GlobalSettings> | ((current: GlobalSettings) => Partial<GlobalSettings>),
     options: { notifyListeners?: boolean; originWebContentsId?: number } = {}
   ): Promise<GlobalSettings> {
     const { runtime } = this[profilePreferencesContext]
     let changedUpdates: Partial<GlobalSettings> = {}
-    await runtime.runDurableMutation(() => {
+    let reconcilePush = false
+    const write = runtime.runDurableMutation<{ error: unknown } | undefined>(() => {
       const previous = runtime.state.settings
+      let updates: Partial<GlobalSettings>
+      try {
+        updates = typeof patch === 'function' ? patch(previous) : patch
+      } catch (error) {
+        // A rejected patch has not touched state and must not freeze the writer.
+        return { value: { error }, persist: false }
+      }
+      reconcilePush = options.notifyListeners === true && 'mobilePushMode' in updates
       const next = this.updateSettings(updates)
       const previousEntries = new Map(Object.entries(previous))
       const updateKeys = new Set(Object.keys(updates))
@@ -114,34 +122,38 @@ export class ProfilePreferences {
       )
       return {
         value: undefined,
-        rollback: () => {
-          const currentEntries = new Map(Object.entries(runtime.state.settings))
-          const nextEntries = new Map(Object.entries(next))
-          const restoredUpdates: Record<string, unknown> = Object.fromEntries(
-            Object.entries(previous).filter(
-              ([key]) =>
-                updateKeys.has(key) && Object.is(currentEntries.get(key), nextEntries.get(key))
-            )
-          )
-          const restoredSettings = { ...runtime.state.settings, ...restoredUpdates }
-          for (const key of updateKeys) {
-            if (
-              !previousEntries.has(key) &&
-              Object.is(currentEntries.get(key), nextEntries.get(key))
-            ) {
-              Reflect.deleteProperty(restoredSettings, key)
-              restoredUpdates[key] = undefined
-            }
-          }
-          createAgentModelCatalogSettingsExpiry(agentModelCatalogStore, runtime.state.settings)(
-            restoredUpdates,
-            restoredSettings
-          )
-          runtime.state.settings = restoredSettings
-          retireAtRestCommandSettings(updateKeys)
-        }
+        rollback: () => rollbackSettings(runtime.state, previous, next, updateKeys)
       }
     })
+    try {
+      const rejected = await write
+      if (rejected) {
+        throw rejected.error
+      }
+    } catch (error) {
+      // An indeterminate write retains the admitted settings. Delivery must follow that state.
+      if (reconcilePush) {
+        const current = this.getSettings()
+        const retained =
+          profileStateWriterFailureOutcome(error) === 'indeterminate'
+            ? Object.fromEntries(
+                Object.entries(current).filter(([key]) => Object.hasOwn(changedUpdates, key))
+              )
+            : {}
+        const updates = { ...retained, mobilePushMode: current.mobilePushMode }
+        for (const listener of runtime.settingsChangeListeners) {
+          try {
+            listener(updates, current, options.originWebContentsId)
+          } catch (listenerError) {
+            console.error('[preferences] Settings reconciliation listener failed:', listenerError)
+          }
+        }
+      }
+      throw error
+    }
+    if (reconcilePush) {
+      changedUpdates.mobilePushMode = this.getSettings().mobilePushMode
+    }
     if (options.notifyListeners && Object.keys(changedUpdates).length > 0) {
       notifySettingsChanged(this, changedUpdates, options.originWebContentsId)
     }

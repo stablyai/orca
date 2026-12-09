@@ -10,6 +10,7 @@ import {
   MacNotificationPermissionCard,
   useMacNotificationPermissionState
 } from '@/components/notifications/mac-notification-permission-card'
+import { MobilePushContentSetting } from './MobilePushContentSetting'
 import { NotificationSettingToggle } from './NotificationSettingToggle'
 import { NotificationHostToggles } from './NotificationHostToggles'
 import { NotificationSoundSection } from './NotificationSoundSection'
@@ -122,6 +123,7 @@ export function NotificationsPane({
         <MacNotificationPermissionCard state={macPermissionState} />
       ) : null}
       <SettingsGroup>
+        {!isWebClientLocation() && <MobilePushContentSetting environmentId={null} />}
         <NotificationSettingToggle
           label={t('auto.components.settings.NotificationsPane.9c41a0d367', 'Enable notifications')}
           description={t(

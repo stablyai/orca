@@ -15,6 +15,7 @@ import {
 import { legacyLaunchTextUpdates } from '../../../../shared/agent-launch/choices/agent-launch-permission-updates'
 import { getDefaultNotificationSettings } from '../../../../shared/notifications/notification-settings-defaults'
 import type {
+  MobilePushPolicy,
   HostNotificationSettings,
   NotificationSettings
 } from '../../../../shared/notifications/notification-settings-types'
@@ -73,6 +74,7 @@ export type RuntimeClientSettings = Pick<
   nativeChatDefaults: NativeChatDefaultSettings | null
   /** Models directory and microphone stay host-private. */
   voice: Pick<VoiceSettings, 'enabled' | 'sttModel'>
+  mobilePushPolicy: MobilePushPolicy
   /** Not `notifications`: older paired browsers merge that key over their own switches. */
   hostNotifications: HostNotificationSettings
   /** Where a phone's Linear account setup goes (the "New projects open on" host); the phone reads it once
@@ -162,6 +164,7 @@ export type RuntimeClientSettingsUpdate = Pick<
   | 'floatingTerminalNewTabMenuLayout'
 > & {
   workspaceCleanupPolicy?: WorkspaceCleanupRulesInput
+  mobilePushMode?: GlobalSettings['mobilePushMode']
   hostNotifications?: Partial<HostNotificationSettings>
 } & Partial<HostOwnedSettings>
 
