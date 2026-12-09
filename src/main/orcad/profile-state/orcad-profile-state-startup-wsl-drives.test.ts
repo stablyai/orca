@@ -73,32 +73,57 @@ afterEach(async () => {
 })
 
 describe("a backend or orcad core's store startup, on Windows", () => {
-  it(
-    'seeds saved drive answers before the store, installs the checks, then classifies',
-    async () => {
-      const gate = await import('../../wsl/filesystem/wsl-unc-access-gate')
-      const store = {
-        getRepos: () => [{ path: 'M:\\src\\app' }],
-        getFolderWorkspaces: () => [],
-        getAllWorktreeMeta: () => ({}),
-        getWorkspaceSession: () => ({})
+  it('seeds saved drive answers before the store, installs the checks, then classifies', async () => {
+    const gate = await import('../../wsl/filesystem/wsl-unc-access-gate')
+    const store = {
+      getRepos: () => [{ path: 'M:\\src\\app' }],
+      getFolderWorkspaces: () => [],
+      getAllWorktreeMeta: () => ({}),
+      getWorkspaceSession: () => ({})
+    }
+    let seededBeforeStore: string | null = null
+    storeLoad.mockImplementation(async () => {
+      seededBeforeStore = gate.wslDistroForPath('L:\\src\\app')
+      return { store, backend: 'sqlite', classification: 'established', migrated: false }
+    })
+    runProcess.mockResolvedValue({ code: 0, timedOut: false, stdout: `M||${SHARE}\nD||${SHARE}` })
+    const { createOrcadProfileStateStartup } = await import('./orcad-profile-state-startup')
+    await createOrcadProfileStateStartup(userData)
+    expect(seededBeforeStore).toBe('orca-qa-own')
+    // The store's own project drives were classified before startup returned.
+    expect(gate.wslDistroForPath('M:\\src\\app')).toBe('orca-qa-own')
+    // The gate's checks are installed: a drive saved outside WSL is rechecked in the background.
+    expect(gate.wslDistroForPath('D:\\src\\app')).toBeNull()
+    await vi.waitFor(() => expect(gate.wslDistroForPath('D:\\src\\app')).toBe('orca-qa-own'))
+  })
+
+  it('still starts when classifying fails, and the saved answer still gates', async () => {
+    const gate = await import('../../wsl/filesystem/wsl-unc-access-gate')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    // A saved store that can't list its paths fails the same way on every launch.
+    const store = {
+      getRepos: () => [],
+      getFolderWorkspaces: () => [],
+      getAllWorktreeMeta: () => ({}),
+      getWorkspaceSession: () => {
+        throw new Error('unreadable session')
       }
-      let seededBeforeStore: string | null = null
-      storeLoad.mockImplementation(async () => {
-        seededBeforeStore = gate.wslDistroForPath('L:\\src\\app')
-        return { store, backend: 'sqlite', classification: 'established', migrated: false }
-      })
-      runProcess.mockResolvedValue({ code: 0, timedOut: false, stdout: `M||${SHARE}\nD||${SHARE}` })
-      const { createOrcadProfileStateStartup } = await import('./orcad-profile-state-startup')
-      await createOrcadProfileStateStartup(userData)
-      expect(seededBeforeStore).toBe('orca-qa-own')
-      // The store's own project drives were classified before startup returned.
-      expect(gate.wslDistroForPath('M:\\src\\app')).toBe('orca-qa-own')
-      // The gate's checks are installed: a drive saved outside WSL is rechecked in the background.
-      expect(gate.wslDistroForPath('D:\\src\\app')).toBeNull()
-      await vi.waitFor(() => expect(gate.wslDistroForPath('D:\\src\\app')).toBe('orca-qa-own'))
-    },
-    // Why 60 s: the first cold import of the store startup alone can outlast the default 5 s.
-    60_000
-  )
+    }
+    storeLoad.mockResolvedValue({
+      store,
+      backend: 'sqlite',
+      classification: 'established',
+      migrated: false
+    })
+    const { createOrcadProfileStateStartup } = await import('./orcad-profile-state-startup')
+    await expect(createOrcadProfileStateStartup(userData)).resolves.toMatchObject({ store })
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('Could not classify project drive letters'),
+      expect.any(Error)
+    )
+    await expect(gate.assertWslUncPathRunning('L:\\src\\app')).rejects.toBeInstanceOf(
+      gate.WslDistroStoppedError
+    )
+    warn.mockRestore()
+  })
 })

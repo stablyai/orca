@@ -42,6 +42,7 @@ export function wslMappedDriveLaunchPaths(store: WslMappedDriveLaunchStore): {
 /**
  * Windows launch: seeds the saved drive answers before the store loads, and returns the classifier
  * to run on the store's drive letters once it has, before any scan can read a project's drive.
+ * The classifier never throws, so neither main's nor a backend core's startup can fail on it.
  */
 export async function loadWslMappedDriveStartup(
   userDataPath: string
@@ -55,8 +56,13 @@ export async function loadWslMappedDriveStartup(
   const { loadWslMappedDriveAnswers } = await import('./wsl-mapped-drive-answers-file')
   await loadWslMappedDriveAnswers(userDataPath)
   const { classifyProjectDriveLetters } = await import('./wsl-mapped-drive-verification')
-  return (store) => {
-    const { projects, others } = wslMappedDriveLaunchPaths(store)
-    return classifyProjectDriveLetters(projects, others)
+  return async (store) => {
+    try {
+      const { projects, others } = wslMappedDriveLaunchPaths(store)
+      await classifyProjectDriveLetters(projects, others)
+    } catch (error) {
+      // A bad saved path would fail every launch the same way; seeded answers and rechecks still gate.
+      console.warn('[wsl] Could not classify project drive letters at startup:', error)
+    }
   }
 }
