@@ -4,6 +4,8 @@ import { toast } from 'sonner'
 import { useAppStore } from '../../../store/index'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { SettingsRow } from '../form-controls/SettingsFormControls'
+import { getReleaseChannelLabel } from '@/app-shell/updates/updater-message-copy'
 import { useTranslate } from '@/i18n/use-translate'
 import { GeneralRemoteServerUpdates } from './GeneralRemoteServerUpdates'
 import { ReleaseChannelSection } from './ReleaseChannelSection'
@@ -155,7 +157,35 @@ export function GeneralUpdateSettingsSection({
       </SearchableSetting>
       {isWebClientLocation() ? null : <AutomaticUpdatesSetting appVersion={appVersion} />}
       {showUpdateDelay ? <UpdateDelaySetting /> : null}
-      {channelSwitcherRevealed ? <ReleaseChannelSection /> : null}
+      {channelSwitcherRevealed ? (
+        policyLocks.channelLock ? (
+          <SettingsRow
+            label={t('settings.about.channel.title', 'Channel')}
+            control={
+              <span className="text-sm text-muted-foreground">
+                {policyLocks.channelLock.channel !== null
+                  ? policyLocks.channelLock.source === 'organization'
+                    ? t('settings.about.channel.organizationSet', 'Set by your organization')
+                    : t('settings.about.channel.teamSet', 'Set by your team')
+                  : policyLocks.channelLock.source === 'organization'
+                    ? t(
+                        'settings.about.channel.organizationManaged',
+                        'Managed by your organization'
+                      )
+                    : t('settings.about.channel.teamManaged', 'Managed by your team')}
+                {policyLocks.channelLock.channel !== null ? (
+                  <>
+                    {' · '}
+                    {getReleaseChannelLabel(policyLocks.channelLock.channel, t)}
+                  </>
+                ) : null}
+              </span>
+            }
+          />
+        ) : (
+          <ReleaseChannelSection />
+        )
+      ) : null}
       <GeneralRemoteServerUpdates />
     </SettingsGroup>
   )

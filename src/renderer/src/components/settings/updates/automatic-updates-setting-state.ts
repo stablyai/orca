@@ -3,7 +3,10 @@ import {
   teamRequiresMinimumUpdateFor,
   type OrcaCloudTeamPolicy
 } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
-import type { ManagedUpdatePolicy } from '../../../../../shared/orca-profiles/orca-managed-policy'
+import type {
+  ManagedUpdateChannel,
+  ManagedUpdatePolicy
+} from '../../../../../shared/orca-profiles/orca-managed-policy'
 import type { AutomaticUpdateMode } from '../../../../../shared/updater/automatic-update-mode'
 import { normalizeUpdateDelayDays } from '../../../../../shared/updater/update-delay'
 
@@ -14,6 +17,7 @@ export type EffectiveUpdatePolicyLocks = {
   teamForced: boolean
   minimumRequired: boolean
   delayLock: { days: number; source: UpdatePolicyLockSource } | null
+  channelLock: { channel: ManagedUpdateChannel | null; source: UpdatePolicyLockSource } | null
 }
 
 export type AutomaticUpdatesSettingState = {
@@ -28,7 +32,7 @@ export function resolveEffectiveUpdatePolicyLocks(
   teamPolicy:
     | Pick<
         OrcaCloudTeamPolicy,
-        'disableUpdates' | 'forceUpdates' | 'minimumVersion' | 'updateDelayDays'
+        'disableUpdates' | 'forceUpdates' | 'minimumVersion' | 'updateChannel' | 'updateDelayDays'
       >
     | undefined,
   machinePolicy: ManagedUpdatePolicy | undefined,
@@ -72,7 +76,35 @@ export function resolveEffectiveUpdatePolicyLocks(
         ? { days: machineDelay, source: 'organization' }
         : { days: teamDelay!, source: 'team' }
 
-  return { disabledBy, teamForced, minimumRequired, delayLock }
+  const machineManages =
+    machinePolicy?.disableUpdates === true ||
+    machinePolicy?.updateChannel !== undefined ||
+    machinePolicy?.minimumVersion !== undefined ||
+    machinePolicy?.updateDelayDays !== undefined
+  const teamManages =
+    teamPolicy?.disableUpdates === true ||
+    teamPolicy?.forceUpdates === true ||
+    teamPolicy?.updateChannel !== undefined ||
+    teamPolicy?.minimumVersion !== undefined ||
+    teamPolicy?.updateDelayDays !== undefined
+  const effectiveChannel: ManagedUpdateChannel | null =
+    teamPolicy?.updateChannel === 'stable' || machinePolicy?.updateChannel === 'stable'
+      ? 'stable'
+      : (teamPolicy?.updateChannel ?? machinePolicy?.updateChannel ?? null)
+  const channelLock: EffectiveUpdatePolicyLocks['channelLock'] =
+    !machineManages && !teamManages
+      ? null
+      : effectiveChannel !== null
+        ? {
+            channel: effectiveChannel,
+            source: machinePolicy?.updateChannel === effectiveChannel ? 'organization' : 'team'
+          }
+        : {
+            channel: null,
+            source: machineManages ? 'organization' : 'team'
+          }
+
+  return { disabledBy, teamForced, minimumRequired, delayLock, channelLock }
 }
 
 export function resolveAutomaticUpdatesSettingState(

@@ -10,6 +10,12 @@ import {
 } from '../../../shared/updater/release-channel'
 import { normalizeUpdateDelayDays } from '../../../shared/updater/update-delay'
 
+const MAX_POLICY_UPDATE_DELAY_DAYS = 30
+
+function capPolicyUpdateDelayDays(days: number): number {
+  return Math.min(normalizeUpdateDelayDays(days), MAX_POLICY_UPDATE_DELAY_DAYS)
+}
+
 export type TeamUpdatePolicy = Pick<
   OrcaCloudTeamPolicy,
   | 'updateChannel'
@@ -249,10 +255,10 @@ export function releaseSelectionPolicy({
       ? Math.min(memberDelay, forceDelay ?? memberDelay)
       : (forceDelay ?? 0)
     if (team.machineDelayFloorDays !== undefined) {
-      delayDays = Math.max(delayDays, normalizeUpdateDelayDays(team.machineDelayFloorDays))
+      delayDays = Math.max(delayDays, capPolicyUpdateDelayDays(team.machineDelayFloorDays))
     }
   } else if (team?.updateDelayDays !== undefined) {
-    delayDays = normalizeUpdateDelayDays(team.updateDelayDays)
+    delayDays = capPolicyUpdateDelayDays(team.updateDelayDays)
   }
   return {
     isPerfCheck,

@@ -2,7 +2,7 @@ import type { ComponentFixture } from '../../../component-fixtures/component-fix
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import type { OrcaProfileAuthStatus } from '../../../../../shared/orca-profiles/orca-profiles'
 import type { OrcaCloudTeamPolicy } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
-import { NEXT, about, narrow } from './general-update-settings-test-fixtures'
+import { CARD_520_FRAME, NEXT, about, narrow } from './general-update-settings-test-fixtures'
 
 /** Made-up team sign-in whose policy governs updates. */
 function teamAuth(policy: Partial<OrcaCloudTeamPolicy>): OrcaProfileAuthStatus {
@@ -70,3 +70,30 @@ export const teamRequired = withStore(about({ state: 'not-available' }), {
   orcaProfileAuthStatus: teamAuth({ forceUpdates: true })
 })
 export const teamRequiredNarrow = narrow(teamRequired)
+
+async function revealChannel(frame: HTMLElement): Promise<void> {
+  frame
+    .querySelector('[data-settings-group-heading]')
+    ?.dispatchEvent(new MouseEvent('click', { bubbles: true, altKey: true }))
+  await new Promise((resolve) => setTimeout(resolve, 120))
+}
+
+/** Machine policy sets channel and delay: revealed advanced channel picker locks under organization. */
+export const channelLockedOrganization = withStore(
+  about({ state: 'not-available' }, { width: CARD_520_FRAME, interact: revealChannel }),
+  {
+    orcaProfileAuthStatus: {
+      activeProfileId: 'fixture-profile',
+      configured: false,
+      state: 'local',
+      persistence: 'none',
+      managedUpdatePolicy: { updateChannel: 'stable', updateDelayDays: 14 }
+    }
+  }
+)
+
+/** Team policy sets a 60-day delay with no channel override: revealed channel picker locks under team. */
+export const channelLockedTeam = withStore(
+  about({ state: 'not-available' }, { width: CARD_520_FRAME, interact: revealChannel }),
+  { orcaProfileAuthStatus: teamAuth({ updateDelayDays: 60 }) }
+)
