@@ -588,4 +588,91 @@ describe('the MCP servers a chat launches with', () => {
       new Set(['linear', 'notion', 'sentry', 'postgres'])
     )
   })
+
+  it('marks hostMcpConfigAbsent only when the non-bot host config file and .orca folder are absent', async () => {
+    const neverConfigured = tempDir('mcp-host-absent-')
+    const workspace = tempDir('mcp-workspace-')
+    const absent = await sessionMcpLaunchTools(
+      null,
+      session('antigravity', `repo-1::${workspace}`),
+      workspace,
+      {
+        relay,
+        hostFolder: neverConfigured
+      }
+    )
+    expect(absent.tools.hostMcpConfigAbsent).toBe(true)
+
+    const bot = await sessionMcpLaunchTools(
+      makeTestBot({ id: 'bot-1', hostMcpServers: false }),
+      session('antigravity', 'folder:bot-1'),
+      tempDir('mcp-bot-home-'),
+      { relay, hostFolder: neverConfigured }
+    )
+    expect(bot.tools.hostMcpConfigAbsent).toBe(false)
+
+    // Once servers were configured and later cleared, bot-tools.json stays on disk -> fail closed.
+    const cleared = tempDir('mcp-host-cleared-')
+    await writeBotToolServers(cleared, [])
+    const afterClear = await sessionMcpLaunchTools(
+      null,
+      session('antigravity', `repo-1::${workspace}`),
+      workspace,
+      { relay, hostFolder: cleared }
+    )
+    expect(afterClear.tools.hostMcpConfigAbsent).toBe(false)
+
+    // Even if bot-tools.json was manually deleted, the .orca folder remains -> fail closed.
+    const deletedFile = tempDir('mcp-host-deleted-file-')
+    mkdirSync(join(deletedFile, '.orca'), { recursive: true })
+    const afterDelete = await sessionMcpLaunchTools(
+      null,
+      session('antigravity', `repo-1::${workspace}`),
+      workspace,
+      { relay, hostFolder: deletedFile }
+    )
+    expect(afterDelete.tools.hostMcpConfigAbsent).toBe(false)
+
+    // An unreachable host parent, missing launch folder, or workspace with bot-tools.json fails closed.
+    const unreachable = await sessionMcpLaunchTools(
+      null,
+      session('antigravity', `repo-1::${workspace}`),
+      workspace,
+      { relay, hostFolder: join(neverConfigured, 'missing-parent', 'mcp-servers') }
+    )
+    expect(unreachable.tools.hostMcpConfigAbsent).toBe(false)
+
+    const missingLaunch = await sessionMcpLaunchTools(
+      null,
+      session('antigravity', 'repo-1::/missing'),
+      join(neverConfigured, 'missing-workspace'),
+      { relay, hostFolder: neverConfigured }
+    )
+    expect(missingLaunch.tools.hostMcpConfigAbsent).toBe(false)
+
+    const orphanedBotFolder = tempDir('mcp-orphaned-bot-')
+    await writeBotToolServers(orphanedBotFolder, [])
+    const orphanedBot = await sessionMcpLaunchTools(
+      null,
+      session('antigravity', `folder:${orphanedBotFolder}`),
+      orphanedBotFolder,
+      { relay, hostFolder: neverConfigured }
+    )
+    expect(orphanedBot.tools.hostMcpConfigAbsent).toBe(false)
+
+    // An unreadable or corrupt host list also fails closed.
+    const corrupt = tempDir('mcp-host-corrupt-')
+    mkdirSync(join(corrupt, '.orca'), { recursive: true })
+    writeFileSync(join(corrupt, '.orca', 'bot-tools.json'), '{not-json')
+    const failed = await sessionMcpLaunchTools(
+      null,
+      session('antigravity', `repo-1::${workspace}`),
+      workspace,
+      {
+        relay,
+        hostFolder: corrupt
+      }
+    )
+    expect(failed.tools.hostMcpConfigAbsent).toBe(false)
+  })
 })
