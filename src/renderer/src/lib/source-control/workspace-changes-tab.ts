@@ -103,7 +103,7 @@ export async function openWorkspaceChanges(
     target: scope.target,
     worktreeId,
     worktreePath: scope.worktree.path,
-    connectionId: scope.connectionId
+    connectionId: scope.connectionId ?? undefined
   }
   const readStatus = () =>
     getRuntimeGitStatus(context, { admissionTier: 'interactive', wakeWslDistro: true })

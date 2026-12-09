@@ -67,7 +67,13 @@ export const menu = defineFixture({
   width: 480,
   store: {
     repos: [
-      { id: REPO_ID, path: '/fixture/review-workspace', displayName: 'sample-app', addedAt: 0 }
+      {
+        id: REPO_ID,
+        path: '/fixture/review-workspace',
+        displayName: 'sample-app',
+        badgeColor: 'blue',
+        addedAt: 0
+      }
     ],
     worktreesByRepo: {
       [REPO_ID]: [
@@ -123,7 +129,7 @@ export const menu = defineFixture({
             changedFiles: 1,
             status: 'ready'
           },
-          entries: [{ path: 'src/committed.ts', status: 'M', added: 2, removed: 0 }]
+          entries: [{ path: 'src/committed.ts', status: 'modified', added: 2, removed: 0 }]
         })
       },
       repos: {
