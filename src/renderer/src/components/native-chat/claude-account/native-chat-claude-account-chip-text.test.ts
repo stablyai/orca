@@ -55,24 +55,28 @@ describe('claudeAccountChipName', () => {
     })
     expect(
       claudeAccountChipName({ accountId: 'a', email: 'a.very.long.local.part@team-a.test' })
-    ).toEqual({ lead: 'a.very.long.l…', tail: '@team-a.test' })
+    ).toEqual({ lead: 'a.very.long.local…', tail: '@team-a.test' })
     // A cut never splits a character made of two UTF-16 units.
     expect(
-      claudeAccountChipName({ accountId: 'a', email: '𝒶𝒷𝒸𝒹𝑒𝒻𝑔𝒽𝒾𝒿𝓀𝓁𝓂𝓃𝑜𝓅@team-a.test' }).lead
-    ).toBe('𝒶𝒷𝒸𝒹𝑒𝒻𝑔𝒽𝒾𝒿𝓀𝓁𝓂…')
+      claudeAccountChipName({ accountId: 'a', email: '𝒶𝒷𝒸𝒹𝑒𝒻𝑔𝒽𝒾𝒿𝓀𝓁𝓂𝓃𝑜𝓅𝓆𝓇𝓈𝓉@team-a.test' }).lead
+    ).toBe('𝒶𝒷𝒸𝒹𝑒𝒻𝑔𝒽𝒾𝒿𝓀𝓁𝓂𝓃𝑜𝓅𝓆…')
   })
 
-  it('shortens a long domain to its first label and its last two, so two still differ', () => {
-    const a = claudeAccountChipName({
-      accountId: 'a',
-      email: 'name@engineering-a.verylong.example.test'
-    })
-    const b = claudeAccountChipName({
-      accountId: 'b',
-      email: 'name@engineering-b.verylong.example.test'
-    })
-    expect(a.tail).toBe('@engineering-a.….example.test')
-    expect(shown(a)).not.toBe(shown(b))
+  it('cuts a long domain in its middle, keeping its start and end, so two still differ', () => {
+    const pairs = [
+      ['name@engineering-a.verylong.example.test', 'name@engineering-b.verylong.example.test'],
+      ['name@auth.west.longexample.test', 'name@auth.east.longexample.test'],
+      ['name@west.customeridentityplatforma.test', 'name@west.customeridentityplatformb.test']
+    ]
+    for (const [a, b] of pairs) {
+      const textA = claudeAccountChipName({ accountId: 'a', email: a })
+      expect(textA.tail.length).toBeLessThanOrEqual(29)
+      expect(shown(textA)).not.toBe(shown(claudeAccountChipName({ accountId: 'b', email: b })))
+    }
+    expect(
+      claudeAccountChipName({ accountId: 'a', email: 'name@engineering-a.verylong.example.test' })
+        .tail
+    ).toBe('@engineering-a.….example.test')
   })
 })
 

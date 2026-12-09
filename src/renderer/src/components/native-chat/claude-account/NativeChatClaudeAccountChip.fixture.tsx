@@ -108,7 +108,12 @@ function chipFixture(...accounts: ChipAccount[]) {
         const shown = tails.map((tail) => {
           const chip = tail.closest('button')?.getBoundingClientRect()
           const box = tail.getBoundingClientRect()
-          if (!chip || box.right > chip.right || tail.scrollWidth > tail.clientWidth) {
+          if (
+            !chip ||
+            !tail.checkVisibility({ visibilityProperty: true, opacityProperty: true }) ||
+            box.right > chip.right ||
+            tail.scrollWidth > tail.clientWidth
+          ) {
             throw new Error("Each account chip must show its email's whole domain")
           }
           return tail.textContent

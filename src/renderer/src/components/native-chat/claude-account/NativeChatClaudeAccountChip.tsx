@@ -104,7 +104,7 @@ export function NativeChatClaudeAccountChip({
             }
           )}
           aria-description={description}
-          className="max-w-52"
+          className="max-w-56"
           onClick={openAccountSettings}
         >
           <span data-composer-label className={cn('flex min-w-0 items-center gap-1', tone)}>
