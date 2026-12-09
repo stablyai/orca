@@ -133,7 +133,6 @@ vi.mock('../../ipc/shared-bot-hosts', () => ({
   })
 }))
 
-vi.mock('../../ipc/lazy-ipc-handle-group', () => ({ registerLazyIpcHandleGroup: vi.fn() }))
 vi.mock('../../agent-hooks/installation/managed-agent-hook-controls', () => ({
   removeManagedAgentHooksAsync: async () => []
 }))

@@ -140,7 +140,7 @@ export function forwardGuestShortcutInput(
   if (!renderer) {
     return false
   }
-  // Route floating guests to their own workspace for close/index shortcuts.
+  // Route floating guests to their own workspace for tab-number shortcuts.
   const isFloatingGuest = resolveWorktreeId?.(browserTabId) === FLOATING_TERMINAL_WORKTREE_ID
   if (
     page &&
@@ -198,9 +198,7 @@ export function forwardGuestShortcutInput(
       direction: 'forward'
     })
   } else if (keybindingMatchesAction('tab.close', input, process.platform, keybindings)) {
-    if (isFloatingGuest) {
-      renderer.send('ui:closeFloatingItem', { sourceId: browserTabId })
-    } else if (page) {
+    if (page) {
       // Guest focus may leave active-tab state stale in splits; close by source ID.
       renderer.send('ui:closeActiveTab', { sourceId: browserTabId })
     } else {
