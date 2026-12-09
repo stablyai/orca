@@ -25,6 +25,7 @@ export function getBashStartupCommandPromptBlock(): string {
     fi
   }
   __orca_run_startup_command() {
+    __orca_in_startup_command=1
     local __orca_command="$${POSIX_SHELL_STARTUP_COMMAND_ENV}" __orca_status
     unset ${POSIX_SHELL_STARTUP_COMMAND_ENV}
     __orca_remove_startup_command_prompt_hook
@@ -36,9 +37,9 @@ export function getBashStartupCommandPromptBlock(): string {
     eval "$__orca_command"
     __orca_status=$?
     builtin printf "\\033]133;D;%s\\007" "$__orca_status"
-    unset __orca_in_command
     unset -f __orca_run_startup_command
-    return "$__orca_status"
+    # Why last: functrace runs DEBUG before every statement here, and only the flag keeps it from emitting C.
+    unset __orca_in_command __orca_in_startup_command
   }
   __orca_append_prompt_command "__orca_run_startup_command"
 fi`

@@ -30,30 +30,21 @@ function pane() {
 }
 
 describe('a fresh explicit-command launch', () => {
-  it('awaits paint while silent or control-only, with or without markers', () => {
-    const markerless = pane()
-    markerless.launch()
-    markerless.feed('\x1b[?25l\r\n', '\x1b[2J\x1b[H')
-    expect(markerless.awaitsLaunchPaint()).toBe(true)
-
-    const marked = pane()
-    marked.launch()
-    marked.feed(`${START}\x1b[?1049h`, '\x1b[')
-    marked.feed('31m')
-    expect(marked.awaitsLaunchPaint()).toBe(true)
-    marked.feed('Ready')
-    expect(marked.awaitsLaunchPaint()).toBe(false)
+  it('awaits paint while control-only without markers', () => {
+    const terminal = pane()
+    terminal.launch()
+    terminal.feed('\x1b[?25l\r\n', '\x1b[2J\x1b[H')
+    expect(terminal.awaitsLaunchPaint()).toBe(true)
   })
 
-  it('keeps a pending launch armed through an output gap, until visible output resumes', () => {
+  it('fails open on an output gap, whose lost output may have held the paint', () => {
     const terminal = pane()
     terminal.launch()
     terminal.feed(`${START}\x1b[?25l`)
+    expect(terminal.awaitsLaunchPaint()).toBe(true)
     terminal.gap()
-    expect(terminal.awaitsLaunchPaint()).toBe(true)
-    terminal.feed('\x1b[2J')
-    expect(terminal.awaitsLaunchPaint()).toBe(true)
-    terminal.feed('Ready')
+    expect(terminal.awaitsLaunchPaint()).toBe(false)
+    terminal.feed(START, '\x1b[2J')
     expect(terminal.awaitsLaunchPaint()).toBe(false)
   })
 

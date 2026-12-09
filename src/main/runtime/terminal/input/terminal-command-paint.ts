@@ -1,3 +1,4 @@
+import { stripAnsiEscapeSequences } from '../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
 import { createOsc133CommandFinishedScanner } from '../../../../shared/terminal/output/terminal-osc133-command-finished'
 import type { DraftPasteMarkerSignal } from '../../../../shared/agent-launch/catalog/tui-agent-config-types'
 import {
@@ -6,9 +7,15 @@ import {
 } from '../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner-group'
 import { AGENT_PAINT_SIGNALS } from './terminal-agent-paint-signal'
 import { normalizeTerminalChunk } from '../output/terminal-ansi-normalization'
-import { hasVisibleTerminalText } from '../output/terminal-visible-text'
 import { commandMarkAgent } from '../output/command-finish-arbiter'
 import type { TerminalReportHolder } from './terminal-command-paint-record'
+
+// eslint-disable-next-line no-control-regex -- control bytes are exactly what is not visible.
+const VISIBLE_CHARACTER_RE = /[^\s\u0000-\u001f\u007f-\u009f]/
+
+function hasVisibleText(normalizedText: string): boolean {
+  return VISIBLE_CHARACTER_RE.test(stripAnsiEscapeSequences(normalizedText))
+}
 
 /** The finished program's reports, retired by identity at its finish. */
 type FinishedReports = {
@@ -113,7 +120,7 @@ export class TerminalCommandPaint {
       // source closes screen lanes here), speaks for whatever starts next.
       if (this.markerEndInChunk !== -1) {
         this.settlePaint(
-          !hasVisibleTerminalText(normalizeTerminalChunk(data.slice(this.markerEndInChunk)).text),
+          !hasVisibleText(normalizeTerminalChunk(data.slice(this.markerEndInChunk)).text),
           true
         )
       } else {
@@ -153,7 +160,7 @@ export class TerminalCommandPaint {
   }
 
   private notePaint(normalizedText: string): void {
-    if (this.awaitingPaint && hasVisibleTerminalText(normalizedText)) {
+    if (this.awaitingPaint && hasVisibleText(normalizedText)) {
       this.settlePaint(false, this.startedAt !== null)
       this.repaintRequestable = false
     }
@@ -186,7 +193,7 @@ export class TerminalCommandPaint {
         : data.slice(this.paintStartInChunk)
     this.betweenCommands = false
     this.repaintRequestable = false
-    this.settlePaint(!hasVisibleTerminalText(normalizeTerminalChunk(paintOutput).text), true)
+    this.settlePaint(!hasVisibleText(normalizeTerminalChunk(paintOutput).text), true)
     this.composers = createDraftPasteReadyScannerGroup(AGENT_PAINT_SIGNALS)
     this.observeComposers(commandOutput)
   }
@@ -264,9 +271,7 @@ export class TerminalCommandPaint {
     this.startSeen = false
     this.startFollowsFinishInRead = false
     this.betweenCommands = false
-    // Reopen attribution, not the quiet lane: a gap cannot prove a pending launch painted.
-    this.awaitingPaint = this.launchPaintArmed = this.awaitsLaunchPaint()
-    this.repaintRequestable = false
+    this.awaitingPaint = this.repaintRequestable = this.launchPaintArmed = false
     this.composers = null
     this.restoredReportAt = null
   }

@@ -16,7 +16,7 @@ const bashMinor = hasBash
   : 0
 const LEGACY_GATE = 'BASH_VERSINFO[0] > 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] >= 1)'
 const bashPreservesOddTerminalBackslash = bashMajor > 4 || (bashMajor === 4 && bashMinor >= 4)
-const STARTUP_LIFECYCLE = new RegExp(
+const LIFECYCLE_MARKER = new RegExp(
   `${String.fromCharCode(27)}]133;(?:A|C|D;[0-9]+)${String.fromCharCode(7)}`,
   'g'
 )
@@ -57,12 +57,8 @@ function runInteractiveBash(
 }
 
 function expectLifecycle(output: string, secondExitCode = 1): void {
-  const lifecyclePattern = new RegExp(
-    `${String.fromCharCode(27)}]133;(?:A|C|D;[0-9]+)${String.fromCharCode(7)}`,
-    'g'
-  )
   expect(output).not.toContain('syntax error')
-  expect(output.match(lifecyclePattern)).toEqual([
+  expect(output.match(LIFECYCLE_MARKER)).toEqual([
     '\x1b]133;A\x07',
     '\x1b]133;C\x07',
     '\x1b]133;D;0\x07',
@@ -187,12 +183,8 @@ PROMPT_COMMAND='printf "PROMPT_REMATCH:<%s>\\n" "\${BASH_REMATCH[1]-unset}"'
       'PROMPT_COMMAND=\'printf "PROMPT_HOOK\\n"\''
     ].join('\n')
     const output = runInteractiveBash(profile, tempHome, '\ntrue\nfalse\nexit 0\n')
-    const lifecyclePattern = new RegExp(
-      `${String.fromCharCode(27)}]133;(?:A|C|D;[0-9]+)${String.fromCharCode(7)}`,
-      'g'
-    )
 
-    expect(output.match(lifecyclePattern)).toEqual([
+    expect(output.match(LIFECYCLE_MARKER)).toEqual([
       '\x1b]133;A\x07',
       '\x1b]133;A\x07',
       '\x1b]133;C\x07',
@@ -297,7 +289,7 @@ PROMPT_COMMAND='printf "PROMPT_REMATCH:<%s>\\n" "\${BASH_REMATCH[1]-unset}"'
     (bash, profile) => {
       const startup = String.raw`printf '%s\n' "$ORCA_TEST_STARTUP_VALUE"; false`
       const output = runInteractiveBash(
-        `${profile}\n`,
+        `${profile}\nPS1='ORCA_PS1> '\n`,
         tempHome,
         'true\nexit 0\n',
         getBashShellReadyRcfileContent(),
@@ -312,13 +304,45 @@ PROMPT_COMMAND='printf "PROMPT_REMATCH:<%s>\\n" "\${BASH_REMATCH[1]-unset}"'
       expect(start).toBeGreaterThan(echo)
       expect(paint).toBeGreaterThan(start)
       expect(finish).toBeGreaterThan(paint)
+      // Nothing left in the hook (e.g. a trailing statement under functrace) starts a command.
+      expect(output.indexOf('\x1b]133;C\x07', finish)).toBeGreaterThan(
+        output.indexOf('ORCA_PS1> ', finish)
+      )
       // The next typed command keeps its own start: the hook closed the startup command itself.
-      expect(output.match(STARTUP_LIFECYCLE)).toEqual([
+      expect(output.match(LIFECYCLE_MARKER)).toEqual([
         '\x1b]133;A\x07',
         '\x1b]133;C\x07',
         '\x1b]133;D;1\x07',
         '\x1b]133;C\x07',
         '\x1b]133;D;0\x07',
+        '\x1b]133;A\x07',
+        '\x1b]133;C\x07'
+      ])
+    }
+  )
+  // Why: /bin/bash 3.2 leaves FUNCNAME[1] naming the hook after an interrupt aborts it.
+  itWithBash.each(legacyBashes.flatMap((bash) => ['', 'set -T'].map((profile) => [bash, profile])))(
+    'marks commands typed after an interrupted startup command (%s, profile `%s`)',
+    (bash, profile) => {
+      const output = runInteractiveBash(
+        `${profile}\n`,
+        tempHome,
+        'true\nfalse\nexit 0\n',
+        getBashShellReadyRcfileContent(),
+        bash,
+        { ORCA_POSIX_SHELL_STARTUP_COMMAND: 'kill -INT $$' }
+      )
+      const lifecycle = output.match(LIFECYCLE_MARKER) ?? []
+      expect(lifecycle.slice(0, 2)).toEqual(['\x1b]133;A\x07', '\x1b]133;C\x07'])
+      // An interrupted command's status: 1 on bash 3.2, 130 on bash 5.
+      expect(['\x1b]133;D;1\x07', '\x1b]133;D;130\x07']).toContain(lifecycle[2])
+      expect(lifecycle.slice(3)).toEqual([
+        '\x1b]133;A\x07',
+        '\x1b]133;C\x07',
+        '\x1b]133;D;0\x07',
+        '\x1b]133;A\x07',
+        '\x1b]133;C\x07',
+        '\x1b]133;D;1\x07',
         '\x1b]133;A\x07',
         '\x1b]133;C\x07'
       ])

@@ -29,6 +29,10 @@ export function awaitTerminalLaunchPaint(record: TerminalCommandPaintRecord): vo
   record.commandPaint.awaitLaunchPaint()
 }
 
+export function awaitsTerminalLaunchPaint(record: TerminalCommandPaintRecord): boolean {
+  return record.commandPaint?.awaitsLaunchPaint() ?? false
+}
+
 export function awaitReattachedTerminalPaint(
   record: TerminalCommandPaintRecord | null | undefined,
   at: number,
