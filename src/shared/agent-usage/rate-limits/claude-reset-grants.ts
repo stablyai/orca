@@ -24,6 +24,7 @@ export type ClaudeResetGrant = {
 export type ClaudeResetGrantsState = {
   grants: ClaudeResetGrant[]
   exhausted: ClaudeResetLimitType[]
+  atLimit?: boolean
   nextGrantId?: string | null
 }
 export type ClaudeRateLimitResetOutcome =
@@ -67,9 +68,9 @@ const MATCHING_KIND: Partial<Record<ClaudeResetLimitType, ClaudeResetGrantKind>>
 export const isRetryableClaudeResetOutcome = (o: ClaudeRateLimitResetOutcome): boolean =>
   o === 'failed' || o === 'unconfirmed' || o === 'rateLimited'
 export const hasExhaustedClaudeWindow = (u: ClaudeUsageWindowsLike): boolean =>
-  (u.session?.usedPercent ?? 0) >= 100 ||
-  (u.weekly?.usedPercent ?? 0) >= 100 ||
-  (u.fableWeekly?.usedPercent ?? 0) >= 100
+  Math.round(u.session?.usedPercent ?? 0) >= 100 ||
+  Math.round(u.weekly?.usedPercent ?? 0) >= 100 ||
+  Math.round(u.fableWeekly?.usedPercent ?? 0) >= 100
 
 export function summarizeClaudeResetCredits(
   state: ClaudeResetGrantsState
@@ -94,7 +95,12 @@ export const grantRefillsClaudeLimit = (
 ): boolean => grant.clears.includes(limit) || (limit === 'seven_day' && grant.kind === 'fable')
 
 const isExhaustedLiveWindow = (win: ClaudeUsageWindowLike | null | undefined, now: number) =>
-  win != null && win.usedPercent >= 100 && (typeof win.resetsAt !== 'number' || win.resetsAt > now)
+  win != null &&
+  Math.round(win.usedPercent) >= 100 &&
+  (typeof win.resetsAt !== 'number' || win.resetsAt > now)
+
+const isResetLiveWindow = (win: ClaudeUsageWindowLike | null | undefined, now: number) =>
+  win != null && (win.usedPercent <= 0 || (typeof win.resetsAt === 'number' && win.resetsAt <= now))
 
 export function getClaudeExhaustedLimits(
   usage: ClaudeUsageWindowsLike,
@@ -105,9 +111,10 @@ export function getClaudeExhaustedLimits(
     ['seven_day', usage.weekly],
     ['seven_day_overage_included', usage.fableWeekly]
   ])
+  // Trust the server's exhausted list (e.g. at_limit at 94% weekly) unless the live window clearly reset.
   const result = (usage.claudeResetGrants?.exhausted ?? []).filter((l) => {
     const win = live.get(l)
-    return !win || isExhaustedLiveWindow(win, now)
+    return !isResetLiveWindow(win, now)
   })
   for (const [limit, win] of live) {
     if (isExhaustedLiveWindow(win, now) && !result.includes(limit)) {
@@ -131,10 +138,11 @@ export function getClaudeResetOffers(
 ): ClaudeResetOffer[] {
   const state = usage.claudeResetGrants
   const exhausted = state?.grants.length ? getClaudeExhaustedLimits(usage, now) : []
-  if (!state || exhausted.length === 0) {
+  const fallbackAtLimit = state?.atLimit === true && state.exhausted.length === 0
+  if (!state || !state.grants.length || (exhausted.length === 0 && !fallbackAtLimit)) {
     return []
   }
-  const primaryHit = exhausted[0]
+  const primaryHit: ClaudeResetLimitType = exhausted[0] ?? state.grants[0]?.clears[0] ?? 'seven_day'
   const byKind = new Map<
     ClaudeResetGrantKind,
     { chosen: ClaudeResetGrant; resetsLeft: number; hasNext: boolean }
@@ -143,7 +151,7 @@ export function getClaudeResetOffers(
     if (
       g.resetsLeft <= 0 ||
       (g.endsAt !== null && g.endsAt <= now) ||
-      !exhausted.some((l) => grantRefillsClaudeLimit(g, l))
+      (exhausted.length > 0 && !exhausted.some((l) => grantRefillsClaudeLimit(g, l)))
     ) {
       continue
     }

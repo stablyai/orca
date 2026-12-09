@@ -8,9 +8,10 @@ import {
 import { getHostContextLabel } from '../../../../src/shared/worktree/row-display/host-context-labels'
 import { repoIconFeedKey } from '../../../../src/shared/sidebar-list/catalog/repo-icon-data-urls-contract'
 import type { DesktopSidebarFacts } from '../../../../src/shared/sidebar-list/feed-facts/desktop-sidebar-facts'
-import type { SidebarFeedView } from '../../../../src/shared/sidebar-list/feed/sidebar-feed-view'
+import type { SidebarFeedView } from '../../../../src/shared/sidebar-list/feed/sidebar-feed-rows'
 import type { ProjectOrderBy } from '../../../../src/shared/ui-chrome/ui-chrome-types'
 import type { MobileViewState } from '../../worktree/workspace-list/workspace-view-settings'
+import { EMPTY_COLLAPSED_GROUPS } from '../../worktree/workspace-list/workspace-list-search'
 import type { SectionRepo } from '../../worktree/workspace-list/workspace-list-types'
 
 export function useHostFeedRepoMap(
@@ -42,8 +43,9 @@ export function buildHostFeedView(args: {
   projectOrderBy: ProjectOrderBy
   desktop: DesktopSidebarFacts | null
   hostPlatform: NodeJS.Platform | null
+  ignoreCollapsed?: boolean
 }): SidebarFeedView {
-  const { view, desktop, hostPlatform } = args
+  const { view, desktop, hostPlatform, ignoreCollapsed } = args
   const hostLabelOverrides = new Map<ExecutionHostId, string>(
     Object.entries(desktop?.hostLabels ?? {}).flatMap(([hostId, label]) => {
       const id = normalizeExecutionHostId(hostId)
@@ -54,7 +56,7 @@ export function buildHostFeedView(args: {
     groupBy: view.groupBy,
     sortBy: view.sortBy,
     projectOrderBy: args.projectOrderBy,
-    collapsedGroups: new Set(view.collapsedGroups),
+    collapsedGroups: ignoreCollapsed ? EMPTY_COLLAPSED_GROUPS : new Set(view.collapsedGroups),
     filters: view.filters,
     workspaceHostScope: ALL_EXECUTION_HOSTS_SCOPE,
     visibleWorkspaceHostIds: view.filters.visibleHostIds,

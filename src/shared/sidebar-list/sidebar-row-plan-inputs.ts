@@ -16,16 +16,18 @@ import type {
   PinnedWorktreeDisplayPolicy,
   RepoOfWorktree,
   SidebarPRGroupReader,
-  SectionGroupBy
+  WorktreeGroupBy
 } from './row-types'
 
 /** Everything the row builder reads. Pure data: no store, clock or client-specific state. */
 export type SidebarRowPlanInputs = {
-  groupBy: SectionGroupBy
+  groupBy: WorktreeGroupBy
   sortBy: WorkspaceSortBy
   /** Visible worktrees in the frozen sort order. */
   worktrees: Worktree[]
   repoMap: Map<string, Repo>
+  /** Every host's registration of every project (repo.list); repoMap keeps one per id. */
+  repos: readonly Repo[]
   /** Defaults to repoMap's registration for the row's repo id. */
   repoOfWorktree?: RepoOfWorktree
   prGroupOf: SidebarPRGroupReader
@@ -52,6 +54,4 @@ export type SidebarRowPlanInputs = {
   filterRepoIds: readonly string[]
   /** A hidden project's rows reach the plan only under a folder workspace; they never make its section. */
   hiddenProjects?: HiddenProjects
-  /** Group by Host: no Pinned/All headers, no rows for collapsed hosts (hostWorkspaceCounts counts them). */
-  omitLaneHeaders?: boolean
 }

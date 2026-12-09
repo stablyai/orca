@@ -436,6 +436,10 @@ export type AgentSessionSlashCommand = {
   builtin?: true
   /** The skill file the provider selects this skill by; two skills may share a name. */
   path?: string
+  /** Shown but not pickable, and why (e.g. an MCP server still connecting or needing sign-in). */
+  unavailableReason?: string
+  /** Served by an MCP server; offered only at the start of a prompt. */
+  mcp?: true
 }
 
 /** Per-session provider commands; older hosts return method_not_found and clients retain their curated catalog. */

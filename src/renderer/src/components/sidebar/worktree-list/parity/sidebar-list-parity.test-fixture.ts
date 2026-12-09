@@ -16,8 +16,10 @@ import {
   buildPairedServerReviewFacts,
   buildWorkspaceReviewFacts
 } from '../../../../../../shared/sidebar-list/feed-facts/workspace-review-facts'
-import type { SidebarFeedCatalog } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-rows'
-import type { SidebarFeedView } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-view'
+import type {
+  SidebarFeedCatalog,
+  SidebarFeedView
+} from '../../../../../../shared/sidebar-list/feed/sidebar-feed-rows'
 import type { SmartStampFields } from '../../../../../../shared/sidebar-list/sorting/sort-stamps'
 import { buildPairedServerActivityFacts } from '../../../../../../shared/sidebar-list/feed-facts/paired-server-activity-facts'
 import { keyWorkspaceActivityByRow } from '../../../../../../shared/sidebar-list/feed-facts/workspace-activity-facts'

@@ -54,8 +54,8 @@ export async function startPluginWorker(
     cwd: dirname(process.execPath),
     // Scrub shell-exported secrets; ELECTRON_RUN_AS_NODE runs the Electron binary as Node.
     env: pluginWorkerEnv(),
-    // Parent inspector/loader flags must not execute inside third-party workers.
-    execArgv: [],
+    // Parent inspector/loader flags must not execute inside third-party workers; cap V8 nursery per plugin.
+    execArgv: ['--max-semi-space-size=4'],
     // Default JSON serialization rejects supported structured-clone payloads (BigInt, cycles, maps).
     serialization: 'advanced',
     stdio: ['ignore', 'pipe', 'pipe', 'ipc']
@@ -196,8 +196,13 @@ export async function startPluginWorker(
       } else if (event?.event === WORKER_EVENTS.log) {
         log(event.payload.level, event.payload.message)
       } else if (event?.event === WORKER_EVENTS.fatal) {
-        fail(new Error(`${tag} worker crashed: ${event.payload.error}`))
-        rejectAllPending(`${tag} worker crashed: ${event.payload.error}`)
+        const reason = `${tag} worker crashed: ${event.payload.error}`
+        // fail() only reaches a startup caller; after readiness the plugin log is the only record.
+        if (settled) {
+          log('error', reason)
+        }
+        fail(new Error(reason))
+        rejectAllPending(reason)
         child.kill('SIGKILL')
       }
     })

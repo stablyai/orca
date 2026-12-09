@@ -27,9 +27,9 @@ import { getHostDisplayLabelOverrides } from '../../../../../../shared/execution
 import { EMPTY_SIDEBAR_FEED_DOMAINS } from '../../../../../../shared/sidebar-feed-client/sidebar-feed-snapshot'
 import {
   planSidebarFeedRows,
-  renderSidebarFeedRows
+  renderSidebarFeedRows,
+  type SidebarFeedView
 } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-rows'
-import type { SidebarFeedView } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-view'
 import {
   indexSidebarFeed,
   rankSidebarFeedWorktrees
