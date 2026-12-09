@@ -57,6 +57,7 @@ export const BOT_TAKE_OVER_METHOD = defineMethod({
       }
     } else {
       sessionId = await startBotSession(runtime, bot, {
+        creationOrigin: 'manual',
         actsFor: { actsFor: [...OWNER_ACTS_FOR] }
       })
       try {

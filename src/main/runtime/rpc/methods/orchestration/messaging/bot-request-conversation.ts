@@ -29,6 +29,7 @@ async function requestConversation(
 ): Promise<string> {
   const sessionId = await startBotSession(runtime, bot, {
     background: true,
+    creationOrigin: 'task',
     actsFor: {
       actsFor: record.askers,
       ...(record.triggeredBy ? { triggeredBy: record.triggeredBy } : {}),

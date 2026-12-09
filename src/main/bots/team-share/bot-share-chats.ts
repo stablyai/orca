@@ -1,5 +1,6 @@
 // A teammate's chats on a shared agent: they reach every one of its chats (teammate-rules.ts, rule 1);
 // whose a chat is (whom it acts for) decides only how it lists, never whether they may read it.
+import type { BotChatCreationOrigin } from '../../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import type { BotRequestPerson } from '../../../shared/bots/bot-acts-for'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
@@ -92,7 +93,8 @@ export function stampHomeChatActsFor(
   sessionId: string,
   person: TabPerson,
   /** Someone viewing `person`'s workspace: the chat is theirs, its tab stays in that list. */
-  author?: ChatAuthor
+  author?: ChatAuthor,
+  origin: BotChatCreationOrigin = 'manual'
 ): void {
   const bots = runtime.bots.list()
   const teammate = person === 'owner' ? null : tabListTeammate(person)
@@ -122,7 +124,8 @@ export function stampHomeChatActsFor(
         }
       : {
           actsFor: teammate ? [botShareAccountAsker(bot, teammate.accountId)] : [...OWNER_ACTS_FOR]
-        }
+        },
+    origin
   )
 }
 
@@ -149,7 +152,7 @@ export function stampWorkerChatActsFor(
   starter: string
 ): void {
   if (starter === 'owner') {
-    stampHomeChatActsFor(runtime, workspaceId, sessionId, 'owner')
+    stampHomeChatActsFor(runtime, workspaceId, sessionId, 'owner', undefined, 'task')
     return
   }
   const accountId = starter.startsWith('account:') ? starter.slice('account:'.length) : ''
@@ -164,7 +167,9 @@ export function stampWorkerChatActsFor(
       runtime,
       workspaceId,
       sessionId,
-      teammateTabListKey({ botId: agent.id, accountId })
+      teammateTabListKey({ botId: agent.id, accountId }),
+      undefined,
+      'task'
     )
   }
 }
@@ -199,6 +204,9 @@ export function emptyChatReusableBy(
 ): (chatId: string) => boolean {
   const teammate = scope && !scope.viewsOwnerList ? scope.accountId : null
   return (chatId) => {
+    if (sources.getOrchestrationDb().wasBotChatCreatedForTask(chatId)) {
+      return false
+    }
     const recorded = readBotConversationActsFor(sources, chatId)
     // One started in another person's list stays there: New chat in their own never reopens it.
     if (recorded?.listHolder !== undefined) {

@@ -5,6 +5,7 @@ import type {
   AutomationTriggeredBy,
   BotRequestAsker
 } from '../../../../../shared/bots/bot-acts-for'
+import { structuredWorkerProcessIncarnation } from '../../terminal-authority/structured-sessions/structured-worker-incarnation'
 import type { OrchestrationDb } from '../orchestration-db'
 
 export const BOT_CONVERSATION_ACTS_FOR_SCHEMA_SQL = `
@@ -13,9 +14,12 @@ CREATE TABLE IF NOT EXISTS bot_conversation_acts_for (
   acts_for     TEXT NOT NULL,
   triggered_by TEXT,
   created_at   TEXT NOT NULL DEFAULT (datetime('now')),
-  list_holder  TEXT
+  list_holder  TEXT,
+  creation_origin TEXT
 );
 `
+
+export type BotChatCreationOrigin = 'manual' | 'task'
 
 export type BotConversationActsFor = {
   actsFor: BotRequestAsker[]
@@ -30,19 +34,36 @@ export type BotConversationActsFor = {
 export function recordBotConversationActsFor(
   this: OrchestrationDb,
   sessionId: string,
-  record: BotConversationActsFor
+  record: BotConversationActsFor,
+  origin?: BotChatCreationOrigin
 ): void {
   this.db
     .prepare(
-      `INSERT OR IGNORE INTO bot_conversation_acts_for (session_id, acts_for, triggered_by, list_holder)
-       VALUES (?, ?, ?, ?)`
+      `INSERT OR IGNORE INTO bot_conversation_acts_for (session_id, acts_for, triggered_by, list_holder, creation_origin)
+       VALUES (?, ?, ?, ?, ?)`
     )
     .run(
       sessionId,
       JSON.stringify(record.actsFor),
       record.triggeredBy ? JSON.stringify(record.triggeredBy) : null,
-      record.listHolder ?? null
+      record.listHolder ?? null,
+      origin ?? null
     )
+}
+
+export function wasBotChatCreatedForTask(
+  this: OrchestrationDb,
+  rootId: string,
+  recordedBackgroundRun = false
+): boolean {
+  const origin = this.db
+    .prepare('SELECT creation_origin FROM bot_conversation_acts_for WHERE session_id = ?')
+    .get(rootId)?.creation_origin
+  // Only a recorded background run or session-bound worker dispatch proves an unmarked origin.
+  return origin == null
+    ? recordedBackgroundRun ||
+        this.hasRecordedStructuredWorkerSession(rootId, structuredWorkerProcessIncarnation(rootId))
+    : origin === 'task'
 }
 
 type ActsForRow = {
@@ -122,6 +143,7 @@ export function deleteBotConversationActsFor(
 
 export type BotConversationActsForMethods = {
   recordBotConversationActsFor: typeof recordBotConversationActsFor
+  wasBotChatCreatedForTask: typeof wasBotChatCreatedForTask
   getBotConversationActsFor: typeof getBotConversationActsFor
   listBotConversationActsFor: typeof listBotConversationActsFor
   deleteBotConversationActsFor: typeof deleteBotConversationActsFor
@@ -130,6 +152,7 @@ export type BotConversationActsForMethods = {
 export function attachBotConversationActsForStore(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
     recordBotConversationActsFor,
+    wasBotChatCreatedForTask,
     getBotConversationActsFor,
     listBotConversationActsFor,
     deleteBotConversationActsFor
