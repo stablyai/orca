@@ -113,9 +113,11 @@ describe('fetchWithNodeEnvProxy', () => {
   it('tunnels HTTPS Google userinfo via HTTPS_PROXY with Basic auth, User-Agent, and redirect: error', async () => {
     let hdrs: IncomingMessage['headers'] = {}
     let redirect = false
+    let originRequests = 0
     const { key, cert } = createSelfSignedCertForHost('openidconnect.googleapis.com')
     const originPort = await listen(
       createHttpsServer({ key, cert }, (req, res) => {
+        originRequests += 1
         hdrs = req.headers
         if (redirect) {
           res.writeHead(302, { location: 'https://other.invalid/steal' }).end()
@@ -159,7 +161,8 @@ describe('fetchWithNodeEnvProxy', () => {
 
     redirect = true
     await expect(fetchGoogleIdentity('tok-123')).rejects.toThrow('Could not reach Google')
-    expect(proxy.connects).toHaveLength(2)
+    expect(originRequests).toBe(2)
+    expect(proxy.connects).toHaveLength(1)
   })
 
   it('strips cross-origin auth, preserves HEAD on 303, snapshots bodies, decodes gzip/empty gzip, and sets url/redirected', async () => {
@@ -284,5 +287,109 @@ describe('fetchWithNodeEnvProxy', () => {
     sAbort.abort(new Error('cancelled-upload'))
     await expect(uPending).rejects.toThrow('cancelled-upload')
     expect(streamCancelled).toBe(true)
+  })
+
+  it('isolates pooled tunnels by proxy credentials, keeps warm tunnels intact when another CONNECT aborts, and retries stale GET without replaying flushed POST', async () => {
+    let originRequests = 0
+    let dropNext = false
+    const { key, cert } = createSelfSignedCertForHost('pool.example.test')
+    const originPort = await listen(
+      createHttpsServer({ key, cert }, (req, res) => {
+        originRequests += 1
+        if (dropNext) {
+          dropNext = false
+          req.socket.destroy()
+          return
+        }
+        res.writeHead(200, { 'content-type': 'text/plain' }).end(`ok-${originRequests}`)
+      }),
+      cleanups
+    )
+    const defaultCas = tls.getCACertificates('default')
+    tls.setDefaultCACertificates([...defaultCas, cert])
+    cleanups.push(() => tls.setDefaultCACertificates(defaultCas))
+
+    const connects: { url: string; auth: string | undefined }[] = []
+    const hungStarted = Promise.withResolvers<void>()
+    const hungClosed = Promise.withResolvers<void>()
+    const proxyServer = createHttpServer((_req, res) => res.writeHead(405).end())
+    proxyServer.on('connect', (req, sock: Socket, head) => {
+      connects.push({ url: req.url ?? '', auth: req.headers['proxy-authorization'] })
+      if (req.url === 'hung.example.test:443') {
+        hungStarted.resolve()
+        sock.once('end', () => sock.destroy())
+        sock.once('close', () => hungClosed.resolve())
+        sock.resume()
+        return
+      }
+      const up = netConnect(originPort, '127.0.0.1', () => {
+        sock.write('HTTP/1.1 200 Connection Established\r\n\r\n')
+        if (head.length > 0) {
+          up.write(head)
+        }
+        up.pipe(sock)
+        sock.pipe(up)
+      })
+      up.on('error', () => sock.destroy())
+      sock.on('error', () => up.destroy())
+    })
+    const proxyPort = await listen(proxyServer, cleanups)
+
+    const aliceEnv = { HTTPS_PROXY: `http://alice:secret@127.0.0.1:${proxyPort}` }
+    const bobEnv = { HTTPS_PROXY: `http://bob:other@127.0.0.1:${proxyPort}` }
+
+    // Warm Alice's tunnel, then abort an unrelated hanging CONNECT on the same proxy.
+    expect(
+      await (await proxyFetch('https://pool.example.test/a1', undefined, aliceEnv)).text()
+    ).toBe('ok-1')
+    const abortCtrl = new AbortController()
+    const hungReq = proxyFetch('https://hung.example.test/', { signal: abortCtrl.signal }, aliceEnv)
+    await hungStarted.promise
+    abortCtrl.abort(new Error('cancel-hung'))
+    await expect(hungReq).rejects.toThrow('cancel-hung')
+    await hungClosed.promise
+
+    // Alice's warm tunnel survived the aborted CONNECT on the same proxy.
+    expect(
+      await (await proxyFetch('https://pool.example.test/a2', undefined, aliceEnv)).text()
+    ).toBe('ok-2')
+    expect(connects).toEqual([
+      {
+        url: 'pool.example.test:443',
+        auth: `Basic ${Buffer.from('alice:secret').toString('base64')}`
+      },
+      {
+        url: 'hung.example.test:443',
+        auth: `Basic ${Buffer.from('alice:secret').toString('base64')}`
+      }
+    ])
+
+    // Different proxy credentials to the same proxy and target must open a separate tunnel.
+    expect(await (await proxyFetch('https://pool.example.test/b1', undefined, bobEnv)).text()).toBe(
+      'ok-3'
+    )
+    expect(connects.at(-1)).toEqual({
+      url: 'pool.example.test:443',
+      auth: `Basic ${Buffer.from('bob:other').toString('base64')}`
+    })
+
+    // Idempotent GET retries once on a fresh tunnel if the reused socket resets before headers.
+    dropNext = true
+    expect(
+      await (await proxyFetch('https://pool.example.test/stale-get', undefined, aliceEnv)).text()
+    ).toBe('ok-5')
+    expect(connects).toHaveLength(4)
+
+    // Non-idempotent POST that already flushed to the origin is NOT replayed on reset.
+    dropNext = true
+    await expect(
+      proxyFetch(
+        'https://pool.example.test/stale-post',
+        { method: 'POST', body: 'mutation' },
+        aliceEnv
+      )
+    ).rejects.toThrow(/hang up|ECONNRESET/i)
+    expect(originRequests).toBe(6)
+    expect(connects).toHaveLength(4)
   })
 })
