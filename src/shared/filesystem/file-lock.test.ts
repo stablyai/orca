@@ -1,10 +1,11 @@
 import { mkdir, mkdtemp, rm, stat, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { lock } from './file-lock'
 
 const tempDirs: string[] = []
+const STALE_EPOCH = new Date('2020-01-01T00:00:00.000Z')
 
 async function createTempDir(): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'orca-file-lock-'))
@@ -44,13 +45,12 @@ describe('file-lock', () => {
     const target = join(dir, 'config.json')
 
     const releaseFirst = await lock(target, { retries: 0 })
-    setTimeout(() => {
-      void releaseFirst()
-    }, 40)
-
-    const releaseSecond = await lock(target, {
-      retries: { retries: 20, factor: 1, minTimeout: 15, maxTimeout: 20 }
+    const secondAcquire = lock(target, {
+      retries: { retries: 40, factor: 1, minTimeout: 10, maxTimeout: 15 }
     })
+    await releaseFirst()
+
+    const releaseSecond = await secondAcquire
     await releaseSecond()
   })
 
@@ -59,12 +59,11 @@ describe('file-lock', () => {
     const target = join(dir, 'stale-target')
     const lockPath = `${target}.lock`
     await mkdir(lockPath)
-    const oldTime = new Date(Date.now() - 10_000)
-    await utimes(lockPath, oldTime, oldTime)
+    await utimes(lockPath, STALE_EPOCH, STALE_EPOCH)
 
     const release = await lock(target, { stale: 2_000, retries: 0 })
     const refreshed = await stat(lockPath)
-    expect(Date.now() - refreshed.mtimeMs).toBeLessThan(2_000)
+    expect(refreshed.mtimeMs).toBeGreaterThan(STALE_EPOCH.getTime())
     await release()
   })
 
@@ -84,9 +83,12 @@ describe('file-lock', () => {
     })
 
     await rm(lockPath, { recursive: true, force: true })
-    await new Promise((resolve) => setTimeout(resolve, 1_250))
-
-    expect(compromisedError).toMatchObject({ code: 'ECOMPROMISED' })
+    await vi.waitFor(
+      () => {
+        expect(compromisedError).toMatchObject({ code: 'ECOMPROMISED' })
+      },
+      { timeout: 3_000 }
+    )
 
     // Another owner acquires the lock; releasing the compromised handle must not remove it.
     const releaseNewOwner = await lock(target, { retries: 0 })

@@ -1,4 +1,3 @@
-import { rmSync } from 'node:fs'
 import { mkdir, realpath, rm, stat, utimes } from 'node:fs/promises'
 
 export type FileLockRetryOptions = {
@@ -35,26 +34,6 @@ const MIN_STALE_MS = 2_000
 const MAX_TIMEOUT_MS = 2_147_483_647
 // Tolerate coarse filesystem mtime granularity (FAT/HFS+/some Docker mounts round to 1-2s).
 const MTIME_TOLERANCE_MS = 2_000
-
-const activeLocks = new Set<string>()
-let exitCleanupRegistered = false
-
-function registerExitCleanup(): void {
-  if (exitCleanupRegistered) {
-    return
-  }
-  exitCleanupRegistered = true
-  process.on('exit', () => {
-    for (const lockPath of activeLocks) {
-      try {
-        rmSync(lockPath, { recursive: true, force: true })
-      } catch {
-        // Best-effort cleanup on process exit.
-      }
-    }
-    activeLocks.clear()
-  })
-}
 
 function getErrorCode(error: unknown): string | undefined {
   if (typeof error === 'object' && error !== null && 'code' in error) {
@@ -201,74 +180,80 @@ export async function lock(
     throw createLockError(`Lock file is already being held: ${lockPath}`, 'ELOCKED', filePath)
   }
 
-  registerExitCleanup()
-  activeLocks.add(lockPath)
-
   let released = false
   let compromised = false
-  let initialStat
-  try {
-    initialStat = await stat(lockPath)
-  } catch (error) {
-    activeLocks.delete(lockPath)
-    throw error
-  }
+  const initialStat = await stat(lockPath)
   let expectedMtimeMs = initialStat.mtimeMs
   const initialIno = process.platform === 'win32' ? 0 : initialStat.ino
+  let refreshTimer: ReturnType<typeof setTimeout> | undefined
+
+  const stopRefresh = (): void => {
+    if (refreshTimer !== undefined) {
+      clearTimeout(refreshTimer)
+      refreshTimer = undefined
+    }
+  }
 
   const markCompromised = (error: Error): void => {
     if (released || compromised) {
       return
     }
     compromised = true
-    activeLocks.delete(lockPath)
-    clearInterval(refreshTimer)
+    stopRefresh()
     options.onCompromised?.(error)
   }
 
-  const refreshTimer = setInterval(() => {
+  const scheduleRefresh = (): void => {
     if (released || compromised) {
       return
     }
-    void (async () => {
-      try {
-        const current = await stat(lockPath)
-        const inoChanged = initialIno > 0 && current.ino > 0 && current.ino !== initialIno
-        const mtimeUnexpected = Math.abs(current.mtimeMs - expectedMtimeMs) > MTIME_TOLERANCE_MS
-        if (inoChanged || mtimeUnexpected) {
-          markCompromised(
-            createLockError(
-              `Lock file at ${lockPath} was modified by another process`,
-              'ECOMPROMISED',
-              filePath
-            )
-          )
-          return
-        }
-        const now = new Date()
-        await utimes(lockPath, now, now)
-        expectedMtimeMs = (await stat(lockPath)).mtimeMs
-      } catch (error) {
-        const message =
-          getErrorCode(error) === 'ENOENT'
-            ? `Lock file at ${lockPath} was removed externally`
-            : `Unable to refresh lock file at ${lockPath}: ${error instanceof Error ? error.message : String(error)}`
-        markCompromised(createLockError(message, 'ECOMPROMISED', filePath))
+    refreshTimer = setTimeout(() => {
+      refreshTimer = undefined
+      if (released || compromised) {
+        return
       }
-    })()
-  }, updateMs)
-  refreshTimer.unref()
+      void (async () => {
+        try {
+          const current = await stat(lockPath)
+          const inoChanged = initialIno > 0 && current.ino > 0 && current.ino !== initialIno
+          const mtimeUnexpected = Math.abs(current.mtimeMs - expectedMtimeMs) > MTIME_TOLERANCE_MS
+          if (inoChanged || mtimeUnexpected) {
+            markCompromised(
+              createLockError(
+                `Lock file at ${lockPath} was modified by another process`,
+                'ECOMPROMISED',
+                filePath
+              )
+            )
+            return
+          }
+          const now = new Date()
+          await utimes(lockPath, now, now)
+          expectedMtimeMs = (await stat(lockPath)).mtimeMs
+          scheduleRefresh()
+        } catch (error) {
+          const message =
+            getErrorCode(error) === 'ENOENT'
+              ? `Lock file at ${lockPath} was removed externally`
+              : `Unable to refresh lock file at ${lockPath}: ${error instanceof Error ? error.message : String(error)}`
+          markCompromised(createLockError(message, 'ECOMPROMISED', filePath))
+        }
+      })()
+    }, updateMs)
+    refreshTimer.unref()
+  }
+
+  scheduleRefresh()
 
   return async () => {
     if (released) {
       return
     }
     released = true
-    clearInterval(refreshTimer)
+    stopRefresh()
     if (compromised) {
       return
     }
-    activeLocks.delete(lockPath)
     await rm(lockPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 })
   }
 }
