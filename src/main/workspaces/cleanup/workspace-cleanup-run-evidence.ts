@@ -198,7 +198,8 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       runtime,
       summaries,
       anyRuleEnabled,
-      readAutomationIndex
+      readAutomationIndex,
+      signal
     })
 
     // Bot-only fast path: backfill PR cache ONLY for candidate bot worktrees, leaving human-only hosts untouched.
@@ -222,7 +223,8 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
           runtime,
           summaries,
           anyRuleEnabled,
-          readAutomationIndex
+          readAutomationIndex,
+          signal
         })
       }
     }
