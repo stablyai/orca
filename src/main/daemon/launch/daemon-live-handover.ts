@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { rm } from 'node:fs/promises'
+import { readdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { RustPtyHostEndpoint } from '../../pty/rust-pty-host/rust-pty-host-endpoint'
 import { automaticWorkMarkerPathFor } from '../admission/automatic-work-run-marker-store'
@@ -104,6 +104,16 @@ async function requestHandoverImport(
 const removePathsBestEffort = (paths: readonly string[]) =>
   Promise.all(paths.map((p) => rm(p, { force: true }).catch(() => {})))
 
+async function pruneStaleHandoverBundles(bundleDir: string, keepPath?: string): Promise<void> {
+  const entries = await readdir(bundleDir).catch(() => [])
+  await removePathsBestEffort(
+    entries
+      .filter((name) => name.startsWith('.ho-bundle-') && name.endsWith('.json'))
+      .map((name) => join(bundleDir, name))
+      .filter((path) => path !== keepPath)
+  )
+}
+
 async function abortExportedHandover(
   sourceClient: DaemonClient,
   bundlePath: string | null,
@@ -113,9 +123,7 @@ async function abortExportedHandover(
     return
   }
   await sourceClient.request('abortHandoverState', undefined, 3_000).catch(() => {})
-  if (!keepBundle) {
-    await rm(bundlePath, { force: true }).catch(() => {})
-  }
+  await pruneStaleHandoverBundles(dirname(bundlePath), keepBundle ? bundlePath : undefined)
 }
 
 export function createSameProtocolHandoverAttempt(params: {
@@ -235,7 +243,7 @@ export async function trySameProtocolDaemonHandover(params: {
     await abortExportedHandover(incumbent, exportedBundlePath, keepExportedBundle)
     incumbent.disconnect()
     stagedClient?.disconnect()
-    if (stagedHandle && !rebound && !incumbentRetired) {
+    if (stagedHandle && !rebound && !incumbentRetired && !keepExportedBundle) {
       await stagedHandle.shutdown().catch(() => {})
     }
     if (!incumbentRetired) {

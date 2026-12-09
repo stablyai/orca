@@ -1,8 +1,6 @@
 import { randomBytes } from 'node:crypto'
-import { createReadStream } from 'node:fs'
 import { chmod, open, rm } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
-import { createInterface } from 'node:readline'
 import {
   adoptSharedRustPtyHostClient,
   getActiveRustPtyHostClient
@@ -17,19 +15,13 @@ import { resolveDaemonSessionScrollbackRows } from '../sessions/daemon-session-s
 import { extractUncShareHost } from '../../../shared/file-access/unc-host'
 import { Session } from '../sessions/session'
 import type { ExportHandoverStateResult } from '../protocol/daemon-handover-protocol'
+import {
+  forEachHandoverBundleLine,
+  validateHandoverBundle,
+  type TerminalHostHandoverBundle
+} from './terminal-host-handover-bundle'
 
-export type TerminalHostHandoverBundle =
-  | {
-      version: 1
-      sessions: HandoverSessionRecord[]
-      killedTombstones: string[]
-      automaticSessionIds?: string[]
-    }
-  | {
-      version: 2
-      killedTombstones: string[]
-      automaticSessionIds?: string[]
-    }
+export type { TerminalHostHandoverBundle }
 
 export type TerminalHostHandoverAccess = {
   sessions: Map<string, Session>
@@ -152,48 +144,6 @@ export function detachTerminalHostSessionsForHandover(access: TerminalHostHandov
   access.sessions.clear()
 }
 
-function isHandoverHeader(value: unknown): value is TerminalHostHandoverBundle {
-  if (typeof value !== 'object' || value === null || !('version' in value)) {
-    return false
-  }
-  if (value.version === 2) {
-    return true
-  }
-  return value.version === 1 && 'sessions' in value && Array.isArray(value.sessions)
-}
-
-async function readHandoverBundle(
-  bundlePath: string
-): Promise<{ header: TerminalHostHandoverBundle; records: HandoverSessionRecord[] }> {
-  const input = createReadStream(bundlePath, { encoding: 'utf8' })
-  input.on('error', () => {})
-  const lines = createInterface({ input, crlfDelay: Infinity })
-  const iter = lines[Symbol.asyncIterator]()
-  try {
-    let firstLine = await iter.next()
-    while (!firstLine.done && !firstLine.value) {
-      firstLine = await iter.next()
-    }
-    const parsed: unknown = firstLine.done ? null : JSON.parse(firstLine.value)
-    if (!isHandoverHeader(parsed)) {
-      throw new Error('Unsupported handover bundle format')
-    }
-    if (parsed.version === 1) {
-      return { header: parsed, records: parsed.sessions }
-    }
-    const records: HandoverSessionRecord[] = []
-    for (let next = await iter.next(); !next.done; next = await iter.next()) {
-      if (next.value) {
-        records.push(JSON.parse(next.value) as HandoverSessionRecord)
-      }
-    }
-    return { header: parsed, records }
-  } finally {
-    lines.close()
-    input.destroy()
-  }
-}
-
 export async function importTerminalHostHandover(
   access: TerminalHostHandoverAccess,
   params: { bundlePath: string; rustHostEndpoint: RustPtyHostEndpoint; expectedBundleDir: string }
@@ -204,7 +154,7 @@ export async function importTerminalHostHandover(
   ) {
     throw new Error('Invalid handover bundle path')
   }
-  const { header: bundle, records } = await readHandoverBundle(params.bundlePath)
+  const bundle = await validateHandoverBundle(params.bundlePath)
   const rustClient = await adoptSharedRustPtyHostClient(params.rustHostEndpoint, {
     claimController: true,
     startBuffered: true
@@ -222,14 +172,14 @@ export async function importTerminalHostHandover(
   const adoptedForGate: { sessionId: string; automatic: boolean }[] = []
   let importedCount = 0
   let failedCount = 0
-  for (const record of records) {
+  const adoptRecord = (record: HandoverSessionRecord): void => {
     let handle: ReturnType<typeof rustClient.adoptPty> | null = null
     try {
       const pty = record.rustPty
       const rustLive = liveById.get(pty.ptyId)
       const rustExited = exitedById.get(pty.ptyId)
       if (access.sessions.has(record.sessionId) || (!rustLive && !rustExited)) {
-        continue
+        return
       }
       handle = rustClient.adoptPty({
         ptyId: pty.ptyId,
@@ -292,6 +242,21 @@ export async function importTerminalHostHandover(
       failedCount += 1
       console.warn(`[daemon] Failed to adopt handover session ${record?.sessionId}:`, error)
     }
+  }
+  try {
+    if (bundle.version === 1) {
+      for (const record of bundle.sessions) {
+        adoptRecord(record)
+      }
+    } else {
+      await forEachHandoverBundleLine(params.bundlePath, (line, index) => {
+        if (index > 0) {
+          adoptRecord(JSON.parse(line) as HandoverSessionRecord)
+        }
+      })
+    }
+  } catch (error) {
+    console.warn('[daemon] Failed reading handover bundle after claim:', error)
   }
 
   try {
