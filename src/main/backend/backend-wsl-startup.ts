@@ -52,21 +52,32 @@ export async function configureBackendWslHostsGate(
   await configureWslHostsGateFromDisk(config.paths.userData, config.build)
 }
 
-export function createBackendWslStartup(userDataPath: string): ProfileStateWslStartup {
+/**
+ * `progress` re-arms the supervisor's 30 s no-progress kill: before each step and each conversion
+ * store, so a slow conversion or move pass reads as progress rather than a stuck startup.
+ */
+export function createBackendWslStartup(
+  userDataPath: string,
+  progress: (stage: string) => void
+): ProfileStateWslStartup {
   return {
     async beforeDriveAnswers(profileId) {
       if (!wslHostsGateOpen()) {
         return
       }
+      progress('wsl-drive-unc-conversion')
       const { runPendingWslDriveUncConversions } =
         await import('../wsl/filesystem/wsl-drive-unc-conversion-startup')
       await runPendingWslDriveUncConversions({
         userDataPath,
         profileUserDataPath: getProfileUserDataPath(),
-        profileId
+        profileId,
+        onProgress: () => progress('wsl-drive-unc-conversion')
       })
     },
     async beforeStore() {
+      // Also gives the store load that follows its own 30 s, as the profile stage's ping did.
+      progress('wsl-move-fence')
       const { loadWslMoveFenceAndMovedChats } =
         await import('../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-startup')
       await loadWslMoveFenceAndMovedChats(userDataPath)
@@ -75,6 +86,7 @@ export function createBackendWslStartup(userDataPath: string): ProfileStateWslSt
       if (!wslHostsServing()) {
         return
       }
+      progress('wsl-move-startup')
       const { startWslMoveStartup } =
         await import('../persistence/moving-wsl-projects/startup/wsl-move-startup')
       await startWslMoveStartup(userDataPath, store, backendWslMoveBrowserCookies(userDataPath))

@@ -2,7 +2,6 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import type { BackendBootstrap } from '../../shared/backend/backend-service-contract'
 import type { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
 import type * as Gate from '../wsl/host-lifecycle/wsl-host-gate'
-import type { BackendCoreHost } from './core-runtime'
 
 // The desktop backend core takes main's WSL gate, then hands main's WSL steps to the store load.
 const { calls } = vi.hoisted(() => {
@@ -21,9 +20,14 @@ vi.mock('../wsl/host-lifecycle/wsl-host-gate-startup', () => ({
     calls.push(`disk:${userDataPath}:${version}`)
   }
 }))
+vi.mock('../orcad/profile-state/orcad-profile-state-startup', () => ({
+  setDesktopCoreWslStartup: (steps: unknown) => {
+    calls.push(steps ? 'wsl-steps-set' : 'wsl-steps-cleared')
+  }
+}))
 vi.mock('./core-runtime-activation', () => ({
-  activateBackendRuntime: async (host: BackendCoreHost) => {
-    calls.push(host.wslStartup ? 'activate:with-wsl-startup' : 'activate:without-wsl-startup')
+  activateBackendRuntime: async () => {
+    calls.push('activate')
     return { readiness: {} }
   }
 }))
@@ -63,12 +67,12 @@ beforeEach(() => {
   calls.length = 0
 })
 
-it("takes main's resolved gate before activation, and passes the WSL startup steps", async () => {
+it("takes main's resolved gate, then sets main's WSL steps, before activation", async () => {
   await start({ state: 'serve-only', policy: 'block', movedProjects: 'keep' })
-  expect(calls).toEqual(['adopt:serve-only', 'activate:with-wsl-startup'])
+  expect(calls).toEqual(['adopt:serve-only', 'wsl-steps-set', 'activate'])
 })
 
 it('reads the gate from disk, as main does, only when main sent none', async () => {
   await start()
-  expect(calls).toEqual(['disk:/user-data:1.2.3', 'activate:with-wsl-startup'])
+  expect(calls).toEqual(['disk:/user-data:1.2.3', 'wsl-steps-set', 'activate'])
 })

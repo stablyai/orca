@@ -42,6 +42,7 @@ import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
 import { prepareDesktopBackendSecrets } from './desktop-backend-secret-store'
 import type { BackendServiceCleanup } from './service-composition'
 import { configureBackendWslHostsGate, createBackendWslStartup } from './backend-wsl-startup'
+import { setDesktopCoreWslStartup } from '../orcad/profile-state/orcad-profile-state-startup'
 
 export type DesktopBackendRuntimeHost = {
   invokeControl(method: string, params: unknown, signal: AbortSignal): Promise<unknown>
@@ -69,6 +70,8 @@ export async function startDesktopBackendRuntimeHost(args: {
   const profileShutdown = new BackendCoreProfileShutdown()
   // Before any gate read: backend-entry ignores inherited env, so take main's resolved gate.
   await configureBackendWslHostsGate(config)
+  // Main skips its foundation when the backend owns the core: its WSL steps run at the store load.
+  setDesktopCoreWslStartup(createBackendWslStartup(config.paths.userData, progress))
   // Retain profile-state runtime admission until after Store writers stop (cleanups run in reverse).
   const profileAdmission = acquireProfileStateRuntimeAdmission(config.paths.userData)
   registerCleanup(() => profileAdmission.release())
@@ -116,7 +119,6 @@ export async function startDesktopBackendRuntimeHost(args: {
       },
       runQuitHandlers,
       onProgress: progress,
-      wslStartup: createBackendWslStartup(config.paths.userData),
       exposeRuntime(runtime, store, services) {
         activatedRuntime = runtime
         activatedStore = store

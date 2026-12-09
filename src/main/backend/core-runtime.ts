@@ -7,7 +7,6 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { StatsCollector } from '../stats/collector'
 import { activateBackendServices } from './service-composition'
 import { BackendCoreProfileShutdown } from './core-profile-shutdown'
-import type { ProfileStateWslStartup } from '../orcad/profile-state/orcad-profile-state-startup'
 
 export type BackendExposedCoreServices = {
   stats: StatsCollector
@@ -23,8 +22,6 @@ export type BackendCoreHost = {
   prepareSecrets(userDataPath: string): Promise<void>
   runQuitHandlers(): void
   onProgress?(stage: string): void
-  /** Only the desktop backend core: main's WSL startup steps, which main skips when it owns none. */
-  wslStartup?: ProfileStateWslStartup
   exposeRuntime?(
     runtime: OrcaRuntimeService,
     store: Store,

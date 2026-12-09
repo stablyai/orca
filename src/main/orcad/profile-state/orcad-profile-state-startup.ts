@@ -29,6 +29,13 @@ export type ProfileStateWslStartup = {
   afterDrives(store: ProfileStateStoreFactoryResult['store']): Promise<void>
 }
 
+let desktopCoreWslStartup: ProfileStateWslStartup | undefined
+
+/** Only the desktop backend core sets these, before activation; an orcad core never does. */
+export function setDesktopCoreWslStartup(steps: ProfileStateWslStartup | undefined): void {
+  desktopCoreWslStartup = steps
+}
+
 type OrcadProfileStateStartup = {
   store: ProfileStateStoreFactoryResult['store']
   authority: {
@@ -41,9 +48,9 @@ type OrcadProfileStateStartup = {
 }
 
 export async function createOrcadProfileStateStartup(
-  userDataPath: string,
-  wsl?: ProfileStateWslStartup
+  userDataPath: string
 ): Promise<OrcadProfileStateStartup> {
+  const wsl = desktopCoreWslStartup
   initOrcaProfilePaths()
   const profile = ensureActiveOrcaProfile(userDataPath)
   await initializeTeamCapabilities(userDataPath, profile.profile)

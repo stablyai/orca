@@ -11,7 +11,12 @@ vi.mock('../wsl/host-lifecycle/wsl-host-gate', () => ({
   wslHostsServing: () => gate.serving
 }))
 vi.mock('../wsl/filesystem/wsl-drive-unc-conversion-startup', () => ({
-  runPendingWslDriveUncConversions: async (paths: { profileId: string }) => {
+  runPendingWslDriveUncConversions: async (paths: {
+    profileId: string
+    onProgress?: () => void
+  }) => {
+    // Each conversion store reports progress through the backend's ping.
+    paths.onProgress?.()
     steps.push(`unc:${paths.profileId}`)
   }
 }))
@@ -29,8 +34,13 @@ vi.mock('../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-
   }
 }))
 vi.mock('../persistence/moving-wsl-projects/startup/wsl-move-startup', () => ({
-  startWslMoveStartup: async () => {
-    steps.push('move-startup')
+  // The backend's own cookie deps, which backend-wsl-move-cookies.test.ts runs through a real pass.
+  startWslMoveStartup: async (
+    _userDataPath: string,
+    _store: unknown,
+    cookies: { sessionsReady: () => boolean }
+  ) => {
+    steps.push(cookies.sessionsReady() ? 'move-startup:sessions' : 'move-startup')
   }
 }))
 vi.mock('../persistence/profile-state/startup/profile-state-startup-authority', () => ({
@@ -58,32 +68,68 @@ vi.mock('../orcad/profile-state/orcad-profile-state-telemetry', () => ({
 }))
 vi.mock('../orcad/orcad-served-profile', () => ({ recordOrcadServedProfile: () => {} }))
 
-import { createOrcadProfileStateStartup } from '../orcad/profile-state/orcad-profile-state-startup'
+import {
+  createOrcadProfileStateStartup,
+  setDesktopCoreWslStartup
+} from '../orcad/profile-state/orcad-profile-state-startup'
 import { createBackendWslStartup } from './backend-wsl-startup'
+
+const progress = (stage: string): void => {
+  steps.push(`progress:${stage}`)
+}
+const backendCore = (): void =>
+  setDesktopCoreWslStartup(createBackendWslStartup('/user-data', progress))
 
 beforeEach(() => {
   steps.length = 0
   gate.open = true
   gate.serving = true
+  setDesktopCoreWslStartup(undefined)
 })
 
 describe("the desktop backend core's WSL startup", () => {
   it("runs main's steps once each, in main's order around the store load", async () => {
-    await createOrcadProfileStateStartup('/user-data', createBackendWslStartup('/user-data'))
-    expect(steps).toEqual(['unc:p1', 'drive-answers', 'fence', 'store', 'classify', 'move-startup'])
+    backendCore()
+    await createOrcadProfileStateStartup('/user-data')
+    // Each step re-arms the supervisor's no-progress kill before it starts.
+    expect(steps).toEqual([
+      'progress:wsl-drive-unc-conversion',
+      'progress:wsl-drive-unc-conversion',
+      'unc:p1',
+      'drive-answers',
+      'progress:wsl-move-fence',
+      'fence',
+      'store',
+      'classify',
+      'progress:wsl-move-startup',
+      'move-startup'
+    ])
     // An orcad core is not the desktop's: it runs none of them, as on main.
     steps.length = 0
+    setDesktopCoreWslStartup(undefined)
     await createOrcadProfileStateStartup('/user-data')
     expect(steps).toEqual(['drive-answers', 'store', 'classify'])
   })
 
   it("follows main's gates: serve-only skips conversions, a closed gate skips the move startup", async () => {
+    backendCore()
     gate.open = false
-    await createOrcadProfileStateStartup('/user-data', createBackendWslStartup('/user-data'))
-    expect(steps).toEqual(['drive-answers', 'fence', 'store', 'classify', 'move-startup'])
+    await createOrcadProfileStateStartup('/user-data')
+    expect(steps.filter((step) => !step.startsWith('progress:'))).toEqual([
+      'drive-answers',
+      'fence',
+      'store',
+      'classify',
+      'move-startup'
+    ])
     steps.length = 0
     gate.serving = false
-    await createOrcadProfileStateStartup('/user-data', createBackendWslStartup('/user-data'))
-    expect(steps).toEqual(['drive-answers', 'fence', 'store', 'classify'])
+    await createOrcadProfileStateStartup('/user-data')
+    expect(steps.filter((step) => !step.startsWith('progress:'))).toEqual([
+      'drive-answers',
+      'fence',
+      'store',
+      'classify'
+    ])
   })
 })
