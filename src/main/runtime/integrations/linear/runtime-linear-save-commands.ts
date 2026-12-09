@@ -66,7 +66,7 @@ export class RuntimeLinearSaveCommands extends RuntimeLinearCommentCommands {
         if (Object.keys(fields).length === 0) {
           throw linearError('linear_write_failed', 'No issue fields were provided to save.')
         }
-        const alreadySet = await this.linearSavedIssueMatchesIntent(current, fields)
+        const alreadySet = await this.linearIssueMatchesIntent(current, fields, 'source')
         return { target, current, fields, alreadySet }
       },
       async ({ target, current, fields, alreadySet }, options) => {
@@ -79,7 +79,7 @@ export class RuntimeLinearSaveCommands extends RuntimeLinearCommentCommands {
           target.workspaceId,
           options
         )
-        if (!(await this.linearSavedIssueMatchesIntent(saved, fields))) {
+        if (!(await this.linearIssueMatchesIntent(saved, fields, 'markdown'))) {
           throw new LinearWriteFailure('unconfirmed', 'Linear issue save could not be confirmed.')
         }
         return saved

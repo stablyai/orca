@@ -9,6 +9,8 @@ import {
   resolveClaudeOAuthCredentialReadOptions
 } from './claude-oauth-credentials'
 import { fetchClaudeOAuthUsage } from './claude-oauth-usage-request'
+import { fetchClaudeResetGrants } from './claude-reset-grants'
+import { summarizeClaudeResetCredits } from '../../../../shared/agent-usage/rate-limits/claude-reset-grants'
 import { classifyClaudeOAuthUsageError } from './claude-usage-error-classification'
 import { OAuthUsageError } from './claude-oauth-usage-error'
 import type { ClaudeRateLimitFetchOptions } from './claude-usage-fetch-options'
@@ -93,24 +95,36 @@ async function readActiveClaudeRateLimits(
   }
   try {
     const authPreparation = options?.authPreparation
-    const usage = await fetchClaudeOAuthUsage(
-      credentials.token,
-      options?.signal,
-      // A WSL guest's proxy address may not resolve from the Windows host.
+    // A WSL guest's proxy address may not resolve from the Windows host.
+    const proxyAccount =
       authPreparation && authPreparation.runtime !== 'wsl'
         ? {
             configDir: authPreparation.configDir,
             networkProxySettings: options?.networkProxySettings
           }
         : undefined
-    )
-    return usage.status === 'ok'
-      ? {
-          ...usage,
-          ...(credentials.planType ? { planType: credentials.planType } : {}),
-          usageMetadata: { ...usage.usageMetadata, ...metadata }
-        }
-      : usage
+    const usage = await fetchClaudeOAuthUsage(credentials.token, options?.signal, proxyAccount)
+    if (usage.status !== 'ok') {
+      return usage
+    }
+    const claudeResetGrants =
+      options?.includeResetGrants !== false && authPreparation?.runtime !== 'wsl'
+        ? await fetchClaudeResetGrants(credentials.token, options?.signal, proxyAccount)
+        : null
+    if (options?.signal?.aborted) {
+      return abortedClaudeRateLimitResult()
+    }
+    return {
+      ...usage,
+      ...(credentials.planType ? { planType: credentials.planType } : {}),
+      ...(claudeResetGrants
+        ? {
+            claudeResetGrants,
+            rateLimitResetCredits: summarizeClaudeResetCredits(claudeResetGrants)
+          }
+        : {}),
+      usageMetadata: { ...usage.usageMetadata, ...metadata }
+    }
   } catch (error) {
     // Only a token past its stored expiry stays rejected; a valid token's 401 blip retries next pass.
     if (

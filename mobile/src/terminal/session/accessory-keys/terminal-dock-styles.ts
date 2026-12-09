@@ -56,11 +56,12 @@ export const terminalDockStylesSheet = themedStyleSheet((colors, scheme) => ({
     alignItems: 'center'
   },
   // The phone's live field takes keystrokes unseen: still focusable, so never display none.
+  // Full width: Chromium puts the caret of a zero-width input at 0, so Android typed text backwards.
   hiddenLiveField: {
     position: 'absolute',
     left: 0,
+    right: 0,
     bottom: 0,
-    width: 1,
     height: 1,
     opacity: 0,
     overflow: 'hidden'

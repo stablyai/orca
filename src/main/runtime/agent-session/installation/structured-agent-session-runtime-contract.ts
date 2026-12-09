@@ -77,6 +77,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   resolveAgentFullAccess?: (agent: string) => boolean
   /** The user's per-agent environment overlay from settings, laid over every agent's base env. */
   resolveAgentLaunchEnv?: (agent: string) => Record<string, string>
+  /** Optional per-session env defaults (e.g. Project envVars & granted secrets for a Bot). */
+  resolveSessionEnv?: (record: AgentSessionRecord) => Promise<Record<string, string>>
   /** The settings a per-agent Command override is read from, for the same agents. */
   resolveAgentCommandSettings?: () => StructuredAgentCommandSettings
   /** See `StructuredAgentLaunchSources.resolveInstructions`. */
@@ -110,6 +112,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   quietTurnEnd?: StructuredAgentSessionHostDeps['quietTurnEnd']
   /** See `StructuredAgentSessionHostDeps.isBotHome`. */
   isBotHome?: StructuredAgentSessionHostDeps['isBotHome']
+  /** See `StructuredAgentSessionHostDeps.teammateListsChat`. */
+  teammateListsChat?: StructuredAgentSessionHostDeps['teammateListsChat']
   resolveEnvironment?: () => Promise<NodeJS.ProcessEnv>
   /** Which login-shell variables Codex and Claude children inherit; absent inherits all. */
   resolveShellEnvironmentPolicy?: () => NativeChatShellEnvironmentPolicy
@@ -126,6 +130,10 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   turnContext?: StructuredAgentSessionHostDeps['turnContext']
   /** See `StructuredAgentSessionHostDeps.hasOpenDispatch`. */
   hasOpenDispatch?: StructuredAgentSessionHostDeps['hasOpenDispatch']
+  /** See `StructuredAgentSessionHostDeps.autoFallsBackToAsk`. */
+  autoFallsBackToAsk?: StructuredAgentSessionHostDeps['autoFallsBackToAsk']
+  /** See `StructuredAgentSessionHostDeps.autoVersionFallback`. */
+  autoVersionFallback?: StructuredAgentSessionHostDeps['autoVersionFallback']
   /** See `StructuredAgentSessionHostDeps.queuedAgentMessageOwed`. */
   queuedAgentMessageOwed?: StructuredAgentSessionHostDeps['queuedAgentMessageOwed']
   resolveCodexAccountKind?: (home: string) => AgentSessionAccountKind | undefined

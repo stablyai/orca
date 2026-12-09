@@ -7,7 +7,7 @@ import {
   claudeStreamingMessageBody,
   type ClaudeToolUse
 } from './claude-structured-item-translation'
-import { publishClaudeTurnActivity } from '../turns/claude-turn-activity'
+import { createClaudeTurnActivityPublisher } from '../turns/claude-turn-activity'
 import {
   claudeProviderFrameKind,
   createClaudeProviderFrameFallback,
@@ -55,21 +55,25 @@ export function createClaudeJournalTranslator(
     producerOf: (prompt) => childQueries.promptProducer(prompt)
   })
   const streamedBlocks = createClaudeStreamedBlockRegistry()
+  const journaled = new ClaudeJournaledSubagents(() => deps.sink.journalSnapshot?.() ?? null)
+  const toolOrigins = new ClaudeToolOriginRegistry(journaled.launchOrigin)
   const turn = new ClaudeOpenTurn({
     sink: deps.sink,
     // Keep existing stamps when superseding a turn ends pending attribution corrections.
     turnSuperseded: () => corrections.abandon(),
     endOpenWork: (...e) => endClaudeStreams(streamedThinking, streamedText, streamedBlocks, ...e),
-    onOpen: () => context.markActivity(),
+    onOpen: (opened) => {
+      context.markActivity()
+      toolOrigins.rememberTurn(opened)
+    },
     takePendingContextUsage: (identity) => context.takePendingForTurn(identity),
     onContextUsagePersisted: () => context.clearLiveIfIdle()
   })
   const context = new ClaudeContextFacts(turn, deps.sink)
+  const turnActivity = createClaudeTurnActivityPublisher(turn, deps.sink)
   const promptCache = new ClaudePromptCacheClock()
   const fallbackId = deps.fallbackIdPrefix ?? 'acquisition'
   const providerFallback = createClaudeProviderFrameFallback(deps.sink, fallbackId, turnScope)
-  const toolOrigins = new ClaudeToolOriginRegistry()
-  const journaled = new ClaudeJournaledSubagents(() => deps.sink.journalSnapshot?.() ?? null)
   const isMonitorCall = (id: string) => toolOrigins.has(id) && tools.get(id)?.name === 'Monitor'
   const taskInvocations = new ClaudeTaskInvocations(journaled, isMonitorCall)
   const subagents = new ClaudeSubagentIdentities({
@@ -91,8 +95,8 @@ export function createClaudeJournalTranslator(
     rosteredByEarlierRun: journaled.isSubagent,
     taskInvocations,
     // Task output must open a resumed turn so the session does not appear idle while producing rows.
-    openOutputTurn: (frame, observedAt) =>
-      turn.ensureOpen(frame, claudeStreamTurnSource(frame), observedAt),
+    openOutputTurn: (f, at, origin) => turn.ensureOpen(f, claudeStreamTurnSource(f), at, origin),
+    resolveTaskNotificationOrigin: toolOrigins.resolveOrigin,
     turnScope,
     onPersistenceFailure: deps.onBackgroundTaskJournalFailure,
     handedOff: deps.handedOff
@@ -155,6 +159,7 @@ export function createClaudeJournalTranslator(
     flush()
     corrections.abandon()
     backgroundTasks.settleSession()
+    turnActivity.reset()
     pluginInput.settleClaudeInterruptedTurn(turn, observedAt, failed, stopCheck)
   }
   const handle = withClaudeConversationContent((event) => {
@@ -178,6 +183,7 @@ export function createClaudeJournalTranslator(
       event.type === 'message' &&
       journalClaudeStream(messageContext, event.message, event.observedAt ?? Date.now())
     ) {
+      turnActivity.publish(event)
       return
     }
     // Observe announcements before flushing so buffered rows receive their resolved producer stamp.
@@ -217,21 +223,22 @@ export function createClaudeJournalTranslator(
           event.message,
           undefined,
           undefined,
-          undefined,
+          event.startedSend ? { liveRetryShown: true } : undefined,
           corrections.stampFor(claudeFrameParentRef(event.message))
         )
       }
       context.observeResponse(event.message, event.observedAt ?? Date.now())
-      publishClaudeTurnActivity(turn, deps.sink, event)
+      turnActivity.publish(event)
       // Idle also closes faults without a result; the live cause decides failed reopening.
       if (claudeSessionStateEndsTurn(event.message)) {
         corrections.abandon()
+        turnActivity.reset()
         // No verdict: the CLI said the turn is over, not how it ended.
         turn.settle({ state: 'completed', completedAt: event.observedAt ?? Date.now() })
       }
     } else if (event.type === 'provider-frame') {
       providerFallback.append(event.kind, event.payload)
-      publishClaudeTurnActivity(turn, deps.sink, event)
+      turnActivity.publish(event)
     }
   })
   const handleTurnFrames = withClaudePromptSuggestions(turn, deps.sink, handle)
@@ -265,6 +272,9 @@ export function createClaudeJournalTranslator(
     get contextActivity() {
       return context.activityRevision
     },
+    get cliVersion() {
+      return context.cliVersion
+    },
     promptCache,
     get finalOutputAdmitted() {
       return coverage.admitted
@@ -277,7 +287,7 @@ export function createClaudeJournalTranslator(
     modelWritten: (model) => context.modelWritten(model),
     adoptKept: (kept) => {
       promptCache.replayingKeptAgent()
-      adoptKeptClaudeWork(turn, tools, kept, backgroundTasks, subagents)
+      adoptKeptClaudeWork(turn, tools, kept, backgroundTasks, subagents, toolOrigins)
     },
     dispose: () => {
       delivery.dispose()

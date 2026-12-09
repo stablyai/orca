@@ -110,7 +110,7 @@ export async function planFormerRootPlacements(
           ? await linkPointsAt(
               filesystem,
               path,
-              observed.target,
+              { target: observed.target, linked: await filesystem.realpath(path) },
               join(sharedRoot.realPath, source.name)
             )
           : (folderClass === 'current' || folderClass === 'released') &&

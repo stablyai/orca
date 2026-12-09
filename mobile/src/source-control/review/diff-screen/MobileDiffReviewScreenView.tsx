@@ -165,6 +165,7 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
               </View>
             ) : null}
             <MobileDiffReviewBody
+              client={controller.client}
               commentsByLine={controller.commentsByLine}
               currentItem={item}
               diffState={controller.diffState}

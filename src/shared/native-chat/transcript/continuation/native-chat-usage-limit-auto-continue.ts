@@ -45,6 +45,14 @@ export function usageLimitContinueAtForCut(
   return publishedForCut(published, cut)?.continueAt ?? cut?.resetsAt
 }
 
+/** Projected earlier reset among other cooling-down accounts when automatic switching is on. */
+export function usageLimitSwitchResetAtForCut(
+  published: PublishedUsageLimitContinue,
+  cut: CutKey
+): number | undefined {
+  return publishedForCut(published, cut)?.switchResetAt
+}
+
 /** The account the chat moved to while that account is itself out of quota, for this cut. */
 export function usageLimitLimitedAccountForCut(
   published: PublishedUsageLimitContinue,

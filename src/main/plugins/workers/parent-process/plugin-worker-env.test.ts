@@ -32,7 +32,11 @@ describe('buildPluginWorkerEnv', () => {
       NODE_EXTRA_CA_CERTS: '/etc/ssl/corp-ca.pem',
       NODE_USE_SYSTEM_CA: '1',
       SSL_CERT_FILE: '/etc/ssl/certs/ca-certificates.crt',
-      SSL_CERT_DIR: '/etc/ssl/certs'
+      SSL_CERT_DIR: '/etc/ssl/certs',
+      GIT_SSL_CAINFO: '/etc/ssl/corp-ca.pem',
+      GIT_SSL_CAPATH: '/etc/ssl/certs',
+      CURL_CA_BUNDLE: '/etc/ssl/corp-ca.pem',
+      REQUESTS_CA_BUNDLE: '/etc/ssl/corp-ca.pem'
     }
     expect(buildPluginWorkerEnv({ ...sessionEnv, ...tls }, 'linux')).toMatchObject(tls)
   })

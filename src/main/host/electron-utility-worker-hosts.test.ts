@@ -135,6 +135,7 @@ import {
   spawnHeavyWorker
 } from '../utility-worker-host/heavy-worker-spawn'
 import { buildDetectedGitWorktreesAsync } from '../ipc/worktrees/listing/hosted-detected-git-worktrees'
+import { readWorktreeStats } from '../ipc/worktrees/stat-worker/worktree-stat-client'
 import {
   hasLiveWorktreeCatalogWorker,
   isWorktreeCatalogHostAvailable,
@@ -378,5 +379,16 @@ describe('installElectronHeavyWorkerHost worktree catalog folding', () => {
     expect(isWorktreeCatalogHostAvailable()).toBe(false)
     retryHeavyWorkers()
     expect(isWorktreeCatalogHostAvailable()).toBe(false)
+  })
+
+  it('runs worktree stat reads locally without spawning the heavy utility host', async () => {
+    installElectronHeavyWorkerHost()
+    const result = await readWorktreeStats({
+      type: 'directory',
+      path: '/nonexistent-orca-item-702-stat-path'
+    })
+    expect(result).toEqual({ type: 'directory', exists: false })
+    expect(mocks.children).toHaveLength(0)
+    expect(mocks.inProcessWorkers).toHaveLength(0)
   })
 })

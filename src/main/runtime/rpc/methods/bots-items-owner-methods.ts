@@ -15,6 +15,7 @@ import {
   BotItemsOwnerStatus
 } from '../../../../shared/rpc-contract/bots-items-params'
 import { BotItemError } from '../../../bots/bot-item-error'
+import { closeFinishedBotChat } from '../../../bots/bot-finished-chat-close'
 import {
   mergeBotItemActivityMarks,
   sameBotItemActivityMarks
@@ -188,6 +189,22 @@ const STATUS = defineMethod({
     )
     botItems.changed(items)
     await botItems.sendOwedMail()
+    if (params.status === 'done' || params.status === 'canceled') {
+      const targets = new Map<string, { botId: string; chatId: string }>()
+      items.forEach((item, index) => {
+        if (result.items[index]?.eventId !== null) {
+          targets.set(`${item.ownerBotId}:${item.chatId}`, {
+            botId: item.ownerBotId,
+            chatId: item.chatId
+          })
+        }
+      })
+      for (const { botId, chatId } of targets.values()) {
+        void closeFinishedBotChat(context.runtime, botId, chatId, 'task').catch((error: unknown) =>
+          console.warn('[bots] could not close finished task chat', error)
+        )
+      }
+    }
     return {
       items: result.items.map((entry) => ({
         uid: entry.uid,

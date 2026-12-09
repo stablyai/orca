@@ -41,8 +41,8 @@
   font-family: var(--chat-code-font-family, var(--font-mono));
 }
 
-/* Chat keeps a readable canvas over either backdrop: a zoomed chat clears the root's terminal paint,
-   an unzoomed one its own card's (neighboring terminal cards keep theirs). */
+/* Chat keeps a readable canvas over either backdrop: a lone or zoomed chat clears the root's terminal paint,
+   a split one its own pane's (neighboring terminal panes keep theirs). */
 :root:is([data-theme-background], [data-window-material])
   [data-terminal-chat-pane]:not([data-pane-zoomed])
   .pane:has(> .native-chat-pane-shell) {
@@ -50,7 +50,7 @@
 }
 
 :root:is([data-theme-background], [data-window-material])
-  [data-terminal-chat-pane][data-pane-zoomed] {
+  [data-terminal-chat-pane]:is([data-pane-zoomed], :not(.has-multiple-panes)) {
   /* Beats the pane root's terminal surface paint (.terminal-pane-root in terminal.css). */
   background: transparent;
 }

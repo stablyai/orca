@@ -1,0 +1,246 @@
+import { readFile, realpath, stat } from 'node:fs/promises'
+import { isAbsolute, join, relative, resolve } from 'node:path'
+import { isChromeExtensionId } from '../../../shared/browser/extensions/browser-extension-url'
+
+// Chromium ExtensionManifest::Location enum values.
+const CHROME_LOCATION_UNPACKED = 4
+const CHROME_LOCATION_COMPONENT = 5
+const CHROME_LOCATION_COMMAND_LINE = 8
+const CHROME_LOCATION_EXTERNAL_COMPONENT = 10
+
+const MAX_PREFERENCES_BYTES = 32 * 1024 * 1024
+const MAX_MESSAGES_BYTES = 2 * 1024 * 1024
+const MAX_EXTENSION_NAME_CHARS = 128
+const CHROME_WEB_STORE_UPDATE_HOST = 'clients2.google.com'
+
+function clampExtensionName(name: string): string {
+  const trimmed = name.trim()
+  return trimmed.length > MAX_EXTENSION_NAME_CHARS
+    ? `${trimmed.slice(0, MAX_EXTENSION_NAME_CHARS - 1)}…`
+    : trimmed
+}
+
+export type DiscoveredChromiumExtension =
+  | { kind: 'installable'; id: string; name: string }
+  | { kind: 'skipped'; id: string; name: string; reason: string }
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+async function readJsonObject(
+  filePath: string,
+  maxBytes: number
+): Promise<Record<string, unknown> | null> {
+  try {
+    const info = await stat(filePath)
+    if (!info.isFile() || info.size > maxBytes) {
+      return null
+    }
+    const parsed: unknown = JSON.parse(await readFile(filePath, 'utf8'))
+    return isRecord(parsed) ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+export function isSafeRelativeSubpath(root: string, candidate: string): string | null {
+  if (!candidate || candidate.includes('\0') || isAbsolute(candidate)) {
+    return null
+  }
+  const resolvedRoot = resolve(root)
+  const resolvedTarget = resolve(resolvedRoot, candidate)
+  const rel = relative(resolvedRoot, resolvedTarget)
+  return rel && !rel.startsWith('..') && !isAbsolute(rel) ? resolvedTarget : null
+}
+
+async function isRealpathContained(root: string, candidate: string): Promise<boolean> {
+  try {
+    const [realRoot, realCandidate] = await Promise.all([realpath(root), realpath(candidate)])
+    const rel = relative(realRoot, realCandidate)
+    return Boolean(rel) && !rel.startsWith('..') && !isAbsolute(rel)
+  } catch {
+    return false
+  }
+}
+
+async function resolveLocalizedExtensionName(
+  rawName: string,
+  profileDir: string,
+  extensionPath: unknown,
+  defaultLocale: unknown
+): Promise<string> {
+  const match = /^__MSG_(.+)__$/.exec(rawName.trim())
+  if (!match || typeof extensionPath !== 'string') {
+    return rawName
+  }
+  const extensionsDir = join(profileDir, 'Extensions')
+  const extensionRoot = isSafeRelativeSubpath(extensionsDir, extensionPath)
+  if (!extensionRoot || !(await isRealpathContained(extensionsDir, extensionRoot))) {
+    return rawName
+  }
+
+  const rawKey = match[1]
+  const lowerKey = rawKey.toLowerCase()
+  const localeSet = new Set<string>()
+  if (typeof defaultLocale === 'string' && /^[A-Za-z0-9_-]+$/.test(defaultLocale)) {
+    localeSet.add(defaultLocale)
+  }
+  localeSet.add('en')
+  localeSet.add('en_US')
+
+  for (const locale of localeSet) {
+    const messageFile = join(extensionRoot, '_locales', locale, 'messages.json')
+    if (!(await isRealpathContained(extensionsDir, messageFile))) {
+      continue
+    }
+    const messages = await readJsonObject(messageFile, MAX_MESSAGES_BYTES)
+    if (!messages) {
+      continue
+    }
+    const direct = messages[rawKey]
+    const entry = isRecord(direct)
+      ? direct
+      : Object.entries(messages).find(([name]) => name.toLowerCase() === lowerKey)?.[1]
+    if (isRecord(entry) && typeof entry.message === 'string' && entry.message.trim()) {
+      return clampExtensionName(entry.message)
+    }
+  }
+  return rawName
+}
+
+function isChromiumExtensionDisabled(entry: Record<string, unknown>): boolean {
+  if (entry.state === 0) {
+    return true
+  }
+  if (Array.isArray(entry.disable_reasons)) {
+    return entry.disable_reasons.length > 0
+  }
+  return typeof entry.disable_reasons === 'number' && entry.disable_reasons !== 0
+}
+
+function isNonChromeWebStoreUpdateUrl(updateUrl: unknown): boolean {
+  if (typeof updateUrl !== 'string' || !updateUrl.trim()) {
+    return false
+  }
+  try {
+    return new URL(updateUrl).hostname.toLowerCase() !== CHROME_WEB_STORE_UPDATE_HOST
+  } catch {
+    return true
+  }
+}
+
+export async function readExtensionSettingsMap(
+  profileDir: string
+): Promise<Record<string, Record<string, unknown>> | null> {
+  const files = await Promise.all([
+    readJsonObject(join(profileDir, 'Preferences'), MAX_PREFERENCES_BYTES),
+    readJsonObject(join(profileDir, 'Secure Preferences'), MAX_PREFERENCES_BYTES)
+  ])
+  const merged: Record<string, Record<string, unknown>> = {}
+  let foundFile = false
+  for (const prefs of files) {
+    if (!prefs) {
+      continue
+    }
+    foundFile = true
+    const extensions = isRecord(prefs.extensions) ? prefs.extensions : null
+    const settings = extensions && isRecord(extensions.settings) ? extensions.settings : null
+    if (!settings) {
+      continue
+    }
+    for (const [id, entry] of Object.entries(settings)) {
+      if (isRecord(entry)) {
+        const previous = merged[id]
+        merged[id] = previous ? { ...previous, ...entry } : { ...entry }
+      }
+    }
+  }
+  return foundFile ? merged : null
+}
+
+/** Classifies extensions found in a Chromium profile's preferences for batch Web Store import. */
+export async function classifyChromiumProfileExtensions(
+  settings: Record<string, Record<string, unknown>>,
+  profileDir?: string
+): Promise<DiscoveredChromiumExtension[]> {
+  const results: DiscoveredChromiumExtension[] = []
+
+  for (const [id, entry] of Object.entries(settings)) {
+    if (isChromiumExtensionDisabled(entry)) {
+      continue
+    }
+
+    const location = typeof entry.location === 'number' ? entry.location : null
+    const isInternalOrDefault =
+      location === CHROME_LOCATION_COMPONENT ||
+      location === CHROME_LOCATION_EXTERNAL_COMPONENT ||
+      location === CHROME_LOCATION_COMMAND_LINE ||
+      entry.was_installed_by_default === true ||
+      entry.was_installed_by_oem === true
+
+    const manifest = isRecord(entry.manifest) ? entry.manifest : null
+    // Drop built-in browser components, command-line internals, themes, and apps silently.
+    if (isInternalOrDefault || (manifest && ('theme' in manifest || 'app' in manifest))) {
+      continue
+    }
+
+    if (!isChromeExtensionId(id)) {
+      continue
+    }
+
+    if (!manifest) {
+      // Chromium omits cached manifests for unpacked extensions, so report them before dropping manifest-less rows.
+      if (location === CHROME_LOCATION_UNPACKED) {
+        results.push({
+          kind: 'skipped',
+          id,
+          name: id,
+          reason: 'Only Chrome Web Store extensions can be imported'
+        })
+      }
+      continue
+    }
+
+    const rawName =
+      typeof manifest.name === 'string' && manifest.name.trim()
+        ? clampExtensionName(manifest.name)
+        : id
+    const name = profileDir
+      ? await resolveLocalizedExtensionName(
+          rawName,
+          profileDir,
+          entry.path,
+          manifest.default_locale
+        )
+      : rawName
+
+    if (
+      location === CHROME_LOCATION_UNPACKED ||
+      entry.from_webstore === false ||
+      isNonChromeWebStoreUpdateUrl(manifest.update_url)
+    ) {
+      results.push({
+        kind: 'skipped',
+        id,
+        name,
+        reason: 'Only Chrome Web Store extensions can be imported'
+      })
+      continue
+    }
+
+    if (manifest.manifest_version !== 3) {
+      results.push({
+        kind: 'skipped',
+        id,
+        name,
+        reason: 'Manifest V2 extensions are no longer supported'
+      })
+      continue
+    }
+
+    results.push({ kind: 'installable', id, name })
+  }
+
+  return results
+}
