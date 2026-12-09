@@ -84,9 +84,15 @@ function loadStagedWindowsRegistry(): WindowsNativeRegistryModule | null {
 }
 
 export function loadWindowsNativeRegistry(): WindowsNativeRegistryModule {
+  const registry = loadStagedWindowsRegistry()
+  if (registry) {
+    return registry
+  }
+  // Orcad bundles define this. A slot always ships the binding, and a bare package lookup from it
+  // would walk up to a C:\node_modules another local user can create.
+  if (process.env.ORCA_ORCAD_SLOT_BUNDLE === '1') {
+    throw new Error(`This orcad slot is missing ${ORCAD_WINDOWS_REGISTRY_FILENAME}; reinstall it`)
+  }
   // Non-Windows installs omit this optional dependency; resolve it only when called.
-  return (
-    loadStagedWindowsRegistry() ??
-    (requireFromMain('@orca/windows-registry') as WindowsNativeRegistryModule)
-  )
+  return requireFromMain('@orca/windows-registry') as WindowsNativeRegistryModule
 }

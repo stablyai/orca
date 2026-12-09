@@ -150,6 +150,37 @@ async function loadStoredRecord(
   return { kind: 'ready', key, gap: describeOrcadHostKeyGap(stored.hostBound) }
 }
 
+/**
+ * A host that once reported no machine ID (Windows orcad before it could read the registry) kept
+ * its key under the no-machine-id name. Copy that record to this ID's name rather than mint a new
+ * key, which would lose every credential it sealed. It is not host-bound, so it still derives here;
+ * the old file stays for any older server sharing this home.
+ */
+function adoptUnnamedRecord(
+  keyDir: string,
+  machineId: string | null,
+  context: Context
+): 'adopt' | StoreState | null {
+  if (machineId === null) {
+    return null
+  }
+  const unnamed = readStoredRecord(join(keyDir, orcadSecretStateFileName(null)))
+  if (unnamed.kind === 'absent') {
+    return null
+  }
+  if (unnamed.kind === 'unreadable') {
+    // It may hold the only copy of the key: never mint a new one beside it.
+    return context.unavailable(unnamed.reason)
+  }
+  const published = publishRecordExclusively(context.statePath, unnamed.stored)
+  if (published === 'published') {
+    context.log('[secrets] Kept the credential key saved before this machine reported its ID.')
+  }
+  return published === 'published' || published === 'exists'
+    ? 'adopt'
+    : context.unavailable(published)
+}
+
 export async function resolveState(
   options: OrcadSecretStorePrepareOptions,
   log: (message: string) => void
@@ -193,6 +224,13 @@ export async function resolveState(
     }
     if (existing.kind === 'unreadable') {
       return context.unavailable(existing.reason)
+    }
+    const unnamed = adoptUnnamedRecord(options.keyDir, machineId, context)
+    if (unnamed === 'adopt') {
+      continue
+    }
+    if (unnamed) {
+      return unnamed
     }
     const record = newFileRecord(machineId)
     // A key that never reaches disk would lose every sealed credential on restart.

@@ -63,6 +63,16 @@ describe('createOrcadSecretStore', () => {
     expect((await prepare()).store.decryptString(sealed)).toBe('lin_api_secret')
   })
 
+  it('keeps the key saved before this machine reported an ID, instead of minting one', async () => {
+    const sealed = (await prepare({ machine: null })).store.encryptString('lin_api_secret')
+    const unnamed = JSON.parse(readFileSync(join(keyDir, orcadSecretStateFileName(null)), 'utf8'))
+
+    const { store, ready } = await prepare()
+    expect(ready).toBe(true)
+    expect(store.decryptString(sealed)).toBe('lin_api_secret')
+    expect(JSON.parse(readFileSync(join(keyDir, STATE_A), 'utf8')).key).toBe(unnamed.key)
+  })
+
   it('refuses to seal or unseal when its record was bound to a different machine ID', async () => {
     const sealed = (await prepare()).store.encryptString('lin_api_secret')
     renameSync(join(keyDir, STATE_A), join(keyDir, orcadSecretStateFileName(MACHINE_B)))
