@@ -14,6 +14,7 @@ const COPY_SHORTCUT_PARSED: ParsedKeybinding = {
 
 const READ_SELECTION_SCRIPT = `(() => {
   const active = document.activeElement
+  if (active instanceof HTMLInputElement && active.type === 'password') return ''
   if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) {
     const start = active.selectionStart
     const end = active.selectionEnd

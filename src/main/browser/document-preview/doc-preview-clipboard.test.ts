@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events'
+import { runInNewContext } from 'node:vm'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({
@@ -20,7 +21,7 @@ class FakeDocGuest extends EventEmitter implements DocPreviewClipboardGuest {
     return this.destroyed
   }
 
-  async executeJavaScript(): Promise<unknown> {
+  async executeJavaScript(_code: string): Promise<unknown> {
     return this.selectionResult
   }
 }
@@ -140,6 +141,45 @@ describe('doc-preview main-process clipboard copy', () => {
     lastMenu[0]?.click?.({} as Electron.MenuItem, undefined, {} as Electron.KeyboardEvent)
     expect(copied).toEqual(['Right-click copied text'])
 
+    dispose()
+  })
+
+  it('does not read or copy selected text from focused password inputs', async () => {
+    class FakeInput {
+      type = 'password'
+      value = 's3cr3t'
+      selectionStart = 0
+      selectionEnd = 6
+    }
+    class FakeTextarea {}
+
+    const active = new FakeInput()
+    const guest = new FakeDocGuest()
+    let evaluatedSelection: unknown = 'uninitialized'
+    guest.executeJavaScript = async (code: string) => {
+      evaluatedSelection = runInNewContext(code, {
+        HTMLInputElement: FakeInput,
+        HTMLTextAreaElement: FakeTextarea,
+        document: { activeElement: active },
+        window: { getSelection: () => ({ toString: () => 'fallback-selection' }) }
+      })
+      return evaluatedSelection
+    }
+    const copied: string[] = []
+    const dispose = setupDocPreviewClipboard(
+      guest,
+      { isDestroyed: () => false },
+      { platform: 'darwin', writeText: (text) => copied.push(text) }
+    )
+
+    guest.emit(
+      'before-input-event',
+      { preventDefault: () => {} },
+      { type: 'keyDown', key: 'c', code: 'KeyC', meta: true, control: false, shift: false, alt: false }
+    )
+    await flushMicrotasks()
+    expect(evaluatedSelection).toBe('')
+    expect(copied).toEqual([])
     dispose()
   })
 })
