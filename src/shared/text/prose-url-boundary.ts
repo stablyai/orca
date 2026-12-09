@@ -13,8 +13,11 @@ export const IPV6_HTTP_HOST_SOURCE = String.raw`(?:(?:${NOT_PROSE_URL_TERMINATOR
 
 // Why: route folders such as Next.js `app/blog/[slug]` end a path with a balanced `[...]`.
 const PROSE_HTTP_URL_BRACKET_INNER_SOURCE = String.raw`(?:${NOT_PROSE_URL_TERMINATOR}[^${HTTP_URL_EXCLUDED_CHARS}\[\]])`
+const PROSE_HTTP_URL_BRACKET_PART_SOURCE = String.raw`(?:${PROSE_HTTP_URL_BRACKET_INNER_SOURCE}|\(${PROSE_HTTP_URL_BRACKET_INNER_SOURCE}*\))`
 // One nesting level covers optional catch-all routes such as `[[...slug]]`.
-const PROSE_HTTP_URL_BRACKETS_SOURCE = String.raw`\[(?:${PROSE_HTTP_URL_BRACKET_INNER_SOURCE}|\[${PROSE_HTTP_URL_BRACKET_INNER_SOURCE}*\])*\]`
+const PROSE_HTTP_URL_BRACKETS_SOURCE = String.raw`\[(?:${PROSE_HTTP_URL_BRACKET_PART_SOURCE}|\[${PROSE_HTTP_URL_BRACKET_PART_SOURCE}*\])*\]`
+// Why: `[x](` inside a path still starts a markdown link target, so the url may end at `]` but not continue.
+const PROSE_HTTP_URL_INNER_BRACKETS_SOURCE = String.raw`${PROSE_HTTP_URL_BRACKETS_SOURCE}(?!\()`
 // Why no `](`: in `[https://a.com/x](https://a.com/y)` it starts a markdown link target, not a path `(...)`.
 // Why no balanced `[...]`: one char would let backtracking end the url before its `]`.
 const PROSE_HTTP_URL_CHAR_SOURCE = String.raw`(?:(?!\]\()(?!${PROSE_HTTP_URL_BRACKETS_SOURCE})${NOT_PROSE_URL_TERMINATOR}[^${HTTP_URL_EXCLUDED_CHARS}])`
@@ -25,7 +28,7 @@ const PROSE_HTTP_URL_HOST_CHAR_SOURCE = String.raw`(?:${NOT_PROSE_URL_TERMINATOR
 // Why parens only after `/`, `?` or `#`: `https://a.com(note)` is a host and a remark, `/wiki/Foo_(bar)` a title.
 const PROSE_HTTP_URL_BODY_SOURCE =
   String.raw`${PROSE_HTTP_URL_HOST_CHAR_SOURCE}*` +
-  String.raw`(?:[\/?#](?:${PROSE_HTTP_URL_CHAR_SOURCE}|${PROSE_HTTP_URL_PARENS_SOURCE}|${PROSE_HTTP_URL_BRACKETS_SOURCE})*` +
+  String.raw`(?:[\/?#](?:${PROSE_HTTP_URL_CHAR_SOURCE}|${PROSE_HTTP_URL_PARENS_SOURCE}|${PROSE_HTTP_URL_INNER_BRACKETS_SOURCE})*` +
   String.raw`(?:${PROSE_HTTP_URL_LAST_CHAR_SOURCE}|${PROSE_HTTP_URL_PARENS_SOURCE}|${PROSE_HTTP_URL_BRACKETS_SOURCE})` +
   String.raw`|${PROSE_HTTP_URL_LAST_CHAR_SOURCE})`
 

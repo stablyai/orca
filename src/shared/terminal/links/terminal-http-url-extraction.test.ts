@@ -21,12 +21,14 @@ const CASES: [line: string, url: string][] = [
   ['see https://x.com/app/[...slug].', 'https://x.com/app/[...slug]'],
   ['[see https://x.com/a]', 'https://x.com/a'],
   ['https://x.com/app/[[...slug]]', 'https://x.com/app/[[...slug]]'],
-  ['https://x.com/a(b[c])', 'https://x.com/a(b[c])']
+  ['https://x.com/a(b[c])', 'https://x.com/a(b[c])'],
+  ['https://x.com/a[b(c)]', 'https://x.com/a[b(c)]']
 ]
 
 const MARKDOWN_LINK_CASES: [line: string, urls: string[]][] = [
   ['[https://x.com/a](https://x.com/a)', ['https://x.com/a', 'https://x.com/a']],
-  ['[https://x.com/a](https://x.com/b)', ['https://x.com/a', 'https://x.com/b']]
+  ['[https://x.com/a](https://x.com/b)', ['https://x.com/a', 'https://x.com/b']],
+  ['https://x.com/a[slug](https://y.com/b)', ['https://x.com/a[slug]', 'https://y.com/b']]
 ]
 
 describe('terminal http url parentheses', () => {
