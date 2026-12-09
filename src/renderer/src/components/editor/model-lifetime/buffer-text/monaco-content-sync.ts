@@ -6,11 +6,8 @@ import { adoptDiskLineEnding } from './disk-line-ending'
 export type MonacoContentSyncMode = 'undoable' | 'read-only-live-tail'
 /** Mount-only: a stale retained model's undo entries describe text that no longer exists. */
 type MonacoMountSyncMode = MonacoContentSyncMode | 'reset-history'
-export type MonacoContentSyncOptions = {
-  /**
-   * The text is the file as read from disk (a clean tab's), so the model takes its line ending.
-   * Live tails ignore it: they keep no undo history, and their read-only text is never saved.
-   */
+type MonacoContentSyncOptions = {
+  /** The text is the file as read from disk (a clean tab's), so the model takes its line ending. */
   diskText?: boolean
 }
 
@@ -286,7 +283,7 @@ export function syncContentOnMount(
     model,
     content,
     currentContentSnapshot ?? model.getValue(),
-    diskText && mode !== 'read-only-live-tail'
+    diskText
   )
   if (modelContent === normalizedContent) {
     return false
@@ -312,7 +309,7 @@ export function syncContentUpdate(
     model,
     content,
     model.getValue(),
-    diskText && mode !== 'read-only-live-tail'
+    diskText
   )
   if (currentContent.length === normalizedContent.length) {
     replaceModelContent(editorInstance, model, currentContent, normalizedContent, mode, true)

@@ -136,7 +136,11 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
               contentRef.current,
               contentSyncModeRef.current,
               currentContentSnapshot,
-              { diskText: isTabShowingDiskText(fileIdRef.current) }
+              {
+                diskText:
+                  contentSyncModeRef.current === 'undoable' &&
+                  isTabShowingDiskText(fileIdRef.current)
+              }
             )
           ) {
             lastSyncedContentRef.current = contentRef.current
