@@ -79,8 +79,10 @@ function runShimBanner(options: {
       delete process.env[key]
     }
   }
-  if (options.platform) {
-    Object.defineProperty(process, 'platform', { value: options.platform, configurable: true })
+  const targetPlatform =
+    options.platform ?? (process.platform === 'darwin' ? 'linux' : process.platform)
+  if (targetPlatform !== process.platform) {
+    Object.defineProperty(process, 'platform', { value: targetPlatform, configurable: true })
   }
   const fakeRequire = (id: string): unknown => {
     if (id === 'electron') {
