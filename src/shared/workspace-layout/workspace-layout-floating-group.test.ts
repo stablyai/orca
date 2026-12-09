@@ -91,6 +91,34 @@ describe('the workspace floating group in the main-owned layout', () => {
     ).toBe(true)
   })
 
+  it('an ownerless terminal row restores into a main group beside a lone floating group', () => {
+    const { model } = withFloatingGroup()
+    const saved = saveWorkspaceLayout(asLoaded(model))
+    const key = Object.keys(saved.tabGroups ?? {})[0]!
+    // Only the floating group survives, as after the last main tab moved into the panel.
+    saved.tabGroups![key] = saved.tabGroups![key]!.filter((group) => group.floating === true)
+    saved.unifiedTabs![key] = saved.unifiedTabs![key]!.filter((tab) => tab.groupId === 'g-float')
+    saved.tabGroupLayouts![key] = { type: 'leaf', groupId: 'g-float' }
+    // A terminal row with no tab-bar entry, as older sessions can leave behind.
+    const panelRow = saved.tabsByWorktree[key]![0]!
+    saved.tabsByWorktree[key] = [
+      ...saved.tabsByWorktree[key]!,
+      { ...panelRow, id: 'stray', ptyId: null, title: 'Stray' }
+    ]
+
+    let next = 0
+    const reloaded = loadWorkspaceLayout(LOCAL_EXECUTION_HOST_ID, saved, {
+      mintId: () => `reload-${++next}`,
+      mintLeafId: () => `00000000-0000-4000-9000-${String(++next).padStart(12, '0')}`
+    })
+
+    const workspace = reloaded.layout.workspaces[WS]!
+    const strayGroup = workspace.groups.find((group) => group.tabOrder.includes('stray'))
+    expect(strayGroup?.floating).toBeUndefined()
+    expect(leafIds(workspace.groupLayout).sort()).toEqual([strayGroup!.id, 'g-float'].sort())
+    expect(checkWorkspaceLayoutModelRules([reloaded.layout])).toEqual([])
+  })
+
   it('a second floating group is refused', () => {
     const { ctx, model } = withFloatingGroup()
 

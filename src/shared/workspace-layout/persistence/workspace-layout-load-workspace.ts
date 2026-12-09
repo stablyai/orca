@@ -7,7 +7,11 @@ import { sanitizeTerminalLayoutPaneTitles } from '../terminal-topology/terminal-
 import type { TerminalLayoutSnapshot, TerminalTab } from '../terminal-tab-types'
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
 import { childRecord, pickStoredFields } from './stored-record-fields'
-import { resolveGroupOrder, type OrderCandidate } from './workspace-layout-load-order'
+import {
+  resolveGroupLayout,
+  resolveGroupOrder,
+  type OrderCandidate
+} from './workspace-layout-load-order'
 import { resolveTabGroupOwners } from '../tab-groups/tab-group-owners'
 import {
   loadBrowserTabs,
@@ -22,7 +26,6 @@ import {
 } from './workspace-layout-stored-views'
 import type { WorkspaceLoadArgs } from './workspace-layout-load-types'
 import type { LayoutTab, LayoutTerminalTab, WorkspaceLayout } from '../workspace-layout-model'
-import { pruneGroupLayout } from '../../workspace-session/workspace-session-terminal-tab-close'
 import { placeHeldEmptyGroups } from '../tab-groups/held-empty-groups'
 
 function takeRows({ session, key, terminalHomes }: WorkspaceLoadArgs) {
@@ -180,10 +183,7 @@ export function loadWorkspace(
     mintId: args.context.mintId
   })
   const workspace: WorkspaceLayout = { worktreeId, tabs, groups }
-  const groupLayout = pruneGroupLayout(
-    session.tabGroupLayouts?.[key],
-    new Set(groups.map((group) => group.id))
-  )
+  const groupLayout = resolveGroupLayout(session.tabGroupLayouts?.[key], groups)
   if (groupLayout) {
     workspace.groupLayout = groupLayout
   }
