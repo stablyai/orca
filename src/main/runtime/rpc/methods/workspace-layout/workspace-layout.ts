@@ -53,7 +53,7 @@ export const WORKSPACE_LAYOUT_METHODS = [
       const wanted = (key: string) => !Array.isArray(keys) || keys.includes(key)
       const remoteEnvId = params?.environmentId
       if (remoteEnvId !== undefined) {
-        if (windowKey === undefined || connectionId !== undefined) {
+        if (windowKey === undefined) {
           throw new Error('forbidden')
         }
         const remote = runtime.remoteServerLayouts

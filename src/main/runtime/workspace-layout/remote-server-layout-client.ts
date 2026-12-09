@@ -253,6 +253,9 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
       }
       return
     }
+    if (!this.pureClientEnvs.has(environmentId) && hasRemoteClientCapability(snapshot)) {
+      this.pureClientEnvs.set(environmentId, snapshot.pairingRevision)
+    }
     if (snapshot.transport === 'ready') {
       this.sessions.get(environmentId)?.reconnectNowIfIdle()
     }
