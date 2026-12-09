@@ -284,5 +284,29 @@ describe('server layout apply routing: clearEditorFileUntitled', () => {
       { key: WT, change: 'records', bindings: { removed: [LEAF_ID] } }
     ])
     expect(translator.handleWaitDeadline()).toBeNull()
+
+    // Explicit sleeping status on a bound pane with no handle draws sleeping immediately and arms no 5s timer.
+    const sleepingLayout = serverLayout([
+      {
+        ...serverTerminalTab('host-tab-1', LEAF_ID, 'pty-slept'),
+        terminal: {
+          root: { type: 'leaf', leafId: LEAF_ID },
+          panes: [{ leafId: LEAF_ID, ptyId: 'pty-slept', status: 'sleeping' }]
+        }
+      }
+    ])
+    const snapSlept = translator.translate({
+      type: 'snapshot',
+      workspaces: [{ key: WT, layout: sleepingLayout }],
+      seq: 3,
+      epoch: 'ep-remote-3'
+    })
+    expect(snapSlept.type).toBe('snapshot')
+    if (snapSlept.type === 'snapshot') {
+      expect(desktopPanes(snapSlept.workspaces[0]?.layout)).toEqual([
+        { leafId: LEAF_ID, status: 'sleeping' }
+      ])
+    }
+    expect(translator.handleWaitDeadline()).toBeNull()
   })
 })

@@ -14,7 +14,6 @@ const mocks = vi.hoisted(() => {
   const layoutApplyCalls: { worktreeId: string; command: unknown }[] = []
   const runtimeRpcCalls: { target: unknown; method: string; params: unknown }[] = []
   const reportedErrors: { paneId: number; message: string }[] = []
-  const storeSubscribers = new Set<() => void>()
   type MockStoreState = {
     activeWorktreeId: string
     repos: unknown[]
@@ -59,6 +58,7 @@ const mocks = vi.hoisted(() => {
     isPtyShutdownPending: () => false,
     reconcileWorktreeTabModel: () => ({ renderableTabCount: 0 })
   }
+  const storeSubscribers = new Set<(state: typeof storeState) => void>()
   return {
     layoutApplyCalls,
     runtimeRpcCalls,
@@ -71,7 +71,7 @@ const mocks = vi.hoisted(() => {
 vi.mock('@/store/index', () => ({
   useAppStore: {
     getState: () => mocks.storeState,
-    subscribe: (listener: () => void) => {
+    subscribe: (listener: (state: typeof mocks.storeState) => void) => {
       mocks.storeSubscribers.add(listener)
       return () => {
         mocks.storeSubscribers.delete(listener)
@@ -83,7 +83,7 @@ vi.mock('@/store/index', () => ({
 vi.mock('@/store', () => ({
   useAppStore: {
     getState: () => mocks.storeState,
-    subscribe: (listener: () => void) => {
+    subscribe: (listener: (state: typeof mocks.storeState) => void) => {
       mocks.storeSubscribers.add(listener)
       return () => {
         mocks.storeSubscribers.delete(listener)
@@ -166,6 +166,7 @@ vi.mock('../../../../../../shared/workspace-layout/layout-owner-switch', () => (
 }))
 
 import { runDeferredSessionAttach } from '../deferred-session-attach'
+import { waitsForMainPaneStart } from '../spawn/main-pane-start-wait'
 import { attachToMainResumedSleepPane } from '../spawn/main-resumed-sleep-pane'
 import { createInitialTerminalThroughLayoutOwner } from '@/store/terminals/tabs/creation/terminal-tab-create-through-layout-owner'
 
@@ -549,5 +550,33 @@ describe('restored panes and initial activation tabs start in main, never throug
           (call.command as { tabId?: string }).tabId === tabId
       )
     expect(mainStartedIt).toBe(true)
+  })
+
+  it('keeps waiting instead of spawning when a paired server pane transitions from starting to sleeping', () => {
+    mocks.storeState.terminalPaneStartsByPaneKey = { [PANE_KEY]: { status: 'starting' } }
+    const session = makeSession({ runtimeEnvironmentId: 'env-paired-1' })
+    const connect = vi.fn()
+    expect(waitsForMainPaneStart(session, connect)).toBe(true)
+    expect(connect).not.toHaveBeenCalled()
+
+    // Server puts the pane to sleep: must NOT wake/spawn a replacement terminal.
+    mocks.storeState.terminalPaneStartsByPaneKey = { [PANE_KEY]: { status: 'sleeping' } }
+    for (const listener of mocks.storeSubscribers) {
+      listener(mocks.storeState)
+    }
+    expect(connect).not.toHaveBeenCalled()
+
+    // Once the server wakes and clears sleeping status with a live binding, connect resumes.
+    mocks.storeState.terminalPaneStartsByPaneKey = {}
+    mocks.storeState.terminalLayoutsByTabId = {
+      [TAB_ID]: {
+        root: { type: 'leaf', leafId: LEAF_ID },
+        ptyIdsByLeafId: { [LEAF_ID]: 'remote:env-paired-1:h-woken' }
+      }
+    }
+    for (const listener of mocks.storeSubscribers) {
+      listener(mocks.storeState)
+    }
+    expect(connect).toHaveBeenCalledTimes(1)
   })
 })

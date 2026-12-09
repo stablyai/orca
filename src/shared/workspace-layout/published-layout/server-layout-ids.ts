@@ -158,6 +158,9 @@ function desktopPane(
   // Bounded wait when a live/bind-first PTY has ptyId without a handle yet; expires after SERVER_HANDLE_WAIT_MS
   // so dead persisted PTYs after reboot still become startable without spawning duplicates on live PTYs.
   if (usesFrameHandles) {
+    if (rest.status !== undefined) {
+      return rest
+    }
     return awaitsHandle(hostTabId, pane.leafId) ? { status: 'starting', ...rest } : rest
   }
   const handle = handleOf(hostTabId, pane.leafId)

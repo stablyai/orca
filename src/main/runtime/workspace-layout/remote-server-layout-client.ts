@@ -252,12 +252,15 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
     const prev = this.pureClientEnvs.get(environmentId)
     this.pureClientEnvs.set(environmentId, { pairingRevision, identity })
     const session = this.getOrCreateSession(environmentId, pairingRevision, identity)
-    if (prev && prev.pairingRevision !== pairingRevision) {
-      session.restart(pairingRevision, identity)
+    session.statusIdentity = identity
+    if (prev && (prev.pairingRevision !== pairingRevision || prev.identity !== identity)) {
+      if (transportState === 'ready') {
+        session.restart(pairingRevision, identity)
+      } else {
+        session.pairingRevision = pairingRevision
+      }
     } else if (transportState === 'ready') {
       session.reconnectNowIfIdle()
-    } else {
-      session.ensureUpstream()
     }
   }
 
