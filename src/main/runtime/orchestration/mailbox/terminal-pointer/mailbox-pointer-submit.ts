@@ -119,7 +119,7 @@ export function submitOrchestrationMailboxPointer(
         deps.readTypedInputRevision(input.ptyId) !== input.flight.typedInputRevisionAtWrite
       const blockedBeforeEnter =
         typedSinceWrite ||
-        (deps.canResumeDeferredEnter
+        (input.resumedFromDeferral && deps.canResumeDeferredEnter
           ? !deps.canResumeDeferredEnter(input.ptyId)
           : deps.isPtyBlockedBeforeEnter
             ? deps.isPtyBlockedBeforeEnter(input.ptyId)
