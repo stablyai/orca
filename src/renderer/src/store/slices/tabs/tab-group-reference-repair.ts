@@ -97,7 +97,8 @@ export function adoptGrouplessTabs(
         ? { ...tab, groupId: owningGroupId }
         : tab
     })
-    if (orphanIds.length) {
+    // A workspace whose only group floats also gets a main group, so the panel is never its active group.
+    if (orphanIds.length || (groups.length > 0 && !groups.includes(host))) {
       const nextGroups = groups.includes(host)
         ? groups.map((group) => (group === host ? adopted : group))
         : [adopted, ...groups]

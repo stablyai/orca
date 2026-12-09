@@ -21,37 +21,6 @@ import {
 import { sanitizeRecentTabIds } from './tab-selection-history'
 import { dedupeTabOrder } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
 import { restoresSavedContentTab } from '../../../../../shared/workspace-layout/editor-tabs/saved-editor-tab-restore'
-import { firstMainGroupId, floatingGroupIdOf } from '../../../../../shared/floating-tab-group'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import { moveGroupLeafBeside } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
-
-/** A workspace whose only group floats gets an empty main group beside it, as its active group. */
-function addMainGroupBesideLoneFloatingGroup(
-  groupsByWorktree: Record<string, TabGroup[]>,
-  activeGroupIdByWorktree: Record<string, string>,
-  layoutByWorktree: Record<string, TabGroupLayoutNode>
-): void {
-  for (const [worktreeId, groups] of Object.entries(groupsByWorktree)) {
-    const floatingGroupId = floatingGroupIdOf(groups)
-    if (floatingGroupId === null || firstMainGroupId(groups) !== null) {
-      continue
-    }
-    const mainGroup: TabGroup = {
-      id: createNonSecureContextUuid(),
-      worktreeId,
-      activeTabId: null,
-      tabOrder: []
-    }
-    groupsByWorktree[worktreeId] = [...groups, mainGroup]
-    activeGroupIdByWorktree[worktreeId] = mainGroup.id
-    layoutByWorktree[worktreeId] = moveGroupLeafBeside(
-      layoutByWorktree[worktreeId] ?? { type: 'leaf', groupId: floatingGroupId },
-      mainGroup.id,
-      floatingGroupId,
-      'left'
-    )
-  }
-}
 
 type HydratedTabState = {
   unifiedTabsByWorktree: Record<string, Tab[]>
@@ -265,7 +234,6 @@ export function buildHydratedTabState(
   }
 
   adoptGrouplessTabs(tabsByWorktree, groupsByWorktree, activeGroupIdByWorktree, layoutByWorktree)
-  addMainGroupBesideLoneFloatingGroup(groupsByWorktree, activeGroupIdByWorktree, layoutByWorktree)
 
   return {
     unifiedTabsByWorktree: tabsByWorktree,
