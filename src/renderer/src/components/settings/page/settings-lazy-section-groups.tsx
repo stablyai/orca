@@ -1,4 +1,4 @@
-import React, { Suspense } from 'react'
+import React, { Suspense, useState } from 'react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import type { Translate } from '@/i18n/use-translate'
 import { PROJECT_SETTINGS_SECTION_ID } from '../navigation/settings-navigation-types'
@@ -197,6 +197,18 @@ const LazyBotsGroup = lazyWithPreload(() =>
   }))
 )
 
+const GROUP_ORDER: readonly SettingsSectionGroupId[] = [
+  'capability',
+  'setup-workflow',
+  'bots',
+  'git-task',
+  'interface-primary',
+  'interface-secondary',
+  'remote-security',
+  'advanced',
+  'project'
+]
+
 const GROUP_COMPONENTS: Record<SettingsSectionGroupId, typeof LazyCapabilityGroup> = {
   capability: LazyCapabilityGroup,
   'setup-workflow': LazySetupWorkflowGroup,
@@ -248,14 +260,28 @@ export function preloadSettingsSectionGroup(sectionId: string): void {
 export function LazyActiveSettingsSections({ context, t }: SectionGroupProps): React.JSX.Element {
   const { model } = context
   const activeGroup = resolveSettingsSectionGroup(model.activeSectionId)
-  const groupsToRender = new Set<SettingsSectionGroupId>([activeGroup])
+  const [mountedGroups, setMountedGroups] = useState<readonly SettingsSectionGroupId[]>(() => [
+    activeGroup
+  ])
+  const requiredGroups: SettingsSectionGroupId[] = [activeGroup]
   // Preserve forceVisible dirty-prompt sections so unsaved changes remain reachable across navigation.
   if (model.hasUnsavedCommitPromptChanges || model.hasUnsavedBranchPromptChanges) {
-    groupsToRender.add('git-task')
+    requiredGroups.push('git-task')
   }
   if (model.hasUnsavedChatPromptChanges) {
-    groupsToRender.add('interface-secondary')
+    requiredGroups.push('interface-secondary')
   }
+  // Latch visited groups for the Settings session so panes like Plugins retain in-flight/detail state across switches.
+  if (requiredGroups.some((groupId) => !mountedGroups.includes(groupId))) {
+    const next = new Set(mountedGroups)
+    for (const groupId of requiredGroups) {
+      next.add(groupId)
+    }
+    setMountedGroups(GROUP_ORDER.filter((groupId) => next.has(groupId)))
+  }
+  const groupsToRender = GROUP_ORDER.filter(
+    (groupId) => mountedGroups.includes(groupId) || requiredGroups.includes(groupId)
+  )
   return (
     <Suspense
       fallback={
@@ -264,7 +290,7 @@ export function LazyActiveSettingsSections({ context, t }: SectionGroupProps): R
         </div>
       }
     >
-      {[...groupsToRender].map((groupId) => {
+      {groupsToRender.map((groupId) => {
         const GroupComponent = GROUP_COMPONENTS[groupId]
         return <GroupComponent key={groupId} context={context} t={t} />
       })}
