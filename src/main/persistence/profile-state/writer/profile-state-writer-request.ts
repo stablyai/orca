@@ -20,29 +20,10 @@ export function isExpectedProfileStateWriterSuccess(
   previousRevision: number
 ): boolean {
   const mayWrite = command.startsWith('write-')
-  if (
-    response.revision < previousRevision ||
-    response.revision > previousRevision + (mayWrite ? 1 : 0)
-  ) {
-    return false
-  }
-  if (
-    response.exportedRevision !== undefined &&
-    response.exportedRevision !== null &&
-    response.exportedRevision !== response.revision
-  ) {
-    return false
-  }
-  if (command === 'export-json') {
-    return response.exportedRevision !== undefined && response.exportedRevision !== null
-  }
-  if (command === 'export-latest') {
-    return (
-      response.exportedRevision !== undefined &&
-      (response.exportedRevision !== null || response.revision === 0)
-    )
-  }
-  return response.exportedRevision === undefined
+  return (
+    response.revision >= previousRevision &&
+    response.revision <= previousRevision + (mayWrite ? 1 : 0)
+  )
 }
 
 /** Slowness warns; only a matching reply or real fault settles the request. */

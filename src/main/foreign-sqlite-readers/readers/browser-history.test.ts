@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -145,6 +145,45 @@ describe('foreign SQLite browser history reader', () => {
         }
       ]
     })
+  })
+
+  it('reads past a committed rollback journal and refuses one that still needs a rollback', () => {
+    const historyPath = join(makeTempDir(), 'History')
+    const journalPath = `${historyPath}-journal`
+    const db = new SyncDatabase(historyPath)
+    // Chromium keeps its journal after each commit; SQLite then zeroes only the header.
+    db.exec(`
+      PRAGMA journal_mode = PERSIST;
+      PRAGMA cache_size = 1;
+      CREATE TABLE urls (
+        id INTEGER PRIMARY KEY,
+        url LONGVARCHAR,
+        title LONGVARCHAR,
+        visit_count INTEGER NOT NULL,
+        hidden INTEGER NOT NULL,
+        last_visit_time INTEGER NOT NULL
+      );
+    `)
+    const visitMicros = (BigInt(Date.UTC(2026, 5, 1)) + 11_644_473_600_000n) * 1000n
+    const insert = db.prepare(
+      'INSERT INTO urls (url, title, visit_count, hidden, last_visit_time) VALUES (?, ?, ?, ?, ?)'
+    )
+    insert.run('https://example.com/', 'Example', 2, 0, visitMicros)
+    expect(statSync(journalPath).size).toBeGreaterThan(0)
+    expect(readBrowserHistorySqlite(historyPath, 'chromium')).toMatchObject({
+      status: 'ok',
+      entries: [{ url: 'https://example.com/', title: 'Example', visitCount: 2 }]
+    })
+
+    // A one-page cache spills the open transaction into the database file, so its journal is hot.
+    db.exec('BEGIN')
+    for (let i = 0; i < 200; i += 1) {
+      insert.run(`https://example.com/${i}/${'x'.repeat(200)}`, 'Spill', 1, 0, visitMicros)
+    }
+    expect(readFileSync(journalPath).subarray(0, 8).toString('hex')).toBe('d9d505f920a163d7')
+    expect(readBrowserHistorySqlite(historyPath, 'chromium')).toEqual({ status: 'locked' })
+    db.exec('ROLLBACK')
+    db.close()
   })
 
   it('returns missing when the database file does not exist', () => {

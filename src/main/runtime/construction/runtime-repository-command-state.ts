@@ -143,7 +143,8 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
 
   /** Rows PR cache backfill reads; targeted calls resolve only the requested repos so slow unrelated repos cannot stall them. */
   async listHostPRCacheWorktrees(
-    worktreeIds?: readonly string[]
+    worktreeIds?: readonly string[],
+    options?: { includeClosedUnlinked?: boolean }
   ): Promise<{ worktrees: readonly Worktree[]; repos: Repo[] }> {
     const repos = runtimeVisibleRepos(this.store)
     if (worktreeIds === undefined) {
@@ -156,7 +157,13 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
       return { worktrees: await this.listResolvedWorktrees(), repos }
     }
     const prCache = this.store?.getGitHubCache?.().pr
-    const openPrRepoIds = prCache ? repoIdsWithCachedOpenPR(repos, prCache) : null
+    const openPrRepoIds = prCache
+      ? repoIdsWithCachedOpenPR(
+          repos,
+          prCache,
+          options?.includeClosedUnlinked ? { includeClosed: true } : undefined
+        )
+      : null
     const targetRepoIds = new Set<string>()
     const uniqueIds: string[] = []
     const seen = new Set<string>()
@@ -166,9 +173,6 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
       }
       seen.add(id)
       const repoId = splitWorktreeId(id)?.repoId
-      if (repoId) {
-        targetRepoIds.add(repoId)
-      }
       const meta = this.store
         ? (readWorktreeMetaForHost(this.store, id, LOCAL_EXECUTION_HOST_ID) ??
           this.store.getWorktreeMeta(id))
@@ -180,6 +184,9 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
         (!repoId || !openPrRepoIds?.has(repoId))
       ) {
         continue
+      }
+      if (repoId) {
+        targetRepoIds.add(repoId)
       }
       uniqueIds.push(id)
     }
