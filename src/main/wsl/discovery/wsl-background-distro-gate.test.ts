@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { settledWslRunningReadAnchor, WSL_STOP_SETTLE_MS } from './wsl-background-distro-gate'
+import { EXIT_SETTLE_MS } from '../orcad/wsl-orcad-liveness-evidence'
 
 describe('settledWslRunningReadAnchor', () => {
   afterEach(() => {
@@ -28,5 +29,10 @@ describe('settledWslRunningReadAnchor', () => {
     expect(settled).toBe(false)
     await vi.advanceTimersByTimeAsync(60)
     expect(settled).toBe(true)
+  })
+
+  // Liveness anchors a read at exit + EXIT_SETTLE_MS; a larger window would be clamped short silently.
+  it('allows a settle window as long as the orcad liveness one', () => {
+    expect(EXIT_SETTLE_MS).toBeLessThanOrEqual(WSL_STOP_SETTLE_MS)
   })
 })
