@@ -6,6 +6,7 @@ import type { E2EEAuthenticatedDevice } from '../mobile-e2ee-authenticated-devic
 import { deviceTokenHashOf, hashPairingToken } from './device-token-hash'
 import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import { unshippedTestSwitchOn } from '../../../../../shared/app-lifecycle/unshipped-test-switch'
+import { deviceHasBudgetAuthority, type PairingDeviceLookup } from './device-budget-authority'
 
 /** Socket revoke/close uses deviceId; per-client drivers, dictation and file grants use clientId. */
 export type DevicePrincipal = {
@@ -36,7 +37,7 @@ const PAIRED_DEVICE_AS_TEAMMATE_TEST_SWITCH = 'ORCA_TEST_PAIRED_DEVICE_AS_TEAMMA
 export function callerScopeOf(
   device: DeviceEntry,
   hasUpgradeOrigin = false,
-  parent?: DeviceEntry
+  lookup?: PairingDeviceLookup
 ): RpcCallerScope {
   if (device.scope === 'runtime' && unshippedTestSwitchOn(PAIRED_DEVICE_AS_TEAMMATE_TEST_SWITCH)) {
     return {
@@ -51,12 +52,7 @@ export function callerScopeOf(
     ? {
         kind: 'mobile',
         delegated: device.parentDeviceId !== undefined,
-        ...(device.parentDeviceId !== undefined &&
-        parent?.deviceId === device.parentDeviceId &&
-        parent.scope === 'runtime' &&
-        parent.grants?.includes('desktop-control')
-          ? { budgetOwner: true as const }
-          : {})
+        ...(deviceHasBudgetAuthority(device, lookup) ? { budgetOwner: true as const } : {})
       }
     : {
         kind: 'runtime-paired',

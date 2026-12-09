@@ -11,7 +11,7 @@ export function requireBotBudgetOwner(
       ? scope === undefined || scope.kind === 'owner'
       : context.caller?.kind === 'paired-device' &&
         (scope?.kind === 'mobile'
-          ? !scope.delegated || scope.budgetOwner === true
+          ? scope.budgetOwner === true
           : scope?.kind === 'runtime-paired' &&
             !scope.browser &&
             scope.grants.includes('desktop-control'))

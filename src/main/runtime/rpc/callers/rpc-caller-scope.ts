@@ -7,7 +7,12 @@ import type { RpcMethodShare } from '../../../../shared/bots/bot-share-rpc-metho
 export type RpcCallerScope =
   | { kind: 'owner' }
   /** Delegated phones inherit at most their paired desktop's scope, which never includes pairing-admin. */
-  | { kind: 'mobile'; delegated?: boolean; budgetOwner?: true }
+  | {
+      kind: 'mobile'
+      delegated?: boolean
+      // Server-proven owner authority through every device provenance edge.
+      budgetOwner?: true
+    }
   | {
       kind: 'runtime-paired'
       grants: readonly RuntimeDeviceGrant[]
