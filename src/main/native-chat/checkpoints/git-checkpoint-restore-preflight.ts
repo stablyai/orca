@@ -146,9 +146,11 @@ export async function preflightRestoreTargets(input: {
       syncLiveAttributes: input.syncLiveAttributes
     })
   if (blockingFiles.size > 0) {
-    const ancestors = await refuseIgnoredBlockingAncestors(topTarget, [...blockingFiles.values()])
-    if (input.lfsFilters.length > 0 && ancestors.length > 0) {
-      const firstLfsAnc = [...(await checkLfs(ancestors))][0]
+    const deletableAncestors = await refuseIgnoredBlockingAncestors(topTarget, [
+      ...blockingFiles.values()
+    ])
+    if (input.lfsFilters.length > 0 && deletableAncestors.length > 0) {
+      const firstLfsAnc = [...(await checkLfs(deletableAncestors))][0]
       if (firstLfsAnc) {
         throw new Error(
           `Cannot restore checkpoint: Git LFS file "${firstLfsAnc}" blocks a checkpoint directory and would be permanently deleted.`

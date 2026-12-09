@@ -24,10 +24,10 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true })
 })
 
-const find = async (relPath: string, windowsGit = false) =>
-  (await createBlockingAncestorFinder(root, undefined, windowsGit)(relPath))?.path ?? null
+const find = async (relPath: string) =>
+  (await createBlockingAncestorFinder(root, undefined, false)(relPath))?.path ?? null
 
-describe('findBlockingAncestor', () => {
+describe('createBlockingAncestorFinder', () => {
   it('reports a file that sits where a checkpoint directory belongs', async () => {
     await expect(find('real/file/leaf.txt')).resolves.toBe('real/file')
   })

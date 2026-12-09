@@ -84,33 +84,21 @@ export async function refuseIgnoredBlockingAncestors(
   target: CheckpointGitTarget,
   ancestors: readonly BlockingAncestor[]
 ): Promise<string[]> {
-  const unlinked: string[] = []
-  const linkedByParent = new Map<string, string[]>()
-  for (const { path, dirLink } of ancestors) {
-    if (!dirLink) {
-      unlinked.push(path)
-      continue
-    }
-    const parent = path.slice(0, path.lastIndexOf('/'))
-    const group = linkedByParent.get(parent)
-    if (group) {
-      group.push(path)
-    } else {
-      linkedByParent.set(parent, [path])
-    }
-  }
+  const byParent = Map.groupBy(ancestors, ({ path, dirLink }) =>
+    dirLink ? path.slice(0, path.lastIndexOf('/')) : ''
+  )
   const deletable: string[] = []
-  const batches = [
-    ...(unlinked.length > 0 ? [{ paths: unlinked, linked: false }] : []),
-    ...[...linkedByParent.values()].map((paths) => ({ paths, linked: true }))
-  ]
+  const batches = [...byParent].map(([parent, group]) => ({
+    paths: group.map(({ path }) => path),
+    linked: parent !== ''
+  }))
   for (const { paths, linked } of batches) {
     const stdin = `${paths.join('\0')}\0`
     const result = await runCheckpointGit(target, ['check-ignore', '--no-index', '-z', '--stdin'], {
       stdin,
       allowNonZeroExit: true,
       maxBuffer: Math.max(Buffer.byteLength(stdin) + 1024, 65_536),
-      ...(linked ? { env: { ...buildCheckpointEnv(), LC_ALL: 'C' } } : {})
+      ...(linked ? { env: buildCheckpointEnv({ LC_ALL: 'C' }) } : {})
     })
     if (result.exitCode > 1) {
       if (linked && result.stderr.includes('is beyond a symbolic link')) {
