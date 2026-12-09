@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { expect } from '@stablyai/playwright-test'
 import { test } from './desktop/electron-fixtures/orca-app'
+import { dismissSetupScriptPrompts } from './workspaces/sidebar/sidebar-setup-prompt'
 
 function createDisposableRepo(): { repoPath: string; worktreePath: string } {
   const repoPath = mkdtempSync(path.join(os.tmpdir(), 'orca-collections-e2e-repo-'))
@@ -108,6 +109,8 @@ test('collection lifecycle preserves worktrees and membership rules', async ({
     encoding: 'utf8'
   })
 
+  // Why: the new worktrees raise a setup-script card that covers the bottom sidebar rows.
+  await dismissSetupScriptPrompts(orcaPage)
   const normalSecondFeature = orcaPage
     .locator(`[role="option"][data-worktree-id=${JSON.stringify(snapshot.secondFeatureId)}]`)
     .last()
