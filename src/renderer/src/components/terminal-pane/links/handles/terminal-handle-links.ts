@@ -145,7 +145,8 @@ export function focusRendererTerminalHandle(
   if (target.executionHostId) {
     store.setActiveWorktree(target.worktreeId, target.executionHostId)
   }
-  revealWorkspaceSurface(store, target.worktreeId)
+  // Re-read after the host selection so reveal keeps it instead of clearing it.
+  revealWorkspaceSurface(useAppStore.getState(), target.worktreeId)
   store.setActiveTabType('terminal', target.worktreeId)
   if (target.leafId) {
     activateTabAndFocusPane(target.tabId, target.leafId)
