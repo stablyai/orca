@@ -24,8 +24,8 @@ let rig: QueuedMessageTestRig | undefined
 
 afterEach(async () => {
   setStructuredAgentSessionHost(null)
-  await rig?.dispose()
   harness.cleanup()
+  await rig?.dispose()
   vi.restoreAllMocks()
 })
 
