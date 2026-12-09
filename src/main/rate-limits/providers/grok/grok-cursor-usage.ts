@@ -159,7 +159,12 @@ async function postDashboardRpc(
     body: '{}',
     signal: abortSignalWithTimeout(signal, API_TIMEOUT_MS)
   })
-  return res.ok ? { kind: 'data', data: await res.json() } : { kind: 'status', status: res.status }
+  if (!res.ok) {
+    // The main HTTP client requires unread bodies to be cancelled.
+    await res.body?.cancel().catch(() => undefined)
+    return { kind: 'status', status: res.status }
+  }
+  return { kind: 'data', data: await res.json() }
 }
 
 function failedRpcResult(outcome: FailedRpc): ProviderRateLimits {
