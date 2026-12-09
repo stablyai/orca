@@ -6,6 +6,7 @@ import { optionalConnectorAvatarUrl } from '../connector-message-asker'
 import type { NativeChatAgent } from '../agent-launch/permissions/agent-chat-permission-support'
 import { LOCAL_EXECUTION_HOST_ID } from '../execution-host/execution-host'
 import { BotLookAroundSchema } from './bot-look-around'
+import { BOT_CHAT_AUTO_CLOSE_CHOICES, BOT_CHAT_IDLE_STOP_MAX_MINUTES } from './bot-chat-lifecycle'
 import { BotLaunchSchema } from './bot-launch'
 import { BotTidyUpSchema } from './bot-tidy-up'
 import { BotOfferAnswerSchema } from './bot-offer-answers'
@@ -230,6 +231,17 @@ export const BotSchema = lazyZodSchema(() =>
     /** Days an untouched item waits before it moves to Stale, or never;
      *  absent is 5. Older hosts drop it. */
     itemsStale: BotItemsStaleSchema.optional().catch(undefined),
+    /** Whether a finished chat closes by itself; absent is on-item-done. Older hosts drop it. */
+    chatAutoClose: z.enum(BOT_CHAT_AUTO_CLOSE_CHOICES).optional().catch(undefined),
+    /** Minutes a chat of this bot sits idle before its agent stops, 0 never; absent follows the
+     *  host's Settings. Older hosts drop it. */
+    chatIdleStopMinutes: z
+      .number()
+      .int()
+      .min(0)
+      .max(BOT_CHAT_IDLE_STOP_MAX_MINUTES)
+      .optional()
+      .catch(undefined),
     /** The newest item event its owner has seen in its Items tab; absent is none. Older hosts drop it. */
     itemsSeen: z.number().int().nonnegative().optional().catch(undefined),
     ...BotSharePeopleFields,

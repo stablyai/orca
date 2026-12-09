@@ -2,6 +2,7 @@ import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 // `bots.chats`: a bot's chats that mail can reach, newest first, so a bot can pick one by title and
 // last ask and send it `--chat <id>`.
 import { isBotAgent, type Bot } from '../../../../shared/bot-types'
+import { idleBotChats } from '../../../../shared/bots/bot-chat-idle'
 import type { BotChatRow } from '../../../../shared/bots/bot-chat-row'
 import { botHomeRoots, type BotHomeOf } from '../../../../shared/bots/bot-home-of'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
@@ -68,7 +69,13 @@ const BOT_CHATS_METHOD = defineMethod({
       : (caller ?? (params.botId ? params.callerSessionId : undefined))
     return {
       bot: bot.name,
-      chats: await readBotChats(runtime, bot, asking ?? null, params.all ?? false)
+      chats: await readBotChats(
+        runtime,
+        bot,
+        asking ?? null,
+        params.all ?? false,
+        params.idleSinceMs
+      )
     }
   }
 })
@@ -93,7 +100,7 @@ const BOT_CHATS_SEEN_METHOD = defineMethod({
 })
 
 /** A bot by id or name (any case), read from the roster alone: no bot's waits or items are built. */
-function botNamed(runtime: OrcaRuntimeService, selector: string): Bot {
+export function botNamed(runtime: OrcaRuntimeService, selector: string): Bot {
   runtime.bots.assertEnabled()
   const bots = runtime.bots.list()
   const key = selector.toLowerCase()
@@ -152,7 +159,10 @@ export const BOT_CHATS_METHODS = [
   BOT_CHATS_OPEN_METHOD
 ]
 
-/** A bot's chats on this host; with `all`, its closed ones (earlier Home Chats) too. */
+/**
+ * A bot's chats on this host; with `all`, its closed ones (earlier Home Chats) too; with
+ * `idleSinceMs`, only those with no turn running and no activity for that long, longest idle first.
+ */
 export async function readBotChats(
   runtime: Pick<
     OrcaRuntimeService,
@@ -160,7 +170,8 @@ export async function readBotChats(
   >,
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
-  all = false
+  all = false,
+  idleSinceMs?: number
 ): Promise<BotChatRow[]> {
   // The records live in the chat host, which opens lazily.
   await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
@@ -171,7 +182,8 @@ export async function readBotChats(
     callerSessionId,
     runtime.lookAround
   )
-  return all ? rows : rows.filter((row) => !row.closed)
+  const shown = all ? rows : rows.filter((row) => !row.closed)
+  return idleSinceMs === undefined ? shown : idleBotChats(shown, idleSinceMs, Date.now())
 }
 
 /** Bind a wait to the stable chat address even when its caller is a /clear successor. */
@@ -243,6 +255,7 @@ export function botChatRecordRow(
     lastActivityAt: turn?.at ?? record.updatedAt,
     lastAsked: turn?.prompt ?? null,
     lastSaid: turn?.reply ?? null,
+    ...(turn?.state === 'open' ? { turnOpen: true } : {}),
     home: homeOf !== undefined,
     ...(homeOf ? { homeOf } : {})
   }

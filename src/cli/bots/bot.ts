@@ -10,6 +10,7 @@ import {
 import type { BotConnectors } from '../../shared/bot-event-sources'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getOptionalStringFlag } from '../arguments/flags'
+import { getOptionalDurationFlag } from '../workspaces/worktree-ps-recent'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
@@ -115,12 +116,38 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
   'bot chats': async ({ flags, client, json }) => {
     const selector = getOptionalStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
+    const idleSinceMs = getOptionalDurationFlag(flags, 'idle-since')
     const result = await callBots<BotChatsResult>(client, 'bots.chats', {
       ...callerChat(),
       ...(botId ? { botId } : {}),
-      ...(flags.has('all') ? { all: true } : {})
+      ...(flags.has('all') ? { all: true } : {}),
+      ...(idleSinceMs === undefined ? {} : { idleSinceMs })
     })
     printResult(result, json, (value) => formatBotChats(value))
+  },
+  'bot chat close': async ({ flags, client, json }) => {
+    const chatId = getOptionalStringFlag(flags, 'chat')
+    if (!chatId) {
+      throw new RuntimeClientError('invalid_argument', 'Missing <chat-id>')
+    }
+    const bot = getOptionalStringFlag(flags, 'bot')
+    const result = await callBots<{
+      bot: string
+      chatId: string
+      title: string | null
+      closed: boolean
+    }>(client, 'bots.chat.close', {
+      ...callerChat(),
+      ...(bot ? { bot } : {}),
+      chatId,
+      ...(flags.has('force') ? { force: true } : {})
+    })
+    printResult(
+      result,
+      json,
+      (value) =>
+        `Closed ${value.title ? `"${value.title}" ` : ''}(${value.chatId}) of ${value.bot}.`
+    )
   },
   'bot chats open': async ({ flags, client, json }) => {
     const chatId = getOptionalStringFlag(flags, 'chat')

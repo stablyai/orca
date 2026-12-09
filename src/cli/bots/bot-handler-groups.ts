@@ -3,7 +3,14 @@ import type { HandlerGroup } from '../dispatch/handler-group-manifest'
 export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
   {
     name: 'bot',
-    keys: ['bot list', 'bot chats', 'bot chats open', 'bot new-chat', 'bot memory forget'],
+    keys: [
+      'bot list',
+      'bot chats',
+      'bot chats open',
+      'bot chat close',
+      'bot new-chat',
+      'bot memory forget'
+    ],
     load: async () => (await import('./bot.js')).BOT_HANDLERS
   },
   {
@@ -15,6 +22,11 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     name: 'bot-look-around',
     keys: ['bot suggest', 'bot look-around set'],
     load: async () => (await import('./bot-look-around.js')).BOT_LOOK_AROUND_HANDLERS
+  },
+  {
+    name: 'bot-chat-policy',
+    keys: ['bot chat-policy set'],
+    load: async () => (await import('./bot-chat-policy.js')).BOT_CHAT_POLICY_HANDLERS
   },
   {
     name: 'bot-work',

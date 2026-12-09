@@ -5,6 +5,7 @@ import {
   type OrcaSessionId
 } from '../../shared/agent-session/identity/orca-session-address'
 import type { Bot } from '../../shared/bot-types'
+import { botChatAutoClose } from '../../shared/bots/bot-chat-lifecycle'
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { botHomeOfSession } from '../../shared/bots/bot-home-of'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
@@ -33,7 +34,8 @@ import {
 } from './bot-finished-chat-eligibility'
 import { sideChatOwesNoRunsOrAutomations } from './bot-side-chat-handover'
 
-export type FinishedBotChatCloseReason = 'task' | 'quiet'
+/** `task`: its items are all done. `report`: the bot sent `worker_done`. `quiet`: 7 quiet days. */
+export type FinishedBotChatCloseReason = 'task' | 'report' | 'quiet'
 
 export const QUIET_BOT_CHAT_CLOSE_MS = 7 * 24 * 60 * 60 * 1000
 
@@ -82,7 +84,7 @@ export function isThreadLinkedChat(
 
 /** Quiet close skips any chat in a tab: retiring a tab drops an unsent phone draft scoped to it. */
 const closeablePlace = (place: SessionTabPlace, why: FinishedBotChatCloseReason): boolean =>
-  why === 'task' ? place !== 'closed' : place === 'background'
+  why === 'quiet' ? place === 'background' : place !== 'closed'
 
 export type CloseableBotChat = {
   sessionId: OrcaSessionId
@@ -145,7 +147,8 @@ export async function closeFinishedBotChat(
     return false
   }
   const bot = runtime.bots.list().find((entry) => entry.id === botId)
-  if (!bot) {
+  // The bot's own setting: off keeps its chats open for item and report closes (the quiet sweep is housekeeping).
+  if (!bot || (why !== 'quiet' && botChatAutoClose(bot) === 'off')) {
     return false
   }
   const store = readAgentSessionRecordStore()

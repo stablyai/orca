@@ -42,11 +42,23 @@ export type StructuredAgentSessionIdleSweepDeps = {
   intervalMs?: number
   /** Read every tick so a settings change applies without a restart; null never stops a chat. */
   idleMs?: () => number | null
+  /** One chat's own window, read every tick: milliseconds, null to never stop it, undefined to
+   *  follow `idleMs`. A bot's chats name theirs through the bot's setting. */
+  idleMsFor?: (sessionId: string) => number | null | undefined
+  /** The chat owes something Orca keeps its agent for (a bot's open work item, say), so it is
+   *  never stopped while this holds, whatever its window. */
+  holdsOpenWork?: (sessionId: string) => Promise<boolean>
   /** A client is subscribed to the chat; an early release leaves it to the window. */
   viewed?: (sessionId: string) => boolean
   /** Optional periodic hook piggybacked on the sweep tick (e.g. daily quiet bot-chat close). */
   onTick?: (now: number) => Promise<void> | void
 }
+
+/** What the host takes from its owner to run the sweep. */
+export type StructuredAgentSessionHostIdleSweepDeps = Pick<
+  StructuredAgentSessionIdleSweepDeps,
+  'intervalMs' | 'idleMs' | 'idleMsFor' | 'holdsOpenWork' | 'onTick'
+>
 
 export type StructuredAgentSessionChildWorkReads = {
   /** Ended-generation turns/prompts cannot retain children; null means no held conversation. */
@@ -100,10 +112,9 @@ export class StructuredAgentSessionIdleSweep {
     }
     this.running = true
     try {
-      const agentIdleMs = this.idleWindow()
       await Promise.allSettled(
         [...this.deps.sessions.keys()].map((sessionId) =>
-          this.sweepSession(sessionId, agentIdleMs).catch((error: unknown) =>
+          this.sweepSession(sessionId, this.idleWindow(sessionId)).catch((error: unknown) =>
             this.deps.logger.warn('an idle sweep step failed', {
               scope: 'idle-sweep',
               sessionId,
@@ -136,12 +147,17 @@ export class StructuredAgentSessionIdleSweep {
     }
   }
 
-  private idleWindow(): number | null {
+  /** The chat's own window when it names one, else the global one. */
+  private idleWindow(sessionId: string): number | null {
+    const own = this.deps.idleMsFor?.(sessionId)
+    if (own !== undefined) {
+      return own
+    }
     return this.deps.idleMs ? this.deps.idleMs() : STRUCTURED_AGENT_SESSION_IDLE_MS
   }
 
   private releaseWindow(sessionId: string): 0 | null {
-    return this.idleWindow() === null || this.deps.viewed?.(sessionId) ? null : 0
+    return this.idleWindow(sessionId) === null || this.deps.viewed?.(sessionId) ? null : 0
   }
 
   /** Ask outside serialization so a slow provider never delays user actions; recheck before stopping. */
@@ -172,7 +188,7 @@ export class StructuredAgentSessionIdleSweep {
         // The answer can take seconds; a window changed meanwhile (to Never, say) still applies.
         await this.tickUnderSerialize(
           sessionId,
-          release ? release() : this.idleWindow(),
+          release ? release() : this.idleWindow(sessionId),
           unconfirmed,
           !!release,
           onlyAccountKey
@@ -254,6 +270,7 @@ export class StructuredAgentSessionIdleSweep {
   ): Promise<boolean> {
     return (
       (await this.queuedOrDelivering(sessionId, session)) ||
+      (await this.deps.holdsOpenWork?.(sessionId)) === true ||
       structuredAgentSessionChildHasOpenWork(
         {
           childWorkOpen: () => this.deps.childWorkOpen(sessionId),

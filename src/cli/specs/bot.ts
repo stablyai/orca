@@ -53,12 +53,13 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     path: ['bot', 'chats'],
     summary:
       "List a bot's chats: each one's id, title, last activity, and what it was last asked and said",
-    usage: 'orca bot chats [--bot <name>] [--all] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'all'],
+    usage: 'orca bot chats [--bot <name>] [--all] [--idle-since <age>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'all', 'idle-since'],
     notes: [
       ...BOT_NOTES,
       "Run from a bot's chat it lists that bot's own chats, this one marked; --bot lists another bot's. Each row starts with the chat's id, the only thing --chat takes; the title only helps match your owner's words.",
       'Earlier Home Chats, closed when a new one started, take no mail and are hidden; --all shows them too.',
+      '--idle-since <age> (30m, 12h, 1d, 2w) lists only the chats with no turn running and no activity for that long, longest idle first, so you can close them with `orca bot chat close`.',
       '`orca orchestration send --to bot:<name> --chat <id> --type question|handoff` mails that chat instead of the Home Chat, and its answer comes back to you the same way. Your own other chats take mail too, --chat new starts a new one titled from --subject, and with no --chat it lands in the Home Chat; only the chat you send from is refused.'
     ]
   },

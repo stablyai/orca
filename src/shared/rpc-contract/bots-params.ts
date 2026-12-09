@@ -13,6 +13,10 @@ import {
 import { botMembersFullError, planBotMemberAdds } from '../bots/bot-member-capacity'
 import { BotTakeOverSchema } from '../bots/bot-take-over'
 import { botLookAround, patchLookAround } from '../bots/bot-look-around'
+import {
+  BOT_CHAT_AUTO_CLOSE_CHOICES,
+  BOT_CHAT_IDLE_STOP_MAX_MINUTES
+} from '../bots/bot-chat-lifecycle'
 import { withBotOfferAnswer } from '../bots/bot-offer-answers'
 import { type BotCancelledWait, withBotCancelledWait } from '../bots/bot-cancelled-waits'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
@@ -100,7 +104,9 @@ export const BotChats = lazyZodSchema(() =>
     botId: OptionalString,
     callerSessionId: OptionalString,
     /** Closed chats (earlier Home Chats) too. */
-    all: OptionalBoolean
+    all: OptionalBoolean,
+    /** Only the chats idle at least this long (milliseconds), longest idle first. */
+    idleSinceMs: z.number().int().nonnegative().optional()
   })
 )
 
@@ -114,6 +120,36 @@ export const BotChatOpen = lazyZodSchema(() =>
     chatId: requiredString('Missing chat id'),
     /** Make it the active tab; otherwise the tab is shown without taking focus. */
     focus: OptionalBoolean
+  })
+)
+
+/** Closes one of a bot's chats by the id `orca bot chats` prints; `force` also stops one mid-turn. */
+export const BotChatClose = lazyZodSchema(() =>
+  z.object({
+    botId: OptionalString,
+    /** The bot by id or name, resolved by the host from its roster alone. */
+    bot: OptionalString,
+    callerSessionId: OptionalString,
+    chatId: requiredString('Missing chat id'),
+    force: OptionalBoolean
+  })
+)
+
+/** `orca bot chat-policy set`: a bot's own auto-close and idle shutdown for its chats. */
+export const BotChatPolicySet = lazyZodSchema(() =>
+  z.object({
+    /** Absent: the bot whose chat ran the command. */
+    botId: OptionalString,
+    callerSessionId: OptionalString,
+    autoClose: z.enum(BOT_CHAT_AUTO_CLOSE_CHOICES).optional(),
+    /** Minutes, 0 for never, null to follow the host's setting again. */
+    idleStopMinutes: z
+      .number()
+      .int()
+      .min(0)
+      .max(BOT_CHAT_IDLE_STOP_MAX_MINUTES)
+      .nullable()
+      .optional()
   })
 )
 
@@ -208,6 +244,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     cancelledWait,
     lookAtRevision,
     lookAtEpoch,
+    chatIdleStopMinutes,
     ...rest
   } = updates
   const next: Bot = { ...bot, ...rest }
@@ -225,6 +262,11 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     (updates.avatarColor !== undefined || updates.avatarOutfit !== undefined)
   ) {
     next.avatar = bot.generatedOverMascot
+  }
+  if (chatIdleStopMinutes === null) {
+    delete next.chatIdleStopMinutes
+  } else if (chatIdleStopMinutes !== undefined) {
+    next.chatIdleStopMinutes = chatIdleStopMinutes
   }
   if (offerAnswer) {
     next.offerAnswers = withBotOfferAnswer(bot.offerAnswers, offerAnswer)

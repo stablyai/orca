@@ -318,6 +318,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
             await sweep(now)
           }
         })(),
+        botIdleShutdown: () => this.botIdleShutdown(),
         redriveRestoredStructuredMail: () => this.redriveRestoredStructuredMail()
       },
       request

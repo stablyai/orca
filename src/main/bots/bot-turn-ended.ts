@@ -15,6 +15,7 @@ import type { StructuredAgentSessionRequestFailure } from '../native-chat/agent-
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { closeFinishedBotChat } from './bot-finished-chat-close'
+import { takeBotChatReported } from './bot-chat-report-mark'
 import { botOfSession } from './bot-session-tabs'
 import { createBotIdleItemChatRouter } from './bot-idle-item-chat'
 import { noteBotGroupMemberReply } from './bot-group-latest'
@@ -32,7 +33,12 @@ export function botTurnEnded(
     .finally(() => {
       const bot = botOfSession(runtime.bots, sessionId, getStructuredAgentSessionHost())
       if (bot) {
-        void closeFinishedBotChat(runtime, bot.id, sessionId, 'task').catch((error: unknown) =>
+        void closeFinishedBotChat(
+          runtime,
+          bot.id,
+          sessionId,
+          takeBotChatReported(sessionId) ? 'report' : 'task'
+        ).catch((error: unknown) =>
           console.warn('[bots] could not close finished task chat', error)
         )
       }
