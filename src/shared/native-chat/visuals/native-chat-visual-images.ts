@@ -1,5 +1,7 @@
 // Local images a visual names by path: where the page names them, and the page with them filled in.
 
+import { decodeHTMLAttribute } from 'entities'
+
 /** Apart from the 512 KiB page: per image, per page, and distinct images per page. */
 export const NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES = 8 * 1024 * 1024
 export const NATIVE_CHAT_VISUAL_IMAGES_MAX_BYTES = 16 * 1024 * 1024
@@ -52,21 +54,34 @@ function collect(
   text: string,
   offset: number,
   pattern: RegExp,
-  accept: (match: RegExpMatchArray) => string | undefined
+  accept: (match: RegExpMatchArray) => string | undefined,
+  decode?: (match: RegExpMatchArray) => string | undefined
 ): void {
   for (const match of text.matchAll(pattern)) {
     if (refs.length >= MAX_REFS) {
       return
     }
-    const src = accept(match)
-    if (src !== undefined && isNativeChatVisualImageSrc(src)) {
-      const start = offset + match.index + match[0].lastIndexOf(src)
-      refs.push({ start, end: start + src.length, src })
+    const value = accept(match)
+    const src = decode ? decode(match) : value
+    if (value !== undefined && src !== undefined && isNativeChatVisualImageSrc(src)) {
+      const start = offset + match.index + match[0].lastIndexOf(value)
+      refs.push({ start, end: start + value.length, src })
     }
   }
 }
 
 const cssUrl = (match: RegExpMatchArray): string | undefined => match[1] ?? match[2] ?? match[3]
+
+// HTML decoding can introduce CSS delimiters; only keep a URL whose decoded token still parses whole.
+function attributeCssUrl(match: RegExpMatchArray): string | undefined {
+  const token = decodeHTMLAttribute(match[0])
+  const decoded = token.matchAll(CSS_URL).next().value
+  if (decoded?.index !== 0 || decoded[0].length !== token.length) {
+    return undefined
+  }
+  const src = cssUrl(decoded)
+  return src !== undefined && !/[\r\n\f]/.test(src) ? src : undefined
+}
 
 function collectAttributes(refs: NativeChatVisualImageRef[], tag: string, offset: number): void {
   const tagName = TAG_NAME.exec(tag)?.[1].toLowerCase()
@@ -74,8 +89,9 @@ function collectAttributes(refs: NativeChatVisualImageRef[], tag: string, offset
     const name = match[1].toLowerCase()
     const value = match[2] ?? match[3] ?? match[4]
     const valueStart = offset + match.index + match[0].lastIndexOf(value)
+    const src = decodeHTMLAttribute(value)
     if (name === 'style') {
-      collect(refs, withoutCssComments(value), valueStart, CSS_URL, cssUrl)
+      collect(refs, withoutCssComments(value), valueStart, CSS_URL, cssUrl, attributeCssUrl)
     } else if (
       IMAGE_ATTRIBUTES.has(name) &&
       !(
@@ -83,9 +99,10 @@ function collectAttributes(refs: NativeChatVisualImageRef[], tag: string, offset
         tagName &&
         NON_IMAGE_HREF_TAGS.has(tagName)
       ) &&
-      isNativeChatVisualImageSrc(value)
+      isNativeChatVisualImageSrc(src)
     ) {
-      refs.push({ start: valueStart, end: valueStart + value.length, src: value })
+      // Read the filename browsers see, but replace its original encoded attribute span.
+      refs.push({ start: valueStart, end: valueStart + value.length, src })
     }
   }
 }

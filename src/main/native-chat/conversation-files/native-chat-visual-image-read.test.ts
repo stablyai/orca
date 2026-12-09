@@ -101,4 +101,77 @@ describe('visual image reads', () => {
     expect(inlined.html).toContain(`', '${absolute}']</script>`)
     expect(inlined.html).toMatch(/<img src="data:image\/svg\+xml;charset=utf-8,[^"]+">$/)
   })
+
+  it('keeps literal entity filenames separate from CSS attributes through real host reads', async () => {
+    await writeFile(join(folder, 'a&b.png'), PNG)
+    await writeFile(join(folder, 'ordinary.png'), PNG)
+    await writeFile(join(folder, 'plot 2.png'), PNG)
+
+    // Older callers still send raw attribute text and need the original ampersand fallback.
+    expect(
+      await readNativeChatVisualImageFile({ folder, src: 'a&amp;b.png', store })
+    ).toMatchObject({ ok: true, base64: PNG.toString('base64') })
+    expect(
+      await readNativeChatVisualImageFile({
+        folder,
+        src: 'a&amp;b.png',
+        literalAmpersands: true,
+        store
+      })
+    ).toEqual({ ok: false, error: 'not_found' })
+    expect(
+      await readNativeChatVisualImageFile({
+        folder,
+        src: 'plot%202.png',
+        literalAmpersands: true,
+        store
+      })
+    ).toMatchObject({ ok: true, base64: PNG.toString('base64') })
+
+    const html = [
+      '<img src="a&amp;amp;b.png">',
+      '<div style="background:url(a&amp;b.png)"></div>',
+      '<img src="ordinary.png">',
+      '<style>.raw { background:url(a&amp;b.png) }</style>'
+    ].join('')
+    const readPage = () =>
+      readNativeChatVisualImages({
+        html,
+        call: (params) =>
+          readNativeChatVisualImageFile({
+            folder,
+            store,
+            scratchOnly: true,
+            windowBytes: 300,
+            ...params
+          }),
+        previous: () => undefined,
+        wanted: () => true
+      })
+    const missing = await readPage()
+    if (missing === 'abandoned') {
+      throw new Error('abandoned')
+    }
+    const ordinaryUri = `data:image/png;base64,${PNG.toString('base64')}`
+    expect(missing.reads.get('a&amp;b.png')).toEqual({ ok: false, reason: 'not_found' })
+    expect(missing.reads.get('a&b.png')).toMatchObject({ ok: true, uri: ordinaryUri })
+    expect(missing.reads.get('ordinary.png')).toMatchObject({ ok: true, uri: ordinaryUri })
+    const composed = composeNativeChatVisualPage(html, missing, LABELS)
+    expect(composed).toMatch(/^<img src="data:image\/svg\+xml;charset=utf-8,/)
+    expect(composed.split(ordinaryUri)).toHaveLength(3)
+
+    const literal = Buffer.from(PNG)
+    literal[literal.length - 1] = 23
+    await writeFile(join(folder, 'a&amp;b.png'), literal)
+    const present = await readPage()
+    if (present === 'abandoned') {
+      throw new Error('abandoned')
+    }
+    const literalUri = `data:image/png;base64,${literal.toString('base64')}`
+    expect(present.reads.get('a&amp;b.png')).toMatchObject({ ok: true, uri: literalUri })
+    expect(present.reads.get('a&b.png')).toMatchObject({ ok: true, uri: ordinaryUri })
+    expect(composeNativeChatVisualPage(html, present, LABELS)).toBe(
+      `<img src="${literalUri}"><div style="background:url(${ordinaryUri})"></div><img src="${ordinaryUri}"><style>.raw { background:url(${literalUri}) }</style>`
+    )
+  })
 })

@@ -805,5 +805,13 @@
     "text": "https://github.com/owner/repo",
     "dynamic": false,
     "count": 1
+  },
+  {
+    "filePath": "mobile/src/session/native-chat/visual/mobile-native-chat-visual-read.ts",
+    "kind": "object-property:error",
+    "text": "unsupported_source",
+    "dynamic": false,
+    "count": 1,
+    "reason": "Internal visual-image read outcome for an older host that rejects literalAmpersands. The shared loader maps it to unavailable and the UI renders its existing localized image placeholder; this code is never displayed."
   }
 ]
