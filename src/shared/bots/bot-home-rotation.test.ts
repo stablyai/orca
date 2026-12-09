@@ -84,3 +84,21 @@ it('coalesces missed daily slots against the durable Home and keeps absent conte
     )
   ).toBe('context')
 })
+
+it('preserves deferred daily slots across unrelated edits and rearms only a changed schedule or enable', () => {
+  const since = new Date(2026, 11, 8, 12).getTime()
+  const now = new Date(2026, 11, 9, 3, 5).getTime()
+  const setting = { ...HOME_ROTATION_OFF, on: true, dailyAt: '03:00' }
+  const bot = { ...makeTestBot(), homeRotation: { setting, since } }
+  const edited = applyBotUpdates(bot, { homeRotation: { ...setting, saveOpenItems: true } })
+  expect(edited.homeRotation?.since).toBe(since)
+  expect(homeRotationReason(edited.homeRotation!, since, 0, null, now)).toBe('daily')
+  expect(applyBotUpdates(bot, { homeRotation: setting }).homeRotation?.since).toBe(since)
+  expect(
+    applyBotUpdates(bot, { homeRotation: { ...setting, dailyAt: '04:00' } }).homeRotation?.since
+  ).toBeGreaterThan(since)
+  const disabled = applyBotUpdates(bot, { homeRotation: { ...setting, on: false } })
+  expect(applyBotUpdates(disabled, { homeRotation: setting }).homeRotation?.since).toBeGreaterThan(
+    since
+  )
+})
