@@ -22998,6 +22998,7 @@
       },
       "copyLastResponse": {
         "empty": "No response to copy yet",
+        "failed": "Couldn't copy",
         "olderHistory": "Jump to the latest message to copy it"
       },
       "scrollMessageToTop": "Scroll this message to top",

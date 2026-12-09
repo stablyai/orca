@@ -131,7 +131,8 @@ export function useNativeChatSurface({
         return
       }
       e.preventDefault()
-      e.stopPropagation()
+      // Immediate: the terminal's window capture listener would otherwise still see the key.
+      e.stopImmediatePropagation()
       if (e.repeat || root.querySelector(`[${NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE}]`)) {
         return
       }
@@ -155,7 +156,9 @@ export function useNativeChatSurface({
         () => {
           toast.success(translate('components.native-chat.copyMessage.copied', 'Copied'))
         },
-        () => {}
+        () => {
+          toast.error(translate('components.native-chat.copyLastResponse.failed', "Couldn't copy"))
+        }
       )
     }
     addAppKeyListener('keydown', onKeyDown)
