@@ -1277,6 +1277,7 @@
     "webhooks.call",
     "workspaceCleanup.codexHistoryDiskUsage",
     "workspaceCleanup.getCachedScan",
+    "workspaceCleanup.orcaChatHistoryDiskUsage",
     "workspaceCleanup.preview",
     "workspaceCleanup.releaseCodexHistoryDiskUsage",
     "workspaceCleanup.report",

@@ -9,6 +9,7 @@ import { UsageLimitProviderTracker } from './structured-agent-session-usage-limi
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
 import { runBotFallbackSweepPass } from '../../../bots/bot-usage-limit-fallback'
+import { isSignedOutContinueAllowed } from '../../../providers/accounts/automatic-switch-onward'
 import {
   sendUsageLimitContinue,
   type UsageLimitContinueSendCut as Cut,
@@ -104,8 +105,9 @@ export class StructuredAgentSessionUsageLimitContinue {
   dispose(): void {
     this.disposed = true
     clearInterval(this.timer)
-    ;[this.stopSettings, this.stopAccounts].forEach((stop) => stop?.())
-    ;[this.limitedProviders, this.cold, this.attempts, this.holds].forEach((s) => s.clear())
+    this.stopSettings?.()
+    this.stopAccounts?.()
+    ;[this.limitedProviders, this.cold, this.attempts, this.holds].forEach((c) => c.clear())
     this.deps.botFallback?.clear()
   }
 
@@ -138,8 +140,8 @@ export class StructuredAgentSessionUsageLimitContinue {
     id: string,
     read: HostUsageLimitCut | null
   ): AgentSessionStatusSummary['usageLimitContinue'] => {
-    this.noteLimitedCut(id, read)
-    const cut = read && this.holds.withSwitchReset(id, read)
+    this.noteLimitedCut(id, read?.signedOut ? null : read)
+    const cut = read && !read.signedOut ? this.holds.withSwitchReset(id, read) : null
     // A cut Orca can never continue shows only the manual actions, whatever the setting.
     if (!cut || !this.holds.schedulable(id, cut, this.deps.now())) {
       return undefined
@@ -182,7 +184,7 @@ export class StructuredAgentSessionUsageLimitContinue {
 
   /** See usageLimitCutDisposition; the cut read as the journal stands now. */
   disposition = async (id: string, turnItemId: string): Promise<UsageLimitCutDisposition> => {
-    const cut = await this.cold.read(id, true)
+    const cut = await this.cold.read(id, true).then((read) => (read?.signedOut ? null : read))
     const record = this.deps.host.store.getRecord(id)
     const attempt = this.attempts.get(id)
     return usageLimitCutDisposition({
@@ -203,7 +205,9 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.continuable(id, cut) && this.holds.schedulable(id, cut, this.deps.now())
 
   private continuable = (id: string, cut: HostUsageLimitCut): boolean =>
-    !this.disposed && usageLimitCutContinuable(this.deps.host, id, cut)
+    !this.disposed &&
+    usageLimitCutContinuable(this.deps.host, id, cut) &&
+    isSignedOutContinueAllowed(this.deps.host, id, cut)
 
   private updateCancel = (
     input: { sessionId: string; turnItemId: string; resetsAt: number },
@@ -271,7 +275,7 @@ export class StructuredAgentSessionUsageLimitContinue {
           automatic?.collect(id, read)
           await this.holds.attribute(id, this.deps.host, read, this.deps.now())
         }
-        if (this.noteLimitedCut(id, read)) {
+        if (this.noteLimitedCut(id, read?.signedOut ? null : read)) {
           blockedIds.push(id)
         }
         const cut = read && this.holds.withSwitchReset(id, read)

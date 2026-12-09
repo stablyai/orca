@@ -149,8 +149,10 @@ export class StructuredAgentSessionClientDelivery {
 
   readCommandsSettled = this.commandReads.settled
 
-  readUsageLimitCut = async (id: string) =>
-    (await this.journalProjection(id))?.usageLimitCut ?? null
+  readUsageLimitCut = async (id: string, sweep = false) => {
+    const p = await this.journalProjection(id)
+    return p?.usageLimitCut ?? (sweep ? p?.signedOutContinue : null) ?? null
+  }
 
   drainStatusWrites = (): Promise<void> => this.savedStatus.drain()
 
@@ -159,9 +161,7 @@ export class StructuredAgentSessionClientDelivery {
   publishSavedStatusGroup: StructuredAgentSessionStatusFeed['publishSavedGroup'] = (visit) =>
     this.statusFeed.publishSavedGroup(visit)
 
-  publishStatus = (sessionId: string): void => {
-    this.statusFeed.publish(sessionId)
-  }
+  publishStatus = (sessionId: string): void => this.statusFeed.publish(sessionId)
 
   publishConversationName = (id: string): void => this.statusFeed.publishConversationName(id)
 
