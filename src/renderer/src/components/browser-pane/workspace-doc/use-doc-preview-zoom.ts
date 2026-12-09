@@ -1,11 +1,21 @@
-import { useEffect, type MutableRefObject, type RefObject } from 'react'
+import { useEffect, useRef, type MutableRefObject, type RefObject } from 'react'
 import {
+  browserPageZoomLevelToPercent,
   nextBrowserPageZoomLevel,
-  type BrowserPageZoomCommand
+  type BrowserPageZoomCommand,
+  type BrowserPageZoomDirection
 } from '../../../../../shared/browser/site-settings/browser-page-zoom'
+import { zoomLevelToPercent } from '../../../../../shared/app-lifecycle/windows/ui-zoom-level'
 import { addBrowserPageZoomEventListener } from '../host-guest/viewport/browser-page-zoom'
-import { useBrowserPageZoomFeedback } from '../host-guest/viewport/use-browser-page-zoom-feedback'
 import type { BrowserPageFeedbackBadgeHandle } from '../assemble-chrome/feedback/browser-page-feedback-badge'
+
+/** Reset displays exact app zoom (e.g. 120%) instead of snapping to Chrome's page-zoom presets. */
+export function docPreviewZoomBadgePercent(
+  level: number,
+  direction: BrowserPageZoomDirection
+): number {
+  return direction === 'reset' ? zoomLevelToPercent(level) : browserPageZoomLevelToPercent(level)
+}
 
 /** Zooms the focused document preview guest without persisting per-site state or changing UI zoom. */
 export function useDocPreviewZoom({
@@ -19,7 +29,7 @@ export function useDocPreviewZoom({
   isActiveRef: MutableRefObject<boolean>
   webviewRef: MutableRefObject<Electron.WebviewTag | null>
 }): RefObject<BrowserPageFeedbackBadgeHandle | null> {
-  const { feedbackBadgeRef, showBrowserZoomFeedback } = useBrowserPageZoomFeedback()
+  const feedbackBadgeRef = useRef<BrowserPageFeedbackBadgeHandle>(null)
 
   useEffect(() => {
     if (!isActive) {
@@ -44,7 +54,7 @@ export function useDocPreviewZoom({
         // getZoomLevel/setZoomLevel throw before dom-ready or if the guest detaches.
         return
       }
-      showBrowserZoomFeedback(next)
+      feedbackBadgeRef.current?.flash(`${docPreviewZoomBadgePercent(next, direction)}%`)
     }
     const removeGuestListener = window.api.ui.onZoomBrowserPage(handleZoom)
     const removeLocalListener = addBrowserPageZoomEventListener(handleZoom)
@@ -52,7 +62,7 @@ export function useDocPreviewZoom({
       removeGuestListener()
       removeLocalListener()
     }
-  }, [isActive, isActiveRef, previewId, showBrowserZoomFeedback, webviewRef])
+  }, [isActive, isActiveRef, previewId, webviewRef])
 
   return feedbackBadgeRef
 }
