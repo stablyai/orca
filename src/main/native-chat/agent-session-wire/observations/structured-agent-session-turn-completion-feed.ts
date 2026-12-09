@@ -168,7 +168,10 @@ export class StructuredAgentSessionTurnCompletionFeed {
     options?: { historical?: boolean }
   ): void {
     if (this.subscribers.hasObserved()) {
-      this.subscribers.notifyObserved(sessionId, chatTurnRunning(state))
+      // A held end is not over yet: its hold's release observes it again.
+      const held =
+        state.latestRequest && this.deps.switchHolds?.held(sessionId, state.latestRequest.id)
+      this.subscribers.notifyObserved(sessionId, chatTurnRunning(state) || held === true)
     }
     const request = state.latestRequest
     const prompts = new Set(state.pendingPromptIds)

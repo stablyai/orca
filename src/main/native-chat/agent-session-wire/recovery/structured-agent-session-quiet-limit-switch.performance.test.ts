@@ -13,7 +13,7 @@ import type { JournalSqlReads } from '../../agent-session-journal/journal-sql-re
 const NOW = 1_800_000_000_000
 
 it('holds 30 failed ends with no sweep pass, deciding each once with no I/O', () => {
-  const reads = { visible: 0, records: 0, floors: 0, cuts: 0 }
+  const reads = { visible: 0, records: 0, floors: 0, cuts: 0, sleep: 0 }
   const record = (id: string) => ({
     sessionId: id,
     provider: 'claude',
@@ -32,7 +32,7 @@ it('holds 30 failed ends with no sweep pass, deciding each once with no I/O', ()
   const usageLimitAutoContinue = {
     isEnabled: () => true,
     isAccountSwitchingEnabled: () => true,
-    isWorkspaceAsleep: () => false,
+    isWorkspaceAsleep: () => (reads.sleep++, false),
     subscribe: () => () => {},
     automaticSwitchAdapters: new Map([['claude', { after: () => (reads.floors++, 0) }]])
   }
@@ -75,6 +75,8 @@ it('holds 30 failed ends with no sweep pass, deciding each once with no I/O', ()
   // No pass ran: a pass lists the open chats first, and nothing read a cut.
   expect(reads.visible).toBe(0)
   expect(reads.cuts).toBe(0)
+  // Nor a scan of sleeping workspaces per new hold: the pass re-checks sleep.
+  expect(reads.sleep).toBe(0)
   sweep.dispose()
 })
 
@@ -93,15 +95,23 @@ it("answers a continuation's end from the turn it continues, with no window scan
     role: 'user',
     blocks: [{ type: 'text', text: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }]
   })
+  const steered = message('orca:steer', {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'and this' }],
+    from: { orchestration: { message: 'mail-notice', messages: [{ messageId: 'req-2' }] } }
+  } as unknown as AgentJournalRenderItem['body'])
   const reads = {
+    // A completion names the provider's turn id; attribution resolves its journal item.
     turnAttribution: async (turnId: string) => {
       calls.attribution++
-      const opener = turnId === 'orca:continued' ? resume : handoff
-      return { opener, messages: [opener] }
+      return turnId === 'provider-turn-2'
+        ? { turnItemId: 'orca:continued', opener: resume, messages: [resume, steered] }
+        : { turnItemId: 'orca:limited', opener: handoff, messages: [handoff] }
     },
-    usageLimitContinuedTurn: async (turnId: string) => {
+    usageLimitContinuedTurn: async (turnItemId: string) => {
       calls.continued++
-      return turnId === 'orca:continued' ? 'orca:limited' : null
+      return turnItemId === 'orca:continued' ? 'orca:limited' : null
     },
     operationWindow: async () => {
       calls.window++
@@ -111,9 +121,11 @@ it("answers a continuation's end from the turn it continues, with no window scan
     JournalSqlReads,
     'turnAttribution' | 'operationWindow' | 'usageLimitContinuedTurn'
   >
-  const requests = await botRequestsTurnAnswered(reads, 'orca:continued', (id) => id === 'req-1', {
+  const isRequest = (id: string) => id.startsWith('req-')
+  const requests = await botRequestsTurnAnswered(reads, 'provider-turn-2', isRequest, {
     reportFallback: true
   })
-  expect(requests).toEqual(['req-1'])
+  // A request steered into the continuation never hides the ones the cut turn carried.
+  expect(requests).toEqual(['req-2', 'req-1'])
   expect(calls).toEqual({ attribution: 2, continued: 1, window: 0 })
 })

@@ -260,7 +260,7 @@ export function createUsageLimitSwitchHolds(
     'switchCandidate' | 'reobserve' | 'replayTurnFailure' | 'host' | 'now'
   >,
   sweep: {
-    continuable: (id: string, cut: HostUsageLimitCut) => boolean
+    admits: (id: string, cut: HostUsageLimitCut) => boolean
     holds: Pick<UsageLimitAccountHolds, 'movedSince'>
     attempts: ReadonlyMap<string, UsageLimitContinueAttempt>
     readState: (id: string, cut: HostUsageLimitCut) => Published
@@ -268,7 +268,7 @@ export function createUsageLimitSwitchHolds(
 ): UsageLimitSwitchHolds {
   return new UsageLimitSwitchHolds(
     {
-      eligible: (id, cut) => deps.switchCandidate?.(id, cut) === true && sweep.continuable(id, cut),
+      eligible: (id, cut) => deps.switchCandidate?.(id, cut) === true && sweep.admits(id, cut),
       continuing: (id, cut) =>
         switchContinuing(
           sweep.holds.movedSince.get(id),

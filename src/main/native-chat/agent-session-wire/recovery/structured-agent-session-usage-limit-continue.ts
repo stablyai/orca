@@ -69,7 +69,8 @@ export class StructuredAgentSessionUsageLimitContinue {
       deps.host.usageLimitAutoContinue?.setUsageLimitedProviders
     )
     this.switchHolds = createUsageLimitSwitchHolds(deps, {
-      continuable: this.continuable,
+      // No sleep lookup per new hold: the next pass releases a sleeping chat's hold.
+      admits: (id, cut) => !this.disposed && usageLimitCutContinuable(deps.host, id, cut, false),
       holds: this.holds,
       attempts: this.attempts,
       readState: this.readState

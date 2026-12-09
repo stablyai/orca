@@ -110,8 +110,10 @@ async function quietSwitchChat(
   await store.setSessionTabVisibility(SESSION, true)
   const { journal } = await host.conversation(SESSION)
   const completions: string[] = []
+  const running: boolean[] = []
   host.subscribeTurnCompletions({
     id: 'quiet-switch-test',
+    onObserved: (_id, now) => void running.push(now),
     emit: (event: AgentSessionTurnCompletionEvent) => {
       if (event.type === 'completion') {
         completions.push(`${event.completion.turnId}:${event.completion.outcome}`)
@@ -130,6 +132,7 @@ async function quietSwitchChat(
     journal,
     completions,
     failures,
+    running,
     advance: (ms: number) => void (clock += ms),
     moveAccount: () => void (launchHome = HOME_B),
     setSwitch: (fn: AutomaticSwitchAdapter['switch']) => void (switchHandler = fn),
@@ -227,9 +230,12 @@ it('delivers the failure and its completion once when no other account takes the
   await chat.startTurn('stays')
   const turnItemId = await chat.fail('stays', NOW + 3_600_000)
   expect(chat.failures).toEqual([])
+  // A question's taker reads as still at work while held, so its asker hears nothing yet.
+  expect(chat.running.at(-1)).toBe(true)
   await chat.host.usageLimitContinue.tick()
   await eventually(() => expect(chat.completions).toEqual(['stays:failure']))
   expect(chat.failures.map((f) => [f.kind, f.id])).toEqual([['turn', turnItemId]])
+  expect(chat.running.at(-1)).toBe(false)
   await chat.publish()
   await chat.host.usageLimitContinue.tick()
   expect(chat.summary()).toMatchObject({ status: 'idle', turnOutcome: 'failure' })
