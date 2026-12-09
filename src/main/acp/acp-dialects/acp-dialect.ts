@@ -83,6 +83,10 @@ export type AcpBackgroundTaskUpdate = Pick<NativeChatBackgroundTaskBlock, 'taskI
   Partial<Omit<NativeChatBackgroundTaskBlock, 'type' | 'taskId' | 'state'>> & {
     fallbackLabel?: string
     fallbackKind?: NativeChatBackgroundTaskBlock['kind']
+    /** Ambiguous terminal reports apply only to tasks already tracked. */
+    knownOnly?: true
+    /** Pinned from a receipt whose agent reports no per-task completion; settled on reactive wake. */
+    wakePinned?: true
   }
 
 export type AcpIdleWorkChange = {
@@ -249,6 +253,8 @@ export type AcpDialect = {
   /** Calls still running at a prompt's end were backgrounded, and the agent later resumes work
    *  unprompted to report them; that work arrives with no open turn. */
   reactiveWakeups?: true
+  /** Settle unconfirmed wake-pinned background tasks when a reactive wake turn ends. */
+  wakeSettlesBackgroundTasks?: true
   /** Each model step ends with `usage_update` before any tool calls it requested; a later step in
    *  the same prompt after a visible reply with no tool call marks an in-turn wakeup boundary. */
   usageEndsModelStep?: true
@@ -271,8 +277,11 @@ export type AcpDialect = {
   toolName?(update: ToolCallUpdate): string | undefined
   toolBackgroundTasks?(
     update: ToolCallUpdate,
-    tool: AgentJournalToolCallItem
+    tool: AgentJournalToolCallItem,
+    at?: number
   ): AcpBackgroundTaskUpdate[]
+  /** A completed receipt that still runs in the background: its background id, or false. */
+  toolReceiptRunning?(update: ToolCallUpdate): string | false
   toolSubagents?(update: ToolCallUpdate, tool: AgentJournalToolCallItem): AcpSubagentUpdate[]
   /** Background work whose completion may go unreported after a turn ends (gates idle stop only). */
   toolIdleWork?(

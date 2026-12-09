@@ -223,7 +223,9 @@ export function acpSessionUpdate(
           update.sessionUpdate === 'tool_call'
         )
       }
-      const backgrounded = tools.backgroundTask(update, dialect, at)
+      const backgrounded = tools.backgroundTask(update, dialect, at, (id) =>
+        backgroundTasks.hasTask(id)
+      )
       if (backgrounded) {
         applyIdleWork()
         return [...prefix, ...backgroundTasks.translate([backgrounded], join.join)]
@@ -238,7 +240,7 @@ export function acpSessionUpdate(
       const subagentUpdates = call ? (dialect.toolSubagents?.(update, call) ?? []) : []
       // Register subagents before excluding them from background tasks.
       const subagentEvents = subagents.translate(subagentUpdates, join.join, at)
-      const tasks = (call ? (dialect.toolBackgroundTasks?.(update, call) ?? []) : []).filter(
+      const tasks = (call ? (dialect.toolBackgroundTasks?.(update, call, at) ?? []) : []).filter(
         (task) => !subagents.has(task.taskId)
       )
       return [
