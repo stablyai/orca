@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -222,7 +223,7 @@ describe('shared Codex server isolation and telemetry', () => {
     ).toBe(false)
   })
 
-  it('reports a missing executable separately from a later silent initialize', async () => {
+  it('reports spawn failures separately from a later silent initialize', async () => {
     const reports: CodexSharedServerProblemFacts['props'][] = []
     setCodexSharedServerProblemTelemetry((reason, { props }) => {
       if (reason === 'join_failed') {
@@ -264,6 +265,19 @@ describe('shared Codex server isolation and telemetry', () => {
       open({ command: join(tmpdir(), randomUUID(), 'codex'), cwd, args: [] }, {})
     ).rejects.toMatchObject({ stage: 'spawn' })
 
+    const expected = [{ stage: 'spawn', error_class: 'executable_missing' }]
+    if (process.platform !== 'win32') {
+      const temp = await mkdtemp(join(tmpdir(), 'orca-codex-spawn-'))
+      try {
+        const command = join(temp, 'codex')
+        await writeFile(command, '#!/bin/sh\n', { mode: 0o600 })
+        await expect(open({ command, cwd, args: [] }, {})).rejects.toMatchObject({ stage: 'spawn' })
+        expected.push({ stage: 'spawn', error_class: 'spawn_other' })
+      } finally {
+        await rm(temp, { recursive: true, force: true })
+      }
+    }
+
     const failure = open(
       { command: process.execPath, cwd, args: ['-e', 'process.stdin.resume()'] },
       {}
@@ -272,9 +286,6 @@ describe('shared Codex server isolation and telemetry', () => {
     vi.advanceTimersByTime(30_000)
     vi.useRealTimers()
     expect(await failure).toMatchObject({ stage: 'initialize' })
-    expect(reports).toMatchObject([
-      { stage: 'spawn', error_class: 'executable_missing' },
-      { stage: 'initialize', error_class: 'timeout' }
-    ])
+    expect(reports).toMatchObject([...expected, { stage: 'initialize', error_class: 'timeout' }])
   })
 })

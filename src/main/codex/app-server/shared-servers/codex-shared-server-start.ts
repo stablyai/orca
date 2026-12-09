@@ -1,5 +1,8 @@
 import type { spawnCodexAppServerConnection } from '../codex-app-server-connection'
-import { providerSpawnAbsent } from '../../../provider-process/provider-executable-missing'
+import {
+  providerLaunchFailed,
+  providerSpawnAbsent
+} from '../../../provider-process/provider-executable-missing'
 import { initializeCodexAppServerConnection } from '../codex-app-server-handshake'
 import { isCodexRelayReplay } from '../codex-app-server-relay'
 import {
@@ -127,7 +130,8 @@ export async function startCodexSharedServer(
     // A server that never initialized serves nobody; the next chat gets a fresh one.
     server.draining = true
     void connection.close()
-    throw tagCodexSharedServerJoinError(error, providerSpawnAbsent(error) ? 'spawn' : 'initialize')
+    const spawnFailed = providerSpawnAbsent(error) || providerLaunchFailed(error)
+    throw tagCodexSharedServerJoinError(error, spawnFailed ? 'spawn' : 'initialize')
   }
   if (connection.relay?.reattached) {
     // Its replay flows once the kept answer to initialize is in.
