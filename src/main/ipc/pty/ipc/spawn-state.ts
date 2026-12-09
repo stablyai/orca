@@ -92,7 +92,7 @@ export type PtyIpcSpawnState = {
   codexResumeLaunch: CodexResumeLaunch
   antigravityAccountNotice: AntigravityTerminalAccountNotice | undefined
   antigravityLaunchAccountId?: string
-  antigravityLaunchSelection?: string | null
+  antigravityLaunchSelectionRevision?: number
   /** The host's verdict on the spawn's resume; a refused one starts the pane's plain shell. */
   resumeAdmission: ResumeSpawnAdmission | null
   launchCommand: string | undefined

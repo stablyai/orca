@@ -84,7 +84,7 @@ export type PtySpawnCommitState = {
   replacedPaneOwner?: ReplacedPaneOwner | null
   agentTeamsLeaderHandle?: string | null
   antigravityLaunchAccountId?: string
-  antigravityLaunchSelection?: string | null
+  antigravityLaunchSelectionRevision?: number
 }
 
 /** Process facts for the common commit; hidden delivery remains transport-owned. */
@@ -221,7 +221,7 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
   if (
     result.isReattach !== true &&
     state.antigravityLaunchAccountId &&
-    AGY_HOST_SELECTION.current() === state.antigravityLaunchSelection
+    AGY_HOST_SELECTION.selectionRevision() === state.antigravityLaunchSelectionRevision
   ) {
     runtime?.noteAntigravityTerminalLaunched?.(
       result.id,

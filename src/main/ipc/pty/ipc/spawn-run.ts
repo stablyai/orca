@@ -108,7 +108,7 @@ export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpc
         ctx.env = ctx.baseEnv = ctx.spawnEnv = ctx.spawnOptions.env
         ctx.effectiveLaunchConfig = undefined
         ctx.antigravityLaunchAccountId = undefined
-        ctx.antigravityLaunchSelection = undefined
+        ctx.antigravityLaunchSelectionRevision = undefined
       },
       paneKey: ctx.reservationPaneKey,
       preAllocatedHandle: ctx.preAllocatedHandle,

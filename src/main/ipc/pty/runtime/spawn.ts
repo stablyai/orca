@@ -39,7 +39,7 @@ export async function spawnPtyFromRuntimeController(
         ctx.launchCommand = undefined
         ctx.env = ctx.spawnOptions.env
         ctx.antigravityLaunchAccountId = undefined
-        ctx.antigravityLaunchSelection = undefined
+        ctx.antigravityLaunchSelectionRevision = undefined
       },
       paneKey: ctx.spawnIdentityPaneKey,
       preAllocatedHandle: args.preAllocatedHandle,
