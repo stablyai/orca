@@ -11,6 +11,7 @@ import {
 import { useFileListWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { withFolderPaths } from '../../../../../../shared/quick-open/quick-open-folder-paths'
 import {
+  isWindowsAbsolutePathLike,
   normalizeRuntimePathForComparison,
   resolveRuntimePath
 } from '../../../../../../shared/file-access/cross-platform-path'
@@ -21,7 +22,11 @@ const MENTION_FILE_LIMIT = 20
 const NO_FILES: readonly string[] = []
 
 function mentionPathKey(path: string, root: string | null): string {
-  return normalizeRuntimePathForComparison(root ? resolveRuntimePath(root, path) : path)
+  return normalizeRuntimePathForComparison(
+    root
+      ? resolveRuntimePath(root, path, isWindowsAbsolutePathLike(root) ? 'windows' : 'posix')
+      : path
+  )
 }
 
 export type NativeChatMentionFiles = {
@@ -98,7 +103,11 @@ export function useNativeChatMentionFiles(args: {
         if (!absoluteListingRoot) {
           return item.path
         }
-        const absolutePath = resolveRuntimePath(absoluteListingRoot, item.path)
+        const absolutePath = resolveRuntimePath(
+          absoluteListingRoot,
+          item.path,
+          isWindowsAbsolutePathLike(absoluteListingRoot) ? 'windows' : 'posix'
+        )
         return item.path.endsWith('/') ? `${absolutePath}/` : absolutePath
       })
     return {
