@@ -19,12 +19,14 @@ import {
   expectLayoutCompatBaseline,
   expectReconnectedPaneEcho,
   IdLabels,
+  normalizeRepoDirTitle,
   paneTreeBaseline,
   readSessionTabs,
   readSettled,
   readTerminals,
   sessionTabsBaseline
 } from './helpers/layout-compat-baseline'
+import { LAYOUT_OWNER_SWITCH_ON } from './helpers/layout-owner-build'
 import {
   launchPackagedServeHost,
   packagedExecutable,
@@ -76,7 +78,7 @@ async function readDesktop(page: Page, labels: IdLabels) {
       .map(([leafId, title]) => `${labels.label('leaf', leafId)}=${title}`)
       .sort(),
     drawnPanes: drawn.map((leafId) => labels.label('leaf', leafId)),
-    drawnPaneTitles: held.drawnPaneTitles
+    drawnPaneTitles: held.drawnPaneTitles.map(normalizeRepoDirTitle)
   }
 }
 
@@ -222,10 +224,14 @@ test.describe('layout compat: current desktop on a released origin/main server',
         })
         await record('after the server restarts and the desktop reconnects')
 
-        await expectLayoutCompatBaseline(testInfo, 'new-desktop-on-old-server', {
-          runtimeProtocolVersion: status?.runtimeProtocolVersion ?? null,
-          steps
-        })
+        await expectLayoutCompatBaseline(
+          testInfo,
+          `new-desktop-on-old-server${LAYOUT_OWNER_SWITCH_ON ? '.layout-owner' : ''}`,
+          {
+            runtimeProtocolVersion: status?.runtimeProtocolVersion ?? null,
+            steps
+          }
+        )
 
         // Additional old-server flows: close pane, create tab, and sleep/wake.
         const secondLeaf = (await drawnLeaves(page)).find((leaf) => leaf !== firstLeaf)!

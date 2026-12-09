@@ -3751,6 +3751,323 @@
           "desktopPanes": 1
         }
       }
+    },
+    "new-desktop-on-old-server.layout-owner": {
+      "linux": {
+        "runtimeProtocolVersion": 3,
+        "steps": [
+          {
+            "step": "desktop shows the server workspace",
+            "oldServer": {
+              "activeTab": "tab1",
+              "groups": [
+                {
+                  "tabs": ["tab1"],
+                  "active": "tab1"
+                }
+              ],
+              "rows": [
+                {
+                  "type": "terminal",
+                  "tab": "tab1",
+                  "leaf": "leaf1",
+                  "pty": "pty@@1",
+                  "title": "host-made",
+                  "tree": "leaf1",
+                  "paneTitles": []
+                }
+              ]
+            },
+            "oldServerTerminals": [
+              {
+                "tab": "tab1",
+                "leaf": "leaf1",
+                "pty": "pty@@1",
+                "title": "host-made"
+              }
+            ],
+            "desktop": {
+              "tabs": 1,
+              "tree": "leaf1",
+              "paneTitles": [],
+              "drawnPanes": ["leaf1"],
+              "drawnPaneTitles": []
+            }
+          },
+          {
+            "step": "desktop splits right",
+            "oldServer": {
+              "activeTab": "tab1",
+              "groups": [
+                {
+                  "tabs": ["tab1"],
+                  "active": "tab1"
+                }
+              ],
+              "rows": [
+                {
+                  "type": "terminal",
+                  "tab": "tab1",
+                  "leaf": "leaf1",
+                  "pty": "pty@@1",
+                  "title": "host-made",
+                  "tree": {
+                    "split": "vertical",
+                    "ratio": 0.5,
+                    "first": "leaf1",
+                    "second": "leaf2"
+                  },
+                  "paneTitles": []
+                },
+                {
+                  "type": "terminal",
+                  "tab": "tab1",
+                  "leaf": "leaf2",
+                  "pty": "pty@@2",
+                  "title": "host-made",
+                  "tree": {
+                    "split": "vertical",
+                    "ratio": 0.5,
+                    "first": "leaf1",
+                    "second": "leaf2"
+                  },
+                  "paneTitles": []
+                }
+              ]
+            },
+            "oldServerTerminals": [
+              {
+                "tab": "tab1",
+                "leaf": "leaf1",
+                "pty": "pty@@1",
+                "title": "host-made"
+              },
+              {
+                "tab": "tab1",
+                "leaf": "leaf2",
+                "pty": "pty@@2",
+                "title": "host-made"
+              }
+            ],
+            "desktop": {
+              "tabs": 1,
+              "tree": {
+                "split": "vertical",
+                "ratio": 0.5,
+                "first": "leaf1",
+                "second": "leaf2"
+              },
+              "paneTitles": [],
+              "drawnPanes": ["leaf1", "leaf2"],
+              "drawnPaneTitles": ["<repo>", "<repo>"]
+            }
+          },
+          {
+            "step": "desktop drags the divider",
+            "oldServer": {
+              "activeTab": "tab1",
+              "groups": [
+                {
+                  "tabs": ["tab1"],
+                  "active": "tab1"
+                }
+              ],
+              "rows": [
+                {
+                  "type": "terminal",
+                  "tab": "tab1",
+                  "leaf": "leaf1",
+                  "pty": "pty@@1",
+                  "title": "host-made",
+                  "tree": {
+                    "split": "vertical",
+                    "ratio": 0.8,
+                    "first": "leaf1",
+                    "second": "leaf2"
+                  },
+                  "paneTitles": []
+                },
+                {
+                  "type": "terminal",
+                  "tab": "tab1",
+                  "leaf": "leaf2",
+                  "pty": "pty@@2",
+                  "title": "host-made",
+                  "tree": {
+                    "split": "vertical",
+                    "ratio": 0.8,
+                    "first": "leaf1",
+                    "second": "leaf2"
+                  },
+                  "paneTitles": []
+                }
+              ]
+            },
+            "oldServerTerminals": [
+              {
+                "tab": "tab1",
+                "leaf": "leaf1",
+                "pty": "pty@@1",
+                "title": "host-made"
+              },
+              {
+                "tab": "tab1",
+                "leaf": "leaf2",
+                "pty": "pty@@2",
+                "title": "host-made"
+              }
+            ],
+            "desktop": {
+              "tabs": 1,
+              "tree": {
+                "split": "vertical",
+                "ratio": 0.8,
+                "first": "leaf1",
+                "second": "leaf2"
+              },
+              "paneTitles": [],
+              "drawnPanes": ["leaf1", "leaf2"],
+              "drawnPaneTitles": ["<repo>", "<repo>"]
+            }
+          },
+          {
+            "step": "desktop renames a pane",
+            "oldServer": {
+              "activeTab": "tab1",
+              "groups": [
+                {
+                  "tabs": ["tab1"],
+                  "active": "tab1"
+                }
+              ],
+              "rows": [
+                {
+                  "type": "terminal",
+                  "tab": "tab1",
+                  "leaf": "leaf1",
+                  "pty": "pty@@1",
+                  "title": "host-made",
+                  "tree": {
+                    "split": "vertical",
+                    "ratio": 0.8,
+                    "first": "leaf1",
+                    "second": "leaf2"
+                  },
+                  "paneTitles": ["leaf1=renamed-pane"]
+                },
+                {
+                  "type": "terminal",
+                  "tab": "tab1",
+                  "leaf": "leaf2",
+                  "pty": "pty@@2",
+                  "title": "host-made",
+                  "tree": {
+                    "split": "vertical",
+                    "ratio": 0.8,
+                    "first": "leaf1",
+                    "second": "leaf2"
+                  },
+                  "paneTitles": ["leaf1=renamed-pane"]
+                }
+              ]
+            },
+            "oldServerTerminals": [
+              {
+                "tab": "tab1",
+                "leaf": "leaf1",
+                "pty": "pty@@1",
+                "title": "host-made"
+              },
+              {
+                "tab": "tab1",
+                "leaf": "leaf2",
+                "pty": "pty@@2",
+                "title": "host-made"
+              }
+            ],
+            "desktop": {
+              "tabs": 1,
+              "tree": {
+                "split": "vertical",
+                "ratio": 0.8,
+                "first": "leaf1",
+                "second": "leaf2"
+              },
+              "paneTitles": ["leaf1=renamed-pane"],
+              "drawnPanes": ["leaf1", "leaf2"],
+              "drawnPaneTitles": ["renamed-pane", "<repo>"]
+            }
+          },
+          {
+            "step": "after the server restarts and the desktop reconnects",
+            "oldServer": {
+              "activeTab": "tab1",
+              "groups": [
+                {
+                  "tabs": ["tab1"],
+                  "active": "tab1"
+                }
+              ],
+              "rows": [
+                {
+                  "type": "terminal",
+                  "tab": "tab1",
+                  "leaf": "leaf1",
+                  "pty": "pty@@1",
+                  "title": "host-made",
+                  "tree": {
+                    "split": "vertical",
+                    "ratio": 0.8,
+                    "first": "leaf1",
+                    "second": "leaf2"
+                  },
+                  "paneTitles": ["leaf1=renamed-pane"]
+                },
+                {
+                  "type": "terminal",
+                  "tab": "tab1",
+                  "leaf": "leaf2",
+                  "pty": "pty@@2",
+                  "title": "host-made",
+                  "tree": {
+                    "split": "vertical",
+                    "ratio": 0.8,
+                    "first": "leaf1",
+                    "second": "leaf2"
+                  },
+                  "paneTitles": ["leaf1=renamed-pane"]
+                }
+              ]
+            },
+            "oldServerTerminals": [
+              {
+                "tab": "tab1",
+                "leaf": "leaf1",
+                "pty": "pty@@1",
+                "title": "host-made"
+              },
+              {
+                "tab": "tab1",
+                "leaf": "leaf2",
+                "pty": "pty@@2",
+                "title": "host-made"
+              }
+            ],
+            "desktop": {
+              "tabs": 1,
+              "tree": {
+                "split": "vertical",
+                "ratio": 0.8,
+                "first": "leaf1",
+                "second": "leaf2"
+              },
+              "paneTitles": ["leaf1=renamed-pane"],
+              "drawnPanes": ["leaf1", "leaf2"],
+              "drawnPaneTitles": ["renamed-pane", "<repo>"]
+            }
+          }
+        ]
+      }
     }
   }
 }
