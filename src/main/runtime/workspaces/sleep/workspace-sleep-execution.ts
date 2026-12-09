@@ -188,11 +188,23 @@ export async function sleepWorkspace(
   batch: { chatsSettled: () => void; batchChatsSettled: Promise<unknown> },
   reopened: () => boolean,
   projectMovePauseId?: string,
-  admit?: WorkspaceChatStopAdmission
+  admit?: WorkspaceChatStopAdmission,
+  admitWorkspace?: () => string | null
 ): Promise<WorkspaceSleepAttempt> {
   const { worktreeId } = target
   const move = projectMovePauseId ? { projectMovePauseId } : {}
   await deps.vmWakeSettled(worktreeId)
+  const workspaceRefusal = admitWorkspace?.() ?? null
+  if (workspaceRefusal) {
+    batch.chatsSettled()
+    return {
+      worktreeId,
+      failure: workspaceRefusal,
+      chatFailed: false,
+      receipts: [],
+      unverifiable: false
+    }
+  }
   deps.notify({ worktreeId, phase: 'started', ...move })
   let failure: string | undefined
   let vmSuspendFailure: string | undefined

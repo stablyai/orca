@@ -6,7 +6,13 @@ import type {
   WorkspaceSleepOutcome,
   WorkspaceSleepRequest
 } from '../../../../shared/workspace/lifecycle/workspace-sleep'
+import type { AgentTransitionDetector } from '../../../agent-hooks/observations/agent-transition-detector'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { WorkspaceSleepCoordinator } from './workspace-sleep-runtime'
+import {
+  WorkspaceDeferredSelfSleep,
+  type DeferredSelfSleepCaller
+} from './workspace-deferred-self-sleep'
 import type { WorkspaceChatStopAdmission } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-workspace-sleep'
 import type { RecipeVmOpening, RecipeVmState } from './recipe-vm-operations'
 import { dropStrandedSleepRecord } from '../../terminal/stop/worktree-sleep-resume-records'
@@ -69,10 +75,36 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
   ): Promise<RuntimeWorktreeTerminalSleepResult>
 
   private workspaceSleepCoordinator: WorkspaceSleepCoordinator | null = null
+  private deferredSelfSleepCoordinator: WorkspaceDeferredSelfSleep | null = null
 
   private get workspaceSleep(): WorkspaceSleepCoordinator {
     this.workspaceSleepCoordinator ??= new WorkspaceSleepCoordinator(this)
     return this.workspaceSleepCoordinator
+  }
+
+  private get deferredSelfSleep(): WorkspaceDeferredSelfSleep {
+    this.deferredSelfSleepCoordinator ??= new WorkspaceDeferredSelfSleep({
+      getStructuredHost: getStructuredAgentSessionHost,
+      agentTransitions: (
+        this as {
+          agentTransitions?: Pick<AgentTransitionDetector, 'subscribe'> &
+            Partial<Pick<AgentTransitionDetector, 'phaseOf'>>
+        }
+      ).agentTransitions,
+      sleepWorktree: (worktreeId, opts) => {
+        const admission = opts.force
+          ? opts.admitDeferred
+            ? { admitWorkspace: opts.admitDeferred }
+            : {}
+          : this.workspaceSleepAdmission(worktreeId, opts.excludeSessionId, opts.admitDeferred)
+        return this.workspaceSleep.sleepOwnWorktree(worktreeId, {
+          replyOnAcceptance: false,
+          markChatsAsleep: opts.markChatsAsleep,
+          ...admission
+        })
+      }
+    })
+    return this.deferredSelfSleepCoordinator
   }
 
   /** Sleeps workspaces on their own hosts, each through its lifecycle queue; the window follows.
@@ -81,6 +113,9 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
     request: WorkspaceSleepRequest,
     admit?: WorkspaceChatStopAdmission
   ): Promise<WorkspaceSleepOutcome[]> {
+    for (const { worktreeId } of request.targets) {
+      this.deferredSelfSleepCoordinator?.cancel(worktreeId)
+    }
     return this.workspaceSleep.sleep(request, admit)
   }
 
@@ -107,17 +142,91 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
     return session?.unifiedTabs?.[worktreeId] ?? []
   }
 
+  private findWorkingWorkspaceAgents(worktreeId: string, excludeSessionId?: string): string[] {
+    const host = getStructuredAgentSessionHost()
+    if (!host) {
+      return []
+    }
+    const working: string[] = []
+    for (const record of host.deps.store.listConversations()) {
+      if (
+        !worktreeIdsEqual(record.location.workspaceId, worktreeId) ||
+        record.sessionId === excludeSessionId
+      ) {
+        continue
+      }
+      if (host.readStatusSummary(record.sessionId)?.status === 'working') {
+        const label =
+          record.conversationName?.trim() || `${record.provider || 'Agent'} (${record.sessionId})`
+        working.push(label)
+      }
+    }
+    return working
+  }
+
+  private workingAgentsRefusal(worktreeId: string, excludeSessionId?: string): string | null {
+    const workingAgents = this.findWorkingWorkspaceAgents(worktreeId, excludeSessionId)
+    if (workingAgents.length === 0) {
+      return null
+    }
+    return `Cannot sleep workspace ${worktreeId} while another agent is still working: ${workingAgents.join(', ')}. Wait for it to finish, or pass --force to sleep anyway.`
+  }
+
+  private workspaceSleepAdmission(
+    worktreeId: string,
+    excludeSessionId?: string,
+    admitDeferred?: () => string | null
+  ): { admit: WorkspaceChatStopAdmission; admitWorkspace: () => string | null } {
+    return {
+      admitWorkspace: () =>
+        admitDeferred?.() ?? this.workingAgentsRefusal(worktreeId, excludeSessionId),
+      admit: (sessionId, work) =>
+        (excludeSessionId !== undefined && sessionId === excludeSessionId) || work.state !== 'busy'
+    }
+  }
+
   /** `worktree.sleep` from a phone or the CLI: this host's own workspace, its chats included. */
   async sleepManagedWorktree(
     worktreeSelector: string,
-    opts: { replyOnAcceptance?: boolean; markChatsAsleep?: boolean } = {}
-  ): Promise<{ worktreeId: string } & Partial<WorkspaceSleepOutcome>> {
+    opts: {
+      replyOnAcceptance?: boolean
+      markChatsAsleep?: boolean
+      afterCallerTurn?: DeferredSelfSleepCaller
+      force?: boolean
+    } = {}
+  ): Promise<
+    { worktreeId: string; scheduled?: 'after_turn' | 'immediate' } & Partial<WorkspaceSleepOutcome>
+  > {
     const worktree = await this.resolveWorkspaceSelector(worktreeSelector)
-    return this.workspaceSleep.sleepOwnWorktree(worktree.id, opts)
+    const callerSessionId =
+      opts.afterCallerTurn?.kind === 'chat' || opts.afterCallerTurn?.kind === 'immediate'
+        ? opts.afterCallerTurn.sessionId
+        : undefined
+    if (!opts.force && !opts.replyOnAcceptance) {
+      const refusal = this.workingAgentsRefusal(worktree.id, callerSessionId)
+      if (refusal) {
+        throw Object.assign(new Error(refusal), { code: 'workspace_busy' })
+      }
+    }
+    if (opts.afterCallerTurn) {
+      const scheduled = this.deferredSelfSleep.schedule(worktree.id, opts.afterCallerTurn, {
+        markChatsAsleep: opts.markChatsAsleep !== false,
+        force: opts.force === true
+      })
+      return { worktreeId: worktree.id, scheduled }
+    }
+    this.deferredSelfSleepCoordinator?.cancel(worktree.id)
+    return this.workspaceSleep.sleepOwnWorktree(worktree.id, {
+      ...opts,
+      ...(!opts.force && !opts.replyOnAcceptance
+        ? this.workspaceSleepAdmission(worktree.id, callerSessionId)
+        : {})
+    })
   }
 
   /** A phone's wake, queued: it waits out a sleep still running, and a delete cancels it. Never rejects. */
   protected queueSleepingAgentWake(worktreeId: string): Promise<void> {
+    this.deferredSelfSleepCoordinator?.cancel(worktreeId)
     return this.workspaceSleep
       .wake(worktreeId)
       .catch((error: unknown) => console.warn('[runtime] sleeping agent wake failed', error))
@@ -125,6 +234,7 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
 
   /** Opening a workspace wakes its recipe VM, if this host holds one; resolves with the VM's record. */
   wakeWorkspaceVm(worktreeId: string): Promise<EphemeralVmRuntimeRecord | null> {
+    this.deferredSelfSleepCoordinator?.cancel(worktreeId)
     return this.workspaceSleep.wakeVm(worktreeId)
   }
 

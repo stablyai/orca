@@ -38,6 +38,7 @@ import { admitPointToPointDelivery, finishPointToPointReceipt } from './send-del
 import { relayedDeliveryUnknownWarning } from './send-delivery-hold'
 import { recordWorkerStatusNoteIfOwnCoordinator } from './worker-status-note'
 import { sentSessionRequestRouting } from './sent-session-request-journal'
+import { enforceOrchestrationPeerMailGuard } from '../../../../agent-conversations/orchestration-peer-mail-guard'
 
 export const ORCHESTRATION_SEND_METHODS = [
   defineOrchestrationMethod({
@@ -55,21 +56,15 @@ export const ORCHESTRATION_SEND_METHODS = [
     replay: (params, { runtime, replayedMutationReceipt, orchestrationMutation }) =>
       replayAcceptedSend(runtime, params, replayedMutationReceipt, orchestrationMutation),
     handler: withPeerMailSend(async (params, context) => {
-      const {
-        runtime,
-        revalidateLegacyCoordinator,
-        orchestrationCompatibilityCallerAuthority,
-        recordMutationReceipt,
-        orchestrationCaller,
-        orchestrationCompatibilityEvidence
-      } = context
+      const { runtime, revalidateLegacyCoordinator, recordMutationReceipt, orchestrationCaller } =
+        context
       const db = runtime.getOrchestrationDb()
       const from = params.from ?? 'unknown'
       const reporter = resolveWorkerReporterIdentity(runtime, db, {
         from,
-        authority: orchestrationCompatibilityCallerAuthority,
+        authority: context.orchestrationCompatibilityCallerAuthority,
         hasSessionCaller: Boolean(orchestrationCaller),
-        evidence: orchestrationCompatibilityEvidence
+        evidence: context.orchestrationCompatibilityEvidence
       })
       const sender = orchestrationCallerIdentity(runtime, {
         handle: from,
@@ -77,12 +72,11 @@ export const ORCHESTRATION_SEND_METHODS = [
         paneKey: reporter.paneKey
       })
       const senderPaneKey = sender.paneKey ?? undefined
-      // Why: a session caller was already bound to its own identity at the dispatch entry.
       if (isDispatchMutationMessageType(params.type) && !orchestrationCaller) {
         assertLifecycleCallerIsNotAnotherParty(runtime, {
           from,
           fromPaneKey: senderPaneKey,
-          evidence: orchestrationCompatibilityEvidence
+          evidence: context.orchestrationCompatibilityEvidence
         })
       }
       const processIncarnation = () => reporter.processIncarnation() ?? undefined
@@ -136,6 +130,11 @@ export const ORCHESTRATION_SEND_METHODS = [
       // `--to dispatch:<id> --item <n>`: new work for that item, which only a follow-up can take.
       const { forItem, params: forParams } = splitForItem(to, params)
       params = forParams
+      const peerMailGuard = enforceOrchestrationPeerMailGuard({ from, to, ...params })
+      if (peerMailGuard instanceof Promise) {
+        await peerMailGuard
+        revalidateLegacyCoordinator?.()
+      }
       const botRoute = await routeBotMail(context, { params, from, to, sender, routing })
       if ('receipt' in botRoute) {
         return botRoute.receipt
@@ -201,7 +200,6 @@ export const ORCHESTRATION_SEND_METHODS = [
           : undefined
         assertFollowUpForItem(forItem, !federatedTarget)
         if (addressedDispatchId && !federatedTarget) {
-          // Immediate delivery is live-only: never resurrect a finished worker as a follow-up.
           const target = resolveLocalDispatchSendTarget({
             ctx: context,
             runtime,

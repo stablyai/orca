@@ -76,7 +76,11 @@ export const AGENT_CONVERSATION_REFUSAL_CODES = {
   unavailable: 'agent_unavailable',
   noTranscript: 'agent_no_transcript',
   terminalUnsupported: 'agent_terminal_unsupported',
-  sendUnkeyed: 'agent_send_unkeyed'
+  sendUnkeyed: 'agent_send_unkeyed',
+  peerSelfSend: 'agent_peer_self_send',
+  peerPrivilegeEscalation: 'agent_peer_privilege_escalation',
+  peerApprovalDenied: 'agent_peer_approval_denied',
+  peerApprovalUnavailable: 'agent_peer_approval_unavailable'
 } as const
 
 export const AGENT_WAIT_DEFAULT_MS = 60_000

@@ -18,3 +18,17 @@ export function getWorktreeReadFlags(flags: Map<string, string | boolean>): {
   }
   return read === true ? { isUnread: false, acknowledgeAttention: true } : {}
 }
+
+export function getWorktreePinFlags(flags: Map<string, string | boolean>): {
+  isPinned?: boolean
+} {
+  const pin = flags.get('pin')
+  const unpin = flags.get('unpin')
+  if (pin === true && unpin === true) {
+    throw new RuntimeClientError('invalid_argument', 'Choose either --pin or --unpin, not both.')
+  }
+  if (pin === true) {
+    return { isPinned: true }
+  }
+  return unpin === true ? { isPinned: false } : {}
+}

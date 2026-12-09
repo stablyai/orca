@@ -4,7 +4,36 @@ import type {
 } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import type { WorkspaceChatStopAdmission } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-workspace-sleep'
+import { WORKSPACE_DELETED_ERROR } from '../lifecycle/workspace-lifecycle-command'
+import type { RemoteWorkspaceCall } from './remote-workspace-terminal-sleep'
 import type { WorkspaceSleepDeps, WorkspaceSleepQueue } from './workspace-sleep-execution'
+import type { WorkspaceSleepPlatform } from './workspace-sleep-platform'
+
+export function environmentSleepCall(
+  platform: WorkspaceSleepPlatform | null,
+  environmentId: string
+): RemoteWorkspaceCall {
+  return async (method, params, timeoutMs) => {
+    if (!platform) {
+      throw Object.assign(new Error('This host has no paired servers.'), {
+        code: 'runtime_environment_unavailable'
+      })
+    }
+    const response = await platform.callEnvironment(environmentId, method, params, timeoutMs)
+    if (response.ok) {
+      return response.result
+    }
+    throw Object.assign(new Error(response.error.message), { code: response.error.code })
+  }
+}
+
+export function needsWorkspaceSleepToast(outcome: WorkspaceSleepOutcome): boolean {
+  return (
+    (outcome.failure !== undefined && outcome.failure !== WORKSPACE_DELETED_ERROR) ||
+    outcome.chatFailed ||
+    outcome.vmSuspendFailure !== undefined
+  )
+}
 
 /** Queue each workspace separately; cancelled/refused/paused targets must release the batch VM wait.
  *  With a lifecycle queue, each target takes its place before this returns, so a later wake or
@@ -13,7 +42,8 @@ export async function sleepWorkspaces(
   deps: WorkspaceSleepDeps,
   queue: WorkspaceSleepQueue,
   request: WorkspaceSleepRequest,
-  admit?: WorkspaceChatStopAdmission
+  admit?: WorkspaceChatStopAdmission,
+  admitWorkspace?: () => string | null
 ): Promise<WorkspaceSleepOutcome[]> {
   // Why unique: both copies of a twin share one id, and sleeping it sleeps the whole workspace.
   const targets = [
@@ -52,7 +82,8 @@ export async function sleepWorkspaces(
               },
               reopened,
               request.projectMovePauseId,
-              admit
+              admit,
+              admitWorkspace
             )
           },
           outcome: (attempt) => (attempt.unverifiable ? 'unverifiable' : 'settled')

@@ -12,6 +12,10 @@ import type { SendParams } from '../../rpc/methods/orchestration/messaging/send-
 import { rejectFederatedExplicitTarget } from '../../rpc/methods/orchestration/routing'
 import { WORKER_DONE_RECORDED_NEXT } from '../../rpc/methods/orchestration/receipt-next'
 import { assertWorkerCanReport } from '../workers/reports/worker-report-admission'
+import {
+  enforceOrchestrationPeerMailGuard,
+  sanitizeWorkerDoneReportProse
+} from '../../agent-conversations/orchestration-peer-mail-guard'
 
 type SendParamsInput = z.infer<typeof SendParams>
 
@@ -36,16 +40,19 @@ export async function sendRemoteMessage(args: {
 }) {
   const { params, runtime, db, from, senderPaneKey, remoteAttachment } = args
   rejectFederatedExplicitTarget(params, remoteAttachment.home_run_id)
-  assertWorkerCanReport({
-    dispatchId: remoteAttachment.dispatch_id,
-    from,
-    workerState: remoteAttachment.state,
-    processCurrent: db.isRemoteAttachmentProcessCurrent({
+  const assertCanReport = (workerState: WorkerDispatchState | undefined) => {
+    assertWorkerCanReport({
       dispatchId: remoteAttachment.dispatch_id,
-      paneKey: senderPaneKey,
-      processIncarnation: args.processIncarnation ?? null
+      from,
+      workerState,
+      processCurrent: db.isRemoteAttachmentProcessCurrent({
+        dispatchId: remoteAttachment.dispatch_id,
+        paneKey: senderPaneKey,
+        processIncarnation: args.processIncarnation ?? null
+      })
     })
-  })
+  }
+  assertCanReport(remoteAttachment.state)
 
   const type = (params.type ?? 'status') as MessageType
   const payload = parseRemoteWorkerPayload(params.payload)
@@ -69,6 +76,34 @@ export async function sendRemoteMessage(args: {
     )
   }
 
+  const targetAddress = params.to ?? `run:${remoteAttachment.home_run_id}`
+  const boundPayload = bindCoordinatorMutationPayload(
+    type,
+    params.payload,
+    remoteAttachment.dispatch_id
+  )
+  const peerMailGuard = enforceOrchestrationPeerMailGuard({
+    from,
+    to: targetAddress,
+    type,
+    subject: params.subject,
+    body: params.body,
+    payload: boundPayload
+  })
+  if (peerMailGuard instanceof Promise) {
+    await peerMailGuard
+    assertCanReport(db.getRemoteDispatchAttachment(remoteAttachment.dispatch_id)?.state)
+  }
+  const relayContent =
+    type === 'worker_done'
+      ? sanitizeWorkerDoneReportProse({
+          to: targetAddress,
+          subject: params.subject,
+          body: params.body,
+          payload: boundPayload
+        })
+      : { subject: params.subject, body: params.body, payload: boundPayload }
+
   const supportsLifecycleSettlement =
     remoteAttachment.protocol_version >=
     ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_PROTOCOL_VERSION
@@ -78,13 +113,13 @@ export async function sendRemoteMessage(args: {
     kind: type,
     payload: JSON.stringify({
       from,
-      subject: params.subject,
-      body: params.body ?? '',
+      subject: relayContent.subject,
+      body: relayContent.body ?? '',
       type,
       priority: params.priority ?? 'normal',
       threadId: params.threadId ?? null,
       ...(args.replyTo ? { replyTo: args.replyTo } : {}),
-      payload: bindCoordinatorMutationPayload(type, params.payload, remoteAttachment.dispatch_id)
+      payload: relayContent.payload
     }),
     ...(!supportsLifecycleSettlement && outcome ? { settleRemoteOutcome: outcome } : {})
   })

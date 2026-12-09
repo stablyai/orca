@@ -57,7 +57,7 @@ export type AgentPaneChange =
     }
 
 type TrackedPane = { workspace: AgentPaneWorkspace; phase: AgentPhase }
-type TitlePane = { ptyId: string; releaseExit: () => void }
+type TitlePane = { ptyId: string; releaseExit: () => void; staleWorking?: boolean }
 
 export function agentPaneWorkspace(
   worktreeId: string,
@@ -159,15 +159,17 @@ export class AgentTransitionDetector {
     if (!worktreeId || !paneKey) {
       return
     }
+    const ws = agentPaneWorkspace(worktreeId, batch.connectionId)
     for (const fact of batch.facts) {
       if (fact.kind === 'title' && !this.latestRow(paneKey)) {
         // Timer-cleared titles do not prove turn completion.
-        const phase = fact.staleWorkingTitleClear ? 'rest' : titleAgentPhase(fact.rawTitle)
+        const stale = Boolean(fact.staleWorkingTitleClear)
         this.observeTitle(
           batch.ptyId,
           paneKey,
-          agentPaneWorkspace(worktreeId, batch.connectionId),
-          phase
+          ws,
+          stale ? 'rest' : titleAgentPhase(fact.rawTitle),
+          stale
         )
       }
     }
@@ -177,11 +179,17 @@ export class AgentTransitionDetector {
     ptyId: string,
     paneKey: string,
     workspace: AgentPaneWorkspace,
-    phase: AgentPhase
+    phase: AgentPhase,
+    stale = false
   ): void {
     const known = this.titlePanes.get(paneKey)
     if (known?.ptyId === ptyId) {
-      this.advance(paneKey, workspace, phase, this.deps.now(), agentPhaseTransition)
+      const prev = this.panes.get(paneKey)?.phase ?? 'rest'
+      const resume = !stale && phase === 'done' && prev === 'rest' && Boolean(known.staleWorking)
+      known.staleWorking = stale
+        ? prev === 'working' || prev === 'needs-you'
+        : phase === 'rest' && Boolean(known.staleWorking)
+      this.advance(paneKey, workspace, phase, this.deps.now(), agentPhaseTransition, resume)
       return
     }
     // A new PTY replaces the pane's previous agent.
@@ -239,14 +247,15 @@ export class AgentTransitionDetector {
     workspace: AgentPaneWorkspace | null,
     observed: AgentPhase,
     now: number,
-    transitionOf: (from: AgentPhase, to: AgentPhase) => AgentTransition | null
+    transitionOf: (from: AgentPhase, to: AgentPhase) => AgentTransition | null,
+    allowRestToDone = false
   ): void {
     this.leaveIfMoved(paneKey, workspace, now)
     if (!workspace) {
       return
     }
     const from = this.panes.get(paneKey)?.phase ?? 'rest'
-    const to = nextAgentPhase(from, observed)
+    const to = allowRestToDone ? observed : nextAgentPhase(from, observed)
     if (to === from) {
       return
     }
