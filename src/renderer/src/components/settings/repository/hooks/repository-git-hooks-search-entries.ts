@@ -33,54 +33,55 @@ export function getRepositoryHookScriptDescription(
       )
 }
 
-export function getRepositoryGitHooksSearchEntries(
+export function getRepositoryGitHooksSearchMetadata(
   repo: Pick<Repo, 'kind' | 'displayName'> & Partial<Pick<Repo, 'id'>>,
   t: Translate = translate,
   options: { showArchive?: boolean } = {}
-): SettingsSearchEntry[] {
+) {
   const translateSearchKeyword = searchKeywordTranslator(t)
-  return [
-    ...(repo.id && isProjectGroupHookTrustKey(repo.id)
-      ? []
-      : [
-          {
-            title: t(
-              'components.settings.RepositoryHooksSection.orcaYamlApprovalTitle',
-              'orca.yaml scripts'
+  const approval =
+    repo.id && isProjectGroupHookTrustKey(repo.id)
+      ? undefined
+      : {
+          title: t(
+            'components.settings.RepositoryHooksSection.orcaYamlApprovalTitle',
+            'orca.yaml scripts'
+          ),
+          description: t(
+            'components.settings.RepositoryHooksSection.orcaYamlApprovalDescription',
+            'Approve shared repository scripts to run without prompting.'
+          ),
+          keywords: [
+            repo.displayName,
+            'scripts',
+            ...translateSearchKeyword(
+              'auto.components.settings.repository.search.603c68b68c',
+              'orca.yaml'
             ),
-            description: t(
-              'components.settings.RepositoryHooksSection.orcaYamlApprovalDescription',
-              'Approve shared repository scripts to run without prompting.'
+            ...translateSearchKeyword(
+              'components.settings.RepositoryHooksSection.keywordApprove',
+              'approve'
             ),
-            keywords: [
-              repo.displayName,
-              ...translateSearchKeyword(
-                'auto.components.settings.repository.search.603c68b68c',
-                'orca.yaml'
-              ),
-              ...translateSearchKeyword(
-                'components.settings.RepositoryHooksSection.keywordApprove',
-                'approve'
-              ),
-              ...translateSearchKeyword(
-                'components.settings.RepositoryHooksSection.keywordApproval',
-                'approval'
-              ),
-              ...translateSearchKeyword(
-                'components.settings.RepositoryHooksSection.keywordTrust',
-                'trust'
-              ),
-              ...translateSearchKeyword(
-                'components.settings.RepositoryHooksSection.keywordRevoke',
-                'revoke'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.repository.search.8655e3387b',
-                'hooks'
-              )
-            ]
-          }
-        ]),
+            ...translateSearchKeyword(
+              'components.settings.RepositoryHooksSection.keywordApproval',
+              'approval'
+            ),
+            ...translateSearchKeyword(
+              'components.settings.RepositoryHooksSection.keywordTrust',
+              'trust'
+            ),
+            ...translateSearchKeyword(
+              'components.settings.RepositoryHooksSection.keywordRevoke',
+              'revoke'
+            ),
+            ...translateSearchKeyword(
+              'auto.components.settings.repository.search.8655e3387b',
+              'hooks'
+            )
+          ]
+        }
+  const entries: SettingsSearchEntry[] = [
+    ...(approval ? [approval] : []),
     {
       title: t('auto.components.settings.repository.search.810b9f4106', 'Setup script'),
       description: getRepositoryHookScriptDescription(repo, 'setup', t),
@@ -255,4 +256,5 @@ export function getRepositoryGitHooksSearchEntries(
           }
         ])
   ]
+  return { approval, entries }
 }

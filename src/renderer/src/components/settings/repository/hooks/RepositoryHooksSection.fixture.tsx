@@ -1,5 +1,6 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { RepositoryHooksSection } from './RepositoryHooksSection'
+import { getRepositoryGitHooksSearchMetadata } from './repository-git-hooks-search-entries'
 
 const repo = {
   id: 'fixture-repo',
@@ -22,6 +23,7 @@ export const sharedAndLocal = defineFixture({
   render: () => (
     <RepositoryHooksSection
       repo={repo}
+      approvalSearchEntry={getRepositoryGitHooksSearchMetadata(repo).approval}
       yamlHooks={{
         scripts: { setup: 'node config/scripts/run-internal-dev-setup.mjs\npnpm install' }
       }}

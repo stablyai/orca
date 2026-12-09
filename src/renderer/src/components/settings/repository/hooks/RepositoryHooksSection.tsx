@@ -20,6 +20,7 @@ import { resolveHookCommandSourcePolicy } from '../../../../../../shared/workspa
 import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import type { SettingsSearchEntry } from '../../search/settings-search'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { getRepositoryLocalCommandsSectionId } from '../repository-settings-targets'
 import {
@@ -45,6 +46,7 @@ import { getRepositoryHookScriptDescription } from './repository-git-hooks-searc
 type RepositoryHooksSectionProps = {
   repo: WorkspaceHookOwner
   gitRepo?: Repo
+  approvalSearchEntry?: SettingsSearchEntry
   showArchive?: boolean
   yamlPresentation?: HookYamlPresentation
   setupExample?: string
@@ -61,6 +63,7 @@ type RepositoryHooksSectionProps = {
 export function RepositoryHooksSection({
   repo,
   gitRepo,
+  approvalSearchEntry,
   setupExample,
   showArchive = true,
   yamlPresentation,
@@ -155,8 +158,9 @@ export function RepositoryHooksSection({
                 )
         }
       >
-        {showOrcaYamlApproval ? (
+        {showOrcaYamlApproval && approvalSearchEntry ? (
           <OrcaYamlApprovalRow
+            searchEntry={approvalSearchEntry}
             repoId={repo.id}
             hostId={selectedHostId}
             hasSharedSetup={hasSharedSetupScript}

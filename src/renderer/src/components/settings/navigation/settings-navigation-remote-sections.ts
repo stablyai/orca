@@ -1,5 +1,5 @@
 import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
-import { getRepositoryGitHooksSearchEntries } from '@/components/settings/repository/hooks/repository-git-hooks-search-entries'
+import { getRepositoryGitHooksSearchMetadata } from '@/components/settings/repository/hooks/repository-git-hooks-search-entries'
 import { getAdvancedPaneSearchEntries } from '@/components/settings/advanced/advanced-search'
 import { getDeveloperPermissionsPaneSearchEntries } from '@/components/settings/developer-permissions/developer-permissions-search'
 import { getExperimentalPaneSearchEntries } from '@/components/settings/advanced/experimental-search'
@@ -208,9 +208,9 @@ export function buildProjectSettingsSections(
               title: group.settingsLabel ?? group.name,
               description: owner.path,
               icon: SlidersHorizontal,
-              searchEntries: getRepositoryGitHooksSearchEntries(owner, t, {
+              searchEntries: getRepositoryGitHooksSearchMetadata(owner, t, {
                 showArchive: group.supportsArchiveHooks === true
-              }),
+              }).entries,
               group: 'repositories'
             }
           ]

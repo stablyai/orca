@@ -8,7 +8,7 @@ import type { Translate } from '@/i18n/use-translate'
 import { searchKeywordTranslator } from '../search/settings-search-keywords'
 import { getRepositoryGitAuthorSearchEntries } from './source-control/repository-git-author-search-entries'
 import { getRepositoryMcpConfigSearchEntries } from './mcp/mcp-config-search'
-import { getRepositoryGitHooksSearchEntries } from './hooks/repository-git-hooks-search-entries'
+import { getRepositoryGitHooksSearchMetadata } from './hooks/repository-git-hooks-search-entries'
 import {
   getRepositoryGitWorktreeSearchEntries,
   getRepositoryGitWorktreeSearchMetadata
@@ -211,7 +211,7 @@ function getRepositorySearchParts(
     removeProject,
     sourceControlAi: isFolder ? undefined : getRepositoryGitAuthorSearchEntries(repo, t),
     mcp: getRepositoryMcpConfigSearchEntries(repo, t),
-    hooks: getRepositoryGitHooksSearchEntries(repo, t)
+    hooks: getRepositoryGitHooksSearchMetadata(repo, t)
   }
 }
 
@@ -249,9 +249,7 @@ export function getRepositoryPaneSearchEntries(
   if (parts.mcp) {
     entries.push(...parts.mcp)
   }
-  if (parts.hooks) {
-    entries.push(...parts.hooks)
-  }
+  entries.push(...parts.hooks.entries)
   return entries
 }
 
@@ -290,7 +288,8 @@ export function getRepositoryPaneSearchMetadata(
     sharedPaths: worktrees?.sharedPaths ?? [],
     sourceControlAi: parts.sourceControlAi ?? [],
     mcp: parts.mcp ?? [],
-    hooks: parts.hooks ?? [],
+    hooks: parts.hooks.entries,
+    hookApproval: parts.hooks.approval,
     // Host setups has no indexed descriptor; keep its existing empty-query admission.
     hostSetups: [] satisfies SettingsSearchEntry[]
   }

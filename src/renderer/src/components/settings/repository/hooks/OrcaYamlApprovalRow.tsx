@@ -10,11 +10,13 @@ import {
 import { useAppStore } from '@/store/index'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import type { SettingsSearchEntry } from '../../search/settings-search'
 
 type OrcaYamlApprovalRowProps = {
   repoId: string
   hostId: ExecutionHostId
   hasSharedSetup: boolean
+  searchEntry: SettingsSearchEntry
   forceVisible?: boolean
 }
 
@@ -59,6 +61,7 @@ export function OrcaYamlApprovalRow({
   repoId,
   hostId,
   hasSharedSetup,
+  searchEntry,
   forceVisible = false
 }: OrcaYamlApprovalRowProps): React.JSX.Element {
   const t = useTranslate()
@@ -88,14 +91,7 @@ export function OrcaYamlApprovalRow({
   )
   const clearOrcaHookTrustForRepo = useAppStore((state) => state.clearOrcaHookTrustForRepo)
 
-  const title = t(
-    'components.settings.RepositoryHooksSection.orcaYamlApprovalTitle',
-    'orca.yaml scripts'
-  )
-  const description = t(
-    'components.settings.RepositoryHooksSection.orcaYamlApprovalDescription',
-    'Approve shared repository scripts to run without prompting.'
-  )
+  const { title, description } = searchEntry
 
   const handleApprove = (): void => {
     abortRef.current?.abort()
@@ -117,13 +113,7 @@ export function OrcaYamlApprovalRow({
   }
 
   return (
-    <SearchableSetting
-      title={title}
-      description={description}
-      className="py-4"
-      forceVisible={forceVisible}
-      keywords={['orca.yaml', 'approve', 'approval', 'trust', 'revoke', 'scripts', 'hooks']}
-    >
+    <SearchableSetting {...searchEntry} className="py-4" forceVisible={forceVisible}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">

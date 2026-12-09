@@ -166,6 +166,7 @@ export function RepositoryPane({
     identity: identityEntries,
     sparsePresets: sparsePresetEntries,
     hooks: hooksEntries,
+    hookApproval,
     mcp: mcpEntries,
     sharedPaths: symlinkEntries,
     sourceControlAi: sourceControlAiEntries,
@@ -181,6 +182,7 @@ export function RepositoryPane({
         key="hooks"
         repo={repo}
         gitRepo={repo}
+        approvalSearchEntry={hookApproval}
         yamlHooks={yamlHooks}
         hasHooksFile={hasHooksFile}
         hooksInspectionReady={hooksInspectionReady}
