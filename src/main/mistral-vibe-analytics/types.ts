@@ -16,15 +16,10 @@ export type MistralVibeUsageLocationModelBreakdown =
 export type MistralVibeUsageSession = UsageSession<MistralVibeUsageMetric>
 export type MistralVibeUsageDailyAggregate = UsageDailyAggregate<MistralVibeUsageMetric>
 
-export type MistralVibeUsageProcessedFile = {
+export type MistralVibeUsagePersistedFile = {
   path: string
-  mtimeMs: number
-  size: number
-}
-
-export type MistralVibeUsagePersistedFile = MistralVibeUsageProcessedFile & {
-  sessions: MistralVibeUsageSession[]
-  dailyAggregates: MistralVibeUsageDailyAggregate[]
+  fingerprint: string
+  event: (MistralVibeUsageParsedEvent & { turnId: string }) | null
 }
 
 export type MistralVibeUsagePersistedState = {

@@ -68,12 +68,8 @@ export class VibeAppServerCalls {
         if (method !== 'session/new') {
           await replayVibeHistory(this.state, this.request, vibeString(this.state.session.id))
         }
-        this.state.config = vibeObject(
-          vibeObject(await this.request('config/read', { sessionId: this.state.session.id })).config
-        )
-        const skills = vibeObjects(
-          vibeObject(await this.request('skills/list', { sessionId: this.state.session.id })).skills
-        )
+        const runtime = await this.readRuntime()
+        const skills = vibeObjects(runtime.skills)
         this.state.update({
           sessionUpdate: 'available_commands_update',
           availableCommands: [
@@ -91,7 +87,7 @@ export class VibeAppServerCalls {
         })
         return {
           sessionId: this.state.session.id,
-          configOptions: vibeConfigOptions(this.state.config, this.state.session)
+          configOptions: vibeConfigOptions(runtime, this.state.session)
         }
       } finally {
         this.state.opening = false
@@ -114,13 +110,22 @@ export class VibeAppServerCalls {
       const key = params.configId ?? (method === 'session/set_mode' ? 'mode' : 'model')
       const value = params.value ?? params.modelId ?? params.modeId
       const sessionId = this.state.session.id
+      let runtime: VibeObject
       if (key === 'mode') {
-        await this.request(
-          'session/approvalPolicy/update',
-          { sessionId, approvalPolicy: value },
-          { timeoutMs }
+        const written = vibeObject(
+          await this.request(
+            'session/approvalPolicy/update',
+            { sessionId, approvalPolicy: value },
+            { timeoutMs }
+          )
         )
-        this.state.session.approvalPolicy = { name: value }
+        runtime = vibeObject(written.runtime)
+        if (
+          written.status === 'pending' ||
+          vibeObject(runtime.activeApprovalPolicy).name !== value
+        ) {
+          throw new Error('Vibe did not confirm the requested permission mode')
+        }
       } else {
         const written = vibeObject(
           await this.request(
@@ -139,19 +144,15 @@ export class VibeAppServerCalls {
             String(written.reason ?? 'Vibe refused this model configuration')
           )
         }
-      }
-      this.state.config = vibeObject(
-        vibeObject(await this.request('config/read', { sessionId })).config
-      )
-      if (key !== 'mode') {
-        const active = vibeObject(this.state.config.activeModel)
+        runtime = await this.readRuntime()
+        const active = vibeObject(vibeObject(runtime.config).activeModel)
         this.state.session.model = active.alias
         this.state.session.reasoningEffort = active.thinking
         if ((key === 'model' ? active.alias : active.thinking) !== value) {
           throw new AcpAgentError(-32602, 'Vibe did not apply the requested model configuration')
         }
       }
-      return { configOptions: vibeConfigOptions(this.state.config, this.state.session) }
+      return { configOptions: vibeConfigOptions(runtime, this.state.session) }
     }
     if (method === 'session/fork') {
       const reply = vibeObject(
@@ -181,6 +182,13 @@ export class VibeAppServerCalls {
       }
     }
     return this.request(method, params, { timeoutMs })
+  }
+
+  private async readRuntime(): Promise<VibeObject> {
+    const reply = vibeObject(
+      await this.request('runtime/read', { sessionId: this.state.session.id })
+    )
+    return vibeObject(reply.runtime)
   }
 
   async cancel(): Promise<void> {

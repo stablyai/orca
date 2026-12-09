@@ -15,7 +15,6 @@ type PendingTurn = {
 }
 export class VibeAppServerState {
   session: VibeObject = {}
-  config: VibeObject = {}
   private readonly entries = new Map<string, Map<string, VibeObject>>()
   readonly activeTurns = new Map<string, string>()
   readonly lastTurns = new Map<string, string>()

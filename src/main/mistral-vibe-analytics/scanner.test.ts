@@ -1,10 +1,11 @@
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { copyFile, mkdtemp, mkdir, rename, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { scanMistralVibeUsage } from './scanner'
 import { readVibeSession } from './session-reader'
-import { VibeLiveUsage, readVibeLiveUsage } from './live-usage'
+import { VibeLiveUsage, vibeLiveUsageRoot } from './live-usage'
 
 const roots: string[] = []
 afterEach(async () => {
@@ -118,11 +119,11 @@ it('persists per-turn model usage across restarts without recounting snapshots o
     counts: { inputTokens: 240, outputTokens: 40, cachedInputTokens: 100 }
   })
   await resumed.drain()
-  expect(
-    (await readVibeLiveUsage(home)).map((row) => row.totalTokens).sort((a, b) => a - b)
-  ).toEqual([50, 110])
   await save(home, 'one', 240, 40, 100, 1796990400000)
   const scanned = await scanMistralVibeUsage([], [home, home])
+  expect(scanned.processedFiles.map(({ event }) => event?.totalTokens)).toEqual(
+    expect.arrayContaining([50, 110])
+  )
   expect(scanned.sessions.map((session) => [session.sessionId, session.totalTokens])).toEqual([
     ['one', 280]
   ])
@@ -130,6 +131,82 @@ it('persists per-turn model usage across restarts without recounting snapshots o
   expect(scanned.dailyAggregates.reduce((sum, day) => sum + day.totalTokens, 0)).toBe(280)
   await save(home, 'one', 100, 20, 60, 1796990400000)
   expect((await scanMistralVibeUsage([], [home])).sessions[0].totalTokens).toBe(160)
+})
+
+it('keeps bounded, deduplicated observations across warm scans, replacement and deletion', async () => {
+  const home = await root()
+  const other = await root()
+  const ledger = vibeLiveUsageRoot(home)
+  const copy = vibeLiveUsageRoot(other)
+  await Promise.all([mkdir(ledger, { recursive: true }), mkdir(copy, { recursive: true })])
+  const event = {
+    sessionId: 'session',
+    turnId: 'turn',
+    eventKey: 'session:turn:100:20',
+    timestamp: '2026-03-15T12:00:00.000Z',
+    cwd: home,
+    model: 'first',
+    inputTokens: 100,
+    cachedInputTokens: 15,
+    outputTokens: 20,
+    reasoningOutputTokens: 0,
+    totalTokens: 120
+  }
+  const name = (key: string) => `${createHash('sha256').update(key).digest('hex')}.json`
+  const original = join(ledger, name(event.eventKey))
+  const duplicate = join(copy, name(event.eventKey))
+  await writeFile(original, JSON.stringify(event))
+  await copyFile(original, duplicate)
+  await writeFile(
+    join(ledger, name('oversized')),
+    JSON.stringify({ ...event, eventKey: 'oversized', cwd: 'a'.repeat(65_536) })
+  )
+  await writeFile(
+    join(ledger, name('wrong totals')),
+    JSON.stringify({ ...event, eventKey: 'wrong totals', totalTokens: 42 })
+  )
+  await writeFile(join(ledger, name('broken')), '{')
+  await mkdir(join(ledger, name('directory')))
+  const cold = await scanMistralVibeUsage([], [home, other])
+  expect(cold.sessions).toHaveLength(1)
+  expect(cold.sessions[0]).toMatchObject({
+    totalTokens: 120,
+    eventCount: 1,
+    totalCachedInputTokens: 15,
+    primaryModel: 'first'
+  })
+  const warm = await scanMistralVibeUsage([], [other, home], undefined, cold.processedFiles)
+  expect(warm.ledgerChanged).toBe(false)
+  expect(warm.dailyAggregates).toEqual(cold.dailyAggregates)
+
+  const replacement = JSON.stringify({
+    ...event,
+    timestamp: '2026-03-15T11:00:00.000Z',
+    model: 'other'
+  })
+  await writeFile(`${original}.tmp`, replacement)
+  await rename(`${original}.tmp`, original)
+  const changed = await scanMistralVibeUsage([], [home, other], undefined, warm.processedFiles)
+  expect(changed.ledgerChanged).toBe(true)
+  expect(changed.sessions[0]).toMatchObject({
+    firstTimestamp: '2026-03-15T11:00:00.000Z',
+    primaryModel: 'other',
+    totalTokens: 120,
+    eventCount: 1
+  })
+  await rm(original)
+  const remaining = await scanMistralVibeUsage([], [home, other], undefined, changed.processedFiles)
+  expect(remaining.sessions[0]).toMatchObject({
+    firstTimestamp: event.timestamp,
+    primaryModel: 'first',
+    totalTokens: 120,
+    eventCount: 1
+  })
+  await rm(duplicate)
+  const deleted = await scanMistralVibeUsage([], [home, other], undefined, remaining.processedFiles)
+  expect(deleted.ledgerChanged).toBe(true)
+  expect(deleted.sessions).toEqual([])
+  expect(deleted.dailyAggregates).toEqual([])
 })
 
 it('counts one turn across model switches and midnight while keeping each token delta in its bucket', async () => {
@@ -149,7 +226,7 @@ it('counts one turn across model switches and midnight while keeping each token 
       turnId: 'one-turn',
       cwd: home,
       model,
-      at: at + minutes * 60_000,
+      at: minutes < 2 ? at : at + minutes * 60_000,
       counts: {
         inputTokens: 10 * (minutes + 1),
         outputTokens: minutes + 1,

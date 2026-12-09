@@ -9,10 +9,11 @@ import type {
   MistralVibeUsageMetric,
   MistralVibeUsageSession,
   MistralVibeUsageDailyAggregate,
+  MistralVibeUsagePersistedFile,
   MistralVibeUsageParsedEvent
 } from './types'
 import { readVibeSession, type VibeSessionReading } from './session-reader'
-import { readVibeLiveUsage } from './live-usage'
+import { readVibeUsageLedger } from './live-usage-index'
 import { vibeSessionRoot } from '../mistral-vibe/vibe-session-paths'
 import { z } from 'zod'
 
@@ -23,6 +24,9 @@ const aggregation = createUsageEventAggregation<
   metric: { empty: () => ({}), fromEvent: () => ({}), fold: () => {} },
   cloneSessionForMerge: (session) => structuredClone(session)
 })
+
+// Equal timestamps within a turn use the cumulative token counters in the event keys.
+const eventKeyOrder = new Intl.Collator('en', { numeric: true })
 
 async function sessionDirectories(home: string): Promise<string[]> {
   const root = await vibeSessionRoot(home)
@@ -40,13 +44,23 @@ async function sessionDirectories(home: string): Promise<string[]> {
 export async function scanMistralVibeUsage(
   worktrees: UsageScanWorktreeRef[],
   homes: string[],
-  onFilesScanned?: (count: number) => void
+  onFilesScanned?: (count: number) => void,
+  previousFiles: MistralVibeUsagePersistedFile[] = []
 ) {
   const readings = new Map<string, VibeSessionReading>()
   const live = new Map<string, MistralVibeUsageParsedEvent>()
+  const previous = new Map(previousFiles.map((file) => [file.path, file]))
+  const processedFiles: MistralVibeUsagePersistedFile[] = []
   for (const home of new Set(homes)) {
-    for (const event of await readVibeLiveUsage(home)) {
-      live.set(event.eventKey, event)
+    for (const file of await readVibeUsageLedger(home, previous, onFilesScanned)) {
+      processedFiles.push(file)
+      const event = file.event
+      if (event) {
+        const duplicate = live.get(event.eventKey)
+        if (!duplicate || event.timestamp < duplicate.timestamp) {
+          live.set(event.eventKey, event)
+        }
+      }
     }
     for (const directory of await sessionDirectories(home)) {
       let reading: VibeSessionReading | null
@@ -128,7 +142,11 @@ export async function scanMistralVibeUsage(
   }
   const counts = new Set<string>()
   const liveUsage = aggregation.createAccumulator()
-  for (const event of [...live.values()].sort((a, b) => a.timestamp.localeCompare(b.timestamp))) {
+  const chronological = [...live.values()].sort(
+    (a, b) =>
+      a.timestamp.localeCompare(b.timestamp) || eventKeyOrder.compare(a.eventKey, b.eventKey)
+  )
+  for (const event of chronological) {
     const attributed = attributeUsageEvent(event, resolve)
     if (attributed) {
       const turn = JSON.stringify([event.sessionId, event.turnId])
@@ -144,6 +162,10 @@ export async function scanMistralVibeUsage(
   aggregation.mergeSessions(mergedSessions, sessions)
   aggregation.mergeDailyAggregates(mergedDaily, dailyAggregates)
   return {
+    processedFiles,
+    ledgerChanged:
+      processedFiles.length !== previousFiles.length ||
+      processedFiles.some((file) => previous.get(file.path) !== file),
     sessions: aggregation.finalizeSessions(mergedSessions),
     dailyAggregates: aggregation.sortDailyAggregates(mergedDaily)
   }

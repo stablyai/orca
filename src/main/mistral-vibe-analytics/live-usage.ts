@@ -1,27 +1,8 @@
 import { createHash } from 'node:crypto'
-import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { z } from 'zod'
 import { AtomicSnapshotWriter } from '../persistence/atomic-snapshot-writer'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { MistralVibeUsageParsedEvent } from './types'
 
-const count = () => z.number().int().safe().nonnegative()
-const eventSchema = lazyZodSchema(() =>
-  z.object({
-    sessionId: z.string().min(1),
-    turnId: z.string().min(1),
-    eventKey: z.string().min(1),
-    timestamp: z.iso.datetime(),
-    cwd: z.string().nullable(),
-    model: z.string().nullable(),
-    inputTokens: count(),
-    outputTokens: count(),
-    cachedInputTokens: count(),
-    reasoningOutputTokens: count(),
-    totalTokens: count()
-  })
-)
 type Counts = { inputTokens: number; outputTokens: number; cachedInputTokens: number }
 const zero: Counts = { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 }
 export const vibeLiveUsageRoot = (home: string): string => join(home, 'orca-usage', 'v1')
@@ -96,37 +77,4 @@ export class VibeLiveUsage {
   async drain(): Promise<void> {
     await this.pending
   }
-}
-
-export async function readVibeLiveUsage(home: string): Promise<MistralVibeUsageParsedEvent[]> {
-  const root = vibeLiveUsageRoot(home)
-  let names: string[]
-  try {
-    names = await readdir(root)
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-      return []
-    }
-    throw error
-  }
-  const events: MistralVibeUsageParsedEvent[] = []
-  for (const name of names) {
-    if (!/^[a-f0-9]{64}\.json$/.test(name)) {
-      continue
-    }
-    try {
-      const event = eventSchema.safeParse(JSON.parse(await readFile(join(root, name), 'utf8')))
-      if (event.success) {
-        events.push(event.data)
-      }
-    } catch (error) {
-      if (
-        !(error instanceof SyntaxError) &&
-        !(error instanceof Error && 'code' in error && error.code === 'ENOENT')
-      ) {
-        throw error
-      }
-    }
-  }
-  return events
 }
