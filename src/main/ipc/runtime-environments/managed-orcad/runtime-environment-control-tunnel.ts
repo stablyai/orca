@@ -18,8 +18,14 @@ export async function reopenSshTunnelBeforeControlDial(
     return
   }
   const status = getSshConnectionManager()?.getState(access.sshTargetId)?.status
-  // A dial already under way, the reconnect ladder's included, owns the host; dialling would cancel it.
-  if (status === 'connecting' || status === 'reconnecting') {
+  // A dial under way (the reconnect ladder's included) owns the host, and dialling would cancel it;
+  // a rejected sign-in waits for the user, as the ladder does, instead of retrying into a lockout.
+  if (
+    status === 'connecting' ||
+    status === 'deploying-relay' ||
+    status === 'reconnecting' ||
+    status === 'auth-failed'
+  ) {
     return
   }
   await resolveManagedRuntimeEnvironment(userDataPath, environmentId)
