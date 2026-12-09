@@ -4,16 +4,20 @@ import type { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { botFailure, botFailureEnglish } from '../../shared/bots/bot-failure-copy'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { BotFailureError, botFailure, botFailureEnglish } from '../../shared/bots/bot-failure-copy'
 import type { BotToolProblem, BotToolServer } from '../../shared/bot-tools'
 import { readMcpServerTomlOwnership } from '../codex/configuration/toml/config-toml-mcp-servers'
+import type { CodexAppServerRpc } from '../codex/app-server/codex-app-server-session'
+import { openWithoutRefusedCodexServers } from './bot-tools-codex-conflicts'
 
 /** A bot url server that Codex would merge into the owner's stdio server of the same name. */
 export function isTakenByCodexStdio(
   server: BotToolServer,
-  ownerStdioNames: readonly string[]
+  ownerStdioNames: ReadonlySet<string>
 ): boolean {
-  return 'url' in server && ownerStdioNames.includes(server.name)
+  return 'url' in server && ownerStdioNames.has(server.name)
 }
 
 /**
@@ -23,7 +27,7 @@ export function isTakenByCodexStdio(
  */
 export function codexBotToolsThreadConfig(
   tools: SessionMcpTools,
-  ownerStdioNames: readonly string[]
+  ownerStdioNames: ReadonlySet<string>
 ): Record<string, unknown> {
   return Object.fromEntries(
     tools.servers.flatMap((server): [string, unknown][] => {
@@ -47,6 +51,31 @@ export function codexBotToolsThreadConfig(
   )
 }
 
+const StartedThread = lazyZodSchema(() => z.object({ thread: z.object({ id: z.string() }) }))
+
+/**
+ * A thread in the bot folder with the bot's own servers, as its turns start one. A server Codex
+ * refuses to merge into its own of that name is left out, `onRefused` hears it, and the open retries.
+ */
+export async function codexThread(
+  rpc: Pick<CodexAppServerRpc, 'request'>,
+  cli: { folder: string },
+  tools: SessionMcpTools,
+  ownerStdioNames: ReadonlySet<string>,
+  onRefused?: (name: string) => void
+): Promise<{ threadId: string; leftOut: string[] }> {
+  const { opened, leftOut } = await openWithoutRefusedCodexServers(
+    codexBotToolsThreadConfig(tools, ownerStdioNames),
+    (config) => rpc.request('thread/start', { cwd: cli.folder, ephemeral: true, config }),
+    onRefused
+  )
+  const id = StartedThread.safeParse(opened).data?.thread.id
+  if (!id) {
+    throw new BotFailureError('toolCodexNoThread')
+  }
+  return { threadId: id, leftOut }
+}
+
 async function readCodexOwnerServers(
   codexHome: string
 ): Promise<ReturnType<typeof readMcpServerTomlOwnership>> {
@@ -63,37 +92,38 @@ export async function readCodexInheritedToolNames(codexHome: string): Promise<st
 }
 
 /** The owner's stdio servers in that config.toml, which a bot's url server of the same name breaks. */
-export async function readCodexStdioToolNames(codexHome: string): Promise<string[]> {
-  return [...(await readCodexOwnerServers(codexHome)).commandNames]
+export async function readCodexStdioToolNames(codexHome: string): Promise<ReadonlySet<string>> {
+  return (await readCodexOwnerServers(codexHome)).commandNames
 }
 
 /** Each bot url server named like an owner's stdio server: its threads run the owner's server instead. */
 export function codexTakenToolProblems(
   servers: readonly BotToolServer[],
-  ownerStdioNames: readonly string[]
+  ownerStdioNames: ReadonlySet<string>
 ): Record<string, BotToolProblem> {
   return Object.fromEntries(
     servers
       .filter((server) => isTakenByCodexStdio(server, ownerStdioNames))
-      .map(({ name }): [string, BotToolProblem] => [
-        name,
-        {
-          kind: 'failed',
-          detail: botFailureEnglish(botFailure('toolNameTakenByCodexStdio', { name }))
-        }
-      ])
+      .map(({ name }): [string, BotToolProblem] => [name, codexTakenToolProblem(name)])
   )
 }
 
-const StatusList = z.object({
-  data: z.array(
-    z.looseObject({
-      name: z.string(),
-      runtimeStatus: z.string().optional(),
-      toolsError: z.string().nullish()
-    })
-  )
+export const codexTakenToolProblem = (name: string): BotToolProblem => ({
+  kind: 'failed',
+  detail: botFailureEnglish(botFailure('toolNameTakenByCodexStdio', { name }))
 })
+
+const StatusList = lazyZodSchema(() =>
+  z.object({
+    data: z.array(
+      z.looseObject({
+        name: z.string(),
+        runtimeStatus: z.string().optional(),
+        toolsError: z.string().nullish()
+      })
+    )
+  })
+)
 
 /** What app-server's `mcpServerStatus/list` says is wrong with each of `names`. */
 export function codexToolProblems(
@@ -103,8 +133,9 @@ export function codexToolProblems(
   const problems = new Map<string, BotToolProblem>(
     names.map((name) => [name, { kind: 'unconfirmed' }])
   )
+  const wanted = new Set(names)
   for (const server of StatusList.safeParse(answer).data?.data ?? []) {
-    if (!names.includes(server.name)) {
+    if (!wanted.has(server.name)) {
       continue
     }
     if (server.runtimeStatus === 'connected') {
@@ -117,7 +148,7 @@ export function codexToolProblems(
     ) {
       problems.set(server.name, {
         kind: 'failed',
-        ...(server.toolsError ? { detail: server.toolsError.slice(0, 400) } : {})
+        ...(server.toolsError ? { detail: sliceAtCodeUnitLimit(server.toolsError, 400) } : {})
       })
     }
   }

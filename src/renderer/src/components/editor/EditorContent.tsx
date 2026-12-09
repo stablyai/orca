@@ -12,6 +12,7 @@ import { EditorDiffFileSurface } from './panel/EditorDiffFileSurface'
 import { EditorEditFileSurface } from './panel/EditorEditFileSurface'
 import { EditorFileLoadErrorView } from './loading/EditorFileLoadErrorView'
 import { MarkdownPreviewSizeGate } from './markdown-preview/render-tree/MarkdownPreviewSizeGate'
+import { markdownPreviewContent } from './markdown-preview/markdown-preview-content'
 import {
   HOST_STARTED,
   USER_RETRY,
@@ -49,6 +50,7 @@ export function getMarkdownSourceLineOffset(frontMatterRaw: string): number {
 export function EditorContent({
   activeFile,
   viewStateScopeId,
+  isVisible = true,
   fileContents,
   diffContents,
   editBuffers,
@@ -79,6 +81,7 @@ export function EditorContent({
 }: {
   activeFile: OpenFile
   viewStateScopeId: string
+  isVisible?: boolean
   fileContents: Record<string, FileContent>
   diffContents: Record<string, GitDiffResult>
   editBuffers: Record<string, string>
@@ -139,7 +142,13 @@ export function EditorContent({
       activeFile.diffSource === 'combined-commit')
 
   if (activeFile.mode === 'git-graph') {
-    return <GitGraphTab key={activeFile.worktreeId} worktreeId={activeFile.worktreeId} />
+    return (
+      <GitGraphTab
+        key={activeFile.worktreeId}
+        worktreeId={activeFile.worktreeId}
+        tabId={viewStateScopeId}
+      />
+    )
   }
 
   if (activeFile.mode === 'check-details') {
@@ -194,6 +203,7 @@ export function EditorContent({
       <CombinedDiffViewer
         key={viewStateScopeId}
         file={activeFile}
+        isVisible={isVisible}
         viewStateKey={diffViewStateKey}
         viewStateScopeId={viewStateScopeId}
       />
@@ -230,8 +240,11 @@ export function EditorContent({
         </div>
       )
     }
-    const previewSourceFileId = activeFile.markdownPreviewSourceFileId ?? activeFile.filePath
-    const previewContent = editBuffers[previewSourceFileId] ?? fileContent.content
+    const { sourceFileId: previewSourceFileId, content: previewContent } = markdownPreviewContent(
+      activeFile,
+      editBuffers,
+      fileContent.content
+    )
     return (
       <div className="min-h-0 flex-1">
         <MarkdownPreviewSizeGate content={previewContent}>

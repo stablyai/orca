@@ -54,12 +54,33 @@ export function getProviderAccountScope(
     description:
       target.kind === 'environment'
         ? t(
-            'auto.components.settings.providerAccountScope.remoteServerCredentialsNewProjects',
-            'Credentials and account checks for this provider are owned by this remote server. To use another host, change Settings > Remote Orca Servers > New projects open on.'
+            'auto.components.settings.providerAccountScope.remoteServerCredentialsDefaultHost',
+            'Credentials and account checks for this provider are owned by this remote server. To use another host, change the default host in Settings > Remote Orca Servers.'
           )
         : t(
-            'auto.components.settings.providerAccountScope.localCredentialsNewProjects',
-            'Credentials and account checks for this provider are owned by this desktop client. To use a server, change Settings > Remote Orca Servers > New projects open on.'
+            'auto.components.settings.providerAccountScope.localCredentialsDefaultHost',
+            'Credentials and account checks for this provider are owned by this desktop client. To use a server, change the default host in Settings > Remote Orca Servers.'
+          )
+  }
+}
+
+/** An Integrations card under the Settings Host menu: the picked host owns the account. */
+export function getIntegrationHostScope(
+  target: RuntimeClientTarget,
+  serverName: string | null,
+  t: Translate = translate
+): ProviderHostScope {
+  return {
+    label: providerHostScopeLabel(target, serverName, t),
+    description:
+      target.kind === 'environment'
+        ? t(
+            'auto.components.settings.providerAccountScope.remoteServerIntegration',
+            'This account is saved on this remote server, and changes here are made there. Choose another host in the Host menu at the top of Settings.'
+          )
+        : t(
+            'auto.components.settings.providerAccountScope.localIntegration',
+            'This account is saved on this desktop client. Choose a server in the Host menu at the top of Settings to see its account.'
           )
   }
 }

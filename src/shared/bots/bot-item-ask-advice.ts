@@ -62,6 +62,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const FUSED = /[a-z]{12}[A-Z0-9]|[a-z]{22}/
 const PIECE_SPLIT = /[/+,;:()[\]{}<>"'\u201c\u201d\u2018\u2019|=*`]+/
 const END_MARKS = /^[.!?\u2026-]+|[.!?\u2026-]+$/g
+// ASCII, full-width (Chinese, Japanese) and Arabic.
+const QUESTION_MARK = /[?\uff1f\u061f]/
 
 // "Reply A or B" in any case; the letter must be a capital or a digit, so "reply with a summary" is
 // not option A.
@@ -80,7 +82,7 @@ function hasProseChoices(words: string): boolean {
   return PROSE_CHOICES.some((pattern) => pattern.test(words)) || repliesWithOption(words)
 }
 
-const URL_END = new Set(['.', ',', ';', ':', '!', '?', ')'])
+const URL_END = new Set(['.', ',', ';', ':', '!', '?', '\uff1f', '\u061f', ')'])
 const SCHEME = /[A-Za-z0-9+.-]/
 const TARGET_STOP = /[\s()[\]]/
 
@@ -182,16 +184,13 @@ function prose(text: string): string {
   return withoutLinkTargets(withoutCode(text.slice(0, SCAN_LIMIT))).replace(/\S+/g, withoutUrl)
 }
 
+// Root, home, relative and drive paths with either separator, and UNC shares; not a lone `\`, which
+// escapes markdown.
+const PATH_START = /^(?:\/|\\\\|~[/\\]|\.{1,2}[/\\]|[A-Za-z]:[/\\])/
+
 /** A path, even wrapped in brackets or quotes: the bot pointed at it, so its ids are fine. */
 function isPath(token: string): boolean {
-  const bare = token.replace(/^[([{<"'\u201c\u2018`]+/, '')
-  return (
-    bare.startsWith('/') ||
-    bare.startsWith('~/') ||
-    bare.startsWith('./') ||
-    bare.startsWith('../') ||
-    /^[A-Za-z]:[\\/]/.test(bare)
-  )
+  return PATH_START.test(token.replace(/^[([{<"'\u201c\u2018`]+/, ''))
 }
 
 function hasHash(piece: string): boolean {
@@ -251,7 +250,7 @@ export function botItemAskAdvice({
     const context = ask.context?.trim() ?? ''
     const prompts = ask.questions.map((question) => question.prompt)
     // A question mark inside a URL or code is not the question's own.
-    if (prompts.some((prompt) => !prose(prompt).includes('?'))) {
+    if (prompts.some((prompt) => !QUESTION_MARK.test(prose(prompt)))) {
       found.add('no_question')
     }
     if (prompts.some((prompt) => prompt.length > QUESTION_LIMIT)) {
@@ -282,7 +281,7 @@ export function botItemAskAdvice({
     if (hasProseChoices(words)) {
       found.add('prose_choices')
     }
-    if (!words.includes('?')) {
+    if (!QUESTION_MARK.test(words)) {
       found.add('no_question')
     }
     if (leadLength(text.slice(0, SCAN_LIMIT)) > LEAD_LIMIT) {

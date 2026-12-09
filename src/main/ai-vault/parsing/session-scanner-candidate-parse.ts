@@ -33,6 +33,8 @@ import {
 import { canStopParsingSessions } from './session-scan-cutoff'
 import { throwIfAiVaultScanCancelled } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import { noteAiVaultScanWorkChanged } from '../scan-lifecycle/ai-vault-scan-progress'
+import { readCursorDesktopProjectCwd } from '../scanners/cursor/session-scanner-cursor-chat-meta'
+import { mergeCursorChatMeta } from '../parse-cache/session-scanner-sidecar-enrichment'
 
 const SESSION_PARSE_CONCURRENCY = 8
 
@@ -48,45 +50,53 @@ export async function parseSessionCandidates(args: {
   selectCandidate?: (candidate: SessionFileCandidate) => Promise<boolean>
   admitSession?: (session: AiVaultSession) => boolean
   listed?: boolean
-  settled?: (candidate: SessionFileCandidate, parsed: boolean) => void
+  sessions?: ScannedSessionCollection
+  settled?: (choice: SessionFileChoice, parsed: boolean) => void
+  onSessionFound?: (session: AiVaultSession) => void
 }): Promise<AiVaultSession[]> {
-  const sessions = new ScannedSessionCollection()
-  let nextYieldIndex = 256
+  const sessions = args.sessions ?? new ScannedSessionCollection()
   let nextCutoffIndex = 0
-  let index = 0
-  while (index < args.candidates.length) {
-    if (index >= nextYieldIndex) {
-      await yieldToEventLoop()
-      nextYieldIndex = index + 256
-    }
-    throwIfAiVaultScanCancelled(args.signal)
-    if (!args.selectCandidate || (Number.isFinite(args.limit) && index >= nextCutoffIndex)) {
-      if (
-        canStopParsingSessions(
-          sessions,
-          args.limit,
-          candidateFileTime(args.candidates[index]?.file)
-        )
-      ) {
-        break
-      }
-      // Exhaustive walks retain every canonical row: amortize repeated ranking over the cursor.
-      if (args.selectCandidate && sessions.size >= args.limit) {
-        nextCutoffIndex = Math.max(index * 2, index + SESSION_PARSE_CONCURRENCY)
-      }
-    }
+  let nextIndex = 0
+  let stopped = false
 
-    const remaining = args.candidates.length - index
-    const needed = Math.max(args.limit - sessions.size, 1)
-    const batchSize = Math.min(
-      SESSION_PARSE_CONCURRENCY,
-      args.selectCandidate ? remaining : needed,
-      remaining
-    )
-    const batch = args.candidates.slice(index, index + batchSize)
-    index += batchSize
-    const results = await Promise.all(
-      batch.map(async (choice) => {
+  const workerCount = Math.min(SESSION_PARSE_CONCURRENCY, args.candidates.length)
+  const runWorker = async (): Promise<void> => {
+    try {
+      while (!stopped) {
+        const choiceIndex = nextIndex
+        if (choiceIndex >= args.candidates.length) {
+          return
+        }
+        if (choiceIndex > 0 && choiceIndex % 256 === 0) {
+          await yieldToEventLoop()
+        }
+        throwIfAiVaultScanCancelled(args.signal)
+        if (stopped || nextIndex >= args.candidates.length) {
+          return
+        }
+        const claimIndex = nextIndex
+        if (
+          Number.isFinite(args.limit) &&
+          sessions.size >= args.limit &&
+          claimIndex >= nextCutoffIndex
+        ) {
+          if (
+            canStopParsingSessions(
+              sessions,
+              args.limit,
+              candidateFileTime(args.candidates[claimIndex]?.file)
+            )
+          ) {
+            stopped = true
+            return
+          }
+          // Amortize repeated ranking over the cursor once the session limit is full.
+          nextCutoffIndex = args.selectCandidate
+            ? Math.max(claimIndex * 2, claimIndex + SESSION_PARSE_CONCURRENCY)
+            : claimIndex + SESSION_PARSE_CONCURRENCY
+        }
+        nextIndex = claimIndex + 1
+        const choice = args.candidates[claimIndex]
         const issues: AiVaultScanIssue[] = []
         let selected = false
         let provisional: { candidate: SessionFileCandidate; session: AiVaultSession } | undefined
@@ -120,6 +130,10 @@ export async function parseSessionCandidates(args: {
             break
           }
           if (args.admitSession && !args.admitSession(result.session)) {
+            // Antigravity aliases take one cwd from history, so the compact fallback would be rejected too.
+            if (candidate.agent === 'antigravity') {
+              break
+            }
             continue
           }
           const parsed = { candidate, session: result.session }
@@ -133,27 +147,31 @@ export async function parseSessionCandidates(args: {
           provisional ??= parsed
         }
         throwIfAiVaultScanCancelled(args.signal)
-        return { winner: accepted ?? provisional, selected, issues }
-      })
-    )
-    throwIfAiVaultScanCancelled(args.signal)
-    results.forEach(({ winner, selected, issues }, index) => {
-      for (const issue of issues) {
-        recordSessionScanIssue(args.issues, issue)
-      }
-      if (winner) {
-        if (args.listed === false) {
-          const { agent, file } = winner.candidate
-          noteSessionParseCacheListed(sessionParseCacheKey(agent, file.path))
+        for (const issue of issues) {
+          recordSessionScanIssue(args.issues, issue)
         }
-        sessions.add(winner.session)
+        const winner = accepted ?? provisional
+        if (winner) {
+          if (args.listed === false) {
+            const { agent, file } = winner.candidate
+            noteSessionParseCacheListed(sessionParseCacheKey(agent, file.path))
+          }
+          if (sessions.add(winner.session)) {
+            args.onSessionFound?.(winner.session)
+          }
+        }
+        args.settled?.(choice, selected)
+        noteAiVaultScanWorkChanged(args.signal)
       }
-      args.settled?.(batch[index], selected)
-    })
-    noteAiVaultScanWorkChanged(args.signal)
+    } catch (error) {
+      stopped = true
+      throw error
+    }
   }
 
-  for (; index < args.candidates.length; index++) {
+  await Promise.all(Array.from({ length: workerCount }, () => runWorker()))
+
+  for (let index = nextIndex; index < args.candidates.length; index++) {
     if (index % 256 === 0) {
       await yieldToEventLoop()
     }
@@ -183,6 +201,17 @@ export async function parseSessionCandidate(
       : await parseAgentSessionFileCached(candidate, platform, parseStats, undefined, signal)
     if (session && candidate.antigravityHistoryPath && antigravityWorkspaceResolver) {
       session = await antigravityWorkspaceResolver.enrich(session, candidate.antigravityHistoryPath)
+    }
+    // Keep workspace-derived locations out of the transcript cache so rescans can correct them.
+    if (session?.agent === 'cursor' && session.cwd === null) {
+      const cwd = await readCursorDesktopProjectCwd(session.filePath, signal)
+      if (cwd) {
+        session = mergeCursorChatMeta(
+          session,
+          { cwd, title: null, createdAt: null, updatedAt: null },
+          platform
+        )
+      }
     }
     return {
       session: session ? withSessionExecutionHost(session, executionHostId) : null,

@@ -2,6 +2,7 @@ import React, { useCallback, useRef, useState } from 'react'
 import { FolderPlus, Layers, Plus } from 'lucide-react'
 import { useAppStore } from '@/store'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/class-names'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatOptionalPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
@@ -10,6 +11,7 @@ import type { AddRepoDialogEntryRequest } from '../project-admission/dialog/add-
 import { AddProjectMenu } from '../project-admission/menu/AddProjectMenu'
 import SidebarWorkspaceOptionsMenu from '../worktree-list/controls/SidebarWorkspaceOptionsMenu'
 import { AddCollectionDialog } from '../AddCollectionDialog'
+import { SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS } from '../sidebar-header-reveal'
 
 function AddProjectButton({
   preserveWorkspaceBoardOpen,
@@ -128,16 +130,30 @@ function NewWorkspaceButton({
 export function SidebarHeaderActions({
   onWorkspaceBoardMenuOpenChange,
   agentsViewActive = false,
-  activityOptionsTarget
+  inboxShowing = false,
+  activityOptionsTarget,
+  activityBell
 }: {
   onWorkspaceBoardMenuOpenChange: (open: boolean) => void
   agentsViewActive?: boolean
+  /** Rail on with Activity open: the header is Activity's alone, so the project controls leave. */
+  inboxShowing?: boolean
   activityOptionsTarget?: React.Ref<HTMLDivElement>
+  /** Always-visible activity bell, placed beside New workspace so hover-only controls leave no gap. */
+  activityBell?: React.ReactNode
 }): React.JSX.Element {
   const openMenusRef = useRef({ options: false, addProject: false })
+  const [optionsOpen, setOptionsOpen] = useState(false)
+  const [addProjectOpen, setAddProjectOpen] = useState(false)
+  const keptHintOpen = useAppStore((s) => s.worktreeCardsIntroKeptHintOpen)
   const updateMenuOpen = useCallback(
     (menu: 'options' | 'addProject', open: boolean) => {
       openMenusRef.current[menu] = open
+      if (menu === 'options') {
+        setOptionsOpen(open)
+      } else {
+        setAddProjectOpen(open)
+      }
       onWorkspaceBoardMenuOpenChange(
         openMenusRef.current.options || openMenusRef.current.addProject
       )
@@ -147,7 +163,20 @@ export function SidebarHeaderActions({
 
   return (
     <div className="flex shrink-0 items-center gap-1" data-sidebar-header-actions="">
-      <div ref={activityOptionsTarget} className="flex size-6 shrink-0 items-center">
+      <div
+        ref={activityOptionsTarget}
+        // The inbox adds Mark all read beside its options, so its slot grows with them.
+        className={
+          inboxShowing
+            ? 'flex h-6 shrink-0 items-center gap-1'
+            : cn(
+                'flex size-6 shrink-0 items-center',
+                SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS,
+                // The kept-cards hint points at this button, so it stays shown while the hint is up.
+                (optionsOpen || keptHintOpen) && 'can-hover:opacity-100'
+              )
+        }
+      >
         {agentsViewActive ? null : (
           <SidebarWorkspaceOptionsMenu
             preserveWorkspaceBoardOpen
@@ -155,12 +184,28 @@ export function SidebarHeaderActions({
           />
         )}
       </div>
-      <AddCollectionButton preserveWorkspaceBoardOpen />
-      <AddProjectButton
-        preserveWorkspaceBoardOpen
-        onMenuOpenChange={(open) => updateMenuOpen('addProject', open)}
-      />
-      <NewWorkspaceButton preserveWorkspaceBoardOpen />
+      {inboxShowing ? null : (
+        <>
+          {/* The activity view lists agents, not projects. */}
+          {agentsViewActive ? null : (
+            <div
+              className={cn(
+                'flex shrink-0 items-center',
+                SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS,
+                addProjectOpen && 'can-hover:opacity-100'
+              )}
+            >
+              <AddCollectionButton preserveWorkspaceBoardOpen />
+              <AddProjectButton
+                preserveWorkspaceBoardOpen
+                onMenuOpenChange={(open) => updateMenuOpen('addProject', open)}
+              />
+            </div>
+          )}
+          {activityBell}
+          <NewWorkspaceButton preserveWorkspaceBoardOpen />
+        </>
+      )}
     </div>
   )
 }

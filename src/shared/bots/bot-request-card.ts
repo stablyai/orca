@@ -1,7 +1,8 @@
-// The card a bot request leaves in the owner's own chat with the sending bot: who it went to, as a
+// The card a bot request leaves in the originating chat: who it went to, as a
 // question or a handoff, and how it ended, or why it wasn't sent. Older clients and the phone paint
 // its `text` as a plain line.
 import * as z from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import type {
   AgentJournalItemBody,
   AgentJournalPlainStatusItem
@@ -9,19 +10,37 @@ import type {
 
 export const BOT_REQUEST_CARD_PRESENTATION = 'bot-request'
 
-export const BotRequestCardSchema = z.object({
-  toBotId: z.string().min(1),
-  toBotName: z.string().min(1).max(200),
-  purpose: z.enum(['question', 'handoff']),
-  subject: z.string().max(300),
-  /** The request's mail; absent when Orca refused to send it. */
-  messageId: z.string().min(1).optional(),
-  /** Why it wasn't sent: a bot-request refusal code. */
-  refusal: z.string().min(1).max(80).optional(),
-  /** Sent to an agent on a computer paired to this host (`send --on-client`): that computer, by its
-   *  installation id and name. An older client drops it and shows the plain line. */
-  client: z.object({ installationId: z.string().min(1), computer: z.string().max(200) }).optional()
-})
+/** How long an ask waits for its result after it is sent; the asked bot often accepts at once and
+ *  reports hours later. */
+export const BOT_ASK_WAIT_HOURS = 24
+
+/** Whether a request card still rereads its outcome: until it has one, and for the wait after it was
+ *  sent, since a result can follow the acceptance. An older answered card stays as it is. */
+export function botRequestCardRereads(
+  settled: boolean,
+  sentAt: number | null,
+  now: number
+): boolean {
+  return !settled || sentAt === null || now - sentAt < BOT_ASK_WAIT_HOURS * 3_600_000
+}
+
+export const BotRequestCardSchema = lazyZodSchema(() =>
+  z.object({
+    toBotId: z.string().min(1),
+    toBotName: z.string().min(1).max(200),
+    purpose: z.enum(['question', 'handoff']),
+    subject: z.string().max(300),
+    /** The request's mail; absent when Orca refused to send it. */
+    messageId: z.string().min(1).optional(),
+    /** Why it wasn't sent: a bot-request refusal code. */
+    refusal: z.string().min(1).max(80).optional(),
+    /** Sent to an agent on a computer paired to this host (`send --on-client`): that computer, by its
+     *  installation id and name. An older client drops it and shows the plain line. */
+    client: z
+      .object({ installationId: z.string().min(1), computer: z.string().max(200) })
+      .optional()
+  })
+)
 
 export type BotRequestCard = z.infer<typeof BotRequestCardSchema>
 
@@ -35,6 +54,8 @@ export type BotRequestCardReading = {
   mailIds: string[]
   /** The receiving bot's chat the request was mailed to; absent from hosts before it. */
   chatId?: string | null
+  /** An ask to a paired computer's agent: that agent's name as its answer gave it. */
+  botName?: string
 }
 
 /** The line a client that can't draw the card shows instead. */

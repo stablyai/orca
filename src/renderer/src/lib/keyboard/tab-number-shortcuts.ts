@@ -6,6 +6,8 @@ import { dedupeTabOrder } from '../../../../shared/workspace-layout/tab-groups/t
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { activateWebRuntimeSessionTab } from '@/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
 import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
+import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
+import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
 import { displayedTabOrder } from '@/components/bots/bot-home-tab-order'
 import type { HomeBotLookup } from '@/components/tab-bar/model/pinned-home-tab'
 
@@ -25,13 +27,14 @@ export function resolveTabNumberShortcutTarget(
   state: TabNumberShortcutState,
   index: number,
   /** Defaults to the bot catalog, as the tab bar reads it. */
-  homeBotFor?: HomeBotLookup | null
+  homeBotFor?: HomeBotLookup | null,
+  /** The workspace holding keyboard focus; defaults to the active one while it is shown. */
+  worktreeId = state.activeView === 'terminal' ? state.activeWorktreeId : null
 ): Tab | null {
-  if (state.activeView !== 'terminal' || state.activeWorktreeId === null || index < 0) {
+  if (worktreeId === null || index < 0) {
     return null
   }
 
-  const worktreeId = state.activeWorktreeId
   const groupId = state.activeGroupIdByWorktree[worktreeId]
   const group =
     state.groupsByWorktree[worktreeId]?.find((candidate) => candidate.id === groupId) ??
@@ -56,30 +59,57 @@ export function resolveTabNumberShortcutTarget(
   return tabById.get(orderedIds[index] ?? '') ?? null
 }
 
-export function activateTabNumberShortcut(index: number): boolean {
+export function activateTabNumberShortcut(index: number, workspaceId?: string): boolean {
   const store = useAppStore.getState()
-  const target = resolveTabNumberShortcutTarget(store, index)
+  const target = resolveTabNumberShortcutTarget(store, index, undefined, workspaceId)
   if (!target) {
     return false
   }
 
+  cancelPendingBotThreadOpen()
+  cancelPendingChatOpen()
   const worktreeId = target.worktreeId
   const runtimeEnvironmentId = runtimeEnvironmentIdOrLocalUnlessTwin(store, worktreeId)
   store.focusGroup(worktreeId, target.groupId)
-  store.activateTab(target.id)
+  selectTabNumberTarget(store, target, worktreeId, runtimeEnvironmentId)
+  // Setters activate their own tab; activate here only a target a setter could not find.
+  const group = useAppStore
+    .getState()
+    .groupsByWorktree[worktreeId]?.find((candidate) => candidate.id === target.groupId)
+  if (group?.activeTabId !== target.id) {
+    useAppStore.getState().activateTab(target.id, { worktreeId })
+  }
+  return true
+}
 
+// setActiveFile activates only these in the focused group.
+const FILE_SETTER_CONTENT_TYPES: ReadonlySet<Tab['contentType']> = new Set([
+  'editor',
+  'diff',
+  'conflict-review'
+])
+
+function selectTabNumberTarget(
+  store: ReturnType<typeof useAppStore.getState>,
+  target: Tab,
+  worktreeId: string,
+  runtimeEnvironmentId: string | null
+): void {
   if (target.contentType === 'terminal') {
+    // Why: a tab-wide focus or host activation picks the first split pane.
+    const activeLeafId = store.terminalLayoutsByTabId[target.entityId]?.activeLeafId ?? null
     if (isWebRuntimeSessionActive(runtimeEnvironmentId)) {
       void activateWebRuntimeSessionTab({
         worktreeId,
         tabId: target.entityId,
-        environmentId: runtimeEnvironmentId
+        environmentId: runtimeEnvironmentId,
+        leafId: activeLeafId
       })
     }
     store.setActiveTab(target.entityId)
     store.setActiveTabType('terminal', worktreeId)
-    focusTerminalTabSurface(target.entityId)
-    return true
+    focusTerminalTabSurface(target.entityId, activeLeafId)
+    return
   }
 
   if (target.contentType === 'browser') {
@@ -90,23 +120,27 @@ export function activateTabNumberShortcut(index: number): boolean {
         environmentId: runtimeEnvironmentId
       })
     }
-    store.setActiveBrowserTab(target.entityId)
+    store.setActiveBrowserTab(target.entityId, worktreeId)
     store.setActiveTabType('browser', worktreeId)
-    return true
+    return
   }
 
   if (target.contentType === 'room') {
+    store.activateTab(target.id, { worktreeId })
     store.setActiveTabType('agent-session', worktreeId)
-    return true
+    return
   }
 
   if (target.contentType === 'simulator') {
+    store.activateTab(target.id, { worktreeId })
     store.setActiveTab(target.id)
     store.setActiveTabType('simulator', worktreeId)
-    return true
+    return
   }
 
-  store.setActiveFile(target.entityId)
+  if (!FILE_SETTER_CONTENT_TYPES.has(target.contentType)) {
+    store.activateTab(target.id, { worktreeId })
+  }
+  store.setActiveFile(target.entityId, worktreeId)
   store.setActiveTabType('editor', worktreeId)
-  return true
 }

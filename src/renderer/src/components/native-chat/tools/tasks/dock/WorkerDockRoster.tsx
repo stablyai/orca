@@ -1,24 +1,37 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { defaultRangeExtractor } from '@tanstack/react-virtual'
-import { useNativeChatToolRunWindow } from '../../runs/use-native-chat-tool-run-window'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { workerDockClearable } from '../../../../../../../shared/orchestration/dock/worker-dock'
-import { WorkerDockRow, workerDockRowTitle, type WorkerDockRowView } from './WorkerDockRow'
+import { workerDockRowTitle, type WorkerDockRowView } from './WorkerDockRow'
+import { WorkerDockGroupedRows } from './WorkerDockGroupedRows'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { cn } from '@/lib/class-names'
-import { workerDockChipLabel, workerDockSummary } from './worker-dock-summary'
-import { workerDockEmptyCopy } from './worker-dock-labels'
-import { compareWorkerDockCardRows, workerDockGlyph } from './worker-dock-card-order'
+import { workerDockChip, workerDockSummary } from './worker-dock-summary'
 import {
-  workerDockAnchorIndex,
-  workerDockRowKeyTarget,
+  workerDockAgentGroupLabel,
+  workerDockEmptyCopy,
+  workerDockRegionLabel,
+  workerDockSpokenTitle
+} from './worker-dock-labels'
+import { workerDockGlyph } from './worker-dock-card-order'
+import {
+  useWorkerDockGroupedOrder,
+  workerDockClearNamesWorkers,
+  workerDockStopAllScope,
+  useWorkerDockTop,
+  type WorkerDockIdentity
+} from './worker-dock-groups'
+import { useWorkerDockFooterFocus } from './use-worker-dock-footer-focus'
+import {
+  workerDockListKeyTarget,
   workerDockScrollAnchorAt,
   workerDockScrollFade,
   type WorkerDockScrollAnchor
 } from './worker-dock-scroll-anchor'
-import { WorkerDockCardFooter, WorkerDockStopAll } from './WorkerDockCardFooter'
+import { WorkerDockHeadActions } from './WorkerDockHeadActions'
 import { useWorkerDockCardFocus } from './use-worker-dock-card-focus'
-import { useWorkerDockCardBudget, WORKER_DOCK_ROW } from './use-worker-dock-card-budget'
+import { useWorkerDockViewportReads } from './use-worker-dock-viewport-reads'
+import { useWorkerDockCardBudget } from './use-worker-dock-card-budget'
+import { useWorkerDockListWindow } from './use-worker-dock-list-window'
 import { useWorkerDockDetailReads } from './use-worker-dock-detail-reads'
 import {
   WORKER_DOCK_FLOAT_CLASS,
@@ -27,17 +40,16 @@ import {
   useWorkerDockJumpLift,
   useWorkerDockOutsidePress
 } from './WorkerDockPill'
+import { useWorkerDockHoverIntent, useWorkerDockPresence } from './use-worker-dock-popover'
+import { useWorkerChipPlacement } from './worker-chip-slot'
+import type { WorkerDockElsewhereEntry } from '../../../../../../../shared/orchestration/dock/worker-dock'
+import { useWorkerDockElsewhere, workerDockElsewhereChip } from './WorkerDockElsewhereRows'
 
-type Identity = {
-  id: string
-  state: WorkerDockRowView['state']
-  changedAt?: number | null
-  ownerActionsAvailable?: boolean
-  settlement?: string | null
-}
+type Identity = WorkerDockIdentity
 
-/** The chat's open workers as one floating pill over the end of the transcript; pressing it opens
- *  a card of every worker above it. Nothing is drawn behind either, so the chat stays readable. */
+/** The chat's open workers as one floating pill over the end of the transcript; hovering or pressing
+ *  it opens a panel of every worker above it, while the pill stays put. Nothing is drawn behind
+ *  either, so the chat stays readable. */
 export function WorkerDockRoster(props: {
   identities: readonly Identity[]
   countIdentities?: readonly { id: string; state: WorkerDockRowView['state']; kind?: string }[]
@@ -55,76 +67,57 @@ export function WorkerDockRoster(props: {
   onAction: (row: WorkerDockRowView, action: 'stop' | 'clear') => void
   onClearAll: () => void
   loadWindow?: (anchor: string) => Promise<void>
+  /** Work running in chats this chat handed work to: read-only rows after its own workers. */
+  elsewhere?: readonly WorkerDockElsewhereEntry[]
+  onOpenElsewhere?: (entry: WorkerDockElsewhereEntry, opener: HTMLElement) => void
 }) {
   const t = useTranslate()
   const onOpen = useLatestHandler(props.onOpen)
   const onAction = useLatestHandler(props.onAction)
+  const onOpenElsewhere = useLatestHandler((entry: WorkerDockElsewhereEntry, opener: HTMLElement) =>
+    props.onOpenElsewhere?.(entry, opener)
+  )
   const id = useId()
   const root = useRef<HTMLDivElement>(null)
   const viewport = useRef<HTMLDivElement>(null)
   const pill = useRef<HTMLButtonElement>(null)
+  const chipBox = useRef<HTMLDivElement>(null)
+  const stack = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLDivElement>(null)
   const anchor = useRef<WorkerDockScrollAnchor | null>(null)
-  const sorted = useMemo(
-    () =>
-      [...props.identities].sort((a, b) =>
-        compareWorkerDockCardRows(
-          { ...a, retired: props.rows.get(a.id)?.retired },
-          { ...b, retired: props.rows.get(b.id)?.retired }
-        )
-      ),
-    [props.identities, props.rows]
-  )
-  const [held, setHeld] = useState<readonly Identity[] | null>(null)
-  const current = useMemo(() => new Map(sorted.map((row) => [row.id, row])), [sorted])
-  // A held order keeps rows from jumping under the pointer, but never keeps a row that left (a
-  // cleared or finished worker goes at once) and never hides one that arrived (it joins the end).
-  const items = useMemo(() => {
-    if (!held) {
-      return sorted
-    }
-    const kept = held.flatMap((row) => current.get(row.id) ?? [])
-    const keptIds = new Set(kept.map((row) => row.id))
-    return [...kept, ...sorted.filter((row) => !keptIds.has(row.id))]
-  }, [held, sorted, current])
-  if (
-    held &&
-    (held.length !== items.length || held.some((row, index) => row.id !== items[index].id))
-  ) {
-    setHeld(items)
-  }
+  const {
+    sorted,
+    items,
+    holding,
+    setHeld,
+    isCommand,
+    counts: itemCounts
+  } = useWorkerDockGroupedOrder(props.identities, props.rows)
   const [focused, setFocused] = useState<string | null>(null)
   const clearing = props.identities.some(
     (row) => workerDockClearable(row) && props.pending.has(row.id)
   )
   const clearable = props.identities.filter(workerDockClearable).length
-  const { mixed, total, count, label, failures } = workerDockSummary(
-    props.countIdentities ?? props.identities,
-    props.rows,
-    t
-  )
-  const smallRoster = items.length <= 30
-  const activeIndex = useMemo(() => items.findIndex((row) => row.id === focused), [items, focused])
-  const rowKeys = useMemo(() => items.map((item) => ({ key: item.id })), [items])
-  const estimateSize = useCallback(() => WORKER_DOCK_ROW, [])
-  const extractRange = useCallback(
-    (range: Parameters<typeof defaultRangeExtractor>[0]) => {
-      const indices = defaultRangeExtractor(range)
-      return activeIndex >= 0 && !indices.includes(activeIndex)
-        ? [...indices, activeIndex].sort((a, b) => a - b)
-        : indices
-    },
-    [activeIndex]
-  )
-  const rowWindow = useNativeChatToolRunWindow({
-    rows: rowKeys,
-    getScrollElement: () => viewport.current,
-    isVisible: props.visible,
-    drawsEveryRow: smallRoster,
-    estimateSize,
-    rangeExtractor: extractRange,
-    enabled: props.expanded && !smallRoster
+  const summary = workerDockSummary(props.countIdentities ?? props.identities, props.rows, t)
+  const { mixed, count } = summary
+  // With no rows, the pill says only what is known: the provider reports work it does not list,
+  // or the worker read failed (which claims nothing about whether anything runs).
+  const unlisted = items.length === 0 && Boolean(props.incomplete)
+  const unread = items.length === 0 && !unlisted && Boolean(props.unavailable)
+  const ownShown = items.length > 0 || unlisted || unread
+  const elsewhere = useWorkerDockElsewhere(props.elsewhere)
+  // Every shown Other chats row counts, openable or not; only openable ones take focus.
+  const shown = ownShown || elsewhere.lines > 0
+  const mounted = useWorkerDockPresence(props.expanded)
+  const { listItems, rowWindow } = useWorkerDockListWindow({
+    items,
+    elsewhere: elsewhere.order,
+    focused,
+    viewport,
+    visible: props.visible,
+    mounted
   })
+  const listRows = listItems.length
   const small = rowWindow.drawsEveryRow
   const virtual = rowWindow.virtualizer
   const visibleItems = rowWindow.drawn
@@ -132,87 +125,62 @@ export function WorkerDockRoster(props: {
   const refade = useLatestHandler(() =>
     setFade(viewport.current ? workerDockScrollFade(viewport.current) : undefined)
   )
+  const placement = useWorkerChipPlacement()
   const budget = useWorkerDockCardBudget({
     root,
-    pill,
+    chip: chipBox,
     card,
-    open: props.expanded,
-    rows: items.length
+    list: viewport,
+    // Until it has faded out: Jump to latest stays lifted (or set aside) while the panel covers it.
+    open: shown && mounted,
+    rows: listRows,
+    placement
   })
-  // Re-read after the list's size changes; scrolling re-reads it from onScroll.
-  useLayoutEffect(() => refade(), [refade, props.expanded, items.length, budget])
-  // With no rows, the pill says only what is known: the provider reports work it does not list,
-  // or the worker read failed (which claims nothing about whether anything runs).
-  const unlisted = items.length === 0 && Boolean(props.incomplete)
-  const unread = items.length === 0 && !unlisted && Boolean(props.unavailable)
-  const shown = items.length > 0 || unlisted || unread
-  const close = useLatestHandler((refocus: boolean) => {
+  // Re-read after the list's size changes (rows also change height in place); scrolling re-reads
+  // it from onScroll.
+  useLayoutEffect(
+    () => refade(),
+    [refade, props.expanded, listRows, budget, props.rows, rowWindow.totalSize]
+  )
+  // The leaving rows keep their order until they are gone.
+  if (holding && !mounted) {
     setHeld(null)
+  }
+  const close = useLatestHandler((refocus: boolean) => {
     props.onExpandedChange(false)
     if (refocus) {
       pill.current?.focus()
     }
   })
   useWorkerDockOutsidePress(root, props.expanded, () => close(false))
-  useWorkerDockJumpLift(card, props.expanded)
-  const top = sorted[0]
-  const topRow = top ? props.rows.get(top.id) : undefined
-  // The pill names a worker the host has not sent yet; ask for the window around it.
+  useWorkerDockJumpLift({ root, chip: chipBox, stack, shown, open: mounted, placement })
   const loadWindow = useWorkerDockDetailReads(props.identities, props.loadWindow)
-  const missingTop = top && !topRow ? top.id : null
-  useEffect(() => {
-    if (missingTop) {
-      loadWindow(missingTop)
-    }
-  }, [missingTop, loadWindow])
-  // Ask for the details of the first row in view that has none. Not the first drawn row: a focused
-  // row stays drawn after End, and the card's order (needs-you first) is not the host's.
-  const loadVisibleWindow = useLatestHandler(() => {
-    const element = viewport.current
-    if (!element || !props.expanded) {
-      return
-    }
-    const top = element.scrollTop
-    const bottom = top + element.clientHeight
-    const missing = visibleItems.find(
-      (item) =>
-        item.end > top &&
-        item.start < bottom &&
-        items[item.index] &&
-        !props.rows.has(items[item.index].id)
-    )
-    if (missing) {
-      loadWindow(items[missing.index].id)
-    }
+  const { top, topRow } = useWorkerDockTop(props.identities, props.rows, loadWindow)
+  const { loadVisibleWindow, navIds } = useWorkerDockViewportReads({
+    viewport,
+    anchor,
+    expanded: props.expanded,
+    items,
+    listItems,
+    trailing: elsewhere.ids,
+    rows: props.rows,
+    drawn: visibleItems,
+    small,
+    virtual,
+    loadWindow
   })
-  const drawnKey = visibleItems.map((item) => item.index).join(',')
-  useEffect(loadVisibleWindow, [drawnKey, props.rows, props.expanded, loadVisibleWindow])
-  const preserveAnchor = useLatestHandler(() => {
-    if (!anchor.current || !viewport.current) {
-      return
-    }
-    const saved = anchor.current
-    const target = workerDockAnchorIndex(saved, items)
-    if (target < 0) {
-      return
-    }
-    const offset = small
-      ? viewport.current.querySelector<HTMLElement>(`[data-index="${target}"]`)?.offsetTop
-      : virtual.getOffsetForIndex(target, 'start')?.[0]
-    if (offset !== undefined) {
-      viewport.current.scrollTop = offset + saved.offset
-    }
-  })
-  const identityOrder = items.map((row) => row.id).join('|')
-  useLayoutEffect(preserveAnchor, [identityOrder, props.rows, preserveAnchor])
   const hold = () => setHeld((previous) => previous ?? sorted)
   const release = () => {
     if (!root.current?.contains(document.activeElement) && !root.current?.matches(':hover')) {
       setHeld(null)
     }
   }
+  const drawnActions = `${shown && props.expanded}:${Boolean(props.stopAll)}:${clearable >= 2}`
+  useWorkerDockFooterFocus(root, pill, shown, drawnActions)
   const { focusRow, rememberFocus, forgetFocus } = useWorkerDockCardFocus({
     items,
+    listItems,
+    trailing: elsewhere.ids,
     rows: props.rows,
     loadRow: loadWindow,
     small,
@@ -221,20 +189,43 @@ export function WorkerDockRoster(props: {
     pill,
     hold
   })
+  const hover = useWorkerDockHoverIntent({
+    root,
+    shown,
+    placement,
+    expanded: props.expanded,
+    onOpen: () => {
+      // A delayed open that outlived the dock's content has nothing to open.
+      if (!shown) {
+        return
+      }
+      // The pointer is on the dock as the list opens, so its order holds from the start.
+      setHeld(sorted)
+      props.onExpandedChange(true)
+    },
+    onClose: () => close(false),
+    onEnter: () => props.expanded && hold(),
+    onLeave: release
+  })
   if (!shown) {
     return null
   }
-  const chipLabel = workerDockChipLabel(t, {
-    summary: { total, failures, label },
-    rows: items.length,
+  const own = workerDockChip(t, {
+    summary,
+    rows: itemCounts,
     empty: top ? null : workerDockEmptyCopy(t, unlisted).title
   })
+  const chip = workerDockElsewhereChip(t, own, ownShown, elsewhere.running)
+  const named = chip.named
+  const bulk = clearable >= 2 || Boolean(props.stopAll)
   return (
     <div
       ref={root}
       data-native-chat-background-tasks="true"
       data-worker-dock-float=""
       className={WORKER_DOCK_FLOAT_CLASS}
+      onPointerEnter={hover.enter}
+      onPointerLeave={hover.leave}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && props.expanded) {
           event.preventDefault()
@@ -242,175 +233,189 @@ export function WorkerDockRoster(props: {
           close(true)
         }
       }}
-    >
-      {/* One box for the chip and the open panel, so the chip turns into the panel's header in
-          place and keeps focus. */}
-      <div
-        ref={card}
-        data-worker-dock-card={props.expanded ? '' : undefined}
-        className={cn(
-          'absolute bottom-0 left-0 flex flex-col [[data-native-chat-dock-fit~=dock]_&]:static',
-          props.expanded
-            ? cn(WORKER_DOCK_SURFACE_CLASS, 'right-0 gap-1 rounded-[10px] p-1 shadow-floating')
-            : 'pointer-events-none max-w-full self-start'
-        )}
-        onPointerEnter={props.expanded ? hold : undefined}
-        onPointerLeave={release}
-        onFocusCapture={(event) => {
-          // Only the open panel holds its order; the folded chip has none to keep still.
-          if (props.expanded) {
-            hold()
-          }
-          const row =
-            event.target instanceof Element
-              ? event.target.closest<HTMLElement>('[data-worker-dock-row]')
-              : null
-          if (row) {
-            const rowId = row.dataset.workerDockRow ?? null
-            setFocused(rowId)
-            if (rowId) {
-              rememberFocus(rowId, row.closest('[data-native-chat-root]'))
-            }
-            row.scrollIntoView({ block: 'nearest' })
-          }
-        }}
-        onBlurCapture={() =>
-          queueMicrotask(() => {
-            if (!root.current?.contains(document.activeElement)) {
-              forgetFocus()
-            }
-            setFocused(
-              document.activeElement?.closest<HTMLElement>('[data-worker-dock-row]')?.dataset
-                .workerDockRow ?? null
-            )
-            release()
-          })
+      onFocusCapture={(event) => {
+        // Only the open panel holds its order; the chip alone has none to keep still.
+        if (props.expanded) {
+          hold()
         }
-      >
-        <WorkerDockPill
-          pill={pill}
-          glyph={
-            top
-              ? workerDockGlyph({ ...top, retired: topRow?.retired })
-              : unlisted
-                ? 'running'
-                : 'queued'
+        const row =
+          event.target instanceof Element
+            ? event.target.closest<HTMLElement>('[data-worker-dock-row]')
+            : null
+        if (row) {
+          const rowId = row.dataset.workerDockRow ?? null
+          setFocused(rowId)
+          if (rowId) {
+            rememberFocus(rowId, row.closest('[data-native-chat-root]'))
           }
-          label={chipLabel}
-          latest={topRow ? workerDockRowTitle(topRow) : count}
-          total={total}
-          expanded={props.expanded}
-          listId={id}
-          action={<WorkerDockStopAll stopAll={props.stopAll} />}
-          onToggle={() => {
-            setHeld(null)
-            // The panel opens under a pointer already inside its box, so no pointerenter follows.
-            if (!props.expanded && root.current?.matches(':hover')) {
-              hold()
+          row.scrollIntoView({ block: 'nearest' })
+        }
+      }}
+      onBlurCapture={() =>
+        queueMicrotask(() => {
+          if (!root.current?.contains(document.activeElement)) {
+            forgetFocus()
+          }
+          setFocused(
+            document.activeElement?.closest<HTMLElement>('[data-worker-dock-row]')?.dataset
+              .workerDockRow ?? null
+          )
+          release()
+        })
+      }
+    >
+      {/* The panel stacks 8px above the chip, which never moves; both are one hover zone. The chip
+          comes first in the DOM, so Tab from it reaches the panel it discloses. */}
+      <div
+        ref={stack}
+        className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col-reverse items-center gap-2"
+      >
+        <div
+          ref={chipBox}
+          data-worker-dock-chip=""
+          className={cn(
+            WORKER_DOCK_SURFACE_CLASS,
+            // Above the panel, which a short pane may drop over it.
+            'relative z-30 flex max-w-full overflow-hidden rounded-xl shadow-sm'
+          )}
+        >
+          <WorkerDockPill
+            pill={pill}
+            glyph={
+              top
+                ? workerDockGlyph({ ...top, retired: topRow?.retired })
+                : (unlisted || !ownShown) && 'running'
             }
-            props.onExpandedChange(!props.expanded)
-          }}
-          onKeyDown={(event) => {
-            if (
-              props.expanded &&
-              items.length &&
-              (event.key === 'ArrowUp' || event.key === 'ArrowDown')
-            ) {
-              event.preventDefault()
-              focusRow(event.key === 'ArrowUp' ? items.length - 1 : 0)
-            }
-          }}
-        />
-        {props.expanded ? (
-          <>
-            <div
-              ref={viewport}
-              id={id}
-              role="region"
-              aria-label={t('components.native-chat.workerDock.workersRegion', 'Workers')}
-              className="scrollbar-sleek min-h-0 overflow-y-auto overscroll-contain"
-              style={{ maxHeight: budget, maskImage: fade }}
-              onScroll={(event) => {
-                anchor.current =
-                  workerDockScrollAnchorAt(
-                    event.currentTarget,
-                    small ? null : virtual.getVirtualItems(),
-                    items
-                  ) ?? anchor.current
-                hold()
-                loadVisibleWindow()
-                refade()
-              }}
-              onKeyDown={(event) => {
-                const row =
-                  event.target instanceof Element
-                    ? event.target.closest<HTMLElement>('[data-worker-dock-row]')
-                    : null
-                const index = items.findIndex((item) => item.id === row?.dataset.workerDockRow)
-                const next =
-                  index === -1 ? null : workerDockRowKeyTarget(event.key, index, items.length)
-                if (next === null) {
-                  return
-                }
-                event.preventDefault()
-                // The header sits above the first row, so moving up past it lands there.
-                if (event.key === 'ArrowUp' && index === 0) {
-                  pill.current?.focus()
-                } else {
-                  focusRow(Math.min(next, items.length - 1))
-                }
-              }}
-            >
-              <div style={{ height: small ? 'auto' : rowWindow.totalSize, position: 'relative' }}>
-                {visibleItems.map((item) => {
-                  const identity = items[item.index]
-                  const row = props.rows.get(identity.id)
-                  return (
-                    <div
-                      key={identity.id}
-                      data-index={item.index}
-                      ref={small ? undefined : rowWindow.measureRow}
-                      style={{
-                        position: small ? 'relative' : 'absolute',
-                        top: 0,
-                        left: 0,
-                        width: '100%',
-                        transform: small ? undefined : `translateY(${item.start}px)`
-                      }}
-                    >
-                      {/* One component either way, so focus on a loading row survives its details arriving. */}
-                      <WorkerDockRow
-                        id={identity.id}
-                        row={row}
-                        mixed={mixed}
-                        visible={props.visible}
-                        pending={row ? props.pending.has(row.id) : false}
-                        onOpen={onOpen}
-                        onAction={onAction}
-                      />
-                    </div>
-                  )
-                })}
+            label={chip.label}
+            spokenLabel={chip.spoken}
+            ariaLabel={ownShown ? undefined : chip.spoken}
+            commandsOnly={named.commands > 0 && named.workers === 0 && named.subagents === 0}
+            latest={topRow ? workerDockSpokenTitle(topRow.kind, workerDockRowTitle(topRow)) : count}
+            total={named.total}
+            expanded={props.expanded}
+            listId={id}
+            onToggle={(by) => {
+              if (!hover.press(by)) {
+                return
+              }
+              // Opening under a pointer already on the dock holds the order at once; closing keeps
+              // it until the rows are gone.
+              if (!props.expanded) {
+                setHeld(root.current?.matches(':hover') ? sorted : null)
+              }
+              props.onExpandedChange(!props.expanded)
+            }}
+            onEnterList={() => navIds.length > 0 && focusRow(0)}
+          />
+        </div>
+        {mounted ? (
+          <div
+            ref={card}
+            data-worker-dock-panel=""
+            data-worker-dock-card={props.expanded ? '' : undefined}
+            data-state={props.expanded ? 'open' : 'closed'}
+            // Leaving, the rows still draw but take no focus or presses.
+            inert={!props.expanded}
+            className={cn(
+              WORKER_DOCK_SURFACE_CLASS,
+              'relative z-20 flex w-full max-w-[36.25rem] origin-bottom flex-col rounded-xl shadow-floating',
+              // The popover recipe, compositor-only: fade with a small rise and scale.
+              'duration-150 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.985] data-[state=open]:slide-in-from-bottom-1 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.985] data-[state=closed]:slide-out-to-bottom-1 data-[state=closed]:fill-mode-forwards motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none',
+              // Bridges the gap to the chip, so crossing it never leaves the hover zone.
+              'after:absolute after:inset-x-0 after:top-full after:h-2.5',
+              !props.expanded && 'pointer-events-none'
+            )}
+          >
+            {bulk ? (
+              <div className="@container/dock-header flex justify-end border-b border-border px-1.5 py-1">
+                <WorkerDockHeadActions
+                  stopAll={props.stopAll}
+                  stopAllScope={workerDockStopAllScope(items, props.rows)}
+                  clearable={clearable}
+                  namesWorkers={workerDockClearNamesWorkers(items, isCommand)}
+                  clearing={clearing}
+                  onClearAll={() => {
+                    props.onClearAll()
+                    pill.current?.focus()
+                  }}
+                />
               </div>
+            ) : null}
+            <div className="flex flex-col p-1.5">
+              {/* Above the scrolling list, so row positions there are the list's own. */}
               {unlisted || unread ? (
-                <p className="flex h-[30px] items-center px-2 text-xs text-muted-foreground">
+                <p className="flex h-[30px] shrink-0 items-center px-2 text-xs text-muted-foreground">
                   {workerDockEmptyCopy(t, unlisted).note}
                 </p>
               ) : null}
+              <div
+                ref={viewport}
+                id={id}
+                role="region"
+                aria-label={workerDockRegionLabel(
+                  t,
+                  named.workers,
+                  named.subagents,
+                  named.commands
+                )}
+                className="scrollbar-sleek min-h-0 overflow-y-auto overscroll-contain"
+                style={{ maxHeight: budget, maskImage: fade }}
+                onScroll={(event) => {
+                  anchor.current =
+                    workerDockScrollAnchorAt(
+                      event.currentTarget,
+                      small ? null : virtual,
+                      listItems
+                    ) ?? anchor.current
+                  hold()
+                  loadVisibleWindow()
+                  refade()
+                }}
+                onKeyDown={(event) => {
+                  const next = workerDockListKeyTarget(event, navIds)
+                  if (next !== null) {
+                    event.preventDefault()
+                    if (next === 'chip') {
+                      pill.current?.focus()
+                    } else {
+                      focusRow(next)
+                    }
+                  }
+                }}
+              >
+                <div style={{ height: small ? 'auto' : rowWindow.totalSize, position: 'relative' }}>
+                  <WorkerDockGroupedRows
+                    items={items}
+                    drawn={visibleItems}
+                    agentRows={itemCounts.workers + itemCounts.subagents}
+                    agentGroupLabel={workerDockAgentGroupLabel(
+                      t,
+                      itemCounts.workers,
+                      itemCounts.subagents
+                    )}
+                    grouped={
+                      itemCounts.workers + itemCounts.subagents > 0 && itemCounts.commands > 0
+                    }
+                    small={small}
+                    measureRow={rowWindow.measureRow}
+                    rows={props.rows}
+                    mixed={mixed}
+                    visible={props.visible}
+                    pending={props.pending}
+                    onOpen={onOpen}
+                    onAction={onAction}
+                    elsewhere={elsewhere.order}
+                    divided={itemCounts.commands > 0}
+                    onOpenElsewhere={onOpenElsewhere}
+                  />
+                </div>
+              </div>
             </div>
-            <WorkerDockCardFooter
-              clearable={clearable}
-              clearing={clearing}
-              onClearAll={() => {
-                props.onClearAll()
-                pill.current?.focus()
-              }}
-            />
-          </>
+          </div>
         ) : null}
       </div>
       <span className="sr-only" role="status" aria-live="polite">
-        {count || chipLabel}
+        {[count, count ? chip.elsewhereSpoken : ''].filter(Boolean).join(', ') || chip.spoken}
       </span>
     </div>
   )

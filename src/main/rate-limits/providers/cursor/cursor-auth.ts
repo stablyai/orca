@@ -1,10 +1,9 @@
-import { existsSync, readFileSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
 import { z } from 'zod'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { readKeychainPassword } from '../../../macos-keychain/generic-password'
-import { unprotectWindowsDpapiCurrentUser } from '../../../windows-dpapi/current-user-unprotect'
-import { readCursorLinuxKeyringSecret, type CursorLinuxKeyringRead } from './cursor-linux-keyring'
+import { readCursorLinuxKeyringSecret } from './cursor-linux-keyring'
+import { decodeCursorIdeToken, readCursorWindowsDpapiSecret } from './cursor-windows-safe-storage'
 import {
   getCursorCliAuthPath,
   getCursorCliConfigPath,
@@ -14,10 +13,13 @@ import {
 import type { CursorDesktopProfile } from '../../../foreign-sqlite-readers/cursor-profile-result'
 import { readCursorDesktopProfile } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import {
+  clearRejectedCursorTokens,
   isCursorSessionTokenExpired,
+  isCursorTokenRejected,
   parseCursorSessionToken,
   type CursorSessionToken
 } from './cursor-session-token'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 
 // cursor-agent 2026.06+ stores tokens in Keychain instead of auth.json.
 const KEYCHAIN_SERVICE = 'cursor-access-token'
@@ -40,45 +42,44 @@ export type CursorAuthReadResult =
   | { status: 'error'; error: string }
   | { status: 'ok'; session: CursorAuthSession }
 
-function emptyIdentity(): CursorIdentity {
-  return { email: null, displayName: null, membershipType: null, subscriptionStatus: null }
+const EMPTY_IDENTITY: CursorIdentity = {
+  email: null,
+  displayName: null,
+  membershipType: null,
+  subscriptionStatus: null
 }
 
 function nonEmpty(value: unknown): string | null {
   return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null
 }
 
-const cliConfigSchema = z.object({
-  authInfo: z.object({ email: z.unknown(), displayName: z.unknown() }).partial().optional()
-})
+const cliConfigSchema = lazyZodSchema(() =>
+  z.object({
+    authInfo: z.object({ email: z.unknown(), displayName: z.unknown() }).partial().optional()
+  })
+)
 
 // Linux/Windows cursor-agent keep this shape in the OS secret store; auth.json keeps only `storedIn`.
-const cliAuthFileSchema = z.object({ accessToken: z.unknown(), storedIn: z.unknown() }).partial()
-
-// Windows cursor-agent's secret store: `auth.dpapi` next to auth.json, holding a current-user DPAPI blob.
-const dpapiFileSchema = z.object({
-  version: z.literal(1),
-  dpapi: z.string().regex(/^[A-Za-z0-9+/]+={0,2}$/)
-})
-const DPAPI_ERROR = 'Unable to decrypt the Cursor CLI login'
+const cliAuthFileSchema = lazyZodSchema(() =>
+  z.object({ accessToken: z.unknown(), storedIn: z.unknown() }).partial()
+)
 
 /** `cli-config.json` carries the signed-in identity for keychain-backed CLI sessions. */
-export function readCursorCliIdentity(configPath = getCursorCliConfigPath()): CursorIdentity {
-  if (!existsSync(configPath)) {
-    return emptyIdentity()
-  }
+export async function readCursorCliIdentity(
+  configPath = getCursorCliConfigPath()
+): Promise<CursorIdentity> {
   try {
-    const parsed = cliConfigSchema.safeParse(JSON.parse(readFileSync(configPath, 'utf8')))
+    const parsed = cliConfigSchema.safeParse(JSON.parse(await readFile(configPath, 'utf8')))
     if (!parsed.success) {
-      return emptyIdentity()
+      return { ...EMPTY_IDENTITY }
     }
     return {
-      ...emptyIdentity(),
+      ...EMPTY_IDENTITY,
       email: nonEmpty(parsed.data.authInfo?.email),
       displayName: nonEmpty(parsed.data.authInfo?.displayName)
     }
   } catch {
-    return emptyIdentity()
+    return { ...EMPTY_IDENTITY }
   }
 }
 
@@ -102,10 +103,12 @@ function parseCliCredentials(text: string): CliFileReadResult {
 
 // Providers may prompt on each search (KeePassXC unlock-before-search), so every outcome, failures included,
 // is reused until cursor-agent rewrites auth.json; concurrent reads for the same mtime share one secret-tool run.
+// Explicit user refreshes may retry a settled non-ok outcome so unlocking the keyring recovers without rewriting auth.json.
 let linuxKeyringRead: {
   authPath: string
   authMtimeMs: number
   result: Promise<TokenReadResult>
+  settledStatus?: TokenReadResult['status']
 } | null = null
 
 function tokenFromSecret(secret: string): TokenReadResult {
@@ -117,13 +120,10 @@ function tokenFromSecret(secret: string): TokenReadResult {
   }
 }
 
-function tokenFromKeyringRead(read: CursorLinuxKeyringRead): TokenReadResult {
-  return read.status === 'ok' ? tokenFromSecret(read.secret) : read
-}
-
 async function readLinuxKeyringToken(
   authPath: string,
-  cliFile: CliFileReadResult
+  cliFile: CliFileReadResult,
+  retryFailure: boolean
 ): Promise<TokenReadResult> {
   // Only cursor-agent's auth.json marker justifies reading the keyring.
   if (cliFile.status !== 'in-keyring') {
@@ -136,21 +136,31 @@ async function readLinuxKeyringToken(
   } catch {
     return { status: 'missing' }
   }
-  if (linuxKeyringRead?.authPath !== authPath || linuxKeyringRead.authMtimeMs !== authMtimeMs) {
-    linuxKeyringRead = {
+  const shouldRetrySettledFailure =
+    retryFailure &&
+    linuxKeyringRead?.settledStatus !== undefined &&
+    linuxKeyringRead.settledStatus !== 'ok'
+  if (
+    linuxKeyringRead?.authPath !== authPath ||
+    linuxKeyringRead.authMtimeMs !== authMtimeMs ||
+    shouldRetrySettledFailure
+  ) {
+    const entry: NonNullable<typeof linuxKeyringRead> = {
       authPath,
       authMtimeMs,
-      result: readCursorLinuxKeyringSecret().then(tokenFromKeyringRead)
+      result: readCursorLinuxKeyringSecret()
+        .then((read): TokenReadResult =>
+          read.status === 'ok' ? tokenFromSecret(read.secret) : read
+        )
+        .then((outcome) => {
+          entry.settledStatus = outcome.status
+          return outcome
+        })
     }
+    linuxKeyringRead = entry
   }
   return linuxKeyringRead.result
 }
-
-type WindowsDpapiRead = { blob: string; result: Promise<TokenReadResult> }
-
-// cursor-agent re-encrypts on every write, so the blob versions the token: one PowerShell run per login
-// change, shared by concurrent reads. A run that never finished is not cached, so the next poll retries.
-let windowsDpapiRead: WindowsDpapiRead | null = null
 
 async function readWindowsDpapiToken(
   authPath: string,
@@ -159,37 +169,8 @@ async function readWindowsDpapiToken(
   if (cliFile.status !== 'in-keyring') {
     return cliFile
   }
-  let blob: string
-  try {
-    const parsed = dpapiFileSchema.safeParse(
-      JSON.parse(await readFile(join(dirname(authPath), 'auth.dpapi'), 'utf8'))
-    )
-    if (!parsed.success) {
-      return { status: 'missing' }
-    }
-    blob = parsed.data.dpapi
-  } catch {
-    return { status: 'missing' }
-  }
-  if (windowsDpapiRead?.blob !== blob) {
-    const read: WindowsDpapiRead = {
-      blob,
-      result: unprotectWindowsDpapiCurrentUser(blob).then(
-        (plaintext): TokenReadResult =>
-          plaintext
-            ? tokenFromSecret(plaintext.toString('utf8'))
-            : { status: 'error', error: DPAPI_ERROR },
-        (): TokenReadResult => {
-          if (windowsDpapiRead === read) {
-            windowsDpapiRead = null
-          }
-          return { status: 'error', error: DPAPI_ERROR }
-        }
-      )
-    }
-    windowsDpapiRead = read
-  }
-  return windowsDpapiRead.result
+  const secret = await readCursorWindowsDpapiSecret(authPath)
+  return secret.status === 'ok' ? tokenFromSecret(secret.secret) : secret
 }
 
 async function readKeychainToken(): Promise<TokenReadResult> {
@@ -205,13 +186,13 @@ async function readKeychainToken(): Promise<TokenReadResult> {
   }
 }
 
-function readCliFileToken(authPath: string): CliFileReadResult {
-  if (!existsSync(authPath)) {
-    return { status: 'missing' }
-  }
+async function readCliFileToken(authPath: string): Promise<CliFileReadResult> {
   try {
-    return parseCliCredentials(readFileSync(authPath, 'utf8'))
+    return parseCliCredentials(await readFile(authPath, 'utf8'))
   } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return { status: 'missing' }
+    }
     // Filesystem errors include paths; keep usernames out of account state.
     return {
       status: 'error',
@@ -245,6 +226,10 @@ export type CursorAuthReadOptions = {
   cliAuthPath?: string
   cliConfigPath?: string
   desktopStateDbPath?: string
+  /** Bypass a settled non-ok Linux keyring cache entry (e.g. on an explicit user refresh after unlocking). */
+  retryLinuxKeyringError?: boolean
+  /** Skip tokens already rejected by Cursor (HTTP 401) so lower-priority IDE/CLI sessions can serve as fallback. */
+  excludeTokens?: ReadonlySet<string>
 }
 
 /** Prefer live CLI sessions (OS secret store, then legacy auth.json), then IDE sessions; never refresh or write credentials. */
@@ -254,48 +239,61 @@ export async function readCursorAuthSession(
   const cliAuthPath = options.cliAuthPath ?? getCursorCliAuthPath()
   const cliConfigPath = options.cliConfigPath ?? getCursorCliConfigPath()
   const desktopDbPath = options.desktopStateDbPath ?? getCursorDesktopStateDbPath()
+  if (options.retryLinuxKeyringError === true) {
+    clearRejectedCursorTokens()
+  }
   const errors: string[] = []
-  // A live lower-priority session outranks an expired CLI token.
+  // A live lower-priority session outranks an expired or previously 401-rejected CLI token.
   let expired: CursorAuthSession | null = null
+  let rejected: CursorAuthSession | null = null
   const takeLive = (session: CursorAuthSession | null): CursorAuthSession | null => {
-    if (!session) {
+    if (!session || options.excludeTokens?.has(session.token.raw)) {
       return null
     }
     if (isCursorSessionTokenExpired(session.token)) {
       expired ??= session
       return null
     }
+    if (isCursorTokenRejected(session.token.raw)) {
+      rejected ??= session
+      return null
+    }
     return session
   }
 
-  let cliFile: CliFileReadResult | undefined
-  const readCliFile = (): CliFileReadResult => (cliFile ??= readCliFileToken(cliAuthPath))
+  let cliFilePromise: Promise<CliFileReadResult> | undefined
+  const readCliFile = (): Promise<CliFileReadResult> =>
+    (cliFilePromise ??= readCliFileToken(cliAuthPath))
   const keychainRead =
     process.platform === 'linux'
-      ? await readLinuxKeyringToken(cliAuthPath, readCliFile())
+      ? await readLinuxKeyringToken(
+          cliAuthPath,
+          await readCliFile(),
+          options.retryLinuxKeyringError === true
+        )
       : await readKeychainToken()
   if (keychainRead.status === 'error') {
     errors.push(keychainRead.error)
   }
   if (keychainRead.status === 'ok') {
     const session = takeLive(
-      sessionFrom(keychainRead.token, 'keychain', readCursorCliIdentity(cliConfigPath))
+      sessionFrom(keychainRead.token, 'keychain', await readCursorCliIdentity(cliConfigPath))
     )
     if (session) {
       return { status: 'ok', session }
     }
   }
 
+  const cliFileResult = await readCliFile()
   const cliRead =
     process.platform === 'win32'
-      ? await readWindowsDpapiToken(cliAuthPath, readCliFile())
-      : readCliFile()
+      ? await readWindowsDpapiToken(cliAuthPath, cliFileResult)
+      : cliFileResult
   if (cliRead.status === 'error') {
     errors.push(cliRead.error)
-  }
-  if (cliRead.status === 'ok') {
+  } else if (cliRead.status === 'ok') {
     const session = takeLive(
-      sessionFrom(cliRead.token, 'cli', readCursorCliIdentity(cliConfigPath))
+      sessionFrom(cliRead.token, 'cli', await readCursorCliIdentity(cliConfigPath))
     )
     if (session) {
       return { status: 'ok', session }
@@ -305,17 +303,29 @@ export async function readCursorAuthSession(
   // Busy IDE databases are transient; reporting their lock would leave unrelated IDE users with a permanent alert.
   const desktopRead = await readCursorDesktopProfile(desktopDbPath)
   if (desktopRead.status === 'ok' && desktopRead.profile.accessToken) {
-    const session = takeLive(
-      sessionFrom(desktopRead.profile.accessToken, 'desktop', desktopIdentity(desktopRead.profile))
+    const stored = desktopRead.profile.accessToken
+    // A failed key read may hide a live IDE sign-in, so it outranks expired-login guidance.
+    const ideToken = await decodeCursorIdeToken(
+      stored,
+      desktopDbPath,
+      options.retryLinuxKeyringError === true
     )
+    if (ideToken.status === 'error') {
+      return { status: 'error', error: ideToken.error }
+    }
+    const session =
+      ideToken.status === 'ok'
+        ? takeLive(sessionFrom(ideToken.token, 'desktop', desktopIdentity(desktopRead.profile)))
+        : null
     if (session) {
       return { status: 'ok', session }
     }
   }
 
-  // With no live token, return the expired session so the fetcher can offer login guidance.
-  if (expired) {
-    return { status: 'ok', session: expired }
+  // With no live token, return a previously rejected or expired session so the fetcher can offer login guidance.
+  const stale = rejected ?? expired
+  if (stale) {
+    return { status: 'ok', session: stale }
   }
 
   const firstError = errors[0]

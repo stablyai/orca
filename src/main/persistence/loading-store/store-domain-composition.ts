@@ -17,6 +17,7 @@ import { SessionSnapshotOperations } from './workspace-sessions/session-snapshot
 import { MetadataLineageOperations } from './workspace-lineage/metadata-lineage-operations'
 import { CrossStoreLineagePersistence } from './workspace-lineage/cross-store-lineage-persistence'
 import { FolderParentLineagePersistence } from './workspace-lineage/folder-parent-lineage-persistence'
+import { WorktreeIdentityAdoption } from './workspace-lineage/worktree-identity-adoption'
 import { ProjectCollectionOperations } from './project-catalog/project-collection-operations'
 import { AutomationPersistence } from './automation-state/automation-persistence'
 import { MobileTabSelectionPersistence } from './profile-preferences/mobile-tab-selection-persistence'
@@ -50,6 +51,7 @@ export type StoreDomainOperations = WriteSchedulingOperations &
   MetadataLineageOperations &
   CrossStoreLineagePersistence &
   FolderParentLineagePersistence &
+  WorktreeIdentityAdoption &
   ProfilePreferences &
   SessionHostPartitionOperations &
   SessionSnapshotOperations &
@@ -79,6 +81,7 @@ export type StoreDomains = {
   metadata: MetadataLineageOperations
   crossStoreLineage: CrossStoreLineagePersistence
   folderParentLineage: FolderParentLineagePersistence
+  worktreeIdentityAdoption: WorktreeIdentityAdoption
   projects: ProjectCollectionOperations
   collections: CollectionOperations
   automations: AutomationPersistence
@@ -114,6 +117,7 @@ export const STORE_DOMAIN_OPERATION_CLASSES = [
   MetadataLineageOperations,
   CrossStoreLineagePersistence,
   FolderParentLineagePersistence,
+  WorktreeIdentityAdoption,
   ProfilePreferences,
   SessionHostPartitionOperations,
   SessionSnapshotOperations,
@@ -191,6 +195,7 @@ export function createStoreDomains(runtime: StoreRuntimeState): StoreDomains {
     metadata,
     crossStoreLineage: new CrossStoreLineagePersistence(runtime, scheduling),
     folderParentLineage: new FolderParentLineagePersistence(runtime, scheduling),
+    worktreeIdentityAdoption: new WorktreeIdentityAdoption(runtime, metadata),
     projects,
     collections,
     automations,

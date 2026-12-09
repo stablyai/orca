@@ -15,8 +15,13 @@ type Reading = {
   canonicalByToolUse: Map<string, string>
   attemptByAgent: Map<string, number>
   parents: Map<string, Map<string | undefined, AgentJournalProducerLinkage>>
+  latestParent: Map<string, string | undefined>
   backgrounds: Map<string, ClaudeBackgroundTaskIndex>
   subagents: Set<string>
+  /** Subagents told to outlive their turn; the rest ran in the foreground. */
+  backgroundSubagents: Set<string>
+  /** Task/tool id -> launching turn item id (or root origin turn item id). */
+  launchOriginByKey: Map<string, string>
 }
 
 /** The saved facts a Claude acquisition reads in one observation, before translating. */
@@ -36,6 +41,8 @@ export type ClaudeJournalSnapshot = {
     }
   ][]
   subagents: string[]
+  backgroundSubagents?: string[]
+  launchOriginByKey?: [key: string, originTurnItemId: string][]
   threadGoal: JournalThreadGoalSource
 }
 
@@ -83,6 +90,7 @@ export function readClaudeJournalSnapshot(journal: ClaudeLinkageJournal): Claude
       }
     ]),
     subagents: [...reading.subagents],
+    backgroundSubagents: [...reading.backgroundSubagents],
     threadGoal: journal.threadGoalSource()
   }
 }
@@ -101,15 +109,39 @@ export class ClaudeJournaledSubagents {
   attempt = (agentId: string): number => this.read()?.attemptByAgent.get(agentId) ?? 0
 
   parent = (taskId: string, run?: string): string | undefined =>
-    (run === undefined
-      ? [...(this.read()?.parents.get(taskId)?.values() ?? [])].at(-1)
-      : this.read()?.parents.get(taskId)?.get(run)
-    )?.parentAgentId
+    run === undefined
+      ? this.read()?.latestParent.get(taskId)
+      : this.read()?.parents.get(taskId)?.get(run)?.parentAgentId
 
   background = (taskId: string, run?: string): ClaudeBackgroundTaskDescriptor | undefined =>
     selectClaudeBackgroundTask(this.read()?.backgrounds.get(taskId), run)
 
   isSubagent = (taskId: string): boolean => this.read()?.subagents.has(taskId) === true
+  private launches: { reading: Reading; byAgent: Map<string, string> } | null = null
+
+  /** The latest call that launched it (a resumed subagent has several), from a reverse index
+   *  built once per snapshot. */
+  launchOf = (taskId: string): string | undefined => {
+    const reading = this.read()
+    if (!reading) {
+      return undefined
+    }
+    if (this.launches?.reading !== reading) {
+      const byAgent = new Map<string, string>()
+      for (const [toolUseId, agentId] of reading.canonicalByToolUse) {
+        byAgent.set(agentId, toolUseId)
+      }
+      this.launches = { reading, byAgent }
+    }
+    return this.launches.byAgent.get(taskId)
+  }
+  isBackgroundSubagent = (taskId: string): boolean =>
+    this.read()?.backgroundSubagents.has(taskId) === true
+
+  launchOrigin = (taskId?: string, toolUseId?: string): string | undefined => {
+    const map = this.read()?.launchOriginByKey
+    return (toolUseId ? map?.get(toolUseId) : undefined) ?? (taskId ? map?.get(taskId) : undefined)
+  }
 
   /** Dereference the acquisition's current snapshot; a replacement swaps it whole. */
   private read(): Reading | null {
@@ -120,6 +152,9 @@ export class ClaudeJournaledSubagents {
         canonicalByToolUse: new Map(snapshot.canonicalByToolUse),
         attemptByAgent: new Map(snapshot.attemptByAgent),
         parents: new Map(snapshot.parents.map(([id, runs]) => [id, new Map(runs)])),
+        latestParent: new Map(
+          snapshot.parents.map(([id, runs]) => [id, runs.at(-1)?.[1].parentAgentId])
+        ),
         backgrounds: new Map(
           snapshot.backgrounds.map(([id, index]) => [
             id,
@@ -129,7 +164,9 @@ export class ClaudeJournaledSubagents {
             }
           ])
         ),
-        subagents: new Set(snapshot.subagents)
+        subagents: new Set(snapshot.subagents),
+        backgroundSubagents: new Set(snapshot.backgroundSubagents ?? []),
+        launchOriginByKey: new Map(snapshot.launchOriginByKey ?? [])
       }
     }
     return this.reading
@@ -141,8 +178,11 @@ function read(journal: Pick<ClaudeLinkageJournal, 'visitItemsWithLinkage'>): Rea
     canonicalByToolUse: new Map(),
     attemptByAgent: new Map(),
     parents: new Map(),
+    latestParent: new Map(),
     backgrounds: new Map(),
-    subagents: new Set()
+    subagents: new Set(),
+    backgroundSubagents: new Set(),
+    launchOriginByKey: new Map()
   }
   journal.visitItemsWithLinkage((itemId, _sequence, body, linkage) => {
     if (linkage.agentId !== undefined && linkage.producerKind === 'agent') {
@@ -150,6 +190,7 @@ function read(journal: Pick<ClaudeLinkageJournal, 'visitItemsWithLinkage'>): Rea
       parents.delete(linkage.providerParentRef)
       parents.set(linkage.providerParentRef, linkage)
       reading.parents.set(linkage.agentId, parents)
+      reading.latestParent.set(linkage.agentId, linkage.parentAgentId)
     }
     if (body.kind === 'message') {
       for (const block of body.blocks.filter(isBackgroundTaskBlock)) {
@@ -162,6 +203,21 @@ function read(journal: Pick<ClaudeLinkageJournal, 'visitItemsWithLinkage'>): Rea
     if (body.kind === 'message' && linkage.agentId === undefined) {
       for (const entry of body.blocks.flatMap(namedSubagents)) {
         reading.subagents.add(entry.id)
+      }
+      for (const block of body.blocks) {
+        if (block.type === 'subagent' && block.background === true) {
+          reading.backgroundSubagents.add(block.id)
+        }
+        // The saved roster row names its launching call, so a reattach maps a subagent that saved
+        // no row of its own yet; the subagent's own rows, where saved, name it too.
+        if (
+          block.type === 'subagent' &&
+          block.run &&
+          block.run !== block.id &&
+          !reading.canonicalByToolUse.has(block.run)
+        ) {
+          reading.canonicalByToolUse.set(block.run, block.id)
+        }
       }
     }
   })

@@ -21,7 +21,6 @@ import { migratePortugueseUiLanguageOnLoad } from '../../../../shared/i18n/portu
 import { migrateAgentYoloDefaults } from '../../applying-settings/terminal-settings-migrations'
 import { hasTypedAgentPermission } from '../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
 import { migrateAgentPermissionChoice } from '../../../../shared/agent-launch/permissions/tui-agent-permission-lift'
-import { normalizeCollections } from '../../../../shared/collections'
 import {
   normalizeLoadedOnboardingState,
   normalizeNotificationSettings,
@@ -66,7 +65,6 @@ export type PreparedLoadedProfileSettings = {
   normalizedSourceControlGroupOrder: GlobalSettings['sourceControlGroupOrder']
   normalizedOnboarding: PersistedState['onboarding']
   normalizedProjectGroups: ProjectGroup[]
-  normalizedCollections: ReturnType<typeof normalizeCollections>
 }
 
 export function prepareLoadedProfileSettings(
@@ -95,6 +93,10 @@ export function prepareLoadedProfileSettings(
   )
   const migratedPluginSystemEnabled = normalizePluginSystemEnabledDefaultOn(parsed.settings)
   if (parsed.settings?.pluginSystemDefaultedOn !== true) {
+    markNeedsSave()
+  }
+  // normalizeLoadedGlobalSettings applies the WSL hosts default-on rollout; persist its guard.
+  if (parsed.settings?.experimentalWslHostsDefaultedOn !== true) {
     markNeedsSave()
   }
   // normalizeLoadedGlobalSettings applies the usage-limit continue flip; this saves its stamp.
@@ -301,7 +303,6 @@ export function prepareLoadedProfileSettings(
     normalizedNotifications,
     normalizedSourceControlGroupOrder,
     normalizedOnboarding,
-    normalizedProjectGroups,
-    normalizedCollections: normalizeCollections(parsed.collections)
+    normalizedProjectGroups
   }
 }

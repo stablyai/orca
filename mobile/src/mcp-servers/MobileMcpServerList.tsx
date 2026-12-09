@@ -3,15 +3,20 @@
 import { useRef, useState } from 'react'
 import { Pressable, type HostInstance } from 'react-native'
 import { ArrowDownToLine, Copy, MoreHorizontal, Plus } from 'lucide-react-native'
-import type { BotToolProblem } from '../../../src/shared/bot-tools'
+import {
+  botToolProblemOwnWords,
+  botToolProblemText,
+  type BotToolProblem
+} from '../../../src/shared/bot-tools'
+import { botToolSignInUnreadable } from '../../../src/shared/bot-tool-sign-in'
+import { mcpMoveRemovesFrom } from '../../../src/shared/mcp-servers/mcp-servers'
 import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
-import { MobileStateButton } from '../components/feedback/MobileStateView'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
-import { getUiIntlLocale } from '../i18n/ui-intl-locale'
-import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { intlLocaleFor } from '../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { SettingsSection } from '../settings/settings-screen-frame'
-import { colors, pressedStyle } from '../theme/mobile-theme'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { pressedStyle } from '../theme/mobile-theme'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { PhoneDiscoveredMcpServer, PhoneMcpServer } from './mcp-server-operations'
 import { McpServerMark, McpStatusDot } from './mcp-server-row-parts'
 import {
@@ -28,16 +33,15 @@ export function MobileMcpServerList(props: {
   discovered: readonly PhoneDiscoveredMcpServer[] | null
   problems: Readonly<Record<string, BotToolProblem>>
   agents: readonly string[] | null
-  workspaceNames: ReadonlyMap<string, string>
+  workspaceNames: ReadonlyMap<string, string> | null
   online: boolean
   onOpen: (server: PhoneMcpServer) => void
-  onSignIn: (server: PhoneMcpServer) => void
   onAdd: () => void
   onMove: (entry: PhoneDiscoveredMcpServer) => void
   onCopy: (entry: PhoneDiscoveredMcpServer) => void
 }) {
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const colors = useMobileColors()
   const yours = props.servers.filter((server) => !server.plugin)
   const fromPlugins = props.servers.filter((server) => server.plugin)
   const row = (server: PhoneMcpServer) => (
@@ -49,7 +53,6 @@ export function MobileMcpServerList(props: {
       workspaceNames={props.workspaceNames}
       online={props.online}
       onOpen={() => props.onOpen(server)}
-      onSignIn={() => props.onSignIn(server)}
     />
   )
   return (
@@ -100,28 +103,45 @@ function McpServerRow(props: {
   server: PhoneMcpServer
   problem: BotToolProblem | undefined
   agents: readonly string[] | null
-  workspaceNames: ReadonlyMap<string, string>
+  workspaceNames: ReadonlyMap<string, string> | null
   online: boolean
   onOpen: () => void
-  onSignIn: () => void
 }) {
+  const colors = useMobileColors()
   const t = useMobileTranslation()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { server, problem } = props
-  const needsSignIn = server.signIn !== undefined && server.signIn.state !== 'signed-in'
+  const orcaNeedsSignIn = server.signIn !== undefined && server.signIn.state !== 'signed-in'
+  const problemNeedsSignIn = !server.signIn && problem?.kind === 'sign-in'
+  const needsSignIn = orcaNeedsSignIn || problemNeedsSignIn
+  const canOrcaSignIn = orcaNeedsSignIn && server.transport === 'http'
   const failed = !needsSignIn && problem?.kind === 'failed'
-  const where = isAllMcpWorkspaces(server.workspaces)
+  const where = isAllMcpWorkspaces(server.workspaces, props.workspaceNames)
     ? null
-    : mcpWorkspacesValue(server.workspaces, props.workspaceNames, t)
+    : mcpWorkspacesValue(server.workspaces, props.workspaceNames, t, intlLocale)
   const line =
     server.plugin?.name ?? [mcpServerAddress(server, false), where].filter(Boolean).join(' · ')
+  const problemText = botToolProblemText(problem, t)
+  // Orca's own sentence wraps in full; host text keeps one line.
+  const ownWords = failed && botToolProblemOwnWords(problem) && problemText !== undefined
+  const failureText =
+    problemText?.trim() ||
+    (server.transport === 'command'
+      ? t('mcpServers.commandFailed', 'Command not found')
+      : t('mcpServers.cantReach', 'Can’t reach {{host}}', {
+          host: mcpServerAddress(server, false)
+        }))
   return (
     <ListRow
+      emphasis="content"
       title={mcpServerTitle(server)}
       subtitle={
         needsSignIn
-          ? t('mcpServers.needsSignIn', 'Needs sign-in')
+          ? botToolSignInUnreadable(server.signIn)
+            ? t('mcpServers.signInAgain', 'Sign in again')
+            : t('mcpServers.needsSignIn', 'Needs sign-in')
           : failed
-            ? t('mcpServers.wontStart', 'Won’t start')
+            ? failureText
             : line
       }
       subtitleIcon={
@@ -132,22 +152,20 @@ function McpServerRow(props: {
         ) : undefined
       }
       subtitleColor={failed ? colors.statusRed : undefined}
-      subtitleLines={1}
+      subtitleLines={ownWords ? 0 : 1}
       leading={<McpServerMark server={server} />}
+      leadingAlign={ownWords ? 'firstLine' : 'center'}
+      // Sign in reads as the row's value; the row opens the server's page, which leads with Sign in.
+      // Orca's own sentence takes the row's full width, so it has no value beside it.
       value={
-        needsSignIn ? undefined : (mcpAgentsValue(server.agentsOff, props.agents, t) ?? undefined)
+        ownWords
+          ? undefined
+          : canOrcaSignIn
+            ? t('mcpServers.signIn', 'Sign in')
+            : (mcpAgentsValue(server.agentsOff, props.agents, t) ?? undefined)
       }
-      accessory={
-        needsSignIn ? (
-          <MobileStateButton
-            inRow
-            label={t('mcpServers.signIn', 'Sign in')}
-            disabled={!props.online}
-            onPress={props.onSignIn}
-          />
-        ) : undefined
-      }
-      navigates={!needsSignIn}
+      valueColor={canOrcaSignIn && props.online ? colors.accentBlue : undefined}
+      navigates
       onPress={props.onOpen}
     />
   )
@@ -159,7 +177,9 @@ function DiscoveredRow(props: {
   onMove: () => void
   onCopy: () => void
 }) {
+  const colors = useMobileColors()
   const t = useMobileTranslation()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
   const anchor = useRef<HostInstance>(null)
   const [open, setOpen] = useState(false)
   const { entry } = props
@@ -167,13 +187,14 @@ function DiscoveredRow(props: {
   const only =
     entry.projectNames.length > 0
       ? t('mcpServers.projectsOnly', '{{projects}} only', {
-          projects: new Intl.ListFormat(getUiIntlLocale(), { type: 'unit', style: 'short' }).format(
+          projects: new Intl.ListFormat(intlLocale, { type: 'unit', style: 'short' }).format(
             entry.projectNames
           )
         })
       : null
   return (
     <ListRow
+      emphasis="content"
       title={entry.name}
       subtitle={[agents, only].filter(Boolean).join(' · ')}
       subtitleLines={1}
@@ -200,13 +221,18 @@ function DiscoveredRow(props: {
               onClose={() => setOpen(false)}
               groups={[
                 [
-                  {
-                    id: 'move',
-                    label: t('mcpServers.moveToOrca', 'Move to Orca'),
-                    icon: ArrowDownToLine,
-                    closeBeforePress: true,
-                    onPress: props.onMove
-                  },
+                  // Orca's list reaches none of its agents: Move would take nothing out.
+                  ...(mcpMoveRemovesFrom(entry).length > 0
+                    ? [
+                        {
+                          id: 'move',
+                          label: t('mcpServers.moveToOrca', 'Move to Orca'),
+                          icon: ArrowDownToLine,
+                          closeBeforePress: true,
+                          onPress: props.onMove
+                        }
+                      ]
+                    : []),
                   {
                     id: 'copy',
                     label: t('mcpServers.copyToOrca', 'Copy to Orca'),

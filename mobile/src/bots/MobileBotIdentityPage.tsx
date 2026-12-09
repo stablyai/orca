@@ -29,16 +29,17 @@ import {
 } from '../components/controls/MobileSegmentedControl'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { triggerSelection } from '../platform/haptics/haptics'
 import { ImageLibraryPermissionError } from '../platform/media-picking/media-picker-contract'
 import { useMediaPicker } from '../platform/media-picking/media-picker'
 import { SettingsNote } from '../settings/settings-screen-frame'
-import { colors, radii, spacing } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { radii, spacing } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { BotAvatarPhotoError, botAvatarPngFromPhoto } from './bot-avatar-photo'
 import type { SheetBot } from './bot-sheet-operations'
 import type { MobileBotAvatarSource } from './host-bot-row-facts'
-import { MobileBotAvatar } from './MobileBotAvatar'
+import { BOT_HERO_FACE, MobileBotAvatar } from './MobileBotAvatar'
 
 type IdentityUpdates = Pick<
   BotUpdateParams['updates'],
@@ -64,7 +65,8 @@ export function MobileBotIdentityPage(props: {
   onUpload: (png: string) => Promise<boolean>
   showToast: (message: string) => void
 }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const picker = useMediaPicker()
   const { bot } = props
@@ -211,7 +213,7 @@ export function MobileBotIdentityPage(props: {
       />
       {props.banner}
       <View style={styles.hero}>
-        <MobileBotAvatar avatar={preview} size={88} />
+        <MobileBotAvatar avatar={preview} size={BOT_HERO_FACE} />
       </View>
       <TextField
         value={name}
@@ -288,7 +290,6 @@ export function MobileBotIdentityPage(props: {
         <ListRow
           leading={<ImageUp size={18} color={colors.textSecondary} />}
           title={t('bots.picture.choosePhoto', 'Choose from Photos')}
-          navigates
           busy={busy}
           disabled={locked}
           onPress={() => void choosePhoto()}
@@ -311,13 +312,19 @@ function Tile(props: {
   avatar: MobileBotAvatarSource
   size: number
 }) {
+  const styles = useThemedStyles(stylesSheet)
   return (
     <Pressable
       accessibilityRole="radio"
       accessibilityState={{ checked: props.checked, disabled: props.disabled }}
       accessibilityLabel={props.label}
       disabled={props.disabled}
-      onPress={props.onPress}
+      onPress={() => {
+        if (!props.checked) {
+          triggerSelection()
+        }
+        props.onPress()
+      }}
       style={[styles.tile, props.checked && styles.tileOn]}
     >
       <MobileBotAvatar avatar={props.avatar} size={props.size - 6} />
@@ -325,7 +332,7 @@ function Tile(props: {
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   hero: { alignItems: 'center', paddingTop: spacing.sm, paddingBottom: spacing.lg },
   tabs: { marginTop: spacing.lg, marginBottom: spacing.sm },
   grid: { flexDirection: 'row', flexWrap: 'wrap', alignContent: 'flex-start' },

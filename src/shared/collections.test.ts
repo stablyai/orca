@@ -63,16 +63,22 @@ describe('assignCollectionMembership', () => {
 })
 
 describe('clampExclusiveCollectionMembership', () => {
+  const clamp = (collectionIds: string[], isMainWorktree: boolean): string[] | undefined => {
+    const meta = { collectionIds }
+    clampExclusiveCollectionMembership(meta, isMainWorktree)
+    return meta.collectionIds
+  }
+
   it('keeps only the most recent membership for feature worktrees', () => {
-    expect(clampExclusiveCollectionMembership(['c1', 'c2', 'c3'], false)).toEqual(['c3'])
+    expect(clamp(['c1', 'c2', 'c3'], false)).toEqual(['c3'])
   })
 
   it('preserves multi-membership for main worktrees', () => {
-    expect(clampExclusiveCollectionMembership(['c1', 'c2'], true)).toEqual(['c1', 'c2'])
+    expect(clamp(['c1', 'c2'], true)).toEqual(['c1', 'c2'])
   })
 
   it('passes empty and single memberships through untouched (blanking contract)', () => {
-    expect(clampExclusiveCollectionMembership([], false)).toEqual([])
-    expect(clampExclusiveCollectionMembership(['c1'], false)).toEqual(['c1'])
+    expect(clamp([], false)).toEqual([])
+    expect(clamp(['c1'], false)).toEqual(['c1'])
   })
 })

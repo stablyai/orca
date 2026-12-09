@@ -18,6 +18,7 @@ import {
   type TerminalWorkerApprovalHold,
   type TerminalWorkerApprovalHoldsDeps
 } from './terminal-worker-approval-hold'
+import { redactApprovalSummaryFields } from './worker-approval'
 
 /** Where Claude records this prompt's call: a helper's only in its own transcript. */
 export function promptTranscriptPath(event: AgentHookEventPayload): string | null | undefined {
@@ -38,18 +39,25 @@ export function orcaMayHoldHelper(
   )
 }
 
-export function promptSummary(event: AgentHookEventPayload): WorkerApprovalPayload['summary'] {
+export function readClaudePromptSummary(event: AgentHookEventPayload): {
+  summary: WorkerApprovalPayload['summary']
+  wrapped: boolean
+} {
   const { toolName, toolInput } = event.payload
   const helper =
     event.toolAgentId === undefined
       ? ''
       : ` · from the worker's ${event.toolAgentType ? `${event.toolAgentType} ` : ''}helper`
-  return {
+  return redactApprovalSummaryFields({
     title: `Allow ${toolName ?? 'this tool call'}?${helper}`,
     ...(toolName ? { tool: toolName } : {}),
     detail: toolInput ?? null,
     reason: null
-  }
+  })
+}
+
+export function promptSummary(event: AgentHookEventPayload): WorkerApprovalPayload['summary'] {
+  return readClaudePromptSummary(event).summary
 }
 
 /** The helper prompt's own card; true once it is in the coordinator's mail. */

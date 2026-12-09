@@ -1,3 +1,4 @@
+import { runWithFinally } from '@/lib/run-with-finally'
 import { useClaudeSwitcherState } from './use-claude-switcher-state'
 import type { ClaudeSwitcherMenuProps } from './ClaudeSwitcherMenu'
 import type { ChatAccountAction } from './ProviderAccountChatButton'
@@ -38,12 +39,8 @@ import {
 } from './status-bar-claude-accounts'
 import { handleRunningClaudeSessionsAfterSwitch } from '@/lib/provider-accounts/claude-account-switch-sessions'
 import { AccountRuntimeToggle } from '../composition/StatusBarAccountControls'
-import { InlineUsageSignInAction, InlineUsageSkeleton } from '../usage/InlineProviderUsage'
-import {
-  AccountUsageGauge,
-  AccountUsageNotChecked,
-  isClaudeAccountNotChecked
-} from './AccountUsageGauge'
+import { InlineUsageSignInAction } from '../usage/InlineProviderUsage'
+import { isClaudeAccountNotChecked, renderClaudeRowUsage } from './AccountUsageGauge'
 import { AccountSwitchSection, AccountSwitchSignedOutHeading } from './AccountSwitchList'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
@@ -55,6 +52,7 @@ import {
   useClaudeAccountSignIn,
   useOpenClaudeAccountSettings
 } from './claude-account-card-sign-in'
+import { useClaudeResetSlots } from './claude-reset-slots'
 
 const EMPTY_CLAUDE_ACCOUNTS = emptyClaudeAccountsState()
 
@@ -63,6 +61,7 @@ export function ClaudeSwitcherForOwner({
   iconOnly,
   asSubmenu = false,
   triggerContent,
+  renderTriggerContent,
   chatAction,
   ownerUsage,
   owner
@@ -121,22 +120,22 @@ export function ClaudeSwitcherForOwner({
     roster,
     activeRuntimeEnvironmentId
   )
+  const nativeChatPreview = chatAction !== undefined
 
   const handleOpenChange = useCallback(
     (nextOpen: boolean): void => {
       setOpen(nextOpen)
-      if (!nextOpen) {
-        return
+      if (nextOpen) {
+        if (!hasActiveRuntimeEnvironment) {
+          void fetchInactiveClaudeAccountUsage(nativeChatPreview)
+        }
+        // Why reload: the login each account folder holds changes without a settings change.
+        void loadAccounts().catch((error) => {
+          console.error('Failed to load Claude accounts for status bar:', error)
+        })
       }
-      if (!hasActiveRuntimeEnvironment) {
-        void fetchInactiveClaudeAccountUsage()
-      }
-      // Why reload: the login each account folder holds changes without a settings change.
-      void loadAccounts().catch((error) => {
-        console.error('Failed to load Claude accounts for status bar:', error)
-      })
     },
-    [fetchInactiveClaudeAccountUsage, hasActiveRuntimeEnvironment, loadAccounts]
+    [fetchInactiveClaudeAccountUsage, hasActiveRuntimeEnvironment, loadAccounts, nativeChatPreview]
   )
 
   const handleSelectAccount = async (
@@ -148,50 +147,55 @@ export function ClaudeSwitcherForOwner({
     }
     const previousActiveAccountId = getClaudeStatusActiveId(accountState, target)
     setIsSwitching(true)
-    try {
-      if (chatAction && !(await chatAction.canSwitch())) {
-        toast.error(
-          t(
-            'components.native-chat.usageLimitActions.accountUnavailable',
-            'This chat cannot move to another account. Hand it off to another agent instead.'
+    await runWithFinally(
+      async () => {
+        try {
+          if (chatAction && !(await chatAction.canSwitch())) {
+            toast.error(
+              t(
+                'components.native-chat.usageLimitActions.accountUnavailable',
+                'This chat cannot move to another account. Hand it off to another agent instead.'
+              )
+            )
+            return
+          }
+          const { runningSessions, ...next } = await selectClaudeProviderAccount(runtimeTarget, {
+            accountId,
+            runtime: target.runtime,
+            wslDistro: target.wslDistro
+          })
+          recordFeatureInteraction('claude-account-switching')
+          if (mountedRef.current) {
+            setAccounts(next)
+          }
+          // Why: remote selections live on the server; local GlobalSettings are untouched, so refetching is pure churn.
+          if (!hasActiveRuntimeEnvironment) {
+            await fetchSettings()
+          }
+          const nextActiveAccountId = getClaudeStatusActiveId(next, target)
+          if (runningSessions || (!chatAction && previousActiveAccountId !== nextActiveAccountId)) {
+            void handleRunningClaudeSessionsAfterSwitch({
+              owner: runtimeTarget,
+              target,
+              before: { state: accountState, accountId: previousActiveAccountId ?? null },
+              after: { state: next, accountId: nextActiveAccountId ?? null },
+              ...(runningSessions ? { hostMove: runningSessions } : {})
+            })
+          }
+        } catch (error) {
+          console.error('Failed to switch Claude account from status bar:', error)
+          toast.error(
+            t('auto.components.settings.AccountsPane.2743cdc0af', 'Claude account update failed.'),
+            { description: getClaudeAccountErrorDescription(error) }
           )
-        )
-        return
+        }
+      },
+      () => {
+        if (mountedRef.current) {
+          setIsSwitching(false)
+        }
       }
-      const { runningSessions, ...next } = await selectClaudeProviderAccount(runtimeTarget, {
-        accountId,
-        runtime: target.runtime,
-        wslDistro: target.wslDistro
-      })
-      recordFeatureInteraction('claude-account-switching')
-      if (mountedRef.current) {
-        setAccounts(next)
-      }
-      // Why: remote selections live on the server; local GlobalSettings are untouched, so refetching is pure churn.
-      if (!hasActiveRuntimeEnvironment) {
-        await fetchSettings()
-      }
-      const nextActiveAccountId = getClaudeStatusActiveId(next, target)
-      if (runningSessions || (!chatAction && previousActiveAccountId !== nextActiveAccountId)) {
-        void handleRunningClaudeSessionsAfterSwitch({
-          owner: runtimeTarget,
-          target,
-          before: { state: accountState, accountId: previousActiveAccountId ?? null },
-          after: { state: next, accountId: nextActiveAccountId ?? null },
-          ...(runningSessions ? { hostMove: runningSessions } : {})
-        })
-      }
-    } catch (error) {
-      console.error('Failed to switch Claude account from status bar:', error)
-      toast.error(
-        t('auto.components.settings.AccountsPane.2743cdc0af', 'Claude account update failed.'),
-        { description: getClaudeAccountErrorDescription(error) }
-      )
-    } finally {
-      if (mountedRef.current) {
-        setIsSwitching(false)
-      }
-    }
+    )
   }
 
   const handleSelectRuntime = async (group: ClaudeStatusSwitchGroup): Promise<void> => {
@@ -231,6 +235,20 @@ export function ClaudeSwitcherForOwner({
     : (switchGroups.find((group) => group.key === selectedRuntimeKey) ?? switchGroups[0])
   const activeTarget = selectedGroup?.targets.find((target) => target.active)
   const panelShowsActiveAccount = !chatAction || !hasActiveRuntimeEnvironment
+  const resetSlots = useClaudeResetSlots({
+    claude,
+    hostEnvironmentId: activeRuntimeEnvironmentId,
+    hostSnapshot: hasActiveRuntimeEnvironment ? ownerUsage.accounts : null,
+    hostLabel: providerAccountHostLabel,
+    menuOpen: open,
+    asSubmenu,
+    disabled: Boolean(chatAction),
+    isWsl: wslHostDistro !== null || selectedGroup?.runtimeTarget.runtime === 'wsl',
+    needsSignIn: Boolean(activeTarget?.needsSignIn),
+    activeAccountLabel: rosterKnown ? activeTarget?.label : undefined,
+    resolveHostAccountLabel: (id) =>
+      selectedGroup?.targets.find((target) => target.id === id)?.label
+  })
 
   const accountControl = providerChatAccountControl(
     'claude',
@@ -239,6 +257,9 @@ export function ClaudeSwitcherForOwner({
     signedInClaudeAccountCount(roster),
     isSwitching
   )
+  if (chatAction && ownerUsage.remoteUnreachable) {
+    return null
+  }
   if (accountControl?.add) {
     return runtimeTarget.kind === 'local' ? accountControl.button : null
   }
@@ -262,34 +283,6 @@ export function ClaudeSwitcherForOwner({
   )
   // Why: `claude` and the rows come from the same owner snapshot, so its active row is the reading's account.
   const liveActiveUsage = chatAction ? null : claude
-  const rowUsage = (
-    target: (typeof rows)[number]['target'],
-    inactiveUsage: (typeof rows)[number]['inactiveUsage']
-  ): React.ReactNode => {
-    if (target.active && !target.needsSignIn && liveActiveUsage) {
-      return (
-        <AccountUsageGauge
-          limits={liveActiveUsage}
-          isFetching={liveActiveUsage.status === 'fetching'}
-        />
-      )
-    }
-    if (inactiveUsage?.isFetching && !inactiveUsage.rateLimits) {
-      return <InlineUsageSkeleton />
-    }
-    if (inactiveUsage?.rateLimits) {
-      return (
-        <AccountUsageGauge
-          limits={inactiveUsage.rateLimits}
-          isFetching={inactiveUsage.isFetching}
-        />
-      )
-    }
-    // Why local only: an older host publishes no per-account readings, so "not checked" could be false.
-    return claudeInactiveUsageId(target) && !hasActiveRuntimeEnvironment ? (
-      <AccountUsageNotChecked />
-    ) : null
-  }
   const renderRow = ({
     target,
     inactiveUsage,
@@ -337,7 +330,9 @@ export function ClaudeSwitcherForOwner({
         ) : undefined
       }
     >
-      {target.needsSignIn && !target.usableAccountId ? null : rowUsage(target, inactiveUsage)}
+      {target.needsSignIn && !target.usableAccountId
+        ? null
+        : renderClaudeRowUsage(target, inactiveUsage, liveActiveUsage, hasActiveRuntimeEnvironment)}
     </AccountSwitchRowItem>
   )
 
@@ -346,7 +341,11 @@ export function ClaudeSwitcherForOwner({
       provider={claude}
       iconOnly={iconOnly}
       asSubmenu={asSubmenu}
-      triggerContent={triggerContent}
+      triggerContent={
+        renderTriggerContent ? renderTriggerContent(resetSlots.rowAction) : triggerContent
+      }
+      dialog={resetSlots.dialog}
+      panelFooter={resetSlots.panelFooter}
       trigger={accountControl?.button}
       ariaLabel={t(
         'auto.components.status.bar.StatusBar.3dd7ddfae1',

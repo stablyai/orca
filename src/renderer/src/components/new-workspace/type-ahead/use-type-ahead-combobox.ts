@@ -2,7 +2,10 @@ import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { useWheelScrollable } from './use-wheel-scrollable'
 
 /** Track selection by row key and query so late host lists cannot retarget a keypress; clear queries on close to restore the committed display. */
-export function useTypeAheadCombobox(deriveRowKeys: (query: string) => readonly string[]): {
+export function useTypeAheadCombobox(
+  deriveRowKeys: (query: string) => readonly string[],
+  options?: { nonDefaultKeys?: ReadonlySet<string> }
+): {
   query: string
   setQuery: (value: string) => void
   open: boolean
@@ -25,15 +28,22 @@ export function useTypeAheadCombobox(deriveRowKeys: (query: string) => readonly 
   const [open, setOpen] = useState(false)
   const [armed, setArmed] = useState<{ key: string; query: string } | null>(null)
   const rowKeys = deriveRowKeys(query)
+  const nonDefaultKeys = options?.nonDefaultKeys
   const inputRef = useRef<HTMLInputElement>(null)
   // Radix Dialog’s react-remove-scroll cancels portaled wheel events; scroll this pane explicitly.
   const { ref: listRef, setNode: setListNode } = useWheelScrollable<HTMLDivElement>()
   const listId = React.useId()
 
-  // A stale arm (aimed at an earlier query) falls back to the first row.
+  // A stale arm (aimed at an earlier query) falls back to the first default-armable row.
   const armedKey = armed !== null && armed.query === query ? armed.key : null
-  const armedIndex = Math.max(armedKey === null ? -1 : rowKeys.indexOf(armedKey), 0)
-  const resolvedKey = rowKeys[armedIndex] ?? null
+  const explicitIndex = armedKey === null ? -1 : rowKeys.indexOf(armedKey)
+  const defaultIndex = nonDefaultKeys
+    ? rowKeys.findIndex((key) => !nonDefaultKeys.has(key))
+    : rowKeys.length > 0
+      ? 0
+      : -1
+  const armedIndex = explicitIndex >= 0 ? explicitIndex : defaultIndex
+  const resolvedKey = armedIndex >= 0 ? (rowKeys[armedIndex] ?? null) : null
 
   React.useEffect(() => {
     if (open) {
@@ -45,7 +55,16 @@ export function useTypeAheadCombobox(deriveRowKeys: (query: string) => readonly 
 
   const moveArm = useCallback(
     (step: number): void => {
-      const next = rowKeys[Math.min(Math.max(armedIndex + step, 0), rowKeys.length - 1)]
+      if (rowKeys.length === 0) {
+        return
+      }
+      const nextIndex =
+        armedIndex < 0
+          ? step > 0
+            ? 0
+            : rowKeys.length - 1
+          : Math.min(Math.max(armedIndex + step, 0), rowKeys.length - 1)
+      const next = rowKeys[nextIndex]
       if (next !== undefined) {
         setArmed({ key: next, query })
       }
@@ -56,6 +75,7 @@ export function useTypeAheadCombobox(deriveRowKeys: (query: string) => readonly 
   const close = useCallback((): void => {
     setOpen(false)
     setQuery('')
+    setArmed(null)
   }, [])
 
   const handleOpenChange = useCallback(

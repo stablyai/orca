@@ -1,9 +1,25 @@
-import { requireRunningStructuredWorker } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import {
+  requireRunningStructuredWorker,
+  resolveStructuredWorkerIdentity,
+  structuredSessionCloseSettled
+} from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import type { WorkerTerminalReleaseRuntime } from '../../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
+import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type { WorkerTerminalResourceRow } from '../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import { stopStructuredWorker } from '../../structured-workers/orchestration-structured-worker-lifecycle'
-import type { StructuredWorkerIdentity } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
+import {
+  structuredWorkerProcessIncarnation,
+  type StructuredWorkerIdentity
+} from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
+import { structuredWorkerSessionForgotten } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-session-forgotten'
+import {
+  canReleaseWorkerWithoutOwnedTerminal,
+  structuredWorkerEffectSessionId
+} from '../../../../../orchestration/terminal-authority/release/terminal-less-worker-release'
+import { isStructuredWorkerHandle } from '../../../../../../../shared/orchestration/workers/structured-worker-handle'
+import { getStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { closeStructuredAgentSessionChild } from '../../../../../agent-session/lifecycle/structured-agent-session-close'
 import {
   archiveSummary,
   receiptForUnchangedRelease,
@@ -13,6 +29,7 @@ import type { WorkerReleaseReceipt } from './worker-release-completion'
 import { releaseUnknownRecovery } from './worker-release-unknown-recovery'
 import { sleepChatWorkerForRelease } from './chat-worker-release-sleep'
 import { releaseStructuredWorkerSession } from '../../structured-workers/orchestration-structured-worker-session'
+import { closeWorkerBoundTerminals } from './worker-bound-terminal-close'
 import type { StructuredAgentSessionCloseWork } from '../../../../../../native-chat/agent-session-wire/termination/structured-agent-session-close-work'
 
 /** Use host settlement to prove structured close; unproven closes remain release_unknown. Retry with a fresh request id because replay returns the old receipt. */
@@ -115,5 +132,79 @@ function settleStructuredRelease(args: {
     state: 'released',
     processAction: 'closed_agent_terminal',
     archive: archiveSummary(settled)
+  }
+}
+
+/** Confirms or closes a failed pre-handover chat worker's structured session before releasing it. */
+export async function releaseFailedPreHandoverStructuredWorker(args: {
+  runtime: OrcaRuntimeService
+  db: OrchestrationDb
+  dispatchId: string
+}): Promise<WorkerReleaseReceipt | null> {
+  const { runtime, db, dispatchId } = args
+  const dispatch = db.getDispatchContextById(dispatchId)
+  const worker = db.getWorkerDispatch(dispatchId)
+  if (
+    !dispatch ||
+    !worker ||
+    worker.stage === 'released' ||
+    !isStructuredWorkerHandle(worker.agent_terminal_handle) ||
+    !canReleaseWorkerWithoutOwnedTerminal(dispatch, worker, { structuredSessionClosed: true })
+  ) {
+    return null
+  }
+  const sessionId =
+    structuredWorkerEffectSessionId(worker.effects, worker.agent_terminal_handle) ??
+    resolveStructuredWorkerIdentity(worker.agent_terminal_handle, db)?.sessionId ??
+    null
+  if (!sessionId) {
+    return null
+  }
+  const retainUnproven = (lastError: string): WorkerReleaseReceipt => ({
+    dispatchId,
+    state: 'retained',
+    reason: 'identity_unproven',
+    processAction: 'none',
+    archive: null,
+    lastError
+  })
+  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  if (!getStructuredAgentSessionHost()) {
+    return retainUnproven(
+      'The structured agent-session host is not installed; no session was closed.'
+    )
+  }
+  const alreadyClosed =
+    structuredSessionCloseSettled(sessionId) ||
+    (await structuredWorkerSessionForgotten(structuredWorkerProcessIncarnation(sessionId)))
+  if (!alreadyClosed) {
+    const outcome = await closeStructuredAgentSessionChild(sessionId, { runtime })
+    const closed = outcome.stopped || (outcome.whenStartEnds ? await outcome.whenStartEnds : false)
+    if (!closed) {
+      return retainUnproven(outcome.reason ?? 'The structured worker session could not be closed.')
+    }
+  }
+  releaseStructuredWorkerSession(sessionId, runtime)
+  const requested = db.requestWorkerTerminalRelease(dispatchId, { structuredSessionClosed: true })
+  if (requested.disposition === 'released' || requested.disposition === 'already_released') {
+    if (!requested.resource) {
+      await closeWorkerBoundTerminals(runtime, db, dispatchId)
+    }
+    if (requested.disposition === 'released') {
+      runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
+    }
+    return {
+      dispatchId,
+      state: requested.disposition,
+      processAction: 'none',
+      archive: archiveSummary(requested.resource)
+    }
+  }
+  return {
+    dispatchId,
+    state: 'retained',
+    reason: requested.disposition === 'retained' ? requested.reason : 'identity_unproven',
+    processAction: 'none',
+    archive: archiveSummary(requested.resource)
   }
 }

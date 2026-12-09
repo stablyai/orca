@@ -1,33 +1,59 @@
 // Shared workspaces mirror multiple runtimes; each frame can retire only its own rows (#31983).
 
+import { maybeSharedBotHost } from '../../hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { AppState } from '@/store/types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { getBrowserPageRemoteOwnerEnvironmentId } from '../../browser/ownership/remote-browser-tab-ownership'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  isSharedFolderWorkspaceId,
+  shareIdOfSharedHostEnvironment
+} from '../../../../../shared/workspace/identity/shared-folder-workspace-id'
+import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { getRemoteRuntimePtyEnvironmentId } from '../../hosted-terminals/identity/remote-runtime-pty-owner'
 import type { WebSessionTabsSyncState } from '../state'
 import { environmentIdsMirroringLocalTab } from './tracking-mappings'
 
 // Without a catalog, conservatively treat every runtime named by a row as live.
-export type MirrorRowOwnershipState = WebSessionTabsSyncState &
-  Partial<
-    Pick<
-      AppState,
-      'removedRuntimeEnvironmentIds' | 'runtimeEnvironments' | 'runtimeEnvironmentCatalogSettled'
-    >
+export type RuntimeEnvironmentCatalogState = Partial<
+  Pick<
+    AppState,
+    'removedRuntimeEnvironmentIds' | 'runtimeEnvironments' | 'runtimeEnvironmentCatalogSettled'
   >
+>
+export type MirrorRowOwnershipState = WebSessionTabsSyncState & RuntimeEnvironmentCatalogState
 
 /** A runtime that can still publish: not removed, and listed once the catalog has settled. */
-function isLiveEnvironment(state: MirrorRowOwnershipState, environmentId: string): boolean {
+export function isLiveEnvironment(
+  state: RuntimeEnvironmentCatalogState,
+  environmentId: string
+): boolean {
   if (state.removedRuntimeEnvironmentIds?.has(environmentId)) {
     return false
+  }
+  // A shared agent's host is on no paired-server list, yet live while the share lasts; until the
+  // shares are known, any host may be one.
+  if (maybeSharedBotHost(environmentId)) {
+    return true
   }
   if (state.runtimeEnvironmentCatalogSettled !== true || !state.runtimeEnvironments) {
     return true
   }
   return state.runtimeEnvironments.some((environment) => environment.id === environmentId)
+}
+
+/** Shared hosts publish under `folder:shared~<shareId>~<raw>` and never co-own raw `folder:<raw>` rows. */
+function canEnvironmentOwnWorkspace(
+  environmentId: string,
+  worktreeId: string | undefined
+): boolean {
+  if (!worktreeId || !shareIdOfSharedHostEnvironment(environmentId)) {
+    return true
+  }
+  const scope = parseWorkspaceKey(worktreeId)
+  return scope?.type !== 'folder' || isSharedFolderWorkspaceId(scope.folderWorkspaceId)
 }
 
 // Pane bindings determine ownership; before the first handle, use the last publishing frames.
@@ -43,13 +69,17 @@ export function isMirroredTerminalOfAnotherEnvironment(
     ...Object.values(state.terminalLayoutsByTabId[tab.id]?.ptyIdsByLeafId ?? {})
   ]) {
     const owner = ptyId ? getRemoteRuntimePtyEnvironmentId(ptyId) : null
-    if (owner && isLiveEnvironment(state, owner)) {
+    if (
+      owner &&
+      canEnvironmentOwnWorkspace(owner, tab.worktreeId) &&
+      isLiveEnvironment(state, owner)
+    ) {
       owners.add(owner)
     }
   }
   if (owners.size === 0) {
     for (const owner of environmentIdsMirroringLocalTab(tab.worktreeId, tab.id)) {
-      if (isLiveEnvironment(state, owner)) {
+      if (canEnvironmentOwnWorkspace(owner, tab.worktreeId) && isLiveEnvironment(state, owner)) {
         owners.add(owner)
       }
     }
@@ -60,7 +90,7 @@ export function isMirroredTerminalOfAnotherEnvironment(
 /** A chat names its host; this machine's or another live paired runtime's chat is theirs to retire. */
 export function isAgentSessionTabOfAnotherHost(
   state: MirrorRowOwnershipState,
-  tab: Pick<Tab, 'executionHostId'>,
+  tab: Pick<Tab, 'executionHostId'> & { worktreeId?: string },
   publisherExecutionHostId: string
 ): boolean {
   if (!tab.executionHostId || tab.executionHostId === publisherExecutionHostId) {
@@ -70,16 +100,50 @@ export function isAgentSessionTabOfAnotherHost(
   const host = parseExecutionHostId(tab.executionHostId)
   return (
     host?.kind === 'local' ||
-    (host?.kind === 'runtime' && isLiveEnvironment(state, host.environmentId))
+    (host?.kind === 'runtime' &&
+      canEnvironmentOwnWorkspace(host.environmentId, tab.worktreeId) &&
+      isLiveEnvironment(state, host.environmentId))
   )
 }
 
 /** This desktop's own page or a live other runtime's; a removed runtime's page is free to reclaim (#38136). */
 export function isBrowserPageOfAnotherHost(
   state: MirrorRowOwnershipState,
-  page: Pick<BrowserPage, 'id' | 'browserRuntimeEnvironmentId'>,
-  environmentId: string
+  page: Pick<BrowserPage, 'id' | 'browserRuntimeEnvironmentId'> & { worktreeId?: string },
+  environmentId: string,
+  worktreeId?: string
 ): boolean {
   const owner = getBrowserPageRemoteOwnerEnvironmentId(state, page)
-  return owner === null || (owner !== environmentId && isLiveEnvironment(state, owner))
+  return (
+    owner === null ||
+    (owner !== environmentId &&
+      canEnvironmentOwnWorkspace(owner, worktreeId ?? page.worktreeId) &&
+      isLiveEnvironment(state, owner))
+  )
+}
+
+/** A row naming our own or a live peer's page is an echo from a server we serve, not its tab (#38136). */
+export function createAnotherHostBrowserTabMatcher(
+  state: MirrorRowOwnershipState,
+  worktreeId: string,
+  environmentId: string
+): (tab: { browserPageId: string; browserWorkspaceId: string }) => boolean {
+  const pageById = new Map<string, BrowserPage>()
+  const otherHostWorkspaceIds = new Set<string>()
+  for (const workspace of state.browserTabsByWorktree[worktreeId] ?? []) {
+    for (const candidate of state.browserPagesByWorkspace[workspace.id] ?? []) {
+      if (!pageById.has(candidate.id)) {
+        pageById.set(candidate.id, candidate)
+      }
+      if (isBrowserPageOfAnotherHost(state, candidate, environmentId, worktreeId)) {
+        otherHostWorkspaceIds.add(workspace.id)
+      }
+    }
+  }
+  return (tab) => {
+    const page = pageById.get(tab.browserPageId)
+    return page
+      ? isBrowserPageOfAnotherHost(state, page, environmentId, worktreeId)
+      : otherHostWorkspaceIds.has(tab.browserWorkspaceId)
+  }
 }

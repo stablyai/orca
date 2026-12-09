@@ -10,8 +10,7 @@ import type {
 import * as hostVisibility from '../../../../src/shared/workspace-view/workspace-host-visibility'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { WorktreeCardProperty } from '../../../../src/shared/ui-chrome/ui-chrome-types'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
-import { hostScreenStyles as styles } from '../host-screen-styles'
+import { hostScreenStylesSheet } from '../host-screen-styles'
 import { withoutPhoneHiddenProperties } from './phone-card-property-choices'
 import type { HostScreenController } from '../use-host-screen-controller'
 import {
@@ -28,6 +27,7 @@ import { CheckRow, ChoiceRows, SwitchRow } from './workspace-option-rows'
 import { choiceLabel, summarizeChecklist } from './workspace-option-values'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useThemedStyles } from '../../theme/themed-styles'
 
 export type WorkspaceOptionHost = { id: ExecutionHostId; label: string }
 
@@ -76,8 +76,8 @@ function hostsValue({ controller, hosts }: WorkspaceOptionProps, t: Translate): 
 }
 
 function HostsPage({ controller, hosts }: WorkspaceOptionProps) {
+  const styles = useThemedStyles(hostScreenStylesSheet)
   const t = useMobileTranslation()
-  useMobileColorScheme()
   const { settings, state } = controller
   const visible = state.view.filters.visibleHostIds
   const checked = new Set(
@@ -125,8 +125,8 @@ function projectsValue({ controller }: WorkspaceOptionProps, t: Translate): stri
 }
 
 function ProjectsPage({ controller }: WorkspaceOptionProps) {
+  const styles = useThemedStyles(hostScreenStylesSheet)
   const t = useMobileTranslation()
-  useMobileColorScheme()
   const { settings, state } = controller
   const [query, setQuery] = useState('')
   const needle = query.trim().toLowerCase()
@@ -196,7 +196,7 @@ function CardPropertyRows(props: {
   controller: HostScreenController
   choices: readonly WorkspaceViewChoice<WorktreeCardProperty>[]
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(hostScreenStylesSheet)
   const { settings, state } = props.controller
   return (
     <ListGroup style={styles.optionGroup}>
@@ -239,6 +239,7 @@ function propertiesPage(
     kind: 'page',
     value: options.value,
     Page: function PropertiesPage({ controller }) {
+      const styles = useThemedStyles(hostScreenStylesSheet)
       const t = useMobileTranslation()
       return (
         <>
@@ -279,14 +280,15 @@ function filterSwitch(
     framed: true,
     Row: function FilterSwitch({ controller, label }: WorkspaceOptionProps) {
       const value = controller.state.view.filters[key]
-      // The exemption's absence means on (#8873), so only an explicit false reads as off.
-      const on = isExemption ? value !== false : value === true
+      // The exemption's absence means on (#8873), so only an explicit false reads as off. The hide
+      // filters read as what they show: on unless that kind is hidden.
+      const on = isExemption ? value !== false : value !== true
       return (
         <SwitchRow
           label={label}
           value={on}
           indent={isExemption}
-          onChange={(next) => controller.settings.setFilter(key, next)}
+          onChange={(next) => controller.settings.setFilter(key, isExemption ? next : !next)}
         />
       )
     }
@@ -296,23 +298,11 @@ function filterSwitch(
 export const WORKSPACE_OPTION_CONTROLS: Record<WorkspaceViewOptionKey, WorkspaceOptionControl> = {
   hosts: { kind: 'page', value: hostsValue, Page: HostsPage },
   projects: { kind: 'page', value: projectsValue, Page: ProjectsPage },
-  groupBy: {
-    kind: 'inline',
-    framed: false,
-    Row: function GroupByRow({ controller }) {
-      const t = useMobileTranslation()
-      return (
-        <MobileSegmentedControl
-          segments={groupByChoices(t).map(({ id, label }) => ({ value: id, label }))}
-          selected={controller.state.view.groupBy}
-          onSelect={controller.settings.handleGroupChange}
-          fill
-          onSheet
-          style={styles.optionSegmented}
-        />
-      )
-    }
-  },
+  groupBy: choicePage(
+    groupByChoices,
+    (controller) => controller.state.view.groupBy,
+    (controller) => controller.settings.handleGroupChange
+  ),
   sortBy: choicePage(
     sortByChoices,
     (controller) => controller.state.view.sortBy,

@@ -5,6 +5,7 @@
 // mascot id, unless the cloud already took a drawing: that one stays, since the id shows older art.
 import { createHash } from 'node:crypto'
 import { parseBotAvatar } from '../../shared/bot-avatar'
+import { botSlackIconLegacyLook } from '../../shared/bots/bot-slack-icon'
 import { type BotLookupIndex, createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import type { Bot } from '../../shared/bot-types'
 import type { ConnectorBotAvatarRequest } from '../../shared/connector-bot-slack-contract'
@@ -20,7 +21,14 @@ import type { ConnectorCloud } from './connector-cloud'
 
 type SyncedBot = Pick<
   Bot,
-  'id' | 'folderWorkspaceId' | 'avatar' | 'avatarColor' | 'avatarOutfit' | 'slack' | 'github'
+  | 'id'
+  | 'folderWorkspaceId'
+  | 'avatar'
+  | 'avatarColor'
+  | 'avatarOutfit'
+  | 'slack'
+  | 'github'
+  | 'discordServers'
 >
 
 // A failed send tries again after this, unless a bot write retries it first.
@@ -121,7 +129,7 @@ export class BotAvatarSync {
       return
     }
     const bot = this.lookup.byId(botId)
-    if (bot && (bot.slack || bot.github) && bot.avatar) {
+    if (bot && (bot.slack || bot.github || bot.discordServers?.length) && bot.avatar) {
       this.queued.set(bot.id, bot)
       this.pump()
     }
@@ -145,10 +153,11 @@ export class BotAvatarSync {
       present.add(bot.id)
       // A bot that no longer needs its drawn icon (unlinked, or another kind of picture) lets its bytes go;
       // only a bot write changes that, so the retry timer's passes skip it.
-      if (!fromTimer && (!(bot.slack || bot.github) || !bot.avatar || !lookOf(bot))) {
+      const linked = Boolean(bot.slack || bot.github || bot.discordServers?.length)
+      if (!fromTimer && (!linked || !bot.avatar || !lookOf(bot))) {
         this.prepared.delete(bot.id)
       }
-      if (!(bot.slack || bot.github) || !bot.avatar || (fromTimer && this.owed.has(bot.id))) {
+      if (!linked || !bot.avatar || (fromTimer && this.owed.has(bot.id))) {
         this.queued.delete(bot.id)
         continue
       }
@@ -356,7 +365,7 @@ export class BotAvatarSync {
     }
     const read = await this.deps.bots.slackIcons.read(bot.id)
     const icon =
-      read?.look === look
+      read && (read.look === look || read.look === botSlackIconLegacyLook(look))
         ? {
             version: createHash('sha256').update(read.png).digest('hex').slice(0, 16),
             png: read.png.toString('base64')

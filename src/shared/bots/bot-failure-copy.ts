@@ -55,7 +55,7 @@ export const BOT_FAILURE_COPY = {
   toolNameTakenByAgent:
     'Your {{agent}} already has a tool named {{name}}, which this bot gets too. Pick another name with --name.',
   toolNameTakenByCodexStdio:
-    "Your Codex already has a local tool named {{name}}, so this bot's {{name}} can't run. Rename this bot's tool.",
+    "Codex already has a tool named {{name}}. Rename this bot's {{name}} tool.",
   toolNotUpdated: 'The tool was not updated.',
   toolSignInAddressIncomplete: 'Paste the whole address the sign-in page ended on.',
   toolSignInAddressWrong:
@@ -112,7 +112,13 @@ export const BOT_FAILURE_COPY = {
   groupImageNotStored: 'Only pasted or attached images can go in a group message.',
   groupAttachmentsUnavailable:
     "This computer can't take attachments right now. Try sending again in a moment.",
-  groupAttachFailed: "Couldn't attach the files. Try sending again in a moment."
+  groupAttachFailed: "Couldn't attach the files. Try sending again in a moment.",
+  itemsReadOnly:
+    'This Orca is older than the one that last changed your items. Update Orca to edit them.',
+  composioKeyCantCreateSessions:
+    'This Composio key can’t create sessions. It needs {{permission}}.',
+  composioKeyNeedsPermission: 'This Composio key is missing a permission. It needs {{permission}}.',
+  composioKeyMissingPermission: 'This Composio key is missing a permission Orca needs.'
 } as const
 
 export type BotFailureCode = keyof typeof BOT_FAILURE_COPY

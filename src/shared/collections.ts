@@ -89,11 +89,10 @@ export function assignCollectionMembership(
 /** Data-layer guard: a feature worktree keeps only its last membership, main worktrees keep many;
  *  [] passes through so "remove from every collection" still blanks. */
 export function clampExclusiveCollectionMembership(
-  ids: readonly string[],
+  meta: { collectionIds?: string[] },
   isMainWorktree: boolean
-): string[] {
-  if (isMainWorktree || ids.length <= 1) {
-    return [...ids]
+): void {
+  if (!isMainWorktree && meta.collectionIds && meta.collectionIds.length > 1) {
+    meta.collectionIds = meta.collectionIds.slice(-1)
   }
-  return [ids.at(-1)!]
 }

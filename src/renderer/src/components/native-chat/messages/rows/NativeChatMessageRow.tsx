@@ -1,5 +1,6 @@
 import { memo, useRef } from 'react'
 import type { AgentSessionAccountKind } from '../../../../../../shared/agent-session/failures/agent-session-availability'
+import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { NativeChatRewindSurface } from '../actions/use-native-chat-rewind-host'
 import type { NativeChatForkRowAction } from '../actions/use-native-chat-fork'
 import { NativeChatUserMessageRow } from './NativeChatUserMessageRow'
@@ -29,7 +30,11 @@ import { nativeChatMessageRowBlocks } from './native-chat-message-row-words'
 import { ProviderFrameRow } from '../diagnostics/NativeChatProviderDetails'
 import type { NativeChatDiffReveal } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import { useNativeChatWorkRun } from '../../tools/runs/use-native-chat-work-run'
+import {
+  NativeChatWorkRunStreamedContext,
+  useNativeChatWorkRun,
+  useNativeChatWorkRunStreamed
+} from '../../tools/runs/use-native-chat-work-run'
 import { useNativeChatRowNavigation } from '../actions/use-native-chat-row-navigation'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -41,16 +46,22 @@ import {
 export type NativeChatDeliveryNotice =
   | {
       sending: true
+      /** Cross-agent send target while the session's current agent has not switched yet. */
+      targetAgent?: AgentType
       text?: never
       onDismiss?: never
       onEdit?: never
+      onRetry?: never
       onSend?: never
+      onSendAgain?: never
+      waiting?: never
       detail?: never
       failureKind?: never
       signIn?: never
     }
   | {
-      sending?: never
+      sending?: true
+      targetAgent?: AgentType
       text: string
       detail?: string
       failureKind?: string
@@ -58,12 +69,17 @@ export type NativeChatDeliveryNotice =
       signIn?: { agentName: string; account?: AgentSessionAccountKind }
       onDismiss?: () => void
       onEdit?: () => void
+      onRetry?: () => void
       onSend?: () => void
+      onSendAgain?: () => void
+      /** Not a failure: the message waits for its host or upload, so the line reads quiet. */
+      waiting?: true
     }
 
 export type MessageRowProps = {
   message: NativeChatMessage
   agentName?: string
+  hostAgentName?: string
   previousTodoWrite?: NativeChatToolCallBlock
   previousUpdatePlan?: NativeChatToolCallBlock
   revealedDiff?: NativeChatDiffReveal
@@ -80,8 +96,6 @@ export type MessageRowProps = {
   /** In a turn: whether this row holds the response's actions (its last words, else its last images). */
   endsResponse?: boolean
   latestResponse?: boolean
-  /** Response controls may hang into the gap below; otherwise they keep their own height. */
-  actionsHang?: boolean
   /** Align this message's top to the top of the scroll viewport. */
   onScrollMessageToTop: (el: HTMLElement) => void
   deliveryNotice?: NativeChatDeliveryNotice
@@ -123,6 +137,7 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
   const {
     message,
     agentName,
+    hostAgentName,
     activeTurnIsWorking,
     onScrollMessageToTop,
     deliveryNotice,
@@ -143,6 +158,7 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
     revealedDiff: props.revealedDiff,
     activeTurnIsWorking
   })
+  const streamedMembers = useNativeChatWorkRunStreamed(workRun)
 
   const { scrollToTop, returnToView } = useNativeChatRowNavigation(rowRef, onScrollMessageToTop)
 
@@ -324,6 +340,8 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
             messageId={message.id}
             timestamp={message.timestamp}
             agentName={agentName}
+            hostAgentName={hostAgentName}
+            suppressUsageLimitRow={blocks.length === 1}
           />
         )}
       </div>
@@ -367,13 +385,15 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
   }
 
   return (
-    <NativeChatAssistantMessageRow
-      props={props}
-      content={content}
-      run={run}
-      rowRef={rowRef}
-      scrollToTop={scrollToTop}
-    />
+    <NativeChatWorkRunStreamedContext.Provider value={streamedMembers}>
+      <NativeChatAssistantMessageRow
+        props={props}
+        content={content}
+        run={run}
+        rowRef={rowRef}
+        scrollToTop={scrollToTop}
+      />
+    </NativeChatWorkRunStreamedContext.Provider>
   )
 }
 

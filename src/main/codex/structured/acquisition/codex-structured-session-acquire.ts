@@ -12,6 +12,7 @@ import { launchPreparationFailure } from '../../../native-chat/agent-session-wir
 import {
   closeFailedCodexAcquisition,
   codexAcquisitionExitFailure,
+  codexAcquisitionOutcomeLost,
   stopSupersededCodexAcquisition
 } from './codex-structured-acquisition-lifecycle'
 import { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
@@ -37,7 +38,7 @@ import type { CodexStructuredNotificationRetry } from '../session-lifecycle/code
 import type { deliverCodexServerRequest } from '../session-lifecycle/codex-structured-provider-events'
 import { codexAcquisitionNotificationHandler } from './codex-structured-acquisition-notification'
 import { codexStartFailure } from '../../app-server/codex-startup-outcome'
-import { codexAcceptedSend } from '../journal/codex-structured-journal-translation-turns'
+import { codexEchoedSend } from '../journal/codex-structured-journal-translation-turns'
 
 export async function acquireCodexStructuredSession(input: {
   input: StructuredAgentSessionAcquireInput
@@ -73,11 +74,9 @@ export async function acquireCodexStructuredSession(input: {
   const dispatchEchoes = createCodexDispatchEchoes(
     () => deps.onHeldSendsChanged?.({ sessionId }),
     (clientMessageId, providerIdentity) =>
-      deps.onDispatchSettledLate?.({
-        sessionId,
-        clientMessageId,
-        ...codexAcceptedSend(sessionId, providerIdentity, dispatchEchoes.sentVia(clientMessageId))
-      })
+      deps.onDispatchSettledLate?.(
+        codexEchoedSend(sessionId, clientMessageId, providerIdentity, dispatchEchoes)
+      )
   )
   let account: AgentSessionAccountKind | undefined
   // Frame row identities include this generation.
@@ -208,6 +207,7 @@ export async function acquireCodexStructuredSession(input: {
                     ? 'requested-close'
                     : 'unexpected-exit',
                 failure: codexAcquisitionExitFailure(error, attempt.cancelled),
+                ...codexAcquisitionOutcomeLost(error, acquisition.connection),
                 observedAt: deps.now?.() ?? Date.now()
               })
             }
@@ -233,14 +233,13 @@ export async function acquireCodexStructuredSession(input: {
       }
     )
     acquisition.connection = connection
+    if (connection.relay?.relayId) {
+      acquisition.prompts.useRelayFence(connection.relay.relayId)
+    }
     if (connection.pauseReading && connection.resumeReading) {
-      unbindReadingControl = acquireInput.events?.bindReadingControl?.({
-        pauseReading: connection.pauseReading,
-        resumeReading: () => {
-          connection.resumeReading?.()
-          notificationRetries.retry(sessionId, connection)
-        }
-      })
+      unbindReadingControl = acquireInput.events?.bindReadingControl?.(
+        notificationRetries.readingControl(sessionId, connection)
+      )
     }
     acquisitions.assertCurrent(sessionId, attempt)
     const process = await spawnIdentity.read(connection.pid)
