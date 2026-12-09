@@ -26,21 +26,23 @@ afterEach(cleanup)
 
 const NOW = new Date(2026, 11, 8, 12, 0, 0).getTime()
 const AT_424 = new Date(2026, 11, 8, 4, 24, 0).getTime()
+const noop = () => {}
+const snoozing = { snooze: noop, pick: noop, dialog: null }
 
-function renderRow(item: BotItem, snoozed = false) {
-  return render(
+function waitingRow(item: BotItem, snoozed = false) {
+  return (
     <TooltipProvider>
       <BotItemRow
         item={item}
         stale={false}
         snoozed={snoozed}
-        snoozing={{ snooze: () => {}, pick: () => {}, dialog: null }}
+        snoozing={snoozing}
         unseen={false}
         selected={false}
         selecting={false}
         now={NOW}
-        onSelect={() => {}}
-        onAction={() => {}}
+        onSelect={noop}
+        onAction={noop}
       />
     </TooltipProvider>
   )
@@ -65,7 +67,7 @@ describe('BotItemRow Waiting hover card', () => {
       ]
     })
 
-    renderRow(item)
+    render(waitingRow(item))
     const card = screen.getByTestId('hover-card')
     expect(card.textContent).toContain('Waiting on CI checks · until 4:24 AM')
     expect(card.textContent).toContain('Checks rerunning on PR #48061.')
@@ -82,7 +84,7 @@ describe('BotItemRow Waiting hover card', () => {
       links: [{ kind: 'automation', ref: 'a1', name: 'Usage', active: true, wakesAt: AT_424 }]
     })
 
-    renderRow(item)
+    render(waitingRow(item))
     const card = screen.getByTestId('hover-card')
     expect(card.textContent).toBe('Waiting on reminder · 4:24 AM')
     const button = document.querySelector<HTMLButtonElement>('[data-bot-item-open]')!
@@ -97,7 +99,7 @@ describe('BotItemRow Waiting hover card', () => {
       wait: { text: 'Asked Priya by email.', at: NOW - 60 * 60_000 },
       links: []
     })
-    renderRow(withNote)
+    render(waitingRow(withNote))
     const card = screen.getByTestId('hover-card')
     expect(card.textContent).toContain('Get final icon set')
     expect(card.textContent).toContain('Asked Priya by email.')
@@ -109,7 +111,7 @@ describe('BotItemRow Waiting hover card', () => {
       wait: null,
       links: []
     })
-    renderRow(withoutNote)
+    render(waitingRow(withoutNote))
     expect(screen.queryByTestId('hover-card')).toBeNull()
     const button = document.querySelector<HTMLButtonElement>('[data-bot-item-open]')!
     expect(button.getAttribute('title')).toBe('Wait on vendor')
@@ -123,7 +125,7 @@ describe('BotItemRow Waiting hover card', () => {
       wait: { text: 'Waiting on reminder.', at: NOW - 60_000 },
       links: [{ kind: 'automation', ref: 'a1', name: 'Reminder', active: true, wakesAt: AT_424 }]
     })
-    renderRow(item, true)
+    render(waitingRow(item, true))
     expect(screen.queryByTestId('hover-card')).toBeNull()
   })
 
@@ -134,7 +136,7 @@ describe('BotItemRow Waiting hover card', () => {
       wait: { text: 'Asked Maya in #launch.', at: NOW - 60_000 },
       links: []
     })
-    const { rerender } = renderRow(base)
+    const { rerender } = render(waitingRow(base))
     expect(screen.getByTestId('hover-card').textContent).toContain('Confirm launch date')
 
     const withLink: BotItem = {
@@ -149,22 +151,7 @@ describe('BotItemRow Waiting hover card', () => {
         }
       ]
     }
-    rerender(
-      <TooltipProvider>
-        <BotItemRow
-          item={withLink}
-          stale={false}
-          snoozed={false}
-          snoozing={{ snooze: () => {}, pick: () => {}, dialog: null }}
-          unseen={false}
-          selected={false}
-          selecting={false}
-          now={NOW}
-          onSelect={() => {}}
-          onAction={() => {}}
-        />
-      </TooltipProvider>
-    )
+    rerender(waitingRow(withLink))
     expect(screen.getByTestId('hover-card').textContent).toContain('Waiting on Slack reply')
   })
 })
