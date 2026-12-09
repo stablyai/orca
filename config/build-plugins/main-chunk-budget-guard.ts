@@ -140,6 +140,7 @@ const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
 }
 
 const PACKED_WORKER_CLOSURE_BUDGETS: Readonly<Record<string, number>> = {
+  'backend-entry': 3.5 * 1024 * 1024,
   'usage-scan-worker-entry': 5 * 1024 * 1024,
   'codex-account-copies-worker-entry': 5 * 1024 * 1024,
   'claude-conversation-fork-worker-entry': 5 * 1024 * 1024,

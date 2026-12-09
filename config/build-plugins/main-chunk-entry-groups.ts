@@ -152,6 +152,8 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: 'packed-workers-pdf', priority: 30 },
   { name: 'packed-workers-startup', priority: 28 },
   { name: 'packed-workers', priority: 25 },
+  { name: 'packed-backend-bootstrap', priority: 24.6 },
+  { name: 'packed-backend-usage', priority: 24.4 },
   { name: 'packed-backend-startup', priority: 24 },
   { name: 'packed-backend', priority: 23 },
   { name: 'main-startup', priority: 20 },
