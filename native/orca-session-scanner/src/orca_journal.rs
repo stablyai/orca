@@ -18,9 +18,23 @@ fn normalize_title_text(s: &str) -> Option<String> {
     normalized([s], 96)
 }
 
+const FULL_FIRST_USER_PROMPT_SAFETY_LIMIT: usize = 256 * 1024;
+
 fn extract_full_first_user_prompt_text(s: &str) -> Option<String> {
-    let trimmed = s.trim();
-    (!trimmed.is_empty()).then(|| trimmed.to_owned())
+    let trimmed = s.strip_prefix('\u{feff}').unwrap_or(s).trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let head = trimmed.chars().take(64).collect::<String>().to_lowercase();
+    if head.starts_with("# agents.md instructions") || head.starts_with("<instructions>") {
+        return None;
+    }
+    let bounded = crate::claude_text::cut(trimmed, FULL_FIRST_USER_PROMPT_SAFETY_LIMIT);
+    let lower = bounded.to_lowercase();
+    if lower.starts_with("<user_info>") && !lower.contains("<user_query>") {
+        return None;
+    }
+    Some(bounded.to_owned())
 }
 
 const PREVIEW_TURNS: usize = 12;
@@ -545,6 +559,26 @@ mod tests {
         let read = read_session(&bad_path, "s", false, true, None);
         std::fs::remove_file(&bad_path).unwrap();
         assert!(read.is_none());
+    }
+
+    #[test]
+    fn full_first_prompt_suppresses_instructions_and_bounds_by_utf16_units() {
+        assert_eq!(
+            extract_full_first_user_prompt_text("# AGENTS.md instructions\nrules"),
+            None
+        );
+        assert_eq!(
+            extract_full_first_user_prompt_text("\u{feff}<user_info>x</user_info>"),
+            None
+        );
+        assert_eq!(
+            extract_full_first_user_prompt_text("  first line\n\nsecond  ").as_deref(),
+            Some("first line\n\nsecond")
+        );
+        let limit = FULL_FIRST_USER_PROMPT_SAFETY_LIMIT;
+        let text = format!("{}😀", "a".repeat(limit - 1));
+        let bounded = extract_full_first_user_prompt_text(&text).unwrap();
+        assert_eq!(bounded.encode_utf16().count(), limit - 1);
     }
 
     #[test]
