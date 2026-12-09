@@ -24997,6 +24997,7 @@
         "mismatchPinned": "This chat's history is in {{history}}, but the chat is pinned to {{account}}, so switching accounts won't continue it. Start a new chat, or change the bot's Claude account if a bot pins it.",
         "systemDefault": "System default",
         "systemDefaultAs": "System default ({{account}})",
+        "systemDefaultShort": "System default · {{account}}",
         "removed": "Removed account"
       }
     },
