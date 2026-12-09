@@ -17,12 +17,15 @@ import type {
 import type { StructuredAgentSessionGoneRun } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import type { AcpSignInWatch } from '../process/acp-agent-connection'
 import type { AcpLaunchGate } from './acp-launch-gate'
-import type { PublishSharedToolProcessSessionEnv } from '../../runtime/agent-session/environment/shared-tool-process-session-env'
+import type {
+  PublishSharedToolProcessSessionEnv,
+  SharedToolProcessSessionEnvGap
+} from '../../runtime/agent-session/environment/shared-tool-process-session-env'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type * as discoveryPolicy from '../discovery/acp-model-discovery-policy'
-import type { AcpSessionStarted } from '../protocol/acp-session-setup'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
 import type * as acpProtocol from '../generated/acp-protocol.generated'
+import type { AcpConversationBackend } from './acp-conversation-backend-contract'
 
 /** Per-chat session store fields carried on an ACP launch across preparation and spawn refresh. */
 export type AcpSessionStoreLaunchFields = {
@@ -34,33 +37,12 @@ export type AcpSessionStoreLaunchFields = {
   discardSessionMigration?: () => Promise<void>
 }
 
-export type AcpConversationBackendLaunch = Pick<
-  AcpStructuredLaunch,
-  'antigravityChatAuth' | 'mcpServers' | 'orcaMcpServerNames' | 'botScopedMcp'
->
-
-export type AcpConversationBackendReplacementReason = 'backend-changed' | 'mcp-servers-changed'
-
-export type AcpConversationBackend = {
-  record(
-    launch: AcpConversationBackendLaunch,
-    response: AcpSessionStarted['response'],
-    resumedCursor?: string,
-    reattach?: { kept: boolean; effectiveModel?: string }
-  ): string | undefined
-  withModel?(cursor: string | undefined, model: string | undefined): string | undefined
-  recordedModel?(cursor: string | undefined, effort?: string): string | undefined
-  movedBeforeResume?(cursor: string | undefined, launch: AcpConversationBackendLaunch): boolean
-  replacementReasonBeforeResume?(
-    cursor: string | undefined,
-    launch: AcpConversationBackendLaunch
-  ): AcpConversationBackendReplacementReason | undefined
-  movedAfterResume?(cursor: string | undefined, response: AcpSessionStarted['response']): boolean
-  offeredResumeModel?(
-    cursor: string | undefined,
-    response: AcpSessionStarted['response']
-  ): string | undefined
-}
+export type {
+  AcpConversationBackend,
+  AcpConversationBackendLaunch,
+  AcpConversationBackendReplacementDetail,
+  AcpConversationBackendReplacementReason
+} from './acp-conversation-backend-contract'
 
 /** Where preparation left a login several saved accounts share (`AcpLaunchAccount`): `key` is the
  *  account the launch runs on, `target` the selection it prepared for, `failure` why they differ. */
@@ -279,7 +261,11 @@ export type AcpLaunchSpec = {
   /** Tools run in a process other chats share, which keeps the environment of the chat that
    *  started it, so no chat's process carries caller identity. Each session's tools get theirs from
    *  `publishSessionEnv`; without it, Orca's CLI there refuses to guess one. */
-  sharedToolProcess?: { publishSessionEnv: PublishSharedToolProcessSessionEnv }
+  sharedToolProcess?: {
+    publishSessionEnv: PublishSharedToolProcessSessionEnv
+    /** Read before a chat that must run Orca commands as itself starts. */
+    sessionEnvGap: SharedToolProcessSessionEnvGap
+  }
   /** Isolate processes whose agent temp files collide. */
   privateTempDirectory?: true
   /** Prefer session/resume even when loading is supported. */
