@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useAppStore } from '@/store'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
@@ -6,6 +6,7 @@ import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/work
 import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
 import { getVisibleRightSidebarActivityItems } from './right-sidebar-activity-visibility'
 import { usePerforceWorkspace } from '../perforce/use-perforce-workspace'
+import { publishPerforceRedetectAction } from '../perforce/perforce-redetect-action'
 import {
   usePerforceRepoConnectionId,
   usePerforceWorkspaceTarget
@@ -48,8 +49,6 @@ export type RightSidebarActivityItems = {
   pluginFetchStatus: PluginPanelsFetchStatus
   installedPluginTabKeys: Set<string>
   isBotPage: boolean
-  /** Set only for folder projects not yet detected as Perforce. */
-  redetectPerforce?: () => void
 }
 
 export function useRightSidebarActivityItems({
@@ -202,6 +201,11 @@ export function useRightSidebarActivityItems({
   )
 
   const activeFolderWorkspaceKey = isFolderWorkspace ? physicalActiveWorktreeId : null
+  const offerPerforceRedetect = isFolder && !isFolderWorkspace && !isPerforce
+  useEffect(() => {
+    publishPerforceRedetectAction(offerPerforceRedetect ? redetectPerforce : undefined)
+    return () => publishPerforceRedetectAction(undefined)
+  }, [offerPerforceRedetect, redetectPerforce])
 
   return {
     visibleItems,
@@ -209,7 +213,6 @@ export function useRightSidebarActivityItems({
     pluginSystemEnabled,
     pluginFetchStatus,
     installedPluginTabKeys,
-    isBotPage: isBot,
-    redetectPerforce: isFolder && !isFolderWorkspace && !isPerforce ? redetectPerforce : undefined
+    isBotPage: isBot
   }
 }

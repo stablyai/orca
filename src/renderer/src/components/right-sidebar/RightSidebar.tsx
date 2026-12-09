@@ -98,8 +98,7 @@ function RightSidebarInner(): React.JSX.Element {
     pluginSystemEnabled,
     pluginFetchStatus,
     installedPluginTabKeys,
-    isBotPage,
-    redetectPerforce
+    isBotPage
   } = useRightSidebarActivityItems({ rightSidebarOpen })
   const { effectiveTab, selectActivityTab } = useRightSidebarTabRouting({
     visibleItems: availableItems,
@@ -291,7 +290,6 @@ function RightSidebarInner(): React.JSX.Element {
     closeButton,
     activityBarPosition,
     onChangeActivityBarPosition: setActivityBarPosition,
-    onDetectPerforce: redetectPerforce,
     arrangementItems: orderedItems,
     hiddenActiveItem,
     isBotPage
@@ -412,7 +410,6 @@ function RightSidebarInner(): React.JSX.Element {
               open={sideContextMenuOpen}
               currentPosition={activityBarPosition}
               onChangePosition={setActivityBarPosition}
-              onDetectPerforce={redetectPerforce}
               pluginKey={contextPlugin.pluginKey}
               itemId={contextPlugin.itemId}
               items={orderedItems}
