@@ -14,7 +14,7 @@ const REQUEST_CLOSE = '</USER_REQUEST>'
 const METADATA_OPEN = '<ADDITIONAL_METADATA>'
 const METADATA_CLOSE = '</ADDITIONAL_METADATA>'
 const BANNER_HEADER =
-  /^──── From: .+ \((?:status|dispatch|worker_done|merge_ready|escalation|handoff|decision_gate|question|heartbeat)\) ────$/
+  /^\u2500{4} From: .+ \((?:status|dispatch|worker_done|merge_ready|escalation|handoff|decision_gate|question|heartbeat)\) \u2500{4}$/
 const SUBJECT_PREFIX = 'Subject: '
 const BANNER_SEPARATOR = '─'.repeat(60)
 const FENCE_MARKER = /^ {0,3}(`{3,}|~{3,}|<{3,}|>{3,})/
@@ -27,7 +27,7 @@ const FOLLOW_UP =
   /^\[(?:Reply: |To give this worker more work: |Its follow-up .+ is running; to message it: |To start more work on .+: |To start a new worker: |To answer its sender: )/
 const ITEM_HINT = '[This worker was started for item '
 const PAYLOAD_PREFIX = '[Payload: '
-const TRUNCATION_MARKER = /\n\[Orca: output truncated — \d+ bytes total, digest [0-9a-f]+\]$/
+const TRUNCATION_MARKER = /\n\[Orca: output truncated \u2014 \d+ bytes total, digest [0-9a-f]+\]$/
 
 function trimBlankLines(lines: string[], start = 0, end = lines.length): string {
   while (start < end && !lines[start]!.trim()) {
