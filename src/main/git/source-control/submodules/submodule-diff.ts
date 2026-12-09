@@ -1,11 +1,13 @@
+import { join } from 'node:path'
 import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
+import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { buildDiffResult } from '../diffs/diff-result'
 import {
-  type BlobConversion,
   blobConversion,
   type GitBlobReadResult,
   readGitBlobAtOidPath,
+  readWorkingTreeFile,
   type GitDiffReadOptions
 } from '../diffs/git-blob-read'
 import { resolveSubmoduleWorktreePath } from './submodule-paths'
@@ -49,21 +51,22 @@ export async function buildSubmodulePointerDiff(
   )
 }
 
-/** Show committed inner-file changes when a clean submodule's gitlink moved. */
-export async function buildSubmoduleInnerCommitRangeDiff(
+/** A moved gitlink compares with the selected commit, or the current checkout for unstaged rows. */
+export async function buildSubmoduleInnerDiff(
   submoduleWorktreePath: string,
   innerPath: string,
   fromOid: string,
-  toOid: string,
-  options: GitDiffReadOptions,
-  mode: BlobConversion['mode']
+  toOid: string | null,
+  options: GitDiffReadOptions
 ): Promise<GitDiffResult> {
+  const mode = toOid === null ? 'checkout' : 'textconv'
   const conversion = blobConversion(submoduleWorktreePath, innerPath, options, mode)
   let originalContent = ''
   let modifiedContent = ''
   let originalIsBinary = false
   let modifiedIsBinary = false
   let tooLarge = false
+  let modifiedDeleted = false
   let modifiedUtf8DiskSignature: GitBlobReadResult['utf8DiskSignature']
   try {
     const left = await readGitBlobAtOidPath(
@@ -75,16 +78,17 @@ export async function buildSubmoduleInnerCommitRangeDiff(
     )
     originalContent = left.content
     originalIsBinary = left.isBinary
-    const right = await readGitBlobAtOidPath(
-      submoduleWorktreePath,
-      toOid,
-      innerPath,
-      options,
-      conversion
-    )
+    const hostPath = resolveWorktreeHostPath(submoduleWorktreePath, options)
+    const right: GitBlobReadResult =
+      toOid !== null
+        ? await readGitBlobAtOidPath(submoduleWorktreePath, toOid, innerPath, options, conversion)
+        : hostPath
+          ? await readWorkingTreeFile(join(hostPath, innerPath), options)
+          : { content: '', isBinary: false, exists: true, failed: true }
     modifiedContent = right.content
     modifiedIsBinary = right.isBinary
     tooLarge = left.tooLarge === true || right.tooLarge === true
+    modifiedDeleted = !right.exists && !right.failed
     modifiedUtf8DiskSignature = right.utf8DiskSignature
   } catch {}
   const result = buildDiffResult(
@@ -95,9 +99,11 @@ export async function buildSubmoduleInnerCommitRangeDiff(
     innerPath,
     tooLarge
   )
+  if (result.kind === 'binary' && modifiedDeleted) {
+    return { ...result, modifiedDeleted: true }
+  }
   if (result.kind === 'text' && !result.largeDiffRenderLimit && modifiedUtf8DiskSignature) {
     result.modifiedUtf8DiskSignature = await modifiedUtf8DiskSignature()
-    result.modifiedFromCommit = true
   }
   return result
 }
