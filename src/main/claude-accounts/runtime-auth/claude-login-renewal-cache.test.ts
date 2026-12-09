@@ -4,6 +4,7 @@ import { mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { CredentialChangeWatcher } from '../../rate-limits/service/credential-change-fingerprint'
 import { claudeLoginRenewalDue } from './claude-login-renewal-due'
 import { claudeKeychainService } from './keychain'
 
@@ -28,16 +29,19 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
-function substituteSecurity(service: string, expiresAt?: number) {
+function substituteSecurity(service: string, expiresAt?: number | 'unavailable') {
   const script = `
     const readline = require('node:readline')
     const args = process.argv.slice(1)
     function lookup(command) {
-      if (command.includes(${JSON.stringify(service)}) && ${expiresAt !== undefined}) {
+      if (command.includes(${JSON.stringify(service)}) && ${typeof expiresAt === 'number'}) {
         console.log(JSON.stringify({ claudeAiOauth: {
-          accessToken: 'fixture', refreshToken: 'fixture', expiresAt: ${expiresAt}
+          accessToken: 'fixture', refreshToken: 'fixture', expiresAt: ${JSON.stringify(expiresAt)}
         }}))
         process.exitCode = 0
+      } else if (${expiresAt === 'unavailable'}) {
+        console.error('find-generic-password: returned -25308')
+        process.exitCode = 36
       } else {
         console.error('find-generic-password: returned -25300')
         process.exitCode = 44
@@ -65,6 +69,15 @@ function substituteSecurity(service: string, expiresAt?: number) {
     )
   })
   return { processes, started: started.promise }
+}
+
+function writeLogin(expiresAt: number): Promise<void> {
+  return writeFile(
+    path.join(dir, '.credentials.json'),
+    JSON.stringify({
+      claudeAiOauth: { accessToken: 'fixture', refreshToken: 'fixture', expiresAt }
+    })
+  )
 }
 
 it('shares a single cold Keychain process across alias lookups and drops a due result', async () => {
@@ -95,14 +108,48 @@ it('rechecks a missing Keychain login after one minute', async () => {
   const env = { CLAUDE_CONFIG_DIR: dir }
   const { processes } = substituteSecurity(claudeKeychainService(dir))
   await expect(claudeLoginRenewalDue(env, NOW)).resolves.toBe(false)
-  await writeFile(
-    path.join(dir, '.credentials.json'),
-    JSON.stringify({
-      claudeAiOauth: { accessToken: 'fixture', refreshToken: 'fixture', expiresAt: NOW + 120_000 }
-    })
-  )
+  await writeLogin(NOW + 120_000)
   await expect(claudeLoginRenewalDue(env, NOW + 59_999)).resolves.toBe(false)
   expect(processes).toHaveLength(1)
   await expect(claudeLoginRenewalDue(env, NOW + 60_000)).resolves.toBe(true)
   expect(processes).toHaveLength(2)
+})
+
+it('checks Keychain again immediately after an unavailable read with a file fallback', async () => {
+  const env = { CLAUDE_CONFIG_DIR: dir }
+  const service = claudeKeychainService(dir)
+  substituteSecurity(service, 'unavailable')
+  await writeLogin(NOW + 3_600_000)
+  await expect(claudeLoginRenewalDue(env, NOW)).resolves.toBe(false)
+
+  const { processes } = substituteSecurity(service, NOW + 120_000)
+  await expect(claudeLoginRenewalDue(env, NOW + 1_000)).resolves.toBe(true)
+  expect(processes).toHaveLength(1)
+})
+
+it('rechecks immediately when the existing watcher observes a replaced login', async () => {
+  const env = { CLAUDE_CONFIG_DIR: dir }
+  const watcher = new CredentialChangeWatcher()
+  substituteSecurity(claudeKeychainService(dir))
+  await writeLogin(NOW + 3_600_000)
+  await watcher.watchHost('claude', 'host', dir)
+  await expect(claudeLoginRenewalDue(env, NOW)).resolves.toBe(false)
+
+  await rm(path.join(dir, '.credentials.json'))
+  await writeLogin(NOW + 120_000)
+  await watcher.watchHost('claude', 'host', dir)
+  await expect(claudeLoginRenewalDue(env, NOW + 1_000)).resolves.toBe(true)
+})
+
+it('rechecks an unobserved replacement once the healthy cache reaches five minutes', async () => {
+  const env = { CLAUDE_CONFIG_DIR: dir }
+  const service = claudeKeychainService(dir)
+  substituteSecurity(service, NOW + 3_600_000)
+  await expect(claudeLoginRenewalDue(env, NOW)).resolves.toBe(false)
+
+  const { processes } = substituteSecurity(service, NOW + 840_000)
+  await expect(claudeLoginRenewalDue(env, NOW + 299_999)).resolves.toBe(false)
+  expect(processes).toHaveLength(0)
+  await expect(claudeLoginRenewalDue(env, NOW + 300_000)).resolves.toBe(true)
+  expect(processes).toHaveLength(1)
 })

@@ -12,8 +12,25 @@ export const CLAUDE_HELPER_RENEWAL_MARGIN_MS = 10 * 60_000
 // With these Claude never renews the stored login, so nothing is at risk.
 const NON_RENEWING_PROVIDER_ENV = ['CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX']
 const UNKNOWN_LOGIN_TTL_MS = 60_000
+const MAX_LOGIN_TTL_MS = 5 * 60_000
 const RENEWAL_CACHE_LIMIT = 16
 const renewalChecks = new Map<string, { validUntil: number; due: Promise<boolean> }>()
+let loginRevision = 0
+
+export function invalidateClaudeLoginRenewalChecks(): void {
+  loginRevision++
+  renewalChecks.clear()
+}
+
+export function observeClaudeCredentialChange(
+  provider: string,
+  previous: string | undefined,
+  current: string
+): void {
+  if (provider === 'claude' && previous !== undefined && previous !== current) {
+    invalidateClaudeLoginRenewalChecks()
+  }
+}
 
 function envValue(env: NodeJS.ProcessEnv, name: string): string | undefined {
   const key =
@@ -52,27 +69,35 @@ export async function claudeLoginRenewalDue(
     return waitForPromiseWithSignal(cached.due, signal)
   }
 
+  const revision = loginRevision
   const due = readClaudeOAuthCredentials({
     credentialsFileConfigDir: configDir ?? path.join(home, '.claude'),
     keychainConfigDir: configDir,
-    batchKeychainAliases: true
+    forRenewalCheck: true
   })
-    .then(({ hasRefreshableCredentials, accessTokenExpiresAt, refreshTokenExpiresAt }) => {
-      const checkedAt = now ?? Date.now()
-      const renewalAt =
-        hasRefreshableCredentials && accessTokenExpiresAt !== undefined
-          ? accessTokenExpiresAt - CLAUDE_HELPER_RENEWAL_MARGIN_MS
-          : undefined
-      const refreshExpires = refreshTokenExpiresAt ?? Infinity
-      if (renewalAt !== undefined && renewalAt <= checkedAt && checkedAt < refreshExpires) {
-        return true
+    .then(
+      ({ hasRefreshableCredentials, accessTokenExpiresAt, refreshTokenExpiresAt, unavailable }) => {
+        if (loginRevision !== revision) {
+          return true
+        }
+        const checkedAt = now ?? Date.now()
+        const renewalAt =
+          hasRefreshableCredentials && accessTokenExpiresAt !== undefined
+            ? accessTokenExpiresAt - CLAUDE_HELPER_RENEWAL_MARGIN_MS
+            : undefined
+        const refreshExpires = refreshTokenExpiresAt ?? Infinity
+        if (renewalAt !== undefined && renewalAt <= checkedAt && checkedAt < refreshExpires) {
+          return true
+        }
+        if (!unavailable) {
+          entry.validUntil =
+            renewalAt === undefined || refreshExpires <= checkedAt
+              ? checkedAt + UNKNOWN_LOGIN_TTL_MS
+              : Math.min(renewalAt, refreshExpires, checkedAt + MAX_LOGIN_TTL_MS)
+        }
+        return false
       }
-      entry.validUntil =
-        renewalAt === undefined || refreshExpires <= checkedAt
-          ? checkedAt + UNKNOWN_LOGIN_TTL_MS
-          : Math.min(renewalAt, refreshExpires)
-      return false
-    })
+    )
     .finally(() => {
       if (entry.validUntil === Infinity && renewalChecks.get(key) === entry) {
         renewalChecks.delete(key)

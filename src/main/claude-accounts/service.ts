@@ -204,7 +204,7 @@ export class ClaudeAccountService {
         signedOutAt
       )
       if (next) {
-        this.store.updateSettings({ claudeManagedAccounts: next }, { notifyListeners: true })
+        this.selection.saveSettings({ claudeManagedAccounts: next })
         this.rateLimits.evictInactiveClaudeCache(accountId)
       }
     })
