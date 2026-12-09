@@ -137,21 +137,23 @@ describe('WSL Codex usage routing', () => {
     const start = Date.now()
     setTimeout(() => controller.abort(), 30_000)
     spawn.mockImplementation(() => createFakeAppServerChild(() => {}))
-    httpFetch.mockImplementation(async (url: string) => {
-      await new Promise((resolve) => setTimeout(resolve, 9_000))
-      const payload = url.endsWith('/usage')
-        ? {
-            plan_type: 'plus',
-            rate_limit: { primary_window: { used_percent: 37, limit_window_seconds: 18_000 } }
-          }
-        : { available_count: 0 }
-      return Response.json(payload)
-    })
+    const usage = Promise.withResolvers<Response>()
+    const credits = Promise.withResolvers<Response>()
+    httpFetch.mockReturnValueOnce(usage.promise).mockReturnValueOnce(credits.promise)
 
     const poll = fetchCodexRateLimits({ codexHomePath: wslHome, signal: controller.signal }).then(
       (result) => ({ result, elapsedMs: Date.now() - start })
     )
-    await vi.advanceTimersByTimeAsync(36_000)
+    await vi.advanceTimersByTimeAsync(9_000)
+    usage.resolve(
+      Response.json({
+        plan_type: 'plus',
+        rate_limit: { primary_window: { used_percent: 37, limit_window_seconds: 18_000 } }
+      })
+    )
+    await vi.advanceTimersByTimeAsync(9_000)
+    credits.resolve(Response.json({ available_count: 0 }))
+    await vi.advanceTimersByTimeAsync(18_000)
     const { result, elapsedMs } = await poll
     expect(spawn).not.toHaveBeenCalled()
     expect(result.session?.usedPercent).toBe(37)
