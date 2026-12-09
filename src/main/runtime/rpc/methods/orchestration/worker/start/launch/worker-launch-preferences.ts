@@ -117,7 +117,7 @@ export function settleWorkerLaunchPreferencesForMode(
   if (
     !agent ||
     mode === 'structured' ||
-    !isStructuredOnlyWorkerLaunchPreferences(agent) ||
+    !isStructuredOnlyWorkerLaunchPreferences(agent, true) ||
     (!launch.preferences?.model && !launch.preferences?.effort)
   ) {
     return { launch, warning }

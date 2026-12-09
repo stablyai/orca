@@ -24,9 +24,18 @@ export async function confirmWorkerLaunchModel(
     .catch((error: unknown) => {
       throw new Error(`${message} ${error instanceof Error ? error.message : String(error)}`)
     })
-  if (options?.model !== model) {
+  if (!options || !confirmsModel(options, model)) {
     throw new Error(message)
   }
-  placement.launch = structuredWorkerLaunchReceipt(launch, { model: options.model })
+  placement.launch = structuredWorkerLaunchReceipt(launch, options)
   recordWorkerLaunchObservation(db, dispatchId, placement.launch)
+}
+
+/** OpenCode reports a `model#variant` selector back as the model and its variant as the effort. */
+function confirmsModel(options: Readonly<Record<string, string>>, model: string): boolean {
+  const hash = model.indexOf('#')
+  return (
+    options.model === model ||
+    (hash > 0 && options.model === model.slice(0, hash) && options.effort === model.slice(hash + 1))
+  )
 }

@@ -37,15 +37,12 @@ function workerLaunchCatalog(agent: TuiAgent) {
     : getAgentSessionOptionLaunchCatalog(agent)
 }
 
-export function isStructuredOnlyWorkerLaunchPreferences(agent: TuiAgent): boolean {
-  const catalog = workerLaunchCatalog(agent)
+export function isStructuredOnlyWorkerLaunchPreferences(agent: TuiAgent, worker = false): boolean {
+  const catalog = worker ? workerLaunchCatalog(agent) : getAgentSessionOptionLaunchCatalog(agent)
   return Boolean(catalog?.supportsWorkerLaunchPreferences && !catalog.modelApply.launchArgs)
 }
 
 export function structuredOnlyModelLaunchRefusal(agent: TuiAgent): string {
-  if (agent === 'opencode2') {
-    return 'OpenCode 2 workers only support --model in Chat mode. Enable Chat mode for OpenCode 2 on a supported host, or omit --model.'
-  }
   return `Agent ${agent} only supports --model and --effort in Chat mode. Switch ${agent} to Chat mode (or pass --surface chat), or omit --model.`
 }
 
