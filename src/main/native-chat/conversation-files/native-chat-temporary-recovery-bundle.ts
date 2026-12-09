@@ -1,3 +1,4 @@
+import { temporaryRecoveryIndexTree } from './native-chat-temporary-recovery-index'
 import { temporaryFlatObjectViews } from './native-chat-temporary-object-view'
 import { copyFile, lstat, open, readFile, rm, writeFile } from 'node:fs/promises'
 import { join, sep } from 'node:path'
@@ -24,43 +25,13 @@ export const TEMPORARY_RECOVERY_MERGE_REFS = [
   'MERGE_AUTOSTASH'
 ] as const
 
-async function temporaryRecoveryIndexTree(
-  store: string,
-  git: TemporaryStorageGit
-): Promise<string> {
-  const stages = new Map<string, string[]>()
-  for (const entry of (await git(store, ['ls-files', '--stage', '-z']))
-    .split('\0')
-    .filter(Boolean)) {
-    const match = /^([0-7]{6}) ([0-9a-f]{40}) ([0-3])\t([\s\S]+)$/.exec(entry)
-    if (!match) {
-      throw new Error('Unverified recovery index entry')
-    }
-    const [, mode, oid, stage, path] = match
-    const entries = stages.get(stage) ?? []
-    entries.push(`${mode} ${oid} 0\t${path}\0`)
-    stages.set(stage, entries)
-  }
-  if (![...stages.keys()].some((stage) => stage !== '0')) {
-    return (await git(store, ['write-tree', '--missing-ok'])).trim()
-  }
-  const trees: string[] = []
-  for (const [stage, entries] of stages) {
-    // Separate trees retain every conflict version, including file/directory conflicts.
-    await git(store, ['read-tree', '--empty'])
-    await git(store, ['update-index', '-z', '--index-info'], entries.join(''))
-    const tree = (await git(store, ['write-tree', '--missing-ok'])).trim()
-    trees.push(`040000 tree ${tree}\tstage-${stage}\n`)
-  }
-  return (await git(store, ['mktree'], trees.join(''))).trim()
-}
-
 export async function createTemporaryRecoveryBundle(
   directory: string,
   snapshot: TemporaryCheckoutSnapshot,
   metadata: TemporaryRecoveryMetadata,
   git: TemporaryStorageGit,
-  additionalObjects: readonly string[] = []
+  additionalObjects: readonly string[] = [],
+  rebuildIndexTrees = false
 ): Promise<{ checkpoint: string; bundleDigest: string }> {
   const store = join(directory, '.packing.git')
   const verifier = join(directory, '.verification.git')
@@ -86,7 +57,7 @@ export async function createTemporaryRecoveryBundle(
     await ((await lstat(sourceIndex).catch(() => null))
       ? copyFile(sourceIndex, join(store, 'index'))
       : git(store, ['read-tree', '--empty']))
-    const staged = await temporaryRecoveryIndexTree(store, git)
+    const staged = await temporaryRecoveryIndexTree(store, git, rebuildIndexTrees)
     await writeFile(join(store, 'objects', 'info', 'alternates'), alternates, { mode: 0o600 })
     const mergeRoots: string[] = []
     const mergeTrees: string[] = []

@@ -7,7 +7,8 @@ export async function runTemporaryStorageGit(
   args: readonly string[],
   input?: string,
   signal?: AbortSignal,
-  indexFile?: string
+  indexFile?: string,
+  objectDirectory?: string
 ): Promise<string> {
   return (
     await gitExecFileAsync([...args], {
@@ -20,7 +21,8 @@ export async function runTemporaryStorageGit(
       env: {
         ...gitOptionalLocksDisabledEnv(),
         GIT_NO_LAZY_FETCH: '1',
-        ...(indexFile ? { GIT_INDEX_FILE: indexFile } : {})
+        ...(indexFile ? { GIT_INDEX_FILE: indexFile } : {}),
+        ...(objectDirectory ? { GIT_OBJECT_DIRECTORY: objectDirectory } : {})
       },
       admissionTier: 'background'
     })

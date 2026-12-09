@@ -16,6 +16,7 @@ import {
 } from './native-chat-temporary-checkout-inspection'
 import type { TemporaryCheckoutArchive } from './native-chat-temporary-checkout-archive'
 import { temporaryRecoveryFiles } from './native-chat-temporary-recovery-files'
+import { recoverTemporaryIndexTrees } from './native-chat-temporary-recovery-index'
 import { temporaryPublishedBases } from './native-chat-temporary-published-bases'
 import {
   createTemporaryRecoveryBundle,
@@ -74,13 +75,28 @@ export async function archiveCompactTemporaryCheckout(
   if (stagedEntries) {
     await git(path, ['update-index', '-z', '--index-info'], stagedEntries, undefined, privateIndex)
   }
-  const selected = await temporaryRecoveryFiles(
-    path,
-    snapshot.head,
-    snapshot.files,
-    git,
-    privateIndex
-  ).finally(() => rm(privateIndex, { force: true }))
+  const select = (readGit: typeof git) =>
+    temporaryRecoveryFiles(path, snapshot.head, snapshot.files, readGit, privateIndex)
+  let rebuildIndexTrees = false
+  const selected = await select(git)
+    .catch((error: unknown) =>
+      recoverTemporaryIndexTrees(
+        {
+          path,
+          directory,
+          commonDirectory: snapshot.commonDirectory,
+          indexFile: privateIndex,
+          stagedEntries,
+          git
+        },
+        error,
+        select
+      ).then((selected) => {
+        rebuildIndexTrees = true
+        return selected
+      })
+    )
+    .finally(() => rm(privateIndex, { force: true }))
   await preserveTemporaryArchiveFiles(path, archive.directory, selected.files, reserve, stopped)
   const files = new Map(selected.files.map((file) => [file.path, file]))
   const addDirectory = (name: string) =>
@@ -170,7 +186,8 @@ export async function archiveCompactTemporaryCheckout(
       snapshot,
       metadata,
       (cwd, args, input) => git(cwd, args, input, signal),
-      published.objects
+      published.objects,
+      rebuildIndexTrees
     )
   )
   if (!(await temporaryCheckoutUnchanged(path, snapshot, stopped))) {

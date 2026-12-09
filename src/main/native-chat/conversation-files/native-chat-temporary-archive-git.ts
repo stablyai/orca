@@ -10,7 +10,8 @@ export type TemporaryStorageGit = (
   args: readonly string[],
   input?: string,
   signal?: AbortSignal,
-  indexFile?: string
+  indexFile?: string,
+  objectDirectory?: string
 ) => Promise<string>
 export const TEMPORARY_CHECKOUT_ARCHIVE_NAME = 'temporary-checkout-archive'
 export function temporaryCheckoutArchiveRoot(stateDirectory: string): string {
@@ -19,7 +20,7 @@ export function temporaryCheckoutArchiveRoot(stateDirectory: string): string {
 export const temporaryArchiveOid = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
 
 export function temporaryArchiveGit(run?: TemporaryStorageGit): TemporaryStorageGit {
-  return async (cwd, args, input, signal, indexFile) => {
+  return async (cwd, args, input, signal, indexFile, objectDirectory) => {
     if (
       [
         'GIT_DIR',
@@ -62,7 +63,7 @@ export function temporaryArchiveGit(run?: TemporaryStorageGit): TemporaryStorage
       ...args
     ]
     if (run) {
-      return run(cwd, safe, input, signal, indexFile)
+      return run(cwd, safe, input, signal, indexFile, objectDirectory)
     }
     const result = await runProcess({
       program: 'git',
@@ -74,7 +75,8 @@ export function temporaryArchiveGit(run?: TemporaryStorageGit): TemporaryStorage
         GIT_NO_LAZY_FETCH: '1',
         GIT_OPTIONAL_LOCKS: '0',
         GIT_ATTR_NOSYSTEM: '1',
-        ...(indexFile ? { GIT_INDEX_FILE: indexFile } : {})
+        ...(indexFile ? { GIT_INDEX_FILE: indexFile } : {}),
+        ...(objectDirectory ? { GIT_OBJECT_DIRECTORY: objectDirectory } : {})
       },
       timeoutMs: 300_000,
       maxOutputBytes: 8 * 1024 * 1024,
