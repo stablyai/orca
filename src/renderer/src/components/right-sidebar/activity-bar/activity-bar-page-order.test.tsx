@@ -188,7 +188,7 @@ it('focuses the More trigger when hiding a plugin whose neighbour is under More'
     })
   )
   openMenuOn('Plugin')
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Hide' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Hide' }))
   await waitFor(() =>
     expect(document.activeElement).toBe(document.querySelector('[data-activity-overflow-trigger]'))
   )
