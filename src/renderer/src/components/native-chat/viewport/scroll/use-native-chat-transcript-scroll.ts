@@ -49,7 +49,12 @@ export function useNativeChatTranscriptScroll({
   )
   const followingRef = useRef(true)
   const previousGeometryRef = useRef<ScrollGeometry | null>(null)
-  const readerReturn = useNativeChatReaderReturn(scrollRef, followingRef, previousGeometryRef)
+  const readerReturn = useNativeChatReaderReturn(
+    scrollRef,
+    followingRef,
+    previousGeometryRef,
+    takePendingApplicationGeometry
+  )
   const { performApplicationScroll, observeVisibility, readerAtEnd } = readerReturn
   const detachedScrollTopRef = useRef<number | null>(null)
   const isVisibleRef = useRef(isVisible)

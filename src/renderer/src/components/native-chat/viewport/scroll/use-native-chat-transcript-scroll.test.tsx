@@ -43,6 +43,17 @@ it('keeps following across shrink-clamp and regrow, while detaching an unmarked 
     const scrollToEnd = vi.fn()
     const apiRef: { current: NativeChatTranscriptScroll | null } = { current: null }
     let scrollerEl: HTMLDivElement | null = null
+    let pending: { scrollTop: number; scrollHeight: number; clientHeight: number } | null = null
+    const takePendingApplicationGeometry = () => {
+      const next = pending
+      pending = null
+      return next
+    }
+    const setPending = (
+      geometry: { scrollTop: number; scrollHeight: number; clientHeight: number } | null
+    ) => {
+      pending = geometry
+    }
 
     function Harness() {
       const scrollRef = useRef<HTMLDivElement | null>(null)
@@ -59,6 +70,7 @@ it('keeps following across shrink-clamp and regrow, while detaching an unmarked 
         scrollToEnd,
         restoreScrollOffset: NOOP,
         consumeProgrammaticScroll: RETURN_FALSE,
+        takePendingApplicationGeometry,
         reconcileReaderScroll: NOOP,
         onLeaveEnd,
         transcriptKey: 'chat-1'
@@ -88,7 +100,7 @@ it('keeps following across shrink-clamp and regrow, while detaching an unmarked 
       throw new Error('scroller not mounted')
     }
     scrollToEnd.mockClear()
-    return { view, scroller, apiRef, onLeaveEnd, scrollToEnd }
+    return { view, scroller, apiRef, onLeaveEnd, scrollToEnd, setPending }
   }
 
   // Scenario: shrink clamps scrollTop to (2430, 2930), resize pin is a no-op, regrow back to 3000, unmarked scroll fires.
@@ -108,6 +120,25 @@ it('keeps following across shrink-clamp and regrow, while detaching an unmarked 
   expect(churn.onLeaveEnd).not.toHaveBeenCalled()
   expect(churn.scrollToEnd).toHaveBeenCalledOnce()
   churn.view.unmount()
+
+  // Scenario: same shrink-clamp and regrow while a prior application landing is still queued.
+  const churnWithPending = mountScenario()
+  churnWithPending.setPending({ scrollTop: 2500, scrollHeight: 3000, clientHeight: 500 })
+  setGeometry(churnWithPending.scroller, { scrollTop: 2430, scrollHeight: 2930, clientHeight: 500 })
+  act(() => {
+    for (const callback of resizeCallbacks) {
+      callback()
+    }
+  })
+  churnWithPending.scrollToEnd.mockClear()
+  setGeometry(churnWithPending.scroller, { scrollTop: 2430, scrollHeight: 3000, clientHeight: 500 })
+  act(() => {
+    fireEvent.scroll(churnWithPending.scroller)
+  })
+  expect(churnWithPending.apiRef.current?.isFollowingEnd()).toBe(true)
+  expect(churnWithPending.onLeaveEnd).not.toHaveBeenCalled()
+  expect(churnWithPending.scrollToEnd).toHaveBeenCalledOnce()
+  churnWithPending.view.unmount()
 
   // Control: without the shrink step, the same unmarked scroll at (2430, 3000) detaches.
   const control = mountScenario()

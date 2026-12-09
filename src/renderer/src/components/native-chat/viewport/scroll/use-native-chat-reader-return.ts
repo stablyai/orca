@@ -11,7 +11,8 @@ import {
 export function useNativeChatReaderReturn(
   scrollRef: React.RefObject<HTMLElement | null>,
   followingRef: React.RefObject<boolean>,
-  previousGeometryRef: React.RefObject<ScrollGeometry | null>
+  previousGeometryRef: React.RefObject<ScrollGeometry | null>,
+  takePendingApplicationGeometry?: () => ScrollGeometry | null
 ) {
   const input = useRef(false)
   const recordReaderScroll = useCallback(() => {
@@ -71,7 +72,8 @@ export function useNativeChatReaderReturn(
         return
       }
       // Record a browser shrink-clamp at the end so a later regrow scroll is not read as upward movement.
-      const baseline = previousGeometryRef.current
+      const pending = takePendingApplicationGeometry?.() ?? null
+      const baseline = pending ?? previousGeometryRef.current
       if (
         followingRef.current &&
         baseline &&
@@ -79,9 +81,11 @@ export function useNativeChatReaderReturn(
         isNearBottom(geometry, NATIVE_CHAT_FOLLOW_REARM_PX)
       ) {
         observeGeometry(geometry, false)
+      } else if (pending) {
+        previousGeometryRef.current = pending
       }
     },
-    [followingRef, observeGeometry, previousGeometryRef, scrollRef]
+    [followingRef, observeGeometry, previousGeometryRef, scrollRef, takePendingApplicationGeometry]
   )
   const readerReturned = (geometry: ScrollGeometry, programmatic: boolean): boolean => {
     const start = observeGeometry(geometry, programmatic)
