@@ -5,7 +5,9 @@ import {
   getCodexHistorySharingDescription,
   getCodexHistorySharingTitle,
   getCodexHistorySharingUnsupported,
-  getCodexHistorySharingUpdateFailed
+  getCodexHistorySharingUpdateFailed,
+  getCodexIsolatedHistoryDescription,
+  getCodexIsolatedHistoryTitle
 } from './codex-history-sharing-copy'
 import { useHostSetting, useSettingsHostLabel } from '../../host-scope/use-host-setting'
 import { useTranslate } from '@/i18n/use-translate'
@@ -30,18 +32,39 @@ export function CodexHistorySharingSetting({
     updateLocalSettings: updateSettings,
     updateFailedMessage: getCodexHistorySharingUpdateFailed(hostLabel)
   })
+  const isolatedHistory = useHostSetting({
+    owner: hostScope.target,
+    settingKey: 'codexIsolateSharedHistory',
+    localSettings: settings,
+    updateLocalSettings: updateSettings,
+    updateFailedMessage: getCodexHistorySharingUpdateFailed(hostLabel)
+  })
+  const isolated = isolatedHistory.setting.state === 'ready' && isolatedHistory.setting.value
   const enabled = setting.state === 'ready' ? setting.value : true
   return (
-    <SettingsSwitchRow
-      label={getCodexHistorySharingTitle(t)}
-      description={
-        setting.state === 'unsupported'
-          ? getCodexHistorySharingUnsupported(hostLabel, t)
-          : getCodexHistorySharingDescription(t)
-      }
-      checked={enabled}
-      disabled={setting.state !== 'ready' || !hostScope.available}
-      onChange={() => void update(!enabled)}
-    />
+    <>
+      <SettingsSwitchRow
+        label={getCodexHistorySharingTitle(t)}
+        description={
+          setting.state === 'unsupported'
+            ? getCodexHistorySharingUnsupported(hostLabel, t)
+            : getCodexHistorySharingDescription(t, isolated)
+        }
+        checked={enabled}
+        disabled={setting.state !== 'ready' || !hostScope.available}
+        onChange={() => void update(!enabled)}
+      />
+      <SettingsSwitchRow
+        label={getCodexIsolatedHistoryTitle(t)}
+        description={
+          isolatedHistory.setting.state === 'unsupported'
+            ? getCodexHistorySharingUnsupported(hostLabel, t)
+            : getCodexIsolatedHistoryDescription(t)
+        }
+        checked={isolated}
+        disabled={isolatedHistory.setting.state !== 'ready' || !hostScope.available}
+        onChange={() => void isolatedHistory.update(!isolated)}
+      />
+    </>
   )
 }

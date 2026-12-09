@@ -374,9 +374,6 @@ export type GlobalSettings = GlobalSettingsBase & {
   claudeOAuthUsageEnabled: boolean
   /** Per-agent CLI command overrides. A missing key means use the catalog default binary name. */
   agentCmdOverrides: Partial<Record<TuiAgent, string>>
-  /** Off keeps each Codex home's history to itself: Orca links no sessions between accounts or
-   *  into ~/.codex, and removes nothing already linked (#24511). Absent means on (#10770). */
-  codexShareHistoryAcrossAccounts?: boolean
   /** Custom CODEX_HOME for Codex session-history discovery (defaults to ~/.codex).
    *  History-only: does not change which account/config/hooks Orca uses. */
   codexSessionSourceHome?: {

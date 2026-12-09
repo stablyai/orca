@@ -120,6 +120,11 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   WslBridgeRemovalNoticeSetting & {
     /** On by default: compact a long idle Claude chat before its prompt cache expires. */
     nativeChatIdleCompaction?: boolean
+    /** Off keeps each Codex home's history to itself: Orca links no sessions between accounts or
+     *  into ~/.codex, and removes nothing already linked (#24511). Absent means on (#10770). */
+    codexShareHistoryAcrossAccounts?: boolean
+    /** Store history shared by host-managed Codex accounts in Orca's own data directory. */
+    codexIsolateSharedHistory?: boolean
     providerAccountOrder?: ProviderAccountOrder
     pausedAccounts?: PausedAccounts
     /** Why: a Claude rate-limit reset spends a saved reset grant on the live account; applies only when one kind fits. */

@@ -1,5 +1,12 @@
-import { trustedCodexResumeHomes } from './codex-session-resume-home'
-import { prepareCodexSessionResume } from './codex-session-resume-preparation'
+import { codexDatedRolloutRelativePath, trustedCodexResumeHomes } from './codex-session-resume-home'
+import {
+  prepareCodexSessionResume,
+  type VerifiedCodexResumeSource
+} from './codex-session-resume-preparation'
+import {
+  copyPreviousSharedCodexRollout,
+  resolvePreviousSharedCodexRollout
+} from './codex-shared-store-resume'
 import {
   prepareCodexAccountRestartResume,
   prepareLegacySharedCodexSessionResume,
@@ -62,15 +69,40 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     | 'getRetainedHostCodexHookHomePaths'
     | 'isHostSystemDefaultRealHomeSelected'
     | 'prepareAccountHistoryForPinnedHome'
+    | 'previousHistoryStoreForPinnedHome'
     | 'resolveSelectedHostAccountCodexHomePathForResume'
   > | null
   getSettings: () => GlobalSettings | undefined
 }) {
+  async function preparePinnedResumeFromPreviousStore(
+    home: string,
+    source: VerifiedCodexResumeSource,
+    threadId?: string
+  ): Promise<boolean> {
+    const runtimeHome = deps.getRuntimeHome()
+    const previousStoreHome = runtimeHome?.previousHistoryStoreForPinnedHome(home)
+    if (!runtimeHome || !previousStoreHome) {
+      return false
+    }
+    const previous = await resolvePreviousSharedCodexRollout(source, previousStoreHome, threadId)
+    if (!previous) {
+      return false
+    }
+    await runtimeHome.prepareAccountHistoryForPinnedHome(home)
+    await copyPreviousSharedCodexRollout(previous, previousStoreHome, home)
+    return true
+  }
+
   // Pinned homes bypass the selected-account preparation done by pane spawn.
   async function prepareCodexPinnedLaunchHome(
     home: string,
-    systemHomePath: string = getSystemCodexHomePath()
+    options: {
+      systemHomePath?: string
+      source?: VerifiedCodexResumeSource
+      keepHistoryStore?: boolean
+    } = {}
   ): Promise<void> {
+    const { systemHomePath = getSystemCodexHomePath(), source, keepHistoryStore } = options
     const isSystemHome =
       normalizeRuntimePathForComparison(home) === normalizeRuntimePathForComparison(systemHomePath)
     const isHooksEnabled = (): boolean =>
@@ -88,7 +120,12 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
       console.warn('[codex-hook-service] failed to prepare automatic resume home:', error)
     }
     if (!isSystemHome) {
-      await deps.getRuntimeHome()?.prepareAccountHistoryForPinnedHome(home)
+      if (
+        !keepHistoryStore &&
+        (!source || !(await preparePinnedResumeFromPreviousStore(home, source)))
+      ) {
+        await deps.getRuntimeHome()?.prepareAccountHistoryForPinnedHome(home)
+      }
       // Hook repair may skip or fail before its config mirror applies the guard.
       ensureCodexDaemonSocketGuard(home)
     }
@@ -116,6 +153,30 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
       getSelectedAccountCodexHome: () => selectedAccountCodexHome,
       systemCodexHomePath: systemHomePath,
       sharedRuntimeCodexHomePath: getOrcaManagedCodexHomePath(),
+      resolveRetiredStoreSource: async () => {
+        const transcriptPath = args.providerSession.transcriptPath?.trim()
+        if (!transcriptPath || (args.useSelectedAccount && !selectedAccountCodexHome)) {
+          return null
+        }
+        for (const homePath of trustedHomes) {
+          if (!codexDatedRolloutRelativePath(join(homePath, 'sessions'), transcriptPath)) {
+            continue
+          }
+          const previousStore = runtimeHome.previousHistoryStoreForPinnedHome(homePath)
+          const source = { homePath, transcriptPath }
+          if (
+            previousStore &&
+            (await resolvePreviousSharedCodexRollout(
+              source,
+              previousStore,
+              args.providerSession.id
+            ))
+          ) {
+            return source
+          }
+        }
+        return null
+      },
       resolveVerifiedResumeHome: async (sessionSource) => {
         if (args.accountRestart) {
           const { ptyId, homeRoute, stop } = args.accountRestart
@@ -160,7 +221,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
           ) {
             // The old PTY is already stopped: resume in its original account home instead of stranding the pane.
             keptOldAccount = true
-            await prepareCodexPinnedLaunchHome(oldHome, systemHomePath)
+            await prepareCodexPinnedLaunchHome(oldHome, { systemHomePath, keepHistoryStore: true })
             return oldHome
           }
         }
@@ -192,16 +253,25 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
           )
         }
         const resumeHome = args.useSelectedAccount
-          ? await prepareCodexAccountRestartResume({
-              sourceHome: sessionSource.homePath,
-              transcriptPath: sessionSource.transcriptPath,
-              targetHome,
-              systemCodexHomePath: systemHomePath
-            })
+          ? targetHome
           : migrated.useRealCodexHome
             ? systemHomePath
             : sessionSource.homePath
-        await prepareCodexPinnedLaunchHome(resumeHome, systemHomePath)
+        const restored = await preparePinnedResumeFromPreviousStore(
+          resumeHome,
+          sessionSource,
+          args.providerSession.id
+        )
+        if (args.useSelectedAccount && !restored) {
+          await runtimeHome.prepareAccountHistoryForPinnedHome(resumeHome)
+          await prepareCodexAccountRestartResume({
+            sourceHome: sessionSource.homePath,
+            transcriptPath: sessionSource.transcriptPath,
+            targetHome: resumeHome,
+            systemCodexHomePath: systemHomePath
+          })
+        }
+        await prepareCodexPinnedLaunchHome(resumeHome, { systemHomePath })
         return resumeHome
       }
     })

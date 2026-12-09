@@ -35,6 +35,8 @@ function resolveImportHome(settings: CodexHistoryImportSettings): string | null 
 }
 
 export type CodexHistoryImportHost = {
+  storeHome?: () => string
+  ledgerPath?: () => string
   indexPendingDir: () => string
   /** Runs a publish job in the history queue as a pass, so the index heal waits for it. */
   publish: <T>(job: () => Promise<T>) => Promise<T>
@@ -45,7 +47,7 @@ export type CodexHistoryImportHost = {
 }
 
 /**
- * Copies the import folder's conversations that ~/.codex lacks into it: at most once per
+ * Copies the import folder's conversations that the shared store lacks: at most once per
  * interval, unless the setting changed. Copies are made outside the history queue, pausing while
  * a launch waits, and each is published by a short job in it. One import runs at a time: a
  * setting change during one starts another once it ends, which waits for a read stuck on a
@@ -96,8 +98,8 @@ export class CodexHistoryImportRunner {
     try {
       const copied = await importCodexHistory({
         importHome,
-        storeHome: getSystemCodexHomePath(),
-        ledgerPath: IMPORT_LEDGER_PATH(),
+        storeHome: this.host.storeHome?.() ?? getSystemCodexHomePath(),
+        ledgerPath: this.host.ledgerPath?.() ?? IMPORT_LEDGER_PATH(),
         indexPendingDir: this.host.indexPendingDir(),
         runId: IMPORT_RUN_ID,
         isCurrent: () =>

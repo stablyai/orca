@@ -18,7 +18,16 @@ import { createInterface } from 'node:readline'
 import { zstdCompressSync } from 'node:zlib'
 import { spawnProcess } from '@orca/process-host'
 import { afterEach, describe, expect, it } from 'vitest'
-import { shareCodexAccountHistory, unshareCodexAccountHistory } from './codex-account-history-links'
+import { copyCodexRolloutWithoutOverwrite } from '../rollouts/codex-rollout-copy'
+import {
+  copyPreviousSharedCodexRollout,
+  resolvePreviousSharedCodexRollout
+} from '../resume/codex-shared-store-resume'
+import {
+  detachCodexAccountHistoryStore,
+  shareCodexAccountHistory,
+  unshareCodexAccountHistory
+} from './codex-account-history-links'
 
 const ROLLOUT = 'rollout-2026-11-14T10-00-00-0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b.jsonl'
 const OTHER = 'rollout-2026-11-14T11-00-00-0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c.jsonl'
@@ -266,6 +275,159 @@ describe('shareCodexAccountHistory', () => {
     expect(await f.share()).toBe('shared')
     expect(existsSync(lock)).toBe(false)
   })
+})
+
+describe('switching the shared store', () => {
+  it('recovers a compressed rollout after its former account path disappears', async () => {
+    const { account, store } = fixture()
+    const compressed = join(store, 'sessions', DAY, `${ROLLOUT}.zst`)
+    writeFileSync(compressed, zstdCompressSync(Buffer.from('archived history\n')))
+    await expect(
+      resolvePreviousSharedCodexRollout(
+        { homePath: account, transcriptPath: join(account, 'sessions', DAY, ROLLOUT) },
+        store,
+        '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b'
+      )
+    ).resolves.toMatchObject({ path: compressed })
+  })
+
+  it('refuses a stale plain copy of compressed history and accepts a newer plain copy', async () => {
+    const { account, store } = fixture()
+    const compressed = join(store, 'sessions', DAY, `${ROLLOUT}.zst`)
+    const plain = join(account, 'sessions', DAY, ROLLOUT)
+    const archive = zstdCompressSync(Buffer.from('first turn\nsecond turn\n'))
+    writeFileSync(compressed, archive)
+    writeFileSync(plain, 'first turn\n')
+    utimesSync(compressed, 1800000002, 1800000002)
+    utimesSync(plain, 1800000000, 1800000000)
+
+    const rollout = await resolvePreviousSharedCodexRollout(
+      { homePath: store, transcriptPath: compressed },
+      store
+    )
+    if (!rollout) {
+      throw new Error('Expected the compressed rollout in the previous store')
+    }
+    const resume = () => copyPreviousSharedCodexRollout(rollout, store, account)
+    await expect(resume()).rejects.toThrow(
+      'This rollout is newer in the previous Codex history store.'
+    )
+    expect(readFileSync(plain, 'utf8')).toBe('first turn\n')
+
+    writeFileSync(plain, 'first turn\nsecond turn\nthird turn\n')
+    utimesSync(plain, 1800000004, 1800000004)
+    await expect(resume()).resolves.toBeUndefined()
+    expect(readdirSync(join(account, 'sessions', DAY))).toEqual([ROLLOUT])
+
+    const matchingArchive = join(account, 'sessions', DAY, `${ROLLOUT}.zst`)
+    writeFileSync(matchingArchive, archive)
+    await expect(resume()).resolves.toBeUndefined()
+    expect(readFileSync(plain, 'utf8')).toBe('first turn\nsecond turn\nthird turn\n')
+
+    utimesSync(plain, 1800000000, 1800000000)
+    await expect(resume()).rejects.toThrow(
+      'This rollout is newer in the previous Codex history store.'
+    )
+    expect(readFileSync(matchingArchive)).toEqual(archive)
+    expect(readFileSync(compressed)).toEqual(archive)
+
+    utimesSync(plain, 1800000004, 1800000004)
+    writeFileSync(matchingArchive, zstdCompressSync(Buffer.from('different history\n')))
+    await expect(resume()).rejects.toThrow(
+      'A different rollout already occupies the destination path.'
+    )
+  })
+
+  it('discards a staged rollout when its writer lock is lost before publication', async () => {
+    const f = fixture()
+    const source = join(f.store, 'sessions', DAY, ROLLOUT)
+    const target = join(f.account, 'sessions', DAY, ROLLOUT)
+    writeFileSync(source, 'history\n')
+    await expect(copyCodexRolloutWithoutOverwrite(source, target, () => false)).resolves.toBe(
+      'refused'
+    )
+    expect(readdirSync(join(f.account, 'sessions', DAY))).toEqual([])
+  })
+
+  // Windows starts a PowerShell lock probe for each share or detach.
+  it('waits for a live writer and sends new rollouts only to the new store', async () => {
+    const f = fixture()
+    const second = fixture()
+    writeFileSync(join(f.account, 'sessions', DAY, ROLLOUT), 'old history\n')
+    expect(await f.share()).toBe('shared')
+    const detach = () =>
+      detachCodexAccountHistoryStore({
+        accountHome: f.account,
+        storeHome: f.store,
+        onWarning: (error) => f.warnings.push(error)
+      })
+    const lock = join(f.store, 'thread-writer-locks', '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b.lock')
+    const release = await holdThreadLock(lock)
+    try {
+      expect(await detach()).toBe(false)
+      expect(realpathSync(join(f.account, 'sessions'))).toBe(join(f.store, 'sessions'))
+    } finally {
+      await release()
+    }
+
+    const source = {
+      homePath: f.account,
+      transcriptPath: join(f.account, 'sessions', DAY, ROLLOUT)
+    }
+    const previous = await resolvePreviousSharedCodexRollout(source, f.store)
+    if (!previous) {
+      throw new Error('Expected the verified account alias to resolve to the original store')
+    }
+    expect(await detach()).toBe(true)
+    const originalConfig =
+      "sqlite_home = '''\npath # orca: Codex history shared across accounts\n'''\n"
+    writeFileSync(join(f.account, 'config.toml'), originalConfig)
+    expect(
+      await shareCodexAccountHistory({
+        accountHome: f.account,
+        storeHome: second.store,
+        sqliteHome: second.store,
+        forceSqliteHome: true,
+        indexPendingDir: second.pending,
+        platform: process.platform,
+        onWarning: (error) => f.warnings.push(error)
+      })
+    ).toBe('shared')
+    expect(await second.share()).toBe('shared')
+    await expect(
+      resolvePreviousSharedCodexRollout(source, f.store, '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b')
+    ).resolves.toEqual(previous)
+    await expect(
+      resolvePreviousSharedCodexRollout(source, f.store, '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c')
+    ).resolves.toBeNull()
+    await copyPreviousSharedCodexRollout(previous, f.store, f.account)
+    expect(readFileSync(source.transcriptPath, 'utf8')).toBe('old history\n')
+    writeFileSync(source.transcriptPath, 'resumed history\n')
+    await expect(copyPreviousSharedCodexRollout(previous, f.store, f.account)).rejects.toThrow(
+      'A different rollout already occupies the destination path.'
+    )
+    expect(readFileSync(join(second.account, 'sessions', DAY, ROLLOUT), 'utf8')).toBe(
+      'resumed history\n'
+    )
+    mkdirSync(join(f.account, 'sessions', DAY), { recursive: true })
+    writeFileSync(join(f.account, 'sessions', DAY, OTHER), 'new history\n')
+    expect(readFileSync(join(second.account, 'sessions', DAY, OTHER), 'utf8')).toBe('new history\n')
+    expect(existsSync(join(f.store, 'sessions', DAY, OTHER))).toBe(false)
+    expect(readFileSync(join(f.store, 'sessions', DAY, ROLLOUT), 'utf8')).toBe('old history\n')
+    expect(readFileSync(join(f.account, 'config.toml'), 'utf8')).toContain(
+      `sqlite_home = ${JSON.stringify(second.store)} # orca:`
+    )
+    expect(
+      await detachCodexAccountHistoryStore({
+        accountHome: f.account,
+        storeHome: second.store,
+        onWarning: (error) => f.warnings.push(error)
+      })
+    ).toBe(true)
+    expect(readFileSync(join(f.account, 'config.toml'), 'utf8')).toBe(originalConfig)
+    expect(readFileSync(join(second.account, 'sessions', DAY, OTHER), 'utf8')).toBe('new history\n')
+    expect(f.warnings).toEqual([])
+  }, 20_000)
 })
 
 describe('unshareCodexAccountHistory', () => {

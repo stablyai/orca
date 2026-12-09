@@ -6,10 +6,29 @@ export function getCodexHistorySharingTitle(t: Translate = translate): string {
   return t('settings.agents.codexHistorySharing.title', 'Share Codex history across accounts')
 }
 
-export function getCodexHistorySharingDescription(t: Translate = translate): string {
+export function getCodexHistorySharingDescription(
+  t: Translate = translate,
+  isolated = false
+): string {
+  return isolated
+    ? t(
+        'settings.agents.codexIsolatedHistory.sharingDescription',
+        "Lets managed Codex accounts resume each other's conversations. History already shared stays in the folder where it was saved."
+      )
+    : t(
+        'settings.agents.codexHistorySharing.description',
+        "Lets each Codex account, and your own ~/.codex, resume conversations started on the others. Turn off to keep every account's history separate. Turning it off removes nothing already shared."
+      )
+}
+
+export function getCodexIsolatedHistoryTitle(t: Translate = translate): string {
+  return t('settings.agents.codexIsolatedHistory.title', 'Store shared Codex history in Orca')
+}
+
+export function getCodexIsolatedHistoryDescription(t: Translate = translate): string {
   return t(
-    'settings.agents.codexHistorySharing.description',
-    "Lets each Codex account, and your own ~/.codex, resume conversations started on the others. Turn off to keep every account's history separate. Turning it off removes nothing already shared."
+    'settings.agents.codexIsolatedHistory.description',
+    'When sharing is on, use the Orca data folder for managed accounts on this host. Close Codex sessions and restart Orca to apply. System Default and WSL use their usual locations.'
   )
 }
 

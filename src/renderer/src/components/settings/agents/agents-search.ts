@@ -39,7 +39,9 @@ import {
 import {
   getCodexHistorySharingDescription,
   getCodexHistorySharingSearchKeywords,
-  getCodexHistorySharingTitle
+  getCodexHistorySharingTitle,
+  getCodexIsolatedHistoryDescription,
+  getCodexIsolatedHistoryTitle
 } from './behavior/codex-history-sharing-copy'
 import {
   getDeleteAgentHistorySearchEntry,
@@ -219,6 +221,11 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
   {
     title: getCodexHistorySharingTitle(),
     description: getCodexHistorySharingDescription(),
+    keywords: getCodexHistorySharingSearchKeywords()
+  },
+  {
+    title: getCodexIsolatedHistoryTitle(),
+    description: getCodexIsolatedHistoryDescription(),
     keywords: getCodexHistorySharingSearchKeywords()
   },
   { ...getDeleteOrcaChatsSearchEntry(), id: DELETE_ORCA_CHATS_SEARCH_ENTRY_ID },

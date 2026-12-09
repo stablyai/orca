@@ -7,6 +7,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import type { CodexRuntimeHomeService } from '../../../codex-accounts/runtime-home-service'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import type { VerifiedCodexResumeSource } from './codex-session-resume-preparation'
 import { prepareLegacySharedCodexSessionResume } from './codex-legacy-session-resume'
 import {
   resolveTrustedCodexSessionResumeHome,
@@ -24,7 +25,7 @@ type CodexAiVaultResumeOptions = {
   runtimeHome: CodexAiVaultRuntimeHome | null
   systemCodexHomePath: string | undefined
   /** Readies a home a pane will pin as CODEX_HOME instead of the selected account's. */
-  preparePinnedLaunchHome: (home: string) => Promise<void>
+  preparePinnedLaunchHome: (home: string, source: VerifiedCodexResumeSource) => Promise<void>
 }
 
 export type NativeCodexResumePreparation = (
@@ -59,12 +60,7 @@ export async function prepareCodexAiVaultSessionResume(
   })
   // Forks have no provider session to trigger spawn-time setup; ready retained row homes here.
   if (args.fork && !result.useRealCodexHome && !result.substituteCodexHome) {
-    try {
-      await readyForkLaunchHome(args, options)
-    } catch (error) {
-      // Why: hook setup is best-effort; the fork still launches without it.
-      console.warn('[codex-ai-vault-resume] could not ready the fork launch home:', error)
-    }
+    await readyForkLaunchHome(args, options)
   }
   return result
 }
@@ -90,6 +86,6 @@ async function readyForkLaunchHome(
     home &&
     normalizeRuntimePathForComparison(home) === normalizeRuntimePathForComparison(args.codexHome)
   ) {
-    await options.preparePinnedLaunchHome(home)
+    await options.preparePinnedLaunchHome(home, { homePath: home, transcriptPath: args.filePath })
   }
 }

@@ -1,7 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { join } from 'node:path'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import { isCodexAccountHistoryWorkStopping } from './codex-account-history-index'
 import { cleanUpCodexAccountCopies } from './codex-account-copies-cleanup'
 import {
@@ -32,6 +31,7 @@ export class CodexAccountCopiesCleanupRun {
 
   constructor(
     private readonly deps: {
+      storeHome: () => string
       passRunning: () => boolean
       /** The homes the launch's census listed; read without touching the disk. */
       homes: () => string[]
@@ -92,7 +92,7 @@ export class CodexAccountCopiesCleanupRun {
     try {
       const tally = await cleanUpCodexAccountCopies({
         homes,
-        storeHome: getSystemCodexHomePath(),
+        storeHome: this.deps.storeHome(),
         moveOutcome: (home) => (this.worker === worker ? this.deps.moveOutcome(home) : null),
         shouldStop: () => this.worker !== worker || isCodexAccountHistoryWorkStopping(),
         stopSignal: stopRun.signal,

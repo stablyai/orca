@@ -1,5 +1,3 @@
-import { createHash } from 'node:crypto'
-import { createReadStream } from 'node:fs'
 import { link, lstat, mkdir } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 
@@ -17,6 +15,7 @@ import {
 } from '../backfill/codex-session-backfill-audit'
 import {
   AtomicNoReplaceUnsupportedError,
+  assertMatchingExistingCodexRollout,
   copyCodexRolloutWithoutOverwrite
 } from '../rollouts/codex-rollout-copy'
 import { resolveCodexSessionBackfillPaths } from '../backfill/codex-session-backfill'
@@ -255,12 +254,12 @@ async function installRollout(sourcePath: string, targetPath: string): Promise<v
     await link(sourcePath, targetPath)
   } catch (linkError) {
     if (isExistsError(linkError)) {
-      await assertMatchingExistingTarget(sourcePath, targetPath)
+      await assertMatchingExistingCodexRollout(sourcePath, targetPath)
     } else {
       try {
         const outcome = await copyCodexRolloutWithoutOverwrite(sourcePath, targetPath)
         if (outcome === 'existing') {
-          await assertMatchingExistingTarget(sourcePath, targetPath)
+          await assertMatchingExistingCodexRollout(sourcePath, targetPath)
         }
       } catch (copyError) {
         if (copyError instanceof AtomicNoReplaceUnsupportedError) {
@@ -272,27 +271,6 @@ async function installRollout(sourcePath: string, targetPath: string): Promise<v
       }
     }
   }
-}
-
-async function assertMatchingExistingTarget(sourcePath: string, targetPath: string): Promise<void> {
-  const [sourceStat, targetStat] = await Promise.all([lstat(sourcePath), lstat(targetPath)])
-  if (
-    !targetStat.isFile() ||
-    targetStat.isSymbolicLink() ||
-    sourceStat.size !== targetStat.size ||
-    ((sourceStat.dev !== targetStat.dev || sourceStat.ino !== targetStat.ino) &&
-      (await fileDigest(sourcePath)) !== (await fileDigest(targetPath)))
-  ) {
-    throw new Error('A different rollout already occupies the real-home target path.')
-  }
-}
-
-async function fileDigest(filePath: string): Promise<string> {
-  const hash = createHash('sha256')
-  for await (const chunk of createReadStream(filePath)) {
-    hash.update(chunk as Buffer)
-  }
-  return hash.digest('hex')
 }
 
 function sameRuntimePath(left: string, right: string): boolean {

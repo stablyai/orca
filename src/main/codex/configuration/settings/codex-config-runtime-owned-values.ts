@@ -1,3 +1,4 @@
+import { resolveOrcaCodexHistoryStoreHome } from '../homes/codex-home-paths'
 import {
   applyCodexDaemonOverride,
   codexDaemonSocketPathExceedsLimit
@@ -31,8 +32,10 @@ export function applyMeasuredRuntimeOwnedConfig(
   previousConfig: string | null,
   daemonSocketPathExceedsLimit: boolean
 ): string {
+  const sqliteHome = readCodexSharedSqliteHome(previousConfig ?? '')
   return applyCodexSharedSqliteHome(
     applyCodexDaemonOverride(config, runtimeHomePath, daemonSocketPathExceedsLimit),
-    readCodexSharedSqliteHome(previousConfig ?? '')
+    sqliteHome,
+    sqliteHome === resolveOrcaCodexHistoryStoreHome()
   )
 }

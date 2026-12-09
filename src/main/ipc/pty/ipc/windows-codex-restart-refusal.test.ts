@@ -43,6 +43,7 @@ it.each(['original writer is unproven', 'destination lock folder is a file'])(
           getRetainedHostCodexHookHomePaths: () => [home],
           isHostSystemDefaultRealHomeSelected: () => false,
           prepareAccountHistoryForPinnedHome: async () => {},
+          previousHistoryStoreForPinnedHome: () => null,
           resolveSelectedHostAccountCodexHomePathForResume: () => target
         })
       })
@@ -95,6 +96,7 @@ it('restarts the old session in its original home when the post-stop lock wait f
         getRetainedHostCodexHookHomePaths: () => [home],
         isHostSystemDefaultRealHomeSelected: () => false,
         prepareAccountHistoryForPinnedHome: async () => {},
+        previousHistoryStoreForPinnedHome: () => null,
         resolveSelectedHostAccountCodexHomePathForResume: () => target
       })
     })
