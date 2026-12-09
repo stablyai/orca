@@ -10,41 +10,31 @@ import { broadcastWhenWslDistroRunning } from '../preflight/preflight-wsl-refusa
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
-export type BackendCoreIpcForwarder = {
-  register(): void
-  dispose(): void
-}
-
-type BackendCoreIpcForwarderOptions = {
-  trackSender: (sender: WebContents) => void
-}
+export type BackendCoreIpcForwarder = { register(): void; dispose(): void }
 
 const PORT_DISCONNECTED_MESSAGE = 'Orca disconnected. Try again after it reconnects.'
 
-function isCurrentMainFrame(event: IpcMainInvokeEvent): boolean {
-  return event.senderFrame === event.sender.mainFrame
+function readStringField(value: unknown, key: string): string | null {
+  if (typeof value !== 'object' || value === null || !(key in value)) {
+    return null
+  }
+  const field = Reflect.get(value, key)
+  return typeof field === 'string' ? field : null
 }
 
-function createBackendUnavailableError(message: string): Error & { code: string } {
-  return Object.assign(new Error(`${BACKEND_RUNTIME_UNAVAILABLE_CODE}: ${message}`), {
-    code: BACKEND_RUNTIME_UNAVAILABLE_CODE
-  })
-}
-
-/**
- * Forwards Row 7a IPC channels (stats, automations, worktree hooks, AI Vault) from Electron main
- * to the backend utility process behind `ORCA_DESKTOP_CORE_OWNER=backend`.
- * In-flight calls fail once with `backend_unavailable` when the backend dies and are never replayed.
- */
+/** Forwards Row 7a IPC channels from Electron main to the backend utility process. */
 export function createBackendCoreIpcForwarder(
   backend: BackendRuntimeControlClient,
-  options: BackendCoreIpcForwarderOptions
+  options: {
+    trackSender: (sender: WebContents) => void
+    noteAiVaultScanProgress?: (scanKey: string, active: boolean) => void
+  }
 ): BackendCoreIpcForwarder {
-  const roleMessages = backendRoleMessages('runtime')
+  const { disconnected, startFailed, unavailableTimeout } = backendRoleMessages('runtime')
   const unavailableMessages = new Set([
-    roleMessages.disconnected,
-    roleMessages.startFailed,
-    roleMessages.unavailableTimeout,
+    disconnected,
+    startFailed,
+    unavailableTimeout,
     PORT_DISCONNECTED_MESSAGE
   ])
   const activeControllers = new Set<AbortController>()
@@ -54,51 +44,37 @@ export function createBackendCoreIpcForwarder(
     event: IpcMainInvokeEvent,
     args: unknown[]
   ): Promise<unknown> => {
-    if (event.sender.isDestroyed() || !isCurrentMainFrame(event)) {
+    if (event.sender.isDestroyed() || event.senderFrame !== event.sender.mainFrame) {
       throw new Error(`Core IPC call (${channel}) must originate from the current main frame`)
     }
     options.trackSender(event.sender)
-
     const controller = new AbortController()
     activeControllers.add(controller)
     const lifetime = abortWhenRendererGone(event.sender)
     const abortCall = (): void => controller.abort()
     lifetime.signal.addEventListener('abort', abortCall, { once: true })
-
     try {
       const result = await backend.callRuntimeControl(
         BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
-        {
-          channel,
-          args,
-          senderId: event.sender.id
-        },
+        { channel, args, senderId: event.sender.id },
         controller.signal
       )
-      // Keep WSL retry registration in main so a backend restart cannot lose a pending refusal retry.
-      if (
-        channel === 'hooks:readIssueCommand' &&
-        typeof result === 'object' &&
-        result !== null &&
-        'refusedWslDistro' in result &&
-        typeof result.refusedWslDistro === 'string'
-      ) {
-        const firstArg = args[0]
-        const repoId =
-          typeof firstArg === 'object' &&
-          firstArg !== null &&
-          'repoId' in firstArg &&
-          typeof firstArg.repoId === 'string'
-            ? firstArg.repoId
-            : ''
-        if (repoId) {
-          broadcastWhenWslDistroRunning(result.refusedWslDistro, `issue-command:${repoId}`)
+      if (channel === 'aiVault:getScanProgress' && typeof args[0] === 'string') {
+        options.noteAiVaultScanProgress?.(args[0], result !== null && result !== undefined)
+      }
+      if (channel === 'hooks:readIssueCommand') {
+        const distro = readStringField(result, 'refusedWslDistro')
+        const repoId = readStringField(args[0], 'repoId')
+        if (distro && repoId) {
+          broadcastWhenWslDistroRunning(distro, `issue-command:${repoId}`)
         }
       }
       return result
     } catch (error) {
       if (error instanceof Error && unavailableMessages.has(error.message)) {
-        throw createBackendUnavailableError(error.message)
+        throw Object.assign(new Error(`${BACKEND_RUNTIME_UNAVAILABLE_CODE}: ${error.message}`), {
+          code: BACKEND_RUNTIME_UNAVAILABLE_CODE
+        })
       }
       throw error
     } finally {

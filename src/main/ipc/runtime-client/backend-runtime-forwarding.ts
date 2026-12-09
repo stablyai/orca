@@ -25,6 +25,7 @@ export type BackendRuntimeControlClient = {
 export type BackendRuntimeForwarder = {
   register(): void
   handleRuntimeControl(method: string, params: unknown): Promise<unknown>
+  noteAiVaultScanProgress(scanKey: string, active: boolean): void
   clearActiveAiVaultScanProgress(): void
   trackSender(sender: WebContents): void
   activeStreamCount(): number
@@ -47,14 +48,19 @@ export function createBackendRuntimeForwarder(
   const disconnectedMessage = backendRoleMessages('runtime').disconnected
   const activeStreams = new Map<string, ActiveStream>()
   const activeAiVaultScanKeys = new Set<string>()
+  const noteAiVaultScanProgress = (scanKey: string, active: boolean): void => {
+    if (active) {
+      activeAiVaultScanKeys.add(scanKey)
+    } else {
+      activeAiVaultScanKeys.delete(scanKey)
+    }
+  }
   const broadcastToWindows = (channel: string, args: unknown[]): void => {
     for (const window of BrowserWindow.getAllWindows()) {
       if (!window.isDestroyed()) {
         try {
           window.webContents.send(channel, ...args)
-        } catch {
-          // Renderer may disappear between isDestroyed() and send().
-        }
+        } catch {}
       }
     }
   }
@@ -197,11 +203,7 @@ export function createBackendRuntimeForwarder(
             typeof update.scanKey === 'string' &&
             'progress' in update
           ) {
-            if (update.progress === null) {
-              activeAiVaultScanKeys.delete(update.scanKey)
-            } else {
-              activeAiVaultScanKeys.add(update.scanKey)
-            }
+            noteAiVaultScanProgress(update.scanKey, update.progress !== null)
           }
         }
         if (parsed.senderId !== null) {
@@ -228,6 +230,8 @@ export function createBackendRuntimeForwarder(
       activeStreams.get(`${parsed.connectionId}:${parsed.subscriptionId}`)?.deliver(parsed.response)
       return null
     },
+
+    noteAiVaultScanProgress,
 
     clearActiveAiVaultScanProgress(): void {
       if (activeAiVaultScanKeys.size === 0) {

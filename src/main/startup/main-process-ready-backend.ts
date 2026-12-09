@@ -110,7 +110,8 @@ export async function initializeBackendOwnedMainProcessReady(
   state.backend = backend
   const forwarder = createBackendRuntimeForwarder(backend)
   const coreIpcForwarder = createBackendCoreIpcForwarder(backend, {
-    trackSender: (sender) => forwarder.trackSender(sender)
+    trackSender: (sender) => forwarder.trackSender(sender),
+    noteAiVaultScanProgress: (scanKey, active) => forwarder.noteAiVaultScanProgress(scanKey, active)
   })
   const terminalForwarder = createBackendTerminalForwarder(backend, {
     getMainWindow: () => state.mainWindow ?? undefined,

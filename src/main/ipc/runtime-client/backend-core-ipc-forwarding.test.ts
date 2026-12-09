@@ -283,7 +283,11 @@ describe('backend core IPC forwarding and host', () => {
     const runtimeForwarder = createBackendRuntimeForwarder({ callRuntimeControl })
     const coreForwarder = createBackendCoreIpcForwarder(
       { callRuntimeControl },
-      { trackSender: (s) => runtimeForwarder.trackSender(s) }
+      {
+        trackSender: (s) => runtimeForwarder.trackSender(s),
+        noteAiVaultScanProgress: (key, active) =>
+          runtimeForwarder.noteAiVaultScanProgress(key, active)
+      }
     )
     coreForwarder.register()
 
@@ -293,6 +297,13 @@ describe('backend core IPC forwarding and host', () => {
       readHandler({ sender, senderFrame: sender.mainFrame }, { repoId: 'repo-123' })
     ).resolves.toEqual({ status: 'ok', refusedWslDistro: 'Ubuntu' })
     expect(broadcastWhenWslDistroRunning).toHaveBeenCalledWith('Ubuntu', 'issue-command:repo-123')
+
+    // Query-loaded progress (without a prior push) is also cleared on backend disconnect.
+    callRuntimeControl.mockResolvedValueOnce({ phase: 'scanning' })
+    const queryProgress = ipcHandles.get('aiVault:getScanProgress')!
+    await expect(
+      queryProgress({ sender, senderFrame: sender.mainFrame }, 'local-queried')
+    ).resolves.toEqual({ phase: 'scanning' })
 
     const winSend = vi.fn()
     browserWindows.push({ isDestroyed: () => false, webContents: { send: winSend } })
@@ -317,7 +328,11 @@ describe('backend core IPC forwarding and host', () => {
     winSend.mockClear()
 
     runtimeForwarder.clearActiveAiVaultScanProgress()
-    expect(winSend).toHaveBeenCalledTimes(1)
+    expect(winSend).toHaveBeenCalledTimes(2)
+    expect(winSend).toHaveBeenCalledWith('aiVault:scanProgress', {
+      scanKey: 'local-queried',
+      progress: null
+    })
     expect(winSend).toHaveBeenCalledWith('aiVault:scanProgress', {
       scanKey: 'local-active',
       progress: null

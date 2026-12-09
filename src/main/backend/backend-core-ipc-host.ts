@@ -1,19 +1,13 @@
 import { EventEmitter } from 'node:events'
 import {
   BACKEND_CORE_IPC_INVOKE_CHANNELS,
-  type BackendCoreIpcInvokeChannel,
   type BackendRuntimeCoreIpcInvokeParams
 } from '../../shared/backend/backend-runtime-contract'
 import type { IpcHandleListener, IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 
 type CoreIpcInvokeEvent = Parameters<IpcHandleListener>[0]
 type SyntheticSender = CoreIpcInvokeEvent['sender']
-
-type SyntheticSenderEntry = {
-  emitter: EventEmitter
-  sender: SyntheticSender
-  destroyed: boolean
-}
+type SyntheticSenderEntry = { emitter: EventEmitter; sender: SyntheticSender; destroyed: boolean }
 
 export type BackendSyntheticSenderRegistry = {
   get(senderId: number): SyntheticSender
@@ -23,22 +17,23 @@ export type BackendSyntheticSenderRegistry = {
   dispose(): void
 }
 
+const noop = (): undefined => undefined
+
 export function createBackendSyntheticSenderRegistry(options?: {
   send?: (senderId: number, channel: string, args: unknown[]) => void
 }): BackendSyntheticSenderRegistry {
   const entries = new Map<number, SyntheticSenderEntry>()
   const sendToRenderer = options?.send
-
   const createEphemeral = (senderId: number): SyntheticSender =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Notify handlers only read sender.id or ignore event; ephemeral proxy never allocates cached listeners.
     ({
       id: senderId,
       isDestroyed: () => true,
-      send: () => undefined,
-      on: () => undefined,
-      once: () => undefined,
-      off: () => undefined,
-      removeListener: () => undefined
+      send: noop,
+      on: noop,
+      once: noop,
+      off: noop,
+      removeListener: noop
     }) as unknown as SyntheticSender
 
   const cleanup = (senderId: number): void => {
@@ -71,20 +66,16 @@ export function createBackendSyntheticSenderRegistry(options?: {
               sendToRenderer?.(senderId, channel, args)
             }
           },
-          on: (event: string, listener: (...args: unknown[]) => void) =>
-            emitter.on(event, listener),
-          once: (event: string, listener: (...args: unknown[]) => void) =>
-            emitter.once(event, listener),
-          off: (event: string, listener: (...args: unknown[]) => void) =>
-            emitter.off(event, listener),
-          removeListener: (event: string, listener: (...args: unknown[]) => void) =>
-            emitter.removeListener(event, listener)
+          on: (ev: string, fn: (...a: unknown[]) => void) => emitter.on(ev, fn),
+          once: (ev: string, fn: (...a: unknown[]) => void) => emitter.once(ev, fn),
+          off: (ev: string, fn: (...a: unknown[]) => void) => emitter.off(ev, fn),
+          removeListener: (ev: string, fn: (...a: unknown[]) => void) =>
+            emitter.removeListener(ev, fn)
         } as unknown as SyntheticSender
       }
       entries.set(senderId, entry)
       return entry.sender
     },
-
     getExistingOrEphemeral(senderId: number): SyntheticSender {
       const existing = entries.get(senderId)
       return existing && !existing.destroyed ? existing.sender : createEphemeral(senderId)
@@ -105,32 +96,24 @@ export function registerLazyBackendIpcGroup(
   channels: readonly string[],
   load: (ipc: IpcHandleRegistrar) => Promise<void>
 ): void {
-  let loadedHandlers: Map<string, IpcHandleListener> | null = null
-  let loadingPromise: Promise<Map<string, IpcHandleListener>> | null = null
-
+  let loaded: Map<string, IpcHandleListener> | null = null
+  let pending: Promise<Map<string, IpcHandleListener>> | null = null
   const ensureLoaded = (): Promise<Map<string, IpcHandleListener>> => {
-    if (loadedHandlers) {
-      return Promise.resolve(loadedHandlers)
+    if (loaded) {
+      return Promise.resolve(loaded)
     }
-    if (!loadingPromise) {
-      loadingPromise = (async () => {
-        const handlers = new Map<string, IpcHandleListener>()
-        await load({
-          handle: (channel, listener) => {
-            handlers.set(channel, listener)
-          }
-        })
-        loadedHandlers = handlers
-        return handlers
-      })().catch((error: unknown) => {
-        loadingPromise = null
-        throw error
-      })
-    }
-    return loadingPromise
+    pending ??= (async () => {
+      const handlers = new Map<string, IpcHandleListener>()
+      await load({ handle: (ch, fn) => handlers.set(ch, fn) })
+      loaded = handlers
+      return handlers
+    })().catch((error: unknown) => {
+      pending = null
+      throw error
+    })
+    return pending
   }
-
-  const callLoaded = (
+  const run = (
     handlers: Map<string, IpcHandleListener>,
     channel: string,
     event: CoreIpcInvokeEvent,
@@ -142,12 +125,11 @@ export function registerLazyBackendIpcGroup(
     }
     return fn(event, ...args)
   }
-
   for (const channel of channels) {
     registrar.handle(channel, (event, ...args) =>
-      loadedHandlers
-        ? callLoaded(loadedHandlers, channel, event, args)
-        : ensureLoaded().then((handlers) => callLoaded(handlers, channel, event, args))
+      loaded
+        ? run(loaded, channel, event, args)
+        : ensureLoaded().then((handlers) => run(handlers, channel, event, args))
     )
   }
 }
@@ -162,10 +144,7 @@ export type BackendCoreIpcHost = {
   dispose(): void
 }
 
-/**
- * Captures Row 7a IPC handlers behind an `IpcHandleRegistrar` in the desktop backend
- * and dispatches allow-listed channels with synthetic senders.
- */
+/** Captures Row 7a IPC handlers behind an `IpcHandleRegistrar` in the desktop backend. */
 export function createBackendCoreIpcHost(options?: {
   sendToRenderer?: (senderId: number, channel: string, args: unknown[]) => void
 }): BackendCoreIpcHost {
@@ -173,20 +152,18 @@ export function createBackendCoreIpcHost(options?: {
   const senders = createBackendSyntheticSenderRegistry({ send: options?.sendToRenderer })
   const activeCancellations = new Set<() => void>()
   let disposed = false
-
-  const createSyntheticEvent = (sender: SyntheticSender): CoreIpcInvokeEvent =>
+  const createEvent = (sender: SyntheticSender): CoreIpcInvokeEvent =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Backend core IPC handlers only read event.sender.
     ({ sender }) as unknown as CoreIpcInvokeEvent
 
   return {
     registrar: {
-      handle(channel: string, listener: IpcHandleListener): void {
+      handle: (channel, listener) => {
         if (!disposed) {
           handlers.set(channel, listener)
         }
       }
     },
-
     async invoke(params, signal): Promise<unknown> {
       if (disposed) {
         throw new Error('Backend core IPC host is disposed.')
@@ -194,41 +171,29 @@ export function createBackendCoreIpcHost(options?: {
       if (signal.aborted) {
         throw signal.reason instanceof Error ? signal.reason : new Error('Core IPC call aborted')
       }
-      const channel: BackendCoreIpcInvokeChannel = params.channel
-      if (!ALLOWED_CORE_IPC_CHANNELS.has(channel)) {
-        throw new Error(`Core IPC channel is not allow-listed: ${channel}`)
+      if (!ALLOWED_CORE_IPC_CHANNELS.has(params.channel)) {
+        throw new Error(`Core IPC channel is not allow-listed: ${params.channel}`)
       }
-      const handler = handlers.get(channel)
+      const handler = handlers.get(params.channel)
       if (!handler) {
-        throw new Error(`Backend core IPC handler is not registered: ${channel}`)
+        throw new Error(`Backend core IPC handler is not registered: ${params.channel}`)
       }
-
-      const sender = senders.get(params.senderId)
-      const event = createSyntheticEvent(sender)
-
-      const firstArg = params.args[0]
-      const listRequestToken =
-        channel === 'aiVault:listSessions' &&
-        typeof firstArg === 'object' &&
-        firstArg !== null &&
-        'requestToken' in firstArg &&
-        typeof firstArg.requestToken === 'string'
-          ? firstArg.requestToken
+      const first = params.args[0]
+      const token =
+        params.channel === 'aiVault:listSessions' &&
+        typeof first === 'object' &&
+        first !== null &&
+        'requestToken' in first &&
+        typeof first.requestToken === 'string'
+          ? first.requestToken
           : null
-
       const onAbort =
-        listRequestToken !== null
+        token !== null
           ? () => {
-              const cancelHandler = handlers.get('aiVault:cancelListSessions')
-              if (cancelHandler) {
-                void Promise.resolve(
-                  cancelHandler(
-                    createSyntheticEvent(senders.getExistingOrEphemeral(params.senderId)),
-                    {
-                      requestToken: listRequestToken
-                    }
-                  )
-                ).catch(() => {})
+              const cancel = handlers.get('aiVault:cancelListSessions')
+              if (cancel) {
+                const ev = createEvent(senders.getExistingOrEphemeral(params.senderId))
+                void Promise.resolve(cancel(ev, { requestToken: token })).catch(() => {})
               }
             }
           : undefined
@@ -236,9 +201,8 @@ export function createBackendCoreIpcHost(options?: {
         activeCancellations.add(onAbort)
         signal.addEventListener('abort', onAbort, { once: true })
       }
-
       try {
-        return await handler(event, ...params.args)
+        return await handler(createEvent(senders.get(params.senderId)), ...params.args)
       } finally {
         if (onAbort) {
           signal.removeEventListener('abort', onAbort)
@@ -246,7 +210,6 @@ export function createBackendCoreIpcHost(options?: {
         }
       }
     },
-
     cleanupSender: (senderId: number): void => senders.cleanup(senderId),
     syntheticSenderCount: (): number => senders.count(),
     dispose(): void {
@@ -254,9 +217,7 @@ export function createBackendCoreIpcHost(options?: {
         return
       }
       disposed = true
-      for (const cancel of activeCancellations) {
-        cancel()
-      }
+      activeCancellations.forEach((cancel) => cancel())
       activeCancellations.clear()
       senders.dispose()
       handlers.clear()
