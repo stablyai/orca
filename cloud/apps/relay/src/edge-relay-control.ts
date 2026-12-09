@@ -53,6 +53,16 @@ export type EdgeControlFlags = {
   // without it answers a listed live host the edge's own URL (stayOnEdge). Absent: no host is newly mapped, and mapped hosts return to the
   // edge URL on their next reconnect. A bad value drops only this key (reported in ignoredKeys);
   // the rest of the object still applies.
+  // `countryPermille` (0-1000, optional) stages `countries` for a region that does not exclude the
+  // country: a host matched by country only is answered `url` when its cohort bucket
+  // (edgeCohortBucketPermille, the one the rollouts use) is under it, else the edge's own URL. It
+  // never decides who is in the cohort, so raising or lowering it only changes the origin a host
+  // on the edge is answered, at its next real reconnect (the sticky, paced switch above): never a
+  // leave or an export. Absent: every country match is mapped, as before. A host in `hosts`, and a
+  // host the country ramp (frontDoorCountryRolloutPermille) admits despite an exclusion, ignore it.
+  // Inside frontDoor, which is strict, so an older director drops the whole frontDoor value (keeps
+  // its last applied one, none after a restart; ignoredKeys) instead of mapping every country
+  // host: set it only once every serving director carries it. A bad value is a bad frontDoor.
   frontDoor?: EdgeFrontDoorFlag
   // Ramps a country the region excludes onto the front door: a host whose ask comes from one of
   // frontDoor.countries, in a region that excludes that country, joins the cohort and is answered
@@ -123,7 +133,7 @@ export type EdgeAlternates = 'off' | 'listed' | 'country'
 
 export type EdgeFrontDoorAuth = 'off' | 'on'
 
-export type EdgeFrontDoorFlag = { url: string; countries?: string[]; hosts?: string[] }
+export type EdgeFrontDoorFlag = { url: string; countries?: string[]; countryPermille?: number; hosts?: string[] }
 
 export const EDGE_CONTROL_DEFAULTS: EdgeControlFlags = { mode: 'on' }
 export const EDGE_CONTROL_OBJECT_NAME = 'director/edge.json'
@@ -158,6 +168,7 @@ const EdgeFrontDoorSchema = z
       // A bare https origin; that it is an allowed front door is checked against the boot list.
       url: z.string().refine((url) => URL.canParse(url) && new URL(url).protocol === 'https:' && new URL(url).origin === url),
       countries: z.array(z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/)).max(250).optional(),
+      countryPermille: permille.optional(),
       hosts: z.array(z.string().regex(/^[A-Za-z0-9_-]{16}$/)).max(1_000).optional()
     })
     .strict()
@@ -417,21 +428,32 @@ export function edgeFrontDoorRampAdmits(
 // The front door a host's ask maps to, or undefined for the edge's own URL. `frontDoorUrls`: the
 // boot allowlist (a flag naming any other URL maps nobody). `country` null: unknown, which only a
 // host listed by id can be mapped with. `byCountry`: the ask's country matched (not only the id).
-// A host listed by id is mapped even when the region excludes its country (see frontDoor).
+// A host listed by id is mapped even when the region excludes its country (see frontDoor). A host
+// matched by country only, in a region that does not exclude it, is mapped only under
+// frontDoor.countryPermille when that is set (no ramp position: not mapped).
 export function edgeFrontDoorFor(
   flags: EdgeControlFlags,
   frontDoorUrls: ReadonlySet<string> | undefined,
   relayHostId: string,
   region: RelayRegion,
   country: string | null,
-  // The host's place in the country ramp; undefined: no ramp applies.
+  // The host's place in the country ramp (also its bucket for frontDoor.countryPermille);
+  // undefined: no ramp applies, and countryPermille maps nobody by country.
   ramp?: EdgeFrontDoorRampPosition
 ): { url: string; byCountry: boolean } | undefined {
   const door = flags.frontDoor
   if (door === undefined || frontDoorUrls?.has(door.url) !== true) { return undefined }
   const listed = door.hosts?.includes(relayHostId) === true
   const ramped = ramp !== undefined && edgeFrontDoorRampAdmits(flags, frontDoorUrls, country, ramp)
-  if (!listed && !ramped && edgeCountryExcluded(flags, region, country)) { return undefined }
+  const excluded = edgeCountryExcluded(flags, region, country)
+  if (!listed && !ramped && excluded) { return undefined }
   const byCountry = country !== null && door.countries?.includes(country) === true
+  // Only where the region does not exclude the country: an excluded one is the ramp's alone.
+  if (!listed && !excluded && byCountry && !edgeFrontDoorCountryStaged(door, ramp)) { return undefined }
   return byCountry || listed ? { url: door.url, byCountry } : undefined
+}
+
+// Whether frontDoor.countryPermille lets a country match through: unset, or the host's bucket under it.
+function edgeFrontDoorCountryStaged(door: EdgeFrontDoorFlag, ramp: EdgeFrontDoorRampPosition | undefined): boolean {
+  return door.countryPermille === undefined || (ramp !== undefined && ramp.bucketPermille < door.countryPermille)
 }

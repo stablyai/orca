@@ -7,7 +7,13 @@ import {
   type EdgeAssignBody,
   type EdgeDeviceRow
 } from './edge-admin-client.js'
-import { EDGE_CELL_ID, EDGE_EXPORT_SKIP_AFTER_MS, EdgeAssignments, type EdgeRelayConfig } from './edge-relay.js'
+import {
+  EDGE_CELL_ID,
+  EDGE_EXPORT_SKIP_AFTER_MS,
+  EdgeAssignments,
+  edgeCohortBucketPermille,
+  type EdgeRelayConfig
+} from './edge-relay.js'
 import type { EdgeControlFlags } from './edge-relay-control.js'
 import { parseIpCountryTable } from './ip-country.js'
 
@@ -155,15 +161,21 @@ async function harness(cohort: 'host' | 'account' = 'host', extra: Partial<EdgeR
     drain: vi.fn(),
     ready: vi.fn(async () => true)
   })
-  const assign = async (region = 'us-central1', forwardedFor?: string) =>
+  // `host`: another host id (default HOST); `reconnect`: the desktop's drain-path ask.
+  const assign = async (region = 'us-central1', forwardedFor?: string, ask: { host?: string; reconnect?: boolean } = {}) =>
     await app.request('/v1/assign', {
       method: 'POST',
       headers: {
-        authorization: `Bearer ${HOST}`,
+        authorization: `Bearer ${ask.host ?? HOST}`,
         'content-type': 'application/json',
         ...(forwardedFor ? { 'x-forwarded-for': forwardedFor } : {})
       },
-      body: JSON.stringify({ v: 1, relayHostId: HOST, preferredRegion: region })
+      body: JSON.stringify({
+        v: 1,
+        relayHostId: ask.host ?? HOST,
+        preferredRegion: region,
+        ...(ask.reconnect ? { reconnect: true } : {})
+      })
     })
   const insertDevice = async (row: EdgeDeviceRow) => {
     const columns = Object.keys(row)
@@ -611,5 +623,100 @@ describe('relay edge: production flags with a trusted load balancer address (ORC
     expect(await after.json()).toMatchObject({ cellUrl: EDGE_URL, assignmentEpoch: 1 })
     expect(h.fake.exports).toBe(0)
     expect(h.assignments.assign).not.toHaveBeenCalled()
+  })
+})
+
+describe('relay edge: staging a front door country by bucket (frontDoor.countryPermille), through a trusted load balancer', () => {
+  const DOOR = 'https://cn.relay.example.test'
+  const BALANCER = '198.51.100.250'
+  const CHINA = '192.0.2.200'
+  const US = '198.51.100.7'
+  const ipCountry = parseIpCountryTable('192.0.2.0,192.0.2.255,CN\n198.51.100.0,198.51.100.255,US\n')
+  const candidates = Array.from({ length: 400 }, (_, index) => `rampcnhost${String(index).padStart(6, '0')}`)
+  const low = candidates.find((host) => edgeCohortBucketPermille(host) < 10)!
+  const high = candidates.find((host) => edgeCohortBucketPermille(host) >= 10)!
+  const listed = candidates.find((host) => edgeCohortBucketPermille(host) >= 10 && host !== high)!
+  // The rollout state: China no longer excluded (the director geolocates the client behind the
+  // balancer), mapped to the front door by country, staged at 10‰. The ramp key left over from the
+  // excluded state gates nothing once China is not excluded.
+  const flags = (): EdgeControlFlags => ({
+    mode: 'on',
+    regionRolloutPermille: { 'us-central1': 1000, 'asia-east2': 1000 },
+    frontDoor: { url: DOOR, countries: ['CN'], hosts: [listed], countryPermille: 10 },
+    frontDoorCountryRolloutPermille: 1000,
+    cohortRegion: 'host'
+  })
+  async function staged() {
+    const control = flags()
+    const h = await harness('host', {
+      allowHosts: new Set(),
+      frontDoorUrls: new Set([DOOR]),
+      control: () => control,
+      ipCountry,
+      ipCountryTrustedProxies: new Set([BALANCER])
+    })
+    return { ...h, control }
+  }
+  const viaBalancer = (client: string) => `${client}, ${BALANCER}`
+
+  it('only China hosts under the bucket get the door; other countries and listed hosts are unaffected', async () => {
+    expect(edgeCohortBucketPermille(low)).toBeLessThan(10)
+    const answers: Record<string, unknown> = {}
+    for (const [name, host, client] of [
+      ['lowChina', low, CHINA],
+      ['highChina', high, CHINA],
+      ['lowUs', low, US],
+      ['listedUs', listed, US],
+      ['listedChina', listed, CHINA]
+    ] as const) {
+      // A fresh director and edge per ask, so every ask is a first move onto the edge.
+      const h = await staged()
+      const response = await h.assign('us-central1', viaBalancer(client), { host })
+      expect(response.status).toBe(200)
+      const body = (await response.json()) as { cellUrl: string }
+      answers[name] = { cellUrl: body.cellUrl, locationHint: h.fake.pushes[0]?.locationHint }
+      expect(h.fake.exports).toBe(0)
+    }
+    expect(answers).toEqual({
+      lowChina: { cellUrl: DOOR, locationHint: 'apac' },
+      highChina: { cellUrl: EDGE_URL, locationHint: 'enam' },
+      lowUs: { cellUrl: EDGE_URL, locationHint: 'enam' },
+      // Listed by id: the door whatever the bucket and country (apac only when matched by country).
+      listedUs: { cellUrl: DOOR, locationHint: 'enam' },
+      listedChina: { cellUrl: DOOR, locationHint: 'apac' }
+    })
+  })
+
+  it('lowering it to 0 moves a door host back to the edge URL at its next reconnect, a paced switch with no export', async () => {
+    const h = await staged()
+    const ask = (reconnect: boolean) => h.assign('us-central1', viaBalancer(CHINA), { host: low, reconnect })
+    expect(await (await ask(false)).json()).toMatchObject({ cellUrl: DOOR, assignmentEpoch: 1 })
+    h.control.frontDoor = { ...h.control.frontDoor!, countryPermille: 0 }
+    // Still in the cohort, so no leave; not a reconnect, so sticky on the door.
+    expect(await (await ask(false)).json()).toMatchObject({ cellUrl: DOOR, assignmentEpoch: 1 })
+    // The drain-path reconnect switches origin at a newer epoch, pushed without devices.
+    expect(await (await ask(true)).json()).toMatchObject({ cellUrl: EDGE_URL, assignmentEpoch: 2 })
+    expect(h.fake.pushes).toHaveLength(2)
+    expect(h.fake.pushes[1]).toMatchObject({ cellId: EDGE_CELL_ID, assignmentEpoch: 2 })
+    expect('devices' in h.fake.pushes[1]!).toBe(false)
+    expect(h.fake.exports).toBe(0)
+    expect(h.assignments.assign).not.toHaveBeenCalled()
+    expect(
+      (await h.database.query(`SELECT cell_id, assignment_epoch FROM relay_assignments WHERE relay_host_id = ?`, [low]))[0]
+    ).toMatchObject({ cell_id: EDGE_CELL_ID, assignment_epoch: 2 })
+    // Raising it again is the same switch the other way.
+    h.control.frontDoor = { ...h.control.frontDoor!, countryPermille: 10 }
+    expect(await (await ask(true)).json()).toMatchObject({ cellUrl: DOOR, assignmentEpoch: 3 })
+    expect(h.fake.exports).toBe(0)
+  })
+
+  it('lowering it to 0 leaves a host listed by id on the door, even on a reconnect', async () => {
+    const h = await staged()
+    const ask = (reconnect: boolean) => h.assign('us-central1', viaBalancer(CHINA), { host: listed, reconnect })
+    expect(await (await ask(false)).json()).toMatchObject({ cellUrl: DOOR, assignmentEpoch: 1 })
+    h.control.frontDoor = { ...h.control.frontDoor!, countryPermille: 0 }
+    expect(await (await ask(true)).json()).toMatchObject({ cellUrl: DOOR, assignmentEpoch: 1 })
+    expect(h.fake.pushes).toHaveLength(1)
+    expect(h.fake.exports).toBe(0)
   })
 })
