@@ -130,7 +130,7 @@ afterEach(() => {
 })
 
 it("drops a gone item's marks and a passed unread, keeping what still decides a row", async () => {
-  items.set('asking', fact('asking', 5))
+  items.set('asking', fact('asking', 5, { lastActivityAt: NOW - 6 * 86_400_000 }))
   items.set('moved', fact('moved', 9))
   items.set('answered', fact('answered', 7, { status: 'working' }))
   // Marked read again at the same event after a clear: as it was before, and still current.
@@ -175,6 +175,21 @@ it('keeps an unread mark on an item another device un-snoozed, which a stale win
   hostMarks = { x: { unread: 6 }, y: { unread: 6 } }
   await mark.handler({ botId: BOT, marks: {}, prune: ['x', 'y'] }, context())
   expect(hostMarks).toEqual({ x: { unread: 6 } })
+})
+
+it('keeps cleared rows hidden when old unread items fill the mark cap', async () => {
+  const unread = Array.from(
+    { length: BOT_ITEM_ACTIVITY_MARKS_PER_BOT - 1 },
+    (_, index) => [`unread-${index}`, { unread: 5 }] as const
+  )
+  hostMarks = { oldClear: { cleared: 3 }, ...Object.fromEntries(unread) }
+
+  await mark.handler({ botId: BOT, marks: { newClear: { cleared: 6 } } }, context())
+
+  expect(hostMarks.oldClear).toEqual({ cleared: 3 })
+  expect(hostMarks.newClear).toEqual({ cleared: 6 })
+  expect(hostMarks['unread-0']).toBeUndefined()
+  expect(Object.keys(hostMarks)).toHaveLength(BOT_ITEM_ACTIVITY_MARKS_PER_BOT)
 })
 
 it("keeps a read the bot's cursor covers while its item still needs you", async () => {

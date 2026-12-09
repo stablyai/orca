@@ -6,18 +6,27 @@ import {
 import type { AgentSessionExpiredAttachment } from '../../../shared/agent-session/failures/agent-session-expired-attachments'
 import type {
   AgentJournalMessageItem,
+  AgentJournalQuestionItem,
   AgentJournalToolCallItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 
-/** Items that can name store uploads: messages, and tool calls through the images they returned. */
-export type AgentSessionAttachmentReferrer = AgentJournalMessageItem | AgentJournalToolCallItem
+/** Items that name store uploads: messages, tool calls' returned images, question answers' files. */
+export type AgentSessionAttachmentReferrer =
+  | AgentJournalMessageItem
+  | AgentJournalToolCallItem
+  | Pick<AgentJournalQuestionItem, 'kind' | 'resolution'>
 
 type ReferenceBlock = AgentJournalMessageItem['blocks'][number]
 
 function referenceBlocks(body: AgentSessionAttachmentReferrer): readonly ReferenceBlock[] {
-  return body.kind === 'message'
-    ? body.blocks
-    : (body.outputImagePaths ?? []).map((path): ReferenceBlock => ({ type: 'image-ref', path }))
+  if (body.kind === 'message') {
+    return body.blocks
+  }
+  const paths =
+    body.kind === 'question'
+      ? (body.resolution.answers ?? []).flatMap((answer) => answer.attachments ?? [])
+      : (body.outputImagePaths ?? [])
+  return paths.map((path): ReferenceBlock => ({ type: 'image-ref', path }))
 }
 
 export const AGENT_SESSION_ATTACHMENT_PART_FILE = '.upload.part'

@@ -6,7 +6,6 @@ use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
 const KIND_CMD_JSON: u8 = 0x01;
-#[cfg(unix)]
 const KIND_CMD_WRITE: u8 = 0x02;
 #[cfg(unix)]
 const KIND_CMD_FENCED_WRITE: u8 = 0x03;
@@ -35,14 +34,19 @@ struct HostHarness {
 
 impl HostHarness {
     fn start() -> Self {
+        Self::start_with(|_| {})
+    }
+
+    fn start_with(configure: impl FnOnce(&mut Command)) -> Self {
         let bin = env!("CARGO_BIN_EXE_orca-terminal-host");
-        let mut child = Command::new(bin)
+        let mut command = Command::new(bin);
+        command
             .arg("--pty-bridge")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::inherit())
-            .spawn()
-            .expect("spawn orca-terminal-host");
+            .stderr(Stdio::inherit());
+        configure(&mut command);
+        let mut child = command.spawn().expect("spawn orca-terminal-host");
         let stdin = child.stdin.take().expect("stdin");
         let stdout = child.stdout.take().expect("stdout");
         let (tx, rx) = mpsc::channel();
@@ -152,7 +156,6 @@ impl HostHarness {
             .expect("reply present")
     }
 
-    #[cfg(unix)]
     fn write_pty(&mut self, pty_id: u32, data: &[u8]) {
         let mut payload = Vec::with_capacity(4 + data.len());
         payload.extend_from_slice(&pty_id.to_be_bytes());
@@ -437,6 +440,35 @@ fn multiplexes_ten_concurrent_ptys_and_cleans_up_on_stdin_eof() {
         );
         std::thread::sleep(Duration::from_millis(25));
     }
+}
+
+#[cfg(windows)]
+#[test]
+fn ctrl_c_interrupts_conpty_child_of_host_started_in_new_process_group() {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+
+    // Orca starts the host detached; Windows disables Ctrl+C for a new process group.
+    let mut host = HostHarness::start_with(|command| {
+        command.creation_flags(CREATE_NEW_PROCESS_GROUP);
+    });
+    let spawned = host.call(json!({
+        "op": "spawn",
+        "ptyId": 1,
+        "file": "ping.exe",
+        "args": ["-n", "60", "127.0.0.1"],
+        "cols": 80,
+        "rows": 24
+    }));
+    assert_eq!(spawned["ok"], true, "spawn failed: {spawned}");
+    host.wait_for_output(1, "127.0.0.1", Duration::from_secs(10));
+
+    host.write_pty(1, b"\x03");
+    host.wait_for_exit(1, Duration::from_secs(10));
+
+    let shut = host.call(json!({ "op": "shutdown" }));
+    assert_eq!(shut["ok"], true);
+    assert!(host.close_stdin_and_wait().success());
 }
 
 #[test]

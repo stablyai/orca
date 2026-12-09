@@ -53,6 +53,7 @@ export type BrowserLinkOpenContext = {
   linkIntent: LinkOpenIntent | null
   isCurrentRequest?: () => boolean
   canReveal?: () => boolean
+  onBeforeReveal?: () => void
   /** An explicit browser choice presents the tab even when ordinary links open in background. */
   foreground?: boolean
   /** Setup pages may reopen an existing tab with the same URL and browser profile. */

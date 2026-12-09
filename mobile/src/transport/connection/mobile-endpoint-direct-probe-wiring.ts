@@ -21,6 +21,7 @@ export function createSupervisorDirectReturnProbe(args: {
   logical: StableLogicalRpcClient
   isActive: () => boolean
   isOperationInFlight: () => boolean
+  directGrace: () => MobileRelayDirectGraceTimer
   onBeginOperation: () => void
   onEndOperation: () => void
   onDirectMigrated: () => Promise<void>
@@ -33,6 +34,8 @@ export function createSupervisorDirectReturnProbe(args: {
       args.logical.getActivePath() === 'relay',
     canAttempt: () =>
       args.isActive() && !args.isOperationInFlight() && args.logical.getActivePath() === 'relay',
+    adoptsAtOnce: () => args.logical.getState() !== 'connected',
+    onProbeResult: (reachable) => args.directGrace().recordDirectProbe(reachable),
     beginOperation: args.onBeginOperation,
     migrate: (client, path, abort) => args.logical.migrateTo(client, path, undefined, abort),
     onDirectMigrated: args.onDirectMigrated,
@@ -48,7 +51,7 @@ export function createSupervisorNudgeRouter(args: {
   setForeground: (foreground: boolean, fromBackground?: boolean) => void
   directProbe: () => DirectReturnProbe
   directGrace: () => MobileRelayDirectGraceTimer
-  readLocalNetwork: MobileEndpointSupervisorDependencies['readLocalNetwork']
+  dependencies: Pick<MobileEndpointSupervisorDependencies, 'readLocalNetwork'>
 }): MobileEndpointNudgeRouter {
   return new MobileEndpointNudgeRouter({
     logical: args.logical,
@@ -57,7 +60,7 @@ export function createSupervisorNudgeRouter(args: {
     isForeground: args.isForeground,
     setForeground: args.setForeground,
     scheduleDirectProbe: () => args.directProbe().schedule(0),
-    readLocalNetwork: args.readLocalNetwork,
+    readLocalNetwork: args.dependencies.readLocalNetwork,
     onNetworkChange: () => void args.directGrace().refreshLastGoodPath(),
     onLocalNetworkArrival: () => args.directProbe().arrive()
   })

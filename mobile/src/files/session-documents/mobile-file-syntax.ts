@@ -34,7 +34,7 @@ function getLowlight(): ReturnType<typeof createLowlight> {
   }
   return lowlightInstance
 }
-const MAX_FILE_HIGHLIGHT_CHARS = 48_000
+export const MAX_FILE_HIGHLIGHT_CHARS = 48_000
 const MAX_FILE_HIGHLIGHT_SEGMENTS = 3_000
 const MAX_DIFF_HIGHLIGHT_CHARS = 24_000
 const MAX_DIFF_HIGHLIGHT_LINES = 500
@@ -102,7 +102,8 @@ export function highlightMobileCode(
   }
 }
 
-const isDeleteKind = (kind: string | undefined): boolean => kind === 'delete' || kind === 'removed'
+const isDeleteKind = (kind: string | undefined): boolean =>
+  kind === 'delete' || kind === 'removed' || kind === 'del'
 const isAddKind = (kind: string | undefined): boolean => kind === 'add' || kind === 'added'
 
 export function highlightMobileDiffLines<TLine extends { text: string; kind?: string }>(
@@ -124,6 +125,11 @@ export function highlightMobileDiffLines<TLine extends { text: string; kind?: st
   let attemptedLines = 0
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index]!
+    // A chat edit's region break: no string or comment carries across it.
+    if (line.kind === 'gap') {
+      excludedLines.add(index)
+      continue
+    }
     if (
       attemptedLines >= MAX_DIFF_HIGHLIGHT_LINES ||
       attemptedChars + line.text.length > MAX_DIFF_HIGHLIGHT_CHARS
@@ -151,6 +157,10 @@ export function highlightMobileDiffLines<TLine extends { text: string; kind?: st
 
   const budget = { segments: 0 }
   const highlightRun = (indices: number[], onlyDeletes: boolean): void => {
+    // A deletion-side run keeps only its deleted rows; one with none would be lexed for nothing.
+    if (onlyDeletes && !indices.some((i) => isDeleteKind(lines[i]!.kind))) {
+      return
+    }
     const tree = engine.highlight(normalizedLanguage, indices.map((i) => lines[i]!.text).join('\n'))
     const perLine: MobileSyntaxSegment[][] = indices.map(() => [])
     splitLowlightNodesByLine(tree.children, 'plain', perLine, { lineIndex: 0 })

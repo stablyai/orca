@@ -21,7 +21,7 @@ import type {
   TerminalHandleLeaf
 } from '../terminal/identity/terminal-handle-records'
 import type { TerminalWaiter } from '../terminal/wait/terminal-waiter'
-import type { OrchestrationCompatibilityTerminalAuthority } from '../orchestration/terminal-authority/orchestration-compatibility-authority'
+import type { OrchestrationCompatibilityTerminalAuthority as Authority } from '../orchestration/terminal-authority/orchestration-compatibility-authority'
 import type { TitleDisplayClear } from '../workspaces/process-listing/runtime-worktree-status-projection'
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import type { WorkerTerminalResourceRow } from '../orchestration/terminal-authority/release/worker-terminal-ownership'
@@ -183,9 +183,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
     handle: string,
     context?: IdentityRead
   ): string | null
-  abstract getOrchestrationDispatchAuthority(
-    terminalHandle: string
-  ): OrchestrationCompatibilityTerminalAuthority | null
+  abstract getOrchestrationDispatchAuthority(handle: string, ctx?: IdentityRead): Authority | null
   abstract getOrchestrationFleetAgentStatusSnapshot(
     context?: IdentityRead,
     rows?: AgentStatusIpcPayload[]
@@ -250,7 +248,11 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   protected abstract getPrimaryLeafForPty(ptyId: string): RuntimeLeafRecord | null
   protected abstract readonly agentPromptLifecycleByPtyId: Map<
     string,
-    { status: AgentStatus | null; workingSequence: number; updatedAt: number }
+    {
+      status: AgentStatus | null
+      workingSequence: number
+      updatedAt: number
+    }
   >
   abstract isTerminalRunningAgent(
     handle: string,
@@ -287,8 +289,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   protected abstract resolveGitWorktreeSelector(
     selector: string,
     requiredHostId?: ExecutionHostId,
-    reads?: ScopedWorktreeReads,
-    skipScoped?: boolean
+    reads?: ScopedWorktreeReads
   ): Promise<ResolvedWorktree>
   protected abstract resolveWorkspaceSelector(...args: Calls.SelectorArgs): Calls.SelectorResult
   protected abstract resolveWorkspaceCandidate(...args: Calls.SelectorArgs): Calls.CandidateResult

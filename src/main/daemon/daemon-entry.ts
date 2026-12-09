@@ -1,14 +1,24 @@
 import '../memory/host-malloc-tunables-claim'
 import '../ipc/pty/host-env/inherited-orca-identity-claim'
 import { parseArgs } from './launch/daemon-command-arguments'
+import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { startDaemon, type DaemonHandle } from './server/daemon-main'
 import { createPtySubprocess } from './pty-subprocess/pty-subprocess'
 import { warmWindowsConptyOnce } from './pty-subprocess/windows-conpty-warmup'
-import { shutdownSharedRustPtyHostClient } from '../pty/rust-pty-host/pty-backend'
+import {
+  configureDetachedRustPtyHost,
+  shutdownSharedRustPtyHostClient
+} from '../pty/rust-pty-host/pty-backend'
 import { createDaemonFileLog, createNoopDaemonFileLog } from './observability/daemon-file-log'
 import { PROTOCOL_VERSION } from './protocol/daemon-protocol-version'
 import { detectOwnCgroupScopeUnit, ownFreshDaemonScope } from './process-scopes/daemon-cgroup-scope'
+import {
+  buildTerminalHostScopeLaunchSpec,
+  createTerminalHostScopeController,
+  terminalHostOwnerFilePath
+} from './process-scopes/terminal-host-scope'
 import {
   DAEMON_EXIT_ENDPOINT_OCCUPIED,
   DaemonEndpointUnavailableError
@@ -24,7 +34,10 @@ import {
   reportDaemonReady
 } from './endpoint/identity/daemon-ready-identity'
 import { publishDaemonPidFile } from './launch/daemon-spawner'
-import { initializeTerminalScopes } from './process-scopes/terminal-scopes-runtime'
+import {
+  initializeTerminalScopes,
+  setTerminalScopeHost
+} from './process-scopes/terminal-scopes-runtime'
 import {
   isNativePtyException,
   uncaughtExceptionLogDetails
@@ -64,7 +77,25 @@ async function main(): Promise<void> {
   const log = (event: string, details?: Record<string, unknown>): void =>
     daemonLog.log(event, details)
   const processCeiling = initializeTerminalScopes(daemonScope, log)
-  startDaemonScopeDeathWatch({ daemonScope, log })
+  const runtimeDir = dirname(tokenPath)
+  const ownerFilePath = daemonScope ? terminalHostOwnerFilePath(runtimeDir) : null
+  startDaemonScopeDeathWatch({ daemonScope, ownerFilePath, log })
+  // Detached orca-terminal-host lives alongside daemon endpoints in its own scope so PTYs survive upgrades.
+  const hostScopeController = createTerminalHostScopeController({
+    daemonScope,
+    ownerFilePath,
+    setSliceHost: setTerminalScopeHost,
+    log
+  })
+  configureDetachedRustPtyHost(runtimeDir, {
+    ...(daemonScope
+      ? {
+          wrapLaunch: (program, args) =>
+            buildTerminalHostScopeLaunchSpec(program, args, randomUUID(), process.env)
+        }
+      : {}),
+    ...hostScopeController
+  })
   // Detached stderr is unavailable; retain TCC preflight failures in diagnostic logs.
   const runMacosLoginPreflight = async (): Promise<void> => {
     const outcome = await prepareMacosTccLoginShell()
@@ -192,19 +223,26 @@ async function main(): Promise<void> {
     ...(entryPath ? { entryPath } : {}),
     ...(appVersion ? { appVersion } : {}),
     ...(spawnerExecPath ? { spawnerExecPath } : {}),
-    ...(pidPath && launchNonce
+    ...(launchNonce
       ? {
-          publishEndpointOwnership: () =>
-            publishDaemonPidFile(pidPath, {
+          publishEndpointOwnership: (targetPidPath?: string) => {
+            const effectivePidPath = targetPidPath || pidPath
+            if (!effectivePidPath) {
+              return
+            }
+            const rebound = Boolean(pidPath && effectivePidPath !== pidPath)
+            publishDaemonPidFile(effectivePidPath, {
               ...readyIdentity,
               ...(entryPath ? { entryPath } : {}),
               ...(appVersion ? { appVersion } : {}),
               ...(spawnerExecPath ? { spawnerExecPath } : {}),
+              ...(rebound ? { launchSocketPath: socketPath, launchTokenPath: tokenPath } : {}),
               // Record actual cgroup membership rather than unverified launcher intent.
               cgroupUnit: detectOwnCgroupScopeUnit(),
               processCeiling,
               launchNonce
             })
+          }
         }
       : {}),
     log: daemonLog,

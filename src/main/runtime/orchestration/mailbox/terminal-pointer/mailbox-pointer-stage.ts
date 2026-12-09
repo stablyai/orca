@@ -39,7 +39,11 @@ type StagePointerArgs<TWaiter extends OrchestrationMessageWaiter> = {
   messages: readonly OrchestrationMailboxPointerMessage[]
   heldDeliveryId?: string
   newestSequence: number
-  settle: (ptyId: string, flight: OrchestrationMailboxDeliveryFlight) => void
+  settle: (
+    ptyId: string,
+    flight: OrchestrationMailboxDeliveryFlight,
+    excludedMailbox?: string | null
+  ) => void
   redrive: (mailboxHandle: string, force?: boolean) => void
 }
 
@@ -153,7 +157,7 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
       }
       return
     }
-    const submitEnter = (): void =>
+    const submitEnter = (submitOptions?: { deferred?: boolean }): void =>
       submitOrchestrationMailboxPointer(
         {
           mailboxOwner: args.deps.mailboxOwner,
@@ -164,6 +168,8 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
           isPtyAwaitingUserInput: args.deps.isPtyAwaitingUserInput,
           preparePtyScreenBeforeEnter: args.deps.preparePtyScreenBeforeEnter,
           isPtyBlockedBeforeEnter: args.deps.isPtyBlockedBeforeEnter,
+          canResumeDeferredEnter: args.deps.canResumeDeferredEnter,
+          verifyDeferredPointerInComposer: args.deps.verifyDeferredPointerInComposer,
           armDeliveryRecheck: args.deps.armDeliveryRecheck,
           writePty: args.deps.writePty,
           armSubmitCheck: args.deps.armSubmitCheck,
@@ -178,7 +184,8 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
           pointer,
           ptyId,
           flight,
-          expectedTarget
+          expectedTarget,
+          resumedFromDeferral: submitOptions?.deferred === true
         }
       )
     flight.submitEnter = submitEnter

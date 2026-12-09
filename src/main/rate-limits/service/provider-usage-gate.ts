@@ -18,7 +18,9 @@ export const GATED_PROVIDER_STATE_SLOTS: readonly (readonly [
 ])[] = [
   ['claude', 'claude'],
   ['codex', 'codex'],
+  ['gemini', 'gemini'],
   ['opencode-go', 'opencodeGo'],
+  ['kimi', 'kimi'],
   ['minimax', 'minimax'],
   ['grok', 'grok'],
   ['antigravity', 'antigravity'],
@@ -93,9 +95,6 @@ export class ProviderUsageGate {
   }
 
   isActiveForPolling(provider: ActiveRateLimitProvider, hasPairedViewer: boolean): boolean {
-    if (provider === 'kimi') {
-      return true
-    }
     const policy = this.getPolicy(provider, hasPairedViewer)
     if (policy === 'disabled') {
       return false
@@ -175,7 +174,9 @@ export class ProviderUsageGate {
     return {
       claude: this.signal('claude'),
       codex: this.signal('codex'),
+      gemini: this.signal('gemini'),
       'opencode-go': this.signal('opencode-go'),
+      kimi: this.signal('kimi'),
       minimax: this.signal('minimax'),
       grok: this.signal('grok'),
       antigravity: this.signal('antigravity'),

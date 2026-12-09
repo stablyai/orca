@@ -27,9 +27,11 @@ export function buildFullCycleStartState(options: {
   opencodeSkipped: boolean
   opencodeMissingCredential: boolean
   opencodeConfigChanged: boolean
+  kimiDisabled: boolean
   miniMaxDisabled: boolean
   miniMaxConfigChanged: boolean
   grokDisabled: boolean
+  geminiDisabled: boolean
   cursorDisabled: boolean
   zcodeSkipped: boolean
   zcodeMissingCredential: boolean
@@ -63,7 +65,7 @@ export function buildFullCycleStartState(options: {
         : previousState.opencodeGo,
       options.opencodeConfigChanged
     ),
-    kimi: withFetchingStatus(previousState.kimi, 'kimi'),
+    kimi: startSlot(options.kimiDisabled, 'kimi', previousState.kimi),
     minimax: startSlot(
       options.miniMaxDisabled,
       'minimax',
@@ -71,6 +73,7 @@ export function buildFullCycleStartState(options: {
       options.miniMaxConfigChanged
     ),
     grok: startSlot(options.grokDisabled, 'grok', previousState.grok),
+    gemini: startSlot(options.geminiDisabled, 'gemini', previousState.gemini),
     cursor: startSlot(options.cursorDisabled, 'cursor', previousState.cursor),
     zcode: startSlot(
       options.zcodeSkipped,

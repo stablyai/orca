@@ -89,6 +89,26 @@ describe('the ssh2 host key verifier', () => {
     expect(accepted).toBe(false)
   })
 
+  // OpenSSH stores HostKeyAlias keys under the bare alias, so `-R '[vm]:2222'` would remove nothing.
+  it('names the entry ssh-keygen -R can actually remove for a changed key', () => {
+    const removeCommand = (isHostKeyAlias: boolean): string | undefined => {
+      let reason: string | undefined
+      run({
+        host: 'vm',
+        port: 2222,
+        displayHost: 'vm',
+        isHostKeyAlias,
+        entries: parseKnownHosts(`vm ssh-ed25519 ${ED_B}\n[vm]:2222 ssh-ed25519 ${ED_B}`),
+        onDecision: (decision) => {
+          reason = decision.reason
+        }
+      })
+      return reason?.match(/ssh-keygen -R \S+$/)?.[0]
+    }
+    expect(removeCommand(true)).toBe('ssh-keygen -R vm')
+    expect(removeCommand(false)).toBe("ssh-keygen -R '[vm]:2222'")
+  })
+
   describe('denials that bypass the policy', () => {
     // Reporting failure inside verifier catch must still deny, never escape and hang handshake.
     it('still denies when reporting the denial throws', () => {

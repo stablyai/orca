@@ -1,10 +1,9 @@
-import { buildFreshShellViewportSequence } from '../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
 import {
   resolveProcessExitCause,
   type TerminalExitCause
 } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type { XtermConptyOptions } from '../../../shared/terminal/pty/native-process/xterm-conpty-options'
-import { HeadlessEmulator } from '../emulation/headless-emulator'
+import type { HeadlessEmulator } from '../emulation/headless-emulator'
 import { StartupDeviceAttributesQueryFilter } from '../emulation/startup-device-attributes-responder'
 import { normalizePtySize } from '../protocol/daemon-pty-size'
 import type { PtyIngressEmission } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-contract'
@@ -17,10 +16,14 @@ import type { TerminalOwner } from '../../../shared/terminal/pty/lifecycle/termi
 import type { SubprocessHandle } from './session-subprocess-handle'
 import { nudgePowerShellPromptRepaint } from './session-powershell-prompt-repaint'
 import { SessionEmulatorSlot } from './session-emulator-slot'
+import {
+  buildOutputPlaneHandoverState,
+  createSeededHeadlessEmulator,
+  type OutputPlaneHandoverHydration,
+  type OutputPlaneHandoverState
+} from './session-handover-state'
+import { SessionPendingOutputBuffer } from './session-pending-output'
 import type { EmulatorSuspendDiagnostics } from './suspended-emulator-checkpoint'
-
-// Count UTF-16 units; even JSON escape expansion stays below the NDJSON line cap.
-const PENDING_OUTPUT_MAX_BYTES = 2 * 1024 * 1024
 
 export type AttachedClient = {
   token: symbol
@@ -33,6 +36,7 @@ export type SessionOutputPlaneOptions = {
   rows: number
   scrollback?: number | undefined
   wslDistro?: string | undefined
+  uncHost?: string | null | undefined
   historySeedChunks?: readonly string[] | undefined
   historySeedAfterContent?: true | undefined
   windowsPty?: XtermConptyOptions | undefined
@@ -40,6 +44,7 @@ export type SessionOutputPlaneOptions = {
   getTerminalOwner?: (() => TerminalOwner | undefined) | undefined
   canSuspend?: (() => boolean) | undefined
   idleSuspendMs?: number | null | undefined
+  handoverState?: OutputPlaneHandoverHydration | undefined
 }
 
 export class SessionOutputPlane {
@@ -49,10 +54,7 @@ export class SessionOutputPlane {
   private readonly canSuspendExternal: (() => boolean) | undefined
   private readonly readTerminalOwner: (() => TerminalOwner | undefined) | undefined
   private attachedClients: AttachedClient[] = []
-  private pendingOutputRecords: PendingOutputRecord[] = []
-  private pendingOutputBytes = 0
-  private pendingOutputOverflowed = false
-  private pendingOutputSeq = 0
+  private readonly pendingOutput = new SessionPendingOutputBuffer()
   private _outputSequence = 0
   // Main counts a new session's stream from its first attach, so bytes emitted before it (ConPTY's startup preamble) stay out of the sequence.
   private streamOpened = false
@@ -64,45 +66,53 @@ export class SessionOutputPlane {
     const recreateOptions = {
       scrollback: opts.scrollback,
       wslDistro: opts.wslDistro,
+      uncHost: opts.uncHost,
       ...(opts.windowsPty ? { windowsPty: opts.windowsPty } : {})
-    }
-    const emulator = new HeadlessEmulator({
-      cols: size.cols,
-      rows: size.rows,
-      ...recreateOptions
-      // Keep the emulator silent; the shell-ready barrier separately owns startup DA1 replies.
-    })
-    // Seed before subscribing to synchronous shell output; stop at any failed chunk to avoid a torn stream.
-    const chunks = opts.historySeedChunks
-    const legacyPosition = buildFreshShellViewportSequence(size.rows, false)
-    // The fallback is ASCII and the transfer keeps it intact in the final seed chunk.
-    const replacePosition = opts.historySeedAfterContent && chunks?.at(-1)?.endsWith(legacyPosition)
-    if (chunks) {
-      let seeded = true
-      for (let i = 0; i < chunks.length && seeded; i += 1) {
-        const chunk =
-          replacePosition && i === chunks.length - 1
-            ? chunks[i].slice(0, -legacyPosition.length)
-            : chunks[i]
-        seeded = emulator.writeSync(chunk)
-      }
-      this.historySeeded = seeded
-    }
-    if (this.historySeeded && replacePosition) {
-      const position = emulator.freshShellAfterHistorySequence()
-      this.historySeeded = emulator.writeSync(position)
-      if (this.historySeeded) {
-        this.historySeedShellPosition = position
-      }
     }
     this.canSuspendExternal = opts.canSuspend
     this.readTerminalOwner = opts.getTerminalOwner
-    // Avoid closures over constructor locals so suspended checkpoints never retain the initial emulator.
+    if (opts.handoverState) {
+      const h = opts.handoverState
+      this.historySeeded = h.historySeeded
+      this.historySeedShellPosition = h.historySeedShellPosition
+      this._outputSequence = h.outputSequence
+      this.streamOpened = h.streamOpened
+      this.pendingOutput.hydrate(h)
+      this.emulatorSlot = new SessionEmulatorSlot({
+        initialCheckpoint: h.checkpoint,
+        recreateOptions,
+        canSuspend: this.canSuspendEmulator,
+        idleSuspendMs: opts.idleSuspendMs
+      })
+      return
+    }
+    const seeded = createSeededHeadlessEmulator({
+      cols: size.cols,
+      rows: size.rows,
+      recreateOptions,
+      historySeedChunks: opts.historySeedChunks,
+      historySeedAfterContent: opts.historySeedAfterContent
+    })
+    this.historySeeded = seeded.historySeeded
+    this.historySeedShellPosition = seeded.historySeedShellPosition
     this.emulatorSlot = new SessionEmulatorSlot({
-      emulator,
+      emulator: seeded.emulator,
       recreateOptions,
       canSuspend: this.canSuspendEmulator,
       idleSuspendMs: opts.idleSuspendMs
+    })
+  }
+
+  exportHandoverState(): OutputPlaneHandoverState | null {
+    return buildOutputPlaneHandoverState({
+      checkpoint: this.emulatorSlot.exportCheckpoint(),
+      outputSequence: this._outputSequence,
+      streamOpened: this.streamOpened,
+      pendingOutputRecords: this.pendingOutput.records,
+      pendingOutputSeq: this.pendingOutput.seq,
+      pendingOutputOverflowed: this.pendingOutput.overflowed,
+      historySeeded: this.historySeeded,
+      historySeedShellPosition: this.historySeedShellPosition
     })
   }
 
@@ -273,24 +283,7 @@ export class SessionOutputPlane {
   }
 
   record(record: PendingOutputRecord): void {
-    if (this.pendingOutputOverflowed) {
-      return
-    }
-    const bytes = record.kind === 'output' ? record.data.length : 8
-    if (this.pendingOutputBytes + bytes > PENDING_OUTPUT_MAX_BYTES) {
-      this.pendingOutputRecords = []
-      this.pendingOutputBytes = 0
-      this.pendingOutputOverflowed = true
-      return
-    }
-    // Coalesce small adjacent output records to reduce RPC and log-frame overhead.
-    const last = this.pendingOutputRecords.at(-1)
-    if (record.kind === 'output' && last?.kind === 'output' && last.data.length < 64 * 1024) {
-      last.data += record.data
-    } else {
-      this.pendingOutputRecords.push(record)
-    }
-    this.pendingOutputBytes += bytes
+    this.pendingOutput.record(record)
   }
 
   /** Drain and snapshot in one synchronous turn so no PTY bytes can be replayed twice. */
@@ -299,28 +292,7 @@ export class SessionOutputPlane {
     releasedHeldBytes: string,
     takeSnapshot: () => TerminalSnapshot | null
   ): TakePendingOutputResult {
-    // Capture the snapshot before clearing pending records so a snapshot failure never drops records.
-    const snapshot = includeSnapshot ? takeSnapshot() : null
-    const records = this.pendingOutputRecords
-    const overflowed = this.pendingOutputOverflowed
-    this.pendingOutputRecords = []
-    this.pendingOutputBytes = 0
-    this.pendingOutputOverflowed = false
-    // Empty incremental takes are not persisted; advancing them would create a false reattach gap.
-    if (includeSnapshot || records.length > 0 || overflowed) {
-      this.pendingOutputSeq += 1
-    }
-    return {
-      records: includeSnapshot
-        ? releasedHeldBytes
-          ? [{ kind: 'output', data: releasedHeldBytes }]
-          : []
-        : records,
-      ...(includeSnapshot ? { drainedRecords: records } : {}),
-      seq: this.pendingOutputSeq,
-      overflowed,
-      snapshot
-    }
+    return this.pendingOutput.take(includeSnapshot, releasedHeldBytes, takeSnapshot)
   }
 
   /** Invalidate the read surface without freeing the emulator yet. */
@@ -330,9 +302,7 @@ export class SessionOutputPlane {
   }
 
   disposeEmulator(): void {
-    this.pendingOutputRecords = []
-    this.pendingOutputBytes = 0
-    this.pendingOutputOverflowed = false
+    this.pendingOutput.clear()
     this.deviceAttributesQueryFilter = null
     this.emulatorSlot.dispose()
   }

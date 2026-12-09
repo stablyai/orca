@@ -33,18 +33,7 @@ import type { AppState } from '@/store/types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { OpenHttpLinkOptions, WorkspaceHttpLinkBrowserOpener } from './http-link-destinations'
-
-function settleHttpLinkBrowserOpen(
-  opening: Promise<string | null | void>,
-  reveal: { dispose: () => void },
-  background: boolean,
-  onComplete?: OpenHttpLinkOptions['onBrowserOpenComplete']
-): void {
-  void opening
-    .then((pageId) => onComplete?.({ pageId: pageId ?? null, background }))
-    .catch(showBrowserOpenFailure)
-    .finally(reveal.dispose)
-}
+import { settleHttpLinkBrowserOpen } from './http-link-browser-completion'
 
 export type HttpLinkSourceOwner =
   | { kind: 'local' }
@@ -188,7 +177,6 @@ function executeHttpLink(
     ? effectiveSourceOwner.kind === 'local'
     : !remoteRuntimeActive
   const openLinksInApp = state?.settings?.openLinksInApp === true
-  const background = opts.background === true || (state ? isHttpLinkBackgroundOpen(state) : false)
   // A client fallback tab browses from this desktop, so it cannot reach the owner's loopback either.
   const prefersOrca =
     openLinksInApp ||
@@ -217,7 +205,7 @@ function executeHttpLink(
       const foreground = opts.linkContext?.foreground === true
       const fields = foreground
         ? resolveHttpLinkBrowserPlacement(state, worktreeId)
-        : prepareRemoteHttpLinkTab(state, worktreeId, background)
+        : prepareRemoteHttpLinkTab(state, worktreeId)
       if (foreground) {
         showWorkspaceTabs(state, worktreeId)
       }
@@ -244,7 +232,7 @@ function executeHttpLink(
       settleHttpLinkBrowserOpen(
         opening,
         reveal,
-        !foreground && background,
+        !foreground && isHttpLinkBackgroundOpen(state),
         opts.onBrowserOpenComplete
       )
       return 'orca-browser'
@@ -266,17 +254,19 @@ function executeHttpLink(
           url: chosenUrl,
           intent: { kind: 'url' },
           linkContext: { linkIntent: null, ...opts.linkContext, canReveal: reveal.canReveal },
-          ...(background ? { focusOnCreate: false, selectWorktree: false } : {})
+          ...(isHttpLinkBackgroundOpen(state)
+            ? { focusOnCreate: false, selectWorktree: false }
+            : {})
         })
         settleHttpLinkBrowserOpen(
           opening,
           reveal,
-          opts.onBrowserOpenComplete ? background : false,
+          opts.onBrowserOpenComplete ? isHttpLinkBackgroundOpen(state) : false,
           opts.onBrowserOpenComplete
         )
         return
       }
-      const activate = !background && reveal.canReveal()
+      const activate = !isHttpLinkBackgroundOpen(state) && reveal.canReveal()
       reveal.dispose()
       if (activate && !isFloatingWorkspaceId(worktreeId)) {
         reselectWorkspaceKeepingHost(state, worktreeId)

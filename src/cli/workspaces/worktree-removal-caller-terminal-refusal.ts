@@ -9,10 +9,7 @@ import type {
   RuntimeTerminalResolvePane,
   RuntimeTerminalShow
 } from '../../shared/terminal/runtime/runtime-terminal-contracts'
-import {
-  worktreeRemovalCallerConflict,
-  type WorktreeRemovalCaller
-} from '../../shared/worktree/removal/worktree-removal-caller'
+import { worktreeIdsEqual } from '../../shared/worktree/id'
 import { createChatCallerEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
 import { isLaunchedByAnotherRuntime } from '../runtime/connection/runtime-source-fence'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -80,44 +77,53 @@ export async function refuseRemovalFromOwnTerminal(
   target: RemovalTarget,
   env: NodeJS.ProcessEnv = process.env
 ): Promise<void> {
-  const caller = await resolveWorktreeRemovalCaller(client, env)
-  if (caller) {
-    assertWorktreeRemovalCallerOutside(caller, target)
-  }
-}
-
-export function assertWorktreeRemovalCallerOutside(
-  caller: WorktreeRemovalCaller,
-  target: RemovalTarget
-): void {
-  const conflict = worktreeRemovalCallerConflict(caller, target)
-  if (conflict) {
-    throw new RuntimeClientError(conflict.code, conflict.message, conflict.data)
-  }
-}
-
-export async function resolveWorktreeRemovalCaller(
-  client: CallerTerminalLookupClient,
-  env: NodeJS.ProcessEnv = process.env
-): Promise<WorktreeRemovalCaller | undefined> {
   // Another environment or another Orca profile never owns this terminal or session.
   if (
     client.isRemote ||
     (client.userDataPath && isLaunchedByAnotherRuntime(env, client.userDataPath))
   ) {
-    return undefined
+    return
   }
   const terminal = await resolveCallerTerminal(client, env)
   if (terminal) {
-    return {
-      kind: 'terminal',
-      address: terminal.handle,
-      worktreeId: terminal.worktreeId,
-      executionHostId: terminal.executionHostId
+    if (!isSameWorkspace(terminal, target)) {
+      return
     }
+    throw new RuntimeClientError(
+      'caller_terminal_in_target_workspace',
+      `orca worktree rm would stop the terminal running it (${terminal.handle}): that terminal belongs to the workspace being removed, ${target.path ?? target.id}. Nothing was removed.`,
+      {
+        callerTerminal: terminal.handle,
+        worktreeId: target.id,
+        nextSteps: ['Run the same command from a terminal in another workspace.']
+      }
+    )
   }
   const session = await resolveCallerChatSession(client, env)
-  return session ? { ...session, kind: 'session' } : undefined
+  if (!session || !isSameWorkspace(session, target)) {
+    return
+  }
+  throw new RuntimeClientError(
+    'caller_session_in_target_workspace',
+    `orca worktree rm would stop the agent session running it (${session.address}): that session belongs to the workspace being removed, ${target.path ?? target.id}. Nothing was removed.`,
+    {
+      callerSession: session.address,
+      worktreeId: target.id,
+      nextSteps: ['Run the same command from another workspace.']
+    }
+  )
+}
+
+function isSameWorkspace(
+  caller: { worktreeId: string; executionHostId?: ExecutionHostId },
+  target: RemovalTarget
+): boolean {
+  // Worktree ids are path-derived, so two hosts can share one; the host tells them apart.
+  const hostsDiffer =
+    caller.executionHostId !== undefined &&
+    target.hostId !== undefined &&
+    caller.executionHostId !== target.hostId
+  return worktreeIdsEqual(caller.worktreeId, target.id) && !hostsDiffer
 }
 
 function hasErrorCode(error: unknown, codes: ReadonlySet<string>): boolean {

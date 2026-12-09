@@ -16,6 +16,7 @@ import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-sco
 import {
   getCallerExecutionHostId,
   getCallerWorkspaceIds,
+  hasEnclosingOwnerTie,
   selectWorktreeCreateCwdContext,
   selectEnclosingWorktreeSelectionOnHost,
   selectCallerTerminalWorkspace,
@@ -41,17 +42,14 @@ export async function normalizeWorktreeSelectorForCaller(
   selector: string,
   cwd: string,
   client: RuntimeClient,
-  purpose: WorkspaceSelectionPurpose = 'worktree',
-  options?: { requireMatch?: boolean }
+  purpose: WorkspaceSelectionPurpose = 'worktree'
 ): Promise<string> {
   const normalized = await resolveCallerDistroPathSelector(
     normalizeWorktreeSelector(selector, cwd),
     cwd,
     client
   )
-  return purpose === 'parent'
-    ? normalized
-    : resolveFolderWorkspaceSelector(normalized, client, options)
+  return purpose === 'parent' ? normalized : resolveFolderWorkspaceSelector(normalized, client)
 }
 
 export async function resolveCurrentWorktreeSelector(
@@ -70,11 +68,11 @@ export async function resolveCurrentWorktreeSelection(
   assertLocalCwdWorktreeSelector('current', client)
 
   // Preserve the repo id: duplicate registrations can make a bare path selector ambiguous.
-  const selection = selectEnclosingWorktreeSelectionOnHost(
+  const selection = await selectCallerEnclosingWorktree(
     await readEnclosingWorkspaceCatalog(client, cwd),
     cwd,
     getCallerExecutionHostId(),
-    getCallerWorkspaceIds(),
+    client,
     purpose
   )
   if (!selection) {
@@ -118,21 +116,14 @@ export async function getRequiredWorktreeSelector(
   flags: Map<string, string | boolean>,
   name: string,
   cwd: string,
-  client: RuntimeClient,
-  options?: { requireMatch?: boolean }
+  client: RuntimeClient
 ): Promise<string> {
   const value = getRequiredStringFlag(flags, name)
   if (value === 'active' || value === 'current') {
     assertLocalCwdWorktreeSelector(value, client)
     return await resolveCurrentWorktreeSelector(cwd, client, selectorPurpose(name))
   }
-  return await normalizeWorktreeSelectorForCaller(
-    value,
-    cwd,
-    client,
-    selectorPurpose(name),
-    options
-  )
+  return await normalizeWorktreeSelectorForCaller(value, cwd, client, selectorPurpose(name))
 }
 
 // Remote commands leave worktree unset to use server-side focus.
@@ -159,29 +150,50 @@ export async function getBrowserWorktreeSelector(
   // The folder reads fall back on their own; a worktree-list failure surfaces rather than retargeting.
   const catalog = await readEnclosingWorkspaceCatalog(client, cwd)
   const hostId = getCallerExecutionHostId()
-  const callerWorkspaceIds = getCallerWorkspaceIds()
-  const enclosing = selectEnclosingWorktreeSelectionOnHost(
-    catalog,
-    cwd,
-    hostId,
-    callerWorkspaceIds,
-    purpose
-  )
+  const enclosing = await selectCallerEnclosingWorktree(catalog, cwd, hostId, client, purpose)
   if (enclosing || isLaunchedByAnotherRuntime(process.env, client.userDataPath)) {
     return enclosing?.selector
   }
   // An Orca terminal or chat knows its workspace; without this an unmanaged cwd lands in the focused one.
-  return callerWorkspaceIds.length > 0
+  return getCallerWorkspaceIds().length > 0
     ? selectCallerTerminalWorkspace(catalog, hostId)
     : await selectCallerChatWorkspace(catalog, hostId, client)
 }
 
-/** A chat's child drops its pane's workspace env, so ask the host; anything unresolved keeps the focused default. */
+/** The caller's own workspace settles workspaces sharing cwd; a chat asks the host only on such a tie. */
+async function selectCallerEnclosingWorktree(
+  catalog: readonly CatalogRow[],
+  cwd: string,
+  hostId: ExecutionHostId,
+  client: RuntimeClient,
+  purpose: WorkspaceSelectionPurpose
+): Promise<HostScopedWorktreeSelection | undefined> {
+  const callerIds = getCallerWorkspaceIds()
+  const chatTie =
+    callerIds.length === 0 &&
+    createChatCallerEvidence(process.env) !== undefined &&
+    hasEnclosingOwnerTie(catalog, cwd, hostId)
+  const caller = chatTie ? await readCallerChatWorkspaceId(client) : callerIds
+  return selectEnclosingWorktreeSelectionOnHost(catalog, cwd, hostId, caller, purpose)
+}
+
 async function selectCallerChatWorkspace(
   catalog: readonly CatalogRow[],
   hostId: ExecutionHostId,
   client: RuntimeClient
 ): Promise<string | undefined> {
+  const worktreeId = await readCallerChatWorkspaceId(client)
+  if (!worktreeId) {
+    return undefined
+  }
+  // The catalog holds only folders enclosing cwd, so a folder chat's key passes through as a terminal's does.
+  return parseWorkspaceKey(worktreeId)?.type === 'folder'
+    ? worktreeId
+    : selectWorktreeIdOnHost(catalog, worktreeId, hostId)
+}
+
+/** A chat's child drops its launching pane's workspace env, so ask the host; anything unresolved is undefined. */
+async function readCallerChatWorkspaceId(client: RuntimeClient): Promise<string | undefined> {
   const sessionId = createChatCallerEvidence(process.env)?.agentSessionId
   if (!sessionId) {
     return undefined
@@ -192,11 +204,5 @@ async function selectCallerChatWorkspace(
     })
     .catch(() => null)
   const location = found?.result.location
-  if (location?.kind !== 'chat') {
-    return undefined
-  }
-  // The catalog holds only folders enclosing cwd, so a folder chat's key passes through as a terminal's does.
-  return parseWorkspaceKey(location.worktreeId)?.type === 'folder'
-    ? location.worktreeId
-    : selectWorktreeIdOnHost(catalog, location.worktreeId, hostId)
+  return location?.kind === 'chat' ? location.worktreeId : undefined
 }

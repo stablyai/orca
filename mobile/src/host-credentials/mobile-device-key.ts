@@ -21,6 +21,12 @@ export function isMigratedDeviceToken(token: string): boolean {
   return token.startsWith(MIGRATED_DEVICE_TOKEN_PREFIX)
 }
 
+export function clientIdForStoredToken(deviceToken: string): string {
+  return isMigratedDeviceToken(deviceToken)
+    ? deviceToken.slice(MIGRATED_DEVICE_TOKEN_PREFIX.length)
+    : deviceToken
+}
+
 export function generateMobileDeviceKeyPair(): MobileDeviceKeyPair {
   // Using randomBytes() from e2ee guarantees ExpoCrypto PRNG seeding on Hermes.
   const pair = nacl.sign.keyPair.fromSeed(randomBytes(nacl.sign.seedLength))

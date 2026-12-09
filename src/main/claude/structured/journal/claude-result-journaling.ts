@@ -6,6 +6,7 @@ import { journalClaudeGoal } from '../../claude-goal-journaling'
 import { estimateStructuredAgentSessionItemBytes } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink-estimate'
 import type { ClaudeContextFacts } from '../../context-usage/claude-context-facts'
 import { claudeCommandEnd } from '../turns/claude-command-turn'
+import { writeClaudeAutoCompactionFailure } from './claude-journal-compactions'
 import type { ClaudeMessageJournalContext } from './claude-message-journaling'
 import type { ClaudeJournalPrompts } from './claude-structured-journal-prompts'
 import {
@@ -114,6 +115,9 @@ export function journalClaudeResult(
     turn.holdForSteer(claudeTurnEndForResult(message, observedAt))
     return
   }
+  if (settlesTurn && !command) {
+    writeClaudeAutoCompactionFailure(sink, turn, message)
+  }
   const failure = claudeResultFailure(message)
   // A command's quota cause needs its own failed verdict, not only a failed envelope.
   const compactionFailure =
@@ -209,7 +213,7 @@ export function journalClaudeResult(
     providerFallback.append(
       kind,
       message,
-      usageLimit ?? failure?.text,
+      usageLimit ?? failure?.display,
       undefined,
       { reportsFailure: failure !== null },
       settlesTurn

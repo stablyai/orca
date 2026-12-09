@@ -18,6 +18,7 @@ import {
   BotGroupReorder,
   BotGroupSend,
   BotGroupStop,
+  BotGroupTurnRows,
   BotGroupUpdate
 } from '../bots/bot-group'
 import { BotOfferAnswerParams } from '../bots/bot-offer-answers'
@@ -77,6 +78,10 @@ import { DelegatedMobileDeviceSyncParamsSchema } from '../remote-runtime/pairing
 import { DelegatedPhoneServerOfferParamsSchema } from '../remote-runtime/pairing/delegated-phone-server-offer-contract'
 import { RegisterDeviceKeyParamsSchema } from '../remote-runtime/pairing/device-key-registration-contract'
 import { DeclareOrcaAccountParamsSchema } from '../remote-runtime/pairing/paired-desktop-account-contract'
+import {
+  PairedDesktopCreateMobileOfferParamsSchema,
+  PairedDesktopRevokeMobileParamsSchema
+} from '../remote-runtime/pairing/paired-desktop-mobile-offer-contract'
 import { PairingCreateOfferParamsSchema } from '../remote-runtime/pairing/pairing-create-offer-contract'
 import { PairingRevokeDeviceParamsSchema } from '../remote-runtime/pairing/pairing-device-admin-contract'
 import { PairingGetDirectEndpointsParamsSchema } from '../remote-runtime/pairing/pairing-direct-endpoints-contract'
@@ -105,11 +110,13 @@ import {
   SelectAccountParams,
   SelectClaudeAccountParams,
   SelectCodexAccountForTargetParams,
-  SelectDataAccountParams
+  SelectDataAccountParams,
+  UseClaudeResetGrantParams
 } from './accounts/accounts-params'
 import { PrepareCodexForWslPaneParams } from './accounts/agent-hooks-params'
 import {
   AntigravityAccountMutationParams,
+  AntigravityAccountRenameParams,
   AntigravityAccountReorderParams,
   AntigravityAccountSelectParams,
   AntigravityAccountTargetParams,
@@ -194,6 +201,10 @@ import {
   ComposioStartSetup
 } from './bots-composio-params'
 import {
+  BotDiscordDefaultBot,
+  BotDiscordGuild,
+  BotDiscordPeople,
+  BotDiscordUnlink,
   BotGitHubDefaultBot,
   BotGitHubUnlink,
   BotGitHubUsers,
@@ -259,6 +270,7 @@ import {
 import {
   BotActivityRead,
   BotChat,
+  BotChatAdoptContinuedHome,
   BotChatOpen,
   BotChatReset,
   BotChatSearch,
@@ -306,7 +318,8 @@ import {
   PageZoom,
   ReadImage,
   Reload,
-  SiteColorScheme
+  SiteColorScheme,
+  SiteFitWidth
 } from './browser/browser-core-params'
 import { ExtensionList, ExtensionReload } from './browser/browser-extension-params'
 import { DropFiles, MouseClick } from './browser/browser-extras-params'
@@ -857,6 +870,10 @@ import {
   ProjectHostSetupDelete,
   ProjectHostSetupExistingFolder,
   ProjectHostSetupUpdate,
+  ProjectSecretBindingDelete,
+  ProjectSecretBindingSet,
+  ProjectSecretBindingsList,
+  ProjectSecretsReadinessCheck,
   ProjectUpdate
 } from './projects/project-runtime-params'
 import {
@@ -954,6 +971,11 @@ import {
   GitTargetedRemote
 } from './source-control/git-params'
 import {
+  GitTaskFolderCommitMember,
+  GitTaskFolderMember,
+  GitTaskFolderMemberDiff
+} from './source-control/git-task-folder-params'
+import {
   AddIssueComment,
   AddMRComment,
   AddMRInlineComment,
@@ -1006,7 +1028,10 @@ import {
   AttachmentUploadStartParams
 } from './structured-agent-session/agent-session-attachment-params'
 import { CurrentRequestsParams } from './structured-agent-session/agent-session-current-requests-params'
-import { ReadVisualParams } from './structured-agent-session/agent-session-visual-params'
+import {
+  ReadVisualImageParams,
+  ReadVisualParams
+} from './structured-agent-session/agent-session-visual-params'
 import { SkipAsyncQuestionsParams } from './structured-agent-session/skip-async-questions-params'
 import { AutoReviewApprovalParams } from './structured-agent-session/structured-agent-session-auto-review-params'
 import { ContinueInterruptedParams } from './structured-agent-session/structured-agent-session-continue-params'
@@ -1041,10 +1066,10 @@ import {
   RestartResumableParams,
   RestartResumeParams,
   RevealParams,
+  RewindCheckpointParams,
   RewindParams,
   SleepWorkspaceParams,
   SubscribeTurnCompletionsParams,
-  SwitchProviderParams,
   ThreadGoalParams,
   ToolCallerParams,
   UnsubscribeParams
@@ -1226,6 +1251,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.antigravityMoveUnheldTerminals': AntigravityUnheldTerminalsParams,
   'accounts.antigravityReadCurrent': AntigravityAccountTargetParams,
   'accounts.antigravityRemove': AntigravityAccountMutationParams,
+  'accounts.antigravityRename': AntigravityAccountRenameParams,
   'accounts.antigravityReorder': AntigravityAccountReorderParams,
   'accounts.antigravitySelect': AntigravityAccountSelectParams,
   'accounts.beginClaudeSignIn': BeginClaudeSignInParams,
@@ -1258,6 +1284,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.setHostLaunchEnv': HostAccountLaunchEnvParams,
   'accounts.subscribe': null,
   'accounts.unsubscribe': AccountsUnsubscribeParams,
+  'accounts.useClaudeResetGrant': UseClaudeResetGrantParams,
   'accounts.zcodePlanClearApiKey': null,
   'accounts.zcodePlanCredentialsStatus': null,
   'accounts.zcodePlanSaveApiKey': UsageCredentialApiKeyParams,
@@ -1313,6 +1340,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.queuedMessagesResume': QueuedMessagesResumeParams,
   'agentSession.queuedMessagesSendAll': QueuedMessagesSendAllParams,
   'agentSession.readVisual': ReadVisualParams,
+  'agentSession.readVisualImage': ReadVisualImageParams,
   'agentSession.regenerateName': OptionsParams,
   'agentSession.release': HoldParams,
   'agentSession.rename': RenameParams,
@@ -1323,18 +1351,20 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.restartResumable': RestartResumableParams,
   'agentSession.restartResumableDismiss': RestartResumableParams,
   'agentSession.restartResume': RestartResumeParams,
+  'agentSession.resumeUsageLimitContinue': CancelUsageLimitContinueParams,
   'agentSession.reveal': RevealParams,
   'agentSession.rewind': RewindParams,
+  'agentSession.rewindCheckpoint': RewindCheckpointParams,
   'agentSession.send': SendParams,
   'agentSession.sendRecorded': SendRecordedParams,
   'agentSession.setOption': SetOptionParams,
+  'agentSession.signInEnv': OptionsParams,
   'agentSession.skipAsyncQuestions': SkipAsyncQuestionsParams,
   'agentSession.sleepWorkspace': SleepWorkspaceParams,
   'agentSession.subscribe': SubscribeParams,
   'agentSession.subscribeAvailability': AvailabilityParams,
   'agentSession.subscribeStatus': null,
   'agentSession.subscribeTurnCompletions': SubscribeTurnCompletionsParams,
-  'agentSession.switchProvider': SwitchProviderParams,
   'agentSession.threadGoal': ThreadGoalParams,
   'agentSession.toolCaller': ToolCallerParams,
   'agentSession.unsubscribe': UnsubscribeParams,
@@ -1344,6 +1374,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSessionAttachment.uploadAppend': AttachmentUploadAppendParams,
   'agentSessionAttachment.uploadCommit': AttachmentUploadIdParams,
   'agentSessionAttachment.uploadStart': AttachmentUploadStartParams,
+  'agentSessionAttachment.uploadStream': AttachmentUploadIdParams,
   'agentTeams.prepareLaunch': AgentTeamsPrepareLaunch,
   'agentTeams.tmuxCompat': AgentTeamsTmuxCompat,
   'aiVault.deleteSession': AiVaultDeleteSessionParams,
@@ -1388,6 +1419,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.chat.reset': BotChatReset,
   'bots.chatTree': BotChatTreeRead,
   'bots.chats': BotChats,
+  'bots.chats.adoptContinuedHome': BotChatAdoptContinuedHome,
   'bots.chats.open': BotChatOpen,
   'bots.chats.own': BotChatsOwn,
   'bots.chats.search': BotChatSearch,
@@ -1422,6 +1454,14 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.create': BotCreate,
   'bots.createOffer': BotCreateOfferRequest,
   'bots.delete': BotDelete,
+  'bots.discord.disconnect': BotDiscordGuild,
+  'bots.discord.guilds': null,
+  'bots.discord.install': null,
+  'bots.discord.join': BotDiscordGuild,
+  'bots.discord.people': BotDiscordPeople,
+  'bots.discord.setDefaultBot': BotDiscordDefaultBot,
+  'bots.discord.state': null,
+  'bots.discord.unlink': BotDiscordUnlink,
   'bots.github.setDefaultBot': BotGitHubDefaultBot,
   'bots.github.state': null,
   'bots.github.unlink': BotGitHubUnlink,
@@ -1440,6 +1480,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.groups.reorder': BotGroupReorder,
   'bots.groups.send': BotGroupSend,
   'bots.groups.stop': BotGroupStop,
+  'bots.groups.turnRows': BotGroupTurnRows,
   'bots.groups.update': BotGroupUpdate,
   'bots.import.done': BotImportDoneCard,
   'bots.import.plan': BotImportPlanCard,
@@ -1639,6 +1680,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.setMedia': SetMedia,
   'browser.setOffline': SetOffline,
   'browser.setSiteColorScheme': SiteColorScheme,
+  'browser.setSiteFitWidth': SiteFitWidth,
   'browser.siteDisplay': BrowserTarget,
   'browser.snapshot': Snapshot,
   'browser.stop': BrowserTarget,
@@ -1821,6 +1863,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.submoduleStatus': GitSubmoduleStatus,
   'git.switchBranch': GitSwitchBranch,
   'git.syncLocalBaseBranch': GitLocalBaseBranchSync,
+  'git.taskFolderCommitMember': GitTaskFolderCommitMember,
+  'git.taskFolderMemberDiff': GitTaskFolderMemberDiff,
+  'git.taskFolderPushMember': GitTaskFolderMember,
+  'git.taskFolderStatus': WorktreeSelectorOfGitCoreParams,
   'git.undoLocalBaseBranchSync': GitLocalBaseBranchSyncOperation,
   'git.unstage': GitFilePath,
   'git.upstreamStatus': GitTargetedRemote,
@@ -2185,6 +2231,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'pairing.getDirectEndpoints': PairingGetDirectEndpointsParamsSchema,
   'pairing.getEndpoints': PairingGetEndpointsParamsSchema,
   'pairing.listDevices': null,
+  'pairing.pairedDesktop.createMobileOffer': PairedDesktopCreateMobileOfferParamsSchema,
+  'pairing.pairedDesktop.listMobile': null,
+  'pairing.pairedDesktop.revokeMobile': PairedDesktopRevokeMobileParamsSchema,
   'pairing.provisionRelay': PairingProvisionRelayParamsSchema,
   'pairing.registerDeviceKey': RegisterDeviceKeyParamsSchema,
   'pairing.revokeDevice': PairingRevokeDeviceParamsSchema,
@@ -2223,7 +2272,11 @@ export const RPC_PARAMS_BY_METHOD = {
     PreflightDetectRemoteWindowsTerminalCapabilities,
   'preflight.installedAgents': PreflightAgentDetection,
   'preflight.refreshAgents': PreflightAgentRefresh,
+  'project.checkSecretsReadiness': ProjectSecretsReadinessCheck,
+  'project.deleteSecretBinding': ProjectSecretBindingDelete,
   'project.list': null,
+  'project.listSecretBindings': ProjectSecretBindingsList,
+  'project.setSecretBinding': ProjectSecretBindingSet,
   'project.update': ProjectUpdate,
   'projectGroup.checkHooks': ProjectGroupHooksCheck,
   'projectGroup.create': ProjectGroupCreate,
@@ -2436,6 +2489,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'webhooks.secret': WebhookSecret,
   'workspaceCleanup.codexHistoryDiskUsage': WorkspaceCleanupCodexHistoryDiskUsageParams,
   'workspaceCleanup.getCachedScan': null,
+  'workspaceCleanup.orcaChatHistoryDiskUsage': null,
   'workspaceCleanup.preview': WorkspaceCleanupPreviewParams,
   'workspaceCleanup.releaseCodexHistoryDiskUsage':
     WorkspaceCleanupReleaseCodexHistoryDiskUsageParams,

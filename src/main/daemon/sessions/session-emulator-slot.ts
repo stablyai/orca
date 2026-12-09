@@ -11,9 +11,9 @@ import {
   evaluateCanSuspend,
   normalizeIdleSuspendMs,
   projectResidentVisibleProjection,
+  readSuspendedSnapshot,
   rehydrateOrFallbackEmulator,
   tryCaptureSuspendedCheckpoint,
-  tryDecompressSuspendedSnapshot,
   tryDecompressSuspendedVisibleProjection,
   type BaseVisibleProjectionSnapshot,
   type EmulatorRecreateOptions,
@@ -29,7 +29,8 @@ type EmulatorSlotState =
   | { kind: 'disposed' }
 
 export type SessionEmulatorSlotOptions = {
-  emulator: HeadlessEmulator
+  emulator?: HeadlessEmulator
+  initialCheckpoint?: SuspendedEmulatorCheckpoint
   recreateOptions: EmulatorRecreateOptions
   canSuspend: () => boolean
   idleSuspendMs?: number | null | undefined
@@ -48,11 +49,21 @@ export class SessionEmulatorSlot {
   private lastDisposedCwd: string | null = null
 
   constructor(opts: SessionEmulatorSlotOptions) {
-    this.state = { kind: 'resident', emulator: opts.emulator }
+    this.state = opts.initialCheckpoint
+      ? { kind: 'suspended', checkpoint: opts.initialCheckpoint }
+      : { kind: 'resident', emulator: opts.emulator! }
     this.recreateOptions = opts.recreateOptions
     this.canSuspend = opts.canSuspend
     this.currentDelayMs = normalizeIdleSuspendMs(opts.idleSuspendMs)
     this.armTimerIfNeeded()
+  }
+
+  exportCheckpoint(): SuspendedEmulatorCheckpoint | null {
+    return this.state.kind === 'suspended'
+      ? this.state.checkpoint
+      : this.state.kind === 'resident'
+        ? tryCaptureSuspendedCheckpoint(this.state.emulator)
+        : null
   }
 
   get diagnostics(): EmulatorSuspendDiagnostics {
@@ -193,38 +204,33 @@ export class SessionEmulatorSlot {
         : this.lastDisposedCwd
   }
 
-  getPartialEscapeTailAnsi(): string {
-    return this.state.kind === 'suspended'
+  getPartialEscapeTailAnsi = (): string =>
+    this.state.kind === 'suspended'
       ? this.state.checkpoint.partialEscapeTailAnsi
       : this.state.kind === 'resident'
         ? this.state.emulator.partialEscapeTailAnsi
         : ''
-  }
 
-  getAppliedSize(): { cols: number; rows: number } | null {
-    return this.state.kind === 'suspended'
+  getAppliedSize = (): { cols: number; rows: number } | null =>
+    this.state.kind === 'suspended'
       ? { cols: this.state.checkpoint.cols, rows: this.state.checkpoint.rows }
       : this.state.kind === 'resident'
         ? this.state.emulator.getAppliedSize()
         : null
-  }
 
-  flushParsedWrites(): Promise<void> {
-    return this.state.kind === 'resident' ? this.state.emulator.write('') : Promise.resolve()
-  }
+  flushParsedWrites = (): Promise<void> =>
+    this.state.kind === 'resident' ? this.state.emulator.write('') : Promise.resolve()
 
   getSnapshot(opts: { scrollbackRows?: number } = {}): TerminalSnapshot | null {
     if (this.state.kind === 'disposed') {
       return null
     }
-    if (this.state.kind === 'suspended') {
-      const bound = opts.scrollbackRows
-      if (bound === undefined || bound >= this.state.checkpoint.scrollbackLines) {
-        const cached = tryDecompressSuspendedSnapshot(this.state.checkpoint)
-        if (cached) {
-          return cached
-        }
-      }
+    const cached =
+      this.state.kind === 'suspended'
+        ? readSuspendedSnapshot(this.state.checkpoint, opts.scrollbackRows)
+        : null
+    if (cached) {
+      return cached
     }
     const emulator = this.ensureResident()
     this.noteActivity()
@@ -292,14 +298,11 @@ export class SessionEmulatorSlot {
     return emulator
   }
 
-  private canRunIdleTimer(): boolean {
-    return (
-      !this.readOnlyDisposed &&
-      this.idleTimer === null &&
-      this.currentDelayMs !== null &&
-      this.state.kind === 'resident'
-    )
-  }
+  private canRunIdleTimer = (): boolean =>
+    !this.readOnlyDisposed &&
+    this.idleTimer === null &&
+    this.currentDelayMs !== null &&
+    this.state.kind === 'resident'
 
   private armTimerIfNeeded(delayOverrideMs?: number): void {
     if (!this.canRunIdleTimer() || this.currentDelayMs === null) {
@@ -322,10 +325,8 @@ export class SessionEmulatorSlot {
     const remaining = this.remainingIdleMs()
     if (remaining > 0) {
       this.armTimerIfNeeded(remaining)
-    } else if (usePacer) {
-      enqueuePacedSuspend(this)
     } else {
-      this.suspendNow()
+      return usePacer ? enqueuePacedSuspend(this) : void this.suspendNow()
     }
   }
 }

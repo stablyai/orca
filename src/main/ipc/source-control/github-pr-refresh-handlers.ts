@@ -1,12 +1,9 @@
 import { ipcMain } from 'electron'
-import { resolve } from 'node:path'
 import type {
   GitHubPRRefreshCandidate,
   GitHubPRRefreshEnqueueResult,
-  GitHubPRRefreshReason,
-  PRSnapshotReply
+  GitHubPRRefreshReason
 } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import type { Repo } from '../../../shared/repository/repo-types'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { GitHubPRBranchLookupOptions } from '../../github/client/lookup/pull-request-lookup-data'
 import {
@@ -22,6 +19,7 @@ import { pullRequestChangeObserver } from '../../github/pull-requests/refresh/pu
 import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
 import type { Store } from '../../persistence/loading-store/store'
 import type { StatsCollector } from '../../stats/collector'
+import { recordFoundPRStats } from '../../stats/pr-refresh-stats-feed'
 import {
   applyRegisteredRepoToPRRefreshCandidate,
   assertRegisteredGitHubRepo,
@@ -43,25 +41,6 @@ export function registerGitHubPRRefreshHandlers(
 ): void {
   // The windows these handlers serve are the renderers the coordinator reports to.
   setPRRefreshRendererPort(electronPRRefreshRenderer)
-  function recordPRIfNeeded(repo: Repo, outcome: PRSnapshotReply): void {
-    if ('kind' in outcome && outcome.kind === 'found' && !stats.hasCountedPR(outcome.pr.url)) {
-      stats.record({
-        type: 'pr_created',
-        at: Date.now(),
-        repoId: repo.id,
-        meta: { prNumber: outcome.pr.number, prUrl: outcome.pr.url }
-      })
-    }
-  }
-
-  addPRRefreshOutcomeObserver((candidate, outcome) => {
-    const repo =
-      store.getRepos().find((entry) => entry.id === candidate.repoId) ??
-      store.getRepos().find((entry) => resolve(entry.path) === resolve(candidate.repoPath))
-    if (repo) {
-      recordPRIfNeeded(repo, outcome)
-    }
-  })
   // Only the desktop drives the coordinator; serve and orcad have no publisher, so phones keep polling there.
   addPRRefreshOutcomeObserver(
     pullRequestChangeObserver((change) => runtime.notifyPullRequestChangedForRemoteClients(change))
@@ -163,7 +142,7 @@ export function registerGitHubPRRefreshHandlers(
         args.reason,
         ...(args.userRefresh === true ? ([{ userRefresh: true }] as const) : [])
       )
-      recordPRIfNeeded(repo, outcome)
+      recordFoundPRStats(stats, repo, outcome)
       return outcome
     }
   )

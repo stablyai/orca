@@ -112,7 +112,6 @@ it.each([false, true])(
     )
     let settings: GlobalSettings = {
       ...getDefaultSettings('/tmp'),
-      experimentalAccountSwitching: true,
       claudeManagedAccounts: [
         account,
         { ...account, id: 'newer', email: 'newer@example.test', updatedAt: 2 }

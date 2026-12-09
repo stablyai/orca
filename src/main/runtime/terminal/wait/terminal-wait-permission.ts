@@ -30,7 +30,7 @@ import {
 import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import { isClaudeDialogHoldingPane } from './claude-open-dialog-hold'
 import { isAntigravityConfirmedPermissionScreen } from './antigravity-mail-screen-guard'
-import { isPtyActivelyTyping } from './terminal-delivery-hold'
+import { isPtyActivelyTyping, type PtyDeliveryHold } from './terminal-delivery-hold'
 import { isHeadlessScreenLagging } from './blocked-tail-screen-clear'
 
 export type TerminalWaitPermissionInputs = ReturnType<
@@ -217,7 +217,7 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
   }
 
   /** Single-pass delivery input hold: O(1) approval hold, Claude dialog, or fail-closed agy screen. */
-  protected readPtyDeliveryInputHold(ptyId: string): 'prompt' | 'restoring' | 'unsettled' | null {
+  protected readPtyDeliveryInputHold(ptyId: string): Exclude<PtyDeliveryHold, 'draft'> {
     if (this.hasOpenApprovalForPty(ptyId) || this.isClaudeDialogHoldingPty(ptyId)) {
       return 'prompt'
     }
@@ -234,8 +234,14 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     )
   }
 
-  protected async preparePtyScreenBeforeEnter(ptyId: string): Promise<void> {
-    if (!this.isPtyAwaitingUserInput(ptyId) && this.isAntigravityMailGuardTarget(ptyId)) {
+  protected async preparePtyScreenBeforeEnter(
+    ptyId: string,
+    options?: { deferred?: boolean }
+  ): Promise<void> {
+    if (
+      !this.isPtyAwaitingUserInput(ptyId) &&
+      (options?.deferred === true || this.isAntigravityMailGuardTarget(ptyId))
+    ) {
       await this.catchUpTrustedScreen(ptyId)
     }
   }

@@ -171,3 +171,58 @@ it('returns a clean frame mark only for a confirmed clean disable, not for an en
   )
   expect(marked).toEqual(['page-clean'])
 })
+
+it('serializes clean frame capture inside grab admission and returns negative ack on failure or concurrent arm', async () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only identity and lifecycle listeners are touched by grabDocumentScope.
+  const guest = {
+    on: () => {},
+    once: () => {},
+    off: () => {},
+    isDestroyed: () => false
+  } as unknown as Electron.WebContents
+  let cleanSignal: AbortSignal | undefined
+  let releaseClean!: (mark: number | null) => void
+  let emitResult: 'hang' | 'fail' = 'hang'
+  const grab = new RuntimeBrowserGrab(
+    {
+      resolveBrowserCommandTarget: async () => ({ worktreeId: 'wt', browserPageId: 'page-admit' }),
+      resolveBrowserPageWebContents: () => ({ browserPageId: 'page-admit', webContents: guest })
+    },
+    { resolveClientHostedBrowserPage: async () => undefined },
+    (_pageId, signal) => {
+      cleanSignal = signal
+      if (emitResult === 'fail') {
+        return Promise.resolve(null)
+      }
+      return new Promise<number | null>((resolve) => {
+        releaseClean = resolve
+      })
+    }
+  )
+
+  const disable = grab.browserGrabSetMode({
+    page: 'page-admit',
+    enabled: false,
+    requestId: 'v1-clean'
+  })
+  await vi.waitFor(() => expect(cleanSignal).toBeDefined())
+  expect(cleanSignal?.aborted).toBe(false)
+
+  // Concurrent viewer arming aborts the in-flight clean capture and supersedes it before arming.
+  const rearm = grab.browserGrabSetMode({
+    page: 'page-admit',
+    enabled: true,
+    requestId: 'v2-arm'
+  })
+  await vi.waitFor(() => expect(cleanSignal?.aborted).toBe(true))
+  releaseClean(99)
+
+  await expect(disable).resolves.toEqual({ ok: false, reason: 'not-ready' })
+  await expect(rearm).resolves.toEqual({ ok: true, clean: false })
+
+  // Explicit clean capture failure returns a negative ack with no cleanFrameMark.
+  emitResult = 'fail'
+  await expect(
+    grab.browserGrabSetMode({ page: 'page-admit', enabled: false, requestId: 'v1-retry' })
+  ).resolves.toEqual({ ok: false, reason: 'not-ready' })
+})

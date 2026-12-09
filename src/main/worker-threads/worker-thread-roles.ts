@@ -12,6 +12,7 @@ export type WorkerThreadRole =
   | 'orca-command-path-directory'
   | 'orca-environment-store'
   | 'orca-foreign-sqlite-reader'
+  | 'orca-github-cache-writer'
   | 'orca-google-pdf-text'
   | 'orca-journal-checkpoint'
   | 'orca-journal-sql-reader'
@@ -30,4 +31,5 @@ export type WorkerThreadRole =
   | 'orca-warp-theme-parser'
   | 'orca-workspace-space-scan'
   | 'orca-worktree-catalog'
+  | 'orca-worktree-stat'
   | 'orcad-event-loop-watchdog'
