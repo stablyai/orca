@@ -17,6 +17,7 @@ import { isRpcDeliveryUnknown } from '../rpc/rpc-delivery-ambiguity'
 import { LogicalClientCutoverError } from './logical-client-cutover-error'
 import { LogicalClientSuspendedError } from './logical-client-suspended-error'
 import { ActiveSessionBrowserTunnel } from '../rpc/browser-tunnel-frame-channel'
+import { attachLogicalSubscription } from '../rpc/rpc-client-terminal-subscription'
 
 export type MobileConnectionPath = 'lan' | 'tailscale' | 'relay'
 
@@ -290,15 +291,10 @@ export function createStableLogicalRpcClient(
     session: RpcClient,
     subscriptionGeneration: number
   ): void {
-    record.disposePhysical = session.subscribe(
-      record.method,
-      record.params,
-      (result) => {
-        if (!closed && !record.cancelled && generation === subscriptionGeneration) {
-          record.listener(result)
-        }
-      },
-      record.options
+    record.disposePhysical = attachLogicalSubscription(
+      session,
+      record,
+      () => !closed && !record.cancelled && generation === subscriptionGeneration
     )
   }
 

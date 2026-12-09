@@ -1,4 +1,5 @@
 import { sleepingMailUiApi } from './ui-sleeping-mail-api'
+import { historySwipeUiApi } from './ui-history-swipe-api'
 import type { AgentSessionAttachmentClipboardTarget } from '../../../shared/agent-session/agent-session-attachments'
 import { ipcRenderer, webFrame } from 'electron'
 import {
@@ -89,6 +90,7 @@ export const uiClipboardAndWindowControlsApi = {
     ipcRenderer.send('ui:projectMovePauseResponse', response)
   },
   ...sleepingMailUiApi,
+  ...historySwipeUiApi,
   onApplyAgentPaneActivity: (callback: (data: AgentPaneActivityRequest) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: AgentPaneActivityRequest) =>
       callback(data)
@@ -203,6 +205,11 @@ export const uiClipboardAndWindowControlsApi = {
       callback(isFullScreen)
     ipcRenderer.on('window:fullscreen-changed', listener)
     return () => ipcRenderer.removeListener('window:fullscreen-changed', listener)
+  },
+  onWindowWillMove: (callback: () => void): (() => void) => {
+    const listener = () => callback()
+    ipcRenderer.on('window:will-move', listener)
+    return () => ipcRenderer.removeListener('window:will-move', listener)
   },
   onSystemResumed: (callback: () => void): (() => void) => {
     const listener = () => callback()
