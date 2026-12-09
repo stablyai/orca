@@ -51,6 +51,16 @@ export type RuntimePtyController = {
     tabId: string
     leafId: string
   }): RuntimePaneCreateClaim
+  prepareCodexAccountRestart?(args: {
+    paneKey: string
+    replacesPtyId: string
+    resumeProviderSession: AgentProviderSessionMetadata | undefined
+    command: string | undefined
+    launchEnv?: NodeJS.ProcessEnv
+    beforeStop?: () => void
+    stop: () => Promise<void>
+    hasStopResult: () => boolean
+  }): Promise<{ release: () => void; keptOldAccount?: boolean }>
   adoptStablePane?(opts: {
     onOutcome?: (outcome: PtySpawnOutcome, operation: PaneSpawnOperation) => void
     signal?: AbortSignal

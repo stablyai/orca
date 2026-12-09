@@ -152,3 +152,93 @@ it.skipIf(ORCA_LAYOUT_OWNER_IS_MAIN).each(savedLayoutsThatRefuse)(
     expect(summary).toEqual({ restarting: 0, notMoved: 1 })
   }
 )
+
+const codexRestartSpec = {
+  agent: 'codex' as const,
+  providerSession: {
+    key: 'session_id' as const,
+    id: '019b-codex-thread',
+    transcriptPath: '/home/user/.codex/sessions/2026/12/08/rollout-019b-codex-thread.jsonl'
+  },
+  useSelectedAccount: true as const
+}
+
+it('refuses before stopping when Windows Codex account-restart preparation refuses', async () => {
+  const { runtime, stopped } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+  const prepareCodexAccountRestart = vi.fn(async () => {
+    throw new Error('codex_windows_shared_history_restart_unavailable:kept')
+  })
+  runtime.setPtyController({
+    write: () => true,
+    kill: () => true,
+    stopAndWait: async (ptyId: string) => {
+      stopped.push(ptyId)
+      return true
+    },
+    prepareCodexAccountRestart,
+    getForegroundProcess: async () => 'codex'
+  })
+  const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+  try {
+    const result = await runtime.restartAgentPaneInPlace(RUNNING, codexRestartSpec)
+    expect(prepareCodexAccountRestart).toHaveBeenCalledTimes(1)
+    expect({ result, stopped }).toEqual({ result: { ok: false, reason: 'busy' }, stopped: [] })
+  } finally {
+    platformSpy.mockRestore()
+  }
+})
+
+it('reports stop_failed when stopAndWait fails inside Codex account-restart prep, and create_failed on post-stop throw', async () => {
+  const { runtime: rt1 } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+  rt1.setPtyController({
+    write: () => true,
+    kill: () => true,
+    stopAndWait: async () => false,
+    prepareCodexAccountRestart: async ({ stop }) => {
+      await stop()
+      return { release: () => {} }
+    },
+    getForegroundProcess: async () => 'codex'
+  })
+  expect(await rt1.restartAgentPaneInPlace(RUNNING, codexRestartSpec)).toEqual({
+    ok: false,
+    reason: 'stop_failed'
+  })
+
+  const { runtime: rt2 } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+  rt2.setPtyController({
+    write: () => true,
+    kill: () => true,
+    stopAndWait: async () => true,
+    prepareCodexAccountRestart: async ({ stop }) => {
+      await stop()
+      throw new Error('post_stop_prep_failed')
+    },
+    getForegroundProcess: async () => 'codex'
+  })
+  expect(await rt2.restartAgentPaneInPlace(RUNNING, codexRestartSpec)).toEqual({
+    ok: false,
+    reason: 'create_failed'
+  })
+})
+
+it('releases pane-create claim when stopAndWait throws without Codex account prep', async () => {
+  const { runtime } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+  const released = vi.fn()
+  runtime.setPtyController({
+    write: () => true,
+    kill: () => true,
+    claimStablePaneCreate: () => released,
+    stopAndWait: async () => {
+      throw new Error('daemon_stop_boom')
+    },
+    getForegroundProcess: async () => 'claude'
+  })
+  expect(
+    await runtime.restartAgentPaneInPlace(RUNNING, { agent: 'claude', providerSession })
+  ).toEqual({
+    ok: false,
+    reason: 'stop_failed'
+  })
+  expect(released).toHaveBeenCalledTimes(1)
+})

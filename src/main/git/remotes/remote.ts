@@ -112,6 +112,9 @@ async function gitPullWithArgs(
     await runPullWithDivergenceFallback(pullArgs, runPull)
   } catch (error) {
     throw new Error(normalizeGitErrorMessage(error, 'pull'))
+  } finally {
+    // Pull fetches and can create origin/<branch> for a branch with no upstream; drop cached upstream answers.
+    clearEffectiveUpstreamStatusCaches()
   }
 }
 

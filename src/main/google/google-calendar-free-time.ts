@@ -101,6 +101,7 @@ export async function suggestCalendarTime(
     {
       method: 'POST',
       url: `${CALENDAR}/freeBusy`,
+      lookup: true,
       json: {
         timeMin: new Date(from).toISOString(),
         timeMax: new Date(to).toISOString(),
