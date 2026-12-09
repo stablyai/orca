@@ -28099,7 +28099,7 @@
       "titleOne": "Déplacer 1 projet vers l'hôte {{distro}}",
       "titleMany": "Déplacer {{n}} projets vers l'hôte {{distro}}",
       "why": "Git et les terminaux deviennent plus rapides et plus fiables.",
-      "waits": "Impossible de déplacer un projet tant que des tâches y sont en cours d'exécution. Orca n'arrête pas ces tâches à votre place.",
+      "waits": "Impossible de déplacer un projet tant que du travail y est en cours. Orca n'interrompra pas ce travail à votre place.",
       "move": "Déplacer…",
       "notNow": "Pas maintenant",
       "dontAskAgain": "Ne plus demander",
