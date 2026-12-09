@@ -25,7 +25,9 @@ export class NativeChatVideoPictures {
   /** Seeks begun, by their `seeking` events. */
   private begun = 0
   /** When the element was last moved, or last began a load: a picture presented then or before is
-   *  not one it shows now, however late its callback comes. */
+   *  not one it shows now, however late its callback comes. Both clocks are `performance.now()`'s,
+   *  coarsened alike: a picture presented within one tick of the cutoff reads as at it, and is
+   *  refused rather than taken. */
   private staleUntil = Number.NEGATIVE_INFINITY
   private handle: number | null = null
   private disposed = false
@@ -33,6 +35,7 @@ export class NativeChatVideoPictures {
 
   constructor(private readonly video: HTMLVideoElement) {
     video.addEventListener('seeking', this.seeking)
+    video.addEventListener('seeked', this.wake)
     video.addEventListener('emptied', this.emptied)
     video.addEventListener('pause', this.paused)
     this.handle = video.requestVideoFrameCallback(this.presented)
@@ -89,6 +92,7 @@ export class NativeChatVideoPictures {
   dispose(): void {
     this.disposed = true
     this.video.removeEventListener('seeking', this.seeking)
+    this.video.removeEventListener('seeked', this.wake)
     this.video.removeEventListener('emptied', this.emptied)
     this.video.removeEventListener('pause', this.paused)
     if (this.handle !== null) {
@@ -99,7 +103,9 @@ export class NativeChatVideoPictures {
     this.wake()
   }
 
-  private wake(): void {
+  /** Wakes the waits: a picture was presented, or a seek ended and the picture it presented on
+   *  the way may now be the one shown. */
+  private readonly wake = (): void => {
     for (const done of this.waiting) {
       done()
     }
@@ -111,7 +117,11 @@ export class NativeChatVideoPictures {
 
   /** A load, even of the same URL, shows none of the pictures presented up to its start. The cutoff
    *  is that start, when the event was made: a fast load's first picture, presented after it, can
-   *  come before the event does, and stays. */
+   *  come before the event does, and stays. Chromium makes the event as the load begins and only
+   *  queues it, so its `timeStamp` is that moment; this is from its source, not measured. Were it
+   *  made later, the cutoff would only move later: a fast first picture would be refused, never a
+   *  stale one taken. A new element for the same URL needs no event: pictures are followed per
+   *  element. */
   private readonly emptied = (event: Event): void => {
     this.staleUntil = Math.max(this.staleUntil, event.timeStamp)
     if (this.picture && this.picture.presentedAt <= this.staleUntil) {
@@ -130,9 +140,12 @@ export class NativeChatVideoPictures {
 
   private readonly presented: VideoFrameRequestCallback = (_now, metadata) => {
     this.handle = this.video.requestVideoFrameCallback(this.presented)
-    // Presented mid-seek, or at or before the last move or the last load's start: not the picture
-    // on screen.
-    if (!this.video.seeking && metadata.presentationTime > this.staleUntil) {
+    // Presented at or before the last move or the last load's start: not the picture on screen.
+    // A paused seek presents one picture, often before its `seeked` event, while `seeking` is still
+    // true: it is kept, and is shown once the seek ends (`current` reads nothing mid-seek). A
+    // picture of an earlier seek that one began over may be kept this way too, until the later
+    // seek's own picture replaces it; a capture takes it only at its own time, moving there first.
+    if (metadata.presentationTime > this.staleUntil) {
       this.picture = {
         src: this.video.currentSrc,
         time: metadata.mediaTime,

@@ -90,6 +90,12 @@ function setup({
   Object.defineProperty(video, 'duration', { value: 20 })
   let paused = true
   Object.defineProperty(video, 'paused', { get: () => paused })
+  let ended = false
+  Object.defineProperty(video, 'ended', { get: () => ended })
+  video.play = async () => {
+    paused = false
+    ended = false
+  }
   // HAVE_ENOUGH_DATA: decoded and playable.
   let readyState = 4
   Object.defineProperty(video, 'readyState', { get: () => readyState })
@@ -130,15 +136,24 @@ function setup({
   let seeking = false
   let holding = false
   let lateSeekingEvent = false
+  let earlyPicture = false
   let from = 0
   Object.defineProperty(video, 'seeking', { get: () => seeking })
   const finishSeek = (): void => {
-    seeking = false
-    video.dispatchEvent(new Event('seeked'))
     const end = lastPicture + 1 / 30
     const stuck = from >= end && time >= end
-    if (presents && time !== from && !stuck) {
-      present(Math.min(pictureAt(time), lastPicture))
+    const presentSeek = (): void => {
+      if (presents && time !== from && !stuck) {
+        present(Math.min(pictureAt(time), lastPicture))
+      }
+    }
+    if (earlyPicture) {
+      presentSeek()
+    }
+    seeking = false
+    video.dispatchEvent(new Event('seeked'))
+    if (!earlyPicture) {
+      presentSeek()
     }
   }
   Object.defineProperty(video, 'currentTime', {
@@ -197,6 +212,15 @@ function setup({
       paused = true
       video.dispatchEvent(new Event('pause'))
     },
+    /** Plays on to the end, presenting its last picture there, and stops: ended and paused. */
+    playToEnd: () => {
+      paused = false
+      time = 20
+      present(Math.min(pictureAt(20), lastPicture))
+      paused = true
+      ended = true
+      video.dispatchEvent(new Event('pause'))
+    },
     /** The callback for a picture presented at `presentedAt` comes only now. */
     presentLate: (mediaTime: number, presentedAt: number) => deliver(mediaTime, presentedAt),
     /** The same URL loads again from the start. Its first picture, at `first`, is presented
@@ -209,6 +233,8 @@ function setup({
     },
     /** A seek's `seeking` event comes after the picture it ends on. */
     seekingEventLate: () => (lateSeekingEvent = true),
+    /** A seek's picture is presented before its `seeked` event, while `seeking` is still true. */
+    pictureBeforeSeeked: () => (earlyPicture = true),
     /** Seeks stay under way until `finishSeek`. */
     holdSeeks: () => (holding = true),
     finishSeek: () => {
@@ -358,6 +384,19 @@ it('keeps a picture presented before its seek’s seeking event arrives', async 
   expect(await drawnFrom(hook, 3)).toBe(3)
 })
 
+it('captures a seek’s picture presented before its seeked event, while it is still seeking', async () => {
+  const { video, hook, pictureBeforeSeeked } = setup({ keepTimes: [1, 17.2] })
+  pictureBeforeSeeked()
+  video.currentTime = 17.2
+  expect(await captureAt(hook, video)).toEqual(held(17.2))
+  expect(await drawnFrom(hook, 17.2)).toBe(17.2)
+  // Between two frames: the move to the picture's own time also presents before it is seeked.
+  video.currentTime = 1.02
+  expect(await captureAt(hook, video)).toEqual(held(1))
+  expect(video.currentTime).toBe(1)
+  expect(await drawnFrom(hook, 1)).toBe(1)
+})
+
 it('after a pause, a seek to the very playhead it paused at captures the picture shown', async () => {
   const { video, hook, playTo, pause } = setup({ keepTimes: [2.5] })
   // Playing, the picture at 2.5 s is presented; the playhead moves on 10 ms and pauses there.
@@ -401,6 +440,21 @@ it('after playing, a seek from the transport takes no picture shown before it fo
   // A pin there is on the picture at 5 s, the one on screen.
   expect(await captureAt(hook, video)).toEqual(held(5))
   expect(await drawnFrom(hook, 5)).toBe(5)
+})
+
+it('playing an ended video starts it at 0, taking no picture of the end for one after it', async () => {
+  const { video, hook, playToEnd, pause, presentLate } = setup({ keepTimes: [0] })
+  const player = renderHook(() => useNativeChatVideoPlayer(video.currentSrc, undefined))
+  player.result.current.videoRef.current = video
+  playToEnd()
+  const presentedAt = performance.now() - 1
+  // Play moves the ended video to 0; only then comes a late callback for the end's picture.
+  act(() => player.result.current.togglePlay())
+  expect(video.currentTime).toBe(0)
+  presentLate(19.967, presentedAt)
+  pause()
+  expect(await captureAt(hook, video)).toEqual(held(0))
+  expect(await drawnFrom(hook, 0)).toBe(0)
 })
 
 it('after a fast reload, keeps the first picture presented before the emptied event', async () => {
