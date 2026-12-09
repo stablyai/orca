@@ -84,6 +84,14 @@ const AGENT_REQUIRED_VALUE_OPTIONS: Partial<Record<AgentType, readonly string[]>
     '--plugin-dir',
     '--worktree-base'
   ],
+  devin: [
+    '--config',
+    '--model',
+    '--permission-mode',
+    '--process-model',
+    '--prompt-file',
+    '--verbosity'
+  ],
   // Go flags accept single- and double-dash spellings and always consume the next token for non-bool flags.
   antigravity: [
     '-add-dir',

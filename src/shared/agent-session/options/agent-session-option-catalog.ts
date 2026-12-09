@@ -1,3 +1,4 @@
+import { DEVIN_LAUNCH_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-devin'
 import { DSH_LAUNCH_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-dsh'
 import { OPENCODE_LAUNCH_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-opencode'
 import { CODEBUDDY_SESSION_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-codebuddy'
@@ -102,5 +103,7 @@ export function getAgentSessionOptionLaunchCatalog(
         ? PI_LAUNCH_OPTION_CATALOG
         : agent === 'dsh'
           ? DSH_LAUNCH_OPTION_CATALOG
-          : getAgentSessionOptionCatalog(agent)
+          : agent === 'devin'
+            ? DEVIN_LAUNCH_OPTION_CATALOG
+            : getAgentSessionOptionCatalog(agent)
 }

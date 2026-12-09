@@ -263,6 +263,20 @@ it.each<Scenario>([
     }
   },
   {
+    name: 'Devin --model and --effort seed structured chat workers directly',
+    agent: 'devin',
+    model: 'swe-2-1-medium',
+    effort: 'high',
+    settings: {
+      nativeChatPermissionMode: 'full-access'
+    },
+    expected: {
+      model: 'swe-2-1-medium',
+      effort: 'high',
+      permissionMode: 'full-access'
+    }
+  },
+  {
     // Its start, not its seed, finds out whether the account offers Auto (#56673).
     name: 'Antigravity worker keeps a Claude coordinator in Auto',
     agent: 'antigravity',
