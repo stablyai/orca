@@ -6,7 +6,10 @@ import { writeJournalDomainCurrentItem } from '../../agent-session-journal/journ
 import { runJournalTransaction } from '../../agent-session-journal/database/journal-database'
 import { journalSqlReads } from '../../agent-session-journal/journal-sql-reads'
 import { readJournalSqlPoint } from '../../agent-session-journal/journal-sql-point-read'
-import { buildSidePanelParentContextDelta } from './structured-agent-session-side-panel-context'
+import {
+  buildSidePanelParentContextDelta,
+  resolveSidePanelCreateOptions
+} from './structured-agent-session-side-panel-context'
 
 function makeMessage(
   itemId: string,
@@ -131,6 +134,27 @@ describe('buildSidePanelParentContextDelta', () => {
       expect(reset?.text).toContain('Fresh topic after clear')
     } finally {
       clearedParent.close()
+    }
+  })
+
+  it('sends read-only framing on turn 1 even when parent is empty and locks side-panel permissions to ask', async () => {
+    const emptyParent = createParentJournal([], 'epoch-0')
+    try {
+      const initial = await buildSidePanelParentContextDelta({ parentJournal: emptyParent.journal })
+      expect(initial?.kind).toBe('initial')
+      expect(initial?.text).toContain('Read-only side chat')
+      expect(initial?.text).toContain('Never edit, create, or delete files')
+    } finally {
+      emptyParent.close()
+    }
+
+    for (const mode of ['full-access', 'auto', 'accept-edits', 'own']) {
+      expect(
+        resolveSidePanelCreateOptions({ parentSessionId: 'parent' }, undefined, {
+          permissionMode: mode,
+          model: 'claude-sonnet'
+        })
+      ).toEqual({ permissionMode: 'ask', model: 'claude-sonnet' })
     }
   })
 })

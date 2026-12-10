@@ -94,6 +94,20 @@ export async function recordStructuredAgentSessionOptionIntent(
       )
     }
   }
+  if (
+    record.sidePanelOf &&
+    input.key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID &&
+    input.value !== 'ask'
+  ) {
+    return {
+      ok: false,
+      refusal: refuse(
+        'agent_session_operation_invalid',
+        { reason: 'optionRejected' },
+        'Side chat is read-only and stays in Ask mode to avoid modifying files in the main workspace.'
+      )
+    }
+  }
   if (!reader.readsWithoutModel && input.key === 'model' && input.value === '') {
     return { ok: true, value: { key: input.key, value: input.value, options: {} } }
   }

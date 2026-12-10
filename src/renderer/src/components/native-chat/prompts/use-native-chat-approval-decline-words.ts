@@ -42,7 +42,7 @@ export function useNativeChatApprovalDeclineWords(
     }
   }, [])
   const [words, setWords] = useNativeChatViewState<{ itemId: string; text: string } | null>(
-    'decline-words',
+    reply ? `decline-words:${reply.sessionId}` : 'decline-words',
     null
   )
   const body = prompt?.body.kind === 'approval' ? prompt.body : null
