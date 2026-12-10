@@ -22,7 +22,10 @@ import {
   type WorkspaceSessionPaneIdentityRemap
 } from '../../restoring-sessions/workspace-pane-normalization'
 import { remapActivityMarkPaneKeys } from '../../restoring-sessions/pane-key-remapping'
-import { deleteRemovedTerminalScrollbackSnapshots } from './terminal-session-cleanup'
+import {
+  deleteRemovedTerminalScrollbackSnapshots,
+  deleteReplacedRowTerminalScrollbackSnapshots
+} from './terminal-session-cleanup'
 import { preserveMissingWorkspaceSessionTerminalBindings } from './workspace-session-terminal-binding-replay'
 import type { SessionSnapshotOperations } from './session-snapshot-operations'
 import { getSessionSnapshotOperationsContext } from './session-snapshot-operations-context'
@@ -223,6 +226,21 @@ export function enqueueTerminalScrollbackSnapshotWork(
       }
     })
   context.runtime.pendingSnapshotFileWork = work
+}
+
+/** Scrollback files of only the rows a removal-only write replaced; same result as the whole-session diff. */
+export function deleteRetiredTerminalScrollbackSnapshots(
+  owner: SessionSnapshotOperations,
+  prior: WorkspaceSessionState,
+  next: WorkspaceSessionState
+): void {
+  const { runtime } = getSessionSnapshotOperationsContext(owner)
+  deleteReplacedRowTerminalScrollbackSnapshots(
+    prior,
+    next,
+    runtime.terminalScrollbackSnapshotStorage,
+    () => retainedScrollbackRefs(runtime)
+  )
 }
 
 function retainedScrollbackRefs(runtime: {

@@ -10,7 +10,10 @@ import { pruneWorkspaceSessionBrowserHistory } from '../../../../shared/workspac
 
 import { workspaceSessionPatchNeedsFullNormalization } from './terminal-session-cleanup'
 
-import { setLocalWorkspaceSession } from './workspace-session-snapshot-publication'
+import {
+  deleteRetiredTerminalScrollbackSnapshots,
+  setLocalWorkspaceSession
+} from './workspace-session-snapshot-publication'
 import type { TerminalBindingRecoveryOperations } from '../terminal-bindings/terminal-binding-recovery'
 import {
   sessionSnapshotOperationsContext,
@@ -189,6 +192,36 @@ export class SessionSnapshotOperations {
         }
       : undefined
     this.publishSession(next, resolved, written, undefined, false, session)
+    return true
+  }
+
+  /** Main's retirement of an exited terminal's surface: `retire` only removes from the stored
+   *  session, inside `written`, so the whole-session normalization a window snapshot needs is
+   *  skipped (parity with setWorkspaceSession: terminal-surface-retirement-write.test.ts). */
+  retireTerminalSurfaceRows(
+    hostId: string | null | undefined,
+    written: WrittenWorkspaceScope,
+    retire: (current: WorkspaceSessionState) => WorkspaceSessionState
+  ): boolean {
+    const resolved = resolveHostId(hostId)
+    const { runtime, sessions } = this[sessionSnapshotOperationsContext]
+    const previous = sessions.getWorkspaceSession(resolved)
+    const retired = retire(previous)
+    if (retired === previous) {
+      return false
+    }
+    if (runtime.durableMutationPhase === 'rollback') {
+      this.setWorkspaceSession(retired, resolved, written)
+      return true
+    }
+    const rewrites = membershipRewritesFor(written)
+    let next = dropClosedTerminalTabs(retired, undefined, rewrites?.worktreeIds)
+    if (resolved === LOCAL_EXECUTION_HOST_ID) {
+      this.assertSnapshotAdmission(true)
+      next = keepWslMoveFrozenSessionsForStore(next, previous)
+      deleteRetiredTerminalScrollbackSnapshots(this, previous, next)
+    }
+    this.publishSession(next, resolved, written, rewrites, true, previous)
     return true
   }
 
