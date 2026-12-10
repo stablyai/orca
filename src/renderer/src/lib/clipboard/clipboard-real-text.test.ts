@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { expect, it } from 'vitest'
 import { clipboardEventHasRealText } from './clipboard-real-text'
 
@@ -17,6 +16,7 @@ function paste(text: string, fileNames: string[], fileType = 'image/png', html =
 it('treats text beyond copied-file labels as real text', () => {
   expect(clipboardEventHasRealText(paste('Q1\t42', ['image.png']))).toBe(true)
   expect(clipboardEventHasRealText(paste('', ['image.png']))).toBe(false)
+  expect(clipboardEventHasRealText(paste(' \n', ['image.png']))).toBe(false)
   expect(clipboardEventHasRealText(paste('shot.png', ['shot.png']))).toBe(false)
   expect(clipboardEventHasRealText(paste('shot.png\nrow', ['shot.png']))).toBe(true)
 })

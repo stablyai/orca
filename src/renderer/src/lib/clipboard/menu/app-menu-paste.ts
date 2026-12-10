@@ -2,6 +2,7 @@ import {
   isClipboardTextTooLargeError,
   type ReadClipboardTextOptions
 } from '../../../../../shared/clipboard/clipboard-text'
+import type { NativePasteOptions } from '../../../../../shared/clipboard/native-paste-request'
 import { TEXT_CONTROL_PASTE_MAX_BYTES } from '../../text-input/paste/text-control-paste-model'
 import { pasteTextIntoTextControl } from '../../text-input/paste/text-control-paste'
 import { createTextControlRejectedResult } from '../../text-input/paste/text-control-paste-diagnostics'
@@ -26,10 +27,10 @@ export type AppMenuPasteRequestResult =
 
 export type AppMenuPasteRequestDeps = {
   readClipboardText: (options?: ReadClipboardTextOptions) => Promise<string>
-  performNativePaste: (options?: { mode?: 'paste' | 'paste-and-match-style' }) => void
+  performNativePaste: (options?: NativePasteOptions) => void
   dispatchOwnedPasteEvent?: (mode: 'paste' | 'paste-and-match-style') => boolean
   getActiveElement?: () => Element | null
-  nativePasteMode?: 'paste' | 'paste-and-match-style'
+  nativePasteMode?: NativePasteOptions['mode']
 }
 
 export function dispatchAppMenuPasteEvent(
