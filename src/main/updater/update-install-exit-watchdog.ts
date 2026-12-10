@@ -6,7 +6,7 @@ import { recordUpdaterLifecycle } from './updater-lifecycle-diagnostics'
 import { recordAgentSessionRuntimeEnd } from '../runtime/agent-session/records/agent-session-runtime-end-record'
 import {
   clearRuntimeRestartMarker,
-  writeRuntimeRestartMarker
+  writeRuntimeRestartMarkerSync
 } from '../runtime/rpc/server/runtime-restart-marker-file'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { getRuntimeRestartMarkerPath } from '../../shared/remote-runtime/bootstrap/runtime-restart-marker'
@@ -36,8 +36,10 @@ export function hardExitWatchdogDelayMs(timeoutMs: number): number {
 export const HARD_EXIT_WATCHDOG_RECORD_FILE = 'update-install-exit-watchdog.json'
 
 // Runs under ELECTRON_RUN_AS_NODE in a detached copy of this binary. Env-only inputs, no interpolation.
-// Fires only while the restart marker still names this pid (cleared on disarm/startup = cancelled),
-// records itself to its own file (diagnostics may already be down), then kills the stuck main process.
+// Polls the parent and exits as soon as it is gone (a clean exit must not leave this helper holding the
+// install folder), records itself to its own file (diagnostics may already be down), then kills a
+// still-alive parent at the deadline. A marker naming a different pid means a newer restart owns the
+// shutdown; a missing marker (cleared by a metadata publish, or never published) does not cancel.
 export const HARD_EXIT_WATCHDOG_SCRIPT = [
   '(async () => {',
   "  const fs = await import('node:fs');",
@@ -45,12 +47,16 @@ export const HARD_EXIT_WATCHDOG_SCRIPT = [
   '  const delayMs = Number(process.env.ORCA_UPDATE_EXIT_WATCHDOG_DELAY_MS);',
   '  const recordPath = process.env.ORCA_UPDATE_EXIT_WATCHDOG_RECORD_PATH;',
   '  const markerPath = process.env.ORCA_UPDATE_EXIT_WATCHDOG_MARKER_PATH;',
+  '  const parentAlive = () => { try { process.kill(pid, 0); return true; } catch { return false; } };',
+  '  const poll = setInterval(() => { if (!parentAlive()) process.exit(0); }, 250);',
+  '  poll.unref?.();',
   '  setTimeout(() => {',
+  '    clearInterval(poll);',
+  '    if (!parentAlive()) return;',
   '    try {',
   "      const marker = JSON.parse(fs.readFileSync(markerPath, 'utf8'));",
-  "      if (marker.pid !== pid || marker.reason !== 'update') return;",
-  '    } catch { return; }',
-  '    try { process.kill(pid, 0); } catch { return; }',
+  '      if (marker.pid !== pid) return;',
+  '    } catch {}',
   "    try { fs.writeFileSync(recordPath, JSON.stringify({ event: 'install_exit_hard_watchdog_fired', pid, delayMs, at: Date.now() }) + '\\n'); } catch {}",
   "    try { process.kill(pid, 'SIGKILL'); } catch {}",
   '  }, delayMs);',
@@ -104,7 +110,9 @@ export function armUpdateInstallExitWatchdog(timeoutMs = updateInstallExitTimeou
   // The install is committed, so CLI callers in surviving terminals should wait, not reopen Orca.
   const userDataPath = restartMarkerUserDataPath()
   if (userDataPath) {
-    void writeRuntimeRestartMarker(userDataPath, 'update')
+    // Publish synchronously before arming anything else: an async write could still be in flight
+    // when JS stops during quit, leaving CLI waiters and the helper without a marker.
+    writeRuntimeRestartMarkerSync(userDataPath, 'update')
     hardExitChild = spawnHardExitWatchdog(userDataPath, timeoutMs)
   }
   exitTimer = setTimeout(() => {

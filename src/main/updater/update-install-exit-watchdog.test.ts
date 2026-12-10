@@ -240,4 +240,63 @@ describe('hard exit watchdog helper', () => {
       rmSync(dir, { recursive: true, force: true })
     }
   }, 15_000)
+
+  it('still kills a stuck parent when the marker is missing (cleared by a metadata publish)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-hard-watchdog-'))
+    const markerPath = join(dir, 'marker.json')
+    const recordPath = join(dir, 'record.json')
+    const sleeper = spawnSleeper()
+    let helper: ChildProcess | null = null
+    try {
+      helper = runHardWatchdog({
+        ORCA_UPDATE_EXIT_WATCHDOG_PID: String(sleeper.pid),
+        ORCA_UPDATE_EXIT_WATCHDOG_DELAY_MS: '150',
+        ORCA_UPDATE_EXIT_WATCHDOG_MARKER_PATH: markerPath,
+        ORCA_UPDATE_EXIT_WATCHDOG_RECORD_PATH: recordPath
+      })
+      expect(await waitForExit(sleeper, 5_000)).toBe(true)
+      expect(existsSync(recordPath)).toBe(true)
+    } finally {
+      helper?.kill('SIGKILL')
+      if (sleeper.pid) {
+        try {
+          process.kill(sleeper.pid, 'SIGKILL')
+        } catch {}
+      }
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, 15_000)
+
+  it('exits promptly once the parent is gone instead of lingering in the install folder', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-hard-watchdog-'))
+    const markerPath = join(dir, 'marker.json')
+    const recordPath = join(dir, 'record.json')
+    const sleeper = spawnSleeper()
+    let helper: ChildProcess | null = null
+    try {
+      writeFileSync(
+        markerPath,
+        JSON.stringify({ reason: 'update', writtenAt: Date.now(), pid: sleeper.pid })
+      )
+      helper = runHardWatchdog({
+        ORCA_UPDATE_EXIT_WATCHDOG_PID: String(sleeper.pid),
+        ORCA_UPDATE_EXIT_WATCHDOG_DELAY_MS: '5000',
+        ORCA_UPDATE_EXIT_WATCHDOG_MARKER_PATH: markerPath,
+        ORCA_UPDATE_EXIT_WATCHDOG_RECORD_PATH: recordPath
+      })
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      process.kill(sleeper.pid ?? -1, 'SIGKILL')
+      expect(await waitForExit(sleeper, 5_000)).toBe(true)
+      expect(await waitForExit(helper, 3_000)).toBe(true)
+      expect(existsSync(recordPath)).toBe(false)
+    } finally {
+      helper?.kill('SIGKILL')
+      if (sleeper.pid) {
+        try {
+          process.kill(sleeper.pid, 'SIGKILL')
+        } catch {}
+      }
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, 15_000)
 })

@@ -1,3 +1,4 @@
+import { renameSync, rmSync, writeFileSync } from 'node:fs'
 import { rename, rm, writeFile } from 'node:fs/promises'
 import {
   getRuntimeRestartMarkerPath,
@@ -19,6 +20,23 @@ export async function writeRuntimeRestartMarker(
     await rename(tempPath, markerPath)
   } catch (error) {
     await rm(tempPath, { force: true }).catch(() => {})
+    console.warn('[runtime] Could not write the restart marker:', error)
+  }
+}
+
+/** Synchronous twin for arming paths that must reach disk before JS yields (update watchdog). */
+export function writeRuntimeRestartMarkerSync(
+  userDataPath: string,
+  reason: RuntimeRestartReason
+): void {
+  const marker: RuntimeRestartMarker = { reason, writtenAt: Date.now(), pid: process.pid }
+  const markerPath = getRuntimeRestartMarkerPath(userDataPath)
+  const tempPath = `${markerPath}.${process.pid}.tmp`
+  try {
+    writeFileSync(tempPath, JSON.stringify(marker), { mode: 0o600 })
+    renameSync(tempPath, markerPath)
+  } catch (error) {
+    rmSync(tempPath, { force: true })
     console.warn('[runtime] Could not write the restart marker:', error)
   }
 }
