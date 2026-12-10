@@ -10,15 +10,21 @@ const harness = vi.hoisted(() => {
     entityId: 'session-1'
   }
   const listeners = new Set<() => void>()
+  const state = {
+    unifiedTabsByWorktree: { worktree: [sourceTab] },
+    agentStatusByPaneKey: new Map<string, { state: string; tabId?: string }>(),
+    settings: {},
+    closeUnifiedTab: vi.fn()
+  }
   return {
-    working: false,
     listeners,
     sourceTab,
-    state: {
-      unifiedTabsByWorktree: { worktree: [sourceTab] },
-      agentStatusByPaneKey: new Map(),
-      settings: {},
-      closeUnifiedTab: vi.fn()
+    state,
+    // Drives the real agentTabIsWorking predicate: only a working row for this tab blocks.
+    setWorking(tabId: string | null) {
+      state.agentStatusByPaneKey = new Map(
+        tabId ? [[`pane:${tabId}`, { state: 'working', tabId }]] : []
+      )
     },
     launch: vi.fn(),
     wait: vi.fn(),
@@ -43,9 +49,7 @@ vi.mock('sonner', () => ({ toast: { info: harness.toastInfo, error: harness.toas
 vi.mock('@/runtime/errors/ipc-error', () => ({
   readIpcErrorMessage: (error: Error) => error.message
 }))
-vi.mock('../../../../../shared/agent-session/view/agent-handoff-activity', () => ({
-  agentTabIsWorking: () => harness.working
-}))
+
 vi.mock('@/lib/agent-session/resume/cli-fork/native-chat-cli-fork-preparation', () => ({
   prepareNativeChatCliFork: async () => ({ session: { agent: 'jcode' }, copied: true })
 }))
@@ -109,7 +113,7 @@ const subject: NativeChatCliForkSubject = {
 const tab = { id: 'chat-tab', worktreeId: 'worktree' }
 
 beforeEach(() => {
-  harness.working = false
+  harness.setWorking(null)
   harness.listeners.clear()
   harness.state.unifiedTabsByWorktree = { worktree: [harness.sourceTab] }
   harness.state.closeUnifiedTab.mockReset()
@@ -126,7 +130,7 @@ beforeEach(() => {
 
 describe('runNativeChatCliFork', () => {
   it('reports a busy source before checking its identity', async () => {
-    harness.working = true
+    harness.setWorking('chat-tab')
     const onComplete = vi.fn()
 
     await runNativeChatCliFork({ subject, tab, agent: 'jcode', onComplete })
@@ -147,9 +151,9 @@ describe('runNativeChatCliFork', () => {
 
   it('keeps the source and retires the destination when a turn starts and finishes during launch', async () => {
     harness.launch.mockImplementation(async () => {
-      harness.working = true
+      harness.setWorking('chat-tab')
       harness.listeners.forEach((listener) => listener())
-      harness.working = false
+      harness.setWorking(null)
       return { kind: 'local', tabId: 'terminal-tab' }
     })
 
@@ -167,5 +171,15 @@ describe('runNativeChatCliFork', () => {
     expect(harness.retire).toHaveBeenCalled()
     expect(harness.toastError).toHaveBeenCalled()
     expect(harness.state.closeUnifiedTab).not.toHaveBeenCalled()
+  })
+
+  it('ignores a working turn on another tab', async () => {
+    harness.setWorking('other-tab')
+
+    await runNativeChatCliFork({ subject, tab, agent: 'jcode' })
+
+    expect(harness.launch).toHaveBeenCalled()
+    expect(harness.state.closeUnifiedTab).toHaveBeenCalledWith('chat-tab')
+    expect(harness.toastInfo).not.toHaveBeenCalled()
   })
 })
