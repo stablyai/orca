@@ -2,8 +2,10 @@ import { ipcMain } from 'electron'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
 import type {
   RateLimitRuntimeTarget,
-  RuntimeTargetUsageProvider
+  RuntimeTargetUsageProvider,
+  UseClaudeResetGrantRequest
 } from '../../shared/agent-usage/rate-limits/rate-limit-types'
+import { UseClaudeResetGrantParams } from '../../shared/rpc-contract/accounts/accounts-params'
 import type { CodexAccountService } from '../codex-accounts/service'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { getSelectedClaudeAccountIdForTarget } from '../claude-accounts/selection/runtime-selection'
@@ -17,6 +19,9 @@ export function registerRateLimitHandlers(
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
   ipc.handle('rateLimits:get', () => rateLimits.getState())
+  ipc.handle('rateLimits:getReadings', (_event, hostId?: string) =>
+    rateLimits.getUsageReadings(typeof hostId === 'string' ? hostId : undefined)
+  )
   ipc.handle('rateLimits:refresh', (_event, displayedAccounts?: RuntimeTargetUsageProvider[]) =>
     rateLimits.refresh(Array.isArray(displayedAccounts) ? displayedAccounts : [])
   )
@@ -27,6 +32,9 @@ export function registerRateLimitHandlers(
   // Why: managed desktop resets must share the mobile mutation queue and durable ledger.
   ipc.handle('rateLimits:consumeCodexResetCredit', () =>
     codexAccounts.consumeCurrentRateLimitResetCredit()
+  )
+  ipc.handle('rateLimits:useClaudeResetGrant', (_event, rawRequest: UseClaudeResetGrantRequest) =>
+    rateLimits.useClaudeResetGrant(UseClaudeResetGrantParams.parse(rawRequest))
   )
   ipc.handle('rateLimits:refreshClaudeForTarget', (_event, target: RateLimitRuntimeTarget) =>
     rateLimits.refreshClaudeForTarget(target, true)
@@ -40,6 +48,7 @@ export function registerRateLimitHandlers(
     rateLimits.fetchInactiveCodexAccountsOnOpen(force === true)
   )
   ipc.handle('rateLimits:refreshGrok', () => rateLimits.refreshGrok())
+  ipc.handle('rateLimits:refreshKimi', () => rateLimits.refreshKimi())
   ipc.handle('rateLimits:refreshCursor', () => rateLimits.refreshCursor())
   ipc.handle('rateLimits:refreshCopilot', () => rateLimits.refreshCopilot())
   ipc.handle('rateLimits:refreshOpenCodeGo', () => rateLimits.refreshOpenCodeGo())

@@ -6,7 +6,10 @@ import {
   keptProviderRelay,
   type KeptProviderRelay
 } from './app-provider-relays'
-import { providerRelayRunGate } from './provider-relay-run-liveness'
+import {
+  providerRelayRunGate,
+  type ProviderRelayRunGateOptions
+} from './provider-relay-run-liveness'
 import { providerRelayRebinding } from './provider-relay-kept-rebind'
 import { keptProviderRelayAttachable } from './provider-relay-launch-inventory'
 import { connectedRelayClient } from './provider-relay-connected-client'
@@ -42,8 +45,11 @@ export function pooledRelayRunOf(sessionId: string): PooledRelayRun | null {
  * chat), or gone (null). One that may run but can't be reached refuses the start, as a chat's own
  * kept agent does, so no second writer starts beside it.
  */
-export async function pooledRelayRunGate(sessionId: string): Promise<KeptProviderRelay | null> {
-  const verdict = await providerRelayRunGate(sessionId, 'gone')
+export async function pooledRelayRunGate(
+  sessionId: string,
+  options?: ProviderRelayRunGateOptions
+): Promise<KeptProviderRelay | null> {
+  const verdict = await providerRelayRunGate(sessionId, 'gone', options)
   if (verdict === 'gone') {
     if (providerRelayRebinding(sessionId)) {
       throw new KeptProviderRelayEndedError(sessionId)
@@ -59,7 +65,10 @@ export async function pooledRelayRunGate(sessionId: string): Promise<KeptProvide
     !keptProviderRelayAttachable(kept.info, kept.reportsOutputEnded, kept.daemonInstance)
   ) {
     const connected = (await connectedRelayClient(kept.channel.client)) !== null
-    return settleEndedKeptProviderRelay(sessionId, kept, { connected })
+    return settleEndedKeptProviderRelay(sessionId, kept, {
+      connected,
+      ...(options?.requireTreeCloseProof ? { requireTreeCloseProof: true } : {})
+    })
   }
   return kept
 }

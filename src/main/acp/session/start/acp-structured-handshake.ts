@@ -20,9 +20,11 @@ import {
   type acpReopenTakeover
 } from './acp-session-reopen-failure'
 import { acpStartWarningRows } from './acp-start-warning-rows'
+import { acpBeforeResumeReplacement } from './acp-session-replacement-log'
 import { catchUpAcpHistory } from '../../history/acp-history-catch-up'
 import type { AcpLoadHistoryFrame } from '../../history/acp-history-replay'
 import { acpAgentName } from '../acp-structured-agent-definitions'
+import { settleAcpSessionMigration } from '../../launch/acp-session-store-migration'
 import { probeAcpChildStops } from '../../turns/acp-structured-child-stop'
 import type { AcpStructuredConnection } from '../../process/acp-structured-connection'
 import type { AcpStructuredLane } from '../../journal/acp-structured-lane'
@@ -129,11 +131,6 @@ export async function initializeAcpStructuredSession(
     }
     options.adoptSession(accepted.response, accepted.kind === 'new' ? 'new' : 'loaded')
   }
-  const beforeResumeReason =
-    resume && !connection.kept
-      ? (backend?.replacementReasonBeforeResume?.(resume.cursor, launch) ??
-        (backend?.movedBeforeResume?.(resume.cursor, launch) ? 'backend-changed' : undefined))
-      : undefined
   if (resume && (resume.poisoned || input.poisoned?.has(resume.sessionId))) {
     deps.logger?.warn(ACP_REOPEN_FAILED, {
       scope: 'acp-restore-failed',
@@ -141,9 +138,12 @@ export async function initializeAcpStructuredSession(
       sessionId
     })
     takeover = acpReplacement(resume.key, backend ? 'poisoned' : 'restore-failed', now())
-  } else if (resume && beforeResumeReason) {
-    takeover = acpReplacement(resume.key, beforeResumeReason, now())
   } else if (resume) {
+    takeover = connection.kept
+      ? null
+      : acpBeforeResumeReplacement(deps.logger, launch, resume, sessionId, now())
+  }
+  if (resume && !takeover) {
     const reopenIn = (cwd: string) =>
       retryAcpRequest(
         async () => {
@@ -194,6 +194,7 @@ export async function initializeAcpStructuredSession(
       takeover = outcome.takeover
     }
   }
+  await settleAcpSessionMigration(launch, connection.kept, started, resume, assertStarting)
   if (!started || !liveLane) {
     liveLane?.dispose()
     input.lanes.clear()

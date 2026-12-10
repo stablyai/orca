@@ -98,6 +98,9 @@ function collectProseText(
   budget: number
 ): number {
   for (const child of node.children) {
+    if (budget <= 0) {
+      return 0
+    }
     if (child.type === 'text') {
       if (child.value.length >= budget) {
         parts.push(child.value.slice(0, budget))
@@ -106,9 +109,12 @@ function collectProseText(
       if (child.value) {
         parts.push(child.value)
         budget -= child.value.length
+      } else {
+        budget -= 1
       }
       continue
     }
+    budget -= 1
     if (child.type !== 'element') {
       continue
     }
@@ -130,6 +136,7 @@ function collectProseText(
     }
     if (parts.length > before && BLOCK_SEPARATOR_TAGS.has(child.tagName)) {
       parts.push(' ')
+      budget -= 1
     }
   }
   return budget

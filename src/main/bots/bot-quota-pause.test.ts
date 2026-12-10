@@ -32,8 +32,7 @@ class HostRates extends RateLimitService {
     return this.usagePublication.hasListeners
   }
 
-  publish(home: string, used: number, status: ProviderRateLimits['status'] = 'ok'): void {
-    const reading = { ...usage(used), status }
+  publish(home: string, reading: ProviderRateLimits): void {
     this.rememberUsageReadingAccount('codex', { runtime: 'host' }, home, 'host')
     this.state.codex = reading
     this.publishAccountUsage({
@@ -82,7 +81,7 @@ it('pauses only for the bot account, releases its final subscription and stays p
   rates.setAccountUsageDeltasEnabled(() => true)
   const bot = await runtime.bots.create({ name: 'Build', agent: 'codex' })
   const other = await runtime.bots.create({ name: 'Other', agent: 'pi' })
-  rates.publish(join(testState.dir, 'another-account'), 100)
+  rates.publish(join(testState.dir, 'another-account'), usage(100))
   vi.spyOn(runtime, 'resolveStructuredAgentAccountHome').mockResolvedValue({
     variable: 'CODEX_HOME',
     path: testState.dir
@@ -96,7 +95,7 @@ it('pauses only for the bot account, releases its final subscription and stays p
     expect(rates.subscribed).toBe(true)
     store.updateSettings({ automaticAccountSwitching: true }, { notifyListeners: true })
     expect(rates.subscribed).toBe(false)
-    rates.publish(testState.dir, 100)
+    rates.publish(testState.dir, usage(100))
     expect((await runtime.bots.update(bot.id, () => null)).paused).toBe(false)
     store.updateSettings({ automaticAccountSwitching: false }, { notifyListeners: true })
     await vi.waitFor(() =>
@@ -113,16 +112,19 @@ it('pauses only for the bot account, releases its final subscription and stays p
     expect(
       (await runtime.bots.update(bot.id, { paused: false })).quotaPausedBelowPercent
     ).toBeUndefined()
-    const observed = async (used: number, status: ProviderRateLimits['status'] = 'ok') => {
+    const observed = async (used: number, fields: Partial<ProviderRateLimits> = {}) => {
       const before = lookup.mock.calls.length
-      rates.publish(testState.dir, used, status)
+      rates.publish(testState.dir, { ...usage(used), ...fields })
       await vi.waitFor(() => expect(lookup.mock.settledResults[before]?.type).toBe('fulfilled'))
       return (await runtime.bots.update(bot.id, () => null)).paused
     }
     expect(await observed(100)).toBe(false)
-    expect(await observed(0, 'error')).toBe(false)
+    expect(await observed(0, { status: 'error' })).toBe(false)
     expect(await observed(100)).toBe(false)
-    expect(await observed(90)).toBe(false)
+    expect(await observed(100, { weekly: usage(100).session })).toBe(false)
+    expect(await observed(0)).toBe(false)
+    expect(await observed(100)).toBe(false)
+    expect(await observed(90, { weekly: usage(0).session })).toBe(false)
     await runtime.bots.update(other.id, { agent: 'codex' })
     expect(await observed(90.1)).toBe(true)
     expect(runtime.bots.list().find((b) => b.id === bot.id)?.quotaPausedBelowPercent).toBe(10)
@@ -134,7 +136,7 @@ it('pauses only for the bot account, releases its final subscription and stays p
     await runtime.bots.update(bot.id, { quotaPauseEnabled: true })
     await vi.waitFor(() => expect(rates.subscribed).toBe(false))
     expect(runtime.bots.list().find((b) => b.id === bot.id)?.paused).toBe(true)
-    rates.publish(testState.dir, 0)
+    rates.publish(testState.dir, usage(0))
     await runtime.bots.update(other.id, { agent: 'codex' })
     expect(rates.subscribed).toBe(true)
     expect(runtime.bots.list().find((b) => b.id === bot.id)?.paused).toBe(true)

@@ -51,11 +51,13 @@ export function watchBotQuota(runtime: OrcaRuntimeService, rates: RateLimitServi
       const accounts = pausedAccounts.get(bot.id)
       const previous = accounts?.get(key)
       if (accounts && previous) {
-        if (
-          account.read() === reading &&
-          accountWitness(provider) === witness &&
-          low(bot, previous)?.length === 0
-        ) {
+        if (account.read() !== reading || accountWitness(provider) !== witness) {
+          continue
+        }
+        const windows = low(bot, previous)
+        if (windows?.length) {
+          accounts.set(key, [...new Set([...previous, ...windows])])
+        } else if (windows) {
           accounts.delete(key)
           if (!accounts.size) {
             pausedAccounts.delete(bot.id)
