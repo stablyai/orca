@@ -12,7 +12,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 const projectDir = path.resolve(import.meta.dirname, '../../../..')
 const launcherFile = 'config/scripts/development/launch/orca-dev.mjs'
@@ -23,32 +23,46 @@ describe.skipIf(process.platform === 'win32')(
   'orca-dev inside a session',
   { timeout: 60_000 },
   () => {
-    const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'orca-dev-session-cli-')))
-    afterAll(() => rmSync(root, { recursive: true, force: true }))
-    for (const file of [
-      launcherFile,
-      'config/scripts/development/launch/dev-cli-terminal-wrapper.mjs',
-      'config/scripts/development/instance-isolation/dev-instance-isolation.mjs'
-    ]) {
-      mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
-      copyFileSync(path.join(projectDir, file), path.join(root, file))
-    }
-    const launcher = path.join(root, launcherFile)
-    mkdirSync(path.join(root, 'out', 'cli'), { recursive: true })
-    writeFileSync(
-      path.join(root, 'out', 'cli', 'index.js'),
-      'process.stdout.write(JSON.stringify({ argv: process.argv.slice(2), profile: process.env.ORCA_USER_DATA_PATH, cliCommand: process.env.ORCA_CLI_COMMAND }))'
-    )
-    const sessionRan = path.join(root, 'session-cli-ran')
-    const sessionCli = path.join(root, 'session-bin', 'orca')
-    mkdirSync(path.dirname(sessionCli))
-    writeFileSync(sessionCli, `#!/bin/sh\ntouch "${sessionRan}"\nprintf session\n`)
-    chmodSync(sessionCli, 0o755)
-    // The name the session's CLI has, which the removed handoff used to forward.
-    const sameNameLink = path.join(root, 'link-bin', 'orca')
-    mkdirSync(path.dirname(sameNameLink))
-    symlinkSync(launcher, sameNameLink)
-    const profile = path.join(root, 'dev-profile')
+    let root
+    let launcher
+    let sessionRan
+    let sessionCli
+    let sameNameLink
+    let profile
+
+    beforeAll(() => {
+      root = realpathSync(mkdtempSync(path.join(tmpdir(), 'orca-dev-session-cli-')))
+      for (const file of [
+        launcherFile,
+        'config/scripts/development/launch/dev-cli-terminal-wrapper.mjs',
+        'config/scripts/development/instance-isolation/dev-instance-isolation.mjs'
+      ]) {
+        mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
+        copyFileSync(path.join(projectDir, file), path.join(root, file))
+      }
+      launcher = path.join(root, launcherFile)
+      mkdirSync(path.join(root, 'out', 'cli'), { recursive: true })
+      writeFileSync(
+        path.join(root, 'out', 'cli', 'index.js'),
+        'process.stdout.write(JSON.stringify({ argv: process.argv.slice(2), profile: process.env.ORCA_USER_DATA_PATH, cliCommand: process.env.ORCA_CLI_COMMAND }))'
+      )
+      sessionRan = path.join(root, 'session-cli-ran')
+      sessionCli = path.join(root, 'session-bin', 'orca')
+      mkdirSync(path.dirname(sessionCli))
+      writeFileSync(sessionCli, `#!/bin/sh\ntouch "${sessionRan}"\nprintf session\n`)
+      chmodSync(sessionCli, 0o755)
+      // The name the session's CLI has, which the removed handoff used to forward.
+      sameNameLink = path.join(root, 'link-bin', 'orca')
+      mkdirSync(path.dirname(sameNameLink))
+      symlinkSync(launcher, sameNameLink)
+      profile = path.join(root, 'dev-profile')
+    })
+
+    afterAll(() => {
+      if (root) {
+        rmSync(root, { recursive: true, force: true })
+      }
+    })
 
     it("runs this checkout's dev build, never the session's CLI, and says so on stderr only", () => {
       for (const entry of [launcher, sameNameLink]) {

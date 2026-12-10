@@ -31,6 +31,11 @@ export function recordWslDistroMayHaveStopped(distro: string, seen = false): voi
   }
 }
 
+/** When a link into the distro last died (or a read saw it stop); -Infinity if never. */
+export function wslDistroMayHaveStoppedAt(distro: string): number {
+  return mayHaveStoppedAt.get(wslStopWindowKey(distro)) ?? -Infinity
+}
+
 /** A confirmed list probed after a possible stop that omits the distro: that stop is over. */
 export function recordWslRunningListObserved(
   distros: readonly string[],

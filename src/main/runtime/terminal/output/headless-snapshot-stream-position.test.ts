@@ -107,6 +107,25 @@ it('resolves exact continued provider snapshotSeq even while live output advance
     expect(
       runtime.resolveProviderSnapshotSequence(ptyId, { value: 20, generation: 'continued' })
     ).toBe(30)
+    // A re-snapshot that painted past the attach point moves the cut to where its paint ends.
+    expect(
+      runtime.resolveProviderSnapshotSequence(ptyId, {
+        value: 20,
+        snapshotValue: 25,
+        generation: 'continued'
+      })
+    ).toBe(35)
+
+    // A dropped connection caps the attach point at the loss; the painted lead still sits past it.
+    runtime.notePtyEndpointLoss(ptyId, 1)
+    expect(
+      runtime.resolveProviderSnapshotSequence(ptyId, {
+        value: 80,
+        snapshotValue: 85,
+        generation: 'continued',
+        connection: 2
+      })
+    ).toBe(45)
   } finally {
     await runtime.onPtyExit(ptyId, 0)
   }

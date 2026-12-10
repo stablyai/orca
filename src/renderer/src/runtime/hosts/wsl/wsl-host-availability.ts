@@ -1,4 +1,4 @@
-import { selectWslHostsServing } from './use-wsl-hosts-enabled'
+import { selectWslHostsConnect } from './use-wsl-hosts-enabled'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { isWslHostRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { workspaceOwnerHostId } from '@/lib/workspace/ownership/workspace-row-owner-host'
@@ -28,13 +28,15 @@ export function selectWslHostUnavailableReason(
 
 /** Why any WSL host cannot run now, whichever workspace or host row asks. */
 export function selectWslHostEnvironmentUnavailableReason(
-  state: Pick<AppState, 'wslHostServerFiles' | 'settings' | 'runtimeEnvironments'>
+  state: Pick<AppState, 'wslHostServerFiles' | 'settings' | 'runtimeEnvironments'> &
+    Partial<Pick<AppState, 'wslBridgeOffline'>>
 ): WslHostUnavailableReason | null {
   if (state.wslHostServerFiles === 'missing') {
     return 'server-files-missing'
   }
-  // A saved host keeps serving with the setting off (it governs new work only), as in serve-only.
-  return selectWslHostsServing(state) ? null : 'turned-off'
+  // A saved host keeps serving with the setting off (it governs new work only), as in serve-only;
+  // with the bridge offline, off means no host connects.
+  return selectWslHostsConnect(state) ? null : 'turned-off'
 }
 
 export function useWslHostUnavailableReason(

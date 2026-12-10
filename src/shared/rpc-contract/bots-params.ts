@@ -286,6 +286,26 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
         guilds.has(member.workspaceId)
     )
   }
+  if (rest.telegramBots) {
+    // Drop Telegram access entries for bots removed from this record.
+    const telegramBotIds = new Set(rest.telegramBots.map((entry) => entry.telegramBotId))
+    next.members = next.members.filter(
+      (member) =>
+        botMemberSource(member) !== 'telegram' ||
+        member.workspaceId === undefined ||
+        telegramBotIds.has(member.workspaceId)
+    )
+  }
+  if (rest.larkApps) {
+    // Drop Lark access entries for apps removed from this record.
+    const appIds = new Set(rest.larkApps.map((app) => app.appId))
+    next.members = next.members.filter(
+      (member) =>
+        botMemberSource(member) !== 'lark' ||
+        member.workspaceId === undefined ||
+        appIds.has(member.workspaceId)
+    )
+  }
   if (permissionMode === null) {
     delete next.permissionMode
   } else if (permissionMode !== undefined) {

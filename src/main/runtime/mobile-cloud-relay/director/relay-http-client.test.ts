@@ -173,14 +173,18 @@ describe('requestRelayAssignment front-door fallback', () => {
       status,
       headers: { 'content-type': 'application/json', ...headers }
     })
-  const ask = (fetch: typeof globalThis.fetch, isCurrent?: () => boolean) =>
+  const ask = (
+    fetch: typeof globalThis.fetch,
+    isCurrent?: () => boolean,
+    assignRateGate = new RelayAssignRateGate()
+  ) =>
     requestRelayAssignment({
       directorUrl: DIRECTOR_URL,
       relayToken: 'relay-token',
       relayHostId: 'host-under-test',
       fetch,
       isCurrent,
-      assignRateGate: new RelayAssignRateGate(),
+      assignRateGate,
       fallbackOrigin: DOOR
     })
 
@@ -231,5 +235,29 @@ describe('requestRelayAssignment front-door fallback', () => {
     }
     await expect(ask(fetch, () => current)).rejects.toBeInstanceOf(RelayAssignAbortedError)
     expect(r.asked).toEqual([DIRECTOR_URL])
+  })
+
+  it('a door Retry-After paces the next ask only when that pause is the answer surfaced', async () => {
+    const pacedNext = async (door: () => Response): Promise<unknown> => {
+      let clock = 0
+      const gate = new RelayAssignRateGate({
+        now: () => clock,
+        sleep: async (ms) => {
+          clock += ms
+        }
+      })
+      await ask(route(null, door).fetch, undefined, gate).catch(() => {})
+      const next = route(null, () => json(assignmentAnswer({ cellUrl: DOOR })))
+      return ask(next.fetch, undefined, gate).catch((error: unknown) => error)
+    }
+    // A refusal that keeps the director's error (404, 500) leaves only the gate's own interval.
+    for (const status of [404, 500]) {
+      expect(await pacedNext(() => json({ error: 'x' }, status, { 'retry-after': '120' }))).toEqual(
+        assignmentAnswer({ cellUrl: DOOR })
+      )
+    }
+    expect(
+      await pacedNext(() => json({ error: 'x' }, 503, { 'retry-after': '120' }))
+    ).toMatchObject({ statusCode: 429, message: 'relay_assignment_locally_paced_429' })
   })
 })

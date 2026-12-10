@@ -6,6 +6,16 @@ export type MetricEvent =
   // double2 = ms from the upgrade to activation (the desktop gives up a connect after 15 s).
   | 'control_active'
   | 'control_close'
+  // A control gone before activation: label = phase reached ('hello' | 'checking' | 'proof'),
+  // value 1, double2 = ms since the upgrade (-1 if unknown), reason = close code.
+  | 'control_handshake_end'
+  // A handshake the relay could not finish (storage or RPC failure), closed 4429: label = phase, reason = error name.
+  | 'control_handshake_error'
+  // A phone refused 4404/4409 for want of a seat: label 'no_control' | 'auth_expired' |
+  // 'user_mismatch', so a connected-but-unseated desktop shows apart from an offline one.
+  | 'phone_unseated'
+  // The seat's socket refused a conn-open (closing): label = error name.
+  | 'conn_open_send_failed'
   | 'phone_open'
   | 'phone_close'
   | 'alarm_lag_ms'
