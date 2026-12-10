@@ -34,6 +34,8 @@ export type LarkRegistrationPollResult =
       clientSecret: string
       region: LarkRegion
       ownerOpenId?: string
+      ownerName?: string
+      tenantName?: string
     }
   | { status: 'expired' }
   | { status: 'denied'; message?: string }
@@ -234,12 +236,23 @@ async function pollLarkRegistrationOnce(
   const detectedBrand = parseTenantBrand(body)
   const clientId = asLarkString(body.client_id)
   const clientSecret = asLarkString(body.client_secret)
-  const ownerOpenId = asLarkString(asLarkRecord(body.user_info)?.open_id)
+  const userInfo = asLarkRecord(body.user_info)
+  const ownerOpenId = asLarkString(userInfo?.open_id)
+  const ownerName = asLarkString(userInfo?.name)
+  const tenantName = asLarkString(userInfo?.tenant_name) ?? asLarkString(body.tenant_name)
 
   if (detectedBrand && detectedBrand !== session.region) {
     options?.onStatusChange?.('domain_switched', detectedBrand)
     if (clientId && clientSecret) {
-      return { status: 'completed', clientId, clientSecret, region: detectedBrand, ownerOpenId }
+      return {
+        status: 'completed',
+        clientId,
+        clientSecret,
+        region: detectedBrand,
+        ownerOpenId,
+        ownerName,
+        tenantName
+      }
     }
     return {
       status: 'domain_switched',
@@ -254,7 +267,9 @@ async function pollLarkRegistrationOnce(
       clientId,
       clientSecret,
       region: detectedBrand ?? session.region,
-      ownerOpenId
+      ownerOpenId,
+      ownerName,
+      tenantName
     }
   }
 
