@@ -204,6 +204,7 @@ export function installConnectorHost({
       getBots: () => store.getBots(),
       seam: () => runtime.getExternalConversationSeam(),
       host: () => runtimeConversationHost(runtime),
+      updateBot: (id, updater) => runtime.bots.update(id, updater),
       onStateChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] })
     },
     onInstance: (service) => {

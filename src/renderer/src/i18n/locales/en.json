@@ -33379,7 +33379,18 @@
         "webhookError": "Couldn't disconnect the existing webhook. Check your connection and try again.",
         "privacyHint": "For groups, turn off Group Privacy in <code>@BotFather</code> (<code>/setprivacy</code>) or make {{name}} a group admin.",
         "done": "Done",
-        "signedOutError": "Sign in to Orca Cloud to connect Telegram."
+        "signedOutError": "Sign in to Orca Cloud to connect Telegram.",
+        "useToken": "Use a BotFather token instead",
+        "tokenLead": "Create a bot in {{link}} and paste its token.",
+        "tokenLabel": "Bot token",
+        "tokenRejected": "Telegram didn't accept that token. Copy it again from @BotFather.",
+        "tokenInUse": "This bot is already running on another computer. Stop it there, or make a new bot with /newbot.",
+        "back": "Back",
+        "checking": "Checking…",
+        "connect": "Connect",
+        "claimLead": "Send this to {{bot}} in Telegram to finish:",
+        "openBot": "Open {{bot}}",
+        "claimWaiting": "Waiting for your message…"
       },
       "serviceName": "Telegram",
       "card": {
@@ -33407,7 +33418,9 @@
         "disconnected": "Disconnected",
         "conflict": "Polling conflict",
         "tokenRejected": "Token rejected",
-        "privacyOn": "Group privacy is on"
+        "privacyOn": "Group privacy is on",
+        "finishSetup": "Finish setup",
+        "waitingForPairCode": "Waiting for the pair code"
       },
       "whoCanAsk": {
         "loadFailed": "Could not load people from Telegram. Try again.",
