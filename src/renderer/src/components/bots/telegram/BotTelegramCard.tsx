@@ -4,7 +4,6 @@ import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirm
 import { TelegramIcon } from '@/components/icons/TelegramIcon'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { updateBot } from '@/lib/bot-catalog'
 import { botTelegramCalls } from '@/lib/bot-connector-host-calls'
 import { refreshBotTelegram, useBotTelegram } from '@/lib/bot-telegram-state'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
@@ -19,10 +18,10 @@ import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
 import { botErrorMessage } from '../bot-presentation'
 import { BotWhoCanAskInsetList } from '../BotWhoCanAskInsetList'
 import type { BotWhoCanAskService } from '../BotWhoCanAskList'
-import { useConnectorSetup } from '../ConnectorSetupDialogs'
 import { useBotComputerLabel } from '../use-bot-host-label'
 import { telegramCardFace } from './bot-telegram-card-face'
 import { telegramBotOpenUrl } from './telegram-setup-step'
+import { openTelegramSetup } from './TelegramSetupMount'
 
 const TELEGRAM = { id: 'telegram', Icon: TelegramIcon } as const
 
@@ -79,7 +78,6 @@ export function BotTelegramCard({
   const confirm = useConfirmationDialog()
   const view = useBotTelegram(bot.hostId)
   const face = telegramCardFace(link, view)
-  const setup = useConnectorSetup(bot)
   const [busy, setBusy] = useState(false)
   const isLocal = bot.hostId === LOCAL_EXECUTION_HOST_ID
   const hostLabel =
@@ -94,9 +92,7 @@ export function BotTelegramCard({
     return {
       listed: (members) =>
         members.filter(
-          (m) =>
-            botMemberSource(m) === 'telegram' &&
-            (!m.workspaceId || m.workspaceId === link.telegramBotId)
+          (m) => botMemberSource(m) === 'telegram' && m.workspaceId === link.telegramBotId
         ),
       stamp: { source: 'telegram', workspaceId: link.telegramBotId },
       max: CONNECTOR_CLIENT_LIMITS.maxBotWorkspaceMembers,
@@ -183,28 +179,9 @@ export function BotTelegramCard({
     })
   }
 
+  // This link and its people stay until the new bot pairs; the host then moves them over.
   const reconnectBot = (): void => {
-    void runCardAction(setBusy, async () => {
-      const preserved = bot.members
-        .filter((m) => botMemberSource(m) === 'telegram' && m.workspaceId === link.telegramBotId)
-        .map((m) => ({ ...m, workspaceId: undefined }))
-      const others = bot.members.filter(
-        (m) => !(botMemberSource(m) === 'telegram' && m.workspaceId === link.telegramBotId)
-      )
-      const gone = await botTelegramCalls(bot.hostId).disconnect({
-        botId: bot.id,
-        telegramBotId: link.telegramBotId
-      })
-      if (!gone.ok) {
-        toast.error(t('bots.telegram.card.removeFailed', 'Could not remove Telegram bot.'))
-        return
-      }
-      if (preserved.length > 0) {
-        await updateBot(bot, { members: [...others, ...preserved] })
-      }
-      void refreshBotTelegram(bot.hostId)
-      setup.start('telegram')
-    })
+    openTelegramSetup(bot, link.telegramBotId)
   }
 
   const exportDiagnostics = (): void => {
@@ -341,8 +318,6 @@ export function BotTelegramCard({
           <BotWhoCanAskInsetList bot={bot} service={people} />
         </>
       }
-    >
-      {setup.dialogs}
-    </BotConnectorRow>
+    />
   )
 }
