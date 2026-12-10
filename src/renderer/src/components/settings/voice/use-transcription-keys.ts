@@ -14,6 +14,21 @@ type KeySettings = {
   refreshModelStates: () => Promise<void>
 }
 
+async function runKeyChange(
+  setPending: (pending: boolean) => void,
+  change: () => Promise<void>,
+  errorFallback: () => string
+): Promise<void> {
+  setPending(true)
+  try {
+    await change()
+  } catch (error) {
+    toast.error(readIpcErrorMessage(error) ?? errorFallback())
+  } finally {
+    setPending(false)
+  }
+}
+
 export function useTranscriptionKeys({
   openAiConfigured,
   elevenLabsConfigured,
@@ -85,74 +100,66 @@ export function useTranscriptionKeys({
     setApiKeyDraft('')
   }
 
-  const saveApiKey = async (provider: TranscriptionKeyProvider): Promise<void> => {
-    setKeyPending(true)
-    try {
-      const save =
+  const saveApiKey = (provider: TranscriptionKeyProvider): Promise<void> =>
+    runKeyChange(
+      setKeyPending,
+      async () => {
+        const save =
+          provider === 'elevenlabs'
+            ? window.api.speech.saveElevenLabsApiKey
+            : window.api.speech.saveOpenAiApiKey
+        await save(apiKeyDraft)
+        updateVoiceSettings({
+          ...(provider === 'openai' ? { openAiApiKeyConfigured: true } : {}),
+          ...(keySetup?.modelId ? { sttModel: keySetup.modelId } : {})
+        })
+        await refreshModelStates()
+        closeKeyDialog()
+        toast.success(
+          provider === 'elevenlabs'
+            ? t('components.settings.voice.elevenLabs.saved', 'ElevenLabs API key saved')
+            : t('auto.components.settings.VoicePane.506df81ba6', 'OpenAI API key saved')
+        )
+      },
+      () =>
         provider === 'elevenlabs'
-          ? window.api.speech.saveElevenLabsApiKey
-          : window.api.speech.saveOpenAiApiKey
-      await save(apiKeyDraft)
-      updateVoiceSettings({
-        ...(provider === 'openai' ? { openAiApiKeyConfigured: true } : {}),
-        ...(keySetup?.modelId ? { sttModel: keySetup.modelId } : {})
-      })
-      await refreshModelStates()
-      closeKeyDialog()
-      toast.success(
-        provider === 'elevenlabs'
-          ? t('components.settings.voice.elevenLabs.saved', 'ElevenLabs API key saved')
-          : t('auto.components.settings.VoicePane.506df81ba6', 'OpenAI API key saved')
-      )
-    } catch (err) {
-      toast.error(
-        readIpcErrorMessage(err) ??
-          (provider === 'elevenlabs'
-            ? t(
-                'components.settings.voice.elevenLabs.saveFailed',
-                'Failed to save ElevenLabs API key'
-              )
-            : t('auto.components.settings.VoicePane.8572bbb537', 'Failed to save OpenAI API key'))
-      )
-    } finally {
-      setKeyPending(false)
-    }
-  }
+          ? t(
+              'components.settings.voice.elevenLabs.saveFailed',
+              'Failed to save ElevenLabs API key'
+            )
+          : t('auto.components.settings.VoicePane.8572bbb537', 'Failed to save OpenAI API key')
+    )
 
-  const clearApiKey = async (provider: TranscriptionKeyProvider): Promise<void> => {
-    setKeyPending(true)
-    try {
-      const clear =
+  const clearApiKey = (provider: TranscriptionKeyProvider): Promise<void> =>
+    runKeyChange(
+      setKeyPending,
+      async () => {
+        const clear =
+          provider === 'elevenlabs'
+            ? window.api.speech.clearElevenLabsApiKey
+            : window.api.speech.clearOpenAiApiKey
+        await clear()
+        const selectedProvider = readSelectedProvider()
+        updateVoiceSettings({
+          ...(provider === 'openai' ? { openAiApiKeyConfigured: false } : {}),
+          ...(selectedProvider === provider ? { sttModel: '' } : {})
+        })
+        await refreshModelStates()
+        closeKeyDialog()
+        toast.success(
+          provider === 'elevenlabs'
+            ? t('components.settings.voice.elevenLabs.cleared', 'ElevenLabs API key cleared')
+            : t('auto.components.settings.VoicePane.37aba8bb63', 'OpenAI API key cleared')
+        )
+      },
+      () =>
         provider === 'elevenlabs'
-          ? window.api.speech.clearElevenLabsApiKey
-          : window.api.speech.clearOpenAiApiKey
-      await clear()
-      const selectedProvider = readSelectedProvider()
-      updateVoiceSettings({
-        ...(provider === 'openai' ? { openAiApiKeyConfigured: false } : {}),
-        ...(selectedProvider === provider ? { sttModel: '' } : {})
-      })
-      await refreshModelStates()
-      closeKeyDialog()
-      toast.success(
-        provider === 'elevenlabs'
-          ? t('components.settings.voice.elevenLabs.cleared', 'ElevenLabs API key cleared')
-          : t('auto.components.settings.VoicePane.37aba8bb63', 'OpenAI API key cleared')
-      )
-    } catch (err) {
-      toast.error(
-        readIpcErrorMessage(err) ??
-          (provider === 'elevenlabs'
-            ? t(
-                'components.settings.voice.elevenLabs.clearFailed',
-                'Failed to clear ElevenLabs API key'
-              )
-            : t('auto.components.settings.VoicePane.62d2a84d31', 'Failed to clear OpenAI API key'))
-      )
-    } finally {
-      setKeyPending(false)
-    }
-  }
+          ? t(
+              'components.settings.voice.elevenLabs.clearFailed',
+              'Failed to clear ElevenLabs API key'
+            )
+          : t('auto.components.settings.VoicePane.62d2a84d31', 'Failed to clear OpenAI API key')
+    )
 
   const configuredKeys = {
     openai: openAiConfigured,
