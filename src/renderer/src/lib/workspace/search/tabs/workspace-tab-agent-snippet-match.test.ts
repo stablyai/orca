@@ -56,28 +56,21 @@ describe('matchWorkspaceTabAgentSnippet', () => {
     expect(normalizeSpy).toHaveBeenCalledTimes(2)
   })
 
-  it.each(['İst', 'ist'])('matches %s against decomposed (NFD) Turkish İ agent text', (raw) => {
+  it.each([
+    ['İst', 'İstanbul notes', { start: 0, end: 4 }],
+    ['ist', 'İstanbul notes', { start: 0, end: 4 }],
+    ['İ', 'İstanbul notes', { start: 0, end: 2 }],
+    ['bİ', 'BİLGİ notes', { start: 0, end: 3 }],
+    ['ki\u0307\u0301lo', 'žodis ki\u0307\u0301lo', { start: 7, end: 13 }]
+  ])('matches %s against decomposed (NFD) %s through the whole grapheme', (raw, source, range) => {
     const query = preparePaletteQuery(raw)
     if (query.state !== 'ready') {
       throw new Error('expected a ready query')
     }
-    const text = 'İstanbul notes'.normalize('NFD')
+    const text = source.normalize('NFD')
     expect(matchWorkspaceTabAgentSnippet(agentText(text), query)).toMatchObject({
       text,
-      ranges: [{ start: 0, end: 4 }]
+      ranges: [range]
     })
-  })
-
-  it.each([
-    ['İ', 'İstanbul notes', 2],
-    ['bİ', 'BİLGİ notes', 3]
-  ])('highlights %s through the dot of decomposed (NFD) Turkish İ text', (raw, source, end) => {
-    const query = preparePaletteQuery(raw)
-    if (query.state !== 'ready') {
-      throw new Error('expected a ready query')
-    }
-    expect(
-      matchWorkspaceTabAgentSnippet(agentText(source.normalize('NFD')), query)?.ranges
-    ).toEqual([{ start: 0, end }])
   })
 })
