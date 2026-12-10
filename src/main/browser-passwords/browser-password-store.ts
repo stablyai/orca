@@ -205,10 +205,7 @@ export class BrowserPasswordStore {
     return saved.ok ? { ok: true, value: { entry, created: true } } : saved
   }
 
-  updatePassword(
-    id: string,
-    password: string
-  ): BrowserPasswordStoreResult<BrowserPasswordEntrySummary> {
+  updatePassword(id: string, password: string): EntryResult {
     if (!password) {
       return { ok: false, reason: 'invalid-password' }
     }
@@ -223,10 +220,7 @@ export class BrowserPasswordStore {
     })
   }
 
-  updateUsername(
-    id: string,
-    username: string
-  ): BrowserPasswordStoreResult<BrowserPasswordEntrySummary> {
+  updateUsername(id: string, username: string): EntryResult {
     return this.updateEntry(id, (current, state) =>
       state.index.entries.some(
         (entry) => entry.id !== id && entry.origin === current.origin && entry.username === username
