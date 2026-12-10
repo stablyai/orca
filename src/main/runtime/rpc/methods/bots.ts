@@ -28,7 +28,7 @@ import { openEmptyBotChat, runtimeBotChatTreeHost } from '../../../bots/bot-chat
 import { BOT_CREATE_METHOD } from './bots-create'
 import { updateBot } from './bots-update'
 import { BOT_AGENT_CHOICES_METHOD, hostOffersNewChatAgent } from './bots-agent-choices'
-import { BOT_CHATS_METHODS, botChatsSummary, readBotChats } from './bots-chats'
+import { BOT_CHATS_METHODS, botChatsSummary, readBotChatsNow } from './bots-chats'
 import { BOT_CHAT_TREE_METHODS } from './bots-chat-tree'
 import { BOT_MEMORY_METHODS } from './bots-memory'
 import { BOT_KICKOFF_METHODS } from './bots-kickoff'
@@ -158,7 +158,7 @@ export const BOT_METHODS = [
           await yieldToEventLoop()
           // Unreadable chats leave the list printing, without that line.
           try {
-            chats = botChatsSummary(await readBotChats(runtime, bot, caller ? (sid ?? null) : null))
+            chats = botChatsSummary(readBotChatsNow(runtime, bot, caller ? (sid ?? null) : null))
           } catch {
             chats = null
           }

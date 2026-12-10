@@ -116,7 +116,8 @@ describe('bots.chats at fleet scale', () => {
       expect(rows.find((row) => row.self)?.id).toBe(id(65))
       expect(rows.some((row) => row.id === id(170))).toBe(true)
 
-      // Tidy-up busy check and bots.roster share the workspace index; bots.roster yields between bots.
+      // Guards #63414: tidy-up busy check and bots.roster share the workspace index, bots.roster
+      // ensures the chat host once (including on failure) and yields between bots.
       const fullHostListings = vi.spyOn(hostStore, 'listConversations')
       const fullBots = bots.map((bot, i) =>
         makeTestBot({
@@ -129,7 +130,9 @@ describe('bots.chats at fleet scale', () => {
       )
       const runtime = new OrcaRuntimeService(null)
       runtime.setOrchestrationDb(db)
-      vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+      const ensureHost = vi
+        .spyOn(runtime, 'ensureStructuredAgentSessionHost')
+        .mockResolvedValue(undefined)
       vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
       vi.spyOn(runtime.bots, 'list').mockReturnValue(fullBots)
       vi.spyOn(runtime.bots, 'roster').mockResolvedValue(
@@ -143,6 +146,7 @@ describe('bots.chats at fleet scale', () => {
         }))
       )
       const runningSpy = vi.spyOn(botTurns, 'running').mockImplementation((sid) => sid === id(2))
+      let pumpTimer: ReturnType<typeof setTimeout> | undefined
       try {
         const tidyUp = runtimeTidyUpRunner(runtime)
         expect(tidyUp.tidyNow('bot-2')).toEqual({ refused: 'busy' })
@@ -153,11 +157,12 @@ describe('bots.chats at fleet scale', () => {
         const pump = () => {
           interleavedTurns += 1
           if (!rosterDone) {
-            setTimeout(pump, 0)
+            pumpTimer = setTimeout(pump, 0)
           }
         }
-        setTimeout(pump, 0)
-        const rosterRes = await new RpcDispatcher({ runtime, methods: BOT_METHODS }).dispatch(
+        pumpTimer = setTimeout(pump, 0)
+        const dispatcher = new RpcDispatcher({ runtime, methods: BOT_METHODS })
+        const rosterRes = await dispatcher.dispatch(
           {
             id: 'roster',
             authToken: 'local',
@@ -167,8 +172,10 @@ describe('bots.chats at fleet scale', () => {
           { caller: { kind: 'desktop' } }
         )
         rosterDone = true
+        clearTimeout(pumpTimer)
         expect(rosterRes.ok).toBe(true)
         expect(fullHostListings).not.toHaveBeenCalled()
+        expect(ensureHost).toHaveBeenCalledTimes(1)
         expect(interleavedTurns).toBeGreaterThanOrEqual(BOTS)
         const expectedChats = bots.map((_, i) =>
           botChatsSummary(indexed[i]!.filter((row) => !row.closed))
@@ -178,7 +185,17 @@ describe('bots.chats at fleet scale', () => {
           : []
         expect(listedBots.map((entry) => entry.id)).toEqual(fullBots.map((bot) => bot.id))
         expect(listedBots.map((entry) => entry.chats)).toEqual(expectedChats)
+
+        ensureHost.mockClear()
+        ensureHost.mockRejectedValue(new Error('install_failed'))
+        const failedHostRes = await dispatcher.dispatch(
+          { id: 'roster-fail', authToken: 'local', method: 'bots.roster', params: {} },
+          { caller: { kind: 'desktop' } }
+        )
+        expect(failedHostRes.ok).toBe(true)
+        expect(ensureHost).toHaveBeenCalledTimes(1)
       } finally {
+        clearTimeout(pumpTimer)
         runningSpy.mockRestore()
       }
     } finally {
