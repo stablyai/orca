@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import { Power } from 'lucide-react'
 import { toast } from 'sonner'
 import type { ActivityBarPosition } from '../../../../../shared/ui-chrome/ui-chrome-types'
@@ -94,9 +94,19 @@ export function ActivityBarPositionMenu({
     }
   }
   const [disabling, setDisabling] = useState(false)
+  // Why: Radix restores focus to the opener after close; after Hide the handoff owns focus, so they would race.
+  const focusHandedOff = useRef(false)
   const canHide = Boolean(selected?.pluginKey && !hidden.includes(selected.id))
   return (
-    <ContextMenuContent data-activity-bar-menu="">
+    <ContextMenuContent
+      data-activity-bar-menu=""
+      onCloseAutoFocus={(event) => {
+        if (focusHandedOff.current) {
+          focusHandedOff.current = false
+          event.preventDefault()
+        }
+      }}
+    >
       {selected && (showMoves || canHide) && (
         <>
           {showMoves && (
@@ -126,6 +136,7 @@ export function ActivityBarPositionMenu({
                   }
                 }
                 setHidden([...hidden, selected.id])
+                focusHandedOff.current = true
                 scheduleActivityBarFocusHandoff(neighbour?.id)
               }}
             >

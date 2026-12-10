@@ -86,6 +86,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
   useAppStore.setState({
     activityBarOrder: [],
     activityBarBotOrder: [],
@@ -177,6 +178,11 @@ it('does not mark More active when the open tab is in the strip', () => {
 })
 
 it('focuses the More trigger when hiding a plugin whose neighbour is under More', async () => {
+  // Frames before the menu's close-focus timer: the order a loaded CI runner hit, where Radix stole focus back.
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+    queueMicrotask(() => cb(0))
+    return 1
+  })
   useAppStore.setState({ rightSidebarEffectiveTab: plugin.id })
   render(
     bar({
