@@ -10,7 +10,7 @@ import {
 import type { AiVaultSessionLimit } from '../session-list/ai-vault-session-limit'
 import { AiVaultSessionPublicationGate } from './ai-vault-session-publication-gate'
 import { EMPTY_AI_VAULT_SESSIONS } from '../session-list/ai-vault-session-identity'
-import { useAppliedAiVaultScan } from './ai-vault-applied-scan'
+import { createAiVaultAppliedScanBuilder, useAppliedAiVaultScan } from './ai-vault-applied-scan'
 import { useAiVaultSessionHostRefreshEvents } from '../scope/ai-vault-host-scope'
 import { aiVaultSessionResultCacheKey } from './ai-vault-session-result-cache'
 import {
@@ -135,19 +135,18 @@ export function useAiVaultSessionRefresh(
       const { scopeOnly } = request
       const baseKey = aiVaultSessionResultCacheKey(hostScope, request.scopePaths, scopeOnly)
       const scanKey = `${baseKey}\n${selectedLimit}`
+      // Contact regained with a host after this point rescans it once.
+      const toAppliedScan = createAiVaultAppliedScanBuilder(scanKey, request)
       const applyListed = (published: AiVaultListResult, scanned = false) =>
-        applyScan(
-          { result: published, limit: selectedLimit, scopeKey: scanKey, scopeOnly },
-          (applied) => {
-            conditionalSnapshotRef.current = published.fingerprint
-              ? { scopeKey: scanKey, fingerprint: published.fingerprint, result: applied }
-              : null
-            // The applied rows keep their identity when a rescan changed nothing, so the save skips.
-            if (scanned) {
-              void saveAiVaultSessionList(baseKey, selectedLimit, applied)
-            }
+        applyScan(toAppliedScan(published, scanned), (applied) => {
+          conditionalSnapshotRef.current = published.fingerprint
+            ? { scopeKey: scanKey, fingerprint: published.fingerprint, result: applied }
+            : null
+          // The applied rows keep their identity when a rescan changed nothing, so the save skips.
+          if (scanned) {
+            void saveAiVaultSessionList(baseKey, selectedLimit, applied)
           }
-        )
+        })
       const cachedResult =
         args.reuseLoadedDepth === true ? readCachedAiVaultSessionList(request) : null
       if (cachedResult) {
@@ -310,8 +309,8 @@ export function useAiVaultSessionRefresh(
     [associations, refresh]
   )
 
-  // Retry prior relay-readiness errors on host events; otherwise startup/reconnect failures can persist indefinitely.
-  useAiVaultSessionHostRefreshEvents(error, refresh)
+  // Retry relay-readiness errors and unreachable runtime hosts on host events; otherwise startup/reconnect failures persist.
+  useAiVaultSessionHostRefreshEvents(error, refresh, shown?.runtimeHostIssueContacts)
 
   useAiVaultNewSessionRescan(refresh)
 

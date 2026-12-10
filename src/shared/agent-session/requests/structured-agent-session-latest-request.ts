@@ -33,6 +33,7 @@ import { assistantProse } from './structured-agent-session-assistant-prose'
 import { tookOverPrompt } from '../../native-chat/took-over-notice'
 import { BOT_CREATED_STATUS_LABEL } from '../../bot-created-kickoff'
 import { isQuietBotResult, stripQuietBotMarker } from '../../bot-quiet-result'
+import { antigravityMailEchoDisplayText } from '../view/messages/antigravity-mail-echo-display-text'
 import { antigravityUserDisplayText } from '../view/messages/antigravity-orca-context-prefix'
 
 export type StructuredAgentSessionLatestRequest = {
@@ -314,10 +315,16 @@ export function latestStructuredAgentSessionReportedMessage(
  *  empty for any other row. */
 export function rootAssistantProse(item: AgentJournalRenderItem): string {
   const { body } = item
-  return isRootAgentJournalItem(item) &&
-    body.kind === 'message' &&
-    body.role === 'assistant' &&
-    codexBrowserCompletionTitle(item) === null
-    ? withoutNativeChatVisualDirectiveLines(assistantProse(body.blocks))
-    : ''
+  if (
+    !isRootAgentJournalItem(item) ||
+    body.kind !== 'message' ||
+    body.role !== 'assistant' ||
+    codexBrowserCompletionTitle(item) !== null
+  ) {
+    return ''
+  }
+  const mailEcho = antigravityMailEchoDisplayText(item)
+  return withoutNativeChatVisualDirectiveLines(
+    mailEcho !== undefined ? (mailEcho ?? '') : assistantProse(body.blocks)
+  )
 }
