@@ -74,10 +74,64 @@ export async function runScenarioTabLifecycle(app, { layoutOwner = 'main' } = {}
         .filter((w) => w && (!w.hostId || w.hostId === 'local') && (s0.tabsByWorktree?.[w.id]?.length ?? 0) > 0);
       const wt = localWts[0] ?? null;
       const wtId = wt?.id || s0.activeWorktreeId || Object.keys(s0.tabsByWorktree ?? {})[0];
-      const wtPath = wt?.path;
       if (!wtId) return { skipped: true, mode, reason: 'no active worktree' };
       store.getState().setActiveWorktree(wtId);
       const waitPaint = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const hasTab = (tabId) =>
+        Boolean(store.getState().tabsByWorktree?.[wtId]?.some((t) => t.id === tabId));
+      const waitForTabPresence = (tabId, present, timeoutMs = 5_000) => {
+        if (!tabId || hasTab(tabId) === present) return Promise.resolve(true);
+        return new Promise((resolve) => {
+          let done = false;
+          let unsub = null;
+          let timer = null;
+          const finish = (ok) => {
+            if (done) return;
+            done = true;
+            unsub?.();
+            clearTimeout(timer);
+            resolve(ok);
+          };
+          unsub = store.subscribe(() => {
+            if (hasTab(tabId) === present) finish(true);
+          });
+          timer = setTimeout(() => finish(hasTab(tabId) === present), timeoutMs);
+        });
+      };
+      const getTabRoot = (tabId) =>
+        document.querySelector('.terminal-pane-root[data-terminal-tab-id="' + CSS.escape(tabId) + '"]');
+      const waitForTabMounted = async (tabId, timeoutMs = 5_000) => {
+        const deadline = Date.now() + timeoutMs;
+        while (Date.now() < deadline) {
+          const root = getTabRoot(tabId);
+          if (root?.querySelector('.pane[data-leaf-id]')) {
+            return true;
+          }
+          await new Promise((r) => setTimeout(r, 25));
+        }
+        return Boolean(getTabRoot(tabId)?.querySelector('.pane[data-leaf-id]'));
+      };
+      const waitForLeafPresence = (tabId, leafId, present, timeoutMs = 5_000) => {
+        const selector = '.pane[data-leaf-id="' + CSS.escape(leafId) + '"]';
+        const check = () => Boolean(getTabRoot(tabId)?.querySelector(selector)) === present;
+        if (check()) return Promise.resolve(true);
+        return new Promise((resolve) => {
+          let done = false;
+          const finish = (ok) => {
+            if (done) return;
+            done = true;
+            obs.disconnect();
+            clearTimeout(timer);
+            resolve(ok);
+          };
+          const obs = new MutationObserver(() => {
+            if (check()) finish(true);
+          });
+          const root = getTabRoot(tabId) ?? document.body;
+          obs.observe(root, { childList: true, subtree: true });
+          const timer = setTimeout(() => finish(check()), timeoutMs);
+        });
+      };
       await waitPaint();
       await new Promise((r) => setTimeout(r, 150));
 
@@ -87,16 +141,25 @@ export async function runScenarioTabLifecycle(app, { layoutOwner = 'main' } = {}
       for (let round = 0; round < 3; round += 1) {
         let t0 = performance.now();
         const created = store.getState().createTab(wtId);
+        const createdId = typeof created === 'string' ? created : created?.id;
+        // Wait for async main-first createTab to commit to the store before waitPaint() so openMs measures real action-to-drawn.
+        if (createdId) {
+          await waitForTabPresence(createdId, true);
+        }
         await waitPaint();
         timings.openMs.push(Math.round((performance.now() - t0) * 10) / 10);
-        const createdId = typeof created === 'string' ? created : created?.id;
         await new Promise((r) => setTimeout(r, useMainLayout ? 150 : 250));
 
         const st = store.getState();
         const tabsNow = st.tabsByWorktree?.[wtId] ?? [];
-        const splitTab = tabsNow.find((t) => st.terminalLayoutsByTabId?.[t.id]?.activeLeafId) ?? tabsNow[0];
+        const activeTabId = st.activeTabIdByWorktree?.[wtId];
+        const splitTab =
+          tabsNow.find((t) => t.id === activeTabId && st.terminalLayoutsByTabId?.[t.id]?.activeLeafId) ??
+          tabsNow.find((t) => st.terminalLayoutsByTabId?.[t.id]?.activeLeafId) ??
+          tabsNow[0];
         const splitLeafId = splitTab ? st.terminalLayoutsByTabId?.[splitTab.id]?.activeLeafId : null;
         if (splitTab && splitLeafId) {
+          await waitForTabMounted(splitTab.id);
           t0 = performance.now();
           if (useMainLayout) {
             const splitRes = await window.api.runtime.call({
@@ -111,11 +174,13 @@ export async function runScenarioTabLifecycle(app, { layoutOwner = 'main' } = {}
                 }
               }
             }).catch((e) => ({ ok: false, error: String(e) }));
+            const newLeafId = splitRes?.result?.result?.leafId;
+            const mounted = newLeafId ? await waitForLeafPresence(splitTab.id, newLeafId, true) : false;
             await waitPaint();
             timings.splitMs.push(Math.round((performance.now() - t0) * 10) / 10);
-            splitResults.push(Boolean(splitRes?.ok && splitRes?.result?.ok !== false));
-            const newLeafId = splitRes?.result?.result?.leafId;
+            splitResults.push(Boolean(splitRes?.ok && splitRes?.result?.ok !== false && mounted));
             if (newLeafId) {
+              const unmountPromise = waitForLeafPresence(splitTab.id, newLeafId, false);
               await window.api.runtime.call({
                 method: 'layout.apply',
                 params: {
@@ -127,44 +192,40 @@ export async function runScenarioTabLifecycle(app, { layoutOwner = 'main' } = {}
                   }
                 }
               }).catch(() => {});
+              await unmountPromise;
+              await waitPaint();
             }
           } else {
-            const origLayout = structuredClone(store.getState().terminalLayoutsByTabId?.[splitTab.id]);
-            const splitLeaf = 'rig-tl-leaf-' + round;
-            const spawned = await window.api.pty.spawn({
-              cols: 120,
-              rows: 36,
-              cwd: wtPath,
-              worktreeId: wtId,
-              tabId: splitTab.id,
-              leafId: splitLeaf,
-              initiallyHidden: true
-            }).catch(() => null);
-            store.getState().setTabLayout(splitTab.id, {
-              ...origLayout,
-              root: {
-                type: 'split',
+            // Route switch-off splits through PaneManager so both paths mount and close a real split pane.
+            const splitLeaf = crypto.randomUUID();
+            const mountPromise = waitForLeafPresence(splitTab.id, splitLeaf, true);
+            window.dispatchEvent(new CustomEvent('orca-split-terminal-pane', {
+              detail: {
+                tabId: splitTab.id,
+                worktreeId: wtId,
+                sourceLeafId: splitLeafId,
                 direction: 'vertical',
-                ratio: 0.5,
-                first: { type: 'leaf', leafId: splitLeafId },
-                second: { type: 'leaf', leafId: splitLeaf }
-              },
-              activeLeafId: splitLeaf,
-              ptyIdsByLeafId: {
-                ...(origLayout?.ptyIdsByLeafId ?? {}),
-                ...(spawned?.id ? { [splitLeaf]: spawned.id } : {})
+                newLeafId: splitLeaf
               }
-            });
+            }));
+            const mounted = await mountPromise;
             await waitPaint();
             timings.splitMs.push(Math.round((performance.now() - t0) * 10) / 10);
-            splitResults.push(Boolean(spawned?.id));
+            splitResults.push(Boolean(mounted));
             // Wait past the 150ms session-write debounce so switch-off persistence lands inside the window.
             await new Promise((r) => setTimeout(r, 220));
-            if (spawned?.id) {
-              await window.api.pty.kill(spawned.id).catch(() => {});
+            if (mounted) {
+              const unmountPromise = waitForLeafPresence(splitTab.id, splitLeaf, false);
+              window.dispatchEvent(new CustomEvent('orca-close-terminal-pane', {
+                detail: {
+                  tabId: splitTab.id,
+                  leafId: splitLeaf,
+                  lastPaneCloseReason: 'user'
+                }
+              }));
+              await unmountPromise;
+              await waitPaint();
             }
-            store.getState().setTabLayout(splitTab.id, origLayout);
-            await waitPaint();
           }
           await new Promise((r) => setTimeout(r, useMainLayout ? 150 : 250));
         }

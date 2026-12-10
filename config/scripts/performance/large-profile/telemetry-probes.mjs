@@ -91,6 +91,7 @@ export async function installMainTelemetryProbe(mainClient) {
         state.stalls500 = 0;
         state.maxGapMs = 0;
         state.totalStalledMs = 0;
+        expected = performance.now() + TICK;
         state.delay.reset();
         state.cpuStart = process.cpuUsage();
         state.wallStart = performance.now();
@@ -126,6 +127,7 @@ export async function installMainTelemetryProbe(mainClient) {
           totalStalledMs: Math.round(state.totalStalledMs),
           loopDelayP50Ms: Math.round(state.delay.percentile(50) / 1e6),
           loopDelayP99Ms: Math.round(state.delay.percentile(99) / 1e6),
+          loopDelayMaxMs: Math.round(Math.max(0, state.delay.max || 0) / 1e6),
           heapUsedMb: Math.round(mem.heapUsed / 1048576),
           heapTotalMb: Math.round(mem.heapTotal / 1048576),
           externalMb: Math.round(mem.external / 1048576),
