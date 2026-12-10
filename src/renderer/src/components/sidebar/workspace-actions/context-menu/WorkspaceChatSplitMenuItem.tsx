@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, type ComponentType, type ReactNode } from 'react'
 import { Columns2 } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '@/store'
@@ -12,14 +12,19 @@ import { startWorkspaceChatSplit } from '@/components/native-chat/workspace-spli
 import { getActiveSidebarWorkspaceId } from '../../../../../../shared/workspace/identity/workspace-scope'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
+type MenuItem = ComponentType<{ disabled: boolean; onSelect: () => void; children: ReactNode }>
+
 export function WorkspaceChatSplitMenuItem({
   worktreeId,
   owner,
-  disabled
+  disabled,
+  Item = DropdownMenuItem
 }: {
   worktreeId: string
   owner: ExecutionHostId
   disabled: boolean
+  /** A bot's row is a context menu, not a dropdown. */
+  Item?: MenuItem
 }) {
   const t = useTranslate()
   const split = useWorkspaceChatSplitStore((state) => state.split)
@@ -40,14 +45,11 @@ export function WorkspaceChatSplitMenuItem({
     return null
   }
   return (
-    <DropdownMenuItem
-      disabled={disabled}
-      onSelect={() => startWorkspaceChatSplit(worktreeId, owner)}
-    >
+    <Item disabled={disabled} onSelect={() => startWorkspaceChatSplit(worktreeId, owner)}>
       <Columns2 className="size-3.5" />
       {entries
         ? t('workspaceChatSplit.add', 'Add chat to split view')
         : t('workspaceChatSplit.open', 'View chats side by side')}
-    </DropdownMenuItem>
+    </Item>
   )
 }
