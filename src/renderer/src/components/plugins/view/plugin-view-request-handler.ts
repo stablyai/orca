@@ -2,7 +2,6 @@ import { pluginPanelTabKey } from '../../../../../shared/plugins/frames/plugin-t
 import {
   PLUGIN_VIEW_NO_WORKSPACE_CODE,
   PLUGIN_VIEW_NOT_SHOWN_CODE,
-  type PluginViewCapture,
   type PluginViewReply,
   type PluginViewRequest
 } from '../../../../../shared/plugins/view/plugin-view-protocol'
@@ -22,14 +21,8 @@ import {
   useCustomEditorViewStore
 } from '@/store/plugins/file-editors/plugin-custom-editors'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
-import {
-  measurePluginPanelGuest,
-  measurePluginPanelSurface,
-  nextPaintedFrames,
-  waitForColorScheme,
-  waitForPluginPanelDraw
-} from './plugin-view-panel-settle'
-import { restoreActedPanel, settleAndActOnPanel } from './plugin-view-capture-acts'
+import { restoreActedPanel } from './plugin-view-capture-acts'
+import { capturePanel } from './plugin-view-panel-capture'
 import {
   PLUGIN_PANEL_SHOW_WAIT_MS,
   pluginPanelNotShownReason,
@@ -64,8 +57,15 @@ const NO_EDITOR_WORKSPACE_MESSAGE =
   'No workspace shows the file, and Orca could not open its folder as a folder workspace.'
 const PANEL_NOT_SHOWN_MESSAGE = 'This page does not show plugin panels.'
 
+type PendingOpenRollback = {
+  tab: AppState['rightSidebarTab']
+  open: boolean
+  expectedTab: AppState['rightSidebarTab']
+  expectedRouteRequestId: number | null
+}
+
 let openPanelGeneration = 0
-let pendingOpenRollback: { tab: AppState['rightSidebarTab']; open: boolean } | null = null
+let pendingOpenRollback: PendingOpenRollback | null = null
 
 /** `open` may leave Settings for the workspace behind it; a capture never changes the view. */
 function showWorkspace(requestId: string, leaveSettings: boolean): Failure | null {
@@ -129,12 +129,29 @@ async function openPanel(
     return fail(requestId, PLUGIN_VIEW_NO_WORKSPACE_CODE, NO_WORKSPACE_MESSAGE)
   }
   const generation = ++openPanelGeneration
-  pendingOpenRollback ??= { tab: before.rightSidebarTab, open: before.rightSidebarOpen }
+  const previousRollback = pendingOpenRollback
+  const inheritsPreviousRoute =
+    previousRollback !== null &&
+    before.rightSidebarTab === previousRollback.expectedTab &&
+    before.rightSidebarRouteRequestId === previousRollback.expectedRouteRequestId
+  const rollbackTab = inheritsPreviousRoute ? previousRollback.tab : before.rightSidebarTab
+  const rollbackOpen =
+    inheritsPreviousRoute && before.rightSidebarOpen
+      ? previousRollback.open
+      : before.rightSidebarOpen
+  pendingOpenRollback = {
+    tab: rollbackTab,
+    open: rollbackOpen,
+    expectedTab: before.rightSidebarTab,
+    expectedRouteRequestId: before.rightSidebarRouteRequestId
+  }
   let shown = false
   let writtenRouteRequestId: number | null = null
   try {
     before.setRightSidebarTab(tabKey)
     writtenRouteRequestId = useAppStore.getState().rightSidebarRouteRequestId
+    pendingOpenRollback.expectedTab = tabKey
+    pendingOpenRollback.expectedRouteRequestId = writtenRouteRequestId
     before.setRightSidebarOpen(true)
     shown = await waitForPluginPanelShown({
       store: useAppStore,
@@ -155,7 +172,10 @@ async function openPanel(
         current.rightSidebarTab === tabKey &&
         current.rightSidebarRouteRequestId === writtenRouteRequestId
       ) {
-        useAppStore.setState({ rightSidebarTab: rollback.tab, rightSidebarOpen: rollback.open })
+        useAppStore.setState({
+          rightSidebarTab: rollback.tab,
+          ...(current.rightSidebarOpen ? { rightSidebarOpen: rollback.open } : {})
+        })
       }
     }
   }
@@ -166,62 +186,6 @@ async function openPanel(
     return { requestId, ok: true }
   }
   return capturePanel(requestId, tabKey, capture)
-}
-
-async function capturePanel(
-  requestId: string,
-  tabKey: string,
-  capture: PluginViewCapture
-): Promise<PluginViewReply> {
-  const wantDark = capture.colorScheme === undefined ? null : capture.colorScheme === 'dark'
-  usePluginViewCaptureStore.getState().begin({
-    panelWidth: capture.width ?? null,
-    dark: wantDark,
-    ...(capture.captureId === undefined ? {} : { owner: capture.captureId })
-  })
-  const status = await waitForPluginPanelDraw(tabKey, capture.guestRevision, capture.timeoutMs)
-  if (status.value?.failure) {
-    return fail(requestId, 'panel_failed', `The plugin panel ${status.value.failure}.`)
-  }
-  await waitForColorScheme(wantDark)
-  const prepared = await settleAndActOnPanel(tabKey, status.value?.ui, capture.acts)
-  if (!prepared.ok) {
-    return fail(requestId, 'act_unsupported', 'Only a drawn components panel takes --act.')
-  }
-  let rect = measurePluginPanelSurface(tabKey)
-  // The panel sits inside the sidebar's border; one correction makes it exactly --width wide.
-  if (rect && capture.width !== undefined && Math.round(rect.width) !== capture.width) {
-    usePluginViewCaptureStore
-      .getState()
-      .setPanelWidth(capture.width + (capture.width - Math.round(rect.width)))
-    // A resize relayouts the panel; let it paint before main captures.
-    await nextPaintedFrames()
-    await nextPaintedFrames()
-    rect = measurePluginPanelSurface(tabKey)
-  }
-  if (!rect) {
-    return fail(requestId, 'panel_hidden', 'The plugin panel is not on screen.')
-  }
-  const dark = document.documentElement.classList.contains('dark')
-  const guestRect = status.value?.ui === 'html' ? measurePluginPanelGuest(tabKey) : null
-  return {
-    requestId,
-    ok: true,
-    panel: {
-      rect,
-      ui: status.value?.ui ?? 'components',
-      guestUrl: status.value?.guestUrl ?? null,
-      ...(guestRect ? { guestRect } : {}),
-      issue: status.value?.issue ?? null,
-      colorScheme: dark ? 'dark' : 'light',
-      themeApplied: wantDark !== null && dark === wantDark,
-      settled: status.settled,
-      ...(prepared.pendingRequests === undefined
-        ? {}
-        : { pendingRequests: prepared.pendingRequests }),
-      ...(prepared.actions ? { actions: prepared.actions } : {})
-    }
-  }
 }
 
 async function openEditor(

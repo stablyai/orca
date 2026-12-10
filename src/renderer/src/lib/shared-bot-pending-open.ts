@@ -121,13 +121,19 @@ export function readSharedBotPendingOpen(): SharedBotPendingOpen | null {
   return pending
 }
 
-function subscribe(listener: () => void): () => void {
+export function subscribeSharedBotPendingOpen(listener: () => void): () => void {
   listeners.add(listener)
-  return () => listeners.delete(listener)
+  return () => {
+    listeners.delete(listener)
+  }
 }
 
 export function useSharedBotPendingOpen(): SharedBotPendingOpen | null {
-  return useSyncExternalStore(subscribe, readSharedBotPendingOpen, readSharedBotPendingOpen)
+  return useSyncExternalStore(
+    subscribeSharedBotPendingOpen,
+    readSharedBotPendingOpen,
+    readSharedBotPendingOpen
+  )
 }
 
 /** The bot a remembered click waits on, as its row shows it. */

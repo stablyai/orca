@@ -671,4 +671,59 @@ describe('handlePluginViewRequest open-panel', () => {
     expect(activeStoreSubscriptions).toBe(0)
     expect(vi.getTimerCount()).toBe(0)
   })
+
+  it('replaces inherited rollback snapshot when the user switches tabs between overlapping openPanel calls', async () => {
+    useAppStore.setState({
+      activeView: 'terminal',
+      activeWorktreeId: 'folder:group-1',
+      rightSidebarOpen: false,
+      rightSidebarTab: 'explorer',
+      rightSidebarEffectiveTab: 'bot-activity'
+    })
+
+    const first = handlePluginViewRequest(openPanelRequest('req-overlap-1', PANEL_1))
+    await vi.advanceTimersByTimeAsync(50)
+
+    useAppStore.getState().setRightSidebarTab('source-control')
+    useAppStore.getState().setRightSidebarOpen(true)
+
+    const second = handlePluginViewRequest(openPanelRequest('req-overlap-2', PANEL_2))
+    await vi.advanceTimersByTimeAsync(PLUGIN_PANEL_SHOW_WAIT_MS)
+
+    const [firstReply, secondReply] = await Promise.all([first, second])
+    expect(firstReply).toMatchObject({ ok: false, code: PLUGIN_VIEW_NOT_SHOWN_CODE })
+    expect(secondReply).toMatchObject({ ok: false, code: PLUGIN_VIEW_NOT_SHOWN_CODE })
+    expect(useAppStore.getState().rightSidebarTab).toBe('source-control')
+    expect(useAppStore.getState().rightSidebarOpen).toBe(true)
+    expect(activeStoreSubscriptions).toBe(0)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('keeps the right sidebar closed when the user closes it during openPanel wait', async () => {
+    useAppStore.setState({
+      activeView: 'terminal',
+      activeWorktreeId: 'folder:group-1',
+      rightSidebarOpen: true,
+      rightSidebarTab: 'explorer',
+      rightSidebarEffectiveTab: 'bot-activity'
+    })
+
+    const pending = handlePluginViewRequest(openPanelRequest('req-close-during-wait', PANEL_1))
+    await vi.advanceTimersByTimeAsync(50)
+    expect(activeStoreSubscriptions).toBe(1)
+
+    useAppStore.getState().setRightSidebarOpen(false)
+    const reply = await pending
+
+    expect(reply).toEqual({
+      requestId: 'req-close-during-wait',
+      ok: false,
+      code: PLUGIN_VIEW_NOT_SHOWN_CODE,
+      message: 'This page does not show plugin panels.'
+    })
+    expect(useAppStore.getState().rightSidebarOpen).toBe(false)
+    expect(useAppStore.getState().rightSidebarTab).toBe('explorer')
+    expect(activeStoreSubscriptions).toBe(0)
+    expect(vi.getTimerCount()).toBe(0)
+  })
 })

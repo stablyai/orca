@@ -1,8 +1,48 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import type {
+  SharedBotHostsState,
+  SharedBotHostView
+} from '../../../../../shared/bots/shared-bot-hosts'
 import { pluginPanelTabKey } from '../../../../../shared/plugins/frames/plugin-tab-key'
-import { pluginPanelNotShownReason } from './plugin-view-shown'
+import { setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
+import { endSharedBotPendingOpen, rememberSharedBotOpen } from '@/lib/shared-bot-pending-open'
+import { sharedBotPlaceholder } from '@/lib/shared-bot-placeholder'
+import type { PendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation'
+import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { useAppStore } from '@/store/index'
+import {
+  PLUGIN_PANEL_SHOW_WAIT_MS,
+  pluginPanelNotShownReason,
+  waitForPluginPanelShown
+} from './plugin-view-shown'
 
 const P1 = pluginPanelTabKey('local.sample', 'panel-one')
+
+function makePendingCreation(creationId: string): PendingWorktreeCreation {
+  return {
+    creationId,
+    phase: 'creating',
+    status: 'creating',
+    startedAt: 1,
+    indeterminate: false,
+    loaderVisible: true,
+    request: {
+      repoId: 'repo-1',
+      name: 'wt-new',
+      setupDecision: 'inherit',
+      agent: null,
+      pendingFirstAgentMessageRename: false,
+      note: '',
+      startupPlan: null,
+      quickPrompt: '',
+      quickTelemetry: null
+    }
+  }
+}
 
 describe('pluginPanelNotShownReason', () => {
   // V-10
@@ -118,5 +158,156 @@ describe('pluginPanelNotShownReason', () => {
         P1
       )
     ).toBe('Orca is not showing a workspace')
+  })
+})
+
+describe('content-visibility blockers', () => {
+  const initialAppState = useAppStore.getInitialState()
+  let uninstallSharedHosts: (() => void) | null = null
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    useAppStore.setState(initialAppState, true)
+  })
+
+  afterEach(() => {
+    endSharedBotPendingOpen()
+    uninstallSharedHosts?.()
+    uninstallSharedHosts = null
+    setBotHostListing({
+      hosts: [{ hostId: LOCAL_EXECUTION_HOST_ID, state: 'live' }],
+      updateNeeded: []
+    })
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+    useAppStore.setState(initialAppState, true)
+  })
+
+  it('treats worktree creation surface as hiding plugin panels and waits until it clears or times out', async () => {
+    const creation = makePendingCreation('create-1')
+    useAppStore.setState({
+      activeView: 'terminal',
+      activeWorktreeId: 'wt-1',
+      rightSidebarOpen: true,
+      rightSidebarTab: P1,
+      rightSidebarEffectiveTab: P1,
+      activePendingCreationId: creation.creationId,
+      pendingWorktreeCreations: { [creation.creationId]: creation }
+    })
+
+    expect(pluginPanelNotShownReason(useAppStore.getState(), P1)).toBe(
+      'a workspace is still being created'
+    )
+
+    let settled = false
+    const clearsWait = waitForPluginPanelShown({
+      store: useAppStore,
+      tabKey: P1,
+      initialWorktreeId: 'wt-1',
+      isSuperseded: () => false
+    }).then((shown) => {
+      settled = true
+      return shown
+    })
+
+    await vi.advanceTimersByTimeAsync(PLUGIN_PANEL_SHOW_WAIT_MS - 1)
+    expect(settled).toBe(false)
+
+    useAppStore.setState({ activePendingCreationId: null })
+    expect(await clearsWait).toBe(true)
+
+    useAppStore.setState({ activePendingCreationId: creation.creationId })
+    const timeoutWait = waitForPluginPanelShown({
+      store: useAppStore,
+      tabKey: P1,
+      initialWorktreeId: 'wt-1',
+      isSuperseded: () => false
+    })
+
+    await vi.advanceTimersByTimeAsync(PLUGIN_PANEL_SHOW_WAIT_MS)
+    expect(await timeoutWait).toBe(false)
+  })
+
+  it('treats pending shared-bot open as hiding plugin panels and wakes when it clears or times out', async () => {
+    const hostId = toRuntimeExecutionHostId('shared-env')
+    const hostView: SharedBotHostView = {
+      environmentId: 'shared-env',
+      shareId: 'share-1',
+      botId: 'bot-1',
+      botName: 'Shared Agent',
+      ownerName: 'Owner',
+      link: 'unpaired',
+      accepting: true,
+      placedAt: 1,
+      agentCard: { mascot: 'H1' },
+      holds: false,
+      held: []
+    }
+    let publishHosts: (state: SharedBotHostsState) => void = () => {}
+    vi.stubGlobal('window', {
+      api: {
+        sharedBotHosts: {
+          list: async () => ({ hosts: [hostView], sharing: true, requests: [] }),
+          onChanged: (listener: typeof publishHosts) => {
+            publishHosts = listener
+            return () => {}
+          }
+        }
+      }
+    })
+    uninstallSharedHosts = installSharedBotHostCatalog()
+    publishHosts({ hosts: [hostView], sharing: true, requests: [] })
+    setBotHostListing({
+      hosts: [
+        { hostId: LOCAL_EXECUTION_HOST_ID, state: 'live' },
+        { hostId, state: 'connecting' }
+      ],
+      updateNeeded: []
+    })
+
+    const placeholder = sharedBotPlaceholder(hostView)
+    expect(placeholder).toBeDefined()
+    const pendingBot = stampBotHost(hostId, placeholder!)
+    expect(rememberSharedBotOpen(pendingBot, async () => true)).toBe(true)
+
+    useAppStore.setState({
+      activeView: 'terminal',
+      activeWorktreeId: 'wt-1',
+      rightSidebarOpen: true,
+      rightSidebarTab: P1,
+      rightSidebarEffectiveTab: P1
+    })
+
+    expect(pluginPanelNotShownReason(useAppStore.getState(), P1)).toBe(
+      'a shared agent is still connecting'
+    )
+
+    let settled = false
+    const clearsWait = waitForPluginPanelShown({
+      store: useAppStore,
+      tabKey: P1,
+      initialWorktreeId: 'wt-1',
+      isSuperseded: () => false
+    }).then((shown) => {
+      settled = true
+      return shown
+    })
+
+    await vi.advanceTimersByTimeAsync(PLUGIN_PANEL_SHOW_WAIT_MS - 1)
+    expect(settled).toBe(false)
+
+    endSharedBotPendingOpen()
+    expect(await clearsWait).toBe(true)
+
+    expect(rememberSharedBotOpen(pendingBot, async () => true)).toBe(true)
+    const timeoutWait = waitForPluginPanelShown({
+      store: useAppStore,
+      tabKey: P1,
+      initialWorktreeId: 'wt-1',
+      isSuperseded: () => false
+    })
+
+    await vi.advanceTimersByTimeAsync(PLUGIN_PANEL_SHOW_WAIT_MS)
+    expect(await timeoutWait).toBe(false)
   })
 })

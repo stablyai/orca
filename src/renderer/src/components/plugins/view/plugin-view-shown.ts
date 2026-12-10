@@ -1,14 +1,43 @@
 import { canShowRightSidebarForView } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
+import {
+  readSharedBotPendingOpen,
+  subscribeSharedBotPendingOpen
+} from '@/lib/shared-bot-pending-open'
+import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import type { AppState } from '@/store/types'
 
 export const PLUGIN_PANEL_SHOW_WAIT_MS = 1_000
 
+type PluginPanelVisibilityState = Pick<
+  AppState,
+  'activeView' | 'activeWorktreeId' | 'rightSidebarOpen' | 'rightSidebarTab'
+> &
+  Partial<
+    Pick<
+      AppState,
+      'rightSidebarEffectiveTab' | 'activePendingCreationId' | 'pendingWorktreeCreations'
+    >
+  >
+
+function isWorktreeCreationBlocking(
+  state: Pick<AppState, 'activeView'> &
+    Partial<Pick<AppState, 'activePendingCreationId' | 'pendingWorktreeCreations'>>
+): boolean {
+  const activePendingCreationId = state.activePendingCreationId ?? null
+  const pendingWorktreeCreations = state.pendingWorktreeCreations
+  if (!activePendingCreationId || !pendingWorktreeCreations) {
+    return false
+  }
+  return selectWorktreeCreationSurfaceShown({
+    activeView: state.activeView,
+    activePendingCreationId,
+    pendingWorktreeCreations
+  })
+}
+
 /** Why the panel is not on screen now, or null when it is the open right-sidebar tab. */
 export function pluginPanelNotShownReason(
-  state: Pick<
-    AppState,
-    'activeView' | 'activeWorktreeId' | 'rightSidebarOpen' | 'rightSidebarTab'
-  > & { rightSidebarEffectiveTab?: AppState['rightSidebarEffectiveTab'] },
+  state: PluginPanelVisibilityState,
   tabKey: string
 ): string | null {
   if (!canShowRightSidebarForView(state.activeView) || !state.activeWorktreeId) {
@@ -16,6 +45,12 @@ export function pluginPanelNotShownReason(
   }
   if (!state.rightSidebarOpen) {
     return 'the right sidebar is closed'
+  }
+  if (isWorktreeCreationBlocking(state)) {
+    return 'a workspace is still being created'
+  }
+  if (readSharedBotPendingOpen() !== null) {
+    return 'a shared agent is still connecting'
   }
   const shownTab = state.rightSidebarEffectiveTab ?? state.rightSidebarTab
   return shownTab === tabKey ? null : 'the right sidebar shows another tab'
@@ -39,6 +74,8 @@ export function waitForPluginPanelShown(options: {
     canShowRightSidebarForView(state.activeView) &&
     state.activeWorktreeId === initialWorktreeId &&
     state.rightSidebarOpen &&
+    !isWorktreeCreationBlocking(state) &&
+    readSharedBotPendingOpen() === null &&
     state.rightSidebarEffectiveTab === tabKey
 
   const isInterrupted = (state: AppState, sawEffectiveTab: boolean): boolean =>
@@ -51,7 +88,8 @@ export function waitForPluginPanelShown(options: {
   return new Promise((resolve) => {
     let done = false
     let timer: ReturnType<typeof setTimeout> | undefined
-    let unsubscribe = (): void => {}
+    let unsubscribeStore = (): void => {}
+    let unsubscribePendingBot = (): void => {}
     const onAbort = (): void => finish(false)
 
     const finish = (shown: boolean): void => {
@@ -61,7 +99,8 @@ export function waitForPluginPanelShown(options: {
       done = true
       try {
         clearTimeout(timer)
-        unsubscribe()
+        unsubscribeStore()
+        unsubscribePendingBot()
         signal?.removeEventListener('abort', onAbort)
       } finally {
         resolve(shown)
@@ -84,8 +123,7 @@ export function waitForPluginPanelShown(options: {
       return
     }
 
-    signal?.addEventListener('abort', onAbort, { once: true })
-    unsubscribe = store.subscribe((next) => {
+    const evaluate = (next: AppState): void => {
       if (next.rightSidebarEffectiveTab !== null) {
         sawEffectiveTab = true
       }
@@ -96,7 +134,11 @@ export function waitForPluginPanelShown(options: {
       if (isInterrupted(next, sawEffectiveTab)) {
         finish(false)
       }
-    })
+    }
+
+    signal?.addEventListener('abort', onAbort, { once: true })
+    unsubscribeStore = store.subscribe(evaluate)
+    unsubscribePendingBot = subscribeSharedBotPendingOpen(() => evaluate(store.getState()))
     timer = setTimeout(() => finish(false), PLUGIN_PANEL_SHOW_WAIT_MS)
   })
 }
