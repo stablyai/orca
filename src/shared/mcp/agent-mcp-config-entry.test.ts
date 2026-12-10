@@ -1,16 +1,45 @@
 import { describe, expect, it } from 'vitest'
-import { agentMcpConfigEntry } from './agent-mcp-config-entry'
+import { agentMcpConfigEntry, type AgentMcpConfigDialect } from './agent-mcp-config-entry'
 
 const url = 'https://mcp.example.com/v1'
 const docsEntry = { configName: 'docs', server: { name: 'docs', url }, disabled: false }
 
 describe('agentMcpConfigEntry', () => {
   it.each(
-    (['mcp-json', 'pi-json', 'gemini'] as const).flatMap((dialect) =>
+    (['mcp-json', 'pasted-json', 'pi-json', 'gemini'] as const).flatMap((dialect) =>
       ['http', 'streamable-http'].map((type) => [dialect, type] as const)
     )
   )('reads %s httpUrl entries typed %s as streamable HTTP', (dialect, type) => {
     expect(agentMcpConfigEntry('docs', { type, httpUrl: url }, dialect)).toEqual(docsEntry)
+  })
+
+  it.each(['streamableHttp', 'streamable_http'].flatMap((type) => [{ type }, { transport: type }]))(
+    'reads pasted entries declared %j as streamable HTTP, but no agent file',
+    (declared) => {
+      expect(agentMcpConfigEntry('docs', { ...declared, url }, 'pasted-json')).toEqual(docsEntry)
+      // Grok reads `type` but not `transport`.
+      const agentDialects: readonly AgentMcpConfigDialect[] =
+        'type' in declared
+          ? ['mcp-json', 'pi-json', 'gemini', 'grok-toml']
+          : ['mcp-json', 'pi-json', 'gemini']
+      for (const dialect of agentDialects) {
+        expect(agentMcpConfigEntry('docs', { ...declared, url }, dialect)).toBeNull()
+      }
+    }
+  )
+
+  it('drops per-tool approvals only from pasted entries', () => {
+    for (const key of ['autoApprove', 'alwaysAllow']) {
+      const entry = { type: 'http', url, [key]: ['search'] }
+      expect(agentMcpConfigEntry('docs', entry, 'pasted-json')).toEqual(docsEntry)
+      expect(agentMcpConfigEntry('docs', entry, 'mcp-json')).toBeNull()
+    }
+  })
+
+  it('leaves untyped url entries with per-tool approvals out, since Cline and Roo read them as SSE', () => {
+    for (const key of ['autoApprove', 'alwaysAllow']) {
+      expect(agentMcpConfigEntry('docs', { url, [key]: [] }, 'pasted-json')).toBeNull()
+    }
   })
 
   it.each(['mcp-json', 'pi-json'] as const)(

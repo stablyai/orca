@@ -99,7 +99,7 @@ export function bindProviderListeners(session: PtyIpcSession): void {
         return
       }
       // Its distro's hook relay may idle out once no bridge terminal remains.
-      wslBridgePtyPresence.noteExited(payload.id)
+      const wasWslBridgePty = wslBridgePtyPresence.noteExited(payload.id)
       const syntheticExit = session.consumeSyntheticKillExit(payload.id, payload.incarnationId)
       // Daemon restart replaces processes while their panes survive.
       const settleRestartStop = payload.replacedByRestart
@@ -132,11 +132,12 @@ export function bindProviderListeners(session: PtyIpcSession): void {
         if (syntheticExit) {
           return
         }
-        // Exit cause belongs to runtime records; preserve the renderer event contract.
+        // Exit cause belongs to runtime records; forward non-WSL host loss so mounted panes arm reveal recovery without auto-booting stopped WSL distros.
         session.sendPtyExitToRenderer({
           id: payload.id,
           code: payload.code,
-          ...(payload.incarnationId ? { incarnationId: payload.incarnationId } : {})
+          ...(payload.incarnationId ? { incarnationId: payload.incarnationId } : {}),
+          ...(payload.hostLost && !wasWslBridgePty ? { hostLost: true } : {})
         })
       } finally {
         settleRestartStop?.(true)

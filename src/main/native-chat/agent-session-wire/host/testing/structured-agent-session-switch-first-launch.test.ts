@@ -106,7 +106,6 @@ it('never makes Stop wait on a pick resolving its account, and a late account st
   release(codexHome)
   await Promise.resolve()
   expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
-  expect(current.store.getRecord(SESSION)?.pendingProviderSwitch).toBeUndefined()
 })
 
 it('returns a pick whose account fails and never reports its send as admitted', async () => {

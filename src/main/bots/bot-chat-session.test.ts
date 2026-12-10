@@ -92,7 +92,7 @@ describe('a Home Chat for each person', () => {
       await current.store.setUserConversationName(sessionId, name, write)
       return null
     }
-    const attach = async (sessionId: string) => {
+    const attach = async (sessionId: string, provider: 'codex' | 'claude' = 'codex') => {
       const attached = await current.host.attach(
         QUEUED_RIG_CALLER,
         hostTestAttachParams(null, {
@@ -108,6 +108,17 @@ describe('a Home Chat for each person', () => {
         })
       )
       expect(attached).toMatchObject({ ok: true })
+      if (provider !== 'codex') {
+        await current.host.close(sessionId, 'evict')
+        await current.store.updateRecord(sessionId, {
+          kind: 'commit-provider-switch',
+          commit: {
+            provider,
+            accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/tmp/claude' },
+            now: 1
+          }
+        })
+      }
     }
     await attach(ALICE_HOME)
     if (aliceHomeName) {
@@ -116,10 +127,7 @@ describe('a Home Chat for each person', () => {
     const shareNames = new BotShareNameChanges()
     const retitled = vi.fn()
     shareNames.listen((change) =>
-      retitleTeammateHomes(
-        { botShareDevices: null, refreshStructuredConversationTabTitle: retitled },
-        change
-      )
+      retitleTeammateHomes({ refreshStructuredConversationTabTitle: retitled }, change)
     )
     // Every bot write, as BotController.update and setHome save it.
     const save = (next: Bot) => {
@@ -130,31 +138,58 @@ describe('a Home Chat for each person', () => {
     }
     const created: { sessionId: string; of: BotHomeOf }[] = []
     const showTab = vi.fn(async () => {})
+    // The chat whose tab is the bot's home's active one; closing it makes another tab active.
+    let activeTab: string | null = null
+    const activateTab = vi.fn(async (_bot: Bot, sessionId: string) => {
+      activeTab = sessionId
+    })
+    let createFails = false
     const chats = botChatSessions({
       bots: {
         list: () => [bot],
-        setHome: async (_id, of, sessionId) => {
-          save({ ...bot, ...withBotHome(bot, of, sessionId) })
+        setHome: async (_id, of, sessionId, agent) => {
+          save({
+            ...bot,
+            ...(of === 'owner' && agent ? { agent } : {}),
+            ...withBotHome(bot, of, sessionId)
+          })
           return bot
         }
       },
       host: async () => host,
       createChat: async (_bot, sessionId, of) => {
+        if (createFails) {
+          throw new Error('agent_unavailable')
+        }
         created.push({ sessionId, of })
         await attach(sessionId)
       },
       showTab,
+      isTabActive: (_bot, sessionId) => activeTab === sessionId,
+      activateTab,
       closeChat: async (sessionId) => {
         await current.host.close(sessionId, 'user-close')
+        if (activeTab === sessionId) {
+          activeTab = 'side-chat'
+        }
         return { stopped: true }
       },
       dropUnreadMail: async () => {}
     })
     return {
       chats,
+      attach,
       host,
       created,
       showTab,
+      activateTab,
+      makeActive: (sessionId: string) => {
+        activeTab = sessionId
+      },
+      activeTab: () => activeTab,
+      failCreates: () => {
+        createFails = true
+      },
       retitled,
       bot: () => bot,
       // The bots becoming readable, through the save that signals their share rows' titles.
@@ -472,12 +507,63 @@ describe('a Home Chat for each person', () => {
     isTheirHomeTab(await chats.reset('bot-1', ALICE))
   })
 
+  it('makes the new Home active only where the old Home was the active tab', async () => {
+    const { chats, activateTab, makeActive, activeTab } = await setup()
+    makeActive(HOST_TEST_SESSION)
+    const next = await chats.reset('bot-1', 'owner')
+    expect(activateTab).toHaveBeenCalledTimes(1)
+    expect(activeTab()).toBe(next)
+
+    makeActive('side-chat')
+    await chats.reset('bot-1', 'owner')
+    expect(activateTab).toHaveBeenCalledTimes(1)
+    expect(activeTab()).toBe('side-chat')
+  })
+
+  it('makes the old Home active again when its replacement cannot be made', async () => {
+    const { chats, makeActive, activeTab, failCreates } = await setup()
+    makeActive(HOST_TEST_SESSION)
+    failCreates()
+    await expect(chats.reset('bot-1', 'owner')).rejects.toThrow('agent_unavailable')
+    expect(activeTab()).toBe(HOST_TEST_SESSION)
+  })
+
+  it('still resets when the new Home cannot be made active', async () => {
+    const { chats, activateTab, makeActive, bot } = await setup()
+    makeActive(HOST_TEST_SESSION)
+    activateTab.mockRejectedValueOnce(new Error('window_gone'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const next = await chats.reset('bot-1', 'owner')
+    expect(warn).toHaveBeenCalledTimes(1)
+    warn.mockRestore()
+    expect(bot().chatSessionId).toBe(next)
+  })
+
   it('makes no chat for a removed teammate', async () => {
     const { chats, created, remove } = await setup()
     remove(ALICE.accountId)
     await expect(chats.reset('bot-1', ALICE)).rejects.toThrow('bot_not_shared')
     await expect(chats.ensure('bot-1', ALICE)).rejects.toThrow('bot_not_shared')
     expect(created).toEqual([])
+  })
+
+  it('adopts a continuation chat on another bot agent as the new owner Home', async () => {
+    const { chats, attach, host, bot } = await setup()
+    const continued = '00000000-0000-4000-8000-00000000c001'
+    await attach(continued, 'claude')
+    await host.setSessionTabVisibility(continued, true)
+
+    // Refuses adopting a teammate's Home or a mismatched replaced session id.
+    expect(await chats.adoptContinuedHome('bot-1', 'owner', HOST_TEST_SESSION, ALICE_HOME)).toBe(
+      false
+    )
+    expect(await chats.adoptContinuedHome('bot-1', 'owner', 'other-session', continued)).toBe(false)
+    expect(await chats.adoptContinuedHome('bot-1', 'owner', HOST_TEST_SESSION, continued)).toBe(
+      true
+    )
+    expect(bot().chatSessionId).toBe(continued)
+    expect(bot().agent).toBe('claude')
+    expect(await chats.ensure('bot-1', 'owner')).toBe(continued)
   })
 })
 
