@@ -3,20 +3,31 @@ import {
   AI_VAULT_SCOPE_PATHS_MAX_COUNT,
   type AiVaultSession
 } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { classifySession, type SweptSession } from './swept-transcript-eligibility'
+import type { SweptSession } from './swept-transcript-eligibility'
 import { deleteHostAiVaultSessionsPermanently } from '../../../ai-vault/deletion/host-session-delete'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { readListedFolders, readWorkspaceParents } from './deleted-workspace-folders'
 import {
   sweepGoneWorkspaceFolderGroups,
-  type ChatHistorySweepResult,
-  type GoneFolderGroupKeptCounts
+  type ChatHistorySweepResult
 } from './gone-workspace-folder-groups'
 import {
   forgetHostNativeChats,
   listHostNativeChats,
-  nativeChatWorkspaceFolder
+  sweepNativeChatsWithTelemetry
 } from './deleted-workspace-native-chats'
+import type { ChatHistoryCleanupTelemetry } from '../../../telemetry/deleted-chats-telemetry'
+import {
+  agentTotalsFor,
+  buildCleanupTelemetry,
+  buildSplitTranscriptResult,
+  countOtherAgentsInGoneFolders,
+  emptyAgentTotals,
+  emptyCleanupTelemetry,
+  emptyGroupKeptCounts,
+  partitionSessionsForSweep,
+  recordTranscriptRemovalTotals
+} from './chat-history-cleanup-telemetry-builder'
 import { isChatStillIdleInGoneFolder } from './transcript-last-cwd'
 import { checkCodexRolloutStillIdleInGoneFolder } from './codex-rollout-last-cwd'
 import {
@@ -44,6 +55,7 @@ export type ChatHistorySweepParts = {
   transcripts: ChatHistorySweepResult
   orcaChats: ChatHistorySweepResult
   resumeAfter?: string
+  telemetry?: ChatHistoryCleanupTelemetry
 }
 export type ChatHistorySweepOptions = Pick<ChatHistorySweepDeps, 'resumeAfter' | 'budgetEndsAt'>
 export type ChatHistoryTarget = Pick<AiVaultSession, 'agent' | 'filePath'>
@@ -100,70 +112,63 @@ export async function sweepDeletedWorkspaceChatHistory(
   const listed = await readListedFolders(deps.store, deps.signal, deps.botsRoot)
   if (!listed.complete) {
     console.info('[workspace-cleanup] Chat history sweep skipped: listed folders incomplete')
+    const telemetry = emptyCleanupTelemetry('skipped_catalog_incomplete')
     return deps.resumeAfter
-      ? { transcripts: result, orcaChats: result, resumeAfter: deps.resumeAfter }
-      : { transcripts: result, orcaChats: result }
+      ? { transcripts: result, orcaChats: result, resumeAfter: deps.resumeAfter, telemetry }
+      : { transcripts: result, orcaChats: result, telemetry }
   }
   const parents = await readWorkspaceParents(deps.store, listed, deps.signal, deps.botsRoot)
   if (parents.ids.size === 0) {
     if (deps.isEnabled()) {
       console.info('[workspace-cleanup] Chat history sweep skipped: no workspace parent folders')
     }
-    return { transcripts: result, orcaChats: result }
+    return {
+      transcripts: result,
+      orcaChats: result,
+      telemetry: emptyCleanupTelemetry('skipped_no_nested_parents')
+    }
   }
   const foldersMs = performance.now() - foldersStarted
   // Run Orca chats first so a long transcript pass cannot starve them.
-  const { listNativeChats, forgetNativeChats, isOrcaChatsEnabled } = deps
-  const nativeChats =
-    listNativeChats && forgetNativeChats && isOrcaChatsEnabled?.()
-      ? await sweepGoneWorkspaceFolderGroups(
-          {
-            store: deps.store,
-            signal: deps.signal,
-            listed,
-            parentIds: parents.ids,
-            botsRoot: deps.botsRoot,
-            isEnabled: isOrcaChatsEnabled
-          },
-          listNativeChats().flatMap((record) => {
-            const path = nativeChatWorkspaceFolder(record, deps.now, parents.botsRootPaths)
-            return path ? [{ path, chat: record }] : []
-          }),
-          (_key, chats, stillGone) => forgetNativeChats(chats, stillGone)
-        )
-      : result
-  const groupKept: GoneFolderGroupKeptCounts = {
-    stillExists: 0,
-    notInParent: 0,
-    listedClaim: 0,
-    stillAllowedFalse: 0
+  const nativePass = await sweepNativeChatsWithTelemetry({
+    ...deps,
+    listed,
+    parentIds: parents.ids,
+    botsRootPaths: parents.botsRootPaths
+  })
+  let outOfScope = nativePass.outOfScope
+  const agents = {
+    orcaChats: nativePass.totals,
+    claude: emptyAgentTotals(),
+    codex: emptyAgentTotals(),
+    otherAgents: emptyAgentTotals()
   }
+  const groupKept = emptyGroupKeptCounts()
   const kept = { idleGrace: 0, resumedElsewhere: 0, unreadable: 0 }
-  const scope = { ...deps, listed, parentIds: parents.ids, kept: groupKept }
+  const scope = {
+    ...deps,
+    listed,
+    parentIds: parents.ids,
+    kept: groupKept,
+    onKept: (target: ChatHistoryTarget) => {
+      const totals = agentTotalsFor(agents, target.agent)
+      if (totals) {
+        totals.kept += 1
+      }
+    }
+  }
   const listStarted = performance.now()
   const sessions = deps.isEnabled() ? await listInScope(deps, parents.scopePaths) : []
   const listMs = Math.round(foldersMs + (performance.now() - listStarted))
   const transcriptsStarted = performance.now()
-  const candidates: { path: string; chat: ChatHistoryTarget }[] = []
-  for (const session of sessions) {
-    if (!session.cwd) {
-      continue
-    }
-    const status = classifySession(session, deps.now)
-    if (status === 'sweepable') {
-      candidates.push({
-        path: session.cwd,
-        chat: { agent: session.agent, filePath: session.filePath }
-      })
-    } else if (status === 'idleGrace') {
-      kept.idleGrace += 1
-    }
-  }
+  const partitioned = partitionSessionsForSweep(sessions, deps.now, agents)
+  kept.idleGrace += partitioned.idleGrace
+  outOfScope += partitioned.outOfScope
   const transcripts = await sweepGoneWorkspaceFolderGroups(
     scope,
-    candidates,
-    (key, targets, stillGone) =>
-      deps.deleteSessions(
+    partitioned.candidates,
+    async (key, targets, stillGone) => {
+      const { byAgent, ...removed } = await deps.deleteSessions(
         targets,
         async (target) => {
           if (target.agent === 'codex') {
@@ -182,13 +187,30 @@ export async function sweepDeletedWorkspaceChatHistory(
             }
             return true
           }
-          return (
-            (await isChatStillIdleInGoneFolder(target.filePath, key, Date.now())) && stillGone()
-          )
+          if (!(await isChatStillIdleInGoneFolder(target.filePath, key, Date.now()))) {
+            kept.resumedElsewhere += 1
+            return false
+          }
+          if (!(await stillGone())) {
+            groupKept.stillAllowedFalse += 1
+            return false
+          }
+          return true
         },
         stillGone
-      ),
+      )
+      recordTranscriptRemovalTotals(agents, targets, { ...removed, byAgent })
+      return removed
+    },
     deps.prepareTargets ? (groups) => deps.prepareTargets?.(groups.flat()) : undefined
+  )
+  agents.otherAgents.kept += await countOtherAgentsInGoneFolders(
+    partitioned.otherAgentCwds,
+    parents.ids,
+    listed,
+    deps.store.getSettings(),
+    Boolean(transcripts.resumeAfter),
+    deps.signal
   )
   const transcriptsMs = Math.round(performance.now() - transcriptsStarted)
   if (deps.isEnabled()) {
@@ -203,9 +225,20 @@ export async function sweepDeletedWorkspaceChatHistory(
     })
     ;(deps.onSummary ?? logChatHistorySweepSummary)(summary)
   }
+  const telemetry = buildCleanupTelemetry({
+    outcome: transcripts.resumeAfter ? 'budget_resumed' : 'completed',
+    nestedParents: parents.ids.size,
+    outOfScope,
+    agents,
+    groupKept,
+    nativeGroupKept: nativePass.groupKept,
+    kept,
+    nativeKept: nativePass.nativeKept,
+    codexKept: deps.codexKept
+  })
   return transcripts.resumeAfter
-    ? { transcripts, orcaChats: nativeChats, resumeAfter: transcripts.resumeAfter }
-    : { transcripts, orcaChats: nativeChats }
+    ? { transcripts, orcaChats: nativePass.result, resumeAfter: transcripts.resumeAfter, telemetry }
+    : { transcripts, orcaChats: nativePass.result, telemetry }
 }
 
 /** The explicit backfill / sweep against this host's real session history. */
@@ -250,14 +283,7 @@ export function deleteChatHistoryOfDeletedWorkspaces(
               { referenceScope: 'backfill', writerLocks, reconciler, kept: codexKept, signal }
             )
           : empty
-      return {
-        deleted: swept.deleted + rollouts.deleted,
-        failed: swept.failed + rollouts.failed,
-        freedBytes: swept.freedBytes + rollouts.freedBytes,
-        ...(rollouts.codexReconciliation
-          ? { codexReconciliation: rollouts.codexReconciliation }
-          : {})
-      }
+      return buildSplitTranscriptResult(others.length, swept, codex.length, rollouts)
     },
     listNativeChats: onlyOrcaChats
       ? () => listHostNativeChats().filter((chat) => onlyOrcaChats.has(chat.sessionId))
