@@ -190,3 +190,21 @@ it('launches an AI Vault Hermes row from a WSL store as before', () => {
   })
   expect(startup.launchConfig).toBeDefined()
 })
+
+describe('by-id agents recorded only by transcript', () => {
+  it.each(['qwen-code', 'qoder'] as const)('refuses a WSL %s chat on Windows', (agent) => {
+    expect(
+      buildAgentResumeStartupPlan({
+        agent,
+        providerSession: {
+          key: 'session_id',
+          id: 's-1',
+          transcriptPath: '/home/me/.qwen/projects/-mnt-c-repo/chats/s-1.jsonl'
+        },
+        cmdOverrides: {},
+        platform: 'win32',
+        shell: 'powershell'
+      })
+    ).toBeNull()
+  })
+})

@@ -23,7 +23,8 @@ import { dropRecordedAgentPermissionArgs } from '../permissions/tui-agent-permis
 import { claudeResumeFolderPrefix, type ClaudeResumeFolder } from './claude-resume-folder'
 import { agentSessionRecordedOnAnotherOs } from './agent-resume-recorded-os'
 
-const HOME_TRANSCRIPT_AGENTS: ReadonlySet<TuiAgent> = new Set(['claude', 'codex'])
+// These open their session by path (Hermes by store), which reads across the WSL boundary.
+const OPENS_SESSION_BY_PATH: ReadonlySet<TuiAgent> = new Set(['pi', 'prime-agent', 'omp', 'hermes'])
 
 export function buildAgentResumeStartupPlan(args: {
   agent: ResumableTuiAgent
@@ -57,11 +58,11 @@ export function buildAgentResumeStartupPlan(args: {
   if (!resumeArgv) {
     return null
   }
-  // Why: WSL and Windows chats can't resume on each other. Only Claude and Codex keep their transcript in the agent home.
+  // Why: WSL and Windows chats can't resume on each other by id.
   const { cwd, transcriptPath } = args.providerSession
   if (
     agentSessionRecordedOnAnotherOs(
-      { cwd, transcriptPath: HOME_TRANSCRIPT_AGENTS.has(args.agent) ? transcriptPath : undefined },
+      { cwd, transcriptPath: OPENS_SESSION_BY_PATH.has(args.agent) ? undefined : transcriptPath },
       args.agentHostPlatform === undefined ? args.platform : args.agentHostPlatform
     )
   ) {
