@@ -43,6 +43,7 @@ async function detects(
   host.managedFile = join(home, 'managed-settings.json')
   host.shellEnv = env.shell ?? {}
   vi.stubEnv('HOME', home)
+  vi.stubEnv('USERPROFILE', home)
   vi.stubEnv('CLAUDE_CONFIG_DIR', '')
   for (const name of CLAUDE_NON_SUBSCRIPTION_ENV) {
     vi.stubEnv(name, env.process?.[name] ?? '')
@@ -52,15 +53,25 @@ async function detects(
 
 it('detects API-key or endpoint billing only from a positive setup signal', async () => {
   expect(await detects({})).toBe(false)
-  // Blank or non-string values and unrelated settings are not a billing setup.
+  // Blank, off or non-string values, a declined env key and unrelated settings are not a billing setup.
   expect(
     await detects(
       {
-        settings: { env: { ANTHROPIC_API_KEY: '' }, model: 'opus' },
+        settings: { env: { ANTHROPIC_API_KEY: '', CLAUDE_CODE_USE_BEDROCK: '0' }, model: 'opus' },
         managed: { env: { ANTHROPIC_BASE_URL: 1 } },
-        globalConfig: { primaryApiKey: '', oauthAccount: { emailAddress: 'a@example.com' } }
+        globalConfig: {
+          primaryApiKey: '',
+          oauthAccount: { emailAddress: 'a@example.com' },
+          customApiKeyResponses: { rejected: ['declined-key-ends-0123456789'.slice(-20)] }
+        }
       },
-      { shell: { ANTHROPIC_API_KEY: '  ', HTTPS_PROXY: 'http://proxy.example' } }
+      {
+        shell: { HTTPS_PROXY: 'http://proxy.example' },
+        process: {
+          ANTHROPIC_API_KEY: 'sk-declined-key-ends-0123456789',
+          CLAUDE_CODE_USE_VERTEX: 'false'
+        }
+      }
     )
   ).toBe(false)
 

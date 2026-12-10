@@ -20,13 +20,30 @@ export async function claudeUsesNonSubscriptionAuth(configDir?: string): Promise
     readClaudeGlobalConfig(userDir ? { CLAUDE_CONFIG_DIR: userDir } : {})
   ])
   const envSources: Record<string, unknown>[] = [process.env, shellEnv, user.env, managed.env]
+  const rejectedKeys = readRejectedApiKeySuffixes(globalConfig)
+  const inUse = (name: string, value: unknown): boolean =>
+    isSet(value) &&
+    // Claude asks before using an env API key and keeps the last 20 characters of a declined one.
+    !(name === 'ANTHROPIC_API_KEY' && rejectedKeys.has(String(value).trim().slice(-20)))
   return (
-    CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => envSources.some((env) => isSet(env[name]))) ||
+    CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => envSources.some((env) => inUse(name, env[name]))) ||
     [user, managed, globalConfig ?? {}].some((settings) => isSet(settings.apiKeyHelper)) ||
     isSet(globalConfig?.primaryApiKey)
   )
 }
 
+// Claude reads its CLAUDE_CODE_USE_* switches as off for these values.
+const OFF_VALUES = new Set(['', '0', 'false', 'no', 'off'])
+
 function isSet(value: unknown): boolean {
-  return typeof value === 'string' && value.trim() !== ''
+  return typeof value === 'string' && !OFF_VALUES.has(value.trim().toLowerCase())
+}
+
+function readRejectedApiKeySuffixes(globalConfig: Record<string, unknown> | null): Set<string> {
+  const responses = globalConfig?.customApiKeyResponses
+  const rejected =
+    responses && typeof responses === 'object' && 'rejected' in responses
+      ? responses.rejected
+      : undefined
+  return new Set(Array.isArray(rejected) ? rejected.filter((key) => typeof key === 'string') : [])
 }
