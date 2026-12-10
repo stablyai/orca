@@ -117,8 +117,9 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
   'orchestration-reader-entry': 1024 * 1024,
   'worktree-catalog-worker-entry': 1024 * 1024,
   // Carries the shared packed-worker-zodfree bucket, which grew ~15 KB with the GitHub cache writer
-  // (#60825: 2.86 s of sync SQLite off main); splitting that bucket per consumer is the real lever.
-  'profile-state-writer-worker-entry': 1040 * 1024,
+  // (#60825: 2.86 s of sync SQLite off main), then past 1040 KB with multi-window ownership code;
+  // splitting that bucket per consumer is the real lever.
+  'profile-state-writer-worker-entry': 1048 * 1024,
   'codex-project-trust-worker-entry': 1024 * 1024,
   'codex-history-disk-usage-worker-entry': 1024 * 1024,
   'codex-rollout-history-references-worker-entry': 1024 * 1024,
