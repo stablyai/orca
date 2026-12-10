@@ -388,13 +388,50 @@ describe('an agent ending during host or OS shutdown', () => {
     const queryEndedAt = 1_700_000_000_000
     vi.setSystemTime(queryEndedAt)
     server.noteSystemSessionQueryEnding()
-    vi.setSystemTime(queryEndedAt + 60_000)
+    vi.setSystemTime(queryEndedAt + 15_000)
     probe.mockResolvedValue('exited')
     runtime.onPtyData('pty-1', '\x1b]133;D;0\x07', 1)
     await settle()
     expect(retireSavedRecord).toHaveBeenCalledWith(PANE, expect.any(Number))
     expect(server.paneAgentIdentity(PANE)?.ended).toBe(true)
     expect(refusesPaneResume(server.paneAgentIdentity(PANE))).toBe(true)
+  })
+
+  it('retires the resume on an explicit quit hook even during query-session-end', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(1_700_000_000_000)
+    server.noteSystemSessionQueryEnding()
+    await post({ hook_event_name: 'SessionEnd', reason: 'prompt_input_exit' })
+    await settle()
+    expect(retireSavedRecord).toHaveBeenCalledWith(PANE, expect.any(Number))
+    expect(server.paneAgentIdentity(PANE)?.ended).toBe(true)
+    expect(server.paneAgentIdentity(PANE)?.resumeKept).toBeUndefined()
+    expect(refusesPaneResume(server.paneAgentIdentity(PANE))).toBe(true)
+  })
+
+  it('retires the resume on a 130 mark after user terminal input cancels query-session-end', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(1_700_000_000_000)
+    server.noteSystemSessionQueryEnding()
+    server.observeClaudeTerminalEvidence(PANE, { kind: 'input', data: '\x03', fromUser: true })
+    probe.mockResolvedValue('exited')
+    runtime.onPtyData('pty-1', '\x1b]133;D;130\x07', 1)
+    await settle()
+    expect(retireSavedRecord).toHaveBeenCalledWith(PANE, expect.any(Number))
+    expect(server.paneAgentIdentity(PANE)?.ended).toBe(true)
+    expect(server.paneAgentIdentity(PANE)?.resumeKept).toBeUndefined()
+    expect(refusesPaneResume(server.paneAgentIdentity(PANE))).toBe(true)
+  })
+
+  it('keeps the resume on a 0 mark when only non-user terminal input arrives during query-session-end', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(1_700_000_000_000)
+    server.noteSystemSessionQueryEnding()
+    server.observeClaudeTerminalEvidence(PANE, { kind: 'input', data: 'mail\r' })
+    probe.mockResolvedValue('exited')
+    runtime.onPtyData('pty-1', '\x1b]133;D;0\x07', 1)
+    await settle()
+    expectKept()
   })
 
   it('stays retired when a duplicate exit arrives during shutdown for an agent the user already quit', () => {
