@@ -21,8 +21,31 @@ import {
 } from '../attachments/intake/native-chat-attachment-notices'
 
 import { ownerAcceptsClipboardImage } from './native-chat-clipboard-image-save'
+import { nativeChatDraftScopeSupportsStagedRemoteUploads } from '../drafts/native-chat-draft-scope'
+import { currentDraftScope } from '../drafts/native-chat-launch-draft-source'
+import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { AGENT_SESSION_ATTACHMENTS_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import type { NativeChatAttachmentOwner } from '../attachments/uploads/native-chat-attachment-owner'
 
 import type { UseNativeChatComposerPasteArgs } from './native-chat-composer-paste-options'
+
+function runtimeHostKnownToLackAttachments(owner: NativeChatAttachmentOwner): boolean {
+  if (owner.kind !== 'runtime-session') {
+    return false
+  }
+  const snapshot = readRuntimeHostStatusEntry(owner.environmentId)?.snapshot
+  if (
+    !snapshot ||
+    snapshot.retired ||
+    snapshot.verification !== 'verified' ||
+    snapshot.transport !== 'ready' ||
+    snapshot.pairingRevision !== owner.pairingRevision ||
+    !snapshot.status
+  ) {
+    return false
+  }
+  return !snapshot.status.capabilities?.includes(AGENT_SESSION_ATTACHMENTS_RUNTIME_CAPABILITY)
+}
 
 export function useNativeChatComposerPaste({
   targetKey,
@@ -118,6 +141,10 @@ export function useNativeChatComposerPaste({
             if (read.text && canPaste()) {
               insertTypedText(read.text)
             }
+            if (read.text && runtimeHostKnownToLackAttachments(macOwner)) {
+              dropImagePaste(primary.chipId)
+              return
+            }
             chips.reveal()
             void saveClipboardImage(macOwner, primary.chipId, read.text !== '')
           },
@@ -149,7 +176,10 @@ export function useNativeChatComposerPaste({
       }
       const owner = resolveAttachmentOwner()
       // Rich-text copies often carry an image rendition; a refusal notice beside pasted text reads as a failed paste.
-      if (text && !ownerAcceptsClipboardImage(owner)) {
+      if (
+        text &&
+        (!ownerAcceptsClipboardImage(owner) || runtimeHostKnownToLackAttachments(owner))
+      ) {
         return
       }
       if (owner.kind === 'not-ready') {
@@ -157,8 +187,12 @@ export function useNativeChatComposerPaste({
         return
       }
       const caretAtPaste = caret
+      const stagedRemote =
+        owner.kind === 'runtime-session' &&
+        attachmentScopeKey !== undefined &&
+        nativeChatDraftScopeSupportsStagedRemoteUploads(currentDraftScope(attachmentScopeKey))
       // Wait for server acceptance before minting a preview; the operation is visible from the start.
-      const awaitServer = Boolean(text) && owner.kind === 'runtime-session'
+      const awaitServer = Boolean(text) && owner.kind === 'runtime-session' && !stagedRemote
       const { id: pendingId, reveal } = startImageChip(owner, imageFile, {
         deferPreview: awaitServer,
         canShow: () => ownerAcceptsClipboardImage(owner) && canPaste()
@@ -176,6 +210,7 @@ export function useNativeChatComposerPaste({
       })
     },
     [
+      attachmentScopeKey,
       attachCopiedFiles,
       canPaste,
       captureCopiedFiles,
@@ -240,6 +275,9 @@ export function useNativeChatComposerPaste({
         return
       }
       if (!canComplete()) {
+        return
+      }
+      if (read?.text && runtimeHostKnownToLackAttachments(owner)) {
         return
       }
       // Ownership starts before saving; a thumbnail only supplies its preview.

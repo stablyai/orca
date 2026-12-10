@@ -12,6 +12,11 @@ export function structuredAgentSessionIdOfDraftScope(scopeKey: string): string |
     : null
 }
 
+/** Whether a draft scope stages client-local attachments and uploads them in the background. */
+export function nativeChatDraftScopeSupportsStagedRemoteUploads(scopeKey: string): boolean {
+  return structuredAgentSessionIdOfDraftScope(scopeKey) !== null
+}
+
 /** A pane key is `<tabId>:<leaf>`; the leaf is a UUID, while a tab id may hold ':' itself. */
 export function nativeChatDraftScopeTabId(scopeKey: string): string {
   return scopeKey.slice(0, scopeKey.lastIndexOf(':'))
