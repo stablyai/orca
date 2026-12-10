@@ -60,7 +60,29 @@ describe('empty selector flags', () => {
       ]
     ],
     ['cookie delete', 'domain', ['cookie', 'delete'], [['name', 'n']]],
-    ['cookie delete', 'url', ['cookie', 'delete'], [['name', 'n']]]
+    ['cookie delete', 'url', ['cookie', 'delete'], [['name', 'n']]],
+    ['set offline', 'state', ['set', 'offline'], []],
+    [
+      'emulator tap',
+      'device',
+      ['emulator', 'tap'],
+      [
+        ['x', '0.5'],
+        ['y', '0.5']
+      ]
+    ],
+    [
+      'emulator tap',
+      'emulator',
+      ['emulator', 'tap'],
+      [
+        ['x', '0.5'],
+        ['y', '0.5']
+      ]
+    ],
+    ['emulator kill', 'device', ['emulator', 'kill'], []],
+    ['emulator list', 'worktree', ['emulator', 'list'], []],
+    ['emulator attach', 'device', ['emulator', 'attach'], []]
   ] as const)('%s rejects an empty --%s', async (_name, flag, path, base) => {
     const { client, call } = clientWithSpy()
     const flags = new Map<string, string | boolean>([...base, [flag, '']])
@@ -74,5 +96,12 @@ describe('empty selector flags', () => {
     const { client, call } = clientWithSpy()
     await dispatch(['bot', 'new-chat'], { flags: new Map(), client, cwd: '/tmp', json: true })
     expect(call.mock.calls).toEqual([['bots.chat.reset', {}]])
+  })
+
+  it('set offline without --state still toggles', async () => {
+    const { client, call } = clientWithSpy()
+    const flags = new Map<string, string | boolean>([['page', 'page-1']])
+    await dispatch(['set', 'offline'], { flags, client, cwd: '/tmp', json: true })
+    expect(call).toHaveBeenCalledWith('browser.setOffline', { state: undefined, page: 'page-1' })
   })
 })

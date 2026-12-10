@@ -9,11 +9,20 @@ export function quotePowerShellLiteral(value: string): string {
   return `'${value.replace(SINGLE_QUOTES, '$&$&')}'`
 }
 
+const DOUBLE_QUOTED_ESCAPES: Record<string, string> = {
+  '"': '""',
+  '\r': '`r',
+  '\n': '`n',
+  '\t': '`t'
+}
+
 /** Raw CR/LF submit PowerShell input (stranding 5.1 at >>) and raw TAB triggers completion. Backtick escapes keep one
- * physical line without raw control bytes while preserving CR/LF/TAB identically across PowerShell 5.1 and 7+. */
-function quotePowerShellEscapedDoubleQuotedLiteral(value: string): string {
-  const escaped = value.replace(/[`$"\u201C\u201D\u201E\r\n\t]/g, (char) =>
-    char === '\r' ? '`r' : char === '\n' ? '`n' : char === '\t' ? '`t' : `\`${char}`
+ * physical line without raw control bytes while preserving CR/LF/TAB identically across PowerShell 5.1 and 7+.
+ * A doubled `"` reads the same in PowerShell and keeps cmd.exe's quote parity, so cmd operators stay quoted there. */
+export function quotePowerShellEscapedDoubleQuotedLiteral(value: string): string {
+  const escaped = value.replace(
+    /[`$"\u201C\u201D\u201E\r\n\t]/g,
+    (char) => DOUBLE_QUOTED_ESCAPES[char] ?? `\`${char}`
   )
   return `"${escaped}"`
 }

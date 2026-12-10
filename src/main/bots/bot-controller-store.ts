@@ -3,6 +3,7 @@ import { botOnSetup } from '../../shared/bots/bot-agent-setup'
 import {
   botHome,
   withBotHome,
+  withUnrecordedBotHomeAgents,
   type BotHomeOf,
   type BotHomePointer
 } from '../../shared/bots/bot-home-of'
@@ -106,7 +107,9 @@ export async function saveBotHomeChange(
   const agentChanged = of === 'owner' && agent !== undefined && agent !== bot.agent
   const home = agentChanged ? await readBotHomePicture(deps, bot) : null
   const base = home ? home.bot : bot
-  const updatedBot = agentChanged ? botOnSetup(base, { agent }) : base
+  const updatedBot = agentChanged
+    ? botOnSetup(withUnrecordedBotHomeAgents(base, base.agent), { agent })
+    : base
   const next: Bot = {
     ...updatedBot,
     ...withBotHome(updatedBot, of, pointer),

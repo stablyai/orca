@@ -9935,7 +9935,6 @@
           "2e3dd0bc29": "裝置已撤銷",
           "711231348f": "複製配對碼失敗",
           "e3c427e020": "產生 QR Code 失敗",
-          "cb9067c1c1": "WebSocket 傳輸未執行",
           "d714614dbf": "重新整理網路介面失敗",
           "ff865419dc": "30 分鐘後",
           "d4ba07d914": "5 分鐘後",
@@ -17133,7 +17132,6 @@
           "6a66e38943": "複製配對碼失敗",
           "3c1f7168bb": "配對碼已複製",
           "4c8bd11c1a": "產生配對碼失敗",
-          "b353e18de1": "WebSocket 傳輸未執行",
           "4e1eb5d55c": "撤銷裝置失敗",
           "255372e6e8": "裝置已撤銷",
           "diagnosticsCopied": "已複製診斷資訊",
@@ -24360,6 +24358,7 @@
     "orchestration": {
       "workerAutoClose": {
         "keepOpen": "保持開啟",
+        "badge": "工作者",
         "bannerRunning": "完成後 {{minutes}} 分鐘關閉",
         "bannerFinished": "已完成 · {{countdown}}後關閉",
         "bannerFinishedStatus": "工作者已完成 · 即將關閉",
@@ -31234,9 +31233,7 @@
       "turnOnMemorySaver": "開啟記憶體節省模式"
     },
     "disk": {
-      "title": "磁碟空間即將用盡",
-      "description": "在「設定 > 工作區清理」中找出不再需要的工作區。",
-      "reviewOld": "檢視舊的工作區"
+      "title": "磁碟空間即將用盡"
     },
     "dontShowAgain": "不再顯示"
   },
