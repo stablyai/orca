@@ -152,8 +152,13 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
   }
 
   private async refreshApiSpend(provider: ApiSpendProvider): Promise<void> {
-    const apiSpend = await readApiSpend(provider)
+    const read = await readApiSpend(provider)
     const current = this.state[provider]
+    // An unknown read keeps the last spend, unless that spend is from an earlier day.
+    const apiSpend =
+      read === undefined && current?.apiSpend && current.apiSpend.day !== formatLocalDay(new Date())
+        ? null
+        : read
     // Unknown (a failed or slow read) keeps the last spend; the slot may also have left API-key billing.
     if (
       apiSpend === undefined ||
