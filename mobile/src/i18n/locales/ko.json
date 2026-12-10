@@ -3110,8 +3110,7 @@
       "refreshOrCreate": "새로고침하여 다시 확인하거나 이 브랜치의 새 PR을 작성하세요."
     },
     "prViewPanel": {
-      "branchUnavailable": "현재 브랜치를 확인할 수 없습니다.",
-      "githubRemoteRequired": "이 탭에서 풀 리퀘스트 세부 정보를 보려면 GitHub 원격 저장소가 필요합니다. 지원되는 다른 서비스에서는 변경 사항에서 리뷰를 만들고 브라우저에서 여세요."
+      "branchUnavailable": "현재 브랜치를 확인할 수 없습니다."
     },
     "reviewerPickerDrawer": {
       "loadFailed": "사용자 목록을 불러오지 못했습니다.",
@@ -5956,6 +5955,7 @@
         "unsupported": "선택한 자동화 호스트가 이 프로젝트를 지원하지 않습니다."
       },
       "wslDistroStopped": "WSL 배포판 {{distro}}이(가) 중지되어 있어 이 예약 실행에서 시작하지 않았습니다. 배포판을 시작하거나 지금 실행을 사용하세요. 실행 중인 동안에는 이후 실행이 진행됩니다.",
+      "wslBridgeOffline": "Windows에서 연 {{distro}}의 프로젝트는 오프라인입니다. {{distro}} 호스트로 옮기거나 Orca에서 제거하세요.",
       "botsOff": "설정에서 봇이 꺼져 있어 Orca가 이 실행을 건너뛰었습니다.",
       "botsOffByTeam": "팀에서 봇을 꺼 두어 Orca가 이 실행을 건너뛰었습니다.",
       "botMissing": "이 자동화를 실행하는 봇이 더 이상 존재하지 않습니다.",
@@ -7740,7 +7740,8 @@
         "skipped": "건너뜀",
         "heldImagesLimit": "답변은 댓글 하나로 보내지며, 사진은 최대 {{max}}장까지 담을 수 있어요. 일부를 빼고 다시 시도해 주세요.",
         "heldSkillsLimit": "답변은 댓글 하나로 보내지며, 스킬은 최대 {{max}}개까지 담을 수 있어요. 일부를 빼고 다시 시도해 주세요.",
-        "heldTextLimit": "답변은 댓글 하나로 보내지며, 최대 {{max}}자까지 담을 수 있어요. 답변을 줄이고 다시 시도해 주세요."
+        "heldTextLimit": "답변은 댓글 하나로 보내지며, 최대 {{max}}자까지 담을 수 있어요. 답변을 줄이고 다시 시도해 주세요.",
+        "sending": "보내는 중…"
       }
     },
     "needs": {

@@ -81,6 +81,13 @@ export function describeUnverifiableOwner(
       { server: ownerLabel }
     )
   }
+  if (reason === 'accounts-managed-by-desktop') {
+    return t(
+      'auto.components.status.bar.tooltip.remoteOwnerManagedByDesktop',
+      'Accounts for {{server}} are managed by its host desktop.',
+      { server: ownerLabel }
+    )
+  }
   return reason === 'usage-not-published'
     ? t(
         'auto.components.status.bar.tooltip.remoteOwnerNoUsage',

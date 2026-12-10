@@ -32,6 +32,7 @@ import type {
 } from '../../../shared/connector-bot-discord-contract'
 import type {
   ConnectorTelegramCheckPrivacyResult,
+  ConnectorTelegramClaimResult,
   ConnectorTelegramDiagnosticsResult,
   ConnectorTelegramFinishConnectResult,
   ConnectorTelegramPairingPollResult,
@@ -192,7 +193,7 @@ export function botDiscordCalls(hostId: ExecutionHostId) {
 export function botTelegramCalls(hostId: ExecutionHostId) {
   return {
     state: () => call<ConnectorTelegramState>(hostId, 'bots.telegram.state'),
-    startPairing: (args: { botId: string }) =>
+    startPairing: (args: { botId: string; replaceTelegramBotId?: string }) =>
       call<ConnectorTelegramPairingStartResult>(hostId, 'bots.telegram.startPairing', args),
     pollPairing: (args: { pairingId: string }) =>
       call<ConnectorTelegramPairingPollResult>(hostId, 'bots.telegram.pollPairing', args),
@@ -204,6 +205,10 @@ export function botTelegramCalls(hostId: ExecutionHostId) {
         'bots.telegram.clearWebhookAndConnect',
         args
       ),
+    connectToken: (args: { botId: string; token: string; replaceTelegramBotId?: string }) =>
+      call<ConnectorTelegramClaimResult>(hostId, 'bots.telegram.connectToken', args),
+    claimState: (args: { telegramBotId: string }) =>
+      call<ConnectorTelegramClaimResult>(hostId, 'bots.telegram.claimState', args),
     checkPrivacy: (args: { telegramBotId: string }) =>
       call<ConnectorTelegramCheckPrivacyResult>(hostId, 'bots.telegram.checkPrivacy', args),
     retry: (args: { telegramBotId: string }) =>

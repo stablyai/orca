@@ -220,6 +220,7 @@ import {
   BotSlackSetUp,
   BotSlackSetUpForAccount,
   BotSlackTeam,
+  BotTelegramConnectToken,
   BotTelegramDisconnect,
   BotTelegramId,
   BotTelegramPairingId,
@@ -1006,6 +1007,7 @@ import {
 import {
   HostedReviewCreate,
   HostedReviewCreationEligibility,
+  HostedReviewDetectProvider,
   HostedReviewForBranch
 } from './source-control/hosted-review-params'
 import {
@@ -1559,7 +1561,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.teamShares.resend': BotTeamSharesRemove,
   'bots.telegram.cancelPairing': BotTelegramPairingId,
   'bots.telegram.checkPrivacy': BotTelegramId,
+  'bots.telegram.claimState': BotTelegramId,
   'bots.telegram.clearWebhookAndConnect': BotTelegramPairingId,
+  'bots.telegram.connectToken': BotTelegramConnectToken,
   'bots.telegram.disconnect': BotTelegramDisconnect,
   'bots.telegram.exportDiagnostics': BotTelegramId,
   'bots.telegram.people': BotTelegramPeople,
@@ -2018,6 +2022,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'host.wsl.listDistros': null,
   'hostedReview.create': HostedReviewCreate,
   'hostedReview.createStacked': HostedReviewCreate,
+  'hostedReview.detectProvider': HostedReviewDetectProvider,
   'hostedReview.forBranch': HostedReviewForBranch,
   'hostedReview.getCreationEligibility': HostedReviewCreationEligibility,
   'jira.addIssueComment': IssueCommentOfJiraParams,

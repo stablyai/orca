@@ -3260,8 +3260,7 @@
       "refreshOrCreate": "請重新整理以再次檢查，或為此分支建立新的 PR。"
     },
     "prViewPanel": {
-      "branchUnavailable": "無法取得目前分支。",
-      "githubRemoteRequired": "此分頁需要 GitHub 遠端存放庫才能顯示 PR 詳情。對於其他支援的平台，請在「變更」中建立審查，然後在瀏覽器中開啟。"
+      "branchUnavailable": "無法取得目前分支。"
     },
     "reviewerPickerDrawer": {
       "loadFailed": "載入人員失敗",
@@ -5939,6 +5938,7 @@
         "unsupported": "所選自動化主機不支援此專案。"
       },
       "wslDistroStopped": "WSL 發行版 {{distro}} 已停止，因此這次排程執行沒有啟動它。請啟動該發行版或使用「立即執行」；它執行期間，之後的排程會照常進行。",
+      "wslBridgeOffline": "從 Windows 開啟的 {{distro}} 專案已離線。請將它們移到 {{distro}} 主機，或從 Orca 中移除。",
       "botsOff": "設定中已關閉機器人，因此 Orca 略過了這次執行。",
       "botsOffByTeam": "你的團隊已關閉機器人，因此 Orca 略過了這次執行。",
       "botMissing": "執行這個自動化的機器人已不存在。",
@@ -6856,7 +6856,8 @@
         "skipped": "已略過",
         "heldImagesLimit": "你的回答會作為一則留言送出，一則留言最多包含 {{max}} 張照片。請移除一些後再試一次。",
         "heldSkillsLimit": "你的回答會作為一則留言送出，一則留言最多包含 {{max}} 個技能。請移除一些後再試一次。",
-        "heldTextLimit": "你的回答會作為一則留言送出，一則留言最多 {{max}} 個字元。請縮短某則回答後再試一次。"
+        "heldTextLimit": "你的回答會作為一則留言送出，一則留言最多 {{max}} 個字元。請縮短某則回答後再試一次。",
+        "sending": "正在傳送…"
       },
       "wait": {
         "offlineSave": "{{host}} 已離線。你輸入的內容會保留，恢復連線後即可儲存。",

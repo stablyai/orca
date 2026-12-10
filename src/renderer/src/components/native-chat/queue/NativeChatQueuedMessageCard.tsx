@@ -148,7 +148,7 @@ export function NativeChatQueuedMessageCard({
   const failed = attention && caption !== null
   const sendNow = queuedMessageCardSendNow(card, agentWorking, steerInterrupts, t)
   // A retry that would cancel the running turn says so instead of reading Retry.
-  const retries = failed && sendNow !== null && sendNow.action !== 'interrupt'
+  const retries = failed && sendNow.action !== 'interrupt'
   const busy = pending !== null
   const isMac = isMacPlatform()
   // Allow inspecting clipped text before acting; another agent may have authored the card.
@@ -350,9 +350,9 @@ export function NativeChatQueuedMessageCard({
               onToggle={() => setExpanded(!expanded)}
             />
           ) : null}
-          {/* Every row keeps its own Steer at rest, since each sends that one message. A command or
-              cross-agent card never steers: its Send shows only while the agent is idle. */}
-          {!card.waitsForAgent && sendNow !== null ? (
+          {/* Every row keeps its own Steer at rest, since each sends that one message. A command
+              never steers: its Send shows only while the agent is idle. */}
+          {!card.waitsForAgent ? (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
