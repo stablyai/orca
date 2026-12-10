@@ -27014,6 +27014,7 @@
     "offline": {
       "title": "Offline: von Windows aus geöffnet in {{distro}}",
       "why": "Orca öffnet WSL-Projekte nicht mehr von Windows aus. Verschiebe dieses Projekt auf den Host {{distro}}, um es weiter zu nutzen, oder entferne es aus Orca. Deine Dateien bleiben, wo sie sind.",
+      "folderWhy": "Orca öffnet WSL-Ordner nicht mehr von Windows aus. Verschiebe diese Ordner-Workspaces auf den Host {{distro}}, um sie weiter zu nutzen, oder entferne sie aus Orca. Deine Dateien bleiben, wo sie sind.",
       "wsl1": "{{distro}} verwendet WSL 1 und kann keinen Orca-Host ausführen. Konvertiere es mit {{command}} und verschiebe dieses Projekt dann auf seinen Host, oder entferne es aus Orca.",
       "copyCommand": "{{command}} kopieren",
       "move": "Auf Host {{distro}} verschieben…",

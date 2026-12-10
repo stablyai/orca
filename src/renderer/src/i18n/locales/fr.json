@@ -28210,6 +28210,7 @@
     "offline": {
       "title": "Hors ligne : ouvert depuis Windows dans {{distro}}",
       "why": "Orca n’ouvre plus les projets WSL depuis Windows. Déplacez ce projet vers l’hôte {{distro}} pour continuer à l’utiliser, ou retirez-le d’Orca. Vos fichiers restent où ils sont.",
+      "folderWhy": "Orca n’ouvre plus les dossiers WSL depuis Windows. Déplacez ces espaces de travail de dossier vers l’hôte {{distro}} pour continuer à les utiliser, ou retirez-les d’Orca. Vos fichiers restent où ils sont.",
       "wsl1": "{{distro}} utilise WSL 1, qui ne peut pas exécuter d’hôte Orca. Convertissez-la avec {{command}}, puis déplacez ce projet vers son hôte, ou retirez-le d’Orca.",
       "copyCommand": "Copier {{command}}",
       "move": "Déplacer vers l’hôte {{distro}}…",

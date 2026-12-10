@@ -28455,6 +28455,7 @@
     "offline": {
       "title": "Offline: opened from Windows in {{distro}}",
       "why": "Orca no longer opens WSL projects from Windows. Move this project to the {{distro}} host to keep using it, or remove it from Orca. Your files stay where they are.",
+      "folderWhy": "Orca no longer opens WSL folders from Windows. Move these folder workspaces to the {{distro}} host to keep using them, or remove them from Orca. Your files stay where they are.",
       "wsl1": "{{distro}} uses WSL 1, which can’t run an Orca host. Convert it with {{command}}, then move this project to its host, or remove it from Orca.",
       "copyCommand": "Copy {{command}}",
       "move": "Move to {{distro}} host…",

@@ -27645,6 +27645,7 @@
     "offline": {
       "title": "Çevrimdışı: {{distro}} içinde Windows'tan açıldı",
       "why": "Orca artık WSL projelerini Windows'tan açmıyor. Kullanmaya devam etmek için bu projeyi {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın. Dosyalarınız olduğu yerde kalır.",
+      "folderWhy": "Orca artık WSL klasörlerini Windows üzerinden açmıyor. Kullanmaya devam etmek için bu klasör çalışma alanlarını {{distro}} ana bilgisayarına taşıyın veya Orca’dan kaldırın. Dosyalarınız olduğu yerde kalır.",
       "wsl1": "{{distro}}, Orca ana bilgisayarı çalıştıramayan WSL 1'i kullanıyor. {{command}} ile dönüştürün, ardından bu projeyi ana bilgisayarına taşıyın veya Orca'dan kaldırın.",
       "copyCommand": "{{command}} komutunu kopyala",
       "move": "{{distro}} ana bilgisayarına taşı…",

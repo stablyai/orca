@@ -10,6 +10,8 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { wslHostMovableDistroOfPath } from '../../../../shared/file-access/wsl-paths'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
+import type { WslMoveRowRef } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import type { WslBridgeDistroRegistry } from './wsl-bridge-removal-notice-eligibility'
 import { wslMoveOrchestratorDistroKey } from './wsl-move-orchestrator-status'
 
@@ -25,6 +27,36 @@ export function selectWslBridgeOfflineRepoDistro(
     return null
   }
   return wslHostMovableDistroOfPath(repo.path)
+}
+
+/** The distro of a local folder-backed project group under the bridge while it is offline. */
+export function selectWslBridgeOfflineFolderGroupDistro(
+  state: Pick<AppState, 'wslBridgeOffline'>,
+  group: Pick<ProjectGroup, 'parentPath' | 'connectionId' | 'executionHostId'>
+): string | null {
+  if (!state.wslBridgeOffline || group.connectionId || !group.parentPath) {
+    return null
+  }
+  if (getRepoExecutionHostId(group) !== LOCAL_EXECUTION_HOST_ID) {
+    return null
+  }
+  return wslHostMovableDistroOfPath(group.parentPath)
+}
+
+/** The group's folder workspaces in that distro, read when the user picks Move. */
+export function wslBridgeOfflineFolderGroupRows(
+  state: Pick<AppState, 'folderWorkspaces'>,
+  group: Pick<ProjectGroup, 'id'>,
+  distro: string
+): WslMoveRowRef[] {
+  const key = wslMoveOrchestratorDistroKey(distro)
+  return state.folderWorkspaces
+    .filter((workspace) => workspace.projectGroupId === group.id)
+    .filter((workspace) => {
+      const own = wslHostMovableDistroOfPath(workspace.folderPath)
+      return own !== null && wslMoveOrchestratorDistroKey(own) === key
+    })
+    .map((workspace) => ({ kind: 'folder', id: workspace.id }))
 }
 
 /**

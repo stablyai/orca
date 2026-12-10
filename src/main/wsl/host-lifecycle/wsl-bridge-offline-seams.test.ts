@@ -51,6 +51,8 @@ const { assertBundledRipgrepRootDistroRunning } =
 const { describeStoppedWslDistroRefusal } =
   await import('../../automations/dispatch/dispatch-refusal')
 const { registerBaseRefQueryHandlers } = await import('../../ipc/repos/base-ref-query-handlers')
+const { RuntimeRepositoryRefQueries } =
+  await import('../../runtime/repositories/runtime-repository-ref-queries')
 const { loadHooks, loadHooksAsync } = await import('../../workspace-hooks/hooks')
 const { inspectWorkspaceHooks } = await import('../../workspace-hooks/workspace-hook-inspection')
 const { resolvePrStartPointUnlessWslStopped } =
@@ -120,6 +122,16 @@ describe('the offline bridge at its seams', () => {
     const answer = await handlers.get('repos:getBaseRefDefault')!({} as never, { repoId: 'r1' })
     expect(answer).toEqual({ defaultBaseRef: null, remoteCount: 0 })
     expect(broadcast).not.toHaveBeenCalled()
+    expect(probe).not.toHaveBeenCalled()
+  })
+
+  it("answers a paired client's base ref without the field that makes it re-ask", async () => {
+    const queries = new RuntimeRepositoryRefQueries({ resolveRepo: async () => repo })
+    // `refusedWslDistro` would have the client re-ask once the distro runs: nothing waits here.
+    await expect(queries.getDefault('r1')).resolves.toEqual({
+      defaultBaseRef: null,
+      remoteCount: 0
+    })
     expect(probe).not.toHaveBeenCalled()
   })
 
