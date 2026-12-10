@@ -51,7 +51,10 @@ export function ConnectedNativeChatResumeToast({
 }): React.JSX.Element {
   const { candidates, failed, listedAt } = useNativeChatRestartOffer(true, store)
   const run = useNativeChatRestartRun(store)
-  const failureBySession = useMemo(() => resumeRunFailures(run, failed), [run, failed])
+  const failureBySession = useMemo(
+    () => resumeRunFailures(run, failed, candidates),
+    [run, failed, candidates]
+  )
   const view = useMemo(
     () => resumeToastView(run, candidates, failureBySession),
     [run, candidates, failureBySession]
