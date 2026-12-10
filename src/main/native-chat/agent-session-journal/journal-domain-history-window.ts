@@ -108,20 +108,20 @@ function historyWindow(
   limit: number
 ): JournalDomainHistoryHeader[] {
   let own = 0
-  let start: number | undefined
   for (const group of journalDomainSequenceGroups(headers)) {
     const count = group.filter((header) => header.own).length
     if (count === 0) {
       continue
     }
-    if (own > 0 && own + count > limit) {
+    own += count
+    if (own >= limit) {
       const firstOf = new Map<string, number>()
       for (const header of headers) {
         if (header.subagentGroupKey !== null) {
           firstOf.set(header.subagentGroupKey, header.sequence)
         }
       }
-      let whole = start!
+      let whole = group[0]!.sequence
       for (const header of headers) {
         if (header.sequence < whole) {
           break
@@ -132,8 +132,6 @@ function historyWindow(
       }
       return headers.filter((header) => header.sequence >= whole)
     }
-    own += count
-    start = group[0]!.sequence
   }
   return [...headers]
 }
@@ -168,7 +166,7 @@ export function admitJournalDomainHistoryGroups(
         sum + (header.bytes ?? current.get(header.itemId)!.bytes + (header.submissionBytes ?? 0)),
       0
     )
-    if (groups.length > 0 && total + bytes > budgetBytes) {
+    if (groups.length > 0 && (total >= budgetBytes || total + bytes > maxItemBytes)) {
       break
     }
     for (const [id, form] of current) {
@@ -179,7 +177,7 @@ export function admitJournalDomainHistoryGroups(
     if (bytes > maxItemBytes) {
       return { groups, oversized: true }
     }
-    if (bytes > budgetBytes) {
+    if (total >= budgetBytes) {
       break
     }
   }

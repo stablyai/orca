@@ -95,13 +95,13 @@ export function formJournalDomainHistoryGroups(
       )
     )
     const bytes = historyContentBytes(formed, [], submissionBytesByItemId(sends))
-    if (kept.length > 0 && total + bytes > reader.budgetBytes) {
+    if (kept.length > 0 && (total >= reader.budgetBytes || total + bytes > maxItemBytes)) {
       break
     }
     kept.push(formed.map(({ item }) => (bytes > maxItemBytes ? oversizedHistoryItem(item) : item)))
     submissions.push(...sends)
     total += bytes
-    if (bytes > reader.budgetBytes) {
+    if (total >= reader.budgetBytes) {
       break
     }
   }

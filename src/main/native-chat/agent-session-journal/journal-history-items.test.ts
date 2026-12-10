@@ -15,6 +15,7 @@ import type { JournalSqlPointRead } from './journal-sql-point-read-types'
 import { journalSqlFailure, restoreJournalSqlFailure } from './journal-sql-failure'
 import { createJournalHistoryItems, type JournalHistoryItem } from './journal-history-items'
 import { journalKeyBatches } from './journal-key-batches'
+import { readJournalDomainHistoryPage } from './journal-domain-history-page'
 
 const target = { sessionId: 'chat', epoch: 'epoch' }
 const MiB = 2 ** 20
@@ -361,6 +362,150 @@ describe('history-items continuation', () => {
       { key: 'gone-later', canonicalItemId: 'gone-later', itemId: null, removed: false },
       { key: 'hidden-later', canonicalItemId: 'hidden-later', itemId: null, removed: true }
     ])
+  })
+})
+
+type SequencedRow = Row & { sequence: number; sequenceIndex?: number }
+
+function openSequencedDb(rows: readonly SequencedRow[]): Database.Database {
+  const db = new Database(':memory:')
+  migrateJournalDomainSchema(db)
+  const lastSequence = rows.reduce((max, row) => Math.max(max, row.sequence), 0)
+  db.prepare(
+    `INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+    VALUES('chat','workspace','epoch',?,1)`
+  ).run(lastSequence)
+  runJournalTransaction(db, () => {
+    for (const [index, row] of rows.entries()) {
+      const item: AgentJournalRenderItem = {
+        itemId: row.itemId,
+        revision: 1,
+        sequence: row.sequence,
+        ...(row.sequenceIndex !== undefined ? { sequenceIndex: row.sequenceIndex } : {}),
+        observedAt: index + 1,
+        body: row.body,
+        ...(row.turnScope ? { turnScope: row.turnScope } : {})
+      }
+      writeJournalDomainCurrentItem(db, target, {
+        item,
+        hidden: false,
+        ownerFence: 1
+      })
+    }
+  })
+  return db
+}
+
+describe('history window crossing sequence groups', () => {
+  it('keeps a 114-row crossing sequence group on hydrate after newer rows and pages older cleanly', () => {
+    const olderRows: SequencedRow[] = Array.from({ length: 5 }, (_, i) => ({
+      ...user(`old-${i}`),
+      sequence: i + 1
+    }))
+    const batchRows: SequencedRow[] = Array.from({ length: 114 }, (_, i) => ({
+      ...reply(`batch-${i}`, THREAD, 128),
+      sequence: 10,
+      sequenceIndex: i
+    }))
+    const newerRows: SequencedRow[] = [
+      { ...user('sent-user'), sequence: 11 },
+      { ...turn('sent-turn', 'sent-user'), sequence: 12 }
+    ]
+    const db = openSequencedDb([...olderRows, ...batchRows, ...newerRows])
+    try {
+      const hydrate = readJournalDomainHistoryPage(db, {
+        sessionId: target.sessionId,
+        direction: 'hydrate'
+      })
+      expect(hydrate.ok).toBe(true)
+      if (!hydrate.ok) {
+        return
+      }
+      expect(hydrate.page.items).toHaveLength(116)
+      expect(hydrate.page.items.map((item) => item.itemId)).toEqual([
+        ...batchRows.map((row) => row.itemId),
+        'sent-user',
+        'sent-turn'
+      ])
+      expect(hydrate.page.hasOlder).toBe(true)
+      expect(hydrate.page.window.nextCursor).toEqual({ epoch: 'epoch', sequence: 10 })
+
+      const earlier = readJournalDomainHistoryPage(db, {
+        sessionId: target.sessionId,
+        direction: 'before',
+        cursor: hydrate.page.window.nextCursor
+      })
+      expect(earlier.ok).toBe(true)
+      if (!earlier.ok) {
+        return
+      }
+      expect(earlier.page.items.map((item) => item.itemId)).toEqual(
+        olderRows.map((row) => row.itemId)
+      )
+      expect(earlier.page.hasOlder).toBe(false)
+      const combined = [...earlier.page.items, ...hydrate.page.items].map((item) => item.itemId)
+      expect(new Set(combined).size).toBe(combined.length)
+      expect(combined).toEqual([...olderRows, ...batchRows, ...newerRows].map((row) => row.itemId))
+    } finally {
+      db.close()
+    }
+  })
+
+  it('admits a group crossing the 1 MiB tail budget within reader.budgetBytes and never exceeds reader.budgetBytes', () => {
+    const fittingDb = openSequencedDb([
+      { ...user('old-0'), sequence: 1 },
+      { ...reply('crossing-bytes', THREAD, 1.2 * MiB), sequence: 2 },
+      { ...user('latest-user'), sequence: 3 }
+    ])
+    try {
+      const hydrate = readJournalDomainHistoryPage(fittingDb, {
+        sessionId: target.sessionId,
+        direction: 'hydrate'
+      })
+      expect(hydrate.ok).toBe(true)
+      if (!hydrate.ok) {
+        return
+      }
+      expect(hydrate.page.items.map((item) => item.itemId)).toEqual([
+        'crossing-bytes',
+        'latest-user'
+      ])
+      expect(hydrate.page.hasOlder).toBe(true)
+
+      const earlier = readJournalDomainHistoryPage(fittingDb, {
+        sessionId: target.sessionId,
+        direction: 'before',
+        cursor: hydrate.page.window.nextCursor
+      })
+      expect(earlier.ok).toBe(true)
+      if (!earlier.ok) {
+        return
+      }
+      expect(earlier.page.items.map((item) => item.itemId)).toEqual(['old-0'])
+      expect(earlier.page.hasOlder).toBe(false)
+    } finally {
+      fittingDb.close()
+    }
+
+    const cappedDb = openSequencedDb([
+      { ...user('old-0'), sequence: 1 },
+      { ...reply('over-reader-cap', THREAD, 2.5 * MiB), sequence: 2 },
+      { ...user('latest-user'), sequence: 3 }
+    ])
+    try {
+      const hydrate = readJournalDomainHistoryPage(cappedDb, {
+        sessionId: target.sessionId,
+        direction: 'hydrate'
+      })
+      expect(hydrate.ok).toBe(true)
+      if (!hydrate.ok) {
+        return
+      }
+      expect(hydrate.page.items.map((item) => item.itemId)).toEqual(['latest-user'])
+      expect(hydrate.page.hasOlder).toBe(true)
+    } finally {
+      cappedDb.close()
+    }
   })
 })
 
