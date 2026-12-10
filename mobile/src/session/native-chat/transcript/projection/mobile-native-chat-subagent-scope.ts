@@ -18,6 +18,17 @@ export function mobileNativeChatMessageAgentId(message: NativeChatMessage): stri
   return agentJournalItemSubagentId(message)
 }
 
+/** Whether a child's projected rows give the sheet something to draw, or a retained terminal
+ *  reply/summary stands in for them; a child without either counts as unavailable. */
+export function mobileNativeChatSubagentHasDrawableRows(
+  projected: readonly NativeChatMessage[],
+  entry: NativeChatSubagentEntry | undefined
+): boolean {
+  // Contract stub (T05); T08 replaces this body.
+  void entry
+  return projected.length > 0
+}
+
 /** Every subagent the folded conversation names, plus any the child rows themselves name. */
 export function mobileNativeChatSubagentEntries(
   conversation: readonly NativeChatMessage[],

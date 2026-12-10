@@ -11,6 +11,19 @@ export function nextPaneIntent(): string {
   return `${Date.now().toString(36)}-${paneIntents}`
 }
 
+/** A provider subagent id as one URL-safe route value; null when it would pass the bridge's
+ *  route-param limit, so the caller opens the parent instead of a truncated id. */
+export function encodeSubagentRouteId(childId: string): string | null {
+  // Contract stub (T05); T09 replaces this body.
+  return childId
+}
+
+/** The provider subagent id a route value names, or null when it is not one this app encoded. */
+export function decodeSubagentRouteId(value: string): string | null {
+  // Contract stub (T05); T09 replaces this body.
+  return value
+}
+
 /** The query fragment for a subagent open: its id and a fresh intent, or nothing. */
 export function subagentPaneQuery(childId: string | undefined): string {
   return childId
