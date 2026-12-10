@@ -31,3 +31,9 @@ export function wslNotRunningRefusalDistro(error: unknown): string | null {
   const match = NOT_RUNNING_REFUSAL.exec(message)
   return (match?.[1] ?? match?.[2])?.toLowerCase() ?? null
 }
+
+/** Only the stopped refusal: WSL said the distro is not running, rather than not answering. */
+export function isWslDistroStoppedRefusal(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
+  return NOT_RUNNING_REFUSAL.exec(message)?.[1] !== undefined
+}
