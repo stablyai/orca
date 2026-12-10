@@ -49,6 +49,7 @@ export abstract class OrcaRuntimeWithResumeAgentSessionInWorkspace extends OrcaR
       mutationId: string
       /** The caller's complete recipe; without one, the conversation's own pane record supplies it. */
       launchConfig?: SleepingAgentLaunchConfig
+      preserveRecordedPermissions?: boolean
       signal?: AbortSignal
     }
   ): Promise<AgentSessionResumeResult> {
@@ -98,6 +99,7 @@ export abstract class OrcaRuntimeWithResumeAgentSessionInWorkspace extends OrcaR
       captureHostId: ExecutionHostId
       mutationId: string
       launchConfig?: SleepingAgentLaunchConfig
+      preserveRecordedPermissions?: boolean
       signal?: AbortSignal
     },
     create: {
@@ -153,7 +155,8 @@ export abstract class OrcaRuntimeWithResumeAgentSessionInWorkspace extends OrcaR
     try {
       resume = this.resolveMobileSessionResumeCommand(workspace, {
         ...session,
-        launchConfig: request.launchConfig ?? record?.launchConfig
+        launchConfig: request.launchConfig ?? record?.launchConfig,
+        ...(request.preserveRecordedPermissions ? { preserveRecordedPermissions: true } : {})
       })
     } catch (error) {
       if (error instanceof WslHostWindowsOnlyAgentError) {

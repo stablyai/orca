@@ -64,6 +64,7 @@ export async function reopenWorkerTerminal(
       session.agent,
       session.providerSession
     ),
+    preserveRecordedPermissions: true,
     // A retry of this follow-up reconciles the pane it may have started.
     mutationId: dispatchId
   })

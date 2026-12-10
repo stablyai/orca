@@ -55,6 +55,8 @@ export function buildAgentResumeStartupPlan(args: {
   claudeResumeFolder?: ClaudeResumeFolder
   /** The shell typing the launch line, by name (`zsh`, `fish`); unset when unknown. */
   typedLineShell?: string
+  /** Worker reopens replay the launch recipe's permission flag instead of stripping it (#63218). */
+  preserveRecordedPermissions?: boolean
 }): AgentStartupPlan | null {
   const resumeArgv = args.fork
     ? getAgentForkArgv(args.agent, args.providerSession)
@@ -88,8 +90,9 @@ export function buildAgentResumeStartupPlan(args: {
   const shell = resolveStartupShell(args.platform, args.shell)
   // Why: Codex restores a resumed thread's saved permissions unless the launch passes one, so
   // replaying Orca's launch-time flag would undo a change made inside the session (#10886).
+  // Orchestration worker reopens opt in to `preserveRecordedPermissions` to keep their original launch mode (#63218).
   const recorded =
-    args.agent === 'codex' && !args.fork
+    args.agent === 'codex' && !args.fork && !args.preserveRecordedPermissions
       ? dropRecordedAgentPermissionArgs(args.agent, args, shell)
       : args
   const resolvedAgentCommand = recorded.agentCommand?.trim()

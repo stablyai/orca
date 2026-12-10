@@ -78,3 +78,36 @@ it.each([
     ])
   }
 )
+
+it('preserves Codex full-access only when preserveRecordedPermissions is set and recorded at launch', () => {
+  for (const launch of [
+    { agentArgs: '--dangerously-bypass-approvals-and-sandbox' },
+    { agentCommand: 'codex --dangerously-bypass-approvals-and-sandbox' }
+  ]) {
+    const resumed = buildAgentResumeStartupPlan({
+      agent: 'codex',
+      providerSession: { key: 'session_id', id: 'thread-full' },
+      cmdOverrides: {},
+      platform: 'linux',
+      shell: 'posix',
+      ...launch,
+      preserveRecordedPermissions: true
+    })
+    const parsed = tokenizeStartupCommand(resumed!.launchCommand, 'posix')
+    expect(parsed.ok && parsed.tokens).toContain('--dangerously-bypass-approvals-and-sandbox')
+  }
+
+  for (const launch of [{}, { agentArgs: '' }, { agentArgs: '--model gpt-5.4' }]) {
+    const resumed = buildAgentResumeStartupPlan({
+      agent: 'codex',
+      providerSession: { key: 'session_id', id: 'thread-ask' },
+      cmdOverrides: {},
+      platform: 'linux',
+      shell: 'posix',
+      ...launch,
+      preserveRecordedPermissions: true
+    })
+    const parsed = tokenizeStartupCommand(resumed!.launchCommand, 'posix')
+    expect(parsed.ok && parsed.tokens).not.toContain('--dangerously-bypass-approvals-and-sandbox')
+  }
+})
