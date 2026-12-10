@@ -11495,8 +11495,8 @@
             "zai": "zai",
             "glm": "glm",
             "tray": {
-              "tray": "Infobereich",
-              "system": "Infobereich",
+              "tray": "Tray",
+              "system": "Systemleiste",
               "minimize": "Minimieren",
               "close": "Schließen",
               "notification": "Infobereich",

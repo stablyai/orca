@@ -16,32 +16,24 @@ const getSystemTrayEntryCatalog = createLocalizedCatalog((): SettingsSearchEntry
       'When enabled, closing the window keeps Orca running in the system tray instead of quitting.'
     ),
     keywords: [
-      ...translateSearchKeyword('auto.components.settings.appearance.search.tray.tray', 'tray', {
-        englishOnly: true
-      }),
+      ...translateSearchKeyword('auto.components.settings.appearance.search.tray.tray', 'tray'),
       ...translateSearchKeyword(
         'auto.components.settings.appearance.search.tray.system',
-        'system tray',
-        { englishOnly: true }
+        'system tray'
       ),
       ...translateSearchKeyword(
         'auto.components.settings.appearance.search.tray.minimize',
-        'minimize',
-        { englishOnly: true }
+        'minimize'
       ),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.tray.close', 'close', {
-        englishOnly: true
-      }),
+      ...translateSearchKeyword('auto.components.settings.appearance.search.tray.close', 'close'),
       ...translateSearchKeyword('auto.components.settings.appearance.search.e5bc35d59e', 'window'),
       ...translateSearchKeyword(
         'auto.components.settings.appearance.search.tray.notification',
-        'notification area',
-        { englishOnly: true }
+        'notification area'
       ),
       ...translateSearchKeyword(
         'auto.components.settings.appearance.search.tray.background',
-        'background',
-        { englishOnly: true }
+        'background'
       )
     ]
   }
@@ -58,9 +50,7 @@ const getMenuBarIconEntryCatalog = createLocalizedCatalog((): SettingsSearchEntr
       ...translateSearchKeyword('settings.appearance.menuBarIcon.keyword.menuBar', 'menu bar', {
         englishOnly: true
       }),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.tray.tray', 'tray', {
-        englishOnly: true
-      }),
+      ...translateSearchKeyword('auto.components.settings.appearance.search.tray.tray', 'tray'),
       ...translateSearchKeyword('auto.components.settings.appearance.search.1f2880a9d5', 'orca'),
       ...translateSearchKeyword(
         'settings.appearance.menuBarIcon.keyword.statusItem',
@@ -72,8 +62,7 @@ const getMenuBarIconEntryCatalog = createLocalizedCatalog((): SettingsSearchEntr
       }),
       ...translateSearchKeyword(
         'auto.components.settings.appearance.search.tray.background',
-        'background',
-        { englishOnly: true }
+        'background'
       )
     ]
   }

@@ -10862,9 +10862,9 @@
               "tray": "bandeja",
               "system": "bandeja del sistema",
               "minimize": "minimizar",
-              "close": "cerca",
+              "close": "cerrar",
               "notification": "área de notificaciones",
-              "background": "fondo"
+              "background": "segundo plano"
             },
             "matchTerminal": "Coincidir con el terminal",
             "museUsageDescription": "Muestra la cuota de la suscripción de Muse en la barra de estado.",
