@@ -7223,7 +7223,10 @@
             "resetsIn": "Resets in {{duration}}",
             "resetsNow": "Resets now",
             "refreshProvider": "Refresh {{provider}} usage",
-            "refreshing": "Refreshing…"
+            "refreshing": "Refreshing…",
+            "apiSpendTokens": "{{tokens}} tok",
+            "apiKeyEstimate": "API key · est.",
+            "apiSpendToday": "today {{value}}"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Updating {{value0}}/{{value1}}",
@@ -7405,6 +7408,21 @@
             "granted": "Granted {{amount}}",
             "splitShort": "({{toppedUp}} topped up · {{granted}} granted)",
             "insufficientShort": "Insufficient balance"
+          },
+          "usageChipTitle": {
+            "apiSpendTokens": "tok",
+            "apiSpendTokensToday": "tok today",
+            "apiSpendToday": "today",
+            "apiSpendTokensText": "{{amount}} tok today",
+            "apiSpendText": "{{amount}} today",
+            "apiKey": "{{provider}} · API key",
+            "noUsageToday": "Today: no usage yet",
+            "tokens": "{{tokens}} tokens",
+            "todayHere": "Today on this machine: {{value}}",
+            "noListPrice": "Cost unknown: no list price for this model",
+            "logsHaveNoPrices": "Cost unknown: {{provider}} logs have no prices",
+            "partlyPriced": "Estimated at API list prices. Some models have no price, so the real cost is higher.",
+            "listPrices": "Estimated at API list prices"
           }
         }
       },
