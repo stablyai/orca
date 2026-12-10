@@ -5,7 +5,7 @@
 // an open ask's context reads muted over the bold question and its reply rows, a Needs you tag by its name.
 // Answered, a one-question ask folds to "Answered <question>", which opens the whole comment again;
 // the owner's answer stays its own card.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight, CornerDownRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -13,10 +13,7 @@ import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botItemCommentImages, type BotItem } from '../../../../../shared/bots/bot-items'
 import { botItemCommentFiles } from '../../../../../shared/bots/bot-item-comment-files'
-import {
-  createBotItemSendingCueHook,
-  type BotItemPendingCommentNotice
-} from '../../../../../shared/bots/bot-item-pending-comment-row'
+import type { BotItemPendingCommentNotice } from '../../../../../shared/bots/bot-item-pending-comment-row'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { useNativeChatMessageTimeLabel } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 import { BotItemCommentImages } from './BotItemCommentImages'
@@ -30,6 +27,7 @@ import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name
 import { botItemQuestionLine, botItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
 import { botItemAnswerWords } from '../../../../../shared/bots/bot-item-answer-lines'
 import { BotItemQuestionLines } from './BotItemQuestionLines'
+import { BotItemPendingNotice } from './BotItemPendingNotice'
 import { BOT_ITEM_COMMENT_ATTRIBUTE } from './bot-item-comment-reveal'
 import { botItemHeldAnswersScope } from './bot-item-held-answers'
 import type { BotItemQuickReplyActions } from './use-bot-item-question-steps'
@@ -243,37 +241,8 @@ export function BotItemCommentCard({
             actions={quickReplies}
           />
         ) : null}
-        {notice?.kind === 'sending' ? (
-          <SendingNote key={notice.showAt} showAt={notice.showAt} />
-        ) : null}
-        {notice?.kind === 'failure' ? (
-          // Desktop post never marks delivery ambiguous, so every failure here can be retried.
-          <div className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
-            <span>{t('bots.items.activity.notSent', 'Not sent.')}</span>
-            <button
-              type="button"
-              className="font-medium text-foreground hover:underline"
-              onClick={onRetry}
-            >
-              {t('bots.items.activity.retry', 'Retry')}
-            </button>
-            <button type="button" className="hover:underline" onClick={onDiscard}>
-              {t('bots.items.activity.discard', 'Discard')}
-            </button>
-          </div>
-        ) : null}
+        <BotItemPendingNotice notice={notice} onRetry={onRetry} onDiscard={onDiscard} />
       </div>
     </BotItemActivityCard>
   )
-}
-
-const useBotItemSendingCue = createBotItemSendingCueHook({ useEffect, useState })
-
-function SendingNote({ showAt }: { showAt: number }): React.JSX.Element | null {
-  const t = useTranslate()
-  return useBotItemSendingCue(showAt) ? (
-    <p role="status" className="mt-1.5 text-xs text-muted-foreground">
-      {t('bots.items.ask.sending', 'Sending…')}
-    </p>
-  ) : null
 }

@@ -20,30 +20,37 @@ const isDecision = (value: string): value is Decision => DECISIONS.includes(valu
  *  one prompt per server, with nothing the server wrote. */
 export function NativeChatPairedServerAskStack({
   bot,
-  sessionId
+  sessionId,
+  uncapped
 }: {
   bot: Bot | null
   sessionId: string
+  /** The caller caps and scrolls the stack along with what it keeps below it. */
+  uncapped?: boolean
 }): React.JSX.Element | null {
   const home = bot !== null && bot.chatSessionId === sessionId
   const cards = usePairedServerAsks(home ? bot : null)
   if (!home || cards.length === 0) {
     return null
   }
-  return <PairedServerAskCards bot={bot} cards={cards} />
+  return <PairedServerAskCards bot={bot} cards={cards} uncapped={uncapped} />
 }
 
 function PairedServerAskCards({
   bot,
-  cards
+  cards,
+  uncapped
 }: {
   bot: Bot
   cards: readonly PairedServerAskCard[]
+  uncapped?: boolean
 }): React.JSX.Element {
   const { submitting, decide } = usePairedServerAskDecisions(bot)
   return (
     <div
-      className="scrollbar-sleek max-h-[40%] min-h-0 shrink-[4] overflow-y-auto"
+      className={
+        uncapped ? undefined : 'scrollbar-sleek max-h-[40%] min-h-0 shrink-[4] overflow-y-auto'
+      }
       data-native-chat-paired-server-asks=""
     >
       {cards.map((card) => (
