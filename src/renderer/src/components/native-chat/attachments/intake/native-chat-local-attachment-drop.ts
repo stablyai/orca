@@ -3,6 +3,9 @@ import {
   releaseBrowserAttachmentFiles
 } from '@/lib/files/drop/browser-attachment-files'
 import { userNamedFileAccess } from '@/lib/files/access/local-file-access'
+import { decodeBase64Bytes } from '@/lib/base64-bytes'
+import { isAgentSessionAttachmentStorePath } from '../../../../../../shared/agent-session/agent-session-attachments'
+import { detectImageFileSignature } from '../../../../../../shared/file-content/image-file-signature'
 import {
   nativeChatAttachmentOwnerChangedNotice,
   nativeChatAttachmentUnreadableNotice
@@ -58,6 +61,7 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
       return
     }
     const readable: typeof pending = []
+    const copiesImages = owner.kind === 'local' && Boolean(owner.structuredSessionId)
     for (const entry of pending) {
       if (isAbandoned()) {
         return
@@ -67,10 +71,14 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
         return
       }
       try {
-        if (!readBrowserAttachmentFile(entry.path)) {
-          await window.api.fs.stat({ filePath: entry.path, access: userNamedFileAccess() })
+        let path = entry.path
+        if (!readBrowserAttachmentFile(path)) {
+          await window.api.fs.stat({ filePath: path, access: userNamedFileAccess() })
+          if (copiesImages && !isAgentSessionAttachmentStorePath(path)) {
+            path = await storedImagePath(path)
+          }
         }
-        readable.push(entry)
+        readable.push(path === entry.path ? entry : { ...entry, path })
       } catch {
         // Skip unreadable paths, matching workspace composer drops.
         chips.drop(entry.chipId)
@@ -145,5 +153,30 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
     for (const { chipId } of pending) {
       chips.drop(chipId)
     }
+  }
+}
+
+/** A local structured chat keeps its own copy of an attached PNG or JPEG, as it does of a pasted
+ *  picture: the source (a screenshot tool's temporary cache) can be gone by Send. Any other file,
+ *  or a failed copy, keeps the path it came with. */
+async function storedImagePath(path: string): Promise<string> {
+  try {
+    const file = await window.api.fs.readFile({ filePath: path, access: userNamedFileAccess() })
+    const bytes = decodeBase64Bytes(file.content)
+    const kind = detectImageFileSignature(bytes)?.extension
+    if (!file.isBinary || (kind !== 'png' && kind !== 'jpg')) {
+      return path
+    }
+    // Main reads the clipboard when it cannot decode the bytes, so send only a picture that decodes.
+    const decoded = await createImageBitmap(new Blob([bytes]))
+    decoded.close()
+    const stored = await window.api.ui.saveClipboardImageAsTempFile({
+      forNativeChatDraft: true,
+      forStructuredChat: true,
+      eventImageBytes: bytes
+    })
+    return stored ?? path
+  } catch {
+    return path
   }
 }
