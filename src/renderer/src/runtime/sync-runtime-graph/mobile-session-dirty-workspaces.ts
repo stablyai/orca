@@ -1,20 +1,12 @@
 import type { AppState } from '@/store/types'
-import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
-import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
-import {
-  sameDetectedWorktreeOwnershipBuckets,
-  sameRepoSessionOwnership,
-  sameWorktreeOwnershipBuckets
-} from '@/lib/workspace/ownership/worktree-catalog-ownership-equality'
-import {
-  selectDetectedWorktreesByRepo,
-  selectWorktreesByRepo
-} from '@/store/workspaces/catalog/workspace-record-fields'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import { getTerminalTabOwnerWorktreeIds } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import { hostSessionTabMappingRevision } from '../web-session-tabs-sync/state'
 import { mountedTerminalTabEntries } from '../hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
+import { ACTIVE_OWNER_FIELDS, OWNER_FIELDS, sameCatalogOwnership } from './catalog-owner-equality'
 import type { MobileSessionPublicationInputs } from './types'
+
+export { ACTIVE_OWNER_FIELDS, OWNER_FIELDS }
 
 /** What one mobile publication read, so the next can tell which workspaces' inputs moved. */
 export type MobileSessionPublicationSources = {
@@ -22,34 +14,6 @@ export type MobileSessionPublicationSources = {
   publication: MobileSessionPublicationInputs
   ambiguousTerminalTabIds: ReadonlySet<string>
 }
-
-// Every field workspace owner resolution reads; the check below fails to compile on a new one.
-const DIRECT_OWNER_FIELDS = [
-  'folderWorkspaces',
-  'projectGroups',
-  'restoredRuntimeHostIdByWorkspaceSessionKey',
-  'settings',
-  'runtimeEnvironments',
-  'runtimeEnvironmentCatalogHydrated',
-  'removedRuntimeEnvironmentIds'
-] as const satisfies readonly (keyof AppState)[]
-export const OWNER_FIELDS = [
-  ...DIRECT_OWNER_FIELDS,
-  'repos',
-  'worktreesByRepo',
-  'detectedWorktreesByRepo'
-] as const satisfies readonly (keyof AppState)[]
-// Owner rules compare these only with the workspace they resolve, so they dirty just those two.
-export const ACTIVE_OWNER_FIELDS = [
-  'activeWorktreeId',
-  'activeWorkspaceExecutionHostId'
-] as const satisfies readonly (keyof AppState)[]
-type UntrackedOwnerField = Exclude<
-  keyof WorktreeOperationRouteState | keyof WorktreeRuntimeOwnerState,
-  (typeof OWNER_FIELDS)[number] | (typeof ACTIVE_OWNER_FIELDS)[number]
->
-const OWNER_FIELDS_COMPLETE: [UntrackedOwnerField] extends [never] ? true : never = true
-void OWNER_FIELDS_COMPLETE
 
 // Records keyed by terminal tab id; a write dirties only the workspaces holding that tab.
 const SEAM_TAB_KEYED_FIELDS = [
@@ -123,15 +87,7 @@ export function collectDirtyMobileSessionWorkspaces(
     previous.publication.terminalTheme !== next.publication.terminalTheme ||
     previous.publication.generatedTitlesEnabled !== next.publication.generatedTitlesEnabled ||
     !sameMembers(previous.ambiguousTerminalTabIds, next.ambiguousTerminalTabIds) ||
-    DIRECT_OWNER_FIELDS.some((field) => before[field] !== after[field]) ||
-    !sameRepoSessionOwnership(before.repos, after.repos) ||
-    !sameWorktreeOwnershipBuckets(selectWorktreesByRepo(before), selectWorktreesByRepo(after), {
-      includeInstanceId: true
-    }) ||
-    !sameDetectedWorktreeOwnershipBuckets(
-      selectDetectedWorktreesByRepo(before),
-      selectDetectedWorktreesByRepo(after)
-    )
+    !sameCatalogOwnership(before, after, { includeInstanceId: true })
   ) {
     return 'all'
   }

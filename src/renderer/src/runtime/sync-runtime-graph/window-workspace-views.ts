@@ -3,7 +3,7 @@
 
 import type { AppState } from '@/store/types'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { ACTIVE_OWNER_FIELDS, OWNER_FIELDS } from './mobile-session-dirty-workspaces'
+import { ACTIVE_OWNER_FIELDS, OWNER_FIELDS, sameCatalogOwnership } from './catalog-owner-equality'
 import type {
   ReportedWorkspaceView,
   WindowWorkspaceView
@@ -188,7 +188,10 @@ export function changedWindowWorkspaceViews(
   ) {
     return null
   }
-  const catalogOwnersSame = sameSources(viewMemo.ownerSources, catalogOwnerSources)
+  const catalogOwnersSame =
+    viewMemo.state !== null &&
+    (sameSources(viewMemo.ownerSources, catalogOwnerSources) ||
+      sameCatalogOwnership(viewMemo.state, state))
   const dirty =
     last !== null &&
     viewMemo.sources === last &&

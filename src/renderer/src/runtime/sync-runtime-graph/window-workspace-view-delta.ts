@@ -1,6 +1,5 @@
 import type { AppState } from '@/store/types'
-import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
-import { getTerminalTabOwnerWorktreeIds } from '@/store/terminals/ownership/terminal-tab-owner-index'
+import { isOwnWorkspaceKey } from '@/lib/workspace/ownership/own-workspace-entries'
 import { MAX_LAYOUT_CACHE_ORACLE_WORKSPACES } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import type { WindowWorkspaceView } from '../../../../shared/workspace-layout/workspace-layout-reported-view'
 import { isRendererLayoutCacheOracleEnabled } from '../workspace-layout/testing/renderer-open-files-oracle-harness'
@@ -8,6 +7,9 @@ import { verifyMemoizedView } from '../workspace-layout/testing/renderer-memo-or
 import { getMobileSessionWorktreeIds, graphState } from './graph-state'
 import { mainListsWorkspaceTerminals } from './main-owned-terminal-list'
 import type { MobileSessionPublicationInputs } from './types'
+import { hasLaunchDraft } from './window-workspace-view-dirty'
+
+export { addressedDirtyViewWorkspaces, hasLaunchDraft } from './window-workspace-view-dirty'
 
 export type MemoizedView = {
   /** Whether main lists the workspace's terminals, as of the memo's owner sources. */
@@ -48,64 +50,6 @@ export type WindowViewBuilder = (
 export const sameSources = (a: readonly unknown[], b: readonly unknown[]): boolean =>
   a.length === b.length && a.every((source, at) => source === b[at])
 
-const sameStringSet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => {
-  if (a === b) {
-    return true
-  }
-  if (a.size !== b.size) {
-    return false
-  }
-  for (const value of a) {
-    if (!b.has(value)) {
-      return false
-    }
-  }
-  return true
-}
-
-function addChangedWorkspaceKeys(
-  before: Readonly<Record<string, unknown>> | undefined,
-  after: Readonly<Record<string, unknown>> | undefined,
-  dirty: Set<string>
-): boolean {
-  if (before === after) {
-    return true
-  }
-  const changes = before && after ? readRecordChanges(after, before) : undefined
-  if (changes?.kind !== 'addressed') {
-    return false
-  }
-  for (const key of changes.keys) {
-    dirty.add(key)
-  }
-  return true
-}
-
-function addChangedTabOwners(
-  before: Readonly<Record<string, unknown>> | undefined,
-  after: Readonly<Record<string, unknown>> | undefined,
-  prevTabsByWorktree: AppState['tabsByWorktree'],
-  tabsByWorktree: AppState['tabsByWorktree'],
-  dirty: Set<string>
-): boolean {
-  if (before === after) {
-    return true
-  }
-  const changes = before && after ? readRecordChanges(after, before) : undefined
-  if (changes?.kind !== 'addressed') {
-    return false
-  }
-  for (const tabId of changes.keys) {
-    for (const worktreeId of getTerminalTabOwnerWorktreeIds(prevTabsByWorktree, tabId)) {
-      dirty.add(worktreeId)
-    }
-    for (const worktreeId of getTerminalTabOwnerWorktreeIds(tabsByWorktree, tabId)) {
-      dirty.add(worktreeId)
-    }
-  }
-  return true
-}
-
 function hasMobileSurface(
   state: AppState,
   publication: MobileSessionPublicationInputs,
@@ -118,60 +62,6 @@ function hasMobileSurface(
     Object.hasOwn(publication.browserTabsByWorktree, worktreeId) ||
     publication.openFileIndexes.idsByWorktree.has(worktreeId)
   )
-}
-
-export function hasLaunchDraft(state: AppState, worktreeId: string): boolean {
-  const drafts = state.nativeChatLaunchDraftByTabId ?? {}
-  return (state.tabsByWorktree[worktreeId] ?? []).some((tab) => {
-    const draft = drafts[tab.id]
-    return !!draft && !draft.resolved
-  })
-}
-
-/** Dirty workspace keys when only addressed workspace/tab maps changed; null falls back to full scan. */
-export function addressedDirtyViewWorkspaces(
-  prevState: AppState,
-  prevPublication: MobileSessionPublicationInputs,
-  prevAmbiguous: ReadonlySet<string>,
-  state: AppState,
-  publication: MobileSessionPublicationInputs,
-  ambiguousTerminalTabIds: ReadonlySet<string>
-): Set<string> | null {
-  if (
-    state.openFiles !== prevState.openFiles ||
-    publication.editorDraftVersionByFileId !== prevPublication.editorDraftVersionByFileId ||
-    publication.browserTabsByWorktree !== prevPublication.browserTabsByWorktree ||
-    state.browserPagesByWorkspace !== prevState.browserPagesByWorkspace ||
-    state.browserCertificateFailuresByPageId !== prevState.browserCertificateFailuresByPageId ||
-    !sameStringSet(prevAmbiguous, ambiguousTerminalTabIds)
-  ) {
-    return null
-  }
-  const dirty = new Set<string>()
-  const workspacesAddressed =
-    addChangedWorkspaceKeys(prevState.groupsByWorktree, state.groupsByWorktree, dirty) &&
-    addChangedWorkspaceKeys(prevState.tabsByWorktree, state.tabsByWorktree, dirty) &&
-    addChangedWorkspaceKeys(prevState.unifiedTabsByWorktree, state.unifiedTabsByWorktree, dirty) &&
-    addChangedWorkspaceKeys(prevState.activeGroupIdByWorktree, state.activeGroupIdByWorktree, dirty)
-  if (!workspacesAddressed) {
-    return null
-  }
-  const tabsAddressed =
-    addChangedTabOwners(
-      prevState.terminalLayoutsByTabId,
-      state.terminalLayoutsByTabId,
-      prevState.tabsByWorktree,
-      state.tabsByWorktree,
-      dirty
-    ) &&
-    addChangedTabOwners(
-      prevState.nativeChatLaunchDraftByTabId,
-      state.nativeChatLaunchDraftByTabId,
-      prevState.tabsByWorktree,
-      state.tabsByWorktree,
-      dirty
-    )
-  return tabsAddressed ? dirty : null
 }
 
 /** Every record a plain view (no browsers, no launch draft) reads for this workspace. */
@@ -246,7 +136,7 @@ export function evaluateDirtyWindowViews(
   const sentDelta = new Map<string, string | null>()
   const memoDelta = new Map<string, MemoizedView | null>()
   for (const worktreeId of dirty) {
-    if (!hasMobileSurface(state, publication, worktreeId)) {
+    if (!isOwnWorkspaceKey(worktreeId) || !hasMobileSurface(state, publication, worktreeId)) {
       memoDelta.set(worktreeId, null)
       if (graphState.publishedWindowViews.has(worktreeId)) {
         sentDelta.set(worktreeId, null)
