@@ -131,7 +131,7 @@ export function renderWorktreeSectionHeaderRow(
     isDraggableRepoHeader && headerDrag.repoDrag.state.draggingRepoId === projectIdForHeader
   const isGroupDropTarget =
     headerDrag.repoDrag.state.dropTargetGroupId === projectGroupIdForHeader ||
-    headerDrag.projectGroupDrag.state.dropTargetGroupId === projectGroupIdForHeader
+    (headerDrag.projectGroupDrag.state.dropTargetGroupId ?? null) === projectGroupIdForHeader
   const isDraggingThisProjectGroup =
     headerDrag.canReorderProjectGroupHeaders &&
     headerDrag.projectGroupDrag.state.draggingGroupId === projectGroupDragIdForHeader
