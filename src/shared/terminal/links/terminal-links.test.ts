@@ -272,6 +272,14 @@ describe('terminal path helpers', () => {
       ).toEqual(['docs/café/report.pdf'])
     })
 
+    it.each([
+      ['@scope/pkg/src/a.ts:3', { pathText: '@scope/pkg/src/a.ts', line: 3 }],
+      [' FAIL  @scope/pkg/src/a.test.ts > adds', { pathText: '@scope/pkg/src/a.test.ts' }],
+      ['(@scope/pkg/a.ts)', { pathText: '@scope/pkg/a.ts' }]
+    ] as const)('offers the scoped-package reading of %s', (line, expected) => {
+      expect(allReadings(line)).toContainEqual(expect.objectContaining(expected))
+    })
+
     it('does not linkify root-only or relative trailing separator tokens', () => {
       expect(extractTerminalFileLinks('progress 1 / 3')).toEqual([])
       expect(extractTerminalFileLinks('/')).toEqual([])
