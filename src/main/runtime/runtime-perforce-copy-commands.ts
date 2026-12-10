@@ -88,7 +88,8 @@ export type RuntimePerforceCopyCommandHost = {
   ): Promise<{ finish(completed: boolean): Promise<void> }>
   /** Stops the workspace's terminals and agent sessions; throws when it cannot prove they stopped. */
   stopWorkspaceTerminals(worktreeId: string, options: { connectionId?: string }): Promise<void>
-  forgetWorktree(worktreeId: string, repoId: string, hostId: ExecutionHostId): void
+  /** Resolves once the workspace's rows and agent trust are gone, so callers answer after it. */
+  forgetWorktree(worktreeId: string, repoId: string, hostId: ExecutionHostId): Promise<void>
   worktreesChanged(repoId: string): void
   reposChanged(): void
 }
@@ -179,9 +180,12 @@ export class RuntimePerforceCopyCommands {
     backend: WorkspaceCopyBackend
   ): Promise<WorkspaceCopyListResult> {
     const listing = await backend.list(repo.path)
+    const purges: Promise<void>[] = []
     const forget = (worktreeId: string): void =>
-      this.host.forgetWorktree(worktreeId, repo.id, hostId)
-    if (syncCopyWorktrees(this.host.getStore(), repo, listing, forget)) {
+      void purges.push(this.host.forgetWorktree(worktreeId, repo.id, hostId))
+    const changed = syncCopyWorktrees(this.host.getStore(), repo, listing, forget)
+    await Promise.all(purges)
+    if (changed) {
       // Why: an adopted copy's folder is an authorized root, so file operations must see it at once.
       invalidateAuthorizedRootsCache()
       this.host.worktreesChanged(repo.id)
@@ -223,7 +227,7 @@ export class RuntimePerforceCopyCommands {
       await gate?.finish(completed)
     }
     if (found) {
-      this.host.forgetWorktree(found.worktreeId, repo.id, hostId)
+      await this.host.forgetWorktree(found.worktreeId, repo.id, hostId)
     }
     this.host.worktreesChanged(repo.id)
     return result

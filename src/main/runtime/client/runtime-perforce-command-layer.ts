@@ -23,7 +23,7 @@ export abstract class OrcaRuntimeWithPerforceCommands extends OrcaRuntimeWithSta
     worktreeId: string,
     repoId: string,
     removalHostId?: ExecutionHostId
-  ): void
+  ): Promise<void>
 
   constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithStateFields>) {
     super(...args)

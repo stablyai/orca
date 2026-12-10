@@ -111,9 +111,11 @@ function makeCommands(repo: Repo, meta: Record<string, Partial<WorktreeMeta>> = 
       return { finish: async (completed: boolean) => void events.push(`gate-done:${completed}`) }
     }),
     stopWorkspaceTerminals: vi.fn(async () => void events.push('stop-terminals')),
-    forgetWorktree: vi.fn(
-      (worktreeId: string, _repoId: string) => void events.push(`forget:${worktreeId}`)
-    ),
+    forgetWorktree: vi.fn(async (worktreeId: string, _repoId: string) => {
+      events.push(`forget:${worktreeId}`)
+      await Promise.resolve()
+      events.push(`forgot:${worktreeId}`)
+    }),
     worktreesChanged: vi.fn(() => void events.push('worktrees-changed')),
     reposChanged: vi.fn(() => void events.push('repos-changed'))
   }
@@ -194,6 +196,7 @@ describe('RuntimePerforceCopyCommands', () => {
       'remove',
       'gate-done:true',
       'forget:repo-1::D:\\ws.wt\\copy-1',
+      'forgot:repo-1::D:\\ws.wt\\copy-1',
       'worktrees-changed'
     ])
   })
