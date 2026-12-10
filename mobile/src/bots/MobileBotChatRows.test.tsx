@@ -184,7 +184,7 @@ describe('MobileBotChatRow', () => {
       chat: makeHomeChat(7),
       foldable: true,
       open: false,
-      trailing: { kind: 'summary', counts: { waiting: 0, running: 7 } }
+      trailing: { kind: 'summary', counts: { waiting: 0, stopped: 0, running: 7 } }
     }
     const renderer = renderRow(facts, onOpen)
     const pressables = renderer.root.findAll((node) => String(node.type) === 'Pressable')
@@ -227,7 +227,7 @@ describe('MobileBotChatRow', () => {
         chat: makeHomeChat(6, 1),
         foldable: true,
         open: false,
-        trailing: { kind: 'summary', counts: { waiting: 1, running: 6 } }
+        trailing: { kind: 'summary', counts: { waiting: 1, stopped: 0, running: 6 } }
       },
       onOpen
     )
@@ -303,7 +303,10 @@ describe('MobileBotChatRow', () => {
     expect(foldedItems).toHaveLength(1)
     const chatFacts = foldedItems![0].view.botChat!
     expect(chatFacts.open).toBe(false)
-    expect(chatFacts.trailing).toEqual({ kind: 'summary', counts: { waiting: 1, running: 1 } })
+    expect(chatFacts.trailing).toEqual({
+      kind: 'summary',
+      counts: { waiting: 1, stopped: 0, running: 1 }
+    })
 
     const renderer = renderRow(chatFacts, onOpen)
     const summaryPressable = pressableAncestor(findTextNode(renderer, '1 needs you · 1 running'))
