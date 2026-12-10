@@ -29322,6 +29322,7 @@
       "listSkipped": "Setup skipped",
       "listSkippedTitle": "The last run skipped setup because its branch's orca.yaml setup commands changed. Review them from the actions menu."
     },
+    "once": "Once",
     "botTarget": {
       "chat": "{{name}}'s Chat",
       "runsIn": "Runs in",
