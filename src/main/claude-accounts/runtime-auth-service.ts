@@ -36,15 +36,17 @@ export class ClaudeRuntimeAuthService {
     this.stopSettingsWatch = watchClaudeProfileSettings({
       ready: this.router.envReady,
       source: () => join(this.router.systemDefaultHome(), 'settings.json'),
-      refresh: async () => {
-        await Promise.all(
-          this.router.accountHomes().map((home) =>
-            this.router.prepareAccount(basename(dirname(home))).catch((error: unknown) => {
-              console.warn(`[claude-profile] Could not refresh ${home}/settings.json:`, error)
-            })
+      refresh: () =>
+        this.serializeMutation(async () => {
+          const homes = await this.router.accountHomesAsync()
+          await Promise.all(
+            homes.map((home) =>
+              this.router.prepareAccount(basename(dirname(home))).catch((error: unknown) => {
+                console.warn(`[claude-profile] Could not refresh ${home}/settings.json:`, error)
+              })
+            )
           )
-        )
-      }
+        })
     })
     installClaudeProfileRouter(this.router)
     installClaudeObservedConfigDirs(
@@ -136,17 +138,19 @@ export class ClaudeRuntimeAuthService {
     accountId: string,
     target: ClaudeAccountSelectionTarget
   ): Promise<void> {
-    const wsl = this.wslRouteFor(target)
-    if (!wsl) {
-      await this.router.removeAccount(accountId)
-      return
-    }
-    // Deleted distros must not block account removal.
-    await wsl.router.removeAccount(wsl.distro, accountId).catch((error: unknown) => {
-      console.warn(
-        `[claude-profile] Could not delete the Claude account folder in WSL ${wsl.distro}:`,
-        error
-      )
+    await this.serializeMutation(async () => {
+      const wsl = this.wslRouteFor(target)
+      if (!wsl) {
+        await this.router.removeAccount(accountId)
+        return
+      }
+      // Deleted distros must not block account removal.
+      await wsl.router.removeAccount(wsl.distro, accountId).catch((error: unknown) => {
+        console.warn(
+          `[claude-profile] Could not delete the Claude account folder in WSL ${wsl.distro}:`,
+          error
+        )
+      })
     })
   }
 

@@ -9,19 +9,37 @@ export function watchClaudeProfileSettings(args: {
   let closed = false
   let stop: (() => void) | undefined
   void args.ready
-    .then(() => {
+    .then(async () => {
       if (closed) {
         return
       }
       const source = args.source()
+      let refreshing: Promise<void> | null = null
+      let refreshAgain = false
+      const requestRefresh = (): void => {
+        if (refreshing) {
+          refreshAgain = true
+          return
+        }
+        refreshing = (async () => {
+          do {
+            refreshAgain = false
+            await args.refresh().catch(() => undefined)
+          } while (refreshAgain && !closed)
+        })().finally(() => {
+          refreshing = null
+        })
+      }
       const watcher = watchFileAcrossReplacement(
         source,
-        () => void args.refresh().catch(() => undefined),
+        requestRefresh,
         (error) =>
-          console.warn('[claude-profile] System default Claude settings watch failed:', error)
+          console.warn('[claude-profile] System default Claude settings watch failed:', error),
+        { deferInitialBind: true }
       )
       const sweep = setInterval(() => void watcher.refresh(), 30_000)
       sweep.unref?.()
+      await watcher.refresh()
       const close = (): void => {
         clearInterval(sweep)
         void watcher.close()
