@@ -4,6 +4,8 @@ import { TERMINAL_INPUT_MAX_BYTES } from '../../terminal/input/terminal-input'
 import type { PluginHookName } from '../contributions/plugin-hook-contribution'
 import { PLUGIN_TERMINAL_ID_MAX_LENGTH } from '../workers/plugin-host-api'
 
+const PLUGIN_CHAT_ID_MAX_LENGTH = 256
+
 /** How long Orca waits on one plugin's hook before it carries on as if the plugin passed. */
 export const PLUGIN_HOOK_DEFAULT_DEADLINE_MS = 2_000
 
@@ -110,7 +112,10 @@ const createAgentToolCall = () => ({
   /** The agent CLI whose hook reported the call, e.g. `claude` or `codex`. */
   agent: z.string().min(1).max(64),
   workspaceId: z.string().min(1).max(2048).nullable(),
+  /** Absent for a chat, which runs in no terminal. */
   terminalId: z.string().min(1).max(PLUGIN_TERMINAL_ID_MAX_LENGTH).optional(),
+  /** The chat's Orca session id, for an agent in a chat (a bot's included). */
+  chatId: z.string().min(1).max(PLUGIN_CHAT_ID_MAX_LENGTH).optional(),
   /** The tool's name as the agent reports it, e.g. `Bash` or `Write`. */
   tool: z.string().min(1).max(256),
   /** The tool's arguments as the agent reports them. */
@@ -191,7 +196,7 @@ export const PLUGIN_HOOK_SPECS = {
     mutable: ['input'],
     deadlineMs: PLUGIN_HOOK_DEFAULT_DEADLINE_MS,
     summary:
-      'An agent in an Orca terminal is about to run a tool. Claude Code waits for the answer: return `{ deny }` to refuse the call (the agent sees the reason) or change `input` with `next`; the person is still asked as usual. Other agents only report the call, so their results are ignored. Agents on SSH or WSL hosts are not hooked yet.'
+      "An agent in an Orca terminal, or Claude in an Orca chat (a bot's included), is about to run a tool. Claude Code, in a terminal or a chat, waits for the answer: return `{ deny }` to refuse the call (the agent sees the reason) or change `input` with `next`; the person is still asked as usual. Other agents only report the call, so their results are ignored. A chat's event carries `chatId` and no `terminalId`. Terminal agents on SSH or WSL hosts are not hooked yet."
   },
   'agent.tool.after': {
     payload: agentToolAfterHookPayloadSchema,
@@ -199,7 +204,7 @@ export const PLUGIN_HOOK_SPECS = {
     mutable: [],
     deadlineMs: PLUGIN_HOOK_DEFAULT_DEADLINE_MS,
     summary:
-      'An agent in an Orca terminal finished a tool call (successfully or not). Observe only: Orca does not wait for it.'
+      "An agent in an Orca terminal, or Claude in an Orca chat (a bot's included), finished a tool call (successfully or not). A chat's event carries `chatId` and no `terminalId`. Observe only: Orca does not wait for it."
   },
   'editor.save.before': {
     payload: editorSaveBeforeHookPayloadSchema,

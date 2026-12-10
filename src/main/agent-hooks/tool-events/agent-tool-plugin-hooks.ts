@@ -1,6 +1,9 @@
 import type { IncomingHttpHeaders, ServerResponse } from 'node:http'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
-import { PLUGIN_HOOK_SPECS } from '../../../shared/plugins/events/plugin-hook-payloads'
+import {
+  PLUGIN_HOOK_SPECS,
+  type PluginHookPayload
+} from '../../../shared/plugins/events/plugin-hook-payloads'
 import {
   notifyPluginHook,
   PluginHookDeniedError,
@@ -13,7 +16,9 @@ import { readAgentToolCall, type AgentToolCallOwner } from './agent-tool-call-re
 export const AGENT_TOOL_DECISION_HEADER = 'x-orca-hook-decision'
 export const CLAUDE_PRE_TOOL_USE_DECISION = 'claude-pre-tool-use-v1'
 // Why 6 s: the script waits 8 s at most, so Orca answers (or passes) before it gives up.
-const DECISION_BUDGET_MS = 6_000
+export const AGENT_TOOL_DECISION_BUDGET_MS = 6_000
+
+type AgentToolBeforePayload = PluginHookPayload<'agent.tool.before'>
 
 function record(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -23,6 +28,41 @@ function record(value: unknown): Record<string, unknown> | null {
 
 function claudePreToolUse(fields: Record<string, unknown>): string {
   return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', ...fields } })
+}
+
+/** What plugins decided about one call: refuse it, or run it with changed input. */
+export type AgentToolBeforeDecision =
+  | { kind: 'deny'; reason: string }
+  | { kind: 'input'; input: Record<string, unknown> }
+
+/**
+ * Runs `agent.tool.before` for an agent that waits on the answer. Null lets the call through
+ * unchanged: no plugin decided, the budget ran out, or a plugin failed (fails open).
+ */
+export async function decideAgentToolBefore(
+  payload: AgentToolBeforePayload
+): Promise<AgentToolBeforeDecision | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const budget = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), AGENT_TOOL_DECISION_BUDGET_MS)
+  })
+  try {
+    const decided = await Promise.race([
+      runPluginHook('agent.tool.before', PLUGIN_HOOK_SPECS['agent.tool.before'].payload, payload),
+      budget
+    ])
+    const input = record(decided?.input)
+    // Claude Code takes only an object; any other change is left out.
+    return input && JSON.stringify(input) !== JSON.stringify(payload.input)
+      ? { kind: 'input', input }
+      : null
+  } catch (error) {
+    return error instanceof PluginHookDeniedError
+      ? { kind: 'deny', reason: `${error.pluginKey}: ${error.reason}` }
+      : null
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 /**
@@ -54,34 +94,13 @@ export async function answerAgentToolPluginHooks(
     notifyPluginHook('agent.tool.before', call.payload)
     return null
   }
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const budget = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), DECISION_BUDGET_MS)
-  })
-  try {
-    const decided = await Promise.race([
-      runPluginHook(
-        'agent.tool.before',
-        PLUGIN_HOOK_SPECS['agent.tool.before'].payload,
-        call.payload
-      ),
-      budget
-    ])
-    const input = record(decided?.input)
-    // Claude Code takes only an object; any other change is left out.
-    return input && JSON.stringify(input) !== JSON.stringify(call.payload.input)
-      ? claudePreToolUse({ updatedInput: input })
-      : null
-  } catch (error) {
-    return error instanceof PluginHookDeniedError
-      ? claudePreToolUse({
-          permissionDecision: 'deny',
-          permissionDecisionReason: `${error.pluginKey}: ${error.reason}`
-        })
-      : null
-  } finally {
-    clearTimeout(timer)
+  const decision = await decideAgentToolBefore(call.payload)
+  if (!decision) {
+    return null
   }
+  return decision.kind === 'deny'
+    ? claudePreToolUse({ permissionDecision: 'deny', permissionDecisionReason: decision.reason })
+    : claudePreToolUse({ updatedInput: decision.input })
 }
 
 const TOOL_HOOKS_DISABLED_HEADERS = { 'x-orca-tool-hooks': '0' } as const
