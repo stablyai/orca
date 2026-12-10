@@ -67,8 +67,11 @@ it('skips sign-in keys when copying defaults and keeps the account’s own sign-
     model: 'opus',
     env: {
       ANTHROPIC_API_KEY: 'sk-ant-default-fake',
+      anthropic_api_key: 'sk-ant-lower-fake',
       ANTHROPIC_AUTH_TOKEN: 'tok-default-fake',
       CLAUDE_CODE_OAUTH_TOKEN: 'oauth-default-fake',
+      AWS_BEARER_TOKEN_BEDROCK: 'bedrock-default-fake',
+      ANTHROPIC_CUSTOM_HEADERS: 'Authorization: Bearer default-fake',
       ANTHROPIC_BASE_URL: 'https://proxy.example.invalid',
       HTTP_PROXY: 'http://127.0.0.1:8080'
     }
@@ -89,8 +92,10 @@ it('skips sign-in keys when copying defaults and keeps the account’s own sign-
     forceLoginOrgUUID: '00000000-0000-0000-0000-000000000002',
     model: 'opus',
     env: {
-      ANTHROPIC_API_KEY: 'sk-ant-account-fake',
+      anthropic_api_key: 'sk-ant-account-fake',
       CLAUDE_CODE_OAUTH_TOKEN: 'oauth-account-fake',
+      AWS_BEARER_TOKEN_BEDROCK: 'bedrock-account-fake',
+      ANTHROPIC_CUSTOM_HEADERS: 'Authorization: Bearer account-fake',
       ANTHROPIC_BASE_URL: 'https://proxy.example.invalid',
       HTTP_PROXY: 'http://127.0.0.1:8080'
     }
@@ -106,6 +111,7 @@ it('skips sign-in keys when copying defaults and keeps the account’s own sign-
     env: {
       ANTHROPIC_API_KEY: 'sk-ant-updated-default-fake',
       ANTHROPIC_AUTH_TOKEN: 'tok-updated-default-fake',
+      ANTHROPIC_CUSTOM_HEADERS: 'X-Trace-Id: shared-trace',
       ANTHROPIC_BASE_URL: 'https://proxy-v2.example.invalid',
       HTTP_PROXY: 'http://127.0.0.1:8080'
     }
@@ -120,8 +126,10 @@ it('skips sign-in keys when copying defaults and keeps the account’s own sign-
     env: {
       ANTHROPIC_BASE_URL: 'https://proxy-v2.example.invalid',
       HTTP_PROXY: 'http://127.0.0.1:8080',
-      ANTHROPIC_API_KEY: 'sk-ant-account-fake',
-      CLAUDE_CODE_OAUTH_TOKEN: 'oauth-account-fake'
+      anthropic_api_key: 'sk-ant-account-fake',
+      CLAUDE_CODE_OAUTH_TOKEN: 'oauth-account-fake',
+      AWS_BEARER_TOKEN_BEDROCK: 'bedrock-account-fake',
+      ANTHROPIC_CUSTOM_HEADERS: 'Authorization: Bearer account-fake'
     }
   })
 })

@@ -7,6 +7,7 @@ import {
   ClaudeProfileSurfaceError,
   type ClaudeProfileSurfaceOutcome
 } from '../claude-profile-report'
+import { CLAUDE_AUTH_ENV_VARS, isAuthLikeCustomHeaders } from '../../runtime-auth/environment'
 
 // Auth settings stay per account so one login never answers for another.
 const PRIVATE_SETTINGS_KEYS = new Set([
@@ -17,14 +18,22 @@ const PRIVATE_SETTINGS_KEYS = new Set([
   'forceLoginOrgUUID'
 ])
 
-const PRIVATE_ENV_KEYS = new Set([
-  'ANTHROPIC_API_KEY',
-  'ANTHROPIC_AUTH_TOKEN',
-  'CLAUDE_CODE_OAUTH_TOKEN'
-])
+const PRIVATE_ENV_KEYS: ReadonlySet<string> = new Set(CLAUDE_AUTH_ENV_VARS)
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isPrivateEnvEntry(name: string, value: unknown): boolean {
+  const normalized = name.toUpperCase()
+  if (PRIVATE_ENV_KEYS.has(normalized)) {
+    return true
+  }
+  return (
+    normalized === 'ANTHROPIC_CUSTOM_HEADERS' &&
+    typeof value === 'string' &&
+    isAuthLikeCustomHeaders(value)
+  )
 }
 
 function selectSharedSettings(source: Record<string, unknown>): Record<string, unknown> {
@@ -35,7 +44,7 @@ function selectSharedSettings(source: Record<string, unknown>): Record<string, u
     }
     if (key === 'env' && isPlainRecord(value)) {
       const sharedEnv = Object.fromEntries(
-        Object.entries(value).filter(([name]) => !PRIVATE_ENV_KEYS.has(name))
+        Object.entries(value).filter(([name, entry]) => !isPrivateEnvEntry(name, entry))
       )
       if (Object.keys(sharedEnv).length > 0 || Object.keys(value).length === 0) {
         shared.env = sharedEnv
@@ -51,7 +60,9 @@ function selectPrivateEnv(value: unknown): Record<string, unknown> {
   if (!isPlainRecord(value)) {
     return {}
   }
-  return Object.fromEntries(Object.entries(value).filter(([name]) => PRIVATE_ENV_KEYS.has(name)))
+  return Object.fromEntries(
+    Object.entries(value).filter(([name, entry]) => isPrivateEnvEntry(name, entry))
+  )
 }
 
 // Digests, not values, so proxy keys in settings are not stored a second time.
@@ -81,7 +92,15 @@ function mergeSettings(
       const privateEnv = selectPrivateEnv(current.value.env)
       const hasPrivateEnv = Object.keys(privateEnv).length > 0
       if (Object.hasOwn(defaults, 'env') && isPlainRecord(defaults.env)) {
-        settings.env = hasPrivateEnv ? { ...defaults.env, ...privateEnv } : defaults.env
+        if (hasPrivateEnv) {
+          const privateNames = new Set(Object.keys(privateEnv).map((name) => name.toUpperCase()))
+          const sharedEnv = Object.fromEntries(
+            Object.entries(defaults.env).filter(([name]) => !privateNames.has(name.toUpperCase()))
+          )
+          settings.env = { ...sharedEnv, ...privateEnv }
+        } else {
+          settings.env = defaults.env
+        }
       } else if (hasPrivateEnv) {
         settings.env = privateEnv
       } else if (Object.hasOwn(defaults, 'env')) {
