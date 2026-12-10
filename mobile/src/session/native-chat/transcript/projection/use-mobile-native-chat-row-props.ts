@@ -74,7 +74,10 @@ export type MobileNativeChatRowLookups = {
 export function mobileNativeChatSheetRowProps(
   index: number,
   message: NativeChatMessage,
-  lookups: Pick<MobileNativeChatRowLookups, 'rowKeyOf' | 'taskListPredecessors'>
+  lookups: Pick<
+    MobileNativeChatRowLookups,
+    'rowKeyOf' | 'taskListPredecessors' | 'receipts' | 'actionablePromptIds'
+  >
 ): MobileNativeChatRowProps {
   const predecessors = lookups.taskListPredecessors.get(message.id)
   return {
@@ -84,8 +87,8 @@ export function mobileNativeChatSheetRowProps(
     previousUpdatePlan: predecessors?.update_plan,
     unsentNotice: undefined,
     unsentHostUpdate: false,
-    receipt: undefined,
-    awaiting: false,
+    receipt: lookups.receipts?.get(message.id),
+    awaiting: isActionableStructuredAgentSessionPrompt(message.id, lookups.actionablePromptIds),
     runOwner: undefined,
     turnStatus: null,
     turnExpanded: false,

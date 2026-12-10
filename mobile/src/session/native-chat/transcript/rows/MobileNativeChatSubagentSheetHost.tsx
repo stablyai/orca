@@ -3,6 +3,9 @@ import type {
   NativeChatMessage,
   NativeChatSubagentEntry
 } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
+import type { MobileChatPermission } from '../../input/prompts/mobile-native-chat-permission'
+import type { MobileChatQuestion } from '../../input/prompts/mobile-native-chat-question'
 import { MobileNativeChatSubagentSheet } from './MobileNativeChatSubagentSheet'
 import { useMobileNativeChatSubagentSheet } from './use-mobile-native-chat-subagent-sheet'
 
@@ -17,15 +20,42 @@ export type MobileNativeChatSubagentsProp = {
   onClose: () => void
 }
 
+/** The prompt the session waits on that the open child produced, by its journal item's producer; null otherwise. */
+export function mobileNativeChatSubagentWaitingPrompt(
+  agentId: string | null,
+  prompts: { permission: MobileChatPermission | null; question: MobileChatQuestion | null }
+): { kind: 'permission' | 'question' } | null {
+  if (agentId === null) {
+    return null
+  }
+  if (prompts.permission?.subagentId === agentId) {
+    return { kind: 'permission' }
+  }
+  if (prompts.question?.subagentId === agentId) {
+    return { kind: 'question' }
+  }
+  return null
+}
+
+/** The chat's receipts and open prompts, which the sheet shows read-only and never answers. */
+export type MobileNativeChatSubagentPrompts = {
+  receipts: ReadonlyMap<string, NativeChatResolvedPrompt> | null
+  actionablePromptIds: readonly string[] | undefined
+  permission: MobileChatPermission | null
+  question: MobileChatQuestion | null
+}
+
 /** The open subagent's sheet, or nothing when none is open or its rows haven't loaded. */
 export function MobileNativeChatSubagentSheetHost({
   subagents,
   allMessages,
-  fontScale
+  fontScale,
+  prompts
 }: {
   subagents?: MobileNativeChatSubagentsProp
   allMessages: readonly NativeChatMessage[]
   fontScale: number
+  prompts: MobileNativeChatSubagentPrompts
 }): React.JSX.Element | null {
   const t = useMobileTranslation()
   const sheet = useMobileNativeChatSubagentSheet({
@@ -54,6 +84,9 @@ export function MobileNativeChatSubagentSheetHost({
       chain={sheet.chain}
       entries={subagents.entries}
       available={sheet.available}
+      receipts={prompts.receipts}
+      actionablePromptIds={prompts.actionablePromptIds}
+      waitingPrompt={mobileNativeChatSubagentWaitingPrompt(sheet.agentId, prompts)}
       onClose={() => subagents.onClose()}
       onOpen={sheet.onOpenSheetAgent}
     />
