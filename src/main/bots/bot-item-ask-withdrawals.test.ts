@@ -181,10 +181,15 @@ describe('Needs you asks kept open --while', () => {
     const question = store.get(uid)!.questionEvent!
     store.withdrawAsk(uid, question, { kind: 'until', at: LATER, state: 'passed' }, LATER)
     const late = () => store.ownerComment(uid, 'Yes', OWNER, [], LATER + 1, undefined, question)
-    expect(late).toThrow(expect.objectContaining({ code: 'item_changed' }))
+    expect(late).toThrow(
+      expect.objectContaining({
+        code: 'item_changed',
+        message: expect.stringContaining('Orca withdrew this question')
+      })
+    )
     // Still refused once the bot has moved on and closed the item.
     store.close(uid, 'done', undefined, BOT)
-    expect(late).toThrow(expect.objectContaining({ code: 'item_changed' }))
+    expect(late).toThrow(expect.objectContaining({ code: 'item_closed' }))
     expect(store.ownerComment(uid, 'Noted.', OWNER, [], LATER + 2).eventId).not.toBeNull()
 
     // A later comment that asks nothing became the item's question; a reply naming the ask itself is

@@ -90,6 +90,8 @@ export class BotItemsOwner extends BotItemsWrites {
         if (!isOpenBotItemStatus(item.status)) {
           throw new BotItemError('item_closed', `Item ${item.number} is closed.`)
         }
+        // A reply to a question Orca withdrew would land as a plain comment the bot reads as no answer.
+        assertNotWithdrawnReply(this.db, item, !asking && !plain ? questionEventId : undefined)
         if (!asking) {
           throw new BotItemError(
             'item_changed',
@@ -103,8 +105,6 @@ export class BotItemsOwner extends BotItemsWrites {
           )
         }
       }
-      // A reply to a question Orca withdrew would land as a plain comment the bot reads as no answer.
-      assertNotWithdrawnReply(this.db, item, !asking && !plain ? questionEventId : undefined)
       // While the bot asks, a comment not sent as plain is the answer: it names the question (a quick
       // reply's own, else the ask waiting), and the move it makes says so. A plain one answers nothing,
       // and leaves the item waiting while an ask is open.
