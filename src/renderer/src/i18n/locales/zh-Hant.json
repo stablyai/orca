@@ -31232,9 +31232,7 @@
       "turnOnMemorySaver": "開啟記憶體節省模式"
     },
     "disk": {
-      "title": "磁碟空間即將用盡",
-      "description": "在「設定 > 工作區清理」中找出不再需要的工作區。",
-      "reviewOld": "檢視舊的工作區"
+      "title": "磁碟空間即將用盡"
     },
     "dontShowAgain": "不再顯示"
   },

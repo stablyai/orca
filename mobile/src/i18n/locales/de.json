@@ -1653,7 +1653,8 @@
       "pairingTemporarilyUnavailable": "Kopplung vorübergehend nicht verfügbar",
       "unlockHint": "Telefon entsperren, dann zum erneuten Versuch tippen",
       "worktreeAccessibilitySummary": "{{summary}}, {{activeCount}} aktiv",
-      "tapToPairAgain": "Zum erneuten Koppeln tippen"
+      "tapToPairAgain": "Zum erneuten Koppeln tippen",
+      "serverTooLarge": "{{name}}: zu viele Arbeitsbereiche zum Auflisten"
     },
     "hostProtocolGate": {
       "checkingCompatibility": "Host-Kompatibilität wird geprüft"

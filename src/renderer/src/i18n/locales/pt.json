@@ -32491,9 +32491,7 @@
       "turnOnMemorySaver": "Ativar Economia de Memória"
     },
     "disk": {
-      "title": "Seu disco está quase cheio",
-      "description": "Encontre espaços de trabalho de que você não precisa mais em Configurações > Limpeza de Espaços de Trabalho.",
-      "reviewOld": "Revisar espaços de trabalho antigos"
+      "title": "Seu disco está quase cheio"
     },
     "dontShowAgain": "Não mostrar novamente"
   },
