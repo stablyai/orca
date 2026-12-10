@@ -552,3 +552,53 @@ it('commits a browsed agent configured unlisted model on click', async () => {
     screen.getByRole('option', { name: 'gpt-custom-unlisted' }).getAttribute('data-current')
   ).toBe('true')
 })
+
+it('marks the empty-catalog default row current only when no explicit model is selected', async () => {
+  const emptyCatalog: AgentPickerEntry['catalog'] = {
+    origin: 'probe',
+    fetchedAt: 1,
+    listingNamesConfiguredModel: true,
+    models: []
+  }
+
+  render(
+    <Harness
+      entries={[
+        entry('claude', 'Claude'),
+        codexSettledEntry({
+          catalog: emptyCatalog,
+          structured: { model: 'gpt-custom-unlisted' }
+        })
+      ]}
+    />
+  )
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
+  await act(async () =>
+    fireEvent.click(screen.getByRole('option', { name: 'gpt-custom-unlisted' }))
+  )
+  expect(
+    screen.getByRole('option', { name: 'gpt-custom-unlisted' }).getAttribute('data-current')
+  ).toBe('true')
+  expect(screen.getByRole('option', { name: 'Codex default' }).getAttribute('data-current')).toBe(
+    'false'
+  )
+  expect(document.querySelectorAll('[data-agent-launch-setup] [data-current="true"]')).toHaveLength(
+    1
+  )
+
+  cleanup()
+  render(
+    <Harness entries={[entry('claude', 'Claude'), codexSettledEntry({ catalog: emptyCatalog })]} />
+  )
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
+  expect(screen.getByRole('option', { name: 'Codex default' }).getAttribute('data-current')).toBe(
+    'false'
+  )
+  await act(async () => fireEvent.click(screen.getByRole('option', { name: 'Codex default' })))
+  expect(screen.getByRole('option', { name: 'Codex default' }).getAttribute('data-current')).toBe(
+    'true'
+  )
+  expect(document.querySelectorAll('[data-agent-launch-setup] [data-current="true"]')).toHaveLength(
+    1
+  )
+})

@@ -339,7 +339,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
                         label={t('agentPicker.useAgentDefault', '{{agent}} default', {
                           agent: entry.label
                         })}
-                        current={!browsing}
+                        current={!browsing && !currentModel}
                         disabled={state.modelDisabled}
                         onSelect={() => pickModel({ kind: 'choice', patch: {} })}
                       />
