@@ -119,7 +119,14 @@ export async function getLinuxEncryptionKey(
       ? portalKeys.length > 0
         ? {}
         : { keyringFailure: secrets.portalFailure ?? 'key-unavailable' }
-      : { keyringUnavailable: true, keyringFailure: secrets.failure ?? 'key-unavailable' })
+      : {
+          keyringUnavailable: true,
+          // A locked portal secret also means a locked keyring, even if the password lookup failed otherwise.
+          keyringFailure:
+            secrets.portalFailure === 'keyring-locked'
+              ? 'keyring-locked'
+              : (secrets.failure ?? 'key-unavailable')
+        })
   }
 }
 
