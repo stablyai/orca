@@ -17,7 +17,6 @@ export type LocalAgentInventoryLifecycle = {
   /** Refreshes sent as a user act; a background one may be refused for a stopped WSL distro. */
   wakeRefreshes: WeakSet<Promise<TuiAgent[]>>
   explicitRefreshes: WeakSet<Promise<TuiAgent[]>>
-  wakeDetects: WeakSet<Promise<TuiAgent[]>>
   /** Contexts whose last probe the E9 gate refused (distro not running), not a real failure. */
   refusedContextKeys: Set<string>
   keptThroughFailure: WeakSet<TuiAgent[]>
@@ -234,7 +233,7 @@ export function refreshLocalAgentInventory(
   return pending
 }
 
-/** Records whether a context's failed probe was an E9 refusal, which a picker opening may retry. */
+/** Records whether a context's failed probe was an E9 refusal: a stopped distro, not a missing agent. */
 export function markLocalAgentRefusal(
   lifecycle: Pick<LocalAgentInventoryLifecycle, 'refusedContextKeys'>,
   contextKey: string,

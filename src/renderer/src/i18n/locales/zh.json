@@ -5089,6 +5089,7 @@
             "8dea9b5cdf": "没有启用代理",
             "terminalListNeedsServerUpdate": "更新此服务器上的 Orca 以列出终端智能体",
             "terminalListFailed": "无法列出此工作区的终端智能体",
+            "terminalListWslStopped": "此 WSL 发行版已停止。打开终端以启动它并列出其智能体。",
             "chatNotInstalled": "未安装",
             "chatInstallRequired": "需要安装",
             "startChat": "与 {{value0}} 开始聊天",

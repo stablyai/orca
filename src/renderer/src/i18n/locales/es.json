@@ -5228,6 +5228,7 @@
             "agentsLoading": "Cargando agentes",
             "terminalListNeedsServerUpdate": "Actualiza Orca en este servidor para ver los agentes de terminal",
             "terminalListFailed": "No se pudieron listar los agentes de terminal de este espacio de trabajo",
+            "terminalListWslStopped": "Esta distribución de WSL está detenida. Abre una terminal para iniciarla y listar sus agentes.",
             "chatNotOnWindows": "Chat aún no disponible en Windows",
             "chatUpdateRequired": "Chat: actualiza la CLI"
           },

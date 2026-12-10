@@ -38,7 +38,6 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
     refreshPromises: new Map(),
     wakeRefreshes: new WeakSet(),
     explicitRefreshes: new WeakSet(),
-    wakeDetects: new WeakSet(),
     refusedContextKeys: new Set(),
     keptThroughFailure: new WeakSet(),
     failedDetectContextKeys: new Set(),
@@ -74,15 +73,11 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
           getLocalAgentPreflightContext(get(), undefined, undefined, worktreeId)
         )
       ),
-    ensureDetectedAgentsForPicker: (worktreeId?: string | null): Promise<TuiAgent[]> =>
-      actions.ensureDetectedAgents(worktreeId, false, false, { wakeWslDistro: true }),
     ensureDetectedAgents: (
       worktreeId?: string | null,
       nativeHost = false,
-      includeDisabled = false,
-      options: LocalAgentRefreshOptions = {}
+      includeDisabled = false
     ): Promise<TuiAgent[]> => {
-      const wake = options.wakeWslDistro === true
       const isolatedInventory =
         includeDisabled || nativeHost || worktreeId === FLOATING_TERMINAL_WORKTREE_ID
       const context = nativeHost
@@ -91,8 +86,7 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
       const contextKey = localAgentInventoryContextKey(context, includeDisabled)
       const existing = get().localDetectedAgentIdsByContext[contextKey]
       const inflightRefresh = lifecycle.refreshPromises.get(contextKey)
-      // A picker's wake must not ride a background probe that a stopped WSL distro refuses.
-      if (inflightRefresh && (!wake || lifecycle.wakeRefreshes.has(inflightRefresh))) {
+      if (inflightRefresh) {
         if (!isolatedInventory) {
           lifecycle.legacyRefreshContextKey = contextKey
         }
@@ -127,7 +121,7 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
         }
       }
       const inflight = lifecycle.detectPromises.get(contextKey)
-      if (inflight && (!wake || lifecycle.wakeDetects.has(inflight))) {
+      if (inflight) {
         exposeInflightToLegacy()
         return inflight
       }
@@ -149,8 +143,9 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
         }
       }))
       const detectArgs = includeDisabled ? context : { ...context, enabledOnly: true }
+      // Background detection: main refuses a stopped WSL distro rather than start it (E9).
       const pending = window.api.preflight
-        .detectAgents(wake ? { ...detectArgs, wakeWslDistro: true } : detectArgs)
+        .detectAgents(detectArgs)
         .then((ids) => {
           const typed = ids.filter(isTuiAgent)
           if (
@@ -208,9 +203,6 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
             lifecycle.detectPromises.delete(contextKey)
           }
         })
-      if (wake) {
-        lifecycle.wakeDetects.add(pending)
-      }
       lifecycle.detectPromises.set(contextKey, pending)
       return pending
     },
