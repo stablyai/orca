@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { AppState, BackHandler, Pressable, Text, View } from 'react-native'
+import { AppState, BackHandler, Keyboard, Pressable, Text, View } from 'react-native'
 import * as LocalAuthentication from 'expo-local-authentication'
 import { OrcaLogo } from '../components/icons/OrcaLogo'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -7,6 +7,7 @@ import { feedback, pressedStyle, radii, spacing, typography } from '../theme/mob
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { cachedAppLockPrefs, loadAppLockPrefs, type AppLockPrefs } from './lock-prefs'
 import { shouldLock } from './should-lock'
+import { setAppLockLocked } from './app-lock-state'
 
 let firstRead: Promise<AppLockPrefs | null> | null = null
 
@@ -30,6 +31,12 @@ export function AppLockGate({ children }: { children: ReactNode }) {
   const askingRef = useRef(false)
   // Mirrors `locked` for the AppState listener, which would otherwise re-prompt while already locked.
   const lockedRef = useRef(false)
+  // One place updates every view of the lock: state, the listener ref, and the shared flag.
+  const changeLocked = useCallback((next: boolean) => {
+    lockedRef.current = next
+    setAppLockLocked(next)
+    setLocked(next)
+  }, [])
   const backgroundedAt = useRef<number | null>(null)
   const previousState = useRef(AppState.currentState)
 
@@ -47,8 +54,7 @@ export function AppLockGate({ children }: { children: ReactNode }) {
       })
       // Cancelling or failing leaves the app locked; only a success clears it.
       if (result.success) {
-        lockedRef.current = false
-        setLocked(false)
+        changeLocked(false)
       }
     } catch {
       // No enrolment or a platform fault: stay locked rather than guess.
@@ -56,7 +62,7 @@ export function AppLockGate({ children }: { children: ReactNode }) {
       askingRef.current = false
       setAsking(false)
     }
-  }, [t])
+  }, [changeLocked, t])
 
   useEffect(() => {
     let disposed = false
@@ -65,26 +71,23 @@ export function AppLockGate({ children }: { children: ReactNode }) {
         return
       }
       if (loaded === null) {
-        lockedRef.current = true
+        changeLocked(true)
         setUnknown(true)
-        setLocked(true)
         return
       }
-      lockedRef.current = loaded.enabled
-      setLocked(loaded.enabled)
+      changeLocked(loaded.enabled)
     })
     return () => {
       disposed = true
     }
-  }, [])
+  }, [changeLocked])
 
   const applyLockFromPrefs = useCallback(
     (prefs: AppLockPrefs | null) => {
       // An unreadable preference is not permission to open, so it holds the lock.
       if (prefs === null) {
-        lockedRef.current = true
+        changeLocked(true)
         setUnknown(true)
-        setLocked(true)
         return
       }
       if (
@@ -97,11 +100,10 @@ export function AppLockGate({ children }: { children: ReactNode }) {
       ) {
         return
       }
-      lockedRef.current = true
-      setLocked(true)
+      changeLocked(true)
       void unlock()
     },
-    [unlock]
+    [changeLocked, unlock]
   )
 
   const retryRead = useCallback(async () => {
@@ -111,12 +113,11 @@ export function AppLockGate({ children }: { children: ReactNode }) {
     }
     setUnknown(false)
     if (!prefs.enabled) {
-      lockedRef.current = false
-      setLocked(false)
+      changeLocked(false)
       return
     }
     void unlock()
-  }, [unlock])
+  }, [changeLocked, unlock])
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (next) => {
@@ -145,6 +146,8 @@ export function AppLockGate({ children }: { children: ReactNode }) {
     if (!locked) {
       return
     }
+    // A focused keyboard field still takes hardware keys under the overlay, so dismiss it.
+    Keyboard.dismiss()
     // Back must not reveal the sessions under the lock.
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => true)
     return () => subscription.remove()

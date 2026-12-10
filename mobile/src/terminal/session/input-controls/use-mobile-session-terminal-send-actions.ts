@@ -22,6 +22,7 @@ import { useAgentSendKeyboardDismissal } from './use-agent-send-keyboard-dismiss
 import type { MobileSessionTerminalWebviewModel } from '../use-mobile-session-terminal-webview'
 import type { TerminalLiveInputSender } from '../../live-input/terminal-live-input-sender'
 import { useOptionalHostProtocolGates } from '../../../components/host-connection/host-protocol-gates-context'
+import { isAppLockLocked } from '../../../app-lock/app-lock-state'
 
 export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminalWebviewModel) {
   const {
@@ -98,7 +99,9 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
     targetHandle = activeHandle,
     isDeliveryTargetCurrent: () => boolean = () => true
   ): Promise<boolean> {
+    // The lock overlay stops touches, not a focused keyboard field, so refuse here.
     if (
+      isAppLockLocked() ||
       !client ||
       !targetHandle ||
       targetHandle !== activeHandle ||
@@ -137,6 +140,9 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
 
   const sendLiveTerminalInput = useCallback<TerminalLiveInputSender>(
     async (handle, bytes, origin, enqueue): Promise<boolean> => {
+      if (isAppLockLocked()) {
+        return false
+      }
       const text = encodeTerminalKeyForModes(
         normalizeTerminalTextInput(bytes),
         ptyModesRef.current.get(handle),
