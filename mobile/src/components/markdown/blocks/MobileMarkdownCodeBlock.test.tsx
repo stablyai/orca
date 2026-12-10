@@ -9,7 +9,7 @@ vi.mock('react-native', () => ({
   Platform: { OS: 'ios', select: (spec: Record<string, unknown>) => spec.ios ?? spec.default },
   Pressable: 'Pressable',
   ScrollView: 'ScrollView',
-  StyleSheet: { hairlineWidth: 0.5 },
+  StyleSheet: { hairlineWidth: 0.5, create: (x: unknown) => x },
   Text: 'Text',
   View: 'View'
 }))
@@ -66,7 +66,7 @@ describe('MobileMarkdownCodeBlock wrap layout (#63344)', () => {
     })
 
     const root = renderer!.root
-    const scrollBefore = root.findAllByType('ScrollView')
+    const scrollBefore = root.findAll((node) => node.type === 'ScrollView')
     expect(scrollBefore).toHaveLength(1)
     expect(scrollBefore[0].props.horizontal).toBe(true)
 
@@ -77,14 +77,14 @@ describe('MobileMarkdownCodeBlock wrap layout (#63344)', () => {
       wrapButton.props.onPress()
     })
 
-    expect(root.findAllByType('ScrollView')).toHaveLength(0)
+    expect(root.findAll((node) => node.type === 'ScrollView')).toHaveLength(0)
     const styles = stylesSheet.resolve('dark')
     const wrappedBox = root
-      .findAllByType('View')
+      .findAll((node) => node.type === 'View')
       .find((node) => node.props.style === styles.codeLinesWrappedBox)
     expect(wrappedBox).toBeDefined()
 
-    const codeTextNode = wrappedBox!.findByType('Text')
+    const codeTextNode = wrappedBox!.find((node) => node.type === 'Text')
     expect(flattenStyle(codeTextNode.props.style)).toMatchObject({
       flexShrink: 1,
       minWidth: 0
@@ -96,6 +96,6 @@ describe('MobileMarkdownCodeBlock wrap layout (#63344)', () => {
     act(() => {
       unwrapButton.props.onPress()
     })
-    expect(root.findAllByType('ScrollView')).toHaveLength(1)
+    expect(root.findAll((node) => node.type === 'ScrollView')).toHaveLength(1)
   })
 })
