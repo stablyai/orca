@@ -56,11 +56,7 @@ export function openBotSettings(botId: string, place?: BotSettingsPlace): void {
   }
 }
 
-/**
- * The bot's page with its Connectors tab showing. From Settings it waits for Settings' discard check, then leaves
- * Settings even when the bot's page was already the view behind it; Cancel changes nothing. `then` hears whether the
- * page opened, and never runs on Cancel. Without Settings open it all happens synchronously.
- */
+/** The bot's Connectors tab; from Settings only after its discard check (`then` never runs on Cancel). */
 export function openBotConnectorsTab(
   bot: Bot,
   entryKey?: string,

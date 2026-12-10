@@ -16,12 +16,7 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-/**
- * True when the setup goes to the bot's page, which then starts it; false to start it here now. Only a setup started
- * inside Settings moves: the bot's page may already show behind the floating Settings window. It moves only once
- * Settings' discard check approves; Cancel keeps Settings open and starts nothing, and a page that can't open runs
- * `startHere` instead.
- */
+/** True when a setup started in Settings moves to the bot's page after the discard check; false to start it here. */
 export function handOffConnectorSetup(
   bot: Bot,
   connector: BotConnectorId,

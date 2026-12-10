@@ -146,10 +146,7 @@ export function listHiddenByRailPage(): boolean {
   return selectRailPageHidesWorkspaceList(useAppStore.getState())
 }
 
-/**
- * Every rail exit from Settings goes through Settings' discard check; Cancel leaves everything as it was. Approved,
- * Settings closes before `intent` runs (told whether it did): the target may be the view already behind Settings.
- */
+/** Rail exits from Settings wait for its discard check, then close it first: the target may already be behind it. */
 export function navigateFromRail(intent: (leftSettings: boolean) => void): void {
   void leaveSettingsThen(
     () => useAppStore.getState().settingsWindowOpen,

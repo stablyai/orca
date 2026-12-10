@@ -10,8 +10,7 @@ const Settings = lazy(() => import('../Settings'))
 
 const SLOT_CLASS = 'flex min-h-0 min-w-0 flex-1 flex-col'
 
-// Why one detached host: Settings renders into it once, and the host moves between the floating window and the
-// full page, so switching modes keeps unsaved drafts instead of remounting Settings.
+// One host node moved between window and page, so switching modes never remounts Settings or loses drafts.
 let host: HTMLDivElement | null = null
 
 function settingsHost(): HTMLDivElement {

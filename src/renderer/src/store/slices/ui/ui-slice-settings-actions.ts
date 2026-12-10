@@ -11,9 +11,7 @@ export function createUiSettingsActions(set: UISliceSet, get: UISliceGet): Parti
   return {
     settingsWindowOpen: false,
     settingsWindowMaximized: readSettingsWindowMaximized(),
-    // Invariant: Settings open and maximized <=> activeView 'settings'. Maximized, it is the full page it always was,
-    // so everything that asks "is the workspace on screen?" through activeView keeps the right answer. Floating, the
-    // view behind it stays the active one.
+    // Invariant: open and maximized <=> activeView 'settings', so activeView still says whether the workspace shows.
     setSettingsWindowMaximized: (maximized) => {
       writeSettingsWindowMaximized(maximized)
       set((state) => ({
