@@ -69,6 +69,9 @@ export function formJournalDomainHistoryGroups(
   const bounded = reader.form !== CLIENT_HISTORY_READER.form
   let total = 0
   for (const group of groups) {
+    if (kept.length > 0 && total >= reader.budgetBytes) {
+      break
+    }
     if (!bodies && kept.length > 0) {
       const minBytes = group.reduce(
         (sum, header) => sum + minJournalDomainHistoryItemBytes(header, bounded),
@@ -112,7 +115,7 @@ export function formJournalDomainHistoryGroups(
     kept.push(formed.map(({ item }) => (bytes > maxItemBytes ? oversizedHistoryItem(item) : item)))
     submissions.push(...sends)
     total += bytes
-    if (bytes > reader.budgetBytes) {
+    if (total >= reader.budgetBytes) {
       break
     }
   }

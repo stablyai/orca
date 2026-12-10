@@ -10,7 +10,6 @@ import {
   type HistoryItemForm
 } from '../agent-session-wire/publication/history/agent-session-history-page-bounds'
 import { AGENT_SESSION_WIRE_PAYLOAD_HEAD_BYTES } from '../agent-session-wire/publication/history/agent-session-item-wire-form'
-import { BOUNDED_FRAME_ROW_BYTES } from '../agent-session-wire/publication/history/agent-session-bounded-frame-item'
 import { isStructuredAgentSessionStopNote } from '../../../shared/agent-session/view/structured-agent-session-stop-note-identity'
 import { readJournalDomainClientForms } from './journal-domain-item-presentation'
 import { readJournalDomainStopStates } from './journal-domain-item-display'
@@ -117,17 +116,13 @@ export function minJournalDomainHistoryItemBytes(
   bounded = false
 ): number {
   const raw = header.itemBytes
-  if (raw === undefined) {
+  if (raw === undefined || bounded) {
     return 0
   }
   if (header.bytes !== null) {
-    return !bounded || raw <= BOUNDED_FRAME_ROW_BYTES ? raw : 0
+    return raw
   }
-  if (
-    bounded ||
-    isStructuredAgentSessionStopNote(header.itemId) ||
-    raw > HISTORY_PAGE_CONTENT_BUDGET_BYTES
-  ) {
+  if (isStructuredAgentSessionStopNote(header.itemId) || raw > HISTORY_PAGE_CONTENT_BUDGET_BYTES) {
     return 0
   }
   return Math.min(raw, AGENT_SESSION_WIRE_PAYLOAD_HEAD_BYTES)
@@ -184,6 +179,9 @@ export function admitJournalDomainHistoryGroups(
     window.filter((header) => header.bytes === null).map((header) => header.itemId)
   )
   for (const group of journalDomainSequenceGroups(window)) {
+    if (groups.length > 0 && total >= budgetBytes) {
+      break
+    }
     if (groups.length > 0) {
       const minBytes = group.reduce(
         (sum, header) =>
@@ -220,7 +218,7 @@ export function admitJournalDomainHistoryGroups(
     if (bytes > maxItemBytes) {
       return { groups, oversized: true }
     }
-    if (bytes > budgetBytes) {
+    if (total >= budgetBytes) {
       break
     }
   }
