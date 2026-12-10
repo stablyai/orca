@@ -307,6 +307,8 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
       await get().fetchAllWorktrees()
       await get().fetchWorktreeLineage()
       await get().fetchBrowserSessionProfiles()
+      // Why: collections are the focused host's catalog, so a switch must load the new host's.
+      await get().fetchCollections()
       return true
     } catch (err) {
       console.error('Failed to switch runtime environment:', err)
