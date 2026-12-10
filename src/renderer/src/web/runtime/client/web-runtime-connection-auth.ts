@@ -161,13 +161,14 @@ export class WebRuntimeConnectionAuth {
     return { kind: 'failed', error: this.failureError() }
   }
 
-  socketClosed(closeCode?: number): void {
+  /** True when this close was a refused hybrid hello; the caller redials classical v2 once. */
+  socketClosed(closeCode?: number): boolean {
     if (
       !this.readyAccepted &&
       closeCode === UNSUPPORTED_HELLO_CLOSE_CODE &&
       this.tokenFraming.noteKemHelloRefused()
     ) {
-      return
+      return true
     }
     // Why: a host that refuses a v2 hello predates device keys; fall back to the token.
     if (this.plan?.kind === 'migrate' && !this.readyAccepted) {
@@ -177,6 +178,7 @@ export class WebRuntimeConnectionAuth {
     if (v2Hello && !this.readyAccepted && closeCode === UNSUPPORTED_HELLO_CLOSE_CODE) {
       this.tokenFraming.noteV2Refused()
     }
+    return false
   }
 }
 

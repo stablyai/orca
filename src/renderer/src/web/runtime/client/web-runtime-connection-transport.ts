@@ -178,7 +178,10 @@ export class WebRuntimeConnectionTransport {
     if (this.ws !== closedWs) {
       return
     }
-    this.auth.socketClosed(closeCode)
+    if (this.auth.socketClosed(closeCode)) {
+      // Why: even one-shot clients get this redial; the refusal cleared the record, so it cannot loop.
+      this.timers.arm('reconnect', 0, () => this.openConnection())
+    }
     this.ws = null
     this.handshake = null
     this.timers.clear('connect')
