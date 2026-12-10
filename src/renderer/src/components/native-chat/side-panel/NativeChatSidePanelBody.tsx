@@ -45,7 +45,7 @@ type NativeChatSidePanelBodyProps = {
   imageRuntimeContext: RuntimeFileOperationArgs | null
   composerRef: RefObject<NativeChatComposerHandle | null>
   pendingQuote: string | null
-  onConsumePendingQuote: () => void
+  onConsumePendingQuote: () => string | null
   onMessageSent: () => void
 }
 
@@ -53,11 +53,11 @@ type NativeChatSidePanelBodyProps = {
 export function NativeChatSidePanelBody(props: NativeChatSidePanelBodyProps): React.JSX.Element {
   const sideViewTab = useMemo(
     () => ({
-      tabId: `side-panel:${props.sideSessionId}`,
+      tabId: props.parentTabId,
       worktreeId: props.worktreeId,
       conversation: `side-panel:${props.sideSessionId}`
     }),
-    [props.sideSessionId, props.worktreeId]
+    [props.parentTabId, props.sideSessionId, props.worktreeId]
   )
   return (
     <NativeChatViewTabContext value={sideViewTab}>
@@ -174,12 +174,14 @@ function NativeChatSidePanelSessionContent({
   })
 
   useEffect(() => {
-    if (!pendingQuote || !composerRef.current?.acceptsText()) {
+    if (!composerShown || !pendingQuote || !composerRef.current?.acceptsText()) {
       return
     }
-    composerRef.current.appendText(pendingQuote)
-    onConsumePendingQuote()
-  }, [composerRef, onConsumePendingQuote, pendingQuote])
+    const taken = onConsumePendingQuote()
+    if (taken) {
+      composerRef.current.appendText(taken)
+    }
+  }, [composerRef, composerShown, onConsumePendingQuote, pendingQuote])
 
   useEffect(() => {
     if (isVisible && composerShown) {

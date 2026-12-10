@@ -41,7 +41,7 @@ export type NativeChatSidePanelController = {
   reset: () => void
   retryCreate: () => void
   quoteToSidePanel: (text: string) => void
-  consumePendingQuote: () => void
+  consumePendingQuote: () => string | null
   markSynced: () => void
 }
 
@@ -238,7 +238,6 @@ export function useNativeChatSidePanel(args: {
     setError(null)
     void ensureSideSession()
   }, [ensureSideSession])
-
   const quoteToSidePanel = useCallback(
     (text: string) => {
       if (!available) {
@@ -259,12 +258,13 @@ export function useNativeChatSidePanel(args: {
     [available, parentSessionId]
   )
 
-  const consumePendingQuote = useCallback(() => {
-    updateSidePanelEntry(parentSessionId, (current) =>
-      current.pendingQuote === null ? current : { ...current, pendingQuote: null }
-    )
+  const consumePendingQuote = useCallback((): string | null => {
+    const taken = readSidePanelEntry(parentSessionId).pendingQuote
+    if (taken !== null) {
+      updateSidePanelEntry(parentSessionId, (cur) => ({ ...cur, pendingQuote: null }))
+    }
+    return taken
   }, [parentSessionId])
-
   const markSynced = useCallback(() => {
     const snapshot = { ...parentCursorRef.current }
     updateSidePanelEntry(parentSessionId, (current) => ({

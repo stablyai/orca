@@ -19,6 +19,7 @@ const DOUBLE_CLICK_SETTLE_MS = 500
 
 type QuoteRequest = {
   text: string
+  showPrimary: boolean
   anchor: { getBoundingClientRect: () => DOMRect; contextElement?: Element }
 }
 
@@ -37,7 +38,7 @@ export function SelectionAddToChatPopover({
   readQuotable,
   onSelectionSettled,
   onAdd,
-  showPrimary = true,
+  canShowPrimary,
   secondaryAction
 }: {
   rootRef: RefObject<HTMLElement | null>
@@ -47,8 +48,8 @@ export function SelectionAddToChatPopover({
   onSelectionSettled?: (root: HTMLElement) => void
   /** `button` is where the offer was clicked, for a surface that opens a menu from it. */
   onAdd: (text: string, button: DOMRect) => void
-  /** Hide the primary "Add to chat" button when the main composer cannot accept text. */
-  showPrimary?: boolean
+  /** Evaluated when the offer opens so ref-backed composers are checked after commit. */
+  canShowPrimary?: () => boolean
   secondaryAction?: SelectionPopoverSecondaryAction
 }): React.JSX.Element {
   const t = useTranslate()
@@ -58,6 +59,7 @@ export function SelectionAddToChatPopover({
   // Why: inline callbacks must not re-install the document listeners every render.
   const readLatestQuotable = useEffectEvent(readQuotable)
   const settleSelection = useEffectEvent((root: HTMLElement) => onSelectionSettled?.(root))
+  const readCanShowPrimary = useEffectEvent(() => canShowPrimary?.() ?? true)
 
   useEffect(() => {
     const root = rootRef.current
@@ -105,6 +107,7 @@ export function SelectionAddToChatPopover({
         const dy = (point?.y ?? end.top) - held.top
         show({
           text,
+          showPrimary: readCanShowPrimary(),
           anchor: {
             getBoundingClientRect: () => {
               const now = range.getBoundingClientRect()
@@ -171,7 +174,7 @@ export function SelectionAddToChatPopover({
           data-focus-behavior="page"
         >
           <div className="flex items-center gap-0.5 p-0.5">
-            {showPrimary ? (
+            {request.showPrimary ? (
               <Button
                 variant="ghost"
                 size="xs"
