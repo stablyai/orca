@@ -3,7 +3,12 @@ import { join } from 'node:path'
 import type { P4Record } from '../p4-tagged-output'
 import type { WorkspaceCopyHost } from './workspace-copy-host'
 import type { WorkspaceCopyNames } from './workspace-copy-names'
-import { haveRevisions, unescapeP4Path, type ClientPathMap } from './workspace-copy-p4'
+import {
+  clientPathKey,
+  haveRevisions,
+  unescapeP4Path,
+  type ClientPathMap
+} from './workspace-copy-p4'
 import { isPathUnder, samePath, type CopySource } from './workspace-copy-source'
 
 const STAT_CONCURRENCY = 64
@@ -90,7 +95,7 @@ export async function compareCopyWithSource(
     sourceOpened
       .map((record) => record.clientFile ?? '')
       .filter((clientFile) => clientFile.toLowerCase().startsWith(prefix))
-      .map((clientFile) => unescapeP4Path(clientFile.slice(prefix.length)).toLowerCase())
+      .map((clientFile) => clientPathKey(unescapeP4Path(clientFile.slice(prefix.length))))
   )
   return {
     have,

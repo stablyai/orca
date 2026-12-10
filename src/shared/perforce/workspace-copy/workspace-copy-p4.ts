@@ -2,8 +2,13 @@ import { parseTaggedOutput, type P4Record } from '../p4-tagged-output'
 import { WorkspaceCopyError } from './workspace-copy-errors'
 import type { WorkspaceCopyHost } from './workspace-copy-host'
 
-/** Client-relative path (case-insensitive key, as Windows workspaces are) -> its spelling and a value. */
+/** Client-relative path (keyed by clientPathKey) -> its spelling and a value. */
 export type ClientPathMap = Map<string, { rel: string; value: string }>
+
+/** Key for a client-relative path: case-folded on Windows and macOS volumes, as spelled on Linux, where Foo.txt and foo.txt are two files. */
+export function clientPathKey(rel: string): string {
+  return process.platform === 'linux' ? rel : rel.toLowerCase()
+}
 
 export const OPEN_FOR_NEW_FILE = new Set(['add', 'branch', 'move/add', 'import'])
 
@@ -168,7 +173,7 @@ async function readClientPathMap(
       continue
     }
     const rel = unescapeP4Path(line.slice(prefix.length, bar))
-    map.set(rel.toLowerCase(), { rel, value: line.slice(bar + 1).trim() })
+    map.set(clientPathKey(rel), { rel, value: line.slice(bar + 1).trim() })
   }
   return map
 }

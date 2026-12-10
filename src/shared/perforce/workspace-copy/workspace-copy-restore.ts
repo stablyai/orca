@@ -7,6 +7,7 @@ import { relativeTo } from './workspace-copy-files'
 import type { WorkspaceCopyHost } from './workspace-copy-host'
 import type { WorkspaceCopyNames } from './workspace-copy-names'
 import {
+  clientPathKey,
   forceSync,
   haveDigests,
   haveRevisions,
@@ -163,8 +164,8 @@ export async function alignToStream(
     const rel = OPEN_FOR_NEW_FILE.has(record.action ?? '')
       ? null
       : clientRelative(record, source.client)
-    if (rel !== null && copy.has(rel.toLowerCase())) {
-      fetch.set(rel.toLowerCase(), rel)
+    if (rel !== null && copy.has(clientPathKey(rel))) {
+      fetch.set(clientPathKey(rel), rel)
     }
   }
   // Files the source deleted locally without opening them are missing here too.
@@ -189,7 +190,7 @@ export async function alignToStream(
         .slice(names.copyRoot.length + 1)
         .split(sep)
         .join('/')
-      fetch.set(rel.toLowerCase(), rel)
+      fetch.set(clientPathKey(rel), rel)
     }
   }
   await forceSync(

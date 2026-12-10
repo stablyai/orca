@@ -2,7 +2,7 @@ import { escapeP4FileArg } from '../p4-command'
 import { parseTaggedOutput, type P4Record } from '../p4-tagged-output'
 import { relativeTo } from './workspace-copy-files'
 import type { WorkspaceCopyHost } from './workspace-copy-host'
-import { findStream, openedRecords } from './workspace-copy-p4'
+import { clientPathKey, findStream, openedRecords } from './workspace-copy-p4'
 import { isPathUnder, type CopySource } from './workspace-copy-source'
 
 /**
@@ -63,7 +63,7 @@ export async function sourceChangesToUndo(
   }
   const byFile = new Map<string, P4Record>()
   for (const record of [...openedAfter, ...openedBefore, ...unopened.records]) {
-    const key = (record.clientFile ?? '').toLowerCase()
+    const key = clientPathKey(record.clientFile ?? '')
     if (!byFile.has(key)) {
       byFile.set(key, record)
     }
