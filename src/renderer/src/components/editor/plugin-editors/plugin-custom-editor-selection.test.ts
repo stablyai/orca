@@ -11,7 +11,7 @@ import { FRAME_EVENTS } from '../../../../../shared/plugins/frames/plugin-frame-
 import { createPanelMessageBudget } from '../../../../../shared/plugins/frames/plugin-panel-message-budget'
 import { pluginEvent } from '../../../../../shared/plugins/frames/plugin-protocol'
 import { createCustomEditorHost } from './plugin-custom-editor-host'
-import { formatCustomEditorPrompt } from './custom-editor-prompt'
+import { formatCustomEditorPrompt, shouldClearSubmittedDraft } from './custom-editor-prompt'
 
 describe('readCustomEditorSelection', () => {
   it('accepts valid selections and null clearing', () => {
@@ -46,6 +46,9 @@ describe('readCustomEditorSelection', () => {
       { id: '', label: 'Face 1' },
       { id: '   ', label: 'Face 1' },
       { id: 'face-1', label: '' },
+      { id: 'face-1', label: '\u200B', details: 'hidden payload' },
+      { id: 'face-1', label: '\u202E\u200B   ', details: 'hidden payload' },
+      { id: 'face-1', label: '\uFEFF' },
       { id: 1, label: 'Face 1' },
       { id: 'face-1', label: 'Face 1', details: 42 },
       { id: 'face-1', label: 'Face 1', extra: 'nope' },
@@ -140,37 +143,93 @@ describe('createCustomEditorHost selection channel', () => {
     expect(onSelectionChange).toHaveBeenLastCalledWith(null)
   })
 
-  it('rate-limits noisy selection bursts and drops oversized envelopes', () => {
-    const { host, onSelectionChange, advance } = setup(1_000, 2)
+  it('rate-limits noisy selection bursts, flushes final trailing selection, and cancels trailing on clear/reset', () => {
+    vi.useFakeTimers()
+    try {
+      const { host, onSelectionChange, advance } = setup(1_000, 2)
 
-    expect(
-      host.channel.claim(
-        pluginEvent(FRAME_EVENTS.editorSelectionChanged, { id: 'p1', label: 'Part 1' })
-      )
-    ).toBe(true)
-    expect(
-      host.channel.claim(
-        pluginEvent(FRAME_EVENTS.editorSelectionChanged, { id: 'p2', label: 'Part 2' })
-      )
-    ).toBe(true)
-    // Third event within the window is dropped by rate limit.
-    expect(
-      host.channel.claim(
-        pluginEvent(FRAME_EVENTS.editorSelectionChanged, { id: 'p3', label: 'Part 3' })
-      )
-    ).toBe(true)
-    expect(onSelectionChange).toHaveBeenCalledTimes(2)
-    expect(onSelectionChange).toHaveBeenLastCalledWith({ id: 'p2', label: 'Part 2' })
+      expect(
+        host.channel.claim(
+          pluginEvent(FRAME_EVENTS.editorSelectionChanged, { id: 'p1', label: 'Part 1' })
+        )
+      ).toBe(true)
+      expect(
+        host.channel.claim(
+          pluginEvent(FRAME_EVENTS.editorSelectionChanged, { id: 'p2', label: 'Part 2' })
+        )
+      ).toBe(true)
+      // Rate-limited burst retains only the latest valid trailing selection.
+      expect(
+        host.channel.claim(
+          pluginEvent(FRAME_EVENTS.editorSelectionChanged, { id: 'p3', label: 'Part 3' })
+        )
+      ).toBe(true)
+      expect(
+        host.channel.claim(
+          pluginEvent(FRAME_EVENTS.editorSelectionChanged, { id: 'p4', label: 'Part 4' })
+        )
+      ).toBe(true)
+      expect(onSelectionChange).toHaveBeenCalledTimes(2)
+      expect(onSelectionChange).toHaveBeenLastCalledWith({ id: 'p2', label: 'Part 2' })
 
-    // After the window advances, selection updates resume.
-    advance(10_001)
-    expect(
-      host.channel.claim(
-        pluginEvent(FRAME_EVENTS.editorSelectionChanged, { id: 'p4', label: 'Part 4' })
-      )
-    ).toBe(true)
-    expect(onSelectionChange).toHaveBeenCalledTimes(3)
-    expect(onSelectionChange).toHaveBeenLastCalledWith({ id: 'p4', label: 'Part 4' })
+      // When the rate-limit window opens, the trailing selection flushes automatically.
+      advance(10_000)
+      vi.advanceTimersByTime(10_000)
+      expect(onSelectionChange).toHaveBeenCalledTimes(3)
+      expect(onSelectionChange).toHaveBeenLastCalledWith({ id: 'p4', label: 'Part 4' })
+
+      // Trailing null is also preserved and flushed once the window opens.
+      expect(
+        host.channel.claim(
+          pluginEvent(FRAME_EVENTS.editorSelectionChanged, { id: 'p5', label: 'Part 5' })
+        )
+      ).toBe(true)
+      expect(host.channel.claim(pluginEvent(FRAME_EVENTS.editorSelectionChanged, null))).toBe(true)
+      expect(onSelectionChange).toHaveBeenCalledTimes(4)
+      advance(10_000)
+      vi.advanceTimersByTime(10_000)
+      expect(onSelectionChange).toHaveBeenCalledTimes(5)
+      expect(onSelectionChange).toHaveBeenLastCalledWith(null)
+
+      // Host clear or reset cancels any pending trailing timer so stale state is never restored.
+      expect(
+        host.channel.claim(
+          pluginEvent(FRAME_EVENTS.editorSelectionChanged, { id: 'p6', label: 'Part 6' })
+        )
+      ).toBe(true)
+      expect(
+        host.channel.claim(
+          pluginEvent(FRAME_EVENTS.editorSelectionChanged, { id: 'p7', label: 'Part 7' })
+        )
+      ).toBe(true)
+      host.clearSelection()
+      advance(10_000)
+      vi.advanceTimersByTime(10_000)
+      expect(onSelectionChange).toHaveBeenCalledTimes(6)
+      expect(onSelectionChange).toHaveBeenLastCalledWith({ id: 'p6', label: 'Part 6' })
+
+      expect(
+        host.channel.claim(
+          pluginEvent(FRAME_EVENTS.editorSelectionChanged, { id: 'p8', label: 'Part 8' })
+        )
+      ).toBe(true)
+      expect(
+        host.channel.claim(
+          pluginEvent(FRAME_EVENTS.editorSelectionChanged, { id: 'p9', label: 'Part 9' })
+        )
+      ).toBe(true)
+      expect(
+        host.channel.claim(
+          pluginEvent(FRAME_EVENTS.editorSelectionChanged, { id: 'p10', label: 'Part 10' })
+        )
+      ).toBe(true)
+      host.reset()
+      advance(10_000)
+      vi.advanceTimersByTime(10_000)
+      expect(onSelectionChange).toHaveBeenLastCalledWith(null)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 
@@ -262,5 +321,24 @@ describe('formatCustomEditorPrompt', () => {
     expect(hiddenOnlyInstruction.selectionLabel).toBe('Lid')
     expect(hiddenOnlyInstruction.hasInstruction).toBe(false)
     expect(hiddenOnlyInstruction.prompt).toBe('File: parts/housing.step\nSelected: Lid')
+  })
+
+  it('preserves interior spaces in relativePath while escaping single-line control chars', () => {
+    const spaced = formatCustomEditorPrompt({
+      relativePath: 'models/part  1.3mf',
+      selection: null,
+      instruction: 'Check tolerances'
+    })
+    expect(spaced.prompt).toBe('File: models/part  1.3mf\n\nCheck tolerances')
+
+    const withControls = formatCustomEditorPrompt({
+      relativePath: 'models/a\nb\rc\td.3mf',
+      selection: null,
+      instruction: 'Check tolerances'
+    })
+    expect(withControls.prompt).toBe('File: models/a\\nb\\nc\\td.3mf\n\nCheck tolerances')
+
+    expect(shouldClearSubmittedDraft(3, 3)).toBe(true)
+    expect(shouldClearSubmittedDraft(3, 4)).toBe(false)
   })
 })

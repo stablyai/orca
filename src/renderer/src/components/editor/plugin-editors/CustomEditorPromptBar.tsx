@@ -1,4 +1,4 @@
-import React, { Suspense, useMemo, useState } from 'react'
+import React, { Suspense, useMemo, useRef, useState } from 'react'
 import { EyeOff, Quote, Send, X } from 'lucide-react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStore } from '@/store/index'
@@ -13,7 +13,7 @@ import { preventAgentSendTargetOutsideDismiss } from '@/components/browser-pane/
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { hiddenCharacterRemovalNotice } from '../../../../../shared/text/prompt-hidden-characters'
 import type { CustomEditorSelection } from '../../../../../shared/plugins/frames/plugin-custom-editor-bridge'
-import { formatCustomEditorPrompt } from './custom-editor-prompt'
+import { formatCustomEditorPrompt, shouldClearSubmittedDraft } from './custom-editor-prompt'
 
 const ReviewNotesSendMenuContent = lazy(() =>
   import('@/components/editor/review-note-delivery/ReviewNotesSendMenuContent').then((module) => ({
@@ -37,8 +37,16 @@ export function CustomEditorPromptBar({
 }: CustomEditorPromptBarProps): React.JSX.Element {
   const t = useTranslate()
   const [instruction, setInstruction] = useState('')
+  const [draftRevision, setDraftRevision] = useState(0)
+  const draftRevisionRef = useRef(0)
   const [sendMenuOpen, setSendMenuOpen] = useState(false)
   const [addMenuOpen, setAddMenuOpen] = useState(false)
+
+  const updateInstruction = (next: string): void => {
+    draftRevisionRef.current += 1
+    setDraftRevision(draftRevisionRef.current)
+    setInstruction(next)
+  }
 
   const groupId = useAppStore(
     (state) =>
@@ -80,7 +88,7 @@ export function CustomEditorPromptBar({
       <input
         type="text"
         value={instruction}
-        onChange={(event) => setInstruction(event.target.value)}
+        onChange={(event) => updateInstruction(event.target.value)}
         onKeyDown={(event) => {
           if (isImeOwnedKeyboardEvent(event)) {
             return
@@ -98,18 +106,12 @@ export function CustomEditorPromptBar({
           'auto.components.editor.CustomEditorPromptBar.placeholder',
           'Describe a change...'
         )}
-        className="h-7 min-w-[160px] flex-1 bg-transparent px-1 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
+        className="h-7 min-w-[160px] flex-1 rounded-sm bg-transparent px-1 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
       />
       <div className="flex shrink-0 items-center gap-1">
         <DropdownMenu modal={false} open={addMenuOpen} onOpenChange={setAddMenuOpen}>
           <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={!canAddToChat}
-              className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
-            >
+            <Button type="button" variant="ghost-muted" size="toolbar" disabled={!canAddToChat}>
               <Quote className="size-3.5" />
               {t('components.native-chat.addSelectionToChat', 'Add to chat')}
             </Button>
@@ -143,13 +145,7 @@ export function CustomEditorPromptBar({
         </DropdownMenu>
         <DropdownMenu modal={false} open={sendMenuOpen} onOpenChange={setSendMenuOpen}>
           <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={!canSend}
-              className="h-7 gap-1 px-2.5 text-xs"
-            >
+            <Button type="button" variant="secondary" size="toolbar" disabled={!canSend}>
               <Send className="size-3.5" />
               {t('auto.components.editor.CustomEditorPromptBar.send', 'Send')}
             </Button>
@@ -177,7 +173,11 @@ export function CustomEditorPromptBar({
                   mode="send"
                   promptDelivery="submit-after-ready"
                   launchSource="notes_send"
-                  onPromptDelivered={() => setInstruction('')}
+                  onPromptDelivered={() => {
+                    if (shouldClearSubmittedDraft(draftRevision, draftRevisionRef.current)) {
+                      updateInstruction('')
+                    }
+                  }}
                 />
               </Suspense>
             </DropdownMenuContent>

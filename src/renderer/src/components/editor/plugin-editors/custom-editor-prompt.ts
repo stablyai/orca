@@ -38,6 +38,36 @@ function mergeHiddenRemovals(
   return count > 0 ? { count, kinds: [...kinds] } : null
 }
 
+/** Returns true only when the draft has not changed since delivery started. */
+export function shouldClearSubmittedDraft(
+  submittedRevision: number,
+  currentRevision: number
+): boolean {
+  return submittedRevision === currentRevision
+}
+
+function sanitizeSingleLinePath(value: string): string {
+  if (value.trim().length === 0) {
+    return ''
+  }
+  let out = ''
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i)
+    if (code === 0x0d) {
+      out += '\\r'
+    } else if (code === 0x0a) {
+      out += '\\n'
+    } else if (code === 0x09) {
+      out += '\\t'
+    } else if (code <= 0x1f || code === 0x7f) {
+      out += `\\x${code.toString(16).padStart(2, '0')}`
+    } else {
+      out += value[i]
+    }
+  }
+  return out
+}
+
 /** Sanitizes frame-supplied selection text and prepends the host-owned relative path. */
 export function formatCustomEditorPrompt({
   relativePath,
@@ -49,7 +79,7 @@ export function formatCustomEditorPrompt({
   const detailsResult = selection?.details ? stripHiddenPromptCharacters(selection.details) : null
   const instructionResult = stripHiddenPromptCharacters(instruction)
 
-  const cleanPath = pathResult.text.replace(/\s+/g, ' ').trim()
+  const cleanPath = sanitizeSingleLinePath(pathResult.text)
   const cleanLabel = labelResult ? labelResult.text.replace(/\s+/g, ' ').trim() : ''
   const cleanDetails = detailsResult ? detailsResult.text.trim() : ''
   const cleanInstruction = instructionResult.text.trim()

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isPluginJsonObject } from '../manifest/plugin-json-object'
+import { stripHiddenPromptCharacters } from '../../text/prompt-hidden-characters'
 import { EDITOR_METHODS, FRAME_EVENTS } from './plugin-frame-bridge'
 import { pluginError, type PluginError } from './plugin-protocol'
 
@@ -151,7 +152,8 @@ export function readCustomEditorSelection(payload: unknown): CustomEditorSelecti
   }
   const id = payload.id.trim()
   const label = payload.label.trim()
-  if (id.length === 0 || label.length === 0) {
+  const visibleLabel = stripHiddenPromptCharacters(label).text.replace(/\s+/g, ' ').trim()
+  if (id.length === 0 || visibleLabel.length === 0) {
     return { valid: false }
   }
   if (payload.details !== undefined) {

@@ -60,16 +60,80 @@ export function createCustomEditorSelectionChannel(
       ...CUSTOM_EDITOR_SELECTION_RATE_LIMIT
     })
   let current: CustomEditorSelection | null = null
+  let hasTrailing = false
+  let trailing: CustomEditorSelection | null = null
+  let trailingTimer: ReturnType<typeof setTimeout> | null = null
+
+  const cancelTrailing = (): void => {
+    hasTrailing = false
+    trailing = null
+    if (trailingTimer !== null) {
+      clearTimeout(trailingTimer)
+      trailingTimer = null
+    }
+  }
+
+  const applySelection = (next: CustomEditorSelection | null): void => {
+    if (!sameCustomEditorSelection(next, current)) {
+      current = next
+      options.onSelectionChange?.(next)
+    }
+  }
+
+  const scheduleTrailing = (timestamp: number): void => {
+    if (trailingTimer !== null) {
+      return
+    }
+    const delay = Math.max(
+      1,
+      budget.retryAfterMs?.(timestamp) ?? CUSTOM_EDITOR_SELECTION_RATE_LIMIT.perMs
+    )
+    trailingTimer = setTimeout(flushTrailing, delay)
+  }
+
+  const flushTrailing = (): void => {
+    trailingTimer = null
+    if (!hasTrailing) {
+      return
+    }
+    const next = trailing
+    hasTrailing = false
+    trailing = null
+    const timestamp = now()
+    if (budget.admit(timestamp, 1) === 'rate_limited') {
+      hasTrailing = true
+      trailing = next
+      scheduleTrailing(timestamp)
+      return
+    }
+    applySelection(next)
+  }
+
   return {
     claim(data) {
       if (!isCustomEditorSelectionEvent(data)) {
         return false
       }
-      const refusal = budget.admit(
-        now(),
-        structuredCloneMessageBytes(data, CUSTOM_EDITOR_SELECTION_MAX_BYTES)
-      )
-      if (refusal) {
+      const timestamp = now()
+      const bytes = structuredCloneMessageBytes(data, CUSTOM_EDITOR_SELECTION_MAX_BYTES)
+      const refusal = budget.admit(timestamp, bytes)
+      if (refusal === 'oversized') {
+        return true
+      }
+      if (refusal === 'rate_limited') {
+        if (bytes > CUSTOM_EDITOR_SELECTION_MAX_BYTES) {
+          return true
+        }
+        const message = readPluginEnvelope(data)
+        if (message?.kind !== 'evt' || message.event !== FRAME_EVENTS.editorSelectionChanged) {
+          return true
+        }
+        const parsed = readCustomEditorSelection(message.payload)
+        if (parsed.valid) {
+          hasTrailing = true
+          trailing = parsed.selection
+          scheduleTrailing(timestamp)
+        }
         return true
       }
       const message = readPluginEnvelope(data)
@@ -77,16 +141,18 @@ export function createCustomEditorSelectionChannel(
         return true
       }
       const parsed = readCustomEditorSelection(message.payload)
-      if (parsed.valid && !sameCustomEditorSelection(parsed.selection, current)) {
-        current = parsed.selection
-        options.onSelectionChange?.(parsed.selection)
+      if (parsed.valid) {
+        cancelTrailing()
+        applySelection(parsed.selection)
       }
       return true
     },
     clear() {
+      cancelTrailing()
       current = null
     },
     reset() {
+      cancelTrailing()
       if (current !== null) {
         current = null
         options.onSelectionChange?.(null)
