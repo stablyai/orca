@@ -26,6 +26,8 @@ export type OpenAppHttpLinkOptions = {
   destination?: 'orca' | 'system'
   /** The link comes from this computer (a plugin), so it stays off remote workspace browsers. */
   localSource?: boolean
+  /** An "Open in Jira" action means a browser, so the Jira issue address is not opened in Tasks. */
+  explicitBrowser?: boolean
 }
 
 function isEscapeModifierClick(event: AppHttpLinkClick | undefined): boolean {
@@ -53,7 +55,8 @@ export function openAppHttpLink(
     return openOwnedHttpLink(url, {
       worktreeId: host?.worktreeId ?? null,
       sourceOwner: host?.owner ?? LOCAL_OWNER,
-      forceSystemBrowser: true
+      forceSystemBrowser: true,
+      explicitBrowser: true
     })
   }
   if (options.destination === 'orca') {
@@ -62,7 +65,8 @@ export function openAppHttpLink(
       sourceOwner: host?.owner ?? LOCAL_OWNER,
       allowRemoteInApp: Boolean(host),
       forceInApp: Boolean(host),
-      forceSystemBrowser: !host
+      forceSystemBrowser: !host,
+      explicitBrowser: true
     })
   }
   return openOwnedHttpLink(url, {
@@ -70,7 +74,8 @@ export function openAppHttpLink(
     sourceOwner: host?.owner ?? LOCAL_OWNER,
     allowRemoteInApp: true,
     modifierHeld: isEscapeModifierClick(options.event),
-    ...(options.forceInApp ? { forceInApp: true } : {})
+    ...(options.forceInApp ? { forceInApp: true } : {}),
+    ...(options.explicitBrowser || options.forceInApp ? { explicitBrowser: true } : {})
   })
 }
 

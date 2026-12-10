@@ -29,7 +29,8 @@ export function openMarkdownExternalUrl(
     openOwnedHttpLink(url, {
       worktreeId,
       sourceOwner,
-      forceSystemBrowser: true
+      forceSystemBrowser: true,
+      ...(destination === 'system' ? { explicitBrowser: true } : {})
     })
     return
   }

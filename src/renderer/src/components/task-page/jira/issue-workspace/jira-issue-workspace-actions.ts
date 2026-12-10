@@ -108,7 +108,7 @@ export function getJiraIssueWorkspaceActions(
     {
       label: t('auto.components.JiraIssueWorkspace.69da9a208c', 'Open in Jira'),
       icon: ExternalLink,
-      action: () => openAppHttpLink(issue.url)
+      action: () => openAppHttpLink(issue.url, { explicitBrowser: true })
     },
     {
       label: t('auto.components.JiraIssueWorkspace.779bb91ee0', 'Copy URL'),

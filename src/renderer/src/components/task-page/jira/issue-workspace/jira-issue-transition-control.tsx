@@ -183,7 +183,7 @@ export function JiraIssueTransitionControl({
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={(event) => openAppHttpLink(issue.url, { event })}
+                onClick={(event) => openAppHttpLink(issue.url, { event, explicitBrowser: true })}
               >
                 <ExternalLink className="size-3" />
                 {t('auto.components.JiraIssueWorkspace.69da9a208c', 'Open in Jira')}
