@@ -46,7 +46,7 @@ export async function listRegisteredWorktreeCatalog(
       throw error
     }
     throw new WorktreeCatalogUnavailableError(
-      `Git refused to inspect the registered bare repository at ${repoPath} because safe.bareRepository is explicit. Adjust safe.bareRepository to permit this scan, then retry.`,
+      `Git refused to inspect the registered bare repository because safe.bareRepository is explicit. Adjust safe.bareRepository to permit this scan, then retry. Registered repository path: ${repoPath}.`,
       { cause: error }
     )
   }
