@@ -47,11 +47,11 @@ export function createSupervisorSessionEstablisher(args: {
     setRelayRouting: args.dependencies.setRelayRouting,
     bundle: args.bundle,
     adoptBundle: args.adoptBundle,
-    recordMigration: () => {
+    recordMigration: (fromLiveDirect) => {
       args.controller.failureCount.handoffs.noteConnected()
       args.controller.failureCount.resetSpareFailures()
       args.clearRotationPending()
-      args.hysteresis.recordMigration(args.dependencies.now())
+      args.hysteresis.recordRelayTakeover(args.dependencies.now(), fromLiveDirect)
       relayDiagnosticLog.logRelayConnected(args.logRelay)
     },
     scheduleLease: (expiry) =>
