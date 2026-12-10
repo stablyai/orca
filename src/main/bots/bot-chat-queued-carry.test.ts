@@ -193,6 +193,13 @@ describe('replacing a chat carries its unsent queued messages', () => {
     expect((await queuedTexts(HOST_TEST_SESSION)).map(textOf)).toEqual(['mail', 'editing'])
   })
 
+  it('refuses a reset from a chat that is not the owner Home', async () => {
+    const { chats } = await setup()
+    await expect(chats.reset('bot-1', 'owner', randomUUID())).rejects.toThrow(
+      'Only the bot’s own Home Chat can start a new Home Chat.'
+    )
+  })
+
   it('reports the cards a carry could not move, and does not count a withdrawn one', async () => {
     const { attach } = await setup()
     const target = randomUUID()

@@ -219,24 +219,8 @@ export function buildBotChatBase(
   inputs: BotChatInputs,
   records: readonly AgentSessionConversationView[]
 ): BotChatBaseBuild {
-<<<<<<< HEAD
-  const root = store ? createCanonicalOrcaSessionResolver(store) : (id: string) => id
-  const rootOf = (id: string): string => (isOrcaSessionId(id) ? root(id) : id)
-  const homeRoots = botHomeRoots(inputs.bot, rootOf)
-||||||| parent of a69be7b1d7f (fix(bots): follow the target through the close and recover a lost Home)
-  const root = store ? createCanonicalOrcaSessionResolver(store) : (id: string) => id
-  const rootOf = (id: string): string => (isOrcaSessionId(id) ? root(id) : id)
-  const homeRoot =
-    inputs.bot.chatSessionId && isOrcaSessionId(inputs.bot.chatSessionId)
-      ? root(inputs.bot.chatSessionId)
-      : null
-=======
   const rootOf = createChatOrcaSessionIdResolver(store)
-  const homeRoot =
-    inputs.bot.chatSessionId && isOrcaSessionId(inputs.bot.chatSessionId)
-      ? rootOf(inputs.bot.chatSessionId)
-      : null
->>>>>>> a69be7b1d7f (fix(bots): follow the target through the close and recover a lost Home)
+  const homeRoots = botHomeRoots(inputs.bot, rootOf)
   const originBySessionId = new Map<
     string,
     { origin: BotChatOrigin; label?: string; title?: string }

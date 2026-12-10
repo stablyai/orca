@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
 import type { AgentSessionConversationView } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import type { BotChatHost } from './bot-chat-contract'
+import type { BotChatHost } from './bot-chat-session'
 import { promoteBotChat } from './bot-chat-promote'
 
 const HOME = randomUUID()
@@ -112,7 +112,7 @@ function rig(input: {
         deps: {
           bots: {
             list: () => [bot],
-            setChatSession: async () => {
+            setHome: async (_id: string, _of: 'owner', _sessionId: string) => {
               calls.save += 1
               return bot
             }
