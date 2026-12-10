@@ -1,9 +1,19 @@
 import type { Element, Root } from 'hast'
 import { isInlineCodeHttpUrl } from '../../../../../shared/markdown/inline-code-http-url'
+import { NATIVE_CHAT_ITEM_LINK_PROPERTY } from './native-chat-markdown-item-links'
+
+function isItemLinkSpan(node: Element): boolean {
+  return node.tagName === 'span' && node.properties?.[NATIVE_CHAT_ITEM_LINK_PROPERTY] != null
+}
 
 function linkInlineCode(parent: Root | Element): void {
   parent.children.forEach((child, index) => {
-    if (child.type !== 'element' || child.tagName === 'a' || child.tagName === 'pre') {
+    if (
+      child.type !== 'element' ||
+      child.tagName === 'a' ||
+      child.tagName === 'pre' ||
+      isItemLinkSpan(child)
+    ) {
       return
     }
     if (child.tagName !== 'code') {
@@ -23,7 +33,7 @@ function linkInlineCode(parent: Root | Element): void {
   })
 }
 
-// Raw HTML and Markdown links are both anchors by this point, so their labels keep their destinations.
+// Raw HTML, Markdown links, and item-link spans keep their authored destinations.
 export function rehypeNativeChatInlineCodeLinks(): (tree: Root) => void {
   return linkInlineCode
 }
