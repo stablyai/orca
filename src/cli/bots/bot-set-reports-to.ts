@@ -36,12 +36,12 @@ function refusal(code: string, bots: readonly Bot[] | null, bot: Bot, manager: B
   const name = JSON.stringify(bot.name)
   const under = JSON.stringify(manager.name)
   const unchanged = `${name} was not changed:`
+  const sameHost = 'the same host selection as this command'
   if (manager.id === bot.id) {
-    return `${unchanged} a bot cannot report to itself. Use --reports-to owner to clear it.`
+    return `${unchanged} a bot cannot report to itself. To clear its line, rerun with --reports-to owner, using ${sameHost}.`
   }
   // In words, with no command to paste: a printed one would drop this command's host selection, and
   // a bot's name or id is not safe to put on a shell line.
-  const sameHost = 'the same host selection as this command'
   const clear = `clear the line of ${under} first: rerun \`orca bot set\` for that bot with --reports-to owner, using ${sameHost}.`
   const listed = bots?.some((entry) => entry.id === manager.id)
   const line = bots && listed ? botReportingLine(bots, manager.id) : null
@@ -110,19 +110,18 @@ export function botReportsToSaved(
   saved: BotUpdateResult
 ): string {
   const name = JSON.stringify(bot.name)
+  const moved = (saved.moved ?? []).map((entry) => JSON.stringify(entry.name)).join(', ')
   const topId = saved.bot.reportsTo
   if (topId === undefined) {
-    return `${name} now reports to your owner.`
+    // Only a damaged or older line has a bot further down; the host files it directly under this one.
+    const under = moved ? ` Bots further down its line now report to it directly: ${moved}.` : ''
+    return `${name} now reports to your owner.${under}`
   }
   const top = JSON.stringify(bots.find((entry) => entry.id === topId)?.name ?? topId)
   const filed =
     manager && manager.id !== topId
       ? ` ${JSON.stringify(manager.name)} reports to ${top}, so ${name} is filed there too.`
       : ''
-  const moved = saved.moved ?? []
-  const followed =
-    moved.length > 0
-      ? ` Its own reports moved with it: ${moved.map((entry) => JSON.stringify(entry.name)).join(', ')}.`
-      : ''
+  const followed = moved ? ` Its own reports moved with it: ${moved}.` : ''
   return `${name} now reports to ${top}.${filed}${followed}`
 }
