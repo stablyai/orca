@@ -29136,7 +29136,7 @@
           }
         },
         "example1": "#4130 typecheck: uma exportação renomeada, dois pontos de chamada não atualizados. A correção é um commit.",
-        "example2": "O mais instável da semana: teste de redimensionamento do terminal, 4 de 30 execuções.",
+        "example2": "O mais instável da semana: teste terminal-resize, 4 de 30 execuções.",
         "firstChat": "Lê as execuções de checks das últimas duas semanas e lista os instáveis, depois explica cada check com falha nos seus pull requests abertos. Só inicia uma correção depois que você concordar.",
         "line": "Explica checks com falha e mantém uma lista dos instáveis.",
         "name": "Falhas de CI",
@@ -29292,7 +29292,7 @@
           }
         },
         "example1": "Sync do mobile às 11h: ORC-902 precisa de uma decisão; #4130 está esperando por você.",
-        "example2": "Doc: “Push permission copy”.",
+        "example2": "Doc: “Texto da permissão de push”.",
         "firstChat": "Olha a agenda de hoje e escreve uma breve nota de preparação para cada reunião.",
         "line": "Antes de cada reunião, as issues, os pull requests e os documentos relacionados a ela.",
         "name": "Preparação para reunião",
@@ -29382,7 +29382,7 @@
       },
       "spec-drafts": {
         "does": "Rascunha uma especificação de uma página: problema, decisão, escopo e perguntas em aberto.",
-        "example1": "Rascunho: “Bot sharing v2”. 3 decisões, 2 perguntas em aberto.",
+        "example1": "Rascunho: “Compartilhamento de bots v2”. 3 decisões, 2 perguntas em aberto.",
         "example2": "Salvo no seu Drive como um documento.",
         "firstChat": "Dê a ele uma thread do Slack ou um documento. Ele rascunha uma especificação de uma página e pergunta sobre o que ficou em aberto.",
         "line": "Transforma uma discussão em uma especificação curta que você pode compartilhar.",
@@ -29409,7 +29409,7 @@
       "support": {
         "does": "Lista perguntas sem resposta com links e indica quais já têm uma issue no Linear.",
         "example1": "3 novas perguntas no #help desde 11h. Mais antiga: SSH remoto continua desconectando, 2 horas.",
-        "example2": "\"Posso exportar um bot?\" já tem SUP-212.",
+        "example2": "“Posso exportar um bot?” já tem SUP-212.",
         "firstChat": "Lista perguntas sem resposta nos canais do Slack que você escolher, com links, e indica quais já têm uma issue.",
         "line": "Mantém uma lista de perguntas que ninguém respondeu.",
         "name": "Triagem de suporte",
@@ -32063,12 +32063,12 @@
       "for": "para {{name}}"
     },
     "templateSkills": {
-      "bugReproduction": "bug-reproduction",
-      "ciFailureTriage": "ci-failure-triage",
-      "dependencyUpgrade": "dependency-upgrade",
-      "feedbackThemes": "feedback-themes",
-      "incidentTimeline": "incident-timeline",
-      "issueTriage": "issue-triage",
+      "bugReproduction": "Reprodução de bugs",
+      "ciFailureTriage": "Triagem de falhas de CI",
+      "dependencyUpgrade": "Atualização de dependências",
+      "feedbackThemes": "Temas de feedback",
+      "incidentTimeline": "Linha do tempo do incidente",
+      "issueTriage": "Triagem de issues",
       "lines": {
         "bug-reproduction": "Anote os passos exatos que mostram o bug antes de procurar sua causa.",
         "ci-failure-triage": "Distinga um check instável de uma falha real ou de infraestrutura quebrada, e encontre o commit que causou o problema.",
@@ -32085,13 +32085,13 @@
         "workspace-hygiene": "Quando um espaço de trabalho está concluído ou abandonado, e o que verificar antes de removê-lo."
       },
       "nameWithFolder": "{{name}} ({{folder}})",
-      "prReviewChecklist": "pr-review-checklist",
-      "releaseNotesStyle": "release-notes-style",
-      "releaseReadiness": "release-readiness",
-      "securityChecklist": "security-checklist",
-      "specFormat": "spec-format",
-      "statusBrief": "status-brief",
-      "workspaceHygiene": "workspace-hygiene"
+      "prReviewChecklist": "Checklist de revisão de pull request",
+      "releaseNotesStyle": "Estilo das notas de versão",
+      "releaseReadiness": "Prontidão para a versão",
+      "securityChecklist": "Checklist de segurança",
+      "specFormat": "Formato de especificação",
+      "statusBrief": "Resumo de status",
+      "workspaceHygiene": "Manutenção de espaços de trabalho"
     },
     "teamShare": {
       "shareWithTeammates": "Compartilhar com colegas…"
