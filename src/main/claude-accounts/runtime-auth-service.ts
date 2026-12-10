@@ -204,7 +204,9 @@ export class ClaudeRuntimeAuthService {
         ? await listClaudeProfileHomesWithCompletenessAsync(this.dataRoot)
         : null
     this.pendingProfileDiscovery = discovery !== null && !discovery.complete
-    const ids = discovery ? discovery.homes.map((home) => basename(dirname(home))) : [...accountIds]
+    const ids = discovery
+      ? discovery.homes.map((home) => basename(dirname(home)))
+      : [...(accountIds ?? [])]
     let failed = false
     await Promise.all(
       ids.map(async (accountId) => {
