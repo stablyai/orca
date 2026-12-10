@@ -17,6 +17,7 @@ import {
 } from '../../../../../../terminal/wait/launched-agent-composer-readiness'
 import type { WorkerSetupReceipt } from '../placement/worker-placement-topology'
 import type { SetupEndWatch } from './worker-setup-end-watch'
+import { waitForSetupEnd } from './worker-setup-end-watch'
 import { watchStructuredSetup, type StructuredSetupWait } from './structured-setup-background-wait'
 import { registerWorkerStartWait } from './worker-start-waits'
 import { noteWorkerStartProcessObservation } from './worker-start-process-facts'
@@ -89,6 +90,9 @@ export type AwaitingWorkerStart = {
   setup: WorkerSetupReceipt
   /** When the agent was launched; its deadline counts from here unless Setup holds it. */
   launchedAt: number
+  /** When this launch could have started writing its receipt: captured before the spawn, so a
+   *  fast one-shot's receipt is accepted as this launch's evidence. */
+  receiptBoundary?: number
   /** A wait-for-setup launch's watch for Setup's end, kept from launch; the wait owns it from here. */
   setupEnd?: SetupEndWatch | null
   blockedReason?: RuntimeTerminalWaitBlockedReason
@@ -160,6 +164,27 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
     // outcome is settled by a worker report or projected finished_unverified), and only a
     // deadline with neither verdict fails it.
     if (start.readiness.promptCarried && !start.readiness.reusesTerminal) {
+      // A launch held behind wait-for-setup runs the Setup wait wrapper first: its liveness is
+      // not the agent's, so nothing may be accepted as carried until Setup succeeded. A screen
+      // already up means Setup is over, so no gate applies then.
+      const setupGate = start.blockedReason ? null : start.setupEnd
+      if (setupGate) {
+        const setupEnd = await waitForSetupEnd(
+          setupGate,
+          Math.max(0, clock.readyBy() - Date.now()),
+          AbortSignal.any([signal, clock.expired])
+        )
+        if (setupEnd === 'pending') {
+          // Setup outlived the budget (or the wait was cancelled): end the start the way any
+          // spent clock does, so it never strands at awaiting_agent.
+          await expire()
+          return
+        }
+        if (setupEnd.failed) {
+          await start.fail(new Error('Setup failed, so its agent never started.'), 'setup_wait')
+          return
+        }
+      }
       const carried = await watchCarriedLaunch({
         runtime,
         ptyId,
@@ -179,7 +204,7 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
             observation: { kind: 'ready', ptyId: () => ptyId() }
           })
           // A one-shot that is live now may end a moment later: keep listening for its exit.
-          noteCarriedExitWhenDone({ runtime, db, dispatchId, ptyId, handle: terminalHandle, launchedAt: start.launchedAt })
+          noteCarriedExitWhenDone({ runtime, db, dispatchId, ptyId, handle: terminalHandle, launchedAt: start.receiptBoundary ?? start.launchedAt })
           await start.handOver(carriedLaunchWait(terminalHandle))
         },
         onExited: async () => {

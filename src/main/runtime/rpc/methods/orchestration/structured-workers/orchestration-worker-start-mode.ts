@@ -41,7 +41,19 @@ export function decideWorkerStartMode(args: {
   settings: AgentLaunchModeSettings | null | undefined
   /** The caller's lineage starts its workers as chats, whatever the settings say. */
   chatLineage?: boolean
+  /** The start runs a named custom agent's own command, which only a terminal launch can carry. */
+  terminalOnly?: boolean
 }): WorkerStartModeReceipt {
+  // A named custom agent's saved command only exists on a terminal launch: say so instead of
+  // reporting the settings default, which would read as if a chat were merely not preferred.
+  if (args.terminalOnly) {
+    return {
+      mode: 'terminal',
+      preferred: 'terminal',
+      reason: 'requested',
+      detail: `Started ${WORKER_START_VOCABULARY.terminal}, the only mode that runs a named custom agent's own command.`
+    }
+  }
   return decideAgentLaunchMode({
     placement: args.params,
     settings: args.settings,

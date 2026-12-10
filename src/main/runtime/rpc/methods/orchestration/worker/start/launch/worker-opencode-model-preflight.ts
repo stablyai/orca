@@ -18,14 +18,20 @@ import { OrchestrationError } from '../../../../../../orchestration/orchestratio
 
 export async function probeWorkerOpenCodeModelLaunchSupport(
   runtime: OrcaRuntimeService,
-  params: { agent?: string; model?: string },
+  params: { agent?: string; model?: string; launchCommand?: string },
   target: { worktree?: string }
 ): Promise<boolean> {
   return Boolean(
     params.model &&
     params.agent &&
     runtime.resolveOrchestrationAgentLauncher(params.agent) === 'opencode' &&
-    (await runtime.probeOrchestrationOpenCodeModelLaunchSupport({ ...target, model: params.model }))
+    (await runtime.probeOrchestrationOpenCodeModelLaunchSupport({
+      ...target,
+      model: params.model,
+      // A named custom agent's own command is the executable this start will run, so the probe
+      // must resolve the model route for it rather than for the Settings command.
+      ...(params.launchCommand ? { command: params.launchCommand } : {})
+    }))
   )
 }
 
@@ -50,7 +56,9 @@ export async function resolveLocalWorkerStartLaunch(args: {
     ...launchParams,
     agent: args.params.agent ? launchParams.agent : undefined
   })
-  const selectedParams = customAgent ? { ...launchParams, agent: customAgent.agent } : launchParams
+  const selectedParams = customAgent
+    ? { ...launchParams, agent: customAgent.agent, launchCommand: customAgent.command }
+    : launchParams
   let openCodeModelLaunchSupported = false
   let probeDropWarning: string | undefined
   if (!createsWorktree && selectedParams.agent === 'opencode' && selectedParams.model) {

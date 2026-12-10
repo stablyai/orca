@@ -172,6 +172,13 @@ async function buildRuntimeAgentTerminalStartupOptions(
 ): Promise<TerminalCreateOptions> {
   // Repo display metadata may belong to another host; use the already-resolved PTY route for launch.
   const isRemote = Boolean(workspace.connectionId)
+  // A named custom agent's command is this computer's (a wrapper script, a local install); the
+  // remote host cannot resolve it, so refuse here instead of sending a command that cannot run.
+  if (isRemote && opts.launchCommand?.trim()) {
+    throw new Error(
+      'A named custom agent runs only on this computer, so it cannot start in a remote workspace.'
+    )
+  }
   const forceLine = opts.startupPromptCarry === 'force-line'
   // Create has no live PTY for later prompt delivery; refuse uncarryable text. force-line preserves createAgentSession's clean launch.
   if (opts.startupPrompt && !forceLine && !agentPromptRidesLaunchCommand(agent)) {

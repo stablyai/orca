@@ -3,7 +3,7 @@ import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { agentStartupBlockedMessage } from '../../../../../../terminal/wait/agent-startup-blocked-message'
 import { readTerminalStartFailure } from '../../../../../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import { waitForWorkerAgentReady } from '../../../../../../terminal/wait/launched-agent-composer-readiness'
-import { watchSetupEnd, type SetupEndWatch } from './worker-setup-end-watch'
+import { watchSetupEnd, waitForSetupEnd, type SetupEndWatch } from './worker-setup-end-watch'
 import type { createStructuredWorkerSessionForWorktree } from '../placement/worker-placement-topology'
 import { persistWorkerSetupWaitOutcome, type WorkerSetupStageArgs } from './worker-setup-gate'
 import { continueWorkerStartInBackground } from './awaiting-worker-start-receipt'
@@ -37,6 +37,10 @@ type PlacedWorkerReadiness = {
 export async function handOverWhenReady(
   args: PlacedWorkerReadiness & {
     launchedAt: number
+    /** When this launch could have started writing its receipt: before the spawn, not after the
+     *  placement bookkeeping, so a fast one-shot's receipt is never read as a previous round's.
+     *  Defaults to launchedAt for callers that never spawn their own launch. */
+    receiptBoundary?: number
     receipt: Pick<
       Parameters<typeof continueWorkerStartInBackground>[0],
       'runId' | 'taskId' | 'launch' | 'mode' | 'warning'
@@ -59,7 +63,7 @@ export async function handOverWhenReady(
     : null
   let pending: Awaited<ReturnType<typeof awaitPlacedWorkerReadiness>>
   try {
-    pending = await awaitPlacedWorkerReadiness(args, setupWatch)
+    pending = await awaitPlacedWorkerReadiness(args, setupWatch, setupEnd)
   } catch (error) {
     setupEnd?.dispose()
     setupWatch?.dispose()
@@ -81,6 +85,7 @@ export async function handOverWhenReady(
     effects: setupStage.effects,
     timeoutMs: args.timeoutMs,
     launchedAt: args.launchedAt,
+    receiptBoundary: args.receiptBoundary,
     setupEnd,
     blockedReason: pending.blockedReason,
     ...(setupWatch ? { waitForStructuredSetup: waitInBackground(args, setupWatch) } : {}),
@@ -120,8 +125,9 @@ function watchLaunchSetupEnd(args: PlacedWorkerReadiness): SetupEndWatch | null 
 /** Waits, within the caller's budget, for the placed worker to take its brief. Null: it can now. Else
  *  its agent is not ready in a way waiting on can fix; a real failure throws. */
 async function awaitPlacedWorkerReadiness(
-  args: PlacedWorkerReadiness & { launchedAt: number },
-  setupWatch: StructuredWorkerSetupWatch | null
+  args: PlacedWorkerReadiness & { launchedAt: number; receiptBoundary?: number },
+  setupWatch: StructuredWorkerSetupWatch | null,
+  setupEnd: SetupEndWatch | null
 ): Promise<ReturnType<typeof readinessStillPending>> {
   const { runtime, structuredSession, setupStage } = args
   const terminalHandle = setupStage.terminalHandle
@@ -143,6 +149,21 @@ async function awaitPlacedWorkerReadiness(
       // delivered the task; the attempt's outcome is settled by a worker report or projected
       // finished_unverified); a budget that ends without either verdict continues in the
       // background wait, which keeps probing.
+      // A launch held behind wait-for-setup runs the Setup wait wrapper first; until Setup
+      // succeeds its liveness is the wrapper's, never the agent's.
+      if (setupEnd) {
+        const end = await waitForSetupEnd(
+          setupEnd,
+          Math.max(0, args.readinessDeadline - Date.now())
+        )
+        if (end === 'pending') {
+          return {}
+        }
+        if (end.failed) {
+          args.onSetupFailed()
+          throw new Error('Setup failed, so its agent never started.')
+        }
+      }
       const verdict = await waitForCarriedLaunch({
         runtime,
         ptyId: workerPanePtyId(runtime, terminalHandle, args.readiness),
@@ -164,7 +185,7 @@ async function awaitPlacedWorkerReadiness(
           dispatchId: setupStage.dispatchId,
           ptyId: () => workerPanePtyId(runtime, terminalHandle, args.readiness),
           handle: terminalHandle,
-          launchedAt: args.launchedAt
+          launchedAt: args.receiptBoundary ?? args.launchedAt
         })
         return null
       }

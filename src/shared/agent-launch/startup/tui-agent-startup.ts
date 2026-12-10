@@ -63,6 +63,12 @@ export function buildAgentStartupPlan(args: {
   const shell = resolveStartupShell(platform, args.shell)
   const trimmedPrompt = prompt.trim()
   const config = TUI_AGENT_CONFIG[agent]
+  // An agent whose only launch is the user's own command must not fall back to its detection
+  // name: the built-in `doubao` may not exist, and the adapter would then report a launch that
+  // never reached a CLI. Fail closed before any effect instead.
+  if (config.requiresConfiguredCommand && !cmdOverrides[agent]?.trim()) {
+    return null
+  }
   const usesQuery = config.promptInjectionMode === 'hermes-query' && Boolean(trimmedPrompt)
   const baseCommand = resolveAgentLaunchCommand({
     agent,

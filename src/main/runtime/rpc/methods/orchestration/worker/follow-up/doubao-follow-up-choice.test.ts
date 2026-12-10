@@ -47,6 +47,24 @@ describe('closed managed Doubao follow-up placement', () => {
     })
   })
 
+  it('replays the command the worker ran, so a named custom agent keeps its own wrapper', async () => {
+    const choose = fixture({
+      ...saved,
+      launchConfig: {
+        agentCommand: 'C:\\tools\\doubao wrapper.cmd',
+        agentArgs: '',
+        agentEnv: {}
+      }
+    })
+    expect(await choose()).toEqual({
+      delivery: 'reopened',
+      worktreeId: 'fixture-worktree',
+      agent: 'doubao',
+      startupEnv: { ORCA_DOUBAO_RESUME_SESSION_ID: 'fixture-saved-session' },
+      launchCommand: 'C:\\tools\\doubao wrapper.cmd'
+    })
+  })
+
   it.each([
     ['remote session', { ...saved, connectionId: 'fictional-remote' }],
     ['wrong provider key', { ...saved, providerSession: { key: 'other', id: 'fixture-saved-session' } }],

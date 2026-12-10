@@ -50,6 +50,9 @@ export type TuiAgentConfig = {
    * protocol. adapterModule is resolved Node-side (doubao-worker-adapter-module.ts: ORCA_WORKER_ADAPTER_PATH;
    * prompt launch fails closed when it cannot be resolved — the raw CLI would silently ignore the carrier. */
   workerAdapter?: { cliEnvVar: string; shellEnvVar: string; adapterModule: string }
+  /** The user's own command is the only way to launch this agent: the built-in name is a detection
+   *  hint, never a fallback launch. A plan without a configured command fails closed. */
+  requiresConfiguredCommand?: true
   /** Claude Code follows pasted text only where the user's typed words ask, so dispatch briefs need a typed lead line. */
   pasteNeedsTypedRequest?: boolean
   /** Trust Orca pre-writes at PTY spawn (agent-workspace-trust.ts) so the agent's first-launch "trust this folder?" menu doesn't consume the bracketed paste. */

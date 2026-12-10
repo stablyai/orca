@@ -26,8 +26,7 @@ const SETUP_END_CARRY = Math.max(...SETUP_END_LINES.map(({ line }) => line.lengt
 export function watchSetupEnd(
   runtime: Pick<OrcaRuntimeService, 'subscribeToTerminalData' | 'readRecentTerminalOutput'>,
   ptyId: string
-): SetupEndWatch {
-  let end: SetupEnd | null = null
+): SetupEndWatch {  let end: SetupEnd | null = null
   let listener: ((end: SetupEnd) => void) | undefined
   let carry = ''
   let unsubscribe = (): void => {}
@@ -57,4 +56,31 @@ export function watchSetupEnd(
       unsubscribe()
     }
   }
+}
+
+/** Setup's end, or 'pending' when the wait ran out (or was cancelled) first. A pane still behind
+ *  Setup is running the wait wrapper, not the agent, so its liveness proves nothing yet. */
+export function waitForSetupEnd(
+  watch: SetupEndWatch,
+  timeoutMs: number,
+  signal?: AbortSignal
+): Promise<SetupEnd | 'pending'> {
+  const ended = watch.ended()
+  if (ended) {
+    return Promise.resolve(ended)
+  }
+  if (timeoutMs <= 0 || signal?.aborted) {
+    return Promise.resolve('pending')
+  }
+  return new Promise((resolve) => {
+    const settle = (value: SetupEnd | 'pending'): void => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
+      resolve(value)
+    }
+    const timer = setTimeout(() => settle('pending'), timeoutMs)
+    const onAbort = (): void => settle('pending')
+    signal?.addEventListener('abort', onAbort, { once: true })
+    watch.onEnd((end) => settle(end))
+  })
 }

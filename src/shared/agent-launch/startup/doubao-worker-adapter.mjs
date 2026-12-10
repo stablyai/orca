@@ -37,7 +37,7 @@
 
 import { execFile, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { readFileSync, writeFileSync, mkdirSync, renameSync } from 'node:fs'
+import { writeFileSync, mkdirSync, renameSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -200,7 +200,10 @@ const child = (() => {
     // through cmd.exe, which is where the single quotes used to be lost. -Command alone does not
     // propagate a native CLI's exit code, so exit with the CLI's own $LASTEXITCODE.
     const head = /^\s*["']/.test(cliCommand) ? `& ${cliCommandLine}` : cliCommandLine
-    const script = `${head}; exit $LASTEXITCODE`
+    // A command that never starts (a bad path, a missing exe) leaves $LASTEXITCODE unset, and
+    // `exit $null` is 0 — which would let a launch that never ran report worker_done succeeded.
+    // Stop on the first error and treat an unset code as failure.
+    const script = `$ErrorActionPreference = 'Stop'; ${head}; if ($null -eq $LASTEXITCODE) { exit 1 }; exit $LASTEXITCODE`
     const encoded = Buffer.from(script, 'utf16le').toString('base64')
     return spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], cliSpawnOptions)
   }
@@ -455,14 +458,24 @@ const sendWorkerDoneReport = (replyText) => {
   ].join(' ')
   return new Promise((resolve) => {
     let done = false
+    let send
     const finish = (result) => {
       if (done) return
       done = true
       clearTimeout(watchdog)
       resolve(result)
     }
-    const watchdog = setTimeout(() => finish({ status: 'timeout' }), REPORT_SEND_TIMEOUT_MS)
-    const send = spawn(command, {
+    const watchdog = setTimeout(() => {
+      // The reporter is our child: leaving it running would let a send we already reported as
+      // unknown commit (or retry) after the adapter's own process exited.
+      try {
+        send?.kill()
+      } catch {
+        // Already gone; the timeout verdict stands either way.
+      }
+      finish({ status: 'timeout' })
+    }, REPORT_SEND_TIMEOUT_MS)
+    send = spawn(command, {
       shell: true,
       stdio: ['pipe', 'inherit', 'inherit'],
       windowsHide: true

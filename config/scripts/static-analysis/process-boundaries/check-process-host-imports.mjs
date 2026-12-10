@@ -15,6 +15,12 @@ const BASELINE_PATH = 'config/process-host-direct-import-baseline.txt'
 // programs taken from resolveCommand are checked centrally, and those never match this pattern.
 const WSL_EXE_PROGRAM = /['"`]wsl\.exe['"`]|resolveWslExecutablePath\(|buildWslExecArgs\(/
 const WSL_ALLOWLIST_CHECK = 'assertWslDistroAllowed('
+// A standalone spawned adapter (and the fake CLI it spawns in tests) runs as `node <file>`
+// outside the app bundle, so it cannot resolve the @orca/process-host workspace package. Exempt
+// them by name — growing the shrink-only baseline would hide a real new direct import behind an
+// edited list.
+const STANDALONE_WORKER_ADAPTER =
+  /^src\/shared\/agent-launch\/startup\/(?:[^/]+-worker-adapter\.mjs|doubao-worker-fixtures\/[^/]+\.mjs)$/
 const SOURCE_PATTERNS = [
   '*.{ts,tsx,mts,cts,js,mjs,cjs}',
   ...['src', 'config', 'tests', 'mobile/src', 'mobile/app', 'mobile/scripts'].map(
@@ -102,6 +108,7 @@ export function assessProcessHostImports(
       } else if (
         file.startsWith('src/') &&
         !isTestOnlySourcePath(file) &&
+        !STANDALONE_WORKER_ADAPTER.test(file) &&
         (specifier === 'child_process' || specifier === 'node:child_process')
       ) {
         runtimeSpecifiers ??= new Set(

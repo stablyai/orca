@@ -263,6 +263,8 @@ export abstract class OrcaRuntimeWithGetTerminalInteractiveWait extends OrcaRunt
   async probeOrchestrationOpenCodeModelLaunchSupport(target: {
     worktree?: string
     model?: string
+    /** A named custom agent's own command, which this start will run instead of the Settings one. */
+    command?: string
   }): Promise<boolean> {
     if (!target.model || !target.worktree) {
       return false
@@ -301,6 +303,7 @@ export abstract class OrcaRuntimeWithGetTerminalInteractiveWait extends OrcaRunt
         platform: launchRuntime.platform,
         isRemote: false,
         shell: undefined,
+        ...(target.command ? { launchCommand: target.command } : {}),
         sessionOptions: { model: target.model }
       }),
       cwd: path,

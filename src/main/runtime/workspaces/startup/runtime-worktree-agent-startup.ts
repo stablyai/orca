@@ -133,12 +133,15 @@ export async function buildWorktreeStartupForDraft(
   })
   const launchArgs = prepared.inputs
   const telemetry = agentStartedTelemetry(agent, environment.launchSource)
+  // The adapter file ships with this desktop app: a remote (SSH) host has no such path, so the
+  // plan must fail closed there rather than embed a desktop-only path in the launch command.
+  const workerAdapterModulePath = repoIsRemote(repo) ? null : resolveDoubaoWorkerAdapterModule()
   const draftPlan = prepared.launchConfig
     ? null
     : buildAgentDraftLaunchPlan({
         ...launchArgs,
         draft: content,
-        workerAdapterModulePath: resolveDoubaoWorkerAdapterModule()
+        workerAdapterModulePath
       })
   if (draftPlan) {
     return {
@@ -159,7 +162,7 @@ export async function buildWorktreeStartupForDraft(
     ...launchArgs,
     prompt: '',
     allowEmptyPromptLaunch: true,
-    workerAdapterModulePath: resolveDoubaoWorkerAdapterModule()
+    workerAdapterModulePath
   })
   if (!startupPlan) {
     return null
@@ -224,8 +227,12 @@ export async function buildWorktreeStartupForAgent(
   })
   const prompt = environment.prompt ?? ''
   // Env-carrier adapter (doubao) resolution lives on the Node side; prompt-carry rebuilds below
-  // inherit it through the inputs spread.
-  const planInputs = { ...prepared.inputs, workerAdapterModulePath: resolveDoubaoWorkerAdapterModule() }
+  // inherit it through the inputs spread. A remote worktree keeps it null for the same reason:
+  // the adapter file exists only where this app is installed.
+  const planInputs = {
+    ...prepared.inputs,
+    workerAdapterModulePath: repoIsRemote(repo) ? null : resolveDoubaoWorkerAdapterModule()
+  }
   let startupPlan: ReturnType<typeof buildAgentStartupPlan>
   if (environment.onPromptCarry && !environment.forceLine) {
     const offered = planStartupWithPromptCandidate(planInputs, prompt, {

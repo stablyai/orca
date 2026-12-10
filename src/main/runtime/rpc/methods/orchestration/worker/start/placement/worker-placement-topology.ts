@@ -120,8 +120,9 @@ export async function createExistingWorktreeWorkerTerminal(args: {
     ...(args.onStartupPromptCarry ? { onStartupPromptCarry: args.onStartupPromptCarry } : {}),
     ...(args.launchCommand ? { launchCommand: args.launchCommand } : {}),
     // Doubao workers report completion through the production orchestration mail lane; the
-    // adapter consumes these (see doubao-worker-adapter.mjs) only after a real CLI exit 0.
-    ...(args.agent === 'doubao' && args.reportDispatchId && process.platform === 'win32'
+    // adapter consumes these (see doubao-worker-adapter.mjs) only after a real CLI exit 0. The
+    // identity is the receipt's, not Windows': the adapter runs wherever the launch does.
+    ...(args.agent === 'doubao' && args.reportDispatchId
       ? {
           orchestrationReportEnv: {
             ORCA_ORCHESTRATION_REPORT: '1',

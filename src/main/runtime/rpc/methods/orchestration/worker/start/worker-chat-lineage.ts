@@ -46,13 +46,23 @@ export function decideStartMode(
     from?: string
     retryOf?: string
     chatLineage?: true
+    /** A named custom agent, or a resumed worker replaying its recorded command. */
+    customAgent?: string
+    launchCommand?: string
   },
   caller: OrchestrationEntryCaller | undefined,
   followUp: { of: string } | undefined
 ): { mode: ReturnType<typeof decideWorkerStartMode>; chatLineage: boolean } {
-  const chatLineage = startsInChatLineage(runtime, db, params, caller, followUp?.of)
+  // A named custom agent (or a resumed worker replaying its recorded command) launches a terminal
+  // with that command; a structured chat would run the base agent and skip the command entirely.
+  const terminalOnly = Boolean(params.customAgent || params.launchCommand)
+  const chatLineage =
+    !terminalOnly && startsInChatLineage(runtime, db, params, caller, followUp?.of)
   const settings = readWorkerStartModeSettings(runtime)
-  return { mode: decideWorkerStartMode({ params, settings, chatLineage }), chatLineage }
+  return {
+    mode: decideWorkerStartMode({ params, settings, chatLineage, ...(terminalOnly ? { terminalOnly } : {}) }),
+    chatLineage
+  }
 }
 
 /** A configured alias resolves to its agent after the start's mode was decided: a lineage start
@@ -62,10 +72,18 @@ export function lineageModeForResolvedAgent(
   decided: ReturnType<typeof decideWorkerStartMode>,
   start: {
     chatLineage?: boolean
-    params: Parameters<typeof decideWorkerStartMode>[0]['params']
+    params: Parameters<typeof decideWorkerStartMode>[0]['params'] & {
+      customAgent?: string
+      launchCommand?: string
+    }
     agent: string | undefined
   }
 ): ReturnType<typeof decideWorkerStartMode> {
+  // A custom agent's command is not part of a structured session; the re-decision keeps the
+  // terminal the first decision chose instead of reviving chat eligibility for the base agent.
+  if (start.params.customAgent || start.params.launchCommand) {
+    return decided
+  }
   if (!start.chatLineage || !start.agent || start.agent === start.params.agent) {
     return decided
   }

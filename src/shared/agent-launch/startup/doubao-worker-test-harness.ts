@@ -41,8 +41,8 @@
 //    bounded (kill → wait exit → taskkill escalation → absence poll) and an unverified cleanup
 //    downgrades the self-check to failure — never a pass with a dangling probe.
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
+import { basename, join, resolve } from 'node:path'
 
 export type PidVerdict =
   | { state: 'alive'; image?: string }
@@ -245,8 +245,9 @@ export function parseInstanceOutput(output: string, pid: number): InstanceVerdic
     return { state: 'unknown', reason: `unparseable instance query output for pid ${pid}` }
   }
   const filetime = Number(ftLine.slice(3))
-  // FILETIME is 100ns ticks since 1601-01-01 UTC; convert to epoch ms.
-  const creationTimeMs = Number.isFinite(filetime) && filetime > 0 ? (filetime - 11_644_473_600_000) / 10_000 : NaN
+  // FILETIME is 100ns ticks since 1601-01-01 UTC; convert to ms first, then subtract the Unix
+  // epoch offset (which is already in ms) — subtracting the offset first scales it 10,000× off.
+  const creationTimeMs = Number.isFinite(filetime) && filetime > 0 ? filetime / 10_000 - 11_644_473_600_000 : NaN
   if (!Number.isFinite(creationTimeMs)) {
     return { state: 'unknown', reason: `instance query for pid ${pid} had no usable creation time` }
   }
@@ -459,7 +460,6 @@ function summarize(outcome: ReapOutcome): string {
 
 const MAX_REAP_ATTEMPTS = 3
 const REAP_POLL_MS = 250
-
 /** Caller-facing teardown contract: an unsettled reap is a thrown failure, never a silent pass. */
 export function assertReapSettled(outcome: ReapOutcome): void {
   if (!outcome.settled) {
@@ -807,7 +807,9 @@ export function launchWorkerProcess(args: {
         rejectExit(new Error(`worker process failed to spawn: ${error.message}`))
       }
     })
-    child.once('exit', (code, signal) => {
+    // 'close' rather than 'exit': stdio is flushed by then, so a test that reads stderr right
+    // after the exit has seen every byte the process wrote (a shell's complaint can lag 'exit').
+    child.once('close', (code, signal) => {
       if (!settled) {
         settled = true
         // A signal-ended tree still yields an exit record; assertions decide what it means.
@@ -1104,4 +1106,25 @@ export async function verifyProcessQuerySelfCheck(
     return { ok: false, reason: `${failReason}; probe cleanup unverified: ${cleanupStatus}` }
   }
   return okResult ? { ok: true } : { ok: false, reason: failReason as string }
+}
+
+/** Isolated evidence root for one case; mkdtemp gives race-safe unique dirs (exclusive create).
+ *  Absolute: a fake-CLI path rides inside a user-configured command, and node resolves it against
+ *  the spawned shell's cwd, so a relative path would double up. */
+export function newDoubaoCaseDir(label: string): string {
+  const root = resolve(
+    __dirname,
+    '../../../../tmp-evidence',
+    `doubao-worker-integration ${new Date().toISOString().replace(/[:.]/g, '-')}`
+  )
+  mkdirSync(root, { recursive: true })
+  return mkdtempSync(join(root, `${label}-`))
+}
+
+/** Exclusive per-launch record dir: no two launches share receipts (the run token would otherwise
+ *  be the only defense against reading another run's receipt). */
+export function newDoubaoRecordDir(caseDir: string, label?: string): string {
+  const recordDir = label !== undefined ? join(caseDir, `records-${label}`) : join(caseDir, 'records')
+  mkdirSync(recordDir, { recursive: true })
+  return recordDir
 }

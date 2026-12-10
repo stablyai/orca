@@ -17,6 +17,7 @@ import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import {
   planExecutionHostStartupWithPromptCandidate
 } from './opencode-model-startup-plan'
+import { planStartupWithPromptCandidate } from '../../../shared/agent-launch/startup/startup-line-prompt-carry'
 import { resolveDoubaoWorkerAdapterModule } from '../../agent-launch/doubao-worker-adapter-module'
 
 let cwd: string
@@ -88,17 +89,17 @@ describe('worker-start prompt carry reaches env-carrier agents through the real 
     expect(plan!.env?.ORCA_DOUBAO_PREFILL).toBeUndefined()
   })
 
-  it('fail-closed semantics survive: a broken adapter override downgrades to no carry, never a raw prompt drop into env', async () => {
+  it('fail-closed semantics survive: a broken adapter refuses the launch instead of dropping the task', async () => {
     const previous = process.env.ORCA_WORKER_ADAPTER_PATH
     process.env.ORCA_WORKER_ADAPTER_PATH = join(cwd, 'does-not-exist.mjs.txt')
     try {
       const adapter = resolveDoubaoWorkerAdapterModule()
       expect(adapter).toBeNull()
       const { plan, promptCarried } = await planFor('doubao')
+      // An env-carrier agent can only take its task through the plan: an empty-prompt plan would
+      // launch the CLI without it while the caller recorded the input as carried.
       expect(promptCarried).toBe(false)
-      expect(plan).toBeTruthy()
-      expect(plan!.launchCommand).not.toContain('doubao-worker-adapter.mjs')
-      expect(plan!.env?.ORCA_DOUBAO_PREFILL).toBeUndefined()
+      expect(plan).toBeNull()
     } finally {
       if (previous === undefined) {
         delete process.env.ORCA_WORKER_ADAPTER_PATH
@@ -106,5 +107,25 @@ describe('worker-start prompt carry reaches env-carrier agents through the real 
         process.env.ORCA_WORKER_ADAPTER_PATH = previous
       }
     }
+  })
+
+  it('a refused env-carrier plan never becomes an empty interactive launch', () => {
+    const offered = planStartupWithPromptCandidate(
+      { ...inputsFor('doubao'), workerAdapterModulePath: null },
+      PROMPT,
+      { shellName: 'powershell', provesAgentInFront: false }
+    )
+    expect(offered).toEqual({ plan: null, promptCarried: false })
+  })
+
+  it('an interactive agent still launches when its prompt cannot ride the line', () => {
+    // Only env-carrier agents must refuse: every other agent's caller can deliver the prompt
+    // after start, so its empty-prompt fallback stays available.
+    const offered = planStartupWithPromptCandidate(
+      { ...inputsFor('claude'), workerAdapterModulePath: null },
+      PROMPT,
+      { shellName: 'powershell', provesAgentInFront: false }
+    )
+    expect(offered.plan).toBeTruthy()
   })
 })

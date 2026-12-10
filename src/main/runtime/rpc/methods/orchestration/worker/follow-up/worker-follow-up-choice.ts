@@ -53,6 +53,9 @@ export type WorkerFollowUpPlacement = {
   earlierWork?: string
   /** Internal startup identity for providers resumed through their ordinary task-carry adapter. */
   startupEnv?: Record<string, string>
+  /** The command the worker was launched with, replayed on reopen so a named custom agent keeps
+   *  its own wrapper instead of falling back to the base agent's Settings command. */
+  launchCommand?: string
   reopen?: WorkerFollowUp['reopen']
   retainedChat?: WorkerFollowUp['retainedChat']
 }
@@ -141,7 +144,13 @@ export async function chooseWorkerFollowUpPlacement(
           agent: 'doubao',
           startupEnv: {
             ORCA_DOUBAO_RESUME_SESSION_ID: session.providerSession.id
-          }
+          },
+          // The reopen must run the same executable the worker ran: a named custom agent's
+          // wrapper can select another account or session store, and the global command would
+          // resume the conversation somewhere else (or not at all).
+          ...(session.launchConfig?.agentCommand
+            ? { launchCommand: session.launchConfig.agentCommand }
+            : {})
         }
   }
   if (session && isResumableTuiAgent(session.agent)) {

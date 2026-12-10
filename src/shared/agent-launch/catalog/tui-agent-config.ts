@@ -352,6 +352,8 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     // the real CLI's stdin protocol. The user's configured command rides ORCA_DOUBAO_CLI.
     detectCmd: 'doubao',
     promptInjectionMode: 'env-carrier',
+    // Nothing launches without the user's own command: `doubao` here only detects an install.
+    requiresConfiguredCommand: true,
     draftPromptEnvVar: 'ORCA_DOUBAO_PREFILL',
     workerAdapter: {
       cliEnvVar: 'ORCA_DOUBAO_CLI',

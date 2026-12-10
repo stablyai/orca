@@ -86,7 +86,9 @@ async function captureFingerprints(pids) {
     for (const line of stdout.split('\n').map((line) => line.trim())) {
       const match = /^FT=(\d+),(\d+)$/.exec(line)
       if (match !== null) {
-        out[match[1]] = (Number(match[2]) - 11_644_473_600_000) / 10_000
+        // FILETIME is 100 ns ticks: scale to ms BEFORE subtracting the epoch offset, which is
+        // already in milliseconds (the production adapter converts the same way).
+        out[match[1]] = Number(match[2]) / 10_000 - 11_644_473_600_000
       }
     }
   } catch {

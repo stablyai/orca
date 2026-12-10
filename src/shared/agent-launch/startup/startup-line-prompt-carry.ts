@@ -4,7 +4,11 @@
  * only zsh preserved multiline input in both timings, with short individual lines. Long zsh lines still failed. */
 
 import { TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
-import { buildAgentStartupPlan, type AgentStartupPlan } from './tui-agent-startup'
+import {
+  agentPromptRequiredForLaunch,
+  buildAgentStartupPlan,
+  type AgentStartupPlan
+} from './tui-agent-startup'
 import { hasControlByte } from '../../shell/launch/startup-command-submission'
 import type { TuiAgent } from '../catalog/tui-agent'
 
@@ -97,6 +101,12 @@ export function planStartupWithPromptCandidate(
       })
     ) {
       return { plan: withPrompt, promptCarried: true }
+    }
+    // An env-carrier agent can only receive its task through the launch plan: an empty-prompt
+    // plan would launch the CLI without the task while the caller still records it as carried.
+    // Refuse instead, so the start fails before effects rather than silently dropping the task.
+    if (withPrompt === null && agentPromptRequiredForLaunch(inputs.agent)) {
+      return { plan: null, promptCarried: false }
     }
   }
   return {

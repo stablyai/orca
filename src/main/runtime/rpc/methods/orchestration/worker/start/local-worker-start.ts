@@ -181,6 +181,10 @@ export async function startLocalWorker(args: {
     })
   }
   try {
+    // Before the spawn: a fast one-shot can write its exit receipt while the placement bookkeeping
+    // below still runs, and a boundary taken after that would reject the receipt as a previous
+    // round's (the attempt then misses finished_unverified).
+    const receiptBoundary = Date.now()
     placed = await placeWorkerAgent({
       runtime,
       db,
@@ -197,8 +201,13 @@ export async function startLocalWorker(args: {
       agent,
       launch,
       // A named custom agent's own command launches this worker, not the base agent's Settings
-      // command; it is the saved entry's command, resolved on this host.
-      ...(customAgent ? { launchCommand: customAgent.command } : {}),
+      // command; it is the saved entry's command, resolved on this host. A reopen of a worker
+      // that ran such a command carries it back as `params.launchCommand` for the same reason.
+      ...(customAgent
+        ? { launchCommand: customAgent.command }
+        : params.launchCommand
+          ? { launchCommand: params.launchCommand }
+          : {}),
       effects,
       onStage,
       followUp:
@@ -307,6 +316,7 @@ export async function startLocalWorker(args: {
       timeoutMs,
       readinessDeadline,
       launchedAt,
+      receiptBoundary,
       receipt: awaitingReceipt,
       onSetupFailed: () => onStage('setup_wait'),
       handOver,
