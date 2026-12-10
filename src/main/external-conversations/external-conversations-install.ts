@@ -27,6 +27,7 @@ import {
   type ExternalConversationLinkStore
 } from './external-conversation-links'
 import { markThreadSeen } from './external-conversation-link-writes'
+import { savedSlackLeave } from './connector-acknowledgement'
 import { ExternalConversationSeam } from './external-conversation-seam'
 import {
   conversationReplyFill,
@@ -80,6 +81,7 @@ export function installExternalConversations(
           reply: LeaveLinesCloud['reply']
         })
       | null
+    telegramHost?: { repliesFilled(): void } | null
   }
 ): {
   current(): ExternalConversationSeam | null
@@ -233,12 +235,14 @@ function connectorReplyOutbox(
   store: ExternalConversationLinkStore,
   runtime: {
     getConnectorCloud?: () => { repliesFilled(): void } | null
+    telegramHost?: { repliesFilled(): void } | null
     structuredAgentSessionLaunchContinuation?: { continued: Promise<unknown> }
   },
   signal: AbortSignal
 ): { fill: ConversationReplyFill; admitted: (sessionId: string) => void } {
   const journal = () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null
-  const filled = () => runtime.getConnectorCloud?.()?.repliesFilled()
+  const filled = () =>
+    [runtime.getConnectorCloud?.(), runtime.telegramHost].forEach((c) => c?.repliesFilled())
   const usageLimitDisposition = async (sessionId: string, turnItemId: string) =>
     getStructuredAgentSessionHost()?.usageLimitContinue.disposition(sessionId, turnItemId)
   const { retry, settleWith } = liveEmptyTurnRetry(journal, getStructuredAgentSessionHost, signal)
@@ -249,18 +253,15 @@ function connectorReplyOutbox(
       const shown = await getStructuredAgentSessionHost()?.readUsageLimitContinue(sessionId)
       return shown?.state === 'scheduled' ? (shown.continueAt ?? shown.resetsAt) : undefined
     }),
-    journalAskedByOwner(async (sessionId) =>
-      getStructuredAgentSessionHost()?.journalReads(sessionId)
-    ),
-    retry
+    journalAskedByOwner(async (id) => getStructuredAgentSessionHost()?.journalReads(id)),
+    retry,
+    ({ externalId }, turn) => savedSlackLeave(store, externalId, turn)
   )
   const recovery = new ConnectorReplyRecovery({
     journal,
     chat: getStructuredAgentSessionHost,
-    hasSession: (sessionId) =>
-      getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId) != null,
-    isBot: (sessionId) =>
-      findLinksForSession(store, sessionId).some(({ link }) => Boolean(link.bot)),
+    hasSession: (id) => getStructuredAgentSessionHost()?.deps.store.getConversation(id) != null,
+    isBot: (id) => findLinksForSession(store, id).some(({ link }) => Boolean(link.bot)),
     agentOf: (sessionId) => findLinkForSession(store, sessionId)?.link.agent ?? '',
     fillTurn: fill,
     filled,
@@ -285,12 +286,9 @@ function connectorReplyOutbox(
     // Every end of a usage-limit pause publishes the chat's status (its continue's state).
     unwatchStatus = host?.subscribeStatus({
       id: 'connector-reply-pauses',
-      emit: (event) => {
-        if (event.type === 'status') {
-          recovery.statusChanged(event.session.sessionId)
-        } else if (event.type === 'snapshot') {
-          event.sessions.forEach((session) => recovery.statusChanged(session.sessionId))
-        }
+      emit: (e) => {
+        const list = e.type === 'status' ? [e.session] : e.type === 'snapshot' ? e.sessions : []
+        list.forEach((s) => recovery.statusChanged(s.sessionId))
       }
     })
     if (host) {
@@ -299,9 +297,7 @@ function connectorReplyOutbox(
   }
   const stop = onStructuredAgentSessionHostChanged(boot)
   signal.addEventListener('abort', () => {
-    stop()
-    unwatchStatus?.()
-    unwatchPauses?.()
+    ;[stop, unwatchStatus, unwatchPauses].forEach((fn) => fn?.())
     setConnectorClaimSource(null)
     recovery.dispose()
   })

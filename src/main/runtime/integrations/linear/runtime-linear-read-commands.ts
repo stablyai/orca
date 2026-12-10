@@ -62,11 +62,7 @@ export class RuntimeLinearReadCommands extends RuntimeLinearContextCommands {
       const members = await getLinearTeamMembersOrThrow(team.id, team.workspaceId)
       return {
         team: this.linearTeamSummary(team),
-        members: members.map((member) => ({
-          id: member.id,
-          displayName: member.displayName,
-          avatarUrl: member.avatarUrl
-        })),
+        members,
         meta: { workspaceId: team.workspaceId, returned: members.length }
       }
     } catch (error) {
