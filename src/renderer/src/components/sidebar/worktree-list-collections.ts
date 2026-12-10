@@ -4,6 +4,10 @@ import type { Collection } from '../../../../shared/collection-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host/execution-host'
 import { PINNED_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import type { Row } from '../../../../shared/sidebar-list/row-types'
 
@@ -36,6 +40,8 @@ export function insertCollectionRowsAfterPinned(
   return [...builtRows.slice(0, pinnedEnd), ...collectionRows, ...builtRows.slice(pinnedEnd)]
 }
 
+type RepoBlock = { repoId: string; repo: Repo | undefined; members: Worktree[] }
+
 /** One block per collection, members grouped under repo sub-headers. Row keys are namespaced
  *  because a worktree may render in several collections and in the project list below. */
 export function buildCollectionRows(input: {
@@ -50,25 +56,30 @@ export function buildCollectionRows(input: {
   if (collections.length === 0) {
     return []
   }
-  const membersByCollection = new Map<string, Map<string, Worktree[]>>()
+  const blocksByCollection = new Map<string, Map<string, RepoBlock>>()
   for (const worktree of worktrees) {
+    const repo = repoOf(worktree)
+    const hostId = repo ? getRepoExecutionHostId(repo) : LOCAL_EXECUTION_HOST_ID
+    // Why: same-id registrations on two hosts get their own blocks; local keeps the bare repo id.
+    const blockKey =
+      hostId === LOCAL_EXECUTION_HOST_ID ? worktree.repoId : `${worktree.repoId}@${hostId}`
     for (const collectionId of worktree.collectionIds ?? []) {
-      let byRepo = membersByCollection.get(collectionId)
-      if (!byRepo) {
-        byRepo = new Map()
-        membersByCollection.set(collectionId, byRepo)
+      let blocks = blocksByCollection.get(collectionId)
+      if (!blocks) {
+        blocks = new Map()
+        blocksByCollection.set(collectionId, blocks)
       }
-      const list = byRepo.get(worktree.repoId) ?? []
-      list.push(worktree)
-      byRepo.set(worktree.repoId, list)
+      const block = blocks.get(blockKey) ?? { repoId: worktree.repoId, repo, members: [] }
+      block.members.push(worktree)
+      blocks.set(blockKey, block)
     }
   }
   const rows: Row[] = []
   for (const collection of sortCollectionsByOrder(collections)) {
-    const byRepo = membersByCollection.get(collection.id) ?? new Map<string, Worktree[]>()
+    const blocks = blocksByCollection.get(collection.id) ?? new Map<string, RepoBlock>()
     let memberCount = 0
-    for (const list of byRepo.values()) {
-      memberCount += list.length
+    for (const block of blocks.values()) {
+      memberCount += block.members.length
     }
     const headerKey = `collection:${collection.id}`
     // Why: an empty collection still shows its header so it stays discoverable and deletable.
@@ -84,15 +95,13 @@ export function buildCollectionRows(input: {
       continue
     }
     // Why: repo blocks follow the sidebar's own repo order so both views read the same.
-    const repoIds = [...byRepo.keys()].sort(
-      (left, right) =>
-        (repoOrder?.get(left) ?? Number.MAX_SAFE_INTEGER) -
-        (repoOrder?.get(right) ?? Number.MAX_SAFE_INTEGER)
+    const orderedBlocks = [...blocks.entries()].sort(
+      ([, left], [, right]) =>
+        (repoOrder?.get(left.repoId) ?? Number.MAX_SAFE_INTEGER) -
+        (repoOrder?.get(right.repoId) ?? Number.MAX_SAFE_INTEGER)
     )
-    for (const repoId of repoIds) {
-      const members = byRepo.get(repoId) ?? []
-      const repo = members[0] ? repoOf(members[0]) : undefined
-      const repoHeaderKey = `${headerKey}:repo:${repoId}`
+    for (const [blockKey, { repoId, repo, members }] of orderedBlocks) {
+      const repoHeaderKey = `${headerKey}:repo:${blockKey}`
       rows.push({
         type: 'header',
         key: repoHeaderKey,
@@ -112,7 +121,7 @@ export function buildCollectionRows(input: {
           rowKey: `${headerKey}:${getWorktreeHostIdentity(worktree)}`,
           sectionKey: repoHeaderKey,
           worktree,
-          repo: repoOf(worktree),
+          repo,
           depth: 0,
           groupDepth: 1,
           isLastLineageChild: false,

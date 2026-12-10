@@ -17,6 +17,7 @@ import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-reco
 import { useRepoMap } from '@/store/repos/use-repository-catalog'
 import { createHostScopedRepoOf } from '../../../../shared/sidebar-list/feed/sidebar-feed-index'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { assignCollectionMembership } from '../../../../shared/collections'
 import type { Collection } from '../../../../shared/collection-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -127,7 +128,7 @@ export function AddCollectionDialog({
       const result = await updateWorktreeMeta(
         worktree.id,
         { collectionIds },
-        worktree.hostId ? { executionHostId: worktree.hostId } : undefined
+        { executionHostId: worktree.hostId ?? LOCAL_EXECUTION_HOST_ID }
       ).catch((error: unknown) => ({ ok: false as const, error: String(error) }))
       if (!result.ok) {
         // Why: keep filing the rest of the batch; per-worktree toasts show what failed.

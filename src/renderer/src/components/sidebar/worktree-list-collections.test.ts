@@ -107,6 +107,30 @@ describe('buildCollectionRows', () => {
     ])
   })
 
+  it('gives same-id repos on two hosts their own repo block in one collection', () => {
+    const approvals = makeCollection('c-approvals', 'Approve PRs', 0)
+    const serverApi: Repo = { ...api, displayName: 'api (server)', executionHostId: 'runtime:env1' }
+    const remote = {
+      ...makeWorktree('wt-remote', api.id, [approvals.id]),
+      hostId: 'runtime:env1' as const
+    }
+    const rows = buildCollectionRows({
+      collections: [approvals],
+      worktrees: [makeWorktree('wt-local', api.id, [approvals.id]), remote],
+      repoOf: (worktree) => (worktree.hostId === 'runtime:env1' ? serverApi : api),
+      collapsedGroups: new Set(),
+      repoOrder
+    })
+    expect(rowKeys(rows)).toEqual([
+      'collection:c-approvals',
+      'collection:c-approvals:repo:repo-api',
+      'collection:c-approvals:|wt-local',
+      'collection:c-approvals:repo:repo-api@runtime:env1',
+      'collection:c-approvals:runtime:env1|wt-remote'
+    ])
+    expect(rows[3]).toMatchObject({ label: 'api (server)', repo: serverApi })
+  })
+
   it('ignores unknown memberships and keeps an empty collection header visible', () => {
     const approvals = makeCollection('c-approvals', 'Approve PRs', 0)
     const rows = buildCollectionRows({

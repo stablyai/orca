@@ -6,6 +6,7 @@ import type { Collection } from '../../../../../../shared/collection-types'
 import type { WorktreeMetaBatchUpdate } from '@/store/slices/worktrees/metadata/worktree-meta-update-options'
 import { assignCollectionMembership } from '../../../../../../shared/collections'
 import { dropWriteRows, type DraggedWorktreeCopies } from '../drag/dragged-worktree-copies'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 
 export type CollectionDialogs = ReturnType<typeof useCollectionDialogs>
 
@@ -47,7 +48,7 @@ export function useCollectionDialogs() {
               exclusive: !worktree.isMainWorktree
             })
           },
-          ...(worktree.hostId ? { executionHostId: worktree.hostId } : {})
+          executionHostId: worktree.hostId ?? LOCAL_EXECUTION_HOST_ID
         })
       }
       if (updates.length > 0) {
