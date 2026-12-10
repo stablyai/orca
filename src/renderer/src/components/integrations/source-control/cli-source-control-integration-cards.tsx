@@ -211,6 +211,8 @@ function GitHostWebSchemesField(): React.JSX.Element {
   const updateSettings = useAppStore((s) => s.updateSettings)
   const [draft, setDraft] = useState(() => formatGitHostWebSchemesText(schemes))
   const dirtyRef = useRef(false)
+  const draftRef = useRef(draft)
+  draftRef.current = draft
 
   // A completed save returns a fresh object; never clobber text typed after that save started.
   useEffect(() => {
@@ -231,7 +233,7 @@ function GitHostWebSchemesField(): React.JSX.Element {
       <p className="text-xs text-muted-foreground">
         {t(
           'auto.components.settings.cli.source.control.integration.cards.git_host_web_schemes_help',
-          'When git remotes use SSH but the forge web UI is HTTP-only, list one host per line as host=http (or host=https). Review/Open MR links use this scheme.'
+          'When git remotes use SSH but the forge web UI is HTTP-only, list one host per line as host=http (or host=https). The project remote link uses this scheme.'
         )}
       </p>
       <textarea
@@ -254,9 +256,18 @@ function GitHostWebSchemesField(): React.JSX.Element {
           }
         }}
         onBlur={() => {
-          const next = parseGitHostWebSchemesText(draft)
-          dirtyRef.current = formatGitHostWebSchemesText(next) !== draft
+          const submitted = draft
+          const next = parseGitHostWebSchemesText(submitted)
+          dirtyRef.current = true
           void updateSettings({ gitHostWebSchemes: next })
+            .then(() => {
+              // Normalization can rewrite the text; adopt it unless the user kept typing.
+              if (draftRef.current === submitted) {
+                dirtyRef.current = false
+                setDraft(formatGitHostWebSchemesText(next))
+              }
+            })
+            .catch(() => {})
         }}
       />
     </div>

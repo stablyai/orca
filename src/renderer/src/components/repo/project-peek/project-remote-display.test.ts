@@ -23,6 +23,21 @@ describe('getProjectRemoteDisplay', () => {
     ).toBe('http://gitlab.company.test/group/sub/orca')
   })
 
+  it('uses the configured http scheme for a GitHub-style ssh remote', () => {
+    expect(
+      getProjectRemoteDisplay(
+        {
+          gitRemoteIdentity: {
+            canonicalKey: 'unused',
+            remoteName: 'origin',
+            remoteUrl: 'git@ghe.example:owner/repo.git'
+          }
+        },
+        { 'ghe.example': 'http' }
+      )?.webUrl
+    ).toBe('http://ghe.example/owner/repo')
+  })
+
   it('keeps the http(s) remote scheme and port but never its credentials', () => {
     expect(webUrlFor('http://token@git.example.lan:3500/acme/widgets.git')).toBe(
       'http://git.example.lan:3500/acme/widgets'
