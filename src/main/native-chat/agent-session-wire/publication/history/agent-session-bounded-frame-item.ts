@@ -39,6 +39,7 @@ export const MOBILE_TOOL_INPUT_STRING_BYTES = 512
 
 const ELLIPSIS = '…'
 const ELLIPSIS_BYTES = Buffer.byteLength(ELLIPSIS, 'utf8')
+const MAX_TOOL_INPUT_DEPTH = 32
 const TASK_LIST_TOOL_NAMES = new Set(['todowrite', 'update_plan', 'update_steps'])
 const PRESERVED_TOOL_INPUT_KEYS = new Set(
   'file_path filePath path notebook_path directory url Url query pattern description TargetFile AbsolutePath DirectoryPath SearchPath TaskId Action'.split(
@@ -70,17 +71,20 @@ function isPreservedInputKey(key: string): boolean {
   return key === 'id' || key.endsWith('Id') || PRESERVED_TOOL_INPUT_KEYS.has(key)
 }
 
-function compactInputValue(value: unknown, key: string): unknown {
+function compactInputValue(value: unknown, key: string, depth = 0): unknown {
   if (typeof value === 'string') {
     return key && isPreservedInputKey(key) ? value : capInputString(value)
   }
   if (typeof value !== 'object' || value === null) {
     return value
   }
+  if (depth >= MAX_TOOL_INPUT_DEPTH) {
+    return ELLIPSIS
+  }
   if (Array.isArray(value)) {
     let changed = false
     const next = value.map((entry) => {
-      const compacted = compactInputValue(entry, '')
+      const compacted = compactInputValue(entry, '', depth + 1)
       changed ||= compacted !== entry
       return compacted
     })
@@ -89,7 +93,7 @@ function compactInputValue(value: unknown, key: string): unknown {
   const entries = Object.entries(value)
   let changed = false
   const next = entries.map(([entryKey, entryValue]) => {
-    const compacted = compactInputValue(entryValue, entryKey)
+    const compacted = compactInputValue(entryValue, entryKey, depth + 1)
     changed ||= compacted !== entryValue
     return [entryKey, compacted] as const
   })

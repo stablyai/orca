@@ -154,6 +154,11 @@ describe('mobile transcript & status wire diet', () => {
     expect(parsed.file_path).toBe(longPath)
     expect(utf8Len(parsed.command)).toBeLessThanOrEqual(512)
 
+    const deep = Array.from({ length: 3_000 }).reduce<unknown>((acc) => [acc], 'leaf')
+    const boundedDeep = boundBody(tool('Bash', { data: deep }))
+    expect(boundedDeep.shortened).toBe(true)
+    expect(wireSizes(boundedDeep).raw).toBeLessThan(1024)
+
     const semantic = JSON.stringify({ data: 's'.repeat(1_200) })
     const cases: [string, string, string?, string?][] = [
       ['codex', 'notification:turn/plan/updated'],
