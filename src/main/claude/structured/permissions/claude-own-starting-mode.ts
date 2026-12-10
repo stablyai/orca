@@ -109,23 +109,35 @@ export function claudeOwesOwnStart(
   )
 }
 
-/** Writes `mode`. Where an own-settings chat's auto is refused it runs Manual, as Claude's own
- *  start does; `fellBack` says Manual is not the chat's mode to keep. */
+/** Writes `mode` and resolves to the build mode to record. Where an own-settings chat's auto is
+ *  refused it runs Manual, as Claude's own start does. That Manual, like any mode written while
+ *  auto is only refused for now, is not the chat's mode to keep: null, so auto stays owed. */
 export async function setClaudeOwnAwarePermissionMode(
   session: Parameters<typeof setClaudeAllowedPermissionMode>[0] & ClaudeOwnSettingsFacts,
   mode: PermissionMode,
   options?: { timeoutMs?: number }
-): Promise<{ mode: PermissionMode; fellBack: boolean }> {
+): Promise<PermissionMode | null> {
   const own = mode === 'auto' && claudeRunsOwnSettings(session)
+  // The write claims its request before it first waits.
+  const asked = setClaudeAllowedPermissionMode(session, mode, options)
+  const request = session.permissionModeRequests
+  let written: PermissionMode
   try {
-    return { mode: await setClaudeAllowedPermissionMode(session, mode, options), fellBack: false }
+    written = await asked
   } catch (error) {
     if (!own || error instanceof ClaudePermissionModeUnsettled) {
       throw error
     }
-    return {
-      mode: await setClaudeAllowedPermissionMode(session, 'default', options),
-      fellBack: true
+    // A newer request (a pick, Plan, another send) went out behind this one: its answer decides
+    // the mode, and Manual written now would land after it.
+    if (session.permissionModeRequests === request) {
+      await setClaudeAllowedPermissionMode(session, 'default', options)
     }
+    return null
   }
+  const owesAuto =
+    session.ownStartsInAuto === true &&
+    session.autoDisabled !== true &&
+    claudeRunsOwnSettings(session)
+  return owesAuto && written !== 'auto' ? null : written
 }

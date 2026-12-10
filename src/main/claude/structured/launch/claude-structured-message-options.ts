@@ -162,12 +162,11 @@ function writeClaudeBuildMode(
   return setClaudeOwnAwarePermissionMode(session, claudeBuildPermissionMode(session), {
     timeoutMs
   }).then(
-    ({ mode, fellBack }) => {
-      if (!fellBack) {
-        return mode
+    (mode) => {
+      if (mode === null) {
+        recordClaudeBuildMode(session, holds, null)
       }
-      recordClaudeBuildMode(session, holds, null)
-      return null
+      return mode
     },
     (error: unknown) => {
       if (!tolerate && !(error instanceof ClaudePermissionModeUnsettled)) {
