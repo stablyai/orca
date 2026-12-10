@@ -52,6 +52,19 @@ describe('canJoinCollections', () => {
     expect(join('twin-repo::wt', 'runtime:env1')).toBe(false)
   })
 
+  it('skips a hostless twin even when the other copy is the active workspace', () => {
+    // Why: the resolver lends the active selection's host to a ref that names none.
+    const activeTwin = {
+      ...state,
+      activeWorktreeId: 'dup-repo::wt',
+      activeWorkspaceExecutionHostId: 'runtime:env1' as const
+    }
+    expect(canJoinCollections(activeTwin, 'runtime:env1', { id: 'dup-repo::wt' })).toBe(false)
+    expect(
+      canJoinCollections(activeTwin, 'runtime:env1', { id: 'dup-repo::wt', hostId: 'runtime:env1' })
+    ).toBe(true)
+  })
+
   it('follows a runtime catalog, and hides nothing before the catalog loads', () => {
     const runtimeWorktree = { id: 'runtime-repo::wt', hostId: 'runtime:env1' as const }
     expect(canJoinCollections(state, 'runtime:env1', runtimeWorktree)).toBe(true)

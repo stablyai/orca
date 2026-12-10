@@ -7,6 +7,7 @@ import type { Worktree } from '../../../../shared/worktree/types'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { assignCollectionMembership } from '../../../../shared/collections'
 import { runtimeTargetForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   getRuntimeTargetHostId,
   ipcOrRuntimeTargetForHostId
@@ -22,6 +23,22 @@ export function hostOptionFor(
   return worktree.hostId ? { executionHostId: worktree.hostId } : undefined
 }
 
+/** A hostless row whose id another row also publishes: its owner can't be named (the resolver
+ *  would borrow the active copy's host), so it is skipped, not guessed, as main's pin does. */
+export function isHostlessTwin(
+  state: OwnerState,
+  worktree: Pick<Worktree, 'id' | 'hostId'>
+): boolean {
+  if (worktree.hostId) {
+    return false
+  }
+  let copies = 0
+  for (const rows of Object.values(selectWorktreesByRepo(state) ?? {})) {
+    copies += rows.filter((row) => row.id === worktree.id).length
+  }
+  return copies > 1
+}
+
 /** Collections live in one host's catalog, which drops ids it doesn't know: only worktrees that
  *  host persists can join. Until the catalog has loaded (null) nothing is hidden. */
 export function canJoinCollections(
@@ -29,6 +46,9 @@ export function canJoinCollections(
   collectionsHostId: ExecutionHostId | null,
   worktree: Pick<Worktree, 'id' | 'hostId'>
 ): boolean {
+  if (isHostlessTwin(state, worktree)) {
+    return false
+  }
   if (collectionsHostId === null) {
     return true
   }

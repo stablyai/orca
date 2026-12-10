@@ -4,7 +4,11 @@ import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import { assignCollectionMembership, sortCollectionsByOrder } from '../../../../shared/collections'
 import type { Worktree } from '../../../../shared/worktree/types'
-import { canJoinCollections, hostOptionFor } from '@/store/collections/collection-host'
+import {
+  canJoinCollections,
+  hostOptionFor,
+  isHostlessTwin
+} from '@/store/collections/collection-host'
 
 type MetaWriteResult = { ok: true } | { ok: false; error: string }
 
@@ -28,6 +32,8 @@ export function useWorktreeCollectionActions(worktree: Worktree) {
   const createCollection = useAppStore((s) => s.createCollection)
   const updateWorktreeMeta = useAppStore((s) => s.updateWorktreeMeta)
   const canJoin = useAppStore((s) => canJoinCollections(s, s.collectionsHostId, worktree))
+  // Why: a remove would land on whichever copy the store finds first, so twins get no menu.
+  const ambiguous = useAppStore((s) => isHostlessTwin(s, worktree))
   // Why: each open gets a fresh dialog instance (keyed by session), so a slow earlier submit
   // can't close a dialog reopened after it was cancelled.
   const [createDialog, setCreateDialog] = useState({ open: false, session: 0 })
@@ -40,8 +46,11 @@ export function useWorktreeCollectionActions(worktree: Worktree) {
 
   const sortedCollections = useMemo(() => sortCollectionsByOrder(collections), [collections])
   const memberCollections = useMemo(
-    () => sortedCollections.filter((entry) => worktree.collectionIds?.includes(entry.id)),
-    [sortedCollections, worktree.collectionIds]
+    () =>
+      ambiguous
+        ? []
+        : sortedCollections.filter((entry) => worktree.collectionIds?.includes(entry.id)),
+    [ambiguous, sortedCollections, worktree.collectionIds]
   )
   const addableCollections = useMemo(
     () => sortedCollections.filter((entry) => !worktree.collectionIds?.includes(entry.id)),
