@@ -34,7 +34,8 @@ async function callerTerminal(
 
 export function formatPairingOffer(offer: PairingCreateOfferResult): string {
   if (!offer.available) {
-    return `Pairing is unavailable (${offer.reason}). ${offer.guidance}`
+    const cause = offer.relayFailure ? `: ${offer.relayFailure.code}` : ''
+    return `Pairing is unavailable (${offer.reason}${cause}). ${offer.guidance}`
   }
   const lines: string[] = []
   if (offer.scope === 'mobile') {
