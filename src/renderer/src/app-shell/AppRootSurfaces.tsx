@@ -10,6 +10,7 @@ import { CrashReportDialog } from '../components/crash-report/CrashReportDialog'
 import { MarkdownTemplatePicker } from '../components/editor/markdown/documents/MarkdownTemplatePicker'
 import RecentTabSwitcher from '../components/tab-bar/recent-switcher/RecentTabSwitcher'
 import { SkillFreshnessUpdateDialogHost } from '../components/skills/freshness/SkillFreshnessUpdateDialogHost'
+import { PerforceCopyDeleteHost } from '../components/perforce-copies/PerforceCopyDeleteHost'
 import { StarNagAgentValueMomentObserver } from '../components/star-nag/StarNagAgentValueMomentObserver'
 import { NativeChatResumeToasts } from '../components/native-chat-recovery/toast/NativeChatResumeToastHost'
 import { McpStaleTerminalsStartupOffer } from '../components/settings/mcp-servers/McpStaleTerminalsStartupOffer'
@@ -293,6 +294,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
             <PreservedBranchBatchReviewModal />
           </ModalBoundary>
         ) : null}
+        <PerforceCopyDeleteHost />
         <OrcaYamlTrustDialogHost />
       </Suspense>
       {hasSshCredentialRequest ? (

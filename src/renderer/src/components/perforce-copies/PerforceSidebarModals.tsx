@@ -3,7 +3,6 @@ import { useAppStore } from '@/store/index'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { usePerforceCopySync } from './use-perforce-copy-sync'
 
-const PerforceCopyDeleteModal = lazyWithRetry(() => import('./PerforceCopyDeleteModal'))
 const PerforceCopyUpModal = lazyWithRetry(() => import('./PerforceCopyUpModal'))
 const PerforceCopiesModal = lazyWithRetry(() => import('./PerforceCopiesModal'))
 const PerforceOpenForEditDialog = lazyWithRetry(
@@ -22,10 +21,7 @@ export function PerforceSidebarModals(): React.JSX.Element {
 
 function PerforceSidebarModal(): React.JSX.Element | null {
   const activeModal = useAppStore((s) => s.activeModal)
-  // Why not a switch: every other modal belongs to another host component.
-  if (activeModal === 'delete-perforce-copy') {
-    return <PerforceCopyDeleteModal />
-  }
+  // Why not a switch: every other modal belongs to another host (the copy delete: PerforceCopyDeleteHost).
   if (activeModal === 'copy-up-perforce-copy') {
     return <PerforceCopyUpModal />
   }

@@ -7,6 +7,7 @@ import { ConfirmationDialogProvider } from './components/dismiss/confirmation/co
 import DeleteWorktreeDialog from './components/sidebar/workspace-actions/deletion/DeleteWorktreeDialog'
 import PreservedBranchBatchReviewModal from './components/sidebar/workspace-actions/deletion/PreservedBranchBatchReviewModal'
 import WorkspaceSpacePage from './components/workspace-space/WorkspaceSpacePage'
+import { PerforceCopyDeleteHost } from './components/perforce-copies/PerforceCopyDeleteHost'
 import {
   fromSpaceWindowMessage,
   isSpaceWindowMessage,
@@ -95,6 +96,7 @@ function SpaceWindowRoot(): React.JSX.Element {
             <WorkspaceSpacePage />
           </div>
           {activeModal === 'delete-worktree' ? <DeleteWorktreeDialog /> : null}
+          <PerforceCopyDeleteHost />
           {activeModal === 'preserved-branch-review' ? <PreservedBranchBatchReviewModal /> : null}
         </ConfirmationDialogProvider>
         <Toaster closeButton toastOptions={{ className: 'font-sans text-sm' }} />
