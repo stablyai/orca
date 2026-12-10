@@ -1,0 +1,155 @@
+// A paired server answering worktree.ps as servers since row deltas do, behind a desktop's relay catalog.
+import { vi } from 'vitest'
+import { RUNTIME_PROTOCOL_VERSION } from '../../../shared/remote-runtime/protocol/protocol-version'
+import { WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import type { RuntimeEnvironmentStatus } from '../../../shared/remote-runtime/host-status/runtime-host-status'
+import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import type {
+  MobileDesktopRelayHosts,
+  MobileDesktopRelayListing
+} from './mobile-desktop-relay-hosts'
+import { MobileRelayHostCatalog } from './mobile-relay-host-catalog'
+import { describeRelayHostListing } from './mobile-relay-host-descriptions'
+import { OnDemandServerWorktreeRows } from './on-demand-server-worktree-rows'
+
+type Row = Record<string, unknown>
+type Params = { afterSnapshotId?: string | null; acceptRowDelta?: true }
+
+const ENVIRONMENT = { id: 'env-1', name: 'Build box', pairingRevision: 1, runtimeId: 'rt-1' }
+
+// Padded, so the desktop's rank order (path among equally idle rows) is the server's order.
+function row(index: number, state = 'idle'): Row {
+  const name = `wt-${String(index).padStart(3, '0')}`
+  return {
+    worktreeId: `repo::/${name}`,
+    repoId: 'repo',
+    path: `/${name}`,
+    preview: 'live tail',
+    lastOutputAt: null,
+    agents: [{ state }]
+  }
+}
+
+/** A server answering worktree.ps as servers since row deltas do: coarse snapshots, deltas from a held base. */
+export function relayedServer(options: {
+  rowChanges: boolean
+  rows?: number
+  session?: () => WorkspaceSessionState | null
+}) {
+  let rows = Array.from({ length: options.rows ?? 20 }, (_, index) => row(index))
+  let version = 0
+  const snapshots = new Map<string, Row[]>()
+  let tamper: ((reply: Record<string, unknown>) => Record<string, unknown>) | null = null
+  const sent: { params: Params; literalRows: number }[] = []
+  const answer = (params: Params): Record<string, unknown> => {
+    if (params.afterSnapshotId === undefined && params.acceptRowDelta !== true) {
+      return { worktrees: structuredClone(rows) }
+    }
+    const coarse = rows.map((entry) => ({ ...entry, preview: '' }))
+    const snapshotId = `s${version}`
+    snapshots.set(snapshotId, coarse)
+    if (params.afterSnapshotId === snapshotId) {
+      return { unchanged: true, snapshotId }
+    }
+    const base = params.afterSnapshotId ? snapshots.get(params.afterSnapshotId) : undefined
+    if (!base) {
+      return { worktrees: structuredClone(coarse), snapshotId }
+    }
+    const rowsFromBase = coarse.map((entry) => {
+      // Compared as JSON, so tests can count the desktop's own deep compares.
+      const serialized = JSON.stringify(entry)
+      const at = base.findIndex((held) => JSON.stringify(held) === serialized)
+      return at === -1 ? structuredClone(entry) : at
+    })
+    return { snapshotId, baseSnapshotId: params.afterSnapshotId, rowsFromBase }
+  }
+  let release: (() => void) | null = null
+  let gate: Promise<void> | null = null
+  const call = vi.fn(async (_host: unknown, _method: string, params: Params) => {
+    if (gate) {
+      await gate
+    }
+    let result = answer(params)
+    if (tamper && 'rowsFromBase' in result) {
+      result = tamper(result)
+      tamper = null
+    }
+    const literalRows = Array.isArray(result.worktrees)
+      ? result.worktrees.length
+      : Array.isArray(result.rowsFromBase)
+        ? result.rowsFromBase.filter((entry) => typeof entry !== 'number').length
+        : 0
+    sent.push({ params, literalRows })
+    return { id: 'call', ok: true as const, result, _meta: { runtimeId: 'rt-1' } }
+  })
+  let environments = [ENVIRONMENT]
+  const listing = (): MobileDesktopRelayListing => ({
+    environments,
+    statusByEnvironmentId: new Map([
+      [
+        'env-1',
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: health reads only the protocol fields.
+        {
+          status: {
+            capabilities: options.rowChanges
+              ? [WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY]
+              : [],
+            runtimeProtocolVersion: RUNTIME_PROTOCOL_VERSION,
+            minCompatibleRuntimeClientVersion: RUNTIME_PROTOCOL_VERSION
+          },
+          checkedAt: 1
+        } as unknown as RuntimeEnvironmentStatus
+      ]
+    ]),
+    sshTargetLabels: new Map(),
+    sshConnectionStates: new Map()
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog and rows read only these.
+  const hosts = {
+    list: listing,
+    call,
+    watchChanges: () => ({ close: () => {}, current: () => true }),
+    onStatusChanged: () => () => {}
+  } as unknown as MobileDesktopRelayHosts
+  const serverRows = new OnDemandServerWorktreeRows(hosts)
+  const catalog = new MobileRelayHostCatalog({
+    hosts,
+    serverRows,
+    hostLabelOverrides: () => new Map(),
+    getWorkspaceSession: options.session ?? (() => null)
+  })
+  const phone = { connectionId: 'phone-1', onClose: () => {} }
+  // No row watch vouches for cached rows here, so every read fetches, as after a notice.
+  const read = async (snapshotPoll: boolean) => {
+    const reply = await (snapshotPoll
+      ? catalog.worktrees('runtime:env-1', phone, { coarseActivity: true })
+      : catalog.worktrees('runtime:env-1', phone))
+    return reply.worktrees!
+  }
+  return {
+    catalog,
+    read,
+    sent,
+    serverRows,
+    describe: () => describeRelayHostListing(listing())[0]!,
+    setState: (index: number, state: string) => {
+      rows = rows.map((entry, at) => (at === index ? row(index, state) : entry))
+      version += 1
+    },
+    tamperNextDelta: (next: (reply: Record<string, unknown>) => Record<string, unknown>) => {
+      tamper = next
+    },
+    hold: () => {
+      gate = new Promise((resolve) => {
+        release = resolve
+      })
+    },
+    release: () => {
+      gate = null
+      release?.()
+    },
+    setListed: (listed: boolean) => {
+      environments = listed ? [ENVIRONMENT] : []
+    }
+  }
+}
