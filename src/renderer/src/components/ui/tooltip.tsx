@@ -76,14 +76,14 @@ function TooltipTrigger({
       onClick={(event) => {
         onClick?.(event)
         // Why: a disabled control's tooltip says why; pressing it must not cancel or hide that.
-        if (event.currentTarget.getAttribute('aria-disabled') === 'true') {
+        if (event?.currentTarget?.getAttribute('aria-disabled') === 'true') {
           event.preventDefault()
         }
       }}
       onPointerDown={(event) => {
         onPointerDown?.(event)
         if (
-          event.currentTarget.getAttribute('aria-disabled') === 'true' &&
+          event?.currentTarget?.getAttribute('aria-disabled') === 'true' &&
           Boolean(instanceRef?.current.open)
         ) {
           event.preventDefault()
@@ -175,7 +175,7 @@ function TooltipContent({
             onPointerDownOutside?.(event)
             // Why: pressing this tooltip's open aria-disabled trigger counts as pointerdown outside content.
             const trigger = instanceRef?.current.trigger
-            const target = event.detail?.originalEvent?.target ?? event.target
+            const target = event?.detail?.originalEvent?.target ?? event?.target
             if (
               trigger &&
               target instanceof Node &&
