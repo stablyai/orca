@@ -139,6 +139,7 @@ const EFFORT_FAST: SessionOptionDescriptor[] = [
 
 function Harness({
   onSwitch = vi.fn(),
+  onSwitchWithLabel,
   onSet = vi.fn(),
   entries = ENTRIES,
   snapshot = LIVE,
@@ -147,6 +148,11 @@ function Harness({
   defaultOpen = true
 }: {
   onSwitch?: (agent: string, options?: Readonly<Record<string, string>>) => void
+  onSwitchWithLabel?: (
+    agent: string,
+    options?: Readonly<Record<string, string>>,
+    modelLabel?: string
+  ) => void
   onSet?: (id: string, value: unknown) => void
   entries?: AgentPickerEntry[] | null
   snapshot?: SessionOptionDescriptor[]
@@ -155,6 +161,7 @@ function Harness({
   defaultOpen?: boolean
 }) {
   const [pick, setPick] = useState(initialPick)
+  const [targetModelLabel, setTargetModelLabel] = useState<string | undefined>(undefined)
   const surface: SessionOptionsSurface = {
     getSnapshot: () => snapshot,
     subscribe: () => () => {},
@@ -169,15 +176,26 @@ function Harness({
     activeAgent: 'claude',
     selectedAgent: pick?.agent ?? 'claude',
     pendingSwitch: pick,
+    ...(targetModelLabel ? { targetModelLabel } : {}),
     pickedTargetSelection: pick
       ? { agent: pick.agent, ...(pickedOptions && { options: pickedOptions }) }
       : undefined,
     switching: false,
     ...(entries ? { entries } : {}),
     ...(unavailable ? { unavailable } : {}),
-    switchTo: async (agent, options) => {
+    switchTo: async (agent, options, modelLabel) => {
       onSwitch(agent, options)
-      setPick(agent === 'claude' ? null : { agent })
+      onSwitchWithLabel?.(agent, options, modelLabel)
+      setTargetModelLabel(agent === 'claude' ? undefined : modelLabel)
+      setPick(
+        agent === 'claude'
+          ? null
+          : {
+              agent,
+              ...(options?.model ? { model: options.model } : {}),
+              ...(options?.effort ? { effort: options.effort } : {})
+            }
+      )
       return true
     }
   }
@@ -263,12 +281,12 @@ it('labels the switching trigger with 12px icon, WCAG accessible name, and aria-
   expect(screen.getByRole('button', { name: 'GPT-6.2-Sol, Codex' })).toBeTruthy()
 })
 
-it('switches on the next message for a rail pick or searched model pick without live writes', async () => {
+it('browses on a rail click and switches on the next message for a searched model pick without live writes', async () => {
   const onSwitch = vi.fn()
   const onSet = vi.fn()
   render(<Harness onSwitch={onSwitch} onSet={onSet} />)
   await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
-  expect(onSwitch).toHaveBeenLastCalledWith('codex', undefined)
+  expect(onSwitch).not.toHaveBeenCalled()
   await act(async () => fireEvent.change(search(), { target: { value: 'GPT-6.1 Terra' } }))
   await act(async () => fireEvent.keyDown(search(), { key: 'Enter' }))
   expect(onSwitch).toHaveBeenLastCalledWith('codex', { model: 'GPT-6.1 Terra' })
@@ -280,6 +298,7 @@ it('shows the pending switch footer and clears it on Cancel', async () => {
   const onSwitch = vi.fn()
   render(<Harness onSwitch={onSwitch} />)
   await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
+  await act(async () => fireEvent.click(screen.getByRole('option', { name: 'GPT-6.2-Sol' })))
   expect(screen.getByRole('status').textContent).toContain('Codex')
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' })))
   expect(onSwitch).toHaveBeenLastCalledWith('claude', undefined)
@@ -437,4 +456,64 @@ it('keeps ready disabled stubs in the rail on an older remote host without surfa
   expect(screen.getByText('No models match your search.')).toBeTruthy()
   await act(async () => fireEvent.change(search(), { target: { value: 'gpt' } }))
   expect(screen.getByText('No models match your search.')).toBeTruthy()
+})
+
+const codexSettledEntry = (extra?: Partial<AgentPickerEntry>): AgentPickerEntry =>
+  entry('codex', 'Codex', {
+    coherentCatalog: true,
+    catalog: {
+      origin: 'probe',
+      fetchedAt: 1,
+      listingNamesConfiguredModel: true,
+      models: [
+        {
+          id: 'gpt-6.1-sol',
+          label: 'GPT-6.1-Sol',
+          isDefault: true,
+          defaultEffort: 'xhigh',
+          efforts: [
+            { value: 'low', label: 'Low' },
+            { value: 'medium', label: 'Medium' },
+            { value: 'xhigh', label: 'Extra high' }
+          ]
+        },
+        {
+          id: 'gpt-6.1-terra',
+          label: 'GPT-6.1 Terra',
+          isDefault: false,
+          defaultEffort: 'medium',
+          efforts: [
+            { value: 'low', label: 'Low' },
+            { value: 'medium', label: 'Medium' }
+          ]
+        }
+      ]
+    },
+    catalogRead: 'settled',
+    ...extra
+  })
+
+it('browses on rail click without staging, then stages model and shown effort on model click', async () => {
+  const onSwitchWithLabel = vi.fn()
+  render(
+    <Harness
+      onSwitchWithLabel={onSwitchWithLabel}
+      entries={[entry('claude', 'Claude'), codexSettledEntry()]}
+    />
+  )
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
+  expect(onSwitchWithLabel).not.toHaveBeenCalled()
+  expect(document.querySelector('[data-agent-launch-setup] [data-current="true"]')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Sonnet 5.5, Claude' })).toBeTruthy()
+
+  await act(async () => fireEvent.click(screen.getByRole('option', { name: 'GPT-6.1-Sol' })))
+  expect(onSwitchWithLabel).toHaveBeenLastCalledWith(
+    'codex',
+    { model: 'gpt-6.1-sol', effort: 'xhigh' },
+    'GPT-6.1-Sol'
+  )
+  expect(screen.getByRole('button', { name: 'GPT-6.1-Sol XHigh, Codex' })).toBeTruthy()
+  expect(screen.getByRole('option', { name: 'GPT-6.1-Sol' }).getAttribute('data-current')).toBe(
+    'true'
+  )
 })

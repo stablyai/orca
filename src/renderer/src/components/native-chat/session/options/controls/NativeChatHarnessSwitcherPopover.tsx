@@ -10,6 +10,7 @@ import {
   type AgentLaunchPickerDropdownPick
 } from '../../../../agent/AgentLaunchPickerDropdown'
 import { useAgentPickerDraftScope } from '../../../../agent/agent-launch-picker-drafts'
+import { agentLaunchSetupShownChoices } from '../../../../agent/agent-launch-setup-state'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { agentPickerEffectiveChoices } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-effective-choices'
@@ -189,13 +190,15 @@ function HarnessSwitcherBody({
     }
     onNotePick()
     const chat = draft && { ...draft, surface: 'chat' as const }
-    const choices = chat && entry ? agentPickerEffectiveChoices(entry, chat) : chat?.choices
-    const picked = choices ? switchOptionsFromChoices(choices) : undefined
     if (agent !== activeAgent) {
+      const choices = chat && entry ? agentLaunchSetupShownChoices(entry, chat) : chat?.choices
+      const picked = choices ? switchOptionsFromChoices(choices) : undefined
       const label = entry && choices ? switchModelLabel(entry, choices) : undefined
       lastSwitch.current = harnessSwitch.switchTo(agent, picked, label)
       return
     }
+    const choices = chat && entry ? agentPickerEffectiveChoices(entry, chat) : chat?.choices
+    const picked = choices ? switchOptionsFromChoices(choices) : undefined
     // Applied once the pick is saved, so a refused one changes nothing.
     const writes = liveHarnessPick(picked, live)
     lastSwitch.current = harnessSwitch.switchTo(agent).then((saved) => {

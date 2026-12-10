@@ -175,7 +175,7 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
       }
       setTerminalPane(false)
       showPane(next)
-      if (props.selectAgentOnTab && next !== agent) {
+      if (props.selectAgentOnTab && !isSwitcher && next !== agent) {
         props.onPick(next)
       }
     },
@@ -290,6 +290,7 @@ function AgentLaunchPickerPane(
     mode: 'select',
     open: true
   })
+  const isSwitcher = props.variant === 'switcher'
   const current = agent === entry.agent
   // Why: a form that keeps a permission apart from the agent must tell a chosen one from one only shown.
   const permissionPicked = useRef(false)
@@ -342,6 +343,9 @@ function AgentLaunchPickerPane(
   }
   // As the agent rows did: the form's setup for the agent in use, else only the agent and how it opens.
   const pickAgent = (picked: AgentPickerEntry, close: boolean) => {
+    if (isSwitcher) {
+      return onShowAgent(picked.agent)
+    }
     const held = value?.agent === picked.agent ? value : undefined
     if (held) {
       onPick(picked.agent, held, picked)
@@ -386,7 +390,8 @@ function AgentLaunchPickerPane(
       searchSlot={props.searchSlot}
       effortSlot={props.effortSlot}
       effortDefault={props.effortDefault}
-      density={props.variant === 'switcher' ? 'switcher' : 'model'}
+      density={isSwitcher ? 'switcher' : 'model'}
+      browsing={isSwitcher && !current}
       search={{
         entries: searchEntries,
         current: agent ? { agent, model: currentModel } : undefined,
