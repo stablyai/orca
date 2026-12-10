@@ -277,7 +277,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     const result = await client.call<{ run: AutomationRun }>('automation.runNow', {
       id,
       ...(expectedOwner ? { expectedOwner } : {}),
-      ...callerChat()
+      ...(client.isRemote ? {} : callerChat())
     })
     const environment = getOptionalStringFlag(flags, 'environment') ?? process.env.ORCA_ENVIRONMENT
     const preserveConnectionSettings = Boolean(

@@ -237,22 +237,26 @@ export function createRuntimeTerminalBlockedNotifier(
   listAutomations: () => readonly Pick<Automation, 'id' | 'name' | 'bot'>[]
 ) {
   return (run: AutomationRun, blockedReason: string, error: string): void => {
-    const automation = listAutomations().find((entry) => entry.id === run.automationId)
-    const recipient = resolveAutomationRunNoticeRecipient(
-      run,
-      automation,
-      runtime.bots?.list() ?? []
-    )
-    if (!recipient) {
-      return
+    try {
+      const automation = listAutomations().find((entry) => entry.id === run.automationId)
+      const recipient = resolveAutomationRunNoticeRecipient(
+        run,
+        automation,
+        runtime.bots?.list() ?? []
+      )
+      if (!recipient) {
+        return
+      }
+      notifyAutomationRunTerminalBlocked(
+        runtimeNoticeDeps(runtime),
+        recipient,
+        run,
+        automation?.name ?? run.title,
+        blockedReason,
+        error
+      )
+    } catch (notifyError) {
+      console.warn('[automations] failed to notify terminal blocked run', run.id, notifyError)
     }
-    notifyAutomationRunTerminalBlocked(
-      runtimeNoticeDeps(runtime),
-      recipient,
-      run,
-      automation?.name ?? run.title,
-      blockedReason,
-      error
-    )
   }
 }

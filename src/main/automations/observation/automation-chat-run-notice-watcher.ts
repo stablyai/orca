@@ -54,12 +54,15 @@ export function createAutomationChatRunNoticeWatcher(input: {
   let disposed = false
   let quietTimer: ReturnType<typeof setTimeout> | undefined
   let quietArmedAt = 0
+  let quietGeneration = 0
   let hasPendingPrompt = false
   let checking = false
   let dirty = false
   let quietPending = false
 
   const clearQuiet = (): void => {
+    quietGeneration++
+    quietPending = false
     if (quietTimer !== undefined) {
       clearTimeout(quietTimer)
       quietTimer = undefined
@@ -71,9 +74,12 @@ export function createAutomationChatRunNoticeWatcher(input: {
       return
     }
     quietArmedAt = Date.now()
+    const armedGeneration = quietGeneration
     quietTimer = setTimeout(() => {
       quietTimer = undefined
-      schedule(true)
+      if (armedGeneration === quietGeneration) {
+        schedule(true)
+      }
     }, quietMs)
     quietTimer.unref?.()
   }
@@ -86,6 +92,7 @@ export function createAutomationChatRunNoticeWatcher(input: {
       do {
         dirty = false
         const quietElapsed = quietPending
+        const checkQuietGeneration = quietGeneration
         quietPending = false
         const work = await input.host.currentWork(input.sessionId)
         if (disposed || !work) {
@@ -109,7 +116,7 @@ export function createAutomationChatRunNoticeWatcher(input: {
           clearQuiet()
           continue
         }
-        if (quietElapsed) {
+        if (quietElapsed && checkQuietGeneration === quietGeneration) {
           const activeTurnId = input.getTurnItemId() ?? work.activeTurnId?.() ?? null
           if (activeTurnId) {
             notifyAutomationRunQuiet(
@@ -121,7 +128,7 @@ export function createAutomationChatRunNoticeWatcher(input: {
               Math.max(quietMs, Date.now() - quietArmedAt)
             )
           }
-        } else {
+        } else if (!quietElapsed) {
           rearmQuiet()
         }
       } while ((dirty || quietPending) && !disposed)
