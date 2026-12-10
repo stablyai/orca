@@ -59,7 +59,7 @@ Write it to a new file outside the repository and send the whole file back with 
 ## Other bots & cross-bot coordination
 
 - **List bots**: `ORCA bot list` shows other bots and what each is for (on a paired server, also connected paired computers' bots). Check it for work outside your purpose, missing access or expertise, a named bot, or a question about who handles something.
-- **Set a bot's picture**: `ORCA bot set --bot <name> --avatar <path-to-png>` takes a square PNG, 512 to 2000 px a side, at most 2 MB; a JPEG or other shape is refused, so convert it first or point your owner to the bot's settings.
+- **Set a bot's picture**: `ORCA bot set --bot <name> --avatar <path-to-png>` takes a square PNG, 512 to 2000 px a side, at most 572 KB; a JPEG, other shape or larger file is refused, so convert or shrink it first (`sips -Z 512`) or point your owner to the bot's settings.
 - **Hand off or ask**: hand over another bot's job (`--type handoff`); ask for input when the job stays yours (`--type question`):
   ```text
   ORCA orchestration send --to bot:<name> --type handoff|question --subject '<topic>' --body-file <file>

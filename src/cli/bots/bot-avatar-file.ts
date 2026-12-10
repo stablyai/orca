@@ -1,29 +1,36 @@
 import { readFile, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { BOT_AVATAR_SIZE, MAX_BOT_AVATAR_BYTES, MAX_BOT_AVATAR_SIZE } from '../../shared/bot-avatar'
+import { BOT_AVATAR_SIZE, MAX_BOT_AVATAR_SIZE } from '../../shared/bot-avatar'
 import type { Bot } from '../../shared/bot-types'
 import { readPngDimensions } from '../../shared/file-preview/raster-image-dimensions'
+import { pairedRequestFileBudget } from '../../shared/remote-runtime/paired-request-budget'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callBots } from './bot'
 
-const PICTURE_RULE = `a square PNG, ${BOT_AVATAR_SIZE} to ${MAX_BOT_AVATAR_SIZE} px a side and at most ${MAX_BOT_AVATAR_BYTES / 1024 / 1024} MB`
+// One request carries the picture as base64, and a paired host refuses a larger one. The host's own
+// 2 MB cap is reached only by Orca's settings, which re-encode on a canvas the CLI does not have.
+export const BOT_AVATAR_CLI_MAX_BYTES = pairedRequestFileBudget(1024)
+
+function kilobytes(bytes: number): string {
+  return `${Math.floor(bytes / 1024)} KB`
+}
+
+const PICTURE_RULE = `a square PNG, ${BOT_AVATAR_SIZE} to ${MAX_BOT_AVATAR_SIZE} px a side and at most ${kilobytes(BOT_AVATAR_CLI_MAX_BYTES)}`
 
 function invalid(message: string): RuntimeClientError {
   return new RuntimeClientError('invalid_argument', message)
 }
 
-function megabytes(bytes: number): string {
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
-}
-
 function tooBig(bytes: number): RuntimeClientError {
-  return invalid(`The picture is ${megabytes(bytes)}; a bot picture must be ${PICTURE_RULE}.`)
+  return invalid(
+    `The picture is ${kilobytes(bytes)}; the CLI can send at most ${kilobytes(BOT_AVATAR_CLI_MAX_BYTES)}. Scale it to ${BOT_AVATAR_SIZE} px, the size Orca shows (on a Mac: sips -Z ${BOT_AVATAR_SIZE} in.png --out out.png), or set it in Orca's bot settings, which shrink any picture.`
+  )
 }
 
 /** The file's bytes as the base64 PNG bots.avatar.upload takes, or why the host would refuse it. */
 export function botAvatarUploadPng(bytes: Uint8Array): string {
-  if (bytes.byteLength > MAX_BOT_AVATAR_BYTES) {
+  if (bytes.byteLength > BOT_AVATAR_CLI_MAX_BYTES) {
     throw tooBig(bytes.byteLength)
   }
   if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
@@ -70,7 +77,7 @@ export async function readBotAvatarFile(path: string): Promise<Uint8Array> {
     throw invalid(`Can't read ${absolute}`)
   }
   // Checked before reading, so a huge file is never loaded.
-  if (size > MAX_BOT_AVATAR_BYTES) {
+  if (size > BOT_AVATAR_CLI_MAX_BYTES) {
     throw tooBig(size)
   }
   return new Uint8Array(await readFile(absolute))

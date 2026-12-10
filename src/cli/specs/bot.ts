@@ -63,7 +63,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       'Pass --agent, --model, --effort, --avatar, or a combination. A choice you leave out keeps its current value unless --agent switches to another agent (which clears the old agent’s model and options) or --model switches to a model that does not support the saved effort (which clears that effort).',
       'Pass --model default to reset the saved model and options back to defaults (applying any --effort passed in the same call), or --effort default to clear only the saved effort.',
-      "--avatar is read on this computer and sent to the bot's host, so it works for a paired server's bot too. It must be a square PNG, 512 to 2000 px a side and at most 2 MB; a JPEG or any other shape is refused with what to do (Orca's bot settings crop and convert any picture).",
+      "--avatar is read on this computer and sent to the bot's host, so it works for a paired server's bot too. It must be a square PNG, 512 to 2000 px a side and at most 572 KB (what one request to a host carries); a JPEG, any other shape or a larger file is refused with what to do (Orca's bot settings crop and convert any picture).",
       'If the picture changes some other way while this runs, it is left as it is; run the command again.',
       'The bot’s host validates the target agent, model, and effort before saving. Use `orca agent models --agent <agent>` to list valid model IDs.',
       'Changes the bot’s default agent, model, or reasoning effort for future chats and automations. On hosts that sync bot settings to open chats, chats using the bot’s defaults also switch on their next turn.'

@@ -16,6 +16,7 @@ import { getRuntimeMetadataPath } from '../../shared/remote-runtime/bootstrap/ru
 import { OrchestrationRequestEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
 import { resolveRuntimeMethodTimeoutMs } from '../runtime/connection/runtime-request-timeout'
 import { runCliMain } from '../cli-main'
+import { BOT_AVATAR_CLI_MAX_BYTES } from './bot-avatar-file'
 
 it('sends atomic setupEdit for agent/model/effort, handles resets and older-host refusal, uploads avatars, and preserves state on refusal', async () => {
   const profile = await mkdtemp(join(tmpdir(), 'orca-bot-set-'))
@@ -205,14 +206,28 @@ it('sends atomic setupEdit for agent/model/effort, handles resets and older-host
     const jpeg = join(profile, 'photo.jpg')
     await writeFile(jpeg, Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16]))
     expect(await set('--avatar', jpeg)).toMatchObject(refused('invalid_argument', 'JPEG'))
-    const huge = join(profile, 'huge.png')
-    await writeFile(huge, Buffer.alloc(2 * 1024 * 1024 + 1))
-    expect(await set('--avatar', huge)).toMatchObject(refused('invalid_argument', '2.0 MB'))
+    // A valid PNG padded after IEND to exactly `bytes`: the largest fits the real transport, one more is refused.
+    const padded = async (bytes: number) => {
+      const png = PNG.sync.write(new PNG({ width: 512, height: 512 }))
+      const path = join(profile, `padded-${bytes}.png`)
+      await writeFile(path, Buffer.concat([png, Buffer.alloc(bytes - png.byteLength)]))
+      return path
+    }
+    expect(await set('--avatar', await padded(BOT_AVATAR_CLI_MAX_BYTES + 1))).toMatchObject(
+      refused('invalid_argument', 'at most 572 KB')
+    )
+    expect(uploads.length).toBe(uploadCount)
+    expect(await set('--avatar', await padded(BOT_AVATAR_CLI_MAX_BYTES))).toMatchObject({
+      ok: true
+    })
+    expect(uploads.at(-1)!.png.length).toBe(Math.ceil(BOT_AVATAR_CLI_MAX_BYTES / 3) * 4)
+    bot.avatarRevision = 4
+    const uploadsAfterFit = uploads.length
     expect(await set('--avatar', join(profile, 'missing.png'))).toMatchObject(
       refused('invalid_argument', "Can't read")
     )
     expect(await set('--avatar')).toMatchObject(refused('invalid_argument', '--avatar'))
-    expect(uploads.length).toBe(uploadCount)
+    expect(uploads.length).toBe(uploadsAfterFit)
 
     // Another window changed the picture between this read and the write: nothing is overwritten.
     changeAfterList = true
