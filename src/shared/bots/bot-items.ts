@@ -330,8 +330,7 @@ export function parseBotItemEventId(value: string): number | null {
   return match ? Number(match[1]) : null
 }
 
-/** A PR ref as people write it: `owner/repo#41230`. GitHub numbers PRs from 1, and 15 digits
- *  stay exactly representable in a number, as the sibling parser's `[1-9]\d*` intends. */
+/** A PR ref as people write it: `owner/repo#41230`; 1-15 digits as GitHub numbers PRs from 1 and 15 digits stay exact. */
 export function parseBotItemPrRef(value: string): { repo: string; number: number } | null {
   const match = /^([\w.-]+\/[\w.-]+)#([1-9]\d{0,14})$/.exec(value.trim())
   return match ? { repo: match[1]!, number: Number(match[2]) } : null
