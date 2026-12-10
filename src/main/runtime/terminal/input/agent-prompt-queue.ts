@@ -24,6 +24,10 @@ export async function serializeAgentPromptQueue<T>(
     .then(() => {
       // The queue metric ends when the write starts, so the caller's own paste/Enter time stays out.
       captureQueueWait()
+      if (wait?.signal?.aborted) {
+        abandoned = true
+        throw new Error(TERMINAL_PROMPT_QUEUED_CANCELLED)
+      }
       if (abandoned) {
         throw new Error(TERMINAL_PROMPT_QUEUED_CANCELLED)
       }
