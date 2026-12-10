@@ -26,7 +26,7 @@ export const AI_VAULT_SERVICE_PROTOCOL_VERSION = 2
 // Why pages: one message for a whole history is one string the size of every session in main's heap.
 export const AI_VAULT_SERVICE_SESSIONS_PAGE_SIZE = 200
 
-export type AiVaultServiceScanOptions = Omit<AiVaultScanOptions, 'signal'>
+export type AiVaultServiceScanOptions = Omit<AiVaultScanOptions, 'signal' | 'onSessionFound'>
 
 export type AiVaultServiceLane = 'cache' | 'interactive'
 export type AiVaultServiceOperation =
@@ -148,6 +148,8 @@ export type AiVaultServiceChildMessage =
   | { type: 'error'; id: number; message: string; retryable: boolean }
   | { type: 'invalidated'; generation: number }
   | { type: 'progress'; id: number; work: AiVaultScanWork }
+  // Progressive deltas emitted during long scans; never stored as the final answer.
+  | { type: 'partialSessions'; id: number; sessions: AiVaultSession[] }
   // A scan's sessions arrive in pages before its result, which then carries none.
   | { type: 'sessions'; id: number; sessions: AiVaultSession[] }
   // Reports whether background search indexing has settled so the parent can retire an idle child.
@@ -198,7 +200,7 @@ export function isAiVaultServiceChildMessage(value: unknown): value is AiVaultSe
       !Array.isArray(message.work)
     )
   }
-  if (message.type === 'sessions') {
+  if (message.type === 'sessions' || message.type === 'partialSessions') {
     return Number.isSafeInteger(message.id) && Array.isArray(message.sessions)
   }
   if (message.type === 'searchState') {
