@@ -7,7 +7,7 @@ import { codexExternalLoginChanged } from './codex-external-login-changed'
 it('distinguishes a replaced login from a credential refresh on a retained process', async () => {
   const home = await mkdtemp(join(tmpdir(), 'orca-codex-external-login-'))
   const authPath = join(home, 'auth.json')
-  const startedAt = Date.now() - 10_000
+  const startedAt = Date.UTC(2026, 0, 1)
   const writeLogin = async (email: string, revision: number) => {
     const claims = Buffer.from(JSON.stringify({ email })).toString('base64url')
     await writeFile(

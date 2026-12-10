@@ -186,7 +186,11 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     this.sessions.get(sessionId)?.backgroundTasks.state
 
   relayOpenWork = backgroundStops.codexRelayOpenWork(this.sessions)
-  keptLaunchOutgrown: NonNullable<SessionAdapter['keptLaunchOutgrown']> = async (id, outdated, owes) => {
+  keptLaunchOutgrown: NonNullable<SessionAdapter['keptLaunchOutgrown']> = async (
+    id,
+    outdated,
+    owes
+  ) => {
     const session = this.sessions.get(id)
     if (!session || session.ended) {
       return undefined
