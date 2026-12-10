@@ -391,7 +391,7 @@ Table cells (`ui.has('RelativeTime')`).
 | `Tree`         | `label` and `items` (`{ key, label, description?, icon?, disabled?, hasChildren?, children? }[]`) required; `selected`, `defaultSelected`, `expanded`, `defaultExpanded`, `maxHeight`, `onSelect`, `onToggle`, `onAction`                                                                                                                            | none       |
 | `Markdown`     | `content` (required, up to 64 KiB)                                                                                                                                                                                                                                                                                                                   | none       |
 | `CodeView`     | `code` (required, up to 64 KiB), `language`, `label`, `lineNumbers`, `wrap`, `maxHeight`                                                                                                                                                                                                                                                             | none       |
-| `Image`        | `src` (required: an image file in the plugin), `alt` (required; `''` for decoration), `size` (`xs` `sm` `md` `lg` `full`), `fit` (`contain` `cover`), `rounded`                                                                                                                                                                                      | none       |
+| `Image`        | `src` (required: an image file in the plugin or an `orca-image:` name), `alt` (required; `''` for decoration), `size` (`xs` `sm` `md` `lg` `full`), `fit` (`contain` `cover`), `rounded`                                                                                                                                                             | none       |
 | `KeyValue`     | `items` (`{ label, value, tone?, code? }[]`, required), `label`                                                                                                                                                                                                                                                                                      | none       |
 | `Callout`      | `tone`, `title`, `icon`                                                                                                                                                                                                                                                                                                                              | any        |
 | `Skeleton`     | `shape` (`text` `block` `circle`), `lines` (1–10, for `text`), `label` (its screen-reader name; default "Loading")                                                                                                                                                                                                                                   | none       |
@@ -475,13 +475,30 @@ whole tree.
 **Markdown** is GitHub-flavoured and runs through the same sanitizer as Orca's own Markdown. Links to
 `https:`, `http:` and `mailto:` open in the OS browser like a `Link` with an `href` (the block must have
 been stationary for 500 ms; see User gestures); any other link is text. Images show only when their
-source is an image file in the plugin; anything else shows its alt text, so nothing is loaded from the
-network.
+source is an image file in the plugin or an `orca-image:` name its worker registered; anything else
+shows its alt text, so nothing is loaded from the network.
 
 **Images** come from the plugin's own folder (`assets/logo.png`): a static PNG, JPEG or WebP up to 8 MiB
 and 4096 pixels a side, read by Orca with the same containment checks as the plugin's other files and the
 same header check as a manifest's images. A URL, an absolute path or `..` is refused; an image that
 cannot be shown draws a neutral placeholder.
+
+**Images the plugin makes** (a decoded attachment, a chart it drew) do not go in the plugin's folder:
+an installed plugin's folder must stay as it was installed. The worker hands Orca the bytes instead
+and gets a name for `src` (host API 1.11):
+
+```ts
+const { src } = await orca.host.call('images.register', { data: pngBytes }) // 'orca-image:<sha256>'
+orca.panels.post('picture', { src }) // the panel draws <Image src={src} alt="Chart" />
+```
+
+The bytes pass the same header check (a static PNG, JPEG or WebP up to 8 MiB and 4096 pixels a side;
+`invalid_params` otherwise). Orca keeps them in memory while the plugin stays enabled, up to 64 MiB a
+plugin, and drops the least recently shown first. A panel that already drew an image keeps it; one
+that asks for a dropped image draws the placeholder and asks again with each new tree, so it shows as
+soon as the worker registers the same bytes again (they get the same name, and a repeat costs no
+memory). Registering an image each time you post its name is enough. Only the plugin's own panels can
+show them.
 
 **CodeView** colours code with Orca's own highlighter, including languages a syntax plugin adds, when
 `language` names one; an unknown language stays plain.

@@ -1,10 +1,12 @@
 import { useContext, useEffect, useState } from 'react'
 import { ImageOff } from 'lucide-react'
 import type { PluginDeclarativeProps } from '../../../../../shared/plugins/declarative/plugin-declarative-catalog'
-import { isPluginDeclarativeImagePath } from '../../../../../shared/plugins/declarative/plugin-declarative-content-props'
+import { isPluginDeclarativeImageSource } from '../../../../../shared/plugins/declarative/plugin-declarative-content-props'
+import { pluginRegisteredImageSha } from '../../../../../shared/plugins/images/plugin-registered-image'
 import { PluginDeclarativeHostServicesContext } from './plugin-declarative-assets'
 
-/** A plugin file, read by main inside the plugin root; never a URL, so nothing leaves the machine. */
+/** A plugin file, or an image its worker registered, read by main; never a URL, so nothing leaves
+ *  the machine. */
 export function PluginDeclarativeImage({
   src,
   alt,
@@ -12,14 +14,21 @@ export function PluginDeclarativeImage({
   fit = 'contain',
   rounded = false
 }: PluginDeclarativeProps<'Image'>): React.JSX.Element {
-  const { loadImage } = useContext(PluginDeclarativeHostServicesContext)
+  const { loadImage, releaseImage, treeKey } = useContext(PluginDeclarativeHostServicesContext)
   const [loaded, setLoaded] = useState<{ src: string; url: string | null } | null>(null)
+  // Why only a missing registered image retries: a plugin file cannot appear later, and an image
+  // already shown keeps its object URL.
+  const retryKey =
+    loaded?.src === src && loaded.url === null && pluginRegisteredImageSha(src) !== null
+      ? treeKey
+      : null
   useEffect(() => {
-    if (!loadImage || !isPluginDeclarativeImagePath(src)) {
+    if (!loadImage || !isPluginDeclarativeImageSource(src)) {
       return
     }
     let current = true
-    void loadImage(src)
+    const pending = loadImage(src)
+    void pending
       .catch(() => null)
       .then((url) => {
         if (current) {
@@ -28,8 +37,9 @@ export function PluginDeclarativeImage({
       })
     return () => {
       current = false
+      releaseImage?.(src, pending)
     }
-  }, [loadImage, src])
+  }, [loadImage, releaseImage, src, retryKey])
   const url = loaded?.src === src ? loaded.url : undefined
   return (
     <span
