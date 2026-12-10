@@ -21,9 +21,9 @@ export function useBotRowCardKeyboard({
   const controls = (): HTMLElement[] => [
     ...(nodes.card.current?.querySelectorAll<HTMLElement>(CONTROLS) ?? [])
   ]
-  const toRow = (): void => {
+  const toRow = (options?: FocusOptions): void => {
     returning.current = true
-    nodes.trigger.current?.focus()
+    nodes.trigger.current?.focus(options)
     returning.current = false
   }
   return {
@@ -107,6 +107,18 @@ export function useBotRowCardKeyboard({
         event.stopPropagation()
         // A pointer still tracked on its way here would close the card under focus at its next stray move.
         settle()
+        // A click lands in the card without passing the row, whose focus its list records and keeps
+        // drawn: take focus through the row, as Tab does, and back.
+        const from = event.relatedTarget
+        if (
+          from !== nodes.trigger.current &&
+          !inCard(from) &&
+          event.target instanceof HTMLElement
+        ) {
+          const control = event.target
+          toRow({ preventScroll: true })
+          control.focus({ preventScroll: true })
+        }
       },
       onBlur: (event: React.FocusEvent): void => {
         const to = event.relatedTarget

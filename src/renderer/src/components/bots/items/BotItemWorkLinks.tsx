@@ -21,7 +21,10 @@ export function BotItemWorkLinks({
   const t = useTranslate()
   // As the item page's chips: a PR's state is looked up only once its chip is on screen.
   const [viewportRef, visible] = useSectionOnScreen('viewport')
-  const rows = useBotItemOpenPrsFirst(botItemWorkLinks(links), BOT_ITEM_WORK_LINKS_SHOWN)
+  const [rows, noteState] = useBotItemOpenPrsFirst(
+    botItemWorkLinks(links),
+    BOT_ITEM_WORK_LINKS_SHOWN
+  )
   if (rows.length === 0) {
     return null
   }
@@ -34,7 +37,7 @@ export function BotItemWorkLinks({
     >
       {rows.slice(0, BOT_ITEM_WORK_LINKS_SHOWN).map((row) => (
         <li key={row.key} className="flex min-w-0 max-w-full">
-          <BotItemGitHubChip row={row} visible={visible} byRef />
+          <BotItemGitHubChip row={row} visible={visible} byRef onState={noteState} />
         </li>
       ))}
       {rest > 0 ? (

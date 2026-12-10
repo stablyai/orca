@@ -3,7 +3,7 @@
 // shows merged, not its last CI result. While the item page shows, each PR's workspace counts as a
 // visible sidebar row, so the shared PR refresh queue keeps it fresh at the sidebar's cadence and
 // stops when the page closes.
-import { useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useGitHubLinkPeekPrState } from '@/components/native-chat/links/previews/NativeChatGitHubLinkPeek'
 import { useAppStore } from '@/store'
@@ -88,42 +88,60 @@ function liveRow(row: BotItemGitHubRow, read: PrRead | null): BotItemGitHubRow {
   return merged ? { ...fresh, state: 'merged' as const, checks: null } : fresh
 }
 
+type PrState = NonNullable<BotItemGitHubRow['state']>
+
+/** The row with its link preview's answer: it fills an unread state, and merged beats any other. */
+function previewedRow(row: BotItemGitHubRow, preview: PrState | null): BotItemGitHubRow {
+  if (preview && row.state === null) {
+    return { ...row, state: preview }
+  }
+  return preview === 'merged' ? { ...row, state: preview, checks: null } : row
+}
+
 export function useBotItemLivePr(row: BotItemGitHubRow, visible: boolean): BotItemGitHubRow {
   const read = useAppStore((state) => readOf(state.prCache, row))
   const live = liveRow(row, read)
   // A PR that may still change is read once on screen through the link card's lookup. Its answer
   // fills a state neither cache has read; merged can't change, so it also beats open or draft.
   const asks = live.type === 'pr' && live.state !== 'merged' && live.state !== 'closed'
-  const state = useGitHubLinkPeekPrState(asks ? live.url : null, asks && visible)
-  if (state && live.state === null) {
-    return { ...live, state }
-  }
-  return state === 'merged' ? { ...live, state, checks: null } : live
+  return previewedRow(live, useGitHubLinkPeekPrState(asks ? live.url : null, asks && visible))
 }
 
 const NONE_READ: readonly boolean[] = []
 
-/** The rows with PRs open or draft by the host's and this window's PR reads first, so a card that
- *  shows only `shown` of them never hides an open one behind a merged one. */
+/** The rows with PRs open or draft first, so a card that shows only `shown` of them never hides an
+ *  open one behind a merged one. A shown chip notes the state it displays, which its link preview can
+ *  know before any cache the store holds. */
 export function useBotItemOpenPrsFirst(
   rows: readonly BotItemGitHubRow[],
   shown: number
-): readonly BotItemGitHubRow[] {
+): [readonly BotItemGitHubRow[], (key: string, state: PrState) => void] {
+  const [noted, setNoted] = useState<ReadonlyMap<string, PrState>>(() => new Map())
+  const note = useCallback(
+    (key: string, state: PrState) =>
+      setNoted((before) => (before.get(key) === state ? before : new Map(before).set(key, state))),
+    []
+  )
   // Only a card that hides some reads the cache.
   const open = useAppStore(
     useShallow((state) =>
       rows.length <= shown
         ? NONE_READ
-        : rows.map((row) => isOpenBotItemPrRow(liveRow(row, readOf(state.prCache, row))))
+        : rows.map((row) =>
+            isOpenBotItemPrRow(
+              previewedRow(liveRow(row, readOf(state.prCache, row)), noted.get(row.key) ?? null)
+            )
+          )
     )
   )
-  return useMemo(() => {
+  const ordered = useMemo(() => {
     if (open === NONE_READ) {
       return rows
     }
     const openKeys = new Set(rows.filter((_, index) => open[index]).map((row) => row.key))
     return rows.toSorted((a, b) => Number(openKeys.has(b.key)) - Number(openKeys.has(a.key)))
   }, [rows, open])
+  return [ordered, note]
 }
 
 /** Reports the workspaces behind the page's PR rows as visible while it is mounted. */

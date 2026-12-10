@@ -1,4 +1,4 @@
-import { useContext } from 'react'
+import { useContext, useLayoutEffect } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatLinkPeek } from '@/components/native-chat/links/previews/NativeChatLinkPeek'
 import { hasGitHubLinkPeek } from '@/components/native-chat/links/previews/NativeChatGitHubLinkPeek'
@@ -19,14 +19,22 @@ import { useBotItemLivePr } from './use-bot-item-live-pr'
 export function BotItemGitHubChip({
   row: hostRow,
   visible,
-  byRef = false
+  byRef = false,
+  onState
 }: {
   row: BotItemGitHubRow
   visible: boolean
   /** Named `owner/repo#n` with its state beside it, rather than by its title. */
   byRef?: boolean
+  /** Hears the state the chip displays, for a list ordered by it. */
+  onState?: (key: string, state: NonNullable<BotItemGitHubRow['state']>) => void
 }): React.JSX.Element {
   const row = useBotItemLivePr(hostRow, visible)
+  useLayoutEffect(() => {
+    if (row.state) {
+      onState?.(row.key, row.state)
+    }
+  }, [row.key, row.state, onState])
   const t = useTranslate()
   const openWeb = useOpenWeb()
   const card = hasGitHubLinkPeek(useContext(NativeChatLinkPeekContext), row.url)
