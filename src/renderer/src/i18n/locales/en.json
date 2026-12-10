@@ -7567,7 +7567,8 @@
           "rangeLast7Days": "Last 7 days",
           "rangeLast30Days": "Last 30 days",
           "rangeLast90Days": "Last 90 days",
-          "rangeAllTime": "All time"
+          "rangeAllTime": "All time",
+          "rangeToday": "Today"
         },
         "ShareUsageButton": {
           "7d6b25323d": "Share on X",

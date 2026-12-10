@@ -18,6 +18,12 @@ export function resolveZcodePlanCredential(
     : null
 }
 
+// No Go credential: OpenCode may still bill other API keys, so its spend can stand in for Go windows.
+const OPENCODE_WITHOUT_GO: ProviderRateLimits = {
+  ...providerDisabledUsageSnapshot('opencode-go'),
+  usageMetadata: { apiKeyBilling: true }
+}
+
 export function buildFullCycleStartState(options: {
   previousState: InternalRateLimitState
   claude: ProviderRateLimits | null
@@ -60,9 +66,7 @@ export function buildFullCycleStartState(options: {
     opencodeGo: startSlot(
       options.opencodeSkipped,
       'opencode-go',
-      options.opencodeMissingCredential
-        ? providerDisabledUsageSnapshot('opencode-go')
-        : previousState.opencodeGo,
+      options.opencodeMissingCredential ? OPENCODE_WITHOUT_GO : previousState.opencodeGo,
       options.opencodeConfigChanged
     ),
     kimi: startSlot(options.kimiDisabled, 'kimi', previousState.kimi),
