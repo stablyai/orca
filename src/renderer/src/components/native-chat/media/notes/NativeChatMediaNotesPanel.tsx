@@ -132,7 +132,7 @@ export function NativeChatMediaNotesPanel({
             status.kind === 'error' || status.kind === 'frame-limit' ? 'text-destructive' : ''
           )}
         >
-          <span className="flex-1">
+          <span className="grow basis-40">
             {status.kind === 'removed'
               ? t('components.native-chat.notes.removed', '{{count}} removed', {
                   count: status.count
@@ -151,8 +151,8 @@ export function NativeChatMediaNotesPanel({
           ) : status.kind === 'error' && status.discard ? (
             // Discard closes without these notes: the only way they are dropped, so Copy notes
             // sits beside it. Both wait while Close is adding them again (still focusable). In a
-            // narrow panel or a longer language they go to a line of their own.
-            <span className="ml-auto flex shrink-0 gap-1">
+            // panel that leaves the reason under 10rem they go to a line of their own, from the left.
+            <span className="flex shrink-0 gap-1">
               {status.copy ? (
                 <Button type="button" variant="media-paper-ghost" size="xs" onClick={status.copy}>
                   {t('components.native-chat.notes.copyNotes', 'Copy notes')}

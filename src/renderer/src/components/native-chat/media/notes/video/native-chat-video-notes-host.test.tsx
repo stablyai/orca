@@ -68,3 +68,51 @@ it('a video that can’t be read stays in the viewer, which says so', async () =
   expect(openInEditor).not.toHaveBeenCalled()
   expect(root.querySelector('[data-viewer]')?.textContent).toBe('gone.mp4')
 })
+
+it('a folder named like a video never shows the viewer while its read is answered', async () => {
+  const read = Promise.withResolvers<unknown>()
+  const { root, anchor } = chatWithHost({
+    readFile: () => read.promise,
+    stat: async () => ({ size: 0, isDirectory: true, mtime: 0 })
+  })
+  const openInEditor = vi.fn()
+  act(() => {
+    openNativeChatVideoNotes({
+      path: '/work/assets.mp4',
+      title: 'assets.mp4',
+      root,
+      opener: anchor,
+      openInEditor
+    })
+  })
+  expect(root.querySelector('[data-viewer]')).toBeNull()
+  await act(async () => {
+    read.reject(new Error('EISDIR'))
+    await read.promise.catch(() => {})
+  })
+  await vi.waitFor(() => expect(openInEditor).toHaveBeenCalledTimes(1))
+  expect(root.querySelector('[data-viewer]')).toBeNull()
+})
+
+it('a video opens in the viewer once its read has answered', async () => {
+  const read = Promise.withResolvers<unknown>()
+  const { root, anchor } = chatWithHost({
+    readFile: () => read.promise,
+    stat: () => Promise.reject(new Error('unused'))
+  })
+  act(() => {
+    openNativeChatVideoNotes({
+      path: '/work/demo.mp4',
+      title: 'demo.mp4',
+      root,
+      opener: anchor,
+      openInEditor: vi.fn()
+    })
+  })
+  expect(root.querySelector('[data-viewer]')).toBeNull()
+  await act(async () => {
+    read.resolve({ mediaUrl: 'orca-media://demo' })
+    await read.promise
+  })
+  await vi.waitFor(() => expect(root.querySelector('[data-viewer]')?.textContent).toBe('demo.mp4'))
+})
