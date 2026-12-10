@@ -36,6 +36,7 @@ import { runSerializedWorktreeRemovalAcceptance } from '../../../workspaces/remo
 import { finishRuntimeLocalWorktreeRemoval } from './runtime-local-worktree-removal-finish'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { assertStoredWorktreeCompanionsClean } from '../task-folder/project-worktree-companion-cleanup'
+import { flushDeletedWorkspaceTombstone } from '../../../workspaces/cleanup/chat-history/deleted-workspace-tombstones'
 
 // Keep the removal's own warning (a detached HEAD's recovery command) beside an archive-skip one.
 function withArchiveFields(
@@ -252,6 +253,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         const { result, notifyRemoved } = await runFinish(stopSignal)
         if (notifyRemoved) {
           args.onRemoved()
+          await flushDeletedWorkspaceTombstone(args.store)
         }
         return withArchiveFields(result, settledArchiveFields)
       },

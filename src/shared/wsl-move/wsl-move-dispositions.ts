@@ -93,6 +93,7 @@ export const PERSISTED_STATE_DISPOSITIONS = {
   sshTargetGenerationCounter: notApplicableDisposition(62),
   deletedSshConfigAliases: notApplicableDisposition(62),
   removedSshTargetTombstones: notApplicableDisposition(62),
+  deletedWorkspaceFolders: notApplicableDisposition(62),
   sshRemotePtyLeases: notApplicableDisposition(60),
   sshPtyConsumerRecoveries: notApplicableDisposition(60),
   migrationUnsupportedPtyEntries: { disposition: 'gate', item: 20 },

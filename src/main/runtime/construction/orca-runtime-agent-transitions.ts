@@ -11,6 +11,7 @@ import {
   followAgentPhasesForBots,
   followWorktreeLifecycleForBots
 } from '../../bots/bot-change-notices'
+import { recordDeletedWorkspaceTombstoneFromLifecycle } from '../../workspaces/cleanup/chat-history/deleted-workspace-tombstones'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import { botsCloudClient } from '../../connector-cloud/bots-cloud-client'
 import type { ConnectorCloudFeature } from '../../../shared/connectors/connector-cloud-contract'
@@ -253,6 +254,11 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
         return botId ? { botIds: [botId], kinds: ['workers'] } : null
       }
     )
+    this.onWorktreeLifecycle((event) => {
+      if (this.store) {
+        recordDeletedWorkspaceTombstoneFromLifecycle(this.store, event)
+      }
+    })
     this.agentTransitions.subscribe((change) =>
       this.terminalWorkerApprovals.observePaneChange(change)
     )

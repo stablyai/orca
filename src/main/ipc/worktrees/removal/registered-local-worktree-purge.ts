@@ -7,6 +7,8 @@ import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { preservedBranchCleanupByScope } from './preserved-branch-cleanup'
 import { invalidateAuthorizedRootsCacheForRepo } from './registered-worktree-roots-scoped-invalidation'
 import { removeDeletedCheckoutMetadataAndTransientState } from './worktree-removal-ownership'
+import type { RuntimeWorktreeLifecycleEvent } from '../../../runtime/workspaces/lifecycle/worktree-lifecycle-event'
+import { flushDeletedWorkspaceTombstone } from '../../../workspaces/cleanup/chat-history/deleted-workspace-tombstones'
 
 export async function purgeRemovedLocalWorktree(input: {
   context: WorktreeIpcContext
@@ -44,4 +46,13 @@ export async function purgeRemovedLocalWorktree(input: {
     )
     invalidateRoots()
   }
+}
+
+/** Tells listeners the checkout is gone, then saves what they recorded before the removal record clears. */
+export async function announceRemoved(
+  context: WorktreeIpcContext,
+  event: Extract<RuntimeWorktreeLifecycleEvent, { kind: 'removed' }>
+): Promise<void> {
+  context.options?.onWorktreeLifecycle?.(event)
+  await flushDeletedWorkspaceTombstone(context.store)
 }

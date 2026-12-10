@@ -5,6 +5,10 @@ import {
   EMPTY_RETIRED_NAME_REGISTRY,
   type RetiredNameRegistry
 } from '../../../../shared/worktree/naming/retired-name-registry'
+import {
+  appendDeletedWorkspaceFolderTombstone,
+  type DeletedWorkspaceFolderTombstone
+} from '../../../../shared/workspace-cleanup/deleted-workspace-folder-tombstone'
 import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import { scheduleSave } from '../profile-writing/write-scheduling'
@@ -92,6 +96,35 @@ export class RetiredWorktreeNamePersistence {
       'retiredWorktreeNamesByNamespace'
     ])
     return true
+  }
+
+  getDeletedWorkspaceFolders(): DeletedWorkspaceFolderTombstone[] {
+    return (
+      this[retiredWorktreeNamePersistenceContext].runtime.state.deletedWorkspaceFolders ?? []
+    ).map((entry) => ({
+      ...entry,
+      ...(entry.priorPaths ? { priorPaths: [...entry.priorPaths] } : {})
+    }))
+  }
+
+  recordDeletedWorkspaceFolder(
+    entry: DeletedWorkspaceFolderTombstone,
+    now = Date.now(),
+    options?: { preserveExisting?: boolean }
+  ): void {
+    const { runtime, scheduling } = this[retiredWorktreeNamePersistenceContext]
+    const prev = runtime.state.deletedWorkspaceFolders
+    const next = appendDeletedWorkspaceFolderTombstone(prev, entry, now, options)
+    if (
+      options?.preserveExisting &&
+      prev &&
+      prev.length === next.length &&
+      JSON.stringify(prev) === JSON.stringify(next)
+    ) {
+      return
+    }
+    runtime.state.deletedWorkspaceFolders = next
+    scheduleSave(scheduling, ['deletedWorkspaceFolders'])
   }
 }
 

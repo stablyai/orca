@@ -42,9 +42,9 @@ import {
   recordWorktreeTrashPath
 } from '../../../workspaces/removal/worktree-removal-table'
 import { finishAlreadyRemovedLocalWorktree } from '../../../workspaces/removal/already-removed-local-worktree'
-import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'
+import { removedWorktreeIdentity } from '../../../persistence/worktree-meta-host-identity'
 import { assertStoredWorktreeCompanionsClean } from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
-import { purgeRemovedLocalWorktree } from './registered-local-worktree-purge'
+import { announceRemoved, purgeRemovedLocalWorktree } from './registered-local-worktree-purge'
 
 export async function removeRegisteredLocalWorktree(
   context: WorktreeIpcContext,
@@ -160,7 +160,7 @@ export async function removeRegisteredLocalWorktree(
     }
 
     // Read before the purge drops the row; listeners hear `removed` after it.
-    const removedIdentity = worktreeHostIdentity(context.store, args.worktreeId, removalHostId)
+    const removedIdentity = removedWorktreeIdentity(context.store, args.worktreeId, removalHostId)
     const finishBody = async (checkoutDeleteSignal?: AbortSignal) => {
       let removalResult: RemoveWorktreeResult | undefined
       let removalCompleted = false
@@ -292,7 +292,7 @@ export async function removeRegisteredLocalWorktree(
       run: async (stopSignal) => {
         const { result, notifyRemoved } = await finish(stopSignal)
         if (notifyRemoved) {
-          context.options?.onWorktreeLifecycle?.({
+          await announceRemoved(context, {
             kind: 'removed',
             worktreeId: args.worktreeId,
             path: canonicalWorktreePath,

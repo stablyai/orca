@@ -5,6 +5,7 @@ import type {
   SshRemotePtyLease,
   SshTarget
 } from '../remote-runtime/ssh/ssh-types'
+import type { DeletedWorkspaceFolderTombstone } from '../workspace-cleanup/deleted-workspace-folder-tombstone'
 import type { Automation } from '../automations/automation-definition'
 import type { AutomationRun } from '../automations/history/automation-run'
 import type { Bot } from '../bot-types'
@@ -115,6 +116,8 @@ export type PersistedState = {
   deletedSshConfigAliases: string[]
   /** Identity records for removed SSH targets so a re-added host can re-adopt workspaces orphaned on the old target id. */
   removedSshTargetTombstones?: RemovedSshTargetTombstone[]
+  /** Bounded tombstones of deleted local workspaces for chat-history cleanup across all layouts. */
+  deletedWorkspaceFolders?: DeletedWorkspaceFolderTombstone[]
   sshRemotePtyLeases: SshRemotePtyLease[]
   /** Main-owned authenticated relay recovery records; never expose through renderer settings APIs. */
   sshPtyConsumerRecoveries?: SshPtyConsumerRecovery[]
