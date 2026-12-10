@@ -128,6 +128,29 @@ describe('a list naming a distro right after a link into it died', () => {
     expect(answer()).toBe(false)
   })
 
+  // A list that omits the distro notes the stop when it lands, which can be past a reader's anchor.
+  it('re-reads a list begun inside the settle window of a stop a list saw', async () => {
+    wsl.listed = ['SeenStopped']
+    await vi.advanceTimersByTimeAsync(0)
+    expect(await isWslDistroRunningForBackgroundWork('SeenStopped')).toBe(true)
+    await vi.advanceTimersByTimeAsync(6_000)
+    noteWslDistroMayHaveStopped('SeenStopped')
+    const answer = backgroundRead('SeenStopped')
+    await vi.advanceTimersByTimeAsync(300)
+    // Another reader's list at 300 ms omits it: the stop is seen, and noted at 300 ms.
+    wsl.listed = []
+    expect(await isWslDistroRunningForBackgroundWork('OtherDistro')).toBe(false)
+    // WSL names it again for the list at 500 ms, inside that note's settle window.
+    wsl.listed = ['SeenStopped']
+    wsl.lists = 0
+    await vi.advanceTimersByTimeAsync(200)
+    expect(wsl.lists).toBe(1)
+    expect(answer()).toBeUndefined()
+    wsl.listed = []
+    await vi.advanceTimersByTimeAsync(WSL_STOP_SETTLE_MS)
+    expect(answer()).toBe(false)
+  })
+
   it('gives up as unverifiable once a crash-looping link keeps moving the window on', async () => {
     wsl.listed = ['CrashLooping']
     noteWslDistroMayHaveStopped('CrashLooping')

@@ -70,13 +70,15 @@ export function wslDistroWokenAt(distro: string): number {
   return wokenAt.get(wslStopWindowKey(distro)) ?? -Infinity
 }
 
+/** The earliest start a read may have past the latest stop's settle; -Infinity without a stop. */
+export function wslStopSettleFloor(distro: string): number {
+  const stoppedAt = mayHaveStoppedAt.get(wslStopWindowKey(distro))
+  return stoppedAt === undefined ? -Infinity : stoppedAt + WSL_STOP_SETTLE_MS
+}
+
 /** The earliest start a read may have to count at all: after any stop's settle, or a wake. */
 export function settledWslRunningFloor(distro: string): number {
-  const stoppedAt = mayHaveStoppedAt.get(wslStopWindowKey(distro))
-  return Math.max(
-    stoppedAt === undefined ? -Infinity : stoppedAt + WSL_STOP_SETTLE_MS,
-    wslDistroWokenAt(distro)
-  )
+  return Math.max(wslStopSettleFloor(distro), wslDistroWokenAt(distro))
 }
 
 /**
