@@ -466,6 +466,8 @@
     "list": {
       "hostsOffline_one": "{{count}} host offline",
       "hostsOffline_other": "{{count}} hosts offline",
+      "chatCount_one": "{{count}} chat",
+      "chatCount_other": "{{count}} chats",
       "showMoreBots_one": "Show {{count}} more bot",
       "showMoreBots_other": "Show {{count}} more bots"
     },

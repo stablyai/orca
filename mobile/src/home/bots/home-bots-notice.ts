@@ -1,6 +1,6 @@
 // What Home's Bots tab says beside its rows about the computers it can't list.
 import { canonicalExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
-import { cantReachLine } from '../../bots/host-bot-sections'
+import { cantReachLine } from '../../bots/host-bot-cant-reach-line'
 import { pairedHostIdOfBotsKey } from '../../bots/host-bots-read'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type {

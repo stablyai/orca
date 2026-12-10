@@ -6771,7 +6771,11 @@
       "showMoreBots_other": "Show {{count}} more bots",
       "hostsOffline_one": "{{count}} host offline",
       "hostsOffline_other": "{{count}} hosts offline",
-      "hostsOffline": "{{count}} hosts offline"
+      "hostsOffline": "{{count}} hosts offline",
+      "paused": "Paused",
+      "pausedSummary": "{{title}}, {{count}} bots, {{attention}} need you",
+      "chatCount_one": "{{count}} chat",
+      "chatCount_other": "{{count}} chats"
     },
     "offlineHosts": {
       "title": "Offline hosts",

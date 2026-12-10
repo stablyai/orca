@@ -5158,6 +5158,8 @@
             "chatCheckFailed": "채팅 가능 여부를 확인할 수 없습니다.",
             "terminalListNeedsServerUpdate": "터미널 에이전트를 나열하려면 이 서버의 Orca를 업데이트하세요",
             "terminalListFailed": "이 워크스페이스의 터미널 에이전트를 나열할 수 없습니다",
+            "terminalListWslStopped": "이 WSL 배포판이 중지되었습니다. 터미널을 열어 시작하면 에이전트를 나열할 수 있습니다.",
+            "agentListWslStopped": "이 WSL 배포판이 중지되었습니다. 실행되면 에이전트가 표시됩니다.",
             "chatNotOnWindows": "Windows에서는 아직 채팅 불가",
             "chatUpdateRequired": "채팅하려면 CLI 업데이트"
           },

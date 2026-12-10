@@ -125,11 +125,14 @@ export function sanitizeCrashReportBreadcrumbs(
       }
       const data = breadcrumb.data ? sanitizeCrashReportDetails(breadcrumb.data) : {}
       const origin = breadcrumb.origin
-        ? sanitizeCrashReportString(breadcrumb.origin).slice(0, 80)
+        ? sliceAtCodeUnitLimit(sanitizeCrashReportString(breadcrumb.origin), 80)
         : ''
       return {
         createdAt: sanitizeCrashReportString(breadcrumb.createdAt),
-        name: sanitizeCrashReportString(breadcrumb.name).slice(0, MAX_BREADCRUMB_NAME_LENGTH),
+        name: sliceAtCodeUnitLimit(
+          sanitizeCrashReportString(breadcrumb.name),
+          MAX_BREADCRUMB_NAME_LENGTH
+        ),
         ...(Object.keys(data).length > 0 ? { data } : {}),
         ...(origin ? { origin } : {})
       }

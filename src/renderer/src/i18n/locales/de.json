@@ -5919,6 +5919,8 @@
             "8dea9b5cdf": "Keine aktivierten Agenten",
             "terminalListNeedsServerUpdate": "Orca auf diesem Server aktualisieren, um Terminal-Agenten aufzulisten",
             "terminalListFailed": "Terminal-Agenten für diesen Arbeitsbereich konnten nicht aufgelistet werden",
+            "terminalListWslStopped": "Diese WSL-Distribution ist gestoppt. Öffne ein Terminal, um sie zu starten und ihre Agenten aufzulisten.",
+            "agentListWslStopped": "Diese WSL-Distribution ist gestoppt. Ihre Agenten werden aufgelistet, sobald sie läuft.",
             "chatNotInstalled": "Nicht installiert",
             "chatInstallRequired": "Installation erforderlich",
             "chatNotOverSsh": "Kein Chat über SSH",
