@@ -29143,6 +29143,7 @@
       "hostUnreachable": "Impossible de joindre {{host}}",
       "hostUpdate": "Mettre à jour Orca sur {{host}}",
       "hostNoBots": "Orca sur {{host}} ne peut pas encore exécuter de bots",
+      "hostCantAcceptOffer": "Orca sur {{host}} ne peut pas encore créer ce bot",
       "fromTemplate": "Modèle",
       "purposeLabel": "Identité",
       "purposePlaceholder": "Qui il est et ce qu’il fait",
