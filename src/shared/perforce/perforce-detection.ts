@@ -1,4 +1,5 @@
 import { currentPerforceSettings } from './p4-settings-context'
+import { perforceEnvOverrides } from './perforce-settings'
 import type { PerforceDetectResult, PerforceWorkspaceInfo } from './perforce-types'
 import { join } from 'node:path'
 import { escapeP4FileArg, P4NotFoundError, runP4 } from './p4-command'
@@ -149,14 +150,21 @@ async function detectUncached(cwd: string): Promise<PerforceDetectResult> {
 }
 
 /** Reports whether `cwd` is inside a Perforce client workspace, caching briefly. */
+/** Cache key: the folder plus the connection settings p4 runs with, so a changed P4PORT/P4USER/P4CLIENT reads afresh. */
+function detectCacheKey(cwd: string): string {
+  const settings = currentPerforceSettings()
+  return JSON.stringify([cwd, settings.p4Path, perforceEnvOverrides(settings)])
+}
+
 export async function detectPerforceWorkspace(cwd: string): Promise<PerforceDetectResult> {
-  const cached = detectCache.get(cwd)
+  const key = detectCacheKey(cwd)
+  const cached = detectCache.get(key)
   const ttl = cached?.result.isWorkspace ? DETECT_CACHE_TTL_MS : NEGATIVE_DETECT_CACHE_TTL_MS
   if (cached && Date.now() - cached.at < ttl) {
     return cached.result
   }
   const result = await detectUncached(cwd)
-  detectCache.set(cwd, { at: Date.now(), result })
+  detectCache.set(key, { at: Date.now(), result })
   return result
 }
 
