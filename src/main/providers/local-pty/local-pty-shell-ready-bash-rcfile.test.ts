@@ -155,6 +155,19 @@ describe.skipIf(BASHES.length === 0).each(BASHES)('bash wrapper ready marker (%s
     expect(markerCount(output)).toBe(1)
   })
 
+  it('keeps $_ for profile lines that reuse the previous argument', () => {
+    writeFileSync(join(home, '.bash_aliases'), 'echo ALIASES-SOURCED\n')
+    const profile = [
+      'test -f "$HOME/.bash_aliases" && . "$_"',
+      'mkdir -p "$HOME/made" && cd "$_" && echo "CD-INTO:$PWD"'
+    ].join('\n')
+    const output = run(`${profile}\n`, 'exit 0\n', { WSL_DISTRO_NAME: 'Ubuntu' })
+    expect(output).toContain('ALIASES-SOURCED')
+    expect(output).toMatch(/CD-INTO:.*\/made/)
+    expect(output).not.toContain('__orca_exec_ready_guard')
+    expect(markerCount(output)).toBe(1)
+  })
+
   it('leaves non-WSL bash panes without the exec guard', () => {
     const zsh = stubShell()
     const output = run(`exec "${zsh}"\n`, 'claude\n')

@@ -26,8 +26,8 @@ unset -f __orca_has_feature
 # WSL: a startup file that execs another shell (often zsh or fish) never reaches this wrapper's prompt
 # marker, so a held startup command would wait for the host's timeout. Mark readiness just before such
 # an exec, as the guest login script does for a shell without a wrapper. Redirection-only execs keep bash.
-# Always returns 0: under extdebug a nonzero DEBUG return skips the command. The trap is one word,
-# because profile tools that chain the previous DEBUG trap often keep only its first word.
+# Always returns 0: under extdebug a nonzero DEBUG return skips the command. The trap's first word is
+# the function, because profile tools that chain the previous DEBUG trap often keep only that word.
 __orca_exec_ready_guard() {
   # Hot path: runs for every startup-file command, so filter before any other work.
   case "$BASH_COMMAND" in exec[[:space:]]*|set[[:space:]]*|shopt[[:space:]]*|command[[:space:]]*|builtin[[:space:]]*) ;; *) return 0 ;; esac
@@ -35,6 +35,8 @@ __orca_exec_ready_guard() {
   (( BASH_SUBSHELL == 0 )) || return 0
   local __orca_word __orca_name="" __orca_flags
   local -a __orca_words
+  # Splits on the user's IFS; an exotic one such as IFS=: can hide an exec, which then falls back to
+  # the host's bounded timeout.
   read -ra __orca_words <<<"$BASH_COMMAND"
   # command/builtin exec still replaces bash.
   while [[ "\${__orca_words[0]:-}" == command || "\${__orca_words[0]:-}" == builtin ]]; do
@@ -100,7 +102,9 @@ if [[ -n "$__orca_ready_marker" && -n "\${WSL_DISTRO_NAME:-}" ]]; then
   [[ -o functrace ]] && __orca_exec_guard_functrace=1
   # Commands in sourced startup files reach a DEBUG trap only under functrace.
   set -T
-  trap '__orca_exec_ready_guard' DEBUG
+  # Pass $_ through: bash sets $_ to the trap command's last word, so profiles using . "$_" or cd "$_"
+  # keep their value.
+  trap '__orca_exec_ready_guard "$_"' DEBUG
   __orca_exec_guard_spec="$(trap -p DEBUG)"
 fi
 [[ -f /etc/profile ]] && source /etc/profile
