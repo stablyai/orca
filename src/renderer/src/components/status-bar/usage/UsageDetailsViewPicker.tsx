@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '../../../store/index'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import type { UsageDetailsView } from '../../../../../shared/agent-usage/display/usage-details-view'
@@ -10,7 +10,11 @@ import type { UsageReadingsSnapshot } from '../../../../../shared/agent-usage/ra
 import { PooledUsageRing } from './PooledUsageRing'
 import { UsageTrendChart } from './UsageTrendChart'
 import { UsagePaceChart } from './UsagePaceChart'
-import type { UsageDetailsAgentSection, UsageDetailsWindowPool } from './usage-details-model'
+import {
+  formatRunOutTimestamp,
+  type UsageDetailsAgentSection,
+  type UsageDetailsWindowPool
+} from './usage-details-model'
 import { RingSegmentTooltipContent, RunOutCaption } from './UsageDetailsRow'
 import {
   buildAccountColorOrder,
@@ -81,31 +85,14 @@ export function UsageDetailsWindowCell({
 }): React.JSX.Element {
   const t = useTranslate()
   const [ringHoveredId, setRingHoveredId] = useState<string | null>(null)
+  const [paceTickHovered, setPaceTickHovered] = useState(false)
   const multi = section.accounts.length > 1
   const partial =
     multi && !section.anyLoading && wp.pool !== null && wp.pool.count < wp.totalAccounts
-  const pacePct =
-    wp.pool && wp.pool.meanElapsedShare !== null
-      ? Math.round(
-          (display === 'remaining' ? 1 - wp.pool.meanElapsedShare : wp.pool.meanElapsedShare) * 100
-        )
-      : null
-  const ringTip =
-    wp.pool === null
-      ? t('auto.components.status.bar.UsageDetails.noReading', 'No reading')
-      : pacePct === null
-        ? null
-        : display === 'remaining'
-          ? t(
-              'auto.components.status.bar.UsageDetails.evenPaceLeft',
-              'Even pace: {{percent}}% left by now',
-              { percent: pacePct }
-            )
-          : t(
-              'auto.components.status.bar.UsageDetails.evenPaceUsed',
-              'Even pace: {{percent}}% used by now',
-              { percent: pacePct }
-            )
+  const paceTip =
+    wp.pool && wp.pool.meanElapsedShare !== null ? (
+      <WindowElapsedTooltipContent wp={wp} elapsedShare={wp.pool.meanElapsedShare} now={now} />
+    ) : null
 
   const trendAccounts = useMemo(
     () =>
@@ -161,7 +148,9 @@ export function UsageDetailsWindowCell({
     hoveredRingAccount && multi
       ? USAGE_ACCOUNT_CHART_DOT[usageAccountColorIndex(hoveredRingAccount.id, accountRowIds, 0)]
       : null
-  const ringTooltipNode = hoveredRingAccount ? (
+  const ringTooltipNode = paceTickHovered ? (
+    paceTip
+  ) : hoveredRingAccount ? (
     <RingSegmentTooltipContent
       account={hoveredRingAccount}
       windowKey={wp.key}
@@ -169,9 +158,9 @@ export function UsageDetailsWindowCell({
       display={display}
       now={now}
     />
-  ) : (
-    ringTip
-  )
+  ) : wp.pool === null ? (
+    t('auto.components.status.bar.UsageDetails.noReading', 'No reading')
+  ) : null
   const ringSvg = (
     <PooledUsageRing
       pool={wp.pool}
@@ -182,6 +171,12 @@ export function UsageDetailsWindowCell({
       accountLabelsById={accountLabelsById}
       highlightedAccountId={highlightedAccountId}
       onHoverAccount={wp.pool && wp.pool.segments.length > 0 ? handleRingHover : undefined}
+      onHoverPaceTick={setPaceTickHovered}
+      centerCaption={
+        display === 'remaining'
+          ? t('auto.components.status.bar.UsageDetails.leftSuffix', 'left')
+          : t('auto.components.status.bar.UsageDetails.usedSuffix', 'used')
+      }
       ariaLabel={`${section.name} ${wp.label}`}
     />
   )
@@ -203,7 +198,9 @@ export function UsageDetailsWindowCell({
         {view === 'ring' ? (
           <Tooltip>
             <TooltipTrigger asChild>
-              <div className="cursor-default">{ringSvg}</div>
+              <div className="cursor-default" onMouseLeave={() => setPaceTickHovered(false)}>
+                {ringSvg}
+              </div>
             </TooltipTrigger>
             {ringTooltipNode !== null ? (
               <TooltipContent side="right" sideOffset={8}>
@@ -269,4 +266,62 @@ export function UsageDetailsCaption({
       )}
     </div>
   )
+}
+
+// Why: one place for the ring tick wording so it is easy to revise.
+function WindowElapsedTooltipContent({
+  wp,
+  elapsedShare,
+  now
+}: {
+  wp: UsageDetailsWindowPool
+  elapsedShare: number
+  now: number
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const intlLocale = useIntlLocale()
+  if (!wp.pool) {
+    return null
+  }
+  const minutes = wp.windowMinutes
+  const window =
+    minutes === 10_080
+      ? t('auto.components.status.bar.UsageDetails.theWeek', 'the week')
+      : minutes >= 40_320
+        ? t('auto.components.status.bar.UsageDetails.theMonth', 'the month')
+        : minutes >= 2_880
+          ? t('auto.components.status.bar.UsageDetails.theDaysWindow', 'the {{days}}-day window', {
+              days: Math.round(minutes / 1440)
+            })
+          : t(
+              'auto.components.status.bar.UsageDetails.theHoursWindow',
+              'the {{hours}}-hour window',
+              {
+                hours: Math.max(1, Math.round(minutes / 60))
+              }
+            )
+  const values = {
+    passed: Math.round(elapsedShare * 100),
+    used: Math.round(wp.pool.pooledUsedPercent),
+    window
+  }
+  const text =
+    wp.estimate.kind === 'out'
+      ? t(
+          'auto.components.status.bar.UsageDetails.runningFastTip',
+          'Running fast · {{passed}}% of {{window}} has passed and you have used {{used}}%. At this rate it runs out {{when}}.',
+          { ...values, when: formatRunOutTimestamp(wp.estimate.at, now, intlLocale) }
+        )
+      : wp.estimate.kind === 'lasts'
+        ? t(
+            'auto.components.status.bar.UsageDetails.onTrackTip',
+            'On track · {{passed}}% of {{window}} has passed and you have used {{used}}%. At this rate it lasts until the reset.',
+            values
+          )
+        : t(
+            'auto.components.status.bar.UsageDetails.timePassedTip',
+            '{{passed}}% of {{window}} has passed and you have used {{used}}%.',
+            values
+          )
+  return <div className="max-w-[240px]">{text}</div>
 }

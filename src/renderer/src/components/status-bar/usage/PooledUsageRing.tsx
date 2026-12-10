@@ -35,6 +35,8 @@ export function PooledUsageRing({
   accountLabelsById,
   highlightedAccountId = null,
   onHoverAccount,
+  onHoverPaceTick,
+  centerCaption,
   ariaLabel
 }: {
   pool: AccountWindowPool | null
@@ -46,6 +48,8 @@ export function PooledUsageRing({
   accountLabelsById?: ReadonlyMap<string, string>
   highlightedAccountId?: string | null
   onHoverAccount?: (accountId: string | null) => void
+  onHoverPaceTick?: (hovered: boolean) => void
+  centerCaption?: string
   ariaLabel?: string
 }): React.JSX.Element {
   const stripeId = useId()
@@ -54,7 +58,8 @@ export function PooledUsageRing({
   const radius = center - Math.ceil(strokeWidth / 2) - 2
   const tickReach = size >= 100 ? 7 : 5
   const fontSize = size >= 100 ? 22 : 12
-  const textOffsetY = size >= 100 ? 7 : 4
+  const caption = pool && size >= 100 ? centerCaption : undefined
+  const textOffsetY = caption ? 3 : size >= 100 ? 7 : 4
 
   const useAccountPalette = Boolean(accountRowIds && accountRowIds.length > 1)
   const singleStrokeClass = USAGE_ACCOUNT_CHART_STROKE[0]
@@ -249,14 +254,35 @@ export function PooledUsageRing({
             const [x1, y1] = polar(paceTickDeg, center, radius - tickReach)
             const [x2, y2] = polar(paceTickDeg, center, radius + tickReach)
             return (
-              <line
-                x1={x1}
-                y1={y1}
-                x2={x2}
-                y2={y2}
-                strokeWidth={size >= 100 ? 2 : 1.5}
-                className="stroke-foreground"
-              />
+              <>
+                <line
+                  x1={x1}
+                  y1={y1}
+                  x2={x2}
+                  y2={y2}
+                  strokeWidth={size >= 100 ? 2 : 1.5}
+                  className="stroke-foreground"
+                />
+                {onHoverPaceTick ? (
+                  <line
+                    data-usage-pace-tick
+                    x1={x1}
+                    y1={y1}
+                    x2={x2}
+                    y2={y2}
+                    strokeWidth={8}
+                    stroke="transparent"
+                    pointerEvents="stroke"
+                    onMouseEnter={() => onHoverPaceTick(true)}
+                    onMouseLeave={() => onHoverPaceTick(false)}
+                    onMouseMove={(event) => {
+                      // Why: the tick sits on the ring, so it must win over segment hover.
+                      event.stopPropagation()
+                      onHoverAccount?.(null)
+                    }}
+                  />
+                ) : null}
+              </>
             )
           })()
         : null}
@@ -271,6 +297,17 @@ export function PooledUsageRing({
       >
         {centerLabel}
       </text>
+      {caption ? (
+        <text
+          x={center}
+          y={center + 18}
+          textAnchor="middle"
+          fontSize={11}
+          className="fill-muted-foreground"
+        >
+          {caption}
+        </text>
+      ) : null}
     </svg>
   )
 }
