@@ -20,10 +20,6 @@ const firstSeenSchema = lazyZodSchema(() =>
 export class PluginReleaseFirstSeenStore {
   private readonly filePath: string
   private cache: z.infer<typeof firstSeenSchema> | null = null
-  /** Read failed for a reason other than absence (EACCES, EIO, ...). The original error is retained so
-   *  a later diagnosis does not lose the errno; the write side refuses to publish over it. */
-  private unreadable = false
-  private readError: unknown = null
 
   constructor(pluginsDataDir: string) {
     this.filePath = join(pluginsDataDir, 'plugin-release-first-seen.json')
@@ -32,15 +28,13 @@ export class PluginReleaseFirstSeenStore {
   /** The first time `release` was seen for this plugin, recording `now` when it is new. */
   async firstSeen(pluginKey: string, release: string, now: number): Promise<number> {
     const records = await this.read()
+    // Why `now`: an unreadable store must not be overwritten, so hold the release back as if new.
+    if (!records) {
+      return now
+    }
     const known = records[pluginKey]
     if (known?.release === release) {
       return known.firstSeenAt
-    }
-    if (this.unreadable) {
-      console.warn(
-        `[plugin-release-first-seen] refusing to overwrite unreadable store at ${this.filePath} (${errnoCodeOrUnknown(this.readError)}); existing records are kept.`
-      )
-      return known?.firstSeenAt ?? now
     }
     records[pluginKey] = { release, firstSeenAt: now }
     await mkdir(dirname(this.filePath), { recursive: true })
@@ -48,20 +42,19 @@ export class PluginReleaseFirstSeenStore {
     return now
   }
 
-  private async read(): Promise<z.infer<typeof firstSeenSchema>> {
+  /** Null when the file exists but cannot be read (EACCES, EIO); left uncached so the next pass reads it again. */
+  private async read(): Promise<z.infer<typeof firstSeenSchema> | null> {
     if (!this.cache) {
       let raw: string | null = null
       try {
         raw = await readFile(this.filePath, 'utf8')
       } catch (error) {
-        // Definitive absence (ENOENT/ENOTDIR) is a blank store; anything else is kept off-limits for
-        // writing. The original error is stored verbatim so the errno survives into the warning.
         if (!isDefinitiveAbsence(error)) {
-          this.unreadable = true
-          this.readError = error
+          console.warn(
+            `[plugin-release-first-seen] store at ${this.filePath} is unreadable (${errnoCodeOrUnknown(error)}); existing records are kept.`
+          )
+          return null
         }
-        this.cache = {}
-        return this.cache
       }
       const parsed = raw ? firstSeenSchema.safeParse(safeJson(raw)) : null
       // Why reset on damage: a lost record only restarts that release's hold-back.

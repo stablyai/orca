@@ -1,6 +1,3 @@
-// Draft fails-on-main test for B-030 (plugin-release-first-seen-store.ts).
-// Baseline expectation: case 1 fails (locked records get overwritten, including the cached second call).
-// Patched expectation: all cases pass.
 import { afterEach, describe, expect, it } from 'vitest'
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -14,14 +11,13 @@ describe('PluginReleaseFirstSeenStore unreadable preservation', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
-  it('refuses to overwrite EACCES-locked records, including the cached second call', async () => {
-    dir = mkdtempSync(join(tmpdir(), 'orca-b030-'))
+  it('refuses to overwrite EACCES-locked records on every call', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'orca-first-seen-'))
     const file = join(dir, 'plugin-release-first-seen.json')
     writeFileSync(file, JSON.stringify({ 'plugin-x': { release: 'rel-1', firstSeenAt: 100 } }))
     chmodSync(file, 0o000)
     const store = new PluginReleaseFirstSeenStore(dir)
     await store.firstSeen('plugin-y', 'rel-2', 200)
-    // Second call hits the cached empty record: the write veto must still cover this path.
     await store.firstSeen('plugin-z', 'rel-3', 300)
     chmodSync(file, 0o644)
     const parsed = JSON.parse(readFileSync(file, 'utf8'))
@@ -30,8 +26,24 @@ describe('PluginReleaseFirstSeenStore unreadable preservation', () => {
     expect(parsed['plugin-z']).toBeUndefined()
   })
 
+  it('reads the file again once it is readable and records a new release', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'orca-first-seen-'))
+    const file = join(dir, 'plugin-release-first-seen.json')
+    writeFileSync(file, JSON.stringify({ 'plugin-x': { release: 'rel-1', firstSeenAt: 100 } }))
+    chmodSync(file, 0o000)
+    const store = new PluginReleaseFirstSeenStore(dir)
+    expect(await store.firstSeen('plugin-y', 'rel-2', 200)).toBe(200)
+    chmodSync(file, 0o644)
+    expect(await store.firstSeen('plugin-x', 'rel-1', 300)).toBe(100)
+    expect(await store.firstSeen('plugin-y', 'rel-2', 400)).toBe(400)
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
+      'plugin-x': { release: 'rel-1', firstSeenAt: 100 },
+      'plugin-y': { release: 'rel-2', firstSeenAt: 400 }
+    })
+  })
+
   it('records a new plugin on a genuinely absent file (ENOENT)', async () => {
-    dir = mkdtempSync(join(tmpdir(), 'orca-b030-'))
+    dir = mkdtempSync(join(tmpdir(), 'orca-first-seen-'))
     const store = new PluginReleaseFirstSeenStore(dir)
     const firstSeenAt = await store.firstSeen('plugin-x', 'rel-1', 100)
     expect(firstSeenAt).toBe(100)
@@ -41,7 +53,7 @@ describe('PluginReleaseFirstSeenStore unreadable preservation', () => {
   })
 
   it('keeps the malformed-JSON reset branch: corrupt body still starts from defaults', async () => {
-    dir = mkdtempSync(join(tmpdir(), 'orca-b030-'))
+    dir = mkdtempSync(join(tmpdir(), 'orca-first-seen-'))
     const file = join(dir, 'plugin-release-first-seen.json')
     writeFileSync(file, '{ broken json')
     const store = new PluginReleaseFirstSeenStore(dir)
