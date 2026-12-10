@@ -74,7 +74,7 @@ async function createWebRuntimeTerminal(
     ? relayedWslHostUnavailable(environmentId, readRuntimeStatuses())
     : null
   if (relayed && !relayed.pending) {
-    notify(relayed.reason)
+    notify(relayed.reason, false)
     return { status: 'failed', message: relayed.reason }
   }
   const created = await create()

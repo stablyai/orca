@@ -7,6 +7,12 @@ import {
   FILE_WRITE_DISK_PRECONDITION_RUNTIME_CAPABILITY,
   FILE_WRITE_IDENTICAL_RUNTIME_CAPABILITY
 } from '../../file-write/file-write-disk-precondition'
+import {
+  DEVICE_KEY_RUNTIME_CAPABILITIES,
+  E2EE_V2_AES256GCM_RUNTIME_CAPABILITY,
+  E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY
+} from './device-key-capability'
+import { PAIRING_TICKET_EXCHANGE_RUNTIME_CAPABILITIES } from './ticket-exchange-capability'
 
 /** Every method a connection limited to shared projects may call (runtime-project-access.ts); the
  *  host refuses anything else, and its rule for each lives in project-scoped-methods.ts. Clients read
@@ -82,14 +88,19 @@ export function statusOffersMethod(
   return sharedRepoIdsOfStatus(status) === null || isProjectScopedMethod(method)
 }
 
-/** The capabilities a limited connection is told of: features of the file methods it is offered,
- *  which clients check before saving or paging a folder. */
+/** The capabilities a limited connection is told of: features of the methods it is offered, which
+ *  clients check before saving, paging a folder or trading the link's token for their own. */
 export const PROJECT_SCOPED_RUNTIME_CAPABILITIES: ReadonlySet<string> = new Set([
   'files.pathsExist',
   FILE_READ_DIR_PAGED_RUNTIME_CAPABILITY,
   FILE_WRITE_DISK_PRECONDITION_RUNTIME_CAPABILITY,
   FILE_WRITE_IDENTICAL_RUNTIME_CAPABILITY,
-  FILE_MUTATION_OWNERSHIP_RUNTIME_CAPABILITY
+  FILE_MUTATION_OWNERSHIP_RUNTIME_CAPABILITY,
+  // Why: unadvertised, a current client keeps the link's shared token and legacy framing for good.
+  ...DEVICE_KEY_RUNTIME_CAPABILITIES,
+  ...PAIRING_TICKET_EXCHANGE_RUNTIME_CAPABILITIES,
+  E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY,
+  E2EE_V2_AES256GCM_RUNTIME_CAPABILITY
 ])
 
 const METHOD_DENIAL_SUFFIX = 'is not available to a connection limited to shared projects.'

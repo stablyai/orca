@@ -1,11 +1,13 @@
 // Paths a project-scoped pairing names inside a shared checkout. A read resolves every symlink and
 // must land inside the checkout; a write never passes through a symlink at all. Neither reaches a
 // Git directory: its config can hold credentials, and its config and hooks run code on the next
-// Git command (this host's own status polling included).
+// Git command (this host's own status polling included). A write also never touches Orca's own
+// hook files, which this host runs the same way.
 import { lstat, realpath } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { isDescendantOrEqualExact } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { relativePathInsideRoot } from '../../../../shared/file-access/cross-platform-path'
 import type { RpcMethod } from '../core'
 import { runConfinedToCheckout } from '../../files/project-checkout-confinement'
 
@@ -15,15 +17,28 @@ export type ConfinedPath = { realRoot: string; relativePath: string }
 // Code points HFS+ ignores in names, so `.g‌it` is `.git` there (CVE-2014-9390).
 const HFS_IGNORED = /[‌-‏‪-‮⁪-⁯﻿]/g
 
-/** `.git` as any filesystem might spell it: any case, HFS-ignored code points, Windows trailing dots
- *  and spaces, an NTFS stream suffix, or its 8.3 short name. */
-export function isGitDirectoryName(segment: string): boolean {
-  const folded = segment
+/** A name as any filesystem might read it: any case, HFS-ignored code points, Windows trailing dots
+ *  and spaces, an NTFS stream suffix. */
+function foldedName(segment: string): string {
+  return segment
     .replace(HFS_IGNORED, '')
     .split(':')[0]
     .replace(/[. ]+$/, '')
     .toLowerCase()
+}
+
+/** `.git` however it is spelled (`foldedName`), or its 8.3 short name. */
+export function isGitDirectoryName(segment: string): boolean {
+  const folded = foldedName(segment)
   return folded === '.git' || /^git~\d+$/.test(folded)
+}
+
+/** What this host runs on its own from a checkout: `orca.yaml` (setup and archive scripts) and
+ *  `.orca` (setup runners, the issue command), however spelled. Hook approval can cover the repo
+ *  rather than a script's text, so a rewritten one would run unprompted as the host's user. */
+export function isHostRunName(segment: string): boolean {
+  const folded = foldedName(segment)
+  return folded === 'orca.yaml' || folded === '.orca' || /^orca~\d+(\.yam)?$/.test(folded)
 }
 
 /** The segments of a relative path, or null for anything that could leave the checkout. */
@@ -34,6 +49,10 @@ function lexicalSegments(relativePath: string): string[] | null {
     /^[A-Za-z]:/.test(relativePath) ||
     /^[\\/]/.test(relativePath)
   ) {
+    return null
+  }
+  // Off Windows a backslash is part of a name: refused, never rewritten into another file's path.
+  if (process.platform !== 'win32' && relativePath.includes('\\')) {
     return null
   }
   const segments = relativePath.split(/[\\/]/).filter((part) => part !== '' && part !== '.')
@@ -108,6 +127,33 @@ export async function confineProjectReadPath(
   }
 }
 
+/** A listing's exclusions, as its handler takes them (absolute paths under `root`, such as nested
+ *  worktrees). An exclusion only hides results, so one outside the checkout is dropped, not refused. */
+export function checkoutExclusions(
+  root: string,
+  params: Record<string, unknown>,
+  fields: readonly string[] = []
+): Record<string, unknown> | null {
+  const kept: Record<string, unknown> = {}
+  for (const field of fields) {
+    const paths = params[field]
+    if (paths === undefined) {
+      continue
+    }
+    if (!Array.isArray(paths)) {
+      return null
+    }
+    kept[field] = paths.filter((path) => {
+      if (typeof path !== 'string' || path.includes('\0')) {
+        return false
+      }
+      const within = relativePathInsideRoot(root, path)
+      return !!within && !within.split(/[\\/]/).includes('..')
+    })
+  }
+  return kept
+}
+
 /** `relativePath` under `root` used as spelled (a write, or a Git pathspec whose file Orca may read):
  *  never the checkout itself, never a Git directory, and no component below the checkout that is a
  *  symlink or junction, so it lands exactly where it names. A path that does not exist yet passes. */
@@ -141,6 +187,15 @@ export async function confineProjectLiteralPath(
     }
   }
   return { realRoot, relativePath: segments.join('/') }
+}
+
+/** A write, rename or delete at `relativePath`: a literal path that names nothing this host runs. */
+export async function confineProjectWritePath(
+  root: string,
+  relativePath: string
+): Promise<ConfinedPath | null> {
+  const confined = await confineProjectLiteralPath(root, relativePath)
+  return confined && !confined.relativePath.split('/').some(isHostRunName) ? confined : null
 }
 
 /** A write whose every authorized path must still resolve inside the checkout when it runs. */

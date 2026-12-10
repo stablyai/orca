@@ -11325,6 +11325,7 @@
           "accessLinkLabel": "Access link",
           "accessLinkHelp": "Paste this into Add server on the other Orca.",
           "staleAddressCreate": "The connection address changed. Create a new link for {{address}}.",
+          "staleAccessCreate": "What the link can reach changed. Create a new link with this access.",
           "linkExpired": "Link expired",
           "unusedLinkExpires": "Unused link expires at {{time}}"
         },
@@ -16214,6 +16215,7 @@
         "RuntimeProjectAccessDialog": {
           "saved": "Access updated.",
           "gone": "This link was already revoked.",
+          "limitedByCreator": "The link this one was created from reaches fewer projects. Edit that link first.",
           "failed": "Failed to update access.",
           "title": "Edit access for {{name}}",
           "description": "Saving disconnects anyone using this link. They reconnect with the new access.",
@@ -19660,7 +19662,8 @@
                 "action": "Save as UTF-8"
               }
             },
-            "deniedByPlugin": "The plugin {{plugin}} refused this save: {{reason}}"
+            "deniedByPlugin": "The plugin {{plugin}} refused this save: {{reason}}",
+            "sharedProjectsRefused": "This file can’t be changed on a connection limited to shared projects."
           }
         },
         "RichMarkdownTableControls": {

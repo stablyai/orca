@@ -52,8 +52,6 @@ export const STATUS_METHODS = [
       if (params.probe === true) {
         return { runtimeId: runtime.getRuntimeId(), graphStatus: runtime.getGraphStatus() }
       }
-      // A workspace teammate reads the host as a paired client does, all but the update offer
-      // (updates are the owner's); any other teammate, only what their Orca checks.
       const projects = projectScopeOf(context.callerScope)
       if (projects) {
         const { appVersion } = await getRemoteServerUpdaterSnapshot(runtime.getRuntimeId())
@@ -63,6 +61,8 @@ export const STATUS_METHODS = [
           appVersion
         }
       }
+      // A workspace teammate reads the host as a paired client does, all but the update offer
+      // (updates are the owner's); any other teammate, only what their Orca checks.
       const teammate = workspaceTeammateOf(context)
       const share = teammate ? undefined : botShareScopedView(context)?.['status.get']
       if (share) {

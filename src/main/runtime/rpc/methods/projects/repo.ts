@@ -1,6 +1,7 @@
 import { REPO_CLONE_CANCEL_METHODS } from './repo-clone-cancel-methods'
 import { notShared, defineMethod } from '../../core'
 import { projectScopeOf } from '../../callers/rpc-caller-scope'
+import { reposInCallerReach } from './repo-list-reach'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { isRepoHidden } from '../../../../../shared/project/catalog/hidden-projects'
 import { resolveReplySnapshot } from '../../workspace-client-views/content-snapshot-id'
@@ -50,27 +51,16 @@ export const REPO_METHODS = [
       context.runtime.enrichMissingRepoGitRemoteIdentities?.()
       // Kept before the snapshot id is taken, so a workspace teammate's id is of their own reply.
       const listed = (await teammateWorkspaceLists(context))?.set.repoIds
-      // A project-scoped pairing sees its shared, local projects only; the rest stay unnamed.
-      const shared = projectScopeOf(context.callerScope)?.repoIds
-      const repos = context.runtime
-        .listVisibleRepos()
-        .filter((repo) => !listed || listed.has(repo.id))
-        .filter(
-          (repo) =>
-            !shared || (shared.includes(repo.id) && getRepoExecutionHostId(repo) === 'local')
-        )
-      const kept = new Set(repos.map((repo) => repo.id))
+      const { repos, iconIds } = reposInCallerReach(
+        context.runtime.listVisibleRepos(),
+        context.runtime.repoIconDataUrls.idsByRepo(),
+        listed,
+        projectScopeOf(context.callerScope)?.repoIds
+      )
       const reply = {
         repos: repos.map((repo) => projectRepoVisibilityForClient(repo, context)),
         // Image icons' ids for sidebarInputs.repoIcons: a phone draws no https image itself.
-        repoIconIds:
-          listed || shared
-            ? Object.fromEntries(
-                Object.entries(context.runtime.repoIconDataUrls.idsByRepo()).filter(([repoId]) =>
-                  kept.has(repoId)
-                )
-              )
-            : context.runtime.repoIconDataUrls.idsByRepo()
+        repoIconIds: iconIds
       }
       return resolveReplySnapshot(reply, params.afterSnapshotId)
     }

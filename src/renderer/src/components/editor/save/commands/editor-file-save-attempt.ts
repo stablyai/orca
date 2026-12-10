@@ -2,6 +2,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { basename } from '@/lib/path'
 import type { ConfirmationDialogContextValue } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { isProjectScopeRefusal } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { requestEditorFileSave, type EditorSaveFileTarget } from '../../autosave/editor-autosave'
 import {
   EDITOR_NOT_UTF8_SAVE_MESSAGE,
@@ -68,10 +69,15 @@ export async function attemptEditorFileSave(
                   'auto.components.editor.editor.save.bytesUpdateRequired',
                   FILE_BYTES_SAVE_UPDATE_REQUIRED_MESSAGE
                 )
-              : translate(
-                  'auto.components.editor.editor.save.failure.notice.8c59ce5075',
-                  'Failed to save the file. Please try again.'
-                )
+              : isProjectScopeRefusal(error)
+                ? translate(
+                    'auto.components.editor.editor.save.sharedProjectsRefused',
+                    'This file can’t be changed on a connection limited to shared projects.'
+                  )
+                : translate(
+                    'auto.components.editor.editor.save.failure.notice.8c59ce5075',
+                    'Failed to save the file. Please try again.'
+                  )
     )
     return false
   }

@@ -18,11 +18,13 @@ import {
   sharedClientEvents
 } from './project-scoped-streams'
 import {
+  checkoutExclusions,
   confineProjectLiteralPath,
   confineProjectReadPath,
-  confinedWrite,
-  type ConfinedPath
+  confineProjectWritePath,
+  confinedWrite
 } from './project-scoped-paths'
+import { confinePaths, pinnedParams, refusedRowsRestored } from './project-scoped-path-params'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { isFloatingWorkspaceSelector } from '../../../../shared/workspace/identity/floating-workspace-worktree'
@@ -98,64 +100,6 @@ async function sharedCheckout(
     again.executionHostId === 'local'
     ? { selector: pinned, root: worktree.path, repoId: worktree.repoId }
     : null
-}
-
-type ConfinedPaths = { single: Map<string, ConfinedPath>; lists: Map<string, ConfinedPath[]> }
-
-async function confinePaths(
-  root: string,
-  params: Row,
-  rule: { paths?: readonly string[]; pathLists?: readonly string[] },
-  confine: (root: string, path: string) => Promise<ConfinedPath | null>
-): Promise<ConfinedPaths | null> {
-  const single = new Map<string, ConfinedPath>()
-  for (const field of rule.paths ?? []) {
-    const value = params[field]
-    if (value === undefined) {
-      continue
-    }
-    const confined = typeof value === 'string' ? await confine(root, value) : null
-    if (!confined) {
-      return null
-    }
-    single.set(field, confined)
-  }
-  const lists = new Map<string, ConfinedPath[]>()
-  for (const field of rule.pathLists ?? []) {
-    const value = params[field]
-    if (value === undefined) {
-      continue
-    }
-    if (!Array.isArray(value)) {
-      return null
-    }
-    const confined: ConfinedPath[] = []
-    for (const path of value) {
-      const one = typeof path === 'string' ? await confine(root, path) : null
-      if (!one) {
-        return null
-      }
-      confined.push(one)
-    }
-    lists.set(field, confined)
-  }
-  return { single, lists }
-}
-
-function pinnedParams(
-  params: Row,
-  checkout: SharedCheckout,
-  paths: ConfinedPaths | null,
-  extra: Row = {}
-): Row {
-  const pinned: Row = { ...params, ...extra, worktree: checkout.selector }
-  for (const [field, confined] of paths?.single ?? []) {
-    pinned[field] = confined.relativePath
-  }
-  for (const [field, confined] of paths?.lists ?? []) {
-    pinned[field] = confined.map((path) => path.relativePath)
-  }
-  return pinned
 }
 
 /** A read answers only if every path still resolves to what admission confined after it ran. */
@@ -265,13 +209,21 @@ async function admitByRule<A extends Admitted>(
         checkout.root,
         params,
         rule,
-        reads ? confineProjectReadPath : confineProjectLiteralPath
+        reads
+          ? confineProjectReadPath
+          : rule.kind === 'write'
+            ? confineProjectWritePath
+            : confineProjectLiteralPath
       )
-      if (!paths) {
+      const extra = checkoutExclusions(
+        checkout.root,
+        params,
+        'exclusionLists' in rule ? rule.exclusionLists : undefined
+      )
+      if (!paths || !extra) {
         return null
       }
       // Symlinks stay off whatever was asked or the host's setting; folder workspaces never match.
-      const extra: Row = {}
       if ('followSymlinks' in params || rule.kind === 'read') {
         extra.followSymlinks = false
       }
@@ -286,7 +238,10 @@ async function admitByRule<A extends Admitted>(
           params: pinned
         }
       }
-      const runs = reads ? rereadAfter(method, checkout, rule, params) : method
+      const reread = reads ? rereadAfter(method, checkout, rule, params) : method
+      const rowPaths =
+        'rowPerPath' in rule && rule.rowPerPath ? paths.lists.get(rule.rowPerPath) : null
+      const runs = rowPaths ? refusedRowsRestored(reread, rowPaths) : reread
       const confined = rule.kind === 'write' ? confinedWrite(runs, paths) : runs
       return confined ? { ...admitted, method: confined, params: pinned } : null
     }

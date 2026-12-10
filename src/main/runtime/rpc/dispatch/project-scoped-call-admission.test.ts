@@ -175,15 +175,39 @@ describe('two pairings, each given one project', () => {
     ]) {
       expect(await read(path), path).toMatchObject(FORBIDDEN)
     }
-    for (const path of ['escape/planted.txt', 'link.txt', '.git/hooks/pre-commit', '../x.txt']) {
+    for (const path of [
+      'escape/planted.txt',
+      'link.txt',
+      '.git/hooks/pre-commit',
+      '../x.txt',
+      // Files the host runs on its own: its hook scripts and runners.
+      'orca.yaml',
+      'ORCA.YAML',
+      '.orca/issue-command',
+      // A backslash is a separator only on Windows; elsewhere it is never rewritten into one.
+      ...(process.platform === 'win32' ? [] : ['src\\slash.txt'])
+    ]) {
       expect(await write(path), path).toMatchObject(FORBIDDEN)
     }
+    expect(existsSync(join(sandbox, 'alpha', 'orca.yaml'))).toBe(false)
+    expect(existsSync(join(sandbox, 'alpha', 'src', 'slash.txt'))).toBe(
+      process.platform === 'win32'
+    )
     expect(existsSync(join(sandbox, 'beta', 'planted.txt'))).toBe(false)
     expect(readFileSync(join(sandbox, 'beta', 'b.txt'), 'utf8')).toBe('beta secret')
     expect(existsSync(join(sandbox, 'alpha', '.git', 'hooks'))).toBe(false)
 
     expect(await write('src/notes.txt')).toMatchObject({ ok: true })
     expect(readFileSync(join(sandbox, 'alpha', 'src', 'notes.txt'), 'utf8')).toBe('x')
+  })
+
+  it('keeps a listing’s exclusions inside the checkout and drops the rest', async () => {
+    await writeFile(join(sandbox, 'alpha', 'top.txt'), 'top')
+    const listed = await call(alice, 'files.listAll', {
+      worktree: alpha.worktree,
+      excludePaths: [join(sandbox, 'alpha', 'src'), join(sandbox, 'beta'), '../beta']
+    })
+    expect(listed).toEqual({ ok: true, result: ['top.txt'] })
   })
 
   it('never shares a project added after the grant', async () => {
@@ -206,9 +230,10 @@ describe('two pairings, each given one project', () => {
     await vi.waitFor(() => expect(events.frames).toHaveLength(2))
     expect(events.frames[1]).toEqual({ type: 'worktreesChanged', repoId: alpha.id })
 
-    expect(registry.setProjectAccess(alice.deviceId, sharedWith([]).projectAccess)).toEqual([
-      alice.deviceId
-    ])
+    expect(registry.setProjectAccess(alice.deviceId, sharedWith([]).projectAccess)).toEqual({
+      kind: 'changed',
+      deviceIds: [alice.deviceId]
+    })
     host.emitClientEvent({ type: 'worktreesChanged', repoId: alpha.id })
     await events.done
     expect(events.frames.at(-1)).toEqual({ type: 'end' })
@@ -330,12 +355,20 @@ describe('what a limited pairing never reaches through another path', () => {
       call(alice, method, { worktree: alpha.worktree, ...params })
     for (const name of ['link.txt', 'gone']) {
       expect(await ask('files.stat', { relativePath: name }), name).toMatchObject(FORBIDDEN)
-      expect(await ask('files.pathsExist', { relativePaths: [name] }), name).toMatchObject(
-        FORBIDDEN
-      )
     }
-    expect(await ask('files.pathsExist', { relativePaths: ['nothing-here'] })).toMatchObject({
-      ok: true
+    // A batch answers its other paths; both links get the same refusal row in place.
+    expect(
+      await ask('files.pathsExist', {
+        relativePaths: ['link.txt', 'src/a.txt', 'gone', 'nothing-here']
+      })
+    ).toEqual({
+      ok: true,
+      result: [
+        { error: 'not_shared' },
+        { exists: true },
+        { error: 'not_shared' },
+        { exists: false }
+      ]
     })
     const listed = z
       .object({ result: z.array(z.looseObject({ name: z.string(), isSymlink: z.boolean() })) })

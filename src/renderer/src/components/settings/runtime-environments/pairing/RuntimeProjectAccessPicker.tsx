@@ -52,10 +52,15 @@ export function RuntimeProjectAccessPicker({
   const lastChecked = useRef<string[]>(value.kind === 'projects' ? value.repoIds : [])
   const checked = new Set(value.kind === 'projects' ? value.repoIds : [])
   const shareableCount = projects.filter((project) => !project.onSsh).length
+  const listed = new Set(projects.map((project) => project.id))
   const setChecked = (repoId: string, on: boolean): void => {
-    const next = projects
-      .filter((project) => (project.id === repoId ? on : checked.has(project.id)))
-      .map((project) => project.id)
+    const next = [
+      // Shared projects this list leaves out (hidden from the sidebar) stay shared.
+      ...[...checked].filter((id) => !listed.has(id)),
+      ...projects
+        .filter((project) => (project.id === repoId ? on : checked.has(project.id)))
+        .map((project) => project.id)
+    ]
     lastChecked.current = next
     onChange({ kind: 'projects', repoIds: next })
   }
@@ -151,7 +156,10 @@ export function RuntimeProjectAccessPicker({
               ? t(
                   'auto.components.settings.RuntimeProjectAccessPicker.selectedCount',
                   '{{selected}} of {{total}} selected.',
-                  { selected: checked.size, total: shareableCount }
+                  {
+                    selected: projects.filter((project) => checked.has(project.id)).length,
+                    total: shareableCount
+                  }
                 )
               : null}{' '}
             {t(

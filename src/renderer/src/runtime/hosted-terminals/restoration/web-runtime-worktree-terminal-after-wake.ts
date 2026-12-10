@@ -15,6 +15,7 @@ import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-ag
 import { toast } from 'sonner'
 import { shouldSeedDefaultSurface } from '@/lib/workspace/activation/initial-surface/automatic-default-surface'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import { runtimeEnvironmentOffers } from '@/runtime/rpc/compatibility/runtime-project-scope'
 import { SESSION_TABS_EMPTY_WORKTREE_ANSWER_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 
 export function ensureWebRuntimeWorktreeTerminalAfterWake(
@@ -38,6 +39,10 @@ export function ensureWebRuntimeWorktreeTerminalAfterWake(
       ? (opts.runtimeEnvironmentId ?? null)
       : runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
   if (!runtimeEnvironmentId || !isWebRuntimeSessionActive(runtimeEnvironmentId)) {
+    return false
+  }
+  // Why: a connection limited to shared projects has no terminals; seeding one only toasts the refusal.
+  if (!runtimeEnvironmentOffers(runtimeEnvironmentId, 'session.tabs.createTerminal')) {
     return false
   }
 

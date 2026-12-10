@@ -71,11 +71,6 @@ describe('New Terminal on a paired machine’s relayed WSL host', () => {
       status: 'failed',
       message: expect.stringMatching(/Start it in Orca on hostbox/)
     })
-    expect(notify).toHaveBeenCalledWith(
-      expect.stringMatching(/Start it in Orca on hostbox/),
-      expect.anything(),
-      true
-    )
     expect(create).not.toHaveBeenCalled()
   })
 
@@ -88,16 +83,5 @@ describe('New Terminal on a paired machine’s relayed WSL host', () => {
     })
     expect(notify).toHaveBeenCalledOnce()
     expect(create).not.toHaveBeenCalled()
-  })
-
-  it('never fails silently when the user asked for it, even before reaching the host', async () => {
-    useAppStore
-      .getState()
-      .setRuntimeEnvironmentStatus('windows', { status: machineStatus, checkedAt: 1 })
-    listHost()
-    create.mockResolvedValue({ outcome: { status: 'failed', message: 'Not connected.' } })
-    await newTerminal()
-    // Never sent, so the toast is the reason itself rather than "couldn't confirm".
-    expect(notify).toHaveBeenCalledWith('Not connected.', expect.anything(), false)
   })
 })

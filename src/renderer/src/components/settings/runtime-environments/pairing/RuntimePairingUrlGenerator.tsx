@@ -1,14 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store'
 import type { RuntimeAccessGrant } from '../../../../../../shared/remote-runtime/host-catalog/runtime-access-grants'
 import { Label } from '../../../ui/label'
 import { RuntimeAccessGrantList } from './RuntimeAccessGrantList'
-import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { RuntimePairingGeneratorForm } from './RuntimePairingGeneratorForm'
-import type { RuntimeProjectAccess } from '../../../../../../shared/remote-runtime/pairing/runtime-project-access'
+import {
+  sameProjectAccess,
+  type RuntimeProjectAccess
+} from '../../../../../../shared/remote-runtime/pairing/runtime-project-access'
 import {
   isProjectAccessComplete,
   RuntimeProjectAccessPicker,
@@ -28,6 +30,7 @@ import {
 } from './runtime-pairing-link-state'
 import { useRuntimePairingLinkExpiry } from './use-runtime-pairing-link-expiry'
 import { useRuntimePairingUrlCopy } from './use-runtime-pairing-url-copy'
+import { useRuntimePairingNetworkInterfaces } from './use-runtime-pairing-network-interfaces'
 
 type RuntimePairingUrlGeneratorProps = {
   framed?: boolean
@@ -47,9 +50,6 @@ export function RuntimePairingUrlGenerator({
   onAccessGrantRevoked
 }: RuntimePairingUrlGeneratorProps): React.JSX.Element {
   const t = useTranslate()
-  const [networkInterfaces, setNetworkInterfaces] = useState<{ name: string; address: string }[]>(
-    []
-  )
   const [selectedAddress, setSelectedAddress] = useState(runtimePairingLinkCache.selectedAddress)
   const [intent, setIntent] = useState<RuntimePairingIntent>(runtimePairingLinkCache.intent)
   const [generatedAddress, setGeneratedAddress] = useState<string | null>(
@@ -65,60 +65,24 @@ export function RuntimePairingUrlGenerator({
     runtimePairingLinkCache.runtimePairingDeviceId
   )
   const [expiresAt, setExpiresAt] = useState(runtimePairingLinkCache.expiresAt)
-  const [refreshingNetworkInterfaces, setRefreshingNetworkInterfaces] = useState(false)
   const [revokingGrantId, setRevokingGrantId] = useState<string | null>(null)
   const [isGeneratingPairing, setIsGeneratingPairing] = useState(false)
-  const [projectAccess, setProjectAccess] = useState<RuntimeProjectAccess>({ kind: 'all' })
+  const [projectAccess, setProjectAccess] = useState<RuntimeProjectAccess>(
+    runtimePairingLinkCache.projectAccess
+  )
+  const [generatedProjectAccess, setGeneratedProjectAccess] = useState(
+    runtimePairingLinkCache.generatedProjectAccess
+  )
   const repos = useAppStore((state) => state.repos)
   const projects = useMemo(() => shareableProjectsOf(repos), [repos])
-  const networkInterfaceLoadIdRef = useRef(0)
   const mountedRef = useMountedRef()
+  const { networkInterfaces, refreshingNetworkInterfaces, loadNetworkInterfaces } =
+    useRuntimePairingNetworkInterfaces(mountedRef)
   const { copiedTarget, copyGeneratedUrl, setContainerNode } = useRuntimePairingUrlCopy(mountedRef)
   const updateSettings = useAppStore((state) => state.updateSettings)
   const chosenInterface = useAppStore((state) =>
     readRuntimePairingInterface(state.settings?.runtimePairingInterface)
   )
-
-  const loadNetworkInterfaces = useCallback(
-    async (options: { showToastOnError?: boolean } = {}): Promise<void> => {
-      const loadId = networkInterfaceLoadIdRef.current + 1
-      networkInterfaceLoadIdRef.current = loadId
-      if (mountedRef.current) {
-        setRefreshingNetworkInterfaces(true)
-      }
-      try {
-        const result = await window.api.mobile.listNetworkInterfaces()
-        if (mountedRef.current && loadId === networkInterfaceLoadIdRef.current) {
-          setNetworkInterfaces(result.interfaces)
-        }
-      } catch {
-        if (
-          mountedRef.current &&
-          loadId === networkInterfaceLoadIdRef.current &&
-          options.showToastOnError
-        ) {
-          toast.error(
-            translate(
-              'auto.components.settings.RuntimePairingUrlGenerator.95b8be4cea',
-              'Failed to refresh network interfaces.'
-            )
-          )
-        }
-      } finally {
-        if (mountedRef.current && loadId === networkInterfaceLoadIdRef.current) {
-          setRefreshingNetworkInterfaces(false)
-        }
-      }
-    },
-    [mountedRef]
-  )
-
-  useEffect(() => {
-    void loadNetworkInterfaces()
-    return () => {
-      networkInterfaceLoadIdRef.current += 1
-    }
-  }, [loadNetworkInterfaces])
 
   useEffect(() => {
     if (intent !== 'another' || networkInterfaces.length === 0) {
@@ -150,12 +114,15 @@ export function RuntimePairingUrlGenerator({
       setWebClientUrl(null)
       setRuntimePairingDeviceId(null)
       setGeneratedAddress(null)
+      setGeneratedProjectAccess(null)
       setExpiresAt(null)
     }
   }
 
   const generateRuntimePairingUrl = async (): Promise<void> => {
     const address = selectedAddress.trim()
+    // Read once: the picker may change while the link is being made.
+    const access = projectAccess
     runtimePairingLinkCache.selectedAddress = address
     setSelectedAddress(address)
     if (intent === 'custom') {
@@ -168,7 +135,7 @@ export function RuntimePairingUrlGenerator({
         rotate: true,
         // Send declared reach with the address; loopback alone cannot distinguish local-only intent from a tunnel frontend.
         reach: runtimePairingReachForIntent(intent),
-        projectAccess
+        projectAccess: access
       })
       if (!result.available) {
         clearGeneratedUrls()
@@ -186,6 +153,7 @@ export function RuntimePairingUrlGenerator({
       }
       cacheGeneratedRuntimePairingLink({
         address,
+        projectAccess: access,
         pairingUrl: result.pairingUrl,
         webClientUrl: result.webClientUrl,
         deviceId: result.deviceId,
@@ -196,6 +164,7 @@ export function RuntimePairingUrlGenerator({
         setWebClientUrl(result.webClientUrl)
         setRuntimePairingDeviceId(result.deviceId)
         setGeneratedAddress(address)
+        setGeneratedProjectAccess(access)
         setExpiresAt(result.expiresAt ?? null)
       }
       await loadRuntimeAccessGrants()
@@ -286,6 +255,24 @@ export function RuntimePairingUrlGenerator({
     onExpired: () => void loadRuntimeAccessGrants()
   })
 
+  // The link's access as the host has it now (it can be edited below), else as it was made.
+  const linkProjectAccess =
+    runtimeAccessGrants?.find((grant) => grant.deviceId === runtimePairingDeviceId)
+      ?.projectAccess ?? generatedProjectAccess
+  const linkAccessIsCurrent =
+    linkProjectAccess !== null && sameProjectAccess(linkProjectAccess, projectAccess)
+  // A live link the form hides only because the picker now says something else.
+  const staleAccessLink =
+    linkProjectAccess !== null &&
+    !linkAccessIsCurrent &&
+    generatedAddress === selectedAddress &&
+    grantStatus !== 'removed' &&
+    linkExpiry?.kind !== 'expired'
+  const updateProjectAccess = (access: RuntimeProjectAccess): void => {
+    runtimePairingLinkCache.projectAccess = access
+    setProjectAccess(access)
+  }
+
   const containerClassName = framed
     ? 'space-y-3 rounded-lg border border-border/50 bg-muted/25 p-3'
     : 'space-y-4'
@@ -374,15 +361,26 @@ export function RuntimePairingUrlGenerator({
           runtimePairingUrl={runtimePairingUrl}
           copiedTarget={copiedTarget}
           generatedAddress={generatedAddress}
+          generatedAccessIsCurrent={linkAccessIsCurrent}
           grantRemoved={grantStatus === 'removed'}
           linkExpiry={linkExpiry}
           projectAccessPicker={
-            <RuntimeProjectAccessPicker
-              idPrefix="runtime-pairing-projects"
-              projects={projects}
-              value={projectAccess}
-              onChange={setProjectAccess}
-            />
+            <>
+              <RuntimeProjectAccessPicker
+                idPrefix="runtime-pairing-projects"
+                projects={projects}
+                value={projectAccess}
+                onChange={updateProjectAccess}
+              />
+              {staleAccessLink ? (
+                <div className="rounded-md border border-border bg-muted/30 px-3 py-2 text-xs">
+                  {t(
+                    'auto.components.settings.RuntimePairingUrlGenerator.staleAccessCreate',
+                    'What the link can reach changed. Create a new link with this access.'
+                  )}
+                </div>
+              ) : null}
+            </>
           }
           projectAccessComplete={isProjectAccessComplete(projectAccess)}
           onIntentChange={updateIntent}

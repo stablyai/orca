@@ -7,11 +7,14 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { describeNetworkAddress } from './network-address-label'
 import { AddressPicker, type AddressOption } from '../../../network/AddressPicker'
 import { parseServerShareAddress } from '../../../../../../shared/network/server-share-address'
-import { GeneratedUrlRow, UnavailableUrlRow } from './RuntimePairingGeneratedUrlRows'
+import {
+  GeneratedLinkExpiryNote,
+  GeneratedUrlRow,
+  UnavailableUrlRow
+} from './RuntimePairingGeneratedUrlRows'
 import type { RuntimePairingIntent, RuntimePairingInterface } from './runtime-pairing-link-state'
 import type { RuntimePairingLinkExpiry } from './use-runtime-pairing-link-expiry'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
+import { useTranslate } from '@/i18n/use-translate'
 
 type RuntimePairingGeneratorFormProps = {
   intent: RuntimePairingIntent
@@ -25,6 +28,8 @@ type RuntimePairingGeneratorFormProps = {
   runtimePairingUrl: string | null
   copiedTarget: 'web' | 'pairing' | null
   generatedAddress: string | null
+  /** The shown link reaches what the access picker now says; false hides it. */
+  generatedAccessIsCurrent: boolean
   grantRemoved: boolean
   linkExpiry: RuntimePairingLinkExpiry
   projectAccessPicker: React.ReactNode
@@ -48,6 +53,7 @@ export function RuntimePairingGeneratorForm({
   runtimePairingUrl,
   copiedTarget,
   generatedAddress,
+  generatedAccessIsCurrent,
   grantRemoved,
   linkExpiry,
   projectAccessPicker,
@@ -59,7 +65,6 @@ export function RuntimePairingGeneratorForm({
   onCopy
 }: RuntimePairingGeneratorFormProps): React.JSX.Element {
   const t = useTranslate()
-  const intlLocale = useIntlLocale()
   const listedInterfaces = disconnectedInterface
     ? [...networkInterfaces, disconnectedInterface]
     : networkInterfaces
@@ -99,10 +104,12 @@ export function RuntimePairingGeneratorForm({
       )
     }
   ]
-  const generatedIsCurrent = generatedAddress === selectedAddress
+  const addressIsCurrent = generatedAddress === selectedAddress
+  // A link is only shown beside the address and access it was made with.
+  const generatedIsCurrent = addressIsCurrent && generatedAccessIsCurrent
   // Why: while the chosen interface is disconnected, its alert already says what to do.
   const staleGeneratedLink =
-    generatedAddress !== null && !generatedIsCurrent && !grantRemoved && !disconnectedInterface
+    generatedAddress !== null && !addressIsCurrent && !grantRemoved && !disconnectedInterface
   const showLink = generatedIsCurrent && !grantRemoved && linkExpiry?.kind !== 'expired'
   const customAddressResult =
     intent === 'custom' ? parseServerShareAddress(selectedAddress) : { ok: true as const }
@@ -389,19 +396,7 @@ export function RuntimePairingGeneratorForm({
       runtimePairingUrl &&
       linkExpiry &&
       (!grantRemoved || linkExpiry.kind === 'expired') ? (
-        <p className="text-xs text-muted-foreground">
-          {linkExpiry.kind === 'expired'
-            ? t('auto.components.settings.RuntimePairingUrlGenerator.linkExpired', 'Link expired')
-            : t(
-                'auto.components.settings.RuntimePairingUrlGenerator.unusedLinkExpires',
-                'Unused link expires at {{time}}',
-                {
-                  time: uiDateTimeFormat({ hour: 'numeric', minute: '2-digit' }, intlLocale).format(
-                    linkExpiry.at
-                  )
-                }
-              )}
-        </p>
+        <GeneratedLinkExpiryNote linkExpiry={linkExpiry} />
       ) : null}
     </>
   )

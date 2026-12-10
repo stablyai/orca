@@ -46,15 +46,19 @@ export function routePeerViewRequest(
 }
 
 /** An owner's own paired device whose connection names a teammate's workspace: each call runs as
- *  his window's view of it does, on a device of its own beside his device. */
+ *  his window's view of it does, on a device of its own beside his device. A view runs with the
+ *  teammate's scope, so a pairing held to some projects (`projectScoped`) never gets one. */
 export function routeOwnerDeviceViewRequest(
   request: RpcRequest,
-  viewer: { deviceId: string; view: TeammateViewAuth | undefined },
+  viewer: { deviceId: string; view: TeammateViewAuth | undefined; projectScoped: boolean },
   bots: readonly Pick<Bot, 'id' | 'folderWorkspaceId' | 'shares'>[]
 ): PeerViewRoute {
-  return viewer.view
-    ? routeViewRequest(request, ownerDeviceViewCaller(viewer.deviceId, viewer.view, bots))
-    : { kind: 'own' }
+  if (!viewer.view) {
+    return { kind: 'own' }
+  }
+  return viewer.projectScoped
+    ? { kind: 'refused' }
+    : routeViewRequest(request, ownerDeviceViewCaller(viewer.deviceId, viewer.view, bots))
 }
 
 function routeViewRequest(

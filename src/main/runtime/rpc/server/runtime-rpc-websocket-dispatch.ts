@@ -203,9 +203,12 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
     }
     const principal = devicePrincipalOf(device, token ?? authenticatedSocket?.device.deviceToken)
     // The owner's own device naming a teammate's workspace acts there as his window's view does.
+    const view = authenticatedSocket?.device.teammateView
+    // Re-read per view request: a pairing narrowed to projects since it signed in loses its view.
+    const projectScoped = !!view && this.deviceRegistry?.isProjectScoped(device) !== false
     const route = routeOwnerDeviceViewRequest(
       request,
-      { deviceId: device.deviceId, view: authenticatedSocket?.device.teammateView },
+      { deviceId: device.deviceId, view, projectScoped },
       this.runtime.bots.list()
     )
     if (route.kind === 'refused') {

@@ -105,16 +105,21 @@ export function botShareCallerScopeOf(
   }
 }
 
+/** `projectAccess`: where the device's effective access is read, so auth can refuse what a
+ *  project-scoped pairing may not name (a teammate's workspace). */
 export function toAuthenticatedDevice(
   device: DeviceEntry,
+  projectAccess: Pick<ProjectAccessSource, 'effectiveProjectAccessOf'>,
   presentedToken?: string
 ): E2EEAuthenticatedDevice {
   const deviceToken = presentedToken ?? device.token
+  const access = projectAccess.effectiveProjectAccessOf(device)
   return {
     ...devicePrincipalOf(device, deviceToken),
     pairingReach: device.pairingReach,
     ...(deviceToken !== undefined ? { deviceToken } : {}),
-    ...(device.parentDeviceId !== undefined ? { parentDeviceId: device.parentDeviceId } : {})
+    ...(device.parentDeviceId !== undefined ? { parentDeviceId: device.parentDeviceId } : {}),
+    ...(access !== undefined ? { projectAccess: access } : {})
   }
 }
 export function fingerprintAuthenticatedPairingCredential(token: string): string {

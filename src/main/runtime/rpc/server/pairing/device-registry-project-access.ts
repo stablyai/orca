@@ -1,7 +1,16 @@
-import type { RuntimeProjectAccess } from '../../../../../shared/remote-runtime/pairing/runtime-project-access'
+import {
+  restrictedRepoIds,
+  type RuntimeProjectAccess
+} from '../../../../../shared/remote-runtime/pairing/runtime-project-access'
 import type { DeviceEntry } from './device-entry'
-import { effectiveProjectAccess, projectAccessFamily } from './device-project-access'
+import { effectiveProjectAccess, planProjectAccessChange } from './device-project-access'
 import { DeviceRegistrySightings } from './device-registry-sightings'
+
+export type ProjectAccessUpdate =
+  | { kind: 'unknown' | 'limited-by-creator' }
+  | { kind: 'changed'; deviceIds: string[] }
+
+export type ProjectAccessOutcome = ProjectAccessUpdate['kind']
 
 /** Which of the host's projects each paired connection reaches (runtime-project-access.ts). */
 export class DeviceRegistryProjectAccess extends DeviceRegistrySightings {
@@ -10,20 +19,23 @@ export class DeviceRegistryProjectAccess extends DeviceRegistrySightings {
     return effectiveProjectAccess(device, this.devices)
   }
 
-  /** Sets `deviceId`'s projects and those of every row that came from it (its forks, relayed phones and
-   *  offers it minted), durably before returning. Returns the ids it changed, or null when unknown. */
-  setProjectAccess(deviceId: string, access: RuntimeProjectAccess): string[] | null {
+  /** Held to some projects now, rather than full access. */
+  isProjectScoped(device: DeviceEntry): boolean {
+    return restrictedRepoIds(this.effectiveProjectAccessOf(device)) !== null
+  }
+
+  /** Sets the projects of the link `deviceId` belongs to (planProjectAccessChange), durably before
+   *  returning, and names every row whose effective access changed. */
+  setProjectAccess(deviceId: string, access: RuntimeProjectAccess): ProjectAccessUpdate {
     this.adoptExternalEdits({ fresh: true })
-    if (!this.getDevice(deviceId)) {
-      return null
+    const plan = planProjectAccessChange(this.devices, deviceId, access)
+    if (plan.kind !== 'changed') {
+      return plan
     }
-    const family = projectAccessFamily(this.devices, deviceId)
-    this.devices = this.save(
-      this.devices.map((device) =>
-        family.has(device.deviceId) ? { ...device, projectAccess: access } : device
-      ),
-      { durable: true }
-    )
-    return [...family].filter((id) => this.getDevice(id) !== null)
+    this.devices = this.save(plan.devices, { durable: true })
+    return {
+      kind: 'changed',
+      deviceIds: plan.changedIds.filter((id) => this.getDevice(id) !== null)
+    }
   }
 }

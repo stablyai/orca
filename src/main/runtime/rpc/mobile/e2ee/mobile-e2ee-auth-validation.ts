@@ -146,6 +146,7 @@ export function authenticateMobileE2EE<
     parentDeviceId?: string
     botShare?: unknown
     teammateView?: TeammateViewAuth
+    projectAccess?: RuntimeProjectAccess
   }
 >(args: {
   plaintext: string
