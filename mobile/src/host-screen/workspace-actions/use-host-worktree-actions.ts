@@ -266,7 +266,7 @@ export function useHostWorktreeActions(args: {
 
   const openWorktreeSession = useCallback(
     // A row not listed yet (a bot's home just made) opens from these fields alone.
-    (item: WorktreeOpenItem, paneKey?: string, childId?: string) => {
+    (item: WorktreeOpenItem, paneKey?: string, transcriptAgentId?: string) => {
       const server = serverWorkspaces.hosts.find((host) => host.hostId === item.hostId)
       if (server?.relay === 'update-needed') {
         setServerNotice(serverUpdateNeededNotice(server.label))
@@ -279,7 +279,7 @@ export function useHostWorktreeActions(args: {
       // Use an empty missing hostId: the shell refuses /h//session, whereas the string undefined would name an accepted host.
       const executionHost = routeHost ? `&executionHost=${encodeURIComponent(routeHost)}` : ''
       const pane = paneKey
-        ? `&paneKey=${encodeURIComponent(paneKey)}${subagentPaneQuery(childId)}`
+        ? `&paneKey=${encodeURIComponent(paneKey)}${subagentPaneQuery(transcriptAgentId)}`
         : ''
       const target = `/h/${encodeURIComponent(hostId ?? '')}/session/${encodeURIComponent(item.worktreeId)}?name=${encodeURIComponent(item.displayName || item.repo)}${executionHost}${pane}&${BRIDGE_OPEN_INTENT_ROUTE_PARAM}=1`
       navigateFromHostList(target, Boolean(paneKey), () => {

@@ -1,7 +1,7 @@
 import { agentNoUpdateLabel } from '../../../../../src/shared/agent-status/presentation/agent-row-decay-state'
 import { MobileForkMarkedName } from '../../../session/fork/MobileForkMarkedName'
 import { mobileForkAccessibleName } from '../../../session/fork/mobile-fork-marked-name'
-import { memo, type ReactNode } from 'react'
+import { memo, useMemo, type ReactNode } from 'react'
 import { Bell } from 'lucide-react-native'
 import { listedAgentVerdict } from '../../../agents/agent-list-rows'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -22,6 +22,7 @@ import { AgentStateDot } from '../../../agents/presentation/AgentStateDot'
 import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
 import type { AgentChildRowModel } from '../../../../../src/shared/agent-status/presentation/agent-child-row-model'
 import { mobileAgentChildRowText } from '../mobile-agent-child-row-text'
+import { resolveWorktreeSubagentTranscriptTarget } from '../worktree-subagent-transcript-target'
 
 export const AGENT_ROW_INDENT_PER_DEPTH = 14
 
@@ -34,7 +35,7 @@ type Props = {
   childRow?: AgentChildRowModel
   isReadOnly?: boolean
   /** A child row opens its own transcript inside the parent session, not a new pane. */
-  onChildPress?: (childId: string) => void
+  onChildPress?: (transcriptAgentId: string) => void
   onPress?: (paneKey: string) => void
   onLongPress?: () => void
   trailing?: ReactNode
@@ -56,6 +57,11 @@ function WorktreeAgentRowComponent({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  // Null when the transcript cannot be proven; such a child row opens the parent instead.
+  const transcriptAgentId = useMemo(
+    () => (childRow ? resolveWorktreeSubagentTranscriptTarget(childRow, agent) : null),
+    [agent, childRow]
+  )
   const dotState = childRow?.displayState ?? agentDotState(agent, now)
   // Visuals render only in transcript; row keeps surrounding prose and treats visual-only reply as empty.
   const reply = agent.lastAssistantMessage
@@ -127,8 +133,8 @@ function WorktreeAgentRowComponent({
       accessibilityRole="button"
       onPress={(event) => {
         event.stopPropagation()
-        if (childRow && onChildPress) {
-          onChildPress(childRow.id)
+        if (childRow && onChildPress && transcriptAgentId) {
+          onChildPress(transcriptAgentId)
         } else {
           onPress?.(agent.paneKey)
         }
