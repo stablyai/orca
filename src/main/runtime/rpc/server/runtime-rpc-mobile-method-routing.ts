@@ -241,6 +241,9 @@ export const EXECUTION_HOST_METHODS = [
   // per-agent server lists get method_not_found and hide; each server's switch is in Settings › Bots.
   'pairedServerAsks.list',
   'pairedServerAsks.decide',
+  // A secret request waits on the host whose agent asked; the phone answers it there.
+  'secretRequests.subscribe',
+  'secretRequests.respond',
   // The worker's own host keeps it open and owns its countdown; older phones still report typing and viewing.
   'orchestration.workerTerminalUserInput',
   'orchestration.workerChatTouch',

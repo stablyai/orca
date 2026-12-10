@@ -9252,5 +9252,15 @@
       "copied": "Copied URL",
       "copyUrl": "Copy image URL"
     }
+  },
+  "secretRequests": {
+    "once": "Used for this request only, then forgotten.",
+    "keptForBot": "Kept sealed on the host as a secret of {{keptIn}}'s project, granted to {{keptIn}}. The project's terminals and agents get it too.",
+    "keptForProject": "Kept sealed on the host as a secret of {{keptIn}}, given to the project's terminals and agents.",
+    "subtitle": "An agent asks for a secret",
+    "decline": "Decline",
+    "provide": "Provide",
+    "valueLabel": "Value for {{name}}",
+    "privacy": "The agent sees only that it was provided or declined, never the value."
   }
 }

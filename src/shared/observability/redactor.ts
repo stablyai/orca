@@ -1,4 +1,5 @@
 import { redactCredentialAssignments } from './credential-assignment-redaction'
+import { redactKnownSecrets } from './known-secret-redaction'
 import { isServerPathKey, redactServerPaths } from './server-path-redaction'
 
 // Apply idempotent redaction at sink write, bundle collection and server ingest.
@@ -93,7 +94,8 @@ export function redactString(input: string, mode: RedactorMode = 'client'): stri
   if (typeof input !== 'string' || input.length === 0) {
     return input
   }
-  let out = input
+  // Known values first: a provider pattern could otherwise split one and leave part of it.
+  let out = redactKnownSecrets(input)
 
   // Assignment rewrites can otherwise erase the markers identifying whole credentials.
   // Redaction tags are stable identifiers used by external NDJSON tools.

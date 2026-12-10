@@ -23,6 +23,11 @@ const UpdateCard = lazy(() =>
     default: module.UpdateCard
   }))
 )
+const SecretRequestCards = lazy(() =>
+  import('../../components/secret-requests/SecretRequestCards').then((module) => ({
+    default: module.SecretRequestCards
+  }))
+)
 const UnexpectedSignoutCard = lazy(() =>
   import('../../components/unexpected-signout/UnexpectedSignoutCard').then((module) => ({
     default: module.UnexpectedSignoutCard
@@ -46,6 +51,11 @@ export function AppNotificationCards({
 }): JSX.Element {
   return (
     <NotificationCardStack>
+      <Suspense fallback={null}>
+        <OverlayBoundary boundaryId="overlay.secret-requests" resetKey={activeView}>
+          <SecretRequestCards />
+        </OverlayBoundary>
+      </Suspense>
       {chatUiHereCornerCardOpen ? (
         <Suspense fallback={null}>
           <OverlayBoundary boundaryId="overlay.chat-ui-here-corner-card" resetKey={activeView}>

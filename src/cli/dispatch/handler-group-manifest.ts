@@ -227,6 +227,11 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
   ...AGENT_HANDLER_GROUPS,
   ...BOT_HANDLER_GROUPS,
   {
+    name: 'secret',
+    keys: ['secret request'],
+    load: async () => (await import('../secrets/secret-request.js')).SECRET_HANDLERS
+  },
+  {
     name: 'profile-state',
     keys: ['profile state exports', 'profile state rollback'],
     load: async () => (await import('../profiles/profile-state.js')).PROFILE_STATE_HANDLERS

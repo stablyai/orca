@@ -1211,6 +1211,13 @@ import {
   WorktreeTeardownMissingTerminalsParams
 } from './workspaces/worktree-params'
 import { WorktreeAdoptProvisionedRoot } from './workspaces/worktree-provisioned-root-params'
+import {
+  SecretRequestCancelParams,
+  SecretRequestCreateParams,
+  SecretRequestRespondParams,
+  SecretRequestWaitParams,
+  SecretRequestsSubscribeParams
+} from '../secret-requests/secret-request-contract'
 import { RepoIconDataUrlsParams } from '../sidebar-list/catalog/repo-icon-data-urls-contract'
 import { SidebarInputsReadParams } from '../sidebar-list/feed/sidebar-inputs-feed-contract'
 import {
@@ -2345,6 +2352,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'runtime.clientEvents.subscribe': ClientEventsSubscribeParams,
   'runtime.clientEvents.unsubscribe': ClientEventsUnsubscribeParams,
   'runtimeEnvironment.wakeRecipeVm': RecipeVmWakeParams,
+  'secretRequests.cancel': SecretRequestCancelParams,
+  'secretRequests.create': SecretRequestCreateParams,
+  'secretRequests.respond': SecretRequestRespondParams,
+  'secretRequests.subscribe': SecretRequestsSubscribeParams,
+  'secretRequests.wait': SecretRequestWaitParams,
   'session.readTerminalScrollback': SessionReadTerminalScrollbackParams,
   'session.tabs.activate': BotLinkActivateTab,
   'session.tabs.close': CloseTab,

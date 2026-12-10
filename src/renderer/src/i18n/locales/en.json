@@ -33850,5 +33850,18 @@
       "alwaysAllow": "Always allow {{host}}",
       "cancel": "Cancel"
     }
+  },
+  "secretRequests": {
+    "card": {
+      "once": "Used for this request only, then forgotten.",
+      "keptForBot": "Kept sealed on this host as a secret of {{keptIn}}'s project, granted to {{keptIn}}. The project's terminals and agents get it too.",
+      "keptForProject": "Kept sealed on this host as a secret of {{keptIn}}, given to the project's terminals and agents.",
+      "title": "An agent asks for {{name}}",
+      "onHost": "On {{hostName}}",
+      "valueLabel": "Value for {{name}}",
+      "privacy": "The agent sees only that it was provided or declined, never the value.",
+      "decline": "Decline",
+      "provide": "Provide"
+    }
   }
 }

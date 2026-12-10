@@ -20,6 +20,7 @@ import { usePageOwnsHostArea } from '../../src/mobile-web-shell/routing/page-own
 import { isOverlayPageRoute } from '../../src/new-workspace/overlay-page-route'
 import { MobileDictationHostProvider } from '../../src/dictation/mobile-dictation-host'
 import { MobileDictationPillLayer } from '../../src/dictation/MobileDictationPill'
+import { MobileSecretRequestLayer } from '../../src/secret-requests/MobileSecretRequestDrawer'
 
 // Keep at least this much room for the detail pane when resizing the sidebar.
 const MIN_DETAIL_WIDTH = 320
@@ -151,6 +152,7 @@ export default function HostGroupLayout() {
           </View>
         </View>
         <MobileDictationPillLayer />
+        <MobileSecretRequestLayer hostId={hostId} />
       </MobileDictationHostProvider>
     </HostProtocolGate>
   )

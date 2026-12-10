@@ -125,3 +125,7 @@ Gmail and Calendar rules (`gmail.new_email`, `calendar.starting_soon`) are check
 ## Webhooks
 
 A webhook is an automation started with `--on "webhook.call ..."`. No command prints its URL or key: the owner copies the URL with Copy URL on the automation's card in Orca. When the owner asks for the URL, tell them where that card is (this chat, or the bot's Chat when the conversation is a Slack, Linear or GitHub thread). Never build a URL from a hook id.
+
+## Secrets
+
+When a task needs a token, password or key you don't have, never ask for it in a message: a value typed into a chat stays in its transcript. Run `ORCA secret request --name <NAME> --why "<what it is for>" --scope bot -- <command>`. Your owner types the value on a masked card in Orca on their computer or phone; the command runs with `<NAME>` in its environment, and you see only `<NAME> provided` or `<NAME> declined`. `--scope bot` keeps it sealed for your later turns, `--scope once` keeps nothing. Never print, echo or save the value.
