@@ -20,8 +20,6 @@ import {
   type BotItemWriteOutcome
 } from './bot-items-input'
 import { BotItemsReads } from './bot-items-reads'
-import { eventRecordOf } from './bot-items-rows'
-import { botItemAskWhileOf, type BotItemAskWhile } from '../../shared/bots/bot-item-ask-while'
 import type { BotItemRecord } from './bot-items-schema'
 
 type TextField = 'title' | 'description' | 'doneMeans'
@@ -202,54 +200,6 @@ export class BotItemsEdits extends BotItemsReads {
       eventId = move(comment)
     }
     return { uid, eventId }
-  }
-
-  /** What keeps the comment's ask open: this set's `--while`, or, for a Needs you comment that asks
-   *  nothing on an item already waiting on an ask, that ask's own, since the comment becomes the
-   *  item's question while the ask still waits. */
-  private askWhileOfComment(
-    item: BotItemRecord,
-    changes: BotItemSetInput
-  ): { while?: BotItemAskWhile } {
-    if (changes.askWhile) {
-      return { while: changes.askWhile }
-    }
-    if (changes.ask || changes.status !== 'needs_you' || item.status !== 'needs_you') {
-      return {}
-    }
-    const ask = this.waitingAsk(item)
-    const row =
-      ask === null ? undefined : this.db.prepare('SELECT * FROM item_events WHERE id = ?').get(ask)
-    const kept = row === undefined ? null : botItemAskWhileOf(eventRecordOf(row).data.while)
-    return kept ? { while: kept } : {}
-  }
-
-  /** The worker `--while` names, linked unless the item links it already; past the item's link
-   *  bound the whole set is refused. */
-  private linkAskWhile(
-    item: BotItemRecord,
-    changes: BotItemSetInput,
-    actor: BotItemBotActor,
-    mail: boolean,
-    now: number
-  ): number | null {
-    const held = this.links(item.uid)
-    const fresh = uniqueBotItemLinks(changes.askWhileLinks ?? []).filter(
-      (link) => !held.some((entry) => entry.kind === link.kind && entry.ref === link.ref)
-    )
-    if (fresh.length === 0) {
-      return null
-    }
-    const eventId = this.appendEvent(
-      item.uid,
-      'linked',
-      actor,
-      { links: fresh.map(linkWords) },
-      mail,
-      now
-    )
-    this.insertLinks(item.uid, fresh, eventId)
-    return eventId
   }
 
   private writeFields(

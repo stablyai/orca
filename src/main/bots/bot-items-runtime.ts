@@ -146,12 +146,8 @@ export class BotItemsHost {
    *  catches up worker and PR evidence, scheduler or not. */
   startRecovery(): void {
     void this.existingStore()
-      .then(async (store) => {
-        if (store) {
-          await this.sendOwedMail()
-          this.minuteChecks.recovered()
-        }
-      })
+      // Then an ask whose worker ended or time passed while Orca was closed is withdrawn.
+      .then((store) => store && this.sendOwedMail().then(() => this.minuteChecks.recovered()))
       .catch(warn)
   }
 

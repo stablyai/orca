@@ -185,10 +185,8 @@ function chatSentence(act: BotAct, chat: string, t: Translate): string {
   }
 }
 
-type NamedBy = BotItemNoteChat | 'other-agent' | 'orca'
-
 /** How a line names another chat: Home Chat, its title, "Another chat", or Orca. */
-function chatName(chat: NamedBy | null, t: Translate): string {
+function chatName(chat: BotItemNoteChat | 'other-agent' | 'orca' | null, t: Translate): string {
   if (chat === 'other-agent' || chat === 'orca') {
     return chat === 'orca' ? 'Orca' : t('bots.items.chat.anotherAgent', 'Another agent')
   }
@@ -208,7 +206,7 @@ function actKey({ added, ...act }: { added: boolean } & BotAct): string {
 function botLines(
   entries: readonly BotItemNoteEntry[],
   t: Translate,
-  by?: NamedBy | null
+  by?: BotItemNoteChat | 'other-agent' | 'orca' | null
 ): BotItemNoteLine[] {
   const sentence = (act: { added: boolean } & BotAct): Around => {
     if (by === undefined) {
