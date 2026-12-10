@@ -28,9 +28,17 @@ export function withAcpStartupDiagnostic(
     return
   }
   let words = acpPromptErrorDetail(dialect, error)
-  if (error.data != null && acpErrorDataWords(error.data) === undefined) {
+  if (
+    error.data != null &&
+    acpErrorDataWords(error.data) === undefined &&
+    dialect.promptErrorDetail?.(error) === undefined
+  ) {
     try {
-      words = dialect.promptErrorDetail?.(error) ?? JSON.stringify(redactValue(error.data)) ?? words
+      // The data adds to the agent's words; an empty payload such as `{}` says nothing.
+      const data = JSON.stringify(redactValue(error.data))
+      if (data && data !== '{}' && data !== '[]') {
+        words = words ? `${words}\n${data}` : data
+      }
     } catch {
       // Diagnostic formatting must never replace the agent's rejection.
     }
