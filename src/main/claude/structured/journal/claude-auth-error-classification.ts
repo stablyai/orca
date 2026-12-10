@@ -30,7 +30,7 @@ const LOCAL_NOT_LOGGED_IN_TEXT = /\bnot logged in\b/i
 const FIRST_PARTY_SIGN_IN_API_ERRORS = new Set(['token_revoked', 'api_key_auth_disabled'])
 const MAX_EMBEDDED_ERROR_JSON_BYTES = 16_384
 
-export const GENERIC_ASSISTANT_AUTH_TEXT = /^failed to authenticate\.?$/i
+export const GENERIC_ASSISTANT_AUTH_TEXT = /^(?:failed to authenticate\.?|authentication_failed)$/i
 
 /** Claude CLI's typed first-party sign-in failures (including HTTP 403 revoked tokens / disabled org keys). */
 export function isFirstPartySignInApiError(message: Record<string, unknown>): boolean {
@@ -46,19 +46,15 @@ export function claudeMessageHttpStatus(
   message: Record<string, unknown>,
   text: string
 ): number | null {
-  if (isHttpStatusCode(message.api_error_status)) {
-    return message.api_error_status
-  }
-  if (isHttpStatusCode(message.apiErrorStatus)) {
-    return message.apiErrorStatus
+  for (const candidate of [message.api_error_status, message.apiErrorStatus]) {
+    if (isHttpStatusCode(candidate)) {
+      return candidate
+    }
   }
   for (const pattern of CLAUDE_API_ERROR_STATUS_PATTERNS) {
     const match = pattern.exec(text)
-    if (match) {
-      const status = Number(match[1])
-      if (isHttpStatusCode(status)) {
-        return status
-      }
+    if (match && isHttpStatusCode(Number(match[1]))) {
+      return Number(match[1])
     }
   }
   return null

@@ -4,7 +4,7 @@ import type { AgentJournalRenderItem } from '../../../../shared/agent-session/jo
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { readAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { createClaudeJournalTranslator } from './claude-structured-journal-translation'
-import { claudeAuthRetryStatus } from './claude-assistant-failures'
+import { ClaudeAssistantFailures, claudeAuthRetryStatus } from './claude-assistant-failures'
 
 const SESSION = 'claude-session-1'
 
@@ -277,7 +277,8 @@ it('spares external-auth 401 retries and classifies gateway/upstream-api_error 4
   const invalidKey =
     '401 {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}'
   const gwKey = claudeChat({ externalAuth: () => true })
-  gwKey.send(authAssistant('a-gw-key', invalidKey, { api_error_status: 401 }))
+  gwKey.send(authAssistant('a-gw-key', 'Failed to authenticate.', { api_error_status: 401 }))
+  gwKey.send(errResult(401, invalidKey))
   expect(failureKinds(gwKey.items)).toEqual(['providerResponseFailed'])
   expect(failureDetails(gwKey.items)[0]).toBe(invalidKey)
 
@@ -299,15 +300,18 @@ it('spares external-auth 401 retries and classifies gateway/upstream-api_error 4
   expect(failureDetails(fpAuth.items)[0]).toBe(expired)
 
   for (const apiError of ['token_revoked', 'api_key_auth_disabled']) {
+    const frame = authAssistant(`a-403-${apiError}`, 'Failed to authenticate. API Error: 403', {
+      api_error: apiError,
+      api_error_status: 403
+    })
+    const res403 = errResult(403, 'Failed to authenticate. API Error: 403')
     const revoked = claudeChat()
-    revoked.send(
-      authAssistant(`a-403-${apiError}`, 'Failed to authenticate. API Error: 403', {
-        api_error: apiError,
-        api_error_status: 403
-      })
-    )
-    revoked.send(errResult(403, 'Failed to authenticate. API Error: 403'))
+    revoked.send(frame)
+    revoked.send(res403)
     expect(failureKinds(revoked.items)).toEqual(['notSignedIn'])
+    const failures = new ClaudeAssistantFailures()
+    const notice = failures.notice(frame)
+    expect(failures.commandNotice(notice, res403)).toBe(notice)
   }
 })
 

@@ -18,7 +18,6 @@ export type ClaudeExternalAuthFlag =
   | 'vertexEnv'
   | 'foundryEnv'
 
-/** Non-secret launch or settings external-auth flags (`undefined` means unset). */
 export type ClaudeLaunchExternalAuth = Partial<Record<ClaudeExternalAuthFlag, boolean>>
 export type ClaudeExternalAuthSettingsSnapshot = ClaudeLaunchExternalAuth
 
@@ -66,11 +65,8 @@ export function claudeLaunchExternalAuth(
   platform: NodeJS.Platform = process.platform
 ): ClaudeLaunchExternalAuth {
   const result: ClaudeLaunchExternalAuth = {}
-  if (!env) {
-    return result
-  }
   const caseInsensitive = platform === 'win32'
-  for (const [rawKey, value] of Object.entries(env)) {
+  for (const [rawKey, value] of Object.entries(env ?? {})) {
     const rule = EXTERNAL_AUTH_ENV_RULES.get(caseInsensitive ? rawKey.toUpperCase() : rawKey)
     if (rule) {
       result[rule[0]] = rule[1](value)
@@ -79,7 +75,6 @@ export function claudeLaunchExternalAuth(
   return result
 }
 
-/** Extract non-secret settings-env overrides so callers never retain raw settings objects. */
 export function claudeSettingsExternalAuthSnapshot(
   settings: unknown
 ): ClaudeExternalAuthSettingsSnapshot | null {
@@ -89,11 +84,8 @@ export function claudeSettingsExternalAuthSnapshot(
   const settingsEnv =
     isRecord(settings.effective) && isRecord(settings.effective.env) ? settings.effective.env : null
   const snapshot: ClaudeExternalAuthSettingsSnapshot = {}
-  if (!settingsEnv) {
-    return snapshot
-  }
   for (const [envKey, [flag, test]] of EXTERNAL_AUTH_ENV_RULES) {
-    const raw = settingsEnv[envKey]
+    const raw = settingsEnv?.[envKey]
     if (raw !== undefined && raw !== null) {
       snapshot[flag] = test(raw)
     }
@@ -121,11 +113,11 @@ export function claudeUsesExternalAuth(input: {
       ? input.initialization.account
       : null
   const apiProvider = account ? readClaudeFrameString(account, 'apiProvider') : null
-  if (apiProvider !== null) {
-    if (apiProvider !== 'firstParty') {
-      return true
-    }
-  } else if (flag('bedrockEnv') || flag('vertexEnv') || flag('foundryEnv')) {
+  if (
+    apiProvider !== null
+      ? apiProvider !== 'firstParty'
+      : flag('bedrockEnv') || flag('vertexEnv') || flag('foundryEnv')
+  ) {
     return true
   }
   if (flag('customBaseUrl') || flag('customAuthHeader')) {
@@ -133,20 +125,19 @@ export function claudeUsesExternalAuth(input: {
   }
   // Resolved CLI token/API-key sources outrank raw launch env (e.g. a stripped rejected API key).
   const tokenSource = account ? readClaudeFrameString(account, 'tokenSource') : null
-  if (tokenSource !== null) {
-    if (tokenSource === 'ANTHROPIC_AUTH_TOKEN' || tokenSource === 'CLAUDE_CODE_OAUTH_TOKEN') {
-      return true
-    }
-  } else if (flag('authTokenEnv') || flag('oauthTokenEnv')) {
+  if (
+    tokenSource !== null
+      ? tokenSource === 'ANTHROPIC_AUTH_TOKEN' || tokenSource === 'CLAUDE_CODE_OAUTH_TOKEN'
+      : flag('authTokenEnv') || flag('oauthTokenEnv')
+  ) {
     return true
   }
   const apiKeySource =
     (account ? readClaudeFrameString(account, 'apiKeySource') : null) ??
     (input.init ? readClaudeFrameString(input.init.message, 'apiKeySource') : null)
-  if (apiKeySource !== null) {
-    return apiKeySource === 'ANTHROPIC_API_KEY' || apiKeySource === 'apiKeyHelper'
-  }
-  return flag('apiKeyEnv')
+  return apiKeySource !== null
+    ? apiKeySource === 'ANTHROPIC_API_KEY' || apiKeySource === 'apiKeyHelper'
+    : flag('apiKeyEnv')
 }
 
 export function syncClaudeExternalAuth(

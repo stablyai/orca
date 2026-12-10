@@ -105,7 +105,7 @@ export function journalClaudeResult(
     steerAwaitingEcho()
   ) {
     // The steer continues this open turn, so only the cut-off step's streamed output ends here.
-    assistantFailures.clearRootNotSignedIn(turnId)
+    assistantFailures.clearRootAuthFailure(turnId)
     corrections.abandon()
     endClaudeStreams(
       streamedThinking,
