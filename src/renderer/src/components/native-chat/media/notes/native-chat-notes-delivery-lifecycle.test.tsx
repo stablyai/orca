@@ -92,6 +92,7 @@ function chat(
     insertTypedText: () => false,
     acceptsText: () => true,
     appendText: noop,
+    appendQuote: noop,
     handlePasteEvent: noop,
     pasteFromClipboard: noop,
     contains: () => false,

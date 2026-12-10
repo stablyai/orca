@@ -8,6 +8,7 @@ import { useNativeChatTypedInsertion } from './use-native-chat-typed-insertion'
 import { useNativeChatPastedTextFile } from '../../paste/use-native-chat-pasted-text-file'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { glowNativeChatComposer } from '../../native-chat-composer-glow'
+import { formatNativeChatQuote } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import { stripNativeChatAddedText } from '../controls/native-chat-hidden-characters'
 
 type UseNativeChatComposerHandleArgs = Parameters<typeof useNativeChatTypedInsertion>[0] &
@@ -50,6 +51,19 @@ export function useNativeChatComposerHandle(
       }
     },
     [appendPlainText, attachmentScopeKey]
+  )
+
+  const appendQuote = useCallback(
+    (text: string): void => {
+      const input = textareaRef.current
+      const markdown = stripNativeChatAddedText(attachmentScopeKey, formatNativeChatQuote(text))
+      if (input?.appendQuote && !input.disabled && !isComposing()) {
+        input.appendQuote(markdown.trimEnd())
+      } else {
+        appendPlainText(markdown)
+      }
+    },
+    [appendPlainText, attachmentScopeKey, isComposing, textareaRef]
   )
 
   const focus = useCallback(
@@ -106,6 +120,7 @@ export function useNativeChatComposerHandle(
       insertPastedText: insertPastedTextOrFile,
       acceptsText,
       appendText,
+      appendQuote,
       handlePasteEvent,
       pasteFromClipboard,
       attachGeneratedImage,
@@ -120,6 +135,7 @@ export function useNativeChatComposerHandle(
       insertPastedTextOrFile,
       acceptsText,
       appendText,
+      appendQuote,
       handlePasteEvent,
       pasteFromClipboard,
       attachGeneratedImage,

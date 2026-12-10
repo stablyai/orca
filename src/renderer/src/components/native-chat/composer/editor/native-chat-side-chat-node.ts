@@ -1,16 +1,10 @@
-import {
-  InputRule,
-  Node,
-  ReactNodeViewRenderer,
-  type Editor,
-  type JSONContent
-} from '@tiptap/react'
+import { InputRule, Node, ReactNodeViewRenderer, type Editor } from '@tiptap/react'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { NativeChatSideChatPill } from './NativeChatSideChatPill'
+import { SIDE_CHAT_NODE } from './native-chat-prompt-document-text'
 
-export const SIDE_CHAT_NODE = 'nativeChatSideChat'
 // A literal space only, so the token is exactly what was typed and the draft text never changes.
 const LEADING_COMMAND = /^\/(?:btw|side) /i
 // The pill only means "side chat" where the whole draft parses as one: first, in the first line.
@@ -82,30 +76,6 @@ export function syncSideChatPill(editor: Editor, enabled: boolean): void {
   const { state } = editor
   const tr = (enabled ? leadingCommandPill(state) : pillsToText(state, () => false)) ?? state.tr
   editor.view.dispatch(tr.setMeta('preventUpdate', true).setMeta('addToHistory', false))
-}
-
-/** Saved drafts hold the pill as its text, so a build or window without this node keeps the draft. */
-export function withSideChatPillsAsText(node: JSONContent): JSONContent {
-  if (!node.content) {
-    return node
-  }
-  const content: JSONContent[] = []
-  for (const child of node.content) {
-    const next =
-      child.type === SIDE_CHAT_NODE
-        ? { type: 'text', text: String(child.attrs?.token ?? '') }
-        : withSideChatPillsAsText(child)
-    const previous = content.at(-1)
-    if (next.type === 'text' && previous?.type === 'text' && !next.marks && !previous.marks) {
-      content[content.length - 1] = {
-        ...previous,
-        text: `${previous.text ?? ''}${next.text ?? ''}`
-      }
-    } else {
-      content.push(next)
-    }
-  }
-  return { ...node, content }
 }
 
 /** `token` is the typed `/btw ` or `/side `, its space included, so the draft text never changes. */

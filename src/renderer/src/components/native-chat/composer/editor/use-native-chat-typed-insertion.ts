@@ -4,7 +4,7 @@ import {
   type NativeChatComposerInput
 } from './native-chat-composer-input'
 import { useCallback, type Dispatch, type RefObject, type SetStateAction } from 'react'
-import { withQuoteAppended } from '../../drafts/native-chat-selection-quote-draft'
+import { appendNativeChatQuote } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import { dictationSeparators } from '../../../../../../shared/speech/dictation/dictation-transcript-spacing'
 
 /** Insert/focus through the composer input for paste and imperative callers. */
@@ -71,8 +71,7 @@ export function useNativeChatTypedInsertion(args: {
     (text: string): void => {
       const textarea = usableInput()
       if (textarea) {
-        // A quote the user adds lands after what they typed, as typing it would.
-        const next = withQuoteAppended({ text: textarea.value }, text).text
+        const next = appendNativeChatQuote(textarea.value, text)
         showDraft(textarea, next, next.length)
       }
     },

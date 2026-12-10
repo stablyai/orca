@@ -8,7 +8,6 @@ import {
 } from 'react'
 import { flushSync } from 'react-dom'
 import {
-  formatNativeChatQuote,
   nativeChatSelectionText,
   shadowTreeSelection
 } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
@@ -299,7 +298,7 @@ export function useNativeChatContextMenu({
             target={target}
             onQuote={(text) => {
               flushSync(() => setState((prev) => ({ ...prev, open: false })))
-              composerRef.current?.appendText(formatNativeChatQuote(text))
+              composerRef.current?.appendQuote(text)
             }}
             rewind={rewind}
           />

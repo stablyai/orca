@@ -14,6 +14,8 @@ import {
 
 export const IMAGE_REFERENCE_NODE = 'nativeChatImageReference'
 export const FILE_REFERENCE_NODE = 'nativeChatFileReference'
+export const QUOTE_NODE = 'nativeChatQuote'
+export const SIDE_CHAT_NODE = 'nativeChatSideChat'
 /** A bot, or one of its chats, picked under `@`: a pill that reads as its `[Bot: <name>](bot:<id>)`
  *  or `(bot-chat:<id>/<chatId>)` token. */
 export const BOT_MENTION_NODE = 'nativeChatBotMention'
@@ -93,12 +95,20 @@ export function restorePromptBotMentions(document: JSONContent): JSONContent {
   return changed ? { ...document, content } : document
 }
 
-/** All text-to-document paths must reconstruct image chips, bot mentions and pending-paste pills. */
 /** The editor's opening content: an adopted draft's document with bot pills restored, else its text. */
 export function openingPromptContent(document: JSONContent | undefined, text: string): JSONContent {
-  return document
-    ? restorePromptBotMentions(promptParagraphLines(document))
-    : promptTextContent(text)
+  if (!document) {
+    return promptTextContent(text)
+  }
+  const content = document.content?.map((block) => ({
+    ...block,
+    content: block.content?.map((node) =>
+      node.type === 'text' && node.attrs?.[QUOTE_NODE] === true && node.text
+        ? { type: QUOTE_NODE, attrs: { token: node.text } }
+        : node
+    )
+  }))
+  return restorePromptBotMentions(promptParagraphLines({ ...document, content }))
 }
 
 export function promptTextContent(text: string): JSONContent {

@@ -1,10 +1,7 @@
 import type { RefObject } from 'react'
 import { useAppStore } from '../../../store/index'
 import type { NativeChatComposerHandle } from '../composer/native-chat-composer-types'
-import {
-  formatNativeChatQuote,
-  readNativeChatQuotableSelection
-} from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
+import { readNativeChatQuotableSelection } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import { readNativeChatTranscriptSelection } from './native-chat-transcript-selection'
 import { SelectionAddToChatPopover } from './SelectionAddToChatPopover'
 
@@ -20,7 +17,7 @@ function copyTranscriptSelectionOnSelect(root: HTMLElement): void {
 }
 
 /** A box a selection is quoted into: chat's composer, or an item's comment box. */
-export type NativeChatQuoteTarget = Pick<NativeChatComposerHandle, 'acceptsText' | 'appendText'>
+export type NativeChatQuoteTarget = Pick<NativeChatComposerHandle, 'acceptsText' | 'appendQuote'>
 
 /** The quote target of a box built on chat's composer. */
 export function composerQuoteTarget(
@@ -28,7 +25,7 @@ export function composerQuoteTarget(
 ): NativeChatQuoteTarget {
   return {
     acceptsText: () => composer.current?.acceptsText() === true,
-    appendText: (text, options) => composer.current?.appendText(text, options)
+    appendQuote: (text) => composer.current?.appendQuote(text)
   }
 }
 
@@ -49,7 +46,7 @@ export function NativeChatSelectionQuote({
         composerRef.current?.acceptsText() ? readNativeChatQuotableSelection(root) : null
       }
       onSelectionSettled={copyTranscriptSelectionOnSelect}
-      onAdd={(text) => composerRef.current?.appendText(formatNativeChatQuote(text))}
+      onAdd={(text) => composerRef.current?.appendQuote(text)}
     />
   )
 }
