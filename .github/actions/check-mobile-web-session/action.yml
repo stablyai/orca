@@ -7,9 +7,8 @@ runs:
     - name: Install WebKit
       uses: nick-fields/retry@v4
       with:
-        timeout_minutes: 5
         max_attempts: 3
-        command: bash .github/scripts/prepare-ubuntu-apt.sh && pnpm exec playwright install --with-deps webkit
+        command: timeout 5m bash -c "bash .github/scripts/prepare-ubuntu-apt.sh && pnpm exec playwright install --with-deps webkit" || { sudo killall -9 apt-get apt dpkg || true; sudo dpkg --configure -a || true; exit 1; }
     - name: Open a workspace in the built page
       shell: bash
       run: node config/scripts/mobile-web-app/session/check-mobile-web-session.mjs
