@@ -6,6 +6,14 @@
 export const BOT_REPORTS_TO_CYCLE = 'bot_reports_to_cycle'
 export const BOT_REPORTS_TO_UNKNOWN = 'bot_reports_to_unknown'
 
+/** The longest bot id a `reportsTo` holds, in a saved record and in `bots.update`. */
+export const BOT_REPORTS_TO_MAX_LENGTH = 256
+
+/** Whether `bots.update` takes this bot id as a manager. A record may hold a bot with a longer id. */
+export function isBotReportsToId(id: string): boolean {
+  return id.length >= 1 && id.length <= BOT_REPORTS_TO_MAX_LENGTH
+}
+
 export type ReportingBot = { id: string; reportsTo?: string }
 
 /** One bot's new manager; none is its owner. */

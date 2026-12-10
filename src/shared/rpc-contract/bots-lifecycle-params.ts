@@ -28,7 +28,11 @@ import { BotProposalSchema, BotProposalSeedSchema } from '../bots/bot-proposal'
 import { BotLookAroundSchema } from '../bots/bot-look-around'
 import { BotLaunchSchema } from '../bots/bot-launch'
 import { BOT_OFFER_ALREADY_ANSWERED, BotOfferAnswerUpdateSchema } from '../bots/bot-offer-answers'
-import { BOT_REPORTS_TO_CYCLE, BOT_REPORTS_TO_UNKNOWN } from '../bots/bot-reporting-line'
+import {
+  BOT_REPORTS_TO_CYCLE,
+  BOT_REPORTS_TO_MAX_LENGTH,
+  BOT_REPORTS_TO_UNKNOWN
+} from '../bots/bot-reporting-line'
 import { OptionalBoolean, requiredString } from './rpc-param-primitives'
 import { ACCESS_REQUEST_TOKEN_PATTERN } from '../connector-bot-access-contract'
 
@@ -164,7 +168,7 @@ export const BotUpdate = lazyZodSchema(() =>
         sidebarOrder: z.number().int().nonnegative().optional(),
         /** Another bot on the host, by id; null, its owner. A bot that itself reports to one stands
          *  for the top of its line. Refused with bot_reports_to_cycle or bot_reports_to_unknown. */
-        reportsTo: z.string().min(1).max(256).nullable().optional(),
+        reportsTo: z.string().min(1).max(BOT_REPORTS_TO_MAX_LENGTH).nullable().optional(),
         /** null clears the override. */
         permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).nullable().optional(),
         /** null clears it; a new agent without one clears it too, since it belongs to the old agent. */

@@ -15,15 +15,16 @@ import { useBotHostHas } from '@/lib/bot-host-status'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { BOTS_REPORTS_TO_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botManagers, planBotReportsTo } from '../../../../../shared/bots/bot-reporting-line'
+import { botManagers } from '../../../../../shared/bots/bot-reporting-line'
 import { BotAvatar } from '../BotAvatar'
 import { updateBotReportsTo } from '../bot-update-reporting'
+import {
+  REPORTS_TO_OWNER,
+  REPORTS_TO_UNUSABLE,
+  reportsToChoices,
+  reportsToPicked
+} from './bot-reports-to-choices'
 import { SettingsInsetRow } from './BotSettingsRows'
-
-const OWNER_VALUE = '__owner__'
-// A stored line that loops or names a missing bot reads as the owner but is not the owner's. No item
-// has this value, so the control shows its placeholder and picking You is a change that clears the line.
-const UNUSABLE_VALUE = ''
 
 /** Offers only what a save keeps as chosen: top-level bots that don't report to this one. */
 export function BotReportsToSelect({
@@ -42,16 +43,8 @@ export function BotReportsToSelect({
   // so the org chart never draws the asked line before the reports that follow it have moved.
   const [picked, setPicked] = useState<{ botId: string; value: string } | null>(null)
   const managers = botManagers(bots)
-  const manager = managers.get(bot.id)
-  const kept = (other: Bot): boolean => {
-    const plan = planBotReportsTo(bots, bot.id, other.id)
-    return plan.ok && plan.reportsTo === other.id
-  }
-  // The saved manager is listed so the control can show it. When a save would refuse it or file the
-  // bot elsewhere, as under a manager on a damaged or older line, it shows but cannot be picked.
-  const choices = bots.filter((other) => other.id === manager?.id || kept(other))
+  const { stored, choices } = reportsToChoices(bots, bot)
   const hasReports = bots.some((other) => managers.get(other.id)?.id === bot.id)
-  const stored = manager?.id ?? (bot.reportsTo === undefined ? OWNER_VALUE : UNUSABLE_VALUE)
   const title = t('bots.settingsView.reportsTo', 'Reports to')
   return (
     <SettingsInsetRow
@@ -59,7 +52,7 @@ export function BotReportsToSelect({
       title={title}
       // The rule only: which bots moved is the host's to say, once it has saved.
       detail={
-        stored === UNUSABLE_VALUE
+        stored === REPORTS_TO_UNUSABLE
           ? t(
               'bots.settingsView.reportsToUnusableDetail',
               'The saved line loops or names a bot that is gone. Pick You or a bot to replace it.'
@@ -80,7 +73,7 @@ export function BotReportsToSelect({
             const pick = { botId: bot.id, value: next }
             setPicked(pick)
             // A save that settles after a later pick leaves that pick on the control.
-            void save(next === OWNER_VALUE ? null : next).finally(() =>
+            void save(reportsToPicked(next)).finally(() =>
               setPicked((latest) => (latest === pick ? null : latest))
             )
           }}
@@ -89,16 +82,11 @@ export function BotReportsToSelect({
             <SelectValue placeholder={t('bots.settingsView.reportsToUnusable', 'Unavailable')} />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={OWNER_VALUE}>
+            <SelectItem value={REPORTS_TO_OWNER}>
               {t('bots.settingsView.reportsToOwner', 'You')}
             </SelectItem>
-            {choices.map((choice) => (
-              <SelectItem
-                key={choice.id}
-                value={choice.id}
-                textValue={choice.name}
-                disabled={!kept(choice)}
-              >
+            {choices.map(({ bot: choice, value, pickable }) => (
+              <SelectItem key={value} value={value} textValue={choice.name} disabled={!pickable}>
                 <span className="inline-flex min-w-0 items-center gap-2">
                   <BotAvatar bot={choice} className="size-4 rounded-sm text-3xs" />
                   <span className="truncate">{choice.name}</span>

@@ -11,14 +11,23 @@ const release = fixtureBot('release', 'Release manager', 'M1')
 const tester = fixtureBot('tester', 'Tester', 'B1', { reportsTo: 'gone' })
 // Its manager is there, but that manager's own line is the damaged one.
 const helper = fixtureBot('helper', 'Helper', 'E1', { reportsTo: 'tester' })
-const BOTS = [chief, lead, reviewer, release]
+const BOTS = [chief, lead, reviewer, release, tester, helper]
+// A record may hold any id, the owner option's value included.
+const desk = fixtureBot('owner', 'Front desk', 'M1')
+const clerk = fixtureBot('clerk', 'Clerk', 'D1', { reportsTo: 'owner' })
 
-function Row({ bot }: { bot: typeof chief }): React.JSX.Element {
+function Row({
+  bot,
+  bots = BOTS
+}: {
+  bot: typeof chief
+  bots?: (typeof chief)[]
+}): React.JSX.Element {
   return (
     <div className="settings-view-shell bg-background px-8 py-6">
       <div data-bot-settings-root className="@container/settings-view">
         <SettingsInsetGroup title="Agent">
-          <BotReportsToSelect bot={bot} bots={[...BOTS, tester, helper]} save={async () => {}} />
+          <BotReportsToSelect bot={bot} bots={bots} save={async () => {}} />
         </SettingsInsetGroup>
       </div>
     </div>
@@ -59,6 +68,17 @@ export const managerOnDamagedLine = defineFixture({
   render: () => (
     <div className="pb-40">
       <Row bot={helper} />
+    </div>
+  ),
+  interact: openMenu
+})
+
+// Clerk's saved line shows as Front desk, never as You, though that bot's id is the word owner.
+export const managerWithOwnerId = defineFixture({
+  width: 520,
+  render: () => (
+    <div className="pb-32">
+      <Row bot={clerk} bots={[desk, clerk]} />
     </div>
   ),
   interact: openMenu
