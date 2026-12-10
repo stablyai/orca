@@ -24,9 +24,12 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
-it('reads a plan card file saved with a UTF-8 BOM', async () => {
+it.each([
+  ['UTF-8', Buffer.from(`\uFEFF${JSON.stringify(PLAN)}`)],
+  ['UTF-16LE', Buffer.from(`\uFEFF${JSON.stringify(PLAN)}`, 'utf16le')]
+])('reads a plan card file saved as %s with a BOM', async (_encoding, bytes) => {
   const path = join(dir, 'plan.json')
-  await writeFile(path, `\uFEFF${JSON.stringify(PLAN)}`)
+  await writeFile(path, bytes)
   const call = vi.fn().mockResolvedValue({ result: { message: 'ok' } })
   vi.spyOn(process.stdout, 'write').mockReturnValue(true)
 
@@ -61,4 +64,20 @@ it("reads a relative plan card file from the caller's directory, not the CLI pro
     callerSessionId: 'session-1',
     plan: PLAN
   })
+})
+
+it('reads a bot file that Windows PowerShell saved as UTF-16', async () => {
+  const path = join(dir, 'SOUL.md')
+  await writeFile(path, Buffer.from('\uFEFFBe kind.\n', 'utf16le'))
+  const write = vi.spyOn(process.stdout, 'write').mockReturnValue(true)
+
+  await BOT_IMPORT_HANDLERS['bot import read']({
+    flags: new Map([['path', path]]),
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler never calls the client.
+    client: { call: vi.fn() } as unknown as HandlerContext['client'],
+    cwd: dir,
+    json: true
+  })
+
+  expect(write).toHaveBeenCalledWith('Be kind.\n\n')
 })

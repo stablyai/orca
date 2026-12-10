@@ -7,9 +7,10 @@ import {
 } from '../../shared/app-lifecycle/identity/app-version'
 import { parseCodexCliVersion } from '../../shared/agent-launch/startup/codex-cli-installation'
 import { agentSessionInstallCommand } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { isUnifiedCursorVersion } from '../acp/launch/acp-minimum-versions'
 import type { AgentCliReleaseSource } from './agent-cli-latest-release'
 
-/** Runs `args` on the found CLI, or names a command the user runs themselves. */
+/** Runs `args` on the found CLI, or names a command the user runs themselves; a bare http(s) URL as `command` names a page to open. */
 export type AgentCliUpdatePlan =
   | { runnable: true; args: readonly string[] }
   | { runnable: false; command: string }
@@ -18,7 +19,11 @@ type AgentCliUpdateDefinition = {
   parseVersion?: typeof parseCliVersion
   /** Its launcher runs a newer copy from elsewhere, so an unchanged file doesn't mean an unchanged version. */
   updatesOutsideLauncher?: true
-  latest: (installed: string) => AgentCliReleaseSource
+  latest: (
+    installed: string,
+    realPath: string,
+    env?: Readonly<Record<string, string>>
+  ) => AgentCliReleaseSource
   plan: (installed: string, realPath: string) => AgentCliUpdatePlan
 }
 
@@ -68,15 +73,23 @@ function manualCodexUpdateCommand(realPath: string): string {
   )
 }
 
-// A Windows npm install resolves to its .cmd shim, not into node_modules, so it isn't recognized.
 export function isNpmInstall(realPath: string): boolean {
-  return realPath.includes('/node_modules/')
+  return /[/\\]node_modules[/\\]/.test(realPath)
+}
+
+function isUnifiedGrokBinary(realPath: string): boolean {
+  return /(?:^|[/\\])agent-host(?:-[^/\\]+)?(?:\.exe)?$/i.test(realPath)
 }
 
 // Other self-updates follow how the CLI was installed (native, npm, bun, Homebrew), and a
 // package manager behind the release is caught by the version read after it.
 const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDefinition> = {
-  claude: { latest: () => ({ kind: 'claude' }), plan: claudeUpdatePlan },
+  claude: {
+    // Over an npm install `claude update` installs npm's tag for the channel, which can lag Claude's own release.
+    latest: (_installed, realPath) =>
+      isNpmInstall(realPath) ? { kind: 'claude-npm' } : { kind: 'claude' },
+    plan: claudeUpdatePlan
+  },
   codex: {
     parseVersion: parseCodexCliVersion,
     // Codex's npm, Homebrew and standalone builds all publish from this release.
@@ -86,8 +99,17 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
         ? { runnable: true, args: ['update'] }
         : { runnable: false, command: manualCodexUpdateCommand(realPath) }
   },
-  // `grok update` follows the stable channel, which npm's latest tag carries.
-  grok: { latest: () => npm('@xai-official/grok'), plan: selfUpdate('update') },
+  // Stock `grok update` follows npm's latest tag; unified agent-host installs (and Windows copies
+  // whose config selects a unified channel) follow the unified feed.
+  grok: {
+    latest: (installed, realPath, env) =>
+      isUnifiedGrokBinary(realPath)
+        ? { kind: 'grok-unified', env }
+        : !isNpmInstall(realPath) && isUnifiedCursorVersion(installed)
+          ? { kind: 'grok-unified', env, fallbackNpm: '@xai-official/grok' }
+          : npm('@xai-official/grok'),
+    plan: selfUpdate('update')
+  },
   // `opencode upgrade` stays on the installed major: 1.x ships as opencode-ai, 2.x as @opencode/cli.
   opencode: {
     latest: (installed) =>
@@ -116,9 +138,15 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
           })
   },
   cursor: {
-    // The build hash would read as a prerelease of the date it was built on.
-    parseVersion: (output) => parseCliVersion(output)?.split('-')[0] ?? null,
-    latest: () => ({ kind: 'acp-registry', id: 'cursor' }),
+    // Calendar builds append a commit hash that parses as a prerelease; unified builds use real semver.
+    parseVersion: (output) => {
+      const version = parseCliVersion(output)
+      return version && !isUnifiedCursorVersion(version) ? version.split('-')[0] : version
+    },
+    latest: (installed, realPath, env) =>
+      isUnifiedCursorVersion(installed) || isUnifiedGrokBinary(realPath)
+        ? { kind: 'grok-unified', env }
+        : { kind: 'acp-registry', id: 'cursor' },
     plan: selfUpdate('update')
   },
   // `hermes update` restarts the profile's gateways, which serve its open chats, so the user runs it.

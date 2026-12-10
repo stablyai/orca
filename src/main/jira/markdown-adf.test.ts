@@ -732,3 +732,88 @@ it('keeps expand titles ahead of their bodies, including nestedExpand inside a t
     '**Linux \\*only\\***\n\nReproduce.\n\nUntitled body.\n\n**Expected result**\n\nKeep the session.'
   )
 })
+
+it('renders Jira task lists as GFM checkboxes, including nested, multi-node and empty items', () => {
+  const text = (value: string, marks?: unknown[]) => ({ type: 'text', text: value, marks })
+  const task = (state: string, ...content: unknown[]) => ({
+    type: 'taskItem',
+    attrs: { localId: state, state },
+    content
+  })
+  const taskList = (...content: unknown[]) => ({
+    type: 'taskList',
+    attrs: { localId: 'l' },
+    content
+  })
+  const doc = {
+    type: 'doc',
+    content: [
+      taskList(
+        task('DONE', text('Write '), text('migration', [{ type: 'strong' }])),
+        task('TODO', text('Run'), { type: 'hardBreak' }, text('load test')),
+        taskList(task('DONE', text('nested'))),
+        task('TODO')
+      ),
+      {
+        type: 'bulletList',
+        content: [
+          {
+            type: 'listItem',
+            content: [
+              { type: 'paragraph', content: [text('plan')] },
+              taskList(task('DONE', text('inside bullet')))
+            ]
+          }
+        ]
+      }
+    ]
+  }
+  expect(adfToMarkdownText(doc)).toBe(
+    '* [x] Write **migration**\n* [ ] Run\n  load test\n  * [x] nested\n\n- plan\n  * [x] inside bullet'
+  )
+})
+
+it('keeps a Jira decision with marks on one line', () => {
+  const text = (value: string, marks?: unknown[]) => ({ type: 'text', text: value, marks })
+  const decision = (...content: unknown[]) => ({
+    type: 'decisionItem',
+    attrs: { localId: 'd', state: 'DECIDED' },
+    content
+  })
+  const doc = {
+    type: 'doc',
+    content: [
+      {
+        type: 'decisionList',
+        attrs: { localId: 'l' },
+        content: [
+          decision(text('We will '), text('ship', [{ type: 'strong' }]), text(' on Friday')),
+          decision(text('Keep the flag'))
+        ]
+      }
+    ]
+  }
+  expect(adfToMarkdownText(doc)).toBe('We will **ship** on Friday\n\nKeep the flag')
+})
+
+it('keeps a media caption with marks on one line', () => {
+  const doc = {
+    type: 'doc',
+    content: [
+      {
+        type: 'mediaSingle',
+        content: [
+          { type: 'media', attrs: { type: 'external', url: 'https://example.com/a.png' } },
+          {
+            type: 'caption',
+            content: [
+              { type: 'text', text: 'Figure ' },
+              { type: 'text', text: 'one', marks: [{ type: 'em' }] }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+  expect(adfToMarkdownText(doc)).toBe('![Image](https://example.com/a.png)\n\nFigure _one_')
+})

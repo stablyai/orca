@@ -44,6 +44,7 @@ export async function installOnJournal(
   let host: StructuredAgentSessionHost | null = null
   const lifecycle = createStructuredAgentSessionLifecycleDelivery({
     handle: (event) => host?.handleAdapterEvent(event),
+    noteOutcomeLost: (event) => host?.eventRecovery.noteLost(event),
     logger: deps.logger,
     // An agent that publishes an observed exit only after its own close work drains it here.
     drainObservedExits: async () => {
@@ -150,9 +151,7 @@ export async function installOnJournal(
     get: store.getRecord,
     list: store.listRecords,
     endPooledRunPart: (sessionId, workload) =>
-      store.updateRecord(sessionId, { kind: 'pooled-run-part-ended', workload }),
-    markRestartByProof: (sessionId, relayId) =>
-      store.updateRecord(sessionId, { kind: 'restart-by-proof', relayId })
+      store.updateRecord(sessionId, { kind: 'pooled-run-part-ended', workload })
   })
   if (deps.attentionDelivery) {
     const installed = host

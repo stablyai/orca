@@ -29,6 +29,10 @@ export type WorkerEffect = {
   id?: string
   /** A created worktree's name, so the coordinator can tell the user where the worker runs. */
   name?: string
+  /** Epoch ms when a created worktree finished creation, for cleanup ownership checks without a terminal row. */
+  createdAt?: number
+  /** JSON WorkerTerminalHostScope where a created worktree lives, so remote/SSH workspaces never match local ones. */
+  hostScope?: string
   state?: string
   tabId?: string
   leafId?: string

@@ -12,6 +12,7 @@ export function failFederatedAttachmentWithReceipt(args: {
   error: unknown
   setup: WorkerSetupReceipt
   launch: OrchestrationWorkerLaunchReceipt
+  warning?: string
 }): unknown {
   const reason =
     formatTerminalStartFailure(args.error) ??
@@ -32,6 +33,7 @@ export function failFederatedAttachmentWithReceipt(args: {
     lastError: reason,
     setup: args.setup,
     launch: args.launch,
+    ...(args.warning ? { warning: args.warning } : {}),
     effects: JSON.parse(attachment.effects) as unknown[],
     residualResources: JSON.parse(attachment.residual_resources) as unknown[]
   }

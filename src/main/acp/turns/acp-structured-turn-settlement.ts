@@ -1,4 +1,5 @@
 import type { SubmissionRejectionFact } from '../../../shared/agent-session/failures/agent-session-failure'
+import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { StructuredAgentSessionCommandRun } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
 import type { PromptResponse } from '../generated/acp-protocol.generated'
@@ -12,12 +13,13 @@ export type AcpInFlightTurn = {
   send: AcpTurnSend
   /** Written to the wire; prevents a concurrent steer from overtaking the active prompt. */
   sent: boolean
-  /** Buffered if a concurrent steer settles before the active prompt yields. */
+  /** Buffered: a steer answered before the active prompt yields, or an active prompt answered while
+   *  its reply still streams ahead of a steer. */
   settled?: { ok: true; result: PromptResponse } | { ok: false; error: unknown }
 }
 
 export type AcpTurnSettlementSink = {
-  accept: (clientMessageId: string) => void
+  accept: (clientMessageId: string, joined?: AgentJournalItemIdentity) => void
   reject: (clientMessageId: string, fact: SubmissionRejectionFact) => void
   unknown: (clientMessageId: string, reason: string) => void
 }
@@ -32,6 +34,11 @@ export function openAcpPromptTurn(
   return opened
 }
 
+export type AcpEarlierPromptAnswer = (
+  received?: (response: PromptResponse) => void,
+  rejected?: (error: unknown) => void
+) => Promise<PromptResponse>
+
 export function sendAcpTurnPrompt(
   deps: Pick<AcpStructuredTurnsDeps, 'connection' | 'dialect' | 'lane'>,
   entry: AcpInFlightTurn,
@@ -40,7 +47,7 @@ export function sendAcpTurnPrompt(
     onResult: (result: PromptResponse) => void
     onError: (error: unknown) => void
   },
-  earlier?: Promise<PromptResponse>
+  earlier?: AcpEarlierPromptAnswer
 ): void {
   const meta = deps.lane.translator.injectsPromptIdentity
     ? { promptId, requestId: promptId }
@@ -61,11 +68,13 @@ export function sendAcpTurnPrompt(
     handlers.onError(error)
   }
   // Overlapping prompts settle and promote in wire frame order; single-prompt dialects keep async settlement.
-  const answered =
-    earlier ??
-    (deps.dialect?.promptSteers
+  const answered = earlier
+    ? deps.dialect?.promptSteers
+      ? earlier(onResult, onError)
+      : earlier()
+    : deps.dialect?.promptSteers
       ? deps.connection.prompt(entry.send.prompt, meta, onResult, onError)
-      : deps.connection.prompt(entry.send.prompt, meta))
+      : deps.connection.prompt(entry.send.prompt, meta)
   entry.sent = true
   answered.then(onResult, onError)
 }
@@ -84,7 +93,8 @@ export async function runAcpCompactTurn(
   deps: Pick<AcpStructuredTurnsDeps, 'agentName' | 'compactCommand' | 'dialect' | 'lane' | 'now'>,
   command: StructuredAgentSessionCommandRun,
   isBusy: () => boolean,
-  begin: (send: AcpTurnSend, promptId: string) => void
+  begin: (send: AcpTurnSend, promptId: string) => void,
+  beforeSend?: () => void
 ): Promise<void> {
   if (isBusy()) {
     throw new Error(`${deps.agentName} is still working`)
@@ -98,6 +108,7 @@ export async function runAcpCompactTurn(
       throw new Error(`${deps.agentName} is still working`)
     }
   }
+  beforeSend?.()
   const send: AcpTurnSend = {
     clientMessageId: command.clientMessageId,
     prompt: acpCompactPrompt(
@@ -168,17 +179,17 @@ export function settleAcpUnexpectedError(
 export function settleAcpEndedTurns(
   deps: Pick<AcpStructuredTurnsDeps, 'dialect' | 'lane' | 'modelRefusal' | 'now'>,
   sink: AcpTurnSettlementSink,
-  inFlight: { active: AcpInFlightTurn | null; steering: AcpInFlightTurn | null },
+  inFlight: { active: AcpInFlightTurn | null; steering: readonly AcpInFlightTurn[] },
   reason: string,
   cause: Error | undefined
 ): void {
   const entries = [
     ...(inFlight.active ? [{ entry: inFlight.active, opened: true }] : []),
-    ...(inFlight.steering ? [{ entry: inFlight.steering, opened: false }] : [])
+    ...inFlight.steering.map((entry) => ({ entry, opened: false }))
   ]
   for (const { entry, opened } of entries) {
     const { send } = entry
-    if (!opened && entry.settled?.ok) {
+    if (entry.settled?.ok) {
       sink.accept(send.clientMessageId)
     } else if (cause instanceof AcpAuthRequiredError) {
       if (opened) {

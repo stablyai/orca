@@ -50,4 +50,15 @@ describe('resolvePlainFolderTaskRootPath', () => {
     })
     await expect(resolveTaskNames('v1.')).resolves.toEqual({ folder: 'v1', branchName: 'v1' })
   })
+
+  it('folds accented letters but keeps a fullwidth slash from nesting the branch', async () => {
+    await expect(resolveTaskNames('Café Straße/Łódź')).resolves.toEqual({
+      folder: 'cafe-strasse-lodz',
+      branchName: 'Cafe-Strasse/Lodz'
+    })
+    await expect(resolveTaskNames('UI／UX fix')).resolves.toEqual({
+      folder: 'ui-ux-fix',
+      branchName: 'UI-UX-fix'
+    })
+  })
 })

@@ -4,6 +4,7 @@ import { makeTestBot } from './bot.test-fixture'
 import {
   botHome,
   botHomeOfSession,
+  botHomeAgent,
   withBotHome,
   type BotHomeOf
 } from '../../shared/bots/bot-home-of'
@@ -41,7 +42,9 @@ import {
   hostTestOperationId
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { newHomeChatOf } from '../runtime/rpc/methods/bots-caller-home'
+import { listBotChats } from '../runtime/rpc/methods/bots-chats'
 import { botChatSessions } from './bot-chat-session'
+import { botRecentChatsSection, visibleBotRecentChats } from './bot-recent-chats'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 
 const ALICE = { accountId: 'acct-alice' }
@@ -90,7 +93,19 @@ describe('a Home Chat for each person', () => {
       await current.store.setUserConversationName(sessionId, name, write)
       return null
     }
-    const attach = async (sessionId: string) => {
+    // An in-chat harness switch, committed on the chat's own record.
+    const switchInChat = async (sessionId: string, provider: Bot['agent']) => {
+      await current.host.close(sessionId, 'evict')
+      await current.store.updateRecord(sessionId, {
+        kind: 'commit-provider-switch',
+        commit: {
+          provider,
+          accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/tmp/claude' },
+          now: 1
+        }
+      })
+    }
+    const attach = async (sessionId: string, provider: Bot['agent'] = 'codex') => {
       const attached = await current.host.attach(
         QUEUED_RIG_CALLER,
         hostTestAttachParams(null, {
@@ -106,6 +121,9 @@ describe('a Home Chat for each person', () => {
         })
       )
       expect(attached).toMatchObject({ ok: true })
+      if (provider !== 'codex') {
+        await switchInChat(sessionId, provider)
+      }
     }
     await attach(ALICE_HOME)
     if (aliceHomeName) {
@@ -114,10 +132,7 @@ describe('a Home Chat for each person', () => {
     const shareNames = new BotShareNameChanges()
     const retitled = vi.fn()
     shareNames.listen((change) =>
-      retitleTeammateHomes(
-        { botShareDevices: null, refreshStructuredConversationTabTitle: retitled },
-        change
-      )
+      retitleTeammateHomes({ refreshStructuredConversationTabTitle: retitled }, change)
     )
     // Every bot write, as BotController.update and setHome save it.
     const save = (next: Bot) => {
@@ -128,31 +143,66 @@ describe('a Home Chat for each person', () => {
     }
     const created: { sessionId: string; of: BotHomeOf }[] = []
     const showTab = vi.fn(async () => {})
+    // The chat whose tab is the bot's home's active one; closing it makes another tab active.
+    let activeTab: string | null = null
+    const activateTab = vi.fn(async (_bot: Bot, sessionId: string) => {
+      activeTab = sessionId
+    })
+    let createFails = false
+    let homeSavesFail = false
     const chats = botChatSessions({
       bots: {
         list: () => [bot],
-        setHome: async (_id, of, sessionId) => {
-          save({ ...bot, ...withBotHome(bot, of, sessionId) })
+        setHome: async (_id, of, home, agent) => {
+          if (homeSavesFail) {
+            throw new Error('bot_store_write_failed')
+          }
+          save({
+            ...bot,
+            ...(of === 'owner' && agent ? { agent } : {}),
+            ...withBotHome(bot, of, home)
+          })
           return bot
         }
       },
       host: async () => host,
       createChat: async (_bot, sessionId, of) => {
+        if (createFails) {
+          throw new Error('agent_unavailable')
+        }
         created.push({ sessionId, of })
         await attach(sessionId)
       },
       showTab,
+      isTabActive: (_bot, sessionId) => activeTab === sessionId,
+      activateTab,
       closeChat: async (sessionId) => {
         await current.host.close(sessionId, 'user-close')
+        if (activeTab === sessionId) {
+          activeTab = 'side-chat'
+        }
         return { stopped: true }
       },
       dropUnreadMail: async () => {}
     })
     return {
       chats,
+      attach,
       host,
+      switchInChat,
       created,
       showTab,
+      activateTab,
+      makeActive: (sessionId: string) => {
+        activeTab = sessionId
+      },
+      activeTab: () => activeTab,
+      failCreates: () => {
+        createFails = true
+      },
+      failHomeSaves: () => {
+        homeSavesFail = true
+      },
       retitled,
       bot: () => bot,
       // The bots becoming readable, through the save that signals their share rows' titles.
@@ -162,7 +212,7 @@ describe('a Home Chat for each person', () => {
         list: () => [bot],
         update: async (
           _id: string,
-          edit: (saved: Bot) => Partial<Pick<Bot, 'shares'>>
+          edit: (saved: Bot) => Partial<Pick<Bot, 'shares' | 'agent'>>
         ): Promise<void> => {
           save({ ...bot, ...edit(bot) })
         }
@@ -322,6 +372,40 @@ describe('a Home Chat for each person', () => {
     expect(raw(ALICE_HOME)).toBe(stored)
   })
 
+  it('keeps an unnamed teammate’s email out of the agent prompt recent-chats block', async () => {
+    const { bot, bots } = await setup('alice@example.com’s Home')
+    await unnamed(bots)
+    const host = hostOf(bot)
+    const recentSection = () => {
+      const rows = listBotChats(
+        conversationRecordReader(rig!.store),
+        host.db(),
+        bot(),
+        HOST_TEST_SESSION,
+        host.backgroundRuns
+      )
+      const now = rows.reduce((max, row) => Math.max(max, row.lastActivityAt), 0)
+      const candidates = rows.map((row) => ({
+        id: row.id,
+        title: row.title,
+        lastActivityAt: row.lastActivityAt,
+        lastSaid: row.lastSaid,
+        workers: [],
+        self: row.self
+      }))
+      return botRecentChatsSection(bot().name, visibleBotRecentChats(candidates, now), now)
+    }
+
+    const unnamedSection = recentSection()
+    expect(unnamedSection?.text).toContain('Teammate’s Home')
+    expect(unnamedSection?.text).not.toContain('alice@example.com')
+
+    await nameArrives(bots, 'Alice Lee')
+    const namedSection = recentSection()
+    expect(namedSection?.text).toContain('Alice Lee’s Home')
+    expect(namedSection?.text).not.toContain('alice@example.com')
+  })
+
   it('shows a rename from Alice to Alice Lee everywhere, with the chat host closed or open', async () => {
     const { bot, bots, host, retitled } = await setup()
     expect(await shown(bot)).toEqual(everywhere('Alice’s Home'))
@@ -436,12 +520,125 @@ describe('a Home Chat for each person', () => {
     isTheirHomeTab(await chats.reset('bot-1', ALICE))
   })
 
+  it('makes the new Home active only where the old Home was the active tab', async () => {
+    const { chats, activateTab, makeActive, activeTab } = await setup()
+    makeActive(HOST_TEST_SESSION)
+    const next = await chats.reset('bot-1', 'owner')
+    expect(activateTab).toHaveBeenCalledTimes(1)
+    expect(activeTab()).toBe(next)
+
+    makeActive('side-chat')
+    await chats.reset('bot-1', 'owner')
+    expect(activateTab).toHaveBeenCalledTimes(1)
+    expect(activeTab()).toBe('side-chat')
+  })
+
+  it('makes the old Home active again when its replacement cannot be made', async () => {
+    const { chats, makeActive, activeTab, failCreates } = await setup()
+    makeActive(HOST_TEST_SESSION)
+    failCreates()
+    await expect(chats.reset('bot-1', 'owner')).rejects.toThrow('agent_unavailable')
+    expect(activeTab()).toBe(HOST_TEST_SESSION)
+  })
+
+  it('still resets when the new Home cannot be made active', async () => {
+    const { chats, activateTab, makeActive, bot } = await setup()
+    makeActive(HOST_TEST_SESSION)
+    activateTab.mockRejectedValueOnce(new Error('window_gone'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const next = await chats.reset('bot-1', 'owner')
+    expect(warn).toHaveBeenCalledTimes(1)
+    warn.mockRestore()
+    expect(bot().chatSessionId).toBe(next)
+  })
+
   it('makes no chat for a removed teammate', async () => {
     const { chats, created, remove } = await setup()
     remove(ALICE.accountId)
     await expect(chats.reset('bot-1', ALICE)).rejects.toThrow('bot_not_shared')
     await expect(chats.ensure('bot-1', ALICE)).rejects.toThrow('bot_not_shared')
     expect(created).toEqual([])
+  })
+
+  it('adopts a continuation chat on another bot agent as the new owner Home', async () => {
+    const { chats, attach, host, bot } = await setup()
+    const continued = '00000000-0000-4000-8000-00000000c001'
+    await attach(continued, 'claude')
+    await host.setSessionTabVisibility(continued, true)
+
+    // Refuses adopting a teammate's Home or a mismatched replaced session id.
+    expect(await chats.adoptContinuedHome('bot-1', 'owner', HOST_TEST_SESSION, ALICE_HOME)).toBe(
+      false
+    )
+    expect(await chats.adoptContinuedHome('bot-1', 'owner', 'other-session', continued)).toBe(false)
+    expect(await chats.adoptContinuedHome('bot-1', 'owner', HOST_TEST_SESSION, continued)).toBe(
+      true
+    )
+    expect(bot().chatSessionId).toBe(continued)
+    expect(bot().agent).toBe('claude')
+    expect(await chats.ensure('bot-1', 'owner')).toBe(continued)
+  })
+
+  it('keeps a Home whose chat switched harness in-chat, leaving the bot on its agent', async () => {
+    const { chats, switchInChat, created, bot } = await setup()
+    const home = await chats.reset('bot-1', 'owner')
+    await switchInChat(home, 'claude')
+    expect(await chats.ensure('bot-1', 'owner')).toBe(home)
+    expect(await chats.withChat('bot-1', 'owner', (sessionId) => sessionId)).toBe(home)
+    expect(created).toHaveLength(1)
+    expect(bot()).toMatchObject({ agent: 'codex', chatSessionId: home, chatAgent: 'codex' })
+  })
+
+  it('keeps a Home switched in-chat once Settings moves to the agent it already runs', async () => {
+    const { chats, switchInChat, created, bot, bots } = await setup()
+    const home = await chats.reset('bot-1', 'owner')
+    await switchInChat(home, 'claude')
+    await bots.update('bot-1', () => ({ agent: 'claude' }))
+    expect(await chats.ensure('bot-1', 'owner')).toBe(home)
+    expect(await chats.withChat('bot-1', 'owner', (sessionId) => sessionId)).toBe(home)
+    expect(created).toHaveLength(1)
+    expect(bot()).toMatchObject({ agent: 'claude', chatSessionId: home, chatAgent: 'claude' })
+  })
+
+  it('replaces each Home on its next open once Settings changes the agent it was made for', async () => {
+    const { chats, created, bot, bots } = await setup()
+    const owner = await chats.reset('bot-1', 'owner')
+    const alice = await chats.reset('bot-1', ALICE)
+    await bots.update('bot-1', () => ({ agent: 'claude' }))
+    expect(created).toHaveLength(2)
+    const nextOwner = await chats.ensure('bot-1', 'owner')
+    const nextAlice = await chats.withChat('bot-1', ALICE, (sessionId) => sessionId)
+    expect([nextOwner, nextAlice]).not.toContain(owner)
+    expect(nextAlice).not.toBe(alice)
+    expect(created.slice(2)).toEqual([
+      { sessionId: nextOwner, of: 'owner' },
+      { sessionId: nextAlice, of: ALICE }
+    ])
+    expect([botHomeAgent(bot(), 'owner'), botHomeAgent(bot(), ALICE)]).toEqual(['claude', 'claude'])
+  })
+
+  it('records the agent of a Home saved before it was, on an open while it runs that agent, so an in-chat switch keeps it', async () => {
+    const { chats, switchInChat, created, bot } = await setup()
+    expect(botHomeAgent(bot(), 'owner')).toBeUndefined()
+    expect(await chats.ensure('bot-1', 'owner')).toBe(HOST_TEST_SESSION)
+    expect(bot()).toMatchObject({ chatSessionId: HOST_TEST_SESSION, chatAgent: 'codex' })
+    await switchInChat(HOST_TEST_SESSION, 'claude')
+    expect(await chats.ensure('bot-1', 'owner')).toBe(HOST_TEST_SESSION)
+    // Switched before its agent was recorded: replaced, as it can't be told from a Settings change.
+    await switchInChat(ALICE_HOME, 'claude')
+    const alice = await chats.ensure('bot-1', ALICE)
+    expect(alice).not.toBe(ALICE_HOME)
+    expect(created).toEqual([{ sessionId: alice, of: ALICE }])
+    expect(botHomeAgent(bot(), ALICE)).toBe('codex')
+  })
+
+  it('opens a Home saved before its agent was recorded when recording that agent fails', async () => {
+    const { chats, failHomeSaves, created, bot } = await setup()
+    failHomeSaves()
+    expect(await chats.ensure('bot-1', 'owner')).toBe(HOST_TEST_SESSION)
+    expect(await chats.withChat('bot-1', 'owner', (sessionId) => sessionId)).toBe(HOST_TEST_SESSION)
+    expect(created).toEqual([])
+    expect(botHomeAgent(bot(), 'owner')).toBeUndefined()
   })
 })
 

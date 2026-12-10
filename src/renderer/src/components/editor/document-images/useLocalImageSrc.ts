@@ -15,8 +15,10 @@ import {
 } from './local-image-src-cache'
 import { pinLocalImageCacheKey as pinLocalImageCache } from './local-image-cache-pinning'
 import { decodeLocalImageForCache } from './local-image-blob-decode'
+import { enqueueLocalImageLoad } from './local-image-load-queue'
 import {
   localImageSrcStatus,
+  logLocalImageReadFailure,
   type LocalImageSrcOutcome,
   type LocalImageSrcStatus
 } from './local-image-src-status'
@@ -27,8 +29,6 @@ import {
   type LocalImageRuntimeContext
 } from './local-image-src-path'
 import { readBrowserAttachmentFile } from '@/lib/files/drop/browser-attachment-files'
-import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/crash-breadcrumb-recorder'
-import { basename } from '@/lib/path'
 
 export {
   getLocalImageCacheKey,
@@ -205,31 +205,6 @@ export async function loadLocalImageSrc(
   return loadLocalImageAbsolutePath(absolutePath, connectionId, runtimeContext, access)
 }
 
-const loggedReadFailures = new Set<string>()
-
-/** Why an image read found nothing, once per image, in the main trace log; names the file, never its bytes. */
-function logLocalImageReadFailure(
-  cacheKey: string,
-  absolutePath: string,
-  reason: 'not-an-image' | 'read-error',
-  error?: unknown
-): void {
-  if (loggedReadFailures.has(cacheKey)) {
-    return
-  }
-  if (loggedReadFailures.size >= 500) {
-    loggedReadFailures.clear()
-  }
-  loggedReadFailures.add(cacheKey)
-  const message = error instanceof Error ? error.message : error === undefined ? '' : String(error)
-  const file = basename(absolutePath)
-  recordRendererCrashBreadcrumb('local_image_read_failed', {
-    file,
-    reason,
-    ...(message ? { error: message.split(absolutePath).join(file).slice(0, 300) } : {})
-  })
-}
-
 export function loadLocalImageAbsolutePath(
   absolutePath: string,
   connectionId?: string | null,
@@ -259,27 +234,33 @@ export function loadLocalImageAbsolutePath(
   const readGeneration = getLocalImageCacheGeneration()
   const superseded = () =>
     getLocalImageCacheGeneration() !== readGeneration && !isImmutableLocalImageCacheKey(cacheKey)
-  const loadPromise = readLocalImagePreview(absolutePath, connectionId, runtimeContext, access)
-    .then(async (result) => {
-      if (superseded()) {
-        return null
-      }
-      if (!result.isBinary || !result.content) {
-        logLocalImageReadFailure(cacheKey, absolutePath, 'not-an-image')
-        return null
-      }
-      const blob = await decodeLocalImageForCache(cacheKey, result, superseded)
-      if (!blob) {
-        return null
-      }
-      const url = URL.createObjectURL(blob)
-      const byteLength = blob.size
-      if (superseded()) {
-        URL.revokeObjectURL(url)
-        return null
-      }
-      return cacheLocalImageBlob(cacheKey, url, byteLength) ? url : null
-    })
+  const loadPromise = enqueueLocalImageLoad(
+    () =>
+      readLocalImagePreview(absolutePath, connectionId, runtimeContext, access).then(
+        async (result) => {
+          if (superseded()) {
+            return null
+          }
+          const hasBinaryBytes = Boolean(result.binaryBytes && result.binaryBytes.byteLength > 0)
+          if (!result.isBinary || (!result.content && !hasBinaryBytes)) {
+            logLocalImageReadFailure(cacheKey, absolutePath, 'not-an-image')
+            return null
+          }
+          const blob = await decodeLocalImageForCache(cacheKey, result, superseded)
+          if (!blob) {
+            return null
+          }
+          const url = URL.createObjectURL(blob)
+          const byteLength = blob.size
+          if (superseded()) {
+            URL.revokeObjectURL(url)
+            return null
+          }
+          return cacheLocalImageBlob(cacheKey, url, byteLength) ? url : null
+        }
+      ),
+    superseded
+  )
     .catch((error: unknown) => {
       logLocalImageReadFailure(cacheKey, absolutePath, 'read-error', error)
       return null
