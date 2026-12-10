@@ -34,14 +34,19 @@ export function AssistantRow({ assistant }: { assistant: AssistantRecord }): Rea
     (s.unifiedTabsByWorktree[workspaceId] ?? []).map((tab) => tab.label).join('\n')
   )
   const [open, setOpen] = useState(false)
-  const [chats, setChats] = useState<AssistantChatRow[] | 'failed'>([])
+  const [chats, setChats] = useState<AssistantChatRow[]>([])
+  // Kept apart from the rows, so a failed refresh still lists the chats it read before.
+  const [failed, setFailed] = useState(false)
   const label = getAgentLabel(assistant.agent)
 
   const reload = useCallback(() => {
     void window.api.assistants
       .chats({ id: assistant.id })
-      .then(setChats)
-      .catch(() => setChats('failed'))
+      .then((rows) => {
+        setChats(rows)
+        setFailed(false)
+      })
+      .catch(() => setFailed(true))
   }, [assistant.id])
   // A new turn or tab changes the list, so it is read again only then and while unfolded.
   useEffect(() => {
@@ -94,15 +99,7 @@ export function AssistantRow({ assistant }: { assistant: AssistantRecord }): Rea
       </div>
       {open ? (
         <div className="ml-6 flex flex-col">
-          {chats === 'failed' ? (
-            <button
-              type="button"
-              className="px-2 py-1 text-left text-xs text-muted-foreground hover:text-foreground"
-              onClick={reload}
-            >
-              {t('assistants.chatsFailed', "Couldn't load chats. Retry")}
-            </button>
-          ) : chats.length === 0 ? (
+          {chats.length === 0 && !failed ? (
             <span className="px-2 py-1 text-xs text-muted-foreground">
               {t('assistants.noChats', 'No chats yet')}
             </span>
@@ -121,6 +118,15 @@ export function AssistantRow({ assistant }: { assistant: AssistantRecord }): Rea
               </button>
             ))
           )}
+          {failed ? (
+            <button
+              type="button"
+              className="px-2 py-1 text-left text-xs text-muted-foreground hover:text-foreground"
+              onClick={reload}
+            >
+              {t('assistants.chatsFailed', "Couldn't load chats. Retry")}
+            </button>
+          ) : null}
         </div>
       ) : null}
     </div>
