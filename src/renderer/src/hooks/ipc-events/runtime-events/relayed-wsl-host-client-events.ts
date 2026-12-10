@@ -32,22 +32,31 @@ export function catchUpHostAfterGap(
 }
 
 /**
- * Follows each relayed stream's opening. A relayed stream ends rather than replays, so what changed
- * between one stream and the next was never sent: each stream after a host's first catches up once
- * with `catchUp` (its workspaces and bots read again). A refused opening may mean the host stopped
- * since it was listed: the list is read again, once per listing, so the stream is dropped instead of
- * retried.
+ * Opens each host's client-event stream and reads its workspace columns. A relayed stream ends
+ * rather than replays, so what changed between one stream and the next was never sent: each stream
+ * after a host's first catches up once with `catchUp` (its workspaces and bots read again). A relayed
+ * host's columns are read only once its stream is open: the stream never wakes a stopped host, but
+ * a column read would, and the host list saying it stopped can arrive after the stream is retried.
+ * A refused opening may mean the host stopped since it was listed: the list is read again, once per
+ * listing, so the stream is dropped instead of retried.
  */
-export function createRelayedStreamFollower(catchUp: (environmentId: string) => void) {
+export function createRelayedStreamFollower(
+  catchUp: (environmentId: string) => void,
+  readStatuses = (environmentId: string): void =>
+    void useAppStore.getState().fetchHostWorkspaceStatuses(environmentId)
+) {
   const opened = new Set<string>()
-  return <T>(environmentId: string, subscription: Promise<T>): Promise<T> => {
+  return <T>(environmentId: string, open: () => Promise<T>): Promise<T> => {
     if (parseRelayedWslHostEnvironmentId(environmentId) === null) {
-      return subscription
+      readStatuses(environmentId)
+      return open()
     }
-    return subscription.then(
+    return open().then(
       (handle) => {
         if (opened.has(environmentId)) {
           catchUp(environmentId)
+        } else {
+          readStatuses(environmentId)
         }
         opened.add(environmentId)
         return handle

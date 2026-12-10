@@ -244,37 +244,37 @@ export function registerRuntimeClientIpcBridge(
       const sshGeneration = getEnvironmentSshStateGeneration(environmentId)
       const runtimeGeneration = getRuntimeEnvironmentConnectionGeneration(environmentId)
       const runtimeRevision = getRuntimeEnvironmentRevision(environmentId)
-      void useAppStore.getState().fetchHostWorkspaceStatuses(environmentId)
-      const subscription = subscribeRuntimeClientEvents(
-        environmentId,
-        (event) => {
-          if (
-            sshGeneration === getEnvironmentSshStateGeneration(environmentId) &&
-            runtimeGeneration === getRuntimeEnvironmentConnectionGeneration(environmentId) &&
-            runtimeRevision === getRuntimeEnvironmentRevision(environmentId)
-          ) {
-            onEvent(event)
-          }
-        },
-        withRelayedStreamErrorRelist(environmentId, onError),
-        () => {
-          if (!isCurrent()) {
-            return
-          }
-          invalidateRuntimeClientEventReplay({
-            getSshStateReference: () => useAppStore.getState().sshStateByEnvironment,
-            refreshRuntimeStatus: () => refreshStreamHostStatus(environmentId),
-            requestProjectRefresh: () => catchUpAfterGap(environmentId),
-            markEnvironmentSshStateStale: () =>
-              useAppStore.getState().markEnvironmentSshStateStale(environmentId),
-            hydrateEnvironmentSshState: () =>
-              hydrateRuntimeEnvironmentSshState(environmentId, { force: true }),
-            sync: () => runtimeClientEventsSync.sync([environmentId])
-          })
-        },
-        { hostsBrowserPages: hostsBrowserPagesFor(environmentId), onClose }
-      )
-      return followRelayedStream(environmentId, subscription)
+      const open = () =>
+        subscribeRuntimeClientEvents(
+          environmentId,
+          (event) => {
+            if (
+              sshGeneration === getEnvironmentSshStateGeneration(environmentId) &&
+              runtimeGeneration === getRuntimeEnvironmentConnectionGeneration(environmentId) &&
+              runtimeRevision === getRuntimeEnvironmentRevision(environmentId)
+            ) {
+              onEvent(event)
+            }
+          },
+          withRelayedStreamErrorRelist(environmentId, onError),
+          () => {
+            if (!isCurrent()) {
+              return
+            }
+            invalidateRuntimeClientEventReplay({
+              getSshStateReference: () => useAppStore.getState().sshStateByEnvironment,
+              refreshRuntimeStatus: () => refreshStreamHostStatus(environmentId),
+              requestProjectRefresh: () => catchUpAfterGap(environmentId),
+              markEnvironmentSshStateStale: () =>
+                useAppStore.getState().markEnvironmentSshStateStale(environmentId),
+              hydrateEnvironmentSshState: () =>
+                hydrateRuntimeEnvironmentSshState(environmentId, { force: true }),
+              sync: () => runtimeClientEventsSync.sync([environmentId])
+            })
+          },
+          { hostsBrowserPages: hostsBrowserPagesFor(environmentId), onClose }
+        )
+      return followRelayedStream(environmentId, open)
     },
     onEvent: handleRuntimeClientEvent
   })
