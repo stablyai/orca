@@ -122,14 +122,14 @@ async function admitBotRequestMail(
   const chain = botRequestChain(db, acting.sessionId, acting.turn)
   const inGroup = isBotGroupMemberSession(acting.sessionId)
   /** Checked now and again just before storing, after every wait, against the bot as it is then. */
-  const check = () => {
+  const check = (landsInOtherChat: boolean) => {
     const bot = runtime.bots.list().find((entry) => entry.id === receiving.bot.id)
     const refusal = bot
       ? botRequestRefusal({
           enabled: runtime.bots.enabled(),
           target: bot,
           senderBotId: acting.bot?.id ?? null,
-          toOtherChat: toOtherChat(receiving, acting.sessionId),
+          toOtherChat: landsInOtherChat,
           type: params.type,
           fromWorker: acting.worker !== undefined,
           inGroup
@@ -140,11 +140,17 @@ async function admitBotRequestMail(
     }
     return { bot, purpose: params.type }
   }
-  const { bot: target, purpose } = check()
+  const namesOtherChat = toOtherChat(receiving, acting.sessionId)
+  const { bot: target, purpose } = check(namesOtherChat)
   const groupScope = isBotGroupMemberSession(acting.sessionId)
     ? await runtimeBotGroups(runtime).peerScope(acting.sessionId, target.id, acting.turn)
     : null
   const landsIn = groupRequestChat(groupScope, args, target.name)
+  // In a group the request lands in the target's chat in the room: the sending chat when it names itself.
+  const landsInOtherChat = groupScope ? landsIn !== acting.sessionId : namesOtherChat
+  if (groupScope) {
+    check(landsInOtherChat)
+  }
   // Kept by uid: an item's number reads as a different item on a paired computer.
   const item = params.item ? await resolveItem(runtime.botItems.store(), params.item) : null
   const record: BotRequestRecord = {
@@ -238,7 +244,7 @@ async function admitBotRequestMail(
       throw new OrchestrationError(recipient.code, recipient.message)
     }
     // The bot may have been paused or removed while the Chat was found.
-    check()
+    check(landsInOtherChat)
     runtimeBotGroups(runtime).assertPeerScope(groupScope)
     const mail = {
       id: messageId,

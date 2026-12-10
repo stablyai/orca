@@ -22,15 +22,12 @@ import { translateUncArgForWsl } from './wsl-path-translation'
 import { wslGuestShellPaths } from '../../../wsl/filesystem/wsl-guest-drive-path'
 import { resolveWslInteropSpawnCwd } from '../../../wsl/execution/wsl-interop-spawn-directory'
 import { noteWslDistroLaunched } from '../../../wsl/discovery/wsl-background-distro-gate'
-import { OFFLINE_GIT_ENV } from '../git-environment/git-process-env'
+import { OFFLINE_GIT_ENV, PATHSPEC_MODE_RESET_GIT_ENV } from '../git-environment/git-process-env'
 
 const WSL_GIT_ZERO_RESET_ENV_KEYS = [
   'GIT_OPTIONAL_LOCKS',
-  'GIT_LITERAL_PATHSPECS',
-  'GIT_GLOB_PATHSPECS',
-  'GIT_NOGLOB_PATHSPECS',
-  'GIT_ICASE_PATHSPECS'
-] as const
+  ...Object.keys(PATHSPEC_MODE_RESET_GIT_ENV)
+]
 const WSL_GIT_ZERO_RESET_ENV_KEY_SET: ReadonlySet<string> = new Set(WSL_GIT_ZERO_RESET_ENV_KEYS)
 
 const WSL_CHECKPOINT_ENV_KEYS = [
