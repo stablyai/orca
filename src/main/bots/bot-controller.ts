@@ -205,13 +205,18 @@ export class BotController {
       const store = requireBotStore(this.deps.getStore())
       const home = await readBotHomePicture(this.deps, requireStoredBot(store, botId))
       const asked = typeof edit === 'function' ? edit(home.bot) : edit
-      // Checked here, inside the queue, so no two writes can close a cycle between them. Null when the
-      // edit asks for nothing, or only for the reporting line the bot already has: nothing is saved.
-      const plan = asked && resolveBotReportsTo(store, botId, asked)
-      if (!plan) {
+      // Checked here, inside the queue, so no two writes can close a cycle between them.
+      const plan = asked ? resolveBotReportsTo(store, botId, asked) : null
+      const updates = plan?.updates
+      if (!plan || !updates) {
+        // Nothing asked of the bot's own record, so it is not saved. Asking for the line it already
+        // has can still move reports off an older two-level line.
+        if (plan && saveBotReportsTo(store, plan.moved, reportsMoved)) {
+          this.deps.notifyBotsWritten(false)
+        }
         return home.bot
       }
-      const { updates, moved } = plan
+      const { moved } = plan
       const pictureChoice = [updates.avatar, updates.avatarColor, updates.avatarOutfit].some(
         (value) => value !== undefined
       )

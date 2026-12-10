@@ -129,6 +129,14 @@ it('keeps a pending open of a bot’s chat when its line moves or stays, and can
   await bots.update(chief.id, { reportsTo: null })
   expect(() => commitAgentSessionPublicationFence(throughSameOwner.fence)).not.toThrow()
 
+  // A line two levels deep, as an older record could hold it: Chief, Lead, Reviewer. Setting Lead
+  // under Chief again files Reviewer under Chief and saves nothing for Lead, whose record is the same.
+  store.saveBot({ ...reviewer, reportsTo: lead.id })
+  const throughReportsOnly = holdAgentSessionPublicationFence([JSON.stringify(['bot', lead.id])])
+  await bots.update(lead.id, { reportsTo: chief.id })
+  expect(bots.list().find((bot) => bot.id === reviewer.id)?.reportsTo).toBe(chief.id)
+  expect(() => commitAgentSessionPublicationFence(throughReportsOnly.fence)).not.toThrow()
+
   const throughRename = holdAgentSessionPublicationFence([key])
   await bots.update(reviewer.id, { name: 'Reviewer 2', reportsTo: null })
   expect(() => commitAgentSessionPublicationFence(throughRename.fence)).toThrow(
