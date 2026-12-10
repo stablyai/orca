@@ -15,7 +15,7 @@ import { requireReachableGitRoute } from '../../../providers/execution-host-prov
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { broadcastWhenRefusedWslDistroRuns } from '../../preflight/preflight-wsl-refusal-retry'
-import { isWslDistroStillUsedByProjects } from '../wsl-distro-still-used'
+import { wslDistrosInUseBy } from '../wsl-distro-still-used'
 
 export function registerGitRemoteCompareHandlers(
   context: FilesystemHandlerContext,
@@ -47,7 +47,7 @@ export function registerGitRemoteCompareHandlers(
         // The running signal tells the renderer to re-ask once the distro runs, however it starts.
         void broadcastWhenRefusedWslDistroRuns(error, {
           key: 'git-branch-compare',
-          stillWanted: (distro) => isWslDistroStillUsedByProjects(store, distro)
+          inUse: wslDistrosInUseBy(store)
         })
         throw error
       }
