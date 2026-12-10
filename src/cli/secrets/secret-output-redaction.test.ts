@@ -12,4 +12,15 @@ describe('createSecretOutputRedactor', () => {
 
     expect(out).toBe('auth=[redacted:NPM_TOKEN] ok tok')
   })
+
+  it('masks a value that starts like the mask ends so the mask cannot rebuild it', () => {
+    const redactor = createSecretOutputRedactor('TOKEN', ']abc')
+    const out = [
+      redactor.write(Buffer.from('x]ab')),
+      redactor.write(Buffer.from('cabc')),
+      redactor.end()
+    ].join('')
+
+    expect(out).toBe('x***abc')
+  })
 })
