@@ -66,8 +66,21 @@ export function hasAgentSessionConversation(state: AgentSessionStoreState, id: s
 export function listAgentSessionConversations(
   state: AgentSessionStoreState
 ): AgentSessionConversationView[] {
+  return projectAgentSessionConversations(state, conversationViewFor)
+}
+
+export function listUncachedAgentSessionConversations(
+  state: AgentSessionStoreState
+): AgentSessionConversationView[] {
+  return projectAgentSessionConversations(state, agentSessionConversationView)
+}
+
+function projectAgentSessionConversations(
+  state: AgentSessionStoreState,
+  project: (record: AgentSessionRecord) => AgentSessionConversationView
+): AgentSessionConversationView[] {
   return [...state.records.values()]
-    .map(conversationViewFor)
+    .map(project)
     .concat(
       [...state.unreadableRecords.values()].flatMap((row) =>
         row.conversation ? [row.conversation] : []

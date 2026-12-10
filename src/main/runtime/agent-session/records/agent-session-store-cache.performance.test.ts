@@ -1,7 +1,10 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import * as viewModule from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { sessionCrewChanges } from '../../orchestration/crew/crew-changes'
+import { AgentSessionRecordStore } from './agent-session-record-store'
+import { openTestAgentSessionDatabase } from './agent-session-record-store-test-harness'
 import { notifyAgentSessionStoreCacheChanges } from './agent-session-store-cache'
-import { savedChatFleet } from './agent-session-scale.test-fixture'
+import { savedChatFleet, scaleDirectory, scaleRecord } from './agent-session-scale.test-fixture'
 
 type Notify = Parameters<typeof notifyAgentSessionStoreCacheChanges>
 
@@ -46,6 +49,41 @@ it.each([100, 1_000])(
   }
 )
 
+// PR #63326: startup restart bookkeeping must not retain a view for every saved chat.
+it('projects startup records without admitting them to the conversation cache', async () => {
+  const journalDatabase = await openTestAgentSessionDatabase(await scaleDirectory())
+  const unreadable = viewModule.agentSessionConversationView(scaleRecord('unreadable'))
+  const project = vi.spyOn(viewModule, 'agentSessionConversationView')
+  const store = AgentSessionRecordStore.open({
+    journalDatabase,
+    hostId: 'local',
+    legacySessionTabIds: [],
+    teammateHomeBots: () => [],
+    records: {
+      records: new Map([['readable', scaleRecord('readable')]]),
+      unreadableRecords: new Map([
+        ['unreadable', { reason: 'future format', raw: null, conversation: unreadable }],
+        ['invalid', { reason: 'invalid row', raw: null }]
+      ]),
+      operations: new Map(),
+      retiredClaimKeys: [],
+      sessionTabs: null,
+      clearPredecessors: new Map()
+    }
+  })
+
+  expect(store.replacedRuntime('readable')).toEqual({ fence: 7, lastProvenAliveAt: 30_000 })
+  expect(store.replacedRuntime('unreadable')).toEqual({ fence: 7, lastProvenAliveAt: 30_000 })
+  expect(store.replacedRuntime('invalid')).toBeUndefined()
+  const startupView = project.mock.results[0]?.value
+  const visible = store.listConversations()
+  expect(visible.map((view) => view.sessionId)).toEqual(['readable', 'unreadable'])
+  expect(visible[0]).toEqual(startupView)
+  expect(visible[0]).not.toBe(startupView)
+  expect(store.getConversation('readable')).toBe(visible[0])
+})
+
+// PR #63326: repeated listings must not rebuild every saved chat's view.
 it('reuses the views of 28,000 saved chats until their rows change', async () => {
   const { store } = await savedChatFleet(28_000)
   const first = store.listConversations()
