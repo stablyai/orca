@@ -181,10 +181,6 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
   }
 
   // Adopted daemon sessions need retained-history hydration after relaunch or the empty headless model hides history from mobile.
-  preferProviderSnapshot(ptyId: string): void {
-    this.providerSnapshotPreferredPtys.add(ptyId)
-  }
-
   seedHeadlessTerminal(
     ptyId: string,
     data: string,

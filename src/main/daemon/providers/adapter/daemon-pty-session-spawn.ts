@@ -63,7 +63,12 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     try {
       return await this.withHistorySpawnLock(sessionId, () =>
         this.withDaemonRetry(() =>
-          this.doSpawn({ ...spawnOpts, sessionId }, operation, historyRecovery)
+          this.doSpawn(
+            { ...spawnOpts, sessionId },
+            operation,
+            historyRecovery,
+            !spawnOpts.sessionId
+          )
         )
       )
     } finally {
@@ -119,7 +124,8 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
   protected async doSpawn(
     opts: PtySpawnOptions,
     operation: PendingDaemonSpawnOperation,
-    historyRecovery: HistoryRecoveryContext
+    historyRecovery: HistoryRecoveryContext,
+    minted = false
   ): Promise<PtySpawnResult> {
     this.assertSpawnAdmission()
     if (
@@ -252,13 +258,7 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
       effectiveRows,
       shellReadySupported: barrier.shellReadySupported,
       shellReadyTimeoutMs: undefined,
-      historySeedSegments: resolveHistorySeedSegments(
-        restoreInfo,
-        opts.historySeed,
-        attachOnly,
-        opts.isNewSession === true || opts.sessionId === undefined,
-        effectiveRows
-      ),
+      historySeedSegments: resolveHistorySeedSegments(restoreInfo, opts, minted, effectiveRows),
       detectColdRestore
     }
     activeSpawnContext = context

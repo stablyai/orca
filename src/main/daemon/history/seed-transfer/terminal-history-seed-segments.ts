@@ -50,22 +50,23 @@ function freshShellViewport(restoreInfo: Pick<HistorySeedSource, 'rows'>): strin
 
 export function resolveHistorySeedSegments(
   restoreInfo: HistorySeedSource | null,
-  seed: PtyHistorySeed | undefined,
-  attachOnly: boolean,
-  isNewOrUnassigned: boolean,
+  opts: { attachOnly?: boolean; historySeed?: PtyHistorySeed; isNewSession?: boolean },
+  mintedSession: boolean,
   effectiveRows: number
 ): readonly string[] | null {
   if (restoreInfo) {
     return getRecoveredHistorySeedSegments(restoreInfo)
   }
-  if (attachOnly || !isNewOrUnassigned || !seed) {
+  const seed = opts.historySeed
+  if (opts.attachOnly === true || !(opts.isNewSession === true || mintedSession) || !seed) {
     return null
   }
   return getRecoveredHistorySeedSegments(
     {
       modes: { alternateScreen: Boolean(seed.alternateScreen) },
       scrollbackAnsi: seed.scrollbackAnsi ?? '',
-      snapshotAnsi: seed.data,
+      // In alternate screen, seed.data carries rehydrateSequences (\x1b[?1049h); seed only the normal buffer.
+      snapshotAnsi: seed.alternateScreen ? '' : seed.data,
       rehydrateSequences: '',
       rows: seed.rows
     },

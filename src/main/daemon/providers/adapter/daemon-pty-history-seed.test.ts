@@ -104,5 +104,31 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
     const newSnapshot = await adapter.getBufferSnapshot('new-pty', { scrollbackRows: 1000 })
     expect(newSnapshot?.data).toContain('MARKER-50')
     expect(adapter.hasRestorableHistory('old-pty')).toBe(false)
+
+    // Omitting sessionId + isNewSession still seeds the minted session, and alt-screen with no normal buffer skips seeding.
+    const minted = await adapter.spawn({
+      cols: 80,
+      rows: 24,
+      historySeed: { data: captured!.data, cols: captured!.cols, rows: captured!.rows }
+    })
+    expect(minted.historySeeded).toBe(true)
+    expect((await adapter.getBufferSnapshot(minted.id, { scrollbackRows: 1000 }))?.data).toContain(
+      'MARKER-50'
+    )
+
+    const emptyAlt = await adapter.spawn({
+      sessionId: 'alt-empty-pty',
+      isNewSession: true,
+      cols: 80,
+      rows: 24,
+      historySeed: {
+        data: '\x1b[0m\x1b[?1049hALT-ONLY',
+        scrollbackAnsi: '',
+        alternateScreen: true,
+        cols: 80,
+        rows: 24
+      }
+    })
+    expect(emptyAlt.historySeeded).toBeUndefined()
   })
 })
