@@ -1,4 +1,4 @@
-import { wslShellExitMarkerPrintf } from '../../../shared/shell/wsl/wsl-shell-exit-marker'
+import { POSIX_WSL_SHELL_EXIT_HOOKS } from '../../../shared/shell/wsl/wsl-shell-exit-marker'
 /**
  * A WSL bridge sh/dash/ash pane's ENV file (read once, by interactive shells only, after the login
  * profile). It first hands ENV back to the user's own value, so children see theirs, and sources it.
@@ -50,16 +50,15 @@ if [ -n "\${WSL_DISTRO_NAME:-}" ]; then
       fi
       ;;
   esac
-  # Report the shell's own exit so the host can tell it from the distro stopping; a terminate kills
-  # the shell without running this. A user's own EXIT trap is kept instead: only bash lists traps
-  # inside $(...) (dash prints none there), so other shells skip the marker and keep the full wait.
+  # Report the shell's own exit so the host can tell it from the distro stopping (see the bash
+  # rcfile). Only bash lists traps inside $(...) (dash prints none there), so only it can prove no
+  # user EXIT, HUP or TERM trap; other shells skip the marker and keep the full stop wait.
   if [ -n "\${BASH_VERSION:-}" ]; then
-    __orca_wsl_shell_exit_marker() {
-      ${wslShellExitMarkerPrintf('"$1"')}
-    }
     case "$(trap)" in
-      *EXIT*) ;;
-      *) trap '__orca_wsl_shell_exit_marker "$?"' EXIT ;;
+      *EXIT*|*HUP*|*TERM*) ;;
+      *)
+${POSIX_WSL_SHELL_EXIT_HOOKS.replace(/^/gm, '      ')}
+        ;;
     esac
   fi
 fi

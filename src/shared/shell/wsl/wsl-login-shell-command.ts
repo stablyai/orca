@@ -54,12 +54,28 @@ export function getWslFishInitCommand(): string {
   return `${getFishCodexShellLaunchPreflight()}${getFishClaudeShellFunction()}\n${FISH_CWD_REPORT_BLOCK}\n${WSL_FISH_SHELL_EXIT_MARKER}`
 }
 
-// Reports the shell's own exit (fish 3+ passes its status) so the host can tell it from the distro
-// stopping; a terminate kills fish without running it.
-const WSL_FISH_SHELL_EXIT_MARKER = `function __orca_wsl_shell_exit_marker --on-event fish_exit
-    set -l __orca_status $status
-    set -q argv[1]; and set __orca_status $argv[1]
-    ${wslShellExitMarkerPrintf('$__orca_status')}
+// Reports the shell's own exit so the host can tell it from the distro stopping. fish_exit also
+// runs when a hangup or TERM (a terminate's poweroff sweep) ends fish, so either marks itself, then
+// dies of it as before. Installed only on fish 3+ (handler listing, $fish_pid) with no user HUP or TERM handler.
+const WSL_FISH_SHELL_EXIT_MARKER = `if set -q fish_pid
+    and not string match -qr 'SIG(HUP|TERM)' -- (functions --handlers-type signal 2>/dev/null; or echo SIGHUP)
+    function __orca_wsl_shell_hangup --on-signal HUP
+        set -g __orca_wsl_signaled 1
+        functions -e __orca_wsl_shell_hangup __orca_wsl_shell_terminated
+        kill -HUP $fish_pid
+        exit 129
+    end
+    function __orca_wsl_shell_terminated --on-signal TERM
+        set -g __orca_wsl_signaled 1
+        functions -e __orca_wsl_shell_hangup __orca_wsl_shell_terminated
+        kill -TERM $fish_pid
+        exit 143
+    end
+    function __orca_wsl_shell_exit_marker --on-event fish_exit
+        set -l __orca_status $status
+        set -q argv[1]; and set __orca_status $argv[1]
+        set -q __orca_wsl_signaled; or ${wslShellExitMarkerPrintf('$__orca_status')}
+    end
 end`
 
 // Mirrors the host scanner's OSC 777 ready marker; shared code cannot import the main-process constant.
