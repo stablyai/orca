@@ -16,7 +16,6 @@ import {
 import {
   invalidRemoteRuntimeResponseError,
   remoteRuntimeAuthReplyError,
-  remoteRuntimeReadyError,
   remoteRuntimeTimeoutError,
   remoteRuntimeUnavailableError
 } from './remote-runtime-request-frames'
@@ -225,7 +224,7 @@ export class RemoteRuntimeRequestConnection {
     handshake: PairedE2EEClientHandshake,
     frame: sealedFrame.RemoteRuntimeSealedFrame
   ): void {
-    const error = remoteRuntimeReadyError(sealedFrame.acceptSealedReady(handshake, frame))
+    const error = sealedFrame.sealedReadyError(handshake, frame)
     if (error) {
       this.close(error)
       return

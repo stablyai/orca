@@ -5,7 +5,6 @@ import { openPreparedSharedControlChannel } from './remote-runtime-shared-contro
 import type { AuthenticatedRuntimeChannel } from './remote-runtime-authenticated-channel'
 import { controlChannelOpener } from './remote-runtime-direct-authenticated-channel'
 import type { SharedControlBinaryChannels } from './remote-runtime-shared-control-binary-channels'
-import { resolveSharedControlReadyWaiters } from './remote-runtime-shared-control-state'
 import { readSharedControlChannelFrame } from './remote-runtime-shared-control-frame-dispatch'
 import { controlBinaryChannels, releaseControlOneLink } from './remote-runtime-one-link'
 import { closeSharedControlAfterError } from './remote-runtime-shared-control-refusal'
@@ -115,7 +114,8 @@ export class RemoteRuntimeSharedControlConnection {
   }
   readonly retryNow = (): boolean => this.reconnect.retryNow()
   pauseStandingRetry(): void {
-    if (this.subscriptions.size === 0) {
+    // Callers waiting for ready wait on the armed retry rather than dialing themselves (#58440).
+    if (this.subscriptions.size === 0 && this.readyWaiters.length === 0) {
       this.retryEpoch += 1
       this.reconnect.clear()
       this.publishDiagnostics()
@@ -143,7 +143,7 @@ export class RemoteRuntimeSharedControlConnection {
       readyWaiters: this.readyWaiters,
       timeoutMs,
       signal,
-      open: () => sharedControlReady.openIfChannelClosed(this.channel, () => this.open())
+      open: () => sharedControlReady.openOnDemand(this.channel, this.reconnect, () => this.open())
     })
   }
 
@@ -151,7 +151,8 @@ export class RemoteRuntimeSharedControlConnection {
     if (this.opening !== null || this.intentionallyClosed) {
       return
     }
-    this.reconnect.clear()
+    // Only an explicit refresh starts a dial over an armed retry: demand waits for it (openOnDemand).
+    this.reconnect.beginDial()
     const generation = this.socketGeneration.begin()
     this.opening = generation
     const demand = this.readyWaiters.length > 0
@@ -220,12 +221,14 @@ export class RemoteRuntimeSharedControlConnection {
 
   private markAuthenticated(generation: number): void {
     this.state = 'ready'
+    // A retry a caller armed while this socket dialed must not outlive it (#58440).
+    this.reconnect.clear()
     this.diagnostics.markReady()
     this.options.onReady?.()
     // Clear predecessor-attempt diagnostics on recovery so Connected cannot retain stale failure details.
     this.publishDiagnostics()
     this.readiness.scheduleStableReset(generation)
-    resolveSharedControlReadyWaiters(this.readyWaiters)
+    sharedControlState.resolveSharedControlReadyWaiters(this.readyWaiters)
     this.replaySubscriptions()
   }
 
@@ -269,7 +272,7 @@ export class RemoteRuntimeSharedControlConnection {
       everReady: this.everReady,
       subscriptions: this.subscriptions,
       closeSocket: (error) =>
-        this.closeSocket(error, { close: { cause, errorCode: refused.code } }),
+        this.closeSocket(error, { close: socketClose.failedClose(cause, refused) }),
       markError: (message) => this.diagnostics.markError(message),
       isClosed: () => this.state === 'closed',
       retry: () => this.scheduleRetry(),
@@ -296,8 +299,8 @@ export class RemoteRuntimeSharedControlConnection {
 
   private closeSocket(error?: Error, options: SharedControlTypes.CloseSocketOptions = {}): void {
     const notifyEndedStreams = socketClose.closeSharedControlSocket({
-      reportClose: () =>
-        this.diagnostics.markSocketClosed(options.close ?? socketClose.LOCAL_CLOSE),
+      close: options.close ?? socketClose.LOCAL_CLOSE,
+      reportClose: (close) => this.diagnostics.markSocketClosed(close),
       environmentId: this.options.environmentId,
       state: this.state,
       pendingRequests: this.pendingRequests,

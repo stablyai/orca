@@ -7,6 +7,7 @@ import { parseRemoteRuntimeJsonText } from './remote-runtime-request-frames'
 import {
   openSealedFrame,
   readSealedFrame,
+  sealedReadyError,
   SEALED_FRAME_FAILURE_MESSAGES
 } from '../remote-runtime-sealed-frame'
 
@@ -60,16 +61,9 @@ export class RemoteRuntimeSubscriptionFrameRouter<TResult> {
   }
 
   private handleReadyFrame(frame: string): void {
-    const readyFrame = this.options.handshake.acceptReadyText(frame)
-    if (readyFrame !== 'accepted') {
-      this.options.fail(
-        new RemoteRuntimeClientError(
-          'invalid_runtime_response',
-          readyFrame === 'invalid'
-            ? 'Remote Orca runtime returned an invalid E2EE handshake frame.'
-            : 'Remote Orca runtime returned an unexpected E2EE handshake frame.'
-        )
-      )
+    const error = sealedReadyError(this.options.handshake, frame)
+    if (error) {
+      this.options.fail(error)
       return
     }
     this.state = 'awaiting_authenticated'
