@@ -18,7 +18,6 @@ import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { antigravityOrcaHomeFolder } from '../../antigravity/antigravity-agy-orca-home'
-import { resolveDefaultHermesHome } from '../../hermes/hermes-default-home'
 import { inSessionFileTurn } from '../../hermes/hermes-session-file-queue'
 import type {
   ChatFileCleanupCandidate,
@@ -178,26 +177,28 @@ async function collectProviderHomes(
   platform: NodeJS.Platform
 ): Promise<string[]> {
   const explicit = env[place.homeEnv]?.trim()
-  const rawHomes: string[] = [
-    place.provider === 'hermes'
-      ? resolveDefaultHermesHome({ homeDir, env, platform })
-      : join(homeDir, ...place.defaultHome.split('/')),
-    ...(explicit && isAbsolute(explicit) ? [explicit] : [])
-  ]
+  const localAppData = platform === 'win32' ? env.LOCALAPPDATA?.trim() : undefined
+  const winHermes =
+    place.provider === 'hermes' &&
+    localAppData &&
+    !localAppData.includes('\0') &&
+    isAbsolute(localAppData)
+      ? [join(resolve(localAppData), 'hermes')]
+      : []
+  const rawHomes = [join(homeDir, ...place.defaultHome.split('/')), ...winHermes]
+  if (explicit && isAbsolute(explicit)) {
+    rawHomes.push(explicit)
+  }
   for (const record of records) {
-    const remote =
-      record.location &&
-      (record.location.executionHostId !== LOCAL_EXECUTION_HOST_ID ||
-        record.location.wslDistro != null)
-    if (record.provider !== place.provider || remote) {
+    if (record.provider !== place.provider || record.location?.wslDistro != null) {
+      continue
+    }
+    if (record.location && record.location.executionHostId !== LOCAL_EXECUTION_HOST_ID) {
       continue
     }
     for (const home of [record.accountHome, record.launchedAccount?.accountHome]) {
-      if (!home || !isLegacyAgentSessionAccountHome(home)) {
-        continue
-      }
-      const trimmed = home.path.trim()
-      if (!trimmed || !isAbsolute(trimmed)) {
+      const trimmed = home && isLegacyAgentSessionAccountHome(home) ? home.path.trim() : ''
+      if (!trimmed || !isAbsolute(trimmed) || !home || !isLegacyAgentSessionAccountHome(home)) {
         continue
       }
       if (home.variable === place.homeEnv) {

@@ -2,11 +2,8 @@
 // startup trigger that serves those daemon starts' fronts. Light on purpose: the relay itself loads
 // only when a daemon start says it keeps an agent's grants, or a chat launches.
 import type { Bot } from '../../../shared/bot-types'
-import { isNewerDaemonRelayClient } from '../../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 import { botHomeFolder } from '../bot-home'
 import { mcpHostListFolder } from '../../mcp-servers/mcp-host-list-folder'
-import { areKeptProviderRelaysListed } from '../../provider-relay/provider-relay-launch-inventory'
-import { providerRelayRoute } from '../../provider-relay/provider-relay-route'
 import {
   MCP_HOST_LIST_RELAY_OWNER,
   verifiedRelayFolders,
@@ -79,18 +76,7 @@ export function serveKeptToolGrants(listed?: Iterable<{ toolGrants?: true }>): v
     })
 }
 
-/** True when all daemon starts answered relay listing and any kept tool grants finished serving. */
-export async function areKeptSharedToolCallersReady(): Promise<boolean> {
-  const route = providerRelayRoute()
-  if (!route) {
-    return true
-  }
-  const clients = await route.all().catch(() => null)
-  if (!clients || clients.some((c) => isNewerDaemonRelayClient(c))) {
-    return false
-  }
-  if (!(await areKeptProviderRelaysListed(() => Promise.resolve(clients)))) {
-    return false
-  }
+/** True when no daemon relays needed kept grants, or every front finished serving cleanly. */
+export async function keptToolGrantsReady(): Promise<boolean> {
   return !needed || (serving ? await serving : false)
 }
