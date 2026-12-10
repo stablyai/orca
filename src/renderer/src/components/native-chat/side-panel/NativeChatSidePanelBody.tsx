@@ -209,7 +209,7 @@ function NativeChatSidePanelSessionContent({
             <p className="max-w-xs text-xs text-chat-foreground-faint">
               {t(
                 'components.native-chat.sidePanel.emptyDescription',
-                'Read-only companion synced with the main chat so it never edits your files. Quote text or paste screenshots here.'
+                'Automatically stays in sync with new turns in the main chat without interrupting it. Quote text or paste screenshots here.'
               )}
             </p>
           </div>

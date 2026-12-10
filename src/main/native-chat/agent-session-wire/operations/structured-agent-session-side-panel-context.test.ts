@@ -137,24 +137,24 @@ describe('buildSidePanelParentContextDelta', () => {
     }
   })
 
-  it('sends read-only framing on turn 1 even when parent is empty and locks side-panel permissions to ask', async () => {
+  it('sends side-chat framing on turn 1 even when parent is empty and preserves configured permissions', async () => {
     const emptyParent = createParentJournal([], 'epoch-0')
     try {
       const initial = await buildSidePanelParentContextDelta({ parentJournal: emptyParent.journal })
       expect(initial?.kind).toBe('initial')
-      expect(initial?.text).toContain('Read-only side chat')
-      expect(initial?.text).toContain('Never edit, create, or delete files')
+      expect(initial?.text).toContain('Side chat sharing the parent')
+      expect(initial?.text).toContain('unless explicitly asked')
     } finally {
       emptyParent.close()
     }
 
-    for (const mode of ['full-access', 'auto', 'accept-edits', 'own']) {
+    for (const mode of ['full-access', 'auto', 'accept-edits', 'ask']) {
       expect(
         resolveSidePanelCreateOptions({ parentSessionId: 'parent' }, undefined, {
           permissionMode: mode,
           model: 'claude-sonnet'
         })
-      ).toEqual({ permissionMode: 'ask', model: 'claude-sonnet' })
+      ).toEqual({ permissionMode: mode, model: 'claude-sonnet' })
     }
   })
 })
