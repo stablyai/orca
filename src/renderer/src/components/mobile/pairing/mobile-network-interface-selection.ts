@@ -24,7 +24,8 @@ export function selectRefreshedNetworkAddress(
   if (
     currentInterface &&
     (currentAddressWasExplicitlySelected ||
-      !isVirtualBridgeInterface(currentInterface.name, currentInterface.hasDefaultRoute))
+      (!currentInterface.tunnel &&
+        !isVirtualBridgeInterface(currentInterface.name, currentInterface.hasDefaultRoute)))
   ) {
     return currentAddress
   }

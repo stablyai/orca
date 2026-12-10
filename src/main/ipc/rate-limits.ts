@@ -19,6 +19,9 @@ export function registerRateLimitHandlers(
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
   ipc.handle('rateLimits:get', () => rateLimits.getState())
+  ipc.handle('rateLimits:getReadings', (_event, hostId?: string) =>
+    rateLimits.getUsageReadings(typeof hostId === 'string' ? hostId : undefined)
+  )
   ipc.handle('rateLimits:refresh', (_event, displayedAccounts?: RuntimeTargetUsageProvider[]) =>
     rateLimits.refresh(Array.isArray(displayedAccounts) ? displayedAccounts : [])
   )
