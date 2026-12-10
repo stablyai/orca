@@ -1,5 +1,6 @@
 import { MobileEndpointNudgeRouter } from './mobile-endpoint-nudge-router'
 import { DirectReturnProbe } from '../relay/mobile-direct-return-probe'
+import { sampleRoundTripMs } from '../relay/mobile-direct-path-latency'
 import type { MobileEndpointSupervisorDependencies } from './mobile-endpoint-supervisor-contract'
 import type { MobileEndpointHysteresis } from './mobile-endpoint-hysteresis'
 import type { StableLogicalRpcClient } from './stable-logical-rpc-client'
@@ -35,6 +36,8 @@ export function createSupervisorDirectReturnProbe(args: {
     canAttempt: () =>
       args.isActive() && !args.isOperationInFlight() && args.logical.getActivePath() === 'relay',
     adoptsAtOnce: () => args.logical.getState() !== 'connected',
+    sampleRelayRoundTripMs: (signal) =>
+      sampleRoundTripMs(args.logical, args.dependencies.now, signal),
     onProbeResult: (reachable) => args.directGrace().recordDirectProbe(reachable),
     beginOperation: args.onBeginOperation,
     migrate: (client, path, abort) => args.logical.migrateTo(client, path, undefined, abort),

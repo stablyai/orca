@@ -1,0 +1,117 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { MobileEndpointSupervisor } from './mobile-endpoint-supervisor'
+import {
+  FakeLogicalClient,
+  FakeSession,
+  dependencies,
+  host,
+  relay
+} from './mobile-endpoint-supervisor-test-fakes'
+import type { RpcResponse } from '../rpc/rpc-wire-types'
+
+vi.mock('../../host-credentials/pairing-keychain', () => ({
+  deletePairingKeychainItem: vi.fn(),
+  readPairingKeychainItem: vi.fn(),
+  writePairingKeychainItem: vi.fn()
+}))
+vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
+
+const statusReply: RpcResponse = {
+  id: 'rpc-1',
+  ok: true,
+  result: {},
+  _meta: { runtimeId: 'runtime-1' }
+}
+
+function answerAfter(session: FakeSession, ms: number): void {
+  session.sendRequest.mockImplementation(
+    () => new Promise((resolve) => setTimeout(() => resolve(statusReply), ms))
+  )
+}
+
+function startOnLiveRelay(relayMs: number, directMs: number) {
+  const logical = new FakeLogicalClient('connected', 'relay')
+  answerAfter(logical, relayMs)
+  const openDirect = vi.fn(() => {
+    const session = new FakeSession('connected')
+    answerAfter(session, directMs)
+    return session
+  })
+  const supervisor = new MobileEndpointSupervisor(
+    logical,
+    host.id,
+    relay,
+    dependencies({ openDirect })
+  )
+  return { logical, supervisor, openDirect }
+}
+
+describe('returning from a live Relay to a reachable LAN', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('moves to LAN after three consecutive clearly faster probes, not after one', async () => {
+    vi.useFakeTimers()
+    const { logical, supervisor, openDirect } = startOnLiveRelay(80, 5)
+    try {
+      await supervisor.start()
+      // First probe at the 15 s idle cadence, then confirmations every 5 s.
+      await vi.advanceTimersByTimeAsync(20_500)
+      expect(openDirect).toHaveBeenCalledTimes(2)
+      expect(logical.getActivePath()).toBe('relay')
+
+      await vi.advanceTimersByTimeAsync(5_500)
+      expect(openDirect).toHaveBeenCalledTimes(3)
+      expect(logical.getActivePath()).toBe('lan')
+      expect(logical.getState()).toBe('connected')
+    } finally {
+      supervisor.stop()
+    }
+  })
+
+  it('keeps a live Relay when the direct path answers but is not meaningfully faster', async () => {
+    vi.useFakeTimers()
+    const { logical, supervisor, openDirect } = startOnLiveRelay(40, 35)
+    try {
+      await supervisor.start()
+      await vi.advanceTimersByTimeAsync(120_000)
+      expect(openDirect.mock.calls.length).toBeGreaterThanOrEqual(3)
+      expect(logical.getActivePath()).toBe('relay')
+    } finally {
+      supervisor.stop()
+    }
+  })
+
+  it('waits out the dwell before returning to a LAN that just dropped to Relay', async () => {
+    vi.useFakeTimers()
+    const logical = new FakeLogicalClient('connected', 'lan')
+    logical.getLastConnectedAt = () => Date.now()
+    answerAfter(logical, 80)
+    const openDirect = vi.fn(() => {
+      const session = new FakeSession('connected')
+      answerAfter(session, 5)
+      return session
+    })
+    const supervisor = new MobileEndpointSupervisor(
+      logical,
+      host.id,
+      relay,
+      dependencies({ openDirect })
+    )
+    try {
+      await supervisor.start()
+      await vi.advanceTimersByTimeAsync(0)
+      logical.publishState('reconnecting')
+      await vi.advanceTimersByTimeAsync(3_000)
+      expect(logical.getActivePath()).toBe('relay')
+
+      await vi.advanceTimersByTimeAsync(50_000)
+      expect(openDirect).toHaveBeenCalled()
+      expect(logical.getActivePath()).toBe('relay')
+
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(logical.getActivePath()).toBe('lan')
+    } finally {
+      supervisor.stop()
+    }
+  })
+})

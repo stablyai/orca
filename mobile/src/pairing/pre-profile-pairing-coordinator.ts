@@ -40,6 +40,7 @@ import {
 } from './pre-profile-pairing-commit'
 import { activateHostDeviceKey } from '../host-credentials/host-device-key-store'
 import { assertMobilePairingOffer } from './mobile-pairing-offer-scope'
+import { isUnreachableFromPhone } from '../transport/connection/undialable-direct-endpoint'
 
 export type PreProfilePairingAttempt = {
   readonly result: Promise<{ hostId: string }>
@@ -195,14 +196,16 @@ async function runPairing(
     assertPairingActive(isDisposed)
   }
 
-  const directClient = dependencies.connectDirect(
-    offer.endpoint,
-    offer.deviceToken,
-    offer.publicKeyB64,
-    { ...connectOptions, onLog: attributePairingLogPath('direct', connectOptions?.onLog) }
-  )
-  clients.add(directClient)
-  const candidates: PairingCandidate[] = [{ path: 'direct', client: directClient }]
+  const candidates: PairingCandidate[] = []
+  if (!(journal && isUnreachableFromPhone(offer.endpoint))) {
+    const directClient = dependencies.connectDirect(
+      offer.endpoint,
+      offer.deviceToken,
+      offer.publicKeyB64,
+      { ...connectOptions, onLog: attributePairingLogPath('direct', connectOptions?.onLog) }
+    )
+    candidates.push({ path: 'direct', client: directClient })
+  }
   const log = createPairingRelayLogger(connectOptions?.onLog)
   if (journal) {
     log(
@@ -237,9 +240,9 @@ async function runPairing(
       now: dependencies.now,
       onLog: attributePairingLogPath('relay', connectOptions?.onLog)
     })
-    clients.add(relayClient)
     candidates.push({ path: 'relay', client: relayClient })
   }
+  candidates.forEach(({ client }) => clients.add(client))
   const winner = await racePairingCandidates(candidates)
   log('success', 'Pairing path selected', `winner: ${winner.path}`)
   assertPairingActive(isDisposed)
