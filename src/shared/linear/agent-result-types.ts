@@ -40,6 +40,9 @@ export type LinearNamedEntity = {
 export type LinearUserSummary = {
   id?: string | null
   displayName?: string | null
+  /** The member's full name, so an agent can match a real name when displayName is a nickname. */
+  name?: string | null
+  email?: string | null
   avatarUrl?: string | null
 }
 

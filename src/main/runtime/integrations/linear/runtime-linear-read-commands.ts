@@ -16,14 +16,28 @@ import type {
   LinearTeamLabelsResult,
   LinearTeamListResult,
   LinearTeamMembersResult,
-  LinearTeamStatesResult
+  LinearTeamStatesResult,
+  LinearUserSummary
 } from '../../../../shared/linear/agent-result-types'
+import type { LinearTeamMemberNode } from '../../../linear/requests/linear-graphql-client'
 import type {
   LinearMcpIssueListRequest,
   LinearMcpIssueListResult
 } from '../../../../shared/linear/mcp-issue-list'
 import { RuntimeLinearContextCommands } from './runtime-linear-context-commands'
 import { linearPriorityLabel } from '../../../../shared/linear/priority-label'
+
+/** The member fields an agent uses to pick an assignee. Keeps name and email so a nickname
+ *  displayName does not hide the real person from an agent asked to assign to their name. */
+export function linearTeamMemberSummary(member: LinearTeamMemberNode): LinearUserSummary {
+  return {
+    id: member.id,
+    displayName: member.displayName,
+    name: member.name,
+    email: member.email,
+    avatarUrl: member.avatarUrl
+  }
+}
 
 export class RuntimeLinearReadCommands extends RuntimeLinearContextCommands {
   async linearTeamListForAgents(params: {
@@ -62,11 +76,7 @@ export class RuntimeLinearReadCommands extends RuntimeLinearContextCommands {
       const members = await getLinearTeamMembersOrThrow(team.id, team.workspaceId)
       return {
         team: this.linearTeamSummary(team),
-        members: members.map((member) => ({
-          id: member.id,
-          displayName: member.displayName,
-          avatarUrl: member.avatarUrl
-        })),
+        members: members.map(linearTeamMemberSummary),
         meta: { workspaceId: team.workspaceId, returned: members.length }
       }
     } catch (error) {
