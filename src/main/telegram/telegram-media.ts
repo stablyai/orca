@@ -1,5 +1,6 @@
 // Inbound Telegram media metadata inspection with 20 MB Bot API guard (never buffers unused bytes), and reply.md upload.
 import { TelegramApiError, type TelegramMessage } from './telegram-api-types'
+import { telegramImageLine } from './telegram-asker-images'
 import { TELEGRAM_MAX_INBOUND_FILE_BYTES, type TelegramBotApiClient } from './telegram-bot-api'
 import {
   buildReplyDocumentSummary,
@@ -13,6 +14,7 @@ export const TELEGRAM_MEDIA_ERROR_NOTICE =
   'Could not inspect this Telegram attachment — please retry or paste its text.'
 
 export type TelegramInboundAttachmentMeta = {
+  fileId: string
   filename: string
   mimeType: string
   fileSize?: number
@@ -106,7 +108,12 @@ export async function inspectInboundTelegramMedia(
         notices.push(TELEGRAM_OVERSIZED_FILE_NOTICE)
         continue
       }
-      attachments.push({ filename: item.filename, mimeType: item.mimeType, fileSize: size })
+      attachments.push({
+        fileId: item.fileId,
+        filename: item.filename,
+        mimeType: item.mimeType,
+        fileSize: size
+      })
     } catch (error) {
       notices.push(
         isOversizedError(error) ? TELEGRAM_OVERSIZED_FILE_NOTICE : TELEGRAM_MEDIA_ERROR_NOTICE
@@ -137,13 +144,18 @@ export async function prepareInboundTelegramText(
       })
       .catch(() => undefined)
   }
-  const attach = media.attachments
-    .map((a) =>
-      a.fileSize !== undefined
-        ? `[Attachment: ${a.filename} (${a.mimeType}, ${a.fileSize} bytes)]`
-        : `[Attachment: ${a.filename} (${a.mimeType})]`
-    )
-    .join('\n')
+  // Images go with the turn (telegramAskerImages reads these lines, so they come last); other files
+  // are named only, and say so.
+  const isImage = (a: TelegramInboundAttachmentMeta) => a.mimeType.startsWith('image/')
+  const attach = [
+    ...media.attachments
+      .filter((a) => !isImage(a))
+      .map(
+        (a) =>
+          `[Attachment: ${a.filename} (${a.mimeType}${a.fileSize !== undefined ? `, ${a.fileSize} bytes` : ''}), not attached: only images come through]`
+      ),
+    ...media.attachments.filter(isImage).map((a) => telegramImageLine(a.filename, a.fileId))
+  ].join('\n')
   return [...parts, attach].filter(Boolean).join('\n\n').trim()
 }
 
