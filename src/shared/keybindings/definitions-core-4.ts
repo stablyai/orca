@@ -217,5 +217,27 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     conflictGroups: ['global', 'tabs', 'botItem'],
     searchKeywords: ['shortcut', 'bot', 'item', 'items', 'next', 'down'],
     defaultBindings: platformBindings(['Mod+Alt+ArrowDown'])
+  },
+  {
+    id: 'workspace.deleteActive',
+    title: 'Delete Active Workspace',
+    group: 'Global',
+    scope: 'global',
+    conflictGroups: ['global', 'tabs', 'terminal', 'chat', 'fileExplorer'],
+    searchKeywords: [
+      'shortcut',
+      'global',
+      'workspace',
+      'active workspace',
+      'current workspace',
+      'worktree',
+      'delete',
+      'remove',
+      'trash'
+    ],
+    // Why: opt-in only so active-workspace deletion never fires without an explicit user binding.
+    defaultBindings: platformBindings([]),
+    allowInTerminal: true,
+    runsInChatPrompt: true
   }
 ]
