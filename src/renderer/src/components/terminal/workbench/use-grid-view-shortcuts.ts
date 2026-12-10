@@ -29,13 +29,15 @@ export function useGridViewShortcuts(): void {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
+      // A chord main replays (a double tap, a page's key) has no target: what has focus owns it.
+      const target = event.target instanceof Element ? event.target : document.activeElement
       if (
         event.defaultPrevented ||
         event.isComposing ||
         event.key === 'Process' ||
-        (event.target instanceof Element &&
+        (target instanceof Element &&
           // The recorder takes chords; Monaco Find's own ⌥⌘ toggles (⌥⌘W whole word) and dialogs keep theirs.
-          event.target.closest(
+          target.closest(
             '[data-shortcut-recorder-active], .monaco-editor .find-widget, [role="dialog"], [role="alertdialog"]'
           ) !== null) ||
         useAppStore.getState().activeModal !== 'none'
@@ -46,8 +48,7 @@ export function useGridViewShortcuts(): void {
       const current = gridViewScreen(gridViewStore.getState(), activeWorktreeId, activeView)
       const shortcut = matchGridViewShortcut(current, event, getShortcutPlatform(), keybindings, {
         context:
-          event.target instanceof HTMLElement &&
-          event.target.classList.contains('xterm-helper-textarea')
+          target instanceof HTMLElement && target.classList.contains('xterm-helper-textarea')
             ? 'terminal'
             : 'app',
         terminalShortcutPolicy: settings?.terminalShortcutPolicy

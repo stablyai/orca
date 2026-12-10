@@ -34,3 +34,36 @@ it('leaves an unrestricted mount unrestricted', () => {
   admit(restrictions)
   expect(restrictions.has('b')).toBe(false)
 })
+
+it('admits a deferred cell’s hidden bound tab once parking is off, keeping unbound restored tabs waiting', () => {
+  const restrictions = new Map<string, ReadonlySet<string>>([['b', new Set(['visible'])]])
+  const deferred = new Map<string, ReadonlySet<string>>([['b', new Set(['bound', 'cold'])]])
+  admitShownCellTerminals({
+    worktreeId: 'b',
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: admission reads these maps only
+    storeState: {
+      unifiedTabsByWorktree: {},
+      ptyIdsByTabId: {},
+      terminalLayoutsByTabId: {},
+      pendingStartupByTabId: {}
+    } as never,
+    terminalTabsOf: {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the tab fields the unbound check reads
+      b: [
+        { id: 'visible' },
+        { id: 'bound' },
+        { id: 'cold', restoredFromSession: true, ptyId: null }
+      ] as never
+    },
+    splitGroupsOf: {},
+    rememberedTabOf: { b: 'visible' },
+    activityTerminalPortals: [],
+    pendingStartupByTabId: {},
+    pairedRuntimeParkingEnvironmentIds: undefined,
+    parkingEnabled: false,
+    mountedWorktreeIds: new Set(['b']),
+    restrictions,
+    deferredMountTabIdsByWorktree: deferred
+  })
+  expect([...(restrictions.get('b') ?? [])].sort()).toEqual(['bound', 'visible'])
+})

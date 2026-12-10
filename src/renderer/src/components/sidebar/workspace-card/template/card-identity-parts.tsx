@@ -92,8 +92,14 @@ function CardTitle({
 }
 
 /** The workspace's grid cell number, as in its cell header. */
-function CardGridCellBadge({ workspaceId }: { workspaceId: string }): React.JSX.Element | null {
-  return <SidebarGridCellBadge mark={useSidebarGridCellMark(workspaceId)} />
+function CardGridCellBadge({
+  workspaceId,
+  hostId
+}: {
+  workspaceId: string
+  hostId: string
+}): React.JSX.Element | null {
+  return <SidebarGridCellBadge mark={useSidebarGridCellMark(workspaceId, hostId)} />
 }
 
 function sshControl(props: Readonly<Record<string, unknown>>, card: Card): React.ReactNode {
@@ -229,7 +235,10 @@ function CardTitlePrSlot({
 export const CARD_IDENTITY_PARTS = {
   Title: part(['dimWhenRead', 'tooltip'], (props, _children, card) => (
     <>
-      <CardGridCellBadge workspaceId={card.worktree.id} />
+      <CardGridCellBadge
+        workspaceId={card.worktree.id}
+        hostId={getWorktreeExecutionHostId(card.worktree, card.repo)}
+      />
       <CardTitle props={props} card={card} />
     </>
   )),

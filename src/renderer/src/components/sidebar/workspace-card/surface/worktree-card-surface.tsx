@@ -3,6 +3,7 @@ import { LoaderCircle } from 'lucide-react'
 
 import { cn } from '@/lib/class-names'
 import WorktreeContextMenu from '../../workspace-actions/context-menu/WorktreeContextMenu'
+import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { useIsSleepingWorktree } from '../../workspace-actions/sleep/use-worktree-sleep-state'
 import { getWorktreeCardFrameGeometry } from './worktree-card-frame-geometry'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
@@ -51,7 +52,9 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
   } = card
   const isSleeping = useIsSleepingWorktree(worktree.id)
   // The active grid cell's row carries the cell's blue frame.
-  const activeGridCell = useSidebarGridCellMark(worktree.id)?.active === true
+  const activeGridCell =
+    useSidebarGridCellMark(worktree.id, getWorktreeExecutionHostId(worktree, card.repo))?.active ===
+    true
   const { newCardStyleV2 } = card
   const geometryFor = (statusLane: boolean) =>
     getWorktreeCardFrameGeometry({

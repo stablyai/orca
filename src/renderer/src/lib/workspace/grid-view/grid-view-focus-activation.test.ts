@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const activated: string[] = []
 vi.mock('./grid-view-activation', () => ({
@@ -6,8 +6,12 @@ vi.mock('./grid-view-activation', () => ({
 }))
 
 import { useAppStore } from '@/store'
-import { gridViewStore } from './grid-view-core-store'
-import { activateGridCellFromFocus, noteGridUserInput } from './grid-view-focus-activation'
+import { CLOSED, gridViewStore } from './grid-view-core-store'
+import {
+  activateGridCellFromFocus,
+  isCellNavigationInput,
+  noteGridUserInput
+} from './grid-view-focus-activation'
 
 beforeEach(() => {
   activated.length = 0
@@ -43,4 +47,16 @@ it('outside a grid on screen, focus is not gated or reported', () => {
   expect(activateGridCellFromFocus('b', 5000)).toBe(true)
   expect(activated).toEqual([])
   expect(console.warn).not.toHaveBeenCalled()
+})
+
+// Shared-worker files keep module state: leave the grid closed for the next file.
+afterEach(() => {
+  gridViewStore.setState(CLOSED, true)
+})
+
+it('only a press or Tab authorises focus into another cell; typing does not', () => {
+  expect(isCellNavigationInput({ type: 'pointerdown', isTrusted: true })).toBe(true)
+  expect(isCellNavigationInput({ type: 'keydown', isTrusted: true, key: 'Tab' })).toBe(true)
+  expect(isCellNavigationInput({ type: 'keydown', isTrusted: true, key: 'a' })).toBe(false)
+  expect(isCellNavigationInput({ type: 'keydown', isTrusted: false, key: 'Tab' })).toBe(false)
 })

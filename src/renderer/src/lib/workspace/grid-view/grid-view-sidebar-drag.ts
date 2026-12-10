@@ -18,6 +18,9 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import { useAppStore } from '@/store'
 import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
+import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
@@ -182,20 +185,20 @@ export function dropProjectIntoGridView(repo: HeaderRepo, x: number, y: number):
   )
 }
 
-type FolderWorkspaceRow = {
-  id: string
-  projectGroupId: string
-  isArchived: boolean
-  connectionId?: string | null
-  executionHostId?: string | null
-}
+type FolderWorkspaceRow = Pick<
+  FolderWorkspace,
+  'id' | 'projectGroupId' | 'isArchived' | 'connectionId' | 'executionHostId'
+>
 
 /**
  * A folder project's only workspace, or null when it has none or several. With `hostId` (a header for
  * one host's copy of the group), only that host's workspaces count.
  */
 export function onlyFolderWorkspaceKeyOfProjectGroup(
-  state: { folderWorkspaces?: readonly FolderWorkspaceRow[] },
+  state: {
+    folderWorkspaces?: readonly FolderWorkspaceRow[]
+    projectGroups?: readonly Pick<ProjectGroup, 'id' | 'connectionId' | 'executionHostId'>[]
+  },
   projectGroupId: string,
   hostId?: string
 ): string | null {
@@ -203,7 +206,9 @@ export function onlyFolderWorkspaceKeyOfProjectGroup(
     (workspace) =>
       workspace.projectGroupId === projectGroupId &&
       !workspace.isArchived &&
-      (hostId === undefined || getRepoExecutionHostId(workspace) === hostId)
+      // The folder catalog's own rule: an unstamped row takes its project group's host.
+      (hostId === undefined ||
+        getFolderWorkspaceHostId(workspace, state.projectGroups ?? []) === hostId)
   )
   return members.length === 1 ? folderWorkspaceKey(members[0]!.id) : null
 }

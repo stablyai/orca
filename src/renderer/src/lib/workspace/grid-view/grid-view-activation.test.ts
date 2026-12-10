@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import {
   activateNeighbourOfEmptiedCell,
@@ -7,6 +7,7 @@ import {
 } from './grid-view-activation'
 import { gridViewStore, setGridViewColumns } from './grid-view-store'
 import { landOnEmptiedWorktree } from '@/store/slices/tabs/tabs-empty-workspace'
+import { CLOSED } from './grid-view-core-store'
 
 // Workspaces whose open is refused (blocked folder path, host offline); the rest open and become active.
 const refused = new Set<string>()
@@ -62,4 +63,9 @@ it('hands an emptied cell over once main has dropped its last tab', () => {
   expect(landOnEmptiedWorktree(set, useAppStore.getState, 'a')).toBe(true)
   expect(useAppStore.getState().activeWorktreeId).toBe('b')
   expect(gridViewStore.getState().columns).toEqual([['a', 'b'], ['c']])
+})
+
+// Shared-worker files keep module state: leave the grid closed for the next file.
+afterEach(() => {
+  gridViewStore.setState(CLOSED, true)
 })

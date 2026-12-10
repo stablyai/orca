@@ -5,6 +5,7 @@ import { subscribeTabGroupBodyRect, type TabGroupBodyRect } from './tab-group-bo
 import { useTabGroupOverlayFrame } from './use-tab-group-overlay-frame'
 import { activateGridCell } from '@/lib/workspace/grid-view/grid-view-activation'
 import { activateGridCellFromFocus } from '@/lib/workspace/grid-view/grid-view-focus-activation'
+import { focusActiveGridCell } from '@/components/terminal/workbench/focus-active-grid-cell'
 
 const HAS_CSS_ANCHOR_POSITIONING =
   typeof CSS !== 'undefined' &&
@@ -155,7 +156,12 @@ export function RetainedPaneHost({
 
   // Focus arriving without user input (a restore, a deferred focus) never switches the active cell.
   const focusPane = useCallback(() => {
-    if (activateGridCellFromFocus(worktreeId) && groupId !== undefined && onFocusOwningGroup) {
+    if (!activateGridCellFromFocus(worktreeId)) {
+      // A refused move hands DOM focus back to the active cell, so typing still reaches it.
+      focusActiveGridCell()
+      return
+    }
+    if (groupId !== undefined && onFocusOwningGroup) {
       onFocusOwningGroup(groupId)
     }
   }, [groupId, onFocusOwningGroup, worktreeId])

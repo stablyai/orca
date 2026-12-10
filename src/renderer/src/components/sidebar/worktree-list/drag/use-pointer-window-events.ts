@@ -80,7 +80,8 @@ export function useWorktreePointerDragWindowEvents(args: {
         commitGridViewSidebarDrop(
           event.clientX,
           event.clientY,
-          drag.draggedIds,
+          // The grid takes one workspace: the pressed row, with its own host.
+          [drag.worktreeId],
           getExecutionHostIdFromWorktreeHostIdentity(drag.worktreeKey)
         )
       ) {

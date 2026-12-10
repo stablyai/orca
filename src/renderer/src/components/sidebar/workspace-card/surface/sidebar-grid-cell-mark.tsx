@@ -35,8 +35,14 @@ export function sidebarGridCellMark(input: {
   activeWorkspaceId: string | null
   workspaceId: string
   unread: boolean
+  /** The sidebar row's host, and the host the cell was added from: a twin on another host is no cell. */
+  rowHost?: string
+  cellHost?: string
 }): SidebarGridCellMark | null {
   if (!input.gridViewAvailable || input.columns.length === 0) {
+    return null
+  }
+  if (input.rowHost && input.cellHost && input.rowHost !== input.cellHost) {
     return null
   }
   const number = numberGridViewCells(layoutGridView(input.columns)).get(input.workspaceId)
@@ -47,9 +53,15 @@ export function sidebarGridCellMark(input: {
   return { number, tone: input.unread ? 'unread' : active ? 'active' : 'plain', active }
 }
 
-export function useSidebarGridCellMark(workspaceId: string | null): SidebarGridCellMark | null {
+export function useSidebarGridCellMark(
+  workspaceId: string | null,
+  rowHost?: string
+): SidebarGridCellMark | null {
   const gridViewAvailable = useCanUseGridView()
   const columns = useStore(gridViewStore, (state) => state.columns)
+  const cellHost = useStore(gridViewStore, (state) =>
+    workspaceId === null ? undefined : state.hostByWorkspaceId[workspaceId]
+  )
   const activeWorkspaceId = useAppStore((state) => state.activeWorktreeId)
   const isCell = workspaceId !== null && columns.some((column) => column.includes(workspaceId))
   const unread = useAppStore((state) =>
@@ -64,9 +76,11 @@ export function useSidebarGridCellMark(workspaceId: string | null): SidebarGridC
             columns,
             activeWorkspaceId,
             workspaceId,
-            unread
+            unread,
+            rowHost,
+            cellHost
           }),
-    [gridViewAvailable, columns, activeWorkspaceId, workspaceId, unread]
+    [gridViewAvailable, columns, activeWorkspaceId, workspaceId, unread, rowHost, cellHost]
   )
 }
 
@@ -110,6 +124,11 @@ export function ProjectHeaderGridCellBadge({
   groupBy: string
 }): React.JSX.Element | null {
   const { repo, projectGroup } = row
+  const hostId = repo
+    ? getRepoExecutionHostId(repo)
+    : projectGroup && 'createdFrom' in projectGroup
+      ? getRepoExecutionHostId(projectGroup)
+      : undefined
   const workspaceId = useAppStore((state) => {
     if (groupBy !== 'repo') {
       return null
@@ -121,8 +140,7 @@ export function ProjectHeaderGridCellBadge({
       return null
     }
     // A header for one host's copy of the group counts only that host's workspaces.
-    const hostId = 'createdFrom' in projectGroup ? getRepoExecutionHostId(projectGroup) : undefined
     return onlyFolderWorkspaceKeyOfProjectGroup(state, projectGroup.id, hostId)
   })
-  return <SidebarGridCellBadge mark={useSidebarGridCellMark(workspaceId)} />
+  return <SidebarGridCellBadge mark={useSidebarGridCellMark(workspaceId, hostId)} />
 }

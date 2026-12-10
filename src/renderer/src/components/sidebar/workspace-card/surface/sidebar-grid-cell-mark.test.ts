@@ -29,3 +29,13 @@ it('marks nothing outside the grid, with no grid, or with the grid view off', ()
   expect(mark('a', { columns: [] })).toBeNull()
   expect(mark('a', { gridViewAvailable: false })).toBeNull()
 })
+
+it('a row on another host than the cell is not marked', () => {
+  // The SSH copy of `a` is the cell; the local row with the same ID is not.
+  expect(mark('a', { rowHost: 'local', cellHost: 'ssh:box' })).toBeNull()
+  expect(mark('a', { rowHost: 'ssh:box', cellHost: 'ssh:box' })).toEqual({
+    number: 1,
+    tone: 'active',
+    active: true
+  })
+})

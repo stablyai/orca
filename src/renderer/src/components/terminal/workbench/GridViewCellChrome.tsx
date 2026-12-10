@@ -13,6 +13,9 @@ import {
   focusGridCell,
   removeGridCell
 } from '@/lib/workspace/grid-view/grid-view-activation'
+import { gridCellHost } from '@/lib/workspace/grid-view/grid-view-core-store'
+import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
+import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { cn } from '@/lib/class-names'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -52,13 +55,22 @@ function useWorkspaceTitle(workspaceId: string, path: string): string {
     if (scope?.type !== 'folder') {
       return null
     }
-    const folder = selectFolderWorkspaces(state)?.find(
+    // Copies of one folder on two hosts can differ in name: take the cell's host's copy.
+    const host = gridCellHost(workspaceId)
+    const groups = state.projectGroups ?? []
+    const copies = (selectFolderWorkspaces(state) ?? []).filter(
       (entry) => entry.id === scope.folderWorkspaceId
     )
+    const folder =
+      (host && copies.find((entry) => getFolderWorkspaceHostId(entry, groups) === host)) ??
+      copies[0]
     if (!folder) {
       return null
     }
-    const project = state.projectGroups?.find((group) => group.id === folder.projectGroupId)
+    const projects = groups.filter((group) => group.id === folder.projectGroupId)
+    const folderHost = getFolderWorkspaceHostId(folder, groups)
+    const project =
+      projects.find((group) => getRepoExecutionHostId(group) === folderHost) ?? projects[0]
     return [project?.name, folder.name].filter(Boolean).join(' · ')
   })
   if (folderTitle) {
@@ -126,6 +138,12 @@ export function GridViewCellChrome({
           activateGridCell(rect.workspaceId)
           if (inGrid) {
             startHeaderDrag(event)
+          }
+        }}
+        // A press on the title keeps typing in the cell: focus follows into its terminal or editor.
+        onClick={(event) => {
+          if (!(event.target instanceof Element && event.target.closest('button'))) {
+            focusActiveGridCell()
           }
         }}
         onDoubleClick={
