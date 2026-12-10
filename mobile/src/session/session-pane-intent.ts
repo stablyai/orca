@@ -51,7 +51,9 @@ export function decodeSubagentRouteId(value: string): string | null {
   }
   const text = new TextDecoder().decode(bytes)
   // Why: a lenient decoder maps invalid UTF-8 to U+FFFD, so re-encoding would not reproduce the input.
-  return encodeBase64Bytes(new TextEncoder().encode(text)) === padded ? text : null
+  return text.length > 0 && encodeBase64Bytes(new TextEncoder().encode(text)) === padded
+    ? text
+    : null
 }
 
 /** The query fragment for a subagent open: its id and a fresh intent, or nothing. */
