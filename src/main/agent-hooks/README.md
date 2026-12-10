@@ -109,5 +109,10 @@ proceeds as if Orca were not there. Every other script discards the reply, so fo
 | Gemini (BeforeTool/AfterTool), Cursor (preToolUse, beforeShellExecution, …), Kiro, Jcode (pre_tool, posted in the background) | their own names                  | no                                                  |
 | Amp, Hermes (plugins)                                                                                                         | tool.call / pre_tool_call        | no: posts are not awaited for a decision            |
 
+Claude chats (bots included) don't use the hook script: their launch registers Claude Code's own
+`PreToolUse`/`PostToolUse`/`PostToolUseFailure` callbacks through the Agent SDK
+(`claude/structured/launch/claude-chat-tool-plugin-hooks.ts`). They run on every call, Full access
+included, carry the chat's `workspaceId` and `chatId`, and honour `deny` with the same 6 s budget.
+
 SSH and WSL agents post to a relay on their host, which answers locally and forwards status
 only, so their tool calls are not hooked yet.

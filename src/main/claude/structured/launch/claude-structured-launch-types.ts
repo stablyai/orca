@@ -21,6 +21,7 @@ export type ClaudeStructuredSdkOptions = Pick<
   | 'resume'
   | 'resumeSessionAt'
   | 'forkSession'
+  | 'hooks'
 > &
   ClaudePermissionOptions & { promptSuggestions?: boolean } & Awaited<
     ReturnType<typeof claudeBotSessionOptions>
