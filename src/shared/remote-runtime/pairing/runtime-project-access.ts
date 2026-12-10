@@ -63,5 +63,7 @@ export function sameProjectAccess(
   if (left === null || right === null) {
     return left === right
   }
-  return left.length === right.length && left.every((id, index) => right[index] === id)
+  // As sets: a picker lists ids in sidebar order, the host stores them sorted.
+  const shared = new Set(right)
+  return new Set(left).size === shared.size && left.every((id) => shared.has(id))
 }

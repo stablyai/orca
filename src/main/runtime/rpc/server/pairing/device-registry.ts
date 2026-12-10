@@ -103,8 +103,7 @@ export class DeviceRegistry extends DeviceRegistryProjectAccess {
       scope,
       this.seenDeviceIds,
       validGrants(grants, scope) ?? [],
-      options.offerTtlMs,
-      options.createdByDeviceId,
+      options,
       (device) => this.sessionTokens.has(device.deviceId) || device.token !== undefined
     )
     return this.createAndPersistDevice(retained, name, scope, pairingReach, grants, options)

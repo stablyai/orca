@@ -1,5 +1,5 @@
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getOptionalStringFlag } from '../arguments/flags'
+import { getOptionalStringFlag, getOptionalStringFlagAllowingEmpty } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
@@ -17,6 +17,7 @@ import {
   type PairingListDevicesResult,
   type PairingRevokeDeviceResult
 } from '../../shared/remote-runtime/pairing/pairing-device-admin-contract'
+import { getRepoExecutionHostId } from '../../shared/execution-host/execution-host'
 import { escapeTerminalControlCharacters } from '../../shared/terminal/output/terminal-control-character-escape'
 
 /** The terminal this runs in, so a link minted from a paired client's terminal goes when that client is revoked. */
@@ -85,15 +86,17 @@ function requirePairingOwner(client: RuntimeClient): void {
   }
 }
 
-/** A mistyped id would mint a link that reaches nothing; name it instead. */
-async function requireKnownProjects(client: RuntimeClient, projects: string[]): Promise<void> {
+/** A mistyped id, or a project on SSH or another host, would mint a link that reaches nothing; name it instead. */
+async function requireShareableProjects(client: RuntimeClient, projects: string[]): Promise<void> {
   const { repos } = (await client.call<RuntimeRepoList>('repo.list')).result
-  const known = new Set(repos.map((repo) => repo.id))
-  const unknown = projects.filter((id) => !known.has(id))
-  if (projects.length === 0 || unknown.length > 0) {
+  const shareable = new Set(
+    repos.filter((repo) => getRepoExecutionHostId(repo) === 'local').map((repo) => repo.id)
+  )
+  const rejected = projects.filter((id) => !shareable.has(id))
+  if (projects.length === 0 || rejected.length > 0) {
     throw new RuntimeClientError(
       'invalid_argument',
-      `--projects needs project ids from \`orca repo list --json\`${unknown.length > 0 ? `; unknown: ${unknown.join(', ')}` : ''}`
+      `--projects needs ids of projects on this computer from \`orca repo list --json\`${rejected.length > 0 ? `; unknown or on another host: ${rejected.join(', ')}` : ''}`
     )
   }
 }
@@ -110,7 +113,8 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
         '--grant-desktop-control applies only to an access link, not --mobile'
       )
     }
-    const projects = getOptionalStringFlag(flags, 'projects')
+    // An empty value (an unset shell variable) must fail, never fall back to a full-access link.
+    const projects = getOptionalStringFlagAllowingEmpty(flags, 'projects')
       ?.split(',')
       .map((id) => id.trim())
       .filter(Boolean)
@@ -121,7 +125,7 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     if (projects !== undefined) {
-      await requireKnownProjects(client, projects)
+      await requireShareableProjects(client, projects)
     }
     const params: PairingCreateOfferParams = {
       scope: mobile ? 'mobile' : 'runtime',

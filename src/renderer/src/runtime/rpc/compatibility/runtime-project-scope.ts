@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import {
   projectScopedMethodDenial,
   sharedRepoIdsOfStatus,
@@ -39,13 +39,31 @@ export function notSharedFailure(method: string): RuntimeRpcFailure {
 
 /** Re-renders when the environment's status changes; false for null (no remote environment). */
 export function useProjectScopedRuntimeEnvironment(environmentId: string | null): boolean {
-  return useSyncExternalStore(
-    (onChange) =>
+  // Stable per environment, or React would drop and re-add the listener on every render.
+  const subscribe = useCallback(
+    (onChange: () => void) =>
       subscribeRuntimeCompatibilityStatus((changed) => {
         if (changed === '' || changed === environmentId?.trim()) {
           onChange()
         }
       }),
-    () => (environmentId ? isProjectScopedRuntimeEnvironment(environmentId) : false)
+    [environmentId]
   )
+  return useSyncExternalStore(subscribe, () =>
+    environmentId ? isProjectScopedRuntimeEnvironment(environmentId) : false
+  )
+}
+
+const subscribeAnyStatus = (onChange: () => void): (() => void) =>
+  subscribeRuntimeCompatibilityStatus(() => onChange())
+
+/** Which of `environmentIds` are limited connections, re-rendering as their statuses change. */
+export function useProjectScopedRuntimeEnvironmentIds(
+  environmentIds: readonly string[]
+): ReadonlySet<string> {
+  // Joined, so the snapshot is the same value until a status changes it.
+  const scoped = useSyncExternalStore(subscribeAnyStatus, () =>
+    environmentIds.filter(isProjectScopedRuntimeEnvironment).join('\n')
+  )
+  return useMemo(() => new Set(scoped ? scoped.split('\n') : []), [scoped])
 }

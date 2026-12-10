@@ -11,6 +11,7 @@ import type { RpcMethodPermission } from '../callers/rpc-method-permission'
 import type { RpcRequest } from '../core'
 import type { DeviceEntry } from './pairing/device-entry'
 import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '../../../../shared/settings/host-owned-settings'
+import { PROJECT_SCOPE_DENIAL } from '../../../../shared/remote-runtime/pairing/project-scoped-method-names'
 
 export type RuntimeClientRelayAdmission =
   | { kind: 'run-here' }
@@ -72,7 +73,7 @@ export async function admitRuntimeClientRelay(
   }
   // Another host would answer with this computer's own credential, outside its project checks.
   if (projectScopeOf(input.callerScope)) {
-    return forbidden('This connection can only reach the projects shared with it on this computer')
+    return forbidden(PROJECT_SCOPE_DENIAL)
   }
   if (METHOD_PREFIXES_NEVER_RELAYED.some((prefix) => method.startsWith(prefix))) {
     return forbidden(`Method '${method}' is never relayed to a host`)

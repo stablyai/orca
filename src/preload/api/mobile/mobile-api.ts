@@ -89,11 +89,12 @@ export type MobileApi = {
   revokeRuntimeAccess: (args: {
     deviceId: string
   }) => Promise<{ revoked: boolean; alreadyRevoked?: boolean }>
-  /** Changes which projects a runtime connection reaches; its open sessions reconnect under the new access. */
+  /** Changes which projects a runtime connection reaches; its open sessions reconnect under the new access.
+   *  `limitedByCreator`: nothing changed, because the link whose terminal made this one reaches less. */
   updateRuntimeAccess: (args: {
     deviceId: string
     projectAccess: RuntimeProjectAccess
-  }) => Promise<{ updated: boolean }>
+  }) => Promise<{ updated: boolean; limitedByCreator?: true }>
   getRelayStatus: () => Promise<MobileRelayStatusDetail>
   onRelayStatusChanged: (callback: (detail: MobileRelayStatusDetail) => void) => () => void
   /** Fires when a paired phone or runtime grant changes so open lists can refetch. */

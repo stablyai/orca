@@ -3,7 +3,8 @@ import {
   isPendingTokenRow,
   mobilePairingConnectionModeOf,
   sameGrants,
-  type DeviceEntry
+  type DeviceEntry,
+  type PendingOfferOptions
 } from './device-entry'
 import type { MobilePairingConnectionMode } from '../../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 import type { DeviceScope } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -78,8 +79,7 @@ export function withoutStaleUnreusableUnboundOffers(
   scope: DeviceScope,
   seen: ReadonlySet<string>,
   grants: readonly RuntimeDeviceGrant[],
-  offerTtlMs: number | undefined,
-  createdByDeviceId: string | undefined,
+  { offerTtlMs, createdByDeviceId, projectAccess }: PendingOfferOptions,
   hasSessionToken: (device: DeviceEntry) => boolean
 ): DeviceEntry[] {
   const stale = new Set(
@@ -89,6 +89,8 @@ export function withoutStaleUnreusableUnboundOffers(
         !hasSessionToken(d) &&
         d.createdByDeviceId === createdByDeviceId &&
         sameGrants(d, grants) &&
+        // A link of another reach is not this one's re-advertisement; it stays usable.
+        sameProjectAccess(d.projectAccess, projectAccess) &&
         (offerTtlMs === undefined ? d.offerExpiresAt === undefined : d.offerExpiresAt !== undefined)
     )
   )

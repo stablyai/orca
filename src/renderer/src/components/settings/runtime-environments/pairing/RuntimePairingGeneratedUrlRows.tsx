@@ -1,7 +1,9 @@
 import { Check, Copy } from 'lucide-react'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
+import type { RuntimePairingLinkExpiry } from './use-runtime-pairing-link-expiry'
 
 export function GeneratedUrlRow({
   label,
@@ -57,5 +59,29 @@ export function UnavailableUrlRow({
         <p className="text-xs text-muted-foreground">{description}</p>
       </div>
     </div>
+  )
+}
+
+export function GeneratedLinkExpiryNote({
+  linkExpiry
+}: {
+  linkExpiry: NonNullable<RuntimePairingLinkExpiry>
+}): React.JSX.Element {
+  const t = useTranslate()
+  const intlLocale = useIntlLocale()
+  return (
+    <p className="text-xs text-muted-foreground">
+      {linkExpiry.kind === 'expired'
+        ? t('auto.components.settings.RuntimePairingUrlGenerator.linkExpired', 'Link expired')
+        : t(
+            'auto.components.settings.RuntimePairingUrlGenerator.unusedLinkExpires',
+            'Unused link expires at {{time}}',
+            {
+              time: uiDateTimeFormat({ hour: 'numeric', minute: '2-digit' }, intlLocale).format(
+                linkExpiry.at
+              )
+            }
+          )}
+    </p>
   )
 }

@@ -23,6 +23,7 @@ function Form({ initial }: { initial: RuntimeProjectAccess }): React.JSX.Element
         runtimePairingUrl={null}
         copiedTarget={null}
         generatedAddress={null}
+        generatedAccessIsCurrent
         grantRemoved={false}
         linkExpiry={null}
         projectAccessPicker={

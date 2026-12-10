@@ -45,8 +45,6 @@ import {
 import { rpcCallContext } from '../rpc-call-context'
 import { teammateHomeFirst } from '../../../bots/team-share/teammate-home-first'
 
-// One answer for an unshared project and a path that is not there, so a refusal reveals neither.
-
 const HOST_WINDOW_REFUSAL =
   "A teammate's pages and navigation stay on their own computer, never on the host's window."
 

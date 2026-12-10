@@ -83,7 +83,8 @@ export const mobileApi = {
   updateRuntimeAccess: (args: {
     deviceId: string
     projectAccess: RuntimeProjectAccess
-  }): Promise<{ updated: boolean }> => ipcRenderer.invoke('mobile:updateRuntimeAccess', args),
+  }): Promise<{ updated: boolean; limitedByCreator?: true }> =>
+    ipcRenderer.invoke('mobile:updateRuntimeAccess', args),
 
   getRelayStatus: (): Promise<MobileRelayStatusDetail> =>
     ipcRenderer.invoke('mobile:getRelayStatus'),

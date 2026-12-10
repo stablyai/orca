@@ -2,6 +2,7 @@ import type { DevicePrincipal } from './pairing/device-principal'
 import type { BotShareGrant } from './pairing/bot-share-device-store'
 import type { TeammateViewAuth } from '../../../../shared/remote-runtime/pairing/teammate-view-auth'
 import type { DeviceEntry } from './pairing/device-entry'
+import type { RuntimeProjectAccess } from '../../../../shared/remote-runtime/pairing/runtime-project-access'
 
 export type E2EEAuthenticatedDevice = DevicePrincipal & {
   pairingReach?: DeviceEntry['pairingReach']
@@ -13,4 +14,6 @@ export type E2EEAuthenticatedDevice = DevicePrincipal & {
   teammateView?: TeammateViewAuth
   // A phone paired through another computer: it never names a teammate's workspace.
   parentDeviceId?: string
+  // The registry's effective access at sign-in: a project-scoped pairing never names a teammate's workspace.
+  projectAccess?: RuntimeProjectAccess
 }

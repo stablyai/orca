@@ -21,7 +21,7 @@ export function createMobileDeviceAuthResolvers(
       if (metadata.transport === 'relay' && metadata.relayDeviceId !== device.deviceId) {
         return null
       }
-      return toAuthenticatedDevice(device, token)
+      return toAuthenticatedDevice(device, stores.registry, token)
     },
     resolveAuthenticatedDeviceKey: (deviceId) => resolveSocketDeviceKey(stores, deviceId, metadata)
   }

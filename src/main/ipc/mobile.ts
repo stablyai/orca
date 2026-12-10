@@ -258,7 +258,10 @@ export function registerMobileHandlers(
       if (typeof args?.deviceId !== 'string' || !projectAccess) {
         return { updated: false }
       }
-      return { updated: rpcServer.updateRuntimeProjectAccess(args.deviceId, projectAccess) }
+      const outcome = rpcServer.updateRuntimeProjectAccess(args.deviceId, projectAccess)
+      return outcome === 'limited-by-creator'
+        ? { updated: false, limitedByCreator: true as const }
+        : { updated: outcome === 'changed' }
     }
   )
 

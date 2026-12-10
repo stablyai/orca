@@ -31,7 +31,9 @@ type RuntimeProjectAccessDialogProps = {
   onSaved: () => void
 }
 
-type SaveOutcome = { kind: 'updated' | 'gone' } | { kind: 'failed'; message: string | null }
+type SaveOutcome =
+  | { kind: 'updated' | 'gone' | 'limited' }
+  | { kind: 'failed'; message: string | null }
 
 // Outside the component: the React compiler can't lower a try inside it.
 async function saveProjectAccess(
@@ -40,6 +42,9 @@ async function saveProjectAccess(
 ): Promise<SaveOutcome> {
   try {
     const result = await window.api.mobile.updateRuntimeAccess({ deviceId, projectAccess })
+    if (result.limitedByCreator) {
+      return { kind: 'limited' }
+    }
     return { kind: result.updated ? 'updated' : 'gone' }
   } catch (error) {
     return { kind: 'failed', message: error instanceof Error ? error.message : null }
@@ -73,6 +78,15 @@ export function RuntimeProjectAccessDialog({
             'auto.components.settings.RuntimeProjectAccessDialog.failed',
             'Failed to update access.'
           )
+      )
+      return
+    }
+    if (outcome.kind === 'limited') {
+      toast.error(
+        t(
+          'auto.components.settings.RuntimeProjectAccessDialog.limitedByCreator',
+          'The link this one was created from reaches fewer projects. Edit that link first.'
+        )
       )
       return
     }

@@ -21,13 +21,23 @@ export type ProjectScopedRule =
   /** `worktree.list`: rows kept to shared projects; a `repo`, when given, must be shared. */
   | { kind: 'worktree-list' }
   /** `worktree` must name a checkout of a shared project on this host; `paths` / `pathLists` fields are
-   *  paths in it, confined like a read. */
+   *  paths in it, used as spelled with no symlink on the way. A `pathLists` entry that is refused
+   *  leaves its list, so one link among a folder's children never fails the batch. */
   | { kind: 'worktree'; paths?: readonly string[]; pathLists?: readonly string[] }
   /** A file read in a shared checkout: every path resolves (symlinks followed) inside it, runs on the
-   *  symlink-free path with symlinks off, and is checked again after it runs. */
-  | { kind: 'read'; paths?: readonly string[]; pathLists?: readonly string[] }
+   *  symlink-free path with symlinks off, and is checked again after it runs. `exclusionLists` only
+   *  hide results: their absolute paths are kept when inside the checkout and dropped otherwise.
+   *  `rowPerPath` names the list whose answer is one row per path: a refused entry gets a refusal
+   *  row in its place. */
+  | {
+      kind: 'read'
+      paths?: readonly string[]
+      pathLists?: readonly string[]
+      exclusionLists?: readonly string[]
+      rowPerPath?: string
+    }
   /** A file write in a shared checkout: never into `.git` (which would let Git run code), never
-   *  through a symlink, never the checkout itself. */
+   *  through a symlink, never the checkout itself, never a file this host runs (`orca.yaml`, `.orca`). */
   | { kind: 'write'; paths: readonly string[] }
   /** `runtime.clientEvents.subscribe`: a stream of only the shared projects' change notices. */
   | { kind: 'client-events' }
@@ -74,10 +84,14 @@ const RULES: Readonly<Record<ProjectScopedMethodName, ProjectScopedRule>> = {
   'files.readChunk': read('relativePath'),
   'files.readPreview': read('relativePath'),
   'files.stat': read('relativePath'),
-  'files.pathsExist': { kind: 'read', pathLists: ['relativePaths'] },
+  'files.pathsExist': { kind: 'read', pathLists: ['relativePaths'], rowPerPath: 'relativePaths' },
   'files.search': read(),
-  'files.searchPaths': { kind: 'read', pathLists: ['excludePaths'] },
-  'files.listAll': { kind: 'read', pathLists: ['candidatePaths', 'excludePaths'] },
+  'files.searchPaths': { kind: 'read', exclusionLists: ['excludePaths'] },
+  'files.listAll': {
+    kind: 'read',
+    pathLists: ['candidatePaths'],
+    exclusionLists: ['excludePaths']
+  },
   'files.listMarkdownDocuments': read(),
   'files.watch': read(),
   'files.unwatch': { kind: 'own-subscription', prefix: 'files-watch-' },
