@@ -24377,6 +24377,11 @@
     }
   },
   "sidebar": {
+    "chatOrder": {
+      "automatic": "按最近消息排列聊天",
+      "moved": "已将“{{chat}}”移至第 {{position}} 位，共 {{count}} 个聊天。",
+      "reorder": "调整「{{chat}}」的顺序"
+    },
     "worktreeCardsIntroNotice": {
       "classicTitle": "试用极简卡片",
       "v1Title": "了解极简卡片",

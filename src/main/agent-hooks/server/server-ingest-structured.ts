@@ -1,6 +1,7 @@
 import type { StructuredAgentSessionStatusPublisher } from '../../native-chat/agent-session-wire/observations/structured-agent-session-status-ownership'
 import type { AgentSessionStatusSummary } from '../../../shared/agent-session/agent-session-wire'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { resolveAgentMessageTiming } from '../../../shared/agent-status/contracts/agent-message-time'
 import {
   parseAgentStatusSubject,
   serializeAgentStatusSubject,
@@ -160,6 +161,11 @@ export abstract class AgentHookServerIngestStructured extends AgentHookServerIng
         observedAt: summary.updatedAt
       }
     }
+    status.latestMessageAt = resolveAgentMessageTiming(
+      priorStatus,
+      status,
+      summary.latestMessageAt
+    ).latestMessageAt
     const publication = this.canonicalStatusStore.applyMutation({
       parent: { subject: parsed, status, firstObservedAt: previous?.firstObservedAt ?? Date.now() }
     })

@@ -48,7 +48,11 @@ export type MirroredEvidenceReceipt = { mirroredEvidenceReceivedAt?: number }
 
 /** Count accepted writes on the row because equal updatedAt values may still be accepted. Preserve through field rewrites so teardown cannot reset readers via a side table (STA-4612). Renderer-only, never IPC/persisted. */
 export type AgentStatusRowFacets = WithAgentStatusObservation &
-  MirroredEvidenceReceipt & { acceptedStatusSeq?: number }
+  MirroredEvidenceReceipt & {
+    acceptedStatusSeq?: number
+    /** Renderer-only clock from a legacy host's dated prompt or reply. */
+    fallbackMessageAt?: number
+  }
 
 // Order incarnation/revision only within one authorityId; restarts/machines/byte parsers are incomparable and use the timestamp fallback.
 // Decay against the stamping authority's clock or replica-local receipt, never cross-machine subtraction. Carry receipt across repeated snapshots.

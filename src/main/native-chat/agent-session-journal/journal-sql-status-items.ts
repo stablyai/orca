@@ -4,6 +4,7 @@ import {
   JOURNAL_PERSON_PROMPT_ROWS
 } from './database/journal-async-question-index'
 import { hasJournalLookupIndex } from './journal-sql-index-presence'
+import { SEND_PLACE_ROW_SQL } from './database/journal-submission-window-indexes'
 import { AGENT_SESSION_REPLY_BOUNDARY_FRAME } from '../../../shared/agent-session/journal/agent-session-reply-boundary'
 import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../agent-session-wire/publication/history/agent-session-item-presentation-contract'
 import {
@@ -114,6 +115,13 @@ export function* sqlJournalStatusItems(
         // Without stats SQLite walks the prose index and filters every row by turn.
         indexedBy = 'INDEXED BY journal_items_stop_turn'
       }
+      break
+    case 'conversation-messages':
+      predicates.push(SEND_PLACE_ROW_SQL, "root=1 AND kind='message' AND command_entry=0")
+      if (hasJournalLookupIndex(scope.db, 'journal_items_send_place')) {
+        indexedBy = 'INDEXED BY journal_items_send_place'
+      }
+      limit = 1
       break
     case 'async-question-candidates':
       // Newest first from the partial index; the shared rule decides which ones are questions.

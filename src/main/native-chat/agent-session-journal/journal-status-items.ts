@@ -27,6 +27,7 @@ export type JournalStatusItemSelection =
       maxRows?: number
     }
   | { kind: 'assistant-prose'; floor?: number; turnItemId?: string }
+  | { kind: 'conversation-messages' }
   | { kind: 'async-question-candidates'; floor?: number }
   | { kind: 'assistant-exists' }
   | { kind: 'prompt' }

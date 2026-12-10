@@ -232,6 +232,8 @@ export type AgentSessionStatusSummary = {
   restartResume?: {
     phase: 'queued' | 'starting' | 'continued' | 'refused' | 'unconfirmed' | 'skipped'
   }
+  /** Journal timestamp of the newest user message or assistant reply. */
+  latestMessageAt?: number
   latestPrompt: string
   /** Provider model in force for the next turn; absent until the host has read the options. */
   model?: string

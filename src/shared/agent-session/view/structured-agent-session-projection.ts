@@ -35,6 +35,8 @@ import {
   latestStructuredAgentSessionRequest,
   type StructuredAgentSessionLatestRequest
 } from '../requests/structured-agent-session-latest-request'
+import { isConversationMessage } from '../journal/agent-session-conversation-message'
+import { commandTurnsOf } from '../requests/structured-agent-session-command-entry'
 import { currentStructuredAgentSessionAnswer } from '../requests/structured-agent-session-current-answer'
 import type { NativeChatMessage } from '../../native-chat/native-chat-types'
 import { nativeChatMessageSenderFields } from '../../native-chat-message-sender-fields'
@@ -169,7 +171,7 @@ export function projectStructuredAgentSessionStatus(
 /** Name sidebar activity fields like agent-status entries for direct row consumption. */
 export type StructuredAgentSessionStatusProjection = Pick<
   AgentSessionStatusSummary,
-  'awaitsApproval' | 'awaitsBlockingQuestion' | 'attentionAsksOnlyQuestions'
+  'awaitsApproval' | 'awaitsBlockingQuestion' | 'attentionAsksOnlyQuestions' | 'latestMessageAt'
 > & {
   status: StructuredAgentSessionProjectedStatus | null
   latestPrompt: string
@@ -223,6 +225,10 @@ export function projectStructuredAgentSessionStatusState(
       pendingPromptIds: []
     }
   }
+  const commands = commandTurnsOf(items, itemOf && ((id) => itemOf(id)?.body))
+  const latestMessageAt = items.findLast((item) =>
+    isConversationMessage(item, commands)
+  )?.observedAt
   const context = agentSessionCurrentContextRows(items, submissions)
   ;({ items, submissions } = context)
   const bodyOf = itemOf && agentSessionCurrentContextBody(itemOf, context.sequence)
@@ -261,6 +267,7 @@ export function projectStructuredAgentSessionStatusState(
     summary: {
       status,
       latestPrompt: normalizePromptField(latestPrompt),
+      ...(latestMessageAt !== undefined ? { latestMessageAt } : {}),
       ...(toolName ? { toolName } : {}),
       ...(toolInput ? { toolInput } : {}),
       ...(lastAssistantMessage ? { lastAssistantMessage } : {}),

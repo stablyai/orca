@@ -49,6 +49,8 @@ export function agentStatusEntryEqual(
     a.state === b.state &&
     a.workingMode === b.workingMode &&
     a.prompt === b.prompt &&
+    a.latestMessageAt === b.latestMessageAt &&
+    a.fallbackMessageAt === b.fallbackMessageAt &&
     a.updatedAt === b.updatedAt &&
     a.stateStartedAt === b.stateStartedAt &&
     a.turnStartedAt === b.turnStartedAt &&

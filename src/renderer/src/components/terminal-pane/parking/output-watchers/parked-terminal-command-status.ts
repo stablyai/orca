@@ -21,7 +21,10 @@ import {
   openCommandCodeDoneSettle,
   setCommandCodeDoneSettleExecutor
 } from '../../agent-completion/command-code/command-code-done-settle'
-import { canCommandCodeOutputOwnPane } from '../../agent-completion/command-code/command-code-output-ownership'
+import {
+  canCommandCodeOutputOwnPane,
+  commandCodePromptTiming
+} from '../../agent-completion/command-code/command-code-output-ownership'
 import { isRemoteExecutionHostPtyId } from '../../../../../../shared/execution-host/remote-execution-host-pty-id'
 
 export type ParkedTerminalCommandStatusPolicy = {
@@ -145,6 +148,7 @@ export function createParkedTerminalCommandStatusPolicy(options: {
       tabId,
       paneId
     )
+    const observedAt = Date.now()
     currentState.setAgentStatus(
       paneKey,
       {
@@ -153,12 +157,12 @@ export function createParkedTerminalCommandStatusPolicy(options: {
         agentType: 'command-code',
         observation: rendererAgentStatusObservations.observe(paneKey, {
           origin: 'process',
-          observedAt: Date.now(),
+          observedAt,
           kind: 'transition'
         })
       },
       currentTitle,
-      undefined,
+      commandCodePromptTiming(currentEntry, normalizedPrompt, observedAt),
       routing
     )
   }
@@ -234,6 +238,7 @@ export function createParkedTerminalCommandStatusPolicy(options: {
       ) {
         return
       }
+      const observedAt = Date.now()
       currentState.setAgentStatus(
         paneKey,
         {
@@ -243,12 +248,12 @@ export function createParkedTerminalCommandStatusPolicy(options: {
           agentType: 'command-code',
           observation: rendererAgentStatusObservations.observe(paneKey, {
             origin: 'process',
-            observedAt: Date.now(),
+            observedAt,
             kind: 'transition'
           })
         },
         currentTitle,
-        undefined,
+        commandCodePromptTiming(currentEntry, normalizedPrompt, observedAt),
         routing
       )
     },

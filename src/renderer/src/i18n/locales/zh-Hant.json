@@ -77,6 +77,11 @@
     "failed": "無法開啟檔案。"
   },
   "sidebar": {
+    "chatOrder": {
+      "automatic": "按最近訊息排列聊天",
+      "moved": "已將「{{chat}}」移至第 {{position}} 位，共 {{count}} 個聊天。",
+      "reorder": "調整「{{chat}}」的順序"
+    },
     "botsSplit": {
       "resize": "調整機器人與專案的大小"
     },

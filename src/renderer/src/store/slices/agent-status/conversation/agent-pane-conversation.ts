@@ -1,4 +1,4 @@
-import { agentProviderSessionsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { agentProviderSessionsCompatible } from '../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import { replaceRecordEntries } from '../../../record-transitions/keyed-record-transitions'
 import {
   classifyConversationContinuity,
@@ -103,7 +103,7 @@ export function projectAgentPaneConversation(
   const providerSession =
     carried?.providerSession &&
     (!source?.providerSession ||
-      providersCompatible(agent, carried.providerSession, source.providerSession))
+      agentProviderSessionsCompatible(agent, carried.providerSession, source.providerSession))
       ? carried.providerSession
       : (source?.providerSession ?? (acceptance.reset ? undefined : entry.providerSession))
   const firstStateStartedAt =
@@ -139,18 +139,6 @@ export function projectAgentPaneConversation(
   })
 }
 
-function providersCompatible(
-  agent: AgentType | undefined,
-  previous: AgentProviderSessionMetadata,
-  incoming: AgentProviderSessionMetadata
-): boolean {
-  return agentProviderSessionsEqual(
-    agent,
-    { ...previous, transcriptPath: previous.transcriptPath ?? incoming.transcriptPath },
-    { ...incoming, transcriptPath: incoming.transcriptPath ?? previous.transcriptPath }
-  )
-}
-
 export function classifyAgentPaneConversation(
   state: ConversationState,
   entry: ConversationEntry,
@@ -161,7 +149,11 @@ export function classifyAgentPaneConversation(
   const providerChanged = Boolean(
     previous?.providerSession &&
     source.providerSession &&
-    !providersCompatible(entry.agentType, previous.providerSession, source.providerSession)
+    !agentProviderSessionsCompatible(
+      entry.agentType,
+      previous.providerSession,
+      source.providerSession
+    )
   )
   const confirmedProvider = Boolean(
     previous?.providerSession && source.providerSession && !providerChanged
@@ -177,6 +169,7 @@ export function classifyAgentPaneConversation(
   const reset = identityChanged || phase.successor
   return {
     previous,
+    identityChanged,
     reset,
     continuity: phase.continuity,
     stale: phase.stale,

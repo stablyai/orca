@@ -11,6 +11,7 @@ export type HookLiveAgentRow = Pick<
   | 'updatedAt'
   | 'evidenceObservedAt'
   | 'stateStartedAt'
+  | 'latestMessageAt'
   | 'turnEndedAt'
   | 'turnEndDisposition'
   | 'worktreeId'
@@ -24,6 +25,7 @@ export function toHookLiveAgentRow(row: AgentStatusIpcPayload): HookLiveAgentRow
     updatedAt: row.receivedAt,
     ...(row.evidenceObservedAt !== undefined ? { evidenceObservedAt: row.evidenceObservedAt } : {}),
     stateStartedAt: row.stateStartedAt ?? row.receivedAt,
+    ...(row.latestMessageAt !== undefined ? { latestMessageAt: row.latestMessageAt } : {}),
     ...pickHostTurnEnd(row),
     ...(row.worktreeId ? { worktreeId: row.worktreeId } : {}),
     ...(row.programStatus ? { programStatus: row.programStatus } : {}),

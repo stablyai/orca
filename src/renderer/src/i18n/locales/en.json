@@ -91,6 +91,11 @@
     "failed": "Failed to open the file."
   },
   "sidebar": {
+    "chatOrder": {
+      "automatic": "Sort chats by latest message",
+      "moved": "Moved {{chat}} to position {{position}} of {{count}}.",
+      "reorder": "Reorder {{chat}}"
+    },
     "botsSplit": {
       "resize": "Resize bots and projects"
     },

@@ -2,6 +2,7 @@ import { Fragment, type ComponentType, type JSX } from 'react'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { useAppStore } from '@/store'
 import {
+  DropdownMenuCheckboxItem,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
@@ -32,6 +33,11 @@ import {
   type WorkspaceViewOptionKey,
   type WorkspaceViewSection
 } from '../../../../../../shared/workspace-view/workspace-view-options'
+import {
+  AUTO_CHAT_ORDER_KEY,
+  writeChatPreference
+} from '../../workspace-card/activity/workspace-chat-order'
+import { useAutomaticChatOrder } from '../../workspace-card/activity/use-workspace-chat-order'
 import { useTranslate } from '@/i18n/use-translate'
 import { SidebarGroupByToggle } from './SidebarGroupByToggle'
 import { HideBotCreatedFilterRow } from '@/components/bots/HideBotCreatedFilterRow'
@@ -216,6 +222,7 @@ export function WorkspaceOptionsMenuItems({
   showClearProjectFilter: boolean
 }): JSX.Element {
   const t = useTranslate()
+  const automaticChatOrder = useAutomaticChatOrder()
   const repoCount = useUserManagedRepos().length
   const groupBy = useAppStore((s) => s.groupBy)
   const showSleepingWorkspaces = useAppStore((s) => s.showSleepingWorkspaces)
@@ -269,6 +276,16 @@ export function WorkspaceOptionsMenuItems({
               </Fragment>
             )
           })}
+          {section === 'arrange' && (
+            <DropdownMenuCheckboxItem
+              checked={automaticChatOrder}
+              onCheckedChange={(checked) =>
+                writeChatPreference(AUTO_CHAT_ORDER_KEY, String(checked))
+              }
+            >
+              {t('sidebar.chatOrder.automatic', 'Sort chats by latest message')}
+            </DropdownMenuCheckboxItem>
+          )}
           {/* Desktop-only: bots live on this computer, so it stays out of the shared option list. */}
           {section === 'filters' && <HideBotCreatedFilterRow />}
         </Fragment>

@@ -70,6 +70,8 @@ export type AgentStatusTiming = {
   /** Ordered authoritative sources may correct a prior publication clock. */
   allowOlderTimestamp?: boolean
   updatedAt?: number
+  /** A positive message clock replaces the previous one; null explicitly clears it. */
+  latestMessageAt?: number | null
   /** Observation clock for staleness; see `AgentStatusEntry.evidenceObservedAt`. */
   evidenceObservedAt?: number
   stateStartedAt?: number

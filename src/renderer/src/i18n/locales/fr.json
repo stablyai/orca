@@ -25246,6 +25246,11 @@
     }
   },
   "sidebar": {
+    "chatOrder": {
+      "automatic": "Trier les discussions par dernier message",
+      "moved": "{{chat}} a été déplacé en position {{position}} sur {{count}}.",
+      "reorder": "Déplacer {{chat}}"
+    },
     "botsSplit": {
       "resize": "Redimensionner les bots et les projets"
     },

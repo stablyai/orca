@@ -77,6 +77,11 @@
     "failed": "Dosya açılamadı."
   },
   "sidebar": {
+    "chatOrder": {
+      "automatic": "Sohbetleri son mesaja göre sırala",
+      "moved": "{{chat}}, {{count}} sohbet içinde {{position}}. sıraya taşındı.",
+      "reorder": "{{chat}} sohbetini taşı"
+    },
     "worktreeCardsIntroNotice": {
       "dismiss": "Şimdi değil",
       "switchLabel": "Kart stili",

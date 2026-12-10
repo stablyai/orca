@@ -77,6 +77,11 @@
     "failed": "Die Datei konnte nicht geöffnet werden."
   },
   "sidebar": {
+    "chatOrder": {
+      "automatic": "Chats nach letzter Nachricht sortieren",
+      "moved": "{{chat}} auf Position {{position}} von {{count}} verschoben.",
+      "reorder": "{{chat}} verschieben"
+    },
     "botsSplit": {
       "resize": "Höhe der Abschnitte für Bots und Projekte ändern"
     },

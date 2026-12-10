@@ -25697,6 +25697,11 @@
     "failed": "No se pudo abrir el archivo."
   },
   "sidebar": {
+    "chatOrder": {
+      "automatic": "Ordenar los chats por el último mensaje",
+      "moved": "Se ha movido {{chat}} a la posición {{position}} de {{count}}.",
+      "reorder": "Mover {{chat}}"
+    },
     "botsSplit": {
       "resize": "Ajustar el tamaño de las secciones de bots y proyectos"
     },

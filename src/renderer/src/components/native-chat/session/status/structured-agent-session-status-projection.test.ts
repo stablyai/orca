@@ -49,6 +49,21 @@ const sidebarRows = () =>
     .agentStatusByPaneKey.projection.list(tab.worktreeId)
     .map((row) => row.paneKey)
 
+it('keeps the message clock for an undated tool update and clears it for an explicitly empty chat', () => {
+  const working = { status: 'working' as const, latestPrompt: 'Question' }
+  expect(
+    project(summary({ ...working, status: 'idle', latestMessageAt: openedAt })).get(paneKey)
+      ?.latestMessageAt
+  ).toBe(openedAt)
+  expect(
+    project(summary({ ...working, toolName: 'Read', updatedAt: openedAt + 1 })).get(paneKey)
+      ?.latestMessageAt
+  ).toBe(openedAt)
+  expect(
+    project(summary({ updatedAt: openedAt + 2 })).get(paneKey)?.latestMessageAt
+  ).toBeUndefined()
+})
+
 beforeEach(() => {
   vi.useFakeTimers()
   vi.setSystemTime(openedAt)

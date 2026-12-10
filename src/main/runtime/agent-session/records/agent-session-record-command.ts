@@ -109,7 +109,7 @@ export type AgentSessionRecordCommand =
   | { kind: 'cancel-continue'; cut: UsageLimitContinueIdentity }
   | { kind: 'clear-cancel-continue'; cut: UsageLimitContinueIdentity }
   | { kind: 'skip-async-questions'; itemId: string }
-  | { kind: 'last-turn'; lastTurn?: AgentSessionLastTurn }
+  | { kind: 'last-turn'; lastTurn?: AgentSessionLastTurn; latestMessageAt?: number | null }
   | { kind: 'rewind'; fence: number; rewind: AgentSessionRewindRecord }
   | { kind: 'sleep'; now: number; fence: number }
   | {
@@ -237,8 +237,17 @@ export function applyAgentSessionRecordCommand(
       next = { ...record, asyncQuestionsSkippedThrough: command.itemId }
       break
     case 'last-turn': {
-      const { lastTurn: previous, ...rest } = record
-      next = command.lastTurn ? { ...rest, lastTurn: command.lastTurn } : previous ? rest : record
+      const { lastTurn, latestMessageAt } = command
+      if (record.lastTurn === lastTurn && record.latestMessageAt === latestMessageAt) {
+        next = record
+        break
+      }
+      const { lastTurn: _previous, latestMessageAt: _previousMessageAt, ...rest } = record
+      next = {
+        ...rest,
+        ...(lastTurn ? { lastTurn } : {}),
+        ...(latestMessageAt !== undefined ? { latestMessageAt } : {})
+      }
       break
     }
     case 'rewind':

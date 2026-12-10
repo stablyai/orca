@@ -7,27 +7,33 @@ import type {
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../agent-session-wire/publication/history/agent-session-item-presentation-contract'
 import { JOURNAL_DOMAIN_SCHEMA_001 } from './database/journal-domain-schema-001'
+import { ensureJournalLookupIndexes } from './database/journal-submission-window-indexes'
 import { journalItemStatusMetadata } from './journal-item-status-metadata'
 import { JournalSqlScope } from './journal-sql-scope'
 import { JournalSqlStatusContext } from './journal-sql-status-context'
 import { readJournalSqlRequestStatus } from './journal-sql-status-requests'
 
-function statusAfter(...texts: string[]) {
+function statusAfter(...messages: (string | AgentJournalItemBody)[]) {
   const db = new Database(':memory:')
   try {
     db.exec(JOURNAL_DOMAIN_SCHEMA_001)
+    ensureJournalLookupIndexes(db)
     const insert = db.prepare(`INSERT INTO journal_items(
       session_id, epoch, item_id, ordinal, revision, sequence, sequence_index, owner_fence,
-      root, kind, message_role, command_entry, lifecycle_state, assistant_prose, turn_scope_kind,
+      root, prompt, kind, message_role, command_entry, lifecycle_state, assistant_prose, turn_scope_kind,
       turn_id, turn_item_id, wire_version, payload_json
-    ) VALUES('chat','epoch',?,?,1,?,0,1,1,?,?,?,?,?,?,?,'root',?,?)`)
+    ) VALUES('chat','epoch',?,?,1,?,0,1,1,?,?,?,?,?,?,?,?,'root',?,?)`)
     const bodies: AgentJournalItemBody[] = [
       { kind: 'turn', turnId: 'root', state: 'completed', outcome: 'success', userItemId: 'ask' },
-      ...texts.map((text): AgentJournalItemBody => ({
-        kind: 'message',
-        role: 'assistant',
-        blocks: [{ type: 'text', text }]
-      }))
+      ...messages.map((message): AgentJournalItemBody =>
+        typeof message === 'string'
+          ? {
+              kind: 'message',
+              role: 'assistant',
+              blocks: [{ type: 'text', text: message }]
+            }
+          : message
+      )
     ]
     bodies.forEach((body, index) => {
       const sequence = index + 1
@@ -39,7 +45,7 @@ function statusAfter(...texts: string[]) {
         itemId,
         sequence,
         revision: 1,
-        observedAt: 0,
+        observedAt: 100 * sequence,
         body,
         turnScope: { kind: 'turn', turnItemId: 'root' }
       }
@@ -47,6 +53,7 @@ function statusAfter(...texts: string[]) {
         itemId,
         sequence,
         sequence,
+        Number(body.kind === 'message' && body.role === 'user'),
         body.kind,
         ...journalItemStatusMetadata(item),
         body.kind === 'turn' ? body.turnId : null,
@@ -68,4 +75,32 @@ const MARKER = '::browser-complete{title="Checked the browser settings"}'
 
 it('previews the reply before a Codex browser completion marker', () => {
   expect(statusAfter('All set.', MARKER).lastAssistantMessage).toBe('All set.')
+})
+
+it('dates messages by their journal row across subsequent tool activity', () => {
+  const tool: AgentJournalItemBody = {
+    kind: 'tool-call',
+    name: 'Read',
+    input: {},
+    state: 'completed'
+  }
+  const prompt: AgentJournalItemBody = {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'Review this' }]
+  }
+  expect(statusAfter(tool).latestMessageAt).toBeUndefined()
+  expect(statusAfter(prompt, tool).latestMessageAt).toBe(200)
+  expect(statusAfter(prompt, 'Reviewed.', tool).latestMessageAt).toBe(300)
+  expect(
+    statusAfter(
+      prompt,
+      { kind: 'message', role: 'assistant', blocks: [{ type: 'image-ref', path: 'chart.png' }] },
+      {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'tool-result', output: 'OK' }]
+      }
+    ).latestMessageAt
+  ).toBe(300)
 })

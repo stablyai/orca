@@ -28,7 +28,8 @@ import {
 } from './agent-status-pane-routing-index'
 import {
   normalizeAgentStatusEvent,
-  normalizeAgentStatusMetadata
+  normalizeAgentStatusMetadata,
+  normalizeAgentStatusTiming
 } from './normalize-agent-status-event'
 import {
   applyProgramStatusOnlyUpdate,
@@ -233,16 +234,7 @@ export function createAgentStatusEventApplicator(
       paneKey,
       payload: statusPayloadWithProgramStatus,
       terminalTitle,
-      timing: {
-        updatedAt: data.receivedAt,
-        isReplay: data.isReplay,
-        ...(data.evidenceObservedAt !== undefined
-          ? { evidenceObservedAt: data.evidenceObservedAt }
-          : {}),
-        stateStartedAt: data.stateStartedAt,
-        ...(Number.isFinite(data.turnStartedAt) ? { turnStartedAt: data.turnStartedAt } : {}),
-        ...pickHostTurnEnd(data)
-      },
+      timing: normalizeAgentStatusTiming(data),
       routing: {
         tabId: ownerTabId,
         worktreeId: statusWorktreeId,

@@ -14,7 +14,7 @@ import type {
 } from '../../../shared/agent-status/contracts/agent-status-observation'
 import { AGENT_STATUS_2A_CURRENT_PRODUCER_MODE } from '../../../shared/agent-status/transport/agent-status-legacy-adapter'
 import { mainAgentState } from '../../../shared/agent-status/lifecycle/main-agent-status'
-import { previousCodexTurnContext } from '../../../shared/agent-hook-listener/providers/codex/codex-session-start'
+import { sameHookMessageOwner, terminalMessageTiming } from './server-message-time'
 import { admitLegacyAgentStatus } from '../../../shared/agent-hook-listener/listener-state'
 import type { EnrichedAgentHookEventPayload } from './server-types'
 import { agentTypeToPromptSentAgentKind } from './server-status-identity'
@@ -135,7 +135,8 @@ export abstract class AgentHookServerStatusApplication extends AgentHookServerSt
   protected attachStatusTiming(
     payload: AgentHookEventPayload,
     now = Date.now(),
-    observedAt?: number
+    observedAt?: number,
+    restarted = false
   ): EnrichedAgentHookEventPayload {
     // Only live submissions open a new turn; cached starts restate historical context.
     if (
@@ -149,7 +150,8 @@ export abstract class AgentHookServerStatusApplication extends AgentHookServerSt
     const previous = this.state.lastStatusByPaneKey.get(payload.paneKey) as
       | EnrichedAgentHookEventPayload
       | undefined
-    const previousTurn = previousCodexTurnContext(previous, payload)
+    const previousTurn =
+      previous && !restarted && sameHookMessageOwner(previous, payload) ? previous : undefined
     const commandCodeNewTurn =
       previous !== undefined &&
       isCommandCodeNewTurnWhileWorking({
@@ -162,16 +164,17 @@ export abstract class AgentHookServerStatusApplication extends AgentHookServerSt
         previousPromptInteractionKey: previous.promptInteractionKey,
         incomingPromptInteractionKey: payload.promptInteractionKey
       })
+    const at = observedAt ?? now
     const stateStartedAt =
       previousTurn && previousTurn.payload.state === payload.payload.state && !commandCodeNewTurn
         ? previousTurn.stateStartedAt
-        : (observedAt ?? now)
-    const turnStartedAt = resolveTurnStartedAt(previousTurn, payload, observedAt ?? now)
+        : at
+    const turnStartedAt = resolveTurnStartedAt(previousTurn, payload, at)
     // Relay rows carry their execution host's turn-end evidence.
     const { hostTurn, ...turnEnd } = reduceHostTurnEnd(
       previousTurn,
       payload,
-      observedAt ?? now,
+      at,
       payload.connectionId === null
     )
     const {
@@ -190,6 +193,7 @@ export abstract class AgentHookServerStatusApplication extends AgentHookServerSt
         receivedAt: now,
         evidenceObservedAt: observedAt ?? this.resolveEvidenceObservedAt(payload, previous, now),
         stateStartedAt,
+        ...terminalMessageTiming(previousTurn, payload, turnStartedAt, turnEnd.turnEndedAt, at),
         // Producers cannot declare a main-agent turn start.
         turnStartedAt,
         ...turnEnd,

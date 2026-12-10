@@ -24347,6 +24347,11 @@
     }
   },
   "sidebar": {
+    "chatOrder": {
+      "automatic": "最新のメッセージ順にチャットを並べる",
+      "moved": "{{chat}} を {{count}} 件中 {{position}} 番目に移動しました。",
+      "reorder": "「{{chat}}」を並べ替える"
+    },
     "botsSplit": {
       "resize": "ボットとプロジェクトの表示領域の高さを調整"
     },
