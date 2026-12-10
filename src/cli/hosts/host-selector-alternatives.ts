@@ -11,6 +11,16 @@ export type SshTargetSummary = {
 }
 export type EnvironmentSummary = { id: string; name: string }
 
+export function formatSavedEnvironmentSelector(environment: EnvironmentSummary): string {
+  const name = quoteCliCommandArgument(environment.name)
+  // A saved ID works in both cmd and PowerShell when the display name requires shell quoting.
+  const argument =
+    process.platform === 'win32' && name !== environment.name
+      ? quoteCliCommandArgument(environment.id)
+      : name
+  return `--environment ${argument}`
+}
+
 export const LOCAL_HOST_LIST_NAME = 'this machine'
 
 export type HostAlternatives = {
@@ -86,7 +96,7 @@ export function crossKindNextSteps(
   }
   if (requested !== 'environment' && environment) {
     steps.push(
-      `"${name}" is a paired Orca server, not an SSH target. Use --environment ${quoteCliCommandArgument(environment.name)}.`
+      `"${name}" is a paired Orca server, not an SSH target. Use ${formatSavedEnvironmentSelector(environment)}.`
     )
   }
   return steps
