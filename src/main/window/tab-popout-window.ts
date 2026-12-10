@@ -122,6 +122,7 @@ export function createOrFocusTabPopoutWindow(
   })
 
   tabPopoutWindows.set(target.tabId, window)
+  sendToTrustedUIRenderer('tabPopout:opened', target.tabId)
   installPrivilegedWindowNavigationPolicy(window.webContents)
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) =>
     callback(false)
