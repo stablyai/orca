@@ -25,7 +25,8 @@
     "opencode": {
       "updateRequired": "OpenCode cannot safely start with a chosen model on this version. Update OpenCode to a supported release, or omit the model choice.",
       "invalidConfig": "OpenCode could not apply this model choice to the launch configuration. Check the OpenCode launch configuration and try again, or omit the model choice.",
-      "unsupportedLaunch": "OpenCode cannot apply this model choice to this launch. Start a fresh local terminal with supported launch arguments, or omit the model choice."
+      "unsupportedLaunch": "OpenCode cannot apply this model choice to this launch. Start a fresh local terminal with supported launch arguments, or omit the model choice.",
+      "notFound": "OpenCode could not be found. Install OpenCode or set the OpenCode command in Settings to its full path, or omit the model choice."
     }
   },
   "csv": {
@@ -1756,7 +1757,18 @@
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
       "inlineBlameKeywordAuthor": "author",
-      "inlineBlameKeywordAnnotation": "annotation"
+      "inlineBlameKeywordAnnotation": "annotation",
+      "defaultWorktreeHost": {
+        "title": "Default host for new worktrees",
+        "description": "Pre-selected in Run on when creating a worktree, if the project is set up there.",
+        "automatic": "Automatic",
+        "automaticDetail": "Follow active workspace",
+        "keywordHost": "default host",
+        "keywordRemote": "remote host",
+        "keywordRunOn": "run on",
+        "keywordSsh": "ssh",
+        "keywordServer": "server"
+      }
     },
     "openInApp": {
       "preset": {
@@ -1799,7 +1811,7 @@
       "fileChangedOnDisk": "{{file}} changed on disk.",
       "pictureCurrent": "Current picture",
       "agent": "Agent",
-      "agentModelDescription": "Used for bot conversations and automations. A new model applies to new conversations; the Home Chat keeps its current one.",
+      "agentModelDescription": "Used for bot conversations and automations. Model and option changes apply to existing Home Chats on their next message.",
       "permissions": "Permissions",
       "permissionsDescription": "The starting permission for new sessions. Anything beyond it asks in the session.",
       "active": "Active",
@@ -25289,8 +25301,23 @@
         "localOnlyNotice": "Low-level compatibility settings for troubleshooting. These settings are saved on this computer, not on {{host}}."
       },
       "mobile": {
-        "localOnlyNotice": "Control terminals and agents from your phone. These settings apply to this computer, not {{host}}.",
-        "pairingLocalOnlyNotice": "This QR code is for this computer, not {{host}}."
+        "remoteHostDescription": "Control terminals and agents on {{host}} from your phone.",
+        "remote": {
+          "title": "Pair a phone to {{host}}",
+          "overview": "Your phone connects directly to {{host}}.",
+          "offline": "{{host}} is offline. Reconnect to {{host}} to pair a phone.",
+          "updateRequired": "Update Orca on {{host}} to pair a phone from here.",
+          "terminalFallback": "Until then, run this in a terminal on {{host}}:",
+          "pathGroup": "How the phone reaches {{host}}",
+          "relayDescription": "Phone can be on cellular or any Wi‑Fi. Uses {{host}}’s Orca account.",
+          "localDescription": "Phone must be on the same network or Tailscale as {{host}}.",
+          "relaySignedOutTitle": "{{host}} needs to sign in to Orca for Relay.",
+          "signInWaiting": "Approve the sign-in in your browser. Confirmation code: {{code}}",
+          "signInHost": "Sign {{host}} in to Orca",
+          "relayNotEntitled": "Orca Relay isn’t included with the Orca account {{host}} is signed in to.",
+          "useRelay": "Use Relay",
+          "relayOnlyNote": "Relay only: {{host}} only listens on itself, so your phone connects through Orca Relay."
+        }
       },
       "repositoryHooks": {
         "availableEnvVars": "Available environment variables"
@@ -28099,7 +28126,10 @@
   "wslMove": {
     "entry": {
       "hostRow": "Move projects from this distro…",
-      "projectMenu": "Move to {{distro}} host…"
+      "projectMenu": "Move to {{distro}} host…",
+      "hostRowOffer_one": "{{count}} project opens this distro's files from Windows.",
+      "hostRowOffer_other": "{{count}} projects open this distro's files from Windows.",
+      "hostRowOfferMove": "Move projects…"
     },
     "blockers": {
       "title": "Before these projects can move",
@@ -32673,7 +32703,32 @@
         "cancel": "Cancel",
         "done": "Done",
         "more": "More",
-        "select": "Select {{title}}"
+        "select": "Select {{title}}",
+        "waitingOn": {
+          "ciChecks": "CI checks",
+          "githubActionsBuild": "GitHub Actions build",
+          "deploy": "deploy",
+          "prMerge": "PR merge",
+          "prClose": "PR close",
+          "prReview": "PR review",
+          "githubReply": "GitHub reply",
+          "prUpdate": "PR update",
+          "githubIssue": "GitHub issue",
+          "securityAlert": "security alert",
+          "githubEvent": "GitHub event",
+          "slackReply": "Slack reply",
+          "slackReaction": "Slack reaction",
+          "linearIssue": "Linear issue",
+          "email": "email",
+          "calendarEvent": "calendar event",
+          "webhook": "webhook",
+          "event": "event",
+          "automation": "automation"
+        },
+        "waitingOnReminder": "Waiting on reminder",
+        "waitingOnUntil": "Waiting on {{what}} · until {{when}}",
+        "waitingOnReminderAt": "Waiting on reminder · {{when}}",
+        "waitingOnEvent": "Waiting on {{what}}"
       },
       "selected": "{{count}} selected",
       "stale": {
@@ -33697,6 +33752,9 @@
       "needAttention_other": "{{count}} need attention",
       "busy": "Busy",
       "busyOn": "Busy: {{names}}"
+    },
+    "plugins": {
+      "unavailableOnPage": "Not available on this page"
     }
   },
   "files": {

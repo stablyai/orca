@@ -6,10 +6,19 @@ import {
   type AgentJournalSubmission
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
+import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { acpDispatchPrompt } from '../acp/turns/acp-prompt-content'
 import { botIdleItemsNote } from '../bots/bot-active-work'
 import { prependedContextOf } from '../native-chat/agent-session-wire/delivery/structured-agent-session-handover-dispatch'
+import type { StructuredAgentSessionDispatchInput } from '../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import { structuredAgentSessionRideAlong } from '../native-chat/agent-session-wire/structured-agent-session-ride-along'
+import { AgentSessionAcquisitionRefusal } from '../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import {
+  HOST_TEST_SESSION,
+  HOST_TEST_THREAD
+} from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import { createQueuedMessageTestRig } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { ANTIGRAVITY_LAUNCH_SPEC } from './antigravity-acp-launch-spec'
 import {
   cleanupAntigravityReconcileHarnesses,
@@ -61,7 +70,8 @@ async function agyRecordedRequest(
   cwd: string,
   own: AgentJournalMessageItem,
   source: { kind: string } | undefined,
-  context: string
+  context: string,
+  record?: AgentSessionRecord
 ): Promise<string> {
   const plan = { text: context, given: () => {} }
   const submission: AgentJournalSubmission = {
@@ -76,14 +86,27 @@ async function agyRecordedRequest(
     resolvedAt: null
   }
   const rideAlong = structuredAgentSessionRideAlong(
-    { sessionId, journal, turnContext: { plan: async () => plan, launchUpdate: async () => plan } },
+    {
+      sessionId,
+      journal,
+      turnContext: { plan: async () => plan, launchUpdate: async () => plan },
+      record: () => record ?? null
+    },
     submission,
     own
   )
   await rideAlong.claim(1, AGENT_JOURNAL_THREAD_SCOPE)
+  await rideAlong.prepareCatchUp()
   const sent = rideAlong.outgoing(own)
+  return agyRequestText({ body: sent, prependedContext: prependedContextOf(own, sent) }, cwd)
+}
+
+async function agyRequestText(
+  input: Pick<StructuredAgentSessionDispatchInput, 'body' | 'prependedContext'>,
+  cwd: string
+): Promise<string> {
   const blocks = await acpDispatchPrompt(
-    sent,
+    input.body,
     {
       spec: ANTIGRAVITY_LAUNCH_SPEC,
       connection: {
@@ -94,7 +117,7 @@ async function agyRecordedRequest(
       },
       cwd
     },
-    prependedContextOf(own, sent)
+    input.prependedContext
   )
   if (!Array.isArray(blocks)) {
     throw new Error('prompt refused')
@@ -105,16 +128,22 @@ async function agyRecordedRequest(
     .replaceAll('\u200b', '')
 }
 
-async function seedRoomTurns(harness: Harness, sessionId: string) {
-  const idle = botIdleItemsNote(
+/** The launch update a bot's chat gets while one of its items is still in progress. */
+function idleItemsNote(sessionId: string): { text: string } {
+  const note = botIdleItemsNote(
     new Map(),
     sessionId,
     [{ number: 3, key: 'working', chatId: 'chat-1' }],
     () => sessionId
   )
-  if (!idle) {
+  if (!note) {
     throw new Error('no idle-item note')
   }
+  return note
+}
+
+async function seedRoomTurns(harness: Harness, sessionId: string) {
+  const idle = idleItemsNote(sessionId)
   const turns: {
     own: AgentJournalMessageItem
     source?: { kind: string }
@@ -330,4 +359,124 @@ it('normalizes pre-fix >16 KiB imported user rows in-place without rewinding nat
   await harness.refreshAtRest(reopened)
   expect(await reopened.journal.reads.latestPrompt()).toBe('Follow up')
   expect((await reopened.journal.reads.statusState()).summary.latestPrompt).toBe('Follow up')
+})
+
+it('keeps agent mail whose launch update went to agy under saved history', async () => {
+  const sessionId = 'session-61962-context-ahead-of-launch-update'
+  const harness = await setupAntigravityReconcileHarness(sessionId)
+  const idle = idleItemsNote(sessionId)
+  const mail = (text: string): AgentJournalMessageItem => ({
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text }],
+    from: MAIL_FROM
+  })
+  const forked: AgentSessionRecord = {
+    ...harness.record,
+    forkedFrom: {
+      sessionId: 'source',
+      itemId: 'reply',
+      childBoundary: { kind: 'start' },
+      portable: true
+    }
+  }
+  const turns = [
+    { own: mail('Message from worker w1:\nItem 2 is done.') },
+    { own: mail('Message from worker w1:\nItem 3 is done.'), record: forked }
+  ]
+  const live = await harness.openForWrite()
+  const requests: string[] = []
+  for (const [index, turn] of turns.entries()) {
+    requests.push(
+      await agyRecordedRequest(
+        live,
+        sessionId,
+        harness.root,
+        turn.own,
+        { kind: 'agent' },
+        idle.text,
+        turn.record
+      )
+    )
+    await seedCompletedNativeTurn(live, {
+      sessionId,
+      clientMessageId: `op-${index + 1}`,
+      prompt: turn.own,
+      reply: `Reply ${index + 1}.`,
+      turnIndex: index + 1
+    })
+  }
+  const cursor = live.cursor()
+  await live.close()
+  expect(requests[1]).toContain('Item 2 is done.')
+  expect(requests[1]).toContain('so it counts.]\n\nMessage from worker w1:\nItem 3 is done.')
+
+  await harness.writeTranscript(
+    requests.flatMap((request, index) => [
+      userLine(index * 2, request),
+      replyLine(index * 2 + 1, `Reply ${index + 1}.`)
+    ])
+  )
+  const reopened = await harness.openAtRest()
+  expect(reopened.journal.cursor()).toEqual(cursor)
+  expect(userItemIds(await harness.readItems(reopened.journal))).toEqual(['orca:op-1', 'orca:op-2'])
+})
+
+it('keeps agent mail apart from the provider handoff and launch update the handover sends', async () => {
+  const launch = { text: idleItemsNote(HOST_TEST_SESSION).text, given: () => {} }
+  const rig = await createQueuedMessageTestRig({
+    agent: 'claude',
+    restartable: true,
+    hostDeps: {
+      resolveSwitchAccountHome: async (agent) => ({
+        variable: agent === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR',
+        path: `/private-fixture/${agent}`
+      }),
+      turnContext: { plan: async () => null, launchUpdate: async () => launch }
+    }
+  })
+  try {
+    const first = await rig.workingSend()
+    rig
+      .providerEvents()
+      .appendItem(
+        { provider: 'claude', sessionId: HOST_TEST_THREAD, uuid: 'turn-1-reply' },
+        { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Earlier chat.' }] },
+        { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+    await rig.host.flushStreamedEvents(HOST_TEST_SESSION)
+    await rig.settleAccepted(first, 'first')
+    // The switch commits but its start fails, so the handoff waits for the next send: the mail.
+    rig.failNextStart(new AgentSessionAcquisitionRefusal('temporary', 'notSignedIn'))
+    const switched = rig.send('Continue on Codex', undefined, {
+      targetSelection: { agent: 'codex' }
+    })
+    await switched.result
+    await eventually(async () =>
+      expect((await rig.submission(switched.id))?.dispatchState).toBe('rejected')
+    )
+    expect(rig.store.getRecord(HOST_TEST_SESSION)?.providerHandoff?.contextRequired).toBe(true)
+
+    const before = rig.dispatch.mock.calls.length
+    rig.send('Message from worker w2:\nItem 4 is done.', undefined, {
+      internal: true,
+      from: MAIL_FROM,
+      fence: rig.store.getConversation(HOST_TEST_SESSION)!.currentFence
+    })
+    await eventually(() => {
+      if (
+        rig.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)?.child?.phase ===
+        'starting'
+      ) {
+        rig.proveOpen()
+      }
+      expect(rig.dispatch.mock.calls).toHaveLength(before + 1)
+    })
+    const [input] = rig.dispatch.mock.calls[before]!
+    const request = await agyRequestText(input, rig.root)
+    expect(request).toContain('Earlier chat.')
+    expect(request).toContain('so it counts.]\n\nMessage from worker w2:\nItem 4 is done.')
+  } finally {
+    await rig.dispose()
+  }
 })

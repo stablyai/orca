@@ -64,8 +64,11 @@ describe('worker-start --account', () => {
     )
   })
 
-  it('resolves an email to the pinned account and records it in the launch receipt', () => {
-    const { claudeAccount, launch } = prepare({ agent: 'claude', account: 'PINNED@example.com' })
+  it('resolves an email to the pinned account and records it in the launch receipt', async () => {
+    const { claudeAccount, launch } = await prepare({
+      agent: 'claude',
+      account: 'PINNED@example.com'
+    })
 
     expect(claudeAccount).toEqual({
       accountId: 'acct-b',
@@ -77,17 +80,17 @@ describe('worker-start --account', () => {
     expect(launch.receipt.effective?.account).toEqual(expected)
   })
 
-  it('reports the active host account as an unpinned launch', () => {
+  it('reports the active host account as an unpinned launch', async () => {
     expect(
-      prepare({ agent: 'claude', account: 'acct-a' }).launch.receipt.requested.account?.mode
+      (await prepare({ agent: 'claude', account: 'acct-a' })).launch.receipt.requested.account?.mode
     ).toBe('active')
   })
 
-  it('restarts a fresh follow-up on the account the worker started with', () => {
-    const { launch } = prepare({ agent: 'claude', account: 'pinned@example.com' })
+  it('restarts a fresh follow-up on the account the worker started with', async () => {
+    const { launch } = await prepare({ agent: 'claude', account: 'pinned@example.com' })
     const startOptions = JSON.stringify({ agent: 'claude', launch: launch.receipt })
     expect(parseStartOptions(startOptions)).toMatchObject({ agent: 'claude', account: 'acct-b' })
-    const unpinned = prepare({ agent: 'claude' }).launch.receipt
+    const unpinned = (await prepare({ agent: 'claude' })).launch.receipt
     expect(
       parseStartOptions(JSON.stringify({ agent: 'claude', launch: unpinned })).account
     ).toBeUndefined()
@@ -116,20 +119,21 @@ describe('worker-start --account', () => {
     ])
   })
 
-  it('rejects non-Claude agents and unknown accounts before any dispatch exists', () => {
-    expect(() => prepare({ agent: 'codex', account: 'acct-b' })).toThrow(
+  it('rejects non-Claude agents and unknown accounts before any dispatch exists', async () => {
+    await expect(prepare({ agent: 'codex', account: 'acct-b' })).rejects.toThrow(
       '--account applies only to --agent claude.'
     )
-    expect(() => prepare({ agent: 'claude', account: 'nobody@example.com' })).toThrow(
+    await expect(prepare({ agent: 'claude', account: 'nobody@example.com' })).rejects.toThrow(
       /orca account list/
     )
   })
 
-  it('leaves receipts without --account exactly as before', () => {
+  it('leaves receipts without --account exactly as before', async () => {
     const receipt = createWorkerLaunchReceipt({ agent: 'claude' })
     expect(withWorkerLaunchAccount(receipt, undefined)).toBe(receipt)
-    expect(prepare({ agent: 'claude' }).launch.receipt).toEqual(receipt)
-    expect(prepare({ agent: 'claude' }).claudeAccount).toBeUndefined()
+    const prepared = await prepare({ agent: 'claude' })
+    expect(prepared.launch.receipt).toEqual(receipt)
+    expect(prepared.claudeAccount).toBeUndefined()
   })
 
   it('downgrades a structured default to a terminal worker', () => {

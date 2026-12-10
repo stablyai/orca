@@ -12,10 +12,20 @@ export function accountIdFor(pty: RuntimePtyWorktreeRecord, agent: string): stri
   return heldLaunchConfig(pty, agent)?.claudeAccountId ?? getClaudeAccountChoiceForPty(pty.ptyId)
 }
 
+export function resumeAccount(
+  pty: RuntimePtyWorktreeRecord,
+  agent: string
+): { claudeAccountId?: string } {
+  const claudeAccountId = accountIdFor(pty, agent)
+  return claudeAccountId ? { claudeAccountId } : {}
+}
+
 export function withAccount<T extends ClaudeAccountLaunch>(
   fresh: T,
-  claudeAccountId: string | undefined
+  pty: RuntimePtyWorktreeRecord,
+  agent: string
 ): T {
+  const claudeAccountId = accountIdFor(pty, agent)
   return claudeAccountId && fresh.launchConfig
     ? { ...fresh, launchConfig: { ...fresh.launchConfig, claudeAccountId } }
     : fresh
