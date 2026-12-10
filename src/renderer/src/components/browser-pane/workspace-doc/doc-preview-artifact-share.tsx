@@ -8,8 +8,10 @@ import { isShareableHtmlPath } from '@/components/editor/panel/editor-artifact-u
 import type { DocPreviewGrantLocation } from '@/lib/browser/documents/doc-preview-grants'
 import {
   fileArtifactSourceKey,
+  LOCAL_FILE_ARTIFACT_OWNER,
   type FileArtifactOwner
 } from '@/lib/files/artifacts/file-artifact-source-key'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { basename } from '@/lib/path'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
@@ -26,10 +28,19 @@ import {
 
 /** The host a grant reads from, spelled as the editor's route for that host. */
 export function docPreviewGrantFileOwner(owner: DocPreviewGrantOwner): FileArtifactOwner {
+  if (owner.environmentId === null) {
+    return LOCAL_FILE_ARTIFACT_OWNER
+  }
   return {
     executionHostId: toRuntimeExecutionHostId(owner.environmentId),
     runtimeEnvironmentId: owner.environmentId
   }
+}
+
+function docPreviewGrantTarget(owner: DocPreviewGrantOwner): RuntimeClientTarget {
+  return owner.environmentId === null
+    ? { kind: 'local' }
+    : { kind: 'environment', environmentId: owner.environmentId }
 }
 
 async function readDocPreviewGrantFile(
@@ -37,6 +48,9 @@ async function readDocPreviewGrantFile(
   filePath: string
 ): Promise<RuntimeFilePreviewResult> {
   if (owner.fileAccess === 'terminal-artifact') {
+    if (owner.environmentId === null) {
+      throw new Error('outside_grant_root')
+    }
     const target = { kind: 'environment' as const, environmentId: owner.environmentId }
     const context: TerminalArtifactGrantTarget = pinTerminalArtifactGrantTarget({
       target,
@@ -73,7 +87,7 @@ async function readDocPreviewGrantFile(
     throw new Error('outside_grant_root')
   }
   return callRuntimeRpc<RuntimeFilePreviewResult>(
-    { kind: 'environment', environmentId: owner.environmentId },
+    docPreviewGrantTarget(owner),
     'files.readPreview',
     { worktree: owner.worktreeSelector, relativePath },
     { timeoutMs: 15_000 }
@@ -119,7 +133,7 @@ export function buildDocPreviewShareControl(
       variant="muted-field-icon"
       createRequest={async () =>
         withSharedVisualImages(await readDocPreviewArtifactRequest(location, filePath, sourceKey), {
-          target: { kind: 'environment', environmentId: location.owner.environmentId },
+          target: docPreviewGrantTarget(location.owner),
           path: filePath
         })
       }

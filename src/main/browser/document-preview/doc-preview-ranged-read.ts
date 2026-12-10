@@ -12,6 +12,7 @@ import {
   type GrantedRemoteFilePreviewAddress
 } from '../../media/remote-file-preview-reader'
 import { getDocPreviewGrant, type DocPreviewGrant } from './doc-preview-grant-registry'
+import { readLocalDocPreviewChunk } from './doc-preview-local-runtime'
 import type { RuntimeDocPreviewReadParams } from './doc-preview-runtime-read-contract'
 
 const DOC_PREVIEW_CHUNK_TIMEOUT_MS = 15_000
@@ -60,12 +61,18 @@ function isDocPreviewFileChunk(value: unknown): value is DocPreviewFileChunk {
 
 /** One range of a workspace preview file; the host re-authorizes the path on every call. */
 export async function readRuntimeDocPreviewChunk(
-  environmentId: string,
+  environmentId: string | null,
   params: RuntimeDocPreviewReadParams,
   offset: number,
   length: number,
   options: { media?: boolean; signal?: AbortSignal } = {}
 ): Promise<DocPreviewFileChunk> {
+  if (environmentId === null) {
+    if (options.signal?.aborted) {
+      throw new Error('Aborted')
+    }
+    return readLocalDocPreviewChunk(params, offset, length, options.media)
+  }
   const response = await callRuntimeEnvironment(
     getRuntimeEnvironmentRegistryRoot(),
     environmentId,
@@ -102,7 +109,7 @@ function assertGrantLive(grant: DocPreviewGrant): void {
  */
 export async function openWorkspaceDocPreviewMedia(
   grant: DocPreviewGrant,
-  environmentId: string,
+  environmentId: string | null,
   params: RuntimeDocPreviewReadParams,
   request: DocPreviewMediaRequest
 ): Promise<DocPreviewMediaSource | null> {

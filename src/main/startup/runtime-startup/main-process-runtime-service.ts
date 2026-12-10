@@ -46,6 +46,7 @@ import {
   configureSharedBotShareClient,
   createSharedOrcaRuntime
 } from '../../backend/shared-runtime-construction'
+import { setDocPreviewLocalRuntime } from '../../browser/document-preview/doc-preview-local-runtime'
 
 export type DesktopRuntimeServiceDeps = {
   store: Store
@@ -144,6 +145,8 @@ export function initializeMainProcessRuntime(
   const disposeIssueLinkTitleFill = wireGitHubIssueLinkTitleFill(store, runtime)
   deps.registerCleanup(disposeIssueLinkTitleFill)
   bindTerminalPaneStatusLifecycle(runtime, store)
+  setDocPreviewLocalRuntime(runtime)
+  deps.registerCleanup(() => setDocPreviewLocalRuntime(null))
   core.runtime = runtime
   providePairedDesktopComputerName(() => runtime.readMachineName())
   installDesktopWorkspaceVmWaker(runtime, () => userDataPath)

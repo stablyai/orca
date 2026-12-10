@@ -38,9 +38,17 @@ function isValidGrantRequest(request: DocPreviewGrantRequest): boolean {
   if (typeof request.browserPageId !== 'string' || !request.browserPageId.trim()) {
     return false
   }
+  if (request.owner.kind !== 'runtime') {
+    return false
+  }
+  // Local terminal artifacts keep their existing path; local doc-preview grants are workspace-only.
+  const hasValidEnvironmentId =
+    request.owner.environmentId === null
+      ? request.owner.fileAccess !== 'terminal-artifact'
+      : typeof request.owner.environmentId === 'string' &&
+        Boolean(request.owner.environmentId.trim())
   return Boolean(
-    request.owner.kind === 'runtime' &&
-    request.owner.environmentId.trim() &&
+    hasValidEnvironmentId &&
     request.owner.worktreeSelector.trim() &&
     request.owner.worktreeRoot.trim()
   )

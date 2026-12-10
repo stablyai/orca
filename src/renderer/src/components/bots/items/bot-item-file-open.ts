@@ -1,5 +1,7 @@
-// An item's file link opens in Orca's editor, only inside its bot's folder: a bot wrote the path, so
-// unlike a chat link a click is no grant to read elsewhere. Never a browser or another app, even for HTML.
+// An item's file link opens only inside its bot's folder: a bot wrote the path, so unlike a chat
+// link a click is no grant to read elsewhere. HTML opens rendered in the sandboxed document
+// preview (falling back to the editor where preview is unavailable), never a file:// browser tab
+// or external app.
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
@@ -17,6 +19,8 @@ import {
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { isMissingRuntimePathError } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { openLinkedFileInEditor } from '@/components/terminal-pane/links/files/terminal-file-link-editor-open'
+import { isHtmlFilePath } from '@/components/terminal-pane/links/files/local-html-file-destinations'
+import { openFileInBrowserTab } from '@/lib/browser/documents/file-preview'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
   isPathInsideWorktree,
@@ -114,8 +118,14 @@ export async function openBotItemFile(path: string, context: BotItemFileContext)
     toast.error(translate('bots.items.link.fileIsFolder', '{{path}} is a folder', { path }))
     return
   }
-  const runtimeEnvironmentId = runtimeTargetEnvironmentId(runtimeContext.target)
   activateAndRevealWorkspace(worktreeId, { providesInitialSurface: true })
+  if (isHtmlFilePath(filePath)) {
+    const plan = openFileInBrowserTab({ filePath, worktreeId, sandboxed: true })
+    if (plan.status !== 'unsupported') {
+      return
+    }
+  }
+  const runtimeEnvironmentId = runtimeTargetEnvironmentId(runtimeContext.target)
   openLinkedFileInEditor(
     {
       filePath,
