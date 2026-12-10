@@ -1,4 +1,5 @@
 import { isWindowsAbsolutePathLike } from '../../file-access/cross-platform-path'
+import { createNativeChatFileHref } from './native-chat-href-routing'
 
 export const CODEX_FILE_CITATION_START = ':codex-file-citation{'
 export const CODEX_FILE_CITATION_MAX_LENGTH = 8192
@@ -6,7 +7,7 @@ export const CODEX_FILE_CITATION_MAX_LENGTH = 8192
 export function parseCodexFileCitation(
   source: string,
   start = 0
-): { path: string; label: string; end: number } | null {
+): { path: string; href: string; label: string; end: number } | null {
   if (!source.startsWith(CODEX_FILE_CITATION_START, start)) {
     return null
   }
@@ -31,12 +32,27 @@ export function parseCodexFileCitation(
   if (!close || !path || attributes.has('mode') || (purpose !== 'source' && purpose !== 'output')) {
     return null
   }
+  if (/\p{Cc}/u.test(path)) {
+    return null
+  }
+  const end = startOfAttributes + offset + close[0].length
+  if (/^https?:\/\//i.test(path)) {
+    try {
+      const url = new URL(path)
+      if (url.username || url.password) {
+        return null
+      }
+      return { path, href: url.href, label: url.host, end }
+    } catch {
+      return null
+    }
+  }
   const windows = isWindowsAbsolutePathLike(path)
-  if ((!path.startsWith('/') && !windows) || /\p{Cc}/u.test(path)) {
+  if (!path.startsWith('/') && !windows) {
     return null
   }
   const label = (windows ? path.split(/[\\/]/) : path.split('/')).at(-1)
-  return label ? { path, label, end: startOfAttributes + offset + close[0].length } : null
+  return label ? { path, href: createNativeChatFileHref(path, 'literal'), label, end } : null
 }
 
 export function protectCodexFileCitations(

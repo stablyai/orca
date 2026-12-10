@@ -6,7 +6,6 @@ import {
   CODEX_FILE_CITATION_START,
   parseCodexFileCitation
 } from '../../../../../shared/native-chat/file-access/codex-file-citation'
-import { createNativeChatFileHref } from '../../../../../shared/native-chat/file-access/native-chat-href-routing'
 
 declare module 'micromark-util-types' {
   // oxlint-disable-next-line typescript/consistent-type-definitions -- declaration merging needs an interface.
@@ -69,7 +68,7 @@ const fromMarkdown: FromMarkdownExtension = {
         citation && !insideLink
           ? {
               type: 'link',
-              url: createNativeChatFileHref(citation.path, 'literal'),
+              url: citation.href,
               children: [label]
             }
           : label,
