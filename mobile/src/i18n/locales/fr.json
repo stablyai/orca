@@ -2912,6 +2912,7 @@
       "cardDisplay": "Affichage des cartes",
       "showSleeping": "En veille",
       "showDefaultBranch": "Branche par défaut",
+      "showSecondaryWorkspaces": "Espaces de travail secondaires",
       "showAutomationWorkspaces": "Automatisations",
       "showCliWorkspaces": "CLI",
       "showOtherDevicesWorkspaces": "Autres appareils",

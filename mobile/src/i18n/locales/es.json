@@ -2912,6 +2912,7 @@
       "cardDisplay": "Visualización de tarjeta",
       "showSleeping": "En reposo",
       "showDefaultBranch": "Rama predeterminada",
+      "showSecondaryWorkspaces": "Espacios de trabajo secundarios",
       "showAutomationWorkspaces": "Automatizaciones",
       "showCliWorkspaces": "CLI",
       "showOtherDevicesWorkspaces": "Otros dispositivos",

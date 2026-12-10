@@ -19,6 +19,7 @@ export type WorkspaceFilterOptionKey = Extract<
   | 'hideSleepingWorkspaces'
   | 'alwaysShowDefaultBranchWorkspace'
   | 'hideDefaultBranchWorkspace'
+  | 'hideSecondaryWorkspaces'
   | 'hideAutomationGeneratedWorkspaces'
   | 'hideCliCreatedWorkspaces'
   | 'hideWorkspacesFromOtherDevices'
@@ -70,6 +71,16 @@ const FILTER_ROWS: Record<WorkspaceFilterOptionKey, FilterRow> = {
       ),
     checked: (state) => state.hideDefaultBranchWorkspace,
     set: (next) => useAppStore.getState().setHideDefaultBranchWorkspace(next)
+  },
+  hideSecondaryWorkspaces: {
+    icon: <GitBranch className="size-3.5" />,
+    label: () =>
+      translate(
+        'auto.components.sidebar.SidebarWorkspaceFilterSection.primaryOnly',
+        'Primary workspaces only'
+      ),
+    checked: (state) => state.hideSecondaryWorkspaces,
+    set: (next) => useAppStore.getState().setHideSecondaryWorkspaces(next)
   },
   hideAutomationGeneratedWorkspaces: {
     icon: <CalendarClock className="size-3.5" />,

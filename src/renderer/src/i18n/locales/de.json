@@ -7993,6 +7993,7 @@
           "detachedHead": "Losgelösten HEAD ausblenden",
           "keepDefaultBranch": "Außer Standard-Branch",
           "keepDefaultBranchAria": "Standard-Branch sichtbar lassen, während ruhende Arbeitsbereiche ausgeblendet werden",
+          "primaryOnly": "Nur primäre Arbeitsbereiche",
           "otherClients": "Arbeitsbereiche anderer Clients ausblenden",
           "otherClientsAria": "Arbeitsbereiche ausblenden, die von anderen Orca-Clients auf gemeinsam genutzten entfernten Servern erstellt wurden"
         },

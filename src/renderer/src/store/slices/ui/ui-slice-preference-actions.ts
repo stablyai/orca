@@ -104,6 +104,8 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
 
     hideDefaultBranchWorkspace: false,
     setHideDefaultBranchWorkspace: (v) => set({ hideDefaultBranchWorkspace: v }),
+    hideSecondaryWorkspaces: false,
+    setHideSecondaryWorkspaces: (v) => set({ hideSecondaryWorkspaces: v }),
     hideAutomationGeneratedWorkspaces: false,
     setHideAutomationGeneratedWorkspaces: (v) => set({ hideAutomationGeneratedWorkspaces: v }),
     hideCliCreatedWorkspaces: false,

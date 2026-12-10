@@ -2822,6 +2822,7 @@
       "cardDisplay": "卡片顯示",
       "showSleeping": "休眠項",
       "showDefaultBranch": "預設分支",
+      "showSecondaryWorkspaces": "次要工作區",
       "showAutomationWorkspaces": "自動化",
       "showCliWorkspaces": "CLI",
       "showOtherDevicesWorkspaces": "其他裝置",

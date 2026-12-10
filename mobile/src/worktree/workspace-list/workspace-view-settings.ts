@@ -108,10 +108,13 @@ export type WorkspaceViewSettings = {
     // Written with the card properties only: whether they are a Card layout preset.
     | '_worktreeCardModeDefaulted'
   >
->
+> & {
+    acceptsHideSecondaryWorkspaces?: boolean
+  }
 
 export type MobileViewState = {
   groupBy: PersistedUIState['groupBy']
+  secondaryWorkspaceFilterSupported?: boolean
   sortBy: PersistedUIState['sortBy']
   filters: FilterState
   collapsedGroups: readonly string[]
@@ -145,7 +148,10 @@ export const INITIAL_MOBILE_VIEW: MobileViewState = {
 
 // Patch only touched fields; compactWorktreeCards is written as a setting after host acceptance.
 export type MobileViewPatch = Partial<
-  Omit<MobileViewState, 'filters' | 'sharesOtherClientFilter' | 'newCardStyle'>
+  Omit<
+    MobileViewState,
+    'filters' | 'sharesOtherClientFilter' | 'newCardStyle' | 'secondaryWorkspaceFilterSupported'
+  >
 > & {
   filters?: Partial<FilterState>
 }
@@ -201,6 +207,9 @@ export function buildWorkspaceViewSettingsUpdate(
     update.sortBy = next.sortBy
   }
   for (const key of WORKSPACE_ROW_FILTER_KEYS) {
+    if (key === 'hideSecondaryWorkspaces' && next.secondaryWorkspaceFilterSupported !== true) {
+      continue
+    }
     if (patch.filters && key in patch.filters) {
       const value = next.filters[key]
       Object.assign(update, {
@@ -249,6 +258,10 @@ export function applyDesktopViewSettings(
       Object.assign(filters, { [key]: value })
     }
   }
+  if (settings.acceptsHideSecondaryWorkspaces !== undefined) {
+    filters.hideSecondaryWorkspaces =
+      settings.acceptsHideSecondaryWorkspaces && settings.hideSecondaryWorkspaces === true
+  }
   // As the desktop reads it: with no list saved, its legacy single-host scope still narrows.
   if (settings.visibleWorkspaceHostIds !== undefined || settings.workspaceHostScope !== undefined) {
     filters.visibleHostIds = resolveVisibleWorkspaceHostIds(
@@ -258,6 +271,8 @@ export function applyDesktopViewSettings(
   }
   return {
     groupBy: isGroupBy(settings.groupBy) ? settings.groupBy : current.groupBy,
+    secondaryWorkspaceFilterSupported:
+      settings.acceptsHideSecondaryWorkspaces ?? current.secondaryWorkspaceFilterSupported,
     sortBy: isSortBy(settings.sortBy) ? settings.sortBy : current.sortBy,
     filters,
     collapsedGroups: settings.collapsedGroups

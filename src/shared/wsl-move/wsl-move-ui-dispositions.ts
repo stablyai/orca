@@ -104,6 +104,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'showSleepingWorkspaces',
   'showInactiveWorkspaces',
   'hideDefaultBranchWorkspace',
+  'hideSecondaryWorkspaces',
   'hideAutomationGeneratedWorkspaces',
   'hideCliCreatedWorkspaces',
   'hideDetachedHeadWorkspaces',

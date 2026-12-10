@@ -20,7 +20,12 @@ import type { WorkspaceRow } from '../feed-facts/workspace-rows'
 export type SidebarFeedRowFacts = Partial<
   Pick<
     WorkspaceRow,
-    'defaultBranch' | 'automationCreated' | 'cliCreated' | 'detachedHead' | 'creatorProvenance'
+    | 'defaultBranch'
+    | 'automationCreated'
+    | 'cliCreated'
+    | 'detachedHead'
+    | 'creatorProvenance'
+    | 'isMainWorktree'
   >
 >
 
@@ -136,7 +141,14 @@ function readFeedRow(
   return {
     identity,
     worktree,
-    facts: { defaultBranch, automationCreated, cliCreated, detachedHead, creatorProvenance },
+    facts: {
+      defaultBranch,
+      automationCreated,
+      cliCreated,
+      detachedHead,
+      creatorProvenance,
+      isMainWorktree: row.isMainWorktree
+    },
     folderWorkspace: row.kind === 'folder' ? folderWorkspaceOf(worktree, ownerHostId) : null,
     ...(row.crossStoreParent ? { crossStoreParent: row.crossStoreParent } : {}),
     ...(row.workspaceLineage ? { workspaceLineage: row.workspaceLineage } : {}),

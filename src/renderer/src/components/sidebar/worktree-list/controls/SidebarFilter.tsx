@@ -28,6 +28,7 @@ import {
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
 import { FilterToggleRow } from './FilterToggleRow'
+import { WorkspaceFilterOptionRow } from './workspace-filter-option-row'
 import {
   clearSidebarFiltersKeepingActiveRow,
   setShowSleepingWorkspacesKeepingActiveRow
@@ -204,6 +205,7 @@ const SidebarFilter = React.memo(function SidebarFilter({
           checked={hideDefaultBranchWorkspace}
           onChange={setHideDefaultBranchWorkspace}
         />
+        <WorkspaceFilterOptionRow optionKey="hideSecondaryWorkspaces" />
         <FilterToggleRow
           icon={<CalendarClock className="size-3.5" />}
           label={t(

@@ -2841,6 +2841,7 @@
       "cardDisplay": "카드 표시",
       "showSleeping": "절전 중",
       "showDefaultBranch": "기본 브랜치",
+      "showSecondaryWorkspaces": "보조 작업 공간",
       "showAutomationWorkspaces": "자동화",
       "showCliWorkspaces": "CLI",
       "showOtherDevicesWorkspaces": "다른 기기",

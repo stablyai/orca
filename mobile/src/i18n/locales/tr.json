@@ -2829,6 +2829,7 @@
       "cardDisplay": "Kart görünümü",
       "showSleeping": "Uyuyanlar",
       "showDefaultBranch": "Varsayılan branch",
+      "showSecondaryWorkspaces": "İkincil çalışma alanları",
       "showAutomationWorkspaces": "Otomasyonlar",
       "showCliWorkspaces": "CLI",
       "showOtherDevicesWorkspaces": "Diğer aygıtlar",

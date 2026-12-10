@@ -214,7 +214,10 @@ export const CLIENT_UI_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: null,
-    handler: (_params, context) => ({ ui: uiForCaller(context.runtime.getUIState(), context) })
+    handler: (_params, context) => ({
+      ui: uiForCaller(context.runtime.getUIState(), context),
+      acceptsHideSecondaryWorkspaces: true
+    })
   }),
   defineMethod({
     name: 'ui.set',

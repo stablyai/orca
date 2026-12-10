@@ -3,6 +3,7 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 export const ClientUiWorkspaceFilterFields = {
   hideDefaultBranchWorkspace: lazyZodSchema(() => z.boolean().optional()),
+  hideSecondaryWorkspaces: lazyZodSchema(() => z.boolean().optional()),
   hideAutomationGeneratedWorkspaces: lazyZodSchema(() => z.boolean().optional()),
   hideCliCreatedWorkspaces: lazyZodSchema(() => z.boolean().optional()),
   hideDetachedHeadWorkspaces: lazyZodSchema(() => z.boolean().optional()),

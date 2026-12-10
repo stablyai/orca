@@ -77,7 +77,8 @@ export function selectVisibleSidebarWorktrees({
   }
 
   // Append unranked/new rows until the next sortEpoch. Manual placement follows the parent, even if a hidden child ranks higher.
-  if (injectLineageAncestors !== false && preserveLineageParentOrder) {
+  const includeAncestors = injectLineageAncestors !== false && !filters.hideSecondaryWorkspaces
+  if (includeAncestors && preserveLineageParentOrder) {
     all = addVisibleLineageAncestors(
       all,
       ancestorByIdentity,
@@ -88,7 +89,7 @@ export function selectVisibleSidebarWorktrees({
   }
   all = sortWorktreesByRank(all, rankOf)
 
-  return injectLineageAncestors === false || preserveLineageParentOrder
+  return !includeAncestors || preserveLineageParentOrder
     ? all
     : addVisibleLineageAncestors(
         all,

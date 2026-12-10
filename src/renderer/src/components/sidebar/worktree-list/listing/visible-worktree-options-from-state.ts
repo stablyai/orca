@@ -35,6 +35,7 @@ export function buildVisibleWorktreeOptionsFromState(
       state.structuredChatSleptAtByPaneKey
     ),
     hideDefaultBranchWorkspace: state.hideDefaultBranchWorkspace,
+    hideSecondaryWorkspaces: state.hideSecondaryWorkspaces,
     hideAutomationGeneratedWorkspaces: state.hideAutomationGeneratedWorkspaces,
     hideCliCreatedWorkspaces: state.hideCliCreatedWorkspaces,
     hideDetachedHeadWorkspaces: state.hideDetachedHeadWorkspaces,

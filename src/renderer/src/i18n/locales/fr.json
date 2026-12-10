@@ -7786,6 +7786,7 @@
           "detachedHead": "Masquer les HEAD détachés",
           "keepDefaultBranch": "Sauf la branche par défaut",
           "keepDefaultBranchAria": "Garder la branche par défaut visible tout en masquant les espaces de travail en veille",
+          "primaryOnly": "Espaces de travail principaux uniquement",
           "otherClients": "Masquer les espaces de travail d'autres clients",
           "otherClientsAria": "Masquer les espaces de travail créés depuis d'autres clients Orca sur des serveurs distants partagés"
         },

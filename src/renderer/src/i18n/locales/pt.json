@@ -14152,6 +14152,7 @@
           "detachedHead": "Ocultar HEAD desanexado",
           "keepDefaultBranch": "Exceto a branch padrão",
           "keepDefaultBranchAria": "Manter a branch padrão visível ao ocultar espaços de trabalho em suspensão",
+          "primaryOnly": "Apenas espaços de trabalho principais",
           "otherClients": "Ocultar espaços de trabalho de outros clientes",
           "otherClientsAria": "Ocultar espaços de trabalho criados por outros clientes Orca em servidores remotos compartilhados"
         },

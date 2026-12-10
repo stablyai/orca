@@ -2811,6 +2811,7 @@
       "cardDisplay": "卡片显示",
       "showSleeping": "休眠项",
       "showDefaultBranch": "默认分支",
+      "showSecondaryWorkspaces": "次要工作区",
       "showAutomationWorkspaces": "自动化",
       "showCliWorkspaces": "CLI",
       "showOtherDevicesWorkspaces": "其他设备",

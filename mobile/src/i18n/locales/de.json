@@ -2843,6 +2843,7 @@
       "cardDisplay": "Kartendarstellung",
       "showSleeping": "Ruhende",
       "showDefaultBranch": "Standard-Branch",
+      "showSecondaryWorkspaces": "Sekundäre Arbeitsbereiche",
       "showAutomationWorkspaces": "Automatisierungen",
       "showCliWorkspaces": "CLI",
       "showOtherDevicesWorkspaces": "Andere Geräte",

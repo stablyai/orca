@@ -7997,6 +7997,7 @@
           "detachedHead": "Detached HEAD durumundakileri gizle",
           "keepDefaultBranch": "Varsayılan branch hariç",
           "keepDefaultBranchAria": "Uyuyan çalışma alanlarını gizlerken varsayılan branch'i görünür tut",
+          "primaryOnly": "Yalnızca birincil çalışma alanları",
           "otherClients": "Diğer istemcilerin çalışma alanlarını gizle",
           "otherClientsAria": "Paylaşılan uzak sunucularda diğer Orca istemcileri tarafından oluşturulan çalışma alanlarını gizle"
         },

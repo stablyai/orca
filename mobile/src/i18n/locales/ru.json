@@ -2965,6 +2965,7 @@
       "cardDisplay": "Отображение карточек",
       "showSleeping": "Спящие",
       "showDefaultBranch": "Ветка по умолчанию",
+      "showSecondaryWorkspaces": "Дополнительные рабочие пространства",
       "showAutomationWorkspaces": "Автоматизации",
       "showCliWorkspaces": "CLI",
       "showOtherDevicesWorkspaces": "Другие устройства",

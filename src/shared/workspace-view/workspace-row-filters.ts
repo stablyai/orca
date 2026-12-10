@@ -10,6 +10,7 @@ import {
 /** Persisted Workspace options filters shared across surfaces. */
 export type WorkspaceRowFilters = WorkspaceKindSwitches & {
   hideSleepingWorkspaces: boolean
+  hideSecondaryWorkspaces: boolean
   /** Keeps each project's main workspace out of the "Hide sleeping" sweep. Absent means on (#8873). */
   alwaysShowDefaultBranchWorkspace?: boolean
   hideWorkspacesFromOtherDevices: boolean
@@ -23,6 +24,7 @@ export const WORKSPACE_ROW_FILTER_UI_FIELDS = {
   hideSleepingWorkspaces: 'hideSleepingWorkspaces',
   alwaysShowDefaultBranchWorkspace: 'alwaysShowDefaultBranchWorkspace',
   hideDefaultBranchWorkspace: 'hideDefaultBranchWorkspace',
+  hideSecondaryWorkspaces: 'hideSecondaryWorkspaces',
   hideAutomationGeneratedWorkspaces: 'hideAutomationGeneratedWorkspaces',
   hideCliCreatedWorkspaces: 'hideCliCreatedWorkspaces',
   hideDetachedHeadWorkspaces: 'hideDetachedHeadWorkspaces',
@@ -41,6 +43,7 @@ export const NO_WORKSPACE_ROW_FILTERS: WorkspaceRowFilters = {
   hideSleepingWorkspaces: false,
   alwaysShowDefaultBranchWorkspace: true,
   hideDefaultBranchWorkspace: false,
+  hideSecondaryWorkspaces: false,
   hideAutomationGeneratedWorkspaces: false,
   hideCliCreatedWorkspaces: false,
   hideDetachedHeadWorkspaces: false,
@@ -67,6 +70,7 @@ export type WorkspaceRowFactReader<Row> = {
   isCliCreated: (row: Row) => boolean
   isDetachedHead: (row: Row) => boolean
   isMainWorktree: (row: Row) => boolean
+  isKnownSecondaryWorktree?: (row: Row) => boolean
   isSleeping: (row: Row) => boolean
 }
 
@@ -122,6 +126,12 @@ function buildWorkspaceRowPredicate<Row>(
     if (read.isFolderWorkspace(row)) {
       return true
     }
+    if (
+      filters.hideSecondaryWorkspaces &&
+      (read.isKnownSecondaryWorktree?.(row) ?? read.isMainWorktree(row) === false)
+    ) {
+      return false
+    }
     if (activeKindReaders) {
       for (let i = 0; i < activeKindReaders.length; i += 1) {
         if (activeKindReaders[i](read, row)) {
@@ -174,9 +184,13 @@ function comparableFilterValue(
   filters: WorkspaceRowFilters,
   key: keyof WorkspaceRowFilters
 ): WorkspaceRowFilters[keyof WorkspaceRowFilters] {
-  return key === 'alwaysShowDefaultBranchWorkspace'
-    ? filters.alwaysShowDefaultBranchWorkspace !== false
-    : filters[key]
+  if (key === 'alwaysShowDefaultBranchWorkspace') {
+    return filters.alwaysShowDefaultBranchWorkspace !== false
+  }
+  if (key === 'hideSecondaryWorkspaces') {
+    return filters.hideSecondaryWorkspaces === true
+  }
+  return filters[key]
 }
 
 /** The filters set away from their defaults: what Clear filters resets. */

@@ -7089,6 +7089,7 @@
           "detachedHead": "分離 HEAD を非表示",
           "keepDefaultBranch": "デフォルトのブランチを除く",
           "keepDefaultBranchAria": "スリープ中のワークスペースを非表示にしてもデフォルトのブランチは表示したままにする",
+          "primaryOnly": "メインワークスペースのみ",
           "otherClients": "他のクライアントのワークスペースを非表示にする",
           "otherClientsAria": "共有リモートサーバー上の他の Orca クライアントから作成されたワークスペースを非表示にする"
         },

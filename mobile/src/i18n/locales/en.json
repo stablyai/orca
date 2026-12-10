@@ -1097,6 +1097,7 @@
       "showSleeping": "Sleeping",
       "exceptDefaultBranch": "Except default branch",
       "showDefaultBranch": "Default branch",
+      "showSecondaryWorkspaces": "Secondary workspaces",
       "show": "Show",
       "localMac": "Local Mac",
       "localWindows": "Local Windows",

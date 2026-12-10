@@ -7359,6 +7359,7 @@
           "detachedHead": "Ocultar HEAD desacoplado",
           "keepDefaultBranch": "Excepto la rama predeterminada",
           "keepDefaultBranchAria": "Mantener visible la rama predeterminada al ocultar los espacios de trabajo en reposo",
+          "primaryOnly": "Solo espacios de trabajo principales",
           "otherClients": "Ocultar espacios de trabajo de otros clientes",
           "otherClientsAria": "Ocultar espacios de trabajo creados desde otros clientes Orca en servidores remotos compartidos"
         },

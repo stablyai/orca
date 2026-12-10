@@ -58,6 +58,7 @@ function makeVisibleOptions(
     worktreeIdsWithLiveAgent: EMPTY_ID_SET,
     worktreeIdsWithStructuredChat: EMPTY_ID_SET,
     hideDefaultBranchWorkspace: false,
+    hideSecondaryWorkspaces: false,
     hideAutomationGeneratedWorkspaces: false,
     hideCliCreatedWorkspaces: false,
     hideDetachedHeadWorkspaces: false,
@@ -89,6 +90,49 @@ function fullExpectedVisible(
 }
 
 describe('advanceIncrementalVisibleWorktrees', () => {
+  it('recomputes primary-only visibility when the filter changes without changing the catalog', () => {
+    const repoMap = new Map([['r1', makeRepo('r1', 'Repo One')]])
+    const options = makeVisibleOptions(repoMap)
+    const primary = makeWorktree({
+      id: 'primary',
+      repoId: 'r1',
+      isMainWorktree: true,
+      branch: 'refs/heads/release'
+    })
+    const secondary = makeWorktree({
+      id: 'secondary',
+      repoId: 'r1',
+      branch: 'refs/heads/main',
+      isPinned: true
+    })
+    const catalog = { r1: [primary, secondary] }
+    const sortedIds = ['|primary', '|secondary']
+    const all = advanceIncrementalVisibleWorktrees(
+      null,
+      catalog,
+      sortedIds,
+      options,
+      EMPTY_HIDDEN_VM
+    )
+    const primaryOnly = advanceIncrementalVisibleWorktrees(
+      all,
+      catalog,
+      sortedIds,
+      { ...options, hideSecondaryWorkspaces: true },
+      EMPTY_HIDDEN_VM
+    )
+    expect(all.visibleWorktrees.map(({ id }) => id)).toEqual(['primary', 'secondary'])
+    expect(primaryOnly.visibleWorktrees.map(({ id }) => id)).toEqual(['primary'])
+    const restored = advanceIncrementalVisibleWorktrees(
+      primaryOnly,
+      catalog,
+      sortedIds,
+      options,
+      EMPTY_HIDDEN_VM
+    )
+    expect(restored.visibleWorktrees.map(({ id }) => id)).toEqual(['primary', 'secondary'])
+  })
+
   it('swaps updated visible rows in place, reuses array for hidden updates, and reorders without lineage', () => {
     const repoMap = new Map([['r1', makeRepo('r1', 'Repo One')]])
     const options = makeVisibleOptions(repoMap)
