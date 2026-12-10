@@ -2,7 +2,7 @@ import { classifyRemotePairingHostname } from '../../../../../../shared/remote-r
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
-/** "Tailscale · 100.x.y.z" instead of the interface name ("utun6"), which means nothing to most people. */
+/** Name the network role instead of an unverified adapter name. */
 export function describeNetworkAddress(
   interfaceName: string,
   address: string,
@@ -13,6 +13,8 @@ export function describeNetworkAddress(
       return t('auto.components.settings.networkAddress.tailscale', 'Tailscale · {{address}}', {
         address
       })
+    case 'vpn':
+      return t('auto.components.settings.networkAddress.vpn', 'VPN · {{address}}', { address })
     case 'lan':
       return t('auto.components.settings.networkAddress.lan', 'Local network · {{address}}', {
         address
