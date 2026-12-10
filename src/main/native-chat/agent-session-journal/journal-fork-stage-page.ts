@@ -105,12 +105,18 @@ export function applyJournalForkStagePage(
     const itemId = agentJournalItemKey(input.identity)
     const stored = db
       .prepare(
-        'SELECT ordinal,payload_json,queue_failure_report_turn_item_id FROM journal_items WHERE session_id=? AND epoch=? AND item_id=?'
+        'SELECT ordinal,payload_json,item_owner_json,queue_failure_report_turn_item_id FROM journal_items WHERE session_id=? AND epoch=? AND item_id=?'
       )
       .get(stage.target.sessionId, stage.epoch, itemId)
     const previous: AgentJournalRenderItem | undefined =
       stored &&
-      readJournalStoredItem(db, [stage.target.sessionId, stage.epoch], stored.payload_json)
+      readJournalStoredItem(
+        db,
+        [stage.target.sessionId, stage.epoch],
+        stored.payload_json,
+        undefined,
+        stored.item_owner_json
+      )
     const scope = JournalDerivedTurnScope.restore(next.derived)
     const rendered: AgentJournalRenderItem = {
       itemId,
@@ -176,7 +182,9 @@ export function applyJournalForkStagePage(
       rendered.sequence
     )
     const claims =
-      item.body.kind === 'message' || item.body.kind === 'tool-call'
+      item.body.kind === 'message' ||
+      item.body.kind === 'tool-call' ||
+      item.body.kind === 'question'
         ? [
             ...agentSessionAttachmentReferences(
               agentSessionAttachmentStoreRoot(stateDirectory),

@@ -33,6 +33,11 @@ export class PairedPortForwardTunnel {
     return this.disposed
   }
 
+  /** Attaches the underlying network.portForward tunnel, or returns at once when already live. */
+  async ensureConnected(): Promise<void> {
+    await this.connect()
+  }
+
   async open(target: BrowserNetworkTunnelOpen): Promise<BrowserNetworkTunnelDuplex> {
     let tunnel = await this.connect()
     if (tunnel.streamIdsExhausted) {

@@ -8,6 +8,7 @@ import {
   ConnectorPostNoticesSchema,
   ConnectorTurnForSchema
 } from './connector-wire-scalars.js'
+import { SlackCardSchema } from './slack-card.js'
 
 // The shared verbs a bot takes in a source; a source that doesn't take one answers it as unsupported.
 // Reply is `orca bot reply`, listed so capabilities name it; it answers the run's own conversation,
@@ -251,14 +252,18 @@ export const ConnectorActionArgsSchema = z
       .min(1)
       .max(CONNECTOR_REPLY_MAX_CHOICES)
       .optional(),
+    // reply: a structured Slack card (fields, table, charts, image, links). Sent only to a cloud
+    // listing `reply.card`.
+    card: SlackCardSchema.optional(),
     // read: the id of a file on the message read, to download it.
     download: z.string().min(1).max(64).optional(),
     // read, with download: answer a link the machine streams the bytes from, not the bytes inline.
     // Sent only to a cloud listing `files.direct`.
     stream: z.literal(true).optional(),
     // find: each match as what a rule or a result names (a channel, repo or team; a thread, issue or
-    // pull request), leaving out matches that name neither. Sent only to a cloud listing `refs`.
-    of: z.enum(['place', 'subject']).optional(),
+    // pull request; a Linear project), leaving out matches that name none. Sent only to a cloud
+    // listing `refs`, and `project` only to one listing `triggers.project`.
+    of: z.enum(['place', 'subject', 'project']).optional(),
     // find: the workspace (a workspace ref) to look a person up in.
     workspace: z.string().min(1).max(2048).optional(),
     // find: what in a place (Linear: a team's or workspace's issues) matches words and filters, by

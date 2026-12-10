@@ -1,6 +1,6 @@
 // A bot's chats in the host list, from the model the desktop sidebar draws: each chat that replies,
-// waits on the owner or is unread (never Home Chat, which the bot's row opens), then (while it is
-// open) its workers' lines and their paging.
+// waits on the owner or is unread, and Home Chat once it has workers (the bot's row opens Home
+// itself), then (while it is open) its workers' lines and their paging.
 import {
   botChatFoldKey,
   chatIsGoing,
@@ -9,21 +9,51 @@ import {
 } from '../../../src/shared/bots/bot-chat-tree'
 import { botLiveWorkspaceIds } from '../../../src/shared/bots/bot-sidebar-chat-groups'
 import { buildBotSidebarTree } from '../../../src/shared/bots/bot-sidebar-tree'
-import type { WorkspaceListItem } from '../worktree/workspace-list/workspace-list-types'
+import type { WorkspaceListItem, Worktree } from '../worktree/workspace-list/workspace-list-types'
 import type { MobileBotChatLineFacts } from './host-bot-row-facts'
 import type { HostBotWorkerBranch } from './host-bot-worker-lines'
 import type { HostBotChatTree } from './bot-chat-tree-reads'
 import { getWorktreeRowIdentity } from '../worktree/row-presentation/worktree-host-row-identity'
 
-/** A chat the list shows under its bot: one that needs a look now. */
-function listsUnderBot(chat: BotChatTreeChat): boolean {
-  return chat.origin !== 'home' && (chatIsGoing(chat) || chat.unread || chat.unseen === true)
+import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import { asHostWorktree } from '../worktree/catalog/host-worktree-from-row'
+import { placeLinkedWorkspaces } from '../../../src/shared/bots/bot-linked-workspace-placement'
+import { isWorktreeRetiredByRemoval } from '../../../src/shared/worktree/removal/removal-visibility'
+
+export function placeHostBotChatTree(
+  tree: HostBotChatTree | 'loading' | undefined,
+  rows: readonly Worktree[],
+  hostId: ExecutionHostId,
+  hostOf: (row: Worktree) => ExecutionHostId
+) {
+  if (!tree || tree === 'loading' || !tree.workspaceLinks?.length) {
+    return { tree }
+  }
+  const placement = placeLinkedWorkspaces(tree.workspaceLinks, rows, tree.workspaceChats, (row) =>
+    hostOf(row) === hostId && !row.isArchived && !isWorktreeRetiredByRemoval(row)
+      ? { id: row.worktreeId, instanceId: row.worktreeInstanceId }
+      : undefined
+  )
+  return {
+    tree: { ...tree, workspaceChats: placement.workspaceChats },
+    linkedRoots: placement.roots.map((row) => asHostWorktree(row, hostId)),
+    linkedChats: placement.linkedChats
+  }
+}
+
+/** A chat the list shows under its bot: one that needs a look now, or Home Chat holding workers,
+ *  which fold under it as any chat's do. Home alone is the bot's own row. */
+function listsUnderBot(chat: BotChatTreeChat, hasWorkers: boolean): boolean {
+  if (chat.origin === 'home') {
+    return hasWorkers && !chat.closed
+  }
+  return chatIsGoing(chat) || chat.unread || chat.unseen === true
 }
 
 /** The bot's chat rows and their lines; null while it has no chats read (an older host, or not yet),
  *  so the bot keeps its flat workspace lines. */
 export function hostBotChatItems(args: {
-  tree: HostBotChatTree | undefined
+  tree: HostBotChatTree | 'loading' | undefined
   linkedChats?: ReadonlySet<string>
   /** The bot's shown workers in the list's order, placed (host pills, dimming). */
   branches: readonly HostBotWorkerBranch[]
@@ -37,6 +67,9 @@ export function hostBotChatItems(args: {
   dimmed: boolean
 }): WorkspaceListItem[] | null {
   const { tree, home, hostKey, botId } = args
+  if (tree === 'loading') {
+    return []
+  }
   if (!tree || tree.chats.length === 0) {
     return null
   }
@@ -49,7 +82,7 @@ export function hostBotChatItems(args: {
     linkedChats: args.linkedChats,
     foldOf: (chatId) => args.folds[keyOf(chatId)],
     stepsOf: (chatId) => args.steps[keyOf(chatId)] ?? 0,
-    activeLineId: args.branches.find((branch) => branch.lines[0]?.row.isActive)?.id ?? null
+    activeLine: args.branches.find((branch) => branch.lines.some((line) => line.row.isActive))
   })
   const lineItems = (
     branch: HostBotWorkerBranch,
@@ -73,9 +106,9 @@ export function hostBotChatItems(args: {
   const liveIds = botLiveWorkspaceIds(tree.chats)
   for (const chatView of view.chats) {
     const { chat } = chatView
-    if (!listsUnderBot(chat) && !args.linkedChats?.has(chat.chatId)) {
-      // A chat left out (Home Chat, or a quiet one) still lists its live and open workers, flat
-      // under the bot, so one waiting on you can be reached.
+    if (!listsUnderBot(chat, chatView.lines.length > 0) && !args.linkedChats?.has(chat.chatId)) {
+      // A chat left out (a quiet one) still lists its live and open workers, flat under the bot,
+      // so one waiting on you can be reached.
       for (const branch of chatView.lines) {
         if (branch.lines.some((line) => liveIds.has(line.row.worktreeId) || line.row.isActive)) {
           leftOut.push(...lineItems(branch, view.notes.get(branch.id)))

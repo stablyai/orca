@@ -1,7 +1,8 @@
 import type { LinearSaveIssueRequest } from '../../shared/linear/agent-access'
 import {
-  getOptionalNullableNumberFlag,
   getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
+  getPresentStringFlag,
   getRepeatedStringFlag
 } from '../arguments/flags'
 import {
@@ -9,6 +10,7 @@ import {
   getDueDateFlag,
   getOptionalWriteId,
   getPriorityFlag,
+  getRequiredNonNegativeIntegerFlag,
   readLinearBody,
   rejectAllWorkspaceForWrite
 } from './linear-request-builders'
@@ -20,13 +22,14 @@ export async function buildSaveIssueRequest(
   remote: boolean
 ): Promise<LinearSaveIssueRequest> {
   rejectAllWorkspaceForWrite(flags)
-  const input = getOptionalStringFlag(flags, 'id')
+  // An empty --id must fail: save-issue reads a missing target as "create a new issue".
+  const input = getPresentStringFlag(flags, 'id')
   const current = flags.get('current') === true
   if (input && current) {
     throw new RuntimeClientError('invalid_argument', 'Pass either <id> or --current, not both')
   }
   const body = await readLinearBody(flags, cwd, { required: false })
-  const description = getOptionalStringFlag(flags, 'description')
+  const description = getOptionalStringFlagAllowingEmpty(flags, 'description')
   if (body !== undefined && description !== undefined) {
     throw new RuntimeClientError('invalid_argument', 'Use either --description or --body, not both')
   }
@@ -41,7 +44,7 @@ export async function buildSaveIssueRequest(
     state: getOptionalStringFlag(flags, 'state'),
     assignee: getNullableStringFlag(flags, 'assignee'),
     priority: flags.has('priority') ? getPriorityFlag(flags, 'priority') : undefined,
-    estimate: getOptionalNullableNumberFlag(flags, 'estimate'),
+    estimate: flags.has('estimate') ? getNullableEstimateFlag(flags, 'estimate') : undefined,
     dueDate: flags.has('due-date') ? getNullableDueDateFlag(flags, 'due-date') : undefined,
     labels: flags.has('label') ? getRepeatedStringFlag(flags, 'label') : undefined,
     project: getNullableStringFlag(flags, 'project'),
@@ -56,6 +59,15 @@ function getNullableStringFlag(
 ): string | null | undefined {
   const value = getOptionalStringFlag(flags, name)
   return value === 'null' ? null : value
+}
+
+function getNullableEstimateFlag(
+  flags: Map<string, string | boolean>,
+  name: string
+): number | null {
+  return getOptionalStringFlag(flags, name) === 'null'
+    ? null
+    : getRequiredNonNegativeIntegerFlag(flags, name)
 }
 
 function getNullableDueDateFlag(flags: Map<string, string | boolean>, name: string): string | null {

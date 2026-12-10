@@ -1,0 +1,3224 @@
+diff --git a/src/browser/CoreBrowserTerminal.ts b/src/browser/CoreBrowserTerminal.ts
+index 873f7a55ecc2dd5f276ef09df79a652b7f41b990..193ab03c1d39c8ae535e972f816ecbab6e0738e5 100644
+--- a/src/browser/CoreBrowserTerminal.ts
++++ b/src/browser/CoreBrowserTerminal.ts
+@@ -325,6 +325,9 @@ export class CoreBrowserTerminal extends CoreTerminal implements ITerminal {
+   private _handleTextAreaBlur(): void {
+     // Text can safely be removed on blur. Doing it earlier could interfere with
+     // screen readers reading it out.
++    if (this._compositionHelper instanceof CompositionHelper) {
++      this._compositionHelper.blur();
++    }
+     this.textarea!.value = '';
+     this.refresh(this.buffer.y, this.buffer.y);
+     if (this.coreService.decPrivateModes.sendFocus) {
+@@ -425,7 +428,18 @@ export class CoreBrowserTerminal extends CoreTerminal implements ITerminal {
+       this._compositionHelper!.updateCompositionElements();
+     }));
+     this._register(addDisposableListener(this.textarea!, 'compositionupdate', (e: CompositionEvent) => this._compositionHelper!.compositionupdate(e)));
+-    this._register(addDisposableListener(this.textarea!, 'compositionend', () => this._compositionHelper!.compositionend()));
++    this._register(addDisposableListener(this.textarea!, 'compositionend', (e: CompositionEvent) => {
++      if (this._compositionHelper instanceof CompositionHelper) {
++        if (this._compositionHelper.compositionend(e)) {
++          this.textarea!.dispatchEvent(new CustomEvent(
++            'xterm-composition-transaction-accepted',
++            { bubbles: true }
++          ));
++        }
++      } else {
++        this._compositionHelper!.compositionend();
++      }
++    }));
+     this._register(addDisposableListener(this.textarea!, 'input', (ev: InputEvent) => this._inputEvent(ev), true));
+     this._register(this.onRender(() => this._compositionHelper!.updateCompositionElements()));
+   }
+@@ -552,6 +566,11 @@ export class CoreBrowserTerminal extends CoreTerminal implements ITerminal {
+     this._compositionView = this._document.createElement('div');
+     this._compositionView.classList.add('composition-view');
+     this._compositionHelper = this._instantiationService.createInstance(CompositionHelper, this.textarea, this._compositionView);
++    this._register(toDisposable(() => {
++      if (this._compositionHelper instanceof CompositionHelper) {
++        this._compositionHelper.dispose();
++      }
++    }));
+     this._helperContainer.appendChild(this._compositionView);
+ 
+     this._mouseCoordsService = this._instantiationService.createInstance(MouseCoordsService);
+@@ -1019,7 +1038,9 @@ export class CoreBrowserTerminal extends CoreTerminal implements ITerminal {
+ 
+     this._onKey.fire({ key, domEvent: ev });
+     this._showCursor();
+-    this.coreService.triggerDataEvent(key, true);
++    if (!this._compositionHelper!.keypress?.(key)) {
++      this.coreService.triggerDataEvent(key, true);
++    }
+ 
+     this._keyPressHandled = true;
+ 
+@@ -1037,6 +1058,23 @@ export class CoreBrowserTerminal extends CoreTerminal implements ITerminal {
+    * @param ev The input event to be handled.
+    */
+   protected _inputEvent(ev: InputEvent): boolean {
++    // Why: Chromium updates the composing selection on input, after compositionupdate.
++    if (
++      ev.inputType === 'insertCompositionText' &&
++      this._compositionHelper instanceof CompositionHelper
++    ) {
++      // Read-only and never consumes the event, so unlike insertText it stays on in screen-reader mode.
++      this._compositionHelper.observeCompositionSelection();
++    }
++    if (
++      ev.data &&
++      ev.inputType === 'insertText' &&
++      !this.optionsService.rawOptions.screenReaderMode &&
++      this._compositionHelper instanceof CompositionHelper &&
++      this._compositionHelper.input(ev.data)
++    ) {
++      return true;
++    }
+     // Only support emoji IMEs when screen reader mode is disabled as the event must bubble up to
+     // support reading out character input which can doubling up input characters
+     // Based on these event traces: https://github.com/xtermjs/xterm.js/issues/3679
+diff --git a/src/browser/RenderDebouncer.ts b/src/browser/RenderDebouncer.ts
+index eeadbe01862f79c735cbfd1df8029e92ce2d2d24..af435957b0042d4577668c164228d6a12855a1ac 100644
+--- a/src/browser/RenderDebouncer.ts
++++ b/src/browser/RenderDebouncer.ts
+@@ -74,9 +74,20 @@ export class RenderDebouncer implements IRenderDebouncerWithCallback {
+   }
+ 
+   private _runRefreshCallbacks(): void {
+-    for (const callback of this._refreshCallbacks) {
+-      callback(0);
+-    }
++    // Callbacks queued while these run wait for the next frame, so a callback that re-queues
++    // itself can't keep this frame running forever
++    const callbacks = this._refreshCallbacks;
+     this._refreshCallbacks = [];
++    let next = 0;
++    try {
++      while (next < callbacks.length) {
++        callbacks[next++](0);
++      }
++    } finally {
++      // A throwing callback must not drop the ones after it
++      if (next < callbacks.length) {
++        this._refreshCallbacks = callbacks.slice(next).concat(this._refreshCallbacks);
++      }
++    }
+   }
+ }
+diff --git a/src/browser/Types.ts b/src/browser/Types.ts
+index 497afcf535f3eaca00889525a77e15eb633ccd96..96d499b34605f860608382114c3fbdc07dc6b07f 100644
+--- a/src/browser/Types.ts
++++ b/src/browser/Types.ts
+@@ -41,9 +41,10 @@ export interface ICompositionHelper {
+   readonly isComposing: boolean;
+   compositionstart(): void;
+   compositionupdate(ev: CompositionEvent): void;
+-  compositionend(): void;
++  compositionend(): boolean | void;
+   updateCompositionElements(dontRecurse?: boolean): void;
+   keydown(ev: KeyboardEvent): boolean;
++  keypress?(text: string): boolean;
+ }
+ 
+ export interface IBrowser {
+diff --git a/src/browser/Viewport.ts b/src/browser/Viewport.ts
+index 18c275ccbe583f48ccb5c5f66cd26d0bd8621e39..2dc0ef346d3ce07b3d0b5f03fd72c4f57d5d4b8c 100644
+--- a/src/browser/Viewport.ts
++++ b/src/browser/Viewport.ts
+@@ -14,6 +14,10 @@ import type { IScrollableElementChangeOptions } from './scrollable/scrollableEle
+ import { Emitter, EventUtils } from '../common/Event';
+ import { Scrollable, ScrollbarVisibility, type IScrollEvent } from './scrollable/scrollable';
+ 
++function hasMeasuredCellHeight(cellHeight: number): boolean {
++  return Number.isFinite(cellHeight) && cellHeight > 0;
++}
++
+ export class Viewport extends Disposable {
+ 
+   protected _onRequestScrollLines = this._register(new Emitter<number>());
+@@ -121,6 +125,11 @@ export class Viewport extends Disposable {
+   }
+ 
+   public scrollLines(disp: number): void {
++    // Without measured cells pixels can't express rows; move the buffer and let the next render sync
++    if (!hasMeasuredCellHeight(this._renderService.dimensions.css.cell.height)) {
++      this._onRequestScrollLines.fire(disp);
++      return;
++    }
+     const pos = this._scrollableElement.getScrollPosition();
+     this._scrollableElement.setScrollPosition({
+       reuseAnimation: true,
+@@ -129,6 +138,10 @@ export class Viewport extends Disposable {
+   }
+ 
+   public scrollToLine(line: number, disableSmoothScroll?: boolean): void {
++    if (!hasMeasuredCellHeight(this._renderService.dimensions.css.cell.height)) {
++      this._onRequestScrollLines.fire(line - this._bufferService.buffer.ydisp);
++      return;
++    }
+     if (disableSmoothScroll) {
+       this._latestYDisp = line;
+     }
+@@ -173,6 +186,14 @@ export class Viewport extends Disposable {
+     if (!this._renderService || this._isSyncing) {
+       return;
+     }
++    // A renderer without measured cells can't map rows to pixels; syncing now would read the
++    // scroll back as row 0/0 = NaN and poison ydisp, so wait for a render with real dimensions.
++    if (!hasMeasuredCellHeight(this._renderService.dimensions.css.cell.height)) {
++      // Forget the last synced row so the render-time sync rewrites the scrollbar for the current one
++      this._latestYDisp = undefined;
++      this._needsSyncOnRender = true;
++      return;
++    }
+     // Defer DOM scroll updates during synchronized output to prevent visible
+     // scroll position flickering while the canvas content is frozen.
+     if (this._coreService.decPrivateModes.synchronizedOutput) {
+@@ -208,8 +229,15 @@ export class Viewport extends Disposable {
+     if (this._isHandlingScroll || this._suppressOnScrollHandler) {
+       return;
+     }
++    const cellHeight = this._renderService.dimensions.css.cell.height;
++    if (!hasMeasuredCellHeight(cellHeight)) {
++      // The scrollbar moved without the buffer; put it back on the buffer's row at the next render
++      this._latestYDisp = undefined;
++      this._needsSyncOnRender = true;
++      return;
++    }
+     this._isHandlingScroll = true;
+-    const newRow = Math.round(e.scrollTop / this._renderService.dimensions.css.cell.height);
++    const newRow = Math.round(e.scrollTop / cellHeight);
+     const diff = newRow - this._bufferService.buffer.ydisp;
+     if (diff !== 0) {
+       this._latestYDisp = newRow;
+diff --git a/src/browser/input/CompositionHelper.ts b/src/browser/input/CompositionHelper.ts
+index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..c5fb9747231c3984060f834db16b6df48dbf293c 100644
+--- a/src/browser/input/CompositionHelper.ts
++++ b/src/browser/input/CompositionHelper.ts
+@@ -1,17 +1,65 @@
++/// <reference lib="es2022.intl" />
+ /**
+  * Copyright (c) 2016 The xterm.js authors. All rights reserved.
+  * @license MIT
+  */
+ 
+-import { IRenderService } from '../services/Services';
+-import { IBufferService, ICoreService, IOptionsService } from '../../common/services/Services';
++import { IRenderService, IThemeService } from '../services/Services';
++import { IBufferService, ICoreService, IOptionsService, IUnicodeService } from '../../common/services/Services';
++import { WidthCache, WidthCacheFontVariantCanvas } from '../renderer/dom/WidthCache';
++import { addDisposableListener } from '../Dom';
++import { combinedDisposable, Disposable } from '../../common/Lifecycle';
++import { channels, color } from '../../common/Color';
+ import { C0 } from '../../common/data/EscapeSequences';
++import { CellData } from '../../common/buffer/CellData';
++import { Attributes, FgFlags, UnderlineStyle, WHITESPACE_CELL_CHAR } from '../../common/buffer/Constants';
++import { IBufferLine, ICellData } from '../../common/buffer/Types';
++import { treatGlyphAsBackgroundColor } from '../renderer/shared/RendererUtils';
++import { IColor, IDisposable } from '../../common/Types';
+ 
+ interface IPosition {
+   start: number;
+   end: number;
+ }
+ 
++/** Adjacent tail cells that render alike; `style` is '' when the view's own styling suffices. */
++interface ITailRun {
++  text: string;
++  style: string;
++}
++
++/** Bounds the elements a tail repaint lays out; the cells past it join one unstyled run. */
++const MAX_TAIL_RUNS = 64;
++const MAX_TAIL_WIDTH_CACHE_LOOKUPS = 256;
++
++const UNDERLINE_STYLES: { [style: number]: string } = {
++  [UnderlineStyle.DOUBLE]: 'double',
++  [UnderlineStyle.CURLY]: 'wavy',
++  [UnderlineStyle.DOTTED]: 'dotted',
++  [UnderlineStyle.DASHED]: 'dashed'
++};
++
++interface IPendingComposition {
++  transactionId: number;
++  finalizerTimer?: ReturnType<typeof setTimeout>;
++  lifecycleSettled: boolean;
++  sessionEnded: boolean;
++  position: IPosition;
++  suffix: string;
++  dataAlreadySent: string;
++  compositionData: string;
++  endData: string;
++  inputData: string;
++  keypressData: string;
++  keypressMayOverlapComposition: boolean;
++  expectsPostCompositionInput: boolean;
++  nextCompositionStart?: number;
++}
++
++const XTERM_COMPOSITION_SESSION_START_EVENT = 'xterm-composition-session-start';
++const XTERM_COMPOSITION_SESSION_END_EVENT = 'xterm-composition-session-end';
++const XTERM_COMPOSITION_TRANSACTION_ACCEPTED_EVENT =
++  'xterm-composition-transaction-accepted';
+ /**
+  * Encapsulates the logic for handling compositionstart, compositionupdate and compositionend
+  * events, displaying the in-progress composition to the UI and forwarding the final composition
+@@ -24,6 +72,15 @@ export class CompositionHelper {
+    */
+   private _isComposing: boolean;
+   public get isComposing(): boolean { return this._isComposing; }
++  public get hasPendingCompositionFinalization(): boolean {
++    return this._pendingComposition !== undefined;
++  }
++  public get _isSendingComposition(): boolean {
++    return this.hasPendingCompositionFinalization;
++  }
++  public get _pendingKeypressData(): string {
++    return this._pendingComposition?.keypressData ?? '';
++  }
+ 
+   /**
+    * The position within the input textarea's value of the current composition.
+@@ -36,52 +93,202 @@ export class CompositionHelper {
+    */
+   private _compositionSuffix: string;
+ 
+-  /**
+-   * Whether a composition is in the process of being sent, setting this to false will cancel any
+-   * in-progress composition.
+-   */
+-  private _isSendingComposition: boolean;
+-
+   /**
+    * Data already sent due to keydown event.
+    */
+   private _dataAlreadySent: string;
+ 
++  private _pendingComposition?: IPendingComposition;
++
++  private _isAwaitingCompositionEnd: boolean;
++
++  private _compositionInputData: string;
++
++  private _lastCompositionData: string;
++
++  private _compositionStartValue: string;
++
++  private _compositionStartSelection: IPosition;
++
++  private _compositionHasObservedProgress: boolean;
++
++  private _canceledKey?: Pick<KeyboardEvent, 'code' | 'timeStamp'>;
++
+   /**
+    * The pending textarea change timer, if any.
+    */
+   private _textareaChangeTimer?: number;
+ 
++  /**
++   * Whether the IME consumed the last keydown and still owes the commit it produced. Nothing is
++   * forwarded for such a keydown, so the commit is claimed by whichever observes it first.
++   */
++  private _imeKeydownAwaitingCommit: boolean;
++
++  /**
++   * Identifies the composition transaction that owns deferred work.
++   */
++  private _compositionTransactionId: number;
++
++  /**
++   * Timers that still own deferred composition state.
++   */
++  private _compositionTimers: Set<ReturnType<typeof setTimeout>>;
++
++  private _compositionPositionTimer?: ReturnType<typeof setTimeout>;
++
++  private _compositionViewTimer?: ReturnType<typeof setTimeout>;
++
++  private _compositionEndTimer?: ReturnType<typeof setTimeout>;
++
++  private _preeditRenderer?: CompositionPreeditRenderer;
++
++  /** The preedit's own span, used to anchor the native candidate window. */
++  private _compositionPreedit?: HTMLElement;
++
++  private _compositionSelection?: IPosition;
++
++  /** The IME's insertion point within the preedit, unset while it sits at the end. */
++  private _compositionCaretOffset?: number;
++
++  /** The rendered row tail, set only while the cursor sits mid-line. */
++  private _compositionRemainder?: HTMLElement;
++
++  private _compositionRemainderRuns: ITailRun[] = [];
++
++  /** One span per entry of `_compositionRemainderRuns`, reused across rebuilds. */
++  private _compositionRemainderSpans: HTMLElement[] = [];
++
++  private readonly _tailCell = new CellData();
++
++  private _tailWidthCache?: WidthCache;
++
++  private _tailWidthCacheLookups = 0;
++
++  /**
++   * The cursor cell and the tail cells the view was last built from, four words per cell, so a
++   * render that changed none of them, nor any style input, skips the rebuild.
++   */
++  private _tailKey = new Uint32Array(0);
++
++  private _tailKeyCombined: string[] = [];
++
++  private _tailKeyStart = -1;
++
++  private _tailKeyEnd = -1;
++
++  private _tailKeyCellWidth = 0;
++
++  private _tailKeyHasPreedit = false;
++
++  /** Cleared when the view is reset or a theme or option the view is drawn with changes. */
++  private _tailKeyValid = false;
++
++  private _viewBackground?: IColor;
++
++  private _viewForeground?: IColor;
++
++  private _caretColor?: IColor;
++
++  private readonly _styleListeners: IDisposable;
++
++  /** The insertion caret painted above the renderer cursor the composition view covers. */
++  private _compositionCaret?: HTMLElement;
++
++  // Keep the six-argument form callable: upstream's own CompositionHelper.test.ts constructs
++  // this class directly, and `.npmignore` strips src/**/*.test.ts from the published tarball, so
++  // the shipped patch has no hunk that could update that call. Dropping this overload fails the
++  // upstream build with TS2554. The theme service is therefore optional, and every color read
++  // below keeps the stock fallback that path needs.
++  constructor(
++    textarea: HTMLTextAreaElement,
++    compositionView: HTMLElement,
++    bufferService: IBufferService,
++    optionsService: IOptionsService,
++    coreService: ICoreService,
++    renderService: IRenderService
++  );
+   constructor(
+     private readonly _textarea: HTMLTextAreaElement,
+     private readonly _compositionView: HTMLElement,
+     @IBufferService private readonly _bufferService: IBufferService,
+     @IOptionsService private readonly _optionsService: IOptionsService,
+     @ICoreService private readonly _coreService: ICoreService,
+-    @IRenderService private readonly _renderService: IRenderService
++    @IRenderService private readonly _renderService: IRenderService,
++    @IThemeService private readonly _themeService?: IThemeService,
++    @IUnicodeService private readonly _unicodeService?: IUnicodeService
+   ) {
+     this._isComposing = false;
+-    this._isSendingComposition = false;
++    this._isAwaitingCompositionEnd = false;
+     this._compositionPosition = { start: 0, end: 0 };
+     this._compositionSuffix = '';
+     this._dataAlreadySent = '';
++    this._compositionInputData = '';
++    this._lastCompositionData = '';
++    this._compositionStartValue = '';
++    this._compositionStartSelection = { start: 0, end: 0 };
++    this._compositionHasObservedProgress = false;
++    this._compositionTransactionId = 0;
++    this._compositionTimers = new Set();
++    this._imeKeydownAwaitingCommit = false;
++    const restyle = (): void => {
++      this._tailKeyValid = false;
++      this.updateCompositionElements(true);
++    };
++    this._styleListeners = combinedDisposable(
++      this._optionsService.onMultipleOptionChange([
++        'drawBoldTextInBrightColors',
++        'fontFamily',
++        'fontSize',
++        'fontWeight',
++        'fontWeightBold',
++        'minimumContrastRatio'
++      ], restyle),
++      ...this._themeService ? [this._themeService.onChangeColors(restyle)] : []
++    );
+   }
+ 
+   /**
+    * Handles the compositionstart event, activating the composition view.
+    */
+   public compositionstart(): void {
+-    this._isComposing = true;
++    this._cancelDeferredTimer(this._compositionPositionTimer);
++    this._compositionPositionTimer = undefined;
++    this._cancelDeferredTimer(this._compositionViewTimer);
++    this._compositionViewTimer = undefined;
++    this._cancelDeferredTimer(this._compositionEndTimer);
++    this._compositionEndTimer = undefined;
++    if (this._textareaChangeTimer !== undefined) {
++      clearTimeout(this._textareaChangeTimer);
++      this._textareaChangeTimer = undefined;
++    }
+     // It's important to use the selection here instead of textarea length to avoid conflicts with
+     // screen reader mode
+     const start = this._textarea.selectionStart ?? this._textarea.value.length;
+     const end = this._textarea.selectionEnd ?? start;
+     this._compositionPosition.start = Math.min(start, end);
+     this._compositionPosition.end = Math.max(start, end);
++    this._compositionStartValue = this._textarea.value;
++    this._compositionStartSelection = { start, end };
++    this._compositionHasObservedProgress = false;
++    // A real session owns everything it commits, so no keydown is left owing one.
++    this._imeKeydownAwaitingCommit = false;
++    if (this._pendingComposition) {
++      this._pendingComposition.nextCompositionStart = this._compositionPosition.start;
++    }
++    this._compositionTransactionId++;
++    this._isComposing = true;
++    this._isAwaitingCompositionEnd = true;
+     this._compositionSuffix = this._textarea.value.substring(this._compositionPosition.end);
+-    this._compositionView.textContent = '';
++    this._resetCompositionView();
+     this._dataAlreadySent = '';
++    this._compositionInputData = '';
++    this._lastCompositionData = '';
+     this._compositionView.classList.add('active');
++    this._dispatchCompositionSessionEvent(new CustomEvent(XTERM_COMPOSITION_SESSION_START_EVENT, {
++      bubbles: true,
++      detail: { id: this._compositionTransactionId }
++    }));
+   }
+ 
+   /**
+@@ -89,22 +296,98 @@ export class CompositionHelper {
+    * @param ev The event.
+    */
+   public compositionupdate(ev: Pick<CompositionEvent, 'data'>): void {
+-    // Mark text as LTR, direction=rtl is used in CSS so the end of the text is followed for long
+-    // compositions
+-    this._compositionView.textContent = `\u200E${ev.data}\u200E`;
++    if (ev.data && !this._isComposing) {
++      this.compositionstart();
++    }
++    this._cancelDeferredTimer(this._compositionEndTimer);
++    this._compositionEndTimer = undefined;
++    this._compositionHasObservedProgress ||= this._hasCompositionProgress();
++    if (ev.data?.length > 0) {
++      this._lastCompositionData = ev.data;
++    }
++    this._renderCompositionView(ev.data ?? '');
++    // Some IMEs resume without compositionstart; keep that inferred transaction visible until
++    // compositionend settles it. An empty update hides the overlay without ending the transaction.
++    this._compositionView.classList.toggle('active', Boolean(ev.data));
+     this.updateCompositionElements();
+-    setTimeout(() => {
+-      const end = this._textarea.selectionEnd ?? this._textarea.value.length;
+-      this._compositionPosition.end = Math.max( this._compositionPosition.start, end);
+-    }, 0);
++    const transactionId = this._compositionTransactionId;
++    this._cancelDeferredTimer(this._compositionPositionTimer);
++    this._compositionPositionTimer = this._defer(() => {
++      if (this._isComposing && this._compositionTransactionId === transactionId) {
++        this._compositionHasObservedProgress ||= this._hasCompositionProgress();
++        const end = this._textarea.selectionEnd ?? this._textarea.value.length;
++        this._compositionPosition.end = Math.max(this._compositionPosition.start, end);
++      }
++    });
+   }
+ 
+   /**
+    * Handles the compositionend event, hiding the composition view and sending the composition to
+    * the handler.
+    */
+-  public compositionend(): void {
+-    this._finalizeComposition(true);
++  public compositionend(ev?: Pick<CompositionEvent, 'data'>): boolean {
++    if (!this._isAwaitingCompositionEnd) {
++      return false;
++    }
++    if (!this._isComposing) {
++      const pending = this._pendingComposition;
++      if (pending?.transactionId === this._compositionTransactionId) {
++        pending.endData = ev?.data ?? '';
++        this._updatePostCompositionInputExpectation(pending);
++      }
++      return false;
++    }
++    const endData = ev?.data ?? '';
++    this._compositionHasObservedProgress ||= this._hasCompositionProgress();
++    if (!this._compositionEndBelongsToCurrentTransaction(endData)) {
++      const pending = this._pendingComposition;
++      if (pending && pending.transactionId !== this._compositionTransactionId) {
++        this._sendPendingComposition(pending);
++      }
++      this._deferCompositionEnd(endData);
++      return false;
++    }
++    this._cancelDeferredTimer(this._compositionEndTimer);
++    this._compositionEndTimer = undefined;
++    this._finalizeComposition(true, endData);
++    return true;
++  }
++
++  public blur(): void {
++    this._cancelDeferredTimer(this._compositionEndTimer);
++    this._compositionEndTimer = undefined;
++    if (this._isComposing) {
++      const end = this._textarea.selectionEnd ?? this._textarea.value.length;
++      this._compositionPosition.end = Math.max(this._compositionPosition.start, end);
++    }
++    if (this._isComposing || this.hasPendingCompositionFinalization) {
++      this._finalizeComposition(false);
++    }
++  }
++
++  public dispose(): void {
++    if (this._textareaChangeTimer !== undefined) {
++      clearTimeout(this._textareaChangeTimer);
++      this._textareaChangeTimer = undefined;
++    }
++    for (const timer of this._compositionTimers) {
++      clearTimeout(timer);
++    }
++    this._compositionTimers.clear();
++    this._compositionPositionTimer = undefined;
++    this._compositionViewTimer = undefined;
++    this._compositionEndTimer = undefined;
++    this._pendingComposition = undefined;
++    this._isAwaitingCompositionEnd = false;
++    this._isComposing = false;
++    this._compositionTransactionId++;
++    this._compositionView.classList.remove('active');
++    this._resetCompositionView();
++    this._preeditRenderer?.dispose();
++    this._preeditRenderer = undefined;
++    this._tailWidthCache?.dispose();
++    this._tailWidthCache = undefined;
++    this._styleListeners.dispose();
+   }
+ 
+   /**
+@@ -113,10 +396,33 @@ export class CompositionHelper {
+    * @returns Whether the Terminal should continue processing the keydown event.
+    */
+   public keydown(ev: KeyboardEvent): boolean {
+-    if (this._isComposing || this._isSendingComposition) {
++    if (this._canceledKey?.code === ev.code && this._canceledKey.timeStamp === ev.timeStamp) {
++      this._canceledKey = undefined;
++      return false;
++    }
++    // An ended session's commit is accepted; only the Escape that ended it (macOS reports that
++    // keydown after compositionend, still composing) cancels it.
++    if (
++      ev.key === 'Escape' &&
++      (this._isComposing ||
++        (this.hasPendingCompositionFinalization && (ev.isComposing || ev.keyCode === 229)))
++    ) {
++      this._canceledKey = { code: ev.code, timeStamp: ev.timeStamp };
++      this._cancelComposition();
++      return false;
++    }
++    if (this._isComposing || this.hasPendingCompositionFinalization) {
++      // A key the IME swallows can also empty the preedit — backspacing over the last radical of a
++      // Cangjie composition — and some IMEs report that with no composition event at all.
++      this._deferPreeditResync(this._composedRegionLength() > 0);
+       if (ev.keyCode === 20 || ev.keyCode === 229) {
+         // 20 is CapsLock, 229 is Enter
+         // Continue composing if the keyCode is the "composition character"
++        if (ev.keyCode === 229 && !this._isComposing) {
++          // The ended session's commit is already in the textarea unless it still awaits its echo,
++          // so this key owes its own commit if the finalizer runs before that text arrives.
++          this._imeKeydownAwaitingCommit = !this._pendingComposition?.expectsPostCompositionInput;
++        }
+         return false;
+       }
+       if (ev.keyCode === 16 || ev.keyCode === 17 || ev.keyCode === 18) {
+@@ -128,6 +434,10 @@ export class CompositionHelper {
+       this._finalizeComposition(false);
+     }
+ 
++    // Nothing is forwarded for a keydown the IME consumed, so it is left owing its commit; any
++    // other keydown either forwards its own text or produces none, and clears the debt.
++    this._imeKeydownAwaitingCommit = ev.keyCode === 229;
++
+     if (ev.keyCode === 229) {
+       // If the "composition character" is used but gets to this point it means a non-composition
+       // character (eg. numbers and punctuation) was pressed when the IME was active.
+@@ -138,6 +448,135 @@ export class CompositionHelper {
+     return true;
+   }
+ 
++  /**
++   * Defers keypress text while a composition finalizer is pending so all input is emitted once
++   * after reconciliation with the final textarea candidate.
++   */
++  public keypress(text: string): boolean {
++    // Every path below sends this key's text, so its keydown no longer owes a commit.
++    this._imeKeydownAwaitingCommit = false;
++    const pending = this._pendingComposition;
++    if (!pending) {
++      return false;
++    }
++    if (pending.keypressMayOverlapComposition) {
++      pending.keypressData += text;
++      return true;
++    }
++    if (pending.expectsPostCompositionInput && pending.keypressData.length === 0) {
++      pending.keypressData = text;
++      return true;
++    }
++    this._sendPendingComposition(pending);
++    return false;
++  }
++
++  public input(text: string): boolean {
++    if (this._isComposing) {
++      this._compositionHasObservedProgress ||= this._hasCompositionProgress();
++      this._compositionInputData += text;
++      return true;
++    }
++    const pending = this._pendingComposition;
++    if (!pending) {
++      return this._claimImeKeydownCommit(text);
++    }
++    // The pending transaction settles this text below, so no keydown still owes it.
++    this._imeKeydownAwaitingCommit = false;
++    if (pending.expectsPostCompositionInput) {
++      pending.inputData += text;
++      pending.expectsPostCompositionInput = false;
++      this._sendPendingComposition(pending);
++      return true;
++    }
++    const repeatsPendingTextareaInput =
++      text.length > 0 &&
++      this._getPendingTextareaInput(pending) === text &&
++      this._getPendingTextareaInput(pending, true) === text;
++    this._sendPendingComposition(pending);
++    if (!repeatsPendingTextareaInput) {
++      this._coreService.triggerDataEvent(text, true);
++    }
++    return true;
++  }
++
++  /**
++   * The IME's active clause is the textarea selection inside the preedit, and its insertion point
++   * (moved with the arrow keys in Zhuyin or kana) a collapsed selection there.
++   */
++  public observeCompositionSelection(): void {
++    const preedit = this._compositionPreedit;
++    const text = preedit?.textContent?.slice(1, -1) ?? '';
++    const start = this._compositionPosition.start;
++    const selectionStart = this._textarea.selectionStart - start;
++    const selectionEnd = this._textarea.selectionEnd - start;
++    const inPreedit = this._textarea.value.substring(start, start + text.length) === text &&
++      0 <= selectionStart && selectionStart <= selectionEnd && selectionEnd <= text.length;
++    this._compositionSelection = inPreedit && selectionStart < selectionEnd
++      ? { start: selectionStart, end: selectionEnd }
++      : undefined;
++    // An oversized preedit keeps the caret at its end: placing it there would re-lay out the whole
++    // preedit, and slide it, on every move.
++    this._compositionCaretOffset = inPreedit && selectionStart === selectionEnd && selectionEnd < text.length &&
++      text.length <= MAX_PREEDIT_LAYOUT_WORK
++      ? selectionStart
++      : undefined;
++    if (preedit) {
++      const caretParent = this._compositionCaret?.parentNode;
++      this._renderPreedit(preedit, true);
++      if (this._isCaretInPreedit()) {
++        // A caret inside a clipped preedit has to slide into view before the next paint.
++        this.updateCompositionElements(true);
++      } else if (this._compositionCaret?.parentNode !== caretParent) {
++        this._styleCompositionCaret();
++      }
++    }
++  }
++
++  /**
++   * Renders the preedit's runs and puts the caret at the IME's insertion point, or after the
++   * preedit. The caret is only moved when the insertion point changed or a rebuild dropped it.
++   */
++  private _renderPreedit(preedit: HTMLElement, caretMoved: boolean = false): void {
++    this._preeditRenderer?.render(preedit, this._compositionSelection);
++    const caret = this._compositionCaret;
++    if (!caret || (!caretMoved && (caret.parentNode === this._compositionView || preedit.contains(caret)))) {
++      return;
++    }
++    const offset = this._compositionCaretOffset;
++    this._preeditRenderer?.removeCaret(preedit, caret);
++    if (offset === undefined || !this._preeditRenderer?.placeCaret(preedit, caret, offset)) {
++      if (caret.previousSibling !== preedit) {
++        preedit.after(caret);
++      }
++    }
++  }
++
++  private _isCaretInPreedit(): boolean {
++    const caret = this._compositionCaret;
++    return Boolean(caret && this._compositionPreedit?.contains(caret));
++  }
++
++  /**
++   * Settles the commit a keydown the IME consumed still owes. That commit normally arrives as the
++   * deferred textarea diff, but an asynchronous IME can deliver it after the diff has already run
++   * and found the textarea unchanged, and with the key still down the terminal drops the input
++   * event instead (#12099). Whichever path sees the commit first sends it and cancels the other, so
++   * an IME that commits before the diff runs still sends once.
++   */
++  private _claimImeKeydownCommit(text: string): boolean {
++    if (!this._imeKeydownAwaitingCommit) {
++      return false;
++    }
++    this._imeKeydownAwaitingCommit = false;
++    if (this._textareaChangeTimer !== undefined) {
++      clearTimeout(this._textareaChangeTimer);
++      this._textareaChangeTimer = undefined;
++    }
++    this._coreService.triggerDataEvent(text, true);
++    return true;
++  }
++
+   /**
+    * Finalizes the composition, resuming regular input actions. This is called when a composition
+    * is ending.
+@@ -146,23 +585,52 @@ export class CompositionHelper {
+    *   compositionend event is triggered, such as enter, so that the composition is sent before
+    *   the command is executed.
+    */
+-  private _finalizeComposition(waitForPropagation: boolean): void {
++  private _finalizeComposition(waitForPropagation: boolean, endData: string = ''): void {
++    const wasComposing = this._isComposing;
+     this._compositionView.classList.remove('active');
++    // Cleared, not just hidden: a rendered tail left in the view is stale DOM the next composition
++    // would have to correct before its own first update lands.
++    this._resetCompositionView();
+     this._isComposing = false;
++    if (waitForPropagation && !wasComposing) {
++      return;
++    }
+ 
+     if (!waitForPropagation) {
+-      // Cancel any delayed composition send requests and send the input immediately.
+-      this._isSendingComposition = false;
+-      const input = this._textarea.value.substring(this._compositionPosition.start, this._compositionPosition.end);
+-      this._coreService.triggerDataEvent(input, true);
++      if (this._pendingComposition) {
++        this._sendPendingComposition(this._pendingComposition, true);
++      }
++      if (wasComposing) {
++        const input = this._getCompositionInput(
++          this._compositionPosition.start + this._dataAlreadySent.length,
++          this._compositionSuffix
++        );
++        this._sendCompositionInput(this._compositionTransactionId, input);
++      }
+     } else {
+-      // Make a deep copy of the composition position here as a new compositionstart event may
+-      // fire before the setTimeout executes.
+-      const currentCompositionPosition = {
+-        start: this._compositionPosition.start,
+-        end: this._compositionPosition.end
++      if (this._pendingComposition) {
++        this._sendPendingComposition(this._pendingComposition);
++      }
++      const pending: IPendingComposition = {
++        transactionId: this._compositionTransactionId,
++        lifecycleSettled: false,
++        sessionEnded: false,
++        position: {
++          start: this._compositionPosition.start,
++          end: this._compositionPosition.end
++        },
++        suffix: this._compositionSuffix,
++        dataAlreadySent: this._dataAlreadySent,
++        compositionData: this._lastCompositionData,
++        endData,
++        inputData: this._compositionInputData,
++        keypressData: '',
++        keypressMayOverlapComposition:
++          this._lastCompositionData.length === 0 && endData.length === 0,
++        expectsPostCompositionInput: false
+       };
+-      const currentCompositionSuffix = this._compositionSuffix;
++      this._updatePostCompositionInputExpectation(pending);
++      this._pendingComposition = pending;
+ 
+       // Since composition* events happen before the changes take place in the textarea on most
+       // browsers, use a setTimeout with 0ms time to allow the native compositionend event to
+@@ -172,37 +640,315 @@ export class CompositionHelper {
+       // - The last compositionupdate event's data property does not always accurately describe
+       //   the character, a counter example being Korean where an ending consonsant can move to
+       //   the following character if the following input is a vowel.
+-      this._isSendingComposition = true;
+-      setTimeout(() => {
+-        // Ensure that the input has not already been sent
+-        if (this._isSendingComposition) {
+-          this._isSendingComposition = false;
+-          let input;
+-          // Add length of data already sent due to keydown event,
+-          // otherwise input characters can be duplicated. (Issue #3191)
+-          currentCompositionPosition.start += this._dataAlreadySent.length;
+-          if (this._isComposing) {
+-            // Use the start position of the new composition to get the string
+-            // if a new composition has started.
+-            input = this._textarea.value.substring(currentCompositionPosition.start, this._compositionPosition.start);
+-          } else {
+-            // Keep support for non-composition characters typed immediately after composition end
+-            // while avoiding re-sending the trailing text that was already present
+-            // before composition started.
+-            const value = this._textarea.value;
+-            const valueEnd = currentCompositionSuffix.length > 0 && value.endsWith(currentCompositionSuffix)
+-              ? value.length - currentCompositionSuffix.length
+-              : value.length;
+-            input = value.substring(currentCompositionPosition.start, Math.max(currentCompositionPosition.start, valueEnd));
+-          }
+-          if (input.length > 0) {
+-            this._coreService.triggerDataEvent(input, true);
+-          }
++      pending.finalizerTimer = this._defer(() => {
++        pending.finalizerTimer = undefined;
++        if (this._compositionTransactionId === pending.transactionId) {
++          this._isAwaitingCompositionEnd = false;
++        }
++        if (this._pendingComposition === pending) {
++          this._sendPendingComposition(pending, true);
++        }
++      });
++    }
++  }
++
++  private _sendPendingComposition(
++    pending: IPendingComposition,
++    includeFollowingInput: boolean = false
++  ): void {
++    this._cancelPendingFinalizer(pending);
++    if (this._pendingComposition === pending) {
++      this._pendingComposition = undefined;
++    }
++    const textareaInput = this._getPendingTextareaInput(pending, includeFollowingInput);
++    const observedInput = this._removeAlreadySentData(
++      pending.inputData || pending.keypressData,
++      pending.dataAlreadySent
++    );
++    // Why: with no textarea, end, input, or keypress evidence the composition
++    // was cancelled (e.g. Backspace over the whole preedit); stale
++    // compositionupdate data must not be replayed as committed text.
++    const input = this._mergeTextObservations(
++      textareaInput || pending.endData || (observedInput ? pending.compositionData : ''),
++      observedInput,
++      pending.keypressMayOverlapComposition
++    );
++    this._sendCompositionInput(pending.transactionId, input, !pending.sessionEnded);
++    this._settlePendingComposition(pending);
++  }
++
++  private _cancelPendingFinalizer(pending: IPendingComposition): void {
++    if (pending.finalizerTimer === undefined) {
++      return;
++    }
++    clearTimeout(pending.finalizerTimer);
++    this._compositionTimers.delete(pending.finalizerTimer);
++    pending.finalizerTimer = undefined;
++  }
++
++  private _settlePendingComposition(pending: IPendingComposition): void {
++    if (pending.lifecycleSettled) {
++      return;
++    }
++    pending.lifecycleSettled = true;
++    this._dispatchCompositionTransactionSettled();
++  }
++
++  private _mergeTextObservations(
++    candidate: string,
++    observed: string,
++    findShortestOrder: boolean
++  ): string {
++    if (!observed || candidate.includes(observed)) {
++      return candidate;
++    }
++    if (!candidate || observed.includes(candidate)) {
++      return observed;
++    }
++    if (findShortestOrder) {
++      let candidateFirstOverlap = Math.min(candidate.length, observed.length);
++      while (
++        candidateFirstOverlap > 0 &&
++        !candidate.endsWith(observed.substring(0, candidateFirstOverlap))
++      ) {
++        candidateFirstOverlap--;
++      }
++      let observedFirstOverlap = Math.min(candidate.length, observed.length);
++      while (
++        observedFirstOverlap > 0 &&
++        !observed.endsWith(candidate.substring(0, observedFirstOverlap))
++      ) {
++        observedFirstOverlap--;
++      }
++      return candidateFirstOverlap > observedFirstOverlap
++        ? candidate + observed.substring(candidateFirstOverlap)
++        : observed + candidate.substring(observedFirstOverlap);
++    }
++    let overlap = Math.min(candidate.length, observed.length);
++    while (overlap > 0 && !candidate.endsWith(observed.substring(0, overlap))) {
++      overlap--;
++    }
++    return candidate + observed.substring(overlap);
++  }
++
++  private _updatePostCompositionInputExpectation(pending: IPendingComposition): void {
++    pending.expectsPostCompositionInput =
++      (pending.endData.length > 0 || pending.compositionData.length > 0) &&
++      pending.inputData.length === 0 &&
++      this._getPendingTextareaInput(pending).length === 0;
++  }
++
++  private _getPendingTextareaInput(
++    pending: IPendingComposition,
++    includeFollowingInput: boolean = false
++  ): string {
++    const value = this._textarea.value;
++    const start = pending.position.start + pending.dataAlreadySent.length;
++    if (pending.nextCompositionStart !== undefined) {
++      return value.substring(start, Math.max(start, pending.nextCompositionStart));
++    }
++    const suffixEnd =
++      pending.suffix.length > 0 && value.endsWith(pending.suffix)
++        ? value.length - pending.suffix.length
++        : value.length;
++    const compositionLength = (pending.endData || pending.compositionData).length;
++    const observedEnd = includeFollowingInput
++      ? suffixEnd
++      : Math.max(pending.position.end, start + compositionLength);
++    return value.substring(start, Math.max(start, Math.min(suffixEnd, observedEnd)));
++  }
++
++  private _getCompositionInput(start: number, suffix: string): string {
++    const value = this._textarea.value;
++    const valueEnd =
++      suffix.length > 0 && value.endsWith(suffix) ? value.length - suffix.length : value.length;
++    return value.substring(start, Math.max(start, valueEnd));
++  }
++
++  private _removeAlreadySentData(input: string, dataAlreadySent: string): string {
++    if (dataAlreadySent.length === 0) {
++      return input;
++    }
++    if (input.startsWith(dataAlreadySent)) {
++      return input.substring(dataAlreadySent.length);
++    }
++    return dataAlreadySent.includes(input) ? '' : input;
++  }
++
++  private _cancelComposition(): void {
++    const pending = this._pendingComposition;
++    if (
++      pending &&
++      this._isComposing &&
++      pending.transactionId !== this._compositionTransactionId
++    ) {
++      this._sendPendingComposition(pending);
++    }
++    const transactionId = this._isComposing
++      ? this._compositionTransactionId
++      : this._pendingComposition?.transactionId ?? 0;
++    const settlesPending = pending !== undefined && this._pendingComposition === pending;
++    this._pendingComposition = undefined;
++    this._isAwaitingCompositionEnd = false;
++    this._isComposing = false;
++    this._compositionView.classList.remove('active');
++    this._resetCompositionView();
++    this._textarea.value =
++      this._textarea.value.substring(0, this._compositionPosition.start) + this._compositionSuffix;
++    this._sendCompositionInput(transactionId, '');
++    if (settlesPending && pending) {
++      this._settlePendingComposition(pending);
++    }
++  }
++
++  private _sendCompositionInput(
++    transactionId: number,
++    input: string,
++    dispatchSessionEnd: boolean = true
++  ): void {
++    let prevented = false;
++    if (dispatchSessionEnd) {
++      const event = new CustomEvent(XTERM_COMPOSITION_SESSION_END_EVENT, {
++        bubbles: true,
++        cancelable: true,
++        detail: { id: transactionId, data: input }
++      });
++      this._dispatchCompositionSessionEvent(event);
++      prevented = event.defaultPrevented;
++    }
++    if (input.length > 0 && !prevented) {
++      this._coreService.triggerDataEvent(input, true);
++    }
++  }
++
++  private _endPendingCompositionSession(pending: IPendingComposition): void {
++    if (pending.sessionEnded) {
++      return;
++    }
++    pending.sessionEnded = true;
++    const input =
++      this._getPendingTextareaInput(pending) ||
++      pending.endData ||
++      pending.compositionData;
++    this._dispatchCompositionSessionEvent(new CustomEvent(
++      XTERM_COMPOSITION_SESSION_END_EVENT,
++      {
++        bubbles: true,
++        cancelable: true,
++        detail: {
++          id: pending.transactionId,
++          data: input,
++          dataPendingReconciliation: true
+         }
+-      }, 0);
++      }
++    ));
++  }
++
++  private _dispatchCompositionSessionEvent(event: CustomEvent): void {
++    if (typeof this._textarea.dispatchEvent === 'function') {
++      this._textarea.dispatchEvent(event);
+     }
+   }
+ 
++  private _dispatchCompositionTransactionSettled(): void {
++    this._dispatchCompositionSessionEvent(new CustomEvent(
++      'xterm-composition-transaction-settled',
++      { bubbles: true }
++    ));
++  }
++
++  private _deferCompositionEnd(endData: string): void {
++    this._cancelDeferredTimer(this._compositionEndTimer);
++    const transactionId = this._compositionTransactionId;
++    const timer = this._defer(() => {
++      if (
++        this._compositionEndTimer !== timer ||
++        !this._isComposing ||
++        this._compositionTransactionId !== transactionId
++      ) {
++        return;
++      }
++      this._compositionEndTimer = undefined;
++      if (!this._compositionEndBelongsToCurrentTransaction(endData)) {
++        if (endData.length === 0 && !this._hasCompositionProgress()) {
++          this._cancelComposition();
++        }
++        return;
++      }
++      this._finalizeComposition(true, endData);
++      this._dispatchCompositionSessionEvent(new CustomEvent(
++        XTERM_COMPOSITION_TRANSACTION_ACCEPTED_EVENT,
++        { bubbles: true }
++      ));
++      const pending = this._pendingComposition;
++      if (pending?.transactionId === transactionId) {
++        this._sendPendingComposition(pending, true);
++      }
++    });
++    this._compositionEndTimer = timer;
++  }
++
++  /** How much of the textarea the IME currently owns; 0 means there is no preedit left. */
++  private _composedRegionLength(): number {
++    const end = this._textarea.value.length - this._compositionSuffix.length;
++    return Math.max(0, end - this._compositionPosition.start);
++  }
++
++  /**
++   * Re-derives the preedit from the textarea once the key that changed it has settled, and treats
++   * a composition emptied that way as cancelled. Mirrors how native terminals clear a preedit on
++   * the empty-marked-text state instead of on a specific key.
++   */
++  private _deferPreeditResync(hadPreedit: boolean): void {
++    if (!hadPreedit || !this._isComposing) {
++      return;
++    }
++    const transactionId = this._compositionTransactionId;
++    this._defer(() => {
++      if (
++        this._isComposing &&
++        this._compositionTransactionId === transactionId &&
++        this._composedRegionLength() === 0
++      ) {
++        this._cancelComposition();
++      }
++    });
++  }
++
++  private _hasCompositionProgress(): boolean {
++    const start = this._textarea.selectionStart ?? this._textarea.value.length;
++    const end = this._textarea.selectionEnd ?? start;
++    return this._compositionHasObservedProgress || (
++      this._textarea.value !== this._compositionStartValue ||
++      start !== this._compositionStartSelection.start ||
++      end !== this._compositionStartSelection.end
++    );
++  }
++
++  private _compositionEndBelongsToCurrentTransaction(endData: string): boolean {
++    return (
++      this._hasCompositionProgress() ||
++      (endData.length > 0 && endData === this._lastCompositionData)
++    );
++  }
++
++  private _defer(callback: () => void): ReturnType<typeof setTimeout> {
++    const timer = setTimeout(() => {
++      this._compositionTimers.delete(timer);
++      callback();
++    }, 0);
++    this._compositionTimers.add(timer);
++    return timer;
++  }
++
++  private _cancelDeferredTimer(timer?: ReturnType<typeof setTimeout>): void {
++    if (timer === undefined) {
++      return;
++    }
++    clearTimeout(timer);
++    this._compositionTimers.delete(timer);
++  }
++
+   /**
+    * Apply any changes made to the textarea after the current event chain is allowed to complete.
+    * This should be called when not currently composing but a keydown event with the "composition
+@@ -222,6 +968,9 @@ export class CompositionHelper {
+ 
+         const diff = newValue.replace(oldValue, '');
+ 
++        if (newValue !== oldValue) {
++          this._imeKeydownAwaitingCommit = false;
++        }
+         this._dataAlreadySent = diff;
+ 
+         if (newValue.length > oldValue.length) {
+@@ -236,6 +985,360 @@ export class CompositionHelper {
+     }, 0);
+   }
+ 
++  /**
++   * Renders the preedit into the view and, when the cursor sits mid-line, the rest of the row
++   * after it, so a composition reads as inserted text pushing the tail right rather than an opaque
++   * box hiding the character under the cursor. Nothing reaches the pty while composing, so those
++   * cells still hold their characters; only what the overlay shows changes.
++   */
++  private _renderCompositionView(data: string): void {
++    if (!data) {
++      this._resetCompositionView();
++      return;
++    }
++    this._compositionSelection = undefined;
++    this._compositionCaretOffset = undefined;
++    const doc = this._compositionView.ownerDocument;
++    const preedit = doc.createElement('span');
++    preedit.className = 'xterm-composition-preedit';
++    // Underlined so the composing text stays distinguishable from the tail it pushed right.
++    preedit.style.flexShrink = '0';
++    preedit.style.textDecoration = 'underline';
++    preedit.textContent = `‎${data}‎`;
++    const caret = doc.createElement('span');
++    caret.className = 'xterm-composition-caret';
++    caret.setAttribute('aria-hidden', 'true');
++    // The tail is kept: updateCompositionElements rebuilds it only when its cells changed.
++    this._compositionView.replaceChildren(preedit, caret, ...this._compositionRemainder ? [this._compositionRemainder] : []);
++    this._compositionPreedit = preedit;
++    this._compositionCaret = caret;
++  }
++
++  /**
++   * Rebuilds the view's colours and the rendered tail when the cursor cell, the tail cells or a
++   * style input changed since the last build. Otherwise only the cells are read and compared.
++   */
++  private _syncCompositionCells(): void {
++    const buffer = this._bufferService.buffer;
++    const line = buffer.lines.get(buffer.ybase + buffer.y);
++    const start = Math.min(buffer.x, this._bufferService.cols - 1);
++    // Reading cells, not translateToString, keeps this off the line string cache, whose
++    // self-renewing idle-clear timer the composition path must not arm.
++    const end = line && buffer.isCursorInViewport ? line.getTrimmedLength() : 0;
++    const cellWidth = this._renderService.dimensions.css.cell.width;
++    if (!this._compositionCellsChanged(line, start, end, cellWidth)) {
++      return;
++    }
++    // The preedit stands on the cursor cell, so the view takes that cell's background — a TUI
++    // input box stays its own colour behind the composing text.
++    const background = this._cellBackground(line && this._loadCursorCell(line, start));
++    const colors = this._themeService?.colors;
++    // Themed rather than the stock #000/#FFF, so the pushed tail reads as ordinary terminal text
++    // and light themes keep contrast. The preedit takes the view's colour at the grid's minimum
++    // contrast, floored at 3 on a TUI's own box colour, which the theme foreground was not picked
++    // against.
++    const minimumContrast = this._optionsService.rawOptions.minimumContrastRatio;
++    const onThemeBackground = colors && background && background.rgba >>> 8 === colors.background.rgba >>> 8;
++    const contrast = onThemeBackground ? minimumContrast : Math.max(3, minimumContrast);
++    this._viewBackground = background;
++    this._viewForeground = colors && background &&
++      (color.ensureContrastRatio(background, colors.foreground, contrast) ?? colors.foreground);
++    this._caretColor = colors && background &&
++      (color.ensureContrastRatio(background, colors.cursor, 3) ?? colors.cursor);
++    if (this._compositionPreedit) {
++      this._renderCompositionRemainder(line && start < end ? this._getRowRemainder(line, start, end, cellWidth, background) : []);
++    }
++  }
++
++  /** Compares the cells and style inputs a build reads with the last build's, recording them. */
++  private _compositionCellsChanged(line: IBufferLine | undefined, start: number, end: number, cellWidth: number): boolean {
++    const hasPreedit = this._compositionPreedit !== undefined;
++    let changed = !this._tailKeyValid || start !== this._tailKeyStart || end !== this._tailKeyEnd ||
++      cellWidth !== this._tailKeyCellWidth || hasPreedit !== this._tailKeyHasPreedit;
++    // Without a line there is nothing to compare, so the next call rebuilds.
++    this._tailKeyValid = line !== undefined;
++    this._tailKeyStart = start;
++    this._tailKeyEnd = end;
++    if (cellWidth !== this._tailKeyCellWidth) {
++      // Cell width changes when the font loads or the zoom changes; either invalidates the widths.
++      this._tailWidthCache?.clear();
++      this._tailWidthCacheLookups = 0;
++      this._tailKeyCellWidth = cellWidth;
++    }
++    this._tailKeyHasPreedit = hasPreedit;
++    if (!line) {
++      return true;
++    }
++    const count = Math.max(end, start + 1) - start;
++    if (this._tailKey.length < count * 4) {
++      this._tailKey = new Uint32Array(count * 4);
++      changed = true;
++    }
++    const key = this._tailKey;
++    const cell = this._tailCell;
++    for (let i = 0; i < count; i++) {
++      const x = start + i;
++      if (i === 0) {
++        this._loadCursorCell(line, x);
++      } else {
++        line.loadCell(x, cell);
++      }
++      const ext = cell.extended.ext >>> 0;
++      const k = i * 4;
++      if (key[k] !== cell.content || key[k + 1] !== cell.fg || key[k + 2] !== cell.bg || key[k + 3] !== ext) {
++        key[k] = cell.content;
++        key[k + 1] = cell.fg;
++        key[k + 2] = cell.bg;
++        key[k + 3] = ext;
++        changed = true;
++      }
++      if (cell.combinedData && this._tailKeyCombined[i] !== cell.combinedData) {
++        this._tailKeyCombined[i] = cell.combinedData;
++        changed = true;
++      }
++    }
++    return changed;
++  }
++
++  private _renderCompositionRemainder(runs: ITailRun[]): void {
++    const previous = this._compositionRemainderRuns;
++    this._compositionRemainderRuns = runs;
++    if (!runs.length) {
++      this._compositionRemainder?.remove();
++      this._compositionRemainder = undefined;
++      this._compositionRemainderSpans = [];
++      return;
++    }
++    const doc = this._compositionView.ownerDocument;
++    if (!this._compositionRemainder) {
++      const remainder = doc.createElement('span');
++      remainder.className = 'xterm-composition-remainder';
++      // Preserve padding cells before the trailing glyphs.
++      remainder.style.whiteSpace = 'pre';
++      remainder.style.fontKerning = 'none';
++      this._compositionView.appendChild(remainder);
++      this._compositionRemainder = remainder;
++    }
++    const remainder = this._compositionRemainder;
++    // Default-colour cells keep the theme foreground, as the grid draws them, not the preedit's,
++    // at the weight the glyph widths were measured at.
++    remainder.style.color = this._themeService?.colors.foreground.css ?? '';
++    remainder.style.fontWeight = String(this._optionsService.rawOptions.fontWeight);
++    const spans = this._compositionRemainderSpans;
++    for (let i = 0; i < runs.length; i++) {
++      let span = spans[i];
++      if (!span) {
++        span = doc.createElement('span');
++        remainder.appendChild(span);
++        spans.push(span);
++      }
++      if (previous[i]?.style !== runs[i].style) {
++        span.style.cssText = runs[i].style;
++      }
++      if (previous[i]?.text !== runs[i].text) {
++        span.textContent = runs[i].text;
++      }
++    }
++    while (spans.length > runs.length) {
++      spans.pop()?.remove();
++    }
++  }
++
++  /**
++   * The committed row from the cursor rightwards — what a mid-line preedit would cover — as runs
++   * styled like their cells, each glyph spaced to the cells it spans so the tail stays on the grid.
++   */
++  private _getRowRemainder(line: IBufferLine, start: number, end: number, cellWidth: number, background: IColor | undefined): ITailRun[] {
++    const options = this._optionsService.rawOptions;
++    const widths = this._tailWidthCache ??= new WidthCache();
++    widths.setFont(options.fontFamily, options.fontSize, options.fontWeight, options.fontWeightBold);
++    const cell = this._tailCell;
++    const runs: ITailRun[] = [];
++    let fg = -1;
++    let bg = -1;
++    let ext = -1;
++    let spacing = NaN;
++    let solid: boolean | undefined;
++    let style = '';
++    // The view takes the cursor cell's background, so only cells that differ paint their own.
++    const viewBackground = background?.css;
++    for (let x = start; x < end;) {
++      if (x === start) {
++        this._loadCursorCell(line, x);
++      } else {
++        line.loadCell(x, cell);
++      }
++      const columns = cell.getWidth() || 1;
++      x += columns;
++      let chars = cell.getChars() || WHITESPACE_CELL_CHAR;
++      if (chars === ' ' && (cell.isUnderline() || cell.isOverline())) {
++        chars = '\xa0';
++      }
++      const open = runs[runs.length - 1];
++      if (runs.length > MAX_TAIL_RUNS) {
++        // Past the cap the glyphs drift off the grid, but no column of the row goes missing.
++        open.text += chars;
++        continue;
++      }
++      if (cellWidth > 0 && ++this._tailWidthCacheLookups > MAX_TAIL_WIDTH_CACHE_LOOKUPS) {
++        widths.clear();
++        this._tailWidthCacheLookups = 1;
++      }
++      const cellSpacing = cellWidth > 0
++        ? columns * cellWidth - widths.get(chars, cell.isBold(), cell.isItalic())
++        : 0;
++      const cellSolid = treatGlyphAsBackgroundColor(cell.getCode());
++      if (cell.fg !== fg || cell.bg !== bg || cell.extended.ext !== ext || cellSpacing !== spacing || cellSolid !== solid) {
++        fg = cell.fg;
++        bg = cell.bg;
++        ext = cell.extended.ext;
++        spacing = cellSpacing;
++        solid = cellSolid;
++        style = this._tailRunStyle(cell, cellSpacing, viewBackground);
++      }
++      if (open?.style === style) {
++        open.text += chars;
++      } else {
++        runs.push({ text: chars, style: runs.length < MAX_TAIL_RUNS ? style : '' });
++      }
++    }
++    return runs;
++  }
++
++  /** Inline CSS that draws a tail cell the way the renderer draws it in the grid. */
++  private _tailRunStyle(cell: ICellData, spacing: number, viewBackground: string | undefined): string {
++    const declarations: string[] = [];
++    if (spacing) {
++      declarations.push(`letter-spacing:${spacing}px`);
++    }
++    const colors = this._themeService?.colors;
++    if (!colors) {
++      return declarations.join(';');
++    }
++    const brighten = !!cell.isBold() && this._optionsService.rawOptions.drawBoldTextInBrightColors;
++    let fg = cell.isInverse()
++      ? this._cellColor(cell.getBgColorMode(), cell.getBgColor(), brighten) ?? color.opaque(colors.background)
++      : this._cellColor(cell.getFgColorMode(), cell.getFgColor(), brighten);
++    const background = this._cellBackground(cell);
++    if (background && !treatGlyphAsBackgroundColor(cell.getCode())) {
++      // The grid's minimum contrast, which it halves for dim cells.
++      const ratio = this._optionsService.rawOptions.minimumContrastRatio / (cell.isDim() ? 2 : 1);
++      fg = color.ensureContrastRatio(background, fg ?? colors.foreground, ratio) ?? fg;
++    }
++    if (cell.isDim()) {
++      fg = color.multiplyOpacity(fg ?? colors.foreground, 0.5);
++    }
++    if (cell.isInvisible()) {
++      declarations.push('color:transparent');
++    } else if (fg) {
++      declarations.push(`color:${fg.css}`);
++    }
++    if (background?.css !== viewBackground) {
++      // Full height, as the DOM renderer draws cells, so the background fills the whole cell.
++      declarations.push('display:inline-block', 'height:100%', 'vertical-align:top', `background-color:${background?.css}`);
++    }
++    if (cell.isBold()) {
++      declarations.push(`font-weight:${this._optionsService.rawOptions.fontWeightBold}`);
++    }
++    if (cell.isItalic()) {
++      declarations.push('font-style:italic');
++    }
++    const lines: string[] = [];
++    if (cell.isUnderline()) {
++      lines.push('underline');
++    }
++    if (cell.isOverline()) {
++      lines.push('overline');
++    }
++    if (cell.isStrikethrough()) {
++      lines.push('line-through');
++    }
++    if (lines.length) {
++      declarations.push(`text-decoration:${lines.join(' ')} ${cell.isUnderline() && UNDERLINE_STYLES[cell.getUnderlineStyle()] || ''}`.trimEnd());
++    }
++    return declarations.join(';');
++  }
++
++  /**
++   * Loads the cursor cell into the tail cell. A lone inverse cell there is a TUI's painted caret,
++   * which the composition caret stands in for, so it loads plain: the preedit would otherwise stand
++   * on a block of its own colour. An inverse field (a reverse-video prompt) keeps its colours.
++   */
++  private _loadCursorCell(line: IBufferLine, x: number): ICellData {
++    const cell = line.loadCell(x, this._tailCell);
++    const next = x + (cell.getWidth() || 1);
++    const inverseNeighbor = (x > 0 && line.getFg(x - 1) & FgFlags.INVERSE) ||
++      (next < line.length && line.getFg(next) & FgFlags.INVERSE);
++    if (cell.isInverse() && !inverseNeighbor) {
++      cell.fg &= ~FgFlags.INVERSE;
++    }
++    return cell;
++  }
++
++  /**
++   * The cell's background as the grid paints it, with the theme background's alpha dropped: the
++   * view masks the cells it draws over, so a see-through background would re-expose them.
++   */
++  private _cellBackground(cell: ICellData | undefined): IColor | undefined {
++    const colors = this._themeService?.colors;
++    if (!colors) {
++      return undefined;
++    }
++    const background = cell?.isInverse()
++      ? this._cellColor(cell.getFgColorMode(), cell.getFgColor(), false) ?? colors.foreground
++      : cell && this._cellColor(cell.getBgColorMode(), cell.getBgColor(), false);
++    return background ?? color.opaque(colors.background);
++  }
++
++  /** A palette or RGB cell colour, or undefined when the cell uses the default. */
++  private _cellColor(mode: number, value: number, brighten: boolean): IColor | undefined {
++    switch (mode) {
++      case Attributes.CM_P16:
++      case Attributes.CM_P256:
++        return this._themeService?.colors.ansi[brighten && value < 8 ? value + 8 : value];
++      case Attributes.CM_RGB:
++        return channels.toColor((value >> 16) & 0xFF, (value >> 8) & 0xFF, value & 0xFF);
++      default:
++        return undefined;
++    }
++  }
++
++  private _styleCompositionCaret(): void {
++    const caret = this._compositionCaret;
++    if (!caret) {
++      return;
++    }
++    const width = Math.max(1, this._optionsService.rawOptions.cursorWidth);
++    const cellHeight = this._renderService.dimensions.css.cell.height;
++    caret.style.backgroundColor = this._caretColor?.css ?? '#FFF';
++    caret.style.display = 'inline-block';
++    caret.style.flexShrink = '0';
++    caret.style.height = cellHeight + 'px';
++    // Zero advance either way: at an insertion point it extends right, as a bar cursor does, and
++    // after the preedit it covers the last cell's edge.
++    const atInsertionPoint = this._isCaretInPreedit();
++    caret.style.marginLeft = atInsertionPoint ? '' : -width + 'px';
++    caret.style.marginRight = atInsertionPoint ? -width + 'px' : '';
++    caret.style.verticalAlign = 'top';
++    caret.style.width = width + 'px';
++  }
++
++  private _resetCompositionView(): void {
++    this._preeditRenderer?.clear();
++    this._compositionView.textContent = '';
++    this._compositionPreedit = undefined;
++    this._compositionRemainder = undefined;
++    this._compositionRemainderRuns = [];
++    this._compositionRemainderSpans = [];
++    this._compositionCaret = undefined;
++    this._tailKeyValid = false;
++    this._tailWidthCache?.dispose();
++    this._tailWidthCache = undefined;
++    this._tailWidthCacheLookups = 0;
++    this._compositionView.style.display = '';
++    this._compositionView.style.justifyContent = '';
++  }
++
+   /**
+    * Positions the composition view on top of the cursor and the textarea just below it (so the
+    * IME helper dialog is positioned correctly).
+@@ -243,10 +1346,26 @@ export class CompositionHelper {
+    *   necessary as the IME events across browsers are not consistently triggered.
+    */
+   public updateCompositionElements(dontRecurse?: boolean): void {
+-    if (!this._isComposing) {
++    // Empty updates hide the overlay without ending the inferred transaction.
++    if (!this._compositionView.classList.contains('active')) {
+       return;
+     }
+ 
++    const colors = this._themeService?.colors;
++    this._compositionView.style.setProperty(
++      '--xterm-composition-selection-background',
++      colors?.selectionBackgroundOpaque.css ?? '#FFF'
++    );
++    this._compositionView.style.setProperty(
++      '--xterm-composition-selection-foreground',
++      colors?.selectionForeground?.css ?? colors?.foreground.css ?? '#000'
++    );
++
++    // A TUI can repaint the row under an open composition (spinners, streamed output), and this
++    // already runs on every render — so keep the rendered tail current with the buffer. Comparing
++    // cells adds no layout read.
++    this._syncCompositionCells();
++
+     if (this._bufferService.buffer.isCursorInViewport) {
+       const cursorX = Math.min(this._bufferService.buffer.x, this._bufferService.cols - 1);
+ 
+@@ -254,31 +1373,244 @@ export class CompositionHelper {
+       const cursorTop = this._bufferService.buffer.y * this._renderService.dimensions.css.cell.height;
+       const cursorLeft = cursorX * this._renderService.dimensions.css.cell.width;
+ 
++      this._compositionView.style.setProperty('--xterm-composition-cell-width', this._renderService.dimensions.css.cell.width + 'px');
+       this._compositionView.style.left = cursorLeft + 'px';
+       this._compositionView.style.top = cursorTop + 'px';
+       this._compositionView.style.height = cellHeight + 'px';
+       this._compositionView.style.lineHeight = cellHeight + 'px';
+       this._compositionView.style.fontFamily = this._optionsService.rawOptions.fontFamily;
+       this._compositionView.style.fontSize = this._optionsService.rawOptions.fontSize + 'px';
++      if (this._compositionPreedit && this._unicodeService && typeof Intl.Segmenter !== 'undefined') {
++        this._preeditRenderer ??= new CompositionPreeditRenderer(
++          this._unicodeService, this._compositionView.ownerDocument, () => this.updateCompositionElements(true)
++        );
++        this._renderPreedit(this._compositionPreedit);
++      }
++      // After the preedit render, which can move the caret into or out of the preedit.
++      this._styleCompositionCaret();
+       // Limit the composition view width to the space between the cursor and
+       // the terminal's right edge, preventing it from overflowing the terminal.
+       const maxWidth = this._bufferService.cols * this._renderService.dimensions.css.cell.width - cursorLeft;
+       this._compositionView.style.maxWidth = maxWidth + 'px';
+       this._compositionView.style.overflow = 'hidden';
+-      this._compositionView.style.direction = 'rtl';
+-      // Sync the textarea to the exact position of the composition view so the IME knows where the
+-      // text is.
+-      const compositionViewBounds = this._compositionView.getBoundingClientRect();
+-      this._textarea.style.left = cursorLeft + 'px';
++      const anchorBounds =
++        (this._compositionPreedit ?? this._compositionView).getBoundingClientRect();
++      const anchorLeft = cursorLeft + Math.min(0, maxWidth - anchorBounds.width);
++      // End alignment clips the start of an over-wide preedit. Like a text field scrolling to its
++      // insertion point, slide the preedit right until a caret placed inside it is in view.
++      const clipped = Math.max(0, anchorBounds.width - maxWidth);
++      const caret = this._compositionCaret;
++      const shift = clipped > 0 && caret && this._isCaretInPreedit()
++        ? Math.max(0, clipped - (caret.getBoundingClientRect().left - anchorBounds.left))
++        : 0;
++      if (this._compositionPreedit) {
++        this._compositionPreedit.style.transform = shift ? `translateX(${shift}px)` : '';
++      }
++      const showsRemainder =
++        Boolean(this._compositionRemainder) && anchorBounds.width < maxWidth;
++      if (this._compositionRemainder) {
++        this._compositionRemainder.style.display = showsRemainder ? '' : 'none';
++      }
++      // End alignment keeps the caret visible when the preedit consumes the remaining width.
++      this._compositionView.style.direction = 'ltr';
++      this._compositionView.style.display = showsRemainder ? '' : 'flex';
++      this._compositionView.style.justifyContent = showsRemainder ? '' : 'flex-end';
++      // Without a preedit the view shows another writer's text (Orca's iPad Hangul overlay), which
++      // sets its own colours.
++      if (this._compositionPreedit) {
++        this._compositionView.style.background = this._viewBackground?.css ?? '#000';
++        this._compositionView.style.color = this._viewForeground?.css ?? '#FFF';
++      }
++      // Sized and placed to match the preedit, not the whole view, so the candidate window
++      // anchors to the composing text rather than the end of the rendered tail. The clamp has to
++      // be applied here and not only in Orca's terminal-ime-candidate-anchor.ts, because
++      // CoreBrowserTerminal calls this from onRender as well as from composition events, and a
++      // render can land after the last composition event that module can hear.
++      this._textarea.style.left = anchorLeft + 'px';
+       this._textarea.style.top = cursorTop + 'px';
+       // Ensure the text area is at least 1x1, otherwise certain IMEs may break
+-      this._textarea.style.width = Math.max(compositionViewBounds.width, 1) + 'px';
+-      this._textarea.style.height = Math.max(compositionViewBounds.height, 1) + 'px';
+-      this._textarea.style.lineHeight = compositionViewBounds.height + 'px';
++      this._textarea.style.width = Math.max(anchorBounds.width, 1) + 'px';
++      this._textarea.style.height = Math.max(anchorBounds.height, 1) + 'px';
++      this._textarea.style.lineHeight = anchorBounds.height + 'px';
++    } else {
++      this._styleCompositionCaret();
+     }
+ 
+     if (!dontRecurse) {
+-      setTimeout(() => this.updateCompositionElements(true), 0);
++      this._cancelDeferredTimer(this._compositionViewTimer);
++      this._compositionViewTimer = this._defer(() => this.updateCompositionElements(true));
++    }
++  }
++}
++
++const CJK = /^[\p{Script_Extensions=Han}\p{Script_Extensions=Hiragana}\p{Script_Extensions=Katakana}\uac00-\ud7a3\u3131-\u318e\uff01-\uff60]$/u;
++const NATIVE = /[\p{Mark}\p{Extended_Pictographic}]/u;
++const MAX_PREEDIT_LAYOUT_WORK = 128;
++
++class CompositionPreeditRenderer extends Disposable {
++  private readonly _segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
++  private _measure?: WidthCacheFontVariantCanvas;
++  private _preedit?: HTMLElement;
++  private _font = '';
++  private _selectionStart?: number;
++  private _selectionEnd?: number;
++
++  constructor(private readonly _unicodeService: IUnicodeService, doc: Document, refresh: () => void) {
++    super();
++    if (doc.fonts) {
++      this._register(addDisposableListener(doc.fonts, 'loadingdone', () => {
++        this._font = '';
++        if (this._preedit) {
++          refresh();
++        }
++      }));
++    }
++  }
++
++  public clear(): void {
++    this._preedit = undefined;
++    this._font = '';
++  }
++
++  public override dispose(): void {
++    this.clear();
++    this._measure = undefined;
++    super.dispose();
++  }
++
++  public render(preedit: HTMLElement, selection?: IPosition): void {
++    const doc = preedit.ownerDocument;
++    const style = doc.defaultView?.getComputedStyle(preedit);
++    if (!style) {
++      return;
++    }
++    const font = [style.fontFamily, style.fontSize, style.fontWeight, style.fontStyle, doc.defaultView?.devicePixelRatio].join('|');
++    if (
++      this._preedit === preedit &&
++      this._font === font &&
++      this._selectionStart === selection?.start &&
++      this._selectionEnd === selection?.end
++    ) {
++      return;
++    }
++    this._preedit = preedit;
++    this._font = font;
++    this._selectionStart = selection?.start;
++    this._selectionEnd = selection?.end;
++    const data = (preedit.textContent ?? '').slice(1, -1);
++    const widths = new Map<string, number>();
++    const nodes: Node[] = [doc.createTextNode('‎')];
++    let start = 0;
++    let spacing: string | undefined;
++    let selected = false;
++    let work = 0;
++    const emit = (end: number, countLayoutWork: boolean = true): void => {
++      if (end === start) {
++        return;
++      }
++      const text = data.slice(start, end);
++      if (spacing === undefined && !selected) {
++        nodes.push(doc.createTextNode(text));
++      } else {
++        const span = doc.createElement('span');
++        if (spacing !== undefined) {
++          span.style.letterSpacing = spacing;
++          span.style.fontKerning = 'none';
++          if (countLayoutWork) {
++            work++;
++          }
++        }
++        span.style.textDecoration = 'inherit';
++        if (selected) {
++          span.classList.add('xterm-composition-preedit-selected');
++          span.style.backgroundColor = 'var(--xterm-composition-selection-background)';
++          span.style.color = 'var(--xterm-composition-selection-foreground)';
++        }
++        span.textContent = text;
++        nodes.push(span);
++      }
++      start = end;
++    };
++    for (const { segment, index } of this._segmenter.segment(data)) {
++      // Why: a clause boundary inside a grapheme highlights the whole grapheme.
++      const nextSelected =
++        selection !== undefined && index < selection.end && index + segment.length > selection.start;
++      let nextSpacing: string | undefined;
++      const columns = this._unicodeService.wcwidth(segment.codePointAt(0)!);
++      // Bound cold measurements and styled runs without changing an already-corrected prefix.
++      if (work < MAX_PREEDIT_LAYOUT_WORK && CJK.test(segment) && !NATIVE.test(segment) && (columns === 2 || /^[\uff61-\uff9f]$/u.test(segment))) {
++        let width = widths.get(segment);
++        if (width === undefined) {
++          this._measure ??= new WidthCacheFontVariantCanvas();
++          this._measure.setFont(style.fontFamily, parseFloat(style.fontSize), parseFloat(style.fontWeight) || 400, style.fontStyle === 'italic');
++          width = this._measure.measure(segment);
++          widths.set(segment, width);
++          work++;
++        }
++        nextSpacing = `calc(var(--xterm-composition-cell-width) * ${columns} - ${width}px)`;
++      }
++      const spacingChanged = nextSpacing !== spacing;
++      if (spacingChanged || nextSelected !== selected) {
++        // Why: selection-only splits do not add layout or measurement work.
++        emit(index, spacingChanged);
++        spacing = nextSpacing;
++        selected = nextSelected;
++      }
++    }
++    emit(data.length);
++    nodes.push(doc.createTextNode('‎'));
++    preedit.replaceChildren(...nodes);
++  }
++
++  /**
++   * Inserts the caret into the rendered preedit at the first grapheme boundary at or after
++   * `offset`, splitting the one text node there. Places nothing and returns false when that
++   * boundary is the end of the preedit.
++   */
++  public placeCaret(preedit: HTMLElement, caret: HTMLElement, offset: number): boolean {
++    // Skip the leading LRM. Each child is a text node or a run span holding one.
++    let remaining = offset + 1;
++    for (let child = preedit.firstChild; child; child = child.nextSibling) {
++      const text = isTextNode(child) ? child : child.firstChild;
++      if (!text || !isTextNode(text)) {
++        continue;
++      }
++      // The preedit ends before the trailing LRM, the last code unit of the last child.
++      const end = child === preedit.lastChild ? text.length - 1 : text.length;
++      if (remaining < end) {
++        // Runs start on grapheme boundaries, so the boundary can be searched within this node.
++        const segment = this._segmenter.segment(text.data).containing(remaining);
++        const boundary = !segment || segment.index === remaining ? remaining : segment.index + segment.segment.length;
++        if (boundary === 0) {
++          child.before(caret);
++          return true;
++        }
++        if (boundary < end) {
++          text.splitText(boundary);
++          text.after(caret);
++          return true;
++        }
++      }
++      remaining = Math.max(0, remaining - text.length);
+     }
++    return false;
+   }
++
++  /** Takes the caret out of the preedit, rejoining the text node that placing it split. */
++  public removeCaret(preedit: HTMLElement, caret: HTMLElement): void {
++    if (!preedit.contains(caret)) {
++      return;
++    }
++    const before = caret.previousSibling;
++    const after = caret.nextSibling;
++    caret.remove();
++    if (before && after && isTextNode(before) && isTextNode(after)) {
++      before.appendData(after.data);
++      after.remove();
++    }
++  }
++}
++
++function isTextNode(node: Node): node is Text {
++  return node.nodeType === Node.TEXT_NODE;
+ }
+diff --git a/src/browser/renderer/dom/DomRenderer.ts b/src/browser/renderer/dom/DomRenderer.ts
+index 70e9c3a6d130d687b7f6c70ca8e8b518a8bee654..7d0ecdbccfb6039475ab1e47b7799da0b97ea78b 100644
+--- a/src/browser/renderer/dom/DomRenderer.ts
++++ b/src/browser/renderer/dom/DomRenderer.ts
+@@ -236,14 +236,10 @@ export class DomRenderer extends Disposable implements IRenderer {
+       `}`;
+     styles +=
+       `@keyframes ${blinkAnimationBlockId} {` +
+-      ` 0% {` +
++      ` 0%, 50% {` +
+       `  background-color: ${colors.cursor.css};` +
+       `  color: ${colors.cursorAccent.css};` +
+       ` }` +
+-      ` 50% {` +
+-      `  background-color: inherit;` +
+-      `  color: ${colors.cursor.css};` +
+-      ` }` +
+       `}`;
+     // Cursor
+     styles +=
+@@ -253,21 +249,19 @@ export class DomRenderer extends Disposable implements IRenderer {
+       `${this._terminalSelector} .${Constants.ROW_CONTAINER_CLASS}.${Constants.FOCUS_CLASS} .${RowCss.CURSOR_CLASS}.${RowCss.CURSOR_BLINK_CLASS}.${RowCss.CURSOR_STYLE_BAR_CLASS} {` +
+       ` animation: ${blinkAnimationBarId} 1s step-end infinite;` +
+       `}` +
++      // Orca: step-start makes the off half jump to the implicit 100% keyframe: the cell's own colours.
+       `${this._terminalSelector} .${Constants.ROW_CONTAINER_CLASS}.${Constants.FOCUS_CLASS} .${RowCss.CURSOR_CLASS}.${RowCss.CURSOR_BLINK_CLASS}.${RowCss.CURSOR_STYLE_BLOCK_CLASS} {` +
+-      ` animation: ${blinkAnimationBlockId} 1s step-end infinite;` +
++      ` animation: ${blinkAnimationBlockId} 1s step-start infinite;` +
+       `}` +
+       // Disable cursor blinking when idle
+       `${this._terminalSelector} .${Constants.ROW_CONTAINER_CLASS}.${Constants.CURSOR_BLINK_IDLE_CLASS} .${RowCss.CURSOR_CLASS}.${RowCss.CURSOR_BLINK_CLASS} {` +
+       ` animation: none !important;` +
+       `}` +
+-      // !important helps fix an issue where the cursor will not render on top of the selection,
+-      // however it's very hard to fix this issue and retain the blink animation without the use of
+-      // !important. So this edge case fails when cursor blink is on.
+-      `${this._terminalSelector} .${Constants.ROW_CONTAINER_CLASS} .${RowCss.CURSOR_CLASS}.${RowCss.CURSOR_STYLE_BLOCK_CLASS} {` +
+-      ` background-color: ${colors.cursor.css};` +
+-      ` color: ${colors.cursorAccent.css};` +
+-      `}` +
+-      `${this._terminalSelector} .${Constants.ROW_CONTAINER_CLASS} .${RowCss.CURSOR_CLASS}.${RowCss.CURSOR_STYLE_BLOCK_CLASS}:not(.${RowCss.CURSOR_BLINK_CLASS}) {` +
++      // Orca: every block cursor that is not animating; !important beats inline cell colours (RGB
++      // bg, selection). A blinking one can't use it, as it would also beat the animation.
++      `${this._terminalSelector} .${Constants.ROW_CONTAINER_CLASS} .${RowCss.CURSOR_CLASS}.${RowCss.CURSOR_STYLE_BLOCK_CLASS}:not(.${RowCss.CURSOR_BLINK_CLASS}),` +
++      `${this._terminalSelector} .${Constants.ROW_CONTAINER_CLASS}:not(.${Constants.FOCUS_CLASS}) .${RowCss.CURSOR_CLASS}.${RowCss.CURSOR_STYLE_BLOCK_CLASS},` +
++      `${this._terminalSelector} .${Constants.ROW_CONTAINER_CLASS}.${Constants.CURSOR_BLINK_IDLE_CLASS} .${RowCss.CURSOR_CLASS}.${RowCss.CURSOR_STYLE_BLOCK_CLASS} {` +
+       ` background-color: ${colors.cursor.css} !important;` +
+       ` color: ${colors.cursorAccent.css} !important;` +
+       `}` +
+diff --git a/src/browser/renderer/dom/DomRendererRowFactory.ts b/src/browser/renderer/dom/DomRendererRowFactory.ts
+index 6ae089a4387de14488f39f5dab7024cffdcd9d10..9deba6019223f2e26bcf7534fc43eae2522b89ae 100644
+--- a/src/browser/renderer/dom/DomRendererRowFactory.ts
++++ b/src/browser/renderer/dom/DomRendererRowFactory.ts
+@@ -15,7 +15,7 @@ import { JoinedCellData } from '../../services/CharacterJoinerService';
+ import { treatGlyphAsBackgroundColor } from '../shared/RendererUtils';
+ import { AttributeData } from '../../../common/buffer/AttributeData';
+ import { WidthCache } from './WidthCache';
+-import { IColorContrastCache } from '../../Types';
++import { IColorContrastCache, ReadonlyColorSet } from '../../Types';
+ 
+ 
+ export const enum RowCss {
+@@ -34,6 +34,13 @@ export const enum RowCss {
+   CURSOR_STYLE_UNDERLINE_CLASS = 'xterm-cursor-underline'
+ }
+ 
++function isTranslucentDefaultBackground(colorMode: number, color: number, colors: ReadonlyColorSet): boolean {
++  if (colorMode === Attributes.CM_DEFAULT || (colors.background.rgba & 0xFF) === 0xFF) {
++    return false;
++  }
++  const rgb = colorMode === Attributes.CM_RGB ? color : colors.ansi[color].rgba >>> 8;
++  return rgb === colors.background.rgba >>> 8;
++}
+ 
+ export class DomRendererRowFactory {
+   private _workCell: CellData = new CellData();
+@@ -354,6 +361,13 @@ export class DomRendererRowFactory {
+         bgColorMode = temp2;
+       }
+ 
++      // Orca: a translucent terminal paints its backdrop once; an explicit background equal to the
++      // default background is that backdrop, not an opaque fill. The buffer keeps the original color.
++      if (!isInverse && this._optionsService.rawOptions.allowTransparency && isTranslucentDefaultBackground(bgColorMode, bg, colors)) {
++        bg = 0;
++        bgColorMode = Attributes.CM_DEFAULT;
++      }
++
+       // Apply any decoration foreground/background overrides, this must happen after inverse has
+       // been applied
+       let bgOverride: IColor | undefined;
+@@ -411,7 +425,7 @@ export class DomRendererRowFactory {
+           break;
+         case Attributes.CM_RGB:
+           resolvedBg = channels.toColor(bg >> 16, bg >> 8 & 0xFF, bg & 0xFF);
+-          this._addStyle(charElement, `background-color:#${(bg >>> 0).toString(16).padStart(6, '0')}`);
++          charElement.style.backgroundColor = `#${(bg >>> 0).toString(16).padStart(6, '0')}`;
+           break;
+         case Attributes.CM_DEFAULT:
+         default:
+@@ -448,7 +462,7 @@ export class DomRendererRowFactory {
+             (fg      ) & 0xFF
+           );
+           if (!this._applyMinimumContrast(charElement, resolvedBg, color, cell, bgOverride, fgOverride)) {
+-            this._addStyle(charElement, `color:#${fg.toString(16).padStart(6, '0')}`);
++            charElement.style.color = `#${fg.toString(16).padStart(6, '0')}`;
+           }
+           break;
+         case Attributes.CM_DEFAULT:
+@@ -513,7 +527,7 @@ export class DomRendererRowFactory {
+     }
+ 
+     if (adjustedColor) {
+-      this._addStyle(element, `color:${adjustedColor.css}`);
++      element.style.color = adjustedColor.css;
+       return true;
+     }
+ 
+@@ -527,10 +541,6 @@ export class DomRendererRowFactory {
+     return this._themeService.colors.contrastCache;
+   }
+ 
+-  private _addStyle(element: HTMLElement, style: string): void {
+-    element.setAttribute('style', `${element.getAttribute('style') || ''}${style};`);
+-  }
+-
+   private _isCellInSelection(x: number, y: number): boolean {
+     const start = this._selectionStart;
+     const end = this._selectionEnd;
+diff --git a/src/browser/renderer/dom/WidthCache.ts b/src/browser/renderer/dom/WidthCache.ts
+index d45938515e7a9903de0da0d61716fd42e4deea0c..17d6577e388eb2e4397338093e35373864b822a4 100644
+--- a/src/browser/renderer/dom/WidthCache.ts
++++ b/src/browser/renderer/dom/WidthCache.ts
+@@ -142,7 +142,7 @@ export class WidthCache implements IDisposable {
+   }
+ }
+ 
+-class WidthCacheFontVariantCanvas implements IWidthCacheFontVariantCanvas {
++export class WidthCacheFontVariantCanvas implements IWidthCacheFontVariantCanvas {
+   private _canvas: OffscreenCanvas | HTMLCanvasElement;
+   private _ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
+ 
+diff --git a/src/common/CircularList.ts b/src/common/CircularList.ts
+index b773391f9645e157801aa6d6b1c10a08972fc5f3..f6852e5bdde5b91f1470a1c2a58bcde307e1787f 100644
+--- a/src/common/CircularList.ts
++++ b/src/common/CircularList.ts
+@@ -93,6 +93,11 @@ export class CircularList<T> extends Disposable implements ICircularList<T> {
+       for (let i = this._length; i < newLength; i++) {
+         this._array[i] = undefined;
+       }
++    } else if (newLength < this._length) {
++      // Orca: release vacated tail references so shrunk scrollback buffers can be GC'd immediately.
++      for (let i = newLength; i < this._length; i++) {
++        this._array[this._getCyclicIndex(i)] = undefined;
++      }
+     }
+     this._length = newLength;
+   }
+@@ -162,7 +167,10 @@ export class CircularList<T> extends Disposable implements ICircularList<T> {
+    * @returns The popped value.
+    */
+   public pop(): T | undefined {
+-    return this._array[this._getCyclicIndex(this._length-- - 1)];
++    const idx = this._getCyclicIndex(this._length-- - 1);
++    const value = this._array[idx];
++    this._array[idx] = undefined;
++    return value;
+   }
+ 
+   /**
+@@ -180,6 +188,9 @@ export class CircularList<T> extends Disposable implements ICircularList<T> {
+       for (let i = start; i < this._length - deleteCount; i++) {
+         this._array[this._getCyclicIndex(i)] = this._array[this._getCyclicIndex(i + deleteCount)];
+       }
++      for (let i = Math.max(start, this._length - deleteCount); i < this._length; i++) {
++        this._array[this._getCyclicIndex(i)] = undefined;
++      }
+       this._length -= deleteCount;
+       this.onDeleteEmitter.fire({ index: start, amount: deleteCount });
+     }
+@@ -214,6 +225,10 @@ export class CircularList<T> extends Disposable implements ICircularList<T> {
+     if (count > this._length) {
+       count = this._length;
+     }
++    // Orca: release trimmed scrollback slots immediately (e.g. ED 3 / clear / Cmd+K).
++    for (let i = 0; i < count; i++) {
++      this._array[this._getCyclicIndex(i)] = undefined;
++    }
+     this._startIndex += count;
+     this._length -= count;
+     this.onTrimEmitter.fire(count);
+diff --git a/src/common/InputHandler.ts b/src/common/InputHandler.ts
+index 30657812f49d3dd2ec706b5e0084788afa968168..a71b12e37ee7aee974337bdfd02f5b1a4be1fe35 100644
+--- a/src/common/InputHandler.ts
++++ b/src/common/InputHandler.ts
+@@ -2469,6 +2469,7 @@ export class InputHandler extends Disposable implements IInputHandler {
+       case 58:
+         attr.extended = attr.extended.clone();
+         attr.extended.underlineColor = this._updateAttrColor(attr.extended.underlineColor, accu[1], accu[3], accu[4], accu[5]);
++        attr.updateExtended();
+     }
+ 
+     return advance;
+diff --git a/src/common/SortedList.ts b/src/common/SortedList.ts
+index 8a10076e3963e33b4a7d1e4602333eb3f4772dc9..c6dcf18b762e3c56fe22e9c2d49b8e550d96f915 100644
+--- a/src/common/SortedList.ts
++++ b/src/common/SortedList.ts
+@@ -22,7 +22,8 @@ export class SortedList<T> {
+   private readonly _flushInsertedTask: InstanceType<typeof IdleTaskQueue>;
+   private _isFlushingInserted = false;
+ 
+-  private readonly _deletedIndices: number[] = [];
++  private readonly _deletedIndices = new Set<number>();
++  private readonly _indicesByValue = new Map<T, number | number[]>();
+   private readonly _flushDeletedTask: InstanceType<typeof IdleTaskQueue>;
+   private _isFlushingDeleted = false;
+ 
+@@ -36,10 +37,11 @@ export class SortedList<T> {
+ 
+   public clear(): void {
+     this._array.length = 0;
++    this._indicesByValue.clear();
+     this._insertedValues.length = 0;
+     this._flushInsertedTask.clear();
+     this._isFlushingInserted = false;
+-    this._deletedIndices.length = 0;
++    this._deletedIndices.clear();
+     this._flushDeletedTask.clear();
+     this._isFlushingDeleted = false;
+   }
+@@ -69,6 +71,7 @@ export class SortedList<T> {
+     }
+ 
+     this._array = newArray;
++    this._rebuildIdentityIndex();
+     this._insertedValues.length = 0;
+   }
+ 
+@@ -78,54 +81,60 @@ export class SortedList<T> {
+     }
+   }
+ 
++  private _rebuildIdentityIndex(): void {
++    this._indicesByValue.clear();
++    // Reverse indices let duplicate identities remove their first occurrence in O(1).
++    for (let index = this._array.length - 1; index >= 0; index--) {
++      const value = this._array[index];
++      const indices = this._indicesByValue.get(value);
++      if (indices === undefined) {
++        this._indicesByValue.set(value, index);
++      } else if (typeof indices === 'number') {
++        this._indicesByValue.set(value, [indices, index]);
++      } else {
++        indices.push(index);
++      }
++    }
++  }
++
+   public delete(value: T): boolean {
+     this._flushCleanupInserted();
+-    if (this._array.length === 0) {
++    // Marker disposal mutates the sort key before removal; identity stays stable.
++    const indices = this._indicesByValue.get(value);
++    if (indices === undefined) {
+       return false;
+     }
+-    const key = this._getKey(value);
+-    if (key === undefined) {
++    const index = typeof indices === 'number' ? indices : indices.pop();
++    if (index === undefined) {
+       return false;
+     }
+-    i = this._search(key);
+-    if (i === -1) {
+-      return false;
++    if (typeof indices === 'number' || indices.length === 0) {
++      this._indicesByValue.delete(value);
+     }
+-    if (this._getKey(this._array[i]) !== key) {
+-      return false;
++    if (this._deletedIndices.size === 0) {
++      this._flushDeletedTask.enqueue(() => this._flushDeleted());
+     }
+-    do {
+-      if (this._array[i] === value) {
+-        if (this._deletedIndices.length === 0) {
+-          this._flushDeletedTask.enqueue(() => this._flushDeleted());
+-        }
+-        this._deletedIndices.push(i);
+-        return true;
+-      }
+-    } while (++i < this._array.length && this._getKey(this._array[i]) === key);
+-    return false;
++    this._deletedIndices.add(index);
++    return true;
+   }
+ 
+   private _flushDeleted(): void {
+     this._isFlushingDeleted = true;
+-    const sortedDeletedIndices = this._deletedIndices.sort((a, b) => a - b);
+-    let sortedDeletedIndicesIndex = 0;
+-    const newArray = new Array(this._array.length - sortedDeletedIndices.length);
++    const newArray = new Array(this._array.length - this._deletedIndices.size);
+     let newArrayIndex = 0;
+     for (let i = 0; i < this._array.length; i++) {
+-      if (sortedDeletedIndices[sortedDeletedIndicesIndex] === i) {
+-        sortedDeletedIndicesIndex++;
+-      } else {
++      if (!this._deletedIndices.has(i)) {
+         newArray[newArrayIndex++] = this._array[i];
+       }
+     }
+     this._array = newArray;
+-    this._deletedIndices.length = 0;
++    this._rebuildIdentityIndex();
++    this._deletedIndices.clear();
+     this._isFlushingDeleted = false;
+   }
+ 
+   private _flushCleanupDeleted(): void {
+-    if (!this._isFlushingDeleted && this._deletedIndices.length > 0) {
++    if (!this._isFlushingDeleted && this._deletedIndices.size > 0) {
+       this._flushDeletedTask.flush();
+     }
+   }
+diff --git a/src/common/buffer/AttributeData.ts b/src/common/buffer/AttributeData.ts
+index b37c1550887d467d8af0c46da96defa296ede197..9569755e6d6b112c4403f424b5d2f394e789ebf5 100644
+--- a/src/common/buffer/AttributeData.ts
++++ b/src/common/buffer/AttributeData.ts
+@@ -168,7 +168,7 @@ export class ExtendedAttrs implements IExtendedAttrs {
+   }
+   public set underlineColor(value: number) {
+     this._ext &= ~(Attributes.CM_MASK | Attributes.RGB_MASK);
+-    this._ext |= value & (Attributes.CM_MASK | Attributes.RGB_MASK);
++    this._ext |= (value === -1 ? 0 : value) & (Attributes.CM_MASK | Attributes.RGB_MASK);
+   }
+ 
+   private _urlId: number = 0;
+@@ -208,6 +208,7 @@ export class ExtendedAttrs implements IExtendedAttrs {
+    * that needs to be persistant in the buffer.
+    */
+   public isEmpty(): boolean {
+-    return this.underlineStyle === UnderlineStyle.NONE && this._urlId === 0 && this.payload === undefined;
++    return this.underlineStyle === UnderlineStyle.NONE && this._urlId === 0 && this.payload === undefined
++      && (this.underlineColor & Attributes.CM_MASK) === 0;
+   }
+ }
+diff --git a/src/common/buffer/Buffer.ts b/src/common/buffer/Buffer.ts
+index b3ad14ee041fac933a7f90bf66fe7985eef4beed..3e1b4e3f83231d810d633d3bd9991185da52568a 100644
+--- a/src/common/buffer/Buffer.ts
++++ b/src/common/buffer/Buffer.ts
+@@ -170,9 +170,9 @@ export class Buffer extends Disposable implements IBuffer {
+     let dirtyMemoryLines = 0;
+ 
+     // Increase max length if needed before adjustments to allow space to fill
+-    // as required.
++    // as required. Empty buffers must also shrink before their first activation.
+     const newMaxLength = this._getCorrectBufferLength(newRows);
+-    if (newMaxLength > this.lines.maxLength) {
++    if (newMaxLength > this.lines.maxLength || this.lines.length === 0) {
+       this.lines.maxLength = newMaxLength;
+     }
+ 
+@@ -270,6 +270,12 @@ export class Buffer extends Disposable implements IBuffer {
+           dirtyMemoryLines += +this.lines.get(i)!.resize(newCols, nullCell);
+         }
+       }
++
++      // Orca: re-compact scrollback lines after reflow/resize so unpacked or sliced
++      // lines do not retain full-width backing arrays.
++      for (let i = 0; i < this.ybase; i++) {
++        (this.lines.get(i) as BufferLine | undefined)?.compact();
++      }
+     }
+ 
+     this._cols = newCols;
+diff --git a/src/common/buffer/BufferLine.ts b/src/common/buffer/BufferLine.ts
+index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec330715624 100644
+--- a/src/common/buffer/BufferLine.ts
++++ b/src/common/buffer/BufferLine.ts
+@@ -45,10 +45,18 @@ interface IExtendedAttrsExt extends IExtendedAttrs {
+ 
+ export const DEFAULT_ATTR_DATA = Object.freeze(new AttributeData());
+ 
++// Shared empty backing and canonical empty cell content (width = 1, codepoint = 0, fg = 0, bg = 0).
++const EMPTY_LINE_DATA = new Uint32Array(0);
++const DEFAULT_EMPTY_CONTENT = NULL_CELL_WIDTH << Content.WIDTH_SHIFT;
++const EMPTY_COMBINED: {[index: number]: string} = Object.freeze({});
++const EMPTY_EXTENDED: {[index: number]: IExtendedAttrs | undefined} = Object.freeze({});
++const MAX_COMPACT_PALETTE = 32;
++
+ // Work variables to avoid garbage collection
+ let $startIndex = 0;
+ const $workCell = new CellData();
+ const $extended = DEFAULT_ATTR_DATA.extended.clone() as IExtendedAttrsExt;
++const $compactPalette = new Uint32Array(MAX_COMPACT_PALETTE * 2);
+ 
+ 
+ /**
+@@ -68,10 +76,18 @@ const $extended = DEFAULT_ATTR_DATA.extended.clone() as IExtendedAttrsExt;
+  */
+ export class BufferLine implements IBufferLine {
+   protected _data: Uint32Array;
+-  /** Sparse cache; only read when `IS_COMBINED_MASK` is set in `_data`. */
+-  protected _combined: {[index: number]: string} = {};
+-  /** Sparse cache; only read when `HAS_EXTENDED` is set in `_data`. */
+-  protected _extendedAttrs: {[index: number]: IExtendedAttrs | undefined} = {};
++  /** Compact 1-byte (Latin-1) or 2-byte (BMP) cell backing for single-width scrollback lines. */
++  protected _compactChars: Uint8Array | Uint16Array | null = null;
++  /** Per-cell palette index when a compacted line has >1 distinct (fg, bg) pair; null when uniform. */
++  protected _compactAttrIdx: Uint8Array | null = null;
++  /** Flat [fg0, bg0, fg1, bg1, ...] palette for multi-attribute compacted lines. */
++  protected _compactPalette: Uint32Array | null = null;
++  protected _compactFg = 0;
++  protected _compactBg = 0;
++  /** Sparse cache; lazily allocated and only read when `IS_COMBINED_MASK` is set in `_data`. */
++  protected _combined: {[index: number]: string} = EMPTY_COMBINED;
++  /** Sparse cache; lazily allocated and only read when `HAS_EXTENDED` is set in `_data`. */
++  protected _extendedAttrs: {[index: number]: IExtendedAttrs | undefined} = EMPTY_EXTENDED;
+   public length: number;
+ 
+   // INTERNAL - if modifying, use Buffer.setWrapped.
+@@ -92,30 +108,248 @@ export class BufferLine implements IBufferLine {
+     fillCellData?: ICellData,
+     isWrapped: boolean = false
+   ) {
+-    this._data = new Uint32Array(cols * Constants.CELL_INDICIES);
+-    const cell = fillCellData ?? CellData.fromCharData([0, NULL_CELL_CHAR, NULL_CELL_WIDTH, NULL_CELL_CODE]);
+-    for (let i = 0; i < cols; ++i) {
+-      this.setCell(i, cell);
+-    }
+     this.length = cols;
++    this._data = cols === 0 ? EMPTY_LINE_DATA : new Uint32Array(cols * Constants.CELL_INDICIES);
++    if (cols > 0) {
++      const cell = fillCellData ?? CellData.fromCharData([0, NULL_CELL_CHAR, NULL_CELL_WIDTH, NULL_CELL_CODE]);
++      for (let i = 0; i < cols; ++i) {
++        this.setCell(i, cell);
++      }
++    }
+     this._isWrapped = isWrapped;
+   }
+ 
++  /**
++   * Compact a line once it scrolls off the viewport into scrollback:
++   * - Blank lines release `_data` to `EMPTY_LINE_DATA`.
++   * - Single-width Latin-1/BMP lines with <= 32 distinct (fg, bg) pairs pack into
++   *   1-3 bytes/cell (`_compactChars` + optional `_compactAttrIdx`/`_compactPalette`), cutting memory 3.7x-12x.
++   * - Wide/combining/extended lines trim trailing default empty cells from `_data`.
++   * Readers handle compacted lines directly in O(1); writers unpack on demand.
++   */
++  public compact(): void {
++    if (this._compactChars !== null) {
++      const len = Math.min(this.length, this._compactChars.length);
++      if (len === 0) {
++        this._compactChars = null;
++        this._compactAttrIdx = null;
++        this._compactPalette = null;
++        this._compactFg = 0;
++        this._compactBg = 0;
++      } else {
++        if (this._compactChars.byteLength < this._compactChars.buffer.byteLength) {
++          this._compactChars = this._compactChars instanceof Uint16Array
++            ? new Uint16Array(this._compactChars.subarray(0, len))
++            : new Uint8Array(this._compactChars.subarray(0, len));
++        }
++        if (this._compactAttrIdx !== null && this._compactAttrIdx.byteLength < this._compactAttrIdx.buffer.byteLength) {
++          this._compactAttrIdx = new Uint8Array(this._compactAttrIdx.subarray(0, len));
++        }
++      }
++      this._cache = '';
++      this._cacheValid = false;
++      return;
++    }
++    const storedCols = Math.min(this.length, (this._data.length / Constants.CELL_INDICIES) | 0);
++    let lastUsed = storedCols - 1;
++    while (lastUsed >= 0) {
++      const idx = lastUsed * Constants.CELL_INDICIES;
++      if (
++        this._data[idx + Cell.CONTENT] !== DEFAULT_EMPTY_CONTENT ||
++        this._data[idx + Cell.FG] !== 0 ||
++        this._data[idx + Cell.BG] !== 0
++      ) {
++        break;
++      }
++      lastUsed--;
++    }
++    const usedCols = lastUsed + 1;
++    if (usedCols === 0) {
++      this._data = EMPTY_LINE_DATA;
++      this._combined = EMPTY_COMBINED;
++      this._extendedAttrs = EMPTY_EXTENDED;
++    } else {
++      let canPack = true;
++      let needsU16 = false;
++      let paletteCount = 0;
++      let lastPalIdx = -1;
++      let lastFg = 0;
++      let lastBg = 0;
++      for (let i = 0; i < usedCols; i++) {
++        const idx = i * Constants.CELL_INDICIES;
++        const content = this._data[idx + Cell.CONTENT];
++        const bg = this._data[idx + Cell.BG];
++        if (
++          (bg & BgFlags.HAS_EXTENDED) !== 0 ||
++          (content & ~0xFFFF) !== DEFAULT_EMPTY_CONTENT
++        ) {
++          canPack = false;
++          break;
++        }
++        if ((content & 0xFF00) !== 0) {
++          needsU16 = true;
++        }
++        const fg = this._data[idx + Cell.FG];
++        if (lastPalIdx < 0 || fg !== lastFg || bg !== lastBg) {
++          let found = -1;
++          for (let p = 0; p < paletteCount; p++) {
++            const pi = p * 2;
++            if ($compactPalette[pi] === fg && $compactPalette[pi + 1] === bg) {
++              found = p;
++              break;
++            }
++          }
++          if (found < 0) {
++            if (paletteCount === MAX_COMPACT_PALETTE) {
++              canPack = false;
++              break;
++            }
++            found = paletteCount++;
++            $compactPalette[found * 2] = fg;
++            $compactPalette[found * 2 + 1] = bg;
++          }
++          lastPalIdx = found;
++          lastFg = fg;
++          lastBg = bg;
++        }
++      }
++      const charsBytes = needsU16 ? usedCols * 2 : usedCols;
++      const attrBytes = paletteCount > 1 ? usedCols + paletteCount * 8 : 0;
++      if (canPack && (charsBytes + attrBytes) * 2 <= this._data.byteLength) {
++        const chars = needsU16 ? new Uint16Array(usedCols) : new Uint8Array(usedCols);
++        if (paletteCount === 1) {
++          for (let i = 0; i < usedCols; i++) {
++            chars[i] = this._data[i * Constants.CELL_INDICIES + Cell.CONTENT] & 0xFFFF;
++          }
++          this._compactChars = chars;
++          this._compactAttrIdx = null;
++          this._compactPalette = null;
++          this._compactFg = $compactPalette[0];
++          this._compactBg = $compactPalette[1];
++        } else {
++          const attrIdx = new Uint8Array(usedCols);
++          const palette = $compactPalette.slice(0, paletteCount * 2);
++          let curPal = 0;
++          let curFg = palette[0];
++          let curBg = palette[1];
++          for (let i = 0; i < usedCols; i++) {
++            const idx = i * Constants.CELL_INDICIES;
++            chars[i] = this._data[idx + Cell.CONTENT] & 0xFFFF;
++            const fg = this._data[idx + Cell.FG];
++            const bg = this._data[idx + Cell.BG];
++            if (fg !== curFg || bg !== curBg) {
++              for (let p = 0; p < paletteCount; p++) {
++                const pi = p * 2;
++                if (palette[pi] === fg && palette[pi + 1] === bg) {
++                  curPal = p;
++                  curFg = fg;
++                  curBg = bg;
++                  break;
++                }
++              }
++            }
++            attrIdx[i] = curPal;
++          }
++          this._compactChars = chars;
++          this._compactAttrIdx = attrIdx;
++          this._compactPalette = palette;
++          this._compactFg = 0;
++          this._compactBg = 0;
++        }
++        this._data = EMPTY_LINE_DATA;
++        this._combined = EMPTY_COMBINED;
++        this._extendedAttrs = EMPTY_EXTENDED;
++      } else if (usedCols * Constants.CELL_INDICIES < this._data.length && usedCols * 4 <= this.length * 3) {
++        this._data = this._data.slice(0, usedCols * Constants.CELL_INDICIES);
++      }
++    }
++    this._cache = '';
++    this._cacheValid = false;
++  }
++
++  private _getCompactFg(index: number): number {
++    return this._compactAttrIdx !== null ? this._compactPalette![this._compactAttrIdx[index] * 2] : this._compactFg;
++  }
++
++  private _getCompactBg(index: number): number {
++    return this._compactAttrIdx !== null ? this._compactPalette![this._compactAttrIdx[index] * 2 + 1] : this._compactBg;
++  }
++
++  /** Expand a compacted scrollback line back to `this.length` cells before mutating it. */
++  private _ensureUnpacked(): void {
++    const target = this.length * Constants.CELL_INDICIES;
++    if (this._compactChars !== null) {
++      const data = new Uint32Array(target);
++      const chars = this._compactChars;
++      const attrIdx = this._compactAttrIdx;
++      const palette = this._compactPalette;
++      const limit = Math.min(this.length, chars.length);
++      if (attrIdx !== null && palette !== null) {
++        for (let i = 0; i < limit; i++) {
++          const idx = i * Constants.CELL_INDICIES;
++          const pi = attrIdx[i] * 2;
++          data[idx + Cell.CONTENT] = DEFAULT_EMPTY_CONTENT | chars[i];
++          data[idx + Cell.FG] = palette[pi];
++          data[idx + Cell.BG] = palette[pi + 1];
++        }
++      } else {
++        const fg = this._compactFg;
++        const bg = this._compactBg;
++        for (let i = 0; i < limit; i++) {
++          const idx = i * Constants.CELL_INDICIES;
++          data[idx + Cell.CONTENT] = DEFAULT_EMPTY_CONTENT | chars[i];
++          data[idx + Cell.FG] = fg;
++          data[idx + Cell.BG] = bg;
++        }
++      }
++      for (let i = limit * Constants.CELL_INDICIES; i < target; i += Constants.CELL_INDICIES) {
++        data[i + Cell.CONTENT] = DEFAULT_EMPTY_CONTENT;
++      }
++      this._data = data;
++      this._compactChars = null;
++      this._compactAttrIdx = null;
++      this._compactPalette = null;
++      this._compactFg = 0;
++      this._compactBg = 0;
++      return;
++    }
++    if (this._data.length >= target) {
++      return;
++    }
++    const data = new Uint32Array(target);
++    data.set(this._data);
++    for (let i = this._data.length; i < target; i += Constants.CELL_INDICIES) {
++      data[i + Cell.CONTENT] = DEFAULT_EMPTY_CONTENT;
++    }
++    this._data = data;
++  }
++
+   /**
+    * Get cell data CharData.
+    * @deprecated
+    */
+   public get(index: number): CharData {
+-    const content = this._data[index * Constants.CELL_INDICIES + Cell.CONTENT];
++    if (this._compactChars !== null) {
++      if ((index >>> 0) >= this._compactChars.length) {
++        return [0, '', NULL_CELL_WIDTH, 0];
++      }
++      const cp = this._compactChars[index];
++      return [this._getCompactFg(index), cp ? stringFromCodePoint(cp) : '', NULL_CELL_WIDTH, cp];
++    }
++    const startIndex = index * Constants.CELL_INDICIES;
++    if (startIndex >= this._data.length) {
++      return [0, '', NULL_CELL_WIDTH, 0];
++    }
++    const content = this._data[startIndex + Cell.CONTENT];
+     const cp = content & Content.CODEPOINT_MASK;
+     return [
+-      this._data[index * Constants.CELL_INDICIES + Cell.FG],
++      this._data[startIndex + Cell.FG],
+       (content & Content.IS_COMBINED_MASK)
+-        ? this._combined[index]
++        ? this._combined![index]
+         : (cp) ? stringFromCodePoint(cp) : '',
+       content >> Content.WIDTH_SHIFT,
+       (content & Content.IS_COMBINED_MASK)
+-        ? this._combined[index].charCodeAt(this._combined[index].length - 1)
++        ? this._combined![index].charCodeAt(this._combined![index].length - 1)
+         : cp
+     ];
+   }
+@@ -125,9 +359,13 @@ export class BufferLine implements IBufferLine {
+    * @deprecated
+    */
+   public set(index: number, value: CharData): void {
++    this._ensureUnpacked();
+     this._cacheValid = false;
+     this._data[index * Constants.CELL_INDICIES + Cell.FG] = value[CHAR_DATA_ATTR_INDEX];
+     if (value[CHAR_DATA_CHAR_INDEX].length > 1) {
++      if (this._combined === EMPTY_COMBINED) {
++        this._combined = {};
++      }
+       this._combined[index] = value[1];
+       this._data[index * Constants.CELL_INDICIES + Cell.CONTENT] = index | Content.IS_COMBINED_MASK | (value[CHAR_DATA_WIDTH_INDEX] << Content.WIDTH_SHIFT);
+     } else {
+@@ -140,22 +378,38 @@ export class BufferLine implements IBufferLine {
+    * use these when only one value is needed, otherwise use `loadCell`
+    */
+   public getWidth(index: number): number {
+-    return this._data[index * Constants.CELL_INDICIES + Cell.CONTENT] >> Content.WIDTH_SHIFT;
++    if (this._compactChars !== null) {
++      return NULL_CELL_WIDTH;
++    }
++    const startIndex = index * Constants.CELL_INDICIES;
++    return startIndex < this._data.length ? this._data[startIndex + Cell.CONTENT] >> Content.WIDTH_SHIFT : NULL_CELL_WIDTH;
+   }
+ 
+   /** Test whether content has width. */
+   public hasWidth(index: number): number {
+-    return this._data[index * Constants.CELL_INDICIES + Cell.CONTENT] & Content.WIDTH_MASK;
++    if (this._compactChars !== null) {
++      return DEFAULT_EMPTY_CONTENT;
++    }
++    const startIndex = index * Constants.CELL_INDICIES;
++    return startIndex < this._data.length ? this._data[startIndex + Cell.CONTENT] & Content.WIDTH_MASK : DEFAULT_EMPTY_CONTENT;
+   }
+ 
+   /** Get FG cell component. */
+   public getFg(index: number): number {
+-    return this._data[index * Constants.CELL_INDICIES + Cell.FG];
++    if (this._compactChars !== null) {
++      return (index >>> 0) < this._compactChars.length ? this._getCompactFg(index) : 0;
++    }
++    const startIndex = index * Constants.CELL_INDICIES;
++    return startIndex < this._data.length ? this._data[startIndex + Cell.FG] : 0;
+   }
+ 
+   /** Get BG cell component. */
+   public getBg(index: number): number {
+-    return this._data[index * Constants.CELL_INDICIES + Cell.BG];
++    if (this._compactChars !== null) {
++      return (index >>> 0) < this._compactChars.length ? this._getCompactBg(index) : 0;
++    }
++    const startIndex = index * Constants.CELL_INDICIES;
++    return startIndex < this._data.length ? this._data[startIndex + Cell.BG] : 0;
+   }
+ 
+   /**
+@@ -164,7 +418,11 @@ export class BufferLine implements IBufferLine {
+    * from real empty cells.
+    */
+   public hasContent(index: number): number {
+-    return this._data[index * Constants.CELL_INDICIES + Cell.CONTENT] & Content.HAS_CONTENT_MASK;
++    if (this._compactChars !== null) {
++      return (index >>> 0) < this._compactChars.length ? this._compactChars[index] : 0;
++    }
++    const startIndex = index * Constants.CELL_INDICIES;
++    return startIndex < this._data.length ? this._data[startIndex + Cell.CONTENT] & Content.HAS_CONTENT_MASK : 0;
+   }
+ 
+   /**
+@@ -173,23 +431,45 @@ export class BufferLine implements IBufferLine {
+    * a single UTF32 codepoint or the last codepoint of a combined string.
+    */
+   public getCodePoint(index: number): number {
+-    const content = this._data[index * Constants.CELL_INDICIES + Cell.CONTENT];
++    if (this._compactChars !== null) {
++      return (index >>> 0) < this._compactChars.length ? this._compactChars[index] : 0;
++    }
++    const startIndex = index * Constants.CELL_INDICIES;
++    if (startIndex >= this._data.length) {
++      return 0;
++    }
++    const content = this._data[startIndex + Cell.CONTENT];
+     if (content & Content.IS_COMBINED_MASK) {
+-      return this._combined[index].charCodeAt(this._combined[index].length - 1);
++      return this._combined![index].charCodeAt(this._combined![index].length - 1);
+     }
+     return content & Content.CODEPOINT_MASK;
+   }
+ 
+   /** Test whether the cell contains a combined string. */
+   public isCombined(index: number): number {
+-    return this._data[index * Constants.CELL_INDICIES + Cell.CONTENT] & Content.IS_COMBINED_MASK;
++    if (this._compactChars !== null) {
++      return 0;
++    }
++    const startIndex = index * Constants.CELL_INDICIES;
++    return startIndex < this._data.length ? this._data[startIndex + Cell.CONTENT] & Content.IS_COMBINED_MASK : 0;
+   }
+ 
+   /** Returns the string content of the cell. */
+   public getString(index: number): string {
+-    const content = this._data[index * Constants.CELL_INDICIES + Cell.CONTENT];
++    if (this._compactChars !== null) {
++      if ((index >>> 0) >= this._compactChars.length) {
++        return '';
++      }
++      const cp = this._compactChars[index];
++      return cp ? stringFromCodePoint(cp) : '';
++    }
++    const startIndex = index * Constants.CELL_INDICIES;
++    if (startIndex >= this._data.length) {
++      return '';
++    }
++    const content = this._data[startIndex + Cell.CONTENT];
+     if (content & Content.IS_COMBINED_MASK) {
+-      return this._combined[index];
++      return this._combined![index];
+     }
+     if (content & Content.CODEPOINT_MASK) {
+       return stringFromCodePoint(content & Content.CODEPOINT_MASK);
+@@ -200,7 +480,11 @@ export class BufferLine implements IBufferLine {
+ 
+   /** Get state of protected flag. */
+   public isProtected(index: number): number {
+-    return this._data[index * Constants.CELL_INDICIES + Cell.BG] & BgFlags.PROTECTED;
++    if (this._compactChars !== null) {
++      return (index >>> 0) < this._compactChars.length ? this._getCompactBg(index) & BgFlags.PROTECTED : 0;
++    }
++    const startIndex = index * Constants.CELL_INDICIES;
++    return startIndex < this._data.length ? this._data[startIndex + Cell.BG] & BgFlags.PROTECTED : 0;
+   }
+ 
+   /**
+@@ -208,12 +492,46 @@ export class BufferLine implements IBufferLine {
+    * to GC as it significantly reduced the amount of new objects/references needed.
+    */
+   public loadCell(index: number, cell: ICellData): ICellData {
++    if (this._compactChars !== null) {
++      if ((index >>> 0) < this._compactChars.length) {
++        cell.content = DEFAULT_EMPTY_CONTENT | this._compactChars[index];
++        if (this._compactAttrIdx !== null) {
++          const pi = this._compactAttrIdx[index] * 2;
++          cell.fg = this._compactPalette![pi];
++          cell.bg = this._compactPalette![pi + 1];
++        } else {
++          cell.fg = this._compactFg;
++          cell.bg = this._compactBg;
++        }
++      } else {
++        cell.content = DEFAULT_EMPTY_CONTENT;
++        cell.fg = 0;
++        cell.bg = 0;
++      }
++      cell.combinedData = '';
++      $extended._ext = 0;
++      $extended._urlId = 0;
++      $extended.payload = undefined;
++      cell.extended = $extended;
++      return cell;
++    }
+     $startIndex = index * Constants.CELL_INDICIES;
++    if ($startIndex >= this._data.length) {
++      cell.content = DEFAULT_EMPTY_CONTENT;
++      cell.fg = 0;
++      cell.bg = 0;
++      cell.combinedData = '';
++      $extended._ext = 0;
++      $extended._urlId = 0;
++      $extended.payload = undefined;
++      cell.extended = $extended;
++      return cell;
++    }
+     cell.content = this._data[$startIndex + Cell.CONTENT];
+     cell.fg = this._data[$startIndex + Cell.FG];
+     cell.bg = this._data[$startIndex + Cell.BG];
+     if (cell.content & Content.IS_COMBINED_MASK) {
+-      cell.combinedData = this._combined[index];
++      cell.combinedData = this._combined![index];
+     } else {
+       cell.combinedData = '';
+     }
+@@ -238,8 +556,8 @@ export class BufferLine implements IBufferLine {
+ 
+   public getExtended(index: number): IExtendedAttrs {
+     $startIndex = index * Constants.CELL_INDICIES;
+-    if (this._data[$startIndex + Cell.BG] & BgFlags.HAS_EXTENDED) {
+-      return this._extendedAttrs[index]!;
++    if ($startIndex < this._data.length && (this._data[$startIndex + Cell.BG] & BgFlags.HAS_EXTENDED)) {
++      return this._extendedAttrs![index]!;
+     }
+     // Do not mutate cell.extended in place: it may still reference this line's map entry from a
+     // prior loadCell into a reused CellData (e.g. $workCell during insert/delete).
+@@ -255,11 +573,18 @@ export class BufferLine implements IBufferLine {
+    * Set data at `index` to `cell`.
+    */
+   public setCell(index: number, cell: ICellData): void {
++    this._ensureUnpacked();
+     this._cacheValid = false;
+     if (cell.content & Content.IS_COMBINED_MASK) {
++      if (this._combined === EMPTY_COMBINED) {
++        this._combined = {};
++      }
+       this._combined[index] = cell.combinedData;
+     }
+     if (cell.bg & BgFlags.HAS_EXTENDED) {
++      if (this._extendedAttrs === EMPTY_EXTENDED) {
++        this._extendedAttrs = {};
++      }
+       this._extendedAttrs[index] = cell.extended;
+     }
+     this._data[index * Constants.CELL_INDICIES + Cell.CONTENT] = cell.content;
+@@ -273,8 +598,12 @@ export class BufferLine implements IBufferLine {
+    * it gets an optimized access method.
+    */
+   public setCellFromCodepoint(index: number, codePoint: number, width: number, attrs: IAttributeData): void {
++    this._ensureUnpacked();
+     this._cacheValid = false;
+     if (attrs.bg & BgFlags.HAS_EXTENDED) {
++      if (this._extendedAttrs === EMPTY_EXTENDED) {
++        this._extendedAttrs = {};
++      }
+       this._extendedAttrs[index] = attrs.extended;
+     }
+     const $idx = index * Constants.CELL_INDICIES;
+@@ -290,16 +619,23 @@ export class BufferLine implements IBufferLine {
+    * by the previous `setDataFromCodePoint` call, we can omit it here.
+    */
+   public addCodepointToCell(index: number, codePoint: number, width: number): void {
++    this._ensureUnpacked();
+     this._cacheValid = false;
+     let content = this._data[index * Constants.CELL_INDICIES + Cell.CONTENT];
+     if (content & Content.IS_COMBINED_MASK) {
+       // we already have a combined string, simply add
++      if (this._combined === EMPTY_COMBINED) {
++        this._combined = {};
++      }
+       this._combined[index] += stringFromCodePoint(codePoint);
+     } else {
+       if (content & Content.CODEPOINT_MASK) {
+         // normal case for combining chars:
+         //  - move current leading char + new one into combined string
+         //  - set combined flag
++        if (this._combined === EMPTY_COMBINED) {
++          this._combined = {};
++        }
+         this._combined[index] = stringFromCodePoint(content & Content.CODEPOINT_MASK) + stringFromCodePoint(codePoint);
+         content &= ~Content.CODEPOINT_MASK; // set codepoint in buffer to 0
+         content |= Content.IS_COMBINED_MASK;
+@@ -414,10 +750,28 @@ export class BufferLine implements IBufferLine {
+   public resize(cols: number, fillCellData: ICellData): boolean {
+     this._cacheValid = false;
+     if (cols === this.length) {
++      if (this._compactChars !== null) {
++        return (
++          this._compactChars.byteLength * Constants.CLEANUP_THRESHOLD < this._compactChars.buffer.byteLength ||
++          (this._compactAttrIdx !== null &&
++            this._compactAttrIdx.byteLength * Constants.CLEANUP_THRESHOLD < this._compactAttrIdx.buffer.byteLength)
++        );
++      }
+       return this._data.length * 4 * Constants.CLEANUP_THRESHOLD < this._data.buffer.byteLength;
+     }
+     const uint32Cells = cols * Constants.CELL_INDICIES;
+     if (cols > this.length) {
++      if (
++        (this._compactChars !== null || this._data.length < this.length * Constants.CELL_INDICIES) &&
++        fillCellData.content === DEFAULT_EMPTY_CONTENT &&
++        fillCellData.fg === 0 &&
++        fillCellData.bg === 0
++      ) {
++        // Widening a compacted scrollback line with default empty cells needs no allocation.
++        this.length = cols;
++        return false;
++      }
++      this._ensureUnpacked();
+       if (this._data.buffer.byteLength >= uint32Cells * 4) {
+         // optimization: avoid alloc and data copy if buffer has enough room
+         this._data = new Uint32Array(this._data.buffer, 0, uint32Cells);
+@@ -430,23 +784,42 @@ export class BufferLine implements IBufferLine {
+       for (let i = this.length; i < cols; ++i) {
+         this.setCell(i, fillCellData);
+       }
++    } else if (this._compactChars !== null) {
++      if (cols < this._compactChars.length) {
++        this._compactChars = this._compactChars.subarray(0, cols);
++        if (this._compactAttrIdx !== null) {
++          this._compactAttrIdx = this._compactAttrIdx.subarray(0, cols);
++        }
++      }
++      this.length = cols;
++      return (
++        this._compactChars.byteLength * Constants.CLEANUP_THRESHOLD < this._compactChars.buffer.byteLength ||
++        (this._compactAttrIdx !== null &&
++          this._compactAttrIdx.byteLength * Constants.CLEANUP_THRESHOLD < this._compactAttrIdx.buffer.byteLength)
++      );
+     } else {
+       // optimization: just shrink the view on existing buffer
+-      this._data = this._data.subarray(0, uint32Cells);
++      if (uint32Cells < this._data.length) {
++        this._data = this._data.subarray(0, uint32Cells);
++      }
+       // Remove any cut off combined data
+-      const keys = Object.keys(this._combined);
+-      for (let i = 0; i < keys.length; i++) {
+-        const key = parseInt(keys[i], 10);
+-        if (key >= cols) {
+-          delete this._combined[key];
++      if (this._combined !== EMPTY_COMBINED) {
++        const keys = Object.keys(this._combined);
++        for (let i = 0; i < keys.length; i++) {
++          const key = parseInt(keys[i], 10);
++          if (key >= cols) {
++            delete this._combined[key];
++          }
+         }
+       }
+       // remove any cut off extended attributes
+-      const extKeys = Object.keys(this._extendedAttrs);
+-      for (let i = 0; i < extKeys.length; i++) {
+-        const key = parseInt(extKeys[i], 10);
+-        if (key >= cols) {
+-          delete this._extendedAttrs[key];
++      if (this._extendedAttrs !== EMPTY_EXTENDED) {
++        const extKeys = Object.keys(this._extendedAttrs);
++        for (let i = 0; i < extKeys.length; i++) {
++          const key = parseInt(extKeys[i], 10);
++          if (key >= cols) {
++            delete this._extendedAttrs[key];
++          }
+         }
+       }
+       // handle fullwidth at line end: reset last cell if it is first cell of a wide char
+@@ -465,6 +838,23 @@ export class BufferLine implements IBufferLine {
+    * Returns 0 or 1 indicating whether a cleanup happened.
+    */
+   public cleanupMemory(): number {
++    if (this._compactChars !== null) {
++      let cleaned = 0;
++      if (this._compactChars.byteLength * Constants.CLEANUP_THRESHOLD < this._compactChars.buffer.byteLength) {
++        this._compactChars = this._compactChars instanceof Uint16Array
++          ? new Uint16Array(this._compactChars)
++          : new Uint8Array(this._compactChars);
++        cleaned = 1;
++      }
++      if (
++        this._compactAttrIdx !== null &&
++        this._compactAttrIdx.byteLength * Constants.CLEANUP_THRESHOLD < this._compactAttrIdx.buffer.byteLength
++      ) {
++        this._compactAttrIdx = new Uint8Array(this._compactAttrIdx);
++        cleaned = 1;
++      }
++      return cleaned;
++    }
+     if (this._data.length * 4 * Constants.CLEANUP_THRESHOLD < this._data.buffer.byteLength) {
+       const data = new Uint32Array(this._data.length);
+       data.set(this._data);
+@@ -486,8 +876,23 @@ export class BufferLine implements IBufferLine {
+       }
+       return;
+     }
+-    this._combined = {};
+-    this._extendedAttrs = {};
++    this._combined = EMPTY_COMBINED;
++    this._extendedAttrs = EMPTY_EXTENDED;
++    if (
++      (this._compactChars !== null || this._data.length < this.length * Constants.CELL_INDICIES) &&
++      fillCellData.content === DEFAULT_EMPTY_CONTENT &&
++      fillCellData.fg === 0 &&
++      fillCellData.bg === 0
++    ) {
++      this._compactChars = null;
++      this._compactAttrIdx = null;
++      this._compactPalette = null;
++      this._compactFg = 0;
++      this._compactBg = 0;
++      this._data = EMPTY_LINE_DATA;
++      return;
++    }
++    this._ensureUnpacked();
+     for (let i = 0; i < this.length; ++i) {
+       this.setCell(i, fillCellData);
+     }
+@@ -495,9 +900,31 @@ export class BufferLine implements IBufferLine {
+ 
+   /** alter to a full copy of line  */
+   public copyFrom(line: BufferLine, blank?: boolean): void {
+-    if (this.length !== line.length) {
+-      this._data = new Uint32Array(line._data);
+-    } else {
++    if (line._compactChars !== null) {
++      this._compactChars = line._compactChars instanceof Uint16Array
++        ? new Uint16Array(line._compactChars)
++        : new Uint8Array(line._compactChars);
++      this._compactAttrIdx = line._compactAttrIdx !== null ? new Uint8Array(line._compactAttrIdx) : null;
++      this._compactPalette = line._compactPalette !== null ? new Uint32Array(line._compactPalette) : null;
++      this._compactFg = line._compactFg;
++      this._compactBg = line._compactBg;
++      this._data = EMPTY_LINE_DATA;
++      this.length = line.length;
++      this._combined = EMPTY_COMBINED;
++      this._extendedAttrs = EMPTY_EXTENDED;
++      this._cache = '';
++      this._cacheValid = false;
++      this._isWrapped = line._isWrapped;
++      return;
++    }
++    this._compactChars = null;
++    this._compactAttrIdx = null;
++    this._compactPalette = null;
++    this._compactFg = 0;
++    this._compactBg = 0;
++    if (this._data.length !== line._data.length) {
++      this._data = line._data.length === 0 ? EMPTY_LINE_DATA : new Uint32Array(line._data);
++    } else if (this._data.length > 0) {
+       // use high speed copy if lengths are equal
+       this._data.set(line._data);
+     }
+@@ -505,8 +932,8 @@ export class BufferLine implements IBufferLine {
+     if (blank) {
+       // a blank line may never hold combined or extended attrs,
+       // thus we can skip handling them
+-      this._combined = {};
+-      this._extendedAttrs = {};
++      this._combined = EMPTY_COMBINED;
++      this._extendedAttrs = EMPTY_EXTENDED;
+     } else {
+       this._copySparseMapsFrom(line);
+     }
+@@ -518,7 +945,20 @@ export class BufferLine implements IBufferLine {
+   /** create a new clone */
+   public clone(blank?: boolean): IBufferLine {
+     const newLine = new BufferLine(0, undefined, false);
+-    newLine._data = new Uint32Array(this._data);
++    if (this._compactChars !== null) {
++      newLine._compactChars = this._compactChars instanceof Uint16Array
++        ? new Uint16Array(this._compactChars)
++        : new Uint8Array(this._compactChars);
++      newLine._compactAttrIdx = this._compactAttrIdx !== null ? new Uint8Array(this._compactAttrIdx) : null;
++      newLine._compactPalette = this._compactPalette !== null ? new Uint32Array(this._compactPalette) : null;
++      newLine._compactFg = this._compactFg;
++      newLine._compactBg = this._compactBg;
++      newLine._data = EMPTY_LINE_DATA;
++      newLine.length = this.length;
++      newLine._isWrapped = this._isWrapped;
++      return newLine;
++    }
++    newLine._data = this._data.length === 0 ? EMPTY_LINE_DATA : new Uint32Array(this._data);
+     newLine.length = this.length;
+     if (!blank) {
+       // a blank line may never hold combined or extended attrs,
+@@ -530,7 +970,15 @@ export class BufferLine implements IBufferLine {
+   }
+ 
+   public getTrimmedLength(): number {
+-    for (let i = this.length - 1; i >= 0; --i) {
++    if (this._compactChars !== null) {
++      for (let i = Math.min(this.length, this._compactChars.length) - 1; i >= 0; --i) {
++        if (this._compactChars[i]) {
++          return i + 1;
++        }
++      }
++      return 0;
++    }
++    for (let i = Math.min(this.length, (this._data.length / Constants.CELL_INDICIES) | 0) - 1; i >= 0; --i) {
+       if ((this._data[i * Constants.CELL_INDICIES + Cell.CONTENT] & Content.HAS_CONTENT_MASK)) {
+         return i + (this._data[i * Constants.CELL_INDICIES + Cell.CONTENT] >> Content.WIDTH_SHIFT);
+       }
+@@ -539,7 +987,29 @@ export class BufferLine implements IBufferLine {
+   }
+ 
+   public getNoBgTrimmedLength(): number {
+-    for (let i = this.length - 1; i >= 0; --i) {
++    if (this._compactChars !== null) {
++      const limit = Math.min(this.length, this._compactChars.length);
++      if (this._compactAttrIdx === null) {
++        if (this._compactBg & Attributes.CM_MASK) {
++          return limit;
++        }
++        for (let i = limit - 1; i >= 0; --i) {
++          if (this._compactChars[i]) {
++            return i + 1;
++          }
++        }
++        return 0;
++      }
++      const attrIdx = this._compactAttrIdx;
++      const palette = this._compactPalette!;
++      for (let i = limit - 1; i >= 0; --i) {
++        if (this._compactChars[i] || (palette[attrIdx[i] * 2 + 1] & Attributes.CM_MASK)) {
++          return i + 1;
++        }
++      }
++      return 0;
++    }
++    for (let i = Math.min(this.length, (this._data.length / Constants.CELL_INDICIES) | 0) - 1; i >= 0; --i) {
+       if ((this._data[i * Constants.CELL_INDICIES + Cell.CONTENT] & Content.HAS_CONTENT_MASK) || (this._data[i * Constants.CELL_INDICIES + Cell.BG] & Attributes.CM_MASK)) {
+         return i + (this._data[i * Constants.CELL_INDICIES + Cell.CONTENT] >> Content.WIDTH_SHIFT);
+       }
+@@ -548,21 +1018,89 @@ export class BufferLine implements IBufferLine {
+   }
+ 
+   public copyCellsFrom(src: BufferLine, srcCol: number, destCol: number, length: number, applyInReverse: boolean): void {
++    this._ensureUnpacked();
+     this._cacheValid = false;
++    if (src._compactChars !== null) {
++      const chars = src._compactChars;
++      const charsLen = chars.length;
++      const attrIdx = src._compactAttrIdx;
++      const palette = src._compactPalette;
++      const uniformFg = src._compactFg;
++      const uniformBg = src._compactBg;
++      if (applyInReverse) {
++        for (let cell = length - 1; cell >= 0; cell--) {
++          const sCol = srcCol + cell;
++          const dIdx = (destCol + cell) * Constants.CELL_INDICIES;
++          if ((sCol >>> 0) < charsLen) {
++            this._data[dIdx + Cell.CONTENT] = DEFAULT_EMPTY_CONTENT | chars[sCol];
++            if (attrIdx !== null && palette !== null) {
++              const pi = attrIdx[sCol] * 2;
++              this._data[dIdx + Cell.FG] = palette[pi];
++              this._data[dIdx + Cell.BG] = palette[pi + 1];
++            } else {
++              this._data[dIdx + Cell.FG] = uniformFg;
++              this._data[dIdx + Cell.BG] = uniformBg;
++            }
++          } else {
++            this._data[dIdx + Cell.CONTENT] = DEFAULT_EMPTY_CONTENT;
++            this._data[dIdx + Cell.FG] = 0;
++            this._data[dIdx + Cell.BG] = 0;
++          }
++        }
++      } else {
++        for (let cell = 0; cell < length; cell++) {
++          const sCol = srcCol + cell;
++          const dIdx = (destCol + cell) * Constants.CELL_INDICIES;
++          if ((sCol >>> 0) < charsLen) {
++            this._data[dIdx + Cell.CONTENT] = DEFAULT_EMPTY_CONTENT | chars[sCol];
++            if (attrIdx !== null && palette !== null) {
++              const pi = attrIdx[sCol] * 2;
++              this._data[dIdx + Cell.FG] = palette[pi];
++              this._data[dIdx + Cell.BG] = palette[pi + 1];
++            } else {
++              this._data[dIdx + Cell.FG] = uniformFg;
++              this._data[dIdx + Cell.BG] = uniformBg;
++            }
++          } else {
++            this._data[dIdx + Cell.CONTENT] = DEFAULT_EMPTY_CONTENT;
++            this._data[dIdx + Cell.FG] = 0;
++            this._data[dIdx + Cell.BG] = 0;
++          }
++        }
++      }
++      return;
++    }
+     const srcData = src._data;
++    const srcLen = srcData.length;
+     if (applyInReverse) {
+       for (let cell = length - 1; cell >= 0; cell--) {
+-        for (let i = 0; i < Constants.CELL_INDICIES; i++) {
+-          this._data[(destCol + cell) * Constants.CELL_INDICIES + i] = srcData[(srcCol + cell) * Constants.CELL_INDICIES + i];
++        const sIdx = (srcCol + cell) * Constants.CELL_INDICIES;
++        const dIdx = (destCol + cell) * Constants.CELL_INDICIES;
++        if (sIdx < srcLen) {
++          this._data[dIdx + Cell.CONTENT] = srcData[sIdx + Cell.CONTENT];
++          this._data[dIdx + Cell.FG] = srcData[sIdx + Cell.FG];
++          this._data[dIdx + Cell.BG] = srcData[sIdx + Cell.BG];
++          this._copyCellMapsFrom(src, srcCol + cell, destCol + cell);
++        } else {
++          this._data[dIdx + Cell.CONTENT] = DEFAULT_EMPTY_CONTENT;
++          this._data[dIdx + Cell.FG] = 0;
++          this._data[dIdx + Cell.BG] = 0;
+         }
+-        this._copyCellMapsFrom(src, srcCol + cell, destCol + cell);
+       }
+     } else {
+       for (let cell = 0; cell < length; cell++) {
+-        for (let i = 0; i < Constants.CELL_INDICIES; i++) {
+-          this._data[(destCol + cell) * Constants.CELL_INDICIES + i] = srcData[(srcCol + cell) * Constants.CELL_INDICIES + i];
++        const sIdx = (srcCol + cell) * Constants.CELL_INDICIES;
++        const dIdx = (destCol + cell) * Constants.CELL_INDICIES;
++        if (sIdx < srcLen) {
++          this._data[dIdx + Cell.CONTENT] = srcData[sIdx + Cell.CONTENT];
++          this._data[dIdx + Cell.FG] = srcData[sIdx + Cell.FG];
++          this._data[dIdx + Cell.BG] = srcData[sIdx + Cell.BG];
++          this._copyCellMapsFrom(src, srcCol + cell, destCol + cell);
++        } else {
++          this._data[dIdx + Cell.CONTENT] = DEFAULT_EMPTY_CONTENT;
++          this._data[dIdx + Cell.FG] = 0;
++          this._data[dIdx + Cell.BG] = 0;
+         }
+-        this._copyCellMapsFrom(src, srcCol + cell, destCol + cell);
+       }
+     }
+   }
+@@ -595,17 +1133,33 @@ export class BufferLine implements IBufferLine {
+       outColumns.length = 0;
+     }
+     const cellContents: string[] = [];
+-    while (startCol < endCol) {
+-      const content = this._data[startCol * Constants.CELL_INDICIES + Cell.CONTENT];
+-      const cp = content & Content.CODEPOINT_MASK;
+-      const chars = (content & Content.IS_COMBINED_MASK) ? this._combined[startCol] : (cp) ? stringFromCodePoint(cp) : WHITESPACE_CELL_CHAR;
+-      cellContents.push(chars);
+-      if (outColumns) {
+-        for (let i = 0; i < chars.length; ++i) {
++    if (this._compactChars !== null) {
++      const chars = this._compactChars;
++      const charsLen = chars.length;
++      while (startCol < endCol) {
++        const cp = (startCol >>> 0) < charsLen ? chars[startCol] : 0;
++        const text = cp ? String.fromCharCode(cp) : WHITESPACE_CELL_CHAR;
++        cellContents.push(text);
++        if (outColumns) {
+           outColumns.push(startCol);
+         }
++        startCol += 1;
++      }
++    } else {
++      const dataLen = this._data.length;
++      while (startCol < endCol) {
++        const idx = startCol * Constants.CELL_INDICIES;
++        const content = idx < dataLen ? this._data[idx + Cell.CONTENT] : DEFAULT_EMPTY_CONTENT;
++        const cp = content & Content.CODEPOINT_MASK;
++        const chars = (content & Content.IS_COMBINED_MASK) ? this._combined![startCol] : (cp) ? stringFromCodePoint(cp) : WHITESPACE_CELL_CHAR;
++        cellContents.push(chars);
++        if (outColumns) {
++          for (let i = 0; i < chars.length; ++i) {
++            outColumns.push(startCol);
++          }
++        }
++        startCol += (content >> Content.WIDTH_SHIFT) || 1; // always advance by at least 1
+       }
+-      startCol += (content >> Content.WIDTH_SHIFT) || 1; // always advance by at least 1
+     }
+     if (outColumns) {
+       outColumns.push(startCol);
+@@ -622,19 +1176,32 @@ export class BufferLine implements IBufferLine {
+   /** Copy sparse map entries for a single cell when `_data` flags require them. */
+   private _copyCellMapsFrom(src: BufferLine, srcCol: number, destCol: number): void {
+     const srcStart = srcCol * Constants.CELL_INDICIES;
++    if (srcStart >= src._data.length) {
++      return;
++    }
+     if (src._data[srcStart + Cell.CONTENT] & Content.IS_COMBINED_MASK) {
++      if (this._combined === EMPTY_COMBINED) {
++        this._combined = {};
++      }
+       this._combined[destCol] = src._combined[srcCol];
+     }
+     if (src._data[srcStart + Cell.BG] & BgFlags.HAS_EXTENDED) {
++      if (this._extendedAttrs === EMPTY_EXTENDED) {
++        this._extendedAttrs = {};
++      }
+       this._extendedAttrs[destCol] = src._extendedAttrs[srcCol];
+     }
+   }
+ 
+   /** Rebuild sparse maps from another line, keyed only by `_data` flags. */
+   private _copySparseMapsFrom(line: BufferLine): void {
+-    this._combined = {};
+-    this._extendedAttrs = {};
+-    for (let i = 0; i < line.length; i++) {
++    this._combined = EMPTY_COMBINED;
++    this._extendedAttrs = EMPTY_EXTENDED;
++    if (line._combined === EMPTY_COMBINED && line._extendedAttrs === EMPTY_EXTENDED) {
++      return;
++    }
++    const limit = Math.min(line.length, (line._data.length / Constants.CELL_INDICIES) | 0);
++    for (let i = 0; i < limit; i++) {
+       this._copyCellMapsFrom(line, i, i);
+     }
+   }
+diff --git a/src/common/services/BufferService.ts b/src/common/services/BufferService.ts
+index 3bd1f7e42df645b1a98af7feeb316784f06d754d..72b21a840d909c69635986953a154990f770f555 100644
+--- a/src/common/services/BufferService.ts
++++ b/src/common/services/BufferService.ts
+@@ -110,6 +110,11 @@ export class BufferService extends Disposable implements IBufferService {
+           buffer.ydisp = Math.max(buffer.ydisp - 1, 0);
+         }
+       }
++
++      // Orca: compact the line that just scrolled off the viewport into scrollback.
++      if (buffer.ybase > 0) {
++        (buffer.lines.get(buffer.ybase - 1) as BufferLine | undefined)?.compact();
++      }
+     } else {
+       // scrollTop is non-zero which means no line will be going to the
+       // scrollback, instead we can just shift them in-place.
+@@ -135,6 +140,10 @@ export class BufferService extends Disposable implements IBufferService {
+    * viewport originally.
+    */
+   public scrollLines(disp: number, suppressScrollEvent?: boolean): void {
++    // A NaN ydisp never compares equal to itself, so every later sync would scroll again forever
++    if (!Number.isFinite(disp)) {
++      return;
++    }
+     const buffer = this.buffer;
+     if (disp < 0) {
+       if (buffer.ydisp === 0) {

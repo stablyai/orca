@@ -50,7 +50,9 @@ const EXIT_WAIT_MS = 10_000
  *  desktop's, then one chat create that takes the conversation over. Resolves once settled. */
 export async function continueMobileTerminalInChat(
   scope: ContinuationScope,
-  source: MobileTerminalChatContinuation
+  source: MobileTerminalChatContinuation,
+  /** The computer's shared update line, so a refusal only an update fixes names it. */
+  hostUpdate?: string
 ): Promise<void> {
   const agentName = TUI_AGENT_DISPLAY_NAMES[source.agent]
   const report = (message: string): void => {
@@ -188,7 +190,10 @@ export async function continueMobileTerminalInChat(
     } else {
       // Agent History holds the conversation only when the terminal had saved one.
       report(
-        copy.failed(refusalWords(result.refusal, result.message || undefined), closed && !fresh)
+        copy.failed(
+          refusalWords(result.refusal, result.message || undefined, hostUpdate),
+          closed && !fresh
+        )
       )
     }
   } catch {
@@ -238,9 +243,10 @@ async function admittedChatAgent(
 
 function refusalWords(
   refusal: AgentSessionRefusalReference | undefined,
-  fallback = copy.tryAgain()
+  fallback = copy.tryAgain(),
+  hostUpdate?: string
 ): string {
-  return refusal ? mobileAgentSessionRefusalText(refusal, translate) : fallback
+  return refusal ? mobileAgentSessionRefusalText(refusal, translate, hostUpdate) : fallback
 }
 
 const copy = {

@@ -1,4 +1,15 @@
-import { chmod, mkdir, mkdtemp, readdir, rm, symlink, unlink, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  symlink,
+  unlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -9,6 +20,7 @@ import { sweepAcpTextTaskHomes } from '../acp/text-task/acp-text-task-launch'
 import { ANTIGRAVITY_ACP_HOME } from '../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { agyCredentialPresence } from './agy-credential-presence'
 import { ANTIGRAVITY_LAUNCH_SPEC } from './antigravity-acp-launch-spec'
+import { antigravityAgyOrcaAccountHome } from './antigravity-agy-orca-home'
 import { antigravityHostAccountHome } from './antigravity-host-acp'
 
 vi.mock('./agy-credential-presence', () => ({ agyCredentialPresence: vi.fn() }))
@@ -38,6 +50,7 @@ async function nameChat(
     )
   }
   const children: FakeAcpChild[] = []
+  const installationIds: (string | null)[] = []
   const tasks = new AcpTextTasks({
     spec: ANTIGRAVITY_LAUNCH_SPEC,
     dataDirectory,
@@ -54,7 +67,11 @@ async function nameChat(
       agent.on('initialize', (frame) =>
         agent.reply(frame, { protocolVersion: ACP_PROTOCOL_VERSION, agentCapabilities: {} })
       )
-      agent.on('session/new', (frame) => agent.reply(frame, { sessionId: SESSION }))
+      agent.on('session/new', async (frame) => {
+        const id = join(home, ANTIGRAVITY_ACP_HOME, 'installation_id')
+        installationIds.push(await readFile(id, 'utf8').catch(() => null))
+        agent.reply(frame, { sessionId: SESSION })
+      })
       agent.on('session/set_config_option', (frame) => agent.reply(frame, { configOptions: [] }))
       agent.on('session/prompt', async (frame) => {
         // What agy keeps for any session it runs: the conversation and its summaries index.
@@ -86,7 +103,7 @@ async function nameChat(
     prompt: 'Name this chat: the login button does nothing'
   })
   const homes = join(dataDirectory, 'acp-text-task-homes', 'antigravity')
-  return { title, children, homes, user, dataDirectory }
+  return { title, children, homes, user, dataDirectory, installationIds }
 }
 
 describe('Antigravity chat naming', () => {
@@ -101,6 +118,23 @@ describe('Antigravity chat naming', () => {
     expect(home.startsWith(join(user, '.gemini'))).toBe(false)
     expect(children[0]!.exited).toBe(true)
     await vi.waitFor(async () => expect(await readdir(homes)).toEqual([]))
+  })
+
+  it("gives each run the chat home's installation_id, never creating agy's folder for it", async () => {
+    const { title, installationIds, user } = await nameChat('present', {})
+
+    expect(title).toBe('Fix the login bug')
+    const homeId = await readFile(
+      join(user, '.gemini', 'antigravity-cli', 'installation_id'),
+      'utf8'
+    )
+    expect(installationIds).toEqual([homeId])
+
+    const withoutAgyFolder = await nameChat('present')
+    expect(withoutAgyFolder.installationIds).toEqual([null])
+    await expect(stat(join(withoutAgyFolder.user, '.gemini'))).rejects.toMatchObject({
+      code: 'ENOENT'
+    })
   })
 
   it('starts no agy where its keyring lookup could ask to unlock', async () => {
@@ -168,5 +202,44 @@ describe('Antigravity chat naming', () => {
 
     expect(title).toBeNull()
     expect(children).toHaveLength(0)
+  })
+
+  it('starts no agy for chat naming when ~/.gemini/config/config.json configures a gateway', async () => {
+    vi.mocked(agyCredentialPresence).mockResolvedValue('present')
+    const dataDirectory = await mkdtemp(join(tmpdir(), 'orca-agy-naming-gw-data-'))
+    const user = await mkdtemp(join(tmpdir(), 'orca-agy-naming-gw-user-'))
+    folders.push(dataDirectory, user)
+    await mkdir(join(user, '.gemini', 'config'), { recursive: true })
+    await writeFile(
+      join(user, '.gemini', 'config', 'config.json'),
+      JSON.stringify({ gateway: { url: 'http://127.0.0.1:4000' } })
+    )
+    const connect = vi.fn()
+    const tasks = new AcpTextTasks({
+      spec: ANTIGRAVITY_LAUNCH_SPEC,
+      dataDirectory,
+      textTaskLaunch: {
+        resolveEnvironment: async () => ({ HOME: user, USERPROFILE: user, PATH: '' }),
+        resolveCommand: () => join(user, 'bin', 'agy'),
+        resolveCommandSettings: () => ({ antigravityChatAuth: { method: 'oauth-personal' } }),
+        dataDirectory
+      },
+      connect
+    })
+    const title = await tasks.generate({
+      agent: 'antigravity',
+      accountHome: antigravityHostAccountHome(user),
+      prompt: 'Name this chat'
+    })
+    expect(title).toBeNull()
+    expect(connect).not.toHaveBeenCalled()
+
+    const orcaTitle = await tasks.generate({
+      agent: 'antigravity',
+      accountHome: antigravityAgyOrcaAccountHome(dataDirectory),
+      prompt: 'Name this chat'
+    })
+    expect(orcaTitle).toBeNull()
+    expect(connect).not.toHaveBeenCalled()
   })
 })

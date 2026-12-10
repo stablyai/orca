@@ -1,9 +1,12 @@
-import { fork, type ChildProcess } from 'node:child_process'
+import { fork, spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { isBunAotExecutable } from '../../../../shared/runtime/bun-compiled-executable'
+import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
 import {
   PLUGIN_WORKER_INVOKE_TIMEOUT_MS,
   PLUGIN_WORKER_READY_TIMEOUT_MS,
+  PLUGIN_WORKER_SHUTDOWN_GRACE_MS,
   readPluginWorkerEvent,
   WORKER_EVENTS,
   WORKER_METHODS
@@ -26,10 +29,9 @@ import {
 import { pluginWorkerEnv } from './plugin-worker-env'
 import { pipePluginWorkerOutput } from './plugin-worker-output-buffer'
 import { PluginWorkerHostCalls } from './plugin-worker-host-calls'
+import { createPluginWorkerEventWindow } from './plugin-worker-event-window'
 
-const PLUGIN_WORKER_SHUTDOWN_GRACE_MS = 2_000
 const PLUGIN_WORKER_EVENT_TIMEOUT_MS = 5 * 60_000
-const PLUGIN_WORKER_MAX_PENDING_EVENTS = 64
 
 /** Fork the unpacked entry because Node cannot execute inside app.asar. */
 export function resolvePluginHostEntryPath(appPath: string, isPackaged: boolean): string {
@@ -50,20 +52,23 @@ export async function startPluginWorker(
   const eventTimeoutMs = options.eventTimeoutMs ?? PLUGIN_WORKER_EVENT_TIMEOUT_MS
   const tag = `[plugin:${pluginId}]`
 
-  const child: ChildProcess = fork(entryPath, [], {
-    // Scrub shell-exported secrets; ELECTRON_RUN_AS_NODE runs the Electron binary as Node.
+  const stdio: ['ignore', 'pipe', 'pipe', 'ipc'] = ['ignore', 'pipe', 'pipe', 'ipc']
+  const sharedOptions = {
+    cwd: dirname(process.execPath),
     env: pluginWorkerEnv(),
-    // Parent inspector/loader flags must not execute inside third-party workers.
-    execArgv: [],
-    // Default JSON serialization rejects supported structured-clone payloads (BigInt, cycles, maps).
-    serialization: 'advanced',
-    stdio: ['ignore', 'pipe', 'pipe', 'ipc']
-  })
+    serialization: 'advanced' as const,
+    stdio
+  }
+  const child: ChildProcess = isBunAotExecutable()
+    ? spawn(process.execPath, buildOrcaInternalChildArgs('run-script', [entryPath]), {
+        ...sharedOptions,
+        ...(process.platform === 'win32' ? { windowsHide: true } : {})
+      })
+    : fork(entryPath, [], { ...sharedOptions, execArgv: ['--max-semi-space-size=4'] })
   pipePluginWorkerOutput(child.stdout, 'info', log)
   pipePluginWorkerOutput(child.stderr, 'error', log)
 
   const pendingCommands = new Map<number, PendingCall>()
-  const pendingEvents = new Map<number, ReturnType<typeof setTimeout>>()
   const exitCallbacks: ((code: number | null) => void)[] = []
   // One id space for host → worker requests: commands and event deliveries share `res`.
   let nextId = 0
@@ -78,16 +83,24 @@ export async function startPluginWorker(
     }
   }
 
+  const events = createPluginWorkerEventWindow({
+    timeoutMs: eventTimeoutMs,
+    nextId: () => nextId++,
+    send: (id, event, payload) =>
+      sendToChild(pluginRequest(id, WORKER_METHODS.deliverEvent, { event, payload })),
+    kill: (reason) => {
+      log('error', `${tag} ${reason}`)
+      child.kill('SIGKILL')
+    }
+  })
+
   function rejectAllPending(reason: string): void {
     for (const [callId, entry] of pendingCommands) {
       clearTimeout(entry.timer)
       pendingCommands.delete(callId)
       entry.reject(requestError('unavailable', reason))
     }
-    for (const timer of pendingEvents.values()) {
-      clearTimeout(timer)
-    }
-    pendingEvents.clear()
+    events.clear()
   }
 
   child.on('exit', (code) => {
@@ -144,9 +157,8 @@ export async function startPluginWorker(
       switch (message.kind) {
         case 'res': {
           lastActivityAt = Date.now()
-          clearTimeout(pendingEvents.get(message.id))
           const entry = pendingCommands.get(message.id)
-          if (pendingEvents.delete(message.id) || !entry) {
+          if (events.settle(message.id) || !entry) {
             return
           }
           clearTimeout(entry.timer)
@@ -189,8 +201,13 @@ export async function startPluginWorker(
       } else if (event?.event === WORKER_EVENTS.log) {
         log(event.payload.level, event.payload.message)
       } else if (event?.event === WORKER_EVENTS.fatal) {
-        fail(new Error(`${tag} worker crashed: ${event.payload.error}`))
-        rejectAllPending(`${tag} worker crashed: ${event.payload.error}`)
+        const reason = `${tag} worker crashed: ${event.payload.error}`
+        // fail() only reaches a startup caller; after readiness the plugin log is the only record.
+        if (settled) {
+          log('error', reason)
+        }
+        fail(new Error(reason))
+        rejectAllPending(reason)
         child.kill('SIGKILL')
       }
     })
@@ -255,34 +272,24 @@ export async function startPluginWorker(
       if (exited || disposed) {
         return
       }
-      if (pendingEvents.size >= PLUGIN_WORKER_MAX_PENDING_EVENTS) {
-        log('error', `${tag} exceeded the pending event limit`)
-        child.kill('SIGKILL')
-        return
-      }
       lastActivityAt = Date.now()
-      const eventId = nextId++
-      const timer = setTimeout(() => {
-        pendingEvents.delete(eventId)
-        log('error', `${tag} ${event} did not finish within ${eventTimeoutMs}ms`)
-        child.kill('SIGKILL')
-      }, eventTimeoutMs)
-      pendingEvents.set(eventId, timer)
-      sendToChild(pluginRequest(eventId, WORKER_METHODS.deliverEvent, { event, payload }))
+      events.deliver(event, payload)
     },
     lastActivityAt: () => lastActivityAt,
-    inFlightCount: () => pendingCommands.size + pendingEvents.size,
+    inFlightCount: () => pendingCommands.size + events.inFlightCount(),
     async dispose() {
       if (disposed) {
         return
       }
       disposed = true
+      events.clear()
       if (exited) {
         return
       }
       sendToChild(pluginEvent(WORKER_EVENTS.shutdown))
       await new Promise<void>((resolve) => {
         const killTimer = setTimeout(() => {
+          log('warn', `${tag} did not exit within ${PLUGIN_WORKER_SHUTDOWN_GRACE_MS}ms of shutdown`)
           child.kill('SIGKILL')
         }, PLUGIN_WORKER_SHUTDOWN_GRACE_MS)
         child.once('exit', () => {

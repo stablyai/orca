@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { getJiraSiteIdentity, parseJiraIssueUrl } from '../../shared/jira/jira-issue-url'
 import type { Bot } from '../../shared/bot-types'
 import type { BotChatTreeChat, BotChatWorkspaceLink } from '../../shared/bots/bot-chat-tree'
+import type { BotChatHostTree } from '../../shared/bots/bot-chat-tree-model'
 import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { isWorktreeRetiredByRemoval } from '../../shared/worktree/removal/removal-visibility'
@@ -14,31 +15,32 @@ const configSchema = lazyZodSchema(() =>
   z.object({ repoId: z.string().min(1), jiraSiteUrl: z.url() })
 )
 
-export async function readBotJiraWorkspaceLinks(
+export async function withBotJiraWorkspaceLinks(
   runtime: OrcaRuntimeService,
   bot: Bot,
-  chats: readonly BotChatTreeChat[]
-): Promise<BotChatWorkspaceLink[]> {
+  tree: BotChatHostTree
+): Promise<BotChatHostTree> {
   const raw = await localBotHomeFilesystem.readText(
     join(botHomeFolder(bot), 'jira-workspaces.json')
   )
   if (!raw) {
-    return []
+    return tree
   }
   try {
     const config = configSchema.parse(JSON.parse(raw))
     const site = getJiraSiteIdentity(config.jiraSiteUrl)
     if (!site) {
-      return []
+      return tree
     }
     const { worktrees } = await runtime.listManagedWorktrees(
       `id:${config.repoId}`,
       Number.MAX_SAFE_INTEGER
     )
-    return linkJiraWorkspaces(chats, worktrees, site)
+    const links = linkJiraWorkspaces(tree.chats, worktrees, site)
+    return links.length ? { ...tree, workspaceLinks: links } : tree
   } catch (error) {
     console.error('[bots] failed to read Jira workspace links:', error)
-    return []
+    return tree
   }
 }
 
@@ -61,6 +63,7 @@ export function linkJiraWorkspaces(
       worktree.hostId !== LOCAL_EXECUTION_HOST_ID ||
       worktree.isArchived ||
       worktree.isMainWorktree ||
+      (worktree.botOwner && !worktree.botOwner.released) ||
       worktree.parentWorktreeId ||
       worktree.workspaceLineage ||
       worktree.crossStoreLineage ||

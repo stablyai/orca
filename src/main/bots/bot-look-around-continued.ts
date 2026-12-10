@@ -28,23 +28,25 @@ export function settleContinuedRun(
 
 type ContinuedLookStore = Pick<BotLookAroundStore, 'botOfLook' | 'update'>
 
-/** Settles the look a successful turn continued; any other turn changes nothing. */
+/** Settles the look a successful turn continued; any other turn changes nothing. Returns the
+ *  bot whose look it settled. */
 export function settleContinuedLook(
   store: ContinuedLookStore,
   event: AgentSessionTurnCompletionEvent,
   now: number
-): void {
+): string | null {
   if (event.type !== 'completion' || event.completion.outcome !== 'success') {
-    return
+    return null
   }
   const { sessionId } = event.completion
   const botId = store.botOfLook(sessionId)
-  if (botId !== null) {
-    store.update(botId, (state) => ({
-      state: settleContinuedRun(state, sessionId, now),
-      result: undefined
-    }))
+  if (botId === null) {
+    return null
   }
+  return store.update(botId, (state) => {
+    const settled = settleContinuedRun(state, sessionId, now)
+    return { state: settled, result: settled === state ? null : botId }
+  })
 }
 
 type TurnCompletionHost = {
@@ -54,14 +56,21 @@ type TurnCompletionHost = {
   }): () => void
 }
 
-/** Watches every turn on the host for the life of the runtime. */
+/** Watches every turn on the host for the life of the runtime; `settled` hears each bot whose
+ *  look it settled. */
 export function watchContinuedLooks(
   host: TurnCompletionHost,
   store: ContinuedLookStore,
-  now: () => number
+  now: () => number,
+  settled: (botId: string) => void
 ): () => void {
   return host.subscribeTurnCompletions({
     id: 'bot-look-around-continued',
-    emit: (event) => settleContinuedLook(store, event, now())
+    emit: (event) => {
+      const botId = settleContinuedLook(store, event, now())
+      if (botId !== null) {
+        settled(botId)
+      }
+    }
   })
 }

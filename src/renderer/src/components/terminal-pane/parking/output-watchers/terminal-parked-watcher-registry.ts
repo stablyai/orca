@@ -147,6 +147,8 @@ export function retainParkedWatcherPty(tabId: string, ptyId: string): () => void
   if (!tabIds) {
     watcherTabIdsByPtyId.set(ptyId, (tabIds = new Set()))
   }
+  // Keep insertion order MRU so bulk PTY disposal tears down standby tabs before the active byte watcher.
+  tabIds.delete(tabId)
   tabIds.add(tabId)
   return () => {
     tabIds.delete(tabId)
@@ -214,14 +216,19 @@ export function retireParkedTerminalTab(tabId: string): void {
   captureRevisions.delete(tabId)
 }
 
+/** Dispose one tab's parked watcher for a PTY without disturbing surviving tabs sharing that PTY. */
+export function disposeParkedTerminalWatcherForTabPty(tabId: string, ptyId: string): void {
+  const entry = parkedWatchersByTabId.get(tabId)
+  const dispose = entry?.disposersByPtyId.get(ptyId)
+  entry?.disposersByPtyId.delete(ptyId)
+  dispose?.()
+}
+
 /** Dispose sidecars only after shutdown commits; retain tab entries against stale-ID restarts until wake remints IDs. */
 export function disposeParkedTerminalWatchersForPtyIds(ptyIds: readonly string[]): void {
   for (const ptyId of ptyIds) {
     for (const tabId of Array.from(watcherTabIdsByPtyId.get(ptyId) ?? [])) {
-      const entry = parkedWatchersByTabId.get(tabId)
-      const dispose = entry?.disposersByPtyId.get(ptyId)
-      entry?.disposersByPtyId.delete(ptyId)
-      dispose?.()
+      disposeParkedTerminalWatcherForTabPty(tabId, ptyId)
     }
   }
 }

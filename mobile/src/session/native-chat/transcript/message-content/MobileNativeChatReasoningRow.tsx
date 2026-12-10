@@ -69,13 +69,14 @@ export function MobileNativeChatReasoningRow({
       <Pressable
         style={({ pressed }) => [styles.reasoningToggle, pressed && styles.reasoningPressed]}
         onPress={toggle}
-        hitSlop={6}
         accessibilityRole="button"
         accessibilityState={{ expanded }}
         // Desktop's screen-reader prefix: the headline alone does not say what was thought.
         accessibilityLabel={headline === label ? label : `${label}: ${headline}`}
       >
-        <Brain size={15} color={colors.textMuted} strokeWidth={2} />
+        <View style={styles.glyphSlot}>
+          <Brain size={14} color={colors.textMuted} strokeWidth={2} />
+        </View>
         <Text style={styles.reasoningHeadline} numberOfLines={1}>
           {headline}
         </Text>

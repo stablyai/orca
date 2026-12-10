@@ -1,4 +1,6 @@
 import { normalizeFeatureTipIds } from '../../../../shared/feature-education/feature-tips'
+import { DEFAULT_STATUS_BAR_ITEMS } from '../../../../shared/status-bar/status-bar-defaults'
+import type { StatusBarItem } from '../../../../shared/ui-chrome/ui-chrome-types'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { retireAtRestCommandSettings } from '../../../native-chat/agent-session-wire/options/at-rest-command-context'
 import { createAgentModelCatalogSettingsExpiry } from '../../../native-chat/agent-model-catalog/agent-model-catalog-account-expiry'
@@ -39,7 +41,6 @@ type ProfilePreferencesRuntime = Pick<
   | 'githubCachePersistenceDisabled'
   | 'githubCachePersistTimer'
   | 'githubCacheRetryDelayMs'
-  | 'githubCacheRows'
   | 'githubCacheWriteListeners'
   | 'profileMaintenancePending'
   | 'quitFlushStarted'
@@ -153,6 +154,15 @@ export class ProfilePreferences {
     )
   }
 
+  isStatusBarItemEnabled(item: StatusBarItem): boolean {
+    const items = this[profilePreferencesContext].runtime.state.ui?.statusBarItems
+    return (items ?? DEFAULT_STATUS_BAR_ITEMS).includes(item)
+  }
+
+  getReleaseChannelOverride(): PersistedState['ui']['releaseChannelOverride'] {
+    return this[profilePreferencesContext].runtime.state.ui?.releaseChannelOverride
+  }
+
   getUI(): PersistedState['ui'] {
     return getPersistedUI(
       this[profilePreferencesContext].runtime.state,
@@ -214,7 +224,7 @@ export class ProfilePreferences {
     // Cache polls write a sidecar at flush; scheduling a full profile save here amplifies every poll.
     this[profilePreferencesContext].runtime.state.githubCache = cache
     this[profilePreferencesContext].runtime.githubCacheDirty = true
-    persistGithubCache(this[profilePreferencesContext].runtime, 'routine')
+    persistGithubCache(this[profilePreferencesContext].runtime)
     for (const listener of this[profilePreferencesContext].runtime.githubCacheWriteListeners) {
       listener()
     }

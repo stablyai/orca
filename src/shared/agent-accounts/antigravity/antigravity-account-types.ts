@@ -9,6 +9,8 @@ export const ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS = ANTIGRAVITY_KEYCHAIN_PROMPT
 export type AntigravityAccountSummary = {
   id: string
   email: string | null
+  /** The name the user gave this account; the email stays its sign-in identity. */
+  displayName?: string
   subject: string | null
   authMethod: string
   createdAt: number
@@ -27,6 +29,15 @@ export type AntigravityAccountState = {
      *  read may ask for keychain access, so only `accounts.antigravityReadCurrent` makes it. The
      *  other fields are empty and no saved account is active. Absent from older hosts. */
     unread?: true
+    /** When agy's stored access token expired. agy renews it on its next run with its refresh
+     *  token, so on its own this doesn't mean signed out. Absent while it still works, when agy
+     *  saved no expiry, and from older hosts. */
+    expiredAt?: number
+    /** How long until the stored access token expires, by the host's clock when it answered;
+     *  absent once expired, and like `expiredAt`. */
+    expiresIn?: number
+    /** With either time: the login has no refresh token, so agy can't renew it. */
+    cannotRefresh?: true
   } | null
   selectedAccountId: string | null
   /** New agy launches put the selected account back when another saved one took agy's login.
@@ -49,6 +60,11 @@ export type AntigravityAccountState = {
   /** Host only: new Gemini API key chats run on agy (in a home Orca owns) with the
    *  method and credential saved here. Absent from older hosts, which run them on the server. */
   chatKeyOnAgy?: boolean
+  /** Host only: agy launches with AGY_ADC_AUTH, so it signs in with gcloud and leaves its Google
+   *  login unrefreshed. Absent when unset and from older hosts. */
+  agyAdcAuth?: true
+  /** WSL only: concrete distro that served the request (resolves "default distro" targets). */
+  resolvedWslDistro?: string
 }
 
 export const ANTIGRAVITY_CHAT_SIGN_IN_PHASES = [
@@ -72,6 +88,8 @@ export type AntigravityChatSignInState = {
   /** The initiating action; absent on older hosts and other clients' flows. */
   intent?: AntigravityChatSignInIntent
   url?: string
+  /** agy launched the browser on this host; only a local desktop client skips opening `url`. */
+  hostOpenedBrowser?: true
   error?: string
 }
 
@@ -85,6 +103,9 @@ export type AntigravityChatSignInStatus = {
   auth: AntigravityChatAuth
   /** The latest flow; an ended one stays readable until the next starts. */
   flow: AntigravityChatSignInState | null
+  /** Monotonic count of credential removals (e.g. API-key clear, external logout) that refresh
+   *  detection and catalogs without counting as a sign-in. Absent on older hosts. */
+  invalidation?: number
 }
 
 /** A live agy in one of the host's own terminals, on a saved account other than the selected one. */
@@ -101,6 +122,7 @@ export type AntigravityAccountSelectionChange = {
   terminals: AntigravityRunningTerminal[]
   /** The email of each account named here that has one. */
   accountEmails: Record<string, string>
+  keepRunning?: true
 }
 
 /** `runningTerminals`: for the window that switched, which restarts them itself. `runningSessions`:
@@ -113,6 +135,14 @@ export type AntigravityAccountSelectResult = AntigravityAccountState & {
 export type AntigravityAccountTarget = {
   runtime: 'host' | 'wsl'
   wslDistro?: string | null
+}
+
+/** Result of renaming a saved Antigravity account without probing native credentials or chat backends. */
+export type AntigravityAccountRenameResult = {
+  accountId: string
+  displayName: string | null
+  /** WSL only: concrete distro that served the request (resolves "default distro" targets). */
+  resolvedWslDistro?: string
 }
 
 /** Older hosts return only the accepted flow's id. */

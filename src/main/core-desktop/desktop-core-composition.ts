@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto'
+import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
+import { getOwnedAgentBrowserSocketDirectory } from '../browser/agent-browser/helper-process/agent-browser-process-environment'
 import type { DesktopCore } from './desktop-core'
 import type { Store } from '../persistence/loading-store/store'
 import type { AutomationUsageClient } from '../../shared/backend/backend-service-contract'
-import type { TerminalSideEffectBatch } from '../../shared/terminal/output/terminal-side-effect-facts'
-import type { RuntimeDesktopWindowStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeDesktopHostPorts } from '../backend/runtime-desktop-host-ports'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
 import type { BrowserClientPageAutomationRpc } from '../browser/client-pages/execution/browser-client-page-automation-runtime'
@@ -50,6 +51,7 @@ import { initOnboardingCohortClassifier } from '../telemetry/onboarding-cohort-c
 import { StatsCollector } from '../stats/collector'
 import { UsageWorktreeHistory } from '../usage/worktree-attribution/usage-worktree-history'
 import { feedAgentSessionStats } from '../stats/agent-session-stats-feed'
+import { feedPRRefreshStats } from '../stats/pr-refresh-stats-feed'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 
 export type DesktopCorePaths = {
@@ -72,10 +74,10 @@ export type DesktopCoreNative = {
     claudeUsage: AutomationUsageClient
     codexUsage: AutomationUsageClient
   }
-  getDesktopWindowStatus(): RuntimeDesktopWindowStatus
-  sendTerminalSideEffects(batch: TerminalSideEffectBatch): void
-  attachBrowserHost(runtime: OrcaRuntimeService): void
-  createAgentBrowserBridge(onTabsChanged: (worktreeId?: string) => void): AgentBrowserBridge
+  desktopHost: RuntimeDesktopHostPorts
+  createAgentBrowserBridge(
+    onTabsChanged: (worktreeId?: string) => void
+  ): Promise<AgentBrowserBridge>
   configureBrowserAutomation(executeRpc: BrowserClientPageAutomationRpc): void
   afterFirstWindowShown(task: () => void, fallbackMs: number): void
   /** Speech warmup, theme sync and theme source, at their place after core's deferred maintenance. */
@@ -128,6 +130,7 @@ function startCoreObservers(core: DesktopCore, store: Store, deps: DesktopCoreCo
   initOnboardingCohortClassifier(store)
   core.stats = new StatsCollector()
   feedAgentSessionStats(core.stats, agentHookServer)
+  feedPRRefreshStats(core.stats, () => store.getRepos())
   const usageWorktrees = new UsageWorktreeHistory(
     store,
     join(getCanonicalUserDataPath(), 'orca-usage-worktree-history.json')
@@ -138,17 +141,46 @@ function startCoreObservers(core: DesktopCore, store: Store, deps: DesktopCoreCo
   core.codexUsage = usage.codexUsage
 }
 
+async function sweepOrphanedAgentBrowserSessionsIfPresent(
+  userDataPath: string,
+  ensureBridge: () => Promise<AgentBrowserBridge | null>
+): Promise<void> {
+  if (process.env.ORCA_DISABLE_AGENT_BROWSER_SWEEP === '1') {
+    return
+  }
+  const socketDir = getOwnedAgentBrowserSocketDirectory({
+    inheritedEnv: process.env,
+    platform: process.platform,
+    userDataPath
+  })
+  if (!socketDir) {
+    return
+  }
+  try {
+    if ((await readdir(socketDir)).length === 0) {
+      return
+    }
+    await (await ensureBridge())?.sweepOrphanedSessions()
+  } catch {
+    // Missing socket directory or transient sweep failure: nothing to reclaim on startup.
+  }
+}
+
 function startBrowserAutomation(
   core: DesktopCore,
   runtime: OrcaRuntimeService,
-  native: DesktopCoreNative
+  native: DesktopCoreNative,
+  userDataPath: string
 ): void {
-  const agentBrowserBridge = native.createAgentBrowserBridge((worktreeId) =>
-    runtime.notifyMobileSessionTabsChanged(worktreeId)
+  runtime.setAgentBrowserBridgeLoader(() =>
+    native.createAgentBrowserBridge((worktreeId) =>
+      runtime.notifyMobileSessionTabsChanged(worktreeId)
+    )
   )
-  runtime.setAgentBrowserBridge(agentBrowserBridge)
-  // Reclaim browser daemons orphaned by prior crashes/SIGKILL.
-  void agentBrowserBridge.sweepOrphanedSessions()
+  // Reclaim browser daemons orphaned by prior crashes/SIGKILL without loading the bridge when empty.
+  void sweepOrphanedAgentBrowserSessionsIfPresent(userDataPath, () =>
+    runtime.ensureAgentBrowserBridge()
+  )
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
   native.configureBrowserAutomation(async (method, params, agent, signal) => {
     const response = await dispatcher.dispatch(
@@ -196,14 +228,12 @@ export async function composeDesktopCore(
     userDataPath: paths.userData,
     isPackaged: paths.isPackaged,
     servedOrcaProfileId: native.servedOrcaProfileId(),
-    getDesktopWindowStatus: native.getDesktopWindowStatus,
-    sendTerminalSideEffects: native.sendTerminalSideEffects,
-    attachBrowserHost: native.attachBrowserHost,
+    desktopHost: native.desktopHost,
     registerCleanup: deps.registerCleanup
   })
   if (!native.isServeMode()) {
-    // Its copy is swapped in only by the desktop quit.
-    runtime.allowOrchestrationDbCompaction()
+    // Converted only by the desktop quit.
+    runtime.allowOrchestrationDbConversion()
   }
   core.rendererCheckpoint = createRendererShutdownCheckpointService(
     store,
@@ -230,7 +260,7 @@ export async function composeDesktopCore(
   installFirstWorkRenameHookSubscription(firstWorkRenameDeps(store, runtime))
   installAgentTurnWorktreeActivity()
   await initializeMainProcessPlugins(core, store)
-  startBrowserAutomation(core, runtime, native)
+  startBrowserAutomation(core, runtime, native, paths.userData)
   let releaseProviderMaintenance: () => void = () => {}
   const providerMaintenanceReady = new Promise<void>((resolve) => {
     releaseProviderMaintenance = resolve
@@ -252,7 +282,7 @@ export async function composeDesktopCore(
       ])
     startCodexStateDbBackfillRecoveryInBackground(getOrcaManagedCodexHomePath())
   })
-  // Grok's, Cursor's and Droid's own MCP files follow the host list; off with the MCP servers switch.
+  // Grok's, Cursor's and Droid's own MCP files follow the host list.
   void providerMaintenanceReady.then(async () => {
     const { startMcpAgentFileSync } = await import('../mcp-servers/agent-files/mcp-agent-file-sync')
     deps.registerCleanup(startMcpAgentFileSync())

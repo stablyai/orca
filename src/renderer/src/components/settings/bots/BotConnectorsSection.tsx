@@ -7,14 +7,16 @@ import {
   type BotConnectorEntry,
   useBotConnectorInventory
 } from '@/components/bots/bot-connector-entries'
-import { ACCOUNT_CONNECTORS } from '@/components/bots/bot-connectors'
+import { ACCOUNT_CONNECTORS, useBotConnectorAvailable } from '@/components/bots/bot-connectors'
 import {
   BotComposioAppRow,
   BotComposioProblemRow
 } from '@/components/bots/composio/BotComposioAppRow'
 import { useWebhooksConnector } from '@/components/bots/webhooks/use-webhooks-connector'
 import { Button } from '@/components/ui/button'
+import { BotDiscordCard } from '@/components/bots/discord/BotDiscordCard'
 import { BotGitHubCard } from '@/components/bots/github/BotGitHubCard'
+import { BotTelegramCard } from '@/components/bots/telegram/BotTelegramCard'
 import { BotGoogleCard } from '@/components/bots/google/BotGoogleCard'
 import { BotLinearCard } from '@/components/bots/linear/BotLinearCard'
 import { BotSlackCard } from '@/components/bots/slack/BotSlackCard'
@@ -60,6 +62,10 @@ function BotConnectorEntryCard({
       return <BotSlackCard bot={bot} teamId={entry.teamId} title={title} />
     case 'linear':
       return <BotLinearCard bot={bot} linear={entry.linear} title={title} />
+    case 'discord':
+      return <BotDiscordCard bot={bot} server={entry.discord} title={title} />
+    case 'telegram':
+      return <BotTelegramCard bot={bot} link={entry.telegram} title={title} />
     case 'github':
       return <BotGitHubCard bot={bot} installation={entry.installation} title={title} />
     case 'google':
@@ -90,12 +96,13 @@ export function BotNoConnectors({ bot }: { bot: Bot }): React.JSX.Element {
   )
 }
 
-function NoConnectors({ bot, onAdd }: { bot: Bot; onAdd: () => void }): React.JSX.Element {
+function NoConnectors({ bot, onAdd }: { bot: Bot; onAdd: (() => void) | null }): React.JSX.Element {
   const t = useTranslate()
+  const available = useBotConnectorAvailable(bot.hostId)
   return (
     <div className="flex flex-col items-center gap-3 px-4 py-8 text-center">
       <div className="flex gap-2">
-        {ACCOUNT_CONNECTORS.filter((connector) => connector.available).map((connector) => (
+        {ACCOUNT_CONNECTORS.filter((connector) => available(connector)).map((connector) => (
           <BotAppBrandLogo key={connector.id} app={connector} />
         ))}
       </div>
@@ -106,11 +113,58 @@ function NoConnectors({ bot, onAdd }: { bot: Bot; onAdd: () => void }): React.JS
           { name: bot.name }
         )}
       </p>
-      <Button size="sm" onClick={onAdd}>
-        <Plus />
-        {t('settings.bots.addConnector', 'Add a connector')}
-      </Button>
+      {onAdd ? (
+        <Button size="sm" onClick={onAdd}>
+          <Plus />
+          {t('settings.bots.addConnector', 'Add a connector')}
+        </Button>
+      ) : null}
     </div>
+  )
+}
+
+/** A list built like Connectors: its title with Add, then its rows on one rounded card; a row's page
+ *  (`page`) takes the list's place, so the title steps aside and the card goes flat. */
+export function BotConnectorList({
+  title,
+  onAdd,
+  page = null,
+  notices,
+  children
+}: {
+  title: string
+  onAdd: (() => void) | null
+  page?: string | null
+  /** Between the title and the card. */
+  notices?: React.ReactNode
+  children: React.ReactNode
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <>
+      {page === null ? (
+        <>
+          {/* pl-3.25: the rows' logos sit 13 px in (the list's 1 px border, p-1 and a row's px-2). */}
+          <div className="flex items-center justify-between gap-2 pr-1 pb-1 pl-3.25">
+            <h3 className="text-sm font-semibold">{title}</h3>
+            {onAdd ? (
+              <Button variant="ghost" size="xs" onClick={onAdd}>
+                <Plus />
+                {t('bots.connectors.add', 'Add')}
+              </Button>
+            ) : null}
+          </div>
+          {notices}
+        </>
+      ) : null}
+      {/* The same rows either way, so a page and its dialogs keep their state. */}
+      <div
+        data-page={page !== null}
+        className="rounded-[10px] border border-border bg-card p-1 data-[page=true]:rounded-none data-[page=true]:border-0 data-[page=true]:bg-transparent data-[page=true]:p-0"
+      >
+        {children}
+      </div>
+    </>
   )
 }
 
@@ -118,7 +172,14 @@ function NoConnectors({ bot, onAdd }: { bot: Bot; onAdd: () => void }): React.JS
  * The bot's connectors, one row per workspace, org or app, with Add in the list's header: the
  * bot page's Connectors tab and the Connectors page of its settings.
  */
-export function BotConnectorsSection({ bot }: { bot: Bot }): React.JSX.Element {
+export function BotConnectorsSection({
+  bot,
+  readOnly = false
+}: {
+  bot: Bot
+  /** A shared agent seen by a teammate: the list without Add. */
+  readOnly?: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   const webhooks = useWebhooksConnector(bot)
   const inventory = useBotConnectorInventory(bot, 'apps')
@@ -154,33 +215,23 @@ export function BotConnectorsSection({ bot }: { bot: Bot }): React.JSX.Element {
         entries.length === 0 ? (
           <section className="flex flex-col gap-0.5">
             <BotConnectorsHostNotice bot={bot} />
-            <NoConnectors bot={bot} onAdd={open} />
+            <NoConnectors bot={bot} onAdd={readOnly ? null : open} />
           </section>
         ) : (
           <section className="flex flex-col gap-0.5" onKeyDown={onKeyDown}>
-            {page === null ? (
-              <>
-                {/* pl-3.25: the rows' logos sit 13 px in (the list's 1 px border, p-1 and a row's px-2). */}
-                <div className="flex items-center justify-between gap-2 pr-1 pb-1 pl-3.25">
-                  <h3 className="text-sm font-semibold">
-                    {t('settings.bots.connectors', 'Connectors')}
-                  </h3>
-                  <Button variant="ghost" size="xs" onClick={open}>
-                    <Plus />
-                    {t('bots.connectors.add', 'Add')}
-                  </Button>
-                </div>
-                <BotCloudSignInNotice bot={bot} webhooks={webhooks === 'added'} />
-                <BotConnectorsHostNotice bot={bot} />
-              </>
-            ) : null}
-            {/* The same rows either way, so a page and its dialogs keep their state. */}
-            <div
-              data-page={page !== null}
-              className="rounded-[10px] border border-border bg-card p-1 data-[page=true]:rounded-none data-[page=true]:border-0 data-[page=true]:bg-transparent data-[page=true]:p-0"
+            <BotConnectorList
+              title={t('settings.bots.connectors', 'Connectors')}
+              onAdd={readOnly ? null : open}
+              page={page}
+              notices={
+                <>
+                  <BotCloudSignInNotice bot={bot} webhooks={webhooks === 'added'} />
+                  <BotConnectorsHostNotice bot={bot} />
+                </>
+              }
             >
               <BotConnectorPageShown.Provider value={page}>{rows}</BotConnectorPageShown.Provider>
-            </div>
+            </BotConnectorList>
           </section>
         )
       }

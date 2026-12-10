@@ -31,6 +31,7 @@ import {
 import { uninstallInstalledPlugin } from '../../../../plugins/installation/plugin-uninstall'
 import { assertPluginSystemEnabled } from '../../../../plugins/development/plugin-dev-folders'
 
+import type { PluginCliCatalogs } from '../../../../plugins/cli/plugin-cli-catalog-candidates'
 import {
   getPluginInstallServicesForRpc,
   setPluginInstallServicesForRpc,
@@ -39,17 +40,24 @@ import {
 
 export { setPluginInstallServicesForRpc, type PluginInstallRpcServices }
 
-async function requireInstallServices(): Promise<PluginInstallRpcServices> {
+type ResolvedPluginInstallRpcServices = Omit<PluginInstallRpcServices, 'catalogs'> & {
+  catalogs: PluginCliCatalogs
+}
+
+async function requireInstallServices(): Promise<ResolvedPluginInstallRpcServices> {
   const services = getPluginInstallServicesForRpc()
   if (!services) {
     throw new Error('Plugin installs are not available on this runtime')
   }
-  await services.pluginService.whenReady()
-  return services
+  const [, catalogs] = await Promise.all([
+    services.pluginService.whenReady(),
+    typeof services.catalogs === 'function' ? services.catalogs() : services.catalogs
+  ])
+  return { ...services, catalogs }
 }
 
 function installDeps(
-  services: PluginInstallRpcServices,
+  services: ResolvedPluginInstallRpcServices,
   context: RpcContext
 ): PluginCliInstallDeps {
   return {
@@ -76,6 +84,7 @@ export const PLUGIN_INSTALL_METHODS = [
     // Git runs on this host with its own credentials and no prompts; code needs the approve flag.
     name: 'plugins.install',
     permission: 'host-admin',
+    share: 'not-shared',
     params: PluginInstallParams,
     handler: async (params, context) => {
       const services = await requireInstallServices()
@@ -90,6 +99,7 @@ export const PLUGIN_INSTALL_METHODS = [
   defineMethod({
     name: 'plugins.update',
     permission: 'host-admin',
+    share: 'not-shared',
     params: PluginUpdateParams,
     handler: async (params, context) => {
       const services = await requireInstallServices()
@@ -108,6 +118,7 @@ export const PLUGIN_INSTALL_METHODS = [
   defineMethod({
     name: 'plugins.uninstall',
     permission: 'host-admin',
+    share: 'not-shared',
     params: PluginUninstallParams,
     handler: async (params) => {
       const services = await requireInstallServices()
@@ -137,6 +148,7 @@ export const PLUGIN_INSTALL_METHODS = [
   defineMethod({
     name: 'plugins.catalogList',
     permission: 'host-admin',
+    share: 'not-shared',
     params: null,
     handler: async () => {
       const services = await requireInstallServices()
@@ -146,6 +158,7 @@ export const PLUGIN_INSTALL_METHODS = [
   defineMethod({
     name: 'plugins.catalogAdd',
     permission: 'host-admin',
+    share: 'not-shared',
     params: PluginCatalogAddParams,
     handler: async (params) => {
       const services = await requireInstallServices()
@@ -155,6 +168,7 @@ export const PLUGIN_INSTALL_METHODS = [
   defineMethod({
     name: 'plugins.catalogRemove',
     permission: 'host-admin',
+    share: 'not-shared',
     params: PluginCatalogRemoveParams,
     handler: async (params) => {
       const services = await requireInstallServices()
@@ -163,7 +177,7 @@ export const PLUGIN_INSTALL_METHODS = [
   })
 ]
 
-function catalogDeps(services: PluginInstallRpcServices) {
+function catalogDeps(services: ResolvedPluginInstallRpcServices) {
   return {
     catalogs: services.catalogs,
     host: { executionHost: `the Orca host (${hostname()})` },

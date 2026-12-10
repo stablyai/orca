@@ -18,6 +18,9 @@ export type BotTurnGiven = BotTurnSkills & {
   /** What the agent knows of MEMORY.md (`botMemoryKnown`), so a change sends only its lines; null:
    *  unknown. */
   memoryText: string | null
+  /** The files as the chat last had them. A resume leaves `soul` and `memory` unknown, so it sends
+   *  both; this only tells which of them changed. */
+  lastHad: { soul: string | null; memory: string | null }
   /** memory/ as the agent has seen it; null: unknown, so the next turn takes it as seen. */
   topics: BotMemoryTopics | null
   /** memory/ when the running turn started (its key); null: unchecked. */
@@ -44,14 +47,20 @@ export function launchedBotTurnGiven(launch: {
   memoryRecord: number
   skillProjects: string | null
   orcaRules: BotLaunchedRules
+  /** What the session's launch before this one left. */
+  prior: BotTurnGiven | undefined
 }): BotTurnGiven {
-  const { files, delivered } = launch
+  const { files, delivered, prior } = launch
   return {
     botId: launch.botId,
     folder: launch.folder,
     soul: delivered ? fingerprint(files.soul) : null,
     memory: delivered ? fingerprint(files.memory) : null,
     memoryText: delivered ? botMemoryKnown(null, files.memory) : null,
+    lastHad: {
+      soul: prior?.soul ?? prior?.lastHad.soul ?? null,
+      memory: prior?.memory ?? prior?.lastHad.memory ?? null
+    },
     topics: null,
     topicsAtStart: null,
     recentChats: null,

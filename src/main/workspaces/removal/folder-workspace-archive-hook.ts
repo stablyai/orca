@@ -7,6 +7,7 @@ import { getEffectiveHooks, runHook } from '../../workspace-hooks/hooks'
 import type { HookRuntimeTarget } from '../../workspace-hooks/hook-runtime-target'
 import { gateWorktreeRemovalOnArchiveHook } from './worktree-archive-hook-gate'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
+import { wslBridgeOfflineDistroOfPath } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 
 /**
  * Run a folder workspace's archive script before anything is torn down, as worktree removal does.
@@ -25,11 +26,17 @@ export async function gateFolderWorkspaceRemovalOnArchiveHook(args: {
   if (!args.runArchive || !isRepoOnCatalogHost(repo)) {
     return undefined
   }
+  // An offline bridge project (slice 10): its hook file and script are reached only through the
+  // bridge, so removal skips the archive step rather than stalling on a 9P read or wsl.exe.
+  if (wslBridgeOfflineDistroOfPath(args.workspacePath || repo.path)) {
+    return undefined
+  }
   const hooks = getEffectiveHooks(repo)
   if (!hooks?.scripts.archive) {
     return undefined
   }
-  const result = await runHook('archive', repo.path, repo, repo.path, args.runtimeTarget(), {
+  const hookCwd = args.workspacePath || repo.path
+  const result = await runHook('archive', hookCwd, repo, repo.path, args.runtimeTarget(), {
     identity: {
       worktreeId: args.worktreeId,
       displayName: args.displayName,
@@ -38,7 +45,7 @@ export async function gateFolderWorkspaceRemovalOnArchiveHook(args: {
     hooks
   })
   return gateWorktreeRemovalOnArchiveHook({
-    worktreePath: repo.path,
+    worktreePath: hookCwd,
     result,
     allowFailure: args.allowFailure
   })

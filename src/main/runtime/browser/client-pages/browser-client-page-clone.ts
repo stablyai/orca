@@ -1,3 +1,4 @@
+import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
 import { BrowserError } from '../../../browser/browser-error'
 import type { BrowserHostLease } from '../../browser-host/leases/browser-host-lease-records'
 import {
@@ -30,7 +31,7 @@ export async function cloneBrowserClientPage(
       placement: { kind: 'client', browserHostClientId: lease.browserHostClientId }
     },
     {
-      worktree: await host.resolveBrowserWorkspace(`id:${source.workspaceId}`),
+      worktree: await host.resolveBrowserWorkspace(`id:${toWireWorkspaceId(source.workspaceId)}`),
       browserProfileId,
       caller: { pairedDeviceId: lease.pairedDeviceId, clientKind: 'runtime' }
     }

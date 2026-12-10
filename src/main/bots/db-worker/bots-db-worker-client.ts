@@ -23,7 +23,7 @@ import type {
 const WORKER_ENTRY_FILENAME = 'bots-db-worker-entry.js'
 // One call's budget from dispatch: a cold open (migration, WAL) plus a lock wait.
 const OPERATION_TIMEOUT_MS = 10_000
-const IDLE_TEARDOWN_MS = 10_000
+const IDLE_TEARDOWN_MS = 60_000
 const MAX_QUEUED_CALLS = 500
 
 function spawnBotsDbWorker(): WorkerRequestTransport {
@@ -97,7 +97,7 @@ export class BotsDbWorkerClient {
     const remote = Object.fromEntries(
       BOT_ITEMS_OPS.map((op) => [
         op,
-        (...args: unknown[]) => around(op, () => this.call('items', path, op, args))
+        (...args: unknown[]) => around(op, () => this.call('items', path, op, args), args)
       ])
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each op forwards its own arguments to the store method of that name, whose return value the worker answers unchanged.

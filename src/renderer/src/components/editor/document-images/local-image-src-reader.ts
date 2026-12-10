@@ -1,6 +1,7 @@
 import type { LocalFileAccess } from '../../../../../shared/file-access/local-file-access'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { readRuntimeFilePreview } from '@/runtime/files/reads/runtime-file-read-client'
+import type { RendererRuntimeFilePreviewResult } from '@/runtime/files/reads/runtime-paged-file-read'
 
 export function readLocalImagePreview(
   absolutePath: string,
@@ -9,7 +10,7 @@ export function readLocalImagePreview(
     connectionId?: string | null
   },
   access?: LocalFileAccess
-) {
+): Promise<RendererRuntimeFilePreviewResult> {
   try {
     if (!runtimeContext) {
       return window.api.fs.readFile({
@@ -21,7 +22,8 @@ export function readLocalImagePreview(
     return readRuntimeFilePreview(
       { ...runtimeContext, connectionId: runtimeContext.connectionId ?? connectionId ?? undefined },
       absolutePath,
-      access
+      access,
+      { preferBinaryBytes: true }
     )
   } catch (error) {
     return Promise.reject(error)
