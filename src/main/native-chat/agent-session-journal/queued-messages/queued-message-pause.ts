@@ -158,8 +158,7 @@ function contextPauseHolds(
   )
 }
 
-/** `passesFailure`: a failed turn does not hold this card (a pick for another agent with no held
- *  card ahead of it), since the failure belongs to the agent the pick leaves. */
+/** `passesFailure`: a pick with no held card ahead skips a failure owned by the agent it leaves. */
 export function queuePauseHoldingInContext(
   context: QueuePauseContext,
   card: QueueCard,

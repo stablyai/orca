@@ -63,8 +63,7 @@ export type QueuedMessageCard = {
   command?: true
   /** The host refuses an edit (a command, an automation's run), so no Edit is offered. */
   notEditable?: true
-  /** While the agent works, a command, or a card for another agent that is not the next to go or
-   *  whose running agent cannot end just its turn: it offers no send until the agent is idle. */
+  /** No send until the agent is idle: a command, or a pick that cannot interrupt the turn. */
   waitsForAgent?: true
   pausedReason?: string
   returnedReason?: string | null
@@ -77,7 +76,7 @@ export type QueuedMessageCard = {
   typist?: PersonTypist
   /** The agent this card will run on, when it differs from the one running before it. */
   switchesTo?: string
-  /** Targets a different agent than the chat currently runs; cannot steer or send while busy. */
+  /** Targets another agent than the chat currently runs; it never steers into a running turn. */
   targetsOtherAgent?: true
 }
 
@@ -92,8 +91,7 @@ export function queuedMessageCardImages(
   return images.length > 0 ? { images } : {}
 }
 
-/** The agents whose adapter can end just the running turn (`interruptTurn`). Elsewhere a card for
- *  another agent can't interrupt it, so it offers no send until the turn ends. */
+/** Agents whose adapter can end just the running turn (`interruptTurn`). */
 const TURN_INTERRUPT_AGENTS: ReadonlySet<string> = new Set(['claude', 'codex'])
 
 type QueuedMessageCardSession = {
@@ -130,8 +128,7 @@ export function projectQueuedMessageCards(
     submissions.filter((submission) => submission.dispatchState !== 'rejected')
   )
   const sorted = [...(queuedMessages ?? [])].sort((left, right) => left.position - right.position)
-  // Only the first card the queue would send can interrupt the running turn for itself; work drawn
-  // elsewhere (mail, Orca's own sends) still goes first, so it counts.
+  // Only the queue's next card may interrupt; cards not drawn here (mail, Orca's own sends) count.
   const leading = sorted.find(
     (message) => message.state === 'waiting' && !message.paused && !handedOff.has(message.messageId)
   )?.messageId
