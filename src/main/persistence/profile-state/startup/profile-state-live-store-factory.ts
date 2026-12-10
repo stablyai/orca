@@ -1,4 +1,6 @@
 import type { OnboardingAgentSurfaceCohort } from '../../../../shared/telemetry/telemetry-settings-types'
+import { ProtectedSecretPersistence } from '../../../credentials/protected-secret-persistence'
+import { hydrateProfileSecretsForLoad } from '../../loading-store/profile-loading/hydrate-profile-secrets'
 import { Store } from '../../loading-store/store'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { ensureProfileStatePreMigrationBackup } from '../backup/profile-state-pre-migration-backup'
@@ -54,20 +56,27 @@ export async function createLiveProfileStateStore(
     if (skipLayoutOwnerLoadRepairs) {
       console.error('[persistence] Skipping layout repairs at load until the profile copy succeeds')
     }
-    const initialAuthorityState = initial.takeParsedState
-      ? { authority, takeParsedState: () => parsed }
-      : { authority, serializedState }
+    const protectedSecrets = new ProtectedSecretPersistence()
+    const hydratedParsed = await hydrateProfileSecretsForLoad(
+      protectedSecrets,
+      parsed,
+      serializedState
+    )
+    const initialAuthorityState =
+      initial.takeParsedState || hydratedParsed !== undefined
+        ? { authority, takeParsedState: () => hydratedParsed }
+        : { authority, serializedState }
     return {
       ...prepared,
       store: new Store({
         dataFile: options.dataFile,
         storageAuthority: options.storageAuthority,
         initializeHomeWorkspace: options.initializeHomeWorkspace,
-        assignOnboardingAgentSurfaceCohort:
-          prepared.classification === 'neither'
-            ? options.assignOnboardingAgentSurfaceCohort
-            : undefined,
+        // The loader enrolls only a profile with no stored document, minting its identity on this
+        // launch; a first boot that published its empty database but never committed counts.
+        assignOnboardingAgentSurfaceCohort: options.assignOnboardingAgentSurfaceCohort,
         profileStateAuthority: authority,
+        protectedSecrets,
         skipLayoutOwnerLoadRepairs,
         initialAuthorityState: {
           ...initialAuthorityState,

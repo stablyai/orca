@@ -2,6 +2,7 @@ import { verifyGrabRetiredPolicy } from './grab-retired-policy-electron-fixture'
 import type { KeybindingOverrides } from '../../../../shared/keybindings/types'
 import { verifyGrabChordNonCommit } from './grab-chord-noncommit-electron-fixture'
 import { verifyGrabChordRefresh } from './grab-chord-refresh-electron-fixture'
+import { verifyGrabWorktreeChord } from './grab-worktree-chord-electron-fixture'
 import { verifyGrabSelectionReplacement } from './grab-selection-replacement-electron-fixture'
 import { verifyGrabQuickClick } from './grab-quick-click-electron-fixture'
 import { mkdirSync, readFileSync } from 'node:fs'
@@ -11,7 +12,7 @@ import { app, BrowserWindow, webContents } from 'electron'
 import { applyBackgroundActivationPolicy } from '../../../window/activation/foreground-activation-policy'
 import { writeElectronFixtureResult } from '../../electron-fixtures/electron-fixture-result'
 import { letFixtureWindowPaint } from '../../electron-fixtures/electron-fixture-window'
-import { createFixtureKeyPress } from './grab-fixture-key-press'
+import { createFixtureChord, createFixtureKeyPress } from './grab-fixture-key-press'
 import {
   setupGrabShortcutForwarding,
   refreshGrabShortcutPolicies
@@ -211,17 +212,7 @@ async function run(): Promise<void> {
   await wait(80)
   const altEdges = forwarded.filter((key) => key.startsWith('alt'))
 
-  const chord = async (key = 'C', shift = false): Promise<void> => {
-    const modifiers: ('meta' | 'control' | 'shift')[] = [
-      process.platform === 'darwin' ? 'meta' : 'control'
-    ]
-    if (shift) {
-      modifiers.push('shift')
-    }
-    page.sendInputEvent({ type: 'keyDown', keyCode: key, modifiers })
-    page.sendInputEvent({ type: 'keyUp', keyCode: key, modifiers })
-    await wait(80)
-  }
+  const chord = createFixtureChord(page)
   await evalPage(
     "document.getElementById('buy').focus();window.__copySeen=false;window.__pageKeys=[]"
   )
@@ -240,6 +231,7 @@ async function run(): Promise<void> {
     pages: [...chordPages],
     pageSawChord: await evalPage("window.__pageKeys.some(key=>key.toLowerCase()==='c')")
   }
+  const worktreeChord = await verifyGrabWorktreeChord(page, forwarded, chord)
 
   const replacement = await verifyGrabSelectionReplacement(page, manager, forwarded, press)
   await manager.setGrabMode('page-1', true, page, renderer)
@@ -293,6 +285,7 @@ async function run(): Promise<void> {
     agentForwarded,
     chordOffField,
     chordInField,
+    worktreeChord,
     replacement,
     quickClick,
     afterCancellation,

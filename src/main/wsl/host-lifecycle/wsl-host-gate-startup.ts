@@ -1,5 +1,7 @@
 import { readWslHostDeployments } from '../../../shared/remote-runtime/host-store/runtime-environment-registry'
+import { isWslHostsInternalGateOpen } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
 import {
+  wslHostsPolicyAutoMove,
   wslHostsPolicyMovedProjects,
   wslHostsPolicyState,
   type WslHostsPolicy
@@ -7,6 +9,8 @@ import {
 import { listWslMoveCutovers } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
 import { configureWslHostsGate } from './wsl-host-gate'
 import { readCachedWslHostsPolicy } from './wsl-hosts-policy-live-update'
+import { noteWslMoveAutoMoveAtLaunch, noteWslMoveAutoMoveLive } from './wsl-move-auto-move-policy'
+import { wslMoveAutoMoveQaOverride } from './wsl-move-auto-move-qa-override'
 
 /** Reads the policy only with the internal gate open, and saved work only once it is closed. */
 export async function configureWslHostsGateFromDisk(
@@ -25,4 +29,24 @@ export async function configureWslHostsGateFromDisk(
     policy: () => wslHostsPolicyState(readPolicy()),
     movedProjects: () => wslHostsPolicyMovedProjects(readPolicy())
   })
+  // Stage 2 stays off unless the launch opened the gate and the cached policy turns it on; even
+  // then it waits for this run's download to confirm it (see wsl-move-auto-move-policy).
+  const gateOpen = isWslHostsInternalGateOpen(process.env)
+  let autoMove: ReturnType<typeof wslHostsPolicyAutoMove> = false
+  let blocked = false
+  try {
+    const policy = readPolicy()
+    blocked = wslHostsPolicyState(policy) === 'block'
+    autoMove = gateOpen && wslHostsPolicyAutoMove(policy)
+  } catch {
+    // An unreadable cache is a missing policy: off.
+  }
+  noteWslMoveAutoMoveAtLaunch(autoMove)
+  // QA on a prerelease: the override stands in for the cache and this run's download, but never
+  // past a closed gate or a block.
+  const qa = gateOpen && !blocked ? wslMoveAutoMoveQaOverride(process.env, appVersion) : null
+  if (qa !== null) {
+    noteWslMoveAutoMoveAtLaunch(qa)
+    noteWslMoveAutoMoveLive(qa)
+  }
 }

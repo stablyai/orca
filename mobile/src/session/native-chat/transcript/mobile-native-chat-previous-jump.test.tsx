@@ -138,6 +138,11 @@ function pageScroller(): ScrollNode {
         return null
       }
       return {
+        getBoundingClientRect: () => {
+          const top = docs[0]!.doc - SPAN - node.scrollTop
+          const last = docs[docs.length - 1]!
+          return { top, bottom: last.doc - SPAN - node.scrollTop + 200 }
+        },
         children: docs.map((row) => ({
           getAttribute: (name: string) => (name === 'data-testid' ? `chat-row:${row.id}` : null),
           getBoundingClientRect: () => {

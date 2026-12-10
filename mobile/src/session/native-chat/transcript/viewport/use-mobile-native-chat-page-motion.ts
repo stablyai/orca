@@ -7,6 +7,13 @@ import {
 import type { MobileNativeChatScrollNode } from './mobile-native-chat-reading-place'
 import { scrollWritesStopMomentum } from './mobile-native-chat-scroll-motion'
 import {
+  observeMobileNativeChatResize,
+  syncViewportWidth,
+  trackScrollMotion,
+  type RowHeightsState,
+  type ScrollMotion
+} from './mobile-native-chat-windowing'
+import {
   connectMobileNativeChatScrollContact,
   type MobileNativeChatScrollEventTarget
 } from './mobile-native-chat-scroll-gesture'
@@ -20,7 +27,9 @@ type Latest = {
     keys: readonly string[]
     indexOf: ReadonlyMap<string, number>
     n: number
+    last: number
     rowKeys: { scope: string }
+    rowHeights: RowHeightsState
   }
 }
 
@@ -29,22 +38,21 @@ type ScrollNode = {
   getInnerViewNode?: () => unknown
 }
 
-function domElementOf(node: unknown): Element | null {
-  return typeof Element !== 'undefined' && node instanceof Element ? node : null
-}
-
 /** Page-list scroll, resize, and touch handling, including a previous-message jump. */
 export function useMobileNativeChatPageMotion<S extends ListeningScroller>(args: {
   scroller: () => S | null
   write: (s: S, to: number) => void
   notePlace: (s: S) => void
-  keepPlace: (s: S) => void
+  keepPlace: (s: S, force?: boolean) => boolean
   latest: Latest
   setDrawn: (drawn: MobileNativeChatDrawn) => void
   keys: readonly string[]
   first: number
+  bottomSpacerHeight: number
+  scrollMotion: { readonly current: ScrollMotion }
+  redraw: () => void
   resting: () => boolean
-  drawAndFetch: (s: S) => void
+  drawAndFetch: (s: S, freshTail?: boolean, fromLayout?: boolean) => void
   roots?: { restoreAll: () => void; observeWith: (observer: ResizeObserver | null) => void }
   scroll: RefObject<ScrollNode | null>
   hold: () => void
@@ -69,6 +77,9 @@ export function useMobileNativeChatPageMotion<S extends ListeningScroller>(args:
     setDrawn,
     keys,
     first,
+    bottomSpacerHeight,
+    scrollMotion,
+    redraw,
     resting,
     drawAndFetch,
     roots,
@@ -97,7 +108,7 @@ export function useMobileNativeChatPageMotion<S extends ListeningScroller>(args:
     }
   })
 
-  const drawnHead = useRef<string | undefined>(undefined)
+  const drawnBounds = useRef<{ h?: string; s: number }>({ s: bottomSpacerHeight })
   useLayoutEffect(() => {
     const s = scroller()
     if (!s) {
@@ -105,45 +116,41 @@ export function useMobileNativeChatPageMotion<S extends ListeningScroller>(args:
     }
     // Chromium keeps a touch scroll's offset from the top, so rows drawn or cut above would carry the reader with them; a write hands the scroll the end-anchored offset.
     // Skip place restoration while a previous-message jump is easing, or it pulls back to the old line.
-    if (!align.aligning.current && keys[first] !== drawnHead.current) {
-      drawnHead.current = keys[first]
+    if (!align.aligning.current && keys[first] !== drawnBounds.current.h) {
+      drawnBounds.current.h = keys[first]
       if (!resting() && !scrollWritesStopMomentum()) {
         const top = s.scrollTop
         s.scrollTop = top - 1
         write(s, top)
       }
     }
-    if (!align.aligning.current) {
-      keepPlace(s)
-    }
-    drawAndFetch(s)
+    const tailMounted = bottomSpacerHeight < drawnBounds.current.s
+    drawnBounds.current.s = bottomSpacerHeight
+    const freshTail = align.aligning.current
+      ? false
+      : keepPlace(s, tailMounted && !scrollWritesStopMomentum())
+    drawAndFetch(s, freshTail, true)
     align.finishPendingAlign(s)
   })
 
   // Content and viewport resizes (e.g. the composer growing) bypass commits; restore nested scroll boxes first.
   useEffect(() => {
     const s = scroller()
-    const viewport = domElementOf(scroll.current?.getScrollableNode?.())
-    const content = domElementOf(scroll.current?.getInnerViewNode?.())
-    if (!s || !viewport || !content || typeof ResizeObserver === 'undefined') {
+    if (!s) {
       return
     }
-    const observer = new ResizeObserver(() => {
-      roots?.restoreAll()
-      if (!align.aligning.current) {
-        keepPlace(s)
+    return observeMobileNativeChatResize(
+      scroll.current?.getScrollableNode?.(),
+      scroll.current?.getInnerViewNode?.(),
+      roots,
+      (width) => syncViewportWidth(scrollMotion.current, width, latest.current, redraw),
+      () => {
+        const freshTail = align.aligning.current ? false : keepPlace(s)
+        drawAndFetch(s, freshTail)
+        align.finishPendingAlign(s)
       }
-      drawAndFetch(s)
-      align.finishPendingAlign(s)
-    })
-    observer.observe(viewport)
-    observer.observe(content)
-    roots?.observeWith(observer)
-    return () => {
-      roots?.observeWith(null)
-      observer.disconnect()
-    }
-  }, [scroller, roots, keepPlace, drawAndFetch, scroll])
+    )
+  }, [scroller, roots, keepPlace, drawAndFetch, scroll, scrollMotion, redraw, latest])
 
   useEffect(() => {
     const s = scroller()
@@ -184,6 +191,7 @@ export function useMobileNativeChatPageMotion<S extends ListeningScroller>(args:
         own.current = null
         readerScrolledAt.current = Date.now()
       }
+      trackScrollMotion(scrollMotion.current, s.scrollTop, byReader)
       onEndDistance(Math.max(0, -s.scrollTop), byReader)
       if (isFollowing() && !touching.current) {
         unhold()
