@@ -17,6 +17,8 @@ import type { WindowViewRecord } from '../../../../../shared/workspace-layout/pe
 import type { WorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { applyWorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
+import { buildWorkspaceSessionPayload } from './workspace-session'
 import { AcknowledgedWorkspaceSessionEntries } from './workspace-session-acknowledged-entries'
 import { forgetWindowLayoutCopies } from './main-owned-session-saves'
 import { setWindowOwnership } from './main-owned-session-write-dedup.test-fixture'
@@ -306,6 +308,101 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('main-owned pane frame session saves',
               !call.patch.fields.activeWorktreeIdsOnShutdown.includes(localWt.id)
           )
         ).toBe(true)
+      } finally {
+        unsub()
+      }
+    } finally {
+      if (prevOracle === undefined) {
+        delete process.env[LAYOUT_CACHE_ORACLE_ENV]
+      } else {
+        process.env[LAYOUT_CACHE_ORACLE_ENV] = prevOracle
+      }
+    }
+  })
+  it('writes a paired-server (runtime:*) tab layout change as a per-tab entry patch matching the full layout', async () => {
+    const prevOracle = process.env[LAYOUT_CACHE_ORACLE_ENV]
+    process.env[LAYOUT_CACHE_ORACLE_ENV] = '1'
+    try {
+      const runtimeHost = 'runtime:env-1' as const
+      const runtimeRepo = {
+        ...TEST_REPO,
+        id: 'repo-rt',
+        connectionId: null,
+        executionHostId: runtimeHost
+      }
+      const rtWt = makeWorktree({ id: 'repo-rt::/wt-0', repoId: 'repo-rt', path: '/wt-0' })
+      const baseLayout: TerminalLayoutSnapshot = {
+        root: { type: 'leaf', leafId: LEAF_A },
+        activeLeafId: LEAF_A,
+        expandedLeafId: null,
+        ptyIdsByLeafId: { [LEAF_A]: 'rt-pty-a' }
+      }
+      const store = createTestStore()
+      seedStore(store, {
+        repos: [runtimeRepo],
+        worktreesByRepo: { 'repo-rt': [rtWt] },
+        activeRepoId: 'repo-rt',
+        activeWorktreeId: rtWt.id,
+        activeTabId: 'tab-rt',
+        tabsByWorktree: {
+          [rtWt.id]: [makeTab({ id: 'tab-rt', worktreeId: rtWt.id, ptyId: 'rt-pty-a' })]
+        },
+        activeTabIdByWorktree: { [rtWt.id]: 'tab-rt' },
+        ptyIdsByTabId: { 'tab-rt': ['rt-pty-a'] },
+        terminalLayoutsByTabId: { 'tab-rt': baseLayout },
+        workspaceSessionReady: true,
+        hydrationSucceeded: true
+      })
+      const calls: RecordedCall[] = []
+      const acknowledged = new AcknowledgedWorkspaceSessionEntries()
+      let flushNow: () => Promise<void> = async () => {}
+      const unsub = subscribeWorkspaceSessionHostWrites({
+        store,
+        api: createRecordingSessionApi(calls),
+        acknowledged,
+        debounceMs: 150,
+        onReady: (controls) => {
+          flushNow = controls.flushNow
+        }
+      })
+      try {
+        await vi.advanceTimersByTimeAsync(200)
+        await flushNow()
+        resetLayoutFallbackCounters()
+        calls.length = 0
+        const storedBefore = buildWorkspaceSessionPayload(store.getState())
+
+        const splitLayout: TerminalLayoutSnapshot = {
+          ...baseLayout,
+          root: {
+            type: 'split',
+            direction: 'vertical',
+            ratio: 0.5,
+            first: { type: 'leaf', leafId: LEAF_A },
+            second: { type: 'leaf', leafId: LEAF_B }
+          },
+          activeLeafId: LEAF_B,
+          ptyIdsByLeafId: { [LEAF_A]: 'rt-pty-a', [LEAF_B]: 'rt-pty-b' }
+        }
+        store.setState((s) => ({
+          terminalLayoutsByTabId: replaceRecordEntries<TerminalLayoutSnapshot>(
+            s.terminalLayoutsByTabId,
+            [['tab-rt', splitLayout]]
+          )
+        }))
+        await vi.advanceTimersByTimeAsync(200)
+        await flushNow()
+
+        // Paired servers still own their layout fields, so the keyed path sends them, not main's frame skip.
+        expect(calls).toHaveLength(1)
+        expect(calls[0]?.hostId).toBe(runtimeHost)
+        expect(calls[0]?.patch.fields).toEqual({})
+        expect(Object.keys(calls[0]!.patch.entries)).toEqual(['terminalLayoutsByTabId'])
+        expect(
+          applyWorkspaceSessionEntriesPatch(storedBefore, calls[0]!.patch).terminalLayoutsByTabId
+        ).toEqual(buildWorkspaceSessionPayload(store.getState()).terminalLayoutsByTabId)
+        expect(readLayoutFallbackCounter('renderer_save.whole_host_split')).toBe(0)
+        expect(readLayoutFallbackCounter('renderer_save.keyed_write_declined')).toBe(0)
       } finally {
         unsub()
       }
