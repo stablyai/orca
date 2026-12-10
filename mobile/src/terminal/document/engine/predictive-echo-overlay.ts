@@ -48,6 +48,36 @@ function resolveStyledFg(fg: string, bg: string, style: PredictiveEchoStyle): st
   return `rgb(${m(0)},${m(1)},${m(2)})`
 }
 
+const ANSI_KEYS =
+  'black,red,green,yellow,blue,magenta,cyan,white,brightBlack,brightRed,brightGreen,brightYellow,brightBlue,brightMagenta,brightCyan,brightWhite'.split(
+    ','
+  )
+
+function resolveAnsiColor(
+  isRgb: boolean,
+  isPalette: boolean,
+  code: number,
+  theme: Record<string, string> | undefined,
+  fallback: string
+): string {
+  if (isRgb) {
+    return `rgb(${(code >> 16) & 255},${(code >> 8) & 255},${code & 255})`
+  }
+  if (!isPalette || code < 0 || code > 255) {
+    return fallback
+  }
+  if (code < 16) {
+    return theme?.[ANSI_KEYS[code]] || fallback
+  }
+  if (code < 232) {
+    const n = code - 16
+    const ch = (v: number) => (v === 0 ? 0 : 55 + v * 40)
+    return `rgb(${ch(Math.floor(n / 36))},${ch(Math.floor((n % 36) / 6))},${ch(n % 6)})`
+  }
+  const g = 8 + (code - 232) * 10
+  return `rgb(${g},${g},${g})`
+}
+
 function paintBox(
   el: HTMLSpanElement,
   text: string,
@@ -57,13 +87,14 @@ function paintBox(
   h: number,
   bg: string,
   color: string,
-  underline = false
+  underline = false,
+  extraCss = ''
 ): void {
   el.textContent = text
   const dec = underline
     ? 'text-decoration:underline;text-decoration-style:dotted'
     : 'text-decoration:none'
-  el.style.cssText = `position:absolute;top:0;left:0;white-space:pre;overflow:hidden;box-sizing:border-box;display:block;width:${w + 0.75}px;height:${h}px;transform:translate3d(${x}px,${y}px,0);background:${bg};box-shadow:-0.75px 0 0 0 ${bg};color:${color};${dec}`
+  el.style.cssText = `position:absolute;top:0;left:0;white-space:pre;overflow:hidden;box-sizing:border-box;display:block;width:${w + 0.75}px;height:${h}px;transform:translate3d(${x}px,${y}px,0);background:${bg};box-shadow:-0.75px 0 0 0 ${bg};color:${color};${dec}${extraCss}`
 }
 
 /** Lazy cell overlay mounted inside `.xterm-screen` so mobile pan/pinch transforms apply natively. */
@@ -137,7 +168,63 @@ export function createDocumentPredictiveEchoOverlay(
       const buf = scope.term.buffer.active
       const liveRow = buf.cursorY
       const liveCol = buf.cursorX ?? 0
-      const key = `${state.revision}|${liveRow}|${liveCol}|${buf.baseY}`
+      const opts = scope.term.options
+      const fg = opts.theme?.foreground || '#ffffff'
+      const bg = resolveOpaqueBg(opts.theme?.background)
+      const predCol = Math.min(Math.max(0, state.cursorCol), Math.max(0, scope.term.cols - 1))
+      const predRow = Math.min(Math.max(0, state.cursorRow), Math.max(0, scope.term.rows - 1))
+      const showMask =
+        liveRow >= 0 &&
+        liveRow < scope.term.rows &&
+        liveCol >= 0 &&
+        liveCol < scope.term.cols &&
+        (liveRow !== predRow || liveCol !== predCol) &&
+        !state.cells.some((c) => c.row === liveRow && c.col === liveCol)
+      let maskCol = liveCol
+      let maskChars = ' '
+      let maskWidth = 1
+      let maskBg = bg
+      let maskFg = fg
+      let maskExtra = ''
+      if (showMask) {
+        reusableCell = reusableCell || buf.getNullCell?.()
+        const line = buf.getLine(buf.baseY + liveRow)
+        let c = line?.getCell?.(maskCol, reusableCell)
+        if (c?.getWidth?.() === 0 && maskCol > 0) {
+          maskCol -= 1
+          c = line?.getCell?.(maskCol, reusableCell)
+        }
+        maskChars = c?.getChars?.() || ' '
+        maskWidth = Math.max(1, c?.getWidth?.() ?? 1)
+        if (c) {
+          const theme = opts.theme
+          const bgRaw = c.isBgDefault()
+            ? bg
+            : resolveAnsiColor(
+                Boolean(c.isBgRGB?.()),
+                Boolean(c.isBgPalette?.()),
+                c.getBgColor?.() ?? -1,
+                theme,
+                bg
+              )
+          maskBg = resolveOpaqueBg(bgRaw)
+          const fgRaw = c.isFgDefault?.()
+            ? fg
+            : resolveAnsiColor(
+                Boolean(c.isFgRGB?.()),
+                Boolean(c.isFgPalette?.()),
+                c.getFgColor?.() ?? -1,
+                theme,
+                fg
+              )
+          maskFg = c.isDim?.() ? resolveStyledFg(fgRaw, maskBg, 'dim') : fgRaw
+          maskExtra = `${c.isBold?.() ? `;font-weight:${opts.fontWeightBold || 'bold'}` : ''}${c.isItalic?.() ? ';font-style:italic' : ''}${c.isUnderline?.() ? ';text-decoration:underline' : ''}`
+        }
+      }
+      const maskKey = showMask
+        ? `${maskCol}:${maskChars}:${maskWidth}:${maskBg}:${maskFg}:${maskExtra}`
+        : ''
+      const key = `${state.revision}|${liveRow}|${liveCol}|${buf.baseY}|${maskKey}`
       if (visible && key === lastKey) {
         return
       }
@@ -149,13 +236,10 @@ export function createDocumentPredictiveEchoOverlay(
         hide()
         return
       }
-      const opts = scope.term.options
       root.style.fontFamily = opts.fontFamily || 'monospace'
       root.style.fontSize = `${opts.fontSize || 14}px`
       root.style.fontWeight = opts.fontWeight || 'normal'
       root.style.lineHeight = `${cellH}px`
-      const fg = opts.theme?.foreground || '#ffffff'
-      const bg = resolveOpaqueBg(opts.theme?.background)
       const styledFg = resolveStyledFg(fg, bg, state.style)
       const doc = root.ownerDocument || document
       const count = state.cells.length
@@ -184,35 +268,19 @@ export function createDocumentPredictiveEchoOverlay(
         cellPool[i].style.display = 'none'
       }
       activeCount = count
-      const predCol = Math.min(Math.max(0, state.cursorCol), Math.max(0, scope.term.cols - 1))
-      const predRow = Math.min(Math.max(0, state.cursorRow), Math.max(0, scope.term.rows - 1))
       if (cursorMaskEl) {
-        const showMask =
-          liveRow >= 0 &&
-          liveRow < scope.term.rows &&
-          liveCol >= 0 &&
-          liveCol < scope.term.cols &&
-          (liveRow !== predRow || liveCol !== predCol) &&
-          !state.cells.some((c) => c.row === liveRow && c.col === liveCol)
         if (showMask) {
-          reusableCell = reusableCell || buf.getNullCell?.()
-          const line = buf.getLine(buf.baseY + liveRow)
-          let maskCol = liveCol
-          let c = line?.getCell?.(maskCol, reusableCell)
-          if (c?.getWidth?.() === 0 && maskCol > 0) {
-            maskCol -= 1
-            c = line?.getCell?.(maskCol, reusableCell)
-          }
-          const w = Math.max(1, c?.getWidth?.() ?? 1)
           paintBox(
             cursorMaskEl,
-            c?.getChars?.() || ' ',
+            maskChars,
             maskCol * cellW,
             liveRow * cellH,
-            cellW * w,
+            cellW * maskWidth,
             cellH,
-            bg,
-            fg
+            maskBg,
+            maskFg,
+            false,
+            maskExtra
           )
         } else {
           cursorMaskEl.style.display = 'none'
