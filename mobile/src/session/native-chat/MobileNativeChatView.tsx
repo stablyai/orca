@@ -346,7 +346,7 @@ export function MobileNativeChatView({
           sendDisabled={expandedPromptOwnsSend}
           placeholder={composerPlaceholder}
           promptSuggestion={
-            !promptShown && !promptDeferred && offlineQueue.sends.length === 0
+            !promptShown && !promptDeferred && offlineQueue.sends.length + pending.length === 0
               ? promptSuggestion
               : null
           }
