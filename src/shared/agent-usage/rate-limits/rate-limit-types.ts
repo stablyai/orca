@@ -137,6 +137,7 @@ export type ProviderRateLimits = {
     | 'zcode'
     | 'muse'
     | 'deepseek'
+    | 'codebuddy'
   /** 5-hour session window, null if not available. */
   session: RateLimitWindow | null
   /** 7-day weekly window, null if not available. */
@@ -149,6 +150,8 @@ export type ProviderRateLimits = {
   extraUsage?: ExtraUsageBalance | null
   /** Prepaid monetary account balance for providers without percentage windows (DeepSeek). */
   prepaidBalance?: PrepaidAccountBalance | null
+  /** Remaining plan credits and the next known expiry of a positive balance. */
+  creditBalance?: { remaining: number; expiresAt: number | null }
   /** Named per-model buckets (Gemini models, Cursor plan pools). */
   buckets?: RateLimitBucket[]
   /** Available earned rate-limit reset credits (Codex) or summary of usable Claude grants. */
@@ -259,6 +262,7 @@ export type RateLimitState = {
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
   deepseek: ProviderRateLimits | null
+  codebuddy: ProviderRateLimits | null
   /** Cookie is stored outside GlobalSettings; this durable flag keeps MiniMax visible across reloads/snapshot refreshes. */
   minimaxCookieConfigured: boolean
   /** Expose API-key presence only; main retains the secret. Combined with cookie presence, keeps MiniMax visible across reloads. */

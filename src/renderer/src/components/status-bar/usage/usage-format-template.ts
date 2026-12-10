@@ -14,6 +14,7 @@ import { getProviderDisplayName } from '../../../../../shared/agent-usage/displa
 import { formatPrepaidBalanceSummary } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
 import { formatCompactResetDuration } from './rate-limit-window-localized-label'
 import { formatPlanLabel } from './usage-roster-formatting'
+import { formatCreditBalance } from './credit-balance-label'
 
 export type UsageFormatValues = Record<string, string>
 
@@ -133,6 +134,10 @@ export function buildUsageFormatValues(
   values.buckets = (p.buckets ?? [])
     .map((bucket) => `${bucket.name} ${percent(bucket, options.display)}`)
     .join(' · ')
-  values.balance = p.prepaidBalance ? formatPrepaidBalanceSummary(p.prepaidBalance) : ''
+  values.balance = p.creditBalance
+    ? formatCreditBalance(p.creditBalance, options.t)
+    : p.prepaidBalance
+      ? formatPrepaidBalanceSummary(p.prepaidBalance)
+      : ''
   return values
 }

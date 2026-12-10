@@ -61,6 +61,19 @@ export function getUsageRosterRowState(
       statusLabel: t('auto.components.status.bar.UsageRosterPanel.loadingUsage', 'Loading usage…')
     }
   }
+  if (provider.provider === 'codebuddy' && provider.status === 'unavailable') {
+    return {
+      kind: 'unavailable',
+      statusLabel: t(
+        'auto.components.status.bar.UsageRosterPanel.usageUnavailable',
+        'Usage unavailable'
+      ),
+      detail: t(
+        'usage.codeBuddyCn.unavailable',
+        'Requires a readable Windows personal CodeBuddy CN login without auth overrides. Confirm the same account is signed in on the CodeBuddy website.'
+      )
+    }
+  }
   if (isConfirmedSignedOut(provider)) {
     return {
       kind: 'sign-in',

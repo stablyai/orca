@@ -16,6 +16,7 @@ type ProviderUsageWindows = {
   monthly?: RateLimitWindow | null
   buckets?: readonly (RateLimitWindow & { name: string })[]
   prepaidBalance?: PrepaidAccountBalance | null
+  creditBalance?: ProviderRateLimits['creditBalance']
 }
 
 export type UsageWindowSection =
@@ -39,7 +40,8 @@ const PROVIDER_DISPLAY_NAMES: Readonly<Record<string, string>> = {
   cursor: 'Cursor',
   copilot: 'Copilot',
   muse: 'Muse',
-  deepseek: 'DeepSeek'
+  deepseek: 'DeepSeek',
+  codebuddy: 'CodeBuddy CN'
 } satisfies Record<ProviderRateLimits['provider'], string>
 
 // A provider id from a newer host falls back to the id itself.
@@ -56,12 +58,16 @@ export function hasUsageData(provider: ProviderUsageWindows): boolean {
     provider.fableWeekly ||
     provider.monthly ||
     (provider.buckets && provider.buckets.length > 0) ||
-    provider.prepaidBalance
+    provider.prepaidBalance ||
+    provider.creditBalance
   )
 }
 
 /** The usage windows a provider shows, in order; session and weekly stay as null placeholders. */
 export function getUsageWindowSections(p: ProviderUsageWindows): UsageWindowSection[] {
+  if (p.provider === 'codebuddy') {
+    return []
+  }
   if (p.buckets?.length) {
     // Drop the rollup only when it repeats a listed weekly pool.
     const { weekly } = p

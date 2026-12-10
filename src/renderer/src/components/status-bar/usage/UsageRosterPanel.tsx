@@ -19,6 +19,7 @@ import {
 import { createPoolGroupLabelIndex } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { formatPlanLabel } from './usage-roster-formatting'
 import { getUsageRosterRowState, type UsageRosterRowState } from './usage-roster-row-state'
+import { formatCreditExpiry } from './credit-balance-label'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { shortUsageLabel, sortUsageRosterProviders, usedSections } from './usage-headline-sections'
 import { soonestResetLabel } from './usage-reset-caption'
@@ -57,7 +58,7 @@ export function UsageRow({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const sections = usedSections(p, t)
-  const hasUsage = sections.length > 0 || Boolean(p.prepaidBalance)
+  const hasUsage = sections.length > 0 || Boolean(p.prepaidBalance || p.creditBalance)
   const name = getProviderDisplayName(p.provider)
   const plan = formatPlanLabel(p.planType, p.provider)
   // Why: Detailed lists every window below, so a top-right summary would repeat one of them.
@@ -146,6 +147,7 @@ export function UsageRow({
               </span>
             ) : null}
             {action ? <span className="ml-auto shrink-0">{action}</span> : null}
+            {p.creditBalance ? <UsageRosterRowSummary p={p} display={display} now={now} /> : null}
           </>
         ) : (
           <span className="ml-auto flex shrink-0 items-center gap-2">
@@ -159,6 +161,11 @@ export function UsageRow({
       {state.detail ? (
         <span className="pl-[30px] text-[11px] break-words text-muted-foreground">
           {state.detail}
+        </span>
+      ) : null}
+      {showDetails && p.creditBalance ? (
+        <span className="pl-[30px] text-2xs text-muted-foreground">
+          {formatCreditExpiry(p.creditBalance, t)}
         </span>
       ) : null}
       {showDetails && sections.length > 0 ? (

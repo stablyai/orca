@@ -28,7 +28,8 @@ export const GATED_PROVIDER_STATE_SLOTS: readonly (readonly [
   ['copilot', 'copilot'],
   ['zcode', 'zcode'],
   ['muse', 'muse'],
-  ['deepseek', 'deepseek']
+  ['deepseek', 'deepseek'],
+  ['codebuddy', 'codebuddy']
 ]
 
 export function hasOpenCodeGoConfiguredCredential(config: OpenCodeGoResolvedConfig): boolean {
@@ -86,7 +87,7 @@ export class ProviderUsageGate {
     }
     return (
       this.providerUsagePolicyResolver?.(provider, { hasPairedViewer, nativeChatPreview }) ??
-      'enabled'
+      (provider === 'codebuddy' ? 'disabled' : 'enabled')
     )
   }
 
@@ -184,7 +185,8 @@ export class ProviderUsageGate {
       copilot: this.signal('copilot'),
       zcode: this.signal('zcode'),
       muse: this.signal('muse'),
-      deepseek: this.signal('deepseek')
+      deepseek: this.signal('deepseek'),
+      codebuddy: this.signal('codebuddy')
     }
   }
 
@@ -232,7 +234,9 @@ export class ProviderUsageGate {
       const disabledSnapshot = providerDisabledUsageSnapshot(provider)
       if (policy === 'disabled') {
         if (previousPolicy !== 'disabled') {
-          this.suspendReading(provider, state[slot])
+          if (provider !== 'codebuddy') {
+            this.suspendReading(provider, state[slot])
+          }
           this.abort(provider)
           onDisabled(provider)
           if (state[slot] !== disabledSnapshot) {

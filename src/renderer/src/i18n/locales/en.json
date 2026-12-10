@@ -1071,6 +1071,8 @@
         "gitBlameToggleDescription": "Show the author and age of the cursor line. Click it to open the commit.",
         "antigravityToggleDescription": "Show Antigravity subscription usage for the active workspace.",
         "deepseekToggleDescription": "Show DeepSeek API prepaid balance.",
+        "codeBuddyCnTitle": "CodeBuddy CN balance",
+        "codeBuddyCnDescription": "Show remaining credits from the local Windows personal billing session. Before enabling, confirm that CodeBuddy CLI and the CodeBuddy website use the same mainland China account.",
         "copilotToggleDescription": "Show remaining AI credits for your GitHub Copilot CLI account."
       },
       "menuBarIcon": {
@@ -33444,6 +33446,15 @@
       "refresh": "The previous Refresh could not be completed. Try Refresh again.",
       "read": "Usage could not be loaded. Try Refresh again.",
       "retry": "Refresh"
+    },
+    "codeBuddyCn": {
+      "name": "CodeBuddy CN",
+      "snapshotOnly": "Current balance from the saved Windows billing session, not usage history. Orca does not verify which account is signed in on the website.",
+      "unavailable": "Requires a readable Windows personal CodeBuddy CN login without auth overrides. Confirm the same account is signed in on the CodeBuddy website."
+    },
+    "creditBalance": {
+      "remaining": "{{amount}} credits left",
+      "nextExpiry": "Next credits expire {{time}}"
     }
   },
   "crashReport": {

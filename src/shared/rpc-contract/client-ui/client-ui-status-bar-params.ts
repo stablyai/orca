@@ -16,6 +16,7 @@ export const StatusBarItem = lazyZodSchema(() =>
     'zcode',
     'muse',
     'deepseek',
+    'codebuddy',
     'ssh',
     'resource-usage',
     'ports',
@@ -40,7 +41,8 @@ const StatusBarUsageFormat = lazyZodSchema(() =>
         copilot: z.string().optional(),
         zcode: z.string().optional(),
         muse: z.string().optional(),
-        deepseek: z.string().optional()
+        deepseek: z.string().optional(),
+        codebuddy: z.string().optional()
       })
       .optional()
   })

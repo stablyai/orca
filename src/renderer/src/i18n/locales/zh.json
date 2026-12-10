@@ -190,6 +190,8 @@
         "gitBlameToggleDescription": "显示光标所在行的作者和修改时间，点击可打开对应的提交",
         "antigravityToggleDescription": "显示当前工作区的 Antigravity 订阅使用情况",
         "deepseekToggleDescription": "显示 DeepSeek API 预付余额",
+        "codeBuddyCnTitle": "CodeBuddy 国内版余额",
+        "codeBuddyCnDescription": "显示本机 Windows 个人账号的剩余积分。启用前，请确认 CodeBuddy CLI 和 CodeBuddy 官网登录的是同一个中国大陆账号。",
         "copilotToggleDescription": "显示你的 GitHub Copilot CLI 账户剩余的 AI 额度"
       },
       "menuBarIcon": {
@@ -31428,6 +31430,15 @@
       "refresh": "上次刷新未能完成，请再次点击“刷新”",
       "read": "无法加载用量数据，请再次点击“刷新”",
       "retry": "刷新"
+    },
+    "codeBuddyCn": {
+      "name": "CodeBuddy 国内版",
+      "snapshotOnly": "显示 Windows 保存的计费会话当前余额，不包含历史用量。Orca 不会核实官网登录的是哪个账号。",
+      "unavailable": "需要 Windows 上可读取的 CodeBuddy 国内版个人账号登录信息，且没有身份验证覆盖设置。请确认官网登录的是同一个账号。"
+    },
+    "creditBalance": {
+      "remaining": "剩余 {{amount}} 积分",
+      "nextExpiry": "最早到期时间：{{time}}"
     }
   },
   "crashReport": {

@@ -5,6 +5,7 @@ import { formatPrepaidBalanceSummary } from '../../../../../shared/agent-usage/d
 import type { Translate } from '@/i18n/use-translate'
 import type { StatusBarUsageSection } from '../composition/status-bar-usage-sections'
 import { formatUsagePercentageLabel } from './usage-percentage-label'
+import { formatCreditBalance } from './credit-balance-label'
 
 /**
  * What a compact chip stands for, named in full: "Claude Fable 96% used", "Cursor Models 64% used".
@@ -17,6 +18,9 @@ export function formatUsageChipTitle(
   t: Translate
 ): string {
   const providerName = getProviderDisplayName(p.provider)
+  if (p.creditBalance) {
+    return `${providerName}: ${formatCreditBalance(p.creditBalance, t)}`
+  }
   if (!headline) {
     return p.prepaidBalance
       ? `${providerName} ${formatPrepaidBalanceSummary(p.prepaidBalance)}`

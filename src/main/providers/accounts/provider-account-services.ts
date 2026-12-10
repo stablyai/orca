@@ -23,6 +23,10 @@ import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
 import { createAntigravityAccountUsageRecorder } from '../../rate-limits/providers/antigravity/antigravity-account-usage'
 import { resolveProviderUsagePolicy } from './provider-usage-policy'
 import { providerLiveUsageAccounts } from './provider-live-usage-accounts'
+import {
+  resolveTuiAgentLaunchArgs,
+  resolveTuiAgentLaunchEnv
+} from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 
 export type ProviderAccountServices = {
   rateLimits: RateLimitService
@@ -43,6 +47,16 @@ export function createProviderAccountServices(
   const agentView = getClaudeAgentViewService()
   void agentView.reconcile(store.getSettings())
   const rateLimits = new RateLimitService()
+  rateLimits.setCodeBuddyLaunchOverrideResolver(() => {
+    const settings = store.getSettings()
+    const env = resolveTuiAgentLaunchEnv('codebuddy', settings)
+    return (
+      Object.keys(env).some((key) => /^(?:CODEBUDDY|WORKBUDDY)_/i.test(key)) ||
+      /--(?:settings|setting-sources|model-provider|config-dir|auth-file)/i.test(
+        resolveTuiAgentLaunchArgs('codebuddy', settings)
+      )
+    )
+  })
   if (options.readingsFilePath) {
     rateLimits.setReadingsStore(new UsageReadingsStore(options.readingsFilePath))
   }

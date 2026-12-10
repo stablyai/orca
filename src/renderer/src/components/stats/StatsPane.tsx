@@ -27,6 +27,7 @@ import {
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { CodeBuddyUsagePane } from './CodeBuddyUsagePane'
 export { getStatsPaneSearchEntries } from './stats-search'
 
 function formatDuration(ms: number): string {
@@ -67,7 +68,7 @@ function formatTrackingSince(
   })
 }
 
-type UsageTab = 'overview' | 'claude' | 'codex' | 'opencode' | 'muse' | 'grok'
+type UsageTab = 'overview' | 'claude' | 'codex' | 'opencode' | 'muse' | 'grok' | 'codebuddy'
 
 const USAGE_ANALYTICS_OPTIONS = [
   {
@@ -104,6 +105,12 @@ const USAGE_ANALYTICS_OPTIONS = [
     id: 'grok',
     get label() {
       return translate('auto.components.stats.StatsPane.grokUsageTab', 'Grok')
+    }
+  },
+  {
+    id: 'codebuddy',
+    get label() {
+      return translate('usage.codeBuddyCn.name', 'CodeBuddy CN')
     }
   }
 ] as const satisfies readonly { id: UsageTab; label: string }[]
@@ -148,13 +155,17 @@ function StatsPaneContent({
   const summary = useAppStore((s) => s.statsSummary)
   const fetchStatsSummary = useAppStore((s) => s.fetchStatsSummary)
   const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
-  const [activeUsageTab, setActiveUsageTab] = useState<UsageTab>('overview')
-  // Grok credits come from this computer's status bar, so a remote host has no Grok tab.
-  const usageOptions = hostName
-    ? USAGE_ANALYTICS_OPTIONS.filter((option) => option.id !== 'grok')
-    : USAGE_ANALYTICS_OPTIONS
+  const [selectedUsageTab, setActiveUsageTab] = useState<UsageTab>('overview')
+  const codeBuddyEnabled = useAppStore((s) => s.statusBarItems.includes('codebuddy'))
+  const usageOptions = USAGE_ANALYTICS_OPTIONS.filter((option) => {
+    if (option.id === 'codebuddy') {
+      return !hostName && codeBuddyEnabled
+    }
+    return option.id !== 'grok' || !hostName
+  })
   const activeUsageOption =
-    usageOptions.find((option) => option.id === activeUsageTab) ?? usageOptions[0]
+    usageOptions.find((option) => option.id === selectedUsageTab) ?? USAGE_ANALYTICS_OPTIONS[0]
+  const activeUsageTab = activeUsageOption.id
 
   useEffect(() => {
     recordFeatureInteraction('usage-tracking')
@@ -267,6 +278,8 @@ function StatsPaneContent({
             <OpenCodeUsagePane />
           ) : activeUsageTab === 'muse' ? (
             <MuseUsagePane />
+          ) : activeUsageTab === 'codebuddy' ? (
+            <CodeBuddyUsagePane />
           ) : (
             <GrokUsagePane />
           )}
