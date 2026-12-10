@@ -90,13 +90,19 @@ export function formJournalDomainHistoryGroups(
     }
     if (streamGroups && !reader.presentSubmission && index >= chunkEnd) {
       let chunkMin = groupMinBytes(group, bounded)
+      let chunkRows = group.length
       chunkEnd = index + 1
-      while (chunkEnd < groups.length && chunkEnd - index < STREAM_GROUP_CHUNK) {
+      while (
+        chunkEnd < groups.length &&
+        total + chunkMin < reader.budgetBytes &&
+        chunkRows + groups[chunkEnd]!.length <= STREAM_GROUP_CHUNK
+      ) {
         const nextMin = groupMinBytes(groups[chunkEnd]!, bounded)
         if (total + chunkMin + nextMin > reader.budgetBytes) {
           break
         }
         chunkMin += nextMin
+        chunkRows += groups[chunkEnd]!.length
         chunkEnd += 1
       }
       const chunkIds = groups
