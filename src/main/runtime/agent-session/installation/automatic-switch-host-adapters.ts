@@ -36,6 +36,7 @@ import {
   createCodexAutomaticTerminalAdapter,
   type CodexAutomaticTerminalRuntime
 } from '../../session-lifecycle/projection/codex-automatic-terminal-adapter'
+import { switchAroundWorkspacePins } from '../../../providers/accounts/workspace-pinned-switch-cuts'
 
 export type HostAutomaticSwitchAdapterDeps = {
   settings: () => AccountSwitchSettings
@@ -117,9 +118,8 @@ export function createHostAutomaticSwitchAdapters(
             import('../../../providers/accounts/automatic-account-switch'),
             import('../lifecycle/structured-session-recovery-options')
           ])
-          return await switchAccountAfterLimit(
-            { ...input, provider },
-            {
+          return await switchAroundWorkspacePins({ ...input, provider }, (request) =>
+            switchAccountAfterLimit(request, {
               lane: MANAGED_ACCOUNT_LANES[provider],
               settings: deps.settings,
               saveState: (patch) => {
@@ -158,7 +158,7 @@ export function createHostAutomaticSwitchAdapters(
                 }
                 return moved
               }
-            }
+            })
           )
         } finally {
           if (inFlightSwitch === flight) {

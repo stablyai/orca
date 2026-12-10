@@ -1,3 +1,4 @@
+import { normalizeRepoAgentAccountId } from '../../agent-accounts/agent-account-pin'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
@@ -14,6 +15,9 @@ export const OptionalWorkerLaunchPreference = lazyZodSchema(() =>
     .refine((value) => value === value.trim(), 'Surrounding whitespace is invalid')
     .optional()
 )
+
+const normalizeWorkerAccountPin = (value: unknown): string | undefined =>
+  normalizeRepoAgentAccountId(value) ?? undefined
 
 export const WorkerStartParams = lazyZodSchema(() =>
   z
@@ -32,6 +36,9 @@ export const WorkerStartParams = lazyZodSchema(() =>
       baseBranch: OptionalString,
       displayName: OptionalString,
       comment: OptionalString,
+      /** `--account` for a new worker workspace, resolved on this host; older hosts strip it. */
+      claudeAccountId: z.unknown().transform(normalizeWorkerAccountPin).optional(),
+      codexAccountId: z.unknown().transform(normalizeWorkerAccountPin).optional(),
       setup: z.enum(['run', 'skip', 'inherit']).optional(),
       terminal: OptionalString,
       agent: OptionalString,

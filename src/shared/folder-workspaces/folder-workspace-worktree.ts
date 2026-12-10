@@ -10,6 +10,7 @@ import { composeWorktreeHostIdentity } from '../worktree/host-qualified-identity
 import { normalizeWorkspaceCreatorProvenance } from '../workspace/identity/workspace-creator-provenance'
 import { getWorkspaceAttachments } from '../workspace-attachments/workspace-attachments'
 import { normalizeWorkspaceAttachment } from '../workspace-attachments/workspace-attachment-normalization'
+import { pickAgentAccountPins } from '../agent-accounts/agent-account-pin'
 
 /** Folder Worktrees borrow repoId for their project group; it is never null, so absence cannot detect a non-Git workspace.
  * Keep prefix creation/recognition together to avoid drift. */
@@ -123,6 +124,7 @@ export function folderWorkspaceToWorktree(folderWorkspace: FolderWorkspace): Wor
       ? { linkedItems: folderWorkspace.linkedItems }
       : {}),
     linkedTaskSourceContext: folderWorkspace.linkedTaskSourceContext ?? null,
+    ...pickAgentAccountPins(folderWorkspace),
     isArchived: folderWorkspace.isArchived,
     isUnread: folderWorkspace.isUnread,
     isPinned: folderWorkspace.isPinned,

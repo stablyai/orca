@@ -17,7 +17,12 @@ import {
   markCodexSessionBackfillMarkerPending
 } from '../../../codex/history/backfill/codex-session-backfill-marker'
 import { resolveCodexSessionBackfillPaths } from '../../../codex/history/backfill/codex-session-backfill'
-import { ManagedCodexHomeTemporarilyUnavailableError } from '../../managed-homes/host-codex-managed-home-ownership'
+import {
+  ManagedCodexHomeTemporarilyUnavailableError,
+  PINNED_CODEX_HOME_UNUSABLE_MESSAGE
+} from '../../managed-homes/host-codex-managed-home-ownership'
+import { pinnedAccountIdForLaunch } from '../../../providers/accounts/workspace-account-pin'
+import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import { CodexRuntimeHomeRouting } from './runtime-home-service-home-routing'
 import { blockedWslDistroForExec } from '../../../wsl/discovery/wsl-background-exec-gate'
 import { getWslHomeAsync } from '../../../wsl/discovery/distro-catalog'
@@ -36,6 +41,47 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       : normalizeCodexRuntimeSelection(settings).host
   }
 
+  /** The saved host account a launch's workspace, project or `--account` pins; a removed or WSL
+   *  one pins nothing, so the launch follows the selection. */
+  getPinnedHostAccount(target?: CodexAccountSelectionTarget): CodexManagedAccount | null {
+    if (target?.runtime === 'wsl') {
+      return null
+    }
+    const accountId = pinnedAccountIdForLaunch('codex', target)
+    const account = accountId
+      ? this.store.getSettings().codexManagedAccounts.find((saved) => saved.id === accountId)
+      : undefined
+    return account && !this.getWslManagedHomePath(account) ? account : null
+  }
+
+  /** A pinned home. Unlike a selected account it never moves or clears the selection, and it
+   *  refuses rather than run the launch under another account. */
+  private resolvePinnedManagedHome(account: CodexManagedAccount): string {
+    const resolved = this.resolveSelfContainedManagedHome(account)
+    if (resolved.kind === 'indeterminate') {
+      throw new ManagedCodexHomeTemporarilyUnavailableError()
+    }
+    if (resolved.kind === 'untrusted') {
+      throw new Error(PINNED_CODEX_HOME_UNUSABLE_MESSAGE)
+    }
+    return resolved.homePath
+  }
+
+  private preparePinnedManagedHomeForLaunch(
+    account: CodexManagedAccount,
+    options?: CodexHomeLaunchOptions
+  ): string {
+    const homePath = this.resolvePinnedManagedHome(account)
+    syncSystemCodexResourcesIntoManagedHome(homePath)
+    const mirrorHomes = { runtimeHomePath: homePath, systemHomePath: getSystemCodexHomePath() }
+    if (options?.deferConfigSync) {
+      options.deferConfigSync(mirrorHomes)
+    } else {
+      syncSystemConfigIntoManagedCodexHome(mirrorHomes)
+    }
+    return homePath
+  }
+
   /** Prepare the launch home without waiting for background history bridging. */
   prepareForCodexLaunch(
     target?: CodexAccountSelectionTarget,
@@ -50,6 +96,10 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       void this.syncWslConfigAndGlobalInstructionsForLaunch(wslTarget, homePath)
       void this.prepareWslAccountHistory(wslTarget, homePath)
       return homePath
+    }
+    const pinned = this.getPinnedHostAccount(target)
+    if (pinned) {
+      return this.preparePinnedManagedHomeForLaunch(pinned, options)
     }
     const selfContainedAccount = this.getSelfContainedManagedHostAccount()
     if (selfContainedAccount) {
@@ -93,7 +143,14 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
   }
 
   /** Resolve the launch home without side effects for catalog reads; null means real ~/.codex. */
-  resolveHostCodexHomePathForLaunchReadOnly(launchEnv?: NodeJS.ProcessEnv): string | null {
+  resolveHostCodexHomePathForLaunchReadOnly(
+    launchEnv?: NodeJS.ProcessEnv,
+    pinTarget?: CodexAccountSelectionTarget
+  ): string | null {
+    const pinned = this.getPinnedHostAccount(pinTarget)
+    if (pinned) {
+      return this.resolvePinnedManagedHome(pinned)
+    }
     const selfContainedAccount = this.getSelfContainedManagedHostAccount()
     if (selfContainedAccount) {
       const resolved = this.resolveSelfContainedManagedHome(selfContainedAccount)
@@ -120,6 +177,11 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     launchEnv?: NodeJS.ProcessEnv,
     options?: CodexHomeLaunchOptions
   ): Promise<string | null> {
+    const pinned = this.getPinnedHostAccount(target)
+    if (pinned) {
+      await this.prepareAccountHistory(this.resolvePinnedManagedHome(pinned), { forLaunch: true })
+      return this.prepareForCodexLaunch(target, launchEnv, options)
+    }
     if (target?.runtime !== 'wsl') {
       // Codex must start on linked history, so the launched home's pass finishes first; the
       // selection or the setting may change while it runs, so prepare until both held still.

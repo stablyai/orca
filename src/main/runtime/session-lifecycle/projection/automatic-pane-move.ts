@@ -1,3 +1,4 @@
+import { workspaceRunsOwnAccount } from '../../../providers/accounts/workspace-account-pin'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -148,6 +149,7 @@ export class AutomaticPaneMover {
         if (
           account === undefined ||
           account === target ||
+          workspaceRunsOwnAccount(provider, pane.pty) ||
           !terminal.resumes ||
           pane.cannotFollow ||
           !isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey)) ||

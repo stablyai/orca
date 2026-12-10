@@ -1,3 +1,7 @@
+import {
+  readWorkspaceAccountPinFlag,
+  saveWorkspaceAccountPin
+} from '../accounts/workspace-account-pin-flag'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   callAgentLaunch,
@@ -15,7 +19,8 @@ import {
 } from '../workspace-selection/workspace-selector'
 
 export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
-  'agent launch': async ({ flags, client, cwd, json, rawArgs }) => {
+  'agent launch': async (ctx) => {
+    const { flags, client, cwd, json, rawArgs } = ctx
     const launch = readCliAgentLaunch(flags, parseCliAgent(getRequiredStringFlag(flags, 'agent')), {
       createsWorktree: false
     })
@@ -31,6 +36,9 @@ export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
       ? await resolveCurrentWorktreeSelector(cwd, client, { agent: launch.agent })
       : await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
     const capabilities = await getAgentLaunchCapabilities(client)
+    const accountPin = capabilities
+      ? await readWorkspaceAccountPinFlag(ctx, launch.agent)
+      : undefined
     if (!capabilities) {
       if (launch.operationId) {
         throw new RuntimeClientError(
@@ -42,6 +50,9 @@ export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
         'incompatible_runtime',
         'This Orca host cannot start agents from the CLI. Update Orca on the execution host.'
       )
+    }
+    if (accountPin && !launch.operationId) {
+      await saveWorkspaceAccountPin(client, worktree, accountPin)
     }
     const result = await callAgentLaunch(
       client,

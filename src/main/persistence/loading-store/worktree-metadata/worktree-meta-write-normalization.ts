@@ -1,3 +1,7 @@
+import {
+  normalizeRepoAgentAccountId,
+  REPO_AGENT_ACCOUNT_FIELDS
+} from '../../../../shared/agent-accounts/agent-account-pin'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -64,6 +68,16 @@ export function mergeWorktreeMetaForWrite(
       (Object.hasOwn(metaUpdates, key) && metaUpdates[key] === undefined)
     ) {
       delete updated[key]
+    }
+  }
+  // A pin written as undefined or null clears it; a malformed id leaves the saved one.
+  for (const key of REPO_AGENT_ACCOUNT_FIELDS) {
+    if (Object.hasOwn(metaUpdates, key) && !normalizeRepoAgentAccountId(metaUpdates[key])) {
+      if (metaUpdates[key] === undefined || metaUpdates[key] === null || !existing?.[key]) {
+        delete updated[key]
+      } else {
+        updated[key] = existing[key]
+      }
     }
   }
   updated.linkedWorkItem = normalizeWorkspaceLinkedItem(updated.linkedWorkItem)

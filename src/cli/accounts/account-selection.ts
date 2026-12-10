@@ -1,3 +1,7 @@
+import {
+  agentAccountPinField,
+  type RepoAgentAccountField
+} from '../../shared/agent-accounts/agent-account-pin'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -265,4 +269,28 @@ export async function listAgentAccounts(ctx: HandlerContext, agentFlag: unknown)
     throw new RuntimeClientError('invalid_argument', AGENT_FLAG_HINT)
   }
   await providerAccounts(ctx, agentFlag).list()
+}
+
+/** `--account` on a workspace or launch: a saved Claude or Codex account, or `none` to clear the
+ *  workspace's own choice. System default is no pin; clear it so the selection applies. */
+export async function resolveWorkspaceAccountPin(
+  ctx: HandlerContext,
+  agent: string,
+  query: string
+): Promise<{ field: RepoAgentAccountField; accountId: string | null }> {
+  if (agent !== 'claude' && agent !== 'codex') {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--account applies to Claude and Codex. Pass --agent claude or --agent codex.'
+    )
+  }
+  const field = agentAccountPinField(agent)
+  if (query === 'none') {
+    return { field, accountId: null }
+  }
+  const provider = providerAccounts(ctx, agent)
+  return {
+    field,
+    accountId: resolveSavedAccountId(provider.label, await provider.choices(), query)
+  }
 }

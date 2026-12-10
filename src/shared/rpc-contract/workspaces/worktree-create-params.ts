@@ -1,3 +1,4 @@
+import { normalizeRepoAgentAccountId } from '../../agent-accounts/agent-account-pin'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { WorkspaceAttachmentsSchema } from '../../workspace-attachments/workspace-attachment-schema'
@@ -24,6 +25,9 @@ import {
   OptionalTuiAgent,
   assertLinkedWorkItemSourceContextMatch
 } from './worktree-params'
+
+const normalizeCreateAccountPin = (value: unknown): string | undefined =>
+  normalizeRepoAgentAccountId(value) ?? undefined
 
 export const WorktreeCreate = lazyZodSchema(() =>
   z
@@ -79,6 +83,9 @@ export const WorktreeCreate = lazyZodSchema(() =>
         })
         .optional(),
       workspaceStatus: OptionalString,
+      // Why: `--account` pins the new workspace before its first agent starts; older hosts strip it.
+      claudeAccountId: z.unknown().transform(normalizeCreateAccountPin).optional(),
+      codexAccountId: z.unknown().transform(normalizeCreateAccountPin).optional(),
       manualOrder: OptionalFiniteNumber,
       // Why: the client's "Nest Workspaces" choice; absent (older clients) keeps the host's own setting.
       nestWorkspaces: z.boolean().optional(),

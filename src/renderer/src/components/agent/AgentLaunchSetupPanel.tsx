@@ -1,3 +1,4 @@
+import { ProjectAccountRow } from './ProjectAccountRow'
 import { useRef, useState, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { AgentLaunchTextModelDefault } from './AgentLaunchTextModelDefault'
@@ -389,6 +390,7 @@ export function AgentLaunchSetupPanel({
               />
             </div>
           ) : null}
+          {!searching ? <ProjectAccountRow entry={entry} disabled={disabled} /> : null}
           <AgentLaunchSetupFooter
             ref={footer}
             entry={entry}

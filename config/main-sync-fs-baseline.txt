@@ -68,7 +68,8 @@
 7 src/main/claude-accounts/profiles/claude-profile-paths.ts
 1 src/main/claude-accounts/profiles/routing/claude-observed-config-dirs.ts
 1 src/main/claude-accounts/profiles/routing/claude-profile-launch-preparation.ts
-5 src/main/claude-accounts/profiles/routing/claude-profile-router.ts
+3 src/main/claude-accounts/profiles/routing/claude-profile-project-pin.ts # moved from claude-profile-router.ts with the pointer write; pinned panes write their own pointer on the same already-sync launch path (net 0)
+2 src/main/claude-accounts/profiles/routing/claude-profile-router.ts
 5 src/main/claude-accounts/profiles/setup/claude-profile-history.ts
 26 src/main/claude-accounts/profiles/setup/claude-profile-prompt-history.ts
 5 src/main/claude-accounts/profiles/setup/claude-profile-provisioning.ts

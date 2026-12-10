@@ -1,3 +1,4 @@
+import { workspaceRunsOwnAccount } from '../../../providers/accounts/workspace-account-pin'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
@@ -172,6 +173,10 @@ export class TerminalUsageLimit {
     const account = pane ? terminal.paneAccount(pane) : undefined
     if (!pane || account === undefined) {
       return UNMOVED
+    }
+    if (workspaceRunsOwnAccount(adapter.provider, pane.pty)) {
+      const reasonText = automaticAccountSwitchReasonText('workspace-pinned', adapter.label)
+      return limit === null ? UNMOVED : { outcome: 'unmoved', reasonText }
     }
     const mover = this.deps.paneMover()
     const paneMoved = (): boolean => {

@@ -1,3 +1,8 @@
+import {
+  encodeAgentAccountPinClearsForRpc,
+  hasAgentAccountPinUpdate
+} from '../../../../../../shared/agent-accounts/agent-account-pin'
+import { PROJECT_AGENT_ACCOUNT_PIN_RUNTIME_CAPABILITY } from '../../../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
 import { assertWorkspaceAttachmentWriteCapability } from '../../../../runtime/workspace-links/runtime-workspace-attachment-capabilities'
 import type { WorkspaceAttachmentMutation } from '../../../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import { getLegacyWorkspaceReviewSelectionUpdates } from '../../../../../../shared/workspace-attachments/workspace-attachment-legacy'
@@ -137,6 +142,16 @@ async function persistWorktreeMetaUntracked(
       )
     )
   }
+  if (target.kind === 'environment' && hasAgentAccountPinUpdate(updates)) {
+    await assertRuntimeEnvironmentCapability(
+      target.environmentId,
+      PROJECT_AGENT_ACCOUNT_PIN_RUNTIME_CAPABILITY,
+      translate(
+        'accounts.workspacePin.updateRemote',
+        'Update Orca on that computer to choose the account this workspace uses.'
+      )
+    )
+  }
   let compatibleUpdates = updates
   const legacySelection = getLegacyWorkspaceReviewSelectionUpdates(updates)
   if (
@@ -176,7 +191,7 @@ async function persistWorktreeMetaUntracked(
     'worktree.set',
     {
       worktree: identityKey ? `identity:${identityKey}` : toRuntimeWorktreeSelector(worktreeId),
-      ...encodePushTargetClearForRuntimeRpc(compatibleUpdates)
+      ...encodeAgentAccountPinClearsForRpc(encodePushTargetClearForRuntimeRpc(compatibleUpdates))
     },
     { timeoutMs: 15_000 }
   )

@@ -1,3 +1,4 @@
+import { workspaceRunsOwnAccount } from '../../../providers/accounts/workspace-account-pin'
 import type {
   AutomaticSwitchProvider,
   AutomaticSwitchTerminalAdapter,
@@ -224,7 +225,9 @@ export class AutomaticPaneHolderStore {
           this.byProvider.delete(provider)
         }
       }
-      return result
+      // A pinned workspace's pane restarts on its own account, so a switch never moves it.
+      const panes = result.panes.filter((pane) => !workspaceRunsOwnAccount(provider, pane.pty))
+      return { ...result, panes }
     } finally {
       this.activeScans -= 1
       if (this.activeScans === 0) {

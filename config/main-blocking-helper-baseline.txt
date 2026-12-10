@@ -165,10 +165,12 @@
 1 src/main/browser/site-settings/permissions/browser-site-permission-store.ts
 1 src/main/claude-accounts/profiles/claude-profile-homes.ts
 11 src/main/claude-accounts/profiles/claude-profile-paths.ts
+1 src/main/claude-accounts/profiles/routing/claude-account-usage-preparation.ts # a pinned launch writes its account pointer next to the existing sync launch preparation
 3 src/main/claude-accounts/profiles/routing/claude-observed-config-dirs.ts
 1 src/main/claude-accounts/profiles/routing/claude-profile-installed-router.ts
 1 src/main/claude-accounts/profiles/routing/claude-profile-launch-preparation.ts
-11 src/main/claude-accounts/profiles/routing/claude-profile-router.ts
+3 src/main/claude-accounts/profiles/routing/claude-profile-project-pin.ts # pointer write moved from claude-profile-router.ts; a pinned pane writes its own pointer beside the existing sync selection-pointer write
+13 src/main/claude-accounts/profiles/routing/claude-profile-router.ts # +2: inline sync pointer write moved into helpers, plus the pinned pointer beside it on the already-sync launch path
 3 src/main/claude-accounts/profiles/setup/claude-profile-history.ts
 14 src/main/claude-accounts/profiles/setup/claude-profile-prompt-history.ts
 10 src/main/claude-accounts/profiles/setup/claude-profile-provisioning.ts
@@ -242,7 +244,7 @@
 2 src/main/codex-accounts/runtime-home/legacy-host/legacy-shared-config-compatibility.ts
 2 src/main/codex-accounts/runtime-home/legacy-host/runtime-home-service-legacy-migration.ts
 9 src/main/codex-accounts/runtime-home/routing/runtime-home-service-home-routing.ts # Codex launch prep from #43365 already merged; unblocks main, async follow-up owed
-9 src/main/codex-accounts/runtime-home/routing/runtime-home-service-launch.ts
+11 src/main/codex-accounts/runtime-home/routing/runtime-home-service-launch.ts # +2: a pinned Codex launch reuses the existing sync managed-home preparation the selected account runs
 8 src/main/codex-accounts/runtime-home/routing/runtime-home-service-managed-home.ts
 1 src/main/codex-accounts/runtime-home/runtime-home-service-paths.ts
 1 src/main/codex-accounts/runtime-home/runtime-home-service-sync.ts

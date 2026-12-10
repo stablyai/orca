@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest'
+import { workspaceSavedHostAccountId, type WorkspaceAccountPinStore } from './workspace-account-pin'
+
+const settings = {
+  claudeManagedAccounts: [
+    { id: 'claude-ci-pool' },
+    { id: 'claude-build-box-1' },
+    { id: 'claude-wsl', managedAuthRuntime: 'wsl' }
+  ],
+  codexManagedAccounts: [
+    { id: 'codex-ci-pool', managedHomePath: '/home/dev/.orca/codex/ci-pool' },
+    { id: 'codex-unc', managedHomePath: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\.codex' }
+  ]
+}
+
+function store(state: { repo?: object; meta?: object; folder?: object }): WorkspaceAccountPinStore {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a partial fake store; resolution reads only the pin and account id fields set here.
+  return {
+    getRepo: (id: string) => (id === 'acme-web' ? state.repo : undefined),
+    getWorktreeMeta: (id: string) => (id === 'acme-web::/src/acme-web' ? state.meta : undefined),
+    getFolderWorkspace: (id: string) => (id === 'notes' ? state.folder : undefined),
+    getSettings: () => settings
+  } as unknown as WorkspaceAccountPinStore
+}
+
+const WORKTREE = 'acme-web::/src/acme-web'
+
+describe('workspaceSavedHostAccountId', () => {
+  it('prefers the workspace pin, then the project pin, and only saved host accounts', () => {
+    const project = { claudeAccountId: 'claude-ci-pool', codexAccountId: 'codex-ci-pool' }
+    expect(workspaceSavedHostAccountId('claude', WORKTREE, store({ repo: project }))).toBe(
+      'claude-ci-pool'
+    )
+    const own = store({ repo: project, meta: { claudeAccountId: 'claude-build-box-1' } })
+    expect(workspaceSavedHostAccountId('claude', WORKTREE, own)).toBe('claude-build-box-1')
+    expect(workspaceSavedHostAccountId('codex', WORKTREE, own)).toBe('codex-ci-pool')
+    // Removed and WSL accounts follow the selection rather than launching the wrong home.
+    for (const claudeAccountId of ['claude-removed', 'claude-wsl']) {
+      expect(
+        workspaceSavedHostAccountId('claude', WORKTREE, store({ meta: { claudeAccountId } }))
+      ).toBeNull()
+    }
+    expect(
+      workspaceSavedHostAccountId(
+        'codex',
+        WORKTREE,
+        store({ repo: { codexAccountId: 'codex-unc' } })
+      )
+    ).toBeNull()
+    expect(workspaceSavedHostAccountId('claude', WORKTREE, store({}))).toBeNull()
+  })
+
+  it('reads a folder workspace by its bare id or its folder key', () => {
+    const folder = store({ folder: { codexAccountId: 'codex-ci-pool' } })
+    expect(workspaceSavedHostAccountId('codex', 'notes', folder)).toBe('codex-ci-pool')
+    expect(workspaceSavedHostAccountId('codex', 'folder:notes', folder)).toBe('codex-ci-pool')
+  })
+})

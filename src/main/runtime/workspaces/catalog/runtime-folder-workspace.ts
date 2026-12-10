@@ -1,3 +1,4 @@
+import { pickAgentAccountPins } from '../../../../shared/agent-accounts/agent-account-pin'
 import { DEFAULT_WORKSPACE_STATUS_ID } from '../../../../shared/workspace/status/workspace-statuses'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
@@ -83,6 +84,7 @@ export function mergeRuntimeFolderWorkspace(
     ...(meta.botOwner !== undefined ? { botOwner: meta.botOwner } : {}),
     ...(meta.priorWorktreeIds !== undefined ? { priorWorktreeIds: meta.priorWorktreeIds } : {}),
     workspaceStatus: meta.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID,
+    ...pickAgentAccountPins(meta),
     diffComments: meta.diffComments,
     mobileDiffReview: meta.mobileDiffReview
   }

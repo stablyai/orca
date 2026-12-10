@@ -39,6 +39,13 @@ import {
   useImeEnterGestureOwnership
 } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { WorktreeAccountField } from './WorktreeAccountField'
+import {
+  agentAccountPinField,
+  pickAgentAccountPins,
+  REPO_AGENT_ACCOUNT_FIELDS,
+  type AgentAccountPins
+} from '../../../../../../shared/agent-accounts/agent-account-pin'
 
 const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
   const t = useTranslate()
@@ -69,15 +76,14 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
     ownerRepoId,
     executionHostId
   })
+  const workspaceHostId = worktree
+    ? worktree.runtimeOwnerEnvironmentId
+      ? toRuntimeExecutionHostId(worktree.runtimeOwnerEnvironmentId)
+      : (executionHostId ?? getWorktreeExecutionHostId(worktree, undefined))
+    : undefined
   const repo = useAppStore((s) =>
-    worktree && !isFolderWorkspace
-      ? (findIndexedRepoOwnerForHost(
-          s.repos,
-          worktree.repoId,
-          worktree.runtimeOwnerEnvironmentId
-            ? toRuntimeExecutionHostId(worktree.runtimeOwnerEnvironmentId)
-            : (executionHostId ?? getWorktreeExecutionHostId(worktree, undefined))
-        ) ?? undefined)
+    worktree && workspaceHostId && !isFolderWorkspace
+      ? (findIndexedRepoOwnerForHost(s.repos, worktree.repoId, workspaceHostId) ?? undefined)
       : undefined
   )
   const [initial] = useState(() => ({
@@ -89,13 +95,15 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
       typeof modalData.currentComment === 'string'
         ? modalData.currentComment
         : (worktree?.comment ?? ''),
-    items: getWorkspaceAttachments(worktree ?? {})
+    items: getWorkspaceAttachments(worktree ?? {}),
+    accountPins: pickAgentAccountPins(worktree)
   }))
   const [displayNameInput, setDisplayNameInput] = useState(initial.displayName)
   // Why: retyping the automatic branch name is still an explicit name, so editing pins it.
   const [displayNameEdited, setDisplayNameEdited] = useState(false)
   const [commentInput, setCommentInput] = useState(initial.comment)
   const [items, setItems] = useState<WorkspaceAttachment[]>(initial.items)
+  const [accountPins, setAccountPins] = useState<AgentAccountPins>(initial.accountPins)
   const [notesOpen, setNotesOpen] = useState(
     Boolean(initial.comment.trim()) || focusField === 'comment'
   )
@@ -125,7 +133,13 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
           ...buildWorkspaceAttachmentEdits({
             initial: initial.items,
             draft: items
-          })
+          }),
+          // An own undefined key clears the workspace's account, so it inherits the project's again.
+          ...Object.fromEntries(
+            REPO_AGENT_ACCOUNT_FIELDS.filter(
+              (field) => accountPins[field] !== initial.accountPins[field]
+            ).map((field) => [field, accountPins[field]])
+          )
         }
         const result =
           executionHostId || suppressHostedReviewRefresh
@@ -261,6 +275,20 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
                 : 'github-issue'
             }
             disabled={saving}
+          />
+          <WorktreeAccountField
+            host={
+              worktree && workspaceHostId ? { hostId: workspaceHostId, path: worktree.path } : null
+            }
+            projectPins={repo}
+            value={accountPins}
+            disabled={saving}
+            onChange={(agent, accountId) =>
+              setAccountPins((current) => ({
+                ...current,
+                [agentAccountPinField(agent)]: accountId ?? undefined
+              }))
+            }
           />
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">

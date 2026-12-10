@@ -1,3 +1,4 @@
+import { REPO_AGENT_ACCOUNT_FIELDS } from '../../../shared/agent-accounts/agent-account-pin'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import {
@@ -128,6 +129,8 @@ export class RepoUpdatePersistenceOperations {
       externalWorktreeDiscoverySuppressedAt?: Repo['externalWorktreeDiscoverySuppressedAt'] | null
       hiddenAt?: Repo['hiddenAt'] | null
       ghAccount?: GhAccountBinding | null
+      claudeAccountId?: string | null
+      codexAccountId?: string | null
       browserProfileId?: string | null
     }
   ): Repo | null {
@@ -210,6 +213,15 @@ export class RepoUpdatePersistenceOperations {
     if ('ghAccount' in sanitizedUpdates && sanitizedUpdates.ghAccount == null) {
       delete repo.ghAccount
       delete sanitizedUpdates.ghAccount
+    }
+    // Null clears a pin; undefined leaves it, so it must not reach the assign below either.
+    for (const field of REPO_AGENT_ACCOUNT_FIELDS) {
+      if (field in sanitizedUpdates && sanitizedUpdates[field] == null) {
+        if (sanitizedUpdates[field] === null) {
+          delete repo[field]
+        }
+        delete sanitizedUpdates[field]
+      }
     }
     if ('worktreeBasePath' in sanitizedUpdates && sanitizedUpdates.worktreeBasePath === undefined) {
       delete repo.worktreeBasePath

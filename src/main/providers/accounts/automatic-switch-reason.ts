@@ -138,6 +138,7 @@ export type AutomaticAccountSwitchSkipReason =
   | 'not-signed-in'
   | 'could-not-check'
   | 'history-cannot-move'
+  | 'workspace-pinned'
 
 export const pickAutomaticSwitchSkipReason = (flags: {
   historyBlocked?: boolean
@@ -215,6 +216,12 @@ export function automaticAccountSwitchReasonText(
       return translate(
         'accounts.automaticSwitchReason.historyCannotMove',
         "{{agent}} is out of usage, but this chat can't continue on another account. Start a new chat to use one.",
+        { agent }
+      )
+    case 'workspace-pinned':
+      return translate(
+        'accounts.automaticSwitchReason.workspacePinned',
+        "{{agent}} is out of usage on the account this workspace is set to use, so Orca didn't switch it. Choose another account for the workspace or its project to continue.",
         { agent }
       )
   }

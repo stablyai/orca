@@ -15,6 +15,7 @@ import { HostNewBotSheet } from './host-new-bot-sheet'
 import { WorkspaceDetailsSheet } from './workspace-actions/workspace-details-sheet'
 import { WorkspaceRenameSheet } from './workspace-actions/workspace-rename-sheet'
 import { WorkspaceStatusSheet } from './workspace-actions/workspace-status-sheet'
+import { WorkspaceAccountSheet } from './workspace-actions/workspace-account-sheet'
 import { WorkspaceDeleteConfirmSheet } from './workspace-actions/workspace-delete-confirm-sheet'
 import { useWorkspaceRowMenuActions } from './workspace-actions/use-workspace-row-menu-actions'
 import { useWorkspaceHandToBot } from './workspace-actions/use-workspace-hand-to-bot'
@@ -62,6 +63,7 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
   // Tied to the menu's row, so a menu closed elsewhere never reopens on the rename sheet.
   const [renameTarget, setRenameTarget] = useState<Worktree | null>(null)
   const [statusTarget, setStatusTarget] = useState<Worktree | null>(null)
+  const [accountTarget, setAccountTarget] = useState<Worktree | null>(null)
   // Hand off's two choices, swapped into the drawer when both are offered.
   const [handOffChoices, setHandOffChoices] = useState<ActionSheetAction[] | null>(null)
   const handToBot = useWorkspaceHandToBot({
@@ -71,6 +73,7 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
   const closeActionSheet = () => {
     setRenameTarget(null)
     setStatusTarget(null)
+    setAccountTarget(null)
     setHandOffChoices(null)
     handToBot.reset()
     state.setConfirmDelete(null)
@@ -90,6 +93,7 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
     server: actionServer,
     onRename: setRenameTarget,
     onMoveToStatus: setStatusTarget,
+    onChooseAccount: setAccountTarget,
     onHandToBot: handToBot.open,
     onChooseHandOff: setHandOffChoices
   })
@@ -143,6 +147,8 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
               onPick={actions.setWorktreeStatus}
               onClose={closeActionSheet}
             />
+          ) : actionTarget && accountTarget === actionTarget ? (
+            <WorkspaceAccountSheet row={actionTarget} client={client} />
           ) : actionTarget && handToBot.target === actionTarget ? (
             handToBot.sheet(actionTarget, closeActionSheet)
           ) : handOffChoices ? (

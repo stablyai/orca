@@ -547,6 +547,12 @@
       "copyCode": "Copy code",
       "waitingForPage": "Waiting for you to finish on the page",
       "signedInAs": "Signed in as {{email}}"
+    },
+    "pin": {
+      "removedAccount": "Removed account",
+      "followActive": "Active account ({{account}})",
+      "followActiveDefault": "Active account",
+      "followProject": "Project account ({{account}})"
     }
   },
   "agentHistory": {
@@ -1131,6 +1137,18 @@
       "thisServer": "this server",
       "keepReachable": "Keep {{server}} reachable",
       "evenWhenAsleep": "Even when {{desktop}} sleeps"
+    },
+    "workspaceAccount": {
+      "title": "Account",
+      "unavailable": "This workspace uses the sign-in on the machine that runs it.",
+      "workspaceTitle": "{{agent}} for this workspace",
+      "projectTitle": "{{agent}} for the project",
+      "workspaceRow": "{{agent}} · This workspace",
+      "projectRow": "{{agent}} · Project",
+      "description": "New Claude and Codex sessions here use this account. The workspace’s choice wins over the project’s.",
+      "none": "No saved Claude or Codex accounts on this computer. Add one in Accounts.",
+      "offline": "Connect to this computer to choose an account.",
+      "failed": "Couldn't load or save the account. Try again."
     }
   },
   "webShell": {

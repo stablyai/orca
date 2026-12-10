@@ -111,6 +111,10 @@ export type WorktreeMeta = {
   orcaCreationWorkspaceLayout?: OrcaWorkspaceLayout
   /** User-assigned workspace board status for manual sidebar organization. */
   workspaceStatus?: WorkspaceStatus
+  /** Saved Claude account this workspace's sessions launch under, over its project's. */
+  claudeAccountId?: string
+  /** Saved Codex account this workspace's sessions launch under, over its project's. */
+  codexAccountId?: string
   diffComments?: DiffComment[]
   /** Prior path-derived IDs let session GC/hydration retain sessions across folder renames. Removed with the worktree. */
   priorWorktreeIds?: string[]

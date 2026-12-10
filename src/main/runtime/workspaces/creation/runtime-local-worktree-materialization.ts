@@ -1,3 +1,4 @@
+import { pickAgentAccountPins } from '../../../../shared/agent-accounts/agent-account-pin'
 import fs from 'node:fs/promises'
 import type { LocalGitExecOptions } from '../../../git/refs/resolution/repo-default-base-ref'
 import { randomUUID } from 'node:crypto'
@@ -180,7 +181,8 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
         ...(request.manualOrder !== undefined ? { manualOrder: request.manualOrder } : {}),
         ...(request.workspaceStatus !== undefined
           ? { workspaceStatus: request.workspaceStatus }
-          : {})
+          : {}),
+        ...pickAgentAccountPins(request)
       })
     )
   } catch (error) {

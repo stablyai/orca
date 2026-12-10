@@ -1,3 +1,9 @@
+import { resolveCurrentWorktreeSelector } from '../../workspace-selection/workspace-selector'
+import type { AgentAccountPinUpdates } from '../../../shared/agent-accounts/agent-account-pin'
+import {
+  readWorkspaceAccountPinFlag,
+  saveWorkspaceAccountPin
+} from '../../accounts/workspace-account-pin-flag'
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import { withReceiptNext } from '../receipt-next-text'
@@ -51,6 +57,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
         )
       }
     }
+    const accountPin = await readWorkerAccountPin(ctx)
     const task = getOptionalStringFlag(flags, 'task')
     const spec = await readTextOrFileFlag(flags, cwd, 'spec', false)
     const taskTitle = getOptionalStringFlag(flags, 'task-title')
@@ -74,6 +81,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       baseBranch: getOptionalStringFlag(flags, 'base-branch'),
       displayName: getOptionalStringFlag(flags, 'display-name'),
       comment: getOptionalStringFlag(flags, 'comment'),
+      ...accountPin?.created,
       setup: getOptionalStringFlag(flags, 'setup'),
       agent: getOptionalStringFlag(flags, 'agent'),
       model,
@@ -84,6 +92,13 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       run: getOptionalStringFlag(flags, 'run'),
       from: await resolveCoordinatorTerminalHandle(flags, cwd, client),
       devMode: isDevCliInvocation()
+    }
+    if (accountPin?.existing) {
+      const worktree =
+        !params.worktree || params.worktree === 'current'
+          ? await resolveCurrentWorktreeSelector(cwd, client)
+          : params.worktree
+      await saveWorkspaceAccountPin(client, worktree, accountPin.existing)
     }
     // Once a start was sent, the note prints however it ends: started, recovered or thrown.
     const result = await callOrchestrationMutation<WorkerStartAgentReceipt>(
@@ -167,4 +182,29 @@ export async function keepWorkerOpen(client: RuntimeClient, dispatch: string): P
   } catch (error) {
     return error instanceof RuntimeClientError ? error.code : 'keep_open_failed'
   }
+}
+
+/** `--account`: a new worker workspace is created on it; an existing one saves it before the start. */
+async function readWorkerAccountPin(
+  ctx: Parameters<CommandHandler>[0]
+): Promise<
+  | { created: AgentAccountPinUpdates; existing?: undefined }
+  | { created?: undefined; existing: AgentAccountPinUpdates }
+  | undefined
+> {
+  if (!ctx.flags.has('account')) {
+    return undefined
+  }
+  // Account ids belong to one computer, and this command resolves them on the one it reaches.
+  if (ctx.flags.has('on') || ctx.flags.has('terminal') || ctx.flags.has('retry-of')) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--account cannot combine with --on, --terminal or --retry-of. Set the account on that workspace with orca worktree set --agent <id> --account.'
+    )
+  }
+  const pin = await readWorkspaceAccountPinFlag(ctx, getOptionalStringFlag(ctx.flags, 'agent'))
+  if (!pin) {
+    return undefined
+  }
+  return startsInNewWorkspace(ctx.flags) ? { created: pin } : { existing: pin }
 }

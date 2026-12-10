@@ -1,3 +1,4 @@
+import { REPO_AGENT_ACCOUNT_FIELDS } from '../../../../../../shared/agent-accounts/agent-account-pin'
 import type { WorkspaceAttachmentMutation } from '../../../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import type { AppState } from '../../../types'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
@@ -242,6 +243,12 @@ export function getFolderWorkspaceMetaUpdates(
       .filter((field) => updates[field] !== undefined)
       .map((field) => [field, updates[field]])
   )
+  // An own undefined clears the workspace's account, so it passes through unfiltered.
+  for (const field of REPO_AGENT_ACCOUNT_FIELDS) {
+    if (Object.hasOwn(updates, field)) {
+      next[field] = updates[field]
+    }
+  }
   if (updates.displayName !== undefined) {
     next.name = updates.displayName
     next.pendingFirstAgentMessageRename = updates.pendingFirstAgentMessageRename ?? false
