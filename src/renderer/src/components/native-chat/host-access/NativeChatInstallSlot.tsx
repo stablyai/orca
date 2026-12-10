@@ -39,7 +39,8 @@ const RESERVED: NativeChatInstallSlotState = { kind: 'reserved' }
 export function useNativeChatInstallSlot(
   props: Pick<NativeChatStructuredViewProps, 'target' | 'agent' | 'isVisible' | 'sessionId'>,
   agentLabel: string,
-  layout: ManagedRuntimeInstallLayout
+  layout: ManagedRuntimeInstallLayout,
+  sessionActive = false
 ): {
   slot: NativeChatInstallSlotState
   signIn: NativeChatSignInStripState | null
@@ -56,7 +57,8 @@ export function useNativeChatInstallSlot(
   // Advisory, as the host's other verdicts: a login agy gets elsewhere isn't seen at once.
   const signIn = useAntigravityChatSignInStrip(
     antigravity && slot.kind === 'none' ? props.target : null,
-    props.agent
+    props.agent,
+    sessionActive
   )
   const unavailableHint =
     slot.kind === 'install'

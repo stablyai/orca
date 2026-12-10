@@ -228,7 +228,7 @@ export function MobileNewTabSheet({
             title={t('session.browserProfile.title', 'Profile')}
             leading={<UserRound size={16} color={iconColor} />}
             value={browserProfileLabel}
-            navigates
+            picker
             onPress={() => closeThen(onChooseBrowserProfile)}
           />
         ) : null}

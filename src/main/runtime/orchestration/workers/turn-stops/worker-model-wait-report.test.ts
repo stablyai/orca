@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemBody } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionFailureSentence } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { OrchestrationDb } from '../../db/orchestration-db'
@@ -80,20 +81,19 @@ describe('the model-wait notice', () => {
     // Capping before redacting or folding would keep neither the same line nor the inside sentinel.
     expect(words.slice(0, kept)).not.toContain(inside)
 
-    const body = {
+    const body: AgentJournalItemBody = {
       kind: 'status',
       tone: 'warning',
-      text: words,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: inject hostile saved retry text to exercise redaction after the read.
+      text: words as AgentSessionFailureSentence,
       failure: { kind: 'providerRetrying' }
     }
-    const feed: { onItems?: (ids: readonly string[] | null) => void } = {}
+    const feed: { onItems?: Parameters<ChatModelWaitJournal['observe']>[1] } = {}
     const journal: ChatModelWaitJournal = {
       observe: (_sessionId, listener) => {
         feed.onItems = listener
         return () => {}
-      },
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the watch reads only these fields.
-      item: async (_sessionId, itemId) => ({ itemId, body }) as unknown as AgentJournalRenderItem
+      }
     }
     const wakes: { handle: string; type: string }[] = []
     const watch = new ChatWorkerModelWait(
@@ -107,7 +107,7 @@ describe('the model-wait notice', () => {
       journal
     )
     watch.observe(SESSION, 'working')
-    feed.onItems?.(['retry-1'])
+    feed.onItems?.([{ itemId: 'retry-1', body, revision: 1, sequence: 1, observedAt: Date.now() }])
     await vi.advanceTimersByTimeAsync(0)
 
     const mail = () => db.getUnreadRunMailbox(run.id, 100, ['escalation', 'status'])

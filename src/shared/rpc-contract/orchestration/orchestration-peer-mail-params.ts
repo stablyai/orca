@@ -39,6 +39,9 @@ export const PeerMailDeliverParams = lazyZodSchema(() =>
     replyTo: OptionalString,
     /** With a `bot:` address: one of that bot's chats, or `new`; resolved by the receiving Orca. */
     chat: OptionalString,
+    /** With `chat`: the bot's Home Chat takes it once that chat takes no mail, as a room asks a member
+     *  in the chat it joined with; an older Orca ignores it. */
+    homeOnceClosed: z.literal(true).optional(),
     /** With a `bot:` address: an item number of that bot's. */
     item: OptionalString,
     /** With `item`: files the sender uploaded to this Orca's attachment store for the item's chat. */

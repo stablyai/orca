@@ -4,6 +4,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { DocsReadView, DocsWriteView } from '../../shared/google/google-files-types'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { pageOfText } from '../../shared/tool-output-limits'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 import { appendRequests } from './google-docs-markdown'
@@ -130,13 +131,28 @@ const BatchSchema = lazyZodSchema(() =>
   })
 )
 
-async function batchUpdate(api: GoogleApi, id: string, requests: unknown[], suggest = false) {
+async function batchUpdate(
+  api: GoogleApi,
+  doc: GoogleDocument,
+  requests: unknown[],
+  suggest = false
+) {
   return api.send(
     'docs',
     {
       method: 'POST',
-      url: `${DOCS}/${encodeURIComponent(id)}:batchUpdate`,
-      json: { requests, ...(suggest ? { writeControl: { writeMode: 'SUGGEST' } } : {}) }
+      url: `${DOCS}/${encodeURIComponent(doc.documentId)}:batchUpdate`,
+      json: {
+        requests,
+        ...(doc.revisionId || suggest
+          ? {
+              writeControl: {
+                ...(doc.revisionId ? { requiredRevisionId: doc.revisionId } : {}),
+                ...(suggest ? { writeMode: 'SUGGEST' } : {})
+              }
+            }
+          : {})
+      }
     },
     parseGoogleJson(BatchSchema)
   )
@@ -153,14 +169,14 @@ export async function appendDoc(
   const last = content.at(-1)
   // The body always ends with a newline; new text goes just before it.
   const endIndex = last?.endIndex ?? 2
-  const lastText = (last?.paragraph?.elements ?? [])
-    .map((part) => part.textRun?.content ?? '')
-    .join('')
-  const tabId = first?.tabProperties?.tabId
-  const requests = appendRequests(args.markdown, endIndex - 1, lastText.trim().length > 0).map(
-    (request) => withTab(request, tabId)
+  const hasContent = (last?.paragraph?.elements ?? []).some(
+    (part) => !part.textRun || (part.textRun.content ?? '').trim().length > 0
   )
-  await batchUpdate(api, doc.documentId, requests)
+  const tabId = first?.tabProperties?.tabId
+  const requests = appendRequests(args.markdown, endIndex - 1, hasContent).map((request) =>
+    withTab(request, tabId)
+  )
+  await batchUpdate(api, doc, requests)
   return written(api, doc, 'Added to the end')
 }
 
@@ -209,7 +225,7 @@ export async function replaceInDoc(
   }
   const answer = await batchUpdate(
     api,
-    doc.documentId,
+    doc,
     args.pairs.map((pair) => ({
       replaceAllText: {
         containsText: { text: pair.old, matchCase: args.matchCase === true },
@@ -260,7 +276,7 @@ export async function commentOnDoc(
   }
   const startIndex = only.text.at[only.start] ?? 0
   const endIndex = (only.text.at[only.start + args.on.length - 1] ?? startIndex) + 1
-  const answer = await batchUpdate(api, doc.documentId, [
+  const answer = await batchUpdate(api, doc, [
     {
       insertComment: {
         content: args.text,
@@ -276,7 +292,7 @@ export async function commentOnDoc(
   return written(api, doc, 'Commented on the quoted text')
 }
 
-const short = (text: string) => text.replace(/\s+/g, ' ').slice(0, 60)
+const short = (text: string) => sliceAtCodeUnitLimit(text.replace(/\s+/g, ' '), 60)
 
 const written = (api: GoogleApi, doc: GoogleDocument, done: string): DocsWriteView => ({
   account: api.email,

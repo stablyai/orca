@@ -47,6 +47,35 @@ export function pruneUnreferencedWorktreeIdentityMeta(
   return changed
 }
 
+function findMigratedIdentityMeta(
+  state: PersistedState,
+  worktreeId: string,
+  executionHostId: ExecutionHostId,
+  alias: string
+): WorktreeMeta | undefined {
+  const aliases = state.worktreeIdentityAliases?.[alias]
+  if (!aliases || aliases.length !== 1) {
+    return undefined
+  }
+  const key = aliases[0]
+  const identityMeta = state.worktreeMetaByIdentity?.[key]
+  if (!identityMeta) {
+    return undefined
+  }
+  const legacy = state.worktreeMeta[worktreeId]
+  if (!legacy || (legacy.hostId !== undefined && legacy.hostId !== executionHostId)) {
+    return identityMeta
+  }
+  return legacy.hostId === executionHostId &&
+    legacy.instanceId !== undefined &&
+    legacy.instanceId === identityMeta.instanceId &&
+    identityMeta.hostId === executionHostId &&
+    key ===
+      canonicalWorktreeIdentity({ worktreeId, executionHostId, instanceId: legacy.instanceId })
+    ? identityMeta
+    : undefined
+}
+
 function migrateLegacyWorktreeMetadata(
   state: PersistedState,
   worktreeId: string,
@@ -56,16 +85,25 @@ function migrateLegacyWorktreeMetadata(
   if (!meta || (meta.hostId !== undefined && meta.hostId !== executionHostId)) {
     return false
   }
+  const alias = composeWorktreeHostIdentity(executionHostId, worktreeId)
+  if (findMigratedIdentityMeta(state, worktreeId, executionHostId, alias)) {
+    return false
+  }
+  const existingAliases = state.worktreeIdentityAliases?.[alias]
   state.worktreeMetaByIdentity ??= {}
   state.worktreeIdentityAliases ??= {}
   let changed = false
   const instanceId = meta.instanceId ?? randomUUID()
-  if (!meta.instanceId) {
-    meta.instanceId = instanceId
-    changed = true
-  }
-  if (!meta.hostId) {
-    meta.hostId = executionHostId
+  // Replace immutably and share the row reference with worktreeMetaByIdentity so alias projection
+  // can use reference equality instead of isDeepStrictEqual on every save.
+  let migratedMeta = meta
+  if (!meta.instanceId || !meta.hostId) {
+    migratedMeta = {
+      ...meta,
+      instanceId,
+      hostId: meta.hostId ?? executionHostId
+    }
+    state.worktreeMeta[worktreeId] = migratedMeta
     changed = true
   }
   const identityKey = canonicalWorktreeIdentity({
@@ -74,15 +112,10 @@ function migrateLegacyWorktreeMetadata(
     instanceId
   })
   if (!state.worktreeMetaByIdentity[identityKey]) {
-    state.worktreeMetaByIdentity[identityKey] = {
-      ...meta,
-      instanceId,
-      hostId: executionHostId
-    }
+    state.worktreeMetaByIdentity[identityKey] = migratedMeta
     changed = true
   }
-  const alias = composeWorktreeHostIdentity(executionHostId, worktreeId)
-  const aliases = state.worktreeIdentityAliases[alias] ?? []
+  const aliases = existingAliases ?? []
   if (aliases.length === 0) {
     state.worktreeIdentityAliases[alias] = [identityKey]
     changed = true
@@ -162,11 +195,17 @@ export function getWorktreeMetaForHost(
 ): WorktreeMeta | undefined {
   const state = runtime.state
   const executionHostId = worktreeMetaHostFor(worktreeId, requestedHostId)
-  const changed = migrateLegacyWorktreeMetadata(state, worktreeId, executionHostId)
   const alias = composeWorktreeHostIdentity(executionHostId, worktreeId)
+  const migrated = findMigratedIdentityMeta(state, worktreeId, executionHostId, alias)
+  if (migrated) {
+    return migrated
+  }
+  const changed = migrateLegacyWorktreeMetadata(state, worktreeId, executionHostId)
   const identityKey = resolveAliasIdentityKey(state, alias)
   if (changed) {
-    scheduleSave(scheduling, WORKTREE_METADATA_DOMAINS)
+    scheduleSave(scheduling, WORKTREE_METADATA_DOMAINS, undefined, undefined, {
+      preservesWorktreeMetaKeys: true
+    })
   }
   if (identityKey) {
     return state.worktreeMetaByIdentity?.[identityKey]
@@ -175,7 +214,11 @@ export function getWorktreeMetaForHost(
   return !legacy?.hostId || legacy.hostId === executionHostId ? legacy : undefined
 }
 
-export { getAllWorktreeMetaForHost } from './worktree-host-meta-projection'
+export {
+  getAllWorktreeMetaForHost,
+  listAllWorktreeMetaEntries,
+  type WorktreeMetaHostEntry
+} from './worktree-host-meta-projection'
 
 export function setWorktreeMetaForHost(
   runtime: MetadataRuntime,
@@ -192,7 +235,9 @@ export function setWorktreeMetaForHost(
   if (identityKeys.length > 1 && meta.instanceId === undefined) {
     // The refused write still migrated the legacy row; save it and tell observers.
     if (migrated) {
-      scheduleSave(scheduling, WORKTREE_METADATA_DOMAINS)
+      scheduleSave(scheduling, WORKTREE_METADATA_DOMAINS, undefined, undefined, {
+        preservesWorktreeMetaKeys: true
+      })
     }
     throw new Error('Worktree identity is ambiguous for this host and locator.')
   }
@@ -218,10 +263,13 @@ export function setWorktreeMetaForHost(
   }
   state.worktreeMetaByIdentity[identityKey] = updated
   state.worktreeIdentityAliases[alias] = [identityKey]
+  const hadLegacyKey = Object.hasOwn(state.worktreeMeta, worktreeId)
   // Only the first known host owns the legacy locator projection.
   if (!legacy || legacy.hostId === executionHostId) {
     state.worktreeMeta[worktreeId] = updated
   }
+  const preservesWorktreeMetaKeys =
+    hadLegacyKey || Boolean(legacy && legacy.hostId !== executionHostId)
   const singleWorkspaceUnmoved =
     !migrated &&
     identityKeys.length <= 1 &&
@@ -237,15 +285,19 @@ export function setWorktreeMetaForHost(
         updated.externalConversations
       )
     : undefined
+  const baseWriteOptions =
+    singleWorkspaceUnmoved && meta.instanceId === undefined
+      ? withUnreadStateHint(linkWriteOptions, existing, updated)
+      : linkWriteOptions
   scheduleSave(
     scheduling,
     WORKTREE_METADATA_DOMAINS,
     undefined,
     undefined,
     // A migrated, rehomed or adopted row can change what this or another locator reads.
-    singleWorkspaceUnmoved && meta.instanceId === undefined
-      ? withUnreadStateHint(linkWriteOptions, existing, updated)
-      : linkWriteOptions
+    preservesWorktreeMetaKeys
+      ? { ...baseWriteOptions, preservesWorktreeMetaKeys: true }
+      : baseWriteOptions
   )
   for (const listener of runtime.worktreeMetaWriteListeners ?? []) {
     try {

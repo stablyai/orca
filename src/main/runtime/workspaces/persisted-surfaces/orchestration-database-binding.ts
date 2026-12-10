@@ -6,6 +6,7 @@ import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { AgentActivityOrchestrationResult } from '../../../../shared/rpc-contract/agent-activity/agent-activity-params'
 import { createAgentOrchestrationChangeNotice } from './agent-orchestration-change-notice'
 import { AgentOrchestrationSnapshotRevision } from './agent-orchestration-snapshot-revision'
+import { retireStrandedWorkerMailMonitor } from '../../orchestration/workers/reports/unread-worker-mail-bounce'
 
 // Keyed by runtime, not a field: the database can open while the runtime is still constructing.
 const runtimesWatchingAutoReleaseSetting = new WeakSet<object>()
@@ -40,16 +41,20 @@ export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRu
       if (change === 'progress' && dispatchId !== null) {
         // Progress notes only touch active dispatches (never cached in the settled worker cache)
         // and never alter lineage or usage-limit facts.
-        this.botItems.workersWritten([dispatchId], false)
-        const botIds = this.botChatTreeIndex?.ownersOf([dispatchId]) ?? null
-        if (botIds?.length !== 0) {
-          this.botChangeNotices.changed({ ...(botIds ? { botIds } : {}), kinds: ['workers'] })
+        const owners = this.botChatTreeIndex?.knownDispatchOwners(dispatchId)
+        if (owners?.size !== 0) {
+          this.botChangeNotices.changed({
+            ...(owners ? { botIds: [...owners] } : {}),
+            kinds: ['workers']
+          })
         }
         return
       }
       this.workerTurnStopReportDeps.usageLimitStall?.retire(dispatchId)
+      retireStrandedWorkerMailMonitor(this, () => this._orchestrationDb, dispatchId)
       this.botDispatchChanged(dispatchId, change)
       this.agentOrchestrationSnapshot.invalidate()
+      this.agentProjections.orchestrationReply.invalidate()
       this.noteAgentOrchestrationChanged()
     }
     db.workerTerminalAutoReleaseListener = () => {
@@ -64,6 +69,7 @@ export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRu
     // A paired server's changed verdict writes no row, so its readers are told here.
     db.federatedWorkersListener = (dispatchIds) => {
       this.botFederatedWorkersChanged(dispatchIds)
+      this.agentProjections.orchestrationReply.invalidate()
       const sessions = new Set(
         dispatchIds.flatMap((id) => db.getDispatchContextById(id)?.creator_orca_session_id ?? [])
       )

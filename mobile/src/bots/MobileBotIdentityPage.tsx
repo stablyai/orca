@@ -290,7 +290,6 @@ export function MobileBotIdentityPage(props: {
         <ListRow
           leading={<ImageUp size={18} color={colors.textSecondary} />}
           title={t('bots.picture.choosePhoto', 'Choose from Photos')}
-          navigates
           busy={busy}
           disabled={locked}
           onPress={() => void choosePhoto()}

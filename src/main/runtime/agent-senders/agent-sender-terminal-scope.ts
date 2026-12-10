@@ -1,7 +1,29 @@
 import type { AgentSenderAssociation } from '../../../shared/orchestration/mailbox/agent-sender-associations'
 import type { AgentSenderPane } from './agent-sender-live-panes'
-import type { AgentSenderScope } from './runtime-agent-sender-publication'
+import type { AgentSenderPublisher, AgentSenderScope } from './runtime-agent-sender-publication'
 import type { AgentSenderWorkers } from './runtime-agent-sender-worker-history'
+
+/** Each pane's tab list, for the panes whose list is not where they run. */
+export function agentSenderTabListsByPane(panes: Iterable<AgentSenderPane>): Map<string, string> {
+  return new Map(
+    [...panes].flatMap((pane) => (pane.tabList ? [[pane.paneKey, pane.tabList] as const] : []))
+  )
+}
+
+/** Withdraws published worker rows a failed refresh can no longer prove. */
+export function withdrawPublishedDispatchActors(
+  publisher: Pick<AgentSenderPublisher, 'current' | 'publish'>
+): void {
+  const current = publisher.current()
+  if (current.associations.some((row) => row.dispatchActor === true)) {
+    // Unread custody cannot prove any worker, including historical aliases; a relevant change retries.
+    publisher.publish({
+      ...current,
+      associations: stripDispatchActorRows(current.associations),
+      attachments: [...current.attachments]
+    })
+  }
+}
 
 /** Combines live original terminal handles with worker lineage rows and remote attachments. */
 export function stripDispatchActorRows(

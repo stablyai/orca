@@ -1,4 +1,6 @@
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type * as usageLimitAccounts from '../recovery/structured-agent-session-usage-limit-account-types'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkerDockPresence } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
 import type {
   AgentModelCatalogSource,
@@ -30,7 +32,10 @@ import type { SubmissionRejectionFact } from '../../../../shared/agent-session/f
 import type { AgentSessionOwnerProbe } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type {
+  AgentSessionAccountHome,
+  SwitchAccountHomeResolver
+} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { UsageLimitAccountScope } from '../recovery/structured-agent-session-usage-limit-account-scope'
 import type {
   AgentSessionNamingError,
@@ -39,7 +44,7 @@ import type {
 import type { JournalWriterCommit } from '../../agent-session-journal/journal-writer-changes'
 import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
-import type { AgentSessionUserNameWrite } from '../../../runtime/agent-session/records/agent-session-record-conversation-name'
+import type { SetAgentSessionUserName } from '../../../runtime/agent-session/records/agent-session-record-conversation-name'
 import type { AgentSessionRecoveryCapsule } from '../../../runtime/agent-session/records/agent-session-recovery-capsule'
 import type { AgentSessionSpawnTokenScan } from '../../../runtime/agent-session/ownership/agent-session-spawn-token-process-scan'
 import type { JournalSqlDatabase } from '../../agent-session-journal/database/journal-sql-database'
@@ -66,6 +71,7 @@ import type { StructuredAgentSessionStartupLimits } from '../startup/structured-
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentSessionSwitchResult } from '../../../../shared/agent-session/requests/agent-session-switch-execution'
 import type { StructuredAgentSessionTurnContext } from '../structured-agent-session-turn-context'
+import type { StructuredAgentSessionRewindCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
 
 export type StructuredAgentSessionCaller = {
   callerKey: string
@@ -75,6 +81,8 @@ export type StructuredAgentSessionCaller = {
   /** Consent-owning paired desktop, including the authenticated parent of a delegated phone. */
   telemetryOwnerKey?: string
   readsOptionsWithoutModel?: boolean
+  /** Whether this client can use `agent`; absent means it can use any. */
+  readsAgent?: (agent: string) => boolean
 }
 
 /** Reveal record-authoritative identity; unreadable chats retain tabs for failure display and Retry. */
@@ -124,6 +132,8 @@ export type StructuredAgentSessionProviderChild = StructuredAgentSessionProvider
   /** Read adapter-held sends at each decision. */
   readonly heldSends?: () => ReadonlySet<string> | undefined
   readonly exitObservation?: DeferredStructuredAgentSessionEventSink['exitObservation']
+  /** Set synchronously if this child's adapter reported a lost relay outcome before serialized close finished. */
+  outcomeLost?: true
   close?: StructuredAgentSessionChildClose
 }
 
@@ -145,6 +155,8 @@ export type StructuredAgentSessionEndedChild = StructuredAgentSessionProviderChi
     duringStartup: boolean
     /** A kept agent that had ended before its acquisition: queued sends never reached it. */
     endedBeforeAcquire?: true
+    /** Relay connection dropped before exit was observed from the agent itself. */
+    outcomeLost?: true
     startedFor?: string
     observedAt?: number
     /** Order exit against acceptance; requested closes retain their original Stop boundary. */
@@ -198,16 +210,23 @@ export type StructuredAgentSessionHostDeps = {
   resolveLaunchEnv?: (
     provider: AgentSessionRecord['provider']
   ) => Promise<Record<string, string> | undefined> | Record<string, string> | undefined
+  /** The account `agent` launches under in this chat's location, for a queued cross-agent send. */
+  resolveSwitchAccountHome?: SwitchAccountHomeResolver
+  /** Release gate for send-bound agent selections; production uses the shared gate. */
+  isProviderSwitchReleased?: () => boolean
   /** Execution-host path for a new floating session. */
   resolveWorkspacePath?: (workspaceId: string) => Promise<string>
   /** Whether picking another saved Antigravity account moves this usage-limited chat; absent: never. */
   canSwitchAntigravityAccount?: (record: AgentSessionRecord) => Promise<boolean>
   now?: () => number
-  idleSweep?: Pick<StructuredAgentSessionIdleSweepDeps, 'intervalMs' | 'idleMs'>
-  usageLimitAutoContinue?: {
+  idleSweep?: Pick<StructuredAgentSessionIdleSweepDeps, 'intervalMs' | 'idleMs' | 'onTick'>
+  /** Read when a turn ends and again before compacting, so a settings change applies at once. */
+  idleCompaction?: { enabled: () => boolean }
+  usageLimitAutoContinue?: usageLimitAccounts.UsageLimitAccountSwitching & {
     isEnabled: () => boolean
+    isAccountSwitchingEnabled?: () => boolean
     subscribe: (changed: () => void) => () => void
-    isWorkspaceAsleep: (workspaceId: string) => boolean
+    isWorkspaceAsleep: (workspaceId: string, hostId?: ExecutionHostId) => boolean
     /** The hold scope of a launch at `home` and its polled usage; undefined when it can't hold. */
     accountUsage?: (
       provider: AgentSessionRecord['provider'],
@@ -218,6 +237,8 @@ export type StructuredAgentSessionHostDeps = {
     /** The saved account a start of this chat would launch on now, where one home holds several
      *  (agy's); undefined when its agent names none. */
     launchAccountId?: (record: AgentSessionRecord) => string | undefined
+    /** Normalizes a persisted hit account ID (e.g. a prior-boot direct login) before attribution. */
+    normalizeHitAccountId?: (provider: AgentSessionRecord['provider'], accountId: string) => string
     /** Fallback hit identity for a pre-fix cut whose launch recorded no `accountId`. */
     legacyHitAccountId?: (
       record: AgentSessionRecord,
@@ -227,9 +248,17 @@ export type StructuredAgentSessionHostDeps = {
     accountLabel?: (
       provider: AgentSessionRecord['provider'],
       accountId: string
-    ) => string | undefined
+    ) => usageLimitAccounts.UsageLimitAccountLabel | undefined
     /** Called when the provider's selected saved account changed; returns the unsubscribe. */
     subscribeAccounts?: (changed: () => void) => () => void
+    /** Called when the set of providers with an open usage-limited chat changes. */
+    setUsageLimitedProviders?: (providers: ReadonlySet<AgentSessionRecord['provider']>) => void
+    /** Earliest reset among other cooling-down accounts when switching is on. */
+    earliestSwitchResetAt?: (r: AgentSessionRecord, now: number, at?: number) => number | undefined
+    /** Whether automatic account switching is currently enabled on this host. */
+    isAutomaticAccountSwitchingOn?: () => boolean
+    /** Lowers a provider's switch floor if needed so the user's explicit switch pick covers this cut. */
+    allowSwitchForCut?: (provider: string | undefined, turnEndedAt?: number) => void
   }
   assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
   startupLimits?: Partial<StructuredAgentSessionStartupLimits>
@@ -272,6 +301,10 @@ export type StructuredAgentSessionHostDeps = {
   modelCatalog?: AgentModelCatalogService
   /** A tool-free run (`toolFreeSession`) launches asking, whatever its chat chose. */
   toolFreeSession?: (sessionId: string) => boolean
+  /** Orca chose this chat's first mode (a worker's): refused Auto then starts in Ask, not failing. */
+  autoFallsBackToAsk?: (sessionId: string) => boolean
+  /** True when the installed CLI meets the launch floor and failed only Auto's version gate. */
+  autoVersionFallback?: (agent: string, installed: string, minimum: string) => boolean
   /** The account home a start of this chat would launch under now, read without side effects;
    *  null for an agent whose chats keep the account they were created on. The default read may
    *  throw while that account's folder is missing; `identity` names it regardless. */
@@ -297,8 +330,13 @@ export type StructuredAgentSessionHostDeps = {
   quietTurnEnd?: QuietTurnEnd
   /** Whether a workspace is a bot's home, whose quiet-marker answers previews skip; absent: none is. */
   isBotHome?: (workspaceId: string) => boolean
+  /** Whether a teammate's own workspace in a shared agent's Home holds the chat's tab, which this
+   *  host's tab table never records; absent: none does. */
+  teammateListsChat?: (sessionId: string, workspaceId: string) => boolean
   /** Carries the user's chat name into the agent's own conversation; never delays the caller. */
   nameProviderConversation?: (record: AgentSessionRecord) => void
+  /** Host-installed checkpoint coordinator, attached by StructuredAgentSessionHost for recovery paths. */
+  rewindCheckpoints?: StructuredAgentSessionRewindCheckpoints
 }
 
 /** Whether a turn of this session that ended with this outcome is no news. */
@@ -324,12 +362,9 @@ export type StructuredAgentSessionConversationNaming = {
   regenerate: (sessionId: string) => boolean
   /** Saves the user's name for the chat; null when the host has no such chat. `name` is what the
    *  chat is called afterwards, which differs from the request when a legacy alias was refused. */
-  setUserName: (
-    sessionId: string,
-    name: string,
-    write: AgentSessionUserNameWrite,
-    onApplied?: (record: AgentSessionRecord) => void
-  ) => Promise<{ name: string | null; applied: boolean } | null>
+  setUserName: SetAgentSessionUserName
+  /** Applies an automatic provider title unless auto-naming is off or a user, worker, or bot/Home chat owns the name. */
+  setProviderName: (sessionId: string, name: string) => Promise<boolean>
 }
 
 export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverContext & {
@@ -338,15 +373,19 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
   acquireAborts?: Pick<StructuredAgentSessionAcquireAborts, 'begin'>
   deliveryOrder?: StructuredAgentSessionDeliveryOrder
   workChanged?: () => void
-  holdClosedInput?: (
-    clientMessageId: string,
-    fence: number,
-    cause: UnsentSendHold['cause']
-  ) => Promise<void>
+  holdClosedInput?: (id: string, fence: number, cause: UnsentSendHold['cause']) => Promise<void>
   settleEndedInput?: (owner: () => void) => Promise<void>
   /** A message the agent took: a chat keeps, where it has none saved, the options it ran. */
   recordRanOptions?: ReturnType<StructuredAgentSessionRanRecorder>
   turnContext?: StructuredAgentSessionTurnContext | undefined
+  /** Clears record.providerHandoff once the new harness accepts a turn carrying its context. */
+  clearProviderHandoff?: () => Promise<void>
+  /** Told once, as a picked message is first handed over: its one admission notice. */
+  onMessageAdmitted?: (message: AdmittedMessage) => void
+  /** Snapshots the workspace before a new top-level turn starts so rewind can restore files. */
+  captureTurnBaseline?: (id: string, signal?: AbortSignal, skip?: boolean) => Promise<void>
+  /** Re-checks account selection after pre-dispatch waits so a switch moves the send before dispatch. */
+  accountRefreshDue?: (signal?: AbortSignal) => Promise<boolean>
 }
 
 export type StructuredAgentSessionConversationLifetime = ReturnType<
@@ -366,10 +405,7 @@ export type StructuredAgentSessionConversationDelivery = {
   /** Settle edges affect status/steer holds without rows or renewed idle activity. */
   afterSettleEdge: (sessionId: string, journal: AgentSessionJournal) => void
   dispose: () => void
-  adoptOpened: (
-    sessionId: string,
-    opened: OpenedStructuredAgentSessionConversation
-  ) => Promise<void>
+  adoptOpened: (id: string, opened: OpenedStructuredAgentSessionConversation) => Promise<void>
 }
 
 /** A message a session took, as its host admitted it. */

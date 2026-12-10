@@ -240,7 +240,14 @@ async function createWorkspaceFromSeededRepo(page, timeoutMs) {
   }
 }
 
-const OVERLAY_DISMISS_LABELS = ['Got it', 'Dismiss setup scripts', 'Dismiss tip', 'Dismiss update']
+const OVERLAY_DISMISS_LABELS = [
+  'Got it',
+  'Dismiss setup scripts',
+  'Dismiss tip',
+  'Dismiss update',
+  'Stay in terminal',
+  'Not now'
+]
 const FEATURE_TIP_DIALOG_TITLES = [
   'Chat UI is here',
   'Let agents drive Orca with the Orca CLI',
@@ -308,9 +315,8 @@ export async function dismissOverlays(page, rounds = 3) {
     if (!acted) {
       return
     }
-    // Only press Escape when an overlay was actually dismissed; sending Escape to a focused
-    // PowerShell terminal prefixes the next keystroke as Alt+<key> (swallowing 'p' in powershell.exe).
-    await page.keyboard.press('Escape').catch(() => {})
+    // Never press Escape here: clicking a non-modal toast returns focus to the PowerShell terminal,
+    // where Escape prefixes the next keystroke as Alt+<key> (swallowing 'p' in powershell.exe).
     await page.waitForTimeout(400)
   }
 }

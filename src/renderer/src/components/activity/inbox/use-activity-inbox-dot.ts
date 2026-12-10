@@ -10,9 +10,11 @@ import { isBotWorkspaceId, selectBotWorkspaceIdsKey } from './activity-inbox-bot
 import {
   hasActivityInboxAgentAttention,
   hasActivityInboxBotAttention,
+  readActivityInboxBotKeys,
   subscribeToBotsAndSeen
 } from './activity-inbox'
 import { useLiveAccessRequests } from './use-live-access-requests'
+import { botsWithItemMarkedUnread } from './activity-inbox-bot-item-marks'
 
 // Same-turn heartbeats keep the epoch, so they never rerun the scan; turn and freshness changes bump it.
 const createAgentAttentionSelector = () =>
@@ -43,11 +45,31 @@ const createAgentAttentionSelector = () =>
       )
   )
 
+// Unrelated store writes keep the marks map, so they never rescan it.
+function createMarkedUnreadSelector() {
+  let lastMarks: AppState['botItemActivityMarks'] | null = null
+  let lastKeys: string | null = null
+  let last = ''
+  return (marks: AppState['botItemActivityMarks'], countedBotKeys: string): string => {
+    if (marks !== lastMarks || countedBotKeys !== lastKeys) {
+      lastMarks = marks
+      lastKeys = countedBotKeys
+      last = botsWithItemMarkedUnread(
+        marks,
+        new Set(countedBotKeys ? countedBotKeys.split('\u0001') : [])
+      ).join('\u0001')
+    }
+    return last
+  }
+}
+
 export type ActivityInboxAttention = {
   /** An agent waits on you, or has an outcome you haven't read. */
   agents: boolean
   /** A bot's Needs you holds something new to you, or an access request waits on your decision. */
   bots: boolean
+  /** The counted bots with an item re-marked unread, as one key; empty for none. */
+  unreadMarkBotKeys: string
 }
 
 /** What the Activity inbox has for you. Reads only what the renderer already holds; never fetches. */
@@ -76,13 +98,20 @@ export function useActivityInboxAttention(): ActivityInboxAttention {
   const botTasks = useSyncExternalStore(subscribeToBotsAndSeen, () =>
     hasActivityInboxBotAttention(botsEnabled)
   )
+  // An item you re-marked unread is news again, though the bot's seen cursor has passed it; only for a bot
+  // the inbox lists, as botTasks counts.
+  const [selectMarkedUnread] = useState(createMarkedUnreadSelector)
+  const countedBotKeys = useSyncExternalStore(subscribeToBotChanges, () =>
+    readActivityInboxBotKeys(botsEnabled)
+  )
+  const unreadMarkBotKeys = useAppStore((state) =>
+    selectMarkedUnread(state.botItemActivityMarks, countedBotKeys)
+  )
   // A request is a to-do: it lights the dot until it is decided or expires.
   const access = useLiveAccessRequests().length > 0
-  return { agents, bots: botsEnabled && (botTasks || access) }
-}
-
-/** The rail's dot: anything at all in the inbox. */
-export function useActivityInboxDot(): boolean {
-  const { agents, bots } = useActivityInboxAttention()
-  return agents || bots
+  return {
+    agents,
+    bots: botsEnabled && (botTasks || unreadMarkBotKeys !== '' || access),
+    unreadMarkBotKeys: botsEnabled ? unreadMarkBotKeys : ''
+  }
 }

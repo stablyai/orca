@@ -8,6 +8,13 @@ import {
 } from '../../../../../shared/agent-session/view/agent-session-mcp-server-presentation'
 import { urlHost } from '@/components/settings/mcp-servers/mcp-server-words'
 import type { Translate } from '@/i18n/use-translate'
+import type { AgentSessionMcpPanelState } from '../../../../../shared/agent-session/view/use-agent-session-mcp-panel'
+
+export const isTrayAtRest = (state: AgentSessionMcpPanelState): boolean =>
+  state.result?.status === 'not-running' ||
+  (state.result?.status === 'ok' &&
+    state.servers.length > 0 &&
+    state.servers.every((server) => server.status === 'not-started'))
 
 export function mcpSourceLabel(source: string, t: Translate): string {
   switch (source) {

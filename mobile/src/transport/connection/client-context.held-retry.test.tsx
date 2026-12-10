@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { RelayOuterError } from '../encryption/mobile-relay-e2ee-link'
+import { RelayOuterError } from '../../../../src/shared/remote-runtime/relay/client/relay-e2ee-link'
 import { RelayReconnectController } from '../relay/mobile-relay-reconnect-controller'
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import type { HostProfile } from '../../host-catalog/host-profile'

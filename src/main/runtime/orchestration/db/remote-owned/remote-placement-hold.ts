@@ -1,7 +1,13 @@
 import { OrchestrationError } from '../../orchestration-error'
 import type { TaskStatus } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
-import { recordedCreatorIdentity, type DispatchCreator } from '../dispatch-depth'
+import {
+  inheritConnectorTurnSource,
+  recordedCreatorIdentity,
+  type CreatorTurnSourcePredecessor,
+  type DispatchCreator,
+  type RecordedCreatorIdentity
+} from '../dispatch-depth'
 
 export type RemotePlacementRow = {
   task_id: string
@@ -48,15 +54,71 @@ export function noteRemoteRunLinkPeerRun(
     .run(peerRunId, conversationId)
 }
 
+/** Narrow projection for retry attribution; never selects `last_report` or other payload columns. */
+export function getProvenRemoteDispatchCreator(
+  db: OrchestrationDb,
+  dispatchId: string,
+  runId: string
+): CreatorTurnSourcePredecessor | undefined {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT names exactly these three creator columns.
+  return db.db
+    .prepare(
+      `SELECT creator_handle, creator_orca_session_id, creator_turn_source
+       FROM remote_dispatches
+       WHERE dispatch_id = ? AND run_id = ? AND asker_proven = 1`
+    )
+    .get(dispatchId, runId) as CreatorTurnSourcePredecessor | undefined
+}
+
+function getLocalDispatchCreator(
+  db: OrchestrationDb,
+  dispatchId: string,
+  runId: string
+): CreatorTurnSourcePredecessor | undefined {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT names exactly these three creator columns.
+  return db.db
+    .prepare(
+      `SELECT creator_handle, creator_orca_session_id, creator_turn_source
+       FROM dispatch_contexts
+       WHERE id = ? AND run_id = ?`
+    )
+    .get(dispatchId, runId) as CreatorTurnSourcePredecessor | undefined
+}
+
+/** Creator identity for a remote placement, inheriting `'connector'` on same-creator retries. */
+export function resolveRemotePlacementCreator(
+  db: OrchestrationDb,
+  runId: string,
+  params: {
+    creator: DispatchCreator
+    retryOf?: string
+    retriesAttemptHere?: boolean
+  }
+): RecordedCreatorIdentity {
+  const creator = recordedCreatorIdentity(params.creator)
+  if (!params.retryOf || creator.creatorTurnSource !== null) {
+    return creator
+  }
+  const predecessor = params.retriesAttemptHere
+    ? getLocalDispatchCreator(db, params.retryOf, runId)
+    : getProvenRemoteDispatchCreator(db, params.retryOf, runId)
+  return inheritConnectorTurnSource(creator, [predecessor])
+}
+
 /** A same-key retry sends again. The server may already hold, or have forgotten, an earlier send
  *  under the key, even one this Orca marked never sent: its next answer proves the recorded asker
  *  only if they ask again. */
 export function resendRemoteReservation(
   db: OrchestrationDb,
   existing: RemotePlacementRow,
-  creator: DispatchCreator
+  creator: DispatchCreator,
+  retry?: { retryOf?: string; retriesAttemptHere?: boolean }
 ): void {
-  const asker = recordedCreatorIdentity(creator)
+  const asker = resolveRemotePlacementCreator(db, existing.run_id, {
+    creator,
+    retryOf: retry?.retryOf,
+    retriesAttemptHere: retry?.retriesAttemptHere
+  })
   if (
     asker.creatorOrcaSessionId !== existing.creator_orca_session_id ||
     asker.creatorHandle !== existing.creator_handle ||

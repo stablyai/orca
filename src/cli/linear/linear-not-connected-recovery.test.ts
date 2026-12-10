@@ -21,35 +21,23 @@ function format(flags: [string, string][], env: NodeJS.ProcessEnv = {}): string 
 }
 
 describe('linear_not_connected recovery', () => {
-  it('names the paired server and repeats its flag in the connect command', () => {
+  it('names the paired server and the command to run on it', () => {
     const text = format([['environment', 'build-vm']])
     expect(text).toContain('selected by --environment build-vm')
-    expect(text).toMatch(/\| \S+ linear connect --environment build-vm\n/)
-    expect(text).toContain('Next step: Connect Linear on this host, then retry the search.')
-  })
-
-  it('quotes a server name the shell would split', () => {
-    expect(format([['environment', 'Build VM']])).toMatch(
-      /linear connect --environment ['"]Build VM['"]\n/
+    // The Settings card changes the host its Host menu names, so the text must say to pick it.
+    expect(text).toContain(
+      'Settings > Integrations > Linear, with that server picked in the Host menu'
     )
-  })
-
-  it('names an inherited ORCA_ENVIRONMENT without repeating a flag', () => {
-    const text = format([], { ORCA_ENVIRONMENT: 'build-vm' })
-    expect(text).toContain('selected by ORCA_ENVIRONMENT=build-vm')
-    expect(text).toMatch(/\| \S+ linear connect\n/)
-  })
-
-  it('follows an explicit runtime host over an ambient pairing code', () => {
-    const text = format([['host', 'runtime:env-2']], { ORCA_PAIRING_CODE: 'orca://pair?code=x' })
-    expect(text).toContain('selected by --host runtime:env-2')
-    expect(text).toMatch(/linear connect --environment env-2\n/)
+    // Run on the server: `local` overrides a pairing its shell inherits, and no binary name is assumed.
+    expect(text).toContain('`linear connect --environment local`')
+    expect(text).not.toMatch(/orca(-ide)? linear connect/)
+    // The server's shell may differ from this one's, so no pipeline is printed for it.
+    expect(text).not.toMatch(/printf|\$env:/)
   })
 
   it('never echoes a pairing code', () => {
     const text = format([['pairing-code', 'orca://pair?code=secret']])
     expect(text).not.toContain('secret')
-    expect(text).toContain('linear connect --pairing-code <same code>')
   })
 
   it('adds nothing for the local host or an explicit local route', () => {

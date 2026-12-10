@@ -1,3 +1,6 @@
+import type { ClaudeRateLimitResetOutcome, ClaudeResetGrantsState } from './claude-reset-grants'
+export type * from './claude-reset-grants'
+
 export type RateLimitWindow = {
   /** Percentage of the window consumed (0–100). */
   usedPercent: number
@@ -36,7 +39,22 @@ type CreditExtraUsageBalance = ExtraUsageBalanceBase & {
 // Discriminate currency/credit balances so consumers cannot invent inappropriate currency or spend-limit fields.
 export type ExtraUsageBalance = CurrencyExtraUsageBalance | CreditExtraUsageBalance
 
+export type PrepaidBalanceEntry = {
+  currencyCode: string
+  total: number
+  granted: number
+  toppedUp: number
+}
+
+/** Prepaid monetary account balance returned by pay-as-you-go API providers (e.g. DeepSeek). */
+export type PrepaidAccountBalance = {
+  available: boolean
+  entries: PrepaidBalanceEntry[]
+}
+
 export type RateLimitBucket = RateLimitWindow & {
+  /** Stable provider bucket id when reported (e.g. Antigravity gemini-weekly, 3p-5h). */
+  id?: string
   name: string
   /** Named quota pool shared by sibling models (e.g. Antigravity model groups). */
   group?: string
@@ -67,7 +85,7 @@ export type UsageRateLimitFailureKind =
 /** Renderer-only: why a provider set up on this device shows no usage under the owning host. */
 export type OwnerNotSetUpPlaceholder =
   | { kind: 'not-configured'; ownerLabel: string; signInSavedHereOnly: boolean }
-  /** The host reports Claude on API-key billing and with no login alike, so it cannot say which. */
+  /** Hosts before API-key detection report Claude on API-key billing and with no login alike. */
   | { kind: 'claude-unknown'; ownerLabel: string }
 
 /** The account and runtime slot whose credentials a reading used; a null id is System default. */
@@ -96,20 +114,29 @@ export type UsageRateLimitMetadata = {
   attemptedAccount?: UsageReadingAccount
   /** Codex: the managed login this auth rejection actually came from. */
   authFailureAccount?: UsageReadingAccount & { accountId: string }
+  /** Antigravity: the active login that produced this reading, when known without prompting. */
+  account?: { id: string | null; email: string | null }
+  /** True when signed in with a session whose usage endpoint is not yet supported (e.g. Grok Build 2.0). */
+  unsupportedUsage?: boolean
+  /** When this login was last seen signed out, kept through later non-sign-in failures; not shown. */
+  signedOutAt?: number
 }
 
 export type ProviderRateLimits = {
   provider:
     | 'claude'
     | 'codex'
+    | 'gemini'
     | 'opencode-go'
     | 'kimi'
     | 'minimax'
     | 'grok'
     | 'antigravity'
     | 'cursor'
+    | 'copilot'
     | 'zcode'
     | 'muse'
+    | 'deepseek'
   /** 5-hour session window, null if not available. */
   session: RateLimitWindow | null
   /** 7-day weekly window, null if not available. */
@@ -120,9 +147,11 @@ export type ProviderRateLimits = {
   monthly?: RateLimitWindow | null
   /** Overage / pay-as-you-go balance the plan spends into once its windows cap. */
   extraUsage?: ExtraUsageBalance | null
-  /** Named per-model buckets (Cursor plan pools). */
+  /** Prepaid monetary account balance for providers without percentage windows (DeepSeek). */
+  prepaidBalance?: PrepaidAccountBalance | null
+  /** Named per-model buckets (Gemini models, Cursor plan pools). */
   buckets?: RateLimitBucket[]
-  /** Available earned Codex rate-limit reset credits, if reported. */
+  /** Available earned rate-limit reset credits (Codex) or summary of usable Claude grants. */
   rateLimitResetCredits?: {
     availableCount: number
     /** Total earned reset credits, including spent or expired credits, if reported. */
@@ -135,6 +164,8 @@ export type ProviderRateLimits = {
       grantedAt: number | null
     }[]
   } | null
+  /** Active-account Claude reset grants read while a usage window is at 100%. */
+  claudeResetGrants?: ClaudeResetGrantsState | null
   /** Subscription plan tier for the active account (Codex `plan_type`, e.g. "plus"). */
   planType?: string | null
   /** Unix ms timestamp of the last successful data update. */
@@ -152,6 +183,11 @@ export type CodexRateLimitResetResult = {
   state: RateLimitState
 }
 
+export type ClaudeRateLimitResetResult = {
+  outcome: ClaudeRateLimitResetOutcome
+  state?: RateLimitState
+}
+
 export type RateLimitRuntimeTarget = {
   runtime: 'host' | 'wsl'
   wslDistro: string | null
@@ -164,11 +200,25 @@ export type InactiveAccountUsage = {
   isFetching: boolean
 }
 
+/** One saved Antigravity account and its last-known cached quota reading on the active runtime target. */
+export type AntigravityAccountUsage = {
+  accountId: string
+  email: string | null
+  /** The name the user gave this account; the email stays its sign-in identity. */
+  displayName?: string
+  active: boolean
+  /** True when Orca selected this account for launches (even if a running agy temporarily wrote another login). */
+  selected?: boolean
+  rateLimits: ProviderRateLimits | null
+}
+
 export type GrokAccountStatus = {
   signedIn: boolean
   email: string | null
   teamId: string | null
   tokenFresh: boolean
+  /** False when signed in via Grok Build 2.0 (`cursor::session`), whose usage endpoint is not yet supported. */
+  usageSupported?: boolean
   error: string | null
 }
 
@@ -183,17 +233,32 @@ export type CursorAccountStatus = {
   error: string | null
 }
 
+export type CopilotAccountStatus = {
+  signedIn: boolean
+  login: string | null
+  host: string | null
+  planType: string | null
+  /** Where the allowance came from: verified `gh` CLI API, Copilot CLI's local user cache, or config-only login. */
+  source: 'gh-cli' | 'cli-cache' | 'config' | null
+  /** Set when `gh` is signed into a different GitHub account than Copilot CLI so the UI can warn without showing the wrong quota. */
+  mismatchLogin: string | null
+  error: string | null
+}
+
 export type RateLimitState = {
   claude: ProviderRateLimits | null
   codex: ProviderRateLimits | null
+  gemini: ProviderRateLimits | null
   opencodeGo: ProviderRateLimits | null
   kimi: ProviderRateLimits | null
   minimax: ProviderRateLimits | null
   grok: ProviderRateLimits | null
   antigravity: ProviderRateLimits | null
   cursor: ProviderRateLimits | null
+  copilot: ProviderRateLimits | null
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
+  deepseek: ProviderRateLimits | null
   /** Cookie is stored outside GlobalSettings; this durable flag keeps MiniMax visible across reloads/snapshot refreshes. */
   minimaxCookieConfigured: boolean
   /** Expose API-key presence only; main retains the secret. Combined with cookie presence, keeps MiniMax visible across reloads. */
@@ -204,14 +269,19 @@ export type RateLimitState = {
   grokAuthConfigured: boolean
   /** Presence of Cursor Keychain/legacy auth/IDE login only; tokens never leave main. */
   cursorAuthConfigured: boolean
+  /** Presence of GitHub Copilot CLI login or verified allowance only; no OAuth tokens are used. */
+  copilotAuthConfigured: boolean
   /** Expose GLM Coding Plan key presence only; retain secret in main and keep ZCode visible across reloads/refreshes. */
   zcodePlanApiKeyConfigured?: boolean
+  /** Expose DeepSeek API key presence (saved or env) only; retain secret in main and keep DeepSeek visible across reloads. */
+  deepseekApiKeyConfigured?: boolean
   claudeTarget: RateLimitRuntimeTarget
   codexTarget: RateLimitRuntimeTarget
+  antigravityTarget?: RateLimitRuntimeTarget
   inactiveClaudeAccounts: InactiveAccountUsage[]
   inactiveCodexAccounts: InactiveAccountUsage[]
-  /** Retired with Antigravity usage and always empty; older clients read it unguarded. */
-  antigravityAccounts?: []
+  /** Saved Antigravity accounts for `antigravityTarget` with last-known cached readings. */
+  antigravityAccounts?: AntigravityAccountUsage[]
 }
 
 export type RuntimeTargetUsageProvider = 'claude' | 'codex'
@@ -226,3 +296,10 @@ export type AttributedProviderUsage = {
 export type RuntimeTargetUsageRead = Partial<
   Record<RuntimeTargetUsageProvider, AttributedProviderUsage>
 >
+
+/** One runtime target's Antigravity reading and saved-account cache; `switched` flags a mid-read login change. */
+export type AntigravityTargetUsageRead = {
+  reading: ProviderRateLimits | null
+  accounts: AntigravityAccountUsage[]
+  switched?: true
+}

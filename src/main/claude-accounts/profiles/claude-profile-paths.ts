@@ -7,6 +7,7 @@ import {
 } from '../../../shared/agent-accounts/claude/claude-profile-routing'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
 import { ClaudeProfileSurfaceError } from './claude-profile-report'
 
@@ -25,21 +26,24 @@ export type ClaudeProfileDescriptor = {
 export type ClaudeProfileRead<T> =
   | { kind: 'present'; value: T }
   | { kind: 'absent' }
-  | { kind: 'unavailable'; error: unknown }
+  // `text` is set when the file was read but did not parse.
+  | { kind: 'unavailable'; error: unknown; text?: string }
 
 function isProfileObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 export function readClaudeProfileObject(file: string): ClaudeProfileRead<Record<string, unknown>> {
+  let text: string | undefined
   try {
-    const value: unknown = JSON.parse(readFileSync(file, 'utf8'))
+    text = readFileSync(file, 'utf8')
+    const value: unknown = parseJsonWithoutByteOrderMark(text)
     if (!isProfileObject(value)) {
       throw new Error('Expected a profile JSON object')
     }
     return { kind: 'present', value }
   } catch (error) {
-    return isDefinitiveAbsence(error) ? { kind: 'absent' } : { kind: 'unavailable', error }
+    return isDefinitiveAbsence(error) ? { kind: 'absent' } : { kind: 'unavailable', error, text }
   }
 }
 

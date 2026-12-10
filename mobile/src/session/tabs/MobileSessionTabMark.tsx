@@ -3,19 +3,7 @@ import { Image } from 'react-native'
 import { File, FileText, Globe, SquareTerminal } from 'lucide-react-native'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { mobileSessionTabKindLabel, type MobileSessionTabRow } from './mobile-session-tab-rows'
-import type { MobileSessionTab } from './mobile-session-tabs'
-import type { Translate } from '../../i18n/mobile-i18n'
-
-/** A tab menu's header: the tab's title centred, with what kind of tab it is under it. */
-export function mobileSessionTabMenuHeader(
-  tab: MobileSessionTab | null | undefined,
-  t: Translate
-): { centeredTitle: true; subtitle?: string } {
-  return tab
-    ? { centeredTitle: true, subtitle: mobileSessionTabKindLabel(tab, t) }
-    : { centeredTitle: true }
-}
+import type { MobileSessionTabRow } from './mobile-session-tab-rows'
 
 /** The tab's agent icon, else the page's favicon, else an icon for what kind of tab it is. */
 export function MobileSessionTabMark({

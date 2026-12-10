@@ -1,5 +1,7 @@
 // Sign-ins started from this window, by tool, as every surface showing them reads them: whether one
 // runs, how the last ended, and the one the bot's host runs for this window.
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import type {
   BotToolSignInAttemptView,
   BotToolSignInFailure
@@ -55,8 +57,25 @@ export type HostAttempt = {
   view: BotToolSignInAttemptView
   /** The page is open in this device's browser and its address comes back by paste. */
   paste: boolean
+  /** The page opened in this device's regular browser (paste or local loopback relay). */
+  regularBrowser?: boolean
 }
 export const hostAttempts = new Map<string, HostAttempt>()
+
+/** The tool's attempt, while `flowId` is still the newest from this window. */
+export function currentHostAttempt(key: string, flowId: string): HostAttempt | null {
+  const attempt = hostAttempts.get(key)
+  return attempt?.view.flowId === flowId ? attempt : null
+}
+
+/** Restores paste fallback if a relayed waiting attempt loses its local loopback listener. */
+export function restoreHostAttemptPaste(key: string, flowId: string): void {
+  const attempt = currentHostAttempt(key, flowId)
+  if (attempt?.view.state === 'waiting' && !attempt.paste) {
+    hostAttempts.set(key, { ...attempt, paste: true })
+    changed()
+  }
+}
 
 /** A sign-in from this window ended, as the host said. */
 export function end(
@@ -76,7 +95,11 @@ export function end(
 
 /** A sign-in page, like the connectors' setup: the default browser, where the owner's accounts are. */
 export function openBotToolSignInPage(url: string): void {
-  void window.api.shell.openUrl(url)
+  void Promise.resolve(window.api.shell.openUrl(url)).catch(() => {
+    toast.error(
+      translate('bots.host.signIn.openBrowserFailed', 'Couldn’t open your browser. Try again.')
+    )
+  })
 }
 
 /** Forgets every sign-in this window started. */

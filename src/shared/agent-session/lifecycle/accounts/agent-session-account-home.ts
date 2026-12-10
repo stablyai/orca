@@ -1,6 +1,8 @@
 /** Durable account binding: existing single-directory records or OpenCode's data context. */
 
 import type { AgentSessionStoredAgent } from '../records/agent-session-stored-agent'
+import type { AgentSessionRecord } from '../agent-session-record'
+import type { StructuredAgentId } from '../provider-handles/agent-session-provider-handle'
 
 /** Account root the chat was created or adopted under, where its history was first written. An agent
  *  whose launch follows the selection starts under the account selected now instead. */
@@ -24,6 +26,13 @@ export type OpenCodeAgentSessionAccountHome = {
 export type AgentSessionAccountHome =
   | LegacyAgentSessionAccountHome
   | OpenCodeAgentSessionAccountHome
+
+/** The account `agent` launches under in a chat's location, for the permission mode it runs with. */
+export type SwitchAccountHomeResolver = (
+  agent: StructuredAgentId,
+  record: AgentSessionRecord,
+  permissionMode?: string
+) => Promise<AgentSessionAccountHome>
 
 export function isLegacyAgentSessionAccountHome(
   home: AgentSessionAccountHome

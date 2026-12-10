@@ -807,3 +807,49 @@ it('leaves a picture the account must sign in again for to the sign-in, never th
     vi.useRealTimers()
   }
 })
+
+it('syncs the mascot picture of a Discord-only agent without Slack or GitHub', async () => {
+  const bot = makeTestBot({
+    avatar: 'mascot:A1',
+    slack: null,
+    github: null,
+    discordServers: [{ guildId: '100000000000000001', guildName: 'Example Server' }]
+  })
+  const sent: { path: string; body: unknown }[] = []
+  const sync = new BotAvatarSync({
+    bots: {
+      enabled: () => true,
+      list: () => [bot],
+      readAvatarImage: async () => null,
+      slackIcons: {
+        shownRecords: new BotSlackIconShownRecords({
+          read: async () => null,
+          write: async () => {},
+          exists: () => true
+        }),
+        read: async () => null
+      }
+    },
+    cloud: () => ({
+      knownAccount: () => 'acct-1',
+      call: async <T extends z.ZodType>(
+        path: string,
+        body: unknown,
+        schema: T
+      ): Promise<ConnectorResult<z.infer<T>>> => {
+        sent.push({ path, body })
+        return { ok: true, value: schema.parse(undefined) }
+      }
+    })
+  })
+  sync.changed()
+  await vi.waitFor(() => {
+    expect(sent).toEqual([
+      { path: `/v1/connector/bots/${bot.id}/avatar`, body: { v: 1, kind: 'mascot', id: 'A1' } }
+    ])
+  })
+  sync.iconStored(bot.id)
+  await vi.waitFor(() => {
+    expect(sent).toHaveLength(2)
+  })
+})
