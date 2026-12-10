@@ -10,13 +10,17 @@ import { BranchRefSnapshotStore, BranchSnapshotIdentityChanged } from './branch-
 import { subscribeGitRefChanges } from '../git-ref-change-signal'
 import { readTranslatedWorktreeGraph } from '../../worktrees/catalog/worktree-list-reader'
 import { withRepositoryGitCause } from '../../repository-git-cause'
+import { wslStopTripwireForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
+
+/** Throws once the read's WSL distro may have stopped since it began (see wslStopTripwireForPath). */
+type UnlessStopped = () => void
 
 const snapshots = new BranchRefSnapshotStore({ subscribe: subscribeGitRefChanges })
 
 async function withIdentity<T>(
   path: string,
   git: LocalGitExecOptions,
-  read: (identity: BranchSnapshotIdentity) => Promise<T>
+  read: (identity: BranchSnapshotIdentity, unlessStopped: UnlessStopped) => Promise<T>
 ): Promise<T> {
   return withRepositoryGitCause(
     path,
@@ -29,15 +33,19 @@ async function withIdentity<T>(
 async function readWithIdentity<T>(
   path: string,
   git: LocalGitExecOptions,
-  read: (identity: BranchSnapshotIdentity) => Promise<T>
+  read: (identity: BranchSnapshotIdentity, unlessStopped: UnlessStopped) => Promise<T>
 ): Promise<T> {
+  // A WSL project's reads touch its share or run Git in its distro: once the distro may have
+  // stopped (`wsl -t` mid-read), the next one would boot it again, so the read stops instead.
+  const unlessStopped = wslStopTripwireForPath(path, git.wslDistro)
   for (let attempt = 0; attempt < 2; attempt++) {
     const identity = await resolveBranchSnapshotIdentity(path, git)
     if (!identity) {
       throw new Error('The project is not a Git repository')
     }
     try {
-      return await read(identity)
+      unlessStopped()
+      return await read(identity, unlessStopped)
     } catch (error) {
       if (!(error instanceof BranchSnapshotIdentityChanged)) {
         throw error
@@ -65,11 +73,19 @@ export function snapshotRemoteNames(
 }
 
 export function snapshotLocalBranchMetadata(path: string, git: LocalGitExecOptions = {}) {
-  return withIdentity(path, git, async (identity) => {
+  return withIdentity(path, git, async (identity, unlessStopped) => {
     const [refs, worktrees, head] = await Promise.all([
       snapshots.localRefs(identity),
       readTranslatedWorktreeGraph(identity.cwd, identity.git),
-      readFile(join(identity.gitDir, 'HEAD'), 'utf8').catch(() => '')
+      // HEAD is a file on the share: read it only while the distro hasn't stopped since.
+      Promise.resolve()
+        .then(unlessStopped)
+        .then(() => readFile(join(identity.gitDir, 'HEAD'), 'utf8'))
+        .catch(() => {
+          // A missing HEAD reads as detached; a stop since must still end the read.
+          unlessStopped()
+          return ''
+        })
     ])
     const currentRef = /^ref: (refs\/heads\/[^\r\n]+)/.exec(head)?.[1]
     const current =

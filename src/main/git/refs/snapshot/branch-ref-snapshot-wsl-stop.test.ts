@@ -1,0 +1,80 @@
+// The branch picker's local-branch read: once the identity resolved, its HEAD read touches the WSL
+// share. A distro whose link died since (`wsl -t` mid-read) must not be read again: it would boot.
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+
+const fake = vi.hoisted(() => ({ headReads: 0, gitReads: 0, stopAfterIdentity: (): void => {} }))
+
+vi.mock('node:fs/promises', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  readFile: async () => {
+    fake.headReads += 1
+    return 'ref: refs/heads/main\n'
+  }
+}))
+vi.mock('./branch-ref-snapshot-identity', () => ({
+  resolveBranchSnapshotIdentity: async (cwd: string) => {
+    fake.stopAfterIdentity()
+    return {
+      key: 'k',
+      commonDir: `${cwd}\\.git`,
+      gitDir: `${cwd}\\.git`,
+      checkoutKey: 'c',
+      cwd,
+      git: {}
+    }
+  }
+}))
+vi.mock('./branch-ref-snapshot-store', () => ({
+  BranchSnapshotIdentityChanged: class extends Error {},
+  BranchRefSnapshotStore: class {
+    async localRefs() {
+      fake.gitReads += 1
+      return []
+    }
+  }
+}))
+vi.mock('../../worktrees/catalog/worktree-list-reader', () => ({
+  readTranslatedWorktreeGraph: async () => {
+    fake.gitReads += 1
+    return []
+  }
+}))
+vi.mock('../../repository-git-cause', () => ({
+  withRepositoryGitCause: (_path: string, _git: unknown, _cause: unknown, run: () => unknown) =>
+    run()
+}))
+
+import { noteWslDistroMayHaveStopped } from '../../../wsl/discovery/wsl-background-distro-gate'
+import { snapshotLocalBranchMetadata } from './branch-ref-snapshot'
+
+const platform = process.platform
+let distroId = 0
+
+beforeEach(() => {
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  fake.headReads = 0
+  fake.gitReads = 0
+  fake.stopAfterIdentity = () => {}
+})
+
+afterEach(() => {
+  Object.defineProperty(process, 'platform', { value: platform })
+})
+
+it('reads neither HEAD nor Git once the distro may have stopped after the identity resolved', async () => {
+  const distro = `Branches${++distroId}`
+  fake.stopAfterIdentity = () => noteWslDistroMayHaveStopped(distro)
+
+  await expect(
+    snapshotLocalBranchMetadata(`\\\\wsl.localhost\\${distro}\\home\\me\\repo`)
+  ).rejects.toMatchObject({ code: 'WSL_DISTRO_STOPPED' })
+  expect(fake.headReads).toBe(0)
+  expect(fake.gitReads).toBe(0)
+})
+
+it('reads HEAD and the branches while the distro keeps running', async () => {
+  const distro = `Branches${++distroId}`
+  const metadata = await snapshotLocalBranchMetadata(`\\\\wsl.localhost\\${distro}\\home\\me\\repo`)
+  expect(metadata.refs).toEqual([])
+  expect(fake.headReads).toBe(1)
+})
