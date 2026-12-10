@@ -9,7 +9,7 @@ const MINTED_ROW_ID = '5f0c2a8e-0d1b-4f43-9a6e-2b7f6f0c9d11'
 const PROVIDER_ID = 'toolu_task_7Hq2'
 
 function parent(overrides: Partial<RuntimeWorktreeAgentRow>): RuntimeWorktreeAgentRow {
-  return {
+  const row: RuntimeWorktreeAgentRow = {
     paneKey: 'tab-1:1',
     parentPaneKey: null,
     state: 'working',
@@ -25,11 +25,12 @@ function parent(overrides: Partial<RuntimeWorktreeAgentRow>): RuntimeWorktreeAge
     updatedAt: 2_000,
     subagentObservation: 'live',
     ...overrides
-  } as RuntimeWorktreeAgentRow
+  }
+  return row
 }
 
 // Wire shape as the host catalog sends it, decoded by the worktree list's own reader.
-const modernChildren = [
+const modernChildren: RuntimeWorktreeAgentRow['children'] = [
   {
     id: MINTED_ROW_ID,
     providerId: PROVIDER_ID,
@@ -44,19 +45,20 @@ const modernChildren = [
 ]
 
 function journalMessage(id: string, agentId?: string): NativeChatMessage {
-  return {
+  const message: NativeChatMessage = {
     id,
     role: 'assistant',
     blocks: [{ type: 'text', text: id }],
     timestamp: 2_000,
     source: 'transcript',
     ...(agentId !== undefined ? { agentId, producerKind: 'agent' as const } : {})
-  } as NativeChatMessage
+  }
+  return message
 }
 
 describe('resolveWorktreeSubagentTranscriptTarget', () => {
   it('opens the journal group the provider stamped, not the minted row id', () => {
-    const row = parent({ children: modernChildren as RuntimeWorktreeAgentRow['children'] })
+    const row = parent({ children: modernChildren })
     const [child] = worktreeAgentChildRows(row, true)
     expect(child.id).toBe(MINTED_ROW_ID)
 
@@ -81,7 +83,7 @@ describe('resolveWorktreeSubagentTranscriptTarget', () => {
 
     const unproven = parent({
       agentType: 'pi',
-      children: modernChildren as RuntimeWorktreeAgentRow['children']
+      children: modernChildren
     })
     const [unprovenChild] = worktreeAgentChildRows(unproven, true)
     expect(resolveWorktreeSubagentTranscriptTarget(unprovenChild, unproven)).toBeNull()
