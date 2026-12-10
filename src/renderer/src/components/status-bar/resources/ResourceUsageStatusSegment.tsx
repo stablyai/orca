@@ -267,13 +267,12 @@ export function ResourceUsageStatusSegment(): React.JSX.Element {
                 onConfirmEndAll={setEndAllConfirmation}
               />
             </TabsContent>
-            <TabsContent
-              value="commands"
-              className="min-h-0 overflow-y-auto scrollbar-sleek data-[state=inactive]:hidden"
-            >
-              {controller.commandViewActive ? (
-                <HeavyCommandPanel compact scope={LOCAL_SETTINGS_HOST_SCOPE} />
-              ) : null}
+            <TabsContent value="commands" className="min-h-0 data-[state=inactive]:hidden">
+              <div className="h-full overflow-y-auto scrollbar-sleek">
+                {controller.commandViewActive ? (
+                  <HeavyCommandPanel compact scope={LOCAL_SETTINGS_HOST_SCOPE} />
+                ) : null}
+              </div>
             </TabsContent>
           </div>
         </Tabs>
