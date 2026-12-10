@@ -236,7 +236,7 @@ export async function createRig() {
         wakes.push({ to, type })
       },
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
-      bots: { list: () => [bot, otherBot] },
+      bots: { list: () => [bot, otherBot], setHome: async () => bot },
       botItems: {
         openedStore: () => items,
         chatRootOf: (sessionId: string) => createChatOrcaSessionIdResolver()(sessionId),
