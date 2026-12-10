@@ -26784,9 +26784,11 @@
     "saveFailed": "選択を保存できませんでした。もう一度お試しください。",
     "notNow": "後で",
     "global": {
-      "title": "Windows を既定のランタイムにする",
-      "why": "新規プロジェクトは既定で WSL で実行されます。Orca は Windows ドライブ上のプロジェクトで WSL の Agent を実行するサポートを終了するため、新規プロジェクトは Windows で実行してください。Windows では Agent の再サインインが必要になる場合があります。現在 WSL を使っているプロジェクトは、個別に選ぶまで WSL と Agent のサインインをそのまま保ちます。",
+      "title": "Windows ドライブ上の新規プロジェクトを Windows で実行する",
+      "why": "Windows ドライブ（C:\\ など）に追加する新規プロジェクトは、既定で WSL で実行されます。Orca はこのサポートを終了するため、「Windows を使う」を選ぶと Windows ドライブ上の新規プロジェクトは Windows で実行されます。Windows では Agent の再サインインが必要になる場合があります。",
+      "unaffected": "既存のプロジェクトは現在のランタイムのままです。WSL 内（\\\\wsl.localhost）のプロジェクトには影響しません。",
       "useWindows": "Windows を使う",
+      "dontAskAgain": "今後表示しない",
       "movedWorkspace": "{{from}} にある {{name}} のワークスペースの Agent は {{to}} の設定で起動します。ターミナルは引き続き {{from}} で起動します。",
       "movedWorkspaceFix": "そうしたくない場合は、先に設定でそのプロジェクトを Windows か独自のディストリビューションに設定してください。"
     },
