@@ -12,15 +12,6 @@ export const CLAUDE_AUTH_ENV_VARS = [
   'AWS_BEARER_TOKEN_BEDROCK'
 ] as const
 
-/** Billing that bypasses Claude's account subscription windows. */
-export const CLAUDE_NON_SUBSCRIPTION_ENV = [
-  ...CLAUDE_AUTH_ENV_VARS,
-  'ANTHROPIC_BASE_URL',
-  'CLAUDE_CODE_USE_BEDROCK',
-  'CLAUDE_CODE_USE_VERTEX',
-  'CLAUDE_CODE_USE_FOUNDRY'
-] as const
-
 export type ClaudeEnvPatch = {
   [CLAUDE_PROFILE_POINTER_ENV]?: string
   [CLAUDE_INJECTED_CONFIG_DIR_ENV]?: string

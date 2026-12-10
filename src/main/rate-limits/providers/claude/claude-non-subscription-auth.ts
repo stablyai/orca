@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude-accounts/runtime-auth/environment'
+import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import { readClaudeGlobalConfig } from '../../../claude/configuration/claude-global-config'
 import { claudeManagedSettingsFile } from '../../../claude/configuration/claude-managed-settings-file'
 import { readUserClaudeConfigDir } from '../../../claude-accounts/profiles/claude-profile-paths'
