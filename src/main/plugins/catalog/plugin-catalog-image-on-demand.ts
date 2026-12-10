@@ -6,6 +6,7 @@ import {
   type PluginImageKind
 } from '../../../shared/plugins/images/plugin-image-fields'
 import {
+  PLUGIN_GIT_DOWNLOAD_TOO_LARGE,
   PluginGitFullDownloadRequired,
   readPluginGitCommit
 } from '../installation/plugin-git-repository'
@@ -209,14 +210,15 @@ async function readCatalogCommitBlobs(
   for (const limit of limits.values()) {
     maxDownloadBytes += limit
   }
-  const { value } = await readPluginGitCommit(
+  const read = readPluginGitCommit(
     { url, ref: commit, workingDirectory: tmpdir(), maxDownloadBytes, blobless: true },
     async (repository, resolved, blobFetcher) => {
       const objects = await listCatalogObjects(repository, resolved, paths)
       const refused = await blobFetcher
         ?.fetchObjects([...objects.values()].filter((object) => object !== null))
         .then(
-          () => false,
+          // Why: blobs already here mean the host ignored the filter and sent the whole catalog.
+          (local) => local > 0,
           (error: unknown) => {
             if (error instanceof PluginGitFullDownloadRequired) {
               return true
@@ -224,8 +226,8 @@ async function readCatalogCommitBlobs(
             throw error
           }
         )
-      // Why none, not a fallback: a host refusing blob fetches keeps refusing, and one image never
-      // justifies downloading the whole catalog.
+      // Why none, not a fallback: a host refusing blob fetches or ignoring the filter keeps doing
+      // so, and one image never justifies downloading the whole catalog, again after each eviction.
       if (refused) {
         return null
       }
@@ -244,5 +246,14 @@ async function readCatalogCommitBlobs(
       return new Map(paths.map((path) => [path, files.get(path)?.bytes ?? null]))
     }
   )
-  return value
+  // Why none: this commit's download never shrinks, so it would overrun the cap on every retry.
+  return read.then(
+    ({ value }) => value,
+    (error: unknown) => {
+      if (error instanceof Error && error.message === PLUGIN_GIT_DOWNLOAD_TOO_LARGE) {
+        return null
+      }
+      throw error
+    }
+  )
 }
