@@ -27,6 +27,7 @@ import {
 import { startDevStorageReclaim } from '../../worktree-storage/dev-storage-reclaim.mjs'
 import {
   announceDevInstance,
+  canonicalizeFilesystemPath,
   dropInheritedDevInstanceEnv,
   resolveDevInstancePorts,
   resolveDevProfile,
@@ -91,7 +92,7 @@ if (useStableElectronName) {
 }
 // Why: --help/--version exit immediately; binding probe sockets or printing instance lines is noise.
 const isHelpOrVersion = forwardedRaw.some((a) => a === '--help' || a === '-h' || a === '--version')
-dropInheritedDevInstanceEnv(process.env, repoRoot)
+dropInheritedDevInstanceEnv(process.env, repoRoot, { mode: requestedProfileMode })
 
 function readGitValue(args) {
   try {
@@ -133,7 +134,9 @@ function seedDevInstanceIdentityEnv() {
   const identitySeed = process.env.ORCA_DEV_INSTANCE_KEY || repoRoot
   const dockTitle = process.env.ORCA_DEV_DOCK_TITLE || createDockTitle(branch, label)
 
-  process.env.ORCA_DEV_REPO_ROOT ||= repoRoot
+  process.env.ORCA_DEV_REPO_ROOT = canonicalizeFilesystemPath(
+    process.env.ORCA_DEV_REPO_ROOT || repoRoot
+  )
   process.env.ORCA_DEV_INSTANCE_KEY ||= identitySeed
   if (branch) {
     process.env.ORCA_DEV_BRANCH ||= branch
