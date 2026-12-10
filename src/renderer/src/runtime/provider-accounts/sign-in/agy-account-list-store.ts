@@ -88,9 +88,7 @@ function reconcileRenames(
   }
   let reconciled = state
   for (const [accountId, rename] of committedRenames) {
-    if (startedAt > rename.afterSequence) {
-      committedRenames.delete(accountId)
-    } else {
+    if (startedAt <= rename.afterSequence) {
       reconciled = withDisplayName(reconciled, accountId, rename.displayName)
     }
   }
@@ -210,17 +208,23 @@ export function applyAgyAccountRename(
 const resolveAccountIds = (
   state: AntigravityAccountState | null,
   fallback?: AgyAccountIdFallback
-) => {
-  if (!state || state.currentAccount?.unread === true) {
-    return {
-      activeAccountId:
-        state?.activeAccountId ?? fallback?.liveAccountId ?? fallback?.activeAccountId ?? null,
-      selectedAccountId:
-        state?.selectedAccountId ?? fallback?.liveAccountId ?? fallback?.selectedAccountId ?? null
-    }
-  }
-  return { activeAccountId: state.activeAccountId, selectedAccountId: state.selectedAccountId }
-}
+) =>
+  !state
+    ? {
+        activeAccountId: fallback?.activeAccountId ?? fallback?.liveAccountId ?? null,
+        selectedAccountId: fallback?.selectedAccountId ?? fallback?.liveAccountId ?? null
+      }
+    : state.currentAccount?.unread === true
+      ? {
+          activeAccountId:
+            state.activeAccountId ?? fallback?.liveAccountId ?? fallback?.activeAccountId ?? null,
+          selectedAccountId:
+            state.selectedAccountId ??
+            fallback?.liveAccountId ??
+            fallback?.selectedAccountId ??
+            null
+        }
+      : { activeAccountId: state.activeAccountId, selectedAccountId: state.selectedAccountId }
 
 export function useAgyAccountList(
   owner: RuntimeClientTarget,
