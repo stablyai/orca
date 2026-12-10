@@ -1,13 +1,12 @@
 import type { IconSvgObject } from '@hugeicons/core-free-icons/types'
-import { Animated, Platform, Pressable } from 'react-native'
-import Svg, { Circle, Path } from 'react-native-svg'
+import { Platform, Pressable } from 'react-native'
 import { MotionView } from '../../components/motion/css-transition'
-import { useWorkingRingRotation } from '../../components/motion/use-working-motion'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { Icon, type IconTone } from '../icons/Icon'
 import { pressScaleDimStyle } from '../motion/press-motion'
 import { controlHeight, hitTarget, radius, space } from '../theme/tokens'
-import { uiStyleSheet, useUiColors, useUiStyles } from '../theme/ui-theme'
+import { uiStyleSheet, useUiStyles } from '../theme/ui-theme'
+import { Spinner } from './Spinner'
 import { Text, type TextTone } from './Text'
 
 export type ButtonVariant = 'primary' | 'secondary' | 'tertiary' | 'destructive'
@@ -26,8 +25,6 @@ const DISABLED_TONES = { text: 'faintForeground', icon: 'disabled' } as const
 const SM_TARGET_INSET = (hitTarget - controlHeight.compact) / 2
 // Android's 48 dp target around the 44 ones.
 const ANDROID_HIT_SLOP = Platform.OS === 'android' ? 2 : undefined
-// Paper's spinner turn (Progress board), linear.
-const SPINNER_TURN_MS = 500
 
 const sheet = uiStyleSheet(({ colors }) => ({
   // md and sm hug their label unless the parent stretches them; lg always fills the width.
@@ -74,7 +71,6 @@ export function Button({
   loading = false
 }: ButtonProps): React.JSX.Element {
   const styles = useUiStyles(sheet)
-  const colors = useUiColors()
   const reduceMotion = useReduceMotion()
   const tones = disabled ? DISABLED_TONES : TONES[variant]
   // Ghost stays ghost when disabled; the filled variants go to fill.
@@ -96,7 +92,7 @@ export function Button({
           style={[styles.capsule, styles[size], surface, pressScaleDimStyle(pressed, reduceMotion)]}
         >
           {loading ? (
-            <ButtonSpinner color={colors[tones.text]} />
+            <Spinner tone={tones.text} />
           ) : icon ? (
             <Icon icon={icon} size={20} tone={tones.icon} />
           ) : null}
@@ -112,23 +108,5 @@ export function Button({
         </MotionView>
       )}
     </Pressable>
-  )
-}
-
-// Paper's Button board draws a quarter arc over a 25% track; it keeps spinning under Reduce Motion.
-function ButtonSpinner({ color }: { color: string }): React.JSX.Element {
-  const ring = useWorkingRingRotation(true, SPINNER_TURN_MS)
-  return (
-    <Animated.View ref={ring.ref} style={ring.style}>
-      <Svg width={20} height={20} viewBox="0 0 20 20" fill="none">
-        <Circle cx={10} cy={10} r={7.5} stroke={color} strokeOpacity={0.25} strokeWidth={2} />
-        <Path
-          d="M10 2.5A7.5 7.5 0 0 1 17.5 10"
-          stroke={color}
-          strokeWidth={2}
-          strokeLinecap="round"
-        />
-      </Svg>
-    </Animated.View>
   )
 }

@@ -28,17 +28,7 @@ function useElementLoop(
 }
 
 const SPIN: Keyframe[] = [{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }]
-// One object per period, so the loop's effect doesn't restart on every render.
-const spinTimings = new Map<number, KeyframeAnimationOptions>()
-
-function spinTiming(turnMs: number): KeyframeAnimationOptions {
-  let timing = spinTimings.get(turnMs)
-  if (timing === undefined) {
-    timing = { duration: turnMs, easing: 'linear' }
-    spinTimings.set(turnMs, timing)
-  }
-  return timing
-}
+const SPIN_TIMING: KeyframeAnimationOptions = { duration: 1000, easing: 'linear' }
 // Desktop's animate-pulse: the curve eases each half of the 2s breath.
 const PULSE_CURVE = 'cubic-bezier(0.4, 0, 0.6, 1)'
 const PULSE: Keyframe[] = [
@@ -53,8 +43,8 @@ const SWEEP_TIMING: KeyframeAnimationOptions = {
   easing: 'cubic-bezier(0.45, 0, 0.55, 1)'
 }
 
-export function useWorkingRingRotation(active: boolean, turnMs = 1000): WorkingMotion<never> {
-  return { ref: useElementLoop(active, SPIN, spinTiming(turnMs)), style: undefined }
+export function useWorkingRingRotation(active: boolean): WorkingMotion<never> {
+  return { ref: useElementLoop(active, SPIN, SPIN_TIMING), style: undefined }
 }
 
 export function useWorkingPulse(active: boolean): WorkingMotion<never> {
