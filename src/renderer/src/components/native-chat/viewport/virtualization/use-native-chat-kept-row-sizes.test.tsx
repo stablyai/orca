@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { Activity, useRef } from 'react'
+import { Activity, useLayoutEffect, useRef } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { render } from '@testing-library/react'
 import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual'
@@ -18,6 +18,7 @@ import {
 } from './use-native-chat-retired-measurements'
 
 type FakeVirtualizer = {
+  scrollRect: { width: number; height: number } | null
   itemSizeCache: Map<VirtualItem['key'], number>
   measurementsCache: VirtualItem[]
   options: {
@@ -63,6 +64,7 @@ function createFakeVirtualizer(initialItems: VirtualItem[]): FakeVirtualizer {
   )
   let currentItems = initialItems.slice()
   return {
+    scrollRect: null,
     itemSizeCache,
     measurementsCache: initialItems.slice(),
     options: {
@@ -118,28 +120,21 @@ function Harness({
   keepRows: (value: KeptRowSizes | undefined) => void
   virtualItems: VirtualItem[]
   width?: number
-}): React.JSX.Element {
-  const scrollRef = useRef<HTMLDivElement | null>(null)
+}): null {
   const handle = asVirtualizer(virtualizer)
+  // Stands in for TanStack's `_willUpdate` layout effect, which fills `scrollRect` before ours run.
+  useLayoutEffect(() => {
+    virtualizer.scrollRect = { width, height: 600 }
+  })
   syncVirtualizerKeptRowSizesOnSwap(handle, transcriptKey, kept)
   useNativeChatKeptRowSizesEffects({
     kept,
     keepRows,
     transcriptKey,
-    scrollRef,
     virtualizer: handle,
     virtualItems
   })
-  return (
-    <div
-      ref={(node) => {
-        if (node) {
-          Object.defineProperty(node, 'clientWidth', { configurable: true, value: width })
-        }
-        scrollRef.current = node
-      }}
-    />
-  )
+  return null
 }
 
 describe('use-native-chat-kept-row-sizes invariants', () => {
@@ -333,6 +328,77 @@ describe('use-native-chat-kept-row-sizes invariants', () => {
       }
     }
   )
+
+  it('keeps saved heights on a fresh mount at the same width and drops them at a new width', () => {
+    const rows = [makeItem(0, 'r0', 120), makeItem(1, 'r1', 140)]
+    let saved: KeptRowSizes | undefined
+    const keepRows = vi.fn((value: KeptRowSizes | undefined) => {
+      saved = value
+    })
+    const first = render(
+      <Harness
+        virtualizer={createFakeVirtualizer(rows)}
+        transcriptKey="chat-a"
+        kept={undefined}
+        keepRows={keepRows}
+        virtualItems={rows}
+      />
+    )
+    first.unmount()
+    expect(saved).toEqual({ width: 800, rows })
+
+    // A fresh virtualizer (e.g. after the chat unloaded) starts with only the saved rows cached.
+    const sameWidth = createFakeVirtualizer(rows)
+    render(
+      <Harness
+        virtualizer={sameWidth}
+        transcriptKey="chat-a"
+        kept={saved}
+        keepRows={keepRows}
+        virtualItems={rows}
+      />
+    )
+    expect(sameWidth.measure).not.toHaveBeenCalled()
+    expect(sameWidth.itemSizeCache.get('r0')).toBe(120)
+    expect(sameWidth.itemSizeCache.get('r1')).toBe(140)
+
+    const newWidth = createFakeVirtualizer(rows)
+    render(
+      <Harness
+        virtualizer={newWidth}
+        transcriptKey="chat-a"
+        kept={saved}
+        keepRows={keepRows}
+        virtualItems={rows}
+        width={640}
+      />
+    )
+    expect(newWidth.measure).toHaveBeenCalledTimes(1)
+  })
+
+  it('saves row sizes at the scroll rect width on hide and unmount', () => {
+    const rows = [makeItem(0, 'r0', 120)]
+    const virtualizer = createFakeVirtualizer(rows)
+    const keepRows = vi.fn()
+    const renderChat = (mode: 'visible' | 'hidden'): React.JSX.Element => (
+      <Activity mode={mode}>
+        <Harness
+          virtualizer={virtualizer}
+          transcriptKey="chat-a"
+          kept={undefined}
+          keepRows={keepRows}
+          virtualItems={rows}
+        />
+      </Activity>
+    )
+    const { rerender, unmount } = render(renderChat('visible'))
+    rerender(renderChat('hidden'))
+    expect(keepRows).toHaveBeenLastCalledWith({ width: 800, rows })
+    rerender(renderChat('visible'))
+    unmount()
+    expect(keepRows).toHaveBeenCalledTimes(2)
+    expect(keepRows).toHaveBeenLastCalledWith({ width: 800, rows })
+  })
 
   it('drops Mermaid diagram changes when the virtualizer swaps transcripts', () => {
     const chatARows = [makeItem(0, 'a0', 80)]
