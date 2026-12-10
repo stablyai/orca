@@ -107,18 +107,19 @@ async function readBoundedFile(path: string, maxBytes: number): Promise<Buffer |
   }
 }
 
-async function copyInstallationId(realHomePath: string, cliDir: string): Promise<void> {
+async function copyInstallationId(realHomePath: string, cliDir: string): Promise<boolean> {
   const bytes = await readBoundedFile(
     join(realHomePath, ...ANTIGRAVITY_CLI_DATA_SUBPATH, ANTIGRAVITY_INSTALLATION_ID_FILE),
     MAX_INSTALLATION_ID_BYTES
   )
   if (!bytes) {
-    return
+    return false
   }
   const dest = join(cliDir, ANTIGRAVITY_INSTALLATION_ID_FILE)
-  await writeFile(dest, bytes, { mode: 0o600 })
+  return writeFile(dest, bytes, { mode: 0o600 })
     .then(() => chmod(dest, 0o600))
-    .catch(() => {})
+    .then(() => true)
+    .catch(() => false)
 }
 
 async function readRefreshedTokenFile(tokenPath: string, original: string): Promise<string | null> {
@@ -167,9 +168,9 @@ export async function fetchInactiveAntigravityAccountUsage(
     await chmod(privateHome, 0o700)
     await writeFile(tokenPath, account.credentials, { mode: 0o600 })
     await chmod(tokenPath, 0o600)
-    await copyInstallationId(runner.homePath, cliDir)
+    const hasInstallationId = await copyInstallationId(runner.homePath, cliDir)
 
-    if (options.signal?.aborted) {
+    if (!hasInstallationId || options.signal?.aborted) {
       return { kind: 'skipped' }
     }
 

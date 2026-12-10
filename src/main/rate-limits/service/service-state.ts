@@ -210,7 +210,8 @@ export abstract class RateLimitServiceState {
     inFlight: null,
     forceQueued: false,
     signInHolds: new Map(),
-    lastReadAt: new Map()
+    lastReadAt: new Map(),
+    unrecorded: []
   }
   protected switchAccountChecks = new Map<string, SwitchAccountCheckEntry>()
   constructor() {}

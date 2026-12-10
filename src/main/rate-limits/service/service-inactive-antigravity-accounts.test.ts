@@ -91,6 +91,12 @@ function antigravityOk(usedPercent: number, updatedAt = Date.now()): ProviderRat
   }
 }
 
+const okRead = (usedPercent: number, refreshedCredentials: string | null = null) => ({
+  kind: 'ok' as const,
+  limits: antigravityOk(usedPercent),
+  refreshedCredentials
+})
+
 function createHarness(accounts: StoredAntigravityAccount[], activeCredential: string | null) {
   let vault: AntigravityAccountVault = {
     selectedAccountId: 'active',
@@ -98,9 +104,14 @@ function createHarness(accounts: StoredAntigravityAccount[], activeCredential: s
   }
   let current = activeCredential
   let writeCount = 0
+  let failNextWrite = false
   const store: AntigravityAccountStore = {
     read: async () => structuredClone(vault),
     write: async (next) => {
+      if (failNextWrite) {
+        failNextWrite = false
+        throw new Error('vault busy')
+      }
       writeCount += 1
       vault = structuredClone(next)
     }
@@ -124,6 +135,9 @@ function createHarness(accounts: StoredAntigravityAccount[], activeCredential: s
     rateLimits,
     getVault: () => vault,
     getWriteCount: () => writeCount,
+    failNextWrite: () => {
+      failNextWrite = true
+    },
     setActiveCredential: (n: string | null) => {
       current = n
     }
@@ -171,11 +185,7 @@ describe.skipIf(process.platform === 'win32')(
         order.push(account.id)
         await Promise.resolve()
         inFlight -= 1
-        return {
-          kind: 'ok',
-          limits: antigravityOk(account.id === 'bob' ? 25 : 40),
-          refreshedCredentials: null
-        }
+        return okRead(account.id === 'bob' ? 25 : 40)
       })
 
       try {
@@ -250,7 +260,7 @@ describe.skipIf(process.platform === 'win32')(
       )
       vi.mocked(fetchInactiveAntigravityAccountUsage).mockImplementation(async () => {
         events.push('inactive-start')
-        return { kind: 'ok', limits: antigravityOk(15), refreshedCredentials: null }
+        return okRead(15)
       })
 
       const activePromise = harness.rateLimits.refreshAntigravity({ allowDisabled: false })
@@ -267,20 +277,14 @@ describe.skipIf(process.platform === 'win32')(
     it('obeys R4: holds an account after interactive sign-in stderr until explicit refresh', async () => {
       const active = makeAccount('active')
       const harness = createHarness([active, makeAccount('bob')], active.credentials)
-      vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValueOnce({
-        kind: 'sign-in-hold',
-        refreshedCredentials: null
-      })
+      const hold = { kind: 'sign-in-hold' as const, refreshedCredentials: null }
+      vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValueOnce(hold)
       await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
       expect(fetchInactiveAntigravityAccountUsage).toHaveBeenCalledTimes(1)
       vi.advanceTimersByTime(MIN_REFETCH_MS + 60_000)
       await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
       expect(fetchInactiveAntigravityAccountUsage).toHaveBeenCalledTimes(1)
-      vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValueOnce({
-        kind: 'ok',
-        limits: antigravityOk(30),
-        refreshedCredentials: null
-      })
+      vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValueOnce(okRead(30))
       await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen(true)
       expect(fetchInactiveAntigravityAccountUsage).toHaveBeenCalledTimes(2)
     })
@@ -297,22 +301,46 @@ describe.skipIf(process.platform === 'win32')(
 
       vi.mocked(fetchInactiveAntigravityAccountUsage).mockImplementation(async (account) => {
         if (account.id === 'bob') {
-          return { kind: 'ok', limits: antigravityOk(20), refreshedCredentials: bobRefreshed }
+          return okRead(20, bobRefreshed)
         }
         if (account.id === 'carol') {
           harness.setActiveCredential(carol.credentials)
-          return { kind: 'ok', limits: antigravityOk(35), refreshedCredentials: carolRefreshed }
+          return okRead(35, carolRefreshed)
         }
-        return { kind: 'ok', limits: antigravityOk(50), refreshedCredentials: daveWrongRefresh }
+        return okRead(50, daveWrongRefresh)
       })
 
       const casPass = harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
       await vi.advanceTimersByTimeAsync(INACTIVE_ANTIGRAVITY_PROBE_STAGGER_MS * 3)
       await casPass
-      const vault = harness.getVault()
-      expect(vault.accounts.find((a) => a.id === 'bob')?.credentials).toBe(bobRefreshed)
-      expect(vault.accounts.find((a) => a.id === 'carol')?.credentials).toBe(carol.credentials)
-      expect(vault.accounts.find((a) => a.id === 'dave')?.credentials).toBe(dave.credentials)
+      const saved = harness.getVault().accounts.map((a) => a.credentials)
+      expect(saved.slice(1)).toEqual([bobRefreshed, carol.credentials, dave.credentials])
+    })
+
+    it('keeps saved tokens and probes nothing while the active login is unreadable', async () => {
+      const active = makeAccount('active')
+      const bob = makeAccount('bob', fakeCred('bob', 'ref-bob', 'access-old'))
+      const harness = createHarness([active, bob], active.credentials)
+      vi.mocked(fetchInactiveAntigravityAccountUsage).mockImplementation(async () => {
+        harness.setActiveCredential('unreadable')
+        return okRead(20, fakeCred('bob', 'ref-bob', 'access-new'))
+      })
+      await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
+      expect(harness.getVault().accounts[1]?.credentials).toBe(bob.credentials)
+      vi.advanceTimersByTime(MIN_REFETCH_MS + 1_000)
+      await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
+      expect(fetchInactiveAntigravityAccountUsage).toHaveBeenCalledTimes(1)
+    })
+
+    it('records a reading on the next pass after its vault write failed', async () => {
+      const active = makeAccount('active')
+      const harness = createHarness([active, makeAccount('bob')], active.credentials)
+      vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValue(okRead(25))
+      harness.failNextWrite()
+      await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
+      await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
+      expect(fetchInactiveAntigravityAccountUsage).toHaveBeenCalledTimes(1)
+      expect(harness.getWriteCount()).toBe(1)
     })
 
     it('aborts in-flight inactive pass on account switch and skips agy older than 1.5.16', async () => {
@@ -370,7 +398,7 @@ describe.skipIf(process.platform === 'win32')(
             releaseBob = resolve
           })
         }
-        return { kind: 'ok', limits: antigravityOk(20), refreshedCredentials: null }
+        return okRead(20)
       })
       vi.mocked(fetchAntigravityRateLimits).mockImplementation(async () => {
         events.push('active')
@@ -390,7 +418,7 @@ describe.skipIf(process.platform === 'win32')(
       events.length = 0
       vi.mocked(fetchInactiveAntigravityAccountUsage).mockImplementation(async (account) => {
         events.push(`inactive:${account.id}`)
-        return { kind: 'ok', limits: antigravityOk(20), refreshedCredentials: null }
+        return okRead(20)
       })
       let releaseActive!: () => void
       let activeCalls = 0

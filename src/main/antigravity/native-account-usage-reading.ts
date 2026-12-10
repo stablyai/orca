@@ -77,6 +77,7 @@ type PromptFreeLoginResult = {
   login: AntigravityUsageLoginToken | null
   activeAccountId: string | null
   subjectKnown?: boolean
+  unavailable?: true
 }
 
 export async function resolvePromptFreeLogin(
@@ -113,7 +114,7 @@ export async function resolvePromptFreeLogin(
   if (deps.backend.readWithoutPrompt) {
     const quiet = await deps.backend.readWithoutPrompt().catch(() => undefined)
     if (!quiet) {
-      return { login: null, activeAccountId: null }
+      return { login: null, activeAccountId: null, unavailable: true }
     }
     if ('credential' in quiet) {
       return credentialLogin(quiet.credential)
@@ -150,8 +151,10 @@ export async function resolvePromptFreeLogin(
       subjectKnown: Boolean(known?.subject)
     }
   }
-  const credential = await deps.backend.read(signal).catch(() => null)
-  return credentialLogin(credential)
+  const credential = await deps.backend.read(signal).catch(() => undefined)
+  return credential === undefined
+    ? { login: null, activeAccountId: null, unavailable: true }
+    : credentialLogin(credential)
 }
 
 export async function readAntigravityUsageSnapshot(

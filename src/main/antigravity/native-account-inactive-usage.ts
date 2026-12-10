@@ -40,10 +40,12 @@ export async function readInactiveAntigravityAccounts(
   signal?: AbortSignal
 ): Promise<InactiveAntigravityCandidatesSnapshot> {
   const vault = signal?.aborted ? null : await deps.store.read()
-  if (!vault || signal?.aborted) {
+  const resolved = vault && (await resolvePromptFreeLogin(deps, vault, false, signal))
+  // An unreadable login can't prove an account inactive, so probe none.
+  if (!vault || !resolved || resolved.unavailable || signal?.aborted) {
     return { activeAccountId: null, selectedAccountId: null, hasActiveLogin: false, accounts: [] }
   }
-  const { login, activeAccountId } = await resolvePromptFreeLogin(deps, vault, false, signal)
+  const { login, activeAccountId } = resolved
   return {
     activeAccountId,
     selectedAccountId: vault.selectedAccountId,
@@ -96,6 +98,7 @@ export async function recordInactiveAntigravityUsageReadings(
         }
       }
       if (
+        !resolved.unavailable &&
         input.refreshedCredentials &&
         input.refreshedCredentials !== input.originalCredentials &&
         effectiveActiveId !== input.accountId

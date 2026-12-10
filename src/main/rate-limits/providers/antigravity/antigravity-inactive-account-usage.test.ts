@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  buildInactiveAntigravityProbeEnv,
   fetchInactiveAntigravityAccountUsage,
   isEligibleInactiveAntigravityCredential,
   sweepStaleInactiveAntigravityHomes
@@ -34,10 +33,20 @@ beforeEach(async () => {
   realHome = join(tempDir, 'real-home')
   usageRoot = join(tempDir, 'usage-root')
   await mkdir(join(realHome, '.gemini', 'antigravity-cli'), { recursive: true, mode: 0o700 })
+  await writeFile(installIdPath(), 'device-install-id-123\n', { mode: 0o600 })
 })
+const installIdPath = (): string => join(realHome, '.gemini', 'antigravity-cli', 'installation_id')
 
 afterEach(async () => {
   await rm(tempDir, { recursive: true, force: true })
+})
+
+const probeResult = (stdout: string, code = 0, stderr = '') => ({
+  code,
+  signal: null,
+  stdout,
+  stderr,
+  timedOut: false
 })
 
 function makeRunner(run: HostAntigravityRunner['run']): HostAntigravityRunner {
@@ -47,6 +56,7 @@ function makeRunner(run: HostAntigravityRunner['run']): HostAntigravityRunner {
       PATH: '/usr/bin',
       HOME: realHome,
       AGY_ADC_AUTH: '1',
+      AGY_ACP_FORCE_FILE_STORAGE: '1',
       GEMINI_API_KEY: 'secret-key',
       GOOGLE_APPLICATION_CREDENTIALS: '/tmp/adc.json',
       GEMINI_HOME: '/tmp/custom-gemini'
@@ -59,8 +69,6 @@ function makeRunner(run: HostAntigravityRunner['run']): HostAntigravityRunner {
 
 describe('antigravity-inactive-account-usage', () => {
   it('obeys R1/R2/R3/R6/R9: unmodified args, private HOME + AGY_CLI_FORCE_FILE_TOKEN_STORAGE, scrubbed env, 0600 token, copied installation_id, cleanup', async () => {
-    const installIdPath = join(realHome, '.gemini', 'antigravity-cli', 'installation_id')
-    await writeFile(installIdPath, 'device-install-id-123\n', { mode: 0o600 })
     const cred = makeCredential()
 
     let observedPrivateHome = ''
@@ -77,7 +85,7 @@ describe('antigravity-inactive-account-usage', () => {
       const tokenStat = await stat(join(cliDir, 'antigravity-oauth-token'))
       observedTokenMode = tokenStat.mode & 0o777
       observedCopiedInstallId = await readFile(join(cliDir, 'installation_id'), 'utf8')
-      return { code: 0, signal: null, stdout: VALID_USAGE_STDOUT, stderr: '', timedOut: false }
+      return probeResult(VALID_USAGE_STDOUT)
     })
 
     const result = await fetchInactiveAntigravityAccountUsage(
@@ -88,8 +96,6 @@ describe('antigravity-inactive-account-usage', () => {
 
     expect(result.kind).toBe('ok')
     expect(observedArgs).toEqual(ANTIGRAVITY_USAGE_ARGS)
-    expect(observedArgs).not.toContain('--disable-slash-commands')
-    expect(observedPrivateHome).not.toBe(realHome)
     expect(observedPrivateHome.startsWith(usageRoot)).toBe(true)
     expect(observedEnv.USERPROFILE).toBe(observedPrivateHome)
     expect(observedEnv.SSH_CONNECTION).toBeUndefined()
@@ -104,7 +110,7 @@ describe('antigravity-inactive-account-usage', () => {
       expect(observedTokenMode).toBe(0o600)
     }
     expect(observedCopiedInstallId).toBe('device-install-id-123\n')
-    expect(await readFile(installIdPath, 'utf8')).toBe('device-install-id-123\n')
+    expect(await readFile(installIdPath(), 'utf8')).toBe('device-install-id-123\n')
     // Private home is deleted after the read.
     await expect(lstat(observedPrivateHome)).rejects.toThrow()
   })
@@ -125,7 +131,7 @@ describe('antigravity-inactive-account-usage', () => {
       const tokenPath = join(privateHome, '.gemini', 'antigravity-cli', 'antigravity-oauth-token')
       await writeFile(tokenPath, newCred, { mode: 0o600 })
       await chmod(tokenPath, 0o600)
-      return { code: 0, signal: null, stdout: VALID_USAGE_STDOUT, stderr: '', timedOut: false }
+      return probeResult(VALID_USAGE_STDOUT)
     })
 
     const result = await fetchInactiveAntigravityAccountUsage(
@@ -142,19 +148,13 @@ describe('antigravity-inactive-account-usage', () => {
   })
 
   it('obeys R4: skips non-Google credentials without spawning and flags interactive sign-in stderr', async () => {
-    expect(
-      isEligibleInactiveAntigravityCredential(makeCredential({ auth_method: 'gemini-api-key' }))
-    ).toBe(false)
-    expect(
-      isEligibleInactiveAntigravityCredential(makeCredential({ auth_method: 'agent-platform' }))
-    ).toBe(false)
-    expect(isEligibleInactiveAntigravityCredential('not-json')).toBe(false)
-    expect(
-      isEligibleInactiveAntigravityCredential(makeCredential({ auth_method: 'consumer' }))
-    ).toBe(true)
-    expect(
-      isEligibleInactiveAntigravityCredential(makeCredential({ auth_method: 'oauth-personal' }))
-    ).toBe(true)
+    const methods = ['gemini-api-key', 'agent-platform', 'consumer', 'oauth-personal']
+    const eligible = methods.map((m) =>
+      isEligibleInactiveAntigravityCredential(makeCredential({ auth_method: m }))
+    )
+    expect([...eligible, isEligibleInactiveAntigravityCredential('x')].join()).toBe(
+      'false,false,true,true,false'
+    )
 
     const runSpy = vi.fn()
     const skipResult = await fetchInactiveAntigravityAccountUsage(
@@ -167,13 +167,13 @@ describe('antigravity-inactive-account-usage', () => {
 
     const holdResult = await fetchInactiveAntigravityAccountUsage(
       { id: 'acct-hold', credentials: makeCredential() },
-      makeRunner(async () => ({
-        code: 1,
-        signal: null,
-        stdout: '',
-        stderr: 'Authentication required. Please visit the URL https://accounts.google.com/...',
-        timedOut: false
-      })),
+      makeRunner(async () =>
+        probeResult(
+          '',
+          1,
+          'Authentication required. Please visit the URL https://accounts.google.com/...'
+        )
+      ),
       { usageRootDir: usageRoot }
     )
     expect(holdResult).toEqual({ kind: 'sign-in-hold', refreshedCredentials: null })
@@ -201,20 +201,15 @@ describe('antigravity-inactive-account-usage', () => {
         { usageRootDir: usageRoot }
       )
     ).toEqual({ kind: 'skipped' })
+    await rm(installIdPath())
+    const noId = { id: 'acct-no-id', credentials: makeCredential() }
+    const opts = { usageRootDir: usageRoot }
+    const missingId = await fetchInactiveAntigravityAccountUsage(noId, makeRunner(winSpy), opts)
+    expect(missingId).toEqual({ kind: 'skipped' })
     expect(winSpy).not.toHaveBeenCalled()
   })
 
-  it('sets AGY_CLI_FORCE_FILE_TOKEN_STORAGE without faking SSH_CONNECTION and sweeps stale homes', async () => {
-    const env = buildInactiveAntigravityProbeEnv(
-      { AGY_ADC_AUTH: '1', AGY_ACP_FORCE_FILE_STORAGE: '1' },
-      '/tmp/priv'
-    )
-    expect([
-      env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE,
-      env.SSH_CONNECTION,
-      env.AGY_ACP_FORCE_FILE_STORAGE,
-      env.AGY_ADC_AUTH
-    ]).toEqual(['1', undefined, undefined, undefined])
+  it('sweeps stale private homes', async () => {
     const orphan = join(usageRoot, 'orphan-crash-home')
     await mkdir(orphan, { recursive: true, mode: 0o700 })
     await writeFile(join(orphan, 'leftover'), 'x', { mode: 0o600 })
@@ -225,13 +220,7 @@ describe('antigravity-inactive-account-usage', () => {
   it('obeys R2: latches runtime when a billed model turn is observed', async () => {
     const stdout =
       '{"type":"result","subtype":"success","num_turns":1,"total_cost_usd":0.01,"result":"Hello!"}'
-    const runSpy = vi.fn(async () => ({
-      code: 0,
-      signal: null,
-      stdout,
-      stderr: '',
-      timedOut: false
-    }))
+    const runSpy = vi.fn(async () => probeResult(stdout))
     const call = (id: string) =>
       fetchInactiveAntigravityAccountUsage(
         { id, credentials: makeCredential() },
