@@ -102,20 +102,22 @@ describe('KeybindingService file reloads', () => {
     })
     service.setActionBindings('sidebar.left.toggle', ['Mod+Alt+J'])
     service.setActionBindings('floatingWorkspace.maximize', ['Mod+Alt+Shift+M'])
-    // A save caught mid-edit, then floating workspaces switched off and on before the file is fixed.
-    writeFileSync(service.getPath(), '{ "keybindings": {')
+    // Floating workspaces off while the file is good, a save caught mid-edit, then on and off again.
     floatingActive = false
-    const inactive = service.reload()
+    service.reload()
+    writeFileSync(service.getPath(), '{ "keybindings": {')
     floatingActive = true
     const active = service.reload()
+    floatingActive = false
+    const inactive = service.reload()
 
-    expect(inactive.overrides).toEqual({ 'sidebar.left.toggle': ['Mod+Alt+J'] })
-    expect(inactive.floatingWorkspaceShortcutsActive).toBe(false)
     expect(active.overrides).toEqual({
       'sidebar.left.toggle': ['Mod+Alt+J'],
       'floatingWorkspace.maximize': ['Mod+Alt+Shift+M']
     })
     expect(active.diagnostics.map((diagnostic) => diagnostic.code)).toEqual(['readFailed'])
+    expect(inactive.overrides).toEqual({ 'sidebar.left.toggle': ['Mod+Alt+J'] })
+    expect(inactive.floatingWorkspaceShortcutsActive).toBe(false)
   })
 
   it('keeps the last good bindings when a section has the wrong shape, but drops only a bad entry', () => {

@@ -14,6 +14,7 @@ import {
   getUserKeybindingsPath,
   migrateLegacyKeybindings,
   readKeybindingFile,
+  resolveFileOverrides,
   writeKeybindingOverride,
   type KeybindingReadOptions
 } from './keybinding-file'
@@ -66,7 +67,7 @@ export class KeybindingService {
   private readonly getUnavailableActionIds: KeybindingServiceOptions['getUnavailableActionIds']
   private fallbackOverrides: KeybindingOverrides = {}
   private snapshot: KeybindingFileSnapshot | null = null
-  // The kept map is derived from this per predicate, so floating bindings survive an off/on flip mid-edit.
+  // Its sections are re-resolved per predicate, so floating bindings survive an off/on flip mid-edit.
   private lastGoodRead: KeybindingFileSnapshot | null = null
   private dispatchView: {
     overrides: KeybindingOverrides
@@ -217,7 +218,15 @@ export class KeybindingService {
     const active = next.floatingWorkspaceShortcutsActive === true
     return {
       ...lastGood,
-      overrides: omitInactiveFloatingWorkspaceOverrides(lastGood.overrides, active),
+      // Publish only the new read's diagnostics, not conflicts found while rebuilding the kept map.
+      overrides: resolveFileOverrides(
+        this.platform,
+        lastGood,
+        this.defaultOverrides,
+        this.fallbackOverrides,
+        inactiveFloatingWorkspaceActionIds(active),
+        []
+      ),
       floatingWorkspaceShortcutsActive: active,
       diagnostics: next.diagnostics
     }
