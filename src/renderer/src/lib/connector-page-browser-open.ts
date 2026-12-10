@@ -2,6 +2,7 @@ import { revealFloatingWorkspacePanel } from '@/components/floating-terminal/wor
 import { useAppStore } from '@/store'
 import { parseRoutableExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
+import { isFloatingWorkspaceId } from '../../../shared/workspace/identity/floating-workspace-worktree'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { openBotHostPageOrSay } from './bot-host-page'
 import { readBots } from './bot-catalog-snapshot'
@@ -159,6 +160,13 @@ async function openOnBotHost(bot: BotRef, url: string, signal: AbortSignal): Pro
   })
 }
 
+// Floating Settings would cover the workspace tab it just opened; the floating browser sits above it instead.
+function leaveSettingsForWorkspaceTab(): void {
+  if (useAppStore.getState().settingsWindowOpen) {
+    useAppStore.getState().leaveSettingsWindow()
+  }
+}
+
 export async function openConnectorPageIn(
   destination: ConnectorBrowser,
   bot: BotRef | null,
@@ -200,14 +208,14 @@ export async function openConnectorPageIn(
       if (bot.hostId === 'local') {
         return false
       }
-      // The host opener brings workspace tabs forward first, which also closes Settings and unmounts the caller.
-      const { activeView, settingsWindowOpen } = useAppStore.getState()
-      if (activeView !== 'terminal' || settingsWindowOpen) {
+      // The host opener brings workspace tabs forward before requesting the remote page.
+      if (useAppStore.getState().activeView !== 'terminal') {
         onBeforeWorkspaceReveal?.()
       }
       const opened = await openOnBotHost(bot, parsed.href, signal)
       if (opened && !signal.aborted) {
         onOpenedInOrca?.()
+        leaveSettingsForWorkspaceTab()
         return true
       }
       return false
@@ -223,6 +231,9 @@ export async function openConnectorPageIn(
       return false
     }
     onOpenedInOrca?.(localPage)
+    if (!isFloatingWorkspaceId(localPage.worktreeId)) {
+      leaveSettingsForWorkspaceTab()
+    }
     return true
   } catch (error) {
     if (!signal.aborted) {

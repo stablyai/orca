@@ -11,15 +11,25 @@ export function createUiSettingsActions(set: UISliceSet, get: UISliceGet): Parti
   return {
     settingsWindowOpen: false,
     settingsWindowMaximized: readSettingsWindowMaximized(),
-    // Invariant: open and maximized <=> activeView 'settings', so activeView still says whether the workspace shows.
+    // Open and maximized <=> activeView 'settings' (enforced by settings-window-view-policy).
     setSettingsWindowMaximized: (maximized) => {
       writeSettingsWindowMaximized(maximized)
-      set((state) => ({
-        settingsWindowMaximized: maximized,
-        ...(state.settingsWindowOpen
-          ? { activeView: maximized ? 'settings' : state.previousViewBeforeSettings }
-          : {})
-      }))
+      set((state): Partial<UISlice> => {
+        if (!state.settingsWindowOpen || state.settingsWindowMaximized === maximized) {
+          return { settingsWindowMaximized: maximized }
+        }
+        // Maximizing covers whatever view floating Settings sat over, so restoring returns there.
+        return maximized
+          ? {
+              settingsWindowMaximized: true,
+              previousViewBeforeSettings:
+                state.activeView === 'settings'
+                  ? state.previousViewBeforeSettings
+                  : state.activeView,
+              activeView: 'settings'
+            }
+          : { settingsWindowMaximized: false, activeView: state.previousViewBeforeSettings }
+      })
     },
     openSettingsPage: () => {
       if (get().settingsWindowOpen) {

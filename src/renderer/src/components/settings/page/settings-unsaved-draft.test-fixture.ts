@@ -20,6 +20,8 @@ export function openSettingsWithUnsavedDraft(): UnsavedSettings {
   useAppStore.getState().openSettingsPage()
   return {
     answer: async (discard) => {
+      // Navigation asks its discard question a microtask later.
+      await Promise.resolve()
       resolve(discard)
       await Promise.resolve()
       await Promise.resolve()

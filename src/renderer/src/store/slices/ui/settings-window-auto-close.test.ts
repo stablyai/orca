@@ -40,26 +40,31 @@ describe('Settings window', () => {
     expect(view()).toEqual({ open: true, activeView: 'settings' })
   })
 
-  it('holds a navigation away from maximized Settings until its discard check approves', async () => {
+  it('leaves maximized Settings with the view, and a page closing back to it reopens it', () => {
     useAppStore.setState({ settingsWindowMaximized: true })
     settings = openSettingsWithUnsavedDraft()
 
-    useAppStore.getState().setActiveView('tasks')
+    useAppStore.getState().openActivityPage()
+    expect(view()).toEqual({ open: false, activeView: 'activity' })
+    useAppStore.getState().closeActivityPage()
     expect(view()).toEqual({ open: true, activeView: 'settings' })
-    await settings.answer(false)
-    expect(view()).toEqual({ open: true, activeView: 'settings' })
-
-    useAppStore.getState().setActiveView('tasks')
-    await settings.answer(true)
-    expect(view()).toEqual({ open: false, activeView: 'tasks' })
+    useAppStore.getState().closeSettingsPage()
+    expect(view()).toEqual({ open: false, activeView: 'terminal' })
   })
 
-  it('leaves the view behind floating Settings alone, then closes once approved', async () => {
+  it('keeps floating Settings when its discard check is cancelled, and restores to the view behind it', async () => {
     settings = openSettingsWithUnsavedDraft()
 
     useAppStore.getState().setActiveView('tasks')
+    await settings.answer(false)
     expect(view()).toEqual({ open: true, activeView: 'tasks' })
+
+    useAppStore.getState().setSettingsWindowMaximized(true)
+    useAppStore.getState().setSettingsWindowMaximized(false)
+    expect(view()).toEqual({ open: true, activeView: 'tasks' })
+
+    useAppStore.getState().setActiveView('terminal')
     await settings.answer(true)
-    expect(view()).toEqual({ open: false, activeView: 'tasks' })
+    expect(view()).toEqual({ open: false, activeView: 'terminal' })
   })
 })

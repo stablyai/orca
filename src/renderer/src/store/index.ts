@@ -15,6 +15,7 @@ import { createTerminalSlice } from './terminals/create-terminal-slice'
 import { createTabsSlice } from './slices/tabs/create-tabs-slice'
 import { createUISlice } from './slices/ui/create-ui-slice'
 import { installSettingsWindowAutoClose } from './slices/ui/settings-window-auto-close'
+import { withSettingsWindowViewPolicy } from './slices/ui/settings-window-view-policy'
 import { createSettingsSlice } from './slices/settings/create-settings-slice'
 import { createKeybindingsSlice } from './slices/keybindings/keybindings'
 import { createGitHubSlice } from './github/github'
@@ -97,7 +98,9 @@ const withDevelopmentStoreProbes = (createState: StateCreator<AppState, [], []>)
     : createState
 
 const withAppStoreWritePolicies = (createState: StateCreator<AppState, [], []>) =>
-  withAgentConversationRetention(withDevelopmentStoreProbes(createState))
+  withAgentConversationRetention(
+    withSettingsWindowViewPolicy(withDevelopmentStoreProbes(createState))
+  )
 
 // Presentation ownership follows accepted buffer reconciliation; probes see the caller’s patch.
 // Why e2e checks the buffer invariant too: a writer that skips the record must fail there, not drift.

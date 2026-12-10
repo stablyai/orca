@@ -1,5 +1,4 @@
 import { requestBrowserFocus } from '@/components/browser-pane/host-guest/input/browser-focus'
-import { isFocusInSettingsWindow } from '@/components/settings/window/settings-window-focus'
 import { findVisibleBrowserLinkTarget } from './visible-browser-link-target'
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { resolveLinkOpenSidePlacement } from '../../links/placement/adjacent-link-open-group'
@@ -14,15 +13,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 export type HttpLinkBrowserPlacement = { targetGroupId: string } | { split: TabSplitTarget }
 
 export type HttpLinkBrowserTabState = Partial<
-  Pick<
-    AppState,
-    | 'layoutByWorktree'
-    | 'activeGroupIdByWorktree'
-    | 'activeView'
-    | 'setActiveView'
-    | 'settingsWindowOpen'
-    | 'leaveSettingsWindow'
-  >
+  Pick<AppState, 'layoutByWorktree' | 'activeGroupIdByWorktree' | 'activeView' | 'setActiveView'>
 > & {
   groupsByWorktree?: Record<string, readonly Pick<TabGroup, 'id' | 'activeTabId'>[]>
   unifiedTabsByWorktree?: Record<
@@ -101,20 +92,10 @@ export function prepareRemoteHttpLinkTab(
 
 /** A link clicked in Agents View lands in the workspace's tab layout, so bring that layout on screen. */
 export function showWorkspaceTabs(
-  state: Pick<
-    HttpLinkBrowserTabState,
-    'activeView' | 'setActiveView' | 'settingsWindowOpen' | 'leaveSettingsWindow'
-  >,
+  state: Pick<HttpLinkBrowserTabState, 'activeView' | 'setActiveView'>,
   worktreeId: string
 ): void {
-  if (isFloatingWorkspaceId(worktreeId)) {
-    return
-  }
-  if (state.activeView !== 'terminal') {
+  if (!isFloatingWorkspaceId(worktreeId) && state.activeView !== 'terminal') {
     state.setActiveView?.('terminal')
-  }
-  // Floating Settings gives way only to a tab it opened itself, not to a link clicked in the workspace beside it.
-  if (state.settingsWindowOpen && isFocusInSettingsWindow()) {
-    state.leaveSettingsWindow?.()
   }
 }
