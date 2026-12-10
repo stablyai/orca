@@ -10,12 +10,9 @@ import type { UsageReadingsSnapshot } from '../../../../../shared/agent-usage/ra
 import { PooledUsageRing } from './PooledUsageRing'
 import { UsageTrendChart } from './UsageTrendChart'
 import { UsagePaceChart } from './UsagePaceChart'
-import {
-  formatRunOutTimestamp,
-  type UsageDetailsAgentSection,
-  type UsageDetailsWindowPool
-} from './usage-details-model'
+import type { UsageDetailsAgentSection, UsageDetailsWindowPool } from './usage-details-model'
 import { RingSegmentTooltipContent, RunOutCaption } from './UsageDetailsRow'
+import { buildWindowElapsedTip } from './usage-window-elapsed-tip'
 import {
   buildAccountColorOrder,
   USAGE_ACCOUNT_CHART_DOT,
@@ -291,52 +288,15 @@ function WindowElapsedTooltipContent({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  if (!wp.pool) {
+  const tip = buildWindowElapsedTip({ wp, elapsedShare, loading, now, intlLocale, t })
+  if (!tip) {
     return null
   }
-  const minutes = wp.windowMinutes
-  const window =
-    minutes === 10_080
-      ? t('auto.components.status.bar.UsageDetails.theWeek', 'the week')
-      : minutes >= 40_320
-        ? t('auto.components.status.bar.UsageDetails.theMonth', 'the month')
-        : minutes >= 2_880
-          ? t('auto.components.status.bar.UsageDetails.theDaysWindow', 'the {{days}}-day window', {
-              days: Math.round(minutes / 1440)
-            })
-          : t(
-              'auto.components.status.bar.UsageDetails.theHoursWindow',
-              'the {{hours}}-hour window',
-              {
-                hours: Math.max(1, Math.round(minutes / 60))
-              }
-            )
-  // Why: the caption hides its estimate while accounts load, so the verdict waits too.
-  const kind = loading ? null : wp.estimate.kind
-  // Why: round apart so "Running fast" never shows equal numbers.
-  const out = kind === 'out'
-  const values = {
-    passed: (out ? Math.floor : Math.round)(elapsedShare * 100),
-    used: (out ? Math.ceil : Math.round)(wp.pool.pooledUsedPercent),
-    window
-  }
-  const text =
-    wp.estimate.kind === 'out' && out
-      ? t(
-          'auto.components.status.bar.UsageDetails.runningFastTip',
-          'Running fast · {{passed}}% of {{window}} has passed and you have used {{used}}%. At this rate it runs out {{when}}.',
-          { ...values, when: formatRunOutTimestamp(wp.estimate.at, now, intlLocale) }
-        )
-      : kind === 'lasts'
-        ? t(
-            'auto.components.status.bar.UsageDetails.onTrackTip',
-            'On track · {{passed}}% of {{window}} has passed and you have used {{used}}%. At this rate it lasts until the reset.',
-            values
-          )
-        : t(
-            'auto.components.status.bar.UsageDetails.timePassedTip',
-            '{{passed}}% of {{window}} has passed and you have used {{used}}%.',
-            values
-          )
-  return <div className="max-w-[240px]">{text}</div>
+  return (
+    <div className="space-y-0.5 whitespace-nowrap">
+      {tip.verdict ? <div className="font-medium">{tip.verdict}</div> : null}
+      <div>{tip.facts}</div>
+      {tip.outcome ? <div>{tip.outcome}</div> : null}
+    </div>
+  )
 }

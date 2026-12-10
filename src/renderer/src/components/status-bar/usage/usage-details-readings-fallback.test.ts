@@ -10,7 +10,9 @@ import {
   hasUsageDetailsChart,
   hydrateLimitsFromReadings
 } from './usage-details-readings-fallback'
-import { buildSingleProviderAccountRow } from './usage-details-model'
+import { translate } from '@/i18n/i18n'
+import { buildSingleProviderAccountRow, type UsageDetailsWindowPool } from './usage-details-model'
+import { buildWindowElapsedTip } from './usage-window-elapsed-tip'
 
 const HOUR_SEC = 3600
 const NOW_SEC = Math.floor(Date.UTC(2026, 4, 10, 12, 0, 0) / 1000)
@@ -140,5 +142,55 @@ describe('buildSingleProviderAccountRow', () => {
     expect(label(reading('grok', { id: null, email: 'jo@example.test' }))).toBe('jo@example.test')
     expect(label(reading('antigravity', { id: 'opaque-123', email: null }))).toBe('')
     expect(label(reading('cursor'))).toBe('')
+  })
+})
+
+describe('buildWindowElapsedTip', () => {
+  it('gives three short lines whose numbers never contradict the verdict', () => {
+    const wp = (
+      windowMinutes: number,
+      usedPercent: number,
+      estimate: UsageDetailsWindowPool['estimate']
+    ): UsageDetailsWindowPool => ({
+      key: 'w',
+      readingWindowKey: 'w',
+      label: 'w',
+      windowMinutes,
+      totalAccounts: 1,
+      estimate,
+      pool: {
+        count: 1,
+        pooledUsedPercent: usedPercent,
+        pooledRemainingPercent: 100 - usedPercent,
+        displayedPercent: 100 - usedPercent,
+        meanElapsedShare: 0.402,
+        soonestResetAt: null,
+        oldestUpdatedAt: NOW_MS,
+        segments: []
+      }
+    })
+    const tip = (pool: UsageDetailsWindowPool, loading = false) =>
+      buildWindowElapsedTip({
+        wp: pool,
+        elapsedShare: 0.402,
+        loading,
+        now: NOW_MS,
+        intlLocale: 'en-US',
+        t: translate
+      })
+    const fast = tip(wp(300, 40.4, { kind: 'out', at: NOW_MS + 2 * HOUR_SEC * 1000 }))
+    expect(fast?.verdict).toBe('Running fast')
+    expect(fast?.facts).toBe('40% of the 5-hour window passed · 41% used')
+    expect(fast?.outcome).toMatch(/^Runs out /)
+    expect(tip(wp(10_080, 25, { kind: 'lasts' }))).toEqual({
+      verdict: 'On track',
+      facts: '40% of the week passed · 25% used',
+      outcome: 'Lasts until the reset'
+    })
+    expect(tip(wp(10_080, 60, { kind: 'out', at: NOW_MS }), true)).toEqual({
+      verdict: null,
+      facts: '40% of the week passed · 60% used',
+      outcome: null
+    })
   })
 })
