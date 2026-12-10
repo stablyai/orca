@@ -25,11 +25,10 @@ function unsupportedCommand(): never {
 function parseVibeTerminalCommand(command: string, shell: AgentStartupShell) {
   const windows = process.platform === 'win32'
   const source = shell === 'powershell' ? command.trim().replace(/^&\s+/, '') : command.trim()
-  const parsed = tokenizeStartupCommand(source, shell)
+  const parsed = tokenizeStartupCommand(source, shell, { rejectExpansions: true })
   if (
     !parsed.ok ||
-    /[\0\n\r$`~]/.test(source) ||
-    (windows && /[%!^]/.test(source)) ||
+    /[\0\n\r]/.test(command) ||
     parsed.spans.some((span) => span.divergesFromShell || span.unquotedShellSyntax)
   ) {
     return unsupportedCommand()
@@ -46,6 +45,10 @@ function parseVibeTerminalCommand(command: string, shell: AgentStartupShell) {
     return unsupportedCommand()
   }
   const program = rest[0]
+  // PowerShell resolves a home-relative command path even when its argument is a literal string.
+  if (shell === 'powershell' && /^~[\\/]/.test(program)) {
+    return unsupportedCommand()
+  }
   const name = basename(program)
   if (!(windows ? /^(?:mistral-)?vibe(?:\.exe)?$/i : /^(?:mistral-)?vibe$/).test(name)) {
     return unsupportedCommand()

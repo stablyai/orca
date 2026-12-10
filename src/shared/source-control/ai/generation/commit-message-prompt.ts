@@ -1,3 +1,4 @@
+import { canChangeShellWord } from '../../../shell/launch/literal-command-word'
 import type { GenerationArgument } from './generation-argument'
 import { extractLeadingEnvAssignments } from '../../../shell/launch/command-environment'
 
@@ -111,7 +112,8 @@ export type CommandTemplateBackslash = 'escape' | 'literal'
 
 export function tokenizeCustomCommandTemplate(
   template: string,
-  backslash: CommandTemplateBackslash = 'escape'
+  backslash: CommandTemplateBackslash = 'escape',
+  rejectExpansions = false
 ): TokenizeCustomCommandResult {
   const backslashEscapes = backslash === 'escape'
   const tokens: string[] = []
@@ -126,6 +128,9 @@ export function tokenizeCustomCommandTemplate(
 
   while (i < template.length) {
     const ch = template[i]
+    if (rejectExpansions && canChangeShellWord('posix', template, i, quote, !inToken)) {
+      return { ok: false, error: 'The command must contain only literal shell words.' }
+    }
     if (quote) {
       if (backslashEscapes && ch === '\\' && quote === '"' && i + 1 < template.length) {
         // Shell double quotes consume escapes only before these characters; other escapes diverge from this tokenizer.

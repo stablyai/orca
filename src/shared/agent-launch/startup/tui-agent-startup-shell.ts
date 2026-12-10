@@ -1,3 +1,4 @@
+import { canChangeShellWord } from '../../shell/launch/literal-command-word'
 import {
   tokenizeCustomCommandTemplate,
   type CommandTokenSpan
@@ -17,10 +18,6 @@ export function isPosixStartupShell(shell: AgentStartupShell): boolean {
   return shell === 'posix'
 }
 
-function isWindowsStartupShell(shell: AgentStartupShell): shell is WindowsStartupShell {
-  return shell === 'powershell' || shell === 'cmd'
-}
-
 export type StartupCommandTokens =
   | { ok: true; tokens: string[]; spans: CommandTokenSpan[] }
   | { ok: false; error: string }
@@ -36,7 +33,8 @@ function countPrecedingBackslashes(value: string, quoteIndex: number): number {
 
 function tokenizeWindowsStartupCommand(
   value: string,
-  shell: WindowsStartupShell
+  shell: WindowsStartupShell,
+  rejectExpansions: boolean
 ): StartupCommandTokens {
   const tokens: string[] = []
   const spans: CommandTokenSpan[] = []
@@ -47,6 +45,9 @@ function tokenizeWindowsStartupCommand(
   let tokenStarted = false
   for (let index = 0; index < value.length; index += 1) {
     const char = value[index]
+    if (rejectExpansions && canChangeShellWord(shell, value, index, quote, !tokenStarted)) {
+      return { ok: false, error: 'The command must contain only literal shell words.' }
+    }
     const escape = shell === 'cmd' ? '^' : '`'
     // cmd keeps carets literal inside double quotes; PowerShell keeps backticks literal inside single quotes.
     const isEscape =
@@ -177,12 +178,14 @@ function tokenizeWindowsStartupCommand(
 
 export function tokenizeStartupCommand(
   value: string,
-  shell: AgentStartupShell
+  shell: AgentStartupShell,
+  options?: { rejectExpansions: boolean }
 ): StartupCommandTokens {
+  const rejectExpansions = options?.rejectExpansions === true
   // Unix settings text is tokenized once then re-quoted, so workspace shells must not change its meaning. Windows shells reparse the built line separately.
-  return isWindowsStartupShell(shell)
-    ? tokenizeWindowsStartupCommand(value, shell)
-    : tokenizeCustomCommandTemplate(value)
+  return shell === 'posix'
+    ? tokenizeCustomCommandTemplate(value, 'escape', rejectExpansions)
+    : tokenizeWindowsStartupCommand(value, shell, rejectExpansions)
 }
 
 export function resolveStartupShell(
@@ -303,7 +306,7 @@ export function withoutEnvCommand(
   if (names.length === 0) {
     return command
   }
-  if (isWindowsStartupShell(shell)) {
+  if (shell !== 'posix') {
     // Windows has no env -u; clear in place without a nounset mode that could abort the line.
     return `${clearEnvCommand(names, shell)}${commandSeparator(shell)}${command}`
   }
