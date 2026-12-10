@@ -67,10 +67,9 @@ export function readProposedPaneFitDimensions(
 }
 
 function canPreserveScrollIntentForFit(pane: ManagedPane): boolean {
-  // Split reparent owns a delayed scroll restore; restoring here would fight it.
-  return !(
-    'pendingSplitScrollState' in pane && (pane as ManagedPaneInternal).pendingSplitScrollState
-  )
+  // Split/reparent owns a delayed scroll restore; restoring here would fight it.
+  const internal = pane as ManagedPaneInternal
+  return !internal.pendingSplitScrollState && !internal.pendingReparentScrollRestore
 }
 
 function performSafeFit(pane: ManagedPane): boolean {

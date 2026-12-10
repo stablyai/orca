@@ -243,6 +243,8 @@ export function disposePane(
   disposeLigatures(pane)
   // Detach pending and live image addons before terminal teardown, including their canvases/parser handlers.
   detachInlineImages(pane)
+  pane.webglReparentReattachPending = false
+  pane.pendingReparentScrollRestore = false
   disposeWebgl(pane)
   try {
     pane.searchAddon.dispose()

@@ -8,6 +8,7 @@ import type {
   PaneExternalDropTarget
 } from '../pane-manager-types'
 import { detachPaneFromTree, insertPaneNextTo } from './pane-tree-ops'
+import { isPaneReparentPending } from './pane-reparent-reattach'
 import { findPaneChildren } from './pane-tree-equalization'
 
 export type DragReorderState = {
@@ -136,8 +137,11 @@ function movePaneNextTo(
 
   insertPaneNextTo(source, target, zone, callbacks)
 
+  const root = callbacks.getRoot()
   for (const p of panes.values()) {
-    callbacks.safeFit(p)
+    if (!isPaneReparentPending(root, p)) {
+      callbacks.safeFit(p)
+    }
   }
   callbacks.applyActivePaneStyles()
   updateMultiPaneState(callbacks)

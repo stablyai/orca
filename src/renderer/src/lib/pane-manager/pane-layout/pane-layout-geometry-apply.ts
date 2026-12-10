@@ -1,9 +1,10 @@
 import type { TerminalPaneLayoutNode } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { PaneManagerHost } from '../pane-manager-host'
+import type { ManagedPaneInternal } from '../pane-manager-types'
 import { movePanesToMatchTree } from './pane-tree-match-moves'
 import { disposeDivider } from './pane-divider'
 import { findPaneChildren } from './pane-tree-equalization'
-import { refitPanesUnder } from './pane-tree-ops'
+import { safeFit } from '../terminal-fit/pane-fit'
 import { readSplitRatio } from './pane-split-ratio'
 import { SPLIT_RATIO_TOLERANCE } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 
@@ -25,32 +26,48 @@ function findDividers(split: HTMLElement): HTMLElement[] {
   )
 }
 
+type PlanGeometryResult = 'ok' | 'zoomed' | 'mismatch'
+
+function hasZoomedSplit(el: HTMLElement): boolean {
+  if (!el.classList.contains('pane-split')) {
+    return false
+  }
+  for (const child of findPaneChildren(el)) {
+    if (child.style.display === 'none' || hasZoomedSplit(child)) {
+      return true
+    }
+  }
+  return false
+}
+
 /** Reject mismatched DOM trees before applying any geometry. */
 function planGeometryWrites(
   node: TerminalPaneLayoutNode,
   el: HTMLElement,
   writes: GeometryWrite[]
-): boolean {
+): PlanGeometryResult {
   if (node.type === 'leaf') {
-    return el.classList.contains('pane') && el.dataset.leafId === node.leafId
+    return el.classList.contains('pane') && el.dataset.leafId === node.leafId ? 'ok' : 'mismatch'
   }
   if (!el.classList.contains('pane-split')) {
-    return false
+    return 'mismatch'
   }
   const [first, second, extra] = findPaneChildren(el)
   const [divider, extraDivider] = findDividers(el)
   if (!first || !second || extra || !divider || extraDivider) {
-    return false
+    return 'mismatch'
   }
   // Zoom owns sibling visibility/flex; collapse would overwrite geometry applied while zoomed.
   if (first.style.display === 'none' || second.style.display === 'none') {
-    return false
+    return 'zoomed'
   }
-  if (!planGeometryWrites(node.first, first, writes)) {
-    return false
+  const firstResult = planGeometryWrites(node.first, first, writes)
+  if (firstResult !== 'ok') {
+    return firstResult
   }
-  if (!planGeometryWrites(node.second, second, writes)) {
-    return false
+  const secondResult = planGeometryWrites(node.second, second, writes)
+  if (secondResult !== 'ok') {
+    return secondResult
   }
   const isVertical = node.direction === 'vertical'
   const flipOrientation = el.classList.contains('is-vertical') !== isVertical
@@ -69,7 +86,7 @@ function planGeometryWrites(
       writeRatio
     })
   }
-  return true
+  return 'ok'
 }
 
 function flipSplitOrientation(
@@ -92,16 +109,16 @@ export function applyPaneLayoutGeometry(
   followFrameTree = false
 ): boolean {
   const top = host.root.firstElementChild
-  if (!(top instanceof HTMLElement)) {
+  if (!(top instanceof HTMLElement) || hasZoomedSplit(top)) {
     return false
   }
   const writes: GeometryWrite[] = []
-  if (!planGeometryWrites(layout, top, writes)) {
-    if (followFrameTree && movePanesToMatchTree(host, layout)) {
-      applyPaneLayoutGeometry(host, layout)
-      return true
-    }
+  const planResult = planGeometryWrites(layout, top, writes)
+  if (planResult === 'zoomed') {
     return false
+  }
+  if (planResult === 'mismatch') {
+    return followFrameTree ? movePanesToMatchTree(host, layout) : false
   }
   if (writes.length === 0) {
     return false
@@ -115,8 +132,15 @@ export function applyPaneLayoutGeometry(
       write.second.style.flex = `${1 - write.ratio} 1 0%`
     }
   }
+  const refitted = new Set<ManagedPaneInternal>()
   for (const write of writes) {
-    refitPanesUnder(write.split, host.panes)
+    for (const paneEl of write.split.querySelectorAll<HTMLElement>('.pane[data-pane-id]')) {
+      const pane = host.panes.get(Number(paneEl.dataset.paneId))
+      if (pane && !refitted.has(pane)) {
+        refitted.add(pane)
+        safeFit(pane)
+      }
+    }
   }
   return true
 }
