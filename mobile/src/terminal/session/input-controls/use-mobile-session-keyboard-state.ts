@@ -23,6 +23,7 @@ export type MobileSessionKeyboardScope = Pick<
   | 'subscribeToTerminal'
   | 'terminalFrameRef'
   | 'terminalRefs'
+  | 'terminalUnsubsRef'
   | 'terminals'
   | 'terminalTextScale'
   | 'terminalFontStyle'
@@ -46,6 +47,7 @@ export function useMobileSessionKeyboardState(scope: MobileSessionKeyboardScope)
     viewportRef,
     viewportMeasuredRef,
     terminalRefs,
+    terminalUnsubsRef,
     activeHandleRef,
     visibleTerminalHandlesRef,
     terminalPaneViewportsRef,
@@ -64,6 +66,7 @@ export function useMobileSessionKeyboardState(scope: MobileSessionKeyboardScope)
     visibleTerminalHandlesRef,
     terminalPaneViewportsRef,
     terminalRefs,
+    terminalUnsubsRef,
     terminalFrameRef,
     viewportRef,
     viewportMeasuredRef,

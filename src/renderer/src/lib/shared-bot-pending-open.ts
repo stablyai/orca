@@ -28,11 +28,15 @@ export type BotHomeOpenOptions = {
 export type SharedBotPendingOpen = { hostId: ExecutionHostId; botId: string }
 
 let pending: SharedBotPendingOpen | null = null
+let pendingRevision = 0
 let stop: (() => void) | null = null
 const listeners = new Set<() => void>()
 
 function set(next: SharedBotPendingOpen | null): void {
   pending = next
+  if (next) {
+    pendingRevision += 1
+  }
   listeners.forEach((listener) => listener())
 }
 
@@ -121,7 +125,11 @@ export function readSharedBotPendingOpen(): SharedBotPendingOpen | null {
   return pending
 }
 
-export function subscribeSharedBotPendingOpen(listener: () => void): () => void {
+export function readSharedBotPendingOpenRevision(): number {
+  return pendingRevision
+}
+
+function subscribe(listener: () => void): () => void {
   listeners.add(listener)
   return () => {
     listeners.delete(listener)
