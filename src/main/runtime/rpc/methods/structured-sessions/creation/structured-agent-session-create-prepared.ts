@@ -1,4 +1,5 @@
 import { findAgentCopy } from '../../../../../../shared/agent-launch/catalog/agent-copies'
+import { agentSessionRefusalError } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { AgentSessionAttachParams } from '../../../../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach'
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -28,4 +29,21 @@ export function refuseUnknownAgentCopy(
   ) {
     throw new Error(`Unknown agent copy "${agentCopy}"`)
   }
+}
+
+/** The copy a create runs as. A fork runs as its source's copy; a request naming another is malformed. */
+export function createAgentCopy(
+  forkFrom: unknown,
+  requested: string | undefined,
+  source: string | undefined
+): string | undefined {
+  if (!forkFrom) {
+    return requested
+  }
+  if (requested && requested !== source) {
+    throw agentSessionRefusalError('agent_session_operation_invalid', {
+      reason: 'requestMalformed'
+    })
+  }
+  return source
 }
