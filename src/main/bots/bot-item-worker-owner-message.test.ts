@@ -52,7 +52,6 @@ const remote = (store: BotItemsStore) => ({
   itemsLinking: async (...args: Parameters<BotItemsStore['itemsLinking']>) =>
     store.itemsLinking(...args),
   get: async (uid: string) => store.get(uid),
-  events: async (...args: Parameters<BotItemsStore['events']>) => store.events(...args),
   orcaComment: async (...args: Parameters<BotItemsStore['orcaComment']>) =>
     store.orcaComment(...args)
 })
@@ -64,7 +63,7 @@ const ownerTyped = (text: string) => ({
 
 it("mails the item's chat what the owner told its worker while the item asks", async () => {
   const { store, uid } = linkedItem(true)
-  const noted = await noteOwnerMessageToItemWorker(
+  const { noted } = await noteOwnerMessageToItemWorker(
     remote(store),
     [DISPATCH],
     ownerTyped('Yes, go ahead and open the PR.')
@@ -82,21 +81,23 @@ it('mails nothing for agent mail, or for an item not in Needs you', async () => 
   const asking = linkedItem(true)
   const from = { kind: 'agent' as const, senders: [], orchestration: null }
   const fromAgent = { ...ownerTyped('Report back.'), from }
-  expect(await noteOwnerMessageToItemWorker(remote(asking.store), [DISPATCH], fromAgent)).toEqual(
-    []
-  )
+  const agentMail = await noteOwnerMessageToItemWorker(remote(asking.store), [DISPATCH], fromAgent)
+  expect(agentMail.noted).toEqual([])
   const working = linkedItem(false)
-  expect(
-    await noteOwnerMessageToItemWorker(remote(working.store), [DISPATCH], ownerTyped('ok'))
-  ).toEqual([])
+  const notAsking = await noteOwnerMessageToItemWorker(
+    remote(working.store),
+    [DISPATCH],
+    ownerTyped('ok')
+  )
+  expect(notAsking.noted).toEqual([])
   expect(asking.store.owedMail(0).mails).toEqual([])
   expect(working.store.owedMail(0).mails).toEqual([])
 })
 
 it('wakes the chat once per ask, however many messages the owner sends the worker', async () => {
   const { store, uid } = linkedItem(true)
-  const tell = (text: string) =>
-    noteOwnerMessageToItemWorker(remote(store), [DISPATCH], ownerTyped(text))
+  const tell = async (text: string) =>
+    (await noteOwnerMessageToItemWorker(remote(store), [DISPATCH], ownerTyped(text))).noted
   expect(await tell('Yes.')).toHaveLength(1)
   expect(await tell('Also add a test.')).toEqual([])
   const ask = { questions: [{ prompt: 'Merge it?', options: [{ label: 'Yes' }] }] }
@@ -104,4 +105,24 @@ it('wakes the chat once per ask, however many messages the owner sends the worke
   expect(await tell('Merge it.')).toHaveLength(1)
   const told = store.events(uid, 0, 200).filter((event) => event.actor.kind === 'orca')
   expect(told.map((event) => event.data.text)).toEqual(['Yes.', 'Merge it.'])
+})
+
+it('adds one line when two worker chats hand over at once', async () => {
+  const { store, uid } = linkedItem(true)
+  const tell = (text: string) =>
+    noteOwnerMessageToItemWorker(remote(store), [DISPATCH], ownerTyped(text))
+  await Promise.all([tell('Yes.'), tell('Yes, go.')])
+  expect(store.events(uid, 0, 200).filter((event) => event.actor.kind === 'orca')).toHaveLength(1)
+})
+
+it("skips a line for an ask replaced after the read, so the new ask's first message still goes", async () => {
+  const { store, uid } = linkedItem(true)
+  const stale = store.get(uid)!
+  const ask = { questions: [{ prompt: 'Merge it?', options: [{ label: 'Yes' }] }] }
+  store.set(uid, { status: 'needs_you', ask }, BOT, NOW)
+  const readBeforeNewAsk = { ...remote(store), get: async () => stale }
+  const late = await noteOwnerMessageToItemWorker(readBeforeNewAsk, [DISPATCH], ownerTyped('Yes.'))
+  expect(late.noted).toEqual([])
+  const next = await noteOwnerMessageToItemWorker(remote(store), [DISPATCH], ownerTyped('Merge.'))
+  expect(next.noted.map((item) => item.uid)).toEqual([uid])
 })

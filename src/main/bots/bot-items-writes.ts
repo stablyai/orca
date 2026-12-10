@@ -1,6 +1,7 @@
 // A bot commenting, closing and linking its own items (comments go on closed items too, and from the
 // bot that made one with `--for`; the rest only on open ones), any agent linking its own work to any
 // open item, and Orca linking a worker started for an item.
+import { mayAddOrcaLine } from './bot-item-orca-line-once'
 import {
   isOpenBotItemStatus,
   type BotItemActor,
@@ -318,19 +319,22 @@ export class BotItemsWrites extends BotItemsEdits {
   }
 
   /** Orca's own line on an item, such as why a worker started for it had to start in a terminal.
-   *  It mails the item's chat only when `wake`: mostly the reader already read it in a receipt. */
+   *  It mails the item's chat only when `wake`: mostly the reader already read it in a receipt.
+   *  With `oncePerAsk` (the questionEvent read before), null unless the item still waits on that ask
+   *  and no Orca line for `why` follows it: one check and write, so racing callers add one. */
   orcaComment(
     uid: string,
     text: string,
     why: string,
     now = Date.now(),
-    wake = false
-  ): BotItemWriteOutcome {
+    { wake = false, oncePerAsk }: { wake?: boolean; oncePerAsk?: number | null } = {}
+  ): BotItemWriteOutcome | null {
     assertBotItemText('text', text)
-    return this.transaction(() => {
-      this.requireItem(uid)
-      const eventId = this.appendEvent(uid, 'commented', { kind: 'orca', why }, { text }, wake, now)
-      return { uid, eventId }
-    })
+    const add = () => this.appendEvent(uid, 'commented', { kind: 'orca', why }, { text }, wake, now)
+    return this.transaction(() =>
+      mayAddOrcaLine(this.db, this.requireItem(uid), why, oncePerAsk)
+        ? { uid, eventId: add() }
+        : null
+    )
   }
 }

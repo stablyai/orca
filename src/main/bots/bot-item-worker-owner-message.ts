@@ -30,9 +30,7 @@ export function ownerToldWorkerMailLine(n: number, event: BotItemEventRecord): s
   return `- Item ${n} is in Needs you, and your owner wrote this to its worker instead of answering on the item (event ${botItemEventId(event.id)}):\n${said}\n  If it answers what the item waits on, read it with \`orca bot item show ${n}\` and record it: \`${record}\`. Keep Needs you if it doesn't.`
 }
 
-type Store = Pick<BotItemsRemote, 'itemsLinking' | 'get' | 'events' | 'orcaComment'>
-
-const EVENTS_PAGE = 200
+type Store = Pick<BotItemsRemote, 'itemsLinking' | 'get' | 'orcaComment'>
 
 type Message = Pick<AgentJournalMessageItem, 'blocks' | 'typedBy' | 'from'>
 
@@ -48,45 +46,34 @@ function ownerTypedText(message: Message): string | null {
   return text ? sliceAtCodeUnitLimit(text, BOT_ITEM_LIMITS.text) : null
 }
 
-/** Items these Dispatches work for that wait in Needs you get the owner's words, once per ask;
- *  returns the ones that did. */
+/** Items these Dispatches work for that wait in Needs you (`waiting`) get the owner's words, once
+ *  per ask; `noted` are the ones that did. One item's failed write doesn't hold back the others. */
 export async function noteOwnerMessageToItemWorker(
   store: Store,
   dispatchIds: readonly string[],
   message: Message,
   now = Date.now()
-): Promise<BotItemRecord[]> {
+): Promise<{ waiting: BotItemRecord[]; noted: BotItemRecord[] }> {
   const text = dispatchIds.length > 0 ? ownerTypedText(message) : null
   if (!text) {
-    return []
+    return { waiting: [], noted: [] }
   }
   const uids = await store.itemsLinking('dispatch', dispatchIds)
   const items = await Promise.all(uids.map((uid) => store.get(uid)))
   const waiting = items.filter((item): item is BotItemRecord => item?.status === 'needs_you')
   const noted: BotItemRecord[] = []
   for (const item of waiting) {
-    if (!(await toldSinceAsked(store, item))) {
-      await store.orcaComment(item.uid, text, BOT_ITEM_OWNER_TOLD_WORKER_WHY, now, true)
-      noted.push(item)
+    const oncePerAsk = item.questionEvent
+    try {
+      const options = { wake: true, oncePerAsk }
+      if (await store.orcaComment(item.uid, text, BOT_ITEM_OWNER_TOLD_WORKER_WHY, now, options)) {
+        noted.push(item)
+      }
+    } catch (error) {
+      console.warn('[bots] noting an owner message on an item failed', item.uid, error)
     }
   }
-  return noted
-}
-
-/** One wake per ask: the item's chat already heard from its worker since it went Needs you. */
-async function toldSinceAsked(store: Store, item: BotItemRecord): Promise<boolean> {
-  let after = item.questionEvent ?? 0
-  for (;;) {
-    const events = await store.events(item.uid, after, EVENTS_PAGE)
-    if (events.some(isOwnerToldWorker)) {
-      return true
-    }
-    const last = events.at(-1)
-    if (!last || events.length < EVENTS_PAGE) {
-      return false
-    }
-    after = last.id
-  }
+  return { waiting, noted }
 }
 
 type ItemsHost = {
@@ -115,11 +102,10 @@ export async function ownerMessagedItemWorker(
       const linked = await store.itemsLinking(...args)
       return started && !linked.includes(started) ? [...linked, started] : linked
     }
-    const noted = await noteOwnerMessageToItemWorker(
+    const { waiting, noted } = await noteOwnerMessageToItemWorker(
       {
         itemsLinking: linking,
         get: (uid) => store.get(uid),
-        events: (...args) => store.events(...args),
         orcaComment: (...args) => store.orcaComment(...args)
       },
       lineageAncestors(db, dispatchId),
@@ -127,6 +113,9 @@ export async function ownerMessagedItemWorker(
     )
     if (noted.length > 0) {
       items.changed(noted)
+    }
+    // Also sends what an earlier attempt left owed, though this ask was already noted.
+    if (waiting.length > 0) {
       await items.sendOwedMail()
     }
   } catch (error) {
