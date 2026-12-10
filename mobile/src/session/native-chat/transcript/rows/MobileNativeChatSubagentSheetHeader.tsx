@@ -9,7 +9,6 @@ import { scaledType } from '../messages/mobile-native-chat-message-styles'
 export function MobileNativeChatSubagentSheetHeader({
   title,
   subtitle,
-  meta,
   fontScale,
   parentId,
   parentLabel,
@@ -18,7 +17,6 @@ export function MobileNativeChatSubagentSheetHeader({
 }: {
   title: string
   subtitle?: string
-  meta: string
   fontScale: number
   parentId: string | null
   parentLabel: string | undefined
@@ -32,15 +30,6 @@ export function MobileNativeChatSubagentSheetHeader({
   return (
     <>
       <View style={styles.header}>
-        <Pressable
-          onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel={t('common.close', 'Close')}
-          hitSlop={8}
-          style={({ pressed }) => [styles.headerButton, pressed && pressedStyle]}
-        >
-          <ChevronLeft size={22} color={colors.textPrimary} strokeWidth={2.2} />
-        </Pressable>
         <View style={styles.headerTitles}>
           <Text style={styles.title} numberOfLines={1}>
             {title}
@@ -59,7 +48,7 @@ export function MobileNativeChatSubagentSheetHeader({
           accessibilityRole="button"
           accessibilityLabel={t('common.close', 'Close')}
           hitSlop={8}
-          style={({ pressed }) => [styles.headerButton, pressed && pressedStyle]}
+          style={({ pressed }) => [styles.closeButton, pressed && pressedStyle]}
         >
           <X size={18} color={colors.textSecondary} strokeWidth={2.2} />
         </Pressable>
@@ -80,9 +69,6 @@ export function MobileNativeChatSubagentSheetHeader({
           </Text>
         </Pressable>
       ) : null}
-      {meta ? (
-        <Text style={[styles.meta, scaledType(typography.metaSize, fontScale, 4)]}>{meta}</Text>
-      ) : null}
     </>
   )
 }
@@ -92,14 +78,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 4,
+    paddingLeft: 16,
+    paddingRight: 4,
     paddingVertical: 6,
     borderBottomWidth: 1,
     borderBottomColor: colors.borderSubtle
   },
-  headerButton: {
-    width: 36,
-    height: 36,
+  closeButton: {
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center'
   },
@@ -119,16 +106,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2,
+    minHeight: 44,
     paddingHorizontal: 12,
     paddingVertical: 8
   },
   parentText: {
     color: colors.textSecondary,
     fontSize: 13
-  },
-  meta: {
-    paddingHorizontal: 16,
-    paddingBottom: 4,
-    color: colors.textMuted
   }
 }))
