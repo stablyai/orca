@@ -134,6 +134,10 @@ function stripDashReasoningTiers(model: string): string {
   return current
 }
 
+function stripDatedSnapshotSuffix(model: string): string {
+  return model.replace(/-\d{4}-\d{2}-\d{2}$/, '')
+}
+
 export function normalizeModelForPricing(model: string | null): string | null {
   if (!model) {
     return null
@@ -144,7 +148,7 @@ export function normalizeModelForPricing(model: string | null): string | null {
     return null
   }
 
-  const normalized = stripDashReasoningTiers(lower)
+  const normalized = stripDatedSnapshotSuffix(stripDashReasoningTiers(lower))
   if (normalized === 'gpt-5' || normalized === 'gpt-5-codex') {
     return 'gpt-5'
   }
