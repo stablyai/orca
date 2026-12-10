@@ -28,12 +28,12 @@ export function BrowserTerminalLinkActionsSetting({
 }: BrowserTerminalLinkActionsSettingProps): React.JSX.Element {
   const t = useTranslate()
   const title = t(
-    'auto.components.settings.BrowserTerminalLinkActionsSetting.title',
-    'Terminal URL clicks'
+    'auto.components.settings.BrowserTerminalLinkActionsSetting.titleV2',
+    'File and URL link clicks'
   )
   const description = t(
-    'auto.components.settings.BrowserTerminalLinkActionsSetting.descriptionV2',
-    'Control clicks on detected URLs printed in terminal panes and chat transcripts.'
+    'auto.components.settings.BrowserTerminalLinkActionsSetting.descriptionV3',
+    'Control clicks on detected file paths and URLs printed in terminal panes and chat transcripts.'
   )
   const behavior = terminalLinkClickBehaviorFor(settings)
   const plainClickLabel = t(
@@ -41,12 +41,12 @@ export function BrowserTerminalLinkActionsSetting({
     'Plain click'
   )
   const plainClickDescription = t(
-    'auto.components.settings.BrowserTerminalLinkActionsSetting.plainClickDescription',
-    'Choose whether a left-click shows actions, opens the URL, or leaves it to the terminal. Cmd/Ctrl-click always opens directly.'
+    'auto.components.settings.BrowserTerminalLinkActionsSetting.plainClickDescriptionV2',
+    'Choose whether a left-click shows actions, opens the file/URL, or leaves it to the terminal/chat. Cmd/Ctrl-click always opens directly.'
   )
   const plainClickAriaLabel = t(
-    'auto.components.settings.BrowserTerminalLinkActionsSetting.plainClickAriaLabel',
-    'Plain click URL behavior'
+    'auto.components.settings.BrowserTerminalLinkActionsSetting.plainClickAriaLabelV2',
+    'Plain click link behavior'
   )
   const middleClickLabel = t(
     'auto.components.settings.BrowserTerminalLinkActionsSetting.middleClickLabel',
@@ -61,16 +61,16 @@ export function BrowserTerminalLinkActionsSetting({
     'Middle click'
   )
   const actionsLabel = t(
-    'auto.components.settings.BrowserTerminalLinkActionsSetting.actionsLabel',
-    'Actions'
+    'auto.components.settings.BrowserTerminalLinkActionsSetting.actionsLabelV2',
+    'Show actions'
   )
   const openUrlLabel = t(
-    'auto.components.settings.BrowserTerminalLinkActionsSetting.openUrlLabel',
-    'Open URL'
+    'auto.components.settings.BrowserTerminalLinkActionsSetting.openLinkLabel',
+    'Open file/URL'
   )
   const leaveToTerminalLabel = t(
-    'auto.components.settings.BrowserTerminalLinkActionsSetting.leaveToTerminalLabel',
-    'Leave to terminal'
+    'auto.components.settings.BrowserTerminalLinkActionsSetting.defaultBehaviorLabel',
+    'Leave to terminal/chat'
   )
 
   return (

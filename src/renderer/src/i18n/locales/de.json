@@ -13617,17 +13617,10 @@
           "description": "Links aus dem Terminal, Chat und Markdown werden im Browser geöffnet, ohne den Fokus von der angeklickten Stelle zu nehmen."
         },
         "BrowserTerminalLinkActionsSetting": {
-          "title": "Klicks auf Terminal-URLs",
-          "descriptionV2": "Klickverhalten für erkannte URLs in Terminal-Bereichen und Chat-Verläufen festlegen.",
           "plainClickLabel": "Normaler Klick",
-          "plainClickDescription": "Festlegen, ob ein Linksklick Aktionen anzeigt, die URL öffnet oder die Verarbeitung dem Terminal überlässt. Ein Cmd/Ctrl-Klick öffnet die URL immer direkt.",
-          "plainClickAriaLabel": "URL-Verhalten bei normalem Klick",
           "middleClickLabel": "Mittelklick",
           "middleClickDescription": "Festlegen, was ein Mausradklick auf eine erkannte Terminal-URL bewirkt.",
-          "middleClickAriaLabel": "Mittelklick",
-          "actionsLabel": "Aktionen",
-          "openUrlLabel": "URL öffnen",
-          "leaveToTerminalLabel": "Dem Terminal überlassen"
+          "middleClickAriaLabel": "Mittelklick"
         },
         "PluginConsentDialog": {
           "reconsent": "Seit der letzten Prüfung dieses Plugins haben sich Berechtigungen, die Vertrauensstufe des Hintergrundprozesses oder die enthaltenen Anweisungen geändert. Vor der Ausführung erneut prüfen.",

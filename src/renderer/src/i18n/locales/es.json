@@ -13742,17 +13742,10 @@
           "cancel": "seguir limpiando"
         },
         "BrowserTerminalLinkActionsSetting": {
-          "title": "Clics en la URL del terminal",
-          "descriptionV2": "Controle los clics en las URL detectadas impresas en paneles de terminales y transcripciones de chat.",
           "plainClickLabel": "clic simple",
-          "plainClickDescription": "Elija si un clic izquierdo muestra acciones, abre la URL o la deja en el terminal. Cmd/Ctrl-clic siempre se abre directamente.",
-          "plainClickAriaLabel": "Comportamiento de URL de clic simple",
           "middleClickLabel": "clic medio",
           "middleClickDescription": "Elija lo que hace un clic con la rueda del mouse en una URL de terminal detectada.",
-          "middleClickAriaLabel": "clic medio",
-          "actionsLabel": "Comportamiento",
-          "openUrlLabel": "Abrir URL",
-          "leaveToTerminalLabel": "Salir a la terminal"
+          "middleClickAriaLabel": "clic medio"
         },
         "ReleaseChannelSection": {
           "switchFailed": "No se pudo cambiar a esa versión.",
