@@ -9,6 +9,8 @@ export type RemoveWorktreeOptions = {
   approvedNestedWorktrees?: NestedWorktreeRemovalApproval[]
   // forget-local retires renderer state without remote Git/FS work when the pinned SSH host is gone/disconnected.
   mode?: 'remove' | 'forget-local'
+  /** forget-local only: fail, keeping the row, when a local PTY cannot be proven stopped. */
+  requirePhysicalStop?: boolean
   suppressPreservedBranchToast?: boolean
   // Why (#11960): only an explicit Force Delete waives the proof that every
   // PTY stopped; `force` alone is set by the ordinary delete confirmation.
