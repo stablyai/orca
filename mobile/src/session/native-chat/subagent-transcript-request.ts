@@ -54,7 +54,69 @@ export function subagentTranscriptReducer(
   state: SubagentTranscriptState,
   event: SubagentTranscriptEvent
 ): SubagentTranscriptState {
-  // Contract stub (T05); T07 replaces this body.
-  void event
+  switch (event.type) {
+    case 'request':
+      if (event.request.intentId === state.lastIntentId) {
+        return state
+      }
+      return { kind: 'waiting', request: event.request, lastIntentId: event.request.intentId }
+    case 'rows':
+      return reduceRows(state, event)
+    case 'open':
+      if (state.kind === 'unavailable') {
+        return state
+      }
+      return {
+        kind: 'open',
+        childId: event.childId,
+        binding: event.binding,
+        intentId: null,
+        lastIntentId: state.lastIntentId
+      }
+    case 'close':
+      return state.kind === 'open' || state.kind === 'waiting'
+        ? { kind: 'idle', lastIntentId: state.lastIntentId }
+        : state
+    case 'acknowledge':
+      return state.kind === 'unavailable' && state.request.intentId === event.intentId
+        ? { kind: 'idle', lastIntentId: state.lastIntentId }
+        : state
+  }
+}
+
+function reduceRows(
+  state: SubagentTranscriptState,
+  event: Extract<SubagentTranscriptEvent, { type: 'rows' }>
+): SubagentTranscriptState {
+  const { binding, drawable, settled } = event
+  if (state.kind === 'waiting') {
+    const { request } = state
+    // Keep waiting for the pane the tap targeted.
+    if (request.paneKey !== null && request.paneKey !== binding.paneKey) {
+      return state
+    }
+    if (drawable.has(request.childId)) {
+      return {
+        kind: 'open',
+        childId: request.childId,
+        binding,
+        intentId: request.intentId,
+        lastIntentId: state.lastIntentId
+      }
+    }
+    return settled ? { kind: 'unavailable', request, lastIntentId: state.lastIntentId } : state
+  }
+  if (state.kind === 'open') {
+    if (!sameBinding(state.binding, binding)) {
+      return { kind: 'idle', lastIntentId: state.lastIntentId }
+    }
+    return settled && !drawable.has(state.childId)
+      ? { kind: 'idle', lastIntentId: state.lastIntentId }
+      : state
+  }
   return state
+}
+
+function sameBinding(a: SubagentTranscriptBinding, b: SubagentTranscriptBinding): boolean {
+  return a.paneKey === b.paneKey && a.sessionKey === b.sessionKey && a.epoch === b.epoch
 }
