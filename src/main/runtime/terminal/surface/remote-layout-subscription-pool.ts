@@ -74,6 +74,10 @@ export class RemoteLayoutSubscriptionPool {
     return this.deps.epoch !== undefined && this.deps.resolver !== undefined
   }
 
+  get hasDirty(): boolean {
+    return this.dirtyRefs.size > 0 || this.recheckAll
+  }
+
   subscribe(
     listener: LayoutListener,
     prepare: () => number,

@@ -8,18 +8,18 @@ import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-s
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import type { WorkspaceLayoutStreamEvent } from '../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
-import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type * as PaneStartStatuses from './pane-start-statuses'
 import { shownLayouts } from './shown-workspace-layouts'
 import {
   notifyLayoutStreamState,
   workspaceLayoutPartitionReadObserver
 } from './workspace-layout-frame-observer'
 import {
+  buildLocalLayoutSubscription,
+  createLayoutStreamPools,
   freshStreamLayouts,
-  reconcileWorkspaceLayoutStream
+  runLayoutStreamFlushPass,
+  type WorkspaceLayoutStreamDeps
 } from './workspace-layout-stream-reconcile'
-import { isLayoutCacheOracleError } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import {
   addDirtyPartition,
   createStreamFailureLogger,
@@ -27,21 +27,17 @@ import {
   notifyStreamListeners,
   resolveReplyFrameSeq
 } from './workspace-layout-stream-hydration'
-import {
-  WorkspaceLayoutProjection,
-  type DirtyPartitions,
-  type ProjectionStore
-} from './workspace-layout-projection'
-import {
-  RemoteLayoutSubscriptionPool,
-  type LayoutStreamSubscription
+import { WorkspaceLayoutProjection, type DirtyPartitions } from './workspace-layout-projection'
+import type {
+  LayoutStreamSubscription,
+  RemoteLayoutSubscriptionPool
 } from './remote-layout-subscription-pool'
-import type { RemotePaneHandleResolver } from './remote-pane-handles'
-import {
-  WindowLayoutSubscriptionPool,
-  type LayoutListener,
-  type WindowLayoutSubscriptionOptions
+import type {
+  LayoutListener,
+  WindowLayoutSubscriptionOptions,
+  WindowLayoutSubscriptionPool
 } from './window-layout-subscription-pool'
+import { OpenFilesDraftChangeTracker } from './open-files-draft-change-tracker'
 
 export type { WindowLayoutSubscriptionOptions } from './window-layout-subscription-pool'
 
@@ -54,12 +50,6 @@ export type WorkspaceLayoutReads = Pick<
 > &
   Partial<Pick<WorkspaceLayoutStream, 'invalidateRoutes'>>
 
-type StreamStore = ProjectionStore &
-  Pick<
-    RuntimeStore,
-    'onWorkspaceSessionWritten' | 'onWorkspaceSessionOperationEnded' | 'onStateWritten'
-  >
-
 export class WorkspaceLayoutStream {
   private readonly listeners = new Set<LayoutListener>()
   private readonly windowPool: WindowLayoutSubscriptionPool
@@ -68,6 +58,7 @@ export class WorkspaceLayoutStream {
   private readonly projection: WorkspaceLayoutProjection
   private readonly shown = shownLayouts()
   private readonly watcher = new LayoutStoreWatcher()
+  private readonly openFilesTracker = new OpenFilesDraftChangeTracker()
   private projecting = false
   private dirty = false
   private touched: DirtyPartitions | null = null
@@ -82,33 +73,19 @@ export class WorkspaceLayoutStream {
   /** A different epoch tells readers they missed this process's frames. */
   private readonly epoch = ORCA_LAYOUT_OWNER_IS_MAIN ? randomUUID() : undefined
 
-  constructor(
-    private readonly deps: PaneStartStatuses.PaneFactSources & {
-      store: () => StreamStore | null
-      homeHostId: (key: string) => WorkspaceSessionPartitionId | null
-      liveTitle: (ptyId: string) => string | null
-      routeListingToken?: () => unknown
-      isExcludedPartition?: (hostId: WorkspaceSessionPartitionId) => boolean
-      remoteTerminalHandle?: RemotePaneHandleResolver
-    }
-  ) {
+  constructor(private readonly deps: WorkspaceLayoutStreamDeps) {
     this.projection = new WorkspaceLayoutProjection(deps)
-    this.windowPool = new WindowLayoutSubscriptionPool({
+    const pools = createLayoutStreamPools({
       epoch: this.epoch,
-      getShownLayout: (key) => this.shown.get(key)?.layout,
-      getWorkspaceEditorDrafts: (key) => this.projection.editorDraftsOf(key),
-      browserHydrationSource: { projection: this.projection, store: deps.store },
+      shown: this.shown,
+      projection: this.projection,
+      store: deps.store,
       homeHostId: deps.homeHostId,
+      remoteTerminalHandle: deps.remoteTerminalHandle,
       logFailure: this.logFailure
     })
-    this.remotePool = new RemoteLayoutSubscriptionPool({
-      epoch: this.epoch,
-      resolver: deps.remoteTerminalHandle,
-      getShownLayout: (key) => this.shown.get(key)?.layout,
-      shownEntries: () => this.shown,
-      keysForRef: (ref) => this.shown.keysFor(ref),
-      logFailure: this.logFailure
-    })
+    this.windowPool = pools.windowPool
+    this.remotePool = pools.remotePool
   }
 
   subscribe(listener: LayoutListener, options?: { remote?: boolean }): LayoutStreamSubscription {
@@ -124,16 +101,14 @@ export class WorkspaceLayoutStream {
     }
     this.listeners.add(listener)
     this.watch()
-    return {
-      snapshot: [...this.shown].map(([key, { layout }]) => ({ key, layout })),
+    return buildLocalLayoutSubscription({
+      shown: this.shown,
       seq: this.seq,
-      ...(this.epoch ? { epoch: this.epoch } : {}),
-      unsubscribe: () => {
-        if (this.listeners.delete(listener)) {
-          this.stopIfEmpty()
-        }
-      }
-    }
+      epoch: this.epoch,
+      listeners: this.listeners,
+      listener,
+      onEmpty: () => this.stopIfEmpty()
+    })
   }
 
   subscribeRemote = (listener: LayoutListener) => this.subscribe(listener, { remote: true })
@@ -144,6 +119,7 @@ export class WorkspaceLayoutStream {
       this.projection.clear()
       this.shown.clear()
       this.remotePool.clear()
+      this.openFilesTracker.seed(this.deps.store())
       this.dirty = true
     }
     this.flush()
@@ -153,11 +129,10 @@ export class WorkspaceLayoutStream {
     if (this.listeners.size + this.remotePool.size > 0) {
       return
     }
-    this.projecting = false
-    this.dirty = false
+    this.projecting = this.dirty = this.recheckAll = false
     this.liveRefs.clear()
     this.windowPool.clearPendingDraftWrites()
-    this.recheckAll = false
+    this.openFilesTracker.clear()
     this.shown.clear()
     this.remotePool.clear()
     this.watch()
@@ -186,18 +161,20 @@ export class WorkspaceLayoutStream {
   markLiveTitlesDirty(ref: string): void {
     if (this.projecting) {
       this.liveRefs.add(ref)
-      this.schedule()
+      if (!this.isSuppressedForQuit()) {
+        this.schedule()
+      }
     }
   }
   markRemoteHandlesDirty(ref?: string): void {
-    if (this.projecting && this.remotePool.markDirty(ref)) {
+    if (this.projecting && this.remotePool.markDirty(ref) && !this.isSuppressedForQuit()) {
       this.schedule()
     }
   }
   subscribeForWindow = (options: WindowLayoutSubscriptionOptions) =>
     this.windowPool.subscribe(options, (listener) => this.subscribe(listener))
   publishOwnerChange(workspaces: readonly WorkspaceIdentity[]): void {
-    if (this.projecting && workspaces.length > 0) {
+    if (this.projecting && workspaces.length > 0 && !this.isSuppressedForQuit()) {
       this.flush()
       this.windowPool.publishOwnerChange(
         workspaces,
@@ -205,6 +182,16 @@ export class WorkspaceLayoutStream {
         () => ++this.seq,
         this.remotePool.listeners
       )
+    }
+  }
+
+  /** Re-arm one reconcile if writes arrived while flushes were suppressed during an aborted quit. */
+  resumeAfterQuitAborted(): void {
+    if (
+      !this.isSuppressedForQuit() &&
+      (this.dirty || this.liveRefs.size > 0 || this.touched !== null || this.remotePool.hasDirty)
+    ) {
+      this.flush()
     }
   }
 
@@ -216,7 +203,7 @@ export class WorkspaceLayoutStream {
     // Switch point: a window-owned build answers as before, without waiting on the request's writes.
     const result = await (ORCA_LAYOUT_OWNER_IS_MAIN ? afterRequestWrites(request) : request())
     this.flush()
-    if (this.projecting && !this.recheckAll) {
+    if (this.projecting && !this.recheckAll && !this.isSuppressedForQuit()) {
       notifyLayoutStreamState(
         this.shown,
         () => freshStreamLayouts(this.projection, this.deps),
@@ -252,6 +239,10 @@ export class WorkspaceLayoutStream {
     }
   }
 
+  private isSuppressedForQuit(): boolean {
+    return ORCA_LAYOUT_OWNER_IS_MAIN && this.deps.isQuitting?.() === true
+  }
+
   private markDirty(
     hostId: WorkspaceSessionPartitionId | null,
     workspaces?: ReadonlySet<string>,
@@ -260,62 +251,55 @@ export class WorkspaceLayoutStream {
     this.projection.invalidate(hostId, workspaces, refs)
     if (this.projecting) {
       this.dirty = true
-      this.windowPool.noteDraftWrite(workspaces)
+      if (
+        !ORCA_LAYOUT_OWNER_IS_MAIN ||
+        this.openFilesTracker.hasChange(this.deps.store(), hostId)
+      ) {
+        this.windowPool.noteDraftWrite(workspaces)
+      }
     }
     if (this.commitListeners.size > 0) {
       this.touched = addDirtyPartition(this.touched, hostId)
     }
-    this.schedule()
+    if (!this.isSuppressedForQuit()) {
+      this.schedule()
+    }
   }
 
   private flush(): void {
+    if (this.isSuppressedForQuit()) {
+      return
+    }
     const { dirty, touched, liveRefs } = this
     const remoteDirty = this.remotePool.takeDirty()
     this.touched = null
+    let recheckAll = false
     if (dirty || liveRefs.size > 0) {
       this.dirty = false
       this.liveRefs = new Set()
-      // A failed projection is logged once; it never reaches the write that notified it.
-      try {
-        const recheckAll = this.recheckAll
-        this.recheckAll = false
-        reconcileWorkspaceLayoutStream({
-          reproject: dirty,
-          hasStateWatcher: this.watcher.hasStateWatcher,
-          liveRefs,
-          remoteDirty,
-          recheckAll,
-          epoch: this.epoch,
-          shown: this.shown,
-          projection: this.projection,
-          sources: this.deps,
-          remotePool: this.remotePool,
-          localCount: this.listeners.size,
-          nextSeq: () => ++this.seq,
-          deliverLocal: (event) => this.deliver(event)
-        })
-        if (dirty) {
-          this.windowPool.flushPendingEditorDrafts()
-        }
-      } catch (error) {
-        if (
-          (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
-          isLayoutCacheOracleError(error)
-        ) {
-          throw error
-        }
-        // A partial cache update requires reprojection of every partition on the next write.
-        this.projection.forgetPartitions(true)
-        this.recheckAll = true
-        this.remotePool.markRecheckAll()
-        this.logFailure('projection', error)
-      }
-    } else {
-      this.remotePool.flushOnly(
+      recheckAll = this.recheckAll
+      this.recheckAll = false
+    }
+    if (
+      runLayoutStreamFlushPass({
+        reproject: dirty,
+        hasStateWatcher: this.watcher.hasStateWatcher,
+        liveRefs,
         remoteDirty,
-        () => ++this.seq,
-        (empty) => this.deliver(empty)
-      )
+        recheckAll,
+        epoch: this.epoch,
+        shown: this.shown,
+        projection: this.projection,
+        sources: this.deps,
+        windowPool: this.windowPool,
+        remotePool: this.remotePool,
+        localCount: this.listeners.size,
+        nextSeq: () => ++this.seq,
+        deliverLocal: (event) => this.deliver(event),
+        logFailure: this.logFailure
+      })
+    ) {
+      this.recheckAll = true
     }
     if (touched !== null) {
       notifyStreamListeners(

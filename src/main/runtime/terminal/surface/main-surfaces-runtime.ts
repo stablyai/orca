@@ -14,6 +14,7 @@ import type { OrcaRuntimeWithTouchMobileSessionTabsForWorktree as TouchMobileSes
 import { OrcaRuntimeWithSyncWindowGraph } from '../../session-graph/session-window-graph'
 import {
   collectRuntimeBrowserPageIds,
+  emptyMobileSessionTabsSnapshot,
   mainTerminalSurfaces,
   startedMainTerminalSurfaces
 } from './main-terminal-surfaces'
@@ -168,16 +169,9 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       return false
     }
     const instanceId = this.store?.getWorktreeMeta?.(worktreeId)?.instanceId
-    const stored = this.mobileSessionTabsByWorktree.get(worktreeId) ?? {
-      worktree: worktreeId,
-      ...(instanceId ? { worktreeInstanceId: instanceId } : {}),
-      publicationEpoch: this.mainRowsEpoch(undefined),
-      snapshotVersion: 0,
-      activeGroupId: null,
-      activeTabId: null,
-      activeTabType: null,
-      tabs: []
-    }
+    const stored =
+      this.mobileSessionTabsByWorktree.get(worktreeId) ??
+      emptyMobileSessionTabsSnapshot(worktreeId, instanceId, this.mainRowsEpoch(undefined))
     this.reconcileHeadlessMobileSessionBrowserTabs(worktreeId, stored)
     return true
   }
@@ -220,6 +214,10 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
     return false
   }
 
+  protected isFrozenForQuit(): boolean {
+    return false
+  }
+
   private mainSurfaces(): ReturnType<typeof mainTerminalSurfaces> {
     if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
       throw new Error('layout_owner_disabled')
@@ -234,8 +232,8 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       exited: (ptyId) => this.ptyLivenessVerdictByPtyId.get(ptyId)?.verdict.status === 'exited',
       isLeafBoundToPty: (tabId, leafId, ptyId) => {
         const leaf = this.leaves.get(this.getLeafKey(tabId, leafId))
-        return (
-          leaf !== undefined &&
+        return Boolean(
+          leaf &&
           leaf.ptyId === ptyId &&
           leaf.connected &&
           leaf.writable === (this.graphStatus === 'ready')
@@ -275,7 +273,8 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       keepsRuntimePage: (held, row) => this.shouldPreserveHeadlessMobileSessionTab(held, row),
       runtimePageIds: (worktreeId) => this.runtimeBrowserPageIds(worktreeId),
       livePage: (row) => this.readBrowserTabLiveRow(row.browserWorkspaceId, row.browserPageId),
-      externalRowChanges: (since) => this.externalRowChanges(since)
+      externalRowChanges: (since) => this.externalRowChanges(since),
+      isQuitting: () => this.isFrozenForQuit()
     })
     return mainTerminalSurfaces(this, host)
   }

@@ -15,13 +15,18 @@ import type {
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { MainSessionTabRows } from '../../session-tabs/layout/main-session-tab-rows'
 import { withMainTabOrder } from '../../session-tabs/layout/main-session-tab-order'
-import { TerminalSurfaceIndex, type MainTerminalSurfaces } from './terminal-surface-index'
+import type { MainTerminalSurfaces, TerminalSurfaceIndex } from './terminal-surface-index'
 import { findAssembledLeaf } from './terminal-surface-assembled'
 import { IncrementalMainSurfaceComposer } from './incremental-main-surface-composer'
 import { MainOwnedSessionRows } from './main-owned-session-rows'
 import { verifyScheduledMainSurfaces } from './terminal-surface-oracle'
 import { WindowMountContributions } from './window-mount-contributions'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import {
+  createMainTerminalSurfaceIndex,
+  mergeDeferredSurfaceRefresh
+} from './main-terminal-surfaces'
 
 export class MainSurfacePublisher {
   private readonly index: TerminalSurfaceIndex
@@ -39,25 +44,7 @@ export class MainSurfacePublisher {
   private readonly ownedRows: MainOwnedSessionRows
 
   constructor(private readonly host: MainTerminalSurfacesHost) {
-    this.index = new TerminalSurfaceIndex({
-      reads: host.reads,
-      hostIds: () => {
-        const all =
-          host.store()?.getAllWorkspaceSessionPartitionIds?.() ??
-          host.store()?.getWorkspaceSessionHostIds?.() ??
-          []
-        return host.isExcludedPartition
-          ? all.filter((hostId) => !host.isExcludedPartition?.(hostId))
-          : all
-      },
-      homeHostId: host.homeHostId,
-      savedSession: (hostId) => host.store()?.getWorkspaceSession?.(hostId) ?? null,
-      cacheOwner: () => host.store(),
-      onStateWritten: (listener) => host.store()?.onStateWritten?.(listener),
-      routeListingToken: host.routeListingToken,
-      generatedTitlesEnabled: () => host.store()?.getSettings?.().tabAutoGenerateTitle === true,
-      onChanged: () => this.schedule({ refresh: 'changed' })
-    })
+    this.index = createMainTerminalSurfaceIndex(host, () => this.schedule({ refresh: 'changed' }))
     this.ownedRows = new MainOwnedSessionRows(this.index, host)
   }
 
@@ -144,12 +131,31 @@ export class MainSurfacePublisher {
 
   /** Main's rows for its workspaces (all, or those named); `changedOnly` after a layout write. */
   refreshOwnedRows(only?: Iterable<string>, changedOnly = false): boolean {
+    if (this.isSuppressedForQuit()) {
+      this.refreshNext = mergeDeferredSurfaceRefresh(
+        this.refreshNext,
+        this.refreshAlso,
+        only,
+        changedOnly
+      )
+      return false
+    }
     if (only === undefined && !changedOnly) {
       // An unconditional full refresh supersedes any already-queued row refresh.
       this.refreshNext = null
       this.refreshAlso.clear()
     }
     return this.ownedRows.refresh(only, changedOnly)
+  }
+
+  /** Re-arm one reconcile if row or surface refreshes were suppressed during an aborted quit. */
+  resumeAfterQuitAborted(): void {
+    if (
+      !this.isSuppressedForQuit() &&
+      (this.forceNext || this.refreshNext !== null || this.refreshAlso.size > 0)
+    ) {
+      this.schedule()
+    }
   }
 
   /** Current projected surfaces object (reference identity moves only on layout/routing changes). */
@@ -253,6 +259,10 @@ export class MainSurfacePublisher {
     if (!this.started) {
       return
     }
+    if (this.isSuppressedForQuit()) {
+      this.forceNext = true
+      return
+    }
     const pane = this.findPaneForPty(ptyId)
     const surfacesChanged = this.index.surfaces() !== this.installed
     const alreadyBound =
@@ -304,16 +314,24 @@ export class MainSurfacePublisher {
     this.schedule({ force: true })
   }
 
+  private isSuppressedForQuit(): boolean {
+    return ORCA_LAYOUT_OWNER_IS_MAIN && this.host.isQuitting?.() === true
+  }
+
   /** Deferred so a connected flip, noted inside syncWindowGraph's record update, cannot recurse into it.
    *  `refresh`: 'changed' after a layout write, which re-rows only workspaces whose inputs it changed. */
   private schedule(opts: { force?: boolean; refresh?: 'all' | 'changed' } = {}): void {
     this.forceNext ||= opts.force === true
     this.refreshNext = this.refreshNext === 'all' ? 'all' : (opts.refresh ?? this.refreshNext)
-    if (this.scheduled) {
+    if (this.scheduled || this.isSuppressedForQuit()) {
       return
     }
     this.scheduled = true
     queueMicrotask(() => {
+      if (this.isSuppressedForQuit()) {
+        this.scheduled = false
+        return
+      }
       const { forceNext: force, refreshNext: refresh, refreshAlso: also } = this
       this.scheduled = false
       this.forceNext = false

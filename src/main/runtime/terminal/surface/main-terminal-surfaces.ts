@@ -3,9 +3,10 @@
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { MainSurfacePublisher } from './main-terminal-surface-publisher'
 import { mainPtysForPane } from './pty-pane-query'
-import type { MainTerminalSurfaces } from './terminal-surface-index'
+import { TerminalSurfaceIndex, type MainTerminalSurfaces } from './terminal-surface-index'
 
 /** The runtime a publisher belongs to; any runtime instance, held weakly. */
 export type SurfacesOwner = WeakKey
@@ -35,6 +36,79 @@ export function startedMainTerminalSurfaces(runtime: SurfacesOwner): MainSurface
   }
   const state = byRuntime.get(runtime)
   return state?.started ? state : null
+}
+
+/** Re-arm one reconcile on the runtime's layout stream and surface publisher if quit was aborted. */
+export function resumeQuitAbortedRuntimeProjection(
+  runtime: SurfacesOwner,
+  stream: { resumeAfterQuitAborted(): void },
+  restoreHeadlessGraph: () => void
+): void {
+  stream.resumeAfterQuitAborted()
+  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+    byRuntime.get(runtime)?.resumeAfterQuitAborted()
+  }
+  restoreHeadlessGraph()
+}
+
+/** Merge a suppressed refresh request into pending quit-deferred row refresh state. */
+export function mergeDeferredSurfaceRefresh(
+  current: 'all' | 'changed' | null,
+  also: Set<string>,
+  only: Iterable<string> | undefined,
+  changedOnly: boolean
+): 'all' | 'changed' | null {
+  if (only === undefined) {
+    return current === 'all' || !changedOnly ? 'all' : 'changed'
+  }
+  if (current !== 'all') {
+    for (const worktreeId of only) {
+      also.add(worktreeId)
+    }
+  }
+  return current
+}
+
+export function createMainTerminalSurfaceIndex(
+  host: MainTerminalSurfacesHost,
+  onChanged: () => void
+): TerminalSurfaceIndex {
+  return new TerminalSurfaceIndex({
+    reads: host.reads,
+    hostIds: () => {
+      const all =
+        host.store()?.getAllWorkspaceSessionPartitionIds?.() ??
+        host.store()?.getWorkspaceSessionHostIds?.() ??
+        []
+      return host.isExcludedPartition
+        ? all.filter((hostId) => !host.isExcludedPartition?.(hostId))
+        : all
+    },
+    homeHostId: host.homeHostId,
+    savedSession: (hostId) => host.store()?.getWorkspaceSession?.(hostId) ?? null,
+    cacheOwner: () => host.store(),
+    onStateWritten: (listener) => host.store()?.onStateWritten?.(listener),
+    routeListingToken: host.routeListingToken,
+    generatedTitlesEnabled: () => host.store()?.getSettings?.().tabAutoGenerateTitle === true,
+    onChanged
+  })
+}
+
+export function emptyMobileSessionTabsSnapshot(
+  worktree: string,
+  worktreeInstanceId: string | undefined,
+  publicationEpoch: string
+): RuntimeMobileSessionTabsSnapshot {
+  return {
+    worktree,
+    ...(worktreeInstanceId ? { worktreeInstanceId } : {}),
+    publicationEpoch,
+    snapshotVersion: 0,
+    activeGroupId: null,
+    activeTabId: null,
+    activeTabType: null,
+    tabs: []
+  }
 }
 
 /** Capture one main-surfaces snapshot for a batch of O(1) pane-to-PTY lookups; null before init. */
