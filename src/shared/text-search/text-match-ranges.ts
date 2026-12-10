@@ -29,8 +29,13 @@ export function findTextMatchRanges(
   }
 
   const ranges = options.matchCase
-    ? findCaseSensitiveMatchRanges(text, query)
-    : findCaseInsensitiveMatchRanges(text, query, options.foldSearchVariants)
+    ? findCaseSensitiveMatchRanges(text, query, options.wholeWord === true)
+    : findCaseInsensitiveMatchRanges(
+        text,
+        query,
+        options.foldSearchVariants,
+        options.wholeWord === true
+      )
 
   if (!options.wholeWord) {
     return ranges
@@ -40,7 +45,8 @@ export function findTextMatchRanges(
 
 function findCaseSensitiveMatchRanges(
   text: string,
-  query: string
+  query: string,
+  wholeWord: boolean
 ): { start: number; end: number }[] {
   const matches: { start: number; end: number }[] = []
   let searchStart = 0
@@ -51,7 +57,9 @@ function findCaseSensitiveMatchRanges(
       break
     }
     matches.push({ start: matchStart, end: matchStart + query.length })
-    searchStart = matchStart + query.length
+    // Whole-word candidates may start inside a rejected or even an accepted match, so only
+    // unfiltered searching may skip past a hit.
+    searchStart = matchStart + (wholeWord ? 1 : query.length)
   }
 
   return matches
@@ -60,7 +68,8 @@ function findCaseSensitiveMatchRanges(
 function findCaseInsensitiveMatchRanges(
   text: string,
   query: string,
-  foldSearchVariants: boolean | undefined
+  foldSearchVariants: boolean | undefined,
+  wholeWord: boolean
 ): { start: number; end: number }[] {
   const buildIndex = foldSearchVariants ? buildSearchFoldIndex : buildLocaleLowercaseIndex
   const normalizedText = buildIndex(text)
@@ -80,7 +89,7 @@ function findCaseInsensitiveMatchRanges(
       end: normalizedText.originalEndByNormalizedOffset?.[matchEnd - 1] ?? matchEnd
     })
     // Advance at least one even if future locale normalization yields an empty query.
-    searchStart = matchEnd + (normalizedQuery.length === 0 ? 1 : 0)
+    searchStart = wholeWord ? matchStart + 1 : matchEnd + (normalizedQuery.length === 0 ? 1 : 0)
   }
 
   return matches
