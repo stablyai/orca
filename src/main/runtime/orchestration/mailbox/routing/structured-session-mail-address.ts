@@ -17,7 +17,6 @@ import {
   type OrcaSessionId
 } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../../shared/orchestration/orchestration-session-caller-codes'
-import type { OrchestrationDb } from '../../db/orchestration-db'
 import { OrchestrationError } from '../../orchestration-error'
 import {
   resolveOrcaSessionParty,
@@ -120,7 +119,7 @@ export type StructuredSessionReachContext = {
 
 export function createStructuredSessionReachContext(
   store: AgentSessionRecordReader | null,
-  db: OrchestrationDb | null | undefined
+  db: SessionPartyReader | null | undefined
 ): StructuredSessionReachContext {
   const parties = new Map<string, boolean>()
   return {
