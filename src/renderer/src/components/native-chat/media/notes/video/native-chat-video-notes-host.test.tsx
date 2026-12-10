@@ -28,11 +28,11 @@ function chatWithHost(fs: { readFile: () => Promise<unknown>; stat: () => Promis
   return { root, anchor, view }
 }
 
-it('a folder named like a video opens as a folder, not in an unplayable viewer', async () => {
-  const { root, anchor } = chatWithHost({
-    readFile: () => Promise.reject(new Error('EISDIR')),
-    stat: async () => ({ size: 0, isDirectory: true, mtime: 0 })
-  })
+it('a folder named like a video opens as a folder, never showing the viewer first', async () => {
+  const stat = Promise.withResolvers<{ size: number; isDirectory: boolean; mtime: number }>()
+  // A range preview is minted from the name alone: the read answers with a URL for a folder too.
+  const readFile = vi.fn(async () => ({ mediaUrl: 'orca-media://assets' }))
+  const { root, anchor } = chatWithHost({ readFile, stat: () => stat.promise })
   const openInEditor = vi.fn()
   act(() => {
     openNativeChatVideoNotes({
@@ -43,8 +43,14 @@ it('a folder named like a video opens as a folder, not in an unplayable viewer',
       openInEditor
     })
   })
+  expect(root.querySelector('[data-viewer]')).toBeNull()
+  await act(async () => {
+    stat.resolve({ size: 0, isDirectory: true, mtime: 0 })
+    await stat.promise
+  })
   await vi.waitFor(() => expect(openInEditor).toHaveBeenCalledTimes(1))
   expect(root.querySelector('[data-viewer]')).toBeNull()
+  expect(readFile).not.toHaveBeenCalled()
 })
 
 it('a video that can’t be read stays in the viewer, which says so', async () => {
@@ -69,36 +75,11 @@ it('a video that can’t be read stays in the viewer, which says so', async () =
   expect(root.querySelector('[data-viewer]')?.textContent).toBe('gone.mp4')
 })
 
-it('a folder named like a video never shows the viewer while its read is answered', async () => {
-  const read = Promise.withResolvers<unknown>()
-  const { root, anchor } = chatWithHost({
-    readFile: () => read.promise,
-    stat: async () => ({ size: 0, isDirectory: true, mtime: 0 })
-  })
-  const openInEditor = vi.fn()
-  act(() => {
-    openNativeChatVideoNotes({
-      path: '/work/assets.mp4',
-      title: 'assets.mp4',
-      root,
-      opener: anchor,
-      openInEditor
-    })
-  })
-  expect(root.querySelector('[data-viewer]')).toBeNull()
-  await act(async () => {
-    read.reject(new Error('EISDIR'))
-    await read.promise.catch(() => {})
-  })
-  await vi.waitFor(() => expect(openInEditor).toHaveBeenCalledTimes(1))
-  expect(root.querySelector('[data-viewer]')).toBeNull()
-})
-
 it('a video opens in the viewer once its read has answered', async () => {
   const read = Promise.withResolvers<unknown>()
   const { root, anchor } = chatWithHost({
     readFile: () => read.promise,
-    stat: () => Promise.reject(new Error('unused'))
+    stat: async () => ({ size: 1024, isDirectory: false, mtime: 0 })
   })
   act(() => {
     openNativeChatVideoNotes({
