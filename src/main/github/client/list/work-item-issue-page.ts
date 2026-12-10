@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { ParsedTaskQuery } from '../../../../shared/work-items/task-query'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
+import { withGitHubOperationSlot } from '../../execution/github-operation-slots'
 import type { LocalGitExecOptions } from '../../repositories/github-repository-identity'
 import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
 import { noteRepositoryRateLimitSpend } from '../../api/rate-limit'
@@ -77,13 +78,15 @@ export async function listIssueWorkItemPage(args: {
           throw new Error('GitHub issue search response missing association completeness')
         }
         if (node.labels.pageInfo.hasNextPage || node.assignees.pageInfo.hasNextPage) {
-          const complete = await fetchIssueWorkItem(
-            args.repoPath,
-            args.ownerRepo,
-            node.number,
-            args.connectionId,
-            args.localGitOptions,
-            options.env
+          const complete = await withGitHubOperationSlot(() =>
+            fetchIssueWorkItem(
+              args.repoPath,
+              args.ownerRepo,
+              node.number,
+              args.connectionId,
+              args.localGitOptions,
+              options.env
+            )
           )
           if (!complete) {
             throw new Error('GitHub issue detail response missing issue')
@@ -116,7 +119,7 @@ export async function listIssueWorkItemPage(args: {
   if (args.noCache) {
     request.args.splice(1, 2)
   }
-  const { stdout } = await ghExecFileAsync(request.args, options)
+  const { stdout } = await withGitHubOperationSlot(() => ghExecFileAsync(request.args, options))
   noteRepositoryRateLimitSpend(args.ownerRepo, 'search', 1, options)
   return z
     .array(z.record(z.string(), z.unknown()))

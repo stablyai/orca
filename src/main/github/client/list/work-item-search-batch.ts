@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { codeHostReadExecutionScope as workItemSearchScope } from '../../../source-control/code-host-read-execution-scope'
+import { githubWorktreeSharedReadScope } from '../../execution/github-shared-read-scope'
+import { acquire, release } from '../../execution/github-operation-slots'
 
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import { runCoalescedProbe, type CoalescedProbes } from '../../../git/remotes/coalesced-probe'
@@ -116,12 +118,17 @@ export function requestWorkItemSearch<T>(request: SearchRequest): Promise<Search
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Coalescing uses the complete selection key; callers validate the selected response.
   return runCoalescedProbe(inFlight, `${key}:${Boolean(request.noCache)}`, async (ownsKey) => {
     const value = await new Promise<unknown>((resolve, reject) => {
-      const batchKey = `${scope}:${Boolean(request.noCache)}`
+      // Why not `scope`: it hashes cwd, so every local repo would batch alone; a request without cwd never joins one with it.
+      const batchKey = JSON.stringify([
+        githubWorktreeSharedReadScope(request.options, environment),
+        Boolean(request.options.cwd),
+        Boolean(request.noCache)
+      ])
       let queue = pending.get(batchKey)
       if (!queue) {
         queue = []
         pending.set(batchKey, queue)
-        setTimeout(() => flushSearches(batchKey), 0)
+        setTimeout(() => void flushSearches(batchKey), 0)
       }
       queue.push({ request, environment, resolve, reject })
     })
@@ -136,12 +143,21 @@ export function requestWorkItemSearch<T>(request: SearchRequest): Promise<Search
   }) as Promise<SearchResponse<T>>
 }
 
-function flushSearches(key: string): void {
-  const queue = pending.get(key)
-  pending.delete(key)
-  if (!queue) {
-    return
+async function flushSearches(key: string): Promise<void> {
+  // Why wait before taking the queue: requests arriving while every gh slot is busy join this batch.
+  await acquire()
+  try {
+    const queue = pending.get(key)
+    pending.delete(key)
+    if (queue) {
+      await executeSearches(takeBatch(key, queue))
+    }
+  } finally {
+    release()
   }
+}
+
+function takeBatch(key: string, queue: PendingSearch[]): PendingSearch[] {
   const countSources = new Map<string, PendingSearch>()
   for (const entry of queue) {
     if (entry.request.countSearch) {
@@ -164,21 +180,22 @@ function flushSearches(key: string): void {
     }
     return true
   })
-  let batch: PendingSearch[] = []
+  const batch: PendingSearch[] = []
   let characters = 0
   for (const entry of independent) {
     const size = searchSelection(entry.request, batch.length).length
     if (batch.length && (batch.length === MAX_BATCH || characters + size > MAX_BATCH_QUERY_CHARS)) {
-      void executeSearches(batch)
-      batch = []
-      characters = 0
+      break
     }
     batch.push(entry)
     characters += size
   }
-  if (batch.length) {
-    void executeSearches(batch)
+  const rest = independent.slice(batch.length)
+  if (rest.length) {
+    pending.set(key, rest)
+    setTimeout(() => void flushSearches(key), 0)
   }
+  return batch
 }
 
 function searchSelection(request: SearchRequest, index: number): string {

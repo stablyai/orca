@@ -1,6 +1,7 @@
 import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
 import type { GhExecOptions } from './../github-exec-scope'
 import { detectRepositoryMergeMetadata } from './repository-merge-metadata'
+import { withGitHubOperationSlot } from '../../execution/github-operation-slots'
 import type { MainWorkItem } from './../map/work-item-field-coercion'
 export async function hydrateWorkItemRepositoryMergeMetadata(
   items: MainWorkItem[],
@@ -13,11 +14,9 @@ export async function hydrateWorkItemRepositoryMergeMetadata(
     return items
   }
   // Repository-scoped settings share one probe instead of per-PR GraphQL fan-out.
-  const mergeMetadata = await detectRepositoryMergeMetadata(
-    ownerRepo,
-    undefined,
-    ghOptions,
-    executionScope
+  // Why the slot is here and not in detectRepositoryMergeMetadata: its other callers already hold one.
+  const mergeMetadata = await withGitHubOperationSlot(() =>
+    detectRepositoryMergeMetadata(ownerRepo, undefined, ghOptions, executionScope)
   )
   if (!mergeMetadata.mergeMethodSettings && mergeMetadata.autoMergeAllowed === null) {
     return items
