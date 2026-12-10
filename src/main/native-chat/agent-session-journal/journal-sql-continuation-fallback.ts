@@ -59,7 +59,10 @@ const HANDOFF_COLUMNS = `item_id, ordinal, kind, message_role, item_owner_json,
   ) THEN 'user'
     WHEN ${ASSISTANT_PROSE} THEN 'assistant' END AS priority_role,
   CASE WHEN ${TASK_LIST_STATUS_FRAME} THEN 1 ELSE 0 END AS task_list_frame,
-  CASE WHEN kind='status' THEN CASE WHEN ${TASK_LIST_STATUS_FRAME} AND octet_length(payload_json)<=${CONTINUED_ROW_BYTES} THEN payload_json END
+  CASE WHEN kind='status' THEN CASE WHEN ${TASK_LIST_STATUS_FRAME}
+    AND octet_length(payload_json)<=${CONTINUED_ROW_BYTES}
+    AND json_extract(payload_json,'$.body.providerFrame.payload.truncated') IS NOT 1
+    THEN payload_json END
     WHEN message_role='reasoning' THEN NULL
     WHEN kind='message' THEN CASE WHEN octet_length(payload_json)<=? THEN payload_json END
     ELSE ${EXPORT_BOUNDED_PAYLOAD} END AS payload_json,

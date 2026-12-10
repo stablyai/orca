@@ -9,6 +9,10 @@ import { writeJournalDomainCurrentItem } from './journal-domain-current-item'
 import { runJournalTransaction } from './database/journal-database'
 import { readJournalDomainContinuation } from './journal-sql-continuation-context'
 import type { JournalContinuationBoundary } from './journal-reads'
+import {
+  boundPayload,
+  PROVIDER_FRAME_PAYLOAD_LIMITS
+} from './item-lifecycle/journal-payload-bounds'
 
 const target = { sessionId: 'chat', epoch: 'epoch' }
 const fence = { beforeFence: 2, excludeSubmission: 'current' }
@@ -506,5 +510,41 @@ it('does not let a dropped failed TodoWrite suppress an older completed TodoWrit
   withJournal([prompt, olderTodo, failedTodo, reply], (db) => {
     const ids = handoff(db, 1_550).items.map(({ itemId }) => itemId)
     expect(ids).toEqual(['prompt', 'older-todo', 'reply'])
+  })
+})
+
+it('suppresses older plans behind a truncated Codex plan frame while keeping a newer intact plan', () => {
+  const planItem = (itemId: string, sequence: number, step: string) => {
+    const payload = boundPayload(
+      JSON.stringify({ plan: [{ step, status: 'inProgress' }] }),
+      PROVIDER_FRAME_PAYLOAD_LIMITS
+    )
+    return item(itemId, sequence, {
+      kind: 'status',
+      text: 'Plan updated',
+      providerFrame: {
+        provider: 'codex',
+        kind: 'notification:turn/plan/updated',
+        payload
+      }
+    })
+  }
+  const prompt = message('prompt', 1, 'user', [{ type: 'text', text: 'Continue work.' }])
+  const olderPlan = planItem('older-plan', 2, 'Stale older step')
+  const truncatedPlan = planItem('truncated-plan', 3, `Huge step ${'x'.repeat(20_000)}`)
+  expect(
+    truncatedPlan.body.kind === 'status' && truncatedPlan.body.providerFrame?.payload.truncated
+  ).toBe(true)
+  const reply = message('reply', 5, 'assistant', [{ type: 'text', text: 'Working on it.' }])
+
+  withJournal([prompt, olderPlan, truncatedPlan, reply], (db) => {
+    const ids = handoff(db).items.map(({ itemId }) => itemId)
+    expect(ids).toEqual(['prompt', 'reply'])
+  })
+
+  const newerPlan = planItem('newer-plan', 4, 'Intact newer step')
+  withJournal([prompt, olderPlan, truncatedPlan, newerPlan, reply], (db) => {
+    const ids = handoff(db).items.map(({ itemId }) => itemId)
+    expect(ids).toEqual(['prompt', 'newer-plan', 'reply'])
   })
 })
