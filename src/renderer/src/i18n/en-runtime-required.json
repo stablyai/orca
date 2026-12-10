@@ -2960,6 +2960,7 @@
         "couldNotStart": "{{agent}} couldn't start.",
         "couldNotStop": "Couldn't stop {{agent}}.",
         "couldNotStopTheAgent": "Couldn't stop the agent.",
+        "doubaoSharedServiceUnavailable": "Doubao could not connect to its shared CLI service. When other Doubao CLI sessions finish, close them on that host and retry.",
         "editSavedArguments": "Edit them in Settings > Agents > Arguments.",
         "emptyMessage": "This message is empty, so it was not sent.",
         "forkOriginalLatestOnly": "{{agent}} can only fork the latest response in the original chat. Open that chat and fork its latest response once it has finished.",

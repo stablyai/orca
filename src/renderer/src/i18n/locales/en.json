@@ -1503,7 +1503,20 @@
       "defaultAgentTitle": "Default agent",
       "defaultAgentAuto": "Auto",
       "newAgentsTitle": "New agents",
-      "defaultSurfaceServerDescription": "The default for agents {{host}} starts itself, such as from its CLI or orchestration workers. Agents you open from this computer follow This computer's choice."
+      "defaultSurfaceServerDescription": "The default for agents {{host}} starts itself, such as from its CLI or orchestration workers. Agents you open from this computer follow This computer's choice.",
+      "doubaoSignIn": {
+        "doctorReady": "Doubao is installed and signed in.",
+        "doctorSignedOut": "Doubao is not signed in.",
+        "doctorUnverified": "Could not verify Doubao sign-in.",
+        "doctorLogin": "Run `doubao login` in this environment.",
+        "doctorVerify": "Run `doubao auth status --verify` in this environment.",
+        "check": "Check sign-in",
+        "checking": "Checking sign-in…",
+        "verified": "Signed in on this host",
+        "signedOut": "Sign in on this host",
+        "unverified": "Could not verify sign-in on this host",
+        "copy": "Copy sign-in command"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "symlink",
@@ -22310,6 +22323,7 @@
         "forkOriginalLatestOnlyNamed": "{{agent}} can only fork the latest response in \"{{detail}}\". Open that chat and fork its latest response once it has finished.",
         "theAgent": "The agent",
         "providerStartFailed": "{{agent}} stopped before it finished starting.",
+        "doubaoSharedServiceUnavailable": "Doubao could not connect to its shared CLI service. When other Doubao CLI sessions finish, close them on that host and retry.",
         "savedConversationMissing": "{{agent}} couldn't find this chat's saved conversation.",
         "claudeBackgroundSessionOwned": "Claude is already running this conversation in a background session; to continue here, find it with `claude agents` and stop it, which interrupts its work.",
         "runCommandAgain": "Run /{{command}} again.",
@@ -29127,6 +29141,10 @@
     "waitForImageUploads": "Wait for images to finish uploading, then retry Create PR."
   },
   "agentPicker": {
+    "doubaoSshModels": {
+      "action": "View Doubao models…",
+      "title": "Doubao models on this SSH host"
+    },
     "refreshModels": "Refresh models",
     "catalogUnsupportedLaunch": "{{agent}} models are unavailable on this host. Your current choices still apply.",
     "catalogLoadFailed": "Could not load {{agent}} models.",
@@ -29144,6 +29162,9 @@
     "argumentsHint": "Applies only to CLI launches.",
     "launchChat": "Launch chat",
     "launchTerminal": "Launch terminal",
+    "resumeById": "Resume a session by ID",
+    "doubaoSessionId": "Session ID shown by Doubao on exit",
+    "resumeTerminal": "Resume",
     "sameAsTextDefault": "Same as default · {{value0}}",
     "effortDefault": "Default",
     "setByArguments": "Set by your Arguments",

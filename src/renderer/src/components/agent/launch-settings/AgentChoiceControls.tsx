@@ -1,3 +1,5 @@
+import { nativeChatSessionChoiceLabel } from '../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
+import { sayNativeChatSessionOptionTranslated as sayOption } from '@/components/native-chat/session/options/controls/native-chat-session-option-labels-text'
 import { modelMenuOptions } from '../../../../../shared/agent-session/options/view/model-menu-options'
 import { orderEffortLevels } from '../../../../../shared/agent-session/options/view/effort-level-order'
 import type {
@@ -137,6 +139,7 @@ export function AgentChoiceFields({
     // CLI carrier mappings remain available to Args badges without advertising a mode control.
     if (
       (!model && row.option.category === 'mode') ||
+      (agent === 'doubao' && !live && row.option.id === 'effort') ||
       (optionIds && !optionIds.includes(row.option.id))
     ) {
       return []
@@ -207,16 +210,23 @@ export function AgentChoiceFields({
             ? [{ value: current, label: current }]
             : [])
         ]
+        const doubaoEffort = agent === 'doubao' && option.id === 'effort'
+        const labels = doubaoEffort
+          ? menu.map((choice) => ({
+              ...choice,
+              label: nativeChatSessionChoiceLabel(choice, sayOption, 'effort')
+            }))
+          : menu
         return (
           <AgentChoiceMenu
             key={option.id}
-            label={option.label}
+            label={doubaoEffort ? sayOption('effort') : option.label}
             row={layout === 'rows'}
             hint={sourceControlActionRouteHint(route, t)}
             value={current ?? AGENT_DEFAULT_VALUE}
             disabled={disabled || (option.id === 'effort' && effort?.settable === false)}
             onOpenChange={onOpenChange}
-            choices={option.category === 'thought_level' ? orderEffortLevels(menu) : menu}
+            choices={option.category === 'thought_level' ? orderEffortLevels(labels) : labels}
             onChange={(next) => {
               const encoded =
                 next === AGENT_DEFAULT_VALUE

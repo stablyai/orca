@@ -199,7 +199,7 @@ export function agentLaunchSetupOptionRows(
 }
 
 export function agentLaunchSetupCatalogState(
-  entry: AgentPickerEntry,
+  entry: Pick<AgentPickerEntry, 'catalogRead' | 'catalog' | 'label'>,
   models: readonly { id: string; hidden?: true }[],
   currentModel: string | undefined,
   surface: AgentPickerSurface,

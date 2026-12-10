@@ -600,6 +600,19 @@
       "permissionModeSurfaceDifference": "ターミナルは {{terminal}}、新規チャットは {{mode}} を使用します。",
       "showAgentDetails": "{{agent}} の詳細を表示",
       "hideAgentDetails": "{{agent}} の詳細を非表示",
+      "doubaoSignIn": {
+        "doctorReady": "Doubao はインストール済みで、サインインしています。",
+        "doctorSignedOut": "Doubao にサインインしていません。",
+        "doctorUnverified": "Doubao のサインイン状態を確認できませんでした。",
+        "doctorLogin": "この環境で `doubao login` を実行してください。",
+        "doctorVerify": "この環境で `doubao auth status --verify` を実行してください。",
+        "check": "ログイン状態を確認",
+        "checking": "ログイン状態を確認中…",
+        "verified": "このホストにログイン済みです",
+        "signedOut": "このホストでログインしてください",
+        "unverified": "このホストのログイン状態を確認できませんでした",
+        "copy": "ログインコマンドをコピー"
+      },
       "defaultSurfaceServerDescription": "{{host}} が自ら起動する Agent（CLI やオーケストレーションのワーカーからの起動など）のデフォルトです。このコンピュータから開く Agent は「このコンピュータ」の選択に従います。"
     },
     "followSymlinkedDirectoriesKeywords": {
@@ -27112,6 +27125,10 @@
     "waitForImageUploads": "画像のアップロードが完了するまで待ってから、もう一度 [PR を作成] を実行してください。"
   },
   "agentPicker": {
+    "doubaoSshModels": {
+      "action": "Doubao のモデルを表示…",
+      "title": "この SSH ホストの Doubao モデル"
+    },
     "refreshModels": "モデルを更新",
     "catalogUnsupportedLaunch": "このホストでは{{agent}}のモデルを利用できません。現在の選択はそのまま適用されます。",
     "catalogEmpty": "{{agent}}に利用可能なモデルはありません。",
@@ -27122,6 +27139,9 @@
     "argumentsHint": "CLI での起動にのみ適用されます。",
     "launchChat": "チャットを起動",
     "launchTerminal": "ターミナルを起動",
+    "resumeById": "ID でセッションを再開",
+    "doubaoSessionId": "Doubao の終了時に表示されるセッション ID",
+    "resumeTerminal": "再開",
     "setByArguments": "引数で設定",
     "searchModels": "モデルを検索",
     "noModels": "検索に一致するモデルがありません。",

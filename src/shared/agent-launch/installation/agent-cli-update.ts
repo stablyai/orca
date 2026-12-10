@@ -3,13 +3,14 @@ export const AGENT_CLI_UPDATE_RUNTIME_CAPABILITY = 'agent-cli-update.v1' as cons
 // The host lets phones call agentCliUpdate.check and agentCliUpdate.run; older hosts refuse phones them.
 export const AGENT_CLI_UPDATE_MOBILE_RUNTIME_CAPABILITY = 'agent-cli-update.mobile.v1' as const
 
-/** Every agent whose own CLI a native chat runs. */
+/** Agents whose user-installed CLI Orca can check for updates. */
 export const AGENT_CLI_UPDATE_AGENTS = [
   'claude',
   'codex',
   'grok',
   'opencode',
   'opencode2',
+  'doubao',
   'omp',
   'copilot',
   'kimi',

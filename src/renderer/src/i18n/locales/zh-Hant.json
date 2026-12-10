@@ -1316,7 +1316,20 @@
       "showAgentDetails": "顯示 {{agent}} 詳細資訊",
       "hideAgentDetails": "隱藏 {{agent}} 詳細資訊",
       "newAgentsTitle": "新代理程式",
-      "defaultSurfaceServerDescription": "{{host}} 自行啟動代理程式時的預設開啟方式，例如透過它的 CLI 或編排工作行程啟動。你從這台電腦開啟的代理程式，則依照本機的設定。"
+      "defaultSurfaceServerDescription": "{{host}} 自行啟動代理程式時的預設開啟方式，例如透過它的 CLI 或編排工作行程啟動。你從這台電腦開啟的代理程式，則依照本機的設定。",
+      "doubaoSignIn": {
+        "doctorReady": "Doubao 已安裝並登入。",
+        "doctorSignedOut": "Doubao 尚未登入。",
+        "doctorUnverified": "無法驗證 Doubao 的登入狀態。",
+        "doctorLogin": "在此環境中執行 `doubao login`。",
+        "doctorVerify": "在此環境中執行 `doubao auth status --verify`。",
+        "check": "檢查登入狀態",
+        "checking": "正在檢查登入狀態…",
+        "verified": "已在此主機登入",
+        "signedOut": "請在此主機登入",
+        "unverified": "無法驗證此主機的登入狀態",
+        "copy": "複製登入指令"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "符號連結",
@@ -21080,6 +21093,7 @@
         "forkOriginalLatestOnlyNamed": "{{agent}} 只能從「{{detail}}」的最新回覆建立分支。請開啟該聊天，待最新回覆完成後再從中建立分支。",
         "theAgent": "代理程式",
         "providerStartFailed": "{{agent}} 在完成啟動前已停止。",
+        "doubaoSharedServiceUnavailable": "豆包無法連線至其 CLI 共用服務。等該主機上的其他豆包 CLI 工作階段完成後，結束這些工作階段再重試。",
         "savedConversationMissing": "{{agent}} 找不到此聊天已儲存的對話。",
         "runCommandAgain": "請重新執行 /{{command}}。",
         "sendToTryAgain": "請傳送你的訊息以重試。",
@@ -30757,6 +30771,10 @@
     "rerunUnsuccessful": "重新執行未成功的檢查"
   },
   "agentPicker": {
+    "doubaoSshModels": {
+      "action": "檢視 Doubao 模型…",
+      "title": "這部 SSH 主機上的 Doubao 模型"
+    },
     "refreshModels": "重新整理模型",
     "catalogUnsupportedLaunch": "此主機上無法使用 {{agent}} 模型。目前的選擇仍會套用。",
     "catalogLoadFailed": "無法載入 {{agent}} 模型。",
@@ -30780,6 +30798,9 @@
     "argumentsHint": "僅適用於 CLI 啟動。",
     "launchChat": "啟動聊天",
     "launchTerminal": "啟動終端機",
+    "resumeById": "依 ID 恢復工作階段",
+    "doubaoSessionId": "Doubao 結束時顯示的工作階段 ID",
+    "resumeTerminal": "恢復",
     "select": "選擇代理程式",
     "promptPlaceholder": "新增提示詞（選填）：/ 選擇技能，@ 選擇檔案",
     "promptPlaceholderFilesOnly": "新增提示詞（選填）：@ 選擇檔案",

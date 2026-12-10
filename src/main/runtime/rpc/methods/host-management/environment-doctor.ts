@@ -11,10 +11,13 @@ export const ENVIRONMENT_DOCTOR_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: EnvironmentDoctorParams,
-    handler: async ({ path }) =>
+    handler: async ({ path }, { runtime }) =>
       runEnvironmentDoctor(
         { worktreePath: path },
-        createHostEnvironmentDoctorDeps({ refreshShellPath: true })
+        createHostEnvironmentDoctorDeps({
+          refreshShellPath: true,
+          agentSettings: runtime.requireStore().getSettings()
+        })
       )
   })
 ]

@@ -1,6 +1,6 @@
 import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
 import type { RpcCallerScope } from '../../../../callers/rpc-caller-scope'
-import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
+import { resolveLocalWorkerStartLaunch } from './launch/worker-model-preflight'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type {

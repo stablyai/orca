@@ -605,7 +605,20 @@
       "newAgentsTitle": "新智能体",
       "defaultSurfaceServerDescription": "{{host}} 自行启动的智能体（例如通过其 CLI 或编排工作者启动）所用的默认设置。你从这台电脑打开的智能体遵循“这台电脑”的选择",
       "hideAgentDetails": "隐藏 {{agent}} 详情",
-      "showAgentDetails": "显示 {{agent}} 详情"
+      "showAgentDetails": "显示 {{agent}} 详情",
+      "doubaoSignIn": {
+        "doctorReady": "Doubao 已安装并登录。",
+        "doctorSignedOut": "Doubao 尚未登录。",
+        "doctorUnverified": "无法验证 Doubao 的登录状态。",
+        "doctorLogin": "在此环境中运行 `doubao login`。",
+        "doctorVerify": "在此环境中运行 `doubao auth status --verify`。",
+        "check": "检查登录状态",
+        "checking": "正在检查登录状态…",
+        "verified": "已在此主机登录",
+        "signedOut": "请在此主机登录",
+        "unverified": "无法验证此主机的登录状态",
+        "copy": "复制登录命令"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "符号链接",
@@ -20289,6 +20302,7 @@
       "failureWords": {
         "theAgent": "智能体",
         "providerStartFailed": "{{agent}} 在完成启动前已停止",
+        "doubaoSharedServiceUnavailable": "豆包无法连接其 CLI 共享服务。等待该主机上的其他豆包 CLI 会话完成后，退出这些会话再重试。",
         "savedConversationMissing": "{{agent}} 找不到此聊天已保存的对话",
         "runCommandAgain": "请重新运行 /{{command}}",
         "sendToTryAgain": "请发送你的消息以重试",
@@ -20591,12 +20605,12 @@
           "none": "无",
           "off": "关闭",
           "fast": "快速",
-          "minimal": "Minimal",
-          "low": "Low",
-          "medium": "Medium",
-          "high": "High",
-          "xhigh": "Extra high",
-          "max": "Max",
+          "minimal": "最小",
+          "low": "低",
+          "medium": "中",
+          "high": "高",
+          "xhigh": "极高",
+          "max": "最大",
           "ultra": "极致",
           "standard": "标准",
           "ultracode": "Ultracode"
@@ -27077,6 +27091,10 @@
     "waitForImageUploads": "请等待图片上传完成，然后重试创建 PR"
   },
   "agentPicker": {
+    "doubaoSshModels": {
+      "action": "查看 Doubao 模型…",
+      "title": "此 SSH 主机上的 Doubao 模型"
+    },
     "refreshModels": "刷新模型",
     "catalogUnsupportedLaunch": "此主机上无法使用 {{agent}} 模型。当前选择仍会生效",
     "catalogLoadFailed": "无法加载 {{agent}} 模型",
@@ -27092,6 +27110,9 @@
     "argumentsHint": "仅适用于 CLI 启动",
     "launchChat": "启动聊天",
     "launchTerminal": "启动终端",
+    "resumeById": "按 ID 恢复会话",
+    "doubaoSessionId": "Doubao 退出时显示的会话 ID",
+    "resumeTerminal": "恢复",
     "setByArguments": "由参数设置",
     "searchModels": "搜索模型",
     "noModels": "没有与搜索匹配的模型",

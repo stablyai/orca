@@ -45,6 +45,7 @@ import type {
 export type CommitMessageModelDiscoveryLocalOptions = {
   cwd?: string
   wslDistro?: string
+  agentEnv?: Record<string, string>
 }
 
 type DiscoverModelsLocalInput = {
@@ -73,6 +74,9 @@ export async function discoverModelsLocal(
   if (!planned.ok) {
     return { success: false, error: planned.error }
   }
+  const commandEnv = input.options.agentEnv
+    ? { ...input.options.agentEnv, ...planned.plan.env }
+    : planned.plan.env
   // Chats and text tasks run Orca's copy of an agent the user hasn't installed (#53831); listing its models must too.
   const managed = input.agentCommandOverride?.trim()
     ? null
@@ -85,14 +89,12 @@ export async function discoverModelsLocal(
           env: input.env,
           wslDistro: input.options.wslDistro
         },
-        // Discovery spawns with useCwdForNative: false and its host cache shares native results
-        // across workspaces; resolution must not depend on the workspace either.
-        false
+        input.agentId === 'doubao'
       )
   const probe = managed === null ? input : { ...input, binary: managed }
   const env = mergeCommandEnvironment(
     input.env,
-    planned.plan.env,
+    commandEnv,
     input.options.wslDistro ? 'linux' : process.platform
   )
   // A listing that renews the login can exit before saving it; pickers keep their saved list.
@@ -110,7 +112,7 @@ export async function discoverModelsLocal(
         ? planned
         : planModelDiscovery(spec, input.agentCommandOverride, input.backslash, strictMcp)
       return rebuilt.ok
-        ? discoverModelsOnce(probe, spec, rebuilt.plan, env)
+        ? discoverModelsOnce(probe, spec, { ...rebuilt.plan, env: commandEnv }, env)
         : Promise.resolve({ result: { success: false as const, error: rebuilt.error } })
     },
     failedExit: (outcome) => (outcome.result.success ? undefined : outcome.failedExit)
@@ -154,7 +156,7 @@ async function discoverModelsOnce(
           commandEnv: plan.env,
           wslDistro: input.options.wslDistro,
           stdinMode: plan.stdinPayload === null && !appServer ? 'ignore' : 'pipe',
-          useCwdForNative: false
+          useCwdForNative: input.agentId === 'doubao'
         })
         if (appServer && child.stdin) {
           const stdin = child.stdin

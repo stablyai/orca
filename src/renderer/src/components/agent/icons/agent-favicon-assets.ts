@@ -4,6 +4,7 @@ import mimoCodeUrl from '../../../../../shared/agent-icons/mimo-code.png?url'
 import minimaxCodeUrl from '../../../../../shared/agent-icons/minimax-code.png?url'
 import anteUrl from '../../../../../shared/agent-icons/ante.png?url'
 import traeUrl from '../../../../../shared/agent-icons/trae.png?url'
+import doubaoUrl from '../../../../../shared/agent-icons/doubao.png?url'
 import primeAgentUrl from '../../../../../shared/agent-icons/prime-agent.png?url'
 import geminiUrl from '../../../../../shared/agent-icons/gemini.png?url'
 import antigravityUrl from '../../../../../shared/agent-icons/antigravity.png?url'
@@ -39,6 +40,7 @@ export const AGENT_FAVICON_ASSETS: Partial<Record<TuiAgent, string>> = {
   'minimax-code': minimaxCodeUrl,
   ante: anteUrl,
   trae: traeUrl,
+  doubao: doubaoUrl,
   'prime-agent': primeAgentUrl,
   qoder: qoderUrl,
   'qoder-cn': qoderUrl,

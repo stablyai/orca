@@ -1027,7 +1027,20 @@
       "showAgentDetails": "Afficher les détails de {{agent}}",
       "hideAgentDetails": "Masquer les détails de {{agent}}",
       "newAgentsTitle": "Nouveaux agents",
-      "defaultSurfaceServerDescription": "Valeur par défaut pour les agents que {{host}} lance lui-même, par exemple depuis son CLI ou des workers d'orchestration. Les agents que vous ouvrez depuis cet ordinateur suivent le choix de « Cet ordinateur »."
+      "defaultSurfaceServerDescription": "Valeur par défaut pour les agents que {{host}} lance lui-même, par exemple depuis son CLI ou des workers d'orchestration. Les agents que vous ouvrez depuis cet ordinateur suivent le choix de « Cet ordinateur ».",
+      "doubaoSignIn": {
+        "doctorReady": "Doubao est installé et la session est ouverte.",
+        "doctorSignedOut": "Aucune session Doubao n’est ouverte.",
+        "doctorUnverified": "Impossible de vérifier la connexion à Doubao.",
+        "doctorLogin": "Exécutez `doubao login` dans cet environnement.",
+        "doctorVerify": "Exécutez `doubao auth status --verify` dans cet environnement.",
+        "check": "Vérifier la connexion",
+        "checking": "Vérification de la connexion…",
+        "verified": "Compte connecté sur cet hôte",
+        "signedOut": "Connectez-vous sur cet hôte",
+        "unverified": "Impossible de vérifier la connexion sur cet hôte",
+        "copy": "Copier la commande de connexion"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "lien symbolique",
@@ -27951,6 +27964,10 @@
     "waitForImageUploads": "Attendez la fin de l'envoi des images, puis relancez Créer la PR."
   },
   "agentPicker": {
+    "doubaoSshModels": {
+      "action": "Afficher les modèles Doubao…",
+      "title": "Modèles Doubao sur cet hôte SSH"
+    },
     "refreshModels": "Actualiser les modèles",
     "catalogUnsupportedLaunch": "Les modèles de {{agent}} sont indisponibles sur cet hôte. Vos choix actuels s'appliquent toujours.",
     "catalogLoadFailed": "Impossible de charger les modèles de {{agent}}.",
@@ -27967,6 +27984,9 @@
     "argumentsHint": "S’applique uniquement aux lancements CLI.",
     "launchChat": "Lancer le chat",
     "launchTerminal": "Lancer le terminal",
+    "resumeById": "Reprendre une session par ID",
+    "doubaoSessionId": "ID de session affiché à la fermeture de Doubao",
+    "resumeTerminal": "Reprendre",
     "setByArguments": "Défini par vos arguments",
     "searchModels": "Rechercher des modèles",
     "noModels": "Aucun modèle ne correspond à votre recherche.",

@@ -7,6 +7,7 @@ export const AGENT_CLI_PRODUCT_NAMES: Record<AgentCliUpdateAgent, string> = {
   grok: 'Grok Build',
   opencode: 'OpenCode',
   opencode2: 'OpenCode 2',
+  doubao: 'Doubao',
   omp: 'OMP',
   copilot: 'GitHub Copilot CLI',
   kimi: 'Kimi Code',

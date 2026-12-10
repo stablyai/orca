@@ -1,8 +1,12 @@
+import { assertDoubaoWorkerModel } from './doubao-worker-model-preflight'
 import {
   prepareFederationConfiguredWorkerStart,
   resolveWorkerConfiguredAgentParams
 } from './worker-configured-agent-preflight'
-import { formatDroppedRetryLaunchWarning } from './worker-launch-preferences'
+import {
+  createWorkerLaunchReceipt,
+  formatDroppedRetryLaunchWarning
+} from './worker-launch-preferences'
 import {
   prepareLocalWorkerStart,
   type prepareFederationAttachmentWorkerStart
@@ -34,7 +38,7 @@ export async function resolveLocalWorkerStartLaunch(args: {
   existingWorktree: string
   targetLabel: WorkerStartSelectorLabel
   runtime: OrcaRuntimeService
-  resolveTarget: () => Promise<{ repo?: string; worktree?: string }>
+  resolveTarget: () => Promise<{ repo: string } | { worktree: string }>
 }) {
   const { createsWorktree, existingWorktree, targetLabel, runtime, resolveTarget } = args
   const launchParams = await refuseUnmatchedWorkerSelector(targetLabel, () =>
@@ -67,6 +71,31 @@ export async function resolveLocalWorkerStartLaunch(args: {
     runtime,
     openCodeModelLaunchSupported
   })
+  const preferences = prepared.launch.preferences
+  if (prepared.agent === 'doubao' && preferences?.model) {
+    const target = await refuseUnmatchedWorkerSelector(targetLabel, resolveTarget)
+    try {
+      await refuseUnmatchedWorkerSelector(targetLabel, () =>
+        assertDoubaoWorkerModel(runtime, { ...preferences, agent: prepared.agent }, target)
+      )
+    } catch (error) {
+      if (
+        !launchParams.inheritedLaunchPreferences ||
+        !(error instanceof OrchestrationError) ||
+        (error.code !== 'invalid_argument' && error.code !== 'capability_unsupported')
+      ) {
+        throw error
+      }
+      return {
+        agent: prepared.agent,
+        launch: {
+          preferences: undefined,
+          receipt: createWorkerLaunchReceipt({ agent: prepared.agent })
+        },
+        warning: formatDroppedRetryLaunchWarning(preferences, error.message)
+      }
+    }
+  }
   const warning = probeDropWarning ?? prepared.launch.warning
   return { ...prepared, ...(warning ? { warning } : {}) }
 }
@@ -85,5 +114,15 @@ export async function prepareFederationWorkerLaunchOnHost(
     (await probeWorkerOpenCodeModelLaunchSupport(args.runtime, params, {
       worktree: params.worktree
     }))
-  return prepareFederationConfiguredWorkerStart({ ...args, params, openCodeModelLaunchSupported })
+  const prepared = await prepareFederationConfiguredWorkerStart({
+    ...args,
+    params,
+    openCodeModelLaunchSupported
+  })
+  await assertDoubaoWorkerModel(
+    args.runtime,
+    { ...prepared.launch.preferences, agent: prepared.agent },
+    args.createsWorktree && params.repo ? { repo: params.repo } : { worktree: params.worktree }
+  )
+  return prepared
 }

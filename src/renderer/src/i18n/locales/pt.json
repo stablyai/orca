@@ -2257,6 +2257,19 @@
       "permissionMixed": "Misto",
       "choiceChipTooltip": "Adicionado por {{choice}}. Remova-o para usar o padrão.",
       "choiceChipRemove": "Remover {{flag}}",
+      "doubaoSignIn": {
+        "doctorReady": "O Doubao está instalado e a sessão está iniciada.",
+        "doctorSignedOut": "A sessão do Doubao não está iniciada.",
+        "doctorUnverified": "Não foi possível verificar o login no Doubao.",
+        "doctorLogin": "Execute `doubao login` neste ambiente.",
+        "doctorVerify": "Execute `doubao auth status --verify` neste ambiente.",
+        "check": "Verificar login",
+        "checking": "Verificando login…",
+        "verified": "Sessão iniciada neste host",
+        "signedOut": "Faça login neste host",
+        "unverified": "Não foi possível verificar o login neste host",
+        "copy": "Copiar comando de login"
+      },
       "permissionModeSurfaceDifference": "Os terminais usam {{terminal}}; os novos chats usam {{mode}}.",
       "showAgentDetails": "Mostrar detalhes de {{agent}}",
       "hideAgentDetails": "Ocultar detalhes de {{agent}}",
@@ -27887,6 +27900,10 @@
     "waitForImageUploads": "Aguarde o envio das imagens terminar e tente Criar PR novamente."
   },
   "agentPicker": {
+    "doubaoSshModels": {
+      "action": "Ver modelos do Doubao…",
+      "title": "Modelos do Doubao neste host SSH"
+    },
     "refreshModels": "Atualizar modelos",
     "catalogUnsupportedLaunch": "Os modelos de {{agent}} não estão disponíveis neste host. Suas escolhas atuais continuam valendo.",
     "catalogEmpty": "{{agent}} não tem modelos disponíveis.",
@@ -27896,6 +27913,9 @@
     "argumentsHint": "Aplica-se apenas às inicializações pela CLI.",
     "launchChat": "Iniciar chat",
     "launchTerminal": "Iniciar terminal",
+    "resumeById": "Retomar uma sessão pelo ID",
+    "doubaoSessionId": "ID da sessão exibido ao sair do Doubao",
+    "resumeTerminal": "Retomar",
     "setByArguments": "Definido pelos seus argumentos",
     "searchModels": "Pesquisar modelos",
     "noModels": "Nenhum modelo corresponde à pesquisa.",

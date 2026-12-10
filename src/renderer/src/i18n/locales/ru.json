@@ -1504,6 +1504,19 @@
       "showAgentDetails": "Показать сведения о {{agent}}",
       "hideAgentDetails": "Скрыть сведения о {{agent}}",
       "newAgentsTitle": "Новые агенты",
+      "doubaoSignIn": {
+        "doctorReady": "Doubao установлен, вход выполнен.",
+        "doctorSignedOut": "Вход в Doubao не выполнен.",
+        "doctorUnverified": "Не удалось проверить вход в Doubao.",
+        "doctorLogin": "Выполните `doubao login` в этой среде.",
+        "doctorVerify": "Выполните `doubao auth status --verify` в этой среде.",
+        "check": "Проверить вход",
+        "checking": "Проверяем вход…",
+        "verified": "Вход на этом хосте выполнен",
+        "signedOut": "Войдите на этом хосте",
+        "unverified": "Не удалось проверить вход на этом хосте",
+        "copy": "Скопировать команду входа"
+      },
       "defaultSurfaceServerDescription": "Вариант по умолчанию для агентов, которых {{host}} запускает сам, например из своего CLI или как исполнителей оркестрации. Агенты, которых вы открываете с этого компьютера, следуют выбору «Этот компьютер».",
       "cliUpdateCheck": {
         "description": "Периодически проверять, вышли ли новые версии установленных CLI агентов для разработки.",
@@ -32947,6 +32960,10 @@
     }
   },
   "agentPicker": {
+    "doubaoSshModels": {
+      "action": "Посмотреть модели Doubao…",
+      "title": "Модели Doubao на этом SSH-хосте"
+    },
     "refreshModels": "Обновить модели",
     "catalogUnsupportedLaunch": "Модели {{agent}} недоступны на этом сервере. Текущий выбор по-прежнему применяется.",
     "catalogLoadFailed": "Не удалось загрузить модели {{agent}}.",
@@ -32969,6 +32986,9 @@
     "argumentsHint": "Применяется только при запуске через CLI.",
     "launchChat": "Запустить чат",
     "launchTerminal": "Запустить терминал",
+    "resumeById": "Продолжить сеанс по ID",
+    "doubaoSessionId": "ID сеанса, показанный при выходе из Doubao",
+    "resumeTerminal": "Продолжить",
     "select": "Выбрать агента",
     "promptPlaceholder": "Добавить запрос (необязательно): / — навыки, @ — файлы",
     "promptPlaceholderFilesOnly": "Добавить запрос (необязательно): @ — файлы",

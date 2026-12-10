@@ -1,0 +1,108 @@
+{
+  "id": "doubao",
+  "engineVersion": 1,
+  "profile": { "screenSource": "trusted" },
+  "anchors": [
+    {
+      "id": "tool_approval",
+      "why": "A selected action and the live navigation footer disappear when Doubao records the decision as Handled.",
+      "when": {
+        "region": "text",
+        "find": { "lastOf": "↑↓ navigate | enter / shortcut confirm" },
+        "withinLastLines": 10,
+        "after": {
+          "regex": "^↑↓ navigate \\| enter / shortcut confirm(?: \\| esc (?:stop|skip|back))?\\s*$"
+        },
+        "lines": {
+          "atLeast": 1,
+          "includingLast": false,
+          "test": {
+            "regex": "^\\s*❯ +(?:allow once|allow similar commands|always allow|allow (?:folder access|listed folders) once|reject(?: and stop)?|skip|submit)(?: \\[[^\\]\\n]+\\])?(?: \\([^\\n]+\\))?\\s*$"
+          }
+        }
+      },
+      "answer": { "state": "blocked", "reason": "agent-approval-prompt" }
+    },
+    {
+      "id": "cli_update",
+      "why": "The npm launcher waits for Y/N before starting the terminal agent.",
+      "when": {
+        "region": "text",
+        "find": { "lastOf": "检测到豆包 cli 有可用的新版本：" },
+        "withinLastLines": 4,
+        "after": {
+          "regex": "^检测到豆包 cli 有可用的新版本：[^\\n]+\\s+是否现在更新？\\[y/n\\]\\s*$"
+        }
+      },
+      "answer": { "state": "blocked", "reason": "agent-update-prompt" }
+    },
+    {
+      "id": "cli_update_retry",
+      "why": "After invalid input the npm launcher repeats the question, even when the original version banner has scrolled away.",
+      "when": {
+        "region": "text",
+        "find": { "lastOf": "请输入 y 开始更新，或输入 n 跳过并继续。" },
+        "withinLastLines": 3,
+        "after": {
+          "regex": "^请输入 y 开始更新，或输入 n 跳过并继续。\\s+是否现在更新？\\[y/n\\]\\s*$"
+        }
+      },
+      "answer": { "state": "blocked", "reason": "agent-update-prompt" }
+    },
+    {
+      "id": "cli_update_running",
+      "why": "When the runtime is locked, the launcher asks again about interrupting other tasks after every invalid answer.",
+      "when": {
+        "region": "text",
+        "find": { "lastOf": "检测到豆包 cli 正在运行。" },
+        "withinLastLines": 2,
+        "after": {
+          "regex": "^检测到豆包 cli 正在运行。退出后立即更新？正在执行的任务会中断。\\[y/n\\]\\s*$"
+        }
+      },
+      "answer": { "state": "blocked", "reason": "agent-update-prompt" }
+    }
+  ],
+  "rules": [
+    {
+      "id": "composer_ready",
+      "why": "The empty composer also appears during startup and generation. Wait for its workspace footer and the interrupt hint to clear.",
+      "priority": 500,
+      "when": {
+        "region": "screen",
+        "rows": [
+          { "regex": "^❯ +Ask Doubao to do anything$", "ignoreCase": true },
+          { "regex": "^─{8,}$" },
+          {
+            "any": [
+              { "regex": " · [^·]{1,48} · " },
+              {
+                "regex": "^[A-Za-z0-9\\u3400-\\u9fff][^…]{0,128}…(?: +Ctrl\\+P plan \\d+/\\d+)?\\s*$"
+              }
+            ],
+            "none": [
+              { "contains": "sending is paused" },
+              {
+                "regex": "^(?:generating|responding|running tool|thinking|stopping|sending|loading|initializing)…",
+                "ignoreCase": true
+              }
+            ]
+          }
+        ],
+        "endsWithinBottom": 4,
+        "noneAbove": {
+          "regex": "esc to interrupt|^(?:[⋄✧◇✦◈] )?(?:generating|responding|running tool|thinking|stopping|sending)…",
+          "ignoreCase": true
+        }
+      },
+      "answer": { "state": "idle", "strength": "strong", "requiresQuiet": true }
+    },
+    {
+      "id": "composer_unavailable",
+      "why": "A login, update or permission prompt cannot accept another assignment.",
+      "priority": 100,
+      "when": { "region": "screen" },
+      "answer": { "state": "hold" }
+    }
+  ]
+}

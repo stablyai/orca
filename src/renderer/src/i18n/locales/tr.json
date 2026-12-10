@@ -1349,7 +1349,20 @@
       "showAgentDetails": "{{agent}} ayrıntılarını göster",
       "hideAgentDetails": "{{agent}} ayrıntılarını gizle",
       "newAgentsTitle": "Yeni ajanlar",
-      "defaultSurfaceServerDescription": "{{host}} cihazının CLI veya orkestrasyon işçileri üzerinden kendi başlattığı ajanlar için varsayılan ayar. Bu bilgisayardan açtığınız ajanlar, Bu bilgisayar seçeneğindeki ayarı kullanır."
+      "defaultSurfaceServerDescription": "{{host}} cihazının CLI veya orkestrasyon işçileri üzerinden kendi başlattığı ajanlar için varsayılan ayar. Bu bilgisayardan açtığınız ajanlar, Bu bilgisayar seçeneğindeki ayarı kullanır.",
+      "doubaoSignIn": {
+        "doctorReady": "Doubao yüklü ve oturum açık.",
+        "doctorSignedOut": "Doubao oturumu açık değil.",
+        "doctorUnverified": "Doubao oturumu doğrulanamadı.",
+        "doctorLogin": "Bu ortamda `doubao login` komutunu çalıştırın.",
+        "doctorVerify": "Bu ortamda `doubao auth status --verify` komutunu çalıştırın.",
+        "check": "Oturumu denetle",
+        "checking": "Oturum denetleniyor…",
+        "verified": "Bu makinede oturum açık",
+        "signedOut": "Bu makinede oturum açın",
+        "unverified": "Bu makinedeki oturum doğrulanamadı",
+        "copy": "Oturum açma komutunu kopyala"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "sembolik bağlantı",
@@ -31561,6 +31574,10 @@
     }
   },
   "agentPicker": {
+    "doubaoSshModels": {
+      "action": "Doubao modellerini görüntüle…",
+      "title": "Bu SSH sunucusundaki Doubao modelleri"
+    },
     "refreshModels": "Modelleri yenile",
     "catalogUnsupportedLaunch": "{{agent}} modelleri bu sunucuda kullanılamıyor. Geçerli seçimleriniz uygulanmaya devam eder.",
     "catalogEmpty": "{{agent}} için kullanılabilir model yok.",
@@ -31577,6 +31594,9 @@
     "argumentsHint": "Yalnızca CLI başlatmaları için geçerlidir.",
     "launchChat": "Sohbet başlat",
     "launchTerminal": "Terminal başlat",
+    "resumeById": "Oturumu kimlikle sürdür",
+    "doubaoSessionId": "Doubao kapanırken gösterilen oturum kimliği",
+    "resumeTerminal": "Sürdür",
     "select": "Aracı seç",
     "promptPlaceholder": "İstem ekleyin (isteğe bağlı): beceriler için /, dosyalar için @",
     "promptPlaceholderFilesOnly": "İstem ekleyin (isteğe bağlı): dosyalar için @",

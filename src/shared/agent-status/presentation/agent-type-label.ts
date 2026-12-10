@@ -33,6 +33,7 @@ const WELL_KNOWN_LABELS: Record<string, string> = {
   devin: 'Devin',
   ante: 'Ante',
   trae: 'Trae',
+  doubao: 'Doubao',
   kimi: 'Kimi',
   muse: 'Muse',
   zcode: 'ZCode',

@@ -75,7 +75,7 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     paneAgent: TerminalAgent | null = this.getPaneAgentForTuiIdle(ptyId)
   ): TerminalInteractiveWaitEvidence | Promise<TerminalInteractiveWaitEvidence | undefined> {
     const readScreen =
-      (paneAgent === 'claude' || paneAgent === 'copilot') && this.headlessTerminals.has(ptyId)
+      this.headlessTerminals.has(ptyId) && /^(claude|copilot|doubao)$/.test(paneAgent ?? '')
     const immediate = readScreen
       ? null
       : this.buildTerminalInteractiveWaitEvidence(handle, ptyId, 'not-read')
@@ -102,7 +102,7 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     screen: RuntimeVisibleTerminalState | null | 'not-read'
   ): TerminalInteractiveWaitEvidence {
     const observed = screen !== null && screen !== 'not-read'
-    // Why the rendered screen: Claude and Copilot draw dialogs in place, so the raw tail can drop or retain stale rows.
+    // Why the rendered screen: Claude, Copilot and Doubao draw dialogs in place, so the raw tail can drop or retain stale rows; Doubao's live footer also sits below the cursor.
     const { terminal, lifecycle } = this.getTerminalWaitPermissionInputs(
       handle,
       ptyId,

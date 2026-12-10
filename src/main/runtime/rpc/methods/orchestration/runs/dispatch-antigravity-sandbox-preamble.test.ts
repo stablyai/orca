@@ -10,6 +10,7 @@ import { eraseRpcMethods, isStreamingMethod, type RpcContext } from '../../../co
 import { COORDINATOR_PANE_KEY } from '../rpc-test-harness'
 import { buildDispatchPreamble } from '../../../../orchestration/workers/launch/worker-dispatch-preamble'
 import { deliverWorkerDispatchPreamble } from '../worker/start/readiness/deliver-worker-dispatch-preamble'
+import { getOrcaDispatchBriefPointerDispatchId } from '../../../../../../shared/orchestration/workers/dispatch-brief-pointer'
 import type { TerminalAgent } from '../../../../../../shared/agent-status/identity/terminal-agent'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 
@@ -61,6 +62,30 @@ function callDispatch(params: Record<string, unknown>, ctx: RpcContext): Promise
   }
   const parsed = method.params ? method.params.parse(params) : params
   return Promise.resolve(method.handler(parsed, ctx))
+}
+
+async function readDeliveredPreamble(prompt: string, ctx: RpcContext): Promise<string> {
+  const dispatch = getOrcaDispatchBriefPointerDispatchId(prompt)
+  if (!dispatch) {
+    return prompt
+  }
+  const method = eraseRpcMethods(ORCHESTRATION_METHODS).find(
+    (entry) => entry.name === 'orchestration.brief'
+  )
+  if (!method || isStreamingMethod(method)) {
+    throw new Error('Expected orchestration.brief method')
+  }
+  const params = { dispatch }
+  const result: unknown = await method.handler(method.params?.parse(params) ?? params, ctx)
+  if (
+    typeof result !== 'object' ||
+    !result ||
+    !('preamble' in result) ||
+    typeof result.preamble !== 'string'
+  ) {
+    throw new Error('Expected the worker to receive the stored preamble')
+  }
+  return result.preamble
 }
 
 describe('orchestration.dispatch Antigravity sandbox bypass preamble', () => {
@@ -153,9 +178,9 @@ describe('orchestration.dispatch Antigravity sandbox bypass preamble', () => {
     )
 
     expect(receipt.injected).toBe(true)
-    expect(getForegroundProcess).toHaveBeenCalledTimes(1)
     expect(delivered).toHaveLength(1)
-    expect(receipt.preamble).toBe(delivered[0])
+    expect(await readDeliveredPreamble(delivered[0], ctx)).toBe(receipt.preamble)
+    expect(getForegroundProcess).toHaveBeenCalledTimes(1)
     const bypassSection = receipt.preamble.slice(
       receipt.preamble.indexOf('=== CLI COMMANDS ==='),
       receipt.preamble.indexOf('```sh')
@@ -190,9 +215,9 @@ describe('orchestration.dispatch Antigravity sandbox bypass preamble', () => {
     )
 
     expect(receipt.injected).toBe(true)
-    expect(getForegroundProcess).toHaveBeenCalledTimes(1)
     expect(delivered).toHaveLength(1)
-    expect(receipt.preamble).toBe(delivered[0])
+    expect(await readDeliveredPreamble(delivered[0], ctx)).toBe(receipt.preamble)
+    expect(getForegroundProcess).toHaveBeenCalledTimes(1)
     expect(receipt.preamble).not.toContain('BypassSandbox')
   })
 
@@ -339,7 +364,7 @@ describe('orchestration.dispatch Antigravity sandbox bypass preamble', () => {
       requestId: 'req_switch_1',
       launchedAgent: null
     })
-    expect(delivered[0]).not.toContain('BypassSandbox')
+    expect(await readDeliveredPreamble(delivered[0], { runtime })).not.toContain('BypassSandbox')
 
     // Switch back: codex -> agy with stale cached codex launchAgent on the same mounted pane.
     liveProcess = 'agy'
@@ -366,7 +391,7 @@ describe('orchestration.dispatch Antigravity sandbox bypass preamble', () => {
       requestId: 'req_switch_2',
       launchedAgent: null
     })
-    expect(delivered[1]).toContain('BypassSandbox: true')
+    expect(await readDeliveredPreamble(delivered[1], { runtime })).toContain('BypassSandbox: true')
   })
 
   it('clears stale cached foregroundAgent when a fresh Antigravity spawn reuses a PTY that previously ran codex', () => {
