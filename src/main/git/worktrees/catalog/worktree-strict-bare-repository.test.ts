@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import * as path from 'node:path'
@@ -35,15 +35,44 @@ async function withBareRepositoryPolicy<T>(
   }
 }
 
+function supportsExplicitBareRepositoryPolicy(repoPath: string): boolean {
+  const probe = spawnSync('git', ['-C', repoPath, 'rev-parse', '--is-bare-repository'], {
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      GIT_CONFIG_COUNT: '1',
+      GIT_CONFIG_KEY_0: 'safe.bareRepository',
+      GIT_CONFIG_VALUE_0: 'explicit'
+    }
+  })
+  if (probe.error) {
+    throw probe.error
+  }
+  if (probe.status === null) {
+    throw new Error(`Could not check safe.bareRepository support: ${probe.stderr}`)
+  }
+  if (probe.status === 0) {
+    return false
+  }
+  if (/safe\.bareRepository is ['"]explicit['"]/.test(probe.stderr)) {
+    return true
+  }
+  throw new Error(`Could not check safe.bareRepository support: ${probe.stderr}`)
+}
+
 describe('strict bare repository worktree listing', () => {
   it.skipIf(process.platform === 'win32')(
     'shows guidance for a registered bare repository and leaves generic discovery strict',
-    async () => {
+    async (ctx) => {
       const root = await mkdtemp(path.join(tmpdir(), 'orca-strict-bare-'))
       tempRoots.push(root)
       const requested = path.join(root, 'bare.git')
       execFileSync('git', ['init', '--bare', '--quiet', requested])
       const barePath = await realpath(requested)
+
+      if (!supportsExplicitBareRepositoryPolicy(barePath)) {
+        ctx.skip('Git does not support safe.bareRepository=explicit.')
+      }
 
       await expect(
         withBareRepositoryPolicy('all', () => listRegisteredWorktreeCatalog(barePath))
