@@ -7337,6 +7337,8 @@
         "doneNote": "Готово:",
         "links": "Ссылки",
         "activity": "Активность",
+        "showAllActivity": "Показать всю активность",
+        "showCommentsOnly": "Показать только комментарии",
         "showEarlier": "Показать более ранние",
         "showLess": "Свернуть",
         "showMore": "Развернуть"

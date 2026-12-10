@@ -7113,6 +7113,8 @@
         "doneNote": "已完成：",
         "links": "链接",
         "activity": "活动",
+        "showAllActivity": "显示所有活动",
+        "showCommentsOnly": "仅显示评论",
         "showEarlier": "显示更早的",
         "showLess": "收起",
         "showMore": "展开",

@@ -32,6 +32,8 @@ import { formatPhoneSnoozeTime } from './bot-item-snooze-time'
 import { fieldName, statusWord, str } from './bot-item-activity-words'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
+import { SectionHeader } from '../../components/list/ListGroup'
+import { MobileBotTextButton } from '../MobileBotTextButton'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { styles as stylesSheet } from './mobile-bot-item-activity-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -243,7 +245,8 @@ export function MobileBotItemActivity({
   pending,
   onReveal,
   sent,
-  asking
+  asking,
+  onLoadEarlier
 }: {
   /** The bot as this phone has it: a teammate's copy names who is looking. */
   viewer: Pick<Bot, 'shareViewer'>
@@ -261,6 +264,7 @@ export function MobileBotItemActivity({
   sent: BotItemSentAnswers | null
   /** The docked answer card asks the waiting question now, so its comment doesn't repeat it. */
   asking: boolean
+  onLoadEarlier?: () => void
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -269,7 +273,11 @@ export function MobileBotItemActivity({
   const cards = useRef(new Map<string, HostInstance>())
   const [flash, setFlash] = useState<{ id: string; at: number } | null>(null)
   const endFlash = useCallback(() => setFlash(null), [])
+  const [commentsOnly, setCommentsOnly] = useState(false)
   const entries = botItemActivity(item, events)
+  const visibleEntries = commentsOnly
+    ? entries.filter((entry) => entry.kind === 'comment')
+    : entries
   // Its move shows as the Status row's subtitle while the item waits.
   const waitKey = botItemWaitEntryKey(item, entries)
   const liveAsk = botItemLiveAskKey(entries)
@@ -289,9 +297,9 @@ export function MobileBotItemActivity({
       : null
   // The questions replies on their way answer, read once rather than per row.
   const replied = botItemRepliedAsks(pending.shown)
-  return (
+  const activity = (
     <View>
-      {entries.map((entry) =>
+      {visibleEntries.map((entry) =>
         // Its wait shows under Status.
         entry.key === waitKey ? null : entry.kind === 'comment' ? (
           <MobileBotItemCommentCard
@@ -370,11 +378,35 @@ export function MobileBotItemActivity({
           />
         )
       })}
-      {entries.length > 0 || pending.shown.length > 0 ? null : (
+      {visibleEntries.length > 0 || pending.shown.length > 0 ? null : (
         <Text style={[styles.line, styles.none]}>
           {t('bots.items.activity.noComments', 'No comments yet.')}
         </Text>
       )}
     </View>
+  )
+  return (
+    <>
+      <SectionHeader
+        title={t('bots.items.view.activity', 'Activity')}
+        action={
+          <MobileBotTextButton
+            label={
+              commentsOnly
+                ? t('bots.items.view.showAllActivity', 'Show all activity')
+                : t('bots.items.view.showCommentsOnly', 'Show comments only')
+            }
+            onPress={() => setCommentsOnly((current) => !current)}
+          />
+        }
+      />
+      {onLoadEarlier ? (
+        <MobileBotTextButton
+          label={t('bots.items.view.showEarlier', 'Show earlier')}
+          onPress={onLoadEarlier}
+        />
+      ) : null}
+      {activity}
+    </>
   )
 }

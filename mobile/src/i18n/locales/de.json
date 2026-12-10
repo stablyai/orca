@@ -6780,6 +6780,8 @@
         "doneNote": "Erledigt:",
         "links": "Links",
         "activity": "Aktivität",
+        "showAllActivity": "Alle Aktivitäten anzeigen",
+        "showCommentsOnly": "Nur Kommentare anzeigen",
         "showEarlier": "Frühere anzeigen",
         "showLess": "Weniger anzeigen",
         "showMore": "Mehr anzeigen",

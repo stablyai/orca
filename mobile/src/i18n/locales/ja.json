@@ -6757,6 +6757,8 @@
         "doneNote": "完了:",
         "links": "リンク",
         "activity": "アクティビティ",
+        "showAllActivity": "すべてのアクティビティを表示",
+        "showCommentsOnly": "コメントのみ表示",
         "showEarlier": "以前のものを表示",
         "showLess": "表示を減らす",
         "showMore": "さらに表示",

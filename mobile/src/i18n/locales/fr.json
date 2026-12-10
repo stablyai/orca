@@ -6954,6 +6954,8 @@
         "doneNote": "Terminé :",
         "links": "Liens",
         "activity": "Activité",
+        "showAllActivity": "Afficher toute l’activité",
+        "showCommentsOnly": "Afficher uniquement les commentaires",
         "showEarlier": "Afficher les précédents",
         "showLess": "Afficher moins",
         "showMore": "Afficher plus",

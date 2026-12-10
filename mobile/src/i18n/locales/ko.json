@@ -7641,6 +7641,8 @@
         "doneNote": "완료:",
         "links": "링크",
         "activity": "활동",
+        "showAllActivity": "모든 활동 표시",
+        "showCommentsOnly": "댓글만 표시",
         "showEarlier": "이전 활동 보기",
         "showLess": "접기",
         "showMore": "더 보기",
