@@ -102,9 +102,7 @@ export function recordTerminalLaunchMetadata(
     pty.launchCommandAgent = null
     return null
   }
-  if (command?.trim()) {
-    awaitTerminalLaunchPaint(pty)
-  }
+  awaitTerminalLaunchPaint(pty, command)
   pty.launchCommandAgent = resolveLaunchCommandPaneAgent(command)
   return resolveLaunchedAgent(command, pty.launchAgent)
 }

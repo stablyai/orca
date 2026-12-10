@@ -23,13 +23,21 @@ function pane() {
         observeTerminalCommandPaint(record, data, normalized.text, (at += 1))
       }
     },
-    launch: () => awaitTerminalLaunchPaint(record),
+    launch: () => awaitTerminalLaunchPaint(record, 'claude'),
     gap: () => record.commandPaint?.noteGap(),
     awaitsLaunchPaint: () => record.commandPaint?.awaitsLaunchPaint() ?? false
   }
 }
 
 describe('a fresh explicit-command launch', () => {
+  it('is not armed for a bare shell launch', () => {
+    for (const command of [undefined, null, '', '  ']) {
+      const record: TerminalCommandPaintRecord = {}
+      awaitTerminalLaunchPaint(record, command)
+      expect(record.commandPaint, String(command)).toBeUndefined()
+    }
+  })
+
   it('awaits paint while control-only without markers', () => {
     const terminal = pane()
     terminal.launch()
@@ -72,17 +80,17 @@ describe('a fresh explicit-command launch', () => {
   })
 
   it.each([
-    { early: false, reads: [`${START}Ready${START}`] },
-    { early: true, reads: [`${START}Ready${START}`] },
-    { early: false, reads: [START, `Ready${START}`] },
-    { early: true, reads: [START, `Ready${START}`] }
-  ])('keeps coalesced paint from the current command (%j)', ({ early, reads }) => {
+    { metadataAfterReads: false, reads: [`${START}Ready${START}`] },
+    { metadataAfterReads: true, reads: [`${START}Ready${START}`] },
+    { metadataAfterReads: false, reads: [START, `Ready${START}`] },
+    { metadataAfterReads: true, reads: [START, `Ready${START}`] }
+  ])('keeps coalesced paint from the current command (%j)', ({ metadataAfterReads, reads }) => {
     const terminal = pane()
-    if (!early) {
+    if (!metadataAfterReads) {
       terminal.launch()
     }
     terminal.feed(...reads)
-    if (early) {
+    if (metadataAfterReads) {
       terminal.launch()
     }
     expect(terminal.awaitsLaunchPaint()).toBe(false)

@@ -65,7 +65,7 @@ export class TerminalCommandPaint {
   /** When a report restored across the reattach was admitted for the process now running. */
   private restoredReportAt: number | null = null
   private markerEndInChunk = -1
-  private paintStartInChunk = -1
+  private paintStartInChunk = 0
   private nextStartBeginsPaintSpan = true
   /** A finish mark in a pane with an agent, held until the foreground read says whose it was: the
    *  reports it would retire. */

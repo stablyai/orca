@@ -209,9 +209,7 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
     }
     if (!result.isReattach) {
       recordFreshLaunch(createdPty)
-      if (opts.command?.trim()) {
-        awaitTerminalLaunchPaint(createdPty)
-      }
+      awaitTerminalLaunchPaint(createdPty, opts.command)
     }
     recordPtySurface(
       this.terminalIdentity,

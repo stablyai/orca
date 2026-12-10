@@ -24,7 +24,14 @@ export function observeTerminalCommandPaint(
   return record.commandPaint.observe(data, normalizedText, at, record)
 }
 
-export function awaitTerminalLaunchPaint(record: TerminalCommandPaintRecord): void {
+/** Only an explicit launch command has a start to wait on; a bare shell has none. */
+export function awaitTerminalLaunchPaint(
+  record: TerminalCommandPaintRecord,
+  command: string | null | undefined
+): void {
+  if (!command?.trim()) {
+    return
+  }
   record.commandPaint ??= new TerminalCommandPaint()
   record.commandPaint.awaitLaunchPaint()
 }
