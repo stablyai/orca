@@ -69,9 +69,14 @@ type AgentPromptReceiptRequest = {
   withheld: boolean
   submit: RuntimeTerminalPromptSubmit
   readProcessIncarnation: () => string
-  readAgents: () => { foregroundAgent: TerminalAgent | null; launchAgent: TerminalAgent | null }
-  registerRequest: () => void
-  acceptTurnStart: (evidence: AgentPromptTurnStartEvidence) => boolean
+  readForegroundAgent: () => TerminalAgent | null
+  readLaunchAgent: () => TerminalAgent | null
+  registerRequest: (workingSequence: number, explicitWorkingStartedAt: number | null) => void
+  acceptTurnStart: (
+    workingSequence: number,
+    explicitWorkingStartedAt: number | null,
+    evidence: AgentPromptTurnStartEvidence
+  ) => boolean
   forgetRequest: () => void
 }
 
@@ -95,11 +100,10 @@ export function buildAgentPromptSubmissionVerify(deps: {
       deps.promptFile?.track(deps.promptFile.baselineTurnStarted)
       return { submits, bytesWritten }
     }
-    const agents = request.readAgents()
     const { settlementAgent, inputAccepted } = buildAcceptedAgentPromptDelivery({
       requestId: request.requestId,
-      foregroundAgent: agents.foregroundAgent,
-      launchAgent: agents.launchAgent,
+      foregroundAgent: request.readForegroundAgent(),
+      launchAgent: request.readLaunchAgent(),
       processIncarnation: request.readProcessIncarnation(),
       generation: request.generation,
       baseline,
@@ -115,12 +119,17 @@ export function buildAgentPromptSubmissionVerify(deps: {
     if (!settlementAgent || request.withheld) {
       return { submits, bytesWritten, prompt: inputAccepted }
     }
-    request.registerRequest()
+    request.registerRequest(baseline.workingSequence, baseline.explicitWorkingStartedAt)
     try {
       await verifyAgentPromptSubmission({
         baseline,
         readActivity,
-        acceptTurnStart: request.acceptTurnStart,
+        acceptTurnStart: (evidence) =>
+          request.acceptTurnStart(
+            baseline.workingSequence,
+            baseline.explicitWorkingStartedAt,
+            evidence
+          ),
         allowOutputEvidence: false,
         signal,
         timeoutMs: request.observationTimeoutMs ?? timeoutMs

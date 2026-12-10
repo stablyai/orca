@@ -273,34 +273,18 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
               readProcessIncarnation: () =>
                 // The receipt reflects the process that took the write, not a handle re-read later (#57615).
                 incarnationId ?? this.getTerminalPromptRequestBinding(handle).processIncarnation,
-              readAgents: () => {
+              readForegroundAgent: () => this.ptysById.get(ptyId)?.foregroundAgent ?? null,
+              readLaunchAgent: () => {
                 const currentPty = this.ptysById.get(ptyId)
-                return {
-                  foregroundAgent: currentPty?.foregroundAgent ?? null,
-                  launchAgent:
-                    currentPty?.launchAgent ??
-                    (currentPty && !isShellInFront(currentPty)
-                      ? currentPty.launchCommandAgent
-                      : null)
-                }
+                return (
+                  currentPty?.launchAgent ??
+                  (currentPty && !isShellInFront(currentPty) ? currentPty.launchCommandAgent : null)
+                )
               },
-              registerRequest: () =>
-                this.registerAgentPromptRequest(
-                  ptyId,
-                  generation,
-                  options.requestId!,
-                  baseline.workingSequence,
-                  baseline.explicitWorkingStartedAt
-                ),
-              acceptTurnStart: (evidence) =>
-                this.acceptAgentPromptTurnStart(
-                  ptyId,
-                  generation,
-                  options.requestId!,
-                  baseline.workingSequence,
-                  baseline.explicitWorkingStartedAt,
-                  evidence
-                ),
+              registerRequest: (...scope) =>
+                this.registerAgentPromptRequest(ptyId, generation, options.requestId!, ...scope),
+              acceptTurnStart: (...scope) =>
+                this.acceptAgentPromptTurnStart(ptyId, generation, options.requestId!, ...scope),
               forgetRequest: () =>
                 this.forgetAgentPromptRequest(ptyId, generation, options.requestId!)
             }
