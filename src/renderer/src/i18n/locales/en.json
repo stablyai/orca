@@ -25690,7 +25690,9 @@
         "server": {
           "sectionDescription": "The Orca account {{host}} runs as, for its bots’ Slack, GitHub, Linear and webhooks.",
           "unread": "Can’t read {{host}}’s Orca account. Update or reconnect {{host}}.",
-          "signInThere": "Run `orca auth login` on {{host}} to sign it in."
+          "signInThere": "Run `orca auth login` on {{host}} to sign it in.",
+          "wslConnecting": "Connecting to {{host}}…",
+          "wslNotConnected": "Connect {{host}} in Settings → Remote Orca servers to view or sign in its Orca account."
         }
       },
       "hostScope": {
@@ -25706,6 +25708,26 @@
         "serverDescription": "Terminal themes used by {{host}} for phones and headless terminals.",
         "serverLoadFailed": "Couldn't load terminal themes from {{host}}.",
         "retry": "Try again"
+      },
+      "wslHosts": {
+        "account": {
+          "signedOutHeading": "Signed out of Orca",
+          "expiredHeading": "Sign-in expired",
+          "signedOutDetail": "Needed for direct phone access.",
+          "updateFirst": "Update Orca to sign in for direct phone access.",
+          "cantSave": "Can’t save sign-in: {{reason}}",
+          "confirmCode": "Confirm <userCode>{{code}}</userCode> in your browser.",
+          "signIn": "Sign in",
+          "signInAgain": "Sign in again",
+          "mobileGroupHeader": "Sign in WSL hosts for direct phone access.",
+          "mobileSignedOutShort": "Signed out",
+          "mobileExpiredShort": "Sign-in expired",
+          "mobileUpdateFirstShort": "Update Orca first",
+          "mobileSingleSignedOut": "isn’t signed in — needed for direct phone access.",
+          "mobileSingleExpired": "sign-in expired — needed for direct phone access.",
+          "mobileSingleUpdateFirst": "needs an Orca update for direct phone access.",
+          "mobileSingleCantSave": "can’t save sign-in: {{reason}}"
+        }
       }
     },
     "agentChildRow": {
@@ -32420,7 +32442,11 @@
         "updateFirst": "Update Orca on {{host}}, then sign it in from here.",
         "unconfigured": "Orca on {{host}} was built without Orca Cloud sign-in. Install Orca’s release build there to sign it in.",
         "unread": "Couldn’t read {{host}}’s Orca sign-in.",
-        "readAgain": "Try again"
+        "readAgain": "Try again",
+        "waitingFirstSystemBrowser": "Log in with the Orca account {{host}} should use in your browser. Check the page shows {{code}}.",
+        "waitingSystemBrowser": "Approve in your browser. Check the page shows {{code}}.",
+        "otherSite": "The server sent a sign-in link for another site, so it wasn’t opened.",
+        "openBrowserFailed": "Couldn’t open your browser. Try again."
       },
       "notice": {
         "notReachingHost": "Slack, Linear and GitHub aren’t reaching bots on {{host}}.",
