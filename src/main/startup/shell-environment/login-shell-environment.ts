@@ -4,7 +4,7 @@ import { spawnProcess } from '@orca/process-host'
 import { resolveWindowsShellStartupFamily } from '../../../shared/shell/launch/windows-terminal-shell'
 import {
   isPosixPwshShell,
-  POSIX_PWSH_LOGIN_ARG,
+  posixPwshCommandArgs,
   resolvePosixPaneShellPathBy
 } from '../../pty/shell-startup/posix-pwsh'
 import {
@@ -92,16 +92,7 @@ function shellProbe(shell: string): ShellProbe | null {
   if (process.platform !== 'win32') {
     if (isPosixPwshShell(shell)) {
       // pwsh rejects -ilc.
-      return {
-        args: [
-          POSIX_PWSH_LOGIN_ARG,
-          '-NoLogo',
-          '-NonInteractive',
-          '-Command',
-          POSIX_POWERSHELL_ENVIRONMENT_DUMP
-        ],
-        output: 'powershell'
-      }
+      return { args: posixPwshCommandArgs(POSIX_POWERSHELL_ENVIRONMENT_DUMP), output: 'powershell' }
     }
     const command =
       `printf '\\0${START_MARKER}\\0'; /usr/bin/env -0; ` + `printf '\\0${END_MARKER}\\0'`

@@ -17,6 +17,11 @@ export function isPosixPwshShell(shellPath: string | null | undefined): boolean 
 /** Only honoured as pwsh's first argument; on Unix it re-execs through `/bin/sh -l`. */
 export const POSIX_PWSH_LOGIN_ARG = '-Login'
 
+/** A non-interactive pwsh login run of `command`. */
+export function posixPwshCommandArgs(command: string): string[] {
+  return [POSIX_PWSH_LOGIN_ARG, '-NoLogo', '-NonInteractive', '-Command', command]
+}
+
 function posixPwshInstallCandidates(name: string): string[] {
   // The family follows the normalized name; PATH lookups keep the spelling as given.
   if (posixPwshName(name) === 'pwsh-preview') {
