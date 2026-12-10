@@ -24,6 +24,7 @@ import type {
   AutomaticAccountSwitchCut,
   AutomaticSwitchProvider
 } from '../../../providers/accounts/automatic-switch-adapter'
+import { usageLimitContinueHostCalls } from './structured-agent-session-usage-limit-goal-resume'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { createAutomaticSwitchNoteWriter } from '../structured-agent-session-orca-note'
 import {
@@ -241,7 +242,7 @@ function createAccountSwitchController(
 
 export function start(
   context: StructuredAgentSessionMutationContext,
-  host: Pick<StructuredAgentSessionHost, 'send' | 'deps' | 'conversation'>,
+  host: Parameters<typeof usageLimitContinueHostCalls>[0],
   delivery: Pick<
     StructuredAgentSessionClientDelivery,
     'publishStatus' | 'readUsageLimitCut' | 'reobserveTurnEnd'
@@ -265,7 +266,7 @@ export function start(
       const work = retainedStructuredAgentSessionWork(context, id)
       return structuredAgentSessionChildHasOpenWork(work, await work.currentWork())
     },
-    send: (params) => host.send({ callerKey: 'trusted-local:usage-limit-continue' }, params),
+    ...usageLimitContinueHostCalls(host, context.now),
     publish: delivery.publishStatus,
     accountSwitch: createAccountSwitchController(
       context,
