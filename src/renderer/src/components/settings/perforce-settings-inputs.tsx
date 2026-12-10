@@ -20,7 +20,7 @@ export function P4EnvironmentInputs({
   onCommit
 }: {
   values: Record<P4EnvironmentKey, string>
-  onCommit: (key: P4EnvironmentKey, value: string) => void
+  onCommit: (key: P4EnvironmentKey, value: string) => void | Promise<void>
 }): React.JSX.Element {
   return (
     <div className="grid w-72 gap-2">
@@ -37,7 +37,11 @@ export function P4EnvironmentInputs({
   )
 }
 
-/** Text input that commits on blur/Enter so each keystroke is not a settings write. */
+/**
+ * Text input that commits on blur/Enter so each keystroke is not a settings write. A value is
+ * compared with the one last sent while its save is in flight, so changing back before it lands
+ * still saves the correction; once a save settles, a failed one can be sent again.
+ */
 export function CommitInput({
   value,
   onCommit,
@@ -46,21 +50,31 @@ export function CommitInput({
   className
 }: {
   value: string
-  onCommit: (value: string) => void
+  onCommit: (value: string) => void | Promise<void>
   placeholder?: string
   ariaLabel: string
   className?: string
 }): React.JSX.Element {
   const [draft, setDraft] = useState(value)
   const [seen, setSeen] = useState(value)
+  const [sent, setSent] = useState<string | null>(null)
   if (value !== seen) {
     setSeen(value)
-    setDraft(value)
+    // Why: an earlier save landing must not overwrite a correction still on its way.
+    if (sent === null || value === sent) {
+      setDraft(value)
+      setSent(null)
+    }
   }
   const commit = (): void => {
-    if (draft !== value) {
-      onCommit(draft)
+    if (draft === (sent ?? value)) {
+      return
     }
+    const next = draft
+    setSent(next)
+    void Promise.resolve(onCommit(next)).finally(() =>
+      setSent((current) => (current === next ? null : current))
+    )
   }
   return (
     <Input
