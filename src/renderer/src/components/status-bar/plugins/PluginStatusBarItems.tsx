@@ -56,6 +56,8 @@ function PluginStatusBarItem({ item }: { item: ActivePluginStatusBarItem }): Rea
             data-pressable={unavailable ? 'false' : 'true'}
             aria-disabled={unavailable ? true : undefined}
             aria-label={item.text ? `${item.text}, ${tooltip}` : tooltip}
+            // Why: preventing mousedown focus transfer keeps the caret in the chat box or terminal so typing or pasting still lands there.
+            onMouseDown={(event) => event.preventDefault()}
             onClick={() => {
               if (!unavailable) {
                 runItemCommand(item)
