@@ -34,11 +34,13 @@ import {
   type WorkspaceOptionHost,
   type WorkspaceOptionProps
 } from './workspace-option-controls'
+import { phoneGroupFilterContext, resolvePhoneProjectCatalog } from './phone-group-filter'
 import { useThemedStyles } from '../../theme/themed-styles'
 
 function workspaceOptionLabels(t: Translate): Record<WorkspaceViewOptionKey, string> {
   return {
     hosts: t('hostScreen.workspaceOptionsSheet.computers', 'Computers'),
+    groups: t('hostScreen.workspaceOptionsSheet.groups', 'Groups'),
     projects: t('hostScreen.workspaceOptionsSheet.projects', 'Projects'),
     groupBy: t('hostScreen.workspaceOptionsSheet.groupBy', 'Group by'),
     sortBy: t('hostScreen.workspaceOptionsSheet.sortBy', 'Sort by'),
@@ -190,6 +192,10 @@ function WorkspaceOptionsContent({
         newCardStyle: state.view.newCardStyle,
         hasRemoteHosts: hosts.some((host) => parseExecutionHostId(host.id)?.kind !== 'local'),
         projectCount: controller.sectionsResult.uniqueRepos.length,
+        ...phoneGroupFilterContext(
+          controller.state,
+          resolvePhoneProjectCatalog(controller.state, controller.feed)
+        ),
         // Why the host's say-so: a host that keeps the filter to itself cannot apply the phone's value.
         mayHaveServerHosts:
           state.view.sharesOtherClientFilter === true && state.serverWorkspaces.hosts.length > 0
