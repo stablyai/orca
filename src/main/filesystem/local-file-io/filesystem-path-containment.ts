@@ -1,5 +1,6 @@
 import { resolve, relative, isAbsolute, sep, dirname } from 'node:path'
 import { statSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { realpathAcrossWslDriveMount } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 
@@ -61,6 +62,28 @@ function isSameFilesystemObject(pathA: string, pathB: string): boolean {
   }
 }
 
+/** Async twin for IPC handlers, whose identity probes must not block the main process. */
+async function isSameFilesystemObjectAsync(pathA: string, pathB: string): Promise<boolean> {
+  try {
+    const [statA, statB] = await Promise.all([stat(pathA), stat(pathB)])
+    return statA.ino !== 0 && statA.dev === statB.dev && statA.ino === statB.ino
+  } catch {
+    return false
+  }
+}
+
+/** Async containment check; the synchronous twin stays for callers that cannot await. */
+export async function isDescendantOrEqualAsync(
+  resolvedTarget: string,
+  resolvedBase: string
+): Promise<boolean> {
+  if (isDescendantOrEqualExact(resolvedTarget, resolvedBase)) {
+    return true
+  }
+  const ancestor = foldedContainmentAncestor(resolvedTarget, resolvedBase)
+  return ancestor !== null && (await isSameFilesystemObjectAsync(ancestor, resolvedBase))
+}
+
 // Match the full Node phrase so unrelated ENOENT mentions cannot imply absence.
 const ENOENT_MESSAGE = /\bENOENT: no such file or directory\b/
 
@@ -98,6 +121,28 @@ export function validateGitRelativeFilePath(worktreePath: string, filePath: stri
 
   const resolvedFilePath = resolve(worktreePath, filePath)
   if (!isDescendantOrEqual(resolvedFilePath, worktreePath)) {
+    throw new Error('Access denied: git file path escapes the selected worktree')
+  }
+
+  const normalizedRelativePath = relative(worktreePath, resolvedFilePath)
+  if (!normalizedRelativePath) {
+    throw new Error('Access denied: invalid git file path')
+  }
+
+  return normalizedRelativePath
+}
+
+/** Async twin of validateGitRelativeFilePath for IPC handlers that must not block the main process. */
+export async function validateGitRelativeFilePathAsync(
+  worktreePath: string,
+  filePath: string
+): Promise<string> {
+  if (!filePath || filePath.includes('\0') || resolve(filePath) === filePath) {
+    throw new Error('Access denied: invalid git file path')
+  }
+
+  const resolvedFilePath = resolve(worktreePath, filePath)
+  if (!(await isDescendantOrEqualAsync(resolvedFilePath, worktreePath))) {
     throw new Error('Access denied: git file path escapes the selected worktree')
   }
 

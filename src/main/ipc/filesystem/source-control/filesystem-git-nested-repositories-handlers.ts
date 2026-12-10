@@ -11,16 +11,23 @@ import type {
   NestedRepositoryStatusEntry,
   NestedRepositoryStatusResult
 } from '../../../../shared/git/status/nested-repository-status-types'
+import { CONFLICT_RESOLUTIONS } from '../../../../shared/source-control/listing/source-control-entry-actions'
+import type { ConflictResolution } from '../../../../shared/source-control/listing/source-control-entry-actions'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'
 import { getStatus } from '../../../git/source-control/status/status-read'
 import { getDiff } from '../../../git/source-control/diffs/file-diff'
-import { bulkStageFiles, bulkUnstageFiles } from '../../../git/source-control/mutations/staging'
+import {
+  bulkStageFiles,
+  bulkUnstageFiles,
+  resolveConflict
+} from '../../../git/source-control/mutations/staging'
 import { bulkDiscardChanges } from '../../../git/source-control/mutations/discard-changes'
 import { commitChanges } from '../../../git/source-control/mutations/commit-changes'
+import { gitPush } from '../../../git/remotes/remote'
 import { resolveNestedRepositoryPath } from '../../../git/source-control/nested-repository-path'
-import { validateGitRelativeFilePath } from '../../../filesystem/local-file-io/filesystem-path-containment'
+import { validateGitRelativeFilePathAsync } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
 import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
 import { readWorktreeGitUnlessWslStopped } from './wsl-gated-worktree-git-read'
@@ -45,6 +52,7 @@ export function registerFilesystemGitNestedRepositoryHandlers(
       args: {
         rootPath: string
         repositoryPaths: string[]
+        reuseLineStats?: boolean
         connectionId?: string
       }
     ): Promise<NestedRepositoryStatusResult> => {
@@ -69,7 +77,7 @@ export function registerFilesystemGitNestedRepositoryHandlers(
             const status = await getStatus(repositoryPath, {
               ...gitOptions,
               admissionTier: 'background',
-              includeLineStats: false,
+              ...(args.reuseLineStats === true ? { reuseLineStats: true } : {}),
               limit: NESTED_REPOSITORY_STATUS_ENTRY_LIMIT
             })
             return { repositoryPath: requestedPath, status }
@@ -109,25 +117,21 @@ export function registerFilesystemGitNestedRepositoryHandlers(
         store,
         args.rootPath,
         args.wakeWslDistro === true,
-        (rootPath, gitOptions) => {
+        async (rootPath, gitOptions) => {
           const repositoryPath = resolveNestedRepositoryPath(rootPath, args.repositoryPath)
-          return getDiff(
-            repositoryPath,
-            validateGitRelativeFilePath(repositoryPath, args.filePath),
-            args.staged,
-            args.compareAgainstHead,
-            {
-              ...gitOptions,
-              admissionTier: 'interactive',
-              ...getGitDiffEncodingOptions(
-                args.encoding?.fileEncoding,
-                args.encoding?.guessFileEncoding
-              ),
-              ...(args.oldPath
-                ? { oldPath: validateGitRelativeFilePath(repositoryPath, args.oldPath) }
-                : {})
-            }
-          )
+          const filePath = await validateGitRelativeFilePathAsync(repositoryPath, args.filePath)
+          const oldPath = args.oldPath
+            ? await validateGitRelativeFilePathAsync(repositoryPath, args.oldPath)
+            : undefined
+          return getDiff(repositoryPath, filePath, args.staged, args.compareAgainstHead, {
+            ...gitOptions,
+            admissionTier: 'interactive',
+            ...getGitDiffEncodingOptions(
+              args.encoding?.fileEncoding,
+              args.encoding?.guessFileEncoding
+            ),
+            ...(oldPath ? { oldPath } : {})
+          })
         }
       )
     }
@@ -152,7 +156,9 @@ export function registerFilesystemGitNestedRepositoryHandlers(
       const rootPath = await resolveRegisteredWorktreePath(args.rootPath, store)
       const repositoryPath = resolveNestedRepositoryPath(rootPath, args.repositoryPath)
       const filePaths = Array.isArray(args.filePaths)
-        ? args.filePaths.map((p) => validateGitRelativeFilePath(repositoryPath, p))
+        ? await Promise.all(
+            args.filePaths.map((p) => validateGitRelativeFilePathAsync(repositoryPath, p))
+          )
         : []
       if (filePaths.length === 0) {
         return
@@ -188,6 +194,54 @@ export function registerFilesystemGitNestedRepositoryHandlers(
       const rootPath = await resolveRegisteredWorktreePath(args.rootPath, store)
       const repositoryPath = resolveNestedRepositoryPath(rootPath, args.repositoryPath)
       return commitChanges(repositoryPath, args.message, {
+        ...getLocalGitOptionsForRegisteredWorktree(store, args.rootPath, rootPath),
+        admissionTier: 'interactive'
+      })
+    }
+  )
+
+  ipc.handle(
+    'git:nestedResolveConflict',
+    async (
+      _event,
+      args: {
+        rootPath: string
+        repositoryPath: string
+        filePath: string
+        resolution: ConflictResolution
+        connectionId?: string
+      }
+    ): Promise<void> => {
+      if (!CONFLICT_RESOLUTIONS.includes(args.resolution)) {
+        throw new Error('Unknown conflict resolution')
+      }
+      if (args.connectionId) {
+        throw new Error('Nested repository conflicts are only available locally')
+      }
+      requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
+      const rootPath = await resolveRegisteredWorktreePath(args.rootPath, store)
+      const repositoryPath = resolveNestedRepositoryPath(rootPath, args.repositoryPath)
+      const filePath = await validateGitRelativeFilePathAsync(repositoryPath, args.filePath)
+      await resolveConflict(repositoryPath, filePath, args.resolution, {
+        ...getLocalGitOptionsForRegisteredWorktree(store, args.rootPath, rootPath),
+        admissionTier: 'interactive'
+      })
+    }
+  )
+
+  ipc.handle(
+    'git:nestedPush',
+    async (
+      _event,
+      args: { rootPath: string; repositoryPath: string; connectionId?: string }
+    ): Promise<void> => {
+      if (args.connectionId) {
+        throw new Error('Nested repository pushes are only available locally')
+      }
+      requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
+      const rootPath = await resolveRegisteredWorktreePath(args.rootPath, store)
+      const repositoryPath = resolveNestedRepositoryPath(rootPath, args.repositoryPath)
+      await gitPush(repositoryPath, false, undefined, {
         ...getLocalGitOptionsForRegisteredWorktree(store, args.rootPath, rootPath),
         admissionTier: 'interactive'
       })

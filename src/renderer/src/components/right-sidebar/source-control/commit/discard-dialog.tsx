@@ -14,13 +14,19 @@ import type { GitStatusEntry } from '../../../../../../shared/git/status/git-sta
 import type { DiscardAllArea } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import {
   getDiscardAreaConfirmationCopy,
-  getDiscardEntryConfirmationCopy
+  getDiscardEntryConfirmationCopy,
+  getDiscardFolderConfirmationCopy,
+  getDiscardRepositoryConfirmationCopy
 } from './discard-confirmation'
 import { useTranslate } from '@/i18n/use-translate'
 
 export type PendingDiscardConfirmation =
   | { kind: 'entry'; entry: GitStatusEntry }
   | { kind: 'area'; area: DiscardAllArea; paths: readonly string[] }
+  /** A whole nested repository; label is its path relative to the owning worktree. */
+  | { kind: 'repository'; label: string; paths: readonly string[] }
+  /** One folder inside a nested repository; label is its path relative to the owning worktree. */
+  | { kind: 'folder'; label: string; paths: readonly string[] }
 
 export function focusDiscardDialogConfirmButton(
   event: Event,
@@ -51,6 +57,12 @@ export function SourceControlDiscardDialog({
     }
     if (pendingDiscard.kind === 'entry') {
       return getDiscardEntryConfirmationCopy(pendingDiscard.entry)
+    }
+    if (pendingDiscard.kind === 'repository') {
+      return getDiscardRepositoryConfirmationCopy(pendingDiscard.label)
+    }
+    if (pendingDiscard.kind === 'folder') {
+      return getDiscardFolderConfirmationCopy(pendingDiscard.label)
     }
     return getDiscardAreaConfirmationCopy(pendingDiscard.area, pendingDiscard.paths.length)
   }, [pendingDiscard])
@@ -87,7 +99,9 @@ export function SourceControlDiscardDialog({
               )}
           </DialogDescription>
         </DialogHeader>
-        {pendingDiscard?.kind === 'area' ? (
+        {pendingDiscard?.kind === 'area' ||
+        pendingDiscard?.kind === 'repository' ||
+        pendingDiscard?.kind === 'folder' ? (
           <div className="rounded-md border border-border/70 bg-muted/35 px-3 py-2 text-xs text-muted-foreground">
             {t(
               'auto.components.right.sidebar.source.control.discard.dialog.fileCount',

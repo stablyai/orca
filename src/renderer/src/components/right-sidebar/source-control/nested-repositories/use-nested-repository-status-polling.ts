@@ -1,5 +1,5 @@
 import { useEffect, type RefObject } from 'react'
-import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import type { NestedRepositoryStatusEntry } from '../../../../../../shared/git/status/nested-repository-status-types'
 import type { NestedRepository } from './nested-repository-scan'
 
@@ -17,37 +17,42 @@ export function useNestedRepositoryStatusPolling({
   enabled: boolean
   repositoriesRef: RefObject<NestedRepository[]>
   statusesRef: RefObject<Record<string, NestedRepositoryStatusEntry>>
-  readStatuses: (repositories: readonly NestedRepository[]) => Promise<void>
+  readStatuses: (
+    repositories: readonly NestedRepository[],
+    options?: { reuseLineStats?: boolean }
+  ) => Promise<void>
 }): void {
   useEffect(() => {
     if (!enabled) {
       return
     }
     let ticks = 0
-    const timer = window.setInterval(() => {
-      if (!isWindowVisible() || document.visibilityState !== 'visible') {
-        return
+    return installWindowVisibilityInterval({
+      // A mounted panel already reads statuses; keep the first interval tick for the timer.
+      runOnVisible: () => {},
+      intervalMs: STATUS_POLL_INTERVAL_MS,
+      run: () => {
+        const repositories = repositoriesRef.current
+        if (repositories.length === 0) {
+          return
+        }
+        ticks += 1
+        const refreshAll = ticks % FULL_STATUS_SWEEP_EVERY_TICKS === 0
+        const toRead = refreshAll
+          ? repositories
+          : repositories.filter((repository) => {
+              const entry = statusesRef.current[repository.path]
+              return (
+                entry === undefined ||
+                entry.error !== undefined ||
+                (entry.status?.entries.length ?? 0) > 0
+              )
+            })
+        if (toRead.length > 0) {
+          // Reuse cached line stats: a poll must not recompute numstat for every repository.
+          void readStatuses(toRead, { reuseLineStats: true })
+        }
       }
-      const repositories = repositoriesRef.current
-      if (repositories.length === 0) {
-        return
-      }
-      ticks += 1
-      const refreshAll = ticks % FULL_STATUS_SWEEP_EVERY_TICKS === 0
-      const toRead = refreshAll
-        ? repositories
-        : repositories.filter((repository) => {
-            const entry = statusesRef.current[repository.path]
-            return (
-              entry === undefined ||
-              entry.error !== undefined ||
-              (entry.status?.entries.length ?? 0) > 0
-            )
-          })
-      if (toRead.length > 0) {
-        void readStatuses(toRead)
-      }
-    }, STATUS_POLL_INTERVAL_MS)
-    return () => window.clearInterval(timer)
+    })
   }, [enabled, readStatuses, repositoriesRef, statusesRef])
 }

@@ -19,7 +19,9 @@ import type { GitStageWorktreeScope } from '../../../shared/git/paths/git-stage-
 import type { ConflictResolution } from '../../../shared/source-control/listing/source-control-entry-actions'
 import type {
   NestedRepositoryCommitRequest,
-  NestedRepositoryIndexRequest
+  NestedRepositoryIndexRequest,
+  NestedRepositoryPushRequest,
+  NestedRepositoryResolveConflictRequest
 } from '../../../shared/git/status/nested-repository-status-types'
 import type { HostedReviewProvider } from '../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { ResolvedSourceControlAiGenerationParams } from '../../../shared/source-control/ai/source-control-ai-operation-resolution'
@@ -199,4 +201,22 @@ export type GitOperationApi = {
   nestedCommit: (
     args: NestedRepositoryCommitRequest
   ) => Promise<{ success: boolean; error?: string }>
+  /** Resolve one merge conflict inside a repository nested in a registered local worktree. */
+  nestedResolveConflict: (args: NestedRepositoryResolveConflictRequest) => Promise<void>
+  /** Push the current branch of a repository nested in a registered local worktree. */
+  nestedPush: (args: NestedRepositoryPushRequest) => Promise<void>
+  /** Generate a commit message from the staged changes of a nested repository. */
+  nestedGenerateCommitMessage: (args: {
+    rootPath: string
+    repositoryPath: string
+    connectionId?: string
+  }) => Promise<
+    | { success: true; message: string; agentLabel?: string }
+    | ({ success: false; canceled?: boolean } & TextGenerationFailureFields)
+  >
+  nestedCancelGenerateCommitMessage: (args: {
+    rootPath: string
+    repositoryPath: string
+    connectionId?: string
+  }) => Promise<void>
 }

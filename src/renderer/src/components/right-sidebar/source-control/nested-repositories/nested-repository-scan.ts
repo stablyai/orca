@@ -19,6 +19,8 @@ export type NestedRepositoryGroup = {
   stagedCount: number
   /** Unstaged and untracked rows in the unfiltered status, for Stage all. */
   pendingCount: number
+  /** Distinct paths Discard all would touch, from the unfiltered status. */
+  discardableCount: number
   branch: string | null
   error: string | null
   didHitLimit: boolean

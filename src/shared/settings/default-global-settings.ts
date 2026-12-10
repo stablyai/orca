@@ -179,6 +179,7 @@ export function buildDefaultSettings(args: {
     showGitIgnoredFiles: true,
     followSymlinkedDirectories: false,
     sourceControlViewMode: 'list',
+    sourceControlNestedRepositories: false,
     sourceControlGroupOrder: DEFAULT_SOURCE_CONTROL_GROUP_ORDER,
     sourceControlCompareAgainstUpstream: false,
     prAutoRefresh: 'default',

@@ -63,7 +63,11 @@ const FILESYSTEM_GIT_NESTED_REPOSITORY_CHANNELS = [
   'git:nestedStatuses',
   'git:nestedDiff',
   'git:nestedIndex',
-  'git:nestedCommit'
+  'git:nestedCommit',
+  'git:nestedResolveConflict',
+  'git:nestedPush',
+  'git:nestedGenerateCommitMessage',
+  'git:nestedCancelGenerateCommitMessage'
 ] as const
 const FILESYSTEM_GIT_REBASE_CHANNELS = ['git:continueRebase', 'git:rebaseAutoStash'] as const
 const FILESYSTEM_GIT_ABORT_CHANNELS = ['git:abortMerge', 'git:abortRebase'] as const
@@ -142,6 +146,9 @@ export function registerFilesystemHandlers(
     const { registerFilesystemGitNestedRepositoryHandlers } =
       await import('./source-control/filesystem-git-nested-repositories-handlers')
     registerFilesystemGitNestedRepositoryHandlers(context, ipc)
+    const { registerFilesystemGitNestedCommitGenerationHandlers } =
+      await import('./source-control/filesystem-git-commit-generation-handlers')
+    registerFilesystemGitNestedCommitGenerationHandlers(context, ipc)
   })
   clearChannels(FILESYSTEM_GIT_REBASE_CHANNELS)
   registerLazyIpcHandleGroup(FILESYSTEM_GIT_REBASE_CHANNELS, async (ipc) => {

@@ -226,6 +226,10 @@ export function useSourceControlDiscardConfirmation({
       void handleDiscard(pending.entry)
       return
     }
+    // A repository confirmation is dismissed elsewhere; the main list never proposes one.
+    if (pending.kind !== 'area') {
+      return
+    }
     void handleRevertAllInArea(pending.area, pending.paths)
   }, [handleDiscard, handleRevertAllInArea, pendingDiscard])
 

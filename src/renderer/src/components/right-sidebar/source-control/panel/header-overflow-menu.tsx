@@ -1,11 +1,20 @@
 import React from 'react'
-import { GitGraph, MessageSquare, MoreHorizontal, RefreshCw, Settings2, Unlink } from 'lucide-react'
+import {
+  FolderGit2,
+  GitGraph,
+  MessageSquare,
+  MoreHorizontal,
+  RefreshCw,
+  Settings2,
+  Unlink
+} from 'lucide-react'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -42,6 +51,9 @@ export function SourceControlHeaderOverflowMenu({
   const t = useTranslate()
   const scopeOwner = useSourceControlScopeOwner()
   const ownerWorktree = worktree ?? scopeOwner?.worktree
+  const nestedRepositoriesEnabled = useAppStore(
+    (state) => state.settings?.sourceControlNestedRepositories ?? false
+  )
 
   return (
     <DropdownMenu>
@@ -72,6 +84,20 @@ export function SourceControlHeaderOverflowMenu({
       <DropdownMenuContent align="end" className="min-w-[180px]">
         {panelActions ? (
           <>
+            <DropdownMenuCheckboxItem
+              checked={nestedRepositoriesEnabled}
+              onCheckedChange={(checked) =>
+                void useAppStore.getState().updateSettings({
+                  sourceControlNestedRepositories: checked === true
+                })
+              }
+            >
+              <FolderGit2 className="size-3.5" />
+              {t(
+                'auto.components.right.sidebar.SourceControl.nestedRepositoriesToggle',
+                'Nested repositories'
+              )}
+            </DropdownMenuCheckboxItem>
             {panelActions.onOpenGitGraph ? (
               <DropdownMenuItem
                 disabled={panelActions.gitGraphDisabled}

@@ -15,6 +15,10 @@ export function createWebGitNestedRepositoriesApi() {
     nestedStatuses: async () => nestedRepositoriesUnavailable(),
     nestedDiff: async () => nestedRepositoriesUnavailable(),
     nestedIndex: async () => nestedRepositoriesUnavailable(),
-    nestedCommit: async () => nestedRepositoriesUnavailable()
+    nestedCommit: async () => nestedRepositoriesUnavailable(),
+    nestedResolveConflict: async () => nestedRepositoriesUnavailable(),
+    nestedPush: async () => nestedRepositoriesUnavailable(),
+    nestedGenerateCommitMessage: async () => nestedRepositoriesUnavailable(),
+    nestedCancelGenerateCommitMessage: async () => nestedRepositoriesUnavailable()
   }
 }

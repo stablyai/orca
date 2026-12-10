@@ -111,6 +111,16 @@ export const gitApi = {
     ipcRenderer.invoke('git:nestedIndex', args),
   nestedCommit: (args: Parameters<GitOperationApi['nestedCommit']>[0]) =>
     ipcRenderer.invoke('git:nestedCommit', args),
+  nestedResolveConflict: (args: Parameters<GitOperationApi['nestedResolveConflict']>[0]) =>
+    ipcRenderer.invoke('git:nestedResolveConflict', args),
+  nestedPush: (args: Parameters<GitOperationApi['nestedPush']>[0]) =>
+    ipcRenderer.invoke('git:nestedPush', args),
+  nestedGenerateCommitMessage: (
+    args: Parameters<GitOperationApi['nestedGenerateCommitMessage']>[0]
+  ) => ipcRenderer.invoke('git:nestedGenerateCommitMessage', args),
+  nestedCancelGenerateCommitMessage: (
+    args: Parameters<GitOperationApi['nestedCancelGenerateCommitMessage']>[0]
+  ) => ipcRenderer.invoke('git:nestedCancelGenerateCommitMessage', args),
   branchCompare: (args: { worktreePath: string; baseRef: string; connectionId?: string }) =>
     ipcRenderer.invoke('git:branchCompare', args),
   commitCompare: (args: { worktreePath: string; commitId: string; connectionId?: string }) =>

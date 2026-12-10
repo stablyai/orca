@@ -12,7 +12,7 @@ import { SourceControlForkPushNotice } from './fork-push-notice'
 import type { SourceControlPanelReadyProps } from './panel-props'
 import { useTranslate } from '@/i18n/use-translate'
 import { CommitScopeFilesStatus } from './commit-scope-files-status'
-import { useSourceControlScope } from './worktree-scope'
+import { useSourceControlScope, useSourceControlState } from './worktree-scope'
 import { NestedRepositoriesSection } from '../nested-repositories/NestedRepositoriesSection'
 import { cn } from '@/lib/class-names'
 
@@ -24,6 +24,9 @@ export function SourceControlPanelContent({
 }: SourceControlPanelReadyProps & { fileListHeader?: ReactNode }) {
   const { activeWorktree, currentWorktreeId, model, worktreePath } = props
   const embedded = useSourceControlScope() !== null
+  const nestedRepositoriesEnabled = useSourceControlState(
+    (s) => s.settings?.sourceControlNestedRepositories ?? false
+  )
   const t = useTranslate()
   const commitFilesHeaderRef = useRef<HTMLButtonElement>(null)
   const fileListHeaderRef = useRef<HTMLDivElement>(null)
@@ -340,7 +343,7 @@ export function SourceControlPanelContent({
         </SourceControlBranchSection>
       ) : null}
 
-      {!embedded && changeScope.kind !== 'commit' ? (
+      {!embedded && changeScope.kind !== 'commit' && nestedRepositoriesEnabled ? (
         <NestedRepositoriesSection
           worktreeId={currentWorktreeId}
           worktreePath={worktreePath}
@@ -348,6 +351,7 @@ export function SourceControlPanelContent({
           target={model.activeRepoTarget}
           visible={model.isBranchVisible}
           filterQuery={filterQuery}
+          viewMode={model.sourceControlViewMode}
         />
       ) : null}
 

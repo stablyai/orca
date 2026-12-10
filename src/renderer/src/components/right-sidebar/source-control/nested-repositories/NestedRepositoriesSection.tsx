@@ -1,28 +1,36 @@
 import { useCallback, useMemo, useState } from 'react'
-import { ChevronDown, LoaderCircle, Plus, RefreshCw, TriangleAlert } from 'lucide-react'
+import { LoaderCircle, RefreshCw, TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { useAppStore } from '@/store'
-import { cn } from '@/lib/class-names'
-import { joinPath } from '@/lib/path'
-import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { NestedRepositoryIndexAction } from '../../../../../../shared/git/status/nested-repository-status-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { getDiscardAllPaths } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
+import type { ConflictResolution } from '../../../../../../shared/source-control/listing/source-control-entry-actions'
+import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import { NestedRepoScanLimitNotice } from '../../../repo/NestedRepoScanLimitNotice'
-import { ActionButton } from '../listing/action-button'
+import { BulkActionBar } from '../commit/bulk-action-bar'
+import { SourceControlDiscardDialog } from '../commit/discard-dialog'
 import { SectionHeader } from '../listing/section-header'
-import { NestedRepositoryCommitControl } from './NestedRepositoryCommitControl'
-import { NestedRepositoryEntryRow } from './NestedRepositoryEntryRow'
+import { NestedRepositoryGroupSection } from './NestedRepositoryGroupSection'
+import { openNestedRepositoryEntry } from './nested-repository-entry-open'
 import {
   shortBranchName,
   type NestedRepository,
   type NestedRepositoryGroup
 } from './nested-repository-scan'
 import { useNestedRepositories } from './use-nested-repositories'
+import { useNestedRepositoryBulkActions } from './use-nested-repository-bulk-actions'
+import { useNestedRepositoryDiscard } from './use-nested-repository-discard'
+import {
+  nestedSelectionKey,
+  useNestedRepositorySelection,
+  type NestedSelectionRow
+} from './use-nested-repository-selection'
+import { useNestedRepositorySubmodules } from './use-nested-repository-submodules'
 
 /** A nested repository's rows stay readable without letting one huge repo monopolize the panel. */
 const ENTRIES_PER_REPOSITORY_LIMIT = 40
@@ -33,7 +41,8 @@ export function NestedRepositoriesSection({
   connectionId,
   target,
   visible,
-  filterQuery
+  filterQuery,
+  viewMode
 }: {
   worktreeId: string
   worktreePath: string
@@ -41,6 +50,7 @@ export function NestedRepositoriesSection({
   target: RuntimeClientTarget | null
   visible: boolean
   filterQuery: string
+  viewMode: SourceControlViewMode
 }) {
   const t = useTranslate()
   useUiLanguageRevision()
@@ -57,7 +67,11 @@ export function NestedRepositoriesSection({
     isRefreshing,
     refresh,
     indexPaths,
-    commit
+    commit,
+    resolveConflict,
+    push,
+    generateCommitMessage,
+    cancelGenerateCommitMessage
   } = useNestedRepositories({ rootPath: worktreePath, enabled })
   const [collapsedSections, setCollapsedSections] = useState(false)
   const [collapsedRepositories, setCollapsedRepositories] = useState<ReadonlySet<string>>(
@@ -88,6 +102,10 @@ export function NestedRepositoriesSection({
         entries,
         stagedCount,
         pendingCount: allEntries.length - stagedCount,
+        discardableCount: new Set([
+          ...getDiscardAllPaths(allEntries, 'staged'),
+          ...getDiscardAllPaths(allEntries, 'unstaged')
+        ]).size,
         branch: shortBranchName(entry?.status?.branch),
         error: repositoryError,
         didHitLimit: entry?.status?.didHitLimit === true
@@ -95,6 +113,15 @@ export function NestedRepositoriesSection({
     }
     return result
   }, [normalizedFilter, repositories, statuses])
+
+  const {
+    pendingDiscard,
+    requestDiscardEntry,
+    requestDiscardRepository,
+    requestDiscardFolder,
+    cancelDiscard,
+    confirmDiscard
+  } = useNestedRepositoryDiscard({ worktreeId, worktreePath, statuses, indexPaths })
 
   const toggleRepository = useCallback((repositoryPath: string) => {
     setCollapsedRepositories((previous) => {
@@ -130,27 +157,40 @@ export function NestedRepositoriesSection({
   )
 
   const openEntry = useCallback(
-    (repository: NestedRepository, entry: GitStatusEntry) => {
-      const state = useAppStore.getState()
-      state.openDiff(
-        worktreeId,
-        joinPath(repository.path, entry.path),
-        `${repository.relativePath}/${entry.path}`,
-        detectLanguage(entry.path),
-        entry.area === 'staged',
-        {
-          ...(entry.area === 'staged' && entry.status === 'renamed' && entry.oldPath
-            ? { oldPath: entry.oldPath }
-            : {}),
-          nestedRepositoryDiff: {
-            rootPath: repository.path,
-            authorizationRootPath: worktreePath,
-            relativePath: entry.path
-          }
-        }
-      )
-    },
+    (repository: NestedRepository, entry: GitStatusEntry) =>
+      openNestedRepositoryEntry(worktreeId, worktreePath, repository, entry),
     [worktreeId, worktreePath]
+  )
+
+  const selectionRows = useMemo<NestedSelectionRow[]>(
+    () =>
+      groups.flatMap((group) =>
+        group.entries.map((entry) => ({
+          key: nestedSelectionKey(group.repository, entry),
+          repository: group.repository,
+          entry,
+          area: entry.area
+        }))
+      ),
+    [groups]
+  )
+  const { selectedKeys, handleSelect, handleContextMenu, clearSelection } =
+    useNestedRepositorySelection({ rows: selectionRows, onOpen: openEntry })
+  const { stageableCount, unstageableCount, isExecuting, stageSelected, unstageSelected } =
+    useNestedRepositoryBulkActions({ rows: selectionRows, selectedKeys, indexPaths })
+  const {
+    expandedKeys: expandedSubmoduleKeys,
+    states: submoduleStates,
+    toggle: toggleSubmodule
+  } = useNestedRepositorySubmodules({ enabled, rootPath: worktreePath })
+
+  const handleResolveConflict = useCallback(
+    (repository: NestedRepository, entry: GitStatusEntry, resolution: ConflictResolution) => {
+      void resolveConflict(repository.path, entry.path, resolution).catch((error: unknown) => {
+        toast.error(error instanceof Error ? error.message : String(error))
+      })
+    },
+    [resolveConflict]
   )
 
   if (!enabled) {
@@ -232,121 +272,51 @@ export function NestedRepositoriesSection({
           </Tooltip>
         }
       />
+      {selectedKeys.size > 0 && (
+        <BulkActionBar
+          position="inline"
+          selectedCount={selectedKeys.size}
+          stageableCount={stageableCount}
+          unstageableCount={unstageableCount}
+          onStage={stageSelected}
+          onUnstage={unstageSelected}
+          onClear={clearSelection}
+          isExecuting={isExecuting}
+        />
+      )}
       {!collapsedSections && (
         <div className="flex flex-col">
-          {groups.map((group) => {
-            const repositoryPath = group.repository.path
-            const isCollapsed = collapsedRepositories.has(repositoryPath)
-            const isExpanded = expandedRepositories.has(repositoryPath)
-            const visibleEntries =
-              isExpanded || group.entries.length <= ENTRIES_PER_REPOSITORY_LIMIT
-                ? group.entries
-                : group.entries.slice(0, ENTRIES_PER_REPOSITORY_LIMIT)
-            return (
-              <section key={repositoryPath} data-testid="nested-repository-group">
-                <div className="group flex items-center gap-1 rounded-md pr-2 hover:bg-accent">
-                  <button
-                    type="button"
-                    className="flex min-w-0 flex-1 items-center gap-1.5 py-1 pl-2 text-left"
-                    onClick={() => toggleRepository(repositoryPath)}
-                    aria-expanded={!isCollapsed}
-                    title={repositoryPath}
-                  >
-                    <ChevronDown
-                      className={cn(
-                        'size-3.5 shrink-0 text-muted-foreground transition-transform',
-                        isCollapsed && '-rotate-90'
-                      )}
-                    />
-                    <span className="truncate text-xs font-medium text-foreground">
-                      {group.repository.relativePath}
-                    </span>
-                    {group.error ? (
-                      <span className="shrink-0 text-2xs text-muted-foreground">
-                        {t(
-                          'auto.components.right.sidebar.SourceControl.nestedRepositoryUnavailable',
-                          'Unavailable'
-                        )}
-                      </span>
-                    ) : group.branch ? (
-                      <span className="truncate text-2xs text-muted-foreground">
-                        {group.branch}
-                      </span>
-                    ) : null}
-                    {!group.error && (
-                      <span className="ml-auto shrink-0 text-2xs tabular-nums text-muted-foreground">
-                        {group.didHitLimit ? `${group.entries.length}+` : group.entries.length}
-                      </span>
-                    )}
-                  </button>
-                  {!group.error && (
-                    <div className="flex shrink-0 items-center gap-1">
-                      {group.pendingCount > 0 && (
-                        <span className="opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
-                          <ActionButton
-                            icon={Plus}
-                            title={t(
-                              'auto.components.right.sidebar.SourceControl.nestedRepositoryStageAll',
-                              'Stage all changes'
-                            )}
-                            onClick={() =>
-                              handleIndex(
-                                repositoryPath,
-                                (statuses[repositoryPath]?.status?.entries ?? [])
-                                  .filter((entry) => entry.area !== 'staged')
-                                  .map((entry) => entry.path),
-                                'stage'
-                              )
-                            }
-                          />
-                        </span>
-                      )}
-                      {group.stagedCount > 0 && (
-                        <NestedRepositoryCommitControl
-                          repositoryPath={repositoryPath}
-                          stagedCount={group.stagedCount}
-                          onCommit={commit}
-                        />
-                      )}
-                    </div>
-                  )}
-                </div>
-                {!isCollapsed && !group.error && (
-                  <ul>
-                    {visibleEntries.map((entry) => (
-                      <NestedRepositoryEntryRow
-                        key={`${entry.area}:${entry.path}`}
-                        repository={group.repository}
-                        entry={entry}
-                        onOpen={openEntry}
-                        onIndex={handleIndex}
-                      />
-                    ))}
-                  </ul>
-                )}
-                {!isCollapsed &&
-                  !group.error &&
-                  group.entries.length > ENTRIES_PER_REPOSITORY_LIMIT && (
-                    <button
-                      type="button"
-                      className="w-full py-1 pl-7 pr-2 text-left text-2xs text-muted-foreground hover:text-foreground"
-                      onClick={() => toggleAllEntries(repositoryPath)}
-                    >
-                      {isExpanded
-                        ? t(
-                            'auto.components.right.sidebar.SourceControl.nestedRepositoryShowLess',
-                            'Show fewer'
-                          )
-                        : t(
-                            'auto.components.right.sidebar.SourceControl.nestedRepositoryShowAll',
-                            'Show all {{count}} changes',
-                            { count: group.entries.length }
-                          )}
-                    </button>
-                  )}
-              </section>
-            )
-          })}
+          {groups.map((group) => (
+            <NestedRepositoryGroupSection
+              key={group.repository.path}
+              worktreeId={worktreeId}
+              group={group}
+              statusEntries={statuses[group.repository.path]?.status?.entries ?? []}
+              isCollapsed={collapsedRepositories.has(group.repository.path)}
+              isExpanded={expandedRepositories.has(group.repository.path)}
+              entriesPerRepositoryLimit={ENTRIES_PER_REPOSITORY_LIMIT}
+              viewMode={viewMode}
+              filterActive={normalizedFilter !== ''}
+              selectedKeys={selectedKeys}
+              expandedSubmoduleKeys={expandedSubmoduleKeys}
+              submoduleStates={submoduleStates}
+              onToggleRepository={toggleRepository}
+              onToggleAllEntries={toggleAllEntries}
+              onSelectEntry={handleSelect}
+              onOpenEntry={openEntry}
+              onIndex={handleIndex}
+              onDiscardEntry={requestDiscardEntry}
+              onDiscardRepository={requestDiscardRepository}
+              onResolveConflict={handleResolveConflict}
+              onContextMenu={handleContextMenu}
+              onToggleSubmodule={toggleSubmodule}
+              onRequestDiscardPaths={requestDiscardFolder}
+              onCommit={commit}
+              onPush={push}
+              onGenerateCommitMessage={generateCommitMessage}
+              onCancelGenerateCommitMessage={cancelGenerateCommitMessage}
+            />
+          ))}
           {(status === 'scanning' || isReadingStatus) && groups.length === 0 && (
             <div className="flex items-center gap-1.5 px-3 py-1 text-2xs text-muted-foreground">
               <LoaderCircle className="size-3 animate-spin" />
@@ -396,6 +366,27 @@ export function NestedRepositoriesSection({
           )}
         </div>
       )}
+      <SourceControlDiscardDialog
+        pendingDiscard={
+          pendingDiscard
+            ? pendingDiscard.kind === 'entry'
+              ? { kind: 'entry', entry: pendingDiscard.entry }
+              : pendingDiscard.kind === 'folder'
+                ? {
+                    kind: 'folder',
+                    label: pendingDiscard.label,
+                    paths: pendingDiscard.paths
+                  }
+                : {
+                    kind: 'repository',
+                    label: pendingDiscard.repository.relativePath,
+                    paths: pendingDiscard.paths
+                  }
+            : null
+        }
+        onCancel={cancelDiscard}
+        onConfirm={confirmDiscard}
+      />
     </section>
   )
 }
