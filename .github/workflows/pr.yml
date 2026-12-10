@@ -1164,36 +1164,6 @@ jobs:
 
       - wait: win-pty-smoke
 
-      - name: Verify byte-identical Orca.exe across patch versions (temporary M1 proof)
-        shell: pwsh
-        env:
-          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
-        run: |
-          $pkg1 = (Get-Content dist/win-unpacked/resources/app.asar.unpacked/out/package.json -Raw | ConvertFrom-Json).version
-          if ($pkg1 -notmatch '^(\d+)\.(\d+)\.(\d+)') {
-            throw "Unexpected version format: $pkg1"
-          }
-          $patchVersion = "$($Matches[1]).$($Matches[2]).$([int]$Matches[3] + 1)"
-          $exe1Hash = (Get-FileHash dist/win-unpacked/Orca.exe -Algorithm SHA256).Hash.ToLowerInvariant()
-          $asar1Hash = (Get-FileHash dist/win-unpacked/resources/app.asar -Algorithm SHA256).Hash.ToLowerInvariant()
-          $exe1Ver = (Get-Item dist/win-unpacked/Orca.exe).VersionInfo.FileVersion
-
-          $env:ORCA_LOCAL_BUILD_VERSION = $patchVersion
-          pnpm exec electron-builder --config config/electron-builder.config.cjs --dir
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-          $pkg2 = (Get-Content dist/win-unpacked/resources/app.asar.unpacked/out/package.json -Raw | ConvertFrom-Json).version
-          $exe2Hash = (Get-FileHash dist/win-unpacked/Orca.exe -Algorithm SHA256).Hash.ToLowerInvariant()
-          $asar2Hash = (Get-FileHash dist/win-unpacked/resources/app.asar -Algorithm SHA256).Hash.ToLowerInvariant()
-          $exe2Ver = (Get-Item dist/win-unpacked/Orca.exe).VersionInfo.FileVersion
-
-          Write-Host "Pack 1: version=$pkg1 FileVersion=$exe1Ver Orca.exe=$exe1Hash app.asar=$asar1Hash"
-          Write-Host "Pack 2: version=$pkg2 FileVersion=$exe2Ver Orca.exe=$exe2Hash app.asar=$asar2Hash"
-
-          if ($pkg1 -eq $pkg2) { throw "Expected distinct patch versions: $pkg1 vs $pkg2" }
-          if ($asar1Hash -eq $asar2Hash) { throw "Expected distinct app.asar hashes across patch versions" }
-          if ($exe1Hash -ne $exe2Hash) { throw "Expected byte-identical Orca.exe across patch versions ($exe1Hash vs $exe2Hash)" }
-
   e2e:
     name: e2e
     needs: [code_paths, preflight]

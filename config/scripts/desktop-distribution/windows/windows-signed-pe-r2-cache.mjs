@@ -32,38 +32,12 @@ export function isValidCacheKey(key) {
   return typeof key === 'string' && VALID_CACHE_KEY.test(key)
 }
 
-// Dedicated bucket-scoped credentials only (never fall back to shared R2_ACCESS_KEY_ID).
+// Dedicated bucket-scoped credentials only (never fall back to shared R2_ACCESS_KEY_ID); restore uses the read-only token.
 export function resolveR2CacheConfig(env = process.env, { mode = 'read' } = {}) {
-  const readKey = env.SIGNPATH_PE_CACHE_R2_READ_ACCESS_KEY_ID?.trim() || ''
-  const readSecret = env.SIGNPATH_PE_CACHE_R2_READ_SECRET_ACCESS_KEY?.trim() || ''
-  const writeKey = env.SIGNPATH_PE_CACHE_R2_ACCESS_KEY_ID?.trim() || ''
-  const writeSecret = env.SIGNPATH_PE_CACHE_R2_SECRET_ACCESS_KEY?.trim() || ''
-
-  let accessKeyId = ''
-  let secretAccessKey = ''
-  let credentialSource = 'none'
-  if (mode === 'read') {
-    if (readKey || readSecret) {
-      if (!readKey || !readSecret) {
-        return {
-          ok: false,
-          reason:
-            'Incomplete SIGNPATH_PE_CACHE_R2_READ_ACCESS_KEY_ID / SIGNPATH_PE_CACHE_R2_READ_SECRET_ACCESS_KEY pair'
-        }
-      }
-      accessKeyId = readKey
-      secretAccessKey = readSecret
-      credentialSource = 'read'
-    } else if (writeKey || writeSecret) {
-      accessKeyId = writeKey
-      secretAccessKey = writeSecret
-      credentialSource = 'write'
-    }
-  } else {
-    accessKeyId = writeKey
-    secretAccessKey = writeSecret
-    credentialSource = writeKey && writeSecret ? 'write' : 'none'
-  }
+  const prefixVar = mode === 'read' ? 'SIGNPATH_PE_CACHE_R2_READ' : 'SIGNPATH_PE_CACHE_R2'
+  const accessKeyId = env[`${prefixVar}_ACCESS_KEY_ID`]?.trim() || ''
+  const secretAccessKey = env[`${prefixVar}_SECRET_ACCESS_KEY`]?.trim() || ''
+  const credentialSource = mode === 'read' ? 'read' : 'write'
 
   const bucket = (
     env.R2_PE_CACHE_BUCKET?.trim() ||
@@ -80,11 +54,10 @@ export function resolveR2CacheConfig(env = process.env, { mode = 'read' } = {}) 
   ).replace(/\/+$/, '')
 
   if (!accessKeyId || !secretAccessKey) {
-    const expected =
-      mode === 'read'
-        ? 'SIGNPATH_PE_CACHE_R2_READ_* or SIGNPATH_PE_CACHE_R2_*'
-        : 'SIGNPATH_PE_CACHE_R2_*'
-    return { ok: false, reason: `Dedicated R2 cache credentials (${expected}) are not configured` }
+    return {
+      ok: false,
+      reason: `Dedicated R2 cache credentials (${prefixVar}_ACCESS_KEY_ID / ${prefixVar}_SECRET_ACCESS_KEY) are not configured`
+    }
   }
   if (!bucket || FORBIDDEN_PUBLIC_BUCKETS.has(bucket.toLowerCase())) {
     return {

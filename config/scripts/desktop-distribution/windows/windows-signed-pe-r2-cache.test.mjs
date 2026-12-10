@@ -51,7 +51,17 @@ describe('windows-signed-pe-r2-cache', () => {
       })
     ).toMatchObject({ ok: false })
 
-    // Read mode prefers dedicated read-only credentials; write mode ignores them.
+    // Read mode uses only the read-only token; each mode ignores the other's credentials.
+    expect(
+      resolveR2CacheConfig(
+        {
+          SIGNPATH_PE_CACHE_R2_ACCESS_KEY_ID: 'rw-key',
+          SIGNPATH_PE_CACHE_R2_SECRET_ACCESS_KEY: 'rw-secret'
+        },
+        { mode: 'read' }
+      )
+    ).toMatchObject({ ok: false })
+
     expect(
       resolveR2CacheConfig(
         {
@@ -76,24 +86,24 @@ describe('windows-signed-pe-r2-cache', () => {
 
     expect(
       resolveR2CacheConfig({
-        SIGNPATH_PE_CACHE_R2_ACCESS_KEY_ID: 'key',
-        SIGNPATH_PE_CACHE_R2_SECRET_ACCESS_KEY: 'secret',
+        SIGNPATH_PE_CACHE_R2_READ_ACCESS_KEY_ID: 'key',
+        SIGNPATH_PE_CACHE_R2_READ_SECRET_ACCESS_KEY: 'secret',
         R2_PE_CACHE_BUCKET: 'orca-downloads'
       })
     ).toMatchObject({ ok: false })
 
     expect(
       resolveR2CacheConfig({
-        SIGNPATH_PE_CACHE_R2_ACCESS_KEY_ID: 'key',
-        SIGNPATH_PE_CACHE_R2_SECRET_ACCESS_KEY: 'secret',
+        SIGNPATH_PE_CACHE_R2_READ_ACCESS_KEY_ID: 'key',
+        SIGNPATH_PE_CACHE_R2_READ_SECRET_ACCESS_KEY: 'secret',
         R2_ENDPOINT: 'not-a-valid-url'
       })
     ).toMatchObject({ ok: false })
 
     expect(
       resolveR2CacheConfig({
-        SIGNPATH_PE_CACHE_R2_ACCESS_KEY_ID: 'key',
-        SIGNPATH_PE_CACHE_R2_SECRET_ACCESS_KEY: 'secret',
+        SIGNPATH_PE_CACHE_R2_READ_ACCESS_KEY_ID: 'key',
+        SIGNPATH_PE_CACHE_R2_READ_SECRET_ACCESS_KEY: 'secret',
         R2_ENDPOINT: 'https://example.r2.cloudflarestorage.com/%ZZ'
       })
     ).toMatchObject({ ok: false })
@@ -101,8 +111,8 @@ describe('windows-signed-pe-r2-cache', () => {
     // Plain http: is rejected unless explicitly opted in for local testing.
     expect(
       resolveR2CacheConfig({
-        SIGNPATH_PE_CACHE_R2_ACCESS_KEY_ID: 'key',
-        SIGNPATH_PE_CACHE_R2_SECRET_ACCESS_KEY: 'secret',
+        SIGNPATH_PE_CACHE_R2_READ_ACCESS_KEY_ID: 'key',
+        SIGNPATH_PE_CACHE_R2_READ_SECRET_ACCESS_KEY: 'secret',
         R2_ENDPOINT: 'http://127.0.0.1:9000'
       })
     ).toMatchObject({ ok: false })
@@ -111,8 +121,8 @@ describe('windows-signed-pe-r2-cache', () => {
 
     expect(
       resolveR2CacheConfig({
-        SIGNPATH_PE_CACHE_R2_ACCESS_KEY_ID: 'key',
-        SIGNPATH_PE_CACHE_R2_SECRET_ACCESS_KEY: 'secret'
+        SIGNPATH_PE_CACHE_R2_READ_ACCESS_KEY_ID: 'key',
+        SIGNPATH_PE_CACHE_R2_READ_SECRET_ACCESS_KEY: 'secret'
       })
     ).toMatchObject({
       ok: true,
@@ -310,8 +320,8 @@ describe('windows-signed-pe-r2-cache', () => {
       arches: ['x64'],
       env: {
         R2_ENDPOINT: 'https://example.r2.cloudflarestorage.com',
-        SIGNPATH_PE_CACHE_R2_ACCESS_KEY_ID: 'k',
-        SIGNPATH_PE_CACHE_R2_SECRET_ACCESS_KEY: 's'
+        SIGNPATH_PE_CACHE_R2_READ_ACCESS_KEY_ID: 'k',
+        SIGNPATH_PE_CACHE_R2_READ_SECRET_ACCESS_KEY: 's'
       },
       logger: { warn: () => {} }
     })
@@ -332,8 +342,8 @@ describe('windows-signed-pe-r2-cache', () => {
       env: {
         R2_ENDPOINT: server.endpoint,
         R2_PE_CACHE_ALLOW_INSECURE_HTTP: '1',
-        SIGNPATH_PE_CACHE_R2_ACCESS_KEY_ID: 'bad',
-        SIGNPATH_PE_CACHE_R2_SECRET_ACCESS_KEY: 'bad'
+        SIGNPATH_PE_CACHE_R2_READ_ACCESS_KEY_ID: 'bad',
+        SIGNPATH_PE_CACHE_R2_READ_SECRET_ACCESS_KEY: 'bad'
       },
       logger: { warn: () => {} }
     })
