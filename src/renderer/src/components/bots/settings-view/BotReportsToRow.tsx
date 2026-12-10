@@ -65,8 +65,12 @@ export function BotReportsToSelect({
         <Select
           value={(picked?.botId === bot.id ? picked.value : null) ?? manager?.id ?? OWNER_VALUE}
           onValueChange={(next) => {
-            setPicked({ botId: bot.id, value: next })
-            void save(next === OWNER_VALUE ? null : next).finally(() => setPicked(null))
+            const pick = { botId: bot.id, value: next }
+            setPicked(pick)
+            // A save that settles after a later pick leaves that pick on the control.
+            void save(next === OWNER_VALUE ? null : next).finally(() =>
+              setPicked((latest) => (latest === pick ? null : latest))
+            )
           }}
         >
           <SelectTrigger size="xs" className="max-w-40" aria-label={title}>
