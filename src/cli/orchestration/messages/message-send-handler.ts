@@ -8,6 +8,7 @@ import { withResolvedNextCommands } from '../recovery/orchestration-mutation-rec
 import {
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentStringFlag,
   getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../../arguments/flags'
@@ -56,7 +57,10 @@ function rejectLifecycleGroupRecipient(type: string | undefined, to: string): vo
 export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
   'orchestration send': async (ctx) => {
     const { flags, client, cwd, json } = ctx
-    const type = getOptionalStringFlag(flags, 'type')
+    // An empty --type/--to/--chat must fail, not fall back to the host default: status, the caller's own Run, the Home Chat.
+    const type = getPresentStringFlag(flags, 'type')
+    const toFlag = getPresentStringFlag(flags, 'to')
+    const chat = getPresentStringFlag(flags, 'chat')
     const body = await readTextOrFileFlag(flags, cwd, 'body', false)
     // Older runtimes read '' as no body and complete the Task without its report.
     if (type === 'worker_done' && body?.trim() === '') {
@@ -69,7 +73,6 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     }
     await refuseAgentServerRoute('send', ctx)
     await requirePeerMailCarrier(ctx)
-    const toFlag = getOptionalStringFlag(flags, 'to')
     // With --on the recipient lives on that server, so this Orca's tabs cannot name it.
     const to = toFlag
       ? await resolveRecipientReference(client, toFlag, {
@@ -111,7 +114,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     const sendParams = {
       from,
       to,
-      chat: getOptionalStringFlag(flags, 'chat'),
+      chat,
       item: getOptionalStringFlag(flags, 'item'),
       ...(forQuestion !== undefined ? { forQuestion } : {}),
       ...attachedFiles(flags, cwd),

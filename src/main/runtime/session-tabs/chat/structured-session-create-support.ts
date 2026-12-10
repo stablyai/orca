@@ -33,21 +33,16 @@ import {
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type { StructuredAgentCreateSupportReply } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-create-support-reply'
-import type { AgentCliInstallationProblem } from '../../../../shared/agent-launch/catalog/agent-cli-installation-problem'
 
 type CreateSupportOptions = Pick<
   Parameters<typeof structuredAgentCreateSupportAt>[0],
-  'requireInstalledChatProgram' | 'operation'
+  'requireInstalledChatProgram' | 'requireChatToolIdentity' | 'operation'
 >
-type CreateSupport = StructuredAgentCreateSupportReply & {
-  installation?: AgentCliInstallationProblem
-}
+type CreateSupport = Awaited<ReturnType<typeof structuredAgentCreateSupportAt>>
 type ResolveAccountHome = (
   context: { launchEnv: NodeJS.ProcessEnv; location: AgentSessionExecutionLocation },
   permissionMode?: string
 ) => AgentSessionAccountHome | Promise<AgentSessionAccountHome>
-
 type RestoreTabsOnce =
   RestoreStructuredAgentSessionTabsOnceMethods['restoreStructuredAgentSessionTabsOnce']
 
@@ -56,14 +51,14 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
     ...args: Parameters<RestoreTabsOnce>
   ): ReturnType<RestoreTabsOnce>
 
-  /** A workspace, or a repo a workspace is about to be created in, which runs where the repo does.
-   *  `requireInstalledChatProgram` is for launches with no chat tab to offer Orca's install. */
+  /** A workspace, or a repo a workspace is about to be created in, which runs where the repo does. */
   async getStructuredAgentSessionCreateSupport(
     place: string | { repo: string },
     agent: StructuredAgentId,
     options?: CreateSupportOptions
-  ): Promise<CreateSupport> {
-    const at = { ...options, agent, runtime: this }
+  ): ReturnType<typeof structuredAgentCreateSupportAt> {
+    const accountHome = () => this.resolveStructuredAgentAccountHome(agent, 'read')
+    const at = { ...options, agent, runtime: this, accountHome }
     if (typeof place === 'string') {
       const target = () => this.resolveRuntimeFileTarget(place)
       const location = await this.resolveStructuredAgentSessionLocation(place)

@@ -2,8 +2,10 @@ import { translate } from '../../i18n/i18n'
 import type { Translate } from '../../i18n/use-translate'
 import {
   OPENCODE_MODEL_CONFIG_REFUSAL,
+  OPENCODE_MODEL_NOT_FOUND_REFUSAL,
   OPENCODE_MODEL_TRANSPORT_REFUSAL,
-  OPENCODE_MODEL_VERSION_REFUSAL
+  OPENCODE_MODEL_VERSION_REFUSAL,
+  OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL
 } from '../../../../shared/agent-launch/choices/agent-launch-model-preferences'
 
 // Unanchored so caller-owned context around an Electron wrapper survives.
@@ -29,6 +31,10 @@ export function unwrapIpcErrorMessage(
   switch (unwrapped) {
     case OPENCODE_MODEL_VERSION_REFUSAL:
       return t('agentLaunch.opencode.updateRequired', OPENCODE_MODEL_VERSION_REFUSAL)
+    case OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL:
+      return t('agentLaunch.opencode.versionUnreadable', OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL)
+    case OPENCODE_MODEL_NOT_FOUND_REFUSAL:
+      return t('agentLaunch.opencode.notFound', OPENCODE_MODEL_NOT_FOUND_REFUSAL)
     case OPENCODE_MODEL_CONFIG_REFUSAL:
       return t('agentLaunch.opencode.invalidConfig', OPENCODE_MODEL_CONFIG_REFUSAL)
     case OPENCODE_MODEL_TRANSPORT_REFUSAL:
