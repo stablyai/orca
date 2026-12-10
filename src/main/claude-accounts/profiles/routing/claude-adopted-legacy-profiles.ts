@@ -1,4 +1,5 @@
-import type { ClaudeProfileDescriptor } from '../claude-profile-paths'
+import { lstatIfPresent } from '../../../filesystem/merged-directory-link'
+import { claudeProfileMarkerPath, type ClaudeProfileDescriptor } from '../claude-profile-paths'
 import { adoptLegacyClaudeProfiles } from '../setup/claude-profile-legacy-adoption'
 
 type AdoptionInput = Omit<Parameters<typeof adoptLegacyClaudeProfiles>[0], 'prepare'>
@@ -13,9 +14,10 @@ export class AdoptedLegacyClaudeProfiles {
   adoptOnce(
     ready: Promise<unknown>,
     read: () => AdoptionInput,
-    prepare: (profile: ClaudeProfileDescriptor) => Promise<unknown>
+    prepare: (profile: ClaudeProfileDescriptor) => Promise<unknown>,
+    publish: () => void
   ): Promise<void> {
-    return (this.adoption ??= this.adopt(ready, read, prepare))
+    return (this.adoption ??= this.adopt(ready, read, prepare, publish))
   }
 
   get(accountId: string): ClaudeProfileDescriptor | undefined {
@@ -33,20 +35,27 @@ export class AdoptedLegacyClaudeProfiles {
   private async adopt(
     ready: Promise<unknown>,
     read: () => AdoptionInput,
-    prepare: (profile: ClaudeProfileDescriptor) => Promise<unknown>
+    prepare: (profile: ClaudeProfileDescriptor) => Promise<unknown>,
+    publish: () => void
   ): Promise<void> {
     this.running = true
     try {
+      publish()
       await ready
       await adoptLegacyClaudeProfiles({
         ...read(),
-        prepare: (profile) => {
+        prepare: async (profile) => {
+          const marker = await lstatIfPresent(claudeProfileMarkerPath(profile)).catch(() => null)
           this.profiles.set(profile.accountId, profile)
-          return prepare(profile)
+          const refresh = prepare(profile)
+          if (!marker?.isFile()) {
+            await refresh
+          }
         }
       })
     } finally {
       this.running = false
     }
+    publish()
   }
 }

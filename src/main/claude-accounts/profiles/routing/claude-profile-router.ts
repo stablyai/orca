@@ -153,11 +153,8 @@ export class ClaudeProfileRouter {
   /** Publish the pointer before starting background setup for the selected profile. */
   async publish(): Promise<void> {
     await this.prepareLegacyProfiles()
-    if (!this.writePointer()) {
-      return
-    }
     // Create missing or covered folders without a login so they can sign in separately.
-    const profile = this.selectedProfile()
+    const profile = this.writePointer() && this.selectedProfile()
     if (profile) {
       void launchPreparation.startClaudeProfileRefresh(this.setUp(profile))
     }
@@ -173,7 +170,8 @@ export class ClaudeProfileRouter {
         userHome: this.userHome,
         userConfigDir: this.userConfigDir()
       }),
-      (profile) => launchPreparation.startClaudeProfileRefresh(this.setUp(profile))
+      (profile) => launchPreparation.startClaudeProfileRefresh(this.setUp(profile)),
+      () => this.writePointer()
     )
   }
 
@@ -182,7 +180,8 @@ export class ClaudeProfileRouter {
       rmSync(this.pointerPath, { force: true })
       return false
     }
-    const home = this.routedProfile()?.home ?? ''
+    // Shell wrappers reject nonabsolute pointers, rather than recreating a home being archived.
+    const home = this.legacy.running ? 'pending' : (this.routedProfile()?.home ?? '')
     // Avoid rewriting the pointer on every launch.
     if (!existsSync(this.pointerPath) || readFileSync(this.pointerPath, 'utf8') !== home) {
       mkdirSync(dirname(this.pointerPath), { recursive: true, mode: 0o700 })

@@ -197,7 +197,18 @@ describe('adopting a saved legacy Claude profile', () => {
       writeFileSync(join(h.newer, 'fixture-preserved.txt'), 'original bytes')
       const inode = lstatSync(h.newer).ino
       const credentialBefore = sha(join(h.older, '.credentials.json'))
+      h.settings.activeClaudeManagedAccountId = id
+      writeFileSync(h.router.pointerPath, h.newer)
+      let sawArchive = false
+      fixtureWrites.afterRename = async (source) => {
+        if (source === join(h.dataRoot, 'claude-profiles', id)) {
+          expect(readFileSync(h.router.pointerPath, 'utf8')).toBe('pending')
+          sawArchive = true
+        }
+      }
       await h.router.publish()
+      expect(sawArchive).toBe(true)
+      expect(readFileSync(h.router.pointerPath, 'utf8')).toBe(h.older)
       await expect(h.router.prepareAccount(id)).resolves.toBe(h.older)
       expect(h.router.accountHome(id)).toBe(h.older)
       expect(sha(join(h.older, '.credentials.json'))).toBe(credentialBefore)
@@ -215,6 +226,8 @@ describe('adopting a saved legacy Claude profile', () => {
         'original bytes'
       )
       expect(await h.router.accountHomesAsync()).not.toContain(archivedHome)
+      h.settings.activeClaudeManagedAccountId = 'own'
+      await h.router.prepareAccount('own')
       await expect(nextAccount(h, 'own', h.own)).resolves.toMatchObject({ id })
       await h.router.publish()
       expect(readdirSync(root).filter((name) => name.startsWith(`.${id}.unsigned-`))).toEqual(
@@ -222,6 +235,38 @@ describe('adopting a saved legacy Claude profile', () => {
       )
     }
   )
+
+  it('does not make launch wait for an unrelated prepared legacy profile refresh', async () => {
+    const h = host()
+    const report = await provisionClaudeAccountProfile({
+      dataRoot: h.dataRoot,
+      profile: describeClaudeProfile(
+        h.dataRoot,
+        'old',
+        { executionHostId: 'local', runtime: 'host' },
+        'legacy'
+      ),
+      userHome: h.userHome,
+      installHooks: null
+    })
+    expect(report.outcome).toBe('prepared')
+    const refresh = Promise.withResolvers<typeof report>()
+    const router = new ClaudeProfileRouter({
+      getSettings: () => h.settings,
+      dataRoot: h.dataRoot,
+      userHome: h.userHome,
+      env: {},
+      runSetup: (job) =>
+        job.profile.accountId === 'old'
+          ? refresh.promise
+          : provisionClaudeAccountProfile({ ...job, installHooks: null })
+    })
+    try {
+      expect((await router.prepareLaunch()).configDir).toBe(h.own)
+    } finally {
+      refresh.resolve(report)
+    }
+  })
 
   it.each([
     ['.claude.json', state('old@example.test', ORG_OLD)],
