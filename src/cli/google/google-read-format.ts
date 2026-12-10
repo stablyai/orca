@@ -257,20 +257,20 @@ export function formatContacts(view: ContactsFindView): string {
       'names and titles as the people or their senders wrote them',
       view.people
         .map((person) => {
-          const valid = person.emails.every(isCalendarMailbox)
+          const addresses =
+            person.emails.length > 0 && person.emails.every(isCalendarMailbox)
+              ? person.emails.map((email) => `<${email}>`).join(', ')
+              : 'invalid email address'
           const label = [
             inlineUntrusted(person.name, 80),
             inlineUntrusted(person.title ?? '', 80),
-            SOURCE_NAMES[person.source],
-            valid ? '' : 'invalid email address'
+            SOURCE_NAMES[person.source]
           ]
             .filter(Boolean)
             .join(' · ')
             .replace(/[()\\]/g, '\\$&')
           // An RFC address comment keeps pasted names and titles out of the recipient list.
-          return valid
-            ? `${person.emails.map((email) => `<${email}>`).join(', ')} (${label})`
-            : `(${label})`
+          return `${addresses} (${label})`
         })
         .join('\n'),
       'Search a fuller name.'
