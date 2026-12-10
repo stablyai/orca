@@ -339,6 +339,14 @@ Confirm the server computer is awake, Orca is still running, and Tailscale shows
 
 Update Orca on both computers if the server row reports an incompatible protocol version.
 
+### Typing is slow during heavy terminal output
+
+On a measured slow link, Orca limits how much terminal output all panes can send ahead of your input's echo. This applies to regular shell output and full-screen terminal apps. Unmeasured links and fast or low-latency connections retain their existing output windows.
+
+Output remains ordered. A sustained flood can still exceed the existing output queue budgets; the client then recovers from the server's terminal snapshot, which can shorten older scrollback.
+
+To restore the previous output windows for troubleshooting, set `ORCA_TERMINAL_ADAPTIVE_ACK_WINDOW=0` in the server's environment and restart it. Remove the variable and restart to restore automatic pacing.
+
 ### A Windows server is not reachable
 
 If the client times out and the server is a Windows PC, Windows Defender Firewall may be blocking incoming connections to Orca. On the server, open **Windows Security → Firewall & network protection → Allow an app through firewall** and check that Orca is allowed for the network type the client connects through.

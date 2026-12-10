@@ -10,19 +10,8 @@ import { PACED_WINDOW_MIN_BYTES } from './terminal-multiplex-link-estimate'
 
 type AckWindowConnection = Pick<
   TerminalMultiplexConnectionBase,
-  | 'ackTotalInFlightBytes'
-  | 'ackTotalWindowBytes'
-  | 'ackTotalHoldbackBytes'
-  | 'runtime'
-  | 'linkEstimate'
+  'ackTotalInFlightBytes' | 'ackTotalWindowBytes' | 'ackTotalHoldbackBytes' | 'linkEstimate'
 >
-
-// Only alternate-screen output is paced: its frames supersede each other, while normal-screen output stays byte-exact.
-function isPacedStream(connection: AckWindowConnection, stream: TerminalMultiplexStream): boolean {
-  return (
-    connection.linkEstimate.enabled && connection.runtime.isTerminalAlternateScreen(stream.ptyId)
-  )
-}
 
 export function ackWindowAdmits(
   connection: AckWindowConnection,
@@ -39,12 +28,14 @@ export function ackWindowAdmits(
     return true
   }
   // Decided once here and reused by the send, so a probe starting in between cannot mislabel the sample.
-  stream.ackAdmittedPacedWindowBytes = isPacedStream(connection, stream)
-    ? connection.linkEstimate.pacedWindowBytes()
-    : null
+  stream.ackAdmittedPacedWindowBytes = connection.linkEstimate.pacedWindowBytes()
   const paced = stream.ackAdmittedPacedWindowBytes
-  // An idle stream may always send one chunk, so a paced window under a chunk's size cannot stall.
-  return paced === null || stream.ackInFlightBytes === 0 || stream.ackInFlightBytes + bytes <= paced
+  // One chunk on a drained connection also lets a zero-window RTT probe progress.
+  return (
+    paced === null ||
+    connection.ackTotalInFlightBytes === 0 ||
+    connection.ackTotalInFlightBytes + bytes <= paced
+  )
 }
 
 /** Records the send for the link estimate; a paced sample is one whose queue our own window bounded. */
@@ -72,9 +63,7 @@ export function ackPendingOutputBudgetBytes(
     return TERMINAL_MULTIPLEX_PENDING_MAX_BYTES
   }
   // The steady window, not a probe's zero, sizes the grant.
-  const steady = isPacedStream(connection, stream)
-    ? connection.linkEstimate.steadyWindowBytes()
-    : null
+  const steady = connection.linkEstimate.steadyWindowBytes()
   if (steady !== null) {
     // Legacy would have put these bytes on the wire, which the connection window also caps.
     const othersHeld = connection.ackTotalHoldbackBytes - stream.ackPendingHoldbackBytes
@@ -166,9 +155,9 @@ export function ackLinkHasRoomForHistory(
   return (
     stream.ackInFlightBytes <= TERMINAL_MULTIPLEX_ACK_BATCH_BYTES &&
     connection.ackTotalInFlightBytes <= TERMINAL_MULTIPLEX_ACK_BATCH_BYTES &&
-    // Paced in-flight is small by design, so only a fully drained paced stream proves the link has room.
-    (stream.ackInFlightBytes === 0 ||
-      !isPacedStream(connection, stream) ||
+    // A sibling pane's paced output still occupies the shared link.
+    (connection.ackTotalInFlightBytes === 0 ||
+      !connection.linkEstimate.enabled ||
       connection.linkEstimate.steadyWindowBytes() === null)
   )
 }
