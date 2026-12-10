@@ -2,6 +2,7 @@
 // rows across the link, exact and coarse rows never mix, one fetch per notice serves plain and snapshot phones,
 // and a delta that does not rebuild or parse costs one full read.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { PLAIN_POLL_WINDOW_MS } from './mobile-relay-host-rows-announcer'
 import { relayedServer } from './relayed-row-delta-server.test-fixture'
 
 describe('relayed server row deltas', () => {
@@ -72,8 +73,9 @@ describe('relayed server row deltas', () => {
     }
     expect(server.sent.length - before).toBe(10)
 
-    // Once the plain phone leaves, the snapshot phone reads row deltas again.
+    // Once the plain phone leaves and its poll window passes, the snapshot phone reads row deltas again.
     server.catalog.releaseRowHolds('old-phone')
+    vi.advanceTimersByTime(PLAIN_POLL_WINDOW_MS)
     for (const index of [12, 13]) {
       server.setState(index, 'working')
       server.watch().onRowsChanged?.()
@@ -84,6 +86,69 @@ describe('relayed server row deltas', () => {
       params: expect.objectContaining({ acceptRowDelta: true }),
       literalRows: 1
     })
+  })
+
+  it.each([
+    ['the polling plain phone', false],
+    ['the snapshot phone', true]
+  ])(
+    'fetches once per notice beside a plain phone without row notices when %s reads first',
+    async (_first, poll) => {
+      const server = relayedServer({ rowChanges: true, watched: true })
+      await server.read(true, 'new-phone')
+      await server.read(false, null)
+      server.watch().onChange({ catalog: false })
+      vi.advanceTimersByTime(1)
+      const before = server.sent.length
+      for (let notice = 0; notice < 10; notice += 1) {
+        server.setState(notice, 'working')
+        server.watch().onRowsChanged?.()
+        vi.advanceTimersByTime(1)
+        const first = await server.read(poll, poll ? 'new-phone' : null)
+        const second = await server.read(!poll, poll ? null : 'new-phone')
+        const [coarse, exact] = poll ? [first, second] : [second, first]
+        expect(coarse[notice]).toMatchObject({ preview: '', agents: [{ state: 'working' }] })
+        expect(exact[notice]).toMatchObject({ preview: 'live tail' })
+      }
+      expect(server.sent.length - before).toBe(10)
+    }
+  )
+
+  it('keeps a polling plain phone counted after the last watch closes', async () => {
+    const server = relayedServer({ rowChanges: true, watched: true })
+    await server.read(true, 'new-phone')
+    await server.read(false, null)
+    server.catalog.releaseRowHolds('new-phone')
+    // Back before the plain phone's next poll: one exact read still serves both.
+    await server.read(true, 'new-phone')
+    expect(server.sent.at(-1)?.params).not.toHaveProperty('acceptRowDelta')
+  })
+
+  it('costs one extra fetch when a plain phone arrives during a snapshot fetch', async () => {
+    const server = relayedServer({ rowChanges: true, watched: true })
+    await server.read(true, 'new-phone')
+    server.watch().onChange({ catalog: false })
+    vi.advanceTimersByTime(1)
+    server.setState(1, 'working')
+    server.watch().onRowsChanged?.()
+    vi.advanceTimersByTime(1)
+    const before = server.sent.length
+    server.hold()
+    const coarse = server.read(true, 'new-phone')
+    await vi.advanceTimersByTimeAsync(0)
+    // Coarse rows can't answer an exact read, so the arriving plain phone fetches once more.
+    const exact = server.read(false, 'old-phone')
+    await vi.advanceTimersByTimeAsync(0)
+    server.release()
+    await Promise.all([coarse, exact])
+    expect(server.sent.length - before).toBe(2)
+
+    server.setState(2, 'working')
+    server.watch().onRowsChanged?.()
+    vi.advanceTimersByTime(1)
+    await server.read(true, 'new-phone')
+    await server.read(false, 'old-phone')
+    expect(server.sent.length - before).toBe(3)
   })
 
   it('never steps a snapshot phone back to older coarse rows when a read fails', async () => {

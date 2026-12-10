@@ -18,6 +18,8 @@ const ROWS_FLUSH_MS = 500
 const ROWS_MAX_WAIT_MS = 2000
 // An active Home observer re-reads within its 3 s floor; no follow-up read means no phone is watching.
 export const UNACKNOWLEDGED_NOTICE_RELEASE_MS = 15_000
+// A phone without row notices polls a server's rows every 3 s; this spans one missed poll.
+export const PLAIN_POLL_WINDOW_MS = 10_000
 
 /** The phone connection reading a server's rows, and where its release runs when it closes. */
 export type RelayPhoneReader = {
@@ -70,6 +72,8 @@ type WatchedServer = {
  */
 export class RelayHostRowsAnnouncer {
   private readonly servers = new Map<string, WatchedServer>()
+  // Last plain read per server, by any phone: one without row notices holds no watch but still polls.
+  private readonly plainReadAt = new Map<string, number>()
   private readonly coalescer: KeyedTrailingEdgeCoalescer
   private stopStatusWatch: (() => void) | null = null
   private disposed = false
@@ -93,6 +97,9 @@ export class RelayHostRowsAnnouncer {
 
   /** A phone connection read this server's rows: watch the server until the last such connection closes. */
   hold(host: DescribedRelayHost, reader: RelayPhoneReader | undefined, plain = false): void {
+    if (plain && host.rowChanges === true && !this.disposed) {
+      this.plainReadAt.set(host.environmentId, performance.now())
+    }
     // A server that publishes no row notices gives the watch nothing to hear; phones back it up themselves.
     if (!reader || this.disposed || host.rowChanges !== true) {
       return
@@ -155,9 +162,16 @@ export class RelayHostRowsAnnouncer {
     }
   }
 
-  /** Whether a phone that reads this server's rows exact holds its watch. */
+  /** Whether a phone that reads this server's rows exact holds its watch or polled them lately. */
   heldByPlainReader(host: DescribedRelayHost): boolean {
-    return (this.servers.get(host.environmentId)?.plainReaders.size ?? 0) > 0
+    const at = this.plainReadAt.get(host.environmentId)
+    if (at !== undefined && performance.now() - at >= PLAIN_POLL_WINDOW_MS) {
+      this.plainReadAt.delete(host.environmentId)
+    }
+    return (
+      this.plainReadAt.has(host.environmentId) ||
+      (this.servers.get(host.environmentId)?.plainReaders.size ?? 0) > 0
+    )
   }
 
   /** Since when this server's ready watch has heard no change; null when no watch vouches for its rows. */
@@ -178,6 +192,8 @@ export class RelayHostRowsAnnouncer {
     for (const [key, server] of this.servers) {
       this.stop(key, server)
     }
+    // A polling phone's mark outlives a watch closing; it ends at its window or here.
+    this.plainReadAt.clear()
     this.coalescer.dispose()
   }
 

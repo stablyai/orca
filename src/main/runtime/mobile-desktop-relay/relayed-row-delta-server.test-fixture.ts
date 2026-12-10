@@ -133,8 +133,9 @@ export function relayedServer(options: {
     catalog.publishRowChanges(() => {})
   }
   // Unless watched, no row watch vouches for cached rows, so every read fetches, as after a notice.
-  const read = async (snapshotPoll: boolean, connectionId = 'phone-1') => {
-    const phone = { connectionId, onClose: () => {} }
+  // A null connection is a phone without row notices: it holds no watch.
+  const read = async (snapshotPoll: boolean, connectionId: string | null = 'phone-1') => {
+    const phone = connectionId === null ? undefined : { connectionId, onClose: () => {} }
     const reply = await (snapshotPoll
       ? catalog.worktrees('runtime:env-1', phone, { coarseActivity: true })
       : catalog.worktrees('runtime:env-1', phone))
