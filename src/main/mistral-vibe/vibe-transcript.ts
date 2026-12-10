@@ -1,6 +1,6 @@
 import { dirname, join, basename } from 'node:path'
 import { homedir } from 'node:os'
-import { readVibePointer } from './vibe-stored-projection'
+import { readVibePointer } from './vibe-store-json'
 import { vibeSessionRoot } from './vibe-session-paths'
 import { getManagedDataAccountService } from '../managed-data-accounts/service'
 import { directoryTranscriptImport } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
@@ -71,5 +71,3 @@ export const VIBE_TRANSCRIPT_IMPORT = {
     )
   }
 }
-
-export { readVibeTranscript } from './vibe-transcript-reader'

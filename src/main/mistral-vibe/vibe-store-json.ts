@@ -1,0 +1,34 @@
+import { join } from 'node:path'
+import { openTranscriptReadStream } from '../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import { vibeObject } from './vibe-wire-values'
+import { isVibeSourceFileError } from './vibe-stored-session-error'
+
+export async function readVibeStoreJson(
+  path: string,
+  limit: number,
+  signal?: AbortSignal
+): Promise<unknown> {
+  const chunks: Buffer[] = []
+  let bytes = 0
+  try {
+    for await (const chunk of openTranscriptReadStream(path, {}, 'scan', signal)) {
+      const data = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk))
+      bytes += data.length
+      if (bytes > limit) {
+        throw new SyntaxError('Vibe session metadata exceeds the read limit')
+      }
+      chunks.push(data)
+    }
+  } catch (error) {
+    if (isVibeSourceFileError(error)) {
+      // A stream read can omit the path after a successful open.
+      error.path ??= path
+    }
+    throw error
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+}
+
+export async function readVibePointer(directory: string, signal?: AbortSignal) {
+  return vibeObject(await readVibeStoreJson(join(directory, 'CURRENT'), 64 * 1024, signal))
+}

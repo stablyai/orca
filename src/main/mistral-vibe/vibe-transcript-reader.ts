@@ -1,6 +1,6 @@
 import { basename, dirname, join } from 'node:path'
 import type { NativeChatMessage } from '../../shared/native-chat/native-chat-types'
-import { readVibePointer } from './vibe-stored-projection'
+import { readVibePointer } from './vibe-store-json'
 import { readVibeStoredHistory } from './vibe-stored-history'
 import { vibeHistoryMessages } from './vibe-history-messages'
 

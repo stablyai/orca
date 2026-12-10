@@ -1,5 +1,5 @@
 import { readOpenCodeNativeChatTranscriptFull } from './transcript-history/opencode/transcript-opencode'
-import { readVibeTranscript } from '../mistral-vibe/vibe-transcript'
+import { readVibeTranscript } from '../mistral-vibe/vibe-transcript-reader'
 import { isENOENT } from '../filesystem/local-file-io/filesystem-path-containment'
 import type { AgentType } from '../../shared/agent-status/contracts/agent-status-types'
 import type {

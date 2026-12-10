@@ -1,34 +1,7 @@
 import { readVibeStoredHistory } from './vibe-stored-history'
 import { basename, dirname, join } from 'node:path'
-import { openTranscriptReadStream } from '../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { vibeObject, vibeString } from './vibe-wire-values'
-import { isVibeSourceFileError } from './vibe-stored-session-error'
-
-async function readStoreJson(path: string, limit: number, signal?: AbortSignal): Promise<unknown> {
-  const chunks: Buffer[] = []
-  let bytes = 0
-  try {
-    for await (const chunk of openTranscriptReadStream(path, {}, 'scan', signal)) {
-      const data = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk))
-      bytes += data.length
-      if (bytes > limit) {
-        throw new SyntaxError('Vibe session metadata exceeds the read limit')
-      }
-      chunks.push(data)
-    }
-  } catch (error) {
-    if (isVibeSourceFileError(error)) {
-      // A stream read can omit the path after a successful open.
-      error.path ??= path
-    }
-    throw error
-  }
-  return JSON.parse(Buffer.concat(chunks).toString('utf8'))
-}
-
-export async function readVibePointer(directory: string, signal?: AbortSignal) {
-  return vibeObject(await readStoreJson(join(directory, 'CURRENT'), 64 * 1024, signal))
-}
+import { readVibePointer, readVibeStoreJson } from './vibe-store-json'
 
 export async function readVibeProjection(
   directory: string,
@@ -65,7 +38,7 @@ export async function readVibeProjection(
   if (!/^\d{16}$/.test(generation)) {
     throw new SyntaxError('Invalid Vibe session generation')
   }
-  const projection = await readStoreJson(
+  const projection = await readVibeStoreJson(
     join(directory, 'generations', generation, 'projection-state.json'),
     64 * 1024 * 1024,
     signal
