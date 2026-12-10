@@ -8651,6 +8651,7 @@
       "keepEditing": "Keep editing",
       "on": "On",
       "repeats": "Repeats",
+      "once": "Once",
       "moreActions": "More actions",
       "noRunsYet": "No runs yet",
       "nextRunToday": "Next run today at {{time}}",
@@ -8793,7 +8794,8 @@
       "label": "Events",
       "editInChat": "Edit in chat",
       "editDraft": "Change the automation “{{name}}”: ",
-      "addDraft": "Change the automation “{{name}}” so it also runs when "
+      "addDraft": "Change the automation “{{name}}” so it also runs when ",
+      "nextRun": "Runs on events"
     },
     "eventsWontFire": "Runs on its schedule only: needs the {{connectors}} connector",
     "wontFire": "Won’t run: needs the {{connectors}} connector"
