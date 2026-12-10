@@ -1,5 +1,8 @@
 import { wslMappedDriveLetterForCheck } from '../../../wsl/filesystem/wsl-mapped-drive-last-known-read'
-import { classifyDriveLetters } from '../../../wsl/filesystem/drive-letter-kinds'
+import {
+  classifyDriveLetters,
+  driveLetterClassifiedAt
+} from '../../../wsl/filesystem/drive-letter-kinds'
 
 // isSafeCleanupPath trusts a mapped-drive answer for 5 minutes; refresh anything older than 1.
 const FRESH_MS = 60_000
@@ -7,15 +10,16 @@ const DEADLINE_MS = 5_000
 
 /**
  * Re-reads where the paths' non-system drive letters map, in one classifier run under one deadline,
- * so the safe-path check sees fresh answers. A drive that doesn't answer in time keeps its chats.
+ * and returns the letters it couldn't confirm: their chats are kept even if an older answer stands.
  */
 export async function refreshCleanupMappedDrives(
   paths: readonly (string | null | undefined)[],
   classify: (letters: string[]) => Promise<unknown> = (letters) =>
-    classifyDriveLetters(letters, undefined, FRESH_MS)
-): Promise<void> {
-  if (process.platform !== 'win32') {
-    return
+    classifyDriveLetters(letters, undefined, FRESH_MS),
+  platform: NodeJS.Platform = process.platform
+): Promise<Set<string>> {
+  if (platform !== 'win32') {
+    return new Set()
   }
   const letters = new Set<string>()
   for (const path of paths) {
@@ -25,8 +29,9 @@ export async function refreshCleanupMappedDrives(
     }
   }
   if (letters.size === 0) {
-    return
+    return letters
   }
+  const freshSince = Date.now() - FRESH_MS
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     await Promise.race([
@@ -39,4 +44,7 @@ export async function refreshCleanupMappedDrives(
   } finally {
     clearTimeout(timer)
   }
+  return new Set(
+    [...letters].filter((letter) => !((driveLetterClassifiedAt(letter) ?? -1) >= freshSince))
+  )
 }

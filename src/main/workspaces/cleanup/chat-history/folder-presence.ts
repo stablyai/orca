@@ -14,7 +14,7 @@ export function isSafeCleanupPath(
   if (isWslBackedPath(path) || /^[\\/]{2}[?.][\\/]/.test(path)) {
     return false
   }
-  if (/^[A-Za-z]:(?![\\/]|$)/.test(path)) {
+  if (/^[A-Za-z]:(?![\\/])/.test(path)) {
     return false
   }
   const letter = wslMappedDriveLetterForCheck(path)

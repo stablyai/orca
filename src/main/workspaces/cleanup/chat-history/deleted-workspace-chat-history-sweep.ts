@@ -83,7 +83,6 @@ async function listInScope(
       sessions.set(filePath, { agent, filePath, cwd, modifiedAt, executionHostId })
     }
   }
-  await refreshCleanupMappedDrives([...sessions.values()].flatMap((s) => [s.cwd, s.filePath]))
   return [...sessions.values()]
 }
 
@@ -145,7 +144,10 @@ export async function sweepDeletedWorkspaceChatHistory(
   const sessions = deps.isEnabled() ? await listInScope(deps, parents.scopePaths) : []
   const listMs = Math.round(foldersMs + (performance.now() - listStarted))
   const transcriptsStarted = performance.now()
-  const partitioned = partitionSessionsForSweep(sessions, deps.now, agents)
+  const unverifiedDrives = await refreshCleanupMappedDrives(
+    sessions.flatMap((session) => [session.cwd, session.filePath])
+  )
+  const partitioned = partitionSessionsForSweep(sessions, deps.now, agents, unverifiedDrives)
   kept.idleGrace += partitioned.idleGrace
   outOfScope += partitioned.outOfScope
   const transcripts = await sweepGoneWorkspaceFolderGroups(

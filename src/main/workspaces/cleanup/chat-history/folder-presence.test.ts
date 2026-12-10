@@ -3,6 +3,11 @@ import { expect, it, vi } from 'vitest'
 import type { WslMappedDriveAnswer } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { areSafeCleanupPaths, isSafeCleanupPath } from './folder-presence'
 import { checkStillIdleInGoneFolder, isChatStillIdleInGoneFolder } from './transcript-last-cwd'
+import { refreshCleanupMappedDrives } from './cleanup-mapped-drive-refresh'
+import {
+  classifyDriveLetters,
+  clearDriveLetterKindsForTest
+} from '../../../wsl/filesystem/drive-letter-kinds'
 
 const touched: string[] = []
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -40,6 +45,8 @@ it('lets cleanup touch only paths whose drive is proven outside WSL', () => {
     ['H:\\work\\wt', false],
     ['K:\\work\\wt', false],
     ['D:work\\wt', false],
+    ['D:', false],
+    ['C:', false],
     ['\\\\?\\C:\\work\\wt', false],
     ['\\\\.\\D:\\work\\wt', false],
     [`${WSL_SHARE}\\wt`, false],
@@ -66,4 +73,22 @@ it('keeps a transcript on an unverified drive without touching it at deletion ti
   }
   expect(readLastCwd).not.toHaveBeenCalled()
   expect(touched).toEqual([])
+})
+
+it('reports a drive its refresh could not confirm in time, even with an older local answer', async () => {
+  vi.useFakeTimers({ now: NOW })
+  clearDriveLetterKindsForTest()
+  const answer = async (): Promise<string> => 'D|Fixed|\r\n'
+  const hang = (): Promise<string> => new Promise(() => {})
+  const classifyWith = (run: () => Promise<string>) => (letters: string[]) =>
+    classifyDriveLetters(letters, { run, now: Date.now }, 60_000)
+  const paths = ['D:\\claude\\a.jsonl', 'C:\\work\\gone']
+  expect(await refreshCleanupMappedDrives(paths, classifyWith(answer), 'win32')).toEqual(new Set())
+  vi.setSystemTime(NOW + 2 * 60_000)
+  const timedOut = refreshCleanupMappedDrives(paths, classifyWith(hang), 'win32')
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(await timedOut).toEqual(new Set(['D']))
+  expect(await refreshCleanupMappedDrives(paths, classifyWith(answer), 'linux')).toEqual(new Set())
+  clearDriveLetterKindsForTest()
+  vi.useRealTimers()
 })
