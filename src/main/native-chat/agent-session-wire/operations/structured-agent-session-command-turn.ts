@@ -181,6 +181,7 @@ export async function handOverStructuredAgentSessionCommand(
     admission = await ctx.adapter.compact!({
       sessionId: ctx.sessionId,
       fence: ctx.fence,
+      executionOptions: submission.options,
       command: {
         clientMessageId,
         ...turn,
