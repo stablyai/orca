@@ -102,6 +102,9 @@ export default function PdfFind({
       e.stopPropagation()
       if (e.key === 'Escape') {
         onClose()
+      } else if (e.key === 'Enter' && !(e.target instanceof HTMLInputElement)) {
+        // A focused button already activates itself on Enter; stepping here too would double-step.
+        return
       } else if (e.key === 'Enter' && e.shiftKey) {
         findPrevious()
       } else if (e.key === 'Enter') {
