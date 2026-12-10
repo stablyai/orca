@@ -47,4 +47,6 @@ export type PrimaryStateWriteOperationsContext = {
     }
   }
   queuedMutationBatch?: QueuedDurableMutationBatch
+  /** FIFO memory-admission tail serializing save-first and write-behind mutations without blocking on background snapshot flushes. */
+  admissionTail?: Promise<void>
 }

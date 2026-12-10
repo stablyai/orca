@@ -50,7 +50,10 @@ import type {
   LayoutRefusalCode
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import { bumpPtyBindingGeneration } from './pty-binding-generations'
-import { isSessionDomainDurable } from '../profile-writing/primary-state-write-runtime'
+import {
+  areSessionBindingsDurable,
+  isSessionDomainDurable
+} from '../profile-writing/primary-state-write-runtime'
 import { WORKSPACE_SESSION_DOMAINS } from '../../workspace-session-domains'
 
 const [LOCAL_SESSION_DOMAIN, HOST_SESSION_DOMAIN] = WORKSPACE_SESSION_DOMAINS
@@ -59,6 +62,7 @@ type PtyBindingPersistenceOperationsRuntime = Pick<
   StoreRuntimeState,
   | 'runDurableMutation'
   | 'lastDurableWriteGeneration'
+  | 'lastNonLayoutSessionWriteGeneration'
   | 'pendingWrite'
   | 'quitFlushStarted'
   | 'dirtyProfileStateDomains'
@@ -200,7 +204,7 @@ export class PtyBindingPersistenceOperations {
             args,
             session,
             bindingWorktreeId,
-            isSessionDomainDurable(runtime, sessionDomain)
+            areSessionBindingsDurable(runtime, sessionDomain)
           )
           span.setEligibility(verdict)
           if (verdict.eligible) {

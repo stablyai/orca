@@ -27,6 +27,7 @@ export function freezeProfileStateWrites(runtime: StoreRuntimeState): void {
     clearTimeout(runtime.writeTimer)
     runtime.writeTimer = null
   }
+  runtime.writeTimerKind = null
   if (runtime.saveBaselineAuditTimer) {
     clearTimeout(runtime.saveBaselineAuditTimer)
     runtime.saveBaselineAuditTimer = null
@@ -41,6 +42,7 @@ export async function freezeProfileStateWritesAsync(runtime: StoreRuntimeState):
     clearTimeout(runtime.writeTimer)
     runtime.writeTimer = null
   }
+  runtime.writeTimerKind = null
   if (runtime.saveBaselineAuditTimer) {
     clearTimeout(runtime.saveBaselineAuditTimer)
     runtime.saveBaselineAuditTimer = null
@@ -72,6 +74,7 @@ export function beginProfileStateMaintenance(
     clearTimeout(runtime.writeTimer)
     runtime.writeTimer = null
   }
+  runtime.writeTimerKind = null
   if (runtime.saveBaselineAuditTimer) {
     clearTimeout(runtime.saveBaselineAuditTimer)
     runtime.saveBaselineAuditTimer = null

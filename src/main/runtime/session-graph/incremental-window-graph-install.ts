@@ -10,12 +10,18 @@ import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord
 } from '../terminal/records/runtime-terminal-state-records'
+import type {
+  CanonicalLeafEntry,
+  WorkspaceLeafOrderScope
+} from '../terminal/identity/leaf-record-patch'
+import type { WorkspaceTabOrderScope } from '../terminal/identity/synced-tab-equality'
 import type { ComposedGraphDelta } from '../terminal/surface/incremental-main-surface-composer'
 import type { LeafRecordReuse } from './unchanged-leaf-record'
 import * as windowGraphLeaves from './window-graph-stale-leaves'
 import {
   buildLeafPtyIndexForKeys,
   collectIncrementalCandidateLeaves,
+  orderUpsertedPtyKeys,
   summarizeTouchedLeafChanges
 } from './incremental-window-graph-leaves'
 
@@ -41,13 +47,15 @@ export type IncrementalWindowGraphHost = {
   patchTabs: (
     upsertTabs: readonly RuntimeSyncedTab[],
     removedTabIds: readonly string[],
-    canonicalTabs?: readonly RuntimeSyncedTab[]
+    canonicalTabs?: readonly RuntimeSyncedTab[] | (() => readonly RuntimeSyncedTab[]),
+    workspaceScope?: WorkspaceTabOrderScope
   ) => boolean
   patchLeaves: (
     upserts: ReadonlyMap<string, RuntimeLeafRecord>,
     removedKeys: readonly string[],
     changedProcesslessLeaves: readonly string[] | null,
-    canonicalLeaves?: readonly { tabId: string; leafId: string }[]
+    canonicalLeaves?: readonly CanonicalLeafEntry[] | (() => readonly CanonicalLeafEntry[]),
+    workspaceScope?: WorkspaceLeafOrderScope
   ) => boolean
   setLeavesByPtyId: (next: Map<string, RuntimeLeafRecord[]>) => void
   syncMobileSessionTabs: (
@@ -140,7 +148,8 @@ export function applyIncrementalWindowGraphInstall(host: IncrementalWindowGraphH
     host.patchTabs(
       graphDelta.upsertTabs,
       graphDelta.removedTabIds,
-      graphDelta.tabsOrderChanged ? graphDelta.canonicalTabs : undefined
+      graphDelta.tabsOrderChanged ? graphDelta.getCanonicalTabs : undefined,
+      graphDelta.singleWorkspaceTabScope
     )
   ) {
     const tabsAfter = host.getTabs()
@@ -262,16 +271,15 @@ export function applyIncrementalWindowGraphInstall(host: IncrementalWindowGraphH
     upsertedRecords,
     actuallyRemovedKeys,
     host.leafRecordReuse.takeProcesslessChanges(),
-    graphDelta.leavesOrderChanged ? graphDelta.canonicalLeaves : undefined
+    graphDelta.leavesOrderChanged ? graphDelta.getCanonicalLeaves : undefined,
+    graphDelta.singleWorkspaceLeafScope
   )
   const leavesAfter = host.getLeaves()
   host.leafRecordReuse.settle(upsertedRecords, leavesAfter)
   host.pruneSleptLeafHandles()
   if (leavesChanged) {
     const ptyKeys = graphDelta.leavesOrderChanged
-      ? graphDelta.canonicalLeaves
-          .map((entry) => host.getLeafKey(entry.tabId, entry.leafId))
-          .filter((key) => upsertedRecords.has(key))
+      ? orderUpsertedPtyKeys(upsertedRecords, leavesAfter, graphDelta, host.getLeafKey)
       : upsertedRecords.keys()
     host.setLeavesByPtyId(buildLeafPtyIndexForKeys(ptyKeys, leavesAfter))
   }

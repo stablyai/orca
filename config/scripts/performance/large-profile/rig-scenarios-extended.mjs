@@ -77,6 +77,7 @@ export async function runScenarioPaneSplitCloseReorder(app, { layoutOwner = 'mai
       if (!tab || !baseLeafId) return { skipped: true, mode, reason: 'no terminal tab/leaf' };
 
       const timings = { splitMs: [], reorderMs: [], closeMs: [] };
+      const rpcTimings = { splitMs: [], movePaneMs: [], equalizeMs: [], reorderMs: [], closeMs: [] };
       const okCounts = { split: 0, reorder: 0, close: 0 };
 
       if (useMainLayout) {
@@ -92,6 +93,7 @@ export async function runScenarioPaneSplitCloseReorder(app, { layoutOwner = 'mai
 
           let t0 = performance.now();
           const s1 = await applyLayout({ type: 'splitPane', leafId: curLeaf, direction: 'vertical' });
+          rpcTimings.splitMs.push(Math.round((performance.now() - t0) * 10) / 10);
           const leafB = s1?.result?.result?.leafId;
           if (leafB) {
             createdLeaves.push(leafB);
@@ -102,6 +104,7 @@ export async function runScenarioPaneSplitCloseReorder(app, { layoutOwner = 'mai
 
           t0 = performance.now();
           const s2 = await applyLayout({ type: 'splitPane', leafId: leafB ?? curLeaf, direction: 'horizontal' });
+          rpcTimings.splitMs.push(Math.round((performance.now() - t0) * 10) / 10);
           const leafC = s2?.result?.result?.leafId;
           if (leafC) {
             createdLeaves.push(leafC);
@@ -112,6 +115,7 @@ export async function runScenarioPaneSplitCloseReorder(app, { layoutOwner = 'mai
 
           t0 = performance.now();
           const s3 = await applyLayout({ type: 'splitPane', leafId: curLeaf, direction: 'horizontal' });
+          rpcTimings.splitMs.push(Math.round((performance.now() - t0) * 10) / 10);
           const leafD = s3?.result?.result?.leafId;
           if (leafD) {
             createdLeaves.push(leafD);
@@ -123,18 +127,27 @@ export async function runScenarioPaneSplitCloseReorder(app, { layoutOwner = 'mai
           if (leafD && leafC && leafB) {
             t0 = performance.now();
             const m1 = await applyLayout({ type: 'movePane', leafId: leafD, targetLeafId: curLeaf, side: 'left' });
+            const m1Rpc = Math.round((performance.now() - t0) * 10) / 10;
+            rpcTimings.movePaneMs.push(m1Rpc);
+            rpcTimings.reorderMs.push(m1Rpc);
             if (m1?.ok && m1?.result?.ok !== false) okCounts.reorder += 1;
             await waitPaint();
             timings.reorderMs.push(Math.round((performance.now() - t0) * 10) / 10);
 
             t0 = performance.now();
             const m2 = await applyLayout({ type: 'movePane', leafId: leafC, targetLeafId: leafB, side: 'top' });
+            const m2Rpc = Math.round((performance.now() - t0) * 10) / 10;
+            rpcTimings.movePaneMs.push(m2Rpc);
+            rpcTimings.reorderMs.push(m2Rpc);
             if (m2?.ok && m2?.result?.ok !== false) okCounts.reorder += 1;
             await waitPaint();
             timings.reorderMs.push(Math.round((performance.now() - t0) * 10) / 10);
 
             t0 = performance.now();
             const eq = await applyLayout({ type: 'equalizePanes' });
+            const eqRpc = Math.round((performance.now() - t0) * 10) / 10;
+            rpcTimings.equalizeMs.push(eqRpc);
+            rpcTimings.reorderMs.push(eqRpc);
             if (eq?.ok && eq?.result?.ok !== false) okCounts.reorder += 1;
             await waitPaint();
             timings.reorderMs.push(Math.round((performance.now() - t0) * 10) / 10);
@@ -143,6 +156,7 @@ export async function runScenarioPaneSplitCloseReorder(app, { layoutOwner = 'mai
           for (const lid of [...createdLeaves].reverse()) {
             t0 = performance.now();
             const cl = await applyLayout({ type: 'closePane', leafId: lid });
+            rpcTimings.closeMs.push(Math.round((performance.now() - t0) * 10) / 10);
             if (cl?.ok && cl?.result?.ok !== false) okCounts.close += 1;
             await waitPaint();
             timings.closeMs.push(Math.round((performance.now() - t0) * 10) / 10);
@@ -319,7 +333,7 @@ export async function runScenarioPaneSplitCloseReorder(app, { layoutOwner = 'mai
           await waitDebounce();
         }
       }
-      return { mode, worktreeId: wtId, tabId: tab.id, okCounts, timings };
+      return { mode, worktreeId: wtId, tabId: tab.id, okCounts, timings, rpcTimings };
     })()`,
     { timeoutMs: 60_000 }
   )

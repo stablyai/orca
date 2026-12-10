@@ -2,6 +2,16 @@ import type { RuntimeSyncedTab } from '../../../../shared/remote-runtime/session
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { isMainLayoutCacheOracleEnabled } from '../surface/layout-cache-oracle-gate'
 import { verifySyncedTabReuse } from '../surface/graph-sync-cache-oracle'
+import {
+  buildPlainPatchedSyncedTabs,
+  patchPartitionedTabsSingleWorkspace,
+  patchPartitionedTabsUnordered,
+  verifyPatchedTabsOracle,
+  type WorkspaceTabOrderScope
+} from './synced-tab-patch-partitioned'
+import { WorkspacePartitionedMap } from './workspace-partitioned-map'
+
+export type { WorkspaceTabOrderScope }
 
 function sameLayoutNode(a: RuntimeSyncedTab['layout'], b: RuntimeSyncedTab['layout']): boolean {
   if (a === b) {
@@ -72,7 +82,7 @@ export function buildReplacedSyncedTabs(
   current: ReadonlyMap<string, Readonly<RuntimeSyncedTab>>,
   inputs: readonly RuntimeSyncedTab[],
   copiedFrom?: WeakMap<RuntimeSyncedTab, Readonly<RuntimeSyncedTab>>
-): Map<string, Readonly<RuntimeSyncedTab>> | null {
+): ReadonlyMap<string, Readonly<RuntimeSyncedTab>> | null {
   if (inputs.length === current.size) {
     let unchanged = true
     let index = 0
@@ -87,33 +97,46 @@ export function buildReplacedSyncedTabs(
       return null
     }
   }
+  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+    const entries: [string, Readonly<RuntimeSyncedTab>][] = []
+    for (const tab of inputs) {
+      const existing = current.get(tab.tabId)
+      if (existing && matchesTab(existing, tab, copiedFrom)) {
+        entries.push([tab.tabId, existing])
+        if (copiedFrom && immutableSyncedTabs.has(tab)) {
+          copiedFrom.set(tab, existing)
+        }
+      } else {
+        const cloned = structuredClone(tab)
+        entries.push([tab.tabId, cloned])
+        if (copiedFrom && immutableSyncedTabs.has(tab)) {
+          copiedFrom.set(tab, cloned)
+        }
+      }
+    }
+    return WorkspacePartitionedMap.fromEntries(entries, (_id, tab) => tab.worktreeId)
+  }
   const next = new Map<string, Readonly<RuntimeSyncedTab>>()
   for (const tab of inputs) {
     const existing = current.get(tab.tabId)
     if (existing && matchesTab(existing, tab, copiedFrom)) {
       next.set(tab.tabId, existing)
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && copiedFrom && immutableSyncedTabs.has(tab)) {
-        copiedFrom.set(tab, existing)
-      }
     } else {
-      const cloned = structuredClone(tab)
-      next.set(tab.tabId, cloned)
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && copiedFrom && immutableSyncedTabs.has(tab)) {
-        copiedFrom.set(tab, cloned)
-      }
+      next.set(tab.tabId, structuredClone(tab))
     }
   }
   return next
 }
 
-/** Copy-on-write patch of synced tabs, rebuilding in canonical order when tabs were added or reordered. */
+/** Copy-on-write patch of synced tabs; copies only touched workspace buckets under main-owned layout. */
 export function patchSyncedTabs(
   current: ReadonlyMap<string, Readonly<RuntimeSyncedTab>>,
   upsertTabs: readonly RuntimeSyncedTab[],
   removedTabIds: readonly string[],
   copiedFrom?: WeakMap<RuntimeSyncedTab, Readonly<RuntimeSyncedTab>>,
-  canonicalTabs?: readonly RuntimeSyncedTab[]
-): Map<string, Readonly<RuntimeSyncedTab>> | null {
+  canonicalTabs?: readonly RuntimeSyncedTab[] | (() => readonly RuntimeSyncedTab[]),
+  workspaceScope?: WorkspaceTabOrderScope
+): ReadonlyMap<string, Readonly<RuntimeSyncedTab>> | null {
   const resolveTab = (tab: RuntimeSyncedTab): Readonly<RuntimeSyncedTab> => {
     const existing = current.get(tab.tabId)
     if (existing && matchesTab(existing, tab, copiedFrom)) {
@@ -128,50 +151,78 @@ export function patchSyncedTabs(
     }
     return cloned
   }
-  if (canonicalTabs) {
-    const upsertById = new Map<string, RuntimeSyncedTab>()
-    for (const tab of upsertTabs) {
-      upsertById.set(tab.tabId, tab)
+  const resolveCanonical = (): readonly RuntimeSyncedTab[] | undefined =>
+    typeof canonicalTabs === 'function' ? canonicalTabs() : canonicalTabs
+
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return buildPlainPatchedSyncedTabs(
+      current,
+      upsertTabs,
+      removedTabIds,
+      resolveTab,
+      resolveCanonical()
+    )
+  }
+
+  const hasOrderChange = canonicalTabs !== undefined
+  const matches = (existing: Readonly<RuntimeSyncedTab>, incoming: RuntimeSyncedTab) =>
+    matchesTab(existing, incoming, copiedFrom)
+  if (current instanceof WorkspacePartitionedMap) {
+    if (!hasOrderChange) {
+      const next = patchPartitionedTabsUnordered(current, upsertTabs, removedTabIds, resolveTab)
+      if (next === 'unchanged') {
+        return null
+      }
+      if (next !== null) {
+        if (
+          (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+          isMainLayoutCacheOracleEnabled()
+        ) {
+          verifyPatchedTabsOracle(next, current, upsertTabs, removedTabIds, matches, undefined)
+        }
+        return next
+      }
+    } else if (workspaceScope && current.hasSingleBucket(workspaceScope.worktreeId)) {
+      const next = patchPartitionedTabsSingleWorkspace(
+        current,
+        workspaceScope,
+        upsertTabs,
+        removedTabIds,
+        resolveTab
+      )
+      if (next !== null) {
+        if (
+          (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+          isMainLayoutCacheOracleEnabled()
+        ) {
+          verifyPatchedTabsOracle(
+            next,
+            current,
+            upsertTabs,
+            removedTabIds,
+            matches,
+            resolveCanonical()
+          )
+        }
+        return next
+      }
     }
-    const next = new Map<string, Readonly<RuntimeSyncedTab>>()
-    for (const tab of canonicalTabs) {
-      const upsert = upsertById.get(tab.tabId)
-      next.set(tab.tabId, upsert ? resolveTab(upsert) : (current.get(tab.tabId) ?? resolveTab(tab)))
-    }
-    return next
   }
-  let changed = false
-  for (const tabId of removedTabIds) {
-    if (current.has(tabId)) {
-      changed = true
-      break
-    }
-  }
-  const updated: [string, Readonly<RuntimeSyncedTab>][] = []
-  for (const tab of upsertTabs) {
-    const existing = current.get(tab.tabId)
-    const resolved = resolveTab(tab)
-    if (resolved !== existing) {
-      updated.push([tab.tabId, resolved])
-      changed = true
-    }
-  }
-  if (!changed) {
-    return null
-  }
-  const next = new Map(current)
-  for (const tabId of removedTabIds) {
-    next.delete(tabId)
-  }
-  for (const [tabId, resolved] of updated) {
-    next.set(tabId, resolved)
-  }
-  return next
+  const rebuilt = buildPlainPatchedSyncedTabs(
+    current,
+    upsertTabs,
+    removedTabIds,
+    resolveTab,
+    resolveCanonical()
+  )
+  return rebuilt ? WorkspacePartitionedMap.fromEntries(rebuilt, (_id, tab) => tab.worktreeId) : null
 }
 
 /** Owns synced tab records and immutable-tab identity caching for `TerminalIdentitySource`. */
 export class TerminalTabIdentity {
-  private tabRecords = new Map<string, Readonly<RuntimeSyncedTab>>()
+  private tabRecords: ReadonlyMap<string, Readonly<RuntimeSyncedTab>> = ORCA_LAYOUT_OWNER_IS_MAIN
+    ? WorkspacePartitionedMap.empty<Readonly<RuntimeSyncedTab>>()
+    : new Map<string, Readonly<RuntimeSyncedTab>>()
   private readonly copiedTabs = new WeakMap<RuntimeSyncedTab, Readonly<RuntimeSyncedTab>>()
 
   constructor(
@@ -197,7 +248,8 @@ export class TerminalTabIdentity {
   patchTabs = (
     upsertTabs: readonly RuntimeSyncedTab[],
     removedTabIds: readonly string[],
-    canonicalTabs?: readonly RuntimeSyncedTab[]
+    canonicalTabs?: readonly RuntimeSyncedTab[] | (() => readonly RuntimeSyncedTab[]),
+    workspaceScope?: WorkspaceTabOrderScope
   ): boolean => {
     if (upsertTabs.length === 0 && removedTabIds.length === 0 && !canonicalTabs) {
       return false
@@ -207,7 +259,8 @@ export class TerminalTabIdentity {
       upsertTabs,
       removedTabIds,
       this.copiedTabs,
-      canonicalTabs
+      canonicalTabs,
+      workspaceScope
     )
     if (!next) {
       return false
@@ -219,6 +272,19 @@ export class TerminalTabIdentity {
   }
 
   removeTab = (id: string): boolean => {
+    if (this.tabRecords instanceof WorkspacePartitionedMap) {
+      const next = this.tabRecords.deleteKey(id)
+      if (!next) {
+        return false
+      }
+      this.tabRecords = next
+      this.onStructureChanged()
+      this.onChanged()
+      return true
+    }
+    if (!(this.tabRecords instanceof Map)) {
+      return false
+    }
     const removed = this.tabRecords.delete(id)
     if (removed) {
       this.onStructureChanged()
@@ -229,7 +295,11 @@ export class TerminalTabIdentity {
 
   clearTabs = (): void => {
     if (this.tabRecords.size > 0) {
-      this.tabRecords.clear()
+      if (this.tabRecords instanceof WorkspacePartitionedMap) {
+        this.tabRecords = WorkspacePartitionedMap.empty<Readonly<RuntimeSyncedTab>>()
+      } else if (this.tabRecords instanceof Map) {
+        this.tabRecords.clear()
+      }
       this.onStructureChanged()
       this.onChanged()
       this.onCleared()

@@ -1,5 +1,9 @@
 import type { AsyncProfileStateAuthority } from './profile-state-authority'
-import type { PrimaryStateWriteOperationsContext } from './primary-state-write-context'
+import type {
+  PrimaryStateWriteOperationsContext,
+  WriteToDiskAsyncOptions
+} from './primary-state-write-context'
+import { writeToDiskSync } from './primary-state-write-sync'
 import {
   markPrimaryStateWriteDurable,
   markSessionDomainsDurable
@@ -78,6 +82,7 @@ export async function writeProfileStateInWorker(
         clearTimeout(runtime.writeTimer)
         runtime.writeTimer = null
       }
+      runtime.writeTimerKind = null
       runtime.firstPendingSaveAt = null
     }
   } catch (error) {
@@ -268,4 +273,31 @@ async function sealProtectedSecretsBeforeCapture(
     }
   }
   return true
+}
+
+/** wholeSessions re-serializes session entries instead of patching from the acknowledged baseline. */
+export async function writePrimaryStateToDiskAsync(
+  context: PrimaryStateWriteOperationsContext,
+  enqueueRepairWrite: () => void,
+  options: WriteToDiskAsyncOptions = {}
+): Promise<boolean> {
+  const { wholeSessions = false, skipEntryHashing = false } = options
+  const { runtime } = context
+  if (runtime.fatalMutationError) {
+    throw runtime.fatalMutationError
+  }
+  if (runtime.writesFrozen) {
+    return false
+  }
+  const gen = runtime.writeGeneration
+  if (runtime.profileStateAuthority?.asynchronous) {
+    return writeProfileStateInWorkerWithSealing(
+      context,
+      runtime.profileStateAuthority,
+      wholeSessions,
+      enqueueRepairWrite,
+      skipEntryHashing
+    )
+  }
+  return writeToDiskSync(context, { expectedGeneration: gen })
 }

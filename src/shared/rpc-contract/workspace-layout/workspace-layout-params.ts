@@ -262,7 +262,9 @@ function buildWorkspaceLayoutApplySchema() {
       RestartPaneCommand,
       SetDefaultTabsAppliedCommand,
       ApplyDefaultTabsCommand
-    ])
+    ]),
+    /** Force save-first durability on the server (used by paired-server ownership-port commits). */
+    durable: z.boolean().optional()
   })
 }
 

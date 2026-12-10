@@ -35,6 +35,7 @@ import {
   keptOnWriteFailure
 } from './command-application/terminal-close-write-failure'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
+import { isWriteBehindLayoutCommand } from './layout-command-write-behind'
 import { moveTabAcrossPartitions } from './pane-moves/cross-partition-tab-move'
 import { writeRestorable } from './command-application/restorable-write'
 import { raisingBindingGenerations } from './pane-ownership/layout-command-binding-generations'
@@ -110,6 +111,8 @@ export class LayoutCommandPersistence {
       stopBeforeWrite?: (ptyIds: readonly string[]) => boolean
       onEffects?: (effects: LayoutEffects) => void
       onApplied?: LayoutCommandRun['onApplied']
+      /** Force save-first durability even for layout-only commands (e.g. paired-server ownership commits). */
+      durable?: boolean
     } = {}
   ): Promise<LayoutApplyOutcome> {
     const context = this[layoutCommandPersistenceContext]
@@ -131,11 +134,14 @@ export class LayoutCommandPersistence {
       !run.admit(resolved.map((hostId) => context.sessions.getWorkspaceSession(hostId)))
         ? { value: { ok: false, code: 'tab_not_found' }, persist: false }
         : commit()
-    // External side effects (onApplied, stopBeforeWrite) cannot share rollback with other batch items.
+    // External side effects (onApplied, stopBeforeWrite) and explicit durable requests cannot defer durability.
     const batchable = !run.onApplied && !run.stopBeforeWrite
-    // Applied closes must stay closed even when persistence fails.
-    const applied: Promise<LayoutApplyOutcome> =
-      ORCA_LAYOUT_OWNER_IS_MAIN && context.writeLater && isTerminalClose(command)
+    const writeBehind =
+      ORCA_LAYOUT_OWNER_IS_MAIN && batchable && !run.durable && isWriteBehindLayoutCommand(command)
+    // Applied closes must stay closed even when persistence fails; layout-only edits commit in memory and write behind.
+    const applied: Promise<LayoutApplyOutcome> = writeBehind
+      ? context.runtime.runDurableMutation(writingOnly(resolved, admitted), { writeBehind: true })
+      : ORCA_LAYOUT_OWNER_IS_MAIN && context.writeLater && isTerminalClose(command)
         ? keptOnWriteFailure(
             (mutate) =>
               context.runtime.runDurableMutation(

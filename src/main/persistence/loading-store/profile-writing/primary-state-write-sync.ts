@@ -1,3 +1,4 @@
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { writeSelectiveProfileState } from './profile-state-selective-write'
 import type { PrimaryStateWriteOperationsContext } from './primary-state-write-context'
 import {
@@ -58,6 +59,14 @@ export function writeToDiskSync(
     runtime.protectedSecrets.commitRetentionUpdates(selective.protectedSecretUpdates)
     markPrimaryStateWriteDurable(runtime, opts.expectedGeneration ?? runtime.writeGeneration)
     markSessionDomainsDurable(runtime, committedDomains)
+    if (ORCA_LAYOUT_OWNER_IS_MAIN && (!isCurrent || isCurrent())) {
+      if (runtime.writeTimer) {
+        clearTimeout(runtime.writeTimer)
+        runtime.writeTimer = null
+      }
+      runtime.writeTimerKind = null
+      runtime.firstPendingSaveAt = null
+    }
     authority.scheduleBackup?.()
     return true
   }
@@ -91,6 +100,14 @@ export function writeToDiskSync(
   if (!isCurrent || isCurrent()) {
     runtime.lastWrittenStateHash = stateHash
     runtime.protectedSecrets.commitRetentionUpdates(protectedSecretUpdates)
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      if (runtime.writeTimer) {
+        clearTimeout(runtime.writeTimer)
+        runtime.writeTimer = null
+      }
+      runtime.writeTimerKind = null
+      runtime.firstPendingSaveAt = null
+    }
   } else {
     runtime.lastWrittenStateHash = null
   }

@@ -18,6 +18,7 @@ import {
 } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+import { assembledBoundLeavesOf } from './terminal-surface-assembled'
 import { verifyLeavesBindingPty, verifyMainPtysForPane } from './terminal-surface-oracle'
 
 export type PtyPane = {
@@ -74,7 +75,15 @@ export function paneOfPty(
 const boundLeavesOf = new WeakMap<MainTerminalSurfaces, MainTerminalSurfaces['leaves']>()
 
 /** Only the panes in `surfaces` that bind a non-null terminal, in leaf order. */
-export function mainBoundLeaves(surfaces: MainTerminalSurfaces): MainTerminalSurfaces['leaves'] {
+export function mainBoundLeaves(
+  surfaces: MainTerminalSurfaces
+): readonly MainTerminalSurfaces['leaves'][number][] {
+  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+    const assembled = assembledBoundLeavesOf(surfaces)
+    if (assembled !== undefined) {
+      return assembled
+    }
+  }
   let bound = boundLeavesOf.get(surfaces)
   if (!bound) {
     bound = surfaces.leaves.filter((leaf) => leaf.ptyId !== null)

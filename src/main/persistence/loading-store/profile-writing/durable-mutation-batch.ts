@@ -12,7 +12,10 @@ import type {
   QueuedDurableMutationBatch,
   QueuedDurableMutationEntry
 } from './primary-state-write-context'
-import { stopAfterFailedPrimaryStateMutation } from './primary-state-write-runtime'
+import {
+  markNonLayoutSessionWrite,
+  stopAfterFailedPrimaryStateMutation
+} from './primary-state-write-runtime'
 import { writeToDiskSync } from './primary-state-write-sync'
 
 /** Bound group-commit batches by count and apply time so bursts yield without blocking main. */
@@ -151,6 +154,7 @@ export async function executeDurableMutationBatch(
           ? new Set(runtime.dirtyProfileStateDomains)
           : null
       const generationBefore = runtime.writeGeneration
+      const nonLayoutGenerationBefore = runtime.lastNonLayoutSessionWriteGeneration
       let mutation: AdmittedDurableMutation
       try {
         mutation = entry.admit((callback) =>
@@ -160,6 +164,7 @@ export async function executeDurableMutationBatch(
         if (needsWrite && beforeRefs) {
           runtime.dirtyProfileStateDomains = dirtyBefore
           runtime.writeGeneration = generationBefore
+          runtime.lastNonLayoutSessionWriteGeneration = nonLayoutGenerationBefore
           if (partitionRefsChanged(runtime, beforeRefs)) {
             runner.runAdmittedCallback('rollback', () => restorePartitionRefs(runtime, beforeRefs))
           }
@@ -194,6 +199,7 @@ export async function executeDurableMutationBatch(
         needsWrite = true
         // Advance immediately so later mutations in the same chunk see non-durable state.
         runtime.writeGeneration++
+        markNonLayoutSessionWrite(runtime, runtime.dirtyProfileStateDomains)
       }
       applied.push({ entry, mutation })
     }

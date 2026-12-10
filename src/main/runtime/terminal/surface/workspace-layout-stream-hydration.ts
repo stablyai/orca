@@ -14,7 +14,9 @@ import type {
   WorkspaceSessionState
 } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { editorDraftsFromPartitionLoad } from './deferred-partition-merge'
 import type { ProjectedPartition } from './projected-layout-partition'
+import { workspaceFromPartitionLoad } from './workspace-layout-partition-reload'
 
 export function recordPendingRouteKeys(
   pending: Map<WorkspaceSessionPartitionId, Set<string> | 'whole'>,
@@ -109,12 +111,44 @@ export function readPartitionEditorDrafts(
   partition: ProjectedPartition | undefined,
   key: string
 ): Record<string, EditorDraft> | undefined {
-  const loaded = partition?.loaded
-  const workspace = loaded?.layout.workspaces[key]
-  if (!loaded || !workspace) {
+  if (!partition) {
     return undefined
   }
-  return publishEditorDrafts(workspace.editorFiles, loaded.desktopView.editorDrafts[key])
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    const loaded = partition.loaded
+    const workspace = loaded?.layout.workspaces[key]
+    if (!loaded || !workspace) {
+      return undefined
+    }
+    return publishEditorDrafts(workspace.editorFiles, loaded.desktopView.editorDrafts[key])
+  }
+  // Read single-workspace files and drafts without forcing full-partition map materialization.
+  const cached = partition.cachedLoaded()
+  if (cached) {
+    const workspace = cached.layout.workspaces[key]
+    return workspace
+      ? publishEditorDrafts(workspace.editorFiles, cached.desktopView.editorDrafts[key])
+      : undefined
+  }
+  const fallback = partition.overlay?.fallbackLoaded
+  if (fallback) {
+    const workspace = fallback.layout.workspaces[key]
+    return workspace
+      ? publishEditorDrafts(workspace.editorFiles, fallback.desktopView.editorDrafts[key])
+      : undefined
+  }
+  const baseLoad = partition.baseLoad
+  if (!baseLoad) {
+    return undefined
+  }
+  const baseWorkspace = workspaceFromPartitionLoad(baseLoad, key)
+  const workspace = partition.overlay
+    ? (partition.overlay.overlayWorkspace(key, baseWorkspace) ?? baseWorkspace)
+    : baseWorkspace
+  if (!workspace) {
+    return undefined
+  }
+  return publishEditorDrafts(workspace.editorFiles, editorDraftsFromPartitionLoad(baseLoad, key))
 }
 
 export function addDirtyPartition(

@@ -5,6 +5,10 @@ import type {
   RuntimeSyncedTab
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
+  removeWorkspaceSurfacesStructural,
+  replaceWorkspaceSurfacesStructural
+} from './terminal-surface-assembled'
+import {
   assembleWorkspaceSurfaces,
   type MainPaneFacts,
   type WorkspaceSurfaces
@@ -23,6 +27,8 @@ export type MainSurfacesDelta = {
   addedTabs: readonly RuntimeSyncedTab[]
   removedLeaves: readonly RuntimeSyncedLeaf[]
   addedLeaves: readonly RuntimeSyncedLeaf[]
+  /** Single workspace id whose share was replaced without changing workspace membership; null otherwise. */
+  changedWorktreeId?: string | null
 }
 
 const surfaceDeltas = new WeakMap<AssembledSurfaces, MainSurfacesDelta>()
@@ -45,6 +51,30 @@ export function replaceWorkspaceSurfaces(
   oldShare: WorkspaceSurfaces,
   newShare: WorkspaceSurfaces
 ): AssembledSurfaces {
+  const worktreeIds =
+    oldShare.worktreeId === newShare.worktreeId
+      ? previous.worktreeIds
+      : new Set(nextShares.map((share) => share.worktreeId))
+  const structural = replaceWorkspaceSurfacesStructural(
+    previous,
+    nextShares,
+    slot,
+    oldShare,
+    newShare,
+    worktreeIds
+  )
+  const changedWorktreeId = oldShare.worktreeId === newShare.worktreeId ? newShare.worktreeId : null
+  if (structural) {
+    surfaceDeltas.set(structural, {
+      from: previous,
+      removedTabs: oldShare.tabs,
+      addedTabs: newShare.tabs,
+      removedLeaves: oldShare.leaves,
+      addedLeaves: newShare.leaves,
+      changedWorktreeId
+    })
+    return structural
+  }
   let tabOffset = 0
   let leafOffset = 0
   for (let i = 0; i < slot; i++) {
@@ -64,31 +94,20 @@ export function replaceWorkspaceSurfaces(
   const samePaneKeys =
     oldShare.paneFacts.length === newShare.paneFacts.length &&
     oldShare.paneFacts.every(([key], index) => newShare.paneFacts[index]![0] === key)
-  let paneFacts: Map<string, MainPaneFacts>
-  if (samePaneKeys) {
-    paneFacts = new Map(previous.paneFacts)
-    for (const [paneKey, facts] of newShare.paneFacts) {
+  const paneFacts = new Map<string, MainPaneFacts>(samePaneKeys ? previous.paneFacts : undefined)
+  for (const share of samePaneKeys ? [newShare] : nextShares) {
+    for (const [paneKey, facts] of share.paneFacts) {
       paneFacts.set(paneKey, facts)
     }
-  } else {
-    paneFacts = new Map()
-    for (const share of nextShares) {
-      for (const [paneKey, facts] of share.paneFacts) {
-        paneFacts.set(paneKey, facts)
-      }
-    }
   }
-  const worktreeIds =
-    oldShare.worktreeId === newShare.worktreeId
-      ? previous.worktreeIds
-      : new Set(nextShares.map((share) => share.worktreeId))
   const next: AssembledSurfaces = { tabs, leaves, worktreeIds, paneFacts }
   surfaceDeltas.set(next, {
     from: previous,
     removedTabs: oldShare.tabs,
     addedTabs: newShare.tabs,
     removedLeaves: oldShare.leaves,
-    addedLeaves: newShare.leaves
+    addedLeaves: newShare.leaves,
+    changedWorktreeId
   })
   return next
 }
@@ -100,6 +119,18 @@ export function removeWorkspaceSurfaces(
   nextShares: readonly WorkspaceSurfaces[],
   deletions: readonly { slot: number; oldShare: WorkspaceSurfaces }[]
 ): AssembledSurfaces {
+  const structural = removeWorkspaceSurfacesStructural(previous, nextShares, deletions)
+  if (structural) {
+    surfaceDeltas.set(structural, {
+      from: previous,
+      removedTabs: deletions.flatMap(({ oldShare }) => oldShare.tabs),
+      addedTabs: [],
+      removedLeaves: deletions.flatMap(({ oldShare }) => oldShare.leaves),
+      addedLeaves: [],
+      changedWorktreeId: null
+    })
+    return structural
+  }
   let anyTabsOrLeaves = false
   let anyPaneFacts = false
   for (const { oldShare } of deletions) {

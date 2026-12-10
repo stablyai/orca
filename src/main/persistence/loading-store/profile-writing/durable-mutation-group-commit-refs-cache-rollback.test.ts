@@ -63,11 +63,6 @@ describe('group-commit rollback session-refs cache coherence', () => {
       const hostB = PARTITIONS[2]!
       const [localWs1, localWs2] = WORKSPACES_BY_HOST.get(localHost)!
       const [hostAWs1] = WORKSPACES_BY_HOST.get(hostA)!
-      const localSeedTab =
-        harness.store.getWorkspaceSession(localHost).tabsByWorktree[localWs1]![0]!
-      const localSeedLeaf =
-        harness.store.getWorkspaceSession(localHost).terminalLayoutsByTabId[localSeedTab.id]!
-          .activeLeafId!
 
       // Warm slots for local, hostA, and untouched hostB.
       expectRefsMatchOracle(harness.store.getWorkspaceSession(localHost), localHost)
@@ -88,12 +83,16 @@ describe('group-commit rollback session-refs cache coherence', () => {
         ),
         harness.store.applyLayoutCommand(
           {
-            type: 'splitPane',
+            type: 'openEditorTab',
             workspace: localWs1,
-            tabId: localSeedTab.id,
-            leafId: localSeedLeaf,
-            newLeafId: deterministicUuid(9502),
-            direction: 'horizontal'
+            tabId: 'rolled-back-local-editor-1',
+            fileId: '/tmp/rolled-back-editor.ts',
+            contentType: 'editor',
+            file: {
+              filePath: '/tmp/rolled-back-editor.ts',
+              relativePath: 'rolled-back-editor.ts',
+              language: 'typescript'
+            }
           },
           [localHost]
         ),

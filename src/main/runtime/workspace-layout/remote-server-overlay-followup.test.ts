@@ -11,6 +11,7 @@ import {
   toRuntimeExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
+import { workspaceIdentityOf } from '../../../shared/window-ownership/window-claims'
 import {
   LAYOUT_INTENTS_RUNTIME_CAPABILITY,
   LAYOUT_REMOTE_CLIENT_CAPABILITY
@@ -103,7 +104,11 @@ function makeWorkspace(
 
 function createConnectedManager(
   dir: string,
-  hooks?: Parameters<RemoteServerLayoutManager['partitions']['initialize']>[1]
+  hooks?: Parameters<RemoteServerLayoutManager['partitions']['initialize']>[1],
+  onApply?: (
+    command: { readonly type: string },
+    options?: { readonly durable?: boolean }
+  ) => Promise<{ ok: true; result: Record<string, unknown>; frameSeq?: number } | null>
 ) {
   const manager = new RemoteServerLayoutManager(() => ({ kind: 'all' }))
   manager.partitions.initialize(dir, hooks)
@@ -126,7 +131,7 @@ function createConnectedManager(
         }
       }
     },
-    applyLayout: async () => null
+    applyLayout: async (_envId, command, options) => (onApply ? onApply(command, options) : null)
   })
   manager.handleStatus({
     environmentId: ENV_ID,
@@ -453,5 +458,59 @@ describe('PR 4 follow-up fixes (R4-1, R4-2, paneTrees delta, deleted workspace o
     expect(overlayJson).not.toContain('br-2')
     expect(overlayJson).toContain(`draft-${WS_3}`)
     expect(overlayJson).toContain('br-3')
+  })
+
+  it('marks ownership-port applyInCommit commands durable: true on the server while keeping direct applies non-durable', async () => {
+    const dir = makeTempDir()
+    const calls: { type: string; durable: boolean | undefined }[] = []
+    const { manager, emitter, detach } = createConnectedManager(
+      dir,
+      undefined,
+      async (command, options) => {
+        calls.push({ type: command.type, durable: options?.durable })
+        return { ok: true, result: { groupId: 'g-2' }, frameSeq: 1 }
+      }
+    )
+    try {
+      await manager.partitions.ready()
+      emitter.send?.({
+        type: 'snapshot',
+        epoch: 'ep-durable',
+        seq: 1,
+        workspaces: [{ key: WS_1, layout: makeWorkspace(WS_1, 'WS1', 'br-1') }]
+      })
+      const ws1Identity = workspaceIdentityOf(HOST_ID, WS_1)
+      const tabId = manager.readWorkspace(ws1Identity)?.tabs[0]?.id
+      expect(tabId).toBeTruthy()
+      const ownershipReply = await manager.applyInCommit(
+        ws1Identity,
+        {
+          type: 'splitGroup',
+          workspace: WS_1,
+          tabId: tabId!,
+          besideGroupId: 'g-1',
+          direction: 'right'
+        },
+        () => true
+      )
+      expect(ownershipReply.ok).toBe(true)
+
+      const directReply = await manager.applyDirect(ws1Identity, {
+        type: 'splitGroup',
+        workspace: WS_1,
+        tabId: tabId!,
+        besideGroupId: 'g-1',
+        direction: 'right'
+      })
+      expect(directReply?.ok).toBe(true)
+
+      expect(calls).toEqual([
+        { type: 'splitGroup', durable: true },
+        { type: 'splitGroup', durable: undefined }
+      ])
+    } finally {
+      manager.dispose()
+      detach?.()
+    }
   })
 })

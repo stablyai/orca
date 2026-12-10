@@ -1,3 +1,4 @@
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
 import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -10,7 +11,15 @@ import type { TerminalHandleRecord, PtyIncarnationHandleRecord } from './termina
 import type { TerminalPaneCandidates } from './terminal-pane-candidates'
 import type { OrderedTerminalCandidates } from './ordered-terminal-candidates'
 import type { TerminalHandleTouches } from './terminal-handle-touches'
-import { buildPatchedLeaves, buildReplacedLeaves } from './leaf-record-patch'
+import {
+  buildPatchedLeaves,
+  buildReplacedLeaves,
+  clearLeafRecordsMap,
+  removeLeafFromRecords,
+  type CanonicalLeafEntry,
+  type WorkspaceLeafOrderScope
+} from './leaf-record-patch'
+import { WorkspacePartitionedMap } from './workspace-partitioned-map'
 
 type MutableLeaf = { -readonly [K in keyof RuntimeLeafRecord]: RuntimeLeafRecord[K] }
 
@@ -28,7 +37,9 @@ type LeafIdentityContext = {
 
 /** Owns leaf bindings and the stopped PTY archives their processless panes can protect. */
 export class TerminalLeafIdentity {
-  private leafRecords = new Map<string, MutableLeaf>()
+  private leafRecords: ReadonlyMap<string, MutableLeaf> = ORCA_LAYOUT_OWNER_IS_MAIN
+    ? WorkspacePartitionedMap.empty<MutableLeaf>()
+    : new Map<string, MutableLeaf>()
   private readonly leafBindings = new Map<string, string>()
   private readonly ownedLeaves = new WeakMap<RuntimeLeafRecord, MutableLeaf>()
   readonly bindings: ReadonlyMap<string, string> = this.leafBindings
@@ -185,7 +196,8 @@ export class TerminalLeafIdentity {
     upserts: ReadonlyMap<string, RuntimeLeafRecord>,
     removedKeys: readonly string[],
     changedProcesslessLeaves?: readonly string[] | null,
-    canonicalLeaves?: readonly { tabId: string; leafId: string }[]
+    canonicalLeaves?: readonly CanonicalLeafEntry[] | (() => readonly CanonicalLeafEntry[]),
+    workspaceScope?: WorkspaceLeafOrderScope
   ): boolean => {
     for (const key of removedKeys) {
       const previous = this.leafRecords.get(key)
@@ -202,7 +214,8 @@ export class TerminalLeafIdentity {
       removedKeys,
       this.ownedLeaves,
       this.context.paneCandidates.leaves,
-      canonicalLeaves
+      canonicalLeaves,
+      workspaceScope
     )
     if (next) {
       this.leafRecords = next
@@ -238,8 +251,10 @@ export class TerminalLeafIdentity {
     this.context.handleTouches.leafRemoved(this.leafRecords.get(key), this.leafBindings.get(key))
     this.context.paneCandidates.leaves.delete(key)
     this.setProcesslessLeafHandle(key, undefined)
-    const removed = this.remove(this.leafRecords, key)
+    const { next, removed } = removeLeafFromRecords(this.leafRecords, key)
+    this.leafRecords = next
     if (removed) {
+      this.context.changed()
       this.context.structureChanged()
     }
     return removed
@@ -250,8 +265,10 @@ export class TerminalLeafIdentity {
     this.context.paneCandidates.leaves.clear()
     this.processlessLeafHandles.clear()
     this.clearSleptPtys()
-    this.clear(this.leafRecords)
+    this.leafRecords = clearLeafRecordsMap(this.leafRecords)
     if (hadAny) {
+      this.context.changed()
+      this.context.handleTouches.touch(null)
       this.context.structureChanged()
     }
   }
@@ -265,12 +282,20 @@ export class TerminalLeafIdentity {
   unbindLeaf = (key: string): boolean => {
     this.context.handleTouches.touch(this.leafBindings.get(key))
     this.setProcesslessLeafHandle(key, undefined)
-    return this.remove(this.leafBindings, key)
+    const removed = this.leafBindings.delete(key)
+    if (removed) {
+      this.context.changed()
+    }
+    return removed
   }
   clearLeafBindings = (): void => {
     this.processlessLeafHandles.clear()
     this.clearSleptPtys()
-    this.clear(this.leafBindings)
+    if (this.leafBindings.size > 0) {
+      this.leafBindings.clear()
+      this.context.changed()
+      this.context.handleTouches.touch(null)
+    }
   }
 
   onHandlePtyChanged(handle: string, ptyId: string | null): void {
@@ -292,20 +317,6 @@ export class TerminalLeafIdentity {
       this.context.changed()
       this.context.handleTouches.touch(previous)
       this.context.handleTouches.touch(value)
-    }
-  }
-  private remove<T>(map: Map<string, T>, key: string): boolean {
-    const removed = map.delete(key)
-    if (removed) {
-      this.context.changed()
-    }
-    return removed
-  }
-  private clear<T>(map: Map<string, T>): void {
-    if (map.size > 0) {
-      map.clear()
-      this.context.changed()
-      this.context.handleTouches.touch(null)
     }
   }
 }

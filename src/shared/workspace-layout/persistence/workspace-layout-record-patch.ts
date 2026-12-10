@@ -222,9 +222,14 @@ function patchValue(
   ) {
     return after
   }
+  const diffKeys = keys ?? changedKeys(before, after)
+  if (ORCA_LAYOUT_OWNER_IS_MAIN && diffKeys.length === 0 && isRecord(stored)) {
+    return stored
+  }
   const base = asJson(stored)
   const patched: Json = { ...base }
-  for (const key of keys ?? changedKeys(before, after)) {
+  for (let i = 0; i < diffKeys.length; i++) {
+    const key = diffKeys[i]!
     if (after[key] === undefined) {
       delete patched[key]
     } else {
@@ -235,9 +240,31 @@ function patchValue(
 }
 
 function changedKeys(before: Json, after: Json): string[] {
-  return [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
-    (key) => !sameJson(before[key], after[key])
-  )
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
+      (key) => !sameJson(before[key], after[key])
+    )
+  }
+  const changed: string[] = []
+  for (const key in before) {
+    if (!Object.hasOwn(before, key)) {
+      continue
+    }
+    const bv = before[key]
+    const av = after[key]
+    if (bv !== av && !sameJson(bv, av)) {
+      changed.push(key)
+    }
+  }
+  for (const key in after) {
+    if (!Object.hasOwn(after, key) || Object.hasOwn(before, key)) {
+      continue
+    }
+    if (!sameJson(undefined, after[key])) {
+      changed.push(key)
+    }
+  }
+  return changed
 }
 
 function isRecord(value: unknown): value is Json {
