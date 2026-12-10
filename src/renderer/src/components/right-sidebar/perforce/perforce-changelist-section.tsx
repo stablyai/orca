@@ -201,9 +201,16 @@ export function PerforceChangelistHeader({
                     variant="ghost"
                     size="xs"
                     disabled={busy || fileCount === 0}
-                    onClick={() =>
-                      void actions.onGenerateDescription().then((text) => text && setDraft(text))
-                    }
+                    onClick={() => {
+                      // Why a snapshot: the draft stays editable while generating; a newer edit wins.
+                      const before = draft
+                      void actions
+                        .onGenerateDescription()
+                        .then(
+                          (text) =>
+                            text && setDraft((current) => (current === before ? text : current))
+                        )
+                    }}
                   >
                     <Sparkles /> {t('perforce.ui.generate', 'Generate')}
                   </Button>

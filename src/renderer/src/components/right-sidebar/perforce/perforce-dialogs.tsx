@@ -47,11 +47,13 @@ export function NewChangelistDialog({
     if (!onGenerate) {
       return
     }
+    // Why a snapshot: the field stays editable while the draft is generated; a newer edit wins.
+    const before = description
     setGenerating(true)
     const drafted = await onGenerate()
     setGenerating(false)
     if (drafted) {
-      setDescription(drafted)
+      setDescription((current) => (current === before ? drafted : current))
       textareaRef.current?.focus()
     }
   }
