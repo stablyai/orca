@@ -125,6 +125,7 @@ export function buildAiVaultLocalResumeStartup(
     ...session,
     filePath: resumeFilePath
   })
+  const accountEnv = managedDataAccountResumeEnv(session)
   const cwd = embedCwd ? session.cwd : null
   const startupCwd = !embedCwd && session.cwd ? { cwd: session.cwd } : {}
   if (isAntigravityReferenceSession(session)) {
@@ -158,7 +159,7 @@ export function buildAiVaultLocalResumeStartup(
         ),
       agentEnv: {
         ...resolveTuiAgentLaunchEnv(session.agent, settings, platform),
-        ...managedDataAccountResumeEnv(session),
+        ...accountEnv,
         ...(kiroHome ? { KIRO_HOME: kiroHome } : {}),
         ...(dshHome ? { DSH_HOME: dshHome } : {})
       },
@@ -213,6 +214,7 @@ export function buildAiVaultLocalResumeStartup(
       shell: liveShell,
       clearEnvNames
     }),
+    ...(Object.keys(accountEnv).length ? { env: accountEnv } : {}),
     ...startupCwd,
     ...realHomeCodexResumeEnvDeletion(session)
   }

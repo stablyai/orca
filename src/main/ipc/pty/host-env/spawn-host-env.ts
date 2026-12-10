@@ -2,6 +2,7 @@ import {
   VIBE_WORKTREE_MODEL_ENV,
   verifyVibeWorktreeSpawn
 } from '../../../mistral-vibe/vibe-worktree-startup'
+import { VIBE_RESUME_FILE_ENV } from '../../../../shared/agent-launch/environment/managed-data-account-resume'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
@@ -127,7 +128,7 @@ export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise
 
 async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<PtySpawnHostEnv> {
   const { deps, codexSelectionTarget: target } = args
-  const launchEnv =
+  let launchEnv =
     args.env && Object.hasOwn(args.env, VIBE_WORKTREE_MODEL_ENV) && !args.preAdopted
       ? await verifyVibeWorktreeSpawn(
           args.env,
@@ -137,6 +138,14 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
           args.signal
         )
       : args.env
+  if (launchEnv && Object.hasOwn(launchEnv, VIBE_RESUME_FILE_ENV)) {
+    const { resolveVibeHistoryResumeEnv } =
+      await import('../../../mistral-vibe/vibe-history-stores')
+    launchEnv = await resolveVibeHistoryResumeEnv(
+      launchEnv,
+      !args.preAdopted && !args.connectionId && target.runtime !== 'wsl'
+    )
+  }
   const codexResumePreparation = args.preAdopted
     ? null
     : deps.prepareCodexResumeHome({

@@ -2,6 +2,7 @@
 export const MANAGED_DATA_ACCOUNT_RESUME_ENV = 'ORCA_DATA_ACCOUNT_ID'
 /** Requests the user's own store; older hosts reject it as an unknown account and fall back. */
 export const SYSTEM_DATA_ACCOUNT_RESUME_ID = 'system'
+export const VIBE_RESUME_FILE_ENV = 'ORCA_VIBE_RESUME_FILE'
 
 const OPENCODE_ACCOUNT_STORE =
   /[\\/]managed-data-accounts[\\/]opencode[\\/]([0-9a-f-]{36})[\\/]data[\\/]opencode[\\/]/i
@@ -14,6 +15,9 @@ export function managedDataAccountResumeEnv(session: {
   agent: string
   filePath?: string
 }): Record<string, string> {
+  if (session.agent === 'mistral-vibe' && session.filePath) {
+    return { [VIBE_RESUME_FILE_ENV]: session.filePath }
+  }
   const store =
     session.agent === 'devin'
       ? DEVIN_ACCOUNT_STORE
