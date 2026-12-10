@@ -2,6 +2,7 @@ import { browserCookieImportFailure } from '../../../../shared/browser/cookies/b
 import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { readFile } from 'node:fs/promises'
 import {
+  chromiumRejectsCookiePair,
   validateCookieEntry,
   type RawCookieEntry,
   type ValidatedCookie
@@ -48,22 +49,19 @@ export async function importCookiesFromFile(
   }
 
   const validated: ValidatedCookie[] = []
-  let skipped = 0
   for (const entry of entries) {
     if (typeof entry !== 'object' || entry === null) {
-      skipped++
       continue
     }
     const cookie = validateCookieEntry(entry as RawCookieEntry)
     if (cookie) {
       validated.push(cookie)
-    } else {
-      skipped++
     }
   }
 
-  if (validated.length === 0) {
-    return browserCookieImportFailure('fileNoValidCookies', { count: skipped })
+  // A file whose every pair Chromium refuses imported nothing; report it as invalid, not as an empty success.
+  if (validated.every((cookie) => chromiumRejectsCookiePair(cookie.name, cookie.value))) {
+    return browserCookieImportFailure('fileNoValidCookies', { count: entries.length })
   }
 
   return importValidatedCookies(validated, entries.length, cookieImportTarget(targetPartition))

@@ -55,7 +55,7 @@ export function readFirefoxOriginAttributes(attributes: unknown): FirefoxCookieC
   return typeof partitionKey === 'string' ? { kind: 'default', partitionKey } : ISOLATED_CONTEXT
 }
 
-/** Maps a Firefox partition key `(scheme,baseDomain[,port][,f])` to Chromium's CHIPS partition; null when Chromium has no such partition. */
+/** Maps a Firefox partition key `(scheme,baseDomain[,port][,f])` to Chromium's CHIPS partition; null when Chromium cannot hold it. */
 export function readFirefoxPartition(
   partitionKey: string,
   cookieHost: string,
@@ -74,8 +74,11 @@ export function readFirefoxPartition(
   if (!match) {
     return null
   }
-  const [, scheme, baseDomain, , foreignAncestor] = match
-  // Chromium's partition site has no port.
+  const [, scheme, baseDomain, port, foreignAncestor] = match
+  // Chromium's partition site has no port, so ported partitions (IP hosts) would collide.
+  if (port !== undefined) {
+    return null
+  }
   const topLevelSite = normalizeCookiePartitionSite(`${scheme}://${baseDomain}/`)
   if (!topLevelSite) {
     return null

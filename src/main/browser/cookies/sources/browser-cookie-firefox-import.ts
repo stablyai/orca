@@ -22,7 +22,7 @@ import { diag } from '../browser-cookie-import-diagnostics'
 import { isMacPrivacyDenial } from './browser-cookie-macos-privacy-denial'
 
 type FirefoxRow = Record<string, unknown> & {
-  name: string
+  name: string | null
   value: string | null
   host: string
   path: string
@@ -41,6 +41,7 @@ type FirefoxCookie = {
   path: string
   // Seconds; 0 marks a session cookie.
   expiry: number
+  sessionExpiry: number
   secure: boolean
   httpOnly: boolean
   sameSite: number
@@ -78,6 +79,7 @@ export async function importCookiesFromFirefox(
   try {
     let firefoxColumns: Set<string>
     let rows: FirefoxRow[]
+    let expiryInMilliseconds = false
     try {
       const db = new DatabaseSync(tmpCookiesPath, { readOnly: true })
       try {
@@ -94,12 +96,14 @@ export async function importCookiesFromFirefox(
         // Why: Firefox 142 (cookie schema 16) began storing expiry in milliseconds; ESR 140 still writes seconds.
         const expirySeconds =
           'CASE WHEN (SELECT user_version FROM pragma_user_version) >= 16 THEN expiry / 1000.0 ELSE expiry END'
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SELECT names exactly the FirefoxRow columns; null name/host/value are guarded below.
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SELECT names exactly the FirefoxRow columns; null name/value default to empty and null host is skipped below.
         rows = db
           .prepare(
-            `SELECT name, value, host, path, ${expirySeconds} AS expiry, isSecure, isHttpOnly, sameSite${partitionColumn}${originColumn} FROM moz_cookies`
+            `SELECT name, value, host, path, ${expirySeconds} AS expiry, isSecure, isHttpOnly, sameSite${partitionColumn}${originColumn}, (SELECT user_version FROM pragma_user_version) >= 16 AS expiryInMilliseconds FROM moz_cookies`
           )
           .all() as FirefoxRow[]
+        // Session-store expiry uses the same unit; an empty database leaves it unknown, read as seconds.
+        expiryInMilliseconds = rows[0]?.expiryInMilliseconds === 1
       } finally {
         db.close()
       }
@@ -120,6 +124,13 @@ export async function importCookiesFromFirefox(
           value: cookie.value,
           host: cookie.host,
           path: cookie.path,
+          // Imported as a session cookie, but an elapsed session deadline still drops it.
+          sessionExpiry:
+            cookie.expiry === undefined
+              ? 0
+              : expiryInMilliseconds
+                ? cookie.expiry / 1000
+                : cookie.expiry,
           expiry: 0,
           secure: cookie.secure,
           httpOnly: cookie.httpOnly,
@@ -131,10 +142,11 @@ export async function importCookiesFromFirefox(
         }
       }),
       ...rows.map((row) => ({
-        name: row.name,
+        name: row.name ?? '',
         value: row.value ?? '',
         host: row.host,
         path: row.path,
+        sessionExpiry: 0,
         expiry: row.expiry,
         secure: row.isSecure === 1,
         httpOnly: row.isHttpOnly === 1,
@@ -151,10 +163,11 @@ export async function importCookiesFromFirefox(
     let isolatedSkipped = 0
     let unstorablePartitionSkipped = 0
     for (const cookie of sourceCookies) {
-      if (!cookie.name || !cookie.host) {
+      if (!cookie.host) {
         continue
       }
-      if (cookie.expiry > 0 && cookie.expiry < now) {
+      const deadline = cookie.expiry || cookie.sessionExpiry
+      if (deadline > 0 && deadline < now) {
         continue
       }
       // Container and private-context copies would overwrite the user's own login at the same slot.

@@ -12,6 +12,8 @@ export type FirefoxSessionCookie = {
   sameSite: number
   originAttributes: unknown
   isPartitioned: boolean
+  // Raw nsICookie expiry, in the cookie database's unit; absent for an open-ended session.
+  expiry?: number
 }
 
 const MOZ_LZ4_MAGIC = Buffer.from('mozLz40\0', 'latin1')
@@ -64,7 +66,8 @@ function parseSessionCookie(entry: unknown): FirefoxSessionCookie | null {
     httpOnly: entry.httponly === true,
     sameSite: typeof entry.sameSite === 'number' ? entry.sameSite : FIREFOX_SAMESITE_NONE,
     originAttributes: entry.originAttributes,
-    isPartitioned: entry.isPartitioned === true
+    isPartitioned: entry.isPartitioned === true,
+    ...(typeof entry.expiry === 'number' && entry.expiry > 0 ? { expiry: entry.expiry } : {})
   }
 }
 

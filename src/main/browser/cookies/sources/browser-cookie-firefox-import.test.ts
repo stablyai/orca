@@ -202,6 +202,7 @@ it('imports only the default context, keeps partitions and adds session-store co
     ('^partitionKey=%28https%2Cexample.com%29', 'chips', 'first-party', 'example.com', '/', 0, 1, 0, 0, 1),
     ('^partitionKey=%28http%2Cother.test%29', 'insecure', 'x', '.example.com', '/', 0, 0, 0, 0, 0),
     ('^partitionKey=%28moz-extension%2Cabc%29', 'ext', 'x', '.example.com', '/', 0, 1, 0, 0, 0),
+    ('^partitionKey=%28https%2C127.0.0.1%2C8443%29', 'ported', 'x', '.example.com', '/', 0, 1, 0, 0, 0),
     ('^firstPartyDomain=other.test', 'SID', 'fpi', '.example.com', '/', 0, 1, 1, 0, 0)`)
   source.close()
   const state = JSON.stringify({
@@ -227,7 +228,9 @@ it('imports only the default context, keeps partitions and adds session-store co
         value: 'container',
         name: 'JSESSIONID',
         originAttributes: { userContextId: 3, partitionKey: '' }
-      }
+      },
+      { host: 'sso.example.com', value: 'nameless-token' },
+      { host: 'sso.example.com', value: 'elapsed', name: 'old', expiry: 1 }
     ]
   })
   const payload = Buffer.from(state, 'utf8')
@@ -242,11 +245,18 @@ it('imports only the default context, keeps partitions and adds session-store co
   await importCookiesFromFirefox(firefoxBrowser(cookiesPath), 'persist:test', {})
 
   const [cookies, total] = importValidatedCookies.mock.calls[0]
-  expect(total).toBe(10)
+  expect(total).toBe(13)
   expect(cookies).toMatchObject([
     {
       name: 'JSESSIONID',
       value: 'session-login',
+      domain: 'sso.example.com',
+      expirationDate: undefined,
+      partition: { status: 'unpartitioned' }
+    },
+    {
+      name: '',
+      value: 'nameless-token',
       domain: 'sso.example.com',
       expirationDate: undefined,
       partition: { status: 'unpartitioned' }
