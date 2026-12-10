@@ -124,12 +124,19 @@ export class ProfilePreferences {
 
   async updateSettingsAndFlush(
     updates: Partial<GlobalSettings>,
-    options: { notifyListeners?: boolean; originWebContentsId?: number } = {}
+    options: {
+      notifyListeners?: boolean
+      originWebContentsId?: number
+      shouldUpdate?: (current: GlobalSettings) => boolean
+    } = {}
   ): Promise<GlobalSettings> {
     const { runtime, chatHistoryWrites } = this[profilePreferencesContext]
     let changedUpdates: Partial<GlobalSettings> = {}
     await runtime.runDurableMutation(() => {
       const previous = runtime.state.settings
+      if (options.shouldUpdate && !options.shouldUpdate(previous)) {
+        return { value: undefined, persist: false }
+      }
       const next = this.updateSettings(updates)
       const previousEntries = new Map(Object.entries(previous))
       const updateKeys = new Set(Object.keys(updates))
@@ -184,7 +191,15 @@ export class ProfilePreferences {
       }
     })
     if (options.notifyListeners && Object.keys(changedUpdates).length > 0) {
-      notifySettingsChanged(this, changedUpdates, options.originWebContentsId)
+      const currentEntries = new Map(Object.entries(runtime.state.settings))
+      const liveUpdates = Object.fromEntries(
+        Object.entries(changedUpdates).filter(([key, value]) =>
+          Object.is(currentEntries.get(key), value)
+        )
+      )
+      if (Object.keys(liveUpdates).length > 0) {
+        notifySettingsChanged(this, liveUpdates, options.originWebContentsId)
+      }
     }
     return this.getSettings()
   }
