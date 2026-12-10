@@ -2,15 +2,22 @@ import { translate } from '../../i18n/i18n'
 import type { Translate } from '../../i18n/use-translate'
 import {
   OPENCODE_MODEL_CONFIG_REFUSAL,
+  OPENCODE_MODEL_NOT_FOUND_REFUSAL,
   OPENCODE_MODEL_TRANSPORT_REFUSAL,
   OPENCODE_MODEL_VERSION_REFUSAL
 } from '../../../../shared/agent-launch/choices/agent-launch-model-preferences'
 
 // Unanchored so caller-owned context around an Electron wrapper survives.
 const IPC_INVOKE_PREFIX = /Error invoking remote method '[^']*':\s*(?:Error:\s*)?/
+const IPC_INVOKE_REJECTION = /^Error invoking remote method '[^']*': /
 const IPC_HANDLER_PREFIX = /Error occurred in handler for '[^']*':\s*(?:Error:\s*)?/
 // Remove unwrapped main-process class names so they cannot push actionable text off the toast’s first line (#19334).
 const ERROR_CLASS_PREFIX = /^(?:[A-Za-z_$][\w$]*)?Error:\s*/
+
+/** True when the message starts with the wrapper ipcRenderer.invoke adds when a main handler throws. */
+export function isIpcInvokeRejection(message: string): boolean {
+  return IPC_INVOKE_REJECTION.test(message)
+}
 
 export function unwrapIpcErrorMessage(
   message: string,
@@ -23,6 +30,8 @@ export function unwrapIpcErrorMessage(
   switch (unwrapped) {
     case OPENCODE_MODEL_VERSION_REFUSAL:
       return t('agentLaunch.opencode.updateRequired', OPENCODE_MODEL_VERSION_REFUSAL)
+    case OPENCODE_MODEL_NOT_FOUND_REFUSAL:
+      return t('agentLaunch.opencode.notFound', OPENCODE_MODEL_NOT_FOUND_REFUSAL)
     case OPENCODE_MODEL_CONFIG_REFUSAL:
       return t('agentLaunch.opencode.invalidConfig', OPENCODE_MODEL_CONFIG_REFUSAL)
     case OPENCODE_MODEL_TRANSPORT_REFUSAL:

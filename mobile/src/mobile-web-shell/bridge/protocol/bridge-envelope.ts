@@ -97,6 +97,7 @@ export const BridgeInitStorageSchema = z
 
 export const BridgeSendRequestOptionsSchema = z.object({
   timeoutMs: z.number().int().positive().optional(),
+  responseTimeoutMs: z.number().int().positive().optional(),
   budgetSpansConnect: z.boolean().optional(),
   failWhenDisconnected: z.boolean().optional()
 })

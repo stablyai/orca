@@ -198,7 +198,10 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           renderUpdate={renderUpdate}
         />
       ) : needsYou ? (
-        <NativeChatBotNeedsYouCards items={needsYou} />
+        <NativeChatBotNeedsYouCards
+          items={needsYou}
+          ownerBotId={message.botItemNote?.owner?.botId}
+        />
       ) : itemNotes ? (
         <div className="flex flex-col gap-1.5">
           {itemNotes.map((note) => (

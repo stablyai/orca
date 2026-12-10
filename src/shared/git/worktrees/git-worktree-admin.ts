@@ -10,6 +10,7 @@ import {
 } from '../metadata/git-common-directory'
 import { resolveGitMetadataPath, resolveWorktreeHostPath } from '../metadata/git-metadata-path'
 import { mapWithConcurrency } from '../../concurrency/map-with-concurrency'
+import { foldDarwinPrivateTmp } from '../../file-access/cross-platform-path'
 import {
   foldWslUncPathCaseInsensitiveParts,
   parseWslUncPath,
@@ -34,7 +35,7 @@ function hostPathLib(platform: NodeJS.Platform = process.platform) {
 function hostPathKey(value: string, platform: NodeJS.Platform = process.platform): string {
   const unc = parseWslUncPath(value)
   const drive = unc ? toWindowsWslDrivePath(unc.linuxPath) : null
-  const normalized = hostPathLib(platform).resolve(drive ?? value)
+  const normalized = foldDarwinPrivateTmp(hostPathLib(platform).resolve(drive ?? value), platform)
   return (
     foldWslUncPathCaseInsensitiveParts(normalized) ??
     (platform === 'win32' || drive ? normalized.toLowerCase() : normalized)

@@ -177,8 +177,8 @@ async function whenShown(text: string, click?: string): Promise<void> {
   for (let tries = 0; tries < 60; tries++) {
     if (document.body.textContent?.includes(text)) {
       const button = click
-        ? [...document.querySelectorAll('button')].find(
-            (candidate) => candidate.textContent?.trim() === click
+        ? [...document.querySelectorAll<HTMLElement>('button, [role="menuitem"]')].find(
+            (candidate) => candidate.textContent?.trim().startsWith(click)
           )
         : null
       button?.click()
@@ -189,6 +189,16 @@ async function whenShown(text: string, click?: string): Promise<void> {
     }
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
+}
+
+// Opens the browser menu, then picks `item` from it when given.
+async function fromMenu(item?: string): Promise<void> {
+  await whenShown('Approve in Slack')
+  const press = { bubbles: true, button: 0, pointerType: 'mouse' }
+  document
+    .querySelector('[aria-label="Open in…"]')
+    ?.dispatchEvent(new PointerEvent('pointerdown', press))
+  await (item ? whenShown(item, item) : null)
 }
 
 const longStore = {
@@ -325,7 +335,7 @@ export const handingOff = scene(
   }
 )
 
-// The install step with the browser picker and the copy-link disclosure closed.
+// The install step: Approve in Slack opens this computer's regular browser.
 export const ready = scene(
   { server: { state: 'created', teamId: 'T1', appId: 'A1' } },
   async () => {
@@ -334,21 +344,12 @@ export const ready = scene(
   }
 )
 
-export const readyOtherDevice = scene(
-  { server: { state: 'created', teamId: 'T1', appId: 'A1' } },
-  async () => {
-    await whenShown('Continue setup', 'Continue setup')
-    await whenShown('Approve in Slack', 'Approve on another device')
-  }
-)
-
 // After Copy link: the same step, waiting on Slack.
 export const waitingCopied = scene(
   { server: { state: 'created', teamId: 'T1', appId: 'A1' } },
   async () => {
     await whenShown('Continue setup', 'Continue setup')
-    await whenShown('Approve in Slack', 'Approve on another device')
-    await whenShown('Copy link', 'Copy link')
+    await fromMenu('Copy link')
     await whenShown('Copied')
   }
 )
@@ -365,8 +366,7 @@ export const otherUser = scene(
   { server: { state: 'created', teamId: 'T1', appId: 'A1', oauthFailure: 'other_user' } },
   async () => {
     await whenShown('Continue setup', 'Continue setup')
-    await whenShown('Approve in Slack', 'Approve on another device')
-    await whenShown('Copy link', 'Copy link')
+    await fromMenu('Copy link')
     await whenShown('different Slack account')
   }
 )

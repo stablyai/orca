@@ -21,6 +21,7 @@ import {
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { codexBrowserCompletionTitle } from '../../../shared/agent-session/journal/codex-browser-completion'
+import { antigravityUserDisplayText } from '../../../shared/agent-session/view/messages/antigravity-orca-context-prefix'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import {
   compareJournalStatusPositions,
@@ -81,7 +82,17 @@ export function readJournalSqlRequestStatus(
   if (!hasRequest) {
     return { hasRequest: false, latestPrompt: '', latestRequest: null }
   }
-  const prompt = selects({ kind: 'prompt' })[Symbol.iterator]().next().value?.item
+  const firstPrompt = selects({ kind: 'prompt' })[Symbol.iterator]().next().value
+  let prompt = firstPrompt?.item
+  if (prompt && antigravityUserDisplayText(prompt) === null) {
+    prompt = undefined
+    for (const row of selects({ kind: 'users', before: firstPrompt.position })) {
+      if (antigravityUserDisplayText(row.item) !== null) {
+        prompt = row.item
+        break
+      }
+    }
+  }
   const floor = selects({ kind: 'clear' })[Symbol.iterator]().next().value?.item.sequence ?? 0
   const bodyOf = (id: string) => {
     const item = state.displayed(id)
@@ -136,7 +147,14 @@ export function readJournalSqlRequestStatus(
     ) {
       continue
     }
-    assistant = latestStructuredAgentSessionAssistantMessage([item], bodyOf)
+    if (item.body.kind === 'message' && item.body.role === 'user') {
+      break
+    }
+    const prose = latestStructuredAgentSessionAssistantMessage([item], bodyOf)
+    if (!prose.trim()) {
+      continue
+    }
+    assistant = prose
     assistantRow = row
     break
   }

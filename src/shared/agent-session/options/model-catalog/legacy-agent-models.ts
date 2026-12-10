@@ -1,3 +1,5 @@
+import { optionCatalogAgent } from '../option-catalog-agent'
+
 type ListedModel = { id: string; resolvedModel?: string | null; isDefault?: boolean }
 
 const VERSIONED_MODEL_ID = /^([a-z]+)-(\d+(?:\.\d+)*)(?:-([a-z][a-z0-9-]*))?$/
@@ -100,15 +102,17 @@ export function classifyAgentModels(
   agent: string,
   models: readonly ListedModel[]
 ): AgentModelClasses {
-  if ((agent !== 'claude' && agent !== 'codex') || models.length === 0) {
+  const catalogAgent = optionCatalogAgent(agent)
+  if ((catalogAgent !== 'claude' && catalogAgent !== 'codex') || models.length === 0) {
     return NONE
   }
   const byAgent = classified.get(models) ?? new Map<string, AgentModelClasses>()
-  const cached = byAgent.get(agent)
+  const cached = byAgent.get(catalogAgent)
   if (cached) {
     return cached
   }
-  const classOf = agent === 'claude' ? coveredClaudeAliases(models) : supersededCodexModels(models)
+  const classOf =
+    catalogAgent === 'claude' ? coveredClaudeAliases(models) : supersededCodexModels(models)
   const classes = { legacy: new Set<string>(), hidden: new Set<string>() }
   for (const model of models) {
     const modelClass = model.isDefault ? null : classOf(model)
@@ -116,7 +120,92 @@ export function classifyAgentModels(
       classes[modelClass].add(model.id)
     }
   }
-  byAgent.set(agent, classes)
+  byAgent.set(catalogAgent, classes)
   classified.set(models, byAgent)
   return classes
+}
+
+type PickerModelInput = ({ id: string; value?: undefined } | { value: string; id?: undefined }) & {
+  resolvedModel?: string | null
+  isDefault?: boolean
+  legacy?: boolean
+  isLegacy?: boolean
+  hidden?: boolean
+}
+
+export type ModelPickerRow<T> = T & { legacy?: boolean }
+
+export type ModelPickerSections<T> = {
+  rows: ModelPickerRow<T>[]
+  legacy: { rows: ModelPickerRow<T>[]; count: number } | null
+}
+
+function pickerModelId(model: PickerModelInput): string {
+  return model.id ?? model.value
+}
+
+function isListedModelArray(models: readonly PickerModelInput[]): models is readonly ListedModel[] {
+  return models.length === 0 || models[0].id !== undefined
+}
+
+/**
+ * Shared model-picker partition: hides covered aliases unless current or searched, folds legacy
+ * models while browsing, and orders legacy models last with `legacy: true` when searching.
+ */
+export function modelPickerSections<T extends PickerModelInput>({
+  agent,
+  models,
+  current,
+  query,
+  expanded = false
+}: {
+  agent?: string
+  models: readonly T[]
+  current?: string | readonly (string | undefined)[]
+  query?: string
+  expanded?: boolean
+}): ModelPickerSections<T> {
+  const classes =
+    agent !== undefined
+      ? classifyAgentModels(
+          agent,
+          isListedModelArray(models)
+            ? models
+            : models.map((model) => ({
+                id: pickerModelId(model),
+                resolvedModel: model.resolvedModel,
+                isDefault: model.isDefault
+              }))
+        )
+      : null
+  const isCurrent = (id: string): boolean =>
+    Array.isArray(current) ? current.includes(id) : current !== undefined && id === current
+  const searching = Boolean(query?.trim())
+  const keepLegacyRows = searching || expanded
+  const currentRows: ModelPickerRow<T>[] = []
+  const legacyRows: ModelPickerRow<T>[] = []
+  let legacyCount = 0
+  for (const model of models) {
+    const id = pickerModelId(model)
+    const isHidden = classes ? classes.hidden.has(id) : Boolean(model.hidden)
+    if (isHidden && !searching && !isCurrent(id)) {
+      continue
+    }
+    const isLegacy = classes ? classes.legacy.has(id) : Boolean(model.legacy || model.isLegacy)
+    if (isLegacy) {
+      legacyCount += 1
+      if (keepLegacyRows) {
+        legacyRows.push(model.legacy === true ? model : { ...model, legacy: true as const })
+      }
+    } else {
+      currentRows.push(model)
+    }
+  }
+  if (searching) {
+    return { rows: [...currentRows, ...legacyRows], legacy: null }
+  }
+  return {
+    rows: currentRows,
+    legacy: legacyCount > 0 ? { rows: legacyRows, count: legacyCount } : null
+  }
 }
