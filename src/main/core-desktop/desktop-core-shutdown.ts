@@ -141,6 +141,8 @@ export function beginDesktopCoreShutdown(
   )
   core.desktopPushService?.stop()
   core.rateLimits?.stop()
+  core.claudeRuntimeAuth?.dispose()
+  core.claudeRuntimeAuth = null
   native.afterPushStopped()
   const { pluginHostShutdown, codexBackfillRecoveryShutdown, structuredAgentSessionShutdown } =
     stopPluginsAndSessions(core, trigger)

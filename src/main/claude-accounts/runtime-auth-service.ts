@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { toWindowsWslPath } from '../../shared/file-access/wsl-paths'
 import { resolveLocalAccountRuntimeTarget } from '../../shared/agent-accounts/local-account-runtime'
@@ -13,6 +13,7 @@ import {
   installClaudeWslProfileRouter
 } from './profiles/routing/claude-profile-installed-router'
 import { ClaudeObservedConfigDirs } from './profiles/routing/claude-observed-config-dirs'
+import { watchClaudeProfileSettings } from './profiles/setup/claude-profile-settings-watch'
 import type { ClaudeAccountSelectionTarget } from './selection/runtime-selection'
 import type { ClaudeRuntimeAuthPreparation } from './runtime-auth/runtime-auth-types'
 
@@ -22,6 +23,7 @@ export type ClaudeAccountFolder = { configDir: string; readPath: string }
 export class ClaudeRuntimeAuthService {
   readonly router: ClaudeProfileRouter
   private readonly wslRouter?: ClaudeWslProfileRouter
+  private readonly stopSettingsWatch: () => void
   private readonly dataRoot = getAppEnvironment().getPath('userData')
   private mutationQueue: Promise<unknown> = Promise.resolve()
 
@@ -31,6 +33,19 @@ export class ClaudeRuntimeAuthService {
   ) {
     const args = { getSettings: () => store.getSettings(), dataRoot: this.dataRoot }
     this.router = new ClaudeProfileRouter(args)
+    this.stopSettingsWatch = watchClaudeProfileSettings({
+      ready: this.router.envReady,
+      source: () => join(this.router.systemDefaultHome(), 'settings.json'),
+      refresh: async () => {
+        await Promise.all(
+          this.router.accountHomes().map((home) =>
+            this.router.prepareAccount(basename(dirname(home))).catch((error: unknown) => {
+              console.warn(`[claude-profile] Could not refresh ${home}/settings.json:`, error)
+            })
+          )
+        )
+      }
+    })
     installClaudeProfileRouter(this.router)
     installClaudeObservedConfigDirs(
       new ClaudeObservedConfigDirs(join(this.dataRoot, 'claude-observed-config-dirs.json'), () =>
@@ -42,6 +57,10 @@ export class ClaudeRuntimeAuthService {
     void this.publishAll().catch((error: unknown) => {
       console.warn('[claude-runtime-auth] Failed to publish the Claude account selection:', error)
     })
+  }
+
+  dispose(): void {
+    this.stopSettingsWatch()
   }
 
   prepareForClaudeLaunch(
