@@ -69,7 +69,10 @@ export function MobileNativeChatAskOptionRow({
         <MobileNativeChatAskMark selected={selected} multi={multi} />
         <View style={card.rowBody}>
           <View style={styles.titleLine}>
-            <Text style={[card.rowTitle, styles.title, askScaledText(type.rowTitle, textScale)]}>
+            <Text
+              style={[card.rowTitle, styles.title, askScaledText(type.rowTitle, textScale)]}
+              lineBreakStrategyIOS="hangul-word"
+            >
               {shown.shown}
             </Text>
             {recommended || shown.recommended ? <MobileNativeChatAskRecommended /> : null}
@@ -79,6 +82,7 @@ export function MobileNativeChatAskOptionRow({
             <Text
               style={[card.rowSubtitle, askScaledText(type.rowSubtitle, textScale)]}
               numberOfLines={selected || fullDescription ? undefined : 3}
+              lineBreakStrategyIOS="hangul-word"
             >
               {description}
             </Text>

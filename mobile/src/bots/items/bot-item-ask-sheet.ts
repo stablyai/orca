@@ -38,3 +38,16 @@ export function botItemAskSheetAfterGesture(
   }
   return botItemAskSheetStep(height, gesture.dy < 0 ? 'up' : 'down')
 }
+
+/** Whether a comment card measured in the window shows all its words inside a view measured there: its
+ *  edges, down to where the words start and from where they end, may be cut; a point of rounding counts. */
+export function botItemAskCommentWhole(
+  card: { top: number; height: number },
+  view: { top: number; height: number },
+  words: { top: number; bottom: number }
+): boolean {
+  return (
+    card.top + words.top >= view.top - 1 &&
+    card.top + card.height - words.bottom <= view.top + view.height + 1
+  )
+}

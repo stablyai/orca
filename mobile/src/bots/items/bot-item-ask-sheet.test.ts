@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest'
-import { botItemAskSheetAfterGesture, botItemAskSheetOpenHeight } from './bot-item-ask-sheet'
+import {
+  botItemAskCommentWhole,
+  botItemAskSheetAfterGesture,
+  botItemAskSheetOpenHeight
+} from './bot-item-ask-sheet'
 
 const heights = ['low', 'mid', 'high'] as const
 const screen = { windowHeight: 678 }
@@ -18,4 +22,14 @@ it('steps one height per tap or drag, and folds down from low or at the bottom e
   expect(heights.map((h) => botItemAskSheetAfterGesture(h, up))).toEqual(['mid', 'high', 'high'])
   expect(heights.map((h) => botItemAskSheetAfterGesture(h, down))).toEqual(['fold', 'low', 'mid'])
   expect(botItemAskSheetAfterGesture('high', toBottom)).toBe('fold')
+})
+
+it('counts the asking comment shown while all its words are inside the activity view', () => {
+  const view = { top: 100, height: 300 }
+  const words = { top: 44, bottom: 12 }
+  expect(botItemAskCommentWhole({ top: 250, height: 150 }, view, words)).toBe(true)
+  // Its byline cut off above, its words all below the view's top.
+  expect(botItemAskCommentWhole({ top: 60, height: 150 }, view, words)).toBe(true)
+  expect(botItemAskCommentWhole({ top: 50, height: 150 }, view, words)).toBe(false)
+  expect(botItemAskCommentWhole({ top: 280, height: 150 }, view, words)).toBe(false)
 })

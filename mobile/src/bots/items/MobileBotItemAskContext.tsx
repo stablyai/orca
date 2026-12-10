@@ -18,6 +18,7 @@ export function MobileBotItemAskContext({ body }: { body: string }): React.JSX.E
         content={words}
         textScale={prose.textScale}
         lineSpacing={prose.lineSpacing}
+        lineBreakStrategyIOS="hangul-word"
       />
     </View>
   )

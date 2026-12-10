@@ -176,7 +176,8 @@ export function useMobileBotItemAskSlot({
   send,
   commentScope,
   hasDraft = false,
-  context
+  context,
+  askCommentWhole
 }: {
   /** The item on its host, whose card keeps its unsent picks and words when the page closes. */
   itemKey: string
@@ -192,8 +193,11 @@ export function useMobileBotItemAskSlot({
   send: (text: string, answering: { askId: string; skipped: readonly number[] }) => void
   commentScope?: string | null
   hasDraft?: boolean
-  /** The agent's words that lead to the question, which the card shows at its full height. */
+  /** The agent's words that lead to the question, which the card can show at its full height. */
   context?: ReactNode
+  /** Whether the asking comment shows whole in the Activity now; the full-height card repeats its
+   *  words only when it doesn't. */
+  askCommentWhole?: () => Promise<boolean>
 }): {
   card: React.JSX.Element | null
   /** The card or its strip stands for the question. */
@@ -206,13 +210,19 @@ export function useMobileBotItemAskSlot({
   fold: () => void
   /** How much of the card shows. */
   sheetHeight: MobileNativeChatAskSheetHeight
+  /** The full-height card shows the asking comment's words. */
+  contextShown: boolean
 } {
   const t = useMobileTranslation()
   const [folded, setFolded] = useState<string | null>(null)
   const textScale = nativeChatFontScale(useNativeChatTextSettings().size)
   // Each ask, and each time it unfolds, opens at the screen's height: the card upright, low on its side.
   const window = useWindowDimensions()
-  const [sheet, setSheet] = useState<{ askId: string; height: MobileNativeChatAskSheetHeight }>()
+  const [sheet, setSheet] = useState<{
+    askId: string
+    height: MobileNativeChatAskSheetHeight
+    context: boolean
+  }>()
   // As chat's card, it waits while dictation runs or lands in the box.
   const mic = useContext(BotItemCommentMicContext)
   const micBusy = mic?.micActive === true || mic?.micProcessing === true
@@ -238,15 +248,24 @@ export function useMobileBotItemAskSlot({
       retireBotItemAskCardDraft(itemKey, hostItem, hostEvents)
     }
   }, [itemKey, hostItem, hostEvents])
-  const sheetHeight =
-    sheet && sheet.askId === key ? sheet.height : botItemAskSheetOpenHeight(window)
+  const own = sheet && sheet.askId === key ? sheet : null
+  const sheetHeight = own ? own.height : botItemAskSheetOpenHeight(window)
+  const contextShown = sheetHeight === 'high' && own?.context === true && Boolean(context)
+  // Measured as it rises, before the taller card covers more of the Activity: words read there stay out.
+  const setHeight = (askId: string, height: MobileNativeChatAskSheetHeight): void => {
+    if (height !== 'high' || !askCommentWhole) {
+      setSheet({ askId, height, context: height === 'high' })
+      return
+    }
+    void askCommentWhole().then((whole) => setSheet({ askId, height, context: !whole }))
+  }
   const fold = (): void => {
     Keyboard.dismiss()
     setFolded(key)
     setSheet(undefined)
   }
   if (!ask) {
-    return { card: null, askOpen, askShown, strip: null, fold, sheetHeight }
+    return { card: null, askOpen, askShown, strip: null, fold, sheetHeight, contextShown }
   }
   const first = ask.shape.decisions[ask.open[0]!]!
   return {
@@ -254,6 +273,7 @@ export function useMobileBotItemAskSlot({
     askShown,
     fold,
     sheetHeight,
+    contextShown,
     strip:
       askOpen && !askShown
         ? {
@@ -275,11 +295,11 @@ export function useMobileBotItemAskSlot({
           handle: (
             <MobileBotItemAskSheetHandle
               height={sheetHeight}
-              onHeight={(height) => setSheet({ askId: ask.askId, height })}
+              onHeight={(height) => setHeight(ask.askId, height)}
               onFold={fold}
             />
           ),
-          context
+          context: contextShown ? context : null
         }}
         textScale={textScale}
         questionKeys={ask.open.map(String)}

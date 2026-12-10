@@ -137,10 +137,48 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
     },
     [release, scopeKey]
   )
+  /** Scrolls so the view ends just above a point measured in the window, as the top of the card after the
+   *  last one to show. */
+  const endAt = useCallback(
+    (y: number) => {
+      release()
+      scroll.current?.measureInWindow((_x, top, _width, view) => {
+        const at = Math.max(0, offset.current + y - top - view)
+        centring.current =
+          Math.abs(at - offset.current) > 1
+            ? { scope: scopeKey, target: at, at: offset.current }
+            : null
+        scroll.current?.scrollTo({ y: at, animated: false })
+      })
+    },
+    [release, scopeKey]
+  )
+  /** The view's span in the window. */
+  const measureView = useCallback(
+    (done: (span: { top: number; height: number } | null) => void) => {
+      const view = scroll.current
+      if (!view) {
+        done(null)
+        return
+      }
+      view.measureInWindow((_x, top, _width, height) => done({ top, height }))
+    },
+    []
+  )
   const followTail = tail.jumpToTail
   const jumpToTail = useCallback(() => {
     centring.current = null
     followTail()
   }, [followTail])
-  return { tail, ref, onScroll, onContentSizeChange, onLayout, center, jumpToTail }
+  return {
+    tail,
+    ref,
+    onScroll,
+    onContentSizeChange,
+    onLayout,
+    center,
+    endAt,
+    measureView,
+    jumpToTail
+  }
 }

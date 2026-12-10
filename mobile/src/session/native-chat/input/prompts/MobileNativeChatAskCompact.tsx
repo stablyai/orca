@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react'
-import { Pressable, ScrollView, Text, View } from 'react-native'
+import { useState, type ReactNode } from 'react'
+import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native'
 import { MessageCircleQuestion } from 'lucide-react-native'
 import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
 import { firstMarkdownPlainLine } from '../../../../../../src/shared/markdown/markdown-plain-line'
@@ -20,8 +20,11 @@ import {
 } from './MobileNativeChatAskOptionRow'
 
 const MIN_TOUCH_TARGET = 44
+/** Send's pill, which sits on the question's first line. */
+const SEND_HEIGHT = 36
 
-/** The card at its lowest: the question on one line beside Send, and every option's name, two to a row. */
+/** The card at its lowest: the question in up to two lines with Send on the first, and every option's
+ *  name, two to a row upright and three on its side; a name too long for its cell takes a wider one. */
 export function MobileNativeChatAskCompact({
   question,
   selected,
@@ -40,27 +43,40 @@ export function MobileNativeChatAskCompact({
   const card = useThemedStyles(mobileNativeChatAskStylesSheet)
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
+  const window = useWindowDimensions()
+  const columns = window.width > window.height ? 3 : 2
+  // Cells each name has outgrown at this column count, keyed so a new count measures afresh.
+  const [spans, setSpans] = useState<Record<string, number>>({})
   const titleSize = askScaledText(type.rowTitle, textScale)
+  // The question's first line, the glyph and Send share one centre line.
+  const lineHeight = type.rowTitle.lineHeight * textScale
+  const line = Math.max(SEND_HEIGHT, lineHeight)
   return (
     <>
       <View style={styles.head}>
-        <View style={card.titleMark}>
+        <View style={[card.titleMark, { marginTop: (line - type.rowTitle.lineHeight) / 2 }]}>
           <MessageCircleQuestion
             size={TITLE_GLYPH_SIZE}
             color={colors.agentQuestion}
             strokeWidth={2}
           />
         </View>
-        <Text style={[card.title, titleSize, styles.headTitle]} numberOfLines={1}>
+        <Text
+          style={[card.title, titleSize, styles.headTitle, { marginTop: (line - lineHeight) / 2 }]}
+          numberOfLines={2}
+          lineBreakStrategyIOS="hangul-word"
+        >
           {firstMarkdownPlainLine(question.question)}
         </Text>
-        {send}
+        <View style={{ marginTop: (line - SEND_HEIGHT) / 2 }}>{send}</View>
       </View>
       <ScrollView style={styles.scroll} keyboardShouldPersistTaps="always">
         <View style={[card.group, styles.grid]}>
           {question.options.map((option, at) => {
             const shown = nativeChatQuestionOptionLabel(option.label)
             const on = selected.includes(at)
+            const key = `${columns}:${at}:${option.label}`
+            const span = spans[key] ?? 1
             return (
               <Pressable
                 key={`${at}:${option.label}`}
@@ -69,10 +85,23 @@ export function MobileNativeChatAskCompact({
                 accessibilityHint={option.description}
                 disabled={disabled}
                 onPress={() => onToggle(at)}
-                style={({ pressed }) => [styles.cell, pressed && pressedStyle]}
+                style={({ pressed }) => [
+                  styles.cell,
+                  { width: `${(span / columns) * 100}%` },
+                  pressed && pressedStyle
+                ]}
               >
                 <MobileNativeChatAskMark selected={on} multi={question.multiSelect} />
-                <Text style={[card.rowTitle, titleSize, styles.cellLabel]} numberOfLines={2}>
+                <Text
+                  style={[card.rowTitle, titleSize, styles.cellLabel]}
+                  numberOfLines={span < columns ? undefined : 2}
+                  lineBreakStrategyIOS="hangul-word"
+                  onTextLayout={(event) => {
+                    if (event.nativeEvent.lines.length > 1 && span < columns) {
+                      setSpans((was) => ({ ...was, [key]: span + 1 }))
+                    }
+                  }}
+                >
                   {shown.shown}
                 </Text>
                 {option.recommended || shown.recommended ? (
@@ -90,7 +119,7 @@ export function MobileNativeChatAskCompact({
 const stylesSheet = themedStyleSheet(() => ({
   head: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: spacing.md,
     paddingTop: spacing.xs,
     paddingLeft: ASK_CARD_PADDING + LIST_ROW_PADDING,
@@ -106,7 +135,6 @@ const stylesSheet = themedStyleSheet(() => ({
     marginBottom: ASK_CARD_PADDING
   },
   cell: {
-    width: '50%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,

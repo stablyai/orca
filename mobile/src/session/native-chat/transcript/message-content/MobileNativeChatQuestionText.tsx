@@ -9,11 +9,11 @@ const NO_MARKDOWN_IMAGES = (): null => null
 
 type Props = Pick<
   ComponentProps<typeof MobileNativeChatMarkdown>,
-  'content' | 'tone' | 'rangeSelectable'
+  'content' | 'tone' | 'rangeSelectable' | 'lineBreakStrategyIOS'
 > & {
   /** The surface's text size; the markdown scales its own sizes to match. */
   fontSize?: number
-  /** The question heads its card: the card's 15/20 title, strong. */
+  /** The question heads its card: the card's 15/20 title, strong, its Korean words kept whole. */
   title?: boolean
   /** The title at the reader's chat text size, as a factor on its 15/20. */
   textScale?: number
@@ -31,7 +31,8 @@ export function MobileNativeChatQuestionText({
   tone,
   style,
   content,
-  rangeSelectable
+  rangeSelectable,
+  lineBreakStrategyIOS
 }: Props): React.JSX.Element {
   const markdownStyles = useThemedStyles(stylesSheet)
   const { paragraph } = markdownStyles
@@ -41,6 +42,7 @@ export function MobileNativeChatQuestionText({
       <MobileNativeChatMarkdown
         content={content}
         rangeSelectable={rangeSelectable}
+        lineBreakStrategyIOS={lineBreakStrategyIOS ?? (title ? 'hangul-word' : undefined)}
         tone={title ? 'strong' : tone}
         textScale={size / paragraph.fontSize}
         // The prose's leading scaled to the title's own line height.
