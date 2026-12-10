@@ -4,7 +4,7 @@ import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catal
 import type { HostWorktreeInfo } from '../worktree/catalog/home-worktree-info'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { hostAgents } from '../agents/agent-list-rows'
-import { pickHomeWslHosts, withWslHostAgents } from './home-wsl-host-agents'
+import { HOME_ROWS_TOO_LARGE, pickHomeWslHosts, withWslHostAgents } from './home-wsl-host-agents'
 
 const wsl: MobileRelayHost = {
   hostId: 'runtime:wsl',
@@ -134,5 +134,19 @@ describe('Home WSL host agents', () => {
       ['desk:runtime:mac:pane-1', 'Build Mac']
     ])
     expect(rows[0]).toMatchObject({ clearable: false, unread: undefined })
+  })
+
+  it('names a server too large for one reply on its desktop’s card, with no agents or counts', () => {
+    const info = withWslHostAgents(
+      { desk: desktop([]) },
+      [
+        { desktopHostId: 'desk', host: paired },
+        { desktopHostId: 'desk', host: wsl }
+      ],
+      [HOME_ROWS_TOO_LARGE, [row('runtime:wsl', 'wsl-wt')]]
+    )
+    expect(info.desk?.tooLargeHosts).toEqual(['Build Mac'])
+    expect(info.desk?.agents?.map((entry) => entry.executionHost?.id)).toEqual(['runtime:wsl'])
+    expect(info.desk?.totalWorktrees).toBe(2)
   })
 })

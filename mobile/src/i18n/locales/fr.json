@@ -1703,7 +1703,8 @@
       "pairingTemporarilyUnavailable": "Appairage temporairement indisponible",
       "unlockHint": "Déverrouillez votre téléphone, puis touchez pour réessayer.",
       "worktreeAccessibilitySummary": "{{summary}}, {{activeCount}} en activité",
-      "tapToPairAgain": "Touchez pour appairer à nouveau"
+      "tapToPairAgain": "Touchez pour appairer à nouveau",
+      "serverTooLarge": "{{name}} : trop d’espaces de travail à lister"
     },
     "hostProtocolGate": {
       "checkingCompatibility": "Vérification de la compatibilité de l'hôte"

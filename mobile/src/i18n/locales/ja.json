@@ -1649,7 +1649,8 @@
       "pairingTemporarilyUnavailable": "ペアリングが一時的に利用できません",
       "unlockHint": "スマートフォンのロックを解除してから、タップして再試行してください。",
       "worktreeAccessibilitySummary": "{{summary}}、{{activeCount}} 件がアクティブ",
-      "tapToPairAgain": "タップして再ペアリング"
+      "tapToPairAgain": "タップして再ペアリング",
+      "serverTooLarge": "{{name}}: ワークスペースが多すぎて一覧表示できません"
     },
     "hostProtocolGate": {
       "checkingCompatibility": "ホストの互換性を確認中"

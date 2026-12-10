@@ -1647,7 +1647,8 @@
       "pairingTemporarilyUnavailable": "配對暫時無法使用",
       "unlockHint": "解鎖手機後，點一下以重試",
       "worktreeAccessibilitySummary": "{{summary}}，{{activeCount}} 個使用中",
-      "tapToPairAgain": "點一下重新配對"
+      "tapToPairAgain": "點一下重新配對",
+      "serverTooLarge": "{{name}}：工作區過多，無法列出"
     },
     "hostProtocolGate": {
       "checkingCompatibility": "正在檢查主機相容性"

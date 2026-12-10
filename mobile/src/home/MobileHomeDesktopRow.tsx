@@ -113,7 +113,13 @@ export function MobileHomeDesktopRow(props: {
   // The verdict's own second line (what to check on the desktop); credential copy wins.
   const verdictDetail =
     credentialHint === null && 'detail' in props.verdict ? (props.verdict.detail ?? null) : null
-  const details = [credentialHint, verdictDetail].filter((line): line is string => Boolean(line))
+  // A relayed server whose rows can't be sent in one reply: its agents aren't listed, so say why.
+  const tooLarge = (connected ? (props.worktreeInfo?.tooLargeHosts ?? []) : []).map((name) =>
+    t('components.hostCard.serverTooLarge', '{{name}}: too many workspaces to list', { name })
+  )
+  const details = [credentialHint, verdictDetail, ...tooLarge].filter((line): line is string =>
+    Boolean(line)
+  )
   const statusLine = connected && worktreeSummary.visual ? worktreeSummary.visual : statusLabel
   const needsYou = connected ? props.needsYou : 0
   const needsYouLabel =

@@ -51,6 +51,8 @@ export type HostWorktreeInfo = {
   /** The agents of a read the connection has since lost: what they were, not what they are. */
   lastSeenAgents?: readonly HomeAgentEntry[]
   catalogUnavailable?: boolean
+  /** Its relayed hosts whose rows can't be sent in one reply, by label: their agents aren't listed. */
+  tooLargeHosts?: readonly string[]
   // The counts are the last proven ones, kept across a failed refresh.
   staleCounts?: boolean
   // Epoch ms of the last proven counts.

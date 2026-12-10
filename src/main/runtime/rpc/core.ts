@@ -10,6 +10,7 @@ import type { AgentLaunchResult } from '../../../shared/agent-launch/contracts/a
 import type { TerminalStreamFrame } from '../../../shared/terminal/stream/terminal-stream-protocol'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import type { RelayPhoneReader } from '../mobile-desktop-relay/mobile-relay-host-rows-announcer'
+import type { RelayHostWorktreesOptions } from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { OrchestrationCompatibilityCallerAuthority } from '../orchestration/terminal-authority/orchestration-compatibility-authority'
 import type { StructuredAgentCliSourceEvidence } from '../../native-chat/conversation-adoption/structured-agent-cli-source'
 import type {
@@ -222,7 +223,7 @@ export type RpcContext = {
     worktrees(
       hostId: string,
       reader?: RelayPhoneReader,
-      options?: { coarseActivity: true }
+      options?: RelayHostWorktreesOptions
     ): Promise<MobileRelayHostWorktreesResult>
     projectCatalogs(onCatalogsChanged?: () => void): Promise<PairedServerCatalog[]>
     pauseProjectCatalogs?(): void
