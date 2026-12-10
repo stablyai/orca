@@ -4,7 +4,8 @@ import type { Automation } from '../../shared/automations/automation-definition'
 import type { Bot } from '../../shared/bot-types'
 import { BotAgentSetupSchema, botAutomationSetup } from '../../shared/bots/bot-agent-setup'
 
-type BotAutomationAgent = Pick<Automation, 'id' | 'agentId' | 'bot'>
+type BotAutomationAgent = Pick<Automation, 'id' | 'agentId' | 'bot'> &
+  Partial<Pick<Automation, 'on'>>
 export type BotAutomationAgentPatch = Pick<Partial<Automation>, 'bot'> & { agentId: Bot['agent'] }
 
 function runAgent(automation: BotAutomationAgent, bots: readonly Bot[]): Bot['agent'] | null {
@@ -59,7 +60,11 @@ export async function syncBotAutomationAgents(
   automations: readonly BotAutomationAgent[],
   bot: Pick<Bot, 'id' | 'agent' | 'launch'>,
   previousAgent: Bot['agent'],
-  update: (automationId: string, patch: BotAutomationAgentPatch) => Promise<unknown>
+  update: (
+    automationId: string,
+    patch: BotAutomationAgentPatch,
+    since?: Pick<Automation, 'on' | 'bot'>
+  ) => Promise<unknown>
 ): Promise<number> {
   let moved = 0
   for (const automation of automations) {
@@ -78,7 +83,8 @@ export async function syncBotAutomationAgents(
       continue
     }
     try {
-      await update(automation.id, patch)
+      // A pin edited since this read is refused, not overwritten.
+      await update(automation.id, patch, pinMoves ? { on: automation.on, bot: target } : undefined)
       moved += pinMoves ? 1 : 0
     } catch (error) {
       console.warn(

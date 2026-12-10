@@ -1,6 +1,7 @@
 import type { BotSessionHooks } from '../bots/bot-turn-ended'
 import { UNSET_BOT_SESSION_HOOKS } from '../bots/bot-session-hooks-unset'
 import { join } from 'node:path'
+import type { Automation } from '../../shared/automations/automation-definition'
 import type { AgentStatusOrchestrationContext } from '../../shared/agent-status/contracts/agent-status-types'
 import type { BotAccessRequestWatch } from '../bots/bot-access-request-watch'
 import type { ConnectorGitHubInstallations } from '../connector-cloud/connector-github-installations'
@@ -104,7 +105,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
         this.store?.listAutomations?.() ?? [],
         bot,
         previousAgent,
-        (id, patch) => this.updateAutomation(id, patch)
+        (id, patch, since) => this.updateAutomation(id, patch, since && { unchangedSince: since })
       ).catch((error: unknown) => {
         console.warn("[bots] could not move the bot's automations to its new agent", error)
         return 0
@@ -266,7 +267,11 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   }
 
   abstract deleteAutomation(id: string): Promise<{ removed: boolean; id: string }>
-  abstract updateAutomation(id: string, updates: BotAutomationAgentPatch): Promise<unknown>
+  abstract updateAutomation(
+    id: string,
+    updates: BotAutomationAgentPatch,
+    options?: { unchangedSince?: Pick<Automation, 'on' | 'bot'> }
+  ): Promise<unknown>
   abstract notifyMcpServersChanged(): void
 
   protected abstract leaveBotGroups(botId: string): Promise<void>

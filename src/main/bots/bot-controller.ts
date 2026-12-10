@@ -242,7 +242,8 @@ export class BotController {
       this.shareNames.saved(bot, next)
       this.deps.notifyBotsWritten(next.name !== bot.name)
       if (next.agent !== bot.agent) {
-        onPinnedMoved?.((await this.deps.botAgentChanged?.(next, bot.agent)) ?? 0)
+        const moved = (await this.deps.botAgentChanged?.(next, bot.agent)) ?? 0
+        onPinnedMoved?.(moved)
       }
       return next
     })

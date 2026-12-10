@@ -9,6 +9,9 @@ import { callBots, findBot } from './bot'
 export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
   'bot set': async ({ flags, client, json }) => {
     const selector = getRequiredStringFlag(flags, 'bot')
+    if (flags.get('agent') === '') {
+      throw new RuntimeClientError('invalid_argument', '--agent needs a value.')
+    }
     const edit = getBotAgentSetupEdit(flags)
     if (edit?.kind !== 'set') {
       throw new RuntimeClientError('invalid_argument', 'Pass --agent, --model, --effort, or a mix.')
@@ -16,7 +19,7 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
 
     const bot = await findBot(client, selector)
     const switching = edit.agent !== undefined && edit.agent !== bot.agent
-    if (edit.agent && !switching && edit.model === undefined && edit.effort === undefined) {
+    if (edit.agent && !switching && !flags.has('model') && !flags.has('effort')) {
       const note = `${bot.name} already uses ${bot.agent}; nothing changed.`
       console.log(json ? JSON.stringify({ ok: true, result: { bot, note } }, null, 2) : note)
       return

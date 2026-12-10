@@ -108,6 +108,13 @@ it('changes only the requested launch choices and preserves them when an edit is
       error: { code: 'invalid_argument' }
     })
     agentUpdates.length = 0
+    for (const blank of [
+      ['--agent', ''],
+      ['--agent', 'pi', '--model', ''],
+      ['--agent', 'pi', '--effort', '']
+    ]) {
+      expect(await set(...blank)).toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
+    }
     expect(await set('--agent', 'pi')).toMatchObject({ result: { bot: { agent: 'pi' } } })
     expect(agentUpdates).toEqual([])
     expect(await set('--agent', 'codex')).toMatchObject({
