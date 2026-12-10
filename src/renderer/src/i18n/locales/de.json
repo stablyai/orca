@@ -27454,9 +27454,11 @@
     "saveFailed": "Deine Auswahl konnte nicht gespeichert werden. Versuche es erneut.",
     "notNow": "Nicht jetzt",
     "global": {
-      "title": "Windows als Standard-Laufzeit festlegen",
-      "why": "Neue Projekte laufen standardmäßig in WSL. Orca beendet die Unterstützung für Agenten in WSL bei Projekten auf Windows-Laufwerken, daher sollten neue Projekte unter Windows laufen, wo sich Agenten eventuell neu anmelden müssen. Projekte, die jetzt WSL nutzen, behalten es samt ihrer Agent-Anmeldungen, bis du für jedes einzeln entscheidest.",
+      "title": "Neue Projekte auf Windows-Laufwerken unter Windows ausführen",
+      "why": "Neue Projekte, die du auf einem Windows-Laufwerk (wie C:\\) hinzufügst, laufen standardmäßig in WSL. Orca beendet die Unterstützung dafür, daher sorgt „Windows verwenden“ dafür, dass neue Projekte auf Windows-Laufwerken unter Windows laufen, wo sich Agenten eventuell neu anmelden müssen.",
+      "unaffected": "Bestehende Projekte behalten ihre jetzige Laufzeit. Projekte in WSL (\\\\wsl.localhost) sind nicht betroffen.",
       "useWindows": "Windows verwenden",
+      "dontAskAgain": "Nicht mehr fragen",
       "movedWorkspace": "Agents im Arbeitsbereich von {{name}} in {{from}} starten dann mit der Einrichtung von {{to}}; seine Terminals starten weiter in {{from}}.",
       "movedWorkspaceFix": "Wenn du das nicht möchtest, stelle das Projekt vorher in den Einstellungen auf Windows oder auf seine eigene Distribution um."
     },
@@ -27475,6 +27477,11 @@
       "wslFolder": "Ein Teil von {{name}} liegt in {{distro}}, daher kann das Projekt nicht als Ganzes zu Windows wechseln. Klone sein Repository vom Windows-Laufwerk nach {{distro}} oder entferne zuerst den WSL-Ordner aus dem Projekt.",
       "repairOneWay": "Reparieren lässt sich nicht rückgängig machen: Diese Arbeitsbereiche funktionieren danach nur noch mit Git für Windows."
     }
+  },
+  "wslHostWindowsDriveFolder": {
+    "choice": "Auf {{drive}} lassen, Agenten in {{distro}} ausführen",
+    "updateHost": "Orca in {{distro}} aktualisieren, um dort Agenten in einem Ordner auf einem Windows-Laufwerk auszuführen.",
+    "warning": "Nur für Agenten und Terminals. Quellcodeverwaltung, Worktrees und Branches bleiben im Windows-Eintrag. Änderungen aus Windows erscheinen beim Aktualisieren. Suche und Schnellöffnen können bei großen Ordnern langsam sein oder abbrechen. Git, das Agenten dort selbst ausführen, kann falsche Zeilenende-Änderungen melden und langsam sein."
   },
   "wslDriveUnc": {
     "label": "Speicherort",

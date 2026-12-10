@@ -7,6 +7,8 @@ import type {
 } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { redactKagiSessionToken } from '../../../../../shared/browser/navigation/browser-url'
+import { normalizeBrowserHistoryUrl } from '../../../../../shared/workspace-session/workspace-session-browser-history'
+import { isChromiumErrorPage } from '../describe-page/browser-page-url-display'
 import { deferBrowserPageNavigation } from '../navigate/browser-page-deferred-navigation'
 import {
   clearRemoteBrowserPendingInitialOpen,
@@ -30,6 +32,13 @@ type RemoteBrowserNavigationCommandOptions = Pick<
 > & {
   navigationSequence: { current: number }
   applyRemoteTabMetadata: (tab: Pick<BrowserTabInfo, 'url' | 'title'>) => void
+  /** Normalized URL this pane last filed in history, if any. */
+  readFiledRemoteHistoryUrl: () => string | undefined
+  countRemoteRevisit: (tab: Pick<BrowserTabInfo, 'url' | 'title'>) => void
+}
+
+function toHistoryUrl(url: string | undefined): string {
+  return normalizeBrowserHistoryUrl(url || 'about:blank')
 }
 
 export async function runRemoteBrowserNavigationCommand(
@@ -46,7 +55,9 @@ export async function runRemoteBrowserNavigationCommand(
     setPaneNotice,
     setPaneBusy,
     navigationSequence,
-    applyRemoteTabMetadata
+    applyRemoteTabMetadata,
+    readFiledRemoteHistoryUrl,
+    countRemoteRevisit
   }: RemoteBrowserNavigationCommandOptions,
   method: 'browser.goto' | 'browser.back' | 'browser.forward' | 'browser.reload',
   url?: string,
@@ -73,6 +84,11 @@ export async function runRemoteBrowserNavigationCommand(
   if (method !== 'browser.reload') {
     clearRemoteBrowserPendingInitialOpen(browserTab.id)
   }
+  // A URL-changing load is counted when its new URL is filed; only a load of the URL already filed needs counting here.
+  const revisitUrl =
+    method === 'browser.goto' || method === 'browser.reload'
+      ? readFiledRemoteHistoryUrl()
+      : undefined
   const sequence = ++navigationSequence.current
   lifecycle.session.invalidateTabInfoReads()
   let pageId: string | null = null
@@ -138,6 +154,16 @@ export async function runRemoteBrowserNavigationCommand(
     if (!ownsAction()) {
       return
     }
+    const loadedResult = result && !isChromiumErrorPage(result.url) ? result : undefined
+    // An aborted goto (download, 204) returns the old page, so the result must also be the requested URL.
+    if (
+      loadedResult &&
+      revisitUrl !== undefined &&
+      toHistoryUrl(loadedResult.url) === revisitUrl &&
+      (method !== 'browser.goto' || toHistoryUrl(url) === revisitUrl)
+    ) {
+      countRemoteRevisit(loadedResult)
+    }
     await lifecycle.session.refreshTabInfo(pageToken, {
       onApplied: (tab) => {
         if (!ownsAction() || !commandError || tab.loadError) {
@@ -161,11 +187,9 @@ export async function runRemoteBrowserNavigationCommand(
         }
         if (isRemoteBrowserPageMissingError(error)) {
           reportFailure(error)
-        } else if (result) {
-          if (!result.url.startsWith('chrome-error:')) {
-            applyRemoteTabMetadata(result)
-          }
-        } else {
+        } else if (loadedResult) {
+          applyRemoteTabMetadata(loadedResult)
+        } else if (!result) {
           reportFailure(commandError ?? error)
         }
       }

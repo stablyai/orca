@@ -19,9 +19,9 @@ const NewTabRow = lazyZodSchema(() =>
       parentSessionId: true,
       parentSessionTitle: true,
       parentSessionKeepOpen: true,
-      viewMode: true
+      viewMode: true,
+      shellOverride: true
     })
-    .extend({ shellOverride: z.string().optional() })
     .partial()
 )
 

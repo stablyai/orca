@@ -1,4 +1,4 @@
-// Outbound Telegram delivery (HTML chunking, inline buttons), prompt & callback helpers, and outbox drain.
+// Outbound Telegram delivery (HTML chunking, reply.md, inline buttons), prompt & callback helpers, and outbox drain.
 import { randomBytes } from 'node:crypto'
 import type { Bot } from '../../shared/bot-types'
 import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
@@ -21,10 +21,12 @@ import {
   chunkTelegramHtml,
   escapeTelegramHtml,
   markdownToTelegramHtml,
+  shouldAttachReplyDocument,
   stripTelegramHtml,
   TELEGRAM_MAX_MESSAGE_CHARS
 } from './telegram-format'
 import type { TurnSlot } from './telegram-bridge-slots'
+import { sendReplyDocument } from './telegram-media'
 import type { TelegramStateStore } from './telegram-state-store'
 
 export type PendingTelegramPrompt = {
@@ -202,6 +204,11 @@ export async function deliverTelegramAnswer(p: {
   const messageThreadId = p.target.kind === 'topic' ? p.target.threadId : undefined
   const replyId =
     p.replyToMessageId ?? (p.target.kind === 'chain' ? p.target.rootMessageId : undefined)
+  if (shouldAttachReplyDocument(p.markdown, chunks)) {
+    const docMsg = await sendReplyDocument(p, footer, messageThreadId, replyId)
+    await p.stateStore.addMessageToThread(p.target.telegramBotId, p.externalId, docMsg.message_id)
+    return [docMsg]
+  }
   const sent: TelegramMessage[] = []
   for (let i = 0; i < chunks.length; i += 1) {
     const html = chunks[i]!

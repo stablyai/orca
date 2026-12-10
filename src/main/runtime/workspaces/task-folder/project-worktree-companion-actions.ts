@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { literalPathspec } from '../../../git/source-control/git-pathspec'
 import { isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
 import { readLocalFilePrefix } from '../../../filesystem/local-file-io/local-regular-file-read'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
@@ -303,11 +304,10 @@ export async function getCompanionFileDiff(args: {
     return { diff: `--- /dev/null\n+++ b/${normalizedRel}\n${lines.join('\n')}${suffix}` }
   }
 
+  const pathspec = literalPathspec(normalizedRel, member.checkoutPath, {})
   const [stagedDiff, unstagedDiff] = await Promise.all([
-    runTaskFolderGit(member.checkoutPath, ['diff', '--cached', '--', normalizedRel]).catch(
-      () => ''
-    ),
-    runTaskFolderGit(member.checkoutPath, ['diff', '--', normalizedRel]).catch(() => '')
+    runTaskFolderGit(member.checkoutPath, ['diff', '--cached', '--', pathspec]).catch(() => ''),
+    runTaskFolderGit(member.checkoutPath, ['diff', '--', pathspec]).catch(() => '')
   ])
   const diff =
     stagedDiff.trim() && unstagedDiff.trim()

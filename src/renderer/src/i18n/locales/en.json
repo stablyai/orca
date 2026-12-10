@@ -7185,7 +7185,8 @@
               }
             },
             "rateLimitResetsAvailable_one": "{{count}} reset available",
-            "rateLimitResetsAvailable_other": "{{count}} resets available"
+            "rateLimitResetsAvailable_other": "{{count}} resets available",
+            "remoteOwnerManagedByDesktop": "Accounts for {{server}} are managed by its host desktop."
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH Host"
@@ -16186,6 +16187,18 @@
           "staleUsage": "Last known usage — the latest refresh failed: {{reason}}",
           "usageLabel": "Usage",
           "noAllowance": "Copilot reported no AI credit allowance for this account."
+        },
+        "RemoteCliUsageAccountsSection": {
+          "signedInOnHost": "Signed in on {{server}}",
+          "grokSubtitle": "Shows Grok CLI usage reported by {{server}}.",
+          "cursorSubtitle": "Shows Cursor plan usage reported by {{server}}.",
+          "copilotSubtitle": "Shows GitHub Copilot AI credit usage reported by {{server}}.",
+          "grokSignedOut": "Not signed in to Grok CLI on {{server}}",
+          "grokSignedOutHelp": "Run grok login on {{server}}, then click Refresh usage here.",
+          "cursorSignedOut": "No Cursor sign-in found on {{server}}",
+          "cursorSignedOutHelp": "Sign in with Cursor IDE or run cursor-agent login on {{server}}, then click Refresh usage here.",
+          "copilotSignedOut": "No GitHub Copilot CLI sign-in found on {{server}}",
+          "copilotSignedOutHelp": "Run copilot login on {{server}}, then click Refresh usage here."
         }
       },
       "right": {
@@ -25051,7 +25064,17 @@
           "position": "position",
           "bold": "bold",
           "bright": "bright",
-          "ansi": "ansi"
+          "ansi": "ansi",
+          "predictive": "predictive",
+          "localEcho": "local echo",
+          "echo": "echo",
+          "remote": "remote",
+          "ssh": "ssh",
+          "latency": "latency",
+          "lag": "lag",
+          "underline": "underline",
+          "dim": "dim",
+          "style": "style"
         },
         "claudeCodeThemeSync": {
           "description": "Claude Code on this computer uses your terminal colors and follows theme changes live, including outside Orca. Turning this off restores your previous Claude Code theme. Picking a theme in Claude Code stops the sync.",
@@ -25696,7 +25719,9 @@
         "server": {
           "sectionDescription": "The Orca account {{host}} runs as, for its bots’ Slack, GitHub, Linear and webhooks.",
           "unread": "Can’t read {{host}}’s Orca account. Update or reconnect {{host}}.",
-          "signInThere": "Run `orca auth login` on {{host}} to sign it in."
+          "signInThere": "Run `orca auth login` on {{host}} to sign it in.",
+          "wslConnecting": "Connecting to {{host}}…",
+          "wslNotConnected": "Connect {{host}} in Settings → Remote Orca servers to view or sign in its Orca account."
         }
       },
       "hostScope": {
@@ -25712,6 +25737,44 @@
         "serverDescription": "Terminal themes used by {{host}} for phones and headless terminals.",
         "serverLoadFailed": "Couldn't load terminal themes from {{host}}.",
         "retry": "Try again"
+      },
+      "wslHosts": {
+        "account": {
+          "signedOutHeading": "Signed out of Orca",
+          "expiredHeading": "Sign-in expired",
+          "signedOutDetail": "Needed for direct phone access.",
+          "updateFirst": "Update Orca to sign in for direct phone access.",
+          "cantSave": "Can’t save sign-in: {{reason}}",
+          "confirmCode": "Confirm <userCode>{{code}}</userCode> in your browser.",
+          "signIn": "Sign in",
+          "signInAgain": "Sign in again",
+          "mobileGroupHeader": "Sign in WSL hosts for direct phone access.",
+          "mobileSignedOutShort": "Signed out",
+          "mobileExpiredShort": "Sign-in expired",
+          "mobileUpdateFirstShort": "Update Orca first",
+          "mobileSingleSignedOut": "isn’t signed in — needed for direct phone access.",
+          "mobileSingleExpired": "sign-in expired — needed for direct phone access.",
+          "mobileSingleUpdateFirst": "needs an Orca update for direct phone access.",
+          "mobileSingleCantSave": "can’t save sign-in: {{reason}}"
+        }
+      },
+      "TerminalPredictiveEcho": {
+        "allRemoteHosts": "All remote hosts",
+        "modeOffDescription": "Disabled. Every keystroke waits for the remote host to echo back.",
+        "modeAlwaysDescription": "Always predict typing on remote terminals once the prompt confirms echo. Passwords and hidden-cursor screens stay hidden.",
+        "modeAutoDescription": "Predicts typing automatically on high-latency remote terminals and stays off on fast links. Passwords and modals stay hidden.",
+        "title": "Remote predictive local echo",
+        "searchDescription": "Show typed characters immediately in high-latency remote SSH and remote runtime terminals before the host echoes back.",
+        "applyTo": "Apply to",
+        "reset": "Reset",
+        "modeAuto": "Auto",
+        "modeAlways": "Always",
+        "modeOff": "Off",
+        "styleTitle": "Predicted text style",
+        "styleDescription": "How unconfirmed typed characters look on remote terminals until the host confirms them.",
+        "styleUnderline": "Underline",
+        "styleDim": "Dim",
+        "styleNone": "None"
       }
     },
     "agentChildRow": {
@@ -28874,9 +28937,11 @@
     "saveFailed": "Couldn't save your choice. Try again.",
     "notNow": "Not now",
     "global": {
-      "title": "Make Windows the default runtime",
-      "why": "New projects run in WSL by default. Orca is ending support for running agents in WSL for projects on Windows drives, so new projects should run on Windows, where agents may need you to sign in again. Projects that use WSL now keep it, and keep their agent sign-ins, until you choose for each one.",
+      "title": "Run new Windows-drive projects on Windows",
+      "why": "New projects you add on a Windows drive (like C:\\) run in WSL by default. Orca is ending support for that, so Use Windows makes new Windows-drive projects run on Windows, where agents may need you to sign in again.",
+      "unaffected": "Existing projects keep the runtime they use now. Projects inside WSL (\\\\wsl.localhost) are not affected.",
       "useWindows": "Use Windows",
+      "dontAskAgain": "Don’t ask again",
       "movedWorkspace": "Agents in {{name}}’s workspace in {{from}} will start with {{to}}’s setup; its terminals keep starting in {{from}}.",
       "movedWorkspaceFix": "If that’s not what you want, set the project to Windows or to its own distro in Settings first."
     },
@@ -28895,6 +28960,11 @@
       "wslFolder": "Part of {{name}} is inside {{distro}}, so it can’t switch to Windows as a whole. Clone its Windows-drive repository into {{distro}}, or remove the WSL folder from the project first.",
       "repairOneWay": "Repair can’t be undone: those workspaces then work only with Git for Windows."
     }
+  },
+  "wslHostWindowsDriveFolder": {
+    "choice": "Keep on {{drive}}, run agents in {{distro}}",
+    "updateHost": "Update Orca in {{distro}} to run agents on a Windows-drive folder there.",
+    "warning": "For agents and terminals only. Source Control, worktrees and branches stay in the Windows entry. Edits made from Windows appear on refresh. Search and Quick Open can be slow or time out on large folders. Git that agents run there themselves can report false line-ending changes and be slow."
   },
   "wslDriveUnc": {
     "label": "Location",
@@ -32419,7 +32489,11 @@
         "updateFirst": "Update Orca on {{host}}, then sign it in from here.",
         "unconfigured": "Orca on {{host}} was built without Orca Cloud sign-in. Install Orca’s release build there to sign it in.",
         "unread": "Couldn’t read {{host}}’s Orca sign-in.",
-        "readAgain": "Try again"
+        "readAgain": "Try again",
+        "waitingFirstSystemBrowser": "Log in with the Orca account {{host}} should use in your browser. Check the page shows {{code}}.",
+        "waitingSystemBrowser": "Approve in your browser. Check the page shows {{code}}.",
+        "otherSite": "The server sent a sign-in link for another site, so it wasn’t opened.",
+        "openBrowserFailed": "Couldn’t open your browser. Try again."
       },
       "notice": {
         "notReachingHost": "Slack, Linear and GitHub aren’t reaching bots on {{host}}.",
@@ -33300,7 +33374,43 @@
         "done": "Done",
         "signedOutError": "Sign in to Orca Cloud to connect Telegram."
       },
-      "serviceName": "Telegram"
+      "serviceName": "Telegram",
+      "card": {
+        "thisComputer": "this computer",
+        "checkPrivacyFailed": "Could not check Telegram privacy mode.",
+        "retryFailed": "Could not restart Telegram polling.",
+        "diagnosticsFailed": "Could not export diagnostics.",
+        "diagnosticsCopied": "Diagnostics copied to clipboard",
+        "removeTitle": "Remove {{handle}}?",
+        "removeNote": "Removing stops new work from Telegram and clears its token from {{host}}. It does not delete {{handle}} in Telegram.",
+        "removeConfirm": "Remove",
+        "removeFailed": "Could not remove Telegram bot.",
+        "howToAsk": "Direct message <code>{{handle}}</code>, or mention it in a group or forum topic. Reply to its messages to continue.",
+        "check": "Check",
+        "privacyStrip": "Group privacy is on. For groups, turn it off in <code>@BotFather</code> (<code>/setprivacy</code>) or make {{name}} a group admin.",
+        "retry": "Retry",
+        "conflictDetail": "Another app or computer is polling {{handle}}. Stop the other connection, then retry.",
+        "reconnect": "Reconnect",
+        "tokenRejectedDetail": "Telegram rejected the token for {{handle}}. Reconnect to continue.",
+        "exportDiagnostics": "Export diagnostics",
+        "removeAction": "Remove {{handle}}…",
+        "listensLocal": "Listens while {{host}} is awake.",
+        "listensServer": "Listens while {{host}} is running.",
+        "installedBy": "installed by {{owner}}",
+        "disconnected": "Disconnected",
+        "conflict": "Polling conflict",
+        "tokenRejected": "Token rejected",
+        "privacyOn": "Group privacy is on"
+      },
+      "whoCanAsk": {
+        "loadFailed": "Could not load people from Telegram. Try again.",
+        "search": "Search people in Telegram",
+        "heading": "People in Telegram",
+        "noMatch": "No person matching “{{query}}”",
+        "noMatchDetail": "People {{name}} has seen in Telegram appear here. Ask them to send a message in a shared group or DM first.",
+        "outsiders": "Anyone else gets a polite reply to ask you.",
+        "notYet": "Reconnect Telegram to add people."
+      }
     }
   },
   "plugins": {
