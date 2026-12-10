@@ -24,3 +24,23 @@ export function shouldAutoCreateInitialSessionTerminal(
   }
   return !input.sawSessionTabs
 }
+
+export type RequestedSessionTerminalInput = {
+  /** The pending one-shot request's token, or null when none arrived. */
+  request: string | null
+  /** The token this page already created a shell for. */
+  appliedRequest: string | null
+  connected: boolean
+  tabsLoaded: boolean
+  createInFlight: boolean
+}
+
+// An explicit "Open terminal" always adds a shell, even beside existing tabs, but each request creates at most one.
+export function shouldCreateRequestedSessionTerminal(
+  input: RequestedSessionTerminalInput
+): boolean {
+  if (!input.request || input.request === input.appliedRequest) {
+    return false
+  }
+  return input.connected && input.tabsLoaded && !input.createInFlight
+}

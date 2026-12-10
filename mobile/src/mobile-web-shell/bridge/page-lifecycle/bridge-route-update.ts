@@ -14,13 +14,17 @@ export const BRIDGE_OPEN_ROUTE_PARAM = 'open'
 // Marks an explicit user navigation into a session route so reclaimed-page remounts stay passive.
 export const BRIDGE_OPEN_INTENT_ROUTE_PARAM = 'openIntent'
 
+// Asks the session page to open one new shell tab, once per distinct value.
+export const BRIDGE_NEW_TERMINAL_ROUTE_PARAM = 'newTerminal'
+
 // Close the clearable-param set so the page can consume only shell-provided requests, not edit arbitrary native route state.
 export const BRIDGE_CLEARABLE_ROUTE_PARAMS = [
   'paneKey',
   'botItem',
   'homeDraft',
   BRIDGE_OPEN_ROUTE_PARAM,
-  BRIDGE_OPEN_INTENT_ROUTE_PARAM
+  BRIDGE_OPEN_INTENT_ROUTE_PARAM,
+  BRIDGE_NEW_TERMINAL_ROUTE_PARAM
 ] as const
 
 export type BridgeClearableRouteParam = (typeof BRIDGE_CLEARABLE_ROUTE_PARAMS)[number]
