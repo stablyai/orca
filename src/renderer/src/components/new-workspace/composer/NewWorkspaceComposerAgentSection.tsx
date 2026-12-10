@@ -26,7 +26,6 @@ type NewWorkspaceComposerAgentSectionProps = Pick<
   /** Rendered between the agent picker and Advanced, e.g. a prefilled agent prompt. */
   agentDraftSection?: React.ReactNode
   setupFailed?: boolean
-  visibleQuickAgents: React.ComponentProps<typeof AgentCombobox>['agents']
   defaultTuiAgent: React.ComponentProps<typeof AgentCombobox>['defaultAgent']
   handleSetDefaultAgent: (
     next: Parameters<NonNullable<React.ComponentProps<typeof AgentCombobox>['onSetDefault']>>[0]

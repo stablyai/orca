@@ -85,7 +85,7 @@ export type UsageRateLimitFailureKind =
 /** Renderer-only: why a provider set up on this device shows no usage under the owning host. */
 export type OwnerNotSetUpPlaceholder =
   | { kind: 'not-configured'; ownerLabel: string; signInSavedHereOnly: boolean }
-  /** The host reports Claude on API-key billing and with no login alike, so it cannot say which. */
+  /** Hosts before API-key detection report Claude on API-key billing and with no login alike. */
   | { kind: 'claude-unknown'; ownerLabel: string }
 
 /** The account and runtime slot whose credentials a reading used; a null id is System default. */
