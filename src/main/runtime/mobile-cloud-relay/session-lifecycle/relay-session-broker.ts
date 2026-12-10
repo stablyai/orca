@@ -16,6 +16,7 @@ import {
   type RelayAssignment
 } from '../director/relay-http-client'
 import { relayIdentityKey } from '../authentication/relay-auth-identity'
+import type { RelayUnavailableReason } from '../authentication/relay-readiness'
 import { RelayOriginPool } from '../origin-lifecycle/relay-origin-pool'
 import { RelayRegionRefresh } from '../region-selection/relay-region-refresh'
 import { relayRenewalDelayMs } from './relay-renewal-jitter'
@@ -101,6 +102,14 @@ export class RelaySessionBroker {
     return !this.closed && this.originPool.isRecovering()
   }
 
+  get controlFailure(): RelayUnavailableReason | null {
+    return this.closed ? null : this.originPool.controlFailure
+  }
+
+  recoveryAttemptSettled(): Promise<void> {
+    return this.originPool.recoveryAttemptSettled()
+  }
+
   get endpoint(): RelayCredentials.MobileRelayEndpoint | null {
     const assignment = this.originPool.activeAssignment
     if (!assignment) {
@@ -116,19 +125,11 @@ export class RelaySessionBroker {
     }
   }
 
-  createInvite(relayDeviceId: string) {
-    const control = this.originPool.activeControl
-    if (!control) {
-      return Promise.reject(new Error('relay_control_not_active'))
-    }
-    return control.createInvite(relayDeviceId)
-  }
-
   async createPairingRelay(relayDeviceId: string): Promise<PairingRelay> {
     const assignment = this.originPool.activeAssignment
     const control = this.originPool.activeControl
     if (!assignment || !control) {
-      throw new Error('relay_control_not_active')
+      throw new Error(`relay_${this.controlFailure ?? 'control_not_active'}`)
     }
     const invite = await control.createInvite(relayDeviceId)
     this.assertCurrent()

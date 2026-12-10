@@ -16,15 +16,8 @@ import {
 } from './relay-readiness'
 import { RelayRetrySchedule } from './relay-retry-schedule'
 import { RelayLingerTimer } from './relay-linger-timer'
+import type { CoordinatedRelayBroker, RelayReadiness } from './relay-coordinated-broker'
 import { authLossCloseReason, relayIdentityKey, type RelayAuthContext } from './relay-auth-identity'
-
-export type CoordinatedRelayBroker = {
-  closeNow(hostCloseReason?: RelayHostCloseReason): void
-  isLive?(): boolean
-  /** A dead control whose own retry is already re-asking the director. */
-  isRecovering?(): boolean
-  readonly endpoint?: { cellUrl: string } | null
-}
 
 type RelayAuthCoordinatorOptions = {
   readContext: (authOrigin?: string) => Promise<RelayAuthContext | null>
@@ -38,10 +31,6 @@ type RelayAuthCoordinatorOptions = {
   lingerMs?: number
   random?: () => number
 }
-
-export type RelayReadiness =
-  | { ready: true; broker: CoordinatedRelayBroker }
-  | ({ ready: false } & RelayUnavailable)
 
 type BrokerOwnership = {
   identityKey: string
@@ -131,9 +120,12 @@ export class RelayAuthCoordinator {
 
   readiness(): RelayReadiness {
     const broker = this.getLiveBroker()
+    // A broker whose control dropped knows the real cause (e.g. its close code); prefer it.
+    const controlFailure = this.getActiveBroker()?.controlFailure
+    const unavailable = controlFailure ? { reason: controlFailure } : this.unavailable
     return broker
       ? { ready: true, broker }
-      : { ready: false, ...this.unavailable, retryAt: this.retry.retryAt }
+      : { ready: false, ...unavailable, retryAt: this.retry.retryAt }
   }
 
   async waitForLiveBroker(): Promise<CoordinatedRelayBroker | null> {
@@ -149,6 +141,14 @@ export class RelayAuthCoordinator {
   async waitForReadiness(waitMs: number): Promise<RelayReadiness> {
     const deadline = Date.now() + waitMs
     while (!this.stopped && !this.getLiveBroker()) {
+      // A control reconnecting inside its broker gets the same budget as a broker still opening.
+      const recovering = this.getActiveBroker()
+      if (recovering?.recoveryAttemptSettled && recovering.isRecovering?.()) {
+        if (!(await this.readinessWaiters.until(recovering.recoveryAttemptSettled(), deadline))) {
+          break
+        }
+        continue
+      }
       const pending = this.latestReconcile
       if (!(await this.readinessWaiters.until(pending, deadline))) {
         break

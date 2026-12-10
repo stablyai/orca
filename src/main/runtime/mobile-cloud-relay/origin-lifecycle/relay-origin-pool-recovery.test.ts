@@ -1,0 +1,126 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { MobileSocketWiring } from '../../rpc/mobile/mobile-socket-wiring'
+import type { RelayAssignment } from '../director/relay-http-client'
+import type { RelayControlOriginOptions } from './relay-control-origin-options'
+import { RelayOriginPool } from './relay-origin-pool'
+
+const origins = vi.hoisted(() => {
+  class FakeOrigin {
+    static openFailure: Error | null = null
+    live = false
+    rebind = vi.fn(async (): Promise<void> => {
+      throw new Error('relay_rebind_rejected')
+    })
+    readonly pendingRequestCount = 0
+    readonly controlLeaseExpiresAt = 1_800_000_000_000 + 60 * 60_000
+
+    constructor(readonly options: RelayControlOriginOptions) {
+      created.push(this)
+    }
+
+    get cellUrl(): string {
+      return this.options.assignment.cellUrl
+    }
+
+    get availableControl(): object | null {
+      return this.live ? {} : null
+    }
+
+    async open(): Promise<void> {
+      if (FakeOrigin.openFailure) {
+        throw FakeOrigin.openFailure
+      }
+      this.live = true
+    }
+
+    hasLiveControl(): boolean {
+      return this.live
+    }
+
+    refreshAuthorization(): void {}
+    updateAssignment(): void {}
+    closeNow(): void {
+      this.live = false
+    }
+
+    drop(code: number): void {
+      this.live = false
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the pool only compares the origin by identity and calls the members FakeOrigin implements.
+      this.options.onClose(this as never, code)
+    }
+  }
+  const created: FakeOrigin[] = []
+  return { FakeOrigin, created }
+})
+
+vi.mock('./relay-control-origin', () => ({ RelayControlOrigin: origins.FakeOrigin }))
+
+const CELL = 'https://cell.example.test'
+const ASSIGNMENT: RelayAssignment = { v: 1, cellUrl: CELL, assignmentEpoch: 1, lease: 'lease' }
+let hostCount = 0
+
+async function openPool(): Promise<RelayOriginPool> {
+  const pool = new RelayOriginPool({
+    directorUrl: 'https://director.example.test',
+    // A fresh host per test keeps the shared director pacing out of the way.
+    relayHostId: `pool-recovery-host-${++hostCount}`,
+    identity: { userId: 'user-1', profileId: 'profile-1', organizationId: 'org-1' },
+    keypair: { publicKey: new Uint8Array(32), secretKey: new Uint8Array(32), publicKeyB64: '' },
+    appVersion: '1.2.3',
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mocked origins never touch the wiring.
+    mobileSocketWiring: {} as MobileSocketWiring,
+    isCurrent: () => true,
+    onStatus: () => {},
+    fetch: async () => Response.json({ ...ASSIGNMENT, assignmentEpoch: 2 }),
+    // Pushes the scheduled retry well past each test.
+    random: () => 0.999,
+    now: () => 1_800_000_000_000
+  })
+  await pool.openInitial(ASSIGNMENT, 'relay-jwt')
+  return pool
+}
+
+describe('RelayOriginPool recovery reporting', () => {
+  afterEach(() => {
+    origins.created.length = 0
+    origins.FakeOrigin.openFailure = null
+  })
+
+  it('reports why the control is down and releases waiters after each recovery attempt', async () => {
+    const pool = await openPool()
+    const [first] = origins.created
+    first.drop(1006)
+    // The director names the same cell again and that cell refuses the host.
+    origins.FakeOrigin.openFailure = new Error('relay_control_closed_4409')
+
+    expect(pool.isRecovering()).toBe(true)
+    expect(pool.controlFailure).toBe('control_closed_1006')
+    await pool.recoveryAttemptSettled()
+
+    expect(origins.created).toHaveLength(2)
+    expect(pool.isRecovering()).toBe(true)
+    expect(pool.controlFailure).toBe('control_closed_4409')
+    const nextAttempt = pool.recoveryAttemptSettled()
+    pool.closeNow()
+    await expect(nextAttempt).resolves.toBeUndefined()
+  })
+
+  it('clears the failure once the control is live again', async () => {
+    const pool = await openPool()
+    const [first] = origins.created
+    first.rebind.mockImplementation(async () => {
+      first.live = true
+    })
+    first.drop(1006)
+    expect(pool.controlFailure).toBe('control_closed_1006')
+
+    await pool.recoveryAttemptSettled()
+
+    expect(pool.hasLiveControl()).toBe(true)
+    expect(pool.isRecovering()).toBe(false)
+    // The recovered drop's code is never reported again.
+    first.live = false
+    expect(pool.controlFailure).toBeNull()
+    pool.closeNow()
+  })
+})
