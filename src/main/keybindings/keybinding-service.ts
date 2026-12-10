@@ -38,8 +38,15 @@ export type KeybindingServiceOptions = {
 
 const NO_UNAVAILABLE_ACTIONS: readonly KeybindingActionId[] = []
 
-function isUnreadable(snapshot: KeybindingFileSnapshot): boolean {
-  return snapshot.diagnostics.some((diagnostic) => diagnostic.code === 'readFailed')
+/** Unreadable, or a section this platform reads has the wrong shape; per-entry problems drop only that entry. */
+function isUnusableRead(snapshot: KeybindingFileSnapshot): boolean {
+  return snapshot.diagnostics.some(
+    ({ code, section }) =>
+      code === 'readFailed' ||
+      code === 'platformsNotObject' ||
+      (code === 'sectionNotObject' &&
+        (section === 'keybindings' || section === `platforms.${snapshot.platform}`))
+  )
 }
 
 function sameActionIds(
@@ -149,7 +156,7 @@ export class KeybindingService {
       this.readOptions()
     )
     this.fallbackOverrides = {}
-    if (!isUnreadable(snapshot)) {
+    if (!isUnusableRead(snapshot)) {
       this.lastGoodRead = snapshot
     }
     return this.publish(snapshot)
@@ -189,7 +196,8 @@ export class KeybindingService {
     })
   }
 
-  /** An unreadable file (often a save mid-edit) keeps the last good bindings and adds only its error. */
+  /** A file that can't be used as a whole (often a save mid-edit) keeps the last good bindings and
+   *  reports only its diagnostics. */
   private readFile(): KeybindingFileSnapshot {
     const next = readKeybindingFile(
       this.configPath,
@@ -198,7 +206,7 @@ export class KeybindingService {
       this.fallbackOverrides,
       this.readOptions()
     )
-    if (!isUnreadable(next)) {
+    if (!isUnusableRead(next)) {
       this.lastGoodRead = next
       return next
     }

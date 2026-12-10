@@ -118,6 +118,30 @@ describe('KeybindingService file reloads', () => {
     expect(active.diagnostics.map((diagnostic) => diagnostic.code)).toEqual(['readFailed'])
   })
 
+  it('keeps the last good bindings when a section has the wrong shape, but drops only a bad entry', () => {
+    const homePath = mkdtempSync(join(tmpdir(), 'orca-keybindings-'))
+    homes.push(homePath)
+    const service = new KeybindingService({ homePath, platform: 'darwin' })
+    service.setActionBindings('sidebar.left.toggle', ['Mod+Alt+J'])
+
+    writeFileSync(service.getPath(), JSON.stringify({ keybindings: [] }))
+    const wrongShape = service.reload()
+    writeFileSync(
+      service.getPath(),
+      JSON.stringify({
+        keybindings: { 'sidebar.left.toggle': ['Mod+Shift+U'], 'no.such.action': ['Mod+Alt+Q'] }
+      })
+    )
+    const badEntry = service.reload()
+
+    expect(wrongShape.overrides).toEqual({ 'sidebar.left.toggle': ['Mod+Alt+J'] })
+    expect(wrongShape.diagnostics.map((diagnostic) => diagnostic.code)).toEqual([
+      'sectionNotObject'
+    ])
+    expect(badEntry.overrides).toEqual({ 'sidebar.left.toggle': ['Mod+Shift+U'] })
+    expect(badEntry.diagnostics.map((diagnostic) => diagnostic.code)).toEqual(['unknownAction'])
+  })
+
   it('publishes a re-read only when the file differs from what is published', () => {
     const homePath = mkdtempSync(join(tmpdir(), 'orca-keybindings-'))
     homes.push(homePath)
