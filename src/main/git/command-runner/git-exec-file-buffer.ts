@@ -59,11 +59,12 @@ async function gitExecFileAsyncBufferInSpan(
     const timeoutMs = gitCommandTimeoutMs(args, options.timeout, options.timeoutMsForTest)
     let termination: Promise<void> | null = null
     try {
+      // Before `termination` exists: a refused exec starts no child, so the grant frees now.
+      throwIfWslStopTripped()
       let reportTerminated: () => void = () => {}
       termination = new Promise<void>((resolve) => {
         reportTerminated = resolve
       })
-      throwIfWslStopTripped()
       const { stdout } = await execFileCapture(resolved.binary, resolved.args, {
         cwd: resolved.cwd,
         ownedPosixGroup: process.platform !== 'win32' && !resolved.wsl,

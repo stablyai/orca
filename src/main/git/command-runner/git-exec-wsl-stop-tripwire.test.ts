@@ -2,11 +2,13 @@
 // the stop rebooted the distro. Each exec checks the read's stop tripwire right before it spawns.
 import type { ChildProcess } from 'node:child_process'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type * as GitSubprocessAdmission from './admission/git-subprocess-admission'
 
 const fake = vi.hoisted(() => ({
   spawns: 0,
   envProbes: 0,
   envSettled: true,
+  releases: 0,
   onAdmission: (): void => {}
 }))
 
@@ -19,12 +21,18 @@ vi.mock('./host-routing/wsl-git-read-environment', () => ({
   peekWslGitReadEnvironment: () => ({ gitPath: '/usr/bin/git', home: '/h', path: '/usr/bin' }),
   invalidateWslGitReadEnvironment: () => {}
 }))
-vi.mock('./admission/git-subprocess-admission', () => ({
+// Only the queue is faked: releasing a grant after its child (releaseGitAdmissionAfter) is real.
+vi.mock('./admission/git-subprocess-admission', async (importOriginal) => ({
+  ...(await importOriginal<typeof GitSubprocessAdmission>()),
   acquireGitAdmission: async () => {
     fake.onAdmission()
-    return { queueWaitMs: 0, release: () => {} }
-  },
-  releaseGitAdmissionAfter: () => {}
+    return {
+      queueWaitMs: 0,
+      release: () => {
+        fake.releases += 1
+      }
+    }
+  }
 }))
 vi.mock('./process-capture/exec-file-capture', () => ({
   execFileCapture: async (
@@ -68,6 +76,7 @@ beforeEach(() => {
   fake.spawns = 0
   fake.envProbes = 0
   fake.envSettled = true
+  fake.releases = 0
   fake.onAdmission = () => {}
 })
 
@@ -94,6 +103,8 @@ it.each(Object.entries(runners))(
     fake.onAdmission = () => noteWslDistroMayHaveStopped(distro)
     await expect(inRead(run)).rejects.toMatchObject({ code: 'WSL_DISTRO_STOPPED' })
     expect(fake.spawns).toBe(0)
+    // No child will exit to free the admission slot, so the refusal frees it.
+    expect(fake.releases).toBe(1)
   }
 )
 

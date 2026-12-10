@@ -12,6 +12,7 @@ import { readTranslatedWorktreeGraph } from '../../worktrees/catalog/worktree-li
 import { withRepositoryGitCause } from '../../repository-git-cause'
 import { wslStopTripwireForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { withWslStopTripwire } from '../../../wsl/filesystem/wsl-stop-tripwire-scope'
+import { routeLocalGitOptions } from '../../command-runner/host-routing/local-git-runtime-route'
 
 /** Throws once the read's WSL distro may have stopped since it began (see wslStopTripwireForPath). */
 type UnlessStopped = () => void
@@ -39,7 +40,11 @@ async function readWithIdentity<T>(
   // A WSL project's reads touch its share or run Git in its distro: once the distro may have
   // stopped (`wsl -t` mid-read), the next one would boot it again, so the read stops instead.
   // Every Git exec the read starts checks it too, right before it spawns (withWslStopTripwire).
-  const unlessStopped = wslStopTripwireForPath(path, git.wslDistro)
+  // Routed first: a `C:\` project whose Git runs in a distro names that distro only once routed.
+  const unlessStopped = wslStopTripwireForPath(
+    path,
+    routeLocalGitOptions({ cwd: path, ...git }).wslDistro
+  )
   return withWslStopTripwire(unlessStopped, async () => {
     for (let attempt = 0; attempt < 2; attempt++) {
       const identity = await resolveBranchSnapshotIdentity(path, git)

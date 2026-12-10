@@ -59,6 +59,7 @@ vi.mock('../../repository-git-cause', () => ({
 
 import { noteWslDistroMayHaveStopped } from '../../../wsl/discovery/wsl-background-distro-gate'
 import { snapshotLocalBranchMetadata } from './branch-ref-snapshot'
+import { setLocalGitRuntimeRouter } from '../../command-runner/host-routing/local-git-runtime-route'
 
 const platform = process.platform
 let distroId = 0
@@ -73,6 +74,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  setLocalGitRuntimeRouter(null)
   Object.defineProperty(process, 'platform', { value: platform })
 })
 
@@ -101,5 +103,17 @@ it('starts no Git exec of the read once the distro may have stopped while it ran
   await expect(
     snapshotLocalBranchMetadata(`\\\\wsl.localhost\\${distro}\\home\\me\\repo`)
   ).rejects.toMatchObject({ code: 'WSL_DISTRO_STOPPED' })
+  expect(fake.gitExecs).toBe(0)
+})
+
+it('guards the Git execs of a C:\\ project whose Git runs in a distro, though the caller names none', async () => {
+  // Ref search passes no options: only the project's runtime routes its Git into the distro.
+  const distro = `Branches${++distroId}`
+  setLocalGitRuntimeRouter(() => distro)
+  fake.beforeGitExec = () => noteWslDistroMayHaveStopped(distro)
+
+  await expect(snapshotLocalBranchMetadata('C:\\work\\repo')).rejects.toMatchObject({
+    code: 'WSL_DISTRO_STOPPED'
+  })
   expect(fake.gitExecs).toBe(0)
 })
