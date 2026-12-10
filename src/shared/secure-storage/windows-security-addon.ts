@@ -212,8 +212,13 @@ function prepare(raw: RawWindowsSecurityBinding): WindowsSecurity {
       isolatedSpawnBreaksAwayFromJob: () => raw.isolatedSpawnBreaksAwayFromJob(),
       tcpClientOwnerAsync: (clientHost, clientPort, serverHost, serverPort) =>
         raw.tcpClientOwnerAsync(clientHost, clientPort, serverHost, serverPort),
+      // hasNativeExport catches a stale PACKAGE binary too: index.js always defines the forwarder,
+      // so a plain typeof check would pass and the native call would throw a bare TypeError instead.
       dpapiUnprotectData: (blob) => {
-        if (typeof raw.dpapiUnprotectData !== 'function') {
+        if (
+          typeof raw.dpapiUnprotectData !== 'function' ||
+          raw.hasNativeExport?.('dpapiUnprotectData') === false
+        ) {
           throw new Error(
             'dpapiUnprotectData is unavailable in windows-security; rebuild the addon'
           )
@@ -221,7 +226,10 @@ function prepare(raw: RawWindowsSecurityBinding): WindowsSecurity {
         return raw.dpapiUnprotectData(blob)
       },
       dpapiProtectData: (data) => {
-        if (typeof raw.dpapiProtectData !== 'function') {
+        if (
+          typeof raw.dpapiProtectData !== 'function' ||
+          raw.hasNativeExport?.('dpapiProtectData') === false
+        ) {
           throw new Error('dpapiProtectData is unavailable in windows-security; rebuild the addon')
         }
         return raw.dpapiProtectData(data)
