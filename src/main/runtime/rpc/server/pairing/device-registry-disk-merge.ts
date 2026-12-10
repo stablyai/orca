@@ -77,6 +77,13 @@ function withDiskProjectAccess(
     : { ...device, projectAccess: disk.projectAccess }
 }
 
+/** A save's plan no longer holds over the file as another writer left it; re-read and re-plan. */
+export class StaleRegistrySave extends Error {
+  constructor() {
+    super('Device registry changed under this save')
+  }
+}
+
 /**
  * Writes saves merged over the file as it is now (atomically, through the secure-file stage and
  * rename). Remembers every id this process removed, recorded before the write so a failed save
@@ -137,6 +144,8 @@ export class DeviceRegistryWriter {
     options: {
       durable?: boolean
       accessEdits?: ReadonlySet<string>
+      /** Refuses a merge another writer made stale: nothing is written and StaleRegistrySave throws. */
+      accept?: (merged: readonly DeviceEntry[]) => boolean
       backupCorrupt?: boolean
       onCorruptBackedUp?: () => void
     } = {}
@@ -179,6 +188,9 @@ export class DeviceRegistryWriter {
         disk.unreadable || disk.corruptFilePending
           ? [...next]
           : mergeDeviceRegistrySave(before, next, disk, this.removedIds, options.accessEdits)
+      if (options.accept && !options.accept(merged)) {
+        throw new StaleRegistrySave()
+      }
       const persisted = pinRestrictedProjectAccess(merged.map(stripPlaintextTokensForDisk))
       let unchanged = true
       const rows = persisted.map(encodeDeviceRowForDisk)
