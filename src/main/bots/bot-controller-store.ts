@@ -13,7 +13,8 @@ import { readBotHomePicture } from './bot-avatar-revision'
 import { type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
 
 export type BotEdit = BotHostUpdates | ((bot: Bot) => BotHostUpdates | null)
-/** Told, inside the queue, which of the bot's own reports an update saved under its new manager. */
+/** Told, inside the queue, which of the bot's own reports an update saved under its new manager, or
+ *  directly under the bot when its line was cleared. */
 export type BotReportsMoved = (reports: BotRosterRef[]) => void
 export type BotAllocationCheckpoint = (draft: Bot) => Promise<void>
 type OfferStorage = Pick<

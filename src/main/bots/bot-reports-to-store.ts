@@ -12,10 +12,10 @@ import type { BotReportsMoved, BotStore } from './bot-controller-store'
 type ReportsToStore = Pick<BotStore, 'getBots' | 'saveBot'>
 
 /** `updates` with its manager resolved against the saved bots, and the bot's own reports that follow
- *  it there. `updates` is null when it asks only for the line the bot already has: its own record is
- *  not saved, since saving it unchanged would cancel a pending open of its chat. `moved` then lists
- *  only reports off an older two-level line, usually none. Throws bot_reports_to_cycle or
- *  bot_reports_to_unknown, saving nothing. */
+ *  it there, or that a cleared line files directly under it. `updates` is null when it asks only for
+ *  the line the bot already has: its own record is not saved, since saving it unchanged would cancel
+ *  a pending open of its chat. `moved` then lists only reports off an older two-level line, usually
+ *  none. Throws bot_reports_to_cycle or bot_reports_to_unknown, saving nothing. */
 export function resolveBotReportsTo(
   store: ReportsToStore,
   botId: string,

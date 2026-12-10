@@ -100,6 +100,22 @@ export function buildBotReportingTree<B extends ReportingBot>(
   return roots
 }
 
+/** Files every bot whose saved line passes through `botId` directly under `under`. A bot that reports
+ *  there already has no change, so it is never saved again. */
+function filedUnder(
+  bots: readonly ReportingBot[],
+  botId: string,
+  under: string
+): BotReportsToChange[] {
+  const known = byId(bots)
+  return bots
+    .filter(
+      (bot) =>
+        bot.id !== botId && bot.reportsTo !== under && chainFrom(known, bot.id).includes(botId)
+    )
+    .map((bot) => ({ id: bot.id, reportsTo: under }))
+}
+
 /** What saving `managerId` (null: the owner) as `botId`'s manager changes. A manager that reports to
  *  another bot stands for the top of its line, and the bot's own reports follow it there. */
 export function planBotReportsTo(
@@ -108,7 +124,9 @@ export function planBotReportsTo(
   managerId: string | null
 ): BotReportsToPlan {
   if (managerId === null) {
-    return { ok: true, reportsTo: undefined, moved: [] }
+    // A top-level bot keeps its reports. A bot further down, which only a damaged or older line
+    // holds, is filed directly under it, or clearing a loop would leave that bot two levels deep.
+    return { ok: true, reportsTo: undefined, moved: filedUnder(bots, botId, botId) }
   }
   const known = byId(bots)
   if (managerId === botId) {
@@ -127,10 +145,7 @@ export function planBotReportsTo(
     return { ok: false, code: line.damage }
   }
   const top = line.above.at(-1) ?? managerId
-  const moved = bots
-    .filter((bot) => bot.id !== botId && chainFrom(known, bot.id).includes(botId))
-    .map((bot) => ({ id: bot.id, reportsTo: top }))
-  return { ok: true, reportsTo: top, moved }
+  return { ok: true, reportsTo: top, moved: filedUnder(bots, botId, top) }
 }
 
 /** A deleted bot's reports move up to the top of its line, or to the owner when that line is damaged. */
@@ -140,7 +155,15 @@ export function planBotReportsAfterDelete(
 ): BotReportsToChange[] {
   const line = lineFrom(byId(bots), deletedId)
   const top = line.damage ? undefined : line.above.at(-1)
-  return bots
-    .filter((bot) => bot.id !== deletedId && bot.reportsTo === deletedId)
-    .map((bot) => ({ id: bot.id, reportsTo: top }))
+  const reports = bots.filter((bot) => bot.id !== deletedId && bot.reportsTo === deletedId)
+  const moved = reports.map((bot) => ({ id: bot.id, reportsTo: top }))
+  if (top !== undefined) {
+    return moved
+  }
+  // Each report is top-level now, and a loop the deleted bot was on is open: a bot further down it is
+  // filed directly under that report, as when a line is cleared.
+  const left = bots
+    .filter((bot) => bot.id !== deletedId)
+    .map((bot) => (bot.reportsTo === deletedId ? { id: bot.id } : bot))
+  return [...moved, ...reports.flatMap((report) => filedUnder(left, report.id, report.id))]
 }

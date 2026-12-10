@@ -42,6 +42,19 @@ function shape(nodes: BotReportingNode<ReportingBot>[]): string {
     .join(' ')
 }
 
+// How many levels below the owner a read shows each bot.
+function shownDepths(bots: ReportingBot[]): Map<string, number> {
+  const depths = new Map<string, number>()
+  const walk = (nodes: BotReportingNode<ReportingBot>[], depth: number): void => {
+    for (const { bot, reports } of nodes) {
+      depths.set(bot.id, depth)
+      walk(reports, depth + 1)
+    }
+  }
+  walk(buildBotReportingTree(bots), 0)
+  return depths
+}
+
 type Outcomes = { saved: number; refused: number; deleted: number; damagedManager: number }
 
 // A seeded run of saves and deletes. `damage` also stores lines no save would write, as a hand edit could.
@@ -70,6 +83,7 @@ function run(steps: number, damage: boolean): Outcomes {
       .filter((bot) => reachesOwner(bots, bot.id) && managersAbove(bots, bot.id) <= 1)
       .map((bot) => bot.id)
     const botId = ids[pick(ids.length)]
+    const shownBefore = shownDepths(bots)
     let written: string[] = []
     if (pick(8) === 0) {
       const moved = planBotReportsAfterDelete(bots, botId)
@@ -98,6 +112,11 @@ function run(steps: number, damage: boolean): Outcomes {
         expect(managersAbove(bots, id)).toBeLessThanOrEqual(1)
       }
     }
+    // The whole tree as a read shows it, bots the write never saved included: none ends up a second
+    // level down, and one that a stored line already had deeper is not pushed further.
+    for (const [id, depth] of shownDepths(bots)) {
+      expect(depth).toBeLessThanOrEqual(Math.max(shownBefore.get(id) ?? 0, 1))
+    }
   }
   return outcomes
 }
@@ -110,7 +129,8 @@ describe('bot reporting lines', () => {
   })
 
   it('never save a bot onto a line that loops or names a missing bot, whatever was stored before', () => {
-    expect(Math.min(...Object.values(run(1200, true)))).toBeGreaterThan(20)
+    // Long enough for the seed to reach a delete that opens a three-bot loop with a bot below it.
+    expect(Math.min(...Object.values(run(8000, true)))).toBeGreaterThan(20)
   })
 
   it('files a new report under the top of its manager line, with its own reports, and refuses a loop', () => {
@@ -156,6 +176,31 @@ describe('bot reporting lines', () => {
     expect(planBotReportsAfterDelete(bots, 'a')).toEqual([{ id: 'b', reportsTo: undefined }])
     expect(planBotReportsAfterDelete(bots, 'orphan')).toEqual([
       { id: 'under-orphan', reportsTo: undefined }
+    ])
+  })
+
+  it('leaves no second level when a bot on a loop becomes top-level, by a clear or by a delete', () => {
+    const pair = [
+      { id: 'a', reportsTo: 'b' },
+      { id: 'b', reportsTo: 'a' },
+      { id: 'c', reportsTo: 'b' }
+    ]
+    // Cleared, a has b under it and c would sit under b: c is filed under a, and b is not saved again.
+    expect(planBotReportsTo(pair, 'a', null)).toEqual({
+      ok: true,
+      reportsTo: undefined,
+      moved: [{ id: 'c', reportsTo: 'a' }]
+    })
+    const ring = [
+      { id: 'a', reportsTo: 'b' },
+      { id: 'b', reportsTo: 'c' },
+      { id: 'c', reportsTo: 'a' },
+      { id: 'd', reportsTo: 'b' }
+    ]
+    // Without a, c is top-level with b under it, and d would sit under b.
+    expect(planBotReportsAfterDelete(ring, 'a')).toEqual([
+      { id: 'c', reportsTo: undefined },
+      { id: 'd', reportsTo: 'c' }
     ])
   })
 
