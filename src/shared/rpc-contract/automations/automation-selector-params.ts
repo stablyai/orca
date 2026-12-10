@@ -113,6 +113,15 @@ export const TaskProviderIdentity = lazyZodSchema(() =>
           siteUrl: z.string().nullable().optional(),
           projectKey: z.string().nullable().optional()
         })
+        .passthrough(),
+      z
+        .object({
+          provider: z.literal('azure-devops'),
+          organization: z.string().nullable().optional(),
+          project: z.string().nullable().optional(),
+          teamId: z.string().nullable().optional(),
+          teamName: z.string().nullable().optional()
+        })
         .passthrough()
     ])
     .optional()
@@ -123,7 +132,7 @@ export const TaskSourceContext = lazyZodSchema(() =>
   z
     .object({
       kind: z.literal('task-source'),
-      provider: z.enum(['github', 'gitlab', 'linear', 'jira']),
+      provider: z.enum(['github', 'gitlab', 'linear', 'jira', 'azure-devops']),
       projectId: requiredString('Missing source project id'),
       hostId: ExecutionHostId,
       projectHostSetupId: OptionalNullablePlainString,
