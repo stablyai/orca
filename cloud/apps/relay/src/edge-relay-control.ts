@@ -68,7 +68,10 @@ export type EdgeControlFlags = {
   // `countryPermilles` (country code -> 0-1000, optional, at most 50) stages one country apart
   // from the rest: a country with an entry is staged by it instead of `countryPermille`, by the
   // same bucket and with the same rules; one without keeps `countryPermille` (or none). A key is
-  // upper-cased first; one listed twice or not in `countries` is a bad frontDoor. Same strict
+  // trimmed and upper-cased first; two keys that normalize to one code, a bad code or value, or
+  // over 50 entries is a bad frontDoor. An entry for a country not in `countries` (say, one just
+  // removed from it) could never apply: it alone is dropped, reported as
+  // 'frontDoor.countryPermilles' in ignoredKeys, and the rest of frontDoor applies. Same strict
   // contract: an older director drops the whole frontDoor value and keeps its last applied one, so
   // set it only once every serving director carries it, and remove it before rolling back to an
   // older image.
@@ -197,7 +200,8 @@ const EdgeAlternatesSchema = z.enum(['off', 'listed', 'country'])
 const EdgeFrontDoorAuthSchema = z.enum(['off', 'on'])
 const EdgeMoveOwnControlSchema = z.enum(['off', 'drain', 'drain-stale'])
 const countryCode = z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/)
-// Codes are upper-cased first (a lower-case code is not a typo); a code listed twice is a bad value.
+// Codes are trimmed and upper-cased first (a lower-case code is not a typo); two keys that
+// normalize to one code are a bad value.
 function parseCountryMap<T>(value: unknown, entry: z.ZodType<T>, max: number): Record<string, T> | null {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) { return null }
   const entries = Object.entries(value)
@@ -221,8 +225,9 @@ const EdgeFrontDoorSchema = z
       hosts: z.array(z.string().regex(/^[A-Za-z0-9_-]{16}$/)).max(1_000).optional()
     })
     .strict()
-// A trailing slash is the same origin, not a typo.
-function parseFrontDoor(value: unknown): EdgeFrontDoorFlag | null {
+// A trailing slash is the same origin, not a typo. `staleStages`: countryPermilles entries for a
+// country not in `countries`, dropped (they could never apply) rather than voiding the door.
+function parseFrontDoor(value: unknown): { door: EdgeFrontDoorFlag; staleStages: boolean } | null {
   const normalized =
     value !== null && typeof value === 'object' && 'url' in value && typeof value.url === 'string'
       ? { ...value, url: value.url.replace(/\/$/, '') }
@@ -230,13 +235,14 @@ function parseFrontDoor(value: unknown): EdgeFrontDoorFlag | null {
   const parsed = EdgeFrontDoorSchema.safeParse(normalized)
   if (!parsed.success) { return null }
   const { countryPermilles: rawStages, ...door } = parsed.data
-  if (rawStages === undefined) { return door }
-  // Each staged country is one of `countries`: a key that is not is a typo, not a no-op.
-  const countryPermilles = parseCountryMap(rawStages, permille, 50)
-  if (countryPermilles === null || Object.keys(countryPermilles).some((code) => door.countries?.includes(code) !== true)) {
-    return null
+  if (rawStages === undefined) { return { door, staleStages: false } }
+  const stages = parseCountryMap(rawStages, permille, 50)
+  if (stages === null) { return null }
+  const kept = Object.entries(stages).filter(([code]) => door.countries?.includes(code) === true)
+  return {
+    door: { ...door, countryPermilles: Object.fromEntries(kept) },
+    staleStages: kept.length < Object.keys(stages).length
   }
-  return { ...door, countryPermilles }
 }
 const KNOWN_FLAG_KEYS = new Set(Object.keys(EdgeControlFlagsSchema.shape))
 const EdgeControlObjectSchema = z.object({
@@ -288,7 +294,8 @@ export function parseEdgeControlOver(
   } = parsed.data.flags
   const frontDoor = rawFrontDoor === undefined ? undefined : parseFrontDoor(rawFrontDoor)
   if (frontDoor === null) { ignoredKeys.push('frontDoor') }
-  const keptFrontDoor = frontDoor === null ? previous?.frontDoor : frontDoor
+  if (frontDoor?.staleStages === true) { ignoredKeys.push('frontDoor.countryPermilles') }
+  const keptFrontDoor = frontDoor === null ? previous?.frontDoor : frontDoor?.door
   const cohortRegion = rawCohortRegion === undefined ? undefined : EdgeCohortRegionSchema.safeParse(rawCohortRegion)
   if (cohortRegion?.success === false) { ignoredKeys.push('cohortRegion') }
   const keptCohortRegion = cohortRegion === undefined ? undefined : cohortRegion.success ? cohortRegion.data : previous?.cohortRegion

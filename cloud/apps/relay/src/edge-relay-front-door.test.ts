@@ -112,9 +112,7 @@ describe('director/edge.json frontDoor', () => {
       ['a string value', { countries, countryPermilles: { KR: '10' } }],
       ['a null value', { countries, countryPermilles: { KR: null } }],
       ['a three-letter code', { countries, countryPermilles: { KOR: 10 } }],
-      ['a code listed twice', { countries, countryPermilles: { kr: 10, KR: 20 } }],
-      ['a code not in countries', { countries, countryPermilles: { JP: 10 } }],
-      ['no countries', { countryPermilles: { KR: 10 } }],
+      ['two keys for one code', { countries, countryPermilles: { kr: 10, KR: 20 } }],
       ['an array', { countries, countryPermilles: [10] }],
       ['null', { countries, countryPermilles: null }],
       ['over 50 entries', { countries: many, countryPermilles: Object.fromEntries(many.map((c) => [c, 1])) }]
@@ -126,6 +124,23 @@ describe('director/edge.json frontDoor', () => {
         ignoredKeys: ['frontDoor']
       })
     }
+  })
+
+  it('frontDoor.countryPermilles: an entry for a country not in `countries` alone is dropped and reported', () => {
+    const previous: EdgeControlFlags = { mode: 'on', frontDoor: { url: DOOR, countries: ['CN', 'KR'], countryPermilles: { KR: 10 } } }
+    // KR just removed from countries, its entry left behind: CN keeps its door.
+    const body = { v: 1, flags: { mode: 'on', frontDoor: { url: DOOR, countries: ['CN'], countryPermilles: { KR: 10, cn: 500 } } } }
+    const applied = { flags: { mode: 'on', frontDoor: { url: DOOR, countries: ['CN'], countryPermilles: { CN: 500 } } }, ignoredKeys: ['frontDoor.countryPermilles'] }
+    expect(parseEdgeControl(body)).toEqual(applied)
+    expect(parseEdgeControlOver(body, previous)).toEqual(applied)
+    // No countries at all: every entry is stale, the door still applies (by id here).
+    expect(parseEdgeControl({ v: 1, flags: { frontDoor: { url: DOOR, hosts: [HOST], countryPermilles: { KR: 10 } } } })).toEqual({
+      flags: { mode: 'on', frontDoor: { url: DOOR, hosts: [HOST], countryPermilles: {} } },
+      ignoredKeys: ['frontDoor.countryPermilles']
+    })
+    // A stale entry next to a malformed one is still a bad frontDoor.
+    const bad = { v: 1, flags: { mode: 'on', frontDoor: { url: DOOR, countries: ['CN'], countryPermilles: { KR: 10, CN: 1001 } } } }
+    expect(parseEdgeControlOver(bad, previous)).toEqual({ flags: previous, ignoredKeys: ['frontDoor'] })
   })
 
   it('a trailing slash on the URL is the same origin', () => {
