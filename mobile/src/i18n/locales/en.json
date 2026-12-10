@@ -4147,7 +4147,10 @@
       "unnamed": "Subagent",
       "openTranscript": "Open transcript",
       "backToParent": "Back to {{name}}",
-      "noSteps": "No steps yet"
+      "noSteps": "No steps yet",
+      "waitingPermission": "{{name}} is waiting for your approval",
+      "waitingQuestion": "{{name}} has a question for you",
+      "answerInChat": "Answer in chat"
     },
     "textAttachmentPreview": {
       "unreadableReply": "Unreadable attachment reply. Try again.",
