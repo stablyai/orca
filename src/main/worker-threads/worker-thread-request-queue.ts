@@ -21,6 +21,7 @@ export type WorkerThreadRequestQueueOptions<TRequest> = {
   onUnavailable: (error: unknown) => void
   /** Refuse new work until the terminated worker exits; native calls can delay its exit. */
   awaitRetirement?: boolean
+  keepProcessAliveDuringRequests?: boolean
 }
 
 export type WorkerThreadRequestOwner = { readonly signal: AbortSignal }
@@ -190,6 +191,9 @@ export class WorkerThreadRequestQueue<
       return
     }
     this.active = call
+    if (this.options.keepProcessAliveDuringRequests) {
+      worker.ref?.()
+    }
     this.host.clearIdleTimer()
     this.armDeadline(call)
     try {
@@ -317,6 +321,9 @@ export class WorkerThreadRequestQueue<
     if (this.queue.length > 0) {
       this.pump()
     } else {
+      if (!this.active && this.options.keepProcessAliveDuringRequests) {
+        this.host.current?.unref()
+      }
       this.host.scheduleIdleTeardown()
     }
   }

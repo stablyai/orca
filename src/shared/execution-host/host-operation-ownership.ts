@@ -36,6 +36,7 @@ export const HOST_OPERATION_OWNERSHIP = {
   gitlab: 'credential',
   // Google sign-ins live on the host whose bots use them.
   google: 'host',
+  heavyCommands: 'host',
   host: 'host',
   hostedReview: 'credential',
   jira: 'scope-picked',

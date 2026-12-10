@@ -33986,5 +33986,52 @@
       "alwaysAllow": "Always allow {{host}}",
       "cancel": "Cancel"
     }
+  },
+  "heavyCommands": {
+    "disconnected": "Reconnect to view this host’s command queue.",
+    "loading": "Loading command queue…",
+    "unsupported": "Update Orca on this host to manage heavy commands.",
+    "failed": "Couldn’t confirm this host’s queue.",
+    "retry": "Retry",
+    "localTitle": "Heavy commands · this host",
+    "title": "Heavy commands",
+    "description": "Share host resources between tests, builds and installs without limiting your agents.",
+    "concurrent": "Concurrent commands",
+    "workers": "Default workers per command",
+    "memory": "Keep memory available (GiB)",
+    "disk": "Keep disk space free (GiB)",
+    "heap": "Default Node heap per command (MiB)",
+    "enable": "Queue heavy commands",
+    "invalid": "Enter values within the allowed ranges.",
+    "save": "Save",
+    "wait": {
+      "capacity": "Waiting for a command to finish",
+      "memory": "Waiting for available memory",
+      "swap": "Waiting for memory pressure to ease",
+      "disk": "Waiting for free disk space",
+      "unavailable": "Waiting for host resource information"
+    },
+    "state": {
+      "queued": "Queued",
+      "starting": "Starting",
+      "running": "Running",
+      "bypassed": "Outside queue"
+    },
+    "summary": "{{used}} of {{limit}} slots occupied · {{queued}} queued",
+    "off": "Queue disabled",
+    "empty": "No managed heavy commands on this host.",
+    "bypass": "Run outside queue",
+    "cancel": "Cancel",
+    "release": "Release slot",
+    "tab": "Commands",
+    "search": {
+      "queue": "queue",
+      "build": "build",
+      "test": "test",
+      "memory": "memory",
+      "workers": "workers",
+      "heavy": "heavy",
+      "concurrency": "concurrency"
+    }
   }
 }

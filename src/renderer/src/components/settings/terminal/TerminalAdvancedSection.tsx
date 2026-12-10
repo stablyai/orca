@@ -1,4 +1,5 @@
 import { TerminalLimitSetting } from './session-management/TerminalLimitSetting'
+import { HeavyCommandPanel } from '../../host-workloads/HeavyCommandPanel'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { useState } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -198,6 +199,7 @@ export function TerminalAdvancedSection({
       </SearchableSetting>
 
       {hostScope ? <TerminalLimitSetting scope={hostScope} /> : null}
+      {hostScope ? <HeavyCommandPanel scope={hostScope} /> : null}
 
       <SearchableSetting
         title={wordSeparatorsLabel}

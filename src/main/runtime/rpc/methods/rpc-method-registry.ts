@@ -29,6 +29,7 @@ import { ARTIFACT_METHODS } from './artifacts/artifacts'
 import { SKILL_METHODS } from './skills/skills'
 import { LINK_PREVIEW_METHODS } from './link-preview/link-preview'
 import { DIAGNOSTICS_METHODS } from './host-management/diagnostics'
+import { HEAVY_COMMAND_METHODS } from './host-management/heavy-commands'
 import { MANAGED_SERVER_METHODS } from './host-management/managed-server'
 import { AI_VAULT_METHODS } from './history/ai-vault'
 import { MANAGED_RUNTIME_INSTALL_METHODS } from './host-management/managed-runtime-install'
@@ -149,6 +150,7 @@ const SERVICE_RPC_METHODS = [
   ...SKILL_METHODS,
   ...LINK_PREVIEW_METHODS,
   ...DIAGNOSTICS_METHODS,
+  ...HEAVY_COMMAND_METHODS,
   ...MANAGED_SERVER_METHODS,
   ...SSH_METHODS,
   ...PLUGIN_METHODS,

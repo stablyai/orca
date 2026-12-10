@@ -121,6 +121,7 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
   // (#60825: 2.86 s of sync SQLite off main); splitting that bucket per consumer is the real lever.
   'profile-state-writer-worker-entry': 1040 * 1024,
   'codex-project-trust-worker-entry': 1024 * 1024,
+  'heavy-command-worker-entry': 1024 * 1024,
   'codex-history-disk-usage-worker-entry': 1024 * 1024,
   'codex-rollout-history-references-worker-entry': 1024 * 1024,
   'computer-sidecar': 1024 * 1024,

@@ -1,5 +1,5 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Activity, Terminal } from 'lucide-react'
+import { Activity, ListOrdered, Terminal } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { ResourcePtyPanel, type ResourcePtyEndAllConfirmation } from './pty/ResourcePtyPanel'
 import React, { useRef, useState } from 'react'
@@ -29,6 +29,8 @@ import {
 } from './popover/resource-usage-popover-body'
 import { renderResourceUsageKillDialog } from './popover/resource-usage-kill-dialog'
 import { WorkspaceSpaceCompactPanel } from '../workspace-storage/WorkspaceSpaceCompactPanel'
+import { HeavyCommandPanel } from '../../host-workloads/HeavyCommandPanel'
+import { LOCAL_SETTINGS_HOST_SCOPE } from '../../settings/host-scope/settings-host-scope'
 
 export function ResourceUsageStatusSegment(): React.JSX.Element {
   const t = useTranslate()
@@ -152,27 +154,37 @@ export function ResourceUsageStatusSegment(): React.JSX.Element {
                     </span>
                   )}
                 </TabsTrigger>
+                <TabsTrigger value="commands">
+                  <ListOrdered aria-hidden="true" className="size-3" />
+                  {t('heavyCommands.tab', 'Commands')}
+                </TabsTrigger>
               </TabsList>
               <div className="min-w-0 flex-1" />
               <div className="flex items-center">
-                {renderResourceUsagePopoverHeaderActions(
-                  {
-                    daemonActions,
-                    stale:
-                      controller.selectedTab === 'resources' &&
-                      !daemonUnreachable &&
-                      sessionsOnlyError,
-                    staleSince:
-                      controller.resourcesObservedAt === null
-                        ? null
-                        : new Date(controller.resourcesObservedAt).toLocaleTimeString(intlLocale),
-                    onRefresh:
-                      controller.selectedTab === 'ptys'
-                        ? () => void controller.localPtyInventory.refreshSessions()
-                        : controller.refreshResources
-                  },
-                  t
-                )}
+                {controller.selectedTab !== 'commands' ? (
+                  <>
+                    {renderResourceUsagePopoverHeaderActions(
+                      {
+                        daemonActions,
+                        stale:
+                          controller.selectedTab === 'resources' &&
+                          !daemonUnreachable &&
+                          sessionsOnlyError,
+                        staleSince:
+                          controller.resourcesObservedAt === null
+                            ? null
+                            : new Date(controller.resourcesObservedAt).toLocaleTimeString(
+                                intlLocale
+                              ),
+                        onRefresh:
+                          controller.selectedTab === 'ptys'
+                            ? () => void controller.localPtyInventory.refreshSessions()
+                            : controller.refreshResources
+                      },
+                      t
+                    )}
+                  </>
+                ) : null}
               </div>
             </div>
             <TabsContent
@@ -254,6 +266,13 @@ export function ResourceUsageStatusSegment(): React.JSX.Element {
                 onNavigate={navigateToTab}
                 onConfirmEndAll={setEndAllConfirmation}
               />
+            </TabsContent>
+            <TabsContent value="commands" className="min-h-0 data-[state=inactive]:hidden">
+              <div className="h-full overflow-y-auto scrollbar-sleek">
+                {controller.commandViewActive ? (
+                  <HeavyCommandPanel compact scope={LOCAL_SETTINGS_HOST_SCOPE} />
+                ) : null}
+              </div>
             </TabsContent>
           </div>
         </Tabs>

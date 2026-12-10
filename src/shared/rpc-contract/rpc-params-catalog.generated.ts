@@ -640,6 +640,7 @@ import {
   GmailModifyParams,
   GmailSendParams
 } from './google-write-params'
+import { HeavyCommandControlParams, HeavyCommandPolicyParams } from './host-heavy-command-params'
 import {
   AgentCliUpdateCheckParams,
   AgentCliUpdateRunParams
@@ -2012,6 +2013,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'google.signIn.start': GoogleSignInStartParams,
   'google.signIn.wait': GoogleSignInWaitParams,
   'google.status': GoogleStatusParams,
+  'heavyCommands.configure': HeavyCommandPolicyParams,
+  'heavyCommands.control': HeavyCommandControlParams,
+  'heavyCommands.status': null,
   'host.declareAccount': DeclareOrcaAccountParamsSchema,
   'host.declareClient': OrcadDeclareClientParamsSchema,
   'host.gitBash.isAvailable': null,
