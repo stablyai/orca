@@ -185,7 +185,8 @@ function normalizeDistribution(
   if (!distribution || typeof distribution !== 'object') {
     return null
   }
-  const { kind, arch } = distribution as { kind?: unknown; arch?: unknown }
+  const kind: unknown = distribution.kind
+  const arch: unknown = distribution.arch
   if ((kind !== 'app' && kind !== 'server') || typeof arch !== 'string' || !arch.trim()) {
     return null
   }

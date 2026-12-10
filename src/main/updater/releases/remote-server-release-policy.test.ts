@@ -8,8 +8,7 @@ vi.mock('electron', () => ({ net: { request: netRequestMock } }))
 import {
   REMOTE_SERVER_UPDATE_CAPABILITY,
   REMOTE_SERVER_UPDATE_PINNED_CAPABILITY,
-  type RemoteServerUpdateDistribution,
-  type RemoteServerUpdateInstallMode
+  type RemoteServerUpdateDistribution
 } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { enforceRemoteServerUpdaterPolicy } from '../../ipc/runtime-environments/connectivity/remote-server-updater-policy-gate'
@@ -566,7 +565,7 @@ describe('probeRemoteServerTagReadiness distribution table', () => {
 
   const app = (arch: string): RemoteServerUpdateDistribution => ({ kind: 'app', arch })
   const srv = (arch: string): RemoteServerUpdateDistribution => ({ kind: 'server', arch })
-  const badDist = { kind: 'unknown', arch: 'x64' } as unknown as RemoteServerUpdateDistribution
+  const badDist: RemoteServerUpdateDistribution = JSON.parse('{"kind":"unknown","arch":"x64"}')
   const rows: [string, RemoteServerReleaseTarget, string[], 'ready' | 'not-ready'][] = [
     [
       'macOS app x64',
@@ -675,11 +674,17 @@ describe('probeRemoteServerTagReadiness distribution table', () => {
         'config/scripts/release/publication/verify-release-required-assets.mjs'
       )
     ).href
-    const { getRequiredReleaseAssetNames } = (await import(verifyModuleUrl)) as {
-      getRequiredReleaseAssetNames: (tag: string) => string[]
+    const verifyMod: unknown = await import(verifyModuleUrl)
+    if (
+      typeof verifyMod !== 'object' ||
+      verifyMod === null ||
+      !('getRequiredReleaseAssetNames' in verifyMod) ||
+      typeof verifyMod.getRequiredReleaseAssetNames !== 'function'
+    ) {
+      throw new Error('getRequiredReleaseAssetNames export missing')
     }
-    const publishedAssets = new Set([
-      ...getRequiredReleaseAssetNames('v2.1.0'),
+    const publishedAssets = new Set<unknown>([
+      ...verifyMod.getRequiredReleaseAssetNames('v2.1.0'),
       ORCA_SERVER_SHA256SUMS_ASSET
     ])
 
@@ -725,7 +730,7 @@ describe('probeRemoteServerTagReadiness distribution table', () => {
             runtimeId: 'rt_server',
             capabilities: [REMOTE_SERVER_UPDATE_CAPABILITY, REMOTE_SERVER_UPDATE_PINNED_CAPABILITY],
             remoteUpdateSupport: {
-              installMode: 'interactive' as RemoteServerUpdateInstallMode,
+              installMode: 'interactive',
               automatic: true,
               reason: 'available',
               distribution: { kind: 'server', arch: 'x64' }
@@ -777,14 +782,13 @@ describe('probeRemoteServerTagReadiness distribution table', () => {
       }
     })
     expect(netRequestMock).not.toHaveBeenCalled()
-    expect(newerDecision.kind).toBe('respond')
-    if (newerDecision.kind === 'respond' && newerDecision.response.ok) {
-      const snapshot = newerDecision.response.result as {
-        status: { state: string; messageCode?: string }
+    expect(newerDecision).toMatchObject({
+      kind: 'respond',
+      response: {
+        ok: true,
+        result: { status: { state: 'error', messageCode: 'releaseNotReady' } }
       }
-      expect(snapshot.status.state).toBe('error')
-      expect(snapshot.status.messageCode).toBe('releaseNotReady')
-    }
+    })
 
     const currentDecision = await enforceRemoteServerUpdaterPolicy({
       method: 'updater.check',
@@ -801,10 +805,9 @@ describe('probeRemoteServerTagReadiness distribution table', () => {
       }
     })
     expect(netRequestMock).not.toHaveBeenCalled()
-    expect(currentDecision.kind).toBe('respond')
-    if (currentDecision.kind === 'respond' && currentDecision.response.ok) {
-      const snapshot = currentDecision.response.result as { status: { state: string } }
-      expect(snapshot.status.state).toBe('not-available')
-    }
+    expect(currentDecision).toMatchObject({
+      kind: 'respond',
+      response: { ok: true, result: { status: { state: 'not-available' } } }
+    })
   })
 })
