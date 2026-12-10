@@ -176,7 +176,8 @@ export async function fetchNewerReleaseTagsWithReadiness(
   if (signal?.aborted) {
     return { tags: [], state: 'unavailable', unavailableReason: 'feed' }
   }
-  const olderTags = olderResult?.tags ?? null
+  const olderTags =
+    olderResult && (!olderResult.truncated || !options.failOnHistoryError) ? olderResult.tags : null
   const allTags = olderTags ? mergeDatedReleaseTags(tags, olderTags) : tags
   const allCandidates = candidates(allTags)
   const { eligible, releaseDelay } = applyReleaseDelay(

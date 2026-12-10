@@ -21,6 +21,7 @@ import {
   validatePinnedInstallPolicy,
   type RemoteServerPolicyContext
 } from './remote-server-release-policy'
+import { enforceRemoteServerUpdaterPolicy } from '../../ipc/runtime-environments/connectivity/remote-server-updater-policy-gate'
 import { resolveHostPinnedRemoteTarget } from './updater-pinned-remote-target'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -595,30 +596,84 @@ describe('resolveRemoteServerReleaseTarget', () => {
       )
     ).resolves.toEqual({ kind: 'target', targetTag: 'v2.0.2', delayedUpdate: null })
 
-    // 8. Rate-limited REST history failure surfaces the existing rateLimitedInMinutes* coded message.
+    // 7b. Truncated REST with a fresh unready v2.0.2 + 99 RCs must not suppress a ready Atom v2.0.3 under minimum + delay.
+    let truncatedFallbackPage = 0
+    netFetchMock.mockImplementation(async (url: string) => {
+      if (url.endsWith('/releases.atom')) {
+        return atomFeed('v2.0.3', new Date(NOW - DAY_MS).toISOString())
+      }
+      truncatedFallbackPage += 1
+      const pageEntries = Array.from({ length: 20 }, (_, i) =>
+        truncatedFallbackPage === 1 && i === 0
+          ? {
+              tag_name: 'v2.0.2',
+              published_at: new Date(NOW - DAY_MS).toISOString(),
+              assets: [{ name: 'latest-linux.yml' }, { name: 'latest-linux-arm64.yml' }]
+            }
+          : {
+              tag_name: `v2.1.0-rc.${truncatedFallbackPage * 20 + i}`,
+              published_at: new Date(NOW - DAY_MS).toISOString(),
+              assets: [{ name: 'latest-linux.yml' }, { name: 'latest-linux-arm64.yml' }]
+            }
+      )
+      return new Response(JSON.stringify(pageEntries), {
+        status: 200,
+        headers: { 'content-type': 'application/json' }
+      })
+    })
+    const truncatedAtomFallback = await resolveRemoteServerReleaseTarget(
+      { currentVersion: '2.0.0', hostPlatform: 'linux', installMode: 'interactive' },
+      {},
+      {
+        teamPolicy: { orgIds: ['org'], minimumVersion: '2.0.1', updateDelayDays: 7 },
+        emergencyFloor: null,
+        memberChannel: null,
+        getUpdateDelayDays: () => 0
+      },
+      {
+        now: () => NOW,
+        probeTagReadiness: async (tag) => ({
+          readiness: tag === 'v2.0.3' ? 'ready' : 'unavailable',
+          daemonProtocolVersion: null
+        })
+      }
+    )
+    expect(truncatedAtomFallback.kind).toBe('target')
+    if (truncatedAtomFallback.kind === 'target') {
+      expect(truncatedAtomFallback.targetTag).toBe('v2.0.3')
+    }
+
+    // 8. Rate-limited REST history failure surfaces the existing rateLimitedInMinutes* coded message through the policy gate.
     netFetchMock.mockImplementation(async (url: string) =>
       url.endsWith('/releases.atom')
         ? atomFeed('v2.0.0-rc.1', new Date(NOW - DAY_MS).toISOString())
         : new Response('', { status: 429, headers: { 'retry-after': '300' } })
     )
-    const rateLimited = await resolveRemoteServerReleaseTarget(
-      { currentVersion: '2.0.0', hostPlatform: 'freebsd', installMode: 'interactive' },
-      {},
-      {
+    const rateLimitedGate = await enforceRemoteServerUpdaterPolicy({
+      method: 'updater.check',
+      params: {},
+      runtimeId: 'rt_1',
+      getPolicyContext: () => ({
         teamPolicy: { orgIds: ['org'] },
         emergencyFloor: '2.0.1',
         memberChannel: null,
         getUpdateDelayDays: () => 0
-      },
-      { now: () => NOW }
-    )
-    expect(rateLimited).toEqual({
-      kind: 'unavailable',
-      codedFailure: {
-        message:
-          "GitHub rate limit reached. Try again in about 5 minutes, or run `gh auth login` so Orca can use your account's higher limit.",
-        messageCode: 'rateLimitedInMinutesSignedOut',
-        messageParams: { count: 5 }
+      }),
+      getHostStatus: async () => makeStatus({ appVersion: '2.0.0', hostPlatform: 'freebsd' }),
+      deps: { now: () => NOW }
+    })
+    expect(rateLimitedGate).toMatchObject({
+      kind: 'respond',
+      response: {
+        ok: true,
+        result: {
+          status: {
+            state: 'error',
+            messageCode: 'rateLimitedInMinutesSignedOut',
+            messageParams: { count: 5 },
+            userInitiated: true
+          }
+        }
       }
     })
 

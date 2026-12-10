@@ -15,6 +15,7 @@ type OlderReleasesCacheEntry = {
   tags: DatedReleaseTag[]
   expiresAt: number
   exhaustive: boolean
+  truncated: boolean
 }
 type OlderReleasesInFlightResult =
   | { kind: 'ok'; tags: DatedReleaseTag[]; exhaustive: boolean; truncated: boolean }
@@ -133,7 +134,12 @@ export async function fetchOlderReleaseTags(
 export async function fetchOlderReleaseTagsWithStatus(
   settlesDelay: (tags: DatedReleaseTag[]) => boolean,
   now: number,
-  options: { platform?: NodeJS.Platform; requiredAsset?: string; signal?: AbortSignal } = {}
+  options: {
+    platform?: NodeJS.Platform
+    requiredAsset?: string
+    signal?: AbortSignal
+    failOnHistoryError?: boolean
+  } = {}
 ): Promise<OlderReleaseTagsResult> {
   if (options.signal?.aborted) {
     return { tags: null, truncated: false }
@@ -141,9 +147,15 @@ export async function fetchOlderReleaseTagsWithStatus(
   const targetPlatform = options.platform ?? process.platform
   const targetArch = targetPlatform === process.platform ? process.arch : undefined
   const cacheKey = `${targetPlatform}\0${targetArch ?? ''}\0${options.requiredAsset ?? ''}`
+  const rejectTruncatedCache = options.failOnHistoryError === true
   for (;;) {
     const cached = olderReleasesCache.get(cacheKey)
-    if (cached && cached.expiresAt > now && (cached.exhaustive || settlesDelay(cached.tags))) {
+    if (
+      cached &&
+      cached.expiresAt > now &&
+      ((cached.exhaustive && (!rejectTruncatedCache || !cached.truncated)) ||
+        settlesDelay(cached.tags))
+    ) {
       return { tags: cached.tags, truncated: false }
     }
     const existing = olderReleasesInFlight.get(cacheKey)
@@ -186,18 +198,17 @@ export async function fetchOlderReleaseTagsWithStatus(
         )
         const tags = builds.map(toDatedReleaseTag)
         const settled = settlesDelay(tags)
-        const exhaustive = !truncated && !settled
-        // Only an untruncated walk that reached the last page is exhaustive; truncated walks are never cached as exhaustive.
-        if (!truncated || tags.length > 0) {
-          olderReleasesCache.set(cacheKey, {
-            tags,
-            expiresAt: now + OLDER_RELEASES_TTL_MS,
-            exhaustive
-          })
-        }
-        return { kind: 'ok', tags, exhaustive, truncated }
+        const exhaustive = !settled
+        // Truncated walks stay marked so paired server checks (failOnHistoryError) never treat them as exhaustive.
+        olderReleasesCache.set(cacheKey, {
+          tags,
+          expiresAt: now + OLDER_RELEASES_TTL_MS,
+          exhaustive,
+          truncated
+        })
+        return { kind: 'ok', tags, exhaustive: exhaustive && !truncated, truncated }
       } catch (error) {
-        // Callers without failOnHistoryError fall back to Atom-only results; paired server checks surface the failure.
+        // Callers without failOnHistoryError fall back to Atom-only results; paired server checks surface the failure when no Atom target applies.
         return { kind: 'error', codedFailure: extractRateLimitFailure(error) }
       }
     })()
