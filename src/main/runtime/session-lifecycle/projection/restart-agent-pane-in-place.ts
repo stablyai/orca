@@ -13,6 +13,7 @@ import type { AgentSessionResumeClaim } from './agent-session-resume-claims'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { personWorkspacePartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
 
 export type AgentPaneRestartRefusal =
   /** Not a live terminal of this host's own (an SSH relay or another server's pane). */
@@ -38,10 +39,9 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
   private readonly agentPaneRestartsByPaneKey = new Set<string>()
   protected abstract readonly sleepResumeRecords: WorktreeSleepResumeRecorder
 
-  /** Restarts a pane's agent conversation in a new terminal in the same tab and leaf; the spawn
-   *  keeps a pinned Claude account, else applies whatever account is selected now. Refusals other
-   *  than `stop_failed` and `create_failed` stop nothing. `stillCurrent` confirms, last before the stop, that the pane still
-   *  runs `session` and should move. A null `providerSession` starts the agent afresh. */
+  /** Restarts a pane's agent in a new terminal in its tab and leaf, on its pinned Claude account or
+   *  else the selected one; `claudeResumeFolder` moves only the Claude resume. Refusals other than
+   *  `stop_failed`/`create_failed` stop nothing; `stillCurrent` is checked last before the stop. */
   async restartAgentPaneInPlace(
     ptyId: string,
     session: {
@@ -50,6 +50,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       followupPrompt?: string
       alreadyAtRest?: boolean
       useSelectedAccount?: true
+      claudeResumeFolder?: ClaudeResumeFolder
     },
     stillCurrent: () => boolean | Promise<boolean> = () => true,
     beforeStop: (current: RuntimePtyWorktreeRecord) => boolean = () => true
@@ -88,15 +89,13 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
             ? this.resolveMobileSessionResumeCommand(workspace, {
                 ...session,
                 providerSession,
-                launchConfig: pty.launchConfig ?? undefined,
-                ...pinnedClaude.resumeAccount(pty, session.agent)
+                ...pinnedClaude.resumeLaunch(pty, session.agent)
               })
-            : this.resolveMobileSessionTerminalCommand(workspace, { agent: session.agent }).then(
-                (fresh) => pinnedClaude.withAccount(fresh, pty, session.agent)
-              )
+            : this.resolveMobileSessionTerminalCommand(workspace, { agent: session.agent })
         )
+        .then((r) => pinnedClaude.settleLaunch(r, pty, session, this.store?.getSettings()))
         .catch(() => null)
-      if (!resume || pinnedClaude.accountRemoved(pty, resume, this.store?.getSettings())) {
+      if (!resume) {
         return { ok: false, reason: 'no_resume_command' }
       }
       const ownPaneKey = makePaneKey(tabId, pane.leafId)

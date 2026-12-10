@@ -5,22 +5,22 @@ import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-te
 
 type ClaudeAccountLaunch = { launchConfig?: { claudeAccountId?: string | null } | null }
 
-export function accountIdFor(pty: RuntimePtyWorktreeRecord, agent: string): string | undefined {
+function accountIdFor(pty: RuntimePtyWorktreeRecord, agent: string): string | undefined {
   if (agent !== 'claude') {
     return undefined
   }
   return heldLaunchConfig(pty, agent)?.claudeAccountId ?? getClaudeAccountChoiceForPty(pty.ptyId)
 }
 
-export function resumeAccount(
-  pty: RuntimePtyWorktreeRecord,
-  agent: string
-): { claudeAccountId?: string } {
+export function resumeLaunch(pty: RuntimePtyWorktreeRecord, agent: string) {
   const claudeAccountId = accountIdFor(pty, agent)
-  return claudeAccountId ? { claudeAccountId } : {}
+  return {
+    launchConfig: pty.launchConfig ?? undefined,
+    ...(claudeAccountId ? { claudeAccountId } : {})
+  }
 }
 
-export function withAccount<T extends ClaudeAccountLaunch>(
+function withAccount<T extends ClaudeAccountLaunch>(
   fresh: T,
   pty: RuntimePtyWorktreeRecord,
   agent: string
@@ -32,7 +32,7 @@ export function withAccount<T extends ClaudeAccountLaunch>(
 }
 
 /** The spawn refuses a removed account, but only after the stop; WSL spawns ignore it. */
-export function accountRemoved(
+function accountRemoved(
   pty: RuntimePtyWorktreeRecord,
   resume: ClaudeAccountLaunch | null,
   settings: { claudeManagedAccounts?: readonly { id: string }[] } | undefined
@@ -43,4 +43,15 @@ export function accountRemoved(
     isPinnableClaudeAccountId(accountId) &&
     !settings?.claudeManagedAccounts?.some((account) => account.id === accountId)
   )
+}
+
+export function settleLaunch<T extends ClaudeAccountLaunch>(
+  launch: T | null,
+  pty: RuntimePtyWorktreeRecord,
+  session: { agent: string; providerSession: unknown },
+  settings: { claudeManagedAccounts?: readonly { id: string }[] } | undefined
+): T | null {
+  const fresh = launch && !session.providerSession
+  const settled = fresh ? withAccount(launch, pty, session.agent) : launch
+  return settled && !accountRemoved(pty, settled, settings) ? settled : null
 }
