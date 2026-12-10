@@ -2294,7 +2294,7 @@
         "offline": "{{host}} nicht erreichbar",
         "relayedWslUpdateNeeded": "Aktualisiere Orca in diesem WSL-Host auf {{machine}}, um seine Bots hier zu verwalten",
         "relayedWslStopped": "Dieser WSL-Host ist gestoppt. Starte ihn in Orca auf {{machine}}, um seine Bots hier zu verwalten",
-        "relayedWslIdle": "Dieser WSL-Host schläft. Öffne einen seiner Workspaces, um ihn aufzuwecken und seine Bots hier zu verwalten"
+        "relayedWslIdle": "Dieser WSL-Host schläft auf {{machine}}. Wecke ihn auf oder öffne einen seiner Workspaces, um seine Bots hier zu verwalten"
       },
       "connectorsOnHost": "Wo Personen die Bots auf {{host}} erreichen können.",
       "enableOnHost": "Bots auf {{host}} aktivieren",
