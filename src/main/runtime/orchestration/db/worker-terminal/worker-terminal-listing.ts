@@ -93,6 +93,7 @@ export function listWorkerTerminalResources(
     after?: WorkerTerminalOrderingKey
     snapshot?: WorkerTerminalListingSnapshot
     terminalState?: WorkerTerminalListState
+    live?: boolean
     dispatchIds?: string[]
   } = {}
 ): {
@@ -121,7 +122,19 @@ export function listWorkerTerminalResources(
   const orderExpression = 'COALESCE(w.created_at, d.created_at)'
   const where: string[] = []
   const values: (string | number)[] = []
-  if (params.runId) {
+  if (params.live) {
+    // Start with the Task status index, not the Run's entire Dispatch history.
+    where.push(`d.rowid IN (
+      SELECT active.rowid FROM tasks task
+      CROSS JOIN dispatch_contexts active
+      WHERE task.status = 'dispatched' ${params.runId ? 'AND task.run_id = ?' : ''}
+        AND active.task_id = task.id AND active.run_id = task.run_id
+        AND active.status IN ('pending', 'dispatched')
+    )`)
+    if (params.runId) {
+      values.push(params.runId)
+    }
+  } else if (params.runId) {
     where.push('d.run_id = ?')
     values.push(params.runId)
   }
