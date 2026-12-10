@@ -4,16 +4,28 @@
  * `wsl-move-orchestrator-stage2-kill-switch.test.ts`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { WslMoveBlockerKind } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type {
+  WslMoveBlockerKind,
+  WslMovePreview
+} from '../../../../shared/wsl-move/wsl-move-driver-types'
 import { ready, stateOf } from './wsl-move-orchestrator.test-support'
 import {
   WAKES,
   stage2Harness,
   type Stage2Harness
 } from './wsl-move-orchestrator-stage2.test-support'
-import { WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS } from './wsl-move-orchestrator-transitions'
+import {
+  WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS,
+  WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS
+} from './wsl-move-orchestrator-transitions'
 
 const DAY = 24 * 60 * 60_000
+
+const wakeAllOf = async (h: Stage2Harness): Promise<void> => {
+  for (const wake of WAKES) {
+    await h.orchestrator().trigger('Ubuntu', wake)
+  }
+}
 
 describe('the Stage 2 flip', () => {
   let h: Stage2Harness
@@ -77,6 +89,79 @@ describe('the Stage 2 flip', () => {
       await h.orchestrator().trigger('Ubuntu', wake)
     }
     h.expectNoMove()
+  })
+
+  it('retries an export-incomplete park once on a new build, never on the same one', async () => {
+    h.restartWith(h.saved({ kind: 'parked', reason: 'export-incomplete' }, null))
+    await wakeAllOf(h)
+    h.expectNoMove()
+    h.restartWith({
+      ...h.saved({ kind: 'parked', reason: 'export-incomplete' }, null),
+      appVersion: '1.0.0'
+    })
+    await h.orchestrator().trigger('Ubuntu', 'connect')
+    expect(h.ports.start).toHaveBeenCalledTimes(1)
+  })
+
+  it.each<[string, WslMovePreview]>([
+    ['parks again', { outcome: 'refused', code: 'wsl_move_export_incomplete', reasons: [] }],
+    [
+      'is deferred',
+      ready('Ubuntu', [{ kind: 'automation-running', ids: ['run-1'], actions: ['wait'] }])
+    ]
+  ])("spends a new build's one export-incomplete retry, whatever it %s", async (_name, preview) => {
+    vi.mocked(h.ports.preview).mockResolvedValue(preview)
+    h.restartWith({
+      ...h.saved({ kind: 'parked', reason: 'export-incomplete' }, null),
+      appVersion: '1.0.0'
+    })
+    await h.orchestrator().trigger('Ubuntu', 'connect')
+    if (stateOf(h.orchestrator(), 'Ubuntu')?.kind !== 'parked') {
+      // A deferral that later parks again is still this build's one retry.
+      vi.mocked(h.ports.preview).mockResolvedValue({
+        outcome: 'refused',
+        code: 'wsl_move_export_incomplete',
+        reasons: []
+      })
+      await h.orchestrator().trigger('Ubuntu', 'connect')
+    }
+    const previews = vi.mocked(h.ports.preview).mock.calls.length
+    expect(previews).toBeGreaterThan(0)
+    await h.orchestrator().trigger('Ubuntu', 'connect')
+    await h.orchestrator().trigger('Ubuntu', 'connect')
+    expect(vi.mocked(h.ports.preview).mock.calls.length).toBe(previews)
+    expect(stateOf(h.orchestrator(), 'Ubuntu')).toMatchObject({
+      kind: 'parked',
+      reason: 'export-incomplete'
+    })
+    expect(h.ports.start).not.toHaveBeenCalled()
+  })
+
+  it("gives a new build's retry of an exhausted park a fresh count", async () => {
+    vi.mocked(h.ports.start).mockResolvedValueOnce({
+      outcome: 'refused',
+      code: 'wsl_move_pause_failed'
+    })
+    h.restartWith({
+      ...h.saved({ kind: 'parked', reason: 'attempts-exhausted' }, null),
+      attempts: WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS,
+      appVersion: '1.0.0'
+    })
+    await h.orchestrator().trigger('Ubuntu', 'connect')
+    expect(h.ports.start).toHaveBeenCalledTimes(1)
+    expect(stateOf(h.orchestrator(), 'Ubuntu')).toMatchObject({ kind: 'backoff' })
+  })
+
+  it('waits on an automation run that started after the preview, then moves once it ends', async () => {
+    vi.mocked(h.ports.start).mockResolvedValueOnce({
+      outcome: 'refused',
+      code: 'wsl_move_terminals_blocked',
+      blockers: [{ kind: 'automation-running', ids: ['run-1'], actions: ['wait', 'skip-project'] }]
+    })
+    await h.orchestrator().trigger('Ubuntu', 'connect')
+    expect(stateOf(h.orchestrator(), 'Ubuntu')).toMatchObject({ kind: 'deferred' })
+    await h.ports.advance(DAY)
+    expect(stateOf(h.orchestrator(), 'Ubuntu')).toEqual({ kind: 'done', migrationId: 'm1' })
   })
 
   it('asks again after a lapsed Not now, and never moves on its own', async () => {
