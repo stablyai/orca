@@ -224,6 +224,7 @@ export function createRateLimitsApi(): NonNullable<Partial<PreloadApi>['rateLimi
     refreshKimi: () => readRateLimits(true, 'kimi'),
     refreshCursor: () => readRateLimits(true, 'cursor'),
     refreshCopilot: () => readRateLimits(true, 'copilot'),
+    refreshKiro: () => readRateLimits(true, 'kiro'),
     refreshOpenCodeGo: () => readRateLimits(true, 'opencode-go'),
     refreshZcode: () => readRateLimits(true, 'zcode'),
     refreshDeepSeek: () => readRateLimits(true, 'deepseek'),

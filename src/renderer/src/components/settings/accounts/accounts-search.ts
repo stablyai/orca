@@ -12,6 +12,7 @@ import {
   ACCOUNTS_DEEPSEEK_SECTION_ID,
   getAccountsDeepSeekSearchEntries
 } from './accounts-deepseek-search'
+import { ACCOUNTS_KIRO_SECTION_ID, getAccountsKiroSearchEntries } from './accounts-kiro-search'
 
 export { getAccountsDeepSeekSearchEntries }
 
@@ -22,7 +23,8 @@ export const ACCOUNTS_SECTION_IDS = {
   antigravity: 'accounts-antigravity',
   cursor: 'accounts-cursor',
   copilot: ACCOUNTS_COPILOT_SECTION_ID,
-  deepseek: ACCOUNTS_DEEPSEEK_SECTION_ID
+  deepseek: ACCOUNTS_DEEPSEEK_SECTION_ID,
+  kiro: ACCOUNTS_KIRO_SECTION_ID
 } as const
 
 export const getAccountsLocationSearchEntries = createLocalizedCatalog(() => [
@@ -287,5 +289,6 @@ export const getAccountsPaneSearchEntries = createLocalizedCatalog((): SettingsS
   ...getAccountsCursorSearchEntries(),
   ...getAccountsCopilotSearchEntries(),
   ...getAccountsZcodePlanSearchEntries(),
-  ...getAccountsDeepSeekSearchEntries()
+  ...getAccountsDeepSeekSearchEntries(),
+  ...getAccountsKiroSearchEntries()
 ])

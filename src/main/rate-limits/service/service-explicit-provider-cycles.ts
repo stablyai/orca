@@ -2,6 +2,7 @@ import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits
 import { ZCODE_PLAN_SITE_BASE_URLS } from '../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import { RateLimitServiceProviderCycles } from './service-provider-cycles'
 import { runCopilotOnlyUsageCycle } from './service-copilot-usage-fetch'
+import { runKiroOnlyUsageCycle } from './service-kiro-usage-fetch'
 import { applyOpenCodeGoApiKeyErrorFallback } from './service-full-cycle-fetchers'
 import { fetchDeepSeekFromConfig, hashDeepSeekConfig } from './service-deepseek-usage-fetch'
 import { settleSiblingProviderResult } from './service-sibling-provider-result'
@@ -87,11 +88,12 @@ export abstract class RateLimitServiceExplicitProviderCycles extends RateLimitSe
     })
   }
 
-  protected async runFetchCopilotOnlyCycle(
-    signal: AbortSignal,
-    options?: { force?: boolean }
-  ): Promise<void> {
-    await runCopilotOnlyUsageCycle(this.copilotUsageHost(), signal, options)
+  protected runFetchCopilotOnlyCycle(signal: AbortSignal, options?: { force?: boolean }) {
+    return runCopilotOnlyUsageCycle(this.copilotUsageHost(), signal, options)
+  }
+
+  protected runFetchKiroOnlyCycle(signal: AbortSignal, options?: { force?: boolean }) {
+    return runKiroOnlyUsageCycle(this.kiroUsageHost(), signal, options)
   }
 
   protected async runFetchOpenCodeGoOnlyCycle(

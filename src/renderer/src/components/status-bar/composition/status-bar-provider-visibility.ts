@@ -25,6 +25,7 @@ export type UsageProviderSettings = Pick<
   grokAuthConfigured: boolean
   cursorAuthConfigured: boolean
   copilotAuthConfigured: boolean
+  kiroAuthConfigured?: boolean
   deepseekApiKeyConfigured?: boolean
   // Derived in the status bar from PATH detection, saved accounts, or remote sign-out status.
   antigravityConfigured?: boolean
@@ -44,6 +45,7 @@ type UsageProviderSnapshots = {
   zcode?: ProviderRateLimits | null
   muse?: ProviderRateLimits | null
   deepseek?: ProviderRateLimits | null
+  kiro?: ProviderRateLimits | null
 }
 
 type UsageProviderId = ProviderRateLimits['provider']
@@ -80,6 +82,7 @@ export function hasUsageProviderSettings(
     settings?.grokAuthConfigured === true ||
     settings?.cursorAuthConfigured === true ||
     settings?.copilotAuthConfigured === true ||
+    settings?.kiroAuthConfigured === true ||
     settings?.zcodePlanApiKeyConfigured === true ||
     settings?.deepseekApiKeyConfigured === true ||
     settings?.antigravityConfigured === true
@@ -120,6 +123,9 @@ export function hasUsageProviderSettingsForProvider(
   if (providerId === 'copilot') {
     return settings.copilotAuthConfigured === true
   }
+  if (providerId === 'kiro') {
+    return settings.kiroAuthConfigured === true
+  }
   if (providerId === 'zcode') {
     return settings.zcodePlanApiKeyConfigured === true
   }
@@ -137,7 +143,7 @@ export function createPendingProviderSnapshot(providerId: UsageProviderId): Prov
     provider: providerId,
     session: null,
     weekly: null,
-    ...(providerId === 'opencode-go' ? { monthly: null } : {}),
+    ...(providerId === 'opencode-go' || providerId === 'kiro' ? { monthly: null } : {}),
     // Bucket-backed providers need bucket-shaped pending skeletons to avoid layout changes on their first reading.
     ...(providerId === 'gemini' || providerId === 'cursor' || providerId === 'copilot'
       ? { buckets: [] }
@@ -199,6 +205,7 @@ export function buildStatusBarUsageSettings(options: {
     grokAuthConfigured: rateLimits.grokAuthConfigured,
     cursorAuthConfigured: rateLimits.cursorAuthConfigured,
     copilotAuthConfigured: rateLimits.copilotAuthConfigured,
+    kiroAuthConfigured: rateLimits.kiroAuthConfigured,
     zcodePlanApiKeyConfigured: rateLimits.zcodePlanApiKeyConfigured,
     deepseekApiKeyConfigured: rateLimits.deepseekApiKeyConfigured,
     antigravityConfigured: isAntigravityUsageConfigured({
@@ -250,7 +257,8 @@ export function isUsageEmptyState(
       isProviderSnapshotPending(providers.antigravity)) ||
     (providers.zcode !== undefined && isProviderSnapshotPending(providers.zcode)) ||
     (providers.muse !== undefined && isProviderSnapshotPending(providers.muse)) ||
-    (providers.deepseek !== undefined && isProviderSnapshotPending(providers.deepseek))
+    (providers.deepseek !== undefined && isProviderSnapshotPending(providers.deepseek)) ||
+    (providers.kiro !== undefined && isProviderSnapshotPending(providers.kiro))
   ) {
     return false
   }
@@ -268,7 +276,8 @@ export function isUsageEmptyState(
     !isProviderConfigured(providers.copilot) &&
     !isProviderConfigured(providers.zcode) &&
     !isProviderConfigured(providers.muse) &&
-    !isProviderConfigured(providers.deepseek)
+    !isProviderConfigured(providers.deepseek) &&
+    !isProviderConfigured(providers.kiro)
   )
 }
 
@@ -285,6 +294,7 @@ export function isAnyUsageProviderFetching(providers: UsageProviderSnapshots): b
     providers.copilot,
     providers.zcode,
     providers.muse,
-    providers.deepseek
+    providers.deepseek,
+    providers.kiro
   ].some((provider) => provider?.status === 'fetching')
 }

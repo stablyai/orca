@@ -19,6 +19,7 @@ export type RateLimitSlice = {
   refreshGrokRateLimits: () => Promise<void>
   refreshCursorRateLimits: () => Promise<void>
   refreshCopilotRateLimits: () => Promise<void>
+  refreshKiroRateLimits: () => Promise<void>
   refreshOpenCodeGoRateLimits: () => Promise<void>
   refreshZcodeRateLimits: () => Promise<void>
   refreshDeepSeekRateLimits: () => Promise<void>
@@ -79,6 +80,7 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
       grok: state.refreshGrokRateLimits,
       cursor: state.refreshCursorRateLimits,
       copilot: state.refreshCopilotRateLimits,
+      kiro: state.refreshKiroRateLimits,
       'opencode-go': state.refreshOpenCodeGoRateLimits,
       zcode: state.refreshZcodeRateLimits,
       deepseek: state.refreshDeepSeekRateLimits
@@ -110,6 +112,15 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
       set({ rateLimits: state })
     } catch (error) {
       console.error('Failed to refresh Copilot usage:', error)
+    }
+  },
+
+  refreshKiroRateLimits: async () => {
+    try {
+      const state = await window.api.rateLimits.refreshKiro()
+      set({ rateLimits: state })
+    } catch (error) {
+      console.error('Failed to refresh Kiro usage:', error)
     }
   },
 

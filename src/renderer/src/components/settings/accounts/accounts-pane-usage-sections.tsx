@@ -2,6 +2,7 @@ import type { RateLimitState } from '../../../../../shared/agent-usage/rate-limi
 import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { getAccountsCopilotSearchEntries } from './accounts-copilot-search'
+import { getAccountsKiroSearchEntries } from './accounts-kiro-search'
 import { getAccountsDeepSeekBalanceRowSearchEntry } from './accounts-deepseek-search'
 import {
   getAccountsCursorSearchEntries,
@@ -10,6 +11,7 @@ import {
   getAccountsZcodePlanSearchEntries
 } from './accounts-search'
 import { CopilotAccountsSection } from './providers/CopilotAccountsSection'
+import { KiroAccountsSection } from './providers/KiroAccountsSection'
 import { CursorAccountsSection } from './providers/CursorAccountsSection'
 import { DeepSeekAccountsSection } from './usage/DeepSeekAccountsSection'
 import { MiniMaxAccountsSection } from './usage/MiniMaxAccountsSection'
@@ -59,6 +61,9 @@ export function renderAccountsUsageSections(options: {
     readsOwnerGrokCursor &&
     matchesSettingsSearch(searchQuery, getAccountsCopilotSearchEntries()) ? (
       <CopilotAccountsSection key="copilot" />
+    ) : null,
+    readsOwnerGrokCursor && matchesSettingsSearch(searchQuery, getAccountsKiroSearchEntries()) ? (
+      <KiroAccountsSection key="kiro" />
     ) : null,
     matchesSettingsSearch(searchQuery, getAccountsZcodePlanSearchEntries()) ? (
       <ZcodePlanAccountsSection

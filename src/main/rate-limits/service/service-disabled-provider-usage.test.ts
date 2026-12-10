@@ -14,6 +14,7 @@ import { fetchAntigravityRateLimits } from '../providers/antigravity/antigravity
 import { fetchInactiveClaudeAccountUsage } from '../providers/claude/claude-managed-account-usage'
 import { fetchCodexRateLimits } from '../providers/codex/codex-fetcher'
 import { fetchCopilotRateLimits } from '../providers/copilot/copilot-fetcher'
+import { fetchKiroRateLimits } from '../providers/kiro/kiro-usage-fetcher'
 import { fetchCursorRateLimits } from '../providers/cursor/cursor-fetcher'
 import { readCursorAuthSession } from '../providers/cursor/cursor-auth'
 import { fetchGrokRateLimits } from '../providers/grok/grok-fetcher'
@@ -77,6 +78,9 @@ vi.mock('../providers/muse/muse-usage-fetcher', () => ({
 }))
 vi.mock('../providers/copilot/copilot-fetcher', () => ({
   fetchCopilotRateLimits: vi.fn()
+}))
+vi.mock('../providers/kiro/kiro-usage-fetcher', () => ({
+  fetchKiroRateLimits: vi.fn()
 }))
 vi.mock('../../minimax/minimax-cookie-store', () => ({
   hasMiniMaxSessionCookie: async () => false
@@ -177,6 +181,9 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
         configured: true,
         rateLimits: okReading('copilot', 10)
       }))
+    vi.mocked(fetchKiroRateLimits)
+      .mockReset()
+      .mockResolvedValue({ configured: true, rateLimits: okReading('kiro', 15) })
   })
 
   afterEach(() => {
@@ -222,7 +229,8 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
         'opencode2',
         'zcode',
         'muse',
-        'copilot'
+        'copilot',
+        'kiro'
       ],
       statusBarVisible: false
     })
@@ -244,6 +252,7 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
       expect(state.zcode?.status).toBe('unavailable')
       expect(state.muse?.status).toBe('unavailable')
       expect(state.copilot?.status).toBe('unavailable')
+      expect(state.kiro?.status).toBe('unavailable')
       expect(state.minimax?.status).toBe('unavailable')
       // Kimi is owned separately by PR 45974 and stays untouched here.
       expect(state.kimi?.status).toBe('ok')
@@ -264,6 +273,7 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
       expect(fetchZcodeRateLimits).not.toHaveBeenCalled()
       expect(fetchMuseRateLimits).not.toHaveBeenCalled()
       expect(fetchCopilotRateLimits).not.toHaveBeenCalled()
+      expect(fetchKiroRateLimits).not.toHaveBeenCalled()
 
       // Explicit refresh with no saved credentials still sends zero network requests for all 8.
       await service.refresh()
@@ -276,6 +286,7 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
       expect(fetchZcodeRateLimits).not.toHaveBeenCalled()
       expect(fetchMuseRateLimits).not.toHaveBeenCalled()
       expect(fetchCopilotRateLimits).not.toHaveBeenCalled()
+      expect(fetchKiroRateLimits).not.toHaveBeenCalled()
 
       // Secondary preview/target paths skip disabled Claude/Codex without probing credentials.
       await service.fetchInactiveClaudeAccountsOnOpen()

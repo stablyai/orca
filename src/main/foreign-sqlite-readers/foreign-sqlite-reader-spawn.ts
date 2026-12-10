@@ -8,6 +8,7 @@ import type {
   BrowserHistorySqliteReadResult
 } from './browser-history-result'
 import type { CursorDesktopProfileReadResult } from './cursor-profile-result'
+import type { KiroCliCredentialsReadResult } from './kiro-cli-credentials-result'
 import { ForeignSqliteReaderClient } from './foreign-sqlite-reader-client'
 import { resolveForeignSqliteReaderEntryPath } from './foreign-sqlite-reader-entry-path'
 import type { BinderSessionRow, OpenCodeSessionCursor } from './opencode-binder-sessions-result'
@@ -37,6 +38,13 @@ const lastCursorProfileByPath = new Map<
   {
     stamp: string
     result: Extract<CursorDesktopProfileReadResult, { status: 'ok' }>
+  }
+>()
+const lastKiroCliCredentialsByPath = new Map<
+  string,
+  {
+    stamp: string
+    result: Extract<KiroCliCredentialsReadResult, { status: 'ok' }>
   }
 >()
 const lastEmptyOpenCodeBinderStampByPath = new Map<string, string>()
@@ -115,6 +123,29 @@ export async function readCursorDesktopProfile(
     lastCursorProfileByPath.set(dbPath, { stamp: triplet.token, result })
   } else {
     lastCursorProfileByPath.delete(dbPath)
+  }
+  return result
+}
+
+export async function readKiroCliCredentials(
+  dbPath: string
+): Promise<KiroCliCredentialsReadResult> {
+  const triplet = await readSqliteTripletStamp(dbPath)
+  if (triplet.missing) {
+    lastKiroCliCredentialsByPath.delete(dbPath)
+    return { status: 'missing' }
+  }
+  if (triplet.token !== null) {
+    const cached = lastKiroCliCredentialsByPath.get(dbPath)
+    if (cached && cached.stamp === triplet.token) {
+      return cached.result
+    }
+  }
+  const result = await sharedClient.readKiroCliCredentials(dbPath)
+  if (result.status === 'ok' && triplet.token !== null && triplet.settled) {
+    lastKiroCliCredentialsByPath.set(dbPath, { stamp: triplet.token, result })
+  } else {
+    lastKiroCliCredentialsByPath.delete(dbPath)
   }
   return result
 }

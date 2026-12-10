@@ -66,6 +66,11 @@ export function resolveProviderUsagePolicy(
         : 'disabled'
     case 'copilot':
       return isTuiAgentEnabled('copilot', disabled) || usageSurfaceShown ? 'enabled' : 'disabled'
+    case 'kiro':
+      // Unchecking the Kiro status item is the user's opt-out; IDE-only users still work when the CLI agent is disabled.
+      return statusBarItemShown && (isTuiAgentEnabled('kiro', disabled) || usageSurfaceShown)
+        ? 'enabled'
+        : 'disabled'
     case 'gemini':
       return settings.geminiCliOAuthEnabled === true &&
         isTuiAgentEnabled('gemini', disabled) &&

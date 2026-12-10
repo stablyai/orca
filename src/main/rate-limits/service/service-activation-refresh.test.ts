@@ -63,6 +63,12 @@ vi.mock('../providers/copilot/copilot-fetcher', () => ({
     rateLimits: await unavailable('copilot')()
   })
 }))
+vi.mock('../providers/kiro/kiro-usage-fetcher', () => ({
+  fetchKiroRateLimits: async () => ({
+    configured: false,
+    rateLimits: await unavailable('kiro')()
+  })
+}))
 vi.mock('../../minimax/minimax-cookie-store', () => ({
   hasMiniMaxSessionCookie: async () => false
 }))

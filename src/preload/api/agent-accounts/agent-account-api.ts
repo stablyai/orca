@@ -10,7 +10,8 @@ import type { CodexConfigSyncStatus } from '../../../shared/agent-accounts/codex
 import type {
   CopilotAccountStatus,
   CursorAccountStatus,
-  GrokAccountStatus
+  GrokAccountStatus,
+  KiroAccountStatus
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { ZcodePlanCredentialsStatus } from '../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import type { MiniMaxCredentialsStatus } from '../../../shared/agent-accounts/usage-credentials/minimax-credentials-status'
@@ -102,6 +103,10 @@ export type CursorAccountsApi = {
 
 export type CopilotAccountsApi = {
   getStatus: () => Promise<CopilotAccountStatus>
+}
+
+export type KiroAccountsApi = {
+  getStatus: () => Promise<KiroAccountStatus>
 }
 
 export type MinimaxCredentialsApi = {

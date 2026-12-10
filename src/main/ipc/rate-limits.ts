@@ -51,6 +51,7 @@ export function registerRateLimitHandlers(
   ipc.handle('rateLimits:refreshKimi', () => rateLimits.refreshKimi())
   ipc.handle('rateLimits:refreshCursor', () => rateLimits.refreshCursor())
   ipc.handle('rateLimits:refreshCopilot', () => rateLimits.refreshCopilot())
+  ipc.handle('rateLimits:refreshKiro', () => rateLimits.refreshKiro())
   ipc.handle('rateLimits:refreshOpenCodeGo', () => rateLimits.refreshOpenCodeGo())
   ipc.handle('rateLimits:refreshZcode', () => rateLimits.refreshZcode())
   ipc.handle('rateLimits:refreshDeepSeek', () => rateLimits.refreshDeepSeek())

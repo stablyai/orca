@@ -14,6 +14,7 @@ import {
 } from '../../../shared/agent-usage/status-copy/usage-waiting-for-cli'
 import { RateLimitServiceFetchControl } from './service-fetch-control'
 import type { CopilotUsageHost } from './service-copilot-usage-fetch'
+import type { KiroUsageHost } from './service-kiro-usage-fetch'
 import {
   INDIVIDUALLY_REFRESHABLE_PROVIDERS,
   LONG_STALE_THRESHOLD_MS,
@@ -29,6 +30,7 @@ export function hasUsageWindows(limits: ProviderRateLimits): boolean {
     limits.fableWeekly ||
     limits.monthly ||
     (limits.buckets && limits.buckets.length > 0) ||
+    limits.extraUsage ||
     limits.prepaidBalance
   )
 }
@@ -133,7 +135,8 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
     // Only these lapsed tokens renew themselves when their CLI next runs; others may be a real expiry.
     const staleThresholdMs =
       failureKind === 'rate-limited' ||
-      (fresh.provider === 'kimi' && failureKind === 'delegated-refresh-required') ||
+      ((fresh.provider === 'kimi' || fresh.provider === 'kiro') &&
+        failureKind === 'delegated-refresh-required') ||
       isClaudeUsageWaitingForClaude(fresh) ||
       isCodexUsageWaitingForCodex(fresh)
         ? LONG_STALE_THRESHOLD_MS
@@ -219,6 +222,22 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
       withFetchingStatus: (prev) => this.withFetchingStatus(prev, 'copilot'),
       applyStalePolicy: (fresh, prev) => this.applyStalePolicy(fresh, prev),
       trackFailureStreak: (reading) => this.trackActiveFailureStreak('copilot', reading)
+    }
+  }
+
+  protected kiroUsageHost(): KiroUsageHost {
+    return {
+      isEnabled: () => this.providerUsageGate.isEnabled('kiro', this.usageViewers > 0),
+      providerSignal: () => this.providerUsageGate.signal('kiro'),
+      getCurrent: () => this.state.kiro,
+      setCurrent: (kiro) => this.updateState({ ...this.state, kiro }),
+      getConfigured: () => this.kiroAuthConfigured,
+      setConfigured: (configured) => {
+        this.kiroAuthConfigured = configured
+      },
+      withFetchingStatus: (prev) => this.withFetchingStatus(prev, 'kiro'),
+      applyStalePolicy: (fresh, prev) => this.applyStalePolicy(fresh, prev),
+      trackFailureStreak: (reading) => this.trackActiveFailureStreak('kiro', reading)
     }
   }
 }

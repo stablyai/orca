@@ -12,6 +12,7 @@ import { fetchAntigravityRateLimits } from '../providers/antigravity/antigravity
 import { fetchInactiveClaudeAccountUsage } from '../providers/claude/claude-managed-account-usage'
 import { fetchCodexRateLimits } from '../providers/codex/codex-fetcher'
 import { fetchCopilotRateLimits } from '../providers/copilot/copilot-fetcher'
+import { fetchKiroRateLimits } from '../providers/kiro/kiro-usage-fetcher'
 import { fetchCursorRateLimits } from '../providers/cursor/cursor-fetcher'
 import { readCursorAuthSession } from '../providers/cursor/cursor-auth'
 import { fetchGrokRateLimits } from '../providers/grok/grok-fetcher'
@@ -80,6 +81,9 @@ vi.mock('../providers/muse/muse-usage-fetcher', () => ({
 }))
 vi.mock('../providers/copilot/copilot-fetcher', () => ({
   fetchCopilotRateLimits: vi.fn()
+}))
+vi.mock('../providers/kiro/kiro-usage-fetcher', () => ({
+  fetchKiroRateLimits: vi.fn()
 }))
 vi.mock('../../minimax/minimax-cookie-store', () => ({
   hasMiniMaxSessionCookie: async () => false
@@ -164,6 +168,9 @@ describe('RateLimitService provider refresh races', () => {
         configured: false,
         rateLimits: okReading('copilot', 10)
       }))
+    vi.mocked(fetchKiroRateLimits)
+      .mockReset()
+      .mockResolvedValue({ configured: false, rateLimits: okReading('kiro', 15) })
   })
 
   afterEach(() => {

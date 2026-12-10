@@ -4,6 +4,7 @@ import type {
 } from './foreign-sqlite-reader-protocol'
 import { readBrowserHistorySqlite } from './readers/browser-history'
 import { readCursorProfile } from './readers/cursor-profile'
+import { readKiroCliCredentials } from './readers/kiro-cli-credentials'
 import { readOpenCodeBinderSessions } from './readers/opencode-binder-sessions'
 import { readOpenCodePromptFailure } from './readers/opencode-prompt-failure'
 import { readOpenCodeGoStoredCredential } from './readers/opencode-go-credential'
@@ -21,6 +22,8 @@ export function handleForeignSqliteReaderRequest(
     switch (kind) {
       case 'cursorProfile':
         return { id, ok: true, value: readCursorProfile(request.dbPath) }
+      case 'kiroCliCredentials':
+        return { id, ok: true, value: readKiroCliCredentials(request.dbPath) }
       case 'openCodeBinderSessions':
         return {
           id,
