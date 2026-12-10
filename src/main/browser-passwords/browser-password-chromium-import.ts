@@ -168,10 +168,12 @@ function needsKey(logins: readonly RawLogin[]): boolean {
 export async function readChromiumBrowserPasswords(input: {
   browserFamily: ChromiumBrowserDef['family']
   profileDirectory: string
+  // The install root an import already chose, so every category reads the same install.
+  rootPath?: string
   getKey?: () => Promise<EncryptionKeyResult | null>
 }): Promise<ChromiumBrowserPasswordsResult> {
   const def = CHROMIUM_BROWSERS.find((browser) => browser.family === input.browserFamily)
-  const root = def ? await browserRootPath(def) : null
+  const root = def ? (input.rootPath ?? (await browserRootPath(def))) : null
   if (!def || !root) {
     return {
       ok: false,

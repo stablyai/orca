@@ -25,6 +25,8 @@ export type DetectedBrowser = {
   selectedProfile: string
   // Firefox only: maps each discovered profile id to its folder (main-process only).
   profileFolders?: ReadonlyMap<string, string>
+  // Chromium only: the install root chosen at detection, reused by every category of one import.
+  rootPath?: string
 }
 
 export type ChromiumBrowserDef = {
@@ -170,21 +172,19 @@ export async function browserRootPath(def: ChromiumBrowserDef): Promise<string |
       : []),
     ...(def.linuxSnapRoots ?? []).map((root) => join(home, root))
   ]
-  // Flatpak and Snap installs keep their profiles inside the sandbox. A fixed order keeps every
-  // import category (cookies, passwords, history, extensions) on the same install.
+  // Flatpak and Snap installs keep their profiles inside the sandbox; the most recently used install
+  // wins. Callers resolve this once per import and reuse it (DetectedBrowser.rootPath).
+  let newest: { root: string; mtimeMs: number } | null = null
   for (const root of [nativeRoot, ...sandboxedRoots]) {
-    if (await isFile(join(root, 'Local State'))) {
-      return root
+    const mtimeMs = await stat(join(root, 'Local State')).then(
+      (info) => (info.isFile() ? info.mtimeMs : null),
+      () => null
+    )
+    if (mtimeMs !== null && (!newest || mtimeMs > newest.mtimeMs)) {
+      newest = { root, mtimeMs }
     }
   }
-  return nativeRoot
-}
-
-async function isFile(path: string): Promise<boolean> {
-  return stat(path).then(
-    (info) => info.isFile(),
-    () => false
-  )
+  return newest?.root ?? nativeRoot
 }
 
 export function isSafeBrowserProfileDirectory(directory: string): boolean {

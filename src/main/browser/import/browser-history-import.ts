@@ -25,7 +25,7 @@ async function resolveHistorySource(
     return home ? { dbPath: join(home, 'Library', 'Safari', 'History.db'), format: 'safari' } : null
   }
   const def = CHROMIUM_BROWSERS.find((entry) => entry.family === browser.family)
-  const root = def ? await browserRootPath(def) : null
+  const root = def ? (browser.rootPath ?? (await browserRootPath(def))) : null
   if (!def || !root || !isSafeBrowserProfileDirectory(browser.selectedProfile)) {
     return null
   }
