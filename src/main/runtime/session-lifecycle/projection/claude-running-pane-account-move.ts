@@ -30,7 +30,7 @@ type ClaudePane = {
   paneKey: string
   session: AgentProviderSessionMetadata | null
 }
-type ClaudePaneRestart = ClaudePane & { session: AgentProviderSessionMetadata; atRest?: boolean }
+type ClaudePaneRestart = ClaudePane & { session: AgentProviderSessionMetadata }
 
 /** The host moves its own running Claude terminals when its account switches: all of them on a host
  *  with no window (serve, orcad), and on a desktop the ones its window doesn't hold. */
@@ -235,12 +235,11 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
     for (const pane of panes) {
       let requeued = false
       try {
-        // A dispatched worker mid-turn stays reserved and moves at its turn end: with no continue
-        // once that end is known, else asked to go on as any restarted turn is.
+        // A dispatched worker mid-turn stays reserved and moves at its turn end.
         requeued =
-          this.moveAtWorkerTurnEnd(pane.pty, (atRest) => {
+          this.moveAtWorkerTurnEnd(pane.pty, () => {
             this.claudePaneRestarts = this.claudePaneRestarts.then(() =>
-              this.restartClaudePanes([{ ...pane, atRest }])
+              this.restartClaudePanes([pane])
             )
           }) || (await this.restartClaudePaneOnSelectedAccount(pane))
       } catch (error) {
@@ -299,14 +298,14 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
   /** A switch landing during the restart leaves unknown which account its spawn read: restart again
    *  then, and past the limit hand the pane, still reserved, to a fresh pass. True when handed on. */
   private async restartClaudePaneOnSelectedAccount(pane: ClaudePaneRestart): Promise<boolean> {
-    const { session, atRest: alreadyAtRest } = pane
+    const { session } = pane
     let ptyId = pane.pty.ptyId
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const epoch = this.claudeSelectionEpoch
       const restarting = ptyId
       const result = await this.restartAgentPaneInPlace(
         restarting,
-        { agent: 'claude', providerSession: session, alreadyAtRest },
+        { agent: 'claude', providerSession: session },
         () => this.claudePaneStillMoves(restarting, session, attempt > 0)
       )
       if (!result.ok) {

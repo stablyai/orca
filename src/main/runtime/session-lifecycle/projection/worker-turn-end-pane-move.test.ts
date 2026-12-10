@@ -159,14 +159,14 @@ it('moves a dispatched worker at its turn end, never mid-turn, when the account 
       return () => {}
     }
   })
-  const hooklessTitle = (rawTitle: string) =>
+  const hooklessTitle = (rawTitle: string, staleWorkingTitleClear = false) =>
     runtime.agentTransitions.noteTerminalSideEffects({
       ptyId: HOOKLESS.ptyId,
       seq: 0,
       worktreeId: WORKSPACE,
       paneKey: paneKeyOf(HOOKLESS),
       connectionId: null,
-      facts: [{ kind: 'title', normalizedTitle: rawTitle, rawTitle }]
+      facts: [{ kind: 'title', normalizedTitle: rawTitle, rawTitle, staleWorkingTitleClear }]
     })
   hooklessTitle('⠂ Claude Code')
   const accounts = { accounts: [], activeAccountId: 'next' }
@@ -174,8 +174,7 @@ it('moves a dispatched worker at its turn end, never mid-turn, when the account 
     accounts
   )
   const restart = vi.spyOn(runtime, 'restartAgentPaneInPlace')
-  const restarts = () =>
-    restart.mock.calls.map(([ptyId, pane]) => [ptyId, pane.alreadyAtRest ?? false])
+  const restarts = () => restart.mock.calls.map(([ptyId]) => ptyId)
 
   const summary = await runtime.moveRunningClaudePanes({
     target: { runtime: 'host' },
@@ -186,17 +185,18 @@ it('moves a dispatched worker at its turn end, never mid-turn, when the account 
 
   expect(summary).toEqual({ restarting: 3, notMoved: 0 })
   // Restarts run in pane order, the workers' first: the other pane's proves both were passed.
-  await vi.waitFor(() => expect(restarts()).toContainEqual([OTHER.ptyId, false]))
-  expect(restarts()).toEqual([[OTHER.ptyId, false]])
+  await vi.waitFor(() => expect(restarts()).toContain(OTHER.ptyId))
+  expect(restarts()).toEqual([OTHER.ptyId])
 
+  // A title its timer cleared rests the pane without ending its turn: that worker still waits.
+  hooklessTitle('Claude Code', true)
   row = { ...row, state: 'done', receivedAt: 2, stateStartedAt: 2, lastAssistantMessage: 'Done.' }
   hookRowChanged()
-  await vi.waitFor(() => expect(restarts()).toHaveLength(2))
-  // At rest, so its resumed terminal is not asked to continue a turn that already ended.
-  expect(restarts()[1]).toEqual([WORKER.ptyId, true])
+  await vi.waitFor(() => expect(restarts()).toContain(WORKER.ptyId))
+  expect(restarts()).toEqual([OTHER.ptyId, WORKER.ptyId])
 
+  hooklessTitle('⠂ Claude Code')
   hooklessTitle('✳ Claude Code')
   await vi.waitFor(() => expect(restarts()).toHaveLength(3))
-  // A title proves no turn end and reports no stop: this restart may still ask the turn to go on.
-  expect(restarts()[2]).toEqual([HOOKLESS.ptyId, false])
+  expect(restarts()[2]).toBe(HOOKLESS.ptyId)
 })

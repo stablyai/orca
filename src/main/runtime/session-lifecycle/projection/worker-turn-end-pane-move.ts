@@ -4,19 +4,16 @@ import { isAgentPaneIdlePhase } from './automatic-pane-move'
 import { OrcaRuntimeWithRestartAgentPaneInPlace } from './restart-agent-pane-in-place'
 
 /** An account switch never restarts a dispatched worker mid-turn: that would cut the turn its
- *  Dispatch waits on. Such a pane moves when the turn ends, once its coordinator has the stop.
- *  Only a hook row proves that end; a title can clear mid-turn, and reports no stop. */
+ *  Dispatch waits on. Such a pane moves when the turn ends, once its coordinator has the stop. */
 export abstract class OrcaRuntimeWithWorkerTurnEndPaneMove extends OrcaRuntimeWithRestartAgentPaneInPlace {
   abstract readonly agentTransitions: Pick<AgentTransitionDetector, 'subscribe' | 'phaseOf'>
-  private readonly movesAtWorkerTurnEnd = new Map<string, (ended: boolean) => void>()
+  /** By pane: takes that pane's queued move, once. */
+  private readonly movesAtWorkerTurnEnd = new Map<string, () => () => void>()
   private watchesWorkerTurnEnds = false
 
-  /** True when `pty` runs a dispatched worker mid-turn: `move` then runs once the pane rests, told
-   *  whether its turn is known to have ended. */
-  protected moveAtWorkerTurnEnd(
-    pty: RuntimePtyWorktreeRecord,
-    move: (ended: boolean) => void
-  ): boolean {
+  /** True when `pty` runs a dispatched worker mid-turn: `move` then runs after that turn's end, or
+   *  after the terminal's exit, when it finds nothing left to restart. */
+  protected moveAtWorkerTurnEnd(pty: RuntimePtyWorktreeRecord, move: () => void): boolean {
     const paneKey = this.paneOfPty(pty).paneKey
     const handle = this.handleByPtyId.get(pty.ptyId)
     const db = this._orchestrationDb
@@ -31,28 +28,35 @@ export abstract class OrcaRuntimeWithWorkerTurnEndPaneMove extends OrcaRuntimeWi
     ) {
       return false
     }
-    this.movesAtWorkerTurnEnd.set(paneKey, move)
+    let exited = false
+    const releaseExit = this.subscribeToPtyExit(pty.ptyId, () => {
+      exited = true
+      this.movesAtWorkerTurnEnd.get(paneKey)?.()()
+    })
+    if (exited) {
+      return false
+    }
+    this.movesAtWorkerTurnEnd.set(paneKey, () => {
+      this.movesAtWorkerTurnEnd.delete(paneKey)
+      releaseExit()
+      return move
+    })
     if (!this.watchesWorkerTurnEnds) {
       this.watchesWorkerTurnEnds = true
       this.agentTransitions.subscribe((change) => {
-        const waiting = this.movesAtWorkerTurnEnd.get(change.paneKey)
-        if (!waiting || !isAgentPaneIdlePhase(change.kind === 'moved' ? change.to : change.phase)) {
-          return
+        const take = this.movesAtWorkerTurnEnd.get(change.paneKey)
+        const phase = change.kind === 'moved' ? change.to : change.phase
+        // A rest no hook row stands behind can be a title its timer cleared mid-turn: the move waits on.
+        const ended =
+          phase === 'done' ||
+          (phase === 'rest' && change.kind === 'observed' && change.workspace !== null)
+        if (take && ended) {
+          // The restart ends the process a stop report is fenced to: the report goes out first.
+          void this.terminalWorkerTurnStops
+            .reportRestingPane(change.paneKey)
+            .catch(() => undefined)
+            .then(take())
         }
-        this.movesAtWorkerTurnEnd.delete(change.paneKey)
-        const fromHookRow =
-          change.kind === 'observed'
-            ? change.workspace !== null
-            : change.kind === 'seeded' && !change.fromTitle
-        if (!fromHookRow) {
-          waiting(false)
-          return
-        }
-        // The restart ends the process a stop report is fenced to: the report goes out first.
-        void this.terminalWorkerTurnStops
-          .reportRestingPane(change.paneKey)
-          .catch(() => undefined)
-          .then(() => waiting(true))
       })
     }
     return true
