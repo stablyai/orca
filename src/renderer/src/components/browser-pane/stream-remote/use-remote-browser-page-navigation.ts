@@ -203,6 +203,10 @@ export function useRemoteBrowserPageNavigation({
       url?: string,
       ignoreCache?: boolean
     ) => {
+      if (method === 'browser.goto') {
+        // A submitted URL is a visit even when it matches the last filed one (e.g. re-opening a removed row).
+        lastFiledHistoryRef.current = null
+      }
       return runRemoteBrowserNavigationCommand(
         {
           browserTab,
