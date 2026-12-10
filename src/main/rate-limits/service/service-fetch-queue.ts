@@ -80,16 +80,33 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     )
   }
 
-  protected async fetchGrokOnly(options?: { force?: boolean }): Promise<void> {
+  private queueSimpleSingleFetch(
+    key:
+      | 'grokOnlyFetchQueued'
+      | 'cursorOnlyFetchQueued'
+      | 'copilotOnlyFetchQueued'
+      | 'openCodeGoOnlyFetchQueued'
+      | 'zcodeOnlyFetchQueued'
+      | 'deepseekOnlyFetchQueued'
+      | 'openrouterOnlyFetchQueued',
+    run: (signal: AbortSignal, force: boolean) => Promise<void>,
+    options?: { force?: boolean }
+  ): Promise<void> {
     if (this.isFetching) {
       if (options?.force) {
-        this.grokOnlyFetchQueued = true
+        this[key] = true
         return this.waitForFetchIdle()
       }
-      return
+      return Promise.resolve()
     }
-    return this.runFetchQueue((signal) =>
-      this.runFetchGrokOnlyCycle(signal, { force: options?.force ?? false })
+    return this.runFetchQueue((signal) => run(signal, options?.force ?? false))
+  }
+
+  protected fetchGrokOnly(options?: { force?: boolean }): Promise<void> {
+    return this.queueSimpleSingleFetch(
+      'grokOnlyFetchQueued',
+      (signal, force) => this.runFetchGrokOnlyCycle(signal, { force }),
+      options
     )
   }
 
@@ -111,68 +128,51 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     )
   }
 
-  protected async fetchCursorOnly(options?: { force?: boolean }): Promise<void> {
-    if (this.isFetching) {
-      if (options?.force) {
-        this.cursorOnlyFetchQueued = true
-        return this.waitForFetchIdle()
-      }
-      return
-    }
-    return this.runFetchQueue((signal) =>
-      this.runFetchCursorOnlyCycle(signal, { force: options?.force ?? false })
+  protected fetchCursorOnly(options?: { force?: boolean }): Promise<void> {
+    return this.queueSimpleSingleFetch(
+      'cursorOnlyFetchQueued',
+      (signal, force) => this.runFetchCursorOnlyCycle(signal, { force }),
+      options
     )
   }
 
-  protected async fetchCopilotOnly(options?: { force?: boolean }): Promise<void> {
-    if (this.isFetching) {
-      if (options?.force) {
-        this.copilotOnlyFetchQueued = true
-        return this.waitForFetchIdle()
-      }
-      return
-    }
-    return this.runFetchQueue((signal) =>
-      this.runFetchCopilotOnlyCycle(signal, { force: options?.force ?? false })
+  protected fetchCopilotOnly(options?: { force?: boolean }): Promise<void> {
+    return this.queueSimpleSingleFetch(
+      'copilotOnlyFetchQueued',
+      (signal, force) => this.runFetchCopilotOnlyCycle(signal, { force }),
+      options
     )
   }
 
-  protected async fetchOpenCodeGoOnly(options?: { force?: boolean }): Promise<void> {
-    if (this.isFetching) {
-      if (options?.force) {
-        this.openCodeGoOnlyFetchQueued = true
-        return this.waitForFetchIdle()
-      }
-      return
-    }
-    return this.runFetchQueue((signal) =>
-      this.runFetchOpenCodeGoOnlyCycle(signal, { force: options?.force ?? false })
+  protected fetchOpenCodeGoOnly(options?: { force?: boolean }): Promise<void> {
+    return this.queueSimpleSingleFetch(
+      'openCodeGoOnlyFetchQueued',
+      (signal, force) => this.runFetchOpenCodeGoOnlyCycle(signal, { force }),
+      options
     )
   }
 
-  protected async fetchZcodeOnly(options?: { force?: boolean }): Promise<void> {
-    if (this.isFetching) {
-      if (options?.force) {
-        this.zcodeOnlyFetchQueued = true
-        return this.waitForFetchIdle()
-      }
-      return
-    }
-    return this.runFetchQueue((signal) =>
-      this.runFetchZcodeOnlyCycle(signal, { force: options?.force ?? false })
+  protected fetchZcodeOnly(options?: { force?: boolean }): Promise<void> {
+    return this.queueSimpleSingleFetch(
+      'zcodeOnlyFetchQueued',
+      (signal, force) => this.runFetchZcodeOnlyCycle(signal, { force }),
+      options
     )
   }
 
-  protected async fetchDeepSeekOnly(options?: { force?: boolean }): Promise<void> {
-    if (this.isFetching) {
-      if (options?.force) {
-        this.deepseekOnlyFetchQueued = true
-        return this.waitForFetchIdle()
-      }
-      return
-    }
-    return this.runFetchQueue((signal) =>
-      this.runFetchDeepSeekOnlyCycle(signal, { force: options?.force ?? false })
+  protected fetchDeepSeekOnly(options?: { force?: boolean }): Promise<void> {
+    return this.queueSimpleSingleFetch(
+      'deepseekOnlyFetchQueued',
+      (signal, force) => this.runFetchPrepaidOnlyCycle('deepseek', signal, { force }),
+      options
+    )
+  }
+
+  protected fetchOpenRouterOnly(options?: { force?: boolean }): Promise<void> {
+    return this.queueSimpleSingleFetch(
+      'openrouterOnlyFetchQueued',
+      (signal, force) => this.runFetchPrepaidOnlyCycle('openrouter', signal, { force }),
+      options
     )
   }
 
@@ -309,7 +309,11 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     }
     if (this.deepseekOnlyFetchQueued) {
       this.deepseekOnlyFetchQueued = false
-      return (signal) => this.runFetchDeepSeekOnlyCycle(signal, { force: true })
+      return (signal) => this.runFetchPrepaidOnlyCycle('deepseek', signal, { force: true })
+    }
+    if (this.openrouterOnlyFetchQueued) {
+      this.openrouterOnlyFetchQueued = false
+      return (signal) => this.runFetchPrepaidOnlyCycle('openrouter', signal, { force: true })
     }
     return null
   }

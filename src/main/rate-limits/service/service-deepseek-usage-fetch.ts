@@ -67,13 +67,14 @@ export function startDeepSeekUsageFetch(options: {
   restoreIfAborted: () => void
 } {
   let publishedGen: number | null = null
+  let publishedConfigChanged = false
   const restoreIfAborted = (): void => {
     if (
       publishedGen !== null &&
       publishedGen === options.getGeneration() &&
       options.getCurrent()?.status === 'fetching'
     ) {
-      options.onBeforeFetch(options.previous)
+      options.onBeforeFetch(publishedConfigChanged ? null : options.previous)
     }
   }
   if (!options.enabled) {
@@ -124,6 +125,7 @@ export function startDeepSeekUsageFetch(options: {
     const generation = options.getGeneration()
     const before = options.withFetchingStatus(configChanged ? null : options.previous)
     publishedGen = generation
+    publishedConfigChanged = configChanged
     options.onBeforeFetch(before)
     const settled = await fetchDeepSeekFromConfig(resolved, options.signal)
     return { settled, generation, configChanged, skipped: false }

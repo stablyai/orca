@@ -12,7 +12,6 @@ import {
   isCodexFullGateRecent,
   isWatchedRateLimitWindow
 } from './service-window-lifecycle'
-import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import {
   DEFERRED_STARTUP_ACTIVE_REFRESH_MS,
   normalizePollingInterval,
@@ -307,16 +306,5 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
         await this.runActiveWindowRefreshPlan(this.getActiveWindowRefreshPlan(Date.now()))
       }
     }
-  }
-
-  invalidateDeepSeekCredentialState(): void {
-    this.providerUsageGate.clearSuspendedReading('deepseek')
-    this.deepseekFetchGeneration += 1
-    this.updateState({
-      ...this.state,
-      deepseek: this.isProviderUsageEnabled('deepseek')
-        ? this.withFetchingStatus(null, 'deepseek')
-        : providerDisabledUsageSnapshot('deepseek')
-    })
   }
 }

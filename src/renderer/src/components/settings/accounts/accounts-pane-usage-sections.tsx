@@ -3,16 +3,19 @@ import type { FeatureInteractionId } from '../../../../../shared/feature-educati
 import { matchesSettingsSearch } from '../search/settings-search'
 import { getAccountsCopilotSearchEntries } from './accounts-copilot-search'
 import { getAccountsDeepSeekBalanceRowSearchEntry } from './accounts-deepseek-search'
+import { getAccountsOpenRouterBalanceRowSearchEntry } from './accounts-openrouter-search'
 import {
   getAccountsCursorSearchEntries,
   getAccountsDeepSeekSearchEntries,
   getAccountsMiniMaxSearchEntries,
+  getAccountsOpenRouterSearchEntries,
   getAccountsZcodePlanSearchEntries
 } from './accounts-search'
 import { CopilotAccountsSection } from './providers/CopilotAccountsSection'
 import { CursorAccountsSection } from './providers/CursorAccountsSection'
 import { DeepSeekAccountsSection } from './usage/DeepSeekAccountsSection'
 import { MiniMaxAccountsSection } from './usage/MiniMaxAccountsSection'
+import { OpenRouterAccountsSection } from './usage/OpenRouterAccountsSection'
 import { ZcodePlanAccountsSection } from './usage/ZcodePlanAccountsSection'
 import type { UsageCredentialHost } from './usage/usage-credential-host'
 import type { UsageHostSettingsModel } from './usage/use-usage-host-settings'
@@ -28,6 +31,7 @@ export function renderAccountsUsageSections(options: {
   usageHostSettings: UsageHostSettingsModel
   miniMaxRateLimits: RateLimitState['minimax']
   deepSeekRateLimits: RateLimitState['deepseek']
+  openRouterRateLimits: RateLimitState['openrouter']
   recordFeatureInteraction: (feature: FeatureInteractionId) => void
 }): (React.JSX.Element | null)[] {
   const {
@@ -40,6 +44,7 @@ export function renderAccountsUsageSections(options: {
     usageHostSettings,
     miniMaxRateLimits,
     deepSeekRateLimits,
+    openRouterRateLimits,
     recordFeatureInteraction
   } = options
 
@@ -76,6 +81,17 @@ export function renderAccountsUsageSections(options: {
         host={usageCredentialHost}
         hostNamed={usageCredentialHostNamed}
         deepseekRateLimits={deepSeekRateLimits}
+      />
+    ) : null,
+    matchesSettingsSearch(searchQuery, [
+      ...getAccountsOpenRouterSearchEntries(),
+      getAccountsOpenRouterBalanceRowSearchEntry()
+    ]) ? (
+      <OpenRouterAccountsSection
+        key={`openrouter:${accountOwnerKey}`}
+        host={usageCredentialHost}
+        hostNamed={usageCredentialHostNamed}
+        openrouterRateLimits={openRouterRateLimits}
       />
     ) : null
   ]

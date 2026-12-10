@@ -3,8 +3,10 @@ import { ZCODE_PLAN_SITE_BASE_URLS } from '../../../shared/agent-accounts/usage-
 import { RateLimitServiceProviderCycles } from './service-provider-cycles'
 import { runCopilotOnlyUsageCycle } from './service-copilot-usage-fetch'
 import { applyOpenCodeGoApiKeyErrorFallback } from './service-full-cycle-fetchers'
-import { fetchDeepSeekFromConfig, hashDeepSeekConfig } from './service-deepseek-usage-fetch'
-import { settleSiblingProviderResult } from './service-sibling-provider-result'
+import {
+  runDeepSeekOnlyUsageCycle,
+  runOpenRouterOnlyUsageCycle
+} from './service-prepaid-provider-cycles'
 
 function hasKnownProvenanceChange(
   previous: ProviderRateLimits | null,
@@ -261,44 +263,46 @@ export abstract class RateLimitServiceExplicitProviderCycles extends RateLimitSe
     })
   }
 
-  protected async runFetchDeepSeekOnlyCycle(
+  protected runFetchPrepaidOnlyCycle(
+    provider: 'deepseek' | 'openrouter',
     signal: AbortSignal,
     options?: { force?: boolean }
   ): Promise<void> {
-    if (signal.aborted || (!options?.force && !this.isProviderUsageEnabled('deepseek'))) {
-      return
+    const isDeepSeek = provider === 'deepseek'
+    const base = {
+      isProviderUsageEnabled: (p: 'deepseek' | 'openrouter') => this.isProviderUsageEnabled(p),
+      providerUsageAbortSignal: (p: 'deepseek' | 'openrouter') => this.providerUsageAbortSignal(p),
+      getGeneration: () =>
+        isDeepSeek ? this.deepseekFetchGeneration : this.openrouterFetchGeneration,
+      bumpGeneration: () =>
+        isDeepSeek ? (this.deepseekFetchGeneration += 1) : (this.openrouterFetchGeneration += 1),
+      getLastConfigHash: () =>
+        isDeepSeek ? this.lastDeepSeekConfigHash : this.lastOpenRouterConfigHash,
+      setLastConfigHash: (hash: string) => {
+        if (isDeepSeek) {
+          this.lastDeepSeekConfigHash = hash
+        } else {
+          this.lastOpenRouterConfigHash = hash
+        }
+      },
+      getPrevious: () => this.state[provider],
+      withFetchingStatus: (prev: ProviderRateLimits | null) =>
+        this.withFetchingStatus(prev, provider),
+      publishReading: (reading: ProviderRateLimits) =>
+        this.updateState({ ...this.state, [provider]: reading }),
+      trackActiveFailureStreak: this.trackActiveFailureStreak.bind(this),
+      applyStalePolicy: this.applyStalePolicy.bind(this)
     }
-    const providerSignal = this.providerUsageAbortSignal('deepseek')
-    const fetchSignal = options?.force ? signal : AbortSignal.any([signal, providerSignal])
-    const genAtStart = this.deepseekFetchGeneration
-    const resolved = await this.resolveDeepSeekConfig()
-    const stillValid = () =>
-      !signal.aborted &&
-      (options?.force || (!providerSignal.aborted && this.isProviderUsageEnabled('deepseek')))
-    if (!stillValid() || genAtStart !== this.deepseekFetchGeneration) {
-      return
-    }
-    const nextHash = hashDeepSeekConfig(resolved)
-    const configChanged = nextHash !== this.lastDeepSeekConfigHash
-    if (configChanged) {
-      this.lastDeepSeekConfigHash = nextHash
-      this.deepseekFetchGeneration += 1
-    }
-    const generation = this.deepseekFetchGeneration
-    const previous = this.state.deepseek
-    this.updateState({
-      ...this.state,
-      deepseek: this.withFetchingStatus(configChanged ? null : previous, 'deepseek')
-    })
-    const settled = await fetchDeepSeekFromConfig(resolved, fetchSignal)
-    if (!stillValid() || generation !== this.deepseekFetchGeneration) {
-      return
-    }
-    const deepseek = settleSiblingProviderResult('deepseek', settled)
-    this.trackActiveFailureStreak('deepseek', deepseek)
-    this.updateState({
-      ...this.state,
-      deepseek: configChanged ? deepseek : this.applyStalePolicy(deepseek, previous)
-    })
+    return isDeepSeek
+      ? runDeepSeekOnlyUsageCycle(
+          { ...base, resolveConfig: () => this.resolveDeepSeekConfig() },
+          signal,
+          options
+        )
+      : runOpenRouterOnlyUsageCycle(
+          { ...base, resolveConfig: () => this.resolveOpenRouterConfig() },
+          signal,
+          options
+        )
   }
 }

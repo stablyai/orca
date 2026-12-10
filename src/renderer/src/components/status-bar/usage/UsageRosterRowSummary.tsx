@@ -2,7 +2,7 @@ import React from 'react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { formatPrepaidBalanceSummary } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
+import { formatProviderBalanceSummary } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
 import {
   getTopScopedSection,
   getUrgentScopedSection,
@@ -59,13 +59,14 @@ export function UsageRosterRowSummary({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const headline = getUsageHeadlineSection(p, t)
-  if (!headline && p.prepaidBalance) {
+  const balanceSummary = formatProviderBalanceSummary(p)
+  if (!headline && balanceSummary) {
     return (
       <span
         data-usage-balance
         className="ml-auto shrink-0 text-right text-[12px] font-medium tabular-nums text-foreground"
       >
-        {formatPrepaidBalanceSummary(p.prepaidBalance)}
+        {balanceSummary}
       </span>
     )
   }

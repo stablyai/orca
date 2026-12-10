@@ -9,6 +9,7 @@ import {
   isCodexUsageSignInRequired,
   isCodexUsageUnavailable
 } from '../../agent-accounts/codex/codex-auth-errors'
+import { getApiKeyProviderExpiredMessage } from './api-key-provider-error-copy'
 import type { UsageCopyTranslate } from './usage-copy-translate'
 import {
   isClaudeUsageWaitingForClaude,
@@ -157,9 +158,9 @@ export function getProviderUsageStatusLabel(
   if (isCodexUsageSignInRequired(p)) {
     return t('accounts.codex.usageSignInLabel', 'Signed out')
   }
-  // MiniMax and DeepSeek signal invalid/expired keys; generic refresh-failure copy is misleading.
+  // MiniMax, DeepSeek, and OpenRouter signal invalid/expired keys; generic refresh-failure copy is misleading.
   if (
-    (p.provider === 'minimax' || p.provider === 'deepseek') &&
+    (p.provider === 'minimax' || p.provider === 'deepseek' || p.provider === 'openrouter') &&
     p.usageMetadata?.failureKind === 'stale-token'
   ) {
     return t('auto.components.status.bar.tooltip.minimax.expired.label', 'Sign-in expired')
@@ -295,11 +296,11 @@ export function getProviderUsageErrorMessage(
   if (isUsageRateLimitError(p)) {
     return formatRateLimitUserFacingError(p.error, t) || p.error
   }
-  if (p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token') {
-    return t(
-      'auto.components.status.bar.tooltip.deepseek.expired.apiKey',
-      'DeepSeek API key was rejected. Replace it in Settings.'
-    )
+  if (p.usageMetadata?.failureKind === 'stale-token') {
+    const expiredKeyMessage = getApiKeyProviderExpiredMessage(p.provider, t)
+    if (expiredKeyMessage) {
+      return expiredKeyMessage
+    }
   }
   if (p.provider === 'minimax' && p.usageMetadata?.failureKind === 'stale-token') {
     return p.usageMetadata.credentialSource === 'api-key'

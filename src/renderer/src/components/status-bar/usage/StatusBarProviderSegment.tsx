@@ -20,7 +20,7 @@ import {
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { formatCurrencyAmount } from '../../../../../shared/agent-usage/display/currency-format'
 import { formatCreditCount } from '../../../../../shared/agent-usage/display/credit-count-format'
-import { formatPrepaidBalanceSummary } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
+import { formatProviderBalanceSummary } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
 import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { ProviderIcon } from './provider-usage-panel'
 import { USAGE_WARNING_PERCENT } from './usage-health-tone'
@@ -163,6 +163,8 @@ function getProviderLetter(provider: ProviderRateLimits['provider']): string {
       return 'S'
     case 'deepseek':
       return 'D'
+    case 'openrouter':
+      return 'T'
     case 'codex':
       return 'X'
   }
@@ -364,9 +366,10 @@ export function ProviderSegment({
       ? createPoolGroupLabelIndex(p.buckets)
       : undefined
 
+  const balanceSummary = formatProviderBalanceSummary(p)
   // Why the form, not barMode: a narrow Detailed chip is a bare percent too, so it needs the name.
   const compactTitle =
-    mode === 'compact' && (tightest || p.prepaidBalance) && !measuring
+    mode === 'compact' && (tightest || balanceSummary) && !measuring
       ? [formatUsageChipTitle(p, sections[0], display, t), hostLabel].filter(Boolean).join('\n')
       : undefined
 
@@ -385,9 +388,9 @@ export function ProviderSegment({
           display={display}
           now={now}
         />
-      ) : sections.length === 0 && p.prepaidBalance ? (
+      ) : sections.length === 0 && balanceSummary ? (
         <span className={compactBar ? 'tabular-nums text-foreground' : 'tabular-nums'}>
-          {formatPrepaidBalanceSummary(p.prepaidBalance)}
+          {balanceSummary}
         </span>
       ) : (
         sections.map((section, index) => (

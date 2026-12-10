@@ -10,6 +10,7 @@ import {
   createGrokAccountsApi,
   createZcodePlanCredentialsApi,
   createOpenCodeGoCredentialsApi,
+  createOpenRouterCredentialsApi,
   createMiniMaxCredentialsApi
 } from './preload-api/agents/web-agent-accounts-api'
 import { createWebAgentStatusApi } from './preload-api/agents/web-agent-status-api'
@@ -138,6 +139,7 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     minimaxCredentials: createMiniMaxCredentialsApi(),
     zcodePlanCredentials: createZcodePlanCredentialsApi(),
     deepseekCredentials: createDeepSeekCredentialsApi(),
+    openrouterCredentials: createOpenRouterCredentialsApi(),
     grokAccounts: createGrokAccountsApi(),
     cursorAccounts: createCursorAccountsApi(),
     copilotAccounts: createCopilotAccountsApi(),

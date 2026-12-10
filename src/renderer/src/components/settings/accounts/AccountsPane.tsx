@@ -73,6 +73,7 @@ export function AccountsPane({
   const codexRateLimitTarget = useAppStore((s) => s.rateLimits.codexTarget)
   const miniMaxRateLimits = useAppStore((s) => s.rateLimits.minimax)
   const deepSeekRateLimits = useAppStore((s) => s.rateLimits.deepseek)
+  const openRouterRateLimits = useAppStore((s) => s.rateLimits.openrouter)
   const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
   const fetchSettings = useAppStore((s) => s.fetchSettings)
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
@@ -361,6 +362,9 @@ export function AccountsPane({
       deepSeekRateLimits: isRemoteAccountScope
         ? (remoteRateLimits?.deepseek ?? null)
         : deepSeekRateLimits,
+      openRouterRateLimits: isRemoteAccountScope
+        ? (remoteRateLimits?.openrouter ?? null)
+        : openRouterRateLimits,
       recordFeatureInteraction
     })
   ]

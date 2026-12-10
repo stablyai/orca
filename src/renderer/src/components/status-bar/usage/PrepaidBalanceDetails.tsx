@@ -52,20 +52,22 @@ export function PrepaidBalanceDetails({
               {formatPrepaidBalanceEntry(entry)}
             </span>
           </div>
-          <div
-            className={`flex flex-wrap items-center gap-x-3 gap-y-0.5 tabular-nums ${mutedClass}`}
-          >
-            <span>
-              {t('auto.components.status.bar.prepaidBalance.toppedUp', 'Topped up {{amount}}', {
-                amount: formatCurrencyAmount(entry.toppedUp, entry.currencyCode)
-              })}
-            </span>
-            <span>
-              {t('auto.components.status.bar.prepaidBalance.granted', 'Granted {{amount}}', {
-                amount: formatCurrencyAmount(entry.granted, entry.currencyCode)
-              })}
-            </span>
-          </div>
+          {entry.granted > 0 ? (
+            <div
+              className={`flex flex-wrap items-center gap-x-3 gap-y-0.5 tabular-nums ${mutedClass}`}
+            >
+              <span>
+                {t('auto.components.status.bar.prepaidBalance.toppedUp', 'Topped up {{amount}}', {
+                  amount: formatCurrencyAmount(entry.toppedUp, entry.currencyCode)
+                })}
+              </span>
+              <span>
+                {t('auto.components.status.bar.prepaidBalance.granted', 'Granted {{amount}}', {
+                  amount: formatCurrencyAmount(entry.granted, entry.currencyCode)
+                })}
+              </span>
+            </div>
+          ) : null}
         </div>
       ))}
       {!balance.available ? (

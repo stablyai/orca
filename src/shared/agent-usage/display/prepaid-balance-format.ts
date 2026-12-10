@@ -1,4 +1,8 @@
-import type { PrepaidAccountBalance, PrepaidBalanceEntry } from '../rate-limits/rate-limit-types'
+import type {
+  PrepaidAccountBalance,
+  PrepaidBalanceEntry,
+  ProviderRateLimits
+} from '../rate-limits/rate-limit-types'
 import { formatCurrencyAmount } from './currency-format'
 
 /** Formats a single prepaid balance entry's total using localized currency formatting. */
@@ -12,4 +16,21 @@ export function formatPrepaidBalanceSummary(balance: PrepaidAccountBalance): str
     return '—'
   }
   return balance.entries.map(formatPrepaidBalanceEntry).join(' · ')
+}
+
+/** Formats a provider's standalone balance summary: prepaid balance, or OpenRouter's key budget remaining when credits are unavailable. */
+export function formatProviderBalanceSummary(
+  p: Pick<ProviderRateLimits, 'provider' | 'prepaidBalance' | 'extraUsage'>
+): string | null {
+  if (p.prepaidBalance) {
+    return formatPrepaidBalanceSummary(p.prepaidBalance)
+  }
+  if (
+    p.provider === 'openrouter' &&
+    p.extraUsage?.unit === 'currency' &&
+    p.extraUsage.balance !== null
+  ) {
+    return formatCurrencyAmount(p.extraUsage.balance, p.extraUsage.currencyCode)
+  }
+  return null
 }

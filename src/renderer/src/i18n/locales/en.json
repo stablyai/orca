@@ -1071,7 +1071,8 @@
         "gitBlameToggleDescription": "Show the author and age of the cursor line. Click it to open the commit.",
         "antigravityToggleDescription": "Show Antigravity subscription usage for the active workspace.",
         "deepseekToggleDescription": "Show DeepSeek API prepaid balance.",
-        "copilotToggleDescription": "Show remaining AI credits for your GitHub Copilot CLI account."
+        "copilotToggleDescription": "Show remaining AI credits for your GitHub Copilot CLI account.",
+        "openrouterToggleDescription": "Show OpenRouter credit balance."
       },
       "menuBarIcon": {
         "description": "Keep an Orca shortcut and activity indicator in the macOS menu bar.",
@@ -6951,7 +6952,8 @@
             "claudeUseMultiKindTooltip_one": "Uses 1 of {{count}} reset",
             "claudeUseMultiKindTooltip_other": "Uses 1 of {{count}} resets",
             "claudeLimitResetsAvailable_one": "{{count}} reset available",
-            "claudeLimitResetsAvailable_other": "{{count}} resets available"
+            "claudeLimitResetsAvailable_other": "{{count}} resets available",
+            "openrouterUsageMenu": "OpenRouter Balance"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connect an account",
@@ -7183,7 +7185,13 @@
               }
             },
             "rateLimitResetsAvailable_one": "{{count}} reset available",
-            "rateLimitResetsAvailable_other": "{{count}} resets available"
+            "rateLimitResetsAvailable_other": "{{count}} resets available",
+            "openrouter": {
+              "expired": {
+                "apiKey": "OpenRouter API key was rejected. Replace it in Settings."
+              },
+              "keyBudget": "Key budget"
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH Host"
@@ -12036,6 +12044,16 @@
                 "aic": "aic",
                 "credits": "ai credits"
               }
+            },
+            "openrouter": {
+              "title": "OpenRouter",
+              "description": "Track your OpenRouter credit balance and key budget in the status bar and on mobile.",
+              "kw": {
+                "openrouter": "openrouter",
+                "credits": "credits",
+                "balance": "balance",
+                "budget": "budget"
+              }
             }
           }
         },
@@ -12333,7 +12351,10 @@
                 "github": "github",
                 "aic": "ai credits"
               }
-            }
+            },
+            "openrouterTitle": "OpenRouter balance",
+            "openrouterDescription": "Show your OpenRouter credit balance in the status bar.",
+            "openrouter": "openrouter"
           }
         },
         "auto": {
@@ -15388,7 +15409,9 @@
           "checking": "Checking {{host}}…",
           "sealedElsewhereForgettable": "Saved by another Orca app on {{host}}, which this one cannot read. Change it in that app, or forget it here.",
           "unreadableKey": "Orca on {{host}} cannot read the saved key. Replace it or forget it.",
-          "miniMaxApiKeyDescription": "Paste the API key from your MiniMax console → API keys. Stored on {{host}} and sent from there to the selected MiniMax endpoint for usage refreshes. The API key takes priority over the cookie."
+          "miniMaxApiKeyDescription": "Paste the API key from your MiniMax console → API keys. Stored on {{host}} and sent from there to the selected MiniMax endpoint for usage refreshes. The API key takes priority over the cookie.",
+          "localSealedElsewhereForgettable": "Saved by another Orca app on this computer, which this one cannot read. Change it in that app, or forget it here.",
+          "localUnreadableKey": "Orca cannot read the saved key on this computer. Replace it or forget it."
         },
         "useUsageHostSettings": {
           "updateFailed": "Could not update the setting on {{host}}."
@@ -16184,6 +16207,40 @@
           "staleUsage": "Last known usage — the latest refresh failed: {{reason}}",
           "usageLabel": "Usage",
           "noAllowance": "Copilot reported no AI credit allowance for this account."
+        },
+        "OpenRouterAccountsSection": {
+          "balanceTitle": "Credit balance",
+          "balanceDescription": "Live credit balance and spend cap for the linked OpenRouter key.",
+          "detailsUnavailable": "OpenRouter API key details are only readable on the computer running Orca.",
+          "keyStored": "API key saved",
+          "keyStoredHelp": "Stored locally and sent only to openrouter.ai for balance checks. Takes priority over OPENROUTER_API_KEY.",
+          "keyStoredOnHostHelpNoName": "Stored on the remote server and sent from there only to openrouter.ai for balance checks. Takes priority over OPENROUTER_API_KEY.",
+          "keyStoredOnHostHelp": "Stored on {{host}} and sent from there only to openrouter.ai for balance checks. Takes priority over OPENROUTER_API_KEY.",
+          "usingEnv": "Using OPENROUTER_API_KEY from environment",
+          "usingEnvHelp": "Orca reads OPENROUTER_API_KEY from this computer’s environment. Save a key below to override it.",
+          "usingEnvOnHostHelpNoName": "Orca reads OPENROUTER_API_KEY from the remote server’s environment. Save a key below to override it.",
+          "usingEnvOnHostHelp": "Orca reads OPENROUTER_API_KEY from {{host}}’s environment. Save a key below to override it.",
+          "notConfigured": "No OpenRouter API key linked",
+          "notConfiguredHelp": "Save an OpenRouter API key below, or set OPENROUTER_API_KEY in your environment.",
+          "notConfiguredOnHostHelpNoName": "Save an OpenRouter API key below, or set OPENROUTER_API_KEY on the remote server.",
+          "notConfiguredOnHostHelp": "Save an OpenRouter API key below, or set OPENROUTER_API_KEY on {{host}}.",
+          "title": "OpenRouter",
+          "subtitle": "Track your OpenRouter credit balance and key budget in the status bar and on mobile.",
+          "consoleLink": "Get API key",
+          "refreshBalance": "Refresh balance",
+          "hostOnly": "Change the OpenRouter API key in the desktop app on the computer running Orca.",
+          "keyTitle": "API key",
+          "saved": "Saved",
+          "notSaved": "Not saved",
+          "keyPlaceholder": "Paste your OpenRouter API key (sk-or-...)",
+          "replace": "Replace",
+          "save": "Save",
+          "forgetKey": "Forget key",
+          "keyHelp": "Used read-only against openrouter.ai/api/v1/credits and /api/v1/key to show your remaining USD credits and optional spend cap.",
+          "keyDescription": "Paste an API key from openrouter.ai/settings/keys. Stored locally, encrypted when the OS supports it, and sent only to openrouter.ai for balance checks.",
+          "keyOnHostDescription": "Paste an API key from openrouter.ai/settings/keys. Stored on {{host}} and sent from there only to openrouter.ai for balance checks.",
+          "keySaved": "OpenRouter API key saved.",
+          "keySaveFailed": "OpenRouter API key update failed."
         }
       },
       "right": {

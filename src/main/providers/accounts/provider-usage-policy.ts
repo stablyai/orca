@@ -77,6 +77,11 @@ export function resolveProviderUsagePolicy(
     case 'minimax':
     case 'deepseek':
       return usageSurfaceShown ? 'enabled' : 'disabled'
+    case 'openrouter':
+      // Stay opt-in until the OpenRouter status-bar item is present (added by the companion UI PR).
+      return statusBarItemShown && (context.hasPairedViewer || statusBarVisible)
+        ? 'enabled'
+        : 'disabled'
     case 'zcode':
       if (isTuiAgentEnabled('zcode', disabled)) {
         return 'enabled'

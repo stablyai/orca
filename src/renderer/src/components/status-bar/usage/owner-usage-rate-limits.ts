@@ -53,7 +53,8 @@ const USAGE_PROVIDER_IDS: Record<UsageProviderKey, ProviderRateLimits['provider'
   copilot: 'copilot',
   zcode: 'zcode',
   muse: 'muse',
-  deepseek: 'deepseek'
+  deepseek: 'deepseek',
+  openrouter: 'openrouter'
 }
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the keys of a Record<UsageProviderKey, …>.
@@ -96,10 +97,26 @@ export function describeUnverifiableOwner(
 
 function adoptRemoteRateLimits(remote: RateLimitState): RateLimitState {
   // Default fields omitted by older hosts without substituting viewer credentials or usage.
+  // An omitted provider whose fetcher names setup failures settles as unavailable rather than staying pending.
   const partial: Partial<RateLimitState> = remote
   return {
     ...remote,
-    ...mapProviders((key) => partial[key] ?? null),
+    ...mapProviders((key) => {
+      if (key in remote) {
+        return partial[key] ?? null
+      }
+      if (!NOT_SET_UP_NEEDS_REASON.has(key)) {
+        return null
+      }
+      return {
+        provider: USAGE_PROVIDER_IDS[key],
+        session: null,
+        weekly: null,
+        updatedAt: 0,
+        error: null,
+        status: 'unavailable'
+      }
+    }),
     minimaxCookieConfigured: partial.minimaxCookieConfigured === true,
     minimaxApiKeyConfigured: partial.minimaxApiKeyConfigured === true,
     opencodeGoApiKeyConfigured: partial.opencodeGoApiKeyConfigured === true,
@@ -108,6 +125,7 @@ function adoptRemoteRateLimits(remote: RateLimitState): RateLimitState {
     copilotAuthConfigured: partial.copilotAuthConfigured === true,
     zcodePlanApiKeyConfigured: partial.zcodePlanApiKeyConfigured === true,
     deepseekApiKeyConfigured: partial.deepseekApiKeyConfigured === true,
+    openrouterApiKeyConfigured: partial.openrouterApiKeyConfigured === true,
     claudeTarget: partial.claudeTarget ?? { runtime: 'host', wslDistro: null },
     codexTarget: partial.codexTarget ?? { runtime: 'host', wslDistro: null },
     antigravityTarget: partial.antigravityTarget ?? { runtime: 'host', wslDistro: null },
@@ -149,7 +167,10 @@ function isSignInSavedHereOnly(local: RateLimitState, key: UsageProviderKey): bo
   if (key === 'zcode') {
     return local.zcodePlanApiKeyConfigured === true
   }
-  return key === 'deepseek' && local.deepseekApiKeyConfigured === true
+  if (key === 'deepseek') {
+    return local.deepseekApiKeyConfigured === true
+  }
+  return key === 'openrouter' && local.openrouterApiKeyConfigured === true
 }
 
 // Only explicit setup failures qualify; unavailable can also mean an old CLI or an account switch without a reading.
@@ -165,7 +186,8 @@ const NOT_SET_UP_NEEDS_REASON: ReadonlySet<UsageProviderKey> = new Set([
   'cursor',
   'copilot',
   'muse',
-  'deepseek'
+  'deepseek',
+  'openrouter'
 ])
 
 /** Null may mean an unfinished or skipped fetch; only positive absence can establish missing host setup. */
