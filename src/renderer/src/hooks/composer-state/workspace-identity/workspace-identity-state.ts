@@ -19,10 +19,7 @@ type WorkspaceIdentityStateInput = Pick<
 
 import { useState, useMemo, useCallback, type SetStateAction } from 'react'
 import type { CreateWorktreeArgs } from '../../../../../shared/worktree/create-types'
-import {
-  getWorkspaceSourceProvider,
-  isGitLabIssueUrl
-} from '../../../../../shared/new-workspace/workspace-source'
+import { getWorkspaceSourceProvider } from '../../../../../shared/new-workspace/workspace-source'
 import {
   type SmartNameMode,
   isBlockingJiraUrlIntent
@@ -96,7 +93,8 @@ export function useWorkspaceIdentityState(input: WorkspaceIdentityStateInput) {
     if (persistDraft && newWorkspaceDraft?.linkedGitLabIssue !== undefined) {
       return newWorkspaceDraft.linkedGitLabIssue
     }
-    return initialLinkedWorkItem?.type === 'issue' && isGitLabIssueUrl(initialLinkedWorkItem.url)
+    return initialLinkedWorkItem?.type === 'issue' &&
+      getWorkspaceSourceProvider(initialLinkedWorkItem) === 'gitlab'
       ? initialLinkedWorkItem.number
       : null
   })

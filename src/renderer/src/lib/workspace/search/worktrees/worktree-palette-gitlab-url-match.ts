@@ -61,7 +61,9 @@ export function worktreeMatchesGitLabUrl(
 ): boolean {
   const attachments = getWorkspaceAttachments(worktree).filter((item) => item.provider === 'gitlab')
   const attached = attachments.some((item) => {
-    const itemUrl = item.url ? parseGitLabIssueOrMRLink(item.url) : null
+    const itemUrl = item.url
+      ? parseGitLabIssueOrMRLink(item.url, { allowLegacyIssuePath: true })
+      : null
     if (itemUrl) {
       return gitLabLinksEqual(itemUrl, link)
     }
@@ -72,7 +74,9 @@ export function worktreeMatchesGitLabUrl(
     )
   })
   const reviewUrl =
-    review?.provider === 'gitlab' && review.url ? parseGitLabIssueOrMRLink(review.url) : null
+    review?.provider === 'gitlab' && review.url
+      ? parseGitLabIssueOrMRLink(review.url, { allowLegacyIssuePath: true })
+      : null
   const legacyItem = worktree.linkedWorkItem
   const legacyNumberMatch =
     !legacyItem?.url &&

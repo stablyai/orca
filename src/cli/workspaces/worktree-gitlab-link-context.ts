@@ -15,7 +15,7 @@ export async function assertGitLabLinkFlagProjectsMatch(
     const value = flags.get(name)
     const link =
       typeof value === 'string' && /^https?:\/\//i.test(value.trim())
-        ? parseGitLabIssueOrMRLink(value)
+        ? parseGitLabIssueOrMRLink(value, { allowLegacyIssuePath: true })
         : null
     return link ? [link.slug] : []
   })
@@ -45,7 +45,11 @@ export async function assertGitLabLinkFlagProjectsMatch(
   // Numeric slots cannot retain a pasted URL's foreign host or project.
   if (
     !project ||
-    projects.some((link) => link.host !== project.host || link.path !== project.path)
+    projects.some(
+      (link) =>
+        link.host.toLowerCase() !== project.host.toLowerCase() ||
+        link.path.toLowerCase() !== project.path.toLowerCase()
+    )
   ) {
     throw new RuntimeClientError(
       'invalid_argument',

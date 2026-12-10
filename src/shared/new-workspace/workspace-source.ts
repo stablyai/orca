@@ -1,5 +1,6 @@
 import { getLinearOrganizationUrlKeyFromIssueUrl } from '../linear/links'
 import { branchRefLabel } from '../git/refs/branch-ref-label'
+import { getPublicForgeProviderForHost } from '../git/remotes/public-forge-host'
 import type { WorkspaceLinkedItem as FolderWorkspaceLinkedTask } from '../worktree/types'
 import type { JiraIssue } from '../jira/jira-types'
 import type { LinearIssue } from '../linear/issue-types'
@@ -8,6 +9,7 @@ import {
   getLinkedWorkItemWorkspaceName,
   type WorkspaceIntentWorkItem
 } from '../workspace/naming/workspace-name'
+import { parseGitLabIssueOrMRLink } from './gitlab-links'
 import { isWorkItemLookupText } from './work-item-lookup-text'
 
 export type WorkspaceSourceProvider = FolderWorkspaceLinkedTask['provider']
@@ -61,7 +63,17 @@ const GITLAB_ISSUE_PATH_RE = /\/-\/(?:issues|work_items)\//i
 
 export function isGitLabIssueUrl(url: string): boolean {
   try {
-    return GITLAB_ISSUE_PATH_RE.test(new URL(url).pathname)
+    const parsed = new URL(url)
+    const publicProvider = getPublicForgeProviderForHost(parsed.host)
+    const hostname = parsed.hostname.replace(/^www\./i, '').toLowerCase()
+    if ((publicProvider && publicProvider !== 'gitlab') || hostname === 'linear.app') {
+      return false
+    }
+    if (parseGitLabIssueOrMRLink(url)?.type === 'issue') {
+      return true
+    }
+    // Nested-group /issues/<iid> URLs (3+ path segments) cannot be GitHub owner/repo.
+    return /^\/[^/]+\/[^/]+\/.+\/issues\/\d+(?:\/.*)?$/i.test(parsed.pathname.replace(/\/+$/, ''))
   } catch {
     return GITLAB_ISSUE_PATH_RE.test(url)
   }

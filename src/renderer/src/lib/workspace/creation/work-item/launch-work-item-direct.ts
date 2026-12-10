@@ -6,6 +6,7 @@ import { useAppStore } from '@/store/index'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import {
   directWorkItemFailureReporter,
+  gitHubIssueNumber,
   gitLabIssueNumber,
   resolvePrHeadErrorMessage,
   unavailableAgentErrorMessage,
@@ -171,7 +172,7 @@ export async function launchWorkItemDirect(
       undefined,
       telemetrySource,
       workspaceIntentName?.displayName ?? item.title,
-      itemType === 'issue' && itemNumber ? itemNumber : undefined,
+      gitHubIssueNumber({ ...item, type: itemType, number: itemNumber }),
       itemType === 'pr' && itemNumber ? itemNumber : undefined,
       prStart?.pushTarget,
       undefined,
