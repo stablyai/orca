@@ -26,6 +26,13 @@ import { perforceProjectTarget } from '@/lib/perforce-workspace-target'
 
 /** The copy's state in words; null is ready, anything else is something Delete cleans up. */
 export function copyProblem(copy: WorkspaceCopyListEntry, serverChecked: boolean): string | null {
+  // Why: clientExists is false whenever the server was not reached, so it proves nothing then.
+  if (!copy.folderExists && !serverChecked) {
+    return translate(
+      'perforce.copies.folderMissingServerUnknown',
+      'Folder missing; the server did not answer, so its client may still be there'
+    )
+  }
   if (!copy.folderExists && !copy.clientExists) {
     return translate('perforce.copies.onlyMarkerLeft', 'Only the marker file is left')
   }

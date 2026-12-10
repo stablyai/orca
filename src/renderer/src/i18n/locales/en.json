@@ -27905,6 +27905,7 @@
       "itsParent": "its parent",
       "deletesMarker": "The copy's marker file {{file}}.",
       "onlyMarkerLeft": "Only the marker file is left",
+      "folderMissingServerUnknown": "Folder missing; the server did not answer, so its client may still be there",
       "folderMissing": "Folder missing; client still on the server",
       "clientDeleted": "Client deleted on the server; folder left behind",
       "title": "Perforce copies",
