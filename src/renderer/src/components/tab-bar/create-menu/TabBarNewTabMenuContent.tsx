@@ -12,11 +12,15 @@ import {
   type TabBarStaticCreateMenuActions
 } from './tab-bar-static-create-menu'
 import { NewTabMenuContent } from '../menu-fit/NewTabMenuContent'
+import { botHomeOffers, type BotNewChatAgent } from '../../../../../shared/bots/bot-agent-choices'
+import type { BuiltInWindowsTerminalShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
 import { BotNewChatMenuItems } from '../../bots/BotNewChatMenuItems'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/bot-group'
 import { BotGroupNewThreadMenuItems } from '../../bots/BotGroupNewThreadMenuItems'
 import { advanceAgentSessionsTourPastNewTab } from '@/components/contextual-tours/agent-sessions-tour-new-tab'
+import { floatingTerminalCreateActions } from '@/components/floating-terminal/workspace/use-floating-terminal-create-actions'
+import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
 
 export type TabBarNewTabMenuContentProps = {
   props: TabBarProps
@@ -25,6 +29,11 @@ export type TabBarNewTabMenuContentProps = {
   activeUnifiedTabId: string | null
   activeClientHostedBrowserRowId: string | null
   bot: Bot | null
+  /** A teammate's: what the owner's computer offers, read while the menu is open. */
+  sharedBot: {
+    ownerAgents: readonly BotNewChatAgent[] | null
+    hostShells: readonly BuiltInWindowsTerminalShell[] | null
+  } | null
   botGroup: BotGroup | null
 }
 
@@ -58,8 +67,11 @@ type TabBarNewTabMenuBodyProps = {
   onOpenFileTab: TabBarStaticCreateMenuActions['onOpenFileTab']
   onOpenEntry: TabBarProps['onOpenEntry']
   bot: Bot | null
+  sharedBot: TabBarNewTabMenuContentProps['sharedBot']
   botGroup: BotGroup | null
 }
+
+const NO_HOST_SHELLS: readonly BuiltInWindowsTerminalShell[] = []
 
 // Mounted inside DropdownMenuContent so picker/row hooks run only while the menu is open.
 const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
@@ -92,6 +104,7 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
   onOpenFileTab,
   onOpenEntry,
   bot,
+  sharedBot,
   botGroup
 }: TabBarNewTabMenuBodyProps): React.JSX.Element {
   const createMenu = useTabBarCreateMenuController({
@@ -109,6 +122,8 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
     defaultWindowsShell,
     defaultWindowsPowerShellImplementation,
     windowsTerminalCapabilities,
+    // A teammate's shells are the host's: it starts them, whatever this computer runs.
+    hostShells: sharedBot ? (sharedBot.hostShells ?? NO_HOST_SHELLS) : undefined,
     onNewTerminalTab,
     onNewTerminalWithShell,
     onNewBrowserTab,
@@ -127,6 +142,7 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
     setCreateMenuQuery,
     createMenuOptions,
     windowsShellEntries,
+    shellLaunchTarget,
     handleSelectCreateMenuOption,
     launchAgentFromNewTabEntry,
     showStaticCreateMenuItems
@@ -140,6 +156,9 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
     onNewFileTab,
     onOpenFileTab
   }
+
+  const botOffers = bot ? botHomeOffers(bot, agentMenu, sharedBot) : null
+  const workspaceTabs = botOffers?.workspaceTabs ?? 'all'
 
   return (
     <>
@@ -156,7 +175,7 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
             // A group's home offers its agents only through its thread, below; a bot's
             // home searches its own chats in their place.
             hideAgents={botGroup !== null}
-            botHome={bot && !terminalOnly ? { bot, agentMenu } : null}
+            botHome={bot && botOffers && !terminalOnly ? { bot, agents: botOffers.agents } : null}
             onLaunchAgentOption={launchAgentFromNewTabEntry}
             onOpenDefaultTerminal={() => {
               queueNewActiveTerminalFocusAfterNewTabMenuClose()
@@ -172,8 +191,14 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
         </>
       ) : null}
       {/* While a query is typed, the bot's chats are search results above instead. */}
-      {bot && !terminalOnly && showStaticCreateMenuItems ? (
-        <BotNewChatMenuItems bot={bot} model={agentMenu} />
+      {bot && botOffers && !terminalOnly && showStaticCreateMenuItems ? (
+        <BotNewChatMenuItems
+          bot={bot}
+          offers={botOffers}
+          workspaceId={worktreeId}
+          model={agentMenu}
+          runLaunch={launchAgentRow}
+        />
       ) : null}
       {botGroup && !terminalOnly ? (
         <>
@@ -192,14 +217,13 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
           workspaceHasSimulatorTab={workspaceHasSimulatorTab}
           showMobileEmulatorIntroCallout={showMobileEmulatorIntroCallout}
           windowsShellEntries={windowsShellEntries}
-          defaultWindowsPowerShellImplementation={defaultWindowsPowerShellImplementation}
-          pwshAvailable={windowsTerminalCapabilities.pwshAvailable}
+          shellLaunchTarget={shellLaunchTarget}
           queueNewActiveTerminalFocusAfterNewTabMenuClose={
             queueNewActiveTerminalFocusAfterNewTabMenuClose
           }
         />
       ) : null}
-      {showStaticCreateMenuItems && showAgentLaunchItems && !botGroup ? (
+      {showStaticCreateMenuItems && showAgentLaunchItems && !botGroup && workspaceTabs === 'all' ? (
         <>
           <DropdownMenuSeparator />
           {bot ? (
@@ -226,8 +250,11 @@ export function TabBarNewTabMenuContent({
   activeUnifiedTabId,
   activeClientHostedBrowserRowId,
   bot,
+  sharedBot,
   botGroup
 }: TabBarNewTabMenuContentProps): React.JSX.Element {
+  // The floating panel's menu leads with Markdown, opens local documents and has no agent picker.
+  const floatingPanel = isFloatingWorkspaceId(props.worktreeId)
   return (
     <NewTabMenuContent
       align="start"
@@ -265,15 +292,20 @@ export function TabBarNewTabMenuContent({
         defaultWindowsShell={runtime.defaultWindowsShell}
         defaultWindowsPowerShellImplementation={runtime.defaultWindowsPowerShellImplementation}
         windowsTerminalCapabilities={runtime.windowsTerminalCapabilities}
-        newTabMenuSurface={props.newTabMenuSurface}
+        newTabMenuSurface={floatingPanel ? 'floating-panel' : 'tab-bar'}
         onNewTerminalTab={props.onNewTerminalTab}
         onNewTerminalWithShell={props.onNewTerminalWithShell}
         onNewBrowserTab={props.onNewBrowserTab}
         onNewSimulatorTab={props.onNewSimulatorTab}
         onNewFileTab={props.onNewFileTab}
-        onOpenFileTab={props.onOpenFileTab}
-        onOpenEntry={props.onOpenEntry}
+        onOpenFileTab={
+          floatingPanel
+            ? () => floatingTerminalCreateActions.openFloatingMarkdownTab(runtime.resolvedGroupId)
+            : props.onOpenFileTab
+        }
+        onOpenEntry={floatingPanel ? undefined : props.onOpenEntry}
         bot={bot}
+        sharedBot={sharedBot}
         botGroup={botGroup}
       />
     </NewTabMenuContent>

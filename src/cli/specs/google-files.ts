@@ -225,6 +225,7 @@ export const GOOGLE_FILES_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       AS_OWNER,
       '--key is a header from row 1 or a column letter. Rows are whole rows from column A.',
+      'Each input row must have a unique key; repeated keys are rejected before any write.',
       VALUES
     ],
     examples: [`orca sheets upsert 1AbC…xyz --key Email --values '[["Ada","ada@acme.dev",42]]'`]

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   isLeftwardSwipe,
   SIDEBAR_SWIPE_EVENT,
@@ -19,13 +19,22 @@ function isTextEntry(element: Element): boolean {
   )
 }
 
-// A text field, anything that scrolls sideways itself (code blocks, tables, wide diffs), or a
-// terminal (which hands its own swipes over) keeps its drags.
-function keepsItsDrags(target: Element, root: HTMLElement): boolean {
+// Fast DOM-only check on touchstart (no layout reads): text fields and swipe-owning surfaces keep their drags.
+function isOwnedOrTextEntry(target: Element, root: HTMLElement): boolean {
   for (let node: Element | null = target; node && node !== root; node = node.parentElement) {
     if (isTextEntry(node) || node.hasAttribute(SIDEBAR_SWIPE_OWNER_ATTRIBUTE)) {
       return true
     }
+  }
+  return false
+}
+
+// Deferred until claim so taps and vertical scrolls trigger zero synchronous layout reads.
+function hasHorizontalScrollableAncestor(target: Element, root: HTMLElement): boolean {
+  if (!target.isConnected) {
+    return false
+  }
+  for (let node: Element | null = target; node && node !== root; node = node.parentElement) {
     if (node.scrollWidth > node.clientWidth + 1) {
       const overflowX = getComputedStyle(node).overflowX
       if (overflowX === 'auto' || overflowX === 'scroll') {
@@ -41,14 +50,41 @@ const selecting = () => {
   return selection !== null && !selection.isCollapsed
 }
 
+function findTouch(touches: TouchList, id: number | null): Touch | null {
+  if (id === null) {
+    return null
+  }
+  for (let i = 0; i < touches.length; i += 1) {
+    const touch = touches[i]
+    if (touch && touch.identifier === id) {
+      return touch
+    }
+  }
+  return null
+}
+
 /** One swipe at a time: where it began, whether it's claimed, and its recent path for the release speed. */
-function createSwipeTracker(drag: () => SidebarPageDrag | null) {
+function createSwipeTracker(drag: () => SidebarPageDrag | null, canClaim: () => boolean) {
   let start: { x: number; y: number } | null = null
+  let claimX = 0
   let claimed = false
   let samples: { x: number; at: number }[] = []
+
+  const recordSample = (x: number, at: number) => {
+    samples.push({ x, at })
+    let drop = 0
+    while (drop < samples.length - 1 && at - samples[drop].at > VELOCITY_WINDOW_MS) {
+      drop += 1
+    }
+    if (drop > 0) {
+      samples.splice(0, drop)
+    }
+  }
+
   return {
     begin(x: number, y: number, at: number) {
       start = { x, y }
+      claimX = x
       claimed = false
       samples = [{ x, at }]
     },
@@ -59,33 +95,42 @@ function createSwipeTracker(drag: () => SidebarPageDrag | null) {
         return false
       }
       if (!claimed) {
-        const leftward = isLeftwardSwipe(x - start.x, y - start.y)
-        if (leftward === null) {
+        if (!cancelable) {
+          start = null
           return false
         }
-        // Rightward, vertical, or already scrolling: not ours for the rest of this touch.
-        if (!leftward || !cancelable) {
+        const leftward = isLeftwardSwipe(x - start.x, y - start.y)
+        if (leftward === null) {
+          recordSample(x, at)
+          return false
+        }
+        // Rightward, vertical, horizontally scrollable, or selecting: not ours for the rest of this touch.
+        if (!leftward || !canClaim()) {
           start = null
           return false
         }
         claimed = true
+        // Anchor drag displacement to the claim point so takeover produces zero slop jump.
+        claimX = x
         drag()?.begin()
       }
-      drag()?.follow(x - start.x)
-      samples.push({ x, at })
-      samples = samples.filter((sample) => at - sample.at <= VELOCITY_WINDOW_MS)
+      recordSample(x, at)
+      drag()?.follow(x - claimX)
       return true
     },
-    finish(success: boolean) {
+    finish(success: boolean, at?: number) {
       if (claimed) {
         const first = samples[0]
         const last = samples.at(-1)
+        const stale = at !== undefined && last !== undefined && at - last.at > VELOCITY_WINDOW_MS
         const elapsed = first && last ? last.at - first.at : 0
-        const velocity = first && last && elapsed > 0 ? ((last.x - first.x) / elapsed) * 1000 : 0
+        const velocity =
+          !stale && first && last && elapsed > 0 ? ((last.x - first.x) / elapsed) * 1000 : 0
         drag()?.end(velocity, success)
       }
       start = null
       claimed = false
+      samples.length = 0
     }
   }
 }
@@ -111,30 +156,55 @@ export function useSidebarContentSwipe(
     if (!node || !live) {
       return
     }
-    const swipe = createSwipeTracker(() => latest.current)
+    let touchTarget: Element | null = null
+    const swipe = createSwipeTracker(
+      () => latest.current,
+      () => {
+        if (touchTarget === null) {
+          return true
+        }
+        return !selecting() && !hasHorizontalScrollableAncestor(touchTarget, node)
+      }
+    )
     let touchId: number | null = null
     const onStart = (event: TouchEvent) => {
-      swipe.finish(false)
+      swipe.finish(false, event.timeStamp)
       touchId = null
+      touchTarget = null
       const touch = event.touches[0]
       const target = event.target instanceof Element ? event.target : null
       if (event.touches.length !== 1 || !touch || !target) {
         return
       }
-      if (keepsItsDrags(target, node) || selecting()) {
+      if (isOwnedOrTextEntry(target, node) || selecting()) {
         return
       }
       touchId = touch.identifier
+      touchTarget = target
       swipe.begin(touch.clientX, touch.clientY, event.timeStamp)
     }
     const onMove = (event: TouchEvent) => {
-      const touch = Array.from(event.touches).find((each) => each.identifier === touchId)
+      const touch = findTouch(event.touches, touchId)
       if (touch && swipe.move(touch.clientX, touch.clientY, event.timeStamp, event.cancelable)) {
         event.preventDefault()
       }
     }
-    const onEnd = () => swipe.finish(true)
-    const onCancel = () => swipe.finish(false)
+    const onEnd = (event: TouchEvent) => {
+      if (touchId === null || findTouch(event.touches, touchId) !== null) {
+        return
+      }
+      touchId = null
+      touchTarget = null
+      swipe.finish(true, event.timeStamp)
+    }
+    const onCancel = (event: TouchEvent) => {
+      if (touchId === null) {
+        return
+      }
+      touchId = null
+      touchTarget = null
+      swipe.finish(false, event.timeStamp)
+    }
     // The terminal already decided its swipe is leftward and sideways; each move is the page's.
     const onHandoff = (event: Event) => {
       if (!(event instanceof CustomEvent)) {
@@ -143,6 +213,8 @@ export function useSidebarContentSwipe(
       // The terminal document is this event's only sender (sidebar-swipe-handoff.ts).
       const detail: SidebarSwipeDetail = event.detail
       if (detail.phase === 'start') {
+        touchId = null
+        touchTarget = null
         swipe.begin(detail.x, detail.y, detail.at)
       } else if (detail.phase === 'move') {
         swipe.move(detail.x, detail.y, detail.at, true)
@@ -165,5 +237,5 @@ export function useSidebarContentSwipe(
       node.removeEventListener(SIDEBAR_SWIPE_EVENT, onHandoff)
     }
   }, [node, live])
-  return (next: unknown) => setNode(next instanceof HTMLElement ? next : null)
+  return useCallback((next: unknown) => setNode(next instanceof HTMLElement ? next : null), [])
 }

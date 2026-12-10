@@ -6,12 +6,21 @@ export const SIDEBAR_SWIPE_SLOP = 10
 /** How much more sideways than vertical a swipe must be to count as sideways. */
 export const SIDEBAR_SWIPE_HORIZONTAL_DOMINANCE = 1.5
 
-/** Whether a drag that has moved (dx, dy) is a leftward sideways swipe; null while it hasn't moved enough. */
+/** Whether a drag that has moved (dx, dy) is a leftward sideways swipe; null while it hasn't decided. */
 export function isLeftwardSwipe(dx: number, dy: number): boolean | null {
-  if (Math.abs(dx) < SIDEBAR_SWIPE_SLOP && Math.abs(dy) < SIDEBAR_SWIPE_SLOP) {
+  const absX = Math.abs(dx)
+  const absY = Math.abs(dy)
+  if (absX < SIDEBAR_SWIPE_SLOP && absY < SIDEBAR_SWIPE_SLOP) {
     return null
   }
-  return dx < 0 && Math.abs(dx) >= Math.abs(dy) * SIDEBAR_SWIPE_HORIZONTAL_DOMINANCE
+  if (dx < 0 && absX >= absY * SIDEBAR_SWIPE_HORIZONTAL_DOMINANCE) {
+    return true
+  }
+  // Keep undecided while still moving leftward below vertical slop so slightly arced thumb swipes can straighten.
+  if (dx < 0 && absY < SIDEBAR_SWIPE_SLOP) {
+    return null
+  }
+  return false
 }
 
 /** Marks an element that decides its own swipes and hands them over, so the page doesn't track them too. */

@@ -300,7 +300,8 @@ export function start(
     publish,
     limited,
     fillTurn: fill,
-    items: () => items
+    items: () => items,
+    chat
   }
 }
 

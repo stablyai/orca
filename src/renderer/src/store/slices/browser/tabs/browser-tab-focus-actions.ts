@@ -4,6 +4,7 @@ import type {
   BrowserSliceSet,
   ClosedBrowserWorkspaceSnapshot
 } from '../browser-slice-contract'
+import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { findWorkspace } from '../pages/browser-page-records'
 import { restoreRecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
 import { isDesktopActiveTrackedBrowserPage } from '../hosts/browser-host-state'
@@ -18,20 +19,24 @@ export function createBrowserTabFocusActions(
   get: BrowserSliceGet
 ): Pick<BrowserSlice, 'reopenClosedBrowserTab' | 'setActiveBrowserTab'> {
   return {
-    reopenClosedBrowserTab: (worktreeId) => {
+    reopenClosedBrowserTab: (worktreeId, browserTabId) => {
       // Why: read and pop atomically inside set() so two rapid Cmd+Shift+T presses can't both restore the same entry (TOCTOU).
       let entryToRestore: ClosedBrowserWorkspaceSnapshot | undefined
 
       set((s) => {
         const recentlyClosed = s.recentlyClosedBrowserTabsByWorktree[worktreeId] ?? []
-        entryToRestore = recentlyClosed[0]
+        const index =
+          browserTabId === undefined
+            ? 0
+            : recentlyClosed.findIndex((entry) => entry.workspace.id === browserTabId)
+        entryToRestore = index === -1 ? undefined : recentlyClosed[index]
         if (!entryToRestore) {
           return s
         }
         return {
           recentlyClosedBrowserTabsByWorktree: {
             ...s.recentlyClosedBrowserTabsByWorktree,
-            [worktreeId]: recentlyClosed.slice(1)
+            [worktreeId]: recentlyClosed.filter((_, at) => at !== index)
           }
         }
       })
@@ -155,9 +160,18 @@ export function createBrowserTabFocusActions(
           .catch(() => {})
       }
 
-      const item = Object.values(get().unifiedTabsByWorktree)
-        .flat()
-        .find((entry) => entry.contentType === 'browser' && entry.entityId === tabId)
+      const isBrowserTab = (entry: Tab): boolean =>
+        entry.contentType === 'browser' && entry.entityId === tabId
+      // The owner's bucket holds the tab; scan every workspace only for a stray entry.
+      const ownerWorktreeId = targetWorktreeId ?? workspace?.worktreeId
+      const ownedItem = ownerWorktreeId
+        ? get().unifiedTabsByWorktree[ownerWorktreeId]?.find(isBrowserTab)
+        : undefined
+      if (ownedItem) {
+        get().activateTab(ownedItem.id, { worktreeId: ownerWorktreeId })
+        return
+      }
+      const item = Object.values(get().unifiedTabsByWorktree).flat().find(isBrowserTab)
       if (item) {
         get().activateTab(item.id)
       }

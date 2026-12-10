@@ -11,9 +11,9 @@ import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import { BotItemStatusIcon } from '@/components/bots/items/BotItemStatusIcon'
 import { botItemStatusName } from '@/components/bots/items/bot-item-status-name'
-import { openBotItem } from '@/components/bots/items/bot-item-open'
+import { openBotItemInHome } from '@/components/bots/items/bot-item-open'
 import { BotItemCommentImages } from '@/components/bots/items/BotItemCommentImages'
-import { findBotByWorkspace, useBotForWorkspace } from '@/components/bots/bot-workspace'
+import { findBotForChat, useBotForChat } from '@/components/bots/bot-workspace'
 import { openBotSession } from '@/components/bots/bot-session-open'
 import { readBots } from '@/lib/bot-catalog'
 import { useBotItemOwnerName } from '@/lib/bot-item-owner-name'
@@ -39,17 +39,12 @@ import { SenderChip } from '../messages/agent-senders/NativeChatAgentMessageSend
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
 import { useNativeChatWorkers } from '../native-chat-workers-context'
 
-/** The chat's bot is the one whose home it is in. */
-function openChipItem(uid: string): void {
-  const bot = findBotByWorkspace(readBots(), useAppStore.getState().activeWorktreeId)
-  if (bot) {
-    openBotItem(bot, uid)
-  }
-}
-
 function ChipPreview({ item }: { item: BotItemNoteItem }): React.JSX.Element {
   const t = useTranslate()
-  const bot = useBotForWorkspace(useAppStore((state) => state.activeWorktreeId))
+  const bot = useBotForChat(
+    useNativeChatVisualOwner(),
+    useAppStore((state) => state.activeWorktreeId)
+  )
   const live = useBotItemChipPreview(bot, item.uid)
   return (
     <span className="flex flex-col gap-0.5">
@@ -61,10 +56,12 @@ function ChipPreview({ item }: { item: BotItemNoteItem }): React.JSX.Element {
 
 export function ItemChip({
   item,
-  className
+  className,
+  ownerBotId
 }: {
   item: BotItemNoteItem
   className?: string
+  ownerBotId?: string
 }): React.JSX.Element {
   const t = useTranslate()
   // The preview, and its live read, exist only while the tooltip is open.
@@ -80,7 +77,7 @@ export function ItemChip({
             status: botItemStatusName(item.status, t)
           })}
           className={cn(NATIVE_CHAT_INLINE_CHIP, className)}
-          onClick={() => openChipItem(item.uid)}
+          onClick={() => openBotItemInHome(item.uid, ownerBotId)}
         >
           <BotItemStatusIcon status={item.status} />
           <span className="min-w-0 truncate">{item.title}</span>
@@ -96,13 +93,14 @@ export function ItemChip({
 /** The chat that made a change, opening that chat. */
 function ChatChip({ chat }: { chat: BotItemNoteLineChat }): React.JSX.Element {
   const t = useTranslate()
+  const owner = useNativeChatVisualOwner()
   return (
     <button
       type="button"
       aria-label={t('bots.items.chat.openChat', 'Open {{chat}}', { chat: chat.name })}
       className={NATIVE_CHAT_INLINE_CHIP}
       onClick={() => {
-        const bot = findBotByWorkspace(readBots(), useAppStore.getState().activeWorktreeId)
+        const bot = findBotForChat(readBots(), owner, useAppStore.getState().activeWorktreeId)
         if (bot) {
           // Home Chat by its live session, which a /clear moved past the chat id.
           openBotSession(bot, (chat.home && bot.chatSessionId) || chat.chatId)
@@ -161,13 +159,15 @@ function LineWords({
   allChips,
   onAllChips,
   detailRef,
-  ownerName
+  ownerName,
+  ownerBotId
 }: {
   line: BotItemNoteLine & { kind: 'line' }
   allChips: boolean
   onAllChips: () => void
   detailRef?: React.Ref<HTMLSpanElement>
   ownerName?: string | null
+  ownerBotId?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const chips = allChips ? line.items : line.items.slice(0, CHIPS_SHOWN)
@@ -183,7 +183,7 @@ function LineWords({
       {line.link ? <LinkName link={line.link} /> : null}
       {after ? <span className="shrink-0">{after}</span> : null}
       {chips.map((item) => (
-        <ItemChip key={item.uid} item={item} />
+        <ItemChip key={item.uid} item={item} ownerBotId={ownerBotId} />
       ))}
       {hiddenChips > 0 ? (
         <button
@@ -234,11 +234,13 @@ function lineLabel(line: BotItemNoteLine & { kind: 'line' }, ownerLabel?: string
 function QuietLine({
   line,
   at,
-  ownerName
+  ownerName,
+  ownerBotId
 }: {
   line: BotItemNoteLine & { kind: 'line' }
   at?: number
   ownerName?: string | null
+  ownerBotId?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const [allChips, setAllChips] = useState(false)
@@ -273,7 +275,7 @@ function QuietLine({
         opens
           ? (event) => {
               if (!(event.target instanceof Element && event.target.closest('button'))) {
-                openChipItem(opens)
+                openBotItemInHome(opens, ownerBotId)
               }
             }
           : undefined
@@ -291,6 +293,7 @@ function QuietLine({
           onAllChips={() => setAllChips(true)}
           detailRef={detail}
           ownerName={ownerName}
+          ownerBotId={ownerBotId}
         />
       </NativeChatEventRow>
     </div>
@@ -301,24 +304,26 @@ function CommentRow({
   line,
   messageId,
   belowAnother,
-  ownerName
+  ownerName,
+  ownerBotId
 }: {
   line: BotItemNoteLine & { kind: 'comment' }
   messageId: string
   belowAnother: boolean
   ownerName?: string | null
+  ownerBotId?: string
 }) {
   const t = useTranslate()
   const text = stripSentImagePromptMarkers(line.text, line.images?.length ?? 0)
   return (
-    // A message, so a full row gap (gap-5) below what the note drew above it, not the lines' gap-1.5.
-    <div className={cn('flex flex-col items-end gap-1', belowAnother && 'mt-3.5')}>
+    // A message, so a full row gap (gap-4) below what the note drew above it, not the lines' gap-1.5.
+    <div className={cn('flex flex-col items-end gap-1', belowAnother && 'mt-2.5')}>
       {line.images ? <BotItemCommentImages images={line.images} inChat /> : null}
       {/* The item heads the bubble, as on the phone. */}
       <NativeChatUserBubble className="flex flex-col gap-1.5">
         {/* A bubble's head, not a row's share: it fits the bubble instead. */}
         <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 self-start">
-          <ItemChip item={line.item} className="max-w-full flex-none" />
+          <ItemChip item={line.item} className="max-w-full flex-none" ownerBotId={ownerBotId} />
           {ownerName ? (
             <span className="inline-flex min-w-0 max-w-full items-center gap-1 text-xs text-chat-foreground-faint">
               <span aria-hidden className="shrink-0">
@@ -359,6 +364,7 @@ function Lines({
             messageId={`item-comment:${note.noteId}:${line.item.uid}`}
             belowAnother={index > 0}
             ownerName={firstActivityIndex === -1 && index === 0 ? ownerName : null}
+            ownerBotId={note.owner?.botId}
           />
         ) : (
           <QuietLine
@@ -366,6 +372,7 @@ function Lines({
             line={line}
             at={at}
             ownerName={index === firstActivityIndex ? ownerName : null}
+            ownerBotId={note.owner?.botId}
           />
         )
       )}
@@ -408,7 +415,13 @@ export function NativeChatBotItemNoteRow({
         </div>
       }
     >
-      <LineWords line={line} allChips onAllChips={() => {}} ownerName={ownerName} />
+      <LineWords
+        line={line}
+        allChips
+        onAllChips={() => {}}
+        ownerName={ownerName}
+        ownerBotId={note.owner?.botId}
+      />
     </NativeChatEventRow>
   )
 }

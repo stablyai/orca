@@ -53,7 +53,7 @@ export type NestedRepoScanResult = {
   timeoutMs: number | null
 }
 
-export type ProjectGroupImportMode = 'group' | 'separate'
+export type ProjectGroupImportMode = 'project' | 'group' | 'separate'
 
 export type ProjectGroupImportErrorCode = 'not_in_scan' | 'not_git_repository' | 'import_failed'
 

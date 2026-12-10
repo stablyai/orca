@@ -1,28 +1,27 @@
 import { useMemo, useRef, useState } from 'react'
-import { Check } from 'lucide-react'
 import {
   Command,
   CommandEmpty,
   CommandGroup,
   CommandInput,
-  CommandItem,
   CommandList
 } from '@/components/ui/command'
-import { nativeChatModelDescription } from './native-chat-model-description'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
   SessionOptionsCliUpdate,
   SessionOptionSelectChoice
 } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import { nativeChatSessionChoiceLabel } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
+import { nativeChatModelDuplicateNameDetails } from '../../../../../../../shared/native-chat/input/session-options/native-chat-model-duplicate-names'
 import {
   nativeChatModelSearchIndex,
   nativeChatModelSearchMatcher,
   nativeChatModelSearchText
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-model-search'
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
-import { NativeChatSessionOptionChoiceBody } from './NativeChatSessionOptionChoiceBody'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
+import { modelPickerSections } from '../../../../../../../shared/agent-session/options/model-catalog/legacy-agent-models'
+import { AgentPickerModelRow } from '../../../../agent/AgentPickerModelRow'
 import { AgentPickerLegacyModelsToggle } from '../../../../agent/AgentPickerLegacyModelsToggle'
 import { useLegacyModelsExpanded } from '../../../../agent/use-legacy-models-expanded'
 import { NativeChatModelNeedsCliUpdateRow } from './NativeChatModelNeedsCliUpdateRow'
@@ -39,6 +38,8 @@ type NativeChatModelComboboxProps = {
   onSelect: (value: string) => void
   /** The chat host's own CLI, too old for models on Orca's list. */
   cliUpdate?: SessionOptionsCliUpdate
+  /** Override search placeholder, e.g. "Search Claude models…" inside the many-harness switcher. */
+  placeholder?: string
 }
 
 export function NativeChatModelCombobox({
@@ -48,10 +49,12 @@ export function NativeChatModelCombobox({
   readOnlyReason,
   busy,
   onSelect,
-  cliUpdate
+  cliUpdate,
+  placeholder
 }: NativeChatModelComboboxProps): React.JSX.Element {
   const t = useTranslate()
-  const searchLabel = t('components.native-chat.composer.searchModels', 'Search models…')
+  const searchLabel =
+    placeholder ?? t('components.native-chat.composer.searchModels', 'Search models…')
   const search = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [legacyExpanded, toggleLegacy] = useLegacyModelsExpanded(
@@ -73,49 +76,46 @@ export function NativeChatModelCombobox({
     const text = searchTexts?.get(value) ?? nativeChatModelSearchText([value, ...(keywords ?? [])])
     return matches(text) ? 1 : 0
   }
-  // Membership ignores the selection, so picking a model never moves rows in the open list.
-  const folded = (choice: SessionOptionSelectChoice) => !searching && Boolean(choice.legacy)
-  // The current value stays listed even while a pending pick still carries its hidden flag.
-  const listed = choices.filter(
-    (choice) => searching || !choice.hidden || choice.value === currentValue
-  )
-  const legacyChoices = listed.filter(folded)
+  const sections = modelPickerSections({
+    models: choices,
+    current: currentValue,
+    query: searching ? query : '',
+    expanded: legacyExpanded
+  })
   // A model the CLI already lists is pickable, whatever the list says it needs.
   const needsUpdate = cliUpdate
     ? cliUpdate.models.filter((model) => !choices.some((choice) => choice.value === model.id))
     : []
+  const duplicateDetails = nativeChatModelDuplicateNameDetails(
+    [...sections.rows, ...(sections.legacy?.rows ?? [])],
+    (choice) => nativeChatSessionChoiceLabel(choice, say)
+  )
   const renderChoice = (choice: SessionOptionSelectChoice) => {
     const label = nativeChatSessionChoiceLabel(choice, say)
     const current = choice.value === currentValue
     return (
-      <CommandItem
+      <AgentPickerModelRow
         key={choice.value}
         value={choice.value}
-        keywords={[label, choice.description ?? '']}
-        selection="palette"
+        label={label}
+        detail={duplicateDetails.get(choice.value)}
+        legacy={Boolean(searching && choice.legacy)}
+        current={current}
         disabled={readOnly}
-        aria-current={current || undefined}
         onSelect={() => {
           if (!current) {
             onSelect(choice.value)
           }
         }}
-      >
-        <NativeChatSessionOptionChoiceBody
-          label={label}
-          description={nativeChatModelDescription(choice.value, choice.description, t)}
-        />
-        {/* Reserve the check slot so selecting a model cannot rewrap its label. */}
-        <span className="ml-auto flex size-3.5 shrink-0 items-center justify-center">
-          {current ? <Check className="size-3.5 text-muted-foreground" /> : null}
-        </span>
-      </CommandItem>
+      />
     )
   }
   return (
     <Command
       surface="inline"
-      density="menu"
+      density="model"
+      // The agent picker's flat surface, so this list matches every other agent's.
+      data-agent-launch-setup=""
       label={searchLabel}
       filter={modelChoiceFilter}
       defaultValue={currentValue}
@@ -151,11 +151,11 @@ export function NativeChatModelCombobox({
                     />
                   ))
                 : []),
-              ...listed.filter((choice) => !folded(choice)).map(renderChoice),
-              ...(legacyExpanded ? legacyChoices.map(renderChoice) : []),
+              ...sections.rows.map(renderChoice),
+              ...(sections.legacy?.rows ?? []).map(renderChoice),
               <AgentPickerLegacyModelsToggle
                 key="legacy-toggle"
-                total={legacyChoices.length}
+                total={sections.legacy?.count ?? 0}
                 expanded={legacyExpanded}
                 selection="palette"
                 onToggle={toggleLegacy}

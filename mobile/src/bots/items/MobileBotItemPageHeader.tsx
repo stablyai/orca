@@ -1,5 +1,5 @@
-// The item page's header: the item's number as its title, "4 of 6 · Needs you" under it, Back to the
-// list, and up and down through it, as the desktop's stepper steps.
+// The item page's header: the item's number as its title (the heading below is the title alone), "4 of 6 ·
+// Needs you" under it, Back to the list, and up and down through it, as the desktop's stepper steps.
 import { ChevronDown, ChevronUp } from 'lucide-react-native'
 import { formatBotItemNumber, type BotItem } from '../../../../src/shared/bots/bot-items'
 import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
@@ -37,6 +37,12 @@ export function MobileBotItemPageHeader({
   return (
     <SheetHeader
       title={item ? formatBotItemNumber(item.number) : t('bots.items.view.title', 'Item')}
+      // "#528" alone is read as "number 528"; say what it numbers.
+      titleAccessibilityLabel={
+        item
+          ? t('bots.items.view.numberLabel', 'Item {{number}}', { number: item.number })
+          : undefined
+      }
       subtitle={subtitle || undefined}
       onBack={{
         label: t('bots.panel.backTo', 'Back to {{name}}', { name: t('bots.items.tab', 'Items') }),

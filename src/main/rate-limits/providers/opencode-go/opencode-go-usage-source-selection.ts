@@ -218,5 +218,8 @@ export async function fetchOpenCodeGoUsage(
     input.networkProxySettings,
     input.signal
   )
+  if (input.signal?.aborted) {
+    return emptyResult('OpenCode Go usage request cancelled', 'unavailable')
+  }
   return cookieResult.status === 'ok' ? cookieResult : apiFailureResult(outcome, tier)
 }

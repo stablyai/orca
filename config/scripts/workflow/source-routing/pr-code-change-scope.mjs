@@ -80,6 +80,7 @@ const DEPENDENCY_ISOLATION_PREFIXES = [
 ]
 
 const MOBILE_WEB_APP_PREFIXES = [
+  '.github/actions/check-mobile-web-session/',
   '.github/scripts/prepare-ubuntu-apt.sh',
   'config/scripts/build-mobile-web-app',
   // Every file here feeds the page build (its plugins, chunking, manifest, verifier), so all of it.
@@ -103,11 +104,14 @@ const MOBILE_WEB_APP_PREFIXES = [
   'mobile/app/',
   'mobile/src/',
   'mobile/packages/',
+  // The session check's mock host.
+  'mobile/scripts/mock-server',
+  'mobile/scripts/mobile-lag-scenario.ts',
   'mobile/package.json',
   'mobile/pnpm-lock.yaml',
   'mobile/modules/orca-mobile-web-shell/',
-  // Chat visuals on both mobile surfaces are built from it; their in-page links check runs here.
-  'src/shared/native-chat/visuals/native-chat-visual-shell'
+  // Chat visuals on both mobile surfaces share these CSP, shell and image-loading modules.
+  'src/shared/native-chat/visuals/'
 ]
 
 function changesMobileWebApp(changedFiles) {
@@ -251,6 +255,7 @@ const NATIVE_CACHE_FILES = new Set([
   'config/scripts/native-build/windows/windows-pe-machine.cjs',
   'config/scripts/native-build/windows/windows-process-tree-gyp-rebuild.mjs',
   'config/scripts/native-build/windows/windows-process-tree-creation-time.cjs',
+  'config/scripts/native-build/windows/windows-registry-contract.cjs',
   'config/scripts/electron-installation/platform-layout/install-electron-package-binary.mjs',
   'config/scripts/electron-installation/platform-layout/electron-platform-path.mjs',
   'config/scripts/zip-extractor-command.mjs',
@@ -286,8 +291,7 @@ const DESKTOP_IRRELEVANT_PREFIXES = [
 const STATIC_ANALYSIS_AUDIT_SCRIPTS = [
   'lint:js-plugins',
   'audit:code-quality:native',
-  'audit:code-quality:type-aware',
-  'audit:anti-slop'
+  'audit:code-quality:type-aware'
 ]
 
 // oxlint positional args name lint trees; --config consumes one value, other listed flags none.

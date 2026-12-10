@@ -200,14 +200,18 @@ export const BundledSkillAutoUpdateRequestSchema = lazyZodSchema(() =>
   })
 )
 export type BundledSkillAutoUpdateRequest = z.infer<typeof BundledSkillAutoUpdateRequestSchema>
+const SkillInstallProviderIdSchema = lazyZodSchema(() =>
+  z.custom<SkillInstallProviderId>(
+    (value) => typeof value === 'string' && isSkillInstallProviderId(value)
+  )
+)
 // Desktop IPC may target a chat provider without a CLI on PATH; the remote v1 schema stays frozen.
 export const LocalBundledSkillPlanRequestSchema = lazyZodSchema(() =>
   BundledSkillPlanRequestSchema.extend({
-    agent: z
-      .custom<SkillInstallProviderId>(
-        (value) => typeof value === 'string' && isSkillInstallProviderId(value)
-      )
-      .optional()
+    /** Plan for this agent only. */
+    agent: SkillInstallProviderIdSchema.optional(),
+    /** Plan for the detected agents plus this one. */
+    includeAgent: SkillInstallProviderIdSchema.optional()
   })
 )
 export type LocalBundledSkillPlanRequest = z.infer<typeof LocalBundledSkillPlanRequestSchema>

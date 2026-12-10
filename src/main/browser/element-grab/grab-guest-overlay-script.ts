@@ -1,10 +1,8 @@
 import { GRAB_PICK_CONTROL_SCRIPT } from './grab-guest-pick-control-script'
-import {
-  BROWSER_GRAB_HOVER_ATTRIBUTE,
-  BROWSER_GRAB_SELECTED_ATTRIBUTE
-} from '../../../shared/browser/annotations/browser-annotation-viewport-bridge'
-
+import { BROWSER_GRAB_HOVER_ATTRIBUTE } from '../../../shared/browser/annotations/browser-annotation-viewport-bridge'
+import { GRAB_GUEST_DOM_NAV_SCRIPT } from './grab-guest-dom-nav-script'
 import { GRAB_GUEST_LABEL_PLACEMENT_SCRIPT } from './grab-guest-overlay-helpers-script'
+import { GRAB_GUEST_SELECTION_TRACKING_SCRIPT } from './grab-guest-selection-tracking-script'
 
 export const GRAB_GUEST_OVERLAY_SCRIPT = `  var host = document.createElement('div');
   host.id = '__orca-grab-host';
@@ -31,15 +29,19 @@ export const GRAB_GUEST_OVERLAY_SCRIPT = `  var host = document.createElement('d
 
   var currentEl = null;
 ${GRAB_GUEST_LABEL_PLACEMENT_SCRIPT}
-  function updateHighlight(el) {
-    if (!el || el === document.documentElement || el === document.body) {
+${GRAB_GUEST_DOM_NAV_SCRIPT}
+  function updateHighlight(el, boundsCache) {
+    var doc = el ? pickerFrameDom.ownerDocument(el) : null;
+    var rect = el && doc && el !== doc.documentElement && el !== doc.body
+      ? pickerFrameDom.rect(el, document, 'visible', boundsCache)
+      : null;
+    if (!rect) {
       highlightBox.style.display = 'none';
       hoverLabel.style.display = 'none';
       currentEl = null;
       return;
     }
     currentEl = el;
-    var rect = el.getBoundingClientRect();
     highlightBox.style.left = rect.x + 'px';
     highlightBox.style.top = rect.y + 'px';
     highlightBox.style.width = rect.width + 'px';
@@ -66,36 +68,45 @@ ${GRAB_GUEST_LABEL_PLACEMENT_SCRIPT}
 
   var lastPointer = null;
   var hoverMarked = null;
-  function hitAt(x, y) {
+  var hoverFrame = 0;
+  function hitAt(x, y, boundsCache) {
     // Exclude the overlay from hit testing to find the page element underneath.
+    var previous = host.style.pointerEvents;
     host.style.pointerEvents = 'none';
-    var el = document.elementFromPoint(x, y);
-    // Document hit-testing stops at a shadow host; closed roots stay opaque.
-    // Page code can shadow shadowRoot (e.g. a form control named "shadowRoot"); keep the deepest real hit.
     try {
-      while (el && el.shadowRoot) {
-        var inner = el.shadowRoot.elementFromPoint(x, y);
-        if (!inner || inner === el) break;
-        el = inner;
-      }
-    } catch (err) {
+      return pickerFrameDom.hit(document, x, y, boundsCache);
     } finally {
-      host.style.pointerEvents = 'all';
+      host.style.pointerEvents = previous;
     }
-    return el;
   }
   // The outline follows a frame later; a pick or hover read hit-tests now, like the preload's trusted pointer.
   function settleHover() {
+    if (navActive && currentEl && isSelectableNavEl(currentEl)) {
+      updateHighlight(currentEl);
+      return;
+    }
     if (!lastPointer) return;
-    var el = hitAt(lastPointer.x, lastPointer.y);
-    if (el) updateHighlight(el);
+    var boundsCache = new Map();
+    updateHighlight(hitAt(lastPointer.x, lastPointer.y, boundsCache), boundsCache);
   }
 
   function onPointerMove(e) {
     lastPointer = { x: e.clientX, y: e.clientY };
-    var el = hitAt(e.clientX, e.clientY);
-    if (el) {
-      requestAnimationFrame(function() { updateHighlight(el); });
+    if (navActive) {
+      if (navPointerAnchor) {
+        var dx = e.clientX - navPointerAnchor.x;
+        var dy = e.clientY - navPointerAnchor.y;
+        if (dx * dx + dy * dy < NAV_POINTER_THRESHOLD_SQ) return;
+      }
+      resetDomNav();
+    }
+    if (!hoverFrame) {
+      hoverFrame = requestAnimationFrame(function() {
+        hoverFrame = 0;
+        if (navActive || !lastPointer) return;
+        var boundsCache = new Map();
+        updateHighlight(hitAt(lastPointer.x, lastPointer.y, boundsCache), boundsCache);
+      });
     }
   }
 
@@ -113,11 +124,16 @@ ${GRAB_GUEST_LABEL_PLACEMENT_SCRIPT}
     if (!e.isTrusted || (e.type === 'click' && e.detail === 0) || (e.type === 'contextmenu' && e.button === -1)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    if ((e.type === 'click' || e.type === 'contextmenu') && grab.onPick) grab.onPick(e);
+    if (e.type === 'click' || e.type === 'contextmenu') grab.handlePickEvent(e);
   }
 
   function stopPointerInput() {
+    if (hoverFrame) {
+      cancelAnimationFrame(hoverFrame);
+      hoverFrame = 0;
+    }
     window.removeEventListener('mousemove', onPointerMove, true);
+    window.removeEventListener('keydown', onOverlayKeyDown, true);
     PRESS_EVENTS.forEach(function(type) { window.removeEventListener(type, onPress, true); });
   }
 
@@ -125,53 +141,15 @@ ${GRAB_GUEST_LABEL_PLACEMENT_SCRIPT}
   window.addEventListener('toggle', raiseOverlay, true);
   window.addEventListener('fullscreenchange', raiseOverlay, true);
   window.addEventListener('mousemove', onPointerMove, true);
+  window.addEventListener('keydown', onOverlayKeyDown, true);
   PRESS_EVENTS.forEach(function(type) { window.addEventListener(type, onPress, true); });
 
-  var selectedAttribute = ${JSON.stringify(BROWSER_GRAB_SELECTED_ATTRIBUTE)};
-  var selectedEl = null;
-  var selectedValue = null;
-  var previousSelectedValue = null;
-  var frozenFrame = 0;
-  var frozenResizeObserver = null;
-  var frozenShadowRoots = [];
-
-  function refreshFrozenHighlight() {
-    frozenFrame = 0;
-    if (selectedEl && selectedEl.isConnected) {
-      updateHighlight(selectedEl);
-    } else {
-      highlightBox.style.display = 'none';
-      hoverLabel.style.display = 'none';
-    }
-  }
-
-  function scheduleFrozenHighlight() {
-    if (!frozenFrame) frozenFrame = requestAnimationFrame(refreshFrozenHighlight);
-  }
-
-  function stopTrackingSelection() {
-    window.removeEventListener('scroll', scheduleFrozenHighlight, true);
-    frozenShadowRoots.forEach(function(root) {
-      root.removeEventListener('scroll', scheduleFrozenHighlight, true);
-    });
-    frozenShadowRoots = [];
-    window.removeEventListener('resize', scheduleFrozenHighlight, true);
-    if (frozenResizeObserver) frozenResizeObserver.disconnect();
-    frozenResizeObserver = null;
-    if (frozenFrame) cancelAnimationFrame(frozenFrame);
-    frozenFrame = 0;
-    if (selectedEl && selectedEl.getAttribute(selectedAttribute) === selectedValue) {
-      try {
-        if (previousSelectedValue === null) selectedEl.removeAttribute(selectedAttribute);
-        else selectedEl.setAttribute(selectedAttribute, previousSelectedValue);
-      } catch(e) {}
-    }
-    selectedEl = null;
-    selectedValue = null;
-    previousSelectedValue = null;
-  }
-
+${GRAB_GUEST_SELECTION_TRACKING_SCRIPT}
   ${GRAB_PICK_CONTROL_SCRIPT}
+
+  var MAX_QUEUED_ADDITIVE_PICKS = 16;
+  var pendingAdditivePicks = [];
+  var hasAdditivePick = false;
 
   // Never published on window: page code cannot swap the picker, its pick or its cleanup.
   var grab = {
@@ -182,57 +160,90 @@ ${GRAB_GUEST_LABEL_PLACEMENT_SCRIPT}
     },
     // Release pointer events while preserving the selection outline for the copy menu.
     freezeHighlight: function(selectionId) {
+      pendingAdditivePicks = [];
+      hasAdditivePick = false;
       stopPointerInput();
       host.style.pointerEvents = 'none';
       host.style.cursor = 'default';
-      // Capture scrolls so selection tracking includes nested scroll containers.
-      selectedEl = currentEl;
-      if (!selectedEl) return;
-      // A DOM marker crosses isolated worlds without exposing the viewport bridge's token.
-      previousSelectedValue = selectedEl.getAttribute(selectedAttribute);
-      selectedValue = selectionId;
-      selectedEl.setAttribute(selectedAttribute, selectionId);
-      highlightBox.style.transition = 'none';
-      window.addEventListener('scroll', scheduleFrozenHighlight, true);
-      frozenShadowRoots = shadowRootsAbove(selectedEl);
-      frozenShadowRoots.forEach(function(root) {
-        root.addEventListener('scroll', scheduleFrozenHighlight, true);
-      });
-      window.addEventListener('resize', scheduleFrozenHighlight, true);
-      if (typeof ResizeObserver === 'function') {
-        frozenResizeObserver = new ResizeObserver(scheduleFrozenHighlight);
-        frozenResizeObserver.observe(selectedEl, { box: 'border-box' });
-        // A scrollbar appearing narrows the page without a window resize.
-        if (selectedEl !== document.documentElement) {
-          frozenResizeObserver.observe(document.documentElement);
-        }
+      applyFrozenSelection(currentEl, selectionId);
+    },
+    // Routes live clicks and queues rapid additive clicks arriving between awaitClick round-trips.
+    handlePickEvent: function(e) {
+      if (grab.onPick) {
+        grab.onPick(e);
+        return true;
       }
+      if (selectedEl !== null || !hasAdditivePick || e.type !== 'click' || !(e.shiftKey || e.metaKey || e.ctrlKey)) {
+        return false;
+      }
+      if (!e.__orcaKeyboardPick) lastPointer = { x: e.clientX, y: e.clientY };
+      settleHover();
+      if (currentEl && isSelectableNavEl(currentEl) && pendingAdditivePicks.length < MAX_QUEUED_ADDITIVE_PICKS) {
+        pendingAdditivePicks.push(currentEl);
+      }
+      return true;
     },
     // Set by awaitClick to receive the next pick.
     onPick: null,
     cancelAwait: null,
     cleanup: function() {
+      pendingAdditivePicks = [];
+      hasAdditivePick = false;
       stopPointerInput();
       window.removeEventListener('toggle', raiseOverlay, true);
       window.removeEventListener('fullscreenchange', raiseOverlay, true);
+      clearTempAdditiveMark();
       stopTrackingSelection();
+      resetDomNav();
       currentEl = null;
-      if (hoverMarked) hoverMarked.removeAttribute(${JSON.stringify(BROWSER_GRAB_HOVER_ATTRIBUTE)});
+      if (hoverMarked) {
+        try { hoverMarked.removeAttribute(${JSON.stringify(BROWSER_GRAB_HOVER_ATTRIBUTE)}); } catch(e) {}
+      }
       hoverMarked = null;
       try { host.remove(); } catch(e) {}
     }
   };
+
+  function resolveElementPick(el, isContext, isAdditive, resolve, reject) {
+    var payload;
+    try {
+      payload = extractPayload(el);
+    } catch (error) {
+      grab.cleanup();
+      reject(error instanceof Error ? error : new Error('Failed to extract element context'));
+      return;
+    }
+    var control = pickControl(el, payload, isContext, isAdditive);
+    if (isAdditive) {
+      hasAdditivePick = true;
+      clearTempAdditiveMark();
+      tempAdditiveMark = { el: el, value: payload.page.capturedAt, prev: el.getAttribute(selectedAttribute) };
+      el.setAttribute(selectedAttribute, payload.page.capturedAt);
+    } else {
+      grab.freezeHighlight(payload.page.capturedAt);
+    }
+    resolve(control);
+  }
 
   var awaitCount = 0;
   // Resolves with the pick's private control, or a cancellation marker.
   function awaitClick() {
     if (grab.cancelAwait) grab.cancelAwait(false);
     return new Promise(function(resolve, reject) {
+      while (pendingAdditivePicks.length > 0) {
+        var queuedEl = pendingAdditivePicks.shift();
+        if (queuedEl && isSelectableNavEl(queuedEl)) {
+          currentEl = queuedEl;
+          updateHighlight(queuedEl);
+          resolveElementPick(queuedEl, false, true, resolve, reject);
+          return;
+        }
+      }
       grab.onPick = function(e) {
         grab.onPick = null;
         grab.cancelAwait = null;
         host.removeAttribute('data-orca-grab-awaiting');
-        lastPointer = { x: e.clientX, y: e.clientY };
+        if (!e.__orcaKeyboardPick) lastPointer = { x: e.clientX, y: e.clientY };
         settleHover();
         var el = currentEl;
         if (!el) {
@@ -240,18 +251,9 @@ ${GRAB_GUEST_LABEL_PLACEMENT_SCRIPT}
           resolve({ __orcaCancelled: true });
           return;
         }
-        var payload;
-        try {
-          payload = extractPayload(el);
-        } catch (error) {
-          grab.cleanup();
-          reject(error instanceof Error ? error : new Error('Failed to extract element context'));
-          return;
-        }
-        // Keep the selected element outlined while the renderer shows its copy menu.
-        var control = pickControl(el, payload, e.type === 'contextmenu');
-        grab.freezeHighlight(payload.page.capturedAt);
-        resolve(control);
+        var isContext = e.type === 'contextmenu';
+        var isAdditive = !isContext && Boolean(e.shiftKey || e.metaKey || e.ctrlKey);
+        resolveElementPick(el, isContext, isAdditive, resolve, reject);
       };
       grab.cancelAwait = function(removeOverlay) {
         grab.onPick = null;
@@ -287,6 +289,22 @@ ${GRAB_GUEST_LABEL_PLACEMENT_SCRIPT}
         currentEl.setAttribute(${JSON.stringify(BROWSER_GRAB_HOVER_ATTRIBUTE)}, hoverPayload.page.capturedAt);
         hoverMarked = currentEl;
         return pickControl(currentEl, hoverPayload, false);
+      } catch (e) {
+        return null;
+      }
+    }
+    if (action === 'navigateDom') {
+      var seedEl = selectedEl || currentEl || (lastPointer ? hitAt(lastPointer.x, lastPointer.y) : null) || (tempAdditiveMark ? tempAdditiveMark.el : null);
+      var stepped = stepDomNav(argument, seedEl);
+      if (!stepped) return null;
+      updateHighlight(stepped);
+      try {
+        var navPayload = extractPayload(stepped);
+        if (hoverMarked && hoverMarked !== stepped) hoverMarked.removeAttribute(${JSON.stringify(BROWSER_GRAB_HOVER_ATTRIBUTE)});
+        stepped.setAttribute(${JSON.stringify(BROWSER_GRAB_HOVER_ATTRIBUTE)}, navPayload.page.capturedAt);
+        hoverMarked = stepped;
+        if (selectedEl !== null) applyFrozenSelection(stepped, navPayload.page.capturedAt);
+        return pickControl(stepped, navPayload, false, false);
       } catch (e) {
         return null;
       }

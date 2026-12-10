@@ -56,9 +56,9 @@ export async function finalizeChromiumCookieImport(
     context.skipped += phase.expired
   } finally {
     cookieClearStore.dispose()
+    // Even a degraded or partial write must clear a legacy pending stage so it cannot overwrite later.
+    await browserSessionRegistry.clearPendingCookieImport(targetPartition).catch(() => {})
   }
-
-  await browserSessionRegistry.clearPendingCookieImport(targetPartition)
 
   diag(
     `  memory load: ${context.memoryLoaded} OK, ${context.memoryFailed} failed, ${context.partitionSkipped} partition-unreadable`
@@ -72,6 +72,7 @@ export async function finalizeChromiumCookieImport(
       context.integritySkipped +
       context.nonTransplantableSkipped +
       context.memoryFailed,
+    ...(context.memoryFailed > 0 ? { writeRejectedCookies: context.memoryFailed } : {}),
     ...(context.googleCookiesSkipped > 0
       ? { googleCookiesSkipped: context.googleCookiesSkipped }
       : {}),

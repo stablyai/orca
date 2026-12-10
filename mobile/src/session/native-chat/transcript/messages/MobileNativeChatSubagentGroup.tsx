@@ -1,10 +1,8 @@
 import { useMemo } from 'react'
 import { Text, View } from 'react-native'
 import { Bot } from 'lucide-react-native'
-import {
-  formatSubagentTokens,
-  nativeChatSubagentGroupHeader
-} from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-group-header'
+import { nativeChatSubagentGroupHeader } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-group-header'
+import { formatContextTokenCount } from '../../../../../../src/shared/native-chat/native-chat-context-usage-summary'
 import { mobileNativeChatSubagentGroupSay } from './native-chat-subagent-group-copy'
 import { mobileNativeChatSessionOptionSay } from '../../input/session-options/native-chat-session-option-copy'
 import { normalizeSubagentState } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
@@ -41,7 +39,7 @@ function subagentDetails(
     subagentEntryRunsOn(agent, mobileNativeChatSessionOptionSay(t)),
     typeof agent.tokens === 'number'
       ? mobileNativeChatSubagentGroupSay(t)('tokens', {
-          value0: formatSubagentTokens(agent.tokens)
+          value0: formatContextTokenCount(agent.tokens)
         })
       : null
   ]

@@ -422,7 +422,9 @@ export function MobileFileExplorerPanel(props: {
           value={filter}
           onChangeText={setFilter}
           placeholder={t('files.fileExplorerPanel.searchPlaceholder', 'Search files')}
-          bottomInset={insets.bottom}
+          // Headerless, a bot's Items page holds it and has already kept clear of the home indicator.
+          bottomInset={headerless ? 0 : insets.bottom}
+          inSheet={headerless}
           onCoveredHeightChange={setFilterBarHeight}
           primary={newEntry.searchBarButton}
         />

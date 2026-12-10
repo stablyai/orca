@@ -4,6 +4,7 @@ import {
   latestAutomationOccurrenceAtOrBefore,
   nextAutomationOccurrenceAfter
 } from './automation-schedule-occurrences'
+import { canonicalAutomationSchedule } from './automation-schedule-canonical-form'
 import {
   getAutomationScheduleInputError,
   isRunnableAutomationSchedule,
@@ -12,6 +13,21 @@ import {
 } from './automation-schedule-parsing'
 
 describe('automation schedules', () => {
+  it('accepts mixed-case RRULE keywords and runs on the requested weekday', () => {
+    const schedule = 'freq=WeEkLy;byday=mo,Fr;BYHOUR=9;BYMINUTE=15;wkst=su'
+    const start = Date.parse('2026-12-02T00:00:00Z')
+    expect(getAutomationScheduleInputError(schedule)).toBeNull()
+    expect(nextAutomationOccurrenceAfter(schedule, start, start, 'UTC')).toBe(
+      Date.parse('2026-12-04T09:15:00Z')
+    )
+    expect(canonicalAutomationSchedule(schedule)).toBe(
+      'FREQ=WEEKLY;BYDAY=MO,FR;BYHOUR=9;BYMINUTE=15;WKST=SU'
+    )
+    expect(canonicalAutomationSchedule('0 9 * * mon')).toBe('0 9 * * mon')
+    // Only ASCII folds: older parsers refuse look-alikes such as dotless ı.
+    expect(getAutomationScheduleInputError('FREQ=DAıLY;BYHOUR=9;BYMINUTE=0')).not.toBeNull()
+  })
+
   // Follow the local-time occurrence tests: Windows Node may ignore runtime TZ changes.
   it.skipIf(process.platform === 'win32')('keeps the configured time on spring-forward day', () => {
     const timeZone = 'America/New_York'

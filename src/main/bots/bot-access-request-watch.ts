@@ -237,6 +237,8 @@ export function createBotAccessRequestWatch(deps: BotAccessWatchDeps) {
       // Bots off: the watch doesn't read, so this asks the cloud itself.
       return listHostAccessRequests(deps)
     },
+    /** Cached pending request count from the last successful read; never triggers a cloud fetch. */
+    cachedPendingCount: (): number => (last?.ok ? last.value.length : 0),
     /** Reads now, then on the interval; stops with the returned function. */
     start: (): (() => void) => {
       void tick()

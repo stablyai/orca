@@ -11,23 +11,46 @@ import type { ConnectorFailure } from '../../shared/connectors/connector-cloud-c
 import type { ConnectorReplyCutJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ReplyRecoveryChat } from './external-conversation-reply-recovery'
 import { keyOf, names, readReplyEvidence } from './external-conversation-reply-evidence'
+import { claimReportCut } from './external-conversation-report-claim'
 
 type Unfilled = JournalConnectorReplyRow
 
 /** A continuation about to be sent for a cut (Phase 1 §1.4): the open rows that cut proves its own,
  *  and the rows an earlier continuation this cut cut again held, become the cut's; the claim names
- *  it and the deliveries it answers, oldest first (a chain keeps its first cut's). None owed: none. */
+ *  it and the deliveries it answers, oldest first (a chain keeps its first cut's). When no outbox
+ *  row is owed, a cut report turn keeps its current non-home thread link via reportConversation. */
 export async function claimCut(
   journal: ConnectorReplyCutJournal,
   chat: Pick<ReplyRecoveryChat, 'journalReads'>,
   sessionId: string,
   cut: JournalConnectorReplyCut,
-  rejectionOf: (submission: AgentJournalSubmission) => { failure?: ConnectorFailure }
+  rejectionOf: (submission: AgentJournalSubmission) => { failure?: ConnectorFailure },
+  reportConversationOf?: (sessionId: string) => { source: string; externalId: string } | undefined
 ): Promise<AgentJournalConnectorClaim | undefined> {
-  const unfilled = (await journal.read(sessionId)).filter((row) => !row.fill)
-  if (unfilled.length === 0) {
-    return undefined
+  const rows = await journal.read(sessionId)
+  const unfilled = rows.filter((row) => !row.fill)
+  const claim =
+    unfilled.length > 0
+      ? await claimOwed(journal, chat, sessionId, cut, rejectionOf, unfilled)
+      : undefined
+  if (claim) {
+    return claim
   }
+  const filledTurnIds = new Set(
+    rows.flatMap((row) => (row.fill?.turnItemId ? [row.fill.turnItemId] : []))
+  )
+  return claimReportCut(chat, sessionId, cut, filledTurnIds, reportConversationOf)
+}
+
+/** The rows the cut owes, claimed; none owed: none. */
+async function claimOwed(
+  journal: ConnectorReplyCutJournal,
+  chat: Pick<ReplyRecoveryChat, 'journalReads'>,
+  sessionId: string,
+  cut: JournalConnectorReplyCut,
+  rejectionOf: (submission: AgentJournalSubmission) => { failure?: ConnectorFailure },
+  unfilled: readonly Unfilled[]
+): Promise<AgentJournalConnectorClaim | undefined> {
   const view = await readReplyEvidence(chat, sessionId, unfilled, rejectionOf)
   const members = unfilled.filter(
     (row) => !row.cut && row.claimMessageId === undefined && view.inCut(row, cut.turnId)
@@ -74,7 +97,8 @@ export async function claimCut(
     .map(({ row }) => ({
       account: row.account,
       conversation: row.conversation,
-      deliveryId: row.deliveryId
+      deliveryId: row.deliveryId,
+      ...(row.directedSlack ? { directedSlack: [{ deliveryId: row.deliveryId }] } : {})
     }))
   return {
     cutTurnId: cut.turnId,

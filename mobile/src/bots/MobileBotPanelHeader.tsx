@@ -1,12 +1,12 @@
-// The bot panel's head: the Needs you only toggle (on Items), the bot's name and "agent · computer",
-// the gear for settings, then the tabs with Items' Needs you count.
-import { ListFilter, Settings } from 'lucide-react-native'
+// The Items page's bar: Back (Close, docked), the bot's name and "agent · computer", the Needs you only
+// toggle (on Items) and the gear for settings, then the tabs with Items' Needs you count.
+import { ChevronLeft, ListFilter, Settings, X } from 'lucide-react-native'
 import { MobileSegmentedControl } from '../components/controls/MobileSegmentedControl'
+import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
-import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerSelection } from '../platform/haptics/haptics'
-import { spacing } from '../theme/mobile-theme'
+import { layout, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { MobileBotNeedsYouCount } from './MobileBotRowBadges'
 
@@ -15,6 +15,8 @@ export type PanelTab = 'items' | 'chats' | 'files'
 export function MobileBotPanelHeader(props: {
   name: string
   sub: string
+  docked: boolean
+  onBack: () => void
   tab: PanelTab
   onTab: (tab: PanelTab) => void
   needsYou: number
@@ -43,12 +45,29 @@ export function MobileBotPanelHeader(props: {
     { value: 'files' as const, label: t('bots.panel.files', 'Files') }
   ]
   return (
-    <>
-      <SheetHeader
-        title={props.name}
-        subtitle={props.sub}
-        leadingButton={
-          props.tab === 'items' ? (
+    <NavBar
+      leading={
+        props.docked ? (
+          <NavBarButton
+            icon={X}
+            accessibilityLabel={t('components.sheetHeader.close', 'Close')}
+            onPress={props.onBack}
+          />
+        ) : (
+          <NavBarButton
+            icon={ChevronLeft}
+            accessibilityLabel={t('common.back', 'Back')}
+            onPress={props.onBack}
+          />
+        )
+      }
+      grouped
+      style={styles.bar}
+      title={props.name}
+      subtitle={props.sub}
+      trailing={
+        <>
+          {props.tab === 'items' ? (
             <NavBarButton
               icon={ListFilter}
               accessibilityLabel={t('bots.items.filter.needsYou', 'Needs you only')}
@@ -58,30 +77,31 @@ export function MobileBotPanelHeader(props: {
                 props.onNeedsYouOnly()
               }}
             />
-          ) : undefined
-        }
-        trailingButtons={
+          ) : null}
           <NavBarButton
             icon={Settings}
             accessibilityLabel={t('bots.sheet.settings', 'Settings')}
             onPress={props.onSettings}
           />
-        }
-      />
-      <MobileSegmentedControl
-        segments={segments}
-        selected={props.tab}
-        onSelect={props.onTab}
-        scrollWhenCrowded
-        onSheet
-        tabs
-        style={styles.segmented}
-        testIDPrefix="bot-panel-tab-"
-      />
-    </>
+        </>
+      }
+      accessory={
+        <MobileSegmentedControl
+          segments={segments}
+          selected={props.tab}
+          onSelect={props.onTab}
+          scrollWhenCrowded
+          onSheet
+          tabs
+          style={styles.segmented}
+          testIDPrefix="bot-panel-tab-"
+        />
+      }
+    />
   )
 }
 
-const stylesSheet = themedStyleSheet(() => ({
-  segmented: { marginBottom: spacing.sm }
+const stylesSheet = themedStyleSheet((colors) => ({
+  bar: { backgroundColor: colors.sheetSurface },
+  segmented: { marginHorizontal: layout.groupInset, marginVertical: spacing.sm }
 }))

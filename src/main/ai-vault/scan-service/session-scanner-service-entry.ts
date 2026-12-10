@@ -1,20 +1,21 @@
 import { setActiveSink } from '../../observability/tracer'
+import { stripInternalCompileCacheEnv } from '../../worker-threads/worker-compile-cache-env'
 import { requestSessionSearchRoots } from './session-scanner-service-root-request'
-import { aiVaultScanWork, trackAiVaultScanProgress } from '../scan-lifecycle/ai-vault-scan-progress'
-import type { AiVaultScanWork } from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
-import type { AiVaultListResult } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import { isAiVaultTitleAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
+import { runScanReportingProgress } from './session-scanner-service-partial-stream'
 import { readAiVaultFirstUserPrompt } from '../prompts/session-first-user-prompt-read'
 import {
   flushSessionParseCachePersist,
   initSessionParseCachePersistence
 } from '../parse-cache/session-parse-cache-persistence'
-import { scanAiVaultSessions } from '../session-scanner'
-import { createAiVaultScanCancelledError } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import { invalidateSessionParseCacheEntry } from '../parse-cache/session-parse-cache-store'
 import { SessionScannerServiceSearch } from './session-scanner-service-search'
 import {
+  sendAiVaultServiceResult,
+  SessionScannerIdleMemoryTrim
+} from './session-scanner-service-result-stream'
+import {
   AI_VAULT_SERVICE_PROTOCOL_VERSION,
-  AI_VAULT_SERVICE_SESSIONS_PAGE_SIZE,
   aiVaultServiceLane,
   cacheServiceTitle,
   isAiVaultServiceRequest,
@@ -37,9 +38,15 @@ import {
 if (!process.send) {
   throw new Error('AI Vault service requires a parent IPC channel.')
 }
+stripInternalCompileCacheEnv()
 
 setActiveSink({
-  push: (record) => process.send?.({ type: 'trace', record }),
+  push: (record) => {
+    if (process.connected) {
+      // Traces can finish during teardown, so a closed channel must not interrupt the cache flush.
+      process.send?.({ type: 'trace', record }, () => {})
+    }
+  },
   flush() {},
   close() {}
 })
@@ -49,7 +56,22 @@ const cancelled = new Set<number>()
 const pending = new Set<number>()
 const titleIndex = new Map<string, CachedAiVaultSessionTitle>()
 const invalidatedPaths = new Set<string>()
-const sessionSearch = new SessionScannerServiceSearch(requestSessionSearchRoots)
+const idleTrim = new SessionScannerIdleMemoryTrim()
+const canTrimIdleMemory = (): boolean =>
+  !shuttingDown && controllers.size === 0 && sessionSearch.isIdle
+const sessionSearch = new SessionScannerServiceSearch(
+  requestSessionSearchRoots,
+  ({ idle, status, epoch }) => {
+    send({ type: 'searchState', idle, status, epoch })
+    if (!idle) {
+      idleTrim.clear()
+      return
+    }
+    if (canTrimIdleMemory()) {
+      idleTrim.schedule(canTrimIdleMemory)
+    }
+  }
+)
 let initialized = false
 let shuttingDown = false
 let cacheLane = Promise.resolve()
@@ -59,59 +81,8 @@ function send(message: AiVaultServiceChildMessage): void {
   process.send?.(message)
 }
 
-// Waits for the channel to take each page, so the history is never queued whole on either side.
-function sendAndDrain(message: AiVaultServiceChildMessage): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (!process.send) {
-      resolve()
-      return
-    }
-    process.send(message, (error: Error | null) => (error ? reject(error) : resolve()))
-  })
-}
-
-async function sendResult(id: number, value: AiVaultServiceResultValue): Promise<void> {
-  if (value.operation !== 'scan') {
-    send({ type: 'result', id, ...value })
-    return
-  }
-  const { sessions } = value.value.result
-  for (let start = 0; start < sessions.length; start += AI_VAULT_SERVICE_SESSIONS_PAGE_SIZE) {
-    // A cancel that lands while pages are going out stops them; the parent awaits only an answer.
-    if (cancelled.has(id)) {
-      throw createAiVaultScanCancelledError()
-    }
-    await sendAndDrain({
-      type: 'sessions',
-      id,
-      sessions: sessions.slice(start, start + AI_VAULT_SERVICE_SESSIONS_PAGE_SIZE)
-    })
-  }
-  send({
-    type: 'result',
-    id,
-    operation: 'scan',
-    value: { ...value.value, result: { ...value.value.result, sessions: [] } }
-  })
-}
-
 function titleKey(request: { agent: string; sessionId: string }): string {
   return `${request.agent}\0${request.sessionId}`
-}
-
-async function scanReportingProgress(
-  request: Extract<AiVaultServiceRequest, { operation: 'scan' }>,
-  signal: AbortSignal
-): Promise<{ result: AiVaultListResult; work: AiVaultScanWork | null }> {
-  const stopProgress = trackAiVaultScanProgress(signal, (work) =>
-    send({ type: 'progress', id: request.id, work })
-  )
-  try {
-    const result = await scanAiVaultSessions({ ...request.options, signal })
-    return { result, work: aiVaultScanWork(signal) }
-  } finally {
-    stopProgress()
-  }
 }
 
 async function executeRequest(request: AiVaultServiceRequest): Promise<AiVaultServiceResultValue> {
@@ -140,6 +111,7 @@ async function executeRequest(request: AiVaultServiceRequest): Promise<AiVaultSe
         })
       }
     }
+    // These readers ignore the abort signal; OPERATIONS_IGNORING_CANCEL in the deadline module relies on it.
     if (request.operation === 'subagents') {
       return {
         operation: 'subagents',
@@ -153,9 +125,14 @@ async function executeRequest(request: AiVaultServiceRequest): Promise<AiVaultSe
       }
     }
     const startedAt = performance.now()
-    const { result, work } = await scanReportingProgress(request, controller.signal)
+    const { result, work } = await runScanReportingProgress({
+      options: request.options,
+      signal: controller.signal,
+      onProgress: (nextWork) => send({ type: 'progress', id: request.id, work: nextWork }),
+      onPartialSessions: (sessions) => send({ type: 'partialSessions', id: request.id, sessions })
+    })
     for (const session of result.sessions) {
-      if ((session.agent === 'claude' || session.agent === 'codex') && session.title.trim()) {
+      if (isAiVaultTitleAgent(session.agent) && session.title.trim()) {
         cacheServiceTitle(titleIndex, {
           agent: session.agent,
           sessionId: session.sessionId,
@@ -179,13 +156,18 @@ async function executeRequest(request: AiVaultServiceRequest): Promise<AiVaultSe
     // Stop re-evicting paths once every read that could overlap the invalidation has finished.
     if (controllers.size === 0) {
       invalidatedPaths.clear()
+      if (canTrimIdleMemory()) {
+        idleTrim.schedule(canTrimIdleMemory)
+      }
     }
   }
 }
 
 async function handleRequest(request: AiVaultServiceRequest): Promise<void> {
   try {
-    await sendResult(request.id, await executeRequest(request))
+    await sendAiVaultServiceResult(request.id, await executeRequest(request), () =>
+      cancelled.has(request.id)
+    )
   } catch (error) {
     send({
       type: 'error',
@@ -209,6 +191,7 @@ function queueRequest(request: AiVaultServiceRequest): void {
     })
     return
   }
+  idleTrim.clear()
   pending.add(request.id)
   // Why: search deadlines and cancellation start at admission, independent of the interactive lane.
   if (sessionSearch.handles(request)) {
@@ -227,13 +210,16 @@ async function shutdown(): Promise<void> {
     return
   }
   shuttingDown = true
+  idleTrim.clear()
   for (const controller of controllers.values()) {
     controller.abort()
   }
   await sessionSearch.close()
   await Promise.allSettled([cacheLane, interactiveLane])
   await flushSessionParseCachePersist()
-  process.disconnect?.()
+  if (process.connected) {
+    process.disconnect?.()
+  }
 }
 
 process.on('message', (raw: AiVaultServiceParentMessage) => {
@@ -245,6 +231,13 @@ process.on('message', (raw: AiVaultServiceParentMessage) => {
     initialized = true
     if (raw.sessionParseCache) {
       initSessionParseCachePersistence(raw.sessionParseCache)
+    }
+    if (Array.isArray(raw.pendingInvalidations)) {
+      for (const path of raw.pendingInvalidations) {
+        if (typeof path === 'string') {
+          invalidateSessionParseCacheEntry(path)
+        }
+      }
     }
     if (raw.sessionSearch) {
       sessionSearch.apply(raw.sessionSearch)

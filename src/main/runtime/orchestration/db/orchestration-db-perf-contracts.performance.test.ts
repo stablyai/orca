@@ -10,6 +10,9 @@ import { OrchestrationDb } from './orchestration-db'
 import { withPresentationCompletionSource } from './dispatch-context/presentation-completion-source'
 import { completionTable } from './dispatch-context/presentation-completion-schema'
 import { OrchestrationDbMaintenance } from './maintenance/orchestration-db-maintenance'
+import { evaluateDagConvergence } from '../coordinator/coordinator-dag-convergence'
+import { installProjectionInvalidations } from '../crew/orchestration-projection-invalidations'
+import { readProjectionDebt } from '../crew/orchestration-projection-debt'
 import {
   approvalReportId,
   recentOpenApprovalReports
@@ -18,6 +21,8 @@ import {
   closedApproval,
   type WorkerApprovalPayload
 } from '../../../../shared/orchestration/approvals/worker-approval-payload'
+import { structuredWorkerOwesWork } from '../terminal-authority/structured-sessions/structured-worker-custody'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 
 type CapturedQuery = { sql: string; plan: string[] }
 
@@ -55,6 +60,16 @@ describe('orchestration db perf contracts', () => {
     vi.useRealTimers()
     dbs.splice(0).forEach((db) => db.close())
     tempDirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true }))
+  })
+
+  it('reads warm projection debt and its external revision in one SQLite statement', () => {
+    const db = new OrchestrationDb(':memory:')
+    dbs.push(db)
+    installProjectionInvalidations(db)
+    const { result, queries } = captureSelectPlans(db, () => readProjectionDebt(db))
+    expect(result.queued).toBe(false)
+    expect(queries).toHaveLength(1)
+    expect(queries[0]?.sql).toContain('orchestration_cache_revisions')
   })
 
   it('configures a 32 MiB SQLite page cache and drops the superseded handle index without recreating it', () => {
@@ -230,5 +245,181 @@ describe('orchestration db perf contracts', () => {
     } finally {
       await maintenance.stop()
     }
+  })
+
+  // Perf contract (follow-up to #54727 — coordinator full-table listTasks stall on 743 MB DB):
+  // status counts must use covering indexes without materializing task spec payloads.
+  it('counts task statuses via covering index without calling listTasks in evaluateDagConvergence', () => {
+    const db = new OrchestrationDb(':memory:')
+    dbs.push(db)
+
+    const run = db.createRun({
+      objective: 'task-status-count-perf',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null
+    })
+    const t1 = db.createTask({ runId: run.id, spec: 'x'.repeat(4096) })
+    const t2 = db.createTask({ runId: run.id, spec: 'y'.repeat(4096) })
+    db.db.prepare("UPDATE tasks SET status = 'completed' WHERE id = ?").run(t1.id)
+    db.db.prepare("UPDATE tasks SET status = 'blocked' WHERE id = ?").run(t2.id)
+
+    const allCounts = captureSelectPlans(db, () => db.countTasksByStatus())
+    expect(allCounts.result).toEqual({
+      pending: 0,
+      ready: 0,
+      dispatched: 0,
+      completed: 1,
+      failed: 0,
+      blocked: 1
+    })
+    expect(
+      allCounts.queries[0]?.plan.some((line) => line.includes('COVERING INDEX idx_tasks_status'))
+    ).toBe(true)
+
+    const singleStatus = captureSelectPlans(db, () => db.countTasksWithStatus('blocked'))
+    expect(singleStatus.result).toBe(1)
+    expect(
+      singleStatus.queries[0]?.plan.some(
+        (line) =>
+          line.includes('SEARCH tasks USING COVERING INDEX idx_tasks_status') &&
+          line.includes('status=?')
+      )
+    ).toBe(true)
+
+    const listTasksSpy = vi.spyOn(db, 'listTasks')
+    const logs: string[] = []
+    expect(evaluateDagConvergence(db, (msg) => logs.push(msg))).toBe('active')
+    expect(listTasksSpy).not.toHaveBeenCalled()
+    expect(logs[0]).toContain('Stuck: 1 tasks blocked')
+
+    db.db.prepare("UPDATE tasks SET status = 'failed' WHERE id = ?").run(t2.id)
+    expect(evaluateDagConvergence(db, () => {})).toBe('all-done')
+    expect(db.listTaskIdsByStatus('failed')).toEqual([t2.id])
+    expect(listTasksSpy).not.toHaveBeenCalled()
+  })
+
+  it('lists unread bot requests via idx_bot_requests_to_bot and covering partial idx_messages_unread_id', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-orch-db-unread-bot-req-'))
+    tempDirs.push(dir)
+    const filename = join(dir, 'orchestration.db')
+
+    const initial = new OrchestrationDb(filename)
+    const run = initial.createRun({
+      objective: 'unread bot request plan check',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null
+    })
+    const insertMessage = initial.db.prepare(
+      `INSERT INTO messages (id, run_id, from_handle, to_handle, subject, body, type, read)
+       VALUES (?, ?, 'bot_src', 'orca_session_id:chat_1', 'ask', '', 'question', ?)`
+    )
+    const insertRequest = initial.db.prepare(
+      `INSERT INTO bot_requests (message_id, root_key, from_bot_id, to_bot_id, purpose, depth, record)
+       VALUES (?, 'root_1', 'bot_src', ?, 'question', 1, '{}')`
+    )
+    insertMessage.run('msg_unread_open', run.id, 0)
+    insertRequest.run('msg_unread_open', 'bot_hot')
+    insertMessage.run('msg_read_open', run.id, 1)
+    insertRequest.run('msg_read_open', 'bot_hot')
+    insertMessage.run('msg_unread_answered', run.id, 0)
+    insertRequest.run('msg_unread_answered', 'bot_hot')
+    initial.recordBotRequestOutcome('msg_unread_answered', 'answered')
+    insertMessage.run('msg_other_bot', run.id, 0)
+    insertRequest.run('msg_other_bot', 'bot_other')
+    // Simulate a pre-upgrade database that lacked both indexes before reopening.
+    initial.db.exec('DROP INDEX idx_bot_requests_to_bot; DROP INDEX idx_messages_unread_id;')
+    initial.close()
+
+    const db = new OrchestrationDb(filename)
+    dbs.push(db)
+
+    const call = captureSelectPlans(db, () => db.listUnreadBotRequests('bot_hot'))
+    expect(call.result.map((entry) => entry.request.message_id)).toEqual(['msg_unread_open'])
+    expect(call.result.map((entry) => entry.message.id)).toEqual(['msg_unread_open'])
+    const joinQuery = call.queries.find((q) => q.sql.includes('FROM bot_requests r'))
+    expect(joinQuery).toBeDefined()
+    expect(
+      joinQuery!.plan.some((line) =>
+        line.includes('SEARCH r USING INDEX idx_bot_requests_to_bot (to_bot_id=?)')
+      )
+    ).toBe(true)
+    expect(
+      joinQuery!.plan.some((line) =>
+        line.includes('SEARCH m USING COVERING INDEX idx_messages_unread_id (id=?)')
+      )
+    ).toBe(true)
+    expect(joinQuery!.plan.some((line) => line.startsWith('SCAN '))).toBe(false)
+  })
+
+  it('installs idx_dispatch_contexts_active_incarnation on upgrade of populated dispatch_contexts and serves structuredWorkerOwesWork via covering index', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-orch-db-active-incarnation-'))
+    tempDirs.push(dir)
+    const filename = join(dir, 'orchestration.db')
+
+    const seed = new OrchestrationDb(filename)
+    const run = seed.createRun({
+      objective: 'active incarnation covering index contract',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null
+    })
+    const insertDispatch = seed.db.prepare(
+      `INSERT INTO dispatch_contexts (
+        id, run_id, task_id, process_incarnation, status, created_at, completed_at
+      ) VALUES (?, ?, ?, ?, ?, '2026-12-01T00:00:00.000Z', ?)`
+    )
+    seed.db.exec('BEGIN IMMEDIATE')
+    for (let i = 0; i < 1_000; i += 1) {
+      const active = i < 50
+      insertDispatch.run(
+        `ctx_hist_${i}`,
+        run.id,
+        `task_hist_${i}`,
+        `structured:sess_${i}`,
+        active ? 'dispatched' : 'completed',
+        active ? null : '2026-12-01T00:05:00.000Z'
+      )
+    }
+    seed.db
+      .prepare(
+        `INSERT INTO worker_terminal_resources (
+          id, origin_dispatch_id, owner_dispatch_id, terminal_handle, pane_key,
+          process_incarnation, host_scope, ownership_state, release_state
+        ) VALUES
+          ('res_idle', 'ctx_hist_999', 'ctx_hist_999', 'term_idle', 'tab_i:leaf_i', 'structured:sess_idle', '{"kind":"local","hostId":"local"}', 'owned', 'not_requested'),
+          ('res_busy', 'ctx_hist_0', 'ctx_hist_0', 'term_busy', 'tab_b:leaf_b', 'structured:sess_0', '{"kind":"local","hostId":"local"}', 'owned', 'not_requested')`
+      )
+      .run()
+    seed.db.exec('COMMIT')
+    // Simulate upgrading an existing pre-index DB on disk.
+    seed.db.exec('DROP INDEX IF EXISTS idx_dispatch_contexts_active_incarnation')
+    seed.close()
+
+    const reopened = new OrchestrationDb(filename)
+    dbs.push(reopened)
+
+    const location = {
+      executionHostId: LOCAL_EXECUTION_HOST_ID,
+      workspaceId: 'ws_perf',
+      worktreePath: '/tmp',
+      wslDistro: null,
+      workspaceKind: 'git-worktree'
+    } as const
+    const idleCheck = captureSelectPlans(reopened, () =>
+      structuredWorkerOwesWork(reopened, { sessionId: 'sess_idle', location })
+    )
+    expect(idleCheck.result).toBe(false)
+    const dispatchQuery = idleCheck.queries.find((q) => q.sql.includes('FROM dispatch_contexts'))
+    expect(dispatchQuery).toBeDefined()
+    expect(
+      dispatchQuery!.plan.some((line) =>
+        line.includes(
+          'SEARCH dispatch_contexts USING COVERING INDEX idx_dispatch_contexts_active_incarnation (process_incarnation=? AND status=?)'
+        )
+      )
+    ).toBe(true)
+    expect(dispatchQuery!.plan.some((line) => line.includes('idx_dispatch_status'))).toBe(false)
+    expect(dispatchQuery!.plan.some((line) => line.startsWith('SCAN '))).toBe(false)
+
+    expect(structuredWorkerOwesWork(reopened, { sessionId: 'sess_0', location })).toBe(true)
   })
 })

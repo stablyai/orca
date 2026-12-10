@@ -4,10 +4,6 @@ import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import {
-  sliceAtCodeUnitLimit,
-  sliceTailAtCodeUnitLimit
-} from '../../../shared/text/surrogate-safe-text-slice'
 
 // Reads always work; the writer worker sets this once at start from the launch's rollout flag.
 let storedOutputWrites = true
@@ -21,13 +17,11 @@ export function setJournalStoredOutputWrites(enabled: boolean): void {
 }
 
 // Format 1: one zstd frame over the text as a JSON string literal, so lone surrogates survive.
-const FORMAT_ZSTD_JSON = 1
+export const FORMAT_ZSTD_JSON = 1
 const MIN_STORED_TEXT_BYTES = 512
 // Encoding and the read-back check run inside the writer transaction; larger text stays inline.
 export const MAX_STORED_TEXT_BYTES = 2 * 1024 * 1024
-// Builds that predate stored outputs show this inline preview, as does this one if a blob is unreadable.
-const PREVIEW_HEAD_CHARS = 512
-const PREVIEW_TAIL_CHARS = 512
+// Stored rows leave head empty; v1.4.265+ hydrates output_blob unconditionally.
 const ZSTD_PARAMS = {
   [constants.ZSTD_c_compressionLevel]: 3,
   [constants.ZSTD_c_checksumFlag]: 1
@@ -156,24 +150,17 @@ export function storeJournalItemOutput<T extends AgentJournalRenderItem>(
     return null
   }
   const text = payload.head
-  if (text.length <= PREVIEW_HEAD_CHARS + PREVIEW_TAIL_CHARS + MIN_STORED_TEXT_BYTES) {
-    return null
-  }
-  const preview =
-    PREVIEW_TAIL_CHARS > 0
-      ? `${sliceAtCodeUnitLimit(text, PREVIEW_HEAD_CHARS)}\n…\n${sliceTailAtCodeUnitLimit(text, PREVIEW_TAIL_CHARS)}`
-      : sliceAtCodeUnitLimit(text, PREVIEW_HEAD_CHARS)
   const json = Buffer.from(JSON.stringify(text))
   const frame = zstdCompressSync(json, { params: ZSTD_PARAMS })
-  // Small or incompressible text costs more as a blob plus preview than inline.
-  if (frame.length + 1 + Buffer.byteLength(preview, 'utf8') > textBytes * 0.8) {
+  // Small or incompressible text costs more as a blob than inline.
+  if (frame.length + 1 > textBytes * 0.8) {
     return null
   }
   const blob = Buffer.allocUnsafe(frame.length + 1)
   blob.writeUInt8(FORMAT_ZSTD_JSON, 0)
   frame.copy(blob, 1)
   const stored: StoredPayload = {
-    head: preview,
+    head: '',
     byteLength: payload.byteLength,
     digest: payload.digest,
     truncated: true,

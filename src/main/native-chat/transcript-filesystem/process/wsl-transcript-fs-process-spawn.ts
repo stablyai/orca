@@ -38,7 +38,8 @@ export function resolveWslTranscriptFsProcessEntryPath(
       return packaged
     }
   }
-  return join(process.cwd(), 'out', 'main', PROCESS_ENTRY_FILENAME)
+  // Fail closed beside this bundle. Never fork from process.cwd(): a cloned repo could plant out/main/<entry>.js.
+  return join(toUnpackedDir(moduleDir), PROCESS_ENTRY_FILENAME)
 }
 
 export function forkWslTranscriptFsProcess(): ChildProcess {

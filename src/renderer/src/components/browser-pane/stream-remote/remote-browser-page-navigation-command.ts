@@ -94,7 +94,7 @@ export async function runRemoteBrowserNavigationCommand(
     const message = error instanceof Error ? error.message : 'Remote browser command failed.'
     setPaneNotice({ kind: 'consequence', text: message })
     // Why: goto results carry no load error, but the rejection keeps Electron's "ERR_NAME (-code)" text.
-    const netError = /\b(ERR_[A-Z_]+) \((-\d+)\)/.exec(message)
+    const netError = /\b(ERR_[A-Z0-9_]+) \((-\d+)\)/.exec(message)
     onUpdatePageState(browserTab.id, {
       loading: false,
       // Why: validatedUrl is persisted, so redact the Kagi session token like the main-process failure path does.

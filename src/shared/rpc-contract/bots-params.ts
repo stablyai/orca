@@ -42,7 +42,9 @@ export const BotChatSearch = lazyZodSchema(() =>
   z.object({
     botId: requiredString('Missing bot id'),
     query: z.string().min(1).max(200),
-    limit: z.number().int().positive().max(100).optional()
+    limit: z.number().int().positive().max(100).optional(),
+    /** Only this person's chats, before the limit: null the owner's, else a teammate's account. */
+    person: z.string().nullable().optional()
   })
 )
 export type BotChatSearchParams = z.infer<typeof BotChatSearch>
@@ -97,8 +99,30 @@ export const BotChats = lazyZodSchema(() =>
   z.object({
     botId: OptionalString,
     callerSessionId: OptionalString,
-    /** Closed chats (earlier Home Chats) too. */
+    /** Closed chats too. */
     all: OptionalBoolean
+  })
+)
+
+/** Adopts an existing continuation chat in the bot's home folder as its new owner Home Chat. */
+export const BotChatAdoptContinuedHome = lazyZodSchema(() =>
+  z.object({
+    botId: requiredString('Missing bot id'),
+    replacedSessionId: requiredString('Missing replaced session id'),
+    nextSessionId: requiredString('Missing next session id')
+  })
+)
+
+/** One of a bot's chats, by the id `orca bot chats` prints, given its tab in the bot's home again. */
+export const BotChatOpen = lazyZodSchema(() =>
+  z.object({
+    botId: OptionalString,
+    /** The bot by id or name, resolved by the host from its roster alone. */
+    bot: OptionalString,
+    callerSessionId: OptionalString,
+    chatId: requiredString('Missing chat id'),
+    /** Make it the active tab; otherwise the tab is shown without taking focus. */
+    focus: OptionalBoolean
   })
 )
 
@@ -108,14 +132,20 @@ export const BotChats = lazyZodSchema(() =>
 export const BotRoster = lazyZodSchema(() =>
   z.object({
     callerSessionId: OptionalString,
+    callerTerminalHandle: OptionalString,
     allComputers: z.boolean().optional(),
     withoutChats: z.boolean().optional()
   })
 )
 
-/** A new conversation with the bot; `agent` runs it on another of the agents a bot can be. */
+/** A new conversation with the bot; `agent` runs it on another of the agents a bot can be.
+ *  `newChatId`: a shared teammate's id for this new chat, so their start and their message held while
+ *  the host was away open the same one; the owner's starts ignore it. */
 export const BotSessionStart = lazyZodSchema(() =>
-  BotChat.extend({ agent: z.enum(BOT_AGENTS).optional() })
+  BotChat.extend({
+    agent: z.enum(BOT_AGENTS).optional(),
+    newChatId: z.string().min(1).max(128).optional()
+  })
 )
 
 /** The owner handed the bot a workspace, already moved under its home: Orca tells the bot in its Home
@@ -133,7 +163,10 @@ export type BotUpdateParams = z.infer<typeof BotUpdate>
  *  or the host MCP list, which only bots.tools.setHostMcpServers sets. */
 export type BotHostUpdates = BotUpdateParams['updates'] &
   Pick<Bot, 'google' | 'googleAccounts' | 'hostMcpServers'> &
-  Pick<Bot, 'acceptedOffers' | 'handedPairedWorkspaces' | 'itemsSeen'> & {
+  Pick<
+    Bot,
+    'acceptedOffers' | 'handedPairedWorkspaces' | 'itemsSeen' | 'itemActivityMarks' | 'shares'
+  > & {
     /** Host-only: a wait of this bot's was cancelled. */
     cancelledWait?: BotCancelledWait
   }
@@ -174,6 +207,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   const {
     permissionMode,
     launch,
+    projectId,
     removeMember,
     removeMembers,
     addMembers,
@@ -186,6 +220,11 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     ...rest
   } = updates
   const next: Bot = { ...bot, ...rest }
+  if (projectId === null) {
+    delete next.projectId
+  } else if (projectId !== undefined) {
+    next.projectId = projectId
+  }
   if (
     bot.generatedOverMascot &&
     lookAtRevision !== undefined &&
@@ -236,6 +275,26 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     next.linear = rest.linearWorkspaces[0] ?? null
   } else if (rest.linear !== undefined) {
     next.linearWorkspaces = rest.linear ? [rest.linear] : []
+  }
+  if (rest.discordServers) {
+    // Drop Discord access entries for servers removed from this record.
+    const guilds = new Set(rest.discordServers.map((server) => server.guildId))
+    next.members = next.members.filter(
+      (member) =>
+        botMemberSource(member) !== 'discord' ||
+        member.workspaceId === undefined ||
+        guilds.has(member.workspaceId)
+    )
+  }
+  if (rest.telegramBots) {
+    // Drop Telegram access entries for bots removed from this record.
+    const telegramBotIds = new Set(rest.telegramBots.map((entry) => entry.telegramBotId))
+    next.members = next.members.filter(
+      (member) =>
+        botMemberSource(member) !== 'telegram' ||
+        member.workspaceId === undefined ||
+        telegramBotIds.has(member.workspaceId)
+    )
   }
   if (permissionMode === null) {
     delete next.permissionMode

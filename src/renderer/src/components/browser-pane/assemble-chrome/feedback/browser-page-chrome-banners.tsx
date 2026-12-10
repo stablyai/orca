@@ -4,7 +4,9 @@ import { uiNumberFormat } from '@/i18n/ui-intl-formatters'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { BrowserGuestGrabBanner } from '../../annotate/browser-guest-grab-banner'
 import type { useBrowserGuestAnnotateTools } from '../../annotate/use-browser-guest-annotate-tools'
+import { formatPermissionNotice, formatPopupNotice } from '../../navigate/browser-notices'
 import type { BrowserResourceNotice } from '../../navigate/use-browser-page-resource-notices'
+import { BrowserPagePasskeyBanner } from './BrowserPasskeyRequestBanner'
 
 const COUNT_FORMAT: Intl.NumberFormatOptions = {}
 
@@ -60,6 +62,9 @@ export function CookiesImportedBanner({
 }
 
 export function BrowserPageChromeBanners({
+  browserPageId,
+  pageUrl,
+  resolveOpenExternal,
   resourceNotice,
   setResourceNotice,
   onReloadPage,
@@ -67,6 +72,9 @@ export function BrowserPageChromeBanners({
   worktreeId,
   showGrabBanner = true
 }: {
+  browserPageId: string
+  pageUrl: string
+  resolveOpenExternal: (url: string) => (() => void) | null
   resourceNotice: BrowserResourceNotice | null
   setResourceNotice: (notice: string | null) => void
   onReloadPage: () => void
@@ -78,17 +86,30 @@ export function BrowserPageChromeBanners({
   showGrabBanner?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const noticeText =
+    resourceNotice === null || resourceNotice.kind === 'cookies-imported'
+      ? null
+      : resourceNotice.kind === 'permission-denied'
+        ? formatPermissionNotice(resourceNotice.event, t)
+        : resourceNotice.kind === 'popup'
+          ? formatPopupNotice(resourceNotice.event, t)
+          : resourceNotice.text
   return (
     <>
+      <BrowserPagePasskeyBanner
+        browserPageId={browserPageId}
+        pageUrl={pageUrl}
+        resolveOpenExternal={resolveOpenExternal}
+      />
       {resourceNotice?.kind === 'cookies-imported' ? (
         <CookiesImportedBanner
           count={resourceNotice.count}
           onReloadPage={onReloadPage}
           onDismiss={() => setResourceNotice(null)}
         />
-      ) : resourceNotice ? (
+      ) : noticeText !== null ? (
         <div className="flex items-center justify-between gap-2 border-b border-border/60 bg-background px-3 py-1.5 text-xs text-muted-foreground">
-          <span>{resourceNotice.text}</span>
+          <span>{noticeText}</span>
           <button
             type="button"
             onClick={() => setResourceNotice(null)}

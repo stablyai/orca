@@ -57,7 +57,7 @@ export async function waitForReplacementRuntime<Status extends RemoteServerRunti
       // Status spent part of this tick’s budget; re-read remaining time before probing.
       const probeTimeoutMs = Math.min(RESTART_WAIT_RPC_TIMEOUT_MS, deadline - now())
       installFailure =
-        probed && probeTimeoutMs > 0
+        (probed || status.runtimeId !== install.runtimeId) && probeTimeoutMs > 0
           ? await readRemoteServerInstallFailure(
               environmentId,
               transport,

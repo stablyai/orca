@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, beforeAll, expect, it } from 'vitest'
 import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
@@ -17,6 +17,11 @@ import {
 import WorktreeCard from './WorktreeCard'
 
 const declineConfirmation = async (): Promise<boolean> => false
+
+// The popup loads lazily on first right-click; a cold import must not count against findByRole's 1 s wait.
+beforeAll(async () => {
+  await import('../../workspace-actions/context-menu/WorktreeContextMenuPopup')
+})
 
 afterEach(() => {
   cleanup()

@@ -1,13 +1,19 @@
 import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
+import { onceRunAllowsRetryRow } from '../../../shared/automation-once'
 import {
+  AUTOMATION_RUN_CANCELLED_ERROR,
   isFinalAutomationRunStatus,
+  runStartFailureFlags,
   type AutomationDispatchResult,
   type AutomationRun,
   type AutomationRunTrigger,
   type ReadonlyAutomationRun
 } from '../../../shared/automations/history/automation-run'
+import { markAutomationRunResultIgnored } from './automation-run-ignored-results'
+import { guardAutomationRunUpdate, resultErrorCodeFields } from './automation-run-update-guard'
 import { normalizeSetupSkippedContent } from './automation-setup-skipped-content'
-import { invalidateLocalWorktreeMetadataPruneInputs } from '../../workspaces/catalog/local-worktree-metadata-prune-gate'
+import { invalidateLocalWorktreeMetadataPruneInputsForOwners } from '../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import { runHasEvent, type AutomationRunEvent } from '../../../shared/automation-event-triggers'
@@ -39,7 +45,7 @@ import {
 
 export type AutomationRunOperations = {
   state: PersistedState
-  flush: () => void
+  flush: (options?: { touchedAutomations?: boolean }) => void
   recordAutomationRunsDelta?: (
     delta: AutomationRunsDelta | null,
     prev: readonly AutomationRun[] | undefined,
@@ -99,10 +105,10 @@ export function createAutomationRun(
   // Chosen ahead when something must name the run before it exists.
   id: string = randomUUID()
 ): AutomationRun {
-  // An event run is keyed by its source event; others by their occurrence.
   const existing = (operations.state.automationRuns ?? []).find(
     (run) =>
       run.automationId === automation.id &&
+      !(automation.once && onceRunAllowsRetryRow(run)) &&
       (trigger === 'event'
         ? run.trigger === 'event' && event !== undefined && runHasEvent(run, event.key)
         : run.trigger !== 'event' && run.scheduledFor === scheduledFor)
@@ -164,7 +170,7 @@ export function createAutomationRun(
   if (trigger === 'manual') {
     operations.recordManualRun()
   }
-  operations.flush()
+  operations.flush({ touchedAutomations: false })
   return run
 }
 
@@ -193,37 +199,19 @@ export function recordRepeatedAutomationSkip(
   return foldOccurrence(operations, latest, scheduledFor, event)
 }
 
-/** Rewrites of the same error (e.g. usage writes) keep its code; a different error drops a stale one. */
-function resultErrorCodeFields(
-  result: AutomationDispatchResult,
-  previous: AutomationRun
-): Pick<AutomationRun, 'errorCode' | 'errorParams'> {
-  const source = result.errorCode
-    ? result
-    : result.error && result.error === previous.error
-      ? previous
-      : null
-  if (!result.error || !source?.errorCode) {
-    return {}
-  }
-  return {
-    errorCode: source.errorCode,
-    ...(source.errorParams ? { errorParams: source.errorParams } : {})
-  }
-}
-
 export function updateAutomationRun(
   operations: AutomationRunOperations,
   result: AutomationDispatchResult
 ): AutomationRun {
-  const index = (operations.state.automationRuns ?? []).findIndex(
-    (entry) => entry.id === result.runId
+  const guarded = guardAutomationRunUpdate(
+    (operations.state.automationRuns ?? []).find((entry) => entry.id === result.runId),
+    result
   )
-  if (index === -1) {
-    throw new Error('Automation run not found.')
+  if ('ignored' in guarded) {
+    return guarded.ignored
   }
+  const { previous } = guarded
   const now = Date.now()
-  const previous = operations.state.automationRuns[index]
   const { errorCode: _code, errorParams: _params, ...current } = previous
   const workspaceId = result.workspaceId ?? current.workspaceId
   const workspaceDisplayName = Object.hasOwn(result, 'workspaceDisplayName')
@@ -257,12 +245,15 @@ export function updateAutomationRun(
       ? normalizeAutomationPrecheckResult(result.precheckResult)
       : normalizeAutomationPrecheckResult(current.precheckResult),
     usage: Object.hasOwn(result, 'usage') ? (result.usage ?? null) : (current.usage ?? null),
-    error: result.error ?? null,
+    // Its other fields (terminal references, usage) still update; its outcome is the cancel.
+    error:
+      previous.error === AUTOMATION_RUN_CANCELLED_ERROR ? previous.error : (result.error ?? null),
     ...resultErrorCodeFields(result, previous),
     startedAt: current.startedAt ?? now,
     dispatchedAt:
       result.status === 'dispatched' ? (result.dispatchedAt ?? now) : current.dispatchedAt,
     ...(result.handledInTurn ? { handledInTurn: true as const } : {}),
+    ...runStartFailureFlags(result, current),
     // Launch evidence is durable: the first recorded dispatch-start time survives later rewrites.
     ...((current.launchedAt ?? result.launchedAt) !== undefined
       ? { launchedAt: current.launchedAt ?? result.launchedAt }
@@ -275,16 +266,24 @@ export function updateAutomationRun(
         }
       : {})
   }
+  // A late same-status result (e.g. dispatch_failed after cancel) that changes no effective field must
+  // not replace history, touch the automation, flush, or re-announce.
+  if (isFinalAutomationRunStatus(previous.status) && isDeepStrictEqual(previous, updated)) {
+    return markAutomationRunResultIgnored(previous)
+  }
   const prev = operations.state.automationRuns
   const { nextRuns, delta } = replaceAutomationRunById(prev, result.runId, updated)
   operations.state.automationRuns = nextRuns
   operations.recordAutomationRunsDelta?.(delta, prev, nextRuns)
   if (!isFinalAutomationRunStatus(current.status) && isFinalAutomationRunStatus(updated.status)) {
-    // Final runs stop pinning workspace metadata (#17775).
-    invalidateLocalWorktreeMetadataPruneInputs()
+    // Final runs stop pinning their own workspace's metadata (#17775).
+    invalidateLocalWorktreeMetadataPruneInputsForOwners(
+      [current.workspaceId],
+      'automation-run-finished'
+    )
   }
-  touchAutomation(operations.state, updated.automationId, now)
-  operations.flush()
+  const touchedAutomations = touchAutomation(operations.state, updated.automationId, now)
+  operations.flush({ touchedAutomations })
   return updated
 }
 
@@ -317,7 +316,7 @@ export function snapshotAutomationRunWorkspaceDisplayName(
   operations.state.automationRuns = next
   operations.recordAutomationRunsDelta?.(computeUpdatedRunsDelta(updatedRuns), prev, next)
   if (updatedRuns.length > 0) {
-    operations.flush()
+    operations.flush({ touchedAutomations: false })
   }
   return updatedRuns.length
 }

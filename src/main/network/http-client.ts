@@ -1,5 +1,6 @@
 import type { Session } from 'electron'
 import type { NetworkProxySettings } from '../../shared/network/network-proxy'
+import { fetchWithNodeEnvProxy } from './node-env-proxy-fetch'
 
 /** Desktop uses Chromium session/proxy state and user agent; headless hosts use Node/environment defaults.
  * Callers must consume or cancel response bodies: unread undici bodies can crash the process. */
@@ -12,12 +13,19 @@ export type MainHttpClient = {
     url: string,
     init?: RequestInit
   ): Promise<Response>
+  /** Desktop only: fetch using an isolated partition with Orca's proxy + proxy-login policy applied. */
+  fetchFromPartition?(
+    partition: string,
+    url: string,
+    init?: RequestInit,
+    proxy?: NetworkProxySettings
+  ): Promise<Response>
   proxySession(): Session | null
   partitionSession?(partition: string): Session
 }
 
 const nodeHttpClient: MainHttpClient = {
-  fetch: (url, init) => globalThis.fetch(url, init),
+  fetch: (url, init) => fetchWithNodeEnvProxy(url, init),
   proxySession: () => null
 }
 
