@@ -31573,9 +31573,7 @@
       "turnOnMemorySaver": "Speichersparmodus aktivieren"
     },
     "disk": {
-      "title": "Deine Festplatte ist fast voll",
-      "description": "Finde nicht mehr benötigte Arbeitsbereiche unter Einstellungen > Bereinigung von Arbeitsbereichen.",
-      "reviewOld": "Alte Arbeitsbereiche prüfen"
+      "title": "Deine Festplatte ist fast voll"
     },
     "dontShowAgain": "Nicht mehr anzeigen"
   },
