@@ -2073,15 +2073,17 @@ jobs:
           }
           node config/scripts/desktop-distribution/windows/windows-signed-pe-r2-cache.mjs restore inner-in $peCacheDir --summary-json $summaryPath
           $exitCode = $LASTEXITCODE
-          $r2Available = $false
+          $r2Complete = $false
           $summaryLine = '**Windows signed PE cache (R2):** unavailable — falling back to GitHub Actions cache.'
           if ($exitCode -eq 0 -and (Test-Path -LiteralPath $summaryPath -PathType Leaf)) {
             $summary = Get-Content -LiteralPath $summaryPath -Raw | ConvertFrom-Json
             $mib = [Math]::Round(([double]$summary.bytes) / 1MB, 2)
             $degraded = [bool]$summary.skipped -or (-not [string]::IsNullOrWhiteSpace($summary.fatalMessage)) -or ([int]$summary.errors -gt 0)
             if (-not $degraded) {
-              $r2Available = $true
-              $summaryLine = "**Windows signed PE cache (R2):** $($summary.hits)/$($summary.requested) hit(s) ($mib MiB), $($summary.misses) miss(es), 0 errors."
+              # Misses may be PEs a failed R2 upload left only in the GitHub Actions cache.
+              $r2Complete = [int]$summary.misses -eq 0
+              $fallbackNote = if ($r2Complete) { '' } else { '; checking GitHub Actions cache for misses' }
+              $summaryLine = "**Windows signed PE cache (R2):** $($summary.hits)/$($summary.requested) hit(s) ($mib MiB), $($summary.misses) miss(es), 0 errors$fallbackNote."
             } else {
               $detail = if (-not [string]::IsNullOrWhiteSpace($summary.reason)) { $summary.reason } elseif (-not [string]::IsNullOrWhiteSpace($summary.fatalMessage)) { $summary.fatalMessage } else { "$($summary.errors) error(s)" }
               $summaryLine = "**Windows signed PE cache (R2):** degraded ($detail) — $($summary.hits)/$($summary.requested) hit(s) ($mib MiB), $($summary.misses) miss(es), $($summary.errors) error(s); falling back to GitHub Actions cache."
@@ -2091,15 +2093,15 @@ jobs:
             $summaryLine = "**Windows signed PE cache (R2):** failed (exit $exitCode) — falling back to GitHub Actions cache."
             $global:LASTEXITCODE = 0
           }
-          Add-Content -Path $env:GITHUB_OUTPUT -Value ("r2_cache_available=" + ($(if ($r2Available) { 'true' } else { 'false' })))
+          Add-Content -Path $env:GITHUB_OUTPUT -Value ("r2_cache_complete=" + ($(if ($r2Complete) { 'true' } else { 'false' })))
           if ($env:GITHUB_STEP_SUMMARY) {
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value $summaryLine
           }
 
-      # Fallback when R2 is unconfigured or unavailable so a missing bucket never costs more SignPath quota than today.
+      # Fallback when R2 is unconfigured, unavailable or missing entries so a missing bucket never costs more SignPath quota than today.
       - name: Restore SignPath-signed Windows PE cache (GitHub Actions fallback)
         id: restore-gha-pe-cache
-        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.restore-r2-pe-cache.outputs.r2_cache_available != 'true'
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.restore-r2-pe-cache.outputs.r2_cache_complete != 'true'
         continue-on-error: true
         uses: actions/cache/restore@v5
         with:
