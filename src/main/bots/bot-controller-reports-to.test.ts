@@ -132,9 +132,17 @@ it('keeps a pending open of a bot’s chat when its line moves or stays, and can
   // A line two levels deep, as an older record could hold it: Chief, Lead, Reviewer. Setting Lead
   // under Chief again files Reviewer under Chief and saves nothing for Lead, whose record is the same.
   store.saveBot({ ...reviewer, reportsTo: lead.id })
+  await store.flushPendingOrThrowAsync()
+  const savedLead = (): unknown => readPersistedState().bots?.find((bot) => bot.id === lead.id)
+  const leadBefore = savedLead()
+  // A later clock, so a second save of Lead would show in its updatedAt.
+  await new Promise((resolve) => setTimeout(resolve, 5))
   const throughReportsOnly = holdAgentSessionPublicationFence([JSON.stringify(['bot', lead.id])])
   await bots.update(lead.id, { reportsTo: chief.id })
-  expect(bots.list().find((bot) => bot.id === reviewer.id)?.reportsTo).toBe(chief.id)
+  await store.flushPendingOrThrowAsync()
+  expect(savedReportingLines()).toEqual({ Chief: null, Lead: 'Chief', Reviewer: 'Chief' })
+  expect(leadBefore).toMatchObject({ name: 'Lead', reportsTo: chief.id })
+  expect(savedLead()).toEqual(leadBefore)
   expect(() => commitAgentSessionPublicationFence(throughReportsOnly.fence)).not.toThrow()
 
   const throughRename = holdAgentSessionPublicationFence([key])
