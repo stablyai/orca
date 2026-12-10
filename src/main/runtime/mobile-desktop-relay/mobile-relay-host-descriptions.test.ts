@@ -50,10 +50,7 @@ describe('toMobileRelayHost runtimeId', () => {
   const described = (status: RuntimeEnvironmentStatus['status']) =>
     describeRelayHostListing({
       environments: [{ id: 'env-1', name: 'Build box', pairingRevision: 1, runtimeId: 'rt-store' }],
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: describing reads only these status fields.
-      statusByEnvironmentId: new Map([
-        ['env-1', { status, checkedAt: 1 } as RuntimeEnvironmentStatus]
-      ]),
+      statusByEnvironmentId: new Map([['env-1', { status, checkedAt: 1 }]]),
       sshTargetLabels: new Map(),
       sshConnectionStates: new Map()
     })[0]!
