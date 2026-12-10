@@ -5,6 +5,8 @@ import { useWorkspaceAgent } from './bot-workspace'
 import { botErrorMessage } from './bot-presentation'
 import { readAgentSessionErrorRefusal } from '../../../../shared/agent-session/failures/agent-session-write-failure'
 import { useAppStore } from '@/store'
+import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
+import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import { isBotHomeTab, isHostedBotChatTab } from '../../../../shared/bots/bot-home-tab'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -38,6 +40,9 @@ export function BotHomeChat({ workspaceId }: { workspaceId: string }): null {
   const resolved = useWorkspaceAgent(workspaceId)
   const bot = resolved?.isOwnWorkspace ? resolved.agent : null
   const botId = bot?.id ?? null
+  // Why: the Home's + menu then lists its agents on first open instead of placeholders.
+  const detectionTarget = useAgentDetectionTargetForWorktree(workspaceId)
+  useDetectedAgents(bot ? detectionTarget : undefined, 'enabled')
   const hostId = bot?.hostId ?? null
   const agent = bot?.agent ?? null
   // This computer's agent; another host's Home tab arrives from that host.

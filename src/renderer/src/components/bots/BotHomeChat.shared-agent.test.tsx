@@ -11,6 +11,7 @@ import {
 } from '@/runtime/web-session-tabs-sync/hydration/host-session-mirror-hydration'
 import { runtimeCompatibilityChecks } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { BotHomeChat } from './BotHomeChat'
+import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import type { Bot } from '../../../../shared/bot-types'
 import type { SharedBotHostView } from '../../../../shared/bots/shared-bot-hosts'
 import { STRUCTURED_AGENT_SESSION_REVEAL_RUNTIME_CAPABILITY } from '../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
@@ -25,6 +26,13 @@ import {
 import { createGlobalSettingsFixture } from '../../../../shared/settings/global-settings-test-fixture'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+
+vi.mock('@/lib/agent-session/launch/inventory/useDetectedAgents', () => ({
+  useDetectedAgents: vi.fn()
+}))
+vi.mock('@/lib/agent-session/launch/inventory/useAgentDetectionTarget', () => ({
+  useAgentDetectionTargetForWorktree: () => ({ kind: 'local', worktreeId: 'detection-target' })
+}))
 
 const FOLDER_ID = '555ad402-d19d-41c0-8bd5-f440de57d16b'
 const WORKSPACE = folderWorkspaceKey(FOLDER_ID)
@@ -318,4 +326,17 @@ describe("opening a shared agent's page", () => {
     expect(hostMethods(PAIRED_ENV)).not.toContain('session.tabs.activate')
     expect(selection()).toEqual({ group: TERMINAL_TAB, type: 'terminal' })
   })
+})
+
+it("starts detecting this computer's agents for the agent's workspace when its Home mounts", async () => {
+  installHosts([])
+  uninstall = installSharedBotHostCatalog()
+  seedSelectedTerminal(PAIRED_ENV, true)
+  publishBots([hostAgent()])
+  unmount = render(<BotHomeChat workspaceId={WORKSPACE} />).unmount
+
+  expect(useDetectedAgents).toHaveBeenCalledWith(
+    { kind: 'local', worktreeId: 'detection-target' },
+    'enabled'
+  )
 })
