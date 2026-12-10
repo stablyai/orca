@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
-import { Keyboard, Pressable, ScrollView, Text, View } from 'react-native'
-import { Check, MessageCircleQuestion } from 'lucide-react-native'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Keyboard, ScrollView, Text, View } from 'react-native'
+import { MessageCircleQuestion } from 'lucide-react-native'
 import type {
   NativeChatAnswerSendHooks,
   NativeChatAnswerSource,
@@ -16,7 +16,6 @@ import {
   askUnansweredRequired,
   toggleAskOption
 } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-card-rules'
-import { pressedStyle } from '../../../../theme/mobile-theme'
 import { triggerSelection } from '../../../../platform/haptics/haptics'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -33,6 +32,8 @@ import {
   type MobileNativeChatAskDrafts
 } from './use-mobile-native-chat-ask-answers'
 import { MobileNativeChatAskOptionRow } from './MobileNativeChatAskOptionRow'
+import { MobileNativeChatAskCompact } from './MobileNativeChatAskCompact'
+import { MobileNativeChatAskTabs } from './MobileNativeChatAskTabs'
 import { MobileNativeChatOptionPreviewSheet } from '../session-options/MobileNativeChatOptionPreviewSheet'
 import {
   mobileNativeChatAskStylesSheet as stylesSheet,
@@ -46,8 +47,16 @@ import type { MobileNativeChatAskFiles } from './use-mobile-native-chat-ask-atta
 import { useMobileNativeChatHiddenCharacters } from '../../composer/hidden-characters/use-mobile-native-chat-hidden-characters'
 import { hiddenCharacterRemovalNotice } from '../../../../../../src/shared/text/prompt-hidden-characters'
 
+/** How much of the card shows: low, the question's first line and its options' names; mid, the card;
+ *  high, the card under its context, every option's hint whole. */
+export type MobileNativeChatAskSheetHeight = 'low' | 'mid' | 'high'
+
 type Props = {
   prompt: AskPrompt
+  /** The card as a sheet with a grabber over it, which an item's page docks; chat's card has none. */
+  sheet?: { height: MobileNativeChatAskSheetHeight; handle: ReactNode; context?: ReactNode }
+  /** The reader's chat text size, as a factor on the question and the options; 1 by default. */
+  textScale?: number
   answerSendSource?: NativeChatAnswerSource
   answerPending?: boolean
   // Use option indices so Claude’s selector can navigate without pasting labels.
@@ -81,6 +90,8 @@ const OTHER = -1
 
 export function MobileNativeChatAsk({
   prompt,
+  sheet,
+  textScale = 1,
   answerPending = false,
   answerSendSource,
   onAnswer,
@@ -282,47 +293,59 @@ export function MobileNativeChatAsk({
   const confirmBlocked =
     askConfirmAction({ isLast, anyAnswered: anyAnswered(), waitsForAnswer }) === 'stay'
 
+  const send = (
+    <MobileNativeChatPromptCardSend
+      label={
+        (confirmSkips && isLast) || confirmLabel === 'submit'
+          ? t('chat.ask.send', 'Send')
+          : confirmLabel === 'next'
+            ? t('chat.ask.next', 'Next')
+            : t('chat.ask.skip', 'Skip')
+      }
+      pending={confirmBusy}
+      disabled={
+        submitting || confirmBlocked || (confirmSkips && isLast) || askFiles?.uploading === true
+      }
+      onPress={confirm}
+      skips={skips}
+      alone={!(onCancel || collapse)}
+    />
+  )
+  // Low lists the options alone; a question answered only by typing keeps the card.
+  const compact = sheet?.height === 'low' && q.options.length > 0
+  const progress = total > 1 ? `${index + 1}/${total}` : null
+
   return (
     <View style={styles.card}>
-      {total > 1 ? (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.tabs}
-          contentContainerStyle={styles.tabsContent}
-          keyboardShouldPersistTaps="always"
-        >
-          {prompt.questions.map((qq, i) => (
-            <Pressable
-              // oxlint-disable-next-line react-doctor/no-array-index-as-key -- Questions are positional: selections are index-addressed and a prompt never reorders them.
-              key={i}
-              style={({ pressed }) => [
-                styles.tab,
-                i === index && styles.tabActive,
-                pressed && pressedStyle
-              ]}
-              disabled={submitting}
-              onPress={() => {
-                showStep(() => i)
-              }}
-            >
-              <Text style={[styles.tabText, i === index && styles.tabTextActive]} numberOfLines={1}>
-                {qq.header || t('chat.ask.step', 'Step {{step}}', { step: i + 1 })}
-              </Text>
-              {isAnswered(i) ? (
-                <Check size={11} color={colors.statusGreen} strokeWidth={3} />
-              ) : null}
-            </Pressable>
-          ))}
-        </ScrollView>
+      {sheet ? <View style={total > 1 && !compact ? styles.tabsGap : styles.handleGap} /> : null}
+      {compact ? (
+        <MobileNativeChatAskCompact
+          question={q}
+          selected={selections[index] ?? []}
+          disabled={submitting}
+          onToggle={(optIndex) => toggle(index, optIndex, q.multiSelect)}
+          send={send}
+          progress={progress}
+          textScale={textScale}
+        />
+      ) : null}
+      {!compact && total > 1 ? (
+        <MobileNativeChatAskTabs
+          questions={prompt.questions}
+          index={index}
+          answered={(i) => isAnswered(i)}
+          disabled={submitting}
+          onPick={(i) => showStep(() => i)}
+        />
       ) : null}
 
       <ScrollView
         ref={scrollRef}
         onLayout={onViewportLayout}
-        style={styles.scroll}
+        style={[styles.scroll, compact && styles.hidden]}
         keyboardShouldPersistTaps="always"
       >
+        {sheet?.height === 'high' ? sheet.context : null}
         <MobileNativeChatPromptCardTitle
           icon={
             <MessageCircleQuestion
@@ -332,7 +355,7 @@ export function MobileNativeChatAsk({
             />
           }
         >
-          <MobileNativeChatQuestionText title content={q.question} />
+          <MobileNativeChatQuestionText title textScale={textScale} content={q.question} />
         </MobileNativeChatPromptCardTitle>
         {q.options.length > 0 || (otherAllowed && !typesOnly(index)) ? (
           <ListGroup style={styles.group} separatorInset={PROMPT_CARD_TEXT_INSET}>
@@ -352,6 +375,8 @@ export function MobileNativeChatAsk({
                 multi={q.multiSelect}
                 disabled={submitting}
                 onPress={() => toggle(index, optIndex, q.multiSelect)}
+                textScale={textScale}
+                fullDescription={sheet?.height === 'high'}
               />
             ))}
             {otherAllowed && !typesOnly(index) ? (
@@ -362,6 +387,7 @@ export function MobileNativeChatAsk({
                 multi={q.multiSelect}
                 disabled={submitting}
                 onPress={() => toggle(index, OTHER, q.multiSelect)}
+                textScale={textScale}
               />
             ) : null}
           </ListGroup>
@@ -387,7 +413,7 @@ export function MobileNativeChatAsk({
         {askFiles?.strip(submitting)}
       </ScrollView>
 
-      <View style={styles.footer}>
+      <View style={[styles.footer, compact && styles.hidden]}>
         <MobileNativeChatPromptCardNotNow
           // Folding writes nothing; a card that can't fold declines instead.
           onFold={collapse}
@@ -401,28 +427,12 @@ export function MobileNativeChatAsk({
           <Text style={styles.notice} accessibilityRole="alert">
             {notice ?? askFiles?.notice ?? hiddenCharacterRemovalNotice(hidden.removal!, t)}
           </Text>
-        ) : total > 1 ? (
-          <Text style={styles.progress}>
-            {index + 1}/{total}
-          </Text>
+        ) : progress ? (
+          <Text style={styles.progress}>{progress}</Text>
         ) : null}
-        <MobileNativeChatPromptCardSend
-          label={
-            (confirmSkips && isLast) || confirmLabel === 'submit'
-              ? t('chat.ask.send', 'Send')
-              : confirmLabel === 'next'
-                ? t('chat.ask.next', 'Next')
-                : t('chat.ask.skip', 'Skip')
-          }
-          pending={confirmBusy}
-          disabled={
-            submitting || confirmBlocked || (confirmSkips && isLast) || askFiles?.uploading === true
-          }
-          onPress={confirm}
-          skips={skips}
-          alone={!(onCancel || collapse)}
-        />
+        {compact ? null : send}
       </View>
+      {sheet?.handle}
       <MobileNativeChatOptionPreviewSheet
         options={q.options}
         viewedIndex={viewedOption}

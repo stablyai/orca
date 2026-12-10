@@ -6845,7 +6845,11 @@
         "skipped": "Übersprungen",
         "heldImagesLimit": "Deine Antworten gehen als ein Kommentar, der höchstens {{max}} Fotos aufnimmt. Entferne einige und versuche es erneut.",
         "heldSkillsLimit": "Deine Antworten gehen als ein Kommentar, der höchstens {{max}} Skills aufnimmt. Entferne einige und versuche es erneut.",
-        "heldTextLimit": "Deine Antworten gehen als ein Kommentar, der höchstens {{max}} Zeichen aufnimmt. Kürze eine Antwort und versuche es erneut."
+        "heldTextLimit": "Deine Antworten gehen als ein Kommentar, der höchstens {{max}} Zeichen aufnimmt. Kürze eine Antwort und versuche es erneut.",
+        "sheetHandle": "Größe der Antwortkarte",
+        "sheetLow": "Nur Optionen",
+        "sheetMid": "Standard",
+        "sheetHigh": "Mit Kontext"
       },
       "wait": {
         "offlineSave": "{{host}} ist offline. Dein Text bleibt erhalten; Sichern geht wieder, sobald er zurück ist.",

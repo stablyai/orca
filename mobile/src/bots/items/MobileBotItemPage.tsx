@@ -43,6 +43,8 @@ import {
   useMobileBotItemAskSlot
 } from './MobileBotItemAskCard'
 import { botItemAskCardKey } from './bot-item-ask-card-drafts'
+import { mobileBotItemAskContext } from './MobileBotItemAskContext'
+import { useBotItemAskComment, useBotItemAskContextAlign } from './use-bot-item-ask-comment'
 import { MobileNativeChatOpenFileContext } from '../../session/native-chat/links/mobile-native-chat-open-file-context'
 import { useMobileBotItemLinks } from './MobileBotItemLinks'
 import { botItemChatName, type BotItemSheet } from './MobileBotItemSheets'
@@ -150,18 +152,20 @@ export function MobileBotItemPage({
   const openAsk = view.item ? botItemOpenAsk(view.item, view.events) : null
   // A reply already on its way answers its question, before the host's read says so.
   const replying = pending.shown.some((entry) => isBotItemReplyingTo(entry, openAsk?.askId ?? null))
-  const { askOpen, askShown, ...ask } = useMobileBotItemAskSlot({
+  const askComment = useBotItemAskComment(jump)
+  const { askOpen, askShown, sheetHeight, contextShown, ...ask } = useMobileBotItemAskSlot({
     itemKey,
     ask: openAsk,
     online: online && !view.failed,
     replying,
-    loaded: view.item !== null,
     host: view.item ? { item: view.item, events: view.events } : null,
-    onOpenWithCard: jump.top,
     send: quick,
     commentScope: `bot-item-comment:${uid}`,
-    hasDraft: !boxEmpty
+    hasDraft: !boxEmpty,
+    context: mobileBotItemAskContext(openAsk, view.events),
+    askCommentWhole: askComment.whole
   })
+  const askLaidOut = useBotItemAskContextAlign(contextShown, askComment, onCommentBoxHeight)
   const commentField = useRef<TextInputInstance>(null)
   const links = useMobileBotItemLinks({ bot, links: view.item?.links, onOpenWorker, onOpenFile })
   const item = view.item
@@ -321,19 +325,21 @@ export function MobileBotItemPage({
                   onReveal={jump.center}
                   sent={sent}
                   asking={askOpen}
+                  askCard={openAsk ? { id: openAsk.askId, ref: askComment.setCard } : null}
                 />
               </ItemWaitChatOpener>
             </ScrollView>
             {/* A soft edge over the comment box: activity scrolling under it reads as more below. */}
             <MobileEdgeFade edge="bottom" color={colors.sheetSurface} />
             <MobileNativeChatFloatingControls
-              showJumpToTail={jump.tail.showJumpToTail}
+              // While the card shows the asking comment's words, the Activity stops above it on purpose.
+              showJumpToTail={jump.tail.showJumpToTail && !contextShown}
               onJumpToTail={jump.jumpToTail}
             />
           </View>
           <View
-            style={askShown ? styles.askDock : undefined}
-            onLayout={(event) => onCommentBoxHeight(event.nativeEvent.layout.height)}
+            style={askShown ? styles[sheetHeight === 'high' ? 'askTall' : 'askDock'] : undefined}
+            onLayout={(event) => askLaidOut(event.nativeEvent.layout.height)}
           >
             <View style={askShown ? styles.askSlot : styles.hidden}>{ask.card}</View>
             <MobileBotItemAskStrip prompt={ask.strip} />
@@ -376,6 +382,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   hidden: { display: 'none' },
   // As chat caps its card: the activity stays in view and a tall card scrolls inside.
   askDock: { flexShrink: 1, minHeight: 0, maxHeight: '60%' },
+  // At its full height the card takes most of the page, a strip of activity still above it.
+  askTall: { flexShrink: 1, minHeight: 0, maxHeight: '88%' },
   // The card's own inset is the chat's screen edge; here the page already has one, so its edge meets the groups'.
   askSlot: { flexShrink: 1, minHeight: 0, marginHorizontal: -spacing.sm },
   scroll: { flex: 1 },

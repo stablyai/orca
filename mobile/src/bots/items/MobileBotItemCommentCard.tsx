@@ -33,6 +33,8 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 const ICON = 13
 const FACE = 24
+/** Where a comment card's words start below its top (its pad, byline and gap) and end above its bottom. */
+export const COMMENT_CARD_WORDS = { top: spacing.md + FACE + spacing.sm, bottom: spacing.md }
 // Two cards sit this far apart: half of it each side.
 const CARD_GAP = spacing.md
 

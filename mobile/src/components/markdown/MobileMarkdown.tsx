@@ -1,6 +1,6 @@
 import { INLINE_TEXT_SELECTION } from '../../platform/text-selection/inline-text-selection'
 import { memo, useContext, useMemo, type ReactNode } from 'react'
-import { Text as NativeText, View } from 'react-native'
+import { Text as NativeText, View, type TextProps } from 'react-native'
 import {
   markdownTonesSheet,
   scaledMarkdownText,
@@ -59,6 +59,8 @@ type Props = {
   tone?: MarkdownToneName
   /** The content is a Slack message's drawn form: its mention links draw as mentions. */
   slackMentions?: boolean
+  /** How iOS breaks the text's lines; 'hangul-word' keeps Korean words whole. */
+  lineBreakStrategyIOS?: TextProps['lineBreakStrategyIOS']
 }
 
 /** Opt-in auto-loading for GitHub PR/issue text surfaces. */
@@ -187,16 +189,17 @@ function MobileMarkdownContent({
 }
 
 function MobileMarkdownInner(props: Props): React.JSX.Element | null {
-  const { rangeSelectable = false, onLongPress } = props
+  const { rangeSelectable = false, onLongPress, lineBreakStrategyIOS } = props
   // Other Markdown surfaces retain their existing selection behavior.
   const androidTranscript = rangeSelectable && !INLINE_TEXT_SELECTION
   const setup = useMemo<MarkdownTextSetup>(
     () => ({
       TextComponent: NativeText,
       androidTranscript,
-      ...(onLongPress ? { onLongPress } : {})
+      ...(onLongPress ? { onLongPress } : {}),
+      ...(lineBreakStrategyIOS ? { lineBreakStrategyIOS } : {})
     }),
-    [androidTranscript, onLongPress]
+    [androidTranscript, onLongPress, lineBreakStrategyIOS]
   )
   return (
     <MarkdownTextContext.Provider value={setup}>

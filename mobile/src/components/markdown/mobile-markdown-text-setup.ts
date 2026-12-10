@@ -6,6 +6,8 @@ export type MarkdownTextSetup = {
   /** Disable native selection only within the Android transcript. */
   androidTranscript: boolean
   onLongPress?: () => void
+  /** How iOS breaks lines; 'hangul-word' keeps Korean words whole. */
+  lineBreakStrategyIOS?: TextProps['lineBreakStrategyIOS']
 }
 
 export const MarkdownTextContext = createContext<MarkdownTextSetup>({

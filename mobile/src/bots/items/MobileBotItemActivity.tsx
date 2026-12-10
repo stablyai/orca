@@ -243,7 +243,8 @@ export function MobileBotItemActivity({
   pending,
   onReveal,
   sent,
-  asking
+  asking,
+  askCard = null
 }: {
   /** The bot as this phone has it: a teammate's copy names who is looking. */
   viewer: Pick<Bot, 'shareViewer'>
@@ -261,6 +262,8 @@ export function MobileBotItemActivity({
   sent: BotItemSentAnswers | null
   /** The docked answer card asks the waiting question now, so its comment doesn't repeat it. */
   asking: boolean
+  /** The asking comment's card, which the answer card measures; null while nothing waits. */
+  askCard?: { id: string; ref: (node: HostInstance | null) => void } | null
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -311,6 +314,9 @@ export function MobileBotItemActivity({
                 cards.current.set(entry.key, node)
               } else {
                 cards.current.delete(entry.key)
+              }
+              if (askCard?.id === entry.key) {
+                askCard.ref(node)
               }
             }}
             onShowQuestion={showQuestion(entry.replyTo?.eventId)}

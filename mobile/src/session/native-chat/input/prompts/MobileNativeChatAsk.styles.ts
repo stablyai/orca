@@ -11,6 +11,8 @@ export const TITLE_GLYPH_SIZE = 18
 /** Where a row's text starts inside the group, and its hairline with it. */
 export const PROMPT_CARD_TEXT_INSET = LIST_ROW_PADDING + PROMPT_CARD_MARK_SLOT + spacing.md
 const FOOTER_HEIGHT = 36
+/** An option row's least height, with a hint under its title and without. */
+export const ASK_ROW_HEIGHT = { oneLine: 48, twoLine: 60 }
 
 // One card for every question and approval: a title row, one inset group of rows, Not now (+ Send).
 export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
@@ -61,6 +63,10 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: ASK_CARD_PADDING,
     paddingTop: ASK_CARD_PADDING
   },
+  hidden: { display: 'none' },
+  // Room under a sheet's grabber, which lies over the card's top edge; above tabs, its whole 44 pt touch.
+  handleGap: { height: spacing.md },
+  tabsGap: { height: MIN_TOUCH_TARGET - spacing.sm },
   // A glyph and the question, the glyph over the rows' radios and the text on their text edge.
   titleRow: {
     flexDirection: 'row',
@@ -99,11 +105,11 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    minHeight: 48,
+    minHeight: ASK_ROW_HEIGHT.oneLine,
     paddingHorizontal: LIST_ROW_PADDING,
     paddingVertical: spacing.sm
   },
-  rowTwoLine: { minHeight: 60 },
+  rowTwoLine: { minHeight: ASK_ROW_HEIGHT.twoLine },
   rowBody: { flex: 1, minWidth: 0, gap: spacing.xxs },
   rowTitle: {
     ...type.rowTitle,
@@ -136,9 +142,10 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     paddingBottom: ASK_CARD_PADDING,
     gap: spacing.sm
   },
-  // 44 tall to the touch, centred in the 36 pt bar.
+  // 44 to the touch both ways, centred in the 36 pt bar; a short label ("나중에") keeps its start.
   notNow: {
     minHeight: MIN_TOUCH_TARGET,
+    minWidth: MIN_TOUCH_TARGET,
     marginVertical: (FOOTER_HEIGHT - MIN_TOUCH_TARGET) / 2,
     justifyContent: 'center'
   },

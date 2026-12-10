@@ -1,5 +1,5 @@
 import { useCallback, useRef } from 'react'
-import { Platform } from 'react-native'
+import { Platform, type HostInstance } from 'react-native'
 import {
   useMobileNativeChatTailFollow,
   type MobileScrollTailMetrics
@@ -10,6 +10,8 @@ export type BotItemActivityScrollView = {
   scrollTo: (options: { y: number; animated: boolean }) => void
   scrollToEnd: (options: { animated: boolean }) => void
   measureInWindow: (callback: (x: number, y: number, width: number, height: number) => void) => void
+  /** The content's own view, which a row measures its place in. */
+  getInnerViewRef?: () => HostInstance | null
 }
 
 /** A centring scroll on its way: the item it belongs to, where it is headed, and the last place it reached. */
@@ -137,16 +139,59 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
     },
     [release, scopeKey]
   )
-  /** Back to the page's top, no longer following the end. */
-  const top = useCallback(() => {
-    centring.current = null
-    release()
-    scroll.current?.scrollTo({ y: 0, animated: false })
-  }, [release])
+  /** Scrolls so the view ends just above a row: measured in the content, not the window, so asking again
+   *  while a jump is on its way lands at the same place. `wanted` is asked again when the measure
+   *  returns, so a request the page has since dropped moves nothing. */
+  const endAbove = useCallback(
+    (row: HostInstance, wanted: () => boolean) => {
+      const list = scroll.current
+      const content = list?.getInnerViewRef?.()
+      if (!list || !content) {
+        return
+      }
+      release()
+      list.measureInWindow((_x, _top, _width, view) =>
+        row.measureLayout(content, (_left, y) => {
+          if (!wanted()) {
+            return
+          }
+          const at = Math.max(0, y - view)
+          centring.current =
+            Math.abs(at - offset.current) > 1
+              ? { scope: scopeKey, target: at, at: offset.current }
+              : null
+          list.scrollTo({ y: at, animated: false })
+        })
+      )
+    },
+    [release, scopeKey]
+  )
+  /** The view's span in the window. */
+  const measureView = useCallback(
+    (done: (span: { top: number; height: number } | null) => void) => {
+      const view = scroll.current
+      if (!view) {
+        done(null)
+        return
+      }
+      view.measureInWindow((_x, top, _width, height) => done({ top, height }))
+    },
+    []
+  )
   const followTail = tail.jumpToTail
   const jumpToTail = useCallback(() => {
     centring.current = null
     followTail()
   }, [followTail])
-  return { tail, ref, onScroll, onContentSizeChange, onLayout, center, top, jumpToTail }
+  return {
+    tail,
+    ref,
+    onScroll,
+    onContentSizeChange,
+    onLayout,
+    center,
+    endAbove,
+    measureView,
+    jumpToTail
+  }
 }
