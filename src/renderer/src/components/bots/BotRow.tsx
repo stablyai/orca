@@ -1,5 +1,5 @@
-import React, { useEffect, useId } from 'react'
-import { ChevronDown, Plus, Server } from 'lucide-react'
+import React, { useEffect, useId, useState } from 'react'
+import { ChevronDown, Loader2, Plus, Server } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
@@ -88,6 +88,8 @@ export function BotRow({
   const opening = pendingOpen?.hostId === bot.hostId && pendingOpen.botId === bot.id
   // A teammate's agent: its owner's computer runs it, named by the share mark, and only the owner manages it.
   const shared = useSharedBotHostOf(bot.hostId) !== null
+  const [startingChat, setStartingChat] = useState(false)
+  const [showStartingChat, setShowStartingChat] = useState(false)
   const hostPill = hostLabel && !shared ? <BotRowHostIcon label={hostLabel} /> : null
   // The Bots search matches purposes from what each listed row shows; it never reads SOUL.md.
   const purposeKey = botSidebarEntryKey(bot)
@@ -142,17 +144,27 @@ export function BotRow({
                     'components.native-chat.slashCommandDescriptions.newChat',
                     'Start a new chat'
                   )}
+                  disabled={startingChat}
                   onPointerDown={(event) => event.stopPropagation()}
                   onClick={(event) => {
                     event.stopPropagation()
-                    startAndOpenBotChat(
+                    if (startingChat) {
+                      return
+                    }
+                    setStartingChat(true)
+                    const timer = window.setTimeout(() => setShowStartingChat(true), 200)
+                    void startAndOpenBotChat(
                       bot,
                       () => startBotSession(bot, { agent: bot.agent }),
                       (error) => toast.error(botErrorMessage(error))
-                    )
+                    ).finally(() => {
+                      window.clearTimeout(timer)
+                      setStartingChat(false)
+                      setShowStartingChat(false)
+                    })
                   }}
                 >
-                  <Plus />
+                  {showStartingChat ? <Loader2 className="animate-spin" /> : <Plus />}
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="top" sideOffset={4}>
