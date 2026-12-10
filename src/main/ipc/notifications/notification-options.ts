@@ -180,7 +180,7 @@ function buildAgentTaskCompleteRichBody(
   }
   const rawReply = args.agentLastAssistantMessage?.trim()
   if (rawReply) {
-    const reply = quietBotResultText(rawReply).trim()
+    const reply = args.agentBotSession ? quietBotResultText(rawReply).trim() : rawReply
     if (!reply) {
       return null
     }

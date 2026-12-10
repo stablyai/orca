@@ -293,4 +293,53 @@ it('suppresses bot Home completion notifications when the final assistant messag
     { kind: 'local' }
   )
   expect(delivered).toEqual([])
+
+  // Ordinary non-bot chats keep NO_REPLY text and still deliver notifications.
+  const regularWorkspaceId = folderWorkspaceKey('regular-folder')
+  const regularTab: StructuredTab = {
+    ...makeStructuredChatTab({
+      id: 'tab-regular',
+      worktreeId: regularWorkspaceId,
+      entityId: 'regular-chat'
+    }),
+    contentType: 'agent-session'
+  }
+  useAppStore.setState({
+    folderWorkspaces: [
+      ...useAppStore.getState().folderWorkspaces,
+      makeFolderWorkspace({ id: 'regular-folder' })
+    ],
+    unifiedTabsByWorktree: {
+      ...useAppStore.getState().unifiedTabsByWorktree,
+      [regularWorkspaceId]: [regularTab]
+    },
+    agentStatusByPaneKey: acceptedAgentStatuses([
+      [
+        chatPaneKey('regular-chat'),
+        {
+          state: 'done',
+          prompt: 'Report status',
+          updatedAt: 101,
+          stateStartedAt: 101,
+          agentType: 'claude',
+          paneKey: chatPaneKey('regular-chat'),
+          terminalTitle: 'claude',
+          stateHistory: [],
+          lastAssistantMessage: 'NO_REPLY'
+        }
+      ]
+    ])
+  })
+  dispatchStructuredTurnCompletionAttention(
+    regularTab,
+    {
+      scope: { ...scope, workspaceId: regularWorkspaceId },
+      sessionId: 'regular-chat',
+      turnId: 'regular-turn-1',
+      outcome: 'success',
+      completedAt: 101
+    },
+    { kind: 'local' }
+  )
+  expect(delivered).toEqual([regularWorkspaceId])
 })

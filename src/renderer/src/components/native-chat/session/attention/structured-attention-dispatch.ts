@@ -116,9 +116,10 @@ function dispatchStructuredAttention(
   const state = useAppStore.getState()
   const paneKey = chatPaneKey(tab.entityId)
   const row = state.agentStatusByPaneKey.get(paneKey)
-  const workspaceBot = findBotByWorkspace(bots, tab.worktreeId, tab.executionHostId)
+  const isBotSession =
+    botHome !== null || findBotByWorkspace(bots, tab.worktreeId, tab.executionHostId) !== null
   if (
-    (botHome !== null || workspaceBot !== undefined) &&
+    isBotSession &&
     edge.type === 'completion' &&
     news.agentState === 'done' &&
     news.outcome === 'success' &&
@@ -229,9 +230,15 @@ function dispatchStructuredAttention(
                 getStructuredAgentSessionStatusFeed(subscriptionTarget).getSnapshot().get(sessionId)
               )
             : {}),
-          ...(row?.lastAssistantMessage && quietBotResultText(row.lastAssistantMessage).trim()
-            ? { agentLastAssistantMessage: quietBotResultText(row.lastAssistantMessage).trim() }
+          ...(row?.lastAssistantMessage
+            ? (() => {
+                const text = isBotSession
+                  ? quietBotResultText(row.lastAssistantMessage).trim()
+                  : row.lastAssistantMessage
+                return text ? { agentLastAssistantMessage: text } : {}
+              })()
             : {}),
+          ...(isBotSession ? { agentBotSession: true as const } : {}),
           ...(isSlackThreadSession(state, tab.worktreeId, sessionId)
             ? { agentRepliesInSlack: true as const }
             : {})
