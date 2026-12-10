@@ -17,6 +17,7 @@ export function locatedPickerSkill(
     id: `skill:${path}`,
     name: skill.name,
     token: `${skillSigil}${skill.name}`,
+    ...displayNameCopy(skill.displayName, skill.name),
     description: description
       ? sliceAtCodeUnitLimit(stripUnsafeDisplayCharacters(description), 240)
       : null,
@@ -31,8 +32,16 @@ export function locatedPickerSkill(
 
 type ReportedSkillCopy = Pick<
   NativeChatSessionSkill,
-  'description' | 'argumentHint' | 'unavailableReason'
+  'description' | 'displayName' | 'argumentHint' | 'unavailableReason'
 >
+
+/** A provider display name, bounded for the row; the token keeps inserting the technical name. */
+function displayNameCopy(displayName: string | undefined, name: string): { displayName?: string } {
+  const display = displayName
+    ? sliceAtCodeUnitLimit(stripUnsafeDisplayCharacters(displayName), 120)
+    : ''
+  return display && display !== name ? { displayName: display } : {}
+}
 
 function argumentHintCopy(reported: ReportedSkillCopy | undefined): { argumentHint?: string } {
   const hint = reported?.argumentHint
@@ -55,6 +64,7 @@ export function withReportedSkillCopy(
     : ''
   return {
     ...skill,
+    ...(skill.displayName ? {} : displayNameCopy(reported?.displayName, skill.name)),
     ...(unavailableReason
       ? { description: unavailableReason, unavailableReason }
       : { description }),
