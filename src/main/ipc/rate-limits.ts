@@ -23,11 +23,15 @@ export function registerRateLimitHandlers(
     rateLimits.getUsageReadings(typeof hostId === 'string' ? hostId : undefined)
   )
   ipc.handle('rateLimits:refresh', (_event, displayedAccounts?: RuntimeTargetUsageProvider[]) =>
-    rateLimits.refresh(Array.isArray(displayedAccounts) ? displayedAccounts : [])
+    rateLimits.refresh(Array.isArray(displayedAccounts) ? displayedAccounts : [], {
+      explicit: true
+    })
   )
   ipc.handle('rateLimits:refreshOnOwnerReturn', () => rateLimits.refreshOnOwnerReturn())
-  ipc.handle('rateLimits:refreshCodexForTarget', (_event, target: RateLimitRuntimeTarget) =>
-    rateLimits.refreshCodexForTarget(target, true)
+  ipc.handle(
+    'rateLimits:refreshCodexForTarget',
+    (_event, target: RateLimitRuntimeTarget, explicit?: boolean) =>
+      rateLimits.refreshCodexForTarget(target, explicit === true)
   )
   // Why: managed desktop resets must share the mobile mutation queue and durable ledger.
   ipc.handle('rateLimits:consumeCodexResetCredit', () =>
@@ -36,8 +40,10 @@ export function registerRateLimitHandlers(
   ipc.handle('rateLimits:useClaudeResetGrant', (_event, rawRequest: UseClaudeResetGrantRequest) =>
     rateLimits.useClaudeResetGrant(UseClaudeResetGrantParams.parse(rawRequest))
   )
-  ipc.handle('rateLimits:refreshClaudeForTarget', (_event, target: RateLimitRuntimeTarget) =>
-    rateLimits.refreshClaudeForTarget(target, true)
+  ipc.handle(
+    'rateLimits:refreshClaudeForTarget',
+    (_event, target: RateLimitRuntimeTarget, explicit?: boolean) =>
+      rateLimits.refreshClaudeForTarget(target, explicit === true)
   )
   ipc.handle(
     'rateLimits:fetchInactiveClaudeAccounts',

@@ -1,3 +1,4 @@
+import { allowAutomaticTrackerReadsForHost } from '../../../../../../shared/source-control/hosted-review/review-refresh-policy'
 import { useEffect } from 'react'
 import { onRuntimeEnvironmentRevisionsChanged } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { useAppStore } from '@/store/index'
@@ -33,7 +34,12 @@ export function useVisibleHostedReviewRefresh({ enabled }: { enabled: boolean })
         // Keep the cached targets at the host's current cadence without rebuilding their inputs.
         referenceTargets = targets.slice(hostedTargets.length)
         hostedTargets = targets.slice(0, hostedTargets.length)
-        bridgePause.update(targets)
+        const { settings } = useAppStore.getState()
+        bridgePause.update(
+          targets.filter((target) =>
+            allowAutomaticTrackerReadsForHost(settings, target.cadenceHost)
+          )
+        )
       }
     )
     const update = (reviewInputsChanged: boolean): void => {
@@ -60,7 +66,10 @@ export function useVisibleHostedReviewRefresh({ enabled }: { enabled: boolean })
       scheduler.setVisible(isWindowVisible())
     }
     const unsubscribe = useAppStore.subscribe((state, previous) => {
-      update(visibleHostedReviewRefreshInputsChanged(state, previous))
+      update(
+        state.settings?.privacyModeEnabled !== previous.settings?.privacyModeEnabled ||
+          visibleHostedReviewRefreshInputsChanged(state, previous)
+      )
     })
     const stopRevisionChanges = onRuntimeEnvironmentRevisionsChanged(() => update(true))
     const stopTrackingFocus = trackWindowActive(bridgePause.setFocused)

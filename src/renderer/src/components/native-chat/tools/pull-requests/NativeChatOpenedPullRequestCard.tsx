@@ -7,6 +7,8 @@ import {
   useRef,
   useState
 } from 'react'
+import { useAutomaticTrackerReads } from '@/store/github/refresh/use-automatic-tracker-reads'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { GitPullRequest } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -91,6 +93,9 @@ function usePullRequestDetails(target: ReturnType<typeof previewLink>): {
   item: GitHubWorkItem | null
   settled: boolean
 } {
+  const trackerReadsAllowed = useAutomaticTrackerReads(
+    target ? getRepoExecutionHostId(target.repo) : null
+  )
   const changeKey = useContext(NativeChatPullRequestChangeContext)
   // A chat in a hidden tab stays mounted; it rereads when shown again, not while hidden.
   const chatVisible = useContext(NativeChatMarkdownImageOwnerContext)?.isVisible ?? true
@@ -116,7 +121,7 @@ function usePullRequestDetails(target: ReturnType<typeof previewLink>): {
     )
   })
   useEffect(() => {
-    if (!chatVisible) {
+    if (!chatVisible || !trackerReadsAllowed) {
       return
     }
     let cancelled = false
@@ -137,10 +142,14 @@ function usePullRequestDetails(target: ReturnType<typeof previewLink>): {
     return () => {
       cancelled = true
     }
-  }, [key, changeKey, tick, chatVisible])
+  }, [key, changeKey, tick, chatVisible, trackerReadsAllowed])
   const settledState = current.item?.state
   const polls =
-    chatVisible && key !== null && settledState !== 'merged' && settledState !== 'closed'
+    trackerReadsAllowed &&
+    chatVisible &&
+    key !== null &&
+    settledState !== 'merged' &&
+    settledState !== 'closed'
   // A lookup that keeps failing (signed out, another host) backs off instead of asking every minute.
   const delay = Math.min(OPEN_PULL_REQUEST_REFRESH_MS * 2 ** current.failures, MAX_REFRESH_MS)
   useEffect(() => {
@@ -161,7 +170,7 @@ function usePullRequestDetails(target: ReturnType<typeof previewLink>): {
       document.removeEventListener('visibilitychange', reread)
     }
   }, [polls, delay, tick])
-  return { item: current.item, settled: current.settled }
+  return { item: current.item, settled: !trackerReadsAllowed || current.settled }
 }
 
 function OpenedPullRequestRow({

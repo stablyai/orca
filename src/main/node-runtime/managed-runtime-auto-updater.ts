@@ -11,7 +11,7 @@ import {
   type InstalledRelease,
   type InstallOutcome
 } from './managed-runtime-auto-update'
-import type { ManagedRuntime } from './managed-runtime-release'
+import { runtimeReleaseMayBePublished, type ManagedRuntime } from './managed-runtime-release'
 import { isFinalInstallFailure } from './managed-runtime-release-install'
 
 const LATEST_RETRY_MS = 60 * 60_000
@@ -56,12 +56,23 @@ export class ManagedRuntimeAutoUpdater {
 
   constructor(
     private readonly runtime: ManagedRuntime,
-    root: string,
+    private readonly root: string,
     private readonly host: AutoUpdateHost
   ) {
     this.pinned = runtime.updatesToPin
       ? new PinnedRuntimeAutoUpdate(autoUpdateRecordFile(root))
       : null
+  }
+
+  async refreshBackgroundPin(): Promise<void> {
+    if (
+      this.runtime.refreshPin &&
+      this.host.enabled() &&
+      (await runtimeReleaseMayBePublished(this.root)) &&
+      this.host.enabled()
+    ) {
+      await this.runtime.refreshPin()
+    }
   }
 
   /** Bring Orca's own copy to the latest or pinned release; never installs one nobody asked for,
@@ -94,13 +105,14 @@ export class ManagedRuntimeAutoUpdater {
       !state.available ||
       state.version === null ||
       state.installedCurrent ||
-      host.busy()
+      host.busy() ||
+      !host.enabled()
     ) {
       return false
     }
     if (pinned) {
       const pin = runtime.pin()
-      if (!pin || !(await pinned.take(pin, state)) || host.busy()) {
+      if (!pin || !(await pinned.take(pin, state)) || host.busy() || !host.enabled()) {
         return false
       }
       host.install({ automatic: true })
@@ -111,7 +123,7 @@ export class ManagedRuntimeAutoUpdater {
       return false
     }
     this.lastLatest = { version: state.version, at: Date.now() }
-    host.install()
+    host.install({ automatic: true })
     return true
   }
 

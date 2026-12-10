@@ -8,6 +8,7 @@ export const LINK_PREVIEW_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: LinkPreviewGetParams,
-    handler: async (params) => getLinkPreview({ url: params.url })
+    handler: async (params, { runtime }) =>
+      getLinkPreview({ url: params.url }, () => runtime.requireStore().getSettings())
   })
 ]

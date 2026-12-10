@@ -757,7 +757,7 @@
   "settings": {
     "privacyMode": {
       "title": "隱私模式",
-      "description": "暫停此 Orca 主機上的配額查詢、遙測和選用的背景請求。Agent 對話和 worker 仍可使用。",
+      "description": "暫停此主機上的自動請求、遙測和遠端預覽。聊天、手動重新整理和已設定的自動化仍可使用。",
       "keywords": "純淨模式 背景請求 輪詢 配額 餘額 隱私",
       "saveFailed": "無法儲存隱私模式設定。"
     },

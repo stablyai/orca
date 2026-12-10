@@ -1,3 +1,4 @@
+import { PassiveAvatar } from '@/components/ui/passive-avatar'
 import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
@@ -105,10 +106,10 @@ export function TaskPageLinearIssueAttributes({
                 return (
                   <>
                     {selectedAssignee.avatarUrl ? (
-                      <img
+                      <PassiveAvatar
                         src={selectedAssignee.avatarUrl}
                         alt={selectedAssignee.displayName}
-                        className="size-3.5 rounded-full flex-shrink-0"
+                        className="size-3.5 flex-shrink-0"
                       />
                     ) : (
                       <UserRound className="size-3.5 text-muted-foreground/70" />
@@ -157,10 +158,10 @@ export function TaskPageLinearIssueAttributes({
                 >
                   <div className="flex items-center gap-2 truncate">
                     {m.avatarUrl ? (
-                      <img
+                      <PassiveAvatar
                         src={m.avatarUrl}
                         alt={m.displayName}
-                        className="size-3.5 rounded-full flex-shrink-0"
+                        className="size-3.5 flex-shrink-0"
                       />
                     ) : (
                       <UserRound className="size-3.5 text-muted-foreground/70" />

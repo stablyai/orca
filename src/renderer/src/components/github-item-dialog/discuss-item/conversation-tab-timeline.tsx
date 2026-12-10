@@ -1,3 +1,4 @@
+import { PassiveAvatar } from '@/components/ui/passive-avatar'
 import React from 'react'
 import { CheckCircle2, CircleDot, Link2, MoveRight, UserMinus, UserPlus } from 'lucide-react'
 import { formatRelativeTime } from '@/components/github/work-item-state-presentation'
@@ -191,7 +192,12 @@ export function renderTimelineActivity(
         <Icon className="size-3.5" />
       </span>
       {activity.actorAvatarUrl ? (
-        <img src={activity.actorAvatarUrl} alt="" className="mt-1 size-5 shrink-0 rounded-full" />
+        <PassiveAvatar
+          src={activity.actorAvatarUrl}
+          name={activity.actor}
+          alt=""
+          className="mt-1 size-5 shrink-0"
+        />
       ) : null}
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">

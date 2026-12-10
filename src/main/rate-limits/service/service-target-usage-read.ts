@@ -75,7 +75,7 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
         refreshClaude: () =>
           isStopped()
             ? Promise.resolve()
-            : this.fetchClaudeOnly({ force: true, allowDisabled: true }),
+            : this.fetchClaudeOnly({ force: true, allowDisabled: true, explicit: true }),
         invalidateChargedAccountCache: () => {
           this.inactiveClaudeAccountsGeneration += 1
           const key = options.accountId ?? hostSystemDefaultUsageId('claude', { runtime: 'host' })
@@ -138,36 +138,38 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
     if (target.runtime === 'wsl' && process.platform !== 'win32') {
       throw new Error('WSL is not available on this device.')
     }
-    const providerSignal = this.providerUsageAbortSignal(provider)
+    const providerSignal = this.providerUsageAbortSignal(provider, explicit)
     const isBlocked = (): boolean =>
       providerSignal.aborted || (!explicit && !this.isProviderUsageEnabled(provider))
     if (isBlocked()) {
       return { reading: null }
     }
+    const combinedSignal = AbortSignal.any([signal, providerSignal])
     return provider === 'claude'
       ? this.readClaudeUsageForTarget(
           normalizeClaudeAccountSelectionTarget(target),
-          signal,
+          combinedSignal,
+          providerSignal,
           isBlocked
         )
       : this.readCodexUsageForTarget(
           normalizeCodexAccountSelectionTarget(target),
-          signal,
+          combinedSignal,
+          providerSignal,
           isBlocked
         )
   }
 
   private async readClaudeUsageForTarget(
     target: NormalizedClaudeAccountSelectionTarget,
-    signal: AbortSignal,
+    combinedSignal: AbortSignal,
+    providerSignal: AbortSignal,
     isBlocked: () => boolean
   ): Promise<ProviderRead> {
     // Why null: live statusline data belongs to the desktop's own fetch target, not this read's.
     if (!this.isClaudeOAuthUsageEnabled()) {
       return { reading: null }
     }
-    const providerSignal = this.providerUsageAbortSignal('claude')
-    const combinedSignal = AbortSignal.any([signal, providerSignal])
     const loaded = await Promise.all([
       raceDeadline(this.claudeAuthPreparationResolver?.(target), combinedSignal),
       import('../providers/claude/claude-active-usage-fetch')
@@ -196,11 +198,10 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
 
   private async readCodexUsageForTarget(
     target: NormalizedCodexAccountSelectionTarget,
-    signal: AbortSignal,
+    combinedSignal: AbortSignal,
+    providerSignal: AbortSignal,
     isBlocked: () => boolean
   ): Promise<ProviderRead> {
-    const providerSignal = this.providerUsageAbortSignal('codex')
-    const combinedSignal = AbortSignal.any([signal, providerSignal])
     // The deadline must cover the WSL probes, not just the fetch: raceDeadline rejects a hung one.
     let home: Awaited<ReturnType<typeof this.resolveCodexHome>> | undefined
     try {
@@ -253,11 +254,11 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
         accounts: []
       }
     }
-    const providerSignal = this.providerUsageAbortSignal('antigravity')
+    const providerSignal = this.providerUsageAbortSignal('antigravity', explicit)
     const isStoppedOrDisabled = (): boolean =>
       this.publicationStopped ||
       providerSignal.aborted ||
-      !this.isProviderUsageEnabled('antigravity')
+      !this.providerUsageGate.isEnabled('antigravity', this.usageViewers > 0, explicit)
     if (isStoppedOrDisabled()) {
       return { reading: null, accounts: [] }
     }
@@ -284,7 +285,8 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
           shouldRefreshLiveLaneNow: () =>
             !this.shouldSkipAutomatedFetch('antigravity', this.state.antigravity) &&
             this.shouldRefreshAntigravityNow(Date.now()),
-          fetchLiveLane: (force) => this.fetchAntigravityOnly({ force, allowDisabled: false }),
+          fetchLiveLane: (force) =>
+            this.fetchAntigravityOnly({ force, allowDisabled: false, explicit }),
           readLiveLaneSnapshot: () => ({
             reading: this.state.antigravity,
             accounts: this.antigravityAccounts

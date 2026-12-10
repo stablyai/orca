@@ -1,3 +1,4 @@
+import { allowAutomaticTrackerReads } from '../../../shared/privacy/privacy-policy'
 import {
   getRepoExecutionHostId,
   getRepoSshConnectionId
@@ -205,7 +206,7 @@ export class RuntimeRepositoryForkBackfill {
   private async probe(job: MetadataJob): Promise<boolean> {
     const { store, repo } = job
     let current = this.current(store, repo)
-    if (!current) {
+    if (!current || (!job.required && !allowAutomaticTrackerReads(store.getSettings()))) {
       return false
     }
     if (wslDistroForPath(repo.path) && (await blockedWslDistroForPath(repo.path))) {
@@ -213,6 +214,9 @@ export class RuntimeRepositoryForkBackfill {
     }
     current = this.current(store, repo)
     if (!current) {
+      return false
+    }
+    if (!job.required && !allowAutomaticTrackerReads(store.getSettings())) {
       return false
     }
     const result = await probeRepoUpstream(repo.path, null, {}, current.upstream === undefined)

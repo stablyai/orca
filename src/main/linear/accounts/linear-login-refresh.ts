@@ -1,6 +1,10 @@
 // Keeps Connect Linear's login usable: Linear's access tokens last 24 hours, and a PKCE login
 // refreshes with the app's client id alone. Each refresh rotates the refresh token too.
 import {
+  allowAutomaticTrackerReads,
+  type PrivacyPolicySettings
+} from '../../../shared/privacy/privacy-policy'
+import {
   createHostOAuthRefresher,
   defaultHostOAuthRefreshDeps,
   type HostOAuthRefreshDeps
@@ -50,12 +54,18 @@ export async function refreshLinearLogin(
 
 /** Every saved login that is due, e.g. at startup and when the Mac wakes. */
 export async function refreshDueLinearLogins(
-  deps: HostOAuthRefreshDeps = defaultHostOAuthRefreshDeps
+  deps: HostOAuthRefreshDeps = defaultHostOAuthRefreshDeps,
+  settings: () => PrivacyPolicySettings = () => undefined
 ): Promise<void> {
+  if (!allowAutomaticTrackerReads(settings())) {
+    return
+  }
   const workspaces = (await getWorkspaceFile()).workspaces
   const presence = await Promise.all(workspaces.map((workspace) => hasWorkspaceLogin(workspace.id)))
   const ids = workspaces.filter((_, index) => presence[index]).map((workspace) => workspace.id)
-  await Promise.all(ids.map((id) => refreshLinearLogin(id, deps)))
+  if (allowAutomaticTrackerReads(settings())) {
+    await Promise.all(ids.map((id) => refreshLinearLogin(id, deps)))
+  }
 }
 
 /** Starts a refresh in the background when the login just read is near its end. */

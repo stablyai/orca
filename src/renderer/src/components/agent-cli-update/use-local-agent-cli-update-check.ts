@@ -1,3 +1,4 @@
+import { allowBackgroundProviderProbes } from '../../../../shared/privacy/privacy-policy'
 import { useEffect } from 'react'
 import { useAppStore } from '@/store/index'
 
@@ -9,7 +10,7 @@ const STARTUP_CHECK_DELAY_MS = 15_000
 export function useLocalAgentCliUpdateCheck(): void {
   const settingsLoaded = useAppStore((s) => s.settings !== null)
   const enabled = useAppStore(
-    (s) => s.settings?.privacyModeEnabled !== true && s.settings?.checkAgentCliUpdates !== false
+    (s) => allowBackgroundProviderProbes(s.settings) && s.settings?.checkAgentCliUpdates !== false
   )
   const checkAgentCliUpdates = useAppStore((s) => s.checkAgentCliUpdates)
   const clearAgentCliUpdates = useAppStore((s) => s.clearAgentCliUpdates)

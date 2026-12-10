@@ -1,4 +1,4 @@
-import { app, clipboard, dialog, ipcMain, type BrowserWindow } from 'electron'
+import { app, net, clipboard, dialog, ipcMain, type BrowserWindow } from 'electron'
 import { isRoutedOrcaDeepLink } from './startup/open-routing/orca-deep-link-url'
 import { createMacAppActivationHandler } from './window/activation/macos-app-activation'
 import {
@@ -70,10 +70,12 @@ import {
 import { installFatalSignalListenerGuard } from './crash-reporting/fatal-signal-listener-guard'
 import { installStdioWriteErrorSink } from './startup/process-failure/main-process-error-guards'
 import { installWorkerThreadDiagnostics } from './worker-threads/worker-thread-diagnostics'
+import { installOutboundAudit } from './diagnostics/outbound-audit'
 import { installNativeSha256Digest } from './startup/native-sha256'
 
 // Before anything spawns, so no daemon, PTY or agent inherits it outside e2e.
 dropE2eSpawnLogOutsideE2e()
+installOutboundAudit(net)
 // A fatal OOM must crash with a report, never spin on its own trap.
 installFatalSignalListenerGuard()
 // A dead terminal or full log volume must not turn a console line into a modal crash dialog.

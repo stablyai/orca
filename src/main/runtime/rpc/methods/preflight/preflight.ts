@@ -1,3 +1,4 @@
+import { allowAutomaticTrackerReads } from '../../../../../shared/privacy/privacy-policy'
 import { defineMethod } from '../../core'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import {
@@ -59,7 +60,13 @@ export const PREFLIGHT_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: PreflightCheck,
-    handler: (params) => runPreflightCheck(params.force)
+    handler: (params, { runtime }) =>
+      runPreflightCheck(
+        params.force,
+        undefined,
+        params.userInitiated === true ||
+          allowAutomaticTrackerReads(runtime.getPrivacyPolicySettings())
+      )
   }),
   defineMethod({
     name: 'preflight.detectAgents',

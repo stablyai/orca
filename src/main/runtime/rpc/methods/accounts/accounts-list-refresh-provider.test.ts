@@ -154,9 +154,6 @@ it('routes accounts.list refreshProvider to single-provider explicit refreshes w
     const refreshCodexSpy = vi
       .spyOn(rateLimits, 'refreshCodexForTarget')
       .mockResolvedValue(await rateLimits.getState())
-    const fetchInactiveCodexSpy = vi
-      .spyOn(rateLimits, 'fetchInactiveCodexAccountsOnOpen')
-      .mockResolvedValue()
     const refreshAntigravitySpy = vi
       .spyOn(rateLimits, 'refreshAntigravity')
       .mockResolvedValue(await rateLimits.getState())
@@ -177,7 +174,6 @@ it('routes accounts.list refreshProvider to single-provider explicit refreshes w
     )
     expect(refreshAccountsForMobile).toHaveBeenCalledTimes(1)
     expect(refreshCodexSpy).toHaveBeenCalledTimes(1)
-    expect(fetchInactiveCodexSpy).toHaveBeenCalledWith()
     expect(refreshClaudeSpy).toHaveBeenCalledTimes(1)
     expect(refreshAntigravitySpy).not.toHaveBeenCalled()
 
@@ -194,59 +190,57 @@ it('routes accounts.list refreshProvider to single-provider explicit refreshes w
   }
 })
 
-it.each([10, 100])(
-  'keeps the 60s inactive-account debounce across consecutive remote codex refreshes (N=%i)',
-  async (size) => {
-    const rateLimits = new RateLimitService()
-    const now = FIXED_NOW_MS
-    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
-    rateLimits.setProviderUsagePolicyResolver(() => 'enabled')
-    const inactiveAccounts = Array.from({ length: size }, (_, i) => ({
-      id: `inactive-${i}`,
+it('refreshes inactive Codex usage on explicit RPC during privacy mode and preserves background gating', async () => {
+  const rateLimits = new RateLimitService()
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(FIXED_NOW_MS)
+  rateLimits.setProviderUsagePolicyResolver(() => 'enabled')
+  rateLimits.setInactiveCodexAccountsResolver(() => [
+    {
+      id: 'inactive',
       resolveHome: async () => ({
-        kind: 'ready' as const,
-        managedHomePath: `/tmp/codex-${i}`,
+        kind: 'ready',
+        managedHomePath: '/tmp/codex-inactive',
         backendUsageOnly: true
       })
-    }))
-    const roster = vi.fn(() => inactiveAccounts)
-    rateLimits.setInactiveCodexAccountsResolver(roster)
-    vi.spyOn(rateLimits, 'refreshCodexForTarget').mockResolvedValue(await rateLimits.getState())
-    vi.mocked(fetchCodexRateLimits).mockReset().mockResolvedValue(okReading('codex', 20))
-
-    const context: RpcContext = {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: accounts.list only touches getUsageRateLimits and getAccountsSnapshot on runtime.
-      runtime: {
-        getUsageRateLimits: () => rateLimits,
-        refreshAccountsForMobile: vi.fn(),
-        getAccountsSnapshot: async () => ({ rateLimits: await rateLimits.getState() })
-      } as unknown as RpcContext['runtime'],
-      caller: { kind: 'local-cli' }
     }
-    if ('stream' in listMethod) {
-      throw new Error('accounts.list streams')
-    }
-
-    try {
-      await listMethod.handler(
-        listMethod.params!.parse({ refreshUsage: true, refreshProvider: 'codex' }),
-        context
-      )
-      expect(fetchCodexRateLimits).toHaveBeenCalledTimes(size)
-      roster.mockClear()
-      vi.mocked(fetchCodexRateLimits).mockClear()
-
-      // Consecutive remote refresh within 60s admits zero inactive fetches and only O(1) getState reads (not O(N)).
-      clock.mockReturnValue(now + 10_000)
-      await listMethod.handler(
-        listMethod.params!.parse({ refreshUsage: true, refreshProvider: 'codex' }),
-        context
-      )
-      expect(roster).toHaveBeenCalledTimes(2)
-      expect(fetchCodexRateLimits).not.toHaveBeenCalled()
-    } finally {
-      rateLimits.stop()
-      clock.mockRestore()
-    }
+  ])
+  vi.mocked(fetchCodexRateLimits).mockReset().mockResolvedValue(okReading('codex', 20))
+  const context: RpcContext = {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this accounts.list request only reads the usage service and account snapshot.
+    runtime: {
+      getUsageRateLimits: () => rateLimits,
+      getAccountsSnapshot: async () => ({ rateLimits: await rateLimits.getState() })
+    } as unknown as RpcContext['runtime'],
+    caller: { kind: 'local-cli' }
   }
-)
+  if ('stream' in listMethod) {
+    throw new Error('accounts.list streams')
+  }
+  const readInactive = async () => (await rateLimits.getState()).inactiveCodexAccounts[0]
+
+  try {
+    await rateLimits.fetchInactiveCodexAccountsOnOpen()
+    expect((await readInactive())?.rateLimits?.session?.usedPercent).toBe(20)
+
+    clock.mockReturnValue(FIXED_NOW_MS + 10_000)
+    vi.mocked(fetchCodexRateLimits).mockResolvedValue(okReading('codex', 65))
+    await rateLimits.fetchInactiveCodexAccountsOnOpen()
+    expect((await readInactive())?.rateLimits?.session?.usedPercent).toBe(20)
+
+    rateLimits.setUsageNetworkPaused(true)
+    await listMethod.handler(listMethod.params!.parse({ refreshProvider: 'codex' }), context)
+    expect(await readInactive()).toMatchObject({
+      accountId: 'inactive',
+      rateLimits: { status: 'ok', session: { usedPercent: 65 } },
+      isFetching: false
+    })
+
+    clock.mockReturnValue(FIXED_NOW_MS + 80_000)
+    vi.mocked(fetchCodexRateLimits).mockResolvedValue(okReading('codex', 91))
+    await rateLimits.fetchInactiveCodexAccountsOnOpen()
+    expect((await readInactive())?.rateLimits?.session?.usedPercent).toBe(65)
+  } finally {
+    rateLimits.stop()
+    clock.mockRestore()
+  }
+})

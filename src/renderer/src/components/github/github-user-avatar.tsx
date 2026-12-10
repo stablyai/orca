@@ -1,3 +1,8 @@
+import {
+  allowPassiveRemoteMedia,
+  isRemoteMediaUrl
+} from '../../../../shared/privacy/privacy-policy'
+import { useAppStore } from '@/store/index'
 import { useState } from 'react'
 import { cn } from '@/lib/class-names'
 
@@ -55,8 +60,9 @@ export function GitHubUserAvatar({
 }): React.JSX.Element {
   // Track the failed URL so late detail enrichment can retry a GHES avatar after the public-login fallback fails.
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  const allowed = useAppStore((s) => allowPassiveRemoteMedia(s.settings))
   const src = resolveGitHubUserAvatarSrc(login, avatarUrl)
-  if (src && failedSrc !== src) {
+  if (src && failedSrc !== src && (allowed || !isRemoteMediaUrl(src))) {
     return (
       <img
         src={src}

@@ -34,6 +34,12 @@ it('blocks telemetry in privacy mode without changing consent', () => {
     reason: 'privacy_mode'
   })
   expect(resolveConsent(optedIn)).toEqual({ effective: 'enabled' })
+  const privateSettings = { ...optedIn, privacyModeEnabled: true }
+  const changed = telemetryWithOptIn(privateSettings, true, noon(19))
+  expect(changed.sharingWasOff).toBe(true)
+  expect(telemetryAtLaunch({ ...optedIn, telemetry: changed }, noon(20))?.sharingResumedDay).toBe(
+    '2026-11-20'
+  )
 })
 
 describe('sharing resumed day', () => {

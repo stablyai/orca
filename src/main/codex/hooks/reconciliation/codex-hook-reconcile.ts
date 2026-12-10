@@ -11,6 +11,7 @@ import { reconcileRealHomeCodexHookEntries } from './codex-real-home-hook-instal
 
 type ReconcileConfig = {
   isEnabled: () => boolean
+  allowBackgroundProbe?: () => boolean
   /** Next native pane's CODEX_HOME; null for ~/.codex, throws while unknown. */
   resolveLaunchHome: () => string | null
 }
@@ -58,7 +59,11 @@ export function startCodexHooks({
   ])
   startCodexHookHashLookup(pathReady, ready)
   // Warm the hash cache before the first managed launch.
-  void ready.then(() => (appConfig.isEnabled() ? resolveCodexHookAnswer() : undefined))
+  void ready.then(() =>
+    appConfig.isEnabled() && appConfig.allowBackgroundProbe?.() !== false
+      ? resolveCodexHookAnswer()
+      : undefined
+  )
   // Early launches must join this run and wait for PATH hydration.
   void reconcileAfter(ready, { convertOlderForms: true })
 }
@@ -140,13 +145,16 @@ async function runUntilSettled(): Promise<void> {
 
 async function reconcileOnce(realHomeLaunch: boolean): Promise<void> {
   const current = config
-  if (!current?.isEnabled() || !(realHomeLaunch || resolveHome(current).kind === 'real')) {
+  if (!current?.isEnabled() || (!realHomeLaunch && resolveHome(current).kind !== 'real')) {
     return
   }
   findingCodexAnswer = true
   let answer: CodexHookAnswer | null
   try {
-    answer = await findCodexAnswer(realHomeLaunch)
+    answer = await findCodexAnswer(
+      realHomeLaunch,
+      () => realHomeLaunch || current.allowBackgroundProbe?.() !== false
+    )
   } finally {
     findingCodexAnswer = false
   }
@@ -162,9 +170,15 @@ async function reconcileOnce(realHomeLaunch: boolean): Promise<void> {
   })
 }
 
-async function findCodexAnswer(realHomeLaunch: boolean): Promise<CodexHookAnswer | null> {
+async function findCodexAnswer(
+  realHomeLaunch: boolean,
+  allowProbe: () => boolean
+): Promise<CodexHookAnswer | null> {
   // Every native spawn runs this; resolve once (#35565).
   const codexPath = await resolveAppCodexPath()
+  if (!allowProbe()) {
+    return readKnownCodexHookAnswerAsync(codexPath)
+  }
   const lookup = resolveCodexHookAnswer(codexPath)
   const live = await withTimeout<CodexHookAnswer | null>(lookup, ANSWER_WAIT_MS, null)
   if (!live) {

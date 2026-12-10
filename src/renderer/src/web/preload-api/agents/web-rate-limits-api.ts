@@ -199,15 +199,16 @@ function refreshRateLimits(
 export function createRateLimitsApi(): NonNullable<Partial<PreloadApi>['rateLimits']> {
   const refresh = refreshRateLimits
   // Why: accounts.list({refreshUsage}) also refreshes inactive accounts on the server.
-  const refreshInactive = async (): Promise<void> => {
-    await refresh()
+  const refreshInactive = async (explicit: boolean): Promise<void> => {
+    await (explicit ? refresh() : readRateLimits(false))
   }
   return {
     get: () => readRateLimits(false),
     refresh,
     // The server keeps polling while this stream is subscribed.
     refreshOnOwnerReturn: async () => {},
-    refreshCodexForTarget: () => refresh(['codex']),
+    refreshCodexForTarget: (_target, explicit) =>
+      explicit ? refresh(['codex']) : readRateLimits(false),
     // Why: redemption is desktop-only; report the safe no-credit outcome with the server's usage.
     consumeCodexResetCredit: async () => ({
       outcome: 'noCredit',
@@ -217,9 +218,10 @@ export function createRateLimitsApi(): NonNullable<Partial<PreloadApi>['rateLimi
       outcome: 'ineligible',
       state: await readRateLimits(false)
     }),
-    refreshClaudeForTarget: () => refresh(['claude']),
-    fetchInactiveClaudeAccounts: refreshInactive,
-    fetchInactiveCodexAccounts: refreshInactive,
+    refreshClaudeForTarget: (_target, explicit) =>
+      explicit ? refresh(['claude']) : readRateLimits(false),
+    fetchInactiveClaudeAccounts: (_preview, force) => refreshInactive(force === true),
+    fetchInactiveCodexAccounts: (force) => refreshInactive(force === true),
     refreshGrok: () => readRateLimits(true, 'grok'),
     refreshKimi: () => readRateLimits(true, 'kimi'),
     refreshCursor: () => readRateLimits(true, 'cursor'),

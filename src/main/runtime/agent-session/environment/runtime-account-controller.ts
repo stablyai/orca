@@ -171,10 +171,10 @@ export class RuntimeAccountController {
   async refreshForMobile(displayedAccounts?: readonly RuntimeTargetUsageProvider[]): Promise<void> {
     const { rateLimits } = this.requireServices()
     await Promise.allSettled([
-      rateLimits.refresh(displayedAccounts),
+      rateLimits.refresh(displayedAccounts, { explicit: true }),
       // Keep the RPC within the mobile 30s timeout while the forced pass finishes and streams results.
       withTimeout(rateLimits.fetchInactiveClaudeAccountsOnOpen(false, true), 10_000, undefined),
-      rateLimits.fetchInactiveCodexAccountsOnOpen()
+      rateLimits.fetchInactiveCodexAccountsOnOpen(false, true)
     ])
   }
 

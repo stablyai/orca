@@ -1,3 +1,4 @@
+import { allowBackgroundProviderProbes } from '../../../shared/privacy/privacy-policy'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type {
   AgentModelCatalogService,
@@ -42,7 +43,7 @@ export async function prewarmAgentModelCatalog(
   signal: AbortSignal,
   read: AgentModelCatalogService['read']
 ): Promise<void> {
-  if (signal.aborted) {
+  if (signal.aborted || !allowBackgroundProviderProbes(deps.getPrivacySettings?.())) {
     return
   }
   const probes = deps.probes ?? {}
@@ -54,6 +55,8 @@ export async function prewarmAgentModelCatalog(
       (deps.store.hasEntryForAgent(agent) || deps.hasChatRecords?.(agent) === true)
   )
   await runBounded(used, 2, signal, async (agent) => {
-    await read({ agent, waitForListing: true })
+    if (allowBackgroundProviderProbes(deps.getPrivacySettings?.())) {
+      await read({ agent, waitForListing: true })
+    }
   })
 }

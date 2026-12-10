@@ -6,16 +6,16 @@ import { resolveMuseCycleState, startMuseUsageFetch } from './service-muse-usage
 import { resolveDeepSeekCycleState, startDeepSeekUsageFetch } from './service-deepseek-usage-fetch'
 import { startCopilotUsageFetch } from './service-copilot-usage-fetch'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { GatedUsageProvider } from './service-types'
+import type { GatedUsageProvider, UsageFetchOptions } from './service-types'
 
 export abstract class RateLimitServiceFullCycleApplication extends RateLimitServiceFullCyclePreparation {
-  protected async runFetchAllCycle(
-    signal: AbortSignal,
-    options?: { force?: boolean }
-  ): Promise<void> {
+  protected async runFetchAllCycle(signal: AbortSignal, options?: UsageFetchOptions) {
+    const explicit = options?.explicit === true
+    const isEnabled = (provider: GatedUsageProvider) =>
+      this.isProviderUsageEnabled(provider, explicit)
     const museBeforeFetch = this.state.muse
-    const museEnabled = this.isProviderUsageEnabled('muse')
-    const museProviderSignal = this.providerUsageAbortSignal('muse')
+    const museEnabled = isEnabled('muse')
+    const museProviderSignal = this.providerUsageAbortSignal('muse', explicit)
     const museCycle = new AbortController()
     const museResultPromise = startMuseUsageFetch({
       signal: AbortSignal.any([signal, museProviderSignal, museCycle.signal]),
@@ -26,11 +26,11 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       onBeforeFetch: (muse) => this.updateState({ ...this.state, muse })
     })
     const deepseekBeforeFetch = this.state.deepseek
-    const deepseekProviderSignal = this.providerUsageAbortSignal('deepseek')
+    const deepseekProviderSignal = this.providerUsageAbortSignal('deepseek', explicit)
     const deepseekCycle = new AbortController()
     const deepseekTask = startDeepSeekUsageFetch({
       signal: AbortSignal.any([signal, deepseekProviderSignal, deepseekCycle.signal]),
-      enabled: this.isProviderUsageEnabled('deepseek'),
+      enabled: isEnabled('deepseek'),
       rateLimitedUntilMs: !options?.force
         ? deepseekBeforeFetch?.usageMetadata?.retryAtMs
         : undefined,
@@ -46,7 +46,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       onBeforeFetch: (deepseek) => this.updateState({ ...this.state, deepseek }),
       getCurrent: () => this.state.deepseek
     })
-    const copilotTask = startCopilotUsageFetch(this.copilotUsageHost(), signal)
+    const copilotTask = startCopilotUsageFetch(this.copilotUsageHost(explicit), signal)
     let prepared
     try {
       prepared = await this.prepareFetchAllCycle(signal, options)
@@ -92,7 +92,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     const miniMax = settleSiblingProviderResult('minimax', miniMaxResult)
 
     const isCurrent = (provider: GatedUsageProvider): boolean =>
-      !providerSignals[provider].aborted && this.isProviderUsageEnabled(provider)
+      !providerSignals[provider].aborted && isEnabled(provider)
     const latestCodexHome =
       !codexFetchGated && isCurrent('codex') && codexGeneration === this.codexFetchGeneration
         ? await this.resolveCodexHome(codexTarget)
@@ -282,7 +282,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     const applyStalePolicy = this.applyStalePolicy.bind(this)
     const muse = resolveMuseCycleState({
       museEnabledAtStart: museEnabled,
-      museEnabledNow: this.isProviderUsageEnabled('muse'),
+      museEnabledNow: isEnabled('muse'),
       aborted: museProviderSignal.aborted,
       settled: museSettled,
       beforeFetch: museBeforeFetch,
@@ -292,7 +292,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       onSettled: (reading) => this.trackActiveFailureStreak('muse', reading)
     })
     const deepseek = resolveDeepSeekCycleState({
-      enabledNow: this.isProviderUsageEnabled('deepseek'),
+      enabledNow: isEnabled('deepseek'),
       aborted: deepseekProviderSignal.aborted,
       currentGeneration: this.deepseekFetchGeneration,
       fetchGeneration: deepseekFetch.generation,

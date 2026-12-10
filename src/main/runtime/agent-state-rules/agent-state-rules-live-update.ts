@@ -1,3 +1,4 @@
+import { allowBackgroundUpdatesAndRules } from '../../../shared/privacy/privacy-policy'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
@@ -48,7 +49,10 @@ export function agentStateRulesCacheFileName(channel: AgentStateRulesChannel): s
   return `agent-state-rules-${channel}.json`
 }
 
-type LiveUpdateSettings = Pick<GlobalSettings, 'agentStateRulesPath' | 'agentStateRulesLiveUpdates'>
+type LiveUpdateSettings = Pick<
+  GlobalSettings,
+  'agentStateRulesPath' | 'agentStateRulesLiveUpdates' | 'privacyModeEnabled'
+>
 
 export type AgentStateRulesLiveUpdateDeps = {
   userDataPath: string
@@ -133,7 +137,7 @@ export class AgentStateRulesLiveUpdater {
     // An app update may have bundled rules newer than the cache.
     this.downloaded = cached && cached.version > BUNDLED_AGENT_STATE_RULES_VERSION ? cached : null
     this.activate()
-    if (run.channel) {
+    if (run.channel && allowBackgroundUpdatesAndRules(this.deps.readSettings())) {
       this.timer = setInterval(() => void this.refresh(), REFRESH_INTERVAL_MS)
       this.timer.unref?.()
       await this.refresh()
@@ -151,7 +155,7 @@ export class AgentStateRulesLiveUpdater {
   /** Fetches the channel's file now; does nothing unless started with live updates on. */
   async refresh(): Promise<void> {
     const run = this.run
-    if (!run?.channel) {
+    if (!run?.channel || !allowBackgroundUpdatesAndRules(this.deps.readSettings())) {
       return
     }
     const text = await this.fetchText(run.channel)
@@ -240,7 +244,11 @@ export function startAgentStateRulesLiveUpdates(
   })
   void updater.start()
   store.onSettingsChanged((updates) => {
-    if ('agentStateRulesPath' in updates || 'agentStateRulesLiveUpdates' in updates) {
+    if (
+      'agentStateRulesPath' in updates ||
+      'agentStateRulesLiveUpdates' in updates ||
+      'privacyModeEnabled' in updates
+    ) {
       void updater.start()
     }
   })

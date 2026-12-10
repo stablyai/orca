@@ -1,3 +1,4 @@
+import { allowBackgroundProviderProbes } from '../../shared/privacy/privacy-policy'
 import { randomUUID } from 'node:crypto'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -280,7 +281,9 @@ export async function composeDesktopCore(
         import('../codex/history/index/codex-state-db-backfill-recovery'),
         import('../codex/configuration/homes/codex-home-paths')
       ])
-    startCodexStateDbBackfillRecoveryInBackground(getOrcaManagedCodexHomePath())
+    void startCodexStateDbBackfillRecoveryInBackground(getOrcaManagedCodexHomePath(), {
+      allowAppServer: () => allowBackgroundProviderProbes(store.getSettings())
+    })
   })
   // Grok's, Cursor's and Droid's own MCP files follow the host list.
   void providerMaintenanceReady.then(async () => {
@@ -292,6 +295,7 @@ export async function composeDesktopCore(
     startAfter: providerMaintenanceReady,
     pathReady: paths.isPackaged ? hydrateAgentCliShellPath() : Promise.resolve(),
     isEnabled: () => isAgentStatusHooksEnabledForAgent(store.getSettings(), 'codex'),
+    allowBackgroundProbe: () => allowBackgroundProviderProbes(store.getSettings()),
     resolveLaunchHome: () => {
       if (!core.codexRuntimeHome) {
         throw new Error('Codex runtime home service is not initialized')

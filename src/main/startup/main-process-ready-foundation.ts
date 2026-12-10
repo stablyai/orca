@@ -219,7 +219,7 @@ export async function initializeReadyFoundation(): Promise<void> {
     void state.initialProxyApplicationReady.then(async () => {
       const { startWslHostsPolicyLiveUpdates } =
         await import('../wsl/host-lifecycle/wsl-hosts-policy-live-update')
-      startWslHostsPolicyLiveUpdates()
+      startWslHostsPolicyLiveUpdates(store)
     })
   }
   // Wait for profile-sidecar location, then defer potentially blocking OS-keyring probes past first paint (STA-5765).
@@ -306,7 +306,8 @@ export async function initializeReadyFoundation(): Promise<void> {
   // Session setup needs the extension support decision before loading profiles.
   await initializeBrowserExtensionSupportIfEnabled({
     enabled: nativeSettings.getSettings().browserExtensionsEnabled !== false,
-    savedBrowserTabs: store
+    savedBrowserTabs: store,
+    settings: nativeSettings
   })
   // Desktop webviews and runtime commands share sessions; initialize without waiting for renderer IPC.
   await initializeBrowserSessionsForApp({
@@ -314,12 +315,11 @@ export async function initializeReadyFoundation(): Promise<void> {
     profileDirectory: profile.profileDirectory,
     // Sweep against current SSH targets or live target cookie jars look orphaned.
     listLocalSshTargetIds: () => {
-      const currentStore = state.store
-      if (!currentStore) {
+      if (!state.store) {
         // An empty list would delete every SSH jar; throw to skip sweeping when the store is unavailable.
         throw new Error('ssh target store unavailable at partition sweep')
       }
-      return currentStore.getSshTargets().map((target) => target.id)
+      return state.store.getSshTargets().map((target) => target.id)
     }
   })
   browserSiteDisplayController.followZoomSettings(nativeSettings)

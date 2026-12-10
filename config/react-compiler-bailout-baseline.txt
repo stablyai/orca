@@ -271,7 +271,7 @@
 3 src/renderer/src/components/right-sidebar/checks-panel/panel/use-checks-panel-controller-state.tsx
 1 src/renderer/src/components/right-sidebar/checks-panel/presentation/check-run-time.tsx
 1 src/renderer/src/components/right-sidebar/checks-panel/refresh/use-checks-list-state.tsx
-2 src/renderer/src/components/right-sidebar/checks-panel/refresh/use-checks-panel-entry-refresh-and-title-actions.tsx
+1 src/renderer/src/components/right-sidebar/checks-panel/refresh/use-checks-panel-entry-refresh-and-title-actions.tsx
 1 src/renderer/src/components/right-sidebar/checks-panel/review-actions/use-checks-panel-check-and-review-actions.tsx
 1 src/renderer/src/components/right-sidebar/checks-panel/review-actions/use-checks-panel-composer-state.tsx
 2 src/renderer/src/components/right-sidebar/checks-panel/review-actions/use-checks-panel-create-review.tsx

@@ -1,3 +1,4 @@
+import { allowBackgroundTelemetry } from '../../../../../shared/privacy/privacy-policy'
 import { Suspense, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStore } from '../../../store/index'
@@ -13,7 +14,7 @@ export function TelemetryFirstLaunchSurface(): React.JSX.Element | null {
   const fetchSettings = useAppStore((s) => s.fetchSettings)
   const [dismissedThisSession, setDismissedThisSession] = useState(false)
 
-  if (!settings || dismissedThisSession) {
+  if (!settings || dismissedThisSession || !allowBackgroundTelemetry(settings)) {
     return null
   }
 

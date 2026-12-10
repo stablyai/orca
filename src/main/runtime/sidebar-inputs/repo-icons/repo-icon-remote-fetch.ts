@@ -1,3 +1,7 @@
+import {
+  allowPassiveRemoteMedia,
+  type PrivacyPolicySettings
+} from '../../../../shared/privacy/privacy-policy'
 import { isKnownRasterImageMimeType } from '../../../../shared/file-preview/raster-image-preview-limits'
 import { getMainHttpClient } from '../../../network/http-client'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
@@ -12,9 +16,16 @@ export type RepoIconFetch = (url: string, init: RequestInit) => Promise<Response
 export type FetchedRepoIcon = { mimeType: string; bytes: Uint8Array }
 
 /** This host's fetch for icons; the desktop net.fetch wrapper rejects manual redirects. */
-export const runtimeIconFetch: RepoIconFetch = (url, init) => {
-  const manualRedirectFetch = getRuntimeDesktopSurface().fetchRepoIcon
-  return manualRedirectFetch ? manualRedirectFetch(url, init) : getMainHttpClient().fetch(url, init)
+export function runtimeIconFetch(settings: () => PrivacyPolicySettings): RepoIconFetch {
+  return (url, init) => {
+    if (!allowPassiveRemoteMedia(settings())) {
+      return Promise.resolve(new Response(null, { status: 403 }))
+    }
+    const manualRedirectFetch = getRuntimeDesktopSurface().fetchRepoIcon
+    return manualRedirectFetch
+      ? manualRedirectFetch(url, init)
+      : getMainHttpClient().fetch(url, init)
+  }
 }
 
 function httpsUrl(raw: string, base?: URL): URL | null {

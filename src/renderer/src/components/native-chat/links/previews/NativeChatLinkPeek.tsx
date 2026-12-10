@@ -1,9 +1,11 @@
+import { allowPassiveRemoteMedia } from '../../../../../../shared/privacy/privacy-policy'
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatGitHubPeekBody, githubPeekTarget } from './NativeChatGitHubLinkPeek'
 import { NativeChatWebPeekBody } from './NativeChatWebLinkPeek'
 import { NativeChatLinkPeekContext } from './native-chat-link-peek-context'
+import { useAppStore } from '@/store/index'
 import { previewableWebUrl } from './native-chat-web-link-preview'
 import { CARD_OFFSET, sideWithRoom, WINDOW_MARGIN, type PeekSide } from './link-peek-side'
 import { LinkPeekRetryContext, type LinkPeekRetryState } from './link-peek-retry-context'
@@ -33,8 +35,12 @@ export function NativeChatLinkPeek({
   retryKey?: string
   children: ReactNode
 }): ReactNode {
+  const allowed = useAppStore((s) => allowPassiveRemoteMedia(s.settings))
   const peek = useContext(NativeChatLinkPeekContext)
   const body = useMemo(() => {
+    if (!allowed) {
+      return null
+    }
     const { webPreviews } = peek
     const webUrl = webPreviews ? previewableWebUrl(href) : null
     const webBody = webUrl ? (
@@ -60,7 +66,7 @@ export function NativeChatLinkPeek({
       )
     }
     return webBody
-  }, [githubFailedFallback, githubFallback, href, peek])
+  }, [allowed, githubFailedFallback, githubFallback, href, peek])
   if (!body) {
     return children
   }

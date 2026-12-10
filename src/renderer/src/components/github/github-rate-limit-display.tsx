@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import { useAutomaticTrackerReadsForHost } from '@/store/github/refresh/use-automatic-tracker-reads'
 import { Gauge, RefreshCw } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
@@ -90,7 +92,8 @@ export function useGitHubRateLimitSnapshot(
   const [isFetching, setIsFetching] = useState(false)
   const latestToken = useRef(0)
   const hasSnapshot = useRef(false)
-  const autoRefresh = options?.autoRefresh ?? true
+  const allowed = useAutomaticTrackerReadsForHost(runtimeTargetEnvironmentId(target))
+  const autoRefresh = allowed && (options?.autoRefresh ?? true)
 
   const refresh = useCallback(
     async (force = false): Promise<void> => {

@@ -1,3 +1,4 @@
+import { allowBackgroundProviderProbes } from '../../../../shared/privacy/privacy-policy'
 // Which installed agents can make pictures, kept app-wide so a picture picker knows at its first
 // render whether it has a Generate face. Fetched after startup settles and again on each open.
 import { useEffect, useSyncExternalStore } from 'react'
@@ -44,7 +45,10 @@ function publish(next: readonly AvatarImageAgentStatus[]): void {
 }
 
 /** Asks main again (its probe is cached briefly); the answer reaches every reader. */
-export function refreshAvatarCapability(): void {
+export function refreshAvatarCapability(userInitiated = false): void {
+  if (!userInitiated && !allowBackgroundProviderProbes(useAppStore.getState().settings)) {
+    return
+  }
   const api = avatarGenerationApi()
   if (!api || checking) {
     return

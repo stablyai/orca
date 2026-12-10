@@ -1,4 +1,5 @@
 import { createHostedReviewCreation } from './hosted-review-creation'
+import { allowAutomaticTrackerReadsForHost } from '../../../../../shared/source-control/hosted-review/review-refresh-policy'
 import type { StateCreator } from 'zustand'
 import type {
   CreateHostedReviewResult,
@@ -122,6 +123,15 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
         repo !== undefined
       )
     const cached = get().hostedReviewCache[cacheKey]
+    if (
+      !options?.userRefresh &&
+      !allowAutomaticTrackerReadsForHost(
+        get().settings,
+        target?.kind === 'environment' ? target.environmentId : null
+      )
+    ) {
+      return cached?.data ?? null
+    }
     const hintKey = linkedReviewHintKey(options)
     const requestKey = hostedReviewRequestKey(cacheKey, hintKey)
     const linkedRefetch = shouldRefetchForLinkedHint(cached, hintKey)

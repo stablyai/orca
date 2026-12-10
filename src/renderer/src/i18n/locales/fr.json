@@ -455,7 +455,7 @@
   "settings": {
     "privacyMode": {
       "title": "Mode confidentialité",
-      "description": "Suspend les vérifications de quotas, la télémétrie et les requêtes facultatives en arrière-plan sur cet hôte Orca. Les conversations et les agents de travail restent disponibles.",
+      "description": "Suspend les requêtes automatiques, la télémétrie et les aperçus distants sur cet hôte. Les discussions, les actualisations manuelles et les automatisations configurées restent disponibles.",
       "keywords": "confidentialité requêtes arrière-plan interrogations quotas crédits",
       "saveFailed": "Impossible d’enregistrer le mode confidentialité."
     },

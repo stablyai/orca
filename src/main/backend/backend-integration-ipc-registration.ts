@@ -166,6 +166,6 @@ export function registerBackendIntegrationIpcHandlers(
   })
   registerLazyBackendIpcGroup(registrar, channelsByPrefix('linkPreview:'), async (ipc) => {
     const { registerLinkPreviewHandlers } = await import('../ipc/link-preview')
-    registerLinkPreviewHandlers(ipc)
+    registerLinkPreviewHandlers(ipc, () => store.getSettings())
   })
 }

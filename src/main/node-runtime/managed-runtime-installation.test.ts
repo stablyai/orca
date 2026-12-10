@@ -440,6 +440,32 @@ describe('the managed CLI, which follows its latest release', () => {
     expect(refreshPin).toHaveBeenCalledTimes(1)
   })
 
+  it('reads a published copy locally when background updates are paused and resolves a pin on install', async () => {
+    await seedRelease(OLD)
+    let pin: ManagedRuntimePin | null = null
+    const subject = installation(serve(), {
+      updatesEnabled: () => false,
+      runtime: runtime({
+        updatesToPin: undefined,
+        pin: () => pin,
+        refreshPin: async () => {
+          pin = PINNED.pin
+        }
+      })
+    })
+
+    expect(await subject.status()).toMatchObject({
+      installedVersion: OLD.pin.version,
+      version: null
+    })
+    subject.install()
+    await settled(subject)
+    expect(await subject.status()).toMatchObject({
+      installedVersion: PINNED.pin.version,
+      operation: { phase: 'succeeded' }
+    })
+  })
+
   it('offers no Install where the host has no build', async () => {
     const subject = new ManagedRuntimeInstallation(
       'server-agent',

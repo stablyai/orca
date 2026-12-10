@@ -1,3 +1,4 @@
+import { allowPassiveRemoteMedia, type PrivacyPolicySettings } from '../../privacy/privacy-policy'
 import { validateRasterImageDataUri } from '../../file-preview/image-data-uri'
 
 export type RepoIconImageSource = 'upload' | 'file' | 'favicon' | 'github'
@@ -16,7 +17,13 @@ const LUCIDE_ICON_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9]*$/
 const isRepoIconImageSource = (value: string): value is RepoIconImageSource =>
   value === 'upload' || value === 'file' || value === 'favicon' || value === 'github'
 
-export function faviconUrlFromWebsite(rawUrl: string): string | null {
+export function faviconUrlFromWebsite(
+  rawUrl: string,
+  settings?: PrivacyPolicySettings
+): string | null {
+  if (!allowPassiveRemoteMedia(settings)) {
+    return null
+  }
   const trimmed = rawUrl.trim()
   if (!trimmed) {
     return null

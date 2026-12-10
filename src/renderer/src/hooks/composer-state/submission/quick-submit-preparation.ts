@@ -1,3 +1,4 @@
+import { allowBackgroundAiHelpers } from '../../../../../shared/privacy/privacy-policy'
 import type { QuickSubmitPreparationInput } from './quick-submit-input-contract'
 
 import { useCallback } from 'react'
@@ -195,6 +196,7 @@ export function useQuickSubmitPreparation(input: QuickSubmitPreparationInput) {
       // Why: quick create shares the blank-name flow; the card needs an explicit marker, not a guess from the title.
       const pendingFirstAgentMessageRename =
         selectedRepoIsGit &&
+        allowBackgroundAiHelpers(settings) &&
         settings?.autoRenameBranchFromWork === true &&
         !name.trim() &&
         Boolean(agent) &&

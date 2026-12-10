@@ -11,6 +11,7 @@ import {
 } from '../../../../../shared/source-control/review-comments/pr-bot-author-overrides'
 import { readStoredWebRuntimeEnvironment } from '../../pairing/web-runtime-environment'
 import {
+  isStoredSettingsObject,
   mergeSettings,
   stripBrowserLocalRuntimeSettings,
   migrateStoredWebSettings,
@@ -31,18 +32,6 @@ import { SETTINGS_STORAGE_KEY, UI_STORAGE_KEY, readJson, writeJson } from '../we
 
 export type WebSettingsApi = NonNullable<PreloadApi['settings']>
 type SettingsResult = { settings: Partial<GlobalSettings> }
-
-function isStoredSettingsObject(raw: string | null): boolean {
-  if (!raw) {
-    return false
-  }
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
-  } catch {
-    return false
-  }
-}
 
 export function getStoredSettings(): GlobalSettings {
   webRuntimeState.activeEnvironment ??= readStoredWebRuntimeEnvironment()
@@ -144,6 +133,7 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
     const runtimeSettings = followHostVoiceSettings(local, result.settings)
     const currentEnvironment = requireActiveEnvironmentOrNull()
     if (currentEnvironment?.id === requestedEnvironment.id) {
+      runtimeSettings.privacyModeEnabled = result.settings.privacyModeEnabled ?? false
       const visibilityDefaults = normalizeWorktreeVisibilityDefaults(
         result.settings.worktreeVisibilityDefaults
       )
@@ -219,7 +209,10 @@ export async function syncRuntimeBackedSettings(
 ): Promise<GlobalSettings> {
   const requestedEnvironment = requireActiveEnvironmentOrNull()
   if (requestedEnvironment) {
-    const runtimeUpdates: Partial<GlobalSettings> = {}
+    const runtimeUpdates: Partial<GlobalSettings> =
+      typeof updates.privacyModeEnabled === 'boolean'
+        ? { privacyModeEnabled: updates.privacyModeEnabled }
+        : {}
     const visibilityDefaults = normalizeWorktreeVisibilityDefaults(
       updates.worktreeVisibilityDefaults
     )

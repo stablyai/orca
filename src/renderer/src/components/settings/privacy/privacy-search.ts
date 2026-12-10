@@ -16,7 +16,7 @@ export const privacyModeTitle = (t: Translate = translate): string =>
 export const privacyModeDescription = (t: Translate = translate): string =>
   t(
     'settings.privacyMode.description',
-    'Pause quota checks, telemetry and optional background requests on this Orca host. Agent chats and workers stay available.'
+    'Pause automatic requests, telemetry, and remote previews on this host. Chats, manual refreshes, and configured automations still work.'
   )
 
 export const getPrivacyPaneSearchEntries = createLocalizedCatalog(() => [

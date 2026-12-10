@@ -1,3 +1,4 @@
+import type { PrivacyPolicySettings } from '../../../../shared/privacy/privacy-policy'
 import type { TeammateHomeBots } from '../records/agent-session-record-home-names'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import type { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
@@ -24,6 +25,7 @@ import type { ClaudeStructuredSessionAdapterDeps } from '../../../claude/structu
 export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportOverrides & {
   /** Host state root. The record store and the journal database both hang off it. */
   stateDirectory: string
+  getPrivacySettings?: () => PrivacyPolicySettings
   owedItemAttachmentUploads?: (
     stateDirectory: string,
     root: string

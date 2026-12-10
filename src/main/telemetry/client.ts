@@ -1,5 +1,6 @@
 // All main/IPC telemetry shares shutdown → sampling → burst cap → consent → validation → capture ordering. Cap before settings reads to bound renderer flood cost; disable person profiles per capture because the Node SDK lacks an init-time equivalent.
 
+import { allowBackgroundTelemetry } from '../../shared/privacy/privacy-policy'
 import { randomUUID } from 'node:crypto'
 import type { PostHog } from 'posthog-node'
 import type * as events from '../../shared/telemetry/telemetry-event-classification'
@@ -61,7 +62,6 @@ const IS_OFFICIAL_BUILD: boolean =
   WRITE_KEY.length > 0
 
 let posthog: PostHog | null = null
-let sessionId: string | null = null
 let commonProps: events.CommonProps | null = null
 let shuttingDown = false
 let storeRef: Store | null = null
@@ -101,8 +101,7 @@ export function initTelemetry(store: Store, scheduleStart: postHogStart.StartSch
     return
   }
 
-  sessionId = randomUUID()
-  commonProps = buildCommonProps(installId, sessionId, BUILD_IDENTITY)
+  commonProps = buildCommonProps(installId, randomUUID(), BUILD_IDENTITY)
 
   // Official builds only; contributor builds retain the original announcement behavior.
   Object.assign(commonProps, experimentCohortProps(store))
@@ -120,7 +119,8 @@ export function initTelemetry(store: Store, scheduleStart: postHogStart.StartSch
     getClient: () => posthog,
     getStore: () => (shuttingDown ? null : storeRef),
     isStartDeferred: postHogStart.isStartDeferred,
-    onTelemetryEnabled: () => telemetryAdmissionListeners.forEach((listener) => listener())
+    onTelemetryEnabled: () => telemetryAdmissionListeners.forEach((listener) => listener()),
+    onPrivacyEnabled: postHogStart.clearHeldCaptures
   })
   postHogStart.deferStart(WRITE_KEY, store, scheduleStart, () => void startPostHogClient())
   telemetryAdmissionListeners.forEach((listener) => listener())
@@ -149,7 +149,7 @@ function ensurePostHogClient(): PostHog | null {
     posthog = createPostHogClient(
       start.writeKey,
       resolveConsent(storeRef.getSettings()),
-      () => storeRef?.getSettings().privacyModeEnabled === true
+      () => !allowBackgroundTelemetry(storeRef?.getSettings())
     )
     postHogStart.replayHeld(posthog, start.held)
   } catch (err) {
@@ -295,7 +295,7 @@ export async function setOptIn(via: OptInVia, optedIn: boolean): Promise<void> {
 
   const client = posthog
   if (optedIn) {
-    if (client && !isConsentEnvOverridden() && settings.privacyModeEnabled !== true) {
+    if (client && !isConsentEnvOverridden() && allowBackgroundTelemetry(settings)) {
       await client.optIn()
     }
     // Settings opt-in also starts an observable session that needs an adoption denominator.
@@ -303,7 +303,7 @@ export async function setOptIn(via: OptInVia, optedIn: boolean): Promise<void> {
     track('telemetry_opted_in', { via })
     telemetryAdmissionListeners.forEach((listener) => listener())
   } else {
-    if (!client || isConsentEnvOverridden() || settings.privacyModeEnabled === true) {
+    if (!client || isConsentEnvOverridden() || !allowBackgroundTelemetry(settings)) {
       return
     }
     try {
@@ -328,7 +328,7 @@ export async function persistBannerAcknowledgeWithoutEmitting(): Promise<void> {
     { telemetry: telemetryWithOptIn(settings, true) },
     { notifyListeners: true }
   )
-  if (posthog && !isConsentEnvOverridden() && settings.privacyModeEnabled !== true) {
+  if (posthog && !isConsentEnvOverridden() && allowBackgroundTelemetry(settings)) {
     await posthog.optIn()
   }
   // Banner resolution is first app_opened eligibility; re-enable SDK before capture.

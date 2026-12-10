@@ -73,6 +73,7 @@ export abstract class UpdaterState {
   protected availableVersion: string | null = null
   protected automaticDownloadOfferVersion: string | null = null
   protected automaticDownloadVersion: string | null = null
+  protected allowBackgroundUpdatesAndRules: () => boolean = () => true
   protected getAutomaticUpdateMode: (() => AutomaticUpdateMode) | null = null
   protected getAutomaticUpdates: (() => boolean) | null = null
   protected availableReleaseUrl: string | null = null

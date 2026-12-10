@@ -1,3 +1,4 @@
+import { useAutomaticTrackerReads } from '@/store/github/refresh/use-automatic-tracker-reads'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import {
   buildLocalBlockerHostedReviewCreationEligibility,
@@ -83,8 +84,10 @@ export function useSourceControlHostedReviewEligibility({
     currentHeadOidRef.current = currentHeadOid
   })
 
+  const trackerReadsAllowed = useAutomaticTrackerReads(activeRepoExecutionHostId)
   useEffect(() => {
     if (
+      !trackerReadsAllowed ||
       !isBranchVisible ||
       !activeRepoId ||
       !activeRepoPath ||
@@ -189,6 +192,7 @@ export function useSourceControlHostedReviewEligibility({
     hasUncommittedEntries,
     setHostedReviewCreationRequestState,
     setHostedReviewCreationState,
+    trackerReadsAllowed,
     isBranchVisible,
     isCreatingPr,
     isCreatePrIntentInFlight,

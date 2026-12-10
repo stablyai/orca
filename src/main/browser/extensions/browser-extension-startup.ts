@@ -43,8 +43,6 @@ import {
   type SavedBrowserTabsSource
 } from './tabs-and-windows/browser-extension-discarded-tabs'
 
-const FIRST_UPDATE_CHECK_DELAY_MS = 60_000
-
 let initialized = false
 let switching = Promise.resolve()
 let savedBrowserTabs: SavedBrowserTabsSource | null = null
@@ -156,15 +154,11 @@ function installBrowserExtensionSupport(): void {
       window.webContents.send(BROWSER_EXTENSIONS_CHANGED_CHANNEL)
     }
   })
-  setTimeout(() => {
-    void import('./web-store/browser-extension-webstore-updater')
-      .then(({ startBrowserExtensionUpdateChecks }) => {
-        startBrowserExtensionUpdateChecks({ runImmediately: true })
-      })
-      .catch((error: unknown) => {
-        console.warn('[browser-extensions] Could not start update checks:', error)
-      })
-  }, FIRST_UPDATE_CHECK_DELAY_MS).unref()
+  void import('./web-store/browser-extension-update-schedule')
+    .then(({ startBrowserExtensionUpdateChecks }) => startBrowserExtensionUpdateChecks())
+    .catch((error: unknown) =>
+      console.warn('[browser-extensions] Could not start update checks:', error)
+    )
   installIdleBrowserExtensionProfiles(observeExtensionContents)
   // Why synchronous: loadURL right after construction emits did-start-loading before a microtask runs.
   app.on('web-contents-created', (_event, contents) => observeExtensionContents(contents))

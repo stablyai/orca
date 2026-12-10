@@ -13,6 +13,8 @@ import type {
   AgentModelCatalogWorkspaceDeps,
   AgentModelCatalogRecord
 } from './agent-model-catalog-workspace'
+import type { PrivacyPolicySettings } from '../../../shared/privacy/privacy-policy'
+
 export type AgentModelCatalogServiceDeps = AgentModelCatalogWorkspaceDeps & {
   liveAccountHome?: (sessionId: string) => AgentSessionAccountHome | undefined
   getConversation: (sessionId: string) => AgentSessionConversationView | undefined
@@ -21,6 +23,7 @@ export type AgentModelCatalogServiceDeps = AgentModelCatalogWorkspaceDeps & {
   drivesRecord: (record: AgentModelCatalogRecord) => boolean
   /** Share the launch resolver so recordless reads use the account a new chat would pin. */
   resolveAccountHome: (agent: string) => Promise<AgentSessionAccountHome>
+  getPrivacySettings?: () => PrivacyPolicySettings
   probes?: Readonly<Partial<Record<string, AgentModelCatalogProbe>>>
   /** Agents whose listing never runs in warm-up. */
   listsOnDemand?: ReadonlySet<string>

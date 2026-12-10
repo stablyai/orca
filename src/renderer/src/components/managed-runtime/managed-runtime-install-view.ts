@@ -157,15 +157,6 @@ function settledView(
     )
   }
   if (state.installedVersion !== null) {
-    const reinstall = t('components.managed-runtime.reinstall', 'Reinstall {{agent}}', {
-      agent
-    })
-    // Reinstalling a current copy checks it and repairs what's missing, so it needs the pin.
-    const label = !state.installedCurrent
-      ? t('components.managed-runtime.update', 'Update')
-      : state.available
-        ? reinstall
-        : null
     const status = t(
       'components.managed-runtime.installedByOrca',
       'Installed by Orca · {{version}}',
@@ -173,9 +164,21 @@ function settledView(
         version: state.installedVersion
       }
     )
+    if (!state.available || state.version === null) {
+      return view(status, null)
+    }
     return state.installedCurrent
-      ? view(status, null, null, label)
-      : { ...view(status, label), prominent: true, reason: true }
+      ? view(
+          status,
+          null,
+          null,
+          t('components.managed-runtime.reinstall', 'Reinstall {{agent}}', { agent })
+        )
+      : {
+          ...view(status, t('components.managed-runtime.update', 'Update')),
+          prominent: true,
+          reason: true
+        }
   }
   if (!state.available) {
     return {

@@ -1,3 +1,4 @@
+import { allowBackgroundUpdatesAndRules } from '../../../shared/privacy/privacy-policy'
 import { BrowserWindow } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { DesktopCore } from '../../core-desktop/desktop-core'
@@ -114,13 +115,13 @@ export class LazyPluginAutoUpdater {
               isEnabled: () => {
                 const settings = store.getSettings()
                 return (
-                  settings.privacyModeEnabled !== true &&
+                  allowBackgroundUpdatesAndRules(settings) &&
                   settings.pluginSystemEnabled === true &&
                   isPluginAutoUpdateOn(settings)
                 )
               },
               refreshCatalogs: () => marketplace.refreshAll(),
-              refreshKillList: () => core.pluginKillListService?.refresh() ?? Promise.resolve(),
+              refreshKillList: () => core.pluginKillListService?.refresh(true) ?? Promise.resolve(),
               approve: (pluginKey, reviewedFingerprint) =>
                 applyPluginConsent({
                   store,

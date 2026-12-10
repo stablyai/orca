@@ -146,6 +146,7 @@ export function nextAutomaticAccountSwitchState(
 
 /** Settings a host reads for its own work, so Settings edits them on the host its picker names. */
 const HostOwnedSettingsSchema = z.object({
+  privacyModeEnabled: z.boolean(),
   branchPrefix: z.enum(['git-username', 'custom', 'none']),
   branchPrefixCustom: z.string(),
   nestWorkspaces: z.boolean(),
@@ -188,6 +189,7 @@ export type HostOwnedSettingKey = keyof HostOwnedSettings
 
 /** What the host acts on when its profile has no value. */
 const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
+  privacyModeEnabled: false,
   branchPrefix: 'git-username',
   branchPrefixCustom: '',
   nestWorkspaces: true,

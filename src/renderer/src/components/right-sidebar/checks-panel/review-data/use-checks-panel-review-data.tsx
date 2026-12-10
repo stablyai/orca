@@ -1,4 +1,5 @@
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { useAutomaticTrackerReads } from '@/store/github/refresh/use-automatic-tracker-reads'
 import { useCallback, useEffect, useState } from 'react'
 import { checksPanelAsyncResultKey } from '../refresh/checks-panel-async-result-key'
 import { loadGitLabJobLogDetails } from '@/runtime/repository-gitlab/gitlab-job-trace-client'
@@ -48,6 +49,7 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
     setCommentsError,
     setCommentsLoading
   } = model
+  const trackerReadsAllowed = useAutomaticTrackerReads(repo ? getRepoExecutionHostId(repo) : null)
   const fetchComments = useCallback(
     async ({
       force = false,
@@ -180,7 +182,7 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
       setComments(undefined)
       return
     }
-    if (!isPanelVisible) {
+    if (!isPanelVisible || !trackerReadsAllowed) {
       setCommentsLoading(false)
       return
     }
@@ -223,6 +225,7 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
     prCacheKey,
     branch,
     isPanelVisible,
+    trackerReadsAllowed,
     fetchPRComments,
     isCurrentAsyncResult,
     setComments,

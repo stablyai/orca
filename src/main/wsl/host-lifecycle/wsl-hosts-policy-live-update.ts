@@ -1,3 +1,4 @@
+import { allowBackgroundUpdatesAndRules } from '../../../shared/privacy/privacy-policy'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { isWslHostsInternalGateOpen } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
 import {
@@ -7,6 +8,7 @@ import {
   type WslHostsAutoMove,
   type WslHostsPolicy
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
+import type { Store } from '../../persistence/loading-store/store'
 import { getMainHttpClient } from '../../network/http-client'
 import {
   readCachedReleaseAssetPolicy,
@@ -73,7 +75,9 @@ export class WslHostsPolicyLiveUpdater extends ReleaseAssetPolicyLiveUpdater<Wsl
 }
 
 /** Fetches only where the launch environment opened the gate, even while a cached block closes it. */
-export function startWslHostsPolicyLiveUpdates(): void {
+export function startWslHostsPolicyLiveUpdates(
+  store: Pick<Store, 'getSettings' | 'onSettingsChanged'>
+): void {
   if (process.platform !== 'win32' || !isWslHostsInternalGateOpen(process.env)) {
     return
   }
@@ -86,6 +90,21 @@ export function startWslHostsPolicyLiveUpdates(): void {
     onBlock: noteWslHostsLivePolicyBlock,
     onAutoMove: noteWslMoveAutoMoveLive
   })
-  void updater.start()
-  environment.onWillQuit(() => updater.stop())
+  const sync = (): void => {
+    if (allowBackgroundUpdatesAndRules(store.getSettings())) {
+      void updater.start()
+    } else {
+      updater.stop()
+    }
+  }
+  const unsubscribe = store.onSettingsChanged((updates) => {
+    if ('privacyModeEnabled' in updates) {
+      sync()
+    }
+  })
+  sync()
+  environment.onWillQuit(() => {
+    unsubscribe()
+    updater.stop()
+  })
 }

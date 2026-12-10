@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import { useAutomaticTrackerReadsForHost } from '@/store/github/refresh/use-automatic-tracker-reads'
 import { Gauge, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
@@ -60,7 +62,8 @@ export function useGitLabRateLimitSnapshot(
   const [isFetching, setIsFetching] = useState(false)
   const latestToken = useRef(0)
   const hasSnapshot = useRef(false)
-  const autoRefresh = options?.autoRefresh ?? true
+  const allowed = useAutomaticTrackerReadsForHost(runtimeTargetEnvironmentId(target))
+  const autoRefresh = allowed && (options?.autoRefresh ?? true)
 
   const refresh = useCallback(
     async (force = false): Promise<void> => {

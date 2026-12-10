@@ -1,3 +1,4 @@
+import { allowAutomaticTrackerReads } from '../../../../../../shared/privacy/privacy-policy'
 import { defineMethod } from '../../../core'
 import {
   PRCommentReaction,
@@ -17,8 +18,20 @@ export const GITHUB_PULL_REQUEST_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: PrForBranch,
-    handler: async (params, { runtime, clientKind, signal }) =>
-      runtime.getRepoPRForBranch(
+    handler: async (params, { runtime, clientKind, signal }) => {
+      if (
+        params.userRefresh !== true &&
+        params.reason !== 'post-push' &&
+        !allowAutomaticTrackerReads(runtime.getPrivacyPolicySettings())
+      ) {
+        return {
+          kind: 'upstream-error' as const,
+          errorType: 'repo_unavailable' as const,
+          message: 'Automatic review reads are paused by Privacy mode.',
+          fetchedAt: Date.now()
+        }
+      }
+      return runtime.getRepoPRForBranch(
         params.repo,
         params.branch,
         params.linkedPRNumber,
@@ -33,18 +46,32 @@ export const GITHUB_PULL_REQUEST_METHODS = [
         params.selected,
         params.linkedPRUrl
       )
+    }
   }),
   defineMethod({
     name: 'github.prChecks',
     permission: 'workspace',
     share: 'not-shared',
     params: PullRequestChecks,
-    handler: async (params, { runtime }) =>
-      runtime.getRepoPRChecks(params.repo, params.prNumber, params.headSha, params.prRepo ?? null, {
-        noCache: params.noCache,
-        ...(params.userRefresh === true ? { userRefresh: true } : {}),
-        ...(params.reason !== undefined ? { reason: params.reason } : {})
-      })
+    handler: async (params, { runtime }) => {
+      if (
+        params.userRefresh !== true &&
+        !allowAutomaticTrackerReads(runtime.getPrivacyPolicySettings())
+      ) {
+        throw new Error('Automatic review reads are paused by Privacy mode.')
+      }
+      return runtime.getRepoPRChecks(
+        params.repo,
+        params.prNumber,
+        params.headSha,
+        params.prRepo ?? null,
+        {
+          noCache: params.noCache,
+          ...(params.userRefresh === true ? { userRefresh: true } : {}),
+          ...(params.reason !== undefined ? { reason: params.reason } : {})
+        }
+      )
+    }
   }),
   defineMethod({
     name: 'github.prCheckDetails',

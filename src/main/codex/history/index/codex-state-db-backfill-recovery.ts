@@ -176,6 +176,7 @@ const gaveUpRecoveryKeys = new Set<string>()
 let stopping = false
 
 type RecoveryCoordinatorDependencies = {
+  allowAppServer?: () => boolean
   isPending: (codexHomePath: string) => Promise<boolean>
   run: typeof runCodexStateDbBackfillRecovery
   withLock: typeof withCodexBackfillSupervisorLock
@@ -246,11 +247,18 @@ async function admitRecovery(
     coordinatorFailureCounts.delete(key)
     return null
   }
+  if (dependencies.allowAppServer?.() === false) {
+    return null
+  }
   const controller = new AbortController()
   let markReady!: () => void
   const ready = new Promise<void>((resolve) => (markReady = resolve))
   const task = dependencies
     .withLock(codexHomePath, controller.signal, async () => {
+      // The live app-server runs with Codex's plugin startup enabled.
+      if (dependencies.allowAppServer?.() === false) {
+        return finish('stopped', 0)
+      }
       console.info(`[codex-state-db-backfill] supervising Codex index at ${codexHomePath}`)
       markReady()
       return await dependencies.run(codexHomePath, controller.signal)

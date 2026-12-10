@@ -231,9 +231,11 @@ export function useWslOwnerUsage(
             )
           : null,
         claudeLive && showClaude
-          ? window.api.rateLimits.refreshClaudeForTarget(claudeTarget)
+          ? window.api.rateLimits.refreshClaudeForTarget(claudeTarget, true)
           : null,
-        codexLive && showCodex ? window.api.rateLimits.refreshCodexForTarget(codexTarget) : null,
+        codexLive && showCodex
+          ? window.api.rateLimits.refreshCodexForTarget(codexTarget, true)
+          : null,
         (all || refreshProvider === 'zcode') && refreshGlm
           ? window.api.rateLimits.refreshZcode()
           : null

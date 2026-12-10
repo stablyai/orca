@@ -1,14 +1,14 @@
-import { RateLimitServiceExplicitProviderCycles } from './service-explicit-provider-cycles'
-import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
-import { MIN_REFETCH_MS } from './service-types'
+import { RateLimitServiceAntigravityFetchQueue } from './service-antigravity-fetch-queue'
 
 type FetchCycle = (signal: AbortSignal) => Promise<void>
 
-export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplicitProviderCycles {
-  protected onFetchQueueSettled(): void {}
-
-  protected async fetchAll(options?: { force?: boolean; startedAt?: number }): Promise<void> {
-    if (this.providerUsageGate.isPaused()) {
+export abstract class RateLimitServiceFetchQueue extends RateLimitServiceAntigravityFetchQueue {
+  protected async fetchAll(options?: {
+    force?: boolean
+    startedAt?: number
+    explicit?: boolean
+  }): Promise<void> {
+    if (this.providerUsageGate.isPaused() && !options?.explicit) {
       return
     }
     // Antigravity runs on its own lane so slow `agy` CLI probes never serialize other providers.
@@ -18,11 +18,17 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       !this.isFetching ||
       !this.isWithinRefetchLimit(this.antigravityFetchStartedAt)
     ) {
-      void this.fetchAntigravityOnly({ force: options?.force ?? false }).catch(() => {})
+      void this.fetchAntigravityOnly({
+        force: options?.force ?? false,
+        explicit: options?.explicit
+      }).catch(() => {})
     }
     if (this.isFetching) {
       if (options?.force) {
-        this.fullFetchQueued = { force: true }
+        this.fullFetchQueued = {
+          force: true,
+          explicit: options.explicit || this.fullFetchQueued?.explicit
+        }
         return this.waitForFetchIdle()
       }
       return
@@ -39,15 +45,17 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       }
     }
     // Only user-forced refreshes bypass Retry-After.
-    return this.runFetchQueue((signal) =>
-      this.runFetchAllCycle(signal, { force: options?.force ?? false })
-    )
+    return this.runFetchQueue((signal) => this.runFetchAllCycle(signal, options))
   }
 
   protected async fetchCodexOnly(options?: {
     force?: boolean
     allowDisabled?: boolean
+    explicit?: boolean
   }): Promise<void> {
+    if (this.providerUsageGate.isPaused() && !options?.explicit) {
+      return
+    }
     if (this.isFetching) {
       if (options?.force) {
         if (this.codexOnlyFetchQueued !== 'allow-disabled') {
@@ -65,7 +73,11 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
   protected async fetchClaudeOnly(options?: {
     force?: boolean
     allowDisabled?: boolean
+    explicit?: boolean
   }): Promise<void> {
+    if (this.providerUsageGate.isPaused() && !options?.explicit) {
+      return
+    }
     if (this.isFetching) {
       if (options?.force) {
         if (this.claudeOnlyFetchQueued !== 'allow-disabled') {
@@ -83,7 +95,10 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     )
   }
 
-  protected async fetchGrokOnly(options?: { force?: boolean }): Promise<void> {
+  protected async fetchGrokOnly(options?: { force?: boolean; explicit?: boolean }): Promise<void> {
+    if (this.providerUsageGate.isPaused() && !options?.explicit) {
+      return
+    }
     if (this.isFetching) {
       if (options?.force) {
         this.grokOnlyFetchQueued = true
@@ -99,7 +114,11 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
   protected async fetchKimiOnly(options?: {
     force?: boolean
     allowDisabled?: boolean
+    explicit?: boolean
   }): Promise<void> {
+    if (this.providerUsageGate.isPaused() && !options?.explicit) {
+      return
+    }
     if (this.isFetching) {
       if (options?.force) {
         if (this.kimiOnlyFetchQueued !== 'allow-disabled') {
@@ -114,7 +133,13 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     )
   }
 
-  protected async fetchCursorOnly(options?: { force?: boolean }): Promise<void> {
+  protected async fetchCursorOnly(options?: {
+    force?: boolean
+    explicit?: boolean
+  }): Promise<void> {
+    if (this.providerUsageGate.isPaused() && !options?.explicit) {
+      return
+    }
     if (this.isFetching) {
       if (options?.force) {
         this.cursorOnlyFetchQueued = true
@@ -127,7 +152,13 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     )
   }
 
-  protected async fetchCopilotOnly(options?: { force?: boolean }): Promise<void> {
+  protected async fetchCopilotOnly(options?: {
+    force?: boolean
+    explicit?: boolean
+  }): Promise<void> {
+    if (this.providerUsageGate.isPaused() && !options?.explicit) {
+      return
+    }
     if (this.isFetching) {
       if (options?.force) {
         this.copilotOnlyFetchQueued = true
@@ -140,7 +171,13 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     )
   }
 
-  protected async fetchOpenCodeGoOnly(options?: { force?: boolean }): Promise<void> {
+  protected async fetchOpenCodeGoOnly(options?: {
+    force?: boolean
+    explicit?: boolean
+  }): Promise<void> {
+    if (this.providerUsageGate.isPaused() && !options?.explicit) {
+      return
+    }
     if (this.isFetching) {
       if (options?.force) {
         this.openCodeGoOnlyFetchQueued = true
@@ -153,7 +190,10 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     )
   }
 
-  protected async fetchZcodeOnly(options?: { force?: boolean }): Promise<void> {
+  protected async fetchZcodeOnly(options?: { force?: boolean; explicit?: boolean }): Promise<void> {
+    if (this.providerUsageGate.isPaused() && !options?.explicit) {
+      return
+    }
     if (this.isFetching) {
       if (options?.force) {
         this.zcodeOnlyFetchQueued = true
@@ -166,7 +206,13 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     )
   }
 
-  protected async fetchDeepSeekOnly(options?: { force?: boolean }): Promise<void> {
+  protected async fetchDeepSeekOnly(options?: {
+    force?: boolean
+    explicit?: boolean
+  }): Promise<void> {
+    if (this.providerUsageGate.isPaused() && !options?.explicit) {
+      return
+    }
     if (this.isFetching) {
       if (options?.force) {
         this.deepseekOnlyFetchQueued = true
@@ -179,76 +225,13 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     )
   }
 
-  protected async fetchAntigravityOnly({
-    force = false,
-    allowDisabled = false
-  }: { force?: boolean; allowDisabled?: boolean } = {}): Promise<void> {
-    const blocked = !allowDisabled && !this.isProviderUsageEnabled('antigravity')
-    if (blocked || this.providerUsageGate.isPaused()) {
-      const disabledSnapshot = providerDisabledUsageSnapshot('antigravity')
-      if (this.state.antigravity !== disabledSnapshot) {
-        this.updateState({ ...this.state, antigravity: disabledSnapshot })
-      }
-      return
-    }
-    if (this.isAntigravityFetching) {
-      if (force) {
-        this.antigravityFetchQueued = {
-          force: true,
-          allowDisabled: this.antigravityFetchQueued?.allowDisabled || allowDisabled
-        }
-        return this.waitForAntigravityFetchIdle()
-      }
-      if (this.antigravityInFlightAborted) {
-        this.antigravityFetchQueued ??= { force: false }
-      }
-      return
-    }
-    return this.runAntigravityFetchQueue({ force, allowDisabled })
-  }
-
-  protected isWithinRefetchLimit(since: number): boolean {
-    const elapsed = Date.now() - since
-    return elapsed >= 0 && elapsed < MIN_REFETCH_MS
-  }
-
-  private async runAntigravityFetchQueue(first: {
-    force: boolean
-    allowDisabled?: boolean
-  }): Promise<void> {
-    this.isAntigravityFetching = true
-    try {
-      let next: { force: boolean; allowDisabled?: boolean } | null = first
-      while (next && !this.publicationStopped) {
-        this.antigravityInFlightAborted = false
-        const signal = this.antigravityUsageAbortController.signal
-        await this.runFetchAntigravityOnlyCycle(signal, next)
-        if (this.publicationStopped) {
-          break
-        }
-        next = this.antigravityFetchQueued
-        this.antigravityFetchQueued = null
-      }
-    } finally {
-      this.isAntigravityFetching = false
-      this.antigravityInFlightAborted = false
-      // A request queued after stop() or before a throw would otherwise strand its waiters.
-      this.antigravityFetchQueued = null
-      this.resolveAntigravityFetchIdleWaiters()
-      this.onFetchQueueSettled()
-    }
-  }
-
   private async runFetchQueue(first: FetchCycle): Promise<void> {
-    if (this.providerUsageGate.isPaused()) {
-      return
-    }
     this.isFetching = true
     try {
       let cycle: FetchCycle | null = first
       while (cycle) {
         const signal = await this.runWithFetchAbortSignal(cycle)
-        if (signal.aborted) {
+        if (signal.aborted && this.publicationStopped) {
           break
         }
         // Re-read every flag after each cycle: a request can queue while any cycle runs.

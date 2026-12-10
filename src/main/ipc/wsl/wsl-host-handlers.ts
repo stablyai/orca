@@ -168,9 +168,18 @@ async function startService(args: WslHostHandlerArgs): Promise<WslHostService | 
         pushHostAccounts(args.getUserDataPath, status.environmentId, status.distro)
       }
     }
-    if ('nativeChatAutoName' in updates || 'antigravityChatNaming' in updates) {
+    if (
+      'nativeChatAutoName' in updates ||
+      'antigravityChatNaming' in updates ||
+      'privacyModeEnabled' in updates
+    ) {
       for (const status of ready()) {
-        pushHostChatAutoName(args.getUserDataPath, status.environmentId, args.store)
+        pushHostChatAutoName(
+          args.getUserDataPath,
+          status.environmentId,
+          args.store,
+          'privacyModeEnabled' in updates
+        )
       }
     }
     if ('experimentalWslHosts' in updates) {
@@ -243,6 +252,7 @@ export async function registerWslHostHandlers(args: WslHostHandlerArgs): Promise
           seedHostPermission(args.getUserDataPath(), args.store.getSettings(), environmentId)
       )
       if (result.ok) {
+        pushHostChatAutoName(args.getUserDataPath, result.environmentId, args.store, true)
         noteWslHostUserAction({ kind: 'added', distro: request.distro })
       }
       return result

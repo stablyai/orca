@@ -71,7 +71,7 @@ async function refreshExplicitProviderUsage(
           ]
         : [
             rateLimits.refreshCodexForTarget(state.codexTarget, true),
-            rateLimits.fetchInactiveCodexAccountsOnOpen()
+            rateLimits.fetchInactiveCodexAccountsOnOpen(true)
           ]
     )
     return

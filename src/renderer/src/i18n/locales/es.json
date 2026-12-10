@@ -40,7 +40,7 @@
   "settings": {
     "privacyMode": {
       "title": "Modo de privacidad",
-      "description": "Pausa las consultas de cuota, la telemetría y las solicitudes opcionales en segundo plano en este host de Orca. Los chats de agentes y los workers siguen disponibles.",
+      "description": "Pausa las solicitudes automáticas, la telemetría y las vistas previas remotas en este host. Los chats, las actualizaciones manuales y las automatizaciones configuradas siguen funcionando.",
       "keywords": "privacidad solicitudes en segundo plano consultas cuotas créditos",
       "saveFailed": "No se pudo guardar el modo de privacidad."
     },

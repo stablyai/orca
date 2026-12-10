@@ -1,3 +1,4 @@
+import { PassiveAvatar } from '@/components/ui/passive-avatar'
 import React from 'react'
 import { Check } from 'lucide-react'
 import { cn } from '@/lib/class-names'
@@ -52,7 +53,12 @@ export function PRReviewerPickerRow({
         {selected ? <Check className="size-3.5" /> : null}
       </span>
       {reviewer.avatarUrl ? (
-        <img src={reviewer.avatarUrl} alt="" className="size-5 shrink-0 rounded-full" />
+        <PassiveAvatar
+          name={reviewer.login}
+          src={reviewer.avatarUrl}
+          alt=""
+          className="size-5 shrink-0"
+        />
       ) : (
         <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-medium text-muted-foreground">
           {reviewer.login.slice(0, 1).toUpperCase()}

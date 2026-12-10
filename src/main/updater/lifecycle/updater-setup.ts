@@ -52,6 +52,7 @@ export type UpdaterSetupOptions = {
   onTeamUpdatePolicyChanged?: (listener: () => void) => void
   teamRestart?: TeamRestartOptions
   getUpdateDelayDays?: () => number
+  allowBackgroundUpdatesAndRules?: () => boolean
   getAutomaticUpdateMode?: () => AutomaticUpdateMode
   getAutomaticUpdates?: () => boolean
   installMode?: UpdateInstallMode
@@ -72,6 +73,9 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
   }
 
   applyAutomaticUpdatesSetting(): void {
+    if (this.autoUpdaterInitialized) {
+      this.scheduleUpdateNudgeCheck()
+    }
     if (!this.areBackgroundUpdateChecksEnabled()) {
       this.clearAutomaticUpdateTimers()
       this.cancelInFlightBackgroundUpdateCheck()
@@ -173,6 +177,7 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
     this.getTeamUpdatePolicy = opts?.getTeamUpdatePolicy ?? null
     this.teamRestartOptions = opts?.teamRestart
     this.getUpdateDelayDays = opts?.getUpdateDelayDays ?? null
+    this.allowBackgroundUpdatesAndRules = opts?.allowBackgroundUpdatesAndRules ?? (() => true)
     this.getAutomaticUpdateMode = opts?.getAutomaticUpdateMode ?? null
     this.getAutomaticUpdates = opts?.getAutomaticUpdates ?? null
     this.updateInstallMode = opts?.installMode ?? 'interactive'

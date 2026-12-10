@@ -231,7 +231,11 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
                   onToggleVisible={() => toggleProvider(provider)}
                   onOpenIntegrations={() => openIntegrations()}
                   onRetryConnection={() =>
-                    void refreshPreflightStatus({ force: true, wakeWslDistro: true })
+                    void refreshPreflightStatus({
+                      force: true,
+                      wakeWslDistro: true,
+                      userInitiated: true
+                    })
                   }
                 />
               )}

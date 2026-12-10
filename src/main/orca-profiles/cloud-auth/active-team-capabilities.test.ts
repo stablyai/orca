@@ -12,7 +12,7 @@ import {
   observeActiveTeamSession
 } from './active-team-capabilities'
 import type { OrcaAccountService } from '../orca-account-service'
-import { scheduleTeamPolicyRefresh } from './team-policy-refresh'
+import { allowCloudPolicyRefresh, scheduleTeamPolicyRefresh } from './team-policy-refresh'
 
 it('keeps membership policy on the personal account without carrying it across account identities', () => {
   const cloud = {
@@ -100,10 +100,15 @@ it('discovers new policies on a connected account and cancels discovery at sign-
   })
   const stop = scheduleTeamPolicyRefresh({ refreshAuth })
   try {
-    connect(session)
+    const privateSettings = { privacyModeEnabled: true }
+    connect({ ...session, organizations: [] })
+    expect(allowCloudPolicyRefresh(privateSettings)).toBe(false)
+    observeActiveTeamSession('/orca', profile.id, session)
+    expect(allowCloudPolicyRefresh(privateSettings)).toBe(false)
     await vi.advanceTimersByTimeAsync(15_000)
     expect(refreshAuth).toHaveBeenCalledTimes(1)
     expect(isTeamFeatureBlocked(flags.mobileRelay)).toBe(true)
+    expect(allowCloudPolicyRefresh(privateSettings)).toBe(true)
     await vi.advanceTimersByTimeAsync(15 * 60_000)
     expect(refreshAuth).toHaveBeenCalledTimes(2)
 

@@ -1,3 +1,4 @@
+import { allowBackgroundProviderProbes } from '../../../../../../shared/privacy/privacy-policy'
 import {
   AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY,
   AGENT_SESSION_MODEL_CATALOG_PROGRESS_CAPABILITY
@@ -91,7 +92,11 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
     share: SHARE_BY_SESSION,
     params: ModelCatalogParams,
     // Session reads may build the host; session-less terminal reads must not open unused structured journals.
-    handler: async ({ worktree, ...params }, ctx) => {
+    handler: async ({ worktree, savedOnly: useSaved, ...input }, ctx) => {
+      const savedOnly =
+        useSaved ||
+        (!input.relist && !allowBackgroundProviderProbes(ctx.runtime.getPrivacyPolicySettings()))
+      const params = { ...input, savedOnly }
       requireStructuredAgentAudience(ctx, params.agent)
       const host =
         params.sessionId === undefined

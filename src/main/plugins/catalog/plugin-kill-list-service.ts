@@ -22,6 +22,7 @@ type PluginKillListFetcher = () => Promise<PluginKillList>
 
 export class PluginKillListService {
   private readonly store: PluginKillListStore
+  private readonly allowBackgroundRefresh: () => boolean
   private readonly fetcher: PluginKillListFetcher
   private readonly listeners = new Set<() => void>()
   private currentList: PluginKillList | null = null
@@ -35,8 +36,10 @@ export class PluginKillListService {
     pluginsDataDir: string
     store?: PluginKillListStore
     fetcher?: PluginKillListFetcher
+    allowBackgroundRefresh?: () => boolean
   }) {
     this.store = options.store ?? new PluginKillListStore(options.pluginsDataDir)
+    this.allowBackgroundRefresh = options.allowBackgroundRefresh ?? (() => true)
     this.fetcher = options.fetcher ?? (() => fetchPluginKillList())
   }
 
@@ -71,10 +74,10 @@ export class PluginKillListService {
     return this.currentList
   }
 
-  refresh(): Promise<PluginKillList> {
+  refresh(background = false): Promise<PluginKillList> {
     const refresh = this.refreshChain
       .catch(() => this.currentList ?? emptyKillList())
-      .then(() => this.performRefresh())
+      .then(() => this.performRefresh(background))
     this.refreshChain = refresh
     refresh.then(
       () => {
@@ -115,7 +118,7 @@ export class PluginKillListService {
   }
 
   private refreshInBackground(): void {
-    void this.refresh().catch((error) =>
+    void this.refresh(true).catch((error) =>
       console.warn('[plugins] failed to refresh plugin safety list; using cached state:', error)
     )
   }
@@ -131,8 +134,11 @@ export class PluginKillListService {
     }
   }
 
-  private async performRefresh(): Promise<PluginKillList> {
+  private async performRefresh(background: boolean): Promise<PluginKillList> {
     await this.initialize()
+    if (background && !this.allowBackgroundRefresh()) {
+      return this.currentList ?? emptyKillList()
+    }
     const fetched = pluginKillListSchema.parse(await this.fetcher())
     if (isPluginKillListTooFarInFuture(fetched)) {
       throw new Error('refusing a plugin kill list generated too far in the future')

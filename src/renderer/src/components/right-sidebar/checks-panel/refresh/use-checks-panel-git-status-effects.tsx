@@ -1,4 +1,5 @@
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { useAutomaticTrackerReads } from '@/store/github/refresh/use-automatic-tracker-reads'
 import { useEffect, useRef } from 'react'
 import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
 import { getRuntimeGitUpstreamStatus } from '@/runtime/source-control/git/runtime-git-sync-client'
@@ -320,8 +321,9 @@ export function useChecksPanelGitStatusEffects(model: ChecksPanelGitStatusEffect
     storeHead
   ])
 
+  const trackerReadsAllowed = useAutomaticTrackerReads(repo ? getRepoExecutionHostId(repo) : null)
   useEffect(() => {
-    if (!repo || isFolder || !branch) {
+    if (!trackerReadsAllowed || !repo || isFolder || !branch) {
       setHostedReviewCreationSnapshot(null)
       return
     }
@@ -390,6 +392,7 @@ export function useChecksPanelGitStatusEffects(model: ChecksPanelGitStatusEffect
     activeWorktreePath,
     branch,
     getHostedReviewCreationEligibility,
+    trackerReadsAllowed,
     gitStatusReadyForPanelContext,
     hasUncommittedChanges,
     hostedReviewCreationRequestKey,

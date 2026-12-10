@@ -1,3 +1,4 @@
+import { useAutomaticTrackerReads } from '@/store/github/refresh/use-automatic-tracker-reads'
 import '@/store/slices/linear/linear-issue-read'
 import { consumeLinearIssueRead } from '@/store/slices/linear/linear-issue-read-lifecycle'
 import { useEffect, useMemo } from 'react'
@@ -72,6 +73,7 @@ export function useWorktreeCardLifecycleEffects({
     showIssue: boolean
     showLinearIssue: boolean
   }): void {
+  const trackerReadsAllowed = useAutomaticTrackerReads(repo ? getRepoExecutionHostId(repo) : null)
   const { linkedIssue } = worktree
   // Keyed on the URL string so worktree refreshes don't restart the issue poll.
   const issueUrl = getWorktreeGitHubIssueUrl(worktree)
@@ -82,6 +84,7 @@ export function useWorktreeCardLifecycleEffects({
   const hostedReviewExactKey = !branch || branch === 'HEAD' ? hostedReviewCacheKey : undefined
   useEffect(() => {
     if (
+      !trackerReadsAllowed ||
       !newCardStyle ||
       !hoverDetailsOpen ||
       !isWindowVisible() ||
@@ -112,6 +115,7 @@ export function useWorktreeCardLifecycleEffects({
       staleWhileRevalidate: true
     })
   }, [
+    trackerReadsAllowed,
     hoverDetailsOpen,
     newCardStyle,
     shouldRefreshHostedReview,
@@ -134,7 +138,7 @@ export function useWorktreeCardLifecycleEffects({
   // Poll issues only while visible; hidden metadata does not justify GitHub calls.
   // Why web clients and folders too: this card is the only owner of its issue's freshness; nothing sweeps the catalog.
   useEffect(() => {
-    if (!repo || !worktree.linkedIssue || !issueCacheKey || !showIssue) {
+    if (!trackerReadsAllowed || !repo || !worktree.linkedIssue || !issueCacheKey || !showIssue) {
       return
     }
 
@@ -165,10 +169,19 @@ export function useWorktreeCardLifecycleEffects({
       unsubscribeCadence()
       poller()
     }
-  }, [repo, worktree.linkedIssue, issueRepository, fetchIssue, issueCacheKey, showIssue])
+  }, [
+    repo,
+    worktree.linkedIssue,
+    issueRepository,
+    fetchIssue,
+    issueCacheKey,
+    showIssue,
+    trackerReadsAllowed
+  ])
 
   useEffect(() => {
     if (
+      !trackerReadsAllowed ||
       !newCardStyle ||
       !hoverDetailsOpen ||
       showIssue ||
@@ -184,6 +197,7 @@ export function useWorktreeCardLifecycleEffects({
     })
   }, [
     newCardStyle,
+    trackerReadsAllowed,
     hoverDetailsOpen,
     showIssue,
     repo,
@@ -194,7 +208,7 @@ export function useWorktreeCardLifecycleEffects({
   ])
 
   useEffect(() => {
-    if (!worktree.linkedLinearIssue || !showLinearIssue) {
+    if (!trackerReadsAllowed || !worktree.linkedLinearIssue || !showLinearIssue) {
       return
     }
     const controller = new AbortController()
@@ -208,6 +222,7 @@ export function useWorktreeCardLifecycleEffects({
     ).catch(() => {})
     return () => controller.abort()
   }, [
+    trackerReadsAllowed,
     worktree.linkedLinearIssue,
     fetchLinearIssue,
     showLinearIssue,
@@ -216,7 +231,13 @@ export function useWorktreeCardLifecycleEffects({
   ])
 
   useEffect(() => {
-    if (!newCardStyle || !hoverDetailsOpen || showLinearIssue || !worktree.linkedLinearIssue) {
+    if (
+      !trackerReadsAllowed ||
+      !newCardStyle ||
+      !hoverDetailsOpen ||
+      showLinearIssue ||
+      !worktree.linkedLinearIssue
+    ) {
       return
     }
     const controller = new AbortController()
@@ -231,6 +252,7 @@ export function useWorktreeCardLifecycleEffects({
     return () => controller.abort()
   }, [
     newCardStyle,
+    trackerReadsAllowed,
     hoverDetailsOpen,
     showLinearIssue,
     worktree.linkedLinearIssue,

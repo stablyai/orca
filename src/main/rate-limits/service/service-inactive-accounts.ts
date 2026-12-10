@@ -17,11 +17,11 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
   async fetchInactiveClaudeAccountsOnOpen(nativeChatPreview = false, force = false): Promise<void> {
     await runInactiveClaudeAccountsCoordinator(
       {
-        isEnabled: (preview) =>
+        isEnabled: (preview, explicit) =>
           this.isClaudeOAuthUsageEnabled() &&
           (preview
-            ? this.providerUsageGate.getPolicy('claude', false, true) !== 'disabled'
-            : this.isProviderUsageEnabled('claude')),
+            ? this.providerUsageGate.getPolicy('claude', false, true, explicit) !== 'disabled'
+            : this.isProviderUsageEnabled('claude', explicit)),
         isStopped: () => this.publicationStopped,
         getLastFetchAt: () => this.lastInactiveClaudeFetchAt,
         setLastFetchAt: (at) => {
@@ -32,9 +32,9 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
         isCurrentAccount: (id) => this.isCurrentInactiveClaudeAccount(id),
         isRetryAfterActive: (limits) => this.isRetryAfterActive(limits),
         getGeneration: () => this.inactiveClaudeAccountsGeneration,
-        beginCycle: () => {
+        beginCycle: (explicit) => {
           const controller = this.beginFetchCycle()
-          return { controller, signal: this.claudeUsageFetchSignal(controller.signal) }
+          return { controller, signal: this.claudeUsageFetchSignal(controller.signal, explicit) }
         },
         finishCycle: (controller) => this.finishFetchCycle(controller),
         readsByHome: () => this.claudeReadsByHome(),
@@ -65,8 +65,8 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     )
   }
 
-  async fetchInactiveCodexAccountsOnOpen(force = false): Promise<void> {
-    if (!this.isProviderUsageEnabled('codex')) {
+  async fetchInactiveCodexAccountsOnOpen(force = false, explicit = force): Promise<void> {
+    if (!this.isProviderUsageEnabled('codex', explicit)) {
       return
     }
     if (!force && Date.now() - this.lastInactiveCodexFetchAt < INACTIVE_FETCH_DEBOUNCE_MS) {
@@ -85,7 +85,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     // Switching can activate a previewed account mid-fetch; ignore its stale preview result.
     const fetchGeneration = this.inactiveCodexAccountsGeneration
     const controller = this.beginFetchCycle()
-    const signal = this.providerUsageFetchSignal('codex', controller.signal)
+    const signal = this.providerUsageFetchSignal('codex', controller.signal, explicit)
     const isCancelled = (): boolean =>
       signal.aborted || fetchGeneration !== this.inactiveCodexAccountsGeneration
     this.inactiveCodexFetchInFlight = true

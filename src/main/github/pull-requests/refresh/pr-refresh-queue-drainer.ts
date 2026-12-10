@@ -1,4 +1,7 @@
-import type { GitHubPRRefreshCandidate } from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type {
+  GitHubPRRefreshCandidate,
+  GitHubPRRefreshReason
+} from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import {
   preparePRBranchRead,
   type PRReadSettlement
@@ -42,7 +45,8 @@ export class PRRefreshQueueDrainer {
     private readonly pacing: PRRefreshPacing,
     private readonly visibility: PRRefreshVisibility,
     private readonly retry: PRRefreshRetryState,
-    private readonly events: PRRefreshEventPublisher
+    private readonly events: PRRefreshEventPublisher,
+    private readonly canRead: (reason: GitHubPRRefreshReason) => boolean
   ) {
     this.watchJobs = new PRWatchJobRunner(queue, retry, this)
     this.scheduler = new PRRefreshQueueScheduler(
@@ -110,7 +114,7 @@ export class PRRefreshQueueDrainer {
           continue
         }
         const aliases = Array.from(next.aliases.values())
-        const skippedReason = validateCandidate(next.candidate)
+        const skippedReason = validateCandidate(next.candidate, this.canRead(next.reason))
         if (skippedReason) {
           next.hosted?.finish(null)
           this.events.record('skipped', next.reason, skippedReason)

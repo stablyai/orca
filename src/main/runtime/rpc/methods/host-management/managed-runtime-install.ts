@@ -1,5 +1,9 @@
 // Install on the agent's chat host without a workspace; negotiate install.v1/remove.v1 and stream a snapshot followed by state revisions.
 
+import {
+  allowBackgroundUpdatesAndRules,
+  type PrivacyPolicySettings
+} from '../../../../../shared/privacy/privacy-policy'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import {
   ManagedRuntimeAgentParams,
@@ -10,7 +14,6 @@ import type { ManagedCopySettings } from '../../../../acp/launch/acp-launch-cont
 import { findHostProgram, resolveAcpLaunchCommand } from '../../../../acp/launch/acp-launch-command'
 import type { ManagedRuntimeProgram } from '../../../../../shared/agent-launch/installation/managed-runtime-install'
 import { ManagedRuntimeInstallation } from '../../../../node-runtime/managed-runtime-installation'
-import { onManagedServerUse } from '../../../../node-runtime/managed-runtime-release'
 import '../../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { isAgentSessionPreSpawnError } from '../../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storage-paths'
@@ -27,11 +30,11 @@ import {
   isManagedAgentCli,
   MANAGED_AGENT_CLI_IDS,
   managedAgentCli,
-  onManagedAgentUse,
   rememberManagedAgentRelease,
   type ManagedAgentCliId
 } from '../../../../managed-agent-cli/managed-agent-cli-registry'
 import { createRevisionClock, type RevisionClock } from '../../../events/revisioned-state'
+import { scheduleManagedRuntimeAutoUpdates } from './managed-runtime-auto-updates'
 import { streamManagedRuntimeInstall } from './managed-runtime-install-stream'
 import { noteManagedReleasesRead, provideManagedAgentDetection } from './managed-copy-detection'
 import { hasExplicitTuiLaunchCommand } from '../../../../../shared/agent-launch/startup/tui-agent-launch-command-override'
@@ -145,7 +148,8 @@ function acpInstallation(
       : Promise.reject(new Error(`${managedRuntime.label} cannot be removed on this host.`))
   // The chat host's own state root, where its launches look. Its kill switch is this host's own
   // setting, read when used: the store may not exist yet when this installation is created.
-  const updatesAllowed = (settings: ManagedCopySettings) =>
+  const updatesAllowed = (settings: ManagedCopySettings & PrivacyPolicySettings) =>
+    allowBackgroundUpdatesAndRules(settings) &&
     spec.managedRuntimeUpdatesAllowed?.(settings) !== false
   return new ManagedRuntimeInstallation(agent, managedRuntime, {
     dataDirectory,
@@ -190,6 +194,13 @@ function agentCliInstallation(
     program: 'cli',
     findExternal,
     hostHasBuild: () => managedAgentCli(agent).available(),
+    updatesEnabled: () => allowBackgroundUpdatesAndRules(runtime.getPrivacyPolicySettings()),
+    watchUpdatesEnabled: (onDisabled) =>
+      runtime.requireStore().onSettingsChanged?.((_updates, settings) => {
+        if (!allowBackgroundUpdatesAndRules(settings)) {
+          onDisabled()
+        }
+      }) ?? (() => undefined),
     onRelease: (folder) => rememberManagedAgentRelease(agent, folder),
     // No launch gate tracks these processes; stopping the agent's chats first is the closest fence.
     fence: (work) => stopStructuredAgentChats(agent, managedRuntime.label).then(work),
@@ -226,46 +237,8 @@ async function removeRetiredAgyCopies(dataDirectory: string): Promise<void> {
   }
 }
 
-const AUTO_UPDATE_FIRST_CHECK_MS = 2 * 60_000
-const AUTO_UPDATE_USE_THROTTLE_MS = 10 * 60_000
-let autoUpdatesStarted = false
-const lastUseCheck = new Map<string, number>()
-
-/** Use is the signal a copy matters; the installation's own backoff decides whether it downloads. */
-function checkForUpdateOnUse(key: string): void {
-  const now = Date.now()
-  if (now - (lastUseCheck.get(key) ?? 0) >= AUTO_UPDATE_USE_THROTTLE_MS) {
-    lastUseCheck.set(key, now)
-    checkForUpdate(key)
-  }
-}
-
-function checkForUpdate(key: string): void {
-  installations
-    .get(key)
-    ?.updateIfBehind()
-    .catch((error: unknown) => {
-      console.warn(`[managed-runtime] ${key} update check failed:`, error)
-    })
-}
-
-/** Keep Orca's own copies current without a client ever prompting: once after launch, then as they're used.
- *  Installs only add a release folder, so chats on the older one keep running it. */
-export function startManagedRuntimeAutoUpdates(): void {
-  if (autoUpdatesStarted) {
-    return
-  }
-  autoUpdatesStarted = true
-  // Wait out startup so the first check never competes with launching the app.
-  setTimeout(() => {
-    for (const key of installations.keys()) {
-      checkForUpdate(key)
-    }
-    // A server's download is large, so a chat started during startup never begins it early.
-    onManagedServerUse((agent) => checkForUpdateOnUse(`server:${agent}`))
-  }, AUTO_UPDATE_FIRST_CHECK_MS).unref()
-  // The release lookup itself is cached for an hour.
-  onManagedAgentUse((agent) => checkForUpdateOnUse(`cli:${agent}`))
+export function startManagedRuntimeAutoUpdates(runtime: OrcaRuntimeService): void {
+  scheduleManagedRuntimeAutoUpdates(installations, () => runtime.requireStore().getSettings())
 }
 
 export const MANAGED_RUNTIME_INSTALL_METHODS = [

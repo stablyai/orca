@@ -1,3 +1,4 @@
+import { PassiveAvatar } from '@/components/ui/passive-avatar'
 import React, { useMemo, useState } from 'react'
 import { ArrowRight, ExternalLink, MoveRight } from 'lucide-react'
 
@@ -359,10 +360,10 @@ export function TaskPageJiraBoard({
                     <div className="mt-1.5 flex min-w-0 items-center justify-between gap-2 text-2xs text-muted-foreground">
                       <div className="flex min-w-0 items-center gap-1.5">
                         {issue.assignee?.avatarUrl ? (
-                          <img
+                          <PassiveAvatar
                             src={issue.assignee.avatarUrl}
                             alt={issue.assignee.displayName}
-                            className="size-4 shrink-0 rounded-full"
+                            className="size-4 shrink-0"
                           />
                         ) : (
                           <span className="flex size-4 shrink-0 items-center justify-center rounded-full border border-border/50 bg-muted/40 text-3xs">

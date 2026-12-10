@@ -22,8 +22,14 @@ export type RateLimitSlice = {
   refreshOpenCodeGoRateLimits: () => Promise<void>
   refreshZcodeRateLimits: () => Promise<void>
   refreshDeepSeekRateLimits: () => Promise<void>
-  refreshClaudeRateLimitsForTarget: (target: RateLimitRuntimeTarget) => Promise<void>
-  refreshCodexRateLimitsForTarget: (target: RateLimitRuntimeTarget) => Promise<void>
+  refreshClaudeRateLimitsForTarget: (
+    target: RateLimitRuntimeTarget,
+    explicit?: boolean
+  ) => Promise<void>
+  refreshCodexRateLimitsForTarget: (
+    target: RateLimitRuntimeTarget,
+    explicit?: boolean
+  ) => Promise<void>
   consumeCodexRateLimitResetCredit: () => Promise<CodexRateLimitResetOutcome>
   redeemClaudeResetGrant: (
     request: UseClaudeResetGrantRequest
@@ -59,13 +65,13 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
     const actions: Partial<Record<ProviderRateLimits['provider'], () => Promise<void>>> = {
       claude: async () => {
         await Promise.all([
-          state.refreshClaudeRateLimitsForTarget(state.rateLimits.claudeTarget),
+          state.refreshClaudeRateLimitsForTarget(state.rateLimits.claudeTarget, true),
           state.fetchInactiveClaudeAccountUsage(false, true)
         ])
       },
       codex: async () => {
         await Promise.all([
-          state.refreshCodexRateLimitsForTarget(state.rateLimits.codexTarget),
+          state.refreshCodexRateLimitsForTarget(state.rateLimits.codexTarget, true),
           state.fetchInactiveCodexAccountUsage(true)
         ])
       },
@@ -140,60 +146,18 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
     }
   },
 
-  refreshClaudeRateLimitsForTarget: async (target) => {
-    const current = get().rateLimits
-    const targetChanged =
-      current.claudeTarget.runtime !== target.runtime ||
-      current.claudeTarget.wslDistro !== target.wslDistro
-    set({
-      rateLimits: {
-        ...current,
-        claudeTarget: target,
-        claude:
-          current.claude && !targetChanged
-            ? { ...current.claude, status: 'fetching' }
-            : {
-                provider: 'claude',
-                session: null,
-                weekly: null,
-                updatedAt: 0,
-                error: null,
-                status: 'fetching'
-              }
-      }
-    })
+  refreshClaudeRateLimitsForTarget: async (target, explicit) => {
     try {
-      const state = await window.api.rateLimits.refreshClaudeForTarget(target)
+      const state = await window.api.rateLimits.refreshClaudeForTarget(target, explicit)
       set({ rateLimits: state })
     } catch (error) {
       console.error('Failed to refresh Claude usage for runtime:', error)
     }
   },
 
-  refreshCodexRateLimitsForTarget: async (target) => {
-    const current = get().rateLimits
-    const targetChanged =
-      current.codexTarget.runtime !== target.runtime ||
-      current.codexTarget.wslDistro !== target.wslDistro
-    set({
-      rateLimits: {
-        ...current,
-        codexTarget: target,
-        codex:
-          current.codex && !targetChanged
-            ? { ...current.codex, status: 'fetching' }
-            : {
-                provider: 'codex',
-                session: null,
-                weekly: null,
-                updatedAt: 0,
-                error: null,
-                status: 'fetching'
-              }
-      }
-    })
+  refreshCodexRateLimitsForTarget: async (target, explicit) => {
     try {
-      const state = await window.api.rateLimits.refreshCodexForTarget(target)
+      const state = await window.api.rateLimits.refreshCodexForTarget(target, explicit)
       set({ rateLimits: state })
     } catch (error) {
       console.error('Failed to refresh Codex usage for runtime:', error)

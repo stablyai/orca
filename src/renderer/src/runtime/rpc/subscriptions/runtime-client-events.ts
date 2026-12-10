@@ -94,7 +94,10 @@ function handleRuntimeClientEventResponse(
   }
   // The host's own PR auto-refresh setting governs this client's timers for that host's workspaces.
   if (message.type === 'settingsChanged') {
-    if (Array.isArray(message.keys) && message.keys.includes('prAutoRefresh')) {
+    if (
+      Array.isArray(message.keys) &&
+      (message.keys.includes('prAutoRefresh') || message.keys.includes('privacyModeEnabled'))
+    ) {
       void readHostPRAutoRefreshCadence(environmentId)
     }
     if (

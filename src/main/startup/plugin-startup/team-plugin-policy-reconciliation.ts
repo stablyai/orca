@@ -1,3 +1,4 @@
+import { allowBackgroundUpdatesAndRules } from '../../../shared/privacy/privacy-policy'
 import {
   getActiveTeamCapabilities,
   getActiveTeamProfileScope,
@@ -71,7 +72,11 @@ export function watchTeamPluginPolicy(
     const refreshed = changed ? plugins.refresh() : undefined
     pending = Promise.allSettled([pending, refreshed])
       .then(async ([, refresh]) => {
-        if (disposed || lastSnapshot !== snapshot) {
+        if (
+          disposed ||
+          lastSnapshot !== snapshot ||
+          !allowBackgroundUpdatesAndRules(store.getSettings())
+        ) {
           return
         }
         if (refresh.status === 'rejected') {
@@ -88,7 +93,11 @@ export function watchTeamPluginPolicy(
           import('../../plugins/catalog/plugin-marketplace-stale-refresh'),
           import('../../plugins/activation/plugin-enablement')
         ])
-        if (disposed || lastSnapshot !== snapshot) {
+        if (
+          disposed ||
+          lastSnapshot !== snapshot ||
+          !allowBackgroundUpdatesAndRules(store.getSettings())
+        ) {
           return
         }
         refreshStaleCatalogs ??= createStaleMarketplaceRefresh({
@@ -121,12 +130,19 @@ export function watchTeamPluginPolicy(
   }
 
   const unsubscribe = onTeamCapabilitiesInvalidated(reconcile)
+  const unsubscribeSettings = store.onSettingsChanged((updates) => {
+    if (updates.privacyModeEnabled === false) {
+      lastSnapshot = undefined
+      reconcile()
+    }
+  })
   const initial = setTimeout(reconcile, scheduleDelayMs)
   initial.unref?.()
   return () => {
     disposed = true
     clearTimeout(initial)
     unsubscribe()
+    unsubscribeSettings()
     publish(undefined)
   }
 }

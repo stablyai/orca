@@ -1,3 +1,4 @@
+import { PassiveAvatar } from '@/components/ui/passive-avatar'
 import React, { useCallback, useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { LoaderCircle, Pencil } from 'lucide-react'
@@ -222,7 +223,12 @@ export function PRAssigneesPanel({
                         {selected && checkIcon}
                       </span>
                       {user.avatarUrl ? (
-                        <img src={user.avatarUrl} alt="" className="size-5 rounded-full" />
+                        <PassiveAvatar
+                          name={user.login}
+                          src={user.avatarUrl}
+                          alt=""
+                          className="size-5"
+                        />
                       ) : null}
                       <span className="min-w-0 flex-1 text-left">
                         <span className="block truncate">{user.login}</span>

@@ -67,6 +67,6 @@ export function chatJournalHostServing(): void {
         return
       }
       reclaimManagedRuntimeReleasesAtLaunch(runtime)
-      startManagedRuntimeAutoUpdates()
+      startManagedRuntimeAutoUpdates(runtime)
     })
 }

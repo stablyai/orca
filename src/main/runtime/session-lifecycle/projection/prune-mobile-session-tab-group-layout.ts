@@ -90,8 +90,9 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
   protected toMobileSessionTabsResult(
     snapshot: RuntimeMobileSessionTabsSnapshot
   ): RuntimeMobileSessionTabsResult {
+    const settled = this.settleOwedMobileSessionSnapshotVersion(snapshot)
     return this.titledSessionTabsResult(
-      inlineRuntimeBrowserTabFavicons(this, this.settleOwedMobileSessionSnapshotVersion(snapshot)),
+      inlineRuntimeBrowserTabFavicons(this, settled, this.getPrivacyPolicySettings()),
       this.savedWorkspaceTabs(snapshot.worktree)
     )
   }

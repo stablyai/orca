@@ -1,3 +1,4 @@
+import { allowBackgroundAiHelpers } from '../../../shared/privacy/privacy-policy'
 import { access } from 'node:fs/promises'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
@@ -68,7 +69,7 @@ export function firstWorkRenameDeps(
     },
     getSettings: () => {
       const settings = store.getSettings()
-      return settings.privacyModeEnabled === true
+      return !allowBackgroundAiHelpers(settings)
         ? { ...settings, autoRenameBranchFromWork: false }
         : settings
     },

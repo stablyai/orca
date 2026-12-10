@@ -1,3 +1,4 @@
+import { PassiveAvatar } from '@/components/ui/passive-avatar'
 import type { LucideIcon } from 'lucide-react'
 import { ArrowRight, LoaderCircle, RefreshCw, Save, Send } from 'lucide-react'
 import { JiraIssueMarkdown } from './jira-issue-markdown'
@@ -178,10 +179,10 @@ export function JiraIssueWorkspaceContent({
                 <div key={comment.id} className="rounded-md border border-border/50 bg-muted/20">
                   <div className="flex min-w-0 items-center gap-2 border-b border-border/40 px-3 py-2">
                     {comment.user?.avatarUrl ? (
-                      <img
+                      <PassiveAvatar
                         src={comment.user.avatarUrl}
                         alt=""
-                        className="size-5 shrink-0 rounded-full"
+                        className="size-5 shrink-0"
                       />
                     ) : null}
                     <span className="truncate text-[13px] font-semibold text-foreground">

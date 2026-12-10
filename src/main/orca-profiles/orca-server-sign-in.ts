@@ -127,11 +127,15 @@ export class OrcaServerSignIn {
   }
 
   /** Keeps an idle server's 30-day sliding session alive; a busy one refreshes on demand anyway. */
-  startDailyRefresh(): void {
+  startDailyRefresh(allowed = () => true): void {
     if (this.dailyRefresh) {
       return
     }
-    this.dailyRefresh = setInterval(() => void this.refreshIfSignedIn(), DAILY_REFRESH_MS)
+    this.dailyRefresh = setInterval(() => {
+      if (allowed()) {
+        void this.refreshIfSignedIn()
+      }
+    }, DAILY_REFRESH_MS)
     this.dailyRefresh.unref?.()
   }
 

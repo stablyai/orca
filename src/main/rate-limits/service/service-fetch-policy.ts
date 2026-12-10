@@ -78,27 +78,31 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     return this.claudeOAuthUsageEnabledResolver?.() ?? true
   }
 
-  protected getProviderUsagePolicy(provider: GatedUsageProvider): ProviderUsagePolicy {
-    return this.providerUsageGate.getPolicy(provider, this.usageViewers > 0)
+  protected getProviderUsagePolicy(
+    provider: GatedUsageProvider,
+    explicit = false
+  ): ProviderUsagePolicy {
+    return this.providerUsageGate.getPolicy(provider, this.usageViewers > 0, undefined, explicit)
   }
 
-  protected isProviderUsageEnabled(provider: GatedUsageProvider): boolean {
-    return this.providerUsageGate.isEnabled(provider, this.usageViewers > 0)
+  protected isProviderUsageEnabled(provider: GatedUsageProvider, explicit = false): boolean {
+    return this.providerUsageGate.isEnabled(provider, this.usageViewers > 0, explicit)
   }
 
   protected isProviderActiveForPolling(provider: ActiveRateLimitProvider): boolean {
     return this.providerUsageGate.isActiveForPolling(provider, this.usageViewers > 0)
   }
 
-  protected providerUsageAbortSignal(provider: GatedUsageProvider): AbortSignal {
-    return this.providerUsageGate.signal(provider)
+  protected providerUsageAbortSignal(provider: GatedUsageProvider, explicit = false): AbortSignal {
+    return this.providerUsageGate.signal(provider, explicit)
   }
 
   protected providerUsageFetchSignal(
     provider: GatedUsageProvider,
-    cycleSignal: AbortSignal
+    cycleSignal: AbortSignal,
+    explicit = false
   ): AbortSignal {
-    return this.providerUsageGate.fetchSignal(provider, cycleSignal)
+    return this.providerUsageGate.fetchSignal(provider, cycleSignal, explicit)
   }
 
   protected abortProviderUsage(provider: GatedUsageProvider): void {
@@ -117,11 +121,11 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     )
   }
 
-  protected claudeUsageFetchSignal(signal: AbortSignal): AbortSignal {
+  protected claudeUsageFetchSignal(signal: AbortSignal, explicit = false): AbortSignal {
     return AbortSignal.any([
       signal,
       this.claudeUsageAbortController.signal,
-      this.providerUsageAbortSignal('claude')
+      this.providerUsageAbortSignal('claude', explicit)
     ])
   }
 
@@ -130,8 +134,11 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     return live?.session || live?.weekly ? live : claudeOAuthUsageDisabledResult()
   }
 
-  protected claudeStateAtCycleStart(limits: ProviderRateLimits | null): ProviderRateLimits {
-    if (!this.isProviderUsageEnabled('claude')) {
+  protected claudeStateAtCycleStart(
+    limits: ProviderRateLimits | null,
+    explicit = false
+  ): ProviderRateLimits {
+    if (!this.isProviderUsageEnabled('claude', explicit)) {
       return limits?.updatedAt ? limits : providerDisabledUsageSnapshot('claude')
     }
     return this.isClaudeOAuthUsageEnabled()

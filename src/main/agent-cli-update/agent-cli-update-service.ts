@@ -1,5 +1,6 @@
 // Finds and runs updates for the user's own agent CLIs on this host.
 
+import { allowBackgroundProviderProbes } from '../../shared/privacy/privacy-policy'
 import { homedir } from 'node:os'
 import {
   isAgentCliUpdateAgent,
@@ -168,7 +169,7 @@ export async function checkAgentCliUpdates(
   settings: AgentCliUpdateSettings,
   requested: readonly string[] = LEGACY_AGENT_CLI_UPDATE_AGENTS
 ): Promise<Required<AgentCliUpdateCheckResult>> {
-  if (settings.privacyModeEnabled === true || settings.checkAgentCliUpdates === false) {
+  if (!allowBackgroundProviderProbes(settings) || settings.checkAgentCliUpdates === false) {
     return { updates: [], current: [] }
   }
   const agents = [...new Set(requested)].filter(

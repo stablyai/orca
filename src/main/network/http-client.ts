@@ -1,3 +1,4 @@
+import { auditOutboundRequest, outboundAuditEnabled } from '../diagnostics/outbound-audit'
 import type { Session } from 'electron'
 import type { NetworkProxySettings } from '../../shared/network/network-proxy'
 import { fetchWithNodeEnvProxy } from './node-env-proxy-fetch'
@@ -32,7 +33,25 @@ const nodeHttpClient: MainHttpClient = {
 let current: MainHttpClient = nodeHttpClient
 
 export function setMainHttpClient(client: MainHttpClient | null): void {
-  current = client ?? nodeHttpClient
+  const next = client ?? nodeHttpClient
+  if (!outboundAuditEnabled()) {
+    current = next
+    return
+  }
+  const fetchThroughProxy = next.fetchThroughProxy
+  current = {
+    ...next,
+    fetch: (url, init) => {
+      auditOutboundRequest('main-http', url)
+      return next.fetch(url, init)
+    },
+    ...(fetchThroughProxy && {
+      fetchThroughProxy: (proxy, url, init) => {
+        auditOutboundRequest('main-http-proxy', url)
+        return fetchThroughProxy(proxy, url, init)
+      }
+    })
+  }
 }
 
 export function getMainHttpClient(): MainHttpClient {

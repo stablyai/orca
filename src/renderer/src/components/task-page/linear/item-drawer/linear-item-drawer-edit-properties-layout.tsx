@@ -1,3 +1,4 @@
+import { PassiveAvatar } from '@/components/ui/passive-avatar'
 import React from 'react'
 import { ChevronDown, Gauge, LoaderCircle, Tag, UserRound } from 'lucide-react'
 
@@ -167,11 +168,7 @@ export function renderLinearIssuePropertiesLayout(
                 aria-busy={assigneePending || members.loading}
               >
                 {localAssignee?.avatarUrl ? (
-                  <img
-                    src={localAssignee.avatarUrl}
-                    alt=""
-                    className="size-4 shrink-0 rounded-full"
-                  />
+                  <PassiveAvatar src={localAssignee.avatarUrl} alt="" className="size-4 shrink-0" />
                 ) : (
                   <UserRound className={propertyIconClass} />
                 )}

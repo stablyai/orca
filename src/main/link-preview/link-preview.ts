@@ -1,4 +1,8 @@
 import {
+  allowPassiveRemoteMedia,
+  type PrivacyPolicySettings
+} from '../../shared/privacy/privacy-policy'
+import {
   linkPreviewSize,
   type LinkPreviewRequest,
   type LinkPreviewResult
@@ -46,7 +50,13 @@ function evictOldest(keep: string): void {
 }
 
 /** Never throws; blocked, failed and title-less pages are all `unavailable`. */
-export function getLinkPreview(request: LinkPreviewRequest): Promise<LinkPreviewResult> {
+export function getLinkPreview(
+  request: LinkPreviewRequest,
+  settings: () => PrivacyPolicySettings = () => undefined
+): Promise<LinkPreviewResult> {
+  if (!allowPassiveRemoteMedia(settings())) {
+    return Promise.resolve(UNAVAILABLE)
+  }
   const key = cacheKey(request.url)
   if (!key) {
     return Promise.resolve(UNAVAILABLE)
@@ -58,7 +68,7 @@ export function getLinkPreview(request: LinkPreviewRequest): Promise<LinkPreview
   }
   removeCacheEntry(key)
   const entry: CacheEntry = {
-    promise: loadLinkPreview(key)
+    promise: loadLinkPreview(key, settings)
       .catch(() => UNAVAILABLE)
       .then((result) => {
         entry.expiresAt = Date.now() + (result.kind === 'page' ? PAGE_TTL_MS : UNAVAILABLE_TTL_MS)
@@ -90,7 +100,10 @@ function cacheKey(raw: string): string | null {
   }
 }
 
-async function loadLinkPreview(url: string): Promise<LinkPreviewResult> {
+async function loadLinkPreview(
+  url: string,
+  settings: () => PrivacyPolicySettings
+): Promise<LinkPreviewResult> {
   const signal = AbortSignal.timeout(DEADLINE_MS)
   const page = await fetchLinkPreviewResource(url, {
     kind: 'page',
@@ -98,7 +111,7 @@ async function loadLinkPreview(url: string): Promise<LinkPreviewResult> {
     maxBytes: MAX_PAGE_BYTES,
     signal
   })
-  if (!page) {
+  if (!page || !allowPassiveRemoteMedia(settings())) {
     return UNAVAILABLE
   }
   const metadata = readLinkPreviewMetadata(decodeHtmlBody(page.body, page.contentType), page.url)

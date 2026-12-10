@@ -15,9 +15,11 @@ This page describes optional product-usage telemetry in packaged Orca desktop bu
 
 ## Privacy mode
 
-Turn on **Settings → Privacy → Privacy mode** to pause optional network activity on this Orca host. It pauses provider quota and balance lookups, including account previews and refresh buttons, and pauses product telemetry. It also stops automatic pull-request and CI refreshes, app and agent CLI update checks, plugin catalog seeding and automatic updates, automatic AI chat and workspace naming, and idle chat compaction. Turning it off restores your saved preferences.
+Turn on **Settings → Privacy → Privacy mode** on the Orca host you want to configure. It pauses product telemetry, automatic quota and balance checks, and automatic PR, checks, issue, and Linear reads. It also pauses background updates and rules downloads, provider prewarming, marketplace discovery, automatic AI naming and idle chat compaction, link previews, and passive remote images. Turning Privacy mode off restores your saved preferences.
 
-Agent launches, chats, workers, automations you configured, and explicit actions such as pushing code, refreshing a PR, or checking for an Orca update remain available. Connections for features you use and safety checks such as the plugin revocation list and required team updates still work. The setting applies to each Orca host individually. Agent CLIs, websites, and external tools control their own connections.
+Sending chats, pushing code, manually refreshing quota or PRs, and manually checking for an Orca update still work. Orca can install a missing managed runtime when you launch an agent. Automations, bots, and quota-recovery workflows you configure can still run. Agent CLIs, websites, and external tools control their own connections.
+
+Orca refreshes governance policy and emergency update policy for governed team accounts. It refreshes the plugin revocation list at `https://orca.dev/plugins/kill-list.json` only while a revocable plugin is present, including bundled plugins installed on this host.
 
 ## What product telemetry contains
 

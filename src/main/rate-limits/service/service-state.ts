@@ -99,7 +99,7 @@ export abstract class RateLimitServiceState {
   protected isFetching = false
   // A thrown cycle saves no reading to pace the next automatic refresh.
   protected fetchThrewAt = 0
-  protected fullFetchQueued: { force: boolean } | null = null
+  protected fullFetchQueued: { force: boolean; explicit?: boolean } | null = null
   protected codexOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
   protected claudeOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
   protected grokOnlyFetchQueued = false
@@ -110,7 +110,11 @@ export abstract class RateLimitServiceState {
   protected zcodeOnlyFetchQueued = false
   protected deepseekOnlyFetchQueued = false
   protected isAntigravityFetching = false
-  protected antigravityFetchQueued: { force: boolean; allowDisabled?: boolean } | null = null
+  protected antigravityFetchQueued: {
+    force: boolean
+    allowDisabled?: boolean
+    explicit?: boolean
+  } | null = null
   protected antigravityFetchStartedAt = 0
   protected antigravityFetchIdleResolvers: (() => void)[] = []
   protected activeFetchAbortControllers = new Set<AbortController>()

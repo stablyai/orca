@@ -1,5 +1,6 @@
 // Centralize runtime consent precedence. Environment/CI overrides never mutate persisted preference, so removing them restores user intent.
 
+import { allowBackgroundTelemetry } from '../../shared/privacy/privacy-policy'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { TelemetryConsentState } from '../../shared/telemetry/telemetry-consent-types'
 import type { Store } from '../persistence/loading-store/store'
@@ -80,7 +81,7 @@ export function resolveConsent(settings: Pick<GlobalSettings, 'telemetry'>): Con
     return envOverride
   }
 
-  if (settings.privacyModeEnabled === true) {
+  if (!allowBackgroundTelemetry(settings)) {
     return { effective: 'disabled', reason: 'privacy_mode' }
   }
 
@@ -111,15 +112,18 @@ export function telemetryWithOptIn(
     // Only broken migration can omit telemetry; updateSettings deep-merges fallback state.
     ...(settings.telemetry ?? { installId: '', existedBeforeTelemetryRelease: true }),
     optedIn,
-    // An env override keeps sharing off, so the day it is lifted still needs stamping.
+    // An override keeps sharing off until it is lifted.
     ...(turnsOn
-      ? { sharingResumedDay: formatLocalDay(now), sharingWasOff: isConsentEnvOverridden() }
+      ? {
+          sharingResumedDay: formatLocalDay(now),
+          sharingWasOff: isConsentEnvOverridden() || !allowBackgroundTelemetry(settings)
+        }
       : {}),
     ...(optedIn ? {} : { sharingWasOff: true })
   }
 }
 
-/** Env overrides can turn sharing off and on between launches, so each launch records the change. */
+/** Consent overrides can turn sharing off and on between launches, so each launch records the change. */
 export function telemetryAtLaunch(
   settings: GlobalSettings,
   now = new Date()

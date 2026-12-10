@@ -1,3 +1,4 @@
+import { PassiveAvatar } from '@/components/ui/passive-avatar'
 import React from 'react'
 import { AlertTriangle, ExternalLink, LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
@@ -140,10 +141,11 @@ export function CommentCard({
       <div className="mb-1.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
         <div className="flex items-center gap-2">
           {comment.authorAvatarUrl ? (
-            <img
+            <PassiveAvatar
               src={comment.authorAvatarUrl}
+              name={comment.author}
               alt=""
-              className="size-5 rounded-full"
+              className="size-5"
               onError={(e) => {
                 e.currentTarget.style.display = 'none'
               }}

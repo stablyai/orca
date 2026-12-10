@@ -920,7 +920,7 @@
   "settings": {
     "privacyMode": {
       "title": "Privacy mode",
-      "description": "Pause quota checks, telemetry and optional background requests on this Orca host. Agent chats and workers stay available.",
+      "description": "Pause automatic requests, telemetry, and remote previews on this host. Chats, manual refreshes, and configured automations still work.",
       "keywords": "clean mode background requests polling quotas credits privacy",
       "saveFailed": "Could not save Privacy mode."
     },

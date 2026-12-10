@@ -106,7 +106,8 @@ export function createPostHogClient(
     // Omit credentials so the desktop session never attaches its cookies to telemetry.
     fetch: (url, options) => {
       if (isPrivacyModeEnabled()) {
-        return Promise.reject(new DOMException('Privacy mode', 'AbortError'))
+        // @posthog/core retries rejected AbortErrors and can stall shutdown(2_000).
+        return Promise.resolve(new Response('{}', { status: 200 }))
       }
       return getMainHttpClient().fetch(url, { ...options, credentials: 'omit' })
     }
@@ -125,6 +126,7 @@ export function observeTeamPolicyConsentSync(args: {
   getStore: () => Store | null
   isStartDeferred: () => boolean
   onTelemetryEnabled: () => void
+  onPrivacyEnabled?: () => void
 }): () => void {
   const readConsent = (): ConsentState | null => {
     const store = args.getStore()
@@ -191,6 +193,9 @@ export function observeTeamPolicyConsentSync(args: {
   const stopTeamSync = onTeamCapabilitiesInvalidated(sync)
   const stopPrivacySync = args.getStore()?.onSettingsChanged?.((updates) => {
     if ('privacyModeEnabled' in updates) {
+      if (updates.privacyModeEnabled === true) {
+        args.onPrivacyEnabled?.()
+      }
       sync()
     }
   })

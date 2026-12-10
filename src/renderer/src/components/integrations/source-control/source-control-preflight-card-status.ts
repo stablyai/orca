@@ -85,11 +85,13 @@ export function usePreflightCardStatuses(
 
   const refresh = (): void => {
     setRefreshing(true)
-    void refreshPreflightStatus({ force: true, wakeWslDistro: true }).finally(() => {
-      if (mountedRef.current) {
-        setRefreshing(false)
+    void refreshPreflightStatus({ force: true, wakeWslDistro: true, userInitiated: true }).finally(
+      () => {
+        if (mountedRef.current) {
+          setRefreshing(false)
+        }
       }
-    })
+    )
   }
 
   return {

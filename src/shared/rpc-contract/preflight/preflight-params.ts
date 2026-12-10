@@ -11,7 +11,8 @@ import type { ProjectExecutionRuntimeResolution } from '../../execution-host/pro
 
 export const PreflightCheck = lazyZodSchema(() =>
   z.object({
-    force: z.boolean().optional()
+    force: z.boolean().optional(),
+    userInitiated: z.boolean().optional()
   })
 )
 

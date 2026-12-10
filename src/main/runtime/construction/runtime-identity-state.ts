@@ -14,6 +14,7 @@ import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { TerminalAgent } from '../../../shared/agent-status/identity/terminal-agent'
 import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
 import type { RuntimeStore } from './runtime-store-contract'
+import type { PrivacyPolicySettings } from '../../../shared/privacy/privacy-policy'
 import type { RuntimeClientSettingsController } from '../client/settings/runtime-client-settings'
 import type { RuntimeAutomationController } from '../integrations/automations/runtime-automation-controller'
 import { RuntimeArtifactController } from '../artifacts/runtime-artifact-controller'
@@ -95,6 +96,10 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
   protected readonly startedAt = Date.now()
 
   protected readonly store!: RuntimeStore | null
+
+  getPrivacyPolicySettings(): PrivacyPolicySettings {
+    return this.store?.getSettings?.()
+  }
 
   protected readonly clientSettings!: RuntimeClientSettingsController
 

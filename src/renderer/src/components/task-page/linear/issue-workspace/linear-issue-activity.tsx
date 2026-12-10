@@ -1,3 +1,4 @@
+import { PassiveAvatar } from '@/components/ui/passive-avatar'
 import React from 'react'
 import { LoaderCircle, RefreshCw } from 'lucide-react'
 
@@ -22,7 +23,7 @@ function LinearIssueAvatar({
   className?: string
 }): React.JSX.Element {
   if (avatarUrl) {
-    return <img src={avatarUrl} alt={name ?? ''} className={`${className} shrink-0 rounded-full`} />
+    return <PassiveAvatar src={avatarUrl} alt={name ?? ''} className={`${className} shrink-0`} />
   }
   const initial = avatarInitialFor(name)?.toUpperCase() ?? '?'
   return (

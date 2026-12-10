@@ -22,11 +22,7 @@ import { isGhAuthenticated, isGlabAuthenticated } from './hosted-cli-auth-probe'
 
 export type { PreflightRuntimeContext }
 import { refreshAgentCommandSearchPath } from '../ipc/command-path/agent-detection-shell-path'
-import { isCliSelectionStale } from '../ipc/command-path/command-path-resolver'
-import {
-  findRunnableLocalCommand,
-  isCommandAvailable
-} from '../ipc/preflight/preflight-command-exec'
+import { detectCommandRuntime, readProviderCliStatus } from './provider-cli-runtime'
 import {
   _resetGlabOnlyCache,
   readDefaultDistroGlab,
@@ -107,31 +103,6 @@ export function _resetPreflightCache(): void {
   preflightCacheEpoch += 1
 }
 
-/** A CLI verdict and, on the local path, the exact copy that produced it. */
-type CommandRuntime = {
-  installed: boolean
-  wslTarget?: WslPreflightTarget
-  binary?: string
-  absent?: boolean
-}
-
-async function detectCommandRuntime(
-  command: 'git' | 'gh' | 'glab',
-  context?: PreflightRuntimeContext
-): Promise<CommandRuntime> {
-  const wslTarget = getPreflightWslTarget(context)
-  if (wslTarget) {
-    return (await isCommandAvailable(command, wslTarget))
-      ? { installed: true, wslTarget }
-      : { installed: false }
-  }
-  // Pin auth to the copy that passed --version, so PATH cannot select the dead shim again.
-  const probe = await findRunnableLocalCommand(command, { terminationBarrier: command !== 'git' })
-  return probe.status === 'available'
-    ? { installed: true, binary: probe.binary }
-    : { installed: false, absent: probe.status === 'absent' }
-}
-
 export type RefreshAgentsResult = {
   agents: string[]
   addedPathSegments: string[]
@@ -173,30 +144,16 @@ export async function refreshShellPathAndDetectAgents(
   }
 }
 
-async function readProviderCliStatus(
-  command: 'gh' | 'glab',
-  isAuthenticated: (probe: CommandRuntime) => Promise<boolean>,
-  context: PreflightRuntimeContext | undefined,
-  previous: ProviderCliStatus | undefined
-): Promise<{ status: ProviderCliStatus; absent?: boolean }> {
-  // A refreshed PATH can invalidate the selected executable for a signed-in CLI.
-  if (previous?.authenticated && (process.platform === 'win32' || !isCliSelectionStale(command))) {
-    return { status: previous }
-  }
-  const probe = await detectCommandRuntime(command, context)
-  return {
-    status: {
-      installed: probe.installed,
-      authenticated: probe.installed && (await isAuthenticated(probe))
-    },
-    absent: probe.absent
-  }
-}
-
 export async function runPreflightCheck(
   force = false,
-  context?: PreflightRuntimeContext
+  context?: PreflightRuntimeContext,
+  allowOnlineAuth = true
 ): Promise<PreflightStatus> {
+  if (!allowOnlineAuth) {
+    const wsl = getPreflightWslTarget(context)
+    const cached = wsl ? cachedByWslDistro.get(preflightCacheKey(wsl)) : cachedLocal
+    return cached?.result ?? executePreflightCheck(false, context, wsl, undefined, false)
+  }
   const status = await readPreflightStatus(force, context)
   if (!nativeGlabAbsent.has(status) || !isWindowsHostDefault(context)) {
     return status
@@ -292,7 +249,8 @@ async function executePreflightCheck(
   force: boolean,
   context: PreflightRuntimeContext | undefined,
   wslTarget: WslPreflightTarget | null,
-  previousLocalStatus: PreflightStatus | undefined
+  previousLocalStatus: PreflightStatus | undefined,
+  allowOnlineAuth = true
 ): Promise<PreflightStatus> {
   if (wslTarget) {
     // Mounts and polls must not start a stopped distro (E9); window focus and retry clicks wake it.
@@ -317,11 +275,19 @@ async function executePreflightCheck(
     previousLocalStatus?.git ?? detectCommandRuntime('git', context),
     readProviderCliStatus(
       'gh',
-      (probe) => isGhAuthenticated(probe, previousGhAuthenticated),
+      (probe) =>
+        allowOnlineAuth
+          ? isGhAuthenticated(probe, previousGhAuthenticated)
+          : Promise.resolve(false),
       context,
       previousLocalStatus?.gh
     ),
-    readProviderCliStatus('glab', isGlabAuthenticated, context, previousLocalStatus?.glab),
+    readProviderCliStatus(
+      'glab',
+      allowOnlineAuth ? isGlabAuthenticated : () => Promise.resolve(false),
+      context,
+      previousLocalStatus?.glab
+    ),
     previousLocalStatus ? previousLocalStatus.bitbucket : getBitbucketAuthStatus(),
     previousLocalStatus ? previousLocalStatus.azureDevOps : getAzureDevOpsAuthStatus(),
     previousLocalStatus ? previousLocalStatus.gitea : getGiteaAuthStatus()

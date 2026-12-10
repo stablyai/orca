@@ -1,3 +1,5 @@
+import { allowPassiveRemoteMedia } from '../../../../../../shared/privacy/privacy-policy'
+import { useAppStore } from '@/store/index'
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, Copy, ExternalLink, Image as ImageIcon } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -23,9 +25,8 @@ export function NativeChatRemoteImageGate({
   const t = useTranslate()
   const onLinkClick = useNativeChatLinkClick()
   const insideLink = useContext(NativeChatMarkdownImageLinkContext) !== undefined
-  const [loadedUrl, setLoadedUrl] = useState<string | null>(() =>
-    remote.kind === 'https' && isApprovedRemoteChatImageUrl(remote.url) ? remote.url : null
-  )
+  const allowed = useAppStore((s) => allowPassiveRemoteMedia(s.settings))
+  const [manualLoad, setManualLoad] = useState<{ url: string; allowed: boolean } | null>(null)
   const [copied, setCopied] = useState(false)
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -39,7 +40,8 @@ export function NativeChatRemoteImageGate({
 
   if (
     remote.kind === 'https' &&
-    (loadedUrl === remote.url || isApprovedRemoteChatImageUrl(remote.url))
+    ((manualLoad?.url === remote.url && manualLoad.allowed === allowed) ||
+      (allowed && isApprovedRemoteChatImageUrl(remote.url)))
   ) {
     return <>{renderLoaded()}</>
   }
@@ -55,7 +57,7 @@ export function NativeChatRemoteImageGate({
   const handleLoad = (event: React.MouseEvent): void => {
     stopWrapperLink(event)
     approveRemoteChatImageUrl(remote.url)
-    setLoadedUrl(remote.url)
+    setManualLoad({ url: remote.url, allowed })
     onLoad?.()
   }
 

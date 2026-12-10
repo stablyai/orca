@@ -3,6 +3,7 @@ import {
   getKnownPRAutoRefreshCadenceForHost,
   getPRAutoRefreshCadenceForHost,
   setPRAutoRefreshCadenceForHost,
+  setHostTrackerPrivacy,
   subscribePRAutoRefreshCadence,
   type PRAutoRefreshCadence
 } from '../../../../../shared/source-control/hosted-review/review-refresh-policy'
@@ -89,6 +90,7 @@ export function rememberHostPRAutoRefreshCadence(
 
 export function forgetHostPRAutoRefreshCadence(environmentId: string): void {
   revokePendingRead(environmentId, true)
+  setHostTrackerPrivacy(environmentId, null)
   setHostLacksSetting(environmentId, false)
   setPRAutoRefreshCadenceForHost(environmentId, null)
 }

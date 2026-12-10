@@ -45,7 +45,11 @@ export type PreflightRuntimeContext = {
 
 export type PreflightApi = {
   check: (
-    args?: PreflightRuntimeContext & { force?: boolean; wakeWslDistro?: boolean }
+    args?: PreflightRuntimeContext & {
+      force?: boolean
+      wakeWslDistro?: boolean
+      userInitiated?: boolean
+    }
   ) => Promise<PreflightStatus>
   /** Complete by default; background callers opt into host-owned enabled preferences. */
   detectAgents: (

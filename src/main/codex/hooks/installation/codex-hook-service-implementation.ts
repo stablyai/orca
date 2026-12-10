@@ -225,10 +225,16 @@ export class CodexHookService {
   async install(
     runtimeHomePath: string = getOrcaManagedCodexHomePath(),
     launchesCodex = true,
-    isHooksEnabled: () => boolean = () => true
+    isHooksEnabled: () => boolean = () => true,
+    allowTrustProbe = true
   ): Promise<AgentHookInstallStatus> {
     this.localLaunchPreparation.clear()
-    return this.localLaunchPreparation.install(runtimeHomePath, launchesCodex, isHooksEnabled)
+    return this.localLaunchPreparation.install(
+      runtimeHomePath,
+      launchesCodex,
+      isHooksEnabled,
+      allowTrustProbe
+    )
   }
 
   // Reuse only a complete pass whose actual observations and fresh inputs still agree.

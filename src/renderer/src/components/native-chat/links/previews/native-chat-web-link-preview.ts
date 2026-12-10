@@ -1,3 +1,5 @@
+import { allowPassiveRemoteMedia } from '../../../../../../shared/privacy/privacy-policy'
+import { useAppStore } from '@/store/index'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
   linkPreviewSize,
@@ -51,6 +53,9 @@ async function fetchWebLinkPreview(
   url: string,
   runtimeEnvironmentId: string | null
 ): Promise<LinkPreview | null> {
+  if (!allowPassiveRemoteMedia(useAppStore.getState().settings)) {
+    return null
+  }
   // A chat on a runtime environment previews from that host, like its GitHub lookups.
   const result = runtimeEnvironmentId
     ? await callRuntimeRpc<LinkPreviewResult>(
@@ -74,6 +79,9 @@ export function loadWebLinkPreview(
   url: string,
   runtimeEnvironmentId: string | null
 ): Promise<LinkPreview | null> {
+  if (!allowPassiveRemoteMedia(useAppStore.getState().settings)) {
+    return Promise.resolve(null)
+  }
   return previews.load(cacheKey(url, runtimeEnvironmentId), () =>
     fetchWebLinkPreview(url, runtimeEnvironmentId)
   )

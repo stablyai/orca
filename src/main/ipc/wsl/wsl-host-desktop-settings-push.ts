@@ -82,7 +82,8 @@ const CHAT_AUTO_NAME_PUSH_TIMEOUT_MS = 15_000
 export function pushHostChatAutoName(
   getUserDataPath: () => string,
   environmentId: string,
-  store: Pick<Store, 'getSettings'>
+  store: Pick<Store, 'getSettings'>,
+  syncPrivacyMode = false
 ): void {
   const call = (method: string, params: unknown) =>
     callRuntimeEnvironment(
@@ -102,6 +103,7 @@ export function pushHostChatAutoName(
     () => {
       const settings = store.getSettings()
       return {
+        ...(syncPrivacyMode ? { privacyModeEnabled: settings.privacyModeEnabled ?? false } : {}),
         nativeChatAutoName: settings.nativeChatAutoName !== false,
         antigravityChatNaming: settings.antigravityChatNaming === true
       }

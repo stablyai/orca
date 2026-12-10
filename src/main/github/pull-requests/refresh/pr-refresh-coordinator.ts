@@ -1,3 +1,7 @@
+import {
+  allowAutomaticTrackerReads,
+  type PrivacyPolicySettings
+} from '../../../../shared/privacy/privacy-policy'
 import { sharedPromiseSettlementWaiters } from '../../../../shared/concurrency/promise-settlement-waiters'
 import { runImmediatePRRefresh } from './pr-refresh-immediate-read'
 import type {
@@ -40,6 +44,20 @@ import {
 } from '../../client/lookup/pr-branch-read-resources'
 import { hostedPRReadSettlement } from './hosted-pr-read-settlement'
 
+let readPrivacySettings: () => PrivacyPolicySettings = () => undefined
+
+export function setPRRefreshPrivacySettings(read: () => PrivacyPolicySettings): void {
+  readPrivacySettings = read
+}
+
+function permitsRefresh(reason: GitHubPRRefreshReason): boolean {
+  return (
+    reason === 'manual' ||
+    reason === 'post-push' ||
+    allowAutomaticTrackerReads(readPrivacySettings())
+  )
+}
+
 const retry = new PRRefreshRetryState()
 // Dropping an old gate index entry must not forget a visible row's current failure.
 const queue = new PRRefreshQueue((key) => {
@@ -64,7 +82,7 @@ const visibility = new PRRefreshVisibility((key) => {
   }
 })
 const events = new PRRefreshEventPublisher()
-const drainer = new PRRefreshQueueDrainer(queue, pacing, visibility, retry, events)
+const drainer = new PRRefreshQueueDrainer(queue, pacing, visibility, retry, events, permitsRefresh)
 setPRBranchReadCompletion((outcome, producer, prepared, request) =>
   drainer.scheduler.reconcileCompletion(outcome, prepared, request, producer)
 )
@@ -88,6 +106,9 @@ export function schedulePRWatchRead(
   dueAt: number,
   options: { defer?: boolean; plan?: PRWatchPlan } = {}
 ): void {
+  if (!permitsRefresh('watch')) {
+    return
+  }
   schedulePRWatchEntry(queue, job, candidate, dueAt, options.defer === true, options.plan)
   drainer.schedule()
 }
@@ -237,7 +258,7 @@ export function enqueuePRRefresh(
 ): void {
   const alias = aliasFromCandidate(candidate)
   const key = refreshKey(candidate)
-  const skippedReason = validateCandidate(candidate)
+  const skippedReason = permitsRefresh(reason) ? validateCandidate(candidate) : 'fresh'
   if (skippedReason) {
     queue.removeInvalidAlias(key, alias)
     events.record('skipped', reason, skippedReason)
@@ -264,6 +285,10 @@ export function reportVisiblePRRefreshCandidates(
   generation: number,
   windowId: number
 ): void {
+  if (!permitsRefresh('visible')) {
+    clearVisiblePRRefreshWindow(windowId)
+    return
+  }
   refreshPRPolicyContext()
   const reported = visibility.report(candidates, generation, windowId)
   if (!reported) {
@@ -291,6 +316,14 @@ export function refreshPRNow(
   reason: GitHubPRRefreshReason = 'manual',
   options: { userRefresh?: boolean } = {}
 ): Promise<PRSnapshotReply> {
+  if (!options.userRefresh && !permitsRefresh(reason)) {
+    return Promise.resolve({
+      kind: 'upstream-error',
+      errorType: 'repo_unavailable',
+      message: 'Automatic refresh is paused by Privacy mode.',
+      fetchedAt: Date.now()
+    })
+  }
   return runImmediatePRRefresh(
     { queue, retry, visibility, events, drainer },
     candidate,

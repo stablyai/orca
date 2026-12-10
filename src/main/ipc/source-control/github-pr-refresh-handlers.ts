@@ -1,3 +1,4 @@
+import { allowAutomaticTrackerReads } from '../../../shared/privacy/privacy-policy'
 import type {
   GitHubPRRefreshCandidate,
   GitHubPRRefreshEnqueueResult,
@@ -71,6 +72,9 @@ export function registerGitHubPRRefreshHandlers(
       }
     ) => {
       const repo = assertRegisteredGitHubRepo(args, store)
+      if (args.userRefresh !== true && !allowAutomaticTrackerReads(store.getSettings())) {
+        return null
+      }
       const localGitOptions = getGitHubLocalGitOptionArgs(store, repo)[0]
       const hostedReviewOptions = localGitOptions
         ? { localGitExecOptions: localGitOptions }

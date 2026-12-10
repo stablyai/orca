@@ -1,3 +1,4 @@
+import { allowPassiveRemoteMedia } from '../../shared/privacy/privacy-policy'
 import { announceAgentCliUpdatesFinished } from '../agent-cli-update/agent-cli-update-events'
 import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
 import { chatMailPlace } from '../external-conversations/external-conversation-links'
@@ -148,7 +149,8 @@ class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
   // The phone's page shell loads no https image, so it draws repo icons from these.
   readonly repoIconDataUrls = new RepoIconDataUrls({
     repos: () => this.store?.getRepos() ?? [],
-    fetch: runtimeIconFetch,
+    fetch: runtimeIconFetch(() => this.getPrivacyPolicySettings()),
+    allowRemote: () => allowPassiveRemoteMedia(this.getPrivacyPolicySettings()),
     encoder: () => getRuntimeDesktopSurface().encodeRepoIconPng
   })
   readonly collapseWriteOrder = ORCA_SIDEBAR_INPUTS_IS_MAIN ? new CollapseWriteOrder() : null

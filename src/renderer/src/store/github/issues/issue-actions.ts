@@ -1,3 +1,4 @@
+import { allowAutomaticTrackerReadsForHost } from '../../../../../shared/source-control/hosted-review/review-refresh-policy'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
@@ -33,6 +34,15 @@ export const createIssueActions = (
       repo !== undefined
     )
     const cached = get().issueCache[cacheKey]
+    const target = getGitHubSourceTarget(get(), repo, options?.sourceContext)
+    if (
+      !allowAutomaticTrackerReadsForHost(
+        get().settings,
+        target.kind === 'environment' ? target.environmentId : null
+      )
+    ) {
+      return cached?.data ?? null
+    }
     if (isFresh(cached)) {
       return cached.data
     }
@@ -46,7 +56,7 @@ export const createIssueActions = (
       try {
         const requestContext = getGitHubWorkItemRequestContext(
           get(),
-          getGitHubSourceTarget(get(), repo, options?.sourceContext),
+          target,
           repoId ?? repoPath,
           repoPath,
           options?.sourceContext

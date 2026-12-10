@@ -57,6 +57,7 @@ export class RepoIconDataUrls {
     private readonly options: {
       repos: () => readonly Repo[]
       fetch: RepoIconFetch
+      allowRemote?: () => boolean
       encoder: () => IconPngEncoder | undefined
       now?: () => number
       fetchTimeoutMs?: number
@@ -102,7 +103,7 @@ export class RepoIconDataUrls {
   }
 
   private dataUrlFor(id: string, icon: ImageRepoIcon | undefined): Promise<string | null> {
-    if (!icon) {
+    if (!icon || (icon.src.startsWith('https:') && this.options.allowRemote?.() === false)) {
       return Promise.resolve(null)
     }
     const now = this.now()

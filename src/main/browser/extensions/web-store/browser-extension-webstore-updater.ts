@@ -1,3 +1,4 @@
+import { allowBackgroundUpdatesAndRules } from '../../../../shared/privacy/privacy-policy'
 import { net } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
@@ -14,7 +15,10 @@ import {
 } from './browser-extension-held-updates'
 import { requestBrowserExtensionInstallPrompt } from '../permissions/browser-extension-install-prompt'
 import { getBrowserExtensionInstallStore } from '../installation/browser-extension-install-store'
-import { isBrowserExtensionSupportEnabled } from '../browser-extension-support'
+import {
+  getBrowserExtensionUpdateSettings,
+  isBrowserExtensionSupportEnabled
+} from '../browser-extension-support'
 import { readBrowserExtensionIconDataUrl } from '../installation/browser-extension-manifest'
 import {
   samePermissionSummary,
@@ -38,8 +42,6 @@ import {
  */
 
 const UPDATE_CHECK_URL = 'https://update.googleapis.com/service/update2/json'
-const FIRST_CHECK_DELAY_MS = 60_000
-const CHECK_INTERVAL_MS = 5 * 60 * 60_000
 const RESPONSE_PREFIX = ")]}'"
 
 export type BrowserExtensionUpdate = {
@@ -204,6 +206,9 @@ async function applyUpdate(
       return
     }
     const granted = await installedAccess(extension)
+    if (!updatesAllowed()) {
+      return
+    }
     const staged = await stageUpdate(extension, update)
     if (!staged) {
       return
@@ -269,7 +274,7 @@ export async function reviewHeldBrowserExtensionUpdate(
 let checking = false
 
 export async function checkForBrowserExtensionUpdates(): Promise<void> {
-  if (checking || !isBrowserExtensionSupportEnabled()) {
+  if (checking || !isBrowserExtensionSupportEnabled() || !updatesAllowed()) {
     return
   }
   checking = true
@@ -289,6 +294,9 @@ export async function checkForBrowserExtensionUpdates(): Promise<void> {
       }
     }
     for (const update of updates) {
+      if (!updatesAllowed()) {
+        return
+      }
       const extension = byId.get(update.extensionId)
       // Why skip a held version: it would download again only to be held again.
       if (
@@ -311,18 +319,5 @@ export async function checkForBrowserExtensionUpdates(): Promise<void> {
   }
 }
 
-let started = false
-
-/** Checks shortly after launch and then every five hours, off the startup path. */
-export function startBrowserExtensionUpdateChecks(options?: { runImmediately?: boolean }): void {
-  if (started) {
-    return
-  }
-  started = true
-  if (options?.runImmediately) {
-    void checkForBrowserExtensionUpdates()
-  } else {
-    setTimeout(() => void checkForBrowserExtensionUpdates(), FIRST_CHECK_DELAY_MS).unref()
-  }
-  setInterval(() => void checkForBrowserExtensionUpdates(), CHECK_INTERVAL_MS).unref()
-}
+export const updatesAllowed = (): boolean =>
+  allowBackgroundUpdatesAndRules(getBrowserExtensionUpdateSettings()?.getSettings())

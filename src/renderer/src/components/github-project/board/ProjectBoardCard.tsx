@@ -1,3 +1,4 @@
+import { PassiveAvatar } from '@/components/ui/passive-avatar'
 import React from 'react'
 import { FileText, GitPullRequest, Lock } from 'lucide-react'
 import { cn } from '@/lib/class-names'
@@ -84,12 +85,13 @@ export default function ProjectBoardCard({
           <div className="flex shrink-0 -space-x-1.5">
             {row.content.assignees.slice(0, 3).map((user) =>
               user.avatarUrl ? (
-                <img
+                <PassiveAvatar
                   key={user.login}
                   src={user.avatarUrl}
                   alt={user.login}
                   title={user.login}
-                  className="size-4 rounded-full border border-background"
+                  outline="background"
+                  className="size-4"
                 />
               ) : (
                 <span

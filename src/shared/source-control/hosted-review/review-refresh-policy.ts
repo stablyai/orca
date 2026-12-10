@@ -1,3 +1,7 @@
+import {
+  allowAutomaticTrackerReads,
+  type PrivacyPolicySettings
+} from '../../privacy/privacy-policy'
 import type { HostedReviewState } from './hosted-review-contracts'
 import type { CheckStatus } from '../../github/pull-requests/pull-request-types'
 
@@ -13,7 +17,7 @@ export type PRAutoRefreshCadence = (typeof PR_AUTO_REFRESH_CADENCES)[number]
 export function effectivePRAutoRefreshCadence(
   settings?: (PRAutoRefreshSettings & { privacyModeEnabled?: boolean }) | null
 ): PRAutoRefreshCadence | undefined {
-  return settings?.privacyModeEnabled === true ? 'off' : settings?.prAutoRefresh
+  return allowAutomaticTrackerReads(settings) ? settings?.prAutoRefresh : 'off'
 }
 
 export type PRAutoRefreshSettings = {
@@ -43,6 +47,7 @@ export function normalizePRAutoRefreshCadence(value: unknown): PRAutoRefreshCade
 // which is also what the host itself enforces for that client's timed reads.
 let processCadence: PRAutoRefreshCadence = 'default'
 const hostCadences = new Map<string, PRAutoRefreshCadence>()
+const privateHosts = new Set<string>()
 /** Called with the host whose cadence changed: null for this process's own setting. */
 export type PRAutoRefreshCadenceListener = (hostKey: string | null) => void
 const cadenceListeners = new Set<PRAutoRefreshCadenceListener>()
@@ -85,6 +90,26 @@ export function setPRAutoRefreshCadenceForHost(hostKey: string, value: unknown):
   notifyCadenceChanged(hostKey)
 }
 
+export function setHostTrackerPrivacy(hostKey: string, settings: PrivacyPolicySettings): void {
+  const paused = !allowAutomaticTrackerReads(settings)
+  if (privateHosts.has(hostKey) === paused) {
+    return
+  }
+  if (paused) {
+    privateHosts.add(hostKey)
+  } else {
+    privateHosts.delete(hostKey)
+  }
+  notifyCadenceChanged(hostKey)
+}
+
+export function allowAutomaticTrackerReadsForHost(
+  settings: PrivacyPolicySettings,
+  hostKey?: string | null
+): boolean {
+  return hostKey ? !privateHosts.has(hostKey) : allowAutomaticTrackerReads(settings)
+}
+
 /** The cadence that governs work on `hostKey`: this process's own setting for local work (null),
  *  the remembered setting of a paired host, or Default while that host has not said. */
 export function getPRAutoRefreshCadenceForHost(
@@ -93,7 +118,7 @@ export function getPRAutoRefreshCadenceForHost(
   if (hostKey === null || hostKey === undefined) {
     return processCadence
   }
-  return hostCadences.get(hostKey) ?? 'default'
+  return privateHosts.has(hostKey) ? 'off' : (hostCadences.get(hostKey) ?? 'default')
 }
 
 /** A paired host's remembered setting, or null while that host has not said. Schedulers use

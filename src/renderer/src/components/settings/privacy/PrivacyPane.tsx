@@ -1,6 +1,6 @@
+import { allowBackgroundTelemetry } from '../../../../../shared/privacy/privacy-policy'
 import { useEffect, useState } from 'react'
 import { ShieldCheck } from 'lucide-react'
-import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { TelemetryConsentState } from '../../../../../shared/telemetry/telemetry-consent-types'
@@ -16,6 +16,12 @@ import { PrivacyDiagnosticsSection } from './PrivacyDiagnosticsSection'
 import { PRIVACY_SETTING_ANCHORS, privacyModeTitle, privacyModeDescription } from './privacy-search'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import {
+  useHostSetting,
+  useSettingsHostLabel,
+  getHostSettingUnsupportedNote
+} from '../host-scope/use-host-setting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 
@@ -24,6 +30,7 @@ export type BlockedReason = { kind: 'env'; reason: EnvBlockedReason }
 
 type PrivacyPaneProps = {
   settings: GlobalSettings
+  hostScope: SettingsHostScope
 }
 
 const PRIVACY_PANE_BLOCKED_HELPER_ID = 'privacy-pane-blocked-helper'
@@ -57,7 +64,7 @@ export function computeBlockedReason(consent: TelemetryConsentState | null): Blo
   return null
 }
 
-export function PrivacyPane({ settings }: PrivacyPaneProps): React.JSX.Element {
+export function PrivacyPane({ settings, hostScope }: PrivacyPaneProps): React.JSX.Element {
   const t = useTranslate()
   const [consent, setConsent] = useState<TelemetryConsentState | null>(null)
   const [inFlight, setInFlight] = useState(false)
@@ -65,7 +72,21 @@ export function PrivacyPane({ settings }: PrivacyPaneProps): React.JSX.Element {
   const mountedRef = useMountedRef()
   const fetchSettings = useAppStore((s) => s.fetchSettings)
   const updateSettings = useAppStore((s) => s.updateSettingsOrThrow)
-  const privacyModeEnabled = settings.privacyModeEnabled === true
+  const privacyModeEnabled = !allowBackgroundTelemetry(settings)
+  const hostName = useSettingsHostLabel(hostScope.target)
+  const {
+    setting: hostPrivacy,
+    readOnly,
+    update: updateHostPrivacy
+  } = useHostSetting({
+    owner: hostScope.target,
+    available: hostScope.available,
+    settingKey: 'privacyModeEnabled',
+    localSettings: settings,
+    updateLocalSettings: updateSettings,
+    updateFailedMessage: t('settings.privacyMode.saveFailed', 'Could not save Privacy mode.')
+  })
+  const hostPrivacyEnabled = hostPrivacy.state === 'ready' && hostPrivacy.value
 
   useEffect(() => {
     let stale = false
@@ -99,15 +120,11 @@ export function PrivacyPane({ settings }: PrivacyPaneProps): React.JSX.Element {
 
   const togglePrivacyMode = (): void => {
     setSavingMode(true)
-    void updateSettings({ privacyModeEnabled: !privacyModeEnabled })
-      .catch(() => {
-        toast.error(t('settings.privacyMode.saveFailed', 'Could not save Privacy mode.'))
-      })
-      .finally(() => {
-        if (mountedRef.current) {
-          setSavingMode(false)
-        }
-      })
+    void updateHostPrivacy(!hostPrivacyEnabled).finally(() => {
+      if (mountedRef.current) {
+        setSavingMode(false)
+      }
+    })
   }
 
   return (
@@ -115,9 +132,13 @@ export function PrivacyPane({ settings }: PrivacyPaneProps): React.JSX.Element {
       <div id={PRIVACY_SETTING_ANCHORS.mode}>
         <SettingsSwitchRow
           label={privacyModeTitle(t)}
-          description={privacyModeDescription(t)}
-          checked={privacyModeEnabled}
-          disabled={savingMode || inFlight}
+          description={
+            hostPrivacy.state === 'unsupported' || readOnly
+              ? getHostSettingUnsupportedNote(hostName, t)
+              : privacyModeDescription(t)
+          }
+          checked={hostPrivacyEnabled}
+          disabled={hostPrivacy.state !== 'ready' || readOnly || savingMode || inFlight}
           onChange={togglePrivacyMode}
         />
       </div>

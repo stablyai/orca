@@ -1,3 +1,4 @@
+import { setHostTrackerPrivacy } from '../../../../../shared/source-control/hosted-review/review-refresh-policy'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { runtimeHostContactForEntry } from '../../../../../shared/remote-runtime/host-status/runtime-host-contact'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -75,14 +76,12 @@ function startHostRead(environmentId: string, reader: Reader): HostRead {
   read.settled = reader(environmentId)
     .then((settings) => {
       if (!read.dirty && !authority.revoked) {
+        setHostTrackerPrivacy(environmentId, settings)
         // A host that knows the setting always sends it; an answer without it is an older Orca.
         if (settings.prAutoRefresh === undefined) {
           noteHostLacksPRAutoRefresh(environmentId)
         } else {
-          rememberHostPRAutoRefreshCadence(
-            environmentId,
-            settings.privacyModeEnabled === true ? 'off' : settings.prAutoRefresh
-          )
+          rememberHostPRAutoRefreshCadence(environmentId, settings.prAutoRefresh)
         }
       }
     })

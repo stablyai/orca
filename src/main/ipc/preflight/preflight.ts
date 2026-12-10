@@ -1,3 +1,4 @@
+import { allowAutomaticTrackerReads } from '../../../shared/privacy/privacy-policy'
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
@@ -55,9 +56,15 @@ export function registerPreflightHandlers(
     'preflight:check',
     async (
       _event,
-      args?: PreflightRuntimeContext & PreflightWake & { force?: boolean }
+      args?: PreflightRuntimeContext & PreflightWake & { force?: boolean; userInitiated?: boolean }
     ): Promise<PreflightStatus> => {
-      return runPreflightAct(args, () => runPreflightCheck(args?.force, args))
+      return runPreflightAct(args, () =>
+        runPreflightCheck(
+          args?.force,
+          args,
+          args?.userInitiated === true || allowAutomaticTrackerReads(store?.getSettings())
+        )
+      )
     }
   )
 

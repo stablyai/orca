@@ -21,8 +21,6 @@ import { hostSelectionId } from '../../../providers/accounts/host-account-mutati
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
 import { agyCooldownKey, agyQuotaGroup } from '../../../antigravity/agy-quota-group'
-import { agyUsageLimitAccounts } from '../../../antigravity/agy-usage-limit-accounts'
-import { restartIdleAgyChats } from '../../rpc/methods/accounts/antigravity-chat-backend'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 
 type AccountUsageReader = NonNullable<
@@ -69,6 +67,8 @@ type AccountSettings = Partial<
     | 'agentDefaultEnv'
     | 'httpProxyUrl'
     | 'httpProxyBypassRules'
+    | 'nativeChatAutoContinueAfterUsageLimit'
+    | 'automaticAccountSwitching'
   >
 >
 
@@ -80,7 +80,7 @@ type WitnessedSource =
 export type UsageLimitAccountSourceDeps = {
   rateLimits: () => Pick<
     RateLimitService,
-    'usageReadingAccount' | 'usageReading' | 'requestUsageReading'
+    'usageReadingAccount' | 'usageReading' | 'requestUsageReading' | 'requestUsageRecoveryReading'
   > | null
   /** Replaced, never mutated, on every write, so its identity names the settings it holds. */
   settings: () => AccountSettings
@@ -127,6 +127,12 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
         return undefined
       }
       const settings = deps.settings()
+      const requestReading = (notWithinMs?: number): boolean => {
+        const options = notWithinMs === undefined ? {} : { notWithinMs }
+        return continuesAfterUsageLimit(deps.settings())
+          ? service.requestUsageRecoveryReading(provider, options)
+          : service.requestUsageReading(provider, options)
+      }
       const reading = service.usageReadingAccount(provider)
       const home = await canonicalHome(path)
       if (provider === 'claude') {
@@ -148,8 +154,7 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
         // No reading has said where it was taken yet (a headless start polls nothing on its own).
         return {
           scope,
-          bootstrap: (notWithinMs) =>
-            service.requestUsageReading(provider, notWithinMs === undefined ? {} : { notWithinMs })
+          bootstrap: requestReading
         }
       }
       if ((await canonicalHome(reading.home)) !== home) {
@@ -165,27 +170,13 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
             service.usageReadingAccount(provider) === reading
               ? service.usageReading(provider)
               : null,
-          refresh: (notWithinMs) =>
-            service.requestUsageReading(provider, notWithinMs === undefined ? {} : { notWithinMs })
+          refresh: requestReading
         }
       }
     }
   }
 }
-/** agy's saved accounts and sign-in methods share one home, so a hold reads which one starts now. */
-export function withSavedAccounts(
-  sources: ReturnType<typeof usageLimitAccountSources>,
-  readAntigravityChatAuth: () => unknown
-) {
-  const { witness, ...accounts } = agyUsageLimitAccounts(readAntigravityChatAuth, {
-    onDirectLoginChanged: () => restartIdleAgyChats({ runtime: 'host' })
-  })
-  return {
-    ...sources,
-    ...accounts,
-    accountWitness: (provider: string) => sources.accountWitness(provider) + witness(provider)
-  }
-}
+export { withSavedAccounts } from './usage-limit-saved-accounts'
 
 /** When automatic switching is on and every other switchable account for `provider` is cooling down,
  *  returns the earliest cooldown end (> now); otherwise undefined. */
