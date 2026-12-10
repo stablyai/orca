@@ -68,7 +68,9 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
       // Bookkeeping only: a database that refuses the update leaves the row as it was, which the
       // exit path above does not wait for. Let no failure here skip the rest of the exit.
       try {
-        db.settleExternallyEndedWorkerTerminals(processIncarnation)
+        if (options.processDeathCertified === true) {
+          db.settleExternallyEndedWorkerTerminals(processIncarnation)
+        }
       } catch (error) {
         console.warn('[orchestration] could not settle an externally ended worker terminal', error)
       }
