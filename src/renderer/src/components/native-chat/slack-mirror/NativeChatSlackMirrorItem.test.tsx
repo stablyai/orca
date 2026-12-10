@@ -37,7 +37,7 @@ const mirror: NativeChatSlackMirror = {
   status: async () => ({ channelName: '#eng', customize: false })
 }
 
-it('Update in Slack opens Slack setup for the bot and the thread's Slack workspace', async () => {
+it('Update in Slack opens Slack setup for the bot and the Slack workspace of its thread', async () => {
   render(
     <TooltipProvider>
       <NativeChatSlackMirrorContext.Provider value={mirror}>
