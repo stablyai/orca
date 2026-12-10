@@ -16,6 +16,12 @@ function toastIfFailed(result: MetaWriteResult, message: string): void {
   }
 }
 
+// Why: a host switch can land while the menu or name dialog is open, so writes recheck the gate.
+function canJoinNow(worktree: Pick<Worktree, 'id' | 'hostId'>): boolean {
+  const state = useAppStore.getState()
+  return canJoinCollections(state, state.collectionsHostId, worktree)
+}
+
 /** Collection membership gestures for one worktree's context menu. */
 export function useWorktreeCollectionActions(worktree: Worktree) {
   const collections = useAppStore((s) => s.collections)
@@ -48,21 +54,24 @@ export function useWorktreeCollectionActions(worktree: Worktree) {
 
   const handleAddToCollection = useCallback(
     async (collectionId: string): Promise<void> => {
+      const failed = translate(
+        'auto.components.sidebar.AddCollectionDialog.addWorktreeFailed',
+        'Could not add {{value0}} to the collection',
+        { value0: worktree.displayName }
+      )
+      if (!canJoinNow({ id: worktree.id, hostId: worktree.hostId })) {
+        toast.error(failed)
+        return
+      }
       const collectionIds = assignCollectionMembership(worktree.collectionIds, collectionId, {
         exclusive: exclusiveCollectionMembership
       })
-      toastIfFailed(
-        await updateWorktreeMeta(worktree.id, { collectionIds }, hostOption),
-        translate(
-          'auto.components.sidebar.AddCollectionDialog.addWorktreeFailed',
-          'Could not add {{value0}} to the collection',
-          { value0: worktree.displayName }
-        )
-      )
+      toastIfFailed(await updateWorktreeMeta(worktree.id, { collectionIds }, hostOption), failed)
     },
     [
       updateWorktreeMeta,
       worktree.id,
+      worktree.hostId,
       worktree.collectionIds,
       worktree.displayName,
       exclusiveCollectionMembership,
@@ -87,7 +96,9 @@ export function useWorktreeCollectionActions(worktree: Worktree) {
   )
   const handleSubmitNewCollection = useCallback(
     async (name: string) => {
-      const created = await createCollection(name)
+      const created = canJoinNow({ id: worktree.id, hostId: worktree.hostId })
+        ? await createCollection(name)
+        : null
       if (!created) {
         toast.error(
           translate(
@@ -102,7 +113,7 @@ export function useWorktreeCollectionActions(worktree: Worktree) {
       // retrying from the dialog would create a second collection.
       await handleAddToCollection(created.id)
     },
-    [createCollection, handleAddToCollection]
+    [createCollection, handleAddToCollection, worktree.id, worktree.hostId]
   )
 
   return {

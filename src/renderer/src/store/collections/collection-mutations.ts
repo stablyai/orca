@@ -2,9 +2,17 @@ import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
 import type { Collection } from '../../../../shared/collection-types'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
-import { defaultScopeHost } from '../../runtime/hosts/selection/default-creation-host'
+import { ipcOrRuntimeTargetForHostId } from '../../runtime/rpc/targets/runtime-client-target'
 import type { RepoSlice } from '../repos/repo-state'
 import { selectWorktreesByRepo } from '../workspaces/catalog/workspace-record-fields'
+
+// Why: collections belong to the catalog's host, which can lag the focused host during a switch;
+// mutations go there (none before it loads) and land only if that catalog is still showing.
+function catalogTarget(state: AppState) {
+  const hostId = state.collectionsHostId
+  const target = hostId ? ipcOrRuntimeTargetForHostId(hostId) : null
+  return target ? { hostId, target } : null
+}
 
 export function createCollectionMutationActions(
   set: Parameters<StateCreator<AppState>>[0],
@@ -12,8 +20,12 @@ export function createCollectionMutationActions(
 ): Pick<RepoSlice, 'createCollection' | 'updateCollection' | 'deleteCollection'> {
   return {
     createCollection: async (name) => {
+      const catalog = catalogTarget(get())
+      if (!catalog) {
+        return null
+      }
+      const { hostId, target } = catalog
       try {
-        const target = defaultScopeHost(get().settings)
         const collection =
           target.kind === 'local'
             ? await window.api.collections.create({ name })
@@ -28,7 +40,9 @@ export function createCollectionMutationActions(
         if (!collection) {
           return null
         }
-        set((s) => ({ collections: [...s.collections, collection] }))
+        set((s) =>
+          s.collectionsHostId === hostId ? { collections: [...s.collections, collection] } : s
+        )
         return collection
       } catch (err) {
         console.error('Failed to create collection:', err)
@@ -37,8 +51,12 @@ export function createCollectionMutationActions(
     },
 
     updateCollection: async (collectionId, updates) => {
+      const catalog = catalogTarget(get())
+      if (!catalog) {
+        return null
+      }
+      const { hostId, target } = catalog
       try {
-        const target = defaultScopeHost(get().settings)
         const updated =
           target.kind === 'local'
             ? await window.api.collections.update({ collectionId, updates })
@@ -51,11 +69,15 @@ export function createCollectionMutationActions(
                 )
               ).collection
         if (updated) {
-          set((s) => ({
-            collections: s.collections.map((collection) =>
-              collection.id === collectionId ? updated : collection
-            )
-          }))
+          set((s) =>
+            s.collectionsHostId === hostId
+              ? {
+                  collections: s.collections.map((collection) =>
+                    collection.id === collectionId ? updated : collection
+                  )
+                }
+              : s
+          )
         }
         return updated
       } catch (err) {
@@ -65,8 +87,12 @@ export function createCollectionMutationActions(
     },
 
     deleteCollection: async (collectionId) => {
+      const catalog = catalogTarget(get())
+      if (!catalog) {
+        return false
+      }
+      const { hostId, target } = catalog
       try {
-        const target = defaultScopeHost(get().settings)
         const deleted =
           target.kind === 'local'
             ? await window.api.collections.delete({ collectionId })
@@ -78,7 +104,7 @@ export function createCollectionMutationActions(
                   { timeoutMs: 15_000 }
                 )
               ).deleted
-        if (deleted) {
+        if (deleted && get().collectionsHostId === hostId) {
           // Why: mirror the server-side strip now; computed outside set() so the updater stays pure.
           const collectionGroupPrefix = `collection:${collectionId}`
           const state = get()
