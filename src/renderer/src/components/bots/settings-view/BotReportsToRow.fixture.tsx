@@ -14,7 +14,7 @@ function Row({ bot }: { bot: typeof chief }): React.JSX.Element {
     <div className="settings-view-shell bg-background px-8 py-6">
       <div data-bot-settings-root className="@container/settings-view">
         <SettingsInsetGroup title="Agent">
-          <BotReportsToSelect bot={bot} bots={BOTS} save={() => {}} />
+          <BotReportsToSelect bot={bot} bots={BOTS} save={async () => {}} />
         </SettingsInsetGroup>
       </div>
     </div>

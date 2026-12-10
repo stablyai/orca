@@ -214,16 +214,20 @@ export async function createBot(
   return stampBotHost(hostId, bot)
 }
 
-/** Shown at once, so a second change made before the first lands builds on it. The result is the
- *  host's own, with the reports it says moved when the update set who the bot reports to. */
+/** Shown at once, so a second change made before the first lands builds on it; a reporting line is
+ *  the exception and shows once its host has filed it. The result is the host's own, with the
+ *  reports it says moved when the update set who the bot reports to. */
 export async function saveBotUpdate(
   target: BotRef,
   updates: BotUpdateParams['updates']
 ): Promise<BotUpdateResult> {
   const { hostId } = target
+  // Who it reports to waits for the host, which may file it under the top of a line and move its
+  // reports with it in the same step: shown early, the list would hold a line two levels deep.
+  const { reportsTo: _filedByHost, ...shown } = updates
   publish(
     readHostBots(hostId).map((entry) =>
-      entry.id === target.id ? applyBotUpdates(entry, updates) : entry
+      entry.id === target.id ? applyBotUpdates(entry, shown) : entry
     ),
     undefined,
     hostId

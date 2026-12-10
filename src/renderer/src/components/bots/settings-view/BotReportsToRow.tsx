@@ -1,5 +1,6 @@
 // Bot settings: the bot this one reports to on its computer, or its owner.
 import { Network } from 'lucide-react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import {
   Select,
@@ -30,10 +31,13 @@ export function BotReportsToSelect({
   bot: Bot
   /** Every bot on the same computer, this one included. */
   bots: readonly Bot[]
-  /** null is the owner. */
-  save: (reportsTo: string | null) => void
+  /** null is the owner. Settles once the host has answered and `bots` shows its answer. */
+  save: (reportsTo: string | null) => Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
+  // The pick shows on the control while its host files it. `bots` changes only to what the host saved,
+  // so the org chart never draws the asked line before the reports that follow it have moved.
+  const [picked, setPicked] = useState<{ botId: string; value: string } | null>(null)
   const managers = botManagers(bots)
   const manager = managers.get(bot.id)
   const choices = bots.filter((other) => {
@@ -59,8 +63,11 @@ export function BotReportsToSelect({
       wrapEnd="select"
       end={
         <Select
-          value={manager?.id ?? OWNER_VALUE}
-          onValueChange={(next) => save(next === OWNER_VALUE ? null : next)}
+          value={(picked?.botId === bot.id ? picked.value : null) ?? manager?.id ?? OWNER_VALUE}
+          onValueChange={(next) => {
+            setPicked({ botId: bot.id, value: next })
+            void save(next === OWNER_VALUE ? null : next).finally(() => setPicked(null))
+          }}
         >
           <SelectTrigger size="xs" className="max-w-40" aria-label={title}>
             <SelectValue />
@@ -107,5 +114,5 @@ export function BotReportsToRow({ bot }: { bot: Bot }): React.JSX.Element | null
       )
     }
   }
-  return <BotReportsToSelect bot={bot} bots={bots} save={(reportsTo) => void save(reportsTo)} />
+  return <BotReportsToSelect bot={bot} bots={bots} save={save} />
 }
