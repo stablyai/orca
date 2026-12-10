@@ -1,3 +1,4 @@
+import type { Translate } from '@/i18n/use-translate'
 import { lowerActionArgumentChoices } from '../../../../../../shared/source-control/ai/recipes/source-control-action-argument-document'
 import {
   sourceControlActionSelectedPreferences,
@@ -49,28 +50,57 @@ export function resolveAgentArgsPlaceholderAgent(
   return defaultTuiAgent && defaultTuiAgent !== 'blank' ? defaultTuiAgent : null
 }
 
-export function actionScopeLabel(hasOverride: boolean): string {
-  return hasOverride ? 'Customized for this repository' : 'Using global settings'
+export function getRepositoryActionLabel(actionId: SourceControlActionId, t: Translate): string {
+  switch (actionId) {
+    case 'commitMessage':
+      return t('auto.components.right.sidebar.SourceControl.b94112eb9e', 'Commit message')
+    case 'branchName':
+      return t('gitGraph.branchName', 'Branch name')
+    case 'pullRequest':
+      return t('settings.projectAction.pullRequest', 'Pull request details')
+    case 'fixCommitFailure':
+      return t('settings.projectAction.fixCommitFailure', 'Commit failure fixes')
+    case 'fixPushFailure':
+      return t('settings.projectAction.fixPushFailure', 'Push failure fixes')
+    case 'fixChecks':
+      return t('settings.projectAction.fixChecks', 'Broken checks fixes')
+    case 'resolveConflicts':
+      return t('settings.projectAction.resolveConflicts', 'Conflict resolution')
+    case 'resolveComments':
+      return t('settings.projectAction.resolveComments', 'Review comment resolution')
+  }
 }
 
-export function commandTemplateStateLabel(args: {
-  hasOverride: boolean
-  inheritedTemplate: string
-  actionId: SourceControlActionId
-}): string {
+export function actionScopeLabel(hasOverride: boolean, t: Translate): string {
+  return hasOverride
+    ? t('settings.projectAction.repoScope', 'Customized for this repository')
+    : t('settings.projectAction.globalScope', 'Using global settings')
+}
+
+export function commandTemplateStateLabel(
+  args: {
+    hasOverride: boolean
+    inheritedTemplate: string
+    actionId: SourceControlActionId
+  },
+  t: Translate
+): string {
   if (args.hasOverride) {
-    return 'Repository custom prompt'
+    return t('settings.projectAction.repoPrompt', 'Repository custom prompt')
   }
   return args.inheritedTemplate === DEFAULT_SOURCE_CONTROL_ACTION_COMMAND_TEMPLATES[args.actionId]
-    ? 'Orca default prompt'
-    : 'Global custom prompt'
+    ? t('settings.projectAction.defaultPrompt', 'Orca default prompt')
+    : t('settings.projectAction.globalPrompt', 'Global custom prompt')
 }
 
-export function agentArgsStateLabel(args: {
-  recipe: SourceControlActionRecipe
-  agent: TuiAgent | null
-  override: NonNullable<RepoSourceControlAiOverrides['actionOverrides']>[SourceControlActionId]
-}): string {
+export function agentArgsStateLabel(
+  args: {
+    recipe: SourceControlActionRecipe
+    agent: TuiAgent | null
+    override: NonNullable<RepoSourceControlAiOverrides['actionOverrides']>[SourceControlActionId]
+  },
+  t: Translate
+): string {
   const choices = args.agent
     ? sourceControlActionSelectedPreferences(args.recipe, args.agent)
     : undefined
@@ -83,11 +113,11 @@ export function agentArgsStateLabel(args: {
     )?.trim() &&
     !hasChoices
   ) {
-    return 'No args'
+    return t('settings.projectAction.noArgs', 'No args')
   }
   const ownChoices = args.override?.launchPreferences
   const ownsChoices = Boolean(readActionModelSelection(ownChoices))
   return args.override?.agentArgs !== undefined || ownsChoices
-    ? 'Repository custom args'
-    : 'Global custom args'
+    ? t('settings.projectAction.repoArgs', 'Repository custom args')
+    : t('settings.projectAction.globalArgs', 'Global custom args')
 }

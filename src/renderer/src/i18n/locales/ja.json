@@ -38,6 +38,203 @@
     "refreshingDetails": "チェックの詳細を更新中…"
   },
   "settings": {
+    "projectAction": {
+      "pullRequest": "プルリクエストの詳細",
+      "fixCommitFailure": "コミット失敗の修正",
+      "fixPushFailure": "プッシュ失敗の修正",
+      "fixChecks": "失敗したチェックの修正",
+      "resolveConflicts": "競合の解決",
+      "resolveComments": "レビューコメントへの対応",
+      "repoScope": "このリポジトリ用にカスタマイズ済み",
+      "globalScope": "グローバル設定を使用",
+      "repoPrompt": "リポジトリのカスタムプロンプト",
+      "defaultPrompt": "Orca のデフォルトプロンプト",
+      "globalPrompt": "グローバルのカスタムプロンプト",
+      "noArgs": "引数なし",
+      "repoArgs": "リポジトリのカスタム引数",
+      "globalArgs": "グローバルのカスタム引数",
+      "issueCommandSaveError": "GitHub Issue 用のコマンドを保存できませんでした。"
+    },
+    "project": {
+      "header": {
+        "repoCount_one": "{{count}} 件のリポジトリ",
+        "repoCount_other": "{{count}} 件のリポジトリ",
+        "folderCount_one": "{{count}} 個のフォルダー",
+        "folderCount_other": "{{count}} 個のフォルダー"
+      },
+      "dangerZone": "危険な操作",
+      "connectors": {
+        "awsRequired": "AWS リージョンを入力してください。",
+        "awsTitle": "AWS Secrets Manager",
+        "connectAwsTitle": "AWS Secrets Manager に接続",
+        "awsLocalHelp": "この端末でログイン済みの AWS CLI を使用します。",
+        "awsRegionShort": "リージョン",
+        "awsRegionPlaceholder": "us-east-1",
+        "awsProfileShort": "プロファイル（任意）",
+        "awsProfilePlaceholder": "default",
+        "verifyCliLabel": "CLI 接続を確認",
+        "awsVerifyHelp": "ターミナルで次のコマンドを実行して、AWS CLI にログインしていることを確認してください。",
+        "copyVerifyCmd": "確認コマンドをコピー",
+        "disconnect": "接続を解除",
+        "opTitle": "1Password",
+        "connectOpTitle": "1Password に接続",
+        "opLocalHelp": "この端末でログイン済みの 1Password CLI (op) を使用します。",
+        "installOpCli": "CLI ドキュメント",
+        "opVaultLabel": "デフォルトの保管庫（任意）",
+        "opVaultPlaceholder": "開発チーム",
+        "opAccountShort": "アカウント（任意）",
+        "opAccountPlaceholder": "my.1password.com",
+        "opVerifyHelp": "ターミナルで次のコマンドを実行して、1Password CLI にログインしていることを確認してください。",
+        "providersTitle": "シークレットプロバイダー",
+        "providersDesc": "シークレットの値を Orca に保存せず、シークレット管理サービスから取得します。",
+        "cloudSandboxesRole": "クラウドサンドボックス：ロール",
+        "notSetUp": "未設定",
+        "manage": "管理",
+        "setUp": "設定する",
+        "cloudSandboxesConnect": "クラウドサンドボックス："
+      },
+      "env": {
+        "keyPlaceholder": "ENV_NAME",
+        "valuePlaceholder": "値",
+        "emptyPlain": "空",
+        "editValue": "値を編集",
+        "remove": "環境変数を削除",
+        "removeShort": "変数を削除",
+        "importEmpty": ".env のテキストに有効な KEY=VALUE 形式のペアが見つかりませんでした。",
+        "importedOne": "変数を 1 件追加しました",
+        "importedMany": "変数を {{count}} 件追加しました",
+        "invalidNameShort": "A–Z、0–9、アンダースコア（_）を使用してください",
+        "duplicateName": "{{key}} はすでに存在します",
+        "removedToast": "{{key}} を削除しました",
+        "title": "環境変数",
+        "descriptionShort": "ターミナル、エージェント、フックで使用する機密性のない値です。",
+        "importDotenv": ".env をインポート",
+        "emptyState": "変数はまだありません",
+        "addVariable": "変数を追加",
+        "edit": "編集"
+      },
+      "members": {
+        "anchorRemoveDisabled": "最初のリポジトリはこのプロジェクトの基点となるため、削除できません。",
+        "lastMemberRemoveDisabled": "プロジェクトにはリポジトリかフォルダーが少なくとも 1 つ必要です。",
+        "badgeFolder": "フォルダー",
+        "badgeGit": "Git",
+        "badgeInitial": "初期",
+        "localOnlyRemote": "ローカル Git リポジトリ（リモートなし）",
+        "defaultRemoteLabel": "リモート",
+        "defaultRemoteAria": "デフォルトの Git リモート",
+        "defaultRemotePlaceholder": "origin",
+        "defaultBaseBranchLabel": "ベースブランチ",
+        "defaultBaseBranchAria": "デフォルトのベースブランチ",
+        "defaultBasePlaceholder": "デフォルト",
+        "saveFailed": "プロジェクトのメンバーを保存できませんでした。もう一度お試しください。",
+        "remove": "メンバーを削除",
+        "upgradedToGit": "Git リポジトリを検出し、{{name}} を Git リポジトリとして追加しました",
+        "refreshNoneFound": "フォルダーに新しいリポジトリは見つかりませんでした",
+        "refreshAdded_one": "フォルダーからリポジトリを {{count}} 件追加しました",
+        "refreshAdded_other": "フォルダーからリポジトリを {{count}} 件追加しました",
+        "title": "リポジトリとフォルダー",
+        "description": "新しいワークスペースにはこれらのメンバーが含まれます。リンクしたフォルダーへの変更はワークスペース間で共有されます。",
+        "addMenu": "追加",
+        "addPlainFolder": "ディスクからリポジトリまたはフォルダーを追加…",
+        "refreshFolderRepos": "フォルダー内のリポジトリを検索…",
+        "connectGitHubRepo": "GitHub リポジトリを接続…",
+        "connectGitHubRepoSoon": "GitHub App · Cloud で提供予定",
+        "linkExistingSubmenu": "既存のリポジトリをリンク"
+      },
+      "secrets": {
+        "duplicateName": "{{name}} はすでに存在します",
+        "whitespaceValueError": "シークレットの値に空白だけを指定することはできません。",
+        "addSecret": "シークレットを追加",
+        "editDialogTitle": "{{name}} を編集",
+        "setDialogTitle": "{{name}} を設定",
+        "savedOnHost": "{{host}} に保存済み",
+        "nameLabel": "名前",
+        "addPlaceholder": "DATABASE_URL",
+        "sourceShort": "取得元",
+        "sourceValue": "値",
+        "providerAws": "AWS Secrets Manager",
+        "providerOnePassword": "1Password",
+        "valueOptionalLabel": "値（任意）",
+        "placeholderVaultShort": "シークレットの値を貼り付け",
+        "hideValue": "値を隠す",
+        "showValue": "値を表示",
+        "awsNotSetup": "このプロジェクトでは AWS Secrets Manager がまだ設定されていません。",
+        "setupAws": "AWS を設定",
+        "awsSecretIdLabel": "シークレット名または ARN",
+        "placeholderAws": "prod/app/secrets または arn:aws:secretsmanager:…",
+        "optionsLabel": "オプション",
+        "placeholderAwsJsonKey": "JSON キー（任意）",
+        "placeholderAwsRegion": "AWS リージョン（任意）",
+        "opNotSetup": "このプロジェクトでは 1Password がまだ設定されていません。",
+        "setupOp": "1Password を設定",
+        "opRefLabelShort": "シークレット参照",
+        "placeholderOnePasswordVault": "op://{{vault}}/item/field",
+        "placeholderOnePassword": "op://vault/item/field",
+        "opRefFormatHint": "op://<vault>/<item>/<field> 形式で入力してください",
+        "localHost": "このデバイス",
+        "notSet": "未設定",
+        "savedOnThisDevice": "このデバイスに保存済み",
+        "hostEnvPrefix": "ホスト環境変数",
+        "yamlSourceBadge": "orca.yaml",
+        "statusReady": "準備完了",
+        "statusFailed": "失敗",
+        "setValue": "値を設定",
+        "moreActions": "シークレットの操作",
+        "clearValue": "値を消去",
+        "removeSecret": "シークレットを削除",
+        "removeFailed": "シークレット {{name}} を削除できませんでした。もう一度お試しください。",
+        "removePartialHosts": "{{name}} を削除しましたが、次のホストに保存されている値を消去できませんでした：{{hosts}}",
+        "saveFailed": "シークレット {{name}} を保存できませんでした。もう一度お試しください。",
+        "providerDisconnected": "接続解除済み",
+        "declaredInYaml": "orca.yaml で宣言済み",
+        "secretsTitle": "シークレット",
+        "descriptionShort": "ターミナルまたはエージェントの起動時に、各ホストでシークレットの値を取得します。",
+        "readySummary": "全 {{total}} 件中 {{ready}} 件が準備完了",
+        "docsLink": "ドキュメント",
+        "targetHost": "ホスト上のバインディング",
+        "checkShort": "確認",
+        "emptyState": "シークレットはまだありません"
+      },
+      "hub": {
+        "newTabAgent": "新しいタブのエージェント",
+        "followGlobal": "グローバル設定に従う",
+        "general": "一般",
+        "members": "リポジトリとフォルダー",
+        "secrets": "シークレットと環境変数",
+        "hooks": "フックとクリーンアップ",
+        "worktrees": "ワークツリーとファイル",
+        "hosts": "ホストとランタイム",
+        "agents": "エージェントの信頼設定とブラウザー",
+        "mcp": "MCP サーバー",
+        "sourceControl": "ソース管理と GitHub",
+        "memberCount_one": "{{count}} 件のメンバー",
+        "memberCount_other": "{{count}} 件のメンバー",
+        "envCount": "環境変数 {{count}} 件",
+        "secretCount_one": "シークレット {{count}} 件",
+        "secretCount_other": "シークレット {{count}} 件",
+        "none": "なし",
+        "generalDesc": "表示名、アイコン、Jira プロジェクト、サイドバーの表示設定",
+        "contextGroup": "プロジェクトコンテキスト",
+        "contextGroupDesc": "ワークスペース、ボット、サンドボックスで使うコード、シークレット、MCP サーバー、セットアップフック。",
+        "membersDesc": "プロジェクトに含まれる Git リポジトリと Git 管理外のフォルダー",
+        "secretsDesc": "宣言済みのシークレット名と各ホストのローカル保管庫との紐付け",
+        "mcpDesc": "グローバルの MCP サーバー設定を継承します。このプロジェクト用に個別に有効・無効を切り替えられます",
+        "hooksDesc": "セットアップとアーカイブのスクリプト、orca.yaml、ワークスペースのクリーンアップ",
+        "workspaceHostsGroup": "ワークスペースとホスト",
+        "workspaceHostsGroupDesc": "ホストごとのチェックアウト、ワークツリーのデフォルト設定、ローカル設定。",
+        "worktreesDesc": "共有パス、スパースチェックアウトのプリセット、フォーマッター",
+        "hostsDesc": "ホストのセットアップとローカルランタイム設定",
+        "agentsDesc": "フォルダーの信頼ポリシーと共有ブラウザープロファイル",
+        "sourceControlDesc": "フォークの同期、GitHub アカウント、AI コミット設定"
+      },
+      "general": {
+        "identityDesc": "名前、アイコン、プロジェクト全体のデフォルト設定。"
+      },
+      "worktrees": {
+        "defaultsTitle": "ワークツリーのデフォルト設定",
+        "defaultsDesc": "新しいワークツリーのデフォルトのブランチ、ディレクトリ、表示設定。"
+      }
+    },
     "chat": {
       "launch": {
         "on": "チャット UI はオンです",
@@ -957,6 +1154,7 @@
       "710343e374": "フォーマッターコマンド"
     },
     "breadcrumb": {
+      "projectSettings": "プロジェクト設定",
       "settings": "設定",
       "label": "設定のパンくずリスト",
       "close": "設定を閉じる"
@@ -1547,8 +1745,20 @@
         "on": "このリポジトリでオン",
         "add": "このリポジトリにサーバーを追加",
         "files": "このリポジトリのファイルから",
-        "open": "{{file}} を開く"
-      }
+        "open": "{{file}} を開く",
+        "inheritedDescription": "{{host}} の全ワークスペースで有効なグローバル MCP サーバーを継承します。以下でサーバーごとにこのプロジェクトの設定を変更できます。",
+        "manageGlobal": "グローバル設定を管理",
+        "scopeInherited": "継承",
+        "scopeOffHere": "ここでは無効",
+        "scopeOnlyHere": "プロジェクト固有の設定"
+      },
+      "folder": {
+        "add": "このフォルダーにサーバーを追加",
+        "files": "このフォルダーのファイルで定義",
+        "on": "このフォルダーで有効"
+      },
+      "refresh": "更新",
+      "unreachable": "{{host}} に接続できません。ホストがオンラインで接続されていることを確認してから、もう一度お試しください。"
     },
     "pairedServerAccess": {
       "thisServer": "このサーバー",
@@ -1641,6 +1851,18 @@
         "loadFailed": "このホストに保存されている Gitea サーバー URL を読み込めませんでした。",
         "retryLoad": "再試行"
       }
+    },
+    "projectGroup": {
+      "upgradeBannerDescription": "このフォルダーグループを 1 つのマルチリポジトリプロジェクトに変換し、ワークツリーとソース管理を連携させます。カスタムフックとワークスペースは引き継がれます。",
+      "upgradeBannerTitle": "マルチリポジトリプロジェクトにアップグレード",
+      "upgradeButton": "マルチリポジトリプロジェクトにアップグレード",
+      "upgradeUnavailable": "このグループにはアップグレードできるローカルリポジトリがありません。",
+      "upgradedToMultiRepo": "「{{name}}」をマルチリポジトリプロジェクトにアップグレードしました"
+    },
+    "projects": {
+      "overviewDescription": "プロジェクトを選択して、リポジトリ、シークレット、フック、ワークスペースのデフォルト設定を構成します。",
+      "scripts": "スクリプト",
+      "showCheckouts": "{{name}} のチェックアウトを表示"
     }
   },
   "menu": {
@@ -23132,7 +23354,15 @@
         "folderSetupDescription": "新しいワークスペースの作成後に実行される、ローカルおよび共有のスクリプトです。",
         "folderArchiveDescription": "ワークスペースの削除前に実行される、ローカルおよび共有のスクリプトです。",
         "folderSetupFieldDescription": "新しいワークスペースの作成後に実行されます。子ワークツリーの作成、依存関係のインストール、env ファイルのコピーなどに使います。",
-        "folderArchiveFieldDescription": "ワークスペースの削除前に実行されます。"
+        "folderArchiveFieldDescription": "ワークスペースの削除前に実行されます。",
+        "approveOrcaYaml": "承認",
+        "approveOrcaYamlAria": "orca.yaml のスクリプトを承認",
+        "orcaYamlApprovalDescription": "承認すると、リポジトリの共有スクリプトを確認なしで実行できます。",
+        "orcaYamlApprovalTitle": "orca.yaml のスクリプト",
+        "orcaYamlApproved": "承認済み",
+        "orcaYamlNeedsApproval": "承認が必要",
+        "revokeOrcaYamlApproval": "承認を取り消す",
+        "revokeOrcaYamlApprovalAria": "orca.yaml のスクリプトの承認を取り消す"
       },
       "bitbucket": {
         "credentials": {
@@ -23410,7 +23640,10 @@
           "rulesDescription": "このプロジェクトに適用するワークスペースのクリーンアップのルールです。",
           "keywordCleanup": "クリーンアップ",
           "keywordDelete": "削除",
-          "keywordMerged": "マージ済み"
+          "keywordMerged": "マージ済み",
+          "dialogRuleTitle": "{{name}} のクリーンアップルール",
+          "followingGlobal": "グローバルルール（{{rules}}）に従います。",
+          "paused": "{{name}} の自動クリーンアップは一時停止中です。"
         }
       },
       "TerminalRendering": {
@@ -25260,7 +25493,9 @@
     "cancel": "キャンセル",
     "unassigned": "未割り当て",
     "copy": "コピー",
-    "delete": "削除"
+    "delete": "削除",
+    "save": "保存",
+    "undo": "元に戻す"
   },
   "fileExplorer": {
     "root": {

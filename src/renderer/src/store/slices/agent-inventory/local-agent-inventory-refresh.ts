@@ -1,3 +1,4 @@
+import type { LocalAgentInventoryScope } from '@/runtime/hosts/preflight/local-preflight-context'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { filterEnabledTuiAgents } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
@@ -36,15 +37,18 @@ export function refreshLocalAgentInventory(
   set: StoreApi<AppState>['setState'],
   get: StoreApi<AppState>['getState'],
   lifecycle: LocalAgentInventoryLifecycle,
-  worktreeId?: string | null,
+  scope?: LocalAgentInventoryScope,
   includeDisabled = false,
   options: LocalAgentRefreshOptions = {},
   nativeHost = false
 ): Promise<TuiAgent[]> {
-  const isolatedInventory = nativeHost || worktreeId === FLOATING_TERMINAL_WORKTREE_ID
+  const isolatedInventory =
+    nativeHost ||
+    (scope != null && typeof scope === 'object') ||
+    scope === FLOATING_TERMINAL_WORKTREE_ID
   const context = nativeHost
     ? undefined
-    : getLocalAgentPreflightContext(get(), undefined, undefined, worktreeId)
+    : getLocalAgentPreflightContext(get(), undefined, undefined, scope)
   const contextKey = localAgentInventoryContextKey(context, includeDisabled)
   const publishedContextKey = localAgentInventoryContextKey(context)
   const refreshContextKeys = new Set([contextKey, publishedContextKey])

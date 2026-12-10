@@ -21,17 +21,20 @@ function useWslStoppedAgentListReason(
   terminalOffered: boolean
 ): string | null {
   const t = useTranslate()
-  const worktreeId = detectionTarget?.kind === 'local' ? detectionTarget.worktreeId : undefined
+  const scope =
+    detectionTarget?.kind === 'local'
+      ? (detectionTarget.project ?? detectionTarget.worktreeId)
+      : undefined
   const local = detectionTarget?.kind === 'local'
   const stopped = useAppStateValue((state) => {
     if (!local) {
       return false
     }
-    const outcome = state.readLocalAgentInventory(worktreeId)
+    const outcome = state.readLocalAgentInventory(scope)
     return (
       outcome.state === 'failed' &&
       outcome.ids?.length === 0 &&
-      state.readLocalAgentInventoryRefusal(worktreeId) === 'stopped'
+      state.readLocalAgentInventoryRefusal(scope) === 'stopped'
     )
   })
   useEffect(() => {
@@ -39,11 +42,11 @@ function useWslStoppedAgentListReason(
       return
     }
     const state = useAppStore.getState()
-    if (state.readLocalAgentInventoryRefusal(worktreeId) !== null) {
+    if (state.readLocalAgentInventoryRefusal(scope) !== null) {
       // Not a wake: main answers from its leased running read and spawns nothing for a stopped distro.
-      void state.ensureDetectedAgents(worktreeId)
+      void state.ensureDetectedAgents(scope)
     }
-  }, [open, local, worktreeId])
+  }, [open, local, scope])
   if (!stopped) {
     return null
   }

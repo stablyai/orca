@@ -13,6 +13,7 @@ import {
 import { nativeChatPreferenceFor } from '../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 import type { AgentMenuRowsTarget, NewTabAgentMenuModel } from './new-tab-agent-menu-model'
 
+import { projectNewTabAgent } from '@/lib/agent-session/launch/shortcuts/project-new-tab-agent'
 import { useMemo } from 'react'
 import { readRuntimeStatusesForView } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -30,6 +31,7 @@ import {
 } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import { useHostStructuredAgentAvailability } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent-availability'
 import {
+  agentMenuRowReady,
   buildNewTabAgentMenuRows,
   type HostChatAnswer
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
@@ -56,7 +58,12 @@ export function useNewTabAgentMenuRows(
   options?: AgentMenuObservationOptions
 ): NewTabAgentMenuModel {
   // Only the new-tab menu opens setup chats; pickers that save an agent need one that runs.
-  const observationOptions = { ...options, offerAgentSetup: true, terminalOffered: true }
+  const observationOptions = {
+    ...options,
+    projectNewTabDefault: true,
+    offerAgentSetup: true,
+    terminalOffered: true
+  }
   return useAgentMenuObservation(target, open, detectionTarget, observationOptions).model
 }
 
@@ -216,6 +223,15 @@ export function useAgentMenuObservation(
     offerAgentSetup: options?.offerAgentSetup,
     hostPlatform: facts.hostPlatform
   }).map((row) => ({ ...row, executionHostId }))
+  const preferred = useAppStateValue((s) =>
+    projectNewTabAgent(s, options?.projectNewTabDefault ? worktreeId : undefined)
+  )
+  const projectDefault = rows.some((row) => row.agent === preferred && agentMenuRowReady(row))
+    ? preferred
+    : null
+  if (projectDefault) {
+    rows.sort((a, b) => Number(b.agent === projectDefault) - Number(a.agent === projectDefault))
+  }
   const { acquisitionKey, contextKey } = agentMenuContextKeys(workspace, launchCwd, facts)
   const model: NewTabAgentMenuModel = loading
     ? {
@@ -226,7 +242,7 @@ export function useAgentMenuObservation(
         state: 'settled',
         rows,
         detection,
-        defaultTuiAgent: settings?.defaultTuiAgent,
+        defaultTuiAgent: projectDefault ?? settings?.defaultTuiAgent,
         terminalPending,
         pickerContext: {
           workspace,

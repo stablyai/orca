@@ -1,3 +1,4 @@
+import { projectNewTabAgent } from './project-new-tab-agent'
 import { acquireAgentLaunchChoices } from '../inventory/host-chat-program-acquisition'
 import { agentTabActionId } from '../../../../../../shared/keybindings/definitions'
 import type {
@@ -17,7 +18,11 @@ import {
   type ProspectiveWorkspace,
   worktreeLaunchWorkspace
 } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
-import { agentChoiceMayOpenAsChat } from '@/lib/agent-session/launch/inventory/host-chat-program'
+import { chatProgramInstalled } from '../../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+import {
+  agentChoiceMayOpenAsChat,
+  readAgentLaunchChoice
+} from '@/lib/agent-session/launch/inventory/host-chat-program'
 import {
   ensureAgentLaunchPreferences,
   readAgentLaunchPreferencesForWorktree
@@ -52,17 +57,39 @@ export function listBoundAgentTabActions(
 
 /** Use the enabled/detected or chat-capable default, then auto-pick; blank applies only to workspace creation, so explicit agent chords still launch. */
 export function resolveDefaultAgentForNewTab(args: {
+  projectAgent?: TuiAgent | null
   defaultTuiAgent: TuiAgent | 'blank' | null | undefined
   detectedAgentIds: readonly TuiAgent[] | null | undefined
   disabledTuiAgents: readonly TuiAgent[] | null | undefined
   chatIn?: { store: AgentLaunchRouteStore; worktreeId: string }
-}): TuiAgent | null {
-  const { chatIn } = args
-  return resolveDefaultAgentForWorkspace({
+}) {
+  const { chatIn, projectAgent } = args
+  const workspaceArgs = {
     ...args,
-    defaultTuiAgent: args.defaultTuiAgent === 'blank' ? null : args.defaultTuiAgent,
     chatIn: chatIn && { store: chatIn.store, workspace: worktreeLaunchWorkspace(chatIn.worktreeId) }
-  })
+  }
+  if (projectAgent && !args.disabledTuiAgents?.includes(projectAgent)) {
+    if (args.detectedAgentIds?.includes(projectAgent)) {
+      return { agent: projectAgent, preferred: projectAgent }
+    }
+    if (workspaceArgs.chatIn) {
+      const { store, workspace } = workspaceArgs.chatIn
+      const choice = readAgentLaunchChoice(
+        store,
+        projectAgent,
+        workspace,
+        args.detectedAgentIds ?? null
+      )
+      if (choice.chatEligibility === 'opens' && chatProgramInstalled(choice.program)) {
+        return { agent: projectAgent, preferred: projectAgent }
+      }
+    }
+  }
+  const preferred = args.defaultTuiAgent === 'blank' ? null : args.defaultTuiAgent
+  return {
+    agent: resolveDefaultAgentForWorkspace({ ...workspaceArgs, defaultTuiAgent: preferred }),
+    preferred
+  }
 }
 
 /** Workspace creation honors blank; a usable preferred chat need not have a detected CLI. */
@@ -101,10 +128,11 @@ export async function resolveDefaultAgentForWorktreeNewTab(
     })
   ])
   return resolveDefaultAgentForNewTab({
+    projectAgent: projectNewTabAgent(getState(), worktreeId),
     ...preferences,
     detectedAgentIds,
     chatIn: { store: getState(), worktreeId }
-  })
+  }).agent
 }
 
 /** Workspace completion honors Blank and resolves against the captured workspace copy. */

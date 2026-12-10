@@ -7,6 +7,10 @@ import { filterAgentPickerEntries } from './agent-launch-picker-search'
 
 export const AGENT_INSTALL_OFFER_AGENTS: readonly TuiAgent[] = ['claude', 'codex']
 
+export function readyAgentIds(rows: readonly NewTabAgentMenuRow[]): TuiAgent[] {
+  return [...new Set(rows.filter(agentMenuRowReady).map((row) => row.agent))]
+}
+
 export function isAgentMenuZeroReady(
   model:
     | {

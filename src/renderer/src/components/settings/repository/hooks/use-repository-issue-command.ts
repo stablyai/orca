@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { useTranslate } from '@/i18n/use-translate'
 import {
   readRuntimeIssueCommand,
   writeRuntimeIssueCommand
@@ -26,6 +27,7 @@ export function useRepositoryIssueCommand({
   issueCommandStoppedDistro: string | null
   commitIssueCommand: () => Promise<void>
 } {
+  const t = useTranslate()
   const [issueCommandDraft, setIssueCommandDraft] = useState('')
   const [hasSharedIssueCommand, setHasSharedIssueCommand] = useState(false)
   const [issueCommandSaveError, setIssueCommandSaveError] = useState<string | null>(null)
@@ -111,11 +113,16 @@ export function useRepositoryIssueCommand({
     } catch (error) {
       console.error('[RepositoryHooksSection] Failed to write issue command:', error)
       const message =
-        error instanceof Error ? error.message : 'Failed to save GitHub issue command.'
+        error instanceof Error
+          ? error.message
+          : t(
+              'settings.projectAction.issueCommandSaveError',
+              'Failed to save GitHub issue command.'
+            )
       setIssueCommandSaveError(message)
       toast.error(message)
     }
-  }, [issueCommandDraft, repoId, selectedHostId, updateIssueCommandDraft])
+  }, [issueCommandDraft, repoId, selectedHostId, t, updateIssueCommandDraft])
 
   return {
     issueCommandDraft,

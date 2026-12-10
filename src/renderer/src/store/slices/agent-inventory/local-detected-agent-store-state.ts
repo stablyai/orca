@@ -1,3 +1,4 @@
+import type { LocalAgentInventoryScope } from '@/runtime/hosts/preflight/local-preflight-context'
 import type { AppState } from '../../types'
 import type {
   PathSource,
@@ -9,7 +10,7 @@ import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-ag
 export type LocalAgentRefreshOptions = { wakeWslDistro?: boolean; userInitiated?: boolean }
 
 export type LocalDetectedAgentState = {
-  readLocalAgentInventory: (worktreeId?: string | null) => {
+  readLocalAgentInventory: (scope?: LocalAgentInventoryScope) => {
     ids: TuiAgent[] | null
     state: 'pending' | 'successful' | 'failed'
   }
@@ -21,19 +22,21 @@ export type LocalDetectedAgentState = {
   isRefreshingLocalAgentsByContext: Record<string, boolean>
   pathSource: PathSource | null
   pathFailureReason: ShellHydrationFailureReason | null
-  ensureAllDetectedAgents: (worktreeId?: string | null) => Promise<TuiAgent[]>
+  ensureAllDetectedAgents: (scope?: LocalAgentInventoryScope) => Promise<TuiAgent[]>
   refreshAllDetectedAgents: (
-    worktreeId?: string | null,
+    scope?: LocalAgentInventoryScope,
     options?: LocalAgentRefreshOptions
   ) => Promise<TuiAgent[]>
   ensureNativeDetectedAgents: () => Promise<TuiAgent[]>
   /** Re-reads this computer's own agents; under WSL the workspace refresh does not reach them. */
   refreshNativeDetectedAgents: () => Promise<TuiAgent[]>
-  ensureDetectedAgents: (worktreeId?: string | null) => Promise<TuiAgent[]>
+  ensureDetectedAgents: (scope?: LocalAgentInventoryScope) => Promise<TuiAgent[]>
   /** Why the focused (or given) workspace's last agent probe was refused by the WSL gate, if it was. */
-  readLocalAgentInventoryRefusal: (worktreeId?: string | null) => 'stopped' | 'unverifiable' | null
+  readLocalAgentInventoryRefusal: (
+    scope?: LocalAgentInventoryScope
+  ) => 'stopped' | 'unverifiable' | null
   refreshDetectedAgents: (
-    worktreeId?: string | null,
+    scope?: LocalAgentInventoryScope,
     options?: LocalAgentRefreshOptions
   ) => Promise<TuiAgent[]>
   clearLocalDetectedAgentContextsForProjects: (projectIds: readonly string[]) => void
