@@ -63,8 +63,8 @@ export type QueuedMessageCard = {
   command?: true
   /** The host refuses an edit (a command, an automation's run), so no Edit is offered. */
   notEditable?: true
-  /** A command, or a returned card for another agent, while the agent works: it offers no send
-   *  until the agent is idle. */
+  /** While the agent works, a command, or a card for another agent that is not the next to go: it
+   *  offers no send until the agent is idle. */
   waitsForAgent?: true
   pausedReason?: string
   returnedReason?: string | null
@@ -132,8 +132,12 @@ export function projectQueuedMessageCards(
     .sort((left, right) => left.position - right.position)
   // Establish semantic membership before handoff filtering, including during catch-up.
   let agent = session.chatAgent
+  let eligibleAhead = false
   const cards = ordered.map((message) => {
     const resumeEligible = message.state === 'waiting' && !message.paused
+    // Only the first card the queue would send can interrupt the running turn for itself.
+    const leads = resumeEligible && !eligibleAhead
+    eligibleAhead ||= resumeEligible
     const targetsOtherAgent =
       message.targetAgent !== undefined &&
       session.chatAgent !== undefined &&
@@ -184,8 +188,7 @@ export function projectQueuedMessageCards(
       ...(resumeEligible ? { resumeEligible: true as const } : {}),
       ...(queuedMessageEditableText(message.body) === null ? { notEditable: true as const } : {}),
       ...(message.body.command !== undefined ? { command: true as const } : {}),
-      ...((message.body.command !== undefined ||
-        (targetsOtherAgent && message.state === 'returned')) &&
+      ...((message.body.command !== undefined || (targetsOtherAgent && !leads)) &&
       session.agentWorking
         ? { waitsForAgent: true as const }
         : {}),

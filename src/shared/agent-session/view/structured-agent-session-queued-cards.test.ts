@@ -37,7 +37,8 @@ it('projects switchesTo across queued cards, keeps same-agent cards steerable af
   expect(cards.map((card) => card.switchesTo)).toEqual([undefined, 'codex', 'claude'])
   expect(cards.map((card) => card.targetsOtherAgent)).toEqual([undefined, true, undefined])
   expect(cards.map((card) => queuedMessageCardSteers(card))).toEqual([true, false, true])
-  expect(cards.map((card) => card.waitsForAgent)).toEqual([undefined, undefined, undefined])
+  // The pick waits behind the card ahead of it, so it offers no interrupt.
+  expect(cards.map((card) => card.waitsForAgent)).toEqual([undefined, true, undefined])
   expect(queuedMessageCardSendNowAction(cards[1]!, true, false)).toBe('interrupt')
   expect(queuedMessageCardSendNowAction(cards[2]!, true, false)).toBe('steer')
   expect(queuedMessageCardSendNowAction(cards[2]!, true, true)).toBe('interrupt')
@@ -53,7 +54,7 @@ it('never steers consecutive cross-agent cards targeting the same other agent; t
 
   expect(cards.map((card) => card.switchesTo)).toEqual(['codex', undefined])
   expect(cards.map((card) => card.targetsOtherAgent)).toEqual([true, true])
-  expect(cards.map((card) => card.waitsForAgent)).toEqual([undefined, undefined])
+  expect(cards.map((card) => card.waitsForAgent)).toEqual([undefined, true])
   expect(cards.map((card) => queuedMessageCardSteers(card))).toEqual([false, false])
   expect(queuedMessageCardSendNowAction(cards[1]!, true, false)).toBe('interrupt')
   expect(queuedMessageCardSendNowAction(cards[1]!, true, true)).toBe('interrupt')
@@ -68,7 +69,7 @@ it('does not let returned or paused cards advance the agent cursor or determine 
   )
   expect(sameTargetAfterReturned.map((card) => card.switchesTo)).toEqual(['codex', 'codex'])
   expect(queuedAgentSwitch(sameTargetAfterReturned)).toEqual({ agent: 'codex', messageId: 'm2' })
-  // The host refuses a returned pick until the turn ends, so it offers no send meanwhile.
+  // A returned pick is not next, so it offers no send meanwhile; the waiting pick after it is.
   expect(sameTargetAfterReturned.map((card) => card.waitsForAgent)).toEqual([true, undefined])
 
   const activeAgentAfterReturned = projectQueuedMessageCards(

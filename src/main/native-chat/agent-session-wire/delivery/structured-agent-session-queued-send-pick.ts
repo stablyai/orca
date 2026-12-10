@@ -117,8 +117,8 @@ export function queuedSendOptions(
   return Object.keys(next).length > 0 ? next : undefined
 }
 
-/** Interrupt & send on a pick ends the running turn only when the card comes next: once the turn
- *  ends, the drain hands it to its agent. Behind another card, the drain would send that one first. */
+/** Interrupt & send on a pick ends the running turn only when the drain would hand this card over
+ *  next; behind another card, an edit or a pause, it would not. */
 export async function turnToInterrupt(
   journal: Pick<SqlAgentSessionJournal, 'queuedMessages'>,
   row: QueuedMessageRow,
@@ -128,8 +128,7 @@ export async function turnToInterrupt(
   if (!picksOtherAgent) {
     return null
   }
-  const cards = await journal.queuedMessages.list()
-  const next = cards.find((card) => card.state === 'waiting' && !card.holdReason)
+  const next = await journal.queuedMessages.nextInputCard()
   return next?.messageId === row.messageId ? work.activeTurnId() : null
 }
 

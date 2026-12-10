@@ -42,11 +42,5 @@ it('shows the switch destination caption on mobile waiting cards without overrid
     'Switches to Claude',
     'Paused'
   ])
-  // Cross-agent cards offer Interrupt & send while the agent works; only commands wait.
-  expect(cards.map((card) => card.waitsForAgent)).toEqual([
-    undefined,
-    undefined,
-    undefined,
-    undefined
-  ])
+  expect(cards.map((card) => card.waitsForAgent)).toEqual([undefined, true, undefined, true])
 })
