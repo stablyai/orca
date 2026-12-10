@@ -1969,7 +1969,8 @@
         "permissionFullAccessCodexDescription": "從不詢問；可以編輯任何檔案並使用網路",
         "permissionFullAccessDescription": "編輯或執行命令前從不詢問",
         "permissionAgentSettings": "{{agent}} 設定",
-        "permissionFromAgentSettings": "{{mode}}，來自 {{agent}} 設定"
+        "permissionFromAgentSettings": "{{mode}}，來自 {{agent}} 設定",
+        "clearDescription": "清除對話上下文"
       },
       "goal": {
         "sentAsGoal": "作為目標傳送"
@@ -2033,7 +2034,15 @@
         "switch": "將此聊天張貼到 Slack",
         "delete": "從 Slack 刪除"
       },
-      "dismissDeliveryNotice": "關閉"
+      "dismissDeliveryNotice": "關閉",
+      "slashCommandDescriptions": {
+        "compactContext": "壓縮對話上下文",
+        "effort": "選擇推理強度",
+        "mcpManage": "管理 MCP 伺服器",
+        "model": "選擇模型",
+        "newChat": "開始新聊天",
+        "planSwitch": "切換至規劃模式"
+      }
     },
     "hostOfflineBanner": {
       "offline": "無法連線至 {{host}}",

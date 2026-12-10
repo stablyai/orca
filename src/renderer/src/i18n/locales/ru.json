@@ -2184,7 +2184,17 @@
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
       "inlineBlameKeywordAuthor": "автор",
-      "inlineBlameKeywordAnnotation": "аннотация"
+      "inlineBlameKeywordAnnotation": "аннотация",
+      "defaultWorktreeHost": {
+        "automatic": "Автоматически",
+        "automaticDetail": "Как в активном рабочем пространстве",
+        "description": "Предварительно выбирается в поле «Запустить на» при создании рабочего дерева, если проект там настроен.",
+        "keywordHost": "сервер по умолчанию",
+        "keywordRemote": "удалённый сервер",
+        "keywordRunOn": "запустить на",
+        "keywordServer": "сервер",
+        "title": "Сервер по умолчанию для новых рабочих деревьев"
+      }
     },
     "openInApp": {
       "preset": {
@@ -3552,7 +3562,8 @@
             "otherMachine": "Не удалось перенаправить порт {{port}}: это рабочее пространство запущено не на самом сервере {{host}}.",
             "useSshPorts": "Не удалось перенаправить порт {{port}} с {{host}}. Перенаправьте его в разделе «Порты» и повторите попытку.",
             "restoredMoved": "Порт {{port}} перенаправлен с {{host}} на localhost:{{localPort}}",
-            "restoredMovedReason": "localhost:{{previousPort}} уже используется на этом компьютере."
+            "restoredMovedReason": "localhost:{{previousPort}} уже используется на этом компьютере.",
+            "unavailableInWeb": "Не удалось перенаправить порт {{port}} с {{host}}. Перенаправление портов недоступно в веб-клиенте."
           },
           "forwardedUrl": {
             "openedIpv4": "Открыт 127.0.0.1:{{port}} вместо localhost",
@@ -22966,7 +22977,8 @@
         "noOtherChats": "Других чатов нет",
         "retryChats": "Повторить",
         "noEffortLevels": "Нет уровней усилий",
-        "notSet": "Не задано"
+        "notSet": "Не задано",
+        "uploadStalled": "Загрузка зависла — проверьте подключение и повторите попытку"
       },
       "tool": {
         "exitCode": "код {{value0}}",
@@ -25871,6 +25883,25 @@
         "serverDescription": "Темы терминала, которые {{host}} использует для телефонов и headless-терминалов.",
         "serverLoadFailed": "Не удалось загрузить темы терминала с {{host}}.",
         "retry": "Повторить"
+      },
+      "mobile": {
+        "remote": {
+          "localDescription": "Телефон должен находиться в одной сети или в Tailscale с {{host}}.",
+          "offline": "{{host}} не в сети. Подключитесь снова к {{host}}, чтобы привязать телефон.",
+          "overview": "Ваш телефон подключается напрямую к {{host}}.",
+          "pathGroup": "Как телефон подключается к {{host}}",
+          "relayDescription": "Телефон может использовать мобильную сеть или любой Wi‑Fi. Используется учётная запись Orca на {{host}}.",
+          "relayNotEntitled": "Orca Relay не входит в учётную запись Orca, под которой выполнен вход на {{host}}.",
+          "relayOnlyNote": "Только Relay: {{host}} принимает подключения только локально, поэтому телефон подключается через Orca Relay.",
+          "relaySignedOutTitle": "Для работы Relay нужно войти в Orca на {{host}}.",
+          "signInHost": "Войти в Orca на {{host}}",
+          "signInWaiting": "Подтвердите вход в браузере. Код подтверждения: {{code}}",
+          "terminalFallback": "До тех пор выполните эту команду в терминале на {{host}}:",
+          "title": "Привязать телефон к {{host}}",
+          "updateRequired": "Обновите Orca на {{host}}, чтобы привязать телефон отсюда.",
+          "useRelay": "Использовать Relay"
+        },
+        "remoteHostDescription": "Управляйте терминалами и агентами на {{host}} с телефона."
       }
     },
     "agentChildRow": {
@@ -26120,7 +26151,8 @@
       "dropTooManyPaths": "Перетащено слишком много путей.",
       "dropPathsTooLarge": "Список перетащенных путей слишком велик.",
       "fileOwnerResolveFailed": "Не удалось определить владельца файла.",
-      "undoCreateKeptContent": "Не удалось отменить создание «{{name}}»: после создания добавлено содержимое."
+      "undoCreateKeptContent": "Не удалось отменить создание «{{name}}»: после создания добавлено содержимое.",
+      "redoDeleteKeptChanges": "«{{name}}» изменился после восстановления отменой, поэтому повтор действия сохранил его."
     },
     "agentNotes": {
       "targetSelected": "выбранный",
@@ -29004,7 +29036,12 @@
   "wslMove": {
     "entry": {
       "hostRow": "Перенести проекты из этого дистрибутива…",
-      "projectMenu": "Перенести на хост {{distro}}…"
+      "projectMenu": "Перенести на хост {{distro}}…",
+      "hostRowOfferMove": "Перенести проекты…",
+      "hostRowOffer_one": "{{count}} проект открывает файлы этого дистрибутива из Windows.",
+      "hostRowOffer_few": "{{count}} проекта открывают файлы этого дистрибутива из Windows.",
+      "hostRowOffer_many": "{{count}} проектов открывают файлы этого дистрибутива из Windows.",
+      "hostRowOffer_other": "{{count}} проекта открывают файлы этого дистрибутива из Windows."
     },
     "blockers": {
       "title": "Перед переносом этих проектов",
@@ -29190,7 +29227,7 @@
       "titleOne": "Перенести 1 проект на хост {{distro}}",
       "titleMany": "Перенести проекты ({{n}}) на хост {{distro}}",
       "why": "Git и терминалы станут быстрее и надёжнее.",
-      "waits": "Если в этих проектах что-то ещё выполняется, перенос подождёт. Orca не останавливает это за вас.",
+      "waits": "Проекты с активной работой нельзя перенести, пока она не завершится. Orca не остановит её за вас.",
       "move": "Перенести…",
       "notNow": "Не сейчас",
       "dontAskAgain": "Больше не спрашивать",
@@ -29211,6 +29248,9 @@
       "dismiss": "Скрыть",
       "wsl1": "{{distro}} использует WSL 1 и не может запускать хост Orca. Преобразуйте его командой {{command}}, затем перенесите проекты на его хост или удалите их из Orca.",
       "checkAgain": "Проверить снова"
+    },
+    "repair": {
+      "blockedUnreadable": "{{path}} (у Orca нет доступа к папке)"
     }
   },
   "automations": {
@@ -29335,7 +29375,8 @@
       "agent": "Агент",
       "agentInChat": "Агент этого чата",
       "agentInChatHelp": "Запуск в чате продолжается на агенте этого чата.",
-      "agentSameAsBot": "Как у {{name}}"
+      "agentSameAsBot": "Как у {{name}}",
+      "sessionInChat": "Продолжает этот чат"
     },
     "botEvents": {
       "label": "События",
@@ -30019,7 +30060,8 @@
       "agentAsked": "{{bot}} запрашивает агента {{agent}}.",
       "agentAskedUnavailable": "{{bot}} запрашивает агента {{agent}}, которого этот компьютер не может запустить.",
       "offerUnavailable": "Не удалось принять предложение на сервере {{host}}. Проверьте там имя, агента и учётную запись.",
-      "staysBehind": "Останутся на сервере, откуда пришло предложение"
+      "staysBehind": "Останутся на сервере, откуда пришло предложение",
+      "upload": "Загрузить"
     },
     "apps": {
       "close": "Закрыть",
@@ -30296,7 +30338,10 @@
         "changeAnswer": "{{question}}: {{answer}}. Изменить ответ",
         "heldImagesLimit": "Ответы уходят одним комментарием, а в нём не больше {{max}} изображений. Сначала отправьте уже сохранённые ответы или уберите часть.",
         "heldSkillsLimit": "Ответы уходят одним комментарием, а в нём не больше {{max}} навыков. Сначала отправьте уже сохранённые ответы или уберите часть.",
-        "heldTextLimit": "Ответы уходят одним комментарием, а в нём не больше {{max}} символов. Сократите один из ответов и повторите попытку."
+        "heldTextLimit": "Ответы уходят одним комментарием, а в нём не больше {{max}} символов. Сократите один из ответов и повторите попытку.",
+        "answeredSkippedCount": "Отвечено: {{count}}, пропущено: {{skipped}}",
+        "skip": "Пропустить",
+        "skipQuestion": "Пропустить этот вопрос"
       },
       "chat": {
         "added": "Добавлено: {{items}}",
@@ -30417,7 +30462,32 @@
         "cancel": "Отменить",
         "done": "Готово",
         "more": "Ещё",
-        "select": "Выбрать {{title}}"
+        "select": "Выбрать {{title}}",
+        "waitingOn": {
+          "automation": "автоматизация",
+          "calendarEvent": "событие календаря",
+          "ciChecks": "проверки CI",
+          "deploy": "деплой",
+          "email": "письмо",
+          "event": "событие",
+          "githubActionsBuild": "сборка GitHub Actions",
+          "githubEvent": "событие GitHub",
+          "githubIssue": "задача GitHub",
+          "githubReply": "ответ в GitHub",
+          "linearIssue": "задача Linear",
+          "prClose": "закрытие PR",
+          "prMerge": "слияние PR",
+          "prReview": "проверка PR",
+          "prUpdate": "обновление PR",
+          "securityAlert": "предупреждение безопасности",
+          "slackReaction": "реакция в Slack",
+          "slackReply": "ответ в Slack",
+          "webhook": "вебхук"
+        },
+        "waitingOnEvent": "Ожидает: {{what}}",
+        "waitingOnReminder": "Ожидает напоминание",
+        "waitingOnReminderAt": "Ожидает напоминание · {{when}}",
+        "waitingOnUntil": "Ожидает: {{what}} · до {{when}}"
       },
       "selected": "Выбрано: {{count}}",
       "snooze": {
@@ -31379,7 +31449,7 @@
         "drop": "Отпустите, чтобы использовать"
       },
       "generate": {
-        "placeholder": "Опишите внешность вашего бота…",
+        "placeholder": "Опишите образ…",
         "describe": "Описание картинки",
         "button": "Создать",
         "generating": "Создание…",
@@ -31397,7 +31467,8 @@
         "unavailable": "Ни один установленный агент не умеет создавать изображения.",
         "failed": "{{agent}} не смог создать изображение. Повторите попытку.",
         "face": "Создать картинку",
-        "agent": "Создать с помощью {{agent}}"
+        "agent": "Создать с помощью {{agent}}",
+        "needsAgent": "Требуется вход в Codex или Grok."
       }
     },
     "linear": {
@@ -32773,6 +32844,19 @@
       "viewTabs": "Показать вкладки",
       "viewing": "Рабочее пространство пользователя {{name}}",
       "youOwner": "Вы · владелец"
+    },
+    "discord": {
+      "errors": {
+        "capacityReached": "Бета-версия Discord сейчас достигла лимита. Мы сообщим, когда появятся свободные места."
+      },
+      "setup": {
+        "preview": {
+          "ask": "подведи итоги сегодняшнего деплоя",
+          "label": "Упомяните {{command}} в канале Discord, чтобы спросить {{name}}. Например: «{{example}}».",
+          "now": "сейчас",
+          "you": "Вы"
+        }
+      }
     }
   },
   "plugins": {
