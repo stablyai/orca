@@ -74,7 +74,12 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
         let path = entry.path
         if (!readBrowserAttachmentFile(path)) {
           await window.api.fs.stat({ filePath: path, access: userNamedFileAccess() })
-          if (copiesImages && !isAgentSessionAttachmentStorePath(path)) {
+          // Only a PNG or JPEG is read in full; any other file is checked and left where it is.
+          if (
+            copiesImages &&
+            /\.(png|jpe?g)$/i.test(path) &&
+            !isAgentSessionAttachmentStorePath(path)
+          ) {
             path = await storedImagePath(path)
           }
         }
