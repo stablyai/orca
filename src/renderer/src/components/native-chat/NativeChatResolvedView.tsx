@@ -63,7 +63,8 @@ export function NativeChatResolvedView({
   ownsTabWideLaunchDraft,
   onSwitchToTerminal,
   readTerminalDraft,
-  contextMenuActions
+  contextMenuActions,
+  resolveOrcaSessionId
 }: NativeChatResolvedViewProps): React.JSX.Element {
   // Route reads/subscriptions through the pane’s runtime owner; null retains local routing.
   const selectOwner = useMemo(() => createNativeChatRuntimeSelector(terminalTabId), [terminalTabId])
@@ -269,7 +270,7 @@ export function NativeChatResolvedView({
     composerReady,
     surfaceReady: shownPromptCard !== null,
     conversationShown: isConversation,
-    menu: { onSwitchToTerminal, actions: contextMenuActions },
+    menu: { onSwitchToTerminal, actions: contextMenuActions, resolveOrcaSessionId },
     onSplit,
     // The terminal under this chat must not take a right-click meant for the chat's menu.
     onPointerDownCapture: (event) => {
