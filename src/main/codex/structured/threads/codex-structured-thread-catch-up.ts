@@ -12,7 +12,8 @@ import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import {
   continuedOutsideNotice,
-  runHistoryCatchUp
+  runHistoryCatchUp,
+  StaleHistoryError
 } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../../app-server/codex-app-server-connection'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
@@ -64,8 +65,7 @@ export async function catchUpCodexThread(input: {
     providerIdentity: AgentJournalItemIdentity
   ) => void | Promise<void>
 }): Promise<boolean> {
-  let restoreHelpers: (() => void) | undefined
-  let discardHelpers: (() => void) | undefined
+  let helpers: { discard: () => void; restore?: () => void } | undefined
   const outcome = await runHistoryCatchUp({
     agentName: 'Codex',
     scope: 'codex-thread-catch-up',
@@ -84,6 +84,7 @@ export async function catchUpCodexThread(input: {
         input.onHelperCards !== undefined
       ),
     prepare: async ({ view: readView, history, signal, deadline, check, yieldTurn }) => {
+      helpers?.discard()
       const view = await readView()
       if (view.workingHelpers) {
         input.onHelperCards?.({
@@ -109,7 +110,7 @@ export async function catchUpCodexThread(input: {
           input.sink.journalHistory?.() !== history ||
           (await history.reads.physicalCursor()).epoch !== view.epoch
         ) {
-          throw new Error('stale-history')
+          throw new StaleHistoryError()
         }
         check()
         await waitForPromiseWithSignal(
@@ -208,7 +209,7 @@ export async function catchUpCodexThread(input: {
         ...(input.onSpawn ? { onSpawn: input.onSpawn } : {}),
         check
       })
-      discardHelpers = staging.discardHelpers
+      helpers = { discard: staging.discardHelpers }
       try {
         const order = new Map(missing.order.map((id, index) => [id, index]))
         const rank = (turn: Record<string, unknown>) => order.get(String(turn.id)) ?? Infinity
@@ -259,7 +260,7 @@ export async function catchUpCodexThread(input: {
           await yieldTurn()
         }
         const plan = staging.finish()
-        restoreHelpers = staging.restoreHelpers
+        helpers.restore = staging.restoreHelpers
         return plan ? { ...plan, expectedCursor } : null
       } finally {
         staging.dispose()
@@ -269,10 +270,10 @@ export async function catchUpCodexThread(input: {
   try {
     if (outcome === 'committed' || outcome === 'checked') {
       input.assertCurrent?.()
-      restoreHelpers?.()
+      helpers?.restore?.()
     }
   } finally {
-    discardHelpers?.()
+    helpers?.discard()
   }
   return outcome !== 'skipped'
 }
