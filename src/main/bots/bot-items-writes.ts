@@ -318,19 +318,18 @@ export class BotItemsWrites extends BotItemsEdits {
   }
 
   /** Orca's own line on an item, such as why a worker started for it had to start in a terminal.
-   *  It mails no chat: the starter already read the same reason in its receipt. */
-  orcaComment(uid: string, text: string, why: string, now = Date.now()): BotItemWriteOutcome {
+   *  It mails the item's chat only when `wake`: mostly the reader already read it in a receipt. */
+  orcaComment(
+    uid: string,
+    text: string,
+    why: string,
+    now = Date.now(),
+    wake = false
+  ): BotItemWriteOutcome {
     assertBotItemText('text', text)
     return this.transaction(() => {
       this.requireItem(uid)
-      const eventId = this.appendEvent(
-        uid,
-        'commented',
-        { kind: 'orca', why },
-        { text },
-        false,
-        now
-      )
+      const eventId = this.appendEvent(uid, 'commented', { kind: 'orca', why }, { text }, wake, now)
       return { uid, eventId }
     })
   }

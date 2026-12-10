@@ -1,0 +1,107 @@
+import { afterEach, expect, it } from 'vitest'
+import SyncDatabase from '../sqlite/sync-database'
+import { ensureKeptWaitingAsks } from './bot-item-waiting-ask-keep'
+import { noteOwnerMessageToItemWorker } from './bot-item-worker-owner-message'
+import type { BotItemBotActor } from './bot-items-input'
+import { botItemChangeMail } from './bot-items-mail-text'
+import { migrateBotItems } from './bot-items-schema'
+import { BotItemsStore } from './bot-items-store'
+
+// The owner may answer an item's question in the worker started for it instead of on the item. The
+// item's chat must hear what they told the worker, or the item stays Needs you forever.
+
+const NOW = 1_800_000_000_000
+const BOT: BotItemBotActor = { kind: 'bot', botId: 'agent', chatId: 'home-chat' }
+const DISPATCH = 'ctx_worker'
+
+const stores: BotItemsStore[] = []
+afterEach(() => stores.splice(0).forEach((store) => store.dispose()))
+
+function linkedItem(needsYou: boolean) {
+  const db = new SyncDatabase(':memory:')
+  migrateBotItems(db)
+  ensureKeptWaitingAsks(db)
+  const store = new BotItemsStore(db, false)
+  stores.push(store)
+  const { uid } = store.add(
+    {
+      ownerBotId: BOT.botId,
+      chatId: BOT.chatId,
+      source: { kind: 'home', title: null },
+      title: 'Compare the PPT tools',
+      status: 'working',
+      links: [{ kind: 'dispatch', ref: DISPATCH }]
+    },
+    BOT,
+    NOW
+  )
+  if (needsYou) {
+    const ask = {
+      questions: [{ prompt: 'Go on with the next step?', options: [{ label: 'Yes' }] }]
+    }
+    store.set(uid, { status: 'needs_you', ask }, BOT, NOW)
+  }
+  store.markMailSent(
+    store.owedMail(0).mails.flatMap((mail) => mail.changes.map(({ event }) => event.id))
+  )
+  return { store, uid }
+}
+
+// The store as the main side reaches it: every call answered asynchronously.
+const remote = (store: BotItemsStore) => ({
+  itemsLinking: async (...args: Parameters<BotItemsStore['itemsLinking']>) =>
+    store.itemsLinking(...args),
+  get: async (uid: string) => store.get(uid),
+  events: async (...args: Parameters<BotItemsStore['events']>) => store.events(...args),
+  orcaComment: async (...args: Parameters<BotItemsStore['orcaComment']>) =>
+    store.orcaComment(...args)
+})
+
+const ownerTyped = (text: string) => ({
+  blocks: [{ type: 'text' as const, text }],
+  typedBy: { by: 'host' as const }
+})
+
+it("mails the item's chat what the owner told its worker while the item asks", async () => {
+  const { store, uid } = linkedItem(true)
+  const noted = await noteOwnerMessageToItemWorker(
+    remote(store),
+    [DISPATCH],
+    ownerTyped('Yes, go ahead and open the PR.')
+  )
+  expect(noted.map((item) => item.uid)).toEqual([uid])
+  expect(store.get(uid)?.status).toBe('needs_you')
+  const [mail] = store.owedMail(0).mails
+  expect(mail?.chatId).toBe(BOT.chatId)
+  const body = botItemChangeMail(mail!.changes)?.body ?? ''
+  expect(body).toContain('Yes, go ahead and open the PR.')
+  expect(body).toContain("--comment 'You said to the worker:")
+})
+
+it('mails nothing for agent mail, or for an item not in Needs you', async () => {
+  const asking = linkedItem(true)
+  const from = { kind: 'agent' as const, senders: [], orchestration: null }
+  const fromAgent = { ...ownerTyped('Report back.'), from }
+  expect(await noteOwnerMessageToItemWorker(remote(asking.store), [DISPATCH], fromAgent)).toEqual(
+    []
+  )
+  const working = linkedItem(false)
+  expect(
+    await noteOwnerMessageToItemWorker(remote(working.store), [DISPATCH], ownerTyped('ok'))
+  ).toEqual([])
+  expect(asking.store.owedMail(0).mails).toEqual([])
+  expect(working.store.owedMail(0).mails).toEqual([])
+})
+
+it('wakes the chat once per ask, however many messages the owner sends the worker', async () => {
+  const { store, uid } = linkedItem(true)
+  const tell = (text: string) =>
+    noteOwnerMessageToItemWorker(remote(store), [DISPATCH], ownerTyped(text))
+  expect(await tell('Yes.')).toHaveLength(1)
+  expect(await tell('Also add a test.')).toEqual([])
+  const ask = { questions: [{ prompt: 'Merge it?', options: [{ label: 'Yes' }] }] }
+  store.set(uid, { status: 'needs_you', ask }, BOT, NOW)
+  expect(await tell('Merge it.')).toHaveLength(1)
+  const told = store.events(uid, 0, 200).filter((event) => event.actor.kind === 'orca')
+  expect(told.map((event) => event.data.text)).toEqual(['Yes.', 'Merge it.'])
+})
