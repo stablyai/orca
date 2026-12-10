@@ -17,7 +17,10 @@ import { CodexManagedHomePath } from './managed-homes/codex-managed-home-path'
 import { CodexManagedHomeLifecycle } from './managed-homes/codex-managed-home-lifecycle'
 import { CodexResetCreditCoordinator } from './reset-credits/codex-reset-credit-coordinator'
 import { CodexAccountSelection } from './account-management/codex-account-selection'
-import { HostAccountMutationQueue } from '../providers/accounts/host-account-mutation-queue'
+import {
+  HostAccountMutationQueue,
+  markManagedAccountSignedOut
+} from '../providers/accounts/host-account-mutation-queue'
 import { CodexAccountRegistration } from './account-management/codex-account-registration'
 import type {
   CodexAccountAddTarget,
@@ -115,7 +118,7 @@ export class CodexAccountService {
       configMirror: this.configMirror,
       lifecycle,
       resolveSystemDefault: async () =>
-        this.identity.resolveSystemDefault(await this.configMirror.readHostModelProvider()),
+        this.identity.resolveSystemDefault(await this.configMirror.readHostSkipsOpenAiAuth()),
       readIdentityFromHostHome: (path, accountId, validate) =>
         this.identity.readFromTrustedHome(
           this.managedHomePaths.assertHostOwnership(path, accountId),
@@ -268,6 +271,19 @@ export class CodexAccountService {
     return this.mutations.automaticSwitchIfIdle((stillIdle) =>
       this.selection.select(accountId, { runtime: 'host' }, () => beforeCommit(stillIdle))
     )
+  }
+
+  markAccountSignedOut(accountId: string, signedOutAt: number): Promise<void> {
+    return this.serializeMutation(async () => {
+      const next = markManagedAccountSignedOut(
+        this.store.getSettings().codexManagedAccounts,
+        accountId,
+        signedOutAt
+      )
+      if (next) {
+        this.store.updateSettings({ codexManagedAccounts: next })
+      }
+    })
   }
 
   consumeRateLimitResetCredit(

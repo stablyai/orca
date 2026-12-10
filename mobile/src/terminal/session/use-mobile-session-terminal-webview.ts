@@ -11,6 +11,8 @@ import { useEffect, useCallback, useRef } from 'react'
 import type { TerminalWebViewHandle } from '../webview/terminal-webview-contract'
 import type { TerminalFrame } from '../webview/terminal-webview-messages'
 import type { MobileSessionTabSwitchingModel } from '../../session/tabs/use-mobile-session-tab-switching'
+import { noteExplicitTerminalOpen } from './streaming/mobile-terminal-stream-subscribe'
+import { useReconcileVisibleTerminalSubscriptions } from './streaming/use-reconcile-visible-terminal-subscriptions'
 
 export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitchingModel) {
   const {
@@ -36,7 +38,6 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
     visibleTerminalHandlesRef,
     getTerminalPaneViewport,
     terminalPaneViewportsRef,
-    connState,
     terminalTextScale,
     showNativeChat,
     switchTab,
@@ -142,10 +143,11 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
         initializedHandlesRef.current.has(handle) || terminalResume.isCatchingUp(handle)
       if (wasAlreadyReady && showedOutput) {
         // Reload loses the xterm buffer; request fresh scrollback.
+        const preserveExplicit = scope.explicitOpenHandlesRef.current.has(handle)
         unsubscribeTerminal(handle)
         terminalResume.forget(handle)
         if (visibleTerminalHandlesRef.current.includes(handle)) {
-          subscribeToTerminal(handle)
+          subscribeToTerminal(handle, preserveExplicit ? { intent: 'user' } : undefined)
         }
         return
       }
@@ -182,11 +184,15 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
       if (!previous || previous.width !== frame.width || previous.height !== frame.height) {
         state.viewportMeasuredRef.current = false
         if (visibleTerminalHandlesRef.current.includes(handle)) {
-          if (!terminalUnsubsRef.current.has(handle)) {
-            subscribeToTerminal(handle)
-          }
+          const alreadySubscribed = terminalUnsubsRef.current.has(handle)
           notifyTerminalFrameHeight(Math.round(frame.height))
           if (previous && previous.width !== frame.width) {
+            notifyTerminalFrameWidth()
+          }
+          if (!alreadySubscribed) {
+            subscribeToTerminal(handle)
+          } else if (!previous) {
+            // Handle was already subscribed before its first layout; refit in-place now that we have its frame.
             notifyTerminalFrameWidth()
           }
         }
@@ -212,9 +218,14 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
     }
     const companion = terminals.find((terminal) => terminal.handle !== activeHandle)
     if (activeHandle && companion) {
+      if (terminalUnsubsRef.current.has(companion.handle)) {
+        scope.unsubscribeTerminalRef.current(companion.handle)
+        terminalResume.forget(companion.handle)
+      }
+      noteExplicitTerminalOpen(scope, companion.handle, { intent: 'user' })
       setSplitTerminalHandles([activeHandle, companion.handle])
     }
-  }, [activeHandle, terminalSplitActive, setSplitTerminalHandles, terminals])
+  }, [activeHandle, terminalSplitActive, setSplitTerminalHandles, terminalResume, terminals])
 
   const focusFrameRef = useRef<ReturnType<typeof requestAnimationFrame> | null>(null)
   const handleTerminalInteraction = useCallback(
@@ -237,7 +248,12 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
       if (!visibleTerminalHandlesRef.current.includes(handle)) {
         return
       }
+      const alreadyActive = activeHandleRef.current === handle
       handleTerminalInteraction(handle)
+      if (alreadyActive) {
+        focusTerminalTap(handle)
+        return
+      }
       focusFrameRef.current = requestAnimationFrame(() => {
         focusFrameRef.current = null
         if (activeHandleRef.current === handle) {
@@ -256,24 +272,7 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
     []
   )
 
-  const visibleKey = visibleTerminalHandles.join('\0')
-  const connStateSeenRef = useRef(connState)
-  useEffect(() => {
-    const visible = visibleTerminalHandlesRef.current
-    // Cancel resumable streams on a lost connection, or the shell replays them as snapshots; connected resubscribes each from where its xterm stopped.
-    const lostConnection = connStateSeenRef.current === 'connected' && connState !== 'connected'
-    connStateSeenRef.current = connState
-    for (const handle of terminalUnsubsRef.current.keys()) {
-      if (!visible.includes(handle) || (lostConnection && terminalResume.canResume(handle))) {
-        unsubscribeTerminal(handle)
-      }
-    }
-    if (connState === 'connected') {
-      for (const handle of visible) {
-        subscribeToTerminal(handle)
-      }
-    }
-  }, [visibleKey, connState, subscribeToTerminal, terminalResume, unsubscribeTerminal])
+  useReconcileVisibleTerminalSubscriptions(scope)
 
   // Hidden xterms reflow to a new text size on their own, so the host's record of their screens no longer fits them.
   useEffect(() => {

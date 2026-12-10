@@ -3,27 +3,29 @@ import {
   wslDistroStoppedMessage,
   wslDistroUnverifiableMessage
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { runAsWslUserAct as runScopedWslUserAct } from '../discovery/wsl-user-act-scope'
+import { noteWslDistroWoken, noteWslDistrosRunning } from '../discovery/wsl-background-distro-gate'
+import { wslMappedDriveDistroForPath } from './wsl-mapped-drive-last-known-read'
 import {
-  isWslUserActFor,
-  runAsWslUserAct as runScopedWslUserAct
-} from '../discovery/wsl-user-act-scope'
-import {
-  noteWslDistroWoken,
-  noteWslDistrosRunning,
-  readWslDistroRunningState,
-  type WslDistroRunningState
-} from '../discovery/wsl-background-distro-gate'
+  recheckWslMappedDriveFromGate,
+  refreshWslMappedDriveFromGate
+} from './wsl-mapped-drive-gate-checks'
+import { blockedWslDistroForPath } from './wsl-path-blocked-distro'
 
-// Any 9P touch of `\\wsl.localhost\<distro>` boots a stopped distro, so background reads ask first.
-// Most stops are signalled (watcher or relay exit, or a read that saw it), but one with no Orca
-// process in the distro is not, so a running read is trusted only this long: at most four wsl.exe a minute.
-export const WSL_UNC_RUNNING_LEASE_MS = 15_000
+export {
+  blockedWslDistroForPath,
+  WSL_UNC_RUNNING_LEASE_MS,
+  type BlockedWslDistro
+} from './wsl-path-blocked-distro'
 
 /**
  * Runs a user act on `distro`. When it settles, even by throwing, background reads stop trusting a
  * "stopped" read taken before it: the act may have started the distro.
  */
-export function runAsWslUserAct<T>(distro: string | null, act: () => Promise<T>): Promise<T> {
+export function runAsWslUserAct<T>(
+  distro: string | null | readonly (string | null)[],
+  act: () => Promise<T>
+): Promise<T> {
   return runScopedWslUserAct(distro, act, { onSettled: noteWslDistroWoken })
 }
 
@@ -48,34 +50,31 @@ export class WslDistroUnverifiableError extends Error {
   }
 }
 
-export type BlockedWslDistro = { distro: string; state: Exclude<WslDistroRunningState, 'running'> }
-
-/** The distro a touch of `path` (or Git run for it) would run in; null off Windows or for a host path. */
+/**
+ * The distro a touch of `path` (or Git run for it) would run in; null off Windows or for a host path.
+ * A drive letter mapped to a distro share is that distro: Windows boots it to serve any read.
+ */
 export function wslDistroForPath(path: string, wslDistro?: string | null): string | null {
   if (process.platform !== 'win32') {
     return null
   }
-  return parseWslUncPath(path)?.distro ?? wslDistro ?? null
+  const pathDistro = parseWslUncPath(path)?.distro ?? wslMappedDriveDistroForPath(path)
+  if (!pathDistro) {
+    // A drive saved as outside WSL (or unknown) may have been remapped into it since.
+    recheckWslMappedDriveFromGate(path)
+  }
+  return pathDistro ?? wslDistro ?? null
 }
 
 /**
- * Why a background touch of `path` must not happen now, or null when it is safe. `wslDistro` covers
- * a host path whose Git still runs through `wsl.exe` in that distro.
+ * Every distro the gates check for `path`: the one its (mapped) path lives in and the one its Git
+ * runs in. A user act on the path covers both, or its scan stops on the one it left out.
  */
-export async function blockedWslDistroForPath(
-  path: string,
-  wslDistro?: string | null,
-  options: { leaseMs?: number } = {}
-): Promise<BlockedWslDistro | null> {
-  const distro = wslDistroForPath(path, wslDistro)
-  if (!distro || isWslUserActFor(distro)) {
-    return null
-  }
-  const state = await readWslDistroRunningState(distro, {
-    startedAfter: performance.now() - (options.leaseMs ?? WSL_UNC_RUNNING_LEASE_MS),
-    retryUnverifiable: true
-  })
-  return state === 'running' ? null : { distro, state }
+export function wslDistrosForPath(path: string, wslDistro?: string | null): string[] {
+  const distros = [wslDistroForPath(path), wslDistro ?? null].filter((distro): distro is string =>
+    Boolean(distro)
+  )
+  return [...new Set(distros)]
 }
 
 /**
@@ -89,20 +88,31 @@ export async function guardWslUncPathAccess<T>(
   options: { wake?: boolean; wslDistro?: string | null } = {}
 ): Promise<T> {
   if (options.wake) {
-    const result = await runAsWslUserAct(wslDistroForPath(path, options.wslDistro), access)
-    noteWslDistroWokenForPath(path, options.wslDistro)
+    await refreshWslMappedDriveFromGate(path)
+    const actStartedAt = performance.now()
+    const result = await runAsWslUserAct(wslDistrosForPath(path, options.wslDistro), access)
+    noteWslDistroWokenForPath(path, options.wslDistro, actStartedAt)
     return result
   }
   await assertWslUncPathRunning(path, options.wslDistro)
   return access()
 }
 
-/** A user act's touch of `path` (or its Git) succeeded: its distro runs now, so waiting work resumes. */
-export function noteWslDistroWokenForPath(path: string, wslDistro?: string | null): void {
-  const distro = wslDistroForPath(path, wslDistro)
-  if (distro) {
-    noteWslDistroWoken(distro)
-    noteWslDistrosRunning([distro])
+/**
+ * A user act's touch of `path` (or its Git), begun at `actStartedAt`, succeeded: its distro runs
+ * now, so waiting work resumes.
+ */
+export function noteWslDistroWokenForPath(
+  path: string,
+  wslDistro: string | null | undefined,
+  actStartedAt: number
+): void {
+  const distros = wslDistrosForPath(path, wslDistro)
+  for (const distro of distros) {
+    noteWslDistroWoken(distro, actStartedAt)
+  }
+  if (distros.length > 0) {
+    noteWslDistrosRunning(distros)
   }
 }
 

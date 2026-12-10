@@ -1,4 +1,4 @@
-// Each desktop's own WSL hosts' agents on Home, listed under that desktop and labelled with the host.
+// Each desktop's own WSL hosts' agents and workspace counts on Home, listed under that desktop and labelled with the host.
 import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import {
   homeAgentEntries,
@@ -6,6 +6,7 @@ import {
   type HostWorktreeInfo
 } from '../worktree/catalog/home-worktree-info'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
+import { isWorktreeActive } from '../worktree/workspace-list/workspace-row-filtering'
 
 /** Only the desktop's own WSL hosts that are up and announce row changes; no other relayed server. */
 export function homeWslHosts(hosts: readonly MobileRelayHost[]): MobileRelayHost[] {
@@ -60,32 +61,43 @@ function wslHostAgentEntries(
   return entries
 }
 
-/** Each desktop's live agents with its WSL hosts' agents added; unchanged when there are none. */
+type Added = { agents: HomeAgentEntry[]; totalWorktrees: number; activeCount: number }
+
+/** Each desktop's live agents and workspace counts with its WSL hosts' added; unchanged when none. */
 export function withWslHostAgents(
   worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>,
   picks: readonly HomeWslHostPick[],
   rows: readonly (readonly Worktree[] | undefined)[]
 ): Readonly<Record<string, HostWorktreeInfo>> {
-  const added = new Map<string, HomeAgentEntry[]>()
+  const added = new Map<string, Added>()
   for (const [at, { desktopHostId, host }] of picks.entries()) {
     const info = worktreeInfo[desktopHostId]
     const hostRows = rows[at]
-    // Only beside the desktop's own live list: an offline desktop shows what its agents last were.
-    const entries = info?.agents && hostRows?.length ? wslHostAgentEntries(hostRows, host) : []
-    if (info?.agents && entries.length > 0) {
-      const agents = added.get(desktopHostId) ?? [...info.agents]
-      agents.push(...entries)
-      added.set(desktopHostId, agents)
+    // Only beside the desktop's own live list: an offline desktop shows what it last counted.
+    if (!info?.agents || !hostRows?.length) {
+      continue
     }
+    const sum = added.get(desktopHostId) ?? {
+      agents: [...info.agents],
+      totalWorktrees: info.totalWorktrees,
+      activeCount: info.activeCount
+    }
+    sum.agents.push(...wslHostAgentEntries(hostRows, host))
+    // After the WSL move the host owns the desktop's projects, so its card must count them too.
+    // Bot homes are listed as bots, so like the desktop's own count this leaves them out.
+    const listed = hostRows.filter((row) => row.isArchived !== true && row.botHome !== true)
+    sum.totalWorktrees += listed.length
+    sum.activeCount += listed.filter(isWorktreeActive).length
+    added.set(desktopHostId, sum)
   }
   if (added.size === 0) {
     return worktreeInfo
   }
   const merged: Record<string, HostWorktreeInfo> = { ...worktreeInfo }
-  for (const [desktopHostId, agents] of added) {
+  for (const [desktopHostId, sum] of added) {
     const info = worktreeInfo[desktopHostId]
     if (info) {
-      merged[desktopHostId] = { ...info, agents }
+      merged[desktopHostId] = { ...info, ...sum }
     }
   }
   return merged

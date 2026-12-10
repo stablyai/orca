@@ -8,6 +8,7 @@ import {
   readLastAssistantFromTranscriptAsync
 } from '../../transcript-reader'
 import {
+  ANTIGRAVITY_TUI_CONVERSATION_EVENT,
   isAntigravityChildConversationHook,
   isAntigravityStopFailed,
   isAntigravityStopStillBusy
@@ -80,6 +81,13 @@ export async function prefetchAntigravityHookTranscriptReads(
   if (!paneKey || !payload) {
     return reads
   }
+  const envelope = asRecord(body) ?? {}
+  const eventName =
+    readFirstString(envelope, ['hook_event_name', 'hookEventName', 'hook_type', 'hookType']) ??
+    readFirstString(payload, ['hook_event_name', 'hookEventName'])
+  if (eventName === ANTIGRAVITY_TUI_CONVERSATION_EVENT) {
+    return reads
+  }
   const transcriptPath = readFirstString(payload, ['transcriptPath', 'transcript_path'])
   if (!transcriptPath) {
     return reads
@@ -105,10 +113,6 @@ export async function prefetchAntigravityHookTranscriptReads(
   if (!wanted()) {
     return reads
   }
-  const envelope = asRecord(body) ?? {}
-  const eventName =
-    readFirstString(envelope, ['hook_event_name', 'hookEventName', 'hook_type', 'hookType']) ??
-    readFirstString(payload, ['hook_event_name', 'hookEventName'])
   if (!eventName || !ANTIGRAVITY_STATUS_EVENTS.has(eventName)) {
     return reads
   }

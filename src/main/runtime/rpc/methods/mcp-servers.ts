@@ -20,6 +20,7 @@ import {
   McpServersList
 } from '../../../../shared/rpc-contract/mcp-servers-params'
 import { botToolProblems } from '../../../bots/bot-tools-host'
+import { listProjectBoundBotHomeKeys } from '../../../bots/bot-project-session-context'
 import { botToolsEpoch } from '../../../bots/bot-tools-revision'
 import {
   cancelHostListHealthChecks,
@@ -104,7 +105,11 @@ export const MCP_SERVER_METHODS = [
     ...notShared('workspace'),
     params: McpServersList,
     handler: (_params, context) =>
-      onHost(context, async () => withMcpAgentProblems(await readMcpHostList()))
+      onHost(context, async () => {
+        const list = withMcpAgentProblems(await readMcpHostList())
+        const projectBoundBotHomeKeys = listProjectBoundBotHomeKeys(context.runtime)
+        return projectBoundBotHomeKeys.length > 0 ? { ...list, projectBoundBotHomeKeys } : list
+      })
   }),
   defineMethod({
     name: 'mcpServers.add',

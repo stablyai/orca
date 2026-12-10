@@ -6,6 +6,8 @@ import {
   type ClaudeResetGrantsState,
   type ClaudeResetLimitType
 } from '../../../../shared/agent-usage/rate-limits/claude-reset-grants'
+import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
+import { resolveClaudeCommandAsync } from '../../../codex-cli/command'
 import { requestClaudeOAuthEndpoint, type ClaudeUsageAccount } from './claude-oauth-usage-request'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
 
@@ -18,6 +20,81 @@ const MAX_BACKOFF_SCOPES = 64
 const grantRetryUntilByScope = new Map<string, number>()
 let overflowGrantRetryUntil = 0
 const KNOWN_LIMIT_TYPES = new Map(CLAUDE_RESET_LIMIT_TYPES.map((t) => [t, t]))
+
+const KNOWN_CLAUDE_RESET_REASONS = new Set([
+  'surface',
+  'cli_version',
+  'plan_ineligible',
+  'not_eligible',
+  'ineligible',
+  'cooldown',
+  'not_limited',
+  'already_used',
+  'not_next_grant',
+  'expired',
+  'paused',
+  'unknown_grant',
+  'unavailable',
+  'reset_unconfirmed',
+  'org_disabled',
+  'feature_disabled',
+  'rate_limited'
+])
+
+export function sanitizeClaudeResetReason(raw: unknown): string {
+  if (typeof raw !== 'string') {
+    return 'unknown'
+  }
+  const trimmed = raw.trim()
+  if (!trimmed) {
+    return 'unknown'
+  }
+  return KNOWN_CLAUDE_RESET_REASONS.has(trimmed) ? trimmed : 'other'
+}
+
+export function claudeResetGrantUserAgent(version: string): string {
+  return `claude-cli/${version} (external, cli)`
+}
+
+function raceWithAbort<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T | null> {
+  if (!signal) {
+    return promise
+  }
+  if (signal.aborted) {
+    return Promise.resolve(null)
+  }
+  return new Promise<T | null>((resolve) => {
+    const onAbort = (): void => resolve(null)
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      () => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(null)
+      }
+    )
+  })
+}
+
+/** Reuses the per-host cached Claude CLI version probe; returns null when unknown. */
+export async function resolveClaudeResetGrantUserAgent(
+  cliVersion?: string | null,
+  signal?: AbortSignal
+): Promise<string | null> {
+  const version =
+    cliVersion !== undefined
+      ? cliVersion?.trim() || null
+      : await raceWithAbort(
+          resolveClaudeCommandAsync()
+            .then((command) => probeRecentClaudeCliVersion(command))
+            .catch(() => null),
+          signal
+        )
+  return version ? claudeResetGrantUserAgent(version) : null
+}
 
 export function clearClaudeResetGrantBackoffForTests(): void {
   grantRetryUntilByScope.clear()
@@ -122,9 +199,11 @@ export function parseClaudeResetGrants(
     grants.some((g) => g.id === rawNextId)
       ? rawNextId
       : null
+  const atLimit = 'at_limit' in raw && raw.at_limit === true
   return {
     grants,
     exhausted: 'exhausted' in raw ? parseLimitList(raw.exhausted) : [],
+    ...(atLimit ? { atLimit: true } : {}),
     ...(nextGrantId ? { nextGrantId } : {})
   }
 }
@@ -132,7 +211,8 @@ export function parseClaudeResetGrants(
 export async function fetchClaudeResetGrants(
   token: string,
   signal?: AbortSignal,
-  account?: ClaudeUsageAccount
+  account?: ClaudeUsageAccount,
+  cliVersion?: string | null
 ): Promise<ClaudeResetGrantsState | null> {
   const scopeKey = account?.configDir || 'default'
   const now = Date.now()
@@ -144,12 +224,20 @@ export async function fetchClaudeResetGrants(
   ) {
     return null
   }
+  const userAgent = await resolveClaudeResetGrantUserAgent(cliVersion, signal)
+  if (signal?.aborted) {
+    return null
+  }
+  if (!userAgent) {
+    console.warn('[claude-reset-grants] skipped read: Claude CLI version unknown')
+    return null
+  }
   grantRetryUntilByScope.delete(scopeKey)
   try {
     const response = await requestClaudeOAuthEndpoint(
       CLAUDE_RESET_GRANTS_URL,
       token,
-      { method: 'GET' },
+      { method: 'GET', userAgent },
       signal,
       account
     )
@@ -157,19 +245,47 @@ export async function fetchClaudeResetGrants(
       const retryMs =
         parseUsageRetryAfterMs(response.headers.get('retry-after')) ?? DEFAULT_GRANT_429_BACKOFF_MS
       recordGrantRetryBackoff(scopeKey, retryMs, Date.now())
+      console.warn('[claude-reset-grants] read rate-limited', {
+        status: 429,
+        retryAfterMs: retryMs
+      })
       return null
     }
     if (!response.ok || signal?.aborted) {
+      if (!signal?.aborted) {
+        console.warn('[claude-reset-grants] read failed', { status: response.status })
+      }
       return null
     }
     if ((grantRetryUntilByScope.get(scopeKey) ?? 0) <= now) {
       grantRetryUntilByScope.delete(scopeKey)
     }
     const body: unknown = await response.json()
-    return body && typeof body === 'object' && !Array.isArray(body) && 'cedar_ember' in body
-      ? parseClaudeResetGrants(body.cedar_ember)
-      : null
-  } catch {
+    if (!body || typeof body !== 'object' || Array.isArray(body) || !('cedar_ember' in body)) {
+      console.warn('[claude-reset-grants] read failed: missing cedar_ember payload')
+      return null
+    }
+    const block = body.cedar_ember
+    if (
+      block &&
+      typeof block === 'object' &&
+      !Array.isArray(block) &&
+      'eligible' in block &&
+      block.eligible !== true
+    ) {
+      const reason = sanitizeClaudeResetReason(
+        'ineligible_reason' in block ? block.ineligible_reason : undefined
+      )
+      console.warn('[claude-reset-grants] read ineligible', { reason })
+      return null
+    }
+    return parseClaudeResetGrants(block)
+  } catch (error) {
+    if (!signal?.aborted) {
+      console.warn('[claude-reset-grants] read failed', {
+        error: error instanceof Error ? error.name : 'unknown'
+      })
+    }
     return null
   }
 }

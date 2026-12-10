@@ -133,7 +133,12 @@ const storedConnectorDelivery = lazyZodSchema(() =>
     account: z.string(),
     conversation: z.object({ source: z.string(), externalId: z.string() }),
     deliveryId: z.string(),
-    carried: z.array(z.string()).optional()
+    carried: z.array(z.string()).optional(),
+    directedSlack: z
+      .array(
+        z.object({ deliveryId: z.string(), messageRef: z.string().min(1).max(2048).optional() })
+      )
+      .optional()
   })
 )
 
@@ -145,6 +150,7 @@ const block = lazyZodSchema(() =>
         .optional(),
       failure: storedFailureFact.optional(),
       liveRetryShown: z.literal(true).optional(),
+      ciResultAt: z.number().optional(),
       orcaStop: z.object({ cause: z.string(), turnItemId: text }).optional(),
       usageLimitTurnItemId: text,
       ...storedBotStatusNotes,

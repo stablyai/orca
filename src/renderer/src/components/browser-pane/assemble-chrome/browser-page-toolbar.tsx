@@ -150,7 +150,6 @@ export function BrowserPageToolbar({
 
   return (
     <BrowserChromeToolbar
-      closeTabOwner={{ worktreeId, browserPageId }}
       showTourAnchors
       controls={{
         canGoBack: canGoBack || Boolean(convertedFrom),
