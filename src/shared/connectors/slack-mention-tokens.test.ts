@@ -3,35 +3,38 @@ import { showSlackMentionTokens, showSlackMentionTokensInHtml } from './slack-me
 
 const people = new Map([['U01ABC', 'Alice & <Co>']])
 const chip = (text: string): string => `<m>${text}</m>`
-const draw = (html: string, depth = 0): { html: string; depth: number } =>
-  showSlackMentionTokensInHtml(html, people, chip, depth)
+const alice = '<m>@Alice &#38; &#60;Co&#62;</m>'
+const draw = (html: string): { html: string; open: string[] | null } =>
+  showSlackMentionTokensInHtml(html, people, chip)
 
 describe('showSlackMentionTokensInHtml', () => {
   it('draws tokens in HTML text, the name escaped', () => {
     expect(draw('<details><summary>Hi <!here></summary><p><@U01ABC></p></details>').html).toBe(
-      '<details><summary>Hi <m>@here</m></summary><p><m>@Alice &#38; &#60;Co&#62;</m></p></details>'
+      `<details><summary>Hi <m>@here</m></summary><p>${alice}</p></details>`
     )
   })
 
   it('keeps tokens in attributes, comments and code as written', () => {
     const html =
-      '<a title="<@U01ABC>" alt=\'<!here>\'>x</a><!-- <@U01ABC> --><CODE><@U01ABC></code><pre/><!here></pre>'
-    expect(draw(html)).toEqual({ html, depth: 0 })
+      '<a title="<@U01ABC>" alt=\'<!here>\'>x</a><!-- <textarea> <@U01ABC> --><CODE><@U01ABC></code><pre/><!here></pre><@U01ABC>'
+    expect(draw(html)).toEqual({ html: html.replace(/<@U01ABC>$/, alice), open: [] })
   })
 
-  it('stops at markup it cannot read', () => {
-    expect(draw('<@U01ABC> <a b"c d="x>y <@U01ABC>">').html).toBe(
-      '<m>@Alice &#38; &#60;Co&#62;</m> <a b"c d="x>y <@U01ABC>">'
-    )
-    expect(draw('<!DOCTYPE x> <@U01ABC>')).toEqual({
-      html: '<!DOCTYPE x> <@U01ABC>',
-      depth: Infinity
+  it('stops at markup it cannot read or a closer that does not match', () => {
+    expect(draw('<@U01ABC> <a b"c d="x>y <@U01ABC>">')).toEqual({
+      html: `${alice} <a b"c d="x>y <@U01ABC>">`,
+      open: null
+    })
+    expect(draw('<!DOCTYPE x> <@U01ABC>')).toEqual({ html: '<!DOCTYPE x> <@U01ABC>', open: null })
+    expect(draw('<pre></code><@U01ABC></pre>')).toEqual({
+      html: '<pre></code><@U01ABC></pre>',
+      open: null
     })
   })
 
-  it('leaves HTML that opens a raw-text element as written', () => {
+  it('leaves HTML that opens a raw-text element whole', () => {
     const html = '<div><@U01ABC><textarea><@U01ABC></textarea></div>'
-    expect(draw(html)).toEqual({ html, depth: Infinity })
+    expect(draw(html)).toEqual({ html, open: null })
   })
 
   it('copies a label holding an encoded bracket as written', () => {
@@ -40,10 +43,12 @@ describe('showSlackMentionTokensInHtml', () => {
     )
   })
 
-  it('reads a long unterminated comment in linear time', () => {
-    const html = `<div><@U01ABC></div><!--${'<!-- <a> -'.repeat(200_000)}`
+  it('reads an unterminated comment or tag name in linear time', () => {
     const started = performance.now()
-    expect(draw(html).html.startsWith('<div><m>')).toBe(true)
+    expect(draw(`<div><@U01ABC></div><!--${'<!-- <a> -'.repeat(200_000)}`).html).toMatch(
+      /^<div><m>/
+    )
+    expect(draw(`<@U01ABC><div${'a'.repeat(200_000)}`).html).toMatch(/^<m>/)
     expect(performance.now() - started).toBeLessThan(500)
   })
 
@@ -60,7 +65,7 @@ describe('showSlackMentionTokensInHtml', () => {
     expect(tree.children.map((child) => child.value)).toEqual([
       '<pre>',
       '<div><@U01ABC></div>',
-      '</pre></pre><div><m>@Alice &#38; &#60;Co&#62;</m></div>'
+      `</pre></pre><div>${alice}</div>`
     ])
   })
 })

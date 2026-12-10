@@ -19,13 +19,23 @@ const BLOCK_PARENTS = new Set(['root', 'blockquote', 'listItem', 'footnoteDefini
 // In raw HTML: a comment, a whole tag (quotes only after `=`, as HTML reads them), a token, or any
 // other markup opener, which the scan can't read and stops at.
 const HTML_PIECE = new RegExp(
-  `<!--[\\s\\S]*?(?:-->|$)|<(\\/?)([A-Za-z][A-Za-z0-9-]*)(?:[^"'<>]|=\\s*"[^"]*"|=\\s*'[^']*')*>|${MENTION_TOKEN.source}|<[A-Za-z/!?]`,
+  `<!--[\\s\\S]*?(?:-->|$)|<(\\/?)([A-Za-z][A-Za-z0-9-]*)(?=[\\s/>])(?:[^"'<>]|=\\s*"[^"]*"|=\\s*'[^']*')*>|${MENTION_TOKEN.source}|<[A-Za-z/!?]`,
   'g'
 )
 const CODE_TAGS = new Set(['code', 'pre'])
 // Elements HTML reads as text, not markup.
-const RAW_TEXT_OPENER =
-  /<(?:textarea|title|script|style|xmp|iframe|noembed|noframes|noscript|plaintext)(?![A-Za-z0-9-])/i
+const RAW_TEXT_TAGS = new Set([
+  'textarea',
+  'title',
+  'script',
+  'style',
+  'xmp',
+  'iframe',
+  'noembed',
+  'noframes',
+  'noscript',
+  'plaintext'
+])
 
 type AskedMessage = { asker?: Pick<ConnectorMessageAsker, 'source' | 'userId' | 'name'> }
 
@@ -159,24 +169,27 @@ function escapeHtml(text: string): string {
 }
 
 /** Raw HTML with its tokens drawn, `mentionHtml` wrapping a mention's escaped text. Tokens in
- *  comments, tags and `<code>`/`<pre>` stay as written; from markup it can't read, or anywhere a
- *  raw-text element opens, the rest stays as written. `depth` is the code nesting the HTML starts
- *  in; returns the nesting it leaves, infinite once unreadable. */
+ *  comments, tags and `<code>`/`<pre>` stay as written; from markup it can't read, or a closer that
+ *  doesn't match, the rest stays as written, and HTML opening a raw-text element stays whole.
+ *  `open` is the code elements the HTML starts inside; returns those it leaves open, null once
+ *  unreadable. */
 export function showSlackMentionTokensInHtml(
   html: string,
   people: SlackPeople,
   mentionHtml: (escapedText: string) => string,
-  depth = 0
-): { html: string; depth: number } {
-  if (depth === Infinity || RAW_TEXT_OPENER.test(html)) {
-    return { html, depth: Infinity }
+  open: readonly string[] | null = []
+): { html: string; open: string[] | null } {
+  if (open === null) {
+    return { html, open: null }
   }
+  const code = [...open]
   let drawn = ''
   let last = 0
   for (const match of html.matchAll(HTML_PIECE)) {
     const [piece, slash, tag, body] = match
+    const name = tag?.toLowerCase()
     if (body !== undefined) {
-      if (depth > 0) {
+      if (code.length > 0) {
         continue
       }
       const segment = ENCODED_BRACKET.test(body) ? null : slackTokenSegment(piece, body, people)
@@ -188,17 +201,22 @@ export function showSlackMentionTokensInHtml(
             ? mentionHtml(escapeHtml(segment.text))
             : escapeHtml(segment.text)
       last = match.index + piece.length
-    } else if (tag !== undefined) {
-      // `/>` closes nothing on code or pre, as in HTML.
-      if (CODE_TAGS.has(tag.toLowerCase())) {
-        depth = slash ? Math.max(depth - 1, 0) : depth + 1
+    } else if (name !== undefined && !slash && RAW_TEXT_TAGS.has(name)) {
+      return { html, open: null }
+    } else if (name !== undefined && CODE_TAGS.has(name)) {
+      // `/>` closes nothing on code or pre, as in HTML; a stray closer with none open does nothing.
+      if (!slash) {
+        code.push(name)
+      } else if (code.at(-1) === name) {
+        code.pop()
+      } else if (code.length > 0) {
+        return { html: drawn + html.slice(last), open: null }
       }
-    } else if (!piece.startsWith('<!--')) {
-      depth = Infinity
-      break
+    } else if (name === undefined && !piece.startsWith('<!--')) {
+      return { html: drawn + html.slice(last), open: null }
     }
   }
-  return { html: last === 0 ? html : drawn + html.slice(last), depth }
+  return { html: drawn + html.slice(last), open: code }
 }
 
 /** Draws Slack's `<@U…>`-style tokens in parsed chat markdown as names. Runs on the parsed tree, so
@@ -214,7 +232,7 @@ export function showSlackMentionTokens(
     return
   }
   // Code a sibling HTML node left open, carried to the next one.
-  let depth = 0
+  let open: string[] | null = []
   node.children = joinEmailMentions(node.children).flatMap((child) => {
     if (child.type === 'text' && child.value !== undefined) {
       return tokenNodes(child.value, people, mention)
@@ -226,9 +244,9 @@ export function showSlackMentionTokens(
         return BLOCK_PARENTS.has(node.type) ? [{ type: 'paragraph', children: nodes }] : nodes
       }
       if (mentionHtml) {
-        const drawn = showSlackMentionTokensInHtml(child.value, people, mentionHtml, depth)
+        const drawn = showSlackMentionTokensInHtml(child.value, people, mentionHtml, open)
         child.value = drawn.html
-        depth = drawn.depth
+        open = drawn.open
       }
       return [child]
     }
