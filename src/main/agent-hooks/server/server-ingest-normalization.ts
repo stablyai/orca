@@ -234,9 +234,6 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
         this.observations.rebind(event.paneKey)
       }
       this.recordCurrentAuthorityObservation(event)
-      if (event.endedByUser) {
-        this.noteUserEndedAgent(event.paneKey)
-      }
       toolCallOwner = event
       const enriched = this.applyLocalHookAndReply(
         source,

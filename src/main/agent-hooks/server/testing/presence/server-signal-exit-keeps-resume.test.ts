@@ -143,6 +143,17 @@ describe('an agent a signal ends', () => {
     expect(refusesPaneResume(server.paneAgentIdentity(PANE))).toBe(false)
   })
 
+  it('keeps the resume when the next command at the prompt exits 0', async () => {
+    await agentDies(143)
+    // `ls` right after the kill: its own start (133;C) and a clean finish.
+    runtime.onPtyData('pty-1', '\x1b]133;C\x07', 3)
+    runtime.onPtyData('pty-1', '\x1b]133;D;0\x07', 4)
+    await settle()
+
+    expect(retireSavedRecord).not.toHaveBeenCalled()
+    expect(refusesPaneResume(server.paneAgentIdentity(PANE))).toBe(false)
+  })
+
   // A power-off can save the pane's ended row and lose its exit, which saves in a later batch.
   it('keeps the resume when only the saved row survives', async () => {
     await agentDies(143)

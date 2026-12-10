@@ -76,13 +76,25 @@ export abstract class AgentHookServerPaneExit extends AgentHookServerState {
     this.scheduleStatusPersist()
   }
 
+  /** An end hook, local or relayed, that names a user's quit ends the conversation too. */
+  protected noteQuitHook(paneKey: string, hook: { endedByUser?: true }): void {
+    if (hook.endedByUser) {
+      this.noteUserEndedAgent(paneKey)
+    }
+  }
+
   /** A user ended the pane's agent: its quit hook, or its shell's 0 or 130 command mark. Retires
    *  the resume an exit recorded moments ago kept (its probe can beat the mark), else the next's.
-   *  Answers whether it took back a kept resume. */
-  noteUserEndedAgent(paneKey: string): boolean {
+   *  `commandStartedAt`: when the marked command started; one started after the exit (`ls` after
+   *  a kill) is not the agent's. Answers whether it took back a kept resume. */
+  noteUserEndedAgent(paneKey: string, commandStartedAt = 0): boolean {
     const now = Date.now()
     const exit = this.agentExitedAtByPaneKey.get(this.resolvePaneKeyAlias(paneKey))
-    if (exit?.resumeKept && now - exit.at <= USER_END_PROOF_WINDOW_MS) {
+    if (
+      exit?.resumeKept &&
+      now - exit.at <= USER_END_PROOF_WINDOW_MS &&
+      commandStartedAt < exit.at
+    ) {
       const { resumeKept: _kept, ...retired } = exit
       recordAgentExit(this.agentExitedAtByPaneKey, exit.paneKeys, retired, exit.at)
       this.retirePaneResume(exit.paneKeys, this.paneAgentIdentity(paneKey)?.status, exit.at)

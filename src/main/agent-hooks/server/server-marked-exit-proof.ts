@@ -54,8 +54,8 @@ export abstract class AgentHookServerMarkedExitProof extends AgentHookServerTabC
   }
 
   /** A late proof also takes back the resume the exit's saved row kept. */
-  override noteUserEndedAgent(paneKey: string): boolean {
-    if (!super.noteUserEndedAgent(paneKey)) {
+  override noteUserEndedAgent(paneKey: string, commandStartedAt?: number): boolean {
+    if (!super.noteUserEndedAgent(paneKey, commandStartedAt)) {
       return false
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Main admits enriched legacy rows; the shared view declares their base event type.
