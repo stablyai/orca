@@ -3518,6 +3518,7 @@
         "nonConnectableDestination": "This access link contains a non-connectable destination.",
         "loopback": "Loopback",
         "tailscale": "Tailscale address",
+        "vpn": "VPN address",
         "lan": "Private LAN address",
         "public": "Public address",
         "custom": "Custom hostname"
@@ -15571,6 +15572,7 @@
         },
         "networkAddress": {
           "tailscale": "Tailscale · {{address}}",
+          "vpn": "VPN · {{address}}",
           "lan": "Local network · {{address}}",
           "loopback": "This computer · {{address}}"
         },
