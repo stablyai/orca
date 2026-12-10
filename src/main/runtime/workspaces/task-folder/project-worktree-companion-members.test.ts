@@ -232,6 +232,19 @@ describe('nested companion members (meta repo layout)', () => {
     })
   })
 
+  it('keeps the flat layout when only the source has the ignore rule uncommitted', async () => {
+    const ctx = await setup('other/\n')
+    await fs.writeFile(path.join(ctx.metaPath, '.gitignore'), 'other/\nrepos/\n', 'utf8')
+    const apiPath = path.join(ctx.metaPath, 'repos', 'api')
+    await initRepo(apiPath, {})
+
+    const result = await materialize(ctx, [member('api', apiPath)])
+
+    expect(result.members.find((entry) => entry.memberId === 'api')).toMatchObject({
+      checkoutPath: path.join(ctx.taskRoot, 'api')
+    })
+  })
+
   it('keeps both members flat when one nested member sits inside the other', async () => {
     const ctx = await setup('repos/\n')
     const apiPath = path.join(ctx.metaPath, 'repos', 'api')

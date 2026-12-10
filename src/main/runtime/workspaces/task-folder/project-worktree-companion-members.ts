@@ -194,7 +194,7 @@ export async function materializeCompanionMembersForWorktree(args: {
   const rollbacks: TaskFolderRollbackItem[] = []
 
   try {
-    const nestedPaths = await resolveNestedCompanionPaths(plan)
+    const nestedPaths = await resolveNestedCompanionPaths(plan, anchorCheckoutPath)
     await copyAnchorIncludedFiles(plan, anchorCheckoutPath, nestedPaths)
 
     for (const companion of plan.companions) {

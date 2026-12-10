@@ -6,18 +6,22 @@ import {
   readWorktreeIncludeFromOrcaYaml
 } from './task-folder-include-copy'
 
-async function isIgnoredByAnchor(anchorSourcePath: string, relativePath: string): Promise<boolean> {
+async function isIgnoredByAnchor(
+  anchorCheckoutPath: string,
+  relativePath: string
+): Promise<boolean> {
   try {
-    await runTaskFolderGit(anchorSourcePath, ['check-ignore', '-q', '--', relativePath])
+    await runTaskFolderGit(anchorCheckoutPath, ['check-ignore', '-q', '--', relativePath])
     return true
   } catch {
     return false
   }
 }
 
-/** Meta-repo layout: git companions whose source sits inside the anchor source at a path the anchor ignores keep that relative path (memberId -> relative path). */
+/** Meta-repo layout: git companions whose source sits inside the anchor source at a path the anchor checkout ignores keep that relative path (memberId -> relative path). */
 export async function resolveNestedCompanionPaths(
-  plan: ProjectMultiMemberWorktreePlan
+  plan: ProjectMultiMemberWorktreePlan,
+  anchorCheckoutPath: string
 ): Promise<Map<string, string>> {
   const nested = new Map<string, string>()
   if (plan.anchor.kind !== 'git') {
@@ -41,7 +45,7 @@ export async function resolveNestedCompanionPaths(
         (relativePathInsideRoot(other.companion.sourcePath, companion.sourcePath) !== null ||
           relativePathInsideRoot(companion.sourcePath, other.companion.sourcePath) !== null)
     )
-    if (!overlaps && (await isIgnoredByAnchor(plan.anchor.sourcePath, relativePath))) {
+    if (!overlaps && (await isIgnoredByAnchor(anchorCheckoutPath, relativePath))) {
       nested.set(companion.memberId, relativePath)
     }
   }
