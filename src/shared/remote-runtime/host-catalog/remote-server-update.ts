@@ -11,6 +11,11 @@ export type RemoteServerUpdateInstallMode =
   | 'supervised-headless-serve'
   | 'unsupported-headless-serve'
 
+export type RemoteServerUpdateDistribution = {
+  kind: 'app' | 'server'
+  arch: string
+}
+
 export type RemoteServerUpdateSupport = {
   installMode: RemoteServerUpdateInstallMode
   automatic: boolean
@@ -22,6 +27,7 @@ export type RemoteServerUpdateSupport = {
     | 'pinned-update-unsupported'
     | 'updates-disabled-by-policy'
     | 'disabled-by-host-policy'
+  distribution?: RemoteServerUpdateDistribution
 }
 
 export type RemoteServerUpdateInstallOptions = {

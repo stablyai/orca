@@ -90,11 +90,16 @@ export async function createOrcadRemoteUpdaterController(
   let operation: Operation | null = null
   let intentAccepted = false
 
+  const support: RemoteServerUpdateSupport = {
+    ...SUPPORT,
+    distribution: { kind: 'server', arch }
+  }
+
   // Memory only: status is polled, and a poll must cost no file or network read.
   const getSnapshot = (runtimeId: string): RemoteServerUpdaterSnapshot => ({
     appVersion: getAppVersion(),
     runtimeId,
-    support: SUPPORT,
+    support,
     status,
     ...(ADVERTISES_CAPABILITY ? { pinnedVersionSupported: true as const } : {})
   })
