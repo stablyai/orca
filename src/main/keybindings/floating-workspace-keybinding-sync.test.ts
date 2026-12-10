@@ -8,6 +8,7 @@ import { resolveWindowShortcutAction } from '../../shared/keybindings/window-sho
 import { KeybindingService } from './keybinding-service'
 import { getUserKeybindingsPath } from './keybinding-file'
 import { installFloatingWorkspaceKeybindingSync } from './floating-workspace-keybinding-sync'
+import { areFloatingWorkspaceShortcutsActive } from '../../shared/settings/floating-workspace-cohort'
 
 const MOD_ALT_A = { type: 'keyDown', key: 'a', code: 'KeyA', meta: true, alt: true }
 const EXISTING_ON = { floatingWorkspaceInSettings: true, floatingTerminalEnabled: true }
@@ -33,8 +34,7 @@ function harness(initial: Partial<GlobalSettings>) {
   const keybindings = new FlakyKeybindingService({
     homePath,
     platform: 'darwin',
-    getFloatingWorkspaceShortcutsActive: () =>
-      settings.floatingWorkspaceInSettings === true && settings.floatingTerminalEnabled === true
+    getFloatingWorkspaceShortcutsActive: () => areFloatingWorkspaceShortcutsActive(settings)
   })
   const broadcasts: KeybindingFileSnapshot[] = []
   const reconcile = vi.fn()

@@ -26,7 +26,7 @@ export function createUiSettingsActions(set: UISliceSet, get: UISliceGet): Parti
         }
         return
       }
-      // New profiles never get this section, so a link to it falls back to the default section.
+      // Web clients never get this section, so a link to it falls back to the default section.
       if (target.pane === 'floating-workspace' && !isFloatingWorkspaceInSettings(get().settings)) {
         set({ settingsNavigationTarget: null })
         return

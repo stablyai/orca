@@ -127,7 +127,7 @@ export function renderFloatingWorkspaceSettingsSection(
   t: Translate = translate
 ): React.JSX.Element | null {
   const { model, navigation, view } = context
-  // Same frozen cohort as the nav entry, so the section and its nav row never disagree.
+  // Same check as the nav entry, so the section and its nav row never disagree.
   if (!isFloatingWorkspaceInSettings(model.settings)) {
     return null
   }
