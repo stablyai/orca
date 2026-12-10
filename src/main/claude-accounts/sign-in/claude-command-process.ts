@@ -23,6 +23,7 @@ import {
   buildConfiguredProxyEnv,
   type NetworkProxySettings
 } from '../../../shared/network/network-proxy'
+import { createCommandOutputTail } from './claude-command-output-tail'
 import { CLAUDE_CLI_NOT_FOUND_MESSAGE } from '../../../shared/agent-accounts/claude/claude-sign-in-link'
 
 const MAX_COMMAND_OUTPUT_CHARS = 4_000
@@ -113,7 +114,9 @@ export function runClaudeCommandProcess(
       args[1] === 'login'
     const completionEvent = completesOnExit ? 'exit' : 'close'
     let settled = false
+    // The text shown is decoded once from these bytes; `output` only feeds the ASCII pattern.
     let output = ''
+    const outputTail = createCommandOutputTail()
     let timeout: ReturnType<typeof setTimeout> | null = null
     let terminationPending = false
 
@@ -155,6 +158,7 @@ export function runClaudeCommandProcess(
     const forwardStdout = (chunk: Buffer): void => options?.onStdout?.(chunk.toString())
     const appendOutput = (chunk: Buffer): void => {
       output = `${output}${chunk.toString()}`
+      outputTail.append(chunk)
       if (output.length > MAX_COMMAND_OUTPUT_CHARS) {
         output = output.slice(-MAX_COMMAND_OUTPUT_CHARS)
       }
@@ -182,10 +186,10 @@ export function runClaudeCommandProcess(
       const code = (await interactiveLogin?.readExitCode()) ?? exitEventCode
       settle(() => {
         if (code === 0) {
-          resolvePromise(output)
+          resolvePromise(outputTail.decode())
           return
         }
-        const trimmedOutput = output.trim()
+        const trimmedOutput = outputTail.decode().trim()
         // A bare name means no install was found; the console that said so has already closed.
         rejectPromise(
           new Error(

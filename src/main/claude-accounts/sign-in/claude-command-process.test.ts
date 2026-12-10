@@ -54,3 +54,26 @@ describe('runClaudeCommandProcess Windows interactive login', () => {
     )
   })
 })
+
+describe('runClaudeCommandProcess piped output', () => {
+  it('decodes the collected bytes, so a character split across chunks survives', async () => {
+    resolveClaudeCommand.mockReturnValue('/usr/bin/claude')
+    const child = Object.assign(new EventEmitter(), {
+      stdout: new EventEmitter(),
+      stderr: new EventEmitter()
+    })
+    spawnProcess.mockReturnValue(child)
+    const run = runClaudeCommandProcess(
+      ['auth', 'status'],
+      { windowsPath: '/config', linuxPath: null, wslDistro: null },
+      60_000
+    )
+    const bytes = Buffer.from('claude: 登录 required')
+    // A pipe split inside 登 must not turn the two halves into replacement characters.
+    child.stdout.emit('data', bytes.subarray(0, 10))
+    child.stdout.emit('data', bytes.subarray(10))
+    child.emit('close', 0)
+    const text = await run
+    expect(text).toBe('claude: 登录 required')
+  })
+})
