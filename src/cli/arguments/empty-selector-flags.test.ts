@@ -61,7 +61,28 @@ describe('empty selector flags', () => {
     ],
     ['cookie delete', 'domain', ['cookie', 'delete'], [['name', 'n']]],
     ['cookie delete', 'url', ['cookie', 'delete'], [['name', 'n']]],
-    ['set offline', 'state', ['set', 'offline'], []]
+    ['set offline', 'state', ['set', 'offline'], []],
+    [
+      'emulator tap',
+      'device',
+      ['emulator', 'tap'],
+      [
+        ['x', '0.5'],
+        ['y', '0.5']
+      ]
+    ],
+    [
+      'emulator tap',
+      'emulator',
+      ['emulator', 'tap'],
+      [
+        ['x', '0.5'],
+        ['y', '0.5']
+      ]
+    ],
+    ['emulator kill', 'device', ['emulator', 'kill'], []],
+    ['emulator list', 'worktree', ['emulator', 'list'], []],
+    ['emulator attach', 'device', ['emulator', 'attach'], []]
   ] as const)('%s rejects an empty --%s', async (_name, flag, path, base) => {
     const { client, call } = clientWithSpy()
     const flags = new Map<string, string | boolean>([...base, [flag, '']])
