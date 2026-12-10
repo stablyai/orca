@@ -16,16 +16,17 @@ function includesCookies(storageTypes: unknown): boolean {
 }
 
 // Chromium drops the cookie host filter when the origin has no host it recognizes (file:, data:,
-// about:, custom schemes), so those "origin" clears delete every cookie in the profile.
-function isWebOriginWithHost(origin: unknown): boolean {
-  if (typeof origin !== 'string') {
-    return false
+// about:, custom schemes) and deletes every cookie, so only http(s) origins with a host pass.
+function webOrigin(value: unknown): string | null {
+  if (typeof value !== 'string') {
+    return null
   }
   try {
-    const url = new URL(origin)
-    return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname !== ''
+    const url = new URL(value)
+    const isWeb = (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname !== ''
+    return isWeb ? url.origin : null
   } catch {
-    return false
+    return null
   }
 }
 
@@ -33,23 +34,39 @@ function refusal(method: string, why: string): string {
   return `Orca does not let agents run ${method}${why}: it would sign the user out of every site in this browser profile. ${SCOPED_ALTERNATIVES}`
 }
 
-function refuseWipe(method: string, args: Record<string, unknown>): string | null {
+// Cookie clears forward the origin as parsed here, so Chromium scopes by the host checked here.
+function screenWipe(
+  method: string,
+  params: Record<string, unknown> | undefined
+): AgentCdpCommandScreen {
+  const args = params ?? {}
   switch (method) {
     case 'Network.clearBrowserCookies':
     case 'Storage.clearCookies':
-      return refusal(method, '')
-    case 'Storage.clearDataForOrigin':
-      return includesCookies(args.storageTypes) && !isWebOriginWithHost(args.origin)
-        ? refusal(method, ' with cookies for an origin that is not an http(s) site')
-        : null
+      return { refusal: refusal(method, '') }
+    case 'Storage.clearDataForOrigin': {
+      if (!includesCookies(args.storageTypes)) {
+        return { refusal: null, params }
+      }
+      const origin = webOrigin(args.origin)
+      return origin
+        ? { refusal: null, params: { ...args, origin } }
+        : { refusal: refusal(method, ' with cookies for an origin that is not an http(s) site') }
+    }
     case 'Storage.clearDataForStorageKey': {
-      const storageKey = typeof args.storageKey === 'string' ? args.storageKey : undefined
-      return includesCookies(args.storageTypes) && !isWebOriginWithHost(storageKey?.split('^')[0])
-        ? refusal(method, ' with cookies for a storage key that is not an http(s) site')
-        : null
+      if (!includesCookies(args.storageTypes)) {
+        return { refusal: null, params }
+      }
+      const [first, ...rest] = typeof args.storageKey === 'string' ? args.storageKey.split('^') : []
+      const origin = webOrigin(first)
+      return origin
+        ? { refusal: null, params: { ...args, storageKey: [`${origin}/`, ...rest].join('^') } }
+        : {
+            refusal: refusal(method, ' with cookies for a storage key that is not an http(s) site')
+          }
     }
     default:
-      return null
+      return { refusal: null, params }
   }
 }
 
@@ -65,11 +82,10 @@ export function screenAgentCdpCommand(
   method: string,
   params: Record<string, unknown> | undefined
 ): AgentCdpCommandScreen {
-  const args = params ?? {}
   if (method !== 'Target.sendMessageToTarget') {
-    const reason = refuseWipe(method, args)
-    return reason ? { refusal: reason } : { refusal: null, params }
+    return screenWipe(method, params)
   }
+  const args = params ?? {}
   // Non-flat sessions carry a whole command in a string; forward our own serialization of it so
   // Chromium runs exactly the command checked here (duplicate keys parse differently).
   let inner: unknown

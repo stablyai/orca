@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { screenAgentCdpCommand } from './cdp-agent-storage-wipe-guard'
 
-const inTarget = (method: string, params?: Record<string, unknown>) => [
+type Command = [string, Record<string, unknown>?]
+
+const inTarget = (method: string, params?: Record<string, unknown>): Command => [
   'Target.sendMessageToTarget',
   { sessionId: 's1', message: JSON.stringify({ id: 1, method, params }) }
 ]
 
 describe('screenAgentCdpCommand', () => {
   it('refuses profile-wide cookie wipes and forwards scoped deletes and reads', () => {
-    const refused: [string, Record<string, unknown>?][] = [
+    const refused: Command[] = [
       ['Network.clearBrowserCookies'],
       ['Storage.clearCookies', { browserContextId: 'ctx' }],
       // Chromium drops the host filter for these origins and deletes every cookie.
@@ -20,10 +22,10 @@ describe('screenAgentCdpCommand', () => {
       ],
       ['Storage.clearDataForOrigin', { origin: 'data:,x' }],
       ['Storage.clearDataForStorageKey', { storageKey: 'file:///', storageTypes: 'cookies' }],
-      inTarget('Network.clearBrowserCookies') as [string, Record<string, unknown>],
+      inTarget('Network.clearBrowserCookies'),
       ['Target.sendMessageToTarget', { sessionId: 's1', message: '{not json' }]
     ]
-    const allowed: [string, Record<string, unknown>?][] = [
+    const allowed: Command[] = [
       ['Network.deleteCookies', { name: 'sid', domain: '.example.com' }],
       ['Network.getAllCookies'],
       ['Storage.getCookies'],
@@ -33,20 +35,25 @@ describe('screenAgentCdpCommand', () => {
         'Storage.clearDataForStorageKey',
         { storageKey: 'https://a.example/^31https://b.example', storageTypes: 'all' }
       ],
-      inTarget('Network.deleteCookies', { name: 'sid', url: 'https://example.com/' }) as [
-        string,
-        Record<string, unknown>
-      ]
+      inTarget('Network.deleteCookies', { name: 'sid', url: 'https://example.com/' })
     ]
 
     for (const [method, params] of refused) {
-      expect(screenAgentCdpCommand(method, params).refusal, method).toMatch(
-        /Network\.deleteCookies|JSON CDP command/
-      )
+      expect(screenAgentCdpCommand(method, params).refusal, method).not.toBeNull()
     }
     for (const [method, params] of allowed) {
       expect(screenAgentCdpCommand(method, params), method).toEqual({ refusal: null, params })
     }
+    // Chromium scopes by the origin parsed here, not by its own reading of the raw string.
+    expect(
+      screenAgentCdpCommand('Storage.clearDataForOrigin', {
+        origin: 'https://Example.com:443/path?q',
+        storageTypes: 'cookies'
+      })
+    ).toEqual({
+      refusal: null,
+      params: { origin: 'https://example.com', storageTypes: 'cookies' }
+    })
     // A duplicate key must not hide a wipe from the check: Chromium gets the command checked here.
     const smuggled = screenAgentCdpCommand('Target.sendMessageToTarget', {
       sessionId: 's1',
