@@ -15,6 +15,8 @@ import { useNativeChatMentionNameMatches } from '../../native-chat-composer-room
 import type { NativeChatComposerRoom } from '../native-chat-composer-types'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import { isNativeChatSideChatCommand } from '../../../../../../shared/native-chat/input/commands/native-chat-side-chat-command'
+import { isNativeChatBtwCommand } from '../../../../../../shared/native-chat/input/commands/native-chat-btw-command'
+import { useNativeChatBtw, type NativeChatBtwState } from '../btw/use-native-chat-btw'
 
 type PickerArgs = Parameters<typeof useNativeChatPickerState>[0]
 type ResumeArgs = Parameters<typeof useNativeChatResumeCommand>[0]
@@ -47,6 +49,12 @@ export function useNativeChatComposerCommandPicker(
   sideChatOpening: (draft: string) => boolean
   /** The draft is the side question whose Send is opening that fork. */
   sideChatSent: (draft: string) => boolean
+  btwState: NativeChatBtwState | null
+  dismissBtw: () => void
+  btwInterrupt: (
+    fallback: (() => void) | undefined,
+    autocompleteOpen: boolean
+  ) => (() => void) | undefined
 } {
   const { structuredTransport, editor, setNotice, mode, room, ...pickerArgs } = args
   const { agent, terminalTabId } = pickerArgs
@@ -91,7 +99,11 @@ export function useNativeChatComposerCommandPicker(
   const completeItem = useCallback(
     (item: NativeChatPickerItem) => {
       complete(item)
-      if (item.kind === 'command' && item.orcaOwned && isNativeChatSideChatCommand(item.name)) {
+      if (
+        item.kind === 'command' &&
+        item.orcaOwned &&
+        (isNativeChatSideChatCommand(item.name) || isNativeChatBtwCommand(item.name))
+      ) {
         textareaRef.current?.pillSideChatCommand?.()
       }
     },
@@ -107,8 +119,16 @@ export function useNativeChatComposerCommandPicker(
     setNotice
   })
   const side = useNativeChatSideChatCommand({ structuredTransport, picker, editor })
-  // `/btw` and `/resume` never collide, so each draft and pick has at most one owner.
+  const btw = useNativeChatBtw({
+    structuredTransport,
+    draftScopeKey: pickerArgs.draftScopeKey,
+    picker,
+    editor,
+    setNotice
+  })
+  // `/side`, `/btw`, and `/resume` never collide, so each draft and pick has at most one owner.
   const { consume: sideConsume, matchesDraft: sideMatches, interceptPick: sideIntercept } = side
+  const { consume: btwConsume, matchesDraft: btwMatches, interceptPick: btwIntercept } = btw
   const {
     consume: resumeConsume,
     matchesDraft: resumeMatches,
@@ -116,17 +136,39 @@ export function useNativeChatComposerCommandPicker(
   } = resume
   const orcaCommands = useMemo(
     (): NativeChatResumeCommand => ({
-      matchesDraft: (draft) => sideMatches(draft) || resumeMatches(draft),
-      consume: (draft) => sideConsume(draft) || resumeConsume(draft),
-      interceptPick: (pick) => sideIntercept(resumeIntercept(pick))
+      matchesDraft: (draft) => sideMatches(draft) || btwMatches(draft) || resumeMatches(draft),
+      consume: (draft) => sideConsume(draft) || btwConsume(draft) || resumeConsume(draft),
+      interceptPick: (pick) => btwIntercept(sideIntercept(resumeIntercept(pick)))
     }),
-    [resumeConsume, resumeIntercept, resumeMatches, sideConsume, sideIntercept, sideMatches]
+    [
+      btwConsume,
+      btwIntercept,
+      btwMatches,
+      resumeConsume,
+      resumeIntercept,
+      resumeMatches,
+      sideConsume,
+      sideIntercept,
+      sideMatches
+    ]
   )
   return {
     picker,
     orcaCommands,
-    sideChat: mode === undefined && structuredTransport?.sideChat !== undefined,
+    sideChat:
+      mode === undefined &&
+      (structuredTransport?.sideChat !== undefined || structuredTransport?.askBtw !== undefined),
     sideChatOpening: side.opening,
-    sideChatSent: side.sent
+    sideChatSent: side.sent,
+    btwState: btw.state,
+    dismissBtw: btw.dismiss,
+    btwInterrupt: (fallback, autocompleteOpen) =>
+      btw.state && mode === undefined
+        ? () => {
+            if (!autocompleteOpen) {
+              btw.dismiss()
+            }
+          }
+        : fallback
   }
 }

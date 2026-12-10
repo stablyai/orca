@@ -133,7 +133,6 @@ function withMobileOrcaCommands(
   }
   const sideRows = withNativeChatSideChatCommands(rows, {
     side: desktopOnly,
-    btw: desktopOnly,
     argumentHint: '',
     unavailableReason: desktopOnly
   })

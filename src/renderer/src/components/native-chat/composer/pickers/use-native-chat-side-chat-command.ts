@@ -30,7 +30,6 @@ export function withNativeChatSideChatRows(
   )
   return withNativeChatSideChatCommands(commands, {
     side,
-    btw: side,
     argumentHint: translate('components.native-chat.sideChat.argumentHint', '<question>'),
     unavailableReason: notReadyReason
   })

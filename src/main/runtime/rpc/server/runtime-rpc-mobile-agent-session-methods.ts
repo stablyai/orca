@@ -38,6 +38,7 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSession.accountUsage',
   'agentSession.history',
   'agentSession.currentRequests',
+  'agentSession.askBtw',
   'agentSession.subscribe',
   'agentSession.unsubscribe',
   // Whether the phone's chat is on screen; gated on agent-session.live-text-viewer.v1.

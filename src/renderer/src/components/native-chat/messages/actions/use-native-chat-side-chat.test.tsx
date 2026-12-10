@@ -124,7 +124,7 @@ it('shows the side chat opening on Send from its first press until its fork sett
   const fork = Promise.withResolvers<NativeChatForkOutcome>()
   const { result } = renderHook(() => useOpeningChat(fork.promise))
   act(() => result.current.sideChat!.reportForkPoint({ kind: 'ready', throughItemId: 'reply-1' }))
-  const draft = '/btw how to trigger the collapsing?'
+  const draft = '/side how to trigger the collapsing?'
   expect(result.current.command.opening(draft)).toBe(false)
   expect(sendButtonFor(draft, false)).toMatchObject({
     sendPending: false,
@@ -177,7 +177,7 @@ it('shows Send going out only for the side question that was sent', async () => 
   const fork = Promise.withResolvers<NativeChatForkOutcome>()
   const { result } = renderHook(() => useOpeningChat(fork.promise))
   act(() => result.current.sideChat!.reportForkPoint({ kind: 'ready', throughItemId: 'reply-1' }))
-  const draft = '/btw how to trigger the collapsing?'
+  const draft = '/side how to trigger the collapsing?'
   writeDraft(draft)
 
   act(() => {
@@ -191,7 +191,7 @@ it('shows Send going out only for the side question that was sent', async () => 
   await act(async () => {})
   expect(result.current.command.sent(draft)).toBe(true)
   // Another side question typed meanwhile waits, without claiming to be going out.
-  const typed = '/btw something else'
+  const typed = '/side something else'
   expect(result.current.command.opening(typed)).toBe(true)
   expect(result.current.command.sent(typed)).toBe(false)
   expect(sendButtonFor(typed, true, false)).toMatchObject({
@@ -243,7 +243,7 @@ it('keeps the sent side question going out when the chat view is released and re
       },
       editor: { setCaret: () => {} }
     })
-  const draft = '/btw question'
+  const draft = '/side question'
   writeDraft(draft)
   try {
     const first = renderHook(useCommand, { wrapper: inTab })

@@ -9,6 +9,8 @@ import { nativeChatSessionSkills } from '../../../../../../shared/native-chat/in
 import { structuredSessionSlashCommands } from '../../../../../../shared/agent-session/view/structured-agent-session-slash-menu'
 import { withNativeChatResumeCommand } from '@/components/native-chat/composer/pickers/use-native-chat-resume-command'
 import { withNativeChatSideChatRows } from '@/components/native-chat/composer/pickers/use-native-chat-side-chat-command'
+import { withNativeChatBtwCommand } from '../../../../../../shared/native-chat/input/commands/native-chat-btw-command'
+import { translate } from '@/i18n/i18n'
 import type { NativeChatStructuredComposerTransport } from '@/components/native-chat/composer/submit/native-chat-structured-composer-transport'
 
 export type NativeChatComposerCatalog = {
@@ -31,12 +33,13 @@ export function useNativeChatComposerCatalog(
   const mcpPanel = structuredTransport?.mcpPanel !== undefined
   const fork = structuredTransport?.fork !== undefined
   const sideChat = structuredTransport?.sideChat !== undefined
+  const askBtw = structuredTransport?.askBtw !== undefined
   const sideChatNotReady = structuredTransport?.sideChat?.notReadyReason ?? null
   const agentCommands = useMemo(() => {
     if (!structured) {
       return getVerifiedNativeChatCommands(agent)
     }
-    const commands = withNativeChatResumeCommand(
+    const base = withNativeChatResumeCommand(
       structuredSessionSlashCommands(
         agent,
         conversationCommands,
@@ -48,10 +51,20 @@ export function useNativeChatComposerCatalog(
       accountUsage,
       fork
     )
-    return sideChat ? withNativeChatSideChatRows(commands, sideChatNotReady) : commands
+    const withSide = sideChat ? withNativeChatSideChatRows(base, sideChatNotReady) : base
+    return askBtw
+      ? withNativeChatBtwCommand(withSide, {
+          description: translate(
+            'components.native-chat.btw.description',
+            'Ask a quick read-only question in an inline overlay'
+          ),
+          argumentHint: translate('components.native-chat.btw.argumentHint', '<question>')
+        })
+      : withSide
   }, [
     accountUsage,
     agent,
+    askBtw,
     fork,
     sideChat,
     sideChatNotReady,
