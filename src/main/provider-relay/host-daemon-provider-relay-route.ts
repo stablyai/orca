@@ -5,6 +5,7 @@ import { configureKeptToolGrants } from '../bots/tool-relay/kept-tool-grants'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import { trackManagedProviderRelayOwnership } from './provider-relay-ownership'
 import { installProviderRelayRoute } from './provider-relay-route'
+import { terminalDaemonIsEphemeral } from './ephemeral-terminal-daemon'
 
 type DaemonRelayHost = {
   current: () => DaemonClient | null
@@ -22,20 +23,23 @@ export type HostDaemonProviderRelayRouteOptions = {
   admitSpawn?: () => Promise<() => void>
   platform?: NodeJS.Platform
   isWslHost?: () => boolean
+  ephemeralDaemon?: () => boolean
 }
 
 /**
  * Chats on a POSIX headless host (`orca serve` or SSH `orcad`) run under the host's terminal
  * daemon, so they outlive a restart or update of the host. Install before the chat journal opens:
  * with no route, every kept chat reads as gone. Windows headless hosts and WSL hosts stay gated
- * until their explicit host-chat stop paths are ready.
+ * until their explicit host-chat stop paths are ready. An ephemeral daemon (a container) gets no
+ * route, so quit stops every chat with a resume marker instead of handing it to a dying daemon.
  */
 export function installHostDaemonProviderRelayRoute(
   host: HostDaemonProviderRelayRouteOptions
 ): boolean {
   const platform = host.platform ?? process.platform
   const isWslHost = host.isWslHost ?? (() => process.env[ORCAD_WSL_HOST_ENV] === '1')
-  if (platform === 'win32' || isWslHost()) {
+  const ephemeralDaemon = host.ephemeralDaemon ?? (() => terminalDaemonIsEphemeral())
+  if (platform === 'win32' || isWslHost() || ephemeralDaemon()) {
     return false
   }
   trackManagedProviderRelayOwnership()
