@@ -8,6 +8,7 @@ import {
   wslDriveRuntimeAskProjects,
   wslDriveRuntimeAsksGlobalDefault,
   type DriveShares,
+  type WslDriveRuntimeAskProject,
   type WslDriveRuntimeAskSettings
 } from './wsl-drive-runtime-ask'
 import { planGlobalSwitchToWindows, releaseAccountHold } from './wsl-drive-runtime-global-switch'
@@ -32,6 +33,14 @@ const WSL_DEFAULT: WslDriveRuntimeAskSettings = {
   localWindowsRuntimeDefault: { kind: 'wsl', distro: 'Ubuntu' }
 }
 const SHARES: DriveShares = { D: null, W: '\\\\wsl.localhost\\Ubuntu', X: '\\\\wsl$\\Debian' }
+const WSL_ASK: WslDriveRuntimeAskProject = {
+  projectId: 'inherits',
+  displayName: 'inherits',
+  distro: 'Ubuntu',
+  cloneUrl: null,
+  hasWslFolder: false,
+  otherDistro: null
+}
 
 function asks(
   settings: WslDriveRuntimeAskSettings,
@@ -102,7 +111,12 @@ describe('wslDriveRuntimeAskProjects', () => {
   it('is hidden off Windows', () => {
     expect(asks(WSL_DEFAULT, { isWindows: false })).toEqual([])
     expect(
-      wslDriveRuntimeAsksGlobalDefault({ isWindows: false, settings: WSL_DEFAULT, now: NOW })
+      wslDriveRuntimeAsksGlobalDefault({
+        isWindows: false,
+        settings: WSL_DEFAULT,
+        now: NOW,
+        asks: [WSL_ASK]
+      })
     ).toBe(false)
   })
 
@@ -113,7 +127,9 @@ describe('wslDriveRuntimeAskProjects', () => {
     }
     expect(settings.wslDriveRuntimeAsk).toEqual({ notNowUntil: NOW + WEEK })
     expect(asks(settings)).toEqual([])
-    expect(wslDriveRuntimeAsksGlobalDefault({ isWindows: true, settings, now: NOW })).toBe(false)
+    expect(
+      wslDriveRuntimeAsksGlobalDefault({ isWindows: true, settings, now: NOW, asks: [WSL_ASK] })
+    ).toBe(false)
     expect(asks(settings, { now: NOW + WEEK })).toEqual(['inherits:Ubuntu', 'pinned-wsl:Debian'])
   })
 
@@ -126,10 +142,21 @@ describe('wslDriveRuntimeAskProjects', () => {
 describe('the global default ask', () => {
   it('asks only about a WSL default that names a distro', () => {
     const ask = (settings: WslDriveRuntimeAskSettings): boolean =>
-      wslDriveRuntimeAsksGlobalDefault({ isWindows: true, settings, now: NOW })
+      wslDriveRuntimeAsksGlobalDefault({ isWindows: true, settings, now: NOW, asks: [WSL_ASK] })
     expect(ask(WSL_DEFAULT)).toBe(true)
     expect(ask({ localWindowsRuntimeDefault: { kind: 'windows-host' } })).toBe(false)
     expect(ask({ localWindowsRuntimeDefault: { kind: 'wsl', distro: null } })).toBe(false)
+  })
+
+  it('never asks when no project runs WSL from a Windows drive', () => {
+    expect(
+      wslDriveRuntimeAsksGlobalDefault({
+        isWindows: true,
+        settings: WSL_DEFAULT,
+        now: NOW,
+        asks: []
+      })
+    ).toBe(false)
   })
 })
 

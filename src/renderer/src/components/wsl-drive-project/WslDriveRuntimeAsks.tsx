@@ -135,7 +135,7 @@ export default function WslDriveRuntimeAsks(): React.JSX.Element | null {
   )
   const globalPlan = useMemo(() => {
     // Wait for the drive answers, so a project card that must come first isn't overtaken.
-    if (!asks || !wslDriveRuntimeAsksGlobalDefault({ isWindows: true, settings, now })) {
+    if (!asks || !wslDriveRuntimeAsksGlobalDefault({ isWindows: true, settings, now, asks })) {
       return null
     }
     const plan = planGlobalSwitchAfterAsks({ projects, repos, settings, worktreePathsByRepo }, asks)

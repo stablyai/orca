@@ -224,13 +224,19 @@ export function markWslDriveRuntimeAskAnswered(
   return { ...state, answeredProjectIds: [...kept, projectId] }
 }
 
-/** Whether to ask about a WSL global default; one without a distro has nothing to switch from. */
+/** Whether to ask about a WSL global default; it targets WSL-runtime Windows-drive projects, so ask none, show none. */
 export function wslDriveRuntimeAsksGlobalDefault(input: {
   isWindows: boolean
   settings: WslDriveRuntimeAskSettings | null | undefined
   now: number
+  asks: readonly WslDriveRuntimeAskProject[]
 }): boolean {
-  if (!input.isWindows || !input.settings || wslDriveRuntimeAskSnoozed(input.settings, input.now)) {
+  if (
+    !input.isWindows ||
+    input.asks.length === 0 ||
+    !input.settings ||
+    wslDriveRuntimeAskSnoozed(input.settings, input.now)
+  ) {
     return false
   }
   const normalized = normalizeGlobalWindowsRuntimeDefault(input.settings.localWindowsRuntimeDefault)
