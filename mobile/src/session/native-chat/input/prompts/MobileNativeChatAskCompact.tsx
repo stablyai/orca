@@ -31,6 +31,7 @@ export function MobileNativeChatAskCompact({
   disabled,
   onToggle,
   send,
+  progress,
   textScale
 }: {
   question: AskPrompt['questions'][number]
@@ -38,6 +39,8 @@ export function MobileNativeChatAskCompact({
   disabled: boolean
   onToggle: (option: number) => void
   send: ReactNode
+  /** Which question of several this is, "1/2", quietly before its words; null for one. */
+  progress: string | null
   textScale: number
 }): React.JSX.Element {
   const card = useThemedStyles(mobileNativeChatAskStylesSheet)
@@ -66,6 +69,7 @@ export function MobileNativeChatAskCompact({
           numberOfLines={2}
           lineBreakStrategyIOS="hangul-word"
         >
+          {progress ? <Text style={styles.progress}>{`${progress} `}</Text> : null}
           {firstMarkdownPlainLine(question.question)}
         </Text>
         <View style={{ marginTop: (line - SEND_HEIGHT) / 2 }}>{send}</View>
@@ -116,7 +120,7 @@ export function MobileNativeChatAskCompact({
   )
 }
 
-const stylesSheet = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   head: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -126,6 +130,7 @@ const stylesSheet = themedStyleSheet(() => ({
     paddingRight: ASK_CARD_PADDING
   },
   headTitle: { flex: 1, minWidth: 0 },
+  progress: { fontWeight: '400', color: colors.textMuted },
   scroll: { flexGrow: 0, flexShrink: 1, minHeight: 0 },
   grid: {
     flexDirection: 'row',

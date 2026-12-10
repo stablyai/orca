@@ -149,6 +149,8 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
             ? { scope: scopeKey, target: at, at: offset.current }
             : null
         scroll.current?.scrollTo({ y: at, animated: false })
+        // The jump lands at once but reports later: a measure before then must start from here.
+        offset.current = at
       })
     },
     [release, scopeKey]

@@ -313,6 +313,7 @@ export function MobileNativeChatAsk({
   )
   // Low lists the options alone; a question answered only by typing keeps the card.
   const compact = sheet?.height === 'low' && q.options.length > 0
+  const progress = total > 1 ? `${index + 1}/${total}` : null
 
   return (
     <View style={styles.card}>
@@ -324,6 +325,7 @@ export function MobileNativeChatAsk({
           disabled={submitting}
           onToggle={(optIndex) => toggle(index, optIndex, q.multiSelect)}
           send={send}
+          progress={progress}
           textScale={textScale}
         />
       ) : null}
@@ -425,10 +427,8 @@ export function MobileNativeChatAsk({
           <Text style={styles.notice} accessibilityRole="alert">
             {notice ?? askFiles?.notice ?? hiddenCharacterRemovalNotice(hidden.removal!, t)}
           </Text>
-        ) : total > 1 ? (
-          <Text style={styles.progress}>
-            {index + 1}/{total}
-          </Text>
+        ) : progress ? (
+          <Text style={styles.progress}>{progress}</Text>
         ) : null}
         {compact ? null : send}
       </View>

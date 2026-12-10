@@ -331,7 +331,8 @@ export function MobileBotItemPage({
             {/* A soft edge over the comment box: activity scrolling under it reads as more below. */}
             <MobileEdgeFade edge="bottom" color={colors.sheetSurface} />
             <MobileNativeChatFloatingControls
-              showJumpToTail={jump.tail.showJumpToTail}
+              // While the card shows the asking comment's words, the Activity stops above it on purpose.
+              showJumpToTail={jump.tail.showJumpToTail && !contextShown}
               onJumpToTail={jump.jumpToTail}
             />
           </View>
