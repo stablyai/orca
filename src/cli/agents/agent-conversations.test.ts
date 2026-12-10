@@ -43,3 +43,19 @@ it('does not split an emoji at the 200-code-unit last-reply cut', async () => {
 
   expect(String(log.mock.calls[0]?.[0]).split('\n').at(-1)).toBe(`  last reply: ${a199}`)
 })
+
+it('rejects empty --state instead of listing unfiltered agents', async () => {
+  const client = new RuntimeClient('/tmp/orca-unused', 1_000, null, null)
+  const call = vi.spyOn(client, 'call')
+
+  await expect(
+    AGENT_CONVERSATION_HANDLERS['agent list']!({
+      flags: new Map<string, string | boolean>([['state', '']]),
+      client,
+      cwd: '/',
+      json: false
+    })
+  ).rejects.toThrow('--state must be one of: working, blocked, waiting, done.')
+
+  expect(call).not.toHaveBeenCalled()
+})

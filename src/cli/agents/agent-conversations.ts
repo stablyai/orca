@@ -1,5 +1,5 @@
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import { getOptionalStringFlagAllowingEmpty, getRequiredStringFlag } from '../arguments/flags'
 import { getOptionalPositiveIntegerValueFlag } from '../orchestration/numeric-flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -31,7 +31,7 @@ import {
 
 export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
   'agent list': async ({ flags, client, cwd, json }) => {
-    const state = getOptionalStringFlag(flags, 'state')
+    const state = getOptionalStringFlagAllowingEmpty(flags, 'state')
     if (state !== undefined && !AGENT_STATUS_STATES.some((known) => known === state)) {
       throw new RuntimeClientError(
         'invalid_argument',
