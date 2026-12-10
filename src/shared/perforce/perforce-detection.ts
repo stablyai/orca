@@ -45,7 +45,11 @@ function toInfo(record: P4Record): PerforceWorkspaceInfo {
 type LookupOptions = { withoutDiscoveredClient?: boolean }
 
 async function readInfo(cwd: string, lookup: LookupOptions = {}): Promise<P4Record | null> {
-  const result = await runP4(['-ztag', 'info'], { cwd, timeoutMs: P4_DETECT_CALL_TIMEOUT_MS, ...lookup })
+  const result = await runP4(['-ztag', 'info'], {
+    cwd,
+    timeoutMs: P4_DETECT_CALL_TIMEOUT_MS,
+    ...lookup
+  })
   if (result.code !== 0) {
     throw new Error(result.stderr.trim() || 'p4 info failed')
   }
@@ -59,7 +63,10 @@ async function listUserClients(cwd: string, record: P4Record): Promise<P4Record[
   if (cached && Date.now() - cached.at < CLIENT_LIST_CACHE_TTL_MS) {
     return cached.clients
   }
-  const result = await runP4(['-ztag', 'clients', '-u', user], { cwd, timeoutMs: P4_DETECT_CALL_TIMEOUT_MS })
+  const result = await runP4(['-ztag', 'clients', '-u', user], {
+    cwd,
+    timeoutMs: P4_DETECT_CALL_TIMEOUT_MS
+  })
   const clients = result.code === 0 ? parseTaggedOutput(result.stdout) : []
   clientListCache.set(key, { at: Date.now(), clients })
   return clients
