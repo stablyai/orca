@@ -12,6 +12,8 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 
 final class MobileWebShellSelectionView extends WebView {
+  private static final String NATIVE_CHAT_SELECT_ALL_SCRIPT =
+      "document.dispatchEvent(new Event('orca:native-chat-select-all'))";
   private int activeSelections;
   private int previousLayerType;
   private boolean editing;
@@ -82,7 +84,11 @@ final class MobileWebShellSelectionView extends WebView {
 
       @Override
       public boolean onActionItemClicked(ActionMode mode, MenuItem item) {
-        return callback.onActionItemClicked(mode, item);
+        boolean handled = callback.onActionItemClicked(mode, item);
+        if (item.getItemId() == android.R.id.selectAll) {
+          post(() -> evaluateJavascript(NATIVE_CHAT_SELECT_ALL_SCRIPT, null));
+        }
+        return handled;
       }
 
       @Override
