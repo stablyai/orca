@@ -38,14 +38,18 @@ export function documentShown(): boolean {
 
 /** Whether the window is shown, calling `shown` each time it is shown again. macOS can leave the
  *  document reporting hidden after display sleep; input then proves it shown. */
-function useWindowShown(shown: () => void): boolean {
+function useWindowShown(active: boolean, shown: () => void): boolean {
   const [visible, setVisible] = useState(documentShown)
   const latestShown = useRef(shown)
   useEffect(() => {
     latestShown.current = shown
   })
   useEffect(() => {
+    if (!active) {
+      return
+    }
     let before = documentShown()
+    setVisible(before)
     const update = () => {
       const now = documentShown()
       if (now !== before) {
@@ -62,7 +66,7 @@ function useWindowShown(shown: () => void): boolean {
       document.removeEventListener('visibilitychange', update)
       unregister()
     }
-  }, [])
+  }, [active])
   return visible
 }
 
@@ -132,7 +136,7 @@ export function useAgyLoginChange(
   useEffect(() => {
     latestReread.current = reread
   })
-  const visible = useWindowShown(() => {
+  const visible = useWindowShown(follow, () => {
     if (follow && !streamed.current) {
       reread()
     }
