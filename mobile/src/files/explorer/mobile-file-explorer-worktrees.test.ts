@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   collectBotExplorerWorktrees,
-  folderWorkspaceHandle
+  folderWorkspaceHandle,
+  resolveSelectedWorktree,
+  worktreeRememberId,
+  HOME_WORKTREE_ID
 } from './mobile-file-explorer-worktrees'
 import type { BotChatTreeChat, BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
 
@@ -39,13 +42,26 @@ describe('folderWorkspaceHandle', () => {
   })
 })
 
+describe('worktreeRememberId', () => {
+  it('is stable and never the id itself', () => {
+    const id = '/home/me/worktrees/secret-repo'
+    expect(worktreeRememberId(id)).toBe(worktreeRememberId(id))
+    expect(worktreeRememberId(id)).not.toContain('/')
+    expect(worktreeRememberId(id)).not.toBe(id)
+  })
+
+  it('differs for different worktrees', () => {
+    expect(worktreeRememberId('/repo/a')).not.toBe(worktreeRememberId('/repo/b'))
+  })
+})
+
 describe('collectBotExplorerWorktrees', () => {
-  it('offers the folder workspace first, named home', () => {
+  it('offers the folder workspace first, remembered as home', () => {
     const worktrees = collectBotExplorerWorktrees({
       chats: [],
       folderWorkspaceId: 'fw-1'
     })
-    expect(worktrees).toEqual([{ worktreeId: 'folder:fw-1', name: 'home', home: true }])
+    expect(worktrees).toEqual([{ id: 'home', worktreeId: 'folder:fw-1', name: '', home: true }])
   })
 
   it('collects running and finished workers in first-seen order', () => {
@@ -68,6 +84,7 @@ describe('collectBotExplorerWorktrees', () => {
       '/repo/wt-c'
     ])
     expect(worktrees[1]).toEqual({
+      id: worktreeRememberId('/repo/wt-a'),
       worktreeId: '/repo/wt-a',
       name: 'A worker',
       branch: 'feat/a',
@@ -94,7 +111,13 @@ describe('collectBotExplorerWorktrees', () => {
       ]
     })
     expect(worktrees).toEqual([
-      { worktreeId: '/repo/wt-a', name: 'First', branch: 'one', unreachable: undefined }
+      {
+        id: worktreeRememberId('/repo/wt-a'),
+        worktreeId: '/repo/wt-a',
+        name: 'First',
+        branch: 'one',
+        unreachable: undefined
+      }
     ])
   })
 
@@ -127,7 +150,7 @@ describe('collectBotExplorerWorktrees', () => {
       ],
       folderWorkspaceId: 'fw-1'
     })
-    expect(worktrees).toEqual([{ worktreeId: 'folder:fw-1', name: 'home', home: true }])
+    expect(worktrees).toEqual([{ id: 'home', worktreeId: 'folder:fw-1', name: '', home: true }])
   })
 
   it("keeps the session's worktree even when no worker names it", () => {
@@ -137,6 +160,7 @@ describe('collectBotExplorerWorktrees', () => {
       fallbackWorktreeId: '/repo/session-wt'
     })
     expect(worktrees[1]).toEqual({
+      id: worktreeRememberId('/repo/session-wt'),
       worktreeId: '/repo/session-wt',
       name: 'session-wt',
       unreachable: undefined
@@ -151,7 +175,44 @@ describe('collectBotExplorerWorktrees', () => {
       fallbackWorktreeId: '/repo/wt-a'
     })
     expect(worktrees).toEqual([
-      { worktreeId: '/repo/wt-a', name: 'Session work', branch: undefined, unreachable: undefined }
+      {
+        id: worktreeRememberId('/repo/wt-a'),
+        worktreeId: '/repo/wt-a',
+        name: 'Session work',
+        branch: undefined,
+        unreachable: undefined
+      }
     ])
+  })
+})
+
+describe('resolveSelectedWorktree', () => {
+  const worktrees = collectBotExplorerWorktrees({
+    chats: [chat({ running: [worker({ key: 'w1', worktreeId: '/repo/wt-a' })] })],
+    folderWorkspaceId: 'fw-1',
+    fallbackWorktreeId: '/repo/session-wt'
+  })
+
+  it('resolves the remembered pick to its worktree', () => {
+    const remembered = worktrees[1]?.id
+    expect(resolveSelectedWorktree(remembered, worktrees, '/repo/session-wt')).toBe('/repo/wt-a')
+  })
+
+  it('falls back to the session worktree when the remembered pick left the list', () => {
+    expect(resolveSelectedWorktree('wt-gone', worktrees, '/repo/session-wt')).toBe(
+      '/repo/session-wt'
+    )
+  })
+
+  it('falls back to the session worktree when nothing was remembered', () => {
+    expect(resolveSelectedWorktree(undefined, worktrees, '/repo/session-wt')).toBe(
+      '/repo/session-wt'
+    )
+  })
+
+  it('resolves the home stand-in to the folder workspace', () => {
+    expect(resolveSelectedWorktree(HOME_WORKTREE_ID, worktrees, '/repo/session-wt')).toBe(
+      'folder:fw-1'
+    )
   })
 })

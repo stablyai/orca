@@ -1,12 +1,17 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 
-// The Files tab's remembered worktree per bot, like the chat folds: each client keeps its own.
-// The key is listed in the web shell's page-storage allowlist, or the page's write is refused.
-export const EXPLORER_WORKTREE_STORAGE_KEY = 'orca:fileExplorerWorktrees'
-const STORAGE_KEY = EXPLORER_WORKTREE_STORAGE_KEY
+// The Files tab's remembered worktree per bot on one host, like the chat folds: each client keeps its
+// own. The key names its host, so one host's page never reads another's pick, and it sits under the
+// web shell's page-storage prefix, because a page's store is the app's.
+const STORAGE_PREFIX = 'orca:fileExplorerWorktrees:'
 
-let picks: Record<string, string> = {}
+/** The key one host's Files-tab picks live under. */
+export function explorerWorktreeStorageKey(hostId: string): string {
+  return `${STORAGE_PREFIX}${hostId}`
+}
+
+let picks: Record<string, Record<string, string>> = {}
 let loading: Promise<void> | null = null
 const listeners = new Set<() => void>()
 
@@ -14,15 +19,33 @@ function notify(): void {
   listeners.forEach((listener) => listener())
 }
 
+function parsePicks(raw: string): Record<string, string> | null {
+  const parsed: unknown = raw ? JSON.parse(raw) : {}
+  if (typeof parsed !== 'object' || parsed === null) {
+    return null
+  }
+  const map: Record<string, string> = {}
+  for (const [botId, id] of Object.entries(parsed)) {
+    if (typeof id === 'string') {
+      map[botId] = id
+    }
+  }
+  return map
+}
+
 function load(): void {
-  loading ??= AsyncStorage.getItem(STORAGE_KEY)
-    .then((raw) => {
+  loading ??= AsyncStorage.getAllKeys()
+    .then((keys) => AsyncStorage.multiGet(keys.filter((key) => key.startsWith(STORAGE_PREFIX))))
+    .then((pairs) => {
       // A pick made before the read landed wins over the stored one.
-      const stored: Record<string, unknown> = raw ? JSON.parse(raw) : {}
-      const read: Record<string, string> = {}
-      for (const [key, value] of Object.entries(stored)) {
-        if (typeof value === 'string') {
-          read[key] = value
+      const read: Record<string, Record<string, string>> = {}
+      for (const [key, value] of pairs) {
+        if (value === null) {
+          continue
+        }
+        const map = parsePicks(value)
+        if (map) {
+          read[key.slice(STORAGE_PREFIX.length)] = map
         }
       }
       picks = { ...read, ...picks }
@@ -37,25 +60,23 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-/** The worktree the Files tab roots at for one bot; null forgets, falling back to the session's own. */
-export function setBotExplorerWorktree(
-  hostKey: string,
-  botId: string,
-  worktreeId: string | null
-): void {
-  const key = `${hostKey}\u0000${botId}`
-  picks = { ...picks }
-  if (worktreeId === null) {
-    delete picks[key]
+/** Remember the worktree the Files tab roots at for one bot; null forgets it. */
+export function setBotExplorerWorktree(hostId: string, botId: string, id: string | null): void {
+  const host = { ...picks[hostId] }
+  if (id === null) {
+    delete host[botId]
   } else {
-    picks[key] = worktreeId
+    host[botId] = id
   }
+  picks = { ...picks, [hostId]: host }
   notify()
-  void AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(picks)).catch(() => {})
+  void AsyncStorage.setItem(explorerWorktreeStorageKey(hostId), JSON.stringify(host)).catch(
+    () => {}
+  )
 }
 
 /** The owner's last Files-tab worktree for a bot on this host; undefined when they never switched. */
-export function useBotExplorerWorktree(hostKey: string, botId: string): string | undefined {
-  const getSnapshot = useCallback(() => picks[`${hostKey}\u0000${botId}`], [hostKey, botId])
+export function useBotExplorerWorktree(hostId: string, botId: string): string | undefined {
+  const getSnapshot = useCallback(() => picks[hostId]?.[botId], [hostId, botId])
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 }

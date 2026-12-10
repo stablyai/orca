@@ -61,9 +61,7 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   /** Dictation and sent chat messages, for the terminal toolbar's History. */
   'orca:terminal-input-history',
   /** Where the terminal toolbar's D-pad floats, and whether it's locked there. */
-  'orca:terminal-direction-pad',
-  /** The Files tab's chosen worktree per bot, so a bot opens on the workspace its owner left. */
-  'orca:fileExplorerWorktrees'
+  'orca:terminal-direction-pad'
 ] as const
 
 /**
@@ -104,6 +102,7 @@ export function pageStorageForReader(
 
 export const PAGE_STORAGE_KEY_PREFIXES = [
   'orca:pins:',
+  'orca:fileExplorerWorktrees:',
   'orca:nativeChatTabs:',
   'orca:terminalLiveInputDisabled:',
   'orca:terminalDrafts:'
@@ -174,7 +173,12 @@ export function pageStorageKeysForRoute(hostId: string, routePathname: string): 
       : WORKSPACE_KEY_PREFIXES.map((prefix) =>
           workspaceScopedKey(prefix, hostId, workspace.worktreeId)
         )
-  return [...PAGE_STORAGE_EXACT_KEYS, `orca:pins:${hostId}`, ...scoped].filter(isPageStorageKey)
+  return [
+    ...PAGE_STORAGE_EXACT_KEYS,
+    `orca:pins:${hostId}`,
+    `orca:fileExplorerWorktrees:${hostId}`,
+    ...scoped
+  ].filter(isPageStorageKey)
 }
 
 // Narrow key shapes to this host/workspace; host-area pages additionally reach this host’s other workspaces.

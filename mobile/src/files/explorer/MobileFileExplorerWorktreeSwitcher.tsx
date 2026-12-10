@@ -12,15 +12,17 @@ import type { BotChatTreeChat } from '../../../../src/shared/bots/bot-chat-tree'
 import { MobileFileExplorerPanel } from './MobileFileExplorerPanel'
 import {
   collectBotExplorerWorktrees,
+  resolveSelectedWorktree,
+  WORKTREE_SEARCH_FROM,
   type MobileExplorerWorktree
 } from './mobile-file-explorer-worktrees'
 import { setBotExplorerWorktree, useBotExplorerWorktree } from './explorer-worktree-store'
 
-/** Below this many worktrees the pick sheet shows no search field. */
-const SEARCH_FROM = 6
-
 function worktreeLabel(worktree: MobileExplorerWorktree, t: Translate): string {
-  return worktree.home ? t('files.fileExplorerPanel.worktreeHome', 'Home') : worktree.name
+  if (worktree.home) {
+    return t('files.fileExplorerPanel.worktreeHome', 'Home')
+  }
+  return worktree.name.length > 0 ? worktree.name : worktree.worktreeId
 }
 
 function WorktreeIcon() {
@@ -64,14 +66,17 @@ export function MobileFileExplorerWorktreeSheet({
 }: {
   worktrees: readonly MobileExplorerWorktree[]
   selectedWorktreeId: string
-  onPick: (worktreeId: string) => void
+  onPick: (worktree: MobileExplorerWorktree) => void
   onClose: () => void
 }) {
   const t = useMobileTranslation()
   const options = worktrees.map((worktree) => ({
-    value: worktree.worktreeId,
+    value: worktree.id,
     label: worktreeLabel(worktree, t),
-    subtitle: worktree.branch,
+    // A workspace the host cannot say about says so, rather than why it is dimmed.
+    subtitle: worktree.unreachable
+      ? t('files.fileExplorerPanel.worktreeUnreachable', 'Not reachable')
+      : worktree.branch,
     disabled: worktree.unreachable
   }))
   return (
@@ -80,9 +85,14 @@ export function MobileFileExplorerWorktreeSheet({
       title={t('files.fileExplorerPanel.pickWorktree', 'Select workspace')}
       options={options}
       selected={selectedWorktreeId}
-      onSelect={onPick}
+      onSelect={(id) => {
+        const picked = worktrees.find((worktree) => worktree.id === id)
+        if (picked) {
+          onPick(picked)
+        }
+      }}
       onClose={onClose}
-      searchable={worktrees.length >= SEARCH_FROM}
+      searchable={worktrees.length >= WORKTREE_SEARCH_FROM}
     />
   )
 }
@@ -90,8 +100,6 @@ export function MobileFileExplorerWorktreeSheet({
 /** The bot panel's Files tab: the worktree switcher over the explorer, remembering the last pick. */
 export function MobileBotFileExplorer(props: {
   hostId: string
-  /** The phone's key for the bot's host, under which the remembered pick lives. */
-  hostKey: string
   botId: string
   /** The session's worktree handle, the explorer's root until the owner switches. */
   sessionWorktreeId: string
@@ -103,7 +111,7 @@ export function MobileBotFileExplorer(props: {
   name?: string
 }): ReactNode {
   const styles = useThemedStyles(stylesSheet)
-  const remembered = useBotExplorerWorktree(props.hostKey, props.botId)
+  const remembered = useBotExplorerWorktree(props.hostId, props.botId)
   const worktrees = useMemo(
     () =>
       collectBotExplorerWorktrees({
@@ -114,10 +122,7 @@ export function MobileBotFileExplorer(props: {
     [props.chats, props.folderWorkspaceId, props.sessionWorktreeId]
   )
   // A pick the list no longer holds falls back to the session's own worktree.
-  const selected =
-    remembered !== undefined && worktrees.some((wt) => wt.worktreeId === remembered)
-      ? remembered
-      : props.sessionWorktreeId
+  const selected = resolveSelectedWorktree(remembered, worktrees, props.sessionWorktreeId)
   const current = worktrees.find((wt) => wt.worktreeId === selected)
   const [picking, setPicking] = useState(false)
   return (
@@ -141,8 +146,8 @@ export function MobileBotFileExplorer(props: {
       {picking ? (
         <MobileFileExplorerWorktreeSheet
           worktrees={worktrees}
-          selectedWorktreeId={selected}
-          onPick={(worktreeId) => setBotExplorerWorktree(props.hostKey, props.botId, worktreeId)}
+          selectedWorktreeId={current?.id ?? ''}
+          onPick={(worktree) => setBotExplorerWorktree(props.hostId, props.botId, worktree.id)}
           onClose={() => setPicking(false)}
         />
       ) : null}

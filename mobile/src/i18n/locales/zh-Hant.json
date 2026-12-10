@@ -2319,7 +2319,11 @@
       "title": "檔案",
       "truncatedList": "{{worktreeLabel}} - 僅顯示前 5000 筆",
       "newEntry": "新增",
-      "add": "新增"
+      "add": "新增",
+      "worktreeHome": "Home",
+      "worktreePicker": "工作區：{{name}}。開啟工作區清單。",
+      "pickWorktree": "選擇工作區",
+      "worktreeUnreachable": "無法連線"
     },
     "fileExplorerRow": {
       "fileUnavailable": "{{name}} 無法在行動版使用",

@@ -279,7 +279,6 @@ export function MobileBotPanel(props: {
       <View style={styles.scroll}>
         <MobileBotFileExplorer
           hostId={props.hostId}
-          hostKey={props.hostKey}
           botId={bot.id}
           sessionWorktreeId={props.worktreeId}
           folderWorkspaceId={bot.folderWorkspaceId}

@@ -2415,7 +2415,8 @@
       "add": "Add",
       "worktreeHome": "Home",
       "worktreePicker": "Workspace: {{name}}. Opens the workspace list.",
-      "pickWorktree": "Select workspace"
+      "pickWorktree": "Select workspace",
+      "worktreeUnreachable": "Not reachable"
     },
     "fileMarkdownPreview": {
       "viewSource": "View Markdown source",
