@@ -17,45 +17,26 @@ export type PreparedStructuredAgentSessionCreate = {
   atRest?: StructuredAgentSessionCreateOptions
 }
 
-/** The named agent copy the chat runs as; one this host lacks refuses before anything exists. */
-export function refuseUnknownAgentCopy(
+/**
+ * The named agent copy the chat runs as; one this host lacks refuses before anything exists. A fork
+ * runs as its source's copy, so one that names another is malformed, refused before the source is copied.
+ */
+export function refuseAgentCopy(
   runtime: Pick<OrcaRuntimeService, 'requireStore'>,
-  agentCopy: string | undefined,
-  agent: string
+  host: Pick<StructuredAgentSessionHost, 'deps'> | null,
+  args: { agent: string; agentCopy?: string; forkFrom?: { sessionId: string } }
 ): void {
+  const { agentCopy, forkFrom } = args
   if (
     agentCopy &&
-    findAgentCopy(runtime.requireStore().getSettings(), agentCopy)?.agent !== agent
+    findAgentCopy(runtime.requireStore().getSettings(), agentCopy)?.agent !== args.agent
   ) {
     throw new Error(`Unknown agent copy "${agentCopy}"`)
   }
-}
-
-/** A fork that names a copy other than its source's refuses before the source is copied. */
-export function refuseForkAgentCopy(
-  host: Pick<StructuredAgentSessionHost, 'deps'> | null,
-  forkFrom: { sessionId: string } | undefined,
-  requested: string | undefined
-): void {
-  const source = forkFrom && requested ? host?.deps.store.getRecord(forkFrom.sessionId) : null
-  if (source) {
-    createAgentCopy(forkFrom, requested, source.agentCopy)
-  }
-}
-
-/** The copy a create runs as. A fork runs as its source's copy; a request naming another is malformed. */
-export function createAgentCopy(
-  forkFrom: unknown,
-  requested: string | undefined,
-  source: string | undefined
-): string | undefined {
-  if (!forkFrom) {
-    return requested
-  }
-  if (requested && requested !== source) {
+  const source = forkFrom && agentCopy ? host?.deps.store.getRecord(forkFrom.sessionId) : null
+  if (source && source.agentCopy !== agentCopy) {
     throw agentSessionRefusalError('agent_session_operation_invalid', {
       reason: 'requestMalformed'
     })
   }
-  return source
 }

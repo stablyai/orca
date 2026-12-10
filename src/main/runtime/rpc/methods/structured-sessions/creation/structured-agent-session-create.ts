@@ -38,8 +38,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-la
 import { structuredAgentSessionClosedBeforeCreate } from './structured-agent-session-close-before-create'
 import type { ChatTabPlacement } from '../../../../session-tabs/chat/agent-session-tab-layout'
 
-import { createAgentCopy, refuseUnknownAgentCopy } from './structured-agent-session-create-prepared'
-import { refuseForkAgentCopy } from './structured-agent-session-create-prepared'
+import { refuseAgentCopy } from './structured-agent-session-create-prepared'
 import type { PreparedStructuredAgentSessionCreate } from './structured-agent-session-create-prepared'
 export type { PreparedStructuredAgentSessionCreate } from './structured-agent-session-create-prepared'
 
@@ -72,7 +71,6 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   beforeDelivery?: () => boolean
 }): Promise<PreparedStructuredAgentSessionCreate> {
   const fork = args.forkFrom
-  refuseUnknownAgentCopy(args.runtime, args.agentCopy, args.agent)
   if (fork && (args.resumeFrom || args.options || args.optionsMode || args.atRest !== true)) {
     throw agentSessionRefusalError('agent_session_operation_invalid', {
       reason: 'requestMalformed'
@@ -89,7 +87,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
       : undefined)
   // Adoption replay may need the record loaded from disk before source discovery can be skipped.
   let host = args.resumeFrom || args.forkFrom ? await args.ensureHost() : null
-  refuseForkAgentCopy(host, fork, args.agentCopy)
+  refuseAgentCopy(args.runtime, host, args)
   const resolved = await args.runtime.resolveStructuredAgentSessionCreateIntent({
     envelope: args.envelope,
     worktree: args.worktree,
@@ -100,7 +98,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
     ...(args.forkFrom ? { forkFrom: args.forkFrom } : {}),
     ...(args.agentCopy ? { agentCopy: args.agentCopy } : {})
   })
-  const agentCopy = createAgentCopy(fork, args.agentCopy, resolved.agentCopy)
+  const agentCopy = fork ? resolved.agentCopy : args.agentCopy
   const attachFingerprint = computeAgentSessionPayloadFingerprint({
     method: 'agentSession.attach',
     sessionId: args.envelope.sessionId,
