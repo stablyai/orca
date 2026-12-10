@@ -8,6 +8,7 @@ import { nativeChatEditFileDiff } from './native-chat-edit-file-diff'
 import {
   NATIVE_CHAT_DIFF_RENDER_OPTIONS,
   useNativeChatDiffHighlighterFailed,
+  useNativeChatDiffInPageHighlighterReady,
   useNativeChatDiffWorkerPool,
   warmNativeChatDiffHighlighter
 } from './native-chat-diff-worker-pool'
@@ -79,6 +80,7 @@ export default function NativeChatDiffCardBody({
   const highlighterFailed = useNativeChatDiffHighlighterFailed()
   const converted = nativeChatEditFileDiff(file)
   const pool = useNativeChatDiffWorkerPool(highlighterFailed ? undefined : converted?.diff)
+  const inPageReady = useNativeChatDiffInPageHighlighterReady()
   const t = useTranslate()
   const gapLabel = t('components.native-chat.tool.diffGap', 'Lines not shown')
   const options = useMemo(
@@ -94,7 +96,7 @@ export default function NativeChatDiffCardBody({
   if (!converted) {
     return null
   }
-  if (highlighterFailed) {
+  if (highlighterFailed || (!pool && !inPageReady)) {
     return (
       <div className="ml-6 mt-1 max-h-72 overflow-auto scrollbar-sleek">
         <NativeChatDiffView
