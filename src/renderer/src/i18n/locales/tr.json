@@ -589,7 +589,8 @@
         "sshHostDisconnected": "Bu sayfa artık SSH ana bilgisayarı üzerinden bağlı değil. Yeniden bağlanıp tekrar deneyin.",
         "pageChanged": "Bu sayfa içe aktarma sırasında kapandı veya profil değiştirdi. Tekrar deneyin.",
         "noCookiesForSites": "{{sites}} için çerez bulunamadı.",
-        "serverCantImportSites": "Seçilen siteleri içe aktarmak için bu sunucudaki Orca'yı güncelleyin."
+        "serverCantImportSites": "Seçilen siteleri içe aktarmak için bu sunucudaki Orca'yı güncelleyin.",
+        "noRefreshSource": "Bu profil için yenilenecek bir tarayıcı içe aktarması yok."
       },
       "notice": {
         "failed": "Çerezler içe aktarılamadı: {{reason}}",

@@ -589,7 +589,8 @@
         "sshHostDisconnected": "Diese Seite ist nicht mehr über ihren SSH-Host verbunden. Verbinde dich erneut und versuche es noch einmal.",
         "pageChanged": "Diese Seite wurde während des Imports geschlossen oder hat das Profil gewechselt. Versuche es erneut.",
         "noCookiesForSites": "Keine Cookies für {{sites}} gefunden.",
-        "serverCantImportSites": "Aktualisiere Orca auf diesem Server, um ausgewählte Websites zu importieren."
+        "serverCantImportSites": "Aktualisiere Orca auf diesem Server, um ausgewählte Websites zu importieren.",
+        "noRefreshSource": "Für dieses Profil gibt es keinen Browser-Import zum Aktualisieren."
       },
       "notice": {
         "failed": "Cookie-Import fehlgeschlagen: {{reason}}",

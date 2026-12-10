@@ -160,6 +160,17 @@ export const ProfileListSourceSites = lazyZodSchema(() =>
   })
 )
 
+export const ProfileCookieRefreshSource = lazyZodSchema(() =>
+  z.object({ profileId: requiredString('Missing required --profile') })
+)
+
+export const ProfileRefreshCookies = lazyZodSchema(() =>
+  z.object({
+    profileId: requiredString('Missing required --profile'),
+    includeChanged: z.boolean().optional()
+  })
+)
+
 /** A separate method so an older host refuses chosen sites instead of importing every site. */
 export const ProfileImportSitesFromBrowser = lazyZodSchema(() =>
   z.object({
