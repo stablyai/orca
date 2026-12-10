@@ -410,3 +410,47 @@ it('pins the earliest delivered prompt when more than 256 rows follow it', () =>
     )
   })
 })
+
+it('does not restore an older plan frame when a newer plan frame does not fit the budget', () => {
+  const olderHead = JSON.stringify({ plan: [{ step: 'Stale step', status: 'pending' }] })
+  const newerHead = JSON.stringify({
+    plan: [{ step: `Current step ${'c'.repeat(700)}`, status: 'inProgress' }]
+  })
+  const prompt = message('prompt', 1, 'user', [
+    { type: 'text', text: `Ship the fix ${'p'.repeat(450)}` }
+  ])
+  const olderPlan = item('older-plan', 2, {
+    kind: 'status',
+    text: 'Plan updated',
+    providerFrame: {
+      provider: 'codex',
+      kind: 'notification:turn/plan/updated',
+      payload: {
+        head: olderHead,
+        byteLength: Buffer.byteLength(olderHead, 'utf8'),
+        digest: 'd-older',
+        truncated: false
+      }
+    }
+  })
+  const newerPlan = item('newer-plan', 3, {
+    kind: 'status',
+    text: 'Plan updated',
+    providerFrame: {
+      provider: 'codex',
+      kind: 'notification:turn/plan/updated',
+      payload: {
+        head: newerHead,
+        byteLength: Buffer.byteLength(newerHead, 'utf8'),
+        digest: 'd-newer',
+        truncated: false
+      }
+    }
+  })
+  const reply = message('reply', 4, 'assistant', [{ type: 'text', text: 'Working on it.' }])
+  withJournal([prompt, olderPlan, newerPlan, reply], (db) => {
+    const context = handoff(db, 1_550)
+    const ids = context.items.map(({ itemId }) => itemId)
+    expect(ids).toEqual(['prompt', 'reply'])
+  })
+})

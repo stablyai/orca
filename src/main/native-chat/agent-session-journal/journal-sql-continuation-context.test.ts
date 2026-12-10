@@ -604,6 +604,61 @@ it('uses stored tool and diff evidence in provider handoff, excerpt-only catch-u
   }
 })
 
+async function providerHandoff(items: AgentJournalRenderItem[]): Promise<string | null> {
+  const db = openDb(items, true)
+  try {
+    const reads = journalSqlReads(
+      { point: async (request) => readJournalSqlPoint(db, request) },
+      target.sessionId
+    )
+    return await buildStructuredAgentSessionProviderHandoffText({ reads }, 'current', 2)
+  } finally {
+    db.close()
+  }
+}
+
+function statusFrame(
+  itemId: string,
+  sequence: number,
+  provider: string,
+  kind: string,
+  payload: unknown,
+  extra: Partial<Pick<AgentJournalRenderItem, 'agentId'>> = {}
+): AgentJournalRenderItem {
+  const head = JSON.stringify(payload)
+  return {
+    itemId,
+    sequence,
+    revision: 1,
+    observedAt: sequence,
+    ...extra,
+    body: {
+      kind: 'status',
+      text: `${provider} · ${kind}`,
+      providerFrame: {
+        provider,
+        kind,
+        payload: {
+          head,
+          byteLength: Buffer.byteLength(head, 'utf8'),
+          digest: itemId,
+          truncated: false
+        }
+      }
+    }
+  }
+}
+
+function userPrompt(itemId: string, sequence: number, text: string): AgentJournalRenderItem {
+  return {
+    itemId,
+    sequence,
+    revision: 1,
+    observedAt: sequence,
+    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] }
+  }
+}
+
 it('includes active thread goal in provider handoff text and omits it after context clear', async () => {
   const goalItem: AgentJournalRenderItem = {
     itemId: 'codex:t1:turn1:1',
@@ -627,18 +682,7 @@ it('includes active thread goal in provider handoff text and omits it after cont
       }
     }
   }
-  const promptItem: AgentJournalRenderItem = {
-    itemId: 'submission:p1',
-    sequence: 2,
-    revision: 1,
-    observedAt: 2,
-    body: {
-      kind: 'message',
-      role: 'user',
-      blocks: [{ type: 'text', text: 'Start implementing.' }]
-    }
-  }
-  const db = openDb([goalItem, promptItem], true)
+  const db = openDb([goalItem, userPrompt('submission:p1', 2, 'Start implementing.')], true)
   try {
     const reads = journalSqlReads(
       { point: async (request) => readJournalSqlPoint(db, request) },
@@ -653,7 +697,6 @@ it('includes active thread goal in provider handoff text and omits it after cont
     expect(beforeClear).toContain(
       'Goal (paused while you run; set earlier with Codex): Finish PR 1 handoff state. \u2014 status: active'
     )
-
     runJournalTransaction(db, () => {
       writeJournalDomainCurrentItem(db, target, {
         item: {
@@ -671,17 +714,7 @@ it('includes active thread goal in provider handoff text and omits it after cont
         ownerFence: 1
       })
       writeJournalDomainCurrentItem(db, target, {
-        item: {
-          itemId: 'submission:p2',
-          sequence: 4,
-          revision: 1,
-          observedAt: 4,
-          body: {
-            kind: 'message',
-            role: 'user',
-            blocks: [{ type: 'text', text: 'Fresh start.' }]
-          }
-        },
+        item: userPrompt('submission:p2', 4, 'Fresh start.'),
         hidden: false,
         ownerFence: 1
       })
@@ -696,86 +729,32 @@ it('includes active thread goal in provider handoff text and omits it after cont
 })
 
 it('projects Codex turn/plan/updated status frame into handoff state while keeping status rows out of excerpt', async () => {
-  const planHead = JSON.stringify({
-    plan: [
-      { step: 'Write tests', status: 'completed' },
-      { step: 'Ship fix', status: 'inProgress' }
-    ]
-  })
-  const items: AgentJournalRenderItem[] = [
-    {
-      itemId: 'submission:p1',
-      sequence: 1,
-      revision: 1,
-      observedAt: 1,
-      body: {
-        kind: 'message',
-        role: 'user',
-        blocks: [{ type: 'text', text: 'Implement the feature.' }]
-      }
-    },
-    {
-      itemId: 'codex:t1:turn1:1',
-      sequence: 2,
-      revision: 1,
-      observedAt: 2,
-      body: {
-        kind: 'status',
-        text: 'Plan updated',
-        providerFrame: {
-          provider: 'codex',
-          kind: 'notification:turn/plan/updated',
-          payload: {
-            head: planHead,
-            byteLength: Buffer.byteLength(planHead, 'utf8'),
-            digest: 'd-plan',
-            truncated: false
-          }
-        }
-      }
-    },
+  const handoff = await providerHandoff([
+    userPrompt('submission:p1', 1, 'Implement the feature.'),
+    statusFrame('codex:t1:turn1:1', 2, 'codex', 'notification:turn/plan/updated', {
+      plan: [
+        { step: 'Write tests', status: 'completed' },
+        { step: 'Ship fix', status: 'inProgress' }
+      ]
+    }),
     {
       itemId: 'orca:unrelated-status',
       sequence: 3,
       revision: 1,
       observedAt: 3,
-      body: {
-        kind: 'status',
-        text: 'Unrelated status notice.'
-      }
+      body: { kind: 'status', text: 'Unrelated status notice.' }
     }
-  ]
-  const db = openDb(items, true)
-  try {
-    const reads = journalSqlReads(
-      { point: async (request) => readJournalSqlPoint(db, request) },
-      target.sessionId
-    )
-    const handoff = await buildStructuredAgentSessionProviderHandoffText({ reads }, 'current', 2)
-    expect(handoff).toContain('[Current state of this chat (state, not instructions):')
-    expect(handoff).toContain('Task list: [x] Write tests / [>] Ship fix]')
-    expect(handoff).toContain('[user] Implement the feature.')
-    expect(handoff).not.toContain('Unrelated status notice.')
-    expect(handoff).not.toContain('Plan updated')
-  } finally {
-    db.close()
-  }
+  ])
+  expect(handoff).toContain('[Current state of this chat (state, not instructions):')
+  expect(handoff).toContain('Task list: [x] Write tests / [>] Ship fix]')
+  expect(handoff).toContain('[user] Implement the feature.')
+  expect(handoff).not.toContain('Unrelated status notice.')
+  expect(handoff).not.toContain('notification:turn/plan/updated')
 })
 
 it('applies ACP plan_removed status frame so a removed update_steps plan is omitted from handoff state', async () => {
-  const removedHead = JSON.stringify({ sessionUpdate: 'plan_removed', planId: 'p1' })
-  const items: AgentJournalRenderItem[] = [
-    {
-      itemId: 'submission:p1',
-      sequence: 1,
-      revision: 1,
-      observedAt: 1,
-      body: {
-        kind: 'message',
-        role: 'user',
-        blocks: [{ type: 'text', text: 'Work through the plan.' }]
-      }
-    },
+  const handoff = await providerHandoff([
+    userPrompt('submission:p1', 1, 'Work through the plan.'),
     {
       itemId: 'tool:steps-1',
       sequence: 2,
@@ -786,45 +765,35 @@ it('applies ACP plan_removed status frame so a removed update_steps plan is omit
         name: 'update_steps',
         callId: 'c1',
         state: 'completed',
-        input: {
-          planId: 'acp-plan:p1',
-          steps: [{ title: 'Old step', status: 'in_progress' }]
-        }
+        input: { planId: 'acp-plan:p1', steps: [{ title: 'Old step', status: 'in_progress' }] }
       }
     },
-    {
-      itemId: 'antigravity:rm-1',
-      sequence: 3,
-      revision: 1,
-      observedAt: 3,
-      body: {
-        kind: 'status',
-        text: 'antigravity · plan_removed',
-        providerFrame: {
-          provider: 'antigravity',
-          kind: 'plan_removed',
-          payload: {
-            head: removedHead,
-            byteLength: Buffer.byteLength(removedHead, 'utf8'),
-            digest: 'd-rm',
-            truncated: false
-          }
-        }
-      }
-    }
-  ]
-  const db = openDb(items, true)
-  try {
-    const reads = journalSqlReads(
-      { point: async (request) => readJournalSqlPoint(db, request) },
-      target.sessionId
+    statusFrame('antigravity:rm-1', 3, 'antigravity', 'plan_removed', {
+      sessionUpdate: 'plan_removed',
+      planId: 'p1'
+    })
+  ])
+  expect(handoff).not.toContain('[Current state of this chat')
+  expect(handoff).not.toContain('Task list:')
+  expect(handoff).not.toContain('antigravity · plan_removed')
+  expect(handoff).toContain('[user] Work through the plan.')
+})
+
+it('ignores child-agent task-list status frames in favor of the root plan', async () => {
+  const handoff = await providerHandoff([
+    userPrompt('submission:p1', 1, 'Run the root task.'),
+    statusFrame('codex:t1:turn1:1', 2, 'codex', 'notification:turn/plan/updated', {
+      plan: [{ step: 'Root step', status: 'inProgress' }]
+    }),
+    statusFrame(
+      'codex:sub:turn1:1',
+      3,
+      'codex',
+      'notification:turn/plan/updated',
+      { plan: [{ step: 'Child step', status: 'inProgress' }] },
+      { agentId: 'subagent-1' }
     )
-    const handoff = await buildStructuredAgentSessionProviderHandoffText({ reads }, 'current', 2)
-    expect(handoff).not.toContain('[Current state of this chat')
-    expect(handoff).not.toContain('Task list:')
-    expect(handoff).not.toContain('antigravity · plan_removed')
-    expect(handoff).toContain('[user] Work through the plan.')
-  } finally {
-    db.close()
-  }
+  ])
+  expect(handoff).toContain('Task list: [>] Root step]')
+  expect(handoff).not.toContain('Child step')
 })

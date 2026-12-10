@@ -2,6 +2,7 @@ import type Database from '../../sqlite/sync-database'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { nativeChatTaskListTool } from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
 import { jsonBytes } from '../agent-session-wire/publication/history/json-string-shortening'
 import type { JournalContinuationBoundary, JournalContinuedPayload } from './journal-reads'
 import {
@@ -33,6 +34,7 @@ type Candidate = {
   bytes: number
   clipped: boolean
   role?: Role
+  taskListFrame?: true
   ordinal: number
 }
 
@@ -41,7 +43,7 @@ const NEWEST_FIRST = 'ORDER BY sequence DESC, sequence_index DESC, ordinal DESC'
 const FENCED_ROWS = 'session_id=? AND epoch=? AND sequence>? AND owner_fence<? AND item_id<>?'
 const ASSISTANT_PROSE =
   "root=1 AND message_role='assistant' AND command_entry=0 AND assistant_prose=1"
-const TASK_LIST_STATUS_FRAME = `(kind='status' AND octet_length(payload_json)<=${CONTINUED_ROW_BYTES} AND (
+const TASK_LIST_STATUS_FRAME = `(root=1 AND kind='status' AND (
   (json_extract(payload_json,'$.body.providerFrame.provider')='codex'
     AND json_extract(payload_json,'$.body.providerFrame.kind')='notification:turn/plan/updated')
   OR (json_extract(payload_json,'$.body.providerFrame.provider')='antigravity'
@@ -54,7 +56,7 @@ const HANDOFF_COLUMNS = `item_id, ordinal, kind, message_role, item_owner_json,
   ) THEN 'user'
     WHEN ${ASSISTANT_PROSE} THEN 'assistant' END AS priority_role,
   CASE WHEN ${TASK_LIST_STATUS_FRAME} THEN 1 ELSE 0 END AS task_list_frame,
-  CASE WHEN kind='status' THEN CASE WHEN ${TASK_LIST_STATUS_FRAME} THEN payload_json END
+  CASE WHEN kind='status' THEN CASE WHEN ${TASK_LIST_STATUS_FRAME} AND octet_length(payload_json)<=${CONTINUED_ROW_BYTES} THEN payload_json END
     WHEN message_role='reasoning' THEN NULL
     WHEN kind='message' THEN CASE WHEN octet_length(payload_json)<=? THEN payload_json END
     ELSE ${EXPORT_BOUNDED_PAYLOAD} END AS payload_json,
@@ -104,6 +106,7 @@ export function readHandoffContinuation(
         row.priority_role === 'user' || row.priority_role === 'assistant'
           ? row.priority_role
           : undefined,
+      ...(row.task_list_frame === 1 ? { taskListFrame: true as const } : {}),
       ordinal: Number(row.ordinal)
     }
     hydrated.set(id, candidate)
@@ -115,6 +118,7 @@ export function readHandoffContinuation(
   let remaining = budget - 1
   let scanned = 0
   let truncated = scanLimit <= 0
+  let droppedTaskListFrame = false
   if (!truncated) {
     const rows = db
       .prepare(`SELECT ${HANDOFF_COLUMNS} FROM journal_items AS items
@@ -132,6 +136,10 @@ export function readHandoffContinuation(
       const role = row.priority_role
       if (row.payload_json === null) {
         truncated = true
+        if (row.task_list_frame === 1) {
+          droppedTaskListFrame = true
+          continue
+        }
         // Seek the newest large row for each role after collecting the bounded tail.
         if (role === 'user' || role === 'assistant') {
           if (!latest.has(role)) {
@@ -200,7 +208,14 @@ export function readHandoffContinuation(
   const earliest = (): Candidate | null => hydrateById(readEarliestDeliveredPrompt(db, bounds))
 
   const selected = truncated
-    ? selectHandoffTail(tail, newest('user'), newest('assistant'), earliest(), budget)
+    ? selectHandoffTail(
+        tail,
+        newest('user'),
+        newest('assistant'),
+        earliest(),
+        budget,
+        droppedTaskListFrame
+      )
     : tail.toReversed()
   return {
     items: selected.map(({ item }) => item),
@@ -211,12 +226,21 @@ export function readHandoffContinuation(
   }
 }
 
+function isTaskListCandidate(candidate: Candidate): boolean {
+  return (
+    candidate.taskListFrame === true ||
+    (candidate.item.body.kind === 'tool-call' &&
+      nativeChatTaskListTool(candidate.item.body.name) !== null)
+  )
+}
+
 function selectHandoffTail(
   tail: Candidate[],
   user: Candidate | null,
   assistant: Candidate | null,
   earliest: Candidate | null,
-  budget: number
+  budget: number,
+  droppedTaskListFrame: boolean
 ): Candidate[] {
   const selected = new Map<string, Candidate>()
   let remaining = budget - 1
@@ -250,8 +274,16 @@ function selectHandoffTail(
     : remaining
   add(user, userAllowance, true)
   add(assistant, remaining, true)
+  let taskListDropped = droppedTaskListFrame
   for (const row of tail) {
+    if (taskListDropped && isTaskListCandidate(row)) {
+      continue
+    }
+    const before = selected.size
     add(row, remaining)
+    if (isTaskListCandidate(row) && selected.size === before && !selected.has(row.item.itemId)) {
+      taskListDropped = true
+    }
   }
   return [...selected.values()].sort(
     (a, b) =>

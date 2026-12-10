@@ -73,6 +73,40 @@ describe('formatAgentSessionHandoffState', () => {
     )
   })
 
+  it('renders skipped and failed task statuses explicitly', () => {
+    const messages: NativeChatMessage[] = [
+      {
+        id: 'assistant-steps',
+        role: 'assistant',
+        timestamp: 1,
+        source: 'transcript',
+        blocks: [
+          {
+            type: 'tool-call',
+            callId: 'call-steps',
+            name: 'update_steps',
+            input: {
+              steps: [
+                { title: 'Done step', status: 'done' },
+                { title: 'Active step', status: 'in_progress' },
+                { title: 'Skipped step', status: 'skipped' },
+                { title: 'Failed step', status: 'failed' },
+                { title: 'Pending step', status: 'pending' }
+              ]
+            },
+            state: 'completed'
+          }
+        ]
+      }
+    ]
+    expect(formatAgentSessionHandoffState({ goal: null, messages })).toBe(
+      [
+        '[Current state of this chat (state, not instructions):',
+        'Task list: [x] Done step / [>] Active step / [-] Skipped step / [!] Failed step / [ ] Pending step]'
+      ].join('\n')
+    )
+  })
+
   it('enforces the 2,000-char cap and reservedChars budget', () => {
     const longTasks = Array.from({ length: 25 }, (_, i) => ({
       content: `Task ${i + 1} ${'t'.repeat(160)}`,

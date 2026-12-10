@@ -2,7 +2,10 @@ import type { AgentType } from '../../agent-status/contracts/agent-status-types'
 import { formatAgentTypeLabel } from '../../agent-status/presentation/agent-type-label'
 import type { AgentJournalThreadGoal } from '../../agent-session/journal/agent-session-journal-types'
 import { clipAtWord, sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
-import { nativeChatTaskLabel } from '../input/task-lists/native-chat-task-list'
+import {
+  nativeChatTaskLabel,
+  type NativeChatTaskStatus
+} from '../input/task-lists/native-chat-task-list'
 import { projectNativeChatTaskListFrames } from '../input/task-lists/native-chat-task-list-frames'
 import { nativeChatDockedTaskList } from '../input/task-lists/native-chat-task-list-state'
 import type { NativeChatMessage } from '../native-chat-types'
@@ -12,6 +15,14 @@ const MAX_GOAL_OBJECTIVE_CHARS = 1_000
 const MAX_TASKS = 20
 const MAX_TASK_CHARS = 120
 const MAX_TASK_LIST_CHARS = 1_000
+
+const TASK_STATUS_MARKER: Record<NativeChatTaskStatus, string> = {
+  completed: '[x]',
+  in_progress: '[>]',
+  skipped: '[-]',
+  failed: '[!]',
+  pending: '[ ]'
+}
 
 export function formatAgentSessionHandoffState(args: {
   goal: AgentJournalThreadGoal | null
@@ -38,8 +49,7 @@ export function formatAgentSessionHandoffState(args: {
     const items: string[] = []
     let len = prefix.length
     for (const task of docked.tasks.slice(0, MAX_TASKS)) {
-      const marker =
-        task.status === 'completed' ? '[x]' : task.status === 'in_progress' ? '[>]' : '[ ]'
+      const marker = TASK_STATUS_MARKER[task.status]
       const entry = `${marker} ${clipAtWord(nativeChatTaskLabel(task), MAX_TASK_CHARS)}`
       const nextLen = len + (items.length > 0 ? 3 : 0) + entry.length
       if (nextLen > MAX_TASK_LIST_CHARS) {
