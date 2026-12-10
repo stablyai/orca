@@ -252,6 +252,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         const { result, notifyRemoved } = await runFinish(stopSignal)
         if (notifyRemoved) {
           args.onRemoved()
+          await args.store.flushPendingOrThrowAsync?.().catch(() => {})
         }
         return withArchiveFields(result, settledArchiveFields)
       },

@@ -7,6 +7,10 @@ import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import type { RuntimeWorktreeLifecycleEvent } from '../../../runtime/workspaces/lifecycle/worktree-lifecycle-event'
 
+// Device-prefixed paths (`\\?\`, `\\.\`) can hide a WSL share, and cleanup never touches them.
+const isRecordableLocalPath = (path: string): boolean =>
+  isAbsolute(path) && !parseWslUncPath(path) && !/^[\\/]{2}[?.][\\/]/.test(path)
+
 function sanitizeLocalPaths(
   primaryPath: string,
   priorPaths: readonly string[] | undefined
@@ -20,8 +24,7 @@ function sanitizeLocalPaths(
     if (
       typeof candidate === 'string' &&
       candidate.length > 0 &&
-      isAbsolute(candidate) &&
-      !parseWslUncPath(candidate) &&
+      isRecordableLocalPath(candidate) &&
       !seen.has(candidate)
     ) {
       seen.add(candidate)
@@ -43,7 +46,7 @@ export function recordDeletedWorkspaceTombstoneFromLifecycle(
   if (normalizeExecutionHostId(event.hostId) !== LOCAL_EXECUTION_HOST_ID) {
     return false
   }
-  if (!event.worktreeId || !event.path || !isAbsolute(event.path) || parseWslUncPath(event.path)) {
+  if (!event.worktreeId || !event.path || !isRecordableLocalPath(event.path)) {
     return false
   }
   const priorPaths = sanitizeLocalPaths(event.path, event.priorPaths)

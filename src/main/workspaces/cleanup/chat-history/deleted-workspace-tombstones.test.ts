@@ -62,6 +62,14 @@ describe('deleted workspace tombstones', () => {
         hostId: 'local'
       })
     ).toBe(false)
+    expect(
+      record({
+        kind: 'removed',
+        worktreeId: 'r1::ext-wsl',
+        path: '//?/UNC/wsl.localhost/Ubuntu/ws',
+        hostId: 'local'
+      })
+    ).toBe(false)
     expect(tombstones).toEqual([
       { path: '/ws/flat', worktreeId: 'r1::/ws/flat', removedAt: REMOVED_AT },
       {
