@@ -63,7 +63,10 @@ export async function trySameProtocolDaemonHandover(params: {
   protocolVersion?: number
   launchStaged: StagedDaemonLaunchFn
 }): Promise<DaemonProcessHandle | null> {
-  const declineReason = liveHandoverDeclineReason('same-protocol')
+  const declineReason = await liveHandoverDeclineReason('same-protocol', {
+    runtimeDir: params.runtimeDir,
+    daemonPidPath: params.pidPath
+  })
   if (declineReason) {
     logKeepingRunningDaemon(declineReason)
     return null
@@ -226,7 +229,10 @@ export async function tryCrossProtocolDaemonHandover(params: {
     tokenPath: string
   }
 }): Promise<boolean> {
-  const declineReason = liveHandoverDeclineReason('cross-protocol')
+  const declineReason = await liveHandoverDeclineReason('cross-protocol', {
+    runtimeDir: dirname(params.legacy.tokenPath),
+    daemonPidPath: params.legacy.pidPath
+  })
   if (declineReason) {
     logKeepingRunningDaemon(declineReason)
     return false
