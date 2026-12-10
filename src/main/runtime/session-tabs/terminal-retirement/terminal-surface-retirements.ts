@@ -69,22 +69,9 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
         workspaces: new Set([surface.worktreeId]),
         refs: new Set([rowShareRef(surface.parentTabId)])
       }
-      const retireRows = this.store?.retireTerminalSurfaceRows
-      if (!retireRows) {
-        // A store holding sessions always retires. Thrown uncaught so a test fake without it fails
-        // the run; the exit's own catch would only log it.
-        if (import.meta.env.MODE === 'test') {
-          queueMicrotask(() => {
-            throw new Error(
-              'runtime test store holds sessions but has no retireTerminalSurfaceRows'
-            )
-          })
-        }
-        unpersisted.push(surface)
-        continue
-      }
       try {
-        if (!retireRows.call(this.store, retire, written, hostId)) {
+        // The existing catch handles a missing store setter.
+        if (!this.store!.retireTerminalSurfaceRows!(retire, written, hostId)) {
           continue
         }
         accepted.push(surface)

@@ -14,8 +14,6 @@ import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { WorkerGone } from '../../orchestration/workers/turn-stops/worker-presence-report'
 import { retireCoordinatorPaneRuns } from '../../orchestration/db/runs/retired-coordinator-runs'
 import type { TerminalSurfaceCloseTarget } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
-import { resolveStructuredWorkerAuthority } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
-import { exitedPtyProcessIncarnation } from './exited-pty-process-incarnation'
 import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 
 /** A worker's terminal ending or losing its agent, told to the Dispatch it runs. */
@@ -54,14 +52,7 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
     if (!db) {
       return
     }
-    const record = this.handles.get(handle)
-    const namedPtyId = record ? record.ptyId : this.terminalIdentity.firstReversePtyId(handle)
-    const processIncarnation =
-      exitedPtyProcessIncarnation(
-        namedPtyId ? this.ptysById.get(namedPtyId) : undefined,
-        resolveStructuredWorkerAuthority(handle, this.getOrchestrationDbIfAvailable?.() ?? null) !==
-          null
-      ) ?? this.getTerminalProcessIncarnation(handle)
+    const processIncarnation = this.getTerminalProcessIncarnation(handle)
     const fail = (): void =>
       this.observeWorkerTerminalExit(
         db,
