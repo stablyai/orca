@@ -15,10 +15,11 @@ type ErrorLike = { name?: unknown; message?: unknown; code?: unknown; cause?: un
 const MAX_CAUSE_DEPTH = 5
 const MAX_DETAIL_LENGTH = 200
 
-// Transport text only reaches toasts/logs, so drop any URL query (the one part
-// that could carry a secret) and bound its length.
+// Transport text only reaches toasts/logs, so drop any URL query and userinfo
+// (the parts that could carry a secret) and bound its length.
 function sanitizeDetail(value: string): string {
   return value
+    .replace(/\b([a-z][a-z0-9+.-]*):\/\/[^\s/@]+(?::[^\s/@]*)?@/gi, '$1://[redacted]@')
     .replace(/\s*\S*\?\S*/g, ' [url]')
     .replace(/\s+/g, ' ')
     .trim()

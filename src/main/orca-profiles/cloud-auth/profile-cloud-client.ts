@@ -16,7 +16,6 @@ import type { OrcaCloudSession } from '../cloud-session/profile-cloud-session-st
 import type { OrcaCloudSessionExchangeResponse } from '../cloud-session/profile-cloud-session-exchange'
 import { readWakeToken, wakeTokenRequest } from './profile-cloud-refresh-wake-token'
 import { throwOrcaCloudTransportError } from './profile-cloud-transport'
-import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
 
 type ExchangeCodeArgs = OrcaCloudAuthorizationCode & {
   localProfileId: string
@@ -191,19 +190,21 @@ export function isAmbiguousCloudRequestFailure(error: unknown): boolean {
 }
 
 // Proxies, CDNs and gateways answer with HTML; only the auth server's JSON carries a verdict.
-async function readCloudErrorCode(response: Response): Promise<string | undefined> {
-  if (!response.headers.get('content-type')?.toLowerCase().includes('application/json')) {
-    await cancelUnreadResponseBody(response)
-    return undefined
-  }
+function cloudErrorCodeFromBody(bodyText: string): string | undefined {
   try {
-    const body: unknown = await response.json()
+    const body: unknown = JSON.parse(bodyText)
     return body && typeof body === 'object' && 'error' in body && typeof body.error === 'string'
       ? body.error
       : undefined
   } catch {
     return undefined
   }
+}
+
+function readCloudErrorCode(response: Response, bodyText: string): string | undefined {
+  return response.headers.get('content-type')?.toLowerCase().includes('application/json')
+    ? cloudErrorCodeFromBody(bodyText)
+    : undefined
 }
 
 async function postJson<T>(url: string, body: unknown, options?: PostJsonOptions): Promise<T> {
@@ -219,10 +220,14 @@ async function postJson<T>(url: string, body: unknown, options?: PostJsonOptions
     redirect: 'error',
     signal: AbortSignal.timeout(options?.timeoutMs ?? CLOUD_REQUEST_TIMEOUT_MS)
   }).catch(throwOrcaCloudTransportError)
+  // A connection can die after headers arrive, so read the body as transport too;
+  // JSON parsing below stays separate so malformed bodies are not misclassified.
+  const bodyText = await response.text().catch(throwOrcaCloudTransportError)
   if (!response.ok) {
-    throw new OrcaCloudRequestError(response.status, await readCloudErrorCode(response))
+    throw new OrcaCloudRequestError(response.status, readCloudErrorCode(response, bodyText))
   }
-  return (await response.json()) as T
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: T is the caller's declared response shape for this endpoint.
+  return JSON.parse(bodyText) as T
 }
 
 export async function exchangeOrcaCloudAuthCode(

@@ -4,6 +4,7 @@ import { exchangeOrcaCloudAuthCode, OrcaCloudRequestError } from './profile-clou
 import {
   classifyTransportFailure,
   collectErrorFacts,
+  describeOrcaCloudTransportError,
   OrcaCloudTransportError,
   toOrcaCloudTransportError,
   type OrcaCloudTransportFailure
@@ -143,6 +144,18 @@ describe('Orca cloud transport failure classification', () => {
     )
     expect(wrapped.detail).not.toContain('secret-code-value')
   })
+
+  it('strips URL userinfo credentials from detail and described chain', () => {
+    const wrapped = toOrcaCloudTransportError(
+      new Error(
+        'fetch failed https://dummyuser:secret-password@example.invalid/session?code=secret-code-value'
+      )
+    )
+    expect(wrapped.detail).not.toContain('secret-password')
+    expect(wrapped.detail).not.toContain('dummyuser')
+    expect(wrapped.detail).not.toContain('secret-code-value')
+    expect(describeOrcaCloudTransportError(wrapped)).not.toContain('secret-password')
+  })
 })
 
 describe('Orca cloud auth code exchange transport failures', () => {
@@ -189,6 +202,38 @@ describe('Orca cloud auth code exchange transport failures', () => {
         signal: expect.any(AbortSignal)
       })
     )
+  })
+
+  it('classifies a response-body transport failure instead of leaking the raw message', async () => {
+    const inner = Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' })
+    const bodyFailure = new TypeError('terminated', { cause: inner })
+    const response = new Response('stream that dies mid-body', {
+      status: 200,
+      headers: { 'content-type': 'application/json' }
+    })
+    Object.defineProperty(response, 'text', {
+      value: vi.fn(async () => {
+        throw bodyFailure
+      })
+    })
+    fetchMock.mockResolvedValue(response)
+
+    const thrown = await exchangeOrcaCloudAuthCode(configFor(), {
+      code: 'secret-authorization-code',
+      codeVerifier: 'secret-code-verifier',
+      nonce: 'secret-nonce',
+      redirectUri: 'http://127.0.0.1:4100/auth/callback',
+      state: 'secret-state',
+      localProfileId: 'local-default'
+    }).catch((caught: unknown) => caught)
+
+    expect(thrown).toBeInstanceOf(OrcaCloudTransportError)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrowed by the toBeInstanceOf assertion directly above.
+    const error = thrown as OrcaCloudTransportError
+    expect(error.category).toBe('connection-lost')
+    expect(error.message).toContain('orca_cloud_transport_connection-lost:')
+    expect(error.detail).toContain('ECONNRESET')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it('still maps non-OK HTTP responses to OrcaCloudRequestError', async () => {
