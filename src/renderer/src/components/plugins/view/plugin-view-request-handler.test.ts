@@ -405,7 +405,7 @@ describe('handlePluginViewRequest open-panel', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('replaces inherited rollback snapshot when the user switches tabs between overlapping openPanel calls', async () => {
+  it('replaces inherited rollback snapshot when the user re-selects the same tab between overlapping openPanel calls', async () => {
     useAppStore.setState({
       activeView: 'terminal',
       activeWorktreeId: 'folder:group-1',
@@ -414,11 +414,21 @@ describe('handlePluginViewRequest open-panel', () => {
       rightSidebarEffectiveTab: 'bot-activity'
     })
 
-    const first = handlePluginViewRequest(openPanelRequest('req-overlap-1', PANEL_1))
+    let firstSettled = false
+    const first = handlePluginViewRequest(openPanelRequest('req-overlap-1', PANEL_1)).then(
+      (reply) => {
+        firstSettled = true
+        return reply
+      }
+    )
     await vi.advanceTimersByTimeAsync(50)
+    const firstRouteRequestId = useAppStore.getState().rightSidebarRouteRequestId
 
-    useAppStore.getState().setRightSidebarTab('source-control')
-    useAppStore.getState().setRightSidebarOpen(true)
+    // User re-selects P1: advances routeRequestId while keeping tab=P1 and open=true, so P1 stays pending.
+    useAppStore.getState().setRightSidebarTab(TAB_P1)
+    await vi.advanceTimersByTimeAsync(50)
+    expect(useAppStore.getState().rightSidebarRouteRequestId).toBeGreaterThan(firstRouteRequestId)
+    expect(firstSettled).toBe(false)
 
     const second = handlePluginViewRequest(openPanelRequest('req-overlap-2', PANEL_2))
     await vi.advanceTimersByTimeAsync(PLUGIN_PANEL_SHOW_WAIT_MS)
@@ -426,7 +436,7 @@ describe('handlePluginViewRequest open-panel', () => {
     const [firstReply, secondReply] = await Promise.all([first, second])
     expect(firstReply).toMatchObject({ ok: false, code: PLUGIN_VIEW_NOT_SHOWN_CODE })
     expect(secondReply).toMatchObject({ ok: false, code: PLUGIN_VIEW_NOT_SHOWN_CODE })
-    expect(useAppStore.getState().rightSidebarTab).toBe('source-control')
+    expect(useAppStore.getState().rightSidebarTab).toBe(TAB_P1)
     expect(useAppStore.getState().rightSidebarOpen).toBe(true)
     expect(vi.getTimerCount()).toBe(0)
   })
