@@ -5,6 +5,7 @@ import type {
 } from '../../claude/subagents/claude-subagent-journaled-identities'
 import { MAX_RETIRED_DISPATCH_WAITERS } from '../../claude/structured/dispatch/claude-structured-dispatch-waiters'
 import { SEND_HANDED_OVER_SQL } from './database/journal-submission-window-indexes'
+import { hasJournalTableIndex } from './journal-sql-index-presence'
 import {
   claudeBackgroundTaskIdentity,
   indexClaudeBackgroundTask,
@@ -167,11 +168,27 @@ export function readJournalDomainClaudeIdentities(
     }
     return [key, root]
   })
+  const hasHandedOverIndex = hasJournalTableIndex(
+    db,
+    'journal_submission_attempts',
+    'journal_submission_unsettled_handed_over'
+  )
+  // Before the deferred index builds on an upgraded DB, bound the fallback to the newest unsettled rows.
   const unansweredSends: ClaudeUnansweredSend[] = db
-    .prepare(`SELECT message_id, submitted_at FROM journal_submission_attempts
+    .prepare(
+      hasHandedOverIndex
+        ? `SELECT message_id, submitted_at FROM journal_submission_attempts
+    INDEXED BY journal_submission_unsettled_handed_over
     WHERE session_id=? AND epoch=? AND current=1 AND dispatch_state IN ('pending','unknown')
       AND ${SEND_HANDED_OVER_SQL} IS NOT NULL
-    ORDER BY ordinal DESC, message_id DESC LIMIT ?`)
+    ORDER BY ordinal DESC, message_id DESC LIMIT ?`
+        : `SELECT message_id, submitted_at FROM (
+      SELECT message_id, submitted_at, payload_json FROM journal_submission_attempts
+      INDEXED BY journal_submission_unsettled
+      WHERE session_id=? AND epoch=? AND current=1 AND dispatch_state IN ('pending','unknown')
+      ORDER BY ordinal DESC, message_id DESC LIMIT ?
+    ) WHERE ${SEND_HANDED_OVER_SQL} IS NOT NULL`
+    )
     .all(...prefix, MAX_RETIRED_DISPATCH_WAITERS + 1)
     .toReversed()
     .map((row) => ({
