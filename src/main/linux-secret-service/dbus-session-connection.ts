@@ -53,11 +53,10 @@ async function isSocket(path: string): Promise<boolean> {
   )
 }
 
-/** Unix socket path for the session bus; Linux abstract sockets get Node's leading NUL. */
-export async function sessionBusSocketPath(
-  env: NodeJS.ProcessEnv = process.env
-): Promise<string | null> {
+/** Candidate unix sockets for the session bus, in address order; abstract sockets get Node's leading NUL. */
+async function sessionBusSocketPaths(env: NodeJS.ProcessEnv): Promise<string[]> {
   const address = env.DBUS_SESSION_BUS_ADDRESS ?? ''
+  const paths: string[] = []
   for (const entry of address.split(';')) {
     const [transport, params = ''] = entry.split(/:(.*)/s, 2)
     if (transport !== 'unix') {
@@ -72,20 +71,59 @@ export async function sessionBusSocketPath(
     const path = values.get('path')
     // A listed socket that is gone falls through to the next address.
     if (path && (await isSocket(path))) {
-      return path
+      paths.push(path)
     }
     const abstract = values.get('abstract')
     if (abstract) {
-      return `\0${abstract}`
+      paths.push(`\0${abstract}`)
     }
   }
   // Chromium sets `disabled:` in its own env; agent CLIs reach $XDG_RUNTIME_DIR/bus the same way.
-  if (!NO_SESSION_BUS_ADDRESSES.includes(address)) {
+  if (NO_SESSION_BUS_ADDRESSES.includes(address)) {
+    const runtimeDir = env.XDG_RUNTIME_DIR || `/run/user/${process.getuid?.()}`
+    const bus = `${runtimeDir}/bus`
+    if (await isSocket(bus)) {
+      paths.push(bus)
+    }
+  }
+  return paths
+}
+
+/** Connects to the first reachable session-bus address before `deadline` (ms since epoch), or returns null. */
+export async function openSessionBus(
+  deadline: number,
+  env: NodeJS.ProcessEnv = process.env
+): Promise<DbusSessionConnection | null> {
+  let timer: NodeJS.Timeout | undefined
+  // stat on an unresponsive mount must not outlast the deadline either.
+  const expired = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), Math.max(0, deadline - Date.now()))
+  })
+  const connect = async (): Promise<DbusSessionConnection | null> => {
+    for (const path of await sessionBusSocketPaths(env)) {
+      const remainingMs = deadline - Date.now()
+      if (remainingMs <= 0) {
+        return null
+      }
+      try {
+        return await DbusSessionConnection.open(path, remainingMs)
+      } catch {
+        /* try the next address */
+      }
+    }
     return null
   }
-  const runtimeDir = env.XDG_RUNTIME_DIR || `/run/user/${process.getuid?.()}`
-  const bus = `${runtimeDir}/bus`
-  return (await isSocket(bus)) ? bus : null
+  const attempt = connect()
+  try {
+    const connection = await Promise.race([attempt, expired])
+    if (!connection) {
+      // A connection that lands after the deadline is closed rather than leaked.
+      void attempt.then((late) => late?.close())
+    }
+    return connection
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 /** One private session-bus connection; Secret Service sessions live only as long as it does. */
@@ -229,6 +267,10 @@ export class DbusSessionConnection {
       for (const listener of this.signalListeners) {
         listener(message)
       }
+      return
+    }
+    // Only method returns and errors answer a pending call.
+    if (message.type !== 2 && message.type !== 3) {
       return
     }
     const pending =

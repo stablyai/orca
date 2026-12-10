@@ -61,22 +61,24 @@ function completeTypeLength(signature: string, start: number): number {
   if (first === '(' || first === '{') {
     const close = first === '(' ? ')' : '}'
     let index = start + 1
+    let fields = 0
     while (signature[index] !== close) {
       if (index >= signature.length) {
         throw new Error(`Unterminated D-Bus signature: ${signature}`)
       }
       index += completeTypeLength(signature, index)
+      fields++
     }
     // Empty structs are invalid and would let an array decode forever without advancing.
-    if (index === start + 1) {
+    if (fields === 0) {
       throw new Error(`Empty D-Bus struct in signature: ${signature}`)
     }
     // A dict entry is a basic key type and exactly one value type, and only appears in an array.
     if (
       first === '{' &&
       (signature[start - 1] !== 'a' ||
-        !'ybnqiuxtdsogh'.includes(signature[start + 1]) ||
-        start + 2 + completeTypeLength(signature, start + 2) !== index)
+        fields !== 2 ||
+        !'ybnqiuxtdsogh'.includes(signature[start + 1]))
     ) {
       throw new Error(`Invalid D-Bus dict entry in signature: ${signature}`)
     }

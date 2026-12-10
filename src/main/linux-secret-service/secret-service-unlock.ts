@@ -7,13 +7,20 @@ export const SECRET_SERVICE = {
   interface: 'org.freedesktop.Secret.Service'
 }
 
-/** Unlocks items, showing the provider's unlock prompt; returns [] if it is dismissed. */
+export type UnlockResult = {
+  // Items now unlocked, including those Unlock opened before any prompt.
+  items: string[]
+  // The user dismissed the provider's unlock prompt.
+  dismissed: boolean
+}
+
+/** Unlocks items, showing the provider's unlock prompt when one is needed. */
 export async function unlockSecretItems(
   connection: DbusSessionConnection,
   items: string[],
   // Absolute time (ms since epoch) by which the user must answer the prompt.
   deadline: number
-): Promise<string[]> {
+): Promise<UnlockResult> {
   const [rawUnlocked, rawPrompt] = await connection.call({
     ...SECRET_SERVICE,
     member: 'Unlock',
@@ -23,7 +30,7 @@ export async function unlockSecretItems(
   const unlocked = dbusStringArray(rawUnlocked)
   const prompt = dbusString(rawPrompt)
   if (prompt === '/') {
-    return unlocked
+    return { items: unlocked, dismissed: false }
   }
   const rule = `type='signal',interface='org.freedesktop.Secret.Prompt',member='Completed',path='${prompt}'`
   let timer: NodeJS.Timeout | undefined
@@ -52,6 +59,9 @@ export async function unlockSecretItems(
   completed.catch(() => {})
   try {
     await busMatch(connection, 'AddMatch', rule)
+    if (Date.now() >= deadline) {
+      throw new Error('Keyring unlock prompt timed out')
+    }
     await connection.call({
       destination: SECRET_SERVICE.destination,
       path: prompt,
@@ -62,11 +72,14 @@ export async function unlockSecretItems(
     })
     const [dismissed, result] = await completed
     // Completed lists only the items the prompt unlocked, not those Unlock already returned.
-    return dismissed ? [] : [...unlocked, ...dbusStringArray(result)]
+    return dismissed
+      ? { items: unlocked, dismissed: true }
+      : { items: [...unlocked, ...dbusStringArray(result)], dismissed: false }
   } finally {
     clearTimeout(timer)
     stop()
-    await busMatch(connection, 'RemoveMatch', rule).catch(() => {})
+    // Not awaited: the unlocked items shouldn't wait on cleanup; closing the connection drops the rule anyway.
+    busMatch(connection, 'RemoveMatch', rule).catch(() => {})
   }
 }
 
