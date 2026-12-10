@@ -71,6 +71,7 @@ export function retryFailedLocalWorktreeRemoval(
           worktreeId,
           path: worktreePath,
           isReplay: true,
+          hostId: LOCAL_EXECUTION_HOST_ID,
           ...identity
         })
       },

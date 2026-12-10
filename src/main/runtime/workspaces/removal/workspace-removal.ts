@@ -90,7 +90,8 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
       kind: 'removed' as const,
       worktreeId: removalTarget.id,
       path: removalTarget.path,
-      ...worktreeHostIdentity(store, removalTarget.id, fenceHostId)
+      ...worktreeHostIdentity(store, removalTarget.id, fenceHostId),
+      ...(options.archive ? { isArchive: true } : {})
     }
     const emitRemoved = (): void => this.emitWorktreeLifecycle(removed)
     const cleanupScopeKey = preservedBranchCleanupScopeKey({

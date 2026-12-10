@@ -165,6 +165,7 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
           worktreeId,
           path: worktreePath,
           isReplay: true,
+          hostId: LOCAL_EXECUTION_HOST_ID,
           ...identity
         })
       },

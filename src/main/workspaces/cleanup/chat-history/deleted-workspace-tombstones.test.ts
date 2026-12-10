@@ -72,12 +72,34 @@ describe('deleted workspace tombstones', () => {
       }
     ])
 
-    // A replayed removal keeps the first removedAt and prior paths.
-    recordDeletedWorkspaceTombstoneFromLifecycle(
-      store,
-      { kind: 'removed', worktreeId: 'r1::/ws/moved-new', path: '/ws/moved-new', isReplay: true },
-      NOW
-    )
+    // A replayed removal keeps the first removedAt and prior paths; an archive records nothing.
+    expect(
+      recordDeletedWorkspaceTombstoneFromLifecycle(
+        store,
+        {
+          kind: 'removed',
+          worktreeId: 'r1::/ws/moved-new',
+          path: '/ws/moved-new',
+          hostId: 'local',
+          isReplay: true
+        },
+        NOW
+      )
+    ).toBe(true)
+    expect(
+      recordDeletedWorkspaceTombstoneFromLifecycle(
+        store,
+        {
+          kind: 'removed',
+          worktreeId: 'r1::/ws/archived',
+          path: '/ws/archived',
+          hostId: 'local',
+          isArchive: true
+        },
+        NOW
+      )
+    ).toBe(false)
+    expect(tombstones).toHaveLength(2)
     expect(tombstones[1]).toEqual({
       path: '/ws/moved-new',
       priorPaths: ['/ws/moved-old'],

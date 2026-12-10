@@ -17,6 +17,8 @@ export type RuntimeWorktreeLifecycleEvent =
       path: string
       priorPaths?: string[]
       isReplay?: boolean
+      /** The checkout went away for an archive; the workspace itself is kept. */
+      isArchive?: boolean
     } & WorktreeLifecycleIdentity)
 
 /** A created worktree's identity, from the row Orca just built for it. */

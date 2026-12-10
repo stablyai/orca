@@ -37,7 +37,7 @@ export function recordDeletedWorkspaceTombstoneFromLifecycle(
   event: RuntimeWorktreeLifecycleEvent,
   now = Date.now()
 ): boolean {
-  if (event.kind !== 'removed' || !store?.recordDeletedWorkspaceFolder) {
+  if (event.kind !== 'removed' || event.isArchive || !store?.recordDeletedWorkspaceFolder) {
     return false
   }
   if (normalizeExecutionHostId(event.hostId) !== LOCAL_EXECUTION_HOST_ID) {
