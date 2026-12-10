@@ -112,8 +112,6 @@
     "../src/main/persistence/restoring-sessions/tab-terminal-pane-binding-repair.ts",
     "../src/main/persistence/window-save-view.ts",
     "../src/main/persistence/window-save-view-narrow.ts",
-    "../src/main/persistence/window-save-view-narrow-equality.ts",
-    "../src/main/persistence/window-save-view-patch-unkept.ts",
     "../src/main/persistence/window-save-view-patch-narrow.ts",
     "../src/main/persistence/window-save-view-oracle-verify.ts",
     "../src/main/persistence/window-session-written-fields.ts",

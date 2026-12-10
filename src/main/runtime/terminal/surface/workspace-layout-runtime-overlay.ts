@@ -54,7 +54,6 @@ export type PartitionOverlay = {
   readonly overlaidKeys: ReadonlySet<string>
   readonly loneEmptyGroupKeys: readonly string[]
   overlayWorkspace(key: string, baseWorkspace?: WorkspaceLayout): WorkspaceLayout | undefined
-  overlayOutcome(key: string, baseWorkspace?: WorkspaceLayout): OverlayWorkspaceOutcome | undefined
   materializeLoaded(previous?: {
     loaded: LoadedWorkspaceLayoutRead
     changedKeys: readonly string[] | null
@@ -69,10 +68,6 @@ function emptyOverlay(baseLoad: PartitionLoad): PartitionOverlay {
     loneEmptyGroupKeys: EMPTY_KEYS,
     overlayWorkspace: (key, baseWorkspace) =>
       baseWorkspace ?? workspaceFromPartitionLoad(baseLoad, key),
-    overlayOutcome: (key, baseWorkspace) => {
-      const workspace = baseWorkspace ?? workspaceFromPartitionLoad(baseLoad, key)
-      return workspace ? { workspace } : undefined
-    },
     materializeLoaded: (previous) => {
       const base = baseLoad.loaded
       if (
@@ -136,10 +131,6 @@ export function createPartitionOverlay(
       overlaidKeys: new Set(Object.keys(fallbackLoaded.layout.workspaces)),
       loneEmptyGroupKeys: EMPTY_KEYS,
       overlayWorkspace: (key) => fallbackLoaded.layout.workspaces[key],
-      overlayOutcome: (key) => {
-        const workspace = fallbackLoaded.layout.workspaces[key]
-        return workspace ? { workspace } : undefined
-      },
       materializeLoaded: () => fallbackLoaded
     }
   }
@@ -210,7 +201,6 @@ export function createPartitionOverlay(
     overlaidKeys,
     loneEmptyGroupKeys,
     overlayWorkspace: (key, baseWorkspace) => computeOutcome(key, baseWorkspace)?.workspace,
-    overlayOutcome: (key, baseWorkspace) => computeOutcome(key, baseWorkspace),
     materializeLoaded: (previous) => {
       if (materialized) {
         return materialized

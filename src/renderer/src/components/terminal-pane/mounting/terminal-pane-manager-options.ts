@@ -21,13 +21,6 @@ import {
 } from '@/lib/pane-manager/pane-terminal-options'
 import { buildFontFamily } from '../../../../../shared/styles/monospace-font-family'
 import { pluginFontFamilyWhenLoaded } from '@/store/plugins/appearance/plugin-fonts'
-import {
-  resolveAppearanceMinimumContrastRatio,
-  resolveEffectiveTerminalAppearance,
-  terminalSettingsUnderForcedColors
-} from '@/lib/terminal/appearance/terminal-theme'
-import { windowBackdropActive } from '@/app-shell/appearance/window-backdrop'
-import { composeActiveTerminalTheme } from '../appearance/terminal-appearance'
 import { buildWindowsPtyCompatibilityOptions } from '@/lib/pane-manager/terminal-protocol/windows-pty-compatibility'
 import { buildTerminalKeyboardProtocolOptions } from '@/lib/pane-manager/terminal-protocol/terminal-keyboard-protocol'
 import { resolvePaneKeyboardProtocolAgent } from '../input/keyboard/terminal-keyboard-protocol-pane-agent'
@@ -154,48 +147,11 @@ export function createTerminalPaneManagerOptions(
       resolveTerminalInlineImagesEnabled(settingsRef.current?.terminalInlineImages),
     terminalOptions: (paneId) => {
       const currentSettings = settingsRef.current
-      const appearance = currentSettings
-        ? resolveEffectiveTerminalAppearance(
-            currentSettings,
-            context.refs.systemPrefersDarkRef.current
-          )
-        : null
-      const effectiveSettings =
-        currentSettings && appearance
-          ? terminalSettingsUnderForcedColors(currentSettings, appearance)
-          : currentSettings
-      const theme =
-        effectiveSettings && appearance
-          ? composeActiveTerminalTheme(appearance.theme, effectiveSettings)
-          : null
-      const backdropActive = Boolean(
-        appearance && !appearance.forcedColors && windowBackdropActive()
-      )
-      const xtermTheme =
-        backdropActive && effectiveSettings && appearance
-          ? composeActiveTerminalTheme(appearance.theme, {
-              ...effectiveSettings,
-              terminalBackgroundOpacity: 0
-            })
-          : theme
-      const minimumContrastRatio =
-        effectiveSettings && appearance
-          ? resolveAppearanceMinimumContrastRatio(
-              appearance,
-              theme?.background,
-              effectiveSettings.terminalMinimumContrastRatio
-            )
-          : undefined
-      const allowTransparency = effectiveSettings
-        ? backdropActive ||
-          (effectiveSettings.terminalBackgroundOpacity !== undefined &&
-            effectiveSettings.terminalBackgroundOpacity < 1)
-        : undefined
       const terminalFontWeights = resolveTerminalFontWeights(
-        effectiveSettings?.terminalFontWeight,
-        effectiveSettings?.terminalFontWeightBold
+        currentSettings?.terminalFontWeight,
+        currentSettings?.terminalFontWeightBold
       )
-      const cursorStyle = effectiveSettings?.terminalCursorStyle ?? 'block'
+      const cursorStyle = currentSettings?.terminalCursorStyle ?? 'block'
       const storeState = useAppStore.getState()
       const currentTab = storeState.tabsByWorktree[worktreeId]?.find(
         (candidate) => candidate.id === tabId
@@ -218,36 +174,31 @@ export function createTerminalPaneManagerOptions(
       return {
         ...buildWindowsPtyCompatibilityOptions(ptyBackendContext),
         ...buildTerminalKeyboardProtocolOptions(ptyBackendContext),
-        ...(xtermTheme ? { theme: xtermTheme } : {}),
-        ...(minimumContrastRatio !== undefined ? { minimumContrastRatio } : {}),
-        ...(allowTransparency !== undefined ? { allowTransparency } : {}),
-        fontSize: effectiveSettings?.terminalFontSize ?? 14,
+        fontSize: currentSettings?.terminalFontSize ?? 14,
         fontFamily: buildFontFamily(
-          pluginFontFamilyWhenLoaded(effectiveSettings?.terminalFontFamily ?? '')
+          pluginFontFamilyWhenLoaded(currentSettings?.terminalFontFamily ?? '')
         ),
         fontWeight: terminalFontWeights.fontWeight,
         fontWeightBold: terminalFontWeights.fontWeightBold,
-        scrollback: normalizeDesktopTerminalScrollbackRows(
-          effectiveSettings?.terminalScrollbackRows
-        ),
+        scrollback: normalizeDesktopTerminalScrollbackRows(currentSettings?.terminalScrollbackRows),
         cursorStyle,
         cursorInactiveStyle: resolveTerminalCursorInactiveStyle(cursorStyle),
-        cursorBlink: effectiveSettings?.terminalCursorBlink ?? true,
+        cursorBlink: currentSettings?.terminalCursorBlink ?? true,
         scrollSensitivity: normalizeTerminalScrollSensitivity(
-          effectiveSettings?.terminalScrollSensitivity
+          currentSettings?.terminalScrollSensitivity
         ),
         fastScrollSensitivity: normalizeTerminalFastScrollSensitivity(
-          effectiveSettings?.terminalFastScrollSensitivity
+          currentSettings?.terminalFastScrollSensitivity
         ),
         scrollOnUserInput: resolveTerminalScrollOnUserInput(
-          effectiveSettings?.terminalScrollOnUserInput
+          currentSettings?.terminalScrollOnUserInput
         ),
         drawBoldTextInBrightColors: resolveTerminalBoldBrightColors(
-          effectiveSettings?.terminalBoldBrightColors
+          currentSettings?.terminalBoldBrightColors
         ),
         macOptionIsMeta: context.deps.effectiveMacOptionAsAltRef.current === 'true',
-        lineHeight: normalizeTerminalLineHeight(effectiveSettings?.terminalLineHeight),
-        wordSeparator: effectiveSettings?.terminalWordSeparator
+        lineHeight: normalizeTerminalLineHeight(currentSettings?.terminalLineHeight),
+        wordSeparator: currentSettings?.terminalWordSeparator
       }
     },
     terminalTuiScrollSensitivity: () =>

@@ -123,8 +123,7 @@ export function createWindowSessionFencer(
         key,
         gate.ownerOf,
         gate.hasSecondaryOrBarrier,
-        closeIntentProvenance,
-        cacheOwner
+        closeIntentProvenance
       )
       if (r.rejectedForeignWrite) {
         onForeignRejected?.()

@@ -2,14 +2,7 @@
 // the workspaces whose view or content facts differ from main's loaded partition, reusing the
 // Loader's output instead of re-deriving stored views.
 
-import {
-  sameNumberRecord,
-  sameOptionalFlatRecord,
-  sameOptionalGroupsRecord,
-  sameOptionalPaneView,
-  sameOptionalRecord,
-  sameOptionalValue
-} from './window-save-view-narrow-equality'
+import { structuralValuesEqual } from '../../shared/collections/structural-value-equality'
 import {
   presentViewRecordMaps,
   type WindowViewRecord
@@ -29,6 +22,29 @@ import type {
 
 const ownEntry = <T>(record: Record<string, T> | undefined, key: string): T | undefined =>
   record && Object.hasOwn(record, key) ? record[key] : undefined
+
+const isEmptyRecord = (v: unknown): boolean =>
+  typeof v === 'object' && v !== null && Object.keys(v).length === 0
+
+function sameOptionalRecord(sent: unknown, current: unknown): boolean {
+  if (sent === undefined) {
+    return current === undefined || isEmptyRecord(current)
+  }
+  if (current === undefined) {
+    return isEmptyRecord(sent)
+  }
+  return sent === current || structuralValuesEqual(sent, current)
+}
+
+function sameOptionalValue(sent: unknown, current: unknown): boolean {
+  if (sent === current) {
+    return true
+  }
+  if (sent === undefined || current === undefined) {
+    return false
+  }
+  return structuralValuesEqual(sent, current)
+}
 
 function mapEntryDiffers<T>(
   sentMap: Record<string, T> | undefined,
@@ -76,19 +92,13 @@ function workspaceDiffers(
     return true
   }
   if (
-    mapEntryDiffers(
-      record.groups,
-      loaded.desktopView.groups,
-      key,
-      isCovered,
-      sameOptionalGroupsRecord
-    ) ||
+    mapEntryDiffers(record.groups, loaded.desktopView.groups, key, isCovered, sameOptionalRecord) ||
     mapEntryDiffers(
       record.lastFocusedAt,
       loaded.desktopView.lastFocusedAt,
       key,
       isCovered,
-      sameNumberRecord
+      sameOptionalRecord
     ) ||
     mapEntryDiffers(
       record.editorDrafts,
@@ -122,35 +132,20 @@ function workspaceDiffers(
         loaded.desktopView.panes,
         rowId,
         isCovered,
-        sameOptionalPaneView
+        sameOptionalValue
       ) ||
       mapEntryDiffers(
         record.terminalRows,
         loaded.facts.terminalRows,
         rowId,
         isCovered,
-        sameOptionalFlatRecord
+        sameOptionalValue
       )
     ) {
       return true
     }
     if (record.scrollback) {
-      const root = tab.panes.root
-      if (root?.type === 'leaf') {
-        if (
-          mapEntryDiffers(
-            record.scrollback,
-            loaded.facts.scrollback,
-            root.leafId,
-            isCovered,
-            sameOptionalValue
-          )
-        ) {
-          return true
-        }
-        continue
-      }
-      for (const leafId of collectLayoutLeafIdsInOrder(root)) {
+      for (const leafId of collectLayoutLeafIdsInOrder(tab.panes.root)) {
         if (
           mapEntryDiffers(
             record.scrollback,

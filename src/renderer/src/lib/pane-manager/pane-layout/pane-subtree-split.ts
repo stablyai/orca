@@ -75,20 +75,14 @@ function findMountedSubtreeContainer(
   if (sourceLeafIds.length === 0) {
     return null
   }
+  const expectedLeafIds = new Set(sourceLeafIds)
   const firstLeafId = sourceLeafIds[0]
   if (!firstLeafId) {
     return null
   }
   const firstPaneId = args.getNumericIdForLeaf(firstLeafId)
   const firstPane = firstPaneId === null ? null : args.panes.get(firstPaneId)
-  if (!firstPane) {
-    return null
-  }
-  if (sourceLeafIds.length === 1) {
-    return firstPane.container.dataset.leafId === firstLeafId ? firstPane.container : null
-  }
-  const expectedLeafIds = new Set(sourceLeafIds)
-  let candidate: HTMLElement | null = firstPane.container
+  let candidate: HTMLElement | null = firstPane?.container ?? null
   while (candidate && candidate !== args.root) {
     if (
       (candidate.classList.contains('pane') || candidate.classList.contains('pane-split')) &&

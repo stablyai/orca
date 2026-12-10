@@ -812,10 +812,8 @@ describe('layout cache oracle at scale (> MAX_LAYOUT_CACHE_ORACLE_WORKSPACES)', 
       expect(viewOfCalls).toBeLessThan(10)
     }
 
-    // Scoped refreshOwnedRows(undefined, true) with unchanged external inputs inspects only workspace 12
-    // and never forces full-partition materialization on the deferred ProjectedPartition.
+    // Scoped refreshOwnedRows(undefined, true) with unchanged external inputs inspects only workspace 12.
     refreshScoped()
-    expect(stream.readPartitionView(LOCAL_EXECUTION_HOST_ID)?.cachedLoaded()).toBeNull()
 
     // Real WorkspaceViewReports update for workspace 30 refreshes only workspace 30 without scanning all 220.
     viewReports.recordWindow(1, rendererGen, {

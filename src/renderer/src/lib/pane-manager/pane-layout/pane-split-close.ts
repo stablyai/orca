@@ -110,7 +110,7 @@ function prepareMovedPanesForSplit(
   }
 
   return movedPanes.map((pane) => {
-    // Capture pending reattach before clearing prior split timers so rapid consecutive splits restore WebGL.
+    // Capture a pending reattach before clearing prior split timers so rapid consecutive splits still restore WebGL.
     const hadWebgl = Boolean(pane.webglAddon || pane.webglReparentReattachPending)
     clearPendingSplitScrollRestore(pane)
     // DOM reparenting clears scrollTop; preserve it across wrapInSplit.
@@ -146,7 +146,6 @@ function findManagedPanesInContainer(
 
   if (sourceContainer.classList.contains('pane')) {
     appendPaneById(sourceContainer.dataset.paneId)
-    return movedPanes
   }
   for (const paneElement of sourceContainer.querySelectorAll<HTMLElement>('.pane[data-pane-id]')) {
     appendPaneById(paneElement.dataset.paneId)

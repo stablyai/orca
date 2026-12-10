@@ -3,14 +3,8 @@ import {
   normalizeExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
-import { rowShareRef } from '../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 import type { WorkspaceSessionEntriesPatch } from '../../../shared/workspace-session/workspace-session-entries-patch'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import {
-  peekSavedPartition,
-  type SavedPartitionCacheOwner
-} from '../terminal/surface/saved-partition-layout-cache'
 import { createBrowserWorkspaceOwnershipPredicate } from './browser-workspace-ownership-predicate'
 import {
   CLOSE_INTENT_FIELD_SET,
@@ -23,6 +17,7 @@ import {
   SECONDARY_PRESERVED_GLOBAL_FIELD_SET
 } from './window-view-global-field-fence'
 import {
+  collectOwnedTabAndLeafIds,
   filterRecordByKeys,
   isOwnedBySender,
   type WorkspaceOwnerLookup
@@ -37,32 +32,6 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function collectOwnedTabIds(
-  stored: WorkspaceSessionState,
-  ownsWorkspace: (ws: string) => boolean,
-  incomingTabsByWorktree?: WorkspaceSessionState['tabsByWorktree']
-): Set<string> {
-  const ownedTabIds = new Set<string>()
-  const foreignTabIds = new Set<string>()
-  for (const [workspaceKey, tabs] of Object.entries(stored.tabsByWorktree ?? {})) {
-    const target = ownsWorkspace(workspaceKey) ? ownedTabIds : foreignTabIds
-    for (const tab of tabs ?? []) {
-      target.add(tab.id)
-    }
-  }
-  for (const [workspaceKey, tabs] of Object.entries(incomingTabsByWorktree ?? {})) {
-    if (!ownsWorkspace(workspaceKey)) {
-      continue
-    }
-    for (const tab of tabs ?? []) {
-      if (typeof tab?.id === 'string' && !foreignTabIds.has(tab.id)) {
-        ownedTabIds.add(tab.id)
-      }
-    }
-  }
-  return ownedTabIds
-}
-
 /** Fence a session:patch-entries payload before applying it to the stored partition. */
 export function fenceWindowSessionEntriesPatch(
   stored: WorkspaceSessionState,
@@ -71,8 +40,7 @@ export function fenceWindowSessionEntriesPatch(
   senderWindowKey: string,
   ownerOf: WorkspaceOwnerLookup,
   hasSecondaryClaims?: boolean,
-  closeIntentProvenance?: CloseIntentProvenanceTracker,
-  cacheOwner?: SavedPartitionCacheOwner | null
+  closeIntentProvenance?: CloseIntentProvenanceTracker
 ): {
   readonly entriesPatch: WorkspaceSessionEntriesPatch
   readonly windowViewUpdate: FencedWindowViewUpdate | null
@@ -91,59 +59,33 @@ export function fenceWindowSessionEntriesPatch(
   const ownsWorkspace = (ws: string): boolean =>
     isOwnedBySender(ownerOf, senderWindowKey, partition, ws)
   let ownedTabIdsCache: Set<string> | null = null
-  let incomingOwnedTabIdsCache: Set<string> | null = null
-  const getIncomingTabsByWorktree = (): WorkspaceSessionState['tabsByWorktree'] | undefined => {
-    const rawIncomingTabsSet = incoming.entries.tabsByWorktree?.set
-    const incomingEntryTabs: WorkspaceSessionState['tabsByWorktree'] | undefined = isPlainRecord(
-      rawIncomingTabsSet
-    )
-      ? Object.fromEntries(
-          Object.entries(rawIncomingTabsSet).filter(
-            (entry): entry is [string, WorkspaceSessionState['tabsByWorktree'][string]] =>
-              Array.isArray(entry[1])
-          )
-        )
-      : undefined
-    return incoming.fields.tabsByWorktree || incomingEntryTabs
-      ? {
-          ...incoming.fields.tabsByWorktree,
-          ...incomingEntryTabs
-        }
-      : undefined
-  }
-  const cachedRefs =
-    ORCA_LAYOUT_OWNER_IS_MAIN && cacheOwner
-      ? peekSavedPartition(partition, stored, cacheOwner)?.refs
-      : undefined
   const ownsTab = (tabId: string): boolean => {
-    if (cachedRefs) {
-      let foreignInStored = false
-      for (const wsKey of cachedRefs.byKey.keysFor(rowShareRef(tabId))) {
-        if (ownsWorkspace(wsKey)) {
-          return true
-        }
-        foreignInStored = true
-      }
-      if (foreignInStored) {
-        return false
-      }
-      if (incomingOwnedTabIdsCache === null) {
-        incomingOwnedTabIdsCache = new Set<string>()
-        for (const [workspaceKey, tabs] of Object.entries(getIncomingTabsByWorktree() ?? {})) {
-          if (!ownsWorkspace(workspaceKey)) {
-            continue
-          }
-          for (const tab of tabs ?? []) {
-            if (typeof tab?.id === 'string') {
-              incomingOwnedTabIdsCache.add(tab.id)
-            }
-          }
-        }
-      }
-      return incomingOwnedTabIdsCache.has(tabId)
-    }
     if (ownedTabIdsCache === null) {
-      ownedTabIdsCache = collectOwnedTabIds(stored, ownsWorkspace, getIncomingTabsByWorktree())
+      const rawIncomingTabsSet = incoming.entries.tabsByWorktree?.set
+      const incomingEntryTabs: WorkspaceSessionState['tabsByWorktree'] | undefined = isPlainRecord(
+        rawIncomingTabsSet
+      )
+        ? Object.fromEntries(
+            Object.entries(rawIncomingTabsSet).filter(
+              (entry): entry is [string, WorkspaceSessionState['tabsByWorktree'][string]] =>
+                Array.isArray(entry[1])
+            )
+          )
+        : undefined
+      const incomingTabsByWorktree: WorkspaceSessionState['tabsByWorktree'] | undefined =
+        incoming.fields.tabsByWorktree || incomingEntryTabs
+          ? {
+              ...incoming.fields.tabsByWorktree,
+              ...incomingEntryTabs
+            }
+          : undefined
+      ownedTabIdsCache = collectOwnedTabAndLeafIds(
+        stored,
+        ownerOf,
+        senderWindowKey,
+        partition,
+        incomingTabsByWorktree
+      ).ownedTabIds
     }
     return ownedTabIdsCache.has(tabId)
   }

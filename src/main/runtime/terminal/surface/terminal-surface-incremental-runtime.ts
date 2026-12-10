@@ -16,12 +16,9 @@ export type TouchedPartition = {
   partitionIndex: number
   hostId: WorkspaceSessionPartitionId
   isRuntime: boolean
+  prev: LoadedWorkspaceLayoutRead
+  partition: LoadedWorkspaceLayoutRead
   keys: Set<string>
-  readWorkspace: (key: string) => {
-    workspace: WorkspaceLayout | undefined
-    read: LoadedWorkspaceLayoutRead | null
-  }
-  readPrevWorkspace: (key: string) => WorkspaceLayout | undefined
 }
 
 export function collectTouchedPartitions(
@@ -52,17 +49,7 @@ export function collectTouchedPartitions(
     if (!keys) {
       return null
     }
-    touched.push({
-      partitionIndex: i,
-      hostId,
-      isRuntime,
-      keys,
-      readWorkspace: (key) => {
-        const workspace = next.layout.workspaces[key]
-        return { workspace, read: workspace ? next : null }
-      },
-      readPrevWorkspace: (key) => prev.layout.workspaces[key]
-    })
+    touched.push({ partitionIndex: i, hostId, isRuntime, prev, partition: next, keys })
   }
   return touched
 }
@@ -105,8 +92,8 @@ export type RuntimeSpillUpdate = {
 export function planRuntimeIncrementalKey(args: {
   partitionIndex: number
   hostId: WorkspaceSessionPartitionId
-  prevWorkspace: WorkspaceLayout | undefined
-  partition: LoadedWorkspaceLayoutRead | null
+  prev: LoadedWorkspaceLayoutRead
+  partition: LoadedWorkspaceLayoutRead
   key: string
   workspace: WorkspaceLayout | undefined
   routes: ReadonlyMap<string, WorkspaceSessionPartitionId | null>
@@ -125,7 +112,7 @@ export function planRuntimeIncrementalKey(args: {
   const {
     partitionIndex,
     hostId,
-    prevWorkspace,
+    prev,
     partition,
     key,
     workspace,
@@ -145,10 +132,10 @@ export function planRuntimeIncrementalKey(args: {
   const prevRoute = routes.get(key)
   // A paired server rewriting a legacy local-routed entry stays incremental when its terminal tab/pty topology is unchanged.
   if (prevRoute === LOCAL_EXECUTION_HOST_ID) {
+    const prevWorkspace = prev.layout.workspaces[key]
     if (
       !prevWorkspace ||
       !workspace ||
-      !partition ||
       homeOf(key) !== LOCAL_EXECUTION_HOST_ID ||
       workspace.worktreeId !== prevWorkspace.worktreeId ||
       !sameSpillTerminalSignature(prevWorkspace, workspace)
@@ -170,6 +157,7 @@ export function planRuntimeIncrementalKey(args: {
     return true
   }
   if (!workspace) {
+    const prevWorkspace = prev.layout.workspaces[key]
     if (
       prevWorkspace &&
       projectedWorkspaces.get(prevWorkspace.worktreeId)?.key === key &&
@@ -196,7 +184,8 @@ export function planRuntimeIncrementalKey(args: {
     return false
   }
   if (home === hostId) {
-    if (!partition || (prevWorkspace && prevWorkspace.worktreeId !== workspace.worktreeId)) {
+    const prevWorkspace = prev.layout.workspaces[key]
+    if (prevWorkspace && prevWorkspace.worktreeId !== workspace.worktreeId) {
       return false
     }
     const existing = projectedWorkspaces.get(workspace.worktreeId)

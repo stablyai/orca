@@ -1,6 +1,7 @@
 // Narrows large WindowViewRecords for windowViewPatchForMain while preserving exact `unkept` entries
 // against the cached Loader output (catching normalized/dropped entries and absent keys).
 
+import { editorFileKey } from '../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import {
   presentViewRecordMaps,
   unkeptViewRecordEntries,
@@ -10,15 +11,12 @@ import {
 import type { LoadedWorkspaceLayoutRead } from '../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import { MAX_SLICED_WORKSPACES } from '../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { collectLayoutLeafIdsInOrder } from '../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import type { WorkspaceLayout } from '../../shared/workspace-layout/workspace-layout-model'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
 } from '../../shared/workspace-session/workspace-session-state-types'
 import { narrowWindowViewRecordFromLoaded } from './window-save-view-narrow'
-import {
-  collectUnkeptMapsForUnchangedWorkspace,
-  markUnkeptKey
-} from './window-save-view-patch-unkept'
 
 export type NarrowedPatchWindowViewRecord = {
   record: WindowViewRecord
@@ -51,6 +49,137 @@ const KEY_SCOPED_UNKEPT_MAPS: ReadonlySet<WindowViewRecordMapName> = new Set([
   ...WORKSPACE_UNKEPT_MAPS,
   'panes'
 ])
+
+function markUnkeptKey(
+  unkeptKeysByMap: Map<WindowViewRecordMapName, Set<string>>,
+  mapName: WindowViewRecordMapName,
+  key: string
+): void {
+  const keys = unkeptKeysByMap.get(mapName) ?? new Set<string>()
+  keys.add(key)
+  unkeptKeysByMap.set(mapName, keys)
+}
+
+function isMissingOrHasUnknownKey(
+  sent: Record<string, unknown> | undefined,
+  allowed: ReadonlySet<string>
+): boolean {
+  if (!sent) {
+    return true
+  }
+  const keys = Object.keys(sent)
+  return keys.length === 0 || keys.some((k) => !allowed.has(k))
+}
+
+function collectUnkeptMapsForUnchangedWorkspace(
+  key: string,
+  workspace: WorkspaceLayout,
+  record: WindowViewRecord,
+  unkeptKeysByMap: Map<WindowViewRecordMapName, Set<string>>
+): void {
+  const persistedGroups = workspace.groups.filter((group) => group.tabOrder.length > 0)
+  const placedTabIds =
+    record.lastFocusedAt || record.tabLabels
+      ? new Set(persistedGroups.flatMap((group) => group.tabOrder))
+      : null
+
+  if (record.groups && Object.hasOwn(record.groups, key)) {
+    const sentGroups = record.groups[key]
+    if (!sentGroups || persistedGroups.length === 0) {
+      markUnkeptKey(unkeptKeysByMap, 'groups', key)
+    } else {
+      const byId = new Map(persistedGroups.map((group) => [group.id, group]))
+      for (const [groupId, selection] of Object.entries(sentGroups)) {
+        const group = byId.get(groupId)
+        if (!group) {
+          markUnkeptKey(unkeptKeysByMap, 'groups', key)
+          break
+        }
+        const inOrder = new Set(group.tabOrder)
+        if (
+          (selection.activeTabId !== null && !inOrder.has(selection.activeTabId)) ||
+          (selection.recentTabIds && selection.recentTabIds.some((tabId) => !inOrder.has(tabId)))
+        ) {
+          markUnkeptKey(unkeptKeysByMap, 'groups', key)
+          break
+        }
+      }
+    }
+  }
+
+  if (record.lastFocusedAt && Object.hasOwn(record.lastFocusedAt, key)) {
+    if (isMissingOrHasUnknownKey(record.lastFocusedAt[key], placedTabIds!)) {
+      markUnkeptKey(unkeptKeysByMap, 'lastFocusedAt', key)
+    }
+  }
+
+  if (record.editorDrafts && Object.hasOwn(record.editorDrafts, key)) {
+    const sent = record.editorDrafts[key]
+    const fileKeys = new Set((workspace.editorFiles ?? []).map((file) => editorFileKey(file)))
+    if (
+      isMissingOrHasUnknownKey(sent, fileKeys) ||
+      Object.values(sent!).some(
+        (draft) =>
+          draft.dirtyDraftContent === undefined && draft.lastKnownDiskSignature === undefined
+      )
+    ) {
+      markUnkeptKey(unkeptKeysByMap, 'editorDrafts', key)
+    }
+  }
+
+  if (record.tabLabels && Object.hasOwn(record.tabLabels, key)) {
+    const nonTerminalPlaced = new Set(
+      workspace.tabs
+        .filter((tab) => tab.kind !== 'terminal' && placedTabIds!.has(tab.id))
+        .map((tab) => tab.id)
+    )
+    if (isMissingOrHasUnknownKey(record.tabLabels[key], nonTerminalPlaced)) {
+      markUnkeptKey(unkeptKeysByMap, 'tabLabels', key)
+    }
+  }
+
+  if (record.browserTabs && Object.hasOwn(record.browserTabs, key)) {
+    const browserIds = new Set((workspace.browserTabs ?? []).map((tab) => tab.id))
+    if (isMissingOrHasUnknownKey(record.browserTabs[key], browserIds)) {
+      markUnkeptKey(unkeptKeysByMap, 'browserTabs', key)
+    }
+  }
+
+  if (record.panes) {
+    for (const tab of workspace.tabs) {
+      if (tab.kind !== 'terminal' || !Object.hasOwn(record.panes, tab.entityId)) {
+        continue
+      }
+      const sent = record.panes[tab.entityId]
+      const leafIds = new Set(collectLayoutLeafIdsInOrder(tab.panes.root))
+      if (
+        !sent ||
+        (sent.activeLeafId !== null && !leafIds.has(sent.activeLeafId)) ||
+        (sent.expandedLeafId !== null && !leafIds.has(sent.expandedLeafId))
+      ) {
+        markUnkeptKey(unkeptKeysByMap, 'panes', tab.entityId)
+      }
+    }
+  }
+
+  if (record.scrollback && !unkeptKeysByMap.has('scrollback')) {
+    for (const tab of workspace.tabs) {
+      if (tab.kind !== 'terminal') {
+        continue
+      }
+      for (const leafId of collectLayoutLeafIdsInOrder(tab.panes.root)) {
+        if (!Object.hasOwn(record.scrollback, leafId)) {
+          continue
+        }
+        const sent = record.scrollback[leafId]
+        if (!sent || (sent.buffer === undefined && sent.scrollbackRef === undefined)) {
+          markUnkeptKey(unkeptKeysByMap, 'scrollback', leafId)
+          break
+        }
+      }
+    }
+  }
+}
 
 /**
  * Narrow a large `WindowViewRecord` for `windowViewPatchForMain`, also detecting any entries in
@@ -109,16 +238,10 @@ export function narrowWindowViewRecordForPatch(
       }
     }
   }
-  const hasScrollbackEntries =
-    record.scrollback !== undefined && Object.keys(record.scrollback).length > 0
   const knownRows = record.panes || record.terminalRows ? new Set<string>() : null
-  const knownLeaves = hasScrollbackEntries ? new Set<string>() : null
+  const knownLeaves = record.scrollback ? new Set<string>() : null
 
-  for (const key in workspaces) {
-    if (!Object.hasOwn(workspaces, key)) {
-      continue
-    }
-    const workspace = workspaces[key]!
+  for (const [key, workspace] of Object.entries(workspaces)) {
     if (knownRows || knownLeaves) {
       for (const tab of workspace.tabs) {
         if (tab.kind !== 'terminal') {
@@ -126,13 +249,8 @@ export function narrowWindowViewRecordForPatch(
         }
         knownRows?.add(tab.entityId)
         if (knownLeaves) {
-          const root = tab.panes.root
-          if (root?.type === 'leaf') {
-            knownLeaves.add(root.leafId)
-          } else {
-            for (const leafId of collectLayoutLeafIdsInOrder(root)) {
-              knownLeaves.add(leafId)
-            }
+          for (const leafId of collectLayoutLeafIdsInOrder(tab.panes.root)) {
+            knownLeaves.add(leafId)
           }
         }
       }

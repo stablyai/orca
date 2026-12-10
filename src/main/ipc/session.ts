@@ -3,7 +3,8 @@ import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { createWindowSessionFencer } from '../runtime/window-ownership/window-view-session-fencer'
 import { runWithDraftWriteWindow } from '../runtime/terminal/surface/window-layout-editor-drafts'
-import { resolveWindowPatchOwn } from '../persistence/window-session-entries-write'
+import { windowViewPatchForMain, windowViewSaveForMain } from '../persistence/window-save-view'
+import { windowWrittenWorkspaces } from '../persistence/window-session-written-workspaces'
 import {
   parseWindowViewRecord,
   type WindowViewRecord
@@ -27,12 +28,7 @@ import {
 } from './session-write-trace'
 import type { WorkspaceSessionSetResult } from '../../shared/workspace-session/desktop-relay-write'
 import type { DesktopRelayHostWrite } from '../../shared/workspace-session/desktop-relay-ownership'
-import {
-  buildChangedKeysByField,
-  createMainWindowViewTranslators,
-  isNoopWindowSessionPatch,
-  isNoopWindowSessionPatchScoped
-} from '../persistence/window-session-patch-noop'
+import { isNoopWindowSessionPatch } from '../persistence/window-session-patch-noop'
 import { noteWindowSessionSaveUnchanged } from '../browser/extensions/tabs-and-windows/browser-extension-discarded-tabs'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import {
@@ -44,6 +40,7 @@ import type {
   WorkspaceSessionState
 } from '../../shared/workspace-session/workspace-session-state-types'
 import {
+  applyWorkspaceSessionEntriesPatch,
   storedDifferently,
   type WorkspaceSessionEntriesPatch,
   type WorkspaceSessionEntriesPatchResult
@@ -65,7 +62,41 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     typeof runtime.shutdownReconnectFactsFor === 'function'
       ? runtime.shutdownReconnectFactsFor.bind(runtime)
       : undefined
-  const { sessionForMain, patchForMain } = createMainWindowViewTranslators(store, reconnectFactsFor)
+  const sessionForMain = (
+    args: WorkspaceSessionState,
+    hostId: string | null | undefined,
+    view: WindowViewRecord | undefined
+  ) =>
+    windowViewSaveForMain(
+      store.getWorkspaceSession(hostId),
+      args,
+      hostId,
+      view,
+      reconnectFactsFor,
+      store
+    )
+  const patchForMain = (
+    args: WorkspaceSessionPatch,
+    hostId: string | null | undefined,
+    entries: WorkspaceSessionEntriesPatch | undefined,
+    view: WindowViewRecord | undefined
+  ) => {
+    const stored = store.getWorkspaceSession(hostId)
+    const { patch, touched, unkept } = windowViewPatchForMain(
+      stored,
+      args,
+      hostId,
+      view,
+      reconnectFactsFor,
+      store,
+      entries
+    )
+    return {
+      save: patch,
+      written: touched ? windowWrittenWorkspaces(stored, patch, touched, entries) : undefined,
+      unkept
+    }
+  }
 
   const relayApplier = registerDesktopRelayHandlers(store, isFenced, {
     resolveFullWindowKey,
@@ -140,13 +171,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     unkept?: Record<string, string[]>
   } => {
     const stored = isFenced(hostId) ? null : store.getWorkspaceSession(hostId)
-    const { own, entriesUnstripped } = resolveWindowPatchOwn(
-      hostId,
-      stored,
-      toPatch,
-      entries,
-      windowSessionWrite
-    )
+    const own = stored && windowSessionWrite(hostId, toPatch(stored), stored)
     if (!stored || !own) {
       return { status: 'skipped' }
     }
@@ -157,11 +182,10 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       senderWindowKey
     )
     const args = windowSaveKeepingRelayOwnership(stored, own, 'patch')
-    const { save, touched, written, unkept } = ORCA_LAYOUT_OWNER_IS_MAIN
+    const { save, written, unkept } = ORCA_LAYOUT_OWNER_IS_MAIN
       ? patchForMain(args, hostId, entries, fencedView)
       : {
           save: windowSaveKeepingMainSleepRecords(stored, args, 'patch'),
-          touched: null,
           written: undefined,
           unkept: undefined
         }
@@ -173,15 +197,10 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
         : null
     const relayStatus = carriedRelayStatus(applied)
     const withRelays = relayStatus ? { relays: relayStatus } : {}
-    const changedKeysByField =
-      entriesUnstripped && args === own
-        ? buildChangedKeysByField(entries, save, touched)
-        : undefined
     if (
       ORCA_LAYOUT_OWNER_IS_MAIN
-        ? Object.keys(save).length === 0 ||
-          isNoopWindowSessionPatchScoped(stored, save, changedKeysByField, hostId)
-        : isNoopWindowSessionPatch(stored, save, changedKeysByField)
+        ? Object.keys(save).length === 0 || isNoopWindowSessionPatch(stored, save)
+        : isNoopWindowSessionPatch(stored, save)
     ) {
       if (applied?.patch) {
         store.patchWorkspaceSessionRelays(applied.patch, hostId, applied.changedTabIds)
@@ -259,7 +278,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       )
       const { unkept, ...result } = patchWindowSession(
         sender.windowKey,
-        () => ({}),
+        (stored) => applyWorkspaceSessionEntriesPatch(stored, fencedArgs),
         hostId,
         fencedArgs,
         parseCarriedDesktopRelays(relays, hostId),

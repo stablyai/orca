@@ -129,11 +129,6 @@ export class WorkspaceLayoutProjection {
       : readUnwatchedOverlaidPartition(hostId, this.syncStore(), this.unwatchedOverlays)
   }
 
-  /** Read one watched partition's deferred view without forcing full-partition materialization. */
-  partitionView(hostId: WorkspaceSessionPartitionId, keep: boolean): ProjectedPartition | null {
-    return keep ? this.cachedPartition(hostId) : null
-  }
-
   project(): Map<string, ProjectedLayout> {
     return this.projectChanged(false).published
   }
