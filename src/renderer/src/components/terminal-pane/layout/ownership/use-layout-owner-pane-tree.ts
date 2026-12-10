@@ -11,6 +11,10 @@ import {
 import type { TerminalLayoutSnapshot } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { isHostAuthoritativeLayout } from '../reconciliation/terminal-live-layout-reconciliation'
 import { reconcileMountedPanesToLayout } from '../reconciliation/terminal-pane-frame-reconciliation'
+import {
+  hasPendingPaneStart,
+  resolveTerminalLayoutActiveLeafId
+} from './terminal-layout-active-leaf'
 import type { TerminalPaneMountedController } from '../../mounting/use-terminal-pane-lifecycle-stage'
 
 type ReconciledLayoutRecord = {
@@ -21,6 +25,43 @@ type ReconciledLayoutRecord = {
   redraws: number
 }
 
+function reconcileWithoutLayoutPersist(
+  suppressLayoutPersistRef: TerminalPaneMountedController['suppressLayoutPersistRef'],
+  args: Parameters<typeof reconcileMountedPanesToLayout>[0]
+): boolean {
+  // Main already saved and framed this layout: suppress PaneManager layout write-backs during reconciliation.
+  const wasSuppressed = suppressLayoutPersistRef.current
+  suppressLayoutPersistRef.current = true
+  try {
+    return reconcileMountedPanesToLayout(args)
+  } finally {
+    suppressLayoutPersistRef.current = wasSuppressed
+  }
+}
+
+function syncReconciledActiveLeafId(
+  tabId: string,
+  manager: NonNullable<TerminalPaneMountedController['terminalManager']>,
+  setTabLayout: TerminalPaneMountedController['setTabLayout']
+): void {
+  const activeLeafId = manager.getActivePane()?.leafId ?? null
+  const state = useAppStore.getState()
+  const currentLayout = state.terminalLayoutsByTabId[tabId]
+  if (!currentLayout || !activeLeafId || activeLeafId === currentLayout.activeLeafId) {
+    return
+  }
+  const paneStarts = state.terminalPaneStartsByPaneKey
+  const resolvedActiveLeafId = resolveTerminalLayoutActiveLeafId({
+    root: currentLayout.root,
+    activeLeafId,
+    ptyIdsByLeafId: currentLayout.ptyIdsByLeafId,
+    isLeafPending: (leafId) => hasPendingPaneStart(paneStarts, tabId, leafId)
+  })
+  if (resolvedActiveLeafId !== currentLayout.activeLeafId) {
+    setTabLayout(tabId, { ...currentLayout, activeLeafId: resolvedActiveLeafId })
+  }
+}
+
 /** Local tabs follow main’s framed tree; paired tabs use host reconciliation, and pending local commands hold their tab until answered. */
 export function useLayoutOwnerPaneTree(controller: TerminalPaneMountedController): void {
   const {
@@ -29,8 +70,9 @@ export function useLayoutOwnerPaneTree(controller: TerminalPaneMountedController
     isolatedPaneKey,
     managerRef,
     paneTransportsRef,
+    setTabLayout,
+    suppressLayoutPersistRef,
     terminalManager,
-    persistLayoutSnapshot,
     restoredLayout,
     tabId,
     worktreeId
@@ -83,7 +125,7 @@ export function useLayoutOwnerPaneTree(controller: TerminalPaneMountedController
       ) {
         return
       }
-      const changed = reconcileMountedPanesToLayout({
+      const changed = reconcileWithoutLayoutPersist(suppressLayoutPersistRef, {
         tabId,
         manager,
         layout,
@@ -99,7 +141,7 @@ export function useLayoutOwnerPaneTree(controller: TerminalPaneMountedController
         isAttached: (paneId) => Boolean(paneTransportsRef.current.get(paneId)?.getPtyId())
       })
       if (changed) {
-        persistLayoutSnapshot()
+        syncReconciledActiveLeafId(tabId, manager, setTabLayout)
       }
       lastReconciledRef.current = {
         manager,
@@ -114,7 +156,8 @@ export function useLayoutOwnerPaneTree(controller: TerminalPaneMountedController
       expandedPaneIdRef,
       managerRef,
       paneTransportsRef,
-      persistLayoutSnapshot,
+      setTabLayout,
+      suppressLayoutPersistRef,
       tabId,
       terminalManager,
       worktreeId

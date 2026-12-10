@@ -42,13 +42,16 @@ import {
   completeSecondarySelectionFields,
   isSkippedMainOwnedPartition
 } from './secondary-window-session-patch'
+import { TERMINAL_LAYOUTS_KEYED_FIELD } from './workspace-session-keyed-scopes'
+import { worktreeIdForTerminalLayoutTab } from './main-owned-terminal-layout-keyed'
 import { verifyKeyedSessionWriteOracle } from './workspace-session-keyed-write-oracle'
 
 function isContestedWorkspace(
   state: HostPersistenceState,
   routing: HostSessionRouting,
   field: string,
-  worktreeId: string
+  worktreeId: string,
+  entryKey = worktreeId
 ): boolean {
   const rawWorktreeId = normalizeWorkspaceSessionKeyToWorktreeId(worktreeId)
   if (contestedPartitionHosts(routing.claims.get(rawWorktreeId) ?? []).length > 1) {
@@ -57,19 +60,30 @@ function isContestedWorkspace(
   return Object.values(state.contestedHostWorkspaceSessions ?? {}).some((slice) => {
     const parkedFields: Record<string, unknown> = slice ?? {}
     const parked = parkedFields[field]
-    return isWorkspaceSessionRecord(parked) && Object.hasOwn(parked, worktreeId)
+    return isWorkspaceSessionRecord(parked) && Object.hasOwn(parked, entryKey)
   })
 }
 
-function hostIdForKeyedEntry(
+function resolveKeyedEntryOwner(
   field: string,
   key: string,
+  state: HostPersistenceState,
   hostIdByWorktreeId: (worktreeId: string) => ExecutionHostId
-): ExecutionHostId {
-  if (field === 'lastVisitedAtByWorktreeId' && isWorktreeHostIdentity(key)) {
-    return parseExecutionHostId(key.slice(0, key.indexOf('|')))?.id ?? LOCAL_EXECUTION_HOST_ID
+): { hostId: ExecutionHostId; worktreeId: string } | null {
+  if (field === TERMINAL_LAYOUTS_KEYED_FIELD) {
+    const worktreeId = worktreeIdForTerminalLayoutTab(state, key)
+    if (!worktreeId) {
+      return null
+    }
+    return { hostId: hostIdByWorktreeId(worktreeId), worktreeId }
   }
-  return hostIdByWorktreeId(key)
+  if (field === 'lastVisitedAtByWorktreeId' && isWorktreeHostIdentity(key)) {
+    return {
+      hostId: parseExecutionHostId(key.slice(0, key.indexOf('|')))?.id ?? LOCAL_EXECUTION_HOST_ID,
+      worktreeId: key
+    }
+  }
+  return { hostId: hostIdByWorktreeId(key), worktreeId: key }
 }
 
 const declineKeyedWrite = (): null => {
@@ -79,6 +93,7 @@ const declineKeyedWrite = (): null => {
 
 function onlySkippedMainOwnedHosts(
   built: WorkspaceSessionKeyedWrite,
+  state: HostPersistenceState,
   hostIdByWorktreeId: (worktreeId: string) => ExecutionHostId
 ): boolean {
   if (built.fields && Object.keys(built.fields).length > 0) {
@@ -89,14 +104,16 @@ function onlySkippedMainOwnedHosts(
       continue
     }
     for (const key of Object.keys(values)) {
-      if (!isSkippedMainOwnedPartition(hostIdForKeyedEntry(field, key, hostIdByWorktreeId))) {
+      const owner = resolveKeyedEntryOwner(field, key, state, hostIdByWorktreeId)
+      if (!owner || !isSkippedMainOwnedPartition(owner.hostId)) {
         return false
       }
     }
   }
   for (const [field, keys] of Object.entries(built.removals ?? {})) {
     for (const key of keys) {
-      if (!isSkippedMainOwnedPartition(hostIdForKeyedEntry(field, key, hostIdByWorktreeId))) {
+      const owner = resolveKeyedEntryOwner(field, key, state, hostIdByWorktreeId)
+      if (!owner || !isSkippedMainOwnedPartition(owner.hostId)) {
         return false
       }
     }
@@ -121,7 +138,7 @@ export function patchWorkspaceSessionEntriesByHost(
   if (!hostIds) {
     if (ORCA_LAYOUT_OWNER_IS_MAIN) {
       const built = build()
-      if (built && onlySkippedMainOwnedHosts(built, hostIdByWorktreeId)) {
+      if (built && onlySkippedMainOwnedHosts(built, state, hostIdByWorktreeId)) {
         return Promise.resolve(undefined)
       }
     }
@@ -142,14 +159,18 @@ export function patchWorkspaceSessionEntriesByHost(
       continue
     }
     for (const [key, value] of Object.entries(values)) {
-      const hostId = hostIdForKeyedEntry(field, key, hostIdByWorktreeId)
+      const owner = resolveKeyedEntryOwner(field, key, state, hostIdByWorktreeId)
+      if (!owner) {
+        return declineKeyedWrite()
+      }
+      const { hostId, worktreeId } = owner
       if (isSkippedMainOwnedPartition(hostId)) {
         continue
       }
       if (
         isTeammateViewHostId(hostId) ||
         !hostIds.has(hostId) ||
-        isContestedWorkspace(state, routing, field, key)
+        isContestedWorkspace(state, routing, field, worktreeId, key)
       ) {
         return declineKeyedWrite()
       }
@@ -164,14 +185,18 @@ export function patchWorkspaceSessionEntriesByHost(
   }
   for (const [field, keys] of Object.entries(built.removals ?? {})) {
     for (const key of keys) {
-      const hostId = hostIdForKeyedEntry(field, key, hostIdByWorktreeId)
+      const owner = resolveKeyedEntryOwner(field, key, state, hostIdByWorktreeId)
+      if (!owner) {
+        return declineKeyedWrite()
+      }
+      const { hostId, worktreeId } = owner
       if (isSkippedMainOwnedPartition(hostId)) {
         continue
       }
       if (
         isTeammateViewHostId(hostId) ||
         !hostIds.has(hostId) ||
-        isContestedWorkspace(state, routing, field, key)
+        isContestedWorkspace(state, routing, field, worktreeId, key)
       ) {
         return declineKeyedWrite()
       }

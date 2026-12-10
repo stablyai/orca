@@ -62,6 +62,9 @@ export function useTerminalPaneLayoutBindings(controller: TerminalPaneLayoutCont
         notifyQueuedRestartPaneBound(tabId, ptyId)
         return
       }
+      if (!Object.hasOwn(existingBindings, leafId) && !repairActiveLeafOnClear) {
+        return
+      }
       const nextBindings = { ...existingBindings }
       delete nextBindings[leafId]
       const nextLayout = {

@@ -10,7 +10,8 @@ import {
   ACTIVE_GROUP_KEYED_FIELD,
   ACTIVE_TAB_TYPE_KEYED_FIELD,
   DIRECT_WORKTREE_KEYED_FIELDS,
-  GLOBAL_KEYED_SESSION_FIELDS
+  GLOBAL_KEYED_SESSION_FIELDS,
+  TERMINAL_LAYOUTS_KEYED_FIELD
 } from './workspace-session-keyed-scopes'
 import { TERMINAL_TITLE_SCOPE, UNIFIED_TITLE_SCOPE } from './workspace-session-title-partitions'
 
@@ -98,12 +99,16 @@ function changedOutsideTitle(
   )
 }
 
+const IGNORED_TERMINAL_TAB_FIELDS = ORCA_LAYOUT_OWNER_IS_MAIN
+  ? (['title', 'pendingActivationSpawn', 'recovery', 'restoredFromSession'] as const)
+  : (['title', 'pendingActivationSpawn', 'recovery'] as const)
+
 export function createTerminalSessionTabsProjection() {
   return createWorktreeTabBucketProjection<TerminalTab, TerminalTab>({
     projectTab: (tab) => tab,
     isSameProjectedTab: (prev, next) =>
       prev === next ||
-      (!changedOutsideTitle(prev, next, ['title', 'pendingActivationSpawn', 'recovery']) &&
+      (!changedOutsideTitle(prev, next, IGNORED_TERMINAL_TAB_FIELDS) &&
         (prev.title === next.title || isDecorativeAgentTitleFrameChange(prev.title, next.title)))
   })
 }
@@ -198,7 +203,7 @@ export function resolveSessionFieldChangeScope(args: {
   ) {
     return addressedMapChanges(args.prevFields?.[args.field], args.nextFields?.[args.field], true)
   }
-  if (args.field === ACTIVE_GROUP_KEYED_FIELD) {
+  if (args.field === ACTIVE_GROUP_KEYED_FIELD || args.field === TERMINAL_LAYOUTS_KEYED_FIELD) {
     return addressedMapChanges(args.prevFields?.[args.field], args.nextFields?.[args.field], false)
   }
   return 'whole'

@@ -25,11 +25,18 @@ import {
 import { isFrozenPureClientOnlyFieldChange } from './pure-client-frozen-field-skip'
 import { onPureClientPartitionUnfrozen } from '../../../runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
+import {
+  projectLastKnownRelayPtyIdForSession,
+  projectPtyIdsByTabIdForSession
+} from './main-owned-terminal-layout-keyed'
 
 export type { WorkspaceSessionWrite }
 
 type TabsByWorktree = AppState['tabsByWorktree']
 type UnifiedTabsByWorktree = AppState['unifiedTabsByWorktree']
+
+const SEAM_PTY_IDS_SESSION_FIELDS = ['ptyIdsByTabId'] as const
+const [PTY_IDS_SESSION_FIELD] = SEAM_PTY_IDS_SESSION_FIELDS
 
 export type SessionWriteSubscriberDeps = {
   store: {
@@ -71,9 +78,13 @@ export function createSessionWriteSubscriber({
   let prev: Record<string, unknown> | null = null
   let prevTerminalTabs: TabsByWorktree | null = null
   let prevUnifiedTabs: UnifiedTabsByWorktree | null = null
+  let prevPtyIds: AppState['ptyIdsByTabId'] | null = null
+  let prevLastKnownRelay: AppState['lastKnownRelayPtyIdByTabId'] | null = null
   // prev holds projected maps; retain raw identities separately for the allocation-free scan.
   let prevTabsSource: TabsByWorktree | null = null
   let prevUnifiedTabsSource: UnifiedTabsByWorktree | null = null
+  let prevPtyIdsSource: AppState['ptyIdsByTabId'] | null = null
+  let prevLastKnownRelaySource: AppState['lastKnownRelayPtyIdByTabId'] | null = null
   let prevBrowserHandlesSource: AppState['remoteBrowserPageHandlesByPageId'] | null = null
   let prevReposSource: AppState['repos'] | null = null
   let prevWorktreesSource: AppState['worktreesByRepo'] | null = null
@@ -96,13 +107,17 @@ export function createSessionWriteSubscriber({
           ? state.tabsByWorktree === prevTabsSource
           : key === 'unifiedTabsByWorktree'
             ? state.unifiedTabsByWorktree === prevUnifiedTabsSource
-            : key === 'remoteBrowserPageHandlesByPageId'
-              ? state.remoteBrowserPageHandlesByPageId === prevBrowserHandlesSource
-              : key === 'repos'
-                ? state.repos === prevReposSource
-                : key === 'worktreesByRepo'
-                  ? worktrees === prevWorktreesSource
-                  : prev[key] === state[key]
+            : key === PTY_IDS_SESSION_FIELD
+              ? state.ptyIdsByTabId === prevPtyIdsSource
+              : key === 'lastKnownRelayPtyIdByTabId'
+                ? state.lastKnownRelayPtyIdByTabId === prevLastKnownRelaySource
+                : key === 'remoteBrowserPageHandlesByPageId'
+                  ? state.remoteBrowserPageHandlesByPageId === prevBrowserHandlesSource
+                  : key === 'repos'
+                    ? state.repos === prevReposSource
+                    : key === 'worktreesByRepo'
+                      ? worktrees === prevWorktreesSource
+                      : prev[key] === state[key]
       if (!unchanged) {
         return true
       }
@@ -114,6 +129,15 @@ export function createSessionWriteSubscriber({
     const worktrees = selectWorktreesByRepo(state)
     const terminalTabs = terminalTabsProjection.project(state.tabsByWorktree)
     const unifiedTabs = unifiedTabsProjection.project(state.unifiedTabsByWorktree)
+    const ptyIds = projectPtyIdsByTabIdForSession(prevPtyIdsSource, prevPtyIds, state.ptyIdsByTabId)
+    const lastKnownRelay = projectLastKnownRelayPtyIdForSession(
+      prevLastKnownRelaySource,
+      prevLastKnownRelay,
+      state.lastKnownRelayPtyIdByTabId,
+      prevTabsSource,
+      state.tabsByWorktree,
+      state.ptyIdsByTabId
+    )
     const next: Record<string, unknown> = {}
     for (const key of SESSION_RELEVANT_FIELDS) {
       const value = state[key]
@@ -122,15 +146,19 @@ export function createSessionWriteSubscriber({
           ? terminalTabs
           : key === 'unifiedTabsByWorktree'
             ? unifiedTabs
-            : key === 'remoteBrowserPageHandlesByPageId'
-              ? browserHandlesProjection(state.remoteBrowserPageHandlesByPageId)
-              : key === 'repos'
-                ? reposOwnershipProjection(state.repos)
-                : key === 'worktreesByRepo'
-                  ? worktreesOwnershipProjection(worktrees)
-                  : value
+            : key === PTY_IDS_SESSION_FIELD
+              ? ptyIds
+              : key === 'lastKnownRelayPtyIdByTabId'
+                ? lastKnownRelay
+                : key === 'remoteBrowserPageHandlesByPageId'
+                  ? browserHandlesProjection(state.remoteBrowserPageHandlesByPageId)
+                  : key === 'repos'
+                    ? reposOwnershipProjection(state.repos)
+                    : key === 'worktreesByRepo'
+                      ? worktreesOwnershipProjection(worktrees)
+                      : value
     }
-    return { worktrees, terminalTabs, unifiedTabs, next }
+    return { worktrees, terminalTabs, unifiedTabs, ptyIds, lastKnownRelay, next }
   }
 
   const recordBaselineSources = (
@@ -141,6 +169,10 @@ export function createSessionWriteSubscriber({
     prevUnifiedTabsSource = state.unifiedTabsByWorktree
     prevTerminalTabs = projected.terminalTabs
     prevUnifiedTabs = projected.unifiedTabs
+    prevPtyIdsSource = state.ptyIdsByTabId
+    prevPtyIds = projected.ptyIds
+    prevLastKnownRelaySource = state.lastKnownRelayPtyIdByTabId
+    prevLastKnownRelay = projected.lastKnownRelay
     prevBrowserHandlesSource = state.remoteBrowserPageHandlesByPageId
     prevReposSource = state.repos
     prevWorktreesSource = projected.worktrees

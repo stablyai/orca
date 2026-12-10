@@ -3,6 +3,7 @@ import {
   replaceRecordEntries
 } from '@/store/record-transitions/keyed-record-transitions'
 import { getFirstTerminalTabOwnerWorktreeId } from '../ownership/terminal-tab-owner-index'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { hasWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
 import {
@@ -49,7 +50,10 @@ export function createTerminalPtyReleaseActions(
           // Why: consume pendingActivationSpawn on real activation clears, but keep it when clearing a stale wake-hint id — its fallback spawn still needs the suppression.
           const { pendingActivationSpawn: _unused, ...rest } = tab
           void _unused
-          const nextTabPtyId = remainingPtyIds.at(-1) ?? null
+          const nextTabPtyId =
+            ORCA_LAYOUT_OWNER_IS_MAIN && tab.ptyId && remainingPtyIds.includes(tab.ptyId)
+              ? tab.ptyId
+              : (remainingPtyIds.at(-1) ?? null)
           const shouldRetainActivationSpawn =
             wasActivationSpawn && ptyId != null && !existingPtyIds.includes(ptyId)
           const nextPendingActivationSpawn = shouldRetainActivationSpawn
