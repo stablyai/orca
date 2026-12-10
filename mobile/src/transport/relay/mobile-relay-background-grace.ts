@@ -55,7 +55,7 @@ export class MobileRelayBackgroundGraceTimer {
 }
 
 type Clearable = { clear(): void }
-type DirectProbe = Clearable & { schedule(delayMs?: number): void }
+type DirectProbe = Clearable & { schedule(delayMs?: number): void; pause(): void }
 type DirectGrace = Clearable & { arm(): void; stop(): void }
 
 export class MobileRelayBackgroundGrace {
@@ -179,7 +179,7 @@ export class MobileRelayBackgroundGrace {
     this.retainedRelaySuspended = false
     const retainsRelay =
       this.logical.getActivePath() === 'relay' && this.logical.getState() === 'connected'
-    this.directProbe.clear()
+    this.directProbe.pause()
     this.directGrace.clear()
     this.logical.setRecoveryPath(null)
     if (retainsRelay) {
