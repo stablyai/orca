@@ -211,7 +211,8 @@ export class RelayOriginPool {
       }
       const preferredRegion = await this.options.resolvePreferredRegion?.().catch(() => undefined)
       this.assertCurrent()
-      // Migration targets must come from the configured director.
+      // Migration targets come from the configured director; the front-door fallback only ever
+      // confirms the origin it was asked at (requestRelayAssignment pins it).
       let assignment = await requestRelayAssignment({
         directorUrl: this.options.directorUrl,
         relayToken: this.relayJwt,

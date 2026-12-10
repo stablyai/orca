@@ -85,14 +85,26 @@ export async function resolveRelayEndpoint(args: {
     }
     // Where the director's hostname is unreachable (mainland China), the cell origin the host was
     // last handed is often its front door, which answers resolve for hosts on the edge. The cell
-    // already receives this resume token on every dial. Only a resolved answer is used: any refusal
-    // there (a cell that does not serve resolve, or one that does not hold the host) keeps the
+    // already receives this resume token on every dial. Only an answer naming that origin itself
+    // is used; a pause it asks for (429/503 Retry-After) is honoured; any other refusal keeps the
     // director's error, so it can never read as a refused credential.
+    let resolved: MobileRelayEndpoint
     try {
-      return await postResolve({ ...args, fetchImpl }, fallback)
-    } catch {
+      resolved = await postResolve({ ...args, fetchImpl }, fallback)
+    } catch (fallbackError) {
+      if (
+        fallbackError instanceof RelayDirectorHttpError &&
+        (fallbackError.status === 429 || fallbackError.status === 503) &&
+        fallbackError.retryAfterMs !== null
+      ) {
+        throw fallbackError
+      }
       throw error
     }
+    if (resolved.cellUrl !== fallback) {
+      throw error
+    }
+    return resolved
   }
 }
 

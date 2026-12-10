@@ -1,8 +1,11 @@
 // Director calls through a front door (dark). Clients that cannot reach the director's hostname
 // (mainland China) retry POST /v1/resolve and POST /v1/assign at the front door they were last
 // handed. Only a trusted ingress hop's requests are answered (ingress.ts). The answer comes from
-// the host's own object, read-only, and only for a host it holds now: the director still places,
-// moves and re-epochs every host, and old clients never send these requests.
+// the host's own object, read-only, and only for a host the director placed here and is not taking
+// away (no drain or export since its last assignment; host-relay-director.ts): the director still
+// places, moves and re-epochs every host, and old clients never send these requests.
+// Residual window: a move away whose export lands but whose push elsewhere is lost leaves the hold
+// set (the front door answers nothing until the director assigns the host again), never a stale yes.
 //   FRONT_DOOR_DIRECTOR  optional, comma-separated: 'resolve', 'assign', and 'auth-origin'. With
 //                        'auth-origin', an assign answer carries authOrigin = the front door when
 //                        the ask carries front-door-auth-v1. Set it only where the front door also
@@ -48,7 +51,7 @@ export function frontDoorDirectorFeatures(env: Env): ReadonlySet<FrontDoorFeatur
 export type FrontDoorConfirm = { outcome: 'confirmed'; assignmentEpoch: number } | { outcome: 'not_here' }
 
 export type FrontDoorHost = {
-  directorVerify(body: VerifyBody, fallbackCellUrl: string): Promise<DirectorVerifyAnswer>
+  frontDoorVerify(body: VerifyBody, fallbackCellUrl: string): Promise<DirectorVerifyAnswer>
   frontDoorConfirm(ask: { userId: string; relayHostId: string }): Promise<FrontDoorConfirm>
 }
 
@@ -87,7 +90,7 @@ async function resolve(request: Request, ctx: FrontDoorDirectorContext): Promise
   const { relayHostId, resumeToken } = body.data
   let answer: DirectorVerifyAnswer
   try {
-    answer = await ctx.host(relayHostId).directorVerify({ relayHostId, kind: 'resume', tokenHash: hashCredential(resumeToken) }, ctx.origin)
+    answer = await ctx.host(relayHostId).frontDoorVerify({ relayHostId, kind: 'resume', tokenHash: hashCredential(resumeToken) }, ctx.origin)
   } catch {
     return fail(503, 'assignment_temporarily_unavailable', RETRY_AFTER_S)
   }

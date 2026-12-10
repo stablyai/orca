@@ -258,16 +258,30 @@ async function sendRelayAssignment(
     if (input.isCurrent && !input.isCurrent()) {
       throw new RelayAssignAbortedError()
     }
-    // Only an assignment from the front door is used: any refusal there (an origin that does not
-    // serve assign, or a host it does not hold) keeps the director's error and paces nothing.
+    // Only an assignment naming the front door itself is used, so a fallback answer can never
+    // send this host, or its token renewal, anywhere it did not just ask. A pause the front door
+    // asks for (429/503 Retry-After) is honoured; any other refusal keeps the director's error.
+    let assignment: RelayAssignment
     try {
-      return await sendRelayAssignment(
+      assignment = await sendRelayAssignment(
         { ...input, directorUrl: fallback, fallbackOrigin: undefined },
-        () => {}
+        noteRetryAfter
       )
-    } catch {
+    } catch (fallbackError) {
+      const paused =
+        fallbackError instanceof RelayHttpError &&
+        fallbackError.retryAfterMs !== null &&
+        [429, 503].includes(fallbackError.statusCode)
+      if (fallbackError instanceof RelayAssignAbortedError || paused) {
+        throw fallbackError
+      }
       throw error
     }
+    const { cellUrl, authOrigin, alternateCellUrls } = assignment
+    if (cellUrl !== fallback || (authOrigin ?? fallback) !== fallback || alternateCellUrls) {
+      throw error
+    }
+    return assignment
   }
   if (!response.ok) {
     const retryAfterMs = relayRetryAfterMs(response.headers.get('retry-after'))
