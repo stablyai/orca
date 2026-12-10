@@ -40,3 +40,14 @@ it('still checks an outer read that is running when an inner one has ended', asy
     expect(() => throwIfWslStopTripped()).toThrow('stopped')
   })
 })
+
+it('checks an outer read from inside a live inner one', async () => {
+  await withWslStopTripwire(stopped, async () => {
+    await withWslStopTripwire(
+      () => {},
+      async () => {
+        expect(() => throwIfWslStopTripped()).toThrow('stopped')
+      }
+    )
+  })
+})

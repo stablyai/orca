@@ -83,7 +83,9 @@ export function snapshotRemoteNames(
 
 export function snapshotLocalBranchMetadata(path: string, git: LocalGitExecOptions = {}) {
   return withIdentity(path, git, async (identity, unlessStopped) => {
-    const [refs, worktrees, head] = await Promise.all([
+    // allSettled, not all: the read's tripwire scope ends when the read settles, so a sibling
+    // still queued when another fails must finish inside it or it could spawn wsl.exe after a stop.
+    const [refsRead, worktreesRead, headRead] = await Promise.allSettled([
       snapshots.localRefs(identity),
       readTranslatedWorktreeGraph(identity.cwd, identity.git),
       // HEAD is a file on the share: read it only while the distro hasn't stopped since.
@@ -96,6 +98,16 @@ export function snapshotLocalBranchMetadata(path: string, git: LocalGitExecOptio
           return ''
         })
     ])
+    if (refsRead.status === 'rejected') {
+      throw refsRead.reason
+    }
+    if (worktreesRead.status === 'rejected') {
+      throw worktreesRead.reason
+    }
+    if (headRead.status === 'rejected') {
+      throw headRead.reason
+    }
+    const [refs, worktrees, head] = [refsRead.value, worktreesRead.value, headRead.value]
     const currentRef = /^ref: (refs\/heads\/[^\r\n]+)/.exec(head)?.[1]
     const current =
       currentRef &&

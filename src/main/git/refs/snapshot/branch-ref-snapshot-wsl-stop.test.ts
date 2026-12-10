@@ -2,10 +2,22 @@
 // share. A distro whose link died since (`wsl -t` mid-read) must not be read again: it would boot.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-const fake = vi.hoisted(() => ({
+type Fake = {
+  headReads: number
+  gitReads: number
+  gitExecs: number
+  refsError: Error | null
+  worktreeQueued: Promise<void>
+  stopAfterIdentity: () => void
+  beforeGitExec: () => void
+}
+
+const fake = vi.hoisted((): Fake => ({
   headReads: 0,
   gitReads: 0,
   gitExecs: 0,
+  refsError: null,
+  worktreeQueued: Promise.resolve(),
   stopAfterIdentity: (): void => {},
   beforeGitExec: (): void => {}
 }))
@@ -35,6 +47,9 @@ vi.mock('./branch-ref-snapshot-store', () => ({
   BranchRefSnapshotStore: class {
     async localRefs() {
       fake.gitReads += 1
+      if (fake.refsError) {
+        throw fake.refsError
+      }
       return []
     }
   }
@@ -45,6 +60,7 @@ vi.mock('../../worktrees/catalog/worktree-list-reader', async () => {
   return {
     readTranslatedWorktreeGraph: async () => {
       fake.gitReads += 1
+      await fake.worktreeQueued
       fake.beforeGitExec()
       throwIfWslStopTripped()
       fake.gitExecs += 1
@@ -69,6 +85,8 @@ beforeEach(() => {
   fake.headReads = 0
   fake.gitReads = 0
   fake.gitExecs = 0
+  fake.refsError = null
+  fake.worktreeQueued = Promise.resolve()
   fake.stopAfterIdentity = () => {}
   fake.beforeGitExec = () => {}
 })
@@ -115,5 +133,22 @@ it('guards the Git execs of a C:\\ project whose Git runs in a distro, though th
   await expect(snapshotLocalBranchMetadata('C:\\work\\repo')).rejects.toMatchObject({
     code: 'WSL_DISTRO_STOPPED'
   })
+  expect(fake.gitExecs).toBe(0)
+})
+
+it('ends the read only after a sibling still queued when another failed, so it spawns nothing after a stop', async () => {
+  // The ref read fails at once while the worktree read waits for admission; then `wsl -t` lands.
+  const distro = `Branches${++distroId}`
+  const queue = Promise.withResolvers<void>()
+  fake.refsError = new Error('refs failed')
+  fake.worktreeQueued = queue.promise
+
+  const read = snapshotLocalBranchMetadata(`\\\\wsl.localhost\\${distro}\\home\\me\\repo`)
+  const outcome = read.catch((error: unknown) => error)
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  noteWslDistroMayHaveStopped(distro)
+  queue.resolve()
+
+  expect(await outcome).toMatchObject({ message: 'refs failed' })
   expect(fake.gitExecs).toBe(0)
 })
