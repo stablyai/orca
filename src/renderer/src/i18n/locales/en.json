@@ -29224,6 +29224,7 @@
     "launchTerminal": "Launch terminal",
     "sameAsTextDefault": "Same as default · {{value0}}",
     "effortDefault": "Default",
+    "useAgentDefault": "{{agent}} default",
     "setByArguments": "Set by your Arguments",
     "searchModels": "Search models",
     "noModels": "No models match your search.",
