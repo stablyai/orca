@@ -89,6 +89,7 @@ export function registerMainProcessIpcHandlers(): void {
     if (!areHostBotsEnabled(state.store?.getSettings())) {
       state.deepLinks.discardConnectorLinks()
       state.deepLinks.consumeBotLink()
+      state.deepLinks.consumeBotGroupLink()
       return null
     }
     // Rides the bot link's doorbell; the renderer pulls again for any link pending beside it.
@@ -103,6 +104,11 @@ export function registerMainProcessIpcHandlers(): void {
     const botShareId = state.deepLinks.consumeBotShare()
     if (botShareId) {
       return { kind: 'bot-share', shareId: botShareId }
+    }
+    const group = state.deepLinks.consumeBotGroupLink()
+    if (group) {
+      // The renderer finds the group on whichever computer lists it.
+      return { kind: 'bot-group', ...group }
     }
     const link = state.deepLinks.consumeBotLink()
     if (!link) {

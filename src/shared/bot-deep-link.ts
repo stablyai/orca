@@ -38,6 +38,10 @@ export type BotDeepLinkOutcome =
   | ({ kind: 'access-request' } & BotAccessRequestDeepLink)
   | { kind: 'bot-share'; shareId: string }
   | { kind: 'bot-item'; botId: string; botItem: number }
+  | ({ kind: 'bot-group' } & BotGroupDeepLink)
+
+/** `orca://bot-group/<groupId>` opens a bot group's room; `?thread=<threadId>` one of its threads. */
+export type BotGroupDeepLink = { groupId: string; threadId?: string }
 
 const ACCESS_REQUEST_PATH = 'access-request'
 
@@ -115,6 +119,36 @@ export function formatBotDeepLink({
   }
   if (botItem !== undefined) {
     url.searchParams.set('botItem', String(botItem))
+  }
+  return url.toString()
+}
+
+export function parseBotGroupDeepLink(value: string): BotGroupDeepLink | null {
+  let url: URL
+  try {
+    url = new URL(value.trim())
+  } catch {
+    return null
+  }
+  if (url.protocol !== 'orca:' || url.host !== 'bot-group') {
+    return null
+  }
+  const groupId = url.pathname.match(/^\/([^/]+)\/?$/)?.[1]
+  const threadId = url.searchParams.get('thread')
+  if (
+    !groupId ||
+    !BOT_ID_PATTERN.test(groupId) ||
+    (threadId !== null && !BOT_ID_PATTERN.test(threadId))
+  ) {
+    return null
+  }
+  return threadId === null ? { groupId } : { groupId, threadId }
+}
+
+export function formatBotGroupDeepLink({ groupId, threadId }: BotGroupDeepLink): string {
+  const url = new URL(`orca://bot-group/${groupId}`)
+  if (threadId !== undefined) {
+    url.searchParams.set('thread', threadId)
   }
   return url.toString()
 }
