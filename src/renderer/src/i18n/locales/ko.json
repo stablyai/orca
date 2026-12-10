@@ -25824,7 +25824,22 @@
         "warning": "가져옴 (경고 있음)",
         "error": "실패"
       },
-      "cookiesHost": "{{host}}(으)로 가져옴"
+      "cookiesHost": "{{host}}(으)로 가져옴",
+      "sites": {
+        "label": "사이트",
+        "all": "모든 사이트",
+        "chosen": "선택…",
+        "search": "{{browser}}에서 사이트 검색",
+        "searchLabel": "사이트 검색",
+        "loading": "사이트를 읽는 중…",
+        "empty": "{{browser}}에 쿠키가 있는 사이트가 없습니다",
+        "noMatches": "일치하는 사이트가 없습니다",
+        "ssoHint": "Google처럼 다른 사이트를 통해 로그인하는 사이트는 그 사이트도 필요합니다.",
+        "count_other": "사이트 {{count}}개를 선택했습니다.",
+        "truncated": "사이트 {{total}}개 중 {{shown}}개를 표시합니다. 더 찾으려면 검색하세요.",
+        "cap": "사이트는 최대 {{max}}개까지 선택할 수 있습니다.",
+        "cookieCount_other": "쿠키 {{count}}개"
+      }
     },
     "passkey": {
       "notice": {

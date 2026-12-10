@@ -494,7 +494,26 @@
         "warning": "Importé avec des avertissements",
         "error": "Échec"
       },
-      "cookiesHost": "Importés dans {{host}}"
+      "cookiesHost": "Importés dans {{host}}",
+      "sites": {
+        "label": "Sites",
+        "all": "Tous les sites",
+        "chosen": "Choisir…",
+        "search": "Rechercher des sites dans {{browser}}",
+        "searchLabel": "Rechercher des sites",
+        "loading": "Lecture des sites…",
+        "empty": "Aucun site avec des cookies dans {{browser}}",
+        "noMatches": "Aucun site correspondant",
+        "ssoHint": "Les sites qui se connectent via un autre site, comme Google, ont aussi besoin de ce site.",
+        "count_one": "{{count}} site choisi.",
+        "count_other": "{{count}} sites choisis.",
+        "count_many": "{{count}} sites choisis.",
+        "truncated": "{{shown}} sites affichés sur {{total}}. Recherchez pour en trouver d'autres.",
+        "cap": "Vous pouvez choisir jusqu'à {{max}} sites.",
+        "cookieCount_one": "{{count}} cookie",
+        "cookieCount_other": "{{count}} cookies",
+        "cookieCount_many": "{{count}} cookies"
+      }
     },
     "passkey": {
       "notice": {

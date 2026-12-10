@@ -884,6 +884,27 @@
         "success": "Импортировано",
         "warning": "Импортировано с предупреждениями",
         "error": "Ошибка импорта"
+      },
+      "sites": {
+        "label": "Сайты",
+        "all": "Все сайты",
+        "chosen": "Выбрать…",
+        "search": "Поиск сайтов в {{browser}}",
+        "searchLabel": "Поиск сайтов",
+        "loading": "Чтение сайтов…",
+        "empty": "В {{browser}} нет сайтов с файлами cookie",
+        "noMatches": "Нет подходящих сайтов",
+        "ssoHint": "Сайтам, которые входят через другой сайт, например Google, нужен и этот сайт.",
+        "count_one": "Выбран {{count}} сайт.",
+        "count_few": "Выбрано {{count}} сайта.",
+        "count_many": "Выбрано {{count}} сайтов.",
+        "count_other": "Выбрано {{count}} сайта.",
+        "truncated": "Показано сайтов: {{shown}} из {{total}}. Используйте поиск, чтобы найти другие.",
+        "cap": "Можно выбрать не больше {{max}} сайтов.",
+        "cookieCount_one": "{{count}} файл cookie",
+        "cookieCount_few": "{{count}} файла cookie",
+        "cookieCount_many": "{{count}} файлов cookie",
+        "cookieCount_other": "{{count}} файла cookie"
       }
     }
   },

@@ -26266,7 +26266,26 @@
         "warning": "Importado con advertencias",
         "error": "Error"
       },
-      "cookiesHost": "Se importan en {{host}}"
+      "cookiesHost": "Se importan en {{host}}",
+      "sites": {
+        "label": "Sitios",
+        "all": "Todos los sitios",
+        "chosen": "Elegir…",
+        "search": "Buscar sitios en {{browser}}",
+        "searchLabel": "Buscar sitios",
+        "loading": "Leyendo sitios…",
+        "empty": "No hay sitios con cookies en {{browser}}",
+        "noMatches": "No hay sitios que coincidan",
+        "ssoHint": "Los sitios que inician sesión a través de otro sitio, como Google, también necesitan ese sitio.",
+        "count_one": "{{count}} sitio elegido.",
+        "count_other": "{{count}} sitios elegidos.",
+        "count_many": "{{count}} sitios elegidos.",
+        "truncated": "Se muestran {{shown}} de {{total}} sitios. Busca para encontrar más.",
+        "cap": "Puedes elegir hasta {{max}} sitios.",
+        "cookieCount_one": "{{count}} cookie",
+        "cookieCount_other": "{{count}} cookies",
+        "cookieCount_many": "{{count}} cookies"
+      }
     },
     "passkey": {
       "notice": {

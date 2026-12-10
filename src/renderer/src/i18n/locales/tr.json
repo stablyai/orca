@@ -793,7 +793,24 @@
         "warning": "Uyarılarla içe aktarıldı",
         "error": "İçe aktarılamadı"
       },
-      "cookiesHost": "{{host}} hedefine aktarılır"
+      "cookiesHost": "{{host}} hedefine aktarılır",
+      "sites": {
+        "label": "Siteler",
+        "all": "Tüm siteler",
+        "chosen": "Seç…",
+        "search": "{{browser}} içinde site ara",
+        "searchLabel": "Site ara",
+        "loading": "Siteler okunuyor…",
+        "empty": "{{browser}} içinde çerezi olan site yok",
+        "noMatches": "Eşleşen site yok",
+        "ssoHint": "Google gibi başka bir site üzerinden oturum açan siteler o siteye de ihtiyaç duyar.",
+        "count_one": "{{count}} site seçildi.",
+        "count_other": "{{count}} site seçildi.",
+        "truncated": "{{total}} siteden {{shown}} tanesi gösteriliyor. Daha fazlası için arayın.",
+        "cap": "En fazla {{max}} site seçebilirsiniz.",
+        "cookieCount_one": "{{count}} çerez",
+        "cookieCount_other": "{{count}} çerez"
+      }
     },
     "passkey": {
       "notice": {

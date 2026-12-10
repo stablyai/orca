@@ -66,7 +66,11 @@ export function BrowserSessionCookiesSection({
           hostLabel: selectedHost.label
         } as const)
       : parsedSelectedHost?.kind === 'runtime' && selectedHost
-        ? ({ kind: 'remote-runtime', hostLabel: selectedHost.label } as const)
+        ? ({
+            kind: 'remote-runtime',
+            hostLabel: selectedHost.label,
+            environmentId: parsedSelectedHost.environmentId
+          } as const)
         : ({ kind: 'local' } as const)
   const profileCookieClear = useProfileCookieClear(
     selectedHost ?? { id: selectedHostId, kind: 'local', label: '' },

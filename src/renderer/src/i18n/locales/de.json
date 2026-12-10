@@ -793,7 +793,24 @@
         "warning": "Mit Warnungen importiert",
         "error": "Fehlgeschlagen"
       },
-      "cookiesHost": "Wird in {{host}} importiert"
+      "cookiesHost": "Wird in {{host}} importiert",
+      "sites": {
+        "label": "Websites",
+        "all": "Alle Websites",
+        "chosen": "Auswählen…",
+        "search": "Websites in {{browser}} suchen",
+        "searchLabel": "Websites suchen",
+        "loading": "Websites werden gelesen…",
+        "empty": "Keine Websites mit Cookies in {{browser}}",
+        "noMatches": "Keine passenden Websites",
+        "ssoHint": "Websites, die sich über eine andere Website wie Google anmelden, brauchen diese Website ebenfalls.",
+        "count_one": "{{count}} Website ausgewählt.",
+        "count_other": "{{count}} Websites ausgewählt.",
+        "truncated": "{{shown}} von {{total}} Websites angezeigt. Suche, um weitere zu finden.",
+        "cap": "Du kannst bis zu {{max}} Websites auswählen.",
+        "cookieCount_one": "{{count}} Cookie",
+        "cookieCount_other": "{{count}} Cookies"
+      }
     },
     "passkey": {
       "notice": {
