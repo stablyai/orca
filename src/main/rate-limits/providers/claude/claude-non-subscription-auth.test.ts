@@ -83,10 +83,17 @@ it('detects API-key or endpoint billing only from a positive setup signal', asyn
     await detects(
       {
         settings: {
-          env: { ANTHROPIC_API_KEY: '', CLAUDE_CODE_USE_BEDROCK: 'disabled' },
+          env: {
+            ANTHROPIC_BASE_URL: '',
+            CLAUDE_CODE_USE_BEDROCK: 'disabled',
+            CLAUDE_CODE_USE_VERTEX: '1',
+            // A subscription login, not API billing.
+            CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-test'
+          },
           model: 'opus'
         },
-        managed: { env: { ANTHROPIC_BASE_URL: 1 } },
+        // Managed settings win, so they switch off the user's Vertex.
+        managed: { env: { ANTHROPIC_BASE_URL: 1, CLAUDE_CODE_USE_VERTEX: '0' } },
         globalConfig: {
           primaryApiKey: '',
           oauthAccount: { emailAddress: 'a@example.com' },

@@ -9,7 +9,11 @@ import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routin
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
 import { readClaudeSettingsFile } from './claude-settings-proxy'
 
-const BILLING_ENV = [...CLAUDE_NON_SUBSCRIPTION_ENV, 'CLAUDE_CODE_USE_FOUNDRY']
+// An OAuth token is a subscription login, which the fetch handles before this check.
+const BILLING_ENV = [
+  ...CLAUDE_NON_SUBSCRIPTION_ENV.filter((name) => name !== 'CLAUDE_CODE_OAUTH_TOKEN'),
+  'CLAUDE_CODE_USE_FOUNDRY'
+]
 
 /** True when Claude is set up to bill an API key or other endpoint, which has no subscription windows. */
 export async function claudeUsesNonSubscriptionAuth(configDir?: string): Promise<boolean> {
@@ -31,14 +35,18 @@ export async function claudeUsesNonSubscriptionAuth(configDir?: string): Promise
   ) {
     return true
   }
-  const envSources: Record<string, unknown>[] = [process.env, shellEnv, user.env, managed.env]
-  for (const env of envSources) {
+  // Claude layers settings env over its launch env, managed settings last.
+  const effective = new Map<string, unknown>()
+  for (const env of [process.env, shellEnv, user.env, managed.env]) {
     for (const [key, value] of Object.entries(env)) {
       // Windows env names ignore case.
-      const name = process.platform === 'win32' ? key.toUpperCase() : key
-      if (BILLING_ENV.includes(name) && typeof value === 'string' && (await inUse(name, value))) {
-        return true
-      }
+      effective.set(process.platform === 'win32' ? key.toUpperCase() : key, value)
+    }
+  }
+  for (const name of BILLING_ENV) {
+    const value = effective.get(name)
+    if (typeof value === 'string' && (await inUse(name, value))) {
+      return true
     }
   }
   return false
