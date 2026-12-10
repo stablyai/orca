@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { AGY_CONVERSATION_BACKEND } from '../../antigravity/agy-conversation-backend'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
 import { resolveAntigravitySessionSlot } from '../../antigravity/antigravity-session-store'
+import { noteAcpForkVersion, readAcpForkSupport } from '../capabilities/acp-fork-support'
 import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolution'
 import { FakeAcpChild } from '../process/testing/acp-scripted-connection.test-fixture'
 import { copyAcpConversation } from './acp-conversation-copy'
@@ -12,6 +13,7 @@ import { copyAcpConversation } from './acp-conversation-copy'
 const dirs: string[] = []
 
 afterEach(async () => {
+  noteAcpForkVersion('antigravity', null)
   await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
 
@@ -175,5 +177,88 @@ describe('copyAcpConversation with conversationBackend', () => {
         hostMcpConfigAbsent: true
       })
     ).toBeUndefined()
+  })
+
+  it('defers caching unsupported fork observation until the copy child exit is proven', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-acp-copy-unstopped-'))
+    dirs.push(root)
+    const userHome = join(root, 'home')
+    const geminiDir = join(userHome, '.gemini')
+    const dataDirectory = join(root, 'data')
+    const parentConv = '11111111-6007-4ca0-8b42-e3223c31ac7b'
+    await mkdir(join(geminiDir, 'antigravity-cli', 'conversations'), { recursive: true })
+    await writeFile(
+      join(geminiDir, 'antigravity-cli', 'conversations', `${parentConv}.db`),
+      'parent-sqlite'
+    )
+
+    const spec = {
+      ...ANTIGRAVITY_LAUNCH_SPEC,
+      minimumVersions: undefined,
+      account: { ...ANTIGRAVITY_LAUNCH_SPEC.account, prepare: undefined }
+    }
+    const launch: AcpStructuredLaunch = {
+      spec,
+      command: join(userHome, 'agy'),
+      prefixArgs: [],
+      args: ['acp'],
+      cwd: root,
+      env: {
+        HOME: userHome,
+        USERPROFILE: userHome,
+        TEMP: root,
+        TMP: root,
+        TMPDIR: root
+      },
+      envToDelete: [],
+      fullAccess: false,
+      mcpServers: [],
+      resume: null
+    }
+
+    let lingeringChild: FakeAcpChild | null = null
+    await expect(
+      copyAcpConversation(
+        {
+          spec,
+          dataDirectory,
+          readLaunch: async () => launch,
+          connect: (processLaunch, connOptions) => {
+            const child = new FakeAcpChild(processLaunch, connOptions)
+            lingeringChild = child
+            child.proveClose = async () => false
+            child.agent.on('initialize', (frame) => {
+              child.agent.reply(frame, {
+                protocolVersion: 1,
+                agentInfo: { name: 'Antigravity ACP Server', version: '1.5.0' },
+                agentCapabilities: {}
+              })
+            })
+            return child
+          }
+        },
+        {
+          identity: {
+            sessionId: 'chat-parent',
+            workspaceId: 'w1',
+            hostId: 'local',
+            agent: 'antigravity',
+            providerHandle: {
+              transport: 'acp',
+              agent: 'antigravity',
+              nativeId: parentConv
+            }
+          },
+          targetSessionId: 'chat-child',
+          providerSessionId: parentConv,
+          accountHome: { variable: 'GEMINI_HOME', path: geminiDir }
+        },
+        { track: () => {} }
+      )
+    ).rejects.toThrow('Antigravity could not copy this chat.')
+
+    expect(readAcpForkSupport('antigravity')).toBe('unknown')
+    lingeringChild!.exit()
+    expect(readAcpForkSupport('antigravity')).toBe('unsupported')
   })
 })

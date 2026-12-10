@@ -25,11 +25,14 @@ export async function forkAdvertisedAcpConversation(
   agent: string
 ): Promise<string> {
   const initialized = await connection.initialize()
-  observeAcpForkSupport(agent, initialized)
   const { agentCapabilities } = initialized
   if (agentCapabilities?.sessionCapabilities?.fork == null) {
+    // Defer caching `unsupported` until the copy child exits so a failed stop cannot let a retry
+    // bypass the exit-before-fallback guarantee while the child still holds the spawn window.
+    connection.onExit(() => observeAcpForkSupport(agent, initialized))
     throw new AcpRpcError(-32601, 'session/fork is not advertised')
   }
+  observeAcpForkSupport(agent, initialized)
   const auth = acpSessionAuthOptions(
     launch.spec,
     initialized,
