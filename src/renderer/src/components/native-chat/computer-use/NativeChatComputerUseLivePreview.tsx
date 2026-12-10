@@ -1,16 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { MousePointerClick } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useWindowStreamVisible } from '@/lib/window-activity/use-window-stream-visibility'
-import { delayUnlessAborted } from '../../../../../shared/concurrency/abort-aware-delay'
-import type {
-  ComputerLivePreviewScope,
-  ComputerLivePreviewState,
-  ComputerLivePreviewTarget
-} from '../../../../../shared/computer/computer-use-runtime-types'
+import type { ComputerLivePreviewScope } from '../../../../../shared/computer/computer-use-runtime-types'
 import type { NativeChatStructuredViewProps } from '../native-chat-view-types'
 import { NativeChatComposerTabStrip } from '../composer/controls/NativeChatComposerTabStrip'
 import {
@@ -19,115 +13,7 @@ import {
   NativeChatComputerUsePreview,
   type ComputerUsePreviewPosition
 } from './NativeChatComputerUsePreview'
-
-const TARGET_POLL_MS = 2_000
-const LIVE_FRAME_MS = 300
-// Without pixels there is nothing to animate; check back slowly for the window or a new target.
-const RETRY_FRAME_MS = 1_500
-// A denied permission check holds the helper for seconds, so ask rarely until it is granted.
-const PERMISSION_RETRY_MS = 10_000
-const LATE_FRAME_MS = 2_500
-// The turn's start is read on this machine and the agent's last use on the host; allow for the gap.
-const TURN_START_SLACK_MS = 2_000
-
-type Poll = {
-  sessionId: string
-  key: string
-  /** The window the agent used during the running turn, or null when it used none. */
-  target: ComputerLivePreviewTarget | null
-  answer: ComputerLivePreviewState | null
-  late: boolean
-}
-
-function nextPollMs(answer: ComputerLivePreviewState | null, frames: boolean): number | null {
-  if (!frames || answer?.state === 'live') {
-    return frames ? LIVE_FRAME_MS : TARGET_POLL_MS
-  }
-  if (answer?.state === 'unavailable' && answer.reason === 'unsupported') {
-    return null
-  }
-  return answer?.state === 'unavailable' && answer.reason === 'permission_denied'
-    ? PERMISSION_RETRY_MS
-    : RETRY_FRAME_MS
-}
-
-/** Polls this chat's computer-use target while its turn runs, and frames of it while the preview is open. */
-function useComputerUseLivePreview(
-  sessionId: string,
-  polling: boolean,
-  wantFrames: ComputerLivePreviewScope | null,
-  workingStartedAt: number | null | undefined
-): Poll | null {
-  const key = `${sessionId}\0${workingStartedAt ?? ''}`
-  const [stored, setPoll] = useState<Poll | null>(null)
-  // After the turn the chat's last answer stays, so its open preview can show the final frame retired.
-  const poll = stored?.key === key || (!polling && stored?.sessionId === sessionId) ? stored : null
-  const scope = polling && poll?.target ? wantFrames : null
-  const frames = scope !== null
-  // Each run of frames starts empty, so a frame from before a pause or of the other scope never shows as live.
-  const [scopeWas, setScopeWas] = useState(scope)
-  if (scopeWas !== scope) {
-    setScopeWas(scope)
-    if (frames) {
-      setPoll((current) => current && { ...current, answer: null, late: false })
-    }
-  }
-  useEffect(() => {
-    if (!polling) {
-      return
-    }
-    const stop = new AbortController()
-    void (async () => {
-      while (!stop.signal.aborted) {
-        const started = Date.now()
-        // Local only: a session id names a chat on its own host, and only this host's screen is here.
-        const request = callRuntimeRpc<ComputerLivePreviewState>(
-          { kind: 'local' },
-          'computer.livePreview',
-          frames ? { sessionId, frame: true, scope } : { sessionId },
-          { background: true, timeoutMs: 15_000 }
-        ).catch(() => null)
-        const late = await Promise.race([
-          request.then(() => false),
-          delayUnlessAborted(LATE_FRAME_MS, stop.signal).then(() => frames)
-        ])
-        if (late && !stop.signal.aborted) {
-          setPoll((current) => current && { ...current, late: true })
-        }
-        const answer = await request
-        if (stop.signal.aborted) {
-          return
-        }
-        const turnAgeMs = workingStartedAt ? Date.now() - workingStartedAt : Infinity
-        const target =
-          answer &&
-          answer.state !== 'idle' &&
-          answer.target.ageMs <= turnAgeMs + TURN_START_SLACK_MS
-            ? answer.target
-            : null
-        // Target-only polls repeat every few seconds; only a different window re-renders.
-        setPoll((current) =>
-          !frames && current?.key === key && current.target?.revision === target?.revision
-            ? current
-            : {
-                sessionId,
-                key,
-                target,
-                answer: frames ? answer : current?.key === key ? current.answer : null,
-                late: false
-              }
-        )
-        const wait = nextPollMs(answer, frames)
-        if (wait === null) {
-          return
-        }
-        await delayUnlessAborted(Math.max(0, wait - (Date.now() - started)), stop.signal)
-      }
-    })()
-    return () => stop.abort()
-  }, [frames, key, polling, scope, sessionId, workingStartedAt])
-  return poll
-}
+import { useComputerUseLivePreview } from './use-computer-use-live-preview'
 
 // The person's last choice, so the next preview opens the same way; window-only until they pick the screen.
 let lastScope: ComputerLivePreviewScope = 'window'
@@ -152,7 +38,6 @@ export function NativeChatComputerUseLivePreview(props: {
   const [opened, setOpened] = useState<{
     sessionId: string
     position: ComputerUsePreviewPosition
-    target: ComputerLivePreviewTarget
     scope: ComputerLivePreviewScope
     shown: boolean
   } | null>(null)
@@ -161,15 +46,13 @@ export function NativeChatComputerUseLivePreview(props: {
   const poll = useComputerUseLivePreview(
     sessionId,
     local && props.chat.isWorking && isVisible,
-    open && windowVisible ? open.scope : null,
+    open && (windowVisible || !props.chat.isWorking) ? open.scope : null,
     props.chat.workingStartedAt
   )
   if (!local) {
     return null
   }
-  const answerTarget = poll?.answer && poll.answer.state !== 'idle' ? poll.answer.target : null
-  // The open preview polls faster, so it names a new window first.
-  const target = poll?.target ? (answerTarget ?? poll.target) : null
+  const { target } = poll
   return (
     <>
       {target && props.chat.isWorking ? (
@@ -203,7 +86,6 @@ export function NativeChatComputerUseLivePreview(props: {
               }
               setOpened({
                 sessionId,
-                target,
                 scope,
                 position: clampComputerUsePreviewPosition(position, scope),
                 shown: !open
@@ -218,10 +100,10 @@ export function NativeChatComputerUseLivePreview(props: {
       ) : null}
       {open && isVisible ? (
         <NativeChatComputerUsePreview
-          answer={poll?.answer ?? null}
-          target={answerTarget ?? open.target}
-          ended={!props.chat.isWorking || poll?.target === null}
-          late={poll?.late === true}
+          answer={poll.answer}
+          target={target}
+          ended={!props.chat.isWorking || !target}
+          late={poll.late}
           scope={open.scope}
           onScopeChange={(scope) => {
             lastScope = scope

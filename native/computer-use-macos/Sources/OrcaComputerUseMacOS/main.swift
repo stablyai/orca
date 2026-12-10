@@ -308,8 +308,7 @@ final class Provider {
     private var manualAccessibilityRequests: [pid_t: (launched: Date?, at: Date)] = [:]
     /// Per window and axis, whether AXScroll*ByPage moves the scroll bar opposite its name (#56322).
     private var invertedScrollAxes: [ScrollDirectionCacheKey: Bool] = [:]
-    /// Per window, the title bar height a live preview leaves out, and the window size it was read at.
-    private var previewTitleBars: [CGWindowID: (size: CGSize, height: CGFloat)] = [:]
+    private var untrimmedPreviewSizes: [CGWindowID: CGSize] = [:]
 
     init() {
         // Why: the system-wide element sets the wait for every AX call in this process, so a hung app costs one bounded timeout whatever the macOS default.
@@ -1061,22 +1060,16 @@ final class Provider {
         }
     }
 
-    /// The native title bar height of a window, read once per window size from its buttons and content frames.
     private func previewTitleBarHeight(_ app: AppDescriptor, _ window: WindowCandidate) -> CGFloat {
-        if let cached = previewTitleBars[window.windowId], cached.size == window.bounds.size {
-            return cached.height
+        if untrimmedPreviewSizes[window.windowId] == window.bounds.size { return 0 }
+        // Observe already resolved this exact window; never search the app's AX windows on the preview queue.
+        guard let element = otherSpaceLookups[app.pid]?.elements[window.windowId] else { return 0 }
+        let height = PreviewTitleBar.height(of: element, window: window.bounds)
+        // A toolbar can become unified without a resize. Cache only the safe full-window fallback.
+        if height == 0 {
+            if untrimmedPreviewSizes.count >= 32 { untrimmedPreviewSizes.removeAll() }
+            untrimmedPreviewSizes[window.windowId] = window.bounds.size
         }
-        let standardButtons: Set<String> = [kAXCloseButtonSubrole as String, kAXMinimizeButtonSubrole as String, kAXZoomButtonSubrole as String, kAXFullScreenButtonSubrole as String]
-        let element = copyArray(AXUIElementCreateApplication(app.pid), kAXWindowsAttribute as String)?.first { windowNumber($0) == window.windowId }
-        let children = element.flatMap { copyArray($0, kAXChildrenAttribute as String) } ?? []
-        let isButton = { (child: AXUIElement) in standardButtons.contains(stringAttribute(child, kAXSubroleAttribute as String) ?? "") }
-        let height = element == nil ? 0 : PreviewTitleBar.height(
-            window: window.bounds,
-            buttons: children.filter(isButton).compactMap(absoluteFrame),
-            content: children.filter { !isButton($0) }.compactMap(absoluteFrame)
-        )
-        if previewTitleBars.count > 32 { previewTitleBars.removeAll() }
-        previewTitleBars[window.windowId] = (window.bounds.size, height)
         return height
     }
 

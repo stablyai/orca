@@ -1,4 +1,9 @@
-import { useRef, type PointerEvent as ReactPointerEvent } from 'react'
+import {
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  type PointerEvent as ReactPointerEvent
+} from 'react'
 import { createPortal } from 'react-dom'
 import { AppWindow, Monitor, MousePointerClick, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -24,14 +29,15 @@ export function computerUsePreviewWidth(scope: ComputerLivePreviewScope): number
 /** Keeps the panel's header inside the window so it can always be dragged back. */
 export function clampComputerUsePreviewPosition(
   position: ComputerUsePreviewPosition,
-  scope: ComputerLivePreviewScope
+  scope: ComputerLivePreviewScope,
+  visibleHeight = HEADER_HEIGHT
 ): ComputerUsePreviewPosition {
   return {
     x: Math.min(
       Math.max(0, position.x),
       Math.max(0, window.innerWidth - computerUsePreviewWidth(scope))
     ),
-    y: Math.min(Math.max(0, position.y), Math.max(0, window.innerHeight - HEADER_HEIGHT))
+    y: Math.min(Math.max(0, position.y), Math.max(0, window.innerHeight - visibleHeight))
   }
 }
 
@@ -55,7 +61,7 @@ export function NativeChatComputerUsePreview(props: {
 }): React.JSX.Element {
   const t = useTranslate()
   const { answer, ended } = props
-  const target = answer && answer.state !== 'idle' ? answer.target : props.target
+  const target = props.target
   const app = target?.appName ?? ''
   const frame = answer?.state === 'live' ? answer.frame : undefined
   const retired = ended || answer?.state === 'idle'
@@ -105,6 +111,23 @@ export function NativeChatComputerUsePreview(props: {
       ? t('components.native-chat.computer-use-preview.show-window', 'Show only the app window')
       : t('components.native-chat.computer-use-preview.show-screen', 'Show the whole screen')
   const drag = useRef<{ pointerId: number; dx: number; dy: number } | null>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  const fitViewport = useEffectEvent(() => {
+    const position = clampComputerUsePreviewPosition(
+      props.position,
+      props.scope,
+      panel.current?.getBoundingClientRect().height
+    )
+    if (position.x !== props.position.x || position.y !== props.position.y) {
+      props.onMove(position)
+    }
+  })
+  useLayoutEffect(() => {
+    fitViewport()
+    const resize = (): void => fitViewport()
+    window.addEventListener('resize', resize)
+    return () => window.removeEventListener('resize', resize)
+  }, [])
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>): void => {
     if (event.button !== 0 || (event.target instanceof Element && event.target.closest('button'))) {
@@ -137,6 +160,7 @@ export function NativeChatComputerUsePreview(props: {
 
   return createPortal(
     <div
+      ref={panel}
       role="region"
       aria-label={t(
         'components.native-chat.computer-use-preview.region',
@@ -146,14 +170,11 @@ export function NativeChatComputerUsePreview(props: {
       data-computer-use-live-preview={
         retired ? 'ended' : live ? 'live' : (answer?.state ?? 'connecting')
       }
-      className="fixed z-40 flex flex-col overflow-hidden rounded-lg border border-floating-border bg-floating-surface text-popover-foreground shadow-floating"
+      className="fixed z-40 flex max-w-full flex-col overflow-hidden rounded-lg border border-floating-border bg-floating-surface text-popover-foreground shadow-floating"
       style={{
         left: props.position.x,
         top: props.position.y,
-        // A tall frame narrows the panel instead of letterboxing, so the window outline stays on its pixels.
-        width: frame
-          ? `min(${computerUsePreviewWidth(props.scope)}px, calc(60vh * ${frame.width} / ${frame.height}))`
-          : computerUsePreviewWidth(props.scope)
+        width: computerUsePreviewWidth(props.scope)
       }}
       onMouseDown={keepFocus}
     >
@@ -206,17 +227,18 @@ export function NativeChatComputerUsePreview(props: {
           <X />
         </Button>
       </div>
-      <div
-        className="relative min-h-24 w-full bg-media-canvas"
-        style={{ aspectRatio: frame ? `${frame.width} / ${frame.height}` : '4 / 3' }}
-      >
+      <div className={cn('relative w-full bg-media-canvas', !frame && 'aspect-4/3 min-h-24')}>
         {frame ? (
           <div
             className={cn(
-              'absolute inset-0',
+              'relative mx-auto',
               retired && 'opacity-40 grayscale',
               props.late && 'opacity-60'
             )}
+            style={{
+              aspectRatio: `${frame.width} / ${frame.height}`,
+              width: `min(100%, calc(60vh * ${frame.width} / ${frame.height}))`
+            }}
           >
             <img
               src={frame.src}
