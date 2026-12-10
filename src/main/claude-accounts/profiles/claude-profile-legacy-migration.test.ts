@@ -268,6 +268,56 @@ describe('adopting a saved legacy Claude profile', () => {
     }
   })
 
+  it('waits for projects repair even when the legacy setup marker exists', async () => {
+    const h = host()
+    const profile = describeClaudeProfile(
+      h.dataRoot,
+      'old',
+      { executionHostId: 'local', runtime: 'host' },
+      'legacy'
+    )
+    await provisionClaudeAccountProfile({
+      dataRoot: h.dataRoot,
+      profile,
+      userHome: h.userHome,
+      installHooks: null
+    })
+    const projects = join(h.older, 'projects')
+    rmSync(projects)
+    mkdirSync(projects)
+    await h.router.prepareLegacyProfiles()
+    expect(realpathSync(projects)).toBe(realpathSync(h.shared))
+  })
+
+  it.skipIf(process.platform === 'darwin')(
+    'retries failed pointer publication without repeating adoption',
+    async () => {
+      const h = host()
+      mkdirSync(h.newer, { recursive: true })
+      h.settings.activeClaudeManagedAccountId = 'old'
+      mkdirSync(h.router.pointerPath)
+      await expect(h.router.publish()).rejects.toThrow()
+      expect(existsSync(h.newer)).toBe(true)
+      rmSync(h.router.pointerPath, { recursive: true })
+      fixtureWrites.afterRename = async (source) => {
+        if (source === join(h.dataRoot, 'claude-profiles', 'old')) {
+          rmSync(h.router.pointerPath)
+          mkdirSync(h.router.pointerPath)
+        }
+      }
+      await expect(h.router.publish()).rejects.toThrow()
+      expect(existsSync(h.newer)).toBe(false)
+      rmSync(h.router.pointerPath, { recursive: true })
+      await h.router.publish()
+      expect(readFileSync(h.router.pointerPath, 'utf8')).toBe(h.older)
+      expect(
+        readdirSync(join(h.dataRoot, 'claude-profiles')).filter((name) =>
+          name.startsWith('.old.unsigned-')
+        )
+      ).toHaveLength(1)
+    }
+  )
+
   it.each([
     ['.claude.json', state('old@example.test', ORG_OLD)],
     ['.credentials.json', FIXTURE_CREDENTIAL],

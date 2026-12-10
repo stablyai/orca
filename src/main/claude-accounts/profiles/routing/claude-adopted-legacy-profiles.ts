@@ -1,23 +1,63 @@
+import { realpath, stat } from 'node:fs/promises'
+import { join } from 'node:path'
 import { lstatIfPresent } from '../../../filesystem/merged-directory-link'
-import { claudeProfileMarkerPath, type ClaudeProfileDescriptor } from '../claude-profile-paths'
+import {
+  claudeProfileMarkerPath,
+  resolveClaudeDefaultHome,
+  type ClaudeProfileDescriptor
+} from '../claude-profile-paths'
 import { adoptLegacyClaudeProfiles } from '../setup/claude-profile-legacy-adoption'
 
 type AdoptionInput = Omit<Parameters<typeof adoptLegacyClaudeProfiles>[0], 'prepare'>
+
+async function hasPreparedHistory(
+  profile: ClaudeProfileDescriptor,
+  defaultHome: string
+): Promise<boolean> {
+  try {
+    const marker = await lstatIfPresent(claudeProfileMarkerPath(profile))
+    if (!marker?.isFile()) {
+      return false
+    }
+    const shared = await realpath(join(defaultHome, 'projects'))
+    return (
+      (await realpath(join(profile.home, 'projects'))) === shared &&
+      (await stat(shared)).isDirectory()
+    )
+  } catch {
+    return false
+  }
+}
 
 /** Saved accounts whose legacy folder was adopted in place. Adoption runs once per router; while
  *  it runs, terminals are not routed, since a selected account may still be moving. */
 export class AdoptedLegacyClaudeProfiles {
   running = false
   private adoption?: Promise<void>
+  private published = false
   private readonly profiles = new Map<string, ClaudeProfileDescriptor>()
 
-  adoptOnce(
+  async adoptOnce(
     ready: Promise<unknown>,
     read: () => AdoptionInput,
     prepare: (profile: ClaudeProfileDescriptor) => Promise<unknown>,
     publish: () => void
   ): Promise<void> {
-    return (this.adoption ??= this.adopt(ready, read, prepare, publish))
+    if (!this.adoption) {
+      this.running = true
+      try {
+        publish()
+      } catch (error) {
+        this.running = false
+        throw error
+      }
+      this.adoption = this.adopt(ready, read, prepare)
+    }
+    await this.adoption
+    if (!this.published) {
+      publish()
+      this.published = true
+    }
   }
 
   get(accountId: string): ClaudeProfileDescriptor | undefined {
@@ -35,20 +75,19 @@ export class AdoptedLegacyClaudeProfiles {
   private async adopt(
     ready: Promise<unknown>,
     read: () => AdoptionInput,
-    prepare: (profile: ClaudeProfileDescriptor) => Promise<unknown>,
-    publish: () => void
+    prepare: (profile: ClaudeProfileDescriptor) => Promise<unknown>
   ): Promise<void> {
-    this.running = true
     try {
-      publish()
       await ready
+      const input = read()
+      const defaultHome = resolveClaudeDefaultHome(input.userHome, input.userConfigDir)
       await adoptLegacyClaudeProfiles({
-        ...read(),
+        ...input,
         prepare: async (profile) => {
-          const marker = await lstatIfPresent(claudeProfileMarkerPath(profile)).catch(() => null)
+          const prepared = await hasPreparedHistory(profile, defaultHome)
           this.profiles.set(profile.accountId, profile)
           const refresh = prepare(profile)
-          if (!marker?.isFile()) {
+          if (!prepared) {
             await refresh
           }
         }
@@ -56,6 +95,5 @@ export class AdoptedLegacyClaudeProfiles {
     } finally {
       this.running = false
     }
-    publish()
   }
 }
