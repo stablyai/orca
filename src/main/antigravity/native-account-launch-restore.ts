@@ -64,9 +64,9 @@ function logNativeAccountMismatch(
     selectedId: redactId(selectedId),
     native: !current
       ? 'signed-out'
-      : (current.identity?.email ??
-        readAgyCredentialEmail(current.contents) ??
-        (current.identity ? 'identified' : 'unidentified')),
+      : current.identity
+        ? (current.identity.email ?? 'identified')
+        : (readAgyCredentialEmail(current.contents) ?? 'unidentified'),
     nativeSubject: redactId(current?.identity?.subject),
     savedMatches,
     outcome

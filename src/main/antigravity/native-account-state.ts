@@ -73,8 +73,10 @@ export function antigravityLoginMatches(
   if (account.credentials === current.contents) {
     return true
   }
-  const currentEmail = current.identity?.email ?? readAgyCredentialEmail(current.contents)
-  const accountEmail = account.email ?? readAgyCredentialEmail(account.credentials)
+  const currentEmail = current.identity
+    ? current.identity.email
+    : readAgyCredentialEmail(current.contents)
+  const accountEmail = resolveStoredAntigravityEmail(account)
   return Boolean(
     currentEmail &&
     accountEmail &&
