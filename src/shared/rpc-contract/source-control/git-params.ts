@@ -82,7 +82,7 @@ export const GitGenerateCommitMessage = lazyZodSchema(() =>
     sourceControlAi: SourceControlAiSettings.optional(),
     sourceControlAiResolvedParams: ResolvedSourceControlAiGenerationParams.optional(),
     agentCmdOverrides: z.record(z.string(), z.string()).optional(),
-    // Why: 'blank' (Blank terminal) and a removed agent (an older client's saved Gemini CLI) pick the same fallback as null.
+    // Why: 'blank' (Blank terminal) and an agent this build doesn't know pick the same fallback as null.
     defaultTuiAgent: z.preprocess(
       (value) =>
         value === 'blank' || (typeof value === 'string' && !isTuiAgent(value)) ? null : value,
@@ -152,8 +152,36 @@ export const GitForkSync = lazyZodSchema(() =>
   WorktreeSelector.extend({
     expectedUpstream: z.object({
       owner: z.string().trim().min(1),
-      repo: z.string().trim().min(1)
+      repo: z.string().trim().min(1),
+      host: z.string().trim().optional()
     })
+  })
+)
+
+export const GitLocalBaseBranchSyncOperation = lazyZodSchema(() =>
+  WorktreeSelector.extend({
+    repoId: z.string().min(1).max(512),
+    // Client-chosen: names one Sync so its status and Undo can only follow that write.
+    operationId: z.string().regex(/^[A-Za-z0-9-]{16,64}$/)
+  })
+)
+
+// Keeps the ref one `update-ref --stdin` token (no controls, space or ~^:?*[\); the host runs check-ref-format.
+function isRemoteTrackingRefName(ref: string): boolean {
+  return (
+    ref.length > 'refs/remotes/'.length &&
+    ref.startsWith('refs/remotes/') &&
+    ![...ref].some((ch) => ch <= ' ' || ch === '\u007f' || '~^:?*[\\'.includes(ch))
+  )
+}
+
+export const GitLocalBaseBranchSync = lazyZodSchema(() =>
+  GitLocalBaseBranchSyncOperation.extend({
+    localBranch: z.string().min(1).max(1024),
+    // Lowercase only: the host compares these to `rev-parse` output, and refuses all-zero ids.
+    localOid: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/),
+    remoteOid: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/),
+    remoteTrackingRef: z.string().max(2048).refine(isRemoteTrackingRefName).optional()
   })
 )
 

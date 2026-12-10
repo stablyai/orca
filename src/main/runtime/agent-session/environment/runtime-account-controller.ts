@@ -1,6 +1,6 @@
 import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
-import type { ClaudeAccountService } from '../../../claude-accounts/service'
 import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
 import type {
   ClaudeAccountSelectedHandler,
@@ -12,7 +12,6 @@ import type {
   ManagedDataAccountProvider,
   ManagedDataAccountsState
 } from '../../../../shared/agent-accounts/managed-account-types'
-import type { CodexAccountService } from '../../../codex-accounts/service'
 import type { CodexResetCreditRejectedBeforeProviderReason } from '../../../codex-accounts/account-management/codex-account-service-types'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
@@ -23,7 +22,7 @@ import type {
 } from '../../../../shared/agent-accounts/host-account-sign-in-types'
 import type {
   CodexRateLimitResetOutcome,
-  RateLimitState
+  RuntimeTargetUsageProvider
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { CodexResetCreditExpectedScope } from '../../../../shared/agent-accounts/codex/codex-reset-credit-scope'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../../text-generation/execution/commit-message-agent-environment'
@@ -39,22 +38,14 @@ import {
 import type { HostClaudeProfileRefresh } from './host-claude-profile-refresh'
 import { HostAccountLaunchEnvState } from './host-account-launch-env-state'
 import { subscribeRuntimeAccountChanges } from './runtime-account-change-subscription'
-import { readRuntimeAccountsSnapshot } from './runtime-account-snapshot'
+import type { AccountUsageUpdate } from '../../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
+import {
+  readRuntimeAccountsSnapshot,
+  readStreamDataAccountsSnapshot,
+  type RuntimeAccountsStreamSnapshot
+} from './runtime-account-snapshot'
 import type { ManagedAccountNameProvider } from '../../../../shared/agent-accounts/managed-account-display-names'
-
-export type RuntimeAccountServices = {
-  claudeAccounts: ClaudeAccountService
-  codexAccounts: CodexAccountService
-  rateLimits: RateLimitService
-}
-
-export type AccountsSnapshot = {
-  opencode?: ManagedDataAccountsState
-  devin?: ManagedDataAccountsState
-  claude: ClaudeRateLimitAccountsState
-  codex: CodexRateLimitAccountsState
-  rateLimits: RateLimitState
-}
+import type { AccountsSnapshot, RuntimeAccountServices } from './runtime-account-services'
 
 export type CodexRateLimitResetRpcResult = {
   scope: CodexResetCreditExpectedScope
@@ -131,29 +122,20 @@ export class RuntimeAccountController {
     return this.requireServices().claudeAccounts.listAccounts()
   }
 
+  /** Undefined on a host whose desktop manages its Claude accounts. */
+  async readClaudeAccountsAsync() {
+    return this.services?.claudeAccounts.listAccountsAsync()
+  }
+
   async getSnapshot(): Promise<AccountsSnapshot> {
-    return readRuntimeAccountsSnapshot(this.requireServices(), () => this.dataAccountsSnapshot())
-  }
-
-  async getStreamSnapshot(): Promise<AccountsSnapshot> {
-    return readRuntimeAccountsSnapshot(this.requireServices(), () =>
-      this.streamDataAccountsSnapshot()
+    const { snapshot } = await readRuntimeAccountsSnapshot(this.requireServices(), () =>
+      this.dataAccountsSnapshot()
     )
+    return snapshot
   }
 
-  private streamDataAccountsSnapshot(): Pick<AccountsSnapshot, 'opencode' | 'devin'> {
-    const snapshot: Pick<AccountsSnapshot, 'opencode' | 'devin'> = {}
-    if (hasAppEnvironment()) {
-      const service = getManagedDataAccountService()
-      for (const provider of ['opencode', 'devin'] as const) {
-        try {
-          snapshot[provider] = service.list(provider)
-        } catch {
-          // Optional unavailable evidence must not swallow another provider's committed change.
-        }
-      }
-    }
-    return snapshot
+  async getStreamSnapshot(): Promise<RuntimeAccountsStreamSnapshot> {
+    return readRuntimeAccountsSnapshot(this.requireServices(), readStreamDataAccountsSnapshot)
   }
 
   dataAccountsSnapshot(): Pick<AccountsSnapshot, 'opencode' | 'devin'> {
@@ -186,13 +168,15 @@ export class RuntimeAccountController {
     return getManagedDataAccountService().remove(provider, accountId)
   }
 
-  async refreshForMobile(): Promise<void> {
+  async refreshForMobile(displayedAccounts?: readonly RuntimeTargetUsageProvider[]): Promise<void> {
     const { rateLimits } = this.requireServices()
     await Promise.allSettled([
-      rateLimits.refresh(),
-      rateLimits.fetchInactiveClaudeAccountsOnOpen(),
+      rateLimits.refresh(displayedAccounts),
+      // Keep the RPC within the mobile 30s timeout while the forced pass finishes and streams results.
+      withTimeout(rateLimits.fetchInactiveClaudeAccountsOnOpen(false, true), 10_000, undefined),
       rateLimits.fetchInactiveCodexAccountsOnOpen()
     ])
+    void rateLimits.fetchInactiveAntigravityAccountsOnOpen().catch(() => {})
   }
 
   async refreshForMobileSubscriber(): Promise<void> {
@@ -240,6 +224,10 @@ export class RuntimeAccountController {
     return this.requireServices().codexAccounts.selectAccount(accountId)
   }
 
+  hostAccountSelection(provider: 'claude' | 'codex') {
+    return provider === 'claude' ? this.services?.claudeAccounts : this.services?.codexAccounts
+  }
+
   selectCodexForTarget(
     accountId: string | null,
     target: CodexAccountSelectionTarget
@@ -255,7 +243,7 @@ export class RuntimeAccountController {
     const result = await codexAccounts.consumeRateLimitResetCredit(idempotencyKey, expectedScope)
     // A phone replaces its whole snapshot with this one, so it keeps the OpenCode and Devin profiles.
     const snapshot = {
-      ...this.streamDataAccountsSnapshot(),
+      ...readStreamDataAccountsSnapshot(),
       claude: claudeAccounts.listAccounts(),
       codex: result.codex,
       rateLimits: result.rateLimits
@@ -318,14 +306,22 @@ export class RuntimeAccountController {
     return this.requireServices().codexAccounts.addAccountFromHome(sourceHome, target)
   }
 
-  onChanged(listener: (snapshot: AccountsSnapshot) => void): () => void {
+  onChanged(
+    listener: (snapshot: RuntimeAccountsStreamSnapshot) => void,
+    onUsage?: (
+      updates: AccountUsageUpdate[],
+      legacy: AccountUsageUpdate[],
+      revision: number
+    ) => void
+  ): () => void {
     return subscribeRuntimeAccountChanges(
       this.requireServices(),
       {
         stream: () => this.getStreamSnapshot(),
-        dataAccounts: () => this.streamDataAccountsSnapshot()
+        dataAccounts: readStreamDataAccountsSnapshot
       },
-      listener
+      listener,
+      onUsage
     )
   }
 

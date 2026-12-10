@@ -3,11 +3,15 @@ import { claimJournalSqlItemInputs } from './journal-sql-item-claims'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalItemForWire } from '../agent-session-wire/publication/history/agent-session-item-wire-form'
+import { journalPreviewSkeleton } from './journal-preview-item-projection'
 import type Database from '../../sqlite/sync-database'
 import type { JournalWriterCommand } from './journal-writer-command'
 import type { JournalWriterCommit, JournalWriterPublication } from './journal-writer-changes'
 import { applyJournalWriterEffect, type JournalWriterCoordinate } from './journal-writer-effects'
-import { readJournalDomainQueueRevision } from './journal-domain-queue-revision'
+import {
+  readJournalDomainQueueRevision,
+  readJournalDomainWaitingCardCount
+} from './journal-domain-queue-revision'
 
 export function finishJournalSqlCommand(
   db: Database.Database,
@@ -48,7 +52,13 @@ export function finishJournalSqlCommand(
       )
     : []
   // Main-thread commit consumers only inspect metadata/placements; shorten oversized bodies before postMessage.
-  const boundedItems = result.items.map((item) => agentJournalItemForWire(item).item)
+  // A history catch-up publishes a whole import at once, so its messages go as skeletons.
+  const historyCatchUp = isHistoryCatchUp(command)
+  const boundedItems = result.items.map((item) =>
+    historyCatchUp && item.body.kind === 'message'
+      ? journalPreviewSkeleton(item)
+      : agentJournalItemForWire(item).item
+  )
   const publication: JournalWriterPublication = {
     ...(result.resetPrompts || command.operation.kind === 'epoch-replace'
       ? { resetPrompts: true as const }
@@ -70,6 +80,12 @@ export function finishJournalSqlCommand(
     referencedUploads: claims.referencedUploads
   }
   const queue = readJournalDomainQueueRevision(db, command.target.sessionId)
+  const queueWaitingCount = commandMayChangeWaitingCards(
+    command.operation.kind,
+    result.cards.length
+  )
+    ? readJournalDomainWaitingCardCount(db, command.target.sessionId, queue.epoch)
+    : undefined
   return {
     cursor,
     inputChanged:
@@ -78,6 +94,7 @@ export function finishJournalSqlCommand(
         (position) => position.epoch === queue.epoch && position.seq === queue.revision
       ),
     queueRevision: `${queue.epoch}:${queue.revision}`,
+    ...(queueWaitingCount !== undefined ? { queueWaitingCount } : {}),
     keys: [],
     inputKeys: [],
     items: [
@@ -100,6 +117,15 @@ export function finishJournalSqlCommand(
     effects,
     ...(receiptWritten && command.effects ? { receiptWritten: true as const } : {})
   }
+}
+
+function isHistoryCatchUp(command: JournalWriterCommand): boolean {
+  return (
+    command.operation.kind === 'steps' &&
+    command.operation.steps.some(
+      (step) => step.kind === 'settlement' && step.resolution.kind === 'history-catch-up'
+    )
+  )
 }
 
 function publicJournalSqlValue(
@@ -157,4 +183,61 @@ export function journalSqlInputCoordinates(
     epoch,
     seq: position.cursor.sequence
   }))
+}
+
+function commandMayChangeWaitingCards(
+  kind: JournalWriterCommand['operation']['kind'],
+  cardChanges: number
+): boolean {
+  if (cardChanges > 0) {
+    return true
+  }
+  switch (kind) {
+    case 'open':
+    case 'fork-install':
+    case 'epoch-replace':
+    case 'context-clear':
+    case 'queue-insert':
+    case 'queue-update':
+    case 'queue-hold':
+    case 'queue-withdraw':
+    case 'queue-move':
+    case 'queue-steer':
+    case 'automatic-submission':
+    case 'queue-batch':
+    case 'send-admission':
+    case 'submission':
+    case 'dispatch':
+    case 'handover':
+    case 'accept-late':
+    case 'late-dispatch':
+    case 'pending-unknown':
+    case 'pending-reject':
+    case 'queued-reject':
+    case 'hold-unsent':
+    case 'stop-accept':
+      return true
+    case 'command-open':
+    case 'command-settle':
+    case 'context-rewind':
+    case 'dead-generation-settle':
+    case 'edit-lease':
+    case 'goal-withdraw':
+    case 'item':
+    case 'item-claiming':
+    case 'lifecycle':
+    case 'prompt-mutate':
+    case 'queue-reopen':
+    case 'queue-reopen-mark':
+    case 'queue-resume':
+    case 'rewind-cut':
+    case 'shutdown-cut':
+    case 'stale-settle':
+    case 'start-failure-settle':
+    case 'steps':
+    case 'stop':
+    case 'tombstone':
+    case 'unheld-turns-settle':
+      return false
+  }
 }

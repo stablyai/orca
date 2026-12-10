@@ -1,5 +1,12 @@
 import type { BrowserClientHostCommandEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import { canFreeBrowserGuest } from '../../guest-lifecycle/browser-guest-freeing'
+import { canAttemptBrowserGuestUnload } from '../../guest-lifecycle/navigation/browser-guest-unload-policy'
+import {
+  abortAllClientPageUnloadProbes,
+  abortClientPageUnloadProbe,
+  probeAndFreeBrowserClientPage,
+  type ClientPageUnloadProbe
+} from './browser-client-page-free-probe'
 import { assertBrowserClientPageCommandNotAborted } from '../execution/browser-client-page-command-admission'
 import { assertBrowserClientPageAdmission } from './browser-client-page-admission'
 import {
@@ -13,7 +20,6 @@ import {
   type FreedPage
 } from './browser-client-page-freed-record'
 import {
-  commitFreedLivePage,
   createFallbackReopen,
   recreateFreedBrowserClientPage,
   settleFreedPageCommand,
@@ -24,8 +30,6 @@ import {
 import type { BrowserClientPageMemoryOwner } from './browser-client-page-memory-registry'
 import type { BrowserClientRetainedPage } from './browser-client-page-retained-state'
 
-export type { FreedPage }
-
 /**
  * Memory Saver for This-device pages: a hidden page's guest is retired on this desktop while the
  * server keeps its page, and the next view or server command remakes it under the same page id
@@ -35,6 +39,7 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
   readonly freed = new Map<string, FreedPage>()
   readonly dropping = new Map<string, FreedPage>()
   private readonly waking = new Map<string, WakeEntry>()
+  private readonly probing = new Map<string, ClientPageUnloadProbe>()
   private readonly reopening = new Map<string, Promise<void>>()
   private readonly busy = new Map<string, number>()
   private readonly lifetime = new AbortController()
@@ -77,7 +82,7 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
     return this.host.pages.get(browserPageId)?.registration.webContentsId === guestId
   }
 
-  canFree(browserPageId: string, guest: Electron.WebContents): boolean {
+  canFree(browserPageId: string, guest: Electron.WebContents, checking = false): boolean {
     const page = this.host.pages.get(browserPageId)
     return Boolean(
       page &&
@@ -86,25 +91,30 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
       !page.reconciling &&
       page.inventory.state === 'active' &&
       !this.busy.has(browserPageId) &&
+      (checking || (!this.probing.has(browserPageId) && canAttemptBrowserGuestUnload(guest))) &&
       this.host.isSettled(browserPageId) &&
       canFreeBrowserGuest(guest)
     )
   }
 
-  free(browserPageId: string, guest: Electron.WebContents): boolean {
+  async free(
+    browserPageId: string,
+    guest: Electron.WebContents,
+    admitted: () => boolean
+  ): Promise<boolean> {
     const page = this.host.pages.get(browserPageId)
     if (!page || !this.canFree(browserPageId, guest)) {
       return false
     }
-    return commitFreedLivePage({
+    return probeAndFreeBrowserClientPage({
       browserPageId,
       page,
       guest,
-      pages: this.host.pages,
+      host: this.host,
       freedPages: this.freed,
-      failedPages: this.host.failedPages,
-      dependencies: this.host.dependencies,
-      cleanupPage: (target) => this.host.cleanupPage(target)
+      probing: this.probing,
+      lifetimeSignal: this.lifetime.signal,
+      canClose: () => this.canFree(browserPageId, guest, true) && admitted()
     })
   }
 
@@ -137,6 +147,7 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
     const pageId = event.browserPageId
     this.busy.set(pageId, (this.busy.get(pageId) ?? 0) + 1)
     try {
+      await abortClientPageUnloadProbe(this.probing, pageId)
       await this.waitWaking(pageId, signal)
       assertBrowserClientPageCommandNotAborted(signal)
       const freed = this.freed.get(pageId)
@@ -191,6 +202,7 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
   }
 
   async retire(browserPageId: string, pageHostGeneration: number): Promise<boolean | null> {
+    await abortClientPageUnloadProbe(this.probing, browserPageId)
     await this.waitWaking(browserPageId)
     const freed = this.freed.get(browserPageId)
     if (!freed) {
@@ -206,12 +218,11 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
   async close(): Promise<void> {
     this.lifetime.abort()
     this.wakeEpoch.abort()
-    const retirings = [...this.freed.values(), ...this.dropping.values()].map(
-      (freed) => freed.retiring
-    )
+    const retirings = [...this.freed.values(), ...this.dropping.values()].map((f) => f.retiring)
     this.freed.clear()
     this.dropping.clear()
     this.reopening.clear()
+    retirings.push(...abortAllClientPageUnloadProbes(this.probing))
     await Promise.allSettled([this.whenWakesSettled(), ...retirings])
   }
 

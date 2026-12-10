@@ -1,5 +1,7 @@
 import { resolveProviderChildEnv, type ProviderProcessLaunch } from './provider-process-launch'
 import { PROVIDER_SPAWN_FAILURE_MARKER } from './provider-spawn-failure-report'
+import { isBunStandaloneRuntime } from '../../shared/runtime/bun-compiled-executable'
+import { nodeModeEnv } from '../../shared/runtime/install-sibling-require'
 import { resolveProviderExecPath } from './provider-exec-path'
 
 /** Time the provider gets to exit on its own after its stdin ends, before SIGTERM. */
@@ -42,50 +44,41 @@ if (ownerGone()) process.exit(1)
 const childEnv = { ...process.env, ...spec.nodeEnv }
 delete childEnv.ORCA_PROVIDER_SUPERVISOR_SPEC
 delete childEnv.ELECTRON_RUN_AS_NODE
+delete childEnv.BUN_BE_BUN
 // The owner sees only this pid's exit; this marked last stderr line says the provider never started.
 const exitWithSpawnFailure = (error, thrown) => {
   const report = { thrown, code: (error && error.code) || 'UNKNOWN', message: String(error && error.message) }
   try { require('node:fs').writeSync(2, ${JSON.stringify(PROVIDER_SPAWN_FAILURE_MARKER)} + JSON.stringify(report) + '\\n') } catch {}
   process.exit(127)
 }
-// Orca opens the report channel only when it will keep the group's identity. Linux children
-// inherit its fd, so /dev/null takes that slot and only this pid holds the channel.
+// Orca opens extra fds only for the supervisor; /dev/null shields those slots from the provider child.
 const reports = typeof process.send === 'function'
-const reportShield = reports ? require('node:fs').openSync('/dev/null', 'r') : null
+const ownerFd = Number.isInteger(spec.ownerDeathFd) && spec.ownerDeathFd >= 3 ? spec.ownerDeathFd : null
+const shield = reports || ownerFd !== null ? require('node:fs').openSync('/dev/null', 'r') : null
+const extraStdio = shield === null ? [] : Array.from(
+  { length: Math.max(reports ? 1 : 0, (ownerFd ?? 2) - 2) },
+  (_, i) => ((i + 3 === 3 && reports) || i + 3 === ownerFd ? shield : 'ignore')
+)
 let child
 try {
-  child = spawn(providerCommand, providerArgs, {
-    cwd: spec.cwd,
-    env: childEnv,
-    stdio: ['pipe', 'pipe', 'pipe', ...(reportShield === null ? [] : [reportShield])],
-    detached: true
-  })
+  child = spawn(providerCommand, providerArgs, { cwd: spec.cwd, env: childEnv, stdio: ['pipe', 'pipe', 'pipe', ...extraStdio], detached: true })
 } catch (error) {
-  // Node throws most spawn failures (ENOEXEC, ENOTDIR, ...) rather than emitting them.
   exitWithSpawnFailure(error, true)
 }
-// With the group's identity in Orca, a SIGKILL of this pid cannot orphan the group.
+if (shield !== null) { try { require('node:fs').closeSync(shield) } catch {} }
 if (reports) {
-  try { require('node:fs').closeSync(reportShield) } catch {}
   const disconnect = () => { try { process.disconnect() } catch {} }
-  try {
-    if (child.pid) process.send({ pgid: child.pid }, disconnect)
-    else disconnect()
-  } catch { disconnect() }
+  try { if (child.pid) process.send({ pgid: child.pid }, disconnect); else disconnect() } catch { disconnect() }
 }
-let timer
-let ownerShutdownTimer
-let settling = false
-let sigtermGraceCut = false
-let providerExited = false
+let timer, ownerPipe, ownerShutdownTimer
+let settling = false, sigtermGraceCut = false, providerExited = false
+const closeOwnerWatch = () => {
+  if (timer) { clearInterval(timer); timer = null }
+  if (ownerPipe) { try { ownerPipe.destroy() } catch {} ownerPipe = null }
+}
 const providerGroupExists = () => {
   if (!child.pid) return false
-  try {
-    process.kill(-child.pid, 0)
-    return true
-  } catch (error) {
-    return Boolean(error && error.code !== 'ESRCH')
-  }
+  try { process.kill(-child.pid, 0); return true } catch (error) { return Boolean(error && error.code !== 'ESRCH') }
 }
 const waitForProviderGroupExit = async (timeoutMs, stopWaiting = () => false) => {
   const deadline = Date.now() + timeoutMs
@@ -97,9 +90,7 @@ const waitForProviderGroupExit = async (timeoutMs, stopWaiting = () => false) =>
 }
 const reapOwnedProviderGroup = async () => {
   if (!child.pid) return false
-  try { process.kill(-child.pid, 'SIGKILL') } catch (error) {
-    if (error && error.code !== 'ESRCH') return false
-  }
+  try { process.kill(-child.pid, 'SIGKILL') } catch (error) { if (error && error.code !== 'ESRCH') return false }
   return waitForProviderGroupExit(${PROVIDER_GROUP_REAP_TIMEOUT_MS})
 }
 const finishWithProviderOutcome = (code, signal) => {
@@ -113,7 +104,7 @@ const finishWithProviderOutcome = (code, signal) => {
 const stopProviderGroup = (receivedSignal) => {
   if (settling) return
   settling = true
-  clearInterval(timer)
+  closeOwnerWatch()
   if (ownerShutdownTimer) clearTimeout(ownerShutdownTimer)
   try { process.kill(-child.pid, 'SIGTERM') } catch {}
   // A one-shot's helpers die with it once it has exited; a session's keep the grace to clean up.
@@ -161,25 +152,34 @@ const drainProviderOutput = () => {
 const reapProviderExit = async (code, signal) => {
   if (settling) return
   settling = true
-  clearInterval(timer)
+  closeOwnerWatch()
   if (ownerShutdownTimer) clearTimeout(ownerShutdownTimer)
   if (!(await reapOwnedProviderGroup())) return process.exit(1)
   await drainProviderOutput()
   finishWithProviderOutcome(code, signal)
 }
 // An owner that is gone gets the close its owner would have asked for, made here on its behalf.
-timer = setInterval(() => {
-  if (!ownerGone()) return
-  clearInterval(timer)
+const onOwnerGone = () => {
+  if (settling) return
+  closeOwnerWatch()
   process.stdin.unpipe(child.stdin)
   try { child.stdin.end() } catch {}
   // A one-shot's stdin end was its request, so only a stop is left to ask for.
   if (spec.lifetime === 'one-shot' || spec.closeRequest !== 'stdin-end') return stopProviderGroup(null)
   scheduleOwnerShutdown()
-}, 100)
-timer.unref()
+}
+if (ownerFd !== null) {
+  try {
+    ownerPipe = new (require('node:net').Socket)({ fd: ownerFd, readable: true, writable: false })
+    ownerPipe.unref()
+    for (const ev of ['end', 'close', 'error']) ownerPipe.once(ev, onOwnerGone)
+    ownerPipe.resume()
+    if (ownerGone()) onOwnerGone()
+  } catch { ownerPipe = null }
+}
+if (!ownerPipe) { timer = setInterval(() => { if (ownerGone()) onOwnerGone() }, 100); timer.unref() }
 child.once('error', (error) => {
-  clearInterval(timer)
+  closeOwnerWatch()
   exitWithSpawnFailure(error, false)
 })
 child.once('exit', (code, signal) => {
@@ -201,14 +201,20 @@ export type ProviderSupervisorOptions = {
   closeRequest?: ProviderCloseRequest
   /** The process the supervisor serves; it must be the supervisor's parent. */
   ownerPid?: number
+  /** Pipe fd held open by the owner so owner death fires EOF without polling. */
+  ownerDeathFd?: number
   /** The native owner's path, for a host that cannot resolve app resources itself. */
   ownerExecutable?: string
   stdinEndGraceMs?: number
   sigtermGraceMs?: number
 }
 
-// Keep user Node startup options on the provider, outside the Electron supervisor bootstrap.
-const PROVIDER_ONLY_NODE_ENV_KEYS = ['NODE_OPTIONS', 'NODE_REPL_EXTERNAL_MODULE'] as const
+// Keep user Node/Bun startup options on the provider, outside the supervisor bootstrap.
+const PROVIDER_ONLY_NODE_ENV_KEYS = [
+  'NODE_OPTIONS',
+  'NODE_REPL_EXTERNAL_MODULE',
+  'BUN_OPTIONS'
+] as const
 
 // A longer grace than the max stop allows would let recovery or close SIGKILL mid-stop.
 function assertGraceWithin(name: string, graceMs: number, maxMs: number): void {
@@ -229,6 +235,7 @@ export function supervisedPosixLaunch(
   {
     cwd = launch.cwd ?? process.cwd(),
     ownerPid = process.pid,
+    ownerDeathFd,
     lifetime = 'session',
     closeRequest = 'stdin-end-and-sigterm',
     stdinEndGraceMs = PROVIDER_STDIN_END_GRACE_MS,
@@ -251,6 +258,7 @@ export function supervisedPosixLaunch(
     JSON.stringify({
       cwd,
       ownerPid,
+      ownerDeathFd,
       lifetime,
       closeRequest,
       stdinEndGraceMs,
@@ -260,13 +268,19 @@ export function supervisedPosixLaunch(
   ).toString('base64')
   return {
     command: process.execPath,
-    args: ['-e', POSIX_PROVIDER_SUPERVISOR_SCRIPT, '--', launch.command, ...launch.args],
-    // Only the supervisor needs Electron Node mode; the provider env above strips this marker.
-    env: {
+    args: [
+      ...(isBunStandaloneRuntime() ? ['--config=/dev/null', '--no-env-file'] : []),
+      '-e',
+      POSIX_PROVIDER_SUPERVISOR_SCRIPT,
+      '--',
+      launch.command,
+      ...launch.args
+    ],
+    // Only the supervisor needs Node/Bun interpreter mode; the provider env above strips these markers.
+    env: nodeModeEnv({
       ...supervisorEnv,
-      ELECTRON_RUN_AS_NODE: '1',
       ORCA_PROVIDER_SUPERVISOR_SPEC: supervisorSpec
-    }
+    })
   }
 }
 

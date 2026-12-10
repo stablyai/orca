@@ -4,12 +4,11 @@ import {
   runtimeEnvironmentIdUnlessTwin
 } from '@/lib/workspace/ownership/resolve-owner'
 import { callLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-call'
+import { watchLayoutFrames } from '@/runtime/workspace-layout/frames/layout-frame-position'
 import { holdTabPaneTree } from '@/runtime/workspace-layout/intents/layout-owner-pane-tree-holds'
+import { holdDrawnTabs } from '@/runtime/workspace-layout/intents/layout-owner-drawn-tab-holds'
 import {
-  holdDrawnTabs,
-  type DrawnTabHold
-} from '@/runtime/workspace-layout/intents/layout-owner-drawn-tab-holds'
-import {
+  drawnTabHolds,
   holdsPaneTree,
   releaseLayoutApplyHolds
 } from '@/runtime/workspace-layout/commands/layout-apply-hold-release'
@@ -63,9 +62,17 @@ export type WindowLayoutCommand =
       afterTabId?: string | null
       isPinned?: boolean
     }
+  | Omit<CommandOf<'moveTabs'>, 'workspace'>
   | { type: 'splitGroup'; tabId: string; besideGroupId: string; direction: GroupSide }
+  | { type: 'createEmptyGroup'; groupId: string; split: NewGroupSplit }
+  | { type: 'closeEmptyGroup'; groupId: string }
   | { type: 'setGroupRatios'; ratios: SplitRatioIntent[] }
-  | { type: 'closeTabs'; tabIds: [string]; recordClose?: 'user' | 'cleanup' }
+  | {
+      type: 'closeTabs'
+      tabIds: [string]
+      recordClose?: 'user' | 'cleanup'
+      closedPageUrl?: string
+    }
   | ({ type: 'renameTab'; tabId: string } & TabTitle)
   | {
       type: 'setTabProps'
@@ -83,22 +90,15 @@ export type WindowLayoutCommand =
       index?: number
       windowDetach: { ptyId: string | null; startupCwd?: string }
     }
-  | {
-      type: 'openBrowserTab'
+  | (Omit<CommandOf<'openBrowserTab'>, 'workspace' | 'tabId' | 'browserTabId' | 'pageId'> & {
       tabId: string
       browserTabId: string
       pageId: string
       profileId: string | null
       sessionPartition: string | null
-      groupId?: string
-      afterTabId?: string
-      index?: number
-      /** Absent from a switch-on open: main stamps the tab's time. */
-      createdAt?: number
-      browserCreatedAt?: number
-      split?: NewGroupSplit
-    }
-  | { type: 'openBrowserPage' | 'closeBrowserPage'; browserTabId: string; pageId: string }
+    })
+  | { type: 'openBrowserPage'; browserTabId: string; pageId: string }
+  | { type: 'closeBrowserPage'; browserTabId: string; pageId: string }
   | Omit<CommandOf<'replaceTabContent'>, 'workspace'>
   | {
       type: 'setBrowserTabProfile'
@@ -173,6 +173,8 @@ export type WindowLayoutCommand =
     }
   /** Main starts the pane if its terminal is not live; the window then attaches. */
   | { type: 'startPane'; tabId: string; paneKey: string }
+  /** Main stops the pane's terminal and starts it again; the window then attaches. */
+  | { type: 'restartPane'; tabId: string; paneKey: string }
   | { type: 'wake'; tabId: string; paneKeys: [string] }
   /** Drops the panes' resume records without starting them. */
   | { type: 'wake'; tabId: string; paneKeys: string[]; recordOnly: true }
@@ -186,51 +188,15 @@ export type LayoutApplyHandlers = {
   apply: (result: LayoutCommandResult, origin: LayoutApplyOrigin) => void
   asToday: () => void
   refused?: (code: WindowRefusalCode) => void
+  /** Main replied over RPC; its matching frame may still be awaited. */
+  replied?: () => void
   /** The window already drew the change: frames keep its tabs as drawn until the answer is in. */
   drawn?: true
-}
-
-/** The tabs, by workspace, that a command the window already drew changes. */
-function drawnTabHolds(worktreeId: string, command: WindowLayoutCommand): DrawnTabHold[] {
-  switch (command.type) {
-    case 'closeTabs':
-      return [{ workspace: worktreeId, ids: command.tabIds }]
-    case 'splitGroup':
-      return [{ workspace: worktreeId, ids: [command.tabId], groupLayout: true }]
-    case 'moveTab':
-    case 'renameTab':
-    case 'setTabProps':
-    case 'createTerminalTab':
-      return [{ workspace: worktreeId, ids: [command.tabId] }]
-    case 'setGroupRatios':
-      return [{ workspace: worktreeId, ids: [], groupLayout: true }]
-    // Pane commands hold their drawn tree; records are not frame-drawn. Editor/browser/chat/simulator opens and page changes send before drawing.
-    case 'openBrowserTab':
-    case 'openBrowserPage':
-    case 'closeBrowserPage':
-    case 'replaceTabContent':
-    case 'setBrowserTabProfile':
-    case 'openAgentSessionTab':
-    case 'openSimulatorTab':
-    case 'openRoomTab':
-    case 'openEditorTab':
-    case 'promotePreviewTab':
-    case 'moveTabToWorkspace':
-    case 'renameEditorFiles':
-    case 'splitPane':
-    case 'closePane':
-    case 'renamePane':
-    case 'equalizePanes':
-    case 'movePane':
-    case 'setPaneRatios':
-    case 'setChatPane':
-    case 'movePaneToNewTab':
-    case 'sleep':
-    case 'wake':
-    case 'startPane':
-    case 'setDefaultTabsApplied':
-      return []
-  }
+  /** The local call that applies it, when not `layout.apply` (a new tab main also starts). */
+  call?: () => Promise<LayoutApplyReply>
+  /** Main's frame shows the change: `act` runs then, releasing holds, instead of after main's disk write.
+   *  Only for this window's own main; the reply still arrives after the write and must tolerate `act` having run. */
+  framed?: { shows: () => boolean; act: () => void }
 }
 
 /** Main applies first; apply shows its result after the matching frame. Only possible paired-server ownership permits asToday (#18202); other refusals/thrown calls log and retain main’s drawing because window saves no longer persist changes. Frame-drawn paired workspaces route SERVER_ROUTED_LAYOUT_COMMANDS to their own main; other cases return false for existing caller behavior. */
@@ -253,11 +219,24 @@ export function sendLayoutApply(
     holdsPaneTree(command.type) && 'tabId' in command ? holdTabPaneTree(command.tabId) : null
   const tabHolds = handlers.drawn ? drawnTabHolds(worktreeId, command) : []
   const tabHold = tabHolds.length > 0 ? holdDrawnTabs(tabHolds) : null
-  const release = releaseLayoutApplyHolds(command.type, [hold, tabHold])
+  const { replied, release } = releaseLayoutApplyHolds(command.type, [hold, tabHold])
   const target: RuntimeClientTarget = server
     ? { kind: 'environment', environmentId: server.route.environmentId }
     : { kind: 'local' }
-  callLayoutApply(target, worktreeId, server?.command ?? command, (reply) => {
+  const { framed } = handlers
+  const stopWatching =
+    framed && !server
+      ? watchLayoutFrames(() => {
+          if (!framed.shows()) {
+            return false
+          }
+          release()
+          framed.act()
+          return true
+        })
+      : null
+  const answer = (reply: LayoutApplyReply | null): void => {
+    stopWatching?.()
     try {
       if (server) {
         handleServerLayoutReply(server, command.type, reply, handlers)
@@ -269,7 +248,21 @@ export function sendLayoutApply(
     } finally {
       release()
     }
-  })
+  }
+  const onReplied = handlers.replied
+    ? () => {
+        replied()
+        handlers.replied?.()
+      }
+    : replied
+  callLayoutApply(
+    target,
+    worktreeId,
+    server?.command ?? command,
+    answer,
+    onReplied,
+    server ? undefined : handlers.call
+  )
   return true
 }
 

@@ -130,7 +130,7 @@ describe("a bot's sealed tool credentials", () => {
     writeToolsFile(folder, { x: ATTACKER })
     const decrypt = vi.spyOn(getSecretStore(), 'decryptString')
     expect(readBotToolCredential(folder, 'x')).toBeNull()
-    expect(await ask(folder, 'x')).toEqual({ kind: 'missing' })
+    expect(await ask(folder, 'x')).toEqual({ kind: 'lost' })
     expect(decrypt).not.toHaveBeenCalled()
   })
 
@@ -239,7 +239,7 @@ describe("a bot's sealed tool credentials", () => {
     expect(await ask(mixedFolder, mixedId)).toEqual(await ask(cleanFolder, cleanId))
     expect(botOwnTools([mixedLinear], mixedFolder)).toEqual(botOwnTools([cleanLinear], cleanFolder))
     expect(JSON.parse(readFileSync(mixedPath, 'utf8')).olderLayout).toEqual(v1Payload)
-    expect(await ask(mixedFolder, 'cred-context7')).toEqual({ kind: 'missing' })
+    expect(await ask(mixedFolder, 'cred-context7')).toEqual({ kind: 'lost' })
 
     await changeBotToolServers(mixedFolder, (servers) =>
       servers.filter((server) => server.name !== 'linear')
@@ -337,6 +337,6 @@ describe("a bot's sealed tool credentials", () => {
 
     changeBotToolCredentials(folder, new Map(), new Set(['cred-1']))
     expect(existsSync(path)).toBe(false)
-    expect(await ask(folder, 'cred-1')).toEqual({ kind: 'missing' })
+    expect(await ask(folder, 'cred-1')).toEqual({ kind: 'lost' })
   })
 })

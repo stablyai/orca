@@ -65,6 +65,8 @@ export type ProviderTimelineEvent =
       state: 'completed' | 'interrupted'
       /** Absent provider verdict remains unknown. */
       outcome?: AgentJournalTurnOutcome
+      /** A cancellation Orca made only to take a newer message (AgentJournalTurnLifecycle). */
+      steered?: true
       durationMs?: number
     }
   /** Background-task messages outlive their initiating call/turn and become unverifiable on session end. */
@@ -110,7 +112,7 @@ export type ProviderTimelineEvent =
   | ({ type: 'context.usage'; usage: AgentSessionContextUsage } & Joined)
   | { type: 'activity'; text: string | null }
   /** Unmodeled traffic uses the bounded fallback row. */
-  | ({ type: 'provider.frame'; frameKind: string; payload: unknown } & Joined)
+  | ({ type: 'provider.frame'; frameKind: string; payload: unknown } & Produced & Joined)
   /** Record only host-provable session-end outcomes. */
   | {
       type: 'session.ended'

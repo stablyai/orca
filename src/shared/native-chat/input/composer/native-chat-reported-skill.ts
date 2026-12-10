@@ -2,6 +2,7 @@ import type { DiscoveredSkill } from '../../../skills/discovery/skills'
 import type { NativeChatSessionSkill } from '../commands/native-chat-slash-commands'
 import type { NativeChatPickerItem } from './native-chat-picker-items'
 import { isSafeDisplayText, stripUnsafeDisplayCharacters } from '../../../text/display-text-safety'
+import { sliceAtCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
 
 export function locatedPickerSkill(
   skill: NativeChatSessionSkill,
@@ -16,19 +17,26 @@ export function locatedPickerSkill(
     id: `skill:${path}`,
     name: skill.name,
     token: `${skillSigil}${skill.name}`,
-    description: description ? stripUnsafeDisplayCharacters(description).slice(0, 240) : null,
+    description: description
+      ? sliceAtCodeUnitLimit(stripUnsafeDisplayCharacters(description), 240)
+      : null,
     ...argumentHintCopy(skill),
     sources: scanned ? [{ sourceKind: scanned.sourceKind, skillFilePath: path }] : [],
     path,
-    ...(duplicate ? { location: stripUnsafeDisplayCharacters(path).slice(0, 4096) } : {})
+    ...(duplicate
+      ? { location: sliceAtCodeUnitLimit(stripUnsafeDisplayCharacters(path), 4096) }
+      : {})
   }
 }
 
-type ReportedSkillCopy = Pick<NativeChatSessionSkill, 'description' | 'argumentHint'>
+type ReportedSkillCopy = Pick<
+  NativeChatSessionSkill,
+  'description' | 'argumentHint' | 'unavailableReason'
+>
 
 function argumentHintCopy(reported: ReportedSkillCopy | undefined): { argumentHint?: string } {
   const hint = reported?.argumentHint
-    ? stripUnsafeDisplayCharacters(reported.argumentHint).slice(0, 80)
+    ? sliceAtCodeUnitLimit(stripUnsafeDisplayCharacters(reported.argumentHint), 80)
     : ''
   return hint ? { argumentHint: hint } : {}
 }
@@ -40,9 +48,18 @@ export function withReportedSkillCopy(
   const description =
     skill.description ??
     (reported?.description
-      ? stripUnsafeDisplayCharacters(reported.description).slice(0, 240)
+      ? sliceAtCodeUnitLimit(stripUnsafeDisplayCharacters(reported.description), 240)
       : null)
-  return { ...skill, description, ...argumentHintCopy(reported) }
+  const unavailableReason = reported?.unavailableReason
+    ? sliceAtCodeUnitLimit(stripUnsafeDisplayCharacters(reported.unavailableReason), 240)
+    : ''
+  return {
+    ...skill,
+    ...(unavailableReason
+      ? { description: unavailableReason, unavailableReason }
+      : { description }),
+    ...argumentHintCopy(reported)
+  }
 }
 
 // Names are inserted PTY tokens, never visual prefixes. CSS truncates display; reject unsafe lengths without slicing tokens.
@@ -58,6 +75,35 @@ export function getSafeSkillName(skill: DiscoveredSkill): string | null {
 
 export function skillDirectoryName(skill: Pick<DiscoveredSkill, 'directoryPath'>): string {
   return skill.directoryPath.split(/[\\/]/).findLast(Boolean) ?? ''
+}
+
+export const MCP_SKILL_NOTICES = {
+  connecting: 'Connecting… its skills appear once it’s ready.',
+  needsSignIn: 'Needs sign-in. Sign in from /mcp to use its skills.',
+  signInNotShared: 'Chat can’t check this server for skills: Claude Code holds its sign-in.'
+} as const
+
+export function localizeSkillUnavailableReason(
+  reason: string,
+  t: (key: string, fallback: string) => string
+): string {
+  const n = MCP_SKILL_NOTICES
+  return reason === n.connecting
+    ? t(
+        'components.native-chat.composer.mcpSkillConnecting',
+        'Connecting… its skills appear once it’s ready.'
+      )
+    : reason === n.needsSignIn
+      ? t(
+          'components.native-chat.composer.mcpSkillNeedsSignIn',
+          'Needs sign-in. Sign in from /mcp to use its skills.'
+        )
+      : reason === n.signInNotShared
+        ? t(
+            'components.native-chat.composer.mcpSkillSignInNotShared',
+            'Chat can’t check this server for skills: Claude Code holds its sign-in.'
+          )
+        : reason
 }
 
 export function isTokenSafe(value: string): boolean {

@@ -10,13 +10,11 @@ import type { RuntimeLinearCommandSurface } from './integrations/linear/runtime-
 import { installRuntimeLinearCommandSurface } from './integrations/linear/runtime-linear-command-surface'
 import { publishNativeChatPreferenceChanges } from './agent-session/launch/runtime-native-chat-preference-events'
 import { publishSettingsChanges } from './client/settings/runtime-settings-change-events'
-import {
-  publishBotSidebarViewChanges,
-  publishWorkspaceViewChanges
-} from './client/settings/runtime-workspace-view-change-events'
+import { publishWorkspaceViewChanges } from './client/settings/runtime-workspace-view-change-events'
+import { publishBotViewChanges } from '../bots/bot-view-change-publication'
 import { syncPRAutoRefreshCadence } from '../github/pull-requests/refresh/pr-auto-refresh-cadence-sync'
 import { sidebarFactsRuntime } from './sidebar-inputs/orca-runtime-sidebar-temporal'
-import { OrcaRuntimeWithRelayHostNotices } from './construction/orca-runtime-relay-host-notices'
+import { OrcaRuntimeWithClosedTabReopen } from './session-tabs/reopen/closed-tab-reopen-runtime'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import type { RuntimeCommandSurfaceHost } from './construction/runtime-installed-command-surfaces'
@@ -64,11 +62,12 @@ import {
 import type { scrubBotToolSecrets } from './rpc/methods/bots-tools'
 import type { PeerServerAnswerStatus } from './orchestration/federation/peer-mail/peer-mail-relay'
 import { LazyPeerMailRelay } from './orchestration/federation/peer-mail/lazy-peer-mail-relay'
-import { structuredAgentSessionHostTabId } from '../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import { runtimeBotChatTreeIndex } from '../bots/bot-chat-tree-host'
+import { watchPairedServerAskListening } from './orchestration/federation/paired-server-asks/paired-server-ask-listening'
+import { publishEveryonesActivityMarkChanges } from './client/activity-marks/teammate-activity-marks'
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The existing Linear installer supplies the canonical prototype surface.
-class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
+class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
   protected override assertStructuredQueuedMessageAllowed(sessionId: string, messageId: string) {
     botGroups.assertBotGroupQueuedMessageAllowed(this, sessionId, messageId)
   }
@@ -110,9 +109,15 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
     this.ensureOrchestrationPeerMailRelay()
   }
 
-  ensureOrchestrationPeerMailRelay(environmentId?: string): void {
+  /** `listen` looks at every paired server again, for asks an agent here can now take. */
+  ensureOrchestrationPeerMailRelay(environmentId?: string, options?: { listen: true }): void {
     this.peerMailRelay ??= new LazyPeerMailRelay(this, () => this.orchestrationEnvironmentTransport)
-    this.peerMailRelay.ensure(environmentId)
+    this.peerMailRelay.ensure(environmentId, options)
+  }
+
+  /** Whether the pairing store still holds this server; true when there is no store to ask. */
+  async isOrchestrationEnvironmentPaired(environmentId: string): Promise<boolean> {
+    return (await this.orchestrationEnvironmentTransport?.hasEnvironment?.(environmentId)) !== false
   }
 
   /** What the pull loop last heard from a paired server, without asking it. */
@@ -193,7 +198,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
     return this.references.find(params)
   }
 
-  constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithRelayHostNotices>) {
+  constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithClosedTabReopen>) {
     super(...args)
     // Headless hosts must register both invalidators themselves; they never load desktop IPC.
     registerDetectedWorktreeScanInvalidation()
@@ -201,12 +206,14 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
     onWorktreeCatalogHeadsPatched(() => this.invalidateResolvedWorktreeCache())
     registerWorktreeCatalogRoutes(this.store)
     publishWorkspaceViewChanges(this.store, (event) => this.emitClientEvent(event))
-    publishBotSidebarViewChanges(this.store, () => this.notifyBotsChanged({ kinds: ['bot'] }))
+    publishBotViewChanges(this.store, this)
     publishNativeChatPreferenceChanges(this.store, (event) => this.emitClientEvent(event))
     publishSettingsChanges(this.store, (event) => this.emitClientEvent(event))
+    publishEveryonesActivityMarkChanges(this.store, (event) => this.emitClientEvent(event))
     announceAgentCliUpdatesFinished((event) => this.emitClientEvent(event))
     this.botSessions = botSessionHooks(this)
     this.botChatTreeIndex = runtimeBotChatTreeIndex(this)
+    watchPairedServerAskListening(this, this.store?.onSettingsChanged?.bind(this.store))
     this.automation.botChat = botGroups.withGroupRoomChats(this, this.automation.botChat)
     syncPRAutoRefreshCadence(this.store)
   }
@@ -230,17 +237,10 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
   publishAgentLaunchTab(
     request: Omit<AgentLaunchTabPublishRequest, 'requestId'>
   ): Promise<AgentLaunchTabPublished> | null {
-    if (!this.notifier?.publishAgentLaunchTab || !this.hasAuthoritativeWindow()) {
-      return null
-    }
-    return this.notifier.publishAgentLaunchTab(request)
-  }
-
-  /** The window follows a listed active chat only on its own intent (#5435), so a focused launch names it. */
-  focusLaunchedChatInHostWindow(worktreeId: string, sessionId: string): void {
-    this.notifier?.focusEditorTab?.(structuredAgentSessionHostTabId(sessionId), worktreeId, {
-      userInitiated: true
-    })
+    const notifier = this.windowNotifierFor(request.worktreeId)
+    return this.hasAuthoritativeWindow()
+      ? (notifier?.publishAgentLaunchTab?.(request) ?? null)
+      : null
   }
 
   /** Retain final verdicts, clear settled ones, and remove withdrawn panes without removing split siblings. */
@@ -282,6 +282,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
     store: () => this.store,
     homeHostId: (key) => this.tryGetWorkspaceSessionHostIdForWorktree(key),
     liveTitle: (ptyId) => this.getTrackedDisplayTitleForPty(ptyId) || null,
+    routeListingToken: () => this.resolvedWorktrees.peek(),
     ...this.paneFactSources()
   })
 
@@ -299,11 +300,8 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
   }
 
   /** Read-only layout stream; layout.subscribe is not advertised yet. */
-  subscribeWorkspaceLayouts(
-    listener: Parameters<WorkspaceLayouts.WorkspaceLayoutStream['subscribe']>[0]
-  ): ReturnType<WorkspaceLayouts.WorkspaceLayoutStream['subscribe']> {
-    return this.workspaceLayoutStream.subscribe(listener)
-  }
+  subscribeWorkspaceLayouts: WorkspaceLayouts.WorkspaceLayoutStream['subscribe'] = (listener) =>
+    this.workspaceLayoutStream.subscribe(listener)
 
   /** Current main-owned layout projection, independent of window availability. */
   get workspaceLayoutReads(): WorkspaceLayouts.WorkspaceLayoutReads {
@@ -329,24 +327,26 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
         { ...this.layoutCommandRun(command), ...run }
       )
     // Order sleep/wake after previously accepted hook statuses.
-    const reply = await (ORCA_LAYOUT_OWNER_IS_MAIN && ['sleep', 'wake'].includes(command.type)
-      ? this.inResumeRecordOrder(apply)
-      : (placing?.then(apply) ?? apply()))
-    // The frame precedes the reply so the window can wait for its visible change.
-    return { ...reply, frameSeq: this.workspaceLayoutStream.settledSeq() }
+    return this.answerLayoutWrite(() =>
+      ORCA_LAYOUT_OWNER_IS_MAIN && ['sleep', 'wake'].includes(command.type)
+        ? this.inResumeRecordOrder(apply)
+        : this.recordingLayoutClose(command, () => placing?.then(apply) ?? apply())
+    )
   }
+
+  /** Answers a layout-changing request once the writes it queued commit, naming the frame that shows them. */
+  answerLayoutWrite = <T extends object>(request: () => Promise<T>) =>
+    this.workspaceLayoutStream.replyAfterCommit(request)
 
   /** Display-only copies of paired-server layouts. */
-  getRemoteLayoutSnapshots(
+  getRemoteLayoutSnapshots = (
     environmentIds?: ReadonlySet<string>
-  ): Record<string, RemoteLayoutSnapshot> {
-    return this.store?.getRemoteLayoutSnapshots?.(environmentIds) ?? {}
-  }
+  ): Record<string, RemoteLayoutSnapshot> =>
+    this.store?.getRemoteLayoutSnapshots?.(environmentIds) ?? {}
 
   /** Return the already-open record store without waiting. */
-  openedAgentSessionRecordStore(): AgentSessionRecordStore | null {
-    return peekOpenedAgentSessionRecordStore()
-  }
+  openedAgentSessionRecordStore = (): AgentSessionRecordStore | null =>
+    peekOpenedAgentSessionRecordStore()
 }
 // Linear installs these methods on the final runtime prototype below.
 // oxlint-disable-next-line typescript/consistent-type-definitions -- SAFETY: This merge models the installed Linear API.

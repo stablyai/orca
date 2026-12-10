@@ -1,9 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '../../../store/index'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { structuredChatShownName } from '@/runtime/native-chat/naming/structured-chat-shown-name'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import { useBotsEnabled, useHostBots } from '@/lib/bot-catalog'
+import type { Bot } from '../../../../../shared/bot-types'
+import { workspaceMayHaveAgent } from '../../../../../shared/bots/workspace-agent-resolution'
+import type { ResumeCandidate } from '../tree/native-chat-resume-on-restart-grouping'
 import { NATIVE_CHAT_RESUME_SETTING_SECTION_ID } from '../../settings/chat/native-chat-resume-setting-target'
 import {
   useNativeChatRestartOffer,
@@ -12,7 +17,11 @@ import {
 import type { NativeChatRestartStore } from '../offers/native-chat-restart-runtime-store'
 import type { ResumeFailureAction } from '../failures/native-chat-resume-failure-guidance'
 import { resumeRunFailures } from '../runs/native-chat-resume-run-view'
-import { resumeToastShowsDetails, resumeToastView } from './native-chat-resume-toast-view'
+import {
+  resumeRowBot,
+  resumeToastShowsDetails,
+  resumeToastView
+} from './native-chat-resume-toast-view'
 import { NativeChatResumeToast } from './NativeChatResumeToast'
 import { useResumeToastAutoDismiss } from './use-resume-toast-auto-dismiss'
 
@@ -94,6 +103,19 @@ export function ConnectedNativeChatResumeToast({
   const feed = getStructuredAgentSessionStatusFeed(store.target)
   const nameFor = (sessionId: string, fallback: string) =>
     structuredChatShownName(feed, sessionId)?.trim() || fallback
+  // Read host bots only after Details opens and a chat row can belong to a bot.
+  const [detailsOpened, setDetailsOpened] = useState(false)
+  const botsEnabled = useBotsEnabled()
+  const hostId = getRuntimeTargetHostId(store.target)
+  const mayHaveBot =
+    detailsOpened &&
+    view.rows.some(
+      (row) =>
+        row.candidate.surface !== 'terminal' && workspaceMayHaveAgent(row.candidate.workspaceId)
+    )
+  const hostBots = useHostBots(hostId, botsEnabled && mayHaveBot)
+  const botFor = (candidate: ResumeCandidate): Bot | null =>
+    resumeRowBot(hostBots, candidate, hostId)
 
   const onRowAction = (action: ResumeFailureAction, sessionId: string): void => {
     if (action === 'dismiss') {
@@ -124,7 +146,9 @@ export function ConnectedNativeChatResumeToast({
     <div
       ref={root}
       // Unstyled toasts aren't given the toaster's width; fill it rather than shrink to the text.
-      className="w-[var(--width,100%)] max-w-full"
+      // At sonner's own max-width:600px breakpoint every toast row is sized to the window instead, so
+      // fill that row to keep both edges in line with the standard toasts stacked beside it.
+      className="w-[var(--width,100%)] max-w-full [@media(max-width:600px)]:w-full"
     >
       {view.rows.length > 0 && (
         <NativeChatResumeToast
@@ -132,9 +156,13 @@ export function ConnectedNativeChatResumeToast({
           machineName={remote ? machineName : undefined}
           listedAt={listedAt}
           nameFor={nameFor}
+          botFor={botFor}
           onResume={(ids) => void store.continueNativeChatRestartOffer(ids)}
           onRowAction={onRowAction}
-          onDetailsOpened={onDetailsOpened}
+          onDetailsOpened={() => {
+            setDetailsOpened(true)
+            onDetailsOpened()
+          }}
           onDismissAll={
             remote
               ? undefined
