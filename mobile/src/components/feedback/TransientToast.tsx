@@ -11,17 +11,17 @@ import { useThemedStyles } from '../../theme/themed-styles'
 
 const { toastIn, toastOut } = MOTION_ROLES
 
-/** A message that shows for three seconds (five with an action), for surfaces that cover the session's own toast. */
+/** A message that defaults to three seconds (five with an action), for surfaces that cover the session's own toast. */
 export function useTransientToast() {
   const [message, setMessage] = useState<string | null>(null)
   const [action, setAction] = useState<TransientToastAction | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   // A plain toast (such as an unrelated error) queues behind an active action toast so Undo stays reachable.
   const activeAction = useRef(false)
-  const queuedMessage = useRef<string | null>(null)
+  const queuedMessage = useRef<Pick<ToastContent, 'message' | 'durationMs'> | null>(null)
   const generation = useRef(0)
   useEffect(() => () => clearTimeout(timer.current), [])
-  const present = useCallback((text: string, next?: TransientToastAction) => {
+  const present = useCallback((text: string, next?: TransientToastAction, durationMs = 3_000) => {
     clearTimeout(timer.current)
     generation.current += 1
     const gen = generation.current
@@ -30,7 +30,7 @@ export function useTransientToast() {
       const queued = queuedMessage.current
       queuedMessage.current = null
       if (queued !== null) {
-        present(queued)
+        present(queued.message, undefined, queued.durationMs)
       } else {
         setMessage(null)
         setAction(null)
@@ -74,22 +74,22 @@ export function useTransientToast() {
         setMessage(null)
         setAction(null)
       }
-    }, 3_000)
+    }, durationMs)
   }, [])
   const show = useCallback(
-    (text: string, next?: TransientToastAction) => {
+    (text: string, next?: TransientToastAction, durationMs?: number) => {
       if (!next && activeAction.current) {
-        queuedMessage.current = text
+        queuedMessage.current = { message: text, durationMs }
         return
       }
-      present(text, next)
+      present(text, next, durationMs)
     },
     [present]
   )
   const showToast = useCallback(
     (toast: string | ToastContent) => {
-      const { message: text, action: next } = toastContent(toast)
-      show(text, next ?? undefined)
+      const { message: text, action: next, durationMs } = toastContent(toast)
+      show(text, next ?? undefined, durationMs)
     },
     [show]
   )

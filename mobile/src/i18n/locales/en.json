@@ -6951,7 +6951,7 @@
         "automation": "Automation",
         "automationOn": "Will wake the agent for this item",
         "watchingPr": "Watching PR #{{number}}",
-        "filePathGuidance": "Items open paths relative to the bot's folder. Open other files from their workspace's Files, or attach a copy in an item comment."
+        "filePathGuidance": "Can’t open “{{name}}” from this item. Open it from its workspace’s Files, or attach a copy in an item comment on desktop."
       },
       "open": {
         "failed": "Couldn’t open this item.",

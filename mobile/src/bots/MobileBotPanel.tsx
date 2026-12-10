@@ -2,6 +2,7 @@
 // on a host that serves items to phones. Tabs Items · Chats · Files, Items first; the gear pushes the bot's
 // settings, and an item, an access request or an automation opens as a page pushed over it, with Back
 // returning one page at a time. Its toast sits just above the bottom, or above an item page's comment box.
+import type { ToastContent } from '../components/feedback/toast-content'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -90,7 +91,7 @@ export function MobileBotPanel(props: {
   /** Opens an item's chat, or another chat of its agent by id; the panel closes first. */
   onOpenItemChat: (item: BotItem, chatId?: string) => void
   /** Opens a file an item links; a path outside the bot's folder is refused with a toast. */
-  onOpenFile: (path: string, showToast: (message: string) => void) => void
+  onOpenFile: (path: string, showToast: (notice: ToastContent) => void) => void
   home: Parameters<typeof MobileBotSettingsTab>[0]['home']
 }) {
   const styles = useThemedStyles(stylesSheet)

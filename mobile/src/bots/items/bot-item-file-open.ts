@@ -8,6 +8,7 @@ import {
   navigateToMobileFilePreview,
   type MobileFilePreviewRouter
 } from '../../files/preview/mobile-file-preview-navigation'
+import type { ToastContent } from '../../components/feedback/toast-content'
 import type { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import {
   normalizeFilePath,
@@ -25,7 +26,7 @@ export function openBotItemFile(input: {
   executionHost?: ExecutionHostId
   worktreeId: string
   t: ReturnType<typeof useMobileTranslation>
-  toast: (message: string) => void
+  toast: (notice: ToastContent) => void
   /** Closes a sheet once the preview is up; a page stays under it, for Back. */
   onRequestClose?: () => void
 }): void {
@@ -51,12 +52,14 @@ export function openBotItemFile(input: {
   const { path: filePath, line, column } = splitFilePathLineSuffix(path)
   // Only a file in the bot's folder opens, as on the desktop.
   if (!isBotFolderPath(filePath)) {
-    toast(
-      t(
+    toast({
+      message: t(
         'bots.items.link.filePathGuidance',
-        "Items open paths relative to the bot's folder. Open other files from their workspace's Files, or attach a copy in an item comment."
-      )
-    )
+        'Can’t open “{{name}}” from this item. Open it from its workspace’s Files, or attach a copy in an item comment on desktop.',
+        { name: displayNameFromPreviewPath(filePath) }
+      ),
+      durationMs: 8_000
+    })
     return
   }
   navigateToMobileFilePreview(
