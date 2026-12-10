@@ -25870,6 +25870,19 @@
     },
     "annotateTray": {
       "elementCount": "{{count}} 个元素"
+    },
+    "signInImport": {
+      "title": "已在 {{browser}} 中登录 {{site}}?",
+      "detail": "从 {{browser}}({{profile}})导入 {{site}} 的 Cookie,即可在这里使用该登录。其他网站保持不变。",
+      "never": "此网站不再询问",
+      "importing": "正在导入…",
+      "retry": "重试",
+      "import": "从 {{browser}} 导入",
+      "notNow": "以后再说",
+      "imported_other": "已从 {{browser}} 导入 {{count}} 个 {{site}} Cookie",
+      "importedCount_other": "已从 {{browser}} 导入 {{countLabel}} 个 {{site}} Cookie",
+      "settingLabel": "在登录页面上建议导入登录信息",
+      "settingDescription": "打开登录页面时,如果此电脑上的其他浏览器有该网站更新的 Cookie,则建议只导入该网站。"
     }
   },
   "runtimeRpc": {

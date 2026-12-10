@@ -26296,6 +26296,23 @@
     },
     "annotateTray": {
       "elementCount": "{{count}} elementos"
+    },
+    "signInImport": {
+      "title": "¿Has iniciado sesión en {{site}} en {{browser}}?",
+      "detail": "Importa las cookies de {{site}} desde {{browser}} ({{profile}}) para usar ese inicio de sesión aquí. Los demás sitios no cambian.",
+      "never": "No preguntar para este sitio",
+      "importing": "Importando…",
+      "retry": "Reintentar",
+      "import": "Importar desde {{browser}}",
+      "notNow": "Ahora no",
+      "imported_one": "Se importó {{count}} cookie de {{site}} desde {{browser}}",
+      "imported_many": "Se importaron {{count}} cookies de {{site}} desde {{browser}}",
+      "imported_other": "Se importaron {{count}} cookies de {{site}} desde {{browser}}",
+      "importedCount_one": "Se importó {{countLabel}} cookie de {{site}} desde {{browser}}",
+      "importedCount_many": "Se importaron {{countLabel}} cookies de {{site}} desde {{browser}}",
+      "importedCount_other": "Se importaron {{countLabel}} cookies de {{site}} desde {{browser}}",
+      "settingLabel": "Sugerir importar inicios de sesión en páginas de inicio de sesión",
+      "settingDescription": "Cuando se abre una página de inicio de sesión y otro navegador de este equipo tiene cookies más recientes de ese sitio, ofrece importar solo ese sitio."
     }
   },
   "runtimeRpc": {

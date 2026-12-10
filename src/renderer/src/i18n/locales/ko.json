@@ -25854,6 +25854,19 @@
     },
     "annotateTray": {
       "elementCount": "요소 {{count}}개"
+    },
+    "signInImport": {
+      "title": "{{browser}}에서 {{site}}에 로그인되어 있나요?",
+      "detail": "{{browser}}({{profile}})에서 {{site}} 쿠키를 가져와 여기서 그 로그인을 사용하세요. 다른 사이트는 그대로입니다.",
+      "never": "이 사이트는 묻지 않기",
+      "importing": "가져오는 중…",
+      "retry": "다시 시도",
+      "import": "{{browser}}에서 가져오기",
+      "notNow": "나중에",
+      "imported_other": "{{browser}}에서 {{site}} 쿠키 {{count}}개를 가져왔습니다",
+      "importedCount_other": "{{browser}}에서 {{site}} 쿠키 {{countLabel}}개를 가져왔습니다",
+      "settingLabel": "로그인 페이지에서 로그인 가져오기 제안",
+      "settingDescription": "로그인 페이지가 열리고 이 컴퓨터의 다른 브라우저에 해당 사이트의 더 최근 쿠키가 있으면 그 사이트만 가져오도록 제안합니다."
     }
   },
   "runtimeRpc": {
