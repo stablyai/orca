@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import {
   getKeybindingPlatform,
   getLegacySearchBindings,
@@ -92,15 +93,17 @@ export class KeybindingService {
   }
 
   reload(): KeybindingFileSnapshot {
-    return this.publish(
-      readKeybindingFile(
-        this.configPath,
-        this.platform,
-        this.defaultOverrides,
-        this.fallbackOverrides,
-        this.readOptions()
-      )
-    )
+    return this.publish(this.readFile())
+  }
+
+  /** Returns null when the file still matches what was published, as after Orca's own writes. */
+  reloadIfChanged(): KeybindingFileSnapshot | null {
+    const next = this.readFile()
+    const current = this.snapshot
+    if (current && isDeepStrictEqual({ ...next, generation: current.generation }, current)) {
+      return null
+    }
+    return this.publish(next)
   }
 
   /** Dispatch view: unavailable actions are unbound; the snapshot keeps them for Settings. */
@@ -171,6 +174,28 @@ export class KeybindingService {
       diagnostics: [],
       floatingWorkspaceShortcutsActive: false
     })
+  }
+
+  /** An unreadable file (often a save mid-edit) keeps the published bindings and adds only its error. */
+  private readFile(): KeybindingFileSnapshot {
+    const next = readKeybindingFile(
+      this.configPath,
+      this.platform,
+      this.defaultOverrides,
+      this.fallbackOverrides,
+      this.readOptions()
+    )
+    const current = this.snapshot
+    if (!current || !next.diagnostics.some((diagnostic) => diagnostic.code === 'readFailed')) {
+      return next
+    }
+    const active = next.floatingWorkspaceShortcutsActive === true
+    return {
+      ...current,
+      overrides: omitInactiveFloatingWorkspaceOverrides(current.overrides, active),
+      floatingWorkspaceShortcutsActive: active,
+      diagnostics: next.diagnostics
+    }
   }
 
   private readOptions(): KeybindingReadOptions {

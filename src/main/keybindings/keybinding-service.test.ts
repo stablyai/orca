@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -87,5 +87,44 @@ describe('KeybindingService dispatch overrides', () => {
     expect(getUnavailableKeybindingActionIds({ experimentalAgentDashboardPopout: true })).toEqual(
       []
     )
+  })
+})
+
+describe('KeybindingService file reloads', () => {
+  it('keeps the last good bindings, under the current floating predicate, while the file is unreadable', () => {
+    const homePath = mkdtempSync(join(tmpdir(), 'orca-keybindings-'))
+    homes.push(homePath)
+    let floatingActive = true
+    const service = new KeybindingService({
+      homePath,
+      platform: 'darwin',
+      getFloatingWorkspaceShortcutsActive: () => floatingActive
+    })
+    service.setActionBindings('sidebar.left.toggle', ['Mod+Alt+J'])
+    service.setActionBindings('floatingWorkspace.maximize', ['Mod+Alt+Shift+M'])
+    // A save caught mid-edit, then a floating-workspace switch before the file is fixed.
+    writeFileSync(service.getPath(), '{ "keybindings": {')
+    floatingActive = false
+
+    const snapshot = service.reload()
+
+    expect(snapshot.overrides).toEqual({ 'sidebar.left.toggle': ['Mod+Alt+J'] })
+    expect(snapshot.floatingWorkspaceShortcutsActive).toBe(false)
+    expect(snapshot.diagnostics.map((diagnostic) => diagnostic.code)).toEqual(['readFailed'])
+  })
+
+  it('publishes a re-read only when the file differs from what is published', () => {
+    const homePath = mkdtempSync(join(tmpdir(), 'orca-keybindings-'))
+    homes.push(homePath)
+    const service = new KeybindingService({ homePath, platform: 'darwin' })
+    service.setActionBindings('sidebar.left.toggle', ['Mod+Alt+J'])
+
+    expect(service.reloadIfChanged()).toBeNull()
+
+    writeFileSync(
+      service.getPath(),
+      JSON.stringify({ keybindings: { 'sidebar.left.toggle': ['Mod+Shift+U'] } })
+    )
+    expect(service.reloadIfChanged()?.overrides['sidebar.left.toggle']).toEqual(['Mod+Shift+U'])
   })
 })
