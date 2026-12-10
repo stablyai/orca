@@ -83,7 +83,11 @@ export function useMobileStructuredTranscript(
       omitNativeChatThreadGoalRows(projectMessages(transcriptItems, optimistic, state.submissions)),
     [transcriptItems, optimistic, state.submissions, projectMessages]
   )
-  const subagentRows = useMobileStructuredSubagentRows(agent, messages)
+  const turnJournal = useMemo(
+    () => ({ items: transcriptItems, submissions: state.submissions }),
+    [transcriptItems, state.submissions]
+  )
+  const subagentRows = useMobileStructuredSubagentRows(agent, messages, turnJournal)
   return {
     clearing,
     onClearSent,

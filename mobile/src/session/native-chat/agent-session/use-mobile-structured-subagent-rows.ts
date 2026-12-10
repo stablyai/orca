@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import type { AgentType } from '../../../../../src/shared/agent-status/contracts/agent-status-types'
 import type { NativeChatMessage } from '../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatTurnJournal } from '../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-membership'
 import {
   mobileNativeChatChildRowGroups,
   projectMobileNativeChatScopeRows
@@ -9,7 +10,8 @@ import {
 /** Each subagent's projected rows, derived from the same live journal the conversation reads. */
 export function useMobileStructuredSubagentRows(
   agent: string | null,
-  messages: readonly NativeChatMessage[]
+  messages: readonly NativeChatMessage[],
+  journal?: NativeChatTurnJournal | null
 ): ReadonlyMap<string, readonly NativeChatMessage[]> {
   return useMemo(() => {
     if (!agent) {
@@ -20,8 +22,8 @@ export function useMobileStructuredSubagentRows(
     return new Map(
       Array.from(mobileNativeChatChildRowGroups(messages).keys()).map((agentId) => [
         agentId,
-        projectMobileNativeChatScopeRows(messages, provider, agentId)
+        projectMobileNativeChatScopeRows(messages, provider, agentId, journal)
       ])
     )
-  }, [agent, messages])
+  }, [agent, messages, journal])
 }

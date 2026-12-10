@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { AgentJournalRenderItem } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import {
   mobileNativeChatChildRowGroups,
@@ -133,5 +134,55 @@ describe('projectMobileNativeChatScopeRows', () => {
         undefined
       )
     ).toBe(true)
+  })
+
+  it('splits a child fold at a parent turn the provider resumed on its own', () => {
+    const rows = [
+      message('u1', 'user', 'Go'),
+      message('c-a', 'assistant', 'First reply', { agentId: 'child-1' }),
+      message('r1', 'assistant', 'Woke up'),
+      message('c-t', 'assistant', '', {
+        agentId: 'child-1',
+        blocks: [{ type: 'tool-call', callId: 'k1', name: 'Bash', input: {} }]
+      })
+    ]
+    const item = (id: string, turn: string, body: AgentJournalRenderItem['body']) =>
+      ({
+        itemId: id,
+        sequence: 0,
+        revision: 1,
+        observedAt: 1,
+        turnScope: { kind: 'turn', turnItemId: turn },
+        body
+      }) as AgentJournalRenderItem
+    const said = (text: string): AgentJournalRenderItem['body'] => ({
+      kind: 'message',
+      role: 'assistant',
+      blocks: [{ type: 'text', text }]
+    })
+    const turn = (id: string, userItemId: string): AgentJournalRenderItem['body'] => ({
+      kind: 'turn',
+      turnId: id,
+      state: 'completed',
+      userItemId
+    })
+    const items = [
+      item('u1', 'T1', { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Go' }] }),
+      item('T1', 'T1', turn('t1', 'u1')),
+      item('c-a', 'T1', said('First reply')),
+      item('T2', 'T2', turn('t2', 'T2')),
+      item('r1', 'T2', said('Woke up')),
+      item('c-t', 'T2', said(''))
+    ].map((entry, index) => ({ ...entry, sequence: index + 1 }))
+
+    const projected = projectMobileNativeChatScopeRows(rows, 'claude', 'child-1', {
+      items,
+      submissions: []
+    })
+
+    expect(projected.map((row) => [row.id, row.blocks.length])).toEqual([
+      ['c-a', 1],
+      ['c-t', 1]
+    ])
   })
 })
