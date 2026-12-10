@@ -18,6 +18,18 @@ import {
 
 type CachedServerWorktrees = FetchedServerWorktreeSnapshot & { fence: string }
 
+/** The rows under this pairing fetched last, exact or coarse; exact on a tie. */
+export function newerServerRows(
+  serverRows: Pick<ServerWorktreeRows, 'sentAt' | 'rows'>,
+  environmentId: string,
+  fence: string
+): readonly MobileRelayServerWorktreeRow[] | null {
+  const coarser =
+    (serverRows.sentAt(environmentId, fence, 'coarse') ?? -1) >
+    (serverRows.sentAt(environmentId, fence) ?? -1)
+  return serverRows.rows(environmentId, fence, coarser ? 'coarse' : 'exact')
+}
+
 /** Fetch only on phone requests; preserve last-known rows between them. */
 export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
   // Exact and coarse rows never share a slot, a join or a delta base.
