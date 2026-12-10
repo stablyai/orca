@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { useMobileNativeChatItemNavigation } from '../viewport/use-mobile-native-chat-item-navigation'
 import type { MobileNativeChatStatus } from '../../status/mobile-native-chat-session-status'
@@ -47,6 +47,15 @@ export function useMobileNativeChatTranscriptJump(
     navigation: MobileSessionItemNavigation
     quote: MobileNativeChatReplyQuote
   }>(conversation)
+  const itemNavigation = transcript.navigation
+  const itemTarget = itemNavigation?.target
+  const [previousItemTarget, setPreviousItemTarget] = useState(itemTarget)
+  if (previousItemTarget !== itemTarget) {
+    setPreviousItemTarget(itemTarget)
+    if (itemTarget && replyJump) {
+      setReplyJump(null, replyJump)
+    }
+  }
   const latestUnavailable = useRef(unavailable)
   useLayoutEffect(() => {
     latestUnavailable.current = unavailable
@@ -66,19 +75,19 @@ export function useMobileNativeChatTranscriptJump(
         }
       }
       const request = { navigation, quote }
+      itemNavigation?.complete('aborted')
       setReplyJump(request)
     },
-    [sessionId, setReplyJump]
+    [itemNavigation, sessionId, setReplyJump]
   )
   return {
     itemJump: useMobileNativeChatItemNavigation({
       ...transcript,
-      navigation: transcript.navigation ?? replyJump?.navigation,
-      findRow:
-        transcript.navigation || !replyJump
-          ? undefined
-          : (rows, hasMore) =>
-              findReplySource(rows, hasMore, replyJump.navigation.target.itemId, replyJump.quote),
+      navigation: replyJump?.navigation ?? itemNavigation,
+      findRow: replyJump
+        ? (rows, hasMore) =>
+            findReplySource(rows, hasMore, replyJump.navigation.target.itemId, replyJump.quote)
+        : undefined,
       ready: status === 'ready'
     }),
     jump

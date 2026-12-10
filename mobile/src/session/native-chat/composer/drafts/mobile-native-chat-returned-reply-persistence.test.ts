@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest'
 import {
   beginMobileNativeChatInFlightSend,
   readMobileNativeChatInFlightSend,
+  readMobileNativeChatInFlightSendsByScope,
   recordMobileNativeChatPriorReplyAcceptance,
   registerSavedMobileNativeChatInFlightSends,
   retireMobileNativeChatInFlightSends
@@ -280,4 +281,63 @@ it('keeps a proven older acceptance through restart without settling the active 
   expect(savedMobileNativeChatOfflineSends(scope, [])).toMatchObject([content])
   expect(readMobileNativeChatOfflineSends(scope)[0].paused).toBeUndefined()
   closeMobileNativeChatTabDraft(scope)
+})
+
+it('keeps an unconfirmed retry ahead of its backlog across consecutive cold restores', () => {
+  const tab = 'cold-restore'
+  const scope = 'host\0worktree\0' + tab
+  const text = '> Original A\n\nReply A'
+  let snapshot: unknown = {
+    chatDrafts: {
+      [tab]: {
+        text: 'Fresh draft',
+        inFlight: [
+          {
+            id: 'retry-A',
+            kind: 'structured',
+            clientMessageId: 'operation-A',
+            sessionId: 'A',
+            text,
+            normalizedText: text,
+            reply: true,
+            queueSequence: 10_000
+          }
+        ],
+        queued: [{ text: 'Reply B', sessionId: 'A', seq: 10_001 }]
+      }
+    }
+  }
+  try {
+    for (let reload = 0; reload < 2; reload += 1) {
+      const restored = parseSavedDrafts(snapshot).get(tab)!
+      registerSavedMobileNativeChatInFlightSends(scope, restored.inFlight)
+      restoreMobileNativeChatOfflineSends(scope, restored.queued!, restored.inFlight)
+      const inFlight = readMobileNativeChatInFlightSendsByScope().get(scope)!
+      snapshot = JSON.parse(
+        JSON.stringify({
+          chatDrafts: {
+            [tab]: {
+              text: restored.text,
+              inFlight,
+              queued: savedMobileNativeChatOfflineSends(scope, inFlight)
+            }
+          }
+        })
+      )
+      if (reload === 0) {
+        retireMobileNativeChatInFlightSends(scope)
+        dropMobileNativeChatOfflineSends(scope)
+      }
+    }
+    returnMobileNativeChatInFlightSend('retry-A')
+    resumeMobileNativeChatOfflineSends(scope, 'A')
+    const [head, tail] = readMobileNativeChatOfflineSends(scope)
+    expect([head.text, tail.text]).toEqual([text, 'Reply B'])
+    expect(beginMobileNativeChatOfflineSend(scope, tail.id)).toBe(false)
+    expect(beginMobileNativeChatOfflineSend(scope, head.id)).toBe(true)
+    settleMobileNativeChatOfflineSend(scope, head.id, true)
+    expect(beginMobileNativeChatOfflineSend(scope, tail.id)).toBe(true)
+  } finally {
+    closeMobileNativeChatTabDraft(scope)
+  }
 })

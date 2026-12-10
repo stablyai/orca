@@ -11,7 +11,10 @@ import {
   savedMobileNativeChatFiles,
   type MobileNativeChatInFlightSend
 } from '../drafts/mobile-native-chat-saved-drafts'
-import { removeMobileNativeChatOfflineSends } from './mobile-native-chat-offline-sends'
+import {
+  readMobileNativeChatOfflineSends,
+  removeMobileNativeChatOfflineSends
+} from './mobile-native-chat-offline-sends'
 
 // Sends cleared from the box before their outcome was known. `held` marks one a live hold is waiting on;
 // the rest came back with the page and wait for their chat to open.
@@ -208,7 +211,12 @@ export function readMobileNativeChatInFlightSendsByScope(): Map<
 > {
   const byScope = new Map<string, MobileNativeChatInFlightSend[]>()
   for (const { scope, send } of inFlightSends.values()) {
-    byScope.set(scope, [...(byScope.get(scope) ?? []), send])
+    const placeholder = send.reply
+      ? readMobileNativeChatOfflineSends(scope).find(({ id }) => id === send.id)
+      : undefined
+    // The placeholder and the backlog have been renumbered together on restore.
+    const saved = placeholder ? { ...send, queueSequence: placeholder.seq } : send
+    byScope.set(scope, [...(byScope.get(scope) ?? []), saved])
   }
   return byScope
 }

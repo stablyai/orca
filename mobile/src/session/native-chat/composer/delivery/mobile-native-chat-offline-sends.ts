@@ -195,21 +195,23 @@ export function savedMobileNativeChatOfflineSends(
   )
 }
 
+export function canBeginMobileNativeChatOfflineSend(
+  current: readonly MobileNativeChatOfflineSend[],
+  queued: MobileNativeChatOfflineSend
+): boolean {
+  return !current.some(
+    (send) =>
+      (send.sending &&
+        (!send.sessionId || !queued.sessionId || send.sessionId === queued.sessionId)) ||
+      (send.sessionId && send.sessionId === queued.sessionId && send.seq < queued.seq)
+  )
+}
+
 export function beginMobileNativeChatOfflineSend(scope: string, id: string): boolean {
   let started = false
   write(scope, (current) => {
     const queued = current.find((send) => send.id === id)
-    if (
-      !queued ||
-      current.some(
-        (send) =>
-          send.sending &&
-          (!send.sessionId || !queued.sessionId || send.sessionId === queued.sessionId)
-      ) ||
-      current.some(
-        (send) => send.sessionId && send.sessionId === queued.sessionId && send.seq < queued.seq
-      )
-    ) {
+    if (!queued || !canBeginMobileNativeChatOfflineSend(current, queued)) {
       return current
     }
     started = true

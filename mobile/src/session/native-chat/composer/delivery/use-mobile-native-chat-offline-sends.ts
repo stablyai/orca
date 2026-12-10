@@ -20,6 +20,7 @@ import {
 import { recordTerminalInputHistory } from '../../../../terminal/history/terminal-input-history'
 import {
   beginMobileNativeChatOfflineSend,
+  canBeginMobileNativeChatOfflineSend,
   queueMobileNativeChatOfflineSend,
   settleMobileNativeChatOfflineSend,
   readMobileNativeChatOfflineSends,
@@ -116,11 +117,13 @@ export function useMobileNativeChatOfflineQueue(args: {
   )
 
   const head = sends.find((send) => !send.sessionId || send.sessionId === sessionId)
+  const readyHead =
+    head && !head.paused && canBeginMobileNativeChatOfflineSend(sends, head) ? head : undefined
   useEffect(() => {
-    if (ready && scope && !draining && head && !head.paused && !head.sending) {
-      void dispatch(scope, head)
+    if (ready && scope && !draining && readyHead) {
+      void dispatch(scope, readyHead)
     }
-  }, [dispatch, draining, head, ready, scope])
+  }, [dispatch, draining, readyHead, ready, scope])
 
   const queueSend = useCallback<Send>(
     async (text, intent) => {

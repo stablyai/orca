@@ -4,7 +4,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
 import type { MobileNativeChatInputLockReason } from '../../MobileNativeChatView'
 import { closeMobileNativeChatTabDraft } from '../drafts/mobile-native-chat-draft-store'
-import { readMobileNativeChatOfflineSends } from './mobile-native-chat-offline-sends'
+import {
+  beginMobileNativeChatOfflineSend,
+  queueMobileNativeChatOfflineSend,
+  readMobileNativeChatOfflineSends,
+  settleMobileNativeChatOfflineSend
+} from './mobile-native-chat-offline-sends'
 import {
   useMobileNativeChatOfflineQueue,
   type MobileNativeChatOfflineQueue
@@ -29,9 +34,18 @@ describe('useMobileNativeChatOfflineQueue', () => {
   let releasePending: (() => void) | null = null
   let pendingSend: Promise<boolean> | null = null
 
-  function Harness({ lock, send }: { lock: MobileNativeChatInputLockReason | null; send: Send }) {
+  function Harness({
+    lock,
+    send,
+    sessionId
+  }: {
+    lock: MobileNativeChatInputLockReason | null
+    send: Send
+    sessionId?: string
+  }) {
     queue = useMobileNativeChatOfflineQueue({
       scope: SCOPE,
+      sessionId,
       inputLockReason: lock,
       held: false,
       send
@@ -142,6 +156,37 @@ describe('useMobileNativeChatOfflineQueue', () => {
     expect(delivered).toEqual(['first', 'second'])
     expect(queue?.sends).toEqual([])
   })
+
+  it.each([false, true])(
+    'dispatches the next session once when the previous reply settles (scoped: %s)',
+    async (scoped) => {
+      const delivered: string[] = []
+      const send: Send = async (text) => {
+        delivered.push(text)
+        return true
+      }
+      const payload = { skills: [], images: [], files: [], skillOrigin: null }
+      await act(async () => {
+        renderer = create(createElement(Harness, { lock: null, send, sessionId: 'A' }))
+        queueMobileNativeChatOfflineSend(SCOPE, { ...payload, text: 'Reply A', sessionId: 'A' })
+        const [head] = readMobileNativeChatOfflineSends(SCOPE)
+        expect(beginMobileNativeChatOfflineSend(SCOPE, head.id)).toBe(true)
+      })
+      const [first] = readMobileNativeChatOfflineSends(SCOPE)
+      await act(async () => {
+        renderer?.update(createElement(Harness, { lock: null, send, sessionId: 'B' }))
+        queueMobileNativeChatOfflineSend(SCOPE, {
+          ...payload,
+          text: 'Message B',
+          ...(scoped ? { sessionId: 'B' } : {})
+        })
+      })
+      expect(delivered).toEqual(scoped ? ['Message B'] : [])
+      await act(async () => settleMobileNativeChatOfflineSend(SCOPE, first.id, true))
+      expect(delivered).toEqual(['Message B'])
+      expect(readMobileNativeChatOfflineSends(SCOPE)).toEqual([])
+    }
+  )
 
   it('keeps a queued message paused when its send hands it back before returning', async () => {
     const send = vi.fn<Send>(async (_text, intent) => {
