@@ -143,6 +143,8 @@ export function registerAssistantHandlers(
   )
   handle('assistants:openChat', (raw) => {
     const args = OpenChatArgs.parse(raw)
-    return openAssistantChat(runtime, assistantNamed(store, args.id), args.sessionId)
+    const pinned = () =>
+      store.getSettings().assistants?.some((entry) => entry.id === args.id) === true
+    return openAssistantChat(runtime, assistantNamed(store, args.id), args.sessionId, pinned)
   })
 }

@@ -11,7 +11,10 @@ import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 
 export type AssistantChatsRuntime = Pick<
   OrcaRuntimeService,
-  'ensureStructuredAgentSessionHost' | 'publishStructuredAgentSessionTab' | 'chatTabPersonOf'
+  | 'ensureStructuredAgentSessionHost'
+  | 'publishStructuredAgentSessionTab'
+  | 'chatTabPersonOf'
+  | 'prepareStructuredAgentSessionRevealWorkspace'
 >
 
 /** The chats in an assistant's folder workspace, open or closed; a closed one that never got a turn
@@ -61,29 +64,60 @@ export async function listAssistantChats(
 }
 
 /** Gives one of the assistant's chats its tab back, reopening it (ACP `session/load` or
- *  `session/resume`) when its agent is no longer running. */
+ *  `session/resume`) when its agent is no longer running. Publishes under the same workspace
+ *  authority as `agentSession.reveal`, and only while the assistant is still pinned. */
 export async function openAssistantChat(
   runtime: AssistantChatsRuntime,
   assistant: AssistantRecord,
-  sessionId: string
+  sessionId: string,
+  stillPinned: () => boolean
 ): Promise<void> {
   await runtime.ensureStructuredAgentSessionHost()
   const host = getStructuredAgentSessionHost()
   // The view the list reads, so a listed chat whose record is read-only still reveals.
-  const record = host?.deps.store.getConversation(sessionId)
-  if (!host || record?.location.workspaceId !== folderWorkspaceKey(assistant.folderWorkspaceId)) {
+  const listed = host?.deps.store.getConversation(sessionId)
+  if (!host || listed?.location.workspaceId !== folderWorkspaceKey(assistant.folderWorkspaceId)) {
     throw new Error('assistant_chat_not_found')
   }
   const revealed = await host.revealSession(sessionId)
-  const person = runtime.chatTabPersonOf(revealed.sessionId)
-  if (person === 'no-one') {
+  const chatPerson = runtime.chatTabPersonOf(revealed.sessionId)
+  const record = host.deps.store.getConversation(revealed.sessionId)
+  if (chatPerson === 'no-one' || !record || record.location.workspaceId !== revealed.workspaceId) {
     throw new Error('assistant_chat_not_found')
   }
-  await runtime.publishStructuredAgentSessionTab({
-    person,
-    workspaceId: revealed.workspaceId,
-    sessionId: revealed.sessionId,
-    agent: revealed.agent,
-    activate: true
-  })
+  const workspace = await runtime.prepareStructuredAgentSessionRevealWorkspace(record.location)
+  let saving = Promise.resolve()
+  try {
+    const location = JSON.stringify(record.location)
+    // Unpinned, moved or closed while the chat was reopening: it gets no tab.
+    const current = () =>
+      workspace.current() &&
+      stillPinned() &&
+      getStructuredAgentSessionHost() === host &&
+      JSON.stringify(host.deps.store.getConversation(revealed.sessionId)?.location) === location
+    const check = () => {
+      workspace.check()
+      if (!current()) {
+        throw new Error('assistant_chat_not_found')
+      }
+    }
+    check()
+    await runtime.publishStructuredAgentSessionTab({
+      person: chatPerson,
+      workspaceAuthority: {
+        check,
+        current,
+        committed: () => {},
+        saving: (work) => {
+          saving = work
+        }
+      },
+      workspaceId: revealed.workspaceId,
+      sessionId: revealed.sessionId,
+      agent: revealed.agent,
+      activate: true
+    })
+  } finally {
+    void saving.finally(() => workspace.release())
+  }
 }
