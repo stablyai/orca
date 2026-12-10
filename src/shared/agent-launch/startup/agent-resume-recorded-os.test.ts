@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest'
+import { buildAgentResumeStartupPlan } from './tui-agent-resume-startup'
+
+const claudeIn = (cwd: string) => ({ key: 'session_id', id: 's-1', cwd }) as const
+
+describe('resuming a chat after its project runtime flipped', () => {
+  it('refuses a WSL-started chat in a Windows pane instead of typing a broken resume', () => {
+    for (const shell of ['powershell', 'cmd', 'posix'] as const) {
+      expect(
+        buildAgentResumeStartupPlan({
+          agent: 'claude',
+          providerSession: claudeIn('/mnt/c/repo'),
+          cmdOverrides: {},
+          platform: 'win32',
+          shell,
+          launchCwd: 'C:\\repo'
+        })
+      ).toBeNull()
+    }
+  })
+
+  it('refuses a Windows-started chat in a WSL pane', () => {
+    for (const cwd of ['C:\\repo', '\\\\wsl.localhost\\Ubuntu\\home\\me\\repo']) {
+      expect(
+        buildAgentResumeStartupPlan({
+          agent: 'claude',
+          providerSession: claudeIn(cwd),
+          cmdOverrides: {},
+          platform: 'linux',
+          shell: 'posix',
+          launchCwd: 'C:\\repo'
+        })
+      ).toBeNull()
+    }
+  })
+
+  it('still resumes a chat on the OS that recorded it', () => {
+    const windows = buildAgentResumeStartupPlan({
+      agent: 'claude',
+      providerSession: claudeIn('C:\\repo\\app'),
+      cmdOverrides: {},
+      platform: 'win32',
+      shell: 'powershell',
+      launchCwd: 'C:\\repo'
+    })
+    expect(windows!.launchCommand).toContain("Set-Location -LiteralPath 'C:\\repo\\app'")
+    const wsl = buildAgentResumeStartupPlan({
+      agent: 'claude',
+      providerSession: claudeIn('/mnt/c/repo/app'),
+      cmdOverrides: {},
+      platform: 'linux',
+      shell: 'posix',
+      launchCwd: 'C:\\repo'
+    })
+    expect(wsl!.launchCommand).toMatch(/^cd '\/mnt\/c\/repo\/app' && /)
+    // Git Bash reports a native Windows agent's folder in MSYS form.
+    expect(
+      buildAgentResumeStartupPlan({
+        agent: 'claude',
+        providerSession: claudeIn('/c/repo'),
+        cmdOverrides: {},
+        platform: 'win32',
+        shell: 'posix',
+        launchCwd: 'C:\\repo'
+      })
+    ).not.toBeNull()
+  })
+
+  it('gives no verdict when the agent host OS is unreported', () => {
+    expect(
+      buildAgentResumeStartupPlan({
+        agent: 'claude',
+        providerSession: claudeIn('C:\\repo'),
+        cmdOverrides: {},
+        platform: 'linux',
+        agentHostPlatform: null,
+        shell: 'posix'
+      })
+    ).not.toBeNull()
+  })
+})

@@ -8,8 +8,13 @@ export function normalizeWslColdRestoreCwd(args: {
   platform?: NodeJS.Platform
   hostname?: string
 }): string | undefined {
-  if ((args.platform ?? process.platform) !== 'win32' || !args.wslDistro) {
+  if ((args.platform ?? process.platform) !== 'win32') {
     return args.recoveredCwd
+  }
+  if (!args.wslDistro) {
+    // Why: a WSL UNC cwd makes the spawn pick wsl.exe, so history from before the project moved
+    // to Windows would reopen this host-shell pane in WSL while its resume is built for Windows.
+    return parseWslUncPath(args.recoveredCwd) ? args.requestedCwd : args.recoveredCwd
   }
 
   if (/^[A-Za-z]:[\\/]/.test(args.recoveredCwd)) {

@@ -21,6 +21,7 @@ import { normalizeRuntimePathForComparison } from '../../file-access/cross-platf
 import { parseWslUncPath } from '../../file-access/wsl-paths'
 import { dropRecordedAgentPermissionArgs } from '../permissions/tui-agent-permission-lift'
 import { claudeResumeFolderPrefix, type ClaudeResumeFolder } from './claude-resume-folder'
+import { agentSessionRecordedOnAnotherOs } from './agent-resume-recorded-os'
 
 export function buildAgentResumeStartupPlan(args: {
   agent: ResumableTuiAgent
@@ -52,6 +53,16 @@ export function buildAgentResumeStartupPlan(args: {
     ? getAgentForkArgv(args.agent, args.providerSession)
     : getAgentResumeArgv(args.agent, args.providerSession, args.ompResumeFilePath)
   if (!resumeArgv) {
+    return null
+  }
+  // Why: a chat started in WSL cannot resume on Windows (or the reverse); never type a resume
+  // whose folder and transcript belong to the other OS.
+  if (
+    agentSessionRecordedOnAnotherOs(
+      args.providerSession.cwd,
+      args.agentHostPlatform === undefined ? args.platform : args.agentHostPlatform
+    )
+  ) {
     return null
   }
   // Codex otherwise asks for its old folder, even if deleted (#17745). Keep before resume so argv removal preserves the folder choice.
