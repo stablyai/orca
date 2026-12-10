@@ -1,13 +1,18 @@
 import { EventEmitter } from 'node:events'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 
 const { netRequestMock } = vi.hoisted(() => ({ netRequestMock: vi.fn() }))
 vi.mock('electron', () => ({ net: { request: netRequestMock } }))
 import {
   REMOTE_SERVER_UPDATE_CAPABILITY,
-  REMOTE_SERVER_UPDATE_PINNED_CAPABILITY
+  REMOTE_SERVER_UPDATE_PINNED_CAPABILITY,
+  type RemoteServerUpdateDistribution,
+  type RemoteServerUpdateInstallMode
 } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { enforceRemoteServerUpdaterPolicy } from '../../ipc/runtime-environments/connectivity/remote-server-updater-policy-gate'
 import {
   applyClientUpdatePolicyToStatus,
   resolveRemoteServerReleaseTarget,
@@ -15,6 +20,11 @@ import {
   type RemoteServerPolicyContext
 } from './remote-server-release-policy'
 import { resolveHostPinnedRemoteTarget } from './updater-pinned-remote-target'
+import {
+  ORCA_SERVER_SHA256SUMS_ASSET,
+  probeRemoteServerTagReadiness,
+  type RemoteServerReleaseTarget
+} from './updater-release-readiness'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const NOW = Date.UTC(2026, 11, 1)
@@ -525,5 +535,276 @@ describe('resolveHostPinnedRemoteTarget', () => {
     })
     expect(result).toEqual({ kind: 'not-available', delayedUpdate: null })
     expect(probeManifest).not.toHaveBeenCalled()
+  })
+})
+
+describe('probeRemoteServerTagReadiness distribution table', () => {
+  const captureProbedAssets = async (
+    tag: string,
+    target: RemoteServerReleaseTarget
+  ): Promise<{ assets: string[]; readiness: 'ready' | 'not-ready' | 'unavailable' }> => {
+    const assets: string[] = []
+    netRequestMock.mockImplementation(({ url }: { url: string }) => {
+      assets.push(decodeURIComponent(url.split('/').pop() ?? url))
+      const req = Object.assign(new EventEmitter(), {
+        abort: () => {},
+        end: () => {
+          queueMicrotask(() => {
+            req.emit('redirect', 302, 'HEAD', `https://objects.githubusercontent.com/${tag}`)
+          })
+        }
+      })
+      return req
+    })
+    try {
+      const result = await probeRemoteServerTagReadiness(tag, target)
+      return { assets, readiness: result.readiness }
+    } finally {
+      netRequestMock.mockReset()
+    }
+  }
+
+  const app = (arch: string): RemoteServerUpdateDistribution => ({ kind: 'app', arch })
+  const srv = (arch: string): RemoteServerUpdateDistribution => ({ kind: 'server', arch })
+  const badDist = { kind: 'unknown', arch: 'x64' } as unknown as RemoteServerUpdateDistribution
+  const rows: [string, RemoteServerReleaseTarget, string[], 'ready' | 'not-ready'][] = [
+    [
+      'macOS app x64',
+      { hostPlatform: 'darwin', installMode: 'interactive', distribution: app('x64') },
+      ['latest-mac.yml'],
+      'ready'
+    ],
+    [
+      'macOS app arm64 supervised',
+      {
+        hostPlatform: 'darwin',
+        installMode: 'supervised-headless-serve',
+        distribution: app('arm64')
+      },
+      ['latest-mac.yml'],
+      'ready'
+    ],
+    [
+      'macOS app no report',
+      { hostPlatform: 'darwin', installMode: 'interactive' },
+      ['latest-mac.yml'],
+      'ready'
+    ],
+    [
+      'Windows app x64',
+      { hostPlatform: 'win32', installMode: 'interactive', distribution: app('x64') },
+      ['latest.yml'],
+      'ready'
+    ],
+    [
+      'Windows app arm64',
+      { hostPlatform: 'win32', installMode: 'interactive', distribution: app('arm64') },
+      ['latest-arm64.yml'],
+      'ready'
+    ],
+    [
+      'Windows app no report',
+      { hostPlatform: 'win32', installMode: 'interactive' },
+      ['latest.yml', 'latest-arm64.yml'],
+      'ready'
+    ],
+    [
+      'Linux AppImage x64',
+      { hostPlatform: 'linux', installMode: 'interactive', distribution: app('x64') },
+      ['latest-linux.yml'],
+      'ready'
+    ],
+    [
+      'Linux AppImage arm64',
+      { hostPlatform: 'linux', installMode: 'interactive', distribution: app('arm64') },
+      ['latest-linux-arm64.yml'],
+      'ready'
+    ],
+    [
+      'Linux AppImage no report',
+      { hostPlatform: 'linux', installMode: 'interactive' },
+      ['latest-linux.yml', 'latest-linux-arm64.yml'],
+      'ready'
+    ],
+    [
+      'Standalone orcad x64',
+      { hostPlatform: 'linux', installMode: 'supervised-headless-serve', distribution: srv('x64') },
+      [ORCA_SERVER_SHA256SUMS_ASSET],
+      'ready'
+    ],
+    [
+      'Standalone orcad arm64',
+      {
+        hostPlatform: 'linux',
+        installMode: 'supervised-headless-serve',
+        distribution: srv('arm64')
+      },
+      [ORCA_SERVER_SHA256SUMS_ASSET],
+      'ready'
+    ],
+    [
+      'Standalone orcad no report',
+      { hostPlatform: 'linux', installMode: 'supervised-headless-serve' },
+      [ORCA_SERVER_SHA256SUMS_ASSET],
+      'ready'
+    ],
+    [
+      'CPU with no build (Linux ARM32)',
+      { hostPlatform: 'linux', installMode: 'interactive', distribution: app('arm') },
+      [],
+      'not-ready'
+    ],
+    [
+      'System outside macOS/Windows/Linux',
+      { hostPlatform: 'freebsd', installMode: 'interactive', distribution: app('x64') },
+      [],
+      'ready'
+    ],
+    [
+      'Malformed/unknown distribution -> main',
+      { hostPlatform: 'linux', installMode: 'interactive', distribution: badDist },
+      ['latest-linux.yml', 'latest-linux-arm64.yml'],
+      'ready'
+    ]
+  ]
+
+  it('probes the exact published release asset(s) per host type', async () => {
+    const verifyModuleUrl = pathToFileURL(
+      resolve(
+        process.cwd(),
+        'config/scripts/release/publication/verify-release-required-assets.mjs'
+      )
+    ).href
+    const { getRequiredReleaseAssetNames } = (await import(verifyModuleUrl)) as {
+      getRequiredReleaseAssetNames: (tag: string) => string[]
+    }
+    const publishedAssets = new Set([
+      ...getRequiredReleaseAssetNames('v2.1.0'),
+      ORCA_SERVER_SHA256SUMS_ASSET
+    ])
+
+    for (const [index, [name, target, expectedAssets, expectedReadiness]] of rows.entries()) {
+      const { assets, readiness } = await captureProbedAssets(`v2.1.${index}`, target)
+      expect(assets, name).toEqual(expectedAssets)
+      expect(readiness, name).toBe(expectedReadiness)
+      for (const asset of assets) {
+        expect(publishedAssets.has(asset), `${name}: ${asset}`).toBe(true)
+      }
+    }
+  })
+
+  it('uses server checksums when server kind advertises both update capabilities, and returns releaseNotReady for no-build CPUs only when a newer release exists', async () => {
+    const policyContext: RemoteServerPolicyContext = {
+      emergencyFloor: null,
+      memberChannel: null,
+      getUpdateDelayDays: () => 0
+    }
+
+    let serverRequiredAsset: string | undefined
+    const serverProbed: string[] = []
+    netRequestMock.mockImplementation(({ url }: { url: string }) => {
+      serverProbed.push(decodeURIComponent(url.split('/').pop() ?? url))
+      const req = Object.assign(new EventEmitter(), {
+        abort: () => {},
+        end: () => {
+          queueMicrotask(() => {
+            req.emit('redirect', 302, 'HEAD', 'https://objects.githubusercontent.com/v2.2.0')
+          })
+        }
+      })
+      return req
+    })
+    try {
+      const serverDecision = await enforceRemoteServerUpdaterPolicy({
+        method: 'updater.check',
+        params: {},
+        runtimeId: 'rt_server',
+        getPolicyContext: () => policyContext,
+        getHostStatus: async () =>
+          makeStatus({
+            runtimeId: 'rt_server',
+            capabilities: [REMOTE_SERVER_UPDATE_CAPABILITY, REMOTE_SERVER_UPDATE_PINNED_CAPABILITY],
+            remoteUpdateSupport: {
+              installMode: 'interactive' as RemoteServerUpdateInstallMode,
+              automatic: true,
+              reason: 'available',
+              distribution: { kind: 'server', arch: 'x64' }
+            }
+          }),
+        deps: {
+          fetchReleaseTags: async (_cur, _max, opts) => {
+            serverRequiredAsset = opts?.requiredAsset
+            const status = await opts?.probeManifestStatus?.('v2.2.0')
+            return { tags: status?.readiness === 'ready' ? ['v2.2.0'] : [], state: 'ready' }
+          }
+        }
+      })
+      expect(serverRequiredAsset).toBe(ORCA_SERVER_SHA256SUMS_ASSET)
+      expect(serverProbed).toEqual([ORCA_SERVER_SHA256SUMS_ASSET])
+      expect(serverDecision).toEqual({
+        kind: 'forward',
+        params: { targetTag: 'v2.2.0' },
+        validatedRuntimeId: 'rt_server'
+      })
+    } finally {
+      netRequestMock.mockReset()
+    }
+
+    const armHostStatus = makeStatus({
+      runtimeId: 'rt_arm',
+      hostPlatform: 'linux',
+      remoteUpdateSupport: {
+        installMode: 'interactive',
+        automatic: true,
+        reason: 'available',
+        distribution: { kind: 'app', arch: 'arm' }
+      }
+    })
+    const newerDecision = await enforceRemoteServerUpdaterPolicy({
+      method: 'updater.check',
+      params: {},
+      runtimeId: 'rt_arm',
+      getPolicyContext: () => policyContext,
+      getHostStatus: async () => armHostStatus,
+      deps: {
+        fetchReleaseTags: async (_cur, _max, opts) => {
+          const status = await opts?.probeManifestStatus?.('v2.2.0')
+          return {
+            tags: [],
+            state: status?.readiness === 'not-ready' ? 'not-ready' : 'ready'
+          }
+        }
+      }
+    })
+    expect(netRequestMock).not.toHaveBeenCalled()
+    expect(newerDecision.kind).toBe('respond')
+    if (newerDecision.kind === 'respond' && newerDecision.response.ok) {
+      const snapshot = newerDecision.response.result as {
+        status: { state: string; messageCode?: string }
+      }
+      expect(snapshot.status.state).toBe('error')
+      expect(snapshot.status.messageCode).toBe('releaseNotReady')
+    }
+
+    const currentDecision = await enforceRemoteServerUpdaterPolicy({
+      method: 'updater.check',
+      params: {},
+      runtimeId: 'rt_arm',
+      getPolicyContext: () => policyContext,
+      getHostStatus: async () => armHostStatus,
+      deps: {
+        fetchReleaseTags: async () => ({
+          tags: [],
+          state: 'no-newer',
+          hadChannelCandidates: true
+        })
+      }
+    })
+    expect(netRequestMock).not.toHaveBeenCalled()
+    expect(currentDecision.kind).toBe('respond')
+    if (currentDecision.kind === 'respond' && currentDecision.response.ok) {
+      const snapshot = currentDecision.response.result as { status: { state: string } }
+      expect(snapshot.status.state).toBe('not-available')
+    }
   })
 })

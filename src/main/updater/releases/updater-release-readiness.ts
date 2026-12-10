@@ -4,7 +4,10 @@ import {
   getUpdateManifestNamesForPlatform,
   WINDOWS_ARM64_UPDATE_CHANNEL
 } from '../../../shared/updater/release-channel'
-import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
+import type {
+  RemoteServerUpdateDistribution,
+  RemoteServerUpdateInstallMode
+} from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { readManifestDaemonProtocolVersion } from '../../../shared/updater/daemon-protocol-downgrade'
 import { isWindowsArm64 } from '../../windows-arm64'
 import { raceWithAbort } from './updater-release-delay'
@@ -170,25 +173,62 @@ async function getReleaseAssetReadiness(
 
 export const ORCA_SERVER_SHA256SUMS_ASSET = 'orca-server-sha256sums.txt'
 
-export function isLinuxHeadlessServerTarget(target: {
+export type RemoteServerReleaseTarget = {
   hostPlatform?: NodeJS.Platform
   installMode?: RemoteServerUpdateInstallMode
-}): boolean {
+  distribution?: RemoteServerUpdateDistribution
+}
+
+function normalizeDistribution(
+  distribution: RemoteServerUpdateDistribution | undefined
+): RemoteServerUpdateDistribution | null {
+  if (!distribution || typeof distribution !== 'object') {
+    return null
+  }
+  const { kind, arch } = distribution as { kind?: unknown; arch?: unknown }
+  if ((kind !== 'app' && kind !== 'server') || typeof arch !== 'string' || !arch.trim()) {
+    return null
+  }
+  return { kind, arch: arch.trim() }
+}
+
+export function isStandaloneServerTarget(target: RemoteServerReleaseTarget): boolean {
+  const distribution = normalizeDistribution(target.distribution)
+  if (distribution) {
+    return distribution.kind === 'server'
+  }
   return target.hostPlatform === 'linux' && target.installMode === 'supervised-headless-serve'
 }
 
-export async function probeRemoteServerTagReadiness(
-  tag: string,
-  target: { hostPlatform?: NodeJS.Platform; installMode?: RemoteServerUpdateInstallMode },
-  signal?: AbortSignal
-): Promise<PlatformManifestStatus> {
-  const assetNames = isLinuxHeadlessServerTarget(target)
-    ? [ORCA_SERVER_SHA256SUMS_ASSET]
-    : target.hostPlatform === 'win32'
+export function getRemoteServerProbeAssets(
+  target: RemoteServerReleaseTarget
+): readonly string[] | null {
+  if (isStandaloneServerTarget(target)) {
+    return [ORCA_SERVER_SHA256SUMS_ASSET]
+  }
+  const platformAssets =
+    target.hostPlatform === 'win32'
       ? ['latest.yml', `${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`]
       : target.hostPlatform
         ? getUpdateManifestNamesForPlatform(target.hostPlatform)
         : []
+  const distribution = normalizeDistribution(target.distribution)
+  if (distribution?.kind === 'app' && target.hostPlatform && platformAssets.length > 0) {
+    const manifest = getUpdateManifestNamesForPlatform(target.hostPlatform, distribution.arch)[0]
+    return manifest && platformAssets.includes(manifest) ? [manifest] : null
+  }
+  return platformAssets
+}
+
+export async function probeRemoteServerTagReadiness(
+  tag: string,
+  target: RemoteServerReleaseTarget,
+  signal?: AbortSignal
+): Promise<PlatformManifestStatus> {
+  const assetNames = getRemoteServerProbeAssets(target)
+  if (assetNames === null) {
+    return { readiness: 'not-ready', daemonProtocolVersion: null }
+  }
   if (assetNames.length === 0) {
     return { readiness: 'ready', daemonProtocolVersion: null }
   }

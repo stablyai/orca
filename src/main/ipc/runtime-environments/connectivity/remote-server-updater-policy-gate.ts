@@ -160,6 +160,7 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
         expectedVersion,
         hostPlatform: hostStatus.hostPlatform,
         installMode: hostStatus.remoteUpdateSupport?.installMode,
+        distribution: hostStatus.remoteUpdateSupport?.distribution,
         team: effectiveTeam,
         memberChannel: policyContext.memberChannel,
         getUpdateDelayDays: policyContext.getUpdateDelayDays,
@@ -187,12 +188,9 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
   }
 
   const resolveTarget = options.resolveTarget ?? resolveRemoteServerReleaseTarget
+  const { installMode, distribution } = hostStatus.remoteUpdateSupport ?? {}
   const resolved = await resolveTarget(
-    {
-      currentVersion,
-      hostPlatform: hostStatus.hostPlatform,
-      installMode: hostStatus.remoteUpdateSupport?.installMode
-    },
+    { currentVersion, hostPlatform: hostStatus.hostPlatform, installMode, distribution },
     {
       includePrerelease: parsed.data.includePrerelease,
       includePerfPrerelease: parsed.data.includePerfPrerelease,
