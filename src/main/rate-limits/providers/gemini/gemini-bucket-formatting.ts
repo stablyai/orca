@@ -36,11 +36,11 @@ export function getBucketName(modelId: string): string {
 
 export function buildRateLimitBucket(b: {
   remainingFraction: number
-  resetTime: string
+  resetTime?: string
   modelId: string
 }): RateLimitBucket {
   const usedPercent = Math.min(100, Math.max(0, Math.round((1 - b.remainingFraction) * 100)))
-  const resetsAtTime = new Date(b.resetTime).getTime()
+  const resetsAtTime = Date.parse(b.resetTime ?? '')
   return {
     name: getBucketName(b.modelId),
     usedPercent,

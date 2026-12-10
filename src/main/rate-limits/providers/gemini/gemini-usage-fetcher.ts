@@ -26,7 +26,11 @@ import { classifyThrownUsageRequestError } from '../usage-request-failure-kind'
 const RETRIEVE_QUOTA_URL = 'https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota'
 
 const QuotaBucketSchema = lazyZodSchema(() =>
-  z.object({ remainingFraction: z.number().finite(), resetTime: z.string(), modelId: z.string() })
+  z.object({
+    remainingFraction: z.number().finite(),
+    resetTime: z.string().optional(),
+    modelId: z.string()
+  })
 )
 type QuotaBucket = z.infer<typeof QuotaBucketSchema>
 
