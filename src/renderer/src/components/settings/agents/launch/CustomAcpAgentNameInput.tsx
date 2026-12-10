@@ -4,6 +4,7 @@ import type { GlobalSettings } from '../../../../../../shared/settings/global-se
 import { Input } from '../../../ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { CustomAcpAgentNameSaves } from './custom-acp-agent-name-saves'
 
 type Props = {
   settings: Pick<GlobalSettings, 'customAcpAgentName' | 'customAcpAgentReportedName'>
@@ -16,11 +17,23 @@ export function CustomAcpAgentNameInput({ settings }: Props): React.JSX.Element 
   const saved = settings.customAcpAgentName ?? ''
   // Null until the user types, so a newer saved name shows and an untouched field never writes.
   const [draft, setDraft] = useState<string | null>(null)
+  // The name whose save is in flight, shown until the save settles.
+  const [submitted, setSubmitted] = useState<string | null>(null)
   const cancelled = useRef(false)
-  // Bumped by each edit or cancel, so a late failure never restores text over a newer one.
-  const edits = useRef(0)
-  // The name a save in flight will publish, so an edit back to the old name still saves after it.
-  const pending = useRef<string | null>(null)
+  const saves = useRef<CustomAcpAgentNameSaves | null>(null)
+  // The rejecting writer, so a failed save keeps the typed name in the field and says why.
+  if (saves.current === null) {
+    saves.current = new CustomAcpAgentNameSaves({
+      save: (name) =>
+        useAppStore.getState().updateSettingsOrThrow({ customAcpAgentName: name || undefined }),
+      show: setSubmitted,
+      restore: setDraft,
+      failed: (error) =>
+        toast.error(t('settings.agents.customAcpNameFailed', "Couldn't save the name"), {
+          description: error instanceof Error ? error.message : String(error)
+        })
+    })
+  }
   const commit = (): void => {
     const name = draft?.trim()
     setDraft(null)
@@ -28,26 +41,7 @@ export function CustomAcpAgentNameInput({ settings }: Props): React.JSX.Element 
       cancelled.current = false
       return
     }
-    const saving = edits.current
-    if (name !== undefined && name !== (pending.current ?? saved)) {
-      // The rejecting writer, so a failed save keeps the typed name in the field and says why.
-      const save = useAppStore.getState().updateSettingsOrThrow
-      pending.current = name
-      void save({ customAcpAgentName: name || undefined })
-        .catch((error: unknown) => {
-          if (edits.current === saving) {
-            setDraft(name)
-          }
-          toast.error(t('settings.agents.customAcpNameFailed', "Couldn't save the name"), {
-            description: error instanceof Error ? error.message : String(error)
-          })
-        })
-        .finally(() => {
-          if (pending.current === name) {
-            pending.current = null
-          }
-        })
-    }
+    saves.current?.commit(name, saved)
   }
   return (
     <div className="flex flex-col gap-1">
@@ -56,9 +50,9 @@ export function CustomAcpAgentNameInput({ settings }: Props): React.JSX.Element 
       </label>
       <Input
         id={inputId}
-        value={draft ?? saved}
+        value={draft ?? submitted ?? saved}
         onChange={(e) => {
-          edits.current += 1
+          saves.current?.edited()
           setDraft(e.target.value)
         }}
         onBlur={commit}
@@ -67,7 +61,7 @@ export function CustomAcpAgentNameInput({ settings }: Props): React.JSX.Element 
             e.currentTarget.blur()
           }
           if (e.key === 'Escape') {
-            edits.current += 1
+            saves.current?.edited()
             cancelled.current = true
             e.currentTarget.blur()
           }
