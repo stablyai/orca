@@ -5,7 +5,22 @@ import {
 } from '../../shared/backend/desktop-http-contract'
 import { readFetchResponseBytesWithinLimit } from '../../shared/network/fetch-response-body'
 import { getMainHttpClient } from '../network/http-client'
-import { ensureElectronProxyFromEnvironment } from '../network/proxy-settings'
+import type { NetworkProxySettings } from '../../shared/network/network-proxy'
+import {
+  applyElectronProxySettings,
+  ensureElectronProxyFromEnvironment
+} from '../network/proxy-settings'
+
+let savedProxyApplied: Promise<boolean> = Promise.resolve(true)
+
+/** Applies the backend's saved proxy; relayed requests fail closed until it applies instead of going direct. */
+export function applySavedProxySettings(settings: NetworkProxySettings): Promise<boolean> {
+  savedProxyApplied = applyElectronProxySettings(settings).then(
+    () => true,
+    () => false
+  )
+  return savedProxyApplied
+}
 
 /** Runs a backend integration request on main's Chromium session so proxy, PAC, proxy sign-in and OS certificates apply. */
 export async function relayDesktopHttpFetch(
@@ -13,6 +28,9 @@ export async function relayDesktopHttpFetch(
   signal: AbortSignal
 ): Promise<DesktopHttpFetchResult> {
   const params = DesktopHttpFetchParamsSchema.parse(rawParams)
+  if (!(await savedProxyApplied)) {
+    throw new Error('Orca could not apply the saved network proxy. Try again after it reconnects.')
+  }
   const httpClient = getMainHttpClient()
   const proxySession = httpClient.proxySession()
   await ensureElectronProxyFromEnvironment({
