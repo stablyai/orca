@@ -28,6 +28,30 @@ export const getTerminalAdvancedSearchEntries = createLocalizedCatalog(() => [
     keywords: getTerminalLimitSearchKeywords()
   },
   {
+    title: translate(
+      'settings.terminal.resumeAgentsOnRestore.label',
+      'Resume agents when terminals restore'
+    ),
+    description: translate(
+      'settings.terminal.resumeAgentsOnRestore.description',
+      'When Orca reopens a terminal that was running an agent, resume that session. Off opens a plain shell instead; sleeping workspaces still wake their agents.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
+      ...translateSearchKeyword('settings.terminal.resumeAgentsOnRestore.search.agent', 'agent'),
+      ...translateSearchKeyword('settings.terminal.resumeAgentsOnRestore.search.resume', 'resume'),
+      ...translateSearchKeyword(
+        'settings.terminal.resumeAgentsOnRestore.search.restore',
+        'restore'
+      ),
+      ...translateSearchKeyword(
+        'settings.terminal.resumeAgentsOnRestore.search.session',
+        'session'
+      ),
+      ...translateSearchKeyword('settings.terminal.resumeAgentsOnRestore.search.restart', 'restart')
+    ]
+  },
+  {
     title: translate('auto.components.settings.terminal.search.edd38f8bb8', 'Scrollback rows'),
     description: translate(
       'auto.components.settings.terminal.search.f7d56b6281',

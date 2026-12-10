@@ -1031,6 +1031,17 @@
       "fontSize": {
         "decrease": "Decrease font size",
         "increase": "Increase font size"
+      },
+      "resumeAgentsOnRestore": {
+        "label": "Resume agents when terminals restore",
+        "description": "When Orca reopens a terminal that was running an agent, resume that session. Off opens a plain shell instead; sleeping workspaces still wake their agents.",
+        "search": {
+          "agent": "agent",
+          "resume": "resume",
+          "restore": "restore",
+          "session": "session",
+          "restart": "restart"
+        }
       }
     },
     "appearance": {

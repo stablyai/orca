@@ -12,7 +12,11 @@ import {
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { ToggleGroup, ToggleGroupItem } from '../../ui/toggle-group'
-import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
+import {
+  SettingsRow,
+  SettingsSegmentedControl,
+  SettingsSwitchRow
+} from '../form-controls/SettingsFormControls'
 
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { matchesSettingsSearch } from '../search/settings-search'
@@ -86,6 +90,15 @@ export function TerminalAdvancedSection({
   const wordSeparatorsLabel = t(
     'auto.components.settings.TerminalPane.8abcfcf8d3',
     'Word separators'
+  )
+  const resumeAgentsOnRestore = settings.terminalResumeAgentsOnRestore !== false
+  const resumeAgentsOnRestoreLabel = t(
+    'settings.terminal.resumeAgentsOnRestore.label',
+    'Resume agents when terminals restore'
+  )
+  const resumeAgentsOnRestoreDescription = t(
+    'settings.terminal.resumeAgentsOnRestore.description',
+    'When Orca reopens a terminal that was running an agent, resume that session. Off opens a plain shell instead; sleeping workspaces still wake their agents.'
   )
   const powerShellImplementation = settings.terminalWindowsPowerShellImplementation ?? 'auto'
   const commitScrollbackRowsDraft = (): void => {
@@ -198,6 +211,19 @@ export function TerminalAdvancedSection({
       </SearchableSetting>
 
       {hostScope ? <TerminalLimitSetting scope={hostScope} /> : null}
+
+      <SearchableSetting
+        title={resumeAgentsOnRestoreLabel}
+        description={resumeAgentsOnRestoreDescription}
+        keywords={['terminal', 'agent', 'resume', 'restore', 'session', 'restart']}
+      >
+        <SettingsSwitchRow
+          label={resumeAgentsOnRestoreLabel}
+          description={resumeAgentsOnRestoreDescription}
+          checked={resumeAgentsOnRestore}
+          onChange={() => updateSettings({ terminalResumeAgentsOnRestore: !resumeAgentsOnRestore })}
+        />
+      </SearchableSetting>
 
       <SearchableSetting
         title={wordSeparatorsLabel}
