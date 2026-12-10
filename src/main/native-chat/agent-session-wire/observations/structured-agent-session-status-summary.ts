@@ -247,14 +247,14 @@ export function releasedStructuredStatusSummary(
   return { ...retained, runtimePermission: null }
 }
 
-export function withoutUsageLimitSwitch<T extends AgentSessionStatusSummary | undefined>(
-  summary: T
-): T {
+export function withoutUsageLimitSwitch(
+  summary: AgentSessionStatusSummary | undefined
+): AgentSessionStatusSummary | undefined {
   if (!summary?.usageLimitSwitch) {
     return summary
   }
   const { usageLimitSwitch: _usageLimitSwitch, ...rest } = summary
-  return rest as T
+  return rest
 }
 
 /** A chat held on an automatic switch reads working. Only `summary`, for clients, names the cut,

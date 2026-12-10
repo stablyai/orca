@@ -38,12 +38,15 @@ it('keeps usageLimitSwitch out of every non-renderer reader', () => {
 })
 
 it('names the held cut to clients only while the switch is undecided, never on main', () => {
-  const failed = {
+  const failed: AgentSessionStatusSummary = {
     sessionId: 's',
+    workspaceId: 'w',
+    agent: 'claude',
     status: 'idle',
     turnOutcome: 'failure',
-    latestPrompt: 'fix it'
-  } as AgentSessionStatusSummary
+    latestPrompt: 'fix it',
+    updatedAt: 1
+  }
   const cut = { turnItemId: 'orca:t1' }
   const pending = heldStatusSummaries(failed, true, 'pending', cut)
   expect(pending.summary).toMatchObject({ status: 'working', usageLimitSwitch: cut })

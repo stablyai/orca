@@ -122,3 +122,12 @@ it('never waits on an agy whose login no saved account names before putting the 
   foreign.exit()
   expect(restore).toHaveBeenCalledOnce()
 })
+
+it('knows whether another saved account could take a limited chat over', () => {
+  const selection = new AgyAccountSelection()
+  expect(selection.hasOtherSaved()).toBeUndefined()
+  selection.note({ selectedAccountId: 'a', accounts: [{ id: 'a', email: null }] })
+  expect(selection.hasOtherSaved()).toBe(false)
+  selection.note(vault('a'))
+  expect(selection.hasOtherSaved()).toBe(true)
+})
