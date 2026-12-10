@@ -4,7 +4,10 @@ import { access } from 'node:fs/promises'
 import { z } from 'zod'
 import type { BotItemStatus } from '../../shared/bots/bot-items'
 import { terminalWorkerTargetOfRef } from '../../shared/bots/bot-item-terminal-ref'
-import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../shared/bots/bot-item-version-capability'
+import {
+  BOTS_ITEM_SET_CHAT_RUNTIME_CAPABILITY,
+  BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY
+} from '../../shared/bots/bot-item-version-capability'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
@@ -64,11 +67,13 @@ function print<T extends BotItemsView>(
 async function write(
   { client, json, flags }: HandlerContext,
   method: string,
-  params: Record<string, unknown> & { expectedVersion?: number }
+  params: Record<string, unknown> & { expectedVersion?: number; chat?: string }
 ): Promise<void> {
   const request = { ...callerChat(), ...params }
+  const needsVersion = method === 'bots.items.set' && params.expectedVersion !== undefined
+  const needsChat = method === 'bots.items.set' && params.chat !== undefined
   const result =
-    params.expectedVersion === undefined
+    !needsVersion && !needsChat && params.expectedVersion === undefined
       ? await callBots<BotItemWriteView>(client, method, request)
       : await client.call<BotItemWriteView>(method, request, {
           requestSelection: {
@@ -80,10 +85,22 @@ async function write(
                   'The Orca host returned an invalid status response.'
                 )
               }
-              if (!status.data.capabilities?.includes(BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY)) {
+              if (
+                params.expectedVersion !== undefined &&
+                !status.data.capabilities?.includes(BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY)
+              ) {
                 throw new RuntimeClientError(
                   'incompatible_runtime',
                   'This Orca host cannot check an item version before writing. Update Orca on that host.'
+                )
+              }
+              if (
+                needsChat &&
+                !status.data.capabilities?.includes(BOTS_ITEM_SET_CHAT_RUNTIME_CAPABILITY)
+              ) {
+                throw new RuntimeClientError(
+                  'incompatible_runtime',
+                  'This Orca host cannot move an item to another chat with `bot item set --chat`. Update Orca on that host.'
                 )
               }
               return request
@@ -157,6 +174,7 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
     await write(ctx, 'bots.items.set', {
       item: itemId(flags),
       ...(expectedVersion === undefined ? {} : { expectedVersion }),
+      ...optional('chat', getOptionalStringFlag(flags, 'chat')),
       ...optional('title', getOptionalStringFlag(flags, 'title')),
       ...optional('description', await readTextOrFileFlag(flags, cwd, 'description', false)),
       ...optional('doneMeans', await readTextOrFileFlag(flags, cwd, 'done-means', false)),

@@ -1,7 +1,7 @@
 // Indexed item reads by chat so handover and finished-chat close never scan unrelated chats.
 import type SyncDatabase from '../sqlite/sync-database'
-import { itemRecordOf, optionalInteger, text } from './bot-items-rows'
-import type { BotItemRecord } from './bot-items-schema'
+import { itemRecordOf, optionalInteger, statusOf, text } from './bot-items-rows'
+import type { BotItemRecord, BotItemSource } from './bot-items-schema'
 
 const COLS = 'owner_bot_id, chat_id, last_activity_at, number, uid'
 const TRIGGERS_SQL = `
@@ -112,4 +112,42 @@ export function readChatsHoldingItems(
       .map((row) => text(row, 'chat_id')),
     lastClosedAt
   }
+}
+
+/** Moves open items of `botId` in `fromChatIds` to `toChat` in the caller's transaction. */
+export function rebindOpenChatBotItems(
+  db: SyncDatabase,
+  botId: string,
+  fromChatIds: readonly string[],
+  toChat: { chatId: string; source: BotItemSource },
+  now: number
+): Pick<BotItemRecord, 'uid' | 'ownerBotId' | 'number' | 'title' | 'status'>[] {
+  if (fromChatIds.length === 0) {
+    return []
+  }
+  const rows = db
+    .prepare(
+      `SELECT uid, owner_bot_id, number, title, status FROM items
+       WHERE owner_bot_id = ? AND chat_id IN (SELECT value FROM json_each(?))
+         AND chat_id != ? AND status NOT IN ('done', 'canceled')`
+    )
+    .all(botId, JSON.stringify(fromChatIds), toChat.chatId)
+  if (rows.length === 0) {
+    return []
+  }
+  const source = JSON.stringify(toChat.source)
+  const update = db.prepare(
+    'UPDATE items SET chat_id = ?, source = ?, version = version + 1, updated_at = ? WHERE uid = ?'
+  )
+  return rows.map((row) => {
+    const uid = String(row.uid)
+    update.run(toChat.chatId, source, now, uid)
+    return {
+      uid,
+      ownerBotId: String(row.owner_bot_id),
+      number: Number(row.number),
+      title: String(row.title),
+      status: statusOf(row.status)
+    }
+  })
 }

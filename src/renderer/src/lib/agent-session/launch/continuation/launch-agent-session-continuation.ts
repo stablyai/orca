@@ -14,6 +14,7 @@ import { worktreeLaunchWorkspace } from '../routing/agent-launch-route-input'
 import { isTuiAgentEnabled } from '../../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { LaunchSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { StructuredAgentSessionContinuedFrom } from '../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import {
   adoptAgentSessionLaunchVerdict,
   planAgentSessionLaunch
@@ -38,6 +39,7 @@ type LaunchAgentSessionContinuationArgs = {
   sessionOptions?: Readonly<Record<string, string>>
   chatSessionOptions?: Readonly<Record<string, string>>
   agentArgs?: string | null
+  continuedFrom?: StructuredAgentSessionContinuedFrom
 }
 
 /** Detected agents, then those that open as a chat on the workspace's host without their CLI. */
@@ -117,7 +119,8 @@ export async function launchAgentSessionContinuation({
   signal,
   sessionOptions,
   chatSessionOptions,
-  agentArgs
+  agentArgs,
+  continuedFrom
 }: LaunchAgentSessionContinuationArgs): Promise<boolean> {
   const label = getAgentLabel(agent)
   // Blind PTY writes do not prove prompt delivery; claiming success can hide a lost handoff (#22479).
@@ -133,6 +136,7 @@ export async function launchAgentSessionContinuation({
     // A chat the host declines reopens as a terminal with these arguments, so they keep its delivery.
     promptDelivery: resolveContinuationPromptDelivery(agent, 'terminal-tui'),
     launchSource,
+    ...(continuedFrom ? { continuedFrom } : {}),
     ...(initialCwd ? { initialCwd } : {}),
     onPromptDeliveryUnconfirmed: () => {
       deliveryUnconfirmed = true

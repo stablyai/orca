@@ -1,5 +1,6 @@
 import { structuredAgentSessionSettledSends } from '../../../../../shared/agent-session/requests/structured-agent-session-send-settlement'
 import {
+  AGENT_SESSION_CREATE_CONTINUED_FROM_RUNTIME_CAPABILITY,
   AGENT_SESSION_SEND_SELECTION_RUNTIME_CAPABILITY,
   AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY
 } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
@@ -161,12 +162,19 @@ export async function launchStructuredAgentSession(
   if (!intent.createPrepared) {
     let supported = false
     let takesExplicitOptions = false
+    let takesContinuedFrom = false
     try {
       supported = await supportsStructuredAgentSessionCreateMessage(intent.target)
       takesExplicitOptions =
         supported &&
         intent.explicitLaunchOptions !== undefined &&
         (await supportsStructuredAgentSessionCreateOptionsMode(intent.target))
+      takesContinuedFrom =
+        intent.continuedFrom !== undefined &&
+        (await structuredAgentSessionHostSupports(
+          intent.target,
+          AGENT_SESSION_CREATE_CONTINUED_FROM_RUNTIME_CAPABILITY
+        ))
       intent.sendSelectionSupport = await structuredAgentSessionHostSupports(
         intent.target,
         AGENT_SESSION_SEND_SELECTION_RUNTIME_CAPABILITY
@@ -180,7 +188,7 @@ export async function launchStructuredAgentSession(
     }
     if (!intent.createPrepared) {
       intent.createMessageSupport = supported
-      intent.prepareCreate?.(takesExplicitOptions)
+      intent.prepareCreate?.(takesExplicitOptions, takesContinuedFrom)
       intent.createPrepared = true
     }
   }

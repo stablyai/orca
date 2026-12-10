@@ -21,7 +21,8 @@ import {
 
 import type { AgentSessionLastTurn } from './records/agent-session-last-turn'
 import type { AgentSessionForkedFrom } from './records/agent-session-forked-from'
-export type { AgentSessionForkedFrom }
+import type { AgentSessionContinuedFrom } from './records/agent-session-continued-from'
+export type { AgentSessionContinuedFrom, AgentSessionForkedFrom }
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import {
   isAgentSessionConversationCommandRecord,
@@ -169,6 +170,8 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   launchArgs?: AgentSessionLaunchArgs
   /** The chat this one was forked from; the marker after its inherited history derives from it. */
   forkedFrom?: AgentSessionForkedFrom
+  /** The chat this one continued from via cross-model handoff. */
+  continuedFrom?: AgentSessionContinuedFrom
   /** Key of the host-owned instructions this provider context was confirmed to hold; absent: unknown. */
   instructionsKey?: string
   lease: AgentSessionLease

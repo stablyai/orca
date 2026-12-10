@@ -13,6 +13,12 @@ import { canonicalOrcaSessionId } from '../runtime/orchestration/addressing/sess
 import { BOT_SIDE_CHAT_NOTICE_SENDER } from '../runtime/orchestration/db/messages/message-orca-provenance'
 import { handOverCoordinatorChatRuns } from '../runtime/orchestration/db/runs/run-coordinator-handover'
 import { isBotBackgroundRun } from './bot-background-run-records'
+import {
+  findUniqueBotContinuationSuccessor,
+  rebindItemsToContinuationSuccessor,
+  retargetHandedOverAutomations,
+  type BotChatContinuationSuccessor
+} from './bot-chat-continuation-successor'
 import { botHomeOfChat } from './bot-conversation-acts-for'
 import type { BotItemRecord } from './bot-items-schema'
 import { botOfSession } from './bot-session-tabs'
@@ -81,42 +87,6 @@ export function prepareClosingBotSideChatHandover(
       : handOverBotChatToHome(full, bot, opts)
 }
 
-async function retargetAutos(
-  rt: OrcaRuntimeService,
-  autos: ReturnType<NonNullable<OrcaRuntimeService['listAutomations']>>,
-  homeOf: BotHomeOf
-) {
-  const targets = autos.filter((a) => Boolean(a.bot?.chat))
-  if (!targets.length) {
-    return
-  }
-  const home = homeOf === 'owner' ? undefined : homeOf.accountId
-  const clearBotChat = home ? ({ home } as const) : true
-  if (rt.updateAutomations) {
-    const results = await rt
-      .updateAutomations(targets.map((a) => ({ id: a.id, updates: { clearBotChat } })))
-      .catch((e: unknown) => {
-        console.warn('[bots] retarget batch failed', e)
-        return []
-      })
-    for (const r of results) {
-      if ('error' in r) {
-        console.warn('[bots] retarget failed', r.id, r.error)
-      }
-    }
-    return
-  }
-  for (const a of targets) {
-    if (a.bot?.chat && rt.updateAutomation) {
-      const { chat: _drop, ...rest } = a.bot
-      const bot = !rest.home && home ? { ...rest, home } : rest
-      await rt
-        .updateAutomation(a.id, { bot })
-        .catch((e: unknown) => console.warn('[bots] retarget failed', a.id, e))
-    }
-  }
-}
-
 export async function handOverBotChatToHome(
   rt: OrcaRuntimeService,
   bot: Bot,
@@ -167,6 +137,7 @@ export async function handOverBotChatToHome(
       return resolvedHome
     }
     let target = toOrcaId(tgt)
+    let successor: BotChatContinuationSuccessor | null = null
     let runs: SideChatRuns
     let handedOver = false
     let items: BotItemRecord[] = []
@@ -188,21 +159,31 @@ export async function handOverBotChatToHome(
       totalItems = listed?.total ?? 0
       runs = readSideChatRuns(db, fromIds, tgt !== undefined)
       const autos = autosOf()
+      if (tgt === undefined && reason === 'deleted') {
+        successor = await findUniqueBotContinuationSuccessor(rt, bot, matchIds)
+        if (suppressed.has(bot.id)) {
+          return EMPTY
+        }
+      }
       if (!runs.runIds.length && !items.length && !autos.some((a) => a.enabled)) {
         if (db && (isRep || !isHome)) {
           unbindFinishedRuns(db, runs.finished, fromIds)
         }
         if (autos.length) {
-          await retargetAutos(rt, autos, resolveHomeOf())
+          await retargetHandedOverAutomations(rt, autos, resolveHomeOf(), successor)
         }
         return EMPTY
       }
       if (tgt === undefined) {
-        const homeOf = resolveHomeOf()
-        const mod = await import('./bot-mail-chat')
-        const ensured = await mod.botHomeMailSession(rt, bot, homeOf).catch(() => null)
-        // Fall back to saved Home id so transient Home-open errors never strand SQLite custody.
-        target = toOrcaId(ensured) ?? (isRep ? null : toOrcaId(botHome(bot, homeOf)))
+        if (successor) {
+          target = successor.chatId
+        } else {
+          const homeOf = resolveHomeOf()
+          const mod = await import('./bot-mail-chat')
+          const ensured = await mod.botHomeMailSession(rt, bot, homeOf).catch(() => null)
+          // Fall back to saved Home id so transient Home-open errors never strand SQLite custody.
+          target = toOrcaId(ensured) ?? (isRep ? null : toOrcaId(botHome(bot, homeOf)))
+        }
         db ??= rt.getExistingOrchestrationDb?.() ?? null
         runs = readSideChatRuns(db, fromIds, true)
       }
@@ -214,11 +195,14 @@ export async function handOverBotChatToHome(
       }
       if (!target || (!isRep && rootOf(target) === chatId)) {
         if (!target && (isRep || !isHome) && autos.length) {
-          await retargetAutos(rt, autos, resolveHomeOf())
+          await retargetHandedOverAutomations(rt, autos, resolveHomeOf(), successor)
         }
         return { handedOver: false, targetSessionId: target, notified: false }
       }
       handedOver = runs.runIds.length > 0 && move(target)
+      if (successor && items.length > 0) {
+        await rebindItemsToContinuationSuccessor(rt, store, bot, chatIds, successor, rootOf)
+      }
     }
     const matched = autosOf()
     const activeAutos = matched.filter((a) => a.enabled)
@@ -249,7 +233,9 @@ export async function handOverBotChatToHome(
             : ''
         const lead = isRep
           ? `Your previous Home Chat (${label}) was replaced. Its active orchestration Runs and chat-bound waits were handed over here.`
-          : `Side chat ${label} was ${reason}. Orca handed its custody over to Home Chat, so worker reports, item mail, and linked waits now route here.`
+          : successor
+            ? `Side chat ${label} was deleted. Orca handed its custody over to this chat, so open items, worker reports, item mail, and linked waits now route here.`
+            : `Side chat ${label} was ${reason}. Orca handed its custody over to Home Chat, so worker reports, item mail, and linked waits now route here.`
         const aLine = activeAutos.length
           ? `Active waits/automations routed here: ${activeAutos.map((a) => `"${clip(a.name) ?? a.id}"`).join(', ')}.`
           : ''
@@ -286,7 +272,7 @@ export async function handOverBotChatToHome(
       }
     }
     if (matched.length) {
-      await retargetAutos(rt, matched, resolveHomeOf())
+      await retargetHandedOverAutomations(rt, matched, resolveHomeOf(), successor)
     }
     return { handedOver, targetSessionId: target, notified }
   } catch (e) {

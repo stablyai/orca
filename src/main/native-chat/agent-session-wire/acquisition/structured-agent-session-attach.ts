@@ -65,6 +65,8 @@ export type AgentSessionAttachParams = {
   options?: Readonly<Record<string, string>>
   /** Exclude tab placement from conversation identity/fingerprints. */
   surfaceTabId?: string
+  /** Cross-model handoff lineage recorded when founding the new chat. */
+  continuedFrom?: AgentSessionRecord['continuedFrom']
   /** False: the new chat's tab is a teammate's own, so it founds no host tab row. */
   hostTab?: false
   launchArgs?: string[]
@@ -220,6 +222,7 @@ export function reserveRequestFor(input: {
     ...(params.envelope.expectedRuntimeFence === null && params.surfaceTabId
       ? { surfaceTabId: params.surfaceTabId }
       : {}),
+    ...(params.continuedFrom ? { continuedFrom: params.continuedFrom } : {}),
     ...(params.hostTab === false ? { hostTab: false as const } : {}),
     ...(authority.launchArgs ? { launchArgs: authority.launchArgs } : {}),
     ...(authority.launchEnv ? { launchEnv: authority.launchEnv } : {}),

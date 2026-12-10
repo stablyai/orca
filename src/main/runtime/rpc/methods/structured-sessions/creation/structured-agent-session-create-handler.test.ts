@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
+import { testOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { structuredAgentSessionCreateParams } from '../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
+import { CreateIntentParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
 import type { RpcContext } from '../../../core'
+import { structuredAgentSessionCreateIntentFingerprint } from './structured-agent-session-create-intent'
 import { handleStructuredAgentSessionCreateSupport } from './structured-agent-session-create-handler'
 
 function makeCreateSupportCtx(supported = true) {
@@ -48,5 +52,30 @@ describe('handleStructuredAgentSessionCreateSupport', () => {
     expect(reply).toEqual({ supported: true })
     expect(assertWriters).toHaveBeenCalledWith('copilot', 'session-1', undefined)
     expect(assertFolder).toHaveBeenCalledWith('id:wt-1', 'copilot', 'session-1')
+  })
+
+  it('parses continuedFrom on CreateIntentParams and matches client/host create fingerprints', () => {
+    const sourceSessionId = testOrcaSessionId('aa1c4c55-1f7e-4c55-9d43-1b1a8c3c4401')
+    const newSessionId = testOrcaSessionId('aa1c4c55-1f7e-4c55-9d43-1b1a8c3c4402')
+    const params = structuredAgentSessionCreateParams({
+      sessionId: newSessionId,
+      worktree: 'id:wt-1',
+      agent: 'claude',
+      continuedFrom: { sessionId: sourceSessionId },
+      randomUuid: () => '11111111-2222-3333-4444-555555555555',
+      now: 1_700_000_000_000
+    })
+    const parsed = CreateIntentParams.parse(params)
+    expect(parsed.continuedFrom).toEqual({ sessionId: sourceSessionId })
+    expect(structuredAgentSessionCreateIntentFingerprint(parsed)).toBe(
+      params.envelope.payloadFingerprint
+    )
+    // Changing continuedFrom alters the fingerprint so replays cannot silently drop lineage.
+    expect(
+      structuredAgentSessionCreateIntentFingerprint({
+        ...parsed,
+        continuedFrom: undefined
+      })
+    ).not.toBe(params.envelope.payloadFingerprint)
   })
 })

@@ -32,6 +32,7 @@ import { relearnHostStructuredAgents } from '../../../../runtime/native-chat/age
 import { awaitLocalRuntimeCapabilities } from '../../../../runtime/hosts/capabilities/local-runtime-capabilities'
 import type { StructuredLaunchSurfaceAddress } from '../structured-agent-session-launch-record'
 import type {
+  StructuredAgentSessionContinuedFrom,
   StructuredAgentSessionForkSource,
   StructuredAgentSessionResumeSource
 } from '../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
@@ -47,6 +48,7 @@ export type AgentSessionLaunchRequest = AgentLaunchRouteArgs & {
   selectedExecutionHostId?: ExecutionHostId
   resumeFrom?: StructuredAgentSessionResumeSource
   forkFrom?: StructuredAgentSessionForkSource
+  continuedFrom?: StructuredAgentSessionContinuedFrom
   onPromptDelivered?: () => void
   /** The caller keeps the prompt's text if it does not go out (notes), so no composer gets it. */
   promptKeptByCaller?: true
@@ -70,6 +72,7 @@ export type AgentSessionLaunchVerdict = Pick<
   promptDelivery?: NativeChatLaunchPromptDelivery
   resumeFrom?: StructuredAgentSessionResumeSource
   forkFrom?: StructuredAgentSessionForkSource
+  continuedFrom?: StructuredAgentSessionContinuedFrom
   onPromptDelivered?: () => void
   promptKeptByCaller?: true
   draftFromScope?: string
@@ -113,6 +116,7 @@ function structuredLaunchOptions(verdict: AgentSessionLaunchVerdict): Structured
     ...(verdict.promptDelivery ? { promptDelivery: verdict.promptDelivery } : {}),
     ...(verdict.resumeFrom ? { resumeFrom: verdict.resumeFrom } : {}),
     ...(verdict.forkFrom ? { forkFrom: verdict.forkFrom } : {}),
+    ...(verdict.continuedFrom ? { continuedFrom: verdict.continuedFrom } : {}),
     ...(verdict.onPromptDelivered ? { onPromptDelivered: verdict.onPromptDelivered } : {}),
     ...(verdict.promptKeptByCaller ? { promptKeptByCaller: true as const } : {}),
     ...(verdict.draftFromScope ? { draftFromScope: verdict.draftFromScope } : {}),
@@ -308,6 +312,7 @@ export function planAgentSessionLaunch(
     ...(request.promptDelivery ? { promptDelivery: request.promptDelivery } : {}),
     ...(request.resumeFrom ? { resumeFrom: request.resumeFrom } : {}),
     ...(request.forkFrom ? { forkFrom: request.forkFrom } : {}),
+    ...(request.continuedFrom ? { continuedFrom: request.continuedFrom } : {}),
     ...(request.onPromptDelivered ? { onPromptDelivered: request.onPromptDelivered } : {}),
     ...(request.promptKeptByCaller ? { promptKeptByCaller: true as const } : {}),
     ...(request.launchOptions ? { launchOptions: request.launchOptions } : {}),

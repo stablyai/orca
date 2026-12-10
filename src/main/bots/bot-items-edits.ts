@@ -20,7 +20,8 @@ import {
   type BotItemWriteOutcome
 } from './bot-items-input'
 import { BotItemsReads } from './bot-items-reads'
-import type { BotItemRecord } from './bot-items-schema'
+import { rebindOpenChatBotItems } from './bot-items-open-chat-read'
+import type { BotItemRecord, BotItemSource } from './bot-items-schema'
 
 type TextField = 'title' | 'description' | 'doneMeans'
 
@@ -116,7 +117,8 @@ export class BotItemsEdits extends BotItemsReads {
         `Item ${item.number} waits on your owner's answer. It stays Needs you; put the wait in a comment.`
       )
     }
-    const mail = mailsItemChat(item, actor)
+    const nextChat = changes.chat && changes.chat.chatId !== item.chatId ? changes.chat : undefined
+    const mail = mailsItemChat(nextChat ? { ...item, chatId: nextChat.chatId } : item, actor)
     const fields: Partial<Record<TextField, { from: string | null; to: string | null }>> = {}
     for (const field of ['title', 'description', 'doneMeans'] as const) {
       const value = changes[field]
@@ -148,7 +150,7 @@ export class BotItemsEdits extends BotItemsReads {
         (waitNote !== undefined && waitNote !== this.waitText(item)))
         ? changes.status
         : undefined
-    if (!edited && status === undefined && commentData === undefined) {
+    if (!edited && !nextChat && status === undefined && commentData === undefined) {
       return { uid, eventId: null, unchanged: true }
     }
     const closing = status === 'done' || status === 'canceled'
@@ -179,6 +181,11 @@ export class BotItemsEdits extends BotItemsReads {
       }
       return this.appendEvent(uid, 'status', actor, data, mail, now)
     }
+    if (nextChat) {
+      this.db
+        .prepare('UPDATE items SET chat_id = ?, source = ? WHERE uid = ?')
+        .run(nextChat.chatId, JSON.stringify(nextChat.source), uid)
+    }
     // A reopen comes first, so the edits it allows read after it.
     const reopening = status !== undefined && !isOpenBotItemStatus(item.status)
     let eventId: number | null = reopening ? move(null) : null
@@ -196,6 +203,11 @@ export class BotItemsEdits extends BotItemsReads {
     if (status !== undefined && !reopening) {
       eventId = move(comment)
     }
+    if (nextChat && eventId === null) {
+      this.db
+        .prepare('UPDATE items SET version = version + 1, updated_at = ? WHERE uid = ?')
+        .run(now, uid)
+    }
     return { uid, eventId }
   }
 
@@ -207,6 +219,16 @@ export class BotItemsEdits extends BotItemsReads {
     this.db
       .prepare('UPDATE items SET title = ?, description = ?, done_means = ? WHERE uid = ?')
       .run(value('title') ?? item.title, value('description'), value('doneMeans'), item.uid)
+  }
+
+  /** Moves open items owned by `botId` in `fromChatIds` to `toChat` (e.g. a deleted chat's unique handoff successor). */
+  rebindChatItems(
+    botId: string,
+    fromChatIds: readonly string[],
+    toChat: { chatId: string; source: BotItemSource },
+    now = Date.now()
+  ) {
+    return this.transaction(() => rebindOpenChatBotItems(this.db, botId, fromChatIds, toChat, now))
   }
 }
 

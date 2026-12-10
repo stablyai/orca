@@ -8,11 +8,12 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { botAutomationAgent, botAutomationTarget } from './runtime-automation-target'
 
 /** Why only these fields: target, run-context and session changes need the checks only a single
- *  `update` performs, so the batch path cannot carry them (except stripping a gone `bot.chat`). */
+ *  `update` performs, so the batch path cannot carry them (except clearing or rebinding a gone `bot.chat`). */
 export type RuntimeAutomationBatchUpdate = {
   id: string
   updates: Pick<AutomationUpdateInput, 'enabled' | 'createdBy'> & {
     clearBotChat?: true | { home?: string }
+    botChat?: { sessionId: string; title?: string }
   }
 }
 
@@ -30,9 +31,11 @@ export async function updateRuntimeAutomations(
   if (entries.length === 0) {
     return []
   }
-  const hasClearBotChat = entries.some((entry) => entry.updates.clearBotChat)
+  const hasBotChatChange = entries.some(
+    (entry) => entry.updates.clearBotChat || entry.updates.botChat
+  )
   let botsDisabledError: unknown = null
-  if (hasClearBotChat) {
+  if (hasBotChatChange) {
     try {
       assertHostBotsEnabled(store.getSettings())
     } catch (error) {
@@ -40,11 +43,11 @@ export async function updateRuntimeAutomations(
     }
   }
   const autosById =
-    hasClearBotChat && !botsDisabledError
+    hasBotChatChange && !botsDisabledError
       ? new Map((store.listAutomations?.() ?? []).map((entry) => [entry.id, entry]))
       : null
   const botsById =
-    hasClearBotChat && !botsDisabledError
+    hasBotChatChange && !botsDisabledError
       ? new Map((store.getBots?.() ?? []).map((entry) => [entry.id, entry]))
       : null
   const valid: AutomationBatchUpdate[] = []
@@ -54,7 +57,7 @@ export async function updateRuntimeAutomations(
       ...(updates.enabled !== undefined ? { enabled: updates.enabled } : {}),
       ...(updates.createdBy !== undefined ? { createdBy: updates.createdBy } : {})
     }
-    if (updates.clearBotChat) {
+    if (updates.clearBotChat || updates.botChat) {
       if (botsDisabledError) {
         slots.push({ kind: 'error', result: { id, error: botsDisabledError } })
         continue
@@ -77,10 +80,24 @@ export async function updateRuntimeAutomations(
         continue
       }
       try {
-        const { chat: _drop, ...rest } = current.bot
-        const home =
-          typeof updates.clearBotChat === 'object' ? updates.clearBotChat.home : undefined
-        const nextBot = !rest.home && home ? { ...rest, home } : rest
+        let nextBot: NonNullable<AutomationUpdateInput['bot']>
+        if (updates.botChat) {
+          const prevChat = current.bot.chat
+          nextBot = {
+            ...current.bot,
+            chat: {
+              sessionId: updates.botChat.sessionId,
+              ...(updates.botChat.title ? { title: updates.botChat.title } : {}),
+              ...(prevChat?.homeIfGone ? { homeIfGone: true as const } : {}),
+              ...(prevChat?.toConversation ? { toConversation: true as const } : {})
+            }
+          }
+        } else {
+          const { chat: _drop, ...rest } = current.bot
+          const home =
+            typeof updates.clearBotChat === 'object' ? updates.clearBotChat.home : undefined
+          nextBot = !rest.home && home ? { ...rest, home } : rest
+        }
         patch.bot = nextBot
         patch.agentId = botAutomationAgent(nextBot, bot)
         patch.workspaceId = botAutomationTarget(bot).workspaceId

@@ -43,6 +43,7 @@ export function restorePersistedStructuredLaunchState(
       expectedRuntimeFence: record.expectedRuntimeFence,
       ...(record.resumeFrom ? { resumeFrom: record.resumeFrom } : {}),
       ...(record.forkFrom ? { forkFrom: record.forkFrom } : {}),
+      ...(record.continuedFrom ? { continuedFrom: record.continuedFrom } : {}),
       ...(record.tabId ? { tabId: record.tabId } : {}),
       ...(record.seedOptions ? { seedOptions: record.seedOptions } : {}),
       ...(record.firstMessage ? { firstMessage: record.firstMessage } : {}),

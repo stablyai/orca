@@ -113,6 +113,7 @@ export type BotItemAddInput = {
 
 export type BotItemSetInput = {
   expectedVersion?: number
+  chat?: { chatId: string; source: BotItemSource }
   title?: string
   description?: string
   doneMeans?: string
