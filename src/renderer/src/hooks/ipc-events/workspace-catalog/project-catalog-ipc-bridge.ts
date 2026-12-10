@@ -135,4 +135,10 @@ export function registerProjectCatalogIpcBridge(
       })
     )
   }
+  const unsubscribePRRefreshBackendReady = window.api.gh?.onPRRefreshBackendReady?.(() => {
+    useAppStore.getState().bumpGitHubPRVisibleRefreshGeneration()
+  })
+  if (unsubscribePRRefreshBackendReady) {
+    unsubs.push(unsubscribePRRefreshBackendReady)
+  }
 }

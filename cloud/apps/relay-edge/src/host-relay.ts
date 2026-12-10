@@ -250,7 +250,7 @@ export class HostRelay extends HostRelayDirector {
       }
       if (now >= a.deadline) {
         if (a.phase === 'checking') { this.close(ws, RELAY_CLOSE_CODE.LIMIT_EXCEEDED, 'relay temporarily unavailable') }
-        else { this.close(ws, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, a.phase === 'proof' ? 'invalid host proof' : 'first frame timeout') }
+        else { this.close(ws, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, a.phase === 'proof' ? 'host proof timeout' : 'first frame timeout') }
         await this.onSocketGone(ws, 1006, '')
       }
     }

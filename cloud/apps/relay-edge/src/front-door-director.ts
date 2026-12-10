@@ -48,10 +48,11 @@ export function frontDoorDirectorFeatures(env: Env): ReadonlySet<FrontDoorFeatur
   return features
 }
 
-export type FrontDoorConfirm = { outcome: 'confirmed'; assignmentEpoch: number } | { outcome: 'not_here' }
+export type FrontDoorConfirm = { outcome: 'confirmed'; assignmentEpoch: number } | { outcome: 'not_here' | 'held' }
+export type FrontDoorVerifyAnswer = DirectorVerifyAnswer | { outcome: 'held' }
 
 export type FrontDoorHost = {
-  frontDoorVerify(body: VerifyBody, fallbackCellUrl: string): Promise<DirectorVerifyAnswer>
+  frontDoorVerify(body: VerifyBody, fallbackCellUrl: string): Promise<FrontDoorVerifyAnswer>
   frontDoorConfirm(ask: { userId: string; relayHostId: string }): Promise<FrontDoorConfirm>
 }
 
@@ -75,9 +76,19 @@ export function frontDoorDirectorRoute(features: ReadonlySet<FrontDoorFeature>, 
   return null
 }
 
+// Refusals for a host the director is taking away: answered as any host not held here (404), but
+// recorded as '<route>:held', so a hold that never clears shows in the metric.
+const heldResponses = new WeakSet<Response>()
+
+function held(): Response {
+  const response = fail(404, 'not_here')
+  heldResponses.add(response)
+  return response
+}
+
 export async function handleFrontDoorDirector(request: Request, route: 'resolve' | 'assign', ctx: FrontDoorDirectorContext): Promise<Response> {
   const response = route === 'resolve' ? await resolve(request, ctx) : await assign(request, ctx)
-  ctx.record(`${route}:${response.status}`)
+  ctx.record(`${route}:${heldResponses.has(response) ? 'held' : response.status}`)
   return response
 }
 
@@ -88,13 +99,14 @@ async function resolve(request: Request, ctx: FrontDoorDirectorContext): Promise
   const body = ResolveRequestSchema.safeParse(raw)
   if (!body.success) { return fail(400, 'invalid_request') }
   const { relayHostId, resumeToken } = body.data
-  let answer: DirectorVerifyAnswer
+  let answer: FrontDoorVerifyAnswer
   try {
     answer = await ctx.host(relayHostId).frontDoorVerify({ relayHostId, kind: 'resume', tokenHash: hashCredential(resumeToken) }, ctx.origin)
   } catch {
     return fail(503, 'assignment_temporarily_unavailable', RETRY_AFTER_S)
   }
   // Not this edge's host: not this endpoint's to judge, so never a credential verdict.
+  if (answer.outcome === 'held') { return held() }
   if (answer.outcome === 'not_here') { return fail(404, 'not_here') }
   if (answer.outcome !== 'verified') { return fail(401, 'invalid_credential') }
   return Response.json({ v: 1, cellUrl: ctx.origin, assignmentEpoch: answer.assignmentEpoch, leaseExpiresAt: ctx.now() + ASSIGNMENT_LIMITS.activityLeaseMs })
@@ -120,6 +132,7 @@ async function assign(request: Request, ctx: FrontDoorDirectorContext): Promise<
     return fail(503, 'assignment_temporarily_unavailable', RETRY_AFTER_S)
   }
   // Anything but the host's current placement here, for this account, is the director's to answer.
+  if (answer.outcome === 'held') { return held() }
   if (answer.outcome !== 'confirmed') { return fail(404, 'not_here') }
   const capabilities = (request.headers.get('x-orca-host-capabilities') ?? '').split(',').map((c) => c.trim())
   const authOrigin = ctx.features.has('auth-origin') && capabilities.includes(FRONT_DOOR_AUTH_CAPABILITY) ? { authOrigin: ctx.origin } : {}

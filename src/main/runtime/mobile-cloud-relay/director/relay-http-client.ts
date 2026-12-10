@@ -260,19 +260,24 @@ async function sendRelayAssignment(
     }
     // Only an assignment naming the front door itself is used, so a fallback answer can never
     // send this host, or its token renewal, anywhere it did not just ask. A pause the front door
-    // asks for (429/503 Retry-After) is honoured; any other refusal keeps the director's error.
+    // asks for (429/503 Retry-After) is surfaced and paces the gate; any other refusal keeps the
+    // director's error and paces nothing.
     let assignment: RelayAssignment
     try {
       assignment = await sendRelayAssignment(
         { ...input, directorUrl: fallback, fallbackOrigin: undefined },
-        noteRetryAfter
+        () => {}
       )
     } catch (fallbackError) {
-      const paused =
+      if (fallbackError instanceof RelayAssignAbortedError) {
+        throw fallbackError
+      }
+      if (
         fallbackError instanceof RelayHttpError &&
         fallbackError.retryAfterMs !== null &&
         [429, 503].includes(fallbackError.statusCode)
-      if (fallbackError instanceof RelayAssignAbortedError || paused) {
+      ) {
+        noteRetryAfter(fallbackError.retryAfterMs)
         throw fallbackError
       }
       throw error
