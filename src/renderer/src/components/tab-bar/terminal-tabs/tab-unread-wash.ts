@@ -25,10 +25,18 @@ type GridTabUnreadState = Pick<
 > &
   Parameters<typeof isWorkspaceFlagSet>[0]
 
+// The agent states whose turn has ended, as the sidebar's unread rule counts them (working never is).
+const FINISHED_TURN_STATES: ReadonlySet<string> = new Set(['done', 'interrupted', 'unconfirmed'])
+
 function hasUnreadAgentTurn(state: GridTabUnreadState, paneKeys: Iterable<string>): boolean {
   const records = readAgentRowTurnRecords(state)
   for (const paneKey of paneKeys) {
-    if (isAgentSubjectUnread(records, paneKey)) {
+    const turnState = state.agentStatusByPaneKey.get(paneKey)?.state
+    if (
+      turnState &&
+      FINISHED_TURN_STATES.has(turnState) &&
+      isAgentSubjectUnread(records, paneKey)
+    ) {
       return true
     }
   }
@@ -56,20 +64,36 @@ function workspaceHasTabUnread(state: GridTabUnreadState, worktreeId: string): b
  * another tab: one of its agents finished a turn nobody acknowledged (some leave no tab marker, as a
  * dispatched worker's result goes to its coordinator), or the workspace's unread flag is set and no
  * tab carries unread of its own (its marker was dropped, which never clears the flag), in which
- * case the flag is its agent tabs' output.
+ * case the flag is its agent tabs' output, or, with no agent tab left (the output's tab closed),
+ * the cell's shown tab carries it: a green cell always shows where to look.
  */
 export function gridTabHasUnread(
   state: GridTabUnreadState,
   worktreeId: string,
-  statusTabId: string
+  statusTabId: string,
+  shown: boolean
 ): boolean {
-  const paneKeys = [...state.agentStatusByPaneKey.projection.tabKeys(statusTabId)]
+  const { projection } = state.agentStatusByPaneKey
+  const paneKeys = [...projection.tabKeys(statusTabId)]
   if (hasUnreadAgentTurn(state, paneKeys)) {
     return true
   }
-  return (
-    paneKeys.length > 0 &&
-    isWorkspaceFlagSet(state, worktreeId) &&
-    !workspaceHasTabUnread(state, worktreeId)
-  )
+  if (!isWorkspaceFlagSet(state, worktreeId) || workspaceHasTabUnread(state, worktreeId)) {
+    return false
+  }
+  return paneKeys.length > 0 || (shown && projection.keys(worktreeId).length === 0)
+}
+
+/**
+ * Whether the tab draws its unread wash. A live state (working, monitoring a background shell,
+ * asking permission) owns the tab's icon, so the wash is normally hidden too; in a grid cell the wash
+ * stays, since the cell header is green for that unread output whatever the agent does next.
+ */
+export function showsTabUnreadWash(args: {
+  hasUnread: boolean
+  editing: boolean
+  live: boolean
+  inGridCell: boolean
+}): boolean {
+  return args.hasUnread && !args.editing && (args.inGridCell || !args.live)
 }
