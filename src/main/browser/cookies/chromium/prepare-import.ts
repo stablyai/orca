@@ -118,6 +118,7 @@ export async function prepareChromiumCookieImport(
       memoryFailed: 0,
       domainSet: new Set<string>(),
       decryptedCookies: [],
+      protectedSlots: [],
       sourceDomainValidity: new Map<string, boolean>()
     }
 
