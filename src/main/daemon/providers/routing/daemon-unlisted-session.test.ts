@@ -38,8 +38,8 @@ describe('daemons outside the inventory', () => {
         new Set()
       )
     ).resolves.toBe(false)
-    // This boot's id, or none, keeps probing the live pid.
-    for (const bootId of [thisBoot!, undefined]) {
+    // This boot's id, an empty id, or none keeps probing the live pid.
+    for (const bootId of [thisBoot!, '', undefined]) {
       await expect(
         mayUnaskedDaemonRunSessions(runtimeDir({ 'daemon-v5.pid': recorded(bootId) }), new Set())
       ).resolves.toBe(true)

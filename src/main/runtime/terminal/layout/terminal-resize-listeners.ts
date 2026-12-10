@@ -19,6 +19,7 @@ import {
   type WorkerTerminalHostInventory
 } from '../../orchestration/terminal-authority/release/worker-terminal-process-liveness'
 import { localWorkerTerminalStartedInEarlierBoot } from '../../orchestration/terminal-authority/release/worker-terminal-boot-exit-proof'
+import { readSystemBootId } from '../../../system/system-boot'
 import { InProcessWorkerExitEvidence } from '../../orchestration/terminal-authority/release/in-process-worker-exit-evidence'
 import { parseWorkerTerminalHostScope } from '../../../../shared/orchestration/workers/worker-terminal-host-scope'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
@@ -85,31 +86,38 @@ export abstract class OrcaRuntimeWithSubscribeToTerminalResize extends OrcaRunti
     }
     const hostId =
       hostScope.kind === 'ssh' ? toSshExecutionHostId(hostScope.targetId) : LOCAL_EXECUTION_HOST_ID
-    // A remote host may not have rebooted with this one; locally, a PTY from an earlier boot is gone whoever owned it.
-    const exitedBeforeBoot =
-      hostScope.kind !== 'ssh' &&
-      localWorkerTerminalStartedInEarlierBoot(
-        this.getOrchestrationDbIfAvailable(),
-        processIncarnation
-      )
-    const unlisted = exitedBeforeBoot ? 'exited' : 'unverifiable'
     let listing = inventories?.get(hostId) ?? null
     if (!listing) {
       listing = this.listHostInventoryForExitProof(hostId)
-      if (!listing) {
-        return unlisted
+      if (listing) {
+        inventories?.set(hostId, listing)
       }
-      inventories?.set(hostId, listing)
     }
-    const inventory = await listing
+    // A remote host may not have rebooted with this one; locally, a PTY from an earlier boot is gone whoever owned it.
+    const startedInEarlierBoot = async (): Promise<boolean> =>
+      hostScope.kind !== 'ssh' &&
+      localWorkerTerminalStartedInEarlierBoot(
+        this.getOrchestrationDbIfAvailable(),
+        processIncarnation,
+        await readSystemBootId()
+      )
+    const inventory = listing ? await listing : null
     if (!inventory) {
-      return unlisted
+      return (await startedInEarlierBoot()) ? 'exited' : 'unverifiable'
+    }
+    // Check live matches and authoritative daemon listings first so live in-process PTYs never touch SQLite.
+    const direct = classifyIndexedWorkerTerminalProcessIncarnation(
+      processIncarnation,
+      inventory.index,
+      !inventory.inProcessOwner
+    )
+    if (direct !== 'unverifiable' || !inventory.inProcessOwner) {
+      return direct
     }
     // This process's own provider can vouch only for PTYs it saw exit; others may live in a daemon it never reached.
     const absenceProvesExit =
-      exitedBeforeBoot ||
-      !inventory.inProcessOwner ||
-      this.inProcessWorkerExits.has(this.getOrchestrationDbIfAvailable(), processIncarnation)
+      this.inProcessWorkerExits.has(this.getOrchestrationDbIfAvailable(), processIncarnation) ||
+      (await startedInEarlierBoot())
     return classifyIndexedWorkerTerminalProcessIncarnation(
       processIncarnation,
       inventory.index,

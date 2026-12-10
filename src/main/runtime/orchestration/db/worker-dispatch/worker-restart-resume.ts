@@ -256,7 +256,7 @@ export function rebindRestartedWorkerTerminal(
         params.handle,
         params.paneKey,
         params.processIncarnation,
-        workerTerminalProcessBootId(hostScope),
+        workerTerminalProcessBootId(hostScope, params.processIncarnation),
         params.processIncarnation,
         params.hostScope ?? null,
         params.dispatchId

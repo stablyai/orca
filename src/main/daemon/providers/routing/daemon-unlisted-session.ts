@@ -4,6 +4,7 @@ import {
   legacyDaemonProcessMayBeAlive,
   legacyDaemonMayStillRun
 } from '../../launch/daemon-legacy-process-liveness'
+import { readSystemBootId } from '../../../system/system-boot'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import type { HistoryReader } from '../../history/restoration/history-reader'
 import { PREVIOUS_DAEMON_PROTOCOL_VERSIONS } from '../../protocol/daemon-protocol-version'
@@ -28,9 +29,11 @@ export async function mayAnyDaemonRunSession(
     return true
   }
   const asked = new Set(daemons.map((daemon) => daemon.protocolVersion))
+  const currentBootId = await readSystemBootId()
   if (
     PREVIOUS_DAEMON_PROTOCOL_VERSIONS.some(
-      (version) => !asked.has(version) && legacyDaemonProcessMayBeAlive(runtimeDir, version)
+      (version) =>
+        !asked.has(version) && legacyDaemonProcessMayBeAlive(runtimeDir, version, currentBootId)
     )
   ) {
     return true

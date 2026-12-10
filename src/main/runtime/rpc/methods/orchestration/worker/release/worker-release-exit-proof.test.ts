@@ -25,6 +25,7 @@ import type { IPtyProvider } from '../../../../../../providers/pty/provider-cont
 import { listLocalProcessesForExitProofFromRuntimeController } from '../../../../../../ipc/pty/runtime/inventory-operations'
 import { observeInProcessWorkerExits } from '../../../../../../ipc/pty/runtime/in-process-exit-observer'
 import { readSystemBootId } from '../../../../../../system/system-boot'
+import { formatWorkerTerminalProcessBootStamp } from '../../../../../orchestration/terminal-authority/release/worker-terminal-boot-exit-proof'
 import { PTY_CONTROLLER_LIST_TIMEOUT_MS } from '../../../../../terminal/lifecycle/pty-controller-inventory-budget'
 import { DaemonSessionOwnerResolver } from '../../../../../../daemon/providers/routing/daemon-session-owner-resolution'
 import { sweepStoppedWorkerTerminals } from '../../../../../orchestration/terminal-authority/release/stopped-worker-terminal-release'
@@ -298,7 +299,7 @@ describe('worker release once the exact process is proven exited', () => {
     ).resolves.toBe('unverifiable')
   })
 
-  /** The boot the worker's PTY started in, as its terminal row records it. */
+  /** The boot stamp the worker's PTY started in, as its terminal row records it. */
   const workerBoot = (dispatchId: string) => ({
     read: () =>
       db.db
@@ -306,17 +307,18 @@ describe('worker release once the exact process is proven exited', () => {
           'SELECT process_boot_id FROM worker_terminal_resources WHERE owner_dispatch_id = ?'
         )
         .get(dispatchId)?.process_boot_id,
-    set: (bootId: string | null) =>
+    set: (stamp: string | null) =>
       db.db
         .prepare(
           'UPDATE worker_terminal_resources SET process_boot_id = ? WHERE owner_dispatch_id = ?'
         )
-        .run(bootId, dispatchId)
+        .run(stamp, dispatchId)
   })
 
   it('proves a local worker started in another boot exited, though no listing can vouch', async () => {
     // Writers and the exit proof read the id primed at startup.
     const thisBoot = await readSystemBootId()
+    expect(thisBoot).not.toBeNull()
     setup()
     loseWorkerTerminal(async () => {
       throw new Error('A daemon outside the inventory may still run local terminals.')
@@ -327,16 +329,39 @@ describe('worker release once the exact process is proven exited', () => {
       runtime.inspectTerminalProcessIncarnationLiveness(workerIncarnation, JSON.stringify(scope))
     const local = { kind: 'local', hostId: 'local' }
 
-    // Started in this boot, or with no boot recorded: absence still proves nothing.
-    expect(boot.read()).toBe(thisBoot)
+    // Started in this boot, or with no valid boot stamp: absence still proves nothing.
+    expect(boot.read()).toBe(formatWorkerTerminalProcessBootStamp(thisBoot!, workerIncarnation))
     await expect(inspect(local)).resolves.toBe('unverifiable')
-    boot.set(null)
-    await expect(inspect(local)).resolves.toBe('unverifiable')
+    for (const invalidStamp of [
+      null,
+      '',
+      'another-boot',
+      // Simulates a v55 downgrade rewriting process_incarnation without updating process_boot_id.
+      formatWorkerTerminalProcessBootStamp(
+        'another-boot',
+        'pty-other:22222222-2222-4222-8222-222222222222'
+      )
+    ]) {
+      boot.set(invalidStamp)
+      await expect(inspect(local)).resolves.toBe('unverifiable')
+    }
 
-    boot.set('another-boot')
+    boot.set(formatWorkerTerminalProcessBootStamp('another-boot', workerIncarnation))
     await expect(inspect(local)).resolves.toBe('exited')
     // A remote host may not have rebooted with this one.
     await expect(inspect({ kind: 'ssh', targetId: 'host-1' })).resolves.toBe('unverifiable')
+    // A live exact listing still wins over a stale boot stamp, without querying SQLite for boot evidence.
+    const [ptyId, incarnationId] = workerIncarnation.split(':')
+    loseWorkerTerminal(async () => ({
+      processes: [{ id: ptyId, incarnationId, cwd: '', title: '' }],
+      inProcessOwner: true
+    }))
+    const prepareSpy = vi.spyOn(db.db, 'prepare')
+    await expect(inspect(local)).resolves.toBe('live')
+    expect(
+      prepareSpy.mock.calls.filter(([sql]) => String(sql).includes('process_boot_id'))
+    ).toHaveLength(0)
+    prepareSpy.mockRestore()
   })
 
   it('releases a kept-open worker whose terminal another boot ran, though release admission touches its row', async () => {
@@ -352,7 +377,9 @@ describe('worker release once the exact process is proven exited', () => {
       release_state: 'retained',
       retained_reason: 'user_requested'
     })
-    workerBoot(dispatchId).set('another-boot')
+    workerBoot(dispatchId).set(
+      formatWorkerTerminalProcessBootStamp('another-boot', workerIncarnation)
+    )
     goneAfterSettle()
 
     await expect(
