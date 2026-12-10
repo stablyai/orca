@@ -391,6 +391,82 @@ The font family, size, weight, line height, ligatures, word wrap and minimap Orc
 (params?: {}) => { fontFamily: string; cssFontFamily: string; fontSize: number; fontWeight: string; lineHeight: number; fontLigatures: boolean; wordWrap: "on" | "off"; minimap: boolean }
 ```
 
+## Proposed
+
+Methods still being designed. Only development plugins (`orca plugin dev`) may call them; any other plugin gets `not_permitted`. They are not frozen: they may change or disappear in any release, they count toward no `api.minor`, and `orca/host` typings omit them.
+
+### `workspace.ps`
+
+Every workspace with its agents, as `orca worktree ps --json` gives them from this Orca (SSH and paired hosts included), before the CLI adds addresses and `terminalVerdict`. Capability: `workspace:read`; surfaces: worker.
+
+```ts
+(params?: { limit?: number; includeAgentWait?: true }) => { worktrees: (Record<string, JSON>)[] }
+```
+
+### `bot.listItems`
+
+A bot's items, newest activity first, as `orca bot item list --bot <bot> --json` gives them. Capability: `bots:read`; surfaces: worker.
+
+```ts
+(params: { bot: string; statuses?: ("planned" | "working" | "waiting" | "needs_you" | "done" | "canceled")[]; all?: boolean; chat?: string; link?: string; limit?: number; cursor?: string }) => { botId: string; botName: string; items: (Record<string, JSON>)[] }
+```
+
+### `bot.listWork`
+
+A bot's work record, as `orca bot work list --bot <bot> --json` gives it without the CLI's `workspaces` (join `workspace.ps` rows on `bot`). Capability: `bots:read`; surfaces: worker.
+
+```ts
+(params: { bot: string }) => { botName: string; items: (Record<string, JSON>)[] }
+```
+
+### `bot.listChats`
+
+A bot's chats, newest first, as `orca bot chats --bot <bot> --json` gives them. Capability: `bots:read`; surfaces: worker.
+
+```ts
+(params: { bot: string; all?: boolean }) => { bot: string; chats: (Record<string, JSON>)[] }
+```
+
+### `orchestration.listRuns`
+
+Orchestration Runs, as `orca orchestration run-list --json` gives them. Capability: `orchestration:read`; surfaces: worker.
+
+```ts
+(params?: { limit?: number; cursor?: string }) => { runs: (Record<string, JSON>)[] }
+```
+
+### `orchestration.listTasks`
+
+A Run's tasks, as `orca orchestration task-list --run <run> --full --json` gives them. Capability: `orchestration:read`; surfaces: worker.
+
+```ts
+(params: { run: string; status?: "pending" | "ready" | "dispatched" | "completed" | "failed" | "blocked"; ready?: boolean; brief?: boolean }) => { runId: string; tasks: (Record<string, JSON>)[] }
+```
+
+### `orchestration.listWorkers`
+
+Worker terminals, a page at a time, as `orca orchestration worker-list --full --json` gives them. Capability: `orchestration:read`; surfaces: worker.
+
+```ts
+(params?: { run?: string; terminalState?: "active" | "reclaimable" | "retained" | "release_pending" | "release_unknown" | "released"; includeRemote?: boolean; limit?: number; cursor?: string }) => { workers: (Record<string, JSON>)[] }
+```
+
+### `orchestration.listGates`
+
+A Run's gates, as `orca orchestration gate-list --run <run> --full --json` gives them. Capability: `orchestration:read`; surfaces: worker.
+
+```ts
+(params: { run: string; task?: string; status?: "pending" | "resolved" | "timeout" }) => { runId: string; gates: (Record<string, JSON>)[] }
+```
+
+### `orchestration.inbox`
+
+Orchestration messages with their bodies, as `orca orchestration inbox --full --json` gives them; reading marks nothing read. Capability: `orchestration:read`; surfaces: worker.
+
+```ts
+(params?: { limit?: number; terminal?: string; run?: string }) => { messages: (Record<string, JSON>)[] }
+```
+
 ## Events
 
 A worker receives the events its manifest lists in `contributes.events` through `orca.events.on(event, handler)`, which returns `{ dispose() }`. Each needs `main`, the `trusted-worker` profile and its domain's capability (`workspace:read` or `agent:read`; editor events need none). `orca plugin types` writes the payloads as `PluginEvents` in `orca/host`.

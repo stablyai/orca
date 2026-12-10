@@ -95,6 +95,16 @@ export function pluginCapabilityDescription(
         'auto.components.settings.PluginConsentDialog.capability.historyRead',
         PLUGIN_CAPABILITY_DESCRIPTIONS['history:read']
       )
+    case 'bots:read':
+      return t(
+        'auto.components.settings.PluginConsentDialog.capability.botsRead',
+        PLUGIN_CAPABILITY_DESCRIPTIONS['bots:read']
+      )
+    case 'orchestration:read':
+      return t(
+        'auto.components.settings.PluginConsentDialog.capability.orchestrationRead',
+        PLUGIN_CAPABILITY_DESCRIPTIONS['orchestration:read']
+      )
     default:
       return fallback
   }

@@ -29,7 +29,9 @@ describe('pluginCapabilityDescription', () => {
     'workspace:create',
     'automation:read',
     'automation:write',
-    'history:read'
+    'history:read',
+    'bots:read',
+    'orchestration:read'
   ])('renders the shared consent copy for %s from en.json', (kind) => {
     expect(pluginCapabilityDescription(kind, '', englishCatalogValue)).toBe(
       PLUGIN_CAPABILITY_DESCRIPTIONS[kind]

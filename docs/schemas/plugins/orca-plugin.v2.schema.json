@@ -1688,7 +1688,9 @@
             "workspace:create",
             "automation:read",
             "automation:write",
-            "history:read"
+            "history:read",
+            "bots:read",
+            "orchestration:read"
           ],
           "description": "Capability granted on user consent.",
           "x-orca-since": "1.4.160",
@@ -1707,7 +1709,9 @@
             "workspace:create": "1.4.259",
             "automation:read": "1.4.259",
             "automation:write": "1.4.259",
-            "history:read": "1.4.259"
+            "history:read": "1.4.259",
+            "bots:read": "1.4.300",
+            "orchestration:read": "1.4.300"
           }
         }
       },
