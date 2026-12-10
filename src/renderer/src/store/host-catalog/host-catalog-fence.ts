@@ -1,5 +1,7 @@
-import { refreshRelayedWslHosts } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-catalog'
-import { followableRelayedWslHostIds } from '../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import {
+  loadableRelayedWslHostIds,
+  refreshRelayedWslHosts
+} from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-catalog'
 import type { AppState } from '../types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -164,12 +166,10 @@ export async function loadRuntimeHostCatalogs(
         return
       }
       // A listed stopped host is never read; before its machine verifies, its restored owners still clear.
-      // One its machine stopped idle keeps its last workspaces: this load is automatic, and only a
-      // person's opening, Refresh or Wake may wake it.
       if (listed) {
         onListed?.([...environmentIds, ...relayed.map((host) => host.environmentId)])
       }
-      await Promise.all(followableRelayedWslHostIds(relayed).map(loadHost))
+      await Promise.all(loadableRelayedWslHostIds(relayed).map(loadHost))
     })
   ])
 }

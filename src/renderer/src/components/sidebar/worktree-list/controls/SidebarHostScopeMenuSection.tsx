@@ -61,9 +61,6 @@ function getHostMetadata(host: SidebarHostOption, t: Translate = translate): str
       { distro: relayed.distro }
     )
   }
-  if (relayed?.idle && host.health === 'suspended') {
-    return t('hosts.relayedWsl.asleep', 'Asleep on {{machine}}', { machine: relayed.pairedName })
-  }
   const presenceLabel =
     host.presence === 'active'
       ? t(

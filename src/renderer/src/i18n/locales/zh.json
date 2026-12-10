@@ -1461,7 +1461,7 @@
         "offline": "无法连接到 {{host}}",
         "relayedWslUpdateNeeded": "请更新 {{machine}} 上此 WSL 主机中的 Orca，以便在此管理其 bots",
         "relayedWslStopped": "此 WSL 主机已停止。请在 {{machine}} 上的 Orca 中启动它，以便在此管理其 bots",
-        "relayedWslIdle": "此 WSL 主机在 {{machine}} 上处于休眠状态。唤醒它，或打开它的任一工作区，即可在此管理其 bots"
+        "relayedWslIdle": "此 WSL 主机处于休眠状态。打开它的任一工作区即可唤醒它，并在此管理其 bots"
       },
       "connectorsOnHost": "人们可以通过这些渠道联系 {{host}} 上的 bots",
       "enableOnHost": "在 {{host}} 上启用 bots",
