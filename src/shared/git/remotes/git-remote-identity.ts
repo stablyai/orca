@@ -47,7 +47,7 @@ type GitRemoteEntry = {
 }
 
 function stripGitSuffix(path: string): string {
-  return path.endsWith('.git') ? path.slice(0, -4) : path
+  return /\.git$/i.test(path) ? path.slice(0, -4) : path
 }
 
 function normalizeRemotePath(path: string): string {
@@ -71,7 +71,8 @@ export function normalizeGitRemoteUrl(remoteUrl: string): string | null {
     return null
   }
 
-  const scpMatch = trimmed.includes('://') ? null : /^([^@\s:]+@)?([^:\s]+):(.+)$/.exec(trimmed)
+  // Git reads `/dir:2/repo` as a local path, never as scp-like `host:path`: a host cannot contain a separator.
+  const scpMatch = trimmed.includes('://') ? null : /^([^@\s:]+@)?([^:\s/\\]+):(.+)$/.exec(trimmed)
   if (scpMatch) {
     const host = normalizeRemoteHost(scpMatch[2] ?? '')
     const path = normalizeRemotePath(scpMatch[3] ?? '')
@@ -80,6 +81,10 @@ export function normalizeGitRemoteUrl(remoteUrl: string): string | null {
 
   try {
     const parsed = new URL(trimmed)
+    // `file:` is the local file transport (a plain path or an SMB share), not a forge host.
+    if (parsed.protocol === 'file:') {
+      return null
+    }
     const host = normalizeRemoteHost(parsed.hostname)
     const path = normalizeRemotePath(parsed.pathname)
     return host && path ? `${host}/${path}` : null
