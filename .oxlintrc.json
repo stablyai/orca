@@ -193,6 +193,7 @@
         "src/renderer/src/components/agent/AgentLaunchPickerDropdown.tsx",
         "src/renderer/src/store/slices/agent-inventory/local-agent-inventory-refresh.ts",
         "src/renderer/src/components/automations/use-automations-page-store-state.ts",
+        "src/renderer/src/components/automations/authoring/AutomationEditorDialog.tsx",
         "src/renderer/src/hooks/composer-state/workspace-target/host-runtime-effects.ts",
         "src/renderer/src/hooks/composer-state/workspace-identity/workspace-identity-state.ts",
         "mobile/src/agents/mobile-tui-agents.ts",

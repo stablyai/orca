@@ -1,19 +1,7 @@
 import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
 import React from 'react'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import {
-  buildAgentLaunchRouteInput,
-  selectAgentLaunchRouteView
-} from '@/lib/agent-session/launch/routing/agent-launch-route-input'
-import { useAppStateValue } from '@/store/retained-views/app-state-view'
-import { getLocalAgentPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
-import { localAgentInventoryContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
-import { useAgentMenuLaunchFacts } from '@/components/agent/launch-menu/agent-menu-launch-facts'
-import { useHostAgentMenuSettings } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
-import {
-  useDetectedAgents,
-  type AgentDetectionTarget
-} from '@/lib/agent-session/launch/inventory/useDetectedAgents'
+import { selectAgentLaunchRouteView } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import { useChatProgramFacts } from '@/lib/agent-session/launch/inventory/host-chat-program-acquisition'
 import {
   automationChatSupport,
@@ -24,8 +12,7 @@ import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useManageProjectsSettingsAction } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
-import { listedAgentIds } from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { filterEnabledTuiAgents } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type {
   AutomationLaunchPreferences,
   AutomationLaunchSetupPatch
@@ -176,14 +163,8 @@ export function AutomationEditorDialog({
       : null
   // Baseline at the first user edit, after opening effects have filled project/workspace/setup defaults.
   const [editBaseline, setEditBaseline] = React.useState<AutomationEditBaseline | null>(null)
-  const [savedAgentId, setSavedAgentId] = React.useState<TuiAgent | null>(
-    open && isEditing ? draft.agentId : null
-  )
-  if (!open && (editBaseline || savedAgentId !== null)) {
+  if (!open && editBaseline) {
     setEditBaseline(null)
-    setSavedAgentId(null)
-  } else if (open && isEditing && savedAgentId === null) {
-    setSavedAgentId(draft.agentId)
   }
   const isDirty =
     editBaseline !== null &&
@@ -213,63 +194,17 @@ export function AutomationEditorDialog({
   const routeState = useAppStoreWithHostStatuses(selectAgentLaunchRouteView)
   const chatSupported = automationChatSupport(routeState, draft, launchWorkspace)
   const surface = automationDraftSurface(draft, settings, chatSupported)
-  const probeAgents = open && !draft.bot
-  const route = buildAgentLaunchRouteInput(routeState, {
-    agent: draft.agentId,
-    workspace: launchWorkspace
-  })
-  const host = parseExecutionHostId(route.executionHostId)
-  const localWorktreeId =
-    launchWorkspace.worktreeId ??
-    worktrees.find((worktree) => worktree.repoId === draft.projectId)?.id
-  const localContextKey = useAppStateValue((s) =>
-    probeAgents && host?.kind === 'local'
-      ? localAgentInventoryContextKey(
-          getLocalAgentPreflightContext(s, undefined, undefined, localWorktreeId),
-          false
-        )
-      : undefined
-  )
-  const detectionTarget: AgentDetectionTarget | undefined = !probeAgents
-    ? undefined
-    : host?.kind === 'runtime'
-      ? {
-          kind: 'runtime',
-          environmentId: host.environmentId,
-          worktreeId: launchWorkspace.worktreeId
-        }
-      : host?.kind === 'ssh'
-        ? { kind: 'ssh', connectionId: host.targetId }
-        : host?.kind === 'local'
-          ? {
-              kind: 'local',
-              worktreeId: localWorktreeId,
-              contextKey: localContextKey
-            }
-          : undefined
-  const { detectedIds } = useDetectedAgents(detectionTarget, 'enabled')
-  const launchFacts = useAgentMenuLaunchFacts(launchWorkspace)
-  const { settings: hostSettings } = useHostAgentMenuSettings(
-    probeAgents ? launchFacts : null,
-    settings,
-    probeAgents,
-    probeAgents
-  )
-  const effectiveDisabledAgents = hostSettings?.disabledTuiAgents
   const visibleAgents = React.useMemo(() => {
-    const catalog = getAgentCatalog()
-    const kept =
-      savedAgentId && savedAgentId !== draft.agentId ? [draft.agentId, savedAgentId] : draft.agentId
-    const listed = new Set(
-      listedAgentIds({
-        detected: detectedIds,
-        disabled: effectiveDisabledAgents,
-        order: catalog.map((agent) => agent.id),
-        kept
-      })
+    const enabledIds = new Set(
+      filterEnabledTuiAgents(
+        getAgentCatalog().map((agent) => agent.id),
+        settings?.disabledTuiAgents
+      )
     )
-    return catalog.filter((agent) => listed.has(agent.id))
-  }, [detectedIds, draft.agentId, effectiveDisabledAgents, savedAgentId])
+    return getAgentCatalog().filter(
+      (agent) => enabledIds.has(agent.id) || agent.id === draft.agentId
+    )
+  }, [draft.agentId, settings?.disabledTuiAgents])
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
