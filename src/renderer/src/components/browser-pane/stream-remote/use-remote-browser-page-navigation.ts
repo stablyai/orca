@@ -2,6 +2,7 @@ import { runRemoteBrowserNavigationCommand } from './remote-browser-page-navigat
 import { clearRemoteBrowserPendingInitialOpen } from './remote-browser-initial-open'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
+import { readRemoteBrowserPage } from './remote-browser-page-observation'
 import { useCallback, useRef } from 'react'
 import { useAppStore } from '@/store'
 import { redactKagiSessionToken } from '../../../../../shared/browser/navigation/browser-url'
@@ -72,17 +73,55 @@ export function useRemoteBrowserPageNavigation({
   const lastFiledHistoryRef = useRef<{ url: string; title: string } | null>(null)
   const navigationSequence = useRef(0)
 
+  const fileRemoteHistory = useCallback(
+    (
+      safeUrl: string,
+      title: string,
+      page: BrowserPageState | undefined,
+      options: { bump: boolean }
+    ): void => {
+      lastFiledHistoryRef.current = { url: normalizeBrowserHistoryUrl(safeUrl), title }
+      addBrowserHistoryEntry(
+        safeUrl,
+        title,
+        // The host's icon belongs to this document only once the page already shows its URL.
+        page?.url === safeUrl ? page.faviconUrl : undefined,
+        options
+      )
+    },
+    [addBrowserHistoryEntry]
+  )
+
+  const readFiledRemoteHistoryUrl = useCallback(
+    (): string | undefined => lastFiledHistoryRef.current?.url,
+    []
+  )
+
+  // A goto or reload of the URL already filed changes neither URL nor title, so the command counts it here.
+  const countRemoteRevisit = useCallback(
+    (tab: Pick<BrowserTabInfo, 'url' | 'title'>): void => {
+      const safeUrl = redactKagiSessionToken(tab.url || 'about:blank')
+      fileRemoteHistory(
+        safeUrl,
+        getBrowserDisplayTitle(tab.title, safeUrl),
+        readRemoteBrowserPage(useAppStore.getState(), browserTab.workspaceId, browserTab.id),
+        { bump: true }
+      )
+    },
+    [browserTab.id, browserTab.workspaceId, fileRemoteHistory]
+  )
+
   const applyRemoteTabMetadata = useCallback(
     (
       tab: Pick<BrowserTabInfo, 'url' | 'title'> & Partial<Pick<BrowserTabInfo, 'loadError'>>
     ): void => {
       const safeUrl = redactKagiSessionToken(tab.url || 'about:blank')
       const title = getBrowserDisplayTitle(tab.title, safeUrl)
-      const page = useAppStore
-        .getState()
-        .browserPagesByWorkspace[browserTab.workspaceId]?.find(
-          (entry) => entry.id === browserTab.id
-        )
+      const page = readRemoteBrowserPage(
+        useAppStore.getState(),
+        browserTab.workspaceId,
+        browserTab.id
+      )
       if (page?.url !== safeUrl) {
         onSetUrl(browserTab.id, safeUrl, { preserveLoadError: true })
       }
@@ -100,21 +139,14 @@ export function useRemoteBrowserPageNavigation({
       const url = normalizeBrowserHistoryUrl(safeUrl)
       const urlChanged = filed?.url !== url
       if (urlChanged || filed.title !== title) {
-        lastFiledHistoryRef.current = { url, title }
-        addBrowserHistoryEntry(
-          safeUrl,
-          title,
-          // The host's icon belongs to this document only once the page already shows its URL.
-          page?.url === safeUrl ? page.faviconUrl : undefined,
-          { bump: urlChanged }
-        )
+        fileRemoteHistory(safeUrl, title, page, { bump: urlChanged })
       }
       setAddressBarValueFromPage(toDisplayUrl(safeUrl))
     },
     [
-      addBrowserHistoryEntry,
       browserTab.id,
       browserTab.workspaceId,
+      fileRemoteHistory,
       onSetUrl,
       onUpdatePageState,
       setAddressBarValueFromPage
@@ -217,7 +249,9 @@ export function useRemoteBrowserPageNavigation({
           setPaneNotice,
           setPaneBusy,
           navigationSequence,
-          applyRemoteTabMetadata
+          applyRemoteTabMetadata,
+          readFiledRemoteHistoryUrl,
+          countRemoteRevisit
         },
         method,
         url,
@@ -230,8 +264,10 @@ export function useRemoteBrowserPageNavigation({
       createRemoteOperationToken,
       lifecycle,
       closeMissingRemotePage,
+      countRemoteRevisit,
       isCurrentRemoteOperationToken,
       onUpdatePageState,
+      readFiledRemoteHistoryUrl,
       runtimeTarget,
       runtimeWorktree,
       setPaneBusy,

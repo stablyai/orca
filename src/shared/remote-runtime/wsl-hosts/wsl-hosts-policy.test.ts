@@ -16,7 +16,7 @@ function autoMoveOf(fields: Record<string, unknown>) {
   return wslHostsPolicyAutoMove(parsed.policy)
 }
 
-describe('the WSL hosts policy autoMove field', () => {
+describe('the WSL hosts policy autoMoveStage2 field', () => {
   it('reads as off when no policy is cached', () => {
     expect(wslHostsPolicyAutoMove(null)).toBe(false)
   })
@@ -25,25 +25,30 @@ describe('the WSL hosts policy autoMove field', () => {
     expect(autoMoveOf({})).toBe(false)
   })
 
+  it('never reads the legacy autoMove field, which builds that can boot a stopping distro obey', () => {
+    expect(autoMoveOf({ autoMove: true })).toBe(false)
+    expect(autoMoveOf({ autoMove: 100, autoMoveStage2: false })).toBe(false)
+  })
+
   it('reads on, off and a rollout percent', () => {
-    expect(autoMoveOf({ autoMove: true })).toBe(true)
-    expect(autoMoveOf({ autoMove: false })).toBe(false)
-    expect(autoMoveOf({ autoMove: 25 })).toBe(25)
+    expect(autoMoveOf({ autoMoveStage2: true })).toBe(true)
+    expect(autoMoveOf({ autoMoveStage2: false })).toBe(false)
+    expect(autoMoveOf({ autoMoveStage2: 25 })).toBe(25)
   })
 
   it('reads a value it cannot use as off, without dropping the rest of the policy', () => {
-    for (const autoMove of ['yes', 150, -1, null]) {
-      expect(autoMoveOf({ autoMove })).toBe(false)
+    for (const autoMoveStage2 of ['yes', 150, -1, null]) {
+      expect(autoMoveOf({ autoMoveStage2 })).toBe(false)
     }
     const parsed = parseWslHostsPolicy(
-      JSON.stringify({ version: 1, revision: 3, wslHosts: 'block', autoMove: 'later' })
+      JSON.stringify({ version: 1, revision: 3, wslHosts: 'block', autoMoveStage2: 'later' })
     )
     expect(parsed.ok && wslHostsPolicyState(parsed.policy)).toBe('block')
   })
 
-  it('is off under a block, whatever autoMove says', () => {
+  it('is off under a block, whatever autoMoveStage2 says', () => {
     const parsed = parseWslHostsPolicy(
-      JSON.stringify({ version: 1, revision: 3, wslHosts: 'block', autoMove: true })
+      JSON.stringify({ version: 1, revision: 3, wslHosts: 'block', autoMoveStage2: true })
     )
     expect(parsed.ok && wslHostsPolicyAutoMove(parsed.policy)).toBe(false)
   })
