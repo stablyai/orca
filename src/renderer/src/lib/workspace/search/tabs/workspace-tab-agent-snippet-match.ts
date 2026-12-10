@@ -60,12 +60,15 @@ function coverAllTokens(text: string, tokens: readonly PaletteQueryToken[]): Mat
     return coverFoldedTokens(text, tokens)
   }
   const plain = coverTokens(lowered, tokens, null)
-  if (
-    plain ||
-    !tokens.some((token) => NON_ASCII.test(token.text)) ||
-    !MAY_CHANGE_UNDER_NFC.test(text)
-  ) {
+  if (plain) {
     return plain
+  }
+  // Folding turns a decomposed İ (I + U+0307) into a plain i, so the raw lowered text can miss it.
+  if (lowered.includes('\u0307')) {
+    return coverFoldedTokens(text, tokens)
+  }
+  if (!tokens.some((token) => NON_ASCII.test(token.text)) || !MAY_CHANGE_UNDER_NFC.test(text)) {
+    return null
   }
   // Non-ASCII query tokens are composed, so decomposed (NFD) text may still match once composed.
   // Why: a whole-string NFC + includes prefilter is cheap; per-character folding only runs on a hit.

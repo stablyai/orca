@@ -55,4 +55,16 @@ describe('matchWorkspaceTabAgentSnippet', () => {
     expect(matchWorkspaceTabAgentSnippet(metadata, query)).toBeNull()
     expect(normalizeSpy).toHaveBeenCalledTimes(2)
   })
+
+  it.each(['İst', 'ist'])('matches %s against decomposed (NFD) Turkish İ agent text', (raw) => {
+    const query = preparePaletteQuery(raw)
+    if (query.state !== 'ready') {
+      throw new Error('expected a ready query')
+    }
+    const text = 'İstanbul notes'.normalize('NFD')
+    expect(matchWorkspaceTabAgentSnippet(agentText(text), query)).toMatchObject({
+      text,
+      ranges: [{ start: 0, end: 4 }]
+    })
+  })
 })
