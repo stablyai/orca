@@ -14,7 +14,7 @@ import type { DaemonPtySpawnContext } from './daemon-pty-spawn-request'
 import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
 import { mintPtySessionId } from '../../sessions/pty-session-id'
 import { resolveDaemonPtyStartupBarrier } from './daemon-pty-startup-barrier-request'
-import { getRecoveredHistorySeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
+import { resolveHistorySeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
 
 import type { DaemonCreateOrAttachResult as CreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
 import { normalizeWslColdRestoreCwd } from '../wsl/wsl-cold-restore-cwd'
@@ -252,7 +252,13 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
       effectiveRows,
       shellReadySupported: barrier.shellReadySupported,
       shellReadyTimeoutMs: undefined,
-      historySeedSegments: restoreInfo ? getRecoveredHistorySeedSegments(restoreInfo) : null,
+      historySeedSegments: resolveHistorySeedSegments(
+        restoreInfo,
+        opts.historySeed,
+        attachOnly,
+        opts.isNewSession === true || opts.sessionId === undefined,
+        effectiveRows
+      ),
       detectColdRestore
     }
     activeSpawnContext = context
