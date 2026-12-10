@@ -305,10 +305,7 @@ export function shouldRefreshAntigravityReading(args: {
       args.now - args.checkedAt >= MIN_REFETCH_MS
     )
   }
-  return (
-    limits.status === 'error' &&
-    !args.isRetryAfterActive &&
-    !(limits.provider === 'kimi' && limits.usageMetadata?.failureKind === 'delegated-refresh-required') &&
-    args.failureRetryDue
-  )
+  const delegated =
+    limits.provider === 'kimi' && limits.usageMetadata?.failureKind === 'delegated-refresh-required'
+  return limits.status === 'error' && !args.isRetryAfterActive && !delegated && args.failureRetryDue
 }

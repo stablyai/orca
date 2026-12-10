@@ -137,13 +137,10 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
     }
     if (plan.kind === 'full') {
       const now = Date.now()
-      for (const { provider, limits } of this.getActiveProviderState()) {
-        if (
-          limits?.status === 'error' &&
-          !this.shouldSkipAutomatedFetch(provider, limits) &&
-          (provider === 'antigravity' ? !this.isAntigravityLaneBusy() : !this.isFetching)
-        ) {
-          this.lastActiveFailureRetryAtByProvider[provider] = now
+      for (const { provider: p, limits } of this.getActiveProviderState()) {
+        const ready = p === 'antigravity' ? !this.isAntigravityLaneBusy() : !this.isFetching
+        if (ready && limits?.status === 'error' && !this.shouldSkipAutomatedFetch(p, limits)) {
+          this.lastActiveFailureRetryAtByProvider[p] = now
         }
       }
       await this.fetchAll({ startedAt: now })
@@ -210,7 +207,9 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
             this.fullFetchQueued ??= { force: false }
           }
         } else {
-          void (res.configuredOnlyChanged ? this.fetchAll().catch(() => {}) : this.refreshIfWatched())
+          void (res.configuredOnlyChanged ? this.fetchAll() : this.refreshIfWatched()).catch(
+            () => {}
+          )
         }
       } else if (
         !res.sharedReEnabled &&

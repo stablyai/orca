@@ -91,10 +91,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     return this.runFetchQueue(run)
   }
 
-  protected fetchCodexOnly(options?: {
-    force?: boolean
-    allowDisabled?: boolean
-  }): Promise<void> {
+  protected fetchCodexOnly(options?: { force?: boolean; allowDisabled?: boolean }): Promise<void> {
     return this.fetchGatedProvider(
       'codexOnlyFetchQueued',
       (s) => this.runFetchCodexOnlyCycle(s, { allowDisabled: options?.allowDisabled ?? false }),
@@ -102,10 +99,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     )
   }
 
-  protected fetchClaudeOnly(options?: {
-    force?: boolean
-    allowDisabled?: boolean
-  }): Promise<void> {
+  protected fetchClaudeOnly(options?: { force?: boolean; allowDisabled?: boolean }): Promise<void> {
     return this.fetchGatedProvider(
       'claudeOnlyFetchQueued',
       (s) =>
