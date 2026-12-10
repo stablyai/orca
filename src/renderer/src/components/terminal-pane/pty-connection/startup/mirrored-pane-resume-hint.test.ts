@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mirroredPaneResumeHint, type MirroredPane } from './mirrored-pane-resume-hint'
+import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { toRelayedWslHostEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 
 const RECORD: SleepingAgentSessionRecord = {
@@ -68,5 +70,35 @@ describe('the hint a mirrored pane offers its host', () => {
     expect(on({ executionHostId: 'runtime:vm-1' })).toBeUndefined()
     expect(on({ executionHostId: 'ssh:box', connectionId: 'box' })).toBeUndefined()
     expect(on({ executionHostId: undefined })).toBeUndefined()
+  })
+
+  // A paired server's own panes carry the environment id this client knows the server by.
+  it('offers a paired host’s record on that host’s pane, and on no other host', () => {
+    const record = { ...RECORD, connectionId: 'env-a' }
+    const on = (pane: Partial<MirroredPane>) =>
+      mirroredPaneResumeHint({ ...SAVED, record }, { ...PANE, ...pane }, {})
+    expect(on({ executionHostId: 'runtime:env-a' })).toBeDefined()
+    expect(on({ executionHostId: 'runtime:env-b' })).toBeUndefined()
+    expect(on({ executionHostId: 'runtime:env-a', connectionId: 'box' })).toBeUndefined()
+    expect(on({ executionHostId: 'local' })).toBeUndefined()
+  })
+
+  it('offers a paired machine’s WSL host record on that WSL host’s pane only', () => {
+    const relayedId = toRelayedWslHostEnvironmentId({
+      pairedEnvironmentId: 'env-a',
+      hostEnvironmentId: 'wsl:ubuntu'
+    })
+    const relayed = toRuntimeExecutionHostId(relayedId)
+    const on = (connectionId: string, executionHostId: string) =>
+      mirroredPaneResumeHint(
+        { ...SAVED, record: { ...RECORD, connectionId } },
+        { ...PANE, executionHostId },
+        {}
+      )
+    expect(on('wsl:Ubuntu', relayed)).toBeDefined()
+    expect(on(relayedId, relayed)).toBeDefined()
+    expect(on('wsl:Debian', relayed)).toBeUndefined()
+    expect(on('wsl:Ubuntu', 'runtime:env-a')).toBeUndefined()
+    expect(on('env-a', relayed)).toBeUndefined()
   })
 })

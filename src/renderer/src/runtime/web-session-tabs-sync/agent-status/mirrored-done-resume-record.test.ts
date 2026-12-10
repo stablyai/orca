@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest'
+import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
+import { createTestStore } from '@/store/testing/app-store-test-fixture'
+import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { RuntimeMobileSessionTerminalClientTab } from '../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { ENV, LEAF_ID, NOW, WT } from '../testing/web-session-tabs-sync.test-fixture'
+import { buildMirroredAgentStatusPatch } from './agent-status-patch'
+
+const HOST_TAB_ID = 'host-tab-1'
+const PANE_KEY = `${toWebTerminalSurfaceTabId(HOST_TAB_ID)}:${LEAF_ID}`
+const SESSION = { key: 'session_id' as const, id: 'host-conversation' }
+
+function hostFrame(
+  state: AgentStatusEntry['state'],
+  at: number
+): RuntimeMobileSessionTerminalClientTab {
+  return {
+    type: 'terminal',
+    id: `${HOST_TAB_ID}::${LEAF_ID}`,
+    title: 'Claude Code',
+    parentTabId: HOST_TAB_ID,
+    leafId: LEAF_ID,
+    isActive: true,
+    status: 'ready',
+    terminal: 'term_claude',
+    agentStatus: {
+      state,
+      prompt: 'fix the build',
+      agentType: 'claude',
+      paneKey: `${HOST_TAB_ID}:${LEAF_ID}`,
+      worktreeId: WT,
+      providerSession: SESSION,
+      updatedAt: at,
+      stateStartedAt: at,
+      stateHistory: []
+    }
+  }
+}
+
+describe('a mirrored pane idle after a turn', () => {
+  // A host's Claude pane whose turn ended between two periodic captures.
+  it('keeps a resume record of its session', () => {
+    const store = createTestStore()
+    for (const frame of [hostFrame('working', NOW - 5_000), hostFrame('done', NOW - 1_000)]) {
+      const patch = buildMirroredAgentStatusPatch(
+        store.getState(),
+        [],
+        [frame],
+        [],
+        ENV,
+        WT,
+        new Set(),
+        NOW
+      )
+      store.setState(patch ?? {})
+    }
+    expect(store.getState().agentStatusByPaneKey.get(PANE_KEY)?.state).toBe('done')
+
+    store.getState().captureAllSleepingAgentSessions('periodic')
+
+    expect(store.getState().sleepingAgentSessionsByPaneKey[PANE_KEY]).toMatchObject({
+      agent: 'claude',
+      providerSession: SESSION,
+      connectionId: ENV,
+      worktreeId: WT,
+      prompt: ''
+    })
+  })
+
+  // A local pane's live path keeps or clears its record; the capture must not revive one it cleared.
+  it('leaves a local pane’s finished turn to its live path', () => {
+    const store = createTestStore()
+    const local = { ...hostFrame('done', NOW).agentStatus!, paneKey: `tab-1:${LEAF_ID}` }
+    store.setState({ agentStatusByPaneKey: acceptedAgentStatuses([[local.paneKey, local]]) })
+
+    store.getState().captureAllSleepingAgentSessions('periodic')
+
+    expect(store.getState().sleepingAgentSessionsByPaneKey[local.paneKey]).toBeUndefined()
+  })
+})

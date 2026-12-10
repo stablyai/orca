@@ -10,6 +10,7 @@ import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-
 import type { PaneForegroundAgentEntry } from '@/store/slices/agent-status/pane-authority/pane-foreground-agent'
 import { isWslHookRelayConnectionId } from '../../../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { parseRelayedWslHostEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 
 export type MirroredPane = {
   paneKey: string
@@ -21,19 +22,24 @@ export type MirroredPane = {
   executionHostId: string | null | undefined
 }
 
-/** The record was saved on the pane's own host. A WSL host stamps its rows with its relay's
- *  `wsl:<distro>`, which names the runtime host `wsl:<distro>` (distro lowercased); any other
- *  stamp is an SSH target's connection, or none for the host the pane's connection names. */
-function recordOnPaneHost(connectionId: string | null, pane: MirroredPane): boolean {
-  if (connectionId !== null && isWslHookRelayConnectionId(connectionId)) {
-    const host = parseExecutionHostId(pane.executionHostId)
-    return (
-      host?.kind === 'runtime' &&
-      (pane.connectionId ?? null) === null &&
-      host.environmentId === connectionId.trim().toLowerCase()
-    )
+/** The record was saved on the pane's own host. A mirrored row carries its host's stamp: the
+ *  connection of an SSH target that host reaches, a WSL host's relay provenance `wsl:<distro>`
+ *  (that host's environment id is `wsl:<distro>` lowercased), or else the runtime environment id
+ *  this client knows the host by (agent-status-patch.ts). */
+function recordOnPaneHost(stamp: string | null, pane: MirroredPane): boolean {
+  const paneConnectionId = pane.connectionId ?? null
+  if (stamp === paneConnectionId) {
+    return true
   }
-  return connectionId === (pane.connectionId ?? null)
+  const host = parseExecutionHostId(pane.executionHostId)
+  if (stamp === null || paneConnectionId !== null || host?.kind !== 'runtime') {
+    return false
+  }
+  // A paired machine's WSL host stamps its rows as that machine knows it.
+  const ownEnvironmentId =
+    parseRelayedWslHostEnvironmentId(host.environmentId)?.hostEnvironmentId ?? host.environmentId
+  const hostStamp = isWslHookRelayConnectionId(stamp) ? stamp.trim().toLowerCase() : stamp
+  return stamp === host.environmentId || hostStamp === ownEnvironmentId
 }
 
 export function mirroredPaneResumeHint(
