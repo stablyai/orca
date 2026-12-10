@@ -61,9 +61,10 @@ export function SideSafeArea({
       </SideReleaseClaimContext.Provider>
     </WindowSafeAreaInsetsContext.Provider>
   )
-  // Native SafeAreaView measures its nearest native provider, so nest one inside the padding; web reads the adjusted context.
+  // Margins, not padding: overflow clips to the padding box, and the clip keeps sliding screens out of the inset strips.
+  // Native SafeAreaView measures its nearest native provider, so nest one inside this View; web reads the adjusted context.
   return (
-    <View style={[styles.area, { paddingLeft: padLeft, paddingRight: padRight }]}>
+    <View style={[styles.area, { marginLeft: padLeft, marginRight: padRight }]}>
       {Platform.OS === 'web' ? area : <SafeAreaProvider>{area}</SafeAreaProvider>}
     </View>
   )
@@ -76,5 +77,5 @@ export function useWindowSafeAreaInsets(): EdgeInsets {
 }
 
 const styles = StyleSheet.create({
-  area: { flex: 1 }
+  area: { flex: 1, overflow: 'hidden' }
 })

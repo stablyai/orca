@@ -291,6 +291,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.detachWindowListeners = null
     this.mainWindow = null
     void this.usageHistory?.flush()
+    this.readingsStore?.stop()
   }
 
   async getState(): Promise<RateLimitState> {

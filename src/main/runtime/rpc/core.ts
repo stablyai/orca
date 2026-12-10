@@ -224,7 +224,8 @@ export type RpcContext = {
       reader?: RelayPhoneReader,
       options?: { coarseActivity: true }
     ): Promise<MobileRelayHostWorktreesResult>
-    projectCatalogs(onLateCatalogPopulated?: () => void): Promise<PairedServerCatalog[]>
+    projectCatalogs(onCatalogsChanged?: () => void): Promise<PairedServerCatalog[]>
+    pauseProjectCatalogs?(): void
     releaseRowHolds?(connectionId: string): void
   }
   // Authenticated runtime devices see which other desktops share this server.
