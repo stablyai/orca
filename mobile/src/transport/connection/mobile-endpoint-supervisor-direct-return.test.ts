@@ -25,6 +25,7 @@ const statusReply: RpcResponse = {
 
 function answerAfter(session: FakeSession, ms: number): void {
   session.sendRequest.mockImplementation(
+    // ast-grep-ignore: test-no-real-time-wait -- models path latency; every suite runs it under fake timers
     () => new Promise((resolve) => setTimeout(() => resolve(statusReply), ms))
   )
 }
