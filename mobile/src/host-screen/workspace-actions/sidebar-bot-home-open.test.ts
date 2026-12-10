@@ -68,7 +68,7 @@ describe('openSidebarBotHome', () => {
     expect(client.requests).toHaveLength(1)
     expect(client.requests[0]?.method).toBe('bots.chat.open')
     expect(client.requests[0]?.args[1]).toEqual({ botId: MAC_HERMES_BOT_ID })
-    expect(client.requests[0]?.args[2]?.envelope?.executionHost).toBeUndefined()
+    expect(client.requests[0]?.args[2]).toBeUndefined()
 
     client.requests[0]?.resolve({
       id: 'rpc-1',
