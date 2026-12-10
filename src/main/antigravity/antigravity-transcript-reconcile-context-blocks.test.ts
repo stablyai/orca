@@ -9,6 +9,8 @@ import type { AgentMessageSource } from '../../shared/agent-session/journal/agen
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { acpDispatchPrompt } from '../acp/turns/acp-prompt-content'
 import { botIdleItemsNote } from '../bots/bot-active-work'
+import { BOT_FIRST_RUN_RULES } from '../bots/bot-preamble'
+import { TOOK_OVER_TURN_PREFIX } from '../../shared/native-chat/took-over-notice'
 import { prependedContextOf } from '../native-chat/agent-session-wire/delivery/structured-agent-session-handover-dispatch'
 import type { StructuredAgentSessionDispatchInput } from '../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import { structuredAgentSessionRideAlong } from '../native-chat/agent-session-wire/structured-agent-session-ride-along'
@@ -479,4 +481,173 @@ it('keeps agent mail apart from the provider handoff and launch update the hando
   } finally {
     await rig.dispose()
   }
+})
+
+it('keeps native turns with glued first-run or took-over openers and declines unconfirmed rewinds when later turns still line up', async () => {
+  const mailPrompt = 'Message from worker w1:\nItem 3 is done.'
+  const plainPrompt = 'Follow up on item 3'
+
+  // Case 1a: glued BOT_FIRST_RUN_RULES on turn 0 + plain turn 1.
+  const firstRunHarness = await setupAntigravityReconcileHarness('session-first-run-glued')
+  const live1 = await firstRunHarness.openForWrite()
+  await seedCompletedNativeTurn(live1, {
+    sessionId: 'session-first-run-glued',
+    clientMessageId: 'op-1',
+    prompt: {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: mailPrompt }],
+      from: MAIL_FROM
+    },
+    reply: 'Handled 1.',
+    turnIndex: 1
+  })
+  await seedTurn(live1, 'session-first-run-glued', 2, plainPrompt, 'Handled 2.', 'read_file')
+  const cursor1 = live1.cursor()
+  await live1.close()
+
+  await firstRunHarness.writeTranscript([
+    userLine(0, `${BOT_FIRST_RUN_RULES}${mailPrompt}`),
+    replyLine(1, 'Handled 1.'),
+    userLine(2, plainPrompt),
+    replyLine(3, 'Handled 2.')
+  ])
+  const reopened1 = await firstRunHarness.openAtRest()
+  expect(reopened1.journal.cursor()).toEqual(cursor1)
+  expect(userItemIds(await firstRunHarness.readItems(reopened1.journal))).toEqual([
+    'orca:op-1',
+    'orca:op-2'
+  ])
+
+  // Case 1b: glued took-over opener on a single native turn (cannot be saved by later-turn alignment).
+  const tookOverHarness = await setupAntigravityReconcileHarness('session-took-over-glued')
+  const liveTookOver = await tookOverHarness.openForWrite()
+  await seedTurn(liveTookOver, 'session-took-over-glued', 1, plainPrompt, 'Handled.', 'read_file')
+  const cursorTookOver = liveTookOver.cursor()
+  await liveTookOver.close()
+
+  const tookOverPrefix = `${TOOK_OVER_TURN_PREFIX}main (id: ws-1).]\nYour owner's words:`
+  await tookOverHarness.writeTranscript([
+    userLine(0, `${tookOverPrefix}${plainPrompt}`),
+    replyLine(1, 'Handled.')
+  ])
+  const reopenedTookOver = await tookOverHarness.openAtRest()
+  expect(reopenedTookOver.journal.cursor()).toEqual(cursorTookOver)
+  expect(userItemIds(await tookOverHarness.readItems(reopenedTookOver.journal))).toEqual([
+    'orca:op-1'
+  ])
+
+  // Case 2: unparseable glued prefix on turn 0 while turn 1 still lines up -> decline rewind.
+  const unconfirmedHarness = await setupAntigravityReconcileHarness('session-unconfirmed-rewind')
+  const live2 = await unconfirmedHarness.openForWrite()
+  await seedCompletedNativeTurn(live2, {
+    sessionId: 'session-unconfirmed-rewind',
+    clientMessageId: 'op-1',
+    prompt: {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: mailPrompt }],
+      from: MAIL_FROM
+    },
+    reply: 'Handled 1.',
+    turnIndex: 1
+  })
+  await seedTurn(live2, 'session-unconfirmed-rewind', 2, plainPrompt, 'Handled 2.', 'read_file')
+  const cursor2 = live2.cursor()
+  await live2.close()
+
+  await unconfirmedHarness.writeTranscript([
+    userLine(0, `[Orca: x${mailPrompt}`),
+    replyLine(1, 'Handled 1.'),
+    userLine(2, plainPrompt),
+    replyLine(3, 'Handled 2.')
+  ])
+  const reopened2 = await unconfirmedHarness.openAtRest()
+  expect(reopened2.journal.cursor()).toEqual(cursor2)
+  expect(userItemIds(await unconfirmedHarness.readItems(reopened2.journal))).toEqual([
+    'orca:op-1',
+    'orca:op-2'
+  ])
+})
+
+it('confirms real rewinds past attachment-only turns while still declining unconfirmed rewinds when the attachment-only reply matches', async () => {
+  const attachmentPrompt = (path: string): AgentJournalMessageItem => ({
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'image-ref', path }]
+  })
+
+  // Case 1: real rewind where turn 0 changed and journal turn 1 is attachment-only while transcript turn 1 has unrelated text + different reply.
+  const rewindHarness = await setupAntigravityReconcileHarness(
+    'session-attachment-only-real-rewind'
+  )
+  const liveRewind = await rewindHarness.openForWrite()
+  await seedTurn(
+    liveRewind,
+    'session-attachment-only-real-rewind',
+    1,
+    'Old request',
+    'Old reply.',
+    'read_file'
+  )
+  await seedCompletedNativeTurn(liveRewind, {
+    sessionId: 'session-attachment-only-real-rewind',
+    clientMessageId: 'op-2',
+    prompt: attachmentPrompt(join(rewindHarness.root, 'shot.png')),
+    reply: 'Reviewed screenshot.',
+    toolCall: { id: 't2', name: 'read_file' },
+    turnIndex: 2
+  })
+  await liveRewind.close()
+
+  await rewindHarness.writeTranscript([
+    userLine(0, 'Replacement request'),
+    replyLine(1, 'Replacement reply.'),
+    userLine(2, 'Unrelated follow-up'),
+    replyLine(3, 'Different reply.')
+  ])
+  const reopenedRewind = await rewindHarness.openAtRest()
+  const rewindTexts = (await rewindHarness.readItems(reopenedRewind.journal)).flatMap((item) =>
+    item.body.kind === 'message' && item.body.role === 'user'
+      ? [item.body.blocks.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n')]
+      : []
+  )
+  expect(rewindTexts).toEqual(['Replacement request', 'Unrelated follow-up'])
+
+  // Case 2: transient unparseable-prefix miss at turn 0 while turn 1 is an unchanged attachment-only turn with matching assistant reply.
+  const missHarness = await setupAntigravityReconcileHarness(
+    'session-attachment-only-unconfirmed-rewind'
+  )
+  const liveMiss = await missHarness.openForWrite()
+  await seedTurn(
+    liveMiss,
+    'session-attachment-only-unconfirmed-rewind',
+    1,
+    'Original request',
+    'Original reply.',
+    'read_file'
+  )
+  await seedCompletedNativeTurn(liveMiss, {
+    sessionId: 'session-attachment-only-unconfirmed-rewind',
+    clientMessageId: 'op-2',
+    prompt: attachmentPrompt(join(missHarness.root, 'shot.png')),
+    reply: 'Reviewed screenshot.',
+    toolCall: { id: 't2', name: 'read_file' },
+    turnIndex: 2
+  })
+  const cursorMiss = liveMiss.cursor()
+  await liveMiss.close()
+
+  await missHarness.writeTranscript([
+    userLine(0, '[Orca: xOriginal request'),
+    replyLine(1, 'Original reply.'),
+    userLine(2, `@${join(missHarness.root, 'shot.png')}`),
+    replyLine(3, 'Reviewed screenshot.')
+  ])
+  const reopenedMiss = await missHarness.openAtRest()
+  expect(reopenedMiss.journal.cursor()).toEqual(cursorMiss)
+  expect(userItemIds(await missHarness.readItems(reopenedMiss.journal))).toEqual([
+    'orca:op-1',
+    'orca:op-2'
+  ])
 })

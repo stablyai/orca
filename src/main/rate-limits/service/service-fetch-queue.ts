@@ -1,12 +1,9 @@
 import { RateLimitServiceExplicitProviderCycles } from './service-explicit-provider-cycles'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
+// prettier-ignore
 import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import {
-  MIN_REFETCH_MS,
-  type DeepSeekRateLimitConfig,
-  type MiniMaxRateLimitConfig,
-  type ZcodePlanRateLimitConfig
-} from './service-types'
+// prettier-ignore
+import { MIN_REFETCH_MS, type DeepSeekRateLimitConfig, type MiniMaxRateLimitConfig, type ZcodePlanRateLimitConfig } from './service-types'
 
 type FetchCycle = (signal: AbortSignal) => Promise<void>
 
@@ -221,6 +218,10 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
   }): Promise<void> {
     this.isAntigravityFetching = true
     try {
+      if (this.inactiveAntigravityQueue.inFlight) {
+        await this.inactiveAntigravityQueue.inFlight.catch(() => {})
+      }
+      this.isAntigravityCycleRunning = true
       let next: { force: boolean; allowDisabled?: boolean } | null = first
       while (next && !this.publicationStopped) {
         this.antigravityInFlightAborted = false
@@ -233,6 +234,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
         this.antigravityFetchQueued = null
       }
     } finally {
+      this.isAntigravityCycleRunning = false
       this.isAntigravityFetching = false
       this.antigravityInFlightAborted = false
       // A request queued after stop() or before a throw would otherwise strand its waiters.
@@ -288,19 +290,12 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       this.claudeOnlyFetchQueued = false
       return (signal) => this.runFetchClaudeOnlyCycle(signal, { force: true, allowDisabled })
     }
-    if (this.grokOnlyFetchQueued) {
-      this.grokOnlyFetchQueued = false
-      return (signal) => this.runFetchGrokOnlyCycle(signal, { force: true })
-    }
-    if (this.kimiOnlyFetchQueued) {
-      const allowDisabled = this.kimiOnlyFetchQueued === 'allow-disabled'
-      this.kimiOnlyFetchQueued = false
-      return (signal) => this.runFetchKimiOnlyCycle(signal, { allowDisabled })
-    }
-    if (this.cursorOnlyFetchQueued) {
-      this.cursorOnlyFetchQueued = false
-      return (signal) => this.runFetchCursorOnlyCycle(signal, { force: true })
-    }
+    // prettier-ignore
+    if (this.grokOnlyFetchQueued) { this.grokOnlyFetchQueued = false; return (signal) => this.runFetchGrokOnlyCycle(signal, { force: true }) }
+    // prettier-ignore
+    if (this.kimiOnlyFetchQueued) { const allowDisabled = this.kimiOnlyFetchQueued === 'allow-disabled'; this.kimiOnlyFetchQueued = false; return (signal) => this.runFetchKimiOnlyCycle(signal, { allowDisabled }) }
+    // prettier-ignore
+    if (this.cursorOnlyFetchQueued) { this.cursorOnlyFetchQueued = false; return (signal) => this.runFetchCursorOnlyCycle(signal, { force: true }) }
     if (this.copilotOnlyFetchQueued) {
       this.copilotOnlyFetchQueued = false
       return (signal) => this.runFetchCopilotOnlyCycle(signal, { force: true })
@@ -320,26 +315,12 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     return null
   }
 
-  setMiniMaxConfigResolver(
-    resolver: () => MiniMaxRateLimitConfig | Promise<MiniMaxRateLimitConfig>
-  ): void {
-    this.miniMaxConfigResolver = resolver
-  }
-
-  setZcodePlanConfigResolver(
-    resolver: () => ZcodePlanRateLimitConfig | Promise<ZcodePlanRateLimitConfig>
-  ): void {
-    this.zcodePlanConfigResolver = resolver
-  }
-
-  setDeepSeekConfigResolver(
-    resolver: () => DeepSeekRateLimitConfig | Promise<DeepSeekRateLimitConfig>
-  ): void {
-    this.deepSeekConfigResolver = resolver
-  }
-
-  async refreshDeepSeek(): Promise<RateLimitState> {
-    await this.fetchDeepSeekOnly({ force: true })
-    return this.getState()
-  }
+  // prettier-ignore
+  setMiniMaxConfigResolver(resolver: () => MiniMaxRateLimitConfig | Promise<MiniMaxRateLimitConfig>): void { this.miniMaxConfigResolver = resolver }
+  // prettier-ignore
+  setZcodePlanConfigResolver(resolver: () => ZcodePlanRateLimitConfig | Promise<ZcodePlanRateLimitConfig>): void { this.zcodePlanConfigResolver = resolver }
+  // prettier-ignore
+  setDeepSeekConfigResolver(resolver: () => DeepSeekRateLimitConfig | Promise<DeepSeekRateLimitConfig>): void { this.deepSeekConfigResolver = resolver }
+  // prettier-ignore
+  async refreshDeepSeek(): Promise<RateLimitState> { await this.fetchDeepSeekOnly({ force: true }); return this.getState() }
 }
