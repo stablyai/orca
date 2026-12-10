@@ -9,6 +9,7 @@ import { createWslWatcherProcessExit, createWslWatcherStartup } from './wsl-watc
 import * as watcherChildRegistry from '../watcher-process/child-lifecycle/parcel-watcher-child-registry'
 import { createDebouncedBatch, type DebouncedBatch } from './filesystem-watcher-batch-control'
 import { spawnWslWatcherProcess } from './wsl-watcher-spawn'
+import { noteWslDistroSeenRunning } from '../../../wsl/discovery/wsl-distro-seen-running'
 
 export type WatcherSubscription = {
   unsubscribe(): Promise<void>
@@ -194,6 +195,8 @@ export async function createWslWatcher(
     if (root.batch.cancelled) {
       return
     }
+    // Each frame proves the distro runs: gated reads (Quick Open, search) skip the running list.
+    noteWslDistroSeenRunning(distro)
     const nextSnapshot = parseSnapshotFrame(frame, distro)
     if (!prevSnapshot) {
       prevSnapshot = nextSnapshot
