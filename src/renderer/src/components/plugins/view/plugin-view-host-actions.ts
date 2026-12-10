@@ -84,11 +84,9 @@ export function openFolderWorkspace(
   // Why: the sidebar's entry point, so the folder joins back/forward history like a click does.
   const outcome = activateAndRevealFolderWorkspaceWithOutcome(folderWorkspaceId)
   if ('refused' in outcome) {
-    return fail(
-      requestId,
-      'workspace_not_found',
-      `Orca could not open that folder (${outcome.refused.reason}).`
-    )
+    return outcome.refused.reason === 'path-blocked'
+      ? fail(requestId, 'action_failed', `Orca cannot open that folder's path.`)
+      : fail(requestId, 'workspace_not_found', `This window does not list that folder.`)
   }
   return { requestId, ok: true }
 }
