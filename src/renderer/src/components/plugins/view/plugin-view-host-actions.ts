@@ -4,6 +4,7 @@ import type {
 } from '../../../../../shared/plugins/view/plugin-view-protocol'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { dispatchAppCommand } from '@/lib/app-commands/app-command-dispatch'
+import { activateAndRevealFolderWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
 import { useAppStore } from '@/store'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
@@ -80,7 +81,15 @@ export function openFolderWorkspace(
   if (!selectFolderWorkspaces(state)?.some((folder) => folder.id === folderWorkspaceId)) {
     return fail(requestId, 'workspace_not_found', `This window does not list that folder.`)
   }
-  state.setActiveFolderWorkspace(folderWorkspaceId)
+  // Why: the sidebar's entry point, so the folder joins back/forward history like a click does.
+  const outcome = activateAndRevealFolderWorkspaceWithOutcome(folderWorkspaceId)
+  if ('refused' in outcome) {
+    return fail(
+      requestId,
+      'workspace_not_found',
+      `Orca could not open that folder (${outcome.refused.reason}).`
+    )
+  }
   return { requestId, ok: true }
 }
 
