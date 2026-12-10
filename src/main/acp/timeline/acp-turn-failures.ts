@@ -29,12 +29,22 @@ import {
   mergeAcpTurnFailureEvidence
 } from '../turns/acp-turn-failure-evidence'
 
+function isEmptyAcpTextChunk(update: SessionUpdate): boolean {
+  return (
+    (update.sessionUpdate === 'agent_message_chunk' ||
+      update.sessionUpdate === 'agent_thought_chunk') &&
+    update.content.type === 'text' &&
+    update.content.text.length === 0
+  )
+}
+
 /** Deduplicate failure rows by turn, accepting later reasons when earlier reports lacked one. */
 export class AcpTurnFailures {
   private readonly rows = new BoundedMap<string, AcpTurnFailureEvidence>({
     maxEntries: 128
   })
   readonly provisional: AcpProvisionalFailureNotices
+  private readonly substantiveOutputListeners = new Set<() => void>()
   private retryRun?: { item: string; turn: string | undefined; attempt: number }
   private retryRuns = 0
   private retryActivityActive = false
@@ -143,15 +153,28 @@ export class AcpTurnFailures {
     ]
   }
 
+  onSubstantiveOutput(listener: () => void): () => void {
+    this.substantiveOutputListeners.add(listener)
+    return () => {
+      this.substantiveOutputListeners.delete(listener)
+    }
+  }
+
   /** Clear active live retry activity once substantive non-retry turn output resumes. */
   clearRetryActivityOnUpdate(update: SessionUpdate | undefined): ProviderTimelineEvent[] {
     if (
-      !this.retryActivityActive ||
       update === undefined ||
       update.sessionUpdate === 'user_message_chunk' ||
       !isAcpSubstantiveUpdate(update, this.dialect) ||
+      isEmptyAcpTextChunk(update) ||
       this.dialect.providerRetry?.(update) !== undefined
     ) {
+      return []
+    }
+    for (const listener of this.substantiveOutputListeners) {
+      listener()
+    }
+    if (!this.retryActivityActive) {
       return []
     }
     this.retryActivityActive = false

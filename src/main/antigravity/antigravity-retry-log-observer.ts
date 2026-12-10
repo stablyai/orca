@@ -29,6 +29,7 @@ export type AntigravityRetryLogObserverOptions = {
   logDir?: string
   logFile?: string
   pollMs?: number
+  readLines?: typeof readAppendedLines
 }
 
 async function findAcpServerLogFile(
@@ -55,11 +56,7 @@ async function findAcpServerLogFile(
     }
   }
   if (pidMatches.length > 0) {
-    pidMatches.sort()
-    const matched = pidMatches.at(-1)
-    if (matched) {
-      return join(logDir, matched)
-    }
+    return join(logDir, pidMatches.sort().at(-1)!)
   }
   // Wrapper shims can spawn agy under a child PID; fall back to the newest recent server log.
   let newestPath: string | null = null
@@ -91,6 +88,7 @@ export function createAntigravityRetryLogObserver(
     options.logFile ?? readAntigravityGoFlag(input.launch.args, LOG_FILE_FLAGS)
   const logDir = options.logDir ?? join(resolveAntigravityAppDataDir(input.launch), 'log')
   const pollMs = options.pollMs ?? DEFAULT_POLL_MS
+  const readLines = options.readLines ?? readAppendedLines
   const startedAt = now()
   const tail: FileTail = emptyFileTail()
 
@@ -98,7 +96,12 @@ export function createAntigravityRetryLogObserver(
   let disposed = false
   let started = input.deferred !== true
   let paused = false
-  let hasOpenTurn = false
+  let currentTurnId: string | null = null
+  let hadTurn = false
+  let stateEpoch = 0
+  let pendingRetry: { turnId: string; epoch: number; retry: AntigravityRetryLogEntry } | null = null
+  let reseedQueued = false
+  let reseedTask: Promise<void> | null = null
   let activePoll: Promise<void> | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
 
@@ -120,8 +123,33 @@ export function createAntigravityRetryLogObserver(
 
   const seedPromise = seedInitialCursor().catch(() => undefined)
 
+  const triggerReseed = (): void => {
+    reseedQueued = true
+    if (reseedTask) {
+      return
+    }
+    reseedTask = (async () => {
+      try {
+        await seedPromise
+        while (reseedQueued && !disposed) {
+          reseedQueued = false
+          if (!boundLogFile) {
+            boundLogFile = await findAcpServerLogFile(logDir, pid(), startedAt)
+          }
+          if (boundLogFile && !disposed) {
+            await seedFileTailAtEnd(boundLogFile, tail)
+          }
+        }
+      } catch {
+        // Ignore transient filesystem errors; next poll or reseed will retry.
+      } finally {
+        reseedTask = null
+      }
+    })()
+  }
+
   const schedule = (): void => {
-    if (disposed || !started || paused || !hasOpenTurn) {
+    if (disposed || !started || paused || currentTurnId === null) {
       clearTimer()
       return
     }
@@ -135,39 +163,51 @@ export function createAntigravityRetryLogObserver(
     timer.unref?.()
   }
 
+  const emitRetry = (retry: AntigravityRetryLogEntry): void => {
+    emit(ANTIGRAVITY_RETRY_ACTIVITY_METHOD, { sessionId: providerSessionId, retry })
+  }
+
   const runPoll = async (): Promise<void> => {
-    if (disposed || !started || paused || !hasOpenTurn || activePoll) {
+    if (disposed || !started || paused || currentTurnId === null || activePoll) {
       return
     }
     activePoll = (async () => {
       try {
         await seedPromise
-        if (disposed || paused || !hasOpenTurn) {
+        while (reseedTask) {
+          await reseedTask
+        }
+        if (disposed || paused || currentTurnId === null) {
           return
         }
+        const pollTurnId = currentTurnId
+        const pollEpoch = stateEpoch
+        const isStale = (): boolean =>
+          disposed || pollTurnId !== currentTurnId || pollEpoch !== stateEpoch
         if (!boundLogFile) {
           boundLogFile = await findAcpServerLogFile(logDir, pid(), startedAt)
-          if (!boundLogFile) {
+          if (!boundLogFile || paused || isStale()) {
             return
           }
         }
-        const lines = await readAppendedLines(boundLogFile, tail)
-        if (disposed || paused || !hasOpenTurn || lines.length === 0) {
+        const nextTail: FileTail = { ...tail }
+        const lines = await readLines(boundLogFile, nextTail)
+        if (isStale()) {
           return
         }
-        let latest: AntigravityRetryLogEntry | null = null
-        for (const line of lines) {
-          const parsed = parseAntigravityRetryLogLine(line)
-          if (parsed) {
-            latest = parsed
-          }
+        Object.assign(tail, nextTail)
+        const latest = lines.reduce<AntigravityRetryLogEntry | null>(
+          (acc, line) => parseAntigravityRetryLogLine(line) ?? acc,
+          null
+        )
+        if (!latest) {
+          return
         }
-        if (latest) {
-          emit(ANTIGRAVITY_RETRY_ACTIVITY_METHOD, {
-            sessionId: providerSessionId,
-            retry: latest
-          })
+        if (paused) {
+          pendingRetry = { turnId: pollTurnId, epoch: pollEpoch, retry: latest }
+          return
         }
+        emitRetry(latest)
       } catch {
         // A log file may rotate or be unavailable momentarily; retry on the next tick.
       } finally {
@@ -198,31 +238,67 @@ export function createAntigravityRetryLogObserver(
         return
       }
       paused = false
+      if (
+        pendingRetry &&
+        started &&
+        currentTurnId !== null &&
+        pendingRetry.turnId === currentTurnId &&
+        pendingRetry.epoch === stateEpoch
+      ) {
+        const { retry } = pendingRetry
+        pendingRetry = null
+        emitRetry(retry)
+      }
       schedule()
     },
     onTurnChange: (openTurnId) => {
-      if (disposed) {
+      if (disposed || openTurnId === currentTurnId) {
         return
       }
-      hasOpenTurn = openTurnId !== null
-      if (hasOpenTurn) {
+      const previousTurnId = currentTurnId
+      const shouldReseed = previousTurnId !== null || hadTurn || boundLogFile !== null
+      currentTurnId = openTurnId
+      if (openTurnId !== null) {
+        hadTurn = true
+      }
+      stateEpoch += 1
+      pendingRetry = null
+      if (shouldReseed) {
+        triggerReseed()
+      }
+      if (currentTurnId !== null) {
         schedule()
       } else {
         clearTimer()
       }
     },
+    onSubstantiveOutput: () => {
+      if (disposed || currentTurnId === null) {
+        return
+      }
+      stateEpoch += 1
+      pendingRetry = null
+      triggerReseed()
+    },
     dispose: () => {
       disposed = true
-      hasOpenTurn = false
+      currentTurnId = null
+      stateEpoch += 1
+      pendingRetry = null
       paused = false
+      reseedQueued = false
       clearTimer()
     },
     readyForTest: seedPromise,
     flushForTest: async () => {
       started = true
-      hasOpenTurn = true
-      while (activePoll) {
-        await activePoll
+      while (activePoll || reseedTask) {
+        if (activePoll) {
+          await activePoll
+        }
+        if (reseedTask) {
+          await reseedTask
+        }
       }
       await runPoll()
       clearTimer()

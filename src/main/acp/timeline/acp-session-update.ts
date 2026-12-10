@@ -55,14 +55,10 @@ export function acpExtensionSideEvents(
   extension: Extract<AcpDialectNotification, { disposition: 'map' }> | undefined,
   join: ProviderTimelineJoin,
   at: number,
-  context: {
-    backgroundTasks: AcpBackgroundTaskTimeline
-    subagents: AcpSubagents
-    usage: AcpContextTimeline
-    threadGoal: AcpThreadGoalTimeline
-    failures: AcpTurnFailures
-    dialect: AcpDialect
-  },
+  context: Pick<
+    AcpPreparedSessionUpdateContext,
+    'backgroundTasks' | 'subagents' | 'usage' | 'threadGoal' | 'failures' | 'dialect'
+  >,
   compacting: boolean
 ): ProviderTimelineEvent[] {
   const events: ProviderTimelineEvent[] = []
@@ -112,19 +108,18 @@ export function translatePreparedAcpSessionUpdate(
     join,
     numbersMessages: context.numbersMessages
   })
+  let backgroundOnly = false
   const emitted = acpSessionUpdate(standard, turn, at, {
+    ...context,
     tools: context.ownership.tools,
-    usage: context.usage,
-    dialect: context.dialect,
-    backgroundTasks: context.backgroundTasks,
-    subagents: context.subagents,
-    idleWork: context.idleWork,
-    failures: context.failures,
     messageKey: prepared.messageKey,
     planSnapshotKey:
       context.dialect.structuredPlanTasks && hasStructuredPlanSteps(standard.update)
         ? context.ownership.messages.planSnapshotKey(turn, running)
-        : undefined
+        : undefined,
+    onBackgroundOnly: () => {
+      backgroundOnly = true
+    }
   })
   context.failures.provisional.observeEmitted(
     turn,
@@ -132,7 +127,7 @@ export function translatePreparedAcpSessionUpdate(
     emitted.some((event) => event.type === 'text.delta')
   )
   return [
-    ...context.failures.clearRetryActivityOnUpdate(standard.update),
+    ...(backgroundOnly ? [] : context.failures.clearRetryActivityOnUpdate(standard.update)),
     ...prepared.events,
     ...emitted
   ]
@@ -153,6 +148,7 @@ export function acpSessionUpdate(
     messageKey?: string
     planSnapshotKey?: string
     scope?: AgentJournalTurnScope
+    onBackgroundOnly?: () => void
   }
 ): ProviderTimelineEvent[] {
   const update = notification.update
@@ -234,6 +230,9 @@ export function acpSessionUpdate(
       )
       if (backgrounded) {
         applyIdleWork()
+        if (prefix.length === 0) {
+          context.onBackgroundOnly?.()
+        }
         return [
           ...prefix,
           ...backgroundTasks.translateBackgrounded(backgrounded, update, dialect, join.join, at)

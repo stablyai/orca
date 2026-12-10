@@ -9,6 +9,8 @@ export type AcpSessionActivityObserver = {
   resume?(): void
   /** Called when the lane's active turn opens or closes. */
   onTurnChange?(openTurnId: string | null): void
+  /** Called when substantive non-retry foreground output arrives for the active turn. */
+  onSubstantiveOutput?(): void
   dispose(): void
 }
 

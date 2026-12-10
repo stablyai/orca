@@ -41,6 +41,7 @@ export class AcpSessionLaneSlot {
   private activityObserver: AcpSessionActivityObserver | null = null
   private unbindLaneBackpressure: (() => void) | null = null
   private unbindLaneTurnChange: (() => void) | null = null
+  private unbindLaneSubstantiveOutput: (() => void) | null = null
   private readingPaused = false
   private laneBackpressured = false
   private observerPaused = false
@@ -106,6 +107,14 @@ export class AcpSessionLaneSlot {
         }
       })
     }
+    if (this.activityObserver?.onSubstantiveOutput) {
+      const onSubstantiveOutput = this.activityObserver.onSubstantiveOutput
+      this.unbindLaneSubstantiveOutput = input.lane.translator.failures.onSubstantiveOutput(() => {
+        if (this.lane === input.lane) {
+          onSubstantiveOutput()
+        }
+      })
+    }
     this.observerPaused = this.readingPaused || this.laneBackpressured
     if (this.observerPaused) {
       this.childObserver?.pause?.()
@@ -168,6 +177,8 @@ export class AcpSessionLaneSlot {
     this.unbindLaneBackpressure = null
     this.unbindLaneTurnChange?.()
     this.unbindLaneTurnChange = null
+    this.unbindLaneSubstantiveOutput?.()
+    this.unbindLaneSubstantiveOutput = null
     this.laneBackpressured = false
     this.observerPaused = false
     this.deferredChildUpdates.length = 0
