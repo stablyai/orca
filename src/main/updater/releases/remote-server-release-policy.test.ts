@@ -1,8 +1,11 @@
 import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
 
-const { netRequestMock } = vi.hoisted(() => ({ netRequestMock: vi.fn() }))
-vi.mock('electron', () => ({ net: { request: netRequestMock } }))
+const { netRequestMock, netFetchMock } = vi.hoisted(() => ({
+  netRequestMock: vi.fn(),
+  netFetchMock: vi.fn()
+}))
+vi.mock('electron', () => ({ net: { request: netRequestMock, fetch: netFetchMock } }))
 import {
   REMOTE_SERVER_UPDATE_CAPABILITY,
   REMOTE_SERVER_UPDATE_PINNED_CAPABILITY
@@ -387,6 +390,75 @@ describe('resolveRemoteServerReleaseTarget', () => {
         probeTagReadiness: async () => ({ readiness: 'not-ready', daemonProtocolVersion: null })
       })
     ).resolves.toEqual({ kind: 'not-ready' })
+  })
+
+  it('returns unavailable when REST history fails under a floor or unsettled delay instead of not-available', async () => {
+    const atomFeed = (tag: string, updatedIso: string) =>
+      new Response(
+        `<feed><entry><link href="https://github.com/stablyai/orca/releases/tag/${tag}"/><updated>${updatedIso}</updated></entry></feed>`,
+        { status: 200 }
+      )
+    const stubRest503 = (tag: string, updatedIso: string): void => {
+      netFetchMock.mockImplementation(async (url: string) =>
+        url.endsWith('/releases.atom')
+          ? atomFeed(tag, updatedIso)
+          : new Response('', { status: 503 })
+      )
+    }
+
+    // 1. Server below emergency floor with only an older RC in Atom and REST returning 503.
+    stubRest503('v2.0.0-rc.1', new Date(NOW - DAY_MS).toISOString())
+    await expect(
+      resolveRemoteServerReleaseTarget(
+        { currentVersion: '2.0.0', hostPlatform: 'linux', installMode: 'interactive' },
+        {},
+        {
+          teamPolicy: { orgIds: ['org'] },
+          emergencyFloor: '2.0.1',
+          memberChannel: null,
+          getUpdateDelayDays: () => 0
+        },
+        { now: () => NOW }
+      )
+    ).resolves.toEqual({ kind: 'unavailable' })
+
+    // 2. Unsettled 7-day delay with only a 1-day-old release in Atom and REST returning 503.
+    stubRest503('v2.2.0', new Date(NOW - DAY_MS).toISOString())
+    await expect(
+      resolveRemoteServerReleaseTarget(
+        { currentVersion: '2.0.0', hostPlatform: 'linux', installMode: 'interactive' },
+        {},
+        {
+          teamPolicy: { orgIds: ['org'], updateDelayDays: 7 },
+          emergencyFloor: null,
+          memberChannel: null,
+          getUpdateDelayDays: () => 0
+        },
+        { now: () => NOW }
+      )
+    ).resolves.toEqual({ kind: 'unavailable' })
+
+    // 3. When REST succeeds with no older matching releases, minimum still resolves to not-available.
+    netFetchMock.mockImplementation(async (url: string) =>
+      url.endsWith('/releases.atom')
+        ? atomFeed('v2.0.0-rc.1', new Date(NOW - DAY_MS).toISOString())
+        : new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } })
+    )
+    await expect(
+      resolveRemoteServerReleaseTarget(
+        { currentVersion: '2.0.0', hostPlatform: 'win32', installMode: 'interactive' },
+        {},
+        {
+          teamPolicy: { orgIds: ['org'], minimumVersion: '2.0.1' },
+          emergencyFloor: null,
+          memberChannel: null,
+          getUpdateDelayDays: () => 0
+        },
+        { now: () => NOW }
+      )
+    ).resolves.toEqual({ kind: 'not-available', delayedUpdate: null })
+
+    netFetchMock.mockReset()
   })
 })
 

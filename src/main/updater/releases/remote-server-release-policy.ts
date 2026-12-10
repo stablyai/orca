@@ -242,6 +242,7 @@ export async function resolveRemoteServerReleaseTarget(
     ...(target.hostPlatform ? { platform: target.hostPlatform } : {}),
     ...(isLinuxHeadlessServerTarget(target) ? { requiredAsset: ORCA_SERVER_SHA256SUMS_ASSET } : {}),
     skipDaemonProtocolHold: true,
+    failOnHistoryError: true,
     signal: deps.signal
   })
   const delayedUpdate = toDelayedUpdate(result.releaseDelay?.heldRelease, selection.delayDays)

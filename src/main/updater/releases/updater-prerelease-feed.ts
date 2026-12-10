@@ -51,6 +51,8 @@ export type FetchNewerReleaseTagOptions = {
   requiredAsset?: string
   /** Skip local daemon protocol hold when resolving a tag for a remote host. */
   skipDaemonProtocolHold?: boolean
+  /** Surface REST history failures as unavailable instead of falling back to Atom-only results. */
+  failOnHistoryError?: boolean
   signal?: AbortSignal
 }
 
@@ -125,6 +127,9 @@ export async function fetchNewerReleaseTagsWithReadiness(
       options.now ?? Date.now(),
       options
     )
+    if (signal?.aborted || (older === null && options.failOnHistoryError)) {
+      return { tags: [], state: 'unavailable', unavailableReason: 'feed' }
+    }
     return resolveNewerReleaseTags(
       candidates(mergeDatedReleaseTags(tags, older ?? [])),
       currentVersion,
@@ -146,14 +151,15 @@ export async function fetchNewerReleaseTagsWithReadiness(
       candidates(list).some(({ version }) => compareVersions(version, minimum) === 0))
   // Atom keeps only ~10 entries, so an aged-out release may predate it.
   // Judge REST pages through the merge so Atom's later `updated` time wins, as it does below.
-  const olderTags = settlesDelay(tags)
-    ? null
-    : await fetchOlderReleaseTags(
+  const needsOlderTags = !settlesDelay(tags)
+  const olderTags = needsOlderTags
+    ? await fetchOlderReleaseTags(
         (older) => settlesDelay(mergeDatedReleaseTags(tags, older)),
         now,
         options
       )
-  if (signal?.aborted) {
+    : null
+  if (signal?.aborted || (needsOlderTags && olderTags === null && options.failOnHistoryError)) {
     return { tags: [], state: 'unavailable', unavailableReason: 'feed' }
   }
   const allTags = olderTags ? mergeDatedReleaseTags(tags, olderTags) : tags
