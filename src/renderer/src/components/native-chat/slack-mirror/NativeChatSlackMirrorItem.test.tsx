@@ -3,7 +3,10 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { Bot } from '../../../../../shared/bot-types'
-import { NativeChatSlackMirrorContext, type NativeChatSlackMirror } from './native-chat-slack-mirror'
+import {
+  NativeChatSlackMirrorContext,
+  type NativeChatSlackMirror
+} from './native-chat-slack-mirror'
 import { NativeChatSlackMirrorItem } from './NativeChatSlackMirrorItem'
 
 const { openSlackSetup, openBotConnectorsTab } = vi.hoisted(() => ({
