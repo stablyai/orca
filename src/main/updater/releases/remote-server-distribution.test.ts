@@ -78,6 +78,9 @@ describe('remote server update distribution', () => {
   const unknownKindDist: RemoteServerUpdateDistribution = JSON.parse(
     '{"kind":"unknown","arch":"x64"}'
   )
+  const unknownWhitespaceDist: RemoteServerUpdateDistribution = JSON.parse(
+    '{"kind":"unknown","arch":" "}'
+  )
   const malformedDist: RemoteServerUpdateDistribution = JSON.parse('{"kind":123,"arch":"x64"}')
 
   const rows: [string, RemoteServerReleaseTarget, string[], 'ready' | 'not-ready'][] = [
@@ -208,6 +211,16 @@ describe('remote server update distribution', () => {
     [
       'Unknown explicit distribution kind fails closed',
       { hostPlatform: 'linux', installMode: 'interactive', distribution: unknownKindDist },
+      [],
+      'not-ready'
+    ],
+    [
+      'Unknown explicit distribution kind with whitespace arch fails closed',
+      {
+        hostPlatform: 'linux',
+        installMode: 'supervised-headless-serve',
+        distribution: unknownWhitespaceDist
+      },
       [],
       'not-ready'
     ],

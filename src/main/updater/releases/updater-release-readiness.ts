@@ -189,7 +189,7 @@ function parseDistribution(
   }
   const kind: unknown = distribution.kind
   const arch: unknown = distribution.arch
-  if (typeof kind !== 'string' || !kind.trim() || typeof arch !== 'string' || !arch.trim()) {
+  if (typeof kind !== 'string' || typeof arch !== 'string') {
     return null
   }
   if (kind !== 'app' && kind !== 'server') {
