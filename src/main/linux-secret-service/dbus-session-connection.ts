@@ -35,17 +35,15 @@ const MAX_MESSAGE_BYTES = 16 * 1024 * 1024
 
 // Address escapes are bytes, so a multi-byte UTF-8 path decodes as a whole.
 function unescapeAddressValue(value: string): string {
-  const bytes: number[] = []
-  for (let index = 0; index < value.length; index++) {
-    const hex = value[index] === '%' ? value.slice(index + 1, index + 3) : ''
-    if (/^[0-9a-fA-F]{2}$/.test(hex)) {
-      bytes.push(Number.parseInt(hex, 16))
-      index += 2
-    } else {
-      bytes.push(...Buffer.from(value[index], 'utf8'))
-    }
-  }
-  return Buffer.from(bytes).toString('utf8')
+  // Split on escapes so unescaped runs (including emoji surrogate pairs) encode as whole strings.
+  const parts = value
+    .split(/(%[0-9a-fA-F]{2})/)
+    .map((part) =>
+      /^%[0-9a-fA-F]{2}$/.test(part)
+        ? Buffer.from([Number.parseInt(part.slice(1), 16)])
+        : Buffer.from(part, 'utf8')
+    )
+  return Buffer.concat(parts).toString('utf8')
 }
 
 async function isSocket(path: string): Promise<boolean> {
