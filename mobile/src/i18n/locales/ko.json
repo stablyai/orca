@@ -4335,7 +4335,13 @@
     },
     "nativeChatSettingsScreen": {
       "defaultViewFooter": "세션 하나만 전환하려면 해당 세션을 길게 눌러 나오는 메뉴를 사용하세요.",
-      "openInChat": "채팅에서 에이전트 세션 열기"
+      "openInChat": "채팅에서 에이전트 세션 열기",
+      "tabSizeCompact": "작게",
+      "tabSizeRegular": "보통",
+      "tabSizeLarge": "크게",
+      "tabStrip": "탭 줄",
+      "tabStripFooter": "휴대폰을 가로로 들거나 태블릿에서 볼 때 위쪽 막대에 탭을 나란히 보여 줍니다.",
+      "tabSize": "탭 크기"
     },
     "menuScreen": {
       "privacyPolicy": "개인정보 처리방침",

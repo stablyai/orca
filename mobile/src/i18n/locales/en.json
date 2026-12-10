@@ -84,7 +84,13 @@
     },
     "nativeChatSettingsScreen": {
       "defaultViewFooter": "Switch one session from its long-press menu.",
-      "openInChat": "Open agent sessions in chat"
+      "openInChat": "Open agent sessions in chat",
+      "tabSizeCompact": "Small",
+      "tabSizeRegular": "Medium",
+      "tabSizeLarge": "Large",
+      "tabStrip": "Tab strip",
+      "tabStripFooter": "Shows the tabs across the top bar with the phone sideways or on a tablet.",
+      "tabSize": "Tab size"
     },
     "nativeChatText": {
       "heading": "Text",
