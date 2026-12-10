@@ -10802,7 +10802,6 @@
           "2e3dd0bc29": "Device revoked",
           "711231348f": "Failed to copy pairing code",
           "e3c427e020": "Failed to generate QR code",
-          "cb9067c1c1": "WebSocket transport is not running",
           "d714614dbf": "Failed to refresh network interfaces",
           "ff865419dc": "After 30 minutes",
           "d4ba07d914": "After 5 minutes",
@@ -18185,7 +18184,6 @@
           "6a66e38943": "Failed to copy pairing code",
           "3c1f7168bb": "Pairing code copied",
           "4c8bd11c1a": "Failed to generate pairing code",
-          "b353e18de1": "WebSocket transport is not running",
           "4e1eb5d55c": "Failed to revoke device",
           "255372e6e8": "Device revoked",
           "diagnosticsCopied": "Diagnostics copied",
@@ -26144,6 +26142,11 @@
     "paneResize": {
       "resizeSplit": "Resize split",
       "resizeSidebar": "Resize sidebar"
+    },
+    "mobile": {
+      "web": {
+        "pairFromTerminal": "To pair a phone with this server, open a terminal and run `orca pair --mobile`."
+      }
     }
   },
   "dashboardPopout": {
