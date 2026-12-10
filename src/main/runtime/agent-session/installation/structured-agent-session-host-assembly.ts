@@ -11,11 +11,13 @@ import {
   withProviderNaming
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-naming'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { createAgentHomeSessionFileEntry } from '../../../native-chat/chat-files/agent-home-session-file-cleanup'
 import {
   bindHostChatFileCleanup,
   createChatFileCleanup,
   type ChatFileCleanup
 } from '../../../native-chat/chat-files/chat-file-cleanup'
+import { sharedToolProcessCaller } from '../environment/shared-tool-process-callers'
 import {
   createPendingWritesDrainer,
   type InstalledRuntime
@@ -250,6 +252,13 @@ export async function installOnJournal(
       serialize: (sessionId, task) => installedHost.serialize(sessionId, task),
       reconcileRestartLeases: () => installedHost.reconcileRestartLeases(),
       deleteSessionCheckpoints: (sessionId) => installedHost.deleteSessionCheckpoints(sessionId),
+      extraEntries: [
+        createAgentHomeSessionFileEntry({
+          stateDirectory: deps.stateDirectory,
+          listRecords: () => (store.readOnly ? null : store.listRecords()),
+          isTokenLive: (token) => sharedToolProcessCaller(token) !== null
+        })
+      ],
       logger: deps.logger
     })
     bindHostChatFileCleanup(installedHost, chatFileCleanup)
