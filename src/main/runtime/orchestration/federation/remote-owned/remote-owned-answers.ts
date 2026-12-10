@@ -20,6 +20,19 @@ const WorktreeEffect = lazyZodSchema(() =>
   z.object({ kind: z.literal('worktree'), id: z.string().min(1) })
 )
 
+/** A server's receipt for a worker start: the Dispatch it started, and a failed start's stage and error. */
+export const StartedOnServer = lazyZodSchema(() =>
+  z.object({
+    dispatchId: z.string().min(1),
+    run: z.object({ id: z.string().min(1) }).optional(),
+    agent: z.string().nullable().optional(),
+    launch: z.unknown().optional(),
+    state: z.string().optional(),
+    failedStage: z.string().optional(),
+    lastError: z.string().optional()
+  })
+)
+
 /** This Orca's caller, Run, server and local question fields mean nothing there: the server names the caller itself. */
 export function paramsForServer(
   access: OrchestrationMethodAccessDeclaration,
