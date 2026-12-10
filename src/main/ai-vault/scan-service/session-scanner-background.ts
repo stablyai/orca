@@ -70,15 +70,19 @@ async function wslAntigravityTitleReaders(
 ): Promise<readonly OpenCodeWslRuntime[] | undefined> {
   try {
     const distroOf = (p: string): string | undefined => parseWslUncPath(p)?.distro.toLowerCase()
-    const needed = requests
-      .map((r) => (r.agent === 'antigravity' && r.transcriptPath ? distroOf(r.transcriptPath) : ''))
-      .filter((d): d is string => Boolean(d))
-    let homes =
+    const wslPaths = requests.flatMap((r) =>
+      r.agent === 'antigravity' && r.transcriptPath && needsWslHostResolution(r.transcriptPath)
+        ? [r.transcriptPath]
+        : []
+    )
+    const cacheHit =
       cachedWslTitleHomes &&
       Date.now() < cachedWslTitleHomes.expiresAt &&
-      needed.every((d) => cachedWslTitleHomes!.distros.has(d))
-        ? cachedWslTitleHomes.homes
-        : null
+      wslPaths.every((p) => {
+        const d = distroOf(p)
+        return Boolean(d && cachedWslTitleHomes!.distros.has(d))
+      })
+    let homes = cacheHit ? cachedWslTitleHomes!.homes : null
     if (!homes) {
       const { readRunningWslHomeDirsUnlessStopped } =
         await import('../../wsl/discovery/wsl-home-unless-stopped')
