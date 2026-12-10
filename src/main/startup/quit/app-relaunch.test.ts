@@ -6,17 +6,61 @@ import { installFakeAppEnvironment } from '../../../../config/scripts/test-runti
 import { fixture } from '../../persistence/loading-store/profile-writing/profile-state-delayed-authority-fixture'
 import { scheduleAppRelaunchExit } from './app-relaunch'
 
-const { exit } = vi.hoisted(() => ({ exit: vi.fn() }))
+const { exit, relaunch, breadcrumb } = vi.hoisted(() => ({
+  exit: vi.fn(),
+  relaunch: vi.fn(),
+  breadcrumb: vi.fn()
+}))
 
 vi.mock('electron', () => ({
-  app: { relaunch: () => {}, exit, commandLine: { hasSwitch: () => false } }
+  app: { relaunch, exit, commandLine: { hasSwitch: () => false } }
 }))
 vi.mock('../../crash-reporting/breadcrumbs/durable-crash-breadcrumb', () => ({
-  recordDurableCrashBreadcrumb: () => {}
+  recordDurableCrashBreadcrumb: breadcrumb
 }))
 
 beforeEach(() => {
   exit.mockReset()
+  relaunch.mockReset()
+  breadcrumb.mockReset()
+})
+
+const idleStore = { flushPendingOrThrowAsync: async () => {} }
+
+it('rejects a failed relaunch request before the committed teardown runs', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  relaunch.mockImplementation(() => {
+    throw new TypeError('relaunch unavailable')
+  })
+  const beforeExit = vi.fn()
+  try {
+    expect(() => scheduleAppRelaunchExit(idleStore, beforeExit)).toThrow('relaunch unavailable')
+    expect(breadcrumb).toHaveBeenCalledWith(
+      'app_relaunch_failed',
+      { reason: 'renderer-request' },
+      'TypeError'
+    )
+    await vi.advanceTimersByTimeAsync(150)
+    expect(beforeExit).not.toHaveBeenCalled()
+    expect(exit).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('registers the relaunch before the committed teardown and exit', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const beforeExit = vi.fn()
+  try {
+    scheduleAppRelaunchExit(idleStore, beforeExit)
+    expect(relaunch).toHaveBeenCalledOnce()
+    expect(beforeExit).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(150)
+    expect(beforeExit).toHaveBeenCalledOnce()
+    expect(exit).toHaveBeenCalledExactlyOnceWith(0)
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it('persists settings accepted after relaunch preflight before forcing exit', async () => {

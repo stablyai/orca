@@ -62,7 +62,7 @@ export class MobileEndpointSupervisor {
     relay: MobileRelayEndpoint,
     private readonly dependencies: MobileEndpointSupervisorDependencies
   ) {
-    this.hysteresis = new MobileEndpointHysteresis(dependencies.now())
+    this.hysteresis = new MobileEndpointHysteresis()
     this.logRelay = createRelayRecoveryLog(dependencies.now, dependencies.onLog)
     this.relayReconnect = new RelayReconnectController(
       dependencies,
@@ -267,6 +267,7 @@ export class MobileEndpointSupervisor {
     if (deferral) {
       this.pendingReplace ||= ownsRecovery
       this.logDeferral(deferral)
+      this.leaseRotation.rearmAfterCooldown(deferral, this.relayRotationPending)
       return
     }
     this.operationOwner = 'relay'
