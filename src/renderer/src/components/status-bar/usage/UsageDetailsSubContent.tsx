@@ -114,29 +114,6 @@ function AgentRingsRow({
   )
 }
 
-function initialSectionOrder(
-  sections: readonly UsageDetailsAgentSection[],
-  isFullWidth: (section: UsageDetailsAgentSection) => boolean
-): ProviderId[] {
-  const order: ProviderId[] = []
-  let halfRow = false
-  for (const section of sections) {
-    if (order.includes(section.provider)) {
-      continue
-    }
-    const fullWidth = isFullWidth(section)
-    if (fullWidth && halfRow) {
-      const nextHalf = sections.find((next) => !isFullWidth(next) && !order.includes(next.provider))
-      if (nextHalf) {
-        order.push(nextHalf.provider)
-      }
-    }
-    order.push(section.provider)
-    halfRow = !fullWidth && !halfRow
-  }
-  return order
-}
-
 /** Presentational body of the Usage details dialog; pure props for easy fixture/test rendering. */
 export function UsageDetailsSubContentView({
   sections: liveSections,
@@ -164,15 +141,8 @@ export function UsageDetailsSubContentView({
   resetActionByProvider?: Partial<Record<ProviderId, React.ReactNode>>
 }): React.JSX.Element {
   const t = useTranslate()
-  const reservesAccounts = (section: UsageDetailsAgentSection): boolean =>
-    reserveAntigravityAccounts && section.provider === 'antigravity'
   // Why: readings can change which agent is tightest while the dialog is open.
-  const [openingOrder] = useState(() =>
-    initialSectionOrder(
-      liveSections,
-      (section) => section.accounts.length > 1 || reservesAccounts(section)
-    )
-  )
+  const [openingOrder] = useState(() => liveSections.map((section) => section.provider))
   const sectionsByProvider = new Map(liveSections.map((section) => [section.provider, section]))
   const sections = openingOrder.flatMap((provider) => {
     const section = sectionsByProvider.get(provider)
@@ -227,15 +197,10 @@ export function UsageDetailsSubContentView({
               </Button>
             </div>
           ) : (
-            <div className="grid items-start gap-x-4 gap-y-4.5 @min-[760px]:grid-cols-2">
+            <div className="grid items-start gap-y-4.5">
               {sections.map((section) => {
-                const multi = section.accounts.length > 1
-                const reserveAccounts = reservesAccounts(section)
-                const split = multi || reserveAccounts
-                const single = !multi ? section.accounts[0] : undefined
-                const singleWho = single
-                  ? [single.label, single.sub].filter(Boolean).join(' · ')
-                  : ''
+                const reserveAccounts =
+                  reserveAntigravityAccounts && section.provider === 'antigravity'
                 const resetAction = resetActionByProvider?.[section.provider] ?? null
                 const highlightedId =
                   hovered?.provider === section.provider ? hovered.accountId : null
@@ -249,24 +214,13 @@ export function UsageDetailsSubContentView({
                     key={section.provider}
                     ref={(el) => setSectionRef(section.provider, el)}
                     data-usage-details-agent={section.provider}
-                    className={cn(
-                      'min-w-0 scroll-mt-3 space-y-1.5',
-                      split && '@min-[760px]:col-span-2'
-                    )}
+                    className="min-w-0 scroll-mt-3 space-y-1.5"
                   >
                     <div className="flex h-[24px] items-center gap-2 px-1 font-medium">
                       <span className="flex size-5 shrink-0 items-center justify-center rounded-md border border-border bg-secondary">
                         <ProviderIcon provider={section.provider} />
                       </span>
                       <span className="shrink-0">{section.name}</span>
-                      {singleWho ? (
-                        <span className="min-w-0 truncate font-normal text-muted-foreground">
-                          {singleWho}
-                        </span>
-                      ) : null}
-                      {!multi && resetAction ? (
-                        <span className="ml-auto shrink-0">{resetAction}</span>
-                      ) : null}
                       {section.balanceLabel ? (
                         <Tooltip>
                           <TooltipTrigger asChild>
@@ -301,8 +255,7 @@ export function UsageDetailsSubContentView({
                         data-usage-details-card={section.provider}
                         className={cn(
                           SETTINGS_GROUP_CARD_CLASS,
-                          'overflow-hidden',
-                          split && '@min-[760px]:grid @min-[760px]:grid-cols-2 @min-[760px]:gap-x-4'
+                          'overflow-hidden @min-[760px]:grid @min-[760px]:grid-cols-2 @min-[760px]:gap-x-4'
                         )}
                       >
                         <div className="flex min-w-0 flex-col items-center px-3 pt-2.5 pb-3">
@@ -340,28 +293,24 @@ export function UsageDetailsSubContentView({
                             }
                           />
                         </div>
-                        {split ? (
-                          <UsageDetailsAccountTable
-                            section={section}
-                            reserveSpace={reserveAccounts}
-                            selectedWindowKey={activePool?.key}
-                            display={display}
-                            now={now}
-                            highlightedAccountId={highlightedId}
-                            openRowTipKey={openRowTipKey}
-                            suppressedResetKey={suppressedResetKey}
-                            resetAction={resetAction}
-                            canSignIn={canSignIn(section.provider)}
-                            onSignIn={() => onSignIn(section.provider)}
-                            onHoverAccount={(accountId) =>
-                              setHovered(
-                                accountId ? { provider: section.provider, accountId } : null
-                              )
-                            }
-                            onOpenRowTipKeyChange={setOpenRowTipKey}
-                            onSuppressedResetKeyChange={setSuppressedResetKey}
-                          />
-                        ) : null}
+                        <UsageDetailsAccountTable
+                          section={section}
+                          reserveSpace={reserveAccounts}
+                          selectedWindowKey={activePool?.key}
+                          display={display}
+                          now={now}
+                          highlightedAccountId={highlightedId}
+                          openRowTipKey={openRowTipKey}
+                          suppressedResetKey={suppressedResetKey}
+                          resetAction={resetAction}
+                          canSignIn={canSignIn(section.provider)}
+                          onSignIn={() => onSignIn(section.provider)}
+                          onHoverAccount={(accountId) =>
+                            setHovered(accountId ? { provider: section.provider, accountId } : null)
+                          }
+                          onOpenRowTipKeyChange={setOpenRowTipKey}
+                          onSuppressedResetKeyChange={setSuppressedResetKey}
+                        />
                       </div>
                     ) : null}
                   </section>

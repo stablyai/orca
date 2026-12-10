@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { estimateWindowRunOut } from './usage-run-out'
+import { computeAccountWindowPool } from './weekly-account-pool'
 
 const NOW = new Date(2026, 11, 7, 13, 30).getTime()
 const MIN = 60_000
@@ -13,7 +14,6 @@ describe('estimateWindowRunOut', () => {
         windowMinutes: 10_080,
         meanElapsedShare: null,
         soonestResetAt: null,
-        meanResetRemainingMs: null,
         now: NOW
       })
     ).toEqual({ kind: 'none' })
@@ -28,7 +28,6 @@ describe('estimateWindowRunOut', () => {
         windowMinutes: 300,
         meanElapsedShare: 0.48,
         soonestResetAt: resetsAt,
-        meanResetRemainingMs: 155 * MIN,
         now: NOW
       })
     ).toEqual({ kind: 'limit', resetsAt })
@@ -42,7 +41,6 @@ describe('estimateWindowRunOut', () => {
         windowMinutes: 300,
         meanElapsedShare: 0.05,
         soonestResetAt: NOW + 285 * MIN,
-        meanResetRemainingMs: 285 * MIN,
         now: NOW
       })
     ).toEqual({ kind: 'early' })
@@ -54,7 +52,6 @@ describe('estimateWindowRunOut', () => {
         windowMinutes: 10_080,
         meanElapsedShare: 0.5,
         soonestResetAt: NOW + 5040 * MIN,
-        meanResetRemainingMs: 5040 * MIN,
         now: NOW
       })
     ).toEqual({ kind: 'early' })
@@ -68,7 +65,6 @@ describe('estimateWindowRunOut', () => {
         windowMinutes: 10_080,
         meanElapsedShare: 0.3,
         soonestResetAt: NOW + 5430 * MIN,
-        meanResetRemainingMs: 7020 * MIN,
         now: NOW
       })
     ).toEqual({ kind: 'lasts' })
@@ -81,7 +77,6 @@ describe('estimateWindowRunOut', () => {
       windowMinutes: 10_080,
       meanElapsedShare: 0.65,
       soonestResetAt: NOW + 3479 * MIN,
-      meanResetRemainingMs: 3520 * MIN,
       now: NOW
     })
     expect(overDay.kind).toBe('out')
@@ -97,7 +92,6 @@ describe('estimateWindowRunOut', () => {
       windowMinutes: 300,
       meanElapsedShare: 0.4,
       soonestResetAt: NOW + 180 * MIN,
-      meanResetRemainingMs: 180 * MIN,
       now: NOW
     })
     expect(underDay.kind).toBe('out')
@@ -116,7 +110,6 @@ describe('estimateWindowRunOut', () => {
         windowMinutes: 300,
         meanElapsedShare: 0.5,
         soonestResetAt: NOW + 150 * MIN,
-        meanResetRemainingMs: 150 * MIN,
         now: NOW
       })
     ).toEqual({ kind: 'none' })
@@ -126,9 +119,8 @@ describe('estimateWindowRunOut', () => {
       memberCount: 1,
       pooledUsedPercent: 99,
       windowMinutes: 300,
-      meanElapsedShare: 0.5,
+      meanElapsedShare: 296 / 300,
       soonestResetAt: justPastQuarter + 4 * MIN,
-      meanResetRemainingMs: 4 * MIN,
       now: justPastQuarter
     })
     expect(imminent.kind).toBe('out')
@@ -136,5 +128,39 @@ describe('estimateWindowRunOut', () => {
       expect(imminent.at).toBeGreaterThan(justPastQuarter)
       expect(imminent.at).toBeLessThanOrEqual(justPastQuarter + 4 * MIN)
     }
+  })
+
+  it('says runs out only when pooled use is past the time passed, even with a reset beyond the window', () => {
+    const estimateFor = (usedPercents: [number, number]) => {
+      const pool = computeAccountWindowPool(
+        [
+          {
+            id: 'a',
+            usedPercent: usedPercents[0],
+            windowMinutes: 300,
+            resetsAt: NOW + 400 * MIN,
+            updatedAt: NOW
+          },
+          {
+            id: 'b',
+            usedPercent: usedPercents[1],
+            windowMinutes: 300,
+            resetsAt: NOW + 60 * MIN,
+            updatedAt: NOW
+          }
+        ],
+        'used',
+        NOW
+      )!
+      expect(pool.meanElapsedShare).toBeCloseTo(0.4)
+      return estimateWindowRunOut({
+        ...pool,
+        memberCount: pool.count,
+        windowMinutes: 300,
+        now: NOW
+      })
+    }
+    expect(estimateFor([30, 40]).kind).toBe('lasts')
+    expect(estimateFor([40, 50]).kind).toBe('out')
   })
 })
