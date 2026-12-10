@@ -51,55 +51,61 @@ function rollout(records: readonly unknown[]): string {
   return file
 }
 
-/** Moves one usage-limited Codex pane to a home and returns the follow-up Orca types there. */
-async function followupAfterMove(
+/** Moves usage-limited Codex panes to a home; returns the follow-ups Orca types and home lookups. */
+async function moveLimitedPanes(
   failure: AgentTurnFailure,
   launchHome: string | null,
-  transcriptPath = rollout([CUT])
-): Promise<string | undefined> {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mover reads only ptyId here; the restart is faked.
-  const pty = { ptyId: 'p1', worktreeId: 'wt' } as RuntimePtyWorktreeRecord
-  const pane: AutomaticSwitchTerminalPane = {
-    agent: 'codex',
-    pty,
-    paneKey: 't1:l1',
-    session: { key: 'session_id', id: 'thread-1', transcriptPath }
-  }
+  transcriptPath = rollout([CUT]),
+  paneCount = 1
+): Promise<{ typed: (string | undefined)[]; homeReads: number }> {
+  const panes = Array.from({ length: paneCount }, (_, i): AutomaticSwitchTerminalPane => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mover reads only ptyId here; the restart is faked.
+    const pty = { ptyId: `p${i}`, worktreeId: 'wt' } as RuntimePtyWorktreeRecord
+    const session = { key: 'session_id' as const, id: `thread-${i}`, transcriptPath }
+    return { agent: 'codex', pty, paneKey: `t${i}:l1`, session }
+  })
+  let homeReads = 0
   const runtime = {
     store: () => ({ getSettings: () => ({}) }),
     getAgentStatusRowsForPane: () => [
       { agentType: 'codex', mainAgent: { state: 'done', outcome: 'failure', failure } }
     ],
-    codexLaunchHome: () => launchHome
+    codexLaunchHome: () => {
+      homeReads += 1
+      return launchHome
+    }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: continuePrompt reads only these three members.
   const rt = runtime as unknown as CodexAutomaticTerminalRuntime
   const codex = createCodexAutomaticTerminalAdapter(rt)
-  let typed: string | undefined
+  const typed: (string | undefined)[] = []
   const mover = new AutomaticPaneMover({
     isSwitchingEnabled: () => true,
     continuesAfterUsageLimit: () => true,
     phaseOf: () => 'done',
     restartRefusalBeforeStop: () => null,
     restartAgentPaneInPlace: async (ptyId, session) => {
-      typed = session.followupPrompt
+      typed.push(session.followupPrompt)
       return { ok: true, ptyId: `${ptyId}-next` }
     }
   })
-  mover.noteLimitedPane('codex', pane.paneKey)
+  panes.forEach((pane) => mover.noteLimitedPane('codex', pane.paneKey))
   await mover.moveAfterSwitch(
     'codex',
     {
       ...codex,
       resumes: true,
       hostAccount: () => 'acct-b',
-      panes: async () => [pane],
+      panes: async () => panes,
       paneAccount: () => 'acct-a'
     },
     'acct-a'
   )
-  return typed
+  return { typed, homeReads }
 }
+
+const followupAfterMove = async (...args: Parameters<typeof moveLimitedPanes>) =>
+  (await moveLimitedPanes(...args)).typed[0]
 
 const LIMIT = { error: 'usage_limit_exceeded' }
 
@@ -123,4 +129,11 @@ it('types /goal resume only for a goal the limit stopped, on a home sharing the 
       rollout([CUT, USER_CLEARED_GOAL])
     )
   ).toBe(NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE)
+})
+
+it('reads the target home once for every pane moving to the same account', async () => {
+  vi.stubEnv('CODEX_SQLITE_HOME', '')
+  const moved = await moveLimitedPanes({ ...LIMIT, goalStopped: true }, null, undefined, 10)
+  expect(moved.typed).toEqual(Array(10).fill('/goal resume'))
+  expect(moved.homeReads).toBe(1)
 })

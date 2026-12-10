@@ -90,6 +90,19 @@ export function createCodexAutomaticTerminalAdapter(
     return { agent: 'codex', pty, paneKey, session, ...(!session && { cannotFollow: true }) }
   }
   const settings = () => rt.store()?.getSettings() ?? {}
+  // The home check reads the filesystem synchronously, so panes moving to one account share it.
+  let sharedStore: { key: string; shares: Promise<boolean> } | undefined
+  const targetSharesGoalStore = (): Promise<boolean> => {
+    const key = `${hostSelectionId('codex', settings())}\0${isCodexHistorySharedAcrossAccounts(settings())}`
+    if (sharedStore?.key !== key) {
+      const home = rt.codexLaunchHome?.()
+      sharedStore = {
+        key,
+        shares: home === undefined ? Promise.resolve(false) : codexHomeUsesSharedStore(home)
+      }
+    }
+    return sharedStore.shares
+  }
   return {
     agents: ['codex'],
     get resumes() {
@@ -125,14 +138,10 @@ export function createCodexAutomaticTerminalAdapter(
         return Promise.resolve(undefined)
       }
       // Another home's goal store has no such goal, and Codex would answer that none exists.
-      const prompt = (async () => {
-        const home = rt.codexLaunchHome?.()
-        return home !== undefined &&
-          (await rolloutStillAtLimitCut(rollout)) &&
-          (await codexHomeUsesSharedStore(home))
+      const prompt = (async () =>
+        (await rolloutStillAtLimitCut(rollout)) && (await targetSharesGoalStore())
           ? '/goal resume'
-          : undefined
-      })()
+          : undefined)()
       return withTimeout(prompt, GOAL_READ_TIMEOUT_MS, undefined)
     },
     paneAccount: (pane) => {

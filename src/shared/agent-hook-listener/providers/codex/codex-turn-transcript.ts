@@ -150,7 +150,7 @@ export function trackCodexGoalTurn(
 }
 
 /** A goal set, a user's /goal instruction (pause, clear), or the agent's own update_goal call. */
-function isCodexGoalChangeRecord(recordValue: JsonRecord): boolean {
+export function isCodexGoalChangeRecord(recordValue: JsonRecord): boolean {
   const payload = record(recordValue.payload)
   if (recordValue.type === 'event_msg') {
     return payload?.type === 'thread_goal_updated'

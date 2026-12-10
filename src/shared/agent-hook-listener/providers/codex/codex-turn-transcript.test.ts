@@ -182,6 +182,9 @@ describe('codex rollout turn-end failure and rate-limit reset', () => {
       false
     )
     expect(codexRolloutEndsAtLimitCut([ev({ type: 'task_complete', turn_id: 'ok' })])).toBe(false)
+    // Goal records alone publish nothing, so they never rebuild an unchanged pane status.
+    const transcript = createCodexSubagentTranscriptState()
+    expect(applyCodexParentTranscript(transcript, new Map(), [paused, userGoal])).toBe(false)
   })
 
   it('only decodes token_count rate_limits on parent rollouts without triggering poll churn', () => {

@@ -14,6 +14,7 @@ import {
   readTurnEnd,
   reconcileCodexTranscriptTurn,
   trackCodexGoalTurn,
+  isCodexGoalChangeRecord,
   type CodexGoalTurn,
   type CodexRolloutRateLimitsSnapshot,
   type CodexTranscriptTurn,
@@ -166,8 +167,12 @@ export function applyCodexParentTranscript(
     if (recordValue.type === 'event_msg' && record(recordValue.payload)?.type === 'token_count') {
       continue
     }
-    changed = true
     state.goalTurn = trackCodexGoalTurn(state.goalTurn, recordValue)
+    // Goal records only feed the turn-end flag; alone they change no published status.
+    if (isCodexGoalChangeRecord(recordValue)) {
+      continue
+    }
+    changed = true
     const turnEnd = readTurnEnd(recordValue, state.rateLimits, state.goalTurn)
     if (turnEnd) {
       const { turnId, ...tracked } = turnEnd
