@@ -2256,7 +2256,7 @@
         "offline": "Can’t reach {{host}}",
         "relayedWslUpdateNeeded": "Update Orca in this WSL host on {{machine}} to manage its bots here",
         "relayedWslStopped": "This WSL host is stopped. Start it in Orca on {{machine}} to manage its bots here",
-        "relayedWslIdle": "This WSL host is asleep. Open one of its workspaces to wake it and manage its bots here"
+        "relayedWslIdle": "This WSL host is asleep on {{machine}}. Wake it, or open one of its workspaces, to manage its bots here"
       },
       "connectorsOnHost": "Where people can reach the bots on {{host}}.",
       "enableOnHost": "Enable bots on {{host}}",
@@ -34764,7 +34764,11 @@
   "hosts": {
     "relayedWsl": {
       "label": "{{distro}} on {{machine}}",
-      "needsUpdate": "Update Orca on {{distro}} to open its projects here"
+      "needsUpdate": "Update Orca on {{distro}} to open its projects here",
+      "asleep": "Asleep on {{machine}}",
+      "asleepShort": "Asleep",
+      "wake": "Wake",
+      "wakeFailed": "Couldn’t wake {{distro}} on {{machine}}. Check it in Orca on {{machine}}."
     }
   },
   "shell": {

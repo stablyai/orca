@@ -13,10 +13,12 @@ export function botSettingsServerDetail(
   const host = computer.name
   const machine = relayed?.pairedName
   if (computer.state === 'offline' && relayed?.idle && !relayed.stopped) {
-    // Orca on its machine stopped it idle: opening its work here wakes it, nothing automatic does.
+    // Orca on its machine stopped it idle: a person's Wake or opening its work wakes it, nothing
+    // automatic does.
     return t(
       'settings.bots.group.relayedWslIdle',
-      'This WSL host is asleep. Open one of its workspaces to wake it and manage its bots here'
+      'This WSL host is asleep on {{machine}}. Wake it, or open one of its workspaces, to manage its bots here',
+      { machine }
     )
   }
   if (computer.state === 'offline') {

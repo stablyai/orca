@@ -70,6 +70,11 @@ export function isFollowableRelayedWslHost(host: RelayedWslHostView): boolean {
   return isLoadableRelayedWslHost(host) && !host.idle
 }
 
+/** The relayed hosts anything automatic may read: never one its machine stopped idle (E9). */
+export function followableRelayedWslHostIds(hosts: readonly RelayedWslHostView[]): string[] {
+  return hosts.filter(isFollowableRelayedWslHost).map((host) => host.environmentId)
+}
+
 /** The listed relayed WSL host `hostId` names; null for every other host. */
 export function relayedWslHostOf(hostId: string | null | undefined): RelayedWslHostView | null {
   const host = parseExecutionHostId(hostId)
@@ -96,7 +101,10 @@ export function annotateRelayedWslHosts(hosts: Map<ExecutionHostId, ExecutionHos
             health:
               view.relay !== 'ready' || view.stopped
                 ? ('disconnected' as const)
-                : (paired?.health ?? 'connecting')
+                : // Asleep on purpose: muted like a suspended VM, and only a person wakes it.
+                  view.idle
+                  ? ('suspended' as const)
+                  : (paired?.health ?? 'connecting')
           })
     })
   }

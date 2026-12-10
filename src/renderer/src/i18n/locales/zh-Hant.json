@@ -1984,7 +1984,7 @@
         "offline": "無法連線至 {{host}}",
         "relayedWslUpdateNeeded": "請更新 {{machine}} 上此 WSL 主機中的 Orca，以便在此管理它的機器人",
         "relayedWslStopped": "此 WSL 主機已停止。請在 {{machine}} 上的 Orca 中啟動它，以便在此管理它的機器人",
-        "relayedWslIdle": "此 WSL 主機處於休眠狀態。開啟它的任一工作區即可喚醒它，並在此管理其 bots"
+        "relayedWslIdle": "此 WSL 主機在 {{machine}} 上處於休眠狀態。喚醒它，或開啟它的任一工作區，即可在此管理其 bots"
       },
       "connectorsOnHost": "大家可以透過哪些方式聯絡 {{host}} 上的機器人。",
       "enableOnHost": "在 {{host}} 上啟用機器人",
