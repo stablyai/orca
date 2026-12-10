@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 // Guards STA-18288 (follow-up to #48722): a bot list waits on the older-chat clock only while some fold
 // time is still ahead, so a Home-only list, or one whose fold times have all passed, holds no timer.
-// Also: a clock tick that passes no fold time re-renders nothing, and workspace attention is read only
-// once two or more chats are due, and then only under the due chats (and lines no chat claims).
+// Guards #62732 too: a clock tick that passes no fold time re-renders nothing, and workspace attention
+// is read only once two or more chats are due, and then only under the due chats (and lines no chat
+// claims).
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'

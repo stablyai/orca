@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-// A bot list reads the tab in front of the bot's home once, however many chat rows it draws: each row's
-// current marker comes from that one read, so a store write runs one front-tab selector per list.
+// Guards #62732: a bot list reads the tab in front of the bot's home once, however many chat rows it
+// draws. Each row's current marker comes from that one read, so a store write runs one front-tab
+// selector per list.
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
