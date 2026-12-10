@@ -170,7 +170,10 @@ export function SessionActionMenuItems({
       ) : null}
       <Separator />
       <Item onSelect={onCopyId}>
-        {t('auto.components.right.sidebar.AiVaultSessionRow.copySessionId', 'Copy Session ID')}
+        {t(
+          'auto.components.right.sidebar.AiVaultSessionRow.copySessionId',
+          'Copy Agent Session ID'
+        )}
       </Item>
       {onCopyPath ? (
         <Item onSelect={onCopyPath}>

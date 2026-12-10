@@ -41,7 +41,7 @@ import type { TerminalQuickCommandMenuHost } from '@/lib/terminal/quick-commands
 import { TerminalQuickCommandsSubmenu } from '../quick-commands/TerminalQuickCommandsSubmenu'
 import { AddToChatSubmenu } from '../../native-chat/selection-quotes/AddToChatMenu'
 import type { TerminalPaneAgentIdCopy } from './terminal-pane-context-menu-types'
-import { CopyOrcaIdMenuItem } from '../../native-chat/pane/actions/NativeChatCopyOrcaSessionIdMenuItem'
+import { CopyIdSubmenu } from './CopyIdSubmenu'
 
 type TerminalContextMenuProps = {
   open: boolean
@@ -329,47 +329,20 @@ function TerminalContextMenuItems({
           shortcut={showClearPaneTitleShortcut ? shortcuts.clearPaneTitle : undefined}
         />
       ) : null}
-      {canCopyAgentSessionId ? (
-        <DropdownMenuItem onSelect={onCopyAgentSessionId}>
-          <Copy />
-          {t('components.terminalPane.TerminalContextMenu.copySessionId', 'Copy Session ID')}
-          {shortcuts.copySessionId ? (
-            <DropdownMenuShortcut>{shortcuts.copySessionId}</DropdownMenuShortcut>
-          ) : null}
-        </DropdownMenuItem>
-      ) : null}
-      {agentIdCopy ? (
-        <CopyOrcaIdMenuItem
-          resolveOrcaSessionId={agentIdCopy.resolve}
-          onSettled={agentIdCopy.focusPane}
-          copy={{
-            label: t(
-              'components.terminalPane.TerminalContextMenu.copyOrcaSessionId',
-              'Copy Orca Session ID'
-            ),
-            tooltip: t(
-              'components.terminalPane.TerminalContextMenu.orcaSessionIdTooltip',
-              "Orca's ID for this agent, separate from the agent CLI's own session ID. Agents use it to refer to each other through Orca."
-            ),
-            copied: t(
-              'components.terminalPane.TerminalContextMenu.orcaSessionIdCopied',
-              'Orca session ID copied'
-            ),
-            failed: t(
-              'components.terminalPane.TerminalContextMenu.orcaSessionIdCopyFailed',
-              'Unable to copy Orca session ID'
-            )
-          }}
-        />
-      ) : null}
-      <DropdownMenuItem onSelect={onCopyTerminalId}>
-        <Copy />
-        {t('auto.components.terminal.pane.TerminalContextMenu.copyTerminalId', 'Copy Terminal ID')}
-      </DropdownMenuItem>
-      <DropdownMenuItem onSelect={onCopyPaneId}>
-        <Copy />
-        {t('auto.components.terminal.pane.TerminalContextMenu.2cf85a6a55', 'Copy Pane ID')}
-      </DropdownMenuItem>
+      <CopyIdSubmenu
+        agentSessionId={
+          canCopyAgentSessionId
+            ? { onSelect: onCopyAgentSessionId, shortcut: shortcuts.copySessionId || undefined }
+            : undefined
+        }
+        orcaSessionId={
+          agentIdCopy
+            ? { resolve: agentIdCopy.resolve, onSettled: agentIdCopy.focusPane, surface: 'agent' }
+            : undefined
+        }
+        onCopyTerminalId={onCopyTerminalId}
+        onCopyPaneId={onCopyPaneId}
+      />
       {canClosePane && (
         <>
           <DropdownMenuSeparator />

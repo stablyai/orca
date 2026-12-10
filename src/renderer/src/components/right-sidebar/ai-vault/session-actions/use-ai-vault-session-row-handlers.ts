@@ -19,7 +19,7 @@ const staticRowHandlers = {
   onCopyId: (session: AiVaultSession) =>
     void copyText(
       session.sessionId,
-      translate('auto.components.right.sidebar.AiVaultPanel.sessionId', 'Session ID')
+      translate('auto.components.right.sidebar.AiVaultPanel.sessionId', 'Agent session ID')
     ),
   onCopyPath: (session: AiVaultSession) =>
     void copyText(

@@ -33,7 +33,7 @@ import { formatOptionalPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLa
 import { useAppStore } from '@/store'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { findEditablePrimarySelectionPasteTarget } from '@/lib/clipboard/primary-selection/primary-selection-paste'
-import { NativeChatCopyOrcaSessionIdMenuItem } from './NativeChatCopyOrcaSessionIdMenuItem'
+import { CopyIdSubmenu } from '@/components/terminal-pane/context-menu/CopyIdSubmenu'
 import { NativeChatSelectionQuote } from '../../selection-quotes/NativeChatSelectionQuote'
 import { NativeChatPaneMenuItems } from './NativeChatPaneMenuItems'
 import { NativeChatStructuredPaneMenuItems } from './NativeChatStructuredPaneMenuItems'
@@ -347,11 +347,15 @@ export function useNativeChatContextMenu({
             />
           ) : null}
           {showTerminalPaneActions ? (
-            <NativeChatPaneMenuItems actions={actions} splitShortcutLabels={splitShortcutLabels} />
+            <NativeChatPaneMenuItems
+              actions={actions}
+              splitShortcutLabels={splitShortcutLabels}
+              resolveOrcaSessionId={resolveOrcaSessionId}
+            />
           ) : !chatPane && resolveOrcaSessionId ? (
             <>
               {hasEditItems || hasSessionItems ? <DropdownMenuSeparator /> : null}
-              <NativeChatCopyOrcaSessionIdMenuItem resolveOrcaSessionId={resolveOrcaSessionId} />
+              <CopyIdSubmenu orcaSessionId={{ resolve: resolveOrcaSessionId, surface: 'chat' }} />
             </>
           ) : null}
         </DropdownMenuContent>
@@ -417,8 +421,5 @@ function getNativeChatSelectedText(root: HTMLElement | null): string {
 }
 
 function nodeBelongsToRoot(node: Node | null, root: HTMLElement): boolean {
-  if (!node) {
-    return false
-  }
-  return root.contains(node)
+  return node !== null && root.contains(node)
 }
