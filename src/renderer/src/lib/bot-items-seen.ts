@@ -12,6 +12,14 @@ const MAX_MARKS = 50
 
 const marks = new Map<string, number>()
 const clears = new Map<string, number>()
+// The call never reached the host or got no answer: the clear goes again, unlike a host's refusal.
+const UNDELIVERED_CODES = new Set([
+  'runtime_manually_disconnected',
+  'runtime_unavailable',
+  'remote_runtime_unavailable',
+  'runtime_timeout',
+  'remote_runtime_timeout'
+])
 /** Bots whose clear is on its way, so a bot list read meanwhile doesn't send it again. */
 const sendingClears = new Set<string>()
 const listeners = new Set<() => void>()
@@ -90,7 +98,8 @@ function sendCleared(bot: BotRef): void {
     })
     .catch((error: unknown) => {
       // A refusal is final: the rows show again. Anything else is sent again on the bot list's next read.
-      if (error instanceof RuntimeRpcCallError && clears.get(key) === through) {
+      const refused = error instanceof RuntimeRpcCallError && !UNDELIVERED_CODES.has(error.code)
+      if (refused && clears.get(key) === through) {
         setCleared(key, undefined)
       }
       console.warn('[bots] items: clearing them on the host failed', error)
