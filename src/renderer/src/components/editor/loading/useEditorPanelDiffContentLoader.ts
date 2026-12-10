@@ -90,10 +90,14 @@ export function useEditorPanelDiffContentLoader({
       await runWithFinally(
         async () => {
           try {
-            const worktreePath = file.filePath.slice(
-              0,
-              file.filePath.length - file.relativePath.length - 1
-            )
+            // A nested repository's diff lives below the tab's worktree; its own root is the Git scope.
+            const nestedRepositoryDiff =
+              file.mode === 'diff' ? file.nestedRepositoryDiff : undefined
+            const worktreePath =
+              nestedRepositoryDiff?.rootPath ??
+              file.filePath.slice(0, file.filePath.length - file.relativePath.length - 1)
+            const gitRelativePath = nestedRepositoryDiff?.relativePath ?? file.relativePath
+            const gitWorktreeId = nestedRepositoryDiff ? null : file.worktreeId
             const branchCompare =
               file.branchCompare?.baseOid &&
               file.branchCompare.headOid &&
@@ -145,14 +149,14 @@ export function useEditorPanelDiffContentLoader({
                     ? getRuntimeGitCommitDiff(
                         {
                           target: fileTarget,
-                          worktreeId: file.worktreeId,
+                          worktreeId: gitWorktreeId,
                           worktreePath,
                           connectionId
                         },
                         {
                           commitOid: commitCompare.commitOid,
                           parentOid: commitCompare.parentOid,
-                          filePath: file.relativePath,
+                          filePath: gitRelativePath,
                           oldPath: file.branchOldPath
                         },
                         readOptions
@@ -162,7 +166,7 @@ export function useEditorPanelDiffContentLoader({
                     ? getRuntimeGitBranchDiff(
                         {
                           target: fileTarget,
-                          worktreeId: file.worktreeId,
+                          worktreeId: gitWorktreeId,
                           worktreePath,
                           connectionId
                         },
@@ -173,7 +177,7 @@ export function useEditorPanelDiffContentLoader({
                             headOid: branchCompare.headOid!,
                             mergeBase: branchCompare.mergeBase!
                           },
-                          filePath: file.relativePath,
+                          filePath: gitRelativePath,
                           oldPath: file.branchOldPath
                         },
                         readOptions
@@ -181,12 +185,25 @@ export function useEditorPanelDiffContentLoader({
                     : getRuntimeGitDiff(
                         {
                           target: fileTarget,
-                          worktreeId: taskFolderMember ? null : file.worktreeId,
-                          worktreePath: taskFolderMember?.checkoutPath ?? worktreePath,
-                          connectionId
+                          worktreeId: nestedRepositoryDiff
+                            ? gitWorktreeId
+                            : taskFolderMember
+                              ? null
+                              : file.worktreeId,
+                          worktreePath: nestedRepositoryDiff
+                            ? worktreePath
+                            : (taskFolderMember?.checkoutPath ?? worktreePath),
+                          connectionId,
+                          ...(nestedRepositoryDiff
+                            ? {
+                                nestedRepositoryRootPath: nestedRepositoryDiff.authorizationRootPath
+                              }
+                            : {})
                         },
                         {
-                          filePath: taskFolderMember?.relativePath ?? file.relativePath,
+                          filePath: nestedRepositoryDiff
+                            ? gitRelativePath
+                            : (taskFolderMember?.relativePath ?? file.relativePath),
                           staged: effectiveDiffSource === 'staged',
                           compareAgainstHead,
                           ...(effectiveDiffSource === 'staged' && file.branchOldPath

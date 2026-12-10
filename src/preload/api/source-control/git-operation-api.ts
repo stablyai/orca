@@ -17,6 +17,10 @@ import type {
 import type { GitPushTarget } from '../../../shared/worktree/types'
 import type { GitStageWorktreeScope } from '../../../shared/git/paths/git-stage-worktree-scope'
 import type { ConflictResolution } from '../../../shared/source-control/listing/source-control-entry-actions'
+import type {
+  NestedRepositoryCommitRequest,
+  NestedRepositoryIndexRequest
+} from '../../../shared/git/status/nested-repository-status-types'
 import type { HostedReviewProvider } from '../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { ResolvedSourceControlAiGenerationParams } from '../../../shared/source-control/ai/source-control-ai-operation-resolution'
 import type { SourceControlAiSettings } from '../../../shared/source-control/ai/settings/source-control-ai-settings-types'
@@ -189,4 +193,10 @@ export type GitOperationApi = {
     filePaths: string[]
     connectionId?: string
   }) => Promise<void>
+  /** Stage, unstage, or discard paths inside a repository nested in a registered local worktree. */
+  nestedIndex: (args: NestedRepositoryIndexRequest) => Promise<void>
+  /** Commit staged changes in a repository nested in a registered local worktree. */
+  nestedCommit: (
+    args: NestedRepositoryCommitRequest
+  ) => Promise<{ success: boolean; error?: string }>
 }

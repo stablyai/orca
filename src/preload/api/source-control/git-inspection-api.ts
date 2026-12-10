@@ -13,6 +13,10 @@ import type {
   GitUpstreamStatus
 } from '../../../shared/git/status/git-status-types'
 import type { GitPushTarget } from '../../../shared/worktree/types'
+import type {
+  NestedRepositoryStatusRequest,
+  NestedRepositoryStatusResult
+} from '../../../shared/git/status/nested-repository-status-types'
 import type { WorktreeAtRiskLocalFiles } from '../../../shared/worktree/removal/at-risk-local-files'
 import type {
   GitHistoryItemRef,
@@ -97,6 +101,20 @@ export type GitInspectionApi = {
     connectionId?: string
     wakeWslDistro?: boolean
     taskFolderWorktreeId?: string
+  }) => Promise<GitDiffResult>
+  /** Status of repositories nested inside a registered local worktree; local only. */
+  nestedStatuses: (args: NestedRepositoryStatusRequest) => Promise<NestedRepositoryStatusResult>
+  /** A diff read from a repository nested inside a registered local worktree; local only. */
+  nestedDiff: (args: {
+    rootPath: string
+    repositoryPath: string
+    filePath: string
+    staged: boolean
+    compareAgainstHead?: boolean
+    encoding?: GitDiffEncodingOptions
+    oldPath?: string
+    connectionId?: string
+    wakeWslDistro?: boolean
   }) => Promise<GitDiffResult>
   branchCompare: (args: {
     worktreePath: string

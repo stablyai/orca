@@ -43,6 +43,10 @@ export type NormalizedNestedRepoScanOptions = {
   maxDepth: number
   maxRepos: number
   timeoutMs: number | null
+  includeGitRoot: boolean
+  includeNestedRepos: boolean
+  worktreeRepositoriesOnly: boolean
+  ignoreGitignoreRules: boolean
 }
 
 const DEFAULT_MAX_DEPTH = 3
@@ -58,6 +62,26 @@ const SKIPPED_DIRS = new Set([
   '__pycache__',
   '.turbo',
   '.parcel-cache'
+])
+
+// Generated output and package-manager caches. `.gitignore` normally hides these, so only the
+// scan that ignores those rules must prune them itself.
+const GENERATED_DIRS = new Set([
+  'Binaries',
+  'DerivedDataCache',
+  'Intermediate',
+  'Saved',
+  'Library',
+  'out',
+  'target',
+  'Temp',
+  'Logs',
+  '.venv',
+  'venv',
+  '.gradle',
+  '.terraform',
+  'Pods',
+  'Carthage'
 ])
 
 const VCS_METADATA_DIRS = new Set(['.git', '.svn', '.hg', '.jj', '.sl', '.repo', 'CVS'])
@@ -78,15 +102,26 @@ export function normalizeNestedRepoScanOptions(options: unknown): NormalizedNest
         ? null
         : typeof raw.timeoutMs === 'number' && Number.isFinite(raw.timeoutMs)
           ? Math.max(500, Math.min(30_000, Math.floor(raw.timeoutMs)))
-          : null
+          : null,
+    includeGitRoot: raw.includeGitRoot === true,
+    includeNestedRepos: raw.includeNestedRepos === true,
+    worktreeRepositoriesOnly: raw.worktreeRepositoriesOnly === true,
+    ignoreGitignoreRules: raw.ignoreGitignoreRules === true
   }
 }
 
-export function shouldSkipNestedRepoDirectory(name: string, depth: number): boolean {
+export function shouldSkipNestedRepoDirectory(
+  name: string,
+  depth: number,
+  skipGenerated = false
+): boolean {
   if (VCS_METADATA_DIRS.has(name)) {
     return true
   }
   if (SKIPPED_DIRS.has(name)) {
+    return true
+  }
+  if (skipGenerated && GENERATED_DIRS.has(name)) {
     return true
   }
   return depth > 0 && name.startsWith('.')
@@ -122,7 +157,8 @@ function parseGitignoreRules(content: string, baseSegments: string[]): IgnoreRul
 export function isIgnoredNestedRepoDirectory(
   name: string,
   segments: string[],
-  rules: IgnoreRule[]
+  rules: IgnoreRule[],
+  skipGenerated = false
 ): boolean {
   let ignored = false
   const matchSegments = rules.length > 0 ? segments.map(toWildmatchBytes) : segments
@@ -142,7 +178,7 @@ export function isIgnoredNestedRepoDirectory(
       ignored = !rule.negate
     }
   }
-  return ignored || shouldSkipNestedRepoDirectory(name, segments.length - 1)
+  return ignored || shouldSkipNestedRepoDirectory(name, segments.length - 1, skipGenerated)
 }
 
 export async function readNestedRepoGitignoreRules(args: {

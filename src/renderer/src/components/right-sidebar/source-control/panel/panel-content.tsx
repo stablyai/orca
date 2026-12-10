@@ -13,6 +13,7 @@ import type { SourceControlPanelReadyProps } from './panel-props'
 import { useTranslate } from '@/i18n/use-translate'
 import { CommitScopeFilesStatus } from './commit-scope-files-status'
 import { useSourceControlScope } from './worktree-scope'
+import { NestedRepositoriesSection } from '../nested-repositories/NestedRepositoriesSection'
 import { cn } from '@/lib/class-names'
 
 const NO_COMMENT_COUNTS = new Map<string, number>()
@@ -337,6 +338,17 @@ export function SourceControlPanelContent({
             />
           ) : null}
         </SourceControlBranchSection>
+      ) : null}
+
+      {!embedded && changeScope.kind !== 'commit' ? (
+        <NestedRepositoriesSection
+          worktreeId={currentWorktreeId}
+          worktreePath={worktreePath}
+          connectionId={activeConnectionId}
+          target={model.activeRepoTarget}
+          visible={model.isBranchVisible}
+          filterQuery={filterQuery}
+        />
       ) : null}
 
       {stickyFilterActive ? (

@@ -28,6 +28,7 @@ import type {
   GitHistoryResult
 } from '../../../shared/git/history/git-history-types'
 import type { PreloadApi } from '../../api-types'
+import type { GitOperationApi } from './git-operation-api'
 
 type AbortArgs = { worktreePath: string; connectionId?: string } & GitAbortOperationRequest
 
@@ -102,6 +103,14 @@ export const gitApi = {
   rebaseAutoStash: (args: { worktreePath: string; connectionId?: string }): Promise<boolean> =>
     ipcRenderer.invoke('git:rebaseAutoStash', args),
   diff: (args: Parameters<GitInspectionApi['diff']>[0]) => ipcRenderer.invoke('git:diff', args),
+  nestedStatuses: (args: Parameters<GitInspectionApi['nestedStatuses']>[0]) =>
+    ipcRenderer.invoke('git:nestedStatuses', args),
+  nestedDiff: (args: Parameters<GitInspectionApi['nestedDiff']>[0]) =>
+    ipcRenderer.invoke('git:nestedDiff', args),
+  nestedIndex: (args: Parameters<GitOperationApi['nestedIndex']>[0]) =>
+    ipcRenderer.invoke('git:nestedIndex', args),
+  nestedCommit: (args: Parameters<GitOperationApi['nestedCommit']>[0]) =>
+    ipcRenderer.invoke('git:nestedCommit', args),
   branchCompare: (args: { worktreePath: string; baseRef: string; connectionId?: string }) =>
     ipcRenderer.invoke('git:branchCompare', args),
   commitCompare: (args: { worktreePath: string; commitId: string; connectionId?: string }) =>

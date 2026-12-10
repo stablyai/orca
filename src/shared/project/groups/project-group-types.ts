@@ -32,6 +32,20 @@ export type NestedRepoScanOptions = {
   maxDepth?: number
   maxRepos?: number
   timeoutMs?: number | null
+  /** Scan a selected path that is itself a Git repository instead of answering `git_repo` alone. */
+  includeGitRoot?: boolean
+  /** Keep scanning inside a discovered repository for repositories nested within it. */
+  includeNestedRepos?: boolean
+  /**
+   * Find worktree repositories from each folder's own `.git` entry instead of probing every
+   * directory for marker files or bare-repository metadata. Bare repositories are not reported.
+   */
+  worktreeRepositoriesOnly?: boolean
+  /**
+   * Do not skip directories named by `.gitignore` files; generated directories are still pruned.
+   * Source Control uses this because a parent checkout commonly ignores its own nested repositories.
+   */
+  ignoreGitignoreRules?: boolean
 }
 
 export type NestedRepoCandidate = {

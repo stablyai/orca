@@ -31,6 +31,16 @@ export type CommitCompareLike = Pick<
   message?: string
 }
 
+/** A working-tree diff read from a Git repository nested inside the tab's worktree. */
+export type NestedRepositoryDiff = {
+  /** Absolute root of the nested repository the diff reads from. */
+  rootPath: string
+  /** The registered worktree that authorizes reading the nested repository. */
+  authorizationRootPath: string
+  /** The file's path relative to `rootPath`; the tab's own relativePath stays repository-qualified. */
+  relativePath: string
+}
+
 // Check mode before filePath: OpenFile is not a discriminated union and conflict-review paths name roots, not files.
 // Snapshot skippedConflicts to keep combined-diff exclusion notices stable across polls.
 // Keep combined-branch entries across inactive-workspace switches when compare caches are stale.
@@ -54,6 +64,8 @@ export type OpenFile = {
   /** Hash fragment to reveal when a preview tab opens from a link (`./guide.md#setup`); kept on tab state so repeat opens can retarget it. */
   markdownPreviewAnchor?: string
   diffSource?: DiffSource
+  /** Set when this diff belongs to a nested repository rather than the worktree's own repo. */
+  nestedRepositoryDiff?: NestedRepositoryDiff
   branchCompare?: BranchCompareSnapshot
   commitCompare?: CommitCompareSnapshot
   branchOldPath?: string
@@ -124,4 +136,6 @@ export type EditorOpenTargetOptions = {
   preview?: boolean
   runtimeEnvironmentId?: string | null
   forceContentReload?: boolean
+  /** Set by Source Control when the row belongs to a Git repository nested in the worktree. */
+  nestedRepositoryDiff?: NestedRepositoryDiff
 }
