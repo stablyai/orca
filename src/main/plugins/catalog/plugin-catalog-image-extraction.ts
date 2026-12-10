@@ -57,13 +57,14 @@ export async function extractCatalogImages(
 ): Promise<{ marketplace: PluginMarketplace; images: Buffer[] }> {
   const verified = new Map<string, Buffer>()
   const rejected = new Set<string>()
+  const deferred = new Set<string>()
   let budget = CATALOG_IMAGES_MAX_BYTES
   const check = async (
     image: CatalogImage,
     kind: PluginImageKind,
     read: CatalogBlobReader
   ): Promise<boolean> => {
-    if (verified.has(image.sha256)) {
+    if (verified.has(image.sha256) || deferred.has(image.sha256)) {
       return true
     }
     if (rejected.has(image.sha256)) {
@@ -78,6 +79,7 @@ export async function extractCatalogImages(
       return true
     }
     if (keepOverBudget && !bytes && maxBytes < PLUGIN_IMAGE_RULES[kind].maxBytes) {
+      deferred.add(image.sha256)
       return true
     }
     rejected.add(image.sha256)

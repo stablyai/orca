@@ -16,8 +16,12 @@ function paddedPng(width: number, height: number, seed: number, totalBytes: numb
   return bytes
 }
 
-// 64 one-MiB covers spend the whole 64 MiB catalog budget, so the 65th plugin's cover is past it.
-const covers = Array.from({ length: 65 }, (_, index) => paddedPng(800, 500, index, 1024 * 1024))
+// 63 one-MiB covers and one 100 KiB short leave 100 KiB of the 64 MiB catalog budget, so the 65th
+// plugin's cover is past it; the 66th lists the same picture at another path.
+const covers = Array.from({ length: 65 }, (_, index) =>
+  paddedPng(800, 500, index, 1024 * 1024 - (index === 63 ? 100 * 1024 : 0))
+)
+covers.push(covers[64]!)
 const files = new Map(covers.map((bytes, index) => [`assets/p${index}/cover.png`, bytes]))
 const marketplace = pluginMarketplaceListingSchema.parse({
   name: 'Catalog',
@@ -61,8 +65,13 @@ describe('extractCatalogImages past its image budget', () => {
     expect(kept.marketplace.plugins[64]?.releases?.[0]?.images?.cover?.sha256).toBe(
       sha256Hex(covers[64]!)
     )
+    expect(kept.marketplace.plugins[65]?.releases?.[0]?.images?.cover?.sha256).toBe(
+      sha256Hex(covers[64]!)
+    )
     expect(kept.images).toHaveLength(64)
-    expect(reads).not.toContain('assets/p64/cover.png')
+    // Read once at the budget left, as on main, and not again for the same picture elsewhere.
+    expect(reads.filter((path) => path.startsWith('assets/p64/'))).toHaveLength(1)
+    expect(reads).not.toContain('assets/p65/cover.png')
 
     const dropped = await extractCatalogImages(marketplace, readBlob)
     expect(dropped.marketplace.plugins[64]?.releases?.[0]?.images).toBeUndefined()
