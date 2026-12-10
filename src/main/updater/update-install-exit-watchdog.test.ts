@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -19,6 +19,8 @@ import {
   quitWorkerStoreDeadlineMs,
   settleWithinMs
 } from '../startup/quit/quit-teardown-deadline'
+import { writeRuntimeRestartMarkerSync } from '../runtime/rpc/server/runtime-restart-marker-file'
+import { getRuntimeRestartMarkerPath } from '../../shared/remote-runtime/bootstrap/runtime-restart-marker'
 
 // Telemetry's shutdown bound (telemetry/client.ts) plus the trace flush bound (observability).
 const DIAGNOSTICS_SHUTDOWN_BOUND_MS = 2_500
@@ -299,4 +301,20 @@ describe('hard exit watchdog helper', () => {
       rmSync(dir, { recursive: true, force: true })
     }
   }, 15_000)
+})
+
+describe('sync restart marker publish', () => {
+  // A failed publish must not throw: arming the exit watchdogs continues right after it.
+  it('does not throw when cleanup of a failed write also fails', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-marker-sync-'))
+    try {
+      const tempPath = `${getRuntimeRestartMarkerPath(dir)}.${process.pid}.tmp`
+      mkdirSync(tempPath)
+      // Non-empty: rmSync without recursive cannot remove it, so cleanup fails too.
+      writeFileSync(join(tempPath, 'occupied'), 'x')
+      expect(() => writeRuntimeRestartMarkerSync(dir, 'update')).not.toThrow()
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
 })
