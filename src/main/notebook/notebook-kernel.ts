@@ -130,6 +130,8 @@ export function startNotebookKernel({
       interrupt: () => send({ op: 'interrupt' }),
       shutdown: () => {
         stopping = true
+        // The bridge reports ready before it reads stdin, so a start stopped mid-launch must not settle as ready.
+        settle({ status: 'failed', detail: '' })
         child.stdin.end()
         const forceKill = setTimeout(() => void forceTerminateProcessTree(child), SHUTDOWN_GRACE_MS)
         forceKill.unref()

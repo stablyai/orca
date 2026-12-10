@@ -20,7 +20,7 @@ import {
   type BotItemsCleanupHoldsResult
 } from './bot-items-cleanup-holds-read'
 import { readNextWaitingCheckBackAt } from './bot-item-waiting-check-back-sql'
-import { readOpenChatBotItems } from './bot-items-open-chat-read'
+import { readChatsHoldingItems, readOpenChatBotItems } from './bot-items-open-chat-read'
 
 export type BotItemListQuery = {
   botId: string
@@ -237,18 +237,9 @@ export class BotItemsReads extends BotItemsTables {
     return { items: [...sameAt, ...afterAt].map(itemRecordOf), counts }
   }
 
-  /** Whether `botId` has any item (open or closed) in `chatIds`, served by `idx_items_owner_chat`. */
-  hasItemsInChats(botId: string, chatIds: readonly string[]): boolean {
-    if (chatIds.length === 0) {
-      return false
-    }
-    return Boolean(
-      this.db
-        .prepare(
-          `SELECT 1 FROM items WHERE owner_bot_id = ? AND chat_id IN (SELECT value FROM json_each(?)) LIMIT 1`
-        )
-        .get(botId, JSON.stringify(chatIds))
-    )
+  /** Which of `chatIds` hold an open item of `botId`'s, and when each one's newest closed item closed. */
+  chatsHoldingItems(botId: string, chatIds: readonly string[]) {
+    return readChatsHoldingItems(this.db, this.canMutateSchema, botId, chatIds)
   }
 
   /** Open items belonging to `botId` in `chatIds`, ordered newest first, with exact open total. */

@@ -51,6 +51,10 @@ export class AcpSubagents {
     return this.known.has(id)
   }
 
+  isEnded(id: string): boolean {
+    return this.known.get(id)?.ended !== undefined
+  }
+
   /** Whether this session ever started a subagent, ended or not. */
   get anyStarted(): boolean {
     return this.known.size > 0
