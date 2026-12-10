@@ -19,7 +19,12 @@ import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styl
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
-import { canEditComment, isResolvableComment } from './pr-comment-actions'
+import {
+  canEditComment,
+  isResolvableComment,
+  prCommentAuthorName,
+  prCommentLocation
+} from './pr-comment-actions'
 import { ConfirmModal } from '../../../../components/sheets/ConfirmModal'
 import { PullDownMenu } from '../../../../components/nav-bar/PullDownMenu'
 import { LIST_ROW_PADDING } from '../../../../components/list/ListGroup'
@@ -32,10 +37,13 @@ import { commentRelativeTime } from './pr-comment-relative-time'
 import { prCommentSeverity, type PrCommentSeverity } from './pr-comment-severity'
 import { prCommentPreview, type PrCommentPreview } from './pr-comment-preview'
 
+export { prCommentAuthorName, prCommentLocation }
+
 export type PRCommentRepoSlug = { owner: string; repo: string; host?: string }
 
 // Stable hook callbacks, so a row re-renders only when its own thread changes.
 export type PrThreadActions = {
+  provider?: 'github' | 'gitlab'
   reply: (comment: PRComment, body: string) => Promise<boolean>
   toggleResolve: (comment: PRComment) => Promise<boolean>
   editComment: (commentId: number, body: string) => Promise<boolean>
@@ -63,19 +71,6 @@ const BODY_LINES = 3
 const NO_PREVIEW: PrCommentPreview = { text: '', wordless: null }
 // Draws a text action at its line's height while its touch box is 44 tall.
 const LINK_OVERHANG = -(PR_TOUCH_TARGET - type.buttonCompact.lineHeight) / 2
-
-export function prCommentLocation(comment: PRComment): string | null {
-  if (!comment.path) {
-    return null
-  }
-  const file = comment.path.split('/').pop() ?? comment.path
-  return comment.line ? `${file}:${comment.line}` : file
-}
-
-// The severity word marks a bot, so "[bot]" would repeat it.
-export function prCommentAuthorName(login: string): string {
-  return login.replace(/\[bot\]$/i, '')
-}
 
 // One thread as a list row: who and when, where, three lines of what they said, the latest reply, then text actions.
 export function PrThreadRow({
@@ -115,20 +110,22 @@ export function PrThreadRow({
   const location = atLine ? null : prCommentLocation(root)
   const filePath = root.path
   const canResolve = actions !== undefined && isResolvableComment(root)
-  const resolveBusy = canResolve && root.threadId ? actions.isResolveBusy(root.threadId) : false
+  const resolveBusy = Boolean(canResolve && root.threadId && actions.isResolveBusy(root.threadId))
+  const isGitLab = actions?.provider === 'gitlab'
   const canMutate =
-    actions !== undefined && group.kind === 'standalone' && canEditComment(root, actions.prRepo)
-  // Every row opens its page, so a clamped comment can always be read in full; only threads take replies.
+    !isGitLab &&
+    actions !== undefined &&
+    group.kind === 'standalone' &&
+    canEditComment(root, actions.prRepo)
   const openThread = onOpenThread && !editing ? () => onOpenThread(false) : undefined
   const ask =
     askToFix && bot && group.kind === 'thread' && root.isResolved !== true ? askToFix : null
   const primaryLink =
     onOpenThread && !editing
-      ? actions !== undefined && group.kind === 'thread'
+      ? !isGitLab && actions !== undefined && group.kind === 'thread'
         ? { label: t('pullRequest.commentCard.reply', 'Reply'), onPress: () => onOpenThread(true) }
         : { label: t('common.open', 'Open'), onPress: () => onOpenThread(false) }
       : null
-  // Under its own line in a diff the comment reads in full; the clamp is for the Comments list.
   const rootPreview = useMemo(
     () => (atLine ? NO_PREVIEW : prCommentPreview(root.body, severity !== null)),
     [atLine, root.body, severity]
@@ -144,15 +141,12 @@ export function PrThreadRow({
         : text
   const preview = shown(rootPreview)
   const replyPreview = shown(lastReplyPreview)
+  const openOnWebLabel = isGitLab
+    ? t('pullRequest.menu.openOnGitLab', 'Open on GitLab')
+    : t('pullRequest.screens.openOnGitHub', 'Open on GitHub')
   const menuGroups: ActionSheetAction[][] = [
     root.url
-      ? [
-          {
-            label: t('pullRequest.screens.openOnGitHub', 'Open on GitHub'),
-            icon: ExternalLink,
-            onPress: () => openExternalLink(root.url)
-          }
-        ]
+      ? [{ label: openOnWebLabel, icon: ExternalLink, onPress: () => openExternalLink(root.url) }]
       : [],
     canMutate
       ? [

@@ -9,9 +9,11 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight, CornerDownRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botItemCommentImages, type BotItem } from '../../../../../shared/bots/bot-items'
 import { botItemCommentFiles } from '../../../../../shared/bots/bot-item-comment-files'
+import type { BotItemPendingCommentNotice } from '../../../../../shared/bots/bot-item-pending-comment-row'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { useNativeChatMessageTimeLabel } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 import { BotItemCommentImages } from './BotItemCommentImages'
@@ -25,7 +27,7 @@ import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name
 import { botItemQuestionLine, botItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
 import { botItemAnswerWords } from '../../../../../shared/bots/bot-item-answer-lines'
 import { BotItemQuestionLines } from './BotItemQuestionLines'
-import { BotItemNotSentRow } from './BotItemNotSentRow'
+import { BotItemPendingNotice } from './BotItemPendingNotice'
 import { BOT_ITEM_COMMENT_ATTRIBUTE } from './bot-item-comment-reveal'
 import { botItemHeldAnswersScope } from './bot-item-held-answers'
 import type { BotItemQuickReplyActions } from './use-bot-item-question-steps'
@@ -51,7 +53,9 @@ export function BotItemCommentCard({
   entry,
   onJump,
   liveAskId,
-  failed,
+  notice,
+  onRetry,
+  onDiscard,
   quickReplies,
   latest = false
 }: {
@@ -62,8 +66,9 @@ export function BotItemCommentCard({
   onJump?: (eventId: string) => void
   /** The ask the item waits on now, which a replaced ask leads to. */
   liveAskId?: string | null
-  /** A comment sent from the box that the host refused. */
-  failed?: { retry: () => void; discard: () => void }
+  notice?: BotItemPendingCommentNotice | null
+  onRetry?: () => void
+  onDiscard?: () => void
   /** On the question the item waits on, until the owner replies. */
   quickReplies?: BotItemQuickReplyActions
   /** The newest bot comment in the Activity: shows in full without clamping. */
@@ -124,7 +129,8 @@ export function BotItemCommentCard({
     stripSentImagePromptMarkers(entry.beside ?? shape.body, images.length)
   )
   const { files } = botItemCommentFiles(typeof event.data.text === 'string' ? event.data.text : '')
-  const name = botItemActorName(event, item, t, bot)
+  const viewerAccountId = useAppStore((state) => state.orcaProfileAuthStatus?.cloud?.userId)
+  const name = botItemActorName(event, item, t, bot, viewerAccountId)
   const fullTime = useNativeChatMessageTimeLabel(event.at)
   const jump =
     'rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50'
@@ -235,7 +241,7 @@ export function BotItemCommentCard({
             actions={quickReplies}
           />
         ) : null}
-        {failed ? <BotItemNotSentRow {...failed} /> : null}
+        <BotItemPendingNotice notice={notice} onRetry={onRetry} onDiscard={onDiscard} />
       </div>
     </BotItemActivityCard>
   )

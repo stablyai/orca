@@ -48,7 +48,13 @@ import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-tar
 import { NativeChatVisualOwnerContext } from '@/components/native-chat/media/visuals/native-chat-visual-owner'
 import { isHome, type BotHomeOwner } from '../../../shared/bots/bot-homes'
 
-export { openBotChat, openBotHome, openBotHomeTab, openBotHomeTabById } from './bot-home-open'
+export {
+  openBotChat,
+  openBotHome,
+  openBotHomeTab,
+  openBotHomeTabById,
+  openBotWorkspace
+} from './bot-home-open'
 
 export { isHome, readBots, readHostBots, refreshBotHost, refreshBots, subscribeToBotChanges }
 
@@ -108,9 +114,11 @@ function createBotHomesSelector(
   }
 }
 
-/** One host's bots, for what belongs to that computer, such as its own accounts in Settings › Bots. */
-export function useHostBots(hostId: ExecutionHostId): readonly Bot[] {
-  return useCatalogRead((): readonly Bot[] => readHostBots(hostId))
+/** One host's bots, for what belongs to that computer, such as its own accounts in Settings › Bots;
+ *  `enabled: false` reads nothing and starts no listing. */
+export function useHostBots(hostId: ExecutionHostId, enabled = true): readonly Bot[] {
+  const read = enabled ? (): readonly Bot[] => readHostBots(hostId) : readNoBots
+  return useSyncExternalStore(enabled ? subscribe : subscribeToNothing, read, read)
 }
 
 const readNoBot = (): null => null

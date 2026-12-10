@@ -51,6 +51,7 @@ export type JournalObserverResult = {
   state: JournalStatusState & { goalContinues?: true }
   indicators: JournalStatusIndicators
   usageLimitCut: HostUsageLimitCut | null
+  signedOutContinue?: HostUsageLimitCut | null
   work: {
     promptStandings?: PromptStandingRead
     liveFence: number | null

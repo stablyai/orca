@@ -1,4 +1,4 @@
-import { selectWslHostsServing } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
+import { selectWslHostsConnect } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
 import type {
   WslHostCapability,
   WslHostStatus
@@ -54,10 +54,17 @@ export function registerWslHostIpcBridge(unsubs: (() => void)[]): void {
     return
   }
   const apply = (status: WslHostStatus): void => useAppStore.getState().applyWslHostStatus(status)
-  const applyCapability = ({ serverFiles, acceptsNewWork }: WslHostCapability): void => {
+  const applyCapability = ({
+    serverFiles,
+    acceptsNewWork,
+    autoMovesBridgeProjects,
+    bridgeOffline
+  }: WslHostCapability): void => {
     const state = useAppStore.getState()
     state.setWslHostServerFiles(serverFiles)
     state.setWslHostsAcceptNewWork(acceptsNewWork !== false)
+    state.setWslMoveAutoMovesBridgeProjects(autoMovesBridgeProjects === true)
+    state.setWslBridgeOffline(bridgeOffline === true)
   }
   // A preload from before the capability call leaves it unknown, which the UI treats as present.
   if (typeof api.getCapability === 'function') {
@@ -88,7 +95,7 @@ export function registerWslHostIpcBridge(unsubs: (() => void)[]): void {
   let focusEntry = ''
   const focusedThisSession = new Set<string>()
   const report = (state: AppState): void => {
-    if (!selectWslHostsServing(state)) {
+    if (!selectWslHostsConnect(state)) {
       // With no host to serve, focus is not an act on one; turning WSL hosts on re-reports.
       inputs = []
       focusEntry = ''

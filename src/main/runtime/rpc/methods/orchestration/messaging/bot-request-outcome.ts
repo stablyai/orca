@@ -18,6 +18,7 @@ import { readBotTurn } from './bot-recipient'
 import { botRequestRecord } from './bot-request-record'
 import { ensureSenderRecords, tellSender, tellSenderNotStarted } from './bot-request-sender-notice'
 import { noteBotQuestionFailure } from './bot-question-notices'
+import { passedOnRequestIds } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import {
   stampQuestionTakes,
@@ -32,6 +33,7 @@ import { readChatRequestFailure } from '../../../../orchestration/workers/turn-s
 import { agentSubmissionNeverHandedOver } from '../../../../../../shared/agent-session/requests/agent-did-not-start'
 import type { AgentJournalSubmission } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { redactFailure } from '../../../../orchestration/workers/turn-stops/worker-turn-stop-wording'
+import { alertBotSideChatFailure } from '../../../../../bots/bot-side-chat-failure-alert'
 import { failureNamingHostCap } from './turn-host-cap-refusal'
 
 const ACTIVE_DISPATCH = new Set(['pending', 'dispatched'])
@@ -72,6 +74,12 @@ export function botAnswerOf(
       'already_answered',
       "You already answered that request, so send new mail if there's more to say."
     )
+  }
+  // Settle any open same-agent pass-on mail so the other chat's turn end never sends a false fallback.
+  if (record.purpose === 'question') {
+    for (const passedId of passedOnRequestIds(db, original.id)) {
+      db.recordBotAnswer(passedId)
+    }
   }
   // A later reply (the result after an acceptance) is an answer too: the asker reads it the same way,
   // and the card shows the newest. Only the first records the outcome.
@@ -159,13 +167,24 @@ export async function settleBotRequestFailure(
   runtime: OrcaRuntimeService,
   failure: StructuredAgentSessionRequestFailure
 ): Promise<void> {
-  if (!botOfSession(runtime.bots, failure.sessionId)) {
+  const bot = botOfSession(runtime.bots, failure.sessionId)
+  if (!bot) {
     return
   }
   const { error, submission } = await readChatRequestFailure(failure)
   // A refused send whose rows can't be read (its chat was replaced or is gone) proves nothing about
   // its requests: never tell their senders to take them over on that.
   if (failure.kind === 'refused-send' && (error === null || !submission)) {
+    return
+  }
+  if (
+    failure.kind === 'turn' &&
+    error?.kind === 'usageLimitReached' &&
+    (await getStructuredAgentSessionHost()?.usageLimitContinue?.awaitLimitSwitch?.(
+      failure.sessionId,
+      failure.id
+    )) === 'moved'
+  ) {
     return
   }
   const why = (await continuesAfterUsageLimit(failure.sessionId)) ? 'failed-continues' : 'failed'
@@ -187,6 +206,7 @@ export async function settleBotRequestFailure(
     reason,
     refusedSend: failure.kind === 'refused-send'
   })
+  await alertBotSideChatFailure(runtime, bot, failure, { error, why, reason })
 }
 
 /** The open requests a send never handed to its agent carried each get their one notice. A sender

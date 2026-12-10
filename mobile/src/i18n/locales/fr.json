@@ -37,7 +37,12 @@
       "usageSignInLabel": "Déconnecté"
     },
     "usage": {
-      "percentLeft": "{{value}} % restant"
+      "percentLeft": "{{value}} % restant",
+      "balance": "Solde",
+      "balanceBreakdown": "Recharge : {{toppedUp}} · Crédit accordé : {{granted}}",
+      "currencyBalance": "Solde ({{currency}})",
+      "insufficientBalance": "Solde insuffisant pour les appels à l’API",
+      "noBalanceReported": "Solde non communiqué"
     },
     "hostSignIn": {
       "errors": {
@@ -1995,6 +2000,14 @@
       "viewedFile": "{{path}} consulté"
     },
     "native-chat": {
+      "slashCommandDescriptions": {
+        "newChat": "Démarrer un nouveau chat",
+        "compactContext": "Compacter le contexte de la conversation",
+        "mcpManage": "Gérer les serveurs MCP",
+        "model": "Choisir le modèle",
+        "effort": "Choisir l'effort de raisonnement",
+        "planSwitch": "Passer en mode Plan"
+      },
       "turnDiff": {
         "changed_many": "{{count}} fichiers modifiés",
         "changed_one": "{{count}} fichier modifié",
@@ -2003,6 +2016,7 @@
         "showMoreFiles": "Afficher {{count}} de plus"
       },
       "composer": {
+        "clearDescription": "Effacer le contexte de la conversation",
         "planMode": "Planifier",
         "exitPlanMode": "Quitter le mode plan",
         "pastedTextLabel": "Texte collé",
@@ -3352,8 +3366,7 @@
       "refreshOrCreate": "Actualisez pour vérifier à nouveau, ou créez une nouvelle PR pour cette branche."
     },
     "prViewPanel": {
-      "branchUnavailable": "Branche actuelle indisponible.",
-      "githubRemoteRequired": "Cet onglet nécessite un dépôt distant GitHub pour afficher les détails des pull requests. Pour les autres plateformes prises en charge, créez une revue depuis Modifications et ouvrez-la dans votre navigateur."
+      "branchUnavailable": "Branche actuelle indisponible."
     },
     "reviewerPickerDrawer": {
       "loadFailed": "Échec du chargement des personnes",
@@ -3566,6 +3579,10 @@
       "accountSwitchInProgress": "La configuration de {{agent}} est en cours de modification sur cet hôte. Réessayez une fois l'opération terminée.",
       "agentCommandNotRunnable": "{{agent}} : la Commande dans Paramètres → Agents doit être le chemin ou le nom d'un programme qu'Orca peut trouver, sans arguments ni variables. Modifiez-la ou réinitialisez-la.",
       "agentCommandFailed": "La Commande de {{agent}} dans Réglages → Agents n’a pas lancé {{agent}} : {{detail}}. Modifiez-la ou réinitialisez-la.",
+      "antigravityAccountTypeUnsupported": "Antigravity ne prend pas en charge le type de compte sélectionné. Mettez à jour Antigravity ou modifiez le type de compte dans Paramètres.",
+      "antigravityCloudProjectMissing": "Google Agent Platform nécessite un projet Google Cloud. Exécutez `gcloud config set project <id>` ou saisissez un projet dans Paramètres.",
+      "antigravityApiKeyUnreadable": "La clé API Gemini enregistrée pour Antigravity ne peut pas être lue sur cet ordinateur. Enregistrez-la à nouveau dans Paramètres → Comptes → Antigravity.",
+      "antigravityApiKeyMissing": "Aucune clé API Gemini n’est enregistrée pour Antigravity et GEMINI_API_KEY n’est pas définie. Ajoutez une clé dans Paramètres → Comptes → Antigravity.",
       "agentCommandNotSignedIn": "Connectez-vous à {{agent}} avec `{{loginCommand}}` sur l’ordinateur qui exécute ce chat.",
       "agentNotSignedIn": "Connectez-vous à {{agent}}.",
       "agentStarting": "L'agent est encore en cours de démarrage.",
@@ -6099,6 +6116,7 @@
         "unsupported": "L’hôte sélectionné pour l’automatisation ne prend pas en charge ce projet."
       },
       "wslDistroStopped": "La distribution WSL {{distro}} est arrêtée, donc cette exécution planifiée ne l’a pas démarrée. Démarrez la distribution ou utilisez Exécuter maintenant ; les exécutions suivantes ont lieu tant qu’elle tourne.",
+      "wslBridgeOffline": "Les projets de {{distro}} ouverts depuis Windows sont hors ligne. Déplacez-les vers l’hôte {{distro}} ou retirez-les d’Orca.",
       "botsOff": "Les bots sont désactivés dans les Réglages, donc Orca a ignoré cette exécution.",
       "botsOffByTeam": "Les bots sont désactivés par votre équipe ; Orca a donc ignoré cette exécution.",
       "botMissing": "Le bot sous lequel cette automatisation s’exécute n’existe plus.",
@@ -6625,14 +6643,11 @@
       "heading": "Connecter un service",
       "connect": "Connecter {{service}}"
     },
-    "workspaces": {
-      "show": "Afficher les espaces de travail de {{name}}",
-      "hide": "Masquer les espaces de travail de {{name}}"
-    },
     "groups": {
       "manageMembers": "Gérer les membres",
       "newGroup": "Nouveau groupe",
       "cancel": "Annuler",
+      "back": "Retour",
       "group": "Groupe",
       "groupActions": "Actions du groupe",
       "pendingRequests": "Demandes en attente",
@@ -7007,7 +7022,8 @@
         "skipped": "Ignorées",
         "heldImagesLimit": "Vos réponses partent en un seul commentaire, qui accepte au plus {{max}} photos. Retirez-en quelques-unes et réessayez.",
         "heldSkillsLimit": "Vos réponses partent en un seul commentaire, qui accepte au plus {{max}} skills. Retirez-en quelques-uns et réessayez.",
-        "heldTextLimit": "Vos réponses partent en un seul commentaire, qui accepte au plus {{max}} caractères. Raccourcissez une réponse et réessayez."
+        "heldTextLimit": "Vos réponses partent en un seul commentaire, qui accepte au plus {{max}} caractères. Raccourcissez une réponse et réessayez.",
+        "sending": "Envoi…"
       },
       "wait": {
         "offlineSave": "{{host}} est hors ligne. Votre texte est conservé ; Enregistrer fonctionnera de nouveau à son retour.",
@@ -7720,7 +7736,7 @@
       "toolClaudePrepareFailed": "Impossible de préparer {{name}} dans Claude Code. Vérifiez la configuration de l’outil.",
       "toolNameTaken": "Ce bot a déjà un outil nommé {{name}}.",
       "toolNameTakenByAgent": "Votre {{agent}} a déjà un outil nommé {{name}}, que ce bot reçoit aussi. Choisissez un autre nom avec --name.",
-      "toolNameTakenByCodexStdio": "Votre Codex a déjà un outil local nommé {{name}}, donc {{name}} de ce bot ne peut pas s’exécuter. Renommez l’outil de ce bot.",
+      "toolNameTakenByCodexStdio": "Codex a déjà un outil nommé {{name}}. Renommez l’outil {{name}} de ce bot.",
       "toolNotUpdated": "L’outil n’a pas été mis à jour.",
       "toolSignInAddressIncomplete": "Collez l’adresse complète sur laquelle la page de connexion s’est terminée.",
       "toolSignInAddressWrong": "Ce n’est pas l’adresse sur laquelle cette connexion se termine. Recommencez avec Connecter, connectez-vous, puis collez l’adresse affichée par votre navigateur.",

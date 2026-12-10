@@ -5,6 +5,7 @@ import {
 } from '../filesystem/local-file-io/local-regular-file-read'
 import { StructuredAgentArgumentsError } from '../native-chat/agent-launch/structured-agent-arguments-error'
 import { antigravityUserHome } from './antigravity-chat-user-skills'
+import { parseJsonWithoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import { stripWin32LongPathPrefix } from '../../shared/file-access/windows-path-access'
 import { isWindowsWslUncPath } from './antigravity-process-cwd'
 
@@ -69,7 +70,7 @@ export async function readAntigravityCliSettings(
   }
   let parsed: unknown
   try {
-    parsed = JSON.parse(text.replace(/^\uFEFF/, ''))
+    parsed = parseJsonWithoutByteOrderMark(text)
   } catch {
     return null
   }

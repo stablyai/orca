@@ -2,7 +2,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { BotItemMarkdown } from '@/components/bots/items/BotItemMarkdown'
-import { BotItemNotSentRow } from '@/components/bots/items/BotItemNotSentRow'
+import { BotItemPendingNotice } from '@/components/bots/items/BotItemPendingNotice'
 import { BotItemQuestionLines } from '@/components/bots/items/BotItemQuestionLines'
 import {
   botItemCommentDraftScope,
@@ -26,6 +26,7 @@ import {
   botItemQuestionPairing,
   botItemWaitingAsk
 } from '../../../../../shared/bots/bot-item-question-answers'
+import { botItemPendingCommentNotice } from '../../../../../shared/bots/bot-item-pending-comment-row'
 import { startBotItemReplyDraft } from '../../../../../shared/bots/bot-item-reply-target'
 import { NativeChatCardFrame } from '../NativeChatCardFrame'
 import { NativeChatNeedsYouTag } from './NativeChatBotNeedsYouCard'
@@ -132,9 +133,10 @@ export function NativeChatPinnedBotQuestion({
         />
       </div>
       {failed ? (
-        <BotItemNotSentRow
-          retry={() => pending.retry(failed.event.id)}
-          discard={() => pending.discard(failed.event.id)}
+        <BotItemPendingNotice
+          notice={botItemPendingCommentNotice(failed)}
+          onRetry={() => pending.retry(failed.event.id)}
+          onDiscard={() => pending.discard(failed.event.id)}
         />
       ) : null}
     </NativeChatCardFrame>

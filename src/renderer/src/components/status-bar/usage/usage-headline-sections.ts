@@ -11,6 +11,7 @@ import type {
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { clampUsedPercent } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import {
   isGroupedUsagePool,
   type PoolGroupLabelIndex
@@ -145,6 +146,31 @@ export function getTightestUsageSection(
   return { ...tightest, label: shortUsageLabel(p, tightest, true, t) }
 }
 
+/**
+ * Reset timestamp for the tightest primary window; when several primary windows are at 100%,
+ * returns the latest reset since the account only frees up once every exhausted window resets.
+ */
+export function getTightestUsageResetAt(
+  p: ProviderRateLimits,
+  headline: UsageSection,
+  t?: Translate
+): number | null {
+  if (clampUsedPercent(headline.window.usedPercent) >= 100) {
+    let latest: number | null = null
+    for (const section of primarySections(p, t)) {
+      if (clampUsedPercent(section.window.usedPercent) < 100) {
+        continue
+      }
+      const at = validResetAt(section.window.resetsAt)
+      if (at !== null && (latest === null || at > latest)) {
+        latest = at
+      }
+    }
+    return latest
+  }
+  return validResetAt(headline.window.resetsAt)
+}
+
 export function getUsageHeadlineSection(
   p: ProviderRateLimits,
   t?: Translate,
@@ -166,7 +192,7 @@ export function getUsageHeadlineSection(
       return { ...primary, label: shortUsageLabel(p, primary, true, t) }
     }
   }
-  if (p.provider === 'antigravity' && scope === 'all') {
+  if ((p.provider === 'antigravity' || p.provider === 'claude') && scope === 'all') {
     const primary = getTightestUsageSection(p, t, 'primary')
     if (primary) {
       return primary
