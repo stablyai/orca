@@ -27765,6 +27765,7 @@
       "test-connection": {
         "button": "Test connection",
         "noWorkspace": "Open a workspace to test its connection.",
+        "unsaved": "The Perforce settings could not be saved, so the connection was not tested.",
         "title": "Test Connection",
         "description": "Run p4 info for the current workspace to check the server, user, and client."
       },

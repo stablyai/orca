@@ -3,6 +3,7 @@ import { Button } from '../ui/button'
 import { useAppStore } from '../../store'
 import { useTranslate } from '@/i18n/use-translate'
 import {
+  perforceWorkspaceKey,
   runPerforceOperation,
   type PerforceWorkspaceTarget
 } from '../../runtime/runtime-perforce-client'
@@ -10,6 +11,16 @@ import {
   usePerforceRepoConnectionId,
   usePerforceWorkspaceTarget
 } from '@/lib/perforce-workspace-target'
+import {
+  normalizePerforceSettings,
+  type PerforceSettings
+} from '../../../../shared/perforce/perforce-settings'
+import { perforceSettingsWritesSettled } from './use-perforce-settings-update'
+
+/** Which workspace and settings a result was tested with; a result shows only while both still hold. */
+function testedKey(target: PerforceWorkspaceTarget, perforce: PerforceSettings): string {
+  return `${perforceWorkspaceKey(target)}|${JSON.stringify(perforce)}`
+}
 
 export function PerforceConnectionTest(): React.JSX.Element {
   const t = useTranslate()
@@ -23,18 +34,36 @@ export function PerforceConnectionTest(): React.JSX.Element {
     connectionId,
     worktree?.hostId
   )
+  const stored = useAppStore((s) => s.settings?.perforce)
   const [pending, setPending] = useState(false)
-  const [result, setResult] = useState<string | null>(null)
-  const [failed, setFailed] = useState(false)
+  const [outcome, setOutcome] = useState<{ key: string; failed: boolean; text: string } | null>(
+    null
+  )
+  const shown =
+    target && outcome?.key === testedKey(target, normalizePerforceSettings(stored)) ? outcome : null
 
   const run = async (): Promise<void> => {
     if (!target) {
       return
     }
     setPending(true)
-    const outcome = await testPerforceConnection(target)
-    setFailed(outcome.failed)
-    setResult(outcome.text)
+    // Why: leaving a field to click here starts its save; test the server it saves, not the old one.
+    const requested = await perforceSettingsWritesSettled()
+    const saved = normalizePerforceSettings(useAppStore.getState().settings?.perforce)
+    const perforce = requested ?? saved
+    const key = testedKey(target, perforce)
+    if (requested && JSON.stringify(requested) !== JSON.stringify(saved)) {
+      const text = t(
+        'perforce.settings.test-connection.unsaved',
+        'The Perforce settings could not be saved, so the connection was not tested.'
+      )
+      setOutcome({ key, failed: true, text })
+    } else {
+      const tested = target.settings
+        ? { ...target, settings: { ...target.settings, perforce } }
+        : target
+      setOutcome({ key, ...(await testPerforceConnection(tested)) })
+    }
     setPending(false)
   }
 
@@ -43,9 +72,9 @@ export function PerforceConnectionTest(): React.JSX.Element {
       <Button size="sm" variant="outline" disabled={!target || pending} onClick={() => void run()}>
         {t('perforce.settings.test-connection.button', 'Test connection')}
       </Button>
-      <p className={failed ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}>
+      <p className={shown?.failed ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}>
         {target
-          ? (result ?? '')
+          ? (shown?.text ?? '')
           : t(
               'perforce.settings.test-connection.noWorkspace',
               'Open a workspace to test its connection.'
