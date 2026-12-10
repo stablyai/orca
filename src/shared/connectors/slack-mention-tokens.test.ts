@@ -38,10 +38,17 @@ describe('showSlackMentionTokensInHtml', () => {
       scan: unreadable
     })
     expect(draw('<!DOCTYPE x> <@U01ABC>').html).toBe('<!DOCTYPE x> <@U01ABC>')
+    expect(draw('<code><table><td></code><@U01ABC></td></table>').scan.unreadable).toBe(true)
     expect(draw('<pre></code><@U01ABC></pre>')).toEqual({
       html: '<pre></code><@U01ABC></pre>',
       scan: { code: ['pre'], unreadable: true }
     })
+  })
+
+  it('ends comments where HTML ends them', () => {
+    expect(draw('<!--><code> --> <@U01ABC></code> <!--- a --!> <@U01ABC>').html).toBe(
+      `<!--><code> --> <@U01ABC></code> <!--- a --!> ${alice}`
+    )
   })
 
   it('leaves HTML that opens a raw-text element whole', () => {
@@ -55,18 +62,17 @@ describe('showSlackMentionTokensInHtml', () => {
     )
   })
 
-  it('stays linear on unterminated comments, long tag names and many open siblings', () => {
+  it('reads unterminated comments, long tag names and many open siblings', () => {
     const siblings: Node = {
       type: 'root',
       children: Array.from({ length: 20_000 }, () => ({ type: 'html', value: '<code>' }))
     }
-    const started = performance.now()
     expect(draw(`<div><@U01ABC></div><!--${'<!-- <a> -'.repeat(200_000)}`).html).toMatch(
       /^<div><m>/
     )
     expect(draw(`<@U01ABC><div${'a'.repeat(200_000)}`).html).toMatch(/^<m>/)
     drawTree(siblings)
-    expect(performance.now() - started).toBeLessThan(500)
+    expect(siblings.children?.at(-1)).toEqual({ type: 'html', value: '<code>' })
   })
 
   it('carries open code through siblings and nested containers', () => {

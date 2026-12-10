@@ -16,13 +16,27 @@ const CODE_SPAN = /(`+)([\s\S]*?[^`])\1(?!`)/g
 // `<@U…|a@b.com>`: markdown links the email, leaving `<@U…|` and `>` around it.
 const OPEN_MENTION = /<@[UW][A-Z0-9]+\|[^<>|`\\]*$/
 const BLOCK_PARENTS = new Set(['root', 'blockquote', 'listItem', 'footnoteDefinition'])
-// In raw HTML: a comment, a whole tag (quotes only after `=`, as HTML reads them), a token, or any
+// In raw HTML: a comment (ended as HTML ends one), a whole tag (quotes only after `=`, as HTML reads them), a token, or any
 // other markup opener, which the scan can't read and stops at.
 const HTML_PIECE = new RegExp(
-  `<!--[\\s\\S]*?(?:-->|$)|<(\\/?)([A-Za-z][A-Za-z0-9-]*)(?=[\\s/>])(?:[^"'<>]|=\\s*"[^"]*"|=\\s*'[^']*')*>|${MENTION_TOKEN.source}|<[A-Za-z/!?]`,
+  `<!--(?:-?>|[\\s\\S]*?(?:--!?>|$))|<(\\/?)([A-Za-z][A-Za-z0-9-]*)(?=[\\s/>])(?:[^"'<>]|=\\s*"[^"]*"|=\\s*'[^']*')*>|${MENTION_TOKEN.source}|<[A-Za-z/!?]`,
   'g'
 )
 const CODE_TAGS = new Set(['code', 'pre'])
+// Elements that bound the scope in which a closer can find an open code or pre.
+const SCOPE_TAGS = new Set([
+  'applet',
+  'caption',
+  'html',
+  'marquee',
+  'math',
+  'object',
+  'svg',
+  'table',
+  'td',
+  'template',
+  'th'
+])
 // Elements HTML reads as text, not markup.
 const RAW_TEXT_TAGS = new Set([
   'textarea',
@@ -174,8 +188,8 @@ export type SlackHtmlScan = { code: string[]; unreadable: boolean }
 
 /** Raw HTML with its tokens drawn, `mentionHtml` wrapping a mention's escaped text, and `scan`
  *  moved past it. Tokens in comments, tags and `<code>`/`<pre>` stay as written; from markup it
- *  can't read, or a closer that doesn't match, the rest stays as written, and HTML opening a
- *  raw-text element stays whole. */
+ *  can't read, a closer that doesn't match, or a scope boundary inside code, the rest stays as
+ *  written, and HTML opening a raw-text element stays whole. */
 export function showSlackMentionTokensInHtml(
   html: string,
   people: SlackPeople,
@@ -207,6 +221,9 @@ export function showSlackMentionTokensInHtml(
     } else if (name !== undefined && !slash && RAW_TEXT_TAGS.has(name)) {
       scan.unreadable = true
       return html
+    } else if (name !== undefined && code.length > 0 && SCOPE_TAGS.has(name)) {
+      scan.unreadable = true
+      break
     } else if (name !== undefined && CODE_TAGS.has(name)) {
       // `/>` closes nothing on code or pre, as in HTML; a stray closer with none open does nothing.
       if (!slash) {
