@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -15,7 +15,7 @@ import {
 } from '../runtime/agent-session/agent-session-publication-fence'
 import { RuntimeProjectGroupController } from '../runtime/repositories/runtime-project-group-controller'
 import { BotController } from './bot-controller'
-import { botsRootFolder, localBotHomeFilesystem } from './bot-home'
+import { botHomeFolder, botsRootFolder, localBotHomeFilesystem } from './bot-home'
 
 const osHome = vi.hoisted(() => ({ dir: '' }))
 vi.mock('node:os', async (importOriginal) => ({
@@ -177,4 +177,38 @@ it('saves nothing but the pointer when an update asks only for the line', async 
   // The same line again with another field is a general update, which gives the link its owner.
   const general = await bots.update(lead.id, { reportsTo: chief.id, paused: true })
   expect(general.github).toEqual({ ownerUserId: 'user-1' })
+})
+
+it('answers a line-only update that saves nothing with the stored record, not the home’s picture', async () => {
+  const chief = await bots.create({ name: 'Chief' })
+  const lead = await bots.create({ name: 'Lead' })
+  // Lead already reports to Chief. Its record gets a fixed past updatedAt, so a save of it would show.
+  store.saveBot({ ...lead, reportsTo: chief.id, updatedAt: 1_700_000_000_000 })
+  await store.flushPendingOrThrowAsync()
+  const savedLead = () => readPersistedState().bots?.find((bot) => bot.id === lead.id)
+  const before = savedLead()
+  // Its home holds a newer picture than its record.
+  const manifest = join(botHomeFolder(lead), 'bot.json')
+  const newerRevision = (lead.avatarRevision ?? 0) + 1
+  const newer = JSON.stringify({
+    ...JSON.parse(readFileSync(manifest, 'utf8')),
+    avatar: 'mascot:Z9',
+    avatarRevision: newerRevision
+  })
+  writeFileSync(manifest, newer)
+  const written = statSync(manifest).mtimeMs
+
+  const held = holdAgentSessionPublicationFence([JSON.stringify(['bot', lead.id])])
+  const answered = await bots.update(lead.id, { reportsTo: chief.id })
+  await store.flushPendingOrThrowAsync()
+  expect(before).toMatchObject({ reportsTo: chief.id, updatedAt: 1_700_000_000_000 })
+  expect(answered).toEqual(before)
+  expect(savedLead()).toEqual(before)
+  expect(readFileSync(manifest, 'utf8')).toBe(newer)
+  expect(statSync(manifest).mtimeMs).toBe(written)
+  expect(() => commitAgentSessionPublicationFence(held.fence)).not.toThrow()
+
+  // The same line with another field is a general update, which answers with the home's picture.
+  const general = await bots.update(lead.id, { reportsTo: chief.id, paused: true })
+  expect(general).toMatchObject({ avatar: 'mascot:Z9', avatarRevision: newerRevision })
 })

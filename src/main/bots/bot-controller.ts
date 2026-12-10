@@ -210,12 +210,13 @@ export class BotController {
       const updates = plan?.updates
       if (!plan || !updates) {
         // Only its line was asked for, so only pointers are saved: its own when the line changes,
-        // and those of reports that move. Its home, picture and link owners are left as stored.
+        // and those of reports that move. Its home, picture and link owners are left as stored, and
+        // the answer is the stored record, saved again or not: never a picture only the home holds.
         const own = plan?.own ? saveBotReportsTo(store, [plan.own]) : false
         if ((plan && saveBotReportsTo(store, plan.moved, reportsMoved)) || own) {
           this.deps.notifyBotsWritten(false)
         }
-        return own ? requireStoredBot(store, botId) : home.bot
+        return plan ? requireStoredBot(store, botId) : home.bot
       }
       const { moved } = plan
       const pictureChoice = [updates.avatar, updates.avatarColor, updates.avatarOutfit].some(
