@@ -151,16 +151,24 @@ function highlightSubstringWindow(
   const { lower: lowered, toOrig: textToOrig } = lowercaseWithIndexMap(text)
   const loweredNeedles = needles.map((needle) => needle.toLowerCase())
   let firstLowerIndex = -1
+  let firstLowerLength = 0
   for (const needle of loweredNeedles) {
     const at = lowered.indexOf(needle)
-    if (at !== -1 && (firstLowerIndex === -1 || at < firstLowerIndex)) {
+    if (
+      at !== -1 &&
+      (firstLowerIndex === -1 ||
+        at < firstLowerIndex ||
+        (at === firstLowerIndex && needle.length > firstLowerLength))
+    ) {
       firstLowerIndex = at
+      firstLowerLength = needle.length
     }
   }
   if (firstLowerIndex === -1) {
     return null
   }
   const firstOrigIndex = textToOrig[firstLowerIndex]!
+  const firstOrigEnd = textToOrig[firstLowerIndex + firstLowerLength]!
   // Slice on code-point boundaries around the first match.
   const prefixPoints = Array.from(text.slice(0, firstOrigIndex))
   const startPoint = Math.max(0, prefixPoints.length - CJK_SNIPPET_BEFORE)
@@ -192,6 +200,15 @@ function highlightSubstringWindow(
       spans.push({ start: origStart, end: origEnd })
     }
     cursor = bestStart + bestLength
+  }
+  // When a matched needle exceeds the snippet window, highlight its visible clipped prefix.
+  if (spans.length === 0) {
+    const windowOrigStart = allPoints.slice(0, startPoint).join('').length
+    const clippedStart = Math.max(0, firstOrigIndex - windowOrigStart)
+    const clippedEnd = Math.min(windowText.length, firstOrigEnd - windowOrigStart)
+    if (clippedEnd > clippedStart) {
+      spans.push({ start: clippedStart, end: clippedEnd })
+    }
   }
   if (spans.length === 0) {
     return null

@@ -146,4 +146,53 @@ describe('session search CJK substring retrieval', () => {
       await harness.close()
     }
   })
+
+  it('handles punctuated CJK tokens, planned OR fallback terms, ASCII typo repair in mixed queries, accented mixed tokens, and long CJK snippets', async () => {
+    const harness = await openSessionSearchHarness('cjk-edge-cases')
+    try {
+      // Punctuation-bearing CJK tokens (中文-, /中文).
+      addSyntheticSession(harness.db, { id: 1, role: 'user', text: '测试 中文- 和 /中文 路径' })
+      expect(harness.engine.search({ query: '中文-' }).hits.map((hit) => hit.sessionId)).toEqual([
+        '1'
+      ])
+      expect(harness.engine.search({ query: '/中文' }).hits.map((hit) => hit.sessionId)).toEqual([
+        '1'
+      ])
+
+      // Fallback OR uses plan.terms (includes identifier pieces, excludes stop words).
+      addSyntheticSession(harness.db, { id: 2, role: 'user', text: 'attr only entry' })
+      addSyntheticSession(harness.db, { id: 3, role: 'user', text: 'the unrelated note' })
+      expect(
+        harness.engine.search({ query: '不存在词 attr-evolve' }).hits.map((hit) => hit.sessionId)
+      ).toEqual(['2'])
+      expect(
+        harness.engine
+          .search({ query: '不存在词 the missingword' })
+          .hits.map((hit) => hit.sessionId)
+      ).toEqual([])
+
+      // Mixed query retains ASCII typo repair (schedul -> scheduler) when exact/AND fails.
+      addSyntheticSession(harness.db, { id: 4, role: 'user', text: 'scheduler job alpha' })
+      addSyntheticSession(harness.db, { id: 5, role: 'user', text: 'scheduler job beta' })
+      const repaired = harness.engine.search({ query: '不存在词 schedul' })
+      expect(repaired.hits.map((hit) => hit.sessionId).sort()).toEqual(['4', '5'])
+      expect(repaired.planner.route).toBe('typo+or')
+
+      // Accented non-CJK letters in unspaced mixed text (需要修复café超时).
+      addSyntheticSession(harness.db, { id: 6, role: 'user', text: '需要修复café超时' })
+      expect(harness.engine.search({ query: '修复café' }).hits.map((hit) => hit.sessionId)).toEqual(
+        ['6']
+      )
+
+      // CJK query longer than the 180-code-point snippet window still yields a marked snippet.
+      const longQuery = '中'.repeat(200)
+      addSyntheticSession(harness.db, { id: 7, role: 'user', text: `前${longQuery}后` })
+      const longResult = harness.engine.search({ query: longQuery })
+      expect(longResult.hits.map((hit) => hit.sessionId)).toEqual(['7'])
+      expect(longResult.hits[0]?.evidence?.snippet).toContain(OPEN)
+      expect(longResult.hits[0]?.evidence?.snippet).toContain(CLOSE)
+    } finally {
+      await harness.close()
+    }
+  })
 })

@@ -5,7 +5,7 @@ import { SessionSearchCursorError } from './session-search-page-cursor'
 import { readIndexGeneration } from '../storage/session-search-index-generation'
 import type { RankedSession, MessageRow, SessionRow } from './session-search-hit-ranking'
 import { hasCjkText } from '../storage/session-search-cjk-segmentation'
-import { runCjkSearch } from './session-search-cjk-retrieval'
+import { matchCjkExactOrAnd, matchCjkOrFallback } from './session-search-cjk-retrieval'
 import {
   andExpression,
   orExpression,
@@ -107,15 +107,13 @@ export class SessionSearchRetrieval {
       [...new Set(rows.map((row) => row.session_row_id))].flatMap(
         (id) => sessionCache.get(id) ?? []
       )
-    if (plan.phrase.some(hasCjkText)) {
-      return runCjkSearch(
-        plan,
-        (expression, table) => this.matchTable(expression, scope, postings, table),
-        () => postings.exhausted,
-        sessionsFor
-      )
+    const matchIn = (expression: string, table: SessionSearchFtsTable): MessageRow[] => {
+      const rows = this.matchTable(expression, scope, postings, table)
+      incomplete ||= rows.length >= SESSION_SEARCH_MESSAGE_CANDIDATES
+      return rows
     }
-    const exact = this.phraseThenAnd(plan, match)
+    const isCjkQuery = plan.phrase.some(hasCjkText)
+    const exact = isCjkQuery ? matchCjkExactOrAnd(plan, matchIn) : this.phraseThenAnd(plan, match)
     if (exact) {
       return {
         ...exact,
@@ -124,14 +122,22 @@ export class SessionSearchRetrieval {
         sessions: sessionsFor(exact.rows)
       }
     }
-    const original = { rows: match(orExpression(plan.terms)), route: 'or' as const }
+    const original = {
+      rows: isCjkQuery ? matchCjkOrFallback(plan, matchIn) : match(orExpression(plan.terms)),
+      route: 'or' as const
+    }
     const vocabulary = new SessionSearchVocabularyBudget()
     const repaired = this.repair(plan, scope.scope, postings, vocabulary)
     const attempted = repaired
-      ? (this.phraseThenAnd(repaired, match) ?? {
-          rows: match(orExpression(repaired.terms)),
-          route: 'or' as const
-        })
+      ? isCjkQuery
+        ? (matchCjkExactOrAnd(repaired, matchIn) ?? {
+            rows: matchCjkOrFallback(repaired, matchIn),
+            route: 'or' as const
+          })
+        : (this.phraseThenAnd(repaired, match) ?? {
+            rows: match(orExpression(repaired.terms)),
+            route: 'or' as const
+          })
       : null
     const successfulRepair = attempted && attempted.rows.length > 0 ? repaired : null
     const found = successfulRepair && attempted ? attempted : original

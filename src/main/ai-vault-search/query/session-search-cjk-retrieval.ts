@@ -3,86 +3,67 @@ import {
   hasCjkText,
   splitMixedCjkToken
 } from '../storage/session-search-cjk-segmentation'
-import type { MessageRow, SessionRow } from './session-search-hit-ranking'
+import type { MessageRow } from './session-search-hit-ranking'
 import { quoteFtsTerm, type SessionSearchQueryPlan } from './session-search-query-planner'
-import {
-  SESSION_SEARCH_MESSAGE_CANDIDATES,
-  type SessionSearchFtsTable
-} from './session-search-postings'
+import type { SessionSearchFtsTable } from './session-search-postings'
 
 export type CjkMatchIn = (expression: string, table: SessionSearchFtsTable) => MessageRow[]
 
-export type CjkRetrieved = {
-  sessions: SessionRow[]
-  rows: MessageRow[]
-  incomplete: boolean
-  route: 'phrase' | 'and' | 'or'
-  plan: SessionSearchQueryPlan
+function isPureCjkToken(token: string): boolean {
+  if (!hasCjkText(token)) {
+    return false
+  }
+  const split = splitMixedCjkToken(token)
+  return split.nonCjkParts.length === 0 && split.cjkRuns.length === 1 && split.cjkRuns[0] === token
 }
 
-/** Retrieve CJK and mixed-script queries while keeping each contiguous CJK run atomic. */
-export function runCjkSearch(
+/** Try exact/AND CJK matching first; returns null when no exact/AND rows match and OR fallback is eligible. */
+export function matchCjkExactOrAnd(
   plan: SessionSearchQueryPlan,
-  matchTable: CjkMatchIn,
-  isExhausted: () => boolean,
-  sessionsFor: (rows: MessageRow[]) => SessionRow[]
-): CjkRetrieved {
-  let incomplete = false
-  const matchIn: CjkMatchIn = (expression, table) => {
-    const rows = matchTable(expression, table)
-    incomplete ||= rows.length >= SESSION_SEARCH_MESSAGE_CANDIDATES
-    return rows
-  }
+  matchIn: CjkMatchIn
+): { rows: MessageRow[]; route: 'phrase' | 'and' } | null {
   const tokens = plan.phrase
-  const allPureCjk = tokens.every((token) => {
-    if (!hasCjkText(token)) {
-      return false
-    }
-    const split = splitMixedCjkToken(token)
-    return split.nonCjkParts.length === 0 && split.cjkRuns.length === 1
-  })
-  if (allPureCjk) {
+  if (tokens.length === 0) {
+    return null
+  }
+  if (tokens.every(isPureCjkToken)) {
     const expressions = tokens.map(cjkRunToFtsExpression)
-    const andRows = matchIn(expressions.join(' AND '), 'messages_cjk_fts')
-    if (andRows.length > 0 || expressions.length === 1) {
-      return {
-        sessions: sessionsFor(andRows),
-        rows: andRows,
-        incomplete: incomplete || isExhausted(),
-        route: expressions.length === 1 ? 'phrase' : 'and',
-        plan
-      }
+    const rows = matchIn(expressions.join(' AND '), 'messages_cjk_fts')
+    if (rows.length > 0) {
+      return { rows, route: expressions.length === 1 ? 'phrase' : 'and' }
     }
-    // Fallback OR operates only between independent query tokens, never inside a CJK run's bigrams.
-    const orRows = matchIn(expressions.join(' OR '), 'messages_cjk_fts')
-    return {
-      sessions: sessionsFor(orRows),
-      rows: orRows,
-      incomplete: incomplete || isExhausted(),
-      route: 'or',
-      plan
-    }
+    return null
   }
-
   const tokenSets = tokens.map((token) => matchCjkOrMixedToken(token, matchIn))
-  const andRows = intersectMessageRows(tokenSets)
-  if (andRows.length > 0 || tokens.length === 1) {
-    return {
-      sessions: sessionsFor(andRows),
-      rows: andRows,
-      incomplete: incomplete || isExhausted(),
-      route: tokens.length === 1 ? 'phrase' : 'and',
-      plan
+  const rows = intersectMessageRows(tokenSets)
+  if (rows.length > 0) {
+    return { rows, route: tokens.length === 1 ? 'phrase' : 'and' }
+  }
+  return null
+}
+
+/** Fallback OR across planned terms (with identifier pieces and without stop words), keeping each CJK run atomic. */
+export function matchCjkOrFallback(
+  plan: SessionSearchQueryPlan,
+  matchIn: CjkMatchIn
+): MessageRow[] {
+  // Single pure-CJK run already failed exact phrase matching; never split its bigrams into OR.
+  if (plan.phrase.length === 1 && isPureCjkToken(plan.phrase[0]!)) {
+    return []
+  }
+  const terms = plan.terms
+  if (terms.length === 0) {
+    return []
+  }
+  if (terms.every(isPureCjkToken)) {
+    if (terms.length === 1) {
+      return []
     }
+    const expressions = terms.map(cjkRunToFtsExpression)
+    return matchIn(expressions.join(' OR '), 'messages_cjk_fts')
   }
-  const orRows = unionMessageRows(tokenSets)
-  return {
-    sessions: sessionsFor(orRows),
-    rows: orRows,
-    incomplete: incomplete || isExhausted(),
-    route: 'or',
-    plan
-  }
+  const sets = terms.map((term) => matchCjkOrMixedToken(term, matchIn))
+  return unionMessageRows(sets)
 }
 
 function matchCjkOrMixedToken(token: string, matchIn: CjkMatchIn): MessageRow[] {
@@ -92,17 +73,23 @@ function matchCjkOrMixedToken(token: string, matchIn: CjkMatchIn): MessageRow[] 
   const { cjkRuns, nonCjkParts } = splitMixedCjkToken(token)
   const cjkExpr = cjkRuns.map(cjkRunToFtsExpression).join(' AND ')
   if (nonCjkParts.length === 0) {
-    return matchIn(cjkExpr, 'messages_cjk_fts')
+    // Punctuation-bearing CJK tokens (e.g. 中文-, /中文) keep an exact messages_fts probe alongside CJK bigrams.
+    if (cjkRuns.length === 1 && cjkRuns[0] === token) {
+      return matchIn(cjkExpr, 'messages_cjk_fts')
+    }
+    const exactRows = matchIn(quoteFtsTerm(token), 'messages_fts')
+    const cjkRows = matchIn(cjkExpr, 'messages_cjk_fts')
+    return unionMessageRows([exactRows, cjkRows])
   }
-  // Preserve exact mixed-script matches (e.g. 修复api) alongside split CJK + ASCII matches (修复 api / 需要修复api超时).
+  // Preserve exact mixed-script matches (e.g. 修复api) alongside split CJK + non-CJK matches (修复 api / 需要修复api超时).
   const exactRows = matchIn(quoteFtsTerm(token), 'messages_fts')
-  const asciiExpr = nonCjkParts.map(quoteFtsTerm).join(' AND ')
-  const cjkAndAsciiRows = matchIn(`${cjkExpr} AND ${asciiExpr}`, 'messages_cjk_fts')
+  const nonCjkExpr = nonCjkParts.map(quoteFtsTerm).join(' AND ')
+  const cjkAndNonCjkRows = matchIn(`${cjkExpr} AND ${nonCjkExpr}`, 'messages_cjk_fts')
   const crossTableRows = intersectMessageRows([
     matchIn(cjkExpr, 'messages_cjk_fts'),
-    matchIn(asciiExpr, 'messages_fts')
+    matchIn(nonCjkExpr, 'messages_fts')
   ])
-  return unionMessageRows([exactRows, cjkAndAsciiRows, crossTableRows])
+  return unionMessageRows([exactRows, cjkAndNonCjkRows, crossTableRows])
 }
 
 function intersectMessageRows(sets: readonly (readonly MessageRow[])[]): MessageRow[] {
