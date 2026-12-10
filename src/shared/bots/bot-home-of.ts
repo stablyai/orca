@@ -1,7 +1,7 @@
 // Whose Home Chat an agent's chat is: each person the agent works with has one. The owner's pointer is
 // Bot.chatSessionId; a teammate's is homeSessionId on their account share. The only module that knows.
 import { OWNER_VIEW_ACCOUNT } from '../workspace/identity/person-workspace-key'
-import type { Bot } from '../bot-types'
+import type { Bot, BotAgent } from '../bot-types'
 import type { AutomationBotTarget } from '../automation-bot-target'
 import {
   OWNER_ACTS_FOR,
@@ -12,6 +12,9 @@ import {
 import { botShareUsable, type BotAccountShare, type BotShare } from './bot-team-shares'
 
 export type BotHomeOf = 'owner' | { accountId: string }
+
+/** A person's Home session and the agent it belongs to. */
+export type BotHomePointer = { sessionId: string; agent: BotAgent }
 
 type HomeBot = Pick<Bot, 'chatSessionId' | 'shares'> & Partial<Pick<Bot, 'shareViewer'>>
 
@@ -44,6 +47,19 @@ export function botHome(bot: HomeBot, of: BotHomeOf): string | null {
   return usableAccountShare(bot, of.accountId)?.homeSessionId ?? null
 }
 
+/** The agent that person's Home belongs to; undefined while unrecorded (a legacy or older-host Home). */
+export function botHomeAgent(
+  bot: Pick<Bot, 'chatAgent' | 'shares'>,
+  of: BotHomeOf
+): BotAgent | undefined {
+  if (of === 'owner') {
+    return bot.chatAgent
+  }
+  const share = usableAccountShare(bot, of.accountId)
+  const home = share?.homeAgent
+  return home && home.sessionId === share.homeSessionId ? home.agent : undefined
+}
+
 /** Every Home made so far: the owner's first, then each usable account share's. */
 export function botHomes(bot: HomeBot): { of: BotHomeOf; sessionId: string; name?: string }[] {
   const owner = bot.chatSessionId ? [{ of: 'owner' as const, sessionId: bot.chatSessionId }] : []
@@ -53,7 +69,7 @@ export function botHomes(bot: HomeBot): { of: BotHomeOf; sessionId: string; name
           {
             of: { accountId: share.accountId },
             sessionId: share.homeSessionId,
-            name: botSharePersonName(bot, share.accountId)
+            name: botShareGivenName(bot, share.accountId)
           }
         ]
       : []
@@ -74,15 +90,15 @@ export function botHomeRoots(
   return new Map(botHomes(bot).map((home) => [rootOf(home.sessionId), home.of]))
 }
 
-/** The saved edit naming `sessionId` as that person's Home; throws bot_not_shared when their share
- *  is gone or declined, so a Home write never brings back a removed row. */
+/** The saved edit naming `home` as that person's Home; throws bot_not_shared when their share is gone
+ *  or declined, so a Home write never brings back a removed row. */
 export function withBotHome(
   bot: HomeBot,
   of: BotHomeOf,
-  sessionId: string
-): Pick<Bot, 'chatSessionId'> | Pick<Bot, 'shares'> {
+  { sessionId, agent }: BotHomePointer
+): Pick<Bot, 'chatSessionId' | 'chatAgent'> | Pick<Bot, 'shares'> {
   if (of === 'owner') {
-    return { chatSessionId: sessionId }
+    return { chatSessionId: sessionId, chatAgent: agent }
   }
   const share = usableAccountShare(bot, of.accountId)
   if (!share) {
@@ -90,7 +106,9 @@ export function withBotHome(
   }
   return {
     shares: bot.shares?.map((entry) =>
-      entry === share ? { ...share, homeSessionId: sessionId } : entry
+      entry === share
+        ? { ...share, homeSessionId: sessionId, homeAgent: { sessionId, agent } }
+        : entry
     )
   }
 }
@@ -113,7 +131,7 @@ export function withoutBotHome(
       if (!named(share) || share.kind !== 'account') {
         return share
       }
-      const { homeSessionId: _gone, ...rest } = share
+      const { homeSessionId: _gone, homeAgent: _goneAgent, ...rest } = share
       return rest
     })
   }
@@ -140,12 +158,31 @@ export function sameBotHome(left: BotHomeOf, right: BotHomeOf): boolean {
   return botHomeKey(left) === botHomeKey(right)
 }
 
-/** A teammate with no name of their own, as anyone sees them. */
+/** Display name when present, else email, else null when neither is set. In-app display only. */
+export function botAccountDisplayName(
+  account:
+    | { displayName?: string | null; name?: string | null; email?: string | null }
+    | null
+    | undefined
+): string | null {
+  return account?.displayName?.trim() || account?.name?.trim() || account?.email?.trim() || null
+}
+
+/** A teammate with no name or email, as anyone sees them. */
 export const BOT_TEAMMATE_FALLBACK_NAME = 'Teammate'
 
-/** A teammate by name alone, as their share row names them; on a teammate's copy, which has no
- *  share list, as its host named them (`shareViewer`), the owner too (`OWNER_VIEW_ACCOUNT`). Never
- *  their email, which other teammates may read wherever this name goes: unnamed, a fallback. */
+/** A teammate by display name alone, never their email: for outbound text (Linear/Google
+ *  attribution, mirrored Slack posts), agent prompts/mail, and stored device records. */
+export function botShareGivenName(bot: Pick<Bot, 'shares'>, accountId: string): string {
+  const share = bot.shares?.find(
+    (entry): entry is BotAccountShare => entry.kind === 'account' && entry.accountId === accountId
+  )
+  return share?.name?.trim() || BOT_TEAMMATE_FALLBACK_NAME
+}
+
+/** A teammate by display name, else email, as their share row names them (in-app display only);
+ *  on a teammate's copy, which has no share list, as its host named them (`shareViewer`), the owner
+ *  too (`OWNER_VIEW_ACCOUNT`). Unnamed with no email falls back to a plain label. */
 export function botSharePersonName(
   bot: Pick<Bot, 'shares'> & Partial<Pick<Bot, 'shareViewer'>>,
   accountId: string
@@ -155,7 +192,7 @@ export function botSharePersonName(
   )
   const viewer = bot.shareViewer
   return (
-    share?.name ||
+    botAccountDisplayName(share) ||
     (accountId === OWNER_VIEW_ACCOUNT ? viewer?.ownerName || BOT_OWNER_FALLBACK_NAME : undefined) ||
     viewer?.teammates.find((person) => person.accountId === accountId)?.name ||
     BOT_TEAMMATE_FALLBACK_NAME
@@ -182,12 +219,13 @@ export const BOT_OWNER_FALLBACK_NAME = 'Owner'
 
 /** The owner's Home as a teammate reads it. */
 export function ownerHomeName(ownerName: string | null | undefined): string {
-  return personHomeName(ownerName ?? BOT_OWNER_FALLBACK_NAME)
+  return personHomeName(ownerName?.trim() || BOT_OWNER_FALLBACK_NAME)
 }
 
-/** "Home" for the owner's; "<Name>’s Home" for a teammate's. */
+/** "Home" for the owner's; "<Name>’s Home" for a teammate's (display name only, never email,
+ *  because chat record titles reach agent prompts and chat lists). */
 export function botHomeName(bot: Pick<Bot, 'shares'>, of: BotHomeOf): string {
-  return of === 'owner' ? BOT_HOME_NAME : personHomeName(botSharePersonName(bot, of.accountId))
+  return of === 'owner' ? BOT_HOME_NAME : personHomeName(botShareGivenName(bot, of.accountId))
 }
 
 /** Every name an older build may have saved on a teammate's Home ("<name>’s Home", by the name the
@@ -237,10 +275,11 @@ export function botHomePlaceholderAccount(chatId: string): string | null {
     : null
 }
 
-/** The member asker for an account: as its usable row names it (by name alone), else by its id alone. */
+/** The member asker for an account: as its usable row names it (by name alone, never email),
+ *  else by its id alone. */
 export function botShareAskerOf(bot: Pick<Bot, 'shares'>, accountId: string): BotRequestPerson {
   const share = usableAccountShare(bot, accountId)
-  return memberAsker(accountId, share?.name || null)
+  return memberAsker(accountId, share?.name?.trim() || null)
 }
 
 function memberAsker(accountId: string, name: string | null): BotRequestPerson {

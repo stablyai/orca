@@ -637,14 +637,19 @@ it('a late answer after the pending word still settles the request, and no secon
 })
 
 it('a send refused by any start failure before handover gets the pending word', async () => {
-  for (const kind of ['startFailed', 'providerStartFailed', 'notSignedIn'] as const) {
+  for (const kind of [
+    'startFailed',
+    'providerStartFailed',
+    'notSignedIn',
+    'modelUnavailable'
+  ] as const) {
     const r1 = request(`fix ${kind}`)
     refuse(`m-${kind}`, r1, agentSessionFailureWords({ kind }, { surface: 'rejection' }))
     await settleBotRequestFailure(runtime(), refusedSend(`m-${kind}`))
     expect(db.getBotRequestOutcome(r1)).toBeNull()
   }
   expect(notices()).toEqual(
-    Array.from({ length: 3 }, () => expect.stringContaining(`Helper's chat didn't hand your`))
+    Array.from({ length: 4 }, () => expect.stringContaining(`Helper's chat didn't hand your`))
   )
   const { reason } = agentSessionFailureWords({ kind: 'notSignedIn' }, { surface: 'rejection' })
   expect(notices()[2]).toContain(`(${reason})`)

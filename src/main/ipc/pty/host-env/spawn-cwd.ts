@@ -25,11 +25,12 @@ import {
 import {
   isWslMoveCwdFenced,
   isWslMoveWorkspaceBlocked,
+  isWslMoveWorkspaceHostOwned,
   wslMoveHostDistro,
   wslMoveProjectRefForWorkspace,
   WslMoveProjectFencedError
 } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
-import { listLiveDaemonPtyIds } from '../../../daemon/providers/lifecycle/daemon-provider-state'
+import { isDaemonSessionProvenLive } from '../../../runtime/terminal/stop/terminal-update-admission'
 import { wslDistroHoldMessage } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import {
   blockedWslDistroForPath,
@@ -53,6 +54,13 @@ export function assertWorkspaceAcceptsNewPty(
 ): Promise<void> | void {
   // A teammate's own workspace runs in its Home's folder.
   worktreeId = worktreeId && physicalWorkspaceOf(worktreeId)
+  // A moved project's terminals run on its host now. A session that outlived its move here (one
+  // restored after the move's gate looked) must not come back through the bridge on the old copy.
+  if (!connectionId && worktreeId && isWslMoveWorkspaceHostOwned(worktreeId)) {
+    return Promise.reject(
+      new WslMoveProjectFencedError(wslMoveHostDistro(wslMoveProjectRefForWorkspace(worktreeId)))
+    )
+  }
   const fencedByCwd = !!cwd && isWslMoveCwdFenced(cwd)
   if (fencedByCwd || isWslMoveWorkspaceBlocked(store, worktreeId)) {
     return assertReattachesLiveSession(sessionId, worktreeId).then(() =>
@@ -74,9 +82,7 @@ async function assertReattachesLiveSession(
   sessionId: string | undefined,
   worktreeId: string | undefined
 ): Promise<void> {
-  // An unanswered census is never proof the session lives, so it refuses.
-  const live = sessionId ? await listLiveDaemonPtyIds() : null
-  if (!sessionId || !live?.includes(sessionId)) {
+  if (!(await isDaemonSessionProvenLive(sessionId))) {
     // A committed move's project names its host: "try again when the move finishes" never comes true.
     throw new WslMoveProjectFencedError(
       worktreeId ? wslMoveHostDistro(wslMoveProjectRefForWorkspace(worktreeId)) : null

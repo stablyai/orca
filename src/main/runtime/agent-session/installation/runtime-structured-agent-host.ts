@@ -1,3 +1,5 @@
+import type { AgentTransitionDetector } from '../../../agent-hooks/observations/agent-transition-detector'
+import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import type { TeammateHomeBots } from '../records/agent-session-record-home-names'
 import type { AgentSessionRecordStoreLocation } from '../records/agent-session-record-store-slot'
 import {
@@ -31,23 +33,37 @@ import {
   hostShellEnvironment,
   hostShellEnvironmentRevision
 } from '../environment/structured-agent-shell-environment'
-import { usageLimitAccountSources, withSavedAccounts } from './usage-limit-account-usage'
+import {
+  usageLimitAccountSources,
+  usageLimitAutoContinueSwitchDeps,
+  withSavedAccounts
+} from './usage-limit-account-usage'
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
-import { antigravityChatSignIn } from '../../../antigravity/antigravity-chat-account'
-import { automaticAccountSwitchAfter } from '../../../../shared/settings/host-owned-settings'
-import type { RecoveryContextCache } from '../lifecycle/structured-session-recovery-options'
+import type { AutomaticAccountSwitchProvider } from '../../../../shared/settings/host-owned-settings'
+import { continuesAfterUsageLimit } from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import { hostSleepKey } from '../../terminal/stop/worktree-terminal-sleep-key'
-import type {
-  AccountSwitchSettings,
-  AccountSwitchStatePatch
-} from '../../../providers/accounts/automatic-account-switch'
-import { resolveHostStructuredAgentLaunchEnvironment } from '../launch/structured-agent-launch-support'
+import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
+import type { AutomaticSwitchProvider } from '../../../providers/accounts/automatic-switch-adapter'
+import {
+  AutomaticPaneMover,
+  type AutomaticPaneMoveDeps
+} from '../../session-lifecycle/projection/automatic-pane-move'
+import {
+  isCodexPaneAccountsWarm,
+  peekCodexPaneAccount,
+  warmCodexPaneAccounts
+} from '../../../codex/configuration/homes/codex-pane-account-registry'
+import { createHostAutomaticSwitchAdapters } from './automatic-switch-host-adapters'
 import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 
 type TabGroupLayout = OrcaRuntimeWithPruneMobileSessionTabGroupLayout
 type CreateSupport = OrcaRuntimeWithGetStructuredAgentSessionCreateSupport
 
 export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTuiIdleVisibleReadProbe {
+  abstract readonly agentTransitions: Pick<AgentTransitionDetector, 'subscribe' | 'phaseOf'>
+  private cachedAutomaticSwitch?: ReturnType<
+    RuntimeStructuredAgentHost['buildAutomaticSwitchRuntime']
+  >
   /** The bots every record-store open of this runtime titles teammates' Homes by. */
   protected readonly teammateHomeBots: TeammateHomeBots = () => this.store?.getBots?.() ?? []
 
@@ -116,16 +132,24 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       .modelCatalog
   }
 
-  /** Read the setting live so turning it off stops every pending automatic continuation. */
-  protected usageLimitAutoContinueHostDeps(): StructuredAgentSessionHostDeps['usageLimitAutoContinue'] {
+  protected getAutomaticSwitchRuntime() {
+    return (this.cachedAutomaticSwitch ??= this.buildAutomaticSwitchRuntime())
+  }
+
+  protected override retirePtyAgentLaunchAuthority(ptyId: string, confirmedExit?: boolean): void {
+    this.cachedAutomaticSwitch?.paneMover.notePtyExited(ptyId)
+    super.retirePtyAgentLaunchAuthority(ptyId, confirmedExit)
+  }
+
+  private buildAutomaticSwitchRuntime() {
     const settings = (): AccountSwitchSettings => this.requireStore().getSettings()
-    let agyHost = process.platform !== 'linux'
-    if (process.platform === 'linux') {
-      void isWslGuestProcessAsync().then((wsl) => {
-        agyHost = !wsl
-      })
-    }
-    const transcripts = new WeakMap<AgentSessionRecord, RecoveryContextCache>()
+    let agyHost =
+      process.platform !== 'linux' ||
+      !(process.env.WSL_DISTRO_NAME?.trim() || process.env.WSL_INTEROP?.trim())
+    const agyHostReady =
+      process.platform === 'linux' && agyHost
+        ? isWslGuestProcessAsync().then((wsl) => (agyHost = !wsl))
+        : Promise.resolve(agyHost)
     const sources = usageLimitAccountSources({
       rateLimits: () => this.accounts.usageRateLimits(),
       settings,
@@ -134,99 +158,104 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       claudeLaunchEnv: (value) => this.structuredAgentLaunchEnv('claude', value)
     })
     const accountSources = withSavedAccounts(sources, () => settings().antigravityChatAuth)
+    const stateKey = (provider: AutomaticAccountSwitchProvider, now: number, extra = '') => {
+      const activeCooldowns = Object.entries(settings().accountCooldowns?.[provider] ?? {})
+        .filter(([, until]) => Number.isFinite(until) && until > now)
+        .map(([key]) => key)
+        .sort()
+        .join(',')
+      return `${accountSources.accountWitness(provider)}:${activeCooldowns}${extra}`
+    }
+    const paneMove: AutomaticPaneMoveDeps = {
+      isSwitchingEnabled: () => settings().automaticAccountSwitching === true,
+      continuesAfterUsageLimit: () => continuesAfterUsageLimit(settings()),
+      beforeIdleMove: (paneKey) => this.terminalWorkerTurnStops.reportRestingPane(paneKey, true),
+      phaseOf: (paneKey) => this.agentTransitions.phaseOf(paneKey),
+      restartRefusalBeforeStop: (pty) => this.restartRefusalBeforeStop(pty),
+      restartAgentPaneInPlace: (...args) => this.restartAgentPaneInPlace(...args)
+    }
+    const paneMover = new AutomaticPaneMover(paneMove)
+    this.requireStore().onSettingsChanged?.((updates) => {
+      if ('automaticAccountSwitching' in updates && updates.automaticAccountSwitching !== true) {
+        paneMover.clearHolderSnapshots()
+      }
+    })
+    const adapters = createHostAutomaticSwitchAdapters({
+      settings,
+      isAgyHost: () => agyHost,
+      isAgyHostReady: () => agyHostReady,
+      stateKey,
+      launchAccountId: accountSources.launchAccountId,
+      hostAccountSelection: (provider) => this.accounts.hostAccountSelection(provider),
+      usageRateLimits: () => this.accounts.usageRateLimits(),
+      structuredAgentLaunchEnv: (provider, value) => this.structuredAgentLaunchEnv(provider, value),
+      launchHome: (record) => this.resolveStructuredAgentLaunchAccountHome(record, 'identity'),
+      hostLaunchHome: (provider) => this.resolveStructuredAgentAccountHome(provider, 'read'),
+      resolveWorkspacePath: async (id) =>
+        (await this.resolveRuntimeFileTarget(`id:${id}`)).worktree.path,
+      requireStore: () => this.requireStore(),
+      onAntigravityAccountSwitched: (change) => this.onAntigravityAccountSwitched(change),
+      onAutomaticClaudeAccountSelected: () => {
+        this.claudeSelectionEpoch += 1
+      },
+      paneMover,
+      paneMove,
+      terminalRuntime: {
+        ptysById: this.ptysById,
+        ptyController: () => this.ptyController,
+        restartedClaudePanes: this.restartedClaudePanes,
+        getClaudeSelectionEpoch: () => this.claudeSelectionEpoch,
+        agyTerminalNotes: this.agyTerminalNotes,
+        agyPanePlans: () => this.agyPanePlans,
+        handleByPtyId: this.handleByPtyId,
+        claudeAgentTeams: this.claudeAgentTeams,
+        accounts: this.accounts,
+        store: () => this.store ?? undefined,
+        isReattachedPty: (pty) => this.reattachedProviderSequenceByPtyId.has(pty.ptyId),
+        getPtyRecordForPaneKey: (paneKey) => this.getPtyRecordForPaneKey(paneKey) ?? undefined,
+        paneOfPty: (pty) => this.paneOfPty(pty),
+        listClaudePanes: () => this.listClaudePanes(),
+        snapshotAgyHostPtys: () => this.snapshotAgyHostPtys(),
+        claudePaneOf: (pty) => this.claudePaneOf(pty),
+        codexPaneAccount: (ptyId) => peekCodexPaneAccount(ptyId),
+        isCodexPaneAccountsWarm,
+        warmCodexPaneAccounts,
+        sleepingAgentSessionForPane: (worktreeId, paneKey) =>
+          this.getWorkspaceSessionForWorktree(worktreeId)?.sleepingAgentSessionsByPaneKey?.[
+            paneKey
+          ],
+        getAgentStatusRowsForPane: (paneKey) => this.getAgentStatusRowsForPane(paneKey),
+        getAgentStatusRowsForSessionId: (sessionId) =>
+          agentHookServer.getProviderSessionSourceRowsForSessionId(sessionId),
+        agyTerminalOf: (pty) => this.agyTerminalOf(pty),
+        agyInFront: (ptyId) => this.agyInFront(ptyId),
+        forgetAgyInvocation: (ptyId) => this.forgetAgyInvocation(ptyId)
+      }
+    })
     return {
-      isEnabled: () => settings().nativeChatAutoContinueAfterUsageLimit === true,
+      adapters,
+      paneMover,
+      accountSources,
+      readCooldowns: (provider: AutomaticSwitchProvider) => settings().accountCooldowns?.[provider]
+    }
+  }
+
+  /** Read the setting live so turning it off stops every pending automatic continuation. */
+  protected usageLimitAutoContinueHostDeps(): StructuredAgentSessionHostDeps['usageLimitAutoContinue'] {
+    const { adapters: automaticSwitchAdapters, accountSources } = this.getAutomaticSwitchRuntime()
+    return {
+      ...usageLimitAutoContinueSwitchDeps(
+        () => this.requireStore().getSettings(),
+        () => this.accounts.usageRateLimits(),
+        (patch) => this.requireStore().updateSettings?.(patch)
+      ),
       isAccountSwitchingEnabled: () => true,
       subscribe: (changed) => this.requireStore().onSettingsChanged?.(changed) ?? (() => {}),
       isWorkspaceAsleep: (workspaceId, hostId) =>
         hostId === undefined
           ? this.isWorktreeTerminalSleepHeld(workspaceId)
           : this.terminalSleepStateByHostWorktree.has(hostSleepKey(hostId, workspaceId)),
-      automaticSwitchAfter: (provider) =>
-        provider === 'antigravity' && !agyHost
-          ? Infinity
-          : automaticAccountSwitchAfter(settings(), provider),
-      automaticSwitchStateKey: (provider, now) => {
-        const current = settings()
-        const activeCooldowns = Object.entries(current.accountCooldowns?.[provider] ?? {})
-          .filter(([, until]) => Number.isFinite(until) && until > now)
-          .map(([key]) => key)
-          .sort()
-          .join(',')
-        const agySignIn =
-          provider === 'antigravity' ? `:${antigravityChatSignIn.get().revision}` : ''
-        return `${accountSources.accountWitness(provider)}:${activeCooldowns}${agySignIn}`
-      },
-      isAccountMutationIdle: (provider) =>
-        provider === 'antigravity'
-          ? true
-          : (this.accounts.hostAccountSelection(provider)?.accountMutationIdle() ?? true),
-      switchAccountAfterLimit: async (input) => {
-        const { provider } = input
-        const rateLimits = this.accounts.usageRateLimits()
-        const store = this.requireStore()
-        const saveState = (patch: AccountSwitchStatePatch) => {
-          store.updateSettings?.(patch)
-        }
-        if (provider === 'antigravity') {
-          if (!agyHost || !store.flushPendingOrThrowAsync || !store.updateSettings) {
-            return
-          }
-          const { switchAntigravityAfterLimit } =
-            await import('../../../providers/accounts/automatic-antigravity-account-switch')
-          return switchAntigravityAfterLimit(input, {
-            runtime: {
-              requireStore: () => store,
-              getUsageRateLimits: () => rateLimits,
-              onAntigravityAccountSwitched: (change) => this.onAntigravityAccountSwitched(change)
-            },
-            settings,
-            saveState,
-            flushState: () =>
-              store.flushPendingOrThrowAsync!({
-                drainToStableGeneration: false,
-                trackedOnly: true
-              }),
-            launchEnvironment: (value) =>
-              resolveHostStructuredAgentLaunchEnvironment('antigravity', value, true),
-            now: Date.now
-          })
-        }
-        const selection = this.accounts.hostAccountSelection(provider)
-        if (!selection?.accountMutationIdle()) {
-          return
-        }
-        const [{ switchAccountAfterLimit }, { structuredSessionRecoveryOptions }] =
-          await Promise.all([
-            import('../../../providers/accounts/automatic-account-switch'),
-            import('../lifecycle/structured-session-recovery-options')
-          ])
-        const legacy = { ...input, provider }
-        return switchAccountAfterLimit(legacy, {
-          settings,
-          saveState,
-          rateLimits,
-          now: Date.now,
-          launchEnv: () => ({
-            ...process.env,
-            ...this.structuredAgentLaunchEnv(provider, settings())
-          }),
-          launchHome: (record) => this.resolveStructuredAgentLaunchAccountHome(record, 'identity'),
-          transcript: async (record, env, assertCurrent) => {
-            const cache = transcripts.get(record) ?? {}
-            transcripts.set(record, cache)
-            const recovery = await structuredSessionRecoveryOptions(record, env, {
-              cache,
-              resolveWorkspacePath: async (id) =>
-                (await this.resolveRuntimeFileTarget(`id:${id}`)).worktree.path,
-              assertCurrent
-            })
-            return recovery.transcriptPath
-          },
-          canPrepare: selection.accountMutationIdle,
-          select: (id, beforeCommit) => selection.selectHostAccountIfIdle(id, beforeCommit)
-        })
-      },
+      automaticSwitchAdapters,
       ...accountSources
     }
   }

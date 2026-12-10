@@ -16,9 +16,10 @@ import {
 } from '../../native-chat/conversation-files/native-chat-visuals-delivery'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import { AcpConnectionClosedError } from '../transport/acp-errors'
-import type {
-  AcpSharedServerArgsResolver,
-  AcpSharedServerRetireScope
+import {
+  matchesSharedServerRetireIdentity,
+  type AcpSharedServerArgsResolver,
+  type AcpSharedServerRetireScope
 } from '../launch/acp-launch-contract'
 import type {
   AcpSharedServerConfig,
@@ -178,23 +179,7 @@ export function assertSharedServerPoolOpen(
   }
 }
 
-/** Whether a shared server identity falls under a login-invalidation retirement scope. */
-export function matchesSharedServerRetireIdentity(
-  accountKey: string | undefined,
-  hasLoginRevision: boolean,
-  scope: AcpSharedServerRetireScope
-): boolean {
-  if (scope === 'direct') {
-    return hasLoginRevision
-  }
-  if (scope === 'all') {
-    return accountKey !== undefined || hasLoginRevision
-  }
-  if ('accountKey' in scope) {
-    return accountKey === scope.accountKey
-  }
-  return (accountKey !== undefined || hasLoginRevision) && accountKey !== scope.exceptAccountKey
-}
+export { matchesSharedServerRetireIdentity }
 
 /** Whether a shared server spec falls under a login-invalidation retirement scope. */
 export function matchesSharedServerRetireScope(

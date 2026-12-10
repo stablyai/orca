@@ -15,7 +15,6 @@ import { applyKeptClaudeModeOwed, noteKeptClaudeReattach } from '../../relay/cla
 import { restateKeptClaudeBackgroundTasks } from '../../relay/claude-kept-background-tasks'
 import {
   keptClaudeBackgroundTasks,
-  keptClaudeSourceBlocks,
   keptClaudeSubagentLaunches,
   keptClaudeToolCalls,
   keptClaudeTurn
@@ -60,7 +59,8 @@ async function openStartingClaudeSession(
   input: ClaudeOpenInput
 ): Promise<StructuredAgentSessionProviderOpenResult> {
   const { request, session, sessions, deps, emit } = input
-  const { proof, account, resumesTranscript, onLateRefusal, startup } = session.initialization
+  const { proof, account, launchSendsCustomAuthHeader, resumesTranscript, onLateRefusal, startup } =
+    session.initialization
   const opened = openClaudeSession({
     session,
     facts:
@@ -72,6 +72,7 @@ async function openStartingClaudeSession(
         providerSessionId: session.providerSessionId,
         resumesTranscript,
         account,
+        launchSendsCustomAuthHeader,
         requestTimeoutMs: deps.requestTimeoutMs,
         emit: (event) => emit(session, event)
       }),
@@ -125,8 +126,7 @@ async function openStartingClaudeSession(
       turn: keptTurn?.kind === 'turn' ? keptTurn.turn : null,
       tools: keptClaudeToolCalls(items),
       backgroundTasks,
-      subagentLaunches,
-      sourceBlocks: keptClaudeSourceBlocks(items, keptTurn?.kind === 'turn' ? keptTurn.turn : null)
+      subagentLaunches
     })
     if (keptTurn?.kind === 'command') {
       events?.appendItem(keptTurn.identity, keptTurn.body, { turnScope: { kind: 'thread' } })

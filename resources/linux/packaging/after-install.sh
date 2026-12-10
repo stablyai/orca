@@ -33,22 +33,27 @@ for dir in /opt/Orca /opt/orca-ide /opt/orca; do
       # keeps pre-planted symlinks out of the match set.
       find "$dir" -xdev \( -type d -o -type f \) \( -perm -020 -o -perm -002 \) -exec chmod go-w {} \; || true
     fi
-  fi
-  sandbox="$dir/chrome-sandbox"
-  # Never follow a planted symlink: chmod 4755 through one would set setuid-root elsewhere.
-  if [ -f "$sandbox" ] && [ ! -L "$sandbox" ]; then
-    # Why: packaged Linux installs must leave Chromium's sandbox helper usable
-    # on hosts where unprivileged user namespaces are unavailable.
-    chmod 4755 "$sandbox" || true
-  fi
 
-  shim="$dir/resources/bin/orca-ide"
-  if [ -x "$shim" ]; then
-    # Only manage our own symlink; never clobber an unrelated /usr/bin/orca-ide.
-    if { [ ! -e "$link" ] && [ ! -L "$link" ]; } || is_owned_link; then
-      ln -sfn -- "$shim" "$link"
+    sandbox="$dir/chrome-sandbox"
+    # Never follow a planted symlink: chmod 4755 through one would set setuid-root elsewhere.
+    if [ -f "$sandbox" ] && [ ! -L "$sandbox" ]; then
+      # Why: packaged Linux installs must leave Chromium's sandbox helper usable
+      # on hosts where unprivileged user namespaces are unavailable.
+      chmod 4755 "$sandbox" || true
     fi
-    break
+
+    shim="$dir/resources/bin/orca-ide"
+    if [ -d "$dir/resources" ] && [ ! -L "$dir/resources" ] &&
+      [ -d "$dir/resources/bin" ] && [ ! -L "$dir/resources/bin" ] &&
+      [ -f "$shim" ] && [ ! -L "$shim" ] && [ -x "$shim" ]; then
+      # Only manage our own symlink; never clobber an unrelated /usr/bin/orca-ide.
+      if { [ ! -e "$link" ] && [ ! -L "$link" ]; } || is_owned_link; then
+        ln -sfn -- "$shim" "$link"
+      fi
+      break
+    fi
+  elif [ -L "$dir" ]; then
+    echo "orca-ide: $dir is a symlink; skipping sandbox and CLI setup" >&2
   fi
 done
 

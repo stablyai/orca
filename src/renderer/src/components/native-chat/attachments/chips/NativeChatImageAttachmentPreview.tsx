@@ -10,6 +10,15 @@ import { NativeChatMediaViewer } from '../../media/notes/NativeChatMediaViewer'
 import { nativeChatSentNotesNumberMax } from '../../media/notes/native-chat-media-notes'
 import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
 import {
+  NativeChatUploadFailedAlert,
+  NativeChatUploadProgressRing
+} from '../../files/NativeChatUploadProgressRing'
+import { isNativeChatStagedUploadPath } from '../../drafts/native-chat-draft-attachment-staging'
+import {
+  uploadProgressPercent,
+  useNativeChatStagedUploadState
+} from '../../drafts/native-chat-staged-uploads'
+import {
   copyableNativeChatImageSrc,
   keepPreviewOpenForChatMenu
 } from '../../media/images/native-chat-image-copy'
@@ -22,7 +31,9 @@ import type { NativeChatComposerImageAttachment } from './native-chat-image-atta
 import { isAgentSessionAttachmentStorePath } from '../../../../../../shared/agent-session/agent-session-attachments'
 import { chatImageAccess } from '@/lib/files/access/local-file-access'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { listedRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
+import { useAppStore } from '@/store/index'
 import { nativeChatImageNumberLabel } from '../../composer/editor/NativeChatImageReferencePill'
 
 type Props = {
@@ -175,21 +186,34 @@ function NativeChatImageThumbnail({
     })
   }, [isNearViewport])
   const isPending = attachment.pending === true
+  const uploadState = useNativeChatStagedUploadState(attachment.path || undefined)
+  const uploadProgress = uploadProgressPercent(uploadState)
+  const uploadFailed = uploadState?.status === 'failed'
   // A stored attachment is a path on the paired server, read back through that server.
   const readEnvironmentId =
-    hostEnvironmentId && isAgentSessionAttachmentStorePath(attachment.path)
+    hostEnvironmentId &&
+    isAgentSessionAttachmentStorePath(attachment.path) &&
+    !isNativeChatStagedUploadPath(attachment.path)
       ? hostEnvironmentId
       : undefined
+  const expectedEnvironmentPairingRevision = useAppStore((state) => {
+    if (!readEnvironmentId) {
+      return undefined
+    }
+    const environment = state.runtimeEnvironments.find((entry) => entry.id === readEnvironmentId)
+    return listedRuntimeEnvironmentRevision(environment, readEnvironmentId)
+  })
   const hostReadContext = useMemo(
     () =>
       readEnvironmentId
         ? {
             target: runtimeTargetForOwnerEnvironment(readEnvironmentId),
             worktreeId: null,
-            worktreePath: null
+            worktreePath: null,
+            expectedEnvironmentPairingRevision
           }
         : undefined,
-    [readEnvironmentId]
+    [expectedEnvironmentPairingRevision, readEnvironmentId]
   )
   const localSrc = useLocalImageSrc(
     !isPending && (isNearViewport || isOpen) ? localImagePathToSrc(attachment.path) : undefined,
@@ -241,16 +265,22 @@ function NativeChatImageThumbnail({
             t
           )}
           aria-busy={isPending}
-          title={label}
+          title={
+            uploadFailed
+              ? uploadState.reason
+              : uploadProgress !== undefined
+                ? `${label} (${uploadProgress}%)`
+                : label
+          }
           data-native-chat-copy-image-src={copySrc}
           onClick={() => setIsOpen(true)}
-          className="flex size-full items-center justify-center overflow-hidden rounded-md border border-border bg-chat-canvas transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className={`flex size-full items-center justify-center overflow-hidden rounded-md border bg-chat-canvas transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring${uploadFailed ? ' border-destructive/70' : ' border-border'}`}
         >
           {thumbnailSrc ? (
             <img
               src={thumbnailSrc}
               alt={label}
-              className={`size-full object-cover${isPending ? ' opacity-50' : ''}`}
+              className={`size-full object-cover transition-opacity duration-200${isPending || uploadProgress !== undefined || uploadFailed ? ' opacity-55' : ''}`}
             />
           ) : isPending ? (
             <span className="flex max-w-full flex-col items-center gap-1 px-1">
@@ -269,8 +299,21 @@ function NativeChatImageThumbnail({
           <span className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center rounded-b-md bg-chat-canvas/90 py-0.5">
             <LoadingSpinner className="size-3 text-muted-foreground" />
           </span>
-        ) : null}
-        <ImageNumberBadge number={number} />
+        ) : uploadFailed ? (
+          <>
+            <span role="alert" className="sr-only">
+              {uploadState.reason}
+            </span>
+            <NativeChatUploadFailedAlert className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" />
+          </>
+        ) : (
+          <NativeChatUploadProgressRing
+            state={uploadState}
+            label={label}
+            className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
+          />
+        )}
+        {uploadFailed ? null : <ImageNumberBadge number={number} />}
         {onRemove ? <RemoveAttachmentButton onRemove={() => onRemove(attachment.id)} /> : null}
       </div>
       <NativeChatMediaViewer
