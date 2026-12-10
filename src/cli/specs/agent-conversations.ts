@@ -30,6 +30,25 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
     examples: ['orca agent show orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 --json']
   },
   {
+    path: ['agent', 'open'],
+    summary: "Open an agent's chat tab, or bring its terminal forward, by its Orca session ID",
+    usage: 'orca agent open <id> [--focus] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'focus'],
+    positionalArgs: ['id'],
+    notes: [
+      '<id> is the `orca_session_id:` ID from `orca agent list` or Copy Orca Session ID.',
+      "A chat without a tab (closed, or dropped by an Orca restart) gets its tab back, the way Reveal does in the app. Without --focus no tab is selected; with it, Orca's window switches to the chat's workspace and selects the tab.",
+      "Opening never starts an agent and leaves a pending question or approval as it is; answer it from the chat's own card in Orca.",
+      'A terminal agent is already a pane, so only --focus does anything: it brings the pane forward, as `orca terminal focus` does. A terminal agent with no open terminal (asleep) is refused; reopen its workspace in Orca first.',
+      "Only a command run on the host itself moves that host's window. With --environment the tab opens on the paired host and its window stays where it is.",
+      'A chat on another host is refused; run the command there or add `--environment <host>`.',
+      "`--json` reports `workspaceId`, `title`, `sessionId` (the chat opened; none for a terminal agent) and `focused`: true when --focus asked the host's Orca window to show it."
+    ],
+    examples: [
+      'orca agent open orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 --focus --json'
+    ]
+  },
+  {
     path: ['agent', 'read'],
     summary: 'Read what an agent said, by its Orca session ID',
     usage: 'orca agent read <id> [--limit <n>] [--json]',

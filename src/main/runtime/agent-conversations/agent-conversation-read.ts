@@ -12,7 +12,6 @@ import {
   requireInstalledStructuredHost,
   requireStructuredAgentAudience
 } from '../rpc/methods/structured-sessions/creation/structured-agent-session-gate'
-import { resolveLineageRunningSession } from '../orchestration/addressing/session-lineage/structured-session-lineage'
 import {
   canReadWorkerTranscript,
   readWorkerTranscript
@@ -28,6 +27,7 @@ import {
 } from '../../agent-hooks/identity/agent-identity-worker-protocol'
 import type { ResolvedAgentConversation } from './agent-conversation-address'
 import { AgentConversationRefusal } from './agent-conversation-refusal'
+import { requireChatRunningHere } from './agent-conversation-running-chat'
 
 type ReadRequest = { limit?: number }
 
@@ -54,23 +54,9 @@ async function readChat(
   resolved: Extract<ResolvedAgentConversation, { kind: 'chat' }>,
   limit: number
 ): Promise<AgentReadResult> {
-  const { record, store, orcaSessionId } = resolved
+  const { record, orcaSessionId } = resolved
   requireStructuredAgentAudience(ctx, record.provider)
-  // The session that continues the conversation now: a /clear root reads its current chat.
-  const running = resolveLineageRunningSession(store, record.sessionId)
-  if (running.kind === 'other-host') {
-    throw new AgentConversationRefusal(
-      CODES.unavailable,
-      `Agent ${orcaSessionId} runs on another host. Read it there, or add \`--environment <host>\`.`
-    )
-  }
-  if (running.kind === 'unverifiable') {
-    throw new AgentConversationRefusal(
-      CODES.unavailable,
-      `Orca can't verify agent ${orcaSessionId}'s current conversation after /clear. Open the agent in Orca and try reading it again.`
-    )
-  }
-  const sessionId = running.sessionId
+  const { sessionId } = requireChatRunningHere(resolved, 'read')
   const host = await requireInstalledStructuredHost(ctx, sessionId)
   const page = await host.reads.agentReadPage(sessionId, limit)
   return {

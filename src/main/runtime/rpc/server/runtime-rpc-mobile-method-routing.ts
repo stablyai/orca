@@ -27,6 +27,7 @@ export const EXECUTION_HOST_METHODS = [
   'agent.launchReplay',
   // Agent ids, chat records and transcripts live on the host that runs the agent.
   'agent.list',
+  'agent.open',
   'agent.read',
   'agent.send',
   'agent.show',

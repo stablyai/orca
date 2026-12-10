@@ -141,7 +141,7 @@ export function createMockHost(
     if (!spec.surfaces.includes(surface)) {
       return refuse('not_permitted', `${method} is not available to ${surface}s`)
     }
-    if (spec.userActivation === true) {
+    if (spec.userActivation === true && surface === 'panel') {
       if (gestures === 0) {
         return refuse('not_permitted', `${method} needs a click or key press in the frame`)
       }

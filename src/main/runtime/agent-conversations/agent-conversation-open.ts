@@ -1,0 +1,72 @@
+import {
+  AGENT_CONVERSATION_REFUSAL_CODES as CODES,
+  type AgentOpenResult
+} from '../../../shared/agent-conversations/agent-conversation-contracts'
+import type { RpcContext } from '../rpc/core'
+import { revealStructuredAgentSession } from '../rpc/methods/structured-sessions/conversation/structured-agent-session-reveal'
+import { agentConversationStatuses } from './agent-conversation-list'
+import {
+  resolveAgentConversation,
+  type ResolvedAgentConversation
+} from './agent-conversation-address'
+import { AgentConversationRefusal } from './agent-conversation-refusal'
+import { requireChatRunningHere } from './agent-conversation-running-chat'
+
+/** `orca agent open`: a chat gets its tab back, as Reveal in the app does, and a terminal agent's pane
+ *  is brought forward, as `orca terminal focus` does. `focus` is true only when this caller may move the
+ *  host window; without it nothing is selected. Opening never starts an agent or answers a prompt. */
+export async function openAgentConversation(
+  ctx: RpcContext,
+  request: { id: string; focus: boolean }
+): Promise<AgentOpenResult> {
+  const resolved = await resolveAgentConversation(ctx.runtime, request.id)
+  return resolved.kind === 'chat'
+    ? openChat(ctx, resolved, request.focus)
+    : openTerminalAgent(ctx, resolved, request.focus)
+}
+
+async function openChat(
+  ctx: RpcContext,
+  resolved: Extract<ResolvedAgentConversation, { kind: 'chat' }>,
+  focus: boolean
+): Promise<AgentOpenResult> {
+  const { orcaSessionId } = resolved
+  const running = requireChatRunningHere(resolved, 'open')
+  const revealed = await revealStructuredAgentSession({ sessionId: running.sessionId }, ctx, focus)
+  if (!revealed.ok) {
+    throw new AgentConversationRefusal(CODES.unavailable, revealed.refusal.message)
+  }
+  if (focus) {
+    ctx.runtime.focusLaunchedChatInHostWindow(revealed.workspaceId, revealed.sessionId)
+  }
+  return {
+    orcaSessionId,
+    kind: 'chat',
+    sessionId: revealed.sessionId,
+    workspaceId: revealed.workspaceId,
+    title: running.record.conversationName ?? null,
+    focused: focus
+  }
+}
+
+async function openTerminalAgent(
+  ctx: RpcContext,
+  resolved: Extract<ResolvedAgentConversation, { kind: 'terminal' }>,
+  focus: boolean
+): Promise<AgentOpenResult> {
+  const place = (await agentConversationStatuses(resolved)).find((status) => status.terminalHandle)
+  if (!place?.terminalHandle) {
+    throw new AgentConversationRefusal(
+      CODES.terminalUnsupported,
+      `Agent ${resolved.orcaSessionId} is a terminal agent with no open terminal to bring forward. If it is asleep, reopen its workspace in Orca first.`
+    )
+  }
+  const focused = await ctx.runtime.focusTerminal(place.terminalHandle, { navigateHost: focus })
+  return {
+    orcaSessionId: resolved.orcaSessionId,
+    kind: 'terminal',
+    workspaceId: focused.worktreeId,
+    title: null,
+    focused: focused.navigated === true
+  }
+}
