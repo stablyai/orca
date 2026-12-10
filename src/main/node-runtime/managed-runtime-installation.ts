@@ -20,7 +20,6 @@ import { reclaimRuntimeReleases } from './managed-runtime-release-reclaim'
 import { ManagedRuntimeAutoUpdater, type AutomaticRunFlags } from './managed-runtime-auto-updater'
 
 const DEADLINE_MS = 45 * 60_000
-const AUTOMATIC_UPDATE_DISABLED = new Error('Automatic update disabled')
 
 export type ManagedRuntimeInstallationDeps = {
   dataDirectory: string
@@ -80,14 +79,7 @@ export class ManagedRuntimeInstallation {
     this.autoUpdater = new ManagedRuntimeAutoUpdater(runtime, this.root, {
       enabled: () => this.deps.updatesEnabled?.() !== false,
       busy: () => this.running !== null,
-      status: async () => {
-        const status = await this.status()
-        // Why: an automatic check may wait while the agent is disabled in Settings.
-        if (this.deps.updatesEnabled?.() === false) {
-          throw AUTOMATIC_UPDATE_DISABLED
-        }
-        return status
-      },
+      status: () => this.status(true, true),
       install: (options) => this.install(options),
       ...(deps.watchUpdatesEnabled && { watchEnabled: deps.watchUpdatesEnabled }),
       changed: () => {
@@ -99,19 +91,18 @@ export class ManagedRuntimeInstallation {
   }
 
   /** Reread disk/PATH on fresh reads or phase changes, never byte-progress updates. */
-  async status(fresh = true): Promise<ManagedRuntimeInstallState> {
+  async status(fresh = true, forAutomaticUpdate = false): Promise<ManagedRuntimeInstallState> {
     const { value: operation, revision } = this.state.get()
     const phase = `${operation?.id}:${operation?.phase}`
     let facts = this.facts
-    // Why: a status read must not contact the release server for an agent nobody installed;
-    // Install looks the release up itself.
+    // Why: a status read must not contact the release server if no copy is installed; Install does that.
     const refreshPin = this.runtime.refreshPin
     if (fresh && refreshPin && this.deps.updatesEnabled?.() !== false) {
       const mayBePublished = await runtimeReleaseMayBePublished(this.root)
       if (mayBePublished && this.deps.updatesEnabled?.() !== false) {
-        await refreshPin().catch((error: unknown) => {
+        await refreshPin().catch((error: unknown) =>
           console.warn(`[managed-runtime] ${this.agent} latest release unknown:`, error)
-        })
+        )
       }
     }
     if (fresh || facts?.phase !== phase) {
@@ -125,6 +116,7 @@ export class ManagedRuntimeInstallation {
       program: this.deps.program,
       revision,
       ...(await facts.read),
+      ...(forAutomaticUpdate && this.deps.updatesEnabled?.() === false && { available: false }),
       operation
     }
   }
@@ -169,14 +161,7 @@ export class ManagedRuntimeInstallation {
   }
 
   updateIfBehind(): Promise<void> {
-    return this.autoUpdater
-      .updateIfBehind(() => runtimeReleaseMayBePublished(this.root))
-      .catch((error: unknown) => {
-        if (error === AUTOMATIC_UPDATE_DISABLED) {
-          return
-        }
-        throw error
-      })
+    return this.autoUpdater.updateIfBehind(() => runtimeReleaseMayBePublished(this.root))
   }
 
   /** Turned off mid-download: stop the automatic install before it publishes, without declining it. */
