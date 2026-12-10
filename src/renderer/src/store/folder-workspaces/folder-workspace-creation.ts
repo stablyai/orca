@@ -1,18 +1,51 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
-import type { RepoSlice } from '../repos/repo-state'
+import type { FolderWorkspaceStartupRefusal, RepoSlice } from '../repos/repo-state'
 import type { FolderWorkspaceCreateResult } from '../../../../shared/folder-workspaces/folder-workspace-create'
 import { assertWorkspaceAttachmentWriteCapability } from '../../runtime/workspace-links/runtime-workspace-attachment-capabilities'
 import { WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { assertRuntimeEnvironmentCapability } from '../../runtime/rpc/compatibility/runtime-capability-proof'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
-import { runtimeTargetForOwnerEnvironment } from '../../runtime/rpc/targets/runtime-client-target'
+import { RuntimeRpcCallError } from '../../runtime/rpc/calls/runtime-rpc-result'
+import { CREATED_WORKSPACE_MODEL_REFUSAL } from '../../../../shared/agent-launch/contracts/agent-launch-replay-refusal'
+import { folderIdOfSelector } from '../../../../shared/workspace/identity/workspace-scope'
+import { jsonObject } from '../../../../shared/json-stream/json-value-property'
+import {
+  getRuntimeTargetHostId,
+  runtimeTargetForOwnerEnvironment
+} from '../../runtime/rpc/targets/runtime-client-target'
 import { formatFolderWorkspaceCreateError } from '../../lib/workspace/paths/folder-workspace-path-status'
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 import { holdCreatedSidebarWorkspace } from '@/components/sidebar/sidebar-feed/sidebar-pending-layer'
 import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
 import { mergeCreatedFolderWorkspace } from './folder-workspace-catalog'
 import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
+import { selectFolderWorkspaceOnHost } from './folder-workspace-record-index'
+
+function recoverCreatedFolderRefusal(error: unknown): FolderWorkspaceStartupRefusal {
+  if (
+    error instanceof RuntimeRpcCallError &&
+    error.target?.kind === 'environment' &&
+    error.code === 'agent_session_operation_unknown'
+  ) {
+    const data = jsonObject(error.response.error.data)
+    if (
+      data?.launchOutcome === CREATED_WORKSPACE_MODEL_REFUSAL &&
+      data.effectsApplied === true &&
+      typeof data.worktreeId === 'string'
+    ) {
+      const createdFolderWorkspaceId = folderIdOfSelector(data.worktreeId)
+      if (createdFolderWorkspaceId) {
+        return {
+          createdFolderWorkspaceId,
+          executionHostId: getRuntimeTargetHostId(error.target),
+          warning: error.message
+        }
+      }
+    }
+  }
+  throw error
+}
 
 export function createFolderWorkspaceCreateAction(
   set: Parameters<StateCreator<AppState>>[0],
@@ -46,7 +79,19 @@ export function createFolderWorkspaceCreateAction(
                   ? { signal: options.signal ?? new AbortController().signal }
                   : {})
               }
-            )
+            ).catch(recoverCreatedFolderRefusal)
+      if ('createdFolderWorkspaceId' in result) {
+        await get().fetchFolderWorkspaces({ runtimeEnvironmentId: options.runtimeEnvironmentId })
+        const row = selectFolderWorkspaceOnHost(
+          get(),
+          result.createdFolderWorkspaceId,
+          result.executionHostId
+        )
+        if (row) {
+          holdCreatedSidebarWorkspace({ folderWorkspace: row })
+        }
+        return result
+      }
       const workspace = result.folderWorkspace
       const { projectGroups } = get()
       const ownedWorkspace = adoptFromEndpoint(target, {

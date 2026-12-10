@@ -214,16 +214,17 @@ export async function submitFolderWorkspaceCreate({
   if (!result) {
     return false
   }
-  const workspace = result.folderWorkspace
-  reviewSetupTrustMismatch(
-    useAppStore.getState,
-    projectGroupHookTrustKey(projectGroup),
-    getRepoExecutionHostId(projectGroup),
-    { ...result, worktree: folderWorkspaceToWorktree(workspace) },
-    runtimeEnvironmentId
-      ? { kind: 'environment', environmentId: runtimeEnvironmentId }
-      : { kind: 'local' }
-  )
+  if ('folderWorkspace' in result) {
+    reviewSetupTrustMismatch(
+      useAppStore.getState,
+      projectGroupHookTrustKey(projectGroup),
+      getRepoExecutionHostId(projectGroup),
+      { ...result, worktree: folderWorkspaceToWorktree(result.folderWorkspace) },
+      runtimeEnvironmentId
+        ? { kind: 'environment', environmentId: runtimeEnvironmentId }
+        : { kind: 'local' }
+    )
+  }
   const launchFailed = isCancelled()
 
   const startup = buildFolderWorkspaceStartupPayload({
@@ -241,6 +242,12 @@ export async function submitFolderWorkspaceCreate({
   }
   onOpenChange(false)
   try {
+    if ('createdFolderWorkspaceId' in result) {
+      const { createdFolderWorkspaceId: folderId, executionHostId } = result
+      activateAndRevealFolderWorkspace(folderId, { executionHostId, runtimeEnvironmentId })
+      return true
+    }
+    const workspace = result.folderWorkspace
     const activationHolder: {
       value: ReturnType<typeof activateAndRevealFolderWorkspace>
     } = { value: false }

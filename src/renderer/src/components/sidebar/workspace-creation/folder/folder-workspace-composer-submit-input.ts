@@ -7,10 +7,8 @@ import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui
 import type { LaunchSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
 
-import type {
-  FolderWorkspaceCreateInput,
-  FolderWorkspaceCreateResult
-} from '../../../../../../shared/folder-workspaces/folder-workspace-create'
+import type { FolderWorkspaceCreateInput } from '../../../../../../shared/folder-workspaces/folder-workspace-create'
+import type { FolderWorkspaceCreationOutcome } from '@/store/repos/repo-state'
 
 export type SubmitFolderWorkspaceCreateParams = {
   setupSupported?: boolean
@@ -42,6 +40,6 @@ export type SubmitFolderWorkspaceCreateParams = {
   runtimeEnvironmentId?: string | null
   createFolderWorkspace: (
     input: FolderWorkspaceCreateInput
-  ) => Promise<FolderWorkspaceCreateResult | null>
+  ) => Promise<FolderWorkspaceCreationOutcome | null>
   onOpenChange: (open: boolean) => void
 }
