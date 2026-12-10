@@ -2,6 +2,7 @@
 // Object backend only: the object's own assignment and credential tables are the answer.
 import type { VerifyBody } from './admin'
 import { planDirectorAssign, type DirectorAsk } from './director-assign'
+import type { FrontDoorConfirm } from './front-door-director'
 import { HostRelayPhones } from './host-relay-phones'
 import { verifiesHere, verifyCredential } from './verify'
 import { directorConfig } from './director-config'
@@ -86,6 +87,17 @@ export abstract class HostRelayDirector extends HostRelayPhones {
     if (result.outcome !== 'verified') { return result }
     const cellUrl = (await this.ctx.storage.get<string>(DIRECTOR_URL_KEY)) ?? fallbackCellUrl
     return { outcome: 'verified', cellUrl, assignmentEpoch: result.assignmentEpoch }
+  }
+
+  // POST /v1/assign through a front door (front-door-director.ts): read-only. The host's current
+  // placement here, for the account asking, or nothing; it never places or re-epochs a host.
+  async frontDoorConfirm(ask: { userId: string; relayHostId: string }): Promise<FrontDoorConfirm> {
+    if (this.config.backend !== 'object' || !this.pushed() || !verifiesHere(this.store, this.config.cellId, ask.relayHostId)) {
+      return { outcome: 'not_here' }
+    }
+    const current = this.store.assignment()
+    if (!current || current.userId !== ask.userId) { return { outcome: 'not_here' } }
+    return { outcome: 'confirmed', assignmentEpoch: current.assignmentEpoch }
   }
 
   // Only called with the director endpoints configured (directorAssign).

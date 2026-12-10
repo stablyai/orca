@@ -218,6 +218,8 @@ export class RelayOriginPool {
         relayHostId: this.options.relayHostId,
         reconnect: true,
         preferredRegion,
+        // Where the director's hostname is unreachable, the front door this host was last handed.
+        fallbackOrigin: this.assignment?.authOrigin ?? this.assignment?.cellUrl,
         isCurrent: () => this.isCurrent(),
         fetch: this.options.fetch
       })

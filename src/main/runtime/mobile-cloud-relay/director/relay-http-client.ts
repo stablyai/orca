@@ -211,6 +211,9 @@ type RelayAssignmentRequest = {
   requestDeadlineMs?: number
   isCurrent?: () => boolean
   assignRateGate?: RelayAssignRateGate
+  // The front door the host was last handed (its assignment's authOrigin or cellUrl): asked once
+  // when the director never answers, as where the director's hostname is unreachable (China).
+  fallbackOrigin?: string
 }
 
 export async function requestRelayAssignment(
@@ -230,49 +233,56 @@ export async function requestRelayAssignment(
     }
     throw error
   }
-  return await sendRelayAssignment(input, gate, rateKey)
+  return await sendRelayAssignment(input, (retryAfterMs) =>
+    gate.noteRetryAfter(rateKey, retryAfterMs)
+  )
 }
 
 // Compatibility field retries are one logical attempt/slot; rebooking would add 5s per fallback.
 async function sendRelayAssignment(
   input: RelayAssignmentRequest,
-  gate: RelayAssignRateGate,
-  rateKey: string
+  noteRetryAfter: (retryAfterMs: number) => void
 ): Promise<RelayAssignment> {
   // Superseded callers cannot assign after booking or between compatibility retries.
   if (input.isCurrent && !input.isCurrent()) {
     throw new RelayAssignAbortedError()
   }
-  const response = await (input.fetch ?? mainSessionFetch)(`${input.directorUrl}/v1/assign`, {
-    method: 'POST',
-    headers: {
-      authorization: `Bearer ${input.relayToken}`,
-      'content-type': 'application/json',
-      ...RELAY_ASSIGN_CAPABILITY_HEADERS
-    },
-    signal: AbortSignal.timeout(input.requestDeadlineMs ?? RELAY_HTTP_REQUEST_DEADLINE_MS),
-    body: JSON.stringify({
-      v: 1,
-      relayHostId: input.relayHostId,
-      ...(input.regionCorrection ? { regionCorrection: input.regionCorrection } : {}),
-      ...(input.preferredRegion ? { preferredRegion: input.preferredRegion } : {}),
-      ...(input.reconnect ? { reconnect: true } : {})
-    })
-  })
+  let response: Response
+  try {
+    response = await postRelayAssignment(input)
+  } catch (error) {
+    const fallback = input.fallbackOrigin
+    if (!fallback || fallback === input.directorUrl || !isCanonicalHttpsOrigin(fallback)) {
+      throw error
+    }
+    if (input.isCurrent && !input.isCurrent()) {
+      throw new RelayAssignAbortedError()
+    }
+    // Only an assignment from the front door is used: any refusal there (an origin that does not
+    // serve assign, or a host it does not hold) keeps the director's error and paces nothing.
+    try {
+      return await sendRelayAssignment(
+        { ...input, directorUrl: fallback, fallbackOrigin: undefined },
+        () => {}
+      )
+    } catch {
+      throw error
+    }
+  }
   if (!response.ok) {
     const retryAfterMs = relayRetryAfterMs(response.headers.get('retry-after'))
     if (retryAfterMs !== null) {
-      gate.noteRetryAfter(rateKey, retryAfterMs)
+      noteRetryAfter(retryAfterMs)
     }
     await cancelUnreadResponseBody(response)
     if (input.regionCorrection && response.status === 400) {
-      return await sendRelayAssignment({ ...input, regionCorrection: undefined }, gate, rateKey)
+      return await sendRelayAssignment({ ...input, regionCorrection: undefined }, noteRetryAfter)
     }
     if (input.preferredRegion && response.status === 400) {
-      return await sendRelayAssignment({ ...input, preferredRegion: undefined }, gate, rateKey)
+      return await sendRelayAssignment({ ...input, preferredRegion: undefined }, noteRetryAfter)
     }
     if (input.reconnect && response.status === 400) {
-      return await sendRelayAssignment({ ...input, reconnect: false }, gate, rateKey)
+      return await sendRelayAssignment({ ...input, reconnect: false }, noteRetryAfter)
     }
     throw new RelayHttpError('assignment', response.status, retryAfterMs)
   }
@@ -292,4 +302,23 @@ async function sendRelayAssignment(
     ...(alternateCellUrls ? { alternateCellUrls } : {}),
     ...(authOrigin ? { authOrigin } : {})
   }
+}
+
+function postRelayAssignment(input: RelayAssignmentRequest): Promise<Response> {
+  return (input.fetch ?? mainSessionFetch)(`${input.directorUrl}/v1/assign`, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${input.relayToken}`,
+      'content-type': 'application/json',
+      ...RELAY_ASSIGN_CAPABILITY_HEADERS
+    },
+    signal: AbortSignal.timeout(input.requestDeadlineMs ?? RELAY_HTTP_REQUEST_DEADLINE_MS),
+    body: JSON.stringify({
+      v: 1,
+      relayHostId: input.relayHostId,
+      ...(input.regionCorrection ? { regionCorrection: input.regionCorrection } : {}),
+      ...(input.preferredRegion ? { preferredRegion: input.preferredRegion } : {}),
+      ...(input.reconnect ? { reconnect: true } : {})
+    })
+  })
 }
