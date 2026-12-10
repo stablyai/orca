@@ -5,7 +5,10 @@ import {
 } from './rate-limit-window-localized-label'
 import { CURSOR_MODELS_BUCKET_NAME } from '../../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
 import { COPILOT_AIC_BUCKET_NAME } from '../../../../../shared/agent-usage/rate-limits/copilot-usage-buckets'
-import { isAntigravitySecondaryBucket } from '../../../../../shared/agent-usage/rate-limits/antigravity-usage-buckets'
+import {
+  isAntigravitySecondaryBucket,
+  selectAntigravitySummaryBuckets
+} from '../../../../../shared/agent-usage/rate-limits/antigravity-usage-buckets'
 import type {
   ProviderRateLimits,
   RateLimitWindow
@@ -176,6 +179,17 @@ export function getUsageHeadlineSection(
   t?: Translate,
   scope: UsageHeadlineScope = 'primary'
 ): UsageSection | null {
+  if (p.provider === 'antigravity' && p.buckets?.length && p.buckets.every(isGroupedUsagePool)) {
+    const blocked = new Set(p.buckets.filter((b) => b.usedPercent >= 100).map((b) => b.group))
+    const available = p.buckets.filter((b) => !blocked.has(b.group))
+    // If all groups are blocked, surface a capped hourly window with a known reset.
+    const cooldown =
+      !available.length &&
+      p.buckets.find((b) => b.usedPercent >= 100 && b.windowMinutes === 300 && b.resetsAt != null)
+    const candidates = selectAntigravitySummaryBuckets(available.length ? available : p.buckets)
+    const window = cooldown || candidates.reduce((a, b) => (b.usedPercent > a.usedPercent ? b : a))
+    return { window, label: formatPoolRosterLabel(window, p.buckets, t) }
+  }
   if (p.provider === 'cursor') {
     const primary = headlineSections(p, t, scope).find(
       (section) => section.label === CURSOR_MODELS_BUCKET_NAME

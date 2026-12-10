@@ -9,37 +9,128 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import { formatWindowLabel } from '../../../../../shared/agent-usage/rate-limits/rate-limit-window-label'
-import { formatCompactResetDuration } from '../usage/rate-limit-window-localized-label'
+import {
+  formatCompactResetDuration,
+  formatWindowLabel as formatLocalizedWindowLabel
+} from '../usage/rate-limit-window-localized-label'
 import { getUsageHeadlineSection, isScopedUsageWindow } from '../usage/usage-headline-sections'
+import { isGroupedUsagePool } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
+import { WEEKLY_WINDOW_MINUTES } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { formatPoolCardLabel } from '../usage/usage-pool-label'
 
 export type StatusBarUsageSection = {
   key: string
   window: RateLimitWindow
   label: string
+  compactUnit?: 'H' | 'W' | 'M'
+  icon?: 'gemini'
   labelFirst?: boolean
 }
 
 const STATUS_BAR_BUCKET_NAMES = new Set(['Flash', 'Pro', '1.5 Pro'])
 
+function compactWindowUnit(
+  p: ProviderRateLimits,
+  window: RateLimitWindow
+): StatusBarUsageSection['compactUnit'] {
+  if (
+    window === p.monthly ||
+    window.windowMinutes === 43_200 ||
+    (p.provider === 'cursor' &&
+      window.windowMinutes >= 28 * 1440 &&
+      window.windowMinutes <= 31 * 1440)
+  ) {
+    return 'M'
+  }
+  if (window.windowMinutes === WEEKLY_WINDOW_MINUTES) {
+    return 'W'
+  }
+  return window.windowMinutes === 300 ? 'H' : undefined
+}
+
+export function formatWindowCooldown(
+  section: StatusBarUsageSection,
+  now: number,
+  t: Translate
+): string | null {
+  const resetAt = validResetAt(section.window.resetsAt)
+  if (
+    !section.compactUnit ||
+    section.window.usedPercent < 100 ||
+    resetAt == null ||
+    resetAt <= now
+  ) {
+    return null
+  }
+  const minutes = Math.floor((resetAt - now) / 60_000)
+  const hours = Math.floor(minutes / 60)
+  if (section.compactUnit !== 'H' && hours >= 24) {
+    return `${Math.floor(hours / 24)}${t('auto.components.status.bar.StatusBar.resetDaySuffix', 'd')}`
+  }
+  return hours >= 1
+    ? `${hours}${t('auto.components.status.bar.StatusBar.resetHourSuffix', 'h')}`
+    : `${Math.max(1, minutes)}${t('auto.components.status.bar.StatusBar.resetMinuteSuffix', 'm')}`
+}
+
 function getHeadlineSections(p: ProviderRateLimits, t: Translate): StatusBarUsageSection[] {
-  // Why 'all': the status bar keeps Claude Fable in its headline, while Cursor/Copilot/Antigravity still pick their primary pool.
-  const headline = getUsageHeadlineSection(p, t, 'all')
+  const headline = getUsageHeadlineSection(p, t, 'primary') ?? getUsageHeadlineSection(p, t, 'all')
   if (!headline) {
     return []
   }
-  // Why: named pools read "Cursor Models 64%" in Detailed, so Compact keeps that order.
-  const isNamedBucket = p.buckets?.some((bucket) => bucket === headline.window) ?? false
-  // Why: Compact shows the percent only; names (Fable, pools) stay, reset countdowns live in the tooltip.
+  const selected = headline.window
+  const geminiGroup =
+    p.provider === 'antigravity' &&
+    isGroupedUsagePool(selected) &&
+    (/^gemini(?: models)?$/i.test(selected.group) || selected.id?.startsWith('gemini-'))
+      ? selected.group
+      : undefined
+  const windows = geminiGroup
+    ? (p.buckets?.filter((bucket) => bucket.group === geminiGroup) ?? [])
+    : p.provider === 'gemini' && !p.buckets?.length
+      ? [p.monthly, p.weekly, p.session].filter((w): w is RateLimitWindow => w != null)
+      : [selected]
+  const named = p.buckets?.some((bucket) => bucket === selected) ?? false
+  if (
+    compactWindowUnit(p, selected) &&
+    (isGroupedUsagePool(selected) || !isScopedUsageWindow(p, selected))
+  ) {
+    return windows
+      .sort((a, b) => b.windowMinutes - a.windowMinutes)
+      .flatMap((window, index) => {
+        const compactUnit = compactWindowUnit(p, window)
+        if (!compactUnit) {
+          return []
+        }
+        const period =
+          compactUnit === 'M'
+            ? t('auto.components.status.bar.tooltip.7f7f208060', 'Monthly')
+            : formatLocalizedWindowLabel(window.windowMinutes)
+        const label = isGroupedUsagePool(window)
+          ? formatPoolCardLabel(window, p.buckets ?? [], t)
+          : named
+            ? `${headline.label} · ${period}`
+            : period
+        return [
+          {
+            key: `window-${index}`,
+            window,
+            label,
+            compactUnit,
+            icon: geminiGroup ? ('gemini' as const) : undefined
+          }
+        ]
+      })
+  }
   const isTimeWindow =
-    !isNamedBucket &&
-    !isScopedUsageWindow(p, headline.window) &&
-    [p.session, p.weekly, p.monthly].includes(headline.window)
+    !named &&
+    !isScopedUsageWindow(p, selected) &&
+    [p.session, p.weekly, p.monthly].includes(selected)
   return [
     {
       key: 'headline',
       ...headline,
       label: isTimeWindow ? '' : headline.label,
-      labelFirst: isNamedBucket
+      labelFirst: named
     }
   ]
 }
