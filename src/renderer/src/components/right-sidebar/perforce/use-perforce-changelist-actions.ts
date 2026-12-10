@@ -121,7 +121,12 @@ export function usePerforceChangelistActions({
     const byChangelist = new Map<number, string[]>()
     for (const file of targets) {
       if (typeof file.changelist === 'number') {
-        byChangelist.set(file.changelist, [...(byChangelist.get(file.changelist) ?? []), file.path])
+        const paths = byChangelist.get(file.changelist)
+        if (paths) {
+          paths.push(file.path)
+        } else {
+          byChangelist.set(file.changelist, [file.path])
+        }
       }
     }
     void run(async () => {
