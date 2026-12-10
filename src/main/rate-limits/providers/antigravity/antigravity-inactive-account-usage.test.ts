@@ -96,6 +96,7 @@ describe('antigravity-inactive-account-usage', () => {
 
     expect(result.kind).toBe('ok')
     expect(observedArgs).toEqual(ANTIGRAVITY_USAGE_ARGS)
+    expect(observedArgs).not.toContain('--disable-slash-commands')
     expect(observedPrivateHome.startsWith(usageRoot)).toBe(true)
     expect(observedEnv.USERPROFILE).toBe(observedPrivateHome)
     expect(observedEnv.SSH_CONNECTION).toBeUndefined()
