@@ -19,6 +19,7 @@ import type { BridgeBinaryEvent } from '../bridge/screencast/bridge-screencast-b
 import type { BrowserScreencastFrame } from '../../browser/screencast/browser-screencast-protocol'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcEnvelopeFields } from '../../transport/rpc/rpc-envelope-fields'
+import { openBridgeHostSubscription } from './bridge-shared-client-events'
 
 export type BridgeEndReason = Extract<BridgeHostMessage, { type: 'end' }>['reason']
 
@@ -107,21 +108,19 @@ export class BridgeHostSubscriptions {
     const onBinaryFrame = wantsBinary
       ? (frame: BrowserScreencastFrame) => this.deliverBinaryFrame(id, frame)
       : undefined
-    const { holdReplay } = this.options
     let unsubscribe: () => void
     try {
-      unsubscribe = this.options.client.subscribe(
+      unsubscribe = openBridgeHostSubscription({
+        id,
         method,
         params,
-        (payload) => this.deliver(id, payload),
-        onBinaryFrame === undefined && envelope === undefined && holdReplay === undefined
-          ? undefined
-          : {
-              onBinaryFrame,
-              envelope,
-              holdReplay: holdReplay && ((resend) => holdReplay(id, resend))
-            }
-      )
+        client: this.options.client,
+        isOpen: () => this.open.get(id) === record,
+        deliver: (payload) => this.deliver(id, payload),
+        onBinaryFrame,
+        envelope,
+        holdReplay: this.options.holdReplay
+      })
     } catch (error) {
       this.open.delete(id)
       record.backlog?.dispose()

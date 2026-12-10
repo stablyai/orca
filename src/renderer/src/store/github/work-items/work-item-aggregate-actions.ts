@@ -11,11 +11,10 @@ import { sortWorkItemsByRecency } from '../../../../../shared/work-items/work-it
 import { PER_REPO_FETCH_LIMIT } from '../../../../../shared/work-items/work-item-pagination'
 import { getTaskSourceCacheScope } from '../../../../../shared/work-items/task-source-context'
 import { isGitHubWorkItemsQueryTooLarge } from '../../../../../shared/github/work-items/work-items-query-bounds'
-import { workItemsCacheKey, workItemsInflightRequestKey } from '../cache/cache-identity'
+import { workItemsCacheKey } from '../cache/cache-identity'
 import { isFresh, WORK_ITEMS_CACHE_TTL } from '../cache/cache-policy'
 import {
   acquireProviderRequestSlot as acquireWorkItemSlot,
-  inflightWorkItemsRequests,
   releaseProviderRequestSlot as releaseWorkItemSlot
 } from '../requests/request-coordination'
 import {
@@ -224,19 +223,11 @@ export const createWorkItemAggregateActions = (
           )
         : getWorkItemsCacheKeyForOwner(requestState, repoId, limit, query, repoPath)
     const cached = get().workItemsCache[key]
-    const requestContext = getGitHubWorkItemRequestContext(
-      requestState,
-      getGitHubSourceTarget(requestState, repo, options?.sourceContext),
-      repoId,
-      repoPath,
-      options?.sourceContext
-    )
-    const inflightKey = workItemsInflightRequestKey(key, requestContext.target)
-    if (isFresh(cached, WORK_ITEMS_CACHE_TTL) || inflightWorkItemsRequests.has(inflightKey)) {
+    if (isFresh(cached, WORK_ITEMS_CACHE_TTL)) {
       return
     }
     void get()
-      .fetchWorkItems(repoId, repoPath, limit, query, { sourceContext: options?.sourceContext })
+      .fetchWorkItems(repoId, repoPath, limit, query, options)
       .catch(() => {})
   }
 })

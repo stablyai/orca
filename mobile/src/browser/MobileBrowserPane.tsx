@@ -1,14 +1,19 @@
 /* oxlint-disable react-doctor/no-adjust-state-on-prop-change -- Why: mobile browser state mirrors a remote desktop screencast session and CDP dialogs, which are external systems that cannot be derived during render. */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { AppState } from 'react-native'
+import { AppState, useWindowDimensions } from 'react-native'
+import { getResponsiveLayoutMetrics } from '../layout/responsive-layout-metrics'
 import type { MobileBrowserTab } from '../session/tabs/mobile-session-tabs'
 import { translate } from '../i18n/mobile-i18n'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { BrowserScreencastFrameMetadata } from './screencast/browser-screencast-protocol'
-import type { MobileBrowserViewMode } from './screencast/browser-screencast-request-parameters'
 import {
-  getInitialMobileBrowserViewMode,
-  saveMobileBrowserViewMode
+  shouldSizeDesktopBrowserToPane,
+  type MobileBrowserViewMode
+} from './screencast/browser-screencast-request-parameters'
+import { useSettledBrowserViewport } from './screencast/use-settled-browser-screencast-request'
+import {
+  saveMobileBrowserViewMode,
+  useMobileBrowserViewMode
 } from './pane-view/mobile-browser-view-mode-state'
 import type {
   BrowserTouchLayout,
@@ -69,8 +74,21 @@ export function MobileBrowserPane({
   bare,
   pageOverlay
 }: MobileBrowserPaneProps) {
-  const [browserViewMode, setBrowserViewMode] = useState<MobileBrowserViewMode>(() =>
-    getInitialMobileBrowserViewMode(worktreeId, tab.browserPageId, tab.url)
+  const windowDimensions = useWindowDimensions()
+  const isTabletWindow = getResponsiveLayoutMetrics(
+    windowDimensions.width,
+    windowDimensions.height
+  ).isTabletLayout
+  const [layout, setLayout] = useState<BrowserTouchLayout | null>(null)
+  const settledViewport = useSettledBrowserViewport(layout, windowDimensions)
+  const prefersDesktopPane = settledViewport.layout
+    ? shouldSizeDesktopBrowserToPane(settledViewport.layout, settledViewport.windowSize)
+    : isTabletWindow
+  const browserViewMode = useMobileBrowserViewMode(
+    worktreeId,
+    tab.browserPageId,
+    tab.url,
+    prefersDesktopPane
   )
   const cacheKey = makeBrowserFrameCacheKey(worktreeId, tab.browserPageId, browserViewMode)
   const cachedInitialFrame = peekCachedBrowserFrame(cacheKey)
@@ -89,7 +107,6 @@ export function MobileBrowserPane({
   const pagePrompts = useMobileBrowserPagePrompts({ client, onToast })
   const relaysPagePrompts = useRouteRelaysCapability(BROWSER_PAGE_PROMPTS_RUNTIME_CAPABILITY)
   const [zoom, setZoom] = useState<BrowserZoomState>(DEFAULT_ZOOM)
-  const [layout, setLayout] = useState<BrowserTouchLayout | null>(null)
   // Why: a new id per return, so a leave and return that React batches into one render still restart the stream.
   const [foregroundVisit, setForegroundVisit] = useState<number | null>(
     AppState.currentState === 'active' ? 0 : null
@@ -159,11 +176,7 @@ export function MobileBrowserPane({
   useEffect(() => {
     lastZoomResetUrlRef.current = tab.url || 'about:blank'
     resetBrowserZoomState()
-  }, [resetBrowserZoomState, tab.browserPageId, tab.url])
-
-  useEffect(() => {
-    setBrowserViewMode(getInitialMobileBrowserViewMode(worktreeId, tab.browserPageId, tab.url))
-  }, [tab.browserPageId, tab.url, worktreeId])
+  }, [browserViewMode, resetBrowserZoomState, tab.browserPageId, tab.url])
 
   const binaryScreencastGranted = useBrowserBinaryScreencastGrant()
 
@@ -193,6 +206,7 @@ export function MobileBrowserPane({
     lastStreamCacheKeyRef,
     lastZoomResetUrlRef,
     layout,
+    settledViewport,
     resetBrowserZoomState,
     screencastSupported,
     setAddressValue,
@@ -316,12 +330,11 @@ export function MobileBrowserPane({
 
   const selectBrowserViewMode = useCallback(
     (mode: MobileBrowserViewMode) => {
-      if (browserViewMode === mode) {
+      if (!tab.browserPageId || browserViewMode === mode) {
         return
       }
-      // Why: preserve explicit page-scoped choices across normal browser pane remounts.
-      saveMobileBrowserViewMode(worktreeId, tab.browserPageId, mode)
-      setBrowserViewMode(mode)
+      // Why: persist explicit page-scoped choices across remounts and app restarts.
+      void saveMobileBrowserViewMode(worktreeId, tab.browserPageId, mode)
       resetBrowserZoomState()
     },
     [browserViewMode, resetBrowserZoomState, tab.browserPageId, worktreeId]

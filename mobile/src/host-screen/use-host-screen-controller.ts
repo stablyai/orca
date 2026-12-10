@@ -41,12 +41,15 @@ export type HostScreenProps = {
   embedded?: boolean
   // Layout-mounted sidebars lack route params; receive them explicitly.
   hostId?: string
+  // True while a mounted embedded sidebar is collapsed off-screen.
+  hidden?: boolean
   onHideSidebar?: () => void
 }
 
 export function useHostScreenController({
   embedded = false,
   hostId: hostIdProp,
+  hidden = false,
   onHideSidebar
 }: HostScreenProps = {}) {
   const t = useMobileTranslation()
@@ -66,8 +69,13 @@ export function useHostScreenController({
   const relayRecovery = useRelayRecoveryStatus(hostId)
   const forgetHostClient = useForgetHostClient()
   const forceReconnectHost = useForceReconnect()
-  const { hostCapabilities, statusReadable, floatingWorkspaceEnabled, hostInstallationId } =
-    useHostProtocolGates()
+  const {
+    hostCapabilities,
+    statusPending,
+    statusReadable,
+    floatingWorkspaceEnabled,
+    hostInstallationId
+  } = useHostProtocolGates()
   const storedHost = peekStoredHost(hostId)
   const state = useHostScreenState(hostId, storedHost)
   const settings = useHostViewSettings({ client, connState, state })
@@ -90,7 +98,7 @@ export function useHostScreenController({
   )
 
   useHostScreenIdentity({ client, hostId, state })
-  const sidebarFeed = useSwitchedHostSidebarFeed(client, hostId)
+  const sidebarFeed = useSwitchedHostSidebarFeed(client, hostId, !hidden)
   // The host's botsChanged re-reads its own bots; a reconnect or the foreground, every host's.
   const [botsChangeKeys, noteBotsChanged] = useReducer(
     (keys: Record<BotsChangeScope, number>, scope: BotsChangeScope) => ({
@@ -101,12 +109,35 @@ export function useHostScreenController({
   )
   // The computer New bot starts on, while it is open.
   const [newBotHostId, setNewBotHostId] = useState<ExecutionHostId | null>(null)
+  // Close sidebar-owned sheets if the sidebar collapses (e.g. flattening out of book posture).
+  if (hidden) {
+    if (state.showWorkspaceOptions) {
+      state.setShowWorkspaceOptions(false)
+    }
+    if (state.actionTarget !== null) {
+      state.setActionTarget(null)
+    }
+    if (state.confirmDelete !== null) {
+      state.setConfirmDelete(null)
+    }
+    if (state.confirmRemoveHost) {
+      state.setConfirmRemoveHost(false)
+    }
+    if (state.showNewWorktree) {
+      state.setNewWorktreeVisible(false)
+    }
+    if (newBotHostId !== null) {
+      setNewBotHostId(null)
+    }
+  }
   const catalog = useHostWorktreeCatalog({
     client,
     connState,
     embedded,
+    hidden,
     hostCapabilities,
     hostStatusReadable: statusReadable,
+    hostStatusPending: statusPending,
     hostId,
     sidebarFeed: sidebarFeed?.triggers ?? null,
     state,
@@ -164,7 +195,8 @@ export function useHostScreenController({
     pairedChangeKey:
       botsChangeKeys.host + botsChangeKeys['host-threads'] + botsChangeKeys['host-own-work'],
     pairedThreadsKey: botsChangeKeys['host-threads'],
-    pairedOwnWorkKey: botsChangeKeys['host-threads'] + botsChangeKeys['host-own-work']
+    pairedOwnWorkKey: botsChangeKeys['host-threads'] + botsChangeKeys['host-own-work'],
+    paused: hidden
   })
   const sectionsResult = useHostListSections({
     client,
@@ -179,21 +211,26 @@ export function useHostScreenController({
     state,
     bots,
     capBots: !embedded && !isWideLayout,
-    refreshGeneration: catalog.refreshGeneration
+    refreshGeneration: catalog.refreshGeneration,
+    hidden
   })
   const { collapsedGroups, projectOrderBy } = sectionsResult
   const { uniqueRepos, hiddenProjects } = sectionsResult
-  const activeFilterCount = useMemo(
+  const { activeFilterCount, showClearProjectFilter } = useMemo(
     () =>
       summarizeActiveWorkspaceFilters(
         state.view.filters,
         uniqueRepos.map((repo) => repo.id),
         hiddenProjects.isProjectHidden
-      ).activeFilterCount,
+      ),
     [state.view.filters, uniqueRepos, hiddenProjects]
   )
   const existingWorktreePaths = useMemo(() => state.worktrees.map((w) => w.path), [state.worktrees])
-  const activeWorktreeScroll = useActiveWorktreeScroll(sectionsResult.sections, collapsedGroups)
+  const activeWorktreeScroll = useActiveWorktreeScroll(
+    sectionsResult.sections,
+    collapsedGroups,
+    !hidden
+  )
   // Rebuilds the connection where this document owns it; a page in the app shell can only nudge it.
   const reconnect =
     hostId && forceReconnectHost
@@ -205,6 +242,7 @@ export function useHostScreenController({
   return {
     actions,
     activeFilterCount,
+    showClearProjectFilter,
     activeWorktreeScroll,
     bots,
     catalog,
@@ -223,6 +261,7 @@ export function useHostScreenController({
     hostCapabilities,
     hostDisplay,
     hostId,
+    hidden,
     insets,
     isReadOnly: connState === 'auth-failed',
     isWideLayout,

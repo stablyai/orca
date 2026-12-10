@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
   GenerateIssueSummary,
@@ -14,8 +13,8 @@ import { addFanoutListener } from '../../runtime/events/event-listener-fanout'
 
 export function registerJiraIssueSummaryGenerationHandlers(
   store: Pick<Store, 'getSettings'>,
-  commitMessageAgentEnv?: CommitMessageAgentEnvironmentResolvers,
-  ipc: IpcHandleRegistrar = ipcMain
+  commitMessageAgentEnv: CommitMessageAgentEnvironmentResolvers | undefined,
+  ipc: IpcHandleRegistrar
 ): void {
   ipc.handle('jira:generateIssueSummary', async (event, args: unknown) => {
     const request = GenerateIssueSummary.parse(args)

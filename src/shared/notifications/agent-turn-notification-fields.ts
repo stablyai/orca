@@ -9,6 +9,7 @@ import {
 } from '../agent-status/lifecycle/agent-main-agent-verdict'
 import { parseAskFromStatus } from '../native-chat/input/native-chat-ask'
 import { parseNativeChatApprovalEnvelope } from '../native-chat/input/approvals/native-chat-approval-envelope'
+import type { AgentSessionStatusSummary } from '../agent-session/agent-session-wire'
 import type { NotificationDispatchRequest } from './notification-settings-types'
 
 type AgentTurnRow = AgentMainAgentVerdictSource &
@@ -72,4 +73,13 @@ function agentPendingPrompt(row: AgentTurnRow): NotificationDispatchRequest['age
   return approval && approval.tool === row.toolName && row.toolInput
     ? { approval: true }
     : undefined
+}
+
+/** Names the question a chat waits on, from its host status. An approval adds nothing: its
+ *  `awaitsApproval.tool` is a prompt title for most providers, not a tool name. */
+export function agentSessionPendingQuestionFields(
+  summary: Pick<AgentSessionStatusSummary, 'awaitsBlockingQuestion'> | undefined
+): Pick<NotificationDispatchRequest, 'agentPendingPrompt'> {
+  const question = summary?.awaitsBlockingQuestion?.text
+  return question ? { agentPendingPrompt: { question } } : {}
 }
