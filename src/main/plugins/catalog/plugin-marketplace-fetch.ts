@@ -30,12 +30,12 @@ import {
   listCatalogObjects,
   listCatalogPaths,
   LS_TREE_PATH_CHUNK_CHARS,
+  pluginGitFetchesBlobsOnDemand,
   readCatalogRound
 } from './plugin-catalog-fetch-round'
 import { resolvePluginGitRefCommit } from '../installation/plugin-git-ref-resolution'
 import {
   PluginGitFullDownloadRequired,
-  pluginGitFetchesBlobsOnDemand,
   readPluginGitCommit,
   type PluginGitObjectFetcher
 } from '../installation/plugin-git-repository'

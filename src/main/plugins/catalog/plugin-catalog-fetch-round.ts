@@ -1,7 +1,11 @@
 import { PLUGIN_IMAGE_RULES } from '../../../shared/plugins/images/plugin-image-fields'
 import { gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
 import { offlineGitEnv } from '../../git/command-runner/git-environment/git-process-env'
-import type { PluginGitObjectFetcher } from '../installation/plugin-git-repository'
+import {
+  gitSupportsBlobFetch,
+  pluginGitUrlResolvesToHttps,
+  type PluginGitObjectFetcher
+} from '../installation/plugin-git-repository'
 import { readPluginGitBatchBlobs, type PluginGitTreeEntry } from '../installation/plugin-git-tree'
 import type { PluginImageCache } from '../media/plugin-image-cache'
 import { reuseCachedCatalogBlobs } from './plugin-catalog-cached-blobs'
@@ -26,6 +30,23 @@ export const CATALOG_BLOB_CACHE_MAX_BYTES = 96 * 1024 * 1024
 export const CATALOG_BLOB_ROUND_MAX_BYTES = 32 * 1024 * 1024
 // A size-limited fetch resends every blob of the commit up to its limit, including ones already local.
 const CATALOG_TAIL_FETCH_MAX_BYTES = 32 * 1024 * 1024
+
+const blobsOnDemand = new Map<string, Promise<boolean>>()
+
+/** Whether a catalog read of `url` can stay blobless and fetch single blobs later: HTTPS and Git
+ *  2.29+. Why remembered per URL: refreshes and image reads ask often, and each check runs Git;
+ *  an insteadOf rewrite changed while Orca runs applies after a restart. */
+export function pluginGitFetchesBlobsOnDemand(url: string): Promise<boolean> {
+  let known = blobsOnDemand.get(url)
+  if (!known) {
+    known = gitSupportsBlobFetch().then(
+      async (supported) => supported && (await pluginGitUrlResolvesToHttps(url))
+    )
+    blobsOnDemand.set(url, known)
+    void known.catch(() => blobsOnDemand.delete(url))
+  }
+  return known
+}
 
 /** A regular file's size and, when it fit the largest requested limit, its bytes; null when absent. */
 export type CatalogFile = { size: number; bytes: Buffer | null } | null

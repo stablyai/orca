@@ -7,7 +7,6 @@ import {
 } from '../../../shared/plugins/images/plugin-image-fields'
 import {
   PluginGitFullDownloadRequired,
-  pluginGitFetchesBlobsOnDemand,
   readPluginGitCommit
 } from '../installation/plugin-git-repository'
 import type { PluginGitTreeEntry } from '../installation/plugin-git-tree'
@@ -17,6 +16,7 @@ import {
   CATALOG_FETCH_ROUND_MAX_OBJECTS,
   listCatalogBlobs,
   listCatalogObjects,
+  pluginGitFetchesBlobsOnDemand,
   readCatalogRound,
   type CatalogFile
 } from './plugin-catalog-fetch-round'
