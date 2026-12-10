@@ -187,7 +187,7 @@ export class DeviceRegistryStore {
   /** Writes `devices` merged over the file as it is now; memory takes the result. */
   protected save(
     devices: readonly DeviceEntry[],
-    options: { durable?: boolean } = {},
+    options: { durable?: boolean; accessEdits?: ReadonlySet<string> } = {},
     before: readonly DeviceEntry[] = this.devices
   ): DeviceEntry[] {
     this.assertReadable()

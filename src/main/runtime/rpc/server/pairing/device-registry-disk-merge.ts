@@ -29,14 +29,16 @@ const TORN_READ_RETRY_MS = 25
  *   holds those ids, so a stale writer putting a revoked row back can't get it adopted;
  * - a sighting never goes backwards, so a stale writer cannot turn a paired row back into an
  *   unscanned (expirable, rotatable) offer;
- * - a row's projects edited on disk are taken unless this save edits them, so another writer's
- *   narrowing applies here without a restart.
+ * - a row's projects edited on disk are taken unless this save edits them (or names them in
+ *   `accessEdits`, an explicit request even when memory already held that value), so another
+ *   writer's narrowing applies here without a restart.
  */
 export function mergeDeviceRegistrySave(
   before: readonly DeviceEntry[],
   next: readonly DeviceEntry[],
   disk: DeviceRegistryFileRead,
-  removed: ReadonlySet<string> = new Set()
+  removed: ReadonlySet<string> = new Set(),
+  accessEdits: ReadonlySet<string> = new Set()
 ): DeviceEntry[] {
   const known = new Set([...before.map((device) => device.deviceId), ...removed])
   const onDisk = new Set(disk.devices.map((device) => device.deviceId))
@@ -51,7 +53,7 @@ export function mergeDeviceRegistrySave(
         return onDiskRow
           ? withDiskProjectAccess(
               withLatestSighting(device, onDiskRow.lastSeenAt),
-              beforeById.get(device.deviceId),
+              accessEdits.has(device.deviceId) ? undefined : beforeById.get(device.deviceId),
               onDiskRow
             )
           : device
@@ -132,7 +134,12 @@ export class DeviceRegistryWriter {
   write(
     before: readonly DeviceEntry[],
     next: readonly DeviceEntry[],
-    options: { durable?: boolean; backupCorrupt?: boolean; onCorruptBackedUp?: () => void } = {}
+    options: {
+      durable?: boolean
+      accessEdits?: ReadonlySet<string>
+      backupCorrupt?: boolean
+      onCorruptBackedUp?: () => void
+    } = {}
   ): DeviceEntry[] {
     const saving = new Set(next.map((device) => device.deviceId))
     for (const { deviceId } of before) {
@@ -171,7 +178,7 @@ export class DeviceRegistryWriter {
       const merged =
         disk.unreadable || disk.corruptFilePending
           ? [...next]
-          : mergeDeviceRegistrySave(before, next, disk, this.removedIds)
+          : mergeDeviceRegistrySave(before, next, disk, this.removedIds, options.accessEdits)
       const persisted = pinRestrictedProjectAccess(merged.map(stripPlaintextTokensForDisk))
       let unchanged = true
       const rows = persisted.map(encodeDeviceRowForDisk)

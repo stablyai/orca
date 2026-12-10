@@ -269,8 +269,11 @@ export function RuntimePairingUrlGenerator({
     grantStatus !== 'removed' &&
     linkExpiry?.kind !== 'expired'
   const handleAccessSaved = (deviceId: string, access: RuntimeProjectAccess | null): void => {
-    // Keep the cached access in step, so a failed grant reload can't pair the link with stale access.
-    if (access && deviceId === runtimePairingLinkCache.runtimePairingDeviceId) {
+    // Keep the cached link in step, so a failed grant reload can't show stale access or a dead link.
+    const isGeneratedLink = deviceId === runtimePairingLinkCache.runtimePairingDeviceId
+    if (isGeneratedLink && access === null) {
+      clearGeneratedUrls()
+    } else if (isGeneratedLink && access) {
       runtimePairingLinkCache.generatedProjectAccess = access
       if (mountedRef.current) {
         setGeneratedProjectAccess(access)
