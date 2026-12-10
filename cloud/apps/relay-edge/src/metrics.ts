@@ -56,6 +56,9 @@ export type MetricEvent =
   // Edge-native director endpoints (director.ts): label '<route>:<status>' ('assign:200',
   // 'connect:101'), or 'config:<problem>' for a malformed DIRECTOR_* setup (per isolate).
   | 'director'
+  // Director calls through a front door (front-door-director.ts): label '<route>:<status>', or
+  // 'config:<problem>' for a malformed FRONT_DOOR_DIRECTOR (per isolate).
+  | 'front_door_director'
 
 // blobs: [event, label, version, reason, place]; doubles: [value, ...extra]. place is the
 // client's ingress '<continent>/<colo>' (e.g. 'AS/HKG'), '' where no client is involved. A verified
