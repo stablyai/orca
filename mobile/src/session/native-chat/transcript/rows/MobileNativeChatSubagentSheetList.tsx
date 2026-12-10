@@ -5,6 +5,7 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { MobileNativeChatRowProps } from '../projection/use-mobile-native-chat-row-props'
 import { MobileNativeChatMessage } from '../messages/MobileNativeChatMessage'
 import { MobileNativeChatOpenSubagentContext } from '../messages/mobile-native-chat-open-subagent'
+import { MobileNativeChatScrollMotion } from '../viewport/mobile-native-chat-scroll-motion'
 import {
   pickSubagentSheetAnchor,
   subagentSheetAnchorShift,
@@ -42,6 +43,8 @@ const KEEP_TAIL_WHEN_NEAR = { minIndexForVisible: 0, autoscrollToTopThreshold: N
 const IS_WEB = Platform.OS === 'web'
 // Consecutive pages that add no rows for this child before we stop asking.
 const MAX_EMPTY_PAGES = 8
+// How often a held correction rechecks whether the reader has settled.
+const SETTLE_RETRY_MS = 50
 // RN Web passes it through to CSS; ViewStyle doesn't name it.
 type NoBrowserAnchoring = ViewStyle & { overflowAnchor: 'none' }
 // Chromium would anchor too and double our correction; WKWebView has no CSS anchoring, so we are the only owner.
@@ -70,7 +73,13 @@ function drawnCells(scroller: HTMLElement): SubagentSheetCell[] {
   })).filter((c) => Number.isFinite(c.top))
 }
 
-// RN Web lacks maintainVisibleContentPosition: keep the reader's row in place when the newest end grows while they are scrolled up.
+// The anchor row's older edge, where streamed text pushes it.
+function edgeWithin(row: Element, scroller: Element): number | undefined {
+  const top = topWithin(row, scroller)
+  return top === undefined || !(row instanceof HTMLElement) ? undefined : top + row.offsetHeight
+}
+
+// RN Web lacks maintainVisibleContentPosition: keep the reader's text in place when the newest end grows while they are scrolled up.
 function useWebNewestEndAnchor(
   list: React.RefObject<FlatList<MobileNativeChatRowProps> | null>
 ): void {
@@ -80,32 +89,66 @@ function useWebNewestEndAnchor(
     if (!IS_WEB || !scroller || !content || typeof ResizeObserver === 'undefined') {
       return
     }
+    // WebKit stops a fling on any scroll write, so hold corrections while the reader touches or scrolls.
+    const motion = new MobileNativeChatScrollMotion(scroller.scrollTop)
+    const detachInput = motion.attach(scroller)
     let anchor: SubagentSheetAnchor | null = null
+    // Shift owed while the reader was moving; paid once they settle.
+    let owed = 0
+    let retry: ReturnType<typeof setTimeout> | undefined
     const remember = (offset: number): void => {
       anchor = offset > NEAR_TAIL_PX ? pickSubagentSheetAnchor(drawnCells(scroller), offset) : null
+      if (!anchor) {
+        owed = 0
+      }
     }
-    const onScroll = (): void => remember(scroller.scrollTop)
-    // Runs after layout and before paint, so the reader never sees the shifted frame.
-    const observer = new ResizeObserver(() => {
+    const pay = (): void => {
+      retry = undefined
+      if (owed === 0) {
+        return
+      }
+      if (!motion.mayCorrect()) {
+        retry = setTimeout(pay, SETTLE_RETRY_MS)
+        return
+      }
+      const offset = scroller.scrollTop + owed
+      owed = 0
+      list.current?.scrollToOffset({ offset, animated: false })
+      motion.wrote(scroller.scrollTop)
+      // Track the offset we wrote so a second resize before the scroll event does not count the shift twice.
+      remember(scroller.scrollTop)
+    }
+    // Edges are layout positions, so any anchor move is growth; book it before re-picking, since a scroll event can land before the resize callback.
+    const reconcile = (): void => {
       const row = anchor
         ? scroller.querySelector(`[data-testid="${ROW_ID}${CSS.escape(anchor.key)}"]`)
         : null
-      const shift = subagentSheetAnchorShift(
+      owed += subagentSheetAnchorShift(
         anchor,
-        row ? topWithin(row, scroller) : undefined,
+        row ? edgeWithin(row, scroller) : undefined,
         NEAR_TAIL_PX
       )
-      const offset = scroller.scrollTop + shift
-      if (shift !== 0) {
-        list.current?.scrollToOffset({ offset, animated: false })
+      remember(scroller.scrollTop)
+      if (retry === undefined) {
+        pay()
       }
-      // Track the offset we wrote so a second resize before the scroll event does not count the shift twice.
-      remember(offset)
-    })
+    }
+    const onScroll = (): void => {
+      motion.scrolled(
+        scroller.scrollTop,
+        scroller.scrollHeight - scroller.clientHeight,
+        () => false
+      )
+      reconcile()
+    }
+    // Runs after layout and before paint, so the reader never sees the shifted frame.
+    const observer = new ResizeObserver(reconcile)
     observer.observe(content)
     scroller.addEventListener('scroll', onScroll, { passive: true })
     return () => {
+      clearTimeout(retry)
       observer.disconnect()
+      detachInput()
       scroller.removeEventListener('scroll', onScroll)
     }
   }, [list])
