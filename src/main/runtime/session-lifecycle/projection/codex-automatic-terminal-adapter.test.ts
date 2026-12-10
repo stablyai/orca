@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -26,25 +26,55 @@ function home(): string {
   return dir
 }
 
+const CUT = {
+  type: 'event_msg',
+  payload: {
+    type: 'task_complete',
+    turn_id: 'cut',
+    error: { message: 'Usage limit', codex_error_info: 'usage_limit_exceeded' }
+  }
+}
+/** As Codex 0.172 records a user's `/goal clear` typed in the pane after the cut. */
+const USER_CLEARED_GOAL = {
+  type: 'response_item',
+  payload: {
+    type: 'message',
+    role: 'user',
+    content: [{ type: 'input_text', text: 'User cleared the goal.' }],
+    internal_chat_message_metadata_passthrough: { content_item_kinds: ['user.goal'] }
+  }
+}
+
+function rollout(records: readonly unknown[]): string {
+  const file = join(home(), 'rollout.jsonl')
+  writeFileSync(file, records.map((r) => `${JSON.stringify(r)}\n`).join(''))
+  return file
+}
+
 /** Moves one usage-limited Codex pane to a home and returns the follow-up Orca types there. */
 async function followupAfterMove(
   failure: AgentTurnFailure,
-  launchHome: string | null
+  launchHome: string | null,
+  transcriptPath = rollout([CUT])
 ): Promise<string | undefined> {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mover reads only ptyId here; the restart is faked.
   const pty = { ptyId: 'p1', worktreeId: 'wt' } as RuntimePtyWorktreeRecord
   const pane: AutomaticSwitchTerminalPane = {
     agent: 'codex',
     pty,
     paneKey: 't1:l1',
-    session: { key: 'session_id', id: 'thread-1' }
+    session: { key: 'session_id', id: 'thread-1', transcriptPath }
   }
-  const codex = createCodexAutomaticTerminalAdapter({
+  const runtime = {
     store: () => ({ getSettings: () => ({}) }),
     getAgentStatusRowsForPane: () => [
       { agentType: 'codex', mainAgent: { state: 'done', outcome: 'failure', failure } }
     ],
     codexLaunchHome: () => launchHome
-  } as unknown as CodexAutomaticTerminalRuntime)
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: continuePrompt reads only these three members.
+  const rt = runtime as unknown as CodexAutomaticTerminalRuntime
+  const codex = createCodexAutomaticTerminalAdapter(rt)
   let typed: string | undefined
   const mover = new AutomaticPaneMover({
     isSwitchingEnabled: () => true,
@@ -85,4 +115,12 @@ it('types /goal resume only for a goal the limit stopped, on a home sharing the 
   )
   // A turn the user typed, or one that paused or finished its goal, keeps today's message.
   expect(await followupAfterMove(LIMIT, shared)).toBe(NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE)
+  // A goal the user cleared or paused in the pane after the cut is never resumed.
+  expect(
+    await followupAfterMove(
+      { ...LIMIT, goalStopped: true },
+      shared,
+      rollout([CUT, USER_CLEARED_GOAL])
+    )
+  ).toBe(NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE)
 })

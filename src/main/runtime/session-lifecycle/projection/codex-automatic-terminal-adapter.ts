@@ -1,3 +1,7 @@
+import { open } from 'node:fs/promises'
+import { record } from '../../../../shared/agent-hook-listener/providers/codex/codex-rollout-jsonl-format'
+import { isCodexParentStatusTranscriptLine } from '../../../../shared/agent-hook-listener/providers/codex/codex-status-transcript-line'
+import { codexRolloutEndsAtLimitCut } from '../../../../shared/agent-hook-listener/providers/codex/codex-turn-transcript'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { usageLimitResetsAt } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
 import {
@@ -32,7 +36,34 @@ export type CodexAutomaticTerminalRuntime = Omit<AutomaticTerminalRuntime, 'stor
     paneKey: string
   ): { agent?: string; providerSession?: AgentProviderSessionMetadata } | undefined
 }
-const GOAL_STORE_READ_TIMEOUT_MS = 5_000
+const GOAL_READ_TIMEOUT_MS = 5_000
+const ROLLOUT_TAIL_BYTES = 256 * 1024
+
+/** The row's goal flag is from the cut's end; a /goal pause or clear typed since leaves it stale. */
+async function rolloutStillAtLimitCut(path: string): Promise<boolean> {
+  const handle = await open(path, 'r')
+  try {
+    const { size } = await handle.stat()
+    const start = Math.max(0, size - ROLLOUT_TAIL_BYTES)
+    const tail = Buffer.alloc(size - start)
+    await handle.read(tail, 0, tail.length, start)
+    const lines = tail
+      .toString('utf8')
+      .split('\n')
+      .slice(start > 0 ? 1 : 0)
+    return codexRolloutEndsAtLimitCut(
+      lines.filter(isCodexParentStatusTranscriptLine).flatMap((line) => {
+        try {
+          return [record(JSON.parse(line)) ?? {}]
+        } catch {
+          return []
+        }
+      })
+    )
+  } finally {
+    await handle.close()
+  }
+}
 const isLocalLivePty = (pty?: RuntimePtyWorktreeRecord): pty is RuntimePtyWorktreeRecord =>
   Boolean(pty?.connected && pty.connectionId === null && !pty.isWsl && !pty.wslDistro)
 
@@ -89,17 +120,20 @@ export function createCodexAutomaticTerminalAdapter(
     },
     continuePrompt: (pane) => {
       const row = rt.getAgentStatusRowsForPane(pane.paneKey).find((c) => c.agentType === 'codex')
-      if (!row?.mainAgent?.failure?.goalStopped) {
+      const rollout = pane.session?.transcriptPath
+      if (!row?.mainAgent?.failure?.goalStopped || !rollout) {
         return Promise.resolve(undefined)
       }
       // Another home's goal store has no such goal, and Codex would answer that none exists.
       const prompt = (async () => {
         const home = rt.codexLaunchHome?.()
-        return home !== undefined && (await codexHomeUsesSharedStore(home))
+        return home !== undefined &&
+          (await rolloutStillAtLimitCut(rollout)) &&
+          (await codexHomeUsesSharedStore(home))
           ? '/goal resume'
           : undefined
       })()
-      return withTimeout(prompt, GOAL_STORE_READ_TIMEOUT_MS, undefined)
+      return withTimeout(prompt, GOAL_READ_TIMEOUT_MS, undefined)
     },
     paneAccount: (pane) => {
       const record = rt.codexPaneAccount(pane.pty.ptyId)

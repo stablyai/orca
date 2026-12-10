@@ -14,6 +14,7 @@ import {
   createCodexSubagentTranscriptState,
   reconcileCodexSubagentTranscript
 } from './codex-subagent-transcript'
+import { codexRolloutEndsAtLimitCut } from './codex-turn-transcript'
 
 const dirs: string[] = []
 afterEach(() => {
@@ -156,6 +157,31 @@ describe('codex rollout turn-end failure and rate-limit reset', () => {
     expect(stopped('user-cut')).toBeUndefined()
     expect(stopped('paused-cut')).toBeUndefined()
     expect(stopped('done-cut')).toBeUndefined()
+  })
+
+  it('keeps a limit-stopped goal only while nothing changed the goal after the cut', () => {
+    const cut = ev({
+      type: 'task_complete',
+      turn_id: 'cut',
+      error: { message: 'Usage limit', codex_error_info: 'usage_limit_exceeded' }
+    })
+    const userGoal = {
+      type: 'response_item',
+      timestamp: TURN_TS,
+      payload: {
+        type: 'message',
+        role: 'user',
+        internal_chat_message_metadata_passthrough: { content_item_kinds: ['user.goal'] }
+      }
+    }
+    const paused = ev({ type: 'thread_goal_updated', goal: { status: 'paused' } })
+    expect(codexRolloutEndsAtLimitCut([cut])).toBe(true)
+    expect(codexRolloutEndsAtLimitCut([cut, userGoal])).toBe(false)
+    expect(codexRolloutEndsAtLimitCut([cut, paused])).toBe(false)
+    expect(codexRolloutEndsAtLimitCut([cut, ev({ type: 'task_started', turn_id: 'next' })])).toBe(
+      false
+    )
+    expect(codexRolloutEndsAtLimitCut([ev({ type: 'task_complete', turn_id: 'ok' })])).toBe(false)
   })
 
   it('only decodes token_count rate_limits on parent rollouts without triggering poll churn', () => {

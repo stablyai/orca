@@ -44,8 +44,15 @@ async function resumeUsageLimitedThreadGoal(
   if (!record || refuseThreadGoalUnsupported(adapter, agents, record.provider)) {
     return
   }
-  const { journal } = await host.conversation(sessionId)
-  if ((await journal.reads.threadGoalSource()).goal?.status !== 'usageLimited') {
+  const { reads } = (await host.conversation(sessionId)).journal
+  if ((await reads.threadGoalSource()).goal?.status !== 'usageLimited') {
+    return
+  }
+  // A continue the user stopped meanwhile leaves no run to join; the goal would restart work.
+  const continuing =
+    (await reads.pendingSubmissions()).some((s) => s.origin === 'host') ||
+    (await reads.runningTurn({ root: true })) !== null
+  if (!continuing) {
     return
   }
   // Entropy names the cut, so each continued cut owns one goal operation.

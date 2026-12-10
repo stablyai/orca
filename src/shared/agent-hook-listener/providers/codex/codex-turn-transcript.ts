@@ -146,12 +146,44 @@ export function trackCodexGoalTurn(
       ? { turnId, goalChanged: false }
       : undefined
   }
-  const changesGoal =
-    (recordValue.type === 'event_msg' && payload?.type === 'thread_goal_updated') ||
-    (recordValue.type === 'response_item' &&
-      payload?.type === 'function_call' &&
-      payload.name === 'update_goal')
-  return turn && changesGoal ? { ...turn, goalChanged: true } : turn
+  return turn && isCodexGoalChangeRecord(recordValue) ? { ...turn, goalChanged: true } : turn
+}
+
+/** A goal set, a user's /goal instruction (pause, clear), or the agent's own update_goal call. */
+function isCodexGoalChangeRecord(recordValue: JsonRecord): boolean {
+  const payload = record(recordValue.payload)
+  if (recordValue.type === 'event_msg') {
+    return payload?.type === 'thread_goal_updated'
+  }
+  if (recordValue.type !== 'response_item') {
+    return false
+  }
+  if (payload?.type === 'function_call') {
+    return payload.name === 'update_goal'
+  }
+  const kinds = record(payload?.internal_chat_message_metadata_passthrough)?.content_item_kinds
+  return Array.isArray(kinds) && kinds.includes('user.goal')
+}
+
+/** Whether the rollout still ends at a usage-limit cut with no goal change or turn after it, so a
+ *  goal the cut stopped is still stopped. */
+export function codexRolloutEndsAtLimitCut(records: readonly JsonRecord[]): boolean {
+  let cut = false
+  for (const recordValue of records) {
+    const payload = recordValue.type === 'event_msg' ? record(recordValue.payload) : undefined
+    if (payload?.type === 'task_complete' || payload?.type === 'turn_complete') {
+      cut =
+        readCodexRolloutErrorCode(record(payload.error)?.codex_error_info) ===
+        'usage_limit_exceeded'
+    } else if (
+      payload?.type === 'task_started' ||
+      payload?.type === 'turn_started' ||
+      isCodexGoalChangeRecord(recordValue)
+    ) {
+      cut = false
+    }
+  }
+  return cut
 }
 
 const readCodexRolloutErrorCode = (value: unknown): string | undefined => {

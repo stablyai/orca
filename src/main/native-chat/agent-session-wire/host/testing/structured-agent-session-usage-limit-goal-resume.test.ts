@@ -77,9 +77,24 @@ async function dueChatWithGoal(status: AgentJournalThreadGoalStatus) {
   const cut = (await journal.reads.usageLimitCut())!
   continuations = async () => (await journal.reads.pendingSubmissions()).map(({ origin }) => origin)
   clock = RESET + 20_000
+  // Each resume the accepted continue starts, so a case can await its end instead of sleeping.
+  const resumes: Promise<void>[] = []
+  const deps = host.usageLimitContinue['deps']
+  const resume = deps.resumeStoppedGoal!
+  deps.resumeStoppedGoal = (id, turnItemId) => {
+    const run = resume(id, turnItemId)
+    resumes.push(run)
+    return run
+  }
   return {
     host,
     changeThreadGoal,
+    resumes,
+    /** As if the user pressed Stop as the continue was accepted: no continue is left to join. */
+    stopContinue: () => {
+      journal.reads.pendingSubmissions = async () => []
+      journal.reads.runningTurn = async () => null
+    },
     submitted,
     continuations,
     clickContinue: () => {
@@ -97,12 +112,11 @@ async function dueChatWithGoal(status: AgentJournalThreadGoalStatus) {
   }
 }
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
-
 it('resumes a usage-limited goal once, after the automatic continue is accepted', async () => {
-  const { host, changeThreadGoal, submitted } = await dueChatWithGoal('usageLimited')
+  const { host, changeThreadGoal, submitted, resumes } = await dueChatWithGoal('usageLimited')
   await host.usageLimitContinue.tick()
-  await eventually(() => expect(changeThreadGoal).toHaveBeenCalledTimes(1))
+  await Promise.all(resumes)
+  expect(changeThreadGoal).toHaveBeenCalledTimes(1)
   expect(changeThreadGoal.mock.calls[0][0]).toMatchObject({
     sessionId: SESSION,
     change: { kind: 'status', status: 'active' }
@@ -110,24 +124,35 @@ it('resumes a usage-limited goal once, after the automatic continue is accepted'
   // The continue message was admitted before the goal changed.
   expect(submitted).toEqual([['host']])
   await host.usageLimitContinue.tick()
-  await settle()
+  await Promise.all(resumes)
+  expect(resumes).toHaveLength(1)
   expect(changeThreadGoal).toHaveBeenCalledTimes(1)
 })
 
 it('leaves a goal the user paused alone', async () => {
-  const { host, changeThreadGoal, continuations } = await dueChatWithGoal('paused')
+  const { host, changeThreadGoal, continuations, resumes } = await dueChatWithGoal('paused')
   await host.usageLimitContinue.tick()
   expect(await continuations()).toEqual(['host'])
-  await settle()
+  await Promise.all(resumes)
+  expect(resumes).toHaveLength(1)
   expect(changeThreadGoal).not.toHaveBeenCalled()
 })
 
 it('changes no goal when the automatic continue is not the one accepted', async () => {
-  const { host, changeThreadGoal, continuations, clickContinue } =
+  const { host, changeThreadGoal, continuations, clickContinue, resumes } =
     await dueChatWithGoal('usageLimited')
   expect(await clickContinue()).toMatchObject({ ok: true })
   await host.usageLimitContinue.tick()
   expect(await continuations()).toEqual(['client'])
-  await settle()
+  expect(resumes).toHaveLength(0)
+  expect(changeThreadGoal).not.toHaveBeenCalled()
+})
+
+it('changes no goal when the user stopped the accepted continue', async () => {
+  const { host, changeThreadGoal, resumes, stopContinue } = await dueChatWithGoal('usageLimited')
+  stopContinue()
+  await host.usageLimitContinue.tick()
+  await Promise.all(resumes)
+  expect(resumes).toHaveLength(1)
   expect(changeThreadGoal).not.toHaveBeenCalled()
 })
