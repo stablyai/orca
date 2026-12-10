@@ -134,6 +134,7 @@ function runShimBanner(options: {
 
 afterEach(() => {
   vi.useRealTimers()
+  Reflect.deleteProperty(globalThis, Symbol.for('orca.mainCompileCacheBuild'))
   while (readOnlyPaths.length > 0) {
     try {
       chmodSync(readOnlyPaths.pop()!, 0o755)

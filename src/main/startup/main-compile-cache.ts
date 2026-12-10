@@ -1,6 +1,5 @@
 import { app } from 'electron'
 import type { Dirent } from 'node:fs'
-import { existsSync } from 'node:fs'
 import { lstat, lutimes, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import module, { createRequire } from 'node:module'
 import { homedir } from 'node:os'
@@ -230,10 +229,10 @@ export function runMainCompileCacheGenerationPreflight(
   if (env[MAIN_COMPILE_CACHE_GENERATE_ENV] !== '1' || !isPackaged) {
     return false
   }
-  // The packager removes the marker before validating and signing the cache.
+  // Only the entry shim can authorize a macOS generation launch from the staging marker.
   if (
     (options.platform ?? process.platform) === 'darwin' &&
-    !existsSync(join(resolvePackagedMainCompileCacheDir(mainDir), '.generating'))
+    Reflect.get(globalThis, Symbol.for('orca.mainCompileCacheBuild')) !== true
   ) {
     return false
   }

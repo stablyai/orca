@@ -57,6 +57,7 @@ export function createMainCompileCacheEnableBanner(): string {
       }
       return
     }
+    if (mac) Reflect.set(globalThis, Symbol.for('orca.mainCompileCacheBuild'), true)
     if (!generating) {
       const fs = require('node:fs')
       const prefix = process.version + '-' + process.arch + '-'
