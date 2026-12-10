@@ -202,6 +202,7 @@ export function createBrowserPageIdleDiscard(sources: {
         removeRequest(episode)
         episode.consumed = false
         episode.urgent = false
+        episode.rearmOnRefusal = false
         index(pageId, episode)
         schedule()
         return false
@@ -212,11 +213,12 @@ export function createBrowserPageIdleDiscard(sources: {
       const episode = matches(pageId, guestId, token)
       if (episode) {
         removeRequest(episode)
-        // A protection that refuses an urgent free may lift; the page keeps its Memory Saver deadline.
-        if (episode.urgent) {
+        // An urgent refusal's protection may lift, and a hold released in flight already has.
+        if (episode.urgent || episode.rearmOnRefusal) {
+          episode.urgentRefused = episode.urgent && !episode.rearmOnRefusal
+          episode.rearmOnRefusal = false
           episode.consumed = false
           episode.urgent = false
-          episode.urgentRefused = true
           index(pageId, episode)
         }
         schedule()
@@ -225,11 +227,16 @@ export function createBrowserPageIdleDiscard(sources: {
     /** A protection that refused this episode's free has lifted; the page waits for its deadline again. */
     rearm(pageId: string): void {
       const episode = pages.get(pageId)
-      if (!episode?.consumed || pending.has(episode.guestId)) {
+      const request = episode && pending.get(episode.guestId)
+      if (!episode?.consumed || request?.retired) {
         return
       }
-      episode.consumed = false
-      episode.urgent = false
+      if (request) {
+        // Its refusal re-arms the page once the in-flight request settles.
+        episode.rearmOnRefusal = true
+        return
+      }
+      Object.assign(episode, { rearmOnRefusal: false, consumed: false, urgent: false })
       episode.urgentRefused = false
       index(pageId, episode)
       schedule()

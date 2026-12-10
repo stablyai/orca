@@ -15,6 +15,8 @@ export type IdleDiscardEpisode = {
   urgent: boolean
   /** Refused an urgent free this hidden episode; it still gets its normal Memory Saver attempt. */
   urgentRefused: boolean
+  /** Re-armed while a request was in flight; that request's refusal makes the page wait again. */
+  rearmOnRefusal?: boolean
   /** Counts the requests sent this visibility episode; each request's token carries its number. */
   attempt: number
   send: (request: BrowserGuestIdleDiscardRequest) => void
