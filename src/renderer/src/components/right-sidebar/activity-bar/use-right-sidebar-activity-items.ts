@@ -74,6 +74,7 @@ export function useRightSidebarActivityItems({
   const isBot = bot !== null
   const group = useBotGroupForWorkspace(isFolderWorkspace ? physicalActiveWorktreeId : null)
   const isGroupHome = group !== null
+  const isBotPage = isBot || isGroupHome
   const groupMembers = useBotGroupMembers(group)
   const now = useBotNow(bot)
   const { needs } = now
@@ -82,7 +83,7 @@ export function useRightSidebarActivityItems({
   const botNeedsYou = useBotNeedsYouCount(bot, now)
   const groupNeedsYou = usePublishedBotsNeedsYou(groupMembers)
   const needsYou = isGroupHome ? groupNeedsYou : botNeedsYou
-  const showsHomeTab = isBot || isGroupHome
+  const showsHomeTab = isBotPage
   const showsPeopleTab = useCanViewTeammates(bot)
   // The same read as Activity's count, so connector reads aren't repeated for the tab.
   const connectorsNeedingOwner = needs.filter((need) => need.kind === 'connector').length
@@ -136,7 +137,7 @@ export function useRightSidebarActivityItems({
         builtInTabNames(builtInItems, t)
       ).map((item) => ({
         ...item,
-        labeledTab: isBot
+        labeledTab: isBotPage
       }))
     ]
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.
@@ -148,6 +149,7 @@ export function useRightSidebarActivityItems({
     portsShortcut,
     sourceControlShortcut,
     isBot,
+    isBotPage,
     showsHomeTab,
     needsYou,
     connectorsNeedingOwner,
@@ -190,6 +192,6 @@ export function useRightSidebarActivityItems({
     pluginSystemEnabled,
     pluginFetchStatus,
     installedPluginTabKeys,
-    isBotPage: isBot
+    isBotPage
   }
 }
