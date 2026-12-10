@@ -23,7 +23,7 @@ function decisionsOverTime(clientAheadMs: number, hostTimes: readonly number[]):
 }
 
 describe('operation ids from a client whose clock is ahead of the host', () => {
-  it('admits once, replays while the row lives, and never admits again after it is pruned', () => {
+  it('admits one once, never again after its row is pruned, and keeps on-time rows a day', () => {
     // 3 days ahead: the row outlives the id's own timestamp plus the max age.
     expect(
       decisionsOverTime(3 * DAY, [
@@ -40,9 +40,6 @@ describe('operation ids from a client whose clock is ahead of the host', () => {
       'agent_session_operation_expired',
       'agent_session_operation_expired'
     ])
-  })
-
-  it('keeps an on-time id for a day and five minutes, and refuses one dated past a week', () => {
     expect(
       decisionsOverTime(0, [HOST_NOW, HOST_NOW + DAY + 4 * MINUTE, HOST_NOW + DAY + 6 * MINUTE])
     ).toEqual(['admit', 'replay', 'agent_session_operation_expired'])
