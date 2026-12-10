@@ -3033,7 +3033,12 @@ jobs:
           cat orca-server-linux-x64.tar.gz.sha256 orca-server-linux-arm64.tar.gz.sha256 > orca-server-sha256sums.txt
           sha256sum -c orca-server-sha256sums.txt
           # Publish checksums last so readiness checks cannot observe it before both server archives are uploaded.
-          gh release delete-asset "$TAG" orca-server-sha256sums.txt --yes --repo "$GITHUB_REPOSITORY" || true
+          has_checksums="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq 'any(.assets[]?; .name == "orca-server-sha256sums.txt")')"
+          case "$has_checksums" in
+            true) gh release delete-asset "$TAG" orca-server-sha256sums.txt --yes --repo "$GITHUB_REPOSITORY" ;;
+            false) ;;
+            *) echo "Unexpected asset lookup output: $has_checksums" >&2; exit 1 ;;
+          esac
           gh release upload "$TAG" \
             orca-server-linux-x64.tar.gz \
             orca-server-linux-arm64.tar.gz \
