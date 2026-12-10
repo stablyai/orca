@@ -16,7 +16,24 @@ const { openSlackSetup, openBotConnectorsTab } = vi.hoisted(() => ({
 vi.mock('@/components/bots/slack/slack-setup-request', () => ({ openSlackSetup }))
 vi.mock('@/components/bots/bot-settings-open', () => ({ openBotConnectorsTab }))
 
-const bot = { id: 'atlas', name: 'Atlas', hostId: 'local' } as Bot
+const bot: Bot = {
+  id: 'atlas',
+  name: 'Atlas',
+  hostId: 'local',
+  folder: 'atlas',
+  folderWorkspaceId: 'fw-atlas',
+  agent: 'claude',
+  avatar: null,
+  paused: false,
+  notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+  members: [],
+  slack: null,
+  linear: null,
+  github: null,
+  chatSessionId: 'chat-atlas',
+  createdAt: 1,
+  updatedAt: 1
+}
 
 const mirror: NativeChatSlackMirror = {
   bot: () => bot,
