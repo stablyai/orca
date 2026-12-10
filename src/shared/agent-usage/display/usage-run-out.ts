@@ -47,9 +47,9 @@ export function estimateWindowRunOut(input: UsageRunOutInput): UsageRunOutEstima
 
   const ratePerMin = used / (input.meanElapsedShare * input.windowMinutes)
   const outInMin = left / ratePerMin
-  // Why: deriving the reset from elapsed share keeps "runs out" equal to used > time passed (the ring tick).
+  // Why: "runs out" must match the ring tick (used > time passed) exactly, without float drift.
   const meanResetMin = (1 - input.meanElapsedShare) * input.windowMinutes
-  if (outInMin >= meanResetMin) {
+  if (used <= input.meanElapsedShare * 100) {
     return { kind: 'lasts' }
   }
 
