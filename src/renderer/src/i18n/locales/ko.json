@@ -5152,6 +5152,8 @@
             "chatCheckFailed": "채팅 가능 여부를 확인할 수 없습니다.",
             "terminalListNeedsServerUpdate": "터미널 에이전트를 나열하려면 이 서버의 Orca를 업데이트하세요",
             "terminalListFailed": "이 워크스페이스의 터미널 에이전트를 나열할 수 없습니다",
+            "terminalListWslStopped": "이 WSL 배포판이 중지되었습니다. 터미널을 열어 시작하면 에이전트를 나열할 수 있습니다.",
+            "agentListWslStopped": "이 WSL 배포판이 중지되었습니다. 실행되면 에이전트가 표시됩니다.",
             "chatNotOnWindows": "Windows에서는 아직 채팅 불가",
             "chatUpdateRequired": "채팅하려면 CLI 업데이트"
           },
@@ -13614,6 +13616,7 @@
             "update": "업데이트",
             "rollback": "롤백",
             "recover": "복구",
+            "updating": "업데이트 중…",
             "cancelStop": "중지 취소",
             "confirmStop": "서버 중지 및 제거",
             "keep": "계속 실행",
@@ -24086,6 +24089,10 @@
         "sentNotesStillListed": "메모를 보냈지만 목록에 남아 있습니다.",
         "removeSentNotes": "제거"
       }
+    },
+    "paneResize": {
+      "resizeSplit": "분할 크기 조정",
+      "resizeSidebar": "사이드바 크기 조정"
     }
   },
   "dashboardPopout": {
