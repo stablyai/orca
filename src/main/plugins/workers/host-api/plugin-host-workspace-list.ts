@@ -7,6 +7,8 @@ import {
   PLUGIN_WORKSPACE_LIST_LIMIT,
   pluginWorkspaceId
 } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
+import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
+import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { isRepoHidden } from '../../../../shared/project/catalog/hidden-projects'
@@ -59,12 +61,14 @@ const folderListAnswer = lazyZodSchema(() =>
         id: z.string(),
         name: z.string(),
         folderPath: z.string(),
+        projectGroupId: z.string(),
         executionHostId: z.string().nullable().optional(),
         connectionId: z.string().nullable().optional()
       })
     )
   })
 )
+const groupListAnswer = lazyZodSchema(() => z.object({ groups: z.array(repoRow) }))
 const worktreePsAnswer = lazyZodSchema(() =>
   z.object({
     worktrees: z.array(
@@ -168,8 +172,9 @@ function fitsBounds(row: {
   path: string
   hostId: string | null
   projectId?: string | null
+  chatWorkspaceId?: string
 }): boolean {
-  return [row.id, row.path, row.hostId ?? '', row.projectId ?? ''].every(
+  return [row.id, row.path, row.hostId ?? '', row.projectId ?? '', row.chatWorkspaceId ?? ''].every(
     (value) => value.length <= PLUGIN_HOST_ID_MAX_LENGTH
   )
 }
@@ -212,10 +217,15 @@ export async function listPluginWorkspaces(
       hostId: worktree.hostId ?? null
     })
   })
-  // Project-group folders have no repo row; their key is what selectors take.
-  const projectFolders = folderListAnswer.parse(folderList).folderWorkspaces.map((folder) =>
-    withStatus({
-      id: folderWorkspaceKey(folder.id),
+  const folders = folderListAnswer.parse(folderList).folderWorkspaces
+  const groups = folders.some((folder) => !folder.executionHostId && !folder.connectionId)
+    ? groupListAnswer.parse(await call('projectGroup.list', {})).groups
+    : []
+  const projectFolders = folders.map((folder) => {
+    const id = folderWorkspaceKey(folder.id)
+    return withStatus({
+      id,
+      chatWorkspaceId: composeWorktreeHostIdentity(getFolderWorkspaceHostId(folder, groups), id),
       kind: 'folder' as const,
       name: folder.name.slice(0, LABEL_MAX),
       project: null,
@@ -224,7 +234,7 @@ export async function listPluginWorkspaces(
       branch: null,
       hostId: folder.executionHostId ?? null
     })
-  )
+  })
   const room = PLUGIN_WORKSPACE_LIST_LIMIT - worktreeRows.length
   const candidates = [...worktreeRows, ...projectFolders.slice(0, room)]
   const workspaces = candidates.filter(fitsBounds)

@@ -23,6 +23,7 @@ import { findKnownWorktreeById } from '../listing/detected-worktree-meta'
 import { agentHomeHostId } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { resolveActivatedWorktreeSurface } from './active-worktree-surface'
 import { clearWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
+import { isPassiveWorkspaceActivation } from '@/lib/workspace/activation/workspace-activation-signal'
 import {
   pendingActivationTerminalPrepCancels,
   shouldDeferActivationTerminalPrep
@@ -188,13 +189,15 @@ export function createSetActiveWorktree(
     })
 
     // Activation explicitly wakes (null only clears selection for sleep); clear intent after remount-generation update so waiting panes connect once.
-    clearWorktreeSleepIntent(worktreeId)
+    if (!worktreeId || !isPassiveWorkspaceActivation(worktreeId)) {
+      clearWorktreeSleepIntent(worktreeId)
+    }
 
     if (worktreeId && shouldPrepareTerminalTabs) {
       const prepareTerminalTabs = (): void => {
         pendingActivationTerminalPrepCancels.delete(worktreeId)
         set((s) => {
-          if (s.activeWorktreeId !== worktreeId) {
+          if (s.activeWorktreeId !== worktreeId || isPassiveWorkspaceActivation(worktreeId)) {
             return s
           }
           const tabs = s.tabsByWorktree[worktreeId] ?? []

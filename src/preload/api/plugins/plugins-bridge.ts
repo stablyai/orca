@@ -13,6 +13,7 @@ import {
 } from '../../../shared/plugins/contributions/plugin-status-bar-state'
 import {
   PLUGIN_OPEN_HTTP_LINK_CHANNEL,
+  PLUGIN_CHAT_OPEN_AUTHORIZE_CHANNEL,
   PLUGIN_VIEW_REPLY_CHANNEL,
   PLUGIN_VIEW_REQUEST_CHANNEL,
   type PluginLinkClick,
@@ -101,6 +102,8 @@ export const pluginsApi = {
       ipcRenderer.removeListener('plugins:changed', listener)
     }
   },
+  authorizeChatOpen: (requestId: string): Promise<boolean> =>
+    ipcRenderer.invoke(PLUGIN_CHAT_OPEN_AUTHORIZE_CHANNEL, requestId),
   onViewRequest: (callback): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, request: PluginViewRequest): void =>
       callback(request)

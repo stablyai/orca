@@ -7,6 +7,7 @@ import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   executionHostIdForStructuredTarget,
+  legacyStructuredChatRenameOwner as recordedChatOwner,
   structuredAgentSessionOwnerForTab
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
@@ -18,8 +19,14 @@ import {
 
 export function findStructuredAgentSessionTab(
   unifiedTabsByWorktree: Readonly<Record<string, readonly Tab[]>>,
-  args: { workspaceId: string; sessionId: string; target?: RuntimeClientTarget }
+  args: {
+    workspaceId: string
+    sessionId: string
+    target?: RuntimeClientTarget
+    exactOwner?: boolean
+  }
 ): Tab | null {
+  const ownerForTab = args.exactOwner ? recordedChatOwner : structuredAgentSessionOwnerForTab
   return (
     unifiedTabsByWorktree[args.workspaceId]?.find(
       (candidate) =>
@@ -27,7 +34,7 @@ export function findStructuredAgentSessionTab(
         candidate.contentType === 'agent-session' &&
         candidate.entityId === args.sessionId &&
         (!args.target ||
-          structuredAgentSessionOwnerForTab(useAppStore.getState(), candidate) ===
+          ownerForTab(useAppStore.getState(), candidate) ===
             executionHostIdForStructuredTarget(args.target))
     ) ?? null
   )
@@ -39,6 +46,7 @@ export function activateStructuredAgentSessionTab(args: {
   target?: RuntimeClientTarget
   /** Rim-flash the chat's pane, as locating a terminal pane flashes it. */
   flashPane?: boolean
+  callerOnly?: boolean
 }): boolean {
   const state = useAppStore.getState()
   const tab = (state.unifiedTabsByWorktree[args.worktreeId] ?? []).find(
@@ -57,7 +65,8 @@ export function activateStructuredAgentSessionTab(args: {
   state.setActiveTabType('agent-session', args.worktreeId)
   requestNativeChatComposerFocus(tab.id)
   void activateStructuredAgentSessionTabOnOwner(args.worktreeId, tab.entityId, args.target, {
-    shownHere: true
+    shownHere: true,
+    callerOnly: args.callerOnly
   }).catch(() => undefined)
   if (args.flashPane) {
     flashChatPaneRim(tab.id)
@@ -83,7 +92,8 @@ export function activateStructuredAgentSessionTabOnOwner(
       sessionId,
       owner,
       options
-    )
+    ),
+    ...(options?.callerOnly ? [{ wake: false }] : [])
   ).then(() => undefined)
 }
 

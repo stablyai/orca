@@ -222,10 +222,24 @@ async function openEditor(
 }
 
 export async function handlePluginViewRequest(
-  request: PluginViewRequest
+  request: PluginViewRequest,
+  signal?: AbortSignal
 ): Promise<PluginViewReply> {
   try {
     switch (request.kind) {
+      case 'open-chat-session': {
+        if (!signal) {
+          return fail(
+            request.requestId,
+            'chat_open_unauthorized',
+            'Chat navigation requires a live request'
+          )
+        }
+        const { openPluginChat } = await import('./plugin-view-chat-open')
+        return await openPluginChat(request, signal)
+      }
+      case 'cancel-chat-open':
+        return fail(request.requestId, 'chat_open_unauthorized', 'Chat navigation was cancelled')
       case 'open-panel':
         return await openPanel(request)
       case 'open-editor':

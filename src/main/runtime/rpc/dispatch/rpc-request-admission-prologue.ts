@@ -118,6 +118,26 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
     if (callerScope.kind !== 'bot-share') {
       return admitted
     }
+    // Plain reveal retains the teammate route; scoped recovery requires a full host pairing.
+    const params = admitted.params
+    if (
+      method.name === 'agentSession.reveal' &&
+      params &&
+      typeof params === 'object' &&
+      ('viewOnlyWorkspaceId' in params ||
+        'viewOnlyWorkspaceSelector' in params ||
+        'localPluginChatOpenRequestId' in params)
+    ) {
+      reportAgentShareFailure({ stage: 'admission_refused', reason: 'method_not_found' })
+      return reject(
+        errorResponse(
+          request.id,
+          meta,
+          'forbidden',
+          'Scoped chat recovery requires a full host pairing'
+        )
+      )
+    }
     // Every teammate call, either tier: nothing it opens, focuses or drives lands on the host's window.
     // A browser call's bucket (`TEAMMATE_BROWSER_METHODS`) and list are decided once, here.
     const admitTeammate = (

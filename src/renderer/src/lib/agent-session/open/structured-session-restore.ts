@@ -27,6 +27,7 @@ export type StructuredSessionInventoryReadOptions = {
   minimumReceivedFrame?: number
   signal?: AbortSignal
   current?: () => boolean
+  wake?: boolean
 }
 
 /** Keep distinct remedies: retry unreachable hosts, stop on a confirmed missing record, or update incompatible hosts/adapters. Failure to answer never proves a chat is gone. */
@@ -160,6 +161,7 @@ export async function refreshPairedStructuredSessionTab(
           sessionId,
           timeoutMs: STRUCTURED_SESSION_RESTORE_TIMEOUT_MS,
           minimumReceivedFrame: options.minimumReceivedFrame,
+          wake: options.wake,
           signal: options.signal
             ? AbortSignal.any([options.signal, timeout.signal])
             : timeout.signal,

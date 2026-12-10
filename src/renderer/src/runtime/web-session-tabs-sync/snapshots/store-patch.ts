@@ -28,6 +28,7 @@ import {
   HOST_MIRROR_BULK_RESYNC_WORKSPACE_THRESHOLD,
   markHostMirrorPatchFullResync
 } from './scoped-patch-annotation'
+import { applySessionTabInventory } from './inventory-patch'
 import { reportVisibleTabPickToHost } from '../navigation/web-session-visible-tab-pick-report'
 import {
   createHostSessionMirrorSettle,
@@ -214,7 +215,7 @@ export function applyWebSessionTabsStorePatch(
     return patch
   }
 
-  useAppStore.getState().updateAgentStatusState(runStorePatch)
+  applySessionTabInventory(() => useAppStore.getState().updateAgentStatusState(runStorePatch))
 
   for (const { environmentId, source, decision } of hostMirrorVerdict.frames) {
     if (decision.apply && source) {

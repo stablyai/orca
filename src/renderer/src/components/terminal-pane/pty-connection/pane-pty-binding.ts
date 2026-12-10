@@ -1,3 +1,4 @@
+import { isPassiveWorkspaceActivation } from '@/lib/workspace/activation/workspace-activation-signal'
 import type { IDisposable } from '@xterm/xterm'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { resolveTerminalPaneOwnerContext } from '../host-state/terminal-pane-owner-context'
@@ -104,12 +105,14 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       session.armVisibleRemoteViewportClaim()
       session.claimPendingVisibleRemoteViewport()
       session.ptySizeReassertion.request({ fit: false })
-      session.consumeHibernatedAgentWake()
-      consumeRestartReplacement(session)
-      session.resumeDeferredSpawnOnReveal()
-      session.mainPaneStartOnReveal?.()
-      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-        session.transport.wakeForUse?.()
+      if (!isPassiveWorkspaceActivation(session.deps.worktreeId)) {
+        session.consumeHibernatedAgentWake()
+        consumeRestartReplacement(session)
+        session.resumeDeferredSpawnOnReveal()
+        session.mainPaneStartOnReveal?.()
+        if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+          session.transport.wakeForUse?.()
+        }
       }
       session.requestKnownWindowsShiftEnterReconfirmation()
       session.sampleVisiblePaneForegroundAgent()
