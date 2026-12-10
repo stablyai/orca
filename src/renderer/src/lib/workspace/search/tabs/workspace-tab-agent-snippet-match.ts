@@ -20,7 +20,6 @@ const AGENT_SNIPPET_RANK: PaletteDocumentRank = createPaletteFallbackRank()
 // Text below U+0300 (the first combining mark) is NFC-stable; V8 rejects this class on one-byte
 // strings without a scan.
 const MAY_CHANGE_UNDER_NFC = /[\u0300-\uffff]/
-const COMBINING_DOT_ABOVE = 0x307
 
 export type WorkspaceTabAgentSnippetMatch = {
   text: string
@@ -64,21 +63,23 @@ function coverAllTokens(text: string, tokens: readonly PaletteQueryToken[]): Mat
   }
   const plain = coverTokens(lowered, tokens, null)
   if (plain) {
-    // Why: a range ending on U+0307 splits a grapheme such as a decomposed İ; folded ranges cover it whole.
-    if (!plain.some((range) => lowered.charCodeAt(range.end) === COMBINING_DOT_ABOVE)) {
+    // Why: a range ending inside a decomposed İ splits its grapheme; folded ranges cover it whole.
+    if (!plain.some((range) => lowered.startsWith(LOWERCASE_DOTTED_I, range.end - 1))) {
       return plain
     }
-  } else if (!MAY_CHANGE_UNDER_NFC.test(text)) {
+    return coverFoldedTokens(text, tokens) ?? plain
+  }
+  if (!MAY_CHANGE_UNDER_NFC.test(text)) {
     return null
   }
   // A miss may still match once NFD text composes or a decomposed İ (NFC-stable once lowered) drops its dot.
-  const needsFoldCheck = plain !== null || lowered.includes(LOWERCASE_DOTTED_I)
-  if (!needsFoldCheck && !tokens.some((token) => NON_ASCII.test(token.text))) {
+  const hasDottedI = lowered.includes(LOWERCASE_DOTTED_I)
+  if (!hasDottedI && !tokens.some((token) => NON_ASCII.test(token.text))) {
     return null
   }
   // Why: a whole-string NFC + includes prefilter is cheap; per-character folding only runs on a hit.
   const composed = text.normalize('NFC')
-  if (!needsFoldCheck && composed === text) {
+  if (!hasDottedI && composed === text) {
     return null
   }
   const composedLower = foldDottedI(composed.toLowerCase())
