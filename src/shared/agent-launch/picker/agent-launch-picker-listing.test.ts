@@ -1,10 +1,14 @@
 import { expect, it } from 'vitest'
+import type { TuiAgent } from '../catalog/tui-agent'
 import {
   agentInstallOfferCandidates,
   isAgentMenuZeroReady,
-  listAgentPickerEntries
+  listAgentMenuRows,
+  listAgentPickerEntries,
+  listedAgentIds
 } from './agent-launch-picker-listing'
-import type { AgentPickerEntry } from './agent-launch-picker'
+import { agentPickerEntriesFromRows, type AgentPickerEntry } from './agent-launch-picker'
+import { buildNewTabAgentMenuRows, type NewTabAgentMenuRow } from './agent-launch-picker-rows'
 
 it('lists only agents the host can launch until a search names another', () => {
   const entry = (label: string, row: AgentPickerEntry['rows'][number]): AgentPickerEntry => ({
@@ -72,4 +76,102 @@ it('detects 0-ready settled menus and filters disabled install offer candidates'
   expect(agentInstallOfferCandidates(undefined)).toEqual(['claude', 'codex'])
   expect(agentInstallOfferCandidates(['claude'])).toEqual(['codex'])
   expect(agentInstallOfferCandidates(['claude', 'codex'])).toEqual([])
+})
+
+it('omits setup-only chats unsearched and agrees agent-for-agent with listAgentPickerEntries', () => {
+  const installed: TuiAgent[] = ['claude', 'codex']
+  const roster: TuiAgent[] = [
+    'claude',
+    'codex',
+    'copilot',
+    'goose',
+    'kiro',
+    'cline',
+    'qoder',
+    'kilo'
+  ]
+  const rows = buildNewTabAgentMenuRows({
+    settings: { agentDefaultSurface: 'chat', disabledTuiAgents: [] },
+    detectedOnHost: installed,
+    chatAgents: roster,
+    chatProgram: (agent) => (installed.includes(agent) ? 'available' : 'installable'),
+    hostChatAnswer: () => 'yes',
+    offerAgentSetup: true,
+    hostPlatform: 'linux'
+  })
+  const entries = agentPickerEntriesFromRows(
+    rows,
+    installed,
+    () => ({ terminal: {}, structured: {} }),
+    (agent) => agent,
+    undefined
+  )
+
+  const listedRows = listAgentMenuRows(rows)
+  const listedEntries = listAgentPickerEntries(entries, '')
+
+  expect(listedRows.some((row) => row.kind === 'chat' && row.setup)).toBe(false)
+  expect([...new Set(listedRows.map((row) => row.agent))]).toEqual(['claude', 'codex'])
+  expect([...new Set(listedRows.map((row) => row.agent))]).toEqual(
+    listedEntries.map((entry) => entry.agent)
+  )
+
+  // A typed query keeps setup rows; a host with nothing ready keeps all rows.
+  expect(
+    listAgentMenuRows(rows, 'cop').some(
+      (row) => row.agent === 'copilot' && row.kind === 'chat' && row.setup
+    )
+  ).toBe(true)
+  const setupOnly: NewTabAgentMenuRow[] = [
+    { kind: 'chat', agent: 'cline', setup: true },
+    { kind: 'chat-unavailable', agent: 'grok', reason: 'not-installed' }
+  ]
+  expect(listAgentMenuRows(setupOnly)).toEqual(setupOnly)
+
+  // `kept` retains a launchable agent (setup chat) but drops an unlaunchable chat-unavailable one.
+  const mixed: NewTabAgentMenuRow[] = [
+    { kind: 'chat', agent: 'claude' },
+    { kind: 'chat', agent: 'cline', setup: true },
+    { kind: 'chat-unavailable', agent: 'grok', reason: 'not-installed' }
+  ]
+  expect(listAgentMenuRows(mixed, '', 'cline').map((row) => row.agent)).toEqual(['claude', 'cline'])
+  expect(listAgentMenuRows(mixed, '', 'grok').map((row) => row.agent)).toEqual(['claude'])
+})
+
+it('listedAgentIds returns enabled detected agents, is null-safe, keeps kept, and agrees with menu/picker listing', () => {
+  const detected = ['codex', 'claude', 'goose', 'unknown-agent']
+  const disabled: TuiAgent[] = ['goose']
+
+  expect(listedAgentIds({ detected, disabled })).toEqual(['claude', 'codex'])
+  expect(listedAgentIds({ detected: null, disabled })).toEqual([])
+  expect(listedAgentIds({ detected: undefined, disabled })).toEqual([])
+  expect(listedAgentIds({ detected: ['claude'], disabled: ['claude'], kept: 'claude' })).toEqual([
+    'claude'
+  ])
+  expect(listedAgentIds({ detected: null, disabled, kept: 'cline' })).toEqual(['cline'])
+  expect(listedAgentIds({ detected: ['claude'], disabled, kept: ['claude', 'goose'] })).toEqual([
+    'claude',
+    'goose'
+  ])
+
+  // Agrees with listAgentMenuRows and listAgentPickerEntries when CLI-installed agents are listed.
+  const rows = buildNewTabAgentMenuRows({
+    settings: { agentDefaultSurface: 'terminal', disabledTuiAgents: disabled },
+    detectedOnHost: ['codex', 'claude', 'goose'],
+    chatAgents: ['claude', 'codex', 'copilot', 'goose'],
+    chatProgram: (agent) => (agent === 'claude' || agent === 'codex' ? 'available' : 'installable'),
+    hostChatAnswer: () => 'yes',
+    offerAgentSetup: true,
+    hostPlatform: 'linux'
+  })
+  const entries = agentPickerEntriesFromRows(
+    rows,
+    ['codex', 'claude', 'goose'],
+    () => ({ terminal: {}, structured: {} }),
+    (agent) => agent,
+    undefined
+  )
+  const listed = listedAgentIds({ detected, disabled })
+  expect(listed).toEqual([...new Set(listAgentMenuRows(rows).map((row) => row.agent))])
+  expect(listed).toEqual(listAgentPickerEntries(entries, '').map((entry) => entry.agent))
 })

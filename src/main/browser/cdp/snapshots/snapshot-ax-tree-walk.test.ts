@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { walkTree, type AXNode, type SnapshotEntry } from './snapshot-ax-tree-walk'
+import { walkAXNodes, type AXNode, type SnapshotEntry } from './snapshot-ax-tree-walk'
 
 function walk(nodes: AXNode[]): SnapshotEntry[] {
   const entries: SnapshotEntry[] = []
   let ref = 1
-  walkTree(nodes[0], new Map(nodes.map((n) => [n.nodeId, n])), 0, entries, () => ref++)
+  walkAXNodes(nodes, 0, entries, () => ref++)
   return entries
 }
 
@@ -24,7 +24,7 @@ function axNode(
   }
 }
 
-describe('walkTree', () => {
+describe('walkAXNodes', () => {
   it('gives unlabeled interactive controls a ref', () => {
     expect(
       walk([

@@ -7,6 +7,7 @@ import { formatCrashReportExitCode } from './crash-report-exit-code'
 import { appendBoundaryAttributionLines } from './crash-report-attribution-lines'
 import type { CrashReportAttribution } from './react-update-depth-attribution'
 import { sanitizeCrashReportString } from './crash-report-redaction'
+import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 
 export type CrashReportStatus = 'pending' | 'sent' | 'dismissed'
 export type CrashReportSource = 'renderer' | 'child'
@@ -168,9 +169,10 @@ function appendUserNotesLines(lines: string[], notes: string | undefined): void 
   const sanitized = sanitizeCrashReportString(boundedNotes, MAX_USER_NOTES_SANITIZE_LENGTH)
   const wasTruncated = inputWasClamped || sanitized.length > MAX_USER_NOTES_LENGTH
   const formattedNotes = wasTruncated
-    ? `${sanitized
-        .slice(0, MAX_USER_NOTES_LENGTH - USER_NOTES_TRUNCATION_SUFFIX.length)
-        .trimEnd()}${USER_NOTES_TRUNCATION_SUFFIX}`
+    ? `${sliceAtCodeUnitLimit(
+        sanitized,
+        MAX_USER_NOTES_LENGTH - USER_NOTES_TRUNCATION_SUFFIX.length
+      ).trimEnd()}${USER_NOTES_TRUNCATION_SUFFIX}`
     : sanitized
   // Indentation prevents user text from impersonating line-oriented machine sections.
   lines.push(
@@ -265,5 +267,5 @@ function truncateFormattedCrashReport(text: string): string {
   }
   // The report cap leaves Slack-specific attachment handling to the feedback service.
   const budget = MAX_FORMATTED_REPORT_LENGTH - FORMATTED_REPORT_TRUNCATION_SUFFIX.length
-  return `${text.slice(0, Math.max(0, budget)).trimEnd()}${FORMATTED_REPORT_TRUNCATION_SUFFIX}`
+  return `${sliceAtCodeUnitLimit(text, budget).trimEnd()}${FORMATTED_REPORT_TRUNCATION_SUFFIX}`
 }
