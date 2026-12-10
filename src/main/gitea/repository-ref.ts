@@ -1,4 +1,5 @@
 import { createRemoteRefProbeCache } from '../git/remotes/remote-ref-probe-cache'
+import { isLocalFilesystemRemote } from '../../shared/git/remotes/git-remote-identity'
 import { getPublicForgeProviderForHost } from '../../shared/git/remotes/public-forge-host'
 
 export type GiteaRepoRef = {
@@ -95,6 +96,10 @@ function makeRepoRef(
 
 export function parseGiteaRepoRef(remoteUrl: string): GiteaRepoRef | null {
   const trimmed = remoteUrl.trim()
+  // Git reads `C:/...` as a local Windows path, never as scp-like `host:path`.
+  if (isLocalFilesystemRemote(trimmed)) {
+    return null
+  }
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
     const scpLike = trimmed.match(/^(?:[^@/:]+@)?([^:\s/]+):([^\s]+?)(?:\.git)?$/)
     if (scpLike) {

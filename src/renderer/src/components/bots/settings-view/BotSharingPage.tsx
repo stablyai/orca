@@ -1,6 +1,6 @@
 // An agent's sharing, in two groups. Teammates use this agent: the same people list as the Share
-// dialog. Copy link lets anyone make their own copy: Create copy link, or its live link with the copy
-// icon and ⋯ (Update link in place, Change what's included… in the copy dialog, Stop sharing…).
+// dialog. Share a copy lets anyone make their own copy: Create copy link, or its live link with the
+// copy icon and ⋯ (Update link in place, Change what's included… in the copy dialog, Stop sharing…).
 import { useState } from 'react'
 import {
   ExternalLink,
@@ -174,7 +174,7 @@ function BotTeammatesGroup({ bot }: { bot: Bot }): React.JSX.Element {
         { name: bot.name, host }
       )}
     >
-      <div className="flex min-w-0 items-center gap-2.5 py-2 pr-2.5 pl-3">
+      <div data-inset-row="" className="flex min-w-0 items-center gap-2.5 py-2 pr-2.5 pl-3">
         <UserPlus className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         <TeamShareAddField {...list} />
         <Button
@@ -221,7 +221,7 @@ function BotShareLinkView({
   const intlLocale = useIntlLocale()
   const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
   const openSettingsPage = useAppStore((state) => state.openSettingsPage)
-  const title = t('bots.sharingPage.copyLink', 'Copy link')
+  const title = t('bots.sharingPage.copyLink', 'Share a copy')
   if (read.kind === 'offline') {
     return <BotShareOfflineRow title={title} error={read.error} onRetry={reread} />
   }
@@ -269,6 +269,7 @@ function BotShareLinkView({
   return (
     <SettingsInsetGroup title={title} foot={caption}>
       <div
+        data-inset-row=""
         data-row-icon=""
         className="flex min-h-11 min-w-0 items-center gap-2.5 py-1.5 pr-1.5 pl-3"
       >

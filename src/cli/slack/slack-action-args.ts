@@ -14,6 +14,8 @@ import { readTextOrFileFlag } from '../arguments/command-body-input'
 import { hasImpossibleLeadingDate } from '../../shared/validation/calendar-date'
 import { refuseForwardedShell } from './slack-action-files'
 
+type MessageFileReader = (path: string, cwd: string) => Promise<string>
+
 /** A message's words from --text or --text-file <path|->; words that are only blanks post nothing. */
 export function readMessageText(
   flags: HandlerContext['flags'],
@@ -23,14 +25,16 @@ export function readMessageText(
 export function readMessageText(
   flags: HandlerContext['flags'],
   cwd: string,
-  required: boolean
+  required: boolean,
+  readFileInput?: MessageFileReader
 ): Promise<string | undefined>
 export async function readMessageText(
   flags: HandlerContext['flags'],
   cwd: string,
-  required: boolean
+  required: boolean,
+  readFileInput?: MessageFileReader
 ): Promise<string | undefined> {
-  const text = await readTextOrFileFlag(flags, cwd, 'text', required)
+  const text = await readTextOrFileFlag(flags, cwd, 'text', required, readFileInput)
   if (text !== undefined && !text.trim()) {
     throw new RuntimeClientError('invalid_argument', 'The text is empty.')
   }
@@ -51,7 +55,7 @@ function listItems(flags: HandlerContext['flags']): string[] {
   return items
 }
 
-const AHEAD = /^\+(\d{1,4})([mhd])$/
+const AHEAD = /^\+(\d+)([mhd])$/
 const UNIT_SECONDS = { m: 60, h: 3_600, d: 86_400 } as const
 // A time with its zone, so it means one moment wherever the machine is.
 const ZONED = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/
@@ -156,14 +160,35 @@ export async function actionArgs(
     }
     case 'edit':
       return { text: await readMessageText(flags, cwd, true) }
-    case 'post':
-      // Minted once here, so the host's retries after a lost answer post it at most once.
+    case 'post': {
+      if (flags.has('card-file')) {
+        if (flags.has('at')) {
+          throw new RuntimeClientError('invalid_argument', '--card-file cannot be used with --at.')
+        }
+        const path = getRequiredStringFlag(flags, 'card-file')
+        if (path === '-' && flags.get('text-file') === '-') {
+          throw new RuntimeClientError(
+            'invalid_argument',
+            'Only one of --card-file and --text-file can read from stdin.'
+          )
+        }
+        const { readSlackCardFile, readSlackCardTextFile, withSlackCardText } =
+          await import('./slack-card-file.js')
+        const card = await readSlackCardFile(path, cwd)
+        const text = await readMessageText(flags, cwd, false, readSlackCardTextFile)
+        return {
+          card: text === undefined ? card : withSlackCardText(card, text),
+          postId: randomUUID()
+        }
+      }
       return {
         text: await readMessageText(flags, cwd, true),
+        // Minted once here, so the host's retries after a lost answer post it at most once.
         postId: randomUUID(),
         // Read with its blank kept: `--at ""` is a mistake to refuse, never a post sent now.
         ...scheduledFor(getOptionalStringFlagAllowingEmpty(flags, 'at'), Date.now())
       }
+    }
     case 'check':
       return flags.get('join') === true ? { join: true } : {}
     case 'find': {

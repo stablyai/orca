@@ -50,6 +50,8 @@ export type PtySpawnResult = TerminalLaunchResult & {
   providerSequence?: {
     value: number
     generation: 'continued' | 'reset'
+    /** Order of the daemon connection that answered, so endpoint losses order against this snapshot. */
+    connection?: number
   }
   /** Snapshot kitty flags seed hidden runtime query replies; renderers reassert after replay screen switches. */
   snapshotKittyKeyboardFlags?: number

@@ -1,4 +1,5 @@
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { PATHSPEC_MODE_RESET_GIT_ENV } from '../../git/command-runner/git-environment/git-process-env'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 
 export const CHECKPOINT_REFS_PREFIX = 'refs/orca/checkpoints'
@@ -76,7 +77,7 @@ export async function runCheckpointGit(
       ...(wslDistro ? { wslDistro } : {}),
       ...(target.signal ? { signal: target.signal } : {}),
       ...(target.timeoutMs !== undefined ? { timeout: target.timeoutMs } : {}),
-      ...(options.env ? { env: options.env } : {}),
+      env: options.env ?? buildCheckpointEnv(),
       ...(options.stdin !== undefined ? { stdin: options.stdin } : {}),
       ...(options.maxBuffer !== undefined ? { maxBuffer: options.maxBuffer } : {}),
       ...(options.terminationBarrier
@@ -124,6 +125,6 @@ export function gitConfigEnv(
   }
 }
 
-export function buildCheckpointEnv(overrides: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  return { ...process.env, ...overrides }
+export function buildCheckpointEnv(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
+  return { ...process.env, ...PATHSPEC_MODE_RESET_GIT_ENV, ...overrides }
 }
