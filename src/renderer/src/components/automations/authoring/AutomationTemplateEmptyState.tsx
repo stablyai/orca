@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAutomationTemplates, type AutomationTemplate } from './automation-templates'
+import { AutomationAgentHint } from './AutomationAgentHint'
 import { preloadAutomationsEditorDialog } from '../LazyAutomationsPageEditorDialog'
 
 type AutomationTemplateEmptyStateProps = {
@@ -47,6 +48,7 @@ export function AutomationTemplateEmptyState({
         <Plus className="size-4" />
         {t('auto.components.automations.AutomationsPage.25060635c6', 'Add new')}
       </Button>
+      <AutomationAgentHint className="px-1 pt-1" />
     </div>
   )
 }

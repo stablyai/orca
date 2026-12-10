@@ -39,7 +39,9 @@ import { AutomationOwnerConflictNotice } from '../hosts/AutomationOwnerConflictN
 import type { AutomationActionNotice } from '../hosts/automation-row-action-dispatch'
 import type { AutomationHostRecoveryAction } from '../hosts/automation-host-status-descriptors'
 import type { AutomationCreateDestinationControl } from './use-automation-create-destination'
+<<<<<<< HEAD
 import { AutomationDraftDecision, type DraftDecision } from './AutomationDraftDecision'
+import { AutomationAgentHint } from './AutomationAgentHint'
 import { AutomationEditorDialogFooter } from './AutomationEditorDialogFooter'
 import { AutomationEditorDialogHeader } from './AutomationEditorDialogHeader'
 import { getAutomationPromptEditorRoot } from './AutomationEditorPromptEditor'
@@ -297,6 +299,9 @@ export function AutomationEditorDialog({
             }
           }}
         />
+        {isCreateMode ? (
+          <AutomationAgentHint className="border-b border-border/50 px-5 py-2" />
+        ) : null}
 
         <div
           inert={isSaving}
