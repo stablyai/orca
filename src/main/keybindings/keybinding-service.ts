@@ -38,6 +38,10 @@ export type KeybindingServiceOptions = {
 
 const NO_UNAVAILABLE_ACTIONS: readonly KeybindingActionId[] = []
 
+function isUnreadable(snapshot: KeybindingFileSnapshot): boolean {
+  return snapshot.diagnostics.some((diagnostic) => diagnostic.code === 'readFailed')
+}
+
 function sameActionIds(
   left: readonly KeybindingActionId[],
   right: readonly KeybindingActionId[]
@@ -55,6 +59,8 @@ export class KeybindingService {
   private readonly getUnavailableActionIds: KeybindingServiceOptions['getUnavailableActionIds']
   private fallbackOverrides: KeybindingOverrides = {}
   private snapshot: KeybindingFileSnapshot | null = null
+  // The kept map is derived from this per predicate, so floating bindings survive an off/on flip mid-edit.
+  private lastGoodRead: KeybindingFileSnapshot | null = null
   private dispatchView: {
     overrides: KeybindingOverrides
     unavailable: readonly KeybindingActionId[]
@@ -96,11 +102,15 @@ export class KeybindingService {
     return this.publish(this.readFile())
   }
 
-  /** Returns null when the file still matches what was published, as after Orca's own writes. */
+  /** Null when nothing is published yet (the first read sees the file anyway) or the file still
+   *  matches what was published, as after Orca's own writes. */
   reloadIfChanged(): KeybindingFileSnapshot | null {
-    const next = this.readFile()
     const current = this.snapshot
-    if (current && isDeepStrictEqual({ ...next, generation: current.generation }, current)) {
+    if (!current) {
+      return null
+    }
+    const next = this.readFile()
+    if (isDeepStrictEqual({ ...next, generation: current.generation }, current)) {
       return null
     }
     return this.publish(next)
@@ -139,6 +149,9 @@ export class KeybindingService {
       this.readOptions()
     )
     this.fallbackOverrides = {}
+    if (!isUnreadable(snapshot)) {
+      this.lastGoodRead = snapshot
+    }
     return this.publish(snapshot)
   }
 
@@ -176,7 +189,7 @@ export class KeybindingService {
     })
   }
 
-  /** An unreadable file (often a save mid-edit) keeps the published bindings and adds only its error. */
+  /** An unreadable file (often a save mid-edit) keeps the last good bindings and adds only its error. */
   private readFile(): KeybindingFileSnapshot {
     const next = readKeybindingFile(
       this.configPath,
@@ -185,14 +198,18 @@ export class KeybindingService {
       this.fallbackOverrides,
       this.readOptions()
     )
-    const current = this.snapshot
-    if (!current || !next.diagnostics.some((diagnostic) => diagnostic.code === 'readFailed')) {
+    if (!isUnreadable(next)) {
+      this.lastGoodRead = next
+      return next
+    }
+    const lastGood = this.lastGoodRead
+    if (!lastGood) {
       return next
     }
     const active = next.floatingWorkspaceShortcutsActive === true
     return {
-      ...current,
-      overrides: omitInactiveFloatingWorkspaceOverrides(current.overrides, active),
+      ...lastGood,
+      overrides: omitInactiveFloatingWorkspaceOverrides(lastGood.overrides, active),
       floatingWorkspaceShortcutsActive: active,
       diagnostics: next.diagnostics
     }

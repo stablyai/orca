@@ -91,7 +91,7 @@ describe('KeybindingService dispatch overrides', () => {
 })
 
 describe('KeybindingService file reloads', () => {
-  it('keeps the last good bindings, under the current floating predicate, while the file is unreadable', () => {
+  it('keeps the last good bindings, under whichever floating predicate is current, while the file is unreadable', () => {
     const homePath = mkdtempSync(join(tmpdir(), 'orca-keybindings-'))
     homes.push(homePath)
     let floatingActive = true
@@ -102,15 +102,20 @@ describe('KeybindingService file reloads', () => {
     })
     service.setActionBindings('sidebar.left.toggle', ['Mod+Alt+J'])
     service.setActionBindings('floatingWorkspace.maximize', ['Mod+Alt+Shift+M'])
-    // A save caught mid-edit, then a floating-workspace switch before the file is fixed.
+    // A save caught mid-edit, then floating workspaces switched off and on before the file is fixed.
     writeFileSync(service.getPath(), '{ "keybindings": {')
     floatingActive = false
+    const inactive = service.reload()
+    floatingActive = true
+    const active = service.reload()
 
-    const snapshot = service.reload()
-
-    expect(snapshot.overrides).toEqual({ 'sidebar.left.toggle': ['Mod+Alt+J'] })
-    expect(snapshot.floatingWorkspaceShortcutsActive).toBe(false)
-    expect(snapshot.diagnostics.map((diagnostic) => diagnostic.code)).toEqual(['readFailed'])
+    expect(inactive.overrides).toEqual({ 'sidebar.left.toggle': ['Mod+Alt+J'] })
+    expect(inactive.floatingWorkspaceShortcutsActive).toBe(false)
+    expect(active.overrides).toEqual({
+      'sidebar.left.toggle': ['Mod+Alt+J'],
+      'floatingWorkspace.maximize': ['Mod+Alt+Shift+M']
+    })
+    expect(active.diagnostics.map((diagnostic) => diagnostic.code)).toEqual(['readFailed'])
   })
 
   it('publishes a re-read only when the file differs from what is published', () => {
