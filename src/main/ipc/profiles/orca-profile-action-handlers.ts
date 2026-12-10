@@ -126,11 +126,10 @@ function scheduleProfileRelaunch(reason: ProfileRelaunchReason, sender: WebConte
   if (!sender.isDestroyed()) {
     sender.send('app:restart-committed')
   }
-  setTimeout(() => {
-    relaunchApp(reason)
-    // Normal quit preserves renderer scrollback, PTY teardown, stats flush and final daemon checkpoints.
-    quitProcess()
-  }, 150)
+  // Normal quit preserves renderer scrollback, PTY teardown, stats flush and final daemon checkpoints.
+  setTimeout(quitProcess, 150)
+  // The profile change cannot be undone, so a failed registration still quits and only rejects the request.
+  relaunchApp(reason)
 }
 
 export function registerOrcaProfileActionHandlers(

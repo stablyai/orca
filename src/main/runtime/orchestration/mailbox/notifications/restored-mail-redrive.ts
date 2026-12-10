@@ -3,7 +3,7 @@
 
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { isHostShuttingDown } from '../../../../startup/quit/host-shutdown-state'
-import { canResumeEvictedIdleWorker } from '../structured-pointer/restored-mail-admission'
+import { canResumeEvictedIdleChat } from '../structured-pointer/restored-mail-admission'
 
 /** When a mailbox is asked: once the chat host is up, then while its chat's lease reconciles. */
 export const RESTORED_MAIL_RECHECK_MS = [2_000, 10_000, 30_000, 60_000]
@@ -297,7 +297,7 @@ export function createRuntimeRestoredMailRedrive(deps: {
       if (sessionId === undefined) {
         return 'none'
       }
-      if (host.agentRunning(sessionId) || canResumeEvictedIdleWorker(host, sessionId, handle)) {
+      if (host.agentRunning(sessionId) || canResumeEvictedIdleChat(host, sessionId, handle)) {
         return 'running'
       }
       const lease = host.deps.store.getRecord(sessionId)?.lease

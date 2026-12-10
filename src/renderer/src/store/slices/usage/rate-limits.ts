@@ -30,6 +30,7 @@ export type RateLimitSlice = {
   ) => Promise<ClaudeRateLimitResetOutcome>
   fetchInactiveClaudeAccountUsage: (nativeChatPreview?: boolean, force?: boolean) => Promise<void>
   fetchInactiveCodexAccountUsage: (force?: boolean) => Promise<void>
+  fetchInactiveAntigravityAccountUsage: (force?: boolean) => Promise<void>
   setRateLimitsFromPush: (state: RateLimitState) => void
 }
 
@@ -75,6 +76,7 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
         } catch (error) {
           console.error('Failed to refresh Antigravity usage:', error)
         }
+        await state.fetchInactiveAntigravityAccountUsage(true)
       },
       grok: state.refreshGrokRateLimits,
       cursor: state.refreshCursorRateLimits,
@@ -237,6 +239,14 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
       await window.api.rateLimits.fetchInactiveCodexAccounts(force)
     } catch (error) {
       console.error('Failed to fetch inactive Codex account usage:', error)
+    }
+  },
+
+  fetchInactiveAntigravityAccountUsage: async (force) => {
+    try {
+      await window.api.rateLimits.fetchInactiveAntigravityAccounts(force)
+    } catch (error) {
+      console.error('Failed to fetch inactive Antigravity account usage:', error)
     }
   },
 

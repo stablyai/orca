@@ -214,8 +214,9 @@ function withQuotedLineSuffix(
   return { ...link, line, column }
 }
 
-// .NET stack frames print `Program.cs:line 12`; Maven's javac prints `Foo.java:[12,5]` (as VS Code reads).
-const TOOL_LINE_SUFFIX_REGEX = /:line (\d+)(?!\w)|:\[(\d+)(?:,(\d+))?\]/y
+// .NET prints `Program.cs:line 12`, bash `a.sh: line 12`, Perl `a.pl line 12`, PHP `a.php on line 12`;
+// Maven's javac prints `Foo.java:[12,5]` (as VS Code reads).
+const TOOL_LINE_SUFFIX_REGEX = /(?:: ?| on | )line (\d+)(?!\w)|:\[(\d+)(?:,(\d+))?\]/y
 const LINE_WORD = ':line'
 
 function withToolLineSuffix(
