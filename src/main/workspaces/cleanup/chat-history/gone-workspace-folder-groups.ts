@@ -46,6 +46,9 @@ export type GoneFolderSweepScope<T = unknown> = {
   listed: ListedFolders
   parentIds: Set<string>
   botsRoot?: string | null
+  tombstoneKeys?: ReadonlyMap<string, number>
+  extraTombstoneKeys?: ReadonlyMap<string, number>
+  now?: number
   kept?: GoneFolderGroupKeptCounts
   onKept?: (chat: T, reason: keyof GoneFolderGroupKeptCounts) => void
   resumeAfter?: string
@@ -91,14 +94,14 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
       scope.onKept?.(chat, 'stillExists')
       continue
     }
-    if (!scope.parentIds.has(folder.ancestorId)) {
+    const key = goneFolderKey(folder)
+    if (!scope.parentIds.has(folder.ancestorId) && !scope.tombstoneKeys?.has(key)) {
       if (scope.kept) {
         scope.kept.notInParent += 1
       }
       scope.onKept?.(chat, 'notInParent')
       continue
     }
-    const key = goneFolderKey(folder)
     if (scope.listed.claims.has(key)) {
       if (scope.kept) {
         scope.kept.listedClaim += 1
@@ -117,6 +120,7 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
     revision: number | null
     listed: ListedFolders
     parentIds: Set<string>
+    tombstoneKeys: Map<string, number>
   }
   let current: CurrentRows | null = null
   const siblings = createFolderSiblingNames()
@@ -140,9 +144,15 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
       scope.store,
       listedNow,
       scope.signal,
-      scope.botsRoot
+      scope.botsRoot,
+      scope.now
     )
-    current = { fingerprint, revision, listed: listedNow, parentIds: parentsNow.ids }
+    const tombstoneKeys = new Map(parentsNow.tombstoneKeys)
+    for (const [key, removedAt] of scope.extraTombstoneKeys ?? []) {
+      const prev = tombstoneKeys.get(key)
+      tombstoneKeys.set(key, prev === undefined ? removedAt : Math.max(prev, removedAt))
+    }
+    current = { fingerprint, revision, listed: listedNow, parentIds: parentsNow.ids, tombstoneKeys }
     return current
   }
   // A workspace archived or renamed during the scan or earlier deletions keeps its row, and that
@@ -150,7 +160,9 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
   const isUnclaimed = async (key: string, folder: GoneFolder): Promise<boolean> => {
     const now = await readCurrent()
     return (
-      now.listed.complete && !now.listed.claims.has(key) && now.parentIds.has(folder.ancestorId)
+      now.listed.complete &&
+      !now.listed.claims.has(key) &&
+      (now.parentIds.has(folder.ancestorId) || now.tombstoneKeys.has(key))
     )
   }
   // The folder itself last: a catalog re-read can take a while, and the folder may come back meanwhile.

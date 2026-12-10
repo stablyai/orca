@@ -298,6 +298,7 @@ export async function removeRegisteredLocalWorktree(
             path: canonicalWorktreePath,
             ...removedIdentity
           })
+          await context.store.flushPendingOrThrowAsync?.().catch(() => {})
         }
         return { ...result, ...archiveHookOutcome }
       },

@@ -150,3 +150,51 @@ it('sweeps deleted-bot native chats and transcripts while keeping live bots, kep
   expect(forgotten).toEqual(['deleted-bot-old'])
   expect(deletedTranscripts).toEqual([claudeTranscript])
 })
+
+it('requires both bot-home and folder tombstone checks to allow deletion', async () => {
+  root = mkdtempSync(join(tmpdir(), 'orca-bot-tombstones-'))
+  const botsRoot = join(root, 'bots')
+  const kept = join(botsRoot, 'kept')
+  const gone = join(botsRoot, 'gone')
+  mkdirSync(kept, { recursive: true })
+  const now = Date.parse('2026-06-01T12:00:00.000Z')
+  const oldAt = now - WORKSPACE_CLEANUP_RULE_GRACE_MS - 60_000
+  const removedAt = now - 30_000
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sweep reads only these catalog methods.
+  const store = {
+    getSettings: () => ({ workspaceDir: join(root, 'workspaces'), nestWorkspaces: true }),
+    getRepos: () => [],
+    getFolderWorkspaces: () => [],
+    getBots: () => [],
+    getBotsIncludingPending: () => [],
+    getAllWorktreeMeta: () => ({}),
+    getAllWorktreeMetaForHost: () => ({}),
+    getDeletedWorkspaceFolders: () => [
+      { path: kept, worktreeId: 'folder:kept', removedAt },
+      { path: gone, worktreeId: 'folder:gone', removedAt }
+    ]
+  } as unknown as RuntimeStore
+  const forgotten: string[] = []
+  await sweepDeletedWorkspaceChatHistory({
+    store,
+    now,
+    botsRoot,
+    listNativeChats: () => [
+      folderChat('keep', 'folder:kept', kept, oldAt),
+      folderChat('delete', 'folder:gone', gone, oldAt)
+    ],
+    forgetNativeChats: async (chats, allow) => {
+      for (const chat of chats) {
+        if (await allow(chat)) {
+          forgotten.push(chat.sessionId)
+        }
+      }
+      return { deleted: forgotten.length, failed: 0, freedBytes: 0 }
+    },
+    listSessions: async () => [],
+    deleteSessions: async () => ({ deleted: 0, failed: 0, freedBytes: 0 }),
+    isEnabled: () => true,
+    isOrcaChatsEnabled: () => true
+  })
+  expect(forgotten).toEqual(['delete'])
+})
