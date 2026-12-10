@@ -5,7 +5,9 @@ import { partialRuntimeStore } from '../construction/test-context/runtime-store-
 import { RuntimeMobileSpeechCatalog } from './runtime-mobile-speech-catalog'
 
 vi.mock('../../speech/speech-runtime-service', () => ({
-  getSpeechModelManager: () => ({ getModelStates: async () => [] })
+  getSpeechModelManager: () => ({
+    getModelStates: async () => [{ id: 'doubao-sauc-realtime', status: 'ready', progress: null }]
+  })
 }))
 vi.mock('../../speech/stt-worker-paths', () => ({ hasLocalSpeechRecognizer: () => true }))
 
@@ -47,5 +49,16 @@ describe('RuntimeMobileSpeechCatalog recommended model', () => {
       'parakeet-tdt-0.6b-v3-int8'
     ])
     expect(await recommendedIds({ speechGpu: 'auto' }, 'ko-KR')).toEqual(['whisper-large-v3-turbo'])
+  })
+
+  it('labels Doubao while keeping the provider value older mobile clients know', async () => {
+    const store = partialRuntimeStore({ getSettings: () => ({ voice: getDefaultVoiceSettings() }) })
+    const setup = await new RuntimeMobileSpeechCatalog(() => store).list()
+    const doubao = setup.models.find((model) => model.id === 'doubao-sauc-realtime')
+    const openAi = setup.models.find((model) => model.id === 'openai-gpt-transcribe')
+
+    expect(doubao).toMatchObject({ provider: 'openai', cloudService: 'Doubao' })
+    expect(openAi).toMatchObject({ provider: 'openai' })
+    expect(openAi?.cloudService).toBeUndefined()
   })
 })

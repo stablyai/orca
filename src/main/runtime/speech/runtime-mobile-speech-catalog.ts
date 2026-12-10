@@ -82,6 +82,7 @@ export class RuntimeMobileSpeechCatalog {
         label: manifest.label,
         // Older phones know only these two; both cloud providers transcribe on this host.
         provider: isLocalSpeechModel(manifest) ? 'local' : 'openai',
+        ...(manifest.provider === 'doubao' ? { cloudService: 'Doubao' } : {}),
         sizeBytes: manifest.sizeBytes ?? null,
         recommended: manifest.id === recommendedId,
         status: state?.status ?? 'not-downloaded',

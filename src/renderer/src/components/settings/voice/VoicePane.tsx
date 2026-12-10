@@ -336,7 +336,6 @@ export function VoicePane({
                     ? pendingCloudModelId
                     : null
                 }
-                selected={selectedModel?.provider === 'doubao'}
                 onSelectModel={(modelId) => updateVoiceSettings({ sttModel: modelId })}
                 onClearSelectedModel={() => {
                   const currentModel = catalog.find(

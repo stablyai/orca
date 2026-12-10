@@ -86,6 +86,15 @@ describe('Doubao speech credential store', () => {
     })
   })
 
+  it('rejects an invalid replacement API key instead of retaining the saved key', async () => {
+    await saveDoubaoSpeechCredentials(apiKeyInput)
+
+    await expect(
+      resolveDoubaoSpeechCredentialInput({ ...apiKeyInput, apiKey: 'x'.repeat(4097) })
+    ).rejects.toThrow('Doubao speech credentials are invalid')
+    expect(await readDoubaoSpeechCredentials()).toEqual(apiKeyInput)
+  })
+
   it('rejects missing mode credentials and resource IDs that could inject headers', async () => {
     await expect(
       resolveDoubaoSpeechCredentialInput({

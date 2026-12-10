@@ -21,15 +21,16 @@ const credentialsSchema = lazyZodSchema(
   () =>
     z.object({
       authMode: z.enum(['api-key', 'app-token']),
-      apiKey: z.string().max(4096).catch(''),
-      appKey: z.string().max(4096).catch(''),
-      accessKey: z.string().max(4096).catch(''),
+      apiKey: z.string().max(4096).optional().default(''),
+      appKey: z.string().max(4096).optional().default(''),
+      accessKey: z.string().max(4096).optional().default(''),
       resourceId: z
         .string()
         .trim()
         .max(200)
-        .regex(/^[A-Za-z0-9._-]+$/)
-        .catch('')
+        .regex(/^[A-Za-z0-9._-]*$/)
+        .optional()
+        .default('')
     }) satisfies z.ZodType<DoubaoSpeechCredentials>
 )
 
@@ -60,7 +61,11 @@ export async function resolveDoubaoSpeechCredentialInput(
 ): Promise<DoubaoSpeechCredentials> {
   const result = credentialsSchema.safeParse(input)
   if (!result.success) {
-    throw new Error('Doubao speech credentials are invalid')
+    throw new Error(
+      result.error.issues.some((issue) => issue.path[0] === 'resourceId')
+        ? 'Enter a valid Doubao resource ID'
+        : 'Doubao speech credentials are invalid'
+    )
   }
   const draft = result.data
   const resourceId = draft.resourceId.trim()

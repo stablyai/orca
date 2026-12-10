@@ -99,6 +99,7 @@ export async function startSttDictation(
         if (!credentials) {
           throw new Error('Doubao speech credentials are not set up')
         }
+        throwIfCanceled(state, session)
         const cloud = new DoubaoRealtimeSession({
           credentials,
           language: engineDictationLanguage(manifest, language),

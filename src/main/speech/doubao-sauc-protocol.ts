@@ -126,6 +126,7 @@ function doubaoLanguageHint(language?: string): string | undefined {
     az: 'az-AZ',
     be: 'be-BY',
     bg: 'bg-BG',
+    bn: 'bn-BD',
     bs: 'bs-BA',
     ca: 'ca-ES',
     cs: 'cs-CZ',

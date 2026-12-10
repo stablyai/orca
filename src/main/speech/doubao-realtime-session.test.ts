@@ -244,6 +244,43 @@ describe('DoubaoRealtimeSession', () => {
     ).toEqual(['你好', ''])
   })
 
+  it('processes a compressed final response before a following socket close', async () => {
+    const { server, endpoint } = await listen()
+    const events: SttEvent[] = []
+    let failure: string | null = null
+    server.on('connection', (socket) => {
+      socket.on('message', (data) => {
+        if (clientFrame(data).type !== 2) {
+          return
+        }
+        socket.send(
+          serverFrame({
+            is_last_package: true,
+            padding: 'x'.repeat(700_000),
+            result: {
+              is_last_package: true,
+              utterances: [{ text: 'final phrase', definite: true, start_time: 0, end_time: 300 }]
+            }
+          }),
+          () => socket.close(1000, 'complete')
+        )
+      })
+    })
+    const session = makeSession(
+      endpoint,
+      apiKeyCredentials(),
+      (event) => events.push(event),
+      (error) => {
+        failure = error
+      }
+    )
+    await session.ready
+    await session.finish()
+
+    expect(events).toContainEqual({ type: 'final', text: 'final phrase' })
+    expect(failure).toBeNull()
+  })
+
   it('uses App ID and access token headers without an API key header', async () => {
     const { server, endpoint } = await listen()
     const connected = deferred<Record<string, string | string[] | undefined>>()

@@ -172,6 +172,9 @@ export class DoubaoRealtimeSession implements CloudDictationSession {
           ? Buffer.from(data)
           : Buffer.concat(data)
       const frame = await decodeDoubaoSaucFrame(bytes)
+      if (this.settled) {
+        return
+      }
       if (frame.messageType === 0xf) {
         this.fail(
           `Doubao transcription failed (${frame.errorCode ?? 'unknown'}): ${String(frame.payload)}`
@@ -196,15 +199,17 @@ export class DoubaoRealtimeSession implements CloudDictationSession {
   private readonly handleClose = (code: number, reason: Buffer): void => {
     this.clearCloseTimer()
     this.agent.destroy()
-    if (this.settled) {
-      return
-    }
     const detail = reason.toString('utf8').trim()
-    this.fail(
-      detail
-        ? `Doubao connection closed (${code}): ${detail}`
-        : `Doubao connection closed unexpectedly (${code}).`
-    )
+    this.messageQueue = this.messageQueue.then(() => {
+      if (this.settled) {
+        return
+      }
+      this.fail(
+        detail
+          ? `Doubao connection closed (${code}): ${detail}`
+          : `Doubao connection closed unexpectedly (${code}).`
+      )
+    })
   }
 
   private readonly handleUnexpectedResponse = (

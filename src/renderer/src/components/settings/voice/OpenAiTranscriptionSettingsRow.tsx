@@ -8,6 +8,7 @@ type OpenAiTranscriptionSettingsRowProps = {
   /** 'compatible' is the base URL + model provider, set up in its own dialog. */
   variant?: 'openai' | 'compatible' | 'doubao'
   configured: boolean
+  readable?: boolean
   disabled: boolean
   onConfigure: () => void
   onClear: () => void
@@ -17,6 +18,7 @@ type OpenAiTranscriptionSettingsRowProps = {
 export function OpenAiTranscriptionSettingsRow({
   variant = 'openai',
   configured,
+  readable = true,
   disabled,
   onConfigure,
   onClear,
@@ -96,15 +98,26 @@ export function OpenAiTranscriptionSettingsRow({
         <div className="flex items-center gap-2">
           <Cloud className="size-4 shrink-0 text-muted-foreground" />
           <Label>{copy.title}</Label>
-          {configured && (
+          {variant === 'doubao' && configured && !readable ? (
+            <span role="status" className="text-xs text-status-warning">
+              {t('components.settings.voice.doubao.unreadableStatus', 'Unreadable')}
+            </span>
+          ) : configured ? (
             <span className="flex items-center gap-1 text-xs text-muted-foreground">
               <CheckCircle2 className="size-3.5" />
               {t('auto.components.settings.OpenAiTranscriptionSettingsRow.3b0ab3fc0b', 'Connected')}
             </span>
-          )}
+          ) : null}
         </div>
         <p className="text-xs text-muted-foreground">
-          {configured ? copy.configured : copy.missing}
+          {variant === 'doubao' && configured && !readable
+            ? t(
+                'components.settings.voice.doubao.rowUnreadable',
+                'Saved credentials cannot be read by this Orca. Remove them before setting up Doubao again.'
+              )
+            : configured
+              ? copy.configured
+              : copy.missing}
         </p>
       </div>
       {configured ? (

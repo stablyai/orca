@@ -57,6 +57,12 @@ describe('Doubao SAUC protocol', () => {
     expect(empty.request).not.toHaveProperty('corpus')
   })
 
+  it('preserves the Bengali language hint advertised by the model', () => {
+    expect(buildDoubaoSaucRequest({ connectId: 'connect-id', language: 'bn' }).audio).toMatchObject(
+      { language: 'bn-BD' }
+    )
+  })
+
   it('encodes the final audio packet with a negative sequence', async () => {
     const frame = await encodeDoubaoAudioRequest(Buffer.from([1, 2, 3]), 7, true)
 

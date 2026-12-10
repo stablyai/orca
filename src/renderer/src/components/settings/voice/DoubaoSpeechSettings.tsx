@@ -10,7 +10,6 @@ import { OpenAiTranscriptionSettingsRow } from './OpenAiTranscriptionSettingsRow
 
 type Props = {
   setupModelId: string | null
-  selected: boolean
   onSelectModel: (modelId: string) => void
   onClearSelectedModel: () => void
   onRefreshModelStates: () => Promise<void>
@@ -19,7 +18,6 @@ type Props = {
 
 export function DoubaoSpeechSettings({
   setupModelId,
-  selected,
   onSelectModel,
   onClearSelectedModel,
   onRefreshModelStates,
@@ -43,14 +41,10 @@ export function DoubaoSpeechSettings({
           setProtection(status.protection)
           setCredentialsExist(status.exists)
           setCredentialsReadable(status.readable)
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) {
           setCredentialStatusLoaded(true)
         }
       })
+      .catch(() => {})
     return () => {
       cancelled = true
     }
@@ -63,9 +57,7 @@ export function DoubaoSpeechSettings({
       setProtection(null)
       setCredentialsExist(false)
       setCredentialsReadable(true)
-      if (selected) {
-        onClearSelectedModel()
-      }
+      onClearSelectedModel()
       await onRefreshModelStates()
     } catch (error) {
       toast.error(
@@ -99,9 +91,7 @@ export function DoubaoSpeechSettings({
     setProtection(null)
     setCredentialsExist(false)
     setCredentialsReadable(true)
-    if (selected) {
-      onClearSelectedModel()
-    }
+    onClearSelectedModel()
     onSetupConsumed()
     void onRefreshModelStates()
   }
@@ -122,12 +112,13 @@ export function DoubaoSpeechSettings({
       <OpenAiTranscriptionSettingsRow
         variant="doubao"
         configured={credentialsExist}
+        readable={credentialsReadable}
         disabled={false}
         onConfigure={() => setDialogOpen(true)}
         onClear={() => void clear()}
       />
       <DoubaoSpeechProviderDialog
-        open={dialogOpen || setupModelId !== null}
+        open={credentialStatusLoaded && (dialogOpen || setupModelId !== null)}
         configured={configured}
         credentialExists={credentialsExist}
         credentialReadable={credentialsReadable}
