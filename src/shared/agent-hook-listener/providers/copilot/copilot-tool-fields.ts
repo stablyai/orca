@@ -126,7 +126,10 @@ export function extractCopilotToolFields(
     const toolInput =
       deriveToolInputPreview(toolName, hookPayload.tool_input) ??
       deriveToolInputPreview(toolName, hookPayload.toolInput) ??
-      deriveToolInputPreview(toolName, hookPayload.toolArgs) ??
+      deriveToolInputPreview(
+        toolName,
+        parseJsonObjectString(hookPayload.toolArgs) ?? hookPayload.toolArgs
+      ) ??
       deriveToolInputPreview(toolName, hookPayload.input) ??
       deriveToolInputPreview(toolName, hookPayload.arguments) ??
       deriveToolInputPreview(toolName, copilotToolCall.toolInputSource)

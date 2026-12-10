@@ -28,6 +28,7 @@ import { normalizeDroidEvent } from './providers/droid/droid-events'
 import { normalizeCommandCodeEvent } from './providers/command-code/command-code-events'
 import { normalizeGrokEvent } from './providers/grok/grok-events'
 import { normalizeCopilotEvent } from './providers/copilot/copilot-events'
+import { normalizeCopilotEventName } from './providers/copilot/copilot-tool-fields'
 import { normalizeHermesEvent } from './providers/hermes/hermes-events'
 import { normalizeDevinEvent } from './providers/devin/devin-events'
 import { normalizeKimiEvent } from './providers/kimi/kimi-events'
@@ -201,6 +202,8 @@ export function normalizeProviderEvent(input: {
       )
       break
     case 'copilot':
+      // Native camelCase names must reach cancel and turn-boundary consumers as the same names they know.
+      eventName = normalizeCopilotEventName(eventName)
       payload = normalizeCopilotEvent(state, eventName, promptText, paneKey, hookPayload)
       break
     case 'hermes':
