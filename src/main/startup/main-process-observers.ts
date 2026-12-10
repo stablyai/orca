@@ -22,6 +22,12 @@ import {
 } from '../notifications/desktop-presence-reporter'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { initTelemetry, track } from '../telemetry/client'
+import { trackRustNativeDaemonLaunch } from '../telemetry/rust-native-daemon-telemetry'
+import {
+  getLastRustPtyHostLaunchStatus,
+  setRustPtyHostLaunchObserver,
+  type RustPtyHostLaunchStatus
+} from '../pty/rust-pty-host/pty-backend'
 import { setCodexTrustGrantTelemetry } from '../codex/trust/grants/codex-trust-grant-telemetry'
 import {
   setCodexServerLaunchTelemetry,
@@ -130,6 +136,19 @@ export function initializeMainProcessObservers(store: Store): void {
   initTelemetry(store, (start) =>
     runAfterFirstWindowShown(start, TELEMETRY_CLIENT_START_FALLBACK_MS)
   )
+  // Inject tracking because plain-Node daemon/CLI imports of pty-backend cannot load Electron telemetry.
+  const reportMainRustPtyHostLaunch = (status: RustPtyHostLaunchStatus): void => {
+    trackRustNativeDaemonLaunch({
+      daemon: 'terminal_host',
+      outcome: status.outcome,
+      reason: status.reason
+    })
+  }
+  setRustPtyHostLaunchObserver(reportMainRustPtyHostLaunch)
+  const existingRustPtyHostLaunch = getLastRustPtyHostLaunchStatus()
+  if (existingRustPtyHostLaunch) {
+    reportMainRustPtyHostLaunch(existingRustPtyHostLaunch)
+  }
   const codexModesTracked = new Set<string>()
   setCodexServerLaunchTelemetry((mode, reason) => {
     const key = reason ? `${mode}:${reason}` : mode

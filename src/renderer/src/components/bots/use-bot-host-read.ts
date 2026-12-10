@@ -136,12 +136,8 @@ export function useBotHostRead<T, S = T>(
     const ref = { hostId, id: botId }
     let missed = false
     const onChanged = (_host: unknown, scope: BotChangeScope | undefined): void => {
-      const parts = read.partsOf(scope, ref)
-      if (parts?.length === 0) {
-        return
-      }
       if (document.visibilityState === 'visible') {
-        read.request(ref, parts)
+        read.request(ref, read.partsOf(scope, ref))
       } else {
         missed = true
         read.noteMissed(ref)

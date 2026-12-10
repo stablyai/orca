@@ -8,9 +8,10 @@ import {
 import { reportCodexSharedServerProblem } from '../codex-server-launch-telemetry'
 import type { CodexSharedServer } from './codex-shared-server'
 import { codexFrameThreadId } from './codex-shared-server-frames'
+import { retiringHungCodexServers } from './codex-shared-server-hang-watch'
 import { readProcessStartTimeMs } from '../../../runtime/agent-session/ownership/agent-session-process-identity-probe'
 
-const INITIALIZE_TIMEOUT_MS = 15_000
+const INITIALIZE_TIMEOUT_MS = 30_000
 
 /** A server the terminal daemon runs: its relay's key, and when kept, its relay. */
 export type CodexSharedServerRelayed = { chatKey: string; attach?: KeptProviderRelay }
@@ -44,7 +45,8 @@ export async function startCodexSharedServer(
   relayed: CodexSharedServerRelayed | undefined
 ): Promise<void> {
   let initialized = false
-  const connection = await connect(server.spec.launch, {
+  const open = retiringHungCodexServers(connect, server.pausedMs)
+  const connection = await open(server.spec.launch, {
     onNotification: (method, params) => {
       if (server.unanswered.hasThreadWatches) {
         const threadId = codexFrameThreadId(params)
