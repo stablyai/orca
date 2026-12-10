@@ -6,10 +6,13 @@ import { DesktopRuntimeSenderLifecycle } from '../../../ipc/runtime-client/deskt
 import type { RpcContext } from '../core'
 import { MCP_SERVER_METHODS } from './mcp-servers'
 
-const check = vi.hoisted(() => ({
-  signals: [] as AbortSignal[],
-  finish: (_problems: Record<string, BotToolProblem>) => {}
-}))
+const check = vi.hoisted(() => {
+  const state: {
+    signals: AbortSignal[]
+    finish: (problems: Record<string, BotToolProblem>) => void
+  } = { signals: [], finish: () => {} }
+  return state
+})
 
 vi.mock('../../../bots/bot-tools-host', async (importOriginal) => ({
   ...(await importOriginal<object>()),
