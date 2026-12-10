@@ -1,4 +1,5 @@
 // Host RPC methods for Telegram one-tap Managed Bots setup, privacy check, people lookup & disconnect.
+import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
 import {
   BotTelegramDisconnect,
@@ -7,6 +8,7 @@ import {
   BotTelegramPeople,
   BotTelegramStartPairing
 } from '../../../../shared/rpc-contract/bots-connector-setup-params'
+import { buildTelegramDiagnosticsBundle } from '../../../telegram/telegram-diagnostics'
 import type { TelegramHostService } from '../../../telegram/telegram-host-service'
 import { createTelegramPairingClient } from '../../../telegram/telegram-pairing-client'
 import {
@@ -33,6 +35,14 @@ const updateBot =
     ctx.runtime.bots.update(id, u)
 const pairingClient = (ctx: RpcContext) =>
   createTelegramPairingClient({ cloud: () => ctx.runtime.getConnectorCloud() })
+
+function resolveOrcaVersion(): string {
+  try {
+    return getAppEnvironment().getVersion() || process.env.npm_package_version || 'unknown'
+  } catch {
+    return process.env.npm_package_version ?? 'unknown'
+  }
+}
 
 async function withHost<T>(
   ctx: RpcContext,
@@ -155,19 +165,13 @@ export const BOT_TELEGRAM_METHODS = [
     params: BotTelegramId,
     handler: ({ telegramBotId }, ctx) =>
       withHost(ctx, async (h) => {
-        const c = h.getCredential(telegramBotId)
-        const d = h.getPollerDiagnostics(telegramBotId)
-        return ok({
-          json: JSON.stringify(
-            {
-              generatedAt: new Date().toISOString(),
-              pollState: d?.pollState ?? 'disconnected',
-              canReadAllGroupMessages: c?.canReadAllGroupMessages ?? null
-            },
-            null,
-            2
-          )
+        const bundle = buildTelegramDiagnosticsBundle({
+          telegramBotId,
+          credential: h.getCredential(telegramBotId),
+          poller: h.getPollerDiagnostics(telegramBotId),
+          orcaVersion: resolveOrcaVersion()
         })
+        return ok({ json: JSON.stringify(bundle, null, 2) })
       })
   })
 ] as const
