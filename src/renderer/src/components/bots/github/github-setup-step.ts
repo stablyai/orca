@@ -1,10 +1,7 @@
 // Which step "Add to GitHub" shows, from the cloud's state and the connect trip.
 import type { BotGitHubView } from '@/lib/bot-github-state'
 import type { ConnectorConnectView } from '@/lib/connector-connect-state'
-import {
-  gitHubIpAllowListBlock,
-  type ConnectorGitHubInstallation
-} from '../../../../../shared/connector-bot-github-contract'
+import type { ConnectorGitHubInstallation } from '../../../../../shared/connector-bot-github-contract'
 
 /** Each step follows from the cloud's state and the connect trip. */
 export type BotGitHubSetupStep =
@@ -19,7 +16,6 @@ export type BotGitHubSetupStep =
       installUrl: string
       requested: boolean
       ipAllowListBlocked: boolean
-      ipAllowListOrg: string | null
     }
   | {
       kind: 'turn-on'
@@ -59,14 +55,12 @@ export function botGitHubSetupStep(
   }
   if (installations.length === 0) {
     const requested = connect.status === 'linked' && connect.link.install === 'requested'
-    const blocked = gitHubIpAllowListBlock(view.github)
     return {
       kind: 'install',
       login: account.login,
       installUrl,
       requested,
-      ipAllowListBlocked: blocked !== null,
-      ipAllowListOrg: blocked?.accountLogin ?? null
+      ipAllowListBlocked: view.github.ipAllowListBlocked === true
     }
   }
   return on

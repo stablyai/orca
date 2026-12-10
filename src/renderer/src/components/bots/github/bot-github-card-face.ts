@@ -1,10 +1,7 @@
 import type { BotConnectorStatus } from '../bot-connector-row-parts'
 import { translate } from '@/i18n/i18n'
 import type { BotGitHubView } from '@/lib/bot-github-state'
-import {
-  gitHubIpAllowListBlock,
-  type ConnectorGitHubInstallation
-} from '../../../../../shared/connector-bot-github-contract'
+import type { ConnectorGitHubInstallation } from '../../../../../shared/connector-bot-github-contract'
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
 import { signedOutConnectorFace } from '../orca-cloud-sign-in'
 import {
@@ -94,10 +91,9 @@ function gitHubStateFace(
     }
   }
   if (installations.length === 0) {
-    const blocked = gitHubIpAllowListBlock(view.github)
     return {
-      description: blocked
-        ? gitHubIpAllowListMessage(blocked.accountLogin)
+      description: view.github.ipAllowListBlocked
+        ? gitHubIpAllowListMessage()
         : translate(
             'bots.github.connection.notInstalled',
             'Signed in as @{{login}}. Install the Orca app on the repositories it may work in.',

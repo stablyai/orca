@@ -96,10 +96,9 @@ export function gitHubMention(bot: Pick<Bot, 'folder'>): string {
 export function gitHubInstallMessage(step: {
   requested: boolean
   ipAllowListBlocked: boolean
-  ipAllowListOrg: string | null
 }): string {
   if (step.ipAllowListBlocked) {
-    return gitHubIpAllowListMessage(step.ipAllowListOrg)
+    return gitHubIpAllowListMessage()
   }
   return step.requested
     ? translate(
@@ -113,17 +112,11 @@ export function gitHubInstallMessage(step: {
 }
 
 /** Shown instead of "not installed" when GitHub refuses Orca due to an org IP allow list. */
-export function gitHubIpAllowListMessage(orgLogin: string | null): string {
-  return orgLogin
-    ? translate(
-        'bots.github.connect.ipAllowListOrg',
-        '{{org}}\'s IP allow list blocks Orca. In your GitHub organization settings, under IP allow list, turn on "Enable IP allow list configuration for installed GitHub Apps".',
-        { org: orgLogin }
-      )
-    : translate(
-        'bots.github.connect.ipAllowList',
-        'Your organization\'s IP allow list blocks Orca. In your GitHub organization settings, under IP allow list, turn on "Enable IP allow list configuration for installed GitHub Apps".'
-      )
+export function gitHubIpAllowListMessage(): string {
+  return translate(
+    'bots.github.connect.ipAllowList',
+    'Your organization\'s IP allow list blocks Orca. In your GitHub organization settings, under IP allow list, turn on "Enable IP allow list configuration for installed GitHub Apps".'
+  )
 }
 
 /** One line for the installs, e.g. "3 repositories in stablyai"; the full list is gitHubInstallationLabel. */
