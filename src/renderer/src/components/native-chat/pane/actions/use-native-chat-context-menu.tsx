@@ -111,6 +111,7 @@ export type NativeChatContextMenuActions = {
   onCopyPaneId: () => void
   canCopyAgentSessionId: boolean
   onCopyAgentSessionId: () => void
+  canCopyOrcaSessionId?: () => boolean
   canClosePane: boolean
   onClosePane: () => void
 }

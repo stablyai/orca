@@ -27,6 +27,10 @@ export function NativeChatPaneMenuItems({
   resolveOrcaSessionId?: () => Promise<string | null>
 }): React.JSX.Element {
   const t = useTranslate()
+  const orcaSessionId =
+    resolveOrcaSessionId && (actions.canCopyOrcaSessionId?.() ?? true)
+      ? { resolve: resolveOrcaSessionId, surface: 'chat' as const }
+      : undefined
   return (
     <>
       <DropdownMenuSeparator />
@@ -70,9 +74,7 @@ export function NativeChatPaneMenuItems({
         agentSessionId={
           actions.canCopyAgentSessionId ? { onSelect: actions.onCopyAgentSessionId } : undefined
         }
-        orcaSessionId={
-          resolveOrcaSessionId ? { resolve: resolveOrcaSessionId, surface: 'chat' } : undefined
-        }
+        orcaSessionId={orcaSessionId}
         onCopyTerminalId={actions.onCopyTerminalId}
         onCopyPaneId={actions.onCopyPaneId}
       />

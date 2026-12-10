@@ -4,8 +4,8 @@ import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { canContinueAgentSessionInNewSession } from '../session-continuation/terminal-agent-session-continuation'
 import type { TerminalPaneController } from '../controller/use-terminal-pane-controller'
-import { shallow } from 'zustand/shallow'
-import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useAppStore } from '@/store/index'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
   canPaneOfferAgentId,
   resolvePaneAgentSessionId
@@ -40,25 +40,16 @@ export function TerminalPaneNativeChatPortal({
     tabId,
     worktreeId
   } = controller
-  const { canCopyAgentSessionId, canCopyOrcaSessionId } = useAppStoreWithHostStatuses(
-    (state, statuses) => {
-      if (!effectiveChatViewMode || !chatPane) {
-        return { canCopyAgentSessionId: false, canCopyOrcaSessionId: false }
-      }
-      const paneKey = makePaneKey(tabId, chatPane.leafId)
-      return {
-        canCopyAgentSessionId: resolvePaneAgentSessionId(state, paneKey) !== null,
-        canCopyOrcaSessionId: canPaneOfferAgentId(state, paneKey, () =>
-          canOwnerResolveSleepingAgentId(state, statuses, worktreeId)
-        )
-      }
-    },
-    shallow
+  const canCopyAgentSessionId = useAppStore((state) =>
+    effectiveChatViewMode && chatPane
+      ? resolvePaneAgentSessionId(state, makePaneKey(tabId, chatPane.leafId)) !== null
+      : false
   )
   if (!effectiveChatViewMode || !chatPane?.container) {
     return null
   }
 
+  const paneKey = makePaneKey(tabId, chatPane.leafId)
   const contextMenuActions = {
     onSplitRight: () => contextMenu.runForPane(chatPane.id, contextMenu.onSplitRight),
     onSplitDown: () => contextMenu.runForPane(chatPane.id, contextMenu.onSplitDown),
@@ -82,12 +73,17 @@ export function TerminalPaneNativeChatPortal({
     canCopyAgentSessionId,
     onCopyAgentSessionId: () =>
       void contextMenu.runForPane(chatPane.id, contextMenu.onCopyAgentSessionId),
+    canCopyOrcaSessionId: () => {
+      const state = useAppStore.getState()
+      return canPaneOfferAgentId(state, paneKey, () =>
+        canOwnerResolveSleepingAgentId(state, readRuntimeStatuses(), worktreeId)
+      )
+    },
     canClosePane: managedPanes.length > 1,
     onClosePane: () => contextMenu.runForPane(chatPane.id, contextMenu.onClosePane)
   }
-  const resolveOrcaSessionId = canCopyOrcaSessionId
-    ? () => contextMenu.runForPane(chatPane.id, contextMenu.agentIdCopy.resolve)
-    : undefined
+  const resolveOrcaSessionId = () =>
+    contextMenu.runForPane(chatPane.id, contextMenu.agentIdCopy.resolve)
 
   return createPortal(
     <NativeChatPaneCover pane={chatPane}>
@@ -96,7 +92,7 @@ export function TerminalPaneNativeChatPortal({
           terminalTabId={tabId}
           isVisible={isRendererVisible}
           isFocusedGroup={isActive && activePaneIsChatLeaf}
-          paneKey={makePaneKey(tabId, chatPane.leafId)}
+          paneKey={paneKey}
           targetPtyId={chatPanePtyId}
           launchAgent={chatPaneLaunchAgent}
           resolvedAgent={chatPaneResolvedAgent}
