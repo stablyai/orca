@@ -11,6 +11,7 @@ import { detectLanguage } from '../../../../../shared/editor-language/editor-lan
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { canShowRightSidebarForView } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
 import { useAppStore } from '@/store/index'
+import type { AppState } from '@/store/types'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
@@ -29,7 +30,11 @@ import {
   waitForPluginPanelDraw
 } from './plugin-view-panel-settle'
 import { restoreActedPanel, settleAndActOnPanel } from './plugin-view-capture-acts'
-import { pluginPanelNotShownReason } from './plugin-view-shown'
+import {
+  PLUGIN_PANEL_SHOW_WAIT_MS,
+  pluginPanelNotShownReason,
+  waitForPluginPanelShown
+} from './plugin-view-shown'
 import { endPluginShotReplay, replayPluginPanel } from './plugin-view-replay'
 import { showWorkspaceForFile } from './plugin-view-editor-workspace'
 import { captureOpenEditor } from './plugin-view-editor-capture'
@@ -51,10 +56,16 @@ const fail = (requestId: string, code: string, message: string): Failure => ({
   message
 })
 
+export { PLUGIN_PANEL_SHOW_WAIT_MS }
+
 const NO_WORKSPACE_MESSAGE =
   'Orca shows plugin panels and editors beside an open workspace, and none is showing or could be selected.'
 const NO_EDITOR_WORKSPACE_MESSAGE =
   'No workspace shows the file, and Orca could not open its folder as a folder workspace.'
+const PANEL_NOT_SHOWN_MESSAGE = 'This page does not show plugin panels.'
+
+let openPanelGeneration = 0
+let pendingOpenRollback: { tab: AppState['rightSidebarTab']; open: boolean } | null = null
 
 /** `open` may leave Settings for the workspace behind it; a capture never changes the view. */
 function showWorkspace(requestId: string, leaveSettings: boolean): Failure | null {
@@ -82,7 +93,8 @@ function showWorkspace(requestId: string, leaveSettings: boolean): Failure | nul
 }
 
 async function openPanel(
-  request: Extract<PluginViewRequest, { kind: 'open-panel' }>
+  request: Extract<PluginViewRequest, { kind: 'open-panel' }>,
+  signal?: AbortSignal
 ): Promise<PluginViewReply> {
   const { requestId, pluginKey, panelId, capture } = request
   // Why fetch first: a folder `dev load` just added is not in this window's list yet.
@@ -108,9 +120,47 @@ async function openPanel(
   if (blocked) {
     return blocked
   }
-  const state = useAppStore.getState()
-  state.setRightSidebarTab(tabKey)
-  state.setRightSidebarOpen(true)
+  if (signal?.aborted) {
+    return fail(requestId, PLUGIN_VIEW_NOT_SHOWN_CODE, PANEL_NOT_SHOWN_MESSAGE)
+  }
+  const before = useAppStore.getState()
+  const initialWorktreeId = before.activeWorktreeId
+  if (!initialWorktreeId) {
+    return fail(requestId, PLUGIN_VIEW_NO_WORKSPACE_CODE, NO_WORKSPACE_MESSAGE)
+  }
+  const generation = ++openPanelGeneration
+  if (pendingOpenRollback === null) {
+    pendingOpenRollback = {
+      tab: before.rightSidebarTab,
+      open: before.rightSidebarOpen
+    }
+  }
+  let shown = false
+  try {
+    before.setRightSidebarTab(tabKey)
+    before.setRightSidebarOpen(true)
+    shown = await waitForPluginPanelShown({
+      store: useAppStore,
+      tabKey,
+      initialWorktreeId,
+      isSuperseded: () => generation !== openPanelGeneration,
+      signal
+    })
+  } finally {
+    if (!shown && generation === openPanelGeneration && pendingOpenRollback !== null) {
+      const rollback = pendingOpenRollback
+      pendingOpenRollback = null
+      useAppStore.setState({
+        rightSidebarTab: rollback.tab,
+        rightSidebarOpen: rollback.open
+      })
+    } else if (shown && generation === openPanelGeneration) {
+      pendingOpenRollback = null
+    }
+  }
+  if (!shown) {
+    return fail(requestId, PLUGIN_VIEW_NOT_SHOWN_CODE, PANEL_NOT_SHOWN_MESSAGE)
+  }
   if (!capture) {
     return { requestId, ok: true }
   }
@@ -222,12 +272,13 @@ async function openEditor(
 }
 
 export async function handlePluginViewRequest(
-  request: PluginViewRequest
+  request: PluginViewRequest,
+  options?: { signal?: AbortSignal }
 ): Promise<PluginViewReply> {
   try {
     switch (request.kind) {
       case 'open-panel':
-        return await openPanel(request)
+        return await openPanel(request, options?.signal)
       case 'open-editor':
         return await openEditor(request)
       case 'replay-panel':
