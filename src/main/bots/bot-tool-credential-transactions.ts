@@ -1,4 +1,4 @@
-import { resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { withFileTransactionLock } from '../filesystem/file-transaction-lock'
 import { assertBotHomePathNotMoving } from './bot-home-move-journal'
 import { botToolCredentialsPath } from './bot-tool-credentials'
@@ -14,11 +14,14 @@ export function botToolCredentialsTransaction<T>(folder: string, work: () => Pro
 
 function credentialsTransaction<T>(folder: string, work: () => Promise<T> | T, moving = false) {
   const key = resolve(folder)
+  const credentials = botToolCredentialsPath(key)
+  // The lock helper manages its directory permissions. Keep those separate from the saved credentials.
+  const lock = join(dirname(credentials), 'locks', basename(credentials))
   const previous = queues.get(key) ?? Promise.resolve()
   const next = previous
     .catch(() => undefined)
     .then(() =>
-      withFileTransactionLock(`${botToolCredentialsPath(folder)}.transaction`, async () => {
+      withFileTransactionLock(lock, async () => {
         if (!moving) {
           await assertBotHomePathNotMoving(folder)
         }
