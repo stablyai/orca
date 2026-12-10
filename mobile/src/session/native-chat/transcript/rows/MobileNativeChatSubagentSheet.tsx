@@ -1,4 +1,3 @@
-import { useMemo } from 'react'
 import { Modal, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useBackClaim } from '../../../../navigation/use-back-claim'
@@ -7,7 +6,7 @@ import type {
   NativeChatMessage,
   NativeChatSubagentEntry
 } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { mobileNativeChatSubagentSheetProps } from './mobile-native-chat-subagent-sheet-props'
+import { useMobileNativeChatSheetRows } from './use-mobile-native-chat-sheet-rows'
 import { useMobileNativeChatSheetDisclosures } from './use-mobile-native-chat-sheet-disclosures'
 import { MobileNativeChatSubagentSheetHeader } from './MobileNativeChatSubagentSheetHeader'
 import { MobileNativeChatSubagentSheetBanner } from './MobileNativeChatSubagentSheetBanner'
@@ -47,14 +46,10 @@ export function MobileNativeChatSubagentSheet({
   // The shown child's id scopes its disclosures, so opening another child starts them closed.
   const disclosures = useMobileNativeChatSheetDisclosures(chain.at(-1) ?? '')
   const working = entry?.state === 'working'
-  const rows = useMemo(
-    () =>
-      mobileNativeChatSubagentSheetProps(
-        sheetMessages,
-        { receipts, actionablePromptIds },
-        { working, disclosures }
-      ),
-    [sheetMessages, receipts, actionablePromptIds, working, disclosures]
+  const rows = useMobileNativeChatSheetRows(
+    sheetMessages,
+    { receipts, actionablePromptIds },
+    { working, disclosures }
   )
   const styles = useThemedStyles(stylesSheet)
   const insets = useSafeAreaInsets()
