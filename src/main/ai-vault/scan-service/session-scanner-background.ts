@@ -35,6 +35,7 @@ let cachedWslTitleHomes: { homes: string[]; distros: Set<string>; expiresAt: num
 
 function raceWslPrep<T>(work: Promise<T>, signal?: AbortSignal): Promise<T | undefined> {
   if (signal?.aborted) {
+    work.catch(() => undefined)
     return Promise.resolve(undefined)
   }
   return new Promise((resolve) => {
