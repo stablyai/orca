@@ -2,7 +2,10 @@ import type Database from '../../sqlite/sync-database'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { nativeChatTaskListTool } from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
+import {
+  nativeChatTaskListTool,
+  normalizeNativeChatTaskList
+} from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
 import { jsonBytes } from '../agent-session-wire/publication/history/json-string-shortening'
 import type { JournalContinuationBoundary, JournalContinuedPayload } from './journal-reads'
 import {
@@ -227,10 +230,12 @@ export function readHandoffContinuation(
 }
 
 function isTaskListCandidate(candidate: Candidate): boolean {
+  const { body } = candidate.item
   return (
     candidate.taskListFrame === true ||
-    (candidate.item.body.kind === 'tool-call' &&
-      nativeChatTaskListTool(candidate.item.body.name) !== null)
+    (body.kind === 'tool-call' &&
+      body.state !== 'failed' &&
+      nativeChatTaskListTool(body.name) !== null)
   )
 }
 
@@ -285,7 +290,14 @@ function selectHandoffTail(
     }
     const before = selected.size
     add(row, remaining)
-    if (isTaskListCandidate(row) && selected.size === before && !selected.has(row.item.itemId)) {
+    const dropped = selected.size === before && !selected.has(row.item.itemId)
+    if (
+      isTaskListCandidate(row) &&
+      (dropped ||
+        (row.clipped &&
+          row.item.body.kind === 'tool-call' &&
+          normalizeNativeChatTaskList(row.item.body.name, row.item.body.input) === null))
+    ) {
       taskListDropped = true
     }
   }

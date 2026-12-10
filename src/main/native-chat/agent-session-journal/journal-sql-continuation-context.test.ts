@@ -797,3 +797,28 @@ it('ignores child-agent task-list status frames in favor of the root plan', asyn
   expect(handoff).toContain('Task list: [>] Root step]')
   expect(handoff).not.toContain('Child step')
 })
+
+it('does not fall back to an older Codex plan when a newer accepted TodoWrite input is clipped', async () => {
+  const handoff = await providerHandoff([
+    userPrompt('submission:p1', 1, 'Continue work.'),
+    statusFrame('codex:t1:turn1:1', 2, 'codex', 'notification:turn/plan/updated', {
+      plan: [{ step: 'Stale codex step', status: 'inProgress' }]
+    }),
+    {
+      itemId: 'tool:todo-clipped',
+      sequence: 3,
+      revision: 1,
+      observedAt: 3,
+      body: {
+        kind: 'tool-call',
+        name: 'TodoWrite',
+        callId: 'c-todo',
+        state: 'completed',
+        input: { todos: [{ content: `Clipped step ${'x'.repeat(70_000)}`, status: 'in_progress' }] }
+      }
+    }
+  ])
+  expect(handoff).not.toContain('Stale codex step')
+  expect(handoff).not.toContain('[Current state of this chat')
+  expect(handoff).toContain('[tool TodoWrite completed input preview]')
+})

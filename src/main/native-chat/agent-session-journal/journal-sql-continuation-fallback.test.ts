@@ -483,3 +483,28 @@ it('preserves a newer valid plan frame when an older plan frame exceeds the row 
     expect(ids).toEqual(['prompt', 'newer-plan', 'reply'])
   })
 })
+
+it('does not let a dropped failed TodoWrite suppress an older completed TodoWrite', () => {
+  const prompt = message('prompt', 1, 'user', [
+    { type: 'text', text: `Ship the fix ${'p'.repeat(450)}` }
+  ])
+  const olderTodo = item('older-todo', 2, {
+    kind: 'tool-call',
+    name: 'TodoWrite',
+    callId: 'c-old',
+    state: 'completed',
+    input: { todos: [{ content: 'Keep this task', status: 'in_progress' }] }
+  })
+  const failedTodo = item('failed-todo', 3, {
+    kind: 'tool-call',
+    name: 'TodoWrite',
+    callId: 'c-fail',
+    state: 'failed',
+    input: { todos: [{ content: `Failed task ${'f'.repeat(700)}`, status: 'pending' }] }
+  })
+  const reply = message('reply', 4, 'assistant', [{ type: 'text', text: 'Working on it.' }])
+  withJournal([prompt, olderTodo, failedTodo, reply], (db) => {
+    const ids = handoff(db, 1_550).items.map(({ itemId }) => itemId)
+    expect(ids).toEqual(['prompt', 'older-todo', 'reply'])
+  })
+})
