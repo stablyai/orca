@@ -25,7 +25,8 @@ export async function createWorktreeOnRuntimeHost(
   request: WorktreeCreateRequest,
   attempt: WorktreeCreateAttempt,
   clientCreateSettings: ClientWorktreeCreateSettings,
-  clientHookSettings?: ShippedRepoHookSettings
+  clientHookSettings?: ShippedRepoHookSettings,
+  onHookSettingsAccepted?: () => void
 ): Promise<CreatedWorktreeResult> {
   // A host that owns these settings is edited from Settings; sending ours would override what the user set there.
   const hostOwnsCreateSettings = await hostSupportsCapability(
@@ -34,7 +35,7 @@ export async function createWorktreeOnRuntimeHost(
   )
   // Older hosts strip hookSettings and simply warn when an explicit setup run finds no script there.
   const hostAcceptsHookSettings =
-    clientHookSettings !== undefined &&
+    (clientHookSettings !== undefined || onHookSettingsAccepted !== undefined) &&
     (await hostSupportsCapability(
       environmentId,
       WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY
@@ -42,8 +43,8 @@ export async function createWorktreeOnRuntimeHost(
   const call = async (
     launch?: HostAgentLaunch,
     creationLaunch?: NonNullable<WorktreeCreateRequest['options']>['creationAgentLaunch']
-  ): Promise<CreatedWorktreeResult> => ({
-    ...(await callRuntimeRpc<CreateWorktreeResult>(
+  ): Promise<CreatedWorktreeResult> => {
+    const created = await callRuntimeRpc<CreateWorktreeResult>(
       { kind: 'environment', environmentId },
       'worktree.create',
       {
@@ -59,9 +60,16 @@ export async function createWorktreeOnRuntimeHost(
       },
       // Creating a workspace is the user's act: it may wake an idle-stopped WSL host (#46567).
       { timeoutMs: 10 * 60_000, wake: true }
-    )),
-    ...(hostOwnsCreateSettings ? { hostOwnsCreateSettings: true as const } : {})
-  })
+    )
+    // Why: only a host that took the settings and created the workspace can have left a script behind.
+    if (hostAcceptsHookSettings) {
+      onHookSettingsAccepted?.()
+    }
+    return {
+      ...created,
+      ...(hostOwnsCreateSettings ? { hostOwnsCreateSettings: true as const } : {})
+    }
+  }
   const creationLaunch = request.options?.creationAgentLaunch
   if (
     creationLaunch &&
