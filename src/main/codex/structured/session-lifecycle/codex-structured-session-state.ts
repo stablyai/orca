@@ -149,6 +149,8 @@ export type CodexStructuredSessionAdapterDeps = {
 export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'> & {
   events?: StructuredAgentSessionEventSink
   account?: AgentSessionAccountKind
+  /** Older app-servers clear omitted additional context, so starts and steers both carry it. */
+  additionalContext?: Readonly<Record<string, { kind: 'application'; value: string }>>
   /** CODEX_HOME this app-server launched under. */
   codexHome?: string | null
   connection: CodexAppServerConnection

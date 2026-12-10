@@ -147,6 +147,7 @@ export async function startCodexTurn(
             threadId: host.threadId,
             clientUserMessageId: input.clientMessageId,
             input: turnInputFor(host, body),
+            ...(host.additionalContext ? { additionalContext: host.additionalContext } : {}),
             ...permission,
             ...nativeOptions,
             collaborationMode
