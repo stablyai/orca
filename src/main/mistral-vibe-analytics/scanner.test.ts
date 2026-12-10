@@ -89,6 +89,49 @@ it('rejects a generation pointer that escapes the session directory', async () =
   await expect(readVibeSession(directory)).rejects.toThrow()
 })
 
+it('drops unreadable session totals on warm refresh, publishes healthy changes and retries after repair', async () => {
+  const damaged = await root()
+  const healthy = await root()
+  const time = 1796817600000
+  const session = await save(damaged, 'old', 30, 2, 0, time)
+  await save(healthy, 'good', 10, 0, 0, time)
+  const usage = new VibeLiveUsage(healthy, (error) => {
+    throw error
+  })
+  usage.seed('good', { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 })
+  usage.record({
+    sessionId: 'good',
+    turnId: 'turn1',
+    model: 'mistral-large',
+    cwd: healthy,
+    at: time,
+    counts: { inputTokens: 1, outputTokens: 0, cachedInputTokens: 0 }
+  })
+  await usage.drain()
+  const scan = (previous?: Awaited<ReturnType<typeof scanMistralVibeUsage>>) =>
+    scanMistralVibeUsage([], [damaged, healthy], undefined, previous?.processedFiles)
+  const cold = await scan()
+  expect(cold.processedFiles).toHaveLength(1)
+  expect(cold.dailyAggregates.reduce((sum, day) => sum + day.totalTokens, 0)).toBe(42)
+
+  const pointer = join(session, 'CURRENT')
+  await rename(pointer, join(session, 'saved-pointer'))
+  await mkdir(pointer)
+  await save(healthy, 'good', 20, 1, 0, time)
+  const warm = await scan(cold)
+  expect(warm.sessions.map((row) => [row.sessionId, row.totalTokens])).toEqual([['good', 21]])
+  expect(warm.dailyAggregates.map((day) => day.totalTokens)).toEqual([21])
+
+  await rm(pointer, { recursive: true })
+  await rename(join(session, 'saved-pointer'), pointer)
+  const repaired = await scan(warm)
+  expect(repaired.sessions.map((row) => [row.sessionId, row.totalTokens]).sort()).toEqual([
+    ['good', 21],
+    ['old', 32]
+  ])
+  expect(repaired.dailyAggregates.reduce((sum, day) => sum + day.totalTokens, 0)).toBe(53)
+})
+
 it('persists per-turn model usage across restarts without recounting snapshots or losing spent tokens on rewind', async () => {
   const home = await root()
   const failed = (error: unknown) => {

@@ -5,6 +5,7 @@ import {
   type VibeObject,
   type VibeRequest
 } from './vibe-wire-values'
+import { VibeStoredSessionError } from './vibe-stored-session-error'
 
 export async function* vibeHistoryPages(
   request: VibeRequest,
@@ -24,7 +25,7 @@ export async function* vibeHistoryPages(
     const items = vibeObjects(page.items)
     bytes += Buffer.byteLength(JSON.stringify(items))
     if (bytes > 64 * 1024 * 1024 || cursors.size > 2000) {
-      throw new Error('Vibe conversation exceeds the history read limit')
+      throw new VibeStoredSessionError('Vibe conversation exceeds the history read limit')
     }
     yield items
     cursor = page.nextCursor == null ? undefined : vibeString(page.nextCursor)

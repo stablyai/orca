@@ -10,6 +10,7 @@ import {
   readLocalFileBounded
 } from '../filesystem/local-file-io/local-regular-file-read'
 import { vibeLiveUsageRoot } from './live-usage'
+import { isVibeSourceFileError } from '../mistral-vibe/vibe-stored-session-error'
 import type { MistralVibeUsagePersistedFile } from './types'
 
 const MAX_EVENT_BYTES = 64 * 1024
@@ -104,11 +105,7 @@ export async function readVibeUsageLedger(
   try {
     names = await readdir(root)
   } catch (error) {
-    if (
-      error instanceof Error &&
-      'code' in error &&
-      (error.code === 'ENOENT' || error.code === 'ENOTDIR')
-    ) {
+    if (isVibeSourceFileError(error)) {
       return []
     }
     throw error
@@ -125,16 +122,7 @@ export async function readVibeUsageLedger(
         entries.push(entry)
       }
     } catch (error) {
-      if (
-        !(error instanceof FileTooLargeError) &&
-        !(
-          error instanceof Error &&
-          'code' in error &&
-          ['EACCES', 'EPERM', 'ENOENT', 'ENOTDIR', 'ELOOP', 'EISDIR', 'ENXIO'].includes(
-            String(error.code)
-          )
-        )
-      ) {
+      if (!(error instanceof FileTooLargeError) && !isVibeSourceFileError(error)) {
         throw error
       }
     }

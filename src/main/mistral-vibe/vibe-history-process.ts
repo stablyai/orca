@@ -3,6 +3,29 @@ import { spawnProcess } from '@orca/process-host'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createIncrementalNdjsonFramer } from '../../shared/json-stream/main-process-ndjson-framer'
 import { vibeObject, type VibeObject } from './vibe-wire-values'
+import { VibeStoredSessionError } from './vibe-stored-session-error'
+
+const unreadableStores = new Set([
+  'invalid_session_store',
+  'session_not_found',
+  'store_requires_newer_reader'
+])
+
+function historyResponseError(method: string, error: VibeObject): Error {
+  const message = String(error.message ?? 'Vibe history read failed')
+  const data = error.data
+  if (
+    (method === 'session/read' || method === 'session/history/list') &&
+    data &&
+    typeof data === 'object' &&
+    'harnessCode' in data &&
+    typeof data.harnessCode === 'string' &&
+    unreadableStores.has(data.harnessCode)
+  ) {
+    return new VibeStoredSessionError(message)
+  }
+  return new Error(message)
+}
 
 /** Passive history reads never attach a session or authorize agent callbacks. */
 export async function readVibeHistoryProcess(
@@ -19,7 +42,12 @@ export async function readVibeHistoryProcess(
   let nextId = 0
   let failure: Error | undefined
   let pending:
-    | { id: number; resolve: (value: unknown) => void; reject: (error: Error) => void }
+    | {
+        id: number
+        method: string
+        resolve: (value: unknown) => void
+        reject: (error: Error) => void
+      }
     | undefined
   const fail = (error: Error): void => {
     failure ??= error
@@ -39,16 +67,14 @@ export async function readVibeHistoryProcess(
           }
           return
         }
-        if (response.id !== pending?.id) {
+        if (!pending || response.id !== pending.id) {
           return
         }
         const request = pending
         if (response.error) {
-          request?.reject(
-            new Error(String(vibeObject(response.error).message ?? 'Vibe history read failed'))
-          )
+          request.reject(historyResponseError(request.method, vibeObject(response.error)))
         } else {
-          request?.resolve(response.result)
+          request.resolve(response.result)
         }
         pending = undefined
       } catch (error) {
@@ -73,7 +99,7 @@ export async function readVibeHistoryProcess(
     }
     return new Promise((resolve, reject) => {
       const id = ++nextId
-      pending = { id, resolve, reject }
+      pending = { id, method, resolve, reject }
       child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`)
     })
   }
@@ -117,6 +143,12 @@ export async function readVibeHistoryProcess(
       }
     }
     return session ? [{ session, turns: [...turns] }] : entries
+  } catch (error) {
+    signal.throwIfAborted()
+    if (error instanceof SyntaxError) {
+      throw new Error('Invalid Vibe history response', { cause: error })
+    }
+    throw error
   } finally {
     signal.removeEventListener('abort', abort)
     await stop()

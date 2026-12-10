@@ -1,5 +1,6 @@
 import { readdir } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
+import { isPathInsideOrEqual } from '../../shared/file-access/cross-platform-path'
 import { createUsageEventAggregation } from '../usage/rollups/usage-event-aggregation'
 import { attributeUsageEvent } from '../usage/worktree-attribution/usage-event-attribution'
 import { createUsageWorktreeResolver } from '../usage/worktree-attribution/usage-worktree-resolver'
@@ -15,7 +16,10 @@ import type {
 import { readVibeSession, type VibeSessionReading } from './session-reader'
 import { readVibeUsageLedger } from './live-usage-index'
 import { vibeSessionRoot } from '../mistral-vibe/vibe-session-paths'
-import { z } from 'zod'
+import {
+  isVibeSourceFileError,
+  VibeStoredSessionError
+} from '../mistral-vibe/vibe-stored-session-error'
 
 const aggregation = createUsageEventAggregation<
   MistralVibeUsageAttributedEvent,
@@ -28,13 +32,26 @@ const aggregation = createUsageEventAggregation<
 // Equal timestamps within a turn use the cumulative token counters in the event keys.
 const eventKeyOrder = new Intl.Collator('en', { numeric: true })
 
+function unreadableSession(error: unknown, directory: string): boolean {
+  if (error instanceof SyntaxError || error instanceof VibeStoredSessionError) {
+    return true
+  }
+  // The legacy reader also uses a scratch directory and a subprocess on this host.
+  return (
+    isVibeSourceFileError(error) &&
+    typeof error.path === 'string' &&
+    !('dest' in error) &&
+    isPathInsideOrEqual(resolve(directory), resolve(error.path))
+  )
+}
+
 async function sessionDirectories(home: string): Promise<string[]> {
-  const root = await vibeSessionRoot(home)
   try {
+    const root = await vibeSessionRoot(home)
     const entries = await readdir(root, { withFileTypes: true })
     return entries.filter((entry) => entry.isDirectory()).map((entry) => join(root, entry.name))
   } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+    if (isVibeSourceFileError(error)) {
       return []
     }
     throw error
@@ -67,15 +84,10 @@ export async function scanMistralVibeUsage(
       try {
         reading = await readVibeSession(directory)
       } catch (error) {
-        // Vibe can retire a generation between reading CURRENT and its projection.
-        if (
-          error instanceof SyntaxError ||
-          error instanceof z.ZodError ||
-          (error instanceof Error && 'code' in error && error.code === 'ENOENT')
-        ) {
-          continue
+        if (!unreadableSession(error, directory)) {
+          throw error
         }
-        throw error
+        reading = null
       }
       onFilesScanned?.(1)
       if (!reading) {
