@@ -14,6 +14,12 @@ import {
 } from '../../../shared/agent-usage/status-copy/usage-waiting-for-cli'
 import { RateLimitServiceFetchControl } from './service-fetch-control'
 import { isClaudeNonSubscriptionUsage } from '../providers/claude/claude-usage-result'
+import {
+  isApiSpendProvider,
+  isSameApiSpend,
+  readApiSpend,
+  type ApiSpendProvider
+} from './api-spend'
 import type { CopilotUsageHost } from './service-copilot-usage-fetch'
 import {
   INDIVIDUALLY_REFRESHABLE_PROVIDERS,
@@ -98,7 +104,36 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
     fresh: ProviderRateLimits,
     previous: ProviderRateLimits | null
   ): ProviderRateLimits {
-    return withSignOutVerdict(this.mergeWithPrevious(fresh, previous), fresh, previous)
+    return this.withApiSpend(
+      withSignOutVerdict(this.mergeWithPrevious(fresh, previous), fresh, previous),
+      previous
+    )
+  }
+
+  /** API-key readings keep the last spend while a fresh read runs; every other reading drops it. */
+  private withApiSpend(
+    result: ProviderRateLimits,
+    previous: ProviderRateLimits | null
+  ): ProviderRateLimits {
+    if (result.usageMetadata?.apiKeyBilling && isApiSpendProvider(result.provider)) {
+      void this.refreshApiSpend(result.provider)
+      return { ...result, apiSpend: previous?.apiSpend ?? null }
+    }
+    if (result.apiSpend === undefined) {
+      return result
+    }
+    const { apiSpend: _dropped, ...rest } = result
+    return rest
+  }
+
+  private async refreshApiSpend(provider: ApiSpendProvider): Promise<void> {
+    const apiSpend = await readApiSpend(provider)
+    const current = this.state[provider]
+    // The slot may have moved on to a subscription login while the read ran.
+    if (!current?.usageMetadata?.apiKeyBilling || isSameApiSpend(current.apiSpend, apiSpend)) {
+      return
+    }
+    this.updateState({ ...this.state, [provider]: { ...current, apiSpend } })
   }
 
   private mergeWithPrevious(

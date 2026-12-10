@@ -57,8 +57,12 @@ export function isProviderConfigured(
   provider: ProviderRateLimits | null | undefined
 ): provider is ProviderRateLimits {
   // Older main processes may omit newer provider keys during HMR.
-  if (provider == null || provider.status === 'unavailable') {
+  if (provider == null) {
     return false
+  }
+  // An API-key login with tracking on has today's spend to show in place of plan windows.
+  if (provider.status === 'unavailable') {
+    return Boolean(provider.apiSpend)
   }
   if (provider.status === 'fetching' && !hasUsageData(provider)) {
     return false

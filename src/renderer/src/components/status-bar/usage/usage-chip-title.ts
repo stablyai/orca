@@ -1,4 +1,12 @@
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  ProviderApiSpend,
+  ProviderRateLimits
+} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  formatApiSpend,
+  type ApiSpendDisplay
+} from '../../../../../shared/agent-usage/display/api-spend-format'
+import { formatContextTokenCount } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { formatPrepaidBalanceSummary } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
@@ -26,4 +34,64 @@ export function formatUsageChipTitle(
   const subject =
     !name || name.startsWith(providerName) ? name || providerName : `${providerName} ${name}`
   return `${subject} ${formatUsagePercentageLabel(headline.window.usedPercent, display, t)}`
+}
+
+/** The muted window label after an API-key chip's amount: "~$4.20 today", "1.2M tok today". */
+export function formatApiSpendUnit(display: ApiSpendDisplay, t: Translate): string {
+  return display.kind === 'tokens'
+    ? t('auto.components.status.bar.usageChipTitle.apiSpendTokensToday', 'tok today')
+    : t('auto.components.status.bar.usageChipTitle.apiSpendToday', 'today')
+}
+
+/** Hover for an API-key chip: who bills it, today's estimate and tokens, and why it is an estimate. */
+export function formatApiSpendChipTitle(
+  p: ProviderRateLimits,
+  spend: ProviderApiSpend,
+  t: Translate,
+  locale: string
+): string {
+  const providerName = getProviderDisplayName(p.provider)
+  const display = formatApiSpend(spend, locale)
+  const heading = t('auto.components.status.bar.usageChipTitle.apiKey', '{{provider}} · API key', {
+    provider: providerName
+  })
+  if (display.kind === 'none') {
+    return [
+      heading,
+      t('auto.components.status.bar.usageChipTitle.noUsageToday', 'Today: no usage yet')
+    ].join('\n')
+  }
+  const tokens = t('auto.components.status.bar.usageChipTitle.tokens', '{{tokens}} tokens', {
+    tokens: formatContextTokenCount(spend.tokens)
+  })
+  if (display.kind === 'tokens') {
+    return [
+      heading,
+      t('auto.components.status.bar.usageChipTitle.today', 'Today: {{value}}', { value: tokens }),
+      spend.pricesKnown
+        ? t(
+            'auto.components.status.bar.usageChipTitle.noListPrice',
+            'Cost unknown: no list price for this model'
+          )
+        : t(
+            'auto.components.status.bar.usageChipTitle.logsHaveNoPrices',
+            'Cost unknown: {{provider}} logs have no prices',
+            {
+              provider: providerName
+            }
+          )
+    ].join('\n')
+  }
+  return [
+    heading,
+    t('auto.components.status.bar.usageChipTitle.today', 'Today: {{value}}', {
+      value: `${display.amount} · ${tokens}`
+    }),
+    spend.partlyUnpriced
+      ? t(
+          'auto.components.status.bar.usageChipTitle.partlyPriced',
+          'Estimated at API list prices. Some models have no price, so the real cost is higher.'
+        )
+      : t('auto.components.status.bar.usageChipTitle.listPrices', 'Estimated at API list prices')
+  ].join('\n')
 }

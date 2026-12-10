@@ -33,7 +33,7 @@ function usageUnavailable(): ProviderRateLimits {
     updatedAt: Date.now(),
     error: 'Codex usage is unavailable for this login',
     status: 'unavailable',
-    usageMetadata: { source: 'web', failureKind: 'usage-unavailable' }
+    usageMetadata: { source: 'web', failureKind: 'usage-unavailable', apiKeyBilling: true }
   }
 }
 

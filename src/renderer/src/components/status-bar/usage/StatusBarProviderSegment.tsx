@@ -34,6 +34,7 @@ import {
 import { getTightestUsageSection, getUsageHeadlineSection } from './usage-headline-sections'
 import { formatBareUsagePercentage } from './usage-percentage-label'
 import { formatUsageChipTitle } from './usage-chip-title'
+import { ApiSpendChip } from './ApiSpendChip'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, useIntlLocale, type Translate } from '@/i18n/use-translate'
 import { getStatusBarUsageSections } from '../composition/status-bar-usage-sections'
@@ -312,6 +313,21 @@ export function ProviderSegment({
   const description = getUsageChipDescription(p, t)
   const chipTitle =
     description && !measuring ? [description, hostLabel].filter(Boolean).join('\n') : undefined
+
+  // Why before "--": an API-key login has no plan windows, so today's spend from local logs stands in.
+  if (p.apiSpend) {
+    return (
+      <ApiSpendChip
+        p={p}
+        spend={p.apiSpend}
+        className={chipClass}
+        compact={compact}
+        compactBar={compactBar}
+        hostLabel={hostLabel}
+        measuring={measuring}
+      />
+    )
+  }
 
   if (p.status === 'unavailable') {
     return (

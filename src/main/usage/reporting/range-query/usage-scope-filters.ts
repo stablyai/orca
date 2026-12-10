@@ -1,9 +1,13 @@
-import { getLocalUsageDay, getUsageRangeCutoff } from './usage-calendar-range'
+import {
+  getLocalUsageDay,
+  getUsageRangeCutoff,
+  type UsageCalendarRange
+} from './usage-calendar-range'
 
 export function filterUsageDaily<T extends { day: string; worktreeId: string | null }>(
   daily: readonly T[],
   scope: 'orca' | 'all',
-  range: '7d' | '30d' | '90d' | 'all'
+  range: UsageCalendarRange
 ): T[] {
   const cutoff = getUsageRangeCutoff(range)
   return daily.filter((entry) => {
@@ -19,7 +23,7 @@ export function filterUsageSessions<
     lastTimestamp: string
     locationBreakdown: readonly { worktreeId: string | null }[]
   }
->(sessions: readonly T[], scope: 'orca' | 'all', range: '7d' | '30d' | '90d' | 'all'): T[] {
+>(sessions: readonly T[], scope: 'orca' | 'all', range: UsageCalendarRange): T[] {
   const cutoff = getUsageRangeCutoff(range)
   return sessions.filter((session) => {
     const day = getLocalUsageDay(session.lastTimestamp)

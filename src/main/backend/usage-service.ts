@@ -7,6 +7,8 @@ import { MuseUsageStore } from '../muse-usage/store'
 import type { UsageStoreHost } from '../usage/usage-store-host'
 import { stopUsageScanWorker } from '../usage/scan-worker/usage-scan-worker-spawn'
 import type { UsageProviderKey } from '../../shared/backend/backend-service-contract'
+import type { ProviderApiSpend } from '../../shared/agent-usage/rate-limits/rate-limit-types'
+import { formatLocalDay } from '../usage/reporting/range-query/usage-calendar-range'
 
 const rangeSchema = lazyZodSchema(() =>
   z.object({
@@ -28,7 +30,7 @@ type Handler = (params: unknown) => unknown
 
 type QueryStore<Scope, Range, Kind> = {
   whenLoaded(): Promise<void>
-  getScanState(): unknown
+  getScanState(): { enabled: boolean }
   setEnabled(enabled: boolean): unknown
   refresh(force?: boolean): unknown
   getSnapshot(scope: Scope, range: Range, limit?: number): unknown
@@ -41,7 +43,8 @@ type QueryStore<Scope, Range, Kind> = {
 function registerUsageQueries<Scope extends string, Range extends string, Kind extends string>(
   handlers: Map<string, Handler>,
   prefix: UsageProviderKey,
-  store: QueryStore<Scope, Range, Kind>
+  store: QueryStore<Scope, Range, Kind>,
+  readTodaySpend?: () => Promise<Omit<ProviderApiSpend, 'day'>>
 ): void {
   const query =
     (fn: (scope: Scope, range: Range, limit?: number) => unknown): Handler =>
@@ -54,6 +57,16 @@ function registerUsageQueries<Scope extends string, Range extends string, Kind e
     await store.whenLoaded()
     return store.getScanState()
   })
+  if (readTodaySpend) {
+    // Tracking off answers null without scanning; on, getSummary rescans incrementally at most every 5 minutes.
+    handlers.set(`${prefix}:getApiSpend`, async (): Promise<ProviderApiSpend | null> => {
+      await store.whenLoaded()
+      if (!store.getScanState().enabled) {
+        return null
+      }
+      return { day: formatLocalDay(new Date()), ...(await readTodaySpend()) }
+    })
+  }
   handlers.set(`${prefix}:setEnabled`, (raw) =>
     store.setEnabled(z.object({ enabled: z.boolean() }).parse(raw).enabled)
   )
@@ -95,10 +108,29 @@ export function createUsageService(host: UsageStoreHost) {
   }
   const all = Object.values(stores)
   const handlers = new Map<string, Handler>()
-  registerUsageQueries(handlers, 'claudeUsage', stores.claudeUsage)
-  registerUsageQueries(handlers, 'codexUsage', stores.codexUsage)
+  registerUsageQueries(handlers, 'claudeUsage', stores.claudeUsage, async () => {
+    const s = await stores.claudeUsage.getSummary('all', 'today')
+    return {
+      costUsd: s.estimatedCostUsd,
+      partlyUnpriced: s.hasUnpricedModels && s.estimatedCostUsd !== null,
+      tokens: s.inputTokens + s.outputTokens + s.cacheReadTokens + s.cacheWriteTokens,
+      pricesKnown: true
+    }
+  })
+  registerUsageQueries(handlers, 'codexUsage', stores.codexUsage, async () => {
+    const s = await stores.codexUsage.getSummary('all', 'today')
+    return {
+      costUsd: s.estimatedCostUsd,
+      partlyUnpriced: s.hasUnpricedModels && s.estimatedCostUsd !== null,
+      tokens: s.totalTokens,
+      pricesKnown: true
+    }
+  })
   registerUsageQueries(handlers, 'openCodeUsage', stores.openCodeUsage)
-  registerUsageQueries(handlers, 'museUsage', stores.museUsage)
+  registerUsageQueries(handlers, 'museUsage', stores.museUsage, async () => {
+    const s = await stores.museUsage.getSummary('all', 'today')
+    return { costUsd: null, partlyUnpriced: false, tokens: s.totalTokens, pricesKnown: false }
+  })
   let accepting = true
   const active = new Set<Promise<unknown>>()
   const stop = async (): Promise<void> => {
