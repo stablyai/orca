@@ -1,3 +1,4 @@
+import type { StructuredAgentSessionCloseWork } from '../../../../../native-chat/agent-session-wire/termination/structured-agent-session-close-work'
 /** Use live/unverifiable/exited evidence like SSH: loss of host-generation contact never proves death, including a structured host not yet installed. */
 
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
@@ -34,7 +35,6 @@ import type { StructuredWorkerIdentity } from '../../../../orchestration/termina
 import { releaseStructuredWorkerSession } from './orchestration-structured-worker-session'
 import {
   closeStructuredAgentSessionChild,
-  type StructuredAgentSessionCloseOptions,
   type StructuredSessionSurfaceRuntime
 } from '../../../../agent-session/lifecycle/structured-agent-session-close'
 import {
@@ -68,7 +68,7 @@ export async function stopStructuredWorker(
   identity: StructuredWorkerIdentity,
   runtime?: StructuredSessionSurfaceRuntime &
     Pick<OrcaRuntimeService, 'forgetStructuredSessionMail'>,
-  closeOptions?: Pick<StructuredAgentSessionCloseOptions, 'admitClose' | 'closesHeldTab'>
+  admitClose?: (work: StructuredAgentSessionCloseWork) => boolean
 ): Promise<StructuredWorkerStopOutcome> {
   const closed = new Set<string>()
   // Any close this stop issued, so a later session's failure cannot erase an earlier close.
@@ -90,7 +90,7 @@ export async function stopStructuredWorker(
     closed.add(sessionId)
     const outcome = await closeStructuredAgentSessionChild(sessionId, {
       ...(runtime ? { runtime } : {}),
-      ...closeOptions,
+      ...(admitClose ? { admitClose } : {}),
       // Release redrive after close but before proof; an unsettled close returns early, leaving an unowned subscription otherwise.
       afterClose: () => releaseStructuredWorkerSession(identity.sessionId, runtime)
     })
