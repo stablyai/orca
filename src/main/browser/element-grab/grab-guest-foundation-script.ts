@@ -39,7 +39,7 @@ export const GRAB_GUEST_FOUNDATION_SCRIPT = `(function() {
     'fontSize', 'fontWeight', 'lineHeight', 'textAlign', 'zIndex'
   ];
 
-  // A UTF-16 cut must not strand half of a surrogate pair: a lone half renders as U+FFFD.
+  // Mirrors sliceAtCodeUnitLimit: guest scripts cannot import shared code.
   function sliceCodeUnits(s, limit) {
     if (limit <= 0) return '';
     if (s.length <= limit) return s;
