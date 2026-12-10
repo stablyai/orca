@@ -1,5 +1,6 @@
 import {
   MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY,
+  MOBILE_RELAY_HOST_ROWS_SERVER_DELTA_RUNTIME_CAPABILITY,
   MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY
 } from '../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
@@ -18,7 +19,7 @@ export const HOME_WSL_REFRESH_FLOOR_MS = 3000
 // Home's own snapshots (deltas only), so its single-host reads never prune the workspace list's.
 const homeWslRowSnapshots = new ServerRowSnapshots(true)
 
-/** A desktop's own WSL hosts for Home, only from a desktop that announces their rows and sends deltas. */
+/** A desktop's relayed hosts for Home, only from a desktop that announces their rows and sends deltas. */
 export const homeWslHostsQuery = defineHostQuery<
   typeof NO_HOST_LIST_INPUT,
   readonly MobileRelayHost[]
@@ -38,7 +39,9 @@ export const homeWslHostsQuery = defineHostQuery<
     if (listed === null) {
       return previous ?? []
     }
-    const hosts = homeWslHosts(listed)
+    // An older desktop re-reads a paired server's whole list per notice, so only its WSL hosts list.
+    const servers = capabilities.includes(MOBILE_RELAY_HOST_ROWS_SERVER_DELTA_RUNTIME_CAPABILITY)
+    const hosts = homeWslHosts(listed, servers)
     homeWslRowSnapshots.retain(client, hosts)
     return hosts
   },

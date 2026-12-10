@@ -15,6 +15,14 @@ const wsl: MobileRelayHost = {
   installationId: 'install-wsl',
   wsl: { distro: 'Ubuntu' }
 }
+const paired: MobileRelayHost = {
+  hostId: 'runtime:mac',
+  label: 'Build Mac',
+  health: 'available',
+  relay: 'ready',
+  rowChanges: true,
+  installationId: 'install-mac'
+}
 const agent: RuntimeWorktreeAgentRow = {
   paneKey: 'pane-1',
   parentPaneKey: null,
@@ -101,5 +109,23 @@ describe('Home WSL host agents', () => {
     expect(withWslHostAgents(offline, [{ desktopHostId: 'desk', host: wsl }], [[busy]])).toBe(
       offline
     )
+  })
+
+  it('lists a paired server’s agents under its name, without read or clear, and adds no counts', () => {
+    const busy = { ...row('runtime:mac', 'busy'), status: 'working' as const }
+    const info = withWslHostAgents(
+      { desk: desktop([]) },
+      [{ desktopHostId: 'desk', host: paired }],
+      [[busy, { ...row('runtime:mac', 'idle'), agents: [] }]]
+    )
+    expect(info.desk).toMatchObject({ totalWorktrees: 1, activeCount: 1 })
+    const rows = hostAgents(
+      { hosts: [{ id: 'desk' }], hostStates: { desk: 'connected' }, worktreeInfo: info, now: 0 },
+      'desk'
+    ).roots
+    expect(rows.map((r) => [r.key, r.entry.executionHost?.label])).toEqual([
+      ['desk:runtime:mac:pane-1', 'Build Mac']
+    ])
+    expect(rows[0]).toMatchObject({ clearable: false, unread: undefined })
   })
 })
