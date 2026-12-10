@@ -19,11 +19,14 @@ import {
   structuredWorkerProcessIncarnation
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { listBotChats } from './bots-chats'
+import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 
 const BOTS = 21
 const RECORDS = 28_000
 const id = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`
 
+// Guards #63335: a bot's chats came from a full record scan per bot and two party queries per chat.
 describe('bots.chats at fleet scale', () => {
   it('lists the same rows from the workspace index and one party query per bot', async () => {
     const root = await scaleDirectory()
@@ -67,7 +70,13 @@ describe('bots.chats at fleet scale', () => {
         )
         .run(id(170))
     )
-    const store = conversationRecordReader(await openTestAgentSessionRecordStore(root))
+    const hostStore = await openTestAgentSessionRecordStore(root)
+    // As in the app: the party resolver reads /clear roots through the installed host's store.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the resolver reads only deps.store.
+    setStructuredAgentSessionHost({
+      deps: { store: hostStore }
+    } as unknown as StructuredAgentSessionHost)
+    const store = conversationRecordReader(hostStore)
     const db = new OrchestrationDb(join(root, 'orchestration.db'))
     // A worker a Dispatch recorded whose identity this host no longer has.
     const worker = testOrcaSessionId(id(107))
@@ -79,23 +88,27 @@ describe('bots.chats at fleet scale', () => {
       creator: { kind: 'system' },
       maxDepth: Number.MAX_SAFE_INTEGER
     })
-    const runs = { botOfLook: () => null, botOfTidyUp: () => null }
-    const fullListings = vi.spyOn(store, 'listRecords')
-    const prepares = vi.spyOn(db.db, 'prepare')
+    try {
+      const runs = { botOfLook: () => null, botOfTidyUp: () => null }
+      const fullListings = vi.spyOn(store, 'listRecords')
+      const prepares = vi.spyOn(db.db, 'prepare')
 
-    const indexed = bots.map((bot) => listBotChats(store, db, bot, id(86), runs))
-    expect(fullListings).not.toHaveBeenCalled()
-    expect(prepares).toHaveBeenCalledTimes(BOTS)
+      const indexed = bots.map((bot) => listBotChats(store, db, bot, id(86), runs))
+      expect(fullListings).not.toHaveBeenCalled()
+      expect(prepares).toHaveBeenCalledTimes(BOTS)
 
-    // The full scan with a point lookup per chat, as before the index and the batch.
-    vi.spyOn(db, 'readSessionPartyRows').mockReturnValue([])
-    const scanned = { ...store, listRecordsInWorkspace: undefined }
-    expect(indexed).toEqual(bots.map((bot) => listBotChats(scanned, db, bot, id(86), runs)))
-    const rows = indexed.flat()
-    expect(new Set(rows.map((row) => row.reason))).toEqual(
-      new Set([undefined, 'ended', 'unverifiable'])
-    )
-    expect(rows.find((row) => row.self)?.id).toBe(id(65))
-    expect(rows.some((row) => row.id === id(170))).toBe(true)
+      // The full scan with a point lookup per chat, as before the index and the batch.
+      vi.spyOn(db, 'readSessionPartyRows').mockReturnValue([])
+      const scanned = { ...store, listRecordsInWorkspace: undefined }
+      expect(indexed).toEqual(bots.map((bot) => listBotChats(scanned, db, bot, id(86), runs)))
+      const rows = indexed.flat()
+      expect(new Set(rows.map((row) => row.reason))).toEqual(
+        new Set([undefined, 'ended', 'unverifiable'])
+      )
+      expect(rows.find((row) => row.self)?.id).toBe(id(65))
+      expect(rows.some((row) => row.id === id(170))).toBe(true)
+    } finally {
+      db.close()
+    }
   }, 120_000)
 })

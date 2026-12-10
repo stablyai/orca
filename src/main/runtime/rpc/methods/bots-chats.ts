@@ -275,16 +275,11 @@ export function listBotChats(
     const sessionId = record.sessionId
     return row && isOrcaSessionId(sessionId) ? [{ record, row, sessionId }] : []
   })
-  // One party read for the chats running here; another host's chat, or one that can't be verified,
-  // is judged without this host's rows.
+  // One party read for the chats running here, keyed by the /clear root the party resolver asks for;
+  // another host's chat, or one that can't be verified, is judged without this host's rows.
   const parties = readSessionParties(
     db,
-    rows.flatMap(({ sessionId }) => {
-      const live = running(sessionId)
-      return live.kind === 'here' && isOrcaSessionId(live.record.sessionId)
-        ? [live.record.sessionId]
-        : []
-    })
+    rows.flatMap(({ row, sessionId }) => (running(sessionId).kind === 'here' ? [row.id] : []))
   )
   const context = { ...createStructuredSessionReachContext(store, parties), running }
   return rows
