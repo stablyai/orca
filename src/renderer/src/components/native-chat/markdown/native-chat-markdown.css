@@ -72,6 +72,104 @@
   font-size: inherit;
 }
 
+.native-chat-markdown details {
+  margin-block: 0.625rem;
+  border: 1px solid var(--question-option-border);
+  border-radius: var(--radius);
+  padding: 0 0.75rem;
+}
+
+.native-chat-markdown details:first-child {
+  margin-top: 0;
+}
+
+.native-chat-markdown details:last-child {
+  margin-bottom: 0;
+}
+
+.native-chat-markdown details[open] {
+  padding-bottom: 0.625rem;
+}
+
+/* Block, not flex: flex would split the summary's text and inline code into separate items. */
+.native-chat-markdown details > summary {
+  position: relative;
+  display: block;
+  margin-inline: -0.75rem;
+  border-radius: calc(var(--radius) - 1px);
+  background: color-mix(in srgb, var(--chat-source-foreground) var(--chat-user-mix), transparent);
+  padding: 0.375rem 0.75rem;
+  padding-inline-start: calc(0.75rem + 1.125em);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.native-chat-markdown details[open] > summary {
+  margin-bottom: 0.625rem;
+  border-bottom: 1px solid var(--question-option-border);
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.native-chat-markdown details > summary:hover {
+  background: color-mix(
+    in srgb,
+    var(--chat-source-foreground) calc(var(--chat-user-mix) + 8%),
+    transparent
+  );
+}
+
+.native-chat-markdown details > summary:focus-visible {
+  outline: 2px solid var(--chat-focus-ring);
+  outline-offset: -2px;
+}
+
+.native-chat-markdown details > summary::before {
+  position: absolute;
+  top: calc(0.375rem + 0.5lh - 0.2em);
+  inset-inline-start: calc(0.75rem + 0.125em);
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  width: 0.4em;
+  height: 0.4em;
+  content: '';
+  transform: rotate(-45deg);
+}
+
+[dir='rtl'] .native-chat-markdown details > summary::before,
+.native-chat-markdown [dir='rtl'] details > summary::before {
+  transform: rotate(135deg);
+}
+
+.native-chat-markdown details[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.native-chat-markdown div[data-callout] {
+  --native-chat-callout-hue: var(--callout-note);
+  border-start-end-radius: var(--radius-sm);
+  border-end-end-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--native-chat-callout-hue) 9%, transparent);
+  padding-block: 0.5rem;
+  padding-inline-end: 0.75rem;
+}
+
+.native-chat-markdown div[data-callout='tip'] {
+  --native-chat-callout-hue: var(--status-success);
+}
+
+.native-chat-markdown div[data-callout='important'] {
+  --native-chat-callout-hue: var(--callout-important);
+}
+
+.native-chat-markdown div[data-callout='warning'] {
+  --native-chat-callout-hue: var(--status-warning);
+}
+
+.native-chat-markdown div[data-callout='caution'] {
+  --native-chat-callout-hue: var(--destructive);
+}
+
 [data-native-chat-message-tone='faint']
   .native-chat-markdown
   :is(h1, h2, h3, h4, h5, h6, [role='heading'], strong, a, code, pre) {
@@ -89,6 +187,14 @@
     @starting-style {
       color: transparent;
     }
+  }
+
+  .native-chat-markdown details > summary {
+    transition: background-color 120ms ease;
+  }
+
+  .native-chat-markdown details > summary::before {
+    transition: transform 120ms ease;
   }
 
   .native-chat-markdown[data-word-fade] :is(a, :not(pre) > code),
