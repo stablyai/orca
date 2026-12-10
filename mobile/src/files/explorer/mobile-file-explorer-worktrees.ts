@@ -5,12 +5,23 @@ export type MobileExplorerWorktree = {
   /** A stable stand-in for the id, safe to remember where the page can read it. */
   id: string
   worktreeId: string
-  /** The folder's name; the row's label for home comes from translation instead. */
+  /** The workspace's own name (display name, branch or folder); the row's label for home is translation instead. */
   name: string
   branch?: string
+  /** Where the workspace lives on the host; the row's subtitle, so the directory is visible. */
+  path?: string
   home?: true
-  /** The chat tree says the host can't say how this workspace is doing. */
+  /** The host can't say how this workspace is doing, or the live list hasn't arrived yet. */
   unreachable?: true
+}
+
+/** The host's live workspace row, reduced to the fields the switcher names, orders and proves with. */
+export type LiveExplorerWorktree = {
+  /** The host's workspace id (`repo::path`), also the handle `files.readDir` accepts. */
+  id: string
+  path: string
+  displayName: string
+  branch?: string
 }
 
 /** The remembered pick's id for the bot's folder workspace, never changing across reads. */
@@ -43,6 +54,66 @@ function folderNameOf(worktreeId: string): string {
   return normalized.slice(normalized.lastIndexOf('/') + 1) || normalized
 }
 
+/** The checkout path a worktree handle names: `repo::/path` and `id:<uuid>::/path` name the path
+ *  after the first `::`; a bare path is itself; a folder workspace names no path. */
+function pathPartOfHandle(handle: string): string | null {
+  if (handle.startsWith('folder:')) {
+    return null
+  }
+  const marker = handle.indexOf('::')
+  if (marker !== -1) {
+    const path = handle.slice(marker + 2)
+    return path.length > 0 ? path : null
+  }
+  return handle
+}
+
+/** Whether two worktree handles name the same workspace, across the forms the host uses
+ *  (`repo::/path`, `id:<uuid>::/path`, bare paths). Folder handles only match themselves. */
+export function worktreeHandlesMatch(a: string, b: string): boolean {
+  if (a === b) {
+    return true
+  }
+  const pathA = pathPartOfHandle(a)
+  const pathB = pathPartOfHandle(b)
+  return pathA !== null && pathB !== null && pathA === pathB
+}
+
+/** The host's workspace row, reduced for the switcher: branch shown short, names trimmed. */
+export function liveExplorerWorktree(worktree: {
+  id: string
+  path: string
+  displayName?: string | null
+  branch?: string | null
+}): LiveExplorerWorktree {
+  return {
+    id: worktree.id,
+    path: worktree.path,
+    displayName: (worktree.displayName ?? '').trim(),
+    branch: worktree.branch?.replace(/^refs\/heads\//, '').trim() || undefined
+  }
+}
+
+/** The row's name, the desktop's own order: the workspace's display name, else its branch, else
+ *  its folder. The chat work's title only fills in when the workspace itself names nothing. */
+function worktreeRowName(
+  live: Pick<LiveExplorerWorktree, 'displayName' | 'branch' | 'path'>,
+  workerTitle?: string
+): string {
+  if (live.displayName.length > 0) {
+    return live.displayName
+  }
+  if (live.branch && live.branch.length > 0) {
+    return live.branch
+  }
+  const folder = folderNameOf(live.path)
+  if (folder.length > 0) {
+    return folder
+  }
+  const title = (workerTitle ?? '').trim()
+  return title.length > 0 ? title : live.path
+}
+
 function workerWorktree(worker: BotChatTreeWorker): MobileExplorerWorktree | null {
   if (!worker.worktreeId) {
     return null
@@ -58,25 +129,76 @@ function workerWorktree(worker: BotChatTreeWorker): MobileExplorerWorktree | nul
   }
 }
 
-/** Every worktree the Files tab offers for this bot: its folder workspace first, then each worktree
- *  its chats' workers ran in, deduplicated by id (the first title and branch win). Order: home,
- *  then first-seen. */
+/** Every worktree the Files tab offers for this bot. Without the host's live list: its folder
+ *  workspace first, then each worktree its chats' workers ran in (first-seen order). With the live
+ *  list, the host's own workspaces replace the chats' word: rows the host no longer holds leave
+ *  (an out-of-contact worker's row stays, dimmed), names follow the workspace, and each row shows
+ *  its directory. */
 export function collectBotExplorerWorktrees(args: {
   chats: readonly BotChatTreeChat[]
   /** The bot's folder workspace id, bare or `folder:`-prefixed; always offered first. */
   folderWorkspaceId?: string
   /** The session's own worktree, kept in the list even when no chat's worker names it. */
   fallbackWorktreeId?: string
+  /** The host's live workspaces, when it has answered; absent while loading or unreachable. */
+  live?: readonly LiveExplorerWorktree[]
 }): MobileExplorerWorktree[] {
   const byId = new Map<string, MobileExplorerWorktree>()
-  if (args.folderWorkspaceId) {
-    const worktreeId = folderWorkspaceHandle(args.folderWorkspaceId)
-    byId.set(worktreeId, {
+  const folderHandle = args.folderWorkspaceId
+    ? folderWorkspaceHandle(args.folderWorkspaceId)
+    : undefined
+  if (folderHandle) {
+    byId.set(folderHandle, {
       id: HOME_WORKTREE_ID,
-      worktreeId,
+      worktreeId: folderHandle,
       name: '',
       home: true
     })
+  }
+  if (args.live) {
+    const workerTitles = new Map<string, string>()
+    const unreachableFallback: MobileExplorerWorktree[] = []
+    for (const chat of args.chats) {
+      for (const worker of [...(chat.running ?? []), ...(chat.finished ?? [])]) {
+        if (!worker.worktreeId || workerTitles.has(worker.worktreeId)) {
+          continue
+        }
+        workerTitles.set(worker.worktreeId, worker.title.trim())
+        if (worker.state === 'unreachable') {
+          unreachableFallback.push(
+            workerWorktree(worker) ?? {
+              id: worktreeRememberId(worker.worktreeId),
+              worktreeId: worker.worktreeId,
+              name: workerTitles.get(worker.worktreeId) ?? worker.worktreeId,
+              unreachable: true
+            }
+          )
+        }
+      }
+    }
+    for (const entry of args.live) {
+      if (folderHandle && worktreeHandlesMatch(entry.id, folderHandle)) {
+        continue
+      }
+      const workerTitle = [...workerTitles.entries()].find(([handle]) =>
+        worktreeHandlesMatch(handle, entry.id)
+      )?.[1]
+      byId.set(entry.id, {
+        id: worktreeRememberId(entry.id),
+        worktreeId: entry.id,
+        name: worktreeRowName(entry, workerTitle),
+        branch: entry.branch,
+        path: entry.path
+      })
+    }
+    for (const worktree of unreachableFallback) {
+      if (!byId.has(worktree.worktreeId)) {
+        byId.set(worktree.worktreeId, worktree)
+      }
+    }
+    // The session's workspace needs no extra row: a live one is already in, a folder one is home,
+    // and one the host no longer lists is gone — resolveSelectedWorktree then falls back to home.
+    return [...byId.values()]
   }
   for (const chat of args.chats) {
     for (const worker of [...(chat.running ?? []), ...(chat.finished ?? [])]) {
@@ -97,7 +219,8 @@ export function collectBotExplorerWorktrees(args: {
 }
 
 /** The worktree the Files tab roots at: the remembered pick when the list still holds it, else the
- *  session's own worktree. Returns the worktree id, not the remembered stand-in. */
+ *  session's own worktree when the list holds it, else the first row (home, when the bot has one).
+ *  Returns the worktree id, not the remembered stand-in. */
 export function resolveSelectedWorktree(
   rememberedId: string | undefined,
   worktrees: readonly MobileExplorerWorktree[],
@@ -105,5 +228,12 @@ export function resolveSelectedWorktree(
 ): string {
   const remembered =
     rememberedId !== undefined ? worktrees.find((wt) => wt.id === rememberedId) : undefined
-  return remembered ? remembered.worktreeId : sessionWorktreeId
+  if (remembered) {
+    return remembered.worktreeId
+  }
+  const session = worktrees.find((wt) => worktreeHandlesMatch(wt.worktreeId, sessionWorktreeId))
+  if (session) {
+    return session.worktreeId
+  }
+  return worktrees[0]?.worktreeId ?? sessionWorktreeId
 }

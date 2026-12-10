@@ -9,6 +9,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { BotChatTreeChat } from '../../../../src/shared/bots/bot-chat-tree'
+import { useWorkspaceClient } from '../../worktree/execution-hosts/use-workspace-client'
 import { MobileFileExplorerPanel } from './MobileFileExplorerPanel'
 import {
   collectBotExplorerWorktrees,
@@ -17,12 +18,24 @@ import {
   type MobileExplorerWorktree
 } from './mobile-file-explorer-worktrees'
 import { setBotExplorerWorktree, useBotExplorerWorktree } from './explorer-worktree-store'
+import { useLiveExplorerWorktrees } from './use-live-explorer-worktrees'
 
 function worktreeLabel(worktree: MobileExplorerWorktree, t: Translate): string {
   if (worktree.home) {
     return t('files.fileExplorerPanel.worktreeHome', 'Home')
   }
   return worktree.name.length > 0 ? worktree.name : worktree.worktreeId
+}
+
+/** The row's second line names where the workspace lives; a chat work's branch when the host hasn't. */
+function worktreeSubtitle(worktree: MobileExplorerWorktree, t: Translate): string | undefined {
+  if (worktree.unreachable) {
+    return t('files.fileExplorerPanel.worktreeUnreachable', 'Not reachable')
+  }
+  if (worktree.home) {
+    return undefined
+  }
+  return worktree.path ?? worktree.branch
 }
 
 function WorktreeIcon() {
@@ -40,10 +53,11 @@ export function MobileFileExplorerWorktreeRow({
 }) {
   const t = useMobileTranslation()
   const label = worktreeLabel(worktree, t)
+  const subtitle = worktreeSubtitle(worktree, t)
   return (
     <ListRow
       title={label}
-      subtitle={worktree.branch}
+      subtitle={subtitle}
       leading={<WorktreeIcon />}
       emphasis="content"
       picker
@@ -76,7 +90,7 @@ export function MobileFileExplorerWorktreeSheet({
     // A workspace the host cannot say about says so, rather than why it is dimmed.
     subtitle: worktree.unreachable
       ? t('files.fileExplorerPanel.worktreeUnreachable', 'Not reachable')
-      : worktree.branch,
+      : (worktreeSubtitle(worktree, t) ?? undefined),
     disabled: worktree.unreachable
   }))
   return (
@@ -112,14 +126,17 @@ export function MobileBotFileExplorer(props: {
 }): ReactNode {
   const styles = useThemedStyles(stylesSheet)
   const remembered = useBotExplorerWorktree(props.hostId, props.botId)
+  const { client, state: connState } = useWorkspaceClient(props.hostId)
+  const live = useLiveExplorerWorktrees(client, connState)
   const worktrees = useMemo(
     () =>
       collectBotExplorerWorktrees({
         chats: props.chats,
         folderWorkspaceId: props.folderWorkspaceId,
-        fallbackWorktreeId: props.sessionWorktreeId
+        fallbackWorktreeId: props.sessionWorktreeId,
+        live: live ?? undefined
       }),
-    [props.chats, props.folderWorkspaceId, props.sessionWorktreeId]
+    [props.chats, props.folderWorkspaceId, props.sessionWorktreeId, live]
   )
   // A pick the list no longer holds falls back to the session's own worktree.
   const selected = resolveSelectedWorktree(remembered, worktrees, props.sessionWorktreeId)

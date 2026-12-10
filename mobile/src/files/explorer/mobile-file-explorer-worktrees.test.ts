@@ -3,6 +3,7 @@ import {
   collectBotExplorerWorktrees,
   folderWorkspaceHandle,
   resolveSelectedWorktree,
+  worktreeHandlesMatch,
   worktreeRememberId,
   HOME_WORKTREE_ID
 } from './mobile-file-explorer-worktrees'
@@ -52,6 +53,31 @@ describe('worktreeRememberId', () => {
 
   it('differs for different worktrees', () => {
     expect(worktreeRememberId('/repo/a')).not.toBe(worktreeRememberId('/repo/b'))
+  })
+})
+
+describe('worktreeHandlesMatch', () => {
+  it('matches identical handles', () => {
+    expect(worktreeHandlesMatch('repo-1::/w/a', 'repo-1::/w/a')).toBe(true)
+  })
+
+  it('matches a repo-qualified id to its bare path', () => {
+    expect(worktreeHandlesMatch('repo-1::/w/a', '/w/a')).toBe(true)
+  })
+
+  it('matches an `id:` session handle to the same checkout', () => {
+    expect(worktreeHandlesMatch('id:abc123::/w/a', 'repo-1::/w/a')).toBe(true)
+  })
+
+  it('does not match different checkouts', () => {
+    expect(worktreeHandlesMatch('repo-1::/w/a', 'repo-1::/w/b')).toBe(false)
+    expect(worktreeHandlesMatch('/w/a', '/w/b')).toBe(false)
+  })
+
+  it('matches folder handles only by themselves', () => {
+    expect(worktreeHandlesMatch('folder:fw-1', 'folder:fw-1')).toBe(true)
+    expect(worktreeHandlesMatch('folder:fw-1', 'folder:fw-2')).toBe(false)
+    expect(worktreeHandlesMatch('folder:fw-1', '/w/fw-1')).toBe(false)
   })
 })
 
@@ -186,6 +212,117 @@ describe('collectBotExplorerWorktrees', () => {
   })
 })
 
+describe("collectBotExplorerWorktrees with the host's live list", () => {
+  const live = [
+    {
+      id: 'repo-1::/repo/kept',
+      path: '/repo/kept',
+      displayName: '',
+      branch: 'feat/kept'
+    },
+    {
+      id: 'repo-2::/repo/named',
+      path: '/repo/named',
+      displayName: 'Custom name',
+      branch: undefined
+    }
+  ]
+
+  it('drops worktree rows the host no longer holds', () => {
+    const worktrees = collectBotExplorerWorktrees({
+      chats: [
+        chat({
+          running: [
+            worker({ key: 'w1', worktreeId: 'repo-1::/repo/gone' }),
+            worker({ key: 'w2', worktreeId: 'repo-1::/repo/kept', branch: 'feat/kept' })
+          ]
+        })
+      ],
+      folderWorkspaceId: 'fw-1',
+      live
+    })
+    expect(worktrees.map((worktree) => worktree.worktreeId)).toEqual([
+      'folder:fw-1',
+      'repo-1::/repo/kept',
+      'repo-2::/repo/named'
+    ])
+  })
+
+  it('names rows after the workspace, not the chat work', () => {
+    const worktrees = collectBotExplorerWorktrees({
+      chats: [
+        chat({
+          running: [
+            worker({
+              key: 'w1',
+              title: '项目 openid-connect-proxy（…',
+              worktreeId: 'repo-1::/repo/kept'
+            })
+          ]
+        })
+      ],
+      folderWorkspaceId: 'fw-1',
+      live
+    })
+    expect(worktrees[1]?.name).toBe('feat/kept')
+    expect(worktrees[1]?.path).toBe('/repo/kept')
+    const named = collectBotExplorerWorktrees({
+      chats: [],
+      folderWorkspaceId: 'fw-1',
+      live: [live[1]!]
+    })
+    expect(named[1]?.name).toBe('Custom name')
+  })
+
+  it('names a display-nameless, branchless row after its folder', () => {
+    const worktrees = collectBotExplorerWorktrees({
+      chats: [],
+      folderWorkspaceId: 'fw-1',
+      live: [{ id: 'repo-1::/repo/kept', path: '/repo/kept', displayName: '', branch: undefined }]
+    })
+    expect(worktrees[1]?.name).toBe('kept')
+  })
+
+  it("keeps an out-of-contact worker's row, dimmed, after the live list", () => {
+    const worktrees = collectBotExplorerWorktrees({
+      chats: [
+        chat({
+          running: [worker({ key: 'w1', state: 'unreachable', worktreeId: 'repo-1::/repo/lost' })]
+        })
+      ],
+      folderWorkspaceId: 'fw-1',
+      live
+    })
+    const lost = worktrees.find((worktree) => worktree.worktreeId === 'repo-1::/repo/lost')
+    expect(lost?.unreachable).toBe(true)
+    expect(worktrees.indexOf(lost!)).toBe(worktrees.length - 1)
+  })
+
+  it('does not duplicate the folder workspace when the host lists it', () => {
+    const worktrees = collectBotExplorerWorktrees({
+      chats: [],
+      folderWorkspaceId: 'fw-1',
+      live: [
+        { id: 'folder:fw-1', path: '/repo/folder-home', displayName: 'fw-1', branch: undefined },
+        ...live
+      ]
+    })
+    expect(worktrees.filter((worktree) => worktree.home)).toHaveLength(1)
+    expect(worktrees.filter((worktree) => worktree.worktreeId === 'folder:fw-1')).toHaveLength(1)
+  })
+
+  it('leaves a session worktree the host no longer lists out of the list', () => {
+    const worktrees = collectBotExplorerWorktrees({
+      chats: [],
+      folderWorkspaceId: 'fw-1',
+      fallbackWorktreeId: 'repo-1::/repo/gone',
+      live
+    })
+    expect(worktrees.some((worktree) => worktree.worktreeId === 'repo-1::/repo/gone')).toBe(false)
+    expect(resolveSelectedWorktree(undefined, worktrees, 'repo-1::/repo/gone')).toBe('folder:fw-1')
+  })
+})
+
 describe('resolveSelectedWorktree', () => {
   const worktrees = collectBotExplorerWorktrees({
     chats: [chat({ running: [worker({ key: 'w1', worktreeId: '/repo/wt-a' })] })],
@@ -214,5 +351,24 @@ describe('resolveSelectedWorktree', () => {
     expect(resolveSelectedWorktree(HOME_WORKTREE_ID, worktrees, '/repo/session-wt')).toBe(
       'folder:fw-1'
     )
+  })
+
+  it('matches the session worktree across handle forms', () => {
+    const listed = collectBotExplorerWorktrees({
+      chats: [],
+      folderWorkspaceId: 'fw-1',
+      fallbackWorktreeId: 'repo-1::/repo/session-wt'
+    })
+    expect(resolveSelectedWorktree(undefined, listed, '/repo/session-wt')).toBe(
+      'repo-1::/repo/session-wt'
+    )
+  })
+
+  it('falls back to the first row when the session worktree is not listed', () => {
+    expect(resolveSelectedWorktree(undefined, worktrees, '/repo/unlisted')).toBe('folder:fw-1')
+  })
+
+  it('keeps the session worktree when the list is empty', () => {
+    expect(resolveSelectedWorktree(undefined, [], '/repo/session-wt')).toBe('/repo/session-wt')
   })
 })
