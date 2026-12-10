@@ -50,6 +50,7 @@ export abstract class OrcaRuntimeWithGroupFolderSetup extends OrcaRuntimeWithGet
       startupBuilders: {
         agent: (agent, prompt, launchPreferences, inputs) =>
           buildWorktreeStartupForAgent({
+            launchScope: scope,
             repo: owner ?? {
               path: workspace.folderPath,
               connectionId: workspace.connectionId,
@@ -66,6 +67,7 @@ export abstract class OrcaRuntimeWithGroupFolderSetup extends OrcaRuntimeWithGet
           }),
         draft: (draft, requestedAgent, launchSource, inputs) =>
           buildWorktreeStartupForDraft({
+            launchScope: scope,
             repo: owner ?? {
               path: workspace.folderPath,
               connectionId: workspace.connectionId,
@@ -74,6 +76,9 @@ export abstract class OrcaRuntimeWithGroupFolderSetup extends OrcaRuntimeWithGet
             draft,
             requestedAgent,
             originalAgent: inputs?.createdWithAgent ?? requestedAgent,
+            accountEnv: inputs?.startupAccountEnv,
+            startupCwd: inputs?.startupCwd,
+            signal: inputs?.signal,
             agentArgs: inputs?.startupAgentArgs,
             sessionOptions:
               inputs?.startupSessionOptions ??

@@ -37,6 +37,7 @@ import {
 import { resolveQoderTerminalCommand } from './qoder-terminal-command-resolution'
 import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { resolveWslSessionContext } from '../../../daemon/pty-subprocess/wsl-session-context'
+import { isWslShellName } from '../../../../shared/shell/launch/local-windows-terminal-runtime'
 import { assertTuiAgentLaunchEnabled } from '../../../agent-launch/disabled-agent-launch-refusal'
 import { resolveWslHostAgentLaunchInputs } from './wsl-host-agent-terminal-launch'
 
@@ -195,6 +196,8 @@ async function buildRuntimeAgentTerminalStartupOptions(
     prompt: opts.startupPrompt ?? '',
     cwd: resolveTerminalStartupCwd(workspace.path, opts.cwd) ?? workspace.path,
     hostIdentity: host.hostIdentity,
+    isWsl: isWslShellName(runtime.pty.shellOverride),
+    accountEnv: opts.accountEnv,
     signal: opts.signal
   }
   // TEMPORARY (createAgentSession parity, removed with force-line): a draft skips the carry rule.

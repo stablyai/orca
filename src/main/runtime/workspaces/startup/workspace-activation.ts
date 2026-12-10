@@ -166,6 +166,9 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
     launchSource?: string,
     inputs?: {
       createdWithAgent?: TuiAgent
+      startupAccountEnv?: Readonly<Record<string, string>>
+      startupCwd?: string
+      signal?: AbortSignal
       startupAgentArgs?: string | null
       startupSessionOptions?: Parameters<typeof buildWorktreeStartupForDraft>[0]['sessionOptions']
       startupLaunchPreferences?: AgentLaunchPreferences
@@ -178,6 +181,9 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
       repo,
       draft,
       originalAgent: inputs?.createdWithAgent ?? requestedAgent,
+      accountEnv: inputs?.startupAccountEnv,
+      startupCwd: inputs?.startupCwd,
+      signal: inputs?.signal,
       agentArgs: inputs?.startupAgentArgs,
       sessionOptions:
         inputs?.startupSessionOptions ??
@@ -195,6 +201,9 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
     prompt: string | undefined,
     launchPreferences?: AgentLaunchPreferences,
     launchInputs?: {
+      accountEnv?: Readonly<Record<string, string>>
+      startupCwd?: string
+      signal?: AbortSignal
       agentArgs?: string | null
       sessionOptions?: Parameters<typeof buildWorktreeStartupForAgent>[0]['sessionOptions']
       extraAgentArgs?: string
@@ -212,15 +221,9 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
     return buildWorktreeStartupForAgent({
       repo,
       agent,
+      ...launchInputs,
       ...(prompt !== undefined ? { prompt } : {}),
       ...(launchPreferences ? { launchPreferences } : {}),
-      ...(launchInputs?.agentArgs !== undefined ? { agentArgs: launchInputs.agentArgs } : {}),
-      ...(launchInputs?.sessionOptions ? { sessionOptions: launchInputs.sessionOptions } : {}),
-      ...(launchInputs?.extraAgentArgs ? { extraAgentArgs: launchInputs.extraAgentArgs } : {}),
-      ...(launchInputs?.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {}),
-      ...(launchInputs?.launchSource ? { launchSource: launchInputs.launchSource } : {}),
-      ...(launchInputs?.onPromptCarry ? { onPromptCarry: launchInputs.onPromptCarry } : {}),
-      ...(launchInputs?.forceLine ? { forceLine: true } : {}),
       settings: this.store.getSettings(),
       getLaunchRuntime: (agent) =>
         this.resolveStartupAgentLaunchRuntime(repo, agent, launchInputs?.launchScope),

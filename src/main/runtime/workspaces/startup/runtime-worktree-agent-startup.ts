@@ -1,9 +1,10 @@
-import { prepareWorktreeModelStartupInputs } from './runtime-worktree-model-startup'
-import { isWslShellName } from '../../../../shared/shell/launch/local-windows-terminal-runtime'
+import {
+  prepareWorktreeModelStartupInputs,
+  type WorktreeModelStartupEnvironment
+} from './runtime-worktree-model-startup'
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
 import { agentStartedTelemetry } from '../../../agent-launch/agent-started-telemetry'
 import type { AgentLaunchPreferences } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import type { Repo } from '../../../../shared/repository/repo-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
 import { repoIsRemote } from '../../../../shared/agent-launch/startup/agent-launch-remote'
@@ -38,8 +39,7 @@ type AttributedWorktreeStartupLaunch = WorktreeStartupLaunch & {
   telemetry: NonNullable<WorktreeStartupLaunch['telemetry']>
 }
 
-type StartupEnvironment = {
-  repo: Pick<Repo, 'path' | 'connectionId' | 'executionHostId'>
+type StartupEnvironment = WorktreeModelStartupEnvironment & {
   settings: ReturnType<RuntimeStore['getSettings']>
   /** Resolve the execution host's quoting/spawn fact, or the repair error that refuses startup. */
   getLaunchRuntime: (agent: TuiAgent) => ReturnType<typeof resolveStartupAgentLaunchRuntime>
@@ -122,11 +122,11 @@ export async function buildWorktreeStartupForDraft(
         }
       : {})
   })
-  const prepared = await prepareWorktreeModelStartupInputs({
-    inputs: resolvedInputs,
-    cwd: repo.path,
-    isWsl: !(launchRuntime instanceof Error) && isWslShellName(launchRuntime.pty.shellOverride)
-  })
+  const prepared = await prepareWorktreeModelStartupInputs(
+    resolvedInputs,
+    launchRuntime,
+    environment
+  )
   const launchArgs = prepared.inputs
   const telemetry = agentStartedTelemetry(agent, environment.launchSource)
   const draftPlan = prepared.launchConfig
@@ -207,11 +207,11 @@ export async function buildWorktreeStartupForAgent(
     sessionOptions:
       environment.sessionOptions ?? environment.toSessionOptions(environment.launchPreferences)
   })
-  const prepared = await prepareWorktreeModelStartupInputs({
-    inputs: resolvedInputs,
-    cwd: repo.path,
-    isWsl: !(launchRuntime instanceof Error) && isWslShellName(launchRuntime.pty.shellOverride)
-  })
+  const prepared = await prepareWorktreeModelStartupInputs(
+    resolvedInputs,
+    launchRuntime,
+    environment
+  )
   const planInputs = prepared.inputs
   const prompt = environment.prompt ?? ''
   let startupPlan: ReturnType<typeof buildAgentStartupPlan>
@@ -269,6 +269,9 @@ export async function resolveWorktreeCreateAgentStartup(
     prompt: string | undefined,
     preferences: AgentLaunchPreferences | undefined,
     inputs: {
+      accountEnv?: Readonly<Record<string, string>>
+      startupCwd?: string
+      signal?: AbortSignal
       agentArgs?: string | null
       sessionOptions?: Readonly<Record<string, SessionOptionValue>>
       extraAgentArgs?: string
@@ -295,6 +298,9 @@ export async function resolveWorktreeCreateAgentStartup(
     return null
   }
   const built = await build(args.startupAgent, args.startupPrompt, args.startupLaunchPreferences, {
+    ...(args.startupAccountEnv ? { accountEnv: args.startupAccountEnv } : {}),
+    ...(args.startupCwd ? { startupCwd: args.startupCwd } : {}),
+    ...(args.signal ? { signal: args.signal } : {}),
     ...(args.startupAgentArgs !== undefined ? { agentArgs: args.startupAgentArgs } : {}),
     ...(args.startupSessionOptions ? { sessionOptions: args.startupSessionOptions } : {}),
     ...(args.startupExtraAgentArgs ? { extraAgentArgs: args.startupExtraAgentArgs } : {}),

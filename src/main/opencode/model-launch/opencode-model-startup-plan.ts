@@ -36,6 +36,7 @@ import {
 type StartupScope = {
   inputs: AgentStartupPlanInputs
   cwd: string
+  accountEnv?: Readonly<Record<string, string>>
   isWsl?: boolean
   hostIdentity?: string
   signal?: AbortSignal
@@ -157,10 +158,13 @@ export async function prepareOpenCodeModelStartupInputs(
   }
 }
 
-async function prepareExecutionHostStartupInputs(options: StartupScope) {
-  if (options.inputs.agent === 'mistral-vibe' && options.inputs.sessionOptions?.model) {
-    const { checkVibeTerminalModel } = await import('../../mistral-vibe/vibe-terminal-model')
-    await checkVibeTerminalModel(options)
+export async function prepareExecutionHostStartupInputs(
+  options: StartupScope
+): Promise<{ inputs: AgentStartupPlanInputs; launchConfig?: SleepingAgentLaunchConfig }> {
+  const { agent, sessionOptions } = options.inputs
+  if (agent === 'mistral-vibe' && (sessionOptions?.model || sessionOptions?.effort)) {
+    const { prepareVibeTerminalModel } = await import('../../mistral-vibe/vibe-terminal-model')
+    return { inputs: await prepareVibeTerminalModel(options) }
   }
   return prepareOpenCodeModelStartupInputs(options)
 }

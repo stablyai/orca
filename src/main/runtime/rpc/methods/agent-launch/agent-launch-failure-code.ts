@@ -20,6 +20,7 @@ import {
 import type { TerminalSpawnDispatch } from '../../../../agent-launch/agent-launch-not-started'
 import { FolderWorkspaceCreateRefusedError } from '../../../../project-groups/folder-workspace-create-refusal'
 import { WorktreeCreateSetupChoiceRefusedError } from '../../../workspaces/creation/worktree-create-setup-choice-refusal'
+import { WorktreeModelStartupRefusal } from '../../../workspaces/startup/worktree-model-startup-refusal'
 import { AgentLaunchSurfaceUnavailableError } from '../../../../agent-launch/agent-launch-surface-refusal'
 
 /** Long enough for every code this path raises, with room for one a later guard adds. */
@@ -77,7 +78,11 @@ export function launchFailureWithoutEffectsCode(
   if (error instanceof AgentLaunchSurfaceUnavailableError) {
     return agentLaunchFailureCode(error)
   }
-  if (error instanceof WorktreeCreateSetupChoiceRefusedError && targetKind === 'create-worktree') {
+  if (
+    targetKind === 'create-worktree' &&
+    (error instanceof WorktreeCreateSetupChoiceRefusedError ||
+      error instanceof WorktreeModelStartupRefusal)
+  ) {
     return agentLaunchFailureCode(error)
   }
   // The unique producer refuses retained cwd lineage before any workspace or agent effects.

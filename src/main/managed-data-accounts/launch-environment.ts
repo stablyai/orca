@@ -73,7 +73,7 @@ export function overlayManagedDataAccountEnvironment(
   }
 }
 
-/** A resumed session's owning store wins; a removed owner falls back to the active account. */
+/** Legacy resumes can fall back to the active account after their saved account was removed. */
 export function managedAccountLaunchEnvironment(
   service: Pick<ManagedDataAccountService, 'environmentForAccount' | 'launchEnvironment'>,
   provider: ManagedDataAccountProvider,
@@ -81,6 +81,10 @@ export function managedAccountLaunchEnvironment(
 ): Record<string, string> {
   if (requestedAccountId === SYSTEM_DATA_ACCOUNT_RESUME_ID) {
     return {}
+  }
+  // A verified Vibe terminal launch must still use the account whose catalog admitted its model.
+  if (provider === 'mistral-vibe' && requestedAccountId) {
+    return service.environmentForAccount(provider, requestedAccountId)
   }
   if (requestedAccountId) {
     try {

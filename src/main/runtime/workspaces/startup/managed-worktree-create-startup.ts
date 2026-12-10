@@ -15,7 +15,13 @@ type StartupBuilders = {
     launchSource?: string,
     inputs?: Pick<
       RuntimeManagedWorktreeCreateArgs,
-      'createdWithAgent' | 'startupAgentArgs' | 'startupSessionOptions' | 'startupLaunchPreferences'
+      | 'createdWithAgent'
+      | 'startupAgentArgs'
+      | 'startupSessionOptions'
+      | 'startupLaunchPreferences'
+      | 'startupAccountEnv'
+      | 'startupCwd'
+      | 'signal'
     >
   ) => ReturnType<typeof buildWorktreeStartupForDraft>
 }
