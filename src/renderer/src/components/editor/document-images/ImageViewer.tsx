@@ -5,6 +5,7 @@ import { cn } from '@/lib/class-names'
 import type { ViewerFocusPane } from '../commands/use-viewer-pending-focus'
 import { IMAGE_VIEWER_ZOOM_STEP } from '../viewer-viewport/image-viewer-zoom'
 import type { PanZoomSize } from '../../../../../shared/document-preview/pan-zoom-view'
+import { ImageContextMenu } from './ImageContextMenu'
 import { PanZoomImageDialog } from './PanZoomImageDialog'
 import { PanZoomImageSurface } from './PanZoomImageSurface'
 import { usePanZoomViewport } from '../viewer-viewport/use-pan-zoom-viewport'
@@ -168,6 +169,7 @@ export default function ImageViewer({
     return (
       <IntrinsicImage
         previewSrc={previewSrc}
+        mimeType={mimeType}
         filename={filename}
         imageSize={imageSize}
         onLoad={onLoad}
@@ -178,6 +180,7 @@ export default function ImageViewer({
   return (
     <FilledImage
       previewSrc={previewSrc}
+      mimeType={mimeType}
       filename={filename}
       imageSize={imageSize}
       isVector={svgMarkup !== null}
@@ -196,6 +199,7 @@ type ImageLoadHandlers = {
 /** The editor pane's viewer: fit, click to zoom to actual size, and Alt-drag to pan. */
 function FilledImage({
   previewSrc,
+  mimeType,
   filename,
   imageSize,
   isVector,
@@ -204,6 +208,7 @@ function FilledImage({
   onError
 }: {
   previewSrc: string
+  mimeType: string
   filename: string
   imageSize: PanZoomSize | null
   isVector: boolean
@@ -216,17 +221,19 @@ function FilledImage({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="relative min-h-0 flex-1">
-        <PanZoomImageSurface
-          panZoom={panZoom}
-          src={previewSrc}
-          alt={filename}
-          content={imageSize}
-          className="absolute inset-0 bg-muted/20"
-          onLoad={onLoad}
-          onError={onError}
-        />
-      </div>
+      <ImageContextMenu src={previewSrc} mimeType={mimeType} size={imageSize} panZoom={panZoom}>
+        <div className="relative min-h-0 flex-1">
+          <PanZoomImageSurface
+            panZoom={panZoom}
+            src={previewSrc}
+            alt={filename}
+            content={imageSize}
+            className="absolute inset-0 bg-muted/20"
+            onLoad={onLoad}
+            onError={onError}
+          />
+        </div>
+      </ImageContextMenu>
       <div className="flex items-center gap-4 border-t px-4 py-2 text-xs text-muted-foreground">
         <div className="flex items-center gap-1">
           <button
@@ -283,12 +290,14 @@ function FilledImage({
 /** An image at its own size inside a scrolling diff; expanding opens the pan and zoom viewer. */
 function IntrinsicImage({
   previewSrc,
+  mimeType,
   filename,
   imageSize,
   onLoad,
   onError
 }: {
   previewSrc: string
+  mimeType: string
   filename: string
   imageSize: PanZoomSize | null
 } & ImageLoadHandlers): JSX.Element {
@@ -297,14 +306,16 @@ function IntrinsicImage({
   const label = t('auto.components.editor.ImageViewer.expand', 'Expand image')
   return (
     <div className="group/image relative flex justify-center bg-muted/20 p-4">
-      <img
-        src={previewSrc}
-        alt={filename}
-        className="block h-auto max-h-none max-w-full object-contain"
-        style={imageSize ? { width: imageSize.width } : undefined}
-        onLoad={onLoad}
-        onError={onError}
-      />
+      <ImageContextMenu src={previewSrc} mimeType={mimeType} size={imageSize}>
+        <img
+          src={previewSrc}
+          alt={filename}
+          className="block h-auto max-h-none max-w-full object-contain"
+          style={imageSize ? { width: imageSize.width } : undefined}
+          onLoad={onLoad}
+          onError={onError}
+        />
+      </ImageContextMenu>
       <button
         type="button"
         aria-label={label}
@@ -318,6 +329,7 @@ function IntrinsicImage({
         open={expanded}
         onOpenChange={setExpanded}
         src={previewSrc}
+        mimeType={mimeType}
         size={imageSize}
         title={filename}
         showTitle

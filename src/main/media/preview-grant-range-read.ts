@@ -11,13 +11,17 @@ import {
   RemotePreviewPairingChangedError,
   readRemotePreviewRange
 } from './remote-file-preview-reader'
-
-/** pdf.js asks in 256 KiB chunks but may merge neighbours; the renderer splits anything larger. */
-export const PREVIEW_RANGE_READ_MAX_BYTES = 4 * 1024 * 1024
+import {
+  assertLocalPreviewRasterHeader,
+  assertRemotePreviewRasterHeader
+} from './preview-raster-header-check'
+import { isDocumentPreview } from '../../shared/file-preview/file-preview-kind'
+import { PREVIEW_RANGE_READ_MAX_BYTES } from '../../shared/file-preview/media-preview-scheme'
 
 /**
- * A PDF grant's bytes for the renderer that minted it. pdf.js reads ranges here instead of over
- * fetch, so orca-media needs no fetch or CORS privileges and no other page or frame can read them.
+ * A PDF or image grant's bytes for the renderer that minted it. pdf.js reads ranges and image
+ * copies read the file here instead of over fetch, so orca-media needs no fetch or CORS privileges
+ * and no other page or frame can read them.
  */
 export async function readPreviewGrantRange(
   sender: PreviewSender,
@@ -36,7 +40,7 @@ export async function readPreviewGrantRange(
   }
   // Per window: its iframes share the id, but only its main frame has the preload API.
   const found = previewGrantForSender(url, sender.id)
-  if (!found || found.grant.preview.kind !== 'pdf') {
+  if (!found || !isDocumentPreview(found.grant.preview)) {
     throw new Error('Preview is no longer available')
   }
   const { token, grant } = found
@@ -46,9 +50,22 @@ export async function readPreviewGrantRange(
     try {
       const version = await remotePreviewVersion(grant)
       const read = remotePreviewReader(grant, version)
-      return await read((remote) =>
-        readRemotePreviewRange(remote, offset, length, version.snapshot.size, lifetime.signal)
-      )
+      return await read(async (remote) => {
+        // The file can change after mint; check raster limits before bytes reach the decoder.
+        await assertRemotePreviewRasterHeader(
+          grant.preview,
+          remote,
+          version.snapshot.size,
+          lifetime.signal
+        )
+        return readRemotePreviewRange(
+          remote,
+          offset,
+          length,
+          version.snapshot.size,
+          lifetime.signal
+        )
+      })
     } catch (error) {
       if (error instanceof RemotePreviewPairingChangedError) {
         revokeGrant(token)
@@ -63,9 +80,24 @@ export async function readPreviewGrantRange(
   }
   const { handle, stats } = await openLocalPreviewGrantFile(grant, grant.target, grant.store)
   try {
-    const buffer = Buffer.alloc(Math.max(0, Math.min(length, stats.size - offset)))
-    const { bytesRead } = await handle.read(buffer, 0, buffer.length, offset)
-    return new Uint8Array(buffer.buffer, buffer.byteOffset, bytesRead)
+    // The file can change after mint; check raster limits before bytes reach the decoder.
+    await assertLocalPreviewRasterHeader(grant.preview, handle, stats.size)
+    const targetLength = Math.max(0, Math.min(length, stats.size - offset))
+    const buffer = Buffer.alloc(targetLength)
+    let totalRead = 0
+    while (totalRead < targetLength) {
+      const { bytesRead } = await handle.read(
+        buffer,
+        totalRead,
+        targetLength - totalRead,
+        offset + totalRead
+      )
+      if (bytesRead === 0) {
+        break
+      }
+      totalRead += bytesRead
+    }
+    return new Uint8Array(buffer.buffer, buffer.byteOffset, totalRead)
   } finally {
     await handle.close()
   }

@@ -1,20 +1,14 @@
 import React, { useRef, useState } from 'react'
 import { useComposedRefs } from 'radix-ui/internal'
 import { ChevronLeft, ChevronRight, Copy, Maximize, X, ZoomIn, ZoomOut } from 'lucide-react'
-import { toast } from 'sonner'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { cn } from '@/lib/class-names'
-import {
-  clipboardImageCopyErrorDescription,
-  imageCopyFailedMessage
-} from '@/lib/clipboard/images/clipboard-image-copy'
 import { IMAGE_VIEWER_ZOOM_STEP } from '../viewer-viewport/image-viewer-zoom'
-import { imageClipboardPngDataUrl } from './image-png-export'
+import { copyImageAsPng } from './image-png-copy'
 import type { PanZoomSize } from '../../../../../shared/document-preview/pan-zoom-view'
 import { PanZoomImageSurface } from './PanZoomImageSurface'
 import { usePanZoomViewport } from '../viewer-viewport/use-pan-zoom-viewport'
@@ -28,6 +22,7 @@ type PanZoomImageDialogProps = Omit<
   open: boolean
   onOpenChange: (open: boolean) => void
   src: string | null | undefined
+  mimeType?: string
   /** For an image with no intrinsic size, like an SVG sized only by its viewBox; read on load otherwise. */
   size?: PanZoomSize | null
   title: string
@@ -58,23 +53,6 @@ type PanZoomImageDialogProps = Omit<
   onImageLoad?: () => void
 }
 
-async function copyImageAsPng(
-  src: string,
-  size: PanZoomSize,
-  background: string | undefined
-): Promise<void> {
-  try {
-    await window.api.ui.writeClipboardImage(
-      await imageClipboardPngDataUrl(src, size, background ?? null)
-    )
-    toast.success(translate('auto.components.editor.PanZoomImageDialog.copiedPng', 'Copied as PNG'))
-  } catch (error) {
-    toast.error(imageCopyFailedMessage(), {
-      description: clipboardImageCopyErrorDescription(error)
-    })
-  }
-}
-
 function ToolbarButton({
   label,
   children,
@@ -98,6 +76,7 @@ export function PanZoomImageDialog({
   open,
   onOpenChange,
   src,
+  mimeType,
   size,
   title,
   showTitle = false,
@@ -177,6 +156,7 @@ export function PanZoomImageDialog({
         <PanZoomImageCanvas
           key={imageKey ?? src ?? title}
           src={src}
+          mimeType={mimeType}
           size={size}
           title={title}
           showTitle={showTitle}
@@ -201,6 +181,7 @@ export function PanZoomImageDialog({
 
 function PanZoomImageCanvas({
   src,
+  mimeType,
   size,
   title,
   showTitle,
@@ -219,6 +200,7 @@ function PanZoomImageCanvas({
 }: Pick<
   PanZoomImageDialogProps,
   | 'src'
+  | 'mimeType'
   | 'size'
   | 'title'
   | 'showTitle'
@@ -353,7 +335,9 @@ function PanZoomImageCanvas({
               label={t('auto.components.editor.PanZoomImageDialog.copyPng', 'Copy as PNG')}
               disabled={!imageSrc || !content}
               onClick={() =>
-                imageSrc && content && void copyImageAsPng(imageSrc, content, background)
+                imageSrc &&
+                content &&
+                void copyImageAsPng(imageSrc, content, { background, mimeType })
               }
             >
               <Copy />

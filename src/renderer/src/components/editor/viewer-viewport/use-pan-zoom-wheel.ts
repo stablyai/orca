@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type React from 'react'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { getPinchZoomFactor, getWheelDeltaPixels } from './image-viewer-zoom'
 import {
   type PanZoomInsets,
@@ -34,6 +35,8 @@ export type PanZoomViewport = {
   zoomBy: (factor: number) => void
   fit: () => void
   showActualSize: () => void
+  /** Drops the press in progress so its release neither pans nor zooms, e.g. once it opened a menu. */
+  cancelGesture: () => void
 }
 
 export type PanZoomGeometry = {
@@ -42,6 +45,11 @@ export type PanZoomGeometry = {
   fitScale: number
   contain: boolean
   insets?: PanZoomInsets
+}
+
+/** Control+left-click opens the context menu on macOS and must not start a canvas zoom gesture. */
+export function isMacControlClick(event: { ctrlKey: boolean }): boolean {
+  return event.ctrlKey && getShortcutPlatform() === 'darwin'
 }
 
 /** Tracks whether Alt is held while a pan/zoom canvas is mounted, and clears on blur. */

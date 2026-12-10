@@ -5,6 +5,7 @@ import {
   type PanZoomGeometry,
   type PanZoomViewport,
   fittedPanZoomView,
+  isMacControlClick,
   settleView,
   usePanZoomAltHeld,
   usePanZoomViewportSize,
@@ -220,8 +221,9 @@ export function usePanZoomViewport({
   const canvasHandlers = useMemo<PanZoomViewport['canvasHandlers']>(
     () => ({
       onPointerDown: (event) => {
-        // A second finger joins nothing: only the first pointer drives the gesture.
-        if (event.button !== 0 || gestureRef.current || (!geometry && !onClickOutsideContent)) {
+        // A second finger joins nothing, and Control+click opens the context menu on macOS instead of zooming.
+        const ignore = event.button !== 0 || isMacControlClick(event) || gestureRef.current
+        if (ignore || (!geometry && !onClickOutsideContent)) {
           return
         }
         event.currentTarget.setPointerCapture(event.pointerId)
@@ -325,6 +327,7 @@ export function usePanZoomViewport({
     canZoomOut: !!geometry && !!view && view.zoom > getMinPanZoom(geometry.fitScale),
     zoomBy,
     fit,
-    showActualSize
+    showActualSize,
+    cancelGesture: endDrag
   }
 }
