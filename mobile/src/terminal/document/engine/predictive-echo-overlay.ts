@@ -57,6 +57,7 @@ function resolveAnsiColor(
   isRgb: boolean,
   isPalette: boolean,
   code: number,
+  liveAnsi: readonly ({ css?: string } | undefined)[] | undefined,
   theme: Record<string, string> | undefined,
   fallback: string
 ): string {
@@ -65,6 +66,9 @@ function resolveAnsiColor(
   }
   if (!isPalette || code < 0 || code > 255) {
     return fallback
+  }
+  if (liveAnsi?.[code]?.css) {
+    return liveAnsi[code].css
   }
   if (code < 16) {
     return theme?.[ANSI_KEYS[code]] || fallback
@@ -81,20 +85,13 @@ function resolveAnsiColor(
 function paintBox(
   el: HTMLSpanElement,
   text: string,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
+  rect: [number, number, number, number],
   bg: string,
   color: string,
-  underline = false,
   extraCss = ''
 ): void {
   el.textContent = text
-  const dec = underline
-    ? 'text-decoration:underline;text-decoration-style:dotted'
-    : 'text-decoration:none'
-  el.style.cssText = `position:absolute;top:0;left:0;white-space:pre;overflow:hidden;box-sizing:border-box;display:block;width:${w + 0.75}px;height:${h}px;transform:translate3d(${x}px,${y}px,0);background:${bg};box-shadow:-0.75px 0 0 0 ${bg};color:${color};${dec}${extraCss}`
+  el.style.cssText = `position:absolute;top:0;left:0;white-space:pre;overflow:hidden;box-sizing:border-box;display:block;width:${rect[2] + 0.75}px;height:${rect[3]}px;transform:translate3d(${rect[0]}px,${rect[1]}px,0);background:${bg};box-shadow:-0.75px 0 0 0 ${bg};color:${color};text-decoration:none${extraCss}`
 }
 
 /** Lazy cell overlay mounted inside `.xterm-screen` so mobile pan/pinch transforms apply natively. */
@@ -169,8 +166,9 @@ export function createDocumentPredictiveEchoOverlay(
       const liveRow = buf.cursorY
       const liveCol = buf.cursorX ?? 0
       const opts = scope.term.options
-      const fg = opts.theme?.foreground || '#ffffff'
-      const bg = resolveOpaqueBg(opts.theme?.background)
+      const liveColors = scope.term._core?._themeService?.colors
+      const fg = liveColors?.foreground?.css || opts.theme?.foreground || '#ffffff'
+      const bg = resolveOpaqueBg(liveColors?.background?.css || opts.theme?.background)
       const predCol = Math.min(Math.max(0, state.cursorCol), Math.max(0, scope.term.cols - 1))
       const predRow = Math.min(Math.max(0, state.cursorRow), Math.max(0, scope.term.rows - 1))
       const showMask =
@@ -191,40 +189,48 @@ export function createDocumentPredictiveEchoOverlay(
         const line = buf.getLine(buf.baseY + liveRow)
         let c = line?.getCell?.(maskCol, reusableCell)
         if (c?.getWidth?.() === 0 && maskCol > 0) {
-          maskCol -= 1
-          c = line?.getCell?.(maskCol, reusableCell)
+          c = line?.getCell?.(--maskCol, reusableCell)
         }
-        maskChars = c?.getChars?.() || ' '
+        maskChars = c?.isInvisible?.() ? ' ' : c?.getChars?.() || ' '
         maskWidth = Math.max(1, c?.getWidth?.() ?? 1)
         if (c) {
-          const theme = opts.theme
+          const ansi = liveColors?.ansi
           const bgRaw = c.isBgDefault()
             ? bg
             : resolveAnsiColor(
                 Boolean(c.isBgRGB?.()),
                 Boolean(c.isBgPalette?.()),
                 c.getBgColor?.() ?? -1,
-                theme,
+                ansi,
+                opts.theme,
                 bg
               )
           maskBg = resolveOpaqueBg(bgRaw)
+          const fgPal = Boolean(c.isFgPalette?.())
+          const rawCode = c.getFgColor?.() ?? -1
+          const bright =
+            c.isBold?.() &&
+            fgPal &&
+            rawCode >= 0 &&
+            rawCode < 8 &&
+            opts.drawBoldTextInBrightColors !== false
           const fgRaw = c.isFgDefault?.()
             ? fg
             : resolveAnsiColor(
                 Boolean(c.isFgRGB?.()),
-                Boolean(c.isFgPalette?.()),
-                c.getFgColor?.() ?? -1,
-                theme,
+                fgPal,
+                bright ? rawCode + 8 : rawCode,
+                ansi,
+                opts.theme,
                 fg
               )
           maskFg = c.isDim?.() ? resolveStyledFg(fgRaw, maskBg, 'dim') : fgRaw
-          maskExtra = `${c.isBold?.() ? `;font-weight:${opts.fontWeightBold || 'bold'}` : ''}${c.isItalic?.() ? ';font-style:italic' : ''}${c.isUnderline?.() ? ';text-decoration:underline' : ''}`
+          const decs =
+            `${c.isUnderline?.() ? ' underline' : ''}${c.isStrikethrough?.() ? ' line-through' : ''}${c.isOverline?.() ? ' overline' : ''}`.trim()
+          maskExtra = `${c.isBold?.() ? `;font-weight:${opts.fontWeightBold || 'bold'}` : ''}${c.isItalic?.() ? ';font-style:italic' : ''}${decs ? `;text-decoration:${decs}` : ''}`
         }
       }
-      const maskKey = showMask
-        ? `${maskCol}:${maskChars}:${maskWidth}:${maskBg}:${maskFg}:${maskExtra}`
-        : ''
-      const key = `${state.revision}|${liveRow}|${liveCol}|${buf.baseY}|${maskKey}`
+      const key = `${state.revision}|${liveRow}|${liveCol}|${buf.baseY}|${showMask ? `${maskCol}:${maskChars}:${maskWidth}:${maskBg}:${maskFg}:${maskExtra}` : ''}`
       if (visible && key === lastKey) {
         return
       }
@@ -255,13 +261,12 @@ export function createDocumentPredictiveEchoOverlay(
         paintBox(
           el,
           cell.kind === 'erase' ? ' ' : cell.char,
-          cell.col * cellW,
-          cell.row * cellH,
-          cellW,
-          cellH,
+          [cell.col * cellW, cell.row * cellH, cellW, cellH],
           bg,
           cell.kind === 'erase' ? fg : styledFg,
           cell.kind === 'char' && state.style === 'underline'
+            ? ';text-decoration:underline;text-decoration-style:dotted'
+            : ''
         )
       }
       for (let i = count; i < activeCount; i++) {
@@ -273,13 +278,9 @@ export function createDocumentPredictiveEchoOverlay(
           paintBox(
             cursorMaskEl,
             maskChars,
-            maskCol * cellW,
-            liveRow * cellH,
-            cellW * maskWidth,
-            cellH,
+            [maskCol * cellW, liveRow * cellH, cellW * maskWidth, cellH],
             maskBg,
             maskFg,
-            false,
             maskExtra
           )
         } else {
@@ -287,7 +288,7 @@ export function createDocumentPredictiveEchoOverlay(
         }
       }
       if (cursorEl) {
-        cursorEl.style.backgroundColor = opts.theme?.cursor || fg
+        cursorEl.style.backgroundColor = liveColors?.cursor?.css || opts.theme?.cursor || fg
         cursorEl.style.height = `${cellH}px`
         cursorEl.style.transform = `translate3d(${predCol * cellW}px,${predRow * cellH}px,0)`
       }
@@ -301,8 +302,7 @@ export function createDocumentPredictiveEchoOverlay(
       disposed = true
       visible = false
       lastKey = ''
-      activeCount = 0
-      cellPool.length = 0
+      activeCount = cellPool.length = 0
       cursorEl = cursorMaskEl = null
       reusableCell = undefined
       layer?.parentNode?.removeChild(layer)

@@ -9,6 +9,14 @@ export type TerminalDocumentCore = XtermUnicodeServiceCore & {
   _renderService?: { dimensions?: { css: { cell: { height: number; width: number } } } }
   _oscLinkService?: TerminalOscLinkService
   _inputHandler?: { _oscLinkService?: TerminalOscLinkService }
+  _themeService?: {
+    colors?: {
+      foreground?: { css?: string }
+      background?: { css?: string }
+      cursor?: { css?: string }
+      ansi?: readonly ({ css?: string } | undefined)[]
+    }
+  }
 }
 
 export type TerminalInitialOscLink = {
@@ -33,6 +41,7 @@ export type TerminalDocumentCell = {
   getBgColor?: () => number
   extended?: { urlId?: number }
   isInverse: () => number
+  isInvisible?: () => number
   isBold?: () => number
   isItalic?: () => number
   isDim?: () => number
@@ -68,6 +77,7 @@ export type TerminalDocumentTerminalOptions = {
   fontFamily: string
   fontWeight: string
   fontWeightBold: string
+  drawBoldTextInBrightColors?: boolean
   lineHeight: number
   scrollback: number
 }
