@@ -29,7 +29,6 @@ export type AccountWindowPool = {
   segments: AccountPoolSegment[]
   meanElapsedShare: number | null
   soonestResetAt: number | null
-  meanResetRemainingMs: number | null
   oldestUpdatedAt: number | null
 }
 
@@ -52,8 +51,6 @@ export function computeAccountWindowPool(
   let usedSum = 0
   let elapsedSum = 0
   let elapsedCount = 0
-  let resetRemainingSum = 0
-  let resetCount = 0
   const resets: number[] = []
   let oldestUpdatedAt: number | null = null
   const segments: AccountPoolSegment[] = []
@@ -77,9 +74,6 @@ export function computeAccountWindowPool(
 
     if (member.resetsAt !== null && Number.isFinite(member.resetsAt)) {
       resets.push(member.resetsAt)
-      const remainingMs = Math.max(0, member.resetsAt - now)
-      resetRemainingSum += remainingMs
-      resetCount += 1
       if (member.windowMinutes > 0) {
         const elapsed = Math.max(
           0,
@@ -111,7 +105,6 @@ export function computeAccountWindowPool(
     segments,
     meanElapsedShare: elapsedCount > 0 ? elapsedSum / elapsedCount : null,
     soonestResetAt,
-    meanResetRemainingMs: resetCount > 0 ? resetRemainingSum / resetCount : null,
     oldestUpdatedAt
   }
 }
