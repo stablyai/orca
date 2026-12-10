@@ -97,3 +97,26 @@ describe('judging the recorded OS by transcript when no folder was recorded', ()
     ).toBeNull()
   })
 })
+
+describe('a recorded folder outranks the transcript location', () => {
+  const plan = (platform: 'win32' | 'linux', cwd: string, transcriptPath: string) =>
+    buildAgentResumeStartupPlan({
+      agent: 'claude',
+      providerSession: { key: 'session_id', id: 's-1', cwd, transcriptPath },
+      cmdOverrides: {},
+      platform,
+      shell: platform === 'win32' ? 'powershell' : 'posix'
+    })
+
+  it('resumes a WSL chat whose transcript sits in a shared Windows config dir', () => {
+    expect(
+      plan('linux', '/mnt/c/repo', 'C:\\Users\\me\\.claude\\projects\\-mnt-c-repo\\s-1.jsonl')
+    ).not.toBeNull()
+  })
+
+  it('resumes a Windows chat whose transcript sits under a WSL path', () => {
+    expect(
+      plan('win32', 'C:\\repo', '\\\\wsl.localhost\\Ubuntu\\home\\me\\.claude\\s-1.jsonl')
+    ).not.toBeNull()
+  })
+})

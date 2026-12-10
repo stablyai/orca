@@ -21,14 +21,13 @@ export function agentSessionRecordedOnAnotherOs(
     return false
   }
   const { cwd, transcriptPath } = session
+  // Why the cwd wins: a shared config dir can hold a WSL session's transcript at a Windows path.
   if (agentHostPlatform === 'win32') {
-    // Why the transcript too: a bridge can report a WSL agent's folder in Windows form.
-    return Boolean(
-      (cwd && isPosixAbsolutePath(cwd) && !MSYS_DRIVE_PATH.test(cwd)) ||
-      (transcriptPath && isLinuxPathOnWindows(transcriptPath))
-    )
+    return cwd
+      ? isPosixAbsolutePath(cwd) && !MSYS_DRIVE_PATH.test(cwd)
+      : Boolean(transcriptPath && isLinuxPathOnWindows(transcriptPath))
   }
-  return Boolean(
-    (cwd && isWindowsAbsolutePathLike(cwd)) || (transcriptPath && DRIVE_PATH.test(transcriptPath))
-  )
+  return cwd
+    ? isWindowsAbsolutePathLike(cwd)
+    : Boolean(transcriptPath && DRIVE_PATH.test(transcriptPath))
 }
