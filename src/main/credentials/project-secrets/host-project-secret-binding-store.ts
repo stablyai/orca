@@ -13,6 +13,7 @@ import {
   type ProjectSecretBindingSummary,
   type ProjectSecretCheckEntry
 } from '../../../shared/project/secrets/project-secret-types'
+import { foldBitbucketSshBindings } from '../../../shared/project/host-setup/bitbucket-host-fold'
 import { getSecretStore, hasSecretStore } from '../../../shared/secure-storage/secret-store'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { ProjectSecretResolver } from './project-secret-resolver'
@@ -115,7 +116,7 @@ export class HostProjectSecretBindingStore {
         )
         return {
           version: 1,
-          bindings,
+          bindings: foldBitbucketSshBindings(bindings),
           sealedBlobs:
             record.sealedBlobs && typeof record.sealedBlobs === 'object' ? record.sealedBlobs : {}
         }
