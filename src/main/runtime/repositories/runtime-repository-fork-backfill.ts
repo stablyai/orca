@@ -40,6 +40,11 @@ export class RuntimeRepositoryForkBackfill {
       return
     }
     this.started = true
+    this.getStore()?.onSettingsChanged?.((updates) => {
+      if (updates.privacyModeEnabled === false) {
+        this.drain()
+      }
+    })
     void this.run()
   }
 
@@ -158,7 +163,10 @@ export class RuntimeRepositoryForkBackfill {
   private drain(): void {
     while (this.active < 4) {
       const queue = this.requiredQueue.size ? this.requiredQueue : this.backgroundQueue
-      if (queue === this.backgroundQueue && this.backgroundActive > 0) {
+      if (
+        queue === this.backgroundQueue &&
+        (this.backgroundActive > 0 || !allowAutomaticTrackerReads(this.getStore()?.getSettings()))
+      ) {
         return
       }
       const job = queue.values().next().value
@@ -177,7 +185,7 @@ export class RuntimeRepositoryForkBackfill {
   }
 
   private async processJob(job: MetadataJob, background: boolean): Promise<void> {
-    let changed = false
+    let changed: boolean | 'paused' = false
     try {
       changed = await (background && job.batch
         ? job.batch.run(() => this.probe(job))
@@ -189,7 +197,12 @@ export class RuntimeRepositoryForkBackfill {
       if (background) {
         this.backgroundActive--
       }
-      this.retire(job, changed)
+      if (changed === 'paused' && !job.required) {
+        job.active = false
+        this.backgroundQueue.add(job)
+      } else {
+        this.retire(job, changed === true)
+      }
       this.drain()
     }
   }
@@ -203,10 +216,10 @@ export class RuntimeRepositoryForkBackfill {
     job.finish(changed)
   }
 
-  private async probe(job: MetadataJob): Promise<boolean> {
+  private async probe(job: MetadataJob): Promise<boolean | 'paused'> {
     const { store, repo } = job
     let current = this.current(store, repo)
-    if (!current || (!job.required && !allowAutomaticTrackerReads(store.getSettings()))) {
+    if (!current) {
       return false
     }
     if (wslDistroForPath(repo.path) && (await blockedWslDistroForPath(repo.path))) {
@@ -217,7 +230,7 @@ export class RuntimeRepositoryForkBackfill {
       return false
     }
     if (!job.required && !allowAutomaticTrackerReads(store.getSettings())) {
-      return false
+      return 'paused'
     }
     const result = await probeRepoUpstream(repo.path, null, {}, current.upstream === undefined)
     current = this.current(store, repo)

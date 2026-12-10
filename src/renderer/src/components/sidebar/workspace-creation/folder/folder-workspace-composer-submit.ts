@@ -1,4 +1,5 @@
 import { allowBackgroundAiHelpers } from '../../../../../../shared/privacy/privacy-policy'
+import { getKnownHostPrivacy } from '../../../../../../shared/source-control/hosted-review/review-refresh-policy'
 import { toast } from 'sonner'
 import {
   buildFolderWorkspaceStartupPayload,
@@ -179,7 +180,9 @@ export async function submitFolderWorkspaceCreate({
   }
   // Show pending rename only when the submitted prompt can produce a naming message.
   const pendingFirstAgentMessageRename =
-    allowBackgroundAiHelpers(useAppStore.getState().settings) &&
+    (runtimeEnvironmentId
+      ? getKnownHostPrivacy(runtimeEnvironmentId) !== true
+      : allowBackgroundAiHelpers(useAppStore.getState().settings)) &&
     autoRenameBranchFromWork === true &&
     !name.trim() &&
     !linkedWorkItem &&

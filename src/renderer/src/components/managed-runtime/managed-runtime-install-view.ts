@@ -164,10 +164,10 @@ function settledView(
         version: state.installedVersion
       }
     )
-    if (!state.available || state.version === null) {
+    if (!state.available) {
       return view(status, null)
     }
-    return state.installedCurrent
+    return state.installedCurrent || state.version === null
       ? view(
           status,
           null,

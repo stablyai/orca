@@ -322,16 +322,18 @@ export function useChecksPanelGitStatusEffects(model: ChecksPanelGitStatusEffect
   ])
 
   const trackerReadsAllowed = useAutomaticTrackerReads(repo ? getRepoExecutionHostId(repo) : null)
+  const consumedEligibilityRefresh = useRef(0)
   useEffect(() => {
-    if (!trackerReadsAllowed || !repo || isFolder || !branch) {
-      setHostedReviewCreationSnapshot(null)
+    if (!repo || isFolder || !branch) {
+      return setHostedReviewCreationSnapshot(null)
+    }
+    const userInitiated = eligibilityRefreshNonce !== consumedEligibilityRefresh.current
+    const contextReady = isPanelVisible && gitStatusReadyForPanelContext
+    if (!contextReady || (!trackerReadsAllowed && !userInitiated)) {
       return
     }
-    if (!isPanelVisible || !gitStatusReadyForPanelContext) {
-      return
-    }
+    consumedEligibilityRefresh.current = eligibilityRefreshNonce
     let stale = false
-    const requestContextKey = panelContextKey
     const requestStartedAt = Date.now()
     const requestGitFingerprint = buildChecksPanelEligibilityGitFingerprint({
       headOid: eligibilityHeadOidRef.current,
@@ -345,6 +347,7 @@ export function useChecksPanelGitStatusEffects(model: ChecksPanelGitStatusEffect
       localExecutionScope
     })
     void getHostedReviewCreationEligibility({
+      ...(userInitiated ? { userInitiated: true, wakeWslDistro: true } : {}),
       repoPath: repo.path,
       repoId: repo.id,
       repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
@@ -364,10 +367,10 @@ export function useChecksPanelGitStatusEffects(model: ChecksPanelGitStatusEffect
       currentHeadOid: eligibilityHeadOidRef.current
     })
       .then((result) => {
-        if (!stale) {
+        if (!stale && !result.requiresExplicitCheck) {
           setHostedReviewCreationSnapshot({
             requestKey: hostedReviewCreationRequestKey,
-            contextKey: requestContextKey,
+            contextKey: panelContextKey,
             repoId: repo.id,
             worktreeId: activeWorktreeId,
             branch,

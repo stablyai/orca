@@ -62,7 +62,7 @@ export const PREFLIGHT_METHODS = [
     params: PreflightCheck,
     handler: (params, { runtime }) =>
       runPreflightCheck(
-        params.force,
+        params.force || params.userInitiated === true,
         undefined,
         params.userInitiated === true ||
           allowAutomaticTrackerReads(runtime.getPrivacyPolicySettings())

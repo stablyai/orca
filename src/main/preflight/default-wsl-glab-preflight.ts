@@ -52,17 +52,23 @@ function glabOnlyExpiresAt(distro: string): number {
 export async function readDefaultDistroGlab(
   distro: string,
   force: boolean,
-  fullEntry: { result: { glab?: GlabStatus }; expiresAt: number } | undefined,
+  fullEntry:
+    | {
+        result: { glab?: { installed: boolean; authenticated: boolean | null } }
+        expiresAt: number
+      }
+    | undefined,
   isGlabAuthenticated: GlabAuthProbe
 ): Promise<GlabStatus> {
   const fullGlab = fullEntry?.result.glab
   if (
     !force &&
     fullGlab &&
+    fullGlab.authenticated !== null &&
     fullEntry.expiresAt > Date.now() &&
     fullEntry.expiresAt >= glabOnlyExpiresAt(distro)
   ) {
-    return fullGlab
+    return { installed: fullGlab.installed, authenticated: fullGlab.authenticated }
   }
   return readGlabOnly(distro, force, isGlabAuthenticated)
 }

@@ -85,40 +85,46 @@ export function useMobileAccountsSnapshot({
     [hostId, queryClient, t]
   )
 
-  const refresh = useCallback(async () => {
-    if (!client) {
-      return
-    }
-    setRefreshing(true)
-    const sentAt = Date.now()
-    // A reply sent before a reconnect speaks for the old connection; the new one's stream answers instead.
-    const reconnectedSince = () => (client.getLastConnectedAt() ?? 0) > sentAt
-    try {
-      const res = await client.sendRequest('accounts.list')
-      if (reconnectedSince()) {
+  const refresh = useCallback(
+    async (userInitiated = false) => {
+      if (!client) {
         return
       }
-      if (res.ok) {
-        acceptSnapshot(decodeAccountsSnapshot(res.result))
-      } else {
-        setFailure({ message: res.error.message, at: sentAt })
+      setRefreshing(true)
+      const sentAt = Date.now()
+      // A reply sent before a reconnect speaks for the old connection; the new one's stream answers instead.
+      const reconnectedSince = () => (client.getLastConnectedAt() ?? 0) > sentAt
+      try {
+        const res = await client.sendRequest(
+          'accounts.list',
+          userInitiated ? { refreshUsage: true } : { refreshUsage: false, refreshStaleUsage: true }
+        )
+        if (reconnectedSince()) {
+          return
+        }
+        if (res.ok) {
+          acceptSnapshot(decodeAccountsSnapshot(res.result))
+        } else {
+          setFailure({ message: res.error.message, at: sentAt })
+        }
+      } catch (e) {
+        if (reconnectedSince()) {
+          return
+        }
+        if (e instanceof AccountsSnapshotError) {
+          rejectInvalidSnapshot(sentAt)
+        } else {
+          setFailure({ message: e instanceof Error ? e.message : String(e), at: sentAt })
+        }
+      } finally {
+        setRefreshing(false)
       }
-    } catch (e) {
-      if (reconnectedSince()) {
-        return
-      }
-      if (e instanceof AccountsSnapshotError) {
-        rejectInvalidSnapshot(sentAt)
-      } else {
-        setFailure({ message: e instanceof Error ? e.message : String(e), at: sentAt })
-      }
-    } finally {
-      setRefreshing(false)
-    }
-  }, [acceptSnapshot, client, rejectInvalidSnapshot])
+    },
+    [acceptSnapshot, client, rejectInvalidSnapshot]
+  )
 
   const refreshAll = useCallback(async () => {
-    await Promise.all([refresh(), refreshOrder()])
+    await Promise.all([refresh(true), refreshOrder()])
   }, [refresh, refreshOrder])
 
   // Stream desktop poll/account-switch updates, falling back to one-shot accounts.list on subscription error.

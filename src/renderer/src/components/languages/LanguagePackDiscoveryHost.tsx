@@ -29,6 +29,7 @@ export function LanguagePackDiscoveryHost({
   }
 
   const eligible =
+    allowBackgroundUpdatesAndRules(settings) &&
     onboardingKnown &&
     persistedUIReady &&
     !onboardingVisible &&
@@ -39,7 +40,7 @@ export function LanguagePackDiscoveryHost({
     detectionStatus === 'unsupported'
   const shouldMount = useLatchedOpen(eligible)
 
-  if (!shouldMount || !allowBackgroundUpdatesAndRules(settings)) {
+  if (!shouldMount) {
     return null
   }
   return (

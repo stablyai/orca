@@ -920,7 +920,9 @@
   "settings": {
     "privacyMode": {
       "title": "Privacy mode",
-      "description": "Pause automatic requests, telemetry, and remote previews on this host. Chats, manual refreshes, and configured automations still work.",
+      "authUnverified": "Authentication unverified",
+      "budgetPaused": "Automatic reads paused. Refresh to load the API budget.",
+      "description": "Pause optional background requests, telemetry, and remote previews on this host. Governed policy, emergency update, and active-plugin revocation checks stay on. Chats, manual refreshes, and configured automations still work.",
       "keywords": "clean mode background requests polling quotas credits privacy",
       "saveFailed": "Could not save Privacy mode."
     },

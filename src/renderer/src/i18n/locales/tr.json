@@ -785,7 +785,9 @@
   "settings": {
     "privacyMode": {
       "title": "Gizlilik modu",
-      "description": "Bu ana makinedeki otomatik istekleri, telemetriyi ve uzak önizlemeleri duraklatır. Sohbetler, elle yenileme ve yapılandırılmış otomasyonlar çalışmaya devam eder.",
+      "authUnverified": "Kimlik doğrulaması denetlenmedi",
+      "budgetPaused": "Otomatik okumalar duraklatıldı. API kotasını görmek için yenileyin.",
+      "description": "Bu ana makinede isteğe bağlı arka plan isteklerini, telemetriyi ve uzak önizlemeleri duraklatır. Yönetilen ilke, acil güncelleme ve etkin eklentilerin iptal denetimleri sürer. Sohbetler, elle yenileme ve yapılandırılmış otomasyonlar çalışmaya devam eder.",
       "keywords": "gizlilik arka plan istekleri yoklama kota kredi",
       "saveFailed": "Gizlilik modu kaydedilemedi."
     },

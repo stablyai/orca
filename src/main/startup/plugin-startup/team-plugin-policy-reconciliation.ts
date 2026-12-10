@@ -118,7 +118,11 @@ export function watchTeamPluginPolicy(
               reviewedFingerprint,
               decision: 'approve',
               teamRequirementStillApplies
-            })
+            }),
+          () =>
+            !disposed &&
+            lastSnapshot === snapshot &&
+            allowBackgroundUpdatesAndRules(store.getSettings())
         )
         if (!disposed && lastSnapshot === snapshot) {
           publish(scope, failures)

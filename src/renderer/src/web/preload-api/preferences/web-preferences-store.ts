@@ -263,6 +263,7 @@ export async function syncRuntimeBackedSettings(
         }
         delete runtimeSettings.worktreeVisibilityDefaults
         if (requireActiveEnvironmentOrNull()?.id !== requestedEnvironment.id) {
+          delete runtimeSettings.privacyModeEnabled
           delete runtimeSettings.worktreeCardDetailsRow
           delete runtimeSettings.experimentalWorktreeCardV2
           delete runtimeSettings.worktreeCardStyleInSettings

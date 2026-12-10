@@ -38,7 +38,8 @@ export function firstWorkRenameDeps(
     | 'notifyFolderWorkspaceChanged'
     | 'notifyBranchRenamed'
     | 'notifyWorktreeFolderRenamed'
-  >
+  >,
+  explicit = false
 ): FirstWorkBranchRenameDeps {
   // Renames run on this host only, so read this host's row, not a same-id twin's.
   const localMeta = (worktreeId: string) =>
@@ -69,7 +70,7 @@ export function firstWorkRenameDeps(
     },
     getSettings: () => {
       const settings = store.getSettings()
-      return !allowBackgroundAiHelpers(settings)
+      return !explicit && !allowBackgroundAiHelpers(settings)
         ? { ...settings, autoRenameBranchFromWork: false }
         : settings
     },
@@ -246,7 +247,7 @@ export function firstWorkRetryDeps(
     store.getWorktreeMetaForHost?.(worktreeId, LOCAL_EXECUTION_HOST_ID) ??
     store.getWorktreeMeta(worktreeId)
   return {
-    ...firstWorkRenameDeps(store, runtime),
+    ...firstWorkRenameDeps(store, runtime, true),
     getWorkspaceCreatedAt: (worktreeId) => {
       const scope = parseWorkspaceKey(worktreeId)
       if (scope?.type === 'folder') {

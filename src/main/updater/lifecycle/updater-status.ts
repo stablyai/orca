@@ -19,12 +19,13 @@ export abstract class UpdaterStatus extends BaseUpdaterState {
     if (isTeamUpdatesDisabled(team, currentVersion)) {
       return 'off'
     }
+    const hasEmergencyFloor = requiredMinimumVersion(team, currentVersion) !== undefined
+    if (!this.allowBackgroundUpdatesAndRules()) {
+      return hasEmergencyFloor ? 'notify' : 'off'
+    }
     const localMode =
       this.getAutomaticUpdateMode?.() ?? (this.getAutomaticUpdates?.() ? 'auto' : 'notify')
-    if (
-      localMode === 'off' &&
-      (team?.forceUpdates === true || requiredMinimumVersion(team, currentVersion) !== undefined)
-    ) {
+    if (localMode === 'off' && (team?.forceUpdates === true || hasEmergencyFloor)) {
       return 'notify'
     }
     return localMode

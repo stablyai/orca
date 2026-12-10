@@ -22,6 +22,7 @@ export function mobileRepoSelectorFromWorktreeId(worktreeId: string): string {
 
 export type MobileHostedReviewEligibilityInput = {
   branch: string
+  userInitiated?: boolean
   base?: string | null
   hasUncommittedChanges?: boolean
   hasUpstream?: boolean
@@ -40,6 +41,7 @@ export async function fetchMobileHostedReviewEligibility(
     repo: mobileRepoSelectorFromWorktreeId(worktreeId),
     worktree: `id:${worktreeId}`,
     branch: input.branch,
+    ...(input.userInitiated ? { userInitiated: true } : {}),
     base: input.base ?? null,
     ...(input.hasUncommittedChanges !== undefined
       ? { hasUncommittedChanges: input.hasUncommittedChanges }
@@ -93,6 +95,7 @@ export async function resolveMobileHostedReviewPrefill(
   try {
     const eligibility = await fetchMobileHostedReviewEligibility(client, worktreeId, {
       branch: args.branch,
+      userInitiated: true,
       ...(args.base ? { base: args.base } : {}),
       hasUncommittedChanges: args.hasUncommittedChanges,
       hasUpstream: args.hasUpstream,

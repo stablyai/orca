@@ -16,7 +16,7 @@ export const privacyModeTitle = (t: Translate = translate): string =>
 export const privacyModeDescription = (t: Translate = translate): string =>
   t(
     'settings.privacyMode.description',
-    'Pause automatic requests, telemetry, and remote previews on this host. Chats, manual refreshes, and configured automations still work.'
+    'Pause optional background requests, telemetry, and remote previews on this host. Governed policy, emergency update, and active-plugin revocation checks stay on. Chats, manual refreshes, and configured automations still work.'
   )
 
 export const getPrivacyPaneSearchEntries = createLocalizedCatalog(() => [

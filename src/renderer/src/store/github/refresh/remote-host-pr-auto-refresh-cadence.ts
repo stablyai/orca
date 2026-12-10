@@ -68,7 +68,7 @@ function setHostLacksSetting(environmentId: string, lacks: boolean): void {
   }
 }
 
-/** The cadence of a paired host, as this client last learned it; Default until it answers. */
+/** The cadence of a paired host, as this client last learned it; off until its privacy setting is known. */
 export function hostPRAutoRefreshCadence(environmentId: string | null): PRAutoRefreshCadence {
   return getPRAutoRefreshCadenceForHost(environmentId)
 }

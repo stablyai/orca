@@ -100,6 +100,7 @@ export const ghPullRequestsAndWorkItemsApi = {
     sourceContext?: TaskSourceContext | null
     number: number
     ownerRepo?: GitHubOwnerRepo
+    background?: boolean
   }) => ipcRenderer.invoke('gh:issue', args),
   workItem: (args: {
     repoPath: string

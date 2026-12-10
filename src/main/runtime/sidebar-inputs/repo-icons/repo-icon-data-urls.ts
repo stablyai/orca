@@ -8,6 +8,7 @@ import {
 } from '../../../../shared/sidebar-list/catalog/repo-icon-data-urls-contract'
 import {
   fetchRemoteRepoIcon,
+  REPO_ICON_PAUSED,
   type FetchedRepoIcon,
   type RepoIconFetch
 } from './repo-icon-remote-fetch'
@@ -25,6 +26,8 @@ const CACHE_ENTRY_OVERHEAD_BYTES = 128
 const MAX_CONCURRENT_FETCHES = 4
 
 type ImageRepoIcon = Extract<RepoIcon, { type: 'image' }>
+type IconRead = string | null | typeof REPO_ICON_PAUSED
+
 type CacheEntry = { dataUrl: string | null; expiresAt: number }
 
 /** Content-addressed, so repos sharing an avatar share one id and a changed icon gets a new one. */
@@ -47,7 +50,7 @@ function decodeDataUrl(src: string): FetchedRepoIcon | null {
  */
 export class RepoIconDataUrls {
   private readonly cache = new Map<string, CacheEntry & { bytes: number }>()
-  private readonly inFlight = new Map<string, Promise<string | null>>()
+  private readonly inFlight = new Map<string, Promise<IconRead>>()
   private idsBySrc = new Map<string, { source: string; id: string }>()
   private cacheBytes = 0
   private activeFetches = 0
@@ -67,7 +70,12 @@ export class RepoIconDataUrls {
   async read(ids: readonly string[]): Promise<RepoIconDataUrlsReply> {
     const icons = this.currentIcons()
     const dataUrls = await Promise.all(ids.map((id) => this.dataUrlFor(id, icons.get(id))))
-    return { icons: ids.map((id, index) => ({ id, dataUrl: dataUrls[index] })) }
+    return {
+      icons: ids.map((id, index) => {
+        const dataUrl = dataUrls[index]
+        return dataUrl === REPO_ICON_PAUSED ? { id, dataUrl: null, paused: true } : { id, dataUrl }
+      })
+    }
   }
 
   /** Each repo's icon id by `hostId|repoId`, which the feed publishes; repos without an image are absent. */
@@ -102,9 +110,12 @@ export class RepoIconDataUrls {
     return identified
   }
 
-  private dataUrlFor(id: string, icon: ImageRepoIcon | undefined): Promise<string | null> {
-    if (!icon || (icon.src.startsWith('https:') && this.options.allowRemote?.() === false)) {
+  private dataUrlFor(id: string, icon: ImageRepoIcon | undefined): Promise<IconRead> {
+    if (!icon) {
       return Promise.resolve(null)
+    }
+    if (icon.src.startsWith('https:') && this.options.allowRemote?.() === false) {
+      return Promise.resolve(REPO_ICON_PAUSED)
     }
     const now = this.now()
     const cached = this.cache.get(id)
@@ -118,10 +129,12 @@ export class RepoIconDataUrls {
       return pending
     }
     const produced = this.produce(icon)
-      .catch(() => null)
+      .catch((error: unknown): IconRead => (error === REPO_ICON_PAUSED ? REPO_ICON_PAUSED : null))
       .then((dataUrl) => {
         this.inFlight.delete(id)
-        this.remember(id, dataUrl)
+        if (dataUrl !== REPO_ICON_PAUSED) {
+          this.remember(id, dataUrl)
+        }
         return dataUrl
       })
     this.inFlight.set(id, produced)
@@ -153,6 +166,9 @@ export class RepoIconDataUrls {
       await new Promise<void>((resolve) => this.fetchQueue.push(resolve))
     }
     try {
+      if (this.options.allowRemote?.() === false) {
+        throw REPO_ICON_PAUSED
+      }
       return await fetchRemoteRepoIcon(url, this.options.fetch, this.options.fetchTimeoutMs)
     } finally {
       const next = this.fetchQueue.shift()

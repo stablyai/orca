@@ -28,7 +28,15 @@ export const sidebarRepoIconsRead = bindDeferredRpcOperation(
     barrier: 'after-caller-barrier',
     read: rpcResultVariant(
       'repo-icons',
-      z.object({ icons: z.array(z.object({ id: z.string(), dataUrl: z.string().nullable() })) })
+      z.object({
+        icons: z.array(
+          z.object({
+            id: z.string(),
+            dataUrl: z.string().nullable(),
+            paused: z.literal(true).optional()
+          })
+        )
+      })
     )
   })
 )

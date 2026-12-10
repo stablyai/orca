@@ -60,7 +60,7 @@ export function registerPreflightHandlers(
     ): Promise<PreflightStatus> => {
       return runPreflightAct(args, () =>
         runPreflightCheck(
-          args?.force,
+          args?.force || args?.userInitiated === true,
           args,
           args?.userInitiated === true || allowAutomaticTrackerReads(store?.getSettings())
         )

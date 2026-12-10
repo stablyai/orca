@@ -30,7 +30,7 @@ export function PassiveAvatar({
   return (
     <span
       title={title}
-      aria-hidden
+      {...(alt ? { role: 'img', 'aria-label': alt } : { 'aria-hidden': true })}
       className={cn(
         'inline-flex items-center justify-center bg-muted text-2xs font-medium',
         avatarClass

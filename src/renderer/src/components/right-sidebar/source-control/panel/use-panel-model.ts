@@ -154,6 +154,7 @@ export function useSourceControlPanelModel() {
   }, [activeWorktree, activeWorktreeId, openModal, suppressedGitHubPRState])
   const actionDispatch = useSourceControlActionDispatch({
     createPrHeaderAction: actionModel.createPrHeaderAction,
+    requiresExplicitCheck: hostedReviewCreation?.requiresExplicitCheck,
     handleAbortMerge,
     handleAbortRebase,
     handleCommit,

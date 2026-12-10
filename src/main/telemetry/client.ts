@@ -146,11 +146,9 @@ function ensurePostHogClient(): PostHog | null {
   }
   try {
     // Apply consent as it stands now; the live per-event check already gated each held capture.
-    posthog = createPostHogClient(
-      start.writeKey,
-      resolveConsent(storeRef.getSettings()),
-      () => !allowBackgroundTelemetry(storeRef?.getSettings())
-    )
+    const consent = resolveConsent(storeRef.getSettings())
+    const privacyPaused = () => !allowBackgroundTelemetry(storeRef?.getSettings())
+    posthog = createPostHogClient(start.writeKey, consent, privacyPaused)
     postHogStart.replayHeld(posthog, start.held)
   } catch (err) {
     // Callers include opt-out and quit, which must still complete without a client.

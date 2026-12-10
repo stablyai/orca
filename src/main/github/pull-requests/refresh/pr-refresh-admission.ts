@@ -1,11 +1,15 @@
 import {
   automaticDueAt,
   candidateReadRequest,
-  isBudgetedBackground
+  isBudgetedBackground,
+  validateCandidate
 } from './pr-refresh-candidate-policy'
 import { exactRequestMatcher } from '../../client/lookup/pr-read-identity'
 import { usesActiveRefreshPacing, type PRRefreshPacing } from './pr-refresh-pacing'
-import type { GitHubPRRefreshCandidate } from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type {
+  GitHubPRRefreshCandidate,
+  GitHubPRRefreshReason
+} from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import type { PreparedPRBranchRead } from '../../client/lookup/pr-for-branch-outcome'
 import type { PRRefreshEventPublisher } from './pr-refresh-event-publisher'
 import type { PRRefreshQueue, PRRefreshQueueEntry } from './pr-refresh-queue'
@@ -29,8 +33,30 @@ export class PRRefreshAdmission {
     private readonly drainer: {
       readonly watchJobs: PRWatchJobRunner
       schedule: (delay: number) => void
-    }
+    },
+    private readonly canRead: (reason: GitHubPRRefreshReason) => boolean
   ) {}
+
+  skipRead(entry: PRRefreshQueueEntry): boolean {
+    const canRead = this.canRead(entry.reason)
+    const skippedReason = validateCandidate(entry.candidate, canRead)
+    if (!skippedReason) {
+      return false
+    }
+    if (entry.watch && !canRead) {
+      this.watchJobs.preservePaused(entry)
+      return true
+    }
+    entry.hosted?.finish(null)
+    this.events.record('skipped', entry.reason, skippedReason)
+    this.events.broadcast({
+      aliases: Array.from(entry.aliases.values()),
+      reason: entry.reason,
+      status: 'skipped',
+      skippedReason
+    })
+    return true
+  }
 
   /** Local automatic or returned row work, held by its row's failure; for `visible` work, its
    *  demand is a window showing the row. Actions, selected bypass reads, host jobs and watches keep

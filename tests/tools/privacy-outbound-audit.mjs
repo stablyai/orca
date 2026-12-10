@@ -36,6 +36,7 @@ const env = {
   ORCA_E2E_HEADLESS: '1',
   ORCA_DISABLE_MACOS_LOGIN_SHELL: '1',
   ORCA_BACKGROUND_LAUNCH: '1',
+  ORCA_DESKTOP_CORE_OWNER: process.env.ORCA_DESKTOP_CORE_OWNER ?? 'main',
   ORCA_AUDIT_OUTBOUND: '1',
   ORCA_E2E_SPAWN_LOG: spawnLog,
   NODE_ENV: 'development',
@@ -88,6 +89,7 @@ await writeFile(
 )
 console.log(`Audit data: ${directory}`)
 
+const backendOwned = env.ORCA_DESKTOP_CORE_OWNER === 'backend'
 const app = await electron.launch({ args: [join(root, 'out/main/index.js')], env })
 const processExit = once(app.process(), 'exit')
 app.process().once('exit', () => {
@@ -106,6 +108,47 @@ try {
     }))
   )
   assert.deepEqual(windows, [{ visible: false, focused: false }])
+  await (backendOwned ? auditBackendIpc(page) : auditDesktopUi(page))
+} catch (error) {
+  console.error('Audit scenario failed:', error)
+  throw error
+} finally {
+  shutdownMs = await closeAuditApp()
+}
+
+async function closeAuditApp() {
+  const closing = performance.now()
+  if (backendOwned) {
+    // The upstream backend-owned window has no synchronous renderer checkpoint handler yet.
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows().forEach((window) => window.destroy())
+    )
+  }
+  void app.close().catch(() => {})
+  const deadline = AbortSignal.timeout(10_000)
+  try {
+    const [exitCode] = await Promise.race([
+      processExit,
+      once(deadline, 'abort').then(() => {
+        throw new Error('Electron did not exit after requesting quit')
+      })
+    ])
+    assert.equal(exitCode, 0)
+    return Math.round(performance.now() - closing)
+  } catch (error) {
+    app.process().kill('SIGTERM')
+    throw error
+  } finally {
+    const keepAlive = setTimeout(() => {}, 10_000)
+    try {
+      await cleanupE2EDaemons(profile)
+    } finally {
+      clearTimeout(keepAlive)
+    }
+  }
+}
+
+async function auditDesktopUi(page) {
   await page.waitForFunction(
     () => {
       const state = window.__store?.getState()
@@ -174,28 +217,32 @@ try {
     return { optedIn: settings.telemetry.optedIn, prAutoRefresh: settings.prAutoRefresh }
   })
   assert.deepEqual(savedPreferences, { optedIn: true, prAutoRefresh: 'default' })
-} finally {
-  const closing = performance.now()
-  void app.close().catch(() => {})
-  const deadline = AbortSignal.timeout(10_000)
-  try {
-    const [exitCode] = await Promise.race([
-      processExit,
-      once(deadline, 'abort').then(() => {
-        throw new Error('Electron did not exit after requesting quit')
+}
+
+async function auditBackendIpc(page) {
+  const replies = await page.evaluate(async (repoPath) => {
+    const branch = { repoPath, repoId: '00000000-0000-4000-8000-000000000001', branch: 'main' }
+    return Promise.all([
+      window.api.linkPreview.get({ url: 'https://example.invalid/privacy-audit' }),
+      window.api.hostedReview.forBranch({ ...branch, reportReadOutcome: true }),
+      window.api.gh.prForBranch(branch),
+      window.api.gh.workItemByOwnerRepo({
+        ...branch,
+        owner: 'orca-privacy-audit',
+        repo: 'fixture',
+        number: 1,
+        type: 'issue',
+        preview: true
       })
     ])
-    shutdownMs = Math.round(performance.now() - closing)
-    assert.equal(exitCode, 0)
-  } finally {
-    // The fixture helper unrefs its wait timers, and Electron's pipes are already closed.
-    const keepAlive = setTimeout(() => {}, 10_000)
-    try {
-      await cleanupE2EDaemons(profile)
-    } finally {
-      clearTimeout(keepAlive)
-    }
-  }
+  }, project)
+  assert.deepEqual(replies, [
+    { kind: 'unavailable' },
+    { review: null, readOutcome: 'paused' },
+    null,
+    null
+  ])
+  await delay(31_000)
 }
 
 async function readLines(path) {
@@ -212,10 +259,13 @@ async function readLines(path) {
     .map((line) => JSON.parse(line))
 }
 const events = await readLines(join(profile, 'outbound-audit.jsonl'))
-assert.ok(
-  events.some((event) => event.source === 'audit-ready'),
-  'The outbound hooks did not start'
-)
+const auditedProcesses = backendOwned ? ['main', 'desktop-backend'] : ['main']
+for (const processName of auditedProcesses) {
+  assert.ok(
+    events.some((event) => event.source === 'audit-ready' && event.process === processName),
+    `Outbound hooks did not start in ${processName}`
+  )
+}
 const requests = events.filter(
   (event) => event.url && !['127.0.0.1', 'localhost', '[::1]'].includes(new URL(event.url).hostname)
 )

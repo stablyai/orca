@@ -40,7 +40,9 @@
   "settings": {
     "privacyMode": {
       "title": "Modo de privacidad",
-      "description": "Pausa las solicitudes automáticas, la telemetría y las vistas previas remotas en este host. Los chats, las actualizaciones manuales y las automatizaciones configuradas siguen funcionando.",
+      "authUnverified": "Autenticación sin verificar",
+      "budgetPaused": "Lecturas automáticas en pausa. Actualiza para ver la cuota de API.",
+      "description": "Pausa las solicitudes opcionales en segundo plano, la telemetría y las vistas previas remotas en este host. Siguen activas las comprobaciones de políticas administradas, actualizaciones de emergencia y revocación de plugins activos. Los chats, las actualizaciones manuales y las automatizaciones configuradas siguen funcionando.",
       "keywords": "privacidad solicitudes en segundo plano consultas cuotas créditos",
       "saveFailed": "No se pudo guardar el modo de privacidad."
     },

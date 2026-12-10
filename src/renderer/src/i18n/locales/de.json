@@ -785,7 +785,9 @@
   "settings": {
     "privacyMode": {
       "title": "Privatsphärenmodus",
-      "description": "Pausiert automatische Anfragen, Telemetrie und externe Vorschauen auf diesem Host. Chats, manuelle Aktualisierungen und konfigurierte Automatisierungen bleiben verfügbar.",
+      "authUnverified": "Authentifizierung ungeprüft",
+      "budgetPaused": "Automatischer Abruf pausiert. Aktualisieren, um das API-Kontingent zu laden.",
+      "description": "Pausiert optionale Hintergrundanfragen, Telemetrie und Remote-Vorschauen auf diesem Host. Prüfungen auf verwaltete Richtlinien, Notfall-Updates und den Widerruf aktiver Plugins bleiben aktiv. Chats, manuelle Aktualisierungen und eingerichtete Automatisierungen funktionieren weiterhin.",
       "keywords": "Privatsphäre Hintergrundanfragen Abfragen Kontingente Guthaben",
       "saveFailed": "Privatsphärenmodus konnte nicht gespeichert werden."
     },

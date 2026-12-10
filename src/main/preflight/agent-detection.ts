@@ -45,10 +45,11 @@ export {
   detectInstalledAgentsWithShellPathHydration
 } from './installed-agent-detection'
 
-type ProviderCliStatus = { installed: boolean; authenticated: boolean }
+type ProviderCliStatus = { installed: boolean; authenticated: boolean | null }
 
 export type PreflightStatus = {
   git: { installed: boolean }
+  authChecksSkipped?: true
   gh: ProviderCliStatus
   // Optional for older git/gh-only clients; GitLab consumers gate on authenticated.
   glab?: ProviderCliStatus
@@ -149,12 +150,11 @@ export async function runPreflightCheck(
   context?: PreflightRuntimeContext,
   allowOnlineAuth = true
 ): Promise<PreflightStatus> {
-  if (!allowOnlineAuth) {
-    const wsl = getPreflightWslTarget(context)
-    const cached = wsl ? cachedByWslDistro.get(preflightCacheKey(wsl)) : cachedLocal
-    return cached?.result ?? executePreflightCheck(false, context, wsl, undefined, false)
-  }
-  const status = await readPreflightStatus(force, context)
+  const wsl = getPreflightWslTarget(context)
+  const cached = wsl ? cachedByWslDistro.get(preflightCacheKey(wsl)) : cachedLocal
+  const status = allowOnlineAuth
+    ? await readPreflightStatus(force, context)
+    : (cached?.result ?? (await executePreflightCheck(false, context, wsl, undefined, false)))
   if (!nativeGlabAbsent.has(status) || !isWindowsHostDefault(context)) {
     return status
   }
@@ -165,6 +165,12 @@ export async function runPreflightCheck(
   }
   const fullEntry = cachedByWslDistro.get(preflightCacheKey({ distro }))
   try {
+    if (!allowOnlineAuth) {
+      const wslContext = { wslDistro: distro }
+      await assertWslDistroRunningForExec(distro)
+      const glab = await readProviderCliStatus('glab', null, wslContext, fullEntry?.result.glab)
+      return { ...status, glab: glab.status }
+    }
     const glab = await readDefaultDistroGlab(distro, force, fullEntry, isGlabAuthenticated)
     return { ...status, glab }
   } catch {
@@ -275,25 +281,29 @@ async function executePreflightCheck(
     previousLocalStatus?.git ?? detectCommandRuntime('git', context),
     readProviderCliStatus(
       'gh',
-      (probe) =>
-        allowOnlineAuth
-          ? isGhAuthenticated(probe, previousGhAuthenticated)
-          : Promise.resolve(false),
+      allowOnlineAuth
+        ? (probe) => isGhAuthenticated(probe, previousGhAuthenticated ?? undefined)
+        : null,
       context,
       previousLocalStatus?.gh
     ),
     readProviderCliStatus(
       'glab',
-      allowOnlineAuth ? isGlabAuthenticated : () => Promise.resolve(false),
+      allowOnlineAuth ? isGlabAuthenticated : null,
       context,
       previousLocalStatus?.glab
     ),
-    previousLocalStatus ? previousLocalStatus.bitbucket : getBitbucketAuthStatus(),
-    previousLocalStatus ? previousLocalStatus.azureDevOps : getAzureDevOpsAuthStatus(),
-    previousLocalStatus ? previousLocalStatus.gitea : getGiteaAuthStatus()
+    allowOnlineAuth && !previousLocalStatus
+      ? getBitbucketAuthStatus()
+      : previousLocalStatus?.bitbucket,
+    allowOnlineAuth && !previousLocalStatus
+      ? getAzureDevOpsAuthStatus()
+      : previousLocalStatus?.azureDevOps,
+    allowOnlineAuth && !previousLocalStatus ? getGiteaAuthStatus() : previousLocalStatus?.gitea
   ])
 
-  const status = {
+  const status: PreflightStatus = {
+    ...(!allowOnlineAuth ? { authChecksSkipped: true } : {}),
     git: { installed: git.installed },
     gh: gh.status,
     glab: glab.status,

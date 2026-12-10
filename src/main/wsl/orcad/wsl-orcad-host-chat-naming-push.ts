@@ -12,6 +12,7 @@ import {
 } from './wsl-orcad-host-push-retry'
 
 const queue = createWslOrcadHostPushQueue()
+const provisioningQueue = createWslOrcadHostPushQueue()
 
 export type WslHostChatNaming = {
   nativeChatAutoName: boolean
@@ -23,34 +24,39 @@ export type WslHostChatNaming = {
 export function pushWslOrcadHostChatAutoName(
   push: Pick<WslOrcadHostAccountPush, 'environmentId' | 'hostSupports' | 'call'>,
   readNaming: () => WslHostChatNaming,
-  retryDelaysMs: readonly number[] = WSL_HOST_PUSH_RETRY_DELAYS_MS
+  retryDelaysMs: readonly number[] = WSL_HOST_PUSH_RETRY_DELAYS_MS,
+  provisionPrivacy = false
 ): Promise<void> {
   return pushToWslOrcadHostWithRetry(
-    queue,
+    provisionPrivacy ? provisioningQueue : queue,
     push.environmentId,
     async () => {
-      const naming = readNaming()
       // One after the other, so the second reads the status the first cached.
-      const verdicts = [
-        await push.hostSupports(HOST_CHAT_AUTO_NAME_SETTING_RUNTIME_CAPABILITY),
-        await push.hostSupports(HOST_ANTIGRAVITY_CHAT_NAMING_SETTING_RUNTIME_CAPABILITY),
-        ...(typeof naming.privacyModeEnabled === 'boolean'
-          ? [await push.hostSupports(HOST_PRIVACY_MODE_SETTING_RUNTIME_CAPABILITY)]
-          : [])
-      ]
+      const capabilities = provisionPrivacy
+        ? [HOST_PRIVACY_MODE_SETTING_RUNTIME_CAPABILITY]
+        : [
+            HOST_CHAT_AUTO_NAME_SETTING_RUNTIME_CAPABILITY,
+            HOST_ANTIGRAVITY_CHAT_NAMING_SETTING_RUNTIME_CAPABILITY
+          ]
+      const verdicts: Awaited<ReturnType<typeof push.hostSupports>>[] = []
+      for (const capability of capabilities) {
+        verdicts.push(await push.hostSupports(capability))
+      }
       if (verdicts.includes('unknown')) {
         // Unknown capabilities are not proof of an old host; fail so the push retries.
         throw new Error('The host did not report its capabilities.')
       }
-      const [autoName, antigravity, privacyMode] = verdicts.map(
-        (verdict) => verdict === 'supported'
-      )
+      const [first, second] = verdicts.map((verdict) => verdict === 'supported')
+      const naming = readNaming()
       // An older host refuses a key it doesn't know (settings.update is strict).
-      const updates = {
-        ...(autoName ? { nativeChatAutoName: naming.nativeChatAutoName } : {}),
-        ...(antigravity ? { antigravityChatNaming: naming.antigravityChatNaming } : {}),
-        ...(privacyMode ? { privacyModeEnabled: naming.privacyModeEnabled } : {})
-      }
+      const updates = provisionPrivacy
+        ? first
+          ? { privacyModeEnabled: naming.privacyModeEnabled }
+          : {}
+        : {
+            ...(first ? { nativeChatAutoName: naming.nativeChatAutoName } : {}),
+            ...(second ? { antigravityChatNaming: naming.antigravityChatNaming } : {})
+          }
       if (Object.keys(updates).length === 0) {
         return
       }

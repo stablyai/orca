@@ -75,7 +75,7 @@ import { installNativeSha256Digest } from './startup/native-sha256'
 
 // Before anything spawns, so no daemon, PTY or agent inherits it outside e2e.
 dropE2eSpawnLogOutsideE2e()
-installOutboundAudit(net)
+installOutboundAudit(net, app)
 // A fatal OOM must crash with a report, never spin on its own trap.
 installFatalSignalListenerGuard()
 // A dead terminal or full log volume must not turn a console line into a modal crash dialog.

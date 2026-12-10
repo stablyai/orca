@@ -1,4 +1,8 @@
-import { ipcMain } from 'electron'
+import { allowBackgroundProviderProbes } from '../../shared/privacy/privacy-policy'
+import { getWslHostService } from '../wsl/host-lifecycle/wsl-host-service-instance'
+import { resolveWslDefaultDistro } from '../wsl/discovery/wsl-default-distro'
+import { callRuntimeEnvironment } from './runtime-environments/requests/runtime-environment-transport-routing'
+import { app, ipcMain } from 'electron'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
 import type {
   RateLimitRuntimeTarget,
@@ -11,6 +15,52 @@ import type { GlobalSettings } from '../../shared/settings/global-settings-types
 import { getSelectedClaudeAccountIdForTarget } from '../claude-accounts/selection/runtime-selection'
 import { getSelectedCodexAccountIdForTarget } from '../codex-accounts/account-management/runtime-selection'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
+
+async function targetAllowsProviderProbes(target: RateLimitRuntimeTarget): Promise<boolean> {
+  const service = getWslHostService()
+  if (target.runtime !== 'wsl' || !service?.getStatuses().length) {
+    return true
+  }
+  const distro = target.wslDistro?.trim() || (await resolveWslDefaultDistro())
+  if (typeof distro !== 'string') {
+    return false
+  }
+  const host = service
+    .getStatuses()
+    .find((status) => status.distro.toLowerCase() === distro.toLowerCase())
+  if (!host) {
+    return true
+  }
+  if (host.state !== 'ready' && host.state !== 'idle') {
+    return false
+  }
+  const reply = await callRuntimeEnvironment(
+    app.getPath('userData'),
+    host.environmentId,
+    'settings.get',
+    undefined,
+    5_000,
+    undefined,
+    undefined,
+    { observeOnly: true, background: true }
+  ).catch(() => null)
+  if (
+    !reply?.ok ||
+    !reply.result ||
+    typeof reply.result !== 'object' ||
+    !('settings' in reply.result)
+  ) {
+    return false
+  }
+  const settings = reply.result.settings
+  return (
+    !!settings &&
+    typeof settings === 'object' &&
+    allowBackgroundProviderProbes({
+      privacyModeEnabled: 'privacyModeEnabled' in settings && settings.privacyModeEnabled === true
+    })
+  )
+}
 
 export function registerRateLimitHandlers(
   rateLimits: RateLimitService,
@@ -66,13 +116,16 @@ export function registerRateLimitHandlers(
   // Why: a focused WSL host's distro usage is read without switching the desktop's own target.
   ipc.handle(
     'rateLimits:readUsageForRuntimeTarget',
-    (
+    async (
       _event,
       target: RateLimitRuntimeTarget,
       providers: RuntimeTargetUsageProvider[],
       explicit?: boolean
-    ) =>
-      rateLimits.readUsageForRuntimeTarget(
+    ) => {
+      if (explicit !== true && !(await targetAllowsProviderProbes(target))) {
+        return {}
+      }
+      return rateLimits.readUsageForRuntimeTarget(
         target,
         providers,
         () => {
@@ -84,11 +137,14 @@ export function registerRateLimitHandlers(
         },
         explicit === true
       )
+    }
   )
   // Isolated from Claude/Codex so slow WSL agy probes never delay fast OAuth/account reads.
   ipc.handle(
     'rateLimits:readAntigravityUsageForTarget',
-    (_event, target: RateLimitRuntimeTarget, explicit?: boolean) =>
-      rateLimits.readAntigravityUsageForTarget(target, explicit === true)
+    async (_event, target: RateLimitRuntimeTarget, explicit?: boolean) =>
+      explicit === true || (await targetAllowsProviderProbes(target))
+        ? rateLimits.readAntigravityUsageForTarget(target, explicit === true)
+        : { reading: null, accounts: [] }
   )
 }

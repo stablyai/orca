@@ -1,7 +1,7 @@
 import { channel } from 'node:diagnostics_channel'
 import { ClientRequest } from 'node:http'
-import type { Net } from 'electron'
-import { appendFileSync } from 'node:fs'
+import type { App, Net } from 'electron'
+import { appendFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 export function outboundAuditEnabled(): boolean {
@@ -15,9 +15,11 @@ export function outboundAuditEnabled(): boolean {
 function writeAudit(event: object): void {
   const directory = process.env.ORCA_E2E_USER_DATA_DIR
   if (directory) {
-    appendFileSync(join(directory, 'outbound-audit.jsonl'), `${JSON.stringify(event)}\n`, {
+    void appendFile(join(directory, 'outbound-audit.jsonl'), `${JSON.stringify(event)}\n`, {
       mode: 0o600
-    })
+    }).catch((error: unknown) =>
+      console.error('[outbound-audit] Could not write audit event:', error)
+    )
   }
 }
 
@@ -43,10 +45,15 @@ function diagnosticRequest(message: unknown): unknown {
     : undefined
 }
 
-export function installOutboundAudit(net?: Net): void {
+export function installOutboundAudit(net?: Net, app?: App): void {
   if (!outboundAuditEnabled()) {
     return
   }
+  app?.on('session-created', (session) => {
+    session.webRequest.onSendHeaders({ urls: ['http://*/*', 'https://*/*'] }, (event) => {
+      auditOutboundRequest('chromium', event.url)
+    })
+  })
   if (net) {
     const originalFetch = net.fetch.bind(net)
     net.fetch = (input, init) => {
@@ -79,5 +86,5 @@ export function installOutboundAudit(net?: Net): void {
       auditOutboundRequest('node-fetch', request.origin + request.path)
     }
   })
-  writeAudit({ source: 'audit-ready', at: Date.now() })
+  writeAudit({ source: 'audit-ready', process: net ? 'main' : 'desktop-backend', at: Date.now() })
 }

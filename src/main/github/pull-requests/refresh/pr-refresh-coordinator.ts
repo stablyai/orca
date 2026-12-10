@@ -106,9 +106,6 @@ export function schedulePRWatchRead(
   dueAt: number,
   options: { defer?: boolean; plan?: PRWatchPlan } = {}
 ): void {
-  if (!permitsRefresh('watch')) {
-    return
-  }
   schedulePRWatchEntry(queue, job, candidate, dueAt, options.defer === true, options.plan)
   drainer.schedule()
 }

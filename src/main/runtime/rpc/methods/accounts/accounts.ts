@@ -180,8 +180,11 @@ const ACCOUNT_METHOD_DEFINITIONS = [
       // Refresh before replying: unfocused desktop polling and unopened account caches can leave mobile usage stale.
       if (params.refreshProvider) {
         await refreshExplicitProviderUsage(runtime.getUsageRateLimits(), params.refreshProvider)
-      } else if (params.refreshUsage) {
-        await runtime.refreshAccountsForMobile(params.displayedAccounts)
+      } else if (params.refreshUsage !== false) {
+        await runtime.refreshAccountsForMobile(
+          params.displayedAccounts,
+          params.refreshUsage === true
+        )
       } else if (params.refreshStaleUsage) {
         // Slow inactive-account probes keep running; the caller gets what settled in time.
         await withTimeout(

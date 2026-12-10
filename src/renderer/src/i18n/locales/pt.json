@@ -1688,7 +1688,9 @@
   "settings": {
     "privacyMode": {
       "title": "Modo de privacidade",
-      "description": "Pausa solicitações automáticas, telemetria e prévias remotas neste host. Conversas, atualizações manuais e automações configuradas continuam funcionando.",
+      "authUnverified": "Autenticação não verificada",
+      "budgetPaused": "Leituras automáticas pausadas. Atualize para carregar a cota da API.",
+      "description": "Pausa solicitações opcionais em segundo plano, telemetria e prévias remotas neste host. As verificações de políticas gerenciadas, atualizações de emergência e revogação de plugins ativos continuam. Conversas, atualizações manuais e automações configuradas continuam funcionando.",
       "keywords": "privacidade solicitações em segundo plano consultas cotas créditos",
       "saveFailed": "Não foi possível salvar o modo de privacidade."
     },

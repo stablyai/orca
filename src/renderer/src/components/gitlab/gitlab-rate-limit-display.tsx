@@ -55,6 +55,7 @@ export function useGitLabRateLimitSnapshot(
   snapshot: GitLabRateLimitSnapshot | null
   hasError: boolean
   isFetching: boolean
+  automaticReadsAllowed: boolean
   refresh: (force?: boolean) => Promise<void>
 } {
   const [snapshot, setSnapshot] = useState<GitLabRateLimitSnapshot | null>(null)
@@ -116,7 +117,7 @@ export function useGitLabRateLimitSnapshot(
     })
   }, [autoRefresh, refresh])
 
-  return { snapshot, hasError, isFetching, refresh }
+  return { snapshot, hasError, isFetching, refresh, automaticReadsAllowed: allowed }
 }
 
 function GitLabRateLimitRows({
@@ -175,7 +176,8 @@ export function GitLabRateLimitPanel({
   target: RuntimeClientTarget
 }): React.JSX.Element {
   const t = useTranslate()
-  const { snapshot, hasError, isFetching, refresh } = useGitLabRateLimitSnapshot(target)
+  const { snapshot, hasError, isFetching, refresh, automaticReadsAllowed } =
+    useGitLabRateLimitSnapshot(target)
   const budgetScope = useProviderRateLimitScope(target, 'GitLab')
 
   return (
@@ -226,10 +228,15 @@ export function GitLabRateLimitPanel({
         <GitLabRateLimitRows snapshot={snapshot} />
       ) : (
         <div className="text-xs text-muted-foreground">
-          {t(
-            'auto.components.gitlab.gitlab.rate.limit.display.ebc0e8ecf1',
-            'Loading GitLab API budget...'
-          )}
+          {!automaticReadsAllowed && !isFetching
+            ? t(
+                'settings.privacyMode.budgetPaused',
+                'Automatic reads paused. Refresh to load the API budget.'
+              )
+            : t(
+                'auto.components.gitlab.gitlab.rate.limit.display.ebc0e8ecf1',
+                'Loading GitLab API budget...'
+              )}
         </div>
       )}
     </div>

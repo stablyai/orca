@@ -193,7 +193,8 @@ export function useWorktreeCardLifecycleEffects({
     }
     void fetchIssue(repo.path, worktree.linkedIssue, {
       repoId: repo.id,
-      ownerRepo: issueRepository
+      ownerRepo: issueRepository,
+      background: true
     })
   }, [
     newCardStyle,

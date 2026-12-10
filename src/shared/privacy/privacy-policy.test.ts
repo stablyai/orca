@@ -12,7 +12,8 @@ import {
   allowBackgroundTelemetry,
   allowBackgroundUpdatesAndRules,
   allowPassiveRemoteMedia,
-  isPrivacyModeEnabled
+  isPrivacyModeEnabled,
+  isRemoteMediaUrl
 } from './privacy-policy'
 
 it('pauses every optional background policy only with the explicit privacy override', () => {
@@ -33,8 +34,38 @@ it('pauses every optional background policy only with the explicit privacy overr
   }
 })
 
+it('classifies network media using browser URL parsing', () => {
+  expect(
+    [
+      'https://example.com/a.png',
+      '//example.com/a.png',
+      'https:/example.com/a.png',
+      'https:example.com/a.png',
+      'http:/example.com/a.png',
+      'http:example.com/a.png',
+      '\u0000\u001f HTTPS:example.com/a.png',
+      'ht\ttps:example.com/a.png',
+      '/\\example.com/a.png'
+    ].map(isRemoteMediaUrl)
+  ).toEqual(Array(9).fill(true))
+  expect(
+    [
+      'data:image/png;base64,',
+      'blob:https://example.com/image',
+      'file:///tmp/a.png',
+      'orca-image://a.png',
+      '/foo.png',
+      './foo.png',
+      'assets/foo.png',
+      null,
+      ''
+    ].map(isRemoteMediaUrl)
+  ).toEqual(Array(9).fill(false))
+})
+
 it('holds a remote host’s automatic reads off while its saved cadence is written', () => {
   const host = 'privacy-test-host'
+  expect(getPRAutoRefreshCadenceForHost(host)).toBe('off')
   setHostTrackerPrivacy(host, { privacyModeEnabled: true })
   setPRAutoRefreshCadenceForHost(host, 'minimal')
   try {

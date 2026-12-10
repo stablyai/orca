@@ -29,6 +29,7 @@ const FAVICON_TYPES = new Set([
   'image/svg+xml'
 ])
 const UNAVAILABLE: LinkPreviewResult = { kind: 'unavailable' }
+const PREVIEW_PAUSED = Symbol('preview paused')
 
 type CacheEntry = { promise: Promise<LinkPreviewResult>; expiresAt: number; bytes: number }
 const cache = new Map<string, CacheEntry>()
@@ -71,6 +72,12 @@ export function getLinkPreview(
     promise: loadLinkPreview(key, settings)
       .catch(() => UNAVAILABLE)
       .then((result) => {
+        if (result === PREVIEW_PAUSED) {
+          if (cache.get(key) === entry) {
+            removeCacheEntry(key)
+          }
+          return UNAVAILABLE
+        }
         entry.expiresAt = Date.now() + (result.kind === 'page' ? PAGE_TTL_MS : UNAVAILABLE_TTL_MS)
         if (result.kind === 'page' && cache.get(key) === entry) {
           entry.bytes = linkPreviewSize(result.preview)
@@ -103,7 +110,7 @@ function cacheKey(raw: string): string | null {
 async function loadLinkPreview(
   url: string,
   settings: () => PrivacyPolicySettings
-): Promise<LinkPreviewResult> {
+): Promise<LinkPreviewResult | typeof PREVIEW_PAUSED> {
   const signal = AbortSignal.timeout(DEADLINE_MS)
   const page = await fetchLinkPreviewResource(url, {
     kind: 'page',
@@ -111,7 +118,10 @@ async function loadLinkPreview(
     maxBytes: MAX_PAGE_BYTES,
     signal
   })
-  if (!page || !allowPassiveRemoteMedia(settings())) {
+  if (!allowPassiveRemoteMedia(settings())) {
+    return PREVIEW_PAUSED
+  }
+  if (!page) {
     return UNAVAILABLE
   }
   const metadata = readLinkPreviewMetadata(decodeHtmlBody(page.body, page.contentType), page.url)

@@ -107,6 +107,8 @@ export function pushHostChatAutoName(
         nativeChatAutoName: settings.nativeChatAutoName !== false,
         antigravityChatNaming: settings.antigravityChatNaming === true
       }
-    }
+    },
+    undefined,
+    syncPrivacyMode
   )
 }

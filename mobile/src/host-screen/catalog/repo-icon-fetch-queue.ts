@@ -12,7 +12,7 @@ export type RepoIconFailureRecord = {
 }
 
 export type RepoIconBatchOutcome =
-  | { kind: 'answered'; icons: readonly { id: string; dataUrl: string | null }[] }
+  | { kind: 'answered'; icons: readonly { id: string; dataUrl: string | null; paused?: true }[] }
   | { kind: 'failed' }
   | { kind: 'unavailable' }
 
@@ -149,14 +149,11 @@ export class RepoIconFetchQueue {
       }
       return { changed: false, needsRequeue: [] }
     }
-    const byId = new Map<string, string | null>()
-    for (const entry of outcome.icons) {
-      byId.set(entry.id, entry.dataUrl)
-    }
+    const byId = new Map(outcome.icons.map((entry) => [entry.id, entry]))
     let changed = false
     const needsRequeue: string[] = []
     for (const id of batch.ids) {
-      const dataUrl = byId.get(id) ?? null
+      const { dataUrl, paused } = byId.get(id) ?? {}
       if (typeof dataUrl === 'string' && dataUrl.length > 0) {
         this.failures.delete(id)
         if (this.rememberResolved(id, dataUrl)) {
@@ -164,7 +161,7 @@ export class RepoIconFetchQueue {
         }
       } else if (staleEpoch) {
         needsRequeue.push(id)
-      } else {
+      } else if (!paused) {
         this.recordFailure(id, now, this.nullCooldownMs)
       }
     }

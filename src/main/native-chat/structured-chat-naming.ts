@@ -246,7 +246,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       return
     }
     try {
-      const record = deps.getStore()?.getRecord(summary.sessionId)
+      const record = automaticNamingAllowed() ? deps.getStore()?.getRecord(summary.sessionId) : null
       if (!record || attempted.get(summary.sessionId) === contextId(record)) {
         return
       }

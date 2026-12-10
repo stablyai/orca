@@ -172,6 +172,8 @@ export function buildHostedReviewDropdownItems(
     }
   })()
 
+  const canStartCreate =
+    hostedReviewCreation?.canCreate || hostedReviewCreation?.requiresExplicitCheck
   const createPR: DropdownItem = {
     kind: 'create_pr',
     label: t(
@@ -179,20 +181,19 @@ export function buildHostedReviewDropdownItems(
       'Create {{value0}}',
       { value0: createReviewCopy.shortLabel }
     ),
-    title: hostedReviewCreation?.canCreate
+    title: canStartCreate
       ? t(
           'auto.components.right.sidebar.source.control.dropdown.items.titleCreateReviewForBranch',
           'Create a {{reviewLabel}} for this branch',
           { reviewLabel: createReviewCopy.reviewLabel }
         )
       : createBlockedHint,
-    hint: hostedReviewCreation?.canCreate ? undefined : createBlockedHint,
-    status: hostedReviewCreation?.canCreate ? undefined : createBlockedStatus,
+    hint: canStartCreate ? undefined : createBlockedHint,
+    status: canStartCreate ? undefined : createBlockedStatus,
     disabled:
       globalBusy ||
       !supportsHostedReviewCreation(hostedReviewCreation?.provider) ||
-      (!hostedReviewCreation?.canCreate &&
-        !canClickBlockedCreateReviewReason(hostedReviewCreation?.blockedReason))
+      (!canStartCreate && !canClickBlockedCreateReviewReason(hostedReviewCreation?.blockedReason))
   }
 
   const canPushAndCreate =

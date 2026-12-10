@@ -6,6 +6,7 @@ import { salvagedOptional } from '../../../../../src/shared/validation/zod-salva
 export const hostedReviewEligibilitySchema = z.looseObject({
   provider: z.string(),
   canCreate: salvagedOptional('canCreate', z.boolean()),
+  requiresExplicitCheck: salvagedOptional('requiresExplicitCheck', z.literal(true)),
   blockedReason: salvagedOptional('blockedReason', z.string().nullable()),
   nextAction: salvagedOptional('nextAction', z.string().nullable()),
   reviewLookupOutcome: salvagedOptional('reviewLookupOutcome', z.string()),

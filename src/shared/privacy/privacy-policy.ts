@@ -27,7 +27,23 @@ export function allowBackgroundAiHelpers(settings: PrivacyPolicySettings): boole
 }
 
 export function isRemoteMediaUrl(url: string | null | undefined): boolean {
-  return Boolean(url && /^(?:https?:)?\/\//i.test(url.trim()))
+  if (!url) {
+    return false
+  }
+  try {
+    let start = 0
+    while (url.charCodeAt(start) <= 0x20) {
+      start++
+    }
+    const normalized = url.slice(start).replace(/[\t\r\n]/g, '')
+    if (/^[/\\]{2}/.test(normalized)) {
+      return true
+    }
+    const protocol = new URL(normalized, 'local://base/').protocol
+    return protocol === 'http:' || protocol === 'https:'
+  } catch {
+    return false
+  }
 }
 
 export function allowPassiveRemoteMedia(settings: PrivacyPolicySettings): boolean {

@@ -43,7 +43,8 @@ function checkForUpdate(
  *  Installs only add a release folder, so chats on the older one keep running it. */
 export function scheduleManagedRuntimeAutoUpdates(
   installations: ReadonlyMap<string, ManagedRuntimeInstallation>,
-  settings: () => PrivacyPolicySettings
+  settings: () => PrivacyPolicySettings,
+  subscribePrivacyChanges: (listener: () => void) => () => void
 ): void {
   if (autoUpdatesStarted) {
     return
@@ -51,10 +52,21 @@ export function scheduleManagedRuntimeAutoUpdates(
   autoUpdatesStarted = true
   // Wait out startup so the first check never competes with launching the app.
   setTimeout(() => {
-    if (allowBackgroundUpdatesAndRules(settings())) {
+    const sweep = (): boolean => {
+      if (!allowBackgroundUpdatesAndRules(settings())) {
+        return false
+      }
       for (const key of installations.keys()) {
         checkForUpdate(installations, key)
       }
+      return true
+    }
+    if (!sweep()) {
+      const unsubscribe = subscribePrivacyChanges(() => {
+        if (sweep()) {
+          unsubscribe()
+        }
+      })
     }
     // A server's download is large, so a chat started during startup never begins it early.
     onManagedServerUse((agent) => checkForUpdateOnUse(`server:${agent}`, settings(), installations))

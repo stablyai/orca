@@ -104,6 +104,18 @@ function buildCreatePrActionState(
       onPress: noop
     }
   }
+  if (eligibility.requiresExplicitCheck) {
+    const disabled = busyAction !== null || eligibilityState.kind === 'loading'
+    return {
+      visible: true,
+      eligible: true,
+      label: t('sourceControl.createPrAction.createPullRequest', 'Create Pull Request'),
+      disabled,
+      loading: busyAction !== null && BUSY_ACTIONS.has(busyAction),
+      pushFirst: false,
+      onPress: disabled ? noop : () => onCreatePr(false)
+    }
+  }
   // Mirror the desktop provider gate; do not depend on hosts supplying hidden blocked reasons.
   if (!supportsHostedReviewCreation(eligibility.provider)) {
     return {

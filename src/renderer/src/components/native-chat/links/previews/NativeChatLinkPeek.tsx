@@ -1,5 +1,18 @@
 import { allowPassiveRemoteMedia } from '../../../../../../shared/privacy/privacy-policy'
-import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { parseHostAuthorityKey } from '../../../../../../shared/execution-host/host-authority'
+import {
+  getKnownHostPrivacy,
+  subscribePRAutoRefreshCadence
+} from '../../../../../../shared/source-control/hosted-review/review-refresh-policy'
+import {
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode
+} from 'react'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatGitHubPeekBody, githubPeekTarget } from './NativeChatGitHubLinkPeek'
@@ -35,8 +48,16 @@ export function NativeChatLinkPeek({
   retryKey?: string
   children: ReactNode
 }): ReactNode {
-  const allowed = useAppStore((s) => allowPassiveRemoteMedia(s.settings))
+  const localAllowed = useAppStore((s) => allowPassiveRemoteMedia(s.settings))
   const peek = useContext(NativeChatLinkPeekContext)
+  const endpoint = parseHostAuthorityKey(peek.githubRoutingAuthorityKey)?.endpoint
+  const environmentId =
+    endpoint?.kind === 'environment'
+      ? endpoint.environmentId
+      : peek.webPreviews?.runtimeEnvironmentId
+  const allowed = useSyncExternalStore(subscribePRAutoRefreshCadence, () =>
+    environmentId ? getKnownHostPrivacy(environmentId) !== true : localAllowed
+  )
   const body = useMemo(() => {
     if (!allowed) {
       return null

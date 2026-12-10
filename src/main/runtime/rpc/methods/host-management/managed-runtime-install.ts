@@ -238,7 +238,17 @@ async function removeRetiredAgyCopies(dataDirectory: string): Promise<void> {
 }
 
 export function startManagedRuntimeAutoUpdates(runtime: OrcaRuntimeService): void {
-  scheduleManagedRuntimeAutoUpdates(installations, () => runtime.requireStore().getSettings())
+  const store = runtime.requireStore()
+  scheduleManagedRuntimeAutoUpdates(
+    installations,
+    () => store.getSettings(),
+    (listener) =>
+      store.onSettingsChanged?.((updates) => {
+        if ('privacyModeEnabled' in updates) {
+          listener()
+        }
+      }) ?? (() => {})
+  )
 }
 
 export const MANAGED_RUNTIME_INSTALL_METHODS = [

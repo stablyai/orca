@@ -10,9 +10,7 @@ import { completePRBranchRead } from '../../client/lookup/pr-branch-read-resourc
 import {
   bypassesFreshnessDelay,
   candidateReadRequest,
-  freshQueuedPROutcome,
-  isBackground,
-  validateCandidate
+  isBackground
 } from './pr-refresh-candidate-policy'
 import type { PRRefreshEventPublisher } from './pr-refresh-event-publisher'
 import type { PRRefreshPacing } from './pr-refresh-pacing'
@@ -46,7 +44,7 @@ export class PRRefreshQueueDrainer {
     private readonly visibility: PRRefreshVisibility,
     private readonly retry: PRRefreshRetryState,
     private readonly events: PRRefreshEventPublisher,
-    private readonly canRead: (reason: GitHubPRRefreshReason) => boolean
+    canRead: (reason: GitHubPRRefreshReason) => boolean
   ) {
     this.watchJobs = new PRWatchJobRunner(queue, retry, this)
     this.scheduler = new PRRefreshQueueScheduler(
@@ -56,9 +54,10 @@ export class PRRefreshQueueDrainer {
       retry,
       events,
       this.watchJobs,
-      () => this.drain()
+      () => this.drain(),
+      (entry) => !entry.watch || canRead(entry.reason)
     )
-    this.admission = new PRRefreshAdmission(queue, pacing, visibility, retry, events, this)
+    this.admission = new PRRefreshAdmission(queue, pacing, visibility, retry, events, this, canRead)
     this.hostedJobs = new HostedPRReadJobs(
       queue,
       pacing,
@@ -114,11 +113,7 @@ export class PRRefreshQueueDrainer {
           continue
         }
         const aliases = Array.from(next.aliases.values())
-        const skippedReason = validateCandidate(next.candidate, this.canRead(next.reason))
-        if (skippedReason) {
-          next.hosted?.finish(null)
-          this.events.record('skipped', next.reason, skippedReason)
-          this.events.broadcast({ aliases, reason: next.reason, status: 'skipped', skippedReason })
+        if (this.admission.skipRead(next)) {
           continue
         }
         if (
@@ -142,26 +137,8 @@ export class PRRefreshQueueDrainer {
           this.watchJobs.skipped(next)
           continue
         }
-        if (
-          !next.hosted &&
-          !next.watch &&
-          !next.bypassBackgroundBudget &&
-          (next.reason === 'visible' || next.reason === 'swr')
-        ) {
-          const candidate = next.candidate
-          const fresh = freshQueuedPROutcome(candidate, next.reason, next.foreground)
-          if (fresh) {
-            this.events.broadcast({ aliases, reason: next.reason, outcome: fresh })
-            this.scheduler.scheduleVisibleFollowUp(
-              next.key,
-              candidate,
-              fresh,
-              next.priority,
-              aliases,
-              next.windowId
-            )
-            continue
-          }
+        if (this.scheduler.completeFreshVisibleRead(next, aliases)) {
+          continue
         }
         const requestSequence = this.events.nextSequence()
         const requestStartedAt = Date.now()
@@ -181,6 +158,9 @@ export class PRRefreshQueueDrainer {
             : checkRateLimit())
           if (!this.queue.ownsRequest(next.key, requestSequence)) {
             next.hosted?.finish(null)
+            continue
+          }
+          if (this.admission.skipRead(next)) {
             continue
           }
           // A job retired or replaced while quota was checked never starts.
@@ -211,6 +191,9 @@ export class PRRefreshQueueDrainer {
           (await preparePRBranchRead(
             ...candidateReadRequest(next.candidate, next.reason, { watchPRKey: next.watch?.prKey })
           ))
+        if (this.admission.skipRead(next)) {
+          continue
+        }
         // Automatic work joins a read already running for its request; a user's action reads fresh.
         joinedRead ??= bypassesFreshnessDelay(next.reason) ? undefined : prepared.pending()
         const settle: PRReadSettlement = (outcome, producer) => {

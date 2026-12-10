@@ -123,7 +123,7 @@ export async function lookupGitHubWorkItemForSource(
     return null
   }
   let row: GitHubWorkItem | null = item ? { ...item, repoId: args.repoId } : null
-  if (row && contract?.complete && contract.current() && !('preview' in args && args.preview)) {
+  if (row && contract?.complete && contract.current()) {
     row = acceptPRCheckObservation(row, null, { ...contract, current: contract.current() })
   }
   return row && records ? records.cache.acceptSearch([row], records.binding)[0] : row
@@ -209,7 +209,7 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
   if (row && !matchesGitHubWorkItemTarget(row, answeredTarget)) {
     throw new GitHubWorkItemTargetError(requestedTarget)
   }
-  if (row && contract?.complete && contract.current() && !('preview' in args && args.preview)) {
+  if (row && contract?.complete && contract.current() && !args.preview) {
     row = acceptPRCheckObservation(row, null, { ...contract, current: contract.current() })
   }
   // A canonical verification read publishes through its record, not as a search reading.

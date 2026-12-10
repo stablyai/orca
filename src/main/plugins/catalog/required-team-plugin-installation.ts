@@ -28,7 +28,8 @@ export async function installRequiredTeamPlugins(
   installer: PluginMarketplaceInstaller,
   plugins: PluginService,
   refreshStaleCatalogs: () => Promise<void>,
-  approve: ApproveRequiredPlugin
+  approve: ApproveRequiredPlugin,
+  canInstallInBackground: () => boolean = () => true
 ): Promise<string[]> {
   const capabilities = getActiveTeamCapabilities()
   const policy = capabilities?.teamPolicy
@@ -40,6 +41,7 @@ export async function installRequiredTeamPlugins(
   const stillRequired = (pluginKey: string): boolean => {
     const current = getActiveTeamCapabilities()
     return Boolean(
+      canInstallInBackground() &&
       getRequiredTeamPlugins()?.includes(pluginKey) &&
       isDeepStrictEqual(current?.teamPolicy?.orgIds, policy.orgIds) &&
       isDeepStrictEqual(current?.teamPolicy?.internalCatalogs, policy.internalCatalogs) &&
@@ -61,8 +63,11 @@ export async function installRequiredTeamPlugins(
   const keys = new Set(needsInstall)
   let listings = await marketplace.listCachedPlugins(keys)
   const listedKeys = new Set(listings.map(({ pluginKey }) => pluginKey))
-  if (needsInstall.some((key) => !listedKeys.has(key))) {
+  if (canInstallInBackground() && needsInstall.some((key) => !listedKeys.has(key))) {
     await Promise.allSettled([marketplace.seedOfficialSource(), marketplace.seedCommunitySource()])
+    if (!canInstallInBackground()) {
+      return []
+    }
     await refreshStaleCatalogs()
     listings = await marketplace.listCachedPlugins(keys)
   }
@@ -98,6 +103,9 @@ export async function installRequiredTeamPlugins(
       continue
     }
     const allowed = (): boolean => stillRequired(pluginKey)
+    if (!allowed()) {
+      continue
+    }
     try {
       // Catalog v2 already pins the commit. The installer still checks the tree and release.
       const preview = listing.release

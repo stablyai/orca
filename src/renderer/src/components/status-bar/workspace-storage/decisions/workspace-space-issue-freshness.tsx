@@ -16,7 +16,8 @@ export function refreshLinkedIssueForWorktree(
   if (owner && issueNumber) {
     void state.fetchIssue(owner.repo.path, issueNumber, {
       repoId: owner.repo.id,
-      ownerRepo: getWorktreeGitHubIssueRepository(owner.worktree)
+      ownerRepo: getWorktreeGitHubIssueRepository(owner.worktree),
+      background: true
     })
   }
 }

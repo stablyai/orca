@@ -36,6 +36,7 @@ export const createIssueActions = (
     const cached = get().issueCache[cacheKey]
     const target = getGitHubSourceTarget(get(), repo, options?.sourceContext)
     if (
+      options?.background === true &&
       !allowAutomaticTrackerReadsForHost(
         get().settings,
         target.kind === 'environment' ? target.environmentId : null
@@ -47,7 +48,8 @@ export const createIssueActions = (
       return cached.data
     }
 
-    const inflightRequest = inflightIssueRequests.get(cacheKey)
+    const requestKey = options?.background ? `${cacheKey}\0background` : cacheKey
+    const inflightRequest = inflightIssueRequests.get(requestKey)
     if (inflightRequest) {
       return inflightRequest
     }
@@ -69,7 +71,8 @@ export const createIssueActions = (
                 {
                   repo: requestContext.target.runtimeRepoId,
                   number,
-                  ownerRepo: options?.ownerRepo
+                  ownerRepo: options?.ownerRepo,
+                  ...(options?.background === true ? { background: true } : {})
                 },
                 { timeoutMs: 30_000, background: options?.background === true }
               )
@@ -78,7 +81,8 @@ export const createIssueActions = (
                 repoId,
                 number,
                 sourceContext: options?.sourceContext,
-                ownerRepo: options?.ownerRepo
+                ownerRepo: options?.ownerRepo,
+                ...(options?.background === true ? { background: true } : {})
               })
         if (issue === null && options?.background === true) {
           // Retain the last shown issue without refreshing fetchedAt so explicit reads still revalidate.
@@ -114,11 +118,11 @@ export const createIssueActions = (
         }))
         return null
       } finally {
-        inflightIssueRequests.delete(cacheKey)
+        inflightIssueRequests.delete(requestKey)
       }
     })()
 
-    inflightIssueRequests.set(cacheKey, request)
+    inflightIssueRequests.set(requestKey, request)
     return request
   }
 })

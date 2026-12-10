@@ -12,6 +12,9 @@ import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-dela
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export abstract class RateLimitServiceInactiveAccounts extends RateLimitServicePolling {
+  private inactiveCodexPass: { promise: Promise<void>; explicit: boolean } | null = null
+  private inactiveCodexFollowUp: Promise<void> | null = null
+
   protected abstract claudeReadsByHome(): Map<string, Promise<ProviderRateLimits>>
 
   async fetchInactiveClaudeAccountsOnOpen(nativeChatPreview = false, force = false): Promise<void> {
@@ -72,10 +75,30 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     if (!force && Date.now() - this.lastInactiveCodexFetchAt < INACTIVE_FETCH_DEBOUNCE_MS) {
       return
     }
-    this.pruneInactiveCodexState()
-    if (this.inactiveCodexFetchInFlight) {
-      return
+    const active = this.inactiveCodexPass
+    if (active) {
+      if (!explicit) {
+        return
+      }
+      if (active.explicit) {
+        return active.promise
+      }
+      return (this.inactiveCodexFollowUp ??= active.promise
+        .catch(() => {})
+        .then(() => {
+          this.inactiveCodexFollowUp = null
+          return this.fetchInactiveCodexAccountsOnOpen(true, true)
+        }))
     }
+    const promise = this.runInactiveCodexPass(explicit).finally(() => {
+      this.inactiveCodexPass = null
+    })
+    this.inactiveCodexPass = { promise, explicit }
+    return promise
+  }
+
+  private async runInactiveCodexPass(explicit: boolean): Promise<void> {
+    this.pruneInactiveCodexState()
     const accounts = (this.inactiveCodexAccountsResolver?.() ?? []).filter(
       (account) => !this.isRetryAfterActive(this.inactiveCodexCache.get(account.id) ?? null)
     )
@@ -88,7 +111,6 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     const signal = this.providerUsageFetchSignal('codex', controller.signal, explicit)
     const isCancelled = (): boolean =>
       signal.aborted || fetchGeneration !== this.inactiveCodexAccountsGeneration
-    this.inactiveCodexFetchInFlight = true
 
     let staggerNextProbe = false
     const concurrentReads: Promise<void>[] = []
@@ -126,7 +148,6 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
       }
     } finally {
       await Promise.all(concurrentReads)
-      this.inactiveCodexFetchInFlight = false
       this.finishFetchCycle(controller)
     }
     if (!isCancelled()) {

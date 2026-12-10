@@ -43,11 +43,10 @@ export function normalizePRAutoRefreshCadence(value: unknown): PRAutoRefreshCade
 // and is presented that way ("applies to <host> and every client connected to it"). Each process
 // keeps its own host's setting as the process cadence; a client that schedules work for a paired
 // host keeps that host's setting beside it, keyed by environment id, and never lets its own
-// setting slow or speed another host's timers. A host whose setting is unknown is read as Default,
-// which is also what the host itself enforces for that client's timed reads.
+// setting slow or speed another host's timers. Reads wait for the host's privacy setting.
 let processCadence: PRAutoRefreshCadence = 'default'
 const hostCadences = new Map<string, PRAutoRefreshCadence>()
-const privateHosts = new Set<string>()
+const hostPrivacy = new Map<string, boolean>()
 /** Called with the host whose cadence changed: null for this process's own setting. */
 export type PRAutoRefreshCadenceListener = (hostKey: string | null) => void
 const cadenceListeners = new Set<PRAutoRefreshCadenceListener>()
@@ -91,38 +90,42 @@ export function setPRAutoRefreshCadenceForHost(hostKey: string, value: unknown):
 }
 
 export function setHostTrackerPrivacy(hostKey: string, settings: PrivacyPolicySettings): void {
-  const paused = !allowAutomaticTrackerReads(settings)
-  if (privateHosts.has(hostKey) === paused) {
+  const paused = settings == null ? undefined : !allowAutomaticTrackerReads(settings)
+  if (hostPrivacy.get(hostKey) === paused) {
     return
   }
-  if (paused) {
-    privateHosts.add(hostKey)
+  if (paused === undefined) {
+    hostPrivacy.delete(hostKey)
   } else {
-    privateHosts.delete(hostKey)
+    hostPrivacy.set(hostKey, paused)
   }
   notifyCadenceChanged(hostKey)
+}
+
+export function getKnownHostPrivacy(hostKey: string): boolean | undefined {
+  return hostPrivacy.get(hostKey)
 }
 
 export function allowAutomaticTrackerReadsForHost(
   settings: PrivacyPolicySettings,
   hostKey?: string | null
 ): boolean {
-  return hostKey ? !privateHosts.has(hostKey) : allowAutomaticTrackerReads(settings)
+  return hostKey ? hostPrivacy.get(hostKey) === false : allowAutomaticTrackerReads(settings)
 }
 
 /** The cadence that governs work on `hostKey`: this process's own setting for local work (null),
- *  the remembered setting of a paired host, or Default while that host has not said. */
+ *  the remembered setting of a paired host, or off until the host's privacy setting is known. */
 export function getPRAutoRefreshCadenceForHost(
   hostKey: string | null | undefined
 ): PRAutoRefreshCadence {
   if (hostKey === null || hostKey === undefined) {
     return processCadence
   }
-  return privateHosts.has(hostKey) ? 'off' : (hostCadences.get(hostKey) ?? 'default')
+  return hostPrivacy.get(hostKey) === false ? (hostCadences.get(hostKey) ?? 'default') : 'off'
 }
 
 /** A paired host's remembered setting, or null while that host has not said. Schedulers use
- *  `getPRAutoRefreshCadenceForHost` (Default meanwhile); a control showing the host's setting
+ *  `getPRAutoRefreshCadenceForHost`; a control showing the host's setting
  *  must not present Default as an answer the host never gave. */
 export function getKnownPRAutoRefreshCadenceForHost(hostKey: string): PRAutoRefreshCadence | null {
   return hostCadences.get(hostKey) ?? null

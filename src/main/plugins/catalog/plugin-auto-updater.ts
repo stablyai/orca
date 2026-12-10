@@ -121,7 +121,7 @@ export class PluginAutoUpdater {
         throw error
       }))
     // Why: with no catalog installs nothing can update, so skip the catalog clones (#45214).
-    if (await hasMarketplaceInstall(readInstallLock)) {
+    if ((await hasMarketplaceInstall(readInstallLock)) && this.options.isEnabled()) {
       await this.options
         .refreshCatalogs()
         .catch((error) => console.warn('[plugins] auto-update kept cached catalogs:', error))

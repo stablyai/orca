@@ -8,20 +8,24 @@ export function CodeHostSetupSteps(
   props: ConnectStepProps & {
     providerLabel: string
     unavailable?: boolean
+    authUnverified?: boolean
     onOpenIntegrations: () => void
     onRetryConnection: () => void
   }
 ): React.JSX.Element {
   const t = useTranslate()
-  const connectionDescription = props.unavailable
-    ? t(
-        'auto.components.settings.TasksPane.connectionCheckUnavailable',
-        "Orca couldn't check this connection. Try again, or open Integrations for setup details."
-      )
-    : t(
-        'auto.components.settings.TasksPane.connectCodeHostDescription',
-        'Install and authenticate the CLI under Integrations so Orca can load issues.'
-      )
+  const shouldRecheck = props.unavailable || props.authUnverified
+  const connectionDescription = props.authUnverified
+    ? t('settings.privacyMode.authUnverified', 'Authentication unverified')
+    : props.unavailable
+      ? t(
+          'auto.components.settings.TasksPane.connectionCheckUnavailable',
+          "Orca couldn't check this connection. Try again, or open Integrations for setup details."
+        )
+      : t(
+          'auto.components.settings.TasksPane.connectCodeHostDescription',
+          'Install and authenticate the CLI under Integrations so Orca can load issues.'
+        )
 
   return (
     <ol className="divide-y divide-border/50">
@@ -39,9 +43,9 @@ export function CodeHostSetupSteps(
             type="button"
             size="sm"
             variant={props.connected ? 'outline' : 'default'}
-            onClick={props.unavailable ? props.onRetryConnection : props.onOpenIntegrations}
+            onClick={shouldRecheck ? props.onRetryConnection : props.onOpenIntegrations}
           >
-            {props.unavailable
+            {shouldRecheck
               ? t('auto.components.settings.TasksPane.retryConnection', 'Try again')
               : props.connected
                 ? t('auto.components.settings.TasksPane.openIntegrations', 'Integrations')

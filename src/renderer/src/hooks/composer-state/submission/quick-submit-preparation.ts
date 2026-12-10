@@ -1,4 +1,6 @@
 import { allowBackgroundAiHelpers } from '../../../../../shared/privacy/privacy-policy'
+import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getKnownHostPrivacy } from '../../../../../shared/source-control/hosted-review/review-refresh-policy'
 import type { QuickSubmitPreparationInput } from './quick-submit-input-contract'
 
 import { useCallback } from 'react'
@@ -194,9 +196,12 @@ export function useQuickSubmitPreparation(input: QuickSubmitPreparationInput) {
           : smartGitHubCreateNames.displayName
 
       // Why: quick create shares the blank-name flow; the card needs an explicit marker, not a guess from the title.
+      const executionHost = parseExecutionHostId(selectedRepoExecutionHostId ?? null)
       const pendingFirstAgentMessageRename =
         selectedRepoIsGit &&
-        allowBackgroundAiHelpers(settings) &&
+        (executionHost?.kind === 'runtime'
+          ? getKnownHostPrivacy(executionHost.environmentId) !== true
+          : allowBackgroundAiHelpers(settings)) &&
         settings?.autoRenameBranchFromWork === true &&
         !name.trim() &&
         Boolean(agent) &&

@@ -15,6 +15,7 @@ import type { SourceControlHostedReviewCreation } from './use-hosted-review-crea
 /** Share the in-flight guard across primary/dropdown/header actions and the commit shortcut. */
 export function useSourceControlActionDispatch({
   createPrHeaderAction,
+  requiresExplicitCheck,
   handleAbortMerge,
   handleAbortRebase,
   handleCommit,
@@ -32,6 +33,7 @@ export function useSourceControlActionDispatch({
   runRemoteAction
 }: {
   createPrHeaderAction: SourceControlActionModel['createPrHeaderAction']
+  requiresExplicitCheck?: true
   handleAbortMerge: SourceControlConflictAbort['handleAbortMerge']
   handleAbortRebase: SourceControlConflictAbort['handleAbortRebase']
   handleContinueRebase: SourceControlRebaseContinue['handleContinueRebase']
@@ -73,7 +75,7 @@ export function useSourceControlActionDispatch({
           void handleContinueRebase()
           return
         case 'create_pr':
-          void handleCreatePullRequest()
+          void (requiresExplicitCheck ? runCreatePrIntent() : handleCreatePullRequest())
           return
         case 'push_create_pr':
           void runCreatePrIntent()
@@ -98,6 +100,7 @@ export function useSourceControlActionDispatch({
       isCreatingPr,
       isCreatePrIntentInFlight,
       prGenerating,
+      requiresExplicitCheck,
       runCreatePrIntent,
       runCompoundCommitAction,
       runRemoteAction
@@ -149,13 +152,13 @@ export function useSourceControlActionDispatch({
       return
     }
     if (createPrHeaderAction.kind === 'create_pr') {
-      void handleCreatePullRequest()
+      handleActionInvoke('create_pr')
       return
     }
     if (createPrHeaderAction.kind === 'create_pr_intent') {
       void runCreatePrIntent()
     }
-  }, [createPrHeaderAction, handleCreatePullRequest, runCreatePrIntent])
+  }, [createPrHeaderAction, handleActionInvoke, runCreatePrIntent])
 
   return {
     handleActionInvoke,

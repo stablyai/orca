@@ -15,7 +15,6 @@ import {
   type CreateStackedHostedReviewArgs,
   type HostedReviewCreationEligibilityArgs,
   type HostedReviewForBranchArgs,
-  cachedHostedReviewOutcome,
   hostedReviewForBranchReply
 } from '../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { readHostedReviewForBranch } from '../../source-control/hosted-review'
@@ -140,7 +139,10 @@ export function registerHostedReviewHandlers(
 ): void {
   ipc.handle('hostedReview:forBranch', async (_event, args: HostedReviewForBranchArgs) => {
     if (args.userRefresh !== true && !allowAutomaticTrackerReads(store.getSettings())) {
-      return hostedReviewForBranchReply(cachedHostedReviewOutcome(null), args.reportReadOutcome)
+      return hostedReviewForBranchReply(
+        { review: null, readOutcome: 'paused' },
+        args.reportReadOutcome
+      )
     }
     const repo = assertRegisteredRepoForBranch(args, store)
     const localGitOptions = {
@@ -186,7 +188,11 @@ export function registerHostedReviewHandlers(
   ipc.handle(
     'hostedReview:getCreationEligibility',
     async (_event, args: HostedReviewCreationEligibilityArgs) => {
-      if (args.wakeWslDistro !== true && !allowAutomaticTrackerReads(store.getSettings())) {
+      if (
+        args.userInitiated !== true &&
+        args.wakeWslDistro !== true &&
+        !allowAutomaticTrackerReads(store.getSettings())
+      ) {
         throw new Error('Automatic review reads are paused by Privacy mode.')
       }
       const repo = assertRegisteredRepoForBranch(args, store)

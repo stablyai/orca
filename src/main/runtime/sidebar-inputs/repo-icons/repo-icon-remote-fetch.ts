@@ -12,6 +12,8 @@ export const REPO_ICON_FETCH_TIMEOUT_MS = 5_000
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
 
+export const REPO_ICON_PAUSED = Symbol('repo icon paused')
+
 export type RepoIconFetch = (url: string, init: RequestInit) => Promise<Response>
 export type FetchedRepoIcon = { mimeType: string; bytes: Uint8Array }
 
@@ -19,7 +21,7 @@ export type FetchedRepoIcon = { mimeType: string; bytes: Uint8Array }
 export function runtimeIconFetch(settings: () => PrivacyPolicySettings): RepoIconFetch {
   return (url, init) => {
     if (!allowPassiveRemoteMedia(settings())) {
-      return Promise.resolve(new Response(null, { status: 403 }))
+      return Promise.reject(REPO_ICON_PAUSED)
     }
     const manualRedirectFetch = getRuntimeDesktopSurface().fetchRepoIcon
     return manualRedirectFetch
@@ -99,7 +101,10 @@ export async function fetchRemoteRepoIcon(
           : null
     }
     return null
-  } catch {
+  } catch (error) {
+    if (error === REPO_ICON_PAUSED) {
+      throw error
+    }
     return null
   }
 }

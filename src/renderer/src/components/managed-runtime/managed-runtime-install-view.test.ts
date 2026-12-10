@@ -188,10 +188,10 @@ describe("managedRuntimeInstallView with Orca's copy", () => {
     expect(offered.prominent).toBe(true)
   })
 
-  it('requires a known release before offering a manual update for an installed copy', () => {
+  it('keeps Reinstall available when the installed copy has no known release', () => {
     const unknown = managedView({ version: null, canRemove: true })
     expect(unknown.action).toBeNull()
-    expect(unknown.menuAction).toBeNull()
+    expect(unknown.menuAction).toMatchObject({ label: 'Reinstall OpenCode' })
     expect(unknown.removable).toBe(true)
     expect(managedView({}).action?.kind).toBe('install')
   })

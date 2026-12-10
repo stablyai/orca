@@ -1,3 +1,4 @@
+import { allowPassiveRemoteMedia } from '../../../../../../shared/privacy/privacy-policy'
 import { defineMethod } from '../../../core'
 import { hostQualifiedRepoSelector } from '../../../../workspaces/catalog/runtime-repo-selector'
 import {
@@ -115,8 +116,11 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: WorkItemByOwnerRepo,
-    handler: async (params, { runtime }) =>
-      runtime.getRepoWorkItemByOwnerRepo(
+    handler: async (params, { runtime }) => {
+      if (params.preview === true && !allowPassiveRemoteMedia(runtime.getPrivacyPolicySettings())) {
+        return null
+      }
+      return runtime.getRepoWorkItemByOwnerRepo(
         params.repo,
         {
           owner: params.owner,
@@ -127,6 +131,7 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
         params.type,
         { preview: params.preview === true }
       )
+    }
   }),
   defineMethod({
     name: 'github.workItemDetails',

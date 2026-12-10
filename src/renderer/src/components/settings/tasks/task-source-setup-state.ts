@@ -5,6 +5,7 @@ export type TaskProviderReadiness = {
   connected: boolean
   checking: boolean
   unavailable?: boolean
+  authUnverified?: boolean
   /** Linear only — agent skill install. Other providers leave this undefined. */
   skillInstalled?: boolean
   skillChecking?: boolean
@@ -17,6 +18,7 @@ export type TaskProviderSetupStatus =
   | 'checking'
   | 'ready'
   | 'connect-required'
+  | 'auth-unverified'
   | 'skill-required'
   | 'skill-unverified'
   | 'unavailable'
@@ -32,6 +34,7 @@ export const TASK_PROVIDER_SETUP_STATUS_TONE: Record<
   // Hiding a provider is deliberate; suppress setup warnings.
   hidden: 'neutral',
   'connect-required': 'attention',
+  'auth-unverified': 'neutral',
   'skill-required': 'attention',
   'skill-unverified': 'attention',
   unavailable: 'attention',
@@ -80,6 +83,9 @@ export function getTaskProviderSetupStatus(
   }
   if (readiness.unavailable) {
     return 'unavailable'
+  }
+  if (readiness.authUnverified) {
+    return 'auth-unverified'
   }
   if (isTaskProviderReady(readiness)) {
     return 'ready'

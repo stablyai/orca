@@ -5,7 +5,10 @@ import { IssueUpdate } from './github-issue-update-params'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 export const Issue = lazyZodSchema(() =>
-  RepoWithGitHubTarget.extend({ number: z.number().int().positive() })
+  RepoWithGitHubTarget.extend({
+    number: z.number().int().positive(),
+    background: z.boolean().optional()
+  })
 )
 
 export const CreateIssue = lazyZodSchema(() =>

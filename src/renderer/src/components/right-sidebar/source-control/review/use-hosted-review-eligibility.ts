@@ -1,6 +1,7 @@
 import { useAutomaticTrackerReads } from '@/store/github/refresh/use-automatic-tracker-reads'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import {
+  buildCreatePrIntentUnavailableEligibility,
   buildLocalBlockerHostedReviewCreationEligibility,
   resolveHostedReviewCreationProviderForTarget
 } from './hosted-review-creation-eligibility-snapshot'
@@ -87,7 +88,6 @@ export function useSourceControlHostedReviewEligibility({
   const trackerReadsAllowed = useAutomaticTrackerReads(activeRepoExecutionHostId)
   useEffect(() => {
     if (
-      !trackerReadsAllowed ||
       !isBranchVisible ||
       !activeRepoId ||
       !activeRepoPath ||
@@ -101,6 +101,28 @@ export function useSourceControlHostedReviewEligibility({
     }
     // Mid-flight refetches can tear down the composer before the final refresh restores truth.
     if (prGenerating || isCreatingPr || isCreatePrIntentInFlight) {
+      setHostedReviewCreationRequestState(null)
+      return
+    }
+    if (!trackerReadsAllowed) {
+      const local = buildCreatePrIntentUnavailableEligibility(resolveProviderRef.current(), {
+        branch: branchName,
+        baseRef: effectiveBaseRef,
+        hasUncommittedChanges: hasUncommittedEntries,
+        hasUpstream: remoteStatus?.hasUpstream,
+        ahead: remoteStatus?.ahead,
+        behind: remoteStatus?.behind
+      })
+      setHostedReviewCreationState(
+        local
+          ? {
+              repoId: activeRepoId,
+              worktreeId: activeWorktreeId,
+              branch: branchName,
+              data: local.blockedReason ? local : { ...local, requiresExplicitCheck: true }
+            }
+          : null
+      )
       setHostedReviewCreationRequestState(null)
       return
     }

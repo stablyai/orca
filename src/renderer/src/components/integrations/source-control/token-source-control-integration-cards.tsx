@@ -63,7 +63,7 @@ export function AzureDevOpsIntegrationCard(): React.JSX.Element {
         t
       )}
     >
-      {status !== 'checking' && !configured ? (
+      {status !== 'checking' && status !== 'unverified' && !configured ? (
         <IntegrationCardDetails>
           <p className="text-xs text-muted-foreground">
             {status === 'unavailable' ? (
@@ -208,7 +208,7 @@ export function GiteaIntegrationCard(): React.JSX.Element {
           />
         </IntegrationCardDetails>
       ) : null}
-      {status !== 'checking' && !configured ? (
+      {status !== 'checking' && status !== 'unverified' && !configured ? (
         <IntegrationCardDetails>
           <p className="text-xs text-muted-foreground">
             {status === 'unavailable' ? (

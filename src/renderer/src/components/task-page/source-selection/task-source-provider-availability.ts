@@ -6,7 +6,7 @@ import type { TaskSourceHostAvailability } from './task-source-context-summary'
 
 type ProviderToolStatus = {
   installed: boolean
-  authenticated: boolean
+  authenticated: boolean | null
 }
 
 type ProviderAvailabilityStatus = ProviderToolStatus | 'unsupported'
@@ -46,7 +46,7 @@ function getProviderReason(
   if (!status.installed) {
     return 'unavailable-source-tool'
   }
-  if (!status.authenticated) {
+  if (status.authenticated === false) {
     return 'missing-provider-auth'
   }
   return null

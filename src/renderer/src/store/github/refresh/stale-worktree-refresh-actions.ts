@@ -64,7 +64,11 @@ export const createStaleWorktreeRefreshActions = (
       )
       const issueEntry = state.issueCache[issueKey]
       if (!issueEntry || now - issueEntry.fetchedAt >= CACHE_TTL) {
-        void get().fetchIssue(repo.path, worktree.linkedIssue, { repoId: repo.id, ownerRepo })
+        void get().fetchIssue(repo.path, worktree.linkedIssue, {
+          repoId: repo.id,
+          ownerRepo,
+          background: true
+        })
       }
     }
   }

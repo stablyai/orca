@@ -9,7 +9,7 @@ import {
   isCommandAvailable
 } from '../ipc/preflight/preflight-command-exec'
 
-type ProviderCliStatus = { installed: boolean; authenticated: boolean }
+type ProviderCliStatus = { installed: boolean; authenticated: boolean | null }
 
 /** A CLI verdict and, on the local path, the exact copy that produced it. */
 type CommandRuntime = {
@@ -38,7 +38,7 @@ export async function detectCommandRuntime(
 
 export async function readProviderCliStatus(
   command: 'gh' | 'glab',
-  isAuthenticated: (probe: CommandRuntime) => Promise<boolean>,
+  isAuthenticated: ((probe: CommandRuntime) => Promise<boolean>) | null,
   context: PreflightRuntimeContext | undefined,
   previous: ProviderCliStatus | undefined
 ): Promise<{ status: ProviderCliStatus; absent?: boolean }> {
@@ -50,7 +50,7 @@ export async function readProviderCliStatus(
   return {
     status: {
       installed: probe.installed,
-      authenticated: probe.installed && (await isAuthenticated(probe))
+      authenticated: isAuthenticated ? probe.installed && (await isAuthenticated(probe)) : null
     },
     absent: probe.absent
   }

@@ -12,7 +12,7 @@ import type {
 
 type CliStatus = {
   installed?: boolean
-  authenticated?: boolean
+  authenticated?: boolean | null
 }
 
 export type CliProviderCardState =
@@ -21,6 +21,7 @@ export type CliProviderCardState =
   | 'not-installed'
   | 'not-authenticated'
   | 'unavailable'
+  | 'unverified'
 
 export function deriveCliProviderCardState(input: {
   cliStatus?: CliStatus
@@ -43,7 +44,11 @@ export function deriveCliProviderCardState(input: {
   if (!input.cliStatus.installed) {
     return 'not-installed'
   }
-  return input.cliStatus.authenticated ? 'connected' : 'not-authenticated'
+  return input.cliStatus.authenticated === null
+    ? 'unverified'
+    : input.cliStatus.authenticated
+      ? 'connected'
+      : 'not-authenticated'
 }
 
 export type PreflightCardStatuses = {

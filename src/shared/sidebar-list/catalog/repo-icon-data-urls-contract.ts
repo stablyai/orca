@@ -15,7 +15,7 @@ export const RepoIconDataUrlsParams = lazyZodSchema(() =>
 
 /** Return one icon per requested ID in order; null means missing/over-budget and lets clients draw fallbacks. */
 export type RepoIconDataUrlsReply = {
-  icons: { id: string; dataUrl: string | null }[]
+  icons: { id: string; dataUrl: string | null; paused?: true }[]
 }
 
 /** A repo's key in repo.list's `repoIconIds` and the feed's `repoIcons` domain: one repo id can be registered on two hosts. */

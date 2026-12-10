@@ -77,7 +77,8 @@ function finish(
 export async function runCodexStateDbBackfillRecovery(
   codexHomePath: string,
   signal: AbortSignal,
-  dependenciesOverride: Partial<RecoveryDependencies> = {}
+  dependenciesOverride: Partial<RecoveryDependencies> = {},
+  allowAppServer?: () => boolean
 ): Promise<CodexStateDbBackfillRecoverySummary> {
   const dependencies = { ...defaultDependencies, ...dependenciesOverride }
   // A blocked distro ends as 'stopped'; a later poll restarts recovery once the distro runs.
@@ -94,7 +95,11 @@ export async function runCodexStateDbBackfillRecovery(
   const deadline = dependencies.now() + RECOVERY_MAX_TOTAL_MS
   let spawnCount = 0
   while (!signal.aborted && dependencies.now() < deadline && spawnCount < RECOVERY_MAX_SPAWNS) {
-    if ((await dependencies.distroState(codexHomePath)) !== 'running' || signal.aborted) {
+    if (
+      (await dependencies.distroState(codexHomePath)) !== 'running' ||
+      signal.aborted ||
+      allowAppServer?.() === false
+    ) {
       return finish('stopped', spawnCount)
     }
     const { child, supervised } = spawnCodexBackfillRecoveryProcess(
@@ -261,7 +266,12 @@ async function admitRecovery(
       }
       console.info(`[codex-state-db-backfill] supervising Codex index at ${codexHomePath}`)
       markReady()
-      return await dependencies.run(codexHomePath, controller.signal)
+      return await dependencies.run(
+        codexHomePath,
+        controller.signal,
+        undefined,
+        dependencies.allowAppServer
+      )
     })
     .catch((error: unknown) => {
       if (!controller.signal.aborted) {
