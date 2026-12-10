@@ -28,6 +28,7 @@ export function handleVibeNotification(
   if (
     ![
       'session/snapshot',
+      'runtime/updated',
       'history/entryAdded',
       'history/entryUpdated',
       'turn/started',
@@ -46,6 +47,12 @@ export function handleVibeNotification(
   try {
     const params = vibeObject(value)
     const sessionId = vibeString(params.sessionId ?? owner.session.id)
+    if (method === 'runtime/updated') {
+      if (params.sessionId === owner.session.id) {
+        owner.permissions.observe(params.runtime)
+      }
+      return
+    }
     if (method === 'session/snapshot') {
       const snapshot = vibeObject(params.state)
       if (sessionId === owner.session.id) {

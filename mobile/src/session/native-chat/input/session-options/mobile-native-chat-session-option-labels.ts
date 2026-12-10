@@ -27,6 +27,9 @@ export function mobileSessionOptionSummaryValue(
       : t('chat.sessionOptionCopy.off', 'Off')
   }
   if (descriptor.valueSource === 'unknown') {
+    if (descriptor.id === 'permissionMode' && descriptor.kind.settingsAgent === 'mistral-vibe') {
+      return t('chat.sessionOptionCopy.permissionUnconfirmed', 'Permission mode unconfirmed')
+    }
     return descriptor.id === 'permissionMode'
       ? t('chat.sessionOptionCopy.permissions', 'Permissions')
       : t('chat.sessionOptionCopy.notSet', 'Not set')
@@ -194,6 +197,14 @@ export function mobileEffectivePermissionValue(
 ): string | undefined {
   if (descriptor?.kind.type !== 'select') {
     return undefined
+  }
+  if (descriptor.kind.settingsAgent === 'mistral-vibe') {
+    if (descriptor.valueSource === 'unknown') {
+      return undefined
+    }
+    if (descriptor.valueSource === 'dispatched') {
+      return descriptor.activeValue
+    }
   }
   const { currentValue, reportedValue } = descriptor.kind
   if (currentValue !== 'own') {

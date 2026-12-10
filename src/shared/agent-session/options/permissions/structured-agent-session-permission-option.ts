@@ -94,9 +94,12 @@ export function structuredAgentSessionPermissionDescriptor(state: {
   const running =
     state.runningPermissionMode ??
     (state.record.agent === 'claude' ? state.launchPermissionMode : undefined)
-  const activeValue = running !== undefined && running !== current ? running : undefined
+  const vibe = state.record.agent === 'mistral-vibe'
+  const unconfirmed = vibe && !state.reportedPermissionMode
+  const effective = vibe && !own ? state.reportedPermissionMode : running
+  const activeValue = effective && effective !== current ? effective : undefined
   return {
-    description: label,
+    description: unconfirmed ? 'Vibe has not confirmed the effective tool permissions' : label,
     id: AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
     label: 'Permissions',
     category: 'mode',
@@ -110,7 +113,7 @@ export function structuredAgentSessionPermissionDescriptor(state: {
         ...agentChatPermissionModeCopy(state.record.agent, value)
       }))
     },
-    valueSource: activeValue === undefined ? 'applied' : 'dispatched',
+    valueSource: unconfirmed ? 'unknown' : activeValue === undefined ? 'applied' : 'dispatched',
     ...(activeValue === undefined ? {} : { activeValue }),
     transport: 'agent-session',
     settable: state.permissionOwnSupported !== null

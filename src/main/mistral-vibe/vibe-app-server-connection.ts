@@ -15,7 +15,7 @@ import {
   AcpInvalidResponseError
 } from '../acp/transport/acp-errors'
 import type { AcpRequestContext } from '../acp/transport/acp-json-rpc-peer'
-import { vibeObject, vibeString } from './vibe-wire-values'
+import { vibeObject, vibeString, type VibeRequest } from './vibe-wire-values'
 import { answerVibeCallback } from './vibe-callbacks'
 import { VibeLiveUsage } from '../mistral-vibe-analytics/live-usage'
 import { VibeAppServerState } from './vibe-app-server-state'
@@ -55,7 +55,8 @@ export class VibeAppServerConnection extends AcpAgentConnection {
       (method, params) => super.handleNotification(method, params),
       (error) => this.peer.close(error)
     )
-    const request = this.requestVibe.bind(this)
+    const send = this.requestVibe.bind(this)
+    const request: VibeRequest = (...args) => this.state.permissions.request(send, ...args)
     this.calls = new VibeAppServerCalls(
       this.state,
       request,

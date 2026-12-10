@@ -7,6 +7,8 @@ import {
   vibeNumber,
   type VibeObject
 } from './vibe-wire-values'
+import { VibePermissionPolicy } from './vibe-permission-policy'
+
 type PendingTurn = {
   turnId?: string
   cancelRequested?: true
@@ -14,6 +16,10 @@ type PendingTurn = {
   reject: (error: unknown) => void
 }
 export class VibeAppServerState {
+  readonly permissions = new VibePermissionPolicy(
+    () => this.session.id,
+    (currentModeId) => this.update({ sessionUpdate: 'current_mode_update', currentModeId })
+  )
   session: VibeObject = {}
   private readonly entries = new Map<string, Map<string, VibeObject>>()
   readonly activeTurns = new Map<string, string>()

@@ -7,14 +7,11 @@ import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { vibeObject, vibeObjects, vibeString, type VibeObject } from './vibe-wire-values'
 import type { AgentSessionModelOption } from '../../shared/agent-session/options/model-catalog/agent-session-model-option'
 
+import { effectiveVibePolicy, VIBE_PERMISSION_POLICIES } from './vibe-permission-policy'
+export { VIBE_PERMISSION_POLICIES }
+
 const promptSchema = lazyZodSchema(() => ContentBlockSchema.array())
 export const vibePromptBlocks = (value: unknown): ContentBlock[] => promptSchema.parse(value)
-
-export const VIBE_PERMISSION_POLICIES = {
-  ask: 'ask',
-  'accept-edits': 'accept-edits',
-  'full-access': 'auto-approve'
-} as const
 
 function vibeThinkingLevels(model: VibeObject): string[] {
   return Array.isArray(model.thinkingLevels) ? model.thinkingLevels.map(vibeString) : []
@@ -30,7 +27,11 @@ export function vibeListedModels(config: VibeObject): AgentSessionModelOption[] 
   }))
 }
 
-export function vibeConfigOptions(runtime: VibeObject, session: VibeObject): SessionConfigOption[] {
+export function vibeConfigOptions(
+  runtime: VibeObject,
+  session: VibeObject,
+  currentPermission = effectiveVibePolicy(runtime) ?? ''
+): SessionConfigOption[] {
   const config = vibeObject(runtime.config)
   const policies = vibeObjects(runtime.approvalPolicies).map((policy) => policy.name)
   const active = vibeObject(config.activeModel)
@@ -67,7 +68,7 @@ export function vibeConfigOptions(runtime: VibeObject, session: VibeObject): Ses
       id: 'mode',
       name: 'Permissions',
       category: 'mode',
-      currentValue: vibeString(vibeObject(runtime.activeApprovalPolicy).name),
+      currentValue: currentPermission,
       options: Object.values(VIBE_PERMISSION_POLICIES)
         .filter((value) => policies.includes(value))
         .map((value) => ({

@@ -87,7 +87,11 @@ export class VibeAppServerCalls {
         })
         return {
           sessionId: this.state.session.id,
-          configOptions: vibeConfigOptions(runtime, this.state.session)
+          configOptions: vibeConfigOptions(
+            runtime,
+            this.state.session,
+            this.state.permissions.observe(runtime)
+          )
         }
       } finally {
         this.state.opening = false
@@ -120,12 +124,6 @@ export class VibeAppServerCalls {
           )
         )
         runtime = vibeObject(written.runtime)
-        if (
-          written.status === 'pending' ||
-          vibeObject(runtime.activeApprovalPolicy).name !== value
-        ) {
-          throw new Error('Vibe did not confirm the requested permission mode')
-        }
       } else {
         const written = vibeObject(
           await this.request(
@@ -152,7 +150,13 @@ export class VibeAppServerCalls {
           throw new AcpAgentError(-32602, 'Vibe did not apply the requested model configuration')
         }
       }
-      return { configOptions: vibeConfigOptions(runtime, this.state.session) }
+      return {
+        configOptions: vibeConfigOptions(
+          runtime,
+          this.state.session,
+          this.state.permissions.observe(runtime)
+        )
+      }
     }
     if (method === 'session/fork') {
       const reply = vibeObject(
