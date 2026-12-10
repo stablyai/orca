@@ -30297,10 +30297,9 @@
     },
     "agentSwitch": {
       "title": "Switch {{name}} to {{agent}}?",
-      "description": "{{name}}'s Home Chat starts fresh on {{agent}}. The current conversation stays in history.",
+      "description": "{{name}}'s Home Chat continues on {{agent}}. The conversation carries over.",
       "kept": "Kept: soul, memory, automations, connectors",
-      "notKept": "Not kept: the current conversation",
-      "threads": "Slack threads with an existing Orca chat keep that chat's agent",
+      "threads": "Slack threads and other chats keep their current agent",
       "action": "Switch to {{agent}}"
     },
     "avatar": {

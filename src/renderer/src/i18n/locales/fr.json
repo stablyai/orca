@@ -28958,10 +28958,7 @@
     },
     "agentSwitch": {
       "title": "Passer {{name}} à {{agent}} ?",
-      "description": "Le Home Chat de {{name}} repart de zéro avec {{agent}}. La conversation actuelle reste dans l’historique.",
       "kept": "Conservés : âme, mémoire, automatisations, connecteurs",
-      "notKept": "Non conservée : la conversation actuelle",
-      "threads": "Les fils Slack liés à un chat Orca existant gardent l’agent de ce chat",
       "action": "Passer à {{agent}}"
     },
     "upcoming": {

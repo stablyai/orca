@@ -42,7 +42,7 @@ export function useConfirmNewHomeChat(): (bot: Pick<Bot, 'name'>) => Promise<boo
   )
 }
 
-/** Another agent can't carry the conversation, so a switch starts the Home Chat fresh. */
+/** The Home Chat moves to the new agent in place, carrying its conversation over. */
 export function useConfirmBotAgentSwitch(): (
   bot: Pick<Bot, 'name' | 'agent'>,
   next: BotAgent
@@ -58,7 +58,7 @@ export function useConfirmBotAgentSwitch(): (
         }),
         description: translate(
           'bots.agentSwitch.description',
-          "{{name}}'s Home Chat starts fresh on {{agent}}. The current conversation stays in history.",
+          "{{name}}'s Home Chat continues on {{agent}}. The conversation carries over.",
           { name: bot.name, agent }
         ),
         details: (
@@ -66,11 +66,10 @@ export function useConfirmBotAgentSwitch(): (
             <li>
               {translate('bots.agentSwitch.kept', 'Kept: soul, memory, automations, connectors')}
             </li>
-            <li>{translate('bots.agentSwitch.notKept', 'Not kept: the current conversation')}</li>
             <li>
               {translate(
                 'bots.agentSwitch.threads',
-                "Slack threads with an existing Orca chat keep that chat's agent"
+                'Slack threads and other chats keep their current agent'
               )}
             </li>
           </ul>

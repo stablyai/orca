@@ -10,7 +10,10 @@ import {
 } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { ORCHESTRATION_READINESS_TIMEOUT_MS } from '../../../../shared/orchestration/orchestration-timing-budgets'
-import { structuredAgentSessionMessageSendMutation } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import {
+  structuredAgentSessionMessageSendMutation,
+  type StructuredAgentSessionTargetSelection
+} from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
   dispatchPreambleSendOptions,
@@ -44,6 +47,8 @@ export type StructuredSessionTurn = {
   admitted?: () => void
   /** A person's text relayed by the host, so recovery keeps it as theirs. */
   personsMessage?: true
+  /** Moves the chat to this agent with the send, as the composer's agent picker does. */
+  targetSelection?: StructuredAgentSessionTargetSelection
 }
 
 export type StructuredSessionTurnSend = {
@@ -155,7 +160,8 @@ async function sendStructuredSessionTurn(
     clientOperationId: turn.operationId,
     expectedRuntimeFence: turn.expectedRuntimeFence,
     body: turn.body,
-    delivery: turn.delivery === 'queue' ? 'queue-if-active' : undefined
+    delivery: turn.delivery === 'queue' ? 'queue-if-active' : undefined,
+    ...(turn.targetSelection ? { targetSelection: turn.targetSelection } : {})
   })
   const result = await send.host.send(
     { callerKey: send.callerKey },
