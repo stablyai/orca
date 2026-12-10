@@ -6,6 +6,10 @@ import type { GlobalSettings } from '../settings/global-settings-types'
 export type HostSettingOverrides = {
   displayLabel?: string
   defaultWorktreeLocation?: string
+  /** Optional SVG glyph used by the sidebar host presentation. */
+  sidebarIcon?: string
+  /** `default` keeps the existing server glyph and label. */
+  sidebarDisplayMode?: string
 }
 
 // Share host override ?? client default across UI/registry/tests.

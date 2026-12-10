@@ -16,6 +16,24 @@ const base: HostHeaderRow = {
 
 const rows: HostHeaderRow[] = [
   base,
+  {
+    ...base,
+    key: 'custom-label',
+    label: 'Build server',
+    sidebarAppearance: { icon: 'cloud', displayMode: 'icon-label' }
+  },
+  {
+    ...base,
+    key: 'custom-icon',
+    label: 'Studio Mac',
+    sidebarAppearance: { icon: 'laptop', displayMode: 'icon-only' }
+  },
+  {
+    ...base,
+    key: 'name-only',
+    label: 'Release runner',
+    sidebarAppearance: { icon: 'monitor', displayMode: 'name-only' }
+  },
   { ...base, key: 'p', health: 'provisioning', vmState: 'provisioning' },
   { ...base, key: 's', health: 'suspended', vmState: 'suspended' },
   { ...base, key: 'w', health: 'waking', vmState: 'waking' },
