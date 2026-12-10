@@ -1,8 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
-import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { AgentSessionRecordReader } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { dispatchStarterBotId, linksOutsideLinkedChains } from './bot-item-dispatch-facts'
+import { createRootDispatch } from '../runtime/orchestration/db/root-dispatch-test-fixture'
+import {
+  dispatchItemLinkRefs,
+  dispatchStarterBotId,
+  linksOutsideLinkedChains
+} from './bot-item-dispatch-facts'
 
 // Whether a session is an agent's own chat is orchestration's own answer; here, by name.
 vi.mock('./bot-own-chat', () => ({
@@ -38,7 +43,7 @@ describe('dispatchStarterBotId', () => {
     expect(starter('b-chat')).toBe('b')
   })
 
-  it('credits nobody for a worker running in an agent’s home, or an unknown starter', () => {
+  it('credits nobody for a worker running in an agent閳ユ獨 home, or an unknown starter', () => {
     expect(starter('worker-in-b-home')).toBeNull()
     expect(starter('gone-chat')).toBeNull()
     expect(starter('a-chat', null)).toBeNull()
@@ -67,4 +72,29 @@ describe('linksOutsideLinkedChains', () => {
     const c = { kind: 'dispatch' as const, ref: 'ctx_c' }
     expect(linksOutsideLinkedChains(db, held, [b, c])).toEqual([c])
   })
+})
+
+it('finds the original item link from a long dispatch chain and terminates on a cycle', () => {
+  const db = new OrchestrationDb(':memory:')
+  try {
+    const ids: string[] = []
+    const setParent = db.db.prepare(
+      'UPDATE dispatch_contexts SET follow_up_of_dispatch_id = ? WHERE id = ?'
+    )
+    for (let i = 0; i <= 100; i++) {
+      const task = db.createTask({ runId: 'run_legacy_local', spec: 'Linked worker' })
+      const dispatch = createRootDispatch(db, task.id, `worker-${i}`)
+      const parent = ids.at(-1)
+      if (parent) {
+        setParent.run(parent, dispatch.id)
+      }
+      ids.push(dispatch.id)
+    }
+    const latest = ids[100]!
+    expect(new Set(dispatchItemLinkRefs(db, latest))).toEqual(new Set(ids))
+    setParent.run(latest, ids[0]!)
+    expect(new Set(dispatchItemLinkRefs(db, latest))).toEqual(new Set(ids))
+  } finally {
+    db.close()
+  }
 })

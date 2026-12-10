@@ -16,7 +16,7 @@ import {
   BotItemsReassign,
   BotItemsShow
 } from '../../../../shared/rpc-contract/bots-items-params'
-import { lineageAncestors } from '../../../bots/bot-item-dispatch-facts'
+import { dispatchItemLinkRefs } from '../../../bots/bot-item-dispatch-facts'
 import { noteBotItemWrite } from '../../../bots/bot-item-chat-notes'
 import { BotItemError } from '../../../bots/bot-item-error'
 import { botItemListScope } from '../../../bots/bot-item-access'
@@ -83,7 +83,7 @@ const LIST = defineMethod({
               kind: link.kind,
               refs:
                 link.kind === 'dispatch'
-                  ? lineageAncestors(runtime.getOrchestrationDb(), link.ref)
+                  ? dispatchItemLinkRefs(runtime.getOrchestrationDb(), link.ref)
                   : [link.ref]
             }
           }

@@ -30,6 +30,23 @@ export function lineageAncestors(db: OrchestrationDb, dispatchId: string): strin
   return seen
 }
 
+// Item links can name any earlier dispatch. UNION visits each ID once, including on a cycle.
+export function dispatchItemLinkRefs(db: OrchestrationDb, dispatchId: string): string[] {
+  return db.db
+    .prepare(
+      `WITH RECURSIVE chain(id) AS (
+         SELECT ?
+         UNION
+         SELECT d.follow_up_of_dispatch_id
+         FROM chain JOIN dispatch_contexts d ON d.id = chain.id
+         WHERE d.follow_up_of_dispatch_id IS NOT NULL
+       )
+       SELECT id FROM chain`
+    )
+    .all(dispatchId)
+    .map((row) => String(row.id))
+}
+
 /** The first Dispatch of the follow-up chain a Dispatch belongs to: every step of one worker shares it. */
 function dispatchChainRoot(db: OrchestrationDb, dispatchId: string): string {
   return lineageAncestors(db, dispatchId).at(-1) ?? dispatchId
