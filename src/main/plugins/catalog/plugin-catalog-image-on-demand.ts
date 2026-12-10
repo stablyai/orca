@@ -33,6 +33,8 @@ import {
 
 // Room for the commit and its trees, which every read downloads before its blobs.
 const CATALOG_TREES_MAX_BYTES = 16 * 1024 * 1024
+// Why a pause: offline, every picture scrolled into view would otherwise start another Git read.
+const CATALOG_READ_RETRY_MS = 30_000
 
 export type CatalogImageSlot = { image: CatalogImage; kind: PluginImageKind }
 
@@ -84,8 +86,9 @@ type QueuedImage = {
 export class CatalogImageLoader {
   private readonly loading = new Map<string, Promise<CheckedPluginImage | null>>()
   private readonly queues = new Map<string, Map<string, QueuedImage>>()
-  // Why remembered: a read found these absent or wrong; a failed read is retried on the next ask.
+  // Why remembered: a read found these absent or wrong; a failed read is retried after a pause.
   private readonly unavailable = new Set<string>()
+  private readonly failedAt = new Map<string, number>()
 
   constructor(
     private readonly cache: PluginImageCache | null,
@@ -113,7 +116,10 @@ export class CatalogImageLoader {
   load(url: string, commit: string, slot: CatalogImageSlot): Promise<CheckedPluginImage | null> {
     const sha256 = slot.image.sha256
     const key = `${url}\0${commit}`
-    if (this.unavailable.has(`${key}\0${sha256}`)) {
+    if (
+      this.unavailable.has(`${key}\0${sha256}`) ||
+      Date.now() - (this.failedAt.get(key) ?? -Infinity) < CATALOG_READ_RETRY_MS
+    ) {
       return Promise.resolve(null)
     }
     let loading = this.loading.get(sha256)
@@ -148,6 +154,13 @@ export class CatalogImageLoader {
         round.map(({ slot }) => [slot.image.path, PLUGIN_IMAGE_RULES[slot.kind].maxBytes])
       )
       const files = await this.readCommit(url, commit, limits).catch(() => null)
+      if (files) {
+        this.failedAt.delete(key)
+      } else {
+        this.failedAt.set(key, Date.now())
+        round.push(...queue.values())
+        queue.clear()
+      }
       const memo = createCatalogBufferMemo()
       await Promise.all(
         round.map(async ({ slot, result }) => {
@@ -190,14 +203,22 @@ async function readCatalogCommitBlobs(
     { url, ref: commit, workingDirectory: tmpdir(), maxDownloadBytes, blobless: true },
     async (repository, resolved, blobFetcher) => {
       const objects = await listCatalogObjects(repository, resolved, paths)
-      await blobFetcher
+      const refused = await blobFetcher
         ?.fetchObjects([...objects.values()].filter((object) => object !== null))
-        .catch((error: unknown) => {
-          // Why not let it fall back: one image never justifies downloading the whole catalog.
-          throw error instanceof PluginGitFullDownloadRequired
-            ? new Error('catalog host refused a blob fetch', { cause: error })
-            : error
-        })
+        .then(
+          () => false,
+          (error: unknown) => {
+            if (error instanceof PluginGitFullDownloadRequired) {
+              return true
+            }
+            throw error
+          }
+        )
+      // Why none, not a fallback: a host refusing blob fetches keeps refusing, and one image never
+      // justifies downloading the whole catalog.
+      if (refused) {
+        return new Map()
+      }
       const reads: Extract<PluginGitTreeEntry, { kind: 'blob' }>[] = []
       for (const [path, blob] of await listCatalogBlobs(repository, resolved, paths)) {
         if (blob && blob.size <= limits.get(path)!) {

@@ -67,7 +67,7 @@ describe('CatalogImageLoader', () => {
     expect((await cache.get(c!.image.sha256))?.bytes).toEqual(files.get('c.png'))
   })
 
-  it('remembers bytes that do not match, and retries a read that failed', async () => {
+  it('remembers bytes that do not match, and retries a failed read only after a pause', async () => {
     const real = png(800, 500, 1)
     const slot = coverSlot('a.png', real)
     const wrong = vi.fn<CatalogCommitReader>(async () => new Map([['a.png', png(800, 500, 9)]]))
@@ -81,8 +81,13 @@ describe('CatalogImageLoader', () => {
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce(new Map([['a.png', real]]))
     const retrying = new CatalogImageLoader(null, flaky)
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
     expect(await retrying.load(CATALOG_URL, COMMIT, slot)).toBeNull()
+    expect(await retrying.load(CATALOG_URL, COMMIT, slot)).toBeNull()
+    expect(flaky).toHaveBeenCalledTimes(1)
+    now.mockReturnValue(1_030_000)
     expect((await retrying.load(CATALOG_URL, COMMIT, slot))?.bytes).toEqual(real)
     expect(flaky).toHaveBeenCalledTimes(2)
+    now.mockRestore()
   })
 })
