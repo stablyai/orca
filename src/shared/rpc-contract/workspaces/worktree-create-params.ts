@@ -9,7 +9,7 @@ import { sleepingAgentLaunchConfigSchema } from '../../workspace-session/workspa
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { AgentArgs, LaunchPreferences } from '../terminal/agent-session-params'
 import { LaunchSourceParam } from '../agent-launch/launch-source-param'
-import { CrossStoreParentRefSchema } from './cross-store-parent-params'
+import { CrossStoreParentRefSchema, WorkspaceBotOwnerSchema } from './cross-store-parent-params'
 import {
   OptionalBoolean,
   OptionalFiniteNumber,
@@ -38,6 +38,18 @@ export const WorktreeCreate = lazyZodSchema(() =>
       /** Generated names may skip/retire candidates; absent means user-typed and bypasses that policy. */
       nameWasGenerated: z.boolean().optional(),
       baseBranch: OptionalString,
+      memberBaseBranches: z
+        .record(
+          z.string().trim().min(1).max(256),
+          z
+            .string()
+            .trim()
+            .min(1)
+            .max(256)
+            .refine((value) => !value.startsWith('-'), 'Invalid git ref')
+        )
+        .refine((record) => Object.keys(record).length <= 128, 'Too many member base branches')
+        .optional(),
       compareBaseRef: OptionalString,
       branchNameOverride: OptionalString,
       branchIntent: z
@@ -99,6 +111,8 @@ export const WorktreeCreate = lazyZodSchema(() =>
       matchFolderWorkspaces: MatchFolderWorkspaces,
       /** Sent only to hosts advertising worktree.lineage.crossMachine; older hosts strip it. */
       crossStoreParent: CrossStoreParentRefSchema.optional(),
+      /** Paired-server bot owner stamp; only trusted from a paired client, stripped by older hosts. */
+      botOwner: WorkspaceBotOwnerSchema.optional(),
       // No parent flag: the caller's own workspace implied it.
       crossStoreParentInferredFrom: z
         .enum(['env-workspace', 'terminal-context', 'cwd-context', 'orchestration-context'])

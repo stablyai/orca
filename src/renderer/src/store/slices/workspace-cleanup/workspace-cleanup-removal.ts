@@ -12,12 +12,14 @@ import {
   getWorkspaceCleanupHostIdentity
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
 import type { PreservedBranchCleanup } from '../../../../../shared/git/branches/preserved-branch-cleanup'
+import { keptCheckoutCertainty } from '../../../../../shared/worktree/create-types'
 import {
   preflightWorkspaceCleanupCandidates,
   resolveWorkspaceCleanupRemovalTargets,
   type WorkspaceCleanupRemovalTarget
 } from './workspace-cleanup-removal-targets'
 import { enrichWorkspaceCleanupCandidates } from './workspace-cleanup-candidate-enrichment'
+import { translate } from '@/i18n/i18n'
 import { invalidateWorkspaceCleanupScanProgress } from './workspace-cleanup-scan-progress'
 import { assertWorkspaceCleanupAgentStopApproved } from './workspace-cleanup-agent-evidence'
 
@@ -140,10 +142,11 @@ export async function removeWorkspaceCleanupCandidates(
           : {}),
         ...(options?.snapshotPruneBatchId
           ? { snapshotPruneBatchId: options.snapshotPruneBatchId }
-          : {})
+          : {}),
+        ...(candidate.git.missingCheckout ? { requireMissingCheckout: true } : {})
       }
     )
-    if (result.ok) {
+    if (result.ok && !result.replacementCheckoutAtPath) {
       removedIds.push(candidate.worktreeId)
       removedIdentities.add(getWorkspaceCleanupCandidateIdentity(candidate))
       if (result.preservedBranch) {
@@ -162,7 +165,17 @@ export async function removeWorkspaceCleanupCandidates(
         worktreeId: candidate.worktreeId,
         ...(target.executionHostId ? { executionHostId: target.executionHostId } : {}),
         displayName: candidate.displayName,
-        message: result.error
+        message: !result.ok
+          ? result.error
+          : keptCheckoutCertainty(result) === 'unconfirmed'
+            ? translate(
+                'workspaceCleanup.removal.gitUnconfirmed',
+                "Couldn't check with Git, so cleanup didn't finish"
+              )
+            : translate(
+                'workspaceCleanup.removal.replacementCheckoutKept',
+                'A new checkout now uses this folder, so it was kept'
+              )
       })
     }
   }
@@ -183,6 +196,16 @@ export async function removeWorkspaceCleanupCandidates(
       )
       return {
         workspaceCleanupLoading: false,
+        workspaceCleanupScanSettledAt: null,
+        workspaceCleanupScanFleetSignature: null,
+        workspaceCleanupGitAttempted: state.workspaceCleanupGitAttempted
+          ? {
+              ...state.workspaceCleanupGitAttempted,
+              identities: state.workspaceCleanupGitAttempted.identities.filter(
+                (identity) => !removedIdentities.has(identity)
+              )
+            }
+          : null,
         workspaceCleanupScan:
           state.workspaceCleanupScan && remainingCandidates
             ? { ...state.workspaceCleanupScan, candidates: remainingCandidates }
@@ -195,7 +218,7 @@ export async function removeWorkspaceCleanupCandidates(
         ),
         workspaceCleanupViewedCandidates: pruneWorkspaceCleanupRecord(
           state.workspaceCleanupViewedCandidates,
-          prunableWorktreeIds
+          removedIdentities
         )
       }
     })

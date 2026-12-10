@@ -3,10 +3,14 @@
 // A quit just before this boot was the OS restarting: its agents died in the reboot, not by Orca.
 
 import { mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
-import { readdir } from 'node:fs/promises'
+import { readdir, rm } from 'node:fs/promises'
 import { uptime } from 'node:os'
 import { join } from 'node:path'
-import { durableWriteTempPath, writeFileDurableSync } from '../../../filesystem/durable-file-write'
+import {
+  durableWriteTempPath,
+  writeFileDurable,
+  writeFileDurableSync
+} from '../../../filesystem/durable-file-write'
 import {
   readNodeFileSyncWithinLimit,
   readNodeFileWithinLimit
@@ -36,7 +40,14 @@ type RuntimeRecord = {
   end?: { trigger: AgentSessionResumeTrigger; at: number }
 }
 
-let current: { path: string; record: RuntimeRecord } | null = null
+type CurrentRuntimeRecord = {
+  path: string
+  record: RuntimeRecord
+  persisted: boolean
+  writeInFlight: Promise<void> | null
+}
+
+let current: CurrentRuntimeRecord | null = null
 
 function writeRecord(path: string, record: RuntimeRecord): void {
   writeFileDurableSync(durableWriteTempPath(path), path, JSON.stringify(record))
@@ -78,8 +89,13 @@ export function beginAgentSessionRuntimeRecord(
   const directory = join(stateDirectory, RUNTIMES_DIRECTORY)
   const name = `${runtime}.json`
   const path = join(directory, name)
-  const ended = current?.path === path && current.record.end ? current.record : null
-  current = { path, record: ended ?? { runtime, startedAt: now } }
+  const ended = current?.path === path && current.record.end ? current : null
+  current = {
+    path,
+    record: ended ? ended.record : { runtime, startedAt: now },
+    persisted: ended ? ended.persisted : false,
+    writeInFlight: null
+  }
   if (!exitHookInstalled) {
     exitHookInstalled = true
     process.once('exit', recordAgentSessionRuntimeEndOnExit)
@@ -87,6 +103,9 @@ export function beginAgentSessionRuntimeRecord(
   try {
     mkdirSync(directory, { recursive: true })
     writeRecord(current.path, current.record)
+    if (ended) {
+      current.persisted = true
+    }
     prune(directory, name)
   } catch {
     // Unwritten, this runtime's owners name no cause when they die.
@@ -98,12 +117,15 @@ export function recordAgentSessionRuntimeEnd(
   trigger: AgentSessionResumeTrigger,
   now = Date.now()
 ): void {
-  if (!current || current.record.end) {
+  if (!current || current.persisted) {
     return
   }
-  current.record = { ...current.record, end: { trigger, at: now } }
+  if (!current.record.end) {
+    current.record = { ...current.record, end: { trigger, at: now } }
+  }
   try {
     writeRecord(current.path, current.record)
+    current.persisted = true
   } catch {
     // If end persistence failed, remove the start so it cannot falsely imply crash.
     try {
@@ -112,6 +134,45 @@ export function recordAgentSessionRuntimeEnd(
       // Failed removal leaves only the start, so later readers infer crash.
     }
   }
+}
+
+/** Async counterpart to recordAgentSessionRuntimeEnd so shutdown avoids sync fsync on main. */
+export function recordAgentSessionRuntimeEndAsync(
+  trigger: AgentSessionResumeTrigger,
+  now = Date.now()
+): Promise<void> {
+  if (!current || current.persisted) {
+    return Promise.resolve()
+  }
+  if (current.writeInFlight) {
+    return current.writeInFlight
+  }
+  const state = current
+  if (!state.record.end) {
+    state.record = { ...state.record, end: { trigger, at: now } }
+  }
+  const payload = JSON.stringify(state.record)
+  let write!: Promise<void>
+  write = (async () => {
+    try {
+      await writeFileDurable(durableWriteTempPath(state.path), state.path, payload)
+      state.persisted = true
+    } catch {
+      if (current === state && !state.persisted) {
+        try {
+          await rm(state.path, { force: true })
+        } catch {
+          // Failed removal leaves only the start, so later readers infer crash.
+        }
+      }
+    } finally {
+      if (state.writeInFlight === write) {
+        state.writeInFlight = null
+      }
+    }
+  })()
+  state.writeInFlight = write
+  return write
 }
 
 function readTrigger(value: unknown): AgentSessionResumeTrigger | undefined {

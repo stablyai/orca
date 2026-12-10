@@ -12,10 +12,8 @@ import {
   mergeBotMemoryChanges,
   parseBotMemoryFacts
 } from '../../shared/bot-memory-lines'
-import { dirname, join } from 'node:path'
 import type { BotTidyUpSummary } from '../../shared/bots/bot-tidy-up'
 import { redactSecretLike } from '../../shared/crash-reporting/crash-report-redaction'
-import type { BotHomeFilesystem } from './bot-home'
 import { liveGroupsMatch } from './bot-memory-tidy-up-groups'
 import {
   TIDY_UP_ARCHIVE,
@@ -281,39 +279,6 @@ export function tidyUpFileText(name: string, text: string | null, lines: string[
     : `# ${name === TIDY_UP_ARCHIVE ? 'Archive' : name}\n`
   const start = text === null ? heading : `${text.trimEnd()}\n`
   return `${start}${adding.join('\n')}\n`
-}
-
-/** Each memory/ file with its new lines, guarded like MEMORY.md's own writes: an unreadable or
- *  changing file is never written over, and a retry adds nothing twice. Adds to `written` each
- *  file's lines it really added, headings aside. */
-export async function writeTidyUpFiles(
-  fs: Pick<BotHomeFilesystem, 'readText' | 'writeText' | 'replaceText' | 'makeDirectory'>,
-  folder: string,
-  plan: TidyUpPlan,
-  made: BotMemoryChange,
-  today: string,
-  written: Map<string, number>
-): Promise<void> {
-  const files = tidyUpFileLines(plan, made.removed, today)
-  for (const [name, lines] of files) {
-    const path = join(folder, 'memory', `${name}.md`)
-    await fs.makeDirectory(dirname(path))
-    const before = await fs.readText(path)
-    const next = tidyUpFileText(name, before, lines)
-    if (next === null) {
-      continue
-    }
-    const had = new Set((before ?? '').split(/\r?\n/).map((line) => line.trim()))
-    const adding = lines.filter((line) => !line.startsWith('# ') && !had.has(line.trim()))
-    const wrote =
-      before === null
-        ? await fs.writeText(path, next, { exclusive: true })
-        : await fs.replaceText(path, before, next)
-    if (!wrote) {
-      throw new Error(`memory/${name}.md changed or could not be read`)
-    }
-    written.set(name, (written.get(name) ?? 0) + adding.length)
-  }
 }
 
 const POINTER = /memory\/[a-z0-9-]+\.md/

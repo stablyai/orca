@@ -185,14 +185,15 @@ export async function catchUpCodexThread(input: {
       }
       const expectedCursor = view.physicalCursor
       const missing = paginate
-        ? await discoverCodexHistory(read, view)
+        ? await discoverCodexHistory(read, view, input.helper !== undefined)
         : {
             pages: [],
             order: [...seen],
             starts: codexTurnStarts(returned),
             rewound: view.latest !== null && !seen.has(view.latest)
           }
-      input.onTurnIds?.(missing.order, missing.starts)
+      const turnIds = input.helper ? [...new Set([...view.known, ...missing.order])] : missing.order
+      input.onTurnIds?.(turnIds, missing.starts)
       const staging = createCodexHistoryImportPlan({
         sessionId: input.sessionId,
         threadId: input.threadId,

@@ -3,7 +3,7 @@ import type { JournalForkPreparationInput } from '../journal-fork-preparation'
 import { randomUUID } from 'node:crypto'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { agentSessionTabTableFromStored } from '../../../runtime/agent-session/records/agent-session-tab-table'
-import type { AgentSessionStoreState } from '../../../runtime/agent-session/records/agent-session-store-state'
+import type { LoadedAgentSessionStoreState } from '../../../runtime/agent-session/records/agent-session-store-state'
 import { JournalSqlOwner } from '../journal-sql-owner'
 import { JournalSqlReaderPool } from '../journal-sql-reader-pool'
 import { JournalSqlConversions } from '../journal-sql-conversions'
@@ -56,7 +56,8 @@ export class JournalSqlDatabase {
           })
         }
       },
-      () => assertJournalChatReadable(this.readOnly)
+      () => assertJournalChatReadable(this.readOnly),
+      (sessionId, signal) => this.maintenance.completePromptEligibility(sessionId, signal)
     )
     this.conversions = new JournalSqlConversions(writer, this.readers, this.activity.waitForIdle)
     this.maintenance = createJournalSqlMaintenance(
@@ -144,12 +145,12 @@ export class JournalSqlDatabase {
     )
   }
 
-  async loadRecords(): Promise<AgentSessionStoreState> {
+  async loadRecords(): Promise<LoadedAgentSessionStoreState> {
     return this.observeRecords(this.readOnly)
   }
 
   /** One installation transaction owns both invalidation and the rows exposed to this host. */
-  async installRecords(): Promise<AgentSessionStoreState> {
+  async installRecords(): Promise<LoadedAgentSessionStoreState> {
     this.assertOpen()
     if (this.readOnly) {
       return this.observeRecords(true)
@@ -162,7 +163,7 @@ export class JournalSqlDatabase {
     }
   }
 
-  private async observeRecords(unreconciled: boolean): Promise<AgentSessionStoreState> {
+  private async observeRecords(unreconciled: boolean): Promise<LoadedAgentSessionStoreState> {
     this.assertOpen()
     const result = await this.readers.database({
       kind: 'records',
@@ -174,7 +175,7 @@ export class JournalSqlDatabase {
     return this.restoreRecordTabs(result.records)
   }
 
-  private restoreRecordTabs(stored: JournalSqlStoredRecords): AgentSessionStoreState {
+  private restoreRecordTabs(stored: JournalSqlStoredRecords): LoadedAgentSessionStoreState {
     const { backgroundSessions, sessionTabs, ...records } = stored
     return {
       ...records,
@@ -182,18 +183,25 @@ export class JournalSqlDatabase {
     }
   }
 
-  async readCommandReceipt(scope: CommandReceiptScope, operationId: string) {
+  async readCommandReceipt(
+    scope: CommandReceiptScope,
+    operationId: string,
+    options?: { signal?: AbortSignal }
+  ) {
     this.assertOpen()
-    const result = await this.readers.database({ kind: 'receipt', scope, operationId })
+    const result = await this.readers.database({ kind: 'receipt', scope, operationId }, options)
     if (result.kind !== 'receipt') {
       throw new Error('journal reader returned no receipt')
     }
     return result.receipt
   }
 
-  async sessionEpoch(sessionId: string): Promise<string | null> {
+  async sessionEpoch(
+    sessionId: string,
+    options?: { signal?: AbortSignal }
+  ): Promise<string | null> {
     this.assertOpen()
-    const result = await this.readers.database({ kind: 'epoch', sessionId })
+    const result = await this.readers.database({ kind: 'epoch', sessionId }, options)
     if (result.kind !== 'epoch') {
       throw new Error('journal reader returned no epoch')
     }

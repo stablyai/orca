@@ -22,10 +22,12 @@ import {
   findSetupScriptPromptRepo,
   isSharedSetupIgnored,
   markSetupScriptPromptSaved,
+  type SetupScriptDraftEdit,
   type SetupScriptPromptState
 } from './setup-script-prompt-render-state'
 import { useSetupScriptPromptRevalidation } from './useSetupScriptPromptRevalidation'
 import { useSetupScriptPromptInspection } from './useSetupScriptPromptInspection'
+import { invalidateCachedSetupScriptPromptState } from './setup-script-prompt-inspection-cache'
 import { useRenderedSetupScriptPromptState } from './useRenderedSetupScriptPromptState'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -57,7 +59,7 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
   const dismissedRepoIds = useAppStore((s) => s.setupScriptPromptDismissedRepoIds)
   const dismissSetupScriptPrompt = useAppStore((s) => s.dismissSetupScriptPrompt)
   const [promptState, setPromptState] = useState<SetupScriptPromptState | null>(null)
-  const [detectedSetupDraft, setDetectedSetupDraft] = useState('')
+  const [setupDraftEdit, setSetupDraftEdit] = useState<SetupScriptDraftEdit | null>(null)
   const [importingRepoHostIdentity, setImportingRepoHostIdentity] = useState<string | null>(null)
   const [inspectionRetryKey, setInspectionRetryKey] = useState(0)
   const trackedPromptKeysRef = useRef<Set<string>>(new Set())
@@ -71,6 +73,8 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
   const isDismissed = activeRepoHostIdentity
     ? isSetupScriptPromptDismissed(activeRepoHostIdentity, dismissedRepoIds)
     : false
+  const editedSetupDraft =
+    setupDraftEdit?.repoHostIdentity === activeRepoHostIdentity ? setupDraftEdit.draft : null
 
   useSetupScriptPromptInspection({
     activeRepo,
@@ -79,8 +83,17 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
     settings,
     inspectionRetryKey,
     setPromptState,
-    setDetectedSetupDraft
+    setSetupDraftEdit
   })
+
+  const handleSetupDraftChange = useCallback(
+    (draft: string) => {
+      if (activeRepoHostIdentity) {
+        setSetupDraftEdit({ repoHostIdentity: activeRepoHostIdentity, draft })
+      }
+    },
+    [activeRepoHostIdentity]
+  )
 
   const openLocalCommandSettings = useCallback(
     (repoId: string, hostId: ReturnType<typeof getRepoExecutionHostId>) =>
@@ -230,6 +243,7 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
                 editedBeforeSave
               })
             )
+            invalidateCachedSetupScriptPromptState(importedRepoHostIdentity)
             if (actionPrefix === 'save_detected_setup') {
               if (mountedRef.current) {
                 setPromptState((current) =>
@@ -299,13 +313,14 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
       return
     }
     const isPackageManagerCandidate = promptState.candidate.provider === 'package-manager'
+    const setupDraft = editedSetupDraft ?? promptState.candidate.setup
     const actionPrefix = isPackageManagerCandidate ? 'save_detected_setup' : 'import'
     const editedBeforeSave =
-      isPackageManagerCandidate && detectedSetupDraft.trim() !== promptState.candidate.setup.trim()
+      isPackageManagerCandidate && setupDraft.trim() !== promptState.candidate.setup.trim()
     const candidate = isPackageManagerCandidate
       ? {
           ...promptState.candidate,
-          setup: detectedSetupDraft.trim()
+          setup: setupDraft.trim()
         }
       : promptState.candidate
     if (!candidate.setup) {
@@ -334,7 +349,7 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
       actionPrefix,
       editedBeforeSave: isPackageManagerCandidate ? editedBeforeSave : undefined
     })
-  }, [activeRepo, detectedSetupDraft, promptState, saveSetupCandidate])
+  }, [activeRepo, editedSetupDraft, promptState, saveSetupCandidate])
 
   const promptTargetHidden =
     !sidebarOpen ||
@@ -366,7 +381,7 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
   const candidateSource = candidate ? formatCandidateSource(candidate, t) : null
   const candidateProvenance = candidate ? formatCandidateProvenance(candidate) : null
   const detectedSetupPreview = candidate
-    ? getDetectedSetupPreviewContent(candidate, detectedSetupDraft)
+    ? getDetectedSetupPreviewContent(candidate, editedSetupDraft ?? candidate.setup)
     : null
 
   return (
@@ -386,7 +401,7 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
         onRetryInspection={handleRetryInspection}
         onConfigure={handleConfigure}
         onImport={() => void handleImport()}
-        onSetupDraftChange={setDetectedSetupDraft}
+        onSetupDraftChange={handleSetupDraftChange}
       />
     </Suspense>
   )

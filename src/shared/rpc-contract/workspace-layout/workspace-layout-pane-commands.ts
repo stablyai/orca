@@ -1,5 +1,7 @@
 import * as z from 'zod'
+import { AI_VAULT_TITLE_AGENTS } from '../../ai-vault/contracts/ai-vault-session-title'
 import { isTerminalLeafId } from '../../workspace-layout/stable-pane-id'
+import { MAX_CLOSED_PAGE_URL_LENGTH } from '../../workspace-layout/workspace-layout-command-types'
 import { EditorFileRecord, EditorViewRecord } from './workspace-layout-editor-file-params'
 import { NewGroupSplit } from './workspace-layout-terminal-tab-params'
 
@@ -60,6 +62,22 @@ export function buildWorkspaceLayoutPaneCommands() {
     isPinned: z.boolean().optional()
   })
 
+  /** A reorder of one group: each step is a `moveTab` into it, applied in order in one write. */
+  const MoveTabsCommand = z.object({
+    type: z.literal('moveTabs'),
+    workspace,
+    toGroupId: z.string().min(1),
+    moves: z
+      .array(
+        z.object({
+          tabId,
+          index: z.number().int().nonnegative(),
+          afterTabId: z.union([z.string().min(1), z.null()]).optional()
+        })
+      )
+      .min(1)
+  })
+
   /** Main mints the new group's id, or moves a lone tab's group whole. */
   const SplitGroupCommand = z.object({
     type: z.literal('splitGroup'),
@@ -68,12 +86,27 @@ export function buildWorkspaceLayoutPaneCommands() {
     direction: z.enum(['left', 'right', 'up', 'down'])
   })
 
+  /** An empty split group the window drew under its own id; main holds it until its first tab. */
+  const CreateEmptyGroupCommand = z.object({
+    type: z.literal('createEmptyGroup'),
+    workspace,
+    groupId: z.string().min(1),
+    split: NewGroupSplit.unwrap()
+  })
+
+  const CloseEmptyGroupCommand = z.object({
+    type: z.literal('closeEmptyGroup'),
+    workspace,
+    groupId: z.string().min(1)
+  })
+
   /** Record terminal closes with the window’s reason; editor closes leave no terminal record. */
   const CloseTabsCommand = z.object({
     type: z.literal('closeTabs'),
     workspace,
     tabIds: z.tuple([z.string().min(1)]),
-    recordClose: z.enum(['user', 'cleanup']).optional()
+    recordClose: z.enum(['user', 'cleanup']).optional(),
+    closedPageUrl: z.string().max(MAX_CLOSED_PAGE_URL_LENGTH).optional()
   })
 
   /** Use window-proposed editor IDs, rejecting collisions; placement/preview replacement follows window rules. */
@@ -107,7 +140,7 @@ export function buildWorkspaceLayoutPaneCommands() {
   })
 
   const AiVaultTitle = z.object({
-    agent: z.enum(['claude', 'codex']),
+    agent: z.enum(AI_VAULT_TITLE_AGENTS),
     sessionId: z.string(),
     title: z.string(),
     kind: z.enum(['named', 'fallback']).optional().catch(undefined)
@@ -149,7 +182,10 @@ export function buildWorkspaceLayoutPaneCommands() {
     MovePaneCommand,
     SetChatPaneCommand,
     MoveTabCommand,
+    MoveTabsCommand,
     SplitGroupCommand,
+    CreateEmptyGroupCommand,
+    CloseEmptyGroupCommand,
     CloseTabsCommand,
     RenameTabCommand,
     SetTabPropsCommand,

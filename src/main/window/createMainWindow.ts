@@ -17,6 +17,7 @@ import { markSystemSessionEnding } from '../crash-reporting/process-exits/expect
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { clearTrustedUIRendererWebContentsId, setTrustedUIRendererWebContentsId } from '../ipc/ui'
 import { flushUnsavedCloudSessions } from '../orca-profiles/cloud-session/profile-cloud-session-owner'
+import { isSignInRequiredByManagedPolicy } from '../orca-profiles/managed-policy/managed-policy-state'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { closeDashboardPopout } from './dashboard-popout-window'
 import { closeWorkspaceSpaceWindow } from './workspace-space-window'
@@ -28,10 +29,11 @@ import type {
 import { mainWindowLoadErrorCode } from './renderer-recovery/main-window-load-error-code'
 import { installMainWindowFocusLifecycle } from './main-window/main-window-focus-lifecycle'
 import { installMainWindowShortcutRouting } from './main-window/main-window-shortcut-routing'
+import { installMainWindowSwipeNavigation } from './main-window/main-window-swipe-navigation'
 import { installMainWindowStateLifecycle } from './main-window/main-window-state-lifecycle'
 import { installMainWindowActivityRelay } from './main-window/main-window-activity'
 import { stopHiddenWindowFramePumpOnShow } from './visibility/hidden-window-frame-pump'
-import { wslHostsWindowArguments } from '../wsl/host-lifecycle/wsl-host-gate'
+import { sharedPreloadWindowArguments } from './shared-preload-window-arguments'
 import {
   formatHiddenWindowFramePumpArgument,
   shouldPumpHiddenWindowFrames
@@ -167,9 +169,10 @@ export function createMainWindow(
       // Pass host identity at birth so the renderer has it before first snapshot, without waiting for IPC registration.
       additionalArguments: [
         formatBrowserClientHostIdArgument(getBrowserClientHostId()),
+        ...(isSignInRequiredByManagedPolicy() ? ['--orca-managed-device'] : []),
         ...(windowMaterial === 'off' ? [] : [formatWindowMaterialArgument(windowMaterial)]),
         ...(pumpHiddenFrames ? [formatHiddenWindowFramePumpArgument()] : []),
-        ...wslHostsWindowArguments()
+        ...sharedPreloadWindowArguments()
       ]
     }
   })
@@ -201,6 +204,7 @@ export function createMainWindow(
     // Keep hidden-window throttling; native sizing/frame invalidation recovers wake without an active viewport.
     mainWindow.webContents.setBackgroundThrottling(true)
     installMacosVisibilityRepaint(mainWindow)
+    installMainWindowSwipeNavigation(mainWindow)
   }
 
   // Resume may preserve focus and emit no visibility events; explicitly relay terminal wake and repaint stale surfaces.

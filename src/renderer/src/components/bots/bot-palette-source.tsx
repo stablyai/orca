@@ -19,7 +19,7 @@ import {
 import { preparePaletteQuery } from '../../../../shared/palette-match/palette-query'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useTranslate } from '@/i18n/use-translate'
-import { openBotHomeTab, useBotHomeWorkspaces, useBots, useBotsEnabled } from '@/lib/bot-catalog'
+import { openBotWorkspace, useBotHomeWorkspaces, useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { readBotWaits, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { openBotGroup } from '@/lib/bot-group-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
@@ -34,7 +34,8 @@ import { botGroupMemberBots, botGroupRowLine } from '../../../../shared/bots/bot
 import {
   arrangeBotSidebarEntries,
   botSidebarEntryRecency,
-  DEFAULT_BOT_SIDEBAR_VIEW
+  DEFAULT_BOT_SIDEBAR_VIEW,
+  type BotSidebarEntryActivity
 } from '../../../../shared/bots/bot-sidebar-view'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
@@ -106,8 +107,9 @@ export function useBotPaletteSource({
     if (!shown) {
       return []
     }
-    const activityOf = (entry: (typeof entries)[number]) => ({
-      needsYou: entry.kind === 'bot' && readBotWaits(entry.bot).length > 0,
+    const activityOf = (entry: (typeof entries)[number]): BotSidebarEntryActivity => ({
+      asleep: false,
+      signal: entry.kind === 'bot' && readBotWaits(entry.bot).length > 0 ? 'attention' : null,
       activityAt:
         entry.kind === 'bot'
           ? entry.home.lastActivityAt
@@ -267,7 +269,7 @@ function botRow(
     ),
     onSelect: () => {
       const generation = currentBotPaletteGeneration()
-      openBotHomeTab(bot)
+      openBotWorkspace(bot)
         .then((opened) => {
           if (!opened) {
             toast.error(botErrorMessage(undefined))
@@ -277,9 +279,9 @@ function botRow(
           if (generation !== currentBotPaletteGeneration()) {
             return
           }
-          const tabId = bot.chatSessionId
-            ? structuredAgentSessionTabId(bot.chatSessionId)
-            : activeTabOf(folderWorkspaceKey(home.id))
+          const tabId =
+            activeTabOf(folderWorkspaceKey(home.id)) ??
+            (bot.chatSessionId ? structuredAgentSessionTabId(bot.chatSessionId) : null)
           if (!tabId) {
             return
           }

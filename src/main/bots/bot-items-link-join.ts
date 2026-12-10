@@ -1,7 +1,12 @@
 // An item's links joined with live state, read-only: each linked Dispatch by its lineage's newest
 // worker with its times and report, PRs and issues from the host's GitHub caches (PRs with the cache's
 // own read time).
-import type { AutomationEventTrigger } from '../../shared/automation-event-triggers'
+import {
+  EVENT_ONLY_SCHEDULE,
+  hasAutomationSchedule,
+  type AutomationEventTrigger
+} from '../../shared/automation-event-triggers'
+import { onceDueAt } from '../../shared/automation-once'
 import type { AutomationLabelTrigger } from '../../shared/automations/automation-wait-label'
 import {
   botItemPrRefOfUrl,
@@ -23,7 +28,11 @@ type CacheRecord<T> = Readonly<Record<string, { data: T | null; fetchedAt: numbe
 export type BotItemGitHubCache = () => { pr: CacheRecord<PRInfo>; issue: CacheRecord<IssueInfo> }
 
 /** The host's automations, read on use. */
-export type BotItemAutomations = () => readonly Pick<Automation, 'id' | 'name' | 'enabled' | 'on'>[]
+export type BotItemAutomations = () => readonly (Pick<
+  Automation,
+  'id' | 'name' | 'enabled' | 'on'
+> &
+  Partial<Pick<Automation, 'once' | 'bot' | 'createdAt' | 'dtstart' | 'nextRunAt'>>)[]
 
 type CacheEntry<T> = { data: T; fetchedAt: number }
 
@@ -68,7 +77,11 @@ export class BotItemLinkJoin {
    *  `pullRequests: false` skips the workspace and PR reads, for a caller that only needs states. */
   async readLinkedWorkers(
     refs: readonly string[],
-    { pullRequests = true }: { pullRequests?: boolean } = {},
+    {
+      pullRequests = true,
+      openPrOnly = false,
+      includeReports = true
+    }: { pullRequests?: boolean; openPrOnly?: boolean; includeReports?: boolean } = {},
     attempt = 0
   ): Promise<Map<string, WorkerRead>> {
     const unique = [...new Set(refs)]
@@ -80,7 +93,7 @@ export class BotItemLinkJoin {
     let keep: () => void
     let stale: () => boolean
     try {
-      ;({ states, keep, stale } = await this.states.readStates(unique))
+      ;({ states, keep, stale } = await this.states.readStates(unique, includeReports))
     } catch (error) {
       // Orchestration unreadable: every link reads `unknown`, never success or failure.
       console.warn('[bots] items: could not read linked workers', error)
@@ -104,17 +117,29 @@ export class BotItemLinkJoin {
         const { worker } = state
         let pr = prs.get(worker.dispatchId)
         if (!pr) {
-          pr = pullRequests ? this.workerPr(worker, readWorkspace) : Promise.resolve(null)
+          pr = pullRequests
+            ? this.workerPr(worker, readWorkspace, openPrOnly)
+            : Promise.resolve(null)
           prs.set(worker.dispatchId, pr)
         }
         reads.set(ref, { ...state, pr: await pr })
       })
     )
     if (stale() && attempt < MAX_STALE_RETRIES) {
-      return this.readLinkedWorkers(refs, { pullRequests }, attempt + 1)
+      return this.readLinkedWorkers(refs, { pullRequests, openPrOnly, includeReports }, attempt + 1)
     }
     setImmediate(keep)
     return reads
+  }
+
+  /** Lightweight link views for close-guard checks: skips worker report reads and non-open-PR repo scans. */
+  async readCloseGuardLinkViews(links: readonly BotItemLinkRecord[]): Promise<BotItemLinkView[]> {
+    const refs = links.flatMap((link) => (link.kind === 'dispatch' ? [link.ref] : []))
+    const workers = await this.readLinkedWorkers(refs, { openPrOnly: true, includeReports: false })
+    const automationsById = links.some((link) => link.kind === 'automation')
+      ? new Map(this.automations().map((entry) => [entry.id, entry]))
+      : undefined
+    return links.map((link) => this.linkView(link, workers.get(link.ref), automationsById))
   }
 
   /** A write to these Dispatches' rows, or a paired server's verdict on them: their kept reads go (all, on
@@ -126,12 +151,17 @@ export class BotItemLinkJoin {
   /** Server-hosted work shows no PR state until a remote PR read exists. */
   private async workerPr(
     worker: BotWorkWorker,
-    readWorkspace: ReturnType<typeof workspaceReader>
+    readWorkspace: ReturnType<typeof workspaceReader>,
+    openPrOnly = false
   ): Promise<BotItemPullRequest | null> {
     if (worker.host !== 'local') {
       return { shown: false, reason: 'server' }
     }
-    const workspace = await readWorkspace(worker).catch(() => null)
+    const workspace = await readWorkspace(worker, {
+      prOnly: true,
+      openPrOnly,
+      skipGoneCheck: true
+    }).catch(() => null)
     const pr = workspace && workspace !== 'gone' ? workspace.pullRequest : null
     if (!pr) {
       return null
@@ -187,7 +217,11 @@ export class BotItemLinkJoin {
     return entry ? { title: entry.data.title, state: entry.data.state } : null
   }
 
-  linkView(link: BotItemLinkRecord, read: WorkerRead | undefined): BotItemLinkView {
+  linkView(
+    link: BotItemLinkRecord,
+    read: WorkerRead | undefined,
+    automationsById?: ReadonlyMap<string, ReturnType<BotItemAutomations>[number]>
+  ): BotItemLinkView {
     switch (link.kind) {
       case 'dispatch': {
         const worker = read?.worker ?? null
@@ -197,6 +231,7 @@ export class BotItemLinkJoin {
           latest: worker && worker.dispatchId !== link.ref ? worker.dispatchId : null,
           title: worker?.title ?? null,
           state: read ? workerState(worker) : 'unknown',
+          ...(worker?.agent ? { agent: worker.agent } : {}),
           // A paired server's released worker also has no handle, though it ran.
           ...(worker?.startFailed && worker.host === 'local'
             ? { neverStarted: true as const }
@@ -224,13 +259,17 @@ export class BotItemLinkJoin {
         return { kind: link.kind, ref: link.ref }
       case 'automation': {
         // A wait is deleted once it has run, so a gone one wakes nobody.
-        const automation = this.automations().find((entry) => entry.id === link.ref)
+        const automation = automationsById
+          ? automationsById.get(link.ref)
+          : this.automations().find((entry) => entry.id === link.ref)
+        const wakesAt = automation?.enabled === true ? automationWakesAt(automation) : undefined
         return {
           kind: 'automation',
           ref: link.ref,
           name: automation?.name ?? null,
           active: automation?.enabled === true,
-          ...(automation?.on?.length ? { on: automation.on.map(labelTrigger) } : {})
+          ...(automation?.on?.length ? { on: automation.on.map(labelTrigger) } : {}),
+          ...(wakesAt !== undefined ? { wakesAt } : {})
         }
       }
     }
@@ -256,4 +295,28 @@ function labelTrigger(trigger: AutomationEventTrigger): AutomationLabelTrigger {
     event: trigger.event,
     ...('subject' in trigger && trigger.subject ? { subject: trigger.subject } : {})
   }
+}
+
+function automationWakesAt(
+  automation: Partial<Pick<Automation, 'once' | 'bot' | 'createdAt' | 'dtstart' | 'nextRunAt'>>
+): number | undefined {
+  if (automation.once) {
+    // A bot wait without an explicit deadline runs at expiry. Other waits just expire.
+    const due =
+      automation.bot && automation.createdAt !== undefined
+        ? onceDueAt({ once: automation.once, createdAt: automation.createdAt })
+        : automation.once.by
+    return typeof due === 'number' && Number.isFinite(due) && due > 0 ? due : undefined
+  }
+  if (
+    typeof automation.dtstart === 'number' &&
+    hasAutomationSchedule({ dtstart: automation.dtstart }) &&
+    typeof automation.nextRunAt === 'number' &&
+    Number.isFinite(automation.nextRunAt) &&
+    automation.nextRunAt > 0 &&
+    automation.nextRunAt < EVENT_ONLY_SCHEDULE.dtstart
+  ) {
+    return automation.nextRunAt
+  }
+  return undefined
 }

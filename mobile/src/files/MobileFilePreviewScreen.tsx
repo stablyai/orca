@@ -1,5 +1,4 @@
 import { previewError, type MobileFilePreviewResult } from './preview/mobile-file-preview-response'
-import { MobileChatAttachmentPreview } from './attachments/MobileChatAttachmentPreview'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -47,13 +46,15 @@ import {
 } from './preview/MobileFilePreviewEditDraft'
 import { useThemedStyles } from '../theme/themed-styles'
 
+import { MobileChatAttachmentRoute } from './attachments/MobileChatAttachmentFilePreview'
+
 type Props = {
   route: MobileFilePreviewRouteState
 }
 
 export const MobileFilePreviewScreen = ({ route }: Props) =>
   route.ok && route.params.source === 'chatAttachment' ? (
-    <MobileChatAttachmentPreview key={JSON.stringify(route.params)} params={route.params} />
+    <MobileChatAttachmentRoute key={JSON.stringify(route.params)} params={route.params} />
   ) : (
     <WorkspaceFilePreviewScreen route={route} />
   )
@@ -129,8 +130,9 @@ function MobileFilePreviewDocument({ route }: Props) {
         ? previewSource.readOnly === true
         : !routeWritesFiles
     )
-  // Artifacts open in the editor; workspace files open to read, and edit on request.
-  const editing = canEdit && (isArtifact || editRequested)
+  const isMarkdownPreview = preview.status === 'ready' && preview.kind === 'markdown'
+  // Rendered Markdown artifacts open to read (with an Edit button); plain text artifacts open in the editor.
+  const editing = canEdit && ((isArtifact && !isMarkdownPreview) || editRequested)
   const draftLoaded = draftSourceKeyRef.current === previewSourceKey
   const onSaved = useCallback((fileText: string, draftUnchanged: boolean) => {
     setPreview((current) => previewWithSavedText(current, fileText))
@@ -377,7 +379,12 @@ function MobileFilePreviewDocument({ route }: Props) {
           })
         }
         onRetry={retry}
+        onTerminalArtifactSourceRefreshed={(source) => {
+          previewSourceRef.current = source
+          setPreviewSource(source)
+        }}
         linkParams={previewParams}
+        onOpenFileFailed={showToast}
       />
       <MobileFilePreviewEditDraft
         draftKey={editDraftKey}

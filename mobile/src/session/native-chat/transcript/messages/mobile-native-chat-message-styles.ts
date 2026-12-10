@@ -19,6 +19,8 @@ export const turnLineHit = {
   marginVertical: -spacing.xsm,
   paddingVertical: spacing.xsm
 } as const
+/** Half the 20 pt gap a chat's turn line keeps its hairline centred in. */
+export const HALF_RULE_GAP = spacing.lgx / 2
 /** Every glyph line's glyph centres in this slot at the prose edge (a room's 24 pt face fills it)... */
 export const TRANSCRIPT_GLYPH_SLOT = spacing.xl
 /** ...and its words start this far past the edge, so every line shares one text column. */
@@ -105,12 +107,12 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     marginLeft: -spacing.sm
   },
-  // Copy and rewind sit together after the time; each 24 pt box centres a 14 pt glyph, so pulling 5 pt back on
-  // both ends keeps the time-to-glyph gap at the meta gap and ends a user row's icons on the bubble's edge.
+  // 32 pt boxes 12 apart so their 44 pt targets meet without overlapping; -8 pt ends Copy's 16 pt glyph on the bubble's edge.
   metaActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginHorizontal: -5
+    gap: spacing.md,
+    marginRight: -spacing.sm
   },
   unsentNotice: {
     maxWidth: '88%',

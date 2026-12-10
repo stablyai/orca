@@ -88,7 +88,12 @@ export const AGENT_SESSION_WRITE_NOTICE_COPY = {
   messageTooLarge: 'It is over the 256 KB limit for one message.',
   shortenMessage: 'Shorten or split it, then send it again.',
   optionRejected: "The agent didn't accept this setting.",
+  pickDropsApprovals:
+    "That agent can't ask before it acts, and this chat asks for approval, so the chat stays on its agent.",
+  pickUnavailable:
+    "That agent isn't available on the computer running this chat, so this chat stays on its agent. Install it there or pick another agent.",
   goalsUnsupported: "This agent doesn't support goals.",
+  goalsDisabled: "Goals are turned off in this agent's config, so the goal wasn't changed.",
   agentRefused: 'The agent turned this down.',
   ownerUnproven: 'The previous agent in this chat may still be running.',
   reopenChat: 'Reopen the chat to check again.',

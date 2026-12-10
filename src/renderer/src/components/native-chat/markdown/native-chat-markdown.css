@@ -100,3 +100,13 @@
     }
   }
 }
+
+/* KaTeX's 2px .vlist-s strut overflows fitting LTR inline-math scrollers (#56850); :not() not :dir(), which lightningcss rewrites to :lang(). */
+[data-math-source]:not([dir='rtl'] *) > .katex .vlist-t2 {
+  margin-right: 0;
+}
+
+[data-math-source]:not([dir='rtl'] *) > .katex .vlist-s {
+  width: 0;
+  min-width: 0;
+}

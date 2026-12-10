@@ -4,6 +4,7 @@ import {
   formatScheduleRefusal,
   type AutomationScheduleRefusalHints
 } from './automation-schedule-refusal'
+import { canonicalAutomationSchedule } from './automation-schedule-canonical-form'
 
 import { isClipboardTextByteLengthOverLimit } from '../../clipboard/clipboard-text'
 import {
@@ -21,7 +22,7 @@ export type ParsedRrule = {
   byDay: string[]
   byHour: number
   byMinute: number
-  /** First part the scheduler drops; stored rules still run without it. */
+  /** First part new input refuses: one the scheduler drops, or a time not in decimal digits. Stored rules still run. */
   ignoredPart: string | null
 }
 
@@ -54,17 +55,19 @@ const NO_OP_RRULE_PARTS = new Set([
   'BYSECOND=0',
   ...DAY_CODES.map((day) => `WKST=${day}`)
 ])
+// RRULE times are decimal digits; stored rules keep Number()'s wider reading (`0x10` runs at 16:00).
+const NON_DECIMAL_RRULE_TIME = /^BY(?:HOUR|MINUTE)=(?!\d+$)/
 
 function parseRrule(rrule: string): ParsedRrule {
   const entries = new Map<string, string>()
   let ignoredPart: string | null = null
-  for (const part of rrule.split(';')) {
+  for (const part of canonicalAutomationSchedule(rrule).split(';')) {
     if (!part) {
       continue
     }
     const [key, value, extra] = part.split('=')
     const upperKey = key?.toUpperCase()
-    if (!upperKey || !value || extra !== undefined) {
+    if (!upperKey || !value || extra !== undefined || NON_DECIMAL_RRULE_TIME.test(part)) {
       ignoredPart ??= part
     }
     if (upperKey && value) {
@@ -248,7 +251,7 @@ export function getAutomationScheduleInputError(
   return formatScheduleRefusal(schedule, label, ignoredPart, hints)
 }
 
-/** Accepts a schedule as new input, oversized-step (#15895), non-decimal cron number (#49684) and ignored-part (#45519) refusals included. */
+/** Accepts a schedule as new input, oversized-step (#15895), non-decimal number (#49684) and ignored-part (#45519) refusals included. */
 export function isValidAutomationSchedule(schedule: string): boolean {
   return getAutomationScheduleInputError(schedule) === null
 }

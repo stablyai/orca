@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import type { ReactNode, Ref } from 'react'
+import { Pressable, Text, View, type HostInstance } from 'react-native'
+import Animated from 'react-native-reanimated'
 import { TailClippedText } from '../components/list/TailClippedText'
 import { StatusDot } from '../components/feedback/StatusDot'
 import type { ConnectionState } from '../transport/connection/connection-state'
@@ -8,10 +9,17 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { pressedStyle } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { MobileForkMarkedName } from './fork/MobileForkMarkedName'
-import { isPathTitle } from './tabs/mobile-session-tab-rows'
+import { MobileSessionTabMark } from './tabs/MobileSessionTabMark'
+import {
+  isForkedChatTab,
+  isPathTitle,
+  type MobileSessionTabSummary
+} from './tabs/mobile-session-tab-rows'
+import type { MobileSessionTabSwipe } from './tabs/use-mobile-session-tab-swipe'
 
 /** The top bar's title: the open tab with its mark, and the workspace (or what's wrong with the connection) under it. */
 export function MobileSessionTitleBlock({
+  ref,
   title,
   forked = false,
   leading,
@@ -20,8 +28,10 @@ export function MobileSessionTitleBlock({
   accessibilityLabel,
   onPress,
   showConnectionRetry,
-  onRetry
+  onRetry,
+  swipe
 }: {
+  ref?: Ref<HostInstance>
   title: string
   /** The title names a forked chat, drawn after the fork mark. */
   forked?: boolean
@@ -35,6 +45,7 @@ export function MobileSessionTitleBlock({
   onPress?: () => void
   showConnectionRetry: boolean
   onRetry: () => void
+  swipe?: MobileSessionTabSwipe
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -46,14 +57,21 @@ export function MobileSessionTitleBlock({
       </Text>
     </>
   )
+  const side = (row: MobileSessionTabSummary | undefined) =>
+    row && {
+      title: row.title,
+      forked: isForkedChatTab(row.tab),
+      leading: <MobileSessionTabMark row={row} size={16} />
+    }
+  const layers = [side(swipe?.previous), { title, forked, leading }, side(swipe?.next)]
   // Reconnect is a sibling of the title action: screen readers drop a control nested in another.
   return (
-    <View style={styles.block}>
+    <View ref={ref} style={styles.block}>
       <Pressable
         style={({ pressed }) => [
           styles.titleAction,
           !showConnectionRetry && styles.titleActionFull,
-          pressed && onPress && pressedStyle
+          pressed && onPress && !swipe?.dragging && pressedStyle
         ]}
         onPress={onPress}
         disabled={!onPress}
@@ -63,20 +81,31 @@ export function MobileSessionTitleBlock({
           onPress ? t('session.tabBar.actionsHint', 'Shows actions for this tab') : undefined
         }
       >
-        <View style={styles.titleRow}>
-          {leading ? <View style={styles.leading}>{leading}</View> : null}
-          {forked ? (
-            <Text style={styles.title} numberOfLines={1}>
-              <MobileForkMarkedName name={title} />
-            </Text>
-          ) : isPathTitle(title) ? (
-            <View style={styles.pathTitle}>
-              <TailClippedText style={styles.title}>{title}</TailClippedText>
-            </View>
-          ) : (
-            <Text style={styles.title} numberOfLines={1}>
-              {title}
-            </Text>
+        <View style={swipe ? styles.track : styles.fit} onLayout={swipe?.onTrackLayout}>
+          {layers.map((layer, slot) =>
+            layer ? (
+              <Animated.View
+                key={slot}
+                style={[styles.titleRow, slot !== 1 && styles.sideLayer, swipe?.layerStyles[slot]]}
+                importantForAccessibility={slot === 1 ? 'auto' : 'no-hide-descendants'}
+                accessibilityElementsHidden={slot !== 1}
+              >
+                {layer.leading ? <View style={styles.leading}>{layer.leading}</View> : null}
+                {layer.forked ? (
+                  <Text style={styles.title} numberOfLines={1}>
+                    <MobileForkMarkedName name={layer.title} />
+                  </Text>
+                ) : isPathTitle(layer.title) ? (
+                  <View style={styles.pathTitle}>
+                    <TailClippedText style={styles.title}>{layer.title}</TailClippedText>
+                  </View>
+                ) : (
+                  <Text style={styles.title} numberOfLines={1}>
+                    {layer.title}
+                  </Text>
+                )}
+              </Animated.View>
+            ) : null
           )}
         </View>
         {showConnectionRetry ? null : <View style={styles.subtitleRow}>{subtitleRow}</View>}
@@ -102,6 +131,17 @@ const stylesSheet = themedStyleSheet((colors) => ({
   // Without a reconnect row the title action keeps the whole 44 pt bar.
   titleActionFull: { minHeight: 44, justifyContent: 'center' },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%' },
+  // Asks for all the room NavBar's centre allows, as a long title does, so a neighbour's title has it too.
+  track: { width: 9999, maxWidth: '100%', alignItems: 'center', overflow: 'hidden' },
+  fit: { maxWidth: '100%' },
+  sideLayer: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    justifyContent: 'center'
+  },
   // Keeps web SVGs from shrinking before the title ellipsizes.
   leading: { flexShrink: 0 },
   title: { flexShrink: 1, minWidth: 0, color: colors.textPrimary, fontSize: 16, fontWeight: '600' },

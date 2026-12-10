@@ -1,4 +1,4 @@
-import { formatResetDuration } from './rate-limit-reset-format'
+import { formatResetDuration, validResetAt } from './rate-limit-reset-format'
 
 /** Format usage-window duration; retain 10080 minutes → wk compatibility with the original status bar. */
 export function formatWindowLabel(windowMinutes: number): string {
@@ -31,8 +31,10 @@ export function formatRateLimitWindowChipLabel(
   window: { windowMinutes: number; resetsAt: number | null },
   now: number = Date.now()
 ): string {
-  if (window.resetsAt != null) {
-    return formatResetDuration(window.resetsAt - now)
+  // Why: an unrepresentable reset time reads as unknown, not as a NaN or absurd countdown.
+  const resetsAt = validResetAt(window.resetsAt)
+  if (resetsAt != null) {
+    return formatResetDuration(resetsAt - now)
   }
   return formatWindowLabel(window.windowMinutes)
 }

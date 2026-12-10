@@ -27,6 +27,8 @@ const SCREEN_RECHECK_MS = 20_000
 /** A terminal Claude worker whose hooks went quiet in model time: its screen says whether a reply is
  *  still arriving. True keeps the stopwatch running. */
 export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorkerObservation {
+  private stallScreenBaselines?: Map<string, string>
+
   async observeWorkerModelWait(paneKey: string, wait: TerminalModelWait): Promise<boolean> {
     const handle = this.getTerminalHandleForPaneKey(paneKey)
     const ptyId = handle ? this.resolveLeafForHandle(handle)?.ptyId : undefined
@@ -35,10 +37,10 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
     }
     // Streaming only if both looks saw the reply grow: one redraw (Claude restarting a stalled
     // request redraws its status) changes the screen once, a reply keeps changing it.
-    const looks: (readonly string[] | null)[] = [this.readLiveTerminalScreenLines(ptyId)]
+    const looks: (readonly string[] | null)[] = [this.readLiveTerminalLogicalScreenLines(ptyId)]
     for (let look = 1; look < 3; look++) {
       await new Promise((resolve) => setTimeout(resolve, SCREEN_RECHECK_MS))
-      looks.push(this.readLiveTerminalScreenLines(ptyId))
+      looks.push(this.readLiveTerminalLogicalScreenLines(ptyId))
     }
     const [first, middle, after] = looks
     // An unreadable screen (a pending hydration) proves nothing either way: look again next time.
@@ -54,7 +56,24 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
     if (!wait.stillWaiting()) {
       return true
     }
-    if (claudeTurnDoneOnScreen(after) || (wait.toolMaybeOpen && claudeToolRunsOnScreen(after))) {
+    if (
+      claudeTurnDoneOnScreen(after, { logical: true }) ||
+      (wait.toolMaybeOpen && claudeToolRunsOnScreen(after))
+    ) {
+      this.clearObservedTerminalStall(handle, paneKey, wait)
+      return true
+    }
+    const currentTarget = this.modelWaitTarget(handle, paneKey)
+    if (!currentTarget) {
+      return true
+    }
+    const currentDispatchId = workerTurnStopDispatchId(currentTarget)
+    const baseline = this.stallScreenBaselines?.get(currentDispatchId)
+    if (
+      baseline !== undefined &&
+      readWorkerModelWaitStall(currentDispatchId) !== undefined &&
+      changedFromBaseline(baseline, first, middle, after)
+    ) {
       this.clearObservedTerminalStall(handle, paneKey, wait)
       return true
     }
@@ -67,7 +86,14 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
       }
       const dispatchId = workerTurnStopDispatchId(target)
       const recordStall = readWorkerModelWaitStall(dispatchId) === undefined
-      this.reportTerminalModelWait(handle, target, wait, toolReturnedAt, recordStall)
+      this.reportTerminalModelWait(
+        handle,
+        target,
+        wait,
+        toolReturnedAt,
+        recordStall,
+        normalizedReplyContent(after)
+      )
     }
     return true
   }
@@ -80,7 +106,9 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
     wait.toolSeenRunning()
     const target = this.modelWaitTarget(handle, paneKey)
     if (target) {
-      clearWorkerModelWaitStall(workerTurnStopDispatchId(target))
+      const dispatchId = workerTurnStopDispatchId(target)
+      this.stallScreenBaselines?.delete(dispatchId)
+      clearWorkerModelWaitStall(dispatchId)
     }
   }
 
@@ -89,13 +117,15 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
     target: WorkerTurnStopDispatch,
     wait: TerminalModelWait,
     toolReturnedAt: number | null,
-    recordStall: boolean
+    recordStall: boolean,
+    screenBaseline: string
   ): void {
     // Re-read: the Dispatch may have settled while the screen and transcript were read.
     const db = this._orchestrationDb
     if (!db) {
       return
     }
+    const dispatchId = workerTurnStopDispatchId(target)
     // No screen text goes into the mail: any line picked from it can be the worker's own output.
     reportWorkerModelWait(
       db,
@@ -109,7 +139,14 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
         ...(recordStall
           ? {
               onStallRecorded: (clear: () => void) => {
-                wait.onCleared?.(clear)
+                const baselines = (this.stallScreenBaselines ??= new Map())
+                baselines.set(dispatchId, screenBaseline)
+                wait.onCleared?.(() => {
+                  if (baselines.get(dispatchId) === screenBaseline) {
+                    baselines.delete(dispatchId)
+                  }
+                  clear()
+                })
               }
             }
           : {})
@@ -148,8 +185,32 @@ async function toolReturnWithoutRequest(
   })
 }
 
+function normalizedReplyContent(lines: readonly string[]): string {
+  return claudeReplyScreen(lines).replace(/\s+/g, '')
+}
+
+function sameReplyContent(a: string, b: string): boolean {
+  if (a === b) {
+    return true
+  }
+  // Narrowing a full pane can push older rows past the top of the window, leaving the exact same
+  // bottom suffix; genuine new output appends at the bottom and changes it.
+  return a.length > 0 && b.length > 0 && (a.endsWith(b) || b.endsWith(a))
+}
+
 function grew(before: readonly string[], after: readonly string[]): boolean {
+  return !sameReplyContent(normalizedReplyContent(before), normalizedReplyContent(after))
+}
+
+function changedFromBaseline(
+  baseline: string,
+  first: readonly string[],
+  middle: readonly string[],
+  after: readonly string[]
+): boolean {
   return (
-    claudeReplyScreen(before).replace(/\s+/g, '') !== claudeReplyScreen(after).replace(/\s+/g, '')
+    !sameReplyContent(baseline, normalizedReplyContent(first)) ||
+    !sameReplyContent(baseline, normalizedReplyContent(middle)) ||
+    !sameReplyContent(baseline, normalizedReplyContent(after))
   )
 }

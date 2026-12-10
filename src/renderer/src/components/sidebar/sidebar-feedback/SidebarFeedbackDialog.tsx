@@ -21,6 +21,7 @@ import {
 } from '@/components/sidebar/sidebar-feedback/feedback-image-attachments'
 import { stripClientEnvironmentFooter } from '../../../../../shared/feedback/client-environment-info'
 import { FEEDBACK_PAYLOAD_TOO_LARGE_STATUS } from '../../../../../shared/feedback/feedback-image-limits'
+import { clipboardEventHasRealText } from '@/lib/clipboard/clipboard-real-text'
 import { SidebarFeedbackImageAttachments } from './SidebarFeedbackImageAttachments'
 import { useSidebarFeedbackEnvironmentPrefill } from './use-sidebar-feedback-environment-prefill'
 import { useSidebarFeedbackImages } from './use-sidebar-feedback-images'
@@ -238,17 +239,15 @@ export function SidebarFeedbackDialog({
         // Handle image paste across the dialog even without a textarea caret.
         onPaste={(event) => {
           const pasted = extractImageFilesFromDataTransfer(event.clipboardData)
-          if (pasted.length === 0) {
+          if (
+            pasted.length === 0 ||
+            (event.target === feedbackTextareaRef.current && clipboardEventHasRealText(event))
+          ) {
             return
           }
           // Consume only attachable image pastes; rejection toasts must not cost co-pasted text.
           const reserved = getReservedImageCapacity()
-          // An optimistic shrink may fail; let co-pasted text insert now rather than restore it later.
-          if (
-            hasAttachableFeedbackImage(pasted, reserved.count, reserved.bytes, {
-              allowShrinking: event.clipboardData.getData('text/plain').length === 0
-            })
-          ) {
+          if (hasAttachableFeedbackImage(pasted, reserved.count, reserved.bytes)) {
             event.preventDefault()
           }
           handleAddFiles(pasted)

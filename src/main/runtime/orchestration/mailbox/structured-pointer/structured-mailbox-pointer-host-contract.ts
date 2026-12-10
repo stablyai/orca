@@ -7,6 +7,7 @@ import type { StructuredPointerTarget } from './structured-mailbox-pointer-deliv
 import type { SenderSnapshotResolver } from '../senders/agent-message-sender'
 import type { BotItemReportFact } from '../../../../../shared/bots/bot-item-report-hint'
 import type { BotItemOwner } from '../../../../../shared/bots/bot-item-owner'
+import type { EscalationRetryConditions } from '../notifications/mail-pointer-repoint-scheduler'
 /** What the structured mailbox lane needs from a chat host: ordinary sends, and reads of what became of them. */
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredSendAnswer as StructuredMailSendState } from '../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-send-answer'
@@ -38,13 +39,15 @@ export type StructuredMailboxPointerHost = {
     body: AgentJournalMessageItem
     /** Rechecked at admission: the mail may have been taken, or its owner changed, while the send waited. */
     stillOwed: () => boolean
+    /** Restored mail to it is refused at admission unless an agent is attached and answering. */
+    mailboxHandle?: string
     /** The chat's journal has it: called as admission returns, before any wait for the agent. */
     admitted?: () => void
   }) => Promise<StructuredPointerSendOutcome>
   observe: (sessionId: string, operationId: string) => Promise<StructuredMailSendState>
   observeMail?: (attempt: JournalMailAttempt) => Promise<JournalMailObservation>
   /** Have the chat's queue look again: a card it passed over may be decidable now. */
-  wakeQueue: (sessionId: string) => void
+  wakeQueue: (sessionId: string, mailboxHandle?: string) => void | Promise<void>
   /** Delete a waiting card and report its actual withdrawal or handoff outcome. */
   withdraw: (sessionId: string, operationId: string) => Promise<StructuredMailSendState>
   /** A send would start a turn now: nothing running and nothing holding the queue. False when that
@@ -92,6 +95,12 @@ export type StructuredPointerDeliveryDependencies<TWaiter extends OrchestrationM
   /** Resolve dispatch or direct-worker mail to its session; null delegates to the PTY lane. */
   resolveStructuredTarget: (mailboxHandle: string) => StructuredPointerTarget | null
   redeliver?: (mailboxHandle: string) => void
+  escalationAdmission?: (
+    messageId: string,
+    mailbox: string,
+    admitted: boolean,
+    conditions?: EscalationRetryConditions
+  ) => void
   /** Whether nothing can own the mailbox again; read from the database unless a test supplies it. */
   mailboxEnded?: (mailboxHandle: string) => boolean
   /** Why no chat resolves a mailbox; read from the database unless a test supplies it. */
@@ -109,5 +118,7 @@ export type StructuredPointerDeliveryDependencies<TWaiter extends OrchestrationM
   /** What Orca calls a sender now, snapshotted onto the message; null when it has no name. */
   senderSnapshotReader?: () => SenderSnapshotResolver
   senderSnapshot: SenderSnapshotResolver
+  /** Backoff schedule for retrying transient start/admission failures; defaults to exponential backoff. */
+  startRetryDelaysMs?: readonly number[]
   host: StructuredMailboxPointerHost
 }

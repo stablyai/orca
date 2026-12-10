@@ -52,9 +52,9 @@ function parseBitbucketPath(pathname: string): BitbucketRepoRef | null {
 
 export function parseBitbucketRepoRef(remoteUrl: string): BitbucketRepoRef | null {
   const trimmed = remoteUrl.trim()
-  const scpLike = trimmed.match(/^(?:[^@]+@)?(?:ssh\.)?bitbucket\.org:([^\s]+?)(?:\.git)?$/i)
-  if (scpLike) {
-    return parseBitbucketPath(scpLike[1])
+  const scpLike = trimmed.match(/^(?:[^@/:]+@)?([^:\s/]+):(\S+)$/)
+  if (scpLike && normalizeBitbucketRemoteHost(scpLike[1]) === 'bitbucket.org') {
+    return parseBitbucketPath(scpLike[2])
   }
 
   try {

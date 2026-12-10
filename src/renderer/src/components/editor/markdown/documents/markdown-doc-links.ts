@@ -45,7 +45,7 @@ export type MarkdownDocumentIndex = MarkdownDocumentKeyMaps & {
 }
 
 export type MarkdownDocLinkResolution =
-  | { status: 'resolved'; document: MarkdownDocument }
+  | { status: 'resolved'; document: MarkdownDocument; heading: string | null }
   | { status: 'missing' }
   | { status: 'ambiguous'; matches: MarkdownDocument[] }
 
@@ -59,22 +59,16 @@ export function stripMarkdownExtension(value: string): string {
   return value
 }
 
-function getMarkdownDocLinkDocumentTarget(target: string): string {
-  const hashIndex = target.indexOf('#')
-  if (hashIndex <= 0) {
-    return target
-  }
-  // Resolve the document before applying Obsidian heading fragments.
-  return target.slice(0, hashIndex)
+export function getMarkdownDocCompletionTarget(
+  { relativePath }: MarkdownDocument,
+  defaultTarget: string
+): string {
+  // The parser treats the first pipe as the alias separator and rejects brackets.
+  return defaultTarget.includes('#') && !/[[\]|]/.test(relativePath) ? relativePath : defaultTarget
 }
 
-export function getMarkdownDocLinkAnchor(target: string): string | null {
-  const hashIndex = target.indexOf('#')
-  if (hashIndex === -1 || hashIndex === target.length - 1) {
-    return null
-  }
-  const anchor = target.slice(hashIndex + 1).trim()
-  return anchor ? slugMarkdownHeading(anchor) : null
+export function getMarkdownDocLinkAnchor(heading: string | null): string | null {
+  return heading ? slugMarkdownHeading(heading) : null
 }
 
 function normalizeDocLinkKey(value: string): string {
@@ -103,7 +97,7 @@ function resolveMatches(matches: MarkdownDocument[] | undefined): MarkdownDocLin
     return null
   }
   return matches.length === 1
-    ? { status: 'resolved', document: matches[0] }
+    ? { status: 'resolved', document: matches[0], heading: null }
     : { status: 'ambiguous', matches }
 }
 
@@ -191,11 +185,21 @@ function resolveDocLinkKey(
   return { status: 'missing' }
 }
 
-export function resolveMarkdownDocLink(
+function getComposedDocLinkMatches(
+  index: MarkdownDocumentIndex,
+  map: keyof MarkdownDocumentKeyMaps,
+  key: string
+): MarkdownDocument[] | undefined {
+  const matches = index[map].get(key)
+  const composed = index.composed[map].get(key)
+  return matches && composed ? [...matches, ...composed] : (matches ?? composed)
+}
+
+function resolveDocLinkDocument(
   target: string,
   index: MarkdownDocumentIndex
 ): MarkdownDocLinkResolution {
-  const normalizedTarget = normalizeDocLinkKey(getMarkdownDocLinkDocumentTarget(target))
+  const normalizedTarget = normalizeDocLinkKey(target)
   const exact = resolveDocLinkKey(normalizedTarget, (map, key) => index[map].get(key))
   if (exact.status !== 'missing') {
     return exact
@@ -203,13 +207,33 @@ export function resolveMarkdownDocLink(
 
   // Why: compare composed only when nothing matches exactly, so a composed and a decomposed file
   // that coexist (possible on Linux and Windows) keep resolving to the spelling that was typed.
-  return resolveDocLinkKey(composeQuickOpenText(normalizedTarget), (map, key) => {
-    const matches = index[map].get(key)
-    const composedMatches = index.composed[map].get(key)
-    return matches && composedMatches
-      ? [...matches, ...composedMatches]
-      : (matches ?? composedMatches)
-  })
+  return resolveDocLinkKey(composeQuickOpenText(normalizedTarget), (map, key) =>
+    getComposedDocLinkMatches(index, map, key)
+  )
+}
+
+export function resolveMarkdownDocLink(
+  target: string,
+  index: MarkdownDocumentIndex
+): MarkdownDocLinkResolution {
+  const hashIndex = target.indexOf('#')
+  // Why: an extension-qualified path can name a literal hash without changing bare heading links.
+  // Completion inserts the full relative path for hash filenames, so only that key is read literally.
+  if (hashIndex !== -1 && stripMarkdownExtension(target) !== target) {
+    const key = normalizeDocLinkKey(target)
+    const literal = resolveMatches(
+      index.byRelativePath.get(key) ??
+        getComposedDocLinkMatches(index, 'byRelativePath', composeQuickOpenText(key))
+    )
+    if (literal) {
+      return literal
+    }
+  }
+
+  const documentTarget = hashIndex > 0 ? target.slice(0, hashIndex) : target
+  const resolution = resolveDocLinkDocument(documentTarget, index)
+  const heading = hashIndex === -1 ? '' : target.slice(hashIndex + 1).trim()
+  return resolution.status === 'resolved' && heading ? { ...resolution, heading } : resolution
 }
 
 export function parseMarkdownDocLink(rawTarget: string): ParsedMarkdownDocLink | null {

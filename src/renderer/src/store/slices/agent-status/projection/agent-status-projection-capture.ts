@@ -31,6 +31,8 @@ export function captureProjectionState(
   captured.rowOwnersRevision = data.rowOwnersRevision
   captured.deadCandidates = data.deadCandidates.capture()
   captured.freshCandidates = data.freshCandidates.capture()
+  captured.liveStaleCandidates = data.liveStaleCandidates.capture()
+  captured.liveDoneCandidates = data.liveDoneCandidates.capture()
   captured.candidateExpiries = data.candidateExpiries.capture()
   for (const [key, value] of data.orphanOwners) {
     captured.orphanOwners.set(key, value)

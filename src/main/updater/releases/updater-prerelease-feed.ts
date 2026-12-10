@@ -1,32 +1,19 @@
-import { net } from 'electron'
-import { compareVersions, isPrereleaseVersion, isValidVersion } from './updater-fallback'
-import { FETCH_TIMEOUT_MS, getPlatformManifestStatus } from './updater-release-readiness'
+import { compareVersions, isPrereleaseVersion } from './updater-fallback'
+import { fetchReleaseFeedTags } from './updater-release-feed-fetch'
+import { getPlatformManifestStatus, type PlatformManifestStatus } from './updater-release-readiness'
 import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
 import { isHeldForDaemonProtocol } from './updater-daemon-protocol-hold'
 
 import {
   applyReleaseDelay,
+  fetchOlderReleaseTags,
   isReleaseOldEnough,
+  mergeDatedReleaseTags,
   type DatedReleaseTag,
   type ReleaseDelayResult
 } from './updater-release-delay'
-import { listMainRepoReleaseBuildsUntil } from './updater-release-builds'
-import type { ReleaseBuild } from '../../../shared/updater/release-channel'
 
-const ATOM_FEED_URL = 'https://github.com/stablyai/orca/releases.atom'
 const MAX_MANIFEST_PROBE_CANDIDATES = 6
-// Releases past the feed don't change and newer ones come from Atom, so a list that settled the delay stays accurate.
-const OLDER_RELEASES_TTL_MS = 6 * 60 * 60 * 1000
-let olderReleasesCache: {
-  tags: DatedReleaseTag[]
-  expiresAt: number
-  exhaustive: boolean
-} | null = null
-
-// Atom includes stable and prerelease tags without channel filtering.
-const ENTRY_RE = /<entry>([\s\S]*?)<\/entry>/g
-const TAG_HREF_RE = /href="https:\/\/github\.com\/stablyai\/orca\/releases\/tag\/([^"]+)"/
-const ENTRY_UPDATED_RE = /<updated>([^<]+)<\/updated>/
 
 export function normalizeTagToVersion(tag: string): string {
   return tag.replace(/^v/i, '')
@@ -46,36 +33,8 @@ export function isPerfPrereleaseTag(tag: string): boolean {
   )
 }
 
-async function fetchReleaseFeedTags(): Promise<ReleaseFeedTag[] | null> {
-  try {
-    const res = await net.fetch(ATOM_FEED_URL, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
-    if (!res.ok) {
-      return null
-    }
-    const body = await res.text()
-    const tags: ReleaseFeedTag[] = []
-
-    for (const entry of body.matchAll(ENTRY_RE)) {
-      const tag = entry[1].match(TAG_HREF_RE)?.[1]
-      if (!tag) {
-        continue
-      }
-      const version = normalizeTagToVersion(tag)
-      if (isValidVersion(version)) {
-        const releasedAt = Date.parse(entry[1].match(ENTRY_UPDATED_RE)?.[1] ?? '')
-        tags.push({ tag, version, releasedAt: Number.isNaN(releasedAt) ? null : releasedAt })
-      }
-    }
-
-    tags.sort((left, right) => compareVersions(right.version, left.version))
-    return tags
-  } catch {
-    return null
-  }
-}
-
 // Concrete tags keep manifests and downloaded assets on the same release.
-type FetchNewerReleaseTagOptions = {
+export type FetchNewerReleaseTagOptions = {
   includePrerelease?: boolean
   releaseFilter?: 'perf'
   /** User update delay: only releases public at least this long are offered. */
@@ -84,11 +43,25 @@ type FetchNewerReleaseTagOptions = {
   now?: number
   /** Defaults to the running build's protocol; candidates below it are never offered. */
   runningDaemonProtocolVersion?: number
+  /** Custom asset readiness probe (e.g. remote platform manifests or headless checksums). */
+  probeManifestStatus?: (tag: string, signal?: AbortSignal) => Promise<PlatformManifestStatus>
+  /** Target platform for REST history fallback when checking a paired server on another OS. */
+  platform?: NodeJS.Platform
+  /** Required asset name for REST history fallback (e.g. headless server checksums). */
+  requiredAsset?: string
+  /** Skip local daemon protocol hold when resolving a tag for a remote host. */
+  skipDaemonProtocolHold?: boolean
+  signal?: AbortSignal
 }
 
 type FetchNewerReleaseTagsBaseResult =
   | { tags: string[]; state: 'ready' }
-  | { tags: string[]; state: 'no-newer'; daemonProtocolHeldTag?: string }
+  | {
+      tags: string[]
+      state: 'no-newer'
+      daemonProtocolHeldTag?: string
+      hadChannelCandidates?: boolean
+    }
   | { tags: string[]; state: 'not-ready'; lastGoodTag?: string }
   | { tags: string[]; state: 'unavailable'; unavailableReason: 'feed' | 'manifest' }
 
@@ -118,11 +91,14 @@ export async function fetchNewerReleaseTagsWithReadiness(
 ): Promise<FetchNewerReleaseTagsResult> {
   const includePrerelease = options.includePrerelease ?? true
   const runningProtocol = options.runningDaemonProtocolVersion ?? PROTOCOL_VERSION
+  const probeManifestStatus = options.probeManifestStatus ?? getPlatformManifestStatus
+  const skipDaemonProtocolHold = options.skipDaemonProtocolHold === true
+  const signal = options.signal
   if (maxTags <= 0) {
     return { tags: [], state: 'no-newer' }
   }
-  const tags = await fetchReleaseFeedTags()
-  if (!tags) {
+  const tags = await fetchReleaseFeedTags(signal)
+  if (!tags || signal?.aborted) {
     return { tags: [], state: 'unavailable', unavailableReason: 'feed' }
   }
 
@@ -133,20 +109,27 @@ export async function fetchNewerReleaseTagsWithReadiness(
       ? channel.filter(({ version }) => compareVersions(version, minimum) >= 0)
       : channel
   }
+  const resolveOptions = {
+    runningProtocol,
+    probeManifestStatus,
+    skipDaemonProtocolHold,
+    signal
+  }
   const channelCandidates = candidates(tags)
   if (!options.minReleaseAgeMs || options.minReleaseAgeMs <= 0) {
     if (channelCandidates.length || !minimum) {
-      return resolveNewerReleaseTags(channelCandidates, currentVersion, maxTags, runningProtocol)
+      return resolveNewerReleaseTags(channelCandidates, currentVersion, maxTags, resolveOptions)
     }
     const older = await fetchOlderReleaseTags(
       (list) => candidates(list).length > 0,
-      options.now ?? Date.now()
+      options.now ?? Date.now(),
+      options
     )
     return resolveNewerReleaseTags(
-      candidates(mergeReleaseTags(tags, older ?? [])),
+      candidates(mergeDatedReleaseTags(tags, older ?? [])),
       currentVersion,
       maxTags,
-      runningProtocol
+      resolveOptions
     )
   }
   const now = options.now ?? Date.now()
@@ -165,8 +148,15 @@ export async function fetchNewerReleaseTagsWithReadiness(
   // Judge REST pages through the merge so Atom's later `updated` time wins, as it does below.
   const olderTags = settlesDelay(tags)
     ? null
-    : await fetchOlderReleaseTags((older) => settlesDelay(mergeReleaseTags(tags, older)), now)
-  const allTags = olderTags ? mergeReleaseTags(tags, olderTags) : tags
+    : await fetchOlderReleaseTags(
+        (older) => settlesDelay(mergeDatedReleaseTags(tags, older)),
+        now,
+        options
+      )
+  if (signal?.aborted) {
+    return { tags: [], state: 'unavailable', unavailableReason: 'feed' }
+  }
+  const allTags = olderTags ? mergeDatedReleaseTags(tags, olderTags) : tags
   const allCandidates = candidates(allTags)
   const { eligible, releaseDelay } = applyReleaseDelay(
     allCandidates,
@@ -180,7 +170,7 @@ export async function fetchNewerReleaseTagsWithReadiness(
     bypassDelayForMinimum ? allCandidates.toReversed() : eligible,
     currentVersion,
     bypassDelayForMinimum ? 1 : maxTags,
-    runningProtocol
+    resolveOptions
   )
   return { ...result, releaseDelay }
 }
@@ -199,65 +189,26 @@ function selectChannelCandidates(
     : tags.filter(({ version }) => !isPrereleaseVersion(version))
 }
 
-async function fetchOlderReleaseTags(
-  settlesDelay: (tags: ReleaseFeedTag[]) => boolean,
-  now: number
-): Promise<ReleaseFeedTag[] | null> {
-  if (
-    olderReleasesCache &&
-    olderReleasesCache.expiresAt > now &&
-    (olderReleasesCache.exhaustive || settlesDelay(olderReleasesCache.tags))
-  ) {
-    return olderReleasesCache.tags
-  }
-  try {
-    const builds = await listMainRepoReleaseBuildsUntil((listed) =>
-      settlesDelay(listed.map(toDatedReleaseTag))
-    )
-    const tags = builds.map(toDatedReleaseTag)
-    // An unsettled list ran to the last page or the cap, so refetching within the TTL finds nothing more.
-    olderReleasesCache = {
-      tags,
-      expiresAt: now + OLDER_RELEASES_TTL_MS,
-      exhaustive: !settlesDelay(tags)
-    }
-    return tags
-  } catch {
-    // Rate limits or outages keep the Atom-only result, which holds the update (fail closed).
-    return null
-  }
-}
-
-function toDatedReleaseTag({ tag, version, publishedAt }: ReleaseBuild): ReleaseFeedTag {
-  const releasedAt = publishedAt ? Date.parse(publishedAt) : Number.NaN
-  return { tag, version, releasedAt: Number.isNaN(releasedAt) ? null : releasedAt }
-}
-
-// Atom entries win; REST pages can repeat a release published while paging.
-function mergeReleaseTags(
-  feedTags: ReleaseFeedTag[],
-  olderTags: ReleaseFeedTag[]
-): ReleaseFeedTag[] {
-  const byTag = new Map<string, ReleaseFeedTag>()
-  for (const entry of [...feedTags, ...olderTags]) {
-    if (!byTag.has(entry.tag)) {
-      byTag.set(entry.tag, entry)
-    }
-  }
-  return [...byTag.values()].sort((left, right) => compareVersions(right.version, left.version))
-}
-
 async function resolveNewerReleaseTags(
   candidates: ReleaseFeedTag[],
   currentVersion: string,
   maxTags: number,
-  runningProtocol: number
+  options: {
+    runningProtocol: number
+    probeManifestStatus: (tag: string, signal?: AbortSignal) => Promise<PlatformManifestStatus>
+    skipDaemonProtocolHold: boolean
+    signal?: AbortSignal
+  }
 ): Promise<FetchNewerReleaseTagsBaseResult> {
+  const { runningProtocol, probeManifestStatus, skipDaemonProtocolHold, signal } = options
+  if (signal?.aborted) {
+    return { tags: [], state: 'unavailable', unavailableReason: 'manifest' }
+  }
   const newestNewerIndex = candidates.findIndex(
     ({ version }) => compareVersions(version, currentVersion) > 0
   )
   if (newestNewerIndex === -1) {
-    return { tags: [], state: 'no-newer' }
+    return { tags: [], state: 'no-newer', hadChannelCandidates: candidates.length > 0 }
   }
 
   // Bound probes when cancelled releases leave multiple entries without manifests.
@@ -267,8 +218,10 @@ async function resolveNewerReleaseTags(
   )
   const probed = await Promise.all(
     probeCandidates.map(async ({ tag, version }) => {
-      const manifest = await getPlatformManifestStatus(tag)
-      const held = isHeldForDaemonProtocol(currentVersion, runningProtocol, version, manifest)
+      const manifest = await probeManifestStatus(tag, signal)
+      const held =
+        !skipDaemonProtocolHold &&
+        isHeldForDaemonProtocol(currentVersion, runningProtocol, version, manifest)
       return { tag, version, readiness: manifest.readiness, held }
     })
   )

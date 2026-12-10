@@ -1,4 +1,5 @@
 import type { ProjectExecutionRuntimeResolution } from '../../execution-host/project-execution-runtime'
+import { terminalSpawnRepairRefusal } from '../../execution-host/project-runtime-terminal-refusal'
 import type { GlobalSettings } from '../../settings/global-settings-types'
 
 type LocalWindowsTerminalRuntimeSettings =
@@ -11,7 +12,7 @@ export type LocalWindowsTerminalRuntimeOptions = {
 }
 
 export function isWslShellName(shellPath: string | undefined): boolean {
-  const shellName = shellPath?.replaceAll('\\', '/').split('/').pop()?.toLowerCase()
+  const shellName = shellPath?.trim().replaceAll('\\', '/').split('/').pop()?.toLowerCase()
   return shellName === 'wsl.exe' || shellName === 'wsl'
 }
 
@@ -50,9 +51,7 @@ export function resolveLocalWindowsTerminalRuntimeOptions(args: {
   }
 
   if (projectRuntime.status === 'repair-required') {
-    throw new Error(
-      `Project runtime requires repair before terminal spawn: ${projectRuntime.repair.reason}`
-    )
+    throw new Error(terminalSpawnRepairRefusal(projectRuntime.repair))
   }
 
   if (projectRuntime.runtime.kind === 'wsl') {

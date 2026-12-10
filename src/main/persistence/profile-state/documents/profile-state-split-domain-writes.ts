@@ -9,6 +9,11 @@ import {
   type CommittedPartsTree
 } from '../document-parts/profile-state-parts-tree-storage'
 import { isPatchedSaveDomain } from '../../profile-save-domains'
+import type { ProfileStateAutomationRunsPatch } from '../automation-runs/profile-state-automation-runs-model'
+import type {
+  CommittedAutomationRunsCheckpoints,
+  PreparedAutomationRunsPatch
+} from '../automation-runs/profile-state-automation-runs-patch-apply'
 import type { PreparedProfileStateDomainPatch } from './profile-state-domain-patches'
 import type { PreparedProfileStateMutation } from './profile-state-domain-write-validation'
 
@@ -47,6 +52,24 @@ export type ProfileStateDomainPatching = {
     trees: ReadonlyMap<string, CommittedPartsTree>,
     rewritten: ReadonlySet<string>
   ) => void
+  prepareAutomationRunsPatch: (
+    db: Database.Database,
+    patch: ProfileStateAutomationRunsPatch,
+    domainVersion: number,
+    now: () => number,
+    actualRevision: number
+  ) => PreparedAutomationRunsPatch
+  applyAutomationRunsPatch: (
+    db: Database.Database,
+    preparation: PreparedAutomationRunsPatch,
+    nextRevision: number,
+    now: number
+  ) => CommittedAutomationRunsCheckpoints
+  rememberAutomationRunsCheckpoints: (
+    db: Database.Database,
+    committed: CommittedAutomationRunsCheckpoints
+  ) => void
+  forgetAutomationRunsCheckpoints: (db?: Database.Database) => void
 }
 
 export function writePartsPatch(
