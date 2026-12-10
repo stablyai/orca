@@ -18,6 +18,8 @@ Connect any Orca bot to its own Telegram bot using one-tap setup (Telegram Manag
 
 ## CLI
 
+These commands require the Orca host to start with `ORCA_TELEGRAM_CONNECTOR=1`. Setting it only for the CLI process does not enable the connector on a running host.
+
 - `orca telegram status [--bot <name|id>]` shows linked Telegram bots and polling status.
 - `orca telegram allowlist list --bot <name|id>` shows the owner and the people allowed for that link. Add `--telegram-bot <id>` if the Orca bot has multiple Telegram links.
 - From the Orca bot's chat on its host, run `orca telegram send --to <user-id> --text 'Build finished.'` to message its claimed owner or an allowlisted person. The recipient must already have started a chat with that Telegram bot.
