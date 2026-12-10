@@ -34,38 +34,41 @@ export function catchUpHostAfterGap(
 /**
  * Opens each host's client-event stream and reads its workspace columns. A relayed stream ends
  * rather than replays, so what changed between one stream and the next was never sent: each stream
- * after a host's first catches up once with `catchUp` (its workspaces and bots read again). A relayed
- * host's columns are read only once its stream is open: the stream never wakes a stopped host, but
- * a column read would, and the host list saying it stopped can arrive after the stream is retried.
- * A refused opening may mean the host stopped since it was listed: the list is read again, once per
- * listing, so the stream is dropped instead of retried.
+ * after a host's first catches up once with `catchUp` (its workspaces and bots read again). A
+ * relayed host is read only once its stream is admitted (its first `ready`): the opening resolves
+ * when it is sent, and a machine that stopped the host idle refuses it later with ok:false. The
+ * stream never wakes a stopped host; those reads would. A refused opening may mean the host stopped
+ * since it was listed: the list is read again, once per listing, so the stream is dropped instead of
+ * retried.
  */
 export function createRelayedStreamFollower(
   catchUp: (environmentId: string) => void,
   readStatuses = (environmentId: string): void =>
     void useAppStore.getState().fetchHostWorkspaceStatuses(environmentId)
 ) {
-  const opened = new Set<string>()
-  return <T>(environmentId: string, open: () => Promise<T>): Promise<T> => {
+  const admitted = new Set<string>()
+  return <T>(environmentId: string, open: (onReady: () => void) => Promise<T>): Promise<T> => {
     if (parseRelayedWslHostEnvironmentId(environmentId) === null) {
       readStatuses(environmentId)
-      return open()
+      return open(() => {})
     }
-    return open().then(
-      (handle) => {
-        if (opened.has(environmentId)) {
-          catchUp(environmentId)
-        } else {
-          readStatuses(environmentId)
-        }
-        opened.add(environmentId)
-        return handle
-      },
-      (error: unknown) => {
-        void relistRelayedWslHostAfterRefusal(environmentId)
-        throw error
+    let ready = false
+    const onReady = (): void => {
+      if (ready) {
+        return
       }
-    )
+      ready = true
+      if (admitted.has(environmentId)) {
+        catchUp(environmentId)
+      } else {
+        readStatuses(environmentId)
+      }
+      admitted.add(environmentId)
+    }
+    return open(onReady).catch((error: unknown) => {
+      void relistRelayedWslHostAfterRefusal(environmentId)
+      throw error
+    })
   }
 }
 
