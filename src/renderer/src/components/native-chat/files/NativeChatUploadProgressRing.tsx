@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { AlertCircle } from 'lucide-react'
+import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
 import { cn } from '@/lib/class-names'
 import {
   uploadProgressPercent,
@@ -145,16 +146,18 @@ export function NativeChatUploadPendingDisc({
         className
       )}
     >
-      <UploadRingSvg
-        viewBox="0 0 26 26"
-        center={13}
-        radius={MD_RADIUS}
-        strokeWidth={2}
-        circumference={MD_CIRCUMFERENCE}
-        offset={PENDING_ARC_OFFSET}
-        svgClassName="block size-[26px] motion-safe:animate-spin"
-        arcClassName="stroke-foreground"
-      />
+      <SpinnerFrame className="size-[26px]">
+        <UploadRingSvg
+          viewBox="0 0 26 26"
+          center={13}
+          radius={MD_RADIUS}
+          strokeWidth={2}
+          circumference={MD_CIRCUMFERENCE}
+          offset={PENDING_ARC_OFFSET}
+          svgClassName="block size-[26px]"
+          arcClassName="stroke-foreground"
+        />
+      </SpinnerFrame>
     </span>
   )
 }
