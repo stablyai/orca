@@ -56,7 +56,7 @@ export function TerminalPaneResumeInChatButton({
             // A disabled button's tooltip is unreachable by screen readers, so the label carries the reason.
             aria-label={updateRequired || busy ? `${label}. ${tooltip}` : label}
             disabled={!source || pending || updateRequired || busy}
-            aria-busy={pending || undefined}
+            aria-busy={pending || busy || undefined}
             onClick={(event) => {
               event.stopPropagation()
               if (source) {

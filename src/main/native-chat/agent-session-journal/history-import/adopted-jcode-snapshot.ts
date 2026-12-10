@@ -11,6 +11,12 @@ export async function readAdoptedJcodeFolder(
     regularFileOnly: true,
     ...(signal ? { signal } : {})
   })
-  const workingDir = asRecord(JSON.parse(buffer.toString('utf8')))?.working_dir
+  let record: unknown
+  try {
+    record = JSON.parse(buffer.toString('utf8'))
+  } catch {
+    return null
+  }
+  const workingDir = asRecord(record)?.working_dir
   return typeof workingDir === 'string' ? workingDir : null
 }
