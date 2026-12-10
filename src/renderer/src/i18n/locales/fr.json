@@ -13814,7 +13814,6 @@
           "saveFailedHelp": "L'hôte a été vérifié, mais Orca n'a pas pu l'enregistrer. Vérifiez le nom et le stockage local des paramètres, puis réessayez.",
           "differentServer": "Ce lien est pour un autre serveur",
           "differentServerHelp": "Ce lien d’appairage est destiné à un autre serveur. Créez le lien sur le serveur que vous souhaitez appairer à nouveau.",
-          "loopbackRecoveryTunnel": "Sur l’autre ordinateur, ouvrez « Partager cet ordinateur » et créez un lien pour « Un autre appareil » avec son adresse Tailscale ou LAN. Si vous y accédez via un tunnel SSH, activez l’option ci-dessous.",
           "sshTunnelReach": "J’accède à cette adresse via un tunnel SSH",
           "addServerWithTunnel": "Ajouter via un tunnel",
           "addServer": "Ajouter un serveur",

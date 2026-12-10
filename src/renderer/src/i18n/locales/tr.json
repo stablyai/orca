@@ -13949,7 +13949,6 @@
           "saveFailedHelp": "Sunucu doğrulandı ancak Orca kaydedemedi. Adı ve yerel ayar depolamasını kontrol edip tekrar deneyin.",
           "differentServer": "Bu bağlantı başka bir sunucuya ait",
           "differentServerHelp": "Bu eşleştirme bağlantısı başka bir sunucuya ait. Bağlantıyı yeniden eşleştirdiğiniz sunucuda oluşturun.",
-          "loopbackRecoveryTunnel": "Diğer bilgisayarda Bu bilgisayarı paylaş bölümünü açın ve Tailscale veya LAN adresiyle Başka bir cihaz için bağlantı oluşturun. SSH tüneli üzerinden erişiyorsanız aşağıdaki seçeneği açın.",
           "sshTunnelReach": "Bu adrese bir SSH tüneli üzerinden erişiyorum",
           "addServerWithTunnel": "Tünel üzerinden ekle",
           "addServer": "Sunucu ekle",

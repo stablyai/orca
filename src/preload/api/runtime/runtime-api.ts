@@ -20,6 +20,7 @@ import type {
   PublicKnownRuntimeEnvironment,
   RuntimeEnvironmentRemoval
 } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+import type { LoopbackPairingRoute } from '../../../shared/remote-runtime/pairing/loopback-pairing-route'
 import type { VerifyAndAddRuntimeEnvironmentResult } from '../../../shared/remote-runtime/pairing/remote-pairing-verification'
 import type {
   BrowserClientHostPlacementPreparationRequest,
@@ -119,7 +120,7 @@ export type RuntimeApi = {
     verifyAndAddFromPairingCode: (args: {
       name: string
       pairingCode: string
-      allowLoopback?: boolean
+      loopbackRoute?: LoopbackPairingRoute
     }) => Promise<VerifyAndAddRuntimeEnvironmentResult>
     /** Replaces a revoked pairing in place; refuses a link for a different server. */
     repairFromPairingCode: (args: {

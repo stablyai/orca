@@ -13110,7 +13110,6 @@
           "saveFailedHelp": "主机已验证，但 Orca 无法保存，请检查名称和本地设置存储，然后重试",
           "differentServer": "此链接适用于不同的服务器",
           "differentServerHelp": "此配对链接属于另一台服务器。请在你要重新配对的服务器上创建链接",
-          "loopbackRecoveryTunnel": "在另一台电脑上打开“共享此电脑”，使用其 Tailscale 或局域网地址为“其他设备”创建链接，如果你通过 SSH 隧道访问，请打开下面的选项",
           "sshTunnelReach": "我通过 SSH 隧道访问此地址",
           "addServerWithTunnel": "通过隧道添加",
           "addServer": "添加服务器",

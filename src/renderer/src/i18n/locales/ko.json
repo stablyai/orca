@@ -13227,7 +13227,6 @@
           "saveFailedHelp": "호스트가 확인되었지만 Orca가 호스트를 저장할 수 없습니다. 이름과 로컬 설정 저장소를 확인한 후 다시 시도하세요.",
           "differentServer": "이 링크는 다른 서버용입니다.",
           "differentServerHelp": "이 페어링 링크는 다른 서버용입니다. 다시 페어링할 서버에서 링크를 만드세요.",
-          "loopbackRecoveryTunnel": "다른 컴퓨터에서 '이 컴퓨터 공유'를 열고 Tailscale 또는 LAN 주소로 '다른 기기'용 링크를 만드세요. SSH 터널로 연결한다면 아래 옵션을 켜세요.",
           "sshTunnelReach": "SSH 터널을 통해 이 주소에 연결합니다",
           "addServerWithTunnel": "터널로 추가",
           "addServer": "서버 추가",

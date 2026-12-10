@@ -8061,7 +8061,6 @@
           "saveFailedHelp": "O host foi verificado, mas o Orca não conseguiu salvá-lo. Verifique o nome e o armazenamento local de configurações e tente novamente.",
           "differentServer": "Este link é para outro servidor",
           "differentServerHelp": "Este link de pareamento é para outro servidor. Crie o link no servidor que você está pareando novamente.",
-          "loopbackRecoveryTunnel": "No outro computador, abra Compartilhar este computador e crie um link para Outro dispositivo com o endereço Tailscale ou da rede local dele. Se você o acessa por um túnel SSH, ative a opção abaixo.",
           "sshTunnelReach": "Acesso este endereço por um túnel SSH",
           "addServerWithTunnel": "Adicionar via túnel",
           "addServer": "Adicionar servidor",

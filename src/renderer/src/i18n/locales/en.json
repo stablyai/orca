@@ -14736,13 +14736,16 @@
           "saveFailedHelp": "The host was verified, but Orca could not save it. Check the name and local settings storage, then try again.",
           "differentServer": "This link is for a different server",
           "differentServerHelp": "This pairing link is for a different server. Create the link on the server you are re-pairing.",
-          "loopbackRecoveryTunnel": "On the other computer, open Share this computer and create a link for Another device with its Tailscale or LAN address. If you reach it through an SSH tunnel, turn on the option below.",
           "sshTunnelReach": "I reach this address through an SSH tunnel",
           "addServerWithTunnel": "Add via tunnel",
           "addServer": "Add server",
           "nameLabel": "Name",
           "optional": "(optional)",
-          "headlessHelpPrefix": "Running Orca without a window? On that computer, run"
+          "headlessHelpPrefix": "Running Orca without a window? On that computer, run",
+          "loopbackRecoveryRoute": "On the other computer, open Share this computer and create a link for Another device with its Tailscale or LAN address. If the server runs on this computer or you reach it through an SSH tunnel, choose that below.",
+          "loopbackRouteLabel": "How this device reaches the server",
+          "thisComputerReach": "This server runs on this computer",
+          "thisComputerHelp": "For example, orca serve running here as a service."
         },
         "CloudVmSetupGuide": {
           "cardTitle": "Cloud VMs",

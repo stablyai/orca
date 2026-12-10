@@ -13937,7 +13937,6 @@
           "saveFailedHelp": "Der Host wurde überprüft, konnte aber von Orca nicht gespeichert werden. Den Namen und den lokalen Einstellungsspeicher prüfen und anschließend erneut versuchen.",
           "differentServer": "Dieser Link ist für einen anderen Server",
           "differentServerHelp": "Dieser Kopplungslink ist für einen anderen Server. Den Link auf dem Server erstellen, der erneut gekoppelt werden soll.",
-          "loopbackRecoveryTunnel": "Auf dem anderen Computer „Diesen Computer freigeben“ öffnen und einen Link für „Anderes Gerät“ mit dessen Tailscale- oder LAN-Adresse erstellen. Bei Zugriff über einen SSH-Tunnel die folgende Option aktivieren.",
           "sshTunnelReach": "Diese Adresse über einen SSH-Tunnel erreichen",
           "addServerWithTunnel": "Per Tunnel hinzufügen",
           "addServer": "Server hinzufügen",

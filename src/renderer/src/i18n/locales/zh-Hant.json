@@ -13759,7 +13759,6 @@
           "saveFailedHelp": "主機已驗證，但 Orca 無法儲存。檢查名稱和本機設定的儲存狀況，然後重試。",
           "differentServer": "此連結適用於另一臺伺服器",
           "differentServerHelp": "此配對連結屬於另一臺伺服器。請在要重新配對的伺服器上建立連結。",
-          "loopbackRecoveryTunnel": "在另一臺電腦上開啟「共用這臺電腦」，使用其 Tailscale 或區域網路位址，為「另一部裝置」建立連結。若透過 SSH 通道存取，請開啟下方選項。",
           "sshTunnelReach": "透過 SSH 通道存取此位址",
           "addServerWithTunnel": "透過通道新增",
           "addServer": "新增伺服器",
