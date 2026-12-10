@@ -12,7 +12,7 @@ import {
 } from '../../../../src/shared/bots/bot-items'
 import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
 import { botItemQuestionLine } from '../../../../src/shared/bots/bot-item-ask'
-import { ListRow } from '../../components/list/ListGroup'
+import { LIST_LEADING_INSET, LIST_ROW_PADDING, ListRow } from '../../components/list/ListGroup'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -21,6 +21,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
+import { MobileBotItemWorkLinks } from './MobileBotItemWorkLinks'
 import { formatPhoneSnoozeTime } from './bot-item-snooze-time'
 import { MobileBotAvatar } from '../MobileBotAvatar'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
@@ -125,6 +126,7 @@ export function MobileBotItemRow({
         onPress={onPress}
         onLongPress={() => onLongPress(anchor)}
       />
+      {asking ? <MobileBotItemWorkLinks links={item.links} style={styles.workLinks} /> : null}
       {answers?.(onPress)}
     </View>
   )
@@ -208,6 +210,13 @@ export function MobileBotItemSelectionBar({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   trailing: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  // Tucked under the question, from the title's start, apart from the answers below.
+  workLinks: {
+    marginTop: -spacing.sm,
+    paddingLeft: LIST_LEADING_INSET,
+    paddingRight: LIST_ROW_PADDING,
+    paddingBottom: spacing.sm
+  },
   owner: { flexDirection: 'row', alignItems: 'center', gap: spacing.xsm },
   ownerText: { ...type.rowSubtitle, flexShrink: 1, color: colors.textSecondary },
   age: { ...type.meta, color: colors.textMuted },

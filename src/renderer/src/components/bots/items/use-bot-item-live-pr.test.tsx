@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, renderHook } from '@testing-library/react'
+import { act, cleanup, render, renderHook, screen } from '@testing-library/react'
 import { createElement, type ReactNode } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { NativeChatLinkPeekContext } from '@/components/native-chat/links/previews/native-chat-link-peek-context'
@@ -11,6 +11,7 @@ import {
   type BotItemGitHubRow
 } from '../../../../../shared/bots/bot-item-link-rows'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import { BotItemWorkLinks } from './BotItemWorkLinks'
 import { useBotItemLivePr } from './use-bot-item-live-pr'
 
 const host = vi.hoisted(() => {
@@ -224,4 +225,31 @@ it('drops a queued lookup when its chip unmounts before a slot frees', async () 
   await act(async () => {})
   expect(asked(83)).toBe(0)
   held.forEach((chip) => expect(chip.result.current.state).toBe('merged'))
+})
+
+// A card shows only some PRs, so one its chip shows merged must not keep an open one out.
+it('ranks a PR merged by its link preview behind the open ones, though the host says open', async () => {
+  // Only the preview cache learns #4 merged: no host read or PR cache says so.
+  renderHook(() => useBotItemLivePr(hostRow(4), true), { wrapper: routed })
+  await act(async () => {})
+  host.answer = 'open'
+  const links = [1, 2, 3, 4].map((number) => ({
+    kind: 'pr' as const,
+    ref: `acme/app#${number}`,
+    pr: {
+      shown: true as const,
+      ref: `acme/app#${number}`,
+      number,
+      url: url(number),
+      state: 'open' as const,
+      checks: null,
+      review: null,
+      checkedAt: 100
+    }
+  }))
+  render(createElement(BotItemWorkLinks, { links }), { wrapper: routed })
+  await act(async () => {})
+
+  const shown = screen.getAllByRole('button').map((chip) => /#\d+/.exec(chip.textContent)?.[0])
+  expect(shown).toEqual(['#3', '#2', '#1'])
 })

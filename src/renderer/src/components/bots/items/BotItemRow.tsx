@@ -20,11 +20,12 @@ import { structuralValuesEqual } from '../../../../../shared/collections/structu
 import { BotRowHoverCard } from '../BotPanelRow'
 import { BotItemNumberColumn } from './BotItemNumberColumn'
 import { BotItemRowFace } from './BotItemRowFace'
+import { BotItemWorkLinks } from './BotItemWorkLinks'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
 import { BOT_ITEM_ROW_ACTION_OVERLAY } from './bot-item-row-hover-actions'
 import { BotItemSnoozeMenuItems, type BotItemSnoozing } from './BotItemSnooze'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
-import { botItemWaitingAutomation, botItemWaitingCard } from './bot-item-waiting-card'
+import { botItemWaitingCard } from './bot-item-waiting-card'
 
 type BotItemRowProps = {
   item: BotItem
@@ -55,8 +56,8 @@ type ItemFieldEqual = (a: BotItem, b: BotItem, now: number) => boolean
 const skipped: ItemFieldEqual = () => true
 
 /** How each field compares when the version is unchanged. Only the item's own write bumps the version,
- *  so its long texts skip, links compare only the active linked wait on Waiting rows, its question by
- *  its event, and joined parts (names, chat) by value. Typed per field, so a new field needs a rule. */
+ *  so its long texts skip; its question by its event; joined parts (names, chat, and the links a Needs
+ *  you or Waiting row's card shows) compare by value. Typed per field, so a new field needs a rule. */
 const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   uid: (a, b) => a.uid === b.uid,
   number: (a, b) => a.number === b.number,
@@ -78,10 +79,8 @@ const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   waitingAsk: skipped,
   closeNote: (a, b) => a.closeNote === b.closeNote,
   wait: (a, b) => a.wait?.text === b.wait?.text && a.wait?.at === b.wait?.at,
-  links: (a, b, now) =>
-    a.status !== 'waiting' && b.status !== 'waiting'
-      ? true
-      : structuralValuesEqual(botItemWaitingAutomation(a, now), botItemWaitingAutomation(b, now)),
+  links: (a, b) =>
+    (b.status !== 'needs_you' && b.status !== 'waiting') || structuralValuesEqual(a.links, b.links),
   version: (a, b) => a.version === b.version,
   lastEventId: (a, b) => a.lastEventId === b.lastEventId,
   othersLastEventId: (a, b) => a.othersLastEventId === b.othersLastEventId,
@@ -190,18 +189,23 @@ function BotItemRowView({
       <BotRowHoverCard
         card={
           question ? (
-            <BotItemQuestionCard title={item.title} question={question} />
+            <>
+              <BotItemQuestionCard title={item.title} question={question} />
+              <BotItemWorkLinks links={item.links} className="mt-2" />
+            </>
           ) : waitingCard ? (
             <>
               <p className="font-medium text-foreground">{waitingCard.heading}</p>
               {waitingCard.note ? (
                 <p className="mt-1 text-muted-foreground">{waitingCard.note}</p>
               ) : null}
+              <BotItemWorkLinks links={item.links} className="mt-2" />
             </>
           ) : wait ? (
             <>
               <p className="font-medium text-foreground">{item.title}</p>
               <p className="mt-1 text-muted-foreground">{wait.text}</p>
+              <BotItemWorkLinks links={item.links} className="mt-2" />
             </>
           ) : null
         }

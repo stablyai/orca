@@ -17,6 +17,7 @@ export const styles = themedStyleSheet((colors) => ({
   line: { fontSize: typography.bodySize, lineHeight: 20, color: colors.textMuted },
   none: { paddingHorizontal: LIST_ROW_PADDING, paddingTop: spacing.xs },
   actor: { fontWeight: '500', color: colors.textSecondary },
+  link: { color: colors.textSecondary, textDecorationLine: 'underline' },
   inline: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   chevronClosed: { transform: [{ rotate: '-90deg' }] },
   diff: {
