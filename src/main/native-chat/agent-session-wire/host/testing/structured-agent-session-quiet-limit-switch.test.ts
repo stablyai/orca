@@ -386,12 +386,12 @@ it('keeps published status working while switching, folds Failed after into Move
 it('releases a switched verdict to stays when new work or a provider switch supersedes the cut before continuation', async () => {
   const ctx = await setupQuietSwitchRig('claude')
   let switchCommits = 0
-  const raceWithTick = async (promise: Promise<'moved' | 'stays' | null>) => {
-    await ctx.rig.host.usageLimitContinue.tick()
-    return Promise.race([
-      promise,
-      new Promise<'hung'>((resolve) => setTimeout(() => resolve('hung'), 250))
-    ])
+  const track = (promise: Promise<'moved' | 'stays' | null>) => {
+    let result: 'moved' | 'stays' | null | 'pending' = 'pending'
+    void promise.then((value) => {
+      result = value
+    })
+    return () => result
   }
   try {
     // 1. New work arrives after the switch commits (and switching turns off) before continuation runs.
@@ -413,10 +413,13 @@ it('releases a switched verdict to stays when new work or a provider switch supe
     await ctx.startTurn('turn-superseded-sweep')
     const sweepTurnId = await ctx.failWithUsageLimit('turn-superseded-sweep', NOW + 10)
     await switchEntered1
-    const sweepVerdict = ctx.rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, sweepTurnId)
+    const readSweepVerdict = track(
+      ctx.rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, sweepTurnId)
+    )
     ctx.setAfter(Number.POSITIVE_INFINITY)
     release1()
-    expect(await raceWithTick(sweepVerdict)).toBe('stays')
+    await ctx.rig.host.usageLimitContinue.tick()
+    await eventually(() => expect(readSweepVerdict()).toBe('stays'))
 
     // 2. New work arrives in the session queue while the continuation send is in flight.
     ctx.setAfter(0)
@@ -449,20 +452,14 @@ it('releases a switched verdict to stays when new work or a provider switch supe
     await ctx.startTurn('turn-superseded-inflight')
     const inflightTurnId = await ctx.failWithUsageLimit('turn-superseded-inflight', NOW + 20)
     await switchEntered2
-    const inflightVerdict = ctx.rig.host.usageLimitContinue.awaitLimitSwitch(
-      SESSION,
-      inflightTurnId
+    const readInflightVerdict = track(
+      ctx.rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, inflightTurnId)
     )
     await sendEntered
     ctx.rig.host.send = origSend
     release2()
     await queueHold
-    expect(
-      await Promise.race([
-        inflightVerdict,
-        new Promise<'hung'>((resolve) => setTimeout(() => resolve('hung'), 500))
-      ])
-    ).toBe('stays')
+    await eventually(() => expect(readInflightVerdict()).toBe('stays'))
 
     // 3. In-chat provider switch invalidates the old cut while a switched verdict is pending.
     ctx.bumpState()
@@ -488,12 +485,12 @@ it('releases a switched verdict to stays when new work or a provider switch supe
     await ctx.startTurn('turn-superseded-provider')
     const providerTurnId = await ctx.failWithUsageLimit('turn-superseded-provider', NOW + 30)
     await switchEntered3
-    const providerVerdict = ctx.rig.host.usageLimitContinue.awaitLimitSwitch(
-      SESSION,
-      providerTurnId
+    const readProviderVerdict = track(
+      ctx.rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, providerTurnId)
     )
     release3()
-    expect(await raceWithTick(providerVerdict)).toBe('stays')
+    await ctx.rig.host.usageLimitContinue.tick()
+    await eventually(() => expect(readProviderVerdict()).toBe('stays'))
     expect(switchCommits).toBe(3)
     expect(ctx.rig.dispatch).not.toHaveBeenCalled()
   } finally {
