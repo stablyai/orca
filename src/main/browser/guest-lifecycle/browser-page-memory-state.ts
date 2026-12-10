@@ -4,12 +4,7 @@ export type History = {
   entries: { url: string; title: string; pageState?: string }[]
   index: number
 }
-export type Claim = {
-  held: boolean
-  operations: number
-  pendingRendererId?: number
-  heldTimer?: ReturnType<typeof setTimeout>
-}
+export type Claim = { held: boolean; operations: number; pendingRendererId?: number }
 export type Page = {
   generation: number
   rendererId: number

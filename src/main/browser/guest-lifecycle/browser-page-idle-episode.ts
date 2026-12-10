@@ -1,4 +1,7 @@
-import type { BrowserGuestIdleDiscardRequest } from '../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+import type {
+  BrowserGuestIdleDiscardRequest,
+  BrowserGuestVisibilityReport
+} from '../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 
 /** One page's current visibility episode, as Memory Saver's scheduler tracks it. */
 export type IdleDiscardEpisode = {
@@ -33,4 +36,32 @@ export function isWaitingHiddenEpisode(
     !episode.consumed &&
     episode.hiddenAt !== null
   )
+}
+
+export function nextIdleDiscardEpisode(
+  previous: IdleDiscardEpisode | undefined,
+  report: BrowserGuestVisibilityReport,
+  rendererId: number,
+  now: () => number,
+  send: IdleDiscardEpisode['send']
+): IdleDiscardEpisode {
+  const visible = report.visible ?? previous?.visible ?? null
+  const sameVisibility = previous?.visible === visible
+  const rearmed = sameVisibility && previous?.rearmOnRefusal === true
+  return {
+    rendererId,
+    guestId: report.webContentsId,
+    generation: report.generation,
+    visible,
+    visibilityKnown: report.visible !== null,
+    revisits:
+      (previous?.revisits ?? 0) +
+      (previous && previous.visible === false && visible === true ? 1 : 0),
+    hiddenAt: sameVisibility ? (previous?.hiddenAt ?? null) : visible === false ? now() : null,
+    consumed: sameVisibility && !rearmed && previous?.consumed === true,
+    urgent: false,
+    urgentRefused: sameVisibility && !rearmed && previous?.urgentRefused === true,
+    attempt: previous?.attempt ?? 0,
+    send
+  }
 }

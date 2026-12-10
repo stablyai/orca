@@ -9,8 +9,8 @@ import {
   waitForBrowserPageReady,
   reserveBrowserPageDiscard,
   closeBrowserMemoryPage,
-  retainBrowserMemoryPageForAgent,
-  AGENT_PAGE_HOLD_IDLE_MS
+  claimBrowserMemoryPage,
+  retainBrowserMemoryPageForAgent
 } from './browser-page-memory'
 
 const { caller, throttle } = vi.hoisted(() => ({
@@ -192,8 +192,29 @@ it('lets Memory Saver free an agent page once the agent has left it alone', asyn
   const releaseThrottle = throttle.mock.results[0]?.value
   expect(await reserveBrowserPageDiscard(pageId, first.guest)).toBe(false)
 
-  vi.advanceTimersByTime(AGENT_PAGE_HOLD_IDLE_MS)
+  vi.advanceTimersByTime(30 * 60_000)
 
   expect(releaseThrottle).toHaveBeenCalledOnce()
+  expect(await reserveBrowserPageDiscard(pageId, first.guest)).toBe(true)
+})
+
+it('keeps the agent hold alive while an operation runs and expires it afterward', async () => {
+  const first = attach(88)
+  first.finishLoad()
+  await waitForBrowserPageReady(pageId, first.guest)
+  vi.useFakeTimers()
+  caller.agent = true
+
+  const releaseOp = claimBrowserMemoryPage(pageId, 'operation')
+  retainBrowserMemoryPageForAgent(pageId)
+  caller.agent = false
+  vi.advanceTimersByTime(60 * 60_000)
+  expect(await reserveBrowserPageDiscard(pageId, first.guest)).toBe(false)
+
+  releaseOp()
+  vi.advanceTimersByTime(30 * 60_000 - 1)
+  expect(await reserveBrowserPageDiscard(pageId, first.guest)).toBe(false)
+
+  vi.advanceTimersByTime(1)
   expect(await reserveBrowserPageDiscard(pageId, first.guest)).toBe(true)
 })

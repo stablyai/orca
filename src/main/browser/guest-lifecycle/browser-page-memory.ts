@@ -1,4 +1,10 @@
 import { getBrowserPageIdleDiscard } from './browser-page-idle-discard'
+import {
+  hasScheduledAgentBrowserPageHold,
+  holdAgentBrowserPage,
+  scheduleAgentBrowserPageHold,
+  unscheduleAgentBrowserPageHold
+} from './browser-page-agent-hold'
 import { BrowserError } from '../browser-error'
 import { isAgentRpcCaller } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { getActiveRpcCaller } from '../../runtime/rpc/callers/active-call'
@@ -101,7 +107,7 @@ export function claimBrowserMemoryPage(
   const wasHeld = claim.held
   claim.operations++
   if (ownership === 'agent' && pages.has(pageId) && isAgentRpcCaller(getActiveRpcCaller())) {
-    holdForAgent(pageId, claim)
+    holdAgentBrowserPage(pageId, claim)
   }
   const page = pages.get(pageId)
   if (page) {
@@ -127,40 +133,17 @@ export function claimBrowserMemoryPage(
       claim.pendingRendererId === undefined &&
       claims.get(pageId) === claim
     ) {
+      unscheduleAgentBrowserPageHold(pageId)
       claims.delete(pageId)
+    } else if (
+      !claim.operations &&
+      claim.held &&
+      claims.get(pageId) === claim &&
+      !hasScheduledAgentBrowserPageHold(pageId)
+    ) {
+      scheduleAgentBrowserPageHold(pageId, claim)
     }
   }
-}
-
-// Spans an agent's pauses between steps; a page it has left alone goes back to Memory Saver.
-export const AGENT_PAGE_HOLD_IDLE_MS = 30 * 60_000
-
-function holdForAgent(pageId: string, claim: Claim): void {
-  claim.held = true
-  clearTimeout(claim.heldTimer)
-  claim.heldTimer = setTimeout(() => releaseAgentHold(pageId, claim), AGENT_PAGE_HOLD_IDLE_MS)
-  claim.heldTimer.unref?.()
-}
-
-function releaseAgentHold(pageId: string, claim: Claim): void {
-  claim.heldTimer = undefined
-  if (claims.get(pageId) !== claim) {
-    return
-  }
-  if (claim.operations) {
-    holdForAgent(pageId, claim)
-    return
-  }
-  claim.held = false
-  const page = pages.get(pageId)
-  if (page?.claim !== claim) {
-    return
-  }
-  page.releaseThrottle?.()
-  page.releaseThrottle = null
-  page.invalidation?.notify()
-  // Memory Saver's attempt during the hold was refused; without this the page waits to be shown again.
-  getBrowserPageIdleDiscard().rearm(pageId)
 }
 
 /** `creatorRendererId` null means the creating renderer is already gone, so nothing is retained. */
@@ -176,7 +159,7 @@ export function retainBrowserMemoryPageForAgent(
   if (creatorRendererId !== undefined && !pages.has(pageId)) {
     claim.pendingRendererId = creatorRendererId
   }
-  holdForAgent(pageId, claim)
+  holdAgentBrowserPage(pageId, claim)
   claims.set(pageId, claim)
   const page = pages.get(pageId)
   if (page) {
@@ -190,7 +173,7 @@ export function retainBrowserMemoryPageForAgent(
 export function closeBrowserMemoryRenderer(rendererId: number): void {
   for (const [pageId, claim] of claims) {
     if (!pages.has(pageId) && claim.pendingRendererId === rendererId) {
-      clearTimeout(claim.heldTimer)
+      unscheduleAgentBrowserPageHold(pageId)
       claims.delete(pageId)
     }
   }
@@ -237,7 +220,7 @@ export async function acknowledgeBrowserPageRemoval(
 export function closeBrowserMemoryPage(pageId: string): void {
   getBrowserPageIdleDiscard().close(pageId)
   const page = pages.get(pageId)
-  clearTimeout(claims.get(pageId)?.heldTimer)
+  unscheduleAgentBrowserPageHold(pageId)
   claims.delete(pageId)
   if (!page) {
     return
