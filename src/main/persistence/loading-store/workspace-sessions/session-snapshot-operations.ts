@@ -10,7 +10,10 @@ import { pruneWorkspaceSessionBrowserHistory } from '../../../../shared/workspac
 
 import { workspaceSessionPatchNeedsFullNormalization } from './terminal-session-cleanup'
 
-import { setLocalWorkspaceSession } from './workspace-session-snapshot-publication'
+import {
+  deleteRetiredTerminalScrollbackSnapshots,
+  setLocalWorkspaceSession
+} from './workspace-session-snapshot-publication'
 import type { TerminalBindingRecoveryOperations } from '../terminal-bindings/terminal-binding-recovery'
 import {
   sessionSnapshotOperationsContext,
@@ -38,6 +41,7 @@ import { orderTerminalRowsByTabGroups } from '../../../../shared/workspace-layou
 import { rowShareRef } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { noteSlicedSessionPatch } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
+import { noteRuntimeRevisionRaises } from './runtime-partition-topology-fence'
 import { hasWslMoveFrozenSessions } from '../../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 
 export class SessionSnapshotOperations {
@@ -192,6 +196,45 @@ export class SessionSnapshotOperations {
     return true
   }
 
+  /** Main's retirement of an exited terminal's surface: `retire` only removes from the stored
+   *  session, inside `written`, so the whole-session normalization a window snapshot needs is
+   *  skipped (parity with setWorkspaceSession: terminal-surface-retirement-write.test.ts). */
+  retireTerminalSurfaceRows(
+    retire: (current: WorkspaceSessionState) => WorkspaceSessionState,
+    written: WrittenWorkspaceScope,
+    hostId?: string | null
+  ): boolean {
+    const resolved = resolveHostId(hostId)
+    const { runtime, sessions } = this[sessionSnapshotOperationsContext]
+    const previous = sessions.getWorkspaceSession(resolved)
+    const retired = retire(previous)
+    if (retired === previous) {
+      return false
+    }
+    const local = resolved === LOCAL_EXECUTION_HOST_ID
+    if (local) {
+      this.assertSnapshotAdmission(true)
+    }
+    if (runtime.durableMutationPhase === 'rollback') {
+      // As setWorkspaceSession does mid-rollback: no rebasing, whole-partition scope.
+      this.publishSession(
+        local ? keepWslMoveFrozenSessionsForStore(retired, previous) : retired,
+        resolved
+      )
+      return true
+    }
+    const rewrites = membershipRewritesFor(written)
+    let next = dropClosedTerminalTabs(retired, undefined, rewrites?.worktreeIds)
+    if (local) {
+      next = keepWslMoveFrozenSessionsForStore(next, previous)
+      deleteRetiredTerminalScrollbackSnapshots(this, previous, next)
+    }
+    // A paired server's window saves omit revisions; fence them as the host write does.
+    noteRuntimeRevisionRaises(runtime, resolved, next, previous)
+    this.publishSession(next, resolved, written, rewrites, true, previous)
+    return true
+  }
+
   /** `rewrites` collects what the Store's own normalization changed for a scoped write. */
   private publishSession(
     session: WorkspaceSessionState,
@@ -205,19 +248,20 @@ export class SessionSnapshotOperations {
       session = orderTerminalRowsByTabGroups(session, rewrites?.worktreeIds)
     }
     const scope = withStoreRewrites(written, rewrites)
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && previous && scope && !hasWslMoveFrozenSessions()) {
-      noteSlicedSessionPatch(
-        previous,
-        session,
-        [...scope.workspaces],
-        scope.refs?.size ? [...scope.refs] : undefined
-      )
-    }
     const { runtime, scheduling } = this[sessionSnapshotOperationsContext]
     if (hostId === LOCAL_EXECUTION_HOST_ID) {
       runtime.state.workspaceSession = session
     } else {
       storePartitionSession(runtime.state, hostId, withRequiredWorkspaceSessionMaps(session))
+    }
+    if (ORCA_LAYOUT_OWNER_IS_MAIN && previous && scope && !hasWslMoveFrozenSessions()) {
+      // Note the object readers will hold: a partition store wraps the session it is given.
+      noteSlicedSessionPatch(
+        previous,
+        this[sessionSnapshotOperationsContext].sessions.getWorkspaceSession(hostId),
+        [...scope.workspaces],
+        scope.refs?.size ? [...scope.refs] : undefined
+      )
     }
     scheduleSave(
       scheduling,

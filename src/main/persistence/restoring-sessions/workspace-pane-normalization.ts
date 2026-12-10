@@ -34,12 +34,14 @@ export function normalizeWorkspaceSessionPaneIdentities(
 ): {
   session: WorkspaceSessionState
   changed: boolean
+  /** The tabs whose layouts it rewrote; nothing else in the session changes. */
+  changedTabIds: string[]
   leafIdByInputLeafIdByTabId: Map<string, Map<string, string>>
   leafIdByPtyIdByTabId: Map<string, Map<string, string>>
   migrationUnsupportedEntries: MigrationUnsupportedPtyEntry[]
   legacyPaneKeyAliasEntries: LegacyPaneKeyAliasEntry[]
 } {
-  let changed = false
+  const changedTabIds: string[] = []
   const leafIdByInputLeafIdByTabId = new Map<string, Map<string, string>>()
   const leafIdByPtyIdByTabId = new Map<string, Map<string, string>>()
   const legacyPaneKeyAliasEntries: LegacyPaneKeyAliasEntry[] = []
@@ -91,11 +93,15 @@ export function normalizeWorkspaceSessionPaneIdentities(
       leafIdByPtyId.set(ptyId, leafId)
     }
     leafIdByPtyIdByTabId.set(tabId, leafIdByPtyId)
-    changed ||= normalized.changed
+    if (normalized.changed) {
+      changedTabIds.push(tabId)
+    }
   }
+  const changed = changedTabIds.length > 0
   return {
     session: changed ? { ...session, terminalLayoutsByTabId } : session,
     changed,
+    changedTabIds,
     leafIdByInputLeafIdByTabId,
     leafIdByPtyIdByTabId,
     // Alias replacement still requires callers to clear the legacy restart-required field.

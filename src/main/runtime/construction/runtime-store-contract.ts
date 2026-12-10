@@ -76,6 +76,7 @@ export type RuntimeStore = {
   setWorkspaceSession?: Store['setWorkspaceSession']
   patchWorkspaceSession?: Store['patchWorkspaceSession']
   retireSleepingAgentSession?: Store['retireSleepingAgentSession']
+  retireTerminalSurfaceRows?: Store['retireTerminalSurfaceRows']
   getRemoteLayoutSnapshots?: Store['getRemoteLayoutSnapshots']
   readTerminalScrollbackSnapshotAsync?: Store['readTerminalScrollbackSnapshotAsync']
   statTerminalScrollbackSnapshotSize?: Store['statTerminalScrollbackSnapshotSize']
