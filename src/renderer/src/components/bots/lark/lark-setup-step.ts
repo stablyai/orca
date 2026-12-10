@@ -20,6 +20,15 @@ export type LarkSetupStep =
   | { kind: 'pending-admin'; region: LarkRegion; app: ConnectorLarkAppStatus; error: string | null }
   | { kind: 'manual'; region: LarkRegion; error: string | null }
   | {
+      kind: 'manual-finish'
+      region: LarkRegion
+      app: ConnectorLarkAppStatus
+      connectedAt: number
+      pairingCode?: string
+      firstMessageReceived: boolean
+      error: string | null
+    }
+  | {
       kind: 'pairing'
       region: LarkRegion
       app: ConnectorLarkAppStatus
@@ -36,6 +45,14 @@ export type LarkSetupEvent =
   | { type: 'connected'; app: ConnectorLarkAppStatus }
   | { type: 'pending_admin'; app: ConnectorLarkAppStatus }
   | { type: 'pairing_needed'; app: ConnectorLarkAppStatus; pairingCode: string }
+  | {
+      type: 'manual_connected'
+      app: ConnectorLarkAppStatus
+      connectedAt: number
+      pairingCode?: string
+    }
+  | { type: 'manual_pairing_code_updated'; pairingCode?: string }
+  | { type: 'first_message_received'; app?: ConnectorLarkAppStatus }
   | { type: 'open_manual' }
   | { type: 'open_region' }
   | { type: 'not_you' }
@@ -94,6 +111,33 @@ export function reduceLarkSetupStep(state: LarkSetupStep, event: LarkSetupEvent)
         pairingCode: event.pairingCode,
         error: null
       }
+    case 'manual_connected':
+      return {
+        kind: 'manual-finish',
+        region: event.app.region,
+        app: event.app,
+        connectedAt: event.connectedAt,
+        ...(event.pairingCode ? { pairingCode: event.pairingCode } : {}),
+        firstMessageReceived: false,
+        error: null
+      }
+    case 'manual_pairing_code_updated':
+      return state.kind === 'manual-finish'
+        ? {
+            ...state,
+            ...(event.pairingCode ? { pairingCode: event.pairingCode } : { pairingCode: undefined })
+          }
+        : state
+    case 'first_message_received':
+      return state.kind === 'manual-finish'
+        ? {
+            ...state,
+            app: event.app ?? state.app,
+            pairingCode: undefined,
+            firstMessageReceived: true,
+            error: null
+          }
+        : state
     case 'open_manual':
       return { kind: 'manual', region: state.region, error: null }
     case 'open_region':

@@ -23,7 +23,6 @@ import { LarkRestClient } from '../../../lark/lark-rest-client'
 import type { LarkHostService } from '../../../lark/lark-host-service'
 import {
   cancelLarkQrSession,
-  clearLarkPairingCode,
   listLarkCandidatePeople,
   pollLarkQrSession,
   saveAndConnectLarkApp,
@@ -139,7 +138,7 @@ export const BOT_LARK_METHODS = [
         if (!cred?.ownerOpenId) {
           return ok({ paired: false })
         }
-        clearLarkPairingCode(appId)
+        host.router.clearPairingCode(appId)
         return ok({ paired: true, ownerOpenId: cred.ownerOpenId })
       })
   }),
@@ -185,7 +184,7 @@ export const BOT_LARK_METHODS = [
         if (cred && cred.botId !== botId) {
           return fail('app_not_found')
         }
-        clearLarkPairingCode(appId)
+        host.router.clearPairingCode(appId)
         await host.disconnectApp(appId, { deleteCredentials: true })
         await ctx.runtime.bots
           .update(botId, (saved) => ({

@@ -67,6 +67,17 @@ function pairKey(appId: string, id: string): string {
   return `${appId}\0${id}`
 }
 
+function deleteForApp(map: Map<string, { appId: string }>, appId: string): boolean {
+  let changed = false
+  for (const [key, entry] of map) {
+    if (entry.appId === appId) {
+      map.delete(key)
+      changed = true
+    }
+  }
+  return changed
+}
+
 function isEnoent(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
 }
@@ -142,6 +153,16 @@ export class LarkStateStore {
       this.schedulePersist()
     }
     return true
+  }
+
+  getLastInboundMessageAt(appId: string): number | undefined {
+    let latest: number | undefined
+    for (const entry of this.seenMessages.values()) {
+      if (entry.appId === appId && (latest === undefined || entry.seenAt > latest)) {
+        latest = entry.seenAt
+      }
+    }
+    return latest
   }
 
   pruneSeenMessages(now: number = Date.now()): number {
@@ -242,26 +263,10 @@ export class LarkStateStore {
   }
 
   purgeApp(appId: string): void {
-    let changed = false
-    for (const [key, entry] of this.threads) {
-      if (entry.appId === appId) {
-        this.threads.delete(key)
-        changed = true
-      }
-    }
-    for (const [key, entry] of this.seenPeople) {
-      if (entry.appId === appId) {
-        this.seenPeople.delete(key)
-        changed = true
-      }
-    }
-    for (const [key, entry] of this.seenMessages) {
-      if (entry.appId === appId) {
-        this.seenMessages.delete(key)
-        changed = true
-      }
-    }
-    if (changed) {
+    const t = deleteForApp(this.threads, appId)
+    const p = deleteForApp(this.seenPeople, appId)
+    const m = deleteForApp(this.seenMessages, appId)
+    if (t || p || m) {
       this.schedulePersist()
     }
   }

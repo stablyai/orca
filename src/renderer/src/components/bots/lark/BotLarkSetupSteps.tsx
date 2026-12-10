@@ -323,7 +323,7 @@ export function LarkManualStep(
           <BotHowToAsk
             text={t(
               'bots.lark.manual.step3',
-              'In <strong>Credentials & Basic Info</strong>, copy <strong>App ID</strong> and <strong>App Secret</strong>, paste them below, and click <strong>Connect</strong> (the connection must be online before the next step):'
+              'In <strong>Credentials & Basic Info</strong>, paste <strong>App ID</strong> and <strong>App Secret</strong> below, then click <strong>Connect</strong>.'
             )}
           />
           <div className="grid grid-cols-2 gap-2.5 text-foreground">
@@ -353,29 +353,12 @@ export function LarkManualStep(
             </div>
           </div>
         </li>
-        <li>
-          <BotHowToAsk
-            text={t(
-              'bots.lark.manual.step4',
-              'Back in <strong>Events & Callbacks</strong>: under <strong>Event Configuration</strong>, save <strong>Receive events through persistent connection</strong> and add <code>im.message.receive_v1</code>; under <strong>Callback Configuration</strong>, save <strong>Receive callbacks through persistent connection</strong> and add <code>card.action.trigger</code>.',
-              HOW_TO_ASK_ESCAPED
-            )}
-          />
-        </li>
-        <li>
-          <BotHowToAsk
-            text={t(
-              'bots.lark.manual.step5',
-              'In <strong>Version Management & Release</strong>, click <strong>Create a version</strong>, save, and <strong>Submit for release</strong> (approve as org admin if needed).'
-            )}
-          />
-        </li>
       </ol>
       <p className="text-xs leading-relaxed text-muted-foreground">
         {t(
           'bots.lark.manual.storageNote',
-          'Stored encrypted on {{host}}. Never sent to Orca Cloud. If Orca cannot read the app owner automatically, it shows a pairing message to DM {{name}}.',
-          { host: p.hostLabel, name: p.botName }
+          'Stored encrypted on {{host}}. Never sent to Orca Cloud. After connecting, Orca shows the remaining console steps.',
+          { host: p.hostLabel }
         )}
       </p>
       <LarkErrorAlert error={p.step.error} service={p.service} />

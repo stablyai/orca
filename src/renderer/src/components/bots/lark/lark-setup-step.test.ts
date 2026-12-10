@@ -78,6 +78,59 @@ describe('lark-setup-step', () => {
     expect(qr.kind === 'qr' && qr.expired).toBe(true)
   })
 
+  it('transitions manual -> manual-finish (with or without pairing) -> first_message_received', () => {
+    let step = reduceLarkSetupStep(INITIAL_LARK_SETUP_STEP, { type: 'open_manual' })
+    step = reduceLarkSetupStep(step, {
+      type: 'manual_connected',
+      app: { ...SAMPLE_APP, region: 'lark', ownerOpenId: undefined },
+      connectedAt: 1_700_000_000_000,
+      pairingCode: '482913'
+    })
+    expect(step).toEqual({
+      kind: 'manual-finish',
+      region: 'lark',
+      app: { ...SAMPLE_APP, region: 'lark', ownerOpenId: undefined },
+      connectedAt: 1_700_000_000_000,
+      pairingCode: '482913',
+      firstMessageReceived: false,
+      error: null
+    })
+
+    step = reduceLarkSetupStep(step, {
+      type: 'manual_pairing_code_updated',
+      pairingCode: '918273'
+    })
+    expect(step.kind === 'manual-finish' && step.pairingCode).toBe('918273')
+
+    const pairedApp = {
+      ...SAMPLE_APP,
+      region: 'lark' as const,
+      ownerOpenId: 'ou_owner_maya',
+      lastInboundMessageAt: 1_700_000_010_000
+    }
+    step = reduceLarkSetupStep(step, { type: 'first_message_received', app: pairedApp })
+    expect(step).toEqual({
+      kind: 'manual-finish',
+      region: 'lark',
+      app: pairedApp,
+      connectedAt: 1_700_000_000_000,
+      pairingCode: undefined,
+      firstMessageReceived: true,
+      error: null
+    })
+
+    const noPair = reduceLarkSetupStep(
+      { kind: 'manual', region: 'lark', error: null },
+      {
+        type: 'manual_connected',
+        app: { ...SAMPLE_APP, region: 'lark' },
+        connectedAt: 1_700_000_000_500
+      }
+    )
+    expect(noPair.kind === 'manual-finish' && noPair.pairingCode).toBeUndefined()
+    expect(noPair.kind === 'manual-finish' && noPair.firstMessageReceived).toBe(false)
+  })
+
   it('formats pairing commands, URLs, and permissions JSON cleanly', () => {
     expect(formatLarkPairingCommand('482913')).toBe('pair 482913')
     expect(larkDeveloperConsoleUrl('feishu')).toBe('https://open.feishu.cn/app')

@@ -1,15 +1,11 @@
 // @protected-copy: drawn inside the security-surface setup dialog
 import React, { useCallback, useEffect, useReducer, useRef, useState } from 'react'
-import { ExternalLink } from 'lucide-react'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { LarkIcon } from '@/components/icons/LarkIcon'
-import { Button } from '@/components/ui/button'
-import { DialogFooter } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { botLarkCalls } from '@/lib/bot-connector-host-calls'
 import { refreshBotLark } from '@/lib/bot-lark-state'
 import { useConnectorSetupOpen } from '@/lib/connector-setup-open'
-import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import type { Bot } from '../../../../../shared/bot-types'
 import type {
@@ -17,7 +13,6 @@ import type {
   LarkRegion
 } from '../../../../../shared/connector-bot-lark-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { ConnectorTryIt } from '../ConnectorTryIt'
 import {
   ConnectWaiting,
   ConnectorSetupHeader,
@@ -27,18 +22,21 @@ import {
 import { ConnectorSetupDialog, useSetupStepAside } from '../connector-setup-surface'
 import { useBotComputerLabel, useBotHostLabel } from '../use-bot-host-label'
 import {
+  LarkConnectedStep,
+  LarkManualFinishStep,
+  manualConnectedEvent,
+  pollManualFinish
+} from './BotLarkManualFinishStep'
+import {
   CopyFieldRow,
-  LarkErrorAlert,
   LarkManualStep,
   LarkPendingAdminStep,
-  LarkRegionAndQrSteps,
-  type LarkStepCommon
+  LarkRegionAndQrSteps
 } from './BotLarkSetupSteps'
 import {
   INITIAL_LARK_SETUP_STEP,
   LARK_SETUP_ERR,
   formatLarkPairingCommand,
-  larkOpenAppUrl,
   reduceLarkSetupStep,
   type LarkSetupStep
 } from './lark-setup-step'
@@ -74,55 +72,6 @@ async function probeApproval(
     void refreshBotLark(hostId)
     dispatch({ type: 'connected', app: { ...target, groupMsgStatus: res.value.groupMsgStatus } })
   }
-}
-
-function LarkConnectedStep(
-  p: LarkStepCommon & { region: LarkRegion; error: string | null; isLocal: boolean }
-): React.JSX.Element {
-  const t = useTranslate()
-  const v = { name: p.botName, host: p.hostLabel }
-  const dm = t('bots.lark.setup.tryItDmExample', "Summarize today's deploy")
-  const grp = t('bots.lark.setup.tryItGroupExample', '@{{name}} check staging logs', v)
-  const dmLead = t('bots.lark.setup.tryItDm', 'Direct message {{name}}', v)
-  const grpLead = t('bots.lark.setup.tryItGroup', 'or mention in any group {{name}} is in', v)
-  const awake = p.isLocal
-    ? t(
-        'bots.lark.setup.hostAwakeLocal',
-        '{{name}} listens while {{host}} is awake. Credentials stay encrypted on this computer.',
-        v
-      )
-    : t(
-        'bots.lark.setup.hostAwakeServer',
-        '{{name}} listens while {{host}} is running. Credentials stay encrypted on {{host}}.',
-        v
-      )
-  return (
-    <div className="space-y-4">
-      <ConnectorTryIt
-        heading={t('bots.lark.setup.tryIt', 'Try it in {{service}}', { service: p.service })}
-        ways={[
-          { key: 'dm', lead: dmLead, shown: dm, copy: dm },
-          { key: 'group', lead: grpLead, shown: grp, copy: grp }
-        ]}
-        note={t(
-          'bots.lark.setup.doneNote',
-          'Only you can ask {{name}} right now. Add people anytime in Connectors.',
-          v
-        )}
-      />
-      <p className="text-xs leading-relaxed text-muted-foreground">{awake}</p>
-      <LarkErrorAlert error={p.error} service={p.service} />
-      <DialogFooter>
-        <Button variant="outline" onClick={() => openAppHttpLink(larkOpenAppUrl(p.region))}>
-          {t('bots.lark.setup.openService', 'Open in {{service}}', { service: p.service })}
-          <ExternalLink className="size-3.5" />
-        </Button>
-        <Button autoFocus onClick={p.onClose}>
-          {t('bots.discord.setup.done', 'Done')}
-        </Button>
-      </DialogFooter>
-    </div>
-  )
 }
 
 export function BotLarkSetupDialog({
@@ -184,13 +133,22 @@ export function BotLarkSetupDialog({
 
   const qrSessionId = step.kind === 'qr' ? step.session.sessionId : null
   const qrActive = open && step.kind === 'qr' && !step.expired && step.error === null
-  const watch = step.kind === 'pairing' || step.kind === 'pending-admin' ? step : null
+  const watch =
+    step.kind === 'pairing' ||
+    step.kind === 'pending-admin' ||
+    (step.kind === 'manual-finish' && !step.firstMessageReceived)
+      ? step
+      : null
   useEffect(() => {
     if (!qrActive && (!open || !watch)) {
       return undefined
     }
     return installWindowVisibilityInterval({
-      intervalMs: qrActive ? 1_000 : watch?.kind === 'pairing' ? 2_000 : 10_000,
+      intervalMs: qrActive
+        ? 1_000
+        : watch?.kind === 'pairing' || watch?.kind === 'manual-finish'
+          ? 2_000
+          : 10_000,
       run: async () => {
         if (qrActive) {
           const left = Math.max(0, expiresAtRef.current - Date.now())
@@ -200,6 +158,8 @@ export function BotLarkSetupDialog({
           }
         } else if (watch?.kind === 'pending-admin') {
           await probeApproval(bot.hostId, watch.app, dispatch, false)
+        } else if (watch?.kind === 'manual-finish') {
+          await pollManualFinish(bot.hostId, watch, dispatch)
         } else if (watch) {
           const res = await botLarkCalls(bot.hostId).completePairing({ appId: watch.app.appId })
           if (res.ok && res.value.paired) {
@@ -264,11 +224,13 @@ export function BotLarkSetupDialog({
   const sv = { name: bot.name, service }
   const isCompactStep = step.kind === 'region' || step.kind === 'qr'
   const title =
-    step.kind === 'connected'
+    step.kind === 'connected' || (step.kind === 'manual-finish' && step.firstMessageReceived)
       ? t('bots.lark.setup.isIn', '{{name}} is in {{service}}', sv)
-      : step.kind === 'pending-admin'
-        ? t('bots.lark.setup.pendingTitle', 'Waiting for admin approval')
-        : t('bots.lark.setup.connectBotTitle', 'Connect {{name}} to {{service}}', sv)
+      : step.kind === 'manual-finish'
+        ? t('bots.lark.manualFinish.title', 'Finish in {{service}}', { service })
+        : step.kind === 'pending-admin'
+          ? t('bots.lark.setup.pendingTitle', 'Waiting for admin approval')
+          : t('bots.lark.setup.connectBotTitle', 'Connect {{name}} to {{service}}', sv)
   const signedApp = step.kind === 'connected' || step.kind === 'pending-admin' ? step.app : null
   const who =
     signedApp?.ownerName && signedApp.tenantName
@@ -316,11 +278,7 @@ export function BotLarkSetupDialog({
       return dispatch({ type: 'error', error: v.error })
     }
     void refreshBotLark(bot.hostId)
-    dispatch(
-      v.status === 'pairing_needed'
-        ? { type: 'pairing_needed', app: v.app, pairingCode: v.pairingCode }
-        : { type: v.status, app: v.app }
-    )
+    dispatch(manualConnectedEvent(v))
   }
   const common = { botName: bot.name, hostLabel: computerLabel, service, busy, onClose: close }
   const pickRegion = (region: LarkRegion) => dispatch({ type: 'pick_region', region })
@@ -340,11 +298,23 @@ export function BotLarkSetupDialog({
         connector={LARK}
         title={title}
         intro={
-          who || isCompactStep || step.kind === 'manual' ? '' : connectorSetupFor(bot, hostName)
+          who || isCompactStep || step.kind === 'manual' || step.kind === 'manual-finish'
+            ? ''
+            : connectorSetupFor(bot, hostName)
         }
-        done={step.kind === 'connected'}
+        done={
+          step.kind === 'connected' || (step.kind === 'manual-finish' && step.firstMessageReceived)
+        }
         line={
-          who ? (
+          step.kind === 'manual-finish' ? (
+            <span className="inline-flex items-center gap-1.5 text-[13px] text-muted-foreground">
+              <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-status-success" />
+              {t(
+                'bots.lark.manualFinish.connectedLine',
+                'Connected · persistent connection is live'
+              )}
+            </span>
+          ) : who ? (
             <SignedInAs who={who} disabled={busy} onNotYou={() => void onNotYou()} />
           ) : undefined
         }
@@ -384,6 +354,8 @@ export function BotLarkSetupDialog({
           onConnect={(id, sec) => void onManualConnect(id, sec)}
           onUseQr={() => dispatch({ type: 'open_region' })}
         />
+      ) : step.kind === 'manual-finish' ? (
+        <LarkManualFinishStep {...common} step={step} />
       ) : (
         <div className="space-y-4">
           <p className="text-sm leading-relaxed">
