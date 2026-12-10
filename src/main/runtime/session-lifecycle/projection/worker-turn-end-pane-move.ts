@@ -1,6 +1,5 @@
 import type { AgentTransitionDetector } from '../../../agent-hooks/observations/agent-transition-detector'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-import { isAgentPaneIdlePhase } from './automatic-pane-move'
 import { OrcaRuntimeWithRestartAgentPaneInPlace } from './restart-agent-pane-in-place'
 
 /** An account switch never restarts a dispatched worker mid-turn: that would cut the turn its
@@ -11,8 +10,8 @@ export abstract class OrcaRuntimeWithWorkerTurnEndPaneMove extends OrcaRuntimeWi
   private readonly movesAtWorkerTurnEnd = new Map<string, () => () => void>()
   private watchesWorkerTurnEnds = false
 
-  /** True when `pty` runs a dispatched worker mid-turn: `move` then runs after that turn's end, or
-   *  after the terminal's exit, when it finds nothing left to restart. */
+  /** True when `pty` runs a dispatched worker not known to be between turns: `move` then runs after
+   *  its turn's end, or after the terminal's exit, when it finds nothing left to restart. */
   protected moveAtWorkerTurnEnd(pty: RuntimePtyWorktreeRecord, move: () => void): boolean {
     const paneKey = this.paneOfPty(pty).paneKey
     const handle = this.handleByPtyId.get(pty.ptyId)
@@ -20,7 +19,7 @@ export abstract class OrcaRuntimeWithWorkerTurnEndPaneMove extends OrcaRuntimeWi
     if (
       !paneKey ||
       !handle ||
-      isAgentPaneIdlePhase(this.agentTransitions.phaseOf(paneKey)) ||
+      this.betweenTurns(paneKey) ||
       !(
         db?.getActiveDispatchForTerminal(handle, paneKey) ??
         db?.findActiveRemoteAttachmentForPane(paneKey)
@@ -60,5 +59,12 @@ export abstract class OrcaRuntimeWithWorkerTurnEndPaneMove extends OrcaRuntimeWi
       })
     }
     return true
+  }
+
+  /** A rest no hook row stands behind can be a title its timer cleared mid-turn. */
+  private betweenTurns(paneKey: string): boolean {
+    const phase = this.agentTransitions.phaseOf(paneKey)
+    const rows = this.getAgentStatusSnapshotForPaneFn?.(paneKey) ?? []
+    return phase === 'done' || (phase === 'rest' && rows.some((row) => !row.providerSessionOnly))
   }
 }

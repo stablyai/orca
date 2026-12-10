@@ -35,7 +35,13 @@ const HOOKLESS = {
   leafId: '44444444-4444-4444-8444-444444444444',
   terminalHandle: 'term_hookless'
 }
-const PANES = [WORKER, HOOKLESS, OTHER]
+const CLEARED = {
+  ptyId: 'pty-cleared',
+  tabId: 'tab-cleared',
+  leafId: '55555555-5555-4555-8555-555555555555',
+  terminalHandle: 'term_cleared'
+}
+const PANES = [WORKER, HOOKLESS, CLEARED, OTHER]
 const paneKeyOf = (pane: typeof WORKER) => `${pane.tabId}:${pane.leafId}`
 
 let folder: string
@@ -99,6 +105,20 @@ function savedLayout(): WorkspaceSessionState {
 it('moves a dispatched worker at its turn end, never mid-turn, when the account changes', async () => {
   folder = mkdtempSync(join(tmpdir(), 'orca-worker-turn-end-move-'))
   let session = savedLayout()
+  // One worker's turn is known by its hook row, the others' only by their terminal titles.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal hook status payload fixture
+  let row = {
+    paneKey: paneKeyOf(WORKER),
+    worktreeId: WORKSPACE,
+    connectionId: null,
+    agentType: 'claude',
+    state: 'working',
+    prompt: '',
+    receivedAt: 1,
+    stateStartedAt: 1,
+    updatedAt: 1
+  } as AgentStatusIpcPayload
+  const hookRows = (paneKey: string) => (paneKey === row.paneKey ? [row] : [])
   const workspace = storeFolderWorkspace({ id: 'ws', projectGroupId: 'group', folderPath: folder })
   const runtime = new OrcaRuntimeService(
     withDurableRuntimeStore(
@@ -110,7 +130,9 @@ it('moves a dispatched worker at its turn end, never mid-turn, when the account 
           session = next
         }
       })
-    )
+    ),
+    undefined,
+    { getAgentStatusSnapshotForPane: hookRows }
   )
   db = new OrchestrationDb(':memory:')
   runtime.setOrchestrationDb(db)
@@ -129,7 +151,7 @@ it('moves a dispatched worker at its turn end, never mid-turn, when the account 
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: 'tab-coordinator:33333333-3333-4333-8333-333333333333'
   })
-  for (const worker of [WORKER, HOOKLESS]) {
+  for (const worker of [WORKER, HOOKLESS, CLEARED]) {
     createRootDispatch(
       db,
       db.createTask({ spec: 'work', runId: run.id }).id,
@@ -137,38 +159,28 @@ it('moves a dispatched worker at its turn end, never mid-turn, when the account 
       paneKeyOf(worker)
     )
   }
-  // One worker's turn is known by its hook row, the other's only by its terminal title.
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal hook status payload fixture
-  let row = {
-    paneKey: paneKeyOf(WORKER),
-    worktreeId: WORKSPACE,
-    connectionId: null,
-    agentType: 'claude',
-    state: 'working',
-    prompt: '',
-    receivedAt: 1,
-    stateStartedAt: 1,
-    updatedAt: 1
-  } as AgentStatusIpcPayload
   let hookRowChanged = () => {}
   runtime.agentTransitions.attach({
     getStatusSnapshot: () => [row],
-    getStatusSnapshotForPane: (paneKey) => (paneKey === row.paneKey ? [row] : []),
+    getStatusSnapshotForPane: hookRows,
     subscribeStatusRowMutations: (listener) => {
       hookRowChanged = () => listener({ before: row, after: row })
       return () => {}
     }
   })
-  const hooklessTitle = (rawTitle: string, staleWorkingTitleClear = false) =>
+  const title = (pane: typeof WORKER, rawTitle: string, staleWorkingTitleClear = false) =>
     runtime.agentTransitions.noteTerminalSideEffects({
-      ptyId: HOOKLESS.ptyId,
+      ptyId: pane.ptyId,
       seq: 0,
       worktreeId: WORKSPACE,
-      paneKey: paneKeyOf(HOOKLESS),
+      paneKey: paneKeyOf(pane),
       connectionId: null,
       facts: [{ kind: 'title', normalizedTitle: rawTitle, rawTitle, staleWorkingTitleClear }]
     })
-  hooklessTitle('⠂ Claude Code')
+  title(HOOKLESS, '⠂ Claude Code')
+  // A title its timer cleared rests the pane without ending its turn, before the switch or after.
+  title(CLEARED, '⠂ Claude Code')
+  title(CLEARED, 'Claude Code', true)
   const accounts = { accounts: [], activeAccountId: 'next' }
   vi.spyOn(RuntimeAccountController.prototype, 'getClaudeAccountsSnapshot').mockReturnValue(
     accounts
@@ -183,20 +195,21 @@ it('moves a dispatched worker at its turn end, never mid-turn, when the account 
     runningSessions: 'restart'
   })
 
-  expect(summary).toEqual({ restarting: 3, notMoved: 0 })
-  // Restarts run in pane order, the workers' first: the other pane's proves both were passed.
+  expect(summary).toEqual({ restarting: 4, notMoved: 0 })
+  // Restarts run in pane order, the workers' first: the other pane's proves all three were passed.
   await vi.waitFor(() => expect(restarts()).toContain(OTHER.ptyId))
   expect(restarts()).toEqual([OTHER.ptyId])
 
-  // A title its timer cleared rests the pane without ending its turn: that worker still waits.
-  hooklessTitle('Claude Code', true)
+  title(HOOKLESS, 'Claude Code', true)
   row = { ...row, state: 'done', receivedAt: 2, stateStartedAt: 2, lastAssistantMessage: 'Done.' }
   hookRowChanged()
   await vi.waitFor(() => expect(restarts()).toContain(WORKER.ptyId))
   expect(restarts()).toEqual([OTHER.ptyId, WORKER.ptyId])
 
-  hooklessTitle('⠂ Claude Code')
-  hooklessTitle('✳ Claude Code')
-  await vi.waitFor(() => expect(restarts()).toHaveLength(3))
-  expect(restarts()[2]).toBe(HOOKLESS.ptyId)
+  for (const worker of [HOOKLESS, CLEARED]) {
+    title(worker, '⠂ Claude Code')
+    title(worker, '✳ Claude Code')
+  }
+  await vi.waitFor(() => expect(restarts()).toHaveLength(4))
+  expect(restarts().slice(2)).toEqual([HOOKLESS.ptyId, CLEARED.ptyId])
 })
