@@ -11,6 +11,7 @@ export async function waitForLocalWorktrees(app, timeoutMs = 30_000) {
         `(() => {
           const s = window.__store?.getState?.();
           if (!s) return 0;
+          if (s.workspaceSessionReady === false || s.hydrationSucceeded === false) return 0;
           const localWts = Object.values(s.worktreesByRepo ?? {})
             .flat()
             .filter((w) => w && (!w.hostId || w.hostId === 'local'));
