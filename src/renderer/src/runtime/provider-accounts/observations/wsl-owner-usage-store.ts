@@ -1,6 +1,6 @@
 import type {
   ProviderRateLimits,
-  RuntimeTargetUsageProvider
+  TargetUsageReadProvider
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 /** One provider's distro reading, or why this desktop has none for it. */
@@ -16,20 +16,25 @@ export type WslProviderUsageEntry = {
   retryAt: number
   /** Unattributed re-reads in a row; each one doubles the wait, up to the TTL. */
   attempts: number
+  /** Consecutive transient errors (Copilot backoff); doubles wait up to MAX_COPILOT_ERROR_BACKOFF_MS. */
+  errorStreak?: number
 }
 
 /** The account each wanted provider currently has selected for the distro. */
-export type WslProviderSelection = Partial<Record<RuntimeTargetUsageProvider, string | null>>
+export type WslProviderSelection = Partial<Record<TargetUsageReadProvider, string | null>>
 
 // Why: this read bypasses the poller, so it owns its cadence and honours the provider's Retry-After.
 const TTL_MS = 90_000
+const COPILOT_UNAVAILABLE_COOLDOWN_MS = 30 * 60 * 1000
+const COPILOT_ERROR_BACKOFF_BASE_MS = 180_000
+const MAX_COPILOT_ERROR_BACKOFF_MS = 30 * 60 * 1000
 // Why: a reading main could not attribute (switch mid-read) re-reads soon rather than never.
 const UNATTRIBUTED_RETRY_MS = 5_000
 // Why: a bogus Retry-After must not block forced refreshes or overflow the expiry timer.
 const MAX_RETRY_AFTER_MS = 6 * 60 * 60 * 1000
 // Why: cap automatic retries so a permanently unattributable read cannot loop forever.
 export const MAX_UNATTRIBUTED_RETRY_ATTEMPTS = 4
-const PROVIDERS: readonly RuntimeTargetUsageProvider[] = ['claude', 'codex']
+const PROVIDERS: readonly TargetUsageReadProvider[] = ['claude', 'codex', 'copilot']
 
 const entries = new Map<string, WslProviderUsageEntry>()
 const inFlight = new Map<string, { promise: Promise<void>; force: boolean }>()
@@ -38,7 +43,7 @@ const listenersByKey = new Map<string, Set<() => void>>()
 /** Readings are keyed by the account they were taken for, so another account's never matches. */
 export function wslProviderUsageKey(
   distro: string,
-  provider: RuntimeTargetUsageProvider,
+  provider: TargetUsageReadProvider,
   accountId: string | null
 ): string {
   return JSON.stringify([distro, provider, accountId])
@@ -75,7 +80,71 @@ function boundedRetryAt(usage: WslProviderUsage, now: number): number {
   return Math.min(header, now + MAX_RETRY_AFTER_MS)
 }
 
-function store(key: string, usage: WslProviderUsage, touched: Set<string>): number {
+const COPILOT_STABLE_UNAVAILABLE_KINDS = new Set([
+  'missing-credentials',
+  'cli-unavailable',
+  'usage-unavailable',
+  'no-subscription'
+])
+
+function copilotEntryForStore(
+  key: string,
+  usage: WslProviderUsage,
+  now: number,
+  retryAt: number
+): WslProviderUsageEntry {
+  const existing = entries.get(key)
+  const reading = usage.kind === 'read' ? usage.reading : undefined
+  if (reading === null || reading?.status === 'ok') {
+    // Plain TTL: stopped distros / policy skips recover at normal cadence; ok resets errorStreak.
+    return {
+      usage,
+      expiresAt: Math.max(now + TTL_MS, retryAt),
+      retryAt,
+      attempts: 0,
+      errorStreak: reading === null ? (existing?.errorStreak ?? 0) : 0
+    }
+  }
+  const failureKind = reading?.usageMetadata?.failureKind
+  if (
+    reading?.status === 'unavailable' &&
+    (failureKind === undefined || COPILOT_STABLE_UNAVAILABLE_KINDS.has(failureKind))
+  ) {
+    return {
+      usage,
+      expiresAt: Math.max(now + COPILOT_UNAVAILABLE_COOLDOWN_MS, retryAt),
+      retryAt,
+      attempts: 0,
+      errorStreak: 0
+    }
+  }
+  const errorStreak = (existing?.errorStreak ?? 0) + 1
+  const backoffMs = Math.min(
+    COPILOT_ERROR_BACKOFF_BASE_MS * 2 ** (errorStreak - 1),
+    MAX_COPILOT_ERROR_BACKOFF_MS
+  )
+  // Preserve last ok reading across transient `gh` outages (e.g. wake before network) for the same login.
+  const prevReading = existing?.usage.kind === 'read' ? existing.usage.reading : null
+  const prevOk = prevReading?.status === 'ok'
+  const prevProv = prevOk ? prevReading.usageMetadata?.authProvenance : undefined
+  const nextProv = reading?.usageMetadata?.authProvenance
+  const keepPrev =
+    reading?.status === 'unavailable' && prevOk && (!nextProv || !prevProv || nextProv === prevProv)
+  return {
+    usage: keepPrev && existing ? existing.usage : usage,
+    expiresAt: Math.max(now + backoffMs, retryAt),
+    retryAt,
+    attempts: 0,
+    errorStreak
+  }
+}
+
+function store(
+  provider: TargetUsageReadProvider,
+  key: string,
+  usage: WslProviderUsage,
+  touched: Set<string>
+): number {
   const now = Date.now()
   const retryAt = boundedRetryAt(usage, now)
   // Why: drop readings whose owner or account is no longer observed so retired keys cannot accumulate.
@@ -83,11 +152,13 @@ function store(key: string, usage: WslProviderUsage, touched: Set<string>): numb
     return retryAt
   }
   // Why never: a client that cannot read the distro (web) will not gain the ability by polling.
-  const expiresAt =
-    usage.kind === 'failed' && usage.reason === 'unsupported-owner'
-      ? Infinity
-      : Math.max(now + TTL_MS, retryAt)
-  entries.set(key, { usage, expiresAt, retryAt, attempts: 0 })
+  const unsupported = usage.kind === 'failed' && usage.reason === 'unsupported-owner'
+  const entry = unsupported
+    ? { usage, expiresAt: Infinity, retryAt, attempts: 0, errorStreak: 0 }
+    : provider === 'copilot'
+      ? copilotEntryForStore(key, usage, now, retryAt)
+      : { usage, expiresAt: Math.max(now + TTL_MS, retryAt), retryAt, attempts: 0 }
+  entries.set(key, entry)
   touched.add(key)
   return retryAt
 }
@@ -119,8 +190,8 @@ export function requestWslOwnerUsage(
   force = false
 ): Promise<void> {
   const now = Date.now()
-  const due = new Map<RuntimeTargetUsageProvider, string>()
-  const queued: WslProviderSelection = {}
+  const due = new Map<TargetUsageReadProvider, string>()
+  const queuedByFlight = new Map<Promise<void>, WslProviderSelection>()
   const waiting = new Set<Promise<void>>()
   for (const provider of PROVIDERS) {
     if (!(provider in selection)) {
@@ -138,34 +209,51 @@ export function requestWslOwnerUsage(
     } else {
       waiting.add(running.promise)
       if (force && !running.force) {
+        let queued = queuedByFlight.get(running.promise)
+        if (!queued) {
+          queued = {}
+          queuedByFlight.set(running.promise, queued)
+        }
         queued[provider] = account
       }
     }
   }
+  // Why separate reads: Copilot's distro probe plus `gh` call is slower and must not hold Claude/Codex.
+  const copilotKey = due.get('copilot')
+  due.delete('copilot')
   if (due.size > 0) {
     waiting.add(readWslUsageBatch(distro, due, force))
+  }
+  if (copilotKey) {
+    waiting.add(readWslUsageBatch(distro, new Map([['copilot', copilotKey]]), force))
+  }
+  // Why per-flight replay: a queued forced Claude/Codex read must start when its own flight settles, not behind Copilot.
+  for (const [flight, queued] of queuedByFlight) {
+    waiting.add(
+      flight.then(async () => {
+        for (const provider of PROVIDERS) {
+          if (
+            provider in queued &&
+            !listenersByKey.has(wslProviderUsageKey(distro, provider, queued[provider] ?? null))
+          ) {
+            delete queued[provider]
+          }
+        }
+        if (Object.keys(queued).length > 0) {
+          await requestWslOwnerUsage(distro, queued, true)
+        }
+      })
+    )
   }
   if (waiting.size === 0) {
     return Promise.resolve()
   }
-  return Promise.all(waiting).then(async () => {
-    for (const provider of PROVIDERS) {
-      if (
-        provider in queued &&
-        !listenersByKey.has(wslProviderUsageKey(distro, provider, queued[provider] ?? null))
-      ) {
-        delete queued[provider]
-      }
-    }
-    if ('claude' in queued || 'codex' in queued) {
-      await requestWslOwnerUsage(distro, queued, true)
-    }
-  })
+  return Promise.all(waiting).then(() => undefined)
 }
 
 function readWslUsageBatch(
   distro: string,
-  due: ReadonlyMap<RuntimeTargetUsageProvider, string>,
+  due: ReadonlyMap<TargetUsageReadProvider, string>,
   force: boolean
 ): Promise<void> {
   const touched = new Set<string>()
@@ -181,10 +269,15 @@ function readWslUsageBatch(
         for (const [provider, requested] of due) {
           const attributed = read?.[provider]
           if (!read) {
-            store(requested, { kind: 'failed', reason: 'unsupported-owner' }, touched)
+            store(provider, requested, { kind: 'failed', reason: 'unsupported-owner' }, touched)
           } else if (attributed) {
             const key = wslProviderUsageKey(distro, provider, attributed.accountId)
-            const retryAt = store(key, { kind: 'read', reading: attributed.reading }, touched)
+            const retryAt = store(
+              provider,
+              key,
+              { kind: 'read', reading: attributed.reading },
+              touched
+            )
             if (key !== requested) {
               // Why carry retryAt: a 429 for that account still applies to the next read.
               markUnattributed(requested, touched, retryAt)
@@ -195,8 +288,8 @@ function readWslUsageBatch(
         }
       },
       () => {
-        for (const key of due.values()) {
-          store(key, { kind: 'failed', reason: 'unreachable' }, touched)
+        for (const [provider, key] of due) {
+          store(provider, key, { kind: 'failed', reason: 'unreachable' }, touched)
         }
       }
     )

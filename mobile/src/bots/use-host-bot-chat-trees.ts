@@ -13,6 +13,7 @@ import { subscribeSharedClientEvents } from '../transport/connection/shared-clie
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { rpcClientForExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import type { HostBotListing } from './host-bot-listing'
+import { hostBotFoldKey } from './host-bot-fold-key'
 import { useBotChatFolds } from './bot-chat-fold-store'
 import { useBotChatSteps } from './bot-chat-steps-store'
 import {
@@ -31,6 +32,7 @@ export function useHostBotChatListInputs(args: {
   pairedHostId: string | undefined
   hostCapabilities: readonly string[]
   listings: readonly HostBotListing[]
+  opens: ReadonlySet<string>
   pausedOpen: boolean
 }): Pick<HostBotSectionInputs, 'pairedHostId' | 'chatTrees' | 'chatFolds' | 'chatSteps'> {
   const chatTrees = useHostBotChatTrees(args)
@@ -43,16 +45,17 @@ export function useHostBotChatListInputs(args: {
   )
 }
 
-/** Each listed bot's chats, which a folded row counts; a paused bot's once the Paused section opens.
+/** The chats of each bot opened on this phone, which it lists; a paused bot's while the Paused section is open.
  *  The paired host's bots re-read on a botsChanged that names them, a reconnect and the foreground;
  *  another server's, with each read of its listing (it sends the phone no notices). */
 export function useHostBotChatTrees(args: {
   client: RpcClient | null
   hostCapabilities: readonly string[]
   listings: readonly HostBotListing[]
+  opens: ReadonlySet<string>
   pausedOpen: boolean
 }): HostBotChatTrees {
-  const { client, hostCapabilities, listings, pausedOpen } = args
+  const { client, hostCapabilities, listings, opens, pausedOpen } = args
   const [trees, setTrees] = useState<HostBotChatTrees>(NO_TREES)
   const [reads] = useState(() => startBotChatTreeReads(setTrees))
   // The listing each server's bots were last read for: its `bots` list is new only on a read.
@@ -76,7 +79,10 @@ export function useHostBotChatTrees(args: {
         continue
       }
       for (const bot of listing.bots) {
-        if (!bot.paused || pausedOpen) {
+        if (
+          opens.has(hostBotFoldKey(hostId, bot.folderWorkspaceId)) &&
+          (!bot.paused || pausedOpen)
+        ) {
           wanted.set(hostBotTreeKey(hostId, bot.id), { hostId, botId: bot.id, client: hostClient })
         }
       }
@@ -87,7 +93,7 @@ export function useHostBotChatTrees(args: {
     }
     reads.want(wanted)
     reads.readWhere((bot) => reread.includes(bot.hostId))
-  }, [reads, client, hostCapabilities, listings, pausedOpen])
+  }, [reads, client, hostCapabilities, listings, opens, pausedOpen])
 
   useEffect(() => {
     if (!client) {

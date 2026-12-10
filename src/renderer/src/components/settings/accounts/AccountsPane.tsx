@@ -20,6 +20,7 @@ import { SettingsSectionStack } from '../section-layout/SettingsSectionStack'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { providerAccountMatchesView } from '../../provider-accounts/provider-account-visibility'
 import { GrokAccountsSection } from './providers/GrokAccountsSection'
+import { RemoteCliUsageAccountsSection } from './providers/RemoteCliUsageAccountsSection'
 import { AntigravityAccountsSection } from './providers/AntigravityAccountsSection'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { renderAccountsUsageSections } from './accounts-pane-usage-sections'
@@ -341,7 +342,22 @@ export function AccountsPane({
     !isWebClientLocation()
       ? localSection(getAccountsGeminiSearchEntries(), renderGeminiAccountsSection(model, t))
       : null,
-    localSection(getAccountsGrokSearchEntries(), <GrokAccountsSection key="grok" />),
+    matches(getAccountsGrokSearchEntries()) ? (
+      readsOwnerLocalAccounts ? (
+        <GrokAccountsSection key="grok" />
+      ) : scopeEnvironmentId ? (
+        <RemoteCliUsageAccountsSection
+          key={`grok:${accountOwnerKey}`}
+          provider="grok"
+          environmentId={scopeEnvironmentId}
+          hostLabel={remoteServerLabel ?? ''}
+          usage={remoteRateLimits?.grok ?? null}
+          authConfigured={remoteRateLimits?.grokAuthConfigured === true}
+          loaded={roster.ownerUsage?.environmentId === scopeEnvironmentId}
+          onRefreshed={(next) => roster.applyRemoteUsageSnapshot(scopeEnvironmentId, 'grok', next)}
+        />
+      ) : null
+    ) : null,
     managedDataShown ? (
       <ManagedDataAccountsSection key={accountOwnerKey} provider="opencode" target={accountOwner} />
     ) : null,
@@ -354,6 +370,17 @@ export function AccountsPane({
       accountOwnerKey,
       isRemoteAccountScope,
       readsOwnerGrokCursor: readsOwnerLocalAccounts,
+      remoteCliUsage:
+        !readsOwnerLocalAccounts && scopeEnvironmentId
+          ? {
+              environmentId: scopeEnvironmentId,
+              hostLabel: remoteServerLabel ?? '',
+              rateLimits: remoteRateLimits,
+              loaded: roster.ownerUsage?.environmentId === scopeEnvironmentId,
+              onRefreshed: (provider, next) =>
+                roster.applyRemoteUsageSnapshot(scopeEnvironmentId, provider, next)
+            }
+          : null,
       usageCredentialHost,
       usageCredentialHostNamed: Boolean(remoteServerName?.trim()),
       usageHostSettings,

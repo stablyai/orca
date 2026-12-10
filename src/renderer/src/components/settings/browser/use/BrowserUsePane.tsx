@@ -25,6 +25,7 @@ import { BrowserUseComputerUseNotice } from './BrowserUseComputerUseNotice'
 import { BrowserUseEnableSwitch } from './BrowserUseEnableSwitch'
 import { BrowserUseSkillStep } from './BrowserUseSkillStep'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { getDefaultBrowserProfileForHost } from '@/store/slices/browser/hosts/browser-host-state'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { BrowserUseCookieImportStep } from './BrowserUseCookieImportStep'
 import { useTranslate } from '@/i18n/use-translate'
@@ -94,8 +95,11 @@ function BrowserUseSetupContent({
     void fetchBrowserSessionProfiles()
   }, [browserUseEnabled, fetchBrowserSessionProfiles])
 
-  const defaultProfile = browserSessionProfiles.find((p) => p.id === 'default')
-  const cookiesImported = !!defaultProfile?.source
+  // Why: the import lands in the profile the host's new tabs default to, not always Default.
+  const targetProfileId =
+    useAppStore((s) => getDefaultBrowserProfileForHost(s, hostId)) ?? 'default'
+  const targetProfile = browserSessionProfiles.find((p) => p.id === targetProfileId)
+  const cookiesImported = !!targetProfile?.source
 
   const {
     installed: skillDetected,
@@ -109,8 +113,8 @@ function BrowserUseSetupContent({
     sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS
   })
 
-  const isImportingDefault =
-    browserSessionImportState?.profileId === 'default' &&
+  const isImporting =
+    browserSessionImportState?.profileId === targetProfileId &&
     browserSessionImportState.status === 'importing'
 
   const showSkillStep = matchesSettingsSearch(searchQuery, [getBrowserUsePaneSearchEntries()[0]])
@@ -121,8 +125,8 @@ function BrowserUseSetupContent({
   const completedCount = steps.filter(Boolean).length
   const skillDisabled = Boolean(skillRuntime.installDisabledReason)
 
-  const sourceLabel = defaultProfile?.source
-    ? `${BROWSER_FAMILY_LABELS[defaultProfile.source.browserFamily] ?? defaultProfile.source.browserFamily}${defaultProfile.source.profileName ? ` (${defaultProfile.source.profileName})` : ''}`
+  const sourceLabel = targetProfile?.source
+    ? `${BROWSER_FAMILY_LABELS[targetProfile.source.browserFamily] ?? targetProfile.source.browserFamily}${targetProfile.source.profileName ? ` (${targetProfile.source.profileName})` : ''}`
     : null
 
   if (!browserUseEnabled) {
@@ -219,7 +223,8 @@ function BrowserUseSetupContent({
       {showCookieImportStep ? (
         <BrowserUseCookieImportStep
           cookiesImported={cookiesImported}
-          isImportingDefault={isImportingDefault}
+          profileId={targetProfileId}
+          isImporting={isImporting}
           sourceLabel={sourceLabel}
           destinationRoute={importDestinationRoute}
           onConfigureMoreBrowsers={onConfigureMoreBrowsers}

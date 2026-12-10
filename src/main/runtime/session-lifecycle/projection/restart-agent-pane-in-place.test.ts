@@ -163,6 +163,43 @@ const codexRestartSpec = {
   useSelectedAccount: true as const
 }
 
+const windowsCodexRestartSpec = {
+  ...codexRestartSpec,
+  providerSession: {
+    ...codexRestartSpec.providerSession,
+    transcriptPath:
+      'C:\\Users\\user\\.codex\\sessions\\2026\\12\\08\\rollout-019b-codex-thread.jsonl'
+  }
+}
+
+it('refuses before stopping a Windows pane whose Codex chat was recorded in Linux', async () => {
+  const { runtime, stopped } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+  const prepareCodexAccountRestart = vi.fn(async () => {
+    throw new Error('unreachable')
+  })
+  runtime.setPtyController({
+    write: () => true,
+    kill: () => true,
+    stopAndWait: async (ptyId: string) => {
+      stopped.push(ptyId)
+      return true
+    },
+    prepareCodexAccountRestart,
+    getForegroundProcess: async () => 'codex'
+  })
+  const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+  try {
+    const result = await runtime.restartAgentPaneInPlace(RUNNING, codexRestartSpec)
+    expect(prepareCodexAccountRestart).not.toHaveBeenCalled()
+    expect({ result, stopped }).toEqual({
+      result: { ok: false, reason: 'no_resume_command' },
+      stopped: []
+    })
+  } finally {
+    platformSpy.mockRestore()
+  }
+})
+
 it('refuses before stopping when Windows Codex account-restart preparation refuses', async () => {
   const { runtime, stopped } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
   const prepareCodexAccountRestart = vi.fn(async () => {
@@ -180,7 +217,7 @@ it('refuses before stopping when Windows Codex account-restart preparation refus
   })
   const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
   try {
-    const result = await runtime.restartAgentPaneInPlace(RUNNING, codexRestartSpec)
+    const result = await runtime.restartAgentPaneInPlace(RUNNING, windowsCodexRestartSpec)
     expect(prepareCodexAccountRestart).toHaveBeenCalledTimes(1)
     expect({ result, stopped }).toEqual({ result: { ok: false, reason: 'busy' }, stopped: [] })
   } finally {

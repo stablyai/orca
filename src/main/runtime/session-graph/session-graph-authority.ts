@@ -20,6 +20,7 @@ import {
 import {
   blockedWslDistroForPath,
   runAsWslUserAct,
+  WslBridgeOfflineError,
   wslDistroForPath
 } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { wslDistroHoldMessage } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
@@ -204,6 +205,9 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
       } else {
         // Background work holds with Start, before any physical folder check.
         const blocked = await blockedWslDistroForPath(workspace.folderPath)
+        if (blocked?.state === 'offline') {
+          throw new WslBridgeOfflineError(blocked.distro)
+        }
         if (blocked) {
           throw new Error(wslDistroHoldMessage(blocked.distro, blocked.state))
         }
