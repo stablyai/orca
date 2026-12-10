@@ -155,8 +155,11 @@ export function seedMultiHostStore(store: ReturnType<typeof createTestStore>): F
       }
       const paneKey = `${tabId}:${leafId}`
       sleepingAgentSessionsByPaneKey[paneKey] = makeSleepingRecord(paneKey, wtId, 1_700_000_000_000)
-      const visitKey = host.hostId === LOCAL_EXECUTION_HOST_ID ? wtId : `${host.hostId}|${wtId}`
-      lastVisitedAtByWorktreeId[visitKey] = 1_700_000_000_000 + counter
+      // ssh:target-2 starts with no visit history, so its first visit has no acknowledged record.
+      if (host.hostId !== 'ssh:target-2') {
+        const visitKey = host.hostId === LOCAL_EXECUTION_HOST_ID ? wtId : `${host.hostId}|${wtId}`
+        lastVisitedAtByWorktreeId[visitKey] = 1_700_000_000_000 + counter
+      }
     }
   }
 

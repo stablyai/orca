@@ -55,6 +55,8 @@ export type WorkspaceSessionKeyedWrite = {
   entries?: WorkspaceSessionFieldEntries
   removals?: Record<string, string[]>
   terminalPresence?: KeyedTerminalPresenceScope
+  /** Full visit record, for hosts main holds no copy of. */
+  lastVisitedSource?: Readonly<Record<string, number>>
 }
 
 export function buildWorkspaceSessionKeyedWrite(
@@ -230,27 +232,27 @@ export function buildWorkspaceSessionKeyedWrite(
     }
   }
 
+  const applyTabChanges = (
+    field: string,
+    changes: { entries: Record<string, unknown>; removals: readonly string[] }
+  ): void => {
+    if (Object.keys(changes.entries).length > 0) {
+      entries[field] = changes.entries
+    }
+    changes.removals.forEach((tabId) => recordRemove(field, tabId))
+  }
   if (terminalLayoutTabIds) {
     const builtLayouts = buildKeyedTerminalLayoutEntries(snapshot, terminalLayoutTabIds)
     if (!builtLayouts) {
       return null
     }
-    if (Object.keys(builtLayouts.entries).length > 0) {
-      entries[TERMINAL_LAYOUTS_KEYED_FIELD] = builtLayouts.entries
-    }
-    for (const tabId of builtLayouts.removals) {
-      recordRemove(TERMINAL_LAYOUTS_KEYED_FIELD, tabId)
-    }
+    applyTabChanges(TERMINAL_LAYOUTS_KEYED_FIELD, builtLayouts)
   }
-
   if (localOnlyScrollbackTabIds) {
-    const builtLocalOnly = buildKeyedLocalOnlyScrollbackChanges(snapshot, localOnlyScrollbackTabIds)
-    if (Object.keys(builtLocalOnly.entries).length > 0) {
-      entries.localOnlyScrollbackByTabId = builtLocalOnly.entries
-    }
-    for (const tabId of builtLocalOnly.removals) {
-      recordRemove('localOnlyScrollbackByTabId', tabId)
-    }
+    applyTabChanges(
+      'localOnlyScrollbackByTabId',
+      buildKeyedLocalOnlyScrollbackChanges(snapshot, localOnlyScrollbackTabIds)
+    )
   }
 
   let unifiedData: PersistedUnifiedTabSessionData | undefined
@@ -270,9 +272,7 @@ export function buildWorkspaceSessionKeyedWrite(
       }
     }
     for (const [field, keys] of Object.entries(unified.removals)) {
-      for (const key of keys) {
-        recordRemove(field, key)
-      }
+      keys.forEach((key) => recordRemove(field, key))
     }
   }
 
@@ -295,17 +295,17 @@ export function buildWorkspaceSessionKeyedWrite(
   if (collectTeammateViewTabIds(teammateCheck).size > 0) {
     return null
   }
-  const terminalPresence: KeyedTerminalPresenceScope | undefined =
-    tabsWorktrees || presenceTabIds
-      ? {
-          ...(tabsWorktrees ? { tabsWorktrees } : {}),
-          ...(presenceTabIds ? { tabIds: presenceTabIds } : {})
-        }
-      : undefined
+  const terminalPresence: KeyedTerminalPresenceScope = {
+    ...(tabsWorktrees ? { tabsWorktrees } : {}),
+    ...(presenceTabIds ? { tabIds: presenceTabIds } : {})
+  }
   return {
     ...(globalFields && Object.keys(globalFields).length > 0 ? { fields: globalFields } : {}),
     ...(Object.keys(entries).length > 0 ? { entries } : {}),
     ...(Object.keys(removals).length > 0 ? { removals } : {}),
-    ...(terminalPresence ? { terminalPresence } : {})
+    ...(tabsWorktrees || presenceTabIds ? { terminalPresence } : {}),
+    ...(ORCA_LAYOUT_OWNER_IS_MAIN && entries[LAST_VISITED_KEYED_FIELD]
+      ? { lastVisitedSource: snapshot.lastVisitedAtByWorktreeId }
+      : {})
   }
 }

@@ -18,8 +18,11 @@ import {
 import { settleSessionWrites, type SessionWriteOutcome } from './desktop-relay-write-plan'
 import type {
   AcknowledgedWorkspaceSessionEntries,
-  WorkspaceSessionEntriesDiff
+  WorkspaceSessionEntriesDiff,
+  WorkspaceSessionFieldEntries
 } from './workspace-session-acknowledged-entries'
+import { isWorkspaceSessionRecord } from '../../../../../shared/workspace-session/workspace-session-host-records'
+import { isEmptyContainerHost } from './workspace-session-keyed-terminal-presence'
 import type { WorkspaceSessionKeyedWrite } from './workspace-session-keyed-write'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { recordLayoutFallback } from '../../../../../shared/workspace-layout/layout-fallback-counters'
@@ -34,10 +37,7 @@ import {
   completeSecondarySelectionFields,
   isSkippedMainOwnedPartition
 } from './secondary-window-session-patch'
-import {
-  emptiesNonContainerHostField,
-  routeKeyedWriteByHost
-} from './workspace-session-keyed-host-routing'
+import { routeKeyedWriteByHost } from './workspace-session-keyed-host-routing'
 import { verifyKeyedSessionWriteOracle } from './workspace-session-keyed-write-oracle'
 
 const declineKeyedWrite = (): null => {
@@ -221,4 +221,32 @@ export function patchWorkspaceSessionEntriesByHost(
   return settleSessionWrites(writes, null).then(() =>
     skipped ? { pendingFields: fields } : undefined
   )
+}
+
+/** True when a non-empty-container host would lose its last entry of a field (whole split omits it; #23914). */
+function emptiesNonContainerHostField(
+  state: HostPersistenceState,
+  acknowledged: AcknowledgedWorkspaceSessionEntries,
+  hostId: ExecutionHostId,
+  hostEntries: WorkspaceSessionFieldEntries | undefined,
+  hostRemovals: Record<string, string[]> | undefined
+): boolean {
+  if (!hostRemovals || isEmptyContainerHost(state, hostId)) {
+    return false
+  }
+  for (const [field, removeKeys] of Object.entries(hostRemovals)) {
+    const prev = acknowledged.acknowledgedField(hostId, field)
+    if (!isWorkspaceSessionRecord(prev)) {
+      continue
+    }
+    const setEntries = hostEntries?.[field]
+    if (setEntries && Object.keys(setEntries).length > 0) {
+      continue
+    }
+    const removeSet = new Set(removeKeys)
+    if (!Object.keys(prev).some((key) => !removeSet.has(key))) {
+      return true
+    }
+  }
+  return false
 }

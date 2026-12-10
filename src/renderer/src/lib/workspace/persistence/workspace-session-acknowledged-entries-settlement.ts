@@ -245,6 +245,16 @@ export class AcknowledgedSettlementTracker {
     if (!allTouchedSettled || [...this.forgottenHosts].some((h) => !args.isSkippedHost(h))) {
       return false
     }
+    // Entries only patch a copy main acknowledged; without one the whole path sends the field whole.
+    for (const hostId of args.touchedHosts) {
+      const fields = new Set([
+        ...Object.keys(args.entriesByHost.get(hostId) ?? {}),
+        ...Object.keys(args.removalsByHost.get(hostId) ?? {})
+      ])
+      if ([...fields].some((field) => !this.hasAcknowledgedField(hostId, field))) {
+        return false
+      }
+    }
     const hasForgottenField = [...this.forgottenHostFields].some(([hostId, fields]) => {
       const carried = args.fieldsByHost.get(hostId)
       return (

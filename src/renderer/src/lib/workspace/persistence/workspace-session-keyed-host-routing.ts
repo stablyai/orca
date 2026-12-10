@@ -20,17 +20,16 @@ import type { WorkspaceSessionKeyedWrite } from './workspace-session-keyed-write
 import { isSkippedMainOwnedPartition } from './secondary-window-session-patch'
 import {
   keyedInputOutputFields,
+  LAST_VISITED_KEYED_FIELD,
   LAST_KNOWN_RELAY_PTY_KEYED_FIELD,
   PTY_IDS_BY_TAB_KEYED_FIELD,
   SLEEPING_AGENTS_KEYED_FIELD,
   TERMINAL_LAYOUTS_KEYED_FIELD
 } from './workspace-session-keyed-scopes'
 import { TERMINAL_TITLE_SCOPE } from './workspace-session-title-partitions'
+import { carryWholeLastVisitedWhereUnacknowledged } from './workspace-session-keyed-last-visited'
 import { worktreeIdForTerminalLayoutTab } from './main-owned-terminal-layout-keyed'
-import {
-  applyKeyedTerminalPresence,
-  isEmptyContainerHost
-} from './workspace-session-keyed-terminal-presence'
+import { applyKeyedTerminalPresence } from './workspace-session-keyed-terminal-presence'
 
 function isParkedContestedEntry(
   state: HostPersistenceState,
@@ -266,6 +265,23 @@ export function routeKeyedWriteByHost(args: {
     }
   }
 
+  if (
+    ORCA_LAYOUT_OWNER_IS_MAIN &&
+    built.lastVisitedSource &&
+    !carryWholeLastVisitedWhereUnacknowledged({
+      source: built.lastVisitedSource,
+      entriesByHost,
+      fieldsByHost,
+      acknowledged,
+      ownerOf: (key) =>
+        resolveKeyedEntryOwner(LAST_VISITED_KEYED_FIELD, key, state, hostIdByWorktreeId),
+      isContested: (worktreeId, key) =>
+        isContestedWorkspace(state, routing, LAST_VISITED_KEYED_FIELD, worktreeId, key)
+    })
+  ) {
+    return null
+  }
+
   if (built.fields && Object.keys(built.fields).length > 0) {
     touchedHosts.add(LOCAL_EXECUTION_HOST_ID)
     if (ORCA_LAYOUT_OWNER_IS_MAIN) {
@@ -283,32 +299,4 @@ export function routeKeyedWriteByHost(args: {
     hostInputs,
     sawSkippedMainOwned
   }
-}
-
-/** True when a non-empty-container host would lose its last entry of a field (whole split omits it; #23914). */
-export function emptiesNonContainerHostField(
-  state: HostPersistenceState,
-  acknowledged: AcknowledgedWorkspaceSessionEntries,
-  hostId: ExecutionHostId,
-  hostEntries: WorkspaceSessionFieldEntries | undefined,
-  hostRemovals: Record<string, string[]> | undefined
-): boolean {
-  if (!hostRemovals || isEmptyContainerHost(state, hostId)) {
-    return false
-  }
-  for (const [field, removeKeys] of Object.entries(hostRemovals)) {
-    const prev = acknowledged.acknowledgedField(hostId, field)
-    if (!isWorkspaceSessionRecord(prev)) {
-      continue
-    }
-    const setEntries = hostEntries?.[field]
-    if (setEntries && Object.keys(setEntries).length > 0) {
-      continue
-    }
-    const removeSet = new Set(removeKeys)
-    if (!Object.keys(prev).some((key) => !removeSet.has(key))) {
-      return true
-    }
-  }
-  return false
 }
