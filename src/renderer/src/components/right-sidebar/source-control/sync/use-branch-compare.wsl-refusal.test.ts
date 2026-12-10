@@ -129,3 +129,17 @@ it('does not re-run a refused compare while its branch section is hidden', async
 
   expect(getRuntimeGitBranchCompare).not.toHaveBeenCalled()
 })
+
+it('does not re-run a refused compare while the window is hidden', async () => {
+  getRuntimeGitBranchCompare.mockImplementation(stopped)
+  const { result } = mount('wt-wsl', PATH)
+  await act(() => result.current.refreshBranchCompare())
+  getRuntimeGitBranchCompare.mockReset()
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+
+  await signal('orca-qa-f4')
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+  visibility.mockRestore()
+
+  expect(getRuntimeGitBranchCompare).not.toHaveBeenCalled()
+})
