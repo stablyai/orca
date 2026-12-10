@@ -1,10 +1,18 @@
 export const MAX_DELETED_WORKSPACE_FOLDER_TOMBSTONES = 500
 export const MAX_DELETED_WORKSPACE_PRIOR_PATHS = 32
+export const MAX_DELETED_WORKSPACE_CAPTURED_SESSIONS = 200
+const MAX_CAPTURED_FIELD_LENGTH = 256
 export const DELETED_WORKSPACE_FOLDER_TOMBSTONE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1_000
+
+export type CapturedDeletedWorkspaceSession = {
+  agent: string
+  providerSessionId: string
+}
 
 export type DeletedWorkspaceFolderTombstone = {
   path: string
   priorPaths?: string[]
+  capturedSessions?: CapturedDeletedWorkspaceSession[]
   worktreeId: string
   removedAt: number
 }
@@ -35,6 +43,43 @@ function normalizePriorPaths(path: string, value: unknown): string[] | undefined
   return out.length > 0 ? out : undefined
 }
 
+export function normalizeCapturedDeletedWorkspaceSessions(
+  value: unknown
+): CapturedDeletedWorkspaceSession[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined
+  }
+  const seen = new Set<string>()
+  const out: CapturedDeletedWorkspaceSession[] = []
+  for (const raw of value) {
+    if (!raw || typeof raw !== 'object') {
+      continue
+    }
+    const candidate: Record<string, unknown> = raw
+    const agent = typeof candidate.agent === 'string' ? candidate.agent.trim() : ''
+    const providerSessionId =
+      typeof candidate.providerSessionId === 'string' ? candidate.providerSessionId.trim() : ''
+    if (
+      !agent ||
+      !providerSessionId ||
+      agent.length > MAX_CAPTURED_FIELD_LENGTH ||
+      providerSessionId.length > MAX_CAPTURED_FIELD_LENGTH
+    ) {
+      continue
+    }
+    const key = `${agent}\0${providerSessionId}`
+    if (seen.has(key)) {
+      continue
+    }
+    seen.add(key)
+    out.push({ agent, providerSessionId })
+    if (out.length >= MAX_DELETED_WORKSPACE_CAPTURED_SESSIONS) {
+      break
+    }
+  }
+  return out.length > 0 ? out : undefined
+}
+
 export function normalizeDeletedWorkspaceFolderTombstones(
   value: unknown
 ): DeletedWorkspaceFolderTombstone[] | undefined {
@@ -58,9 +103,11 @@ export function normalizeDeletedWorkspaceFolderTombstones(
       continue
     }
     const priorPaths = normalizePriorPaths(candidate.path, candidate.priorPaths)
+    const capturedSessions = normalizeCapturedDeletedWorkspaceSessions(candidate.capturedSessions)
     byId.set(candidate.worktreeId, {
       path: candidate.path,
       ...(priorPaths ? { priorPaths } : {}),
+      ...(capturedSessions ? { capturedSessions } : {}),
       worktreeId: candidate.worktreeId,
       removedAt: candidate.removedAt
     })
@@ -85,15 +132,21 @@ export function appendDeletedWorkspaceFolderTombstone(
     ...(previous?.priorPaths ?? []),
     ...(entry.priorPaths ?? [])
   ])
+  const mergedCapturedSessions = normalizeCapturedDeletedWorkspaceSessions([
+    ...(previous?.capturedSessions ?? []),
+    ...(entry.capturedSessions ?? [])
+  ])
   const nextEntry: DeletedWorkspaceFolderTombstone =
     options?.preserveExisting && previous
       ? {
           ...previous,
-          ...(mergedPriorPaths ? { priorPaths: mergedPriorPaths } : {})
+          ...(mergedPriorPaths ? { priorPaths: mergedPriorPaths } : {}),
+          ...(mergedCapturedSessions ? { capturedSessions: mergedCapturedSessions } : {})
         }
       : {
           path: entry.path,
           ...(mergedPriorPaths ? { priorPaths: mergedPriorPaths } : {}),
+          ...(mergedCapturedSessions ? { capturedSessions: mergedCapturedSessions } : {}),
           worktreeId: entry.worktreeId,
           removedAt: entry.removedAt
         }

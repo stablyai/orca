@@ -11,6 +11,7 @@ import { isAiVaultDeletableAgent } from '../../../../shared/ai-vault/contracts/a
 import { wslMappedDriveAnswers } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { splitWorktreeId } from '../../../../shared/worktree/id'
 import {
   deletedAiVaultCachePaths,
@@ -81,7 +82,7 @@ export async function listSessionsInScope(
   )
 }
 
-function readLiveSleepingClaims(store: RuntimeStore): Set<string> {
+export function readLiveSleepingClaims(store: RuntimeStore): Set<string> {
   const claims = new Set<string>()
   const sleeping =
     store.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)?.sleepingAgentSessionsByPaneKey
@@ -91,7 +92,7 @@ function readLiveSleepingClaims(store: RuntimeStore): Set<string> {
   const listedIds = new Set<string>([
     ...Object.keys(store.getAllWorktreeMeta()),
     ...Object.keys(readAllWorktreeMetaForHost(store, LOCAL_EXECUTION_HOST_ID)),
-    ...(store.getFolderWorkspaces?.() ?? []).map((fw) => fw.id)
+    ...(store.getFolderWorkspaces?.() ?? []).flatMap((fw) => [fw.id, folderWorkspaceKey(fw.id)])
   ])
   const listedRepoPaths = new Set(store.getRepos().map((repo) => repo.path))
   for (const record of Object.values(sleeping)) {
