@@ -57,7 +57,10 @@ it('detects API-key or endpoint billing only from a positive setup signal', asyn
   expect(
     await detects(
       {
-        settings: { env: { ANTHROPIC_API_KEY: '', CLAUDE_CODE_USE_BEDROCK: '0' }, model: 'opus' },
+        settings: {
+          env: { ANTHROPIC_API_KEY: '', CLAUDE_CODE_USE_BEDROCK: 'disabled' },
+          model: 'opus'
+        },
         managed: { env: { ANTHROPIC_BASE_URL: 1 } },
         globalConfig: {
           primaryApiKey: '',

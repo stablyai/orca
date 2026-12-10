@@ -22,9 +22,10 @@ export async function claudeUsesNonSubscriptionAuth(configDir?: string): Promise
   const envSources: Record<string, unknown>[] = [process.env, shellEnv, user.env, managed.env]
   const rejectedKeys = readRejectedApiKeySuffixes(globalConfig)
   const inUse = (name: string, value: unknown): boolean =>
-    isSet(value) &&
+    typeof value === 'string' &&
+    (name.startsWith('CLAUDE_CODE_USE_') ? isTruthy(value) : isSet(value)) &&
     // Claude asks before using an env API key and keeps the last 20 characters of a declined one.
-    !(name === 'ANTHROPIC_API_KEY' && rejectedKeys.has(String(value).trim().slice(-20)))
+    !(name === 'ANTHROPIC_API_KEY' && rejectedKeys.has(value.slice(-20)))
   return (
     CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => envSources.some((env) => inUse(name, env[name]))) ||
     [user, managed, globalConfig ?? {}].some((settings) => isSet(settings.apiKeyHelper)) ||
@@ -32,11 +33,13 @@ export async function claudeUsesNonSubscriptionAuth(configDir?: string): Promise
   )
 }
 
-// Claude reads its CLAUDE_CODE_USE_* switches as off for these values.
-const OFF_VALUES = new Set(['', '0', 'false', 'no', 'off'])
-
 function isSet(value: unknown): boolean {
-  return typeof value === 'string' && !OFF_VALUES.has(value.trim().toLowerCase())
+  return typeof value === 'string' && value.trim() !== ''
+}
+
+// Claude turns its CLAUDE_CODE_USE_* switches on only for these values.
+function isTruthy(value: string): boolean {
+  return ['1', 'true', 'yes', 'on'].includes(value.trim().toLowerCase())
 }
 
 function readRejectedApiKeySuffixes(globalConfig: Record<string, unknown> | null): Set<string> {
