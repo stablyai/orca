@@ -111,12 +111,13 @@ describe('the offline bridge at its seams', () => {
   })
 
   it("answers Settings' base ref without arming the running-distro poll", async () => {
-    const handlers = new Map<string, (...args: unknown[]) => unknown>()
+    type Ipc = Parameters<typeof registerBaseRefQueryHandlers>[1]
+    const handlers = new Map<string, Parameters<NonNullable<Ipc>['handle']>[1]>()
     registerBaseRefQueryHandlers(store, {
-      handle: (channel: string, handler: (...args: unknown[]) => unknown) =>
-        void handlers.set(channel, handler)
+      handle: (channel, handler) => void handlers.set(channel, handler)
     })
-    const answer = await handlers.get('repos:getBaseRefDefault')!({}, { repoId: 'r1' })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler ignores its event.
+    const answer = await handlers.get('repos:getBaseRefDefault')!({} as never, { repoId: 'r1' })
     expect(answer).toEqual({ defaultBaseRef: null, remoteCount: 0 })
     expect(broadcast).not.toHaveBeenCalled()
     expect(probe).not.toHaveBeenCalled()
