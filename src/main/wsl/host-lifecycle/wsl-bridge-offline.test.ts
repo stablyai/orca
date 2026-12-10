@@ -154,6 +154,9 @@ describe('the offline end state for leftover bridge projects', () => {
       setWslBridgeOfflineProjectRoots(() => ['W:\\mapped-app'])
       try {
         expect(wslBridgeOfflineDistroOfPath('W:\\mapped-app\\src')).toBe('Ubuntu')
+        // Git/gh in a mapped-drive project: the same decision as the access gate, before spawn.
+        expect(() => gitIn('W:\\mapped-app')).toThrow(WslBridgeOfflineError)
+        expect(() => ghIn('W:\\mapped-app\\src')).toThrow(WslBridgeOfflineError)
         await expect(blockedWslDistroForPath('W:\\mapped-app')).resolves.toMatchObject({
           state: 'offline'
         })

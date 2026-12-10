@@ -58,12 +58,20 @@ export function wslHostRemovalPendingMessage(distro: string): string {
  * off, saved hosts keep serving their projects, as in serve-only. Once the bridge is offline,
  * off means off (decisions 1 and 4): every connect is refused, the user's own Connect included.
  */
+/** With the bridge offline, the switch off refuses every connect and runtime call (decision 4). */
+export function wslHostSwitchedOffRefusal(gate: {
+  isEnabled: () => boolean
+}): WslHostAddRefusal | null {
+  return wslBridgeOffline() && !gate.isEnabled() ? wslHostAddRefusal('disabled', 'turnedOff') : null
+}
+
 export function wslHostRunRefusal(gate: {
   hasServerFiles: () => boolean
   isEnabled: () => boolean
 }): WslHostAddRefusal | null {
-  if (wslBridgeOffline() && !gate.isEnabled()) {
-    return wslHostAddRefusal('disabled', 'turnedOff')
+  const switchedOff = wslHostSwitchedOffRefusal(gate)
+  if (switchedOff) {
+    return switchedOff
   }
   // Reject missing packaged templates before C4 deploy emits an opaque deep failure.
   return gate.hasServerFiles()

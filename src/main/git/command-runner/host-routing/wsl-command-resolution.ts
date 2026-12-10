@@ -159,6 +159,9 @@ export function resolveCommand(
     return { binary: command, command, args, cwd, wsl: null, wslMode: null }
   }
 
+  // Every Git/gh/glab run in an offline bridge project stops here, user act or not (slice 10):
+  // a UNC cwd or a drive letter mapped into the distro, the same decision as the access gate.
+  assertWslBridgePathOnline(cwd)
   // Distro hints route global CLI calls that have no cwd to identify a WSL guest.
   const cwdWsl = cwd ? parseWslPath(cwd) : null
   const wsl: WslPathInfo | null =
@@ -173,8 +176,6 @@ export function resolveCommand(
       wslMode: null
     }
   }
-  // Every Git/gh/glab run in an offline bridge project stops here, user act or not (slice 10).
-  assertWslBridgePathOnline(cwdWsl ? cwd : null)
   const wslExe = windowsSystem32Binary('wsl.exe')
   // Every Git/gh/glab path into a distro resolves here, whichever spawn API then runs it.
   assertWslDistroAllowed(wslExe, ['-d', wsl.distro])
