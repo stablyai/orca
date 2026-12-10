@@ -22,18 +22,51 @@ function subscribeDocumentShown(shown: () => void): () => void {
 }
 
 const heldDrawnBySession = new Map<string, number>()
-const heldDrawnListeners = new Set<() => void>()
-
-/** Calls `changed` whenever a chat's held text is drawn, so rows read the new count in that render. */
-export function subscribeDocumentHeldDrawn(changed: () => void): () => void {
-  heldDrawnListeners.add(changed)
-  return () => {
-    heldDrawnListeners.delete(changed)
-  }
-}
+const heldDrawnListeners = new Map<string, Set<() => void>>()
 /** Chats whose catch-up counts are kept; a chat past this is long closed, and at worst one reply of
  *  it draws its next words at once. */
 const HELD_DRAWN_CHATS_KEPT = 64
+
+function pruneHeldDrawnCounts(): void {
+  let inactive = 0
+  for (const sessionId of heldDrawnBySession.keys()) {
+    if (!heldDrawnListeners.has(sessionId)) {
+      inactive += 1
+    }
+  }
+  if (inactive <= HELD_DRAWN_CHATS_KEPT) {
+    return
+  }
+  for (const sessionId of heldDrawnBySession.keys()) {
+    if (inactive <= HELD_DRAWN_CHATS_KEPT) {
+      break
+    }
+    if (!heldDrawnListeners.has(sessionId)) {
+      heldDrawnBySession.delete(sessionId)
+      inactive -= 1
+    }
+  }
+}
+
+/** Calls `changed` when this chat's held text is drawn, so its rows read the new count in that render. */
+export function subscribeDocumentHeldDrawn(
+  sessionId: string | undefined,
+  changed: () => void
+): () => void {
+  if (sessionId === undefined) {
+    return () => {}
+  }
+  const listeners = heldDrawnListeners.get(sessionId) ?? new Set<() => void>()
+  listeners.add(changed)
+  heldDrawnListeners.set(sessionId, listeners)
+  return () => {
+    listeners.delete(changed)
+    if (listeners.size === 0 && heldDrawnListeners.get(sessionId) === listeners) {
+      heldDrawnListeners.delete(sessionId)
+      pruneHeldDrawnCounts()
+    }
+  }
+}
 
 /** How many times a chat's text held while the window was hidden has been drawn; its text landing
  *  across a change was held. */
@@ -46,10 +79,8 @@ export function markDocumentHeldDrawn(sessionId: string): void {
   const count = documentHeldDrawnCount(sessionId) + 1
   heldDrawnBySession.delete(sessionId)
   heldDrawnBySession.set(sessionId, count)
-  if (heldDrawnBySession.size > HELD_DRAWN_CHATS_KEPT) {
-    heldDrawnBySession.delete(heldDrawnBySession.keys().next().value!)
-  }
-  heldDrawnListeners.forEach((changed) => changed())
+  pruneHeldDrawnCounts()
+  heldDrawnListeners.get(sessionId)?.forEach((changed) => changed())
 }
 
 /** A minimized or hidden window merges a chat's streaming text until it shows, then draws it once. */

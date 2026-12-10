@@ -1,4 +1,4 @@
-import { createContext, useState, useSyncExternalStore } from 'react'
+import { createContext, useCallback, useState, useSyncExternalStore } from 'react'
 import {
   documentHeldDrawnCount,
   subscribeDocumentHeldDrawn
@@ -30,10 +30,14 @@ export function useNativeChatReplyReveals(
   heldTextSession?: string
 ): NativeChatReplyReveals {
   const [held] = useState(() => createScopedNativeChatReplyRevealTracker(transcriptKey))
+  const subscribeHeldDrawn = useCallback(
+    (changed: () => void) => subscribeDocumentHeldDrawn(heldTextSession, changed),
+    [heldTextSession]
+  )
   // A store read, not a render-time call: the compiler would keep the first count it saw.
   const getHeldDrawnCount = () => documentHeldDrawnCount(heldTextSession)
   const heldDrawnCount = useSyncExternalStore(
-    subscribeDocumentHeldDrawn,
+    subscribeHeldDrawn,
     getHeldDrawnCount,
     getHeldDrawnCount
   )
