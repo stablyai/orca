@@ -10,6 +10,7 @@ import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/
 import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 import { isWindowsAbsolutePathLike } from '../../../../../shared/file-access/cross-platform-path'
 import { resolveHostAgentStartupShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
+import { getHostShellForProjectRuntime } from '../../../../../shared/shell/launch/local-windows-terminal-runtime'
 import { localAgentHostPlatform } from '../../../../../shared/agent-launch/startup/agent-launch-runtime'
 import { readLocalGitBashAvailability } from '@/runtime/hosts/capabilities/local-git-bash-availability'
 import type { AppState } from '@/store/types'
@@ -169,6 +170,15 @@ export function resolveAgentResumeLaunchTarget(
   const spawnsInServerShell =
     !REMOTE_RUNTIME_PTY_HONOURS_TAB_SHELL_OVERRIDE &&
     parseExecutionHostId(args.executionHostId)?.kind === 'runtime'
+  // Why: a host runtime spawns a WSL shell choice as COMSPEC (cmd.exe); quote for that shell.
+  const localTabShell =
+    !isRemote && args.projectRuntime?.status === 'resolved' && platform === 'win32'
+      ? getHostShellForProjectRuntime(
+          args.tabShellOverride?.trim() || undefined,
+          args.terminalWindowsShell?.trim() || undefined,
+          'cmd.exe'
+        )
+      : args.tabShellOverride
   return {
     platform,
     agentHostPlatform,
@@ -176,7 +186,7 @@ export function resolveAgentResumeLaunchTarget(
     shell: resolveHostAgentStartupShell({
       platform,
       isRemote,
-      tabShellOverride: spawnsInServerShell ? null : args.tabShellOverride,
+      tabShellOverride: spawnsInServerShell ? null : localTabShell,
       hostTerminalWindowsShell: isRemote
         ? args.connectionId
           ? null

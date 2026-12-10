@@ -64,3 +64,26 @@ describe('resuming a WSL chat in a local Windows pane without a project runtime'
     expect(resumeInLocalPane({ setting: 'wsl.exe' }, 'windows-host')).toBeNull()
   })
 })
+
+describe('quoting a resume for the shell a host runtime actually spawns', () => {
+  function shellFor(shell: { tab?: string; setting?: string }) {
+    return resolveAgentResumeLaunchTarget({
+      projectRuntime: WINDOWS_HOST,
+      connectionId: null,
+      executionHostId: 'local',
+      worktreePath: 'C:\\repo',
+      terminalWindowsShell: shell.setting,
+      tabShellOverride: shell.tab
+    }).shell
+  }
+
+  it('quotes for cmd.exe when a WSL shell choice is swapped for COMSPEC', () => {
+    expect(shellFor({ setting: 'wsl.exe' })).toBe('cmd')
+    expect(shellFor({ tab: 'wsl.exe', setting: 'powershell.exe' })).toBe('cmd')
+  })
+
+  it('keeps a host shell the tab or setting names', () => {
+    expect(shellFor({ tab: 'powershell.exe', setting: 'wsl.exe' })).toBe('powershell')
+    expect(shellFor({ tab: 'git-bash' })).toBe('posix')
+  })
+})
