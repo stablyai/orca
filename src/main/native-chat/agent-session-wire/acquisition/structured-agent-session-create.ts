@@ -27,8 +27,11 @@ export function createStructuredAgentSession(
         }
         throw error
       } finally {
-        await params.fork?.prepared.close()
-        await params.fork?.discardUncommitted?.()
+        try {
+          await params.fork?.prepared.close()
+        } finally {
+          await params.fork?.discardUncommitted?.()
+        }
       }
     }),
     { sessionId: params.envelope.sessionId, location: params.location }

@@ -180,8 +180,11 @@ async function resolveAndCommitStructuredAgentSessionCreate(
     }
     return projectReceiptDeviceAttach(created, ctx)
   } finally {
-    await prepared.attachParams.fork?.prepared.close()
-    await prepared.attachParams.fork?.discardUncommitted?.()
+    try {
+      await prepared.attachParams.fork?.prepared.close()
+    } finally {
+      await prepared.attachParams.fork?.discardUncommitted?.()
+    }
   }
 }
 

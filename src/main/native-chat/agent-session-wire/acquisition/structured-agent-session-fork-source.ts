@@ -29,7 +29,7 @@ import { readAcpForkSupport } from '../../../acp/capabilities/acp-fork-support'
 import { structuredAgentRuntimeMetadata } from '../../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 import type { AgentSessionAttachParams } from './structured-agent-session-attach'
-import { importedAgentSessionForkTipSettled } from './imported-agent-session-fork-tip'
+import { importedAgentSessionForkTipState } from './imported-agent-session-fork-tip'
 import { structuredAgentSessionForkBoundary } from './structured-agent-session-fork-boundary'
 
 export type StructuredAgentSessionForkInput = {
@@ -167,7 +167,7 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
       capability = 'portable'
       selected = boundary(capability)
     }
-    const portable = capability === 'portable'
+    let portable = capability === 'portable'
     if (!portable && (!head || pendingClear)) {
       fail(
         `${name} has no confirmed saved context to copy. Finish the rewind or send a message, then try again.`,
@@ -218,25 +218,32 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
       selected.latest &&
       !selected.checkpoint.settled
     ) {
-      const launchEnv = { ...process.env, ...(await host.deps.resolveLaunchEnv?.(input.agent)) }
-      selected.checkpoint.settled = await importedAgentSessionForkTipSettled({
+      const tipState = await importedAgentSessionForkTipState({
         record,
         providerSessionId,
         selectedItemId: selected.checkpoint.selectedItemId,
         workspaceCwd,
-        launchEnv
+        launchEnv: { ...process.env, ...(await host.deps.resolveLaunchEnv?.(input.agent)) }
       })
+      if (tipState === 'settled') {
+        selected.checkpoint.settled = true
+      } else if (
+        tipState === 'unavailable' &&
+        !selected.checkpoint.turnId &&
+        declared?.portableFork
+      ) {
+        capability = 'portable'
+        portable = true
+        selected = boundary(capability)
+      }
     }
     // A running turn's reply is left out of the copy; one with no turn record (imported) is final.
-    if (portable && selected.checkpoint.turnId && !selected.checkpoint.settled) {
+    if (
+      (portable && selected.checkpoint.turnId && !selected.checkpoint.settled) ||
+      (capability === 'tip' && (!selected.latest || !selected.checkpoint.settled))
+    ) {
       fail(
-        `${name} can only fork a finished response. Wait for it to finish, then try again.`,
-        'turnActive'
-      )
-    }
-    if (capability === 'tip' && (!selected.latest || !selected.checkpoint.settled)) {
-      fail(
-        `${name} can only fork its latest finished response. Wait for it to finish, then try again.`,
+        `${name} can only fork ${portable ? 'a' : 'its latest'} finished response. Wait for it to finish, then try again.`,
         'turnActive'
       )
     }

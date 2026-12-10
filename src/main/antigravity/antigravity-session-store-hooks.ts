@@ -2,7 +2,7 @@
 
 import { randomUUID } from 'node:crypto'
 import * as fs from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import {
   isLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
@@ -50,6 +50,33 @@ function resolveAgyStoreContext(
   }
 }
 
+type TargetSlotCoordination = {
+  inFlight: number
+  provisionedByCopy: boolean
+  existingConvFiles: Set<string> | null
+  finalizedConvIds: Set<string>
+}
+
+const targetSlotCoordinations = new Map<string, TargetSlotCoordination>()
+
+function retainsFinalizedConversationFile(
+  name: string,
+  finalizedIds: ReadonlySet<string>
+): boolean {
+  for (const id of finalizedIds) {
+    if (name === `${id}.db` || name.startsWith(`${id}.db-`) || name === `${id}.db.migrating`) {
+      return true
+    }
+  }
+  return false
+}
+
+const fileExists = (path: string) =>
+  fs
+    .lstat(path)
+    .then((st) => st.isFile())
+    .catch(() => false)
+
 /** Stages a conversation copy or chat fork into an isolated slot without touching a live parent slot. */
 export async function prepareAntigravityCopySlot(input: {
   dataDirectory: string
@@ -77,48 +104,73 @@ export async function prepareAntigravityCopySlot(input: {
     input.sourceSessionId,
     input.geminiDir
   ).slotDir
+  const parentDbPath = join(parentSlot, 'conversations', `${input.providerSessionId}.db`)
   const parentHasDb =
     isSafeAntigravityConversationId(input.providerSessionId) &&
-    (await fs
-      .lstat(join(parentSlot, 'conversations', `${input.providerSessionId}.db`))
-      .then((st) => st.isFile())
-      .catch(() => false)) &&
-    !(await fs
-      .lstat(join(parentSlot, 'conversations', `${input.providerSessionId}.db.migrating`))
-      .then(() => true)
-      .catch(() => false))
+    (await fileExists(parentDbPath)) &&
+    !(await fileExists(`${parentDbPath}.migrating`))
   const slotSessionId = input.targetSessionId ?? `copy-${randomUUID()}`
   const { appDataArg, slotDir } = resolveAntigravitySessionSlot(
     input.dataDirectory,
     slotSessionId,
     input.geminiDir
   )
-  const existedBefore = Boolean(
-    input.targetSessionId &&
-    (await fs
-      .lstat(slotDir)
-      .then(() => true)
-      .catch(() => false))
-  )
-  const existingConvFiles = existedBefore
-    ? await fs
-        .readdir(join(slotDir, 'conversations'))
-        .then((names) => new Set(names))
-        .catch(() => null)
-    : null
+  const slotKey = resolve(slotDir)
+  let coordination = input.targetSessionId ? targetSlotCoordinations.get(slotKey) : undefined
+  if (input.targetSessionId) {
+    if (!coordination) {
+      const existed = await fs
+        .lstat(slotDir)
+        .then(() => true)
+        .catch(() => false)
+      const existingConvFiles = existed
+        ? await fs
+            .readdir(join(slotDir, 'conversations'))
+            .then((names) => new Set(names))
+            .catch(() => null)
+        : null
+      coordination = {
+        inFlight: 1,
+        provisionedByCopy: !existed,
+        existingConvFiles,
+        finalizedConvIds: new Set()
+      }
+      targetSlotCoordinations.set(slotKey, coordination)
+    } else {
+      coordination.inFlight += 1
+    }
+  }
   let finalized = false
-  const removeParentCopy = async () => {
-    if (!isSafeAntigravityConversationId(input.providerSessionId)) {
+  let finalizedConvId: string | null = null
+  let releasedInFlight = false
+  const releaseInFlight = () => {
+    if (coordination && !releasedInFlight) {
+      releasedInFlight = true
+      coordination.inFlight = Math.max(0, coordination.inFlight - 1)
+    }
+  }
+  const maybeRetireCoordination = async () => {
+    if (!coordination || coordination.inFlight > 0) {
       return
     }
-    const base = join(slotDir, 'conversations', `${input.providerSessionId}.db`)
+    const remaining = await fs.readdir(join(slotDir, 'conversations')).catch(() => [])
+    if (coordination.provisionedByCopy && remaining.length === 0) {
+      targetSlotCoordinations.delete(slotKey)
+      await fs.rm(slotDir, { recursive: true, force: true }).catch(() => undefined)
+    } else if (coordination.finalizedConvIds.size === 0) {
+      targetSlotCoordinations.delete(slotKey)
+    }
+  }
+  const removeConversationFiles = async (convId: string) => {
+    if (!isSafeAntigravityConversationId(convId)) {
+      return
+    }
+    const base = join(slotDir, 'conversations', `${convId}.db`)
     await Promise.all([
       ...['', '-wal', '-shm', '-journal', '.migrating'].map((s) =>
         fs.rm(`${base}${s}`, { force: true }).catch(() => undefined)
       ),
-      fs
-        .rm(join(slotDir, 'brain', input.providerSessionId), { recursive: true, force: true })
-        .catch(() => undefined)
+      fs.rm(join(slotDir, 'brain', convId), { recursive: true, force: true }).catch(() => undefined)
     ])
   }
   const cleanup = async () => {
@@ -126,25 +178,30 @@ export async function prepareAntigravityCopySlot(input: {
       await fs.rm(slotDir, { recursive: true, force: true }).catch(() => undefined)
       return
     }
+    releaseInFlight()
     if (finalized) {
+      if (coordination && coordination.inFlight === 0) {
+        await removeConversationFiles(input.providerSessionId)
+      }
       return
     }
-    if (!existedBefore) {
-      await fs.rm(slotDir, { recursive: true, force: true }).catch(() => undefined)
+    if (!coordination || coordination.inFlight > 0) {
       return
     }
-    await removeParentCopy()
-    if (!existingConvFiles) {
-      return
-    }
+    await removeConversationFiles(input.providerSessionId)
     const currentFiles = await fs.readdir(join(slotDir, 'conversations')).catch(() => [])
     await Promise.all(
       currentFiles
-        .filter((name) => !existingConvFiles.has(name))
+        .filter(
+          (name) =>
+            !coordination.existingConvFiles?.has(name) &&
+            !retainsFinalizedConversationFile(name, coordination.finalizedConvIds)
+        )
         .map((name) =>
           fs.rm(join(slotDir, 'conversations', name), { force: true }).catch(() => undefined)
         )
     )
+    await maybeRetireCoordination()
   }
   try {
     await prepareAntigravitySessionStore({
@@ -174,16 +231,15 @@ export async function prepareAntigravityCopySlot(input: {
         throw new Error('Antigravity returned an unsafe copied conversation identity.')
       }
       if (input.targetSessionId) {
-        if (
-          !(await fs
-            .lstat(join(slotDir, 'conversations', `${copiedSessionId}.db`))
-            .then((st) => st.isFile())
-            .catch(() => false))
-        ) {
+        if (!(await fileExists(join(slotDir, 'conversations', `${copiedSessionId}.db`)))) {
           throw new Error('Antigravity did not save the copied conversation in its session slot.')
         }
-        await removeParentCopy()
+        coordination?.finalizedConvIds.add(copiedSessionId)
+        finalizedConvId = copiedSessionId
         finalized = true
+        if (!coordination || coordination.inFlight <= 1) {
+          await removeConversationFiles(input.providerSessionId)
+        }
         return
       }
       await fs.mkdir(join(canonical, 'conversations'), { recursive: true, mode: 0o700 })
@@ -200,8 +256,18 @@ export async function prepareAntigravityCopySlot(input: {
     ...(input.targetSessionId
       ? {
           discard: async () => {
+            releaseInFlight()
+            const convToDiscard = finalizedConvId
+            finalizedConvId = null
             finalized = false
-            await cleanup()
+            if (convToDiscard) {
+              coordination?.finalizedConvIds.delete(convToDiscard)
+              await removeConversationFiles(convToDiscard)
+            }
+            if (!coordination || coordination.inFlight === 0) {
+              await removeConversationFiles(input.providerSessionId)
+              await maybeRetireCoordination()
+            }
           }
         }
       : {}),

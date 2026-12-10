@@ -96,9 +96,10 @@ export async function prepareStructuredAgentSessionFork(
       accountHome: record.accountHome
     })
   } catch (error: unknown) {
+    // Require the preserved -32601 cause so a copy child whose stop failed (`close()` -> false)
+    // never proceeds to portable fallback while still holding its spawn window.
     const unsupportedFork =
-      readAcpForkSupport(input.agent) === 'unsupported' ||
-      (error instanceof Error && error.cause instanceof AcpRpcError && error.cause.code === -32601)
+      error instanceof Error && error.cause instanceof AcpRpcError && error.cause.code === -32601
     if (
       !input.forcePortable &&
       supportBeforeCopy === 'unknown' &&
@@ -164,10 +165,11 @@ export async function prepareStructuredAgentSessionFork(
   const discardCopy = copy.discard
   const discardUncommitted = discardCopy
     ? async () => {
-        if (
-          !discarded &&
-          host.deps.store.selectWritableRecord(input.envelope.sessionId).kind === 'missing'
-        ) {
+        const committed = host.deps.store.getRecord(input.envelope.sessionId)
+        const committedThisCopy = committed?.providerHandleChain.some(
+          (entry) => entry.handle.nativeId === providerHandle.nativeId
+        )
+        if (!discarded && !committedThisCopy) {
           discarded = true
           await discardCopy().catch(() => undefined)
         }

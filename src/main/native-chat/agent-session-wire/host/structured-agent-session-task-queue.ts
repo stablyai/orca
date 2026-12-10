@@ -18,14 +18,11 @@ export class StructuredAgentSessionTaskQueue {
 
   /** Own preparation through founding separately from the destination's journal mutations. */
   serializeCreateIntent<T>(
-    callerKey: string,
+    _callerKey: string,
     envelope: { sessionId: string; clientOperationId: string },
     run: () => Promise<T>
   ): Promise<T> {
-    return this.serialize(
-      JSON.stringify(['create-intent', callerKey, envelope.sessionId, envelope.clientOperationId]),
-      run
-    )
+    return this.serialize(JSON.stringify(['create-intent', envelope.sessionId]), run)
   }
 
   trackAttach<T>(
