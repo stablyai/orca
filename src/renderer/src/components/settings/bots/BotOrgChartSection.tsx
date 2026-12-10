@@ -1,5 +1,4 @@
 // Settings › Bots: who reports to whom on each computer, read-only. Each bot's own settings change it.
-import { Fragment } from 'react'
 import { Network } from 'lucide-react'
 import { BotAvatar } from '@/components/bots/BotAvatar'
 import { botAgentLabel } from '@/components/bots/bot-presentation'
@@ -10,6 +9,7 @@ import {
 } from '@/components/bots/settings-view/BotSettingsRows'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
+import { SettingsGroupNestedRows } from '../section-layout/SettingsGroup'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   type BotReportingNode,
@@ -20,24 +20,19 @@ import { SettingsGroup } from './BotSettingsGroups'
 
 export type BotOrgChartHost = { hostId: string; name: string; bots: readonly Bot[] }
 
-// One step per level. Writes keep lines one level deep, so only older records reach the later steps.
-const INDENT = ['', 'pl-9', 'pl-15', 'pl-21']
-
 function BotOrgChartRows({
-  nodes,
-  depth = 0
+  nodes
 }: {
   nodes: readonly BotReportingNode<Bot>[]
-  depth?: number
 }): React.JSX.Element {
   const t = useTranslate()
   return (
     <>
       {nodes.map(({ bot, reports }) => (
-        // A fragment per bot keeps every row a direct child of the group, which draws the hairlines.
-        <Fragment key={bot.id}>
+        // One group row per bot holds its own row and its reports, so the group rules off each bot
+        // with what is under it.
+        <div key={bot.id} data-inset-row="" data-row-icon="">
           <SettingsInsetRow
-            className={INDENT[Math.min(depth, INDENT.length - 1)]}
             icon={<BotAvatar bot={bot} className="size-6 rounded-md text-xs" />}
             title={bot.name}
             detail={[
@@ -56,8 +51,12 @@ function BotOrgChartRows({
             }
             onOpen={() => openBotSettingsPage(bot.id)}
           />
-          <BotOrgChartRows nodes={reports} depth={depth + 1} />
-        </Fragment>
+          {reports.length > 0 ? (
+            <SettingsGroupNestedRows>
+              <BotOrgChartRows nodes={reports} />
+            </SettingsGroupNestedRows>
+          ) : null}
+        </div>
       ))}
     </>
   )
