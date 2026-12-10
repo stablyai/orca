@@ -1,10 +1,24 @@
 import type { ObservedBrowserGuestGesture } from '../input/browser-guest-input-gesture'
+import { parseBrowserPopupWindowFeatures } from './browser-popup-window-features'
 
 export type NewBrowserTabPopupRequest = {
   url: string
   frameName: string
   disposition: string
   postBody?: Electron.PostBody | null
+  features?: string
+}
+
+// Explicit geometry (width/height/position) marks an opener-attached popup such as an OAuth dialog;
+// noopener/noreferrer alone do not.
+export function hasExplicitBrowserPopupWindowFeatures(features?: string): boolean {
+  const parsed = parseBrowserPopupWindowFeatures(features)
+  return (
+    parsed.width !== undefined ||
+    parsed.height !== undefined ||
+    parsed.x !== undefined ||
+    parsed.y !== undefined
+  )
 }
 
 // Keep named and OAuth popups attached to their opener; tab conversion returns null to the page.
@@ -37,21 +51,26 @@ export function waitsForPopupOpener(
 ): boolean {
   return (
     observed?.fromThisDesktop === true &&
-    details.disposition === 'foreground-tab' &&
+    (details.disposition === 'foreground-tab' || details.disposition === 'new-window') &&
     isNewBrowserTabPopupIntent(details) &&
     normalizeBrowserPopupUrl(details.url) !== null
   )
 }
 
-// Reopening by URL drops the opener and POST body.
+// Reopening by URL drops the opener and POST body. A featureless new-window request is a link-style
+// open (some guests report target=_blank clicks with this disposition); explicit popup geometry stays a popup.
 export function isBrowserTabPopupRequest(details: {
   frameName: string
   disposition: string
   postBody?: Electron.PostBody | null
+  features?: string
 }): boolean {
   return (
     details.frameName === '' &&
-    (details.disposition === 'foreground-tab' || details.disposition === 'background-tab') &&
+    (details.disposition === 'foreground-tab' ||
+      details.disposition === 'background-tab' ||
+      (details.disposition === 'new-window' &&
+        !hasExplicitBrowserPopupWindowFeatures(details.features))) &&
     !details.postBody
   )
 }
