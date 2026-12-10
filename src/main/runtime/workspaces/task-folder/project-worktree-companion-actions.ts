@@ -1,24 +1,40 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
+import { readLocalFilePrefix } from '../../../filesystem/local-file-io/local-regular-file-read'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { resolveConfiguredGitPushTarget } from '../../../../shared/git/remotes/git-push-target-resolution'
 import { normalizeForgeWebHost } from '../../../../shared/git/remotes/git-remote-host-alias'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
+import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
 import { assertSafeGitArg, runTaskFolderGit } from './task-folder-git'
 
 const MAX_DIFF_PREVIEW_BYTES = 48_000
 // Desktop Store or a host runtime's store: both answer host-qualified worktree metadata.
 type CompanionMetaStore = Parameters<typeof readWorktreeMetaForHost>[0]
 
-async function readBoundedUtf8Prefix(filePath: string, maxBytes: number): Promise<string> {
+async function readUntrackedTextPreview(filePath: string): Promise<string | null> {
   const fh = await fs.open(filePath, 'r')
   try {
-    const buffer = Buffer.allocUnsafe(maxBytes)
-    const { bytesRead } = await fh.read(buffer, 0, maxBytes, 0)
-    return buffer.subarray(0, bytesRead).toString('utf8')
+    const prefix = await readLocalFilePrefix(fh, MAX_DIFF_PREVIEW_BYTES)
+    return isBinaryBuffer(prefix) ? null : prefix.toString('utf8')
   } finally {
     await fh.close()
   }
+}
+
+/** A Git member checkout recorded in this host's Task Folder workspace, matched by its root path. */
+export function findCompanionGitMember(
+  store: CompanionMetaStore,
+  worktreeId: string,
+  memberRootPath: string
+): TaskFolderMemberCheckout | undefined {
+  const members =
+    readWorktreeMetaForHost(store, worktreeId, LOCAL_EXECUTION_HOST_ID)?.taskFolderMembers ?? []
+  const targetPath = path.resolve(memberRootPath)
+  return members.find(
+    (entry) => entry.kind === 'git' && path.resolve(entry.checkoutPath) === targetPath
+  )
 }
 
 export async function commitCompanionMember(args: {
@@ -32,12 +48,7 @@ export async function commitCompanionMember(args: {
   if (!trimmedMessage) {
     throw new Error('Commit message is required')
   }
-  const meta = readWorktreeMetaForHost(args.store, args.worktreeId, LOCAL_EXECUTION_HOST_ID)
-  const members = meta?.taskFolderMembers ?? []
-  const targetPath = path.resolve(args.memberRootPath)
-  const member = members.find(
-    (entry) => entry.kind === 'git' && path.resolve(entry.checkoutPath) === targetPath
-  )
+  const member = findCompanionGitMember(args.store, args.worktreeId, args.memberRootPath)
   if (!member) {
     throw new Error('Companion repository not found in this workspace')
   }
@@ -183,12 +194,7 @@ export async function pushCompanionMember(args: {
   worktreeId: string
   memberRootPath: string
 }): Promise<{ branch: string; remote: string; compareUrl: string | null }> {
-  const meta = readWorktreeMetaForHost(args.store, args.worktreeId, LOCAL_EXECUTION_HOST_ID)
-  const members = meta?.taskFolderMembers ?? []
-  const targetPath = path.resolve(args.memberRootPath)
-  const member = members.find(
-    (entry) => entry.kind === 'git' && path.resolve(entry.checkoutPath) === targetPath
-  )
+  const member = findCompanionGitMember(args.store, args.worktreeId, args.memberRootPath)
   if (!member) {
     throw new Error('Companion repository not found in this workspace')
   }
@@ -266,12 +272,7 @@ export async function getCompanionFileDiff(args: {
   filePath: string
   untracked?: boolean
 }): Promise<{ diff: string }> {
-  const meta = readWorktreeMetaForHost(args.store, args.worktreeId, LOCAL_EXECUTION_HOST_ID)
-  const members = meta?.taskFolderMembers ?? []
-  const targetPath = path.resolve(args.memberRootPath)
-  const member = members.find(
-    (entry) => entry.kind === 'git' && path.resolve(entry.checkoutPath) === targetPath
-  )
+  const member = findCompanionGitMember(args.store, args.worktreeId, args.memberRootPath)
   if (!member) {
     throw new Error('Repository not found in this workspace')
   }
@@ -293,12 +294,12 @@ export async function getCompanionFileDiff(args: {
       throw new Error('File path outside repository root')
     }
     const stat = await fs.stat(fileReal)
-    if (stat.isDirectory()) {
+    const text = stat.isDirectory() ? null : await readUntrackedTextPreview(fileReal)
+    if (text === null) {
       return { diff: '' }
     }
-    const raw = await readBoundedUtf8Prefix(fileReal, MAX_DIFF_PREVIEW_BYTES)
     const suffix = stat.size > MAX_DIFF_PREVIEW_BYTES ? '\n... (file preview truncated)' : ''
-    const lines = raw.split('\n').map((line) => `+${line}`)
+    const lines = text.split('\n').map((line) => `+${line}`)
     return { diff: `--- /dev/null\n+++ b/${normalizedRel}\n${lines.join('\n')}${suffix}` }
   }
 

@@ -78,6 +78,8 @@ export function journalSqlReads(
       (await read({ kind: 'operation-window', anchors }, options)).window,
     turnAttribution: async (turnId, through) =>
       (await read({ kind: 'turn-attribution', turnId, through })).attribution,
+    turnAnswersConversation: async (turnId, conversation) =>
+      (await read({ kind: 'turn-answers-conversation', turnId, conversation })).answered,
     promptItem: async (end) => (await read({ kind: 'prompt-item', end })).item,
     latestTaskList: async () => (await read({ kind: 'latest-task-list' })).list,
     runMentions: async (runId) => {
@@ -85,6 +87,7 @@ export function journalSqlReads(
       return { items, sent }
     },
     turnRanSince: async (openedAt) => (await read({ kind: 'turn-ran-since', openedAt })).ran,
+    latestPersonAcceptedAt: async () => (await read({ kind: 'latest-person-accepted-at' })).at,
     endedTurnCount: async () => (await read({ kind: 'ended-turn-count' })).count,
     sendFingerprints: async () => (await read({ kind: 'send-fingerprints' })).sends,
     operationSent: async (operationId) =>
@@ -133,6 +136,8 @@ export function journalSqlReads(
       (await read({ kind: 'status-state', currentFence })).status,
     input,
     usageLimitCut: async (options) => (await read({ kind: 'usage-limit-cut' }, options)).cut,
+    usageLimitSweepCut: async (options) =>
+      (await read({ kind: 'usage-limit-sweep-cut' }, options)).cut,
     usageLimitCutBounded: (maxRows, options) =>
       read({ kind: 'usage-limit-cut-bounded', maxRows }, options),
     orcaStopCut: async () => (await read({ kind: 'orca-stop-cut' })).cut,

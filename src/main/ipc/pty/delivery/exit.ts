@@ -115,7 +115,7 @@ function preparePtyExitForRenderer(
 
 function finalizePtyExitForRenderer(
   session: PtyIpcSession,
-  payload: { id: string; code: number; incarnationId?: string }
+  payload: { id: string; code: number; incarnationId?: string; hostLost?: true }
 ): void {
   if (!session.mainWindow || session.mainWindow.isDestroyed()) {
     session.rendererCreditBeforeExitByPty.delete(payload.id)
@@ -159,7 +159,7 @@ function finalizePtyExitForRenderer(
 
 export function sendPtyExitToRenderer(
   session: PtyIpcSession,
-  payload: { id: string; code: number; incarnationId?: string }
+  payload: { id: string; code: number; incarnationId?: string; hostLost?: true }
 ): void {
   session.options?.onPtyExit?.(payload.id, allocatePtyLifecycleSequence())
   if (!windowHearsPty(payload.id)) {
