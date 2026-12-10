@@ -145,7 +145,7 @@ export function useFileExplorerRowScrolling({
       return
     }
     return bindFileExplorerScrollHover(container)
-  }, [scrollRef])
+  }, [scrollRef, worktreePath])
 
   const scrollToIndex = useCallback(
     (index: number) => {

@@ -60,6 +60,10 @@
   pointer-events: none;
   transition: none;
 }
+/* Preserve folder drop targets while internal or native file drags auto-scroll. */
+[data-file-explorer-scrolling][data-file-explorer-dragging] [data-file-explorer-row] {
+  pointer-events: auto;
+}
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
