@@ -1,4 +1,3 @@
-import path from 'node:path'
 import { writeFileSync } from 'node:fs'
 import { expect, type Page } from '@stablyai/playwright-test'
 import { test } from '../desktop/electron-fixtures/orca-app'
@@ -60,7 +59,6 @@ async function checkFocus(page: Page) {
 for (const acceleration of ['off', 'on'] as const) {
   test(`macOS terminal image preview, zoom, focus and isolation (${acceleration})`, async ({
     orcaPage: page,
-    testRepoPath,
     electronApp
   }, testInfo) => {
     await page.setViewportSize({ width: 1280, height: 800 })
@@ -77,7 +75,7 @@ for (const acceleration of ['off', 'on'] as const) {
     }, acceleration)
     // Synthetic raster; no user's files, session history, clipboard, or account.
     const payload = `\x1b[2J\x1b[H\x1b_Ga=T,f=100,q=2,c=18,r=6;${png}\x1b\\\x1b[9;1H${marker}\r\n`
-    const file = path.join(testRepoPath, 'orca-validation-image.bin')
+    const file = testInfo.outputPath('orca-validation-image.bin')
     writeFileSync(file, payload)
     const ptyId = await waitForActivePanePtyId(page)
     await execInTerminal(page, ptyId, `PS1='orca-validation> '; cat '${file}'`)
@@ -215,6 +213,9 @@ for (const acceleration of ['off', 'on'] as const) {
     await expect.poll(() => waitForActivePanePtyId(page)).not.toBe(ptyId)
     await showMenuAt(page, await getCellPoint(page, 3, 2))
     await expect(menuItem).toHaveCount(0)
+    // Use a cell left of the previous menu's anchor so the next right-click reaches xterm.
+    await showMenuAt(page, await getCellPoint(page, 1, 2, 0))
+    await expect(menuItem).toBeVisible()
     await page.keyboard.press('Escape')
   })
 }
