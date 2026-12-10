@@ -171,10 +171,12 @@ export function useBotSidebarArrangement(
       }
     : view
   const effectiveVisibleHostIds = ignoreFilters ? null : visibleHostIds
-  // Why gated: Manual and Name order read no activity, so stamps must not rerank them.
-  const readsActivity = view.sortBy !== 'manual' && view.sortBy !== 'name'
+  // Why gated: empty lists and Manual/Name order read no activity, so stamps must not rerank them.
+  const readsActivity = entries.length > 0 && view.sortBy !== 'manual' && view.sortBy !== 'name'
+  const readsWorktreeActivity =
+    readsActivity && homeWorkers.some((entry) => entry.workers.length > 0)
   const worktreeActivityStamps = useAppStore((s) =>
-    readsActivity ? s.worktreeActivityStamps : NO_ACTIVITY_STAMPS
+    readsWorktreeActivity ? s.worktreeActivityStamps : NO_ACTIVITY_STAMPS
   )
   const folderActivityStamps = useAppStore((s) =>
     readsActivity ? s.folderActivityStamps : NO_ACTIVITY_STAMPS

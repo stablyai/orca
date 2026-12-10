@@ -7,8 +7,10 @@ import {
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import { getIndexedWorktreesById } from '../listing/worktree-catalog-index'
+import { findIndexedDetectedWorktrees } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import type { AppState } from '../../../types'
 import {
+  selectDetectedWorktreesByRepo,
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '../../../workspaces/catalog/workspace-record-fields'
@@ -33,6 +35,7 @@ export type WorkspaceActivityStampSlots = Pick<
 type ActivityRow = { id: string; hostId?: ExecutionHostId; lastActivityAt: number }
 
 type StampState = Pick<AppState, 'worktreesByRepo' | 'folderWorkspaces'> &
+  Partial<Pick<AppState, 'detectedWorktreesByRepo'>> &
   WorkspaceActivityStampSlots
 
 type StampTarget = { id: string; hostId?: ExecutionHostId } | { identity: string }
@@ -84,10 +87,47 @@ function workspaceCopies(state: StampState, workspaceId: string): [string, numbe
       (copy) => [getFolderWorkspaceHostIdentity(copy), copy.lastActivityAt]
     )
   }
-  return getIndexedWorktreesById(selectWorktreesByRepo(state), workspaceId).map((row) => [
-    composeWorktreeHostIdentity(row.hostId, row.id),
-    row.lastActivityAt
-  ])
+  const listed = getIndexedWorktreesById(selectWorktreesByRepo(state), workspaceId)
+  const detected = findIndexedDetectedWorktrees(selectDetectedWorktreesByRepo(state), workspaceId)
+  if (detected.length === 0) {
+    return listed.map((row) => [
+      composeWorktreeHostIdentity(row.hostId, row.id),
+      row.lastActivityAt
+    ])
+  }
+  if (listed.length === 0) {
+    return detected.map((row) => [
+      composeWorktreeHostIdentity(row.hostId, row.id),
+      row.lastActivityAt
+    ])
+  }
+  if (listed.length === 1 && detected.length === 1) {
+    const listedId = composeWorktreeHostIdentity(listed[0].hostId, listed[0].id)
+    const detectedId = composeWorktreeHostIdentity(detected[0].hostId, detected[0].id)
+    return listedId === detectedId
+      ? [[listedId, listed[0].lastActivityAt]]
+      : [
+          [listedId, listed[0].lastActivityAt],
+          [detectedId, detected[0].lastActivityAt]
+        ]
+  }
+  const copies: [string, number][] = []
+  const seen = new Set<string>()
+  for (const row of listed) {
+    const identity = composeWorktreeHostIdentity(row.hostId, row.id)
+    if (!seen.has(identity)) {
+      seen.add(identity)
+      copies.push([identity, row.lastActivityAt])
+    }
+  }
+  for (const row of detected) {
+    const identity = composeWorktreeHostIdentity(row.hostId, row.id)
+    if (!seen.has(identity)) {
+      seen.add(identity)
+      copies.push([identity, row.lastActivityAt])
+    }
+  }
+  return copies
 }
 
 function deleteKey(table: StampTable, key: string): void {
