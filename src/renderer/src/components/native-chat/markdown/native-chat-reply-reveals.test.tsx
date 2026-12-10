@@ -90,14 +90,38 @@ it('isolates held-drawn notifications per session and never evicts a subscribed 
   rerender(rows('a1', 'a2', 'a3', 'a4'))
   expect(result.current.begun.has('a4')).toBe(true)
 
-  // After unsubscribing, no callbacks fire and inactive sessions stay bounded <= 64.
+  // Same-session multiple listeners: unsubscribing one preserves the surviving callback, and repeated
+  // unsubscribe is idempotent even after re-registering the same callback.
+  const survivor = vi.fn()
+  const unsubSurvivor = subscribeDocumentHeldDrawn(session, survivor)
   unsubOwn()
+  const unsubReadded = subscribeDocumentHeldDrawn(session, ownListener)
+  unsubOwn()
+  act(() => markDocumentHeldDrawn(session))
+  expect(survivor).toHaveBeenCalledTimes(1)
+  expect(ownListener).toHaveBeenCalledTimes(1)
+
+  // Active -> inactive -> active round-trip preserves the counter without losing it.
+  const countBeforeRoundTrip = documentHeldDrawnCount(session)
+  unsubSurvivor()
+  unsubReadded()
   unsubUndefined()
   unmount()
-  expect(documentHeldDrawnCount(session)).toBe(0)
+  expect(documentHeldDrawnCount(session)).toBe(countBeforeRoundTrip)
+  const roundTripListener = vi.fn()
+  const unsubRoundTrip = subscribeDocumentHeldDrawn(session, roundTripListener)
+  expect(documentHeldDrawnCount(session)).toBe(countBeforeRoundTrip)
+  unsubRoundTrip()
+
+  // After unsubscribing, no callbacks fire and inactive sessions stay strictly bounded <= 64.
+  ownListener.mockClear()
+  survivor.mockClear()
+  roundTripListener.mockClear()
   markDocumentHeldDrawn(session)
   expect(ownListener).not.toHaveBeenCalled()
-  let keptInactive = 0
+  expect(survivor).not.toHaveBeenCalled()
+  expect(roundTripListener).not.toHaveBeenCalled()
+  let keptInactive = documentHeldDrawnCount(session) > 0 ? 1 : 0
   for (let index = 0; index < 70; index += 1) {
     if (documentHeldDrawnCount(`unrelated-session-${index}`) > 0) {
       keptInactive += 1
