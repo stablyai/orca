@@ -104,6 +104,7 @@ export function attachFingerprintFields(params: AgentSessionAttachParams): Recor
     providerHandle: params.providerHandle,
     // Adoption changes identity; transcript location is transient and excluded.
     adoptedProviderHandle: params.adopt?.providerHandle,
+    ...(params.continuedFrom ? { continuedFrom: params.continuedFrom } : {}),
     expectedRuntimeFence: params.envelope.expectedRuntimeFence
   }
 }

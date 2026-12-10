@@ -77,7 +77,11 @@ export async function retargetHandedOverAutomations(
   }
 }
 
-/** Rebinds open items from `fromChatIds` to `successor` and notifies watchers. */
+export type BotContinuationItemRebindResult =
+  | { ok: true; reboundCount: number }
+  | { ok: false; error: unknown }
+
+/** Rebinds open items from `fromChatIds` to `successor` and notifies watchers; preserves failures so callers can handle partial transfers and retry. */
 export async function rebindItemsToContinuationSuccessor(
   rt: OrcaRuntimeService,
   store: BotItemsRemote | null | undefined,
@@ -85,21 +89,25 @@ export async function rebindItemsToContinuationSuccessor(
   fromChatIds: readonly string[],
   successor: BotChatContinuationSuccessor,
   rootOf: (id: string) => string
-): Promise<void> {
+): Promise<BotContinuationItemRebindResult> {
   if (!store?.rebindChatItems) {
-    return
+    return { ok: false, error: new Error('BotItemsRemote.rebindChatItems is unavailable') }
   }
   const source = rt.botItems?.chatSource
     ? rt.botItems.chatSource(bot, successor.chatId, rootOf, successor.title)
     : ({ kind: 'chat', title: successor.title } as const)
-  const rebound = await store
-    .rebindChatItems(bot.id, fromChatIds, { chatId: successor.chatId, source })
-    .catch((e: unknown) => {
-      console.warn('[bots] could not rebind items to handoff successor', e)
-      return []
+  try {
+    const rebound = await store.rebindChatItems(bot.id, fromChatIds, {
+      chatId: successor.chatId,
+      source
     })
-  if (rebound.length > 0) {
-    rt.botItems?.changed?.(rebound)
+    if (rebound.length > 0) {
+      rt.botItems?.changed?.(rebound)
+    }
+    return { ok: true, reboundCount: rebound.length }
+  } catch (error) {
+    console.warn('[bots] could not rebind items to handoff successor', error)
+    return { ok: false, error }
   }
 }
 

@@ -44,6 +44,9 @@ export function restorePersistedStructuredLaunchState(
       ...(record.resumeFrom ? { resumeFrom: record.resumeFrom } : {}),
       ...(record.forkFrom ? { forkFrom: record.forkFrom } : {}),
       ...(record.continuedFrom ? { continuedFrom: record.continuedFrom } : {}),
+      ...(record.requestedContinuedFrom
+        ? { requestedContinuedFrom: record.requestedContinuedFrom }
+        : {}),
       ...(record.tabId ? { tabId: record.tabId } : {}),
       ...(record.seedOptions ? { seedOptions: record.seedOptions } : {}),
       ...(record.firstMessage ? { firstMessage: record.firstMessage } : {}),

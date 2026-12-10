@@ -57,7 +57,7 @@ export const BotItemsSet = lazyZodSchema(() =>
     /** The item version that informed this write. Older hosts drop this field. */
     expectedVersion: z.number().int().positive().optional(),
     /** Move an open item to another chat of this bot (`here`, `chat:<id>`, or session id). Older hosts drop this field. */
-    chat: OptionalString,
+    chat: OptionalPlainString,
     title: OptionalString,
     description: OptionalPlainString,
     doneMeans: OptionalPlainString,

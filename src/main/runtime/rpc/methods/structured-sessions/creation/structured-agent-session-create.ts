@@ -106,10 +106,11 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
     ...(args.resumeFrom ? { resumeFrom: args.resumeFrom } : {}),
     ...(args.forkFrom ? { forkFrom: args.forkFrom } : {})
   })
+  const { continuedFrom, envelope } = args
   const attachFingerprint = computeAgentSessionPayloadFingerprint({
     method: 'agentSession.attach',
-    sessionId: args.envelope.sessionId,
-    fields: attachFingerprintFields({ ...resolved, envelope: args.envelope })
+    sessionId: envelope.sessionId,
+    fields: attachFingerprintFields({ ...resolved, continuedFrom, envelope })
   })
   host ??= await args.ensureHost()
   const priorOperation =

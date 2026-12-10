@@ -4,6 +4,12 @@ import { structuredAgentSessionCreateParams } from '../../../../../../shared/age
 import { CreateIntentParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
 import type { RpcContext } from '../../../core'
 import { structuredAgentSessionCreateIntentFingerprint } from './structured-agent-session-create-intent'
+import {
+  attachFingerprintFields,
+  type AgentSessionAttachParams
+} from '../../../../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach'
+import { computeAgentSessionPayloadFingerprint } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import { agentSessionRecordFixture } from '../../../../../native-chat/testing/agent-session-record-test-fixture'
 import { handleStructuredAgentSessionCreateSupport } from './structured-agent-session-create-handler'
 
 function makeCreateSupportCtx(supported = true) {
@@ -77,5 +83,37 @@ describe('handleStructuredAgentSessionCreateSupport', () => {
         continuedFrom: undefined
       })
     ).not.toBe(params.envelope.payloadFingerprint)
+
+    // Attach-path replay fingerprint also binds continuedFrom so lineage changes conflict.
+    const sourceB = testOrcaSessionId('aa1c4c55-1f7e-4c55-9d43-1b1a8c3c4409')
+    const sample = agentSessionRecordFixture({ sessionId: newSessionId })
+    const baseAttach: AgentSessionAttachParams = {
+      envelope: params.envelope,
+      location: sample.location,
+      provider: 'claude',
+      agent: 'claude',
+      accountHome: sample.accountHome,
+      runtimeKind: 'native'
+    }
+    const fpA = computeAgentSessionPayloadFingerprint({
+      method: 'agentSession.attach',
+      sessionId: newSessionId,
+      fields: attachFingerprintFields({
+        ...baseAttach,
+        continuedFrom: { sessionId: sourceSessionId }
+      })
+    })
+    const fpB = computeAgentSessionPayloadFingerprint({
+      method: 'agentSession.attach',
+      sessionId: newSessionId,
+      fields: attachFingerprintFields({ ...baseAttach, continuedFrom: { sessionId: sourceB } })
+    })
+    const fpNone = computeAgentSessionPayloadFingerprint({
+      method: 'agentSession.attach',
+      sessionId: newSessionId,
+      fields: attachFingerprintFields(baseAttach)
+    })
+    expect(fpA).not.toBe(fpB)
+    expect(fpA).not.toBe(fpNone)
   })
 })

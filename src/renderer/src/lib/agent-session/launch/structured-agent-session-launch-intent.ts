@@ -203,6 +203,7 @@ export function restoreStructuredAgentSessionLaunchIntent(args: {
   resumeFrom?: StructuredAgentSessionResumeSource
   forkFrom?: StructuredAgentSessionForkSource
   continuedFrom?: StructuredAgentSessionContinuedFrom
+  requestedContinuedFrom?: StructuredAgentSessionContinuedFrom
   /** The chat tab's id the recorded create carries, when it names one. */
   tabId?: string
   /** A paired server's seed, kept with the launch so a reload shows what create runs. */
@@ -239,7 +240,9 @@ export function restoreStructuredAgentSessionLaunchIntent(args: {
       ...(args.optionsMode ? { optionsMode: args.optionsMode } : {}),
       ...(args.options ? { options: args.options } : {})
     },
-    ...(args.continuedFrom ? { continuedFrom: args.continuedFrom } : {}),
+    ...((args.requestedContinuedFrom ?? args.continuedFrom)
+      ? { continuedFrom: args.requestedContinuedFrom ?? args.continuedFrom }
+      : {}),
     ...(args.createMessageSupport === undefined
       ? {}
       : { createMessageSupport: args.createMessageSupport }),

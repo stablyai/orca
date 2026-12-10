@@ -98,7 +98,12 @@ export async function handOverBotChatToHome(
     targetSessionId?: string
     homeOf?: BotHomeOf
   }
-) {
+): Promise<{
+  handedOver: boolean
+  targetSessionId: OrcaSessionId | null
+  notified: boolean
+  itemsRebindFailed?: true
+}> {
   try {
     const raw = input.chatId ? [...input.sessionIds, input.chatId] : input.sessionIds
     const fromIds = [
@@ -140,6 +145,7 @@ export async function handOverBotChatToHome(
     let successor: BotChatContinuationSuccessor | null = null
     let runs: SideChatRuns
     let handedOver = false
+    let itemsRebindFailed = false
     let items: BotItemRecord[] = []
     let totalItems = 0
     if (isRep && target) {
@@ -201,13 +207,21 @@ export async function handOverBotChatToHome(
       }
       handedOver = runs.runIds.length > 0 && move(target)
       if (successor && items.length > 0) {
-        await rebindItemsToContinuationSuccessor(rt, store, bot, chatIds, successor, rootOf)
+        const rebind = await rebindItemsToContinuationSuccessor(
+          rt,
+          store,
+          bot,
+          chatIds,
+          successor,
+          rootOf
+        )
+        itemsRebindFailed = !rebind.ok
       }
     }
     const matched = autosOf()
     const activeAutos = matched.filter((a) => a.enabled)
     const to = formatOrcaSessionAddress(target)
-    const dedupeThread = `side-chat-handover:${to}:${chatId}`
+    const dedupeThread = `side-chat-handover:${to}:${chatId}${itemsRebindFailed ? ':partial' : ''}`
     const sentSql = `SELECT 1 FROM messages INDEXED BY idx_thread WHERE thread_id = ? AND to_handle = ? AND from_handle = ? AND read = 0 LIMIT 1`
     let notified = false
     if (runs.runIds.length || items.length || activeAutos.length) {
@@ -234,7 +248,9 @@ export async function handOverBotChatToHome(
         const lead = isRep
           ? `Your previous Home Chat (${label}) was replaced. Its active orchestration Runs and chat-bound waits were handed over here.`
           : successor
-            ? `Side chat ${label} was deleted. Orca handed its custody over to this chat, so open items, worker reports, item mail, and linked waits now route here.`
+            ? itemsRebindFailed
+              ? `Side chat ${label} was deleted. Orca handed its active Runs and waits over to this chat, but could not move its open items automatically; run \`orca bot item set <id> --chat here\` for any item you want routed here.`
+              : `Side chat ${label} was deleted. Orca handed its custody over to this chat, so open items, worker reports, item mail, and linked waits now route here.`
             : `Side chat ${label} was ${reason}. Orca handed its custody over to Home Chat, so worker reports, item mail, and linked waits now route here.`
         const aLine = activeAutos.length
           ? `Active waits/automations routed here: ${activeAutos.map((a) => `"${clip(a.name) ?? a.id}"`).join(', ')}.`
@@ -251,6 +267,7 @@ export async function handOverBotChatToHome(
           runIds,
           dispatchIds: runs.workers.map((w) => w.id),
           itemNumbers: items.map((i) => i.number).sort((a, b) => a - b),
+          ...(itemsRebindFailed ? { itemsRebindFailed: true } : {}),
           automationIds: activeAutos.map((a) => a.id)
         })
         db.insertMessage({
@@ -274,7 +291,12 @@ export async function handOverBotChatToHome(
     if (matched.length) {
       await retargetHandedOverAutomations(rt, matched, resolveHomeOf(), successor)
     }
-    return { handedOver, targetSessionId: target, notified }
+    return {
+      handedOver,
+      targetSessionId: target,
+      notified,
+      ...(itemsRebindFailed ? { itemsRebindFailed: true as const } : {})
+    }
   } catch (e) {
     console.warn('[bots] could not hand over closed bot chat work to Home Chat', e)
     return EMPTY

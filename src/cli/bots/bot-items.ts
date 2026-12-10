@@ -162,6 +162,13 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
   'bot item set': async (ctx) => {
     const { flags, cwd } = ctx
     const status = getOptionalStringFlag(flags, 'status')
+    const chat = getOptionalStringFlag(flags, 'chat')
+    if (flags.has('chat') && chat === undefined) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--chat cannot be empty; pass `here` or a chat id from `orca bot chats`.'
+      )
+    }
     const expectedVersion = getOptionalPositiveIntegerFlag(flags, 'expected-version')
     if (flags.has('expected-version') && expectedVersion === undefined) {
       throw new RuntimeClientError(
@@ -174,7 +181,7 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
     await write(ctx, 'bots.items.set', {
       item: itemId(flags),
       ...(expectedVersion === undefined ? {} : { expectedVersion }),
-      ...optional('chat', getOptionalStringFlag(flags, 'chat')),
+      ...optional('chat', chat),
       ...optional('title', getOptionalStringFlag(flags, 'title')),
       ...optional('description', await readTextOrFileFlag(flags, cwd, 'description', false)),
       ...optional('doneMeans', await readTextOrFileFlag(flags, cwd, 'done-means', false)),

@@ -223,7 +223,9 @@ describe('bots.items.set --chat', () => {
       { kind: 'bot', botId: BOT_A.id, chatId: BOT_A_OLD }
     )
     const runSet = async (params: Parameters<typeof setMethod.handler>[0], sessionId: string) =>
-      asStub<BotItemWriteResult>(await setMethod.handler(params, ctxFor(sessionId)))
+      asStub<BotItemWriteResult>(
+        await setMethod.handler(setMethod.params.parse(params), ctxFor(sessionId))
+      )
     return {
       store,
       itemsHost,
@@ -266,6 +268,9 @@ describe('bots.items.set --chat', () => {
   it('refuses invalid, cross-bot, worker, unauthorized, and closed chat moves unless reopened', async () => {
     const { store, runSet, itemNumber, uid } = setup()
 
+    await expect(runSet({ item: itemNumber, chat: '' }, BOT_A_NEW)).rejects.toThrow(
+      /--chat needs a chat id or `here`/
+    )
     await expect(runSet({ item: itemNumber, chat: '   ' }, BOT_A_NEW)).rejects.toThrow(
       /--chat needs a chat id or `here`/
     )

@@ -445,4 +445,81 @@ describe('cross-model continuation lineage and delete-time handover', () => {
     expect(noMatchRes.targetSessionId).toBe(HOME)
     expect(currentRunCoordinatorOrcaSessionId(db.getRun(runId2)!)).toBe(HOME)
   })
+
+  it('surfaces a failed item rebind as partial transfer and keeps retry working', async () => {
+    const { db, store } = openDbAndStore()
+    const bot = makeBot()
+    const homeRec = agentSessionRecordFixture({
+      sessionId: HOME,
+      location: { workspaceId: folderWorkspaceKey(HOME_FOLDER_ID) }
+    })
+    const succRec = agentSessionRecordFixture({
+      sessionId: SUCC_1,
+      continuedFrom: { sessionId: SIDE },
+      location: { workspaceId: folderWorkspaceKey(HOME_FOLDER_ID) }
+    })
+    mountRecords([homeRec, succRec])
+
+    const item = store.add(
+      {
+        ownerBotId: bot.id,
+        chatId: SIDE,
+        source: { kind: 'chat', title: 'Old Chat' },
+        title: 'Retryable item',
+        status: 'working',
+        links: []
+      },
+      { kind: 'bot', botId: bot.id, chatId: SIDE }
+    )
+    let failOnce = true
+    const remote = makeItemsRemote(store)
+    const flakyRemote: BotItemsRemote = {
+      ...remote,
+      rebindChatItems: async (botId, fromIds, target) => {
+        if (failOnce) {
+          failOnce = false
+          throw new Error('SQLITE_BUSY')
+        }
+        return remote.rebindChatItems!(botId, fromIds, target)
+      }
+    }
+    const rt = asStub<OrcaRuntimeService>({
+      ensureStructuredAgentSessionHost: async () => {},
+      bots: { list: () => [bot] },
+      lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+      getExistingOrchestrationDb: () => db,
+      getOrchestrationDb: () => db,
+      listAutomations: () => [],
+      updateAutomations: vi.fn(async () => []),
+      notifyMessageArrived: vi.fn(),
+      botItems: { existingStore: async () => flakyRemote }
+    })
+
+    const failed = await handOverBotChatToHome(rt, bot, {
+      sessionIds: [SIDE],
+      chatId: SIDE,
+      reason: 'deleted'
+    })
+    expect(failed.targetSessionId).toBe(SUCC_1)
+    expect(failed.itemsRebindFailed).toBe(true)
+    expect(store.get(item.uid)!.chatId).toBe(SIDE)
+    const partialNotice = messagesTo(db, SUCC_1)
+    expect(partialNotice).toHaveLength(1)
+    expect(partialNotice[0]!.body).toContain('could not move its open items automatically')
+    expect(partialNotice[0]!.body).toContain('orca bot item set <id> --chat here')
+
+    // Retrying handover after the transient store failure rebinds the item and posts the full notice.
+    const retried = await handOverBotChatToHome(rt, bot, {
+      sessionIds: [SIDE],
+      chatId: SIDE,
+      reason: 'deleted'
+    })
+    expect(retried.itemsRebindFailed).toBeUndefined()
+    expect(store.get(item.uid)!.chatId).toBe(SUCC_1)
+    const notices = messagesTo(db, SUCC_1)
+    expect(notices).toHaveLength(2)
+    expect(notices[1]!.body).toContain(
+      'open items, worker reports, item mail, and linked waits now route here'
+    )
+  })
 })

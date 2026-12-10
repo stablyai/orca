@@ -58,7 +58,10 @@ export type StructuredAgentLaunchPersistedRecord = {
   expectedRuntimeFence: number | null
   resumeFrom?: StructuredAgentSessionResumeSource
   forkFrom?: StructuredAgentSessionForkSource
+  /** Lineage already placed on the wire create payload. */
   continuedFrom?: StructuredAgentSessionContinuedFrom
+  /** Lineage requested before create preparation checks host capability. */
+  requestedContinuedFrom?: StructuredAgentSessionContinuedFrom
   /** The chat tab's id the create carries; absent, the tab keeps the legacy id. */
   tabId?: string
   firstMessage?: StructuredAgentSessionFirstMessage
@@ -100,6 +103,7 @@ export function structuredAgentLaunchRecordFor(
     ...(resumeFrom ? { resumeFrom } : {}),
     ...(forkFrom ? { forkFrom } : {}),
     ...(continuedFrom ? { continuedFrom } : {}),
+    ...(intent.continuedFrom ? { requestedContinuedFrom: intent.continuedFrom } : {}),
     ...(tabId ? { tabId } : {}),
     ...(firstMessage ? { firstMessage } : {}),
     ...(optionsMode ? { optionsMode } : {}),
@@ -144,6 +148,8 @@ export function validRecord(value: unknown): value is Omit<
   const resumeFrom = 'resumeFrom' in value ? value.resumeFrom : undefined
   const forkFrom = 'forkFrom' in value ? value.forkFrom : undefined
   const continuedFrom = 'continuedFrom' in value ? value.continuedFrom : undefined
+  const requestedContinuedFrom =
+    'requestedContinuedFrom' in value ? value.requestedContinuedFrom : undefined
   const executionHostId = 'executionHostId' in value ? value.executionHostId : undefined
   const failedAt = 'failedAt' in value ? value.failedAt : undefined
   const tabId = 'tabId' in value ? value.tabId : undefined
@@ -177,6 +183,7 @@ export function validRecord(value: unknown): value is Omit<
         options === undefined &&
         optionsMode === undefined)) &&
     (continuedFrom === undefined || validContinuedFrom(continuedFrom)) &&
+    (requestedContinuedFrom === undefined || validContinuedFrom(requestedContinuedFrom)) &&
     (resumeFrom === undefined ||
       (typeof resumeFrom === 'object' &&
         resumeFrom !== null &&
