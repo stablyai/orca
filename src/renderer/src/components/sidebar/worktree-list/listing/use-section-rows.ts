@@ -44,6 +44,7 @@ import {
   selectPendingWorktreeCreationKeys,
   toPendingCreationRefs
 } from './pending-worktree-creation-keys'
+import { filterPendingCreationRefsForGroupFilter } from '../../../../../../shared/workspace-view/project-group-filter'
 import { selectEphemeralVmHostLifecycles } from '@/store/slices/ephemeral-vm/ephemeral-vm-lifecycle'
 
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
@@ -121,9 +122,15 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
   const pendingCreationKeys = useAppStore(
     useShallow((s) => selectPendingWorktreeCreationKeys(s.pendingWorktreeCreations))
   )
+  const filterProjectGroupIds = useAppStore((s) => s.filterProjectGroupIds)
   const pendingCreations = useMemo(
-    () => toPendingCreationRefs(pendingCreationKeys),
-    [pendingCreationKeys]
+    () =>
+      filterPendingCreationRefsForGroupFilter(
+        toPendingCreationRefs(pendingCreationKeys),
+        filterProjectGroupIds,
+        (repoId) => repoMap.get(repoId)?.projectGroupId ?? null
+      ),
+    [pendingCreationKeys, filterProjectGroupIds, repoMap]
   )
   const hostLabelOverrides = useMemo(
     () => getHostDisplayLabelOverrides(args.settings),
