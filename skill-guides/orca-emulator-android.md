@@ -61,6 +61,7 @@ device.
 | Single tap           | `ORCA emulator tap <x> <y> --json`                                              | Normalized 0..1 coordinates.                                                                                              |
 | Swipe / gesture      | `ORCA emulator gesture '<json>' --json`                                         | Follows every point over the stream; the adb fallback swipes first point to last.                                         |
 | Type text            | `ORCA emulator type "user@example.com" --json`                                  | Any text while attached; without a stream, US-ASCII on one line.                                                          |
+| Press keyboard key   | `ORCA emulator key Backspace --json`                                            | `Backspace`, `Delete`, `Enter`, `Tab`, `Escape`, `Space`, `ArrowUp/Down/Left/Right`, `Home`, `End`, `PageUp`, `PageDown`. |
 | Hardware button      | `ORCA emulator button back --json`                                              | `home`, `back`, `recents`, `power`, `volume_up`, `volume_down`.                                                           |
 | Rotate               | `ORCA emulator rotate landscape_left --json`                                    | Sets `user_rotation` and disables auto-rotate.                                                                            |
 | Install an APK       | `ORCA emulator install ./app-debug.apk --reinstall --json`                      | `--reinstall` passes `-r`.                                                                                                |
@@ -114,6 +115,7 @@ ORCA emulator attach emulator-5554 --json
 ORCA emulator tap 0.5 0.85 --json
 ORCA emulator gesture '[{"type":"begin","x":0.5,"y":0.8},{"type":"move","x":0.5,"y":0.4},{"type":"end","x":0.5,"y":0.2}]' --json
 ORCA emulator type "hello world" --json
+ORCA emulator key Backspace --json
 ORCA emulator button recents --json
 ORCA emulator install ./app-debug.apk --reinstall --json
 ORCA emulator launch com.acme.app --json

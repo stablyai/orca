@@ -104,6 +104,18 @@ export class RuntimeEmulatorCommands {
     return RuntimeEmulatorCommands.OK
   }
 
+  async emulatorKey(params: {
+    key: string
+    device?: string
+    emulator?: string
+    worktree?: string
+  }): Promise<{ ok: true }> {
+    const bridge = this.requireEmulatorBridge()
+    const worktreeId = await this.resolveWorktreeId(params.worktree)
+    await bridge.key(params.key, { device: params.device ?? params.emulator, worktreeId })
+    return RuntimeEmulatorCommands.OK
+  }
+
   async emulatorButton(params: {
     name: string
     device?: string

@@ -34,6 +34,7 @@ export const EMULATOR_COMMAND_NAMES = [
   'emulatorTap',
   'emulatorGesture',
   'emulatorType',
+  'emulatorKey',
   'emulatorButton',
   'emulatorRotate',
   'emulatorSyncKeyboardLayout',
