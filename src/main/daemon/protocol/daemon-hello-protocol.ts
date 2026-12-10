@@ -33,6 +33,8 @@ export type DaemonEndpointIdentity = {
   providerRelayFlowControl?: true
   /** Holds Pi `extension_ui_request` dialogs until `extension_ui_response` or `agent_end`. */
   providerRelayTypedDialogs?: true
+  /** Bounds start-only / unendable detached relay work groups by the detached cap. */
+  providerRelayUnendableCap?: true
   /** Honors `shellStartupArgs` and interactive startup-command readiness barrier on `createOrAttach`. */
   shellStartupPlan?: true
   /** Original launch socket/token paths when the daemon rebound from a staged endpoint. */

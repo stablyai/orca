@@ -6,8 +6,7 @@ import type { AgentJournalMessageItem } from '../../../../shared/agent-session/j
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import {
   buildStructuredAgentSessionProviderHandoffText,
-  hasProviderHandoffBeenConsumed,
-  withProviderHandoffContext
+  hasProviderHandoffBeenConsumed
 } from './structured-agent-session-provider-handoff'
 import { projectStructuredAgentSessionMessages } from '../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { buildAgentSessionHandoffContext } from '../../../../shared/native-chat/transcript/agent-session-handoff-context'
@@ -93,11 +92,12 @@ export function assertValidSidePanelCreateIntent(args: {
 
 export function applyOutgoingHandoverContexts(
   base: AgentJournalMessageItem,
-  sidePanelText: string | null | undefined,
-  providerHandoffText: string | null
+  sidePanelText: string | null | undefined
 ): AgentJournalMessageItem {
-  const withSide = sidePanelText ? withProviderHandoffContext(base, sidePanelText) : base
-  return providerHandoffText ? withProviderHandoffContext(withSide, providerHandoffText) : withSide
+  if (!sidePanelText) {
+    return base
+  }
+  return { ...base, blocks: [{ type: 'text', text: sidePanelText }, ...base.blocks] }
 }
 
 export async function loadHandoverContexts(args: {

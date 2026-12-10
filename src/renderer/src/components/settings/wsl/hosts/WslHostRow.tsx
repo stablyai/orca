@@ -30,6 +30,7 @@ import {
   wslMoveOrchestratorRecordFor
 } from '../../../wsl-move/wsl-move-orchestrator-status'
 import { openWslMoveDialogFor } from '../../../wsl-move/wsl-move-entry'
+import { WslMoveHostRowOffer } from '../../../wsl-move/WslMoveHostRowOffer'
 import { WslHostConnectOnLaunchSwitch } from './WslHostConnectOnLaunchSwitch'
 import {
   wslHostDeferredUpdateAction,
@@ -114,6 +115,8 @@ export function WslHostRow({
   const deferred = unavailableLabel ? null : status?.deferredUpdate
   // Started by an SSH host, not as a WSL host: a restart, not an update, fixes it.
   const notWslHost = deferred?.code === ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE
+  // A server an SSH host started can't take moved projects, so the row offers no move.
+  const offersMove = !unavailableLabel && acceptsNewWork && !notWslHost
   const updateAction = wslHostDeferredUpdateAction(deferred)
   const connectDisabled =
     unavailableLabel !== null || connectingId !== null || status?.state === 'connecting'
@@ -182,7 +185,8 @@ export function WslHostRow({
               onCheckedChange={(enabled) => onConnectOnLaunchChange?.(enabled)}
             />
           )}
-          {extraFooter}
+          {/* Why: the overflow item alone went unfound (#53572); a running move's line speaks instead. */}
+          {extraFooter ?? (offersMove ? <WslMoveHostRowOffer distro={distro} /> : null)}
         </>
       }
       stackPrimaryActionOnNarrow={notWslHost}
@@ -244,7 +248,7 @@ export function WslHostRow({
               {t('auto.components.settings.wslHosts.connect', 'Connect')}
             </DropdownMenuItem>
           ) : null}
-          {unavailableLabel || !acceptsNewWork ? null : (
+          {!offersMove ? null : (
             <DropdownMenuItem
               onSelect={() => openWslMoveDialogFor(environment.orcadDeployment.distro)}
             >

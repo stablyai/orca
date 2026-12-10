@@ -35,11 +35,13 @@ it.each([20, 200])(
           getConversation: () => {
             sessionReads++
             return { location: { workspaceId: sessionWorkspaceId } }
-          }
+          },
+          connectorReplies: () => null
         }
-      }
+      },
+      publishedWork: () => null
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this route only reads the conversation store from the host.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this route only reads the conversation store and reply journal from the host.
     setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
     const inlinePosts: { replyId: string; text: string }[] = []
     const runtime = {
