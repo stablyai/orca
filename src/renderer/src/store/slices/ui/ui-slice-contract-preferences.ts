@@ -1,6 +1,7 @@
 import type { RetainedUpdateTarget } from './retained-update-target'
 import type { StatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
+import type { BotSidebarFolderState } from '../../../../../shared/bots/bot-sidebar-folders'
 import type { BrowserDevToolsDockLayout } from '../../../../../shared/browser/devtools/browser-devtools-dock'
 import type {
   ActivityGroupBy,
@@ -75,6 +76,9 @@ export type UISlicePreferences = {
   botChatFold: (hostId: string, botId: string, chatId: string) => BotChatFold | undefined
   /** Null clears the manual choice, so the chat folds by its default again. */
   setBotChatFold: (hostId: string, botId: string, chatId: string, fold: BotChatFold | null) => void
+  /** The Bots section's owner-made folders and top-level order, this desktop's own. */
+  botSidebarFolders: BotSidebarFolderState
+  setBotSidebarFolders: (next: BotSidebarFolderState) => void
   /** Activity's marks on bots' Needs you items, keyed by `botItemActivityMarkKey`. */
   botItemActivityMarks: Record<string, BotItemActivityMark>
   /** Null deletes a mark; the rest replace theirs whole. */

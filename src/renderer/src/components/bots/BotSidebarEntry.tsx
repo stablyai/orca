@@ -51,7 +51,12 @@ export type BotSidebarEntryDrag = {
   settling: boolean
   /** How far this row slides to open the drop gap. */
   offset: number
-  onPointerDown: (event: React.PointerEvent<HTMLElement>) => void
+  /** `reorder: false`: the row may still move between folders, but keeps its place. */
+  onPointerDown: (event: React.PointerEvent<HTMLElement>, options?: { reorder: boolean }) => void
+  /** The list it reorders within; loose rows share the root one, each folder has its own. */
+  bucket?: string
+  /** It can be dragged between folders, even where it can't reorder. */
+  movesFolder?: boolean
 }
 
 export function BotSidebarEntry({
@@ -71,9 +76,16 @@ export function BotSidebarEntry({
   beginRename?: boolean
   onBeginRenameConsumed?: () => void
 }): React.JSX.Element {
-  // A disconnected server's row keeps its place in a drag but can't start one: nothing can save it.
+  // A disconnected server's row can't reorder (nothing can save it), but folders are this desktop's own.
   const offline = useBotHostOffline(bot.hostId)
-  const frameDrag = drag && offline ? { ...drag, onPointerDown: ignorePointerDown } : drag
+  const frameDrag =
+    drag && offline
+      ? {
+          ...drag,
+          onPointerDown: (event: React.PointerEvent<HTMLElement>) =>
+            drag.onPointerDown(event, { reorder: false })
+        }
+      : drag
   const groupKey = getLineageGroupKey(folderWorkspaceKey(home.id))
   const folded = useAppStore((s) => s.collapsedGroups.has(groupKey))
   const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
@@ -148,7 +160,7 @@ export function BotSidebarEntry({
         home={home}
         isActive={isActive}
         onOpen={onOpen}
-        dragHandle={drag !== undefined && !offline}
+        dragHandle={drag !== undefined && (!offline || drag.movesFolder === true)}
         beginRename={beginRename}
         onBeginRenameConsumed={onBeginRenameConsumed}
         // A down host's bot is its row alone, so it has nothing to fold.
@@ -300,8 +312,6 @@ function BotSidebarList({
   )
 }
 
-function ignorePointerDown(): void {}
-
 /** Whether the open workspace is nested anywhere under `line`. */
 function lineHoldsActive(
   line: Worktree,
@@ -345,7 +355,9 @@ export function BotSidebarDragFrame({
       data-bot-sidebar-entry={id}
       data-project-group-header-id={drag ? id : undefined}
       data-project-group-header-index={drag?.index}
-      data-project-group-header-bucket={drag ? ROOT_PROJECT_GROUP_HEADER_BUCKET : undefined}
+      data-project-group-header-bucket={
+        drag ? (drag.bucket ?? ROOT_PROJECT_GROUP_HEADER_BUCKET) : undefined
+      }
       onPointerDown={drag?.onPointerDown}
     >
       {/* Only the content slides, so the drag keeps measuring the frame where it stands. */}

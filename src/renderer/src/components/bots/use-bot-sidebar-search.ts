@@ -16,6 +16,7 @@ import { pruneBotSidebarChildren } from './bot-sidebar-child-presence'
 import { pruneBotSidebarPaging } from './bot-sidebar-paging'
 import { pruneBotSidebarOlderChats } from './use-bot-sidebar-older-chats'
 import { revealBotSidebarRow } from './reveal-bot-sidebar-row'
+import { unfoldBotSidebarFolderOf } from './bot-sidebar-folder-store'
 
 export type BotSidebarSearchState = {
   open: boolean
@@ -96,6 +97,7 @@ export function useBotSidebarSearch({
         if (collapsedGroups.has(BOTS_GROUP_KEY)) {
           toggleCollapsedGroup(BOTS_GROUP_KEY)
         }
+        unfoldBotSidebarFolderOf(entryId)
         setOpen(false)
       })
       if (!moveFocus) {

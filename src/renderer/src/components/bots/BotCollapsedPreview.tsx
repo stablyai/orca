@@ -6,12 +6,7 @@ import { HoverCardContent } from '@/components/ui/hover-card'
 import { ActivityThreadHoverCardRoot } from '@/components/activity/thread-preview/activity-thread-hover-card-root'
 import { openBotWorkspace } from '@/lib/bot-catalog'
 import { isBotHostDown } from '@/lib/bot-host-views'
-import {
-  readBotHostState,
-  readBotItemsNeedingOwner,
-  readBotPairedServerAsk,
-  subscribeToBotChanges
-} from '@/lib/bot-catalog-snapshot'
+import { subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import {
   botPreviewFacts,
   botPreviewSignal,
@@ -34,6 +29,7 @@ import { openBotHomePanelFromSidebar } from './BotRow'
 import { BotRowContextMenuContent } from './BotRowContextMenu'
 import { botErrorMessage } from './bot-presentation'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
+import { useBotsNeedingYou } from './bot-row-needs-you'
 import { BotPreviewEdge, BotPreviewPip } from './bot-preview-indicators'
 import type { BotHomeWorkersEntry } from './use-bot-sidebar-arrangement'
 import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
@@ -49,48 +45,30 @@ export function useBotPreviewFacts(
   rows: { bot: Bot; home: FolderWorkspace }[],
   homeWorkersByHostIdentity: ReadonlyMap<string, BotHomeWorkersEntry>
 ) {
-  // Per row: 'a' for a live, unpaused bot with Needs you items, 'p' for one whose paired server asks,
-  // 'd' for an offline or connecting host. Only 'a' marks the folded faces; the others rank the list.
+  // Per row: 'd' for an offline or connecting host, whose cached marks rank as quiet.
   const readHostMarks = (): string =>
-    rows
-      .map(({ bot }) => {
-        if (isBotHostDown(bot.hostId)) {
-          return 'd'
-        }
-        if (bot.paused || readBotHostState(bot.hostId) !== 'live') {
-          return '-'
-        }
-        return (readBotItemsNeedingOwner(bot) ?? 0) > 0
-          ? 'a'
-          : readBotPairedServerAsk(bot)
-            ? 'p'
-            : '-'
-      })
-      .join('')
+    rows.map(({ bot }) => (isBotHostDown(bot.hostId) ? 'd' : '-')).join('')
   const hostMarks = useSyncExternalStore(subscribeToBotChanges, readHostMarks, readHostMarks)
-  return useMemo(
-    () =>
-      rows.map(({ bot, home }, index) => {
-        const entry = homeWorkersByHostIdentity.get(getFolderWorkspaceHostIdentity(home))
-        const mark = hostMarks[index]
-        const facts = botPreviewFacts({
-          own: entry?.own ?? 'inactive',
-          workspaces: entry?.workerStatuses ?? EMPTY_WORKER_STATUSES,
-          homeUnread: home.isUnread,
-          paused: bot.paused
-        })
-        const attention = facts.attention || mark === 'a'
-        // Agent Activity ranks what the row shows: a down host's cached marks rank as quiet.
-        const sortSignal: BotPreviewSignal =
-          mark === 'd'
-            ? null
-            : mark === 'p'
-              ? 'attention'
-              : botPreviewSignal({ ...facts, attention })
-        return { ...facts, bot, home, attention, sortSignal }
-      }),
-    [rows, homeWorkersByHostIdentity, hostMarks]
-  )
+  // Needs you is what each bot's row line says (BotNeedsYouProbe), so the dots, folders, this
+  // preview and Agent Activity never disagree.
+  const needing = useBotsNeedingYou()
+  return useMemo(() => {
+    return rows.map(({ bot, home }, index) => {
+      const entry = homeWorkersByHostIdentity.get(getFolderWorkspaceHostIdentity(home))
+      const facts = botPreviewFacts({
+        own: entry?.own ?? 'inactive',
+        workspaces: entry?.workerStatuses ?? EMPTY_WORKER_STATUSES,
+        homeUnread: home.isUnread,
+        paused: bot.paused
+      })
+      const attention = needing.has(botSidebarEntryKey(bot))
+      // Ranking and Hide sleeping still treat a failed or unconfirmed status as needing the owner,
+      // as they always have, though the row line (and so the dots) says nothing of it.
+      const rankSignal = botPreviewSignal({ ...facts, attention: attention || facts.attention })
+      const sortSignal: BotPreviewSignal = hostMarks[index] === 'd' ? null : rankSignal
+      return { ...facts, bot, home, attention, rankSignal, sortSignal }
+    })
+  }, [rows, homeWorkersByHostIdentity, hostMarks, needing])
 }
 
 type Facts = ReturnType<typeof useBotPreviewFacts>[number]

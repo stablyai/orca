@@ -2,6 +2,7 @@ import { useAppStore } from '@/store'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import { readBotsEnabled } from '@/lib/bot-catalog'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
+import { unfoldBotSidebarFolderOf } from './bot-sidebar-folder-store'
 import { botSidebarHostShown } from '../../../../shared/bots/bot-sidebar-host-filter'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -70,6 +71,7 @@ export function revealBotSidebarRow({
   if (store.collapsedGroups.has(BOTS_GROUP_KEY)) {
     store.toggleCollapsedGroup(BOTS_GROUP_KEY)
   }
+  unfoldBotSidebarFolderOf(sidebarKey)
   let retries = defer ? 1 : 0
   let seekDeadline: number | null = null
   const step = (): void => {

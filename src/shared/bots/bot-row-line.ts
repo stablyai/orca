@@ -21,9 +21,16 @@ export type BotRowLine =
   /** Its Chat's or a thread's agent is starting, before any turn is attached. */
   | { kind: 'reading' }
   /** A turn is under way and the bot has posted no status of its own yet; never the agent's name. */
-  | { kind: 'replying'; place: BotRowPlace | null }
+  | { kind: 'replying'; place: BotRowPlace | null; asking?: true }
   /** `place` names the thread when the thread began the latest turn, or the side chat; null in Home Chat. */
-  | { kind: 'activity'; place: BotRowPlace | null; text: string; at: number | null }
+  | {
+      kind: 'activity'
+      place: BotRowPlace | null
+      text: string
+      at: number | null
+      /** The row it tells of waits on the owner. */
+      asking?: true
+    }
   /** Its chats and threads are quiet; this many of its runs and workers wait on the owner. */
   | { kind: 'needYouElsewhere'; count: number }
   /** Its chats and threads are quiet; this many of its runs and workers are working. */
@@ -135,15 +142,16 @@ export function selectBotRowLine<R>(
       candidates.filter(({ row }) => only(row)),
       ({ row }) => read.updatedAt(row)
     )
-  const say = (pick: { row: R; place: BotRowPlace | null }): BotRowLine => {
+  const say = (pick: { row: R; place: BotRowPlace | null }, asking = false): BotRowLine => {
     const text = read.status(pick.row, input.now)
+    const flag = asking ? { asking: true as const } : {}
     return text
-      ? { kind: 'activity', place: pick.place, text, at: read.at(pick.row) }
-      : { kind: 'replying', place: pick.place }
+      ? { kind: 'activity', place: pick.place, text, at: read.at(pick.row), ...flag }
+      : { kind: 'replying', place: pick.place, ...flag }
   }
   const asking = newestOf(read.needsYou)
   if (asking) {
-    return say(asking)
+    return say(asking, true)
   }
   if (needYouElsewhere > 0) {
     return { kind: 'needYouElsewhere', count: needYouElsewhere }
@@ -240,4 +248,17 @@ export function botRowLineText(
           })
     }
   }
+}
+
+/** The row's line asks for the owner: an asking chat, a paired server's prompt, or "N need you". A down
+ *  host's row says only that it is down (and a paused bot's line is `paused`), so neither does. */
+export function botRowShowsNeedsYou(offline: boolean, line: BotRowLine | null): boolean {
+  if (offline || !line) {
+    return false
+  }
+  return (
+    line.kind === 'needYouElsewhere' ||
+    line.kind === 'permissionNeeded' ||
+    ((line.kind === 'activity' || line.kind === 'replying') && line.asking === true)
+  )
 }

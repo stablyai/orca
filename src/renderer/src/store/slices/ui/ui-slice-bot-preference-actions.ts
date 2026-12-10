@@ -3,6 +3,7 @@ import { normalizeSidebarBotsHeight } from '../../../../../shared/sidebar-bots-h
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../../shared/bots/bot-sidebar-view'
 import { normalizeVisibleExecutionHostIds } from '../../../../../shared/execution-host/execution-host'
 import { botChatFoldKey, withBotChatFold } from '../../../../../shared/bots/bot-chat-tree'
+import { EMPTY_BOT_SIDEBAR_FOLDER_STATE } from '../../../../../shared/bots/bot-sidebar-folders'
 import { BOT_ITEM_ACTIVITY_MARKS_MAX } from '../../../../../shared/bots/bot-item-activity-marks'
 import { writeBotItemActivityMarks } from './bot-item-activity-marks-write'
 import { withActivityMarkSeeds } from '../../../../../shared/agent-status/activity-marks/activity-mark-seeds'
@@ -35,6 +36,11 @@ export function createUiBotPreferenceActions(set: UISliceSet, get: UISliceGet): 
       const botChatFolds = withBotChatFold(get().botChatFolds, key, fold)
       set({ botChatFolds })
       window.api.ui.set({ botChatFolds }).catch(console.error)
+    },
+    botSidebarFolders: EMPTY_BOT_SIDEBAR_FOLDER_STATE,
+    setBotSidebarFolders: (botSidebarFolders) => {
+      set({ botSidebarFolders })
+      window.api.ui.set({ botSidebarFolders }).catch(console.error)
     },
     botItemActivityMarks: {},
     applyBotItemActivityMarks: (patch) => {

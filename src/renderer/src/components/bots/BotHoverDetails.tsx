@@ -27,6 +27,7 @@ import { BotAvatar } from './BotAvatar'
 import { BotHoverNeedsYou } from './BotHoverNeedsYou'
 import { BotHoverLatestLine, botHostDownText, useBotRowLine } from './BotRowActivityLine'
 import { useBotSoulDescription } from './bot-soul-description'
+import { botRowShowsNeedsYou } from '../../../../shared/bots/bot-row-line'
 import { useBotHostLabel } from './use-bot-host-label'
 import { BotHoverShareLine, useBotShareLine } from './sharing/BotShareMark'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -42,7 +43,8 @@ export function useBotRowDetails(bot: Bot, home: FolderWorkspace) {
   const offline = down !== null
   const description = useBotSoulDescription({ bot, folderPath: home.folderPath })
   const { line, limit, now } = useBotRowLine(bot, home)
-  return { workspaceId, status, hostLabel, down, offline, description, line, limit, now }
+  const needsYou = botRowShowsNeedsYou(offline, line)
+  return { workspaceId, status, hostLabel, down, offline, description, line, limit, now, needsYou }
 }
 
 export function BotHoverDetails({

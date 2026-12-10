@@ -1,5 +1,5 @@
 import React from 'react'
-import { GitBranch, Moon, Pause, Users } from 'lucide-react'
+import { FolderLock, GitBranch, Moon, Pause, Users } from 'lucide-react'
 import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { FilterToggleRow } from '@/components/sidebar/worktree-list/controls/FilterToggleRow'
 import { OptionChoiceSubmenu } from '@/components/sidebar/worktree-list/controls/OptionChoiceSubmenu'
@@ -29,6 +29,7 @@ import {
   countActiveBotSidebarFilters,
   type BotSidebarSortBy
 } from '../../../../shared/bots/bot-sidebar-view'
+import { botSidebarFolderActions, useBotSidebarFolders } from './bot-sidebar-folder-store'
 
 // Take the render's t: React Compiler caches the choices on their inputs, so module translate()
 // here kept the sort menu in the previous language after a switch.
@@ -88,6 +89,7 @@ export function BotSidebarOptionsMenu({
     shouldShowBotHostFilter(pickerExecutionHosts(botHostOptions).length, s.botsVisibleHostIds)
   )
   const view = useAppStore((s) => s.botSidebarView)
+  const folders = useBotSidebarFolders()
   const setView = useAppStore((s) => s.setBotSidebarView)
   const hostFiltered = useAppStore((s) => s.botsVisibleHostIds !== null)
   const activeFilterCount =
@@ -127,6 +129,19 @@ export function BotSidebarOptionsMenu({
         value={view.sortBy}
         onChange={(sortBy) => setView({ sortBy })}
       />
+      {/* Only with folders: with none it has nothing to keep in place. */}
+      {folders.folders.length > 0 ? (
+        <FilterToggleRow
+          icon={<FolderLock className="size-3.5" />}
+          label={t('bots.options.stickyFolders', 'Sticky folders')}
+          ariaLabel={t(
+            'bots.options.stickyFoldersAria',
+            'Sticky folders: other sorts order only the bots inside folders, and the rest keeps its Manual order'
+          )}
+          checked={folders.sticky === true}
+          onChange={botSidebarFolderActions.setSticky}
+        />
+      ) : null}
       <DropdownMenuSeparator />
       <SectionHeading section="filters" />
       <FilterToggleRow
