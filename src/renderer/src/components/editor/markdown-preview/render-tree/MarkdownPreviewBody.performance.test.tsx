@@ -10,15 +10,20 @@ let root: Root | null = null
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
 })
 
 afterEach(async () => {
-  await act(async () => root?.unmount())
-  root = null
-  vi.restoreAllMocks()
-  vi.unstubAllGlobals()
-  vi.resetModules()
-  document.body.replaceChildren()
+  try {
+    await act(async () => root?.unmount())
+  } finally {
+    root = null
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+    vi.resetModules()
+    document.body.replaceChildren()
+  }
 })
 
 describe('MarkdownPreviewBody cold highlighter load', () => {
