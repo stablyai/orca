@@ -1,9 +1,17 @@
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
-const GLOBAL_VALUE_FLAGS = new Set(['--environment', '--pairing-code'])
+const VALUE_FLAGS = new Set([
+  '--environment',
+  '--pairing-code',
+  '--port',
+  '--bind',
+  '--pairing-address',
+  '--project-root',
+  '--data-root',
+  '--command'
+])
 const RUNTIME_STARTING_COMMANDS = new Set(['serve', 'open'])
-const NON_RUNTIME_SERVE_SUBCOMMANDS = new Set(['restore', 'reset-identity', 'service'])
 
 function escapeWindowsBatchValue(value) {
   // Why: cmd.exe expands %NAME% even inside quotes, so literal path percent signs must be doubled.
@@ -22,8 +30,7 @@ function isSwitchFlagEnabled(token, flag) {
 }
 
 export function isRuntimeStartingDevCliCommand(argv) {
-  let command = null
-  let commandIndex = -1
+  const commandPath = []
   for (let i = 0; i < argv.length; i += 1) {
     const token = argv[i]
     if (
@@ -33,7 +40,7 @@ export function isRuntimeStartingDevCliCommand(argv) {
     ) {
       return false
     }
-    if (GLOBAL_VALUE_FLAGS.has(token)) {
+    if (VALUE_FLAGS.has(token)) {
       if (i + 1 < argv.length && !argv[i + 1].startsWith('--')) {
         i += 1
       }
@@ -42,18 +49,9 @@ export function isRuntimeStartingDevCliCommand(argv) {
     if (token.startsWith('-')) {
       continue
     }
-    if (command === null) {
-      command = token
-      commandIndex = i
-    }
+    commandPath.push(token)
   }
-  if (command === null || !RUNTIME_STARTING_COMMANDS.has(command)) {
-    return false
-  }
-  if (command === 'serve' && NON_RUNTIME_SERVE_SUBCOMMANDS.has(argv[commandIndex + 1])) {
-    return false
-  }
-  return true
+  return commandPath.length === 1 && RUNTIME_STARTING_COMMANDS.has(commandPath[0])
 }
 
 export function prepareDevCliTerminalWrappers({

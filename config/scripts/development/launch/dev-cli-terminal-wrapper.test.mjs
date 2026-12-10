@@ -79,10 +79,12 @@ describe('dev-cli-terminal-wrapper quoting and shim ownership', { timeout: 60_00
 
   it('detects runtime-starting commands while skipping global value flags, --help, --reclaim-stale-lock, and serve subcommands', () => {
     expect(isRuntimeStartingDevCliCommand(['serve'])).toBe(true)
+    expect(isRuntimeStartingDevCliCommand(['serve', '--json'])).toBe(true)
     expect(isRuntimeStartingDevCliCommand(['open'])).toBe(true)
     expect(isRuntimeStartingDevCliCommand(['--json', 'open'])).toBe(true)
     expect(isRuntimeStartingDevCliCommand(['--environment', 'local', 'serve'])).toBe(true)
     expect(isRuntimeStartingDevCliCommand(['--pairing-code', 'abc123', 'open'])).toBe(true)
+    expect(isRuntimeStartingDevCliCommand(['--port', '6768', 'serve'])).toBe(true)
     expect(isRuntimeStartingDevCliCommand(['serve', '--port', '6768'])).toBe(true)
 
     expect(isRuntimeStartingDevCliCommand([])).toBe(false)
@@ -96,6 +98,7 @@ describe('dev-cli-terminal-wrapper quoting and shim ownership', { timeout: 60_00
     expect(isRuntimeStartingDevCliCommand(['serve', '--reclaim-stale-lock'])).toBe(false)
     expect(isRuntimeStartingDevCliCommand(['serve', '--reclaim-stale-lock=true'])).toBe(false)
     expect(isRuntimeStartingDevCliCommand(['serve', 'service', 'status'])).toBe(false)
+    expect(isRuntimeStartingDevCliCommand(['serve', '--json', 'service', 'status'])).toBe(false)
     expect(isRuntimeStartingDevCliCommand(['serve', 'reset-identity'])).toBe(false)
     expect(isRuntimeStartingDevCliCommand(['serve', 'restore', 'resume'])).toBe(false)
   })
