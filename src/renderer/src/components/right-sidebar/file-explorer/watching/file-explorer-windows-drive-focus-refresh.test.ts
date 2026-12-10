@@ -3,10 +3,8 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
-import {
-  isWindowsDriveMountPath,
-  useWindowsDriveFocusRefresh
-} from './file-explorer-windows-drive-focus-refresh'
+import { isWindowsDriveMountPath } from '@/lib/workspace/wsl-host-windows-drive-watch'
+import { useWindowsDriveFocusRefresh } from './file-explorer-windows-drive-focus-refresh'
 
 const wslHost = {
   id: 'wsl-env',
@@ -33,10 +31,13 @@ function mount(worktreePath: string, runtimeEnvironmentId: string | null) {
 }
 
 describe('Windows-drive focus refresh', () => {
-  const initialEnvironments = useAppStore.getState().runtimeEnvironments
+  const initial = useAppStore.getState()
   afterEach(() => {
     cleanup()
-    useAppStore.setState({ runtimeEnvironments: initialEnvironments })
+    useAppStore.setState({
+      runtimeEnvironments: initial.runtimeEnvironments,
+      wslHostStatuses: initial.wslHostStatuses
+    })
   })
 
   it('recognises drive mounts only', () => {
@@ -65,5 +66,20 @@ describe('Windows-drive focus refresh', () => {
     })
     expect(distroFolder).not.toHaveBeenCalled()
     expect(otherHost).not.toHaveBeenCalled()
+  })
+
+  it('keeps the last tree while the distro is stopped, without reading or waking it', async () => {
+    setEnvironments([wslHost])
+    useAppStore.setState({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the refresh reads only state and distro.
+      wslHostStatuses: {
+        'wsl-env': { state: 'distro-stopped', distro: 'Ubuntu' }
+      } as unknown as AppState['wslHostStatuses']
+    })
+    const refreshTree = mount('/mnt/c/src/app', 'wsl-env')
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    expect(refreshTree).not.toHaveBeenCalled()
   })
 })

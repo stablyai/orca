@@ -1,4 +1,5 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, realpath, rm } from 'node:fs/promises'
+import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -6,15 +7,16 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { WslHostWindowsDriveRefusalError } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 
-// Stands in for a WSL host whose Windows drive is mounted at `driveRoot`.
 const drive = vi.hoisted(() => ({ root: '' }))
-vi.mock('../terminal/launch/wsl-host-windows-drive-guard', () => ({
-  refuseWslHostWindowsDrivePath: async (path: string) => {
-    if (path === drive.root || path.startsWith(`${drive.root}/`)) {
-      throw new WslHostWindowsDriveRefusalError('C:\\repo')
-    }
-  }
-}))
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromises>()
+  const { wslHostDriveMountInfo } = await import('../terminal/launch/wsl-host-drive-test-harness')
+  const readFile = (...args: Parameters<typeof actual.readFile>) =>
+    args[0] === '/proc/self/mountinfo'
+      ? Promise.resolve(wslHostDriveMountInfo.text)
+      : actual.readFile(...args)
+  return { ...actual, default: { ...actual, readFile }, readFile }
+})
 vi.mock('../../repository-icons/repo-icon-autodetect', () => ({
   detectRepoLocalMetadata: async () => ({})
 }))
@@ -30,6 +32,7 @@ import { RuntimeNestedRepoImport } from './runtime-nested-repo-import'
 import { RuntimeRepositoryCloneController } from './runtime-repository-clone-controller'
 import { RuntimeProjectGroupController } from './runtime-project-group-controller'
 import { RuntimeRepositorySettingsController } from './runtime-repository-settings-controller'
+import { simulateWslHostDrive } from '../terminal/launch/wsl-host-drive-test-harness'
 
 function fakeStore(initial: Repo[] = []) {
   const repos = [...initial]
@@ -62,11 +65,14 @@ const noopDeps = {
 
 describe('WSL host Windows-drive guard exemption', () => {
   let store: ReturnType<typeof fakeStore>
+  let restore: () => void
   beforeEach(async () => {
-    drive.root = await mkdtemp(join(tmpdir(), 'orca-mnt-c-'))
+    drive.root = await realpath(await mkdtemp(join(tmpdir(), 'orca-mnt-c-')))
+    restore = simulateWslHostDrive(drive.root)
     store = fakeStore()
   })
   afterEach(async () => {
+    restore()
     await rm(drive.root, { recursive: true, force: true })
   })
 
@@ -108,7 +114,7 @@ describe('WSL host Windows-drive guard exemption', () => {
 
   it('keeps refusing at every other project site', async () => {
     const created = await registrations().create(drive.root, 'new-project', 'folder')
-    expect(created).toMatchObject({ windowsDriveRefusal: { windowsPath: 'C:\\repo' } })
+    expect(created).toMatchObject({ windowsDriveRefusal: { windowsPath: 'C:\\' } })
 
     const nested = new RuntimeNestedRepoImport({ getStore: () => store.asStore(), ...noopDeps })
     await expect(nested.scan(drive.root)).rejects.toBeInstanceOf(WslHostWindowsDriveRefusalError)

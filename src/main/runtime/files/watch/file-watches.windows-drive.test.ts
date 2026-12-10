@@ -1,9 +1,26 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
+import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { simulateWslHostDrive } from '../../terminal/launch/wsl-host-drive-test-harness'
 
 const state = vi.hoisted(() => ({ root: '' }))
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromises>()
+  const { wslHostDriveMountInfo } =
+    await import('../../terminal/launch/wsl-host-drive-test-harness')
+  const readFile = (...args: Parameters<typeof actual.readFile>) =>
+    args[0] === '/proc/self/mountinfo'
+      ? Promise.resolve(wslHostDriveMountInfo.text)
+      : actual.readFile(...args)
+  return { ...actual, default: { ...actual, readFile }, readFile }
+})
+vi.mock('./file-watcher-host', () => ({
+  watchFileExplorerInWatcherProcess: vi.fn(async () => async () => undefined),
+  closeFileExplorerWatcherInWatcherProcess: vi.fn(async () => undefined)
+}))
 vi.mock('../file-target', () => ({
   requireLocalRuntimeFileRoute: () => ({ kind: 'local' }),
   requireRuntimeFileProvider: () => {
@@ -21,61 +38,47 @@ vi.mock('../chat-scratch-file-root', () => ({
 }))
 
 import { RuntimeFileWatches } from './file-watches'
-import type { watchFileExplorerInWatcherProcess } from './file-watcher-host'
-import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { watchFileExplorerInWatcherProcess } from './file-watcher-host'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the mocked authorized-path resolver receives it.
 const unreadStore = {} as RuntimeStore
 
-describe('RuntimeFileWatches on a WSL host Windows-drive root', () => {
-  let root: string
+describe('RuntimeFileWatches on a WSL host', () => {
+  let sandbox: string
+  let restore: () => void
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), 'orca-drvfs-watch-'))
-    state.root = root
+    sandbox = await realpath(await mkdtemp(join(tmpdir(), 'orca-drvfs-watch-')))
+    await mkdir(join(sandbox, 'mnt-c', 'app'), { recursive: true })
+    await mkdir(join(sandbox, 'home', 'app'), { recursive: true })
+    restore = simulateWslHostDrive(join(sandbox, 'mnt-c'))
+    vi.mocked(watchFileExplorerInWatcherProcess).mockClear()
   })
   afterEach(async () => {
-    await rm(root, { recursive: true, force: true })
+    restore()
+    await rm(sandbox, { recursive: true, force: true })
   })
 
-  function watchesFor(isWindowsDriveRoot: boolean) {
-    const watchInWatcherProcess = vi.fn<typeof watchFileExplorerInWatcherProcess>(
-      async () => async () => undefined
-    )
-    const host = {
+  const watch = (root: string) => {
+    state.root = root
+    const watches = new RuntimeFileWatches({
       getRuntimeId: () => `runtime-${Math.random()}`,
       requireStore: () => unreadStore,
       resolveRuntimeFileTarget: (): never => {
         throw new Error('unused')
       }
-    }
-    const watches = new RuntimeFileWatches(host, {
-      isWindowsDriveRoot: async () => isWindowsDriveRoot,
-      watchInWatcherProcess
     })
-    return { watches, watchInWatcherProcess }
+    return watches.watchFileExplorer('wt', vi.fn())
   }
 
-  it.skipIf(process.platform === 'win32')(
-    'skips the native subscription on a drvfs root and still resolves a release',
-    async () => {
-      const { watches, watchInWatcherProcess } = watchesFor(true)
-      const callback = vi.fn()
-      const release = await watches.watchFileExplorer('wt', callback)
-      expect(watchInWatcherProcess).not.toHaveBeenCalled()
-      await release()
-      expect(callback).not.toHaveBeenCalled()
-    }
-  )
+  it('skips the native subscription on a Windows-drive root', async () => {
+    const release = await watch(join(sandbox, 'mnt-c', 'app'))
+    expect(watchFileExplorerInWatcherProcess).not.toHaveBeenCalled()
+    await release()
+  })
 
-  it.skipIf(process.platform === 'win32')('subscribes natively on an ordinary root', async () => {
-    const { watches, watchInWatcherProcess } = watchesFor(false)
-    const release = await watches.watchFileExplorer('wt', vi.fn())
-    expect(watchInWatcherProcess).toHaveBeenCalledWith(
-      root,
-      expect.any(Function),
-      expect.any(Function),
-      undefined
-    )
+  it('subscribes natively on a distro folder', async () => {
+    const release = await watch(join(sandbox, 'home', 'app'))
+    expect(watchFileExplorerInWatcherProcess).toHaveBeenCalledTimes(1)
     await release()
   })
 })

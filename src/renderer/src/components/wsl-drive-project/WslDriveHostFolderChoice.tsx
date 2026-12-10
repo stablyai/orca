@@ -21,7 +21,8 @@ import {
 
 const WINDOWS_DRIVE = /^([A-Za-z]:)[\\/]/
 
-/** The project's first local Windows-drive repo, as the WSL host mounts it; null when it has none. */
+/** The project's first local Windows-drive repo, as the WSL host mounts it; null when it has none.
+ * A project with several drive repos gets this one here; Add Project adds the others the same way. */
 function useHostFolderTarget(
   projectId: string,
   hostId: ExecutionHostId

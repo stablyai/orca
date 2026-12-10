@@ -36,24 +36,10 @@ type RuntimeFileWatchHost = Pick<
   'getRuntimeId' | 'requireStore' | 'resolveRuntimeFileTarget'
 >
 
-type RuntimeFileWatchesDeps = {
-  /** True for a WSL host's Windows-drive (drvfs) root, which inotify can't see Windows edits in. */
-  isWindowsDriveRoot: (rootPath: string) => Promise<boolean>
-  watchInWatcherProcess: typeof watchFileExplorerInWatcherProcess
-}
-
-const defaultDeps: RuntimeFileWatchesDeps = {
-  isWindowsDriveRoot: async (rootPath) => (await findWslHostWindowsDrivePath(rootPath)) !== null,
-  watchInWatcherProcess: watchFileExplorerInWatcherProcess
-}
-
 export class RuntimeFileWatches {
   private readonly windowsWatches = new WindowsRuntimeWatchPool()
 
-  constructor(
-    private readonly host: RuntimeFileWatchHost,
-    private readonly deps: RuntimeFileWatchesDeps = defaultDeps
-  ) {}
+  constructor(private readonly host: RuntimeFileWatchHost) {}
 
   async readFileExplorerDir(
     worktreeSelector: string,
@@ -90,7 +76,7 @@ export class RuntimeFileWatches {
         }
         // A WSL host's drvfs root: inotify misses edits made from Windows, and the delivery canary
         // (it probes tmpdir) would still read healthy. Clients refresh this tree on window focus.
-        if (await this.deps.isWindowsDriveRoot(rootPath)) {
+        if (await findWslHostWindowsDrivePath(rootPath)) {
           return { unsubscribe: async () => undefined, rootPaths: [target.path, rootPath] }
         }
         if (process.platform === 'win32') {
@@ -98,7 +84,7 @@ export class RuntimeFileWatches {
           return { unsubscribe: close, rootPaths: [target.path, rootPath] }
         }
         // #5308/#8212: isolate native faults and blocking crawls from main/serve.
-        const dispose = await this.deps.watchInWatcherProcess(
+        const dispose = await watchFileExplorerInWatcherProcess(
           rootPath,
           callback,
           onTerminalError,

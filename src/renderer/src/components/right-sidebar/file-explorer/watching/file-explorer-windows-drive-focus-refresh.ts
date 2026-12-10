@@ -1,17 +1,15 @@
-// A WSL host never watches a Windows-drive (drvfs) root: inotify there misses edits made from
-// Windows. The tree catches up when the user comes back to the window instead; no poller.
+// The file tree's catch-up for a WSL host's Windows-drive root, which the host never watches:
+// one refresh per window focus, none while the distro is down, and no poller.
 import { useEffect, type RefObject } from 'react'
 import { useAppStore } from '@/store'
-import { isWslHostRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import {
+  isUnwatchedWslHostDrivePath,
+  isWslHostDistroDown
+} from '@/lib/workspace/wsl-host-windows-drive-watch'
 import type {
   FileExplorerTreeRefreshOptions,
   FileExplorerTreeRefreshOutcome
 } from '../tree/file-explorer-types'
-
-/** `/mnt/<letter>` or below: the default automount spelling of a Windows drive in a distro. */
-export function isWindowsDriveMountPath(path: string): boolean {
-  return /^\/mnt\/[A-Za-z](?:\/|$)/.test(path)
-}
 
 /** Refreshes once per window focus, skipping a focus that lands while one is still running. */
 export function bindWindowsDriveFocusRefresh(
@@ -45,17 +43,19 @@ export function useWindowsDriveFocusRefresh({
     (options?: FileExplorerTreeRefreshOptions) => Promise<FileExplorerTreeRefreshOutcome>
   >
 }): void {
-  const onWslHost = useAppStore((s) =>
-    s.runtimeEnvironments.some(
-      (environment) =>
-        environment.id === runtimeEnvironmentId && isWslHostRuntimeEnvironment(environment)
-    )
+  const active = useAppStore((s) =>
+    isUnwatchedWslHostDrivePath(s, runtimeEnvironmentId, worktreePath)
   )
-  const active = onWslHost && worktreePath !== null && isWindowsDriveMountPath(worktreePath)
   useEffect(() => {
     if (!active) {
       return
     }
-    return bindWindowsDriveFocusRefresh(window, () => refreshTreeRef.current())
-  }, [active, refreshTreeRef])
+    return bindWindowsDriveFocusRefresh(window, async () => {
+      // A stopped distro keeps the last tree: reading would fail into an error, or wake it (E9).
+      if (isWslHostDistroDown(useAppStore.getState(), runtimeEnvironmentId)) {
+        return
+      }
+      await refreshTreeRef.current()
+    })
+  }, [active, refreshTreeRef, runtimeEnvironmentId])
 }
