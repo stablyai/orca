@@ -2,7 +2,10 @@ import type { Repo } from '../../../../../shared/repository/repo-types'
 import { buildGitHubRepoUrl } from '../../../../../shared/github/repositories/links'
 import { normalizeGitRemoteUrl } from '../../../../../shared/git/remotes/git-remote-identity'
 import { getGitRemoteProviderIdentity } from '../../../../../shared/project/host-setup/project-host-setup-projection'
-import { parseRemoteRepo } from '../../right-sidebar/source-control/review/remote-repo'
+import {
+  parseRemoteRepo,
+  type GitHostWebSchemes
+} from '../../right-sidebar/source-control/review/remote-repo'
 
 export type ProjectRemoteDisplay = {
   provider: 'github' | 'gitlab' | 'other'
@@ -30,7 +33,10 @@ function githubIdentityFromAvatar(
 }
 
 /** The checkout's own remote; a fork's parent is reported separately by the fork indicator. */
-export function getProjectRemoteDisplay(repo: RemoteRepo): ProjectRemoteDisplay | null {
+export function getProjectRemoteDisplay(
+  repo: RemoteRepo,
+  webSchemeByHost?: GitHostWebSchemes | null
+): ProjectRemoteDisplay | null {
   const github = getGitRemoteProviderIdentity(repo) ?? githubIdentityFromAvatar(repo)
   if (github) {
     const host = github.host && github.host !== 'github.com' ? github.host : null
@@ -59,6 +65,7 @@ export function getProjectRemoteDisplay(repo: RemoteRepo): ProjectRemoteDisplay 
     name: null,
     host: host === 'gitlab.com' ? null : host,
     // The identity key drops the scheme and port that self-hosted http(s) forges need.
-    webUrl: parseRemoteRepo(remoteUrl)?.webBaseUrl ?? `https://${normalized}`
+    webUrl:
+      parseRemoteRepo(remoteUrl, null, { webSchemeByHost })?.webBaseUrl ?? `https://${normalized}`
   }
 }

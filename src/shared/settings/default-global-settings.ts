@@ -269,6 +269,8 @@ export function buildDefaultSettings(args: {
     codexSharedServerWarning: true,
     tabAutoGenerateTitle: false,
     confirmClosePinnedTab: true,
+    // Why: ssh remotes default to https web links; self-hosted http-only forges set hostname → http here.
+    gitHostWebSchemes: {},
     editorPreviewTabsEnabled: true,
     keepComputerAwakeWhileAgentsRun: false,
     keepScreenOn: false,
