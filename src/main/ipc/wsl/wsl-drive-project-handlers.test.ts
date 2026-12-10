@@ -91,7 +91,8 @@ describe('the mapped-drives IPC', () => {
     const ask = () => state.handlers.get('wslDriveProject:mappedDrives')!({}, ['D'])
     state.classify.mockClear()
     state.noWsl = true
-    expect(await ask()).not.toContainEqual(expect.objectContaining({ letter: 'D' }))
+    // Answered as a Windows drive, so a WSL-runtime project there gets its "Use Windows" card.
+    expect(await ask()).toContainEqual({ letter: 'D', share: null })
     expect(state.classify).not.toHaveBeenCalled()
     state.noWsl = false
     await ask()

@@ -1,4 +1,5 @@
 import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
+import type { UsageReadingsSnapshot } from '../../../shared/agent-usage/rate-limits/usage-readings-types'
 import type {
   BackendConnectionListener,
   BackendConnectionPurpose
@@ -72,6 +73,7 @@ export type MuseUsageApi = UsageProviderApi<MuseUsageSnapshot, MuseUsageBreakdow
 
 export type RateLimitsApi = {
   get: () => Promise<RateLimitState>
+  getReadings?: (hostId?: string) => Promise<UsageReadingsSnapshot>
   refresh: (displayedAccounts?: readonly RuntimeTargetUsageProvider[]) => Promise<RateLimitState>
   refreshOnOwnerReturn: () => Promise<void>
   refreshCodexForTarget: (target: RateLimitRuntimeTarget) => Promise<RateLimitState>

@@ -10,10 +10,13 @@ import type {
   RuntimeTargetUsageRead,
   UseClaudeResetGrantRequest
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { UsageReadingsSnapshot } from '../../../shared/agent-usage/rate-limits/usage-readings-types'
 import type { PreloadApi } from '../../api-types'
 
 export const rateLimitsApi = {
   get: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:get'),
+  getReadings: (hostId?: string): Promise<UsageReadingsSnapshot> =>
+    ipcRenderer.invoke('rateLimits:getReadings', hostId),
   refresh: (displayedAccounts?: readonly RuntimeTargetUsageProvider[]): Promise<RateLimitState> =>
     ipcRenderer.invoke('rateLimits:refresh', displayedAccounts),
   refreshOnOwnerReturn: (): Promise<void> => ipcRenderer.invoke('rateLimits:refreshOnOwnerReturn'),

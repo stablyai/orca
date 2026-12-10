@@ -5,7 +5,7 @@ import {
   createDialAbortController,
   createSupervisorDirectReturnProbe,
   createSupervisorNudgeRouter,
-  isForegroundHedgeSuperseded,
+  trackForegroundHedge,
   type SupervisorOperationOwner
 } from './mobile-endpoint-direct-probe-wiring'
 import { RelayReconnectController } from '../relay/mobile-relay-reconnect-controller'
@@ -231,9 +231,8 @@ export class MobileEndpointSupervisor {
       this.directProbe.abort()
       return Promise.resolve()
     }
-    return this.recoverRelay(true, false, () =>
-      isForegroundHedgeSuperseded(this.logical, inboundBefore, resumeGeneration)
-    )
+    const hedge = trackForegroundHedge(this.logical, inboundBefore, resumeGeneration, this.logRelay)
+    return this.recoverRelay(true, false, hedge.superseded).finally(hedge.finish)
   }
 
   // forceReplacement bypasses live-direct guards; ownsRecovery books cooldown and retires stale sessions on failure.
