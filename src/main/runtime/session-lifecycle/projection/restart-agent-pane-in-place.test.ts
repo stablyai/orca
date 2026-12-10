@@ -301,14 +301,24 @@ it('passes the old pane buffer as historySeed and stops without keepHistory', as
     },
     getForegroundProcess: async () => 'claude'
   })
-  const createSpy = vi
-    .spyOn(
-      runtime as unknown as {
-        createRuntimeOwnedMobileSessionTerminal: (...args: unknown[]) => Promise<unknown>
-      },
-      'createRuntimeOwnedMobileSessionTerminal'
-    )
-    .mockResolvedValue({ tab: { status: 'ready', ptyId: 'pty-replacement' } })
+  const capturedCreateOpts: { historySeed?: { data: string; cols: number; rows: number } }[] = []
+  const createSpy = vi.fn(
+    async (
+      _worktreeId: string,
+      _activate: boolean,
+      _afterTabId: string | undefined,
+      opts?: { historySeed?: { data: string; cols: number; rows: number } }
+    ) => {
+      if (opts) {
+        capturedCreateOpts.push(opts)
+      }
+      return { tab: { status: 'ready', ptyId: 'pty-replacement' } }
+    }
+  )
+  Object.defineProperty(runtime, 'createRuntimeOwnedMobileSessionTerminal', {
+    value: createSpy,
+    configurable: true
+  })
 
   const result = await runtime.restartAgentPaneInPlace(RUNNING, {
     agent: 'claude',
@@ -319,10 +329,7 @@ it('passes the old pane buffer as historySeed and stops without keepHistory', as
   expect(stopAndWait).toHaveBeenCalledTimes(1)
   expect(stopAndWait).toHaveBeenCalledWith(RUNNING)
   expect(createSpy).toHaveBeenCalledTimes(1)
-  const createOpts = createSpy.mock.calls[0]?.[3] as {
-    historySeed?: { data: string; cols: number; rows: number }
-  }
-  expect(createOpts?.historySeed).toMatchObject({
+  expect(capturedCreateOpts[0]?.historySeed).toMatchObject({
     data: 'PRIOR-OUTPUT-MARKER\r\n',
     cols: 80,
     rows: 24
