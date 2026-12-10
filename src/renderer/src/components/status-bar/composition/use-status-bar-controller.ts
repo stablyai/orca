@@ -124,6 +124,10 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const visibleZcode = getVisibleUsageProvider('zcode', rateLimits.zcode, usageSettings)
   const visibleMuse = getVisibleUsageProvider('muse', rateLimits.muse, usageSettings)
   const visibleDeepSeek = getVisibleUsageProvider('deepseek', rateLimits.deepseek, usageSettings)
+  const visibleCodeBuddy =
+    statusBarItems.includes('codebuddy') && remoteOwner?.wslDistro === undefined
+      ? (rateLimits.codebuddy ?? null)
+      : null
   const showCliProvider = (
     id: 'claude' | 'codex' | 'gemini' | 'kimi' | 'grok' | 'muse',
     visible: ProviderRateLimits | null
@@ -185,13 +189,14 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
       showCopilot ? visibleCopilot : null,
       showZcode ? visibleZcode : null,
       showMuse ? visibleMuse : null,
-      showDeepSeek ? visibleDeepSeek : null
+      showDeepSeek ? visibleDeepSeek : null,
+      visibleCodeBuddy
     ].filter((p): p is ProviderRateLimits => p !== null)
   )
   const hasVisibleUsageMeters = rosterProviders.length > 0
   const anyVisible = hasVisibleUsageMeters || showResourceUsage
   const isEmptyUsageState = isUsageEmptyState(rateLimits, usageSettings)
-  const showEmptyUsageCta = isEmptyUsageState && !usageEmptyStateDismissed
+  const showEmptyUsageCta = isEmptyUsageState && !visibleCodeBuddy && !usageEmptyStateDismissed
   const anyFetching = isAnyUsageProviderFetching(rateLimits)
 
   const floatingTerminalActionLabel = floatingTerminalOpen

@@ -1,9 +1,9 @@
-import { RateLimitServiceFullCycleApplication } from './service-full-cycle-application'
+import { RateLimitServiceCodeBuddyCycle } from './service-codebuddy-usage-fetch'
 import { runKimiOnlyUsageCycle } from './service-kimi-usage-fetch'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
-export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFullCycleApplication {
+export abstract class RateLimitServiceProviderCycles extends RateLimitServiceCodeBuddyCycle {
   protected async runFetchCodexOnlyCycle(
     signal: AbortSignal,
     options?: { allowDisabled?: boolean }

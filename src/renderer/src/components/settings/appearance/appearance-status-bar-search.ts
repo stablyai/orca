@@ -179,6 +179,19 @@ export const getStatusBarToggles = createLocalizedCatalog(
     getMuseStatusBarToggleSearchEntry(),
     getDeepSeekStatusBarToggleSearchEntry(),
     {
+      id: 'codebuddy',
+      title: translate('settings.appearance.statusBar.codeBuddyCnTitle', 'CodeBuddy CN balance'),
+      description: translate(
+        'settings.appearance.statusBar.codeBuddyCnDescription',
+        'Show remaining credits from the local Windows personal billing session. Before enabling, confirm that CodeBuddy CLI and the CodeBuddy website use the same mainland China account.'
+      ),
+      keywords: [],
+      toggleDescription: translate(
+        'settings.appearance.statusBar.codeBuddyCnDescription',
+        'Show remaining credits from the local Windows personal billing session. Before enabling, confirm that CodeBuddy CLI and the CodeBuddy website use the same mainland China account.'
+      )
+    },
+    {
       id: 'ssh',
       title: translate('auto.components.settings.appearance.search.20b33a61c8', 'Remote hosts'),
       description: translate(

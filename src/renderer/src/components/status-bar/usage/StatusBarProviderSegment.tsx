@@ -45,6 +45,7 @@ import {
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { useNow } from '@/lib/window-activity/use-now'
+import { formatCreditBalance } from './credit-balance-label'
 
 const CALM_STALE_USAGE_MAX_AGE_MS = 30 * 60_000
 
@@ -163,6 +164,8 @@ function getProviderLetter(provider: ProviderRateLimits['provider']): string {
       return 'S'
     case 'deepseek':
       return 'D'
+    case 'codebuddy':
+      return 'B'
     case 'codex':
       return 'X'
   }
@@ -366,7 +369,7 @@ export function ProviderSegment({
 
   // Why the form, not barMode: a narrow Detailed chip is a bare percent too, so it needs the name.
   const compactTitle =
-    mode === 'compact' && (tightest || p.prepaidBalance) && !measuring
+    mode === 'compact' && (tightest || p.prepaidBalance || p.creditBalance) && !measuring
       ? [formatUsageChipTitle(p, sections[0], display, t), hostLabel].filter(Boolean).join('\n')
       : undefined
 
@@ -385,6 +388,8 @@ export function ProviderSegment({
           display={display}
           now={now}
         />
+      ) : p.creditBalance ? (
+        <span className="tabular-nums">{formatCreditBalance(p.creditBalance, t)}</span>
       ) : sections.length === 0 && p.prepaidBalance ? (
         <span className={compactBar ? 'tabular-nums text-foreground' : 'tabular-nums'}>
           {formatPrepaidBalanceSummary(p.prepaidBalance)}

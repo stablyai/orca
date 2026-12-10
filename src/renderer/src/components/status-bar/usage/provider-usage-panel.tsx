@@ -35,6 +35,7 @@ import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCo
 import { recomputeOn } from '@/lib/recompute-on'
 import { ProviderExtraUsageSection } from './provider-extra-usage-section'
 import { PrepaidBalanceDetails } from './PrepaidBalanceDetails'
+import { formatCreditBalance, formatCreditExpiry } from './credit-balance-label'
 import { ProviderUsageErrorMessage } from './provider-usage-error-message'
 import { formatCompactResetDuration, formatWindowLabel } from './rate-limit-window-localized-label'
 import { formatPoolCardLabel } from './usage-pool-label'
@@ -88,7 +89,8 @@ const AGENT_ICON_PROVIDERS = [
   'zcode',
   'muse',
   'cursor',
-  'copilot'
+  'copilot',
+  'codebuddy'
 ] as const
 
 export function ProviderIcon({
@@ -380,6 +382,14 @@ export function ProviderPanel({
           mutedClass={mutedClass}
           faintClass={faintClass}
         />
+      ) : null}
+      {p.creditBalance ? (
+        <div className="space-y-1">
+          <div className={`font-medium tabular-nums ${textClass}`}>
+            {formatCreditBalance(p.creditBalance, t)}
+          </div>
+          <div className={mutedClass}>{formatCreditExpiry(p.creditBalance, t)}</div>
+        </div>
       ) : null}
 
       {p.error ? (

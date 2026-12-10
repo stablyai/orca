@@ -18,6 +18,7 @@ import { formatBareUsagePercentage, formatScopedUsageTitle } from './usage-perce
 import { getUsageHealthTone } from './usage-health-tone'
 import { UsageBar, UsageValue } from './usage-meter'
 import { formatSummaryPoolGroupLabel } from './usage-pool-label'
+import { formatCreditBalance } from './credit-balance-label'
 
 function ScopedUsageFlag({
   p,
@@ -59,6 +60,13 @@ export function UsageRosterRowSummary({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const headline = getUsageHeadlineSection(p, t)
+  if (p.creditBalance) {
+    return (
+      <span className="ml-auto shrink-0 text-right text-xs font-medium tabular-nums text-foreground">
+        {formatCreditBalance(p.creditBalance, t)}
+      </span>
+    )
+  }
   if (!headline && p.prepaidBalance) {
     return (
       <span
