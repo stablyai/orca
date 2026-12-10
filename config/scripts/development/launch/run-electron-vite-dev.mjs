@@ -211,6 +211,7 @@ function prepareMacDevElectronApp() {
   // v11 stabilizes Info.plist/cdhash; ignored stale marker fields permit schema narrowing without another bump.
   const bundleLayoutVersion = 'stable-cdhash-dock-name-from-bundle-dir-v11'
   const hash = createHash('sha1')
+    .update(readFileSync(path.join(repoRoot, 'native', 'keyboard-layout-macos', 'main.swift')))
     .update(
       `${sourceAppPath}\0${electronVersion ?? ''}\0${title}\0${identityKey}\0${bundleLayoutVersion}\0${process.env.ORCA_DEV_MENU_BAR_HELPER === '1' ? menuBar.menuBarBuildIdentity(repoRoot) : ''}`
     )

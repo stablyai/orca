@@ -211,6 +211,9 @@ export function useKeybindingActionEditor() {
   ): Promise<boolean> => {
     const captured = keybindingFromInputForAction(actionId, input, platform)
     if (!captured.ok) {
+      if (captured.errorCode === 'keyboardLayoutUnavailable') {
+        window.api.app.requestMacShortcutLayout?.()
+      }
       setErrors((prev) => ({ ...prev, [actionId]: keybindingValidationErrorText(captured) }))
       return false
     }
