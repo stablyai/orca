@@ -2412,7 +2412,10 @@
       "searchPlaceholder": "Search files",
       "inFiles": "In files",
       "newEntry": "New",
-      "add": "Add"
+      "add": "Add",
+      "worktreeHome": "Home",
+      "worktreePicker": "Workspace: {{name}}. Opens the workspace list.",
+      "pickWorktree": "Select workspace"
     },
     "fileMarkdownPreview": {
       "viewSource": "View Markdown source",

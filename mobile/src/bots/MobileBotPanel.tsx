@@ -16,7 +16,7 @@ import type { BotChatTreeWorker } from '../../../src/shared/bots/bot-chat-tree'
 import { OptionPager, useOptionPager } from '../components/bottom-drawer/BottomDrawer'
 import { BottomDrawerModalHost } from '../components/bottom-drawer/bottom-drawer-modal-host'
 import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
-import { MobileFileExplorerPanel } from '../files/explorer/MobileFileExplorerPanel'
+import { MobileBotFileExplorer } from '../files/explorer/MobileFileExplorerWorktreeSwitcher'
 import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useBotItemsPageLanding } from './use-bot-items-page-landing'
@@ -277,12 +277,14 @@ export function MobileBotPanel(props: {
   } else {
     body = (
       <View style={styles.scroll}>
-        <MobileFileExplorerPanel
+        <MobileBotFileExplorer
           hostId={props.hostId}
-          worktreeId={props.worktreeId}
+          hostKey={props.hostKey}
+          botId={bot.id}
+          sessionWorktreeId={props.worktreeId}
+          folderWorkspaceId={bot.folderWorkspaceId}
+          chats={tree.kind === 'tree' ? tree.chats : []}
           name={bot.name}
-          embedded
-          headerless
         />
       </View>
     )
