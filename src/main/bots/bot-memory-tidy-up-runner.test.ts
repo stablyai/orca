@@ -659,3 +659,30 @@ it('runs stripExpiredAttachments after acquiring a slot and bounds it under the 
     vi.useRealTimers()
   }
 })
+
+it('skips a due bot that turns busy while waiting on checkFullWake', async () => {
+  const { ends, deps } = rig(2)
+  const busyBots = new Set<string>()
+  deps.busy = (bot) => busyBots.has(bot.id)
+  deps.power = {
+    ...deps.power,
+    checkFullWake: async () => {
+      busyBots.add('bot-0')
+      return true
+    }
+  }
+  const started: string[] = []
+  const start = deps.sessions.startConversation
+  deps.sessions.startConversation = (bot, input) => {
+    started.push(bot.id)
+    return start(bot, input)
+  }
+  const runner = new BotTidyUpRunner(deps)
+  await runner.tick()
+  await settle()
+  expect(started).toEqual(['bot-1'])
+  for (const [sessionId, end] of ends) {
+    ends.delete(sessionId)
+    end({ outcome: 'failure', message: '' })
+  }
+})

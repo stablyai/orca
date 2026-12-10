@@ -18,7 +18,13 @@ import {
   mintStructuredWorkerPaneKey,
   structuredWorkerProcessIncarnation
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
-import { listBotChats } from './bots-chats'
+import { botChatsSummary, listBotChats } from './bots-chats'
+import { BOT_METHODS } from './bots'
+import { RpcDispatcher } from '../dispatcher'
+import { OrcaRuntimeService } from '../../orca-runtime'
+import { makeTestBot } from '../../../bots/bot.test-fixture'
+import { runtimeTidyUpRunner } from '../../../bots/bot-memory-tidy-up-runtime'
+import { botTurns } from '../../../bots/bot-automation-sessions'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 
@@ -99,16 +105,84 @@ describe('bots.chats at fleet scale', () => {
       expect(prepares).toHaveBeenCalledTimes(BOTS)
 
       // The full scan with a point lookup per chat, as before the index and the batch.
-      vi.spyOn(db, 'readSessionPartyRows').mockReturnValue([])
+      const partySpy = vi.spyOn(db, 'readSessionPartyRows').mockReturnValue([])
       const scanned = { ...store, listRecordsInWorkspace: undefined }
       expect(indexed).toEqual(bots.map((bot) => listBotChats(scanned, db, bot, id(86), runs)))
+      partySpy.mockRestore()
       const rows = indexed.flat()
       expect(new Set(rows.map((row) => row.reason))).toEqual(
         new Set([undefined, 'ended', 'unverifiable'])
       )
       expect(rows.find((row) => row.self)?.id).toBe(id(65))
       expect(rows.some((row) => row.id === id(170))).toBe(true)
+
+      // Tidy-up busy check and bots.roster share the workspace index; bots.roster yields between bots.
+      const fullHostListings = vi.spyOn(hostStore, 'listConversations')
+      const fullBots = bots.map((bot, i) =>
+        makeTestBot({
+          id: `bot-${i}`,
+          name: `Bot ${i}`,
+          folderWorkspaceId: bot.folderWorkspaceId,
+          chatSessionId: bot.chatSessionId,
+          agent: 'codex'
+        })
+      )
+      const runtime = new OrcaRuntimeService(null)
+      runtime.setOrchestrationDb(db)
+      vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+      vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
+      vi.spyOn(runtime.bots, 'list').mockReturnValue(fullBots)
+      vi.spyOn(runtime.bots, 'roster').mockResolvedValue(
+        fullBots.map((bot) => ({
+          id: bot.id,
+          name: bot.name,
+          agent: bot.agent,
+          paused: bot.paused,
+          specialty: null,
+          linked: []
+        }))
+      )
+      const runningSpy = vi.spyOn(botTurns, 'running').mockImplementation((sid) => sid === id(2))
+      try {
+        const tidyUp = runtimeTidyUpRunner(runtime)
+        expect(tidyUp.tidyNow('bot-2')).toEqual({ refused: 'busy' })
+        expect(fullHostListings).not.toHaveBeenCalled()
+
+        let interleavedTurns = 0
+        let rosterDone = false
+        const pump = () => {
+          interleavedTurns += 1
+          if (!rosterDone) {
+            setTimeout(pump, 0)
+          }
+        }
+        setTimeout(pump, 0)
+        const rosterRes = await new RpcDispatcher({ runtime, methods: BOT_METHODS }).dispatch(
+          {
+            id: 'roster',
+            authToken: 'local',
+            method: 'bots.roster',
+            params: { callerSessionId: id(86) }
+          },
+          { caller: { kind: 'desktop' } }
+        )
+        rosterDone = true
+        expect(rosterRes.ok).toBe(true)
+        expect(fullHostListings).not.toHaveBeenCalled()
+        expect(interleavedTurns).toBeGreaterThanOrEqual(BOTS)
+        const expectedChats = bots.map((_, i) =>
+          botChatsSummary(indexed[i]!.filter((row) => !row.closed))
+        )
+        const listedBots = rosterRes.ok
+          ? (rosterRes.result as { bots: { id: string; chats?: unknown }[] }).bots
+          : []
+        expect(listedBots.map((entry) => entry.id)).toEqual(fullBots.map((bot) => bot.id))
+        expect(listedBots.map((entry) => entry.chats)).toEqual(expectedChats)
+      } finally {
+        runningSpy.mockRestore()
+      }
     } finally {
+      setStructuredAgentSessionHost(null)
       db.close()
     }
   }, 120_000)
