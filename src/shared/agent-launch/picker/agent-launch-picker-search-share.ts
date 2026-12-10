@@ -66,6 +66,21 @@ export function orderSearchedAgentPickerSetups<
   }).rows.map(({ setup }) => setup)
 }
 
+/** Orders one named agent's allocated search slice (current before legacy) via modelPickerSections. */
+export function orderNamedAgentPickerSlice(
+  entry: AgentPickerEntry,
+  models: readonly AgentPickerModel[],
+  count: number,
+  query: string
+) {
+  return modelPickerSections({ models: models.slice(0, count), query }).rows.map((model) => ({
+    entry,
+    model,
+    choices: { model: model.id },
+    label: model.label
+  }))
+}
+
 /** Named agent's searchable models capped to `limit`, omitting hidden aliases. */
 export function listedSearchedAgentModels(
   models: readonly AgentPickerModel[],

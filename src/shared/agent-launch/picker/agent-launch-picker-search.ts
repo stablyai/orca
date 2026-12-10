@@ -3,6 +3,7 @@ import { resolveAgentChoiceLayers } from '../choices/agent-choice-layers'
 import {
   interleaveAgentPickerMatches,
   listedSearchedAgentModels,
+  orderNamedAgentPickerSlice,
   orderSearchedAgentPickerSetups,
   shareAgentPickerMatches
 } from './agent-launch-picker-search-share'
@@ -312,9 +313,7 @@ export function searchAgentPickerModels(
       })
     }
     return lists.flatMap(({ entry, models }, i) =>
-      models
-        .slice(0, taken[i])
-        .map((model) => ({ entry, model, choices: { model: model.id }, label: model.label }))
+      orderNamedAgentPickerSlice(entry, models, taken[i], query)
     )
   }
   // A plain match the shown rows already list would repeat it. The rest rank by strength across
@@ -333,5 +332,11 @@ export function searchAgentPickerModels(
   )
   const named = allocate(limit - reserve)
   const rest = unlisted(named).slice(0, limit - named.length)
-  return orderSearchedAgentPickerSetups([...named, ...rest.map(({ setup }) => setup)], query)
+  return [
+    ...named,
+    ...orderSearchedAgentPickerSetups(
+      rest.map(({ setup }) => setup),
+      query
+    )
+  ]
 }

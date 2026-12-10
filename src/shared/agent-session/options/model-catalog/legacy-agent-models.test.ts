@@ -202,4 +202,43 @@ describe('modelPickerSections', () => {
     const omniboxMatches = searchAgentPickerSetups([entry], 'gpt')
     expect(omniboxMatches.map((setup) => setup.model.id)).toEqual(expectedOrder)
   })
+
+  it('orders legacy models inside each named agent list without pulling them behind other agents', () => {
+    const codex: AgentPickerEntry = {
+      agent: 'codex',
+      label: 'Codex',
+      rows: [],
+      surfaces: ['chat'],
+      defaultSurface: 'chat',
+      terminal: {},
+      structured: {},
+      catalog: {
+        origin: 'probe',
+        fetchedAt: 1,
+        models: [
+          { id: 'gpt-6.2-sol', label: 'GPT-6.2-Sol', isDefault: true, efforts: [] },
+          { id: 'gpt-6.1-sol', label: 'GPT-6.1-Sol', isDefault: false, efforts: [] },
+          { id: 'gpt-6-luna', label: 'GPT-6-Luna', isDefault: false, efforts: [] }
+        ]
+      },
+      catalogRead: 'settled'
+    }
+    const cursor: AgentPickerEntry = {
+      ...codex,
+      agent: 'cursor',
+      label: 'Cursor',
+      catalog: {
+        origin: 'probe',
+        fetchedAt: 1,
+        models: [{ id: 'gpt-5.3-codex', label: 'GPT-5.3 Codex', isDefault: false, efforts: [] }]
+      }
+    }
+    const results = searchAgentPickerModels([codex, cursor], 'codex')
+    expect(results.map((setup) => `${setup.entry.agent}:${setup.model.id}`)).toEqual([
+      'codex:gpt-6.2-sol',
+      'codex:gpt-6-luna',
+      'codex:gpt-6.1-sol',
+      'cursor:gpt-5.3-codex'
+    ])
+  })
 })

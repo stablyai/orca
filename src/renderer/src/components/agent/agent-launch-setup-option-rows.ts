@@ -1,8 +1,5 @@
+import { defaultFilter } from 'cmdk'
 import { modelPickerSections } from '../../../../shared/agent-session/options/model-catalog/legacy-agent-models'
-import {
-  nativeChatModelSearchMatcher,
-  nativeChatModelSearchText
-} from '../../../../shared/native-chat/input/session-options/native-chat-model-search'
 import { nativeChatModelDuplicateNameDetails } from '../../../../shared/native-chat/input/session-options/native-chat-model-duplicate-names'
 import {
   agentPickerModelMenu,
@@ -303,12 +300,9 @@ export function agentLaunchSetupModelRows(
   return { rows, legacyRows: shownLegacy, legacyCount: sections.legacy?.count ?? 0, start, details }
 }
 
-/** Constant-score filter so local single-agent search preserves modelPickerSections order. */
+/** Constant-score filter over cmdk's default matcher so local setup search preserves modelPickerSections order. */
 export const agentLaunchSetupModelFilter = (
   value: string,
   query: string,
   keywords?: string[]
-): number => {
-  const matches = nativeChatModelSearchMatcher(query)
-  return !matches || matches(nativeChatModelSearchText([value, ...(keywords ?? [])])) ? 1 : 0
-}
+): number => (defaultFilter(value, query, keywords) > 0 ? 1 : 0)
