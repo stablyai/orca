@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { OpenFile } from '../types/open-file'
-import { reconcileOpenFilesForStatus, toOpenConflictMetadata } from './git-status-reconciliation'
+import {
+  areGitStatusEntriesEqual,
+  reconcileOpenFilesForStatus,
+  toOpenConflictMetadata
+} from './git-status-reconciliation'
 
 const conflictEntry = (status: GitStatusEntry['status']): GitStatusEntry => ({
   path: 'a.txt',
@@ -66,5 +70,15 @@ describe('reconcileOpenFilesForStatus conflict tabs', () => {
     expect(reconcileOpenFilesForStatus([tab], 'wt', [], true)).toEqual([
       { ...tab, conflict: undefined }
     ])
+  })
+})
+
+describe('areGitStatusEntriesEqual', () => {
+  it('treats an index-only rewrite as a status change', () => {
+    // `git restore --staged --source=<ref>` keeps the row at MM; only porcelain v2's hI moves.
+    const staged = (indexOid: string): GitStatusEntry[] => [
+      { path: 'a.txt', status: 'modified', area: 'staged', indexOid }
+    ]
+    expect(areGitStatusEntriesEqual(staged('aaaa'), staged('bbbb'))).toBe(false)
   })
 })
