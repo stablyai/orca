@@ -193,7 +193,7 @@ export function describeStop(stop: WorkerTurnStop, context: StopContext): string
     ...(leftover ? [`Left behind: ${leftover}.`] : []),
     ...(stop.reason === 'finished'
       ? [
-          'Tell whoever asked where the work stands. If it is waiting on CI or a review, make a wait that wakes you. Orca won't report this worker going idle again.'
+          "Tell whoever asked where the work stands. If it is waiting on CI or a review, make a wait that wakes you. Orca won't report this worker going idle again."
         ]
       : []),
     ...(output
