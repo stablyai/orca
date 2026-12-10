@@ -166,7 +166,7 @@ export abstract class HostRelayHandshake extends HostRelayBase {
     delete a.rebind
     this.attach(ws, a)
     // A concurrent proof that failed may have orphaned the session while this one was seating.
-    const session = await this.readSession()
+    const session = await this.readSession().catch(() => undefined)
     if (session?.generation === generation && session.orphanedAt !== null) { await this.saveSession({ ...session, orphanedAt: null }).catch(() => {}) }
     const details = a.caps.includes(RELAY_HOST_CAPABILITY_PENDING_CONN_DETAILS)
     const activeConnIds: string[] = []
@@ -238,7 +238,7 @@ export abstract class HostRelayHandshake extends HostRelayBase {
   // A seat saved but never activated (the incumbent already retired): start the orphan grace so
   // the alarm sweeps its splices, as for any lost control.
   private async orphanUnseatedSession(): Promise<void> {
-    const session = await this.readSession()
+    const session = await this.readSession().catch(() => undefined)
     if (!session || session.orphanedAt !== null || this.activeControl()) { return }
     await this.saveSession({ ...session, orphanedAt: Date.now() })
     await this.reschedule()
