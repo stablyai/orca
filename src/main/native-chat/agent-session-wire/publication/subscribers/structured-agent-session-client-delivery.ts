@@ -45,6 +45,7 @@ export class StructuredAgentSessionClientDelivery {
   private stopAtRestCommandUpdates: () => void = () => undefined
   private readonly savedStatus
   private readonly statusFeed
+  readonly backgroundWork
   private readonly turnCompletionFeed
   readonly requestFailures
   private readonly sendSettlement
@@ -92,6 +93,7 @@ export class StructuredAgentSessionClientDelivery {
       readUsageLimitContinue: usageLimit?.read,
       switchHoldsEnd: usageLimit?.holdsEnd
     })
+    this.backgroundWork = this.statusFeed.backgroundWork
     this.turnCompletionFeed = new StructuredAgentSessionTurnCompletionFeed({
       sessions,
       now,

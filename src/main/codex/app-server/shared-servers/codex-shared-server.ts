@@ -21,7 +21,6 @@ import { startCodexSharedServer, type CodexSharedServerRelayed } from './codex-s
 import { CodexSharedServerTurns } from './codex-shared-server-turns'
 import { stopSharedServerLeaseWriter } from './codex-shared-server-writer-stop'
 import { CodexSharedServerRouter } from './codex-shared-server-router'
-import { retiringHungCodexServers } from './codex-shared-server-hang-watch'
 import {
   CodexSharedServerUnanswered,
   retireUnansweredCodexServer
@@ -42,14 +41,16 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
   private readonly releasingThreads = new Map<string, Promise<void>>()
   private readonly releases = new WeakMap<CodexSharedServerLease, Promise<CodexLeaseRelease>>()
   readonly turns = new CodexSharedServerTurns()
-  readonly unanswered = new CodexSharedServerUnanswered((method) =>
-    retireUnansweredCodexServer(this, method)
-  )
-  readonly threadClosings = new CodexThreadClosings()
   private readonly backlogs = new CodexSharedServerBacklog(
     () => this.physicalConnection,
     this.leases
   )
+  readonly pausedMs = (): number => this.backlogs.pausedMs()
+  readonly unanswered = new CodexSharedServerUnanswered(
+    (method) => retireUnansweredCodexServer(this, method),
+    this.pausedMs
+  )
+  readonly threadClosings = new CodexThreadClosings()
   readonly keep: CodexSharedServerKeep = new CodexSharedServerKeep(this)
   readonly router = new CodexSharedServerRouter(
     () => this.leases,
@@ -71,7 +72,7 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
           codexSharedRelayAs(relayed.chatKey, this.keep, relayed.attach)
         )
       : connect
-    this.ready = startCodexSharedServer(this, retiringHungCodexServers(opener), relayed)
+    this.ready = startCodexSharedServer(this, opener, relayed)
   }
 
   /** The transport, once connected (startCodexSharedServer sets it). */
@@ -313,13 +314,8 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
   async stop(): Promise<boolean> {
     this.draining = true
     await this.ready.catch(() => {})
-    if (!this.physicalConnection) {
-      return true
-    }
-    return (
-      (await this.physicalConnection.close()) &&
-      this.physicalConnection.closeResult?.root === 'exited'
-    )
+    const connection = this.physicalConnection
+    return !connection || ((await connection.close()) && connection.closeResult?.root === 'exited')
   }
 
   refuse(frame: CodexSharedServerFrame): void {
