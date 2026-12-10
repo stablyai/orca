@@ -309,6 +309,7 @@ describe('an agent ending during host or OS shutdown', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     shutdownState.hostShuttingDown = false
     shutdownState.systemSessionEnding = false
     server.stop()
@@ -383,7 +384,11 @@ describe('an agent ending during host or OS shutdown', () => {
   })
 
   it('retires the resume again once a cancelled query-session-end window expires', async () => {
-    server.noteSystemSessionQueryEnding(Date.now() - 60_000)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const queryEndedAt = 1_700_000_000_000
+    vi.setSystemTime(queryEndedAt)
+    server.noteSystemSessionQueryEnding()
+    vi.setSystemTime(queryEndedAt + 60_000)
     probe.mockResolvedValue('exited')
     runtime.onPtyData('pty-1', '\x1b]133;D;0\x07', 1)
     await settle()
