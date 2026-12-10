@@ -11,7 +11,8 @@ export const SECRET_SERVICE = {
 export async function unlockSecretItems(
   connection: DbusSessionConnection,
   items: string[],
-  promptTimeoutMs: number
+  // Absolute time (ms since epoch) by which the user must answer the prompt.
+  deadline: number
 ): Promise<string[]> {
   const [rawUnlocked, rawPrompt] = await connection.call({
     ...SECRET_SERVICE,
@@ -28,10 +29,13 @@ export async function unlockSecretItems(
   let timer: NodeJS.Timeout | undefined
   let stop = (): void => {}
   const completed = new Promise<[boolean, unknown]>((resolve, reject) => {
-    timer = setTimeout(() => {
-      stop()
-      reject(new Error('Keyring unlock prompt timed out'))
-    }, promptTimeoutMs)
+    timer = setTimeout(
+      () => {
+        stop()
+        reject(new Error('Keyring unlock prompt timed out'))
+      },
+      Math.max(0, deadline - Date.now())
+    )
     stop = connection.onSignal((message) => {
       if (
         message.path === prompt &&
