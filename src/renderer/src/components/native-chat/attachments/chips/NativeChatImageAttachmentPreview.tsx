@@ -284,14 +284,7 @@ function NativeChatImageThumbnail({
               className={`size-full object-cover transition-opacity duration-200${isPending || uploadProgress !== undefined || uploadFailed ? ' opacity-55' : ''}`}
             />
           ) : isPending ? (
-            <span className="flex max-w-full flex-col items-center gap-1 px-1">
-              <NativeChatUploadPendingDisc className="shrink-0" />
-              {attachment.pendingName && number === undefined ? (
-                <span className="max-w-full truncate text-xs text-muted-foreground">
-                  {attachment.pendingName}
-                </span>
-              ) : null}
-            </span>
+            <NativeChatUploadPendingDisc />
           ) : (
             <KindIcon className="size-5 text-muted-foreground" />
           )}

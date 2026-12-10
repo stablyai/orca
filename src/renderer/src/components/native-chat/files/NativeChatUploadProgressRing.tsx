@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { AlertCircle } from 'lucide-react'
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { cn } from '@/lib/class-names'
 import {
   uploadProgressPercent,
@@ -11,8 +10,53 @@ const THUMBNAIL_DISC = 'size-[26px] rounded-full bg-background/85'
 const RING_FADE_MS = 250
 const MD_RADIUS = 10
 const MD_CIRCUMFERENCE = 2 * Math.PI * MD_RADIUS
+const PENDING_ARC_OFFSET = MD_CIRCUMFERENCE * 0.72
 const SM_RADIUS = 5.5
 const SM_CIRCUMFERENCE = 2 * Math.PI * SM_RADIUS
+
+function UploadRingSvg({
+  viewBox,
+  center,
+  radius,
+  strokeWidth,
+  circumference,
+  offset,
+  svgClassName,
+  arcClassName
+}: {
+  viewBox: string
+  center: number
+  radius: number
+  strokeWidth: number
+  circumference: number
+  offset: number
+  svgClassName: string
+  arcClassName: string
+}): React.JSX.Element {
+  return (
+    <svg viewBox={viewBox} className={svgClassName}>
+      <circle
+        cx={center}
+        cy={center}
+        r={radius}
+        fill="none"
+        strokeWidth={strokeWidth}
+        className="stroke-foreground/20"
+      />
+      <circle
+        cx={center}
+        cy={center}
+        r={radius}
+        fill="none"
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeDasharray={circumference}
+        strokeDashoffset={offset}
+        className={arcClassName}
+      />
+    </svg>
+  )
+}
 
 /** Thin clockwise upload progress ring that fades out smoothly at 100%. */
 export function NativeChatUploadProgressRing({
@@ -72,27 +116,16 @@ export function NativeChatUploadProgressRing({
         className
       )}
     >
-      <svg viewBox={viewBox} className={cn('block -rotate-90', isSm ? 'size-3.5' : 'size-[26px]')}>
-        <circle
-          cx={center}
-          cy={center}
-          r={radius}
-          fill="none"
-          strokeWidth={strokeWidth}
-          className="stroke-foreground/20"
-        />
-        <circle
-          cx={center}
-          cy={center}
-          r={radius}
-          fill="none"
-          strokeWidth={strokeWidth}
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={offset}
-          className="stroke-foreground transition-[stroke-dashoffset] duration-150 ease-linear"
-        />
-      </svg>
+      <UploadRingSvg
+        viewBox={viewBox}
+        center={center}
+        radius={radius}
+        strokeWidth={strokeWidth}
+        circumference={circumference}
+        offset={offset}
+        svgClassName={cn('block -rotate-90', isSm ? 'size-3.5' : 'size-[26px]')}
+        arcClassName="stroke-foreground transition-[stroke-dashoffset] duration-150 ease-linear"
+      />
     </span>
   )
 }
@@ -107,12 +140,21 @@ export function NativeChatUploadPendingDisc({
     <span
       aria-hidden
       className={cn(
-        'pointer-events-none flex items-center justify-center text-foreground',
+        'pointer-events-none flex items-center justify-center',
         THUMBNAIL_DISC,
         className
       )}
     >
-      <LoadingSpinner className="size-4" />
+      <UploadRingSvg
+        viewBox="0 0 26 26"
+        center={13}
+        radius={MD_RADIUS}
+        strokeWidth={2}
+        circumference={MD_CIRCUMFERENCE}
+        offset={PENDING_ARC_OFFSET}
+        svgClassName="block size-[26px] motion-safe:animate-spin"
+        arcClassName="stroke-foreground"
+      />
     </span>
   )
 }
