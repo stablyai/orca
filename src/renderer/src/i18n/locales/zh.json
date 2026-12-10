@@ -13141,7 +13141,14 @@
           "plainClickLabel": "单击",
           "middleClickLabel": "中键单击",
           "middleClickDescription": "选择鼠标滚轮单击检测到的终端网址时执行的操作",
-          "middleClickAriaLabel": "中键单击"
+          "middleClickAriaLabel": "中键单击",
+          "titleV2": "文件与 URL 链接点击",
+          "descriptionV3": "控制点击终端窗格和聊天记录中检测到的文件路径和 URL 时的行为。",
+          "plainClickDescriptionV2": "选择单击鼠标左键时显示操作、打开链接，或使用默认行为。Cmd/Ctrl + 单击始终直接打开。",
+          "plainClickAriaLabelV2": "普通单击的链接行为",
+          "actionsLabelV2": "显示操作",
+          "openLinkLabel": "打开链接",
+          "defaultBehaviorLabel": "使用默认行为"
         },
         "ReleaseChannelSection": {
           "switchFailed": "无法切换到此版本",

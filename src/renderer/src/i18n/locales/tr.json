@@ -13632,7 +13632,14 @@
           "plainClickLabel": "Düz tıklama",
           "middleClickLabel": "Orta tık",
           "middleClickDescription": "Tespit edilen bir terminal URL'sinde fare tekerleği tıklamasının ne yapacağını seçin.",
-          "middleClickAriaLabel": "Orta tık"
+          "middleClickAriaLabel": "Orta tık",
+          "titleV2": "Dosya ve URL bağlantılarına tıklama",
+          "descriptionV3": "Terminal panellerinde ve sohbet dökümlerinde algılanan dosya yollarına ve URL’lere tıklama davranışını denetleyin.",
+          "plainClickDescriptionV2": "Sol tıklamanın eylemleri göstermesini, bağlantıyı açmasını veya varsayılan davranışı kullanmasını seçin. Cmd/Ctrl ile tıklama her zaman doğrudan açar.",
+          "plainClickAriaLabelV2": "Normal tıklamada bağlantı davranışı",
+          "actionsLabelV2": "Eylemleri göster",
+          "openLinkLabel": "Bağlantıyı aç",
+          "defaultBehaviorLabel": "Varsayılan davranışı kullan"
         },
         "PluginConsentDialog": {
           "reconsent": "Bu eklentiyi son incelemenizden bu yana izinler, işçi güven düzeyi veya talimat içeriği değişti. Çalışabilmesi için tekrar inceleyin.",

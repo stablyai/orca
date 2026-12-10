@@ -13620,7 +13620,14 @@
           "plainClickLabel": "Normaler Klick",
           "middleClickLabel": "Mittelklick",
           "middleClickDescription": "Festlegen, was ein Mausradklick auf eine erkannte Terminal-URL bewirkt.",
-          "middleClickAriaLabel": "Mittelklick"
+          "middleClickAriaLabel": "Mittelklick",
+          "titleV2": "Klicks auf Datei- und URL-Links",
+          "descriptionV3": "Klickverhalten für erkannte Dateipfade und URLs in Terminal-Bereichen und Chat-Verläufen festlegen.",
+          "plainClickDescriptionV2": "Festlegen, ob ein Linksklick Aktionen anzeigt, den Link öffnet oder das Standardverhalten verwendet. Ein Cmd/Ctrl-Klick öffnet den Link immer direkt.",
+          "plainClickAriaLabelV2": "Link-Verhalten bei normalem Klick",
+          "actionsLabelV2": "Aktionen anzeigen",
+          "openLinkLabel": "Link öffnen",
+          "defaultBehaviorLabel": "Standardverhalten verwenden"
         },
         "PluginConsentDialog": {
           "reconsent": "Seit der letzten Prüfung dieses Plugins haben sich Berechtigungen, die Vertrauensstufe des Hintergrundprozesses oder die enthaltenen Anweisungen geändert. Vor der Ausführung erneut prüfen.",

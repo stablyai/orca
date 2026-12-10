@@ -13438,7 +13438,14 @@
           "plainClickLabel": "Clic simple",
           "middleClickLabel": "Clic du milieu",
           "middleClickDescription": "Choisissez ce que fait un clic avec la molette de la souris sur une URL de terminal détectée.",
-          "middleClickAriaLabel": "Clic du milieu"
+          "middleClickAriaLabel": "Clic du milieu",
+          "titleV2": "Clics sur les liens de fichiers et les URL",
+          "descriptionV3": "Contrôlez les clics sur les chemins de fichiers et les URL détectés dans les volets de terminal et les conversations du chat.",
+          "plainClickDescriptionV2": "Choisissez si un clic gauche affiche les actions, ouvre le lien ou utilise le comportement par défaut. Cmd/Ctrl-clic ouvre toujours le lien directement.",
+          "plainClickAriaLabelV2": "Comportement des liens avec un clic simple",
+          "actionsLabelV2": "Afficher les actions",
+          "openLinkLabel": "Ouvrir le lien",
+          "defaultBehaviorLabel": "Comportement par défaut"
         },
         "PluginConsentDialog": {
           "reconsent": "Modifié depuis votre approbation",

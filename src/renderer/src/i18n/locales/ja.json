@@ -13128,7 +13128,14 @@
           "plainClickLabel": "プレーンクリック",
           "middleClickLabel": "中クリック",
           "middleClickDescription": "検出されたターミナル URL 上でマウスホイールクリックが行う動作を選択します。",
-          "middleClickAriaLabel": "中クリック"
+          "middleClickAriaLabel": "中クリック",
+          "titleV2": "ファイルとURLリンクのクリック",
+          "descriptionV3": "ターミナルペインやチャット履歴に表示されたファイルパスやURLをクリックしたときの動作を設定します。",
+          "plainClickDescriptionV2": "左クリックでアクションを表示するか、リンクを開くか、既定の動作を使うかを選択します。Cmd/Ctrlキーを押しながらクリックすると、常に直接開きます。",
+          "plainClickAriaLabelV2": "通常クリック時のリンクの動作",
+          "actionsLabelV2": "アクションを表示",
+          "openLinkLabel": "リンクを開く",
+          "defaultBehaviorLabel": "既定の動作を使う"
         },
         "ReleaseChannelSection": {
           "switchFailed": "そのバージョンに切り替えられませんでした。",
