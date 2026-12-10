@@ -13,23 +13,28 @@ export const USER_END_PROOF_WINDOW_MS = 10_000
 
 /** A user's end seen before its exit was recorded, waiting for that exit. */
 export class UserEndedAgents {
-  private readonly provenAt = new Map<string, number>()
+  private readonly provenAt = new Map<string, { at: number; explicit: boolean }>()
 
-  note(paneKeys: Iterable<string>, at: number): void {
+  note(paneKeys: Iterable<string>, at: number, explicit = false): void {
     for (const key of paneKeys) {
-      this.provenAt.set(key, at)
+      const existing = this.provenAt.get(key)
+      const keepExplicit =
+        explicit || (existing?.explicit === true && at - existing.at <= USER_END_PROOF_WINDOW_MS)
+      this.provenAt.set(key, { at, explicit: keepExplicit })
     }
   }
 
   /** Spends a fresh proof under any of the pane's keys. */
-  take(paneKeys: Iterable<string>, at: number): boolean {
-    let proven = false
+  take(paneKeys: Iterable<string>, at: number): 'explicit' | 'mark' | null {
+    let result: 'explicit' | 'mark' | null = null
     for (const key of paneKeys) {
       const noted = this.provenAt.get(key)
       this.provenAt.delete(key)
-      proven ||= noted !== undefined && at - noted <= USER_END_PROOF_WINDOW_MS
+      if (noted !== undefined && at - noted.at <= USER_END_PROOF_WINDOW_MS) {
+        result = noted.explicit ? 'explicit' : (result ?? 'mark')
+      }
     }
-    return proven
+    return result
   }
 }
 
