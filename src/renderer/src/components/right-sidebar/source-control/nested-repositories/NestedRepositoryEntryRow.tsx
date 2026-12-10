@@ -15,6 +15,7 @@ import {
   type ConflictResolution
 } from '../../../../../../shared/source-control/listing/source-control-entry-actions'
 import {
+  getUnstageAllPaths,
   isStageableStatusEntry,
   isSubmoduleWorktreeOnlyChange
 } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
@@ -212,7 +213,7 @@ export function NestedRepositoryEntryRow({
                 'auto.components.right.sidebar.SourceControl.nestedRepositoryUnstage',
                 'Unstage'
               )}
-              onClick={() => onIndex(repository.path, [entry.path], 'unstage')}
+              onClick={() => onIndex(repository.path, getUnstageAllPaths([entry]), 'unstage')}
             />
           ) : (
             canStage && (

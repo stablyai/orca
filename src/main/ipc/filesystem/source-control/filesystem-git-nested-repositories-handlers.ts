@@ -21,12 +21,18 @@ import { getDiff } from '../../../git/source-control/diffs/file-diff'
 import {
   bulkStageFiles,
   bulkUnstageFiles,
-  resolveConflict
+  resolveConflict,
+  stageWorktreeChanges
 } from '../../../git/source-control/mutations/staging'
+import { parseGitStageWorktreeScope } from '../../../../shared/git/paths/git-stage-worktree-scope'
 import { bulkDiscardChanges } from '../../../git/source-control/mutations/discard-changes'
 import { commitChanges } from '../../../git/source-control/mutations/commit-changes'
 import { gitPush } from '../../../git/remotes/remote'
-import { resolveNestedRepositoryPath } from '../../../git/source-control/nested-repository-path'
+import {
+  canonicalNestedRepositoryRoot,
+  resolveNestedRepositoryPath,
+  resolveNestedRepositoryPathFromCanonicalRoot
+} from '../../../git/source-control/nested-repository-path'
 import { validateGitRelativeFilePathAsync } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
 import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
@@ -38,6 +44,8 @@ const MAX_NESTED_REPOSITORY_READS = 200
 const NESTED_REPOSITORY_STATUS_CONCURRENCY = 4
 // The panel lists a few rows per repository; a huge nested tree must not fill the IPC reply.
 const NESTED_REPOSITORY_STATUS_ENTRY_LIMIT = 200
+// Network pushes have no Git default deadline; a stalled remote must not pin the commit button forever.
+const NESTED_REPOSITORY_PUSH_TIMEOUT_MS = 5 * 60_000
 
 export function registerFilesystemGitNestedRepositoryHandlers(
   context: FilesystemHandlerContext,
@@ -64,6 +72,7 @@ export function registerFilesystemGitNestedRepositoryHandlers(
       // A poll: its UNC reads must not start a stopped WSL distro (E9).
       await assertWslUncPathRunning(args.rootPath)
       const rootPath = await resolveRegisteredWorktreePath(args.rootPath, store)
+      const canonicalRoot = await canonicalNestedRepositoryRoot(rootPath)
       const gitOptions = getLocalGitOptionsForRegisteredWorktree(store, args.rootPath, rootPath)
       const repositoryPaths = Array.isArray(args.repositoryPaths)
         ? args.repositoryPaths.slice(0, MAX_NESTED_REPOSITORY_READS)
@@ -73,7 +82,10 @@ export function registerFilesystemGitNestedRepositoryHandlers(
         NESTED_REPOSITORY_STATUS_CONCURRENCY,
         async (requestedPath): Promise<NestedRepositoryStatusEntry> => {
           try {
-            const repositoryPath = resolveNestedRepositoryPath(rootPath, requestedPath)
+            const repositoryPath = await resolveNestedRepositoryPathFromCanonicalRoot(
+              canonicalRoot,
+              requestedPath
+            )
             const status = await getStatus(repositoryPath, {
               ...gitOptions,
               admissionTier: 'background',
@@ -119,7 +131,7 @@ export function registerFilesystemGitNestedRepositoryHandlers(
         args.rootPath,
         args.wakeWslDistro === true,
         async (rootPath, gitOptions) => {
-          const repositoryPath = resolveNestedRepositoryPath(rootPath, args.repositoryPath)
+          const repositoryPath = await resolveNestedRepositoryPath(rootPath, args.repositoryPath)
           const filePath = await validateGitRelativeFilePathAsync(repositoryPath, args.filePath)
           const oldPath = args.oldPath
             ? await validateGitRelativeFilePathAsync(repositoryPath, args.oldPath)
@@ -147,6 +159,7 @@ export function registerFilesystemGitNestedRepositoryHandlers(
         repositoryPath: string
         filePaths: string[]
         action: NestedRepositoryIndexAction
+        scope?: unknown
         connectionId?: string
       }
     ): Promise<void> => {
@@ -154,18 +167,26 @@ export function registerFilesystemGitNestedRepositoryHandlers(
         throw new Error('Nested repository changes are only available locally')
       }
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
+      const scope = parseGitStageWorktreeScope(args.scope)
       const rootPath = await resolveRegisteredWorktreePath(args.rootPath, store)
-      const repositoryPath = resolveNestedRepositoryPath(rootPath, args.repositoryPath)
+      const repositoryPath = await resolveNestedRepositoryPath(rootPath, args.repositoryPath)
+      const gitOptions = getLocalGitOptionsForRegisteredWorktree(store, args.rootPath, rootPath)
+      const options = { ...gitOptions, admissionTier: 'interactive' as const }
+      // A capped listing cannot name every change; stage the repository scope on the host instead.
+      if (args.action === 'stage' && scope) {
+        await stageWorktreeChanges(repositoryPath, scope, options)
+        return
+      }
       const filePaths = Array.isArray(args.filePaths)
         ? await Promise.all(
-            args.filePaths.map((p) => validateGitRelativeFilePathAsync(repositoryPath, p))
+            args.filePaths.map((p) =>
+              validateGitRelativeFilePathAsync(repositoryPath, p, { preserveSymlink: true })
+            )
           )
         : []
       if (filePaths.length === 0) {
         return
       }
-      const gitOptions = getLocalGitOptionsForRegisteredWorktree(store, args.rootPath, rootPath)
-      const options = { ...gitOptions, admissionTier: 'interactive' as const }
       switch (args.action) {
         case 'stage':
           await bulkStageFiles(repositoryPath, filePaths, options)
@@ -193,7 +214,7 @@ export function registerFilesystemGitNestedRepositoryHandlers(
       }
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const rootPath = await resolveRegisteredWorktreePath(args.rootPath, store)
-      const repositoryPath = resolveNestedRepositoryPath(rootPath, args.repositoryPath)
+      const repositoryPath = await resolveNestedRepositoryPath(rootPath, args.repositoryPath)
       return commitChanges(repositoryPath, args.message, {
         ...getLocalGitOptionsForRegisteredWorktree(store, args.rootPath, rootPath),
         admissionTier: 'interactive'
@@ -221,8 +242,10 @@ export function registerFilesystemGitNestedRepositoryHandlers(
       }
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const rootPath = await resolveRegisteredWorktreePath(args.rootPath, store)
-      const repositoryPath = resolveNestedRepositoryPath(rootPath, args.repositoryPath)
-      const filePath = await validateGitRelativeFilePathAsync(repositoryPath, args.filePath)
+      const repositoryPath = await resolveNestedRepositoryPath(rootPath, args.repositoryPath)
+      const filePath = await validateGitRelativeFilePathAsync(repositoryPath, args.filePath, {
+        preserveSymlink: true
+      })
       await resolveConflict(repositoryPath, filePath, args.resolution, {
         ...getLocalGitOptionsForRegisteredWorktree(store, args.rootPath, rootPath),
         admissionTier: 'interactive'
@@ -241,10 +264,11 @@ export function registerFilesystemGitNestedRepositoryHandlers(
       }
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const rootPath = await resolveRegisteredWorktreePath(args.rootPath, store)
-      const repositoryPath = resolveNestedRepositoryPath(rootPath, args.repositoryPath)
+      const repositoryPath = await resolveNestedRepositoryPath(rootPath, args.repositoryPath)
       await gitPush(repositoryPath, false, undefined, {
         ...getLocalGitOptionsForRegisteredWorktree(store, args.rootPath, rootPath),
-        admissionTier: 'interactive'
+        admissionTier: 'interactive',
+        signal: AbortSignal.timeout(NESTED_REPOSITORY_PUSH_TIMEOUT_MS)
       })
     }
   )

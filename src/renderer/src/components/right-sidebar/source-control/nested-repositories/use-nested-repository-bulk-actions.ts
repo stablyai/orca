@@ -47,9 +47,12 @@ export function useNestedRepositoryBulkActions({
         stageableCount += 1
         appendPath(stageGroups, row.repository.path, row.entry.path)
       }
-      for (const path of getUnstageAllPaths([row.entry])) {
+      const unstagePaths = getUnstageAllPaths([row.entry])
+      if (unstagePaths.length > 0) {
         unstageableCount += 1
-        appendPath(unstageGroups, row.repository.path, path)
+        for (const path of unstagePaths) {
+          appendPath(unstageGroups, row.repository.path, path)
+        }
       }
     }
     return { stageGroups, unstageGroups, stageableCount, unstageableCount }

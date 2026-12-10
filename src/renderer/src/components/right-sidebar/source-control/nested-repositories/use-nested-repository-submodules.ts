@@ -24,16 +24,24 @@ export function useNestedRepositorySubmodules({
   const [expandedKeys, setExpandedKeys] = useState<ReadonlySet<string>>(() => new Set())
   const [states, setStates] = useState<Record<string, NestedSubmoduleState>>({})
   const statesRef = useRef(states)
+  const expandedKeysRef = useRef(expandedKeys)
   const inFlightRef = useRef(new Set<string>())
+  const targetsRef = useRef(
+    new Map<string, { repository: NestedRepository; entry: GitStatusEntry }>()
+  )
   useEffect(() => {
     statesRef.current = states
   }, [states])
+  useEffect(() => {
+    expandedKeysRef.current = expandedKeys
+  }, [expandedKeys])
 
   const load = useCallback(
     async (repository: NestedRepository, entry: GitStatusEntry, key: string): Promise<void> => {
       if (!enabled || inFlightRef.current.has(key)) {
         return
       }
+      targetsRef.current.set(key, { repository, entry })
       inFlightRef.current.add(key)
       setStates((previous) => ({ ...previous, [key]: { loading: true } }))
       try {
@@ -45,7 +53,12 @@ export function useNestedRepositorySubmodules({
         setStates((previous) => ({
           ...previous,
           [key]: statusEntry?.status
-            ? { loading: false, entries: statusEntry.status.entries }
+            ? {
+                loading: false,
+                entries: statusEntry.status.entries,
+                // A partial read still carries readError; surfacing entries alone would hide it.
+                ...(statusEntry.status.readError ? { error: statusEntry.status.readError } : {})
+              }
             : {
                 loading: false,
                 error: statusEntry?.error ?? statusEntry?.status?.readError ?? 'Unavailable'
@@ -76,12 +89,23 @@ export function useNestedRepositorySubmodules({
         }
         return next
       })
-      if (willExpand && statesRef.current[key] === undefined) {
+      const existing = statesRef.current[key]
+      // A failed or stale read retries on the next expansion.
+      if (willExpand && (existing === undefined || existing.error !== undefined)) {
         void load(repository, entry, key)
       }
     },
     [expandedKeys, load]
   )
 
-  return { expandedKeys, states, toggle }
+  /** Explicit refresh rereads every expanded gitlink; already-loaded rows otherwise stay stale. */
+  const reloadExpanded = useCallback((): void => {
+    for (const [key, target] of targetsRef.current) {
+      if (expandedKeysRef.current.has(key)) {
+        void load(target.repository, target.entry, key)
+      }
+    }
+  }, [load])
+
+  return { expandedKeys, states, toggle, reloadExpanded }
 }

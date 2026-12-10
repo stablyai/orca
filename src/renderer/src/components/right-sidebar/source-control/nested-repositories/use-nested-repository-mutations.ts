@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import type { NestedRepositoryIndexAction } from '../../../../../../shared/git/status/nested-repository-status-types'
+import type { GitStageWorktreeScope } from '../../../../../../shared/git/paths/git-stage-worktree-scope'
 import type { ConflictResolution } from '../../../../../../shared/source-control/listing/source-control-entry-actions'
 import { translate } from '@/i18n/i18n'
 
@@ -17,16 +18,18 @@ export function useNestedRepositoryMutations({
     async (
       repositoryPath: string,
       filePaths: readonly string[],
-      action: NestedRepositoryIndexAction
+      action: NestedRepositoryIndexAction,
+      options?: { scope?: GitStageWorktreeScope }
     ): Promise<void> => {
-      if (!enabled || !rootPath || filePaths.length === 0) {
+      if (!enabled || !rootPath || (filePaths.length === 0 && !options?.scope)) {
         return
       }
       await window.api.git.nestedIndex({
         rootPath,
         repositoryPath,
         filePaths: [...filePaths],
-        action
+        action,
+        ...(options?.scope ? { scope: options.scope } : {})
       })
       await refreshRepository(repositoryPath)
     },

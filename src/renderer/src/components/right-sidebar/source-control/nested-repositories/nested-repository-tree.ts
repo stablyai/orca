@@ -7,6 +7,24 @@ import type {
 
 export type NestedRepositoryTreeNode = SourceControlTreeNode<GitStatusEntry, SourceControlTreeArea>
 
+export const EMPTY_COLLAPSED_TREE_DIRS: ReadonlySet<string> = new Set()
+
+/** Toggle one directory's collapse state for a repository without rebuilding the other sets. */
+export function toggleCollapsedTreeDir(
+  previous: Readonly<Record<string, ReadonlySet<string>>>,
+  repositoryPath: string,
+  key: string
+): Record<string, ReadonlySet<string>> {
+  const current = previous[repositoryPath] ?? EMPTY_COLLAPSED_TREE_DIRS
+  const next = new Set(current)
+  if (next.has(key)) {
+    next.delete(key)
+  } else {
+    next.add(key)
+  }
+  return { ...previous, [repositoryPath]: next }
+}
+
 type NestedRepositoryFileNode = Extract<NestedRepositoryTreeNode, { type: 'file' }>
 type MutableDirectory = Extract<NestedRepositoryTreeNode, { type: 'directory' }> & {
   directoryChildren: Map<string, MutableDirectory>

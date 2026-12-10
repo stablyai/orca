@@ -41,6 +41,8 @@ export const actions = defineFixture({
       selectedKeys={new Set()}
       expandedSubmoduleKeys={new Set()}
       submoduleStates={{}}
+      collapsedTreeDirs={new Set()}
+      onToggleTreeDir={() => {}}
       onToggleRepository={() => {}}
       onToggleAllEntries={() => {}}
       onSelectEntry={() => {}}

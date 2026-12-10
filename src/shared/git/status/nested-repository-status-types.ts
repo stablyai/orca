@@ -1,4 +1,5 @@
 import type { GitStatusResult } from './git-status-types'
+import type { GitStageWorktreeScope } from '../paths/git-stage-worktree-scope'
 import type { ConflictResolution } from '../../source-control/listing/source-control-entry-actions'
 
 /** A batch read of the working-tree status of repositories nested in one registered worktree. */
@@ -30,6 +31,8 @@ export type NestedRepositoryIndexRequest = {
   repositoryPath: string
   filePaths: string[]
   action: NestedRepositoryIndexAction
+  /** Stage every change inside the repository when the status listing omitted rows past its cap. */
+  scope?: GitStageWorktreeScope
   connectionId?: string
 }
 

@@ -14977,7 +14977,7 @@
             "nestedRepositoryShowAll": "显示全部 {{count}} 项变更",
             "nestedRepositoryShowLess": "收起",
             "nestedRepositoryDiscardAllConfirmTitle": "放弃 \"{{value0}}\" 的全部更改？",
-            "nestedRepositoryDiscardAllConfirmDescription": "这会取消暂存并还原此仓库中的所有更改，并永久删除未跟踪的文件。此操作无法撤销。",
+            "nestedRepositoryDiscardAllConfirmDescription": "这会取消暂存并还原此仓库中所有可放弃的更改，并永久删除未跟踪的文件。未解决的冲突和本地已解决的文件会保留。此操作无法撤销。",
             "nestedRepositoryDiscardFolderConfirmTitle": "放弃 \"{{value0}}\" 中的更改？",
             "nestedRepositoryDiscardFolderConfirmDescription": "这会还原此文件夹中未暂存的更改，并永久删除未跟踪的文件。已暂存的更改不受影响。此操作无法撤销。",
             "gitGraphButton": "图谱",

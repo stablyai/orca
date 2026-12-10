@@ -12,6 +12,13 @@ export type NestedRepository = NestedRepoCandidate & {
   relativePath: string
 }
 
+export type NestedRepositoryScanState = {
+  status: 'idle' | 'scanning' | 'ready' | 'error'
+  scan: NestedRepoScanResult | null
+  repositories: NestedRepository[]
+  error: string | null
+}
+
 export type NestedRepositoryGroup = {
   repository: NestedRepository
   entries: GitStatusEntry[]

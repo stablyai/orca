@@ -102,7 +102,7 @@ export function getDiscardRepositoryConfirmationCopy(
     ),
     description: t(
       'auto.components.right.sidebar.SourceControl.nestedRepositoryDiscardAllConfirmDescription',
-      'This will unstage and revert every change in this repository, and permanently delete untracked files. This cannot be undone.'
+      'This will unstage and revert every discardable change in this repository, and permanently delete untracked files. Unresolved conflicts and locally resolved files are left as they are. This cannot be undone.'
     ),
     deleteAction: true,
     confirmLabel: t('sourceControl.discard.discardAll', 'Discard all')

@@ -1,10 +1,11 @@
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useMemo } from 'react'
 import { ChevronDown, Minus, Plus, Undo2 } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { cn } from '@/lib/class-names'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { NestedRepositoryIndexAction } from '../../../../../../shared/git/status/nested-repository-status-types'
+import type { GitStageWorktreeScope } from '../../../../../../shared/git/paths/git-stage-worktree-scope'
 import type { ConflictResolution } from '../../../../../../shared/source-control/listing/source-control-entry-actions'
 import { getUnstageAllPaths } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import { flattenSourceControlTree } from '../../../../../../shared/source-control/listing/source-control-tree'
@@ -40,6 +41,8 @@ export function NestedRepositoryGroupSection({
   selectedKeys,
   expandedSubmoduleKeys,
   submoduleStates,
+  collapsedTreeDirs,
+  onToggleTreeDir,
   onToggleRepository,
   onToggleAllEntries,
   onSelectEntry,
@@ -69,6 +72,8 @@ export function NestedRepositoryGroupSection({
   selectedKeys: ReadonlySet<string>
   expandedSubmoduleKeys: ReadonlySet<string>
   submoduleStates: Record<string, NestedSubmoduleState>
+  collapsedTreeDirs: ReadonlySet<string>
+  onToggleTreeDir: (key: string) => void
   onToggleRepository: (repositoryPath: string) => void
   onToggleAllEntries: (repositoryPath: string) => void
   onSelectEntry: (
@@ -80,7 +85,8 @@ export function NestedRepositoryGroupSection({
   onIndex: (
     repositoryPath: string,
     filePaths: readonly string[],
-    action: NestedRepositoryIndexAction
+    action: NestedRepositoryIndexAction,
+    options?: { scope?: GitStageWorktreeScope }
   ) => void
   onDiscardEntry: (repository: NestedRepository, entry: GitStatusEntry) => void
   onDiscardRepository: (repository: NestedRepository) => void
@@ -107,7 +113,6 @@ export function NestedRepositoryGroupSection({
   const t = useTranslate()
   useUiLanguageRevision()
   const repositoryPath = group.repository.path
-  const [collapsedTreeDirs, setCollapsedTreeDirs] = useState<ReadonlySet<string>>(() => new Set())
   const visibleEntries =
     isExpanded || group.entries.length <= entriesPerRepositoryLimit
       ? group.entries
@@ -120,17 +125,6 @@ export function NestedRepositoryGroupSection({
     () => flattenSourceControlTree(treeNodes, collapsedTreeDirs),
     [treeNodes, collapsedTreeDirs]
   )
-  const toggleTreeDir = (key: string): void => {
-    setCollapsedTreeDirs((previous) => {
-      const next = new Set(previous)
-      if (next.has(key)) {
-        next.delete(key)
-      } else {
-        next.add(key)
-      }
-      return next
-    })
-  }
   const renderEntryRow = (entry: GitStatusEntry, depth?: number): React.JSX.Element => {
     const submoduleKey = nestedSubmoduleKey(repositoryPath, entry.path)
     const submoduleExpansion = entry.submodule
@@ -214,7 +208,7 @@ export function NestedRepositoryGroupSection({
                 />
               </span>
             )}
-            {group.pendingCount > 0 && (
+            {!filterActive && group.pendingCount > 0 && (
               <span className={HEADER_ACTION_CLASS}>
                 <ActionButton
                   icon={Plus}
@@ -222,15 +216,8 @@ export function NestedRepositoryGroupSection({
                     'auto.components.right.sidebar.SourceControl.nestedRepositoryStageAll',
                     'Stage all changes'
                   )}
-                  onClick={() =>
-                    onIndex(
-                      repositoryPath,
-                      statusEntries
-                        .filter((entry) => entry.area !== 'staged')
-                        .map((entry) => entry.path),
-                      'stage'
-                    )
-                  }
+                  // The status listing is capped; let the host stage the repository scope instead.
+                  onClick={() => onIndex(repositoryPath, [], 'stage', { scope: 'all' })}
                 />
               </span>
             )}
@@ -274,7 +261,7 @@ export function NestedRepositoryGroupSection({
                       hideBulkActions={filterActive}
                       isExecutingBulk={false}
                       isCollapsed={collapsedTreeDirs.has(node.key)}
-                      onToggle={() => toggleTreeDir(node.key)}
+                      onToggle={() => onToggleTreeDir(node.key)}
                       onRequestDiscardPaths={(_area, paths) =>
                         onRequestDiscardPaths(
                           group.repository,

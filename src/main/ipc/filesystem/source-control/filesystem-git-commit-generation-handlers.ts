@@ -63,14 +63,12 @@ async function resolveGenerationPaths(
   args: { worktreePath: string; rootPath?: string }
 ): Promise<{ repositoryPath: string; registeredWorktreePath: string }> {
   if (!args.rootPath) {
-    return {
-      repositoryPath: await resolveRegisteredWorktreePath(args.worktreePath, store),
-      registeredWorktreePath: args.worktreePath
-    }
+    const registeredWorktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
+    return { repositoryPath: registeredWorktreePath, registeredWorktreePath }
   }
   const registeredWorktreePath = await resolveRegisteredWorktreePath(args.rootPath, store)
   return {
-    repositoryPath: resolveNestedRepositoryPath(registeredWorktreePath, args.worktreePath),
+    repositoryPath: await resolveNestedRepositoryPath(registeredWorktreePath, args.worktreePath),
     registeredWorktreePath
   }
 }

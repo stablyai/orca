@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -48,9 +48,11 @@ export function NestedRepositoryCommitControl({
   )
   const [isCommitting, setIsCommitting] = useState(false)
   const [isGenerating, setIsGenerating] = useState(false)
+  const messageRef = useRef(message)
   const trimmed = message.trim()
 
   const updateMessage = (value: string): void => {
+    messageRef.current = value
     setMessage(value)
     writeNestedRepositoryCommitDraft(worktreeId, repositoryPath, value)
   }
@@ -60,6 +62,7 @@ export function NestedRepositoryCommitControl({
       return
     }
     setIsGenerating(true)
+    const messageAtStart = messageRef.current
     await runWithFinally(
       async () => {
         try {
@@ -70,7 +73,10 @@ export function NestedRepositoryCommitControl({
             }
             return
           }
-          updateMessage(result.message)
+          // A message the user typed while generation ran wins over the generated one.
+          if (messageRef.current === messageAtStart) {
+            updateMessage(result.message)
+          }
         } catch (error) {
           toast.error(error instanceof Error ? error.message : String(error))
         }

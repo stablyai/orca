@@ -7,8 +7,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { NestedRepositoryIndexAction } from '../../../../../../shared/git/status/nested-repository-status-types'
+import type { GitStageWorktreeScope } from '../../../../../../shared/git/paths/git-stage-worktree-scope'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { getDiscardAllPaths } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import type { ConflictResolution } from '../../../../../../shared/source-control/listing/source-control-entry-actions'
 import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import { NestedRepoScanLimitNotice } from '../../../repo/NestedRepoScanLimitNotice'
@@ -17,18 +17,15 @@ import { SourceControlDiscardDialog } from '../commit/discard-dialog'
 import { SectionHeader } from '../listing/section-header'
 import { NestedRepositoryGroupSection } from './NestedRepositoryGroupSection'
 import { openNestedRepositoryEntry } from './nested-repository-entry-open'
-import {
-  shortBranchName,
-  type NestedRepository,
-  type NestedRepositoryGroup
-} from './nested-repository-scan'
+import { buildNestedRepositoryGroups } from './nested-repository-groups'
+import type { NestedRepository } from './nested-repository-scan'
+import { EMPTY_COLLAPSED_TREE_DIRS, toggleCollapsedTreeDir } from './nested-repository-tree'
 import { useNestedRepositories } from './use-nested-repositories'
 import { useNestedRepositoryBulkActions } from './use-nested-repository-bulk-actions'
 import { useNestedRepositoryDiscard } from './use-nested-repository-discard'
 import {
-  nestedSelectionKey,
-  useNestedRepositorySelection,
-  type NestedSelectionRow
+  buildNestedSelectionRows,
+  useNestedRepositorySelection
 } from './use-nested-repository-selection'
 import { useNestedRepositorySubmodules } from './use-nested-repository-submodules'
 
@@ -56,6 +53,7 @@ export function NestedRepositoriesSection({
   useUiLanguageRevision()
   // Discovery walks the worktree and status reads run in this app's main process only.
   const enabled = visible && connectionId === null && target?.kind === 'local'
+  const [collapsedSections, setCollapsedSections] = useState(false)
   const {
     status,
     scan,
@@ -72,47 +70,26 @@ export function NestedRepositoriesSection({
     push,
     generateCommitMessage,
     cancelGenerateCommitMessage
-  } = useNestedRepositories({ rootPath: worktreePath, enabled })
-  const [collapsedSections, setCollapsedSections] = useState(false)
+  } = useNestedRepositories({
+    rootPath: worktreePath,
+    enabled,
+    pollEnabled: enabled && !collapsedSections
+  })
   const [collapsedRepositories, setCollapsedRepositories] = useState<ReadonlySet<string>>(
     () => new Set()
   )
   const [expandedRepositories, setExpandedRepositories] = useState<ReadonlySet<string>>(
     () => new Set()
   )
+  const [collapsedTreeDirs, setCollapsedTreeDirs] = useState<Record<string, ReadonlySet<string>>>(
+    {}
+  )
   const normalizedFilter = filterQuery.trim().toLowerCase()
 
-  const groups = useMemo<NestedRepositoryGroup[]>(() => {
-    const result: NestedRepositoryGroup[] = []
-    for (const repository of repositories) {
-      const entry = statuses[repository.path]
-      const allEntries = entry?.status?.entries ?? []
-      const entries = normalizedFilter
-        ? allEntries.filter((candidate) =>
-            `${repository.relativePath}/${candidate.path}`.toLowerCase().includes(normalizedFilter)
-          )
-        : allEntries
-      const repositoryError = entry?.error ?? entry?.status?.readError ?? null
-      if (entries.length === 0 && !(repositoryError !== null && !normalizedFilter)) {
-        continue
-      }
-      const stagedCount = allEntries.filter((candidate) => candidate.area === 'staged').length
-      result.push({
-        repository,
-        entries,
-        stagedCount,
-        pendingCount: allEntries.length - stagedCount,
-        discardableCount: new Set([
-          ...getDiscardAllPaths(allEntries, 'staged'),
-          ...getDiscardAllPaths(allEntries, 'unstaged')
-        ]).size,
-        branch: shortBranchName(entry?.status?.branch),
-        error: repositoryError,
-        didHitLimit: entry?.status?.didHitLimit === true
-      })
-    }
-    return result
-  }, [normalizedFilter, repositories, statuses])
+  const groups = useMemo(
+    () => buildNestedRepositoryGroups({ repositories, statuses, normalizedFilter }),
+    [normalizedFilter, repositories, statuses]
+  )
 
   const {
     pendingDiscard,
@@ -148,8 +125,13 @@ export function NestedRepositoriesSection({
   }, [])
 
   const handleIndex = useCallback(
-    (repositoryPath: string, filePaths: readonly string[], action: NestedRepositoryIndexAction) => {
-      void indexPaths(repositoryPath, filePaths, action).catch((error: unknown) => {
+    (
+      repositoryPath: string,
+      filePaths: readonly string[],
+      action: NestedRepositoryIndexAction,
+      options?: { scope?: GitStageWorktreeScope }
+    ) => {
+      void indexPaths(repositoryPath, filePaths, action, options).catch((error: unknown) => {
         toast.error(error instanceof Error ? error.message : String(error))
       })
     },
@@ -162,17 +144,29 @@ export function NestedRepositoriesSection({
     [worktreeId, worktreePath]
   )
 
-  const selectionRows = useMemo<NestedSelectionRow[]>(
+  const toggleTreeDir = useCallback((repositoryPath: string, key: string) => {
+    setCollapsedTreeDirs((previous) => toggleCollapsedTreeDir(previous, repositoryPath, key))
+  }, [])
+
+  const selectionRows = useMemo(
     () =>
-      groups.flatMap((group) =>
-        group.entries.map((entry) => ({
-          key: nestedSelectionKey(group.repository, entry),
-          repository: group.repository,
-          entry,
-          area: entry.area
-        }))
-      ),
-    [groups]
+      buildNestedSelectionRows({
+        groups,
+        viewMode,
+        collapsedSections,
+        collapsedRepositories,
+        expandedRepositories,
+        collapsedTreeDirs,
+        entriesPerRepositoryLimit: ENTRIES_PER_REPOSITORY_LIMIT
+      }),
+    [
+      collapsedRepositories,
+      collapsedSections,
+      collapsedTreeDirs,
+      expandedRepositories,
+      groups,
+      viewMode
+    ]
   )
   const { selectedKeys, handleSelect, handleContextMenu, clearSelection } =
     useNestedRepositorySelection({ rows: selectionRows, onOpen: openEntry })
@@ -181,8 +175,13 @@ export function NestedRepositoriesSection({
   const {
     expandedKeys: expandedSubmoduleKeys,
     states: submoduleStates,
-    toggle: toggleSubmodule
+    toggle: toggleSubmodule,
+    reloadExpanded: reloadSubmodules
   } = useNestedRepositorySubmodules({ enabled, rootPath: worktreePath })
+  const refreshWithSubmodules = useCallback(() => {
+    reloadSubmodules()
+    refresh()
+  }, [refresh, reloadSubmodules])
 
   const handleResolveConflict = useCallback(
     (repository: NestedRepository, entry: GitStatusEntry, resolution: ConflictResolution) => {
@@ -209,7 +208,7 @@ export function NestedRepositoriesSection({
             'Could not look for nested repositories.'
           )}
         </span>
-        <Button variant="ghost" size="xs" onClick={refresh}>
+        <Button variant="ghost" size="xs" onClick={refreshWithSubmodules}>
           {t('auto.components.right.sidebar.SourceControl.nestedRepositoriesRetry', 'Retry')}
         </Button>
       </div>
@@ -250,7 +249,7 @@ export function NestedRepositoriesSection({
                 size="icon"
                 className="size-5"
                 disabled={isRefreshing}
-                onClick={refresh}
+                onClick={refreshWithSubmodules}
                 aria-label={t(
                   'auto.components.right.sidebar.SourceControl.nestedRepositoriesRefresh',
                   'Rescan nested repositories and refresh their changes'
@@ -300,6 +299,10 @@ export function NestedRepositoriesSection({
               selectedKeys={selectedKeys}
               expandedSubmoduleKeys={expandedSubmoduleKeys}
               submoduleStates={submoduleStates}
+              collapsedTreeDirs={
+                collapsedTreeDirs[group.repository.path] ?? EMPTY_COLLAPSED_TREE_DIRS
+              }
+              onToggleTreeDir={(key) => toggleTreeDir(group.repository.path, key)}
               onToggleRepository={toggleRepository}
               onToggleAllEntries={toggleAllEntries}
               onSelectEntry={handleSelect}

@@ -16731,7 +16731,7 @@
             "nestedRepositoryShowAll": "Show all {{count}} changes",
             "nestedRepositoryShowLess": "Show fewer",
             "nestedRepositoryDiscardAllConfirmTitle": "Discard all changes in \"{{value0}}\"?",
-            "nestedRepositoryDiscardAllConfirmDescription": "This will unstage and revert every change in this repository, and permanently delete untracked files. This cannot be undone.",
+            "nestedRepositoryDiscardAllConfirmDescription": "This will unstage and revert every discardable change in this repository, and permanently delete untracked files. Unresolved conflicts and locally resolved files are left as they are. This cannot be undone.",
             "nestedRepositoryDiscardFolderConfirmTitle": "Discard changes in \"{{value0}}\"?",
             "nestedRepositoryDiscardFolderConfirmDescription": "This will revert unstaged changes and permanently delete untracked files in this folder. Staged changes are left alone. This cannot be undone.",
             "gitGraphButton": "Graph",

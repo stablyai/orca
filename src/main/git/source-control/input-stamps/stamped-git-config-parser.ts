@@ -24,30 +24,7 @@ const RETAINED_CONFIG_KEYS: ReadonlyMap<string, StampedGitConfigKey> = new Map([
   ['feature.manyfiles', 'feature.manyfiles'],
   ['submodule.recurse', 'submodule.recurse']
 ])
-
-/** Git's boolean true spellings; a missing key reads as false. */
-export function isGitConfigTrue(value: string | undefined): boolean {
-  if (value === undefined) {
-    return false
-  }
-  const normalized = value.trim().toLowerCase()
-  return (
-    ['yes', 'true', 'on'].includes(normalized) ||
-    (/^[+-]?\d+$/.test(normalized) && Number(normalized) !== 0)
-  )
-}
-
-/** Git's boolean false spellings; a missing key is false. */
-export function isGitConfigFalse(value: string | undefined): boolean {
-  if (value === undefined) {
-    return false
-  }
-  const normalized = value.trim().toLowerCase()
-  return (
-    ['no', 'false', 'off'].includes(normalized) ||
-    (/^[+-]?\d+$/.test(normalized) && Number(normalized) === 0)
-  )
-}
+export { isGitConfigFalse, isGitConfigTrue } from './stamped-git-config-boolean'
 
 export type ParsedGitConfigList = {
   values: Map<StampedGitConfigKey, string>

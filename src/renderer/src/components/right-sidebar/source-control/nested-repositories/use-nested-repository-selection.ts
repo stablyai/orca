@@ -1,13 +1,72 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import { flattenSourceControlTree } from '../../../../../../shared/source-control/listing/source-control-tree'
+import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import {
   getSelectionRangeKeys,
   reconcileSourceControlSelectionState,
   type FlatEntry
 } from '../listing/use-selection'
-import type { NestedRepository } from './nested-repository-scan'
+import { buildNestedRepositoryTree, EMPTY_COLLAPSED_TREE_DIRS } from './nested-repository-tree'
+import type { NestedRepository, NestedRepositoryGroup } from './nested-repository-scan'
 
 export type NestedSelectionRow = FlatEntry & { repository: NestedRepository }
+
+/** Selection follows what the panel actually shows: collapsed repositories/folders and the row cap included. */
+export function buildNestedSelectionRows({
+  groups,
+  viewMode,
+  collapsedSections,
+  collapsedRepositories,
+  expandedRepositories,
+  collapsedTreeDirs,
+  entriesPerRepositoryLimit
+}: {
+  groups: readonly NestedRepositoryGroup[]
+  viewMode: SourceControlViewMode
+  collapsedSections: boolean
+  collapsedRepositories: ReadonlySet<string>
+  expandedRepositories: ReadonlySet<string>
+  collapsedTreeDirs: Readonly<Record<string, ReadonlySet<string>>>
+  entriesPerRepositoryLimit: number
+}): NestedSelectionRow[] {
+  if (collapsedSections) {
+    return []
+  }
+  const rows: NestedSelectionRow[] = []
+  for (const group of groups) {
+    if (collapsedRepositories.has(group.repository.path)) {
+      continue
+    }
+    const pushEntry = (entry: GitStatusEntry): void => {
+      rows.push({
+        key: nestedSelectionKey(group.repository, entry),
+        repository: group.repository,
+        entry,
+        area: entry.area
+      })
+    }
+    if (viewMode === 'tree') {
+      const nodes = buildNestedRepositoryTree(group.repository.path, group.entries)
+      const collapsed = collapsedTreeDirs[group.repository.path] ?? EMPTY_COLLAPSED_TREE_DIRS
+      for (const node of flattenSourceControlTree(nodes, collapsed)) {
+        if (node.type === 'file') {
+          pushEntry(node.entry)
+        }
+      }
+    } else {
+      const visible =
+        expandedRepositories.has(group.repository.path) ||
+        group.entries.length <= entriesPerRepositoryLimit
+          ? group.entries
+          : group.entries.slice(0, entriesPerRepositoryLimit)
+      for (const entry of visible) {
+        pushEntry(entry)
+      }
+    }
+  }
+  return rows
+}
 
 export function nestedSelectionKey(repository: NestedRepository, entry: GitStatusEntry): string {
   return `${repository.path}\0${entry.area}:${entry.path}`

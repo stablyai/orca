@@ -1,4 +1,4 @@
-import { resolve, relative, isAbsolute, sep, dirname } from 'node:path'
+import { resolve, relative, isAbsolute, sep, dirname, basename } from 'node:path'
 import { statSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { realpathAcrossWslDriveMount } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
@@ -114,6 +114,31 @@ export async function normalizeExistingPath(resolvedPath: string): Promise<strin
   }
 }
 
+/**
+ * Canonical path for containment checks. Symlinked/junctioned ancestors are resolved even when the
+ * leaf is missing, so `repo/link/new.txt` cannot authorize a write through `link` to the outside.
+ */
+export async function canonicalizePathForContainment(resolvedPath: string): Promise<string> {
+  let existingAncestor = resolvedPath
+  const missingSegments: string[] = []
+  while (true) {
+    try {
+      const realAncestor = await realpathAcrossWslDriveMount(existingAncestor)
+      return resolve(realAncestor, ...missingSegments)
+    } catch (error) {
+      if (!isPathAbsentError(error)) {
+        throw error
+      }
+      const parent = dirname(existingAncestor)
+      if (parent === existingAncestor) {
+        return resolvedPath
+      }
+      missingSegments.unshift(basename(existingAncestor))
+      existingAncestor = parent
+    }
+  }
+}
+
 export function validateGitRelativeFilePath(worktreePath: string, filePath: string): string {
   if (!filePath || filePath.includes('\0') || resolve(filePath) === filePath) {
     throw new Error('Access denied: invalid git file path')
@@ -132,21 +157,33 @@ export function validateGitRelativeFilePath(worktreePath: string, filePath: stri
   return normalizedRelativePath
 }
 
-/** Async twin of validateGitRelativeFilePath for IPC handlers that must not block the main process. */
+/**
+ * Async twin of validateGitRelativeFilePath for IPC handlers that must not block the main process.
+ * `preserveSymlink` keeps the leaf so staging/discarding a symlink acts on the link, not its target;
+ * symlinked ancestors are still resolved and must stay inside the worktree.
+ */
 export async function validateGitRelativeFilePathAsync(
   worktreePath: string,
-  filePath: string
+  filePath: string,
+  options: { preserveSymlink?: boolean } = {}
 ): Promise<string> {
   if (!filePath || filePath.includes('\0') || resolve(filePath) === filePath) {
     throw new Error('Access denied: invalid git file path')
   }
 
   const resolvedFilePath = resolve(worktreePath, filePath)
-  if (!(await isDescendantOrEqualAsync(resolvedFilePath, worktreePath))) {
+  const canonicalWorktree = await canonicalizePathForContainment(resolve(worktreePath))
+  const canonicalFilePath = options.preserveSymlink
+    ? resolve(
+        await canonicalizePathForContainment(dirname(resolvedFilePath)),
+        basename(resolvedFilePath)
+      )
+    : await canonicalizePathForContainment(resolvedFilePath)
+  if (!(await isDescendantOrEqualAsync(canonicalFilePath, canonicalWorktree))) {
     throw new Error('Access denied: git file path escapes the selected worktree')
   }
 
-  const normalizedRelativePath = relative(worktreePath, resolvedFilePath)
+  const normalizedRelativePath = relative(canonicalWorktree, canonicalFilePath)
   if (!normalizedRelativePath) {
     throw new Error('Access denied: invalid git file path')
   }
