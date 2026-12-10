@@ -289,6 +289,61 @@ describe('callGitOnWorkspace', () => {
     )
   })
 
+  it('TC-001-23 正常：folder 工作区里按 repo 寻址的调用被放行', async () => {
+    const deps = fakeDeps()
+    await callGitOnWorkspace(deps, {
+      workspaceId: 'folder:abc',
+      repo: 'sub',
+      method: 'git.status',
+      params: {}
+    })
+    expect(deps.local).toHaveBeenCalledWith(
+      'git.status',
+      { worktree: 'id:folder:abc', repoPath: 'sub' },
+      undefined
+    )
+  })
+
+  it('TC-001-24 异常：folder 工作区的根仓仍被拒绝', async () => {
+    await expect(
+      callGitOnWorkspace(fakeDeps(), {
+        workspaceId: 'folder:abc',
+        repo: '',
+        method: 'git.status',
+        params: {}
+      })
+    ).rejects.toBeInstanceOf(PluginHostCallError)
+  })
+
+  it('TC-001-25 异常：能力探测期间配对行换到别的检出时拒绝写入', async () => {
+    let resolved = 0
+    const forwarded = vi.fn(async (_environmentId: string, method: string) =>
+      method === 'status.get'
+        ? { capabilities: [GIT_REPO_SCOPED_WRITES_RUNTIME_CAPABILITY] }
+        : { ok: 'forwarded' }
+    )
+    const deps: PluginGitHostDeps = {
+      callLocal: vi.fn(async () => ({ ok: 'local' })),
+      resolvePairedWorktreeId: async () => ({
+        // The first read builds the selector; the re-read after the probe sees a replacement row.
+        worktreeId: resolved++ === 0 ? 'repo::/home/dev/app' : 'repo::/home/dev/app-replaced',
+        pairingRevision: 3
+      }),
+      callRuntimeEnvironment: forwarded
+    }
+    await expect(
+      callGitOnWorkspace(deps, {
+        workspaceId: 'identity:wt2:runtime%3Aenv-1:inst-9',
+        repo: 'sub',
+        method: 'git.bulkStage',
+        params: { filePaths: ['a.txt'] },
+        requireRepoPathSupport: true
+      })
+    ).rejects.toMatchObject({ code: 'action_failed' })
+    // The write never reached the replaced checkout.
+    expect(forwarded).toHaveBeenCalledTimes(1)
+  })
+
   it('TC-001-15 异常：越界 repo 路径在调用前就被拒绝', async () => {
     const deps = fakeDeps()
     await expect(

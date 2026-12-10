@@ -97,17 +97,20 @@ export function useEditorPanelDiffContentLoader({
             // A tab of a nested repository names the repository to git; its own file path is what
             // remains after the repository directory, and `relativePath` stays workspace-relative.
             const repoPath = file.repoPath || undefined
+            // A plugin may name the repository with a trailing slash; the prefix match must not
+            // then require a double separator and send the workspace-relative path to Git.
+            const repoPrefix = repoPath === undefined ? null : `${repoPath.replace(/\/+$/, '')}/`
             const diffFilePath =
-              repoPath && file.relativePath.startsWith(`${repoPath}/`)
-                ? file.relativePath.slice(repoPath.length + 1)
+              repoPrefix && file.relativePath.startsWith(repoPrefix)
+                ? file.relativePath.slice(repoPrefix.length)
                 : file.relativePath
             // The staged read runs inside the repository, so its old path takes the same
             // repository-relative form as its file path. A commit's `branchOldPath` already names
             // the repository-relative path (it comes from the commit's own diff), and the branch
             // diff runs in the workspace root: both keep `branchOldPath` as recorded.
             const diffOldPath =
-              repoPath && file.branchOldPath?.startsWith(`${repoPath}/`)
-                ? file.branchOldPath.slice(repoPath.length + 1)
+              repoPrefix && file.branchOldPath?.startsWith(repoPrefix)
+                ? file.branchOldPath.slice(repoPrefix.length)
                 : file.branchOldPath
             const branchCompare =
               file.branchCompare?.baseOid &&

@@ -23,6 +23,8 @@ export const PLUGIN_GIT_MAX_LIMIT = GIT_HISTORY_MAX_LIMIT
 export const PLUGIN_GIT_MAX_SKIP = 100_000
 /** Subject length the result accepts; a longer one is cut to this before it leaves the host. */
 export const PLUGIN_GIT_SUBJECT_MAX_LENGTH = 4096
+/** A generated commit message is public text; the result schema bounds it here. */
+export const PLUGIN_GIT_MESSAGE_MAX_LENGTH = 4096
 /** Author length the result accepts; a longer one is cut to this before it leaves the host. */
 export const PLUGIN_GIT_AUTHOR_MAX_LENGTH = 512
 /** Ref-name length the result accepts; a branch is a path below `refs/heads/`, so it can be long. */
@@ -219,7 +221,7 @@ const generateCommitMessageResult = lazyZodSchema(() =>
     z.object({
       success: z.literal(true),
       /** The generated commit message; the plugin shows it in the commit box for review. */
-      message: z.string().max(4096)
+      message: z.string().max(PLUGIN_GIT_MESSAGE_MAX_LENGTH)
     }),
     z.object({
       success: z.literal(false),

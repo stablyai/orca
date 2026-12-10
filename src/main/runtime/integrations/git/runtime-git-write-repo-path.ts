@@ -20,7 +20,9 @@ export async function writeRepoRootFor(
     return root
   }
   const [realWorktree, realRoot] = await Promise.all([realpath(worktreePath), realpath(root)])
-  if (realRoot !== realWorktree && !realRoot.startsWith(`${realWorktree}${sep}`)) {
+  // One trailing separator, so a filesystem root (`/` or `D:\`) still prefixes its own children.
+  const worktreePrefix = realWorktree.endsWith(sep) ? realWorktree : `${realWorktree}${sep}`
+  if (realRoot !== realWorktree && !realRoot.startsWith(worktreePrefix)) {
     throw new Error('invalid_repo_path')
   }
   return root

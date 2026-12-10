@@ -34,6 +34,21 @@ describe('gitRepoRootFor', () => {
     await expect(gitRepoRootFor(root, 'packages/cli')).resolves.toBe(await realpath(nested))
   })
 
+  it('TC-009-14 异常：core.worktree 把工作树移出仓库目录时拒绝', async () => {
+    const root = await makeRoot()
+    const nested = join(root, 'sub')
+    const outside = await makeRoot()
+    await makeRepoDir(nested)
+    // The layout checks pass, but Git would run every command against `outside` instead.
+    // Git only reads a repository's config once it declares its format version.
+    await writeFile(
+      join(nested, '.git', 'config'),
+      `[core]\n\trepositoryformatversion = 0\n\tworktree = ${outside}\n`
+    )
+
+    await expect(gitRepoRootFor(root, 'sub')).rejects.toThrow('invalid_repo_path')
+  })
+
   it('TC-009-2 边界：缺省与空串都读工作区自身；根尾斜杠被归一', async () => {
     const root = await makeRoot()
     const sub = join(root, 'sub')

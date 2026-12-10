@@ -242,7 +242,15 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
     if (!entry.refreshing) {
       const hosts = this.hosts
       entry.refreshing = this.fetchUntilCurrent(hosts, entry)
-        .then((confirmed) => (confirmed ? hosts.list() : undefined))
+        .then(async (confirmed) => {
+          if (!confirmed || this.servers.get(environmentId) !== entry) {
+            return undefined
+          }
+          const listing = await hosts.list()
+          // A contact gap while the listing was read withdraws the confirmation this call would
+          // otherwise claim; the caller then answers unconfirmed instead of routing a write.
+          return entry.confirmed && this.servers.get(environmentId) === entry ? listing : undefined
+        })
         .finally(() => (entry.refreshing = null))
     }
     return entry.refreshing

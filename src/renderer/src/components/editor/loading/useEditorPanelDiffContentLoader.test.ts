@@ -66,6 +66,29 @@ it('TC-014-1 a nested repository staged rename sends the repository-relative old
   )
 })
 
+it('TC-014-4 a trailing slash on repoPath still strips the repository prefix', async () => {
+  vi.mocked(getRuntimeGitDiff).mockResolvedValueOnce(diff)
+  const file = makeOpenFile({
+    id: 'diff-tab',
+    worktreeId: 'wt-1',
+    filePath: '/repo/pkg/sub/src/a.ts',
+    relativePath: 'pkg/sub/src/a.ts',
+    // A plugin may name the repository with a trailing slash; the prefix match must not then
+    // require a double separator and send the workspace-relative path to Git.
+    repoPath: 'pkg/sub/',
+    mode: 'diff',
+    diffSource: 'staged'
+  })
+
+  await renderLoader().current(file)
+
+  expect(getRuntimeGitDiff).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.objectContaining({ filePath: 'src/a.ts', repoPath: 'pkg/sub/' }),
+    expect.anything()
+  )
+})
+
 it('TC-014-3 a nested repository commit diff keeps the old path the commit recorded', async () => {
   vi.mocked(getRuntimeGitCommitDiff).mockResolvedValueOnce(diff)
   const file = makeOpenFile({

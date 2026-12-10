@@ -187,7 +187,9 @@ export async function callGitOnWorkspace<T = unknown>(
       throw new PluginHostCallError('invalid_params', 'repo must be a path inside the workspace')
     }
     const address = await resolveWorkspaceAddress(deps, input.workspaceId, {
-      allowFolderWorkspace: input.allowFolderWorkspace
+      // A folder workspace has no root repository of its own, but the repositories inside it are
+      // exactly what `git.workspaceRepos` lists; a call that names one may address it.
+      allowFolderWorkspace: input.allowFolderWorkspace === true || input.repo !== ''
     })
     // The worktree selector stays the workspace itself; `repoPath` names a repository inside it, so
     // the runtime never has to resolve a path that is not a registered workspace (REQ-001).
@@ -202,6 +204,24 @@ export async function callGitOnWorkspace<T = unknown>(
     }
     if (input.requireRepoPathSupport === true && input.repo !== '') {
       await assertPairedServerAcceptsRepoPath(deps, address.environmentId, input.signal)
+      // The capability probe waits on the server; a checkout replaced at the same path meanwhile
+      // would make the selector built before it name the replacement. Re-resolve and refuse a move.
+      const confirmed = await resolveWorkspaceAddress(deps, input.workspaceId, {
+        allowFolderWorkspace: input.allowFolderWorkspace === true || input.repo !== ''
+      })
+      if (
+        confirmed.kind !== address.kind ||
+        confirmed.selector !== address.selector ||
+        (confirmed.kind === 'runtime' &&
+          address.kind === 'runtime' &&
+          (confirmed.environmentId !== address.environmentId ||
+            confirmed.pairingRevision !== address.pairingRevision))
+      ) {
+        throw new PluginHostCallError(
+          'action_failed',
+          'the workspace changed while this call was prepared, so nothing was changed'
+        )
+      }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the paired server answers the same runtime method, so T describes it the same way.
     return (await deps.callRuntimeEnvironment(

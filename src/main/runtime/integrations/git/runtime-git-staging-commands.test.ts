@@ -141,7 +141,10 @@ describe('runtime Git bulk writes with repoPath', () => {
     await expect(git(worktreePath, 'status', '--porcelain')).resolves.toBe('M  root.txt\n')
   })
 
-  it('TC-009-4 refuses a repository path that only reaches outside the worktree through a symlink', async () => {
+  // Windows needs Developer Mode or the symlink privilege to create a directory link. Skip there
+  // rather than fail with EPERM before the containment check this test exists to prove runs.
+  const symlinkIt = process.platform === 'win32' ? it.skip : it
+  symlinkIt('TC-009-4 refuses a repository path that only reaches outside the worktree through a symlink', async () => {
     const { worktreePath, commands } = await createWorkspace()
     // An independent checkout outside the workspace, reachable from inside it only through a link.
     const outside = await mkdtemp(join(tmpdir(), 'orca-outside-repo-'))

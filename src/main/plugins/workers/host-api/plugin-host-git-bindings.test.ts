@@ -6,6 +6,7 @@ import {
   projectGitStatusAnswer
 } from './plugin-host-git-bindings'
 import { PLUGIN_GIT_SUBJECT_MAX_LENGTH } from '../../../../shared/plugins/workers/plugin-host-api-git'
+import { PLUGIN_HOST_API } from '../../../../shared/plugins/workers/plugin-host-api'
 import { PluginHostCallError, UNSCOPED_PLUGIN_HOST_CALL } from './plugin-host-call-scope'
 import { BranchSwitchRefusedError } from '../../../git/worktrees/checkout/branch-switch'
 import { BranchSwitchCollisionError } from '../../../git/worktrees/checkout/branch-switch-target'
@@ -575,14 +576,15 @@ describe('Git file writes', () => {
     )
   })
 
-  it.each(routes)('TC-008-2 omits repoPath when %s names the workspace root', async (name) => {
+  it.each(routes)('TC-008-2 omits repoPath when %s names the workspace root', async (name, method) => {
     const { runtimeRpc, run } = gitFileWrite(name)
 
     await expect(run({ workspaceId: 'ws-1', repo: '', paths: ['a.ts'] })).resolves.toEqual({
       value: { ok: true }
     })
+    // The method too: a root write that routes to another bulk call would pass a params-only check.
     expect(runtimeRpc).toHaveBeenCalledWith(
-      expect.any(String),
+      method,
       { worktree: 'id:ws-1', filePaths: ['a.ts'] },
       expect.anything()
     )
@@ -772,5 +774,19 @@ describe('git.generateCommitMessage', () => {
     await expect(run({ workspaceId: 'ws-1', repo: '' })).resolves.toEqual({
       value: { success: false, error: 'Generation canceled.', canceled: true }
     })
+  })
+
+  it('TC-019-4 cuts a generated message at the public result bound instead of failing it', async () => {
+    const { run } = gitCommitBindings('git.generateCommitMessage', async () => ({
+      success: true,
+      message: 'a'.repeat(5000)
+    }))
+
+    const answer = await run({ workspaceId: 'ws-1', repo: '' })
+    expect(answer?.value).toEqual({ success: true, message: 'a'.repeat(4096) })
+    // The answer the worker receives must pass its own result schema.
+    expect(
+      PLUGIN_HOST_API['git.generateCommitMessage'].result.safeParse(answer?.value).success
+    ).toBe(true)
   })
 })

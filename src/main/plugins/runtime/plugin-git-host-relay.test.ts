@@ -10,6 +10,7 @@ import {
   PLUGIN_GIT_HOST_RELAY_WRITE_TIMEOUT_MS,
   type PluginGitHostRelayDeps
 } from './plugin-git-host-relay'
+import { SOURCE_CONTROL_GENERATION_TIMEOUT_MS } from '../../text-generation/execution/source-control-generation-limits'
 
 const userDataPath = '/tmp/orca-user-data'
 
@@ -176,7 +177,8 @@ describe('createPluginGitHostRelay', () => {
   })
 
   it('TC-009-1 正常：每个写方法都使用 120 秒超时', async () => {
-    // 新增的文件写方法（DP-20261208-01）走 runtime 的 bulk 名，必须与既有写方法同一预算。
+    // 新增的文件写方法（DP-20261208-01）走 runtime 的 bulk 名，必须与既有写方法同一预算；
+    // commit 要付出钩子与 GPG 签名的时间，同样不是读预算。
     for (const method of [
       'git.fetch',
       'git.pull',
@@ -184,7 +186,8 @@ describe('createPluginGitHostRelay', () => {
       'git.switchBranch',
       'git.bulkStage',
       'git.bulkUnstage',
-      'git.bulkDiscard'
+      'git.bulkDiscard',
+      'git.commit'
     ]) {
       const call = vi.fn<RelayCall>(async () => reply({ ok: true }))
       const found = relay({ call })
@@ -203,6 +206,25 @@ describe('createPluginGitHostRelay', () => {
         undefined
       )
     }
+  })
+
+  it('TC-009-1b 正常：提交信息生成使用宿主侧生成预算，不是读预算', async () => {
+    const call = vi.fn<RelayCall>(async () => reply({ success: true, message: 'message' }))
+    const found = relay({ call })
+
+    await found.callRuntimeEnvironment('env-1', 'git.generateCommitMessage', {})
+
+    expect(call).toHaveBeenCalledWith(
+      userDataPath,
+      'env-1',
+      'git.generateCommitMessage',
+      {},
+      SOURCE_CONTROL_GENERATION_TIMEOUT_MS,
+      undefined,
+      undefined,
+      {},
+      undefined
+    )
   })
 
   it('TC-009-2 异常：写方法的冲突/拒绝保留服务端原文，code 为 action_failed', async () => {
