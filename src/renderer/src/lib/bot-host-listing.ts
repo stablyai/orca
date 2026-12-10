@@ -14,6 +14,7 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import {
   isLoadableRelayedWslHost,
+  readAnsweredRelayedWslMachines,
   readRelayedWslHosts,
   subscribeRelayedWslHosts
 } from '../../../shared/remote-runtime/relay/relayed-wsl-hosts'
@@ -33,6 +34,7 @@ import {
 } from './bot-catalog-snapshot'
 import {
   markKeptBotHostDirty,
+  readKeptBotHostIds,
   readKeptBotHostList,
   retainKeptBotHostLists,
   setKeptBotHomesReader
@@ -62,11 +64,14 @@ export type BotHostListingInput = BotHostListingStoreState & {
   sharedBotHostsHydrated?: boolean
   /** Paired machines' own WSL hosts, reached through those machines (relayed-wsl-hosts.ts). */
   relayedWslHosts?: readonly RelayedWslHostView[]
+  /** Paired machines that have answered a WSL host list this session; omitted hosts on them are gone. */
+  answeredRelayedMachines?: ReadonlySet<string>
 }
 
 type HostRead = {
   state: (hostId: ExecutionHostId) => BotHostState | null
   updateNeeded: readonly ExecutionHostId[]
+  keptHostIds?: readonly ExecutionHostId[]
 }
 
 /**
@@ -101,8 +106,34 @@ export function computeBotHostListing(
       updateNeeded.push(hostId)
     }
   }
+  const pairedMachineIds = new Set((input.runtimeEnvironments ?? []).map((env) => env.id))
+  const listedRelayed = new Set<ExecutionHostId>()
   for (const host of input.relayedWslHosts ?? []) {
+    if (
+      input.runtimeEnvironmentCatalogHydrated &&
+      !pairedMachineIds.has(host.pairedEnvironmentId)
+    ) {
+      continue
+    }
+    listedRelayed.add(toRuntimeExecutionHostId(host.environmentId))
     listRelayedWslBotHost(input, host, previous, hosts, updateNeeded)
+  }
+  for (const hostId of previous.keptHostIds ?? []) {
+    if (listedRelayed.has(hostId)) {
+      continue
+    }
+    const parsed = parseExecutionHostId(hostId)
+    const target =
+      parsed?.kind === 'runtime' ? parseRelayedWslHostEnvironmentId(parsed.environmentId) : null
+    if (
+      target &&
+      (!input.runtimeEnvironmentCatalogHydrated ||
+        pairedMachineIds.has(target.pairedEnvironmentId)) &&
+      !input.answeredRelayedMachines?.has(target.pairedEnvironmentId) &&
+      previous.state(hostId) !== null
+    ) {
+      hosts.push({ hostId, state: 'offline' })
+    }
   }
   const sharedBotHosts = input.sharedBotHosts ?? []
   for (const shared of sharedBotHosts) {
@@ -128,7 +159,7 @@ function listRelayedWslBotHost(
   updateNeeded: ExecutionHostId[]
 ): void {
   const hostId = toRuntimeExecutionHostId(host.environmentId)
-  if (host.needsUpdate) {
+  if (host.needsUpdate || host.relay === 'update-needed') {
     updateNeeded.push(hostId)
     return
   }
@@ -151,15 +182,23 @@ function listRelayedWslBotHost(
   }
 }
 
-/** A relayed WSL host's kept bots stay while its machine is paired here, under that pairing. */
+/** A relayed WSL host's kept bots stay while its machine is paired here and has not dropped it. */
 function relayedWslHostPairing(
   hostId: ExecutionHostId,
-  machines: ReadonlyMap<string, string>
+  machines: ReadonlyMap<string, string>,
+  listedRelayed: ReadonlySet<ExecutionHostId>,
+  answeredMachines?: ReadonlySet<string>
 ): string | undefined {
   const host = parseExecutionHostId(hostId)
   const target =
     host?.kind === 'runtime' ? parseRelayedWslHostEnvironmentId(host.environmentId) : null
-  const machine = target ? machines.get(target.pairedEnvironmentId) : undefined
+  if (!target) {
+    return undefined
+  }
+  if (answeredMachines?.has(target.pairedEnvironmentId) && !listedRelayed.has(hostId)) {
+    return undefined
+  }
+  const machine = machines.get(target.pairedEnvironmentId)
   return machine === undefined ? undefined : `relayed|${machine}`
 }
 
@@ -168,6 +207,7 @@ function relayedWslHostPairing(
  * re-reads through its own bots-changed event, so every bot view reads that one server again.
  */
 export function syncBotHostListing(input: BotHostListingInput, webClient: boolean): void {
+  let keptHostIds: readonly ExecutionHostId[]
   if (input.runtimeEnvironmentCatalogHydrated && (input.sharedBotHostsHydrated ?? true)) {
     const machines = new Map(
       (input.runtimeEnvironments ?? []).map((env): [string, string] => [
@@ -186,9 +226,16 @@ export function syncBotHostListing(input: BotHostListingInput, webClient: boolea
         `share|${shared.shareId}`
       ])
     ])
-    retainKeptBotHostLists(
-      (hostId) => paired.get(hostId) ?? relayedWslHostPairing(hostId, machines)
+    const listedRelayed = new Set(
+      (input.relayedWslHosts ?? []).map((host) => toRuntimeExecutionHostId(host.environmentId))
     )
+    keptHostIds = retainKeptBotHostLists(
+      (hostId) =>
+        paired.get(hostId) ??
+        relayedWslHostPairing(hostId, machines, listedRelayed, input.answeredRelayedMachines)
+    )
+  } else {
+    keptHostIds = readKeptBotHostIds()
   }
   const listing = computeBotHostListing(
     input,
@@ -196,7 +243,8 @@ export function syncBotHostListing(input: BotHostListingInput, webClient: boolea
       // A server not listed yet this session, but read before, is listed from that read.
       state: (hostId) =>
         readBotHostState(hostId) ?? (readKeptBotHostList(hostId) ? 'offline' : null),
-      updateNeeded: readUpdateNeededBotHosts()
+      updateNeeded: readUpdateNeededBotHosts(),
+      keptHostIds
     },
     { webClient }
   )
@@ -250,7 +298,8 @@ export function installBotHostListing(
         runtimeStatusByEnvironmentId: statuses,
         sharedBotHosts: readSharedBotHosts(),
         sharedBotHostsHydrated: sharedBotHostsHydrated(),
-        relayedWslHosts: readRelayedWslHosts()
+        relayedWslHosts: readRelayedWslHosts(),
+        answeredRelayedMachines: readAnsweredRelayedWslMachines()
       },
       webClient
     )

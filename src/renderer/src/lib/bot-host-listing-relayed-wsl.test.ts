@@ -17,6 +17,7 @@ import {
   installBotHostListing,
   type BotHostListingInput
 } from './bot-host-listing'
+import { readBotHostState, setBotHostListing } from './bot-catalog-snapshot'
 
 const MACHINE = 'win-desktop'
 const RELAYED = toRelayedWslHostEnvironmentId({
@@ -73,11 +74,11 @@ function statuses(hostCapabilities: string[] | null, machineUp = true): RuntimeS
 function listing(
   host: RelayedWslHostView,
   runtimeStatusByEnvironmentId: RuntimeStatuses,
-  known = false
+  known = false,
+  runtimeEnvironments: AppState['runtimeEnvironments'] = [machine]
 ) {
   const input: BotHostListingInput = {
-    // The machine itself lists no bots here; only its WSL host is under test.
-    runtimeEnvironments: [],
+    runtimeEnvironments,
     runtimeEnvironmentCatalogHydrated: true,
     folderWorkspaces: [],
     runtimeStatusByEnvironmentId,
@@ -121,6 +122,17 @@ describe('bots on a paired machine’s own WSL host', () => {
       state: null,
       updateNeeded: true
     })
+    expect(listing(view({ relay: 'update-needed' }), statuses(null))).toEqual({
+      state: null,
+      updateNeeded: true
+    })
+  })
+
+  it('drops an in-memory relayed host once its machine is unpaired, even while cached', () => {
+    expect(listing(view(), statuses([BOTS_MOBILE_RUNTIME_CAPABILITY]), true, [])).toEqual({
+      state: null,
+      updateNeeded: false
+    })
   })
 })
 
@@ -141,6 +153,7 @@ describe('a WSL host’s kept bots across restarts', () => {
     })
     vi.stubGlobal('window', {
       addEventListener: () => {},
+      dispatchEvent: () => true,
       api: {
         sharedBotHosts: {
           list: async () => ({ hosts: [], sharing: false }),
@@ -155,6 +168,7 @@ describe('a WSL host’s kept bots across restarts', () => {
 
   afterEach(() => {
     stops.splice(0).forEach((stop) => stop())
+    setBotHostListing({ hosts: [{ hostId: 'local', state: 'live' }], updateNeeded: [] })
     vi.unstubAllGlobals()
   })
 
@@ -178,13 +192,22 @@ describe('a WSL host’s kept bots across restarts', () => {
     )
   }
 
-  it('keeps them while the machine it runs on stays paired', async () => {
+  it('keeps them and lists the host offline while its machine stays paired and away', async () => {
     await install([machine])
     expect(saved.has(KEY)).toBe(true)
+    expect(readBotHostState(HOST)).toBe('offline')
   })
 
-  it('forgets them once that machine is unpaired', async () => {
+  it('forgets them and drops the host once that machine is unpaired', async () => {
     await install([])
     expect(saved.has(KEY)).toBe(false)
+    expect(readBotHostState(HOST)).toBeNull()
+  })
+
+  it('forgets them once its machine answers without that WSL host', async () => {
+    setRelayedWslHosts([], [MACHINE])
+    await install([machine])
+    expect(saved.has(KEY)).toBe(false)
+    expect(readBotHostState(HOST)).toBeNull()
   })
 })

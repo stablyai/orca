@@ -9,21 +9,43 @@ import type { ExecutionHostRegistryEntry } from '../../execution-host/execution-
 import type { RelayedWslHostView } from './relayed-wsl-host-view'
 
 let views: ReadonlyMap<string, RelayedWslHostView> = new Map()
+let viewsKey = '[]'
+let answeredMachines: ReadonlySet<string> = new Set()
+let answeredMachinesKey = ''
 
 const listeners = new Set<() => void>()
 
-export function setRelayedWslHosts(next: readonly RelayedWslHostView[]): void {
+export function setRelayedWslHosts(
+  next: readonly RelayedWslHostView[],
+  answeredMachineIds?: readonly string[]
+): void {
+  const nextViewsKey = JSON.stringify(next)
+  const nextAnswered = answeredMachineIds
+    ? new Set(answeredMachineIds)
+    : new Set(next.map((view) => view.pairedEnvironmentId))
+  const nextAnsweredKey = [...nextAnswered].sort().join('\u0000')
+  if (nextViewsKey === viewsKey && nextAnsweredKey === answeredMachinesKey) {
+    return
+  }
   views = new Map(next.map((view) => [view.environmentId, view]))
+  viewsKey = nextViewsKey
+  answeredMachines = nextAnswered
+  answeredMachinesKey = nextAnsweredKey
   listeners.forEach((listener) => listener())
 }
 
-/** For views that show what a machine lists (a stopped host's reason): each new list notifies. */
+/** Paired machines that have answered a WSL host list this session. */
+export function readAnsweredRelayedWslMachines(): ReadonlySet<string> {
+  return answeredMachines
+}
+
+/** For views that show what a machine lists (a stopped host's reason): notifies when the list changes. */
 export function subscribeRelayedWslHosts(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
 }
 
-/** The current list's identity, which changes with every list read. */
+/** The current list's identity, which changes when the list changes. */
 export function relayedWslHostsSnapshot(): ReadonlyMap<string, RelayedWslHostView> {
   return views
 }

@@ -25,7 +25,10 @@ export class RelayedWslHostCatalog {
 
   constructor(
     private readonly list: () => Promise<RelayedWslHostMachine[] | undefined>,
-    private readonly publish: (views: readonly RelayedWslHostView[]) => void
+    private readonly publish: (
+      views: readonly RelayedWslHostView[],
+      answeredMachineIds: readonly string[]
+    ) => void
   ) {}
 
   refresh(): Promise<readonly RelayedWslHostView[]> {
@@ -54,7 +57,7 @@ export class RelayedWslHostCatalog {
       this.byMachine = next
     }
     const views = [...this.byMachine.values()].flat()
-    this.publish(views)
+    this.publish(views, [...this.byMachine.keys()])
     return views
   }
 }
@@ -80,8 +83,8 @@ export function setRelayedWslHostStatusStore(store: RelayedWslHostStatusStore | 
 
 const catalog = new RelayedWslHostCatalog(
   async () => await window.api.runtimeEnvironments.listRelayedWslHosts?.(),
-  (views) => {
-    setRelayedWslHosts(views)
+  (views, answeredMachineIds) => {
+    setRelayedWslHosts(views, answeredMachineIds)
     forgetChangedListings(views)
     if (statusStore) {
       void syncRelayedWslHostStatuses(views, statusStore)

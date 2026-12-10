@@ -210,13 +210,18 @@ function storedHostIds(store: Storage | null): ExecutionHostId[] {
   return ids
 }
 
+/** Every runtime host with a kept list in memory or storage. */
+export function readKeptBotHostIds(): ExecutionHostId[] {
+  return [...new Set([...kept.keys(), ...storedHostIds(storage())])]
+}
+
 /**
  * Forgets every server not in `paired` (host id → its pairing), and any re-paired under the same id: an
  * unpaired or replaced server's bots go with it. A record kept before the catalog was known takes its pairing.
  */
 export function retainKeptBotHostLists(
   paired: ReadonlyMap<ExecutionHostId, string> | KeptBotHostPairing
-): void {
+): ExecutionHostId[] {
   pairingOf = typeof paired === 'function' ? paired : (hostId) => paired.get(hostId)
   const store = storage()
   for (const hostId of new Set([...kept.keys(), ...storedHostIds(store)])) {
@@ -238,4 +243,5 @@ export function retainKeptBotHostLists(
       // Left for the next catalog pass.
     }
   }
+  return [...kept.keys()]
 }

@@ -1,6 +1,6 @@
 // Settings › Bots below the switches: each Orca account's Slack, Linear and GitHub once, then each
 // computer's own group (its Enable switch, connectors, Google and Composio key).
-import React, { useState } from 'react'
+import React, { useState, useSyncExternalStore } from 'react'
 import { ChevronDown, ChevronRight, Laptop, Server, UserRound } from 'lucide-react'
 import {
   ACCOUNT_CONNECTORS,
@@ -35,6 +35,10 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import {
+  relayedWslHostOf,
+  subscribeRelayedWslHosts
+} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import { useSharedBotHosts } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { SettingsSubsectionHeader, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { BotSettingsAccount, BotSettingsComputer } from './bot-settings-computers'
@@ -274,7 +278,12 @@ function useServerAccountLine(computer: BotSettingsComputer): string | null {
 
 function ServerGroup({ computer }: { computer: BotSettingsComputer }): React.JSX.Element {
   const t = useTranslate()
-  const detail = botSettingsServerDetail(computer, t)
+  const relayed = useSyncExternalStore(
+    subscribeRelayedWslHosts,
+    () => relayedWslHostOf(computer.hostId),
+    () => relayedWslHostOf(computer.hostId)
+  )
+  const detail = botSettingsServerDetail(computer, t, relayed)
   return detail === null ? (
     <LiveServerGroup computer={computer} />
   ) : (

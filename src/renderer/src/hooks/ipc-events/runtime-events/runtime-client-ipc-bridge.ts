@@ -55,7 +55,8 @@ import { readPublishedSortOrders } from '../../../store/slices/worktrees/listing
 import {
   refreshStreamHostStatus,
   relistOnRelayedStreamRefusal,
-  syncStreamsOnRelayedWslHostLists
+  syncStreamsOnRelayedWslHostLists,
+  withRelayedStreamErrorRelist
 } from './relayed-wsl-host-client-events'
 
 const readSyncState = () =>
@@ -252,7 +253,7 @@ export function registerRuntimeClientIpcBridge(
             onEvent(event)
           }
         },
-        onError,
+        withRelayedStreamErrorRelist(environmentId, onError),
         () => {
           if (!isCurrent()) {
             return
