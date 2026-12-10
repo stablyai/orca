@@ -23,6 +23,7 @@ import kotlin.math.pow
 
 // The microphone rate; on-device speech requires it too.
 internal const val MIC_SAMPLE_RATE = 16000
+private const val CALL_MODE_RECHECK_DELAY_MS = 250L
 
 class AudioEngine (context: Context) {
     private val SAMPLE_RATE = MIC_SAMPLE_RATE
@@ -39,6 +40,7 @@ class AudioEngine (context: Context) {
     private var recordingCallback: AudioManager.AudioRecordingCallback? = null
     private var playbackCallback: AudioManager.AudioPlaybackCallback? = null
     private var modeChangedListener: AudioManager.OnModeChangedListener? = null
+    private var pendingCallModeCheck: Runnable? = null
     private var noiseSuppressor: NoiseSuppressor? = null
     private val executorServiceMicrophone = Executors.newFixedThreadPool(1)
     private var bridgeWindowStartedAtMs = System.currentTimeMillis()
@@ -151,7 +153,40 @@ class AudioEngine (context: Context) {
         // On API 29+, ignore car/nav/media focus changes; still end on ringing/active calls and alarms.
         if (isCallAudioMode(audioManager.mode) || hasInterruptingPlayback(audioManager.activePlaybackConfigurations)) {
             endRecordingForInterruption("began")
+        } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            // API 29-30 lack OnModeChangedListener; recheck once in case a call took focus before switching mode.
+            scheduleCallModeRecheck(listener)
         }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun scheduleCallModeRecheck(listener: AudioManager.OnAudioFocusChangeListener) {
+        cancelCallModeRecheck()
+        lateinit var check: Runnable
+        check = Runnable {
+            handleScheduledCallModeRecheck(listener, check)
+        }
+        pendingCallModeCheck = check
+        mainHandler.postDelayed(check, CALL_MODE_RECHECK_DELAY_MS)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    @Synchronized
+    private fun handleScheduledCallModeRecheck(
+        listener: AudioManager.OnAudioFocusChangeListener,
+        check: Runnable
+    ) {
+        if (pendingCallModeCheck !== check) return
+        pendingCallModeCheck = null
+        if (audioFocusChangeListener !== listener || !isRecording) return
+        if (isCallAudioMode(audioManager.mode) || hasInterruptingPlayback(audioManager.activePlaybackConfigurations)) {
+            endRecordingForInterruption("began")
+        }
+    }
+
+    private fun cancelCallModeRecheck() {
+        pendingCallModeCheck?.let { mainHandler.removeCallbacks(it) }
+        pendingCallModeCheck = null
     }
 
     private fun isCallAudioMode(mode: Int): Boolean {
@@ -183,6 +218,7 @@ class AudioEngine (context: Context) {
     @SuppressLint("NewApi")
     @Synchronized
     private fun abandonAudioFocus() {
+        cancelCallModeRecheck()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             audioFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
             audioFocusRequest = null
@@ -254,6 +290,7 @@ class AudioEngine (context: Context) {
     }
 
     private fun unregisterInterruptionCallbacks() {
+        cancelCallModeRecheck()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             recordingCallback?.let { audioManager.unregisterAudioRecordingCallback(it) }
             playbackCallback?.let { audioManager.unregisterAudioPlaybackCallback(it) }
@@ -306,6 +343,11 @@ class AudioEngine (context: Context) {
             // Register before capture starts so an immediately silenced session is not missed.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 registerInterruptionCallbacks(record.audioSessionId)
+                if (isCallAudioMode(audioManager.mode) ||
+                    hasInterruptingPlayback(audioManager.activePlaybackConfigurations)
+                ) {
+                    throw IllegalStateException("Audio input unavailable during active call or alarm")
+                }
             }
             record.startRecording()
             if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
