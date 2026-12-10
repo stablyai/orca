@@ -54,8 +54,8 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
     if (!db) {
       return
     }
-    const namedPtyId =
-      this.handles.get(handle)?.ptyId ?? this.terminalIdentity.firstReversePtyId(handle)
+    const record = this.handles.get(handle)
+    const namedPtyId = record ? record.ptyId : this.terminalIdentity.firstReversePtyId(handle)
     const processIncarnation =
       exitedPtyProcessIncarnation(
         namedPtyId ? this.ptysById.get(namedPtyId) : undefined,

@@ -12,7 +12,7 @@ export type SessionStore = {
   setWorkspaceSession?: (session: WorkspaceSessionState, hostId?: string) => void
   getWorkspaceSessionHostIds?: () => readonly string[]
   applyLayoutCommand?: (command: LayoutCommand, hostIds?: readonly string[]) => Promise<unknown>
-} & Pick<RuntimeStore, 'onWorkspaceSessionWritten'>
+} & Pick<RuntimeStore, 'onWorkspaceSessionWritten' | 'retireTerminalSurfaceRows'>
 
 type WriteListener = Parameters<NonNullable<RuntimeStore['onWorkspaceSessionWritten']>>[0]
 
@@ -66,6 +66,7 @@ export function forgetInstalledPaneSession(
   }
   delete store.getWorkspaceSession
   delete store.setWorkspaceSession
+  delete store.retireTerminalSurfaceRows
   if (boundHostIdsByStore.delete(store)) {
     delete store.getWorkspaceSessionHostIds
   }
@@ -91,6 +92,17 @@ export function asProfileSessionStore(
     store.setWorkspaceSession = (next, host = 'local') => {
       sessions.set(host, next)
       announceWrite(store, host)
+    }
+    // The Store's exit retirement, over these sessions.
+    store.retireTerminalSurfaceRows = (retire, _written, host) => {
+      const resolved = resolveHostId(host)
+      const current = store.getWorkspaceSession!(resolved)!
+      const next = retire(current)
+      if (next === current) {
+        return false
+      }
+      store.setWorkspaceSession!(next, resolved)
+      return true
     }
   }
   if (!store.getWorkspaceSessionHostIds) {

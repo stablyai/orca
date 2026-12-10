@@ -41,6 +41,7 @@ import { orderTerminalRowsByTabGroups } from '../../../../shared/workspace-layou
 import { rowShareRef } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { noteSlicedSessionPatch } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
+import { noteRuntimeRevisionRaises } from './runtime-partition-topology-fence'
 import { hasWslMoveFrozenSessions } from '../../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 
 export class SessionSnapshotOperations {
@@ -228,6 +229,8 @@ export class SessionSnapshotOperations {
       next = keepWslMoveFrozenSessionsForStore(next, previous)
       deleteRetiredTerminalScrollbackSnapshots(this, previous, next)
     }
+    // A paired server's window saves omit revisions; fence them as the host write does.
+    noteRuntimeRevisionRaises(runtime, resolved, next, previous)
     this.publishSession(next, resolved, written, rewrites, true, previous)
     return true
   }
@@ -245,19 +248,20 @@ export class SessionSnapshotOperations {
       session = orderTerminalRowsByTabGroups(session, rewrites?.worktreeIds)
     }
     const scope = withStoreRewrites(written, rewrites)
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && previous && scope && !hasWslMoveFrozenSessions()) {
-      noteSlicedSessionPatch(
-        previous,
-        session,
-        [...scope.workspaces],
-        scope.refs?.size ? [...scope.refs] : undefined
-      )
-    }
     const { runtime, scheduling } = this[sessionSnapshotOperationsContext]
     if (hostId === LOCAL_EXECUTION_HOST_ID) {
       runtime.state.workspaceSession = session
     } else {
       storePartitionSession(runtime.state, hostId, withRequiredWorkspaceSessionMaps(session))
+    }
+    if (ORCA_LAYOUT_OWNER_IS_MAIN && previous && scope && !hasWslMoveFrozenSessions()) {
+      // Note the object readers will hold: a partition store wraps the session it is given.
+      noteSlicedSessionPatch(
+        previous,
+        this[sessionSnapshotOperationsContext].sessions.getWorkspaceSession(hostId),
+        [...scope.workspaces],
+        scope.refs?.size ? [...scope.refs] : undefined
+      )
     }
     scheduleSave(
       scheduling,

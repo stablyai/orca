@@ -162,7 +162,6 @@ export function setLocalWorkspaceSession(
       context.scheduling,
       remappedLeases.changed ? ['workspaceSession', 'sshRemotePtyLeases'] : ['workspaceSession'],
       LOCAL_EXECUTION_HOST_ID,
-      // Renormalized pane ids can belong to any workspace.
       saveScope
     )
   }

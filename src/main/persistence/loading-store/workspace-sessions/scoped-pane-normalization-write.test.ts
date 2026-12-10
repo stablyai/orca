@@ -17,13 +17,13 @@ import {
   key
 } from '../../terminal-topology/pane-admission/pane-admission-slice.test-fixture'
 
-/** t3 rewritten with legacy pane ids, which the Store re-mints on write. */
-function withLegacyPanes(session: WorkspaceSessionState): WorkspaceSessionState {
+/** `tabId` rewritten with legacy pane ids, which the Store re-mints on write. */
+function withLegacyPanes(session: WorkspaceSessionState, tabId = 't3'): WorkspaceSessionState {
   return {
     ...session,
     terminalLayoutsByTabId: {
       ...session.terminalLayoutsByTabId,
-      t3: {
+      [tabId]: {
         root: {
           type: 'split',
           direction: 'vertical',
@@ -67,6 +67,33 @@ describe('a scoped write whose panes the Store re-mints', () => {
     expect(leafIds.every(isTerminalLeafId)).toBe(true)
     expect(reported).toEqual([{ hostId: 'local', workspaces: [key(3)], refs: [rowShareRef('t3')] }])
 
+    store.flushOrThrow()
+    expect(JSON.parse(readPersistedStateJson()).workspaceSession).toEqual(
+      JSON.parse(JSON.stringify(live))
+    )
+  })
+
+  it('adds a row it re-minted outside the written scope', () => {
+    const store = createStore()
+    store.setWorkspaceSession(fleet())
+    const reported: unknown[] = []
+    store.onWorkspaceSessionWritten((hostId, workspaces, refs) =>
+      reported.push({ hostId, workspaces: workspaces && [...workspaces], refs: refs && [...refs] })
+    )
+
+    // The writer names t3, but its snapshot also carries t4 with legacy pane ids.
+    store.setWorkspaceSession(withLegacyPanes(store.getWorkspaceSession(), 't4'), undefined, {
+      workspaces: new Set([key(3)]),
+      refs: new Set([rowShareRef('t3')])
+    })
+
+    const live = store.getWorkspaceSession()
+    expect(
+      collectLayoutLeafIdsInOrder(live.terminalLayoutsByTabId.t4?.root).every(isTerminalLeafId)
+    ).toBe(true)
+    expect(reported).toEqual([
+      { hostId: 'local', workspaces: [key(3)], refs: [rowShareRef('t3'), rowShareRef('t4')] }
+    ])
     store.flushOrThrow()
     expect(JSON.parse(readPersistedStateJson()).workspaceSession).toEqual(
       JSON.parse(JSON.stringify(live))
