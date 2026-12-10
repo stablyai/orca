@@ -310,7 +310,7 @@ export { init, createHighlighter } from '@pierre/highlights/core'
     expect(chunks.length).toBeGreaterThan(0)
     for (const chunk of chunks) {
       // One top-level await turns off chunk merging for the whole renderer (64 -> 800+ boot chunks).
-      expect(chunk.code).not.toMatch(/\b(?:var|let|const)\s+[\w$]+\s*=\s*await\s+fetch\(/)
+      expect(chunk.code).not.toMatch(/\bawait\s+fetch\(/)
       // The 397 KB highlights module stays a .wasm asset.
       expect(chunk.code).not.toMatch(/AGFzbQ[A-Za-z0-9+/=]{100000}/)
     }
