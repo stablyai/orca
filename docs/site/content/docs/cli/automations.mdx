@@ -57,15 +57,13 @@ orca automations create \
   --json
 ```
 
-Before a scheduled run, Orca sets three one-way, non-secret environment variables for the precheck:
+Scheduled prechecks receive three environment variables:
 
-- `ORCA_AUTOMATION_RUN_ID`: the run's ID.
-- `ORCA_AUTOMATION_SCHEDULED_FOR`: the run's scheduled slot as a UTC instant in integer epoch milliseconds (not the launch time, with no time zone).
-- `ORCA_AUTOMATION_ID`: the automation's ID.
+- `ORCA_AUTOMATION_ID`: the automation ID.
+- `ORCA_AUTOMATION_RUN_ID`: the run ID.
+- `ORCA_AUTOMATION_SCHEDULED_FOR`: the scheduled slot in UTC epoch milliseconds (not launch time).
 
-Convert `ORCA_AUTOMATION_SCHEDULED_FOR` using the automation's time zone. Around DST changes, fixed-time cron and non-hourly RRULE schedules shift a spring-forward gap forward by the gap length and fire a fall-back time once on its first occurrence; non-fixed cron expressions and `FREQ=HOURLY` RRULE schedules walk absolute minutes instead. Over SSH, the precheck runs under POSIX `/bin/sh`, and these values may appear in the remote host's process listings.
-
-`ORCA_AUTOMATION_RUN_ID` can serve as a cooperative idempotency key in an external system while the row remains in history (100 runs per automation), not exactly-once delivery: an unclaimed run held across restart keeps its run ID and slot, a retried `--once` wait after a transient start failure keeps its slot on a new run row, and a manual run and scheduled run created in the same millisecond can share a row. On timeout, Orca signals the local process group on POSIX (descendants that start their own session or process group are not reached), requests best-effort termination of the local process tree on Windows (if that cannot run or descendants detach/reparent, descendants may continue), or closes the SSH channel (closing an SSH channel does not guarantee remote descendant processes stop) without undoing side effects; if Orca stops or the run settles during a precheck, the precheck runs until it exits or times out while the post-precheck fence prevents launch. A script that depends on these variables must exit non-zero when they are absent and never substitute the current time.
+Convert `ORCA_AUTOMATION_SCHEDULED_FOR` to the automation's time zone instead of reading the current clock, and exit non-zero if it is unset. These values are non-secret and may appear in remote process listings over SSH.
 
 ## Project host / setup targets
 
