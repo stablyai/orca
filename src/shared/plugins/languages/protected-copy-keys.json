@@ -1680,6 +1680,8 @@
     "localBuild.schemaCompatibility",
     "localBuild.signatureRequirement",
     "localBuild.useButton",
+    "orcaProfiles.reopenNotice.detail",
+    "orcaProfiles.reopenNotice.okButton",
     "plugins.actionConfirmation.automationInWorkspace",
     "plugins.actionConfirmation.automationNewWorkspaces",
     "plugins.actionConfirmation.cancel",
