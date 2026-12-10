@@ -14,6 +14,41 @@ export function accountTierRank(config: AccountTiers, accountId: string): number
   return index !== -1 ? index : config.tiers.findIndex((tier) => !tier.reserve)
 }
 
+/** `config` with each of `accountIds` saved in the tier that shows it, so an edit to the tiers
+ *  moves no account that sat in one by default. An account no tier shows stays unassigned. */
+export function withShownAccountTiers(
+  config: AccountTiers,
+  accountIds: readonly string[]
+): AccountTiers {
+  const shown = accountIds.flatMap((id): [string, string][] => {
+    const tier = config.tiers[accountTierRank(config, id)]
+    return tier ? [[id, tier.id]] : []
+  })
+  return {
+    ...config,
+    accountTier: Object.fromEntries([...Object.entries(config.accountTier), ...shown])
+  }
+}
+
+/** The order after `accountId` drops on `targetId`, counted in the order the tiers show the
+ *  accounts (unassigned first, then tier by tier), which the saved order need not match. */
+export function accountOrderAfterTierDrop(
+  config: AccountTiers,
+  orderedIds: readonly string[],
+  accountId: string,
+  targetId: string
+): string[] | undefined {
+  const rank = (id: string) => accountTierRank(config, id)
+  const shown = [...orderedIds].sort((a, b) => rank(a) - rank(b))
+  const from = shown.indexOf(accountId)
+  const to = shown.indexOf(targetId)
+  if (from === -1 || to === -1 || from === to) {
+    return undefined
+  }
+  shown.splice(to, 0, ...shown.splice(from, 1))
+  return shown
+}
+
 export function isAccountInReserve(config: AccountTiers | undefined, accountId: string): boolean {
   return config?.tiers[accountTierRank(config, accountId)]?.reserve === true
 }

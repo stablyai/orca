@@ -3,7 +3,11 @@ import { closestCenter, DndContext, PointerSensor, useSensor, useSensors } from 
 import { arrayMove, SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { useTranslate } from '@/i18n/use-translate'
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
-import { accountTierRank } from '../../../../../../shared/agent-accounts/account-tier-order'
+import {
+  accountOrderAfterTierDrop,
+  accountTierRank,
+  withShownAccountTiers
+} from '../../../../../../shared/agent-accounts/account-tier-order'
 import {
   applyProviderAccountViewOrder,
   normalizeProviderAccountOrder,
@@ -108,6 +112,7 @@ function ProviderAccountTiers({
         (tier === null && accountTierRank(config, id) === -1)
     )
   }))
+  const orderedIds = ordered.map(({ id }) => id)
   const saveConfig = (next: AccountTiers) => save({ providerAccountTiers: { [provider]: next } })
   const place = (accountId: string, targetTier: string | null, targetAccount?: string) => {
     if (targetTier !== (config.accountTier[accountId] ?? null)) {
@@ -119,16 +124,20 @@ function ProviderAccountTiers({
         accountTier: targetTier === null ? accountTier : { ...accountTier, [accountId]: targetTier }
       })
     }
-    const ids = ordered.map(({ id }) => id)
-    const from = ids.indexOf(accountId)
-    const to = targetAccount === undefined ? -1 : ids.indexOf(targetAccount)
-    if (to >= 0 && to !== from) {
+    const next =
+      targetAccount === undefined
+        ? undefined
+        : accountOrderAfterTierDrop(config, orderedIds, accountId, targetAccount)
+    if (next) {
       model.accountOrder?.save?.(
         provider,
-        applyProviderAccountViewOrder(state.accounts, savedOrder, arrayMove(ids, from, to))
+        applyProviderAccountViewOrder(state.accounts, savedOrder, next)
       )
     }
   }
+  // An edit to the tiers themselves first saves each account in the tier that shows it.
+  const saveTiers = (tiers: AccountTiers['tiers']) =>
+    saveConfig({ ...withShownAccountTiers(config, orderedIds), tiers })
   return (
     <SettingsGroupSubsection
       title={
@@ -175,8 +184,7 @@ function ProviderAccountTiers({
           >
             {groups.map(({ tier, accounts }) => {
               const index = tier ? config.tiers.indexOf(tier) : -1
-              const reorder = (to: number) =>
-                saveConfig({ ...config, tiers: arrayMove(config.tiers, index, to) })
+              const reorder = (to: number) => saveTiers(arrayMove(config.tiers, index, to))
               return (
                 <section key={tierDropId(tier?.id ?? null)} className="pb-2">
                   <AccountTierHeader
@@ -188,12 +196,9 @@ function ProviderAccountTiers({
                       save({ reserveAllowed: { [provider]: !reserveAllowed } })
                     }
                     update={(next) =>
-                      saveConfig({
-                        ...config,
-                        tiers: config.tiers.map((current) =>
-                          current.id === next.id ? next : current
-                        )
-                      })
+                      saveTiers(
+                        config.tiers.map((current) => (current.id === next.id ? next : current))
+                      )
                     }
                     remove={() =>
                       saveConfig({
