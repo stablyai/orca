@@ -1,4 +1,8 @@
+import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
+import type { PendingNativeChatFile } from '../attachments/mobile-native-chat-file-attachment'
+import type { PendingNativeChatImage } from '../attachments/mobile-native-chat-image-attachment'
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import { nativeChatReplyQuoteOf } from '../../../../../../src/shared/native-chat/input/quotes/native-chat-reply-quote'
 
 // The saved shape of a workspace's chat drafts, `{chatDrafts: {[tabId]: draft}}`, in either store.
 
@@ -11,6 +15,27 @@ export type MobileNativeChatSavedFile = {
   path: string
 }
 
+export function savedMobileNativeChatFiles(
+  files: readonly PendingNativeChatFile[]
+): MobileNativeChatSavedFile[] {
+  return files.flatMap(({ name, mime, byteLength, path }) =>
+    path === null ? [] : [{ name, mime, byteLength, path }]
+  )
+}
+
+// Phone previews die with the page; a restored image chip shows its file name instead.
+export function restoredImages(
+  images: readonly MobileNativeChatSavedImage[]
+): PendingNativeChatImage[] {
+  return images.map(({ path }) => ({ id: createUuidV4(), path, previewUri: '' }))
+}
+
+export function restoredFiles(
+  files: readonly MobileNativeChatSavedFile[]
+): PendingNativeChatFile[] {
+  return files.map((file) => ({ ...file, id: createUuidV4() }))
+}
+
 // A send whose clear was saved before its outcome was known; reopening keeps it or hands it back.
 export type MobileNativeChatInFlightSend = {
   id: string
@@ -21,15 +46,26 @@ export type MobileNativeChatInFlightSend = {
   files: readonly MobileNativeChatSavedFile[]
   sessionId: string | null
   clientMessageId?: string
+  priorClientMessageIds?: readonly string[]
+  priorAttemptAccepted?: true
   normalizedText: string
   baselineTailMessageId: string | null
   queuedDuringWork?: boolean
   command?: boolean
+  reply?: true
+  queueSequence?: number
+  previouslyUnconfirmed?: boolean
+  alternate?: true
 }
 
 // A message queued while the desktop was out; it comes back paused, never sent by itself.
 export type MobileNativeChatSavedQueuedSend = {
   text: string
+  sessionId?: string
+  clientMessageId?: string
+  priorClientMessageIds?: readonly string[]
+  seq?: number
+  unconfirmed?: true
   alternate?: true
   goal?: true
   skills: readonly AgentJournalSkillRef[]
@@ -61,6 +97,14 @@ function parseList<T>(value: unknown, parse: (item: Record<string, unknown>) => 
     : []
 }
 
+function parsePriorClientMessageIds(value: unknown): { priorClientMessageIds?: string[] } {
+  if (!Array.isArray(value)) {
+    return {}
+  }
+  const ids = [...new Set(value.filter((id): id is string => typeof id === 'string' && id !== ''))]
+  return ids.length ? { priorClientMessageIds: ids } : {}
+}
+
 const parseSkill = (skill: Record<string, unknown>): AgentJournalSkillRef | null =>
   typeof skill.name === 'string' && typeof skill.path === 'string'
     ? { name: skill.name, path: skill.path }
@@ -86,6 +130,11 @@ function parseInFlight(send: Record<string, unknown>): MobileNativeChatInFlightS
   ) {
     return null
   }
+  const sessionId = typeof send.sessionId === 'string' ? send.sessionId : null
+  // Earlier local builds persisted scoped retries without the reply marker.
+  const reply =
+    send.reply === true ||
+    (sessionId !== null && send.command !== true && nativeChatReplyQuoteOf(send.text) !== null)
   return {
     id: send.id,
     kind: send.kind,
@@ -93,13 +142,27 @@ function parseInFlight(send: Record<string, unknown>): MobileNativeChatInFlightS
     skills: parseList(send.skills, parseSkill),
     images: parseList(send.images, parseImage),
     files: parseList(send.files, parseFile),
-    sessionId: typeof send.sessionId === 'string' ? send.sessionId : null,
+    sessionId,
     ...(typeof send.clientMessageId === 'string' ? { clientMessageId: send.clientMessageId } : {}),
+    ...(reply && sessionId && send.kind === 'structured'
+      ? {
+          ...parsePriorClientMessageIds(send.priorClientMessageIds),
+          ...(send.priorAttemptAccepted === true ? { priorAttemptAccepted: true } : {})
+        }
+      : {}),
     normalizedText: send.normalizedText,
     baselineTailMessageId:
       typeof send.baselineTailMessageId === 'string' ? send.baselineTailMessageId : null,
     ...(send.queuedDuringWork === true ? { queuedDuringWork: true } : {}),
-    ...(send.command === true ? { command: true } : {})
+    ...(send.command === true ? { command: true } : {}),
+    ...(reply ? { reply: true } : {}),
+    ...(typeof send.queueSequence === 'number' &&
+    Number.isSafeInteger(send.queueSequence) &&
+    send.queueSequence >= 0
+      ? { queueSequence: send.queueSequence }
+      : {}),
+    ...(reply ? { previouslyUnconfirmed: send.previouslyUnconfirmed !== false } : {}),
+    ...(send.alternate === true ? { alternate: true } : {})
   }
 }
 
@@ -109,6 +172,19 @@ function parseQueued(send: Record<string, unknown>): MobileNativeChatSavedQueued
   }
   return {
     text: send.text,
+    ...(typeof send.sessionId === 'string' ? { sessionId: send.sessionId } : {}),
+    ...(typeof send.sessionId === 'string' &&
+    typeof send.clientMessageId === 'string' &&
+    send.clientMessageId.length > 0
+      ? { clientMessageId: send.clientMessageId }
+      : {}),
+    ...(typeof send.sessionId === 'string'
+      ? parsePriorClientMessageIds(send.priorClientMessageIds)
+      : {}),
+    ...(typeof send.seq === 'number' && Number.isSafeInteger(send.seq) && send.seq >= 0
+      ? { seq: send.seq }
+      : {}),
+    ...(send.unconfirmed === true ? { unconfirmed: true } : {}),
     ...(send.alternate === true ? { alternate: true } : {}),
     ...(send.goal === true ? { goal: true } : {}),
     skills: parseList(send.skills, parseSkill),

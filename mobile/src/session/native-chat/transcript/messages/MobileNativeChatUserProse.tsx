@@ -12,6 +12,8 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { MobileNativeChatUserMessageFold } from '../message-content/MobileNativeChatUserMessageFold'
 import { MobileNativeChatReplySourceContext } from '../message-actions/mobile-native-chat-reply-source'
+import { typography } from '../../../../theme/mobile-theme'
+import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
 import { stylesSheet } from './mobile-native-chat-message-styles'
 
 export function MobileNativeChatUserProse({
@@ -19,6 +21,7 @@ export function MobileNativeChatUserProse({
   blocks,
   draw,
   onLongPress,
+  fontScale,
   ...fold
 }: Omit<ComponentProps<typeof MobileNativeChatUserMessageFold>, 'children' | 'text'> & {
   message: NativeChatMessage
@@ -28,6 +31,8 @@ export function MobileNativeChatUserProse({
 }): React.JSX.Element {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
+  const { textScale } = useNativeChatProseText(fontScale, true)
+  const quoteSize = { fontSize: typography.metaSize * textScale }
   const jump = useContext(MobileNativeChatReplySourceContext)
   const firstText = jump && !message.drawnMarkdown ? blocks.find(isTextBlock) : undefined
   const quote = firstText && nativeChatReplyQuoteOf(firstText.text)
@@ -41,24 +46,25 @@ export function MobileNativeChatUserProse({
             'components.native-chat.reply.showOriginal',
             'Show the original message'
           )}
-          onPress={() => jump(message.id, { ...quote, text: firstText.text })}
+          onPress={() => jump(message.id, quote)}
           onLongPress={onLongPress}
           style={styles.replyQuote}
         >
-          <Text numberOfLines={1} style={styles.replyQuoteLabel}>
+          <Text numberOfLines={1} style={[styles.replyQuoteLabel, quoteSize]}>
             {quote.author === 'user'
               ? t('components.native-chat.reply.repliedToYou', 'Replied to your message')
               : t('components.native-chat.reply.repliedTo', 'Replied to {{name}}', {
                   name: quote.label
                 })}
           </Text>
-          <Text numberOfLines={2} style={styles.replyQuoteExcerpt}>
+          <Text numberOfLines={2} style={[styles.replyQuoteExcerpt, quoteSize]}>
             {quote.excerpt.replace(/\s+/g, ' ')}
           </Text>
         </Pressable>
       ) : null}
       <MobileNativeChatUserMessageFold
         {...fold}
+        fontScale={fontScale}
         text={quote ? quote.rest : deriveNativeChatRowContent(message.blocks).markdown}
       >
         {blocks

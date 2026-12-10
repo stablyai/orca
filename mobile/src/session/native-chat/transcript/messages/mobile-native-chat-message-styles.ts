@@ -53,12 +53,10 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     paddingLeft: spacing.sm
   },
   replyQuoteLabel: {
-    fontSize: typography.metaSize,
     fontWeight: '600',
     color: colors.textPrimary
   },
   replyQuoteExcerpt: {
-    fontSize: typography.metaSize,
     color: colors.textSecondary
   },
   hostNotice: {

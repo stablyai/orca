@@ -605,6 +605,7 @@
       "sendAll": "Enviar tudo"
     },
     "offlineQueue": {
+      "replyUnconfirmed": "A resposta pode já ter sido enviada. Confira o chat antes de tentar novamente.",
       "failed": "Não foi possível enviar — toque em Enviar para tentar de novo",
       "waitingFor": "Será enviada quando {{host}} voltar",
       "waiting": "Será enviada quando o computador voltar",
@@ -1982,7 +1983,8 @@
         "repliedTo": "Resposta a {{name}}",
         "repliedToYou": "Resposta à sua mensagem",
         "showOriginal": "Mostrar a mensagem original",
-        "originalUnavailable": "Mensagem indisponível"
+        "originalUnavailable": "Mensagem indisponível",
+        "unavailable": "Resposta indisponível"
       },
       "slashCommandDescriptions": {
         "newChat": "Iniciar um novo chat",

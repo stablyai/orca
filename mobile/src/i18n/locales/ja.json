@@ -597,6 +597,7 @@
       "sendAll": "すべて送信"
     },
     "offlineQueue": {
+      "replyUnconfirmed": "返信は既に送信されている可能性があります。再試行する前にチャットを確認してください。",
       "failed": "送信できませんでした — 「送信」をタップして再試行",
       "waitingFor": "{{host}} に再接続すると送信されます",
       "waiting": "デスクトップに再接続すると送信されます",
@@ -1951,7 +1952,8 @@
         "repliedTo": "{{name}} への返信",
         "repliedToYou": "自分のメッセージへの返信",
         "showOriginal": "元のメッセージを表示",
-        "originalUnavailable": "メッセージを表示できません"
+        "originalUnavailable": "メッセージを表示できません",
+        "unavailable": "返信できません"
       },
       "slashCommandDescriptions": {
         "newChat": "新しいチャットを開始",

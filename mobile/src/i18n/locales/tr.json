@@ -591,6 +591,7 @@
       "sendAll": "Tümünü gönder"
     },
     "offlineQueue": {
+      "replyUnconfirmed": "Yanıt zaten gönderilmiş olabilir. Tekrar denemeden önce sohbeti kontrol edin.",
       "failed": "Gönderilemedi — yeniden denemek için Gönder'e dokunun",
       "waitingFor": "{{host}} geri geldiğinde gönderilecek",
       "waiting": "Masaüstü geri geldiğinde gönderilecek",
@@ -1931,7 +1932,8 @@
         "repliedTo": "Yanıt verilen: {{name}}",
         "repliedToYou": "Kendi mesajınıza yanıt",
         "showOriginal": "Asıl mesajı göster",
-        "originalUnavailable": "Mesaj kullanılamıyor"
+        "originalUnavailable": "Mesaj kullanılamıyor",
+        "unavailable": "Yanıt kullanılamıyor"
       },
       "slashCommandDescriptions": {
         "newChat": "Yeni bir sohbet başlat",

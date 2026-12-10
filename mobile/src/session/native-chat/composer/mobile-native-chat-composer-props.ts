@@ -16,7 +16,6 @@ export type MobileNativeChatReplyTarget = NativeChatReplyContext & { messageId: 
 export type MobileNativeChatComposerReply = {
   target: MobileNativeChatReplyTarget
   clear: () => void
-  sent?: (text: string) => void
 }
 
 export type MobileNativeChatComposerProps = MobileNativeChatMicProps & {

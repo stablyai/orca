@@ -594,6 +594,7 @@
       "sendAll": "全部发送"
     },
     "offlineQueue": {
+      "replyUnconfirmed": "回复可能已发送。请先检查聊天，再重试。",
       "failed": "无法发送 — 点按“发送”重试",
       "waitingFor": "{{host}} 恢复连接后发送",
       "waiting": "桌面端恢复连接后发送",
@@ -1937,7 +1938,8 @@
         "repliedTo": "回复了 {{name}}",
         "repliedToYou": "回复了你的消息",
         "showOriginal": "显示原消息",
-        "originalUnavailable": "消息不可用"
+        "originalUnavailable": "消息不可用",
+        "unavailable": "无法回复"
       },
       "slashCommandDescriptions": {
         "newChat": "开始新聊天",

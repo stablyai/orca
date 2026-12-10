@@ -29,7 +29,7 @@ function nativeChatReplyOwnWords(text: string): string {
   return own
     .split(/\r?\n/)
     .filter((line) => !/^\s*(```|~~~)/.test(line))
-    .map((line) => line.replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+)/, ''))
+    .map((line) => (line.trim() ? line.replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+)/, '') : ''))
     .join('\n')
     .trim()
 }

@@ -56,9 +56,12 @@ export function mobileNativeChatSendWithReply(
       reply.target,
       agent ?? ''
     )
-    const accepted = await send(text, { ...intent, originalReplyDraft: draft })
+    const accepted = await send(text, {
+      ...intent,
+      originalReplyDraft: draft,
+      onReplyHandBack: reply.clear
+    })
     if (accepted) {
-      reply.sent?.(text)
       reply.clear()
     }
     return accepted

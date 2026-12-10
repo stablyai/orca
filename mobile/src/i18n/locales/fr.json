@@ -605,6 +605,7 @@
       "sendAll": "Tout envoyer"
     },
     "offlineQueue": {
+      "replyUnconfirmed": "La réponse a peut-être déjà été envoyée. Vérifiez la conversation avant de réessayer.",
       "failed": "Échec de l'envoi — touchez Envoyer pour réessayer",
       "waitingFor": "Sera envoyé au retour de {{host}}",
       "waiting": "Sera envoyé au retour de l'ordinateur",
@@ -2008,7 +2009,8 @@
         "repliedTo": "Réponse à {{name}}",
         "repliedToYou": "Réponse à votre message",
         "showOriginal": "Afficher le message d’origine",
-        "originalUnavailable": "Message indisponible"
+        "originalUnavailable": "Message indisponible",
+        "unavailable": "Réponse indisponible"
       },
       "slashCommandDescriptions": {
         "newChat": "Démarrer un nouveau chat",

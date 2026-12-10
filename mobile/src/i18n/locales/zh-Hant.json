@@ -595,6 +595,7 @@
       "sendAll": "全部傳送"
     },
     "offlineQueue": {
+      "replyUnconfirmed": "回覆可能已送出。請先查看對話，再重試。",
       "failed": "無法傳送 — 點按「傳送」重試",
       "waitingFor": "{{host}} 恢復連線後傳送",
       "waiting": "電腦恢復連線後傳送",
@@ -1949,7 +1950,8 @@
         "repliedTo": "已回覆 {{name}}",
         "repliedToYou": "已回覆你的訊息",
         "showOriginal": "顯示原始訊息",
-        "originalUnavailable": "訊息無法使用"
+        "originalUnavailable": "訊息無法使用",
+        "unavailable": "無法回覆"
       },
       "turnDiff": {
         "changed_one": "{{count}} 個已變更的檔案",

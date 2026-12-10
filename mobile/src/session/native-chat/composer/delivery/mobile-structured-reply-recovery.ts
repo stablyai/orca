@@ -1,0 +1,138 @@
+import { useLayoutEffect, useMemo } from 'react'
+import type { AgentJournalSubmission } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionQueuedMessage } from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
+import { structuredAgentSessionSettledSends } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-settlement'
+import { returnMobileNativeChatInFlightSend } from '../drafts/mobile-native-chat-draft-store'
+import {
+  claimMobileNativeChatInFlightSends,
+  mobileNativeChatInFlightSendIds,
+  readMobileNativeChatInFlightSend,
+  recordMobileNativeChatPriorReplyAcceptance,
+  settleMobileNativeChatInFlightSend
+} from './mobile-native-chat-in-flight-sends'
+import type { MobileStructuredSendReceipt } from './mobile-structured-send-recorded-read'
+import { UNCONFIRMED_REPLY_QUEUED_MESSAGE } from './use-mobile-native-chat-unconfirmed-sends'
+import {
+  settleAcceptedMobileNativeChatReplies,
+  useMobileNativeChatOfflineSends
+} from './mobile-native-chat-offline-sends'
+
+type Disposition = MobileStructuredSendReceipt['disposition']
+
+export function useMobileStructuredRecoveryProjection({
+  composerScopeKey = null,
+  sessionId = null,
+  submissions,
+  queuedMessages
+}: {
+  composerScopeKey?: string | null
+  sessionId?: string | null
+  submissions: readonly AgentJournalSubmission[]
+  queuedMessages: readonly AgentSessionQueuedMessage[] | null
+}) {
+  const projection = useMemo(
+    () =>
+      mobileStructuredRecoveryProjection(
+        submissions,
+        queuedMessages ?? [],
+        composerScopeKey,
+        sessionId
+      ),
+    [composerScopeKey, queuedMessages, sessionId, submissions]
+  )
+  const offlineSends = useMobileNativeChatOfflineSends(composerScopeKey)
+  useLayoutEffect(() => {
+    if (composerScopeKey && sessionId && offlineSends.length) {
+      recordMobileNativeChatPriorReplyAcceptance(
+        composerScopeKey,
+        sessionId,
+        projection.replyAccepted
+      )
+      settleAcceptedMobileNativeChatReplies(composerScopeKey, sessionId, projection.replyAccepted)
+    }
+  }, [composerScopeKey, sessionId, offlineSends, projection])
+  return projection
+}
+
+export function claimMobileStructuredChatInFlightSends(scope: string | null, sessionId: string) {
+  return claimMobileNativeChatInFlightSends(
+    (savedScope, saved) =>
+      saved.kind === 'structured' &&
+      saved.sessionId === sessionId &&
+      (!saved.reply || savedScope === scope)
+  )
+}
+
+export function mobileStructuredSavedReplyId(clientMessageId: string): string | undefined {
+  return mobileNativeChatInFlightSendIds(new Set([clientMessageId])).find(
+    (id) => readMobileNativeChatInFlightSend(id)?.send.reply
+  )
+}
+
+export function mobileStructuredReplyTakenOver(disposition: Disposition): boolean {
+  return disposition === 'accepted' || disposition === 'waiting'
+}
+
+function mobileStructuredRecoveryProjection(
+  submissions: readonly AgentJournalSubmission[],
+  queuedMessages: readonly AgentSessionQueuedMessage[],
+  scope: string | null,
+  sessionId: string | null
+) {
+  const queueIds = new Set(queuedMessages.map((message) => message.messageId))
+  const { cards, recorded } = structuredAgentSessionSettledSends(submissions, [...queueIds])
+  const handoffs = new Map(
+    [...recorded.values()].flatMap((submission) =>
+      submission.queuedMessageId ? [[submission.queuedMessageId, submission] as const] : []
+    )
+  )
+  const replyDisposition = (id: string): Disposition => {
+    const submission = recorded.get(id) ?? handoffs.get(id)
+    if (
+      queueIds.has(id) ||
+      (submission?.keptAsQueuedMessageId && queueIds.has(submission.keptAsQueuedMessageId))
+    ) {
+      return 'waiting'
+    }
+    return submission?.dispatchState === 'pending' ? 'waiting' : submission?.dispatchState
+  }
+  return {
+    replyDisposition,
+    replyAccepted: (id: string) =>
+      recorded.get(id)?.dispatchState === 'accepted' ||
+      handoffs.get(id)?.dispatchState === 'accepted',
+    hasSettled: (id: string) => {
+      const replyId = mobileStructuredSavedReplyId(id)
+      const entry = replyId ? readMobileNativeChatInFlightSend(replyId) : null
+      return entry
+        ? entry.scope === scope &&
+            entry.send.sessionId === sessionId &&
+            mobileStructuredReplyTakenOver(replyDisposition(id))
+        : cards.has(id) || recorded.has(id)
+    }
+  }
+}
+
+export function settleMobileStructuredReply(
+  id: string,
+  clientMessageId: string,
+  disposition: Disposition,
+  onSendError: (message: string) => void
+): void {
+  const saved = readMobileNativeChatInFlightSend(id)?.send
+  if (!saved || (saved.clientMessageId ?? saved.id) !== clientMessageId) {
+    return
+  }
+  if (mobileStructuredReplyTakenOver(disposition)) {
+    settleMobileNativeChatInFlightSend(id, 'sent')
+    return
+  }
+  const paused =
+    disposition === 'absent' || disposition === 'rejected' || disposition === 'withdrawn'
+      ? 'failed'
+      : 'unconfirmed'
+  returnMobileNativeChatInFlightSend(id, paused)
+  if (!saved.priorAttemptAccepted && (paused === 'unconfirmed' || saved.previouslyUnconfirmed)) {
+    onSendError(UNCONFIRMED_REPLY_QUEUED_MESSAGE)
+  }
+}

@@ -7,9 +7,7 @@ import { nativeChatMessageCopyText } from '../../../../../../src/shared/native-c
 import { NATIVE_CHAT_STREAMING_ID } from '../../../../../../src/shared/native-chat/transcript/streaming/native-chat-streaming'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 
-export type MobileNativeChatReplyQuote = NonNullable<ReturnType<typeof nativeChatReplyQuoteOf>> & {
-  text: string
-}
+export type MobileNativeChatReplyQuote = NonNullable<ReturnType<typeof nativeChatReplyQuoteOf>>
 
 export const MobileNativeChatReplySourceContext = createContext<
   ((messageId: string, quote: MobileNativeChatReplyQuote) => void) | null

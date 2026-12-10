@@ -187,6 +187,7 @@ export function MobileNativeChatView({
   const expandedPromptOwnsSend = !structuredActivityUi && (promptShown || promptDeferred)
   const { offlineQueue, handleSend } = useMobileNativeChatViewSend({
     draftKey,
+    sessionId,
     inputLockReason: inputLockReason ?? null,
     onSend,
     onClearSendError,
@@ -253,7 +254,6 @@ export function MobileNativeChatView({
       loadEarlier,
       tail
     },
-    reply,
     onReplySourceUnavailable
   )
   const disclosures = useMobileNativeChatDisclosures(sendSurfaceId)
@@ -321,7 +321,7 @@ export function MobileNativeChatView({
       />
       <View style={promptOwnsInput || offlineQueue.composerHidden ? styles.hidden : undefined}>
         <MobileNativeChatDraftComposer
-          reply={replyNavigation.composer}
+          reply={reply}
           draftScopeKey={composerScopeKey}
           structured={structuredActivityUi ? structured : null}
           draftKey={draftKey}

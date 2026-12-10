@@ -5,6 +5,7 @@ import type { MobileNativeChatInputLockReason } from '../../mobile-native-chat-v
 
 export function useMobileNativeChatViewSend({
   draftKey,
+  sessionId,
   inputLockReason,
   held,
   onSend,
@@ -14,6 +15,7 @@ export function useMobileNativeChatViewSend({
   composerPresent
 }: {
   draftKey: string | null
+  sessionId?: string | null
   inputLockReason: MobileNativeChatInputLockReason | null
   held: boolean
   onSend: MobileNativeChatSendProps['onSend']
@@ -24,6 +26,7 @@ export function useMobileNativeChatViewSend({
 }) {
   const offlineQueue = useMobileNativeChatOfflineQueue({
     scope: draftKey,
+    sessionId,
     inputLockReason: inputLockReason ?? null,
     held,
     send: onSend

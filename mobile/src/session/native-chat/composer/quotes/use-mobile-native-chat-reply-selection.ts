@@ -23,9 +23,11 @@ export function useMobileNativeChatReplySelection(
       if (available.current) {
         setTarget(next)
         inputRef?.current?.focus()
+      } else {
+        onToast?.(t('components.native-chat.reply.unavailable', 'Reply unavailable'))
       }
     },
-    [inputRef, setTarget]
+    [inputRef, onToast, setTarget, t]
   )
   if (!bot?.botId || bot.sessionId !== conversation.sessionId) {
     return { actions: {}, composer: {} }
