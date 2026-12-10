@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { Modal, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useBackClaim } from '../../../../navigation/use-back-claim'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import type {
   NativeChatMessage,
@@ -16,7 +17,6 @@ export function MobileNativeChatSubagentSheet({
   subtitle,
   messages: sheetMessages,
   fontScale,
-  entry,
   chain,
   entries,
   available,
@@ -40,7 +40,11 @@ export function MobileNativeChatSubagentSheet({
   const insets = useSafeAreaInsets()
   const parentId = chain.length > 1 ? chain[chain.length - 2]! : null
   const parentEntry = parentId ? entries.get(parentId) : undefined
-  const meta = entry ? [entry.agentType, entry.model].filter(Boolean).join(' · ') : ''
+  // The sheet mounts only while open, so the claim is released when it closes.
+  useBackClaim(() => {
+    onClose()
+    return true
+  })
   return (
     <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
       <View
@@ -57,7 +61,6 @@ export function MobileNativeChatSubagentSheet({
         <MobileNativeChatSubagentSheetHeader
           title={title}
           subtitle={subtitle}
-          meta={meta}
           fontScale={fontScale}
           parentId={parentId}
           parentLabel={parentEntry?.label}
