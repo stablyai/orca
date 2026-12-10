@@ -1,4 +1,4 @@
-import { stat } from 'node:fs/promises'
+import { open, stat } from 'node:fs/promises'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type {
@@ -23,9 +23,13 @@ export const API_SPEND_PROVIDERS: readonly ApiSpendProvider[] = ['claude', 'code
 // A first scan after tracking is turned on can be slow; a later poll asks again.
 const API_SPEND_READ_TIMEOUT_MS = 60_000
 
+// The host request stays single-flight until it settles, even after a caller stops waiting.
 const inFlight = new Map<ApiSpendProvider, Promise<ProviderApiSpend | null | undefined>>()
-// Cache-file mtime at the last "tracking off" answer; only turning tracking on or a scan rewrites it.
+// Cache-file mtime at the last "tracking off" answer; turning tracking on or a scan rewrites the file.
 const trackingOffAt = new Map<ApiSpendProvider, number>()
+// The scan state is the report's last key, so its tail says whether tracking is on.
+const TRACKING_OFF_TAIL = /"scanState":\{"enabled":false[,}]/
+const TAIL_BYTES = 4096
 
 const apiSpendSchema = lazyZodSchema(() =>
   z.object({
@@ -39,56 +43,77 @@ const apiSpendSchema = lazyZodSchema(() =>
 
 /**
  * Today's spend from this host's usage store: null when tracking is off, undefined when unknown.
- * Why the cache-file check: asking the store starts the desktop's usage process, so never ask while it is off.
+ * Why the cache-file checks: asking the store starts the desktop's usage process, so never ask while it is off.
  */
-export function readApiSpend(
+export async function readApiSpend(
   provider: ApiSpendProvider
 ): Promise<ProviderApiSpend | null | undefined> {
-  const existing = inFlight.get(provider)
-  if (existing) {
-    return existing
-  }
-  const read = readUncached(provider).finally(() => inFlight.delete(provider))
-  inFlight.set(provider, read)
-  return read
-}
-
-async function readUncached(
-  provider: ApiSpendProvider
-): Promise<ProviderApiSpend | null | undefined> {
-  const { key, cacheFile } = API_SPEND_SOURCES[provider]
+  const { cacheFile } = API_SPEND_SOURCES[provider]
   const path = hostUsageCacheFile(cacheFile)
-  const mtime = path
-    ? await stat(path).then(
-        (s) => s.mtimeMs,
-        () => null
-      )
-    : null
+  const file = path ? await stat(path).catch(() => null) : null
   // No cache file: tracking was never turned on here.
-  if (mtime === null || trackingOffAt.get(provider) === mtime) {
+  if (!path || !file) {
     return null
+  }
+  if (trackingOffAt.get(provider) === file.mtimeMs) {
+    return null
+  }
+  if (await savedTrackingOff(path, file.size)) {
+    trackingOffAt.set(provider, file.mtimeMs)
+    return null
+  }
+  let read = inFlight.get(provider)
+  if (!read) {
+    read = askHost(provider, file.mtimeMs).finally(() => inFlight.delete(provider))
+    inFlight.set(provider, read)
   }
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeout = new Promise<undefined>((resolve) => {
     timer = setTimeout(() => resolve(undefined), API_SPEND_READ_TIMEOUT_MS)
   })
   try {
-    const answer = await Promise.race([
-      invokeHostUsageAnalytics({ method: `${key}:getApiSpend` }).then(
-        (value) => (value === null ? null : (apiSpendSchema.safeParse(value).data ?? undefined)),
-        () => undefined
-      ),
-      timeout
-    ])
-    if (answer === null) {
-      trackingOffAt.set(provider, mtime)
-    } else {
-      trackingOffAt.delete(provider)
-    }
-    return answer
+    return await Promise.race([read, timeout])
   } finally {
     clearTimeout(timer)
   }
+}
+
+async function savedTrackingOff(path: string, size: number): Promise<boolean> {
+  const length = Math.min(size, TAIL_BYTES)
+  try {
+    const handle = await open(path, 'r')
+    try {
+      const { buffer, bytesRead } = await handle.read(
+        Buffer.alloc(length),
+        0,
+        length,
+        size - length
+      )
+      return TRACKING_OFF_TAIL.test(buffer.toString('utf8', 0, bytesRead))
+    } finally {
+      await handle.close()
+    }
+  } catch {
+    return false
+  }
+}
+
+async function askHost(
+  provider: ApiSpendProvider,
+  mtimeMs: number
+): Promise<ProviderApiSpend | null | undefined> {
+  const answer = await invokeHostUsageAnalytics({
+    method: `${API_SPEND_SOURCES[provider].key}:getApiSpend`
+  }).then(
+    (value) => (value === null ? null : (apiSpendSchema.safeParse(value).data ?? undefined)),
+    () => undefined
+  )
+  if (answer === null) {
+    trackingOffAt.set(provider, mtimeMs)
+  } else if (answer) {
+    trackingOffAt.delete(provider)
+  }
+  return answer
 }
 
 export function isSameApiSpend(

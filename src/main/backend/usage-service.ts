@@ -30,9 +30,9 @@ type Handler = (params: unknown) => unknown
 
 type QueryStore<Scope, Range, Kind> = {
   whenLoaded(): Promise<void>
-  getScanState(): { enabled: boolean }
+  getScanState(): { enabled: boolean; lastScanCompletedAt: number | null }
   setEnabled(enabled: boolean): unknown
-  refresh(force?: boolean): unknown
+  refresh(force?: boolean): Promise<unknown>
   getSnapshot(scope: Scope, range: Range, limit?: number): unknown
   getSummary(scope: Scope, range: Range): unknown
   getDaily(scope: Scope, range: Range): unknown
@@ -40,11 +40,18 @@ type QueryStore<Scope, Range, Kind> = {
   getRecentSessions(scope: Scope, range: Range, limit?: number): unknown
 }
 
+type ApiSpendSource = {
+  /** Reads today's totals from the store's loaded state, without scanning. */
+  readToday: () => Omit<ProviderApiSpend, 'day'>
+  /** The store's own refresh skips scans under 5 minutes old; a longer floor here spaces them further. */
+  rescanAfterMs: number
+}
+
 function registerUsageQueries<Scope extends string, Range extends string, Kind extends string>(
   handlers: Map<string, Handler>,
   prefix: UsageProviderKey,
   store: QueryStore<Scope, Range, Kind>,
-  readTodaySpend?: () => Promise<Omit<ProviderApiSpend, 'day'>>
+  spend?: ApiSpendSource
 ): void {
   const query =
     (fn: (scope: Scope, range: Range, limit?: number) => unknown): Handler =>
@@ -57,14 +64,27 @@ function registerUsageQueries<Scope extends string, Range extends string, Kind e
     await store.whenLoaded()
     return store.getScanState()
   })
-  if (readTodaySpend) {
-    // Tracking off answers null without scanning; on, getSummary rescans incrementally at most every 5 minutes.
+  if (spend) {
+    let cached: { key: string; value: ProviderApiSpend } | null = null
+    // Tracking off answers null without scanning. On, a due incremental scan runs first; an unchanged scan reuses the last answer.
     handlers.set(`${prefix}:getApiSpend`, async (): Promise<ProviderApiSpend | null> => {
       await store.whenLoaded()
-      if (!store.getScanState().enabled) {
+      const scan = store.getScanState()
+      if (!scan.enabled) {
         return null
       }
-      return { day: formatLocalDay(new Date()), ...(await readTodaySpend()) }
+      if (
+        scan.lastScanCompletedAt === null ||
+        Date.now() - scan.lastScanCompletedAt >= spend.rescanAfterMs
+      ) {
+        await store.refresh(false)
+      }
+      const day = formatLocalDay(new Date())
+      const key = `${day}:${store.getScanState().lastScanCompletedAt}`
+      if (cached?.key !== key) {
+        cached = { key, value: { day, ...spend.readToday() } }
+      }
+      return cached.value
     })
   }
   handlers.set(`${prefix}:setEnabled`, (raw) =>
@@ -108,28 +128,38 @@ export function createUsageService(host: UsageStoreHost) {
   }
   const all = Object.values(stores)
   const handlers = new Map<string, Handler>()
-  registerUsageQueries(handlers, 'claudeUsage', stores.claudeUsage, async () => {
-    const s = await stores.claudeUsage.getSummary('all', 'today')
-    return {
-      costUsd: s.estimatedCostUsd,
-      partlyUnpriced: s.hasUnpricedModels && s.estimatedCostUsd !== null,
-      tokens: s.inputTokens + s.outputTokens + s.cacheReadTokens + s.cacheWriteTokens,
-      pricesKnown: true
+  registerUsageQueries(handlers, 'claudeUsage', stores.claudeUsage, {
+    rescanAfterMs: 0,
+    readToday: () => {
+      const s = stores.claudeUsage.getSnapshot('all', 'today', 0).summary
+      return {
+        costUsd: s.estimatedCostUsd,
+        partlyUnpriced: s.hasUnpricedModels && s.estimatedCostUsd !== null,
+        tokens: s.inputTokens + s.outputTokens + s.cacheReadTokens + s.cacheWriteTokens,
+        pricesKnown: true
+      }
     }
   })
-  registerUsageQueries(handlers, 'codexUsage', stores.codexUsage, async () => {
-    const s = await stores.codexUsage.getSummary('all', 'today')
-    return {
-      costUsd: s.estimatedCostUsd,
-      partlyUnpriced: s.hasUnpricedModels && s.estimatedCostUsd !== null,
-      tokens: s.totalTokens,
-      pricesKnown: true
+  registerUsageQueries(handlers, 'codexUsage', stores.codexUsage, {
+    rescanAfterMs: 0,
+    readToday: () => {
+      const s = stores.codexUsage.getSnapshot('all', 'today', 0).summary
+      return {
+        costUsd: s.estimatedCostUsd,
+        partlyUnpriced: s.hasUnpricedModels && s.estimatedCostUsd !== null,
+        tokens: s.totalTokens,
+        pricesKnown: true
+      }
     }
   })
   registerUsageQueries(handlers, 'openCodeUsage', stores.openCodeUsage)
-  registerUsageQueries(handlers, 'museUsage', stores.museUsage, async () => {
-    const s = await stores.museUsage.getSummary('all', 'today')
-    return { costUsd: null, partlyUnpriced: false, tokens: s.totalTokens, pricesKnown: false }
+  registerUsageQueries(handlers, 'museUsage', stores.museUsage, {
+    // Muse rereads a growing log from its start, so its spend rescans at most hourly.
+    rescanAfterMs: 60 * 60_000,
+    readToday: () => {
+      const s = stores.museUsage.getSnapshot('all', 'today', 0).summary
+      return { costUsd: null, partlyUnpriced: false, tokens: s.totalTokens, pricesKnown: false }
+    }
   })
   let accepting = true
   const active = new Set<Promise<unknown>>()
