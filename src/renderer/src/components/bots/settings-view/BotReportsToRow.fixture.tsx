@@ -7,6 +7,8 @@ const chief = fixtureBot('chief', 'Chief', 'H1', { agent: 'codex' })
 const lead = fixtureBot('lead', 'PR review lead', 'K2', { agent: 'codex', reportsTo: 'chief' })
 const reviewer = fixtureBot('reviewer', 'Reviewer (Claude)', 'D1', { reportsTo: 'chief' })
 const release = fixtureBot('release', 'Release manager', 'M1')
+// Its saved line names a bot that is gone, as a hand-edited record could.
+const tester = fixtureBot('tester', 'Tester', 'B1', { reportsTo: 'gone' })
 const BOTS = [chief, lead, reviewer, release]
 
 function Row({ bot }: { bot: typeof chief }): React.JSX.Element {
@@ -14,7 +16,7 @@ function Row({ bot }: { bot: typeof chief }): React.JSX.Element {
     <div className="settings-view-shell bg-background px-8 py-6">
       <div data-bot-settings-root className="@container/settings-view">
         <SettingsInsetGroup title="Agent">
-          <BotReportsToSelect bot={bot} bots={BOTS} save={async () => {}} />
+          <BotReportsToSelect bot={bot} bots={[...BOTS, tester]} save={async () => {}} />
         </SettingsInsetGroup>
       </div>
     </div>
@@ -25,6 +27,9 @@ export const reportsToBot = defineFixture({ width: 520, render: () => <Row bot={
 
 // Chief has reports, so the row says they follow it.
 export const reportsToOwner = defineFixture({ width: 520, render: () => <Row bot={chief} /> })
+
+// No choice is shown as current, so picking You is a change and clears the saved line.
+export const unusableLine = defineFixture({ width: 520, render: () => <Row bot={tester} /> })
 
 // Release manager can pick You or Chief: PR review lead and Reviewer report to Chief already.
 export const choices = defineFixture({

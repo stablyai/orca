@@ -32545,7 +32545,9 @@
       "reportsTo": "Reports to",
       "reportsToOwner": "You",
       "reportsToReportsFollow": "Bots that report to it follow it to the bot you pick.",
-      "reportsToMoved": "{{names}} moved with {{name}}."
+      "reportsToMoved": "{{names}} moved with {{name}}.",
+      "reportsToUnusableDetail": "The saved line loops or names a bot that is gone. Pick You or a bot to replace it.",
+      "reportsToUnusable": "Unavailable"
     },
     "items": {
       "activity": {

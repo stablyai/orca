@@ -21,6 +21,9 @@ import { updateBotReportsTo } from '../bot-update-reporting'
 import { SettingsInsetRow } from './BotSettingsRows'
 
 const OWNER_VALUE = '__owner__'
+// A stored line that loops or names a missing bot reads as the owner but is not the owner's. No item
+// has this value, so the control shows its placeholder and picking You is a change that clears the line.
+const UNUSABLE_VALUE = ''
 
 /** Offers only what a save keeps as chosen: top-level bots that don't report to this one. */
 export function BotReportsToSelect({
@@ -45,6 +48,7 @@ export function BotReportsToSelect({
     return other.id === manager?.id || (plan.ok && plan.reportsTo === other.id)
   })
   const hasReports = bots.some((other) => managers.get(other.id)?.id === bot.id)
+  const stored = manager?.id ?? (bot.reportsTo === undefined ? OWNER_VALUE : UNUSABLE_VALUE)
   const title = t('bots.settingsView.reportsTo', 'Reports to')
   return (
     <SettingsInsetRow
@@ -52,18 +56,23 @@ export function BotReportsToSelect({
       title={title}
       // The rule only: which bots moved is the host's to say, once it has saved.
       detail={
-        hasReports
+        stored === UNUSABLE_VALUE
           ? t(
-              'bots.settingsView.reportsToReportsFollow',
-              'Bots that report to it follow it to the bot you pick.'
+              'bots.settingsView.reportsToUnusableDetail',
+              'The saved line loops or names a bot that is gone. Pick You or a bot to replace it.'
             )
-          : undefined
+          : hasReports
+            ? t(
+                'bots.settingsView.reportsToReportsFollow',
+                'Bots that report to it follow it to the bot you pick.'
+              )
+            : undefined
       }
       wrapDetail
       wrapEnd="select"
       end={
         <Select
-          value={(picked?.botId === bot.id ? picked.value : null) ?? manager?.id ?? OWNER_VALUE}
+          value={(picked?.botId === bot.id ? picked.value : null) ?? stored}
           onValueChange={(next) => {
             const pick = { botId: bot.id, value: next }
             setPicked(pick)
@@ -74,7 +83,7 @@ export function BotReportsToSelect({
           }}
         >
           <SelectTrigger size="xs" className="max-w-40" aria-label={title}>
-            <SelectValue />
+            <SelectValue placeholder={t('bots.settingsView.reportsToUnusable', 'Unavailable')} />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={OWNER_VALUE}>
