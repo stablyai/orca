@@ -1,5 +1,5 @@
 import { serialize } from 'node:v8'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import Database from '../../sqlite/sync-database'
 import type {
   AgentJournalItemBody,
@@ -451,14 +451,15 @@ describe('history window crossing sequence groups', () => {
     }
   })
 
-  it('admits a group crossing the 1 MiB tail budget within reader.budgetBytes and never exceeds reader.budgetBytes', () => {
-    const fittingDb = openSequencedDb([
-      { ...user('old-0'), sequence: 1 },
-      { ...reply('crossing-bytes', THREAD, 1.2 * MiB), sequence: 2 },
-      { ...user('latest-user'), sequence: 3 }
-    ])
+  it('enforces the strict 1 MiB tail budget for singleton rows while still admitting a fitting crossing group', () => {
+    const db = openSequencedDb(
+      Array.from({ length: 5 }, (_, i) => ({
+        ...reply(`big-${i}`, THREAD, 300 * 1024),
+        sequence: i + 1
+      }))
+    )
     try {
-      const hydrate = readJournalDomainHistoryPage(fittingDb, {
+      const hydrate = readJournalDomainHistoryPage(db, {
         sessionId: target.sessionId,
         direction: 'hydrate'
       })
@@ -466,13 +467,12 @@ describe('history window crossing sequence groups', () => {
       if (!hydrate.ok) {
         return
       }
-      expect(hydrate.page.items.map((item) => item.itemId)).toEqual([
-        'crossing-bytes',
-        'latest-user'
-      ])
+      expect(hydrate.page.items.map((item) => item.itemId)).toEqual(['big-2', 'big-3', 'big-4'])
+      expect(Buffer.byteLength(JSON.stringify(hydrate.page.items), 'utf8')).toBeLessThanOrEqual(MiB)
       expect(hydrate.page.hasOlder).toBe(true)
+      expect(hydrate.page.window.nextCursor).toEqual({ epoch: 'epoch', sequence: 3 })
 
-      const earlier = readJournalDomainHistoryPage(fittingDb, {
+      const earlier = readJournalDomainHistoryPage(db, {
         sessionId: target.sessionId,
         direction: 'before',
         cursor: hydrate.page.window.nextCursor
@@ -481,30 +481,173 @@ describe('history window crossing sequence groups', () => {
       if (!earlier.ok) {
         return
       }
-      expect(earlier.page.items.map((item) => item.itemId)).toEqual(['old-0'])
+      expect(earlier.page.items.map((item) => item.itemId)).toEqual(['big-0', 'big-1'])
       expect(earlier.page.hasOlder).toBe(false)
     } finally {
-      fittingDb.close()
+      db.close()
+    }
+  })
+
+  it('rejects an over-budget 114-row crossing group with zero wasted body reads on queuedImages and legacy readers', () => {
+    const olderRows: SequencedRow[] = Array.from({ length: 5 }, (_, i) => ({
+      ...user(`old-${i}`),
+      sequence: i + 1
+    }))
+    const overBudgetBatch: SequencedRow[] = Array.from({ length: 114 }, (_, i) => ({
+      ...reply(`batch-${i}`, THREAD, 10 * 1024),
+      sequence: 10,
+      sequenceIndex: i
+    }))
+    const newerRows: SequencedRow[] = [
+      { ...user('sent-user'), sequence: 11 },
+      { ...turn('sent-turn', 'sent-user'), sequence: 12 }
+    ]
+
+    const countBodyReads = <T>(
+      db: Database.Database,
+      run: () => T
+    ): { result: T; decodedIds: string[] } => {
+      const decodedIds: string[] = []
+      const originalPrepare = db.prepare.bind(db)
+      const wrapped = new Set<object>()
+      const spies: { mockRestore: () => void }[] = []
+      const prepareSpy = vi.spyOn(db, 'prepare').mockImplementation((sql: string) => {
+        const stmt = originalPrepare(sql)
+        if (!sql.includes('AS client_json') || !sql.includes('json_each') || wrapped.has(stmt)) {
+          return stmt
+        }
+        wrapped.add(stmt)
+        const originalIterate = stmt.iterate.bind(stmt)
+        spies.push(
+          vi.spyOn(stmt, 'iterate').mockImplementation((...args) => {
+            const iter = originalIterate(...args)
+            return (function* () {
+              for (const row of iter) {
+                decodedIds.push(String(row.item_id))
+                yield row
+              }
+            })()
+          })
+        )
+        return stmt
+      })
+      try {
+        return { result: run(), decodedIds }
+      } finally {
+        prepareSpy.mockRestore()
+        for (const spy of spies) {
+          spy.mockRestore()
+        }
+      }
     }
 
-    const cappedDb = openSequencedDb([
-      { ...user('old-0'), sequence: 1 },
-      { ...reply('over-reader-cap', THREAD, 2.5 * MiB), sequence: 2 },
-      { ...user('latest-user'), sequence: 3 }
-    ])
+    const db = openSequencedDb([...olderRows, ...overBudgetBatch, ...newerRows])
     try {
-      const hydrate = readJournalDomainHistoryPage(cappedDb, {
+      const queuedClient = countBodyReads(db, () =>
+        readJournalDomainHistoryPage(db, {
+          sessionId: target.sessionId,
+          direction: 'hydrate',
+          reader: {
+            form: 'client',
+            queuedImages: { ids: [['sent-user', false]], imageIds: [] }
+          }
+        })
+      )
+      expect(queuedClient.result.ok).toBe(true)
+      if (!queuedClient.result.ok) {
+        return
+      }
+      expect(queuedClient.result.page.items.map((item) => item.itemId)).toEqual([
+        'sent-user',
+        'sent-turn'
+      ])
+      expect(queuedClient.result.page.hasOlder).toBe(true)
+      expect(queuedClient.result.page.window.nextCursor).toEqual({ epoch: 'epoch', sequence: 11 })
+      expect(queuedClient.decodedIds.filter((id) => id.startsWith('batch-'))).toEqual([])
+      expect([...new Set(queuedClient.decodedIds)].sort()).toEqual(['sent-turn', 'sent-user'])
+
+      const queuedBounded = countBodyReads(db, () =>
+        readJournalDomainHistoryPage(db, {
+          sessionId: target.sessionId,
+          direction: 'hydrate',
+          reader: {
+            form: 'bounded',
+            queuedImages: { ids: [['sent-user', false]], imageIds: [] }
+          }
+        })
+      )
+      expect(queuedBounded.result.ok).toBe(true)
+      if (!queuedBounded.result.ok) {
+        return
+      }
+      expect(queuedBounded.result.page.items.map((item) => item.itemId)).toEqual([
+        'sent-user',
+        'sent-turn'
+      ])
+      expect(queuedBounded.result.page.window.nextCursor).toEqual({ epoch: 'epoch', sequence: 11 })
+      expect(queuedBounded.decodedIds.filter((id) => id.startsWith('batch-'))).toEqual([])
+      expect([...new Set(queuedBounded.decodedIds)].sort()).toEqual(['sent-turn', 'sent-user'])
+
+      db.prepare(
+        'UPDATE journal_items SET wire_version = 1, wire_bytes = NULL, wire_json = NULL'
+      ).run()
+      const legacy = countBodyReads(db, () =>
+        readJournalDomainHistoryPage(db, {
+          sessionId: target.sessionId,
+          direction: 'hydrate'
+        })
+      )
+      expect(legacy.result.ok).toBe(true)
+      if (!legacy.result.ok) {
+        return
+      }
+      expect(legacy.result.page.items.map((item) => item.itemId)).toEqual([
+        'sent-user',
+        'sent-turn'
+      ])
+      expect(legacy.result.page.hasOlder).toBe(true)
+      expect(legacy.result.page.window.nextCursor).toEqual({ epoch: 'epoch', sequence: 11 })
+      expect(legacy.decodedIds.filter((id) => id.startsWith('batch-'))).toEqual([])
+      expect([...new Set(legacy.decodedIds)].sort()).toEqual(['sent-turn', 'sent-user'])
+    } finally {
+      db.close()
+    }
+
+    const fittingBatch: SequencedRow[] = Array.from({ length: 114 }, (_, i) => ({
+      ...reply(`fit-${i}`, THREAD, 128),
+      sequence: 10,
+      sequenceIndex: i
+    }))
+    const fittingDb = openSequencedDb([...olderRows, ...fittingBatch, ...newerRows])
+    try {
+      const queuedFit = readJournalDomainHistoryPage(fittingDb, {
+        sessionId: target.sessionId,
+        direction: 'hydrate',
+        reader: {
+          form: 'client',
+          queuedImages: { ids: [['sent-user', false]], imageIds: [] }
+        }
+      })
+      expect(queuedFit.ok).toBe(true)
+      if (!queuedFit.ok) {
+        return
+      }
+      expect(queuedFit.page.items).toHaveLength(116)
+
+      fittingDb
+        .prepare('UPDATE journal_items SET wire_version = 1, wire_bytes = NULL, wire_json = NULL')
+        .run()
+      const legacyFit = readJournalDomainHistoryPage(fittingDb, {
         sessionId: target.sessionId,
         direction: 'hydrate'
       })
-      expect(hydrate.ok).toBe(true)
-      if (!hydrate.ok) {
+      expect(legacyFit.ok).toBe(true)
+      if (!legacyFit.ok) {
         return
       }
-      expect(hydrate.page.items.map((item) => item.itemId)).toEqual(['latest-user'])
-      expect(hydrate.page.hasOlder).toBe(true)
+      expect(legacyFit.page.items).toHaveLength(116)
     } finally {
-      cappedDb.close()
+      fittingDb.close()
     }
   })
 })

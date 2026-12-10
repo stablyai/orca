@@ -1,12 +1,17 @@
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { JournalReadRow } from './replay/journal-read-row'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type Database from '../../sqlite/sync-database'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import { MAX_JOURNAL_LIFECYCLE_BATCH_MUTATIONS } from './durable-rows/journal-row-schema'
 import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../agent-session-wire/publication/history/agent-session-item-presentation-contract'
 import { JOURNAL_COMPRESSED_WIRE_VERSION } from './journal-domain-item-wire'
-import type { HistoryItemForm } from '../agent-session-wire/publication/history/agent-session-history-page-bounds'
+import {
+  HISTORY_PAGE_CONTENT_BUDGET_BYTES,
+  type HistoryItemForm
+} from '../agent-session-wire/publication/history/agent-session-history-page-bounds'
+import { AGENT_SESSION_WIRE_PAYLOAD_HEAD_BYTES } from '../agent-session-wire/publication/history/agent-session-item-wire-form'
+import { BOUNDED_FRAME_ROW_BYTES } from '../agent-session-wire/publication/history/agent-session-bounded-frame-item'
+import { isStructuredAgentSessionStopNote } from '../../../shared/agent-session/view/structured-agent-session-stop-note-identity'
 import { readJournalDomainClientForms } from './journal-domain-item-presentation'
 import { readJournalDomainStopStates } from './journal-domain-item-display'
 
@@ -19,6 +24,8 @@ export type JournalDomainHistoryHeader = {
   subagentGroupKey: string | null
   /** Stored size without body reads; retained sources still need exact reader-form admission. */
   bytes: number | null
+  /** Stored wire/payload byte length (excluding submissions) for zero-body-read lower bounds. */
+  itemBytes?: number
   submissionBytes?: number
 }
 
@@ -68,6 +75,7 @@ function selectJournalDomainHistoryHeaders(
   const columns = `item_id, sequence, sequence_index, ordinal, root, subagent_row, subagent_group_key,
     CASE WHEN ${KNOWN_WIRE_SIZE_SQL} THEN 0
       ELSE ${JOURNAL_DOMAIN_HISTORY_SUBMISSION_BYTES} END AS submission_bytes,
+    COALESCE(CASE WHEN ${KNOWN_WIRE_SIZE_SQL} THEN item.wire_bytes END, octet_length(item.payload_json)) AS item_bytes,
     ${JOURNAL_DOMAIN_HISTORY_ITEM_BYTES} AS bytes`
   const order = 'ORDER BY sequence DESC, sequence_index DESC, ordinal DESC'
   const cap = 2 * limit
@@ -98,8 +106,31 @@ function selectJournalDomainHistoryHeaders(
     own: row.root === 1 && row.subagent_row === 0,
     subagentGroupKey: row.subagent_group_key === null ? null : String(row.subagent_group_key),
     bytes: row.bytes === null ? null : Number(row.bytes),
+    itemBytes: Number(row.item_bytes),
     submissionBytes: Number(row.submission_bytes)
   }))
+}
+
+/** Strict lower bound on an item's wire bytes without reading its body. */
+export function minJournalDomainHistoryItemBytes(
+  header: JournalDomainHistoryHeader,
+  bounded = false
+): number {
+  const raw = header.itemBytes
+  if (raw === undefined) {
+    return 0
+  }
+  if (header.bytes !== null) {
+    return !bounded || raw <= BOUNDED_FRAME_ROW_BYTES ? raw : 0
+  }
+  if (
+    bounded ||
+    isStructuredAgentSessionStopNote(header.itemId) ||
+    raw > HISTORY_PAGE_CONTENT_BUDGET_BYTES
+  ) {
+    return 0
+  }
+  return Math.min(raw, AGENT_SESSION_WIRE_PAYLOAD_HEAD_BYTES)
 }
 
 /** Window by own-agent rows, retaining interleaved subagent work and its whole groups within the candidates. */
@@ -153,6 +184,18 @@ export function admitJournalDomainHistoryGroups(
     window.filter((header) => header.bytes === null).map((header) => header.itemId)
   )
   for (const group of journalDomainSequenceGroups(window)) {
+    if (groups.length > 0) {
+      const minBytes = group.reduce(
+        (sum, header) =>
+          sum +
+          (header.bytes ??
+            minJournalDomainHistoryItemBytes(header) + (header.submissionBytes ?? 0)),
+        0
+      )
+      if (total + minBytes > budgetBytes) {
+        break
+      }
+    }
     const stale = group.filter((header) => header.bytes === null)
     const current = readJournalDomainClientForms(
       db,
@@ -166,7 +209,7 @@ export function admitJournalDomainHistoryGroups(
         sum + (header.bytes ?? current.get(header.itemId)!.bytes + (header.submissionBytes ?? 0)),
       0
     )
-    if (groups.length > 0 && (total >= budgetBytes || total + bytes > maxItemBytes)) {
+    if (groups.length > 0 && total + bytes > budgetBytes) {
       break
     }
     for (const [id, form] of current) {
@@ -177,7 +220,7 @@ export function admitJournalDomainHistoryGroups(
     if (bytes > maxItemBytes) {
       return { groups, oversized: true }
     }
-    if (total >= budgetBytes) {
+    if (bytes > budgetBytes) {
       break
     }
   }
@@ -198,25 +241,6 @@ export function* journalDomainSequenceGroups<T extends { sequence: number }>(
   }
   if (group.length > 0) {
     yield group.toReversed()
-  }
-}
-
-/** An oversized group's placeholders keep each row's identity and placement, never its body. */
-export function readJournalDomainHistoryEnvelope(
-  db: Database.Database,
-  prefix: readonly [string, string],
-  itemId: string
-): AgentJournalRenderItem {
-  const row = db
-    .prepare(`SELECT placement_json AS envelope,revision,sequence,sequence_index FROM journal_items
-      WHERE session_id=? AND epoch=? AND item_id=?`)
-    .get(...prefix, itemId)!
-  // The placeholder replaces the omitted body.
-  return {
-    ...JSON.parse(String(row.envelope)),
-    revision: Number(row.revision),
-    sequence: Number(row.sequence),
-    sequenceIndex: Number(row.sequence_index)
   }
 }
 
