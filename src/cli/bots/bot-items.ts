@@ -129,7 +129,7 @@ async function linkRefArg(ref: string, cwd: string): Promise<string> {
 export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
   'bot item add': async (ctx) => {
     const { flags, cwd } = ctx
-    const status = getOptionalStringFlag(flags, 'status')
+    const status = getPresentStringFlag(flags, 'status')
     const links = await Promise.all(
       getRepeatedStringFlag(flags, 'link').map((ref) => linkRefArg(ref, cwd))
     )
@@ -139,13 +139,13 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       ...optional('doneMeans', await readTextOrFileFlag(flags, cwd, 'done-means', false)),
       ...(status ? { status: statusFlag(status) } : {}),
       ...(links.length > 0 ? { links } : {}),
-      ...optional('forBot', getOptionalStringFlag(flags, 'for')),
-      ...optional('chat', getOptionalStringFlag(flags, 'chat'))
+      ...optional('forBot', getPresentStringFlag(flags, 'for')),
+      ...optional('chat', getPresentStringFlag(flags, 'chat'))
     })
   },
   'bot item set': async (ctx) => {
     const { flags, cwd } = ctx
-    const status = getOptionalStringFlag(flags, 'status')
+    const status = getPresentStringFlag(flags, 'status')
     const expectedVersion = getOptionalPositiveIntegerFlag(flags, 'expected-version')
     if (flags.has('expected-version') && expectedVersion === undefined) {
       throw new RuntimeClientError(
@@ -158,7 +158,7 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
     await write(ctx, 'bots.items.set', {
       item: itemId(flags),
       ...(expectedVersion === undefined ? {} : { expectedVersion }),
-      ...optional('title', getOptionalStringFlag(flags, 'title')),
+      ...optional('title', getPresentStringFlag(flags, 'title')),
       ...optional('description', await readTextOrFileFlag(flags, cwd, 'description', false)),
       ...optional('doneMeans', await readTextOrFileFlag(flags, cwd, 'done-means', false)),
       ...(status ? { status: statusFlag(status) } : {}),
@@ -214,7 +214,7 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
     await write(ctx, 'bots.items.reassign', {
       item: itemId(flags),
       to: getRequiredStringFlag(flags, 'to'),
-      ...optional('chat', getOptionalStringFlag(flags, 'chat')),
+      ...optional('chat', getPresentStringFlag(flags, 'chat')),
       ...optional('note', await readTextOrFileFlag(flags, cwd, 'note', false)),
       ...(expectedVersion === undefined ? {} : { expectedVersion })
     })

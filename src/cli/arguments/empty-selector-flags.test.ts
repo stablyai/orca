@@ -36,6 +36,20 @@ describe('empty selector flags', () => {
     ['bot tools rm', 'bot', ['bot', 'tools', 'rm'], [['name', 'n']]],
     ['bot work list', 'bot', ['bot', 'work', 'list'], []],
     ['bot item list', 'bot', ['bot', 'item', 'list'], []],
+    ['bot item add', 'for', ['bot', 'item', 'add'], [['title', 'Ship']]],
+    ['bot item add', 'chat', ['bot', 'item', 'add'], [['title', 'Ship']]],
+    ['bot item add', 'status', ['bot', 'item', 'add'], [['title', 'Ship']]],
+    ['bot item set', 'title', ['bot', 'item', 'set'], [['id', '5']]],
+    ['bot item set', 'status', ['bot', 'item', 'set'], [['id', '5']]],
+    [
+      'bot item reassign',
+      'chat',
+      ['bot', 'item', 'reassign'],
+      [
+        ['id', '5'],
+        ['to', 'bot:other']
+      ]
+    ],
     ['automations trigger-options', 'bot', ['automations', 'trigger-options'], []],
     ['automations create', 'bot', ['automations', 'create'], [['trigger', 'daily']]],
     [
@@ -62,5 +76,31 @@ describe('empty selector flags', () => {
     const { client, call } = clientWithSpy()
     await dispatch(['bot', 'new-chat'], { flags: new Map(), client, cwd: '/tmp', json: true })
     expect(call.mock.calls).toEqual([['bots.chat.reset', {}]])
+  })
+
+  it('keeps empty --description and --done-means clearing and omitted optional flags on bot item writes', async () => {
+    const { client, call } = clientWithSpy()
+    await dispatch(['bot', 'item', 'add'], {
+      flags: new Map<string, string | boolean>([
+        ['title', 'Ship'],
+        ['description', '']
+      ]),
+      client,
+      cwd: '/tmp',
+      json: true
+    })
+    await dispatch(['bot', 'item', 'set'], {
+      flags: new Map<string, string | boolean>([
+        ['id', '5'],
+        ['done-means', '']
+      ]),
+      client,
+      cwd: '/tmp',
+      json: true
+    })
+    expect(call.mock.calls).toEqual([
+      ['bots.items.add', { title: 'Ship', description: '' }],
+      ['bots.items.set', { item: '5', doneMeans: '' }]
+    ])
   })
 })
