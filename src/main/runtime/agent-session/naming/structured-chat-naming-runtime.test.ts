@@ -77,15 +77,20 @@ describe('Antigravity chat naming consent', () => {
       location: { workspaceId: 'ws-1', wslDistro: null }
     } as never
 
-    // A first request at the 4,000-character naming limit keeps its tail when its commands are escaped.
+    // A first request at the 4,000-character naming limit stays within it once its commands are
+    // escaped, and the cut leaves no path ending as a command.
     const head = '/goal ship the release from /Users/me/app, then /compact '
     const tail = ' at /goal/'
     await deps.generate(record, head + 'x'.repeat(4000 - head.length - tail.length) + tail)
     const { prompt } = generateText.mock.calls[0]![0]
-    expect(prompt).toContain(
-      '\n/\u200bgoal ship the release from /Users/me/app, then /\u200bcompact x'
+    const firstRequest = prompt.slice(
+      prompt.indexOf('First request:\n') + 'First request:\n'.length,
+      prompt.indexOf('\n\nThis is a naming-only task.')
     )
-    expect(prompt).toContain('x at /goal/\n')
-    expect(prompt).not.toMatch(/(^|\s)\/(goal|compact)(\s|$)/)
+    expect(firstRequest.length).toBeLessThanOrEqual(4000)
+    expect(firstRequest).toMatch(
+      /^\/\u200bgoal ship the release from \/Users\/me\/app, then \/\u200bcompact x+ at \/\u200bgo$/
+    )
+    expect(firstRequest).not.toMatch(/(^|\s)\/[^\s\u200b/]+(\s|$)/)
   })
 })
