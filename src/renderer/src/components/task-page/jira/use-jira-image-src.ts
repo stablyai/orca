@@ -17,8 +17,8 @@ type JiraImageSrc = {
 }
 
 export function useJiraImageSrc(
-  target: RuntimeClientTarget | null,
-  reference: string | null,
+  target: RuntimeClientTarget,
+  reference: string,
   kind: JiraImageKind
 ): JiraImageSrc {
   const [resolved, setResolved] = useState<string | null>(null)
@@ -26,31 +26,27 @@ export function useJiraImageSrc(
   const [generation, setGeneration] = useState(0)
   const activeRequest = useRef<AbortController | null>(null)
   // Callers may rebuild the target object on each render, so effects key on its identity fields.
-  const local = target?.kind === 'local'
-  const environmentId = target?.kind === 'environment' ? target.environmentId : null
-  const localProtocol = local && !!reference && !hasCachedJiraImage({ kind: 'local' }, reference)
-  const src = reference && localProtocol ? jiraImageProtocolUrl(reference) : resolved
-  const subscribed = !!reference && (local || !!environmentId)
+  const environmentId = target.kind === 'environment' ? target.environmentId : null
+  const localProtocol = environmentId === null && !hasCachedJiraImage(target, reference)
+  const src = localProtocol ? jiraImageProtocolUrl(reference) : resolved
+  useEffect(
+    () =>
+      onJiraImageCacheInvalidated((invalidated) => {
+        if (invalidated === null || invalidated === (environmentId ?? 'local')) {
+          activeRequest.current?.abort()
+          setResolved(null)
+          setFailed(false)
+          setGeneration((value) => value + 1)
+        }
+      }),
+    [environmentId]
+  )
   useEffect(() => {
-    if (!subscribed) {
+    if (localProtocol) {
       return
     }
-    return onJiraImageCacheInvalidated((invalidated) => {
-      if (invalidated === null || invalidated === (environmentId ?? 'local')) {
-        activeRequest.current?.abort()
-        setResolved(null)
-        setFailed(false)
-        setGeneration((value) => value + 1)
-      }
-    })
-  }, [subscribed, environmentId])
-  useEffect(() => {
-    if (!reference || localProtocol || (!local && !environmentId)) {
-      return
-    }
-    const owner: RuntimeClientTarget = environmentId
-      ? { kind: 'environment', environmentId }
-      : { kind: 'local' }
+    const owner: RuntimeClientTarget =
+      environmentId === null ? { kind: 'local' } : { kind: 'environment', environmentId }
     const controller = new AbortController()
     activeRequest.current = controller
     let release: (() => void) | undefined
@@ -75,6 +71,6 @@ export function useJiraImageSrc(
       }
       release?.()
     }
-  }, [generation, kind, local, localProtocol, reference, environmentId])
+  }, [generation, kind, localProtocol, reference, environmentId])
   return { src, failed, markFailed: () => setFailed(true), generation }
 }

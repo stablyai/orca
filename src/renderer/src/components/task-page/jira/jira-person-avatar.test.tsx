@@ -13,23 +13,28 @@ const user = {
 
 afterEach(cleanup)
 
+function imageSrc(container: HTMLElement): string | null | undefined {
+  return container.querySelector('img')?.getAttribute('src')
+}
+
 describe('JiraPersonAvatar', () => {
-  it('falls back to the Jira avatar URL, then initials, when the authenticated image fails', () => {
+  it('loads the Jira avatar URL first, then the authenticated image, then initials', () => {
     const { container } = render(
       <JiraPersonAvatar user={user} target={{ kind: 'local' }} className="size-5" />
     )
-    const authenticated = container.querySelector('img')
-    expect(authenticated?.getAttribute('src')).toBe(user.avatarImageUrl)
-    fireEvent.error(authenticated!)
-    const raw = container.querySelector('img')
-    expect(raw?.getAttribute('src')).toBe(user.avatarUrl)
-    fireEvent.error(raw!)
+    expect(imageSrc(container)).toBe(user.avatarUrl)
+    fireEvent.error(container.querySelector('img')!)
+    expect(imageSrc(container)).toBe(user.avatarImageUrl)
+    fireEvent.error(container.querySelector('img')!)
     expect(container.querySelector('img')).toBeNull()
     expect(container.textContent).toBe('A')
   })
 
-  it('uses the Jira avatar URL when no image target is known', () => {
+  it('shows initials when the Jira avatar URL fails and no image target is known', () => {
     const { container } = render(<JiraPersonAvatar user={user} target={null} className="size-5" />)
-    expect(container.querySelector('img')?.getAttribute('src')).toBe(user.avatarUrl)
+    expect(imageSrc(container)).toBe(user.avatarUrl)
+    fireEvent.error(container.querySelector('img')!)
+    expect(container.querySelector('img')).toBeNull()
+    expect(container.textContent).toBe('A')
   })
 })

@@ -1,7 +1,10 @@
 // Description, comments, and lazy image reads share one bounded cache.
 
 import { MAX_TIMER_DELAY_MS } from '../../../shared/concurrency/timer-delay'
-import { JIRA_IMAGE_BUDGETS, type JiraImageKind } from '../../../shared/jira/jira-attachment-image'
+import {
+  JIRA_IMAGE_CACHE_LIMITS,
+  type JiraImageKind
+} from '../../../shared/jira/jira-attachment-image'
 
 const CACHE_TTL_MS = 30 * 60_000
 
@@ -86,7 +89,7 @@ function pruneExpired(now = Date.now()): void {
 }
 
 function evictUntilWithinBounds(kind: JiraImageKind): void {
-  const budget = JIRA_IMAGE_BUDGETS[kind]
+  const limits = JIRA_IMAGE_CACHE_LIMITS[kind]
   let entries = 0
   let bytes = 0
   for (const entry of cache.values()) {
@@ -96,7 +99,7 @@ function evictUntilWithinBounds(kind: JiraImageKind): void {
     }
   }
   for (const [key, entry] of cache) {
-    if (entries <= budget.maxCacheEntries && bytes <= budget.maxCacheBytes) {
+    if (entries <= limits.maxEntries && bytes <= limits.maxBytes) {
       return
     }
     if (entry.kind === kind) {

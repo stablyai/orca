@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { cn } from '@/lib/class-names'
+import { jiraImageOwner } from '@/runtime/jira/runtime-jira-image-cache'
 import { jiraImageReference } from '../../../../../shared/jira/jira-attachment-image'
 import type { JiraUser } from '../../../../../shared/jira/jira-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -13,11 +14,10 @@ type JiraPersonAvatarProps = {
 }
 
 export function JiraPersonAvatar(props: JiraPersonAvatarProps): React.JSX.Element {
-  const owner =
-    props.target?.kind === 'environment' ? props.target.environmentId : props.target?.kind
+  const image = props.user?.avatarImageUrl ?? props.user?.avatarUrl ?? ''
   return (
     <ResolvedJiraPersonAvatar
-      key={`${owner}:${props.user?.avatarImageUrl ?? props.user?.avatarUrl ?? ''}`}
+      key={props.target ? `${jiraImageOwner(props.target)}:${image}` : image}
       {...props}
     />
   )
@@ -28,29 +28,26 @@ function ResolvedJiraPersonAvatar({
   target,
   className
 }: JiraPersonAvatarProps): React.JSX.Element {
-  const reference = target ? jiraImageReference(user?.avatarImageUrl) : null
-  const image = useJiraImageSrc(target, reference, 'avatar')
   const [rawFailed, setRawFailed] = useState(false)
   const avatarClassName = cn('shrink-0 rounded-full', className)
-  if (reference && !image.failed) {
-    if (image.src) {
-      return (
-        <AvatarImage
-          key={image.generation}
-          src={image.src}
-          onError={image.markFailed}
-          className={avatarClassName}
-        />
-      )
-    }
-    return <AvatarInitial user={user} className={avatarClassName} />
-  }
-  // Without an authenticated image, Jira's own avatar URL still loads on sites that allow anonymous avatars.
+  // Jira's own URL loads directly where avatars are anonymous; only a failed load pays for the authenticated read.
   if (user?.avatarUrl && !rawFailed) {
     return (
-      <AvatarImage
+      <img
         src={user.avatarUrl}
+        alt=""
         onError={() => setRawFailed(true)}
+        className={avatarClassName}
+      />
+    )
+  }
+  const reference = target ? jiraImageReference(user?.avatarImageUrl) : null
+  if (target && reference) {
+    return (
+      <AuthenticatedJiraAvatar
+        user={user}
+        target={target}
+        reference={reference}
         className={avatarClassName}
       />
     )
@@ -58,22 +55,27 @@ function ResolvedJiraPersonAvatar({
   return <AvatarInitial user={user} className={avatarClassName} />
 }
 
-function AvatarImage({
-  src,
-  onError,
+function AuthenticatedJiraAvatar({
+  user,
+  target,
+  reference,
   className
 }: {
-  src: string
-  onError: () => void
+  user?: JiraUser
+  target: RuntimeClientTarget
+  reference: string
   className: string
 }): React.JSX.Element {
+  const image = useJiraImageSrc(target, reference, 'avatar')
+  if (!image.src || image.failed) {
+    return <AvatarInitial user={user} className={className} />
+  }
   return (
     <img
-      src={src}
+      key={image.generation}
+      src={image.src}
       alt=""
-      loading="lazy"
-      referrerPolicy="no-referrer"
-      onError={onError}
+      onError={image.markFailed}
       className={cn('object-cover', className)}
     />
   )
