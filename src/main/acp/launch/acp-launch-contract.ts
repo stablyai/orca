@@ -246,6 +246,8 @@ export type AcpLaunchSpec = {
   instructions?: AcpInstructionsDelivery
   /** `instructions` writes into the chat's own folder, so Orca never adds any just for visuals. */
   instructionsInWorkspace?: true
+  /** Those workspace instructions are removed once the session opens, so a visuals section leaves nothing. */
+  workspaceInstructionsRemovedAfterOpen?: true
   transcriptImport: StructuredAgentTranscriptImport | null
   sessionHistory: StructuredAgentSessionHistory
   /** Multiplexes concurrent chats onto one ACP server process per launch key instead of spawning

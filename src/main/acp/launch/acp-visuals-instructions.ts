@@ -8,9 +8,12 @@ import {
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import { acpLaunchInstructions, type AcpInstructionsLaunch } from './acp-instructions'
 
-/** Whether the visuals skill may reach this agent through its standing instructions. */
+/** Whether the visuals skill may reach this agent through its standing instructions: ones that stay in the folder never carry it. */
 export function visualsByInstructions(spec: AcpLaunchSpec): boolean {
-  return spec.instructions !== undefined && !spec.instructionsInWorkspace
+  return (
+    spec.instructions !== undefined &&
+    (!spec.instructionsInWorkspace || spec.workspaceInstructionsRemovedAfterOpen === true)
+  )
 }
 
 export type AcpInstructionsLaunchFields = Pick<
