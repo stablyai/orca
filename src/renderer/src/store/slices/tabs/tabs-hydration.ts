@@ -174,15 +174,17 @@ export function buildHydratedTabState(
           .filter((tid) => tabOwners.get(tid) === g.id || slots.has(tid))
       )
       const canonicalActiveTabId = g.activeTabId ? canonicalTabId(g.activeTabId) : null
-      const activeTabId =
-        canonicalActiveTabId && tabOwners.get(canonicalActiveTabId) === g.id
-          ? canonicalActiveTabId
-          : null
+      const ownedTabOrder = tabOrder.filter((id) => tabOwners.get(id) === g.id)
       // Sanitize stale MRU IDs and put active tab last so first close restores prior selection rather than a neighbor.
       const sanitizedRecent = sanitizeRecentTabIds(
         g.recentTabIds?.map(canonicalTabId),
-        tabOrder.filter((id) => tabOwners.get(id) === g.id)
+        ownedTabOrder
       )
+      // Why: a saved active tab that did not restore hands the pane to the last used tab, as closing it does.
+      const activeTabId =
+        canonicalActiveTabId && tabOwners.get(canonicalActiveTabId) !== g.id
+          ? (sanitizedRecent.at(-1) ?? ownedTabOrder[0] ?? null)
+          : canonicalActiveTabId
       const recentTabIds =
         activeTabId && sanitizedRecent.at(-1) !== activeTabId
           ? [...sanitizedRecent.filter((id) => id !== activeTabId), activeTabId]

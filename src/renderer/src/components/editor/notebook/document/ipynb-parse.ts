@@ -40,15 +40,8 @@ const DISPLAY_MIME_ORDER = [
   'text/plain'
 ] as const
 
-const JUPYTER_LANGUAGE_TO_MONACO_LANGUAGE: Record<string, string> = {
-  'c#': 'csharp',
-  'f#': 'fsharp',
-  'q#': 'qsharp',
-  'c++11': 'cpp',
-  'c++12': 'cpp',
-  'c++14': 'cpp',
-  'c++': 'cpp'
-}
+// Why: kernels such as xeus-cling report their C++ standard in the name (C++11, C++17).
+const CPP_KERNEL_LANGUAGE = /^c\+\+\d*$/
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -71,7 +64,10 @@ export function translateKernelLanguageToMonaco(language: string | null | undefi
   if (normalized.length === 2 && normalized.endsWith('#')) {
     return `${normalized.slice(0, 1)}sharp`
   }
-  return JUPYTER_LANGUAGE_TO_MONACO_LANGUAGE[normalized] ?? normalized
+  if (CPP_KERNEL_LANGUAGE.test(normalized)) {
+    return 'cpp'
+  }
+  return normalized
 }
 
 function getPreferredLanguage(content: Record<string, unknown>): string {

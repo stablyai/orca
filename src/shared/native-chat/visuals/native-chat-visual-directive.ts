@@ -249,3 +249,19 @@ export function withoutNativeChatVisualDirectiveLines(text: string): string {
     .replace(/(?:\r?\n[ \t]*)+$/, '')
     .replace(/\r$/, '')
 }
+
+/** Collect visual filenames referenced outside fenced code blocks in message text. */
+export function collectNativeChatVisualFiles(text: string, out: Set<string>): void {
+  if (!text.includes(NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER)) {
+    return
+  }
+  let fence: string | null = null
+  for (const line of text.split('\n')) {
+    const step = fenceStep(fence, line.replace(/\r$/, ''))
+    fence = step.fence
+    const parsed = step.code ? null : parseNativeChatVisualDirectiveLine(line)
+    if (parsed) {
+      out.add(parsed.file)
+    }
+  }
+}

@@ -2,6 +2,7 @@ import type Database from '../../../sqlite/sync-database'
 import { JOURNAL_PRODUCER_ORDINAL_INDEX } from './journal-producer-ordinal-index'
 import {
   JOURNAL_QUEUE_CONSUMED_AS_INDEX,
+  JOURNAL_SUBMISSION_ACCEPTED_FENCE_INDEX,
   JOURNAL_SUBMISSION_QUEUED_CARD_SETTLED_INDEX,
   QUEUE_CARD_SENDER_KIND_SQL
 } from './journal-submission-window-indexes'
@@ -20,7 +21,8 @@ const JOURNAL_DEFERRED_INDEX_SPECS = [
     name: 'journal_submission_queued_card_settled',
     sql: JOURNAL_SUBMISSION_QUEUED_CARD_SETTLED_INDEX
   },
-  { name: 'journal_queue_consumed_as', sql: JOURNAL_QUEUE_CONSUMED_AS_INDEX }
+  { name: 'journal_queue_consumed_as', sql: JOURNAL_QUEUE_CONSUMED_AS_INDEX },
+  { name: 'journal_submission_accepted_fence', sql: JOURNAL_SUBMISSION_ACCEPTED_FENCE_INDEX }
 ] as const
 
 const FIRST_TRY_MS = 30_000

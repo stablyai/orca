@@ -146,6 +146,8 @@ Pass `--branch DAT-111-fix-login` to name the Git branch yourself instead of app
 
 `worktree set --unread` puts the unread dot on the workspace in the sidebar, the same one Orca shows when an agent finishes; `--read` clears it.
 
+`worktree rm` exits 1 when Orca keeps the workspace because Git lists a checkout at its path or could not be checked; `--json` still reports `removed: false` with `replacementCheckoutAtPath: true`.
+
 Agent startup flags:
 
 ```bash
@@ -420,9 +422,15 @@ orca linear team list --json
 orca linear team states --team ENG --json
 orca linear team labels --team ENG --json
 orca linear project list --query launch --json
+orca linear view list --model issue --json
+orca linear view show https://linear.app/acme/view/release-blockers-b2d9e46c90d1 --json
+orca linear view issues <view-id|url> --limit 50 --json
+orca linear view projects <view-id|url> --json
 ```
 
 `--full` expands comments, children, attachments, relations, and activity. Section flags (`--comments`, `--children`, `--attachments`, `--relations`, `--activity`) work individually.
+
+`orca linear view` reads Linear custom views. `view show`, `view issues`, and `view projects` take a view UUID, slug, or `https://linear.app/<org>/view/...` URL; `view issues` needs an issue view and `view projects` a project view.
 
 ### MCP-style write
 

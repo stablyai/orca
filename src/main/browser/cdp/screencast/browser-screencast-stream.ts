@@ -8,6 +8,7 @@ import {
   browserScreencastDialogEvent,
   createBrowserScreencastPageEventHandler
 } from './browser-screencast-cdp-events'
+import { emitCleanFrameAcrossLanes } from './browser-screencast-clean-frame'
 import { runDebuggerCommandWithTimeout } from './browser-screencast-debugger-command'
 import { createBrowserScreencastDeviceMetrics } from './browser-screencast-device-metrics'
 import {
@@ -289,13 +290,8 @@ export async function startBrowserScreencast(
       return reemulateScheduler.reemulate('viewer')
     },
     isViewportApplied: viewport.isApplied,
-    emitCleanFrame: (cleanMark) => {
-      if (!isInactive()) {
-        for (const lane of lanes) {
-          void lane.emitCleanFrame(cleanMark).catch(() => {})
-        }
-      }
-    },
+    emitCleanFrame: (cleanMark, cleanOptions) =>
+      emitCleanFrameAcrossLanes(lanes, isInactive, stopRequested.signal, cleanMark, cleanOptions),
     firstLane: firstLane.handle,
     openLane,
     stop: () => {

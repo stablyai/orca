@@ -51,6 +51,7 @@ export class TerminalRunFactsRegister {
   private readonly lastDrivingInputAtByPtyId = new Map<string, number>()
   private readonly heldMailNoticeAtByPtyId = new Map<string, number>()
   private readonly lastTypedInputAtByPtyId = new Map<string, number>()
+  private readonly typedInputRevisionByPtyId = new Map<string, number>()
   private readonly userOpenedByPtyId = new Set<string>()
   private readonly unattributedDraftSeenAtByPtyId = new Map<string, number>()
   private readonly pendingByPtyId = new Map<
@@ -102,6 +103,7 @@ export class TerminalRunFactsRegister {
       this.lastDrivingInputAtByPtyId.delete(commit.id)
       this.heldMailNoticeAtByPtyId.delete(commit.id)
       this.lastTypedInputAtByPtyId.delete(commit.id)
+      this.typedInputRevisionByPtyId.delete(commit.id)
       this.userOpenedByPtyId.delete(commit.id)
       this.unattributedDraftSeenAtByPtyId.delete(commit.id)
     }
@@ -133,6 +135,7 @@ export class TerminalRunFactsRegister {
         this.lastDrivingInputAtByPtyId.set(ptyId, now)
         if (!isTerminalPointerReportOnly(data)) {
           this.lastTypedInputAtByPtyId.set(ptyId, now)
+          this.typedInputRevisionByPtyId.set(ptyId, this.readTypedInputRevision(ptyId) + 1)
         }
       }
       for (const listener of this.inputListeners) {
@@ -185,6 +188,11 @@ export class TerminalRunFactsRegister {
     return this.lastTypedInputAtByPtyId.get(ptyId) ?? null
   }
 
+  /** Monotonic count of typed (non-pointer) driving inputs on this PTY's current process. */
+  readTypedInputRevision(ptyId: string): number {
+    return this.typedInputRevisionByPtyId.get(ptyId) ?? 0
+  }
+
   /** When a composer draft no recorded input explains was first seen, e.g. one typed before an Orca
    *  restart into a process main later attached to; null, and forgotten, while there is none. */
   noteUnattributedDraft(ptyId: string, present: boolean, now = Date.now()): number | null {
@@ -226,6 +234,7 @@ export class TerminalRunFactsRegister {
     this.lastDrivingInputAtByPtyId.delete(ptyId)
     this.heldMailNoticeAtByPtyId.delete(ptyId)
     this.lastTypedInputAtByPtyId.delete(ptyId)
+    this.typedInputRevisionByPtyId.delete(ptyId)
     this.userOpenedByPtyId.delete(ptyId)
     this.unattributedDraftSeenAtByPtyId.delete(ptyId)
     this.pendingByPtyId.delete(ptyId)

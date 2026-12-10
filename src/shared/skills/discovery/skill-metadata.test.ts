@@ -175,6 +175,16 @@ describe('skill frontmatter', () => {
       expected: null
     },
     {
+      scenario: 'a next-line scalar that starts with a dash as a scalar',
+      frontmatter: ['name: cli-flags', 'description:', '  --strict mode validates', '  schemas.'],
+      expected: { name: 'cli-flags', description: '--strict mode validates schemas.' }
+    },
+    {
+      scenario: 'a bare dash list entry as a non-scalar description',
+      frontmatter: ['name: bare-dash', 'description:', '  -', '    item'],
+      expected: null
+    },
+    {
       scenario: 'a comment-only header with no scalar',
       frontmatter: ['name: comment-only', 'description: # TODO'],
       expected: null
