@@ -33,12 +33,16 @@ export class RelayRecoveryFailureCount {
 
   // Why: one quick redial per streak; a desktop whose data link keeps missing
   // the attach deadline falls back to the known-offline wait.
-  /** Books what a failure was; true for the one quick redial an attach timeout or a cell going away gets. */
-  noteFailure(hostOffline: boolean, error: Error | null): boolean {
+  /** Books what a failure was; true for the one quick redial an attach timeout or a 1001 close gets. */
+  noteFailure(hostOffline: boolean, error: Error | null, retryScheduled = true): boolean {
     this.handoffs.noteFailure(hostOffline)
     // HOST_OFFLINE is the relay's authoritative answer, whichever network the dial left on.
     this.staleDial &&= !hostOffline
-    return hostOffline ? this.claimAttachTimeoutRedial(error) : this.claimGoingAwayRedial(error)
+    if (hostOffline) {
+      return this.claimAttachTimeoutRedial(error)
+    }
+    // A stale-handoff dial already redials at once, and an unscheduled failure redials nothing.
+    return retryScheduled && !this.staleDial && this.claimGoingAwayRedial(error)
   }
 
   claimAttachTimeoutRedial(error: Error | null): boolean {
@@ -49,7 +53,7 @@ export class RelayRecoveryFailureCount {
     return true
   }
 
-  // One prompt redial per streak for a cell going away; a cell that keeps closing falls back to backoff.
+  // One quick redial per streak for a 1001 close; a relay that keeps closing falls back to backoff.
   claimGoingAwayRedial(error: Error | null): boolean {
     if (!isRelayGoingAway(error) || this.goingAwayRedialSpent) {
       return false

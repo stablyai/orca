@@ -97,6 +97,41 @@ describe('foreground relay hedge and direct probe preemption', () => {
     }
   })
 
+  it('keeps a retained relay that answers 450 ms after resume and hedges one silent at 500 ms', async () => {
+    vi.useFakeTimers()
+    const codes: (string | undefined)[] = []
+    const run = async (answerAtMs: number | null) => {
+      const logical = new TrackedInboundLogicalClient('connected', 'relay')
+      const openRelay = vi.fn(() => new FakeRelaySession('connected'))
+      const supervisor = new MobileEndpointSupervisor(
+        logical,
+        host.id,
+        relay,
+        dependencies({
+          openRelay,
+          directUnavailable: true,
+          onLog: (entry) => codes.push(entry.code)
+        })
+      )
+      await supervisor.start()
+      supervisor.setForeground(false)
+      await vi.advanceTimersByTimeAsync(5_000)
+      supervisor.setForeground(true)
+      if (answerAtMs !== null) {
+        await vi.advanceTimersByTimeAsync(answerAtMs)
+        logical.emitInbound(5_000 + answerAtMs)
+      }
+      await vi.advanceTimersByTimeAsync(500 - (answerAtMs ?? 0))
+      supervisor.stop()
+      return openRelay.mock.calls.length
+    }
+    expect(await run(450)).toBe(0)
+    expect(codes).not.toContain('relay-hedge-fired')
+    expect(await run(null)).toBe(1)
+    expect(codes).toContain('relay-hedge-fired')
+    expect(codes).not.toContain('relay-hedge-aborted')
+  })
+
   it('still allows direct return probes to recover LAN while relay is disconnected', async () => {
     vi.useFakeTimers()
     const logical = new FakeLogicalClient('connected', 'relay')
@@ -459,6 +494,7 @@ describe('foreground relay hedge and direct probe preemption', () => {
       }
     )
     const silentReplacement = new FakeRelaySession('connecting')
+    const codes: (string | undefined)[] = []
     const openRelay = vi.fn<MobileEndpointSupervisorDependencies['openRelay']>(
       () => silentReplacement
     )
@@ -466,7 +502,11 @@ describe('foreground relay hedge and direct probe preemption', () => {
       logical,
       host.id,
       relay,
-      dependencies({ openRelay, directUnavailable: true })
+      dependencies({
+        openRelay,
+        directUnavailable: true,
+        onLog: (entry) => codes.push(entry.code)
+      })
     )
     await supervisor.start()
     try {
@@ -481,6 +521,7 @@ describe('foreground relay hedge and direct probe preemption', () => {
       logical.emitInbound(99_999)
       await vi.advanceTimersByTimeAsync(0)
 
+      expect(codes).toContain('relay-hedge-aborted')
       expect(silentReplacement.close).toHaveBeenCalled()
       expect(logical.getGeneration()).toBe(1)
     } finally {

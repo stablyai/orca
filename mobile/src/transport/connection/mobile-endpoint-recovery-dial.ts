@@ -169,7 +169,9 @@ export async function executeRelayRecoveryDial(args: {
     }
   }
   const scheduleRetry = (!args.forceReplacement || args.ownsRecovery) && args.isActive()
-  args.relayReconnect.registerFailure(dialed.error, scheduleRetry, dialed)
+  const spare =
+    args.forceReplacement && !args.ownsRecovery && args.logical.getState() === 'connected'
+  args.relayReconnect.registerFailure(dialed.error, scheduleRetry, { ...dialed, spare })
   recoveryPresentation.clearIfCredentialBlocked(args.logical, args.relayReconnect)
   if (args.ownsRecovery) {
     suspendRelayIfStillConnected(args.relayReconnect, args.logical)

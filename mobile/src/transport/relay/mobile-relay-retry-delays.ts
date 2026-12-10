@@ -7,11 +7,10 @@ export const RELAY_STABLE_CONNECTION_MS = RELAY_BACKOFF_CEILING_MS
 // so waits start at 5-10 s. A user action, app resume or network move restarts it; only a passive screen waits up to 60 s.
 const RELAY_HOST_OFFLINE_RETRY_BASE_MS = 10_000
 export const RELAY_HOST_OFFLINE_RETRY_CEILING_MS = 60_000
-// Allow one jittered attach-timeout redial because the desktop’s control is seated; avoid synchronizing phones after a cell-wide event.
-const RELAY_ATTACH_TIMEOUT_REDIAL_MIN_MS = 1_000
-const RELAY_ATTACH_TIMEOUT_REDIAL_MAX_MS = 2_000
-// A cell going away redials at once, spread so phones on a restarted cell do not arrive together.
-const RELAY_GOING_AWAY_REDIAL_MAX_MS = 500
+// One jittered quick redial (attach timeout, 1001 close): late enough for the desktop to re-seat after a
+// relay restart, spread so phones do not arrive together after a cell-wide event.
+const RELAY_QUICK_REDIAL_MIN_MS = 1_000
+const RELAY_QUICK_REDIAL_MAX_MS = 2_000
 // Keep slow reprobes under gates so relay-only phones can recover; escalate/jitter to bound revoked-device traffic and fleet synchronization.
 const RELAY_GATE_REPROBE_BASE_MS = 60_000
 const RELAY_GATE_REPROBE_CEILING_MS = 15 * 60_000
@@ -31,20 +30,24 @@ export class RelayRetryDelays {
       return this.hostOfflineDelayMs(failures, redial)
     }
     return redial
-      ? Math.max(floorMs, Math.floor(RELAY_GOING_AWAY_REDIAL_MAX_MS * this.jitterFraction()))
+      ? Math.max(floorMs, this.quickRedialMs())
       : this.transportDelayMs(failures, floorMs)
   }
 
   hostOfflineDelayMs(consecutiveFailures: number, attachTimeoutRedial = false): number {
     if (attachTimeoutRedial) {
-      const span = RELAY_ATTACH_TIMEOUT_REDIAL_MAX_MS - RELAY_ATTACH_TIMEOUT_REDIAL_MIN_MS
-      return RELAY_ATTACH_TIMEOUT_REDIAL_MIN_MS + Math.floor(span * this.jitterFraction())
+      return this.quickRedialMs()
     }
     const ceiling = Math.min(
       RELAY_HOST_OFFLINE_RETRY_CEILING_MS,
       RELAY_HOST_OFFLINE_RETRY_BASE_MS * 2 ** Math.min(Math.max(0, consecutiveFailures - 1), 8)
     )
     return Math.floor((ceiling / 2) * (1 + this.jitterFraction()))
+  }
+
+  private quickRedialMs(): number {
+    const span = RELAY_QUICK_REDIAL_MAX_MS - RELAY_QUICK_REDIAL_MIN_MS
+    return RELAY_QUICK_REDIAL_MIN_MS + Math.floor(span * this.jitterFraction())
   }
 
   gateReprobeDelayMs(streak: number): number {

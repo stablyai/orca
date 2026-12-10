@@ -14,24 +14,21 @@ import {
 import type { RelayHostReachability } from './relay-host-reachability'
 import { RelayRecoveryEvidence, type RelayRecoveryReporter } from './relay-recovery-evidence'
 import { RelayRecoveryFailureCount } from './relay-recovery-failure-count'
-import { RelayRetryTimer } from './mobile-relay-retry-timer'
+import { RelayRetryTimer, type RetryTimerDependencies } from './mobile-relay-retry-timer'
 import { RelayGateReprobe } from './mobile-relay-gate-reprobe'
 import type { StableLogicalRpcClient } from '../connection/stable-logical-rpc-client'
-import type { ScheduleTimer } from '../../platform/timer-scheduler'
 import type { ConnectionState, ForegroundNudgeReason } from '../connection/connection-state'
 
 type RelayCredentialLease = { expiresAt: number; version: number }
 
-export type RelayReconnectDependencies = {
-  now: () => number
+export type RelayReconnectDependencies = RetryTimerDependencies & {
   randomBytes: (length: number) => Uint8Array
-  setTimer: ScheduleTimer
-  clearTimer: typeof clearTimeout
 }
 
 type RecoveryGate = 'external-signal' | 'fresh-credential'
 // evidence: an earlier refusal in the attempt, when the final error names no verdict, keeps that verdict standing.
-type DialOutcome = { evidence?: Error | null }
+// spare: a speculative dial beside a still-live session (foreground hedge, lease rotation).
+type DialOutcome = { evidence?: Error | null; spare?: boolean }
 type RetainableRelaySession = Pick<MobileRelayRpcSession, 'getFailure' | 'notifyForeground'>
 
 export class RelayReconnectController {
@@ -258,19 +255,23 @@ export class RelayReconnectController {
       this.holdGate(scheduleRetry)
       return
     }
+    const nextGate = nextRecoveryGateForFailure(
+      error instanceof PairedE2EEAuthenticationError,
+      credentialRejected
+    )
+    // A failed spare dial is no verdict on the live session beside it: only Retry-After and refusals stand.
+    if (dial.spare && !nextGate) {
+      return
+    }
     const failureCount = this.failureCount.recordAfterConnection(this.activeRelayConnectedAt, now)
     this.activeRelayConnectedAt = null
-    const redial = this.failureCount.noteFailure(hostOffline, error)
+    const redial = this.failureCount.noteFailure(hostOffline, error, scheduleRetry)
     // A dial from before a connectivity handoff failed on the old network: the new one gets its
     // single immediate dial (never ahead of Retry-After) instead of this failure's backoff.
     const delay = this.failureCount.staleDial
       ? Math.max(0, this.retryAfterUntil - now)
       : this.delays.failureDelayMs(hostOffline, failureCount, redial, this.retryAfterUntil - now)
     this.nextAttemptAt = now + delay
-    const nextGate = nextRecoveryGateForFailure(
-      error instanceof PairedE2EEAuthenticationError,
-      credentialRejected
-    )
     if (nextGate) {
       this.holdGate(scheduleRetry, nextGate)
       return

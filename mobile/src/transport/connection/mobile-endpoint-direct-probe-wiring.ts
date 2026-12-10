@@ -101,6 +101,29 @@ export function isForegroundHedgeSuperseded(
   )
 }
 
+// Logs the hedge firing, and its abort once the retained session answers or another path cut over.
+export function trackForegroundHedge(
+  logical: StableLogicalRpcClient,
+  inboundBefore: number,
+  resumeGeneration: number,
+  log: RelayRecoveryLog
+): { superseded: () => boolean; finish: () => void } {
+  let superseded = false
+  relayDiagnosticLog.logRelayForegroundHedge(log, 'fired')
+  return {
+    superseded: () =>
+      (superseded ||= isForegroundHedgeSuperseded(logical, inboundBefore, resumeGeneration)),
+    finish: () => {
+      // A new relay generation is the hedge itself winning, not an abort.
+      const hedgeWon =
+        logical.getGeneration() !== resumeGeneration && logical.getActivePath() === 'relay'
+      if (superseded && !hedgeWon) {
+        relayDiagnosticLog.logRelayForegroundHedge(log, 'aborted')
+      }
+    }
+  }
+}
+
 export type SupervisorRuntime = {
   logical: StableLogicalRpcClient
   backgroundGrace: MobileRelayBackgroundGrace

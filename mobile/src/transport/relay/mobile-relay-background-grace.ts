@@ -6,7 +6,7 @@ import type { ScheduleTimer } from '../../platform/timer-scheduler'
 export const RELAY_BACKGROUND_GRACE_MS = 30_000
 // A retained Relay silent this long after the foreground probe gets a parallel replacement dial instead
 // of waiting out the 4s liveness timeout; a live splice answers within one round trip.
-export const RELAY_FOREGROUND_HEDGE_MS = 300
+export const RELAY_FOREGROUND_HEDGE_MS = 500
 
 type RelayBackgroundGraceDependencies = {
   now: () => number
