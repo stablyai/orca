@@ -569,3 +569,85 @@ it('keeps native turns with glued first-run or took-over openers and declines un
     'orca:op-2'
   ])
 })
+
+it('confirms real rewinds past attachment-only turns while still declining unconfirmed rewinds when the attachment-only reply matches', async () => {
+  const attachmentPrompt = (path: string): AgentJournalMessageItem => ({
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'image-ref', path }]
+  })
+
+  // Case 1: real rewind where turn 0 changed and journal turn 1 is attachment-only while transcript turn 1 has unrelated text + different reply.
+  const rewindHarness = await setupAntigravityReconcileHarness(
+    'session-attachment-only-real-rewind'
+  )
+  const liveRewind = await rewindHarness.openForWrite()
+  await seedTurn(
+    liveRewind,
+    'session-attachment-only-real-rewind',
+    1,
+    'Old request',
+    'Old reply.',
+    'read_file'
+  )
+  await seedCompletedNativeTurn(liveRewind, {
+    sessionId: 'session-attachment-only-real-rewind',
+    clientMessageId: 'op-2',
+    prompt: attachmentPrompt(join(rewindHarness.root, 'shot.png')),
+    reply: 'Reviewed screenshot.',
+    toolCall: { id: 't2', name: 'read_file' },
+    turnIndex: 2
+  })
+  await liveRewind.close()
+
+  await rewindHarness.writeTranscript([
+    userLine(0, 'Replacement request'),
+    replyLine(1, 'Replacement reply.'),
+    userLine(2, 'Unrelated follow-up'),
+    replyLine(3, 'Different reply.')
+  ])
+  const reopenedRewind = await rewindHarness.openAtRest()
+  const rewindTexts = (await rewindHarness.readItems(reopenedRewind.journal)).flatMap((item) =>
+    item.body.kind === 'message' && item.body.role === 'user'
+      ? [item.body.blocks.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n')]
+      : []
+  )
+  expect(rewindTexts).toEqual(['Replacement request', 'Unrelated follow-up'])
+
+  // Case 2: transient unparseable-prefix miss at turn 0 while turn 1 is an unchanged attachment-only turn with matching assistant reply.
+  const missHarness = await setupAntigravityReconcileHarness(
+    'session-attachment-only-unconfirmed-rewind'
+  )
+  const liveMiss = await missHarness.openForWrite()
+  await seedTurn(
+    liveMiss,
+    'session-attachment-only-unconfirmed-rewind',
+    1,
+    'Original request',
+    'Original reply.',
+    'read_file'
+  )
+  await seedCompletedNativeTurn(liveMiss, {
+    sessionId: 'session-attachment-only-unconfirmed-rewind',
+    clientMessageId: 'op-2',
+    prompt: attachmentPrompt(join(missHarness.root, 'shot.png')),
+    reply: 'Reviewed screenshot.',
+    toolCall: { id: 't2', name: 'read_file' },
+    turnIndex: 2
+  })
+  const cursorMiss = liveMiss.cursor()
+  await liveMiss.close()
+
+  await missHarness.writeTranscript([
+    userLine(0, '[Orca: xOriginal request'),
+    replyLine(1, 'Original reply.'),
+    userLine(2, `@${join(missHarness.root, 'shot.png')}`),
+    replyLine(3, 'Reviewed screenshot.')
+  ])
+  const reopenedMiss = await missHarness.openAtRest()
+  expect(reopenedMiss.journal.cursor()).toEqual(cursorMiss)
+  expect(userItemIds(await missHarness.readItems(reopenedMiss.journal))).toEqual([
+    'orca:op-1',
+    'orca:op-2'
+  ])
+})

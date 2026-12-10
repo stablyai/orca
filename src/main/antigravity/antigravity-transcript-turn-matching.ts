@@ -186,9 +186,14 @@ export function antigravityRewindIsConfirmed(
   const commonLength = Math.min(journalTurns.length, transcriptTurns.length)
   for (let index = matchedPrefix + 1; index < commonLength; index++) {
     const journalTurn = journalTurns[index]!
+    const transcriptTurn = transcriptTurns[index]!
     if (
       journalTurn.userItemId !== null &&
-      antigravityUserPromptsMatch(journalTurn, transcriptTurns[index]!)
+      (journalTurn.hasNonText && journalTurn.userTextEmpty
+        ? transcriptTurn.user !== null &&
+          journalTurn.hasAssistText &&
+          antigravityAssistantsMatch(journalTurn, transcriptTurn)
+        : antigravityUserPromptsMatch(journalTurn, transcriptTurn))
     ) {
       return false
     }
