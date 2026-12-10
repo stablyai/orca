@@ -170,6 +170,14 @@ export function keptProviderRelay(chatKey: string): KeptProviderRelay | undefine
   return listed.get(chatKey)
 }
 
+/** True once every daemon start has answered the launch relay listing. */
+export async function areKeptProviderRelaysListed(
+  clients: () => Promise<DaemonClient[]>
+): Promise<boolean> {
+  await listKeptProviderRelays(clients)
+  return launchListed
+}
+
 export function rememberKeptProviderRelay(chatKey: string, relay: KeptProviderRelay): void {
   listed.set(chatKey, relay)
   placedAsks.delete(chatKey)

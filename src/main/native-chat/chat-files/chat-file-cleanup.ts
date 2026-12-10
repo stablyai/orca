@@ -24,7 +24,7 @@ export type ChatFileCleanupEntry = {
   appliesToStrip?: (record: ChatFileCleanupRecord) => boolean
   stripAtRest?: (record: ChatFileCleanupRecord) => Promise<boolean | void>
   removeForChat: (record: ChatFileCleanupRecord) => Promise<void>
-  listCandidates?: () => Promise<readonly ChatFileCleanupCandidate[]>
+  listCandidates?: (isStopped?: () => boolean) => Promise<readonly ChatFileCleanupCandidate[]>
 }
 
 export type ChatFileCleanupDeps = {
@@ -170,7 +170,7 @@ export function createChatFileCleanup(deps: ChatFileCleanupDeps): ChatFileCleanu
         continue
       }
       try {
-        const candidates = await entry.listCandidates()
+        const candidates = await entry.listCandidates(isStopped)
         if (candidates.length > 0) {
           listed.push({ entry, candidates })
         }

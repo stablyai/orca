@@ -154,9 +154,11 @@ describe('agent-home session file cleanup ownership boundary', () => {
     writeFileSync(oldBotStub, JSON.stringify({ [SHARED_TOOL_PROCESS_BOT_FIELD]: '1' }))
     utimesSync(oldBotStub, eightDaysAgo, eightDaysAgo)
 
-    // Must be untouched: live/kept token, fresh bot stub, foreign shapes, other userData, symlinks, oversized, plugin mark
+    // Must be untouched: live/kept token, fresh bot stub, fresh crashed bot file, foreign shapes, other userData, symlinks, oversized, plugin mark
     const liveHermes = join(hermesSessions, 'sess-live.json')
     const freshBotStub = join(hermesSessions, 'bot-fresh-stub.json')
+    const freshCrashedBot = join(hermesSessions, 'bot-crashed-fresh.json')
+    const oldCrashedBot = join(hermesSessions, 'bot-crashed-old.json')
     const otherInstall = join(hermesSessions, 'sess-other-orca.json')
     const missingUserData = join(hermesSessions, 'sess-no-userdata.json')
     const foreignKey = join(hermesSessions, 'foreign-keys.json')
@@ -170,6 +172,20 @@ describe('agent-home session file cleanup ownership boundary', () => {
     writeFileSync(liveHermes, makeOrcaSessionJson(stateDir, 'tok-live'))
     writeFileSync(freshBotStub, JSON.stringify({ [SHARED_TOOL_PROCESS_BOT_FIELD]: '1' }))
     utimesSync(freshBotStub, oneDayAgo, oneDayAgo)
+    writeFileSync(
+      freshCrashedBot,
+      makeOrcaSessionJson(stateDir, 'tok-crashed-bot-fresh', {
+        [SHARED_TOOL_PROCESS_BOT_FIELD]: '1'
+      })
+    )
+    utimesSync(freshCrashedBot, oneDayAgo, oneDayAgo)
+    writeFileSync(
+      oldCrashedBot,
+      makeOrcaSessionJson(stateDir, 'tok-crashed-bot-old', {
+        [SHARED_TOOL_PROCESS_BOT_FIELD]: '1'
+      })
+    )
+    utimesSync(oldCrashedBot, eightDaysAgo, eightDaysAgo)
     writeFileSync(otherInstall, makeOrcaSessionJson(otherUserData, 'tok-other-install'))
     writeFileSync(
       missingUserData,
@@ -223,7 +239,7 @@ describe('agent-home session file cleanup ownership boundary', () => {
 
     const result = await cleanup.sweep()
     expect(result.failed).toBe(0)
-    expect(result.removed).toBe(6)
+    expect(result.removed).toBe(7)
 
     // Dead Orca files removed; empty Antigravity orca-sessions dir removed; Hermes dirs kept
     expect(existsSync(deadHermes)).toBe(false)
@@ -232,6 +248,7 @@ describe('agent-home session file cleanup ownership boundary', () => {
     expect(existsSync(deadCustom)).toBe(false)
     expect(existsSync(deadAgy)).toBe(false)
     expect(existsSync(oldBotStub)).toBe(false)
+    expect(existsSync(oldCrashedBot)).toBe(false)
     expect(existsSync(agySessions)).toBe(false)
     expect(existsSync(hermesSessions)).toBe(true)
     expect(existsSync(hermesProfileSessions)).toBe(true)
@@ -240,6 +257,7 @@ describe('agent-home session file cleanup ownership boundary', () => {
     for (const kept of [
       liveHermes,
       freshBotStub,
+      freshCrashedBot,
       otherInstall,
       missingUserData,
       foreignKey,
@@ -295,6 +313,30 @@ describe('agent-home session file cleanup ownership boundary', () => {
       ]
     })
     expect((await nullRosterCleanup.sweep()).removed).toBe(0)
+    expect(existsSync(deadAgy)).toBe(true)
+
+    // Caller set not ready (e.g. kept daemon callers not yet adopted or newer daemon present) removes nothing
+    const unreadyCleanup = createChatFileCleanup({
+      stateDirectory: stateDir,
+      listHeldSessionIds: () => [],
+      listRecords: () => [],
+      getRecord: () => null,
+      hasLiveChild: () => false,
+      serialize: async (_id, task) => task(),
+      deleteSessionCheckpoints: async () => undefined,
+      logger: silentLogger,
+      extraEntries: [
+        createAgentHomeSessionFileEntry({
+          stateDirectory: stateDir,
+          listRecords: () => [],
+          homeDir: fakeHome,
+          env: {},
+          isCallerSetReady: async () => false,
+          isTokenLive: () => false
+        })
+      ]
+    })
+    expect((await unreadyCleanup.sweep()).removed).toBe(0)
     expect(existsSync(deadAgy)).toBe(true)
 
     // Race: token becomes live between listing and removal -> file stays

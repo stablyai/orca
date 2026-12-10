@@ -11,6 +11,7 @@ import {
   withProviderNaming
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-naming'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { areKeptSharedToolCallersReady } from '../../../bots/tool-relay/kept-tool-grants'
 import { createAgentHomeSessionFileEntry } from '../../../native-chat/chat-files/agent-home-session-file-cleanup'
 import {
   bindHostChatFileCleanup,
@@ -256,7 +257,8 @@ export async function installOnJournal(
         createAgentHomeSessionFileEntry({
           stateDirectory: deps.stateDirectory,
           listRecords: () => (store.readOnly ? null : store.listRecords()),
-          isTokenLive: (token) => sharedToolProcessCaller(token) !== null
+          isTokenLive: (token) => sharedToolProcessCaller(token) !== null,
+          isCallerSetReady: areKeptSharedToolCallersReady
         })
       ],
       logger: deps.logger

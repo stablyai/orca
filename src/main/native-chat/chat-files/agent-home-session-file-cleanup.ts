@@ -15,6 +15,7 @@ import {
 } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { ANTIGRAVITY_ACP_HOME } from '../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { antigravityOrcaHomeFolder } from '../../antigravity/antigravity-agy-orca-home'
 import { resolveDefaultHermesHome } from '../../hermes/hermes-default-home'
@@ -32,6 +33,7 @@ const STAGED_TMP_SUFFIX_RE = /\.[0-9a-f]{12}\.tmp$/
 const MAX_SESSION_FILE_BYTES = 64 * 1024
 const CLOSED_BOT_MARK_MS = 7 * 86_400_000
 const MAX_CANDIDATES_PER_SWEEP = 200
+const MAX_FILES_INSPECTED_PER_SWEEP = 1000
 const YIELD_EVERY = 32
 const OPEN_NOFOLLOW = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0)
 
@@ -39,6 +41,7 @@ export type AgentHomeSessionFileCleanupDeps = {
   stateDirectory: string
   listRecords: () => readonly ChatFileCleanupRecord[] | null
   isTokenLive: (token: string) => boolean
+  isCallerSetReady?: () => Promise<boolean>
   homeDir?: string
   env?: NodeJS.ProcessEnv
   platform?: NodeJS.Platform
@@ -73,11 +76,7 @@ async function listRealDir(dir: string): Promise<Dirent[] | null> {
 async function removeEmptyRealDir(dir: string): Promise<boolean> {
   try {
     const st = await lstat(dir)
-    if (st.isSymbolicLink() || !st.isDirectory()) {
-      return false
-    }
-    await rmdir(dir)
-    return true
+    return st.isSymbolicLink() || !st.isDirectory() ? false : (await rmdir(dir), true)
   } catch {
     return false
   }
@@ -104,16 +103,12 @@ async function readRegularFileBounded(
     }
     const buf = Buffer.allocUnsafe(MAX_SESSION_FILE_BYTES)
     let offset = 0
-    while (offset < MAX_SESSION_FILE_BYTES) {
-      const { bytesRead } = await handle.read(buf, offset, MAX_SESSION_FILE_BYTES - offset, offset)
-      if (bytesRead === 0) {
-        break
-      }
-      offset += bytesRead
+    for (let n = 1; n > 0 && offset < MAX_SESSION_FILE_BYTES; offset += n) {
+      n = (await handle.read(buf, offset, MAX_SESSION_FILE_BYTES - offset, offset)).bytesRead
     }
-    return offset === 0 || offset >= MAX_SESSION_FILE_BYTES
-      ? null
-      : { text: buf.subarray(0, offset).toString('utf-8'), mtimeMs: st.mtimeMs }
+    return offset > 0 && offset < MAX_SESSION_FILE_BYTES
+      ? { text: buf.subarray(0, offset).toString('utf-8'), mtimeMs: st.mtimeMs }
+      : null
   } catch {
     return null
   } finally {
@@ -122,27 +117,23 @@ async function readRegularFileBounded(
 }
 
 function parseOrcaSessionObject(text: string): Record<string, string | null> | null {
-  let parsed: unknown
   try {
-    parsed = JSON.parse(text)
+    const parsed: unknown = JSON.parse(text)
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      return null
+    }
+    const entries = Object.entries(parsed)
+    return entries.length > 0 &&
+      entries.every(
+        ([k, v]) =>
+          (k === SHARED_TOOL_PROCESS_BOT_FIELD || k.startsWith('ORCA_')) &&
+          (typeof v === 'string' || v === null)
+      )
+      ? (parsed as Record<string, string | null>)
+      : null
   } catch {
     return null
   }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    return null
-  }
-  const entries = Object.entries(parsed)
-  if (
-    entries.length === 0 ||
-    entries.some(
-      ([k, v]) =>
-        (k !== SHARED_TOOL_PROCESS_BOT_FIELD && !k.startsWith('ORCA_')) ||
-        (typeof v !== 'string' && v !== null)
-    )
-  ) {
-    return null
-  }
-  return parsed as Record<string, string | null>
 }
 
 async function isRemovableOrcaSessionFile(
@@ -157,10 +148,14 @@ async function isRemovableOrcaSessionFile(
   if (!file || !record) {
     return false
   }
-  const keys = Object.keys(record)
-  // A closed bot chat's token-free stub (`{"orcaBot":"1"}`) keeps its 7-day refusal window.
-  if (keys.length === 1 && record[SHARED_TOOL_PROCESS_BOT_FIELD] === '1') {
-    return nowMs - file.mtimeMs >= CLOSED_BOT_MARK_MS
+  // Any bot session file (closed stub or crash leftover) keeps its 7-day refusal window.
+  if (record[SHARED_TOOL_PROCESS_BOT_FIELD] === '1') {
+    if (nowMs - file.mtimeMs < CLOSED_BOT_MARK_MS) {
+      return false
+    }
+    if (Object.keys(record).length === 1) {
+      return true
+    }
   }
   const fileUserData = record.ORCA_USER_DATA_PATH
   const rawToken = record[ORCA_AGENT_SESSION_TOOL_TOKEN_ENV]
@@ -182,19 +177,27 @@ async function collectProviderHomes(
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform
 ): Promise<string[]> {
+  const explicit = env[place.homeEnv]?.trim()
   const rawHomes: string[] = [
     place.provider === 'hermes'
       ? resolveDefaultHermesHome({ homeDir, env, platform })
       : join(homeDir, ...place.defaultHome.split('/')),
-    ...(env[place.homeEnv]?.trim() ? [env[place.homeEnv]!.trim()] : [])
+    ...(explicit && isAbsolute(explicit) ? [explicit] : [])
   ]
   for (const record of records) {
-    if (record.provider !== place.provider || record.location?.wslDistro != null) {
+    const remote =
+      record.location &&
+      (record.location.executionHostId !== LOCAL_EXECUTION_HOST_ID ||
+        record.location.wslDistro != null)
+    if (record.provider !== place.provider || remote) {
       continue
     }
     for (const home of [record.accountHome, record.launchedAccount?.accountHome]) {
-      const trimmed = home && isLegacyAgentSessionAccountHome(home) ? home.path.trim() : ''
-      if (!trimmed || !home || !isLegacyAgentSessionAccountHome(home)) {
+      if (!home || !isLegacyAgentSessionAccountHome(home)) {
+        continue
+      }
+      const trimmed = home.path.trim()
+      if (!trimmed || !isAbsolute(trimmed)) {
         continue
       }
       if (home.variable === place.homeEnv) {
@@ -231,27 +234,55 @@ export function createAgentHomeSessionFileEntry(
   const checkRemovable = (filePath: string, atMs: number) =>
     isRemovableOrcaSessionFile(filePath, deps.stateDirectory, platform, deps.isTokenLive, atMs)
 
+  const limitReached = (candidates: readonly ChatFileCleanupCandidate[], inspected: number) =>
+    candidates.length >= MAX_CANDIDATES_PER_SWEEP || inspected >= MAX_FILES_INSPECTED_PER_SWEEP
+
+  const makeRemover = (provider: string, dir: string, filePath: string) => {
+    const removeFile = async (): Promise<boolean> => {
+      if (!(await checkRemovable(filePath, now()))) {
+        return false
+      }
+      const removed = await unlink(filePath).then(
+        () => true,
+        (e: unknown) => (isDefinitiveAbsence(e) ? false : Promise.reject(e))
+      )
+      if (removed && provider === 'antigravity') {
+        await removeEmptyRealDir(dir)
+      }
+      return removed
+    }
+    return provider !== 'hermes'
+      ? removeFile
+      : async () => {
+          let removed = false
+          await inSessionFileTurn(filePath.replace(STAGED_TMP_SUFFIX_RE, ''), async () => {
+            removed = await removeFile()
+          })
+          return removed
+        }
+  }
+
   return {
     name: 'agent-home-sessions',
     // Session files are owned by token liveness, not chat record lifetime.
     removeForChat: async () => undefined,
-    listCandidates: async () => {
+    listCandidates: async (isStopped = () => false) => {
       const records = deps.listRecords()
-      if (!records) {
+      if (!records || isStopped() || (deps.isCallerSetReady && !(await deps.isCallerSetReady()))) {
         return []
       }
       const nowMs = now()
       const candidates: ChatFileCleanupCandidate[] = []
       let visited = 0
+      let inspected = 0
 
       for (const place of SHARED_TOOL_PROCESS_SESSION_FILES) {
-        const homes = await collectProviderHomes(place, records, homeDir, env, platform)
-        for (const home of homes) {
-          if (candidates.length >= MAX_CANDIDATES_PER_SWEEP) {
+        for (const home of await collectProviderHomes(place, records, homeDir, env, platform)) {
+          if (isStopped() || limitReached(candidates, inspected)) {
             return candidates
           }
           const dir = join(home, place.dir)
-          const dirents = await listRealDir(dir)
+          const dirents = await listRealDir(dir).catch(() => null)
           if (!dirents) {
             continue
           }
@@ -262,7 +293,7 @@ export function createAgentHomeSessionFileEntry(
             continue
           }
           for (const entry of dirents) {
-            if (candidates.length >= MAX_CANDIDATES_PER_SWEEP) {
+            if (isStopped() || limitReached(candidates, inspected)) {
               return candidates
             }
             if (++visited % YIELD_EVERY === 0) {
@@ -271,43 +302,14 @@ export function createAgentHomeSessionFileEntry(
             if (!entry.isFile() || !SESSION_FILE_NAME_RE.test(entry.name)) {
               continue
             }
+            inspected += 1
             const filePath = join(dir, entry.name)
-            if (!(await checkRemovable(filePath, nowMs))) {
-              continue
+            if (await checkRemovable(filePath, nowMs)) {
+              candidates.push({
+                path: filePath,
+                remove: makeRemover(place.provider, dir, filePath)
+              })
             }
-            const removeFile = async (): Promise<boolean> => {
-              if (!(await checkRemovable(filePath, now()))) {
-                return false
-              }
-              try {
-                await unlink(filePath)
-              } catch (error) {
-                if (isDefinitiveAbsence(error)) {
-                  return false
-                }
-                throw error
-              }
-              if (place.provider === 'antigravity') {
-                await removeEmptyRealDir(dir)
-              }
-              return true
-            }
-            candidates.push({
-              path: filePath,
-              remove:
-                place.provider === 'hermes'
-                  ? async () => {
-                      let removed = false
-                      await inSessionFileTurn(
-                        filePath.replace(STAGED_TMP_SUFFIX_RE, ''),
-                        async () => {
-                          removed = await removeFile()
-                        }
-                      )
-                      return removed
-                    }
-                  : removeFile
-            })
           }
         }
       }
