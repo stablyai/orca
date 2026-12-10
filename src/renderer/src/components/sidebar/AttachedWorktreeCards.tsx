@@ -19,6 +19,8 @@ import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualif
 import { botWorkerLineRowKey } from '../../../../shared/sidebar-list/sidebar-reveal-target'
 import { botLineLanes, lanesNeedingYouFirst } from '../../../../shared/bots/bot-line-lanes'
 import { useWorktreeActivityStatuses } from './workspace-card/activity/use-worktree-activity-statuses'
+import { useSidebarKeyboardPreviewIdentity } from './worktree-list/navigation/sidebar-keyboard-preview'
+import { recordCycledRowSection } from './worktree-list/navigation/cycled-workspace-activation'
 
 const COMPACT_LINES = { compactLine: true }
 const CHILDREN_INLINE_STYLE = getLineageChildrenInlineStyle(LINEAGE_CHILDREN_INLINE_OFFSET)
@@ -50,12 +52,17 @@ export function AttachedWorktreeCards({
   onOpen?: () => void
 }): React.JSX.Element {
   // Full-page Tasks/Activity views have no selected workspace card, as in the workspace list.
-  const activeWorktreeId = useAppStore((s) =>
+  const storeActiveWorktreeId = useAppStore((s) =>
     s.activeView === 'tasks' || s.activeView === 'activity'
       ? null
       : getActiveSidebarWorkspaceId(s.activeWorkspaceKey, s.activeWorktreeId)
   )
-  const activeHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
+  const storeActiveHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
+  // A held cycle key previews its row here too, as the Projects viewport does for its own rows.
+  const previewIdentity = useSidebarKeyboardPreviewIdentity()
+  const activePreview = affiliateListMode ? null : previewIdentity
+  const activeWorktreeId = activePreview?.worktreeId ?? storeActiveWorktreeId
+  const activeHostId = activePreview?.executionHostId ?? storeActiveHostId
   const repos = useAppStore((s) => s.repos)
   const collapsedGroups = useAppStore((s) => s.collapsedGroups)
   const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
@@ -145,7 +152,14 @@ export function AttachedWorktreeCards({
                     repo={row.repo}
                     isActive={isActive(row.worktree)}
                     isActiveSurface={isActive(row.worktree)}
-                    onWorktreeCardClick={onOpen}
+                    onWorktreeCardClick={() => {
+                      recordCycledRowSection({
+                        section: 'bots',
+                        worktree: row.worktree,
+                        repo: row.repo
+                      })
+                      onOpen?.()
+                    }}
                     hideRepoBadge={false}
                     showProjectName={showProjectName}
                     compactLine

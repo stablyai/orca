@@ -7,7 +7,6 @@ import {
 } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
 import { WorktreeSidebarDropIndicator } from '@/components/sidebar/worktree-list/drag/WorktreeSidebarDropIndicator'
 import { SidebarSectionHeader } from '@/components/sidebar/SidebarSectionHeader'
-import { selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { useTranslate } from '@/i18n/use-translate'
 import { updateBot, useBotHomeWorkspaces, useBots } from '@/lib/bot-catalog'
@@ -16,10 +15,7 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { cn } from '@/lib/class-names'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
-import {
-  folderWorkspaceKey,
-  getActiveSidebarWorkspaceId
-} from '../../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { botGroupMemberBots } from '../../../../shared/bots/bot-sidebar-entries'
 import { botSidebarEntryKey, getHostKeyedBotSidebarEntries } from './bot-sidebar-entry-keys'
 import { readBotHostState } from '@/lib/bot-catalog-snapshot'
@@ -28,7 +24,7 @@ import { BotGroupRow } from './BotGroupRow'
 import { SharedBotRequestRows } from './sharing/SharedBotRequestRows'
 import { useSharedBotRequests } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotGroupDelete } from './use-bot-group-delete'
-import { findBotGroupRoom, type BotGroup } from '../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { BotSidebarNewMenu } from './BotSidebarNewMenu'
 import { BotSidebarHeaderTools } from './BotSidebarHeaderTools'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
@@ -54,6 +50,7 @@ import { BotsRevealProvider } from './bots-sidebar-reveal-context'
 import { SidebarBotsEmptyState } from './SidebarBotsEmptyState'
 import { BotSidebarVirtualRows } from './BotSidebarVirtualRows'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
+import { useBotSidebarActiveSelection, useBotSidebarCycleSync } from './use-bot-sidebar-cycle-sync'
 
 /** Lists bots from this computer and paired servers in the sidebar. */
 export function SidebarBotsSection({
@@ -68,17 +65,9 @@ export function SidebarBotsSection({
   const bots = useBots()
   const savedCollapsed = useAppStore((s) => s.collapsedGroups.has(BOTS_GROUP_KEY))
   const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
-  const activeWorkspaceId = useAppStore((s) =>
-    s.activeView === 'tasks' ||
-    s.activeView === 'activity' ||
-    selectActiveBotGroupRoomId(s) !== null
-      ? null
-      : getActiveSidebarWorkspaceId(s.activeWorkspaceKey, s.activeWorktreeId)
-  )
   const groups = useBotGroups()
+  const { activeWorkspaceId, activeGroupId } = useBotSidebarActiveSelection(groups)
   const folderWorkspaces = useBotHomeWorkspaces(bots, groups)
-  const activeRoomId = useAppStore(selectActiveBotGroupRoomId)
-  const activeGroupId = activeRoomId ? findBotGroupRoom(groups, activeRoomId)?.group.id : null
   const deleteGroup = useBotGroupDelete()
   const [newBotOpen, setNewBotOpen] = useState(false)
   const [newMenuOpen, setNewMenuOpen] = useState(false)
@@ -213,6 +202,7 @@ export function SidebarBotsSection({
     getScrollContainer: () => listRef.current
   })
   const listShown = !collapsed && entries.length > 0
+  useBotSidebarCycleSync(entries, listShown, searchOpen)
   const reveal = useBotsSidebarReveal(listRef, listShown, savedEntries, search.endForReveal)
   const handleRenameFromPreview = useCallback(
     (entryKey: string) => {
@@ -360,7 +350,10 @@ export function SidebarBotsSection({
                           group={entry.group}
                           home={entry.home}
                           members={botGroupMemberBots(entry.group, bots)}
-                          isActive={activeGroupId === entry.group.id}
+                          isActive={
+                            activeGroupId === entry.group.id ||
+                            activeWorkspaceId === folderWorkspaceKey(entry.home.id)
+                          }
                           onOpen={onOpenBot}
                           onManageMembers={() => setEditingGroup(entry.group)}
                           onDelete={() => void deleteGroup(entry.group)}

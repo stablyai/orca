@@ -138,3 +138,18 @@ export function useLiveWorkspaceStatuses(workspaceIds: readonly string[]): Workt
     return [...statusById].flatMap(([id, status]) => (down.has(id) ? [] : [status]))
   }, [statusById, downIds])
 }
+
+/** A lane-waiting-on-the-owner predicate over descendant activity statuses, matching AttachedWorktreeCards. */
+export function useLaneNeedsYouPredicate(
+  lineageChildrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>
+): (worktree: Worktree) => boolean {
+  const idsKey = [...lineageChildrenByParentIdentity.values()]
+    .flatMap((children) => children.map((child) => child.id))
+    .join('\n')
+  const ids = useMemo(() => (idsKey ? [...new Set(idsKey.split('\n'))] : []), [idsKey])
+  const statusById = useWorktreeActivityStatuses(ids)
+  return useCallback(
+    (worktree: Worktree) => statusById.get(worktree.id) === 'permission',
+    [statusById]
+  )
+}

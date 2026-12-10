@@ -35,11 +35,66 @@ function showRoomTab(workspace: string, tabId: string): void {
   state.setActiveTabType('agent-session', workspace)
 }
 
+type OpenBotGroupOptions = {
+  shouldActivate?: () => boolean
+  onActivated?: () => void
+}
+
+type BotGroupNavigationSnapshot = Pick<
+  AppState,
+  | 'activeView'
+  | 'activeWorkspaceKey'
+  | 'activeWorktreeId'
+  | 'activeWorkspaceExecutionHostId'
+  | 'activeTabId'
+  | 'worktreeNavHistory'
+  | 'worktreeNavHistoryIndex'
+>
+
+let openBotGroupRoomEpoch = 0
+
+function readNavigationSnapshot(state: AppState): BotGroupNavigationSnapshot {
+  return {
+    activeView: state.activeView,
+    activeWorkspaceKey: state.activeWorkspaceKey,
+    activeWorktreeId: state.activeWorktreeId,
+    activeWorkspaceExecutionHostId: state.activeWorkspaceExecutionHostId,
+    activeTabId: state.activeTabId,
+    worktreeNavHistory: state.worktreeNavHistory,
+    worktreeNavHistoryIndex: state.worktreeNavHistoryIndex
+  }
+}
+
+function navigationSnapshotMatches(a: BotGroupNavigationSnapshot, b: AppState): boolean {
+  return (
+    a.activeView === b.activeView &&
+    a.activeWorkspaceKey === b.activeWorkspaceKey &&
+    a.activeWorktreeId === b.activeWorktreeId &&
+    a.activeWorkspaceExecutionHostId === b.activeWorkspaceExecutionHostId &&
+    a.activeTabId === b.activeTabId &&
+    a.worktreeNavHistory === b.worktreeNavHistory &&
+    a.worktreeNavHistoryIndex === b.worktreeNavHistoryIndex
+  )
+}
+
 /** Opens the group's home and focuses its room tab there, adding the tab the first time. */
-export async function openBotGroup(group: BotGroup): Promise<void> {
+export async function openBotGroup(group: BotGroup, options?: OpenBotGroupOptions): Promise<void> {
   cancelPendingBotThreadOpen()
   cancelPendingChatOpen()
-  await openBotGroupRoom(group, group.id, group.name)
+  const epoch = ++openBotGroupRoomEpoch
+  const navSnapshot = readNavigationSnapshot(useAppStore.getState())
+  const activated = await openBotGroupRoom(group, group.id, group.name, () => {
+    if (epoch !== openBotGroupRoomEpoch) {
+      return false
+    }
+    if (options?.shouldActivate?.() === false) {
+      return false
+    }
+    return navigationSnapshotMatches(navSnapshot, useAppStore.getState())
+  })
+  if (activated) {
+    options?.onActivated?.()
+  }
 }
 
 /** A new thread in the group, opened in its own room tab beside the others. */
