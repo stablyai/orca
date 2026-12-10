@@ -1,8 +1,7 @@
-// A person's Home Chat over its life: opened as it is while it belongs to the agent, else replaced by a
-// new one that takes over its queued messages and its Home name.
+// A person's Home Chat over its life: kept across agent changes, and replaced by a new one that takes
+// over its queued messages and its Home name only when it must be.
 import { randomUUID } from 'node:crypto'
 import { isBotAgent, type Bot } from '../../shared/bot-types'
-import type { StructuredAgentId } from '../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import {
   botHome,
@@ -15,16 +14,7 @@ import {
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import { carryQueuedMessages } from './bot-chat-queued-carry'
 import type { BotChatDependencies, BotChatHost } from './bot-chat-session'
-import type { AgentSessionWireRefusal } from '../../shared/agent-session/failures/agent-session-wire-refusals'
-import { deliver, type BotChatSender, type BotRunFields, type Delivered } from './bot-chat-delivery'
-import type { StructuredAgentTurnHost } from '../runtime/orchestration/turn-delivery/send-agent-turn'
 import { botHomeRootOf, nameNewHome } from './bot-home-chat-name'
-
-/** The refusals the composer's picker also gives for a switch it cannot make. */
-const isSwitchRefusal = (refusal: AgentSessionWireRefusal): boolean => {
-  const details: Record<string, unknown> = { ...refusal.details }
-  return details.reason === 'pickDropsApprovals' || details.reason === 'pickUnavailable'
-}
 
 export function botHomeLifecycle(
   deps: Pick<
@@ -211,72 +201,28 @@ export function botHomeLifecycle(
     return saved
   }
 
-  /** The agent a kept Home is owed a switch to: its next send carries it, as the composer's picker does. */
-  const owedSwitch = (host: BotChatHost, bot: Bot, of: BotHomeOf): StructuredAgentId | null => {
-    const home = botHome(bot, of)
-    const record = home ? host.deps.store.getConversation(home) : null
-    return record && botHomeAgent(bot, of) !== bot.agent && record.provider !== bot.agent
-      ? bot.agent
-      : null
-  }
-
-  /** Records the agent a Home now belongs to, once its switch was admitted. */
-  const recordSwitch = (bot: Bot, of: BotHomeOf, sessionId: string): Promise<unknown> =>
-    deps.bots
-      .setHome(bot.id, of, { sessionId, agent: bot.agent })
-      .catch((error: unknown) =>
-        console.warn('[bots] the agent a Home Chat was switched to was not recorded:', error)
-      )
-
-  /** Judged by the agent the Home belongs to, not the CLI it runs, so an in-chat switch keeps it; a
-   *  Home owed a switch is kept too, and moves to the agent on its next send. */
+  /** Judged by the agent the Home belongs to, not the CLI it runs, so an in-chat switch keeps it. */
   const open = (host: BotChatHost, bot: Bot, of: BotHomeOf): Promise<string> | string => {
     const home = botHome(bot, of)
     const record = home ? host.deps.store.getConversation(home) : null
     if (!record) {
       return replace(host, bot, of)
     }
-    if (botHomeAgent(bot, of) === bot.agent || owedSwitch(host, bot, of)) {
+    if (botHomeAgent(bot, of) === bot.agent) {
       return record.sessionId
     }
-    return recordSwitch(bot, of, record.sessionId).then(() => record.sessionId)
+    // Not on the agent yet: kept, and the Home's composer carries the switch with its next send.
+    if (record.provider !== bot.agent) {
+      return record.sessionId
+    }
+    return deps.bots.setHome(bot.id, of, { sessionId: record.sessionId, agent: bot.agent }).then(
+      () => record.sessionId,
+      (error: unknown) => {
+        console.warn('[bots] the agent a Home Chat was kept for was not recorded:', error)
+        return record.sessionId
+      }
+    )
   }
 
-  /** Into the person's Home, moving it to the bot's agent with the send when it is owed that switch.
-   *  A switch the chat refuses (the agent missing on its host, or unable to ask approvals) falls back to
-   *  a new Home on the agent. */
-  const deliverToHome = async (
-    host: BotChatHost,
-    bot: Bot,
-    turnHost: StructuredAgentTurnHost,
-    of: BotHomeOf,
-    text: string,
-    from?: BotChatSender,
-    run?: BotRunFields,
-    /** A chat the caller already chose: it is sent into as it is. */
-    chosen?: string
-  ): Promise<Delivered> => {
-    if (chosen) {
-      return deliver(host, turnHost, bot.id, chosen, text, from, run)
-    }
-    const sessionId = await open(host, bot, of)
-    const agent = owedSwitch(host, bot, of)
-    if (!agent) {
-      return deliver(host, turnHost, bot.id, sessionId, text, from, run)
-    }
-    const targetSelection = {
-      agent,
-      ...(bot.permissionMode && { permissionMode: bot.permissionMode })
-    }
-    const sent = await deliver(host, turnHost, bot.id, sessionId, text, from, run, targetSelection)
-    if (sent.outcome.kind !== 'refused') {
-      await recordSwitch(bot, of, sessionId)
-    } else if (isSwitchRefusal(sent.outcome.refusal)) {
-      const fresh = await replace(host, bot, of)
-      return deliver(host, turnHost, bot.id, fresh, text, from, run)
-    }
-    return sent
-  }
-
-  return { replace, adopt, open, deliverToHome }
+  return { replace, adopt, open }
 }

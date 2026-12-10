@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY } from '../../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { useBotHomeOwedPick, type botHomeOwedPick } from './use-bot-home-owed-pick'
 import type { NativeChatComposerPickedSwitch } from '../controls/native-chat-harness-switcher-options'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
@@ -61,12 +62,15 @@ export function useNativeChatHarnessSwitch(args: {
   sessionId: string
   target: RuntimeClientTarget
   activeAgent: string
+  /** The bot whose workspace this chat is in, when it is one's Home Chat. */
+  bot?: Parameters<typeof botHomeOwedPick>[0]
   worktreeId?: string
   transportEnabled: boolean
   queuedCards?: readonly QueuedMessageCard[]
   onSwitched?: () => void
 }): NativeChatHarnessSwitchControl | null {
   const { sessionId, target, activeAgent, worktreeId, transportEnabled, queuedCards } = args
+  useBotHomeOwedPick(args.bot ?? null, sessionId, activeAgent)
   // Pass requireCurrentContact=true so closed remote chats read existing host status with 0 probes.
   const remoteCapability = useStructuredAgentSessionHostCapabilityState(
     target.kind === 'local' ? null : target,

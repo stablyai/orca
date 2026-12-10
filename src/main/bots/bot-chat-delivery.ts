@@ -1,8 +1,5 @@
 import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
-import {
-  agentSessionSendBodyFingerprint,
-  type StructuredAgentSessionTargetSelection
-} from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   sendAgentTurn,
   type StructuredAgentTurnHost,
@@ -42,8 +39,7 @@ export const deliver = async (
   sessionId: string,
   text: string,
   from?: BotChatSender,
-  run?: BotRunFields,
-  targetSelection?: StructuredAgentSessionTargetSelection
+  run?: BotRunFields
 ): Promise<Delivered> => {
   const sender =
     from === 'bot-created' || from === 'card-answer'
@@ -67,7 +63,6 @@ export const deliver = async (
       operationId,
       expectedRuntimeFence: host.deps.store.requireWritableRecord(sessionId).lease.runtimeFence,
       delivery: 'queue',
-      ...(targetSelection ? { targetSelection } : {}),
       // Asked again once a mutation queued ahead of it lets the send run.
       ...(run?.beforeDelivery ? { beforeRun: () => assertBotRunWanted(run) } : {}),
       ...botRunAdmission(run, () => assertBotRunWanted(run), sessionId, operationId, body)

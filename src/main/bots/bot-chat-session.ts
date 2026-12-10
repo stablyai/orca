@@ -105,7 +105,7 @@ export function botChatSessions(deps: BotChatDependencies) {
     return bot
   }
 
-  const { replace, adopt, open, deliverToHome } = botHomeLifecycle(deps)
+  const { replace, adopt, open } = botHomeLifecycle(deps)
 
   type Locked<T> = (host: BotChatHost, bot: Bot) => Promise<T> | T
   const underLock = <T>(key: string, botId: string, work: Locked<T>): Promise<T> =>
@@ -203,7 +203,7 @@ export function botChatSessions(deps: BotChatDependencies) {
     run?: BotRunFields
   ): Promise<Delivered> =>
     deliverUnderLock(homeLockKey(botId, of), botId, async (host, bot, admitting) =>
-      deliverToHome(host, bot, admitting, of, text, from, run)
+      deliver(host, admitting, botId, await open(host, bot, of), text, from, run)
     )
 
   /** As `sendToChat`, into another of the bot's chats the caller already checked takes mail. */
@@ -235,8 +235,8 @@ export function botChatSessions(deps: BotChatDependencies) {
         sending()
         return admitting.send(...args)
       }
-      const turn = { ...admitting, send }
-      return deliverToHome(host, bot, turn, 'owner', text, 'card-answer', undefined, sessionId)
+      const chat = sessionId ?? (await open(host, bot, 'owner'))
+      return deliver(host, { ...admitting, send }, botId, chat, text, 'card-answer')
     })
   }
 
