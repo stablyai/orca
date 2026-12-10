@@ -18,6 +18,7 @@ import {
 } from '../../host-access/native-chat-code-block-run'
 import { codeBlockTerminalScript } from '../../../../../../shared/code-block-terminal-script'
 import { NativeChatCodeBlockRunOutput } from './NativeChatCodeBlockRunOutput'
+import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 
 /** Code fences need their own copy target rather than the whole chat message. */
 export function NativeChatCodeBlock({
@@ -70,6 +71,14 @@ export function NativeChatCodeBlock({
   const fallbackKey = useId()
   const runKey = `code-run:${blockKey ?? fallbackKey}`
   const runState = useNativeChatCodeBlockRun(runKey)
+  const runTerminal = runState?.status === 'running' ? runState.terminal : undefined
+  // A paired host's PTY streams through its mirror id; this app's own by the id it reported.
+  const runPtyId =
+    host && runTerminal
+      ? host.kind === 'environment'
+        ? toRemoteRuntimePtyId(runTerminal.handle, host.environmentId)
+        : runTerminal.ptyId
+      : null
   const { open: runHidden, setOpen: setRunHidden } = useNativeChatDisclosure(
     blockKey && `code-run-hidden:${blockKey}`,
     false
@@ -152,6 +161,7 @@ export function NativeChatCodeBlock({
           state={runState}
           hidden={runHidden}
           onToggleHidden={() => setRunHidden(!runHidden)}
+          ptyId={runPtyId}
         />
       ) : null}
       {code && !language ? (

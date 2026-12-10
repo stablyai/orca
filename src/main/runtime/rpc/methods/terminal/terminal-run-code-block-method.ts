@@ -47,7 +47,8 @@ export const TERMINAL_RUN_CODE_BLOCK_METHODS = [
         activate: false,
         presentation: 'background'
       })
-      return { terminal: { handle: terminal.handle }, mark }
+      // A local desktop views the run's PTY by its id for Interact; others go through the handle.
+      return { terminal: { handle: terminal.handle, ptyId: terminal.ptyId ?? null }, mark }
     }
   })
 ]

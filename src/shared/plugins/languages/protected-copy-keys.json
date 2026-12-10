@@ -1447,6 +1447,7 @@
     "components.native-chat.runRunning",
     "components.native-chat.runShowOutput",
     "components.native-chat.runTimedOut",
+    "components.native-chat.runWaiting",
     "components.native-chat.urlRequest.decline",
     "components.native-chat.urlRequest.finished",
     "components.native-chat.urlRequest.finishedWith",

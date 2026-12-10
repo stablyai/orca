@@ -54,7 +54,9 @@ export function AgentTerminalPreview({
   className,
   onRequestClose,
   linkSource,
-  onBrowserForeground
+  onBrowserForeground,
+  autoFocus = true,
+  focusRequest = 0
 }: {
   ptyId: string
   /** Host-input facts relayed with the card; null routes bytes by client OS. */
@@ -63,6 +65,10 @@ export function AgentTerminalPreview({
   onRequestClose?: () => void
   linkSource?: DashboardPreviewLinkSource
   onBrowserForeground?: () => void
+  /** Takes the keyboard on connect; an inline view waits for a click or `focusRequest` instead. */
+  autoFocus?: boolean
+  /** Each new value hands the keyboard to the terminal. */
+  focusRequest?: number
 }): React.JSX.Element {
   const t = useTranslate()
   const containerRef = useRef<HTMLDivElement>(null)
@@ -79,6 +85,9 @@ export function AgentTerminalPreview({
   const macOptionAsAltRef = useRef(macOptionAsAlt)
   const terminalInputRef = useRef(terminalInput)
   const onRequestCloseRef = useRef(onRequestClose)
+  const autoFocusRef = useRef(autoFocus)
+  // A focus request made before the terminal connected, honored once on connect.
+  const pendingFocusRef = useRef(false)
   const forcedColors = useForcedColorsPalette()
   const {
     terminalTheme: composedTheme,
@@ -284,7 +293,10 @@ export function AgentTerminalPreview({
       }
       boxFit.schedule()
       gridClaim.schedule()
-      terminal.focus()
+      if (autoFocusRef.current || pendingFocusRef.current) {
+        pendingFocusRef.current = false
+        terminal.focus()
+      }
     }
 
     const releaseTerminal = (): void => {
@@ -362,6 +374,14 @@ export function AgentTerminalPreview({
     settings?.terminalLineHeight,
     settings?.terminalLigatures
   ])
+
+  useEffect(() => {
+    if (focusRequest > 0) {
+      const terminal = terminalRef.current
+      pendingFocusRef.current = !terminal
+      terminal?.focus()
+    }
+  }, [focusRequest])
 
   // Apply appearance and OS Option-as-Alt changes without reconnecting the PTY or repainting its snapshot.
   useEffect(() => {
