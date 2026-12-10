@@ -237,14 +237,7 @@ export class TelegramBridge {
       client,
       stateStore: this.deps.stateStore,
       getBot: () => this.deps.getBotForTelegramId(id),
-      // One slot per message the answer covers; the first carries the reply target.
-      finishSlot: async (extId, count) => {
-        const slot = await this.slots.finish(client, extId)
-        for (let i = 1; i < count; i += 1) {
-          await this.slots.finish(client, extId)
-        }
-        return slot
-      },
+      finishSlot: (extId, count) => this.slots.finishOldest(client, extId, count),
       progress: this.progress,
       onRetryAfter: (delayMs) => this.scheduleDrainRetry(id, delayMs),
       now: () => this.now()
