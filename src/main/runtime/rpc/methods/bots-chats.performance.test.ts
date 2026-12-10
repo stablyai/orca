@@ -28,6 +28,7 @@ const id = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')
 
 // Guards #63335: a bot's chats came from a full record scan per bot and two party queries per chat.
 describe('bots.chats at fleet scale', () => {
+  // Seeds and scans 28,000 real records twice, slower than the default on CI runners.
   it('lists the same rows from the workspace index and one party query per bot', async () => {
     const root = await scaleDirectory()
     const bots = Array.from({ length: BOTS }, (_, i) => ({
