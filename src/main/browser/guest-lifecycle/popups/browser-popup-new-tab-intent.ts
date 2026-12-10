@@ -49,11 +49,18 @@ export function waitsForPopupOpener(
   details: NewBrowserTabPopupRequest,
   observed: ObservedBrowserGuestGesture | null
 ): boolean {
+  if (!isNewBrowserTabPopupIntent(details) || normalizeBrowserPopupUrl(details.url) === null) {
+    return false
+  }
+  if (details.disposition === 'foreground-tab') {
+    return observed?.fromThisDesktop === true
+  }
+  // Featureless new-window opens resolve their opener through the created child. Unobserved scripted
+  // opens must wait for that check too, or scripts that need window.opener lose it to a URL-only tab.
+  // Paired-viewer opens (observed, but not from this desktop) still convert immediately.
   return (
-    observed?.fromThisDesktop === true &&
-    (details.disposition === 'foreground-tab' || details.disposition === 'new-window') &&
-    isNewBrowserTabPopupIntent(details) &&
-    normalizeBrowserPopupUrl(details.url) !== null
+    details.disposition === 'new-window' &&
+    (observed?.fromThisDesktop === true || observed === null)
   )
 }
 
