@@ -101,6 +101,39 @@ export function isForegroundHedgeSuperseded(
   )
 }
 
+// Logs the hedge once its dial starts (the recovery dial first checks the abort right before dialing),
+// and its abort once the retained session answers or the direct path cut over.
+export function trackForegroundHedge(
+  logical: StableLogicalRpcClient,
+  inboundBefore: number,
+  resumeGeneration: number,
+  log: RelayRecoveryLog
+): { superseded: () => boolean; finish: () => void } {
+  let fired = false
+  let superseded = false
+  return {
+    superseded: () => {
+      superseded ||= isForegroundHedgeSuperseded(logical, inboundBefore, resumeGeneration)
+      if (!fired && !superseded) {
+        fired = true
+        relayDiagnosticLog.logRelayForegroundHedge(log, 'fired')
+      }
+      return superseded
+    },
+    finish: () => {
+      if (!fired || !superseded) {
+        return
+      }
+      if (logical.getActivePath() !== 'relay') {
+        relayDiagnosticLog.logRelayForegroundHedge(log, 'direct-won')
+      } else if (logical.getGeneration() === resumeGeneration) {
+        // A new relay generation is the hedge itself winning, not an abort.
+        relayDiagnosticLog.logRelayForegroundHedge(log, 'relay-answered')
+      }
+    }
+  }
+}
+
 export type SupervisorRuntime = {
   logical: StableLogicalRpcClient
   backgroundGrace: MobileRelayBackgroundGrace
