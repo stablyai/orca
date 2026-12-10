@@ -5,10 +5,14 @@ import { Button } from '../ui/button'
 import { useAppStore } from '@/store'
 import { publishBots, setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { refreshAccessRequests } from '@/lib/bot-access-requests'
+import { useHostBots } from '@/lib/bot-catalog'
 import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { BotWhoCanAskInsetList } from './BotWhoCanAskInsetList'
 import type { ConnectorAccessRequest } from '../../../../shared/connector-bot-access-contract'
+import { botMemberSource, type Bot } from '../../../../shared/bot-types'
+import { BotUpdate } from '../../../../shared/rpc-contract/bots-lifecycle-params'
+import { applyBotUpdates } from '../../../../shared/rpc-contract/bots-params'
 import { BotWhoCanAskList, type BotWhoCanAskService } from './BotWhoCanAskList'
 import { useConfirmBotAccess } from './bot-access-confirm'
 
@@ -80,15 +84,26 @@ function setup(requests: ConnectorAccessRequest[] = []): void {
       storage: { kind: 'os-keychain' }
     },
     'google.status': { client: null, accounts: [], bots: [] },
-    'bots.list': { bots: [{ ...remote, hostId: 'local' }] },
     'bots.access.list': { ok: true, value: requests },
     'bots.access.decide': { ok: true }
   }
-  window.api.runtimeEnvironments.call = async ({ method }) => ({
+  // The host's copy of the bot: a confirmed Add people saves to it, and later reads see it.
+  let hosted: Bot = { ...remote, hostId: 'local' }
+  const answer = (method: string, params: unknown): unknown => {
+    if (method === 'bots.update') {
+      const update = BotUpdate.safeParse(params)
+      if (update.success) {
+        hosted = applyBotUpdates(hosted, update.data.updates)
+      }
+      return { bot: hosted }
+    }
+    return method === 'bots.list' ? { bots: [hosted] } : (results[method] ?? {})
+  }
+  window.api.runtimeEnvironments.call = async ({ method, params }) => ({
     id: 'access-example',
     ok: true,
     _meta: { runtimeId: 'access-example' },
-    result: results[method] ?? {}
+    result: answer(method, params)
   })
 }
 function OpenConfirm(): React.JSX.Element {
@@ -141,12 +156,19 @@ export const remoteConfirm = defineFixture({
 
 const walkthroughService: BotWhoCanAskService = {
   ...service,
+  listed: (members) => members.filter((member) => botMemberSource(member) === 'slack'),
   stamp: { source: 'slack', workspaceId: 'T1' },
   search: async () => ({
     ok: true,
     value: { members: [{ id: 'U-riley', name: 'Riley Chen' }], complete: true }
   }),
   accessRequests: { source: 'slack', workspaceId: 'T1' }
+}
+
+// Read from the host's listing, as the app does, so a saved Add people shows up.
+function HostedList({ List }: { List: typeof BotWhoCanAskInsetList }): React.JSX.Element {
+  const bot = useHostBots(HOST).find((entry) => entry.id === remote.id) ?? remote
+  return <List bot={bot} service={walkthroughService} />
 }
 
 // A reused page keeps answered request IDs, so each setup seeds new ones.
@@ -178,7 +200,7 @@ function accessFocusFixture(List: typeof BotWhoCanAskInsetList): ReturnType<type
     render: () => (
       <ConfirmationDialogProvider>
         <div className="bg-sidebar p-3 text-sidebar-foreground">
-          <List bot={remote} service={walkthroughService} />
+          <HostedList List={List} />
         </div>
       </ConfirmationDialogProvider>
     ),
