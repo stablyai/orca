@@ -219,9 +219,8 @@ export class LarkHttpTransport {
   private async executeWithAuthRetry<T>(work: (token: string) => Promise<T>): Promise<T> {
     let tokenRefreshed = false
     for (let rateAttempt = 0; ; rateAttempt += 1) {
-      const token = await this.getTenantAccessToken(tokenRefreshed)
       try {
-        return await work(token)
+        return await work(await this.getTenantAccessToken())
       } catch (error) {
         if (!tokenRefreshed && isLarkTokenExpiredError(error)) {
           this.tokenCache = null

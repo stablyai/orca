@@ -159,8 +159,36 @@ describe('LarkRestClient', () => {
     expect(client.lastErrors()[0]).toMatchObject({ httpStatus: 429, code: 99991400 })
   })
 
+  it('retries a rate-limited token fetch and reuses the token afterwards', async () => {
+    let tokenCalls = 0
+    const server = await startMockServer((req, _body, res) => {
+      if (req.url === '/open-apis/auth/v3/tenant_access_token/internal') {
+        tokenCalls += 1
+        if (tokenCalls === 1) {
+          sendJson(res, 429, { code: 99991400, msg: 'rate limited' })
+          return
+        }
+        sendJson(res, 200, { code: 0, tenant_access_token: 'tok_rl2', expire: 7200 })
+        return
+      }
+      sendJson(res, 200, { code: 0, bot: { open_id: 'ou_b', activate_status: 2 } })
+    })
+    closers.push(server.close)
+    const client = new LarkRestClient({
+      appId: 'cli_testapp00000001',
+      appSecret: 'sec_test_1',
+      region: 'feishu',
+      baseUrl: server.baseUrl,
+      sleep: async () => {}
+    })
+    await client.getBotInfo()
+    await client.getBotInfo()
+    expect(tokenCalls).toBe(2)
+  })
+
   it('classifies pending admin approval vs connected vs auth error in probeAccess', async () => {
-    let mode: 'connected' | 'pending_scope' | 'inactive_bot' | 'auth_error' = 'connected'
+    let mode: 'connected' | 'pending_scope' | 'inactive_bot' | 'auth_error' | 'list_auth_error' =
+      'connected'
 
     const server = await startMockServer((req, _body, res) => {
       if (req.url === '/open-apis/auth/v3/tenant_access_token/internal') {
@@ -190,6 +218,10 @@ describe('LarkRestClient', () => {
         return
       }
       if (req.url?.startsWith('/open-apis/im/v1/messages')) {
+        if (mode === 'list_auth_error') {
+          sendJson(res, 401, { code: 10014, msg: 'invalid token' })
+          return
+        }
         if (mode === 'pending_scope') {
           sendJson(res, 403, { code: 99991672, msg: 'Access denied: missing im:message.group_msg' })
           return
@@ -229,6 +261,13 @@ describe('LarkRestClient', () => {
     expect(await makeClient().probeAccess()).toMatchObject({
       status: 'pending_admin',
       groupMsgStatus: 'pending_admin'
+    })
+
+    mode = 'list_auth_error'
+    expect(await makeClient().probeAccess()).toMatchObject({
+      status: 'auth_error',
+      botOpenId: 'ou_bot_probe',
+      errorCode: 10014
     })
 
     mode = 'auth_error'

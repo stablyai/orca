@@ -5,14 +5,12 @@ import {
   asLarkNumber,
   asLarkRecord,
   asLarkString,
-  isLarkAuthError,
-  isLarkPermissionPendingError,
-  LarkApiError,
   LarkHttpTransport,
   type LarkApiErrorRecord,
   type LarkRawRecord,
   type LarkRestClientOptions
 } from './lark-http-transport'
+import { classifyProbeError } from './lark-probe-error'
 
 export {
   isLarkAuthError,
@@ -294,12 +292,9 @@ export class LarkRestClient {
     try {
       info = await this.getBotInfo()
     } catch (error) {
-      const errorCode = error instanceof LarkApiError ? error.code : null
-      if (isLarkAuthError(error)) {
-        return { status: 'auth_error', groupMsgStatus: 'unknown', errorCode }
-      }
-      if (isLarkPermissionPendingError(error)) {
-        return { status: 'pending_admin', groupMsgStatus: 'pending_admin', errorCode }
+      const failed = classifyProbeError(error, {})
+      if (failed) {
+        return failed
       }
       throw error
     }
@@ -316,10 +311,9 @@ export class LarkRestClient {
       await this.listMessages({ containerId: chat.chatId, pageSize: 1 })
       return { status: 'connected', ...id, groupMsgStatus: 'active' }
     } catch (error) {
-      const errorCode = error instanceof LarkApiError ? error.code : null
-      return isLarkPermissionPendingError(error)
-        ? { status: 'pending_admin', ...id, groupMsgStatus: 'pending_admin', errorCode }
-        : { status: 'connected', ...id, groupMsgStatus: 'unknown' }
+      return (
+        classifyProbeError(error, id) ?? { status: 'connected', ...id, groupMsgStatus: 'unknown' }
+      )
     }
   }
 }
