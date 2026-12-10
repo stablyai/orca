@@ -49,7 +49,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       ...BOT_NOTES,
       "What each is for is the first paragraph of its SOUL.md. `orca orchestration send --to bot:<name>` mails that bot's Chat.",
-      '"Reports to" names the bot it reports to on its computer, and "Reports" the bots that report to it; a bot with no "Reports to" line reports to its owner. Change it with `orca bot set`.',
+      '"Reports to" names the bot it reports to on its computer, and "Reports" the bots that report to it; a bot with no "Reports to" line reports to its owner. Change it with `orca bot set --bot <name> --reports-to <bot|owner>`.',
       "It also lists paired servers' bots (`--on <server>`) and, on a paired server, its connected paired computers with the bots each lets this Orca ask (`--on-client <computer>`)."
     ]
   },
