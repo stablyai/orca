@@ -143,8 +143,8 @@ export function openWorkspaceLayoutFrameSync(
       changed,
       cache
     )
-    const builtKeys = [...fullBuilt, ...workspaceBuilt]
     const patch = layoutFrameFlushPatch(base, cache, { fullBuilt, workspaceBuilt, rebound }, holds)
+    const builtKeys = [...fullBuilt, ...workspaceBuilt]
     const paneStarts = framePaneStartsPatch(base, changed, cache, paneStartsShown)
     // Before the flush writes any title: the oracle's full build reads the layer as it stood.
     const liveTitles =

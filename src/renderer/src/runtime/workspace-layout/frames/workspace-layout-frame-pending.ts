@@ -1,12 +1,8 @@
-// Accumulate per-record changes until flush. Bindings/live titles apply alone; other records require a workspace build.
+// Accumulate per-record changes until flush. Pane trees, bindings and live titles patch in place; other records rebuild.
 
 import type { TerminalTabTitleUpdate } from '@/store/terminals/tabs/presentation/terminal-tab-title-batch'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
-import { liveTitleUpdates } from './workspace-layout-frame-changes'
-import {
-  sameJson,
-  sameJsonExcluding
-} from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
+import { droppedLiveTitle, liveTitleUpdates } from './workspace-layout-frame-changes'
 import type {
   WorkspaceLayoutChangeFrame,
   WorkspaceLayoutRecordsFrame
@@ -15,10 +11,7 @@ import type {
   PublishedTab,
   PublishedWorkspaceLayout
 } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import type {
-  PublishedPaneTree,
-  WorkspaceLayoutRecordChange
-} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-records'
+import type { WorkspaceLayoutRecordChange } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-records'
 import { verifyRendererUnshownTracking } from '../testing/renderer-layout-cache-oracle-harness'
 
 export type PendingWorkspaceChanges = {
@@ -37,24 +30,6 @@ export function pendingWorkspaceChanges(
     pending.set(key, changes)
   }
   return changes
-}
-
-const LIVE_PANE_FIELDS = new Set(['liveTitle', 'ptyId', 'ptyGeneration'])
-
-/** Whether two pane trees match outside their panes' live titles and bindings. */
-function sameUnboundPaneTree(
-  a: Pick<PublishedPaneTree, 'root' | 'chatLeafId' | 'panes'>,
-  b: Pick<PublishedPaneTree, 'root' | 'chatLeafId' | 'panes'>
-): boolean {
-  if (a === b) {
-    return true
-  }
-  return (
-    a.chatLeafId === b.chatLeafId &&
-    a.panes.length === b.panes.length &&
-    sameJson(a.root, b.root) &&
-    a.panes.every((pane, index) => sameJsonExcluding(pane, b.panes[index], LIVE_PANE_FIELDS))
-  )
 }
 
 function holdsLeaf(layouts: readonly PublishedWorkspaceLayout[], leafId: string): boolean {
@@ -84,7 +59,7 @@ function notePendingRecordChange(
   }
   for (const tree of change.paneTrees?.set ?? []) {
     const shown = before.tabs.find((tab) => tab.id === tree.tabId)
-    if (!shown?.terminal || !sameUnboundPaneTree(shown.terminal, tree)) {
+    if (!shown?.terminal || !tree.root) {
       pending.rebuild = true
     } else if (!pending.titled.has(shown.entityId)) {
       pending.titled.set(shown.entityId, shown)
@@ -250,9 +225,13 @@ export function classifyFlushWorkspaces(
     } else if (changes?.rebuild) {
       workspaceBuilt.push(key)
     } else if (changes) {
-      titleUpdates.push(...liveTitleUpdates(changes.titled, layout, activeLeafIdOf))
-      // Reconcile pane bindings and activeLeafId on title-only flushes too: a pane's local bind can beat main's frame.
-      rebound.push(key)
+      if (droppedLiveTitle(changes.titled, layout, activeLeafIdOf)) {
+        workspaceBuilt.push(key)
+      } else {
+        titleUpdates.push(...liveTitleUpdates(changes.titled, layout, activeLeafIdOf))
+        // Reconcile pane trees, bindings and activeLeafId in place without a full workspace build.
+        rebound.push(key)
+      }
     }
   }
   pending.clear()

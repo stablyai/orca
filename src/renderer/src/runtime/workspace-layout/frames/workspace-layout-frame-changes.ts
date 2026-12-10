@@ -27,3 +27,25 @@ export function liveTitleUpdates(
   }
   return updates
 }
+
+/** True when a retitled or restructured tab lost its focused pane's live title, needing a workspace build. */
+export function droppedLiveTitle(
+  titled: ReadonlyMap<string, PublishedTab>,
+  next: PublishedWorkspaceLayout,
+  focusedLeafId: (tabId: string) => string | null | undefined
+): boolean {
+  for (const tab of next.tabs) {
+    const shownTab = titled.get(tab.entityId)
+    if (!tab.terminal || !shownTab) {
+      continue
+    }
+    const focused = focusedLeafId(tab.entityId)
+    if (
+      shownLiveTitle(shownTab, focused) !== undefined &&
+      shownLiveTitle(tab, focused) === undefined
+    ) {
+      return true
+    }
+  }
+  return false
+}
