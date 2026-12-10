@@ -11,9 +11,17 @@ export function createUiSettingsActions(set: UISliceSet, get: UISliceGet): Parti
   return {
     settingsWindowOpen: false,
     settingsWindowMaximized: readSettingsWindowMaximized(),
+    // Invariant: Settings open and maximized <=> activeView 'settings'. Maximized, it is the full page it always was,
+    // so everything that asks "is the workspace on screen?" through activeView keeps the right answer. Floating, the
+    // view behind it stays the active one.
     setSettingsWindowMaximized: (maximized) => {
       writeSettingsWindowMaximized(maximized)
-      set({ settingsWindowMaximized: maximized })
+      set((state) => ({
+        settingsWindowMaximized: maximized,
+        ...(state.settingsWindowOpen
+          ? { activeView: maximized ? 'settings' : state.previousViewBeforeSettings }
+          : {})
+      }))
     },
     openSettingsPage: () => {
       if (get().settingsWindowOpen) {
@@ -21,19 +29,26 @@ export function createUiSettingsActions(set: UISliceSet, get: UISliceGet): Parti
       }
       // Why: settings search is a transient filter; opening Settings shouldn't inherit hidden sections from last visit.
       get().setSettingsSearchQuery('')
-      set((state) => ({
-        settingsWindowOpen: true,
-        // Why: legacy 'settings' views fold back to the page behind the window.
-        ...(state.activeView === 'settings'
-          ? { activeView: state.previousViewBeforeSettings }
-          : { previousViewBeforeSettings: state.activeView })
-      }))
+      set((state) => {
+        // Why: preserve the originating view so leaving Settings returns there; a legacy 'settings' view keeps the last.
+        const behind =
+          state.activeView === 'settings' ? state.previousViewBeforeSettings : state.activeView
+        return {
+          settingsWindowOpen: true,
+          previousViewBeforeSettings: behind,
+          activeView: state.settingsWindowMaximized ? 'settings' : behind
+        }
+      })
     },
-    closeSettingsPage: () => set({ settingsWindowOpen: false }),
+    closeSettingsPage: () =>
+      set((state) => ({
+        settingsWindowOpen: false,
+        ...(state.activeView === 'settings' ? { activeView: state.previousViewBeforeSettings } : {})
+      })),
     leaveSettingsWindow: () => {
       void leaveSettingsThen(
         () => get().settingsWindowOpen,
-        () => set({ settingsWindowOpen: false })
+        () => get().closeSettingsPage()
       )
     },
     settingsNavigationTarget: null,

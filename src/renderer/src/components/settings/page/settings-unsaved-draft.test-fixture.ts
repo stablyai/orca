@@ -17,7 +17,7 @@ export function openSettingsWithUnsavedDraft(): UnsavedSettings {
         resolve = r
       })
   )
-  useAppStore.setState({ settingsWindowOpen: true })
+  useAppStore.getState().openSettingsPage()
   return {
     answer: async (discard) => {
       resolve(discard)
@@ -26,7 +26,7 @@ export function openSettingsWithUnsavedDraft(): UnsavedSettings {
     },
     close: () => {
       unregister()
-      useAppStore.setState({ settingsWindowOpen: false })
+      useAppStore.getState().closeSettingsPage()
     }
   }
 }

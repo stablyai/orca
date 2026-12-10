@@ -1,4 +1,5 @@
 import { requestBrowserFocus } from '@/components/browser-pane/host-guest/input/browser-focus'
+import { isFocusInSettingsWindow } from '@/components/settings/window/settings-window-focus'
 import { findVisibleBrowserLinkTarget } from './visible-browser-link-target'
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { resolveLinkOpenSidePlacement } from '../../links/placement/adjacent-link-open-group'
@@ -98,11 +99,7 @@ export function prepareRemoteHttpLinkTab(
   return placement ?? {}
 }
 
-/**
- * A link clicked in Agents View lands in the workspace's tab layout, so bring that layout on screen. Settings floats
- * over that layout, so it leaves too (after its discard check): the workspace may already be the one behind it, and
- * then nothing else here would move Settings out of the way.
- */
+/** A link clicked in Agents View lands in the workspace's tab layout, so bring that layout on screen. */
 export function showWorkspaceTabs(
   state: Pick<
     HttpLinkBrowserTabState,
@@ -116,7 +113,8 @@ export function showWorkspaceTabs(
   if (state.activeView !== 'terminal') {
     state.setActiveView?.('terminal')
   }
-  if (state.settingsWindowOpen) {
+  // Floating Settings gives way only to a tab it opened itself, not to a link clicked in the workspace beside it.
+  if (state.settingsWindowOpen && isFocusInSettingsWindow()) {
     state.leaveSettingsWindow?.()
   }
 }
