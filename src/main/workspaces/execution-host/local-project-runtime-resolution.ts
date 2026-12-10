@@ -18,7 +18,10 @@ import {
 } from './local-folder-runtime'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import { projectMatchesRepo } from '../../../shared/project/project-repo-match'
-import type { LocalWindowsTerminalRuntimeOptions } from '../../../shared/shell/launch/local-windows-terminal-runtime'
+import {
+  WINDOWS_HOST_LAST_RESORT_SHELL,
+  type LocalWindowsTerminalRuntimeOptions
+} from '../../../shared/shell/launch/local-windows-terminal-runtime'
 import { resolveLocalPtyOptions, type LocalPtySettings } from './local-project-runtime-pty-options'
 
 import {
@@ -286,6 +289,6 @@ export function resolvePlainTerminalPtyOptions(
       workspace?.connectionId
     ),
     requestedShellOverride,
-    process.env.COMSPEC || 'powershell.exe'
+    process.env.COMSPEC || WINDOWS_HOST_LAST_RESORT_SHELL
   )
 }

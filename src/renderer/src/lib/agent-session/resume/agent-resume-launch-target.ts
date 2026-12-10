@@ -170,13 +170,12 @@ export function resolveAgentResumeLaunchTarget(
   const spawnsInServerShell =
     !REMOTE_RUNTIME_PTY_HONOURS_TAB_SHELL_OVERRIDE &&
     parseExecutionHostId(args.executionHostId)?.kind === 'runtime'
-  // Why: a host runtime spawns a WSL shell choice as COMSPEC (cmd.exe); quote for that shell.
+  // Why: quote for the shell a Windows-host runtime actually spawns in place of a WSL choice.
   const localTabShell =
     !isRemote && args.projectRuntime?.status === 'resolved' && platform === 'win32'
       ? getHostShellForProjectRuntime(
           args.tabShellOverride?.trim() || undefined,
-          args.terminalWindowsShell?.trim() || undefined,
-          'cmd.exe'
+          args.terminalWindowsShell?.trim() || undefined
         )
       : args.tabShellOverride
   return {

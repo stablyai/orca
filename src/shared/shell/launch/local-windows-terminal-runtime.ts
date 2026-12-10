@@ -16,14 +16,19 @@ export function isWslShellName(shellPath: string | undefined): boolean {
   return shellName === 'wsl.exe' || shellName === 'wsl'
 }
 
+/** What a Windows-host spawn falls back to when no Windows shell is chosen: COMSPEC, which is cmd.exe. */
+export const WINDOWS_HOST_LAST_RESORT_SHELL = 'cmd.exe'
+
+/** A Windows-host runtime's shell: the tab's, else the setting's, skipping WSL choices it can't run. */
 export function getHostShellForProjectRuntime(
   requestedShell: string | undefined,
   settingsShell: string | undefined,
-  fallbackHostShell = 'powershell.exe'
+  fallbackHostShell = WINDOWS_HOST_LAST_RESORT_SHELL
 ): string {
-  const candidate = requestedShell ?? settingsShell
-  if (candidate && !isWslShellName(candidate)) {
-    return candidate
+  for (const candidate of [requestedShell, settingsShell]) {
+    if (candidate?.trim() && !isWslShellName(candidate)) {
+      return candidate
+    }
   }
   return fallbackHostShell
 }
