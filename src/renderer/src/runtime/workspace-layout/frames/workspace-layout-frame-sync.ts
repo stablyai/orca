@@ -53,6 +53,8 @@ import {
 } from './layout-frame-terminal-panes'
 import { onTabPaneTreeRedraw } from '../intents/layout-owner-pane-tree-holds'
 import { onDrawnTabsRedraw } from '../intents/layout-owner-drawn-tab-holds'
+import { shownLiveTitleStore } from '@/store/keyed-subscriptions/live-tab-title-store'
+import { forgetDroppedLiveTitles, frameTitleChanges } from './frame-title-changes'
 import {
   LOCAL_LAYOUT_FRAMES,
   openLayoutFrameStream,
@@ -126,13 +128,12 @@ export function openWorkspaceLayoutFrameSync(
     const drawn = source.draws(state)
     const rowFieldsTaken = new Map<string, Partial<TerminalTab>>()
     const holds = layoutFrameSourceHolds(source, rowFieldsTaken)
-    const { changed, fullBuilt, workspaceBuilt, rebound, titleUpdates } = classifyFlushWorkspaces(
+    const { changed, fullBuilt, workspaceBuilt, rebound } = classifyFlushWorkspaces(
       cache,
       shown,
       unshown,
       pending,
-      drawn,
-      (tabId) => state.terminalLayoutsByTabId[tabId]?.activeLeafId
+      drawn
     )
     removed.takeInto(cache, (source.owns ?? source.draws)(state), workspaceBuilt)
     // One update: a move's or rename's content rekeys with the frame that shows it.
@@ -143,7 +144,15 @@ export function openWorkspaceLayoutFrameSync(
       changed,
       cache
     )
-    const patch = layoutFrameFlushPatch(base, cache, { fullBuilt, workspaceBuilt, rebound }, holds)
+    const titleLayer = shownLiveTitleStore(store)
+    const titles = frameTitleChanges(titleLayer)
+    const patch = layoutFrameFlushPatch(
+      base,
+      cache,
+      { fullBuilt, workspaceBuilt, rebound, titles },
+      holds
+    )
+    const titleUpdates = titles.updates
     const builtKeys = [...fullBuilt, ...workspaceBuilt]
     const paneStarts = framePaneStartsPatch(base, changed, cache, paneStartsShown)
     // Before the flush writes any title: the oracle's full build reads the layer as it stood.
@@ -172,6 +181,7 @@ export function openWorkspaceLayoutFrameSync(
     if (titleUpdates.length > 0) {
       store.getState().updateTabTitles(titleUpdates)
     }
+    forgetDroppedLiveTitles(titleLayer, titles)
     // Run after the apply check: the focus is the user's selection, not the frame's.
     const followHeldTabs = heldTabGroupFocus(base, store, builtKeys, holds.held)
     // Closed-stream cache is frozen: draw local command answers now; other changes wait for reopened snapshot.
@@ -189,7 +199,7 @@ export function openWorkspaceLayoutFrameSync(
       notifyLayoutFrameApplied({
         before: base,
         after: store.getState(),
-        ...(titleUpdates.length === 0
+        ...(titleUpdates.length === 0 && titles.dropped.length === 0
           ? { applied: selectTakenMovedTabs({ ...base, ...patch, ...treePatch }) }
           : {}),
         cache,

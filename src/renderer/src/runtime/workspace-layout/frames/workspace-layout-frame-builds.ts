@@ -15,6 +15,7 @@ import {
 } from '@/store/workspace-layout/frames/workspace-layout-frame-store-patch'
 import { droppedTerminalTabRecordsPatch } from '@/store/workspace-layout/frames/frame-dropped-terminal-tab-records'
 import { terminalLayoutsWithFrameBindings } from './workspace-layout-frame-bindings'
+import type { FrameTitleChanges } from './frame-title-changes'
 import { frameRowLiveBindingsPatch } from './frame-row-live-bindings'
 import type { HeldDrawnTabs } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
 import { layoutViewAndFactsOfStore } from '@/store/workspace-layout/frames/workspace-layout-frame-store-view'
@@ -135,11 +136,13 @@ export function workspaceLayoutFrameBuildPatch(
   return patchFromSlices(state, cache, keys, layoutViewAndFactsOfStore(state, keys), holds)
 }
 
-/** What one flush builds; a `rebound` workspace whose bindings only a build shows joins `workspaceBuilt`. */
+/** What one flush builds; a `rebound` workspace whose bindings only a build shows joins `workspaceBuilt`.
+ *  Rebound workspaces' tab title changes land in `titles`. */
 export type LayoutFrameFlushBuilds = {
   fullBuilt: readonly string[]
   workspaceBuilt: string[]
   rebound: readonly string[]
+  titles?: FrameTitleChanges
 }
 
 export function hasPatchKeys(patch: Partial<AppState>): boolean {
@@ -155,7 +158,7 @@ export function hasPatchKeys(patch: Partial<AppState>): boolean {
 export function layoutFrameFlushPatch(
   state: AppState,
   cache: WorkspaceLayoutCache,
-  { fullBuilt, workspaceBuilt, rebound }: LayoutFrameFlushBuilds,
+  { fullBuilt, workspaceBuilt, rebound, titles }: LayoutFrameFlushBuilds,
   holds: LayoutFrameBuildHolds
 ): LayoutFrameBuildPatch {
   let patch: LayoutFrameBuildPatch =
@@ -167,7 +170,8 @@ export function layoutFrameFlushPatch(
     let layouts = current.terminalLayoutsByTabId
     for (const key of rebound) {
       const layout = cache[key]
-      const next = layout && terminalLayoutsWithFrameBindings(current, layouts, key, layout, holds)
+      const next =
+        layout && terminalLayoutsWithFrameBindings(current, layouts, key, layout, holds, titles)
       if (next) {
         layouts = next
         fastPatchedKeys.push(key)

@@ -14,6 +14,34 @@ import { resolveTerminalLayoutPtyOwnershipTransfers } from '../../../../../share
 import { sanitizeTerminalLayoutPaneTitles } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-title-sanitization'
 import type { TerminalLayoutPtyOwnershipTransfer } from './workspace-terminal-hydration-patch'
 
+/** One tab's drawn layout from its saved one, shared by full builds and frame patches: normalized,
+ *  focus resolved to a bound pane, then single-pane titles sanitized against the row the focus shows. */
+export function drawnTerminalTabLayout(
+  layout: TerminalLayoutSnapshot,
+  rowFor: (activeLeafId: string | null) => TerminalTab | undefined,
+  isLeafPending?: (leafId: string) => boolean
+): {
+  normalization: ReturnType<typeof normalizeTerminalLayoutSnapshot>
+  drawn: TerminalLayoutSnapshot
+} {
+  const normalization = normalizeTerminalLayoutSnapshot(
+    layout,
+    isLeafPending ? { isLeafPending } : undefined
+  )
+  const normalized = normalization.snapshot
+  const activeLeafId = normalized.root
+    ? resolvePtyBoundActiveLeafId({
+        root: normalized.root,
+        activeLeafId: normalized.activeLeafId,
+        ptyIdsByLeafId: normalized.ptyIdsByLeafId,
+        isLeafPending
+      })
+    : normalized.activeLeafId
+  const tab = rowFor(activeLeafId)
+  const sanitized = tab ? sanitizeTerminalLayoutPaneTitles(normalized, tab) : normalized
+  return { normalization, drawn: { ...sanitized, activeLeafId } }
+}
+
 export function buildWorkspaceTerminalLayoutPlan({
   ownershipTransfersByTabId,
   ownershipTransferTabIds,
@@ -56,31 +84,18 @@ export function buildWorkspaceTerminalLayoutPlan({
         const isLeafPending = pendingLeafIds
           ? (leafId: string) => pendingLeafIds.has(leafId)
           : undefined
-        const normalization = normalizeTerminalLayoutSnapshot(
-          layout,
-          isLeafPending ? { isLeafPending } : undefined
-        )
-        const normalized = normalization.snapshot
+        const tab = tabById.get(tabId)
+        const { normalization, drawn } = drawnTerminalTabLayout(layout, () => tab, isLeafPending)
         if (
           normalization.changed &&
           (!ownershipTransferTabIds || ownershipTransferTabIds.has(tabId))
         ) {
           ownershipTransfersByTabId.set(
             tabId,
-            resolveTerminalLayoutPtyOwnershipTransfers(layout, normalized)
+            resolveTerminalLayoutPtyOwnershipTransfers(layout, normalization.snapshot)
           )
         }
-        const tab = tabById.get(tabId)
-        const sanitized = tab ? sanitizeTerminalLayoutPaneTitles(normalized, tab) : normalized
-        const activeLeafId = sanitized.root
-          ? resolvePtyBoundActiveLeafId({
-              root: sanitized.root,
-              activeLeafId: sanitized.activeLeafId,
-              ptyIdsByLeafId: sanitized.ptyIdsByLeafId,
-              isLeafPending
-            })
-          : sanitized.activeLeafId
-        return [tabId, { ...sanitized, activeLeafId }]
+        return [tabId, drawn]
       })
   )
 }
