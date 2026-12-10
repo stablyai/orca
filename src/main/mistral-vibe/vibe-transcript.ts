@@ -1,6 +1,8 @@
 import { dirname, join, basename } from 'node:path'
 import { homedir } from 'node:os'
 import { readVibePointer } from './vibe-store-json'
+import { isVibeSourceFileError } from './vibe-stored-session-error'
+import { TranscriptCandidateReadError } from '../native-chat/transcript-discovery/readable-transcript-candidate'
 import { vibeSessionRoot } from './vibe-session-paths'
 import { getManagedDataAccountService } from '../managed-data-accounts/service'
 import { directoryTranscriptImport } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
@@ -21,18 +23,26 @@ export function vibeHistoryHomes(): string[] {
 export async function findVibeTranscript(
   home: string,
   sessionId: string,
-  cwd?: string
+  cwd?: string,
+  signal?: AbortSignal
 ): Promise<string | null> {
   if (!/^[a-zA-Z0-9_-]+$/.test(sessionId)) {
     return null
   }
-  const path = join(await vibeSessionRoot(home, cwd), sessionId, 'CURRENT')
   try {
-    const pointer = await readVibePointer(dirname(path))
-    return pointer.session_id === sessionId ? path : null
+    const path = join(await vibeSessionRoot(home, cwd), sessionId, 'CURRENT')
+    const pointer = await readVibePointer(dirname(path), signal)
+    if (pointer.session_id !== sessionId) {
+      throw new TranscriptCandidateReadError('Vibe transcript belongs to another session')
+    }
+    return path
   } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+    signal?.throwIfAborted()
+    if (isVibeSourceFileError(error) && error.code === 'ENOENT') {
       return null
+    }
+    if (error instanceof SyntaxError || isVibeSourceFileError(error)) {
+      throw new TranscriptCandidateReadError(error.message, { cause: error })
     }
     throw error
   }

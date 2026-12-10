@@ -26938,6 +26938,7 @@
       "empty": "No subagents found."
     },
     "scanIssues": {
+      "vibeHistoryReaderMissing": "Install Mistral Vibe {{version}} or later to read saved conversations with {{command}}.",
       "issuesOmitted": "Additional scan issues were omitted.",
       "sessionMetadataUnreadable": "Session metadata could not be read this scan.",
       "transcriptTooLarge": "A {{label}} conversation is too large to load in Session History. Try resuming it in {{label}} directly.",

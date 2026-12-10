@@ -25637,6 +25637,7 @@
       "empty": "Keine Unteragenten gefunden."
     },
     "scanIssues": {
+      "vibeHistoryReaderMissing": "Installiere Mistral Vibe {{version}} oder neuer, um gespeicherte Unterhaltungen mit {{command}} zu lesen.",
       "issuesOmitted": "Weitere Probleme beim Scannen wurden ausgelassen.",
       "sessionMetadataUnreadable": "Sitzungsmetadaten konnten bei diesem Scan nicht gelesen werden.",
       "transcriptTooLarge": "Eine Unterhaltung mit {{label}} ist zu groß, um im Sitzungsverlauf geladen zu werden. Stattdessen direkt in {{label}} fortsetzen, falls möglich.",

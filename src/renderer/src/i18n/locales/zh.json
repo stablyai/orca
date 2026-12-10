@@ -25277,6 +25277,7 @@
     "continueInCli": "在 CLI 中继续",
     "continueInCliNewTab": "在 CLI 标签页继续",
     "scanIssues": {
+      "vibeHistoryReaderMissing": "请安装 Mistral Vibe {{version}} 或更高版本，以使用 {{command}} 读取已保存的对话。",
       "issuesOmitted": "已省略其他扫描问题",
       "sessionMetadataUnreadable": "本次扫描未能读取会话元数据",
       "transcriptTooLarge": "有一个 {{label}} 会话过大，无法在会话历史中加载。请尝试直接在 {{label}} 中恢复该会话",

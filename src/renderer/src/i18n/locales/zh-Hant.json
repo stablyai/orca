@@ -25255,6 +25255,7 @@
       "empty": "找不到子代理程式。"
     },
     "scanIssues": {
+      "vibeHistoryReaderMissing": "請安裝 Mistral Vibe {{version}} 或更新版本，以使用 {{command}} 讀取已儲存的對話。",
       "issuesOmitted": "已省略其他掃描問題。",
       "sessionMetadataUnreadable": "本次掃描無法讀取工作階段後設資料。",
       "transcriptTooLarge": "有一個 {{label}} 對話過大，無法在工作階段歷史記錄中載入。請嘗試直接在 {{label}} 中繼續該對話。",

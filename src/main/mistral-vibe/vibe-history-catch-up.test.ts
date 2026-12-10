@@ -11,7 +11,7 @@ import { testEventSinkLogging } from '../native-chat/agent-session-wire/host/tes
 import { VibeLiveUsage } from '../mistral-vibe-analytics/live-usage'
 import { VibeAppServerState } from './vibe-app-server-state'
 import { replayVibeHistory } from './vibe-replay-history'
-import type { VibeObject } from './vibe-wire-values'
+import { vibeObject, type VibeObject } from './vibe-wire-values'
 import { VIBE_DIALECT } from './vibe-dialect'
 
 it('appends a paged external turn and a goal continuation once when reopening a Vibe journal', async () => {
@@ -59,18 +59,15 @@ it('appends a paged external turn and a goal continuation once when reopening a 
       await replayVibeHistory(
         owner,
         async (_method, params) => {
-          const cursor =
-            typeof params === 'object' &&
-            params &&
-            'page' in params &&
-            params.page &&
-            typeof params.page === 'object' &&
-            'cursor' in params.page
-              ? params.page.cursor
-              : undefined
-          return cursor
-            ? { items: rows.slice(2) }
-            : { items: rows.slice(0, 2), nextCursor: 'second-page' }
+          const page = vibeObject(vibeObject(params).page)
+          const end = page.cursor
+            ? rows.findIndex((entry) => entry.id === page.cursor)
+            : rows.length
+          const start = Math.max(0, end - 2)
+          return {
+            items: rows.slice(start, end),
+            nextCursor: page.direction === 'backward' && start > 0 ? rows[start]!.id : null
+          }
         },
         native
       )

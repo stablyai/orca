@@ -25545,6 +25545,7 @@
     "continueInCli": "CLI에서 계속",
     "continueInCliNewTab": "CLI 탭에서 계속",
     "scanIssues": {
+      "vibeHistoryReaderMissing": "{{command}}로 저장된 대화를 읽으려면 Mistral Vibe {{version}} 이상을 설치하세요.",
       "issuesOmitted": "추가 스캔 문제는 생략되었습니다.",
       "sessionMetadataUnreadable": "이번 스캔에서 세션 메타데이터를 읽지 못했습니다.",
       "transcriptTooLarge": "{{label}} 대화가 너무 커서 세션 기록에 불러올 수 없습니다. {{label}}에서 직접 이어서 진행해 보세요.",

@@ -352,6 +352,7 @@
     "continueInCli": "Continuar na CLI",
     "continueInCliNewTab": "Continuar na aba CLI",
     "scanIssues": {
+      "vibeHistoryReaderMissing": "Instale o Mistral Vibe {{version}} ou posterior para ler as conversas salvas com {{command}}.",
       "issuesOmitted": "Outros problemas da verificação foram omitidos.",
       "sessionMetadataUnreadable": "Não foi possível ler os metadados das sessões nesta verificação.",
       "transcriptTooLarge": "Uma conversa de {{label}} é grande demais para carregar no Histórico de sessões. Tente retomá-la diretamente no {{label}}.",

@@ -199,7 +199,14 @@ export const AI_VAULT_SCOPE_CWD_SOURCES: Record<AiVaultAgent, SessionScopeCwdSou
   kimi: PARSE,
   muse: PARSE,
   jcode: PARSE,
-  'mistral-vibe': PARSE
+  'mistral-vibe': {
+    kind: 'read',
+    readCwd: async ({ file }, signal) => {
+      const { readVibeStoredIdentity } = await import('../../mistral-vibe/vibe-stored-projection')
+      const identity = await settledRead(() => readVibeStoredIdentity(file.path, signal), signal)
+      return identity?.cwd ? { cwd: identity.cwd } : null
+    }
+  }
 }
 
 /** Answer from scope sources alone, without the global recency pass (Workspace and Project). */

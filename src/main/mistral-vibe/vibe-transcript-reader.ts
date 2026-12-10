@@ -19,5 +19,6 @@ export async function readVibeTranscript(
   if (pointer.session_id !== sessionId) {
     throw new Error('Vibe transcript belongs to another session')
   }
-  return vibeHistoryMessages(await readVibeStoredHistory(dirname(path), sessionId, signal))
+  const { entries } = await readVibeStoredHistory(dirname(path), sessionId, signal)
+  return vibeHistoryMessages(entries)
 }

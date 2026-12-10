@@ -2,8 +2,14 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises'
 import { tmpdir, homedir } from 'node:os'
 import { join, delimiter } from 'node:path'
 import { copyVibeHistoryStore } from './vibe-history-snapshot'
-import type { VibeObject } from './vibe-wire-values'
-import { readVibeHistoryProcess, VibeHistoryExitUnprovenError } from './vibe-history-process'
+import {
+  readVibeHistoryProcess,
+  VibeHistoryExitUnprovenError,
+  type VibeHistoryRead
+} from './vibe-history-process'
+import { VibeStoredSessionError } from './vibe-stored-session-error'
+import { AiVaultScanIssueError } from '../ai-vault/parsing/session-scan-issues'
+import { aiVaultScanIssueText } from '../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
 import { resolveExecutableCommandAsync } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import {
   pickAllowedEnv,
@@ -15,9 +21,28 @@ export async function readVibeStoredHistory(
   directory: string,
   sessionId: string,
   signal?: AbortSignal,
-  readSession = false
-): Promise<VibeObject[]> {
-  signal = AbortSignal.any([AbortSignal.timeout(90_000), ...(signal ? [signal] : [])])
+  read: VibeHistoryRead = 'entries'
+) {
+  const deadline = AbortSignal.timeout(90_000)
+  const combined = signal ? AbortSignal.any([signal, deadline]) : deadline
+  try {
+    const result = await readPrivateHistory(directory, sessionId, combined, read)
+    combined.throwIfAborted()
+    return result
+  } catch (error) {
+    if (deadline.aborted && error === deadline.reason) {
+      throw new VibeStoredSessionError('Vibe history read timed out', { cause: error })
+    }
+    throw error
+  }
+}
+
+async function readPrivateHistory(
+  directory: string,
+  sessionId: string,
+  signal: AbortSignal,
+  read: VibeHistoryRead
+) {
   signal.throwIfAborted()
   const env = pickAllowedEnv(RUNTIME_ENV_ALLOWLIST, process.env, process.platform)
   const key = resolvePathEnvKey(env, process.platform)
@@ -28,11 +53,17 @@ export async function readVibeStoredHistory(
     pathEnv: env[key],
     signal
   })
+  signal.throwIfAborted()
   if (!command) {
-    throw new Error('Install Mistral Vibe 3.2.1 or later to read saved conversations.')
+    throw new AiVaultScanIssueError(
+      aiVaultScanIssueText('vibeHistoryReaderMissing', {
+        params: { command: 'vibe-app-server', version: '3.2.1' }
+      })
+    )
   }
   const home = await mkdtemp(join(tmpdir(), 'orca-vibe-history-'))
   let remove = true
+  const cleanup = () => rm(home, { recursive: true, force: true })
   try {
     await copyVibeHistoryStore(directory, home, sessionId, signal)
     await writeFile(join(home, 'config.toml'), '[session_logging]\ngenerate_titles = false\n', {
@@ -56,14 +87,21 @@ export async function readVibeStoredHistory(
       },
       sessionId,
       signal,
-      readSession
+      read
     )
   } catch (error) {
-    remove = !(error instanceof VibeHistoryExitUnprovenError)
+    if (error instanceof VibeHistoryExitUnprovenError) {
+      remove = false
+      void error.exited
+        .then(cleanup)
+        .catch((cause: unknown) =>
+          console.warn('[vibe] Could not remove private history copy', cause)
+        )
+    }
     throw error
   } finally {
     if (remove) {
-      await rm(home, { recursive: true, force: true })
+      await cleanup()
     }
   }
 }

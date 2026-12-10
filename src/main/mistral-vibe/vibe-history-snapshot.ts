@@ -1,6 +1,12 @@
-import { constants } from 'node:fs'
-import { cp, lstat, mkdir, open, readdir } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { constants, type Stats } from 'node:fs'
+import { cp, lstat, mkdir, open, readdir, writeFile } from 'node:fs/promises'
+import { basename, join, win32 } from 'node:path'
+import { isWslUncPath } from '../../shared/file-access/wsl-paths'
+import {
+  openTranscriptReadStream,
+  wslGatedLstat,
+  wslGatedReaddir
+} from '../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { LOCAL_READ_OPEN_FLAGS } from '../filesystem/local-file-io/local-regular-file-read'
 import { isVibeSourceFileError, VibeStoredSessionError } from './vibe-stored-session-error'
 
@@ -44,23 +50,57 @@ export async function copyVibeHistoryStore(
   await mkdir(unified, { recursive: true })
   let bytes = 0
   let files = 0
-  await cp(directory, snapshot, {
-    recursive: true,
-    verbatimSymlinks: true,
-    mode: constants.COPYFILE_FICLONE,
-    filter: async (path) => {
-      signal.throwIfAborted()
-      const stat = await lstat(path)
-      if (!stat.isFile() && !stat.isDirectory()) {
-        throw new VibeStoredSessionError('Unsupported file in Vibe history store')
-      }
-      bytes += stat.isFile() ? stat.size : 0
-      if (++files > 100_000 || bytes > 512 * 1024 * 1024) {
-        throw new VibeStoredSessionError('Vibe conversation exceeds the passive snapshot limit')
-      }
-      return true
+  const checkEntry = (stat: Stats) => {
+    if (!stat.isFile() && !stat.isDirectory()) {
+      throw new VibeStoredSessionError('Unsupported file in Vibe history store')
     }
-  }).catch((error: unknown) => rethrowSnapshotCopyError(error, signal))
+    bytes += stat.isFile() ? stat.size : 0
+    if (++files > 100_000 || bytes > 512 * 1024 * 1024) {
+      throw new VibeStoredSessionError('Vibe conversation exceeds the passive snapshot limit')
+    }
+  }
+  if (isWslUncPath(directory)) {
+    const copyEntry = async (source: string, dest: string): Promise<void> => {
+      const stat = await wslGatedLstat(source, 'scan', signal)
+      checkEntry(stat)
+      if (stat.isDirectory()) {
+        await mkdir(dest)
+        const children = await wslGatedReaddir(source, 'scan', signal)
+        for (const child of children) {
+          await copyEntry(win32.join(source, child.name), join(dest, child.name))
+        }
+      } else {
+        const data = stat.size
+          ? openTranscriptReadStream(source, { end: stat.size - 1 }, 'scan', signal)
+          : Buffer.alloc(0)
+        await writeFile(dest, data, { mode: 0o600, flag: 'wx', signal })
+      }
+      const after = await wslGatedLstat(source, 'scan', signal)
+      if (
+        after.dev !== stat.dev ||
+        after.ino !== stat.ino ||
+        after.mode !== stat.mode ||
+        after.ctimeMs !== stat.ctimeMs
+      ) {
+        throw new VibeStoredSessionError('Vibe history store changed during snapshot')
+      }
+    }
+    await copyEntry(directory, snapshot).catch((error: unknown) => {
+      signal.throwIfAborted()
+      throw error
+    })
+  } else {
+    await cp(directory, snapshot, {
+      recursive: true,
+      verbatimSymlinks: true,
+      mode: constants.COPYFILE_FICLONE,
+      filter: async (path) => {
+        signal.throwIfAborted()
+        checkEntry(await lstat(path))
+        return true
+      }
+    }).catch((error: unknown) => rethrowSnapshotCopyError(error, signal))
+  }
   // Check the private copy after cloning so a concurrent source rename cannot introduce a link.
   if (!(await lstat(snapshot)).isDirectory()) {
     throw new VibeStoredSessionError('Invalid copied Vibe history directory')

@@ -26530,6 +26530,7 @@
       "empty": "No se encontraron subagentes."
     },
     "scanIssues": {
+      "vibeHistoryReaderMissing": "Instala Mistral Vibe {{version}} o una versión posterior para leer las conversaciones guardadas con {{command}}.",
       "issuesOmitted": "Se omitieron problemas adicionales del escaneo.",
       "sessionMetadataUnreadable": "No se pudieron leer los metadatos de las sesiones en este escaneo.",
       "transcriptTooLarge": "Una conversación de {{label}} es demasiado grande para cargarla en el historial de sesiones. Intenta reanudarla directamente en {{label}}.",

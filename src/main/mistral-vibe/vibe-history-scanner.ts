@@ -10,6 +10,7 @@ import {
 import { addSessionText } from '../ai-vault/parsing/session-scanner-messages'
 import { readVibeProjection } from './vibe-stored-projection'
 import { readVibeTranscript } from './vibe-transcript-reader'
+import { vibeHistoryMessages } from './vibe-history-messages'
 import { vibeObject, vibeNumber } from './vibe-wire-values'
 
 export async function scanVibeHistory(
@@ -19,7 +20,11 @@ export async function scanVibeHistory(
   signal?: AbortSignal
 ): Promise<AiVaultSession | null> {
   signal?.throwIfAborted()
-  const { projection, sessionId } = await readVibeProjection(dirname(file.path), signal)
+  const { projection, sessionId, entries } = await readVibeProjection(
+    dirname(file.path),
+    signal,
+    messages?.active ? 'projection-with-entries' : 'projection'
+  )
   const value = vibeObject(projection)
   const session = vibeObject(vibeObject(value.snapshot).session)
   if (
@@ -46,7 +51,9 @@ export async function scanVibeHistory(
   updateTimeline(accumulator, new Date(vibeNumber(session.createdAt)).toISOString())
   updateTimeline(accumulator, new Date(vibeNumber(session.updatedAt)).toISOString())
   if (messages?.active) {
-    const history = await readVibeTranscript(join(dirname(file.path), 'CURRENT'), sessionId, signal)
+    const history = entries
+      ? vibeHistoryMessages(entries)
+      : await readVibeTranscript(join(dirname(file.path), 'CURRENT'), sessionId, signal)
     for (const message of history) {
       signal?.throwIfAborted()
       const text = message.blocks

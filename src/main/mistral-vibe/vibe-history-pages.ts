@@ -7,7 +7,10 @@ import {
 } from './vibe-wire-values'
 import { VibeStoredSessionError } from './vibe-stored-session-error'
 
-export async function* vibeHistoryPages(
+export const VIBE_HISTORY_MAX_BYTES = 64 * 1024 * 1024
+
+/** Vibe starts at the latest window. Each backward page is internally chronological. */
+export async function* vibeHistoryPagesNewestFirst(
   request: VibeRequest,
   sessionId: string,
   method: 'session/history/list' | 'session/turns/list' = 'session/history/list'
@@ -19,12 +22,12 @@ export async function* vibeHistoryPages(
     const page = vibeObject(
       await request(method, {
         sessionId,
-        page: { direction: 'forward', limit: 500, ...(cursor ? { cursor } : {}) }
+        page: { direction: 'backward', limit: 500, ...(cursor ? { cursor } : {}) }
       })
     )
     const items = vibeObjects(page.items)
     bytes += Buffer.byteLength(JSON.stringify(items))
-    if (bytes > 64 * 1024 * 1024 || cursors.size > 2000) {
+    if (bytes > VIBE_HISTORY_MAX_BYTES || cursors.size > 2000) {
       throw new VibeStoredSessionError('Vibe conversation exceeds the history read limit')
     }
     yield items
@@ -36,6 +39,18 @@ export async function* vibeHistoryPages(
       cursors.add(cursor)
     }
   } while (cursor)
+}
+
+export async function* vibeHistoryPages(
+  request: VibeRequest,
+  sessionId: string,
+  method: 'session/history/list' | 'session/turns/list' = 'session/history/list'
+) {
+  const pages: VibeObject[][] = []
+  for await (const page of vibeHistoryPagesNewestFirst(request, sessionId, method)) {
+    pages.push(page)
+  }
+  yield* pages.toReversed()
 }
 
 export async function vibeSessionHistory(

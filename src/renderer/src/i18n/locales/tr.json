@@ -25647,6 +25647,7 @@
       "empty": "Alt ajan bulunamadı."
     },
     "scanIssues": {
+      "vibeHistoryReaderMissing": "Kayıtlı konuşmaları {{command}} ile okumak için Mistral Vibe {{version}} veya daha yeni bir sürümünü yükleyin.",
       "issuesOmitted": "Ek tarama sorunları gösterilmedi.",
       "sessionMetadataUnreadable": "Bu taramada oturum meta verileri okunamadı.",
       "transcriptTooLarge": "Bir {{label}} konuşması Oturum Geçmişi'nde yüklenemeyecek kadar büyük. Doğrudan {{label}} içinde sürdürmeyi deneyin.",

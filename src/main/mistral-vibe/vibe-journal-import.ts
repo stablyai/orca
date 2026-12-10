@@ -8,6 +8,7 @@ import { createLegacyProviderTimelineIdentityScheme } from '../native-chat/agent
 import { agentJournalItemKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import { readVibeStoredIdentity } from './vibe-stored-projection'
 import { readVibeTranscript } from './vibe-transcript-reader'
+import { vibeHistoryMessages } from './vibe-history-messages'
 
 export async function prepareVibeImport(
   sessionId: string,
@@ -19,7 +20,7 @@ export async function prepareVibeImport(
     return { ok: false as const, error: 'The Vibe conversation store is unavailable.' }
   }
   try {
-    const actual = await readVibeStoredIdentity(options.filePath, options.signal)
+    const actual = await readVibeStoredIdentity(options.filePath, options.signal, true)
     if (actual.sessionId !== sessionId) {
       throw new Error('Vibe conversation identity does not match the requested session')
     }
@@ -32,7 +33,9 @@ export async function prepareVibeImport(
         'mistral-vibe'
       )
     }
-    const messages = await readVibeTranscript(options.filePath, sessionId, options.signal)
+    const messages = actual.entries
+      ? vibeHistoryMessages(actual.entries)
+      : await readVibeTranscript(options.filePath, sessionId, options.signal)
     const identity = createLegacyProviderTimelineIdentityScheme({
       agent: 'mistral-vibe',
       sessionId
